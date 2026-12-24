@@ -12,7 +12,7 @@ import { renderedText } from '@/__tests__/support/react-test-renderer'
 import { measureClampedPersonalText, expandedTextControls, pressTextControl } from '@/__tests__/support/personal-text'
 import { PersonalTextDetails } from '@/components/ui/personal-text-details'
 import { Button } from '@/components/ui/pill-button'
-import { BlockFrame } from '@/components/ui/block-frame'
+import { BlockFrame } from '@/components/chat/block-frame'
 import { makeClarificationPreviewMessage } from '@orbit/shared/test-support/chat-fixtures'
 import { MessageBubble } from '@/components/message-bubble'
 import { ActionChips } from '@/components/chat/action-chips'
@@ -153,8 +153,8 @@ describe.each([
     expect(tree.root.findAll(node => node.type === BlockFrame).map(frame => frame.props.state)).toEqual(['resting'])
     expect(output).not.toContain(messages.chat.operation.status.Failed)
     expect(output).not.toContain(message.actions![0]!.error)
-    const answer = tree.root.findAll(node => node.type === Button).find(button => button.props.children === messages.habits.clarification.quickAction.daily)!
-    const selectAnswer = answer.props.onClick
+    const answer = tree.root.findAll(node => node.props.accessibilityRole === 'radio' && node.props.accessibilityLabel === messages.habits.clarification.quickAction.daily && typeof node.props.onPress === 'function')[0]!
+    const selectAnswer = answer.props.onPress
     if (typeof selectAnswer !== 'function') throw new Error('Missing answer action')
     await act(() => { selectAnswer() })
     expect(resolveClarification).toHaveBeenCalledWith({ operationId: message.actions![0]!.clarificationRequest!.operationId, value: 'daily' })
@@ -170,7 +170,7 @@ describe.each([
     expect(output).toContain(messages.chat.toolResult.toolFailure)
     expect(output).not.toContain(error)
     expect(output).not.toContain(messages.habits.clarification.questionFallback)
-    expect(tree.root.findAll(node => node.type === Button).some(button => button.props.children === messages.habits.clarification.quickAction.daily)).toBe(false)
+    expect(output).not.toContain(messages.habits.clarification.quickAction.daily)
   })
 
   it('preserves user authored names and referral values', async () => {

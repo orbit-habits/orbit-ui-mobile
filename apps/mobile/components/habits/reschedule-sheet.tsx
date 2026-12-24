@@ -1,3 +1,4 @@
+import { useSheetTokens } from '@/components/kit/paper'
 import { OrbitMascot } from '@/components/ui/orbit-mascot'
 
 import { useCallback, useMemo } from 'react'
@@ -23,7 +24,6 @@ import { useAppToast } from '@/hooks/use-app-toast'
 import { useRescheduleSuggestion } from '@/hooks/use-reschedule-suggestion'
 import { useCurrentDate } from '@/app/(tabs)/use-today-date'
 import { createTokensV2 } from '@/lib/theme'
-import { useAppTheme } from '@/lib/use-app-theme'
 import { RescheduleProposal } from './reschedule-proposal'
 
 interface RescheduleSheetProps {
@@ -44,10 +44,9 @@ export function RescheduleSheet({ open, onOpenChange, habit }: Readonly<Reschedu
   const { displayTime } = useTimeFormat()
   const updateHabit = useUpdateHabit()
   const { showError } = useAppToast()
-  const { currentScheme, currentTheme } = useAppTheme()
   const { width } = useWindowDimensions()
   const filledVariant = width >= WIDE_DESKTOP_BREAKPOINT ? 'secondary' : 'primary'
-  const tokens = createTokensV2(currentScheme, currentTheme)
+  const tokens = useSheetTokens()
   const styles = useMemo(() => createStyles(tokens), [tokens])
 
   const hasProAccess = profile?.hasProAccess ?? false

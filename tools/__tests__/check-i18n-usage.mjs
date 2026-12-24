@@ -67,24 +67,25 @@ i18n.t('common.save')`,
     "apps/mobile/app/upgrade.tsx",
     "apps/mobile/app/use-login-flow.ts",
     "apps/mobile/components/auth/email-step.tsx",
+    "apps/mobile/components/auth/guided-login.tsx",
     "apps/mobile/components/auth/login-content.tsx",
-    "apps/mobile/components/upgrade/billing-dashboard.tsx",
+    "apps/mobile/components/upgrade/subscription-notice.tsx",
     "apps/mobile/hooks/use-login-code-entry.ts",
     "apps/web/app/(app)/upgrade/page.tsx",
     "apps/web/app/(auth)/login/email-step.tsx",
     "apps/web/app/(auth)/login/login-content.tsx",
     "apps/web/app/(auth)/login/use-login-flow.ts",
-    "apps/web/components/upgrade/billing-dashboard.tsx",
+    "apps/web/components/upgrade/billing-screen.tsx",
     "apps/web/hooks/use-login-code-entry.ts",
   ]
   const boundaryFiles = Object.fromEntries(boundaryPaths.map((path) => [
     path, readFileSync(join(REPO_ROOT, path), "utf8"),
   ]))
   for (const [path, target, replacement] of [
-    ["apps/mobile/components/auth/email-step.tsx", "t('auth.email')", "t('ticket430.mobileEmail')"],
-    ["apps/web/app/(auth)/login/email-step.tsx", "t('auth.email')", "t('ticket430.webEmail')"],
-    ["apps/mobile/components/upgrade/billing-dashboard.tsx", "t('upgrade.billing.invoices.statusPaid')", "t('ticket430.mobileBilling')"],
-    ["apps/web/components/upgrade/billing-dashboard.tsx", "t('upgrade.billing.plan.yearlyPrice'", "t('ticket430.webBilling'"],
+    ["apps/mobile/components/auth/email-step.tsx", "t('auth.signInWithGoogle'", "t('ticket430.mobileEmail'"],
+    ["apps/web/app/(auth)/login/email-step.tsx", "t('auth.signInWithGoogle'", "t('ticket430.webEmail'"],
+    ["apps/mobile/components/upgrade/subscription-notice.tsx", "t('upgrade.billing.lapsed.title'", "t('ticket430.mobileBilling'"],
+    ["apps/web/components/upgrade/billing-screen.tsx", "t('upgrade.billing.invoices.title'", "t('ticket430.webBilling'"],
   ]) {
     T(`check-i18n-usage.mjs: ${path} production probe has exactly one target`, boundaryFiles[path].split(target).length === 2)
     boundaryFiles[path] = boundaryFiles[path].replace(target, replacement)
@@ -97,8 +98,8 @@ i18n.t('common.save')`,
   for (const [path, key] of [
     ["apps/mobile/components/auth/email-step.tsx", "ticket430.mobileEmail"],
     ["apps/web/app/(auth)/login/email-step.tsx", "ticket430.webEmail"],
-    ["apps/mobile/components/upgrade/billing-dashboard.tsx", "ticket430.mobileBilling"],
-    ["apps/web/components/upgrade/billing-dashboard.tsx", "ticket430.webBilling"],
+    ["apps/mobile/components/upgrade/subscription-notice.tsx", "ticket430.mobileBilling"],
+    ["apps/web/components/upgrade/billing-screen.tsx", "ticket430.webBilling"],
   ]) {
     T(`check-i18n-usage.mjs: rejects the ${path} production boundary probe`,
       productionBoundaryResult.stderr.includes(`${path}:`) && productionBoundaryResult.stderr.includes(`missing ${key} in en.json, pt-BR.json`))

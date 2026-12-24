@@ -1,71 +1,75 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { Animated, Easing, StyleSheet, Text, View } from 'react-native'
+import { StyleSheet, Text, View } from 'react-native'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useTranslation } from 'react-i18next'
-import { motionDurations, motionEasings, motionLayerTiming } from '@orbit/shared/theme'
+import type { SceneSpec } from '@orbit/shared/contracts/kit'
 import { MAX_HABIT_INTERVAL_WEEKS, type FrequencyUnit } from '@orbit/shared/types/habit'
-import type { FlowStepView, QuestionFlowProps } from '@orbit/shared/contracts/flow'
 import {
-  buildOnboardingScheduleFromPhrase,
   canRepeatOnboardingScheduleWeeks,
-  createAstraAllowanceTranslator,
   getHabitPhraseTitle,
-  getOnboardingRemindCopy,
-  getOnboardingReminderPreviewTime,
   getOnboardingScheduleMode,
-  HABIT_TIME_OPTIONS,
   isOnboardingIntroScreen,
   ONBOARDING_INTRO_SCREENS,
-  onboardingBackTarget,
-  onboardingRunningStatusKey,
   ONBOARDING_MODE_OPTIONS,
   ONBOARDING_STARTERS,
+  ONBOARDING_UNIT_OPTIONS,
+  onboardingBackTarget,
   onboardingGuidedPosition,
   onboardingModeDetailSteps,
   onboardingNeedsCadence,
+  onboardingRunningStatusKey,
   onboardingStepAfterAnswer,
-  onboardingSummaryValue,
-  ONBOARDING_UNIT_OPTIONS,
-  formatOnboardingCadence,
-  phraseLineKey,
-  toTime24,
-  type FlowValueFormat,
+  sceneObjectOf,
+  sceneObjectOfPhrase,
   type OnboardingIntroScreen,
   type OnboardingQuestionStep,
-  type OnboardingSchedule,
   type OnboardingScheduleMode,
+  getOnboardingDisplayTotal,
+  plainTitle,
 } from '@orbit/shared/utils'
+import { useGuidedRunTracking } from '@/hooks/use-guided-run-tracking'
 import { createUseGuidedOnboardingNavigation } from '@orbit/shared/hooks'
 import { PhraseField } from '@/components/habits/guided/phrase-field'
 import { HabitEmojiSelector } from '@/components/habits/habit-form-fields/habit-emoji-selector'
-import { createStyles as createFormStyles } from '@/components/habits/habit-form-fields/styles'
+import { Answers } from '@/components/kit/answers'
+import { BelowPage } from '@/components/kit/below-page'
+import { Desk } from '@/components/kit/desk'
+import { HourRuler } from '@/components/kit/hour-ruler'
+import { NumberStepper } from '@/components/kit/number-stepper'
+import { Press } from '@/components/kit/press'
+import { MomentScreen, SentenceScreen } from '@/components/kit/screens'
+import { useSceneAnchor } from '@/components/kit/scene-slot'
+import { FlowTop, TopBar } from '@/components/kit/top-bar'
+import { useScreen } from '@/components/kit/use-screen'
+import { useKeyboardOpen } from '@/lib/use-keyboard-open'
+import { Ways } from '@/components/kit/ways'
+import { usePaperTokens } from '@/components/kit/paper'
 import { CapacityNotice } from '@/components/ui/capacity-notice'
 import { FlowScreen } from '@/components/ui/flow-screen'
-import { ListRow } from '@/components/ui/list-row'
-import { ArrowRight, Bell, BellRing, Book, Calendar, CalendarClock, CalendarDays, Clock, Droplet, Home, Moon, RefreshCw, Repeat, Shuffle, Sun, Walk, X } from '@/components/ui/icons'
-import { OptionCard } from '@/components/ui/option-card'
-import { OptionIcon, type OptionGlyph } from '@/components/ui/option-icon'
-import { OrbitMascot } from '@/components/ui/orbit-mascot'
 import { PillButton } from '@/components/ui/pill-button'
-import { Proposed } from '@/components/ui/proposed'
-import { QuestionFlow } from '@/components/ui/question-flow'
-import { TimeField } from '@/components/ui/time-field'
 import { WeekdayPicker } from '@/components/ui/weekday-picker'
 import { useTimeFormat } from '@/hooks/use-time-format'
-import { usePrefersReducedMotion } from '@/lib/motion'
-import { createTokensV2 } from '@/lib/theme'
+import { createStyles as createFormStyles } from '@/components/habits/habit-form-fields/styles'
 import { useAppTheme } from '@/lib/use-app-theme'
+import { KIT_FONT_SCALE, createTokensV2, kitType } from '@/lib/theme'
 import { useOnboardingDraftStore } from '@/stores/onboarding-draft-store'
-import { Stepper } from './onboarding-create-habit'
 import type { OnboardingDecisionProps } from './onboarding-flow'
+import { OnboardingRemindScreen } from './onboarding-moments'
+import { HabitSentence, useSentenceText } from './onboarding-sentence'
 
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'] as const
+const WEEK_ORDER = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'] as const
 const WEEKDAYS: readonly string[] = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday']
+const STARTER_OBJECTS = ['glass', 'shoe', 'book', 'house'] as const
+const WHAT_SCENE: SceneSpec = { act: 'system', options: { target: 'sky', size: 1.4, with: STARTER_OBJECTS.map((name, n) => ({ act: 'thing', options: { target: 'thing', name, n, size: 1.15, yaw: -0.3 } })) } }
+const withObject = (object: string | undefined, act: SceneSpec): SceneSpec => ({ act: object ? 'prize' : 'system', options: object ? { target: 'sky', name: object, with: [act] } : { target: 'sky', size: 1.4, with: [act] }, flip: true })
+const daysScene = (object: string | undefined) => withObject(object, { act: 'walk', options: { target: 'week-day', size: 0.42, high: 0.8, beat: 1.1 } })
+const timeScene = (object: string | undefined) => withObject(object, { act: 'perch', options: { target: 'ruler-now', x: 0.5, size: 0.5 } })
+const WHAT_SCENE_TYPING: SceneSpec = { act: 'system', options: { target: 'sky', size: 1.4 } }
+const SHOW_CREATING_AFTER = 350
+const TIME_NONE = 'none'
+const DEFAULT_TIME = '08:00'
 const useGuidedNavigation = createUseGuidedOnboardingNavigation({ useState })
-
-const STARTER_ICONS: Record<(typeof ONBOARDING_STARTERS)[number], OptionGlyph> = { water: Droplet, walk: Walk, read: Book, tidy: Home }
-const MODE_ICONS: Record<OnboardingScheduleMode, OptionGlyph> = { fixed: CalendarDays, flexible: Shuffle, interval: Repeat, oneTime: Calendar }
-const UNIT_ICONS: Record<FrequencyUnit, OptionGlyph> = { Day: Sun, Week: CalendarDays, Month: Calendar, Year: CalendarClock }
-const TIME_ICONS: Record<(typeof HABIT_TIME_OPTIONS)[number], OptionGlyph> = { '08:00': Sun, '14:00': Clock, '20:00': Moon }
 
 export interface GuidedOnboardingProps extends OnboardingDecisionProps {
   /** The emoji of the habit: the one the model proposed or the one the person chose, or empty. */
@@ -75,8 +79,6 @@ export interface GuidedOnboardingProps extends OnboardingDecisionProps {
   onEmoji: (emoji: string) => void
   completionPending: boolean
   offline: boolean
-  windowOpen?: boolean
-  onWindowDismissed?: () => void
   /** The current shell notices: the create failure and the read verification. */
   notices: ReactNode
   /** Absent while a deferred push registration is recovered. */
@@ -85,270 +87,195 @@ export interface GuidedOnboardingProps extends OnboardingDecisionProps {
   onSkip?: () => void
   /** The close after Create did not save the habit. The remind step states it with its own failure. */
   leaveFailed: boolean
+  /** The window stays open while the flow runs. */
+  open: boolean
+  /** The end of the flow, in the same window: the done screen or the Pro step. It replaces the questions. */
+  ended: ReactNode
+  onEndedDismiss: () => void
 }
 
 type Translate = ReturnType<typeof useTranslation>['t']
-type Tokens = ReturnType<typeof createTokensV2>
 
-type StepView = FlowStepView & Pick<QuestionFlowProps, 'footer'>
-
-function useTokens(): Tokens {
-  const { currentScheme, currentTheme } = useAppTheme()
-  return useMemo(() => createTokensV2(currentScheme, currentTheme), [currentScheme, currentTheme])
-}
-
-function useValueFormat(): FlowValueFormat {
-  const { t, i18n } = useTranslation()
-  const { displayTime } = useTimeFormat()
-  return { translate: (key, values) => t(key, values), locale: i18n.language, displayTime }
-}
-
-function useCadenceText(schedule: OnboardingSchedule) {
-  const format = useValueFormat()
-  return (timed: boolean) => formatOnboardingCadence(schedule, timed, format)
-}
-
-function IntroSentence({ children }: Readonly<{ children: string }>) {
-  const tokens = useTokens()
-  const reducedMotion = usePrefersReducedMotion()
-  const [entrance] = useState(() => new Animated.Value(reducedMotion ? 1 : 0))
+function useAfter(on: boolean, milliseconds: number) {
+  const [late, setLate] = useState(false)
   useEffect(() => {
-    if (reducedMotion) { entrance.setValue(1); return }
-    entrance.setValue(0)
-    const animation = Animated.timing(entrance, { toValue: 1, delay: motionLayerTiming.contentStagger, duration: motionDurations.slow, easing: Easing.bezier(...motionEasings.enter), useNativeDriver: true })
-    animation.start()
-    return () => animation.stop()
-  }, [children, entrance, reducedMotion])
-  const translateY = entrance.interpolate({ inputRange: [0, 1], outputRange: [motionLayerTiming.routeShift, 0] })
+    if (!on) return
+    const timer = setTimeout(() => setLate(true), milliseconds)
+    return () => { clearTimeout(timer); setLate(false) }
+  }, [on, milliseconds])
+  return on && late
+}
+
+const guide = (object: string | undefined, looks: readonly unknown[] = []): SceneSpec => ({ act: 'guide', options: { target: 'sky', name: object ?? '', looks } })
+
+function Starter({ label, index, onPress }: Readonly<{ label: string; index: number; onPress: () => void }>) {
+  const tokens = usePaperTokens()
+  const anchor = useSceneAnchor('thing', index)
   return (
-    <Animated.View testID="intro-sentence" style={{ opacity: entrance, transform: [{ translateY }] }}>
-      <Text style={[styles.sentence, { color: tokens.fg2 }]}>{children}</Text>
-    </Animated.View>
+    <Press accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={styles.starter}>
+      <View ref={anchor} collapsable={false} style={styles.object} />
+      <Text maxFontSizeMultiplier={KIT_FONT_SCALE} style={[kitType.note, { color: tokens.fg2 }]}>{label}</Text>
+    </Press>
   )
 }
 
-function introView(screen: OnboardingIntroScreen, t: Translate, onNext: () => void, onSkipIntro: () => void): StepView {
-  return {
-    question: t(`onboarding.flow.guided.intro.${screen}.title`),
-    line: null,
-    free: <IntroSentence>{t(`onboarding.flow.guided.intro.${screen}.body`)}</IntroSentence>,
-    primary: { label: t('onboarding.flow.continue'), onPress: onNext },
-    footer: <PillButton variant="ghost" size="sm" minimumHeight={48} onClick={onSkipIntro}>{t('onboarding.flow.guided.intro.skip')}</PillButton>,
-  }
+function Starters({ props, t }: Readonly<{ props: GuidedOnboardingProps; t: Translate }>) {
+  const keyboardOpen = useKeyboardOpen()
+  const { small } = useScreen()
+  if (keyboardOpen && small) return null
+  return (
+    <View style={styles.starters}>
+      {ONBOARDING_STARTERS.map((key, index) => <Starter key={key} index={index} label={t(`onboarding.flow.what.starterLabels.${key}`)} onPress={() => props.onStarter(t(`onboarding.flow.what.starters.${key}`))} />)}
+    </View>
+  )
 }
 
-function usePhraseView(props: GuidedOnboardingProps, cadenceOfPhrase: string | null): StepView {
-  const { t } = useTranslation()
+function WhatScreen({ props, top, t }: Readonly<{ props: GuidedOnboardingProps; top: ReactNode; t: Translate }>) {
   const [hint, setHint] = useState<string | undefined>()
   const [focusRequest, setFocusRequest] = useState(0)
   const submit = () => {
     if (!props.sentence.trim()) { setHint(t('onboarding.flow.what.continueReason')); setFocusRequest((request) => request + 1); return }
     props.onContinueWhat()
   }
-  const line = props.offline ? t('habits.flow.orbit.offline') : t(phraseLineKey(props.sentence, cadenceOfPhrase !== null), { parts: cadenceOfPhrase ?? '' })
-  return {
-    question: t('onboarding.flow.guided.what.question'),
-    line,
-    options: ONBOARDING_STARTERS.map((key) => (
-      <OptionCard key={key} label={t(`onboarding.flow.what.starterLabels.${key}`)} leading={<OptionIcon icon={STARTER_ICONS[key]} />} selected={props.sentence === t(`onboarding.flow.what.starters.${key}`)}
-        onSelect={() => props.onStarter(t(`onboarding.flow.what.starters.${key}`))} />
-    )),
-    free: <PhraseField label={t('onboarding.flow.guided.what.question')} value={props.sentence} placeholder={t('onboarding.flow.what.placeholder')} maxLength={100} hint={hint}
-      marks={props.marks} marksLabel={t('onboarding.flow.what.marksLabel')} focusRequest={focusRequest}
-      onChange={(value) => { setHint(undefined); props.onSentence(value) }} />,
-    primary: { label: t('onboarding.flow.continue'), onPress: submit },
-    footer: props.isLive ? null : <>
-      {/* eslint-disable-next-line local/max-button-words -- The granted onboarding drawing uses this account action label. */}
-      <PillButton variant="ghost" size="sm" minimumHeight={48} onClick={props.onAccount}>{t('onboarding.flow.what.haveAccount')}</PillButton>
-    </>,
-  }
+  const keyboardOpen = useKeyboardOpen()
+  const { small } = useScreen()
+  const scene = keyboardOpen && small ? WHAT_SCENE_TYPING : WHAT_SCENE
+  const ways = <>
+    <PillButton onClick={submit}>{t('onboarding.flow.continue')}</PillButton>
+    {props.isLive ? null : (
+      // eslint-disable-next-line local/max-button-words -- The granted onboarding drawing uses this account action label.
+      <PillButton variant="ghost" onClick={props.onAccount}>{t('onboarding.flow.what.haveAccount')}</PillButton>
+    )}
+  </>
+  return (
+    <SentenceScreen top={top} scene={scene} title={t('onboarding.flow.guided.what.question')}
+      desk={<Desk note={props.offline ? t('habits.flow.orbit.offline') : undefined} ways={ways}>
+        <Starters props={props} t={t} />
+        <PhraseField label={plainTitle(t('onboarding.flow.guided.what.question'))} value={props.sentence} placeholder={t('onboarding.flow.what.placeholder')} maxLength={100} hint={hint}
+          marks={props.marks} marksLabel={t('onboarding.flow.what.marksLabel')} focusRequest={focusRequest}
+          onChange={(value) => { setHint(undefined); props.onSentence(value) }} />
+      </Desk>} />
+  )
 }
 
-function modeView(props: GuidedOnboardingProps, t: Translate, onMode: (mode: OnboardingScheduleMode) => void): StepView {
-  const current = getOnboardingScheduleMode(props.schedule)
-  return {
-    question: t('onboarding.flow.when.scheduleMode'),
-    line: null,
-    options: ONBOARDING_MODE_OPTIONS.map((mode) => (
-      <OptionCard key={mode} label={t(`onboarding.flow.guided.mode.${mode}`)} leading={<OptionIcon icon={MODE_ICONS[mode]} />} selected={!props.schedule.isGeneral && current === mode} onSelect={() => onMode(mode)} />
-    )),
-  }
+function ModeDesk({ props, t, onMode }: Readonly<{ props: GuidedOnboardingProps; t: Translate; onMode: (mode: OnboardingScheduleMode) => void }>) {
+  const current = props.schedule.isGeneral ? null : getOnboardingScheduleMode(props.schedule)
+  return <Desk><Answers label={t('onboarding.flow.when.scheduleMode')} value={current} options={ONBOARDING_MODE_OPTIONS.map((mode) => ({ value: mode, label: t(`onboarding.flow.guided.mode.${mode}`) }))} onChange={onMode} /></Desk>
 }
 
-function daysView(props: GuidedOnboardingProps, t: Translate, tokens: Tokens, onDone: () => void): StepView {
+function DaysDesk({ props, t, onDone }: Readonly<{ props: GuidedOnboardingProps; t: Translate; onDone: () => void }>) {
   const setDays = (target: readonly string[]) => {
     for (const day of DAYS) if (props.schedule.days.includes(day) !== target.includes(day)) props.onToggleDay(day)
-    onDone()
   }
-  return {
-    question: t('onboarding.flow.when.daysLabel'),
-    line: null,
-    options: <>
-      <OptionCard label={t('onboarding.flow.guided.days.everyDay')} leading={<OptionIcon icon={Repeat} />} selected={props.schedule.days.length === DAYS.length} onSelect={() => setDays(DAYS)} />
-      <OptionCard label={t('onboarding.flow.guided.days.weekdays')} leading={<OptionIcon icon={CalendarDays} />} onSelect={() => setDays(WEEKDAYS)} />
-    </>,
-    free: <>
-      <WeekdayPicker label={t('onboarding.flow.when.daysLabel')} days={props.schedule.days} onToggleDay={props.onToggleDay}
-        dayOptions={DAYS.map((day) => ({ value: day, label: t(`onboarding.flow.when.days.${day.toLowerCase()}`), accessibleLabel: t(`onboarding.flow.when.daysLong.${day.toLowerCase()}`) }))} />
-      {canRepeatOnboardingScheduleWeeks(props.schedule, props.isLive) ? <Stepper value={props.schedule.intervalWeeks} minimum={1} maximum={MAX_HABIT_INTERVAL_WEEKS} lessLabel={t('onboarding.flow.when.intervalLess')}
-        moreLabel={t('onboarding.flow.when.intervalMore')} description={t('onboarding.flow.when.interval', { count: props.schedule.intervalWeeks })} colors={tokens} onChange={props.onIntervalWeeks} /> : null}
-    </>,
-    primary: { label: t('onboarding.flow.continue'), onPress: onDone },
-  }
-}
-
-function unitView(props: GuidedOnboardingProps, t: Translate, onDone: () => void): StepView {
-  const current = props.schedule.frequencyUnit ?? 'Week'
-  return {
-    question: t('onboarding.flow.when.frequencyUnitLabel'),
-    line: null,
-    options: ONBOARDING_UNIT_OPTIONS.map((unit) => (
-      <OptionCard key={unit} label={t(`onboarding.flow.when.units.${unit.toLowerCase()}`)} leading={<OptionIcon icon={UNIT_ICONS[unit]} />} selected={current === unit} onSelect={() => { props.onFrequencyUnit(unit); onDone() }} />
-    )),
-  }
-}
-
-function countView(props: GuidedOnboardingProps, t: Translate, tokens: Tokens, kind: 'quantity' | 'interval', onDone: () => void): StepView {
-  const count = props.schedule.frequencyQuantity ?? 1
-  const unit = (props.schedule.frequencyUnit ?? (kind === 'quantity' ? 'Week' : 'Day')).toLowerCase()
-  const description = kind === 'quantity' ? t(`onboarding.flow.when.quantityUnit.${unit}`, { count }) : t(`onboarding.flow.when.cadence.intervalUnit.${unit}`, { count })
-  return {
-    question: t(`onboarding.flow.guided.${kind}.question`),
-    line: null,
-    free: <Stepper value={count} minimum={1} lessLabel={t(kind === 'quantity' ? 'onboarding.flow.when.quantityLess' : 'onboarding.flow.when.frequencyLess')}
-      moreLabel={t(kind === 'quantity' ? 'onboarding.flow.when.quantityMore' : 'onboarding.flow.when.frequencyMore')} description={description} colors={tokens} onChange={props.onQuantity} />,
-    primary: { label: t('onboarding.flow.continue'), onPress: onDone },
-  }
-}
-
-function useTimeView(props: GuidedOnboardingProps, onDone: () => void): StepView {
-  const { t } = useTranslation()
-  const { displayTime } = useTimeFormat()
-  const answer = (time: string) => { props.onTime(time); onDone() }
-  return {
-    question: t('onboarding.flow.guided.time.question'),
-    line: t('onboarding.flow.guided.time.line'),
-    options: <>
-      {HABIT_TIME_OPTIONS.map((time) => <OptionCard key={time} label={displayTime(time)} leading={<OptionIcon icon={TIME_ICONS[time]} />} selected={props.schedule.dueTime === time} onSelect={() => answer(time)} />)}
-      <OptionCard label={t('onboarding.flow.guided.time.none')} leading={<OptionIcon icon={X} />} selected={props.schedule.dueTime === ''} onSelect={() => answer('')} />
-    </>,
-    free: <TimeField label={t('onboarding.flow.guided.time.freeLabel')} value={toTime24(props.schedule.dueTime)} onChange={props.onTime} onClear={() => props.onTime('')} />,
-    primary: { label: t('onboarding.flow.continue'), onPress: onDone },
-  }
-}
-
-function useSummaryValue(props: GuidedOnboardingProps, habitTitle: string) {
-  const format = useValueFormat()
-  return (step: OnboardingQuestionStep): string => onboardingSummaryValue(step, props.schedule, habitTitle, format)
-}
-
-function useSummaryView(props: GuidedOnboardingProps, habitTitle: string, cadenceText: (timed: boolean) => string, open: (step: OnboardingQuestionStep) => void): StepView {
-  const { t, i18n } = useTranslation()
-  const tokens = useTokens()
-  const formStyles = useMemo(() => createFormStyles(tokens), [tokens])
-  const translate = createAstraAllowanceTranslator(t, { aiMessagesPeriod: props.allowancePeriod }, i18n.language)
-  const value = useSummaryValue(props, habitTitle)
-  const row = (step: OnboardingQuestionStep) => {
-    const label = t(`onboarding.flow.guided.summary.${step}`)
-    return (
-      <Proposed key={step} proposed={props.proposed && step !== 'what'} scope="row" label={t('onboarding.flow.when.proposedBy')} keepMounted>
-        <ListRow placement="field" title={label} value={value(step)} accessibilityLabel={`${label}, ${value(step)}`} onClick={() => open(step)} />
-      </Proposed>
-    )
-  }
-  return {
-    question: t('onboarding.flow.guided.summary.question'),
-    line: t('habits.flow.what.lineUnderstood', { parts: cadenceText(true) }),
-    free: <View testID="onboarding-summary" accessibilityLabel={t('onboarding.flow.guided.summary.question')} style={styles.group}>
-      <View style={styles.titleRow}>
-        <HabitEmojiSelector tokens={tokens} styles={formStyles} selectedEmoji={props.habitEmoji} proposed={props.emojiProposed} onSelect={props.onEmoji} />
-        <View style={styles.titleValue}>{row('what')}</View>
-      </View>
-      {row('mode')}
-      {onboardingModeDetailSteps(getOnboardingScheduleMode(props.schedule)).map(row)}
-      {row('time')}
-      {props.atLimit ? <CapacityNotice message={translate('onboarding.flow.when.limit', { allowance: props.allowance })} /> : null}
-      {props.createFailed ? <Text accessibilityRole="alert" style={[styles.alert, { color: tokens.statusBadText }]}>{t('onboarding.flow.createFailed')}</Text> : null}
-    </View>,
-    primary: { label: t(props.createFailed ? 'onboarding.flow.retry' : 'onboarding.flow.create'), onPress: props.onSave, loading: props.creating },
-  }
-}
-
-function ReminderPreview({ title, time }: Readonly<{ title: string; time: string }>) {
-  const { t } = useTranslation()
-  const tokens = useTokens()
+  const every = props.schedule.days.length === DAYS.length
+  const weekdays = props.schedule.days.length === WEEKDAYS.length && WEEKDAYS.every((day) => props.schedule.days.includes(day))
   return (
-    <View style={[styles.preview, { backgroundColor: tokens.bgWell }]}>
-      <View style={styles.previewHead}>
-        <View accessible={false} importantForAccessibility="no-hide-descendants"><OrbitMascot size={16} /></View>
-        <Text style={[styles.previewMeta, { color: tokens.fg3 }]}>Orbit</Text>
-        <View style={styles.spacer} />
-        <Text style={[styles.previewMeta, { color: tokens.fg3 }]}>{time}</Text>
-      </View>
-      <Text style={[styles.previewTitle, { color: tokens.fg1 }]}>{title}</Text>
-      <Text style={[styles.previewBody, { color: tokens.fg2 }]}>{t('onboarding.flow.remind.notificationBody')}</Text>
+    <Desk note={t('onboarding.flow.when.daysLabel')} ways={<PillButton onClick={onDone}>{t('onboarding.flow.continue')}</PillButton>}>
+      <WeekdayPicker label={t('onboarding.flow.when.daysLabel')} days={props.schedule.days} onToggleDay={props.onToggleDay}
+        dayOptions={WEEK_ORDER.map((day) => ({ value: day, label: t(`onboarding.flow.when.days.${day.toLowerCase()}`), accessibleLabel: t(`onboarding.flow.when.daysLong.${day.toLowerCase()}`) }))} />
+      <Answers label={t('onboarding.flow.when.daysLabel')} value={every ? 'every' : weekdays ? 'weekdays' : null}
+        options={[{ value: 'every', label: t('onboarding.flow.guided.days.everyDay') }, { value: 'weekdays', label: t('onboarding.flow.guided.days.weekdays') }]}
+        onChange={(value) => setDays(value === 'every' ? DAYS : WEEKDAYS)} />
+      {canRepeatOnboardingScheduleWeeks(props.schedule, props.isLive) ? (
+        <NumberStepper value={props.schedule.intervalWeeks} min={1} max={MAX_HABIT_INTERVAL_WEEKS} lessLabel={t('onboarding.flow.when.intervalLess')} moreLabel={t('onboarding.flow.when.intervalMore')}
+          unit={t('onboarding.flow.when.interval', { count: props.schedule.intervalWeeks })} onChange={props.onIntervalWeeks} />
+      ) : null}
+    </Desk>
+  )
+}
+
+function CountDesk({ props, t, kind, onDone }: Readonly<{ props: GuidedOnboardingProps; t: Translate; kind: 'quantity' | 'interval'; onDone: () => void }>) {
+  const count = props.schedule.frequencyQuantity ?? 1
+  const unit = props.schedule.frequencyUnit ?? (kind === 'quantity' ? 'Week' : 'Day')
+  const word = kind === 'quantity' ? t(`onboarding.flow.when.quantityUnit.${unit.toLowerCase()}`, { count }) : undefined
+  return (
+    <Desk note={t(`onboarding.flow.guided.${kind}.question`)} ways={<PillButton onClick={onDone}>{t('onboarding.flow.continue')}</PillButton>}>
+      <NumberStepper value={count} min={1} unit={word} onChange={props.onQuantity}
+        lessLabel={t(kind === 'quantity' ? 'onboarding.flow.when.quantityLess' : 'onboarding.flow.when.frequencyLess')}
+        moreLabel={t(kind === 'quantity' ? 'onboarding.flow.when.quantityMore' : 'onboarding.flow.when.frequencyMore')} />
+      <Answers<FrequencyUnit> label={t('onboarding.flow.when.frequencyUnitLabel')} value={unit}
+        options={ONBOARDING_UNIT_OPTIONS.map((value) => ({ value, label: t(`onboarding.flow.when.units.${value.toLowerCase()}`) }))} onChange={props.onFrequencyUnit} />
+    </Desk>
+  )
+}
+
+function TimeDesk({ props, t, onDone }: Readonly<{ props: GuidedOnboardingProps; t: Translate; onDone: () => void }>) {
+  const { displayTime, hourCycle } = useTimeFormat()
+  const times = ['08:00', '14:00', '20:00']
+  const chosen = props.schedule.dueTime
+  return (
+    <Desk note={t('onboarding.flow.when.timeLabel')} ways={<PillButton onClick={onDone}>{t('onboarding.flow.continue')}</PillButton>}>
+      <HourRuler value={chosen || DEFAULT_TIME} label={t('onboarding.flow.guided.time.freeLabel')} uses12HourClock={hourCycle === 'h12'} formatTime={displayTime} onChange={props.onTime} />
+      <Answers label={t('onboarding.flow.guided.time.question')} value={chosen === '' ? TIME_NONE : chosen}
+        options={[...times.map((time) => ({ value: time, label: displayTime(time) })), { value: TIME_NONE, label: t('onboarding.flow.guided.time.none') }]}
+        onChange={(value) => props.onTime(value === TIME_NONE ? '' : value)} />
+    </Desk>
+  )
+}
+
+function SummaryNotes({ props, t }: Readonly<{ props: GuidedOnboardingProps; t: Translate }>) {
+  return (
+    <>
+      {props.atLimit ? <CapacityNotice message={t('onboarding.flow.when.limit', { allowance: props.allowance })} /> : null}
+      {props.createFailed ? <Text accessibilityRole="alert" style={styles.failure}>{t('onboarding.flow.createFailed')}</Text> : null}
+    </>
+  )
+}
+
+function SummaryFoot({ props, t }: Readonly<{ props: GuidedOnboardingProps; t: Translate }>) {
+  const { currentScheme, currentTheme } = useAppTheme()
+  const tokens = useMemo(() => createTokensV2(currentScheme, currentTheme), [currentScheme, currentTheme])
+  const formStyles = useMemo(() => createFormStyles(tokens), [tokens])
+  const { left, right } = useScreen()
+  const { bottom } = useSafeAreaInsets()
+  return (
+    <View style={{ paddingLeft: left, paddingRight: right, paddingBottom: Math.max(26, bottom + 8), paddingTop: 12, gap: 12 }}>
+      <SummaryNotes props={props} t={t} />
+      <Ways>
+        <PillButton loading={props.creating} onClick={props.onSave}>{t(props.createFailed ? 'onboarding.flow.retry' : 'onboarding.flow.create')}</PillButton>
+        <HabitEmojiSelector styles={formStyles} selectedEmoji={props.habitEmoji} proposed={props.emojiProposed} onSelect={props.onEmoji} />
+      </Ways>
     </View>
   )
 }
 
-function useRemindView(props: GuidedOnboardingProps, onEdit: (step: OnboardingQuestionStep) => void): StepView {
-  const { t } = useTranslation()
-  const { displayTime } = useTimeFormat()
-  const previewTime = displayTime(getOnboardingReminderPreviewTime(props.schedule.dueTime))
-  const { titleKey, bodyKey } = getOnboardingRemindCopy(props.reminderState, props.isLive)
-  const continueOption = <OptionCard label={t('onboarding.flow.remind.continue')} leading={<OptionIcon icon={ArrowRight} />} onSelect={props.onContinueWithout} />
-  if (props.reminderState === 'ask') {
-    return {
-      question: t('onboarding.flow.guided.remind.question', { time: previewTime }),
-      line: t('onboarding.flow.guided.remind.line'),
-      options: <>
-        <OptionCard label={t('onboarding.flow.guided.remind.allow')} leading={<OptionIcon icon={BellRing} />} onSelect={props.onAllow} />
-        <OptionCard label={t('onboarding.flow.remind.deny')} leading={<OptionIcon icon={Bell} />} onSelect={props.onContinueWithout} />
-      </>,
-      free: <ReminderPreview title={props.createdTitle} time={previewTime} />,
-    }
-  }
-  const base = { question: t(`onboarding.flow.remind.${titleKey}`), line: null, free: <IntroSentence>{t(`onboarding.flow.remind.${bodyKey}`)}</IntroSentence> }
-  if (props.reminderState === 'failed') return { ...base, options: <><OptionCard label={t('onboarding.flow.retry')} leading={<OptionIcon icon={RefreshCw} />} onSelect={props.onAllow} />{continueOption}</> }
-  if (props.reminderState === 'no-time') return { ...base, options: <><OptionCard label={t('onboarding.flow.remind.setTime')} leading={<OptionIcon icon={Clock} />} onSelect={() => onEdit('time')} />{continueOption}</> }
-  if (props.reminderState === 'no-day') return { ...base, options: <><OptionCard label={t('onboarding.flow.remind.setDays')} leading={<OptionIcon icon={CalendarDays} />} onSelect={() => onEdit('days')} />{continueOption}</> }
-  return { ...base, primary: { label: t('onboarding.flow.remind.continue'), onPress: props.onContinueWithout, loading: props.reminderDecision === 'declining' } }
+const INTRO_SCENES: Record<OnboardingIntroScreen, SceneSpec> = {
+  talk: { act: 'hello', options: { target: 'sky', size: 2.2, fy: 0.9 } },
+  routine: { act: 'line', options: { target: 'sky' } },
+  restart: { act: 'lift', options: { target: 'sky' } },
 }
 
-/** The guided onboarding: the intro, then one question at a time on the shared flow shell. The state, the requests and the reminder logic stay in `OnboardingFlow`. */
+function IntroScreen({ screen, t, onNext, onSkip, onBack }: Readonly<{ screen: OnboardingIntroScreen; t: Translate; onNext: () => void; onSkip: () => void; onBack?: () => void }>) {
+  const ways = <>
+    <PillButton onClick={onNext}>{t('onboarding.flow.continue')}</PillButton>
+    <PillButton variant="ghost" onClick={onSkip}>{t('onboarding.flow.guided.intro.skip')}</PillButton>
+  </>
+  const top = onBack ? <TopBar onBack={onBack} backLabel={t('onboarding.flow.back')} /> : null
+  return <MomentScreen top={top} paper={screen === 'restart' ? 'moment' : 'page'} max={46} title={t(`onboarding.flow.guided.intro.${screen}.title`)} line={t(`onboarding.flow.guided.intro.${screen}.body`)} ways={ways} scene={INTRO_SCENES[screen]} />
+}
+
+/** The guided onboarding: the intro, the sentence of the first habit and the reminder, then its end in the same window. The state, the requests and the reminder logic stay in `OnboardingFlow`. */
 export function GuidedOnboardingFlow(props: Readonly<GuidedOnboardingProps>) {
   const { t, i18n } = useTranslation()
-  const tokens = useTokens()
   const locale = i18n.language === 'pt-BR' ? 'pt-BR' : 'en'
   const { navigation, introRun, go, backAction } = useGuidedNavigation({ step: props.step, phraseReads: props.phraseReads, proposed: props.proposed, readIntroSeen: () => useOnboardingDraftStore.getState().introSeen, readNeedsCadence: () => onboardingNeedsCadence(props.schedule, props.proposed) })
-  const { view, direction, cadencePath, editing } = navigation
+  const { view, cadencePath, editing } = navigation
+  const object = sceneObjectOf(props.habitEmoji) ?? sceneObjectOfPhrase(props.sentence)
+  const text = useSentenceText(props.schedule, getHabitPhraseTitle(props.sentence, locale))
+  const showCreating = useAfter(props.creating, SHOW_CREATING_AFTER)
   const toSummary = () => go('summary', 1, { editing: false, walking: false })
   const answered = (step: OnboardingQuestionStep) => {
     const next = onboardingStepAfterAnswer(getOnboardingScheduleMode(props.schedule), step, navigation.walking)
-    if (next === 'summary') toSummary()
-    else go(next, 1)
+    if (next !== 'summary') go(next, 1)
+    else if (navigation.walking) go('time', 1)
+    else toSummary()
   }
-  const phraseSchedule = buildOnboardingScheduleFromPhrase(props.sentence, locale, true)
-  const phraseRead = phraseSchedule.isGeneral && !phraseSchedule.dueTime ? null : phraseSchedule
-  const cadenceOfPhrase = useCadenceText(phraseSchedule)
-  const cadenceText = useCadenceText(props.schedule)
   const answerMode = (mode: OnboardingScheduleMode) => {
     props.onMode(mode)
     const steps = onboardingModeDetailSteps(mode)
-    const first = steps[0]
-    if (!first) { toSummary(); return }
-    go(first, 1, editing ? { walking: true } : { walking: true, cadencePath: ['mode', ...steps] })
-  }
-  const views: Record<OnboardingQuestionStep, StepView> = {
-    what: usePhraseView(props, phraseRead ? cadenceOfPhrase(true) : null),
-    mode: modeView(props, t, answerMode),
-    unit: unitView(props, t, () => answered('unit')),
-    days: daysView(props, t, tokens, toSummary),
-    quantity: countView(props, t, tokens, 'quantity', toSummary),
-    interval: countView(props, t, tokens, 'interval', toSummary),
-    time: useTimeView(props, toSummary),
-    summary: useSummaryView(props, getHabitPhraseTitle(props.sentence, locale), cadenceText, (step) => go(step, 1, { editing: true, walking: false })),
-    remind: useRemindView(props, (step) => { go(view, 1, { pendingEdit: step }); props.onEditSchedule() }),
+    const path: OnboardingQuestionStep[] = ['mode', ...steps, 'time']
+    if (editing) go(steps[0] ?? 'summary', 1, { walking: true })
+    else go(steps[0] ?? 'time', 1, { walking: true, cadencePath: path })
   }
   const leaveIntro = () => {
     useOnboardingDraftStore.getState().markIntroSeen()
@@ -359,53 +286,63 @@ export function GuidedOnboardingFlow(props: Readonly<GuidedOnboardingProps>) {
     if (next) go(next, 1)
     else leaveIntro()
   }
-  const stepView = isOnboardingIntroScreen(view) ? introView(view, t, () => nextIntro(view), leaveIntro) : views[view]
   const back = backAction(onboardingBackTarget(navigation, introRun), props.onBack)
   const close = props.onSkip ?? props.onContinueWithout
-  const progress = isOnboardingIntroScreen(view) ? { position: ONBOARDING_INTRO_SCREENS.indexOf(view) + 1, total: ONBOARDING_INTRO_SCREENS.length } : onboardingGuidedPosition(view, cadencePath)
+  const intro = isOnboardingIntroScreen(view)
+  useGuidedRunTracking('onboarding', view, getOnboardingDisplayTotal())
+  const seedTime = view === 'time' && !editing && !props.schedule.dueTime
+  useEffect(() => {
+    if (seedTime) props.onTime(DEFAULT_TIME)
+  }, [seedTime]) // eslint-disable-line react-hooks/exhaustive-deps -- seeds the hour once, when the step opens
+  const progress = intro ? { position: 1, total: 1 } : onboardingGuidedPosition(view, cadencePath)
+  const top = <FlowTop position={1} total={1} progressLabel={t('habits.flow.progress', progress)} backLabel={t('onboarding.flow.back')} closeLabel={t('onboarding.flow.skip')} onBack={back} onClose={close} />
+  const open = (step: OnboardingQuestionStep) => go(step, 1, { editing: true, walking: false })
+  const sentence = <HabitSentence view={view} schedule={props.schedule} text={text} proposed={props.proposed} onOpen={open} />
   const statusKey = onboardingRunningStatusKey(props)
-
+  const status = props.offline ? t('habits.flow.orbit.offline') : statusKey ? t(statusKey) : undefined
+  const screen = (() => {
+    if (props.ended) return props.ended
+    if (intro) return <IntroScreen screen={view} t={t} onNext={() => nextIntro(view)} onSkip={leaveIntro} onBack={back} />
+    if (showCreating) return <MomentScreen title={t('onboarding.flow.guided.creating')} max={34} scene={{ act: 'busy', options: { target: 'sky', fy: 0.66, size: 1.6 } }} />
+    if (view === 'what') return <WhatScreen props={props} top={top} t={t} />
+    if (view === 'remind') return <OnboardingRemindScreen props={props} top={top} t={t} onEdit={(step) => { go(view, 1, { pendingEdit: step }); props.onEditSchedule() }} />
+    if (view === 'summary') {
+      return <SentenceScreen top={top} scene={object ? { act: 'beside', options: { target: 'sky', name: object, thing: 2.3, size: 1.35 } } : guide(undefined)} sentence={sentence} desk={<SummaryFoot props={props} t={t} />} />
+    }
+    const desks: Record<string, ReactNode> = {
+      mode: <ModeDesk props={props} t={t} onMode={answerMode} />,
+      days: <DaysDesk props={props} t={t} onDone={() => answered('days')} />,
+      quantity: <CountDesk props={props} t={t} kind="quantity" onDone={() => answered('quantity')} />,
+      interval: <CountDesk props={props} t={t} kind="interval" onDone={() => answered('interval')} />,
+      time: <TimeDesk props={props} t={t} onDone={toSummary} />,
+    }
+    const scenes: Record<string, SceneSpec> = {
+      mode: guide(object, [['answer', 0.4, 0.5, 0], ['answer', 0.4, 0.5, 2]]),
+      days: daysScene(object),
+      quantity: guide(object, [['answer', 0.5, 0.5, 0]]),
+      interval: guide(object, [['answer', 0.5, 0.5, 1]]),
+      time: timeScene(object),
+    }
+    return <SentenceScreen top={top} scene={scenes[view]} sentence={sentence} desk={desks[view]} />
+  })()
+  const body = (
+    <View testID="question-flow" accessibilityLabel={status} style={styles.flow}>
+      {screen}
+      {props.leaveFailed && view !== 'remind' && !props.ended ? <BelowPage><Text accessibilityRole="alert" style={styles.failure}>{t('onboarding.flow.completionFailed')}</Text></BelowPage> : null}
+      {props.notices ? <BelowPage>{props.notices}</BelowPage> : null}
+    </View>
+  )
   return (
-    <FlowScreen label={t('onboarding.flow.guided.screenLabel')} onDismiss={back ?? close} open={props.windowOpen} onDismissed={props.onWindowDismissed}>
-      <QuestionFlow
-        flow="onboarding"
-        stepKey={view}
-        direction={direction}
-        question={stepView.question}
-        line={stepView.line}
-        position={progress.position}
-        total={progress.total}
-        progressLabel={t('habits.flow.progress', progress)}
-        backLabel={t('onboarding.flow.back')}
-        closeLabel={t('onboarding.flow.skip')}
-        onBack={back}
-        onClose={isOnboardingIntroScreen(view) ? undefined : close}
-        orbitState={statusKey ? 'pensando' : 'parado'}
-        statusText={statusKey ? t(statusKey) : undefined}
-        options={stepView.options}
-        primary={stepView.primary}
-        secondary={stepView.secondary}
-        footer={<>
-          {props.leaveFailed && view !== 'remind' ? <Text accessibilityRole="alert" style={[styles.alert, { color: tokens.statusBadText }]}>{t('onboarding.flow.completionFailed')}</Text> : null}
-          {stepView.footer}{props.notices}
-        </>}
-      >
-        {stepView.free}
-      </QuestionFlow>
+    <FlowScreen presentation={props.isLive ? 'overlay' : 'route'} label={t('onboarding.flow.guided.screenLabel')} open={props.open} onDismiss={props.ended ? props.onEndedDismiss : back ?? close}>
+      {body}
     </FlowScreen>
   )
 }
 
 const styles = StyleSheet.create({
-  sentence: { fontFamily: 'Geist_400Regular', fontSize: 17, lineHeight: 26, textAlign: 'center' },
-  group: { gap: 12 },
-  titleRow: { alignItems: 'center', flexDirection: 'row', gap: 12 },
-  titleValue: { flex: 1, minWidth: 0 },
-  alert: { fontFamily: 'Geist_400Regular', fontSize: 14, textAlign: 'center' },
-  preview: { borderRadius: 12, gap: 4, padding: 16 },
-  previewHead: { alignItems: 'center', flexDirection: 'row', gap: 8 },
-  previewMeta: { fontFamily: 'GeistMono_400Regular', fontSize: 12, fontVariant: ['tabular-nums'] },
-  spacer: { flex: 1 },
-  previewTitle: { fontFamily: 'Geist_500Medium', fontSize: 16, lineHeight: 22 },
-  previewBody: { fontFamily: 'Geist_400Regular', fontSize: 14, lineHeight: 20 },
+  flow: { flex: 1 },
+  starters: { flexDirection: 'row', justifyContent: 'space-between' },
+  starter: { flex: 1, alignItems: 'center', justifyContent: 'flex-end', gap: 4, minHeight: 92 },
+  object: { width: '100%', height: 58 },
+  failure: { fontFamily: 'Geist_400Regular', fontSize: 14, textAlign: 'center', color: '#ff6b5c' },
 })

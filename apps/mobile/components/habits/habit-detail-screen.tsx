@@ -3,20 +3,17 @@ import { IconButton } from '@/components/ui/icon-button'
 import { OrbitMascot } from '@/components/ui/orbit-mascot'
 import { CapacityNotice } from '@/components/ui/capacity-notice'
 import { DescriptionCopyButton } from './description-copy-button'
-import { PersonalTextDetails } from '@/components/ui/personal-text-details'
-import { Text as AppText } from '@/components/ui/text'
 import { ActionRow } from '@/components/ui/action-row'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { AccessibilityInfo, Linking, StyleSheet, Text, View, findNodeHandle, useWindowDimensions } from 'react-native'
+import { AccessibilityInfo, Linking, Pressable, StyleSheet, Text, View, findNodeHandle, useWindowDimensions } from 'react-native'
 import { useTranslation } from 'react-i18next'
 import { useIsFocused, useRouter } from 'expo-router'
 import { addMonths, startOfMonth } from 'date-fns'
-import { INTERACTION_FILL_CLEARANCE, SPACING, TOUCH_TARGET_MIN, MONTH_GRID_TARGET_MIN, resolveResponsiveTypeRole } from '@orbit/shared/theme'
+import { INTERACTION_FILL_CLEARANCE, SPACING, MONTH_GRID_TARGET_MIN, resolveResponsiveTypeRole } from '@orbit/shared/theme'
 import {
-  buildHabitDetailHeaderSummary,
+  buildHabitDetailMenuItems,
   splitDescriptionLinks,
   isHabitDetailCompletionDisabled,
-  buildHabitDetailReminderRows,
   buildHabitDetailChildDateModel,
   buildHabitHistoryMonth,
   buildHabitStripModel,
@@ -28,7 +25,6 @@ import {
   computeHabitDayProgress,
   computeHabitFrequencyLabel,
   formatLocaleDate,
-  getHabitDisplayStartDate,
   formatWeekdayLabels,
   formatAPIDateInTimeZone,
   extractBackendErrorCode,
@@ -42,7 +38,6 @@ import {
   hasAuthoritativeHabitRelationshipState,
   hasHabitScheduleOnDate,
   isHabitHistoryMonthLoaded,
-  isHabitCompletedOnDate,
   isHabitSlipping,
   mergeHabitDetailWithScopedHabit,
   resolveDetailCleanDays,
@@ -50,41 +45,52 @@ import {
   parseAPIDate,
   shouldShowHabitMetrics,
   getHabitTypeLabelKey,
-  getHabitRowTypeLabelKey,
-  STAT_VALUE_SIZER,
+  type HabitFlowStepKey,
 } from '@orbit/shared/utils'
-import type { ChecklistItem, HabitMetrics, NormalizedHabit, RescheduleSuggestion } from '@orbit/shared/types/habit'
-import { getHabitDaysWithoutLog, HABIT_SLIPPING_RATE_LIMIT } from '@orbit/shared/utils/habit-detail-flow'
+import type { ChecklistItem, HabitDetail, NormalizedHabit, RescheduleSuggestion } from '@orbit/shared/types/habit'
 import { useAccountGeneration, useAccountScopedState } from '@/hooks/use-session-reset'
 import { getAccountGeneration } from '@/lib/session-epoch'
-import { FlowShell } from '@/components/shell/flow-shell'
-import { AppBar } from '@/components/ui/app-bar'
+import { PageScreen } from '@/components/kit/screens'
+import { PageSkeleton } from '@/components/kit/page-skeleton'
+import { TopBar, TopTool } from '@/components/kit/top-bar'
+import { usePaperTokens } from '@/components/kit/paper'
+import * as Menu from '@/components/ui/dropdown-menu'
+import { Sheet } from '@/components/ui/sheet'
+import { RescheduleSheet } from './reschedule-sheet'
+import { MoveParentHost } from './move-parent-host'
+import { useSkipHabit, useLogHabit } from '@/hooks/use-habit-logging'
+import { useDuplicateHabit } from '@/hooks/use-duplicate-habit'
+import { sceneObjectOf } from '@orbit/shared/utils/scene-object'
 import { Badge } from '@/components/ui/badge'
 import { ConfirmSheet } from '@/components/ui/confirm-sheet'
-import { ChecklistCompletePrompt, LogDatePrompt } from '@/components/habits/habit-detail-prompts'
+import { ChecklistCompletePrompt, LogDatePrompt, type PendingDateLog } from '@/components/habits/habit-detail-prompts'
+import { useDeclarePageComposerSlot, type PageComposerSlot } from '@/stores/page-composer-slot'
 import { HabitDetailLoadError } from '@/components/habits/habit-detail-load-error'
 import { DayCell } from '@/components/dates/day-cell'
-import { DayCircleSkeleton, DayColumnContent } from '@/components/dates/day-column-content'
+import { DayColumnContent } from '@/components/dates/day-column-content'
 import { DAY_NUMERAL_FONT_SIZE, useDayCircle } from '@/components/dates/day-circle-size'
-import { DayStrip } from '@/components/dates/day-strip'
+import { DayCircle } from '@/components/kit/day-circle'
+import { Lead } from '@/components/kit/words'
+import { useSceneAnchor } from '@/components/kit/scene-slot'
+import { dueTimeInstant } from '@orbit/shared/utils/repeat-reminders'
+import { Fact, Facts } from '@/components/kit/facts'
+import type { DayCircleState } from '@orbit/shared/utils/day-circle'
 import { ListRow } from '@/components/ui/list-row'
-import { HabitDetailOrbitLine, HabitDetailReviewRow } from '@/components/habits/habit-detail-orbit-line'
+import { HabitDetailOrbitLine, useHabitAsk } from '@/components/habits/habit-detail-orbit-line'
 import { HabitDetailResultDialog, HabitDetailUnavailable, useHabitDetailResult } from '@/components/habits/habit-detail-result'
 import { MonthGrid } from '@/components/dates/month-grid'
 import { PillButton } from '@/components/ui/pill-button'
-import { Proposed } from '@/components/ui/proposed'
+import { Band } from '@/components/kit/band'
 import { Skeleton } from '@/components/ui/skeleton'
-import { ChevronLeft, ChevronRight, Pencil, Plus, Trash2, RefreshCw } from '@/components/ui/icons'
-import { DateRow } from '@/components/ui/date-row'
+import { Check, Clock, ChevronLeft, ChevronRight, MoreVertical, Pencil, RefreshCw } from '@/components/ui/icons'
 import { CreateHabitModal } from './create-habit-modal'
 import { HabitDetailFields } from './habit-detail-fields'
 import { EditHabitModal } from './edit-habit-modal'
 import { HabitChecklist } from './habit-checklist'
-import { HabitLogButton } from './habit-log-button'
-import { HabitRow } from './habit-row'
+import { LogTimeSheet } from './log-time-sheet'
+import { HabitKidRow } from './habit-kid-row'
 import { useHabitDetail, useHabitLogs, useHabitMetrics, useHabits } from '@/hooks/use-habit-queries'
 import { useDeleteHabit } from '@/hooks/use-delete-habit'
-import { useLogHabit } from '@/hooks/use-habit-logging'
 import { useUpdateChecklist } from '@/hooks/use-update-checklist'
 import { useUpdateHabit } from '@/hooks/use-update-habit'
 import { isQueuedResult } from '@/lib/offline-mutations'
@@ -92,32 +98,19 @@ import { findUnfinalizedFirstWrite, waitForFirstWriteFinalization } from '@/lib/
 import { useProfile } from '@/hooks/use-profile'
 import { useAppToast } from '@/hooks/use-app-toast'
 import { useRescheduleSuggestion } from '@/hooks/use-reschedule-suggestion'
-import { useFlag } from '@/hooks/use-flag'
 import { useTimeFormat } from '@/hooks/use-time-format'
-import { createTokensV2, radius, responsiveTypeStyle } from '@/lib/theme'
+import { createTokensV2, kitType, responsiveTypeStyle } from '@/lib/theme'
 import { useAppTheme } from '@/lib/use-app-theme'
-import { insetHairlineRing } from '@/components/ui/inset-hairline-ring'
 import { useCurrentDate } from '@/app/(tabs)/use-today-date'
+import { ToolPill } from '@/components/kit/tool-pill'
 
-type ConfirmAction = 'delete' | 'log' | 'delete-child' | null
-
-function habitStripCellSize(width: number): number {
-  return width >= 480 ? 16 : 8
-}
+type ConfirmAction = 'delete' | 'log' | 'duplicate' | null
 
 interface HabitDetailScreenProps {
   habitId: string
   date?: string | null
   fromToday?: boolean
   parentId?: string | null
-}
-
-function SectionTitle({ children, color }: Readonly<{ children: string; color: string }>) {
-  return <Text numberOfLines={1} style={[styles.sectionTitle, { color }]}>{children}</Text>
-}
-
-function disclosureIcon(open: boolean) {
-  return open ? 'chevron-down' : 'chevron-right'
 }
 
 function Surface({ children }: Readonly<{ children: React.ReactNode }>) {
@@ -136,44 +129,18 @@ function UnscheduledChildReason({ reason, notScheduledReason, tokens }: Readonly
   return <Text style={[styles.muted, styles.childReason, { color: tokens.fg2 }]}>{reason}</Text>
 }
 
-function ReminderReadout({ habit, tokens }: Readonly<{ habit: NormalizedHabit; tokens: ReturnType<typeof createTokensV2> }>) {
-  const { t } = useTranslation()
-  const { displayTime } = useTimeFormat()
-  const rows = buildHabitDetailReminderRows(habit, t)
-  if (!rows.length) return null
-  return <View testID="habit-detail-reminders" style={styles.reminders}><Text style={[styles.reminderHeading, { color: tokens.fg2 }]}>{t('habits.detail.reminders')}</Text>{rows.map((row) => <View key={row.key} style={styles.reminderRow}><Text style={[styles.reminderTime, { color: tokens.fg1 }]}>{displayTime(row.time)}</Text><Text style={[styles.muted, { color: tokens.fg3 }]}>{row.label}</Text></View>)}</View>
-}
-
-function disclosureLabel(open: boolean) {
-  return open ? 'habits.detail.fewerDetails' : 'habits.detail.moreDetails'
-}
-
-function Metrics({ visible, loading, error, metrics, isBadHabit, cleanDays, tokens }: Readonly<{ visible: boolean; loading: boolean; error: boolean; metrics: ReturnType<typeof useHabitMetrics>['data']; isBadHabit: boolean; cleanDays: number | null; tokens: ReturnType<typeof createTokensV2> }>) {
+function Metrics({ onOpen, visible, loading, error, metrics, isBadHabit, cleanDays }: Readonly<{ onOpen: () => void; visible: boolean; loading: boolean; error: boolean; metrics: ReturnType<typeof useHabitMetrics>['data']; isBadHabit: boolean; cleanDays: number | null }>) {
   const { t } = useTranslation()
   if (!visible) return null
-  if (!loading && (error || !metrics || (metrics.totalCompletions === 0 && !isBadHabit))) return <Text accessibilityLiveRegion="polite" style={[styles.muted, { color: tokens.fg3, textAlign: 'center', paddingVertical: SPACING.s16 }]}>{t('habits.detail.noDataYet')}</Text>
+  const known = !error && metrics && (metrics.totalCompletions > 0 || isBadHabit) ? metrics : null
   const values = [
-    { label: t(isBadHabit ? 'habits.detail.daysFree' : 'habits.detail.currentStreak'), value: String(cleanDays ?? metrics?.currentStreak ?? '') },
-    { label: t('habits.detail.longestStreak'), value: String(metrics?.longestStreak ?? '') },
-    { label: t('habits.detail.monthlyRate'), value: metrics ? `${Math.round(metrics.monthlyCompletionRate)}%` : '' },
+    { label: t(isBadHabit ? 'habits.detail.daysFree' : 'habits.detail.currentStreak'), value: String(cleanDays ?? known?.currentStreak ?? 0) },
+    { label: t('habits.detail.longestStreak'), value: String(known?.longestStreak ?? 0) },
+    { label: t('habits.detail.monthlyRate'), value: known ? `${Math.round(known.monthlyCompletionRate)}%` : '-' },
   ]
   return (
-    <View testID="habit-detail-stat-card" accessible={loading} accessibilityRole={loading ? 'progressbar' : undefined} accessibilityLabel={loading ? t('common.loading') : undefined} accessibilityState={{ busy: loading }} style={[styles.statCard, { backgroundColor: tokens.bgCard }]}>
-      {values.map((item) => (
-        <View key={item.label} testID="habit-detail-stat-row" style={styles.statRow}>
-          <Text testID="habit-detail-stat-label" style={[styles.statLabel, { color: tokens.fg2 }]}>{item.label}</Text>
-          <View style={styles.statValueSlot}>
-            <View style={styles.statValueLine}>
-              <Text accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[styles.statValue, styles.statValueStrut, { color: tokens.fg1 }]}>0</Text>
-              {loading
-                ? <View testID="habit-detail-stat-skeleton" style={styles.statValueSkeleton}><Skeleton variant="fill" grouped /></View>
-                : <Text testID="habit-detail-stat-value" style={[styles.statValue, { color: tokens.fg1 }]}>{item.value}</Text>}
-            </View>
-            <Text accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[styles.statValue, styles.statValueSizer, { color: tokens.fg1 }]}>{STAT_VALUE_SIZER}</Text>
-          </View>
-        </View>
-      ))}
-      <View accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" pointerEvents="none" style={[styles.statRing, { borderColor: tokens.hairlineGhost }]} />
+    <View testID="habit-detail-stat-card" accessible={loading} accessibilityRole={loading ? 'progressbar' : undefined} accessibilityLabel={loading ? t('common.loading') : undefined}>
+      <Pressable accessibilityRole="button" accessibilityLabel={t('habits.detail.history')} onPress={onOpen}><Facts>{values.map((item) => <Fact key={item.label} label={item.label} value={loading ? '...' : item.value} />)}</Facts></Pressable>
     </View>
   )
 }
@@ -185,7 +152,7 @@ function inheritedGeneralLock(habit: NormalizedHabit): boolean | null {
 function HabitDueDate({ habit, language }: Readonly<{ habit: NormalizedHabit; language: string }>) {
   const { t } = useTranslation()
   if (getHabitTypeLabelKey(habit) !== 'habits.form.typeTask' || !habit.dueDate) return null
-  return <DateRow label={t('habits.form.taskDate')} value={formatLocaleDate(parseAPIDate(habit.dueDate), language, { dateStyle: 'medium' })} />
+  return <ListRow title={t('habits.form.taskDate')} readOnly value={formatLocaleDate(parseAPIDate(habit.dueDate), language, { dateStyle: 'medium' })} />
 }
 
 function HabitDescription({ description, tokens }: Readonly<{ description: string; tokens: ReturnType<typeof createTokensV2> }>) {
@@ -209,43 +176,48 @@ function HabitDescription({ description, tokens }: Readonly<{ description: strin
   </View>
 }
 
-function Header({ habit, cleanDays, summary, completed, logged, overdue, progress, tokens, onEdit, onLog, completionDisabled, completionReason }: Readonly<{ habit: NormalizedHabit; cleanDays: number | null; summary: string; completed: boolean; logged: boolean; overdue: boolean; progress?: number; tokens: ReturnType<typeof createTokensV2>; onEdit: () => void; onLog: () => void; completionDisabled: boolean; completionReason?: string }>) {
+function ringSize(width: number): number {
+  return width < 390 ? 190 : 225
+}
+
+function KidsSky({ size }: Readonly<{ size: number }>) {
+  const sky = useSceneAnchor('sky')
+  return <View ref={sky} collapsable={false} style={{ height: size }} />
+}
+
+function RingCentre({ cleanDays, emoji, hasObject, color }: Readonly<{ cleanDays: number | null; emoji?: string | null; hasObject: boolean; color: string }>) {
+  if (cleanDays !== null) return <Text accessible={false} style={[kitType.ringNumber, styles.centre, { color }]}>{cleanDays}</Text>
+  return emoji && !hasObject ? <Text accessible={false} style={[kitType.objectEmoji, styles.centre]}>{emoji}</Text> : null
+}
+
+function Header({ days, emoji, hasObject, habit, cleanDays, line, logged, canUseReminderTime, tokens, wide, onLog, onUseReminderTime, onOpenHistory, completionDisabled, completionReason }: Readonly<{ days?: readonly DayCircleState[]; emoji?: string | null; hasObject: boolean; habit: NormalizedHabit; cleanDays: number | null; line: string; logged: boolean; canUseReminderTime: boolean; tokens: ReturnType<typeof createTokensV2>; wide: boolean; onLog: () => void; onUseReminderTime: () => void; onOpenHistory: () => void; completionDisabled: boolean; completionReason?: string }>) {
   const { t } = useTranslation()
   const { width } = useWindowDimensions()
   const titleType = responsiveTypeStyle('habitTitle', width)
   const titleLineHeight = resolveResponsiveTypeRole('habitTitle', width).size * 1.4
+  const size = ringSize(width)
+  void wide
   return (
-    <>
-      <View testID="habit-detail-header-row" style={styles.header}>
-        <View style={styles.headerActions}>
-          {habit.emoji ? <View accessible={false} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden style={{ width: 76, height: 76, alignItems: 'center', justifyContent: 'center', borderRadius: 12, backgroundColor: tokens.bgWell }}><Text style={{ fontSize: 34 }}>{habit.emoji}</Text></View> : null}
-          <View style={styles.headerSpacer} />
-          <PillButton variant="ghost" size="sm" iconOnly minimumHeight={TOUCH_TARGET_MIN} label={t(getHabitTypeLabelKey(habit) === 'habits.form.typeTask' ? 'habits.editTask' : 'habits.editHabit')} onClick={onEdit}><Pencil size={20} color={tokens.fg1} /></PillButton>
-          <HabitLogButton label={t(logged ? 'habits.detail.unlog' : 'habits.detail.log', { title: habit.title })} completed={completed} logged={logged} status={overdue ? 'overdue' : 'empty'} progress={progress} onPress={onLog} disabled={completionDisabled} disabledReason={completionReason} />
-        </View>
-        <View style={styles.headerCopy}>
-          <Text accessibilityRole="header" selectable style={[titleType, { color: tokens.fg1, lineHeight: titleLineHeight }]}>{habit.title}</Text>
-          <Text testID="habit-detail-type" style={[styles.summary, { color: tokens.fg3 }]}>{t(getHabitRowTypeLabelKey(habit))}</Text>
-          {cleanDays === null ? null : <AppText testID="habit-detail-clean-days" role="h2" fit="label">{t('habits.cleanDays', { count: cleanDays })}</AppText>}
-          {summary ? <Text numberOfLines={1} style={[styles.summary, { color: tokens.fg3 }]}>{summary}</Text> : null}
-        </View>
+    <View testID="habit-detail-header-row" style={styles.header}>
+      {days ? <Pressable accessibilityRole="button" accessibilityLabel={t('habits.detail.history')} onPress={onOpenHistory}><DayCircle days={days} size={size} label={t('habits.detail.lastThirtyDays')}><RingCentre cleanDays={cleanDays} emoji={emoji} hasObject={hasObject} color={tokens.fg1} /></DayCircle></Pressable> : <KidsSky size={size} />}
+      <View style={styles.headerCopy}>
+        <Text accessibilityRole="header" accessibilityLabel={cleanDays === null ? habit.title : undefined} selectable style={[titleType, { color: tokens.fg1, lineHeight: titleLineHeight }]}>{cleanDays === null ? habit.title : t('habits.cleanDays', { count: cleanDays })}</Text>
+        {cleanDays === null ? null : <Lead>{habit.title}</Lead>}
+        {line ? <Lead>{line}</Lead> : null}
       </View>
-      {habit.tags.length > 0 ? <View testID="habit-detail-tags" style={styles.headerMetadata}><View style={styles.tags}>{habit.tags.map((tag) => <View key={tag.id} style={[styles.tag, { borderColor: tokens.hairlineStrong }]}><PersonalTextDetails lines={1} typography={{ role: 'meta', weight: 500, leading: 'readable', tone: 'fg2' }}>{tag.name}</PersonalTextDetails></View>)}</View></View> : null}
+      <ActionRow>
+        <PillButton variant={logged || habit.isBadHabit ? 'ghost' : 'primary'} disabled={completionDisabled} leadingIcon={logged || habit.isBadHabit ? undefined : <Check size={20} strokeWidth={3} color="#fff" />} onPress={onLog}>{logged ? t('habits.detail.undoLog') : t(habit.isBadHabit ? 'habits.actions.logSlip' : 'habits.logHabit')}</PillButton>
+        {canUseReminderTime && !logged ? <ToolPill icon={Clock} disabled={completionDisabled} onPress={onUseReminderTime}>{t('habits.useReminderTime')}</ToolPill> : null}
+      </ActionRow>
+      <Text accessibilityElementsHidden importantForAccessibility="no" style={styles.hidden}>{completionReason ?? ''}</Text>
       {habit.description ? <HabitDescription key={`${habit.id}:${habit.description}`} description={habit.description} tokens={tokens} /> : null}
-    </>
+    </View>
   )
 }
 
 function HistoryNumeral({ day, color }: Readonly<{ day: number; color: string }>) {
   const { size, numeralScaleLimit } = useDayCircle()
-  return <DayColumnContent><View testID="day-history-numeral" style={{ width: size, height: size, flexShrink: 0, alignItems: 'center', justifyContent: 'center' }}><Text maxFontSizeMultiplier={numeralScaleLimit} style={{ color, fontFamily: 'GeistMono_400Regular', fontSize: DAY_NUMERAL_FONT_SIZE, fontVariant: ['tabular-nums'] }}>{day}</Text></View></DayColumnContent>
-}
-
-function HistoryLoading() {
-  const { t, i18n } = useTranslation()
-  return <MonthGrid weekdayLabels={formatWeekdayLabels(i18n.language, 1)} gap={4} loadingLabel={t('habits.detail.loading')}>
-    {Array.from({ length: 42 }, (_, index) => <View key={index} style={{ width: '100%', minHeight: MONTH_GRID_TARGET_MIN, alignItems: 'center' }}><DayCircleSkeleton /></View>)}
-  </MonthGrid>
+  return <DayColumnContent><View testID="day-history-numeral" style={{ width: size, height: size, flexShrink: 0, alignItems: 'center', justifyContent: 'center' }}><Text maxFontSizeMultiplier={numeralScaleLimit} style={{ color, fontFamily: 'Geist_400Regular', fontSize: DAY_NUMERAL_FONT_SIZE, fontVariant: ['tabular-nums'] }}>{day}</Text></View></DayColumnContent>
 }
 
 function History({ habit, logs, today, locale, weekStartsOn, tokens }: Readonly<{ habit: NormalizedHabit; logs: ReturnType<typeof useHabitLogs>['data']; today: Date; locale: string; weekStartsOn: 0 | 1; tokens: ReturnType<typeof createTokensV2> }>) {
@@ -262,7 +234,7 @@ function History({ habit, logs, today, locale, weekStartsOn, tokens }: Readonly<
   }
   return (
     <Surface>
-      <View style={styles.sectionHeader}><SectionTitle color={tokens.fg1}>{t('habits.detail.history')}</SectionTitle><View style={styles.historyActions}><ActionRow><PillButton variant="ghost" size="sm" iconOnly label={t('habits.detail.previousMonth')} disabled={!canNavigateHabitHistoryBack(month, habit.createdAtUtc)} onClick={() => changeMonth(-1)}><ChevronLeft size={20} color={tokens.fg1} /></PillButton><Text style={[styles.summary, { flex: 1, textAlign: 'center', color: tokens.fg3 }]}>{capitalizeFirstLetter(label)}</Text><PillButton variant="ghost" size="sm" iconOnly label={t('habits.detail.nextMonth')} disabled={!canNavigateHabitHistoryForward(month, today)} onClick={() => changeMonth(1)}><ChevronRight size={20} color={tokens.fg1} /></PillButton></ActionRow></View></View>
+      <View style={styles.sectionHeader}><View style={styles.historyActions}><ActionRow><PillButton variant="ghost" size="sm" iconOnly label={t('habits.detail.previousMonth')} disabled={!canNavigateHabitHistoryBack(month, habit.createdAtUtc)} onClick={() => changeMonth(-1)}><ChevronLeft size={20} color={tokens.fg1} /></PillButton><Text style={[styles.summary, { flex: 1, textAlign: 'center', color: tokens.fg3 }]}>{capitalizeFirstLetter(label)}</Text><PillButton variant="ghost" size="sm" iconOnly label={t('habits.detail.nextMonth')} disabled={!canNavigateHabitHistoryForward(month, today)} onClick={() => changeMonth(1)}><ChevronRight size={20} color={tokens.fg1} /></PillButton></ActionRow></View></View>
       <View><MonthGrid weekdayLabels={weekdayLabels} gap={4} label={t('habits.detail.calendarLabel', { month: label })}>{days.map((day) => {
         const dateLabel = formatLocaleDate(day.date, locale, { dateStyle: 'full' })
         const cellLabel = day.loggedAt
@@ -298,25 +270,27 @@ function useHabitRescue({ habitId, isBadHabit, slipping, overdue, hasPro, locale
   return { query, open: eligible && extractBackendErrorCode(query.error) !== 'HABIT_NOT_OVERDUE' }
 }
 
-function SlippingLine({ visible, metrics, createdAtUtc, today, timeZone, tokens }: Readonly<{ visible: boolean; metrics: HabitMetrics | undefined; createdAtUtc: string; today: Date; timeZone: string | null | undefined; tokens: ReturnType<typeof createTokensV2> }>) {
+function SlippingLine({ visible, tokens, labelRef }: Readonly<{ visible: boolean; tokens: ReturnType<typeof createTokensV2>; labelRef: React.Ref<Text> }>) {
   const { t } = useTranslation()
-  const guided = useFlag('orbit_guided_flows')
-  if (!visible || (!guided && !metrics)) return null
-  const text = guided || !metrics
-    ? t('habits.detail.orbit.slippingLine')
-    : t('habits.detail.slippingLine', { days: getHabitDaysWithoutLog(metrics, createdAtUtc, today, timeZone), streak: metrics.currentStreak, limit: HABIT_SLIPPING_RATE_LIMIT })
-  return <Text style={[styles.rescueBody, { color: tokens.fg2 }]}>{text}</Text>
+  if (!visible) return null
+  return <Text ref={labelRef} style={[styles.rescueBody, { color: tokens.fg2 }]}>{t('habits.detail.orbit.slippingLine')}</Text>
 }
 
-function renderRescueProposalValues(suggestion: RescheduleSuggestion, labels: ReturnType<typeof buildRescheduleProposalLabels>, finePrint: string, tokens: ReturnType<typeof createTokensV2>) {
+function RescueValues({ suggestion, labels, finePrint }: Readonly<{ suggestion: RescheduleSuggestion; labels: ReturnType<typeof buildRescheduleProposalLabels>; finePrint: string }>) {
+  const paper = usePaperTokens()
   return <>
-          <View style={styles.rescueValues}>
-            <Text testID="rescue-proposed-schedule" style={styles.rescueDate}>{labels.dateLabel}{labels.timeLabel ? ` · ${labels.timeLabel}` : ''}</Text>
-            {labels.scheduleLabel ? <Text style={[styles.rescueSchedule, { color: tokens.fg2 }]}>{labels.scheduleLabel}</Text> : null}
-          </View>
-          <Text style={[styles.rescueBody, { color: tokens.fg2 }]}>{suggestion.rationale}</Text>
-          <Text style={[styles.rescueFinePrint, { color: tokens.fg3 }]}>{finePrint}</Text>
+    <View style={styles.rescueValues}>
+      <Text testID="rescue-proposed-schedule" style={[styles.rescueDate, { color: paper.fg1 }]}>{labels.dateLabel}{labels.timeLabel ? ` · ${labels.timeLabel}` : ''}</Text>
+      {labels.scheduleLabel ? <Text style={[styles.rescueSchedule, { color: paper.fg2 }]}>{labels.scheduleLabel}</Text> : null}
+    </View>
+    <Text style={[styles.rescueBody, { color: paper.fg2 }]}>{suggestion.rationale}</Text>
+    <Text style={[styles.rescueFinePrint, { color: paper.fg3 }]}>{finePrint}</Text>
   </>
+}
+
+function RescuePaperWait({ query }: Readonly<{ query: Pick<ReturnType<typeof useRescheduleSuggestion>, 'error' | 'isPaused' | 'isFetching'> }>) {
+  const paper = usePaperTokens()
+  return <RescueWait query={query} tokens={paper} />
 }
 
 function RescheduleBlock({ habit, rescue: { query, open }, hasPro, locale, today, tokens, scheduleEditing, returnFocus, onAccepted }: Readonly<{ habit: NormalizedHabit; rescue: ReturnType<typeof useHabitRescue>; hasPro: boolean; locale: string; today: Date; tokens: ReturnType<typeof createTokensV2>; scheduleEditing: boolean; returnFocus: () => void; onAccepted: (dateLabel: string) => void }>) {
@@ -340,7 +314,7 @@ function RescheduleBlock({ habit, rescue: { query, open }, hasPro, locale, today
     returnFocus()
   }
   const actionVariant = scheduleEditing ? 'ghost' : 'primary'
-  const card = [styles.rescueCard, { backgroundColor: tokens.bgCard, outlineColor: tokens.hairlineGhost }]
+  const card = styles.rescueCard
   const notNow = <PillButton variant="ghost" size="sm" disabled={updateHabit.isPending} onClick={close}>{t('habits.reschedule.dismiss')}</PillButton>
   if (!hasPro) {
     return (
@@ -366,26 +340,23 @@ function RescheduleBlock({ habit, rescue: { query, open }, hasPro, locale, today
   }
   const suggestion = query.error ? null : query.suggestion
   return (
-    <Proposed proposed scope="block" label={t('habits.form.proposedByAstra')}>
-      <View style={card}>
-        <View accessible accessibilityLiveRegion="polite" style={styles.rescueContent}>{suggestion ? renderRescueProposalValues(suggestion, buildRescheduleProposalLabels(suggestion, { locale, today, translate: t, formatTime: displayTime }), t('habits.detail.rescheduleFinePrint'), tokens) : <RescueWait query={query} tokens={tokens} />}</View>
-        <View style={styles.rescueActions}><ActionRow>
+    <View role="group" accessibilityLabel={t('habits.form.proposedByAstra')}>
+    <Band note={t('habits.form.proposedByAstra')} ways={<ActionRow>
           {notNow}
-          {suggestion ? <PillButton variant={actionVariant} size="sm" loading={updateHabit.isPending} onClick={() => void accept(suggestion)}>{t('habits.detail.rescheduleAccept')}</PillButton> : query.error ? <PillButton leadingIcon={<OrbitMascot size={16} reading={query.isFetching} />} loading={query.isFetching} loadingFace="icon" variant="ghost" size="sm" onClick={() => void query.refetch()}>{t('habits.reschedule.suggestDate')}</PillButton> : null}
-        </ActionRow></View>
-      </View>
-    </Proposed>
+          {suggestion ? <PillButton variant="primary" size="sm" loading={updateHabit.isPending} onClick={() => void accept(suggestion)}>{t('habits.detail.rescheduleAccept')}</PillButton> : query.error ? <PillButton leadingIcon={<OrbitMascot size={16} reading={query.isFetching} />} loading={query.isFetching} loadingFace="icon" variant="ghost" size="sm" onClick={() => void query.refetch()}>{t('habits.reschedule.suggestDate')}</PillButton> : null}
+        </ActionRow>}>
+      <View accessible accessibilityLiveRegion="polite" style={styles.rescueContent}>{suggestion ? <RescueValues suggestion={suggestion} labels={buildRescheduleProposalLabels(suggestion, { locale, today, translate: t, formatTime: displayTime })} finePrint={t('habits.detail.rescheduleFinePrint')} /> : <RescuePaperWait query={query} />}</View>
+    </Band>
+    </View>
   )
 }
 
 function RescueWait({ query, tokens }: Readonly<{ query: Pick<ReturnType<typeof useRescheduleSuggestion>, 'error' | 'isPaused' | 'isFetching'>; tokens: ReturnType<typeof createTokensV2> }>) {
   const { t } = useTranslation()
-  const lineHoldsOrbit = useFlag('orbit_guided_flows')
   if (query.error) return <Text style={[styles.muted, { color: tokens.fg3 }]}>{t('habits.detail.rescheduleError')}</Text>
-  if (query.isPaused) return <CapacityNotice message={t('shell.composer.offline.reason')} mascotState={lineHoldsOrbit ? undefined : 'descansando'} />
+  if (query.isPaused) return <CapacityNotice message={t('shell.composer.offline.reason')} />
   if (!query.isFetching) return null
   return <View testID="rescue-loading-skeleton" style={styles.rescueWait}>
-    {lineHoldsOrbit ? null : <View style={styles.rescueWaitMascot}><OrbitMascot size={48} state="pensando" /></View>}
     <View style={styles.rescueWaitRows}><Skeleton variant="habit-row" label={t('habits.reschedule.loading')} /><Skeleton variant="habit-row" grouped /></View>
   </View>
 }
@@ -411,122 +382,80 @@ function LogDateError({ visible, tokens }: Readonly<{ visible: boolean; tokens: 
   return <View accessibilityLiveRegion="polite">{visible ? <Text style={[styles.muted, { color: tokens.statusBadText, marginHorizontal: SPACING.s16 }]}>{t('habits.detail.logDateUnavailable')}</Text> : null}</View>
 }
 
-function HabitDetailNavigation({ parentId, onBack, titleIsHeading = false }: Readonly<{ parentId?: string | null; onBack: () => void; titleIsHeading?: boolean }>) {
+function HabitDetailMenu({ items, onSelect, tokens }: Readonly<{ items: ReturnType<typeof buildHabitDetailMenuItems>; onSelect: (id: string) => void; tokens: ReturnType<typeof usePaperTokens> }>) {
   const { t } = useTranslation()
-  return <View style={styles.navigation}><AppBar title={t('habits.detail.screenTitle')} titleIsHeading={titleIsHeading} onBack={onBack}
-    backLabel={t(parentId ? 'common.backToParentHabit' : 'common.backToToday')} /></View>
+  const [open, setOpen] = useState(false)
+  return (
+    <Menu.Root open={open} onOpenChange={setOpen}>
+      <Menu.Trigger asChild>
+        <TopTool label={t('habits.actions.more')} onPress={() => setOpen(true)}><MoreVertical size={24} strokeWidth={2} color={tokens.fg1} /></TopTool>
+      </Menu.Trigger>
+      <Menu.Content title={t('habits.actions.more')} shortTitle={t('habits.actions.menuTitle')} items={items} onSelect={onSelect} />
+    </Menu.Root>
+  )
 }
 
-export function HabitDetailScreen({ habitId, date, fromToday = false, parentId }: Readonly<HabitDetailScreenProps>) {
+function HabitDetailNavigation({ parentId, onBack, onEdit, editLabel, menu }: Readonly<{ parentId?: string | null; onBack: () => void; onEdit?: () => void; editLabel?: string; menu?: React.ReactNode }>) {
   const { t } = useTranslation()
-  const router = useRouter()
-  const { profile, isError, refetch } = useProfile()
-  if (!profile) {
-    return <FlowShell nav={false} mode="detail" header={<HabitDetailNavigation parentId={parentId} titleIsHeading onBack={() => {
-      if (parentId || fromToday) router.back()
-      else router.replace(date ? { pathname: '/(tabs)', params: { date } } : '/(tabs)')
-    }} />}>
-      {isError
-        ? <HabitDetailLoadError message={t('common.error')} retryLabel={t('habits.detail.retry')} onRetry={() => void refetch()} />
-        : <View accessible accessibilityRole="progressbar" accessibilityLabel={t('profile.loading')} accessibilityState={{ busy: true }} style={[styles.content, styles.profileLoading]}>
-            <Skeleton variant="habit-row" grouped />
-            <Skeleton variant="stat-tile" grouped />
-            <HistoryLoading />
-          </View>}
-    </FlowShell>
-  }
-  return <HabitDetailContent habitId={habitId} date={date} fromToday={fromToday} parentId={parentId} profile={profile} />
+  const tokens = usePaperTokens()
+  return <TopBar onBack={onBack} backLabel={t(parentId ? 'common.backToParentHabit' : 'common.backToToday')}
+    tools={onEdit ? <><TopTool label={editLabel ?? ''} onPress={onEdit}><Pencil size={24} strokeWidth={2} color={tokens.fg1} /></TopTool>{menu}</> : undefined} />
 }
 
-function HabitDetailContent({ habitId, date, fromToday = false, parentId, profile }: Readonly<HabitDetailScreenProps & { profile: NonNullable<ReturnType<typeof useProfile>['profile']> }>) {
-  const { t, i18n } = useTranslation()
-  const { displayTime } = useTimeFormat()
-  const [stripWidth, setStripWidth] = useState(0)
-  const router = useRouter()
-  const { currentScheme, currentTheme } = useAppTheme()
-  const tokens = useMemo(() => createTokensV2(currentScheme, currentTheme), [currentScheme, currentTheme])
-  const todayStr = useCurrentDate(profile.timeZone)
-  const today = useMemo(() => parseAPIDate(todayStr), [todayStr])
-  const dateStr = date ?? todayStr
-  const selectedDate = useMemo(() => parseAPIDate(dateStr), [dateStr])
-  const detailQuery = useHabitDetail(habitId)
-  const logsQuery = useHabitLogs(habitId)
-  const metricsQuery = useHabitMetrics(habitId)
-  const habitsQuery = useHabits({
-    dateFrom: dateStr,
-    dateTo: dateStr,
-    includeOverdue: dateStr === todayStr,
-    includeGeneral: true,
-  }, { completeDay: true })
-  const todayHabitsQuery = useHabits({
-    dateFrom: todayStr,
-    dateTo: todayStr,
-    includeOverdue: true,
-    includeGeneral: true,
-  }, { completeDay: true })
-  const cachedHabitsQuery = useHabits({}, { enabled: needsHabitDetailListFallback(detailQuery.data, todayHabitsQuery.data?.habitsById) })
-  const logHabit = useLogHabit()
-  const updateChecklist = useUpdateChecklist()
-  const deleteHabit = useDeleteHabit()
-  const { showError } = useAppToast()
-  const [editOpen, setEditOpen] = useAccountScopedState(false)
-  const [detailsOpen, setDetailsOpen] = useState(false)
-  const [createOpen, setCreateOpen] = useState(false)
-  const [confirm, setConfirm] = useState<ConfirmAction>(null)
-  const resultHost = useHabitDetailResult(() => router.replace({ pathname: '/(tabs)', params: { date: dateStr } }))
-  const [pendingDateLog, setPendingDateLog] = useState<{ habitId: string; intent: 'log' | 'unlog'; date: string; name: string; permanent: boolean } | null>(null)
-  const [invalidLogDate, setInvalidLogDate] = useState<{ date: string; habitId: string } | null>(null)
-  const [childToDelete, setChildToDelete] = useState<string | null>(null)
-  const pendingToggleKeysRef = useRef(new Set<string>())
-  const stripLabelRef = useRef<Text>(null)
-  const focusStrip = () => {
-    const tag = findNodeHandle(stripLabelRef.current)
-    if (tag != null) AccessibilityInfo.setAccessibilityFocus(tag)
-  }
-  const habit = useMemo(() => {
-    if (!detailQuery.data) return null
-    const merged = mergeHabitDetailWithScopedHabit(detailQuery.data, cachedHabitsQuery.data?.habitsById.get(habitId), dateStr, habitsQuery.data?.habitsById.get(habitId))
-    return parentId ? { ...merged, parentId } : merged
-  }, [cachedHabitsQuery.data, dateStr, detailQuery.data, habitId, habitsQuery.data, parentId])
-  const relationshipControlsAvailable = detailQuery.data ? hasAuthoritativeHabitRelationshipState(detailQuery.data, cachedHabitsQuery.data?.habitsById.get(habitId), habitsQuery.data?.habitsById.get(habitId)) : false
-  const logs = logsQuery.data ?? []
-  const logged = logs.some((entry) => entry.date === dateStr && entry.value > 0)
-  const completed = habit ? isHabitCompletedOnDate(habit, logs, dateStr, profile.weekStartDay) : false
-  const summary = habit ? computeHabitFrequencyLabel(habit, t) : null
-  const language = profile.language ?? i18n.language
-  const strip = habit ? buildHabitStripModel(habit, logs, today, language, profile.weekStartDay) : null
-  const slipping = habit ? isHabitSlipping(habit, metricsQuery.data ?? null, logs, today, profile.timeZone) : false
-  const overdue = todayHabitsQuery.data?.habitsById.get(habitId)?.isOverdue === true
-  const cleanDays = resolveDetailCleanDays(habit, todayHabitsQuery.data?.habitsById.get(habitId), logs, todayStr)
-  const hasPro = profile.hasProAccess
-  const rescue = useHabitRescue({ habitId, isBadHabit: habit?.isBadHabit === true, slipping, overdue, hasPro, locale: language })
-  const dueTime = displayTime(habit?.dueTime)
-  const headerSummary = buildHabitDetailHeaderSummary(summary, habit?.dueTime ?? null, dueTime)
-  const boundary = getTodayBoundary(dateStr, todayStr)
-  const completionDisabled = isHabitDetailCompletionDisabled(habit, dateStr, todayStr)
-  const completionReason = boundary === 'read-only'
-    ? t('habits.todayBoundary.readOnly')
-    : boundary === 'future' ? t('habits.todayBoundary.future') : undefined
-  const back = useCallback(() => {
-    if (parentId) router.back()
-    else if (fromToday) router.back()
-    else router.replace({ pathname: '/(tabs)', params: { date: dateStr } })
-  }, [dateStr, fromToday, parentId, router])
-  const runWrite = useCallback(async (write: () => Promise<unknown>, errorMessage: string): Promise<boolean> => {
-    try {
-      await write()
-      return true
-    } catch {
-      showError(errorMessage)
-      return false
-    }
-  }, [showError])
-  const writeLog = async (targetHabitId: string, intent: 'log' | 'unlog', confirmed = false, onStart?: () => void) => {
+const PERCH = { target: 'day-circle', x: 0.5, size: 0.42, dy: -0.02 }
+
+function DeclareComposerSlot({ slot }: Readonly<{ slot: PageComposerSlot }>) {
+  useDeclarePageComposerSlot(slot)
+  return null
+}
+
+function HabitDetailUnavailableView({ header, resultHost, error, retryLabel, onRetry }: Readonly<{ header: React.ReactNode; resultHost: ReturnType<typeof useHabitDetailResult>; error: unknown; retryLabel: string; onRetry: () => void }>) {
+  if (resultHost.result || resultHost.habitDeleted) return <HabitDetailFrame header={header}><DeclareComposerSlot slot="none" /><HabitDetailUnavailable result={resultHost.result} habitDeleted={resultHost.habitDeleted} onSeeToday={resultHost.seeToday} onClose={resultHost.close}>{null}</HabitDetailUnavailable></HabitDetailFrame>
+  return <><DeclareComposerSlot slot="none" /><HabitDetailLoadError top={header} error={error} retryLabel={retryLabel} onRetry={onRetry} /></>
+}
+
+function HabitDetailFrame({ header, children, kids = false, object }: Readonly<{ header: React.ReactNode; children: React.ReactNode; kids?: boolean; object?: string }>) {
+  const scene = kids
+    ? { act: 'split', options: { target: 'sky', size: 0.62, scale: 1.05 } }
+    : object
+      ? { act: 'thing', options: { target: 'hub', name: object, size: 2.3, with: [{ act: 'perch', options: PERCH }] } }
+      : { act: 'perch', options: PERCH }
+  return <PageScreen top={header} scene={scene} talk>{children}</PageScreen>
+}
+
+function habitDetailLine(t: ReturnType<typeof useTranslation>['t'], summary: string | null, dueTime: string | null, rawDueTime: string | null | undefined) {
+  if (summary && dueTime && !summary.includes(rawDueTime ?? dueTime)) return t('habits.detail.summaryAt', { summary, time: dueTime })
+  return summary || dueTime || ''
+}
+
+function leaveHabitDetail(router: ReturnType<typeof useRouter>, { parentId, fromToday, dateStr }: Readonly<{ parentId?: string | null; fromToday: boolean; dateStr: string }>) {
+  if (parentId || fromToday) router.back()
+  else router.replace({ pathname: '/(tabs)', params: { date: dateStr } })
+}
+
+type LogWriterInput = Readonly<{
+  habitId: string
+  habit: NormalizedHabit | null
+  habitsQuery: Pick<ReturnType<typeof useHabits>, 'data'>
+  cachedHabitsQuery: Pick<ReturnType<typeof useHabits>, 'data'>
+  dateStr: string
+  timeZone: string | null
+  setInvalidLogDate: (value: { date: string; habitId: string } | null) => void
+  setConfirm: (value: ConfirmAction) => void
+  setPendingDateLog: (value: PendingDateLog | null) => void
+  pendingToggleKeysRef: { current: Set<string> }
+  logHabit: ReturnType<typeof useLogHabit>
+  showError: (message: string, action?: string) => void
+  t: ReturnType<typeof useTranslation>['t']
+}>
+
+function useHabitLogWriter({ habitId, habit, habitsQuery, cachedHabitsQuery, dateStr, timeZone, setInvalidLogDate, setConfirm, setPendingDateLog, pendingToggleKeysRef, logHabit, showError, t }: LogWriterInput) {
+  return async (targetHabitId: string, intent: 'log' | 'unlog', confirmed = false, onStart?: () => void, takenAtUtc?: string) => {
     const currentDate = new Date()
-    const accountToday = formatAPIDateInTimeZone(currentDate, profile.timeZone)
+    const accountToday = formatAPIDateInTimeZone(currentDate, timeZone)
     const targetHabit = targetHabitId === habitId ? habit
       : habitsQuery.data?.habitsById.get(targetHabitId) ?? cachedHabitsQuery.data?.habitsById.get(targetHabitId)
-    const decision = getHabitLogDateDecision(targetHabit, dateStr, accountToday, profile.timeZone, confirmed, intent)
+    const decision = getHabitLogDateDecision(targetHabit, dateStr, accountToday, timeZone, confirmed, intent)
     setInvalidLogDate(null)
     switch (decision) {
       case 'block':
@@ -549,7 +478,7 @@ function HabitDetailContent({ habitId, date, fromToday = false, parentId, profil
     onStart?.()
     let mutationCompleted = false
     try {
-      const response = await logHabit.mutateAsync({ habitId: targetHabitId, date: dateStr, intent })
+      const response = await logHabit.mutateAsync({ habitId: targetHabitId, date: dateStr, intent, ...(takenAtUtc ? { takenAtUtc } : {}) })
       mutationCompleted = true
       await waitForQueuedDetailLog(response, toggleKey)
       return true
@@ -560,6 +489,176 @@ function HabitDetailContent({ habitId, date, fromToday = false, parentId, profil
       pendingToggleKeys.delete(toggleKey)
     }
   }
+}
+
+function deriveHabitView(habit: NormalizedHabit | null, { t, logs, metrics, today, locale, weekStartDay, timeZone }: Readonly<{ t: ReturnType<typeof useTranslation>['t']; logs: NonNullable<ReturnType<typeof useHabitLogs>['data']>; metrics: ReturnType<typeof useHabitMetrics>['data']; today: Date; locale: string; weekStartDay: 0 | 1; timeZone: string | null }>) {
+  if (!habit) return { summary: null, strip: null, slipping: false }
+  return {
+    summary: computeHabitFrequencyLabel(habit, t),
+    strip: buildHabitStripModel(habit, logs, today, locale, weekStartDay),
+    slipping: isHabitSlipping(habit, metrics ?? null, logs, today, timeZone),
+  }
+}
+
+function HabitDetailSheets({ habit, logs, today, language, weekStartDay, dateStr, tokens, historyOpen, onHistoryOpenChange, rescheduleOpen, onRescheduleOpenChange, moving, onMoveClose, editOpen, editStep, onEditClose, relationshipFieldsLoaded, onSaved, createOpen, onCreateClose }: Readonly<{
+  habit: NormalizedHabit
+  logs: ReturnType<typeof useHabitLogs>['data']
+  today: Date
+  language: string
+  weekStartDay: 0 | 1
+  dateStr: string
+  tokens: ReturnType<typeof createTokensV2>
+  historyOpen: boolean
+  onHistoryOpenChange: (open: boolean) => void
+  rescheduleOpen: boolean
+  onRescheduleOpenChange: (open: boolean) => void
+  moving: boolean
+  onMoveClose: () => void
+  editOpen: boolean
+  editStep: HabitFlowStepKey | null
+  onEditClose: () => void
+  relationshipFieldsLoaded: boolean
+  onSaved: () => Promise<void>
+  createOpen: boolean
+  onCreateClose: () => void
+}>) {
+  const { t } = useTranslation()
+  return (
+    <>
+      {historyOpen ? <Sheet title={t('habits.detail.history')} onClose={() => onHistoryOpenChange(false)}><History habit={habit} logs={logs} today={today} locale={language} weekStartsOn={weekStartDay} tokens={tokens} /></Sheet> : null}
+      {rescheduleOpen ? <RescheduleSheet open onOpenChange={onRescheduleOpenChange} habit={habit} /> : null}
+      {moving ? <MoveParentHost habit={habit} onClose={onMoveClose} /> : null}
+      <EditHabitModal open={editOpen} startStep={editStep ?? undefined} onClose={onEditClose} habit={habit} relationshipFieldsLoaded={relationshipFieldsLoaded} parentIsGeneral={inheritedGeneralLock(habit)} onSaved={onSaved} />
+      <CreateHabitModal open={createOpen} onClose={onCreateClose} initialDate={dateStr} parentHabit={habit} />
+    </>
+  )
+}
+
+function hasRepeatReminder(habit: NormalizedHabit) {
+  return Boolean(habit.repeatReminder || habit.nextReminderAtUtc)
+}
+
+function confirmPendingDateLog(pending: PendingDateLog | null, dateStr: string, clear: () => void, write: (habitId: string, intent: 'log' | 'unlog', confirmed: boolean) => unknown) {
+  clear()
+  if (pending?.date === dateStr) void write(pending.habitId, pending.intent, true)
+}
+
+function buildDetailChildren({ detail, habit, habitsQuery, dateStr, todayStr, t, completionReason, childUnavailableReason }: Readonly<{ detail: HabitDetail; habit: NormalizedHabit; habitsQuery: Pick<ReturnType<typeof useHabits>, 'data' | 'isError' | 'isLoading'>; dateStr: string; todayStr: string; t: ReturnType<typeof useTranslation>['t']; completionReason: string | undefined; childUnavailableReason: string }>) {
+  return detail.children.map((sourceChild) => {
+    const child = normalizeDrillDetailChild(sourceChild, habit.id, dateStr)
+    const scopedChild = getAvailableHabitDetailScopedChild(
+      habitsQuery.data?.habitsById.get(child.id), habitsQuery.isError, habitsQuery.isLoading,
+    )
+    const model = buildHabitDetailChildDateModel(child, scopedChild, dateStr, todayStr, sourceChild)
+    return {
+      ...model,
+      completionReason: model.dateStatusKey ? t(model.dateStatusKey) : getHabitDetailChildCompletionReason(scopedChild, completionReason, childUnavailableReason),
+      completionStatusUnavailable: scopedChild === undefined || model.dateStatusKey !== undefined,
+    }
+  })
+}
+
+export function HabitDetailScreen({ habitId, date, fromToday = false, parentId }: Readonly<HabitDetailScreenProps>) {
+  const { t } = useTranslation()
+  const router = useRouter()
+  const { profile, isError, refetch } = useProfile()
+  if (!profile) {
+    const header = <HabitDetailNavigation parentId={parentId} onBack={() => {
+      if (parentId || fromToday) router.back()
+      else router.replace(date ? { pathname: '/(tabs)', params: { date } } : '/(tabs)')
+    }} />
+    if (isError) return <><DeclareComposerSlot slot="none" /><HabitDetailLoadError top={header} retryLabel={t('habits.detail.retry')} onRetry={() => void refetch()} /></>
+    return <PageSkeleton shape="habit" label={t('profile.loading')} top={header} />
+  }
+  return <HabitDetailContent habitId={habitId} date={date} fromToday={fromToday} parentId={parentId} profile={profile} />
+}
+
+function completionReasonOf(boundary: ReturnType<typeof getTodayBoundary>, t: ReturnType<typeof useTranslation>['t']): string | undefined {
+  if (boundary === 'read-only') return t('habits.todayBoundary.readOnly')
+  return boundary === 'future' ? t('habits.todayBoundary.future') : undefined
+}
+
+function HabitDetailContent({ habitId, date, fromToday = false, parentId, profile }: Readonly<HabitDetailScreenProps & { profile: NonNullable<ReturnType<typeof useProfile>['profile']> }>) {
+  const { t, i18n } = useTranslation()
+  const { displayTime } = useTimeFormat()
+  const router = useRouter()
+  const { currentScheme, currentTheme } = useAppTheme()
+  const tokens = useMemo(() => createTokensV2(currentScheme, currentTheme), [currentScheme, currentTheme])
+  const todayStr = useCurrentDate(profile.timeZone)
+  const today = useMemo(() => parseAPIDate(todayStr), [todayStr])
+  const dateStr = date ?? todayStr
+  const detailQuery = useHabitDetail(habitId)
+  const logsQuery = useHabitLogs(habitId)
+  const metricsQuery = useHabitMetrics(habitId)
+  const habitsQuery = useHabits({
+    dateFrom: dateStr,
+    dateTo: dateStr,
+    includeOverdue: dateStr === todayStr,
+    includeGeneral: true,
+  }, { completeDay: true })
+  const todayHabitsQuery = useHabits({
+    dateFrom: todayStr,
+    dateTo: todayStr,
+    includeOverdue: true,
+    includeGeneral: true,
+  }, { completeDay: true })
+  const cachedHabitsQuery = useHabits({}, { enabled: needsHabitDetailListFallback(detailQuery.data, todayHabitsQuery.data?.habitsById) })
+  const logHabit = useLogHabit()
+  const updateChecklist = useUpdateChecklist()
+  const deleteHabit = useDeleteHabit()
+  const { showError } = useAppToast()
+  const [editOpen, setEditOpen] = useAccountScopedState(false)
+  const [editStep, setEditStep] = useAccountScopedState<HabitFlowStepKey | null>(null)
+  const openEdit = (step: HabitFlowStepKey | null = null) => { setEditStep(step); setEditOpen(true) }
+  const [historyOpen, setHistoryOpen] = useState(false)
+  const [rescheduleOpen, setRescheduleOpen] = useState(false)
+  const [takenOpen, setTakenOpen] = useState(false)
+  const [moving, setMoving] = useState(false)
+  const skipHabit = useSkipHabit()
+  const duplicateHabit = useDuplicateHabit()
+  const paper = usePaperTokens()
+  const [createOpen, setCreateOpen] = useState(false)
+  const [confirm, setConfirm] = useState<ConfirmAction>(null)
+  const resultHost = useHabitDetailResult(() => router.replace({ pathname: '/(tabs)', params: { date: dateStr } }))
+  const [pendingDateLog, setPendingDateLog] = useState<{ habitId: string; intent: 'log' | 'unlog'; date: string; name: string; permanent: boolean } | null>(null)
+  const [invalidLogDate, setInvalidLogDate] = useState<{ date: string; habitId: string } | null>(null)
+  const pendingToggleKeysRef = useRef(new Set<string>())
+  const stripLabelRef = useRef<Text>(null)
+  const focusStrip = () => {
+    const tag = findNodeHandle(stripLabelRef.current)
+    if (tag != null) AccessibilityInfo.setAccessibilityFocus(tag)
+  }
+  const habit = useMemo(() => {
+    if (!detailQuery.data) return null
+    const merged = mergeHabitDetailWithScopedHabit(detailQuery.data, cachedHabitsQuery.data?.habitsById.get(habitId), dateStr, habitsQuery.data?.habitsById.get(habitId))
+    return parentId ? { ...merged, parentId } : merged
+  }, [cachedHabitsQuery.data, dateStr, detailQuery.data, habitId, habitsQuery.data, parentId])
+  const askOrbit = useHabitAsk(habit ?? ({ id: habitId, title: '' } as NormalizedHabit))
+  const relationshipControlsAvailable = detailQuery.data ? hasAuthoritativeHabitRelationshipState(detailQuery.data, cachedHabitsQuery.data?.habitsById.get(habitId), habitsQuery.data?.habitsById.get(habitId)) : false
+  const logs = logsQuery.data ?? []
+  const logged = logs.some((entry) => entry.date === dateStr && entry.value > 0)
+  const language = profile.language ?? i18n.language
+  const { summary, strip, slipping } = deriveHabitView(habit, { t, logs, metrics: metricsQuery.data, today, locale: language, weekStartDay: profile.weekStartDay, timeZone: profile.timeZone })
+  const overdue = todayHabitsQuery.data?.habitsById.get(habitId)?.isOverdue === true
+  const cleanDays = resolveDetailCleanDays(habit, todayHabitsQuery.data?.habitsById.get(habitId), logs, todayStr)
+  const hasPro = profile.hasProAccess
+  const rescue = useHabitRescue({ habitId, isBadHabit: habit?.isBadHabit === true, slipping, overdue, hasPro, locale: language })
+  const dueTime = displayTime(habit?.dueTime)
+  const line = habitDetailLine(t, summary, dueTime, habit?.dueTime)
+  const boundary = getTodayBoundary(dateStr, todayStr)
+  const completionDisabled = isHabitDetailCompletionDisabled(habit, dateStr, todayStr)
+  const completionReason = completionReasonOf(boundary, t)
+  const back = useCallback(() => leaveHabitDetail(router, { parentId, fromToday, dateStr }), [dateStr, fromToday, parentId, router])
+  const runWrite = useCallback(async (write: () => Promise<unknown>, errorMessage: string): Promise<boolean> => {
+    try {
+      await write()
+      return true
+    } catch {
+      showError(errorMessage)
+      return false
+    }
+  }, [showError])
+  const writeLog = useHabitLogWriter({ habitId, habit, habitsQuery, cachedHabitsQuery, dateStr, timeZone: profile.timeZone, setInvalidLogDate, setConfirm, setPendingDateLog, pendingToggleKeysRef, logHabit, showError, t })
   const setItems = (items: ChecklistItem[]) => runWrite(
     () => updateChecklist.mutateAsync({ habitId, items }),
     t('habits.detail.checklistError'),
@@ -578,11 +677,9 @@ function HabitDetailContent({ habitId, date, fromToday = false, parentId, profil
     setConfirm(null)
     resultHost.deleted()
   }
-  const confirmChildDelete = async () => {
-    if (!childToDelete) return
-    if (!await runWrite(() => deleteHabit.mutateAsync(childToDelete), t('habits.detail.deleteError'))) return
+  const confirmDuplicate = async () => {
+    if (!await runWrite(() => duplicateHabit.mutateAsync(habitId), t('common.error'))) return
     setConfirm(null)
-    setChildToDelete(null)
   }
   const openChild = (id: string) => router.push({ pathname: '/habits/[id]', params: { id, date: dateStr, parent: habitId, ...(fromToday ? { from: 'today' } : {}) } })
   const retryFailedQueries = () => {
@@ -593,74 +690,71 @@ function HabitDetailContent({ habitId, date, fromToday = false, parentId, profil
   )
   const childUnavailableReason = t(childUnavailableReasonKey)
 
-  const appBar = <HabitDetailNavigation parentId={parentId} titleIsHeading={detailQuery.isLoading || detailQuery.isError || !habit || !detailQuery.data} onBack={back} />
-  if (detailQuery.isLoading) return <FlowShell nav={false} mode="detail" header={appBar}><View style={styles.content}><Skeleton variant="habit-row" label={t('habits.detail.loading')} /><Skeleton variant="stat-tile" label={t('habits.detail.loading')} /><HistoryLoading /></View></FlowShell>
-  if (detailQuery.isError || !habit || !detailQuery.data) return <FlowShell nav={false} mode="detail" header={appBar}><HabitDetailUnavailable result={resultHost.result} habitDeleted={resultHost.habitDeleted} onSeeToday={resultHost.seeToday} onClose={resultHost.close}><HabitDetailLoadError message={t('habits.detail.loadError')} guidedMessage={t('habits.detail.orbit.loadError')} offlineMessage={t('offline.description')} error={detailQuery.error} retryLabel={t('habits.detail.retry')} onRetry={retryFailedQueries} /></HabitDetailUnavailable></FlowShell>
+  const appBar = <HabitDetailNavigation parentId={parentId} onBack={back} />
+  if (detailQuery.isLoading) return <PageSkeleton shape="habit" label={t('habits.detail.loading')} top={appBar} />
+  if (detailQuery.isError || !habit || !detailQuery.data) return <HabitDetailUnavailableView header={appBar} resultHost={resultHost} error={detailQuery.error} retryLabel={t('habits.detail.retry')} onRetry={retryFailedQueries} />
 
-  const children = detailQuery.data.children.map((sourceChild) => {
-    const child = normalizeDrillDetailChild(sourceChild, habit.id, dateStr)
-    const scopedChild = getAvailableHabitDetailScopedChild(
-      habitsQuery.data?.habitsById.get(child.id), habitsQuery.isError, habitsQuery.isLoading,
-    )
-    const model = buildHabitDetailChildDateModel(child, scopedChild, dateStr, todayStr, sourceChild)
-    return {
-      ...model,
-      completionReason: model.dateStatusKey ? t(model.dateStatusKey) : getHabitDetailChildCompletionReason(scopedChild, completionReason, childUnavailableReason),
-      completionStatusUnavailable: scopedChild === undefined || model.dateStatusKey !== undefined,
-    }
-  })
-  const subHabitCreation = <ListRow placement="column" icon={<Plus size={24} color={tokens.fg1} />} title={t('habits.detail.addSubHabit')} chevron={false} onClick={() => setCreateOpen(true)} />
+  const children = buildDetailChildren({ detail: detailQuery.data, habit, habitsQuery, dateStr, todayStr, t, completionReason, childUnavailableReason })
+
+  const object = habit.emoji ? sceneObjectOf(habit.emoji) : undefined
+  const kids = children.length > 0
+  const menuItems = buildHabitDetailMenuItems(t, { canSkip: !completionDisabled && !habit.isGeneral && !logged, canReschedule: (habitsQuery.data?.habitsById.get(habitId)?.isOverdue ?? habit.isOverdue) && !completionDisabled, canAddSubHabit: true })
+  const menuActions: Record<string, () => void> = {
+    edit: () => openEdit(),
+    skip: () => { void runWrite(() => skipHabit.mutateAsync({ habitId, date: dateStr }), t('common.error')) },
+    reschedule: () => setRescheduleOpen(true),
+    add: () => setCreateOpen(true),
+    move: () => setMoving(true),
+    duplicate: () => setConfirm('duplicate'),
+    delete: () => setConfirm('delete'),
+    review: () => askOrbit('review'),
+    pause: () => askOrbit('pause'),
+    rename: () => askOrbit('rename'),
+  }
+  const selectMenu = (id: string) => { menuActions[id]?.() }
+  const logAt = (time: string) => writeLog(habitId, 'log', false, undefined, dueTimeInstant(dateStr, time, profile.timeZone) ?? undefined)
+  const openHistory = () => setHistoryOpen(true)
+  const subHabitCreation = <ListRow title={t('habits.detail.addSubHabit')} chevron={false} onClick={() => setCreateOpen(true)} />
   const childProgress = computeHabitDayProgress(
-    children.filter((child) => !child.completionStatusUnavailable).map((child) => child.habit),
+    children.filter((child) => !child.dateStatusKey).map((child) => child.habit),
     (child) => hasHabitScheduleOnDate(child, dateStr),
   )
-  const headerProgress = childProgress.total > 0
-    ? childProgress.done / childProgress.total * 100
-    : undefined
+  const progressLine = childProgress.total > 0 ? t('habits.drillProgress', { done: childProgress.done, total: childProgress.total }) : ''
 
   return (
-    <FlowShell nav={false} mode="detail" header={appBar}>
+    <HabitDetailFrame kids={kids} object={object} header={<HabitDetailNavigation parentId={parentId} onBack={back} onEdit={() => openEdit()} editLabel={t(getHabitTypeLabelKey(habit) === 'habits.form.typeTask' ? 'habits.editTask' : 'habits.editHabit')} menu={<HabitDetailMenu items={menuItems} onSelect={selectMenu} tokens={paper} />} />}>
       <View testID="habit-detail-content" style={styles.content}>
       <View>
-        <Header habit={habit} cleanDays={cleanDays} summary={headerSummary} completed={completed} logged={logged} overdue={habitsQuery.data?.habitsById.get(habitId)?.isOverdue ?? habit.isOverdue} progress={headerProgress} tokens={tokens} onEdit={() => setEditOpen(true)} onLog={() => { void writeLog(habitId, logged ? 'unlog' : 'log') }} completionDisabled={completionDisabled} completionReason={completionReason} />
+        <Header emoji={habit.emoji} hasObject={Boolean(object)} days={kids ? undefined : strip?.days.map((day): DayCircleState => (day === 'done' ? 'done' : 'open'))} habit={habit} cleanDays={cleanDays} line={kids ? progressLine : line} logged={logged} canUseReminderTime={Boolean(habit.dueTime) && !kids} tokens={tokens} wide={false} onLog={() => { void writeLog(habitId, logged ? 'unlog' : 'log') }} onUseReminderTime={() => setTakenOpen(true)} onOpenHistory={openHistory} completionDisabled={completionDisabled} completionReason={completionReason} />
         <LogDateError visible={invalidLogDate?.date === dateStr && invalidLogDate.habitId === habitId} tokens={tokens} />
         <CompletionBoundaryReason disabled={completionDisabled} reason={completionReason} tokens={tokens} />
         <HabitDueDate habit={habit} language={language} />
-
       </View>
-      <HabitDetailOrbitLine habit={habit} days={strip?.days} thinking={rescue.open && hasPro && rescue.query.isLoading} />
-      {habit.repeatReminder || habit.nextReminderAtUtc ? <RepeatReminderDetail habit={habit} logs={logs} /> : null}
+      <Metrics onOpen={openHistory} visible={!kids && shouldShowHabitMetrics(habit)} loading={metricsQuery.isLoading} error={metricsQuery.isError} metrics={metricsQuery.data} isBadHabit={habit.isBadHabit} cleanDays={cleanDays} />
+      <HabitDetailOrbitLine habit={habit} days={strip?.days} />
+      {hasRepeatReminder(habit) ? <RepeatReminderDetail habit={habit} logs={logs} /> : null}
       <HabitChecklist items={habit.checklistItems} interactive onToggle={(index) => void toggleItem(index)} onReset={() => { void setItems(habit.checklistItems.map((item) => ({ ...item, isChecked: false }))) }} />
-      {children.length > 0 ? <Surface>
-        <SectionTitle color={tokens.fg1}>{t('habits.detail.inside')}</SectionTitle>
+      {kids ? <View>
         <DayHabitsStatus reasonKey={childUnavailableReasonKey} onRetry={() => { void habitsQuery.refetch() }} tokens={tokens} />
-        <View testID="detail-children" accessibilityState={{ busy: habitsQuery.isLoading }}>{children.map(({ habit: child, dateStatusKey, completionReadOnly, completionReason: childCompletionReason, completionStatusUnavailable }) => <View key={child.id}><HabitRow habit={child} selectedDate={selectedDate} today={todayStr} completionReadOnly={completionReadOnly} completionReason={childCompletionReason} completionStatusUnavailable={completionStatusUnavailable} depth={1} actions={{ onLog: () => { void writeLog(child.id, 'log') }, onUnlog: () => { void writeLog(child.id, 'unlog') }, onDetail: () => openChild(child.id), onDelete: () => { setChildToDelete(child.id); setConfirm('delete-child') } }} /><LogDateError visible={invalidLogDate?.date === dateStr && invalidLogDate.habitId === child.id} tokens={tokens} /><UnscheduledChildReason reason={dateStatusKey ? undefined : childCompletionReason} notScheduledReason={t('calendar.dayCell.notScheduled')} tokens={tokens} /></View>)}</View>
-        {subHabitCreation}
-      </Surface> : subHabitCreation}
-        {strip ? <View testID="habit-detail-strip-section" onLayout={(event) => setStripWidth(event.nativeEvent.layout.width)} style={styles.stripSection}><Text ref={stripLabelRef} style={[styles.stripLabel, { color: tokens.fg3 }]}>{t('habits.detail.lastThirtyDays')}</Text><DayStrip scope="habit" days={strip.days} labels={strip.labels} label={t('habits.detail.lastThirtyDays')} size={habitStripCellSize(stripWidth)} words={{ done: t('habits.detail.doneWord'), missed: t('habits.detail.missedWord'), notScheduled: t('habits.detail.notScheduledWord') }} /><SlippingLine visible={rescue.open} metrics={metricsQuery.data} createdAtUtc={habit.createdAtUtc} today={today} timeZone={profile.timeZone} tokens={tokens} /></View> : null}
+        <View testID="detail-children" accessibilityState={{ busy: habitsQuery.isLoading }}>{children.map(({ habit: child, completed: childCompleted, dateStatusKey, completionReadOnly, completionReason: childCompletionReason, completionStatusUnavailable }) => <View key={child.id}><HabitKidRow habit={child} done={childCompleted} disabled={completionReadOnly || completionStatusUnavailable} meta={dateStatusKey ? t(dateStatusKey) : ''} onOpen={() => openChild(child.id)} onToggle={() => { void writeLog(child.id, childCompleted ? 'unlog' : 'log') }} /><LogDateError visible={invalidLogDate?.date === dateStr && invalidLogDate.habitId === child.id} tokens={tokens} /><UnscheduledChildReason reason={dateStatusKey ? undefined : childCompletionReason} notScheduledReason={t('calendar.dayCell.notScheduled')} tokens={tokens} /></View>)}</View>
+      </View> : null}
+      <Metrics onOpen={openHistory} visible={kids && shouldShowHabitMetrics(habit)} loading={metricsQuery.isLoading} error={metricsQuery.isError} metrics={metricsQuery.data} isBadHabit={habit.isBadHabit} cleanDays={cleanDays} />
+      <View testID="habit-detail-strip-section" style={styles.stripSection}><SlippingLine visible={rescue.open} tokens={tokens} labelRef={stripLabelRef} /></View>
       <FocusedRescheduleBlock key={habit.id} habit={habit} rescue={rescue} hasPro={hasPro} locale={language} today={today} tokens={tokens} scheduleEditing={editOpen} returnFocus={focusStrip} onAccepted={resultHost.rescheduled} />
-      <HabitDetailReviewRow habit={habit} />
-      <View style={{ gap: 12 }}><ListRow placement="column" icon={disclosureIcon(detailsOpen)} title={t(disclosureLabel(detailsOpen))} expanded={detailsOpen} controls="habit-detail-fields" chevron={false} onClick={() => setDetailsOpen((value) => !value)} /><View nativeID="habit-detail-fields" style={{ gap: 24, display: detailsOpen ? 'flex' : 'none' }}>
-      <Metrics visible={shouldShowHabitMetrics(habit)} loading={metricsQuery.isLoading} error={metricsQuery.isError} metrics={metricsQuery.data} isBadHabit={habit.isBadHabit} cleanDays={cleanDays} tokens={tokens} />
-      <ReminderReadout habit={habit} tokens={tokens} />
-      <History habit={habit} logs={logsQuery.data} today={today} locale={language} weekStartsOn={profile.weekStartDay} tokens={tokens} />
-        <HabitDetailFields key={habit.id} habit={habit} summary={summary} />
-      </View></View>
-      <DateRow label={t('habits.detail.startedOn')} value={formatLocaleDate(getHabitDisplayStartDate(habit), language, { dateStyle: 'medium' })} />
-      <ListRow placement="column" icon={<Trash2 size={24} color={tokens.statusBad} />} title={t('habits.detail.delete')} danger chevron={false} onClick={() => setConfirm('delete')} />
-      <EditHabitModal open={editOpen} onClose={() => setEditOpen(false)} habit={habit} relationshipFieldsLoaded={relationshipControlsAvailable} parentIsGeneral={inheritedGeneralLock(habit)} onSaved={async () => { await detailQuery.refetch() }} />
-      <CreateHabitModal open={createOpen} onClose={() => setCreateOpen(false)} initialDate={dateStr} parentHabit={habit} />
+      <View>
+        <HabitDetailFields key={habit.id} habit={habit} onEdit={openEdit} schedule={kids ? line : undefined} />
+        {subHabitCreation}
+        <ListRow danger title={t('habits.deleteHabit')} onClick={() => setConfirm('delete')} />
+      </View>
+      <HabitDetailSheets habit={habit} logs={logsQuery.data} today={today} language={language} weekStartDay={profile.weekStartDay} dateStr={dateStr} tokens={tokens} historyOpen={historyOpen} onHistoryOpenChange={setHistoryOpen} rescheduleOpen={rescheduleOpen} onRescheduleOpenChange={setRescheduleOpen} moving={moving} onMoveClose={() => { setMoving(false); void detailQuery.refetch() }} editOpen={editOpen} editStep={editStep} onEditClose={() => setEditOpen(false)} relationshipFieldsLoaded={relationshipControlsAvailable} onSaved={async () => { await detailQuery.refetch() }} createOpen={createOpen} onCreateClose={() => setCreateOpen(false)} />
       <ChecklistCompletePrompt open={confirm === 'log'} name={habit.title} onCancel={() => setConfirm(null)} onConfirm={() => { void confirmLog() }} />
-      <LogDatePrompt pending={pendingDateLog} fallbackName={habit.title} fallbackDate={dateStr} language={language} onCancel={() => setPendingDateLog(null)} onConfirm={() => {
-        const pending = pendingDateLog
-        setPendingDateLog(null)
-        if (pending?.date === dateStr) void writeLog(pending.habitId, pending.intent, true)
-      }} />
+      <LogDatePrompt pending={pendingDateLog} fallbackName={habit.title} fallbackDate={dateStr} language={language} onCancel={() => setPendingDateLog(null)} onConfirm={() => confirmPendingDateLog(pendingDateLog, dateStr, () => setPendingDateLog(null), writeLog)} />
+      <ConfirmSheet open={confirm === 'duplicate'} title={t('habits.duplicateConfirmTitle')} message={t('habits.duplicateConfirmMessage', { name: habit.title })} confirmLabel={t('habits.duplicateConfirm')} onCancel={() => setConfirm(null)} onConfirm={() => { void confirmDuplicate() }} />
       <ConfirmSheet open={confirm === 'delete'} title={t('habits.deleteConfirmTitle')} message={t('habits.deleteConfirmMessage')} confirmLabel={t('habits.deleteHabit')} destructive onCancel={() => setConfirm(null)} onConfirm={() => { void confirmDelete() }} />
-      <ConfirmSheet open={confirm === 'delete-child'} title={t('habits.deleteConfirmTitle')} message={t('habits.deleteConfirmMessage')} confirmLabel={t('habits.deleteHabit')} destructive onCancel={() => { setConfirm(null); setChildToDelete(null) }} onConfirm={() => { void confirmChildDelete() }} />
+      <LogTimeSheet open={takenOpen} reminderTime={habit.dueTime} timeZone={profile.timeZone} onSave={logAt} onClose={() => setTakenOpen(false)} />
       <HabitDetailResultDialog result={resultHost.result} onSeeToday={resultHost.seeToday} onClose={resultHost.close} />
     </View>
-    </FlowShell>
+    </HabitDetailFrame>
   )
 }
 
@@ -668,15 +762,17 @@ const styles = StyleSheet.create({
   reminders: { gap: 4 },
   reminderHeading: { fontFamily: 'Geist_500Medium', fontSize: 14 },
   reminderRow: { flexDirection: 'row', alignItems: 'center', minHeight: 32, gap: 8 },
-  reminderTime: { fontFamily: 'GeistMono_400Regular', fontSize: 14, fontVariant: ['tabular-nums'] },
+  reminderTime: { fontFamily: 'Geist_400Regular', fontSize: 14, fontVariant: ['tabular-nums'] },
   stripSection: { gap: 8 },
   stripLabel: { fontFamily: 'Geist_400Regular', fontSize: 12, lineHeight: 16 },
   navigation: { alignSelf: 'center', width: '100%', maxWidth: 652 },
   content: { alignSelf: 'center', width: '100%', maxWidth: 620, gap: 24 },
-  summary: { fontFamily: 'GeistMono_400Regular', fontSize: 12, lineHeight: 16, fontVariant: ['tabular-nums'] },
-  profileLoading: { gap: 16 },
+  summary: { fontFamily: 'Geist_400Regular', fontSize: 12, lineHeight: 16, fontVariant: ['tabular-nums'] },
   surface: { gap: 8 },
-  header: { gap: 8 },
+  header: { gap: 16 },
+  ways: { flexDirection: 'row', alignItems: 'center', gap: 24 },
+  centre: { position: 'absolute', textAlign: 'center' },
+  hidden: { position: 'absolute', width: 1, height: 1, opacity: 0 },
   headerActions: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   headerSpacer: { flex: 1 },
   headerCopy: { width: '100%', minWidth: 0, gap: 8 },
@@ -700,7 +796,7 @@ const styles = StyleSheet.create({
   headerMetadata: { paddingTop: SPACING.s12 },
   tags: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   tag: { minWidth: 0, maxWidth: '100%', borderWidth: 1, borderRadius: 8 },
-  rescueCard: { gap: 12, padding: SPACING.s24, borderRadius: radius.xl, ...insetHairlineRing },
+  rescueCard: { gap: 12 },
   rescueContent: { gap: 12 },
   rescueWait: { gap: 12 },
   rescueWaitMascot: { alignSelf: 'flex-start' },

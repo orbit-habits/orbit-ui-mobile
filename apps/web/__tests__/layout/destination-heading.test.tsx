@@ -24,7 +24,7 @@ describe('layout destination heading', () => {
     const page = await browser.newPage()
     let releaseCount = () => {}
     const pendingCount = new Promise<number>((resolve) => { releaseCount = () => resolve(0) })
-    const stalledLocator = page.locator('.error-surface')
+    const stalledLocator = page.locator('[data-state="failure"], [data-state="throttle"]')
     vi.spyOn(stalledLocator, 'count').mockReturnValueOnce(pendingCount)
     vi.spyOn(page, 'locator').mockReturnValueOnce(stalledLocator)
     let markInspected = () => {}
@@ -56,7 +56,7 @@ describe('layout destination heading', () => {
       await heading.evaluate((element) => { (element as HTMLElement).tabIndex = -1 })
       await heading.focus()
       await expectLayout(heading).toBeFocused()
-      expect(await page.locator('.error-surface').count()).toBe(1)
+      expect(await page.locator('[data-state="failure"], [data-state="throttle"]').count()).toBe(1)
       expect(await heading.textContent()).toBe(ptBR.errorScreen.title)
     } finally {
       await page.close()
@@ -68,7 +68,7 @@ describe('layout destination heading', () => {
     try {
       await expect(inspectDestinationHeading(page, '/calendar', ptBR.errorScreen.title,
         async () => {}, () => page.setContent(failureMarkup())))
-        .rejects.toThrow('Route /calendar rendered .error-surface')
+        .rejects.toThrow('Route /calendar rendered a failure screen')
     } finally {
       await page.close()
     }
@@ -115,9 +115,8 @@ describe('layout destination heading', () => {
       await expect(inspectDestinationHeading(page, '/calendar', ptBR.nav.calendar, async (heading) => {
         await heading.focus()
         await page.setContent(failureMarkup())
-        await page.getByRole('heading', { name: ptBR.nav.calendar, exact: true }).waitFor({ timeout: 2000 })
       }, () => page.setContent(`<h1 tabindex="-1">${ptBR.nav.calendar}</h1>`)))
-        .rejects.toThrow('Route /calendar rendered .error-surface')
+        .rejects.toThrow('Route /calendar rendered a failure screen')
     } finally {
       await page.close()
     }

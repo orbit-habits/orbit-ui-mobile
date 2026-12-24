@@ -13,7 +13,6 @@ import { createMockProfile } from '@orbit/shared/__tests__/factories'
 import { API } from '@orbit/shared/api'
 import { AuthCallbackContent } from '@/app/(auth)/auth-callback/auth-callback-content'
 import { PostHogProvider } from '@/components/posthog-provider'
-import { GuidedSignInContext } from '@/components/auth/guided-sign-in'
 import { LoginContent } from '@/app/(auth)/login/login-content'
 import { useAuthStore } from '@/stores/auth-store'
 import { useOnboardingDraftStore } from '@/stores/onboarding-draft-store'
@@ -153,7 +152,7 @@ describe('count before the account on a Google return, with the real posthog-js 
       headers: { cookie: `${GOOGLE_OAUTH_COOKIE}=${encodeURIComponent(cookie.value)}` },
     }).cookies)
     window.history.replaceState(null, '', `/auth-callback?code=c&state=${state}`)
-    mount(<PostHogProvider><GuidedSignInContext value={true}>{await AuthCallbackPage()}</GuidedSignInContext></PostHogProvider>)
+    mount(<PostHogProvider><>{await AuthCallbackPage()}</></PostHogProvider>)
     await new Promise((resolve) => setTimeout(resolve, 3500))
     release()
     await waitFor(() => expect(navigation.push).toHaveBeenCalled())

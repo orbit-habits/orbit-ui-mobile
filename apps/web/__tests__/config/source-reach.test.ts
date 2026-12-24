@@ -95,16 +95,13 @@ describe('source reach for tests that read source files from disk', () => {
   it.each([
     ['gives the guard an edge to a component file', '/__tests__/components/ui/group-role.test.ts', '/components/ui/pill-button.tsx'],
     ['gives a test that lists a directory by a relative path an edge to it', '/__tests__/components/ui/fieldset-min-width.test.tsx', '/components/ui/pill-button.tsx'],
-    ['gives the press shape test an edge to the layout inventory it reads', '/__tests__/components/ui/press-shape.test.tsx', '/e2e/layout/compact-target-inventory.tsx'],
     ['gives the hydration guard an edge to every layout spec it reads', '/__tests__/layout/hydration-guard.test.ts', '/e2e/layout/action-rows.spec.ts'],
     ['gives the view transition sweep an edge to the whole web tree', '/__tests__/components/motion/tab-view-transition.test.tsx', '/i18n/request.ts'],
-    ['gives a test an edge through the support helper it imports', '/__tests__/support/segmented-control-geometry.ts', '/components/ui/segmented-control.tsx'],
   ])('%s', async (_name, testFile, edge) => {
     expect(await reach(testFile)).toContain(edge)
   })
 
   it.each([
-    ['menu-lifecycle-geometry', '/__tests__/components/ui/menu-lifecycle-geometry.test.tsx', '/__tests__/support/menu-lifecycle.tsx', '/components/shell/composer.tsx'],
     ['habit-reorder-geometry', '/__tests__/components/habits/habit-reorder-geometry.test.tsx', '/__tests__/support/habit-reorder-fixture.tsx', '/components/habits/habit-list.tsx'],
   ])('selects %s when a component that its bundled fixture imports changes', async (_name, testFile, fixture, module) => {
     expect(await reachesThroughFixtureImport(testFile, fixture, module)).toBe(true)

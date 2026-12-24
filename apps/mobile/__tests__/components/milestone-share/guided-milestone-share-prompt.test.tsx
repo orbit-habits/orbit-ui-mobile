@@ -1,16 +1,11 @@
 import React from 'react'
-import { StyleSheet, type StyleProp, type TextStyle } from 'react-native'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ReactTestInstance, ReactTestRenderer } from 'react-test-renderer'
 import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
-import { enableTestFlags } from '@orbit/shared/test-support/flag-state'
 import { SETTLE_DELAY_MS } from '@orbit/shared/utils'
 import { testI18n } from '@/__tests__/support/i18n'
-import { pressableStyle } from '@/__tests__/support/press-feedback'
 import { renderedText } from '@/__tests__/support/react-test-renderer'
-import { measureSafeArea, type GeometryTree } from '@/__tests__/support/safe-area-geometry'
-import { __setWindowDimensions } from '@/test-mocks/react-native'
 import { reanimatedTestState } from '@/test-mocks/react-native-reanimated'
 import { MilestoneSharePrompt } from '@/components/milestone-share/milestone-share-prompt'
 import { MILESTONE_SHARE_CARD_WIDTH } from '@/components/milestone-share/milestone-share-card'
@@ -51,7 +46,7 @@ async function openPrompt(locale: 'pt-BR' | 'en' = 'pt-BR') {
 const hosts = (root: ReactTestRenderer): ReactTestInstance[] => root.root.findAll((node) => typeof node.type === 'string')
 const byTestId = (root: ReactTestRenderer, testID: string) => hosts(root).filter((node) => node.props.testID === testID)
 const texts = (root: ReactTestRenderer) => hosts(root).filter((node) => String(node.type) === 'Text').map((node) => renderedText(node.props.children))
-const feliz = (root: ReactTestRenderer) => byTestId(root, 'orbit-mascot').filter((node) => node.props['data-orbit-state'] === 'feliz')
+const moment = (root: ReactTestRenderer) => byTestId(root, 'moment-overlay')
 const nameOf = (node: ReactTestInstance) => typeof node.props.accessibilityLabel === 'string'
   ? node.props.accessibilityLabel
   : node.findAll((child) => String(child.type) === 'Text').map((child) => renderedText(child.props.children)).join(' ')
@@ -79,81 +74,48 @@ afterEach(async () => {
   vi.useRealTimers()
 })
 
-describe('the guided milestone share prompt on Android', () => {
-  it.each(LOCALES)('opens a centred dialog named by its title, with Orbit in Feliz and its current actions in $locale', async ({ locale, copy }) => {
-    enableTestFlags('orbit_guided_flows')
+describe('the milestone share prompt on the phone', () => {
+  it.each(LOCALES)('opens one moment named by its title, with the sentence and its actions in $locale', async ({ locale, copy }) => {
     const root = await openPrompt(locale)
 
-    const dialog = byTestId(root, 'milestone-share-dialog')[0]!
-    expect(dialog.props).toMatchObject({ role: 'dialog', accessibilityViewIsModal: true, accessibilityLabel: copy.title, accessibilityHint: copy.body })
-    expect(byTestId(root, 'milestone-share-dialog-centre')[0]!.props.style).toEqual(expect.arrayContaining([expect.objectContaining({ alignItems: 'center', justifyContent: 'center' })]))
+    expect(moment(root)).toHaveLength(1)
+    expect(moment(root)[0]!.props).toMatchObject({ accessibilityViewIsModal: true, accessibilityLabel: copy.title.replace('|', ' ') })
+    expect(texts(root)).toEqual(expect.arrayContaining([copy.body, copy.streakEyebrow]))
     expect(hosts(root).some((node) => String(node.type) === 'Sheet')).toBe(false)
-    expect(texts(root)).toEqual(expect.arrayContaining([copy.title, copy.body, copy.streakEyebrow]))
-    const title = hosts(root).find((node) => String(node.type) === 'Text' && renderedText(node.props.children) === copy.title)!
-    expect(StyleSheet.flatten(title.props.style as StyleProp<TextStyle>)).toMatchObject({ fontSize: 22, lineHeight: 26.4 })
-    expect(feliz(root)).toHaveLength(1)
-    expect(feliz(root)[0]!.props).toMatchObject({ width: 96, 'data-orbit-face': 'rig' })
-
-    const actions = byTestId(root, 'milestone-share-dialog-actions')[0]!.findAll((node) => typeof node.type === 'string' && /^button-/.test(String(node.props.testID)))
-    expect(actions.map((node) => node.props.testID)).toEqual(['button-primary-sm', 'button-ghost-sm'])
-    expect(actions.map((node) => pressableStyle(node, false).width)).toEqual(['100%', '100%'])
+    const names = hosts(root).filter((node) => String(node.type) === 'Pressable' && typeof node.props.onPress === 'function').map(nameOf)
+    expect(names.indexOf(copy.share)).toBeGreaterThanOrEqual(0)
+    expect(names.indexOf(copy.later)).toBeGreaterThan(names.indexOf(copy.share))
 
     const card = byTestId(root, 'milestone-share-card')[0]!
-    const cardMarks = card.findAll((node) => typeof node.type === 'string' && node.props.testID === 'orbit-mascot')
-    expect(cardMarks).toHaveLength(1)
-    expect(cardMarks[0]!.props).toMatchObject({ 'data-orbit-face': 'small', 'data-orbit-loop': 'still' })
+    expect(card.findAll((node) => typeof node.type === 'string' && node.props.testID === 'orbit-mascot')).toHaveLength(1)
 
     await press(control(root, copy.share))
     expect(mocks.share).toHaveBeenCalledWith(expect.objectContaining({ shareTitle: copy.shareTitle, shareText: copy.shareText }))
 
     await press(control(root, copy.later))
-    expect(byTestId(root, 'milestone-share-dialog')).toHaveLength(0)
+    expect(moment(root)).toHaveLength(0)
     expect(useEngagementPromptStore.getState().promptedMilestoneKeys).toContain('share-streak-7')
   })
 
   it.each([
     { reduced: false, animationType: 'fade' },
     { reduced: true, animationType: 'none' },
-  ])('opens with the $animationType window animation when reduced motion is $reduced, and keeps Orbit still under reduced motion', async ({ reduced, animationType }) => {
-    enableTestFlags('orbit_guided_flows')
+  ])('opens with the $animationType window animation when reduced motion is $reduced', async ({ reduced, animationType }) => {
     mocks.reducedMotion = reduced
     reanimatedTestState.reducedMotion = reduced
     const root = await openPrompt()
 
     expect(hosts(root).find((node) => String(node.type) === 'Modal')!.props.animationType).toBe(animationType)
-    expect(feliz(root)).toHaveLength(1)
-    if (reduced) expect(feliz(root)[0]!.props['data-orbit-loop']).toBe('still')
   })
 
-  it('closes on a scrim press and on Android back', async () => {
-    enableTestFlags('orbit_guided_flows')
+  it('closes on Android back', async () => {
     const root = await openPrompt()
-    await press(byTestId(root, 'milestone-share-dialog-scrim')[0]!)
-    expect(byTestId(root, 'milestone-share-dialog')).toHaveLength(0)
-    await renderer.act(() => { root.unmount() })
-
-    useEngagementPromptStore.setState({ promptedMilestoneKeys: [], lastPromptedAtIso: null, homeEntryDismissed: false, armedPrompt: null })
-    useUIStore.setState({ openOverlayIds: [] })
-    const reopened = await openPrompt()
-    const modal = hosts(reopened).find((node) => String(node.type) === 'Modal')!
+    const modal = hosts(root).find((node) => String(node.type) === 'Modal')!
     await renderer.act(() => { (modal.props.onRequestClose as () => void)() })
-    expect(byTestId(reopened, 'milestone-share-dialog')).toHaveLength(0)
+    expect(moment(root)).toHaveLength(0)
   })
 
-  it.each([320, 360, 384, 412])('centres the dialog panel in the window at %i px', async (width) => {
-    enableTestFlags('orbit_guided_flows')
-    __setWindowDimensions({ width, height: 915, scale: 1, fontScale: 1 })
-    const root = await openPrompt()
-
-    const boxes = measureSafeArea((root as GeometryTree).toJSON(), (host) => host.props.testID, { width, height: 915 })
-    const panel = boxes.get('milestone-share-dialog')!
-    expect(panel.width).toBe(Math.min(width - 32, 420))
-    expect(Math.abs(panel.left + panel.width / 2 - width / 2)).toBeLessThanOrEqual(1)
-    expect(Math.abs((panel.top + panel.bottom) / 2 - 915 / 2)).toBeLessThanOrEqual(1)
-  })
-
-  it('scales the card preview to the width of the dialog and keeps the logical width of the card', async () => {
-    enableTestFlags('orbit_guided_flows')
+  it('scales the card preview to the width of the moment and keeps the logical width of the card', async () => {
     const root = await openPrompt()
 
     await renderer.act(() => { (byTestId(root, 'milestone-card-preview')[0]!.props.onLayout as (event: unknown) => void)({ nativeEvent: { layout: { width: 240, height: 0 } } }) })
@@ -164,7 +126,6 @@ describe('the guided milestone share prompt on Android', () => {
   })
 
   it('shows the current message after a share that fails', async () => {
-    enableTestFlags('orbit_guided_flows')
     mocks.hasError = true
     const root = await openPrompt()
 
@@ -172,41 +133,27 @@ describe('the guided milestone share prompt on Android', () => {
   })
 
   it('never opens while the celebration panel is open', async () => {
-    enableTestFlags('orbit_guided_flows')
     useUIStore.getState().enqueueCelebration('streak', { streak: 7 })
     const root = await openPrompt()
 
-    expect(byTestId(root, 'milestone-share-dialog')).toHaveLength(0)
-    expect(feliz(root)).toHaveLength(0)
+    expect(moment(root)).toHaveLength(0)
   })
 
-  it('leaves the screen while a celebration shows over an open dialog, and returns after it', async () => {
-    enableTestFlags('orbit_guided_flows')
+  it('leaves the screen while a celebration shows over an open moment, and returns after it', async () => {
     const root = await openPrompt()
-    expect(byTestId(root, 'milestone-share-dialog')).toHaveLength(1)
+    expect(moment(root)).toHaveLength(1)
 
     await renderer.act(() => { useUIStore.getState().enqueueCelebration('streak', { streak: 30 }) })
-    expect(byTestId(root, 'milestone-share-dialog')).toHaveLength(0)
-    expect(feliz(root)).toHaveLength(0)
+    expect(moment(root)).toHaveLength(0)
 
     await renderer.act(() => { useUIStore.setState({ activeCelebration: null, queuedCelebrations: [] }) })
-    expect(byTestId(root, 'milestone-share-dialog')).toHaveLength(1)
+    expect(moment(root)).toHaveLength(1)
   })
 
   it('closes when the overlay layer suppresses the prompts', async () => {
-    enableTestFlags('orbit_guided_flows')
     const root = await openPrompt()
 
     await renderer.act(() => { root.update(<MilestoneSharePrompt suppressed />) })
-    expect(byTestId(root, 'milestone-share-dialog')).toHaveLength(0)
-  })
-
-  it('renders the prompt sheet with the flag off: no centred dialog and one Orbit in Feliz', async () => {
-    const root = await openPrompt()
-
-    expect(hosts(root).find((node) => String(node.type) === 'Sheet')?.props.accessibleTitle).toBe(ptBR.milestoneShare.title)
-    expect(byTestId(root, 'milestone-share-dialog')).toHaveLength(0)
-    expect(feliz(root)).toHaveLength(1)
-    expect(control(root, ptBR.milestoneShare.later)).toBeTruthy()
+    expect(moment(root)).toHaveLength(0)
   })
 })

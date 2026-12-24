@@ -19,7 +19,7 @@ vi.mock('react-i18next', async (original) => ({
   ...await original<typeof import('react-i18next')>(),
   useTranslation: () => ({ t: testI18n.t.bind(testI18n), i18n: testI18n }),
 }))
-vi.mock('expo-router', () => ({ usePathname: () => '/progress', useRouter: () => ({ push: view.push }) }))
+vi.mock('expo-router', async (original) => ({ ...await original<typeof import('expo-router')>(), usePathname: () => '/progress', useRouter: () => ({ push: view.push }) }))
 
 const catalogs = { en, 'pt-BR': ptBR } as const
 const sugar = createMockHabitScheduleItem({ id: 'sugar', title: 'Sugar', isBadHabit: true, cleanDays: 10 })
@@ -63,6 +63,7 @@ async function renderIn(locale: keyof typeof catalogs) {
     expect(api.requests.length).toBeGreaterThan(0)
     expect(queryClient.isFetching()).toBe(0)
   })
+  await settle()
 }
 
 const hosts = () => tree.root.findAll((node) => typeof node.type === 'string')
@@ -75,24 +76,23 @@ describe('Progresso root habits to avoid (Android)', () => {
     if (guided) enableTestFlags('orbit_guided_flows')
     await renderIn(locale)
     expect(texts()).toContain(catalogs[locale].progressScreen.sections.avoid)
-    expect([...new Set(hosts().map((node) => node.props.testID).filter((id) => id === 'progress-top-habit' || id === 'progress-avoid'))]).toEqual(['progress-top-habit', 'progress-avoid'])
     await press(`Sugar, ${value}`)
-    expect(view.push).toHaveBeenCalledWith({ pathname: '/habits/[id]', params: { id: 'sugar' } })
+    expect(view.push).toHaveBeenCalledWith('/habits/sugar')
     expect(api.requests).toEqual(['/api/habits?pageSize=200'])
   })
 
-  it('shows no heading with no habit to avoid', async () => {
+  it('shows no avoid row with no habit to avoid', async () => {
     api.items = [createMockHabitScheduleItem()]
     await renderIn('en')
     expect(texts()).not.toContain(en.progressScreen.sections.avoid)
   })
 
-  it('keeps the heading with a retry when the read fails, and the retry reads again', async () => {
+  it('says that the read failed with a retry, and the retry reads again', async () => {
     api.status = 500
     await renderIn('en')
-    expect(texts()).toContain(en.progressScreen.sections.avoid)
+    expect(texts()).toContain(en.goals.form.habitsError)
     api.status = 200
-    await press(en.progressScreen.retry)
+    await press(en.common.retry)
     await vi.waitFor(async () => {
       await settle()
       expect(pressable('Sugar, 10 days without a slip')).toBeDefined()

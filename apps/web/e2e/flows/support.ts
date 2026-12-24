@@ -1,4 +1,6 @@
-import { expect, test as base, type APIRequestContext, type BrowserContext } from '@playwright/test'
+import { expect, test as base, type APIRequestContext, type BrowserContext, type Page } from '@playwright/test'
+import en from '@orbit/shared/i18n/en.json'
+import ptBR from '@orbit/shared/i18n/pt-BR.json'
 
 type Person = 'free' | 'pro' | 'new' | 'signed-out'
 type Language = 'en' | 'pt-BR'
@@ -31,11 +33,62 @@ async function signIn(context: BrowserContext, email: string, language: Language
   workerSessions.set(email, await context.cookies())
 }
 
+export const WORDS = { en, 'pt-BR': ptBR }
+
+/**
+ * What a person does on Today, by the names that a person perceives. The day is a dial: the habit in front shows its check, then Skip, Reschedule and More.
+ * When the last habit is done, a moment screen replaces the dial, and a celebration with a Close button covers it for a while.
+ */
+export function todayOf(page: Page, language: Language) {
+  const words = WORDS[language]
+  const checkNamed = (action: string, title: string) => page.getByRole('button', { name: new RegExp(`^(?:[^:]+, )?${escaped(action)}: ${escaped(title)}$`) })
+  return {
+    words,
+    log: (title: string) => checkNamed(words.habits.logHabit, title),
+    unlog: (title: string) => checkNamed(words.habits.actions.unlog, title),
+    doneMoment: () => page.getByRole('heading', { level: 2, name: words.today.done.title.replace('|', ' ') }),
+    async closeCelebrations(last = words.pro.party.day.replace('|', ' ')) {
+      const close = page.getByRole('button', { name: words.celebration.close, exact: true })
+      const final = page.getByRole('heading', { name: last, exact: true })
+      const end = Date.now() + 30_000
+      let finalSeen = false
+      while (Date.now() < end) {
+        finalSeen ||= await final.isVisible()
+        if (await close.first().isVisible()) await close.first().click({ timeout: 3000 }).catch(() => null)
+        else if (finalSeen) break
+        await page.waitForTimeout(250)
+      }
+      // WHY: a level that the log reaches can open the invitation prompt after the last celebration. https://playwright.dev/docs/api/class-locator#locator-wait-for
+      const later = page.getByRole('button', { name: words.referral.prompt.later, exact: true })
+      if (await later.waitFor({ timeout: 2500 }).then(() => true, () => false)) await later.click()
+      await expect(close).toHaveCount(0)
+    },
+    async seeDay() {
+      await this.closeCelebrations()
+      await page.getByRole('button', { name: words.today.return.seeDay, exact: true }).click()
+    },
+    async selectAll() {
+      await page.getByRole('button', { name: words.habits.listOptions, exact: true }).click()
+      await page.getByRole('menuitem', { name: words.common.select, exact: true }).click()
+      await page.getByRole('button', { name: words.common.selectAll, exact: true }).click()
+    },
+    async bringToFront(title: string) {
+      const escaped = title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+      await page.getByRole('list', { name: words.habits.sectionLabel, exact: true }).getByRole('button', { name: new RegExp(`^${escaped}(,|$)`) }).dispatchEvent('click')
+      await expect(page.getByRole('status').filter({ hasText: words.today.dial.inFront.replace('{name}', title) })).toBeAttached()
+    },
+    async openOptions() {
+      await page.getByRole('button', { name: words.habits.actions.more, exact: true }).click()
+    },
+  }
+}
+
 /**
  * `page` opens as one person with no data. Choose the person and the language of a file with `test.use`.
  * `new` is a person who did not finish the first steps. Each parallel worker has its own accounts.
  */
-export const test = base.extend<{ person: Person; language: Language }>({
+export const test = base.extend<{ person: Person; language: Language; today: ReturnType<typeof todayOf> }>({
+  today: async ({ page, language }, provide) => provide(todayOf(page, language)),
   person: ['free', { option: true }],
   language: ['en', { option: true }],
   locale: async ({ language }, provide) => provide(language),
@@ -59,5 +112,30 @@ export const test = base.extend<{ person: Person; language: Language }>({
     await provide(page)
   }, { scope: 'test', timeout: 240_000 }],
 })
+
+const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
+/**
+ * Answers what the create flow still asks, as a person does: accepts a proposal with Continue, picks "no reminder",
+ * "no time" or "every day" when it is asked, and stops at the button that saves.
+ */
+export async function finishCreate(page: Page, words: typeof en, submitName: string) {
+  const submit = page.getByRole('button', { name: submitName, exact: true })
+  const noReminder = page.getByRole('checkbox', { name: words.habits.flow.reminder.no, exact: true })
+  const next = page.getByRole('button', { name: words.habits.flow.continue, exact: true })
+  const noTime = page.getByRole('radio', { name: new RegExp(`^${escaped(words.habits.flow.time.none)}`) })
+  const everyDay = page.getByRole('radio', { name: new RegExp(`^${escaped(words.habits.flow.when.everyDay)}`) })
+  for (let turn = 0; turn < 8; turn += 1) {
+    await expect(submit.or(noReminder).or(next).or(noTime).or(everyDay).first()).toBeVisible({ timeout: 30_000 })
+    if (await submit.isVisible()) return
+    if (await noReminder.isVisible()) {
+      if (await noReminder.isChecked()) await next.click()
+      else await noReminder.click()
+    } else if (await next.isVisible()) await next.click()
+    else if (await noTime.isVisible()) await noTime.click()
+    else await everyDay.click()
+  }
+  await expect(submit).toBeVisible()
+}
 
 export { expect }

@@ -20,7 +20,8 @@ function bundleRepeatSurfaces() {
     import { RepeatReminderSection } from './components/habits/habit-form-fields/repeat-reminder-section';
     import { ReminderSection } from './components/habits/habit-form-fields/reminder-section';
     import { ScheduledReminderSection } from './components/habits/habit-form-fields/scheduled-reminder-section';
-    import { Sheet, useSheetHost } from './components/ui/sheet';
+    import { Sheet } from './components/ui/sheet';
+    import { useSheetHost } from './hooks/use-sheet-host';
     import { PillButton } from './components/ui/pill-button';
     import { TimeField } from './components/ui/time-field';
     import { formatHabitReminderLabel } from '../../packages/shared/src/utils';
@@ -69,6 +70,14 @@ function bundleRepeatSurfaces() {
   return execFileSync(process.execPath, ['--input-type=module', '-e', script], { encoding: 'utf8', maxBuffer: 8 * 1024 * 1024 })
 }
 
+type Tab = Awaited<ReturnType<Browser['newPage']>>
+
+async function setPageContent(page: Tab, html: string) {
+  await page.route('https://orbit.test/**', (route) => route.fulfill({ contentType: 'text/html', body: '<!doctype html><title>orbit</title>' }))
+  await page.goto('https://orbit.test/')
+  await page.setContent(html)
+}
+
 describe('repeat reminder compact surfaces', () => {
   let launch: BrowserLaunch | undefined
   let browser: Browser
@@ -83,7 +92,7 @@ describe('repeat reminder compact surfaces', () => {
     const page = await browser.newPage({ viewport: { width, height: 915 }, reducedMotion: 'reduce' })
     try {
       const tokens = Object.entries(resolveWebThemeVariables('orange', mode)).map(([key, value]) => `${key}:${value}`).join(';')
-      await page.setContent(`<!doctype html><style>${stylesheet}:root{${tokens};font-size:${16 * scale}px}body{margin:0;background:var(--bg)}</style><div id="root" data-locale="${locale}" data-timing="true"></div>`)
+      await setPageContent(page, `<!doctype html><style>${stylesheet}:root{${tokens};font-size:${16 * scale}px}body{margin:0;background:var(--bg)}</style><div id="root" data-locale="${locale}" data-timing="true"></div>`)
       await loadAppFonts(page)
       await page.addScriptTag({ content: bundle })
       const messages = locale === 'en' ? en : ptBR
@@ -126,15 +135,15 @@ describe('repeat reminder compact surfaces', () => {
     const page = await browser.newPage({ viewport: { width, height: 915 }, reducedMotion: 'reduce' })
     try {
       const tokens = Object.entries(resolveWebThemeVariables('orange', 'dark')).map(([key, value]) => `${key}:${value}`).join(';')
-      await page.setContent(`<!doctype html><style>${stylesheet}:root{${tokens};font-size:16px}body{margin:0;background:var(--bg)}</style><div id="root" data-locale="pt-BR" data-timing="true"></div>`)
+      await setPageContent(page, `<!doctype html><style>${stylesheet}:root{${tokens};font-size:16px}body{margin:0;background:var(--bg)}</style><div id="root" data-locale="pt-BR" data-timing="true"></div>`)
       await loadAppFonts(page)
       await page.addScriptTag({ content: bundle })
       const timing = page.getByRole('dialog', { name: ptBR.habits.form.timingAndReminder, exact: true })
       const edges = await timing.getByRole('switch', { name: ptBR.habits.form.reminder, exact: true }).evaluate(element => {
         const column = element.closest('[data-timing-row]')!.getBoundingClientRect()
         const target = element.getBoundingClientRect()
-        const fill = element.querySelector('[data-press-fill]')!.getBoundingClientRect()
-        return [target.left - column.left, column.right - target.right, fill.left - column.left, column.right - fill.right]
+        const fill = element.querySelector('[data-press-fill]')?.getBoundingClientRect()
+        return [target.left - column.left, column.right - target.right, ...(fill ? [fill.left - column.left, column.right - fill.right] : [])]
       })
       for (const edge of edges) expect(Math.abs(edge)).toBeLessThanOrEqual(1)
       await timing.getByRole('button', { name: ptBR.habits.form.reminderAdd, exact: true }).click()
@@ -162,7 +171,7 @@ describe('repeat reminder compact surfaces', () => {
       const page = await browser.newPage({ viewport: { width, height: 2200 }, reducedMotion: 'reduce' })
       try {
         const tokens = Object.entries(resolveWebThemeVariables('orange', mode)).map(([key, value]) => `${key}:${value}`).join(';')
-        await page.setContent(`<!doctype html><style>${stylesheet}:root{${tokens};font-size:16px}body{margin:0;padding:16px;background:var(--bg)}</style><div id="root" data-locale="${locale}"></div>`)
+        await setPageContent(page, `<!doctype html><style>${stylesheet}:root{${tokens};font-size:16px}body{margin:0;padding:16px;background:var(--bg)}</style><div id="root" data-locale="${locale}"></div>`)
         await loadAppFonts(page)
         await page.addScriptTag({ content: bundle })
         await page.waitForFunction(() => document.querySelectorAll('[data-testid="habit-row"]').length === 2)

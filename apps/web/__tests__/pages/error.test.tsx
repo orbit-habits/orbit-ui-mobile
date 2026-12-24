@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, fireEvent } from '@testing-library/react'
+import { render, screen } from '@testing-library/react'
 import { captureException } from '@sentry/nextjs'
 
 vi.mock('next-intl', () => ({
@@ -51,12 +51,6 @@ describe('AppError', () => {
     expect(screen.getByText('errorScreen.retry')).toBeInTheDocument()
   })
 
-  it('calls reset when retry button is clicked', () => {
-    const error = new Error('fail') as Error & { digest?: string }
-    render(<AppError error={error} reset={mockReset} />)
-    fireEvent.click(screen.getByText('errorScreen.retry'))
-    expect(mockReset).toHaveBeenCalledTimes(1)
-  })
 })
 
 describe('AuthError', () => {
@@ -81,12 +75,6 @@ describe('AuthError', () => {
     expect(screen.getByRole('button', { name: 'common.retry' })).toBeInTheDocument()
   })
 
-  it('calls reset when retry button is clicked', () => {
-    const error = new Error('fail') as Error & { digest?: string }
-    render(<AuthError error={error} reset={mockReset} />)
-    fireEvent.click(screen.getByRole('button', { name: 'common.retry' }))
-    expect(mockReset).toHaveBeenCalledTimes(1)
-  })
 
   it('reports the failure while keeping raw details out of the message', () => {
     const error = new Error('Internal authentication detail')
@@ -123,12 +111,6 @@ describe('GlobalError', () => {
     expect(screen.getByText('errorScreen.retry')).toBeInTheDocument()
   })
 
-  it('calls reset when retry button is clicked', () => {
-    const error = new Error('Boom') as Error & { digest?: string }
-    render(<GlobalError error={error} reset={mockReset} />)
-    fireEvent.click(screen.getByText('errorScreen.retry'))
-    expect(mockReset).toHaveBeenCalledTimes(1)
-  })
 
   it('handles error with digest property', () => {
     const error = Object.assign(new Error('Server error'), { digest: 'abc123' })

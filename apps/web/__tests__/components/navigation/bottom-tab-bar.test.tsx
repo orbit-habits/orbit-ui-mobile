@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { act, fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { TAB_BAR_LABEL_MAX_FONT_SCALE } from '@orbit/shared/contracts/navigation'
 import en from '@orbit/shared/i18n/en.json'
@@ -15,110 +15,64 @@ const labels: Record<string, string> = {
   perfil: 'Perfil',
 }
 
+const icon = () => <svg data-testid="tab-icon" />
+const items = Object.entries(labels).map(([id, label]) => ({ id, label, href: routes[id]!, icon }))
+const bar = { items, activeId: 'hoje', label: 'Navegação principal', createLabel: 'Criar hábito', onSelect: vi.fn(), onCreate: vi.fn() }
+
 describe('BottomTabBar', () => {
-  it('centres navigation in the same capped column as the mobile tab bar', () => {
-    render(<BottomTabBar activeId="hoje" items={Object.entries(labels).map(([id, label]) => ({ id, label, href: routes[id]! }))} label="Navegação principal" onSelect={() => {}} />)
-    expect(screen.getByRole('navigation').querySelectorAll(':scope > a')).toHaveLength(4)
-    expect(screen.getByRole('navigation').closest('[data-tab-bar-surface]')).toBeInTheDocument()
+  it('renders exactly the four locked destinations as named icons with no written word', () => {
+    render(<BottomTabBar {...bar} />)
+    const tabs = screen.getAllByRole('link')
+    expect(tabs.map((tab) => tab.getAttribute('aria-label'))).toEqual(Object.values(labels))
+    expect(tabs.map((tab) => tab.getAttribute('href'))).toEqual(Object.values(routes))
+    expect(tabs.every((tab) => tab.textContent === '' && within(tab).getByTestId('tab-icon'))).toBe(true)
   })
 
-  it('renders exactly the four locked destinations', () => {
-    render(
-      <BottomTabBar
-        activeId="hoje"
-        items={Object.entries(labels).map(([id, label]) => ({ id, label, href: routes[id]! }))}
-        label="Navegação principal"
-        onSelect={() => {}}
-      />,
-    )
+  it('puts the create button in the middle of the destinations and runs it once', () => {
+    const onCreate = vi.fn()
+    render(<BottomTabBar {...bar} onCreate={onCreate} />)
+    const names = [...screen.getByRole('navigation', { name: 'Navegação principal' }).children].map((control) => control.getAttribute('aria-label'))
+    expect(names).toEqual(['Hoje', 'Calendário', 'Criar hábito', 'Progresso', 'Perfil'])
+    fireEvent.click(screen.getByRole('button', { name: 'Criar hábito' }))
+    expect(onCreate).toHaveBeenCalledOnce()
+  })
 
-    const buttons = screen.getAllByRole('link')
-    expect(buttons.map((button) => button.textContent)).toEqual([
-      'Hoje',
-      'Calendário',
-      'Progresso',
-      'Perfil',
-    ])
-    expect(buttons.every((button) => button.children.length === 1)).toBe(true)
-    expect(buttons.map((button) => button.getAttribute('href'))).toEqual(Object.values(routes))
-    expect(screen.queryByText('Astra')).not.toBeInTheDocument()
+  it('announces a refused create above the bar in a region that is there before the message', () => {
+    const view = render(<BottomTabBar {...bar} />)
+    const announcement = view.container.querySelector('[aria-live="polite"]')
+    expect(announcement).toBeEmptyDOMElement()
+    view.rerender(<BottomTabBar {...bar} createRefusal={<p>Conecte para criar</p>} />)
+    expect(view.container.querySelector('[aria-live="polite"]')).toBe(announcement)
+    expect(announcement).toHaveTextContent('Conecte para criar')
   })
 
   it('marks the active tab and reports the Portuguese destination id', () => {
     const onTab = vi.fn()
-    render(
-      <BottomTabBar
-        activeId="perfil"
-        items={Object.entries(labels).map(([id, label]) => ({ id, label, href: routes[id]! }))}
-        label="Navegação principal"
-        onSelect={onTab}
-      />,
-    )
-
+    render(<BottomTabBar {...bar} activeId="perfil" onSelect={onTab} />)
     expect(screen.getByRole('link', { name: 'Perfil' })).toHaveAttribute('aria-current', 'page')
+    expect(screen.getByRole('link', { name: 'Perfil' })).toHaveAttribute('data-active', 'true')
     expect(screen.getByRole('link', { name: 'Hoje' })).not.toHaveAttribute('aria-current')
+    expect(screen.getByRole('link', { name: 'Hoje' })).not.toHaveAttribute('data-active')
     fireEvent.click(screen.getByRole('link', { name: 'Calendário' }))
     expect(onTab).toHaveBeenCalledWith('calendario')
   })
 
-  it.each(['dark', 'light'])('keeps canvas label roles on hover and press in %s mode', (mode) => {
-    document.documentElement.dataset.theme = mode
-    render(
-      <BottomTabBar
-        activeId="calendario"
-        items={Object.entries(labels).map(([id, label]) => ({ id, label, href: routes[id]! }))}
-        label="Navegação principal"
-        onSelect={() => {}}
-      />,
-    )
-
-    const activeLabel = screen.getByText('Calendário')
-    const inactiveLabel = screen.getByText('Hoje')
-    expect(activeLabel).toHaveClass('text-[var(--primary-soft)]')
-    expect(activeLabel).not.toHaveClass('group-hover:text-[var(--primary-text)]', 'group-active:text-[var(--primary-text)]')
-    expect(inactiveLabel).toHaveClass('text-[var(--fg-3)]')
-    expect(inactiveLabel).not.toHaveClass('group-hover:text-[var(--primary-text)]')
-    delete document.documentElement.dataset.theme
+  it('leaves every tab inactive for an unknown destination', () => {
+    render(<BottomTabBar {...bar} activeId="unknown" />)
+    expect(screen.getAllByRole('link').every((tab) => !tab.hasAttribute('aria-current') && !tab.hasAttribute('data-active'))).toBe(true)
   })
 
-  it('contains the icon in a separate indicator inside the tab target', () => {
-    render(
-      <BottomTabBar
-        activeId="hoje"
-        items={[{ id: 'hoje', href: '/', label: 'Hoje', icon: () => <svg data-testid="today-icon" /> }]}
-        label="Navegação principal"
-        onSelect={() => {}}
-      />,
-    )
-
-    const iconLayer = screen.getByTestId('today-icon').parentElement
-    expect(iconLayer).toHaveAttribute('data-tab-indicator')
-    expect(iconLayer?.previousElementSibling).toBeNull()
-  })
-
-  it('leaves every label inactive for an unknown destination', () => {
-    render(
-      <BottomTabBar
-        activeId="unknown"
-        items={Object.entries(labels).map(([id, label]) => ({ id, label, href: routes[id]! }))}
-        label="Navegação principal"
-        onSelect={() => {}}
-      />,
-    )
-
-    expect(screen.getAllByRole('link').every(
-      (button) => !button.hasAttribute('aria-current'),
-    )).toBe(true)
-    expect(screen.getAllByText(/Hoje|Calendário|Progresso|Perfil/).every(
-      (label) => label.classList.contains('text-[var(--fg-3)]'),
-    )).toBe(true)
+  it('leaves a new tab and a new window to the browser', () => {
+    const onSelect = vi.fn()
+    render(<BottomTabBar {...bar} onSelect={onSelect} />)
+    for (const key of ['metaKey', 'ctrlKey', 'shiftKey', 'altKey']) fireEvent.click(screen.getByRole('link', { name: 'Progresso' }), { [key]: true })
+    expect(onSelect).not.toHaveBeenCalled()
   })
 })
 
 it('keeps one current position when another or the current item is pressed', () => {
   const onSelect = vi.fn()
-  const items = Object.entries(labels).map(([id, label]) => ({ id, label, href: routes[id]! }))
-  render(<BottomTabBar items={items} activeId="calendario" onSelect={onSelect} label="Navigation" />)
+  render(<BottomTabBar {...bar} activeId="calendario" onSelect={onSelect} />)
   const buttons = screen.getAllByRole('link')
   expect(buttons.filter((button) => button.hasAttribute('aria-current'))).toEqual([buttons[1]])
   fireEvent.click(buttons[2]!)
@@ -142,7 +96,7 @@ it.each([en, ptBR].flatMap((messages) => [320, 360, 384, 412].flatMap((width) =>
     document.documentElement.style.fontSize = `${16 * textScale}px`
     const onSelect = vi.fn()
     const destinations = ['today', 'calendar', 'progress', 'profile'] as const
-    const view = render(<div style={{ width }}><BottomTabBar activeId="today" label={messages.nav.mainNavigation} onSelect={onSelect}
+    const view = render(<div style={{ width }}><BottomTabBar {...bar} activeId="today" label={messages.nav.mainNavigation} createLabel={messages.nav.createHabit} onSelect={onSelect}
       items={destinations.map((id) => ({ id, href: `/${id}`, label: messages.nav[id], icon: () => <svg data-testid={`viewer-icon-${id}`} /> }))} /></div>)
     for (const id of destinations) {
       const tab = screen.getByRole('link', { name: messages.nav[id] })
@@ -177,7 +131,7 @@ it.each([en, ptBR].flatMap((messages) => [320, 360, 384, 412].flatMap((width) =>
 it.each(['pointerCancel', 'pointerLeave', 'blur'] as const)('cancels pending and visible previews on %s', (eventName) => {
   vi.useFakeTimers()
   document.documentElement.style.fontSize = '32px'
-  render(<BottomTabBar activeId="today" label="Navigation" onSelect={vi.fn()} items={[{ id: 'today', href: '/', label: 'Today' }]} />)
+  render(<BottomTabBar {...bar} items={[{ id: 'today', href: '/', label: 'Today', icon }]} />)
   const tab = screen.getByRole('link', { name: 'Today' })
   for (const duration of [100, 500]) {
     fireEvent.pointerDown(tab, { button: 0, pointerId: 1 })
@@ -195,7 +149,7 @@ it.each([en, ptBR].flatMap((messages) => [1, TAB_BAR_LABEL_MAX_FONT_SCALE, 1.3, 
     const user = userEvent.setup()
     const onSelect = vi.fn()
     const destinations = ['today', 'calendar', 'progress', 'profile'] as const
-    render(<><BottomTabBar activeId="today" label={messages.nav.mainNavigation} onSelect={onSelect}
+    render(<><BottomTabBar {...bar} activeId="today" label={messages.nav.mainNavigation} createLabel={messages.nav.createHabit} onSelect={onSelect}
       items={destinations.map((id) => ({ id, href: `/${id}`, label: messages.nav[id], icon: () => <svg /> }))} /><button>Outside</button></>)
     for (const tab of screen.getAllByRole('link')) {
       const matches = tab.matches.bind(tab)
@@ -204,13 +158,18 @@ it.each([en, ptBR].flatMap((messages) => [1, TAB_BAR_LABEL_MAX_FONT_SCALE, 1.3, 
     for (const id of destinations) {
       const tab = screen.getByRole('link', { name: messages.nav[id] })
       await user.tab()
+      if (id === 'progress') {
+        expect(screen.getByRole('button', { name: messages.nav.createHabit })).toHaveFocus()
+        expect(screen.queryByRole('tooltip')).not.toBeInTheDocument()
+        await user.tab()
+      }
       expect(tab).toHaveFocus()
       expect(tab.matches(':focus-visible')).toBe(true)
       const viewers = screen.queryAllByRole('tooltip')
       expect(viewers).toHaveLength(textScale > TAB_BAR_LABEL_MAX_FONT_SCALE ? 1 : 0)
       if (viewers[0]) {
         expect(viewers[0]).toHaveAccessibleName(messages.nav[id])
-        expect(viewers[0].querySelector('[data-tab-viewer-label]')).toHaveTextContent(messages.nav[id])
+        expect(viewers[0]).toHaveTextContent(messages.nav[id])
         expect(viewers[0].querySelector('svg')).toBeInTheDocument()
         expect(viewers[0].querySelector('a, button, [tabindex]')).toBeNull()
       }
@@ -243,7 +202,7 @@ it('keeps pointer focus from opening the viewer before a long press', async () =
   document.documentElement.style.fontSize = '32px'
   const onSelect = vi.fn()
   const user = userEvent.setup()
-  render(<BottomTabBar activeId="today" label="Navigation" onSelect={onSelect} items={[{ id: 'today', href: '/', label: 'Today' }]} />)
+  render(<BottomTabBar {...bar} onSelect={onSelect} items={[{ id: 'today', href: '/', label: 'Today', icon }]} />)
   await user.click(screen.getByRole('link', { name: 'Today' }))
   expect(screen.queryByRole('tooltip')).not.toBeInTheDocument()
   expect(onSelect).toHaveBeenCalledExactlyOnceWith('today')

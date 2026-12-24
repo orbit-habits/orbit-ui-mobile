@@ -1,4 +1,3 @@
-import { createTranslator } from 'next-intl'
 import { expect } from '@playwright/test'
 import { API } from '@orbit/shared/api'
 import { progressStreakStates } from '@orbit/shared/__tests__/progress-streak-fixtures'
@@ -17,7 +16,7 @@ for (const locale of ['en', 'pt-BR'] as const) {
       test.use({ appLocale: locale, subscriptionState: 'trial', layoutProfile: { ...progressGoalsEmptyProfile, language: locale },
         viewport: { width, height: 915 } })
       for (const { name, streak: response } of progressStreakStates) {
-        test(`keeps the summary bottom fixed after delayed ${name}`, async ({ page, context }) => {
+        test(`keeps the header where it was after delayed ${name}`, async ({ page, context }) => {
           await setLayoutFixtureSession(context, [
             { path: API.gamification.profile, body: progressGoalsEmptyGamification },
             { path: API.gamification.streak, body: response },
@@ -31,21 +30,27 @@ for (const locale of ['en', 'pt-BR'] as const) {
           try {
             await page.goto('/progress/streak')
             const words = locale === 'en' ? en : ptBR
-            const t = createTranslator({ locale, messages: words })
-            const summary = page.getByRole('region', { name: words.progressScreen.sections.streak })
-            const heading = page.getByRole('heading', { name: words.progressScreen.sections.streak, level: 1, exact: true })
-            const loadingEntry = page.getByRole('button', { name: words.progressScreen.streak.freezes, exact: true })
-            await expect(summary).toHaveAttribute('aria-busy', 'true')
-            await expect(loadingEntry).toBeDisabled()
-            await expect(summary.locator('[data-scope="account"] [data-state]')).toHaveCount(14)
+            const skeleton = page.locator('[data-page-skeleton="settings"]')
+            const header = page.locator('header.k-top')
+            await expect(skeleton).toBeVisible()
+            await expect(header).toBeVisible()
             await page.evaluate(() => document.fonts.ready)
-            const before = await summary.evaluate((element) => element.getBoundingClientRect().bottom)
-            const headerTop = await heading.evaluate((element) => element.getBoundingClientRect().top)
+            const readHeader = () => header.evaluate((element) => {
+              const box = element.getBoundingClientRect()
+              return { top: box.top, left: box.left, width: box.width, height: box.height }
+            })
+            let before = await readHeader()
+            await expect.poll(async () => {
+              const now = await readHeader()
+              const steady = now.width > 0 && JSON.stringify(now) === JSON.stringify(before)
+              before = now
+              return steady
+            }, { timeout: 10_000 }).toBe(true)
             releaseStreak()
-            await expect(summary).toHaveAttribute('aria-busy', 'false', { timeout: 15_000 })
-            expect(await summary.evaluate((element) => element.getBoundingClientRect().bottom)).toBe(before)
-            await expect(page.getByRole('button', { name: t('progressScreen.streak.freezesCount', { banked: response.streakFreezesAccumulated, ceiling: response.maxStreakFreezesAccumulated }), exact: true })).toBeEnabled()
-            expect(await heading.evaluate((element) => element.getBoundingClientRect().top)).toBe(headerTop)
+            await expect(skeleton).toHaveCount(0, { timeout: 15_000 })
+            await expect(header).toBeVisible()
+            expect(await readHeader()).toEqual(before)
+            await expect(page.getByRole('button', { name: words.progressScreen.back })).toBeVisible()
           } finally { releaseStreak() }
         })
       }

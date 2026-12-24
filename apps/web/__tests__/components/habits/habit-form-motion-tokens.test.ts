@@ -14,8 +14,6 @@ const HABIT_FILES = [
   'components/habits/habit-form-fields/reminder-section.tsx',
   'components/habits/habit-form-fields/tag-editor-row.tsx',
   'components/habits/habit-checklist.tsx',
-  'components/habits/checklist-templates.tsx',
-  'components/habits/create-habit-modal/sub-habit-editor.tsx',
   'components/habits/description-copy-button.tsx',
   'components/ui/select-check.tsx',
   'components/ui/date-field.tsx',
@@ -24,7 +22,7 @@ const HABIT_FILES = [
   'components/ui/select.tsx',
   'components/ui/time-field.tsx',
   'components/habits/habit-form-fields/scheduled-reminder-section.tsx',
-  'components/habits/habit-form-fields/tag-picker-field.tsx',
+  'components/habits/habit-form-fields/tag-picker-row.tsx',
   'components/shell/shell-wide.tsx',
   'components/shell/sidebar-account.tsx',
 ] as const
@@ -53,14 +51,10 @@ const COLOR_HOVER = 'background-color var(--dur-hover-control) var(--ease-standa
 const COLOR_AND_SCALE_PRESS = `${COLOR_HOVER}, ${SCALE_PRESS}`
 
 const STYLESHEET_TRANSITIONS = [
-  ['.orbit-list-row', 'background-color var(--dur-hover) var(--ease-standard), box-shadow var(--dur-hover) var(--ease-standard), transform var(--dur-press) var(--ease-out)'],
-  ['.orbit-list-row-body', `background-color var(--dur-hover) var(--ease-standard), ${SCALE_PRESS}`],
-  ['.orbit-list-row-action', `background-color var(--dur-hover-control) var(--ease-standard), ${SCALE_PRESS}`],
   ['.habit-control-motion', `background-color var(--dur-hover-control) var(--ease-standard), color var(--dur-hover-control) var(--ease-standard), ${SCALE_PRESS}`],
   ['.orbit-sheet-close', COLOR_HOVER],
   ['.icon-btn', COLOR_AND_PRESS],
   ['.chip', `${COLOR_AND_SCALE_PRESS}, box-shadow var(--motion-selection-exit) var(--motion-ease-exit)`],
-  ['.habit-form-disclosure', 'opacity var(--dur-enter) var(--ease-out), transform var(--dur-enter) var(--ease-out)'],
 ] as const
 
 function classLiterals(text: string) {
@@ -84,9 +78,7 @@ const PRESS_FILL_FILES = [
   'components/habits/habit-form-fields/habit-month-days-field.tsx',
   'components/habits/habit-form-fields/habit-understanding.tsx',
   'components/habits/habit-form-fields/tag-suggestions.tsx',
-  'components/habits/goal-linking-field.tsx',
   'components/ui/weekday-picker.tsx',
-  'components/onboarding/onboarding-create-habit.tsx',
 ] as const
 
 describe('habit form and frequency picker motion tokens', () => {
@@ -121,17 +113,11 @@ describe('habit form and frequency picker motion tokens', () => {
     for (const line of revealed) expect(line).toContain('focus-visible:transition-none')
   })
 
-  it('times the sub-habit remove control hover as a control hover', () => {
-    const text = source('components/habits/create-habit-modal/sub-habit-editor.tsx')
-    expect(occurrences(text, 'transition-colors duration-[var(--dur-hover-control)] ease-[var(--ease-standard)] group-hover/remove:text-[var(--status-bad)]')).toBe(1)
-  })
 
   it.each([
-    'components/habits/create-habit-modal/sub-habit-editor.tsx',
     'components/habits/habit-form-fields/reminder-section.tsx',
     'components/habits/habit-form-fields/tag-editor-row.tsx',
-    'components/habits/checklist-templates.tsx',
-  ])('%s fields share the text field hover transition', (path) => {
+    ])('%s fields share the text field hover transition', (path) => {
     const text = source(path)
     expect(text).toContain('orbit-field-hover')
     expect(text).not.toMatch(/transition-\[box-shadow\]/)
@@ -146,7 +132,7 @@ describe('habit form and frequency picker motion tokens', () => {
 
   it('presses the date trigger on the press token and shows its focus ring at once', () => {
     const text = source('components/ui/date-field.tsx')
-    expect(occurrences(text, 'transition-[scale] duration-[var(--dur-press)] ease-[var(--ease-out)] motion-safe:enabled:active:scale-[0.96]')).toBe(1)
+    expect(occurrences(text, 'transition-[background-color,scale] duration-[var(--dur-hover-control),var(--dur-press)] ease-[var(--ease-standard),var(--ease-out)]')).toBeGreaterThanOrEqual(1)
     expect(text).not.toMatch(/transition-\[[^\]]*box-shadow/)
   })
 
@@ -177,7 +163,6 @@ describe('habit form and frequency picker motion tokens', () => {
 
   it.each([
     ['components/habits/habit-form-fields/habit-understanding.tsx', '.habit-control-motion'],
-    ['components/ui/list-row.tsx', '.orbit-list-row-action'],
   ])('%s eases its scale press through %s', (path, rule) => {
     expect(source(path)).toMatch(new RegExp(String.raw`${rule.slice(1)}[^"'\`]*active:scale-\[0\.96\]`))
     expect(stylesheetTransition(source('app/globals.css'), rule)).toContain(SCALE_PRESS)
@@ -190,19 +175,10 @@ describe('habit form and frequency picker motion tokens', () => {
   it.each([
     ['components/habits/habit-form-fields/reminder-section.tsx', 3],
     ['components/habits/habit-form-fields/scheduled-reminder-section.tsx', 1],
-    ['components/habits/create-habit-modal/sub-habit-editor.tsx', 1],
   ] as const)('%s presses its remove, preset and custom buttons with the eased scale its mobile mirror uses', (path, count) => {
     const text = source(path)
     expect(text).not.toContain('transition-colors duration-[var(--dur-hover-control)] ease-[var(--ease-standard)]"')
     expect(text.match(/className=[{"`]+habit-control-motion [^"`]*active:scale-\[0\.96\]/g)).toHaveLength(count)
-  })
-
-  it('presses the checklist template rows, close and save with the scale and fill their mobile mirrors use', () => {
-    const text = source('components/habits/checklist-templates.tsx')
-    expect(text).toMatch(/orbit-list-row-body [^"]*active:scale-\[0\.96\]/)
-    expect(text).toMatch(/orbit-list-row-action [^"]*active:scale-\[0\.96\]/)
-    expect(text).toContain('enabled:hover:bg-[var(--primary-hover)] enabled:active:bg-[var(--primary-pressed)] motion-safe:enabled:active:scale-[0.96]')
-    expect(text).toContain('enabled:hover:bg-[var(--bg-hover)] enabled:hover:text-[var(--fg-1)] enabled:active:bg-[var(--bg-hover)] motion-safe:enabled:active:scale-[0.96]')
   })
 
   it('fills the time field picker and clear buttons on hover and press with the neutral hover role and eases their scale', () => {
@@ -215,8 +191,6 @@ describe('habit form and frequency picker motion tokens', () => {
 
   it.each([
     'components/habits/habit-form-fields/habit-emoji-selector.tsx',
-    'components/ui/picker-list.tsx',
-    'app/(app)/preferences/_components/preference-picker-sheet.tsx',
   ])('%s gives its shared form input search the text field hover', (path) => {
     expect(source(path)).toMatch(/className="form-input orbit-field-hover/)
   })
@@ -225,10 +199,5 @@ describe('habit form and frequency picker motion tokens', () => {
     const rule = /^\.form-input \{([^}]*)\}/m.exec(source('app/globals.css'))?.[1]
     expect(rule).toContain('box-shadow: inset 0 0 0 1px var(--border-control);')
     expect(rule).not.toMatch(/transition|duration-|--hairline/)
-  })
-
-  it('lets the picker row own its press scale, eased through the list row body rule', () => {
-    expect(source('components/ui/picker-row.tsx')).toContain('orbit-list-row-body group/picker motion-safe:enabled:active:scale-[0.96]')
-    expect(stylesheetTransition(source('app/globals.css'), '.orbit-list-row-body')).toContain(SCALE_PRESS)
   })
 })

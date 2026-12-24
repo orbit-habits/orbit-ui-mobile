@@ -19,6 +19,9 @@ declare module 'react-test-renderer' {
     root: ReactTestInstance
     update: (element: ReactElement) => void
     unmount: () => void
+    // The tests read the host tree with the host shape of each measure helper, so the tree is typed by its reader.
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    toJSON: () => any
   }
 
   export function create(element: ReactElement): ReactTestRenderer

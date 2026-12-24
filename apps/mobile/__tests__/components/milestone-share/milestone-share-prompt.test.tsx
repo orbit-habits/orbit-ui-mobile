@@ -6,7 +6,7 @@ import { useUIStore } from '@/stores/ui-store'
 import { useEngagementPromptStore } from '@/stores/referral-prompt-store'
 import { getMilestoneShareAchievementKey } from '@orbit/shared/stores'
 import { achievementSchema } from '@orbit/shared/types/gamification'
-import { expectStackedSheetActions, sheetActionsUseActionPair, sheetSlotButtons } from '@/__tests__/support/sheet-slots'
+import { PromptMoment } from '@/components/pro/prompt-moment'
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
@@ -67,7 +67,7 @@ type RenderedTree = {
 
 let currentTree: RenderedTree | null = null
 
-function findByType(tree: RenderedTree, typeName: string) {
+function findByType(tree: RenderedTree, typeName: unknown) {
   return tree.root.findAll((node) => node.type === typeName)
 }
 
@@ -115,7 +115,7 @@ describe('MilestoneSharePrompt (mobile)', () => {
 
   it('renders nothing when no milestone is armed', async () => {
     const tree = await render()
-    expect(findByType(tree, 'Sheet')).toHaveLength(0)
+    expect(findByType(tree, PromptMoment)).toHaveLength(0)
   })
 
   it('renders nothing when a referral prompt is armed (kind isolation)', async () => {
@@ -129,19 +129,19 @@ describe('MilestoneSharePrompt (mobile)', () => {
       await vi.advanceTimersByTimeAsync(500)
     })
 
-    expect(findByType(tree, 'Sheet')).toHaveLength(0)
+    expect(findByType(tree, PromptMoment)).toHaveLength(0)
   })
 
   it('shows the card after the settle delay and marks it prompted', async () => {
     const tree = await render()
     await armMilestoneShare('share-streak-7')
-    expect(findByType(tree, 'Sheet')).toHaveLength(0)
+    expect(findByType(tree, PromptMoment)).toHaveLength(0)
 
     await TestRenderer.act(async () => {
       await vi.advanceTimersByTimeAsync(500)
     })
 
-    expect(findByType(tree, 'Sheet')).toHaveLength(1)
+    expect(findByType(tree, PromptMoment)).toHaveLength(1)
     expect(findByType(tree, 'MilestoneShareCardStub')).toHaveLength(1)
     expect(tree.root.findAll((node) => node.type === 'View' && node.props.testID === 'milestone-card-scale')).toHaveLength(1)
     expect(useEngagementPromptStore.getState().promptedMilestoneKeys).toContain(
@@ -160,7 +160,7 @@ describe('MilestoneSharePrompt (mobile)', () => {
     await TestRenderer.act(async () => {
       await vi.advanceTimersByTimeAsync(500)
     })
-    expect(findByType(tree, 'Sheet')).toHaveLength(1)
+    expect(findByType(tree, PromptMoment)).toHaveLength(1)
 
     queryCache.gamificationProfile = undefined
     await TestRenderer.act(async () => {
@@ -168,39 +168,37 @@ describe('MilestoneSharePrompt (mobile)', () => {
       await Promise.resolve()
     })
 
-    expect(findByType(tree, 'Sheet')).toHaveLength(1)
+    expect(findByType(tree, PromptMoment)).toHaveLength(1)
     expect(findByType(tree, 'MilestoneShareCardStub')).toHaveLength(1)
   })
 
-  it('pins Share and Later in the sheet footer, never in the sheet body', async () => {
+  it('offers Share first and Later after it, with the title and the sentence', async () => {
     const tree = await render()
     await armMilestoneShare('share-streak-7')
     await TestRenderer.act(async () => {
       await vi.advanceTimersByTimeAsync(500)
     })
 
-    expect(sheetSlotButtons(tree.root, 'SheetActions')).toEqual(['milestoneShare.share', 'milestoneShare.later'])
-    expectStackedSheetActions(tree.root)
-    expect(sheetActionsUseActionPair(tree.root)).toBe(true)
-    expect(sheetSlotButtons(tree.root, 'SheetBody')).toEqual([])
+    expect(findByType(tree, 'PillButtonStub').map((node) => node.props.accessibilityLabel)).toEqual(['milestoneShare.share', 'milestoneShare.later'])
+    const [moment] = findByType(tree, PromptMoment)
+    expect(moment!.props.title).toBe('milestoneShare.title')
+    expect(moment!.props.sentence).toBe('milestoneShare.body')
   })
 
-  it('shows a failed share in the slot of the sentence and adds no block', async () => {
+  it('announces a failed share once, beside the sentence', async () => {
     shareCard.hasError = true
     const tree = await render()
     await armMilestoneShare('share-streak-7')
     await TestRenderer.act(async () => {
       await vi.advanceTimersByTimeAsync(500)
     })
-    const alerts = (slot: 'SheetBody' | 'SheetActions') => tree.root
-      .findAll((node) => node.type === slot)[0]!
+    const alerts = tree.root
       .findAll((node) => typeof node.type === 'string' && node.props.accessibilityRole === 'alert')
       .map((node) => node.props.children)
 
-    expect(alerts('SheetBody')).toEqual(['milestoneShare.shareError'])
-    expect(alerts('SheetActions')).toEqual([])
+    expect(alerts).toEqual(['milestoneShare.shareError'])
     expect(tree.root.findAll((node) => typeof node.type === 'string' && node.props.accessibilityLiveRegion === 'polite')).toHaveLength(1)
-    expect(tree.root.findAll((node) => typeof node.type === 'string' && node.props.children === 'milestoneShare.body')).toHaveLength(0)
+    expect(findByType(tree, 'PillButtonStub')).toHaveLength(2)
   })
 
   it('uses a ghost pill for Later', async () => {
@@ -223,7 +221,7 @@ describe('MilestoneSharePrompt (mobile)', () => {
       await vi.advanceTimersByTimeAsync(1000)
     })
 
-    expect(findByType(tree, 'Sheet')).toHaveLength(0)
+    expect(findByType(tree, PromptMoment)).toHaveLength(0)
   })
 
   it('waits for another sheet to close before offering a milestone', async () => {
@@ -231,14 +229,14 @@ describe('MilestoneSharePrompt (mobile)', () => {
     const tree = await render()
     await armMilestoneShare('share-streak-7')
     await TestRenderer.act(async () => { await vi.advanceTimersByTimeAsync(500) })
-    expect(findByType(tree, 'Sheet')).toHaveLength(0)
+    expect(findByType(tree, PromptMoment)).toHaveLength(0)
 
     await TestRenderer.act(async () => {
       useUIStore.getState().unregisterOpenOverlay('already-open')
       await Promise.resolve()
     })
     await TestRenderer.act(async () => { await vi.advanceTimersByTimeAsync(500) })
-    expect(findByType(tree, 'Sheet')).toHaveLength(1)
+    expect(findByType(tree, PromptMoment)).toHaveLength(1)
   })
 
   it('stays hidden and clears the arm when the milestone was already prompted', async () => {
@@ -250,7 +248,7 @@ describe('MilestoneSharePrompt (mobile)', () => {
       await vi.advanceTimersByTimeAsync(1000)
     })
 
-    expect(findByType(tree, 'Sheet')).toHaveLength(0)
+    expect(findByType(tree, PromptMoment)).toHaveLength(0)
     expect(useEngagementPromptStore.getState().armedPrompt).toBeNull()
   })
 })

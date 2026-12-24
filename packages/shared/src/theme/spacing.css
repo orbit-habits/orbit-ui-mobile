@@ -20,7 +20,6 @@
   --padding-sheet-inline: var(--orbit-space-24);
   --padding-sheet-top: var(--orbit-space-8);
   --padding-sheet-bottom: var(--orbit-space-24);
-  --padding-sheet-header-top: var(--orbit-space-16);
   --padding-sheet-header-bottom: var(--orbit-space-8);
   --padding-sheet-footer-top: var(--orbit-space-16);
 }
@@ -47,7 +46,6 @@
   --spacing-sheet-inline: var(--padding-sheet-inline);
   --spacing-sheet-top: var(--padding-sheet-top);
   --spacing-sheet-bottom: var(--padding-sheet-bottom);
-  --spacing-sheet-header-top: var(--padding-sheet-header-top);
   --spacing-sheet-header-bottom: var(--padding-sheet-header-bottom);
   --spacing-sheet-footer-top: var(--padding-sheet-footer-top);
 }

@@ -25,7 +25,7 @@ The planet and the ring paint with `currentColor`. The moon paints with `var(--p
 
 **There is no 24 grid variant of the rig.** In the app, the live mascot renders at 48, 96 and 128 and never below 40, because each eye needs at least 2px. The landing page draws Orbit in 3D at the size of each scene. From 16 to 24 the mark is the small static face. Export sizes stay 16, 48, 128 and 512.
 
-**The accent tints exactly one element.** `design/spec/identity.md` (`## The accent: warm orange`) gives the accent four roles and this is the fourth: the moon carries it and nothing else does. A second tinted element is a violation, not a variation.
+**The accent tints exactly one element.** `design/spec/identity.md` (`## The accent: warm orange`) says where the accent goes. In the mascot the moon carries it and nothing else does. A second tinted element is a violation, not a variation.
 
 **The raster pipeline reads two sources.** `tools/generate-brand-assets.mjs` draws every raster from `orbit-mascot.svg` and `orbit-mascot-small.svg`. The small static face serves each raster below 40px, and each raster that a platform draws below 40px. The macOS menu bar tray is one: it draws `tray.png` 18pt tall, so that file is the 24 face at 2x. The Windows tray is another: it draws its image at the small icon size of the display scale, so each `tray-windows-<size>.png` is the small face from 16 to 48px. The live rig serves the rest.
 

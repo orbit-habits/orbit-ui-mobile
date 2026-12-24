@@ -44,13 +44,13 @@ describe.skipIf(process.platform !== 'darwin')('compiled WidgetKit render of the
   )
 
   it.each([
-    ['light', '#F1F1F2'],
-    ['dark', '#1D1D1F'],
-  ] as const)('renders five skeleton bars in the %s well colour and reserves the 24 point remainder', (scheme, wellHex) => {
-    const render = JSON.parse(execFileSync(executable, ['336', '288', scheme], { encoding: 'utf8', timeout: 20000 })) as Render
+    ['light', '#DEDEE3'],
+    ['dark', '#2A2A2F'],
+  ] as const)('renders five skeleton bars in the %s well colour, and the footer states the habits that the list leaves out', (scheme, wellHex) => {
+    const render = JSON.parse(execFileSync(executable, ['336', '300', scheme], { encoding: 'utf8', timeout: 20000 })) as Render
     expect(render.insetPixels).toBe(0)
     expect(render.fitExact).toEqual([3, 0])
-    expect(render.fitOverflow).toEqual([2, 3])
+    expect(render.fitOverflow).toEqual([3, 2])
     expect(render.skeletonRows).toEqual([150, 126, 102, 78, 54].map((barWidth) => ({
       markHex: wellHex,
       gapAlpha: 0,

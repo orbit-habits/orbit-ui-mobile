@@ -29,10 +29,11 @@ const habitsPage = (titles: string[]) => ({
   totalPages: 1,
 })
 
-const habitRowTitles = () => [...document.querySelectorAll('[data-habit-row-title-block]')].map((row) => row.textContent)
+const habitRowTitles = () => [...document.querySelectorAll('[data-habit-id] .k-txt > b')].map((row) => row.textContent)
 
 const initialTodayOf = (page: React.ReactNode) => (page as React.ReactElement<{ initialToday: string }>).props.initialToday
 
+const habitReads = () => mocks.fetch.mock.calls.filter(([url]) => String(url).includes(API.habits.list))
 const profileReads = () => mocks.fetch.mock.calls.filter(([url]) => String(url).includes(API.profile.get))
 
 function renderPage(page: React.ReactNode) {
@@ -64,7 +65,7 @@ describe('Today server page', () => {
     renderPage(await TodayPage({ searchParams: Promise.resolve({}) }))
 
     await waitFor(() => expect(habitRowTitles()).toEqual([expect.stringContaining('Take lithium')]))
-    expect(screen.queryByRole('status', { name: 'profile.loading' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('progressbar', { name: 'common.loading' })).not.toBeInTheDocument()
     expect(mocks.serverAuthFetch).toHaveBeenCalledWith(API.profile.get, { cache: 'no-store' }, expect.anything())
   })
 
@@ -91,7 +92,7 @@ describe('Today server page', () => {
 
     renderPage(page)
 
-    expect(screen.getByRole('status', { name: 'profile.loading' })).toBeInTheDocument()
+    expect(screen.getByRole('progressbar', { name: 'common.loading' })).toBeInTheDocument()
     expect(habitRowTitles()).toEqual([])
     expect(screen.queryByText('Take lithium', { exact: false })).not.toBeInTheDocument()
   })
@@ -120,7 +121,7 @@ describe('Today server page', () => {
     const page = await TodayPage({ searchParams: Promise.resolve({}) })
     renderPage(page)
 
-    expect(screen.getByRole('status', { name: 'profile.loading' })).toBeInTheDocument()
+    expect(screen.getByRole('progressbar', { name: 'common.loading' })).toBeInTheDocument()
     expect((page as React.ReactElement<{ initialHabits: { items: unknown[] } | null; initialProfile: unknown }>).props).toMatchObject({
       initialToday: '2026-08-29',
       initialHabits: { items: [expect.objectContaining({ title: 'Take lithium' })] },
@@ -141,13 +142,14 @@ describe('Today client seed', () => {
 
     renderPage(seeded('user-1'))
 
-    expect(screen.getByRole('status', { name: 'profile.loading' })).toBeInTheDocument()
+    expect(screen.getByRole('progressbar', { name: 'common.loading' })).toBeInTheDocument()
+    expect(habitReads()).toHaveLength(0)
   })
 
   it('reads the profile once after a client mount that took the seed', async () => {
     renderPage(seeded('user-1'))
 
-    expect(screen.queryByRole('status', { name: 'profile.loading' })).not.toBeInTheDocument()
+    await waitFor(() => expect(habitReads()).not.toHaveLength(0))
     await waitFor(() => expect(profileReads()).toHaveLength(1))
   })
 })

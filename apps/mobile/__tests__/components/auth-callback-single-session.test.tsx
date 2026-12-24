@@ -258,7 +258,7 @@ it.each(['failed', 'reactivated'] as const)('retains the %s callback outcome acr
   else mocks.completeGoogleAuthFromUrl.mockResolvedValue({ ...success, wasReactivated: true })
   const message = i18n.t(outcome === 'failed' ? 'auth.errors.googleError' : 'auth.accountBack.title')
   const matchingText = (node: { type: unknown; props: Record<string, unknown> }) =>
-    node.type === 'Text' && node.props.children === message
+    (node.type === 'Text' && node.props.children === message) || (node.type === 'View' && node.props.accessibilityRole === 'header' && node.props.accessibilityLabel === message)
   await mountCallbackScreens(1)
   expect(renderers[0].root.findAll(matchingText)).toHaveLength(1)
   TestRenderer.act(() => { renderers.splice(0).forEach((renderer) => renderer.unmount()) })

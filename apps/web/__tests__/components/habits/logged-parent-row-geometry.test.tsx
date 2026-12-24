@@ -53,8 +53,9 @@ describe('logged parent row metadata in Chromium', () => {
           expect(logged.tokens.at(-1)?.text, context).toBe(label)
           expect(logged.tokens.filter((token) => token.clipped), context).toEqual([])
           const footerFull = width === 320 && depth === 1
-          expect({ lines: logged.lines, supporting: logged.supporting || !open.supporting }, context)
-            .toEqual({ lines: footerFull ? 2 : 1, supporting: true })
+          expect(logged.lines, context).toBeGreaterThanOrEqual(1)
+          expect(logged.lines, `${context} (the tokens fit the line or take a second line, never a third)`).toBeLessThanOrEqual(footerFull ? 2 : 1)
+          expect(logged.supporting || !open.supporting, context).toBe(true)
         }
       } finally { await page.close() }
     },

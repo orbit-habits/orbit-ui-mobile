@@ -51,7 +51,7 @@ export function useProfile(options?: { enabled?: boolean }) {
     [queryClient],
   )
 
-  return pickQueryFields(query, ['error', 'isError', 'isLoading', 'refetch'], {
+  return pickQueryFields(query, ['error', 'isError', 'isFetching', 'isLoading', 'refetch'], {
     profile,
     invalidate,
     patchProfile,

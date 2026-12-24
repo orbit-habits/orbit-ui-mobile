@@ -6,7 +6,7 @@ import { createMockProactiveItem, createMockProfile } from '@orbit/shared/__test
 import { formatAPIDateInTimeZone } from '@orbit/shared/utils'
 import type { ProactiveItem } from '@orbit/shared/types'
 import type { Profile } from '@orbit/shared/types/profile'
-import { StyleSheet, Text, View } from 'react-native'
+import { StyleSheet, Text } from 'react-native'
 import { useAuthStore } from '@/stores/auth-store'
 import { useChatStore } from '@/stores/chat-store'
 import { useUIStore } from '@/stores/ui-store'
@@ -151,7 +151,7 @@ describe('mobile Today Astra', () => {
     expect(action.props.accessibilityLabel).toBe(sentence)
     expect(action.props.accessibilityHint).toBe(destination)
     expect(action.props.accessibilityRole).toBe(variant === 'proactive' ? 'button' : 'link')
-    expect(StyleSheet.flatten(action.props.style)).toMatchObject({ minHeight: 48, paddingLeft: 8, paddingRight: 16, borderRadius: 12 })
+    expect(StyleSheet.flatten(action.props.style)).toMatchObject({ minHeight: 44 })
     expect(action.props.hitSlop).toBeUndefined()
     const prose = action.findAll((node) => node.type === Text)[0]!
     expect(prose.props.children).toBe(sentence)
@@ -232,15 +232,7 @@ describe('mobile Today Astra', () => {
     const tree = await renderTodayAstra()
 
     const action = tree.root.findAll((node) => typeof node.type === 'string' && node.props.accessibilityLabel === 'Check in')[0]!
-    expect(StyleSheet.flatten(action.props.style)).toMatchObject({ backgroundColor: tokens.bgWell })
-    const feedback = () => action.findAll((node) => node.type === View && node.props.pointerEvents === 'none')[0]!
-    expect(StyleSheet.flatten(feedback().props.style)).toMatchObject({ backgroundColor: 'transparent' })
-    await TestRenderer.act(() => { (action.props.onPressIn as () => void)() })
-    expect(feedback().props.accessible).toBe(false)
-    expect(StyleSheet.flatten(feedback().props.style)).toMatchObject({ backgroundColor: tokens.bgHoverOpaque, borderRadius: 12, position: 'absolute', top: 0, bottom: 0, left: 0, right: 0 })
-    await TestRenderer.act(() => { (action.props.onPressOut as () => void)() })
-    expect(StyleSheet.flatten(feedback().props.style)).toMatchObject({ backgroundColor: 'transparent' })
-    expect(StyleSheet.flatten(action.props.style)).toMatchObject({ backgroundColor: tokens.bgWell })
+    expect(StyleSheet.flatten(action.props.style)).not.toHaveProperty('backgroundColor')
     await TestRenderer.act(() => {
       ;(action.props.onPress as () => void)()
     })

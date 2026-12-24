@@ -13,7 +13,6 @@ type Fields<T> = { [TKey in keyof T]: T[TKey] }
 
 type ExpectedBase = {
   children?: React.ReactNode
-  header?: React.ReactNode
   notice?: React.ReactNode
 }
 type ExpectedPlainConversation = {
@@ -138,7 +137,6 @@ export type ShellWideTypeContract = [
   Assert<IsExactWidth<ShellWideItem['label'], string>>,
   Assert<IsExactWidth<ShellWideItem['icon'], string | undefined>>,
   Assert<IsExactWidth<ShellWideProps['children'], React.ReactNode>>,
-  Assert<IsExactWidth<ShellWideProps['header'], React.ReactNode>>,
   Assert<IsExactWidth<ShellWideProps['notice'], React.ReactNode>>,
   Assert<IsExactWidth<ShellWideProps['conversation'], React.ReactNode>>,
   Assert<IsExactWidth<ShellWideProps['conversationOpen'], boolean | undefined>>,

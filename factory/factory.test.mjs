@@ -425,6 +425,7 @@ test("each CI machine runs one part of the check, and one shard of each test run
   ]
   assert.deepEqual(partOf(commands), commands)
   assert.deepEqual(partOf(commands, { only: "tests apps/web", shard: "2/3" }), [{ name: "tests apps/web", args: ["run", "--shard=2/3"] }])
+  assert.deepEqual(partOf([{ name: "browser tests apps/web", args: ["run"] }], { only: "browser tests", shard: "1/5" }), [{ name: "browser tests apps/web", args: ["run", "--shard=1/5"] }])
   assert.deepEqual(partOf(commands, { only: "lint,product rules", shard: "1/3" }).map(({ name, args }) => [name, args.length]), [["lint apps/web", 2], ["product rules", 0]])
 })
 

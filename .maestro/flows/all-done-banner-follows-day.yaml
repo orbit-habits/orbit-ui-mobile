@@ -1,4 +1,4 @@
-# A person completes the only habit of today and the banner says the day is done. After the habit is marked not done, and again after it is deleted, the banner is gone.
+# A person completes the only habit of today and the screen says the day is done. After the habit is marked not done, and again after it is deleted, that screen is gone.
 appId: org.useorbit.app
 tags:
   - regression-android
@@ -12,22 +12,38 @@ tags:
 - extendedWaitUntil:
     visible: "Habit 1"
     timeout: 60000
-- tapOn: "(Not done|Não feito), (Log Habit|Registrar hábito): Habit 1"
+- runFlow:
+    file: parts/log-habit.yaml
+    env:
+      TITLE: Habit 1
+- assertVisible: "You did it|Você conseguiu"
+- tapOn: "See today|Ver hoje"
 - extendedWaitUntil:
-    visible: "Your 1 habit for today is done.|Tudo feito: 1 hábito hoje."
+    visible: "(.*, )?(Mark incomplete|Marcar como não feito): Habit 1"
     timeout: 30000
-- tapOn: "All|Todos"
+- assertNotVisible: "You did it|Você conseguiu"
+- tapOn: "(.*, )?(Mark incomplete|Marcar como não feito): Habit 1"
 - extendedWaitUntil:
-    visible: "(Done|Feito), (Mark incomplete|Marcar como não feito): Habit 1"
+    visible: "((Not done|Não feito), )?(Log Habit|Registrar hábito): Habit 1"
     timeout: 30000
-- tapOn: "(Done|Feito), (Mark incomplete|Marcar como não feito): Habit 1"
+- assertNotVisible: "You did it|Você conseguiu"
+- runFlow:
+    file: parts/log-habit.yaml
+    env:
+      TITLE: Habit 1
+- assertVisible: "You did it|Você conseguiu"
+- tapOn: "See today|Ver hoje"
 - extendedWaitUntil:
-    visible: "(Not done|Não feito), (Log Habit|Registrar hábito): Habit 1"
+    visible: "(.*, )?(Mark incomplete|Marcar como não feito): Habit 1"
     timeout: 30000
-- assertNotVisible: "Your 1 habit for today is done.|Tudo feito: 1 hábito hoje."
-- tapOn: "(Not done|Não feito), (Log Habit|Registrar hábito): Habit 1"
+# The menu of a habit belongs to the habit in front of the dial. A press on another habit brings it to the front.
+- runFlow:
+    when:
+      notVisible: "More actions|Mais ações"
+    commands:
+      - tapOn: "Habit 1"
 - extendedWaitUntil:
-    visible: "Your 1 habit for today is done.|Tudo feito: 1 hábito hoje."
+    visible: "More actions|Mais ações"
     timeout: 30000
 - tapOn: "More actions|Mais ações"
 - tapOn: "Delete|Apagar"
@@ -35,5 +51,5 @@ tags:
 - extendedWaitUntil:
     notVisible: "Habit 1"
     timeout: 20000
-- assertNotVisible: "Your 1 habit for today is done.|Tudo feito: 1 hábito hoje."
+- assertNotVisible: "You did it|Você conseguiu"
 - takeScreenshot: all-done-banner-follows-day

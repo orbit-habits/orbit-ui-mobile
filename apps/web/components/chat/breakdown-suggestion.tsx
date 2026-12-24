@@ -14,7 +14,7 @@ import { useBreakdownSuggestionState } from '@/hooks/use-breakdown-suggestion-st
 import type { ConflictWarning, SuggestedSubHabit } from '@orbit/shared/types/chat'
 import { MAX_BULK_OPERATION_SIZE } from '@orbit/shared/api'
 import { getBreakdownCadenceKey } from '@orbit/shared/utils'
-import { BlockFrame } from '@/components/ui/block-frame'
+import { BlockFrame } from './block-frame'
 import { Checkbox } from '@/components/ui/checkbox'
 import { ConfirmSheet } from '@/components/ui/confirm-sheet'
 import { Button } from '@/components/ui/pill-button'
@@ -99,7 +99,7 @@ export function BreakdownSuggestion({ parentName, subHabits, warning, onConfirme
   const isPending = bulkCreate.isPending || card.isSubmitting
   const editingDisabled = isPending || card.groupingLocked
 
-  if (card.rejected) return <p role="status" className="rounded-[12px] bg-[var(--bg-well)] p-3 text-sm text-[var(--fg-2)]">{t('chat.preview.rejected', { name: parentName })}</p>
+  if (card.rejected) return <p role="status" className="cv-note">{t('chat.preview.rejected', { name: parentName })}</p>
 
   const rows = buildBreakdownRows({ card, t, editingDisabled })
 

@@ -11,6 +11,13 @@ export function renderedText(node: unknown): string {
   return ''
 }
 
-export function controlName(node: { props: { accessibilityLabel?: string; accessibleName?: string; children?: unknown } }): string {
-  return node.props.accessibilityLabel ?? node.props.accessibleName ?? renderedText(node.props.children)
+type NamedNode = { props: { accessibilityLabel?: string; accessibleName?: string; children?: unknown }; findAll?: (predicate: (node: { type: unknown; props: { children?: unknown } }) => boolean) => { props: { children?: unknown } }[] }
+
+/** The name of a control: its label, else its own text, else the text that its children draw (a menu row draws its words in a child). */
+export function controlName(node: NamedNode): string {
+  const named = node.props.accessibilityLabel ?? node.props.accessibleName
+  if (named !== undefined) return named
+  const own = renderedText(node.props.children)
+  if (own !== '' || !node.findAll) return own
+  return node.findAll(child => child.type === 'Text' && typeof child.props.children === 'string').map(child => String(child.props.children)).join(' ')
 }

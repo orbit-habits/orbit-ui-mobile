@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Page } from '@playwright/test'
 import en from '@orbit/shared/i18n/en.json'
 import { SmokeDomPage, type SmokeDomLocator } from '@/__tests__/support/smoke-dom'
-import { createSmokeHabit } from '@/e2e/support/smoke-adapters'
+import { createSmokeHabit, expectSmokeHabitListed } from '@/e2e/support/smoke-adapters'
 
 vi.mock('@playwright/test', async () => {
   const { expectSmokeDom } = await import('@/__tests__/support/smoke-dom')
@@ -40,10 +40,16 @@ describe('createSmokeHabit with a second copy of the habit list in the document'
       .rejects.toThrow(CREATE_CLICKED)
   })
 
-  it('throws a strict mode violation when the second copy is visible', async () => {
-    renderTodayWithStreamedCopy(false)
-
-    await expect(createSmokeHabit(new StopAtCreateButton() as unknown as Page, 'Smoke visible copy'))
-      .rejects.toThrow('strict mode violation: [data-habit-list] visible=true resolved to 2 elements')
+  it.each([true, false])('finds the habit in the dial only when the second copy is hidden: %s', async (copyIsHidden) => {
+    const list = `<ul aria-label="${en.habits.sectionLabel}"><li><button>Smoke copy</button></li></ul>`
+    document.body.innerHTML = `<main>${list}</main>`
+    const segment = document.createElement('div')
+    segment.hidden = copyIsHidden
+    segment.id = 'S:0'
+    segment.innerHTML = list
+    document.body.append(segment)
+    const found = expectSmokeHabitListed(new SmokeDomPage() as unknown as Page, 'Smoke copy')
+    if (copyIsHidden) await expect(found).resolves.toBeUndefined()
+    else await expect(found).rejects.toThrow('strict mode violation')
   })
 })

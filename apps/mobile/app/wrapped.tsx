@@ -1,21 +1,19 @@
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import { View } from 'react-native'
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useLocalSearchParams } from 'expo-router'
+import { useTranslation } from 'react-i18next'
 import {
+  formatClosedWrappedMonth,
   parseWrappedRouteSelection,
   type RecapSharePeriod,
   type WrappedRouteSelection,
 } from '@orbit/shared/utils'
-import { AppBar } from '@/components/ui/app-bar'
 import { useBackLabel } from '@/hooks/use-back-label'
 import { useGoBackOrFallback } from '@/hooks/use-go-back-or-fallback'
 import { useWrapped } from '@/hooks/use-wrapped'
-import { createTokensV2 } from '@/lib/theme'
-import { useAppTheme } from '@/lib/use-app-theme'
+import { TopBar } from '@/components/kit/top-bar'
 import { WrappedCover } from '@/components/wrapped/wrapped-cover'
 import { WrappedPlayer } from '@/components/wrapped/wrapped-player'
-import { styles } from './wrapped-styles'
 
 export default function WrappedScreen() {
   const routeParams = useLocalSearchParams<{
@@ -38,16 +36,12 @@ export default function WrappedScreen() {
 function WrappedScreenContent({ initialSelection }: Readonly<{
   initialSelection: WrappedRouteSelection
 }>) {
-  const insets = useSafeAreaInsets()
   const goBackOrFallback = useGoBackOrFallback()
   const backLabel = useBackLabel('/profile')
-  const { currentScheme, currentTheme } = useAppTheme()
-  const tokens = useMemo(
-    () => createTokensV2(currentScheme, currentTheme),
-    [currentScheme, currentTheme],
-  )
+  const { i18n } = useTranslation()
   const [selection, setSelection] = useState(initialSelection)
   const { period, closedMonth } = selection
+  const closedMonthLabel = closedMonth && period === 'month' ? formatClosedWrappedMonth(closedMonth, i18n.language) : undefined
   const [isPlaying, setIsPlaying] = useState(false)
   const [isRetrying, setIsRetrying] = useState(false)
   const { recap, slides, isEmpty, isLoading, isError, refetch } = useWrapped(period, {
@@ -86,29 +80,16 @@ function WrappedScreenContent({ initialSelection }: Readonly<{
 
   if (isPlaying && recap && !isEmpty) {
     return (
-      <View style={[styles.safeArea, { backgroundColor: tokens.bg }]}>
-        <WrappedPlayer
-          slides={slides}
-          recap={recap}
-          period={period}
-          closedMonth={closedMonth}
-          tokens={tokens}
-          onClose={() => setIsPlaying(false)}
-        />
+      <View style={{ flex: 1 }}>
+        <WrappedPlayer slides={slides} recap={recap} period={period} closedMonth={closedMonth} onClose={() => setIsPlaying(false)} />
       </View>
     )
   }
-
   return (
-    <View style={[styles.safeArea, { backgroundColor: tokens.bg, paddingTop: insets.top }]}>
-      <AppBar
-        title=""
-        titleIsHeading={false}
-        backLabel={backLabel}
-        onBack={() => goBackOrFallback('/profile')}
-      />
+    <View style={{ flex: 1 }}>
       <WrappedCover
-        tokens={tokens}
+        top={<TopBar onBack={() => goBackOrFallback('/profile')} backLabel={backLabel} />}
+        closedMonthLabel={closedMonthLabel}
         period={period}
         onSelectPeriod={selectPeriod}
         state={coverState}

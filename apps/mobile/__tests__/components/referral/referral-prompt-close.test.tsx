@@ -28,7 +28,7 @@ afterEach(() => {
 })
 
 describe('ReferralPrompt close control (mobile)', () => {
-  it('names the sheet by its title, and takes it away with no referral drawer and no request', async () => {
+  it('names the moment by its title, and takes it away with no referral drawer and no request', async () => {
     const tree = renderNavigation(
       <QueryClientProvider client={new QueryClient()}>
         <ReferralPrompt suppressed={false} />
@@ -39,10 +39,9 @@ describe('ReferralPrompt close control (mobile)', () => {
       await Promise.resolve()
     })
     await wait(SETTLE_DELAY_MS)
-    const sheets = () => tree.hosts().filter((node) => node.props.testID === 'prompt-sheet')
+    const sheets = () => tree.hosts().filter((node) => node.props.testID === 'moment-overlay')
     expect(sheets()).toHaveLength(1)
-    expect(tree.hosts().filter((node) => node.props.children === 'referral.prompt.levelTitle:{"level":3}')).toHaveLength(1)
-    expect(tree.hosts().filter((node) => node.props.accessibilityLabel === 'referral.prompt.levelTitle:{"level":3}' && (node.props as { accessible?: boolean }).accessible === true)).toHaveLength(1)
+    expect(sheets()[0]!.props.accessibilityLabel).toBe('referral.prompt.levelTitle:{"level":3}')
 
     await act(async () => {
       press(tree.hosts().find((node) => node.props.accessibilityLabel === 'common.close')!)
@@ -51,7 +50,6 @@ describe('ReferralPrompt close control (mobile)', () => {
     await wait(1000)
 
     expect(sheets()).toHaveLength(0)
-    expect(tree.hosts().filter((node) => node.props.children === 'referral.prompt.levelTitle:{"level":3}')).toHaveLength(0)
     expect(globalThis.fetch).not.toHaveBeenCalled()
     tree.unmount()
   })

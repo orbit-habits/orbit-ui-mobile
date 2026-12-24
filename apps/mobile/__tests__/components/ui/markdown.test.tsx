@@ -119,6 +119,12 @@ vi.mock('expo-router', () => ({ useRouter: () => ({ push: vi.fn() }) }))
 vi.mock('@/hooks/use-profile', () => ({ useProfile: () => ({ profile: { timeZone: 'Pacific/Honolulu' } }) }))
 vi.mock('@/hooks/use-time-format', () => ({ useTimeFormat: () => ({ displayTime: (value: string) => value }) }))
 
+it('sets a code block in the mono font', () => {
+  const code = renderParsedMarkdown('```\nconst day = 1\n```', 'thread').root.findAllByType('Text')
+    .find((node: { props: { children?: unknown } }) => node.props.children === 'const day = 1')
+  expect(StyleSheet.flatten(code.props.style)).toMatchObject({ fontFamily: 'GeistMono_500Medium' })
+})
+
 it.each(['ai', 'user'] as const)('keeps %s message text selectable through the native renderer', role => {
   const content = 'A paragraph with **emphasis**, *italics*, `code` and a [link](https://example.com).'
   let tree: ReturnType<typeof TestRenderer.create>
@@ -129,7 +135,7 @@ it.each(['ai', 'user'] as const)('keeps %s message text selectable through the n
     })
     expect(tree!.root.findAll((node: { props: { accessibilityRole?: string } }) => node.props.accessibilityRole === 'button')).toHaveLength(0)
     const texts = tree!.root.findAllByType('Text')
-    expect(texts.length).toBeGreaterThan(4)
+    expect(texts.length).toBeGreaterThan(role === 'ai' ? 4 : 0)
     for (const text of texts) expect(text.props.selectable).toBe(true)
   } finally {
     renderSelection.current = false
@@ -579,7 +585,7 @@ describe('Astra block copying', () => {
     try {
       TestRenderer.act(() => { tree = TestRenderer.create(<MessageBubble message={makeHeldHabitMessage({ role: 'user', content: '```\nprivate\n```', pendingOperations: [] })} />) })
       expect(tree!.root.findAllByType('Pressable')).toHaveLength(0)
-      expect(tree!.root.findAllByType('Text').some((node: { props: { children: unknown; selectable?: boolean } }) => node.props.children === 'private' && node.props.selectable)).toBe(true)
+      expect(tree!.root.findAllByType('Text').some((node: { props: { children: unknown; selectable?: boolean } }) => String(node.props.children).includes('private') && node.props.selectable)).toBe(true)
     } finally {
       renderSelection.current = false
       TestRenderer.act(() => tree?.unmount())

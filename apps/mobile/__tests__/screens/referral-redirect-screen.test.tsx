@@ -13,7 +13,7 @@ const mocks = vi.hoisted(() => ({
   },
 }))
 
-vi.mock('expo-router', () => ({
+vi.mock('expo-router', async (original) => ({ ...await original<typeof import('expo-router')>(),
   useLocalSearchParams: () => mocks.params,
   useRouter: () => mocks.router,
 }))

@@ -2,6 +2,7 @@ import type { NextConfig } from 'next'
 import createNextIntlPlugin from 'next-intl/plugin'
 import { withSentryConfig } from '@sentry/nextjs/config'
 import path from 'node:path'
+import { writeFileSync } from 'node:fs'
 import { LEGACY_PROFILE_ROUTES } from '../../packages/shared/src/utils/profile-routes'
 
 const withNextIntl = createNextIntlPlugin('./i18n/request.ts')
@@ -23,8 +24,14 @@ const nextConfig: NextConfig = {
   deploymentId: process.env.NEXT_PUBLIC_WEB_COMMIT_SHA || undefined,
   outputFileTracingRoot: path.resolve(import.meta.dirname, '../..'),
   productionBrowserSourceMaps: false,
+  webpack: (config, { isServer }) => {
+    if (!isServer) config.plugins.push({ apply: (compiler: { hooks: { done: { tap: (name: string, run: (stats: { toJson: (options: object) => object }) => void) => void } } }) => {
+      compiler.hooks.done.tap('stats', (stats) => { writeFileSync('.next/stats.json', JSON.stringify(stats.toJson({ all: false, assets: true, modules: true, nestedModules: true, chunks: true, ids: true, modulesSpace: 99999, nestedModulesSpace: 99999, chunkModules: false, reasons: true, reasonsSpace: 12 }))) })
+    } })
+    return config
+  },
   skipTrailingSlashRedirect: true,
-  transpilePackages: ['@orbit/shared'],
+  transpilePackages: ['@orbit/shared', '@orbit/scene'],
   typescript: { ignoreBuildErrors: process.env.ORBIT_HERMETIC_BUILD === '1' },
   redirects: getLegacyRedirects,
   async headers() {
@@ -65,6 +72,15 @@ const nextConfig: NextConfig = {
   },
 }
 
+type Webpack = NonNullable<NextConfig['webpack']>
+
+// WHY: Next lets a page ask for few scripts, so webpack writes a part that several pages share into the script of each one. These limits give the part its own script, and a person downloads it one time. https://webpack.js.org/plugins/split-chunks-plugin/#splitchunksmaxinitialrequests
+const shareParts: Webpack = (config, { isServer }) => {
+  const split = config.optimization.splitChunks
+  if (!isServer && split) Object.assign(split, { maxInitialRequests: 60, maxAsyncRequests: 60, minSize: 24000 })
+  return config
+}
+
 const intlConfig = withNextIntl(nextConfig)
 
 // WHY: The Docker release build has no CI variable. A release build sets the commit SHA, so it logs the upload result or the missing token.
@@ -80,7 +96,7 @@ export function handleSentryBuildError(env: Record<string, string | undefined>, 
 
 export default process.env.NODE_ENV === 'development'
   ? intlConfig
-  : withSentryConfig(intlConfig, {
+  : withSentryConfig({ ...intlConfig, webpack: ((config, context) => shareParts(intlConfig.webpack?.(config, context) ?? config, context)) as Webpack }, {
       org: process.env.SENTRY_ORG,
       project: process.env.SENTRY_PROJECT,
       silent: isSentryBuildSilent(process.env),

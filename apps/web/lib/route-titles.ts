@@ -13,6 +13,7 @@ export const ROUTE_TITLE_KEYS = {
   '/progress': 'nav.progress',
   '/progress/streak': 'progressScreen.sections.streak',
   '/progress/goals': 'progressScreen.sections.goals',
+  '/progress/goals/[id]': 'goals.detail.screenTitle',
   '/progress/achievements': 'progressScreen.sections.achievements',
   '/search': 'habits.search.title',
   '/support': 'profile.support.title',
@@ -42,6 +43,7 @@ export function resolveTitledRoute(pathname: string): TitledRoute {
   const canonicalPathname = pathname.replace(/\/+$/, '') || '/'
   if (Object.hasOwn(ROUTE_TITLE_KEYS, canonicalPathname)) return canonicalPathname as TitledRoute
   if (/^\/habits\/[^/]+$/.test(canonicalPathname)) return '/habits/[id]'
+  if (/^\/progress\/goals\/[^/]+$/.test(canonicalPathname)) return '/progress/goals/[id]'
   if (/^\/r\/[^/]+$/.test(canonicalPathname)) return '/r/[code]'
   return '/[...missing]'
 }

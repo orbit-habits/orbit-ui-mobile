@@ -1,19 +1,11 @@
 import { SPACING } from '@orbit/shared/theme'
 import { createContext, useContext } from 'react'
-import type { Edge } from 'react-native-safe-area-context'
 
-export const SHELL_SCROLLER_CLEARANCE = 96
-export const SHELL_PAGE_END_INSET = SPACING.s24
+/** The air below the last part of a page. Nothing floats over a page. */
+export const SHELL_SCROLLER_CLEARANCE = SPACING.s32
 export const ShellScrollerClearanceContext = createContext(0)
 
 export function useShellScrollerClearance() {
   return useContext(ShellScrollerClearanceContext)
 }
 
-/** A pushed page's end spacing: the shell's clearance under pinned chrome, else its own inset above the system bar. */
-export function useShellPageEnd(): Readonly<{ paddingBottom: number; safeAreaEdges: readonly Edge[] }> {
-  const clearance = useShellScrollerClearance()
-  return clearance === 0
-    ? { paddingBottom: SHELL_PAGE_END_INSET, safeAreaEdges: ['top', 'bottom'] }
-    : { paddingBottom: clearance, safeAreaEdges: ['top'] }
-}

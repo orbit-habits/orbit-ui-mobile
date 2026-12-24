@@ -2,12 +2,8 @@
 
 import { useRef, useState } from 'react'
 import { useTranslations } from 'next-intl'
-import { TOUCH_TARGET_MIN } from '@orbit/shared/theme'
 import { getChatFollowUps } from '@orbit/shared/chat'
 import type { ChatMessage } from '@orbit/shared/types/chat'
-import { ActionRow } from '@/components/ui/action-row'
-import { Button } from '@/components/ui/pill-button'
-import { OrbitMascot } from '@/components/ui/orbit-mascot'
 
 export function FollowUpChips({ followUps, followUpContext, onSelect }: Readonly<{
   followUps: readonly string[]
@@ -19,15 +15,12 @@ export function FollowUpChips({ followUps, followUpContext, onSelect }: Readonly
   const [submitted, setSubmitted] = useState(false)
   const chips = getChatFollowUps({ followUps: [...followUps], followUpContext })
   if (!chips.length) return null
-  return <fieldset aria-label={t('chat.followUps.label')} className="flex w-full min-w-0 gap-2 overflow-x-auto py-2">
-    <ActionRow layout="scroll">{chips.map(item => <Button key={item.question} size="sm" variant="ghost" minimumHeight={TOUCH_TARGET_MIN} retainLeadingIcon
-      leadingIcon={<OrbitMascot size={16} />} accessibleName={item.label}
-      disabled={submitted} onClick={() => {
-        if (selected.current) return
-        selected.current = true
-        setSubmitted(true)
-        onSelect(item.question)
-      }}>{item.label}</Button>)}
-    </ActionRow>
+  return <fieldset aria-label={t('chat.followUps.label')} className="min-w-0 cv-strip">
+    {chips.map(item => <button key={item.question} type="button" aria-label={item.label} disabled={submitted} onClick={() => {
+      if (selected.current) return
+      selected.current = true
+      setSubmitted(true)
+      onSelect(item.question)
+    }}>{item.label}</button>)}
   </fieldset>
 }

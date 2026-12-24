@@ -18,7 +18,7 @@ const git = (cwd, ...args) => {
 }
 
 const chromium = ci.steps.find((step) => step.uses === "./.github/actions/install-playwright-chromium")
-const browser = ci.strategy.matrix.include.find(({ part }) => chromium?.if === `matrix.part == '${part}'`)
+const browser = ci.strategy.matrix.include.find((part) => chromium?.if === "matrix.chromium" && part.chromium && part.only.includes("github scripts"))
 
 const write = (root, files) => {
   for (const [path, text] of Object.entries(files)) {

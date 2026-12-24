@@ -5,8 +5,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { BottomTabBar } from '@/components/navigation/bottom-tab-bar'
 import { Checkbox } from '@/components/ui/checkbox'
 import { CheckRow } from '@/components/ui/check-row'
-import { MotionPressable } from '@/components/ui/motion-pressable'
-import { PageHeader } from '@/components/ui/page-header'
 import { Select } from '@/components/ui/select'
 import { Sheet } from '@/components/ui/sheet'
 import { Slider } from '@/components/ui/slider'
@@ -22,6 +20,7 @@ vi.mock('@/lib/motion', async (importOriginal) => ({ ...await importOriginal<typ
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'en' } }) }))
 vi.unmock('@/components/ui/sheet')
 vi.mock('@lodev09/react-native-true-sheet', () => ({
+  TrueSheetOverlay: ({ children }: { children?: React.ReactNode }) => <>{children}</>,
   TrueSheet: class extends React.Component<{ children?: React.ReactNode; footer?: React.ReactNode }> {
     present = () => Promise.resolve()
     dismiss = () => Promise.resolve()
@@ -57,7 +56,7 @@ const contentTargets = [
   { name: 'checkbox', render: () => <Checkbox label="Done" checked={false} onChange={vi.fn()} />, find: (tree: ReactTestRenderer) => host(tree, (props) => props.accessibilityRole === 'checkbox'), layers: 1 },
   { name: 'check row', render: () => <CheckRow label="Water" description="Twice" value="2" checked={false} onChange={vi.fn()} />, find: (tree: ReactTestRenderer) => host(tree, (props) => props.accessibilityLabel === 'Water'), layers: 3 },
   { name: 'column check row', render: () => <CheckRow placement="column" label="Water" value="2" checked onChange={vi.fn()} />, find: (tree: ReactTestRenderer) => host(tree, (props) => props.accessibilityLabel === 'Water'), layers: 3 },
-  { name: 'tab', render: () => <BottomTabBar items={[{ id: 'today', label: 'Hoje', icon: () => <View /> }]} activeId="today" onSelect={vi.fn()} label="Navigation" />, find: (tree: ReactTestRenderer) => host(tree, (props) => props.accessibilityRole === 'tab'), layers: 2 },
+  { name: 'tab', render: () => <BottomTabBar items={[{ id: 'today', label: 'Hoje', icon: () => <View /> }]} activeId="today" onSelect={vi.fn()} label="Navigation" />, find: (tree: ReactTestRenderer) => host(tree, (props) => props.accessibilityRole === 'tab'), layers: 1 },
   { name: 'toast action', render: () => <Toast kind="neutral" message="Deleted" actionLabel="Undo" onAction={vi.fn()} />, find: (tree: ReactTestRenderer) => host(tree, (props) => props.testID === 'toast-action'), layers: 1 },
 ] as const
 
@@ -108,12 +107,5 @@ it('scales the slider dot while the person holds or drags it, and releases it on
     expect(contentScales(track())).toEqual([motion.pressScale])
     await act(() => (track().props.onResponderRelease as () => void)())
     expect(contentScales(track())).toEqual([1])
-  } finally { await act(() => tree.unmount()) }
-})
-
-it('gives the page header back control the shared press motion of the app bar back control', async () => {
-  const tree = await mount(<PageHeader title="Ajuda" backLabel="Voltar" onBack={vi.fn()} />)
-  try {
-    expect(tree.root.findAllByType(MotionPressable).map((node) => node.props.accessibilityLabel)).toEqual(['Voltar'])
   } finally { await act(() => tree.unmount()) }
 })

@@ -34,7 +34,8 @@ async function mountMeasuredSheet(virtualizedBody = false) {
   }
   vi.stubGlobal('ResizeObserver', MeasuredResizeObserver)
   const view = render(<ParentPickerHost virtualizedBody={virtualizedBody} />)
-  await waitFor(() => expect(screen.getByRole('textbox', { name: 'Title' })).toHaveFocus())
+  await waitFor(() => expect(screen.getByRole('dialog', { name: 'Editor' })).toHaveFocus())
+  act(() => screen.getByRole('textbox', { name: 'Title' }).focus())
   const control = screen.getByRole('button', { name: 'Parent' })
   const body = control.closest<HTMLDivElement>('[data-slot="sheet-body"]')!
   const footer = screen.getByRole('button', { name: 'Save' }).closest('footer')!

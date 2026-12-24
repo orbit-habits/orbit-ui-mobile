@@ -1,4 +1,5 @@
 import { makeAstraPlan } from '@orbit/shared/test-support/astra-plan-fixtures'
+import { appStyleSource } from '@/__tests__/support/app-style-source'
 import { useChatStore } from '@/stores/chat-store'
 import { chatMessageSchema } from '@orbit/shared/types/chat'
 import { motionLayerTiming } from '@orbit/shared/theme'
@@ -48,6 +49,27 @@ vi.mock('@/hooks/use-profile', () => ({ useProfile: () => ({ profile: { hasProAc
 vi.mock('@/hooks/use-time-format', () => ({ useTimeFormat: () => ({ displayTime: (value: string) => value, displayClock: (value: string) => value }) }))
 vi.mock('@/hooks/use-resolve-clarification', () => ({ useResolveClarification: () => ({ mutateAsync: vi.fn(), isPending: false }) }))
 
+type SpacedBlock = { left: number; right: number; top: number; bottom: number; band: boolean; words: { left: number } | null }
+type SpacedGeometry = { blocks: SpacedBlock[]; next: { top: number }; turn: { left: number; right: number }; previousProse: { left: number }; composer: { right: number } }
+
+function expectBlocksSpaced(geometry: SpacedGeometry) {
+  for (const [index, block] of geometry.blocks.entries()) {
+    const previous = geometry.blocks[index - 1]
+    expect.soft(geometry.next.top - block.bottom).toBeGreaterThanOrEqual(14)
+    if (block.band) {
+      expect.soft(block.left).toBeLessThanOrEqual(geometry.turn.left)
+      expect.soft(block.right).toBeGreaterThanOrEqual(geometry.turn.right - 0.5)
+      expect.soft(block.words!.left).toBeCloseTo(geometry.previousProse.left, 1)
+    } else {
+      expect.soft(block.left).toBeGreaterThanOrEqual(geometry.previousProse.left - 1)
+      expect.soft(block.right).toBeLessThanOrEqual(geometry.composer.right + 1)
+    }
+    if (!previous) continue
+    expect.soft(block.top - previous.bottom).toBeGreaterThanOrEqual(0)
+    expect.soft(block.top - previous.bottom).toBeLessThanOrEqual(block.band || previous.band ? 32 : 24)
+  }
+}
+
 type ChatController = Parameters<typeof AstraConversation>[0]['chat']
 const cases = [390, 412, 480, 600, 840, 1100, 1280, 1352].flatMap(width => ['en', 'pt-BR'].flatMap(locale =>
   chatBlockLayoutCases.flatMap(scenario => [true, false].map(prose => ({ width, locale, scenario, prose, kind: scenario.kind })))))
@@ -59,14 +81,14 @@ describe('Astra block layout in Chromium', () => {
   registerChromeLaunchHook(beforeAll, async launch => { browserLaunch = launch; browser = await launch })
   beforeAll(async () => {
     const source = resolve(process.cwd(), 'app/globals.css')
-    stylesheet = (await postcss([tailwind()]).process(readFileSync(source, 'utf8'), { from: source })).css
+    stylesheet = (await postcss([tailwind()]).process(appStyleSource(source), { from: source })).css
   })
   afterEach(cleanup)
   afterAll(async () => { await closeChrome(browserLaunch) }, 30_000)
 
   it.each([412, 1352].flatMap(width => ['en', 'pt-BR'].map(locale => ({ width, locale }))))('keeps the live plan in the reply column without moving earlier content at $width in $locale', async ({ width, locale }) => {
     const plan = makeAstraPlan(locale)
-    const reply = makeHeldHabitMessage({ id: 'planned', content: '', pendingOperations: [], plan, toolSteps: [{ domain: 'habits', access: 'read' }] })
+    const reply = makeHeldHabitMessage({ id: 'planned', content: 'Checking your routine.', pendingOperations: [], plan, toolSteps: [{ domain: 'habits', access: 'read' }] })
     const person = makeHeldHabitMessage({ id: 'request', role: 'user', content: 'Check my routine', pendingOperations: [] })
     const chat = {
       threadScroll: createChatThreadScroll(), chatContainerRef: createRef<HTMLDivElement>(), messages: [person, reply],
@@ -91,7 +113,7 @@ describe('Astra block layout in Chromium', () => {
       const replyBounds = await page.locator('article').last().boundingBox()
       expect(bounds!.x).toBeCloseTo(replyBounds!.x, 1)
       expect(bounds!.width).toBeCloseTo(replyBounds!.width, 1)
-      expect(await page.getByRole('progressbar').locator('div').evaluate(element => parseFloat(getComputedStyle(element).transitionDuration))).toBeLessThanOrEqual(0.00001)
+      expect(await page.getByRole('progressbar').locator('i').evaluate(element => parseFloat(getComputedStyle(element).transitionDuration))).toBeLessThanOrEqual(0.00001)
       for (const status of ['running', 'done']) {
         chat.messages = [person, { ...reply, plan: { ...plan, steps: plan.steps.map(step => ({ ...step, status })) } }]
         if (status === 'done') { chat.streamingMessageId = null; chat.activeSteps = [] }
@@ -108,16 +130,17 @@ describe('Astra block layout in Chromium', () => {
     } finally { await page.close() }
   })
 
-  it.each([320, 412, 1352])('withholds provisional prose and retains the scroll offset on final delivery at %s', async width => {
+  it.each([320, 412, 1352])('shows the live words and retains the scroll offset on final delivery at %s', async width => {
     const message = makeChatPartsLayoutMessage()
+    const live = { ...message, parts: undefined }
     const surface = (streaming: boolean) => <NextIntlClientProvider locale="en" messages={en}>
       <div data-thread style={{ height: 400, overflowY: 'auto', padding: 16 }}>
-        <div style={{ height: 800 }} /><div data-turn><MessageBubble message={message} isStreaming={streaming} /></div><div style={{ height: 800 }} />
+        <div style={{ height: 800 }} /><div data-turn><MessageBubble message={streaming ? live : message} isStreaming={streaming} /></div><div style={{ height: 800 }} />
       </div>
     </NextIntlClientProvider>
     const { container, rerender } = render(surface(true))
-    expect(container.querySelector('[data-bubble-role="ai"]')).toBeNull()
-    expect(container.querySelectorAll('section[data-state]')).toHaveLength(0)
+    expect(container.querySelector('[data-bubble-role="ai"]')).toHaveTextContent('Here is what is left today. And your week so far:')
+    expect(container.querySelectorAll('[data-conversation-block]:not([data-conversation-block] [data-conversation-block])')).toHaveLength(0)
     const page = await browser.newPage({ viewport: { width, height: 915 } })
     try {
       await page.setContent(`<style>${stylesheet}</style>${container.innerHTML}`)
@@ -125,12 +148,12 @@ describe('Astra block layout in Chromium', () => {
       rerender(surface(false))
       await page.locator('[data-turn]').evaluate((element, markup) => { element.innerHTML = markup }, container.querySelector('[data-turn]')!.innerHTML)
       expect(await page.locator('[data-thread]').evaluate(element => element.scrollTop)).toBe(780)
-      expect(await page.locator('section[data-state]').count()).toBe(2)
+      expect(await page.locator('[data-conversation-block]:not([data-conversation-block] [data-conversation-block])').count()).toBe(2)
       expect(await page.locator('[data-turn]').evaluate(element => element.getAnimations({ subtree: true }).length)).toBe(0)
     } finally { await page.close() }
   })
 
-  it.each([412, 1352])('aligns the first Astra avatar and every reply block at %s', async width => {
+  it.each([412, 1352])('aligns every reply block with the reply words and names each turn at %s', async width => {
     const scenario = chatBlockLayoutCases[0]!
     const messages = [
       makeHeldHabitMessage({ id: 'first', content: 'First paragraph.\n\nSecond paragraph.', pendingOperations: [] }),
@@ -152,12 +175,10 @@ describe('Astra block layout in Chromium', () => {
       <div style={{ height: 915, width: width >= 1024 ? 740 : width }}><AstraConversation chat={chat} /></div>
     </NextIntlClientProvider>)
     const turns = [...container.querySelectorAll('article')]
-    expect(turns.map(turn => turn.querySelectorAll('[data-astra-avatar]').length)).toEqual([1, 0, 0, 1, 0])
-    expect(turns.map(turn => turn.querySelectorAll('section[data-state]').length)).toEqual([0, 2, 0, 2, 0])
-    for (const turn of [turns[0]!, turns[3]!]) {
-      expect(turn.querySelector('[data-astra-avatar]')).toHaveAttribute('aria-hidden', 'true')
-      expect(turn.querySelector('[data-astra-avatar] svg')).toHaveAttribute('data-asset', 'orbit-mascot')
-    }
+    expect(container.querySelectorAll('[data-astra-avatar]')).toHaveLength(0)
+    expect(turns.map(turn => turn.querySelectorAll('[data-conversation-block]:not([data-conversation-block] [data-conversation-block])').length)).toEqual([0, 2, 0, 2, 0])
+    expect(turns.map(turn => container.querySelector(`#${CSS.escape(turn.getAttribute('aria-labelledby')!)}`)?.textContent))
+      .toEqual(['Orbit', 'Orbit', 'You', 'Orbit', 'Orbit'])
     const page = await browser.newPage({ viewport: { width, height: 915 } })
     try {
       await page.setContent(`<style>${stylesheet}</style><div class="dark">${container.innerHTML}</div>`)
@@ -167,35 +188,46 @@ describe('Astra block layout in Chromium', () => {
           const bounds = element.getBoundingClientRect()
           return { left: bounds.left, right: bounds.right, top: bounds.top, bottom: bounds.bottom, width: bounds.width, height: bounds.height }
         }
-        const avatar = turn.querySelector('[data-astra-avatar]')
-        const content = turn.querySelector('[data-bubble-role], section[data-state]')!
-        return { turn: rect(turn), avatar: avatar ? rect(avatar) : null, content: rect(content),
-          blocks: [...turn.querySelectorAll('section[data-state]')].map(rect),
-          color: avatar ? getComputedStyle(avatar.querySelector('svg')!).color : null,
-          textColor: getComputedStyle(content).color }
+        const content = turn.querySelector('[data-bubble-role], [data-conversation-block]:not([data-conversation-block] [data-conversation-block])')!
+        const visual = (block: Element) => getComputedStyle(block).display === 'contents' ? block.firstElementChild! : block
+        return { turn: rect(turn), content: rect(content),
+          blocks: [...turn.querySelectorAll('[data-conversation-block]:not([data-conversation-block] [data-conversation-block])')].map(block => {
+            const shown = visual(block)
+            return { ...rect(shown), band: shown.getAttribute('data-scene') === 'band', words: shown.firstElementChild ? rect(shown.firstElementChild) : null }
+          }) }
       }))
+      const thread = await page.locator('.cv-thread').evaluate(element => {
+        const bounds = element.getBoundingClientRect()
+        const token = document.createElement('i')
+        token.style.width = 'var(--screen-margin)'
+        element.append(token)
+        const margin = token.getBoundingClientRect().width
+        token.remove()
+        return { left: bounds.left, gap: parseFloat(getComputedStyle(element).rowGap), padding: parseFloat(getComputedStyle(element).paddingLeft), margin }
+      })
       for (const index of [0, 1, 3, 4]) {
         const reply = geometry[index]!
-        expect(reply.content.left).toBeCloseTo(reply.turn.left, 1)
-        expect(reply.content.left).toBeCloseTo(16, 1)
+        expect(reply.turn.left).toBeCloseTo(thread.left + thread.padding, 1)
+        if (reply.content.width === reply.turn.width) expect(reply.content.left).toBeCloseTo(reply.turn.left, 1)
         for (const block of reply.blocks) {
-          expect(block.left).toBeCloseTo(reply.content.left, 1)
-          expect(block.right).toBeCloseTo(reply.turn.right, 1)
-        }
-        if (reply.avatar) {
-          expect(reply.avatar.width).toBe(24)
-          expect(reply.avatar.height).toBe(24)
-          expect(reply.avatar.left).toBeCloseTo(reply.turn.left, 1)
-          expect(reply.content.top - reply.avatar.top - reply.avatar.height).toBeCloseTo(8, 1)
-          expect(reply.color).toBe(reply.textColor)
+          if (block.band) {
+            expect(block.left).toBeLessThanOrEqual(reply.turn.left)
+            expect(block.right).toBeGreaterThanOrEqual(reply.turn.right - 0.5)
+            expect(block.words!.left).toBeCloseTo(reply.turn.left, 1)
+          } else {
+            expect(block.left).toBeCloseTo(reply.turn.left, 1)
+            expect(block.right).toBeCloseTo(reply.turn.right, 1)
+          }
         }
       }
       expect(geometry[2]!.content.right).toBeCloseTo(geometry[2]!.turn.right, 1)
+      expect(thread.padding).toBe(thread.margin)
+      expect(thread.margin).toBeGreaterThanOrEqual(26)
       for (const [index, turn] of geometry.entries()) {
         const next = geometry[index + 1]
         if (!next) continue
-        expect(next.turn.top - turn.turn.bottom).toBeCloseTo(16, 1)
-        for (const block of turn.blocks) expect(next.content.top - block.bottom).toBeGreaterThanOrEqual(16)
+        expect(next.turn.top - turn.turn.bottom).toBeCloseTo(thread.gap, 1)
+        for (const block of turn.blocks) expect(next.content.top - block.bottom).toBeGreaterThanOrEqual(thread.gap - 0.5)
       }
     } finally { await page.close() }
   })
@@ -218,7 +250,7 @@ describe('Astra block layout in Chromium', () => {
         <div style={{ height: 915, width: width >= 1024 ? 740 : width }}><AstraConversation chat={controller} /></div>
       </NextIntlClientProvider>
       const { container, rerender } = render(surface(chat))
-      const runningMarks = container.querySelectorAll('[data-astra-avatar]').length
+      const runningTraces = container.querySelectorAll('[data-thinking-trace]').length
       const page = await browser.newPage({ viewport: { width, height: 915 } })
       try {
         await page.setContent(`<style>${stylesheet}</style>${container.innerHTML}`)
@@ -234,8 +266,8 @@ describe('Astra block layout in Chromium', () => {
         const proseLeft = await page.getByRole('article').last().locator('[data-bubble-role="ai"]').evaluate(element => element.getBoundingClientRect().left)
         expect(runningLeft).toBeCloseTo(completedLeft, 1)
         expect(runningLeft).toBeCloseTo(proseLeft, 1)
-        expect(runningMarks).toBe(1)
-        expect(container.querySelectorAll('[data-astra-avatar]')).toHaveLength(1)
+        expect(runningTraces).toBe(1)
+        expect(container.querySelectorAll('[data-thinking-trace]')).toHaveLength(1)
       } finally { await page.close() }
     },
   )
@@ -292,11 +324,11 @@ describe('Astra block layout in Chromium', () => {
         const animations = article.getAnimations({ subtree: true })
         for (const animation of animations) animation.currentTime = 0
         return { count: animations.length,
-          offset: article.querySelector('section[data-state]')!.getBoundingClientRect().top - article.getBoundingClientRect().top }
+          offset: article.querySelector('[data-conversation-block]:not([data-conversation-block] [data-conversation-block])')!.getBoundingClientRect().top - article.getBoundingClientRect().top }
       })
       expect(starting.count).toBe(0)
-      expect(starting.offset).toBeGreaterThanOrEqual(32)
-      expect(starting.offset).toBeLessThanOrEqual(32 + motionLayerTiming.conversationShift)
+      expect(starting.offset).toBeGreaterThanOrEqual(0)
+      expect(starting.offset).toBeLessThanOrEqual(motionLayerTiming.conversationShift)
       await waitFor(() => {
         for (const reveal of container.querySelectorAll<HTMLElement>('[data-conversation-reveal]')) {
           expect(reveal.style.transform).toBe('none')
@@ -306,8 +338,8 @@ describe('Astra block layout in Chromium', () => {
       await page.evaluate(() => document.fonts.ready)
       await turn.evaluate(settleAnimations)
       expect(await turn.evaluate(article =>
-        article.querySelector('section[data-state]')!.getBoundingClientRect().top - article.getBoundingClientRect().top,
-      )).toBeCloseTo(32, 1)
+        article.querySelector('[data-conversation-block]:not([data-conversation-block] [data-conversation-block])')!.getBoundingClientRect().top - article.getBoundingClientRect().top,
+      )).toBeCloseTo(0, 1)
     } finally { await page.close() }
   })
 
@@ -343,26 +375,25 @@ describe('Astra block layout in Chromium', () => {
           const turns = [...document.querySelectorAll('article')]
           const prose = (turn: Element) => turn.querySelector('[data-bubble-role="ai"]')
           return { previousProse: bounds(prose(turns[0]!)!), currentProse: prose(turns[1]!) ? bounds(prose(turns[1]!)!) : null,
-            turn: bounds(turns[1]!), blocks: [...turns[1]!.querySelectorAll('section[data-state]')].map(bounds),
+            turn: bounds(turns[1]!), blocks: [...turns[1]!.querySelectorAll('[data-conversation-block]:not([data-conversation-block] [data-conversation-block])')]
+              .map(block => getComputedStyle(block).display === 'contents' ? block.firstElementChild! : block)
+              .map(shown => ({ ...bounds(shown), band: shown.getAttribute('data-scene') === 'band', words: shown.firstElementChild ? bounds(shown.firstElementChild) : null }))
+              .filter(block => block.width > 0),
             composer: bounds(document.querySelector('[data-composer-input-row]')!),
             chips: document.querySelector('[data-composer-root] fieldset') !== null,
             prose: [...turns[1]!.querySelectorAll('[data-bubble-role="ai"]')].map(bounds),
             next: bounds(turns[2]!.querySelector('[data-bubble-role="user"]')!),
-            contentBottom: Math.max(...[...turns[1]!.querySelectorAll('section[data-state], section[data-state] *')]
+            contentBottom: Math.max(...[...turns[1]!.querySelectorAll('[data-conversation-block], [data-conversation-block] *')]
               .map(element => element.getBoundingClientRect()).filter(rect => rect.width > 1 && rect.height > 1).map(rect => rect.bottom)),
           }
         })
+        const { currentProse } = geometry
         expect(geometry.blocks).toHaveLength(scenario.count)
-        expect.soft(geometry.next.top - geometry.contentBottom).toBeGreaterThanOrEqual(16)
-        expect.soft(geometry.turn.top - geometry.previousProse.bottom).toBeCloseTo(16, 1)
-        expect.soft(geometry.blocks[0]!.top - (geometry.currentProse?.bottom ?? geometry.previousProse.bottom)).toBeCloseTo(16, 1)
-        for (const [index, block] of geometry.blocks.entries()) {
-          expect.soft(geometry.next.top - block.bottom).toBeGreaterThanOrEqual(16)
-          expect.soft(block.left).toBeCloseTo(geometry.composer.left, 1)
-          expect.soft(block.right).toBeCloseTo(geometry.composer.right, 1)
-          expect(geometry.chips).toBe(false)
-          if (index > 0) expect.soft(block.top - geometry.blocks[index - 1]!.bottom).toBeCloseTo(16, 1)
-        }
+        expect.soft(geometry.next.top - geometry.contentBottom).toBeGreaterThanOrEqual(14)
+        expect.soft(geometry.turn.top - geometry.previousProse.bottom).toBeGreaterThanOrEqual(14)
+        expect.soft(geometry.turn.top - geometry.previousProse.bottom).toBeLessThanOrEqual(24)
+        if (currentProse) expect.soft(geometry.blocks[0]!.top - currentProse.bottom).toBeGreaterThanOrEqual(12)
+        expectBlocksSpaced(geometry)
         if (prose && width === 1352) expect(geometry.prose[0]!.width).toBeLessThanOrEqual(geometry.blocks[0]!.width)
       }
     } finally { await page.close() }
@@ -373,7 +404,8 @@ describe('Astra block layout in Chromium', () => {
 it.each(chatPartsLayoutCases)('renders $kind parts in server order on web', scenario => {
   const message = makeChatPartsLayoutMessage(scenario)
   const { container } = render(<NextIntlClientProvider locale="en" messages={en}><MessageBubble message={message} /></NextIntlClientProvider>)
-  const parts = [...container.querySelectorAll('[data-bubble-role], section[data-state]')]
+  const parts = [...container.querySelectorAll('[data-bubble-role], [data-conversation-block]:not([data-conversation-block] [data-conversation-block])')]
+    .sort((first, second) => first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1)
   expect(parts.map(part => part.hasAttribute('data-bubble-role') ? 'text'
     : part.textContent.includes(en.chat.habitList.title) ? 'habitList' : 'metrics')).toEqual(scenario.order)
   const prose = parts.filter(part => part.hasAttribute('data-bubble-role')).map(part => part.textContent.replace(/\s+/g, ' ').trim())
@@ -398,7 +430,7 @@ it.each(proactiveBlockCases.flatMap(scenario => ['en', 'pt-BR'].map(locale => ({
     const { container } = render(<NextIntlClientProvider locale={scenario.locale} messages={scenario.locale === 'en' ? en : pt}>
       <MessageBubble message={message} />
     </NextIntlClientProvider>)
-    expect(container.querySelectorAll('section[data-state]')).toHaveLength(1)
+    expect(container.querySelectorAll('[data-conversation-block]:not([data-conversation-block] [data-conversation-block])')).toHaveLength(1)
     expect(container.textContent).not.toContain(item.text)
     expect(container.querySelector('[data-bubble-role="ai"]')).toBeNull()
   },

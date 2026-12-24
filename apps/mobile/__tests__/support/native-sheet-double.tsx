@@ -52,3 +52,8 @@ export class TrueSheet extends React.Component<TrueSheetProps> {
     return <>{this.props.header}{this.props.children}{this.props.footer}</>
   }
 }
+
+/** The layer that the system draws above each sheet. */
+export function TrueSheetOverlay({ children }: Readonly<React.PropsWithChildren>) {
+  return children
+}

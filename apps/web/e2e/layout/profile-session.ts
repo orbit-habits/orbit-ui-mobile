@@ -6,6 +6,7 @@ import type { UserCalendar } from '@orbit/shared/types/calendar'
 import { profileSchema, type Profile } from '@orbit/shared/types/profile'
 import type { HabitTag } from '@orbit/shared/types/habit'
 import { HERMETIC_SESSION_EXPIRES, mintHermeticJwt } from '../../test-support/hermetic/hermetic-session'
+import { LAYOUT_API_ORIGIN } from '../support/env'
 import type { SessionFixture } from '../../test-support/hermetic/mock-api/session-fixtures'
 
 interface LayoutSession {
@@ -35,7 +36,7 @@ async function writeLayoutSession(context: BrowserContext, token: string, profil
 }
 
 async function seedLayoutFixtures(session: string, fixtures: readonly SessionFixture[]): Promise<void> {
-  const response = await fetch('http://127.0.0.1:5099/_test/session-fixtures', {
+  const response = await fetch(`${LAYOUT_API_ORIGIN}/_test/session-fixtures`, {
     method: 'PUT',
     headers: { Authorization: `Bearer ${mintHermeticJwt(undefined, undefined, undefined, session)}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({ fixtures }),
