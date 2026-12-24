@@ -15,7 +15,6 @@ import en from '@orbit/shared/i18n/en.json'
 
 vi.unmock('react-i18next')
 vi.mock('expo-router', () => ({ useRouter: () => ({ push: vi.fn() }) }))
-vi.mock('@/hooks/use-habits', () => ({ useHabits: vi.fn(), useLogHabit: vi.fn(), useHabitMetrics: vi.fn() }))
 
 vi.mock('@/hooks/use-habit-logging', () => {
 

@@ -3,6 +3,7 @@ import { ScrollView, StyleSheet, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import type { MomentScreenProps, PageScreenProps, SceneSpec, SentenceScreenProps } from '@orbit/shared/contracts/kit'
 import type { PaperTone } from '@orbit/shared/theme'
+import { deskScene } from '@orbit/shared/utils'
 import { KeyboardAwareScrollView, KeyboardAwareView, useKeyboardAvoided } from '@/components/ui/keyboard-aware-scroll-view'
 import { useKeyboardOpen } from '@/lib/use-keyboard-open'
 import { useRootScrollToTop } from '@/components/shell/root-scroll-context'
@@ -115,7 +116,7 @@ export function SentenceScreen({ title, sentence, desk, top, scene, talk, bar }:
   useEffect(settle, [settle, sentence])
   const most = typing ? Math.max(SENTENCE_LEAST, title ? heading + SIZES.ask.gap : 0, page - (desk ? DESK_LEAST : 0)) : height * SENTENCE_SHARE
   return (
-    <Screen top={top} scene={room ? scene : undefined} talk={talk} keyboard>
+    <Screen top={top} scene={room ? scene : deskScene(scene)} talk={talk} keyboard>
       <View style={styles.screen} onLayout={(event) => setPage(event.nativeEvent.layout.height)}>
         <Sky onHeight={setSky} />
         <ScrollView ref={words} style={[styles.sentence, { maxHeight: most }, typing && styles.sentenceTyping]} contentContainerStyle={{ paddingLeft: left, paddingRight: right, paddingTop: typing ? 0 : small ? SIZES.ask.topSmall : SIZES.ask.top, gap: SIZES.ask.gap }} keyboardShouldPersistTaps="handled" onLayout={(event) => { place.current.view = event.nativeEvent.layout.height; settle() }} onContentSizeChange={(_width, content) => { place.current.content = content; settle() }}>

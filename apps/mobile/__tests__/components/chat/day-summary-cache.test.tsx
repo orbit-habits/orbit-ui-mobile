@@ -8,10 +8,6 @@ import { createMockHabitScheduleItem } from '@orbit/shared/__tests__/factories'
 import { inPlaceDayFixture, rangeDaySummaryFixture } from '@orbit/shared/__tests__/in-place-block-fixtures'
 import { DaySummaryCard } from '@/components/chat/day-summary-card'
 
-vi.mock('@/hooks/use-habits', async () => {
-  const queries = await import('@/hooks/use-habit-queries')
-  return { useHabits: queries.useHabits, useLogHabit: () => ({ mutate: vi.fn() }) }
-})
 
 vi.mock('@/hooks/use-habit-queries', async (importOriginal) => ({
   ...await importOriginal<typeof import('@/hooks/use-habit-queries')>(),

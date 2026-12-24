@@ -1,10 +1,5 @@
 import type { ColorScheme } from '../theme'
 import type { AgentPolicyDenial } from '../types/ai'
-import {
-  extractBackendError,
-  extractBackendErrorCode,
-  extractBackendStatus,
-} from './error-utils'
 
 export type UpgradeEntitlementRequirement = 'pro'
 export type UpgradeEntitlementMode = 'redirect' | 'mixed'
@@ -138,16 +133,6 @@ export function resolveUpgradeEntitlementDenial(
     requirement: null,
     reason: normalizedReason,
   }
-}
-
-export function resolveUpgradeEntitlementFromError(
-  error: unknown,
-): UpgradeEntitlementResolution {
-  return resolveUpgradeEntitlementDenial({
-    status: extractBackendStatus(error) ?? null,
-    code: extractBackendErrorCode(error) ?? null,
-    reason: extractBackendError(error) ?? null,
-  })
 }
 
 export function resolveUpgradeEntitlementFromPolicyDenial(

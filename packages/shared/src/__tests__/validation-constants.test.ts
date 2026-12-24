@@ -11,7 +11,6 @@ import {
   MAX_GOALS_PER_HABIT,
   MAX_HABITS_PER_GOAL,
   MAX_GOAL_TITLE_LENGTH,
-  MAX_GOAL_DESCRIPTION_LENGTH,
   MAX_GOAL_UNIT_LENGTH,
   MAX_GOAL_PROGRESS_NOTE_LENGTH,
   MAX_SCHEDULED_REMINDERS,
@@ -62,10 +61,6 @@ describe('validation constants', () => {
     expect(MAX_GOAL_TITLE_LENGTH).toBe(200)
   })
 
-  it('has correct goal description max length', () => {
-    expect(MAX_GOAL_DESCRIPTION_LENGTH).toBe(500)
-  })
-
   it('has correct goal unit max length', () => {
     expect(MAX_GOAL_UNIT_LENGTH).toBe(50)
   })
@@ -78,26 +73,4 @@ describe('validation constants', () => {
     expect(MAX_SCHEDULED_REMINDERS).toBe(5)
   })
 
-  it('all constants are positive numbers', () => {
-    const constants = [
-      MAX_HABIT_TITLE_LENGTH,
-      MAX_HABIT_DESCRIPTION_LENGTH,
-      MAX_HABIT_EMOJI_LENGTH,
-      MAX_CHECKLIST_ITEM_LENGTH,
-      MAX_CHECKLIST_ITEMS,
-      MAX_SUB_HABITS,
-      MAX_TAG_NAME_LENGTH,
-      MAX_TAGS_PER_HABIT,
-      MAX_GOALS_PER_HABIT,
-      MAX_HABITS_PER_GOAL,
-      MAX_GOAL_TITLE_LENGTH,
-      MAX_GOAL_DESCRIPTION_LENGTH,
-      MAX_GOAL_UNIT_LENGTH,
-      MAX_GOAL_PROGRESS_NOTE_LENGTH,
-      MAX_SCHEDULED_REMINDERS,
-    ]
-    for (const c of constants) {
-      expect(c).toBeGreaterThan(0)
-    }
-  })
 })

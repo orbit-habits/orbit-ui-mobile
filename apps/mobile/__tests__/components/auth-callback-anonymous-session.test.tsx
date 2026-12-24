@@ -102,7 +102,6 @@ vi.mock('@/components/ui/pill-button', () => ({
 }))
 vi.mock('@/lib/motion', async (importOriginal) => ({ ...await importOriginal<typeof import('@/lib/motion')>(), toAnimatedEasing: (value: unknown) => value, usePrefersReducedMotion: () => true, useResolvedMotionPreset: (scenario: MotionScenario) => resolveMotionPreset(scenario, true) }))
 vi.mock('@/hooks/use-profile', () => ({ useProfile: () => ({ profile: { hasProAccess: true }, isLoading: false }) }))
-vi.mock('@/hooks/use-habits', () => ({ useBulkCreateHabits: () => ({ mutateAsync: vi.fn() }) }))
 
 vi.mock('@/hooks/use-bulk-create-habits', () => {
 

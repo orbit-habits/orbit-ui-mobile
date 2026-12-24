@@ -34,9 +34,6 @@ vi.mock('@/hooks/use-time-format', () => ({
   useTimeFormat: () => ({ displayTime: (value: string) => value }),
 }))
 vi.mock('@/hooks/use-app-toast', () => ({ useAppToast: () => ({ showError: mockShowError }) }))
-vi.mock('@/hooks/use-habits', () => ({
-  useUpdateHabit: () => ({ mutateAsync: mockUpdateMutateAsync, isPending: mockUpdateIsPending }),
-}))
 
 vi.mock('@/hooks/use-update-habit', () => {
 

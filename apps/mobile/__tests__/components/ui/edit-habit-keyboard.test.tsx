@@ -16,10 +16,6 @@ vi.mock('@lodev09/react-native-true-sheet', () => ({
   },
 }))
 vi.mock('expo-router', () => ({ useRouter: () => ({ push: vi.fn() }), useIsFocused: () => true }))
-vi.mock('@/hooks/use-habits', () => ({
-  useUpdateHabit: () => ({ mutateAsync: vi.fn(), isPending: false }),
-  useHabitDetail: () => ({ data: null, isPending: false, error: null }),
-}))
 
 vi.mock('@/hooks/use-update-habit', () => {
 

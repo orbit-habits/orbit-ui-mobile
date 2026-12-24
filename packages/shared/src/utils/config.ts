@@ -1,22 +1,4 @@
-import type { AppConfig, FeatureFlag, FeatureKey } from '../types/config'
-import type { PlanType } from '../types/profile'
-
-export function isFeatureEnabled(
-  config: AppConfig,
-  key: FeatureKey,
-  userPlan: PlanType,
-): boolean {
-  const flag: FeatureFlag | undefined = config.features[key]
-  if (!flag?.enabled) {
-    return false
-  }
-
-  if (flag.planRequirement === null) {
-    return true
-  }
-
-  return userPlan === 'pro'
-}
+import type { AppConfig, FeatureKey } from '../types/config'
 
 /** The last `enabled` answer that a loaded config gave for each flag, kept on the device. */
 export type LastKnownFlags = Readonly<Record<string, boolean>>

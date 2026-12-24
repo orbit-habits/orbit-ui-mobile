@@ -3,38 +3,7 @@ import {
   applyChecklistTemplate,
   createChecklistTemplate,
   deleteChecklistTemplate,
-  resolveChecklistTemplates,
 } from '../utils/checklist-templates'
-
-describe('resolveChecklistTemplates', () => {
-  it('prefers current templates when present', () => {
-    const current = JSON.stringify([{ id: '1', name: 'Current', items: ['A'] }])
-    const legacy = JSON.stringify([{ id: '2', name: 'Legacy', items: ['B'] }])
-
-    expect(resolveChecklistTemplates(current, legacy)).toEqual({
-      templates: [{ id: '1', name: 'Current', items: ['A'] }],
-      shouldMigrateLegacy: false,
-    })
-  })
-
-  it('falls back to legacy templates and marks them for migration when current is missing', () => {
-    const legacy = JSON.stringify([{ id: '2', name: 'Legacy', items: ['B'] }])
-
-    expect(resolveChecklistTemplates(null, legacy)).toEqual({
-      templates: [{ id: '2', name: 'Legacy', items: ['B'] }],
-      shouldMigrateLegacy: true,
-    })
-  })
-
-  it('falls back to legacy templates without migration when current storage is corrupted', () => {
-    const legacy = JSON.stringify([{ id: '2', name: 'Legacy', items: ['B'] }])
-
-    expect(resolveChecklistTemplates('{not valid json', legacy)).toEqual({
-      templates: [{ id: '2', name: 'Legacy', items: ['B'] }],
-      shouldMigrateLegacy: false,
-    })
-  })
-})
 
 describe('checklist template helpers', () => {
   it('creates a checklist template from unchecked items', () => {

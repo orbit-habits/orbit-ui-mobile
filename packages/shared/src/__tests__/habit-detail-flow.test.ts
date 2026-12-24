@@ -3,7 +3,7 @@ import type { HabitLog } from '../types/calendar'
 import { habitDetailSchema, habitFullDetailSchema, normalizedHabitSchema, updateHabitRequestSchema, type HabitMetrics, type UpdateHabitRequest } from '../types/habit'
 import { normalizeHabitDetailForDrill } from '../utils/drill-navigation'
 import {
-  appendHabitDetailChild, buildHabitDetailSchedulePatch, buildHabitDetailTimePatch, canInlineEditHabitSchedule, buildHabitDetailUpdateRequest, buildHabitDetailChildDateModel, buildHabitHistoryMonth, buildHabitStripModel, canNavigateHabitHistoryBack, canNavigateHabitHistoryForward, buildHabitDetailReminderRows, createHabitDetailWriteQueue, createAccountScopedHabitDetailWriteQueue, isHabitDetailCompletionDisabled, getHabitHistoryLog, getHabitStartDate, parseHabitHistoryDate, hasAuthoritativeHabitRelationshipState, isHabitCompletedOnDate, isHabitHistoryMonthLoaded, isHabitSlipping, countDoneInRecentDays, mergeHabitDetailWithScopedHabit, removeHabitDetailChild, shouldResetHabitChecklist, shouldShowHabitMetrics,
+  appendHabitDetailChild, buildHabitDetailUpdateRequest, buildHabitDetailChildDateModel, buildHabitHistoryMonth, buildHabitStripModel, canNavigateHabitHistoryBack, canNavigateHabitHistoryForward, buildHabitDetailReminderRows, isHabitDetailCompletionDisabled, hasAuthoritativeHabitRelationshipState, isHabitHistoryMonthLoaded, isHabitSlipping, countDoneInRecentDays, mergeHabitDetailWithScopedHabit, removeHabitDetailChild, shouldShowHabitMetrics,
 } from '../utils/habit-detail-flow'
 import { createMockHabit } from './factories'
 import {
@@ -15,7 +15,7 @@ import {
   makeHabitDetailScopedParent,
   makeLoggedGeneralHabitDetailChild,
 } from '../test-support/habit-detail-fixtures'
-import { habitDetailToNormalized, normalizeHabitQueryData } from '../utils/habit-normalization'
+import { normalizeHabitQueryData } from '../utils/habit-normalization'
 import { formatAPIDate, parseAPIDate } from '../utils/dates'
 
 const recurring = {
@@ -32,51 +32,6 @@ const recurring = {
 const today = new Date(2026, 7, 28)
 
 describe('nullable detail temporal writes', () => {
-  it.each([
-    { title: 'Read daily' },
-    { emoji: '📖' },
-    { description: 'A short chapter' },
-    { frequencyUnit: 'Week', frequencyQuantity: 2, days: [] },
-    { reminderEnabled: true, scheduledReminders: [{ when: 'same_day', time: '07:00' }] },
-    { isBadHabit: true, slipAlertEnabled: true },
-    { goalIds: [] },
-    { checklistItems: [{ text: 'Open book', isChecked: false }] },
-  ] satisfies Parameters<typeof buildHabitDetailUpdateRequest>[1][])(
-    'serializes unset times after authoritative normalization for %j',
-    async (patch) => {
-      for (const dueTime of [null, '08:00:00']) {
-        const detail = { ...makeHabitDetail(), dueTime }
-        const habit = mergeHabitDetailWithScopedHabit(detail, makeHabitDetailScopedParent(), detail.dueDate)
-        expect(habit.dueEndTime).toBe('')
-        const queue = createAccountScopedHabitDetailWriteQueue(1, () => 1)
-        const write = vi.fn(async (request: UpdateHabitRequest) => {
-          const outgoing = updateHabitRequestSchema.parse(request)
-          expect(JSON.parse(JSON.stringify(outgoing))).toMatchObject({
-            ...patch, dueTime, dueEndTime: null, endDate: null,
-          })
-          expect(outgoing).not.toHaveProperty('clearEndDate')
-          return true
-        })
-        expect(await queue.save(habit, patch, write)).toBe(true)
-        expect(write).toHaveBeenCalledOnce()
-      }
-    },
-  )
-
-  it('saves an untimed one-time child through normalization and the account queue', async () => {
-    const detail = { ...makeHabitDetail(), id: 'child-1', frequencyUnit: null, frequencyQuantity: null, days: [], children: [] }
-    const habit = mergeHabitDetailWithScopedHabit(detail, undefined, detail.dueDate)
-    const queue = createAccountScopedHabitDetailWriteQueue(1, () => 1)
-    const write = vi.fn(async (request: UpdateHabitRequest) => {
-      const outgoing = JSON.parse(JSON.stringify(updateHabitRequestSchema.parse(request)))
-      expect(outgoing).toMatchObject({ title: 'Read daily', dueTime: null, dueEndTime: null, endDate: null, scheduledReminders: [], reminderTimes: [] })
-      expect(outgoing).not.toHaveProperty('frequencyUnit')
-      expect(outgoing).not.toHaveProperty('frequencyQuantity')
-      return true
-    })
-    expect(await queue.save(habit, { title: 'Read daily' }, write)).toBe(true)
-    expect(write).toHaveBeenCalledOnce()
-  })
 
   it.each(['dueTime', 'dueEndTime'] as const)('resolves current and explicit %s values before serialization', (field) => {
     const detail = { ...makeHabitDetail(), dueTime: '08:00', dueEndTime: '09:00:00' }
@@ -103,34 +58,8 @@ describe('nullable detail temporal writes', () => {
     else expect(clear).not.toHaveProperty('clearEndDate')
   })
 
-  it('keeps an explicit time clear and its reminder intent across queued edits', async () => {
-    const detail = { ...makeHabitDetail(), dueTime: '08:00', dueEndTime: '09:00', reminderEnabled: true, reminderTimes: [15] }
-    const habit = mergeHabitDetailWithScopedHabit(detail, undefined, detail.dueDate)
-    const queue = createAccountScopedHabitDetailWriteQueue(1, () => 1)
-    let finish!: (saved: boolean) => void
-    const write = vi.fn().mockImplementationOnce(() => new Promise<boolean>((resolve) => { finish = resolve })).mockResolvedValue(true)
-    const clear = queue.save(habit, buildHabitDetailTimePatch('', habit)!, write)
-    const rename = queue.save(habit, { title: 'Read daily' }, write)
-    finish(true)
-    expect(await clear).toBe(true)
-    expect(await rename).toBe(true)
-    expect(write.mock.lastCall![0]).toMatchObject({ title: 'Read daily', dueTime: null, dueEndTime: null, reminderEnabled: false, reminderTimes: [], scheduledReminders: [] })
-  })
 })
 
-it('selects only active history logs and parses the saved dates', () => {
-  const logs: HabitLog[] = [
-    { id: 'removed', date: '2026-08-27', value: 0, createdAtUtc: '2026-08-27T12:00:00Z' },
-    { id: 'active', date: '2026-08-27', value: 1, createdAtUtc: '2026-08-27T13:00:00Z' },
-  ]
-  expect(getHabitHistoryLog(logs, '2026-08-27')?.id).toBe('active')
-  expect(getHabitHistoryLog(logs, '2026-08-28')).toBeNull()
-  expect(getHabitStartDate('2026-08-01T12:00:00Z').toISOString()).toBe('2026-08-01T12:00:00.000Z')
-  expect(parseHabitHistoryDate('2026-08-27').getFullYear()).toBe(2026)
-  expect(makeLoggedGeneralHabitDetailChild()).toMatchObject({
-    isGeneral: true, isCompleted: true, isLoggedInRange: false,
-  })
-})
 const log = (date: string, createdAtUtc = `${date}T12:00:00Z`): HabitLog => ({
   id: date,
   date,
@@ -240,27 +169,6 @@ describe('habit detail flow model', () => {
     })
   })
 
-  it('builds valid inline schedule patches and clears non-daily weekdays', () => {
-    expect(buildHabitDetailSchedulePatch('Day', 1, ['Monday'])).toEqual({
-      frequencyUnit: 'Day',
-      frequencyQuantity: 1,
-      days: ['Monday'],
-    })
-    expect(buildHabitDetailSchedulePatch('Week', 3, ['Monday'])).toEqual({
-      frequencyUnit: 'Week',
-      frequencyQuantity: 3,
-      days: [],
-    })
-    expect(buildHabitDetailSchedulePatch('Day', 2, ['Monday'])).toMatchObject({ days: [] })
-    expect(buildHabitDetailSchedulePatch('Day', 0, [])).toBeNull()
-    expect(buildHabitDetailSchedulePatch('Day', 1.5, [])).toBeNull()
-    expect(canInlineEditHabitSchedule(makeHabitDetailScopedParent())).toBe(true)
-    expect(canInlineEditHabitSchedule({ ...makeHabitDetailScopedParent(), frequencyUnit: null })).toBe(false)
-    expect(canInlineEditHabitSchedule({ ...makeHabitDetailScopedParent(), isGeneral: true })).toBe(false)
-    expect(canInlineEditHabitSchedule({ ...makeHabitDetailScopedParent(), isFlexible: true })).toBe(false)
-  })
-
-
   it('lists reminder clocks with their offsets and calendar days', () => {
     const habit = createMockHabit({ dueTime: '09:00', reminderEnabled: true, reminderTimes: [0, 30], scheduledReminders: [{ when: 'same_day', time: '08:00' }, { when: 'day_before', time: '20:00' }] })
     const translate = (key: string) => key
@@ -275,75 +183,6 @@ describe('habit detail flow model', () => {
     expect(buildHabitDetailReminderRows({ ...habit, dueTime: '00:10', reminderTimes: [30], scheduledReminders: [] }, translate)[0]?.time).toBe('23:40')
   })
 
-  it('serializes pending edits and omits a rejected edit from subsequent updates', async () => {
-    const queue = createHabitDetailWriteQueue()
-    const habit = createMockHabit({ dueTime: '09:00' })
-    let finish!: (saved: boolean) => void
-    const write = vi.fn().mockImplementationOnce(() => new Promise<boolean>((resolve) => { finish = resolve })).mockResolvedValue(true)
-    const first = queue.save(habit, { dueTime: '10:15' }, write)
-    const second = queue.save(habit, { isBadHabit: true }, write)
-    expect(write).toHaveBeenCalledOnce()
-    finish(false)
-    expect(await first).toBe(false)
-    expect(await second).toBe(true)
-    expect(write.mock.calls.at(-1)![0]).toMatchObject({ dueTime: '09:00', isBadHabit: true })
-    await queue.save(habit, { description: 'A note' }, write)
-    expect(write.mock.calls.at(-1)![0]).toMatchObject({ isBadHabit: true, description: 'A note' })
-    await queue.save({ ...habit, isBadHabit: true }, { description: 'Another note' }, write)
-    await queue.save(habit, { endDate: '2026-12-31' }, write)
-    expect(write.mock.calls.at(-1)![0]).toMatchObject({ isBadHabit: false, description: 'Another note' })
-  })
-
-  it('preserves a delayed successful edit across optimistic and reverted queued snapshots', async () => {
-    const queue = createHabitDetailWriteQueue()
-    const habit = createMockHabit({ dueTime: '09:00' })
-    let finish!: (saved: boolean) => void
-    const write = vi.fn().mockImplementationOnce(() => new Promise<boolean>((resolve) => { finish = resolve })).mockResolvedValue(true)
-    const time = queue.save(habit, { dueTime: '10:15' }, write)
-    const emoji = queue.save({ ...habit, dueTime: '10:15' }, { emoji: '💧' }, write)
-    const description = queue.save(habit, { description: 'Drink water' }, write)
-    expect(write).toHaveBeenCalledOnce()
-    finish(true)
-    expect(await time).toBe(true)
-    expect(await emoji).toBe(true)
-    expect(await description).toBe(true)
-    expect(write.mock.calls.map(([request]) => request.dueTime)).toEqual(['10:15', '10:15', '10:15'])
-    expect(write.mock.calls[2]![0]).toMatchObject({ emoji: '💧', description: 'Drink water' })
-  })
-
-  it('drops acknowledged slip-alert edits before later updates', async () => {
-    const queue = createHabitDetailWriteQueue()
-    const habit = createMockHabit({ isBadHabit: true, slipAlertEnabled: true })
-    const write = vi.fn().mockResolvedValue(true)
-    await queue.save(habit, { slipAlertEnabled: false }, write)
-    await queue.save({ ...habit, slipAlertEnabled: false }, { description: 'A note' }, write)
-    await queue.save(habit, { title: 'Updated title' }, write)
-    expect(write.mock.calls.at(-1)![0]).not.toHaveProperty('slipAlertEnabled')
-  })
-
-  it('stops queued writes when the account changes during a delayed write', async () => {
-    let generation = 1
-    const queue = createAccountScopedHabitDetailWriteQueue(1, () => generation)
-    const habit = createMockHabit()
-    let finish!: (saved: boolean) => void
-    const write = vi.fn(() => new Promise<boolean>((resolve) => { finish = resolve }))
-    const first = queue.save(habit, { title: 'Edited' }, write)
-    const second = queue.save(habit, { description: 'Queued' }, write)
-    generation = 2
-    finish(true)
-    expect(await first).toBe(false)
-    expect(await second).toBe(false)
-    expect(write).toHaveBeenCalledOnce()
-  })
-
-  it('allows successful and rejected writes in the current account scope', async () => {
-    const queue = createAccountScopedHabitDetailWriteQueue(1, () => 1)
-    const write = vi.fn().mockResolvedValueOnce(false).mockResolvedValue(true)
-    expect(await queue.save(createMockHabit(), { title: 'Rejected' }, write)).toBe(false)
-    expect(await queue.save(createMockHabit(), { description: 'Saved' }, write)).toBe(true)
-    expect(write.mock.calls[1]![0].title).not.toBe('Rejected')
-  })
-
   it('keeps detail completion inside the selected date boundary', () => {
     const habit = createMockHabit()
     expect(isHabitDetailCompletionDisabled(habit, '2026-08-28', '2026-08-28')).toBe(false)
@@ -351,50 +190,6 @@ describe('habit detail flow model', () => {
     expect(isHabitDetailCompletionDisabled(habit, '2026-08-29', '2026-08-28')).toBe(true)
     expect(isHabitDetailCompletionDisabled(null, '2026-08-29', '2026-08-28')).toBe(true)
     expect(isHabitDetailCompletionDisabled({ ...habit, frequencyUnit: null, isGeneral: false }, '2026-08-29', '2026-08-28')).toBe(false)
-  })
-
-  it('validates inline times and clears a stale end when the start changes', () => {
-    const habit = { dueTime: '08:00', dueEndTime: '09:00' }
-    expect(buildHabitDetailTimePatch('later', habit)).toBeNull()
-    expect(buildHabitDetailTimePatch('', habit)).toEqual({
-      dueTime: null,
-      dueEndTime: null,
-      reminderEnabled: false,
-      reminderTimes: [],
-      scheduledReminders: [],
-    })
-    expect(buildHabitDetailTimePatch('10:00', habit)).toEqual({ dueTime: '10:00', dueEndTime: null })
-    expect(buildHabitDetailTimePatch('08:00', habit)).toEqual({ dueTime: '08:00', dueEndTime: '09:00' })
-
-    const source = createMockHabit(habit)
-    expect(buildHabitDetailUpdateRequest(source, buildHabitDetailTimePatch('', habit)!)).toMatchObject({
-      dueTime: null,
-      dueEndTime: null,
-    })
-    expect(buildHabitDetailUpdateRequest(source, buildHabitDetailTimePatch('10:00', habit)!)).toMatchObject({
-      dueTime: '10:00',
-      dueEndTime: null,
-    })
-  })
-
-  it('disables and clears reminders when due time is cleared', () => {
-    const habit = createMockHabit({
-      dueTime: '09:00',
-      dueEndTime: '10:00',
-      reminderEnabled: true,
-      reminderTimes: [15, 30],
-      scheduledReminders: [{ when: 'same_day', time: '08:00' }],
-    })
-    const patch = buildHabitDetailTimePatch('', habit)
-
-    expect(patch).toEqual({
-      dueTime: null,
-      dueEndTime: null,
-      reminderEnabled: false,
-      reminderTimes: [],
-      scheduledReminders: [],
-    })
-    expect(buildHabitDetailUpdateRequest(habit, patch!)).toMatchObject(patch!)
   })
 
   it('merges scoped relationship and selected-date state into detail data', () => {
@@ -523,54 +318,6 @@ describe('habit detail flow model', () => {
     expect(formatAPIDate(new Date(accountYesterday.createdAtUtc))).toBe('2026-08-29')
     expect(isHabitSlipping(accountYesterday, metrics, [], accountToday, 'Pacific/Kiritimati')).toBe(false)
     expect(isHabitSlipping(accountWindowStart, metrics, [], accountToday, 'Pacific/Kiritimati')).toBe(true)
-  })
-
-  it('treats clean bad-habit dates as resistance and positive logs as slips', () => {
-    const badHabit = {
-      ...recurring,
-      createdAtUtc: '2026-07-30T12:00:00Z',
-      days: [],
-      frequencyUnit: 'Day',
-      isBadHabit: true,
-    }
-    const slip = log('2026-08-28')
-    const withSlip = buildHabitStripModel(badHabit, [slip], today, 'en')
-    const slipHistory = buildHabitHistoryMonth(badHabit, [slip], today, today, 1)
-    const withSlipCompletionRate =
-      (withSlip.days.filter((outcome) => outcome === 'done').length / withSlip.days.length) * 100
-
-    expect(withSlip.days.at(-1)).toBe('missed')
-    expect(withSlip.days.filter((outcome) => outcome === 'done')).toHaveLength(29)
-    expect(withSlipCompletionRate).toBeCloseTo(96.67, 2)
-    expect(slipHistory.find((day) => day.dateStr === '2026-08-28')?.outcome).toBe('none')
-    expect(isHabitCompletedOnDate(badHabit, [slip], '2026-08-28', 1)).toBe(false)
-
-    const clean = buildHabitStripModel(badHabit, [], today, 'en')
-    const cleanHistory = buildHabitHistoryMonth(badHabit, [], today, today, 1)
-    const cleanCompletionRate =
-      (clean.days.filter((outcome) => outcome === 'done').length / clean.days.length) * 100
-    expect(clean.days.at(-1)).toBe('done')
-    expect(clean.days.filter((outcome) => outcome === 'done')).toHaveLength(30)
-    expect(cleanCompletionRate).toBeCloseTo(100)
-    expect(cleanHistory.find((day) => day.dateStr === '2026-08-28')?.outcome).toBe('full')
-    expect(isHabitCompletedOnDate(badHabit, [], '2026-08-28', 1)).toBe(true)
-  })
-
-  it.each([0, 1] as const)('uses week start %i for Sunday bad-habit completion', (weekStartsOn) => {
-    const habit = { ...makeHabitDetail(), children: [], days: [],
-      createdAtUtc: '2026-01-01T12:00:00Z', isBadHabit: true,
-      frequencyUnit: 'Day', frequencyQuantity: 1, intervalWeeks: 2,
-      scheduledStartDate: '2026-01-31', dueDate: '2026-03-09' }
-    const dateStr = '2026-03-01'
-    const date = parseAPIDate(dateStr)
-    const scheduled = weekStartsOn === 1
-
-    expect(buildHabitHistoryMonth(habit, [], date, date, weekStartsOn)
-      .find((day) => day.dateStr === dateStr)?.outcome).toBe(scheduled ? 'full' : 'not-scheduled')
-    expect(buildHabitStripModel(habit, [], date, 'en', weekStartsOn).days.at(-1))
-      .toBe(scheduled ? 'done' : 'not-scheduled')
-    expect(isHabitCompletedOnDate(habit, [], dateStr, weekStartsOn)).toBe(scheduled)
-    expect(isHabitCompletedOnDate(habit, [log(dateStr)], dateStr, weekStartsOn)).toBe(false)
   })
 
   it('uses recent bad-habit logs as the slipping signal', () => {
@@ -948,14 +695,6 @@ describe('habit detail flow model', () => {
     })
   })
 
-  it('does not count an inactive interval week as bad-habit completion', () => {
-    const habit = { ...makeHabitDetail(), days: [], createdAtUtc: '2026-01-01T12:00:00Z',
-      isBadHabit: true, frequencyUnit: 'Month', frequencyQuantity: 1, intervalWeeks: 2,
-      scheduledStartDate: '2026-01-31', dueDate: '2026-06-30' }
-    expect(isHabitCompletedOnDate(habit, [], '2026-02-28', 1)).toBe(true)
-    expect(isHabitCompletedOnDate(habit, [], '2026-03-31', 1)).toBe(false)
-  })
-
   it.each([{}, { scheduledStartDate: null }])('keeps the legacy fallback without a stable date: %j', (origin) => {
     const habit = habitDetailSchema.parse({ ...makeHabitDetail(), ...origin, createdAtUtc: '2026-01-01T12:00:00Z', days: [], frequencyUnit: 'Month', dueDate: '2026-02-28' })
     const history = buildHabitHistoryMonth(habit, [], parseAPIDate('2026-01-01'), parseAPIDate('2026-02-01'), 1)
@@ -1107,13 +846,6 @@ describe('habit detail flow model', () => {
     expect(canNavigateHabitHistoryBack(new Date(2026, 6, 1), '2026-07-03T12:00:00Z')).toBe(false)
     expect(canNavigateHabitHistoryForward(new Date(2026, 6, 1), today)).toBe(true)
     expect(canNavigateHabitHistoryForward(new Date(2026, 7, 1), today)).toBe(false)
-  })
-
-  it('shows metrics and reset copy only where the backend rules apply', () => {
-    expect(shouldShowHabitMetrics({ frequencyUnit: null, isGeneral: false })).toBe(false)
-    expect(shouldShowHabitMetrics({ frequencyUnit: null, isGeneral: true })).toBe(true)
-    expect(shouldResetHabitChecklist({ frequencyUnit: 'Day', isFlexible: false })).toBe(true)
-    expect(shouldResetHabitChecklist({ frequencyUnit: 'Day', isFlexible: true })).toBe(false)
   })
 
   it('derives child completion only from selected-date schedule data', () => {
@@ -1324,16 +1056,6 @@ describe('habit detail flow model', () => {
 })
 
 describe('detail response enrichment', () => {
-  it('keeps parent relationships and tags from detail ahead of cached list values', () => {
-    const detail = makeEnrichedHabitDetail()
-    const cached = makeHabitDetailScopedParent()
-    const merged = mergeHabitDetailWithScopedHabit(detail, cached, '2026-08-28')
-    expect(merged).toMatchObject({ linkedGoals: detail.linkedGoals, tags: detail.tags, slipAlertEnabled: true })
-    expect(habitDetailToNormalized(detail)).toMatchObject({ linkedGoals: detail.linkedGoals, tags: detail.tags, slipAlertEnabled: true })
-    expect(hasAuthoritativeHabitRelationshipState(detail, undefined, undefined)).toBe(true)
-    const cleared = { ...detail, linkedGoals: [], tags: [], slipAlertEnabled: false }
-    expect(mergeHabitDetailWithScopedHabit(cleared, merged, '2026-08-28')).toMatchObject({ linkedGoals: [], tags: [], slipAlertEnabled: false })
-  })
 
   it('keeps child reminder settings and tags from detail ahead of dated list values', () => {
     const detail = makeEnrichedHabitDetail()

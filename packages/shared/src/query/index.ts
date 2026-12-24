@@ -74,7 +74,7 @@ export type { ConfigCache, ConfigSnapshot, FlagStorage, LastKnownFlags } from '.
 
 export * from './goal-cache'
 
-export type { HabitDetailSnapshots, HabitDetailUpdates, ShownQuery } from './habit-cache'
+export type { HabitDetailUpdates, ShownQuery } from './habit-cache'
 
 export { cachedHabitDeletionIds, dropStaleHabitDeletion, isCachedHabitDeleted, removeDeletedHabitQueries, restoreDeletedHabitQueries } from './habit-deletion'
 

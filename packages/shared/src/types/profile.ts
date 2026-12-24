@@ -6,8 +6,6 @@ export type ColorScheme = 'purple' | 'blue' | 'green' | 'rose' | 'orange' | 'cya
 
 export const planTypeSchema = z.enum(['free', 'pro'])
 
-export type PlanType = z.infer<typeof planTypeSchema>
-
 export const subscriptionIntervalSchema = z.enum(['monthly', 'yearly'])
 
 export type SubscriptionInterval = z.infer<typeof subscriptionIntervalSchema>

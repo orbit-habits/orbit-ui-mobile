@@ -21,11 +21,6 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('expo-router', () => ({ useRouter: () => ({ push: mocks.push }) }))
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string, params?: Record<string, unknown>) => params ? `${key}:${JSON.stringify(params)}` : key, i18n: { language: mocks.locale } }) }))
-vi.mock('@/hooks/use-habits', () => ({
-  useHabitMetrics: () => ({ isPending: false, isError: false, isRefetchError: false }),
-  useHabits: () => ({ data: { habitsById: mocks.occurrencesById } }),
-  useLogHabit: () => ({ mutate: mocks.mutate, mutateAsync: mocks.mutate, isPending: mocks.pending }),
-}))
 
 vi.mock('@/hooks/use-habit-queries', () => {
 

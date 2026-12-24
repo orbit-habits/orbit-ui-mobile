@@ -41,10 +41,6 @@ export function reportAccountChanged(): void {
   useAppToastStore.getState().showError(message, reloadLabel ?? undefined, () => globalThis.location.reload())
 }
 
-export function reportAccountChangedIfNeeded(error: unknown): void {
-  if (reportsAccountChanged(error)) reportAccountChanged()
-}
-
 export function accountIntentWithOrigin(accountId: string | null): string | null {
   const eventOrigin = getAccountEventOrigin()
   return eventOrigin ? JSON.stringify({ accountId, eventOrigin }) : accountId
@@ -105,12 +101,3 @@ export function bindServerAction<Arguments extends unknown[], T>(
   return (...arguments_) => runServerAction(action(...arguments_), failureMode)
 }
 
-export function bindAccountServerAction<Arguments extends unknown[], T>(
-  action: (...arguments_: [...Arguments, string | null]) => Promise<ServerActionResult<T>>,
-  failureMode: 'reload' | 'reject' = 'reload',
-): (...arguments_: Arguments) => Promise<T> {
-  return (...arguments_) => runServerAction(action(
-    ...arguments_,
-    accountIntentWithOrigin(activeAccountIntent === undefined ? getHeldAccountId() : activeAccountIntent),
-  ), failureMode)
-}

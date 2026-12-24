@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { orbitEyeOffset, orbitLookVector, resolveOrbitShownState, ORBIT_EYE_TRAVEL } from '../contracts/brand'
+import { orbitEyeOffset, resolveOrbitShownState, ORBIT_EYE_TRAVEL } from '../contracts/brand'
 
 describe('orbit look', () => {
   it('shows Olhando only over parado', () => {
@@ -20,8 +20,4 @@ describe('orbit look', () => {
     expect(orbitEyeOffset({ x: 1, y: 1 }, true)).toEqual({ x: 0, y: 0 })
   })
 
-  it('builds a look vector from the mascot to a control', () => {
-    expect(orbitLookVector({ x: 100, y: 100 }, { x: 100, y: 260 })).toEqual({ x: 0, y: 1 })
-    expect(orbitLookVector({ x: 100, y: 100 }, { x: 20, y: 100 })).toEqual({ x: -0.5, y: 0 })
-  })
 })

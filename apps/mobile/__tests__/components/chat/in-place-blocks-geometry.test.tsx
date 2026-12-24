@@ -16,11 +16,6 @@ const state = vi.hoisted(() => ({ theme: 'dark' }))
 vi.mock('@/lib/use-app-theme', () => ({ useAppTheme: () => ({ currentScheme: 'purple', currentTheme: state.theme }) }))
 vi.unmock('react-i18next')
 vi.mock('expo-router', () => ({ useRouter: () => ({ push: vi.fn() }) }))
-vi.mock('@/hooks/use-habits', () => ({
-  useHabits: () => ({ isPending: false, isError: false, isRefetchError: false, data: { habitsById: new Map((inPlaceDayFixture.rows ?? []).map(item => [item.id, createMockHabit({ id: item.id, title: item.title })])) } }),
-  useLogHabit: () => ({ mutate: vi.fn() }),
-  useHabitMetrics: () => ({ isPending: false, isError: false, isRefetchError: false }),
-}))
 
 vi.mock('@/hooks/use-habit-queries', () => {
 

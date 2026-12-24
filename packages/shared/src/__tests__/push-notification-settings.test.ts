@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  getNativePushStatusMessageKey, getNativePushStatusPresentation, getNativePushStatusTone, getWebPushStatusMessageKey, getWebPushStatusPresentation, getWebPushStatusTone,
+  getNativePushStatusMessageKey, getNativePushStatusPresentation, getNativePushStatusTone, getWebPushStatusMessageKey,
 } from '../utils/push-notification-settings'
 
 describe('push notification settings presenters', () => {
@@ -22,13 +22,6 @@ describe('push notification settings presenters', () => {
     expect(getWebPushStatusMessageKey('not-registered', 'default')).toBe(
       'settings.notifications.disabled',
     )
-  })
-
-  it('builds a complete web push presentation snapshot', () => {
-    expect(getWebPushStatusPresentation('registered', 'granted')).toEqual({
-      messageKey: 'settings.notifications.registered',
-      tone: 'muted',
-    })
   })
 
   it('maps native push status to permission-denied messaging', () => {

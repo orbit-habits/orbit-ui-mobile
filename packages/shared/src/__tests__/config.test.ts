@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { appConfigSchema, DEFAULT_CONFIG } from '../types/config'
-import { isFeatureEnabled, lastKnownFlagsOf, resolveFlag } from '../utils/config'
+import { lastKnownFlagsOf, resolveFlag } from '../utils/config'
 import expectedFlags from './default-config-flags.json'
 import { createMockConfigResponse } from './factories'
 
@@ -48,31 +48,9 @@ describe('resolved config', () => {
   })
 })
 
-
 describe('DEFAULT_CONFIG', () => {
   it('matches the checked feature flag inventory', () => {
     expect(DEFAULT_CONFIG.features).toEqual(expectedFlags)
-  })
-})
-
-describe('isFeatureEnabled', () => {
-  const config = appConfigSchema.parse(createMockConfigResponse({
-    sub_habits: { enabled: true, planRequirement: 'Pro' },
-    goal_tracking: { enabled: true, planRequirement: null },
-  }))
-
-  it.each(['free', 'pro'] as const)('allows enabled free features for %s', (plan) => {
-    expect(isFeatureEnabled(config, 'goal_tracking', plan)).toBe(true)
-  })
-
-  it.each(['free', 'pro'] as const)('checks the sub-habit plan for %s', (plan) => {
-    expect(isFeatureEnabled(config, 'sub_habits', plan)).toBe(plan === 'pro')
-  })
-
-  it('keeps missing and disabled features off for Pro', () => {
-    expect(isFeatureEnabled(config, 'notion_integration', 'pro')).toBe(false)
-    const disabled = { ...config, features: { sub_habits: { enabled: false, planRequirement: 'Pro' } } }
-    expect(isFeatureEnabled(disabled, 'sub_habits', 'pro')).toBe(false)
   })
 })
 

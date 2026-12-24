@@ -95,10 +95,6 @@ function renderParsedMarkdown(content: string, tone?: Parameters<typeof Markdown
 
 const setStringAsync = vi.hoisted(() => vi.fn())
 vi.mock('expo-clipboard', () => ({ setStringAsync }))
-vi.mock('@/hooks/use-habits', () => ({
-  useHabits: () => ({ data: { habitsById: new Map() } }), useLogHabit: () => ({ mutate: vi.fn() }),
-  useBulkCreateHabits: () => ({ mutateAsync: vi.fn(), isPending: false }),
-}))
 
 vi.mock('@/hooks/use-habit-queries', () => {
 

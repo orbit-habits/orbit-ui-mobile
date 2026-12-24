@@ -4,7 +4,7 @@ import { API } from '@orbit/shared/api'
 import { goalKeys, habitKeys, tagKeys } from '@orbit/shared/query'
 import type { HabitLog } from '@orbit/shared/types/calendar'
 import type { CalendarMonthResponse, HabitScheduleItem } from '@orbit/shared/types/habit'
-import { buildCalendarDayMap, buildHabitHistoryMonth, formatAPIDate, isHabitCompletedOnDate } from '@orbit/shared/utils'
+import { buildCalendarDayMap, buildHabitHistoryMonth, formatAPIDate } from '@orbit/shared/utils'
 import { createGate, installHabitHookHarness, makeHabit, makeLogResponse, setOnline } from '@/__tests__/support/habit-hook-harness'
 import { useBulkLogHabits } from '@/hooks/use-bulk-log-habits'
 import { useCalendarData } from '@/hooks/use-calendar-data'
@@ -89,7 +89,6 @@ describe('mobile habit hooks flexible log, dated log cache and completion tracki
 
     const logs = harness.queryClient.getQueryData<HabitLog[]>(logsKey) ?? []
     const completed = intent === 'log'
-    expect(isHabitCompletedOnDate(datedHabit, logs, date, 1)).toBe(completed)
     expect(
       buildHabitHistoryMonth(datedHabit, logs, new Date(2025, 0, 15), new Date(2025, 0, 31), 0)
         .find((day) => day.dateStr === date),

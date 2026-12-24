@@ -299,7 +299,6 @@ describe('habit schemas', () => {
   })
 })
 
-
 describe('goal schemas', () => {
   describe('goalSchema', () => {
     it('parses a valid Goal', () => {
@@ -373,7 +372,6 @@ describe('goal schemas', () => {
     })
   })
 })
-
 
 describe('profile schema', () => {
   it.each([0, 1, 3])('preserves an active API key count of %i', (count) => {
@@ -503,7 +501,6 @@ describe('setNameRequestSchema', () => {
   })
 })
 
-
 describe('notification schemas', () => {
   it('keeps foreign-account release optional and accepts only a boolean opt-in', () => {
     const ordinary = { endpoint: 'https://push.example.com/browser', p256dh: 'device-key', auth: 'device-auth' }
@@ -533,7 +530,6 @@ describe('notification schemas', () => {
     expect(result.success).toBe(true)
   })
 })
-
 
 describe('gamification schemas', () => {
   describe('achievementSchema', () => {
@@ -573,7 +569,6 @@ describe('gamification schemas', () => {
     })
   })
 })
-
 
 describe('config schema', () => {
   it('parses a valid AppConfig', () => {
@@ -630,8 +625,6 @@ describe('config schema', () => {
     expect(DEFAULT_CONFIG.limits).not.toHaveProperty(legacyLimit)
   })
 })
-
-
 
 describe('auth schemas', () => {
   describe('userSchema', () => {
@@ -811,7 +804,6 @@ describe('auth schemas', () => {
     })
   })
 })
-
 
 describe('chat schemas', () => {
   describe('aiActionTypeSchema', () => {
@@ -1221,7 +1213,6 @@ describe('chat schemas', () => {
   })
 })
 
-
 describe('ai schemas', () => {
 
   it('parses pending-operation confirmation and execution payloads', () => {
@@ -1278,7 +1269,6 @@ describe('ai schemas', () => {
     expect(parsed.items?.[0]?.fields[0]).toMatchObject({ proposedValue, isEditable: true })
   })
 })
-
 
 describe('sync schemas', () => {
   describe('mutationTypeSchema', () => {
@@ -1545,7 +1535,6 @@ describe('sync schemas', () => {
   })
 })
 
-
 describe('subscription schemas', () => {
   describe('planPriceSchema', () => {
     it('parses valid plan price', () => {
@@ -1721,7 +1710,6 @@ describe('subscription schemas', () => {
   })
 })
 
-
 describe('referral schemas', () => {
   const stats = { referralCode: 'REF123', referralLink: 'https://app.useorbit.org/r/REF123', successfulReferrals: 8, pendingReferrals: 2, maxReferrals: 10, rewardType: 'discount', discountPercent: 23 }
 
@@ -1811,7 +1799,6 @@ describe('referral schemas', () => {
     })
   })
 })
-
 
 describe('api key schemas', () => {
   describe('apiKeySchema', () => {
@@ -1909,7 +1896,6 @@ describe('api key schemas', () => {
   })
 })
 
-
 describe('checklist template schema', () => {
   it('parses valid checklist template', () => {
     const result = checklistTemplateSchema.safeParse({
@@ -1947,7 +1933,6 @@ describe('checklist template schema', () => {
   })
 })
 
-
 describe('api error schema', () => {
   it('parses valid API error', () => {
     const result = apiErrorSchema.safeParse({ error: 'Not found' })
@@ -1964,7 +1949,6 @@ describe('api error schema', () => {
     expect(result.success).toBe(false)
   })
 })
-
 
 describe('barrel re-exports', () => {
   it('types/index re-exports all type modules', () => {
@@ -2022,13 +2006,4 @@ describe('barrel re-exports', () => {
     expect(barrel.QUERY_STALE_TIMES).toBeDefined()
   })
 
-  it('validation/index re-exports form schemas', () => {
-    const barrel = validationBarrel
-    expect(barrel.habitFormSchema).toBeDefined()
-    expect(barrel.goalFormSchema).toBeDefined()
-    expect(barrel.validateEndTime).toBeDefined()
-    expect(barrel.validateTime).toBeDefined()
-    expect(barrel.validateScheduledReminders).toBeDefined()
-    expect(barrel.validateHabitForm).toBeDefined()
-  })
 })

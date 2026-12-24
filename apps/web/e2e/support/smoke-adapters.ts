@@ -207,7 +207,9 @@ export async function expectCheckout(page: Page): Promise<void> {
 /** Sends one message to Orbit from the conversation and returns the conversation. */
 export async function askOrbit(page: Page, message: string): Promise<Locator> {
   await handleSmokePrompts(page)
-  await localizedRole(page, 'button', en.shell.astraButton.open, ptBR.shell.astraButton.open).filter({ visible: true }).first().click()
+  // WHY: the first steps hold an item with the same name as the button of Orbit, and the item only comes to the front. https://playwright.dev/docs/api/class-locator#locator-and
+  await localizedRole(page, 'button', en.shell.astraButton.open, ptBR.shell.astraButton.open)
+    .and(page.locator('button:not([role="listitem"] *, li *)')).filter({ visible: true }).first().click()
   const conversation = localizedRole(page, 'dialog', en.chat.title, ptBR.chat.title)
   await conversation.locator('[data-composer-input]').fill(message)
   await localizedRole(conversation, 'button', en.shell.composer.send, ptBR.shell.composer.send).click()

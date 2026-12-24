@@ -3,7 +3,7 @@ import { Animated } from 'react-native'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useTodayMotion } from '@/app/(tabs)/use-today-motion'
 import { enableTestFlags } from '@orbit/shared/test-support/flag-state'
-import { calendarSlideMotion, getOrbitPageTurns } from '@orbit/shared/utils'
+import { calendarSlideMotion } from '@orbit/shared/utils'
 import { useUIStore } from '@/stores/ui-store'
 
 const TestRenderer: typeof import('react-test-renderer') = require('react-test-renderer')
@@ -202,12 +202,10 @@ describe('useTodayMotion', () => {
     stopAnimation.mockRestore()
   })
 
-  it('slides the next day in from 12px on the horizontal axis with the calendar tokens, and turns the ring of Orbit once', async () => {
+  it('slides the next day in from 12px on the horizontal axis with the calendar tokens', async () => {
     enableTestFlags('orbit_guided_flows')
     const timing = vi.spyOn(Animated, 'timing')
-    const turns = getOrbitPageTurns()
     const motion = await renderMotion('2026-04-08')
-    expect(getOrbitPageTurns()).toBe(turns)
 
     await motion.update('2026-04-09')
 
@@ -215,7 +213,6 @@ describe('useTodayMotion', () => {
     expect(animatedValue(slide.translateX).value).toBe(calendarSlideMotion.distance)
     expect(animatedValue(motion.latest.dayAnimatedStyle.opacity).value).toBe(0)
     expect(timing).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ duration: calendarSlideMotion.duration, toValue: 0, useNativeDriver: true }))
-    expect(getOrbitPageTurns()).toBe(turns + 1)
 
     await motion.unmount()
     timing.mockRestore()

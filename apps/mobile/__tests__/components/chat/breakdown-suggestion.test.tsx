@@ -16,9 +16,6 @@ const TestRenderer = require('react-test-renderer')
 let isPending = false
 const bulkCreate = vi.fn<(request: BulkCreateRequest) => Promise<BulkCreateResponse>>()
 
-vi.mock('@/hooks/use-habits', () => ({
-  useBulkCreateHabits: () => ({ mutateAsync: bulkCreate, isPending }),
-}))
 
 vi.mock('@/hooks/use-bulk-create-habits', () => {
 

@@ -151,11 +151,6 @@ vi.mock("@/hooks/use-profile", () => ({
   }),
 }));
 
-vi.mock("@/hooks/use-habits", () => ({
-  useBulkCreateHabits: () => ({
-    mutateAsync: mocks.bulkMutateAsync,
-  }),
-}))
 
 vi.mock('@/hooks/use-bulk-create-habits', () => {
 

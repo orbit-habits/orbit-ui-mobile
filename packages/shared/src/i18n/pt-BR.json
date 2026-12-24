@@ -126,7 +126,6 @@
     "top": "Topo",
     "backToTop": "Voltar ao topo",
     "skipToContent": "Pular para o conteúdo principal",
-    "goHome": "Ir ao início",
     "cancel": "Cancelar",
     "notNow": "Agora não",
     "goBack": "Voltar",
@@ -146,12 +145,10 @@
     "close": "Fechar",
     "help": "Ajuda",
     "share": "Compartilhar",
-    "expandDescription": "Expandir descrição",
     "edit": "Editar",
     "create": "Criar",
     "search": "Buscar...",
     "error": "Ocorreu um erro",
-    "somethingWentWrong": "Algo deu errado",
     "retry": "Tentar novamente",
     "selected": "{n, plural, =0 {# selecionados} one {# selecionado} other {# selecionados}}",
     "selectAll": "Selecionar tudo",
@@ -164,9 +161,7 @@
     "all": "Todos",
     "select": "Selecionar",
     "previous": "Anterior",
-    "previousPage": "Página anterior",
     "next": "Próximo",
-    "nextPage": "Próxima página",
     "upgrade": "Fazer upgrade",
     "proBadge": "Pro",
     "locked": "Bloqueado",
@@ -174,7 +169,6 @@
     "selectDate": "Selecionar data",
     "selectedDate": "Data {date}",
     "selectTime": "Selecionar horário",
-    "selectedTime": "Horário selecionado: {time}",
     "hours": "Horas",
     "minutes": "Minutos",
     "amPm": "AM/PM",
@@ -490,14 +484,12 @@
     "signInWithGoogle": "Continuar com o Google",
     "signInWithApple": "Continuar com a Apple",
     "googleError": "Não foi possível entrar com o Google. Tente de novo.",
-    "callbackError": "Algo deu errado ao entrar. Tente de novo.",
     "sessionExpiring": "{minutes, plural, =0 {Sua sessão expira em # minutos. Salve o que estiver fazendo.} one {Sua sessão expira em # minuto. Salve o que estiver fazendo.} other {Sua sessão expira em # minutos. Salve o que estiver fazendo.}}",
     "sessionExpired": "Sua sessão expirou.",
     "sessionSignedOut": "Você saiu da conta. Entre para continuar de onde parou.",
     "sessionRefreshFailed": "Não consegui atualizar sua sessão. Tente novamente.",
     "refresh": "Atualizar",
     "login": "Entrar",
-    "codeDigit": "Dígito {n} de 6",
     "legalConsent": "Ao continuar, você concorda com os <terms>Termos</terms> e a <privacy>Política de privacidade</privacy>",
     "errors": {
       "invalidEmail": "Use um e-mail completo, como nome@exemplo.com",
@@ -595,9 +587,7 @@
       },
       "type": {
         "question": "É uma tarefa ou um hábito?",
-        "line": "O que se repete é hábito, o resto é tarefa.",
-        "taskHint": "Acontece uma vez, em um dia ou sem data",
-        "habitHint": "Ele se repete, e você acompanha a sequência"
+        "line": "O que se repete é hábito, o resto é tarefa."
       },
       "repeat": {
         "question": "Com que frequência?",
@@ -874,7 +864,6 @@
       "emojiSuggest": "Sugerir emoji",
       "emojiSuggesting": "Buscando emoji…",
       "aiSuggest": "Sugerir com IA",
-      "aiSuggesting": "Pensando…",
       "aiSuggestApplied": "Sugestão de IA aplicada",
       "aiSuggestError": "Não foi possível gerar uma sugestão. Tente novamente.",
       "aiSuggestEmpty": "Sem sugestão para este hábito. Preencha os detalhes por conta própria.",
@@ -947,20 +936,14 @@
       "dateInterpreting": "O Orbit está interpretando a data.",
       "datePhrase": "Quando você vai fazer?",
       "recurrenceRequiresHabit": "Para repetir, escolha Hábito.",
-      "datePhraseUnresolved": "Não consegui identificar a data. Escolha no calendário.",
-      "dateInvalid": "Essa data não existe. Escolha outra.",
       "dateBudgetReached": "Você chegou ao limite de IA do seu plano. Escolha a data no calendário.",
       "dateStale": "Escolha a data no calendário.",
       "suggestEmoji": "Sugerir um emoji com o Orbit",
       "suggestDate": "Sugerir uma data com o Orbit",
-      "acceptDate": "Usar data",
-      "dateProposed": "O Orbit sugeriu esta data.",
-      "dateConfirmationRequired": "Use a data sugerida ou escolha outra no calendário.",
       "noSchedule": "Sem data",
       "startDate": "Início",
       "description": "Descrição",
       "emoji": "Emoji",
-      "emojiDescription": "Escolha um emoji para esse hábito",
       "emojiOpenPicker": "Escolher emoji",
       "emojiPickerTitle": "Escolha um emoji",
       "emojiSearchPlaceholder": "Buscar emoji",
@@ -1051,7 +1034,6 @@
       "scheduledReminderTimePlaceholder": "HH:MM",
       "daysOnlyForDaily": "Dias específicos só valem para hábitos diários",
       "tags": "Tags",
-      "noTags": "Nenhuma tag ainda",
       "searchTags": "Buscar tags",
       "tagLimit": "Escolha até 5 tags",
       "habitType": "Tipo de hábito",
@@ -1117,8 +1099,6 @@
       "goalLimit": "Vincule até 10 metas a este hábito.",
       "saveUncertain": "Não foi possível confirmar as alterações. Tente novamente.",
       "waitingToSync": "Aguardando sincronização.",
-      "unsavedHabit": "As alterações neste hábito ainda não foram salvas.",
-      "unsavedTask": "As alterações nesta tarefa ainda não foram salvas.",
       "taskTitleTooLong": "Encurte o título da tarefa para até 200 caracteres.",
       "taskDescriptionTooLong": "Encurte a descrição da tarefa para até 10.000 caracteres.",
       "taskEmojiTooLong": "Encurte o emoji da tarefa para até 32 caracteres.",
@@ -1127,7 +1107,8 @@
       "addSubTask": "Adicionar subtarefa",
       "removeSubTask": "Remover subtarefa",
       "repeatInterval": "De quanto em quanto tempo?",
-      "reminderCustomUnit": "Em qual unidade?"
+      "reminderCustomUnit": "Em qual unidade?",
+      "noTags": "Nenhuma tag ainda"
     },
     "errors": {
       "alreadyLogged": "Este hábito já foi registrado nessa data",
@@ -1137,7 +1118,6 @@
     "detail": {
       "loggedAt": "{date}, registrado às {time}",
       "startedOn": "Início",
-      "viewDescription": "Ver descrição completa",
       "currentStreak": "Sequência atual",
       "longestStreak": "Maior sequência",
       "monthlyRate": "Últimos 30 dias",
@@ -1173,14 +1153,12 @@
       "linkedGoals": "Metas",
       "askAstra": "Analisar hábito",
       "schedule": "Frequência",
-      "noValue": "Não definido",
       "delete": "Apagar hábito",
       "proGate": "Pro",
       "slipAlert": "Avisar antes de um deslize",
       "slipAlertDescription": "Um aviso quando você começar a ter deslizes neste hábito.",
       "rescheduleAccept": "Usar plano",
       "rescheduleError": "Não consegui sugerir um plano.",
-      "updateError": "Não foi possível salvar esta alteração. Tente novamente.",
       "logError": "Não foi possível atualizar este registro. Tente novamente.",
       "logDateUnavailable": "Você não pode usar esta data. Escolha hoje ou um dia recente.",
       "logDateConfirmTitle": "Confira esta data",
@@ -1229,15 +1207,12 @@
       "retryError": "Não foi possível criar os hábitos restantes. Tente de novo.",
       "createError": "Não foi possível criar os hábitos. Edite a proposta e tente de novo.",
       "addHabit": "Adicionar hábito",
-      "createCount": "{n, plural, =0 {nenhum hábito} one {Criar # hábito} other {Criar # hábitos}}",
-      "createdSuccess": "{n, plural, =0 {nenhum hábito criado} one {# hábito criado} other {# hábitos criados}}",
       "createAsParent": "Agrupar como hábito principal",
       "groupingDenied": "Não foi possível agrupar os hábitos. Nada foi salvo. Desmarque a opção de agrupar para criar os hábitos separados.",
       "capacityDenied": "A proposta passa do limite de hábitos. Remova um hábito da proposta e tente de novo.",
       "removeHabit": "Remover {name}"
     },
     "clarification": {
-      "questionFallback": "Com que frequência?",
       "quickAction": {
         "daily": "Todo dia",
         "weekly": "Toda semana",
@@ -1247,7 +1222,8 @@
       "successCreated": "''{name}'' criado",
       "errorExpired": "Esta pergunta expirou. Pode perguntar de novo.",
       "errorAlreadyResolved": "Isso já foi resolvido. Pode perguntar de novo.",
-      "errorGeneric": "Algo deu errado. Tente de novo."
+      "errorGeneric": "Algo deu errado. Tente de novo.",
+      "questionFallback": "Com que frequência?"
     },
     "statusDot": {
       "done": "Feito",
@@ -1343,7 +1319,6 @@
       "clearEventSearch": "Limpar busca",
       "lastSynced": "Última sincronização {time}",
       "autoSync": "Manter sincronizado",
-      "disconnectedTitle": "Google Agenda desconectado",
       "disconnectedBody": "Reconecte para ver os eventos que você pode importar.",
       "noEventsToImport": "Nenhum evento do Google Agenda neste dia."
     },
@@ -1845,12 +1820,10 @@
     "empty": {
       "title": "Iniciar conversa"
     },
-    "attachImage": "Anexar imagem",
     "send": "Enviar mensagem",
     "imageError": "Só aceitamos imagens JPEG, PNG e WebP.",
     "imageSizeError": "A imagem precisa ter menos de 20 MB.",
     "imagePermissionError": "Permita o acesso às fotos para anexar imagens.",
-    "attachFile": "Anexar arquivo",
     "fileError": "Só aceitamos arquivos .csv, .json, .txt e .md.",
     "fileSizeError": "O arquivo precisa ter menos de 1 MB.",
     "fileReadError": "Não foi possível ler esse arquivo. Tente de novo.",
@@ -1937,7 +1910,6 @@
     "messagesUsedWeekly": "mensagens usadas nesta semana",
     "senderYou": "Você",
     "senderOrbit": "Orbit",
-    "unknownEntity": "Desconhecido",
     "habitList": {
       "title": "Hábitos de hoje",
       "allTitle": "Hábitos",
@@ -1964,9 +1936,7 @@
       "monthlyRate": "Taxa mensal",
       "empty": "Ainda não houve atividade neste período.",
       "noFigure": "Ainda sem dados",
-      "chartLabel": "Conclusão por dia",
-      "progressLink": "Ver no Progresso",
-      "habitLink": "Ver o hábito"
+      "chartLabel": "Conclusão por dia"
     },
     "insight": {
       "title": "Visão do período",
@@ -1994,8 +1964,7 @@
       "deadline": "Prazo {date}",
       "projected": "Previsão para {date} neste ritmo",
       "empty": "Nenhuma meta ainda. Crie uma a partir de um hábito ou peça aqui mesmo.",
-      "ring": "Progresso de {name}",
-      "progressLink": "Ver no Progresso"
+      "ring": "Progresso de {name}"
     },
     "daySummary": {
       "title": "Hoje",
@@ -3843,9 +3812,9 @@
     "orbitLine": {
       "usage": "Você usou {used} de {limit, plural, =0 {# mensagens de IA} one {# mensagem de IA} other {# mensagens de IA}}.",
       "loading": "Estou buscando os valores.",
-      "plansError": "Não consegui buscar os valores.",
       "billingError": "Não consegui carregar seu plano.",
-      "offline": "Estou sem conexão agora."
+      "offline": "Estou sem conexão agora.",
+      "plansError": "Não consegui buscar os valores."
     },
     "result": {
       "renews": "O Pro está ativo e renova em {date}.",

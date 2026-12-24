@@ -122,10 +122,6 @@ export function receiveTurnstileToken(state: TurnstileTokenState, token: string 
   return { ...state, token }
 }
 
-export function clearTurnstileToken(state: TurnstileTokenState): TurnstileTokenState {
-  return receiveTurnstileToken(state, null)
-}
-
 export function takeTurnstileToken(state: TurnstileTokenState, siteKey: string | undefined): TokenRequest {
   if (!siteKey) return { state, protection: {} }
   if (!state.token) return { state, protection: null }

@@ -317,10 +317,6 @@ export function clearHabitFormProposalSection(
   return { ...proposal, setup: false }
 }
 
-export function habitFeaturePlan(hasProAccess: boolean): 'pro' | 'free' {
-  return hasProAccess ? 'pro' : 'free'
-}
-
 export async function requestHabitFormProposal(
   action: HabitFormCommonProps<unknown, unknown, unknown>['onSuggestSetup'],
   atLimit: boolean,

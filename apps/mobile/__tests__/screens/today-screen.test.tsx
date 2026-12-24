@@ -178,17 +178,6 @@ vi.mock('react-i18next', async () => {
 })
 
 
-vi.mock('@/hooks/use-habits', () => ({
-  EMPTY_HABITS_BY_ID: new Map<string, NormalizedHabit>(),
-  useHabits: (filters: HabitsFilter) => {
-    mocks.habitFilters.push(filters)
-    return {
-      data: mocks.habitsFailed ? undefined : { habitsById: new Map([[loadedHabit().id, loadedHabit()]]), childrenByParent: new Map() },
-      isFetching: mocks.habitsFetching,
-      isError: mocks.habitsFailed,
-    }
-  },
-}))
 
 vi.mock('@/hooks/use-habit-queries', () => {
 

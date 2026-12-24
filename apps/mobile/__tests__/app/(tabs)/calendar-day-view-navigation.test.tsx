@@ -71,23 +71,6 @@ vi.mock('@/hooks/use-notifications', () => ({
 vi.mock('@/components/ui/sheet', async () => await import('@/__tests__/support/sheet-double'))
 vi.mock('@/components/calendar-sync/calendar-import-content', () => ({ CalendarImportContent: () => null }))
 
-vi.mock('@/hooks/use-habits', () => ({
-  useCalendarData: () => ({
-    dayMap: calendarDayMap,
-    isLoading: calendarIsLoading,
-    isFetching: false,
-    error: null,
-    refresh: vi.fn(),
-  }),
-  useCalendarRange: () => ({
-    dayMap: new Map(),
-    isLoading: false,
-    isFetching: false,
-    error: null,
-    refresh: vi.fn(),
-  }),
-  useLogHabit: () => ({ mutateAsync: mockLogHabit }),
-}))
 
 vi.mock('@/hooks/use-calendar-data', () => {
 
