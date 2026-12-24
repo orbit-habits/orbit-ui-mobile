@@ -19,7 +19,6 @@ import {
   Geist_600SemiBold,
 } from '@expo-google-fonts/geist'
 import {
-  GeistMono_400Regular,
   GeistMono_500Medium,
 } from '@expo-google-fonts/geist-mono'
 import {
@@ -137,7 +136,6 @@ function AuthInitializer({
     Geist_400Regular,
     Geist_500Medium,
     Geist_600SemiBold,
-    GeistMono_400Regular,
     GeistMono_500Medium,
     SpaceGrotesk_500Medium,
     SpaceGrotesk_600SemiBold,

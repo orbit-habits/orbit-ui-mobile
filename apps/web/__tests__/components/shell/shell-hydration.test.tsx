@@ -4,7 +4,6 @@ import { hydrateRoot, type Root } from 'react-dom/client'
 import { renderToString } from 'react-dom/server'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { DestinationShell } from '@/components/shell/destination-shell'
-import { RootNotificationHeader } from '@/components/navigation/root-notification-header'
 import { useSpeechToText } from '@/hooks/use-speech-to-text'
 
 vi.mock('next-intl', () => ({ useTranslations: () => (key: string) => key }))
@@ -21,7 +20,6 @@ function ShellHydrationProbe() {
 
   return (
     <DestinationShell onCreate={() => {}}>
-      <RootNotificationHeader />
       <h1>Today</h1>
       {speechSupported ? <button type="button">Voice</button> : null}
     </DestinationShell>
@@ -65,9 +63,8 @@ describe('app shell hydration', () => {
     document.body.append(container)
     const recoverableError = vi.fn()
 
-    const firstEntry = container.querySelector<HTMLButtonElement>('[data-astra-button]')!
-    expect(firstEntry).not.toBeNull()
-    expect(container.querySelector('[data-shell-fab-clip]')).toHaveClass('lg:hidden')
+    const firstEntry = container.querySelector<HTMLButtonElement>('[data-tab-items] button[aria-label="nav.createHabit"]')!
+    expect(firstEntry, 'the create button of the bar exists in server HTML').not.toBeNull()
     firstEntry.focus()
     const firstSidebarBell = container.querySelector('[data-shell-sidebar] button[aria-label="notifications.bell"]')
     const firstAstraRow = container.querySelector('[data-shell-astra-row]')
@@ -86,28 +83,18 @@ describe('app shell hydration', () => {
     expect(serverHtml).toContain('data-shell-tab-bar=""')
     const sidebar = container.querySelector('[data-shell-sidebar]')
     const tabBar = container.querySelector('[data-shell-tab-bar]')
-    if (width >= 1024) {
-      expect(sidebar).toHaveClass('lg:flex')
-      expect(tabBar).toHaveClass('lg:hidden')
-    } else {
-      expect(sidebar).toHaveClass('hidden')
-      expect(tabBar).not.toHaveClass('hidden')
-    }
+    expect(sidebar).toHaveClass('k-rail')
+    expect(tabBar).toHaveClass('lg:hidden')
     expect(container.querySelectorAll('h1')).toHaveLength(1)
     expect(container.querySelectorAll('[data-shell-pinned-slot]')).toHaveLength(0)
     expect(serverHtml).not.toContain('Voice')
     expect(recoverableError).not.toHaveBeenCalled()
     expect(container.querySelectorAll('[data-shell-sidebar]')).toHaveLength(1)
     expect(container.querySelectorAll('[data-shell-tab-bar]')).toHaveLength(1)
-    expect(container.querySelectorAll('[data-shell-astra-row]')).toHaveLength(width >= 1024 ? 1 : 0)
-    if (width >= 1024) expect(container.querySelector('[data-shell-astra-row]')).toBe(firstAstraRow)
-    expect(container.querySelectorAll('[data-root-notification-header]')).toHaveLength(width >= 1024 ? 0 : 1)
+    expect(container.querySelector('[data-shell-astra-row]')).toBe(firstAstraRow)
     expect(container.querySelector('[data-shell-sidebar] button[aria-label="notifications.bell"]')).toBe(firstSidebarBell)
-    expect(container.querySelectorAll('[data-astra-button]')).toHaveLength(width >= 1024 ? 0 : 1)
-    if (width < 1024) {
-      expect(container.querySelector('[data-astra-button]')).toBe(firstEntry)
-      expect(firstEntry).toHaveFocus()
-    }
+    expect(container.querySelector('[data-tab-items] button[aria-label="nav.createHabit"]')).toBe(firstEntry)
+    expect(firstEntry).toHaveFocus()
     expect(container.querySelector('textarea')).toBeNull()
     expect(within(container).getByRole('button', { name: 'Voice' })).toBeVisible()
   })

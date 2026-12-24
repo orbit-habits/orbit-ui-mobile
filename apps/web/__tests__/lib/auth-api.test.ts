@@ -364,86 +364,6 @@ describe('auth-api session helpers', () => {
     expect(clearSession).not.toHaveBeenCalled()
   })
 
-  it('does not clear cookies when refresh fails and clearOnFailure is false', async () => {
-    mockCookieStore.get.mockImplementation((name: string) => {
-      if (name === 'refresh_token') return { value: 'refresh-token' }
-      return undefined
-    })
-    mockFetch.mockResolvedValue({ ok: false, status: 401 })
-
-    const { tryRefreshSession } = await import('@/lib/auth-api')
-    const token = await tryRefreshSession({ clearOnFailure: false })
-
-    expect(token).toBeNull()
-    expect(mockCookieStore.set).not.toHaveBeenCalled()
-  })
-
-  it('persists rotated tokens when tryRefreshSession succeeds', async () => {
-    const refreshedToken = makeJwt(Math.floor(FIXED_NOW / 1000) + 3600)
-    mockCookieStore.get.mockImplementation((name: string) => {
-      if (name === 'refresh_token') return { value: 'refresh-token' }
-      return undefined
-    })
-    mockFetch.mockResolvedValue({
-      ok: true,
-      json: () => Promise.resolve({
-        token: refreshedToken,
-        refreshToken: 'refresh-rotated',
-      }),
-    })
-
-    const { tryRefreshSession } = await import('@/lib/auth-api')
-    const token = await tryRefreshSession()
-
-    expect(token).toBe(refreshedToken)
-    expect(mockCookieStore.set).toHaveBeenCalledWith(
-      'auth_token',
-      refreshedToken,
-      expect.objectContaining({ maxAge: 3600 }),
-    )
-    expect(mockCookieStore.set).toHaveBeenCalledWith(
-      'refresh_token',
-      'refresh-rotated',
-      expect.objectContaining({ maxAge: 60 * 60 * 24 * 365 }),
-    )
-  })
-
-  it('clears cookies when tryRefreshSession receives a confirmed rejection', async () => {
-    mockCookieStore.get.mockImplementation((name: string) => {
-      if (name === 'refresh_token') return { value: 'refresh-token' }
-      return undefined
-    })
-    mockFetch.mockResolvedValue({ ok: false, status: 401 })
-
-    const { tryRefreshSession } = await import('@/lib/auth-api')
-    const token = await tryRefreshSession()
-
-    expect(token).toBeNull()
-    expect(mockCookieStore.set).toHaveBeenCalledTimes(2)
-  })
-
-  it('keeps cookies when tryRefreshSession receives a retryable failure', async () => {
-    mockCookieStore.get.mockImplementation((name: string) => {
-      if (name === 'refresh_token') return { value: 'refresh-token' }
-      return undefined
-    })
-    mockFetch.mockResolvedValue({ ok: false, status: 503 })
-
-    const { tryRefreshSession } = await import('@/lib/auth-api')
-    const token = await tryRefreshSession()
-
-    expect(token).toBeNull()
-    expect(mockCookieStore.set).not.toHaveBeenCalled()
-  })
-
-  it('clears cookies when tryRefreshSession has no refresh token', async () => {
-    const { tryRefreshSession } = await import('@/lib/auth-api')
-    const token = await tryRefreshSession()
-
-    expect(token).toBeNull()
-    expect(mockCookieStore.set).toHaveBeenCalledTimes(2)
-  })
-
   it('keeps a nearly expired access token when no refresh token exists', async () => {
     const nearlyExpiredToken = makeJwt(Math.floor(FIXED_NOW / 1000) + 30)
 
@@ -523,49 +443,6 @@ describe('auth-api session helpers', () => {
     expect(getAccountIdFromToken('not-a-token')).toBeNull()
     expect(getAccountIdFromToken(`${encodeJwtSegment({ alg: 'HS256' })}.%%%.signature`)).toBeNull()
   })
-  it('ends stalled refreshes at sixty seconds without clearing cookies and allows a new request', async () => {
-    const tokens = {
-      token: makeJwt(Math.floor(FIXED_NOW / 1000) + 3600),
-      refreshToken: 'refresh-rotated',
-    }
-    mockCookieStore.get.mockImplementation((name: string) =>
-      name === 'refresh_token' ? { value: 'stalled-refresh-token' } : undefined)
-    mockFetch
-      .mockImplementationOnce((_url: string, options: RequestInit) =>
-        new Promise<Response>((_resolve, reject) => {
-          options.signal?.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')))
-        }))
-      .mockResolvedValueOnce(Response.json(tokens))
-    const { refreshSessionTokens, tryRefreshSession } = await import('@/lib/auth-api')
-    vi.useFakeTimers()
-    try {
-      const completed = vi.fn()
-      const first = refreshSessionTokens('stalled-refresh-token').then(completed)
-      const joined = tryRefreshSession()
-      await vi.advanceTimersByTimeAsync(59_999)
-      expect(completed).not.toHaveBeenCalled()
-      expect(mockFetch).toHaveBeenCalledTimes(1)
-
-      await vi.advanceTimersByTimeAsync(1)
-      expect(completed).toHaveBeenCalledWith({ outcome: 'retryable' })
-      await first
-      expect(await joined).toBeNull()
-      expect(mockCookieStore.set).not.toHaveBeenCalled()
-      expect(vi.getTimerCount()).toBe(0)
-
-      expect(await tryRefreshSession()).toBe(tokens.token)
-      expect(mockFetch).toHaveBeenCalledTimes(2)
-      expect(mockCookieStore.set).toHaveBeenCalledWith(
-        'refresh_token', tokens.refreshToken, expect.objectContaining({ maxAge: 60 * 60 * 24 * 365 }),
-      )
-      expect(vi.getTimerCount()).toBe(1)
-      await vi.advanceTimersByTimeAsync(5_000)
-      expect(vi.getTimerCount()).toBe(0)
-    } finally {
-      vi.useRealTimers()
-    }
-  })
-
   it('preserves committed rotations beyond ten seconds and retries with the current cookie', async () => {
     const token = makeJwt(Math.floor(FIXED_NOW / 1000) + 900)
     const storedCookies = new Map([

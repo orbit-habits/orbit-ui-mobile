@@ -42,10 +42,11 @@ describe('the update notice inside an overlay', () => {
     expect(dialog.querySelector(MASCOT)).toBeNull()
   })
 
-  it('keeps Orbit at 48 in the shell notice outside any overlay', async () => {
+  it('draws no flat Orbit in the shell notice either, so only one Orbit plays', async () => {
     useVersionGateStore.getState().markUpgradeRequired('1.5.0')
     render(<UpdateAvailableBanner />)
     await act(async () => {})
-    expect(screen.getByRole('status').querySelector(MASCOT)).toHaveAttribute('width', '48')
+    expect(screen.getByRole('status')).toHaveTextContent('forceUpdate.banner')
+    expect(screen.getByRole('status').querySelector(MASCOT)).toBeNull()
   })
 })

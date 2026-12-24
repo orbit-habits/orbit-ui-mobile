@@ -3,7 +3,6 @@ import { StyleSheet, type StyleProp, type TextStyle, type ViewStyle } from 'reac
 import { afterEach, beforeAll, describe, expect, it } from 'vitest'
 import type { DayCellWords } from '@orbit/shared/contracts/dates'
 import { DayCell } from '@/components/dates/day-cell'
-import { DayCircleSkeleton } from '@/components/dates/day-column-content'
 import { MonthGrid } from '@/components/dates/month-grid'
 import { getPrefersReducedMotion } from '@/lib/motion'
 import { __setBoundingClientRect, __setWindowDimensions } from '../../test-mocks/react-native'
@@ -131,13 +130,10 @@ describe('DayCell at large text', () => {
     expect(new Set(firstFrame)).toEqual(new Set([68]))
   })
 
-  it('gives the moving selection ring and the loading cell the size of the circle', () => {
+  it('gives the moving selection ring the size of the circle', () => {
     setFontScale(2)
     const selected = renderGrid(<DayCell day={12} selected words={words} />, 101, 0)
     const ring = hosts(selected, (node) => node.props.testID === 'selection-motion-indicator')[0]!
     expect(styleOf(ring)).toMatchObject({ width: 68, height: 68 })
-    const loading = renderGrid(<DayCircleSkeleton />, 101)
-    const shape = hosts(loading, (node) => node.props.testID === 'skeleton-grid-shape')[0]!
-    expect(styleOf(shape)).toMatchObject({ width: 68, height: 68 })
   })
 })

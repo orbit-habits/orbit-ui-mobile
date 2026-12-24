@@ -334,7 +334,7 @@ export function checkTodayAllDoneOrDefer(
   if (loggedDate && loggedDate !== today) return false
   if (hadPendingListRefetch || countHabitListWrites(queryClient) > 1 || queryClient.isFetching({ queryKey: habitKeys.lists() }) > 0) return true
   const items = getTodayHabitList(queryClient, today)
-  if (!items) return true
+  if (!items) return getPartialTodayHabitList(queryClient, today) !== undefined
   const normalized = normalizeHabits(items)
   check(normalized, buildChildrenIndex(normalized), today)
   return false

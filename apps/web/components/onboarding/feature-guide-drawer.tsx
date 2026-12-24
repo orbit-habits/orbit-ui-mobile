@@ -1,11 +1,13 @@
 'use client'
 
-import { SPACING } from '@orbit/shared/theme'
 
 
 import { useState } from 'react'
 import { useTranslations } from 'next-intl'
-import { Sheet } from '@/components/ui/sheet'
+import { PROFILE_SCENES } from '@orbit/shared/utils/profile-scenes'
+import { PageScreen } from '@/components/kit/screens'
+import { TopBar } from '@/components/kit/top-bar'
+import { Caption, SectionHeading } from '@/components/kit/words'
 import { getWidgetCopy, type WidgetCopy } from '@orbit/shared/utils/advanced-settings'
 
 type SectionKey =
@@ -20,11 +22,11 @@ type SectionKey =
 
 const tabs: { key: SectionKey; labelKey: string }[] = [
   { key: 'habits', labelKey: 'onboarding.featureGuide.habits' },
+  { key: 'calendar', labelKey: 'onboarding.featureGuide.calendar' },
   { key: 'astra', labelKey: 'onboarding.featureGuide.astra' },
   { key: 'connect', labelKey: 'onboarding.featureGuide.connect' },
-  { key: 'progress', labelKey: 'onboarding.featureGuide.progress' },
-  { key: 'calendar', labelKey: 'onboarding.featureGuide.calendar' },
   { key: 'rewards', labelKey: 'onboarding.featureGuide.rewards' },
+  { key: 'progress', labelKey: 'onboarding.featureGuide.progress' },
   { key: 'reminders', labelKey: 'onboarding.featureGuide.reminders' },
   { key: 'widget', labelKey: 'onboarding.featureGuide.widget' },
 ]
@@ -116,72 +118,32 @@ interface FeatureGuideDrawerProps {
 
 export function FeatureGuideDrawer({ open, onOpenChange }: Readonly<FeatureGuideDrawerProps>) {
   const t = useTranslations()
-  const [activeSection, setActiveSection] = useState<SectionKey>('habits')
-
-  const items = activeSection === 'widget' ? buildWidgetItems(getWidgetCopy('web')) : sectionItems[activeSection]
-
+  const [active, setActive] = useState<SectionKey | null>(null)
+  if (!open) return null
+  const close = () => { setActive(null); onOpenChange(false) }
+  const back = active ? () => setActive(null) : close
+  const tab = tabs.find((entry) => entry.key === active)
+  const items = active === null ? [] : active === 'widget' ? buildWidgetItems(getWidgetCopy('web')) : sectionItems[active]
   return (
-    open ? (<Sheet open onClose={() => (onOpenChange)(false)} title={t('onboarding.featureGuide.question')}>
-      <div>
-        <div
-          role="tablist"
-          className="flex"
-          style={{
-            gap: 8,
-            paddingBlock: SPACING.s8,
-            overflowX: 'auto',
-          }}
-        >
-          {tabs.map((tab) => {
-            const isActive = activeSection === tab.key
-            return (
-              <button
-                key={tab.key}
-                type="button"
-                role="tab"
-                aria-selected={isActive}
-                className={isActive ? 'chip chip-active' : 'chip'}
-                onClick={() => setActiveSection(tab.key)}
-              >
-                {t(tab.labelKey)}
-              </button>
-            )
-          })}
-        </div>
-
-        <div className="flex flex-col gap-4" style={{ paddingTop: SPACING.s16 }}>
+    <PageScreen
+      top={<TopBar onBack={back} backLabel={t('common.back')} />}
+      title={tab ? `${t('about.featureGuide')}|${t(tab.labelKey)}` : t('onboarding.featureGuide.question')}
+      scene={PROFILE_SCENES.page}
+    >
+      {tab ? (
+        <div className="flex min-w-0 flex-col gap-6 pb-6">
           {items.map((item) => (
-            <div
-              key={item.titleKey}
-              className="flex flex-col"
-              style={{
-                gap: 4,
-              }}
-            >
-              <h3
-                style={{
-                  fontFamily: 'var(--font-sans)',
-                  fontSize: 16,
-                  fontWeight: 500,
-                  color: 'var(--fg-1)',
-                }}
-              >
-                {t(item.titleKey)}
-              </h3>
-              <p
-                style={{
-                  fontFamily: 'var(--font-sans)',
-                  fontSize: 14,
-                  color: 'var(--fg-3)',
-                  lineHeight: 1.55,
-                }}
-              >
-                {t(item.descKey)}
-              </p>
-            </div>
+            <section key={item.titleKey} className="flex flex-col gap-1">
+              <SectionHeading>{t(item.titleKey)}</SectionHeading>
+              <Caption>{t(item.descKey)}</Caption>
+            </section>
           ))}
         </div>
-      </div>
-    </Sheet>) : null
+      ) : (
+        <div className="k-list min-w-0">
+          {tabs.map((entry) => <div key={entry.key} className="k-cell-line"><button type="button" data-scene="cell" className="k-cell k-lead1" onClick={() => setActive(entry.key)}><span className="k-txt"><b>{t(entry.labelKey)}</b></span></button></div>)}
+        </div>
+      )}
+    </PageScreen>
   )
 }

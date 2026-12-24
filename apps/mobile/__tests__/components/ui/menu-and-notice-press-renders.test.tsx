@@ -11,7 +11,6 @@ import { PendingOperationCard } from '@/components/chat/pending-operation-card'
 import { CommandGroups } from '@/components/command/command-groups'
 import { HabitListEmptyState } from '@/components/habit-list/empty-state'
 import { ReminderPermissionNotice } from '@/components/habits/habit-form-fields/reminder-permission-notice'
-import { HabitLogButton } from '@/components/habits/habit-log-button'
 import { NotificationInbox } from '@/components/navigation/notification-inbox'
 import { SearchResult } from '@/components/search/search-results'
 import { PushNotificationsProvider } from '@/hooks/use-push-notifications'
@@ -38,11 +37,10 @@ const controls: Control[] = [
   { name: 'search result row', element: <SearchResult habit={createMockHabit({ title: 'Read' })} query="Read" onOpen={vi.fn()} />, find: (tree) => buttons(tree).find((node) => node.props.testID === 'search-result-row') },
   { name: 'command row', element: <CommandGroups query="" onSelect={vi.fn()} />, find: (tree) => buttons(tree)[0] },
   { name: 'notification options', element: <NotificationInbox />, find: labelled('notifications.options') },
-  { name: 'calendar options', element: <CalendarOptions tokens={tokens} />, find: labelled('calendar.options') },
+  { name: 'calendar options', element: <CalendarOptions onPickMonth={() => {}} />, find: labelled('calendar.options') },
   { name: 'pending operation item removal', element: <PendingOperationCard pendingOperation={makeEveningRoutinePreview('en')} onConfirmExecute={vi.fn()} onPrepareStepUp={vi.fn()} onVerifyStepUp={vi.fn()} onRevise={vi.fn()} />, find: labelled('chat.operation.remove') },
-  { name: 'empty state link', element: <HabitListEmptyState variant="secondary" title="Empty" description="" actionLabel={en.common.all} onAction={vi.fn()} />, find: labelled(en.common.all) },
+  { name: 'empty state action', element: <HabitListEmptyState variant="secondary" title="Empty" description="" actionLabel={en.common.all} onAction={vi.fn()} />, find: (tree) => buttons(tree).find((node) => node.findAll((child) => child.props.children === en.common.all).length > 0) },
   { name: 'reminder permission notice', element: <ReminderPermissionNotice visible tokens={tokens} onPress={vi.fn()} />, find: (tree) => buttons(tree)[0] },
-  { name: 'habit log button', element: <HabitLogButton label="Log Read" logged={false} onPress={vi.fn()} />, find: labelled('Log Read') },
 ]
 
 function Providers({ children }: Readonly<{ children: ReactNode }>) {

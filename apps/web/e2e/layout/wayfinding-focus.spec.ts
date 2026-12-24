@@ -193,7 +193,8 @@ for (const width of [600, 1352]) {
         await inspectConversation(page, width)
         await page.goto('/wrapped')
         await page.getByRole('button', { name: ptBR.wrapped.start, exact: true }).click()
-        await page.getByTestId('wrapped-pager').getByRole('button', { name: ptBR.wrapped.next, exact: true }).click()
+        await page.getByRole('button', { name: ptBR.wrapped.next, exact: true }).focus()
+        await page.keyboard.press('Enter')
         for (const forcedColors of ['none', 'active'] as const) {
           await page.emulateMedia({ forcedColors })
           await page.keyboard.press('Shift')

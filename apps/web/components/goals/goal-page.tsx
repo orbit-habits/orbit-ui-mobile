@@ -1,0 +1,189 @@
+'use client'
+
+import { useState, type CSSProperties, type ReactNode } from 'react'
+import { useLocale, useTranslations } from 'next-intl'
+import type { MenuItem } from '@orbit/shared/contracts/overlay'
+import { afterToastNavigation } from '@orbit/shared/hooks'
+import { prepareChatRequest } from '@orbit/shared/stores'
+import type { Goal, GoalDetailWithMetrics, GoalMetrics } from '@orbit/shared/types/goal'
+import { formatGoalMetricsDate, formatLocaleDate, getFriendlyErrorMessage, GOAL_HISTORY_PREVIEW, goalClimb, goalFigures, goalHabitWords, goalHistoryRows, goalPaceKey, isMissingResourceError } from '@orbit/shared/utils'
+import { useDeclarePageComposerSlot } from '@/stores/page-composer-slot'
+import { BigTitle } from '@/components/kit/big-title'
+import { Fact, Facts } from '@/components/kit/facts'
+import { PageSkeleton } from '@/components/kit/page-skeleton'
+import { Paper } from '@/components/kit/paper'
+import { MomentScreen, PageScreen } from '@/components/kit/screens'
+import { TopBar } from '@/components/kit/top-bar'
+import { Caption, Lead, SectionHeading } from '@/components/kit/words'
+import { pageParts, useWide } from '@/components/progress/split'
+import { ConfirmSheet } from '@/components/ui/confirm-sheet'
+import { IconButton } from '@/components/ui/icon-button'
+import { MoreVertical } from '@/components/ui/icons'
+import { ListRow } from '@/components/ui/list-row'
+import { PillButton } from '@/components/ui/pill-button'
+import { SettingsGroup } from '@/components/ui/settings-group'
+import * as Menu from '@/components/ui/dropdown-menu'
+import { FlowScreen } from '@/components/ui/flow-screen'
+import { useAppToast } from '@/hooks/use-app-toast'
+import { useDeleteGoal, useGoalDetail, useGoals } from '@/hooks/use-goals'
+import { useAccountScopedState } from '@/hooks/use-session-reset'
+import { useUndoToast } from '@/hooks/use-undo-toast'
+import { useChatStore } from '@/stores/chat-store'
+import { useUIStore } from '@/stores/ui-store'
+import { RetryWay } from '@/components/kit/ways'
+import { GuidedGoalEditFlow } from './guided/guided-goal-edit-flow'
+import { GoalProgressSentence } from './goal-progress-sentence'
+import { useGoalStatusActions } from './use-goal-status-actions'
+
+function Steps({ goal }: Readonly<{ goal: Goal }>) {
+  const t = useTranslations()
+  const { count, on } = goalClimb(goal)
+  return (
+    <div className="k-climb" style={{ '--n': count } as CSSProperties} role="img" aria-label={`${t('goals.progressPercentage', { pct: Math.round(goal.progressPercentage) })}. ${t('goals.progressOf', { current: goal.currentValue, target: goal.targetValue, unit: goal.unit })}`}>
+      {Array.from({ length: count }, (_, index) => <i key={index} data-scene="step" className={index < on ? 'k-on' : undefined} style={{ '--k': index + 1 } as CSSProperties} />)}
+    </div>
+  )
+}
+
+function Rows({ goal, metrics, onEdit }: Readonly<{ goal: Goal; metrics?: GoalMetrics; onEdit: () => void }>) {
+  const t = useTranslations()
+  const locale = useLocale()
+  return (
+    <>
+      <SettingsGroup>
+        {metrics?.projectedCompletionDate ? <ListRow placement="column" textMode="label" readOnly title={t('goals.metrics.projectedCompletion')} value={formatGoalMetricsDate(metrics.projectedCompletionDate, locale)} /> : null}
+        <ListRow placement="column" textMode="label" title={t('goals.form.deadline')} value={goal.deadline ? formatLocaleDate(goal.deadline, locale, { month: 'long', day: 'numeric' }) : t('goals.metrics.noDeadline')} onClick={onEdit} />
+        {goal.linkedHabits.map((habit) => <ListRow key={habit.id} placement="column" textMode="personal" title={habit.title} {...goalHabitWords(habit.id, metrics, (key, values) => t(key, values), locale)} href={`/habits/${habit.id}`} />)}
+      </SettingsGroup>
+      {goal.linkedHabits.length === 0 ? <Caption>{t('goals.noLinkedHabits')}</Caption> : null}
+    </>
+  )
+}
+
+function History({ goal }: Readonly<{ goal: GoalDetailWithMetrics['goal'] }>) {
+  const t = useTranslations()
+  const locale = useLocale()
+  const [all, setAll] = useState(false)
+  const rows = goalHistoryRows(goal, locale)
+  if (rows.length === 0) return null
+  return (
+    <>
+      <SectionHeading>{t('goals.progressHistory')}</SectionHeading>
+      <SettingsGroup>
+        {rows.slice(0, all ? undefined : GOAL_HISTORY_PREVIEW).map((row) => <ListRow key={row.id} placement="column" textMode="personal" readOnly title={row.title} description={row.description} value={row.value} />)}
+        {rows.length > GOAL_HISTORY_PREVIEW ? <ListRow placement="column" textMode="label" chevron={false} title={all ? t('common.seeLess') : t('common.seeMore')} value={all ? undefined : String(rows.length)} onClick={() => setAll(!all)} /> : null}
+      </SettingsGroup>
+    </>
+  )
+}
+
+function goalMenuItems(goal: Goal, t: (key: string) => string): MenuItem[] {
+  return [
+    { id: 'edit', label: t('goals.detail.edit'), icon: 'pencil' },
+    goal.status === 'Active' ? { id: 'complete', label: t('goals.detail.markCompleted'), icon: 'flag' } : { id: 'reactivate', label: t('goals.detail.reactivate'), icon: 'refresh' },
+    ...(goal.status === 'Active' ? [{ id: 'abandon', label: t('goals.detail.markAbandoned'), icon: 'archive' }] : []),
+    { id: 'review', label: t('goals.detail.askAstraEyebrow'), icon: 'astra' },
+    { id: 'delete', label: t('goals.detail.delete'), icon: 'trash', destructive: true },
+  ]
+}
+
+function GoalMenu({ goal, actions, run, children }: Readonly<{ goal: Goal; actions: ReturnType<typeof useGoalStatusActions>; run: Readonly<{ edit: () => void; review: () => void; remove: () => void }>; children: ReactNode }>) {
+  const t = useTranslations()
+  const [open, setOpen] = useState(false)
+  const choose = (id: string) => {
+    setOpen(false)
+    if (id === 'edit') run.edit()
+    else if (id === 'review') run.review()
+    else if (id === 'delete') run.remove()
+    else if (id === 'complete') void actions.markCompleted()
+    else if (id === 'abandon') void actions.markAbandoned()
+    else if (id === 'reactivate') void actions.reactivate()
+  }
+  return (
+    <Menu.Root open={open} onOpenChange={setOpen}>
+      <Menu.Trigger asChild>{children}</Menu.Trigger>
+      <Menu.Content title={goal.title} titleMode="typed" items={goalMenuItems(goal, t)} onSelect={choose} />
+    </Menu.Root>
+  )
+}
+
+function Reached({ actions, onLater, onBack }: Readonly<{ actions: ReturnType<typeof useGoalStatusActions>; onLater: () => void; onBack: () => void }>) {
+  const t = useTranslations()
+  return (
+    <Paper tone="moment" className="flex min-h-0 flex-1 flex-col">
+      <MomentScreen top={<TopBar onBack={onBack} backLabel={t('common.back')} />} paper="moment" max={44} scene={{ act: 'cup', options: { target: 'sky' } }} title={t('progressScreen.goals.targetReached')} line={t('goals.detail.completeWhy')} ways={<><PillButton loading={actions.isUpdatingStatus} onClick={() => void actions.markCompleted()}>{t('progressScreen.goals.finish')}</PillButton><PillButton variant="ghost" onClick={onLater}>{t('common.notNow')}</PillButton></>} />
+    </Paper>
+  )
+}
+
+function GoalLoadError({ top, error, onBack, onRetry }: Readonly<{ top: ReactNode; error: unknown; onBack: () => void; onRetry: () => void }>) {
+  const t = useTranslations()
+  useDeclarePageComposerSlot('none')
+  if (isMissingResourceError(error)) return <MomentScreen top={top} scene={{ act: 'search', options: { target: 'sky', size: 1.4 } }} title={t('progressScreen.goalGoneTitle')} line={t('progressScreen.goalGoneLine')} ways={<PillButton onClick={onBack}>{t('progressScreen.goalGoneAction')}</PillButton>} />
+  return <MomentScreen top={top} scene={{ act: 'chain', options: { target: 'sky', state: 'cut' } }} title={t('progressSun.errorTitle')} line={t('progressScreen.error')} ways={<RetryWay label={t('progressScreen.retry')} onRetry={onRetry} />} />
+}
+
+/** One goal as a page: its steps, its figures, its linked habits and the actions of its menu. */
+export function GoalPage({ goalId, onBack }: Readonly<{ goalId: string; onBack: () => void }>) {
+  const t = useTranslations()
+  const locale = useLocale()
+  const wide = useWide()
+  const { showError } = useAppToast()
+  const { data: goalsData } = useGoals()
+  const detail = useGoalDetail(goalId)
+  const goal = detail.data?.goal ?? goalsData?.goalsById.get(goalId) ?? null
+  const metrics = detail.data?.metrics
+  const [mode, setMode] = useAccountScopedState<'page' | 'add' | 'edit'>('page')
+  const [deleting, setDeleting] = useAccountScopedState(false)
+  const [later, setLater] = useState(false)
+  const actions = useGoalStatusActions({ goalId, goalName: goal?.title, goalCount: goal?.targetValue, goalUnit: goal?.unit, refetchDetail: detail.refetch })
+  const showUndoToast = useUndoToast()
+  const deleteGoal = useDeleteGoal({
+    onDeleted: (undo) => {
+      afterToastNavigation(() => showUndoToast(t('undo.goalDeleted'), undo))
+      onBack()
+    },
+  })
+  const back = <TopBar onBack={onBack} backLabel={t('progressScreen.back')} />
+  if (detail.isError && !goal) return <GoalLoadError top={back} error={detail.error} onBack={onBack} onRetry={() => void detail.refetch()} />
+  if (!goal) return <PageSkeleton shape="habit" label={t('progressScreen.loading')} />
+  if (mode === 'edit') return <GuidedGoalEditFlow goal={goal} onClose={() => setMode('page')} />
+  if (mode === 'add') return <FlowScreen label={t('goals.updateProgress')} onDismiss={() => setMode('page')}><GoalProgressSentence goal={goal} refetch={detail.refetch} onClose={() => setMode('page')} /></FlowScreen>
+  if (goal.status === 'Active' && goal.progressPercentage >= 100 && !later) return <Reached actions={actions} onLater={() => setLater(true)} onBack={onBack} />
+  const openAstra = () => {
+    const request = { id: `goal-detail:${goal.id}`, label: t('nav.astra'), prompt: t('goals.detail.askAstraSeedDefault', { title: goal.title }) }
+    prepareChatRequest(useChatStore.getState(), request)
+    useUIStore.getState().setAstraConversationOpen(true)
+  }
+  const confirmDelete = async () => {
+    setDeleting(false)
+    try { await deleteGoal.mutateAsync(goalId) } catch (error: unknown) { showError(getFriendlyErrorMessage(error, t, 'goals.errors.delete', 'goal')) }
+  }
+  const { lead, speed } = goalFigures(goal, metrics, (key, values) => t(key, values), locale)
+  const main = (
+    <>
+      <div className="k-s44" />
+      <Steps goal={goal} />
+      <div className="k-s28" />
+      <div style={{ containerType: 'inline-size' }}>
+        <BigTitle level={2}>{`${goal.title}|${t('goals.progressOf', { current: goal.currentValue, target: goal.targetValue, unit: goal.unit })}`}</BigTitle>
+      </div>
+      <div className="k-s8" />
+      <Lead>{lead}</Lead>
+      {goal.status === 'Active' && !goal.isProgressDerived ? <div className="pt-3"><PillButton onClick={() => setMode('add')}>{t('goals.updateProgress')}</PillButton></div> : null}
+      {goal.isProgressDerived ? <Caption>{t(goal.type === 'Streak' ? 'goals.detail.derivedStreak' : 'goals.detail.derivedHabits', { count: goal.linkedHabits.length })}</Caption> : null}
+    </>
+  )
+  const rest = (
+    <>
+      <div className="k-s28" />
+      <Facts><Fact value={`${Math.round(goal.progressPercentage)}%`} label={t(goalPaceKey(metrics))} /><Fact value={speed} label={t('goals.metrics.velocity')} /></Facts>
+      <div className="k-s28" />
+      <Rows goal={goal} metrics={metrics} onEdit={() => setMode('edit')} />
+      {detail.data ? <History goal={detail.data.goal} /> : null}
+      <ConfirmSheet open={deleting} destructive title={t('progressSun.deleteGoalTitle')} message={t('goals.detail.deleteNamed', { title: goal.title })} confirmLabel={t('goals.detail.delete')} onCancel={() => setDeleting(false)} onConfirm={() => void confirmDelete()} />
+    </>
+  )
+  const top = <TopBar onBack={onBack} backLabel={t('progressScreen.back')} tools={<GoalMenu goal={goal} actions={actions} run={{ edit: () => setMode('edit'), review: openAstra, remove: () => setDeleting(true) }}><IconButton label={t('habits.actions.more')}><MoreVertical size={20} strokeWidth={2} aria-hidden="true" /></IconButton></GoalMenu>} />
+  return <PageScreen top={top} talk scene={{ act: 'stairs', options: { target: 'step', now: Math.max(0, goalClimb(goal).on - 1) } }} {...pageParts(wide, main, rest)} />
+}

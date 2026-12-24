@@ -113,7 +113,7 @@ describe('MarketingConsentPrompt', () => {
 
   it('renders nothing when no consent prompt is armed', () => {
     renderPrompt()
-    expect(screen.queryByTestId('sheet')).toBeNull()
+    expect(screen.queryByRole('dialog')).toBeNull()
   })
 
   it('does not render when a different kind is armed', async () => {
@@ -123,28 +123,26 @@ describe('MarketingConsentPrompt', () => {
       await Promise.resolve()
     })
     await settle()
-    expect(screen.queryByTestId('sheet')).toBeNull()
+    expect(screen.queryByRole('dialog')).toBeNull()
   })
 
-  it('pins Accept and Decline in the sheet footer, never in the scrolling body', async () => {
+  it('offers its actions in order inside the moment', async () => {
     renderPrompt()
     await armConsent()
     await settle()
 
-    expect(sheetSlotButtons('sheet-actions')).toEqual(['marketingConsent.prompt.accept', 'marketingConsent.prompt.decline'])
-    expectStackedSheetActions()
-    expect(sheetActionsUseActionPair()).toBe(true)
-    expect(sheetSlotButtons('sheet-body')).toEqual([])
+    const moment = document.querySelector('[data-prompt-moment]')!
+    const expected = ['marketingConsent.prompt.accept', 'marketingConsent.prompt.decline']
+    const found = Array.from(moment.querySelectorAll('button')).map((button) => button.textContent).filter((name) => expected.includes(name))
+    expect(found).toEqual(expected)
   })
 
-  it('shows Orbit in Parado, the title and the sentence, centred, above the actions', async () => {
+  it('names the moment by its title and shows the title and the sentence', async () => {
     renderPrompt()
     await armConsent()
     await settle()
 
-    const prompt = document.querySelector('[data-prompt-sheet]')!
-    expect(prompt).toHaveAttribute('data-orbit-state', 'parado')
-    expect(prompt.querySelector('svg[data-asset="orbit-mascot"]')).toHaveAttribute('aria-hidden', 'true')
+    const prompt = screen.getByRole('dialog', { name: 'marketingConsent.prompt.title' })
     expect(prompt).toHaveTextContent('marketingConsent.prompt.title')
     expect(prompt).toHaveTextContent('marketingConsent.prompt.body')
   })
@@ -160,11 +158,11 @@ describe('MarketingConsentPrompt', () => {
   it('shows after the settle delay and records markEngagementPrompted', async () => {
     renderPrompt()
     await armConsent()
-    expect(screen.queryByTestId('sheet')).toBeNull()
+    expect(screen.queryByRole('dialog')).toBeNull()
 
     await settle()
 
-    expect(screen.getByTestId('sheet')).toBeInTheDocument()
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
     expect(useReferralPromptStore.getState().promptedMilestoneKeys).toContain(
       MARKETING_CONSENT_MILESTONE_KEY,
     )
@@ -179,7 +177,7 @@ describe('MarketingConsentPrompt', () => {
       await vi.advanceTimersByTimeAsync(1000)
     })
 
-    expect(screen.queryByTestId('sheet')).toBeNull()
+    expect(screen.queryByRole('dialog')).toBeNull()
   })
 
   it('waits for an open sheet before offering consent', async () => {
@@ -189,12 +187,12 @@ describe('MarketingConsentPrompt', () => {
     expect(useUIStore.getState().openOverlayIds).toContain('already-open')
     expect(useReferralPromptStore.getState().promptedMilestoneKeys).not.toContain(MARKETING_CONSENT_MILESTONE_KEY)
     await settle()
-    expect(screen.queryByTestId('sheet')).toBeNull()
+    expect(screen.queryByRole('dialog')).toBeNull()
     expect(useReferralPromptStore.getState().promptedMilestoneKeys).not.toContain(MARKETING_CONSENT_MILESTONE_KEY)
 
     await act(async () => useUIStore.getState().unregisterOpenOverlay('already-open'))
     await settle()
-    expect(screen.getByTestId('sheet')).toBeInTheDocument()
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
   })
 
   it('opts in and optimistically patches the profile on accept', async () => {
@@ -209,7 +207,7 @@ describe('MarketingConsentPrompt', () => {
 
     expect(updateMarketingConsent).toHaveBeenCalledWith({ enabled: true })
     expect(patchProfile).toHaveBeenCalledWith({ marketingEmailConsent: true })
-    expect(screen.queryByTestId('sheet')).toBeNull()
+    expect(screen.queryByRole('dialog')).toBeNull()
   })
 
   it('opts out and optimistically patches the profile on decline', async () => {
@@ -224,7 +222,7 @@ describe('MarketingConsentPrompt', () => {
 
     expect(updateMarketingConsent).toHaveBeenCalledWith({ enabled: false })
     expect(patchProfile).toHaveBeenCalledWith({ marketingEmailConsent: false })
-    expect(screen.queryByTestId('sheet')).toBeNull()
+    expect(screen.queryByRole('dialog')).toBeNull()
   })
 
   it('does not roll back or invalidate the next account after an old consent failure', async () => {
@@ -251,11 +249,11 @@ describe('MarketingConsentPrompt', () => {
     renderPrompt()
     await armConsent()
     await settle()
-    expect(screen.getByTestId('sheet')).toBeInTheDocument()
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
 
     await replaceAccountWith('user-2')
 
-    expect(screen.queryByTestId('sheet')).toBeNull()
+    expect(screen.queryByRole('dialog')).toBeNull()
   })
 
   it('does not open under the next account from a timer the previous one armed', async () => {
@@ -268,6 +266,6 @@ describe('MarketingConsentPrompt', () => {
     await replaceAccountWith('user-2')
     await settle()
 
-    expect(screen.queryByTestId('sheet')).toBeNull()
+    expect(screen.queryByRole('dialog')).toBeNull()
   })
 })

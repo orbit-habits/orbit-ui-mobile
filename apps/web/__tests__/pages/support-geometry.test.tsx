@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { renderToStaticMarkup } from 'react-dom/server'
@@ -8,7 +8,7 @@ import tailwind from '@tailwindcss/postcss'
 import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
 import { contrastOnSurface } from '@orbit/shared/__tests__/contrast'
-import { SupportForm } from '@/app/(app)/support/_components/support-form'
+import { SupportFlow } from '@/app/(app)/support/_components/support-flow'
 import { loadAppFonts } from '@/__tests__/support/app-fonts'
 import { closeChrome, registerChromeLaunchHook, type Browser, type BrowserLaunch } from '@/__tests__/support/chromium'
 import { expectLabelsFit, markUserText } from '@/e2e/layout/label-fit-contract'
@@ -17,22 +17,25 @@ import { resolveWebThemeVariables } from '@/lib/theme-dom'
 const replyEmail = `${'W'.repeat(48)}@example.com`
 const doNothing = () => {}
 
+vi.mock('@/components/ui/flow-screen', () => ({ FlowScreen: ({ children }: { children: React.ReactNode }) => <div data-flow-screen className="flex min-h-0 flex-1 flex-col">{children}</div> }))
+vi.mock('@/lib/posthog', async (importOriginal) => ({ ...await importOriginal<typeof import('@/lib/posthog')>(), captureGuidedFlowEvent: vi.fn() }))
+
 function supportMarkup(locale: 'en' | 'pt-BR', email: string) {
   return renderToStaticMarkup(
     <NextIntlClientProvider locale={locale} messages={locale === 'pt-BR' ? ptBR : en}>
-      <SupportForm
-        email={email} subject={null} message="" messageAsked={false} appVersion={null}
-        messageMaxLength={5000} messageOverLimitHint={null} error={null}
+      <SupportFlow
+        step="message" email={email} subject="problem" message="" appVersion={null}
+        messageMaxLength={5000} messageOverLimitHint={null} validationMessage={null} error={null}
         subjectError={null} messageError={null} isSending={false} isOnline
-        disabled={false} disabledReason={null} subjectFocusRequest={0} messageFocusRequest={0}
-        onSubjectChange={doNothing} onMessageChange={doNothing} onSubjectBlur={doNothing}
-        onMessageBlur={doNothing} onSend={doNothing}
+        disabledReason={null} subjectFocusRequest={0} messageFocusRequest={0}
+        onSubjectSelect={doNothing} onMessageChange={doNothing} onMessageBlur={doNothing}
+        onSend={doNothing} onBack={doNothing} onClose={doNothing}
       />
     </NextIntlClientProvider>,
   )
 }
 
-describe('support form geometry in Chromium', () => {
+describe('support flow geometry in Chromium', () => {
   let browserLaunch: BrowserLaunch | undefined
   let browser: Browser
   let stylesheet: string
@@ -51,7 +54,7 @@ describe('support form geometry in Chromium', () => {
         await page.setContent(`<style>${stylesheet}body { padding: 24px; }</style>${supportMarkup(locale, replyEmail)}`)
         await loadAppFonts(page)
         await markUserText(page, [replyEmail])
-        await expectLabelsFit(page, page.locator('form'), [replyEmail])
+        await expectLabelsFit(page, page.locator('[data-flow-screen]'), [replyEmail])
         const email = page.getByText(replyEmail, { exact: true })
         const geometry = await email.evaluate((element) => {
           const content = element.closest('[data-personal-text-content]')!

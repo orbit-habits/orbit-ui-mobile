@@ -28,7 +28,6 @@ import { ConfirmSheet } from '@/components/ui/confirm-sheet'
 import { useUIStore } from '@/stores/ui-store'
 import { useAppToastStore } from '@/stores/app-toast-store'
 import { AppToastHost } from '@/components/ui/app-toast-host'
-import { WidgetInfoOverlay } from '@/components/advanced/advanced-sections'
 
 vi.mock('next/navigation', async (importOriginal) => ({
   ...await importOriginal<typeof import('next/navigation')>(),
@@ -67,11 +66,11 @@ vi.mock('@/hooks/use-api-key-management', () => ({
 }))
 
 const habitMenuActionCases = [
-  ['habits.actions.addSubHabit', 'onAddSubHabit'],
-  ['habits.actions.moveUnder', 'onMoveParent'],
+  ['common.edit', 'onEdit'],
   ['habits.actions.skip', 'onSkip'],
   ['habits.actions.rescheduleAstra', 'onReschedule'],
-  ['common.edit', 'onEdit'],
+  ['habits.actions.addSubHabit', 'onAddSubHabit'],
+  ['habits.actions.moveUnder', 'onMoveParent'],
   ['habits.actions.duplicate', 'onDuplicate'],
   ['common.select', 'onEnterSelectMode'],
   ['habits.actions.openSubHabits', 'onDrillInto'],
@@ -144,16 +143,13 @@ describe('Sheet', () => {
   it('discloses a long personal API key name in the real revoke confirmation', async () => {
     measureClampedPersonalText()
     keyActions.revoke.mockClear()
-    render(<QueryClientProvider client={new QueryClient()}><ProfileApiKeys profile={createMockProfile({ hasProAccess: true })} unlocked /></QueryClientProvider>)
+    render(<QueryClientProvider client={new QueryClient()}><ProfileApiKeys profile={createMockProfile({ hasProAccess: true })} unlocked top={null} onBack={() => {}} onMcp={() => {}} /></QueryClientProvider>)
     fireEvent.click(screen.getByRole('button', { name: 'profile.apiKeys.revokeNamed' }))
     const title = en.profile.apiKeys.revokeNamedQuestion.replace('{name}', namedKey.name)
     await waitForLazyContent()
     const dialog = await screen.findByRole('dialog', { name: title })
-    const heading = screen.getByRole('button', { name: title })
-    expect(heading).toHaveAttribute('aria-expanded', 'false')
-    await userEvent.click(heading)
-    expect(dialog.querySelector('[data-slot="sheet-body"]')).toHaveTextContent(title)
-    expect(heading).toHaveAttribute('aria-expanded', 'true')
+    expect(dialog, 'the whole name stands in the title of the confirmation').toHaveTextContent(title)
+    expect(screen.queryByRole('button', { name: title }), 'a title with the whole name needs no disclosure').toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'orbitMcp.revoke' }))
     await waitFor(() => expect(keyActions.revoke).toHaveBeenCalledExactlyOnceWith(namedKey.id))
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
@@ -188,7 +184,7 @@ describe('Sheet', () => {
       expect(items).toHaveLength(labels.length)
       for (const [index, label] of labels.entries()) expect(items[index]).toHaveAccessibleName(label)
       expect(items.map((item) => item.textContent)).toEqual(labels)
-      expect(items[3]!.querySelectorAll('[data-asset^="orbit-mascot"]')).toHaveLength(1)
+      expect(items[2]!.querySelectorAll('[data-asset^="orbit-mascot"]')).toHaveLength(1)
       for (const item of items) {
         expect(item).toBeEnabled()
         expect(item.closest('[data-slot="sheet-body"]')).not.toBeNull()
@@ -229,13 +225,6 @@ describe('Sheet', () => {
     await waitFor(() => expect(trigger).toHaveFocus())
   })
 
-  it('leaves the short widget sheet bottom inset to the primitive', () => {
-    render(<WidgetInfoOverlay open onOpenChange={vi.fn()} t={(key) => key} />)
-    expect(screen.getByRole('dialog', { name: 'profile.widgetQuestion' })).toBeInTheDocument()
-    const body = screen.getByRole('dialog').querySelector('[data-slot="sheet-body"]')!
-    const caller = body.firstElementChild!
-    expect(Number.parseFloat(getComputedStyle(caller).paddingBottom) || 0).toBe(0)
-  })
   it('announces a stale action once inside the active dialog', async () => {
     useVersionGateStore.setState(useVersionGateStore.getInitialState())
     setApiFetchTranslate((key) => key)

@@ -4,33 +4,33 @@ import ptBR from '@orbit/shared/i18n/pt-BR.json'
 import { test } from './upgrade-fixtures'
 import { completeInstallOnboarding } from './install-onboarding'
 
-async function assertStartEdge(body: Locator, back: Locator) {
+function screenMargin(width: number) {
+  return width >= 1024 ? 40 : 26
+}
+
+async function assertStartEdge(body: Locator, width: number) {
   await expect(body).toBeVisible()
-  await expect(back).toBeVisible()
-  // WHY: #1570 measures the existing child inset from a frame centred in the usable scroller. https://github.com/thomasluizon/orbit-tickets/issues/1570
-  await expect.poll(() => body.evaluate((element) => {
+  // WHY: #1570 measures the child inset from the shell column; the margin is 26, or 40 at 1024 and wider. https://github.com/thomasluizon/orbit-tickets/issues/1570
+  await expect.poll(() => body.evaluate((element, margin) => {
     if (!element.isConnected) return Infinity
-    const bodyBounds = element.getBoundingClientRect()
-    const frame = element.closest('.orbit-content-frame, .mx-auto')!.getBoundingClientRect()
+    const bounds = element.getBoundingClientRect()
+    const column = element.closest('[data-shell-column]')!.getBoundingClientRect()
+    if (!bounds.width || !column.width) return Infinity
+    return Math.abs(bounds.left - column.left - margin)
+  }, screenMargin(width))).toBeLessThanOrEqual(0.5)
+}
+
+async function assertContentWidth(body: Locator, viewportWidth: number) {
+  const fit = await body.evaluate((element, margin) => {
+    const column = element.closest('[data-shell-column]')!.getBoundingClientRect()
     const scroller = element.closest<HTMLElement>('[data-shell-scroller]')!
-    if (!bodyBounds.width || !frame.width) return Infinity
-    const left = scroller.getBoundingClientRect().left
-    const before = frame.left - left
-    const after = left + scroller.clientWidth - frame.right
-    return Math.max(Math.abs(before - after), Math.abs(bodyBounds.left - frame.left - 16))
-  })).toBeLessThanOrEqual(0.5)
-}
-
-async function assertCap(box: Locator, maximum: number) {
-  const width = await box.evaluate((element) => element.getBoundingClientRect().width)
-  expect(width).toBeLessThanOrEqual(maximum)
-}
-
-async function assertContentWidth(body: Locator, back: Locator, viewportWidth: number, cap: number) {
-  const columnWidth = await back.evaluate((element) => element.closest('header')!.getBoundingClientRect().width)
-  const expected = viewportWidth < 1024 ? columnWidth - 32 : Math.min(columnWidth - 32, cap)
-  const width = await body.evaluate((element) => element.getBoundingClientRect().width)
-  expect(width).toBeCloseTo(expected, 0)
+    const gutter = scroller.offsetWidth - scroller.clientWidth
+    const bounds = element.getBoundingClientRect()
+    return { room: column.right - gutter - margin - bounds.right, width: bounds.width, full: column.width - 2 * margin - gutter }
+  }, screenMargin(viewportWidth))
+  expect(fit.room).toBeGreaterThanOrEqual(-0.5)
+  if (viewportWidth < 1024) expect(fit.width).toBeCloseTo(fit.full, 0)
+  else expect(fit.width).toBeGreaterThanOrEqual(280)
 }
 
 for (const locale of ['en', 'pt-BR'] as const) {
@@ -42,22 +42,21 @@ for (const locale of ['en', 'pt-BR'] as const) {
           const words = locale === 'en' ? en : ptBR
           await page.setViewportSize({ width, height: 915 })
           await completeInstallOnboarding(page)
-          const back = page.getByRole('button', { name: words.common.backToProfile })
 
           await page.goto('/about')
-          const identity = page.getByTestId('about-identity')
-          await expect(identity).toBeVisible()
+          const content = page.getByTestId('about-content')
+          await expect(content).toBeVisible()
           await page.evaluate(() => document.fonts.ready)
-          await assertStartEdge(identity, back)
-          await assertContentWidth(identity, back, width, 620)
-          await assertContentWidth(page.getByTestId('about-facts'), back, width, 620)
+          await assertStartEdge(content, width)
+          await assertContentWidth(content, width)
+          await assertContentWidth(page.getByTestId('about-destinations'), width)
 
           await page.goto('/support')
-          const subjects = page.locator('[data-question-flow]').getByRole('group', { name: words.profile.support.subject, exact: true })
-          const control = subjects.getByRole('button').first()
+          const subjects = page.getByRole('radiogroup', { name: words.profile.support.subject, exact: true })
+          const control = subjects.getByRole('radio').first()
           await expect(control).toBeVisible()
           await page.evaluate(() => document.fonts.ready)
-          await assertCap(subjects, 592)
+          await assertContentWidth(subjects, width)
           const bounds = (await control.boundingBox())!
           expect(bounds.x).toBeGreaterThanOrEqual(0)
           expect(bounds.x + bounds.width).toBeLessThanOrEqual(width)
@@ -66,20 +65,11 @@ for (const locale of ['en', 'pt-BR'] as const) {
           const upgrade = page.locator('[data-upgrade-screen]')
           await expect(upgrade).toHaveAttribute('data-state', subscriptionState)
           await expect(upgrade).toHaveAttribute('aria-busy', 'false')
-          if (subscriptionState === 'free') {
-            const question = upgrade.getByRole('heading', { level: 1, name: words.upgrade.question, exact: true })
-            await expect(question).toBeVisible()
-            await page.evaluate(() => document.fonts.ready)
-            const [frame, text] = await Promise.all([upgrade.boundingBox(), question.boundingBox()])
-            expect(Math.abs(text!.x + text!.width / 2 - (frame!.x + frame!.width / 2))).toBeLessThanOrEqual(1)
-            expect(text!.width).toBeLessThanOrEqual(592)
-            return
-          }
-          const body = upgrade.locator('section').first()
-          await expect(body).toBeVisible()
+          const title = upgrade.getByRole('heading', { level: 1 })
+          await expect(title).toBeVisible()
           await page.evaluate(() => document.fonts.ready)
-          await assertStartEdge(body, back)
-          await assertContentWidth(body, back, width, 560)
+          await assertStartEdge(title, width)
+          await assertContentWidth(title, width)
         })
       }
     })

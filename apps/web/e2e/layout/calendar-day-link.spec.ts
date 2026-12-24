@@ -9,12 +9,8 @@ import { profileFixture } from '../../test-support/hermetic/mock-api/fixtures/pr
 import { billingDetailsFixture } from '../../test-support/hermetic/mock-api/fixtures/subscriptions'
 import { LAYOUT_ORIGIN } from '../support/env'
 import { expectCalendarDayLinkFocus } from './calendar-day-link-focus'
-import { expectFillShape, expectInteractionFill } from './label-interaction-fill'
 import { setLayoutProfileSession } from './profile-session'
-import { readControlPaint } from './control-paint'
-import { measureNotificationFill, measureOwnFill } from './notification-fill-geometry'
 import { test } from './upgrade-fixtures'
-import { onLiveNode } from './on-live-node'
 
 const selectedDate = '2026-09-04'
 const calendarMonth = calendarMonthResponseSchema.parse({
@@ -22,57 +18,22 @@ const calendarMonth = calendarMonthResponseSchema.parse({
   logs: {},
 })
 
-async function expectTouchPressFill(control: Locator, separateBody?: Locator) {
+async function expectTouchPressFeedback(control: Locator) {
   await expect(control).toBeVisible()
   await control.scrollIntoViewIfNeeded()
   const page = control.page()
   expect(await page.evaluate(() => matchMedia('(hover: none)').matches)).toBe(true)
-  await control.evaluate((element) => {
-    element.setAttribute('data-test-touch-control', 'true')
-    element.addEventListener('touchstart', () => element.setAttribute('data-test-touch-held', 'true'), { passive: true })
-    for (const event of ['touchend', 'touchcancel']) element.addEventListener(event, (touch) => {
-      touch.preventDefault()
-      element.removeAttribute('data-test-touch-held')
-    }, { passive: false })
-  })
-  const bounds = (await control.boundingBox())!
+  await control.evaluate((element) => element.setAttribute('data-test-touch-control', 'true'))
+  const paint = () => control.evaluate((element) => { const style = getComputedStyle(element); return [style.opacity, style.backgroundColor, style.color, style.transform].join('|') })
   const session = await page.context().newCDPSession(page)
   await session.send('DOM.enable')
   await session.send('CSS.enable')
   const { root } = await session.send('DOM.getDocument', { depth: 0 })
   const { nodeId } = await session.send('DOM.querySelector', { nodeId: root.nodeId, selector: '[data-test-touch-control]' })
   try {
-    try {
-      await session.send('Input.dispatchTouchEvent', {
-        type: 'touchStart', touchPoints: [{ x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 }],
-      })
-      await expect(control).toHaveAttribute('data-test-touch-held', 'true')
-    } finally {
-      await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
-    }
-    await expect(control).not.toHaveAttribute('data-test-touch-held')
+    const rest = await paint()
     await session.send('CSS.forcePseudoState', { nodeId, forcedPseudoClasses: ['active'] })
-    await expect.poll(async () => {
-      const expected = await page.evaluate(() => {
-      const probe = document.createElement('span')
-      probe.style.background = 'var(--bg-hover)'
-      probe.style.position = 'fixed'
-      probe.style.pointerEvents = 'none'
-      document.body.append(probe)
-      const color = getComputedStyle(probe).backgroundColor
-      probe.remove()
-      return color
-      })
-      return (await control.evaluate(readControlPaint)).background === expected
-    }, { message: 'touch press paints its feedback token without hover media support' }).toBe(true)
-    await expectFillShape(control, 'touch press')
-    if (separateBody) {
-      await expect(separateBody).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
-      const surface = control.locator('..')
-      const measured = await onLiveNode(surface, () => surface.evaluate(measureNotificationFill))
-      expect(measured.fills).toEqual([await onLiveNode(control, () => control.evaluate(measureOwnFill))])
-      expect(measured.bodyPaints).toEqual([])
-    }
+    await expect.poll(paint, { message: 'the press changes the paint of the control' }).not.toBe(rest)
   } finally {
     await session.send('CSS.forcePseudoState', { nodeId, forcedPseudoClasses: [] })
     await session.detach()
@@ -90,12 +51,20 @@ for (const width of [412, 1280]) {
           (route) => route.fulfill({ json: calendarMonth }))
       })
 
-      test('hover and press fill the rounded row with content clearance', async ({ page }) => {
+      test('hover underlines the title of the row and the row stays inside the content edges', async ({ page }) => {
         await page.goto('/calendar')
         const link = page.getByRole('link', { name: ptBR.calendar.goToDay, exact: true })
         await expect(link).toHaveAttribute('href', `/?date=${selectedDate}`)
-        await expectInteractionFill(link)
-        await expect(link).toHaveCSS('border-top-left-radius', '12px')
+        const title = link.locator('.k-txt b')
+        await expect(title).toHaveCSS('text-decoration-line', 'none')
+        if (width >= 1024) {
+          await link.hover()
+          await expect(title).toHaveCSS('text-decoration-line', 'underline')
+        }
+        const edges = await link.evaluate((row) => { const box = row.getBoundingClientRect(); const content = row.closest('[data-shell-page-content]')!.getBoundingClientRect(); return { left: box.left - content.left, right: content.right - box.right, height: box.height } })
+        expect(edges.left).toBeGreaterThanOrEqual(-0.5)
+        expect(edges.right).toBeGreaterThanOrEqual(-0.5)
+        expect(edges.height).toBeGreaterThanOrEqual(44)
       })
 
       test('keyboard focus follows the row radius without clipping', async ({ page }) => {
@@ -117,25 +86,22 @@ for (const themePreference of ['light', 'dark'] as const) {
         (route) => route.fulfill({ json: calendarMonth }))
     })
 
-    test('touch press fills the routed calendar day row at radius 12', async ({ page }) => {
+    test('touch press dims the routed calendar day row', async ({ page }) => {
       await page.goto('/calendar')
       const link = page.getByRole('link', { name: ptBR.calendar.goToDay, exact: true })
       await expect(link).toHaveAttribute('href', `/?date=${selectedDate}`)
-      await expect(link).toHaveCSS('border-top-left-radius', '12px')
-      await expectTouchPressFill(link)
+      await expectTouchPressFeedback(link)
     })
 
     test.describe('invoice download action', () => {
       test.use({ subscriptionState: 'stripe' })
 
-      test('touch press fills the separate ListRow action at its own radius', async ({ page }) => {
+      test('touch press dims the separate ListRow action', async ({ page }) => {
         await page.goto('/upgrade')
         const invoice = billingDetailsFixture.recentInvoices![0]!
         const label = ptBR.upgrade.billing.invoices.downloadDated.replace('{date}', formatBillingDate(invoice.date, 'pt-BR'))
         const action = page.getByRole('button', { name: label, exact: true })
-        const body = action.locator('..').locator('[data-slot="list-row-body"]')
-        await expect(body).toBeVisible()
-        await expectTouchPressFill(action, body)
+        await expectTouchPressFeedback(action)
       })
     })
   })

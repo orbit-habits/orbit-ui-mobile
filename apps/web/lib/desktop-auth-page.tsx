@@ -1,13 +1,16 @@
+import { Fragment } from 'react'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { renderToReadableStream } from 'react-dom/server.edge'
 import { createTranslator } from 'next-intl'
 import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
-import { AuthPagePanel } from '@/components/auth/auth-page-panel'
+import { Lockup } from '@/components/ui/lockup'
 import { OrbitMascotDrawing } from '@/components/ui/orbit-mascot-drawing'
 import { PillAnchor } from '@/components/ui/pill-anchor'
+import { ArrowUpRight } from '@/components/ui/icons'
 import { neutralColors } from '@orbit/shared/theme'
+import { splitTitle } from '@orbit/shared/utils'
 import { buildThemeBootstrapScript } from '@/lib/theme-bootstrap'
 import { resolveWebThemeVariables } from '@/lib/theme-dom'
 
@@ -23,11 +26,17 @@ const styles = `${fonts}${themeStyles}
 * { box-sizing:border-box; margin:0; }
 html { font-synthesis:none; -webkit-font-smoothing:antialiased; -moz-osx-font-smoothing:grayscale; }
 body { background:var(--bg); color:var(--fg-1); font-family:var(--font-sans); }
-main { min-height:100dvh; display:flex; flex-direction:column; align-items:center; justify-content:center; }
-main > .orbit-auth-panel { align-items:center; text-align:center; }
-h1 { font-family:var(--font-display); font-size:22px; font-weight:500; line-height:1.2; letter-spacing:-0.02em; text-wrap:balance; }
+main { min-height:100dvh; display:grid; grid-template-columns:minmax(0,1fr); grid-template-rows:auto 1fr; align-items:center; padding:28px 26px 40px; }
+.brand { display:flex; align-items:center; min-height:44px; }
+.words { display:grid; gap:16px; justify-items:start; max-width:520px; }
+.desktop-auth-art { display:none; }
+.desktop-auth-orbit { position:relative; }
+.desktop-auth-check { position:absolute; top:6%; right:4%; }
+.desktop-auth-links { position:absolute; right:-14%; bottom:-6%; width:58%; height:auto; }
+h1 { font-family:var(--font-display); font-size:clamp(34px,9vw,64px); font-weight:500; line-height:1.05; letter-spacing:-0.035em; text-wrap:balance; }
+h1 span + span { color:var(--primary-soft); }
 p { font-size:16px; line-height:1.55; color:var(--fg-2); overflow-wrap:anywhere; text-wrap:pretty; }
-.desktop-auth-message { display:flex; flex-direction:column; gap:8px; }
+@media (min-width:1024px) { main { grid-template-columns:minmax(360px,5fr) 7fr; grid-template-rows:1fr; padding:0 0 0 60px; } .brand { position:absolute; left:44px; top:30px; } .desktop-auth-art { display:grid; place-items:center; height:100%; } .desktop-auth-orbit > svg:first-child { width:300px; height:auto; } h1 span { display:block; } }
 .orbit-pill-action { display:inline-flex; align-items:center; justify-content:center; white-space:nowrap; position:relative; border-radius:999px; color:var(--fg-on-primary); background:var(--primary); text-decoration:none; font-weight:500; font-family:var(--font-sans); transition:background-color 240ms cubic-bezier(0.2,0,0,1); }
 .orbit-pill-action::after { content:""; position:absolute; inset:-4px 0; }
 .orbit-pill-action:focus-visible { outline:2px solid var(--fg-1); outline-offset:2px; }
@@ -55,14 +64,16 @@ export async function desktopAuthPage(destination: URL, locale: string, mode: 'l
       </head>
       <body>
         <main>
-          <AuthPagePanel>
-            <OrbitMascotDrawing size={128} clipId="orbit-planet-desktop-auth" />
-            <div className="desktop-auth-message">
-              <h1>{title}</h1>
-              <p>{t(failed ? 'failureBody' : 'successBody')}</p>
-            </div>
-            <PillAnchor href={destination.toString()}>{t('openApp')}</PillAnchor>
-          </AuthPagePanel>
+          <div className="brand"><Lockup /></div>
+          <section className="words">
+            <h1>{splitTitle(title).map((line, at) => <Fragment key={line}>{at ? ' ' : null}<span>{line}</span></Fragment>)}</h1>
+            <p>{t(failed ? 'failureBody' : 'successBody')}</p>
+            <PillAnchor href={destination.toString()} leadingIcon={<ArrowUpRight size={20} />}>{t('openApp')}</PillAnchor>
+          </section>
+          <div className="desktop-auth-art"><div className="desktop-auth-orbit">
+            <OrbitMascotDrawing size={128} state={failed ? 'parado' : 'feliz'} clipId="orbit-planet-desktop-auth" />
+            {failed ? <svg className="desktop-auth-links" viewBox="0 0 200 100" fill="none" strokeWidth="13" aria-hidden="true"><rect x="14" y="28" width="86" height="44" rx="22" stroke="#f2b632" transform="rotate(20 57 50)" /><rect x="118" y="22" width="70" height="40" rx="20" stroke="#9b9ba3" transform="rotate(-32 153 42)" /></svg> : <svg className="desktop-auth-check" width="48" height="48" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="24" fill="var(--status-good-text, #3fae6a)" /><path d="M14 25l7 7 13-15" fill="none" stroke="#fff" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" /></svg>}
+          </div></div>
         </main>
         {nonce ? <script nonce={nonce}>{openAppScript}</script> : null}
       </body>

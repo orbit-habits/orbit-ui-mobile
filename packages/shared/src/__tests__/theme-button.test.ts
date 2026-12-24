@@ -13,16 +13,17 @@ describe('button geometry', () => {
 
   it('keeps the medium pill geometry with an allowed icon size', () => {
     expect(BUTTON_SIZES.md).toEqual({
-      height: 50,
-      paddingX: 26,
+      height: 48,
+      paddingX: 24,
       fontSize: 16,
       iconSize: 20,
       gap: 9,
     })
   })
 
-  it('scales height, padding, font, icon, and gap monotonically sm < md', () => {
-    const keys = ['height', 'paddingX', 'fontSize', 'iconSize', 'gap'] as const
+  it('scales height, padding, font, and gap monotonically sm < md, with one icon size', () => {
+    expect(BUTTON_SIZES.sm.iconSize).toBe(BUTTON_SIZES.md.iconSize)
+    const keys = ['height', 'paddingX', 'fontSize', 'gap'] as const
     for (const key of keys) {
       expect(BUTTON_SIZES.sm[key]).toBeLessThan(BUTTON_SIZES.md[key])
     }

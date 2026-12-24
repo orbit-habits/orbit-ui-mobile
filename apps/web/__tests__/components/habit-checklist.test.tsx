@@ -33,10 +33,10 @@ describe('HabitChecklist edit row at 320 px', () => {
   })
   afterAll(async () => { await closeChrome(launch) }, 30_000)
 
-  it.each([{ flow: false, inset: 40 }, { flow: true, inset: 16 }])('shows 12 characters of the item name with flow=$flow', async ({ flow, inset }) => {
+  it.each([40, 16])('shows 12 characters of the item name with %i px beside the list', async (inset) => {
     const page = await browser.newPage({ viewport: { width: 320, height: 915 }, reducedMotion: 'reduce' })
     try {
-      const mounted = render(<HabitChecklist editable flow={flow} items={[{ text: NAME, isChecked: false }]} onItemsChange={vi.fn()} />)
+      const mounted = render(<HabitChecklist editable items={[{ text: NAME, isChecked: false }]} onItemsChange={vi.fn()} />)
       const markup = mounted.container.innerHTML
       mounted.unmount()
       const variables = Object.entries(resolveWebThemeVariables('orange', 'dark')).map(([key, value]) => `${key}: ${value};`).join(' ')

@@ -17,11 +17,4 @@ tags:
 - extendedWaitUntil:
     visible: "Nothing open on this day.|Nada em aberto neste dia."
     timeout: 60000
-- extendedWaitUntil:
-    visible: "Create habit|Criar hábito"
-    timeout: 20000
-- tapOn: "Create habit|Criar hábito"
-- extendedWaitUntil:
-    visible:
-      id: "input-control"
-    timeout: 20000
+- runFlow: parts/open-create.yaml

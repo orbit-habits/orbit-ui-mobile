@@ -426,8 +426,8 @@ describe('UpgradePage', () => {
   })
 
   describe.each([
-    { locale: 'en', messages: en, trialHeading: '250 a week.' },
-    { locale: 'pt-BR', messages: ptBR, trialHeading: '250 por semana.' },
+    { locale: 'en', messages: en, trialHeading: '100 a week.' },
+    { locale: 'pt-BR', messages: ptBR, trialHeading: '100 por semana.' },
   ] as const)('paywall composition in $locale', ({ locale, messages, trialHeading }) => {
     it.each(['%2Fprofile%2Fai', '%2Fprofile%2Fastra'])('returns a directly linked AI settings upgrade (from=%s) to the AI settings page', (from) => {
       mockLocale.value = locale

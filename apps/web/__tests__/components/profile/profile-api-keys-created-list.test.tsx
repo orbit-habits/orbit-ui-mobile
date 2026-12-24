@@ -8,7 +8,7 @@ import ptBR from '@orbit/shared/i18n/pt-BR.json'
 import { createMockApiKey, createMockApiKeyCreateResponse, createMockConfigResponse, createMockProfile } from '@orbit/shared/__tests__/factories'
 import { makeAccessToken } from '@/__tests__/helpers/auth-token'
 import { holdAccount, resetAuthStore } from '@/__tests__/support/account-change'
-import { chooseApiKeyCreation } from '@/__tests__/support/api-key-creation'
+import { openApiKeyCreation, walkApiKeyCreation } from '@/__tests__/support/api-key-creation'
 import { ProfileApiKeys } from '@/components/profile/profile-api-keys'
 import { bindStepUpStateToAccount, clearStepUpState, hasApiKeyCreationGrant, markStepUpVerified } from '@/lib/step-up-storage'
 
@@ -65,22 +65,20 @@ it.each([
   const view = render(
     <NextIntlClientProvider locale="pt-BR" messages={ptBR}>
       <QueryClientProvider client={queryClient}>
-        <ProfileApiKeys profile={createMockProfile({ hasProAccess: true })} unlocked />
+        <ProfileApiKeys profile={createMockProfile({ hasProAccess: true })} unlocked top={null} onBack={() => {}} onMcp={() => {}} />
       </QueryClientProvider>
     </NextIntlClientProvider>,
   )
-  expect(await (error ? screen.findByText(ptBR.orbitMcp.apiKeysError) : screen.findByRole('button', { name: 'Existing key, orb_old…' }))).toBeInTheDocument()
-  await chooseApiKeyCreation(ptBR.profile.apiKeys.createScoped, ptBR.profile.apiKeys.create)
-  fireEvent.change(screen.getByRole('textbox', { name: ptBR.orbitMcp.keyName }), { target: { value: 'Scoped automation' } })
-  fireEvent.click(screen.getByRole('checkbox', { name: ptBR.profile.apiKeys.scopes.readHabits }))
-  await act(async () => { fireEvent.click(screen.getByRole('button', { name: ptBR.profile.apiKeys.scopeAction })) })
+  expect(await (error ? screen.findByText(ptBR.orbitMcp.apiKeysError) : screen.findByRole('button', { name: ptBR.profile.apiKeys.revokeNamed.replace('{name}', 'Existing key') }))).toBeInTheDocument()
+  openApiKeyCreation(ptBR.profile.apiKeys.createScoped)
+  await walkApiKeyCreation(ptBR, { name: 'Scoped automation', scopes: ['readHabits'] })
   expect(await screen.findByText('orb_scoped_secret_once')).toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: ptBR.orbitMcp.done }))
   await waitFor(() => expect(screen.queryByText('orb_scoped_secret_once')).not.toBeInTheDocument())
   await waitFor(() => expect(screen.queryByText(ptBR.orbitMcp.apiKeysError) !== null).toBe(error))
-  expect(screen.queryByRole('button', { name: 'Scoped automation, orb_scoped…' }) !== null).toBe(!error)
-  expect(screen.queryByText('read_habits') !== null).toBe(!error)
-  expect(screen.queryByRole('button', { name: 'Existing key, orb_old…' }) !== null).toBe(!error)
+  expect(screen.queryByRole('button', { name: ptBR.profile.apiKeys.revokeNamed.replace('{name}', 'Scoped automation') }) !== null).toBe(!error)
+  expect(screen.queryByText(/read_habits/) !== null).toBe(!error)
+  expect(screen.queryByRole('button', { name: ptBR.profile.apiKeys.revokeNamed.replace('{name}', 'Existing key') }) !== null).toBe(!error)
   view.unmount()
   await (error ? expect(reconcileAgentQueries(queryClient)).rejects.toMatchObject({ status: 428 }) : reconcileAgentQueries(queryClient))
   expect(listReads).toBe(reads)

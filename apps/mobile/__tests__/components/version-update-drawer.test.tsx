@@ -41,7 +41,7 @@ vi.mock('@/lib/use-app-theme', () => ({
   useAppTheme: () => ({ currentScheme: 'purple', currentTheme: 'dark' }),
 }))
 
-vi.mock('@/lib/theme', () => ({
+vi.mock('@/lib/theme', async (original) => ({ ...await original<typeof import('@/lib/theme')>(),
   createTokensV2: () => new Proxy({}, { get: () => '#111111' }),
   radius: new Proxy({}, { get: () => 12 }),
 }))
@@ -65,6 +65,18 @@ function render() {
 
 function sheetCount(tree: any) {
   return tree.root.findAllByType('Sheet').length
+}
+
+function pressAction(tree: any, label: string) {
+  const action = tree.root
+    .findAll(
+      (node: any) =>
+        typeof node.type === 'string' && typeof node.props?.onPress === 'function' &&
+        node.findAll((child: any) => child.type === 'Text' && child.props.children === label).length > 0,
+    )
+    .at(-1)
+  if (!action) throw new Error(`Action not found: ${label}`)
+  TestRenderer.act(() => { action.props.onPress() })
 }
 
 function pressPill(tree: any, label: string) {
@@ -98,8 +110,10 @@ describe('VersionUpdateDrawer close path', () => {
     sheetTestControls.defer(false)
   })
 
-  it('keeps the sheet mounted on Later until the dismissal completes', () => {
+  it('keeps the sheet mounted on Later until the dismissal completes', async () => {
+    mocks.downloaded = false
     const tree = render()
+    await TestRenderer.act(async () => { await Promise.resolve() })
     expect(sheetCount(tree)).toBe(1)
 
     pressPill(tree, 'versionUpdate.laterCta')
@@ -131,26 +145,33 @@ describe('VersionUpdateDrawer close path', () => {
     expect(sheetCount(tree)).toBe(0)
   })
 
-  it('installs the Android update only once the sheet is gone', () => {
+  it('installs a downloaded Android update from the restart notice, with no sheet', () => {
     const tree = render()
 
-    pressPill(tree, 'versionUpdate.restartCta')
-
-    expect(mocks.install).not.toHaveBeenCalled()
-
-    TestRenderer.act(() => {
-      sheetTestControls.completeDismissal()
-    })
+    expect(sheetCount(tree)).toBe(0)
+    pressAction(tree, 'versionUpdate.restartCta')
 
     expect(mocks.install).toHaveBeenCalledTimes(1)
   })
+
+  it('hides the restart notice on Later without installing', () => {
+    const tree = render()
+    expect(tree.root.findAll((node: any) => node.props?.testID === 'version-update-notice').length).toBeGreaterThan(0)
+
+    TestRenderer.act(() => { mocks.install.mockClear() })
+    const dismiss = tree.root.findAll((node: any) => typeof node.type === 'string' && typeof node.props.onPress === 'function' && node.props.accessibilityLabel === 'common.close')[0]
+    TestRenderer.act(() => { dismiss.props.onPress() })
+
+    expect(tree.root.findAll((node: any) => node.props?.testID === 'version-update-notice')).toHaveLength(0)
+    expect(mocks.install).not.toHaveBeenCalled()
+  })
+
   it('shows a dismissible soft update before starting Play', async () => {
     mocks.downloaded = false
     let tree: ReturnType<typeof render>
     await TestRenderer.act(() => { tree = render() })
     expect(sheetCount(tree)).toBe(1)
-    const face = tree!.root.findAll((node: { type: unknown; props: Record<string, unknown> }) => typeof node.type === 'string' && node.props.testID === 'orbit-mascot')
-    expect(face.map((node: { props: Record<string, unknown> }) => [node.props.width, node.props['data-orbit-state']])).toEqual([[48, 'parado']])
+    expect(tree!.root.findAllByType('Sheet')[0]!.props.title).toBe('versionUpdate.title')
     expect(mocks.flexibleActive).toBe(false)
     pressPill(tree, 'versionUpdate.updateCta')
     expect(mocks.flexibleActive).toBe(false)

@@ -1,12 +1,12 @@
 'use client'
 
+import { HABIT_SHEET_SCENES } from '@orbit/shared/utils/habit-moments'
 import { useState } from 'react'
 import type { ParentPromptChain } from '@orbit/shared/utils'
 import { Checkbox } from '@/components/ui/checkbox'
 import { PersonalText } from '@/components/ui/personal-text'
 import { ConfirmSheet } from '@/components/ui/confirm-sheet'
 import { plural } from '@/lib/plural'
-import { useFlag } from '@/hooks/use-flag'
 
 interface HabitListConfirmDialogsProps {
   t: (key: string, params?: Record<string, string | number | Date>) => string
@@ -38,7 +38,7 @@ function parentPromptRowLabel(t: HabitListConfirmDialogsProps['t'], mode: Parent
   return t('habits.bulkLogConfirm')
 }
 
-function parentPromptCopy(t: HabitListConfirmDialogsProps['t'], prompt: ParentPromptChain | null, question: boolean) {
+function parentPromptCopy(t: HabitListConfirmDialogsProps['t'], prompt: ParentPromptChain | null) {
   const mode = prompt?.mode ?? 'log'
   const skip = mode === 'skip'
   const slip = !skip && prompt?.habit.isBadHabit === true
@@ -47,9 +47,8 @@ function parentPromptCopy(t: HabitListConfirmDialogsProps['t'], prompt: ParentPr
   const answer = skip ? t('habits.autoSkipParentConfirm') : slip ? t('habits.autoSlipParentConfirm') : t('habits.autoLogParentConfirm')
   const applyChanges = t('chat.pendingOp.action.applyChanges')
   const title = skip ? t('habits.autoSkipParentTitle') : slip ? t('habits.autoSlipParentTitle') : t('habits.autoLogParentTitle')
-  if (severalAncestors) return { question, severalAncestors, title, message: '', confirmLabel: applyChanges }
-  if (question) return { question, severalAncestors, title: ask, message: '', confirmLabel: answer }
-  return { question, severalAncestors, title, message: ask, confirmLabel: answer }
+  if (severalAncestors) return { question: true, severalAncestors, title, message: '', confirmLabel: applyChanges }
+  return { question: false, severalAncestors, title, message: ask, confirmLabel: answer }
 }
 
 function ParentPromptConfirmation({ t, parentPrompt, onSelectParentAncestor, onConfirmParent, onCancelParent }: Readonly<Pick<HabitListConfirmDialogsProps, 't' | 'parentPrompt' | 'onSelectParentAncestor' | 'onConfirmParent' | 'onCancelParent'>>) {
@@ -60,9 +59,9 @@ function ParentPromptConfirmation({ t, parentPrompt, onSelectParentAncestor, onC
   const sheetPrompt = parentSheet.prompt?.habit.id === parentPrompt?.habit.id ? parentPrompt : parentSheet.prompt
   const open = parentPrompt !== null && parentSheet.prompt?.habit.id === parentPrompt.habit.id
   const closed = () => setParentSheet((current) => ({ ...current, closed: true }))
-  const copy = parentPromptCopy(t, sheetPrompt, useFlag('orbit_guided_flows'))
+  const copy = parentPromptCopy(t, sheetPrompt)
   return (
-    <ConfirmSheet
+    <ConfirmSheet scene={HABIT_SHEET_SCENES.allDone}
       key={sheetPrompt?.habit.id ?? 'parent-prompt'}
       open={open}
       quickOptions={copy.question}
@@ -109,12 +108,11 @@ export function HabitListConfirmDialogs({
   onSelectParentAncestor,
   onCancelParent,
 }: Readonly<HabitListConfirmDialogsProps>) {
-  const guided = useFlag('orbit_guided_flows')
   return (
     <>
       <ConfirmSheet
         open={duplicateHabitName !== null}
-        quickOptions={guided}
+        quickOptions
         title={t('habits.duplicateConfirmTitle')}
         message={t('habits.duplicateConfirmMessage', { name: duplicateHabitName ?? '' })}
         confirmLabel={t('habits.duplicateConfirm')}

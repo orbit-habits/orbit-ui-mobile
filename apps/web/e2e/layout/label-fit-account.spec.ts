@@ -12,40 +12,45 @@ for (const width of [320, 1024, 1352]) {
     test.describe(`intact account email at ${width}px in ${locale}`, () => {
       test.use({ appLocale: locale, viewport: { width, height: 900 }, layoutProfile: { name: 'Ada', email } })
 
-      test('ellipsizes the token and retains its full name through the account destination', async ({ page }) => {
-        await page.goto(`${LAYOUT_ORIGIN}/profile`)
-        const account = page.locator(`a[href="${accountRoute}"]`)
-        await expect(account).toHaveAccessibleName(new RegExp(email.replaceAll('.', '\\.')))
-        await expect(account.getByText(email, { exact: true })).toBeVisible()
-        const fields = [account.getByText(email, { exact: true })]
+      test('keeps the long email inside the account row and ellipsizes it in the sidebar', async ({ page }) => {
+        await page.goto(`${LAYOUT_ORIGIN}${accountRoute}`)
+        const editor = page.locator('[data-slot="list-row"]').filter({ has: page.locator('[data-slot="list-row-description"]') }).first()
+        await expect(editor.getByRole('button')).toHaveAccessibleName(new RegExp(email.replaceAll('.', '\\.')))
+        const field = editor.locator('[data-slot="list-row-description"]')
+        await expect(field).toBeVisible()
+        await page.evaluate(() => document.fonts.ready)
+        const inside = await field.evaluate((element) => {
+          const box = element.getBoundingClientRect()
+          const row = element.closest('[data-slot="list-row"]')!.getBoundingClientRect()
+          const range = document.createRange()
+          range.selectNodeContents(element)
+          return { field: [box.left, box.right], row: [row.left, row.right], innerWidth, scrollWidth: document.documentElement.scrollWidth,
+            lines: new Set([...range.getClientRects()].map((rect) => Math.round(rect.top))).size,
+            ellipsis: getComputedStyle(element).textOverflow, clipped: element.scrollWidth > element.clientWidth }
+        })
+        expect(inside.field[0]).toBeGreaterThanOrEqual(inside.row[0]!)
+        expect(inside.field[1]).toBeLessThanOrEqual(inside.row[1]!)
+        expect(inside.row[1]).toBeLessThanOrEqual(inside.innerWidth)
+        expect(inside.scrollWidth).toBeLessThanOrEqual(inside.innerWidth)
+        expect(inside.lines).toBe(1)
+        expect(inside.ellipsis).toBe('ellipsis')
+        expect(inside.clipped).toBe(true)
         if (width >= 1024) {
           const sidebarAccount = page.locator('[data-shell-sidebar] [data-shell-account]:not([data-loading])')
           await expect(sidebarAccount).toHaveAccessibleName(`Ada, ${email}`)
-          fields.push(sidebarAccount.locator('[data-shell-account-email]'))
-          await sidebarAccount.click()
-          await expect(page).toHaveURL(`${LAYOUT_ORIGIN}/profile`)
-        }
-        for (const field of fields) {
-          const geometry = await field.evaluate((element) => {
+          const geometry = await sidebarAccount.locator('[data-shell-account-email]').evaluate((element) => {
             const style = getComputedStyle(element)
             const range = document.createRange()
             range.selectNodeContents(element)
             return { lines: new Set([...range.getClientRects()].map((rect) => rect.top)).size,
-              ellipsis: style.textOverflow, clipped: element.scrollWidth > element.clientWidth,
-              height: element.clientHeight, lineHeight: Number.parseFloat(style.lineHeight) }
+              ellipsis: style.textOverflow, clipped: element.scrollWidth > element.clientWidth }
           })
           expect(geometry.lines).toBe(1)
-          expect(geometry.height).toBeLessThanOrEqual(geometry.lineHeight + 1)
           expect(geometry.ellipsis).toBe('ellipsis')
           expect(geometry.clipped).toBe(true)
         }
         await markUserText(page, [email])
         await expectLabelsFit(page, page, [email])
-        await account.click()
-        await expect(page).toHaveURL(`${LAYOUT_ORIGIN}${accountRoute}`)
-        const editor = page.locator('[data-personal-text-action]').filter({ has: page.getByText(email, { exact: true }) })
-        await expect(editor.getByRole('button')).toHaveAccessibleName(new RegExp(email.replaceAll('.', '\\.')))
-        await expect(editor.getByText(email, { exact: true })).toBeVisible()
       })
     })
   }

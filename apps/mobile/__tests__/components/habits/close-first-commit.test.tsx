@@ -5,8 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { API } from '@orbit/shared/api'
 import { makeHabitScheduleItem } from '@orbit/shared/test-support/habit-detail-fixtures'
 import { newHabitDetailClient, server, settle, startHabitDetailApi, stopHabitDetailApi } from '@/__tests__/support/habit-detail-api'
+import { PushNotificationsProvider } from '@/hooks/use-push-notifications'
 import { HabitList } from '@/components/habit-list'
-import { HabitCheck } from '@/components/habits/habit-check'
 import { HabitDetailScreen } from '@/components/habits/habit-detail-screen'
 import { DestinationTabBar } from '@/components/navigation/destination-tab-bar'
 import HabitCreateRoute from '@/app/habits/new'
@@ -35,7 +35,6 @@ vi.mock('expo-router', () => ({
   useFocusEffect: () => {},
   useLocalSearchParams: () => ({ from: '/' }),
 }))
-vi.mock('expo-router/react-navigation', () => ({ usePreventRemove: () => {} }))
 
 const today = '2026-09-12'
 const commits = { list: 0, tabBar: 0 }
@@ -67,13 +66,15 @@ async function mountPushed(screen: React.ReactElement, pushed: 'HabitDetailConte
         <HabitList view="today" filters={{ dateFrom: today, dateTo: today, includeOverdue: true }} showCompleted onCreatePress={() => {}} onDetailHabit={() => {}} />
       </Profiler>
       <Profiler id="tab-bar" onRender={() => { commits.tabBar += 1 }}><DestinationTabBar pathname="/" /></Profiler>
-      {screen}
+      <PushNotificationsProvider>{screen}</PushNotificationsProvider>
     </QueryClientProvider>)
     await Promise.resolve()
   })
   await vi.waitFor(async () => {
     await act(() => new Promise<void>((resolve) => setTimeout(resolve, 0)))
-    expect(tree!.root.findAllByType(HabitList)[0]!.findAllByType(HabitCheck)).toHaveLength(30)
+    const dial = tree!.root.findAll((node) => node.props.testID === 'day-dial' && typeof node.props.onLayout === 'function')[0]
+    if (dial) await act(() => { (dial.props.onLayout as (event: unknown) => void)({ nativeEvent: { layout: { width: 360, height: 640 } } }) })
+    expect(new Set(tree!.root.findAll((node) => typeof node.props.testID === 'string' && node.props.testID.startsWith('dial-habit-')).map((node) => node.props.testID as string)).size).toBe(30)
     expect(back()).toBeDefined()
   })
   await settle(client)
@@ -83,7 +84,8 @@ async function mountPushed(screen: React.ReactElement, pushed: 'HabitDetailConte
   renders.reset()
 }
 
-const back = () => tree!.root.findAll((node: ReactTestInstance) => node.props.testID === 'nav-header-back-control' && typeof node.props.onPress === 'function')[0]!
+const BACK_LABELS = ['common.backToToday', 'habits.flow.close']
+const back = () => tree!.root.findAll((node: ReactTestInstance) => BACK_LABELS.includes(node.props.accessibilityLabel as string) && typeof node.props.onPress === 'function')[0]!
 const press = (node: ReactTestInstance) => { void act(() => { (node.props.onPress as () => void)() }) }
 
 describe('the first commit of the close control, with 30 habits on Today under the pushed screen', () => {

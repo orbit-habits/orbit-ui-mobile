@@ -2,17 +2,6 @@ import type { GoalType } from '../types/goal'
 import type { NormalizedHabit } from '../types/habit'
 import type { StateHook, StateSetter } from './state-adapter'
 
-export interface GoalHabitsFieldProps {
-  selectedIds: string[]
-  onChange: (ids: string[]) => void
-  disabled: boolean
-}
-
-export interface GoalHabitsPickerProps extends GoalHabitsFieldProps {
-  goalType: GoalType
-  onClose: () => void
-}
-
 export function getGoalHabitProgressNote(selectedIds: string[], habitsById: ReadonlyMap<string, Pick<NormalizedHabit, 'isBadHabit'>> | undefined, goalType: GoalType): string | null {
   if (!selectedIds.some((id) => habitsById?.get(id)?.isBadHabit)) return null
   return goalType === 'Streak' ? 'goals.form.avoidedDays' : 'goals.form.loggedSlips'

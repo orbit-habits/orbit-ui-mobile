@@ -263,12 +263,3 @@ export function createEngagementPromptStoreState(
     dismissHomeEntry: () => set({ homeEntryDismissed: true }),
   }
 }
-
-export const canPromptReferral = canPromptEngagement
-
-
-export type ReferralPromptGuardState = EngagementPromptGuardState
-
-export type PersistedReferralPromptState = PersistedEngagementPromptState
-
-export type ReferralPromptStoreState = EngagementPromptStoreState

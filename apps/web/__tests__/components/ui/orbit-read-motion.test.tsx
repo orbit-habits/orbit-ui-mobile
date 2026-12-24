@@ -147,7 +147,6 @@ describe('a pill that starts an Orbit read on web', () => {
     expect(button.querySelector('[data-slot="skeleton-face"]')).toBeNull()
     expect(button).toHaveAttribute('aria-busy', 'true')
     expect(button.className).not.toContain('disabled:opacity-40')
-    expect(button.className).toContain('shadow-[inset_0_0_0_1.5px_var(--hairline-strong)]')
     expect(button.querySelector('svg')).toHaveAttribute('data-orbit-loop', 'running')
   })
 })
@@ -167,25 +166,17 @@ describe('a pill whose Orbit cannot move on web', () => {
 })
 
 describe('the waiting proactive action on web', () => {
-  it('moves its Orbit and draws no skeleton face while the Orbit may move', () => {
-    render(<ProactiveAction item={createMockProactiveItem()} acted={false} isOnline onSend={vi.fn()} />)
-    const action = screen.getByRole('button')
-    expect(action.querySelector('[data-slot="skeleton-face"]')).toBeNull()
-    expect(action).toHaveClass('bg-[var(--bg-well)]')
-    expect(action.querySelector('svg')).toHaveAttribute('data-orbit-loop', 'running')
-  })
-
   it.each([
+    ['while the Orbit may move', () => {}],
     ['under reduced motion', () => setReducedMotion(true)],
     ['when Orbit em movimento is off', () => setOrbitMotionEnabled(false)],
-  ])('keeps the still skeleton face on a clear face %s', (_condition, stopMotion) => {
-    stopMotion()
+  ])('shows its wait as a skeleton face behind the label, with no dim and no Orbit, %s', (_condition, setup) => {
+    setup()
     render(<ProactiveAction item={createMockProactiveItem()} acted={false} isOnline onSend={vi.fn()} />)
     const action = screen.getByRole('button')
     expect(action).toHaveAttribute('aria-busy', 'true')
     expect(action.querySelector('[data-slot="skeleton-face"]')).not.toBeNull()
-    expect(action).toHaveClass('bg-transparent')
-    expect(action).not.toHaveClass('bg-[var(--bg-well)]')
-    expect(action.querySelector('svg')).toHaveAttribute('data-orbit-loop', 'still')
+    expect(action).not.toHaveClass('disabled:opacity-50')
+    expect(action.querySelector('svg')).toBeNull()
   })
 })

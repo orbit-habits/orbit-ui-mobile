@@ -1,39 +1,35 @@
 import { expect, type Locator, type Page } from '@playwright/test'
 import { API } from '@orbit/shared/api'
 import { createMockNotification } from '@orbit/shared/__tests__/factories'
-import { calendarMonthResponseSchema } from '@orbit/shared/types/habit'
 import { notificationsResponseSchema } from '@orbit/shared/types/notification'
 import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
 import { emptyGoalsPageFixture } from '../../test-support/hermetic/mock-api/fixtures/collections'
 import { LAYOUT_ORIGIN } from '../support/env'
+import { calendarDotsMonth } from './calendar-month-fixture'
+import { routeProgressMonth } from './progress-month-fixture'
 import { test } from './upgrade-fixtures'
 import { setLayoutFixtureSession } from './profile-session'
-import { measureScrollbarGutter } from './scrollbar-geometry'
 import { readExpandedControlGeometry } from './expanded-control-geometry'
 
 async function waitForRoot(page: Page, root: string) {
   if (root === '/calendar') {
     await expect(page.getByTestId('calendar-day-select-2026-09-04')).toBeVisible()
     await expect(page.getByTestId('calendar-grid').getByRole('progressbar')).toHaveCount(0)
-  } else if (root === '/progress') {
-    await expect(page.locator('a[href="/progress/goals"]')).toBeVisible()
-  } else if (root === '/profile') {
-    await expect(page.getByTestId('profile-settings-groups')).toBeVisible()
   }
+  await expect(page.locator('header.k-top').first()).toBeVisible()
+  await expect(page.locator('[data-page-skeleton]')).toHaveCount(0)
 }
 
-async function measureCount(bell: Locator) {
+async function measureBell(bell: Locator) {
   return bell.evaluate((element) => {
     const box = (target: Element) => {
       const bounds = target.getBoundingClientRect()
-      return { left: bounds.left, right: bounds.right, top: bounds.top, bottom: bounds.bottom,
-        width: bounds.width, height: bounds.height, centerY: bounds.top + bounds.height / 2 }
+      return { left: bounds.left, right: bounds.right, top: bounds.top, bottom: bounds.bottom, width: bounds.width, height: bounds.height }
     }
-    const count = element.querySelector('[data-notification-count]')!
-    return { control: box(element), icon: box(element.querySelector('svg')!), count: box(count),
-      radius: getComputedStyle(count).borderRadius, position: getComputedStyle(count).position,
-      hidden: count.getAttribute('aria-hidden'), text: count.textContent.trim() }
+    const dot = element.querySelector('[data-notification-dot]')
+    return { control: box(element), icon: box(element.querySelector('svg')!), dot: dot ? box(dot) : null,
+      dotHidden: dot?.getAttribute('aria-hidden'), dotRadius: dot ? getComputedStyle(dot).borderRadius : null, text: element.textContent.trim() }
   })
 }
 
@@ -45,58 +41,47 @@ for (const locale of ['en', 'pt-BR'] as const) {
           test.use({ appLocale: locale, viewport: { width, height: 915 }, layoutProfile: { themePreference: mode } })
           const words = locale === 'pt-BR' ? ptBR : en
 
-          test('contains the root count and retains the sidebar corner count', async ({ page, context }) => {
+          test('names the unread count, draws one dot in the corner of the icon, and keeps one 44 target on each root', async ({ page, context }) => {
             const notifications = notificationsResponseSchema.parse({
               items: Array.from({ length: unreadCount }, (_, index) => createMockNotification({ id: `bell-count-${index}`, isRead: false })),
               unreadCount,
             })
             await setLayoutFixtureSession(context, [{ path: API.notifications.list, body: notifications }])
             await context.route((url) => url.origin === LAYOUT_ORIGIN && url.pathname === API.habits.calendarMonth,
-              (route) => route.fulfill({ json: calendarMonthResponseSchema.parse({ habits: [], logs: {} }) }))
+              (route) => route.fulfill({ json: calendarDotsMonth }))
+            await routeProgressMonth(context)
             await context.route((url) => url.origin === LAYOUT_ORIGIN && url.pathname === API.goals.list,
               (route) => route.fulfill({ json: emptyGoalsPageFixture }))
-            let todayRight: number | undefined
+            const label = words.notifications.bellWithCount.replace('{count}', String(unreadCount))
             for (const root of ['/', '/calendar', '/progress', '/profile']) {
               await page.goto(root)
               await waitForRoot(page, root)
-              const bell = page.getByRole('button', { name: new RegExp(`^${words.notifications.bell}`) }).filter({ visible: true })
+              const bell = page.getByRole('button', { name: label, exact: true }).filter({ visible: true })
               await expect(bell).toHaveCount(1)
-              await expect(bell.locator('[data-notification-count]')).toHaveText(unreadCount > 9 ? '9+' : String(unreadCount))
               await page.evaluate(() => document.fonts.ready)
-              if (width >= 1024) {
-                await expect(page.locator('[data-shell-sidebar]')).toContainText(unreadCount > 9 ? '9+' : String(unreadCount))
-                const geometry = await measureCount(bell)
-                expect(geometry.position).toBe('absolute')
-                expect(geometry.count.top).toBe(geometry.control.top)
-                expect(geometry.count.right).toBe(geometry.control.right)
-                expect(geometry.radius).toBe('8px')
-                continue
-              }
-              const row = root === '/' ? page.locator('[data-today-header-actions]')
-                : root === '/calendar' ? page.getByTestId('calendar-shell-header') : page.locator('[data-root-notification-header]')
-              await expect(row).toContainText(unreadCount > 9 ? '9+' : String(unreadCount))
-              const gutter = await bell.locator('xpath=ancestor::*[@data-shell-column]').locator('[data-shell-scroller]').evaluate(measureScrollbarGutter)
               await expect(async () => {
-                const geometry = await measureCount(bell)
-                const rowBounds = await row.boundingBox()
-                const columnBounds = await bell.locator('xpath=ancestor::*[@data-shell-column]').boundingBox()
-                expect(geometry.count.top).toBe(geometry.control.top)
-                expect(geometry.count.right).toBe(geometry.control.right)
-                expect(geometry.count.top).toBeGreaterThanOrEqual(rowBounds!.y)
+                const geometry = await measureBell(bell)
+                expect(geometry.text).toBe('')
+                expect(geometry.dot).not.toBeNull()
+                expect(geometry.dotHidden).toBe('true')
+                expect(geometry.dotRadius).not.toBe('0px')
                 const target = await bell.evaluate(readExpandedControlGeometry)
-                expect(target.width).toBeGreaterThanOrEqual(48)
-                expect(target.height).toBeGreaterThanOrEqual(48)
+                expect(target.width).toBeGreaterThanOrEqual(44)
+                expect(target.height).toBeGreaterThanOrEqual(44)
                 expect(target.edgeHits).toEqual([true, true, true, true])
-                expect(columnBounds!.x + columnBounds!.width - geometry.control.right - gutter).toBe(16)
-                todayRight ??= geometry.control.right
-                expect(Math.abs(geometry.control.right - todayRight)).toBeLessThanOrEqual(0.5)
-                expect(geometry.radius).toBe('8px')
-                expect(geometry.hidden).toBe('true')
-                for (const content of [geometry.icon, geometry.count]) {
+                for (const content of [geometry.icon, geometry.dot!]) {
                   expect(content.left).toBeGreaterThanOrEqual(geometry.control.left)
                   expect(content.right).toBeLessThanOrEqual(geometry.control.right)
                   expect(content.top).toBeGreaterThanOrEqual(geometry.control.top)
                   expect(content.bottom).toBeLessThanOrEqual(geometry.control.bottom)
+                }
+                expect(geometry.dot!.right).toBeGreaterThan(geometry.icon.right - 4)
+                expect(geometry.dot!.top).toBeLessThan(geometry.icon.top + 4)
+                if (width < 1024) {
+                  const header = await page.locator('header.k-top').first().boundingBox()
+                  expect(geometry.control.top).toBeGreaterThanOrEqual(header!.y)
+                  expect(geometry.control.bottom).toBeLessThanOrEqual(header!.y + header!.height)
+                  expect(geometry.control.right).toBeLessThanOrEqual(width)
                 }
               }).toPass({ timeout: 5000 })
             }

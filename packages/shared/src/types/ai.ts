@@ -18,54 +18,6 @@ const agentOperationStatusSchema = z.enum([
   'UnsupportedByPolicy',
 ])
 
-export const agentCapabilitySchema = z.object({
-  id: z.string(),
-  displayName: z.string(),
-  description: z.string(),
-  domain: z.string(),
-  scope: z.string(),
-  riskClass: agentRiskClassSchema,
-  isMutation: z.boolean(),
-  isPhaseOneReadOnly: z.boolean(),
-  confirmationRequirement: agentConfirmationRequirementSchema,
-  planRequirement: z.string().nullable().optional(),
-  featureFlagKeys: z.array(z.string()).nullable().optional(),
-  chatToolNames: z.array(z.string()).nullable().optional(),
-  mcpToolNames: z.array(z.string()).nullable().optional(),
-  controllerActionKeys: z.array(z.string()).nullable().optional(),
-})
-export type AgentCapability = z.infer<typeof agentCapabilitySchema>
-
-export const appSurfaceSchema = z.object({
-  id: z.string(),
-  displayName: z.string(),
-  description: z.string(),
-  howToSteps: z.array(z.string()),
-  notes: z.array(z.string()),
-  relatedCapabilityIds: z.array(z.string()),
-  relatedControllerActionKeys: z.array(z.string()),
-})
-export type AppSurface = z.infer<typeof appSurfaceSchema>
-
-const userDataFieldDescriptorSchema = z.object({
-  name: z.string(),
-  meaning: z.string(),
-  aiReadable: z.boolean(),
-  aiMutableInPhaseOne: z.boolean(),
-})
-
-export const userDataCatalogEntrySchema = z.object({
-  id: z.string(),
-  displayName: z.string(),
-  description: z.string(),
-  sensitivity: z.string(),
-  retentionNotes: z.string(),
-  aiReadable: z.boolean(),
-  aiMutableInPhaseOne: z.boolean(),
-  fields: z.array(userDataFieldDescriptorSchema),
-})
-export type UserDataCatalogEntry = z.infer<typeof userDataCatalogEntrySchema>
-
 export const pendingOperationChangeSchema = z.object({
   entityId: z.string(),
   entityName: z.string(),
@@ -89,7 +41,6 @@ export const pendingOperationFieldOptionSchema = z.object({
   value: z.json(),
   label: z.string(),
 })
-export type PendingOperationFieldOption = z.infer<typeof pendingOperationFieldOptionSchema>
 
 export const pendingOperationFieldOptionsSchema = z.object({
   field: z.string(),
@@ -141,7 +92,6 @@ export const revisedPendingOperationItemSchema = z.object({
   placement: habitPlacementSchema.nullish(),
   removeSuggestedFields: z.array(z.string()).nullish(),
 })
-export type RevisedPendingOperationItem = z.infer<typeof revisedPendingOperationItemSchema>
 
 export const revisePendingOperationRequestSchema = z.object({
   previewFingerprint: z.string(),

@@ -13,12 +13,13 @@ test('the English habit menu spells sub-habit with a hyphen in Add sub-habit and
   expect((await page.request.post(`/api/habits/${id}/sub-habits`, { data: { title: 'Drink water', dueDate } })).ok()).toBe(true)
 
   await page.goto('/')
+  await page.getByRole('radio', { name: 'All', exact: true }).click()
   const list = page.locator('[data-habit-list]').filter({ visible: true })
   await expect(list).toBeVisible()
   const parentRow = list.locator('[data-testid="habit-row"][data-habit-title="Morning routine"]')
   await expect(parentRow).toBeVisible()
 
-  await parentRow.getByRole('button', { name: 'More actions', exact: true }).click()
+  await parentRow.click({ button: 'right' })
   const menu = page.getByRole('menu')
   await expect(menu).toBeVisible()
 

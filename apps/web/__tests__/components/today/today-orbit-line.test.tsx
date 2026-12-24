@@ -17,7 +17,7 @@ vi.mock('@/hooks/use-profile', () => ({ useProfile: () => ({ profile: mocks.prof
 vi.mock('@/hooks/use-offline', () => ({ useOffline: () => ({ isOnline: mocks.online }) }))
 vi.mock('@/hooks/use-proactive-item', () => ({ useProactiveItem: () => ({ item: mocks.proactive ? createMockProactiveItem({ text: 'Check in' }) : null, openItem: vi.fn() }) }))
 
-const mascot = (container: HTMLElement) => container.querySelector<SVGElement>('[data-asset="orbit-mascot"]')!
+const mascot = (container: HTMLElement) => container.querySelector<SVGElement>('[data-asset="orbit-mascot"]')
 const DAY = 86_400_000
 const beyondTheWindow = () => formatAPIDateInTimeZone(new Date(Date.now() - 40 * DAY), 'UTC')
 const renderLine = () => render(<TodayAstra today={formatAPIDateInTimeZone(new Date(), 'UTC')} isTodaySelected suppressed={false} />)
@@ -31,30 +31,27 @@ describe('web Orbit line on Hoje', () => {
   })
   afterEach(cleanup)
 
-  it('draws the live Orbit at 48 beside the sentence, still while no conversation entry runs with it, and names the row by the sentence', () => {
+  it('draws the sentence only, as the one control that names itself by the sentence, with Orbit standing in the scene', () => {
     enableTestFlags('orbit_guided_flows')
     const { container } = renderLine()
-    expect(mascot(container)).toHaveAttribute('width', '48')
-    expect(mascot(container)).toHaveAttribute('data-orbit-state', 'parado')
-    expect(mascot(container)).toHaveAttribute('data-orbit-face', 'rig')
-    expect(mascot(container)).toHaveAttribute('data-orbit-loop', 'still')
+    expect(mascot(container)).toBeNull()
     expect(screen.getByRole('button', { name: 'Check in' })).toHaveAccessibleDescription('todayAstra.openConversation')
   })
 
-  it('shows Descansando and a first person reason while offline, and the press still opens the conversation', () => {
+  it('shows a first person reason while offline, and the press still opens the conversation', () => {
     enableTestFlags('orbit_guided_flows')
     mocks.online = false
     const { container } = renderLine()
-    expect(mascot(container)).toHaveAttribute('data-orbit-state', 'descansando')
+    expect(mascot(container)).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'todayAstra.guided.offline' }))
     expect(useUIStore.getState().astraConversationOpen).toBe(true)
   })
 
-  it('shows Descansando at the message limit', () => {
+  it('shows the rest sentence at the message limit', () => {
     enableTestFlags('orbit_guided_flows')
     mocks.profile = { ...mocks.profile, aiMessagesUsed: 5 }
     const { container } = renderLine()
-    expect(mascot(container)).toHaveAttribute('data-orbit-state', 'descansando')
+    expect(mascot(container)).toBeNull()
     expect(screen.getByRole('button', { name: 'conversation.restLimit' })).toBeInTheDocument()
   })
 
@@ -74,11 +71,10 @@ describe('web Orbit line on Hoje', () => {
     expect(screen.getByRole('link', { name: 'todayAstra.returningBounded' })).toHaveAttribute('href', '/progress')
   })
 
-  it('keeps the still Orbit at 48 and the proactive sentence while the flag is off', () => {
+  it('keeps the proactive sentence while the flag is off', () => {
     mocks.online = false
     const { container } = renderLine()
-    expect(mascot(container)).toHaveAttribute('width', '48')
-    expect(mascot(container)).toHaveAttribute('data-orbit-loop', 'still')
+    expect(mascot(container)).toBeNull()
     expect(screen.getByRole('button', { name: 'Check in' })).toBeInTheDocument()
   })
 })

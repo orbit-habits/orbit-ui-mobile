@@ -60,7 +60,7 @@ describe('desktop sign-in callback route', () => {
   it('loads no client module, so the server can render its completion page', () => {
     const modules = runtimeModules(ROUTE, webCompilerOptions()).map((file) => relative(webRoot, file))
     expect(modules).toContain('lib/desktop-auth-page.tsx')
-    expect(modules).toContain('components/auth/auth-page-panel.tsx')
+    expect(modules).toContain('components/ui/orbit-mascot-drawing.tsx')
     expect(modules.filter((file) => hasUseClientDirective(resolve(webRoot, file)))).toEqual([])
   })
 

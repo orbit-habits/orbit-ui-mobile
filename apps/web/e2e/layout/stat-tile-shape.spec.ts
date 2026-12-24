@@ -72,7 +72,7 @@ for (const locale of ['pt-BR', 'en'] as const) {
         )
         try {
           await page.goto('/progress')
-          const windowSection = page.getByRole('region', { name: words.progressScreen.sections.windowQuestion })
+          const windowSection = page.getByRole('region', { name: words.progressScreen.sections.window })
           const loadingTiles = windowSection.locator('[data-state="loading"]')
           await expect(loadingTiles).toHaveCount(3)
           await page.evaluate(() => document.fonts.ready)

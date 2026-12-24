@@ -1,0 +1,32 @@
+# Continues the create flow from the first step to the last step: the When step opens only when the phrase has no day, the time step only when it has no time,
+# and the reminder step when the time is known. Ends where "Create habit" waits (the last step has no tab bar, so the plus of the bar is not there).
+appId: org.useorbit.app
+---
+- extendedWaitUntil:
+    visible: "Every day|Todo dia|No set time|Sem hora|Not now|Agora não|Create habit|Criar hábito"
+    timeout: 45000
+- repeat:
+    while:
+      notVisible: "Create habit|Criar hábito"
+    times: 8
+    commands:
+      - runFlow:
+          when:
+            visible: "Every day|Todo dia"
+          commands:
+            - tapOn: "Every day|Todo dia"
+      - runFlow:
+          when:
+            visible: "No set time|Sem hora"
+          commands:
+            - tapOn: "No set time|Sem hora"
+      - runFlow:
+          when:
+            visible: "Not now|Agora não"
+          commands:
+            - tapOn: "Not now|Agora não"
+      - extendedWaitUntil:
+          visible: "Every day|Todo dia|No set time|Sem hora|Not now|Agora não|Create habit|Criar hábito"
+          timeout: 20000
+          optional: true
+- waitForAnimationToEnd

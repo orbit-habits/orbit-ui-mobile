@@ -3,9 +3,8 @@ import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
 import android.content.Context
+import androidx.core.content.ContextCompat
 import android.content.Intent
-import android.graphics.Paint
-import android.graphics.Typeface
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -31,6 +30,9 @@ class OrbitWidgetProvider : AppWidgetProvider() {
         private const val REFRESH_TIMEOUT_WORK_NAME = "orbit_widget_refresh_timeout"
         private const val WIDGET_REFRESH_TIMEOUT_MS = 12_000L
         internal const val STREAK_UNIT_BREAKPOINT_DP = 200f
+        internal const val FRONT_STATE = "front_state"
+        internal const val FRONT_TITLE = "front_title"
+        internal const val FRONT_NOTE = "front_note"
         internal const val NARROW_WIDTH_DP = 160f
         internal const val FOUR_BY_ONE_HEIGHT_DP = 96f
         internal const val FOUR_BY_TWO_HEIGHT_DP = 192f
@@ -50,8 +52,8 @@ class OrbitWidgetProvider : AppWidgetProvider() {
         // touch note, and only the refresh is its own.
         private val OPEN_APP_TARGETS = intArrayOf(
             R.id.widget_root,
+            R.id.widget_front,
             R.id.widget_header_container,
-            R.id.widget_header,
             R.id.widget_empty,
             R.id.widget_loading
         )
@@ -89,28 +91,25 @@ class OrbitWidgetProvider : AppWidgetProvider() {
             return fallback
         }
 
-        /** Signed out: no refresh and no skeleton face. Every signed-out path goes through here. */
+        /** Signed out: no refresh. Every signed-out path goes through here. */
         fun hideRefresh(views: RemoteViews) {
             views.setViewVisibility(R.id.widget_refresh, View.GONE)
-            views.setViewVisibility(R.id.widget_refresh_loading, View.GONE)
             views.setViewVisibility(R.id.widget_header_right, View.GONE)
         }
 
-        /** Signed in and idle: the refresh is enabled and its skeleton face goes. */
+        /** Signed in and idle: the refresh is enabled. */
         fun showRefresh(views: RemoteViews) {
             applyRefreshingState(views, false)
         }
 
         /**
-         * Refreshing keeps the refresh glyph in place, disabled, on the still skeleton tone (a widget cannot pulse), and
-         * dims only the existing rows. The control itself is named Refreshing while it waits.
+         * Refreshing keeps the refresh glyph in place, disabled and dimmed (a widget cannot pulse), and
+         * dims the existing rows. No shape draws behind the glyph. The control itself is named Refreshing while it waits.
          */
         private fun applyRefreshingState(views: RemoteViews, refreshing: Boolean) {
             views.setViewVisibility(R.id.widget_refresh, View.VISIBLE)
             views.setBoolean(R.id.widget_refresh, "setEnabled", !refreshing)
-            views.setViewVisibility(
-                R.id.widget_refresh_loading, if (refreshing) View.VISIBLE else View.GONE
-            )
+            views.setFloat(R.id.widget_refresh, "setAlpha", if (refreshing) 0.4f else 1f)
             views.setViewVisibility(R.id.widget_header_right, View.VISIBLE)
             views.setFloat(R.id.widget_list, "setAlpha", if (refreshing) 0.6f else 1f)
         }
@@ -130,9 +129,68 @@ class OrbitWidgetProvider : AppWidgetProvider() {
             for (target in OPEN_APP_TARGETS) views.setOnClickPendingIntent(target, openApp)
         }
 
+        /**
+         * The habit in front, with Orbit as a still picture and the large check. `done` is the orange card of a day with nothing left,
+         * and `out` is the card with no account, where Orbit sleeps and the whole card opens the app. Neither card has a list or a
+         * footer, so the done card carries the refresh itself.
+         */
+        private fun applyFront(
+            context: Context,
+            views: RemoteViews,
+            colorModes: WidgetColorModes,
+            plan: WidgetLayoutPlan,
+            state: String,
+            prefs: android.content.SharedPreferences,
+            narrow: Boolean,
+            stacked: Boolean,
+            frontHeightPx: Int?
+        ) {
+            val lang = cachedLanguage(context)
+            views.setViewVisibility(R.id.widget_front, if (state == "none") View.GONE else View.VISIBLE)
+            if (!plan.footerShown) views.setViewVisibility(R.id.widget_header_container, View.GONE)
+            if (state == "none") return
+            val out = state == "out"
+            val done = state == "done"
+            val title = when {
+                out -> OrbitWidgetFactory.tr(context, lang, WidgetString.SIGN_IN)
+                done -> OrbitWidgetFactory.tr(context, lang, WidgetString.ALL_CLEAR)
+                else -> prefs.getString(FRONT_TITLE, "") ?: ""
+            }
+            val note = if (out) "" else prefs.getString(FRONT_NOTE, "") ?: ""
+            views.setTextViewText(R.id.widget_front_title, title)
+            views.setTextViewText(R.id.widget_front_note, note)
+            views.setViewVisibility(R.id.widget_front_note, if (note.isEmpty()) View.GONE else View.VISIBLE)
+            views.setImageViewResource(
+                R.id.widget_orbit,
+                when {
+                    out -> R.drawable.widget_orbit_asleep
+                    done -> R.drawable.widget_orbit_done
+                    else -> R.drawable.widget_orbit
+                }
+            )
+            views.setViewVisibility(R.id.widget_front_check, if (state == "habit" && !narrow) View.VISIBLE else View.GONE)
+            views.setViewVisibility(R.id.widget_front_refresh, if (done && !stacked) View.VISIBLE else View.GONE)
+            if (!stacked) views.setInt(R.id.widget_front_title, "setMaxLines", if (narrow) 3 else 2)
+            if (frontHeightPx != null) {
+                views.setViewLayoutHeight(R.id.widget_front, frontHeightPx.toFloat(), TypedValue.COMPLEX_UNIT_PX)
+            }
+            if (done) {
+                views.setTextColor(R.id.widget_front_title, android.graphics.Color.WHITE)
+                views.setTextColor(R.id.widget_front_note, android.graphics.Color.WHITE)
+                if (stacked) {
+                    // The small done card keeps its footer for the refresh alone, on the orange.
+                    views.setViewVisibility(R.id.widget_subtitle, View.GONE)
+                    views.setViewVisibility(R.id.widget_streak_group, View.GONE)
+                    views.setInt(R.id.widget_refresh, "setColorFilter", android.graphics.Color.WHITE)
+                }
+            } else {
+                views.setModeAwareColor(R.id.widget_front_title, "setTextColor", colorModes) { it.textPrimary }
+                views.setModeAwareColor(R.id.widget_front_note, "setTextColor", colorModes) { it.textMuted }
+            }
+        }
+
         fun applySignedOutCard(context: Context, views: RemoteViews) {
             val lang = cachedLanguage(context)
-            views.setTextViewText(R.id.widget_header, "Orbit")
             views.setTextViewText(
                 R.id.widget_subtitle,
                 OrbitWidgetFactory.tr(context, lang, WidgetString.SIGN_IN)
@@ -267,48 +325,33 @@ class OrbitWidgetProvider : AppWidgetProvider() {
             return RemoteViews(layouts)
         }
 
+        /** The count reads "1 of 6", and a screen reader hears "1 of 6 completed". The rest of the list is named in the footer. */
         private fun applyProgressSummary(
             context: Context,
             views: RemoteViews,
             lang: String,
-            widgetWidthDp: Float,
             syncedOnce: Boolean,
             completedCount: Int,
             habitCount: Int,
-            streak: Int,
-            unitVisibility: Int,
-            stackedHeader: Boolean
+            moreCount: Int
         ) {
-            val subtitleText = if (syncedOnce) {
-                "$completedCount ${OrbitWidgetFactory.tr(context, lang, WidgetString.OF)} " +
-                    "$habitCount ${OrbitWidgetFactory.tr(context, lang, WidgetString.COMPLETED)}"
+            val of = OrbitWidgetFactory.tr(context, lang, WidgetString.OF)
+            val progressText = if (syncedOnce) "$completedCount $of $habitCount" else ""
+            val subtitleDescription = if (syncedOnce) {
+                "$progressText ${OrbitWidgetFactory.tr(context, lang, WidgetString.COMPLETED)}"
             } else {
                 ""
             }
-            val progressPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                textSize = context.resources.getDimension(R.dimen.widget_label_text_size)
-            }
-            val streakPaint = Paint(progressPaint).apply {
-                typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-                textSize = context.resources.getDimension(R.dimen.widget_streak_text_size)
-            }
-            val streakWidth = if (streak > 0) {
-                streakPaint.measureText("$streak") + if (unitVisibility == View.VISIBLE) {
-                    progressPaint.measureText(OrbitWidgetFactory.streakUnit(context, lang, streak)) +
-                        context.resources.getDimension(R.dimen.widget_unit_gap)
-                } else 0f
-            } else 0f
-            val summaryWidth = widgetWidthDp * context.resources.displayMetrics.density -
-                context.resources.getDimension(R.dimen.widget_row_inset_inline) -
-                context.resources.getDimension(R.dimen.widget_touch_target) - streakWidth -
-                context.resources.getDimension(
-                    if (stackedHeader) R.dimen.widget_unit_gap else R.dimen.widget_inline_gap
-                )
-            val progressText = if (!syncedOnce) "" else if (
-                progressPaint.measureText(subtitleText) <= summaryWidth
-            ) subtitleText else "$completedCount/$habitCount"
             views.setTextViewText(R.id.widget_subtitle, progressText)
-            views.setContentDescription(R.id.widget_subtitle, subtitleText)
+            views.setContentDescription(R.id.widget_subtitle, subtitleDescription)
+            views.setViewVisibility(R.id.widget_subtitle, View.VISIBLE)
+            views.setViewVisibility(R.id.widget_more, if (moreCount > 0) View.VISIBLE else View.GONE)
+            if (moreCount > 0) {
+                views.setTextViewText(R.id.widget_more, OrbitWidgetFactory.tr(context, lang, WidgetString.MORE, moreCount))
+                views.setContentDescription(
+                    R.id.widget_more, OrbitWidgetFactory.tr(context, lang, WidgetString.MORE_DESCRIPTION, moreCount)
+                )
+            }
         }
 
         private fun buildWidgetViews(
@@ -335,9 +378,6 @@ class OrbitWidgetProvider : AppWidgetProvider() {
                     renderSessionKey(appWidgetId, widgetHeightDp), null
                 )
             } == true
-            val headerLabel = if (ownsRows) prefs.getString("header_label", null) else null
-            val safeHeaderLabel = headerLabel
-                ?: OrbitWidgetFactory.tr(context, lang, WidgetString.TODAY)
             val habitCount = if (ownsRows) prefs.getInt("habit_count", 0) else 0
             val completedCount = if (ownsRows) prefs.getInt("completed_count", 0) else 0
             val streak = if (ownsRows) prefs.getInt("user_streak", 0) else 0
@@ -347,16 +387,27 @@ class OrbitWidgetProvider : AppWidgetProvider() {
             val showSkeleton = !signedOut && (!ownsRows || prefs.getBoolean(CACHE_LOADING_SKELETON, !syncedOnce))
 
             val rowCount = if (showSkeleton) 5 else if (ownsRows) prefs.getInt("row_count", 0) else 0
-            val headerHeight = widgetHeaderHeightDp(widgetWidthDp, widgetHeightDp, context.resources.configuration.fontScale)
-            val geometry = calculateWidgetGeometry(widgetHeightDp, rowCount, headerHeightDp = headerHeight)
-            val stackedHeader = widgetWidthDp <= STREAK_UNIT_BREAKPOINT_DP && widgetHeightDp >= TWO_BY_TWO_HEIGHT_DP
+            val frontState = when {
+                signedOut -> "out"
+                showSkeleton -> "none"
+                else -> prefs.getString(FRONT_STATE, "none") ?: "none"
+            }
+            val narrow = widgetWidthDp <= STREAK_UNIT_BREAKPOINT_DP
+            val stackedHeader = narrow && widgetHeightDp >= TWO_BY_TWO_HEIGHT_DP
+            val plan = planWidget(widgetHeightDp, stackedHeader, frontState, rowCount)
+            val geometry = plan.geometry
+            val frontShown = frontState != "none"
             val layout = if (stackedHeader) {
                 R.layout.widget_layout_stacked
             } else R.layout.widget_layout
             val views = RemoteViews(context.packageName, layout)
-            views.setInt(R.id.widget_header_height, "setHeight", (headerHeight * density).toInt())
+            views.setInt(R.id.widget_header_height, "setHeight", (plan.footerDp * density).toInt())
             views.setInt(
                 R.id.widget_content_height, "setHeight", (geometry.contentHeightDp * density).toInt()
+            )
+            views.setViewVisibility(
+                R.id.widget_content,
+                if (plan.footerShown && (geometry.visibleRowCount > 0 || showSkeleton || (frontState == "none" && rowCount == 0))) View.VISIBLE else View.GONE
             )
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 views.setViewLayoutHeight(
@@ -365,24 +416,24 @@ class OrbitWidgetProvider : AppWidgetProvider() {
             }
 
             // Widget background: flat surface with a hairline border (lift, not gradient).
+            val doneColor = ContextCompat.getColor(context, R.color.widget_primary)
+            val done = frontState == "done"
+            val lightFill = if (done) doneColor else colorModes.light.background
+            val darkFill = if (done) doneColor else colorModes.dark.background
             val lightBackground = OrbitWidgetFactory.createRoundedBitmap(
-                bgWidth, (geometry.cardHeightDp * density).toInt(), colorModes.light.background,
-                24f * density, 1f * density, colorModes.light.border
+                bgWidth, (geometry.cardHeightDp * density).toInt(), lightFill,
+                24f * density, 0f, lightFill
             )
             val darkBackground = OrbitWidgetFactory.createRoundedBitmap(
-                bgWidth, (geometry.cardHeightDp * density).toInt(), colorModes.dark.background,
-                24f * density, 1f * density, colorModes.dark.border
+                bgWidth, (geometry.cardHeightDp * density).toInt(), darkFill,
+                24f * density, 0f, darkFill
             )
             views.setModeAwareBitmap(R.id.widget_bg, lightBackground, darkBackground)
 
             // Apply dynamic text colors
-            // The drawing renders the day label in fg-3 and the subtitle below it in fg-4. fg-4
-            // measures 2.83 dark and 3.48 light as 11sp text against a 4.5 floor, so the subtitle
-            // stays on fg-3: the drawn step survives as size and weight, which is how this system
-            // separates a label from its value on a raised surface.
-            views.setModeAwareColor(R.id.widget_header_divider, "setBackgroundColor", colorModes) { it.border }
-            views.setModeAwareColor(R.id.widget_header, "setTextColor", colorModes) { it.textMuted }
+            // The footer words stay on fg-3: fg-4 measures 2.83 dark and 3.48 light as small text against a 4.5 floor.
             views.setModeAwareColor(R.id.widget_subtitle, "setTextColor", colorModes) { it.textMuted }
+            views.setModeAwareColor(R.id.widget_more, "setTextColor", colorModes) { it.textMuted }
             views.setModeAwareColor(R.id.widget_empty_text, "setTextColor", colorModes) { it.textPrimary }
             views.setModeAwareColor(R.id.widget_streak_unit, "setTextColor", colorModes) { it.textMuted }
             val unitVisibility = if (widgetWidthDp <= STREAK_UNIT_BREAKPOINT_DP) View.GONE else streakUnitVisibility
@@ -407,9 +458,10 @@ class OrbitWidgetProvider : AppWidgetProvider() {
                 // card, and a refresh that cannot sign anyone in is a control that does not work.
                 applySignedOutCard(context, views)
             } else {
-                views.setTextViewText(R.id.widget_header, safeHeaderLabel)
-                applyProgressSummary(context, views, lang, widgetWidthDp, syncedOnce,
-                    completedCount, habitCount, streak, unitVisibility, stackedHeader)
+                applyProgressSummary(
+                    context, views, lang, syncedOnce, completedCount, habitCount,
+                    if (narrow) 0 else geometry.remainderCount
+                )
                 val streakVisible = if (streak > 0) View.VISIBLE else View.GONE
                 views.setTextViewText(R.id.widget_streak, "$streak")
                 views.setTextViewText(
@@ -428,7 +480,7 @@ class OrbitWidgetProvider : AppWidgetProvider() {
                 R.id.widget_loading,
                 if (!signedOut && showSkeleton) View.VISIBLE else View.GONE
             )
-            views.setViewVisibility(R.id.widget_list, if (ownsRows && !showSkeleton && rowCount > 0) View.VISIBLE else View.GONE)
+            views.setViewVisibility(R.id.widget_list, if (ownsRows && !showSkeleton && geometry.visibleRowCount > 0) View.VISIBLE else View.GONE)
 
             // Set up the RemoteViews adapter for the list
             val serviceIntent = Intent(context, OrbitWidgetService::class.java).apply {
@@ -441,9 +493,11 @@ class OrbitWidgetProvider : AppWidgetProvider() {
             views.setRemoteAdapter(R.id.widget_list, serviceIntent)
 
             applyOpenAppActions(context, views)
+            val frontPx = if (frontShown && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) (plan.frontDp * density).toInt() else null
+            applyFront(context, views, colorModes, plan, frontState, prefs, narrow, stackedHeader, frontPx)
             views.setViewVisibility(
                 R.id.widget_empty,
-                if (signedOut || (!showSkeleton && rowCount == 0)) View.VISIBLE else View.GONE
+                if (!signedOut && !frontShown && !showSkeleton && rowCount == 0) View.VISIBLE else View.GONE
             )
 
             // Refresh button triggers data reload
@@ -455,6 +509,7 @@ class OrbitWidgetProvider : AppWidgetProvider() {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
             views.setOnClickPendingIntent(R.id.widget_refresh, refreshPendingIntent)
+            views.setOnClickPendingIntent(R.id.widget_front_refresh, refreshPendingIntent)
             return views
         }
     }

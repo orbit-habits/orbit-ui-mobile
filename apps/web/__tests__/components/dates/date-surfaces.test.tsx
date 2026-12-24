@@ -142,7 +142,6 @@ describe('MonthGrid', () => {
       const { container } = render(
         <MonthGrid
           weekdayLabels={['S', 'M', 'T', 'W', 'T', 'F', 'S']}
-          minimumDayGridHeight={284}
           gap={4}
         >
           {Array.from({ length: rowCount * 7 }, (_, index) => (

@@ -14,12 +14,9 @@ import {
   isOnboardingHabitDueToday,
   toggleOnboardingScheduleDay,
   getOnboardingReminderPreviewTime,
-  getOnboardingDisplayStep,
   getOnboardingDisplayTotal,
   getOnboardingRemindCopy,
   getOnboardingScheduleMode,
-  ONBOARDING_DONE_STEP,
-  ONBOARDING_REMIND_STEP,
   ONBOARDING_STARTERS,
   shouldRequestOnboardingSuggestion,
 } from '../utils/onboarding'
@@ -96,11 +93,8 @@ describe('onboarding helpers', () => {
     expect(shouldRequestOnboardingSuggestion({ isLive: true, atLimit: true, available: true })).toBe(false)
   })
 
-  it('keeps three decisions while the done screen rests at 03 of 03', () => {
+  it('keeps three decisions', () => {
     expect(getOnboardingDisplayTotal()).toBe(3)
-    expect(getOnboardingDisplayStep(0)).toBe(1)
-    expect(getOnboardingDisplayStep(ONBOARDING_DONE_STEP)).toBe(3)
-    expect(getOnboardingDisplayStep(ONBOARDING_REMIND_STEP)).toBe(3)
   })
 
   it('removes schedule words from the habit title', () => {
@@ -442,6 +436,9 @@ describe('getOnboardingCompleteCopy', () => {
       titleKey: 'skippedTitle', bodyKey: 'skippedBody',
     })
     expect(getOnboardingCompleteCopy({ ...resting, signedOut: true })).toMatchObject({
+      titleKey: 'title', bodyKey: 'body',
+    })
+    expect(getOnboardingCompleteCopy({ ...resting, signedOut: true, dueToday: false })).toMatchObject({
       titleKey: 'signedOutTitle', bodyKey: 'signedOutBody',
     })
   })

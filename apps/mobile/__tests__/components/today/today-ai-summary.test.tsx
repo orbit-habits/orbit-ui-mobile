@@ -30,7 +30,7 @@ const TestRenderer: typeof import('react-test-renderer') = require('react-test-r
 type SummaryTree = ReturnType<typeof TestRenderer.create> & { unmount: () => void; toJSON: () => unknown }
 async function renderSummary() {
   let tree!: SummaryTree
-  await TestRenderer.act(() => { tree = TestRenderer.create(<TodayAISummary date="2026-08-29" />) as SummaryTree })
+  await TestRenderer.act(() => { tree = TestRenderer.create(<TodayAISummary date="2026-08-29" />) })
   return tree
 }
 function action(tree: SummaryTree, label: string) {
@@ -96,16 +96,17 @@ describe('daily summary on Hoje', () => {
   it.each(['A short daily summary.', 'Your habits are ready for today. '.repeat(8)])('keeps the summary action focus ring inside its box for %s', async (summary) => {
     mocks.summary = summary
     const tree = await renderSummary()
+    const focusEvent = { target: 'action', currentTarget: 'action' }
     const label = summary.split('. ')[0]!.replace(/\.$/, '') + '.'
     const actionStyle = () => StyleSheet.flatten(action(tree, label).props.style as StyleProp<ViewStyle>)
     try {
       expect(actionStyle().outlineWidth ?? 0).toBe(0)
-      await TestRenderer.act(() => (action(tree, label).props.onFocus as () => void)())
-      expect(actionStyle()).toMatchObject({ outlineStyle: 'solid', outlineWidth: 2, outlineOffset: -2 })
+      await TestRenderer.act(() => (action(tree, label).props.onFocus as (event: object) => void)(focusEvent))
+      expect(actionStyle()).toMatchObject({ outlineStyle: 'solid', outlineWidth: 2, outlineOffset: -4 })
       await TestRenderer.act(() => (action(tree, label).props.onPressIn as () => void)())
-      expect(actionStyle()).toMatchObject({ outlineStyle: 'solid', outlineWidth: 2, outlineOffset: -2 })
+      expect(actionStyle()).toMatchObject({ outlineStyle: 'solid', outlineWidth: 2, outlineOffset: -4 })
       await TestRenderer.act(() => (action(tree, label).props.onPressOut as () => void)())
-      await TestRenderer.act(() => (action(tree, label).props.onBlur as () => void)())
+      await TestRenderer.act(() => (action(tree, label).props.onBlur as (event: object) => void)(focusEvent))
       expect(actionStyle().outlineWidth ?? 0).toBe(0)
     } finally { await TestRenderer.act(() => tree.unmount()) }
   })

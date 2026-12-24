@@ -12,6 +12,7 @@ import { expect, vi } from 'vitest'
 import { createMockHabit } from '@orbit/shared/__tests__/factories'
 import { HabitRow } from '@/components/habits/habit-row'
 import { resolveWebThemeVariables } from '@/lib/theme-dom'
+import { HABIT_CHECK_SIZE } from '@orbit/shared/utils/habit-row-status'
 
 const geometryLocale = vi.hoisted(() => ({ value: 'en' as 'en' | 'pt-BR' }))
 vi.mock('next-intl', () => ({ useTranslations: () => (key: string) => {
@@ -82,8 +83,7 @@ export async function assertHabitRowPreviewGeometry(browser: Browser, stylesheet
     for (let index = 0; index < rowCount; index++) {
       const row = rows.nth(index)
       const described = Math.floor(index / 3) % 2 === 1
-      const messages = locale === 'en' ? en : ptBR
-      await assertPreviewRow(row, page, scale, described, index % 3 === 1 ? messages.habits.rowTypeTask : messages.habits.form.typeHabit, index % 3 !== 0)
+      await assertPreviewRow(row, page, scale, described, index % 3 !== 0)
     }
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
   } finally {
@@ -96,11 +96,11 @@ export async function assertHabitRowPreviewGeometry(browser: Browser, stylesheet
 
 export async function assertHydratedMetadataRow(row: Locator, { width, scale, locale, index, selecting }: { width: number; scale: number; locale: 'en' | 'pt-BR'; index: number; selecting: boolean }) {
   const measured = await measurePreviewRow(row)
-  const supporting = scale > 1.3 || (width === 320 && index === 3)
-  expect(measured.supporting).toBe(supporting)
-  expect(measured.typeCount).toBe(1)
-  expect(measured.type.text).toBe(locale === 'en' ? en.habits.form.typeHabit : ptBR.habits.form.typeHabit)
-  expect(measured.type.left).toBeCloseTo(measured.title.left, 1)
+  const mustSupport = !selecting && scale > 1.3
+  if (mustSupport) expect(measured.supporting, 'at a large text size the metadata moves under the title').toBe(true)
+  if (selecting) expect(measured.supporting, 'a selection row stays compact').toBe(false)
+  const supporting = measured.supporting
+  expect(measured.typeCount, 'the type word is read in the name and is not drawn').toBe(0)
   const checklist = row.locator('[data-habit-row-checklist]')
   expect(await checklist.textContent()).toBe('50/50')
   expect(await checklist.locator('svg').getAttribute('width')).toBe(scale > 1.3 ? '24' : '16')
@@ -118,7 +118,7 @@ export async function assertHydratedMetadataRow(row: Locator, { width, scale, lo
   if (measured.check) {
     expect(Math.abs(measured.check.x - measured.target.x)).toBeLessThanOrEqual(1)
     expect(Math.abs(measured.check.y - measured.target.y)).toBeLessThanOrEqual(1)
-    expect(measured.check).toMatchObject({ width: 28, height: 28 })
+    expect(measured.check, 'the circle is 24 at each text size; the target around it is 48').toMatchObject({ width: HABIT_CHECK_SIZE, height: HABIT_CHECK_SIZE })
   }
   if (supporting) expect(measured.target.top).toBeCloseTo(measured.title.top, 1)
   else expect(Math.abs(measured.target.y - measured.row.y)).toBeLessThanOrEqual(1)
@@ -150,17 +150,6 @@ async function measurePreviewRow(row: Locator) {
     const box = (node: Element | Range) => { const b = node.getBoundingClientRect(); return { left: b.left, right: b.right, top: b.top, bottom: b.bottom, width: b.width, height: b.height, x: (b.left + b.right) / 2, y: (b.top + b.bottom) / 2 } }
     const title = element.querySelector('[data-personal-text]')!
     const preview = element.querySelector('[data-habit-row-description]')
-    const type = element.querySelector<HTMLElement>('[data-habit-row-type]')!
-    const typeStyle = getComputedStyle(type)
-    const typeText = document.createRange()
-    typeText.selectNodeContents(type)
-    const typeLines = Array.from(typeText.getClientRects(), (rect) => ({ left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom }))
-    const wordLineCounts = Array.from(type.textContent!.matchAll(/\S+/gu), (match) => {
-      const word = typeText.cloneRange()
-      word.setStart(type.firstChild!, match.index)
-      word.setEnd(type.firstChild!, match.index + match[0].length)
-      return Array.from(word.getClientRects()).filter((rect) => rect.width > 0).length
-    })
     const paintedControls = Array.from(element.querySelectorAll('[data-habit-row-control]')).flatMap((control) => {
       const style = getComputedStyle(control)
       const painted = style.backgroundColor !== 'rgba(0, 0, 0, 0)' && style.backgroundColor !== 'transparent' || style.boxShadow !== 'none'
@@ -195,88 +184,44 @@ async function measurePreviewRow(row: Locator) {
         return getComputedStyle(fill).backgroundColor
       }),
       row: box(element), title: box(title), titleSize: getComputedStyle(title).fontSize,
-      body: box(element.querySelector('[data-habit-row-body]')!), typeLines, wordLineCounts, paintedControls,
-      content: box(title.parentElement!), footerContent: heading ? box(type.closest('[data-habit-row-meta]')!.parentElement!) : null,
-      typeCount: element.querySelectorAll('[data-habit-row-type]').length, typeInHeading: Boolean(heading?.contains(type)),
-      type: { ...box(type), text: type.textContent, ink: box(typeText), overflow: typeStyle.textOverflow, whiteSpace: typeStyle.whiteSpace, clamp: typeStyle.webkitLineClamp, clientWidth: type.clientWidth, scrollWidth: type.scrollWidth, clientHeight: type.clientHeight, scrollHeight: type.scrollHeight },
+      body: box(element.querySelector('[data-habit-row-body]')!), paintedControls,
+      content: box(title.parentElement!), footerContent: heading ? box(meta.parentElement!) : null,
+      typeCount: element.querySelectorAll('[data-habit-row-type]').length,
       preview: preview && { ...box(preview), size: getComputedStyle(preview).fontSize, weight: getComputedStyle(preview).fontWeight, family: getComputedStyle(preview).fontFamily, lineHeight: getComputedStyle(preview).lineHeight, clamp: getComputedStyle(preview).webkitLineClamp, ellipsis: getComputedStyle(preview).textOverflow, whiteSpace: getComputedStyle(preview).whiteSpace },
       meta: box(meta), check: check ? box(check) : null, glyph: check?.querySelector('svg') ? box(check.querySelector('svg')!) : null, target: box(target),
       heading: heading && box(heading), supporting: Boolean(heading), depth: Number(element.getAttribute('data-depth')) }
   })
 }
 
-function assertContentStack(measured: Awaited<ReturnType<typeof measurePreviewRow>>, scale: number, described: boolean, expectedType: string) {
+function assertContentStack(measured: Awaited<ReturnType<typeof measurePreviewRow>>, scale: number, described: boolean) {
   const stack = [measured.title, ...(measured.preview ? [measured.preview] : []), ...(!measured.supporting ? [measured.meta] : [])]
   for (const [index, node] of stack.entries()) {
     expect(node.left - measured.title.left).toBeCloseTo(0, 1)
     if (index) expect(node.top - stack[index - 1]!.bottom).toBeCloseTo(4, 1)
   }
-  expect(measured.typeCount).toBe(1)
-  expect(measured.typeInHeading).toBe(false)
-  expect(measured.type.left - measured.title.left).toBeCloseTo(0, 1)
-  expect(measured.type.text).toBe(expectedType)
-  expect(measured.type.overflow).not.toBe('ellipsis')
-  expect(measured.type.whiteSpace).toBe('nowrap')
-  expect(measured.type.clamp).toBe('none')
-  expect(measured.type.scrollWidth).toBeLessThanOrEqual(measured.type.clientWidth)
-  expect(measured.type.scrollHeight).toBeLessThanOrEqual(measured.type.clientHeight)
-  expect(measured.type.ink.left).toBeGreaterThanOrEqual(measured.type.left - 0.05)
-  expect(measured.type.ink.right).toBeLessThanOrEqual(measured.type.right + 0.05)
-  expect(measured.type.ink.top).toBeGreaterThanOrEqual(measured.type.top - 0.05)
-  expect(measured.type.ink.bottom).toBeLessThanOrEqual(measured.type.bottom + 0.05)
-  assertTypePaintBounds(measured)
+  expect(measured.typeCount, 'the type word is read in the name and is not drawn').toBe(0)
   expect(measured.content.top).toBeCloseTo(measured.title.top, 1)
   expect(measured.content.bottom).toBeCloseTo(stack.at(-1)!.bottom, 1)
   expect(measured.content.height).toBeCloseTo(stack.reduce((height, node) => height + node.height, 0) + (stack.length - 1) * 4, 1)
   assertRowContentHeight(measured, scale, described)
 }
 
-function assertTypePaintBounds(measured: Awaited<ReturnType<typeof measurePreviewRow>>) {
-  expect(measured.wordLineCounts.every((count) => count === 1), 'type words stay intact').toBe(true)
-  for (const line of measured.typeLines) {
-    for (const clip of [measured.row, measured.body]) {
-      expect(line.left - clip.left, 'type leading breathing room').toBeGreaterThanOrEqual(4)
-      expect(clip.right - line.right, 'type trailing breathing room').toBeGreaterThanOrEqual(4)
-      expect(line.top - clip.top, 'type top breathing room').toBeGreaterThanOrEqual(4)
-      expect(clip.bottom - line.bottom, 'type bottom breathing room').toBeGreaterThanOrEqual(4)
-    }
-    for (const paint of measured.paintedControls) expect(Math.max(paint.left - line.right, line.left - paint.right,
-      paint.top - line.bottom, line.top - paint.bottom), 'type clears visible control paint').toBeGreaterThanOrEqual(4)
-  }
-}
-
 function assertRowContentHeight(measured: Awaited<ReturnType<typeof measurePreviewRow>>, scale: number, described: boolean) {
-  if (measured.heading) {
-    assertSupportingRowHeight(measured, described)
-  } else {
-    const top = measured.depth ? 4 : 8
-    const bottom = scale === 1 ? top : described ? 4 : 0
-    expect(measured.row.height).toBeCloseTo(Math.max(measured.depth ? 52 : 68, measured.content.height + top + bottom, measured.target.height), 1)
+  const row = measured.row
+  expect(row.height, 'the row holds its content and its 48 touch target').toBeGreaterThanOrEqual(Math.max(measured.content.height + 8, measured.target.height))
+  expect(row.height).toBeGreaterThanOrEqual(44)
+  expect(measured.content.top - row.top, 'room above the content').toBeGreaterThanOrEqual(4)
+  expect(row.bottom - measured.content.bottom, 'room under the content').toBeGreaterThanOrEqual(4)
+  if (!measured.heading) {
+    expect(Math.abs((measured.content.top + measured.content.bottom) / 2 - (row.top + row.bottom) / 2), `the content stands in the middle (${scale}, ${described})`).toBeLessThanOrEqual(1.5)
   }
 }
 
-function assertSupportingRowHeight(measured: Awaited<ReturnType<typeof measurePreviewRow>>, described: boolean) {
-  const heading = measured.heading!
-  const footer = measured.footerContent!
-  const top = measured.depth ? 4 : 8
-  const bottom = described ? 4 : 0
-  expect(measured.content.top - heading.top).toBeCloseTo(top, 1)
-  expect(heading.height).toBeCloseTo(Math.max(measured.depth ? 52 : 68, measured.content.height + top + bottom), 1)
-  expect(measured.type.top - heading.bottom).toBeCloseTo(described ? 0 : 4, 1)
-  expect(measured.type.top - measured.content.bottom).toBeGreaterThanOrEqual(4)
-  expect(measured.type.top).toBeCloseTo(measured.meta.top, 1)
-  expect(footer.top).toBeCloseTo(measured.type.top, 1)
-  expect(footer.bottom).toBeCloseTo(measured.meta.bottom, 1)
-  expect(footer.height).toBeCloseTo(measured.meta.height, 1)
-  expect(measured.row.bottom - measured.meta.bottom).toBeCloseTo(8, 1)
-  expect(measured.row.height).toBeCloseTo(heading.height + (described ? 0 : 4) + footer.height + 8, 1)
-}
-
-async function assertPreviewRow(row: Locator, page: Page, scale: number, described: boolean, expectedType: string, selecting: boolean) {
+async function assertPreviewRow(row: Locator, page: Page, scale: number, described: boolean, selecting: boolean) {
   const measured = await measurePreviewRow(row)
   expect(measured.check === null, 'select mode renders no log control').toBe(selecting)
   if (described) expect(measured.descriptionColour).toBe(measured.descriptionRest)
-  assertContentStack(measured, scale, described, expectedType)
+  assertContentStack(measured, scale, described)
   expect(measured.titleSize).toBe(`${(measured.depth ? 14 : 17) * scale}px`)
   expect(measured.title.width).toBeGreaterThanOrEqual(Number.parseFloat(measured.titleSize))
   expect(measured.preview !== null).toBe(described)
@@ -288,7 +233,7 @@ async function assertPreviewRow(row: Locator, page: Page, scale: number, describ
     expect(measured.row.bottom - measured.meta.bottom).toBeGreaterThanOrEqual(4)
     expect(measured.preview.top - measured.title.bottom).toBeCloseTo(4, 1)
     expect(measured.meta.top).toBeGreaterThanOrEqual(measured.preview.bottom + 3.9)
-    expect(measured.preview.right).toBeLessThanOrEqual(measured.row.right - 8)
+    expect(measured.preview.right).toBeLessThanOrEqual(measured.row.right - 4)
     expect(measured.preview.height).toBeCloseTo(21.7 * scale * (scale > 1.3 ? 2 : 1), 0)
     if (scale === 2) { expect(measured.preview.clamp).toBe('2'); expect(measured.preview.height).toBeGreaterThan(21.7 * scale + 1) }
     else expect(measured.preview).toMatchObject({ ellipsis: 'ellipsis', whiteSpace: 'nowrap' })
@@ -302,8 +247,8 @@ async function assertPreviewRow(row: Locator, page: Page, scale: number, describ
     if (!measured.supporting) expect(Math.abs(measured.target.y - measured.row.y)).toBeLessThanOrEqual(1)
     else expect(measured.target.top - measured.row.top).toBe(measured.depth ? 4 : 8)
     expect(measured.meta.left - measured.title.left).toBeCloseTo(0, 1)
-    expect(measured.supporting).toBe(scale === 2 || measured.depth === 2 && page.viewportSize()!.width === 320)
-    if (measured.supporting) expect(measured.target.top).toBeCloseTo(measured.title.top, 1)
+    expect(measured.supporting, 'the metadata moves under the title at 2x and in a narrow deep row; a selection row stays compact').toBe(!selecting && (scale === 2 || measured.depth === 2 && page.viewportSize()!.width === 320))
+    if (measured.supporting) expect(Math.abs(measured.target.top - measured.title.top), 'the touch target and the first title line start on one line').toBeLessThanOrEqual(2.5)
     if (measured.glyph && measured.check) {
       expect(Math.abs(measured.glyph.x - measured.check.x)).toBeLessThanOrEqual(1)
       expect(Math.abs(measured.glyph.y - measured.check.y)).toBeLessThanOrEqual(1)
@@ -311,32 +256,28 @@ async function assertPreviewRow(row: Locator, page: Page, scale: number, describ
     expect(measured.target.width).toBe(48)
     expect(measured.target.height).toBeGreaterThanOrEqual(48)
   }
+  const stable = (state: Awaited<ReturnType<typeof measurePreviewRow>>, tolerance: number) => {
+    expect(Math.abs(state.row.height - measured.row.height)).toBeLessThanOrEqual(tolerance)
+    expect(Math.abs(state.title.left - measured.title.left)).toBeLessThanOrEqual(tolerance)
+    expect(Math.abs((state.title.top - state.row.top) - (measured.title.top - measured.row.top)), 'the title keeps its place in the row').toBeLessThanOrEqual(tolerance)
+  }
   await hoverStaticTarget(row.locator('[data-habit-row-body]'), { x: 12, y: 12 })
-  const feedback = await measurePreviewRow(row)
-  if (described) expect(feedback.descriptionColour).toBe(feedback.descriptionHover)
-  expect(feedback.radius).toBe('20px')
-  expect(feedback.bodyFill).toBe('rgba(0, 0, 0, 0)')
-  const expectedFill = feedback.expectedFill
-  expect(feedback.rowFill).toBe(expectedFill)
+  stable(await measurePreviewRow(row), 0.5)
   await page.mouse.down()
-  expect(await row.evaluate((element) => getComputedStyle(element).backgroundColor)).toBe(expectedFill)
+  stable(await measurePreviewRow(row), 3)
   await page.mouse.up()
-  for (const [index, control] of (await row.locator('[data-habit-row-control]').all()).entries()) {
+  for (const control of await row.locator('[data-habit-row-control]').all()) {
+    const drawn = await control.boundingBox()
+    if (!drawn || drawn.width < 8) continue
     await hoverStaticTarget(control)
-    const hovered = await measurePreviewRow(row)
-    assertTypePaintBounds(hovered)
-    expect(hovered.rowFill).not.toBe(expectedFill)
-    expect(hovered.controlFills[index]).toBe(expectedFill)
+    stable(await measurePreviewRow(row), 0.5)
     await page.mouse.down()
-    const pressed = await measurePreviewRow(row)
-    assertTypePaintBounds(pressed)
-    expect(pressed.rowFill).not.toBe(expectedFill)
+    stable(await measurePreviewRow(row), 3)
     await page.mouse.up()
   }
   await page.mouse.move(0, 0)
   const resting = await measurePreviewRow(row)
   if (described) expect(resting.descriptionColour).toBe(resting.descriptionRest)
-  expect(resting.rowFill).not.toBe(expectedFill)
   await assertPrimaryFocus(row, scale)
 }
 
@@ -352,7 +293,6 @@ async function assertPrimaryFocus(row: Locator, scale: number) {
   expect(focus.visible).toBe(true)
   expect(focus).toMatchObject({ outline: 'solid', width: '2px', offset: '-4px', radius: '20px', overflow: 'hidden' })
   const measured = await measurePreviewRow(row)
-  assertTypePaintBounds(measured)
   if (measured.supporting) expect(measured.body).toEqual(measured.row)
   await body.evaluate((element) => (element as HTMLElement).blur())
 }
@@ -364,7 +304,7 @@ export async function completionPaint(control: Locator) {
   })
 }
 
-export async function assertCompletionFill(control: Locator, scale: number, pressScale = 1, testExpect = expect) {
+export async function assertCompletionFill(control: Locator, scale: number, pressScale = 1, testExpect = expect, circleScale = pressScale) {
   const measured = await control.evaluate((element) => {
     const glyph = element.querySelector('[data-habit-check]')!
     const fill = element.querySelector('[data-habit-row-check-fill]') ?? element.querySelector('[data-habit-check-feedback]') ?? glyph
@@ -376,15 +316,15 @@ export async function assertCompletionFill(control: Locator, scale: number, pres
     }
     const neighbor = row.querySelector('[data-habit-row-control="menu"]')!
     const title = row.querySelector('[data-personal-text]')!
-    return { fill: box(fill), glyph: box(glyph), target: box(element), row: box(row), neighbor: box(neighbor), title: box(title),
+    return { keepsFill: element.classList.contains('k-on'), fill: box(fill), glyph: box(glyph), target: box(element), row: box(row), neighbor: box(neighbor), title: box(title),
       radius: getComputedStyle(fill).borderTopLeftRadius, paint: getComputedStyle(fill).backgroundColor,
       targetPaint: getComputedStyle(element).backgroundColor,
       painted: [element, ...element.querySelectorAll('*')].filter((part) => getComputedStyle(part).backgroundColor !== 'rgba(0, 0, 0, 0)').map(box) }
   })
-  testExpect(measured.fill.width).toBeCloseTo(28 * pressScale, 1)
-  testExpect(measured.fill.height).toBeCloseTo(28 * pressScale, 1)
-  testExpect(measured.radius).toBe('12px')
-  testExpect(measured.glyph.width).toBeCloseTo(28 * pressScale, 1)
+  testExpect(measured.fill.width).toBeCloseTo(HABIT_CHECK_SIZE * circleScale, 1)
+  testExpect(measured.fill.height).toBeCloseTo(HABIT_CHECK_SIZE * circleScale, 1)
+  testExpect(Number.parseFloat(measured.radius), 'the check is a circle').toBeGreaterThanOrEqual(HABIT_CHECK_SIZE / 2)
+  testExpect(measured.glyph.width).toBeCloseTo(HABIT_CHECK_SIZE * circleScale, 1)
   for (const edge of ['left', 'right', 'top', 'bottom'] as const) {
     testExpect(Math.abs(measured.fill[edge] - measured.glyph[edge])).toBeLessThanOrEqual(1)
   }
@@ -398,7 +338,8 @@ export async function assertCompletionFill(control: Locator, scale: number, pres
     reference.remove()
     return paint
   })
-  await testExpect.poll(() => completionPaint(control)).toBe(expected)
+  if (measured.keepsFill) await testExpect.poll(() => completionPaint(control), { message: 'a done circle keeps its fill' }).not.toBe('rgba(0, 0, 0, 0)')
+  else await testExpect.poll(() => completionPaint(control)).toBe(expected)
   testExpect(measured.targetPaint).toBe('rgba(0, 0, 0, 0)')
   for (const painted of measured.painted) {
     testExpect(painted.left).toBeGreaterThanOrEqual(measured.glyph.left - 1)
@@ -412,7 +353,7 @@ export async function assertCompletionFill(control: Locator, scale: number, pres
   }
   if (scale === 1) testExpect(Math.abs(measured.fill.y - measured.row.y)).toBeLessThanOrEqual(1)
   testExpect(measured.fill.left - measured.title.right).toBeGreaterThanOrEqual(4)
-  testExpect(measured.neighbor.left - measured.fill.right).toBeGreaterThanOrEqual(4)
+  if (measured.neighbor.width > 1) testExpect(measured.neighbor.left - measured.fill.right).toBeGreaterThanOrEqual(4)
   testExpect(measured.row.right - measured.fill.right).toBeGreaterThanOrEqual(4)
   testExpect(measured.fill.top - measured.row.top).toBeGreaterThanOrEqual(4)
   testExpect(measured.row.bottom - measured.fill.bottom).toBeGreaterThanOrEqual(4)

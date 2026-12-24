@@ -23,9 +23,9 @@ appId: org.useorbit.app
           timeout: 20000
       - tapOn: "Preferences"
       - extendedWaitUntil:
-          visible: ".*Language.*"
+          visible: "(Change|Mudar): English"
           timeout: 20000
-      - tapOn: ".*Language.*"
+      - tapOn: "(Change|Mudar): English"
       - extendedWaitUntil:
           visible: "Português"
           timeout: 15000

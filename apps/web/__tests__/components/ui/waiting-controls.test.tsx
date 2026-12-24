@@ -22,7 +22,7 @@ function expectSkeletonFace(control: HTMLElement) {
   const face = control.querySelector('[data-slot="skeleton-face"]')
   expect(face).toHaveAttribute('aria-hidden', 'true')
   expect(face).toHaveClass('absolute', 'inset-0', '-z-10', 'overflow-hidden', 'rounded-[inherit]')
-  expect(face?.querySelector('.skeleton-pulse')).toHaveClass('bg-[var(--bg-well)]')
+  expect(face?.querySelector('.k-load-part i')).not.toBeNull()
 }
 
 function expectNoSpinner(container: HTMLElement) {
@@ -62,7 +62,7 @@ describe('a control that waits for its own request', () => {
     expect(control.getAttribute('style')).toBe(idleWidth)
     expect(screen.getByText('Save')).toBeInTheDocument()
     expect(screen.getByTestId('leading')).toBeInTheDocument()
-    expect(control).toHaveClass('relative', 'isolate', 'bg-transparent', 'text-[var(--fg-1)]')
+    expect(control).toHaveClass('relative', 'isolate', 'bg-transparent')
     expect(control).not.toHaveClass('disabled:opacity-40')
   })
 
@@ -134,7 +134,7 @@ describe('a control that waits for its own request', () => {
   it('shows the skeleton face behind the calendar sync glyph while the sync runs', async () => {
     let finish!: () => void
     const onSyncNow = vi.fn(() => new Promise<void>((done) => { finish = done }))
-    const view = render(<CalendarSyncBoundary isConnected hasProAccess locale="en" autoSyncState={undefined} onAutoSyncChange={vi.fn()} onSyncNow={onSyncNow} />)
+    const view = render(<CalendarSyncBoundary isConnected hasProAccess locale="en" autoSyncState={undefined} onAutoSyncChange={vi.fn()} onSyncNow={onSyncNow} render={({ tool, rows, notes }) => <>{tool}{rows}{notes}</>} />)
     const control = screen.getByRole('button', { name: 'calendar.autoSync.syncNow' })
     await act(async () => { fireEvent.click(control) })
     expectFocusableWaiting(control, 'calendar.autoSync.syncNow', view.container)
@@ -161,7 +161,8 @@ describe('a control that waits for its own request', () => {
     css.walkRules((rule) => { if (/essential-loading|animate-spin/.test(rule.selector)) loaders.push(rule.selector) })
     expect(loaders).toEqual([])
     const pulse: string[] = []
-    css.walkRules('.skeleton-pulse', (rule) => { rule.walkDecls('animation', (declaration) => { pulse.push(declaration.value) }) })
-    expect(pulse).toEqual(['skeleton-pulse calc(var(--dur-slow) * 4) ease-in-out var(--skeleton-pulse-iterations)'])
+    postcss.parse(readFileSync(resolve(process.cwd(), 'app/kit.css'), 'utf8')).walkRules((rule) => { if (/\.k-(?:load|bone|tab|plus)/.test(rule.selector)) rule.walkDecls('animation', (declaration) => { if (declaration.value !== 'none') pulse.push(declaration.value) }) })
+    expect(pulse.length).toBeGreaterThan(0)
+    for (const value of pulse) expect(value, 'each waiting shape comes to rest').toContain('var(--skeleton-pulse-iterations)')
   })
 })

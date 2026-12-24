@@ -1,19 +1,31 @@
 'use client'
 
+import { MomentScreen } from '@/components/kit/screens'
+import { Caption } from '@/components/kit/words'
+
 import { useEffect, useState, useTransition } from 'react'
 import { useTranslations } from 'next-intl'
 import { getErrorSurface, getFriendlyErrorKey, getRetryCountdown } from '@orbit/shared/utils'
 import { PillButton } from '@/components/ui/pill-button'
-import { OrbitMascot, useStateMascotSize } from '@/components/ui/orbit-mascot'
+import { OfflineMoment } from '@/components/pro/offline-moment'
+import { useOffline } from '@/hooks/use-offline'
 
 function failureBodyKey(accountChanged: boolean, throttled: boolean): string {
   if (accountChanged) return 'errors.api.accountChanged'
   return throttled ? 'errorScreen.throttleBody' : 'errorScreen.body'
 }
 
-export function FailureScreen({ error, retry, titleId }: Readonly<{ error: unknown; titleId?: string; retry: () => void | Promise<void> }>) {
+function failureLook(throttled: boolean, accountChanged: boolean, t: ReturnType<typeof useTranslations>) {
+  return {
+    title: throttled ? t('pro.slow.title') : t('errorScreen.title').replace(/ (?=\S+$)/, '|'),
+    scene: throttled ? { act: 'nap', options: { target: 'sky', size: 1.5 } } : { act: 'tumble', options: { target: 'sky' } },
+    retryLabel: t(accountChanged ? 'errorScreen.reload' : 'errorScreen.retry'),
+  }
+}
+
+export function FailureScreen({ error, retry }: Readonly<{ error: unknown; retry: () => void | Promise<void> }>) {
   const t = useTranslations()
-  const mascotSize = useStateMascotSize()
+  const { isOnline } = useOffline()
   const accountChanged = getFriendlyErrorKey(error, '') === 'errors.api.accountChanged'
   const surface = getErrorSurface(error)
   const requestId = surface.requestId
@@ -36,17 +48,24 @@ export function FailureScreen({ error, retry, titleId }: Readonly<{ error: unkno
     if (retryAt !== null && getRetryCountdown(retryAt, Date.now()).seconds > 0) return
     startRetry(async () => { await retry() })
   }
+  if (!isOnline && countdown === null && !accountChanged) return <OfflineMoment onRetry={handleRetry} />
+  const { title, scene, retryLabel } = failureLook(countdown !== null, accountChanged, t)
+  const onRetry = accountChanged ? () => window.location.reload() : handleRetry
   return (
-    <section className="error-surface" data-state={countdown ? 'throttle' : 'failure'} aria-busy={retrying || undefined}>
-      <OrbitMascot size={mascotSize} />
-      <h1 id={titleId} className="error-surface-title">{t(countdown ? 'errorScreen.throttleTitle' : 'errorScreen.title')}</h1>
-      <p className="error-surface-body">{t(failureBodyKey(accountChanged, countdown !== null))}</p>
-      {countdown ? <p role="timer" className="font-mono text-[20px] leading-[1.4] tabular-nums">{countdown.label}</p> : null}
-      <div className="error-surface-action">
-        <PillButton variant={waiting ? 'ghost' : 'primary'} disabled={waiting} loading={retrying}
-          onClick={accountChanged ? () => window.location.reload() : handleRetry}>{t(accountChanged ? 'errorScreen.reload' : 'errorScreen.retry')}</PillButton>
-      </div>
-      {!countdown && requestId ? <p className="font-mono text-[12px] leading-[1.5] text-[var(--fg-3)] break-all">{t('errorScreen.reference', { requestId })}</p> : null}
-    </section>
+    <div data-state={countdown ? 'throttle' : 'failure'} aria-busy={retrying || undefined} className="flex flex-1 flex-col">
+      <MomentScreen
+        bar={false}
+        title={title}
+        line={t(failureBodyKey(accountChanged, countdown !== null))}
+        scene={scene}
+        ways={<>
+          <PillButton variant={waiting ? 'ghost' : 'primary'} disabled={waiting} loading={retrying}
+            onClick={onRetry}>{retryLabel}</PillButton>
+          {!countdown && requestId ? <Caption>{t('errorScreen.reference', { requestId })}</Caption> : null}
+        </>}
+      >
+        {countdown ? <p role="timer" style={{ fontSize: 20, fontVariantNumeric: 'tabular-nums' }}>{countdown.label}</p> : null}
+      </MomentScreen>
+    </div>
   )
 }

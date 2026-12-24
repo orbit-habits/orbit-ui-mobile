@@ -11,7 +11,7 @@ import { LoginContent } from '@/app/(auth)/login/login-content'
 import { contrastOnSurface } from '@orbit/shared/__tests__/contrast'
 import { Input } from '@/components/ui/input'
 import { FlowShell } from '@/components/shell/flow-shell'
-import { RowList } from '@/components/ui/row-list'
+import { SettingsGroup } from '@/components/ui/settings-group'
 import { Sheet } from '@/components/ui/sheet'
 import { resolveWebThemeVariables } from '@/lib/theme-dom'
 import { settleAnimations } from '@/e2e/layout/settle-animations'
@@ -30,9 +30,9 @@ const states = ['rest', 'focus', 'error', 'focused error'] as const
 async function renderSurface(surface: (typeof surfaces)[number], state: (typeof states)[number], multiline = false, trailing = false) {
   const props = { label: 'Email', name: 'email', autoComplete: 'email', value: 'field@example.com', onChange: () => {}, error: state.includes('error') ? 'Enter a complete email' : undefined } as const
   const input = multiline ? <Input {...props} multiline rows={3} /> : <Input {...props} kind="email" trailing={trailing ? <span aria-hidden="true">@</span> : undefined} />
-  const card = <RowList><div style={{ padding: 24 }}>{input}</div></RowList>
+  const card = <SettingsGroup><div style={{ padding: 24 }}>{input}</div></SettingsGroup>
   const content = surface === 'card' ? card : surface === 'marked card' ? <div data-field-surface="card" className="bg-[var(--bg-card)] p-6">{input}</div>
-    : surface === 'sheet in card' ? <RowList><Sheet title="Edit name">{input}</Sheet></RowList>
+    : surface === 'sheet in card' ? <SettingsGroup><Sheet title="Edit name">{input}</Sheet></SettingsGroup>
       : surface === 'sheet' ? <Sheet title="Edit name">{input}</Sheet> : input
   const mounted = await act(async () => render(content))
   const markup = surface.includes('sheet') ? screen.getByRole('dialog').outerHTML : mounted.container.innerHTML
@@ -146,7 +146,7 @@ describe.each(['dark', 'light'] as const)('Input autofill perimeter in Chromium,
     }
   })
 
-  it.each(['sign-in', 'card', 'detail', 'document', 'onboarding'] as const)(
+  it.each(['sign-in', 'document', 'full'] as const)(
     'matches the typed fill in the owning %s composition across its responsive boundary', async (owner) => {
       const content = owner === 'sign-in' ? <LoginContent />
         : <FlowShell mode={owner}><Input label="Message" value="Typed value" onChange={() => {}} /></FlowShell>

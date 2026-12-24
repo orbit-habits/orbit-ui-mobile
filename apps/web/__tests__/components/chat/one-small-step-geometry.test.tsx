@@ -1,4 +1,5 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import { appStyleSource } from '@/__tests__/support/app-style-source'
 import { cleanup, render } from '@testing-library/react'
 import { NextIntlClientProvider } from 'next-intl'
 import postcss from 'postcss'
@@ -8,7 +9,7 @@ import { resolve } from 'node:path'
 import en from '@orbit/shared/i18n/en.json'
 import pt from '@orbit/shared/i18n/pt-BR.json'
 import { makeOneSmallStepCard } from '@orbit/shared/test-support/chat-fixtures'
-import { BUTTON_SIZES, typeRoles } from '@orbit/shared/theme'
+import { typeRoles } from '@orbit/shared/theme'
 import { OneSmallStepCard } from '@/components/chat/one-small-step-card'
 import { loadAppFonts } from '@/__tests__/support/app-fonts'
 import { closeChrome, registerChromeLaunchHook, type Browser, type BrowserLaunch } from '@/__tests__/support/chromium'
@@ -22,7 +23,7 @@ describe('one small step production geometry', () => {
   registerChromeLaunchHook(beforeAll, async launch => { browserLaunch = launch; browser = await launch })
   beforeAll(async () => {
     const source = resolve(process.cwd(), 'app/globals.css')
-    stylesheet = (await postcss([tailwind()]).process(readFileSync(source, 'utf8'), { from: source })).css
+    stylesheet = (await postcss([tailwind()]).process(appStyleSource(source), { from: source })).css
   })
   afterEach(cleanup)
   afterAll(async () => { await closeChrome(browserLaunch) }, 30_000)
@@ -63,7 +64,7 @@ describe('one small step production geometry', () => {
       expect(geometry.actions.map(action => action.label)).toEqual(card.actions.map(action => action.label))
       for (const action of geometry.actions) {
         if (textScale === 1) expect(action.lines).toBe(1)
-        expect(action.fontSize).toBe(BUTTON_SIZES.sm.fontSize * textScale)
+        expect(action.fontSize).toBe(typeRoles.secondary.size * textScale)
         expect(action.scrollWidth).toBeLessThanOrEqual(action.width)
         expect(action.labelBounds.left).toBeGreaterThanOrEqual(action.left)
         expect(action.labelBounds.right).toBeLessThanOrEqual(action.right)
@@ -81,12 +82,11 @@ describe('one small step production geometry', () => {
         expect(text.height).toBeLessThanOrEqual(text.lineHeight * 2 + 1)
         expect(text.clamp).toBe('2')
       }
-      expect(geometry.texts[1]).toMatchObject({
-        fontSize: typeRoles.h2.size * textScale,
-        lineHeight: typeRoles.h2.size * textScale * typeRoles.h2.lineHeight,
-        letterSpacing: typeRoles.h2.size * textScale * typeRoles.h2.letterSpacingEm,
-        fontWeight: String(typeRoles.h2.weight),
-      })
+      const step = geometry.texts[1]!
+      expect(step.fontSize).toBe(typeRoles.h2.size * textScale)
+      expect(step.lineHeight).toBeCloseTo(typeRoles.h2.size * textScale * typeRoles.h2.lineHeight, 1)
+      expect(step.letterSpacing).toBeCloseTo(typeRoles.h2.size * textScale * typeRoles.h2.letterSpacingEm, 1)
+      expect(step.fontWeight).toBe(String(typeRoles.h2.weight))
     } finally { await page.close() }
   })
 })

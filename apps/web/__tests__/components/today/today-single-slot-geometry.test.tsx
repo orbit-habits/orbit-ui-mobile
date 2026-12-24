@@ -175,8 +175,8 @@ describe('Hoje stacked Astra button and contextual actions at each shell width',
             const visible = (element: Element) => element.getBoundingClientRect().width > 0 && element.getBoundingClientRect().height > 0
             const glyphs = [...document.querySelectorAll('[data-asset^="orbit-mascot"]')].filter(visible)
             const slots = [...document.querySelectorAll('[data-today-astra-slot]')].filter(visible)
-            const line = document.querySelector('.today-astra-line')
-            const sentence = line?.querySelector('.today-astra-sentence')
+            const line = document.querySelector('.today-quiet-line')
+            const sentence = line?.querySelector('.today-quiet-sentence')
             return {
               glyphs: glyphs.length, slots: slots.length,
               floatingButtons: [...document.querySelectorAll('[data-astra-button]')].filter(visible).length,

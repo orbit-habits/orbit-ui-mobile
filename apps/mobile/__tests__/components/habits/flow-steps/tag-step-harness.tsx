@@ -72,7 +72,7 @@ export function TagStepHarness({ initialIds = [], title = 'Run', onContinue }: R
       <QuestionFlow flow="habit_create" stepKey="optional:tags" direction={1} position={5} total={5}
         progressLabel="Step 5 of 5" backLabel="Back" closeLabel="Close" onBack={vi.fn()} onClose={vi.fn()}
         question={view.question} line={view.line} lineKey={view.lineKey} orbitState={view.orbitState} statusText={view.statusText}
-        options={view.options} primary={view.primary}>
+        options={view.options} primary={view.primary} secondary={view.secondary}>
         {view.free}
       </QuestionFlow>
     </View>

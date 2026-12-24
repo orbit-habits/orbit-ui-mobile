@@ -7,14 +7,22 @@ export interface SegmentCallSite {
   optionKeys: string[]
 }
 
-export const SEGMENT_GEOMETRY_OWNERS = [
-  'components/today/habit-view-switch.tsx',
-  'components/onboarding/onboarding-create-habit.tsx',
-  'components/upgrade/plan-selection.tsx',
-  'components/upgrade/guided-pricing-section.tsx',
-  'components/habits/create-goal-from-habit/goal-type-selector.tsx',
-  'components/share/share-card-sheet.tsx',
-] as const
+/** Each part that shows a segmented control, for each app, in the order of its path. */
+export const SEGMENT_CALL_SITES = {
+  web: [
+    'app/(app)/calendar/_components/calendar-view-selector.tsx',
+    'app/(app)/progress/_components/goals/goals-section.tsx',
+    'components/profile/profile-mcp.tsx',
+    'components/share/share-card-sheet.tsx',
+    'components/today/today-top.tsx',
+  ],
+  mobile: [
+    'app/(tabs)/calendar/_components/use-calendar-screen-state.tsx',
+    'components/profile/profile-mcp.tsx',
+    'components/progress/goals/goals-section.tsx',
+    'components/share/share-card-sheet.tsx',
+  ],
+} as const
 
 export const SEGMENT_ROW_ALLOWLIST = [
   { path: 'components/onboarding/feature-guide-drawer.tsx', reason: 'Feature guide chips scroll horizontally and do not use SegmentedControl.' },

@@ -11,7 +11,7 @@ async function expectRowCentres(surface: Locator, scale: number) {
   await expect(surface.locator('[data-slot="list-row-title"]')).toHaveCount(6)
   await expect(surface.locator('[data-slot="list-row-value"]')).toHaveCount(4)
   await expect(async () => {
-    const rows = await surface.locator('.orbit-list-row-shell').evaluateAll((rows, scale) => rows.map((row) => {
+    const rows = await surface.locator('[data-slot="list-row"]').evaluateAll((rows, scale) => rows.map((row) => {
       const label = row.querySelector<HTMLElement>('[data-slot="list-row-title"]')!
       const control = row.querySelector('[data-slot="switch-track"], [data-slot="list-row-value"]')!
       const title = label.getBoundingClientRect()

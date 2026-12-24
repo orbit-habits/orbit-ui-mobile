@@ -1,8 +1,6 @@
-import { controlStyle } from '@/__tests__/support/press-feedback'
 import { referralCopyCases } from '@orbit/shared/__tests__/referral-copy-fixtures'
-import { enableTestFlags } from '@orbit/shared/test-support/flag-state'
 import React from 'react'
-import { Platform, StyleSheet } from 'react-native'
+import { Platform } from 'react-native'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ReferralStats } from '@orbit/shared/types/referral'
 import { createInstance } from 'i18next'
@@ -11,10 +9,6 @@ import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
 import { renderedText } from '../../support/react-test-renderer'
 import { ReferralDrawer } from '@/components/referral/referral-drawer'
-import { expectSmallSheetActions, sheetActionsUseActionPair, sheetSlotButtons } from '@/__tests__/support/sheet-slots'
-import { sheetTestControls } from '@/__tests__/support/sheet-double'
-import { expectCopyStateIcon } from '@/__tests__/support/copy-state-icon'
-import { createTokensV2 } from '@/lib/theme'
 
 const TestRenderer = require('react-test-renderer')
 const motionState = vi.hoisted(() => ({ reduced: false }))
@@ -49,7 +43,6 @@ vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string, para
 vi.mock('@/lib/use-app-theme', () => ({
   useAppTheme: () => ({ currentScheme: 'purple', currentTheme: 'dark' }),
 }))
-vi.mock('@/components/ui/sheet', async () => await import('@/__tests__/support/sheet-double'))
 vi.mock('expo-clipboard', () => ({ setStringAsync: mocks.setStringAsync }))
 vi.mock('@/hooks/use-referral', () => ({
   useReferral: () => ({ ...mocks.referral, referralUrl: 'https://useorbit.org/r/ORBIT1' }),
@@ -63,8 +56,14 @@ function renderDrawer() {
   return tree
 }
 
-function slot(tree: any, name: 'SheetBody' | 'SheetActions') {
-  return tree.root.findAll((node: any) => node.type === name)[0]
+function slot(tree: any, _name?: string) {
+  return tree.root
+}
+
+function buttonNames(tree: any): string[] {
+  return tree.root
+    .findAll((node: any) => typeof node.type === 'string' && node.props.accessibilityRole === 'button' && typeof node.props.onPress === 'function')
+    .map((node: any) => node.props.accessibilityLabel ?? renderedText(node.props.children))
 }
 
 async function pressButton(container: any, label: string) {
@@ -103,15 +102,14 @@ describe('ReferralDrawer (mobile)', () => {
     motionState.reduced = false
   })
 
-  it.each([false, true])('swaps the copy icon through CopyStateIcon on the shared fast duration (reduced motion %s)', async (reducedMotion) => {
-    motionState.reduced = reducedMotion
+  it('names the copy control by its state: copy link, then link copied', async () => {
     mocks.setStringAsync.mockResolvedValue(true)
     const tree = renderDrawer()
-    const glyph = { reducedMotion, color: createTokensV2('purple', 'dark').fg2, strokeWidth: 2 }
-    expectCopyStateIcon(slot(tree, 'SheetBody'), { copied: false, ...glyph })
-    await pressButton(slot(tree, 'SheetBody'), 'referral.drawer.copyLink')
+    expect(buttonNames(tree)).toContain('referral.drawer.copyLink')
+    await pressButton(tree.root, 'referral.drawer.copyLink')
     expect(mocks.setStringAsync).toHaveBeenCalledWith('https://useorbit.org/r/ORBIT1')
-    expectCopyStateIcon(slot(tree, 'SheetBody'), { copied: true, ...glyph })
+    expect(buttonNames(tree)).toContain('referral.drawer.linkCopied')
+    expect(buttonNames(tree)).not.toContain('referral.drawer.copyLink')
     TestRenderer.act(() => { tree.unmount() })
   })
 
@@ -145,25 +143,11 @@ describe('ReferralDrawer (mobile)', () => {
     setTimeoutSpy.mockRestore()
   })
 
-  it('holds no Orbit line and no live mascot with the guided flows on', () => {
-    enableTestFlags('orbit_guided_flows')
+  it('holds no Orbit line and no live mascot', () => {
     const tree = renderDrawer()
     const root = tree.root as import('react-test-renderer').ReactTestInstance
     expect(root.findAll((node) => node.props['data-orbit-face'] === 'rig')).toHaveLength(0)
     expect(root.findAll((node) => typeof node.props.testID === 'string' && node.props.testID.endsWith('orbit-line'))).toHaveLength(0)
-    TestRenderer.act(() => { tree.unmount() })
-  })
-
-  it.each([false, true])('presses the copy button through MotionPressable on the shared press timing (reduced motion %s)', (reducedMotion) => {
-    motionState.reduced = reducedMotion
-    const tree = renderDrawer()
-    const host = () => slot(tree, 'SheetBody').findAll((node: any) => typeof node.type === 'string' && node.props.accessibilityLabel === 'referral.drawer.copyLink')[0]
-    const paint = (pressed: boolean) => controlStyle(host() as never, pressed)
-    expect(paint(false)).toMatchObject({ transform: [{ scale: 1 }] })
-    TestRenderer.act(() => { host().props.onPressIn?.() })
-    expect(paint(true)).toMatchObject({ backgroundColor: createTokensV2('purple', 'dark').bgHover, transform: [{ scale: reducedMotion ? 1 : 0.96 }] })
-    TestRenderer.act(() => { host().props.onPressOut?.() })
-    expect(paint(false)).toMatchObject({ transform: [{ scale: 1 }] })
     TestRenderer.act(() => { tree.unmount() })
   })
 
@@ -180,61 +164,51 @@ describe('ReferralDrawer (mobile)', () => {
     expect(mocks.share).toHaveBeenCalledWith(expect.objectContaining({ message: expect.stringContaining(locale === 'en' ? 'I can earn 7 days of Pro.' : 'Eu posso ganhar 7 dias de Pro.') }))
   })
 
-  it('shows a failed share in the pinned footer, beside Share', async () => {
+  it('shows a failed share once, as an alert', async () => {
     mocks.share.mockRejectedValueOnce(new Error('share failed'))
     const tree = renderDrawer()
 
-    await pressButton(slot(tree, 'SheetActions'), 'referral.drawer.share')
+    await pressButton(tree.root, 'referral.drawer.share')
 
-    expect(alerts(slot(tree, 'SheetActions'))).toEqual(['referral.drawer.actionFailed'])
-    expect(alerts(slot(tree, 'SheetBody'))).toEqual([])
+    expect(alerts(tree.root)).toEqual(['referral.drawer.actionFailed'])
   })
 
-  it('shows a failed copy in the body, beside the link', async () => {
+  it('shows a failed copy once, as an alert', async () => {
     mocks.setStringAsync.mockImplementationOnce(() => {
       throw new Error('denied')
     })
     const tree = renderDrawer()
 
-    await pressButton(slot(tree, 'SheetBody'), 'referral.drawer.copyLink')
+    await pressButton(tree.root, 'referral.drawer.copyLink')
 
-    expect(alerts(slot(tree, 'SheetBody'))).toEqual(['referral.drawer.actionFailed'])
-    expect(alerts(slot(tree, 'SheetActions'))).toEqual([])
+    expect(alerts(tree.root)).toEqual(['referral.drawer.actionFailed'])
   })
 
-  it('pins Share in the sheet footer and keeps only the copy control in the body', () => {
+  it('offers Share first and the copy control after it, as one moment named by its title', () => {
     const tree = renderDrawer()
 
-    expect(sheetSlotButtons(tree.root, 'SheetActions')).toEqual(['common.cancel', 'referral.drawer.share'])
-    expectSmallSheetActions(tree.root)
-    expect(sheetActionsUseActionPair(tree.root)).toBe(true)
-    expect(sheetSlotButtons(tree.root, 'SheetBody')).toEqual(['referral.drawer.copyLink'])
+    const names = buttonNames(tree)
+    expect(names.filter((name) => name.startsWith('referral.'))).toEqual(['referral.drawer.share', 'referral.drawer.copyLink'])
+    expect(tree.root.findAll((node: any) => typeof node.type === 'string' && node.props.testID === 'moment-overlay')[0].props.accessibilityLabel).toBe('pro.invite.title')
   })
 
-  it('cancels through the sheet host without sharing', async () => {
+  it('closes from its close control without sharing', async () => {
     const onClose = vi.fn()
     let tree: ReturnType<typeof TestRenderer.create>
     TestRenderer.act(() => { tree = TestRenderer.create(<ReferralDrawer open onClose={onClose} />) })
-    await pressButton(slot(tree, 'SheetActions'), 'common.cancel')
+    await pressButton(slot(tree), 'common.close')
     expect(onClose).toHaveBeenCalledOnce()
     expect(mocks.share).not.toHaveBeenCalled()
   })
 
-  it('closes through its native dismissal when the owner turns open false, without running onClose', () => {
+  it('draws nothing when the owner turns open false, without running onClose', () => {
     const onClose = vi.fn()
     let tree!: ReturnType<typeof TestRenderer.create>
     TestRenderer.act(() => { tree = TestRenderer.create(<ReferralDrawer open onClose={onClose} />) })
-    sheetTestControls.defer(true)
-    try {
-      TestRenderer.act(() => { tree.update(<ReferralDrawer open={false} onClose={onClose} />) })
-      expect(sheetTestControls.isDismissPending).toBe(true)
-      expect(tree.root.findAll((node: { type: unknown }) => node.type === 'Sheet')).toHaveLength(1)
-      TestRenderer.act(() => { sheetTestControls.completeDismissal() })
-      expect(tree.root.findAll((node: { type: unknown }) => node.type === 'Sheet')).toHaveLength(0)
-      expect(onClose).not.toHaveBeenCalled()
-    } finally {
-      sheetTestControls.defer(false)
-    }
+    expect(tree.root.findAll((node: any) => typeof node.type === 'string' && node.props.testID === 'moment-overlay')).toHaveLength(1)
+    TestRenderer.act(() => { tree.update(<ReferralDrawer open={false} onClose={onClose} />) })
+    expect(tree.root.findAll((node: any) => typeof node.type === 'string' && node.props.testID === 'moment-overlay')).toHaveLength(0)
+    expect(onClose).not.toHaveBeenCalled()
   })
 
   it.each([
@@ -244,16 +218,14 @@ describe('ReferralDrawer (mobile)', () => {
     mocks.referral = { ...referral }
     const tree = renderDrawer()
 
-    expect(sheetSlotButtons(tree.root, 'SheetActions')).toEqual([])
+    expect(buttonNames(tree)).not.toContain('referral.drawer.share')
   })
-  it('shows the loaded layout as one busy skeleton, never a spinner, while the referral loads', () => {
+  it('shows one busy progress mark, never a spinner, while the referral loads', () => {
     mocks.referral = { stats: null, isLoading: true, isError: false, error: null }
     const tree = renderDrawer()
-    const loading = tree.root.findAll((node: { type: unknown; props: Record<string, unknown> }) => node.type === 'View' && node.props.testID === 'referral-skeleton')
+    const loading = tree.root.findAll((node: { type: unknown; props: Record<string, unknown> }) => node.type === 'View' && node.props.testID === 'referral-loading')
     expect(loading).toHaveLength(1)
     expect(loading[0]!.props).toMatchObject({ accessible: true, accessibilityRole: 'progressbar', accessibilityLabel: 'common.loading', accessibilityState: { busy: true } })
-    expect(loading[0]!.findAll((node: { type: unknown; props: Record<string, unknown> }) => node.type === 'View' && node.props.testID === 'settings-skeleton-row')).toHaveLength(2)
-    expect(loading[0]!.findAll((node: { type: unknown; props: Record<string, unknown> }) => node.type === 'View' && node.props.testID === 'skeleton-unit-fill')).toHaveLength(1)
     expect(tree.root.findAll((node: { type: unknown }) => node.type === 'ActivityIndicator')).toHaveLength(0)
   })
   it.each(referralCopyCases)('shows exact $locale reward prose and shares its matching offer', async ({ locale, stats: rewardStats, invitation, explanation }) => {

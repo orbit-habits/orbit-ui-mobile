@@ -7,7 +7,6 @@ import { PADDING } from '@orbit/shared/theme'
 import SearchScreen from '@/app/search'
 import { ProfileApiKeys } from '@/components/profile/profile-api-keys'
 import { InlineLoadError } from '@/components/ui/inline-load-error'
-import { GoalHabitsPicker } from '@/components/goals/goal-habits-field'
 import { createTokensV2 } from '@/lib/theme'
 import { i18n } from '@/lib/i18n'
 import { measureStartEdgeIconAction } from '@/__tests__/support/start-edge-icon-action'
@@ -49,10 +48,10 @@ const tokens = createTokensV2('orange', 'dark')
 
 const owners: { name: string; texts: number; render: () => ReactElement; message: string; typeQuery?: boolean; columnInset?: number }[] = [
   { name: 'habit search load error', texts: 1, message: 'habits.search.loadError', render: () => <SearchScreen />, typeQuery: true },
-  { name: 'MCP API keys load error', texts: 1, message: 'orbitMcp.apiKeysError', render: () => <View style={{ paddingHorizontal: PADDING.screenGutter }}><ProfileApiKeys profile={createMockProfile({ hasProAccess: true })} unlocked /></View> },
+  { name: 'MCP API keys load error', texts: 1, message: 'orbitMcp.apiKeysError', render: () => <View style={{ paddingHorizontal: PADDING.screenGutter }}><ProfileApiKeys top={null} onBack={() => {}} onMcp={() => {}} profile={createMockProfile({ hasProAccess: true })} unlocked /></View> },
   { name: 'goal detail inline load error', texts: 1, message: 'goals.detail.loadError', render: () => <View style={{ paddingHorizontal: PADDING.screenGutter }}><View style={{ gap: 24 }}><InlineLoadError message={i18n.t('goals.detail.loadError')} onRetry={vi.fn()} /></View></View>, columnInset: PADDING.screenGutter },
   { name: 'goal detail sheet load error', texts: 1, message: 'goals.detail.loadError', render: () => <View style={{ paddingHorizontal: PADDING.sheetInline }}><View style={{ gap: 24 }}><InlineLoadError message={i18n.t('goals.detail.loadError')} onRetry={vi.fn()} /></View></View>, columnInset: PADDING.sheetInline },
-  { name: 'linked habits load error', texts: 1, message: 'goals.form.habitsError', render: () => <View style={{ paddingHorizontal: PADDING.sheetInline }}><GoalHabitsPicker selectedIds={[]} goalType="Standard" disabled={false} onChange={vi.fn()} onClose={vi.fn()} /></View> },
+  { name: 'linked habits load error', texts: 1, message: 'goals.form.habitsError', render: () => <View style={{ paddingHorizontal: PADDING.sheetInline }}><InlineLoadError message={i18n.t('goals.form.habitsError')} onRetry={vi.fn()} /></View> },
 ]
 
 beforeEach(() => { vi.useFakeTimers() })
@@ -66,7 +65,7 @@ describe('start-edge retry actions below load error text', () => {
     'centres the $name glyph and starts it on the text column at $width in $locale', async ({ render, texts, message, typeQuery, columnInset, width, locale }) => {
       await i18n.changeLanguage(locale)
       let tree!: ReactTestRenderer & Parameters<typeof measureStartEdgeIconAction>[0]
-      await act(() => { tree = create(render()) as typeof tree })
+      await act(() => { tree = create(render()) })
       try {
         if (typeQuery) {
           const input = tree.root.findAll((node) => String(node.type) === 'TextInput')[0]!

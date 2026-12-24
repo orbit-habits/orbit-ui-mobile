@@ -11,7 +11,7 @@ const FONTS = {
   question: { family: 'Space Grotesk', size: 28, file: '@expo-google-fonts/space-grotesk/500Medium/SpaceGrotesk_500Medium.ttf' },
   line: { family: 'Geist', size: 16, file: '@expo-google-fonts/geist/400Regular/Geist_400Regular.ttf' },
   tierName: { family: 'Geist', size: 17, file: '@expo-google-fonts/geist/500Medium/Geist_500Medium.ttf' },
-  badge: { family: 'Geist Mono', size: 12, file: '@expo-google-fonts/geist-mono/500Medium/GeistMono_500Medium.ttf' },
+  badge: { family: 'Geist', size: 12, file: '@expo-google-fonts/geist/500Medium/Geist_500Medium.ttf' },
   segment: { family: 'Geist', size: 14, file: '@expo-google-fonts/geist/500Medium/Geist_500Medium.ttf' },
   action: { family: 'Geist', size: BUTTON_SIZES.md.fontSize, file: '@expo-google-fonts/geist/500Medium/Geist_500Medium.ttf' },
   price: { family: 'Space Grotesk', size: 28, file: '@expo-google-fonts/space-grotesk/600SemiBold/SpaceGrotesk_600SemiBold.ttf' },
@@ -47,7 +47,7 @@ function lineCount(text: string, available: number, font: Font) {
 }
 
 function widestUsageLine(locale: keyof typeof CATALOGS) {
-  const figure = '250'
+  const figure = '100'
   return CATALOGS[locale].upgrade.orbitLine.usage
     .replace('{used}', figure)
     .replace(/\{limit, plural,.*\bother \{([^}]*)\}\}/, (_match, branch: string) => branch.replace('#', figure))
@@ -59,8 +59,8 @@ const cases = WIDTHS.flatMap((width) => (['en', 'pt-BR'] as const).map((locale) 
 
 describe('the plan question labels on Android', () => {
   it('builds the widest usage line from the plural branch of each catalog', () => {
-    expect(widestUsageLine('en')).toBe('You used 250 of 250 AI messages.')
-    expect(widestUsageLine('pt-BR')).toBe('Você usou 250 de 250 mensagens de IA.')
+    expect(widestUsageLine('en')).toBe('You used 100 of 100 AI messages.')
+    expect(widestUsageLine('pt-BR')).toBe('Você usou 100 de 100 mensagens de IA.')
   })
 
   it.each(cases)('keeps the question and each Orbit line within two lines at $width in $locale', ({ width, locale }) => {

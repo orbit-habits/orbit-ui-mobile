@@ -18,9 +18,10 @@ test.beforeAll(async () => {
 
 async function measureGap(form: Locator) {
   return form.evaluate(element => {
+    const screen = element.closest('section[data-auth-step]')!
     const field = element.firstElementChild!.getBoundingClientRect()
-    const button = element.querySelector('button[type="submit"]')!.getBoundingClientRect()
-    return { distance: button.top - field.bottom, gap: Number.parseFloat(getComputedStyle(element).rowGap) }
+    const button = screen.querySelector('button[type="submit"]')!.getBoundingClientRect()
+    return { distance: Math.round(button.top - field.bottom), gap: Number.parseFloat(getComputedStyle(element).rowGap) }
   })
 }
 
@@ -29,17 +30,15 @@ async function measureChallenge(challenge: Locator) {
     const form = frame.closest('form')!
     const widget = frame.closest('form > *')!
     const frameBox = frame.getBoundingClientRect()
-    return {
-      before: frameBox.top - form.firstElementChild!.getBoundingClientRect().bottom,
-      after: form.querySelector('button[type="submit"]')!.getBoundingClientRect().top - widget.getBoundingClientRect().bottom,
-      widthShortfall: form.getBoundingClientRect().width - frameBox.width,
-    }
+    const field = form.firstElementChild!.getBoundingClientRect()
+    const button = form.closest('section[data-auth-step]')!.querySelector('button[type="submit"]')!.getBoundingClientRect()
+    return { before: frameBox.top - field.bottom, after: Math.round(button.top - widget.getBoundingClientRect().bottom), widthShortfall: field.width - frameBox.width }
   })
 }
 
 // WHY: Cloudflare sizes the flexible widget at 65px height, and the slot takes that height only while the challenge shows https://developers.cloudflare.com/turnstile/get-started/client-side-rendering/widget-configurations/
 const CHALLENGE_HEIGHT = 65
-const GAP = 24
+const GAP = 12
 
 for (const width of [320, 1440]) {
   for (const locale of ['en', 'pt-BR']) {
@@ -69,13 +68,14 @@ for (const width of [320, 1440]) {
           };
         ` })
         await page.addScriptTag({ content: fixtureScript })
-        await expect(page.locator('section')).toHaveCount(4)
-        for (const section of await page.locator('section').all()) {
+        await expect(page.locator('section[data-auth-step]')).toHaveCount(4)
+        for (const section of await page.locator('section[data-auth-step]').all()) {
           const form = section.locator('form')
           const challenge = form.locator('iframe')
           await expect(challenge).toHaveCount(1)
-          const withSlot = { distance: GAP + CHALLENGE_HEIGHT + GAP, gap: GAP }
-          const closed = { distance: GAP, gap: GAP }
+          const rest = (await measureGap(form)).distance
+          const withSlot = { distance: rest + GAP + CHALLENGE_HEIGHT, gap: GAP }
+          const closed = { distance: rest, gap: GAP }
           await expect.poll(() => measureGap(form)).toEqual(closed)
           await challenge.evaluate(frame => {
             frame.style.height = '65px'
@@ -83,7 +83,7 @@ for (const width of [320, 1440]) {
             ;(frame.parentElement as HTMLElement & { showChallenge: () => void }).showChallenge()
           })
           await expect.poll(() => measureGap(form)).toEqual(withSlot)
-          await expect.poll(() => measureChallenge(challenge)).toEqual({ before: GAP, after: GAP, widthShortfall: 0 })
+          await expect.poll(() => measureChallenge(challenge)).toEqual({ before: GAP, after: rest, widthShortfall: 0 })
           await challenge.evaluate(frame => (frame.parentElement as HTMLElement & { solveChallenge: () => void }).solveChallenge())
           await expect.poll(() => measureGap(form)).toEqual(closed)
           await challenge.evaluate(frame => { frame.style.height = '65px'; frame.style.width = '100%' })

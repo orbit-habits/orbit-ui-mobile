@@ -35,7 +35,7 @@ async function mountDay(habit: HabitScheduleItem, date = inPlaceDayFixture.date,
   client.setQueryData(key, [habit])
   const snapshot = summary ?? { ...inPlaceDayFixture, date, due: 1, rows: [{ ...inPlaceDayFixture.rows![0]!, isBadHabit: habit.isBadHabit }] }
   let view!: GeometryTree
-  await act(() => { view = create(<QueryClientProvider client={client}><DaySummaryCard daySummary={snapshot} /></QueryClientProvider>) as GeometryTree })
+  await act(() => { view = create(<QueryClientProvider client={client}><DaySummaryCard daySummary={snapshot} /></QueryClientProvider>) })
   return { client, key, view }
 }
 
@@ -59,7 +59,7 @@ it('writes the retained displayed day after account midnight while it is still d
   const date = formatAPIDate(new Date())
   const { client, key, view } = await mountDay(createMockHabitScheduleItem({ id: 'habit-1', title: 'Habit 1', dueDate: date }), date)
   const check = view.root.findAll(node => String(node.type) === 'AnimatedView' && node.props.accessibilityRole === 'image' && node.props.accessibilityLabel === 'chat.habitList.pending')[0]!
-  expect(StyleSheet.flatten(check.props.style)).toMatchObject({ width: 28, height: 28, borderRadius: 12, borderWidth: 1 })
+  expect(StyleSheet.flatten(check.props.style)).toMatchObject({ width: 24, height: 24, borderRadius: 12, borderWidth: 2 })
   const control = view.root.findAll(node => node.type === Pressable && node.props.accessibilityLabel === 'chat.habitList.log:{"name":"Habit 1"}')[0]!
   await act(async () => { (control.props.onPress as () => void)(); await new Promise(resolve => setTimeout(resolve, 10)) })
   expect(performQueuedApiMutation).toHaveBeenCalledWith(expect.objectContaining({ endpoint: API.habits.log('habit-1'), method: 'POST', payload: { date } }))

@@ -268,12 +268,13 @@ it.each([
 it.each(['en', 'pt-BR'] as const)('renders the calendar month with done, missed, skipped, future and today states in %s', locale => {
   const card = habitMonthCardSchema.parse(habitMonthFixture)
   mount({ kind: 'habitMonth', block: card }, locale)
-  for (const [date, outcome] of [['01', 'full'], ['02', 'none'], ['03', 'none'], ['04', 'not-scheduled']] as const) {
-    expect(screen.getByTestId(`calendar-day-select-2026-09-${date}`).querySelector('[data-outcome]')).toHaveAttribute('data-outcome', outcome)
+  const words = (locale === 'en' ? en : pt).calendar.dayCell
+  for (const [date, word] of [['01', words.full], ['02', words.none], ['03', words.none], ['04', words.notScheduled]] as const) {
+    expect(screen.getByTestId(`calendar-day-select-2026-09-${date}`)).toHaveAccessibleName(new RegExp(word, 'i'))
   }
   expect(screen.getByTestId('calendar-day-select-2026-09-11')).toHaveAttribute('aria-current', 'date')
   expect(screen.getByTestId('calendar-day-select-2026-09-12')).toHaveAccessibleName(new RegExp((locale === 'en' ? en : pt).calendar.dayCell.future, 'i'))
-  expect(screen.getByTestId('month-grid-days').children.length % 7).toBe(0)
+  expect(screen.getByTestId('calendar-grid')).toHaveAccessibleName()
   fireEvent.click(screen.getByTestId('calendar-day-select-2026-09-03'))
   expect(state.push).toHaveBeenCalledWith('/calendar?date=2026-09-03')
   expect(screen.queryByRole('button', { name: locale === 'en' ? 'Refresh' : 'Atualizar' })).not.toBeInTheDocument()
@@ -285,7 +286,7 @@ it('replaces the month snapshot when a new reply revision arrives without a refr
   const next = { ...card, today: '2026-09-12', calendar: { ...card.calendar, logs: {} }, read: { ...card.read!, revision: 'two', refreshToken: 'month-two' } }
   view.rerender(<NextIntlClientProvider locale="en" messages={en}><ChatBlock part={{ kind: 'habitMonth', block: next }} onActionChipClick={vi.fn()} /></NextIntlClientProvider>)
   expect(screen.getByTestId('calendar-day-select-2026-09-12')).toHaveAttribute('aria-current', 'date')
-  expect(screen.getByTestId('calendar-day-select-2026-09-01').querySelector('[data-outcome]')).toHaveAttribute('data-outcome', 'none')
+  expect(screen.getByTestId('calendar-day-select-2026-09-01')).toHaveAccessibleName(new RegExp(en.calendar.dayCell.none, 'i'))
   expect(screen.queryByRole('button', { name: 'Refresh' })).not.toBeInTheDocument()
   expect(refreshReadBlock).not.toHaveBeenCalled()
   expect(refreshHabitMonth).not.toHaveBeenCalled()

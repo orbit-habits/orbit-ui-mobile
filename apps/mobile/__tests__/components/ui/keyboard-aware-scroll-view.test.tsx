@@ -18,7 +18,7 @@ import {
   KeyboardAwareView,
   useKeyboardAwareInputReveal,
 } from '@/components/ui/keyboard-aware-scroll-view'
-import { KeyboardRevealActionContext, KeyboardRevealGroup } from '@/components/ui/keyboard-reveal-group'
+import { FieldRevealGroup, KeyboardRevealActionContext } from '@/components/ui/keyboard-reveal-group'
 import { TypedTextInput } from '@/components/ui/typed-text-input'
 
 const TestRenderer = require('react-test-renderer')
@@ -317,10 +317,10 @@ describe('KeyboardAwareScrollView (mobile)', () => {
       TestRenderer.act(() => {
         tree = TestRenderer.create(
           <KeyboardAwareScrollView>
-            <KeyboardRevealGroup testID="field-action">
+            <FieldRevealGroup testID="field-action">
               <TypedTextInput accessibilityLabel="Code" />
               <View accessibilityRole="button" />
-            </KeyboardRevealGroup>
+            </FieldRevealGroup>
           </KeyboardAwareScrollView>,
         )
       })
@@ -417,7 +417,7 @@ describe('KeyboardAwareScrollView (mobile)', () => {
         expect(StyleSheet.flatten(host.props.contentContainerStyle).paddingBottom).toBe(16 + SCREEN_HEIGHT - KEYBOARD_TOP + REVEAL_MARGIN)
       })
 
-    function renderNestedScrollers(group: boolean) {
+    function renderNestedScrollers() {
       const outerPadding = () => StyleSheet.flatten(tree.root.findAll((node: { type: unknown; props: Record<string, unknown> }) =>
         node.type === 'ScrollView' && node.props.testID === 'outer')[0].props.contentContainerStyle).paddingBottom as number
       const innerPadding = () => StyleSheet.flatten(tree.root.findAll((node: { type: unknown; props: Record<string, unknown> }) =>
@@ -428,28 +428,20 @@ describe('KeyboardAwareScrollView (mobile)', () => {
         else callback(0, 200, 375, 56)
       })
       const field = <TypedTextInput accessibilityLabel="Email" />
-      const screen = (withGroup: boolean) => <KeyboardAwareSheetScrollView testID="outer" contentContainerStyle={{ paddingBottom: 16 }}>
+      const screen = () => <KeyboardAwareSheetScrollView testID="outer" contentContainerStyle={{ paddingBottom: 16 }}>
         <KeyboardAwareScrollView testID="inner" avoidKeyboard={false} contentContainerStyle={{ paddingBottom: 16 }}>
-          {withGroup ? <KeyboardRevealGroup testID="field-action">{field}</KeyboardRevealGroup> : field}
+          {field}
         </KeyboardAwareScrollView>
       </KeyboardAwareSheetScrollView>
       let tree!: ReturnType<typeof TestRenderer.create>
-      TestRenderer.act(() => { tree = TestRenderer.create(screen(group)) })
+      TestRenderer.act(() => { tree = TestRenderer.create(screen()) })
       TestRenderer.act(() => tree.root.findByType(TextInput).props.onFocus({ nativeEvent: {} }))
       TestRenderer.act(() => __emitKeyboardEvent('keyboardDidShow', { endCoordinates: { screenY: KEYBOARD_TOP } }))
       return { tree, screen, outerPadding, innerPadding }
     }
 
-    it('lets a scroller with a field and action group reach the keyboard edge: the scroller around it reserves only the covered part', () => {
-      const { tree, screen, outerPadding, innerPadding } = renderNestedScrollers(true)
-      expect(outerPadding()).toBe(16 + SCREEN_HEIGHT - KEYBOARD_TOP)
-      expect(innerPadding()).toBe(16 + REVEAL_MARGIN)
-      TestRenderer.act(() => tree.update(screen(false)))
-      expect(outerPadding()).toBe(16 + SCREEN_HEIGHT - KEYBOARD_TOP + REVEAL_MARGIN)
-    })
-
-    it('keeps the reveal margin in the scroller around a nested field that has no group, as before', () => {
-      const { outerPadding } = renderNestedScrollers(false)
+    it('keeps the reveal margin in the scroller around a nested field, as before', () => {
+      const { outerPadding } = renderNestedScrollers()
       expect(outerPadding()).toBe(16 + SCREEN_HEIGHT - KEYBOARD_TOP + REVEAL_MARGIN)
     })
 

@@ -1,25 +1,18 @@
-import { SPACING } from '@orbit/shared/theme'
 
-import { ActionRow } from '@/components/ui/action-row'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Linking, Platform, StyleSheet, Text, View } from 'react-native'
-import { nativeBuildVersion } from 'expo-application'
-import { captureAndroidUpdateSheetShown } from '@/lib/posthog'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { Linking, Platform, StyleSheet, useWindowDimensions, View } from 'react-native'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { captureException } from '@sentry/react-native'
 import { useTranslation } from 'react-i18next'
-import { Sheet } from '@/components/ui/sheet'
-import { useSheetPresence } from '@/components/ui/sheet-presence'
-import { useUpdateSheetFooterReport, type ReportUpdateSheetFooter } from '@/hooks/use-update-sheet-footer-report'
-import { PillButton } from '@/components/ui/pill-button'
-import { OrbitMascot } from '@/components/ui/orbit-mascot'
+import type { SceneSpec } from '@orbit/shared/contracts/kit'
+import { Toast } from '@/components/ui/app-toast'
+import { ConfirmSheet } from '@/components/ui/confirm-sheet'
 import {
   startAndroidUpdate,
   useAndroidFlexibleUpdate,
   useVersionCheck,
 } from '@/hooks/use-version-check'
-import { createTokensV2, type AppTokensV2 } from '@/lib/theme'
-import { useAppTheme } from '@/lib/use-app-theme'
 
 const SNOOZE_STORAGE_KEY = 'orbit:version-update-snoozed-until'
 const SNOOZE_DURATION_MS = 1000 * 60 * 60 * 24
@@ -86,64 +79,47 @@ function useUpdateSnooze(offeredVersion: string | null) {
   }
 }
 
-interface VersionUpdateSheetProps {
+interface VersionUpdateNoticeProps {
   open: boolean
-  title: string
-  description: string
+  message: string
   actionLabel: string
-  styles: ReturnType<typeof createStyles>
   onAction: () => void
   onLater: () => void
-  onDidPresent?: () => ReportUpdateSheetFooter
 }
 
-function VersionUpdateSheet({ open, ...sheet }: Readonly<VersionUpdateSheetProps>) {
-  const { mounted, sheetKey, sheetRef, closeSheet } = useSheetPresence(open)
-  return mounted ? <OpenVersionUpdateSheet key={sheetKey} {...sheet} sheetRef={sheetRef} closeSheet={closeSheet} /> : null
-}
-
-function OpenVersionUpdateSheet({
-  title,
-  description,
-  actionLabel,
-  styles,
-  onAction,
-  onLater,
-  onDidPresent,
-  sheetRef,
-  closeSheet,
-}: Readonly<Omit<VersionUpdateSheetProps, 'open'> & Pick<ReturnType<typeof useSheetPresence>, 'sheetRef' | 'closeSheet'>>) {
-  const { t } = useTranslation()
-  const footerReport = useUpdateSheetFooterReport(onDidPresent)
-
+function VersionReadyNotice({ open, message, actionLabel, onAction, onLater }: Readonly<VersionUpdateNoticeProps>) {
+  const { width } = useWindowDimensions()
+  const { bottom } = useSafeAreaInsets()
+  if (!open) return null
   return (
-    <Sheet ref={sheetRef} open onClose={onLater} onDidPresent={footerReport.onDidPresent} footerProbe={footerReport.footerProbe} title={title} actions={
-      <View style={styles.buttons}><ActionRow>
-        <PillButton size="sm" variant="ghost" onClick={() => closeSheet()}>{t('versionUpdate.laterCta')}</PillButton>
-        <PillButton size="sm" onClick={() => closeSheet(onAction)}>{actionLabel}</PillButton>
-      </ActionRow></View>
-    }>
-      <View style={styles.lead}><OrbitMascot size={48} /><Text style={[styles.description, styles.leadText]}>{description}</Text></View>
-    </Sheet>
+    <View pointerEvents="box-none" style={[styles.host, { bottom: bottom + 16, width }]} testID="version-update-notice">
+      <View style={styles.frame}>
+        <Toast kind="neutral" persistent message={message} actionLabel={actionLabel} onAction={onAction} onDismiss={onLater} />
+      </View>
+    </View>
   )
 }
+
+const NEW_VERSION_SCENE: SceneSpec = { act: 'present', options: { target: 'room', fy: 0.97, calm: true, size: 0.9, box: 1.05 }, flip: true }
+
+function NewVersionSheet({ open, onUpdate, onLater }: Readonly<{ open: boolean; onUpdate: () => void; onLater: () => void }>) {
+  const { t } = useTranslation()
+  return <ConfirmSheet open={open} title={t('versionUpdate.title')} message={t('versionUpdate.description')} confirmLabel={t('versionUpdate.updateCta')} cancelLabel={t('versionUpdate.laterCta')} scene={NEW_VERSION_SCENE} onConfirm={onUpdate} onCancel={onLater} />
+}
+
+const styles = StyleSheet.create({
+  host: { position: 'absolute', left: 0, alignItems: 'center' },
+  frame: { width: '100%', maxWidth: 420 },
+})
 
 /** `suppressed` keeps the update offer closed while signed out; a presented sheet closes through its native dismissal. */
 export function VersionUpdateDrawer({ suppressed }: Readonly<{ suppressed: boolean }>) {
-  const { t } = useTranslation()
-  const { currentScheme, currentTheme } = useAppTheme()
-  const tokens = useMemo(
-    () => createTokensV2(currentScheme, currentTheme),
-    [currentScheme, currentTheme],
-  )
-  const styles = useMemo(() => createStyles(tokens), [tokens])
   const {
     updateAvailable,
     androidDownloaded,
     forceUpdate,
     iosStoreUrl,
     latestVersion,
-    androidCheck,
   } = useVersionCheck()
 
   const androidImmediateStartedRef = useRef(false)
@@ -186,74 +162,23 @@ export function VersionUpdateDrawer({ suppressed }: Readonly<{ suppressed: boole
   const handleAndroidLater = () => setAndroidRestartDismissed(true)
   const androidReady = androidDownloaded || androidUpdateReady
   const androidSoftOpen = !suppressed && updateAvailable && !forceUpdate && snoozeLoaded && !isSnoozed && !dismissedForSession && !androidRequested
-  const offeredCode = androidCheck && 'versionCode' in androidCheck.other ? androidCheck.other.versionCode : null
-  const handleAndroidPresented = useCallback((): ReportUpdateSheetFooter => {
-    const shown = {
-      sheet: androidReady ? 'ready' as const : 'available' as const, available_version_code: offeredCode, installed_version_code: Number(nativeBuildVersion),
-    }
-    return (footer) => captureAndroidUpdateSheetShown({ ...shown, ...footer })
-  }, [androidReady, offeredCode])
-
   if (Platform.OS === 'android') {
-    return <AndroidVersionUpdateSheet ready={androidReady} restartDismissed={androidRestartDismissed || suppressed}
+    return <AndroidVersionUpdateNotice ready={androidReady} restartDismissed={androidRestartDismissed || suppressed}
       softOpen={androidSoftOpen}
-      onDidPresent={handleAndroidPresented}
-      styles={styles} install={installAndroidUpdate} request={() => setAndroidRequested(true)}
+      install={installAndroidUpdate} request={() => setAndroidRequested(true)}
       later={snoozeUpdate} restartLater={handleAndroidLater} />
   }
 
   if (Platform.OS !== 'ios') return null
 
-  return (
-    <VersionUpdateSheet
-      open={shouldShowIosSheet}
-      title={t('versionUpdate.title')}
-      description={t('versionUpdate.description')}
-      actionLabel={t('versionUpdate.updateCta')}
-      styles={styles}
-      onAction={handleIosUpdate}
-      onLater={snoozeUpdate}
-    />
-  )
+  return <NewVersionSheet open={shouldShowIosSheet} onUpdate={handleIosUpdate} onLater={snoozeUpdate} />
 }
 
-function AndroidVersionUpdateSheet({ ready, softOpen, restartDismissed, styles, install, request, later, restartLater, onDidPresent }: Readonly<{
+function AndroidVersionUpdateNotice({ ready, softOpen, restartDismissed, install, request, later, restartLater }: Readonly<{
   ready: boolean; softOpen: boolean; restartDismissed: boolean
-  styles: ReturnType<typeof createStyles>
   install: () => void; request: () => void; later: () => void; restartLater: () => void
-  onDidPresent: () => ReportUpdateSheetFooter
 }>) {
   const { t } = useTranslation()
-  return <VersionUpdateSheet open={ready ? !restartDismissed : softOpen}
-    onDidPresent={onDidPresent}
-    title={t(ready ? 'versionUpdate.readyTitle' : 'versionUpdate.title')}
-    description={t(ready ? 'versionUpdate.readyDescription' : 'versionUpdate.description')}
-    actionLabel={t(ready ? 'versionUpdate.restartCta' : 'versionUpdate.updateCta')}
-    styles={styles} onAction={ready ? install : request} onLater={ready ? restartLater : later} />
-}
-
-function createStyles(tokens: AppTokensV2) {
-  return StyleSheet.create({
-    description: {
-      fontFamily: 'Geist_400Regular',
-      fontSize: 16,
-      lineHeight: 24.8,
-      color: tokens.fg2,
-    },
-    lead: {
-      alignItems: 'center',
-      flexDirection: 'row',
-      gap: SPACING.s12,
-    },
-    leadText: {
-      flex: 1,
-      minWidth: 0,
-    },
-    buttons: {
-      flexDirection: 'row',
-      flexWrap: 'wrap',
-      gap: 8,
-      paddingTop: SPACING.s8,
-    },
-  })
+  if (!ready) return <NewVersionSheet open={softOpen} onUpdate={request} onLater={later} />
+  return <VersionReadyNotice open={!restartDismissed} message={t('versionUpdate.readyTitle')} actionLabel={t('versionUpdate.restartCta')} onAction={install} onLater={restartLater} />
 }

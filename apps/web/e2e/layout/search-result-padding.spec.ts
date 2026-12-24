@@ -47,6 +47,7 @@ for (const width of [412, 840, 1440]) {
             const bounds = element.getBoundingClientRect()
             const content = [...element.children].map((child) => child.getBoundingClientRect())
             return {
+              height: bounds.height,
               neighbour: index < elements.length - 1 ? elements[index + 1]!.getBoundingClientRect().top - bounds.bottom : null,
               top: Math.min(...content.map((child) => child.top - bounds.top)),
               bottom: Math.min(...content.map((child) => bounds.bottom - child.bottom)),
@@ -54,9 +55,10 @@ for (const width of [412, 840, 1440]) {
               right: Math.min(...content.map((child) => bounds.right - child.right)),
             }
           }))
-          for (const { neighbour, ...insets } of geometry) {
-            for (const inset of Object.values(insets)) expect(inset).toBeGreaterThanOrEqual(12)
-            if (neighbour !== null) expect(neighbour).toBeGreaterThanOrEqual(8)
+          for (const { neighbour, height, ...insets } of geometry) {
+            expect(height).toBeGreaterThanOrEqual(44)
+            for (const inset of Object.values(insets)) expect(inset).toBeGreaterThanOrEqual(0)
+            if (neighbour !== null) expect(neighbour).toBeGreaterThanOrEqual(0)
           }
           if (width >= 1024 && surface === surfaces[0]) await surface.getByRole('combobox').press('Escape')
         }

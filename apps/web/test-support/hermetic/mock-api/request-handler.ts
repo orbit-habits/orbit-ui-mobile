@@ -47,10 +47,9 @@ import {
 import { notificationsFixture, referralDashboardFixture } from './fixtures/secondary'
 import { emptyCalendarMonthFixture } from './fixtures/calendar'
 import { mintHermeticJwt } from '../hermetic-session'
+import { LAYOUT_API_ORIGIN } from '../../../e2e/support/env'
 import { createSessionFixtureStore, readFixtureSession } from './session-fixtures'
 
-const HOST = '127.0.0.1'
-const PORT = 5099
 const habitMutations = new Map<string | undefined, { method: string; path: string; body: unknown }[]>()
 const createdHabits = new Map<string | undefined, Map<string, unknown>>()
 const CREATED_HABIT_PREFIX = 'layout-created-'
@@ -391,7 +390,7 @@ function sendFixtureRoute(req: IncomingMessage, res: ServerResponse, route: Mock
 
 export function handleRequest(req: IncomingMessage, res: ServerResponse): void {
   const method = req.method ?? 'GET'
-  const url = new URL(req.url ?? '/', `http://${HOST}:${PORT}`)
+  const url = new URL(req.url ?? '/', LAYOUT_API_ORIGIN)
   const pathname = url.pathname
   if (method === 'OPTIONS' && pathname === '/api/events') {
     res.writeHead(204, {
