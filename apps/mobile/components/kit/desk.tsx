@@ -1,0 +1,71 @@
+import { Children, useEffect, type ReactNode } from 'react'
+import { ScrollView, StyleSheet, View } from 'react-native'
+import Animated, { cancelAnimation, Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import type { DeskProps } from '@orbit/shared/contracts/kit'
+import { DESK_RADIUS } from '@orbit/shared/theme'
+import { usePrefersReducedMotion } from '@/lib/motion'
+import { useKeyboardOpen } from '@/lib/use-keyboard-open'
+import { PaperScope, usePaperTokens } from './paper'
+import { useSceneAnchor } from './scene-slot'
+import { SIZES } from './sizes'
+import { useScreen } from './use-screen'
+import { Ways } from './ways'
+import { Caption } from './words'
+
+const RISE = { duration: 420, easing: Easing.bezier(0.16, 1, 0.3, 1) }
+const ABOVE_SYSTEM_BAR = 8
+const DESK_SHARE = 0.55
+
+function DeskPaper({ note, ways, children }: Readonly<DeskProps>) {
+  const tokens = usePaperTokens()
+  const { left: paddingLeft, right: paddingRight, small, height } = useScreen()
+  const { bottom } = useSafeAreaInsets()
+  const still = usePrefersReducedMotion()
+  const anchor = useSceneAnchor('desk')
+  const typing = useKeyboardOpen()
+  const away = useSharedValue(still ? 0 : SIZES.desk.rise)
+  useEffect(() => {
+    away.value = still ? 0 : withTiming(0, RISE)
+    return () => cancelAnimation(away)
+  }, [away, still])
+  const place = useAnimatedStyle(() => ({ transform: [{ translateY: away.value }] }))
+  const below = small ? SIZES.desk.bottomSmall : SIZES.desk.bottom
+  return (
+    <Animated.View style={[styles.place, place]}>
+      <View style={[styles.under, { backgroundColor: tokens.bg }]} />
+      <View ref={anchor} collapsable={false} testID="desk" style={[styles.desk, { backgroundColor: tokens.bg, paddingLeft, paddingRight, paddingTop: small ? (typing ? ABOVE_SYSTEM_BAR : SIZES.desk.topSmall) : SIZES.desk.top, paddingBottom: typing ? ABOVE_SYSTEM_BAR + (small ? 0 : below / 2) : Math.max(below, bottom + ABOVE_SYSTEM_BAR), gap: small ? SIZES.desk.gapSmall : SIZES.desk.gap }]}>
+        {note && !(typing && small) ? <Caption>{note}</Caption> : null}
+        <ScrollView style={[styles.answers, { maxHeight: height * DESK_SHARE, marginLeft: -paddingLeft, marginRight: -paddingRight }]} contentContainerStyle={{ gap: small ? SIZES.desk.gapSmall : SIZES.desk.gap, paddingLeft, paddingRight }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+          {children}
+        </ScrollView>
+        {ways ? <View style={styles.ways}><Ways>{ways}</Ways></View> : null}
+      </View>
+    </Animated.View>
+  )
+}
+
+function WaysOnPage({ children }: Readonly<{ children: ReactNode }>) {
+  const { left, right, small } = useScreen()
+  const { bottom } = useSafeAreaInsets()
+  const below = Math.max(small ? SIZES.ways.bottomSmall : SIZES.ways.bottom, bottom + SIZES.ways.topSmall)
+  return <View style={{ paddingLeft: left, paddingRight: right, paddingBottom: below }}><Ways>{children}</Ways></View>
+}
+
+/** The desk: the opposite paper at the bottom, where each answer is near the thumb. Ways with no answer stand on the page, under the words. */
+export function Desk({ note, ways, children }: Readonly<DeskProps>) {
+  if (!note && Children.toArray(children).length === 0) return ways ? <WaysOnPage>{ways}</WaysOnPage> : null
+  return (
+    <PaperScope tone="flip">
+      <DeskPaper note={note} ways={ways}>{children}</DeskPaper>
+    </PaperScope>
+  )
+}
+
+const styles = StyleSheet.create({
+  place: { flexShrink: 1, minHeight: 0 },
+  answers: { flexGrow: 0, flexShrink: 1 },
+  desk: { flexShrink: 1, minHeight: 0, borderTopLeftRadius: DESK_RADIUS, borderTopRightRadius: DESK_RADIUS },
+  under: { position: 'absolute', left: 0, right: 0, bottom: -SIZES.desk.rise, height: SIZES.desk.rise },
+  ways: { paddingTop: SIZES.ways.desk },
+})

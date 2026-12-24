@@ -1,3 +1,4 @@
+import { useUIStore } from '@/stores/ui-store'
 import { LEGACY_PROFILE_ROUTES, getProfileSectionDestination } from '@orbit/shared/utils/profile-routes'
 
 function getSystemPathname(path: string): string {
@@ -20,11 +21,16 @@ const RETIRED_ROUTE_DESTINATIONS: Readonly<Record<string, string>> = {
 
 const MOVED_SLUG_SOURCES: ReadonlySet<string> = new Set(['/profile/astra'])
 
-export function redirectSystemPath({ path }: Readonly<{
+function closeConversationOverPage(pathname: string) {
+  if (!pathname.startsWith('/auth-callback')) useUIStore.getState().setAstraConversationOpen(false)
+}
+
+export function redirectSystemPath({ path, initial }: Readonly<{
   path: string
   initial: boolean
 }>): string {
   const pathname = getSystemPathname(path).replace(/\/+$/, '')
+  if (!initial) closeConversationOverPage(pathname)
   const retired = Object.entries(RETIRED_ROUTE_DESTINATIONS).find(([route]) =>
     pathname === route || pathname.startsWith(`${route}/`))
   if (retired) {

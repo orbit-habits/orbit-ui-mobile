@@ -19,6 +19,7 @@ import { HabitMonthCard } from './habit-month-card'
 import { CalendarCard } from './calendar-card'
 import { RecordListCard } from './record-list-card'
 import { AccountRowsCard } from './account-rows-card'
+import { ChartCard } from './chart-card'
 
 import { ChoiceBlock } from './choice-block'
 import { PickListBlock } from './pick-list-block'
@@ -44,6 +45,7 @@ const blockRenderers: { [Kind in ChatBlockKind]: (block: BlockContent[Kind], onO
   habitMonth: block => <HabitMonthCard card={block} />,
   recordList: block => <RecordListCard recordList={block} />,
   accountRows: block => <AccountRowsCard accountRows={block} />,
+  chart: block => <ChartCard chart={block} />,
   choice: (block, _onOpen, props) => <ChoiceBlock key={block.blockId} block={block} {...props} />,
   pickList: (block, _onOpen, props) => <PickListBlock key={block.blockId} block={block} {...props} />,
   question: (block, _onOpen, props) => <QuestionBlock key={block.blockId} block={block} {...props} />,

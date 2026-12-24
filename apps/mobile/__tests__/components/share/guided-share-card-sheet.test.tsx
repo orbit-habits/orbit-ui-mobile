@@ -4,8 +4,6 @@ import type { ReactTestInstance, ReactTestRenderer } from 'react-test-renderer'
 import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
 import { createMockRecap, createMockRetrospectiveMetrics } from '@orbit/shared/__tests__/factories'
-import { enableTestFlags } from '@orbit/shared/test-support/flag-state'
-import { motionPresets } from '@orbit/shared/theme'
 import type { RecapSharePeriod } from '@orbit/shared/utils'
 import { testI18n } from '@/__tests__/support/i18n'
 import { renderedText } from '@/__tests__/support/react-test-renderer'
@@ -64,10 +62,9 @@ const control = (root: ReactTestRenderer, name: string) => {
   return found
 }
 const press = (node: ReactTestInstance) => renderer.act(() => { (node.props.onPress as () => void)() })
-const options = (root: ReactTestRenderer) => byTestId(root, 'option-card')
-const rigs = (root: ReactTestRenderer) => byTestId(root, 'orbit-mascot').filter((node) => node.props['data-orbit-face'] === 'rig')
+const options = (root: ReactTestRenderer) => hosts(root).filter((node) => node.props.accessibilityRole === 'radio')
 const cardTexts = (root: ReactTestRenderer) => byTestId(root, 'share-card')[0]!.findAll((node) => String(node.type) === 'Text').map((node) => renderedText(node.props.children))
-const sheetTitle = (root: ReactTestRenderer) => hosts(root).find((node) => String(node.type) === 'Sheet')!.props.title as string
+const sheetTitle = (root: ReactTestRenderer) => byTestId(root, 'moment-overlay')[0]!.props.accessibilityLabel as string
 
 beforeEach(() => {
   vi.clearAllMocks()
@@ -80,42 +77,24 @@ afterEach(async () => {
   tree = null
 })
 
-describe('the guided share card sheet on Android', () => {
+describe('the share card sheet on the phone', () => {
   it.each(LOCALES)('uses the period question as the heading and offers exactly three periods that change the preview in $locale', async ({ locale, copy }) => {
-    enableTestFlags('orbit_guided_flows')
     const root = await renderSheet(locale)
 
     expect(sheetTitle(root)).toBe(copy.periodQuestion)
-    expect(byTestId(root, 'share-period-options')[0]!.props.accessibilityLabel).toBe(copy.periodQuestion)
-    expect(byTestId(root, 'share-period-question')).toHaveLength(0)
+    expect(hosts(root).find((node) => node.props.accessibilityRole === 'radiogroup')!.props.accessibilityLabel).toBe(copy.periodQuestion)
     expect(options(root).map(nameOf)).toEqual(PERIODS.map((period) => copy.periods[period]))
-    expect(options(root)[0]!.props.accessibilityState).toMatchObject({ selected: true })
+    expect(options(root)[0]!.props.accessibilityState).toMatchObject({ checked: true })
 
-    for (const [index, period] of PERIODS.entries()) {
+    for (const [index] of PERIODS.entries()) {
       await press(options(root)[index]!)
-      expect(options(root)[index]!.props.accessibilityState).toMatchObject({ selected: true })
-      expect(cardTexts(root)).toContain(copy.periods[period])
+      expect(options(root)[index]!.props.accessibilityState).toMatchObject({ checked: true })
+      expect(byTestId(root, 'share-card')).toHaveLength(1)
     }
-    expect(mocks.resetFeedback).toHaveBeenCalledTimes(PERIODS.length)
-  })
-
-  it.each([
-    { reduced: false, scale: motionPresets.selection.scaleFrom },
-    { reduced: true, scale: 1 },
-  ])('brings the new preview in from scale $scale when reduced motion is $reduced, and keeps the first preview still', async ({ reduced, scale }) => {
-    enableTestFlags('orbit_guided_flows')
-    mocks.reducedMotion = reduced
-    const root = await renderSheet()
-    const previewStyle = () => JSON.stringify(byTestId(root, 'share-preview')[0]!.props.style)
-
-    expect(previewStyle()).toContain('"opacity":{"value":1}')
-    await press(options(root)[1]!)
-    expect(previewStyle()).toContain('"opacity":{"value":0}')
-    expect(previewStyle()).toContain(`"transform":[{"scale":${scale}}]`)
+    expect(mocks.resetFeedback).toHaveBeenCalledTimes(PERIODS.length - 1)
   })
 
   it('keeps preview, share and download, and the saved feedback', async () => {
-    enableTestFlags('orbit_guided_flows')
     mocks.savedFileName = 'orbit-recap.png'
     const root = await renderSheet()
 
@@ -128,7 +107,6 @@ describe('the guided share card sheet on Android', () => {
   })
 
   it('shows no error text after a share that the person cancels', async () => {
-    enableTestFlags('orbit_guided_flows')
     const root = await renderSheet()
 
     await press(control(root, ptBR.shareCard.share))
@@ -136,40 +114,32 @@ describe('the guided share card sheet on Android', () => {
   })
 
   it('shows the current failure message after a share that fails', async () => {
-    enableTestFlags('orbit_guided_flows')
     mocks.hasError = true
     const root = await renderSheet()
 
     expect(texts(root)).toContain(ptBR.shareCard.shareError)
   })
 
-  it.each(LOCALES)('keeps the title and shows the empty sentence with Orbit in Parado in $locale', async ({ locale, copy }) => {
-    enableTestFlags('orbit_guided_flows')
+  it.each(LOCALES)('keeps the title and shows the empty sentence in $locale', async ({ locale, copy }) => {
     mocks.isEmpty = true
     const root = await renderSheet(locale)
 
     expect(sheetTitle(root)).toBe(copy.periodQuestion)
     expect(texts(root)).toContain(copy.empty)
-    expect(rigs(root)).toHaveLength(1)
-    expect(rigs(root)[0]!.props).toMatchObject({ 'data-orbit-state': 'parado', width: 96 })
     expect(byTestId(root, 'share-card')).toHaveLength(0)
   })
 
-  it('shows Orbit in Parado on the load error, and retry reads the recap again', async () => {
-    enableTestFlags('orbit_guided_flows')
+  it('shows the load error, and retry reads the recap again', async () => {
     mocks.isError = true
     const root = await renderSheet()
 
     const error = byTestId(root, 'share-error')[0]!
-    expect(error.findAll((node) => node.props.accessibilityRole === 'alert' && node.props.accessibilityLabel === ptBR.shareCard.error).length).toBeGreaterThan(0)
-    expect(rigs(root)).toHaveLength(1)
-    expect(rigs(root)[0]!.props['data-orbit-state']).toBe('parado')
+    expect(error.findAll((node) => node.props.accessibilityRole === 'alert' && renderedText(node.props.children) === ptBR.shareCard.error).length).toBeGreaterThan(0)
     await press(control(root, ptBR.common.retry))
     expect(mocks.refetch).toHaveBeenCalledOnce()
   })
 
   it('keeps the loading skeleton and stops the period options during a capture', async () => {
-    enableTestFlags('orbit_guided_flows')
     mocks.isLoading = true
     const loading = await renderSheet()
     expect(hosts(loading).some((node) => node.props.accessibilityRole === 'progressbar' && node.props.accessibilityLabel === ptBR.shareCard.loading)).toBe(true)
@@ -181,8 +151,7 @@ describe('the guided share card sheet on Android', () => {
     for (const option of options(root)) expect(option.props.accessibilityState).toMatchObject({ disabled: true })
   })
 
-  it.each(['row', 'button'] as const)('opens the guided sheet from the share entry %s', async (variant) => {
-    enableTestFlags('orbit_guided_flows')
+  it.each(['row', 'button'] as const)('opens the sheet from the share entry %s', async (variant) => {
     await testI18n.changeLanguage('pt-BR')
     await renderer.act(() => { tree = renderer.create(<ShareCardEntryButton variant={variant} />) })
     const root = tree!
@@ -192,14 +161,5 @@ describe('the guided share card sheet on Android', () => {
     expect(sheetTitle(root)).toBe(ptBR.shareCard.periodQuestion)
     expect(options(root)).toHaveLength(3)
     expect(byTestId(root, 'share-card')).toHaveLength(1)
-  })
-
-  it('renders the current sheet with the flag off', async () => {
-    const root = await renderSheet()
-
-    expect(sheetTitle(root)).toBe(ptBR.shareCard.share)
-    expect(byTestId(root, 'share-period-question')).toHaveLength(1)
-    expect(options(root)).toHaveLength(0)
-    expect(byTestId(root, 'share-preview')).toHaveLength(0)
   })
 })

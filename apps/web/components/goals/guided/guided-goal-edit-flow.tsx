@@ -2,17 +2,18 @@
 
 import { useState } from 'react'
 import { useTranslations } from 'next-intl'
-import type { FlowStepView } from '@orbit/shared/contracts/flow'
 import { buildGoalUpdateRequest, createGoalEditDraft, getGoalEditError, isGoalEditDirty, type GoalEditSource } from '@orbit/shared/hooks'
-import { createGoalEditPort, getFriendlyErrorMessage, goalFlowStepOfField, type GoalFlowStep } from '@orbit/shared/utils'
+import { createGoalEditPort, getFriendlyErrorMessage, goalFlowStepOfField } from '@orbit/shared/utils'
+import { DiscardChangesSheet } from '@/components/ui/discard-changes-sheet'
+import { FlowScreen } from '@/components/ui/flow-screen'
 import { useBackendFieldErrors } from '@/hooks/use-backend-field-errors'
 import { useDismissGuard } from '@/hooks/use-dismiss-guard'
 import { useUpdateGoal } from '@/hooks/use-goals'
 import { useSubmitHold } from '@/hooks/use-submit-hold'
 import { captureGuidedFlowCompleted } from '@/lib/posthog'
-import { GoalSummary, useAmountView, useDeadlineView, useWhatView } from './goal-flow-steps'
-import { GoalResultDialog } from './goal-result-dialog'
-import { GoalFlowFrame, useStepHints, type SavedGoal } from './guided-goal-flow'
+import { GoalSentence } from '../goal-sentence'
+import { GoalMade } from './goal-made'
+import { useStepHints, type SavedGoal } from './guided-goal-flow'
 import { useGuidedGoalFlow } from './use-guided-goal-flow'
 
 interface GuidedGoalEditFlowProps {
@@ -48,25 +49,18 @@ function GoalEditRun({ goal, onClose, onSaved }: Readonly<GuidedGoalEditFlowProp
       return 'stay'
     }
   })
-  const context = { draft: port, hint: hints.hint, submit: hints.submit, advance: flow.advance, deadlineAnswered: true }
-  const views: Partial<Record<GoalFlowStep, FlowStepView>> = {
-    what: useWhatView(context),
-    amount: useAmountView(context),
-    deadline: useDeadlineView(context),
-  }
-  const summary: FlowStepView = {
-    question: t('habits.flow.confirm.question'),
-    line: t('habits.flow.confirm.line'),
-    free: <GoalSummary draft={port} mode="edit" error={formError || Object.values(backendErrors.fieldErrors)[0]} onOpen={flow.open} />,
-    primary: { label: t('common.save'), onPress: () => void save(), loading: submission.waiting },
-  }
   const requestClose = () => { if (!submission.isRunning()) discard.requestDismiss() }
-  return <GoalFlowFrame flowId="goal_edit" label={t('goals.detail.edit')} flow={flow} view={views[flow.current.step] ?? summary} requestClose={requestClose} discard={discard} />
+  return (
+    <FlowScreen label={t('goals.detail.edit')} onDismiss={flow.canGoBack ? flow.back : requestClose}>
+      <GoalSentence mode="edit" draft={port} flow={flow} hint={hints.hint} submit={hints.submit} requestClose={requestClose} save={{ label: t('common.save'), onPress: () => void save(), loading: submission.waiting, error: formError || Object.values(backendErrors.fieldErrors)[0] }} />
+      <DiscardChangesSheet open={discard.showDiscardDialog} onKeepEditing={discard.cancelDismiss} onDiscard={discard.confirmDismiss} />
+    </FlowScreen>
+  )
 }
 
-/** The guided goal edit: it opens on the summary with the stored values, and a save closes with the result dialog. */
+/** The goal edit: the same sentence as the creation, with each word open to change. A save closes with the screen of the saved goal. */
 export function GuidedGoalEditFlow({ goal, onClose }: Readonly<GuidedGoalEditFlowProps>) {
   const [saved, setSaved] = useState<SavedGoal | null>(null)
   if (!saved) return <GoalEditRun goal={goal} onClose={onClose} onSaved={setSaved} />
-  return <GoalResultDialog title={saved.title} deadline={saved.deadline} change="updated" opensGoal onPrimary={onClose} onClose={onClose} />
+  return <FlowScreen label={saved.title} onDismiss={onClose}><GoalMade title={saved.title} deadline={saved.deadline} change="updated" opensGoal onPrimary={onClose} /></FlowScreen>
 }

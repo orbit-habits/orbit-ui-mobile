@@ -19,9 +19,7 @@ for (const locale of ['en', 'pt-BR'] as const) {
           })
           const sidebar = page.locator('[data-shell-sidebar]')
           const composer = page.locator('[data-shell-pinned-slot] [data-composer-root]')
-          const header = destination === 'today' ? '[data-today-header-actions]'
-            : destination === 'calendar' ? '[data-testid="calendar-shell-header"]' : '[data-root-notification-header]'
-          const headerBell = page.locator(header).getByRole('button', { name: words.notifications.bell, exact: true })
+          const headerBell = page.locator('header.k-top').getByRole('button', { name: words.notifications.bell, exact: true })
           const sidebarBell = sidebar.getByRole('button', { name: words.notifications.bell, exact: true })
           const measure = () => page.evaluate(() => {
             const tops = (selector: string) => Array.from(document.querySelectorAll(selector), (element) => element.getBoundingClientRect().top)
@@ -38,7 +36,6 @@ for (const locale of ['en', 'pt-BR'] as const) {
             }
           })
           const assertChrome = async (hydrated: boolean) => {
-            await expect(sidebar.locator('[data-shell-astra-row]')).toHaveCount(width >= 1024 || !hydrated ? 1 : 0)
             if (width >= 1024) {
               await expect(sidebar).toBeVisible()
               await expect(sidebar.locator('[data-shell-astra-row]')).toBeVisible()
@@ -47,15 +44,14 @@ for (const locale of ['en', 'pt-BR'] as const) {
               await expect(composer).toBeHidden()
               if (hydrated) await expect(composer).toHaveCount(0)
               await expect(page.locator('[data-shell-bottom]')).toHaveCSS('height', '0px')
-              await expect(page.locator('[data-astra-button]')).toBeHidden()
-              if (hydrated) await expect(page.locator('[data-astra-button]')).toHaveCount(0)
             } else {
               await expect(sidebar).toBeHidden()
               await expect(sidebarBell).toBeHidden()
-              await expect(headerBell).toBeVisible()
+              await expect(sidebar.locator('[data-shell-astra-row]')).toBeHidden()
+              if (hydrated) await expect(headerBell).toBeVisible()
               await expect(page.locator('[data-shell-tab-bar]')).toBeVisible()
               await expect(composer).toHaveCount(0)
-              if (destination === 'today') await expect(page.locator('[data-astra-button]')).toBeVisible()
+              if (destination === 'today' && hydrated) await expect(page.getByRole('button', { name: words.shell.astraButton.open, exact: true }).filter({ visible: true }).first()).toBeVisible()
             }
           }
           try {
@@ -70,7 +66,7 @@ for (const locale of ['en', 'pt-BR'] as const) {
             releaseScripts()
             await page.waitForLoadState('load')
             if (destination === 'today' || destination === 'calendar') {
-              await expect(page.locator(`[data-shell-header] ${header}`)).toBeVisible()
+              await expect(page.locator('header.k-top')).toBeVisible()
             } else {
               const palette = page.getByRole('dialog', { name: words.command.title, exact: true })
               await expect(async () => {

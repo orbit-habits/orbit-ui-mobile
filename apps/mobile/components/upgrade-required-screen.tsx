@@ -1,15 +1,12 @@
-import { SPACING, SHELL_CONTENT_MAX_WIDTH } from '@orbit/shared/theme'
 import { useState } from 'react'
-import { Linking, Platform, ScrollView, Text, View } from 'react-native'
+import { Linking, Platform } from 'react-native'
 import Constants from 'expo-constants'
 import { useTranslation } from 'react-i18next'
-import { SafeAreaView } from 'react-native-safe-area-context'
+import { MomentScreen } from '@/components/kit/screens'
+import { ErrorText } from '@/components/kit/words'
+import { ArrowUpRight } from '@/components/ui/icons'
 import { PillButton } from '@/components/ui/pill-button'
-import { OrbitMascot, useStateMascotSize } from '@/components/ui/orbit-mascot'
-import { errorSurfaceStyles as styles } from '@/components/ui/error-surface-styles'
 import { getAppVersion } from '@/lib/app-version'
-import { createTokensV2 } from '@/lib/theme'
-import { useAppTheme } from '@/lib/use-app-theme'
 import { useVersionGateStore } from '@/stores/version-gate-store'
 import { NativeDialog } from '@/components/ui/native-dialog'
 
@@ -17,12 +14,9 @@ export function UpgradeRequiredScreen() {
   const { t } = useTranslation()
   const upgradeRequired = useVersionGateStore((s) => s.upgradeRequired)
   const minVersion = useVersionGateStore((s) => s.minVersion)
-  const { currentScheme, currentTheme } = useAppTheme()
-  const mascotSize = useStateMascotSize()
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState(false)
   if (!upgradeRequired) return null
-  const tokens = createTokensV2(currentScheme, currentTheme)
   const currentVersion = getAppVersion()
   const openStore = async () => {
     setBusy(true)
@@ -44,17 +38,16 @@ export function UpgradeRequiredScreen() {
   }
   return (
     <NativeDialog open title={t('forceUpdate.title')} onOpenChange={() => {}}>
-      <SafeAreaView style={{ flex: 1, backgroundColor: tokens.bg }}>
-        <ScrollView contentContainerStyle={{ alignSelf: 'center', width: '100%', maxWidth: SHELL_CONTENT_MAX_WIDTH, flexGrow: 1, justifyContent: 'center', gap: 24, padding: SPACING.s32 }}>
-          <OrbitMascot size={mascotSize} />
-          <Text accessibilityRole="header" style={[styles.title, { color: tokens.fg1 }]}>{t('forceUpdate.title')}</Text>
-          <Text style={[styles.body, { color: tokens.fg2 }]}>
-            {currentVersion && minVersion ? t('forceUpdate.versions', { currentVersion, minVersion }) : t('forceUpdate.description')}
-          </Text>
-          {failed ? <Text accessibilityRole="alert" style={[styles.body, { color: tokens.fg2 }]}>{t('forceUpdate.storeFailure')}</Text> : null}
-          <View style={{ alignItems: 'flex-start' }}><PillButton loading={busy} onClick={() => { void openStore() }}>{t('forceUpdate.cta')}</PillButton></View>
-        </ScrollView>
-      </SafeAreaView>
+      <MomentScreen
+        paper="moment"
+        title={t('pro.update.title')}
+        max={46}
+        line={currentVersion && minVersion ? t('forceUpdate.versions', { currentVersion, minVersion }) : t('forceUpdate.description')}
+        scene={{ act: 'present', options: { target: 'sky' } }}
+        ways={<PillButton loading={busy} leadingIcon={<ArrowUpRight size={20} strokeWidth={2} />} onClick={() => { void openStore() }}>{t('forceUpdate.cta')}</PillButton>}
+      >
+        {failed ? <ErrorText>{t('forceUpdate.storeFailure')}</ErrorText> : null}
+      </MomentScreen>
     </NativeDialog>
   )
 }

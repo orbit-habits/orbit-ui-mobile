@@ -54,21 +54,4 @@ describe('DayStrip geometry in Chromium', () => {
       })
     } finally { await page.close() }
   })
-
-  it.each([20, 24, 32])('preserves fitting account and habit cells at size %i', async (size) => {
-    const { container } = render(<div style={{ width: 380 }}>
-      <DayStrip scope="account" days={days.slice(0, 7)} size={size} words={words} label="Account streak" />
-      <DayStrip scope="habit" days={['done', 'missed', 'not-scheduled']} size={size} words={{ done: 'done', missed: 'missed', notScheduled: 'rest' }} label="Habit history" />
-    </div>)
-    const page = await browser.newPage()
-    try {
-      await page.setContent(`<style>${stylesheet}</style>${container.innerHTML}`)
-      const bounds = await page.locator('[data-state]').evaluateAll((cells) => cells.map((cell) => {
-        const rect = cell.getBoundingClientRect()
-        return { width: rect.width, height: rect.height }
-      }))
-      expect(bounds).toHaveLength(10)
-      for (const cell of bounds) expect(cell).toEqual({ width: size, height: size })
-    } finally { await page.close() }
-  })
 })

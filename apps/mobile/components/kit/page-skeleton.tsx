@@ -1,0 +1,216 @@
+import { useLayoutEffect, type ReactNode } from 'react'
+import { markFirstPageShown } from '@/lib/first-page'
+import { StyleSheet, Text, View, type ViewStyle } from 'react-native'
+import { useRouter } from 'expo-router'
+import { useTranslation } from 'react-i18next'
+import type { PageSkeletonProps, PageSkeletonShape, SceneSpec } from '@orbit/shared/contracts/kit'
+import { dialLift, dialPlaces } from '@orbit/shared/utils'
+import { Bone } from '@/components/ui/bone'
+import { kitType } from '@/lib/theme'
+import { PaperScope, usePaperTokens } from './paper'
+import { SceneSlot, SceneStage } from './scene-slot'
+import { SIZES } from './sizes'
+import { TopBar } from './top-bar'
+import { useScreen } from './use-screen'
+
+const DAY = [false, false, false, false, false, false]
+const DAY_FRONT = 2
+const DAY_SCENE: SceneSpec = { act: 'dial', front: DAY_FRONT, objects: DAY.map(() => null) }
+const WEEKS = 5
+const SUN_RAYS = 36
+
+type Size = ViewStyle['width']
+
+function Shape({ line, width, height, round = false, style }: Readonly<{ line: number; width: Size; height: number; round?: boolean; style?: ViewStyle }>) {
+  return <Bone tokens={usePaperTokens()} line={line} style={[{ width, height }, round ? { borderRadius: height / 2 } : null, style]} />
+}
+
+function Top({ shape, top }: Readonly<{ shape: PageSkeletonShape; top: ReactNode }>) {
+  const router = useRouter()
+  const { t } = useTranslation()
+  if (top !== undefined) return <>{top}</>
+  return shape === 'habit' ? <TopBar onBack={() => router.back()} backLabel={t('common.back')} /> : <TopBar />
+}
+
+/** The moons of the day while they wait. The dial draws them before it knows its own size. */
+export function Day() {
+  const { small, height } = useScreen()
+  const layout = small ? 'small' : 'phone'
+  const places = dialPlaces(DAY, DAY_FRONT, layout)
+  const center = height * 0.34 - dialLift(places, layout)
+  return (
+    <View style={styles.page}>
+      {places.map((place, index) => {
+        const front = index === DAY_FRONT
+        const line = 1 + Math.abs(index - DAY_FRONT) * 2
+        const seat = front ? 56 : 30
+        return place.hidden ? null : (
+          <View key={index} style={[styles.moon, { left: place.x - seat / 2, top: center + place.y - 32 }]}>
+            <Shape line={line} width={seat} height={seat} round />
+            <View style={styles.words}><Shape line={line} width={front ? 168 : 124} height={front ? 22 : 14} /><Shape line={line + 1} width={front ? 72 : 48} height={11} /></View>
+            <Shape line={line} width={front ? 46 : 24} height={front ? 46 : 24} round />
+          </View>
+        )
+      })}
+    </View>
+  )
+}
+
+function Rows({ from, rows, icon = true, end = 24 }: Readonly<{ from: number; rows: number; icon?: boolean; end?: number }>) {
+  return Array.from({ length: rows }, (_, index) => (
+    <View key={index} style={styles.row}>
+      {icon ? <Shape line={from + index} width={22} height={22} round /> : null}
+      <View style={styles.words}><Shape line={from + index} width={`${62 - (index % 3) * 12}%`} height={14} /></View>
+      <Shape line={from + index} width={end} height={end === 24 ? 24 : 14} round={end === 24} />
+    </View>
+  ))
+}
+
+function Month({ weekdays }: Readonly<{ weekdays?: readonly string[] }>) {
+  const { width, left, right } = useScreen()
+  const tokens = usePaperTokens()
+  const cell = (width - left - right) / 7
+  return <>
+    <Shape line={1} width={150} height={26} />
+    {weekdays ? <View style={styles.names}>{weekdays.map((letter, index) => <Text key={`${letter}-${index}`} accessible={false} style={[kitType.note, styles.name, { width: cell, color: tokens.fg3 }]}>{letter}</Text>)}</View> : null}
+    <View style={styles.month}>
+      {Array.from({ length: WEEKS * 7 }, (_, day) => <View key={day} style={[styles.day, { width: cell }]}><Shape line={2 + Math.floor(day / 7)} width={12 + ((day * 5) % 13)} height={12 + ((day * 5) % 13)} round /></View>)}
+    </View>
+    <Rows from={7} rows={2} />
+  </>
+}
+
+function Sun() {
+  const { small } = useScreen()
+  const size = small ? 226 : 260
+  return <>
+    <View style={[styles.sun, { width: size, height: size }]}>
+      {Array.from({ length: SUN_RAYS }, (_, ray) => {
+        const turn = (ray / SUN_RAYS) * Math.PI * 2 - Math.PI / 2
+        const reach = size / 2 - 14
+        return <Shape key={ray} line={1 + (ray % 6)} width={6} height={28} style={{ position: 'absolute', left: size / 2 - 3, top: size / 2 - 14, transform: [{ translateX: Math.cos(turn) * reach }, { translateY: Math.sin(turn) * reach }, { rotate: `${turn + Math.PI / 2}rad` }] }} />
+      })}
+    </View>
+    <Facts line={8} />
+  </>
+}
+
+function Facts({ line }: Readonly<{ line: number }>) {
+  return <View style={styles.facts}>{[56, 40, 64].map((width) => <View key={width} style={styles.fact}><Shape line={line} width={width} height={22} /><Shape line={line + 1} width={70} height={11} /></View>)}</View>
+}
+
+function Lines({ from, widths, height = 26 }: Readonly<{ from: number; widths: readonly `${number}%`[]; height?: number }>) {
+  return <View style={styles.lines}>{widths.map((width, index) => <Shape key={index} line={from + index} width={width} height={height} />)}</View>
+}
+
+function Habit() {
+  const { small } = useScreen()
+  return <>
+    <View style={styles.air} />
+    <View style={styles.center}><Shape line={0} width={small ? 150 : 200} height={small ? 150 : 200} round /></View>
+    <Lines from={2} widths={['86%', '64%']} />
+    <Facts line={5} />
+    <Rows from={7} rows={2} icon={false} end={48} />
+  </>
+}
+
+function Talk() {
+  return <View style={styles.talk}>
+    <Lines from={1} widths={['58%']} height={22} />
+    <Lines from={3} widths={['92%', '84%', '46%']} height={14} />
+    <Lines from={7} widths={['44%']} height={22} />
+    <Lines from={9} widths={['88%', '60%']} height={14} />
+  </View>
+}
+
+function Words() {
+  return <><View style={styles.air} /><Lines from={2} widths={['90%', '78%', '40%']} /></>
+}
+
+function WordsDesk() {
+  const { left, right } = useScreen()
+  const tokens = usePaperTokens()
+  return <View style={[styles.desk, { paddingLeft: left, paddingRight: right, backgroundColor: tokens.bg }]}><Shape line={6} width={120} height={12} /><View style={styles.answers}>{[74, 96, 60, 88].map((width) => <Shape key={width} line={7} width={width} height={18} />)}</View><Shape line={8} width={132} height={48} round /></View>
+}
+
+function FlowDesk() {
+  const { left, right } = useScreen()
+  const tokens = usePaperTokens()
+  return <View style={[styles.desk, { paddingLeft: left, paddingRight: right, backgroundColor: tokens.bg }]}><Shape line={4} width="58%" height={12} /><View style={styles.fieldRow}><Shape line={5} width="72%" height={20} /></View><View style={styles.fieldRow}>{[64, 44, 52, 48].map((width, index) => <Shape key={width} line={6 + index} width={width} height={14} />)}</View><Shape line={9} width={132} height={48} round /></View>
+}
+
+function Flow() {
+  const { small } = useScreen()
+  return <>
+    <View style={[styles.air, styles.orbit]}><Shape line={0} width={small ? 96 : 132} height={small ? 96 : 132} round /></View>
+    <Lines from={1} widths={['66%', '88%']} height={30} />
+  </>
+}
+
+function Plans() {
+  return <>
+    <View style={styles.air} />
+    <Lines from={1} widths={['72%', '54%']} />
+    <View style={styles.answers}><Shape line={4} width="46%" height={76} /><Shape line={4} width="46%" height={76} /></View>
+    <Rows from={5} rows={4} end={0} />
+  </>
+}
+
+function pageOf(shape: PageSkeletonShape, rows: number | undefined, weekdays: readonly string[] | undefined): ReactNode {
+  switch (shape) {
+    case 'list': return <Rows from={1} rows={rows ?? 7} />
+    case 'month': return <Month weekdays={weekdays} />
+    case 'sun': return <Sun />
+    case 'habit': return <Habit />
+    case 'settings': return <Rows from={1} rows={rows ?? 8} icon={false} end={52} />
+    case 'talk': return <Talk />
+    case 'words': return <Words />
+    case 'flow': return <Flow />
+    case 'plans': return <Plans />
+    default: return null
+  }
+}
+
+function waitingScene(shape: PageSkeletonShape, scene: SceneSpec | null | undefined): SceneSpec | undefined {
+  if (scene !== undefined) return scene ?? undefined
+  return shape === 'day' ? DAY_SCENE : undefined
+}
+
+export function PageSkeleton({ shape, label, rows, top, weekdays, scene }: Readonly<PageSkeletonProps>) {
+  const { left, right } = useScreen()
+  useLayoutEffect(markFirstPageShown, [])
+  return (
+    <SceneStage>
+    <View testID={`page-skeleton-${shape}`} accessible accessibilityRole="progressbar" accessibilityLabel={label} accessibilityState={{ busy: true }} style={styles.page}>
+      <Top shape={shape} top={top} />
+      {shape === 'day' ? <Day /> : <View style={[styles.page, styles.body, { paddingLeft: left, paddingRight: right }]}>{pageOf(shape, rows, weekdays)}</View>}
+      {shape === 'words' ? <PaperScope tone="flip"><WordsDesk /></PaperScope> : null}
+      {shape === 'flow' ? <PaperScope tone="flip"><FlowDesk /></PaperScope> : null}
+      <SceneSlot scene={waitingScene(shape, scene)} />
+    </View>
+    </SceneStage>
+  )
+}
+
+const styles = StyleSheet.create({
+  page: { flex: 1, overflow: 'hidden' },
+  body: { paddingTop: SIZES.scroll.top },
+  moon: { position: 'absolute', right: SIZES.dial.right, height: 64, flexDirection: 'row', alignItems: 'center', gap: SIZES.dial.gap, paddingRight: 12 },
+  words: { flex: 1, gap: 8 },
+  row: { minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: SIZES.desk.gap },
+  month: { flexDirection: 'row', flexWrap: 'wrap', marginTop: 8 },
+  names: { flexDirection: 'row', marginTop: 8 },
+  name: { height: 26, textAlign: 'center' },
+  day: { height: 56, alignItems: 'center', justifyContent: 'center' },
+  sun: { alignSelf: 'center' },
+  facts: { flexDirection: 'row', justifyContent: 'space-between', marginVertical: 24 },
+  fact: { gap: 8 },
+  lines: { gap: 16, marginVertical: 8 },
+  center: { alignItems: 'center', marginBottom: 24 },
+  talk: { gap: 24 },
+  air: { flex: 1 },
+  fieldRow: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 24 },
+  orbit: { justifyContent: 'center', alignItems: 'center' },
+  answers: { flexDirection: 'row', flexWrap: 'wrap', gap: 24 },
+  desk: { gap: 24, paddingTop: 24, paddingBottom: 48, borderTopLeftRadius: 30, borderTopRightRadius: 30, marginTop: 16 },
+})

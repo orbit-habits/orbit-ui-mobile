@@ -60,7 +60,6 @@ vi.mock('@orbit/shared/utils', async (importActual) => ({
 vi.mock('@/lib/auth-flow', async (importActual) => ({
   ...await importActual<typeof import('@/lib/auth-flow')>(),
   clearStoredReferralCode: vi.fn(),
-  consumeStoredAuthReturnUrl: vi.fn(() => Promise.resolve(mocks.storedReturnUrl)),
   getStoredAuthReturnUrl: vi.fn(() => Promise.resolve(mocks.storedReturnUrl)),
   getStoredReferralCode: vi.fn(() => Promise.resolve(null)),
 }))

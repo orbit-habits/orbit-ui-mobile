@@ -1,6 +1,15 @@
-import { expect } from '@playwright/test'
+import { expect, type Locator } from '@playwright/test'
 import ptBr from '@orbit/shared/i18n/pt-BR.json'
 import { test } from './upgrade-fixtures'
+
+const hasMutedColour = (target: Locator, token: string) => target.evaluate((element, colour) => {
+  const probe = document.createElement('span')
+  probe.style.color = `var(${colour})`
+  element.append(probe)
+  const muted = getComputedStyle(probe).color
+  probe.remove()
+  return getComputedStyle(element).color === muted
+}, token)
 
 for (const width of [412, 1280]) {
   for (const theme of ['dark', 'light'] as const) {
@@ -11,24 +20,19 @@ for (const width of [412, 1280]) {
         layoutProfile: { themePreference: theme },
       })
 
-      test('uses the muted status colour', async ({ page }) => {
+      test('uses the muted status colour on the blocked page and on the device row', async ({ page }) => {
         await page.addInitScript(() => {
           Object.defineProperty(Notification, 'permission', { configurable: true, get: () => 'denied' })
         })
         await page.goto('/profile/notifications')
-        const status = page.getByTestId('push-status')
-        await expect(status).toHaveText(ptBr.settings.notifications.denied)
-        await expect(status).toBeVisible()
         await expect(page.locator('html')).toHaveClass(new RegExp(`\\b${theme}\\b`))
-        await expect(status).toHaveAttribute('role', 'status')
-        await expect.poll(() => status.evaluate((element) => {
-          const probe = document.createElement('span')
-          probe.style.color = 'var(--fg-3)'
-          element.append(probe)
-          const muted = getComputedStyle(probe).color
-          probe.remove()
-          return getComputedStyle(element).color === muted
-        })).toBe(true)
+        const blocked = page.locator('[data-screen="moment"]').getByText(ptBr.settings.notifications.denied, { exact: true })
+        await expect(blocked).toBeVisible()
+        await expect.poll(() => hasMutedColour(blocked, '--fg-2')).toBe(true)
+        await page.getByRole('button', { name: ptBr.profile.notify.blockedDone, exact: true }).click()
+        const status = page.locator('[data-screen="sentence"] [data-slot="list-row-description"]').getByText(ptBr.settings.notifications.denied, { exact: true })
+        await expect(status).toBeVisible()
+        await expect.poll(() => hasMutedColour(status, '--fg-3')).toBe(true)
       })
     })
   }

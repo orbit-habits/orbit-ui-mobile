@@ -8,7 +8,7 @@ import { useOffline } from '@/hooks/use-offline'
 import { useProactiveItem } from '@/hooks/use-proactive-item'
 import { useUIStore } from '@/stores/ui-store'
 import { useProfile } from '@/hooks/use-profile'
-import { TodayAstraLine } from './today-astra-line'
+import { TodayQuietLine } from './today-quiet-line'
 import { TodayAISummary } from './today-ai-summary'
 
 interface TodayAstraProps {
@@ -31,9 +31,9 @@ export function TodayAstra({ today, isTodaySelected, suppressed }: Readonly<Toda
   }, t)
 
   if (!line) return null
-  if (rest && line !== 'summary') return <TodayAstraLine mascotState="descansando" text={t(rest)} destination={t('todayAstra.openConversation')} onPress={() => useUIStore.getState().setAstraConversationOpen(true)} />
+  if (rest && line !== 'summary') return <TodayQuietLine text={t(rest)} destination={t('todayAstra.openConversation')} onPress={() => useUIStore.getState().setAstraConversationOpen(true)} />
   if (line === 'summary') return <TodayAISummary date={today} />
-  return <TodayAstraLine text={line.text} destination={line.destination}
+  return <TodayQuietLine text={line.text} destination={line.destination}
     href={line.item ? undefined : '/progress'}
     onPress={line.item ? () => openItem(line.item) : undefined} />
 }

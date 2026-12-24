@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { createMockProfile } from './factories'
 import ptBR from '../i18n/pt-BR.json'
 import en from '../i18n/en.json'
-import { buildGuidedTimeZoneOptions, buildProfilePickerLabels, deriveProfileAstraFeatures, deriveProfilePreferenceValues, filterTimeZones, TIME_ZONE_PAGE_SIZE } from '../utils/profile-preferences'
+import { buildGuidedTimeZoneOptions, buildProfilePickerLabels, deriveProfilePreferenceValues, filterTimeZones, TIME_ZONE_PAGE_SIZE } from '../utils/profile-preferences'
 
 const translateWeekday = (key: 'dates.daysValue.monday' | 'dates.daysValue.sunday') =>
   ptBR.dates.daysValue[key.endsWith('monday') ? 'monday' : 'sunday']
@@ -43,29 +43,6 @@ describe('deriveProfilePreferenceValues', () => {
   })
 })
 
-describe('deriveProfileAstraFeatures', () => {
-  it('keeps both Astra controls in order and gates them on the plan', () => {
-    const onToggleProactive = () => undefined
-    const onToggleSummary = () => undefined
-    const settings = {
-      proactiveAstraEnabled: true,
-      aiSummaryEnabled: false,
-      proactivePending: false,
-      summaryPending: true,
-      onToggleProactive,
-      onToggleSummary,
-    }
-    const free = deriveProfileAstraFeatures(false, settings)
-    expect(free.map((feature) => [feature.key, feature.labelKey, feature.locked])).toEqual([
-      ['proactive', 'profile.proactiveAstra.title', true],
-      ['summary', 'profile.aiSummary.title', true],
-    ])
-    expect(deriveProfileAstraFeatures(true, settings)).toMatchObject([
-      { checked: true, pending: false, locked: false, onToggle: onToggleProactive },
-      { checked: false, pending: true, locked: false, onToggle: onToggleSummary },
-    ])
-  })
-})
 
 it('builds the inline picker labels from the active locale', () => {
   const labels = buildProfilePickerLabels((key) => `translated:${key}`)

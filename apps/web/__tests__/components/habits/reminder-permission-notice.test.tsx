@@ -7,9 +7,11 @@ import ptBr from '@orbit/shared/i18n/pt-BR.json'
 import { resolveWebThemeVariables } from '@/lib/theme-dom'
 import { closeChrome, registerChromeLaunchHook, type Browser, type BrowserLaunch } from '@/__tests__/support/chromium'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import type { ReactNode } from 'react'
 import { render, screen, within } from '@testing-library/react'
 import { ReminderSection } from '@/components/habits/habit-form-fields/reminder-section'
-import { RepeatReminderSection } from '@/components/habits/habit-form-fields/repeat-reminder-section'
+import { ReminderPermissionNotice } from '@/components/habits/habit-form-fields/reminder-permission-notice'
+import { useReminderPermission } from '@/hooks/use-reminder-permission'
 import { ScheduledReminderSection } from '@/components/habits/habit-form-fields/scheduled-reminder-section'
 
 vi.mock('@/hooks/use-push-subscriptions', () => ({
@@ -28,11 +30,15 @@ vi.mock('@/hooks/use-profile', () => ({ useProfile: () => ({ profile: { uses24Ho
 const t = ((key: string) => key) as Parameters<typeof ReminderSection>[0]['t']
 let permissionTranslate = t
 
+function NoticeAbove({ enabled, translate, children }: Readonly<{ enabled: boolean; translate: typeof t; children: ReactNode }>) {
+  const permission = useReminderPermission(enabled, vi.fn())
+  return <><ReminderPermissionNotice visible={permission.showNotice} t={translate} />{children}</>
+}
+
 describe('reminder permission notice', () => {
   it('keeps an unsaved offset reminder open while settings open in another tab', () => {
     vi.stubGlobal('Notification', { permission: 'denied' })
-    render(<RepeatReminderSection enabled value={null} general={false} onToggle={vi.fn()} onChange={vi.fn()}><ReminderSection reminderEnabled reminderTimes={[15]} onReminderTimesChange={vi.fn()} reminderLabel={() => '15 min'} t={t} /></RepeatReminderSection>)
-    expect(screen.getByRole('switch', { name: 'habits.form.reminder' })).toHaveAttribute('aria-checked', 'true')
+    render(<NoticeAbove enabled translate={t}><ReminderSection reminderEnabled reminderTimes={[15]} onReminderTimesChange={vi.fn()} reminderLabel={() => '15 min'} t={t} /></NoticeAbove>)
     expect(screen.getByRole('status')).toHaveTextContent('habits.form.reminderPermissionNeeded')
     expect(screen.getByRole('link', { name: 'habits.form.reminderPermissionNeeded' })).toHaveAttribute('target', '_blank')
     const notice = screen.getByRole('status')
@@ -46,8 +52,7 @@ describe('reminder permission notice', () => {
 
   it('shows the same settings path for a scheduled reminder', () => {
     vi.stubGlobal('Notification', { permission: 'denied' })
-    render(<RepeatReminderSection enabled value={null} general={false} onToggle={vi.fn()} onChange={vi.fn()}><ScheduledReminderSection reminderEnabled scheduledReminders={[]} onSetScheduledReminders={vi.fn()} onValidationError={vi.fn()} t={t} /></RepeatReminderSection>)
-    expect(screen.getByRole('switch', { name: 'habits.form.reminder' })).toHaveAttribute('aria-checked', 'true')
+    render(<NoticeAbove enabled translate={t}><ScheduledReminderSection reminderEnabled scheduledReminders={[]} onSetScheduledReminders={vi.fn()} onValidationError={vi.fn()} t={t} /></NoticeAbove>)
     expect(screen.getByRole('link', { name: 'habits.form.reminderPermissionNeeded' })).toHaveAttribute('target', '_blank')
     const notice = screen.getByRole('status')
     const control = within(notice).getByRole('link')
@@ -60,15 +65,15 @@ describe('reminder permission notice', () => {
   it('retains one polite live region as permission changes without a second announcement node', () => {
     vi.stubGlobal('Notification', { permission: 'denied' })
     const props = { reminderTimes: [15], onReminderTimesChange: vi.fn(), reminderLabel: () => '15 min', t }
-    const { rerender } = render(<RepeatReminderSection enabled={false} value={null} general={false} onToggle={vi.fn()} onChange={vi.fn()}><ReminderSection {...props} reminderEnabled={false} /></RepeatReminderSection>)
+    const { rerender } = render(<NoticeAbove enabled={false} translate={t}><ReminderSection {...props} reminderEnabled={false} /></NoticeAbove>)
     const notice = screen.getByRole('status')
     expect(notice).toBeEmptyDOMElement()
-    rerender(<RepeatReminderSection enabled value={null} general={false} onToggle={vi.fn()} onChange={vi.fn()}><ReminderSection {...props} reminderEnabled /></RepeatReminderSection>)
+    rerender(<NoticeAbove enabled translate={t}><ReminderSection {...props} reminderEnabled /></NoticeAbove>)
     expect(screen.getByRole('status')).toBe(notice)
     expect(notice).toHaveAttribute('aria-live', 'polite')
     expect(notice).toHaveAttribute('aria-atomic', 'true')
     expect(within(notice).getAllByRole('link')).toHaveLength(1)
-    rerender(<RepeatReminderSection enabled={false} value={null} general={false} onToggle={vi.fn()} onChange={vi.fn()}><ReminderSection {...props} reminderEnabled={false} /></RepeatReminderSection>)
+    rerender(<NoticeAbove enabled={false} translate={t}><ReminderSection {...props} reminderEnabled={false} /></NoticeAbove>)
     expect(screen.getByRole('status')).toBe(notice)
     expect(screen.queryByRole('link')).toBeNull()
   })
@@ -104,9 +109,9 @@ describe('reminder permission notice hover geometry', () => {
     const translate = ((key: string) => key === 'habits.form.reminderPermissionNeeded'
       ? messages.habits.form.reminderPermissionNeeded : key) as typeof t
     permissionTranslate = translate
-    const { container, unmount } = render(<RepeatReminderSection enabled value={null} general={false} onToggle={vi.fn()} onChange={vi.fn()}>{editor === 'relative'
+    const { container, unmount } = render(<NoticeAbove enabled translate={translate}>{editor === 'relative'
       ? <ReminderSection reminderEnabled reminderTimes={[15]} onReminderTimesChange={vi.fn()} reminderLabel={() => '15 min'} t={translate} />
-      : <ScheduledReminderSection reminderEnabled scheduledReminders={[]} onSetScheduledReminders={vi.fn()} onValidationError={vi.fn()} t={translate} />}</RepeatReminderSection>)
+      : <ScheduledReminderSection reminderEnabled scheduledReminders={[]} onSetScheduledReminders={vi.fn()} onValidationError={vi.fn()} t={translate} />}</NoticeAbove>)
     const page = await browser.newPage({ viewport: { width, height: 915 }, reducedMotion: 'reduce' })
     try {
       const variables = Object.entries(resolveWebThemeVariables('orange', mode)).map(([key, value]) => `${key}:${value};`).join('')

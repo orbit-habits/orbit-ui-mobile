@@ -10,8 +10,7 @@ import { YearPicker } from '@/components/ui/year-picker'
 import { Select } from '@/components/ui/select'
 import { TimeField } from '@/components/ui/time-field'
 import { HabitChecklist } from '@/components/habits/habit-checklist'
-import { Chip } from '@/components/ui/chip'
-import { StatusDot } from '@/components/ui/status-dot'
+import { HabitCheck } from '@/components/kit/habit-check'
 import { createTokensV2 } from '@/lib/theme'
 import { controlStyle, pressFace } from '@/__tests__/support/press-feedback'
 import { withTimingCalls } from '@/test-mocks/react-native-reanimated'
@@ -73,7 +72,6 @@ const pressTargets = [
   { name: 'Select trigger', render: (disabled: boolean) => <Select label="Units" value="a" options={[{ value: 'a', label: 'Alpha' }]} disabled={disabled} onChange={vi.fn()} />, find: (tree: ReactTestRenderer) => Promise.resolve(pressTarget(tree, 'combobox')) },
   { name: 'TimeField picker button', render: (disabled: boolean) => <TimeField label="Start" value="14:30" disabled={disabled} onChange={vi.fn()} onClear={vi.fn()} />, find: (tree: ReactTestRenderer) => Promise.resolve(pressTarget(tree, 'button', 'Start: common.selectTime')) },
   { name: 'TimeField clear button', render: (disabled: boolean) => <TimeField label="Start" value="14:30" disabled={disabled} onChange={vi.fn()} onClear={vi.fn()} />, find: (tree: ReactTestRenderer) => Promise.resolve(pressTarget(tree, 'button', 'common.clear')) },
-  { name: 'Chip', render: () => <Chip accessibilityLabel="Daily" onPress={vi.fn()}>Daily</Chip>, find: (tree: ReactTestRenderer) => Promise.resolve(pressTarget(tree, 'button', 'Daily')) },
   { name: 'HabitChecklist move', render: () => <HabitChecklist items={CHECKLIST} editable onItemsChange={vi.fn()} />, find: (tree: ReactTestRenderer) => Promise.resolve(pressTarget(tree, 'button', 'habits.form.moveChecklistItemDown')) },
   { name: 'HabitChecklist duplicate', render: () => <HabitChecklist items={CHECKLIST} editable onItemsChange={vi.fn()} />, find: (tree: ReactTestRenderer) => Promise.resolve(pressTarget(tree, 'button', 'habits.form.duplicateChecklistItem')) },
   { name: 'HabitChecklist remove', render: () => <HabitChecklist items={CHECKLIST} editable onItemsChange={vi.fn()} />, find: (tree: ReactTestRenderer) => Promise.resolve(pressTarget(tree, 'button', 'habits.form.removeChecklistItem')) },
@@ -90,7 +88,7 @@ describe.each(pressTargets)('$name press timing', ({ render, find }) => {
       expect(scaleLayer(target)).toMatchObject({ transform: [{ scale: 1 }] })
       withTimingCalls.length = 0
       await pressIn(target)
-      expect(scaleLayer(target)).toMatchObject({ transform: [{ scale: 0.91 }] })
+      expect(scaleLayer(target)).toMatchObject({ transform: [{ scale: motionOverride.pressScale }] })
       const timing = withTimingCalls.at(-1)?.config as { duration: number; easing: { bezier: number[] } }
       expect(timing.duration).toBe(151)
       expect(timing.easing.bezier).toEqual([0.11, 0.22, 0.33, 0.44])
@@ -135,29 +133,29 @@ it('keeps the first checklist row move up control, which is disabled, at unit sc
   } finally { await act(() => tree.unmount()) }
 })
 
-describe('StatusDot press timing', () => {
+describe('HabitCheck press timing', () => {
   afterEach(() => { motionOverride.reducedMotion = false })
 
   const hostStyle = (target: ReactTestInstance) => controlStyle(target)
 
   it('eases the press scale over the press duration on the enter curve and back', async () => {
-    const tree = await mount(<StatusDot state="empty" onToggle={vi.fn()} accessibilityLabel="Log habit" />)
+    const tree = await mount(<HabitCheck checked={false} label="Log habit" onPress={vi.fn()} />)
     try {
-      const target = pressTarget(tree, 'button', 'Log habit')
+      const target = pressTarget(tree, 'checkbox', 'Log habit')
       expect(hostStyle(target)).toMatchObject({ transform: [{ scale: 1 }] })
       await pressIn(target)
-      expect(hostStyle(pressTarget(tree, 'button', 'Log habit'))).toMatchObject({ transform: [{ scale: 0.91 }] })
+      expect(hostStyle(pressTarget(tree, 'checkbox', 'Log habit'))).toMatchObject({ transform: [{ scale: 0.78 }] })
       await pressOut(target)
-      expect(hostStyle(pressTarget(tree, 'button', 'Log habit'))).toMatchObject({ transform: [{ scale: 1 }] })
+      expect(hostStyle(pressTarget(tree, 'checkbox', 'Log habit'))).toMatchObject({ transform: [{ scale: 1 }] })
     } finally { await act(() => tree.unmount()) }
   })
 
   it('keeps unit scale under reduced motion', async () => {
     motionOverride.reducedMotion = true
-    const tree = await mount(<StatusDot state="empty" onToggle={vi.fn()} accessibilityLabel="Log habit" />)
+    const tree = await mount(<HabitCheck checked={false} label="Log habit" onPress={vi.fn()} />)
     try {
-      await pressIn(pressTarget(tree, 'button', 'Log habit'))
-      expect(hostStyle(pressTarget(tree, 'button', 'Log habit'))).toMatchObject({ transform: [{ scale: 1 }] })
+      await pressIn(pressTarget(tree, 'checkbox', 'Log habit'))
+      expect(hostStyle(pressTarget(tree, 'checkbox', 'Log habit'))).toMatchObject({ transform: [{ scale: 1 }] })
     } finally { await act(() => tree.unmount()) }
   })
 })

@@ -13,9 +13,9 @@ import { TodayProvider } from '@/app/(app)/today-provider'
 import { profileFixture } from '@/test-support/hermetic/mock-api/fixtures/profile'
 
 const date = getAccountDay(new Date(), 'UTC')
-const child = makeHabitScheduleItem({ id: 'child', title: 'Child', children: [], hasSubHabits: false, dueDate: date, scheduledDates: [date] })
+const child = makeHabitScheduleItem({ id: 'child', title: 'Child', searchMatches: [{ field: 'title', value: 'Habit' }], children: [], hasSubHabits: false, dueDate: date, scheduledDates: [date] })
 let items = Array.from({ length: 5 }, (_, position) => makeHabitScheduleItem({
-  id: `root-${position}`, title: `Habit ${position}`, position, dueDate: date, scheduledDates: [date],
+  id: `root-${position}`, title: `Habit ${position}`, searchMatches: [{ field: 'title', value: 'Habit' }], position, dueDate: date, scheduledDates: [date],
   children: position === 0 ? [child] : [], hasSubHabits: position === 0,
 }))
 const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -57,7 +57,7 @@ function mount() {
   root.render(<NextIntlClientProvider locale="en" messages={en} timeZone="UTC">
     <QueryClientProvider client={client}><TodayProvider>
       <div data-shell-scroller style={{ height: '100dvh', overflow: 'auto', paddingTop: 24 }}>
-        <HabitList key={listKey} view="today" filters={{ dateFrom: date, dateTo: date, includeOverdue: true }} />
+        <HabitList key={listKey} view="today" searchQuery="Habit" filters={{ dateFrom: date, dateTo: date, includeOverdue: true }} />
       </div>
     </TodayProvider></QueryClientProvider>
   </NextIntlClientProvider>)

@@ -22,7 +22,7 @@ const cases = [320, 600, 840].flatMap((width) => [5, 12].flatMap((count) => [1, 
   (['dark', 'light'] as const).flatMap((mode) => (['en', 'pt-BR'] as const).map((locale) => ({ width, count, textScale, mode, locale }))),
 )))
 
-describe('root bell count geometry in Chromium', () => {
+describe('root bell dot geometry in Chromium', () => {
   let launch: BrowserLaunch | undefined
   let browser: Browser
   let stylesheet: string
@@ -36,7 +36,7 @@ describe('root bell count geometry in Chromium', () => {
   afterEach(cleanup)
   afterAll(async () => { await closeChrome(launch) }, 30_000)
 
-  it('renders the inline count in server markup before a browser request can move the sibling', async () => {
+  it('renders the unread dot in server markup before a browser request can move the sibling', async () => {
     const markup = renderToString(<NextIntlClientProvider locale="pt-BR" messages={ptBR}>
       <NotificationsPreload initialNotifications={{ notifications: { items: [], unreadCount: 15 }, updatedAt: Date.now() }}>
         <QueryClientProvider client={createQueryClient()}>
@@ -51,7 +51,7 @@ describe('root bell count geometry in Chromium', () => {
     try {
       await page.setContent(`<style>${stylesheet}</style>${markup}`)
       const bell = page.getByRole('button', { name: 'Avisos não lidos: 15', exact: true })
-      await expect.poll(() => bell.locator('[data-notification-count]').textContent()).toBe('9+')
+      await expect.poll(() => bell.locator('[data-notification-dot]').count()).toBe(1)
       const bounds = await bell.boundingBox()
       expect(bounds!.width).toBe(44)
       const sibling = await page.locator('[data-sibling]').boundingBox()
@@ -59,7 +59,7 @@ describe('root bell count geometry in Chromium', () => {
     } finally { await page.close() }
   })
 
-  it.each(cases)('contains $count unread at $width with $textScale text scale in $mode and $locale', async ({ width, count, textScale, mode, locale }) => {
+  it.each(cases)('draws the dot of $count unread at $width with $textScale text scale in $mode and $locale', async ({ width, count, textScale, mode, locale }) => {
     const { container } = render(<NextIntlClientProvider locale={locale} messages={locale === 'en' ? en : ptBR}>
       <div data-row="" style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', minHeight: 48, paddingInline: 16 }}>
         <NotificationBellDisplay count={count} onClick={vi.fn()} />
@@ -76,22 +76,22 @@ describe('root bell count geometry in Chromium', () => {
           return { left: bounds.left, right: bounds.right, top: bounds.top, bottom: bounds.bottom, width: bounds.width, height: bounds.height, centerY: bounds.top + bounds.height / 2 }
         }
         const button = document.querySelector('button')!
-        const count = button.querySelector('[data-notification-count]')!
-        return { control: box(button), icon: box(button.querySelector('svg')!), count: box(count), row: box(document.querySelector('[data-row]')!), text: count.textContent.trim(), radius: getComputedStyle(count).borderRadius, fontSize: getComputedStyle(count).fontSize }
+        const dot = button.querySelector('[data-notification-dot]')!
+        return { control: box(button), icon: box(button.querySelector('svg')!), dot: box(dot), row: box(document.querySelector('[data-row]')!), text: dot.textContent, radius: getComputedStyle(dot).borderRadius, label: button.getAttribute('aria-label') }
       })
       expect(Math.abs(geometry.icon.left + geometry.icon.width / 2 - geometry.control.left - geometry.control.width / 2)).toBeLessThanOrEqual(0.5)
       expect(Math.abs(geometry.icon.centerY - geometry.control.centerY)).toBeLessThanOrEqual(0.5)
-      expect(geometry.count.right).toBe(geometry.control.right)
-      expect(geometry.count.top).toBe(geometry.control.top)
+      expect(geometry.dot.right).toBeCloseTo(geometry.icon.right + 1, 0)
+      expect(geometry.dot.top).toBeCloseTo(geometry.icon.top - 1, 0)
       expect(geometry.control.right).toBe(width - 16)
       expect(geometry.control.width).toBe(44)
       expect(geometry.control.height).toBe(44)
-      expect(geometry.text).toBe(count > 9 ? '9+' : String(count))
-      expect(geometry.radius).toBe('8px')
-      expect(geometry.fontSize).toBe('12px')
-      expect(geometry.count.height).toBe(20)
-      expect(geometry.count.width).toBeLessThanOrEqual(geometry.icon.width)
-      for (const content of [geometry.icon, geometry.count]) {
+      expect(geometry.text).toBe('')
+      expect(geometry.label).toContain(String(count))
+      expect(geometry.dot.width).toBe(8)
+      expect(geometry.dot.height).toBe(8)
+      expect(parseFloat(geometry.radius)).toBeGreaterThanOrEqual(4)
+      for (const content of [geometry.icon, geometry.dot]) {
         expect(content.left).toBeGreaterThanOrEqual(geometry.control.left)
         expect(content.right).toBeLessThanOrEqual(geometry.control.right)
         expect(content.top).toBeGreaterThanOrEqual(geometry.control.top)
@@ -101,7 +101,8 @@ describe('root bell count geometry in Chromium', () => {
       for (const state of ['hover', 'press'] as const) {
         if (state === 'hover') await button.hover()
         if (state === 'press') await page.mouse.down()
-        await expect.poll(() => button.evaluate((element) => getComputedStyle(element).backgroundColor)).toBe(mode === 'dark' ? 'rgba(250, 250, 250, 0.13)' : 'rgba(9, 9, 11, 0.11)')
+        if (state === 'hover') await expect.poll(() => button.evaluate((element) => getComputedStyle(element).backgroundColor)).toBe('rgba(0, 0, 0, 0)')
+        if (state === 'press') await expect.poll(() => button.evaluate((element) => getComputedStyle(element).opacity)).toBe('0.6')
         expect(await button.boundingBox()).toMatchObject({ width: geometry.control.width, height: geometry.control.height })
       }
     } finally { await page.close() }
@@ -118,7 +119,7 @@ describe('root bell count geometry in Chromium', () => {
     const page = await browser.newPage({ viewport: { width: 600, height: 915 }, reducedMotion })
     try {
       const theme = Object.entries(resolveWebThemeVariables('orange', mode)).map(([name, value]) => `${name}:${value}`).join(';')
-      await page.setContent(`<style>${stylesheet}:root{${theme}}</style><div class="${mode}">${container.innerHTML}</div>`)
+      await page.setContent(`<style>${stylesheet}:root{${theme}}</style><div class="${mode}"><div class="k-top">${container.innerHTML}</div></div>`)
       const button = page.getByRole('button')
       const restingBackground = await button.evaluate(element => getComputedStyle(element).backgroundColor)
       await page.keyboard.press('Tab')

@@ -12,6 +12,7 @@ interface FlowScreenProps {
   label: string
   onDismiss: () => void
   presentation?: 'overlay' | 'route'
+  initialFocus?: () => HTMLElement | null | undefined
   children: ReactNode
 }
 
@@ -21,7 +22,7 @@ export function FlowScreen({ presentation = 'overlay', ...props }: Readonly<Flow
   return <FlowScreenOverlay {...props} />
 }
 
-function FlowScreenRoute({ label, onDismiss, children }: Readonly<Omit<FlowScreenProps, 'presentation'>>) {
+function FlowScreenRoute({ label, onDismiss, children }: Readonly<Omit<FlowScreenProps, 'presentation' | 'initialFocus'>>) {
   const regionRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const dismissOnEscape = (event: KeyboardEvent) => {
@@ -35,7 +36,7 @@ function FlowScreenRoute({ label, onDismiss, children }: Readonly<Omit<FlowScree
   return <div ref={regionRef} data-flow-screen="" data-presentation="route" aria-label={label} role="region" className="flex min-h-0 w-full flex-1 flex-col">{children}</div>
 }
 
-function FlowScreenOverlay({ label, onDismiss, children }: Readonly<Omit<FlowScreenProps, 'presentation'>>) {
+function FlowScreenOverlay({ label, onDismiss, initialFocus, children }: Readonly<Omit<FlowScreenProps, 'presentation'>>) {
   const overlayId = `flow-screen:${useId()}`
   const reducedMotion = useViewportMatch('(prefers-reduced-motion: reduce)')
   const preset = motionPresets['route-push']
@@ -48,7 +49,7 @@ function FlowScreenOverlay({ label, onDismiss, children }: Readonly<Omit<FlowScr
     <OrbitOverlayLayer>
       <Dialog.Root open modal onOpenChange={(open: boolean) => { if (!open) onDismiss() }}>
         <Dialog.Portal>
-          <Dialog.Popup aria-label={label} data-flow-screen="" className="fixed inset-0 z-modal flex flex-col bg-[var(--bg)]">
+          <Dialog.Popup aria-label={label} data-flow-screen="" initialFocus={initialFocus ? () => initialFocus() ?? true : undefined} className="fixed inset-0 z-modal flex flex-col bg-[var(--bg)]">
             <motion.div
               data-flow-screen-motion=""
               data-enter-duration={timing.enterDuration}

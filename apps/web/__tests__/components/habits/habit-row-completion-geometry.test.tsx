@@ -1,3 +1,4 @@
+import { HABIT_CHECK_SIZE } from '@orbit/shared/utils/habit-row-status'
 import { assertCompletionFill, compileHabitRowStylesheet, completionPaint, rowPaint, sampleRowPaint } from '@/__tests__/support/habit-row-standard-geometry'
 import { render } from '@testing-library/react'
 import { createMockHabit } from '@orbit/shared/__tests__/factories'
@@ -6,6 +7,11 @@ import { resolveWebThemeVariables } from '@/lib/theme-dom'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { closeChrome, registerChromeLaunchHook, type Browser, type BrowserLaunch } from '@/__tests__/support/chromium'
 import { settleAnimations } from '@/e2e/layout/settle-animations'
+
+function checkPressScales(parent: boolean, motion: 'reduce' | 'no-preference') {
+  if (motion === 'reduce') return { pressScale: 1, circleScale: 1 }
+  return parent ? { pressScale: 0.96, circleScale: 0.96 } : { pressScale: 1, circleScale: 0.78 }
+}
 
 describe('habit row standard in Chromium', () => {
   let browserLaunch: BrowserLaunch | undefined
@@ -48,18 +54,22 @@ describe('habit row standard in Chromium', () => {
         const progress = control.locator('svg path[stroke-dasharray]')
         if (await progress.count()) expect(await progress.getAttribute('stroke')).toBe(await control.locator('[data-habit-check]').getAttribute('data-status') === 'bad' ? 'var(--status-bad)' : 'var(--primary)')
         await page.mouse.down()
-        const pressScale = motion === 'reduce' ? 1 : 0.96
+        const { pressScale, circleScale } = checkPressScales(parent, motion)
         await expect.poll(() => control.evaluate((element) => element.getBoundingClientRect().width)).toBeCloseTo(48 * pressScale, 1)
-        await assertCompletionFill(control, scale, pressScale, expect)
+        await expect.poll(() => control.locator('[data-habit-check]').evaluate((element) => element.getBoundingClientRect().width)).toBeCloseTo(HABIT_CHECK_SIZE * circleScale, 1)
+        await assertCompletionFill(control, scale, pressScale, expect, circleScale)
         await page.mouse.up()
         await page.mouse.move(0, 0)
         await expect.poll(() => completionPaint(control)).toBe(restingFeedback)
         await page.keyboard.press('Tab')
         await control.focus()
+        await expect.poll(() => control.evaluate((element) => getComputedStyle(element).outlineOffset), { message: 'the ring settles' }).toBe('2px')
         const rings = await control.evaluate((element) => [element, ...element.querySelectorAll('*')]
           .map((part) => getComputedStyle(part)).filter((style) => style.outlineStyle !== 'none' && style.outlineColor !== 'rgba(0, 0, 0, 0)')
-          .map((style) => ({ width: style.width, radius: style.borderRadius, offset: style.outlineOffset })))
-        expect(rings).toEqual([{ width: '28px', radius: '12px', offset: '2px' }])
+          .map((style) => ({ width: style.width, radius: style.borderRadius, offset: style.outlineOffset, outline: style.outline })))
+        expect(rings, 'one ring').toHaveLength(1)
+        expect(rings[0], `the ring hugs the 48 target ${JSON.stringify(rings)}`).toMatchObject({ width: '48px', offset: '2px' })
+        expect(Number.parseFloat(rings[0]!.radius)).toBeGreaterThanOrEqual(HABIT_CHECK_SIZE / 2)
       }
     } finally { await page.close() }
   })
@@ -83,9 +93,10 @@ describe('habit row standard in Chromium', () => {
         await control.hover()
         expect(await completionPaint(control)).toBe(rest)
         await page.mouse.down()
-        const pressScale = motion === 'reduce' ? 1 : 0.96
+        const { pressScale, circleScale } = checkPressScales(parent, motion)
         await expect.poll(() => control.evaluate((element) => element.getBoundingClientRect().width)).toBeCloseTo(48 * pressScale, 1)
-        await assertCompletionFill(control, 1, pressScale, expect)
+        await expect.poll(() => control.locator('[data-habit-check]').evaluate((element) => element.getBoundingClientRect().width)).toBeCloseTo(HABIT_CHECK_SIZE * circleScale, 1)
+        await assertCompletionFill(control, 1, pressScale, expect, circleScale)
         await page.mouse.move(0, 0)
         await page.mouse.up()
         await expect.poll(() => completionPaint(control)).toBe(rest)
@@ -209,7 +220,7 @@ describe('habit row standard in Chromium', () => {
         await page.mouse.up()
         await expect.poll(async () => (await rowPaint(row)).outline).toBe(outlines.rest)
       }
-      await row.locator('[data-habit-row-control="menu"]').hover()
+      await row.locator('[data-habit-row-control="check"]').hover()
       await expect.poll(async () => (await rowPaint(row)).outline).toBe(outlines.rest)
     } finally { await page.close() }
   })

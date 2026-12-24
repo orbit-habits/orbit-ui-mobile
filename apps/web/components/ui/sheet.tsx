@@ -5,13 +5,14 @@ import { PersonalText } from '@/components/ui/personal-text'
 import { ActionRow } from './action-row'
 
 import { useCallback, useEffect, useId, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type FocusEvent, type PointerEvent, type Ref, type RefObject } from 'react'
-import type { SheetProps } from '@orbit/shared/contracts/overlay'
+import { SHEET_SCENE, type SheetProps } from '@orbit/shared/contracts/overlay'
 import { motionSprings, shouldDismissSheet, SHEET_BODY_INSETS } from '@orbit/shared/theme'
 import { Dialog } from '@base-ui/react/dialog'
 import { animate, motion, useDragControls, useMotionValue, type PanInfo, type HTMLMotionProps } from 'motion/react'
 import { needsKeyboardViewportResize, subscribeKeyboardViewport } from '@/hooks/use-keyboard-viewport'
 import { useViewportMatch } from '@/hooks/use-viewport-match'
 import { useTranslations } from 'next-intl'
+import { SceneSlot } from '@/components/kit/scene-slot'
 import { X } from '@/components/ui/icons'
 import { UpdateAvailableBanner } from '@/components/ui/update-available-banner'
 import { AppToastHost } from '@/components/ui/app-toast-host'
@@ -24,31 +25,7 @@ import {
   unregisterOverlay,
 } from '@/lib/overlay-stack'
 import { useUIStore } from '@/stores/ui-store'
-
-export interface SheetHandle {
-  /**
-   * Closes the sheet and runs `exitAction` once the exit transition completes.
-   * Without an `exitAction` the sheet's own `onClose` runs instead.
-   */
-  requestClose: (exitAction?: () => void) => void
-}
-
-/**
- * The one close path a sheet host may use. Never flip the open state directly: the sheet has
- * to finish its exit before it is unmounted, and any navigation has to run after that, so
- * both platforms share one close path.
- */
-export function useSheetHost() {
-  const sheetRef = useRef<SheetHandle>(null)
-
-  const closeSheet = useCallback((exitAction?: () => void) => {
-    const handle = sheetRef.current
-    if (handle) handle.requestClose(exitAction)
-    else exitAction?.()
-  }, [])
-
-  return { sheetRef, closeSheet }
-}
+import type { SheetHandle } from '@/hooks/use-sheet-host'
 
 interface WebSheetProps extends SheetProps {
   virtualizedBody?: boolean
@@ -57,11 +34,29 @@ interface WebSheetProps extends SheetProps {
   ref?: Ref<SheetHandle>
 }
 
-/** The sole modal surface. Callers mount it to open and unmount it to close. */
-export function Sheet({ title, centred = false, titleMode = 'label', accessibleTitle, accessibleDescription, headerAccessory, actions, minimumBodyWidth, boundedBody, virtualizedBody, initialFocus, finalFocus, onClose, onAttemptDismiss, children, ref }: Readonly<WebSheetProps>) {
+function SheetScene({ scene }: Readonly<Pick<SheetProps, 'scene'>>) {
+  if (!scene) return null
+  return <><span data-scene="sheet" aria-hidden="true" className="orbit-sheet-edge" /><SceneSlot scene={scene} /></>
+}
+
+function SheetClose({ closable, onClose, onAttemptDismiss }: Readonly<Pick<SheetProps, 'closable' | 'onClose' | 'onAttemptDismiss'>>) {
   const t = useTranslations()
+  if (!closable || !(onClose ?? onAttemptDismiss)) return null
+  return (
+    <Dialog.Close className="orbit-sheet-close" aria-label={t('common.close')}>
+      <X size={20} strokeWidth={2} aria-hidden="true" />
+    </Dialog.Close>
+  )
+}
+
+/** The sole modal surface. Callers mount it to open and unmount it to close. */
+export function Sheet({ title, centred = false, titleMode = 'label', accessibleTitle, accessibleDescription, headerAccessory, actions, minimumBodyWidth, boundedBody, virtualizedBody, initialFocus, finalFocus, onClose, onAttemptDismiss, children, ref,
+  scene = SHEET_SCENE,
+  closable = true,
+}: Readonly<WebSheetProps>) {
   const { titleClamped, titleExpanded, onClampedChange, bodyRef, toggleTitle } = useSheetTitleDisclosure(title)
   const viewportRef = useSheetKeyboardViewport(bodyRef, virtualizedBody)
+  const panelRef = useRef<HTMLDivElement>(null)
   const onBodyFocus = useSheetBodyFocusVisibility(virtualizedBody)
   const [presented, setPresented] = useState(true)
   // WHY: A pointer-down menu can mount this sheet before its opening release. https://github.com/thomasluizon/orbit-tickets/issues/577
@@ -117,11 +112,8 @@ export function Sheet({ title, centred = false, titleMode = 'label', accessibleT
   function runExit() {
     const exitAction = exitActionRef.current
     exitActionRef.current = null
-    if (exitAction) {
-      exitAction()
-      return
-    }
-    onClose?.()
+    const leave = exitAction ?? onClose
+    leave?.()
   }
 
   return (
@@ -129,7 +121,7 @@ export function Sheet({ title, centred = false, titleMode = 'label', accessibleT
     <Dialog.Root
       open={presented}
       modal
-      disablePointerDismissal={!pointerDismissalReady || (onClose == null && onAttemptDismiss == null)}
+      disablePointerDismissal={!pointerDismissalReady || (onClose ?? onAttemptDismiss) == null}
       onOpenChange={(nextOpen: boolean) => {
         if (nextOpen) return
         if (onClose) requestClose()
@@ -146,8 +138,9 @@ export function Sheet({ title, centred = false, titleMode = 'label', accessibleT
         <Dialog.Backdrop className="orbit-sheet-backdrop" {...pointerDismissalHandlers} />
         <Dialog.Viewport ref={viewportRef} className="orbit-sheet-viewport" data-centred={String(centred)} {...pointerDismissalHandlers}>
           <motion.div className="orbit-sheet-drag-frame" {...drag.frameProps}>
-          <Dialog.Popup className="orbit-sheet-panel" data-centred={String(centred)} initialFocus={initialFocus} finalFocus={finalFocus}>
-            <div className="orbit-sheet-grabber-target" aria-hidden="true" onPointerDown={drag.start}><div className="orbit-sheet-grabber" /></div>
+          <Dialog.Popup ref={panelRef} data-paper="flip" data-screen="" className="orbit-sheet-panel" data-centred={String(centred)} initialFocus={initialFocus ?? panelRef} finalFocus={finalFocus}>
+            <SheetScene scene={scene} />
+            <div className="orbit-sheet-grabber-target" aria-hidden="true" onPointerDown={drag.start} />
             <header className="orbit-sheet-header">
               <Dialog.Title aria-label={accessibleTitle} className={title ? 'orbit-sheet-title' : 'sr-only'} data-title-mode={titleMode}>
                 <SheetTitleContent title={title} titleMode={titleMode} accessibleTitle={accessibleTitle}
@@ -156,11 +149,7 @@ export function Sheet({ title, centred = false, titleMode = 'label', accessibleT
                   fullTitleId={`${overlayId}-full-title`} />
               </Dialog.Title>
               {headerAccessory}
-              {onClose || onAttemptDismiss ? (
-                <Dialog.Close className="orbit-sheet-close" aria-label={t('common.close')}>
-                  <X size={24} strokeWidth={2} aria-hidden="true" />
-                </Dialog.Close>
-              ) : null}
+              <SheetClose closable={closable} onClose={onClose} onAttemptDismiss={onAttemptDismiss} />
             </header>
             <SheetDescription text={accessibleDescription} />
             {children == null && !(title && titleMode === 'typed') ? null : (
@@ -178,11 +167,12 @@ export function Sheet({ title, centred = false, titleMode = 'label', accessibleT
                   ...(virtualizedBody ? { display: 'flex', flexDirection: 'column', overflowY: 'hidden' } as const : {}),
                 }}>
                   <ExpandedSheetTitle title={title} titleMode={titleMode} clamped={titleClamped} expanded={titleExpanded} id={`${overlayId}-full-title`} />
+                  {scene?.options?.target === 'room' ? <div data-scene="room" aria-hidden="true" className="k-sheet-room" /> : null}
                   {children}
                 </div>
               </div>
             )}
-            <UpdateAvailableBanner modalId={modalId} mascot={false} />
+            <UpdateAvailableBanner modalId={modalId} />
             <div className="empty:hidden shrink-0 px-6 pb-4" data-sheet-notice="">
               <AppToastHost placement="modal" modalId={modalId} />
             </div>

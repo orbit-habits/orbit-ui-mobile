@@ -36,7 +36,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   window.removeEventListener('error', reported)
-  vi.doUnmock('@base-ui/react/dialog')
+  vi.doUnmock('@/components/milestone-share/milestone-share-view')
   vi.useRealTimers()
   vi.unstubAllGlobals()
 })
@@ -50,7 +50,7 @@ it('reserves the overlay and marks the milestone only after the view loads', asy
 })
 
 it('leaves no open overlay and keeps the milestone armed when the view fails to load', async () => {
-  vi.doMock('@base-ui/react/dialog', () => { throw new Error('view chunk unavailable') })
+  vi.doMock('@/components/milestone-share/milestone-share-view', () => { throw new Error('view chunk unavailable') })
   const { prompts, use } = await settleArmedPrompt()
   await waitForLazyContent()
   expect(use()).toEqual(UNUSED)

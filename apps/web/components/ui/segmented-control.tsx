@@ -1,146 +1,99 @@
 'use client'
 
-import type { SegmentedControlOption, SegmentedControlProps } from '@orbit/shared/contracts/navigation'
+import type { SegmentedControlProps } from '@orbit/shared/contracts/navigation'
 import * as Primitive from '@radix-ui/react-radio-group'
-import { useId, useLayoutEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
 import * as Menu from './dropdown-menu'
 import { ChevronDown } from './icons'
-import { getSegmentedControlLayout } from '@orbit/shared/utils'
 
-import { SelectionIndicator } from './selection-indicator'
+const LINES = [{ fit: 'large', look: 'k-views' }, { fit: 'small', look: 'k-views k-less' }] as const
+type Fit = 'large' | 'small' | 'menu'
 
-const segmentPadding = 'px-2'
-const trackSpacing = 'gap-2 px-0 py-1'
+const KEYS = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End']
 
-function inlinePadding(style: CSSStyleDeclaration) {
-  return Number(style.paddingLeft.replace('px', '')) + Number(style.paddingRight.replace('px', ''))
+function placeAfter(key: string, place: number, count: number) {
+  if (key === 'Home') return 0
+  if (key === 'End') return count - 1
+  return (place + (key === 'ArrowRight' || key === 'ArrowDown' ? 1 : -1) + count) % count
 }
 
-function SegmentOption<TValue extends string>({
-  controlDisabled,
-  onChange,
-  option,
-  selected,
-  minimumWidth,
-  indicatorId,
-}: Readonly<{
-  controlDisabled: boolean
-  onChange: (value: TValue) => void
-  option: SegmentedControlOption<TValue>
-  selected: boolean
-  minimumWidth: number
-  indicatorId: string
-}>) {
-  const disabled = controlDisabled || Boolean(option.disabled)
-  const select = () => {
-    if (!selected) onChange(option.value)
-  }
+const HANDOFF = 'segmentedFocus'
 
-  return (
-    <Primitive.Item style={{ minWidth: minimumWidth }} value={option.value}
-      type="button"
-      disabled={disabled}
-      tabIndex={selected && !disabled ? 0 : -1}
-      onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); event.currentTarget.click() } }}
-      data-selected={selected || undefined}
-      onClick={(event) => { if (event.detail === 0) select() }}
-      data-disabled={disabled || undefined}
-      className={`press-hit-layer ${segmentPadding} orbit-selection-ring habit-control-motion isolate relative min-h-[var(--touch-min)] min-w-[var(--touch-min)] max-w-full grow shrink basis-auto py-1 rounded-[8px] text-[0.875rem] font-medium text-[var(--fg-2)] hover:bg-[var(--bg-hover)] hover:text-[var(--fg-1)] active:bg-[var(--bg-hover)] motion-safe:active:scale-[0.96] focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--fg-1)] data-[selected]:text-[var(--fg-1)] disabled:opacity-40`}
-    >
-      <span className="relative block whitespace-normal [overflow-wrap:normal]">{option.label}</span>
-      {selected ? <SelectionIndicator id={indicatorId} /> : null}
-    </Primitive.Item>
-  )
+function leaveFocusForNextControl(label: string, value: string) {
+  document.body.dataset[HANDOFF] = `${label}\n${value}`
+  queueMicrotask(() => { delete document.body.dataset[HANDOFF] })
 }
 
-export function SegmentedControl<TValue extends string>(props: Readonly<SegmentedControlProps<TValue>>) {
-  const indicatorId = useId()
-  const pendingValue = useRef<string | null>(null)
-  const frameRef = useRef<HTMLDivElement>(null)
-  const [layout, setLayout] = useState<{ folded: boolean; minimumWidths: number[] }>({ folded: false, minimumWidths: [] })
-  const labels = JSON.stringify(props.options.map((option) => option.label))
+const widthOf = (line: Element) => line.lastElementChild!.getBoundingClientRect().right - line.firstElementChild!.getBoundingClientRect().left
+
+/** The views of a place, as words in one line. They get smaller, and then fold into a menu, when the line has no room. */
+export function SegmentedControl<TValue extends string>({ options, value, onChange, label, disabled = false }: Readonly<SegmentedControlProps<TValue>>) {
+  const frame = useRef<HTMLDivElement>(null)
+  const pending = useRef<string | null>(null)
+  const [fit, setFit] = useState<Fit>('large')
+  const labels = options.map((option) => option.label).join('\n')
   useLayoutEffect(() => {
-    const frame = frameRef.current!
+    const element = frame.current!
+    const [handoffLabel, value] = (document.body.dataset[HANDOFF] ?? '').split('\n')
+    delete document.body.dataset[HANDOFF]
+    if (handoffLabel === label && !element.contains(document.activeElement)) element.querySelector<HTMLButtonElement>(`button[role="radio"][value="${value}"]`)?.focus()
+    return () => {
+      const active = document.activeElement
+      if (active instanceof HTMLButtonElement && element.contains(active)) leaveFocusForNextControl(label, active.value)
+    }
+  }, [label])
+  useLayoutEffect(() => {
+    const element = frame.current!
+    const lines = [...element.querySelectorAll('[data-view-measure]')]
     const measure = () => {
-      const measuredLabels = [...frame.querySelectorAll<HTMLElement>('[data-segment-measure]')]
-      const trackStyle = getComputedStyle(measuredLabels[0]!.parentElement!)
-      const segmentStyle = getComputedStyle(measuredLabels[0]!)
-      const wordWidths = measuredLabels.map((label) => {
-        const largeText = Number.parseFloat(getComputedStyle(label).fontSize) > 14 * 1.3
-        const words = label.querySelectorAll<HTMLElement>(largeText ? '[data-segment-word]' : '[data-segment-full]')
-        return [...words].map((word) => word.getBoundingClientRect().width)
-      })
-      const next = getSegmentedControlLayout(wordWidths, frame.getBoundingClientRect().width, {
-        label: inlinePadding(segmentStyle), track: inlinePadding(trackStyle), gap: trackStyle.columnGap === 'normal' ? 0 : Number(trackStyle.columnGap.replace('px', '')),
-      })
-      setLayout((previous) => JSON.stringify(previous) === JSON.stringify(next) ? previous : next)
+      const room = element.getBoundingClientRect().width
+      setFit(LINES.find((_line, index) => widthOf(lines[index]!) <= room)?.fit ?? 'menu')
     }
     const observer = new ResizeObserver(measure)
-    observer.observe(frame)
-    frame.querySelectorAll('[data-segment-measure] > span').forEach((word) => observer.observe(word))
+    observer.observe(element)
+    lines.forEach((line) => [...line.children].forEach((word) => observer.observe(word)))
     measure()
     return () => observer.disconnect()
   }, [labels])
-  const changeSelection = (value: string) => {
-      const option = props.options.find((candidate) => candidate.value === value && !candidate.disabled)
-      if (option && !props.disabled && option.value !== props.value && pendingValue.current !== value) {
-        pendingValue.current = value
-        queueMicrotask(() => { pendingValue.current = null })
-        props.onChange(option.value)
-      }
-    }
-  const { folded, minimumWidths } = layout
-  const selected = props.options.find((option) => option.value === props.value)!
+  const select = (next: string) => {
+    const option = options.find((candidate) => candidate.value === next && !candidate.disabled)
+    if (!option || disabled || option.value === value || pending.current === next) return
+    pending.current = next
+    queueMicrotask(() => { pending.current = null })
+    onChange(option.value)
+  }
+  const step = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (disabled || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || !KEYS.includes(event.key)) return
+    const enabled = [...event.currentTarget.querySelectorAll<HTMLButtonElement>('button[role="radio"]:not(:disabled)')]
+    const place = enabled.indexOf(event.target as HTMLButtonElement)
+    if (place < 0) return
+    const next = enabled[placeAfter(event.key, place, enabled.length)]!
+    next.focus()
+    select(next.value)
+    event.preventDefault()
+  }
+  const selected = options.find((option) => option.value === value)!
   return (
-    <div ref={frameRef} data-segmented-control="" className="relative w-full min-w-0 max-w-full">
-      <div aria-hidden="true" className={`${trackSpacing} pointer-events-none invisible absolute inset-x-0 top-0 flex h-0 overflow-hidden text-[0.875rem] font-medium`}>
-        {props.options.map((option) => <span key={option.value} data-segment-measure="" className={`${segmentPadding} flex shrink-0`}>
-          <span data-segment-full="" className="whitespace-nowrap">{option.label}</span>
-          {option.label.split(/\s+/).map((word, index) => <span key={index} data-segment-word="" className="whitespace-nowrap">{word}</span>)}
-        </span>)}
-      </div>
-      {folded ? <Menu.Root>
-        <Menu.Trigger disabled={props.disabled} aria-label={`${props.label}: ${selected.label}`}
-          className="orbit-selection-ring habit-control-motion flex w-full min-h-[var(--touch-min)] items-center justify-between gap-2 rounded-[12px] bg-[var(--bg-well)] px-3 py-2 text-[0.875rem] font-medium text-[var(--fg-1)] hover:bg-[var(--bg-hover)] focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--primary)] disabled:opacity-40">
-          <span className="min-w-0 whitespace-normal [overflow-wrap:normal]">{selected.label}</span><ChevronDown size={20} aria-hidden="true" className="shrink-0" />
-        </Menu.Trigger>
-        <Menu.Content title={props.label} items={props.options.map((option) => ({ id: option.value, label: option.label, checked: option.value === props.value, disabled: props.disabled || option.disabled }))} onSelect={changeSelection} />
-      </Menu.Root> : <Primitive.Root value={props.value} onValueChange={changeSelection} disabled={props.disabled} tabIndex={-1} loop
-      onKeyDownCapture={(event) => {
-        if (props.disabled) return
-        if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
-        if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)) return
-        const enabledOptions = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('button[role="radio"]:not(:disabled)'))
-        const currentIndex = enabledOptions.findIndex((option) => option === event.currentTarget.ownerDocument.activeElement)
-        if (currentIndex < 0) return
-        let destinationIndex = 0
-        if (event.key === 'End') destinationIndex = enabledOptions.length - 1
-        else if (event.key !== 'Home') {
-          const direction = event.key === 'ArrowRight' || event.key === 'ArrowDown' ? 1 : -1
-          destinationIndex = (currentIndex + direction + enabledOptions.length) % enabledOptions.length
-        }
-        const destination = enabledOptions[destinationIndex]!
-        destination.focus()
-        changeSelection(destination.value)
-        event.preventDefault()
-      }}
-      aria-label={props.label}
-      aria-disabled={props.disabled || undefined}
-      data-disabled={props.disabled || undefined}
-      className={`${props.fullWidth ? 'flex w-full' : 'inline-flex'} ${trackSpacing} flex-nowrap max-w-full rounded-[12px] bg-[var(--bg-well)]`}
-    >
-      {props.options.map((option, index) => (
-        <SegmentOption
-          key={option.value}
-          controlDisabled={Boolean(props.disabled)}
-          onChange={changeSelection}
-          option={option}
-          selected={option.value === props.value}
-          minimumWidth={minimumWidths[index] ?? 48}
-          indicatorId={indicatorId}
-        />
-      ))}
-    </Primitive.Root>}
+    <div ref={frame} data-segmented-control="" className="k-views-frame">
+      {LINES.map((line) => <div key={line.fit} aria-hidden="true" data-view-measure="" className={line.look}>{options.map((option) => <span key={option.value}>{option.label}</span>)}</div>)}
+      {fit === 'menu' ? (
+        <Menu.Root>
+          <Menu.Trigger disabled={disabled} aria-label={`${label}: ${selected.label}`} className="k-views k-less">
+            <span aria-current="true">{selected.label}</span><ChevronDown size={16} aria-hidden="true" />
+          </Menu.Trigger>
+          <Menu.Content title={label} align="start" items={options.map((option) => ({ id: option.value, label: option.label, checked: option.value === value, disabled: disabled || option.disabled }))} onSelect={select} />
+        </Menu.Root>
+      ) : (
+        <Primitive.Root value={value} onValueChange={select} disabled={disabled} loop tabIndex={-1} onKeyDownCapture={step} aria-label={label} aria-disabled={disabled || undefined} data-disabled={disabled || undefined} className={`k-views${fit === 'small' ? ' k-less' : ''}`}>
+          {options.map((option) => (
+            <Primitive.Item key={option.value} value={option.value} disabled={disabled || option.disabled} data-selected={option.value === value || undefined}
+              tabIndex={option.value === value && !disabled && !option.disabled ? 0 : -1} onClick={(event) => { if (event.detail === 0) select(option.value) }}
+              onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); event.currentTarget.click() } }}>
+              {option.label}
+            </Primitive.Item>
+          ))}
+        </Primitive.Root>
+      )}
     </div>
   )
 }

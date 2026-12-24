@@ -258,7 +258,7 @@ describe('Astra block copying', () => {
   it('never gives user code blocks a control and keeps the text selectable', () => {
     const { container, queryAllByRole } = render(<MessageBubble message={makeHeldHabitMessage({ role: 'user', content: '```\nprivate\n```', pendingOperations: [] })} />)
     expect(queryAllByRole('button')).toHaveLength(0)
-    expect(container.querySelector('pre code')).toHaveTextContent('private')
+    expect(container.querySelector('[data-bubble-role="user"]')).toHaveTextContent('private')
     expect(container.querySelector('[data-bubble-role="user"]')).toHaveClass('select-text')
   })
 

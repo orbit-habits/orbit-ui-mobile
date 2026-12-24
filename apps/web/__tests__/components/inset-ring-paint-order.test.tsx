@@ -1,17 +1,13 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { render } from '@testing-library/react'
 import { NextIntlClientProvider } from 'next-intl'
-import { enUS } from 'date-fns/locale'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import type { ReactElement } from 'react'
 import postcss from 'postcss'
 import tailwind from '@tailwindcss/postcss'
 import en from '@orbit/shared/i18n/en.json'
-import { createMockHabitScheduleItem } from '@orbit/shared/__tests__/factories'
 import { neutralColors } from '@orbit/shared/theme'
-import { buildCalendarDayMap } from '@orbit/shared/utils'
-import { CalendarTimeGrid, type TimeGridColumn } from '@/components/calendar/calendar-time-grid'
 import { MilestoneShareCard } from '@/components/milestone-share/milestone-share-card'
 import { resolveWebThemeVariables } from '@/lib/theme-dom'
 import { closeChrome, registerChromeLaunchHook, type Browser, type BrowserLaunch } from '@/__tests__/support/chromium'
@@ -19,25 +15,6 @@ import { closeChrome, registerChromeLaunchHook, type Browser, type BrowserLaunch
 type Theme = 'dark' | 'light'
 type EdgePoint = Readonly<{ edge: string; fromLeft: number | null; fromTop: number | null; covered: boolean }>
 
-const columns: TimeGridColumn[] = Array.from({ length: 7 }, (_, index) => ({
-  date: new Date(2026, 9, 5 + index),
-  dateStr: `2026-10-${String(5 + index).padStart(2, '0')}`,
-  isToday: false,
-  isFuture: false,
-}))
-const dayMap = buildCalendarDayMap({
-  habits: [null, '08:00', '21:00'].map((dueTime, index) => createMockHabitScheduleItem({
-    id: `ring-${index}`, title: `Read ${index}`, dueTime, scheduledDates: columns.map((column) => column.dateStr),
-  })), logs: {},
-}, { from: columns[0]!.dateStr, to: columns[6]!.dateStr }, new Date(2026, 9, 8, 12))
-
-const weekFrameEdges: EdgePoint[] = [
-  { edge: 'top, above the day pane', fromLeft: 200, fromTop: 0.5, covered: true },
-  { edge: 'left, beside the pinned head', fromLeft: 0.5, fromTop: 30, covered: true },
-  { edge: 'left, beside the hour gutter', fromLeft: 0.5, fromTop: -60, covered: true },
-  { edge: 'right', fromLeft: -0.5, fromTop: null, covered: false },
-  { edge: 'bottom', fromLeft: null, fromTop: -0.5, covered: false },
-]
 const shareCardEdges: EdgePoint[] = [
   { edge: 'top', fromLeft: null, fromTop: 0.5, covered: true },
   { edge: 'left', fromLeft: 0.5, fromTop: null, covered: true },
@@ -116,13 +93,6 @@ describe('Inset hairline ring paint order in Chromium', () => {
   }
 
   for (const theme of ['dark', 'light'] as const) {
-    it.each([412, 1352])(`draws the ${theme} week frame hairline above the pinned head and the gutter at %ipx`, async (width) => {
-      const options = { theme, width, frame: 'calendar-time-grid', edges: weekFrameEdges }
-      const probe = await probeRing(<CalendarTimeGrid columns={columns} dayMap={dayMap} onSelectDay={vi.fn()} displayTime={(time) => time}
-        dateFnsLocale={enUS} allDayLabel={en.calendar.timeGrid.noSetTime} nowLabel={en.calendar.timeGrid.now} timeZone="UTC" />, options)
-      expectRingAboveChildren(probe, options)
-    })
-
     it(`draws the ${theme} milestone share card hairline above its flush head block`, async () => {
       const options = { theme, width: 412, frame: 'milestone-share-card', edges: shareCardEdges }
       const probe = await probeRing(<MilestoneShareCard variant={{ kind: 'streak', streak: 30 }} referralUrl="" />, options)

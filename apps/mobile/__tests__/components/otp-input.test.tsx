@@ -84,9 +84,10 @@ describe('mobile OtpInput', () => {
     })
     TestRenderer.act(() => tree!.root.findByType('TextInput').props.onFocus())
     const activeCell = tree!.root.findByProps({ testID: 'otp-cell-0' })
-    const ring = activeCell.props.style[1]
-    expect(ring.borderWidth).toBe(2)
-    expect(ring.outlineWidth ?? 0).toBe(0)
+    const underline = StyleSheet.flatten(activeCell.props.style)
+    expect(underline.borderBottomWidth).toBe(3)
+    expect(underline.outlineWidth ?? 0).toBe(0)
+    expect(StyleSheet.flatten(tree!.root.findByProps({ testID: 'otp-cell-1' }).props.style).borderBottomWidth).toBe(3)
   })
 
   it('uses one spanning native input for whole-code paste and autofill', async () => {
@@ -151,9 +152,12 @@ describe('mobile OtpInput', () => {
     )
     const cellsById = new Map(cells.map((cell) => [cell.props.testID, cell]))
     expect(cellsById.size).toBe(6)
+    const colors = new Set<unknown>()
     cellsById.forEach((cell) => {
-      const errorStyle = (cell.props.style as Record<string, unknown>[]).at(1)
-      expect(errorStyle?.borderWidth).toBe(2)
+      const underline = StyleSheet.flatten(cell.props.style as never) as Record<string, unknown>
+      expect(underline.borderBottomWidth).toBe(3)
+      colors.add(underline.borderBottomColor)
     })
+    expect(colors.size, 'one error line colour under all six cells').toBe(1)
   })
 })

@@ -32,6 +32,18 @@ describe('Todos date groups', () => {
     ])
   })
 
+  it('keeps a habit that is done today under today, though its next due date is tomorrow', () => {
+    const habits = [
+      createMockHabit({ id: 'done-today', dueDate: '2026-09-13', isLoggedInRange: true }),
+      createMockHabit({ id: 'open-today', dueDate: TODAY }),
+      createMockHabit({ id: 'open-tomorrow', dueDate: '2026-09-13' }),
+    ]
+    expect(buildHabitDateBuckets(habits, TODAY).map((bucket) => ({ key: bucket.key, ids: bucket.habits.map((habit) => habit.id) }))).toEqual([
+      { key: TODAY, ids: ['done-today', 'open-today'] },
+      { key: '2026-09-13', ids: ['open-tomorrow'] },
+    ])
+  })
+
   it.each([
     { locale: 'en', messages: en, futureLabel: 'Monday, Sep 14, 2026' },
     { locale: 'pt-BR', messages: ptBR, futureLabel: 'segunda-feira, 14 de set. de 2026' },

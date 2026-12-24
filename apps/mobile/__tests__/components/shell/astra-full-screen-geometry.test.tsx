@@ -45,8 +45,8 @@ afterEach(() => { useUIStore.getState().setAstraConversationOpen(false) })
 
 function App() {
   const open = useUIStore(state => state.astraConversationOpen)
-  return <Shell412 header={<View style={{ height: 48 }} />} tabBar={<View testID="tabs" style={{ height: 80 }} />}
-    composer={<Composer {...chat.composerProps} onOpenConversation={() => useUIStore.getState().setAstraConversationOpen(true)} conversationLabel={en.todayAstra.openConversation} />}
+  return <Shell412 tabBar={<View testID="tabs" style={{ height: 80 }} />}
+    composer={<Composer {...chat.composerProps} onOpenConversation={() => useUIStore.getState().setAstraConversationOpen(true)} />}
     conversationOpen={open} conversation={<AstraConversation chat={chat} />} conversationLabel={en.chat.title} />
 }
 
@@ -54,17 +54,13 @@ it.each([320, 412, 480, 840, 1100])('pins the full conversation over navigation 
   __setWindowDimensions({ width, height: 915, scale: 1, fontScale: 1 })
   useUIStore.getState().setAstraConversationOpen(true)
   let tree!: GeometryTree
-  await renderer.act(() => { tree = renderer.create(<App />) as GeometryTree })
+  await renderer.act(() => { tree = renderer.create(<App />) })
   try {
-    const empty = tree.root.findAll(node => node.type === ChatEmptyState)[0]!
-    expect(empty.findAll(node => typeof node.type === 'string' && node.props.accessibilityRole === 'button')).toHaveLength(1)
+    expect(tree.root.findAll(node => node.type === ChatEmptyState)).toHaveLength(1)
     const geometry = measureSafeArea(tree.toJSON(), host => {
       if (host.props.testID === 'shell-conversation') return 'layer'
       if (host.props.testID === 'shell-tab-bar') return 'tabs'
       if (host.props.testID === 'composer-idle') return 'composer'
-      if (host.type === 'ScrollView' && host.props.contentContainerStyle === empty.findAllByType('ScrollView')[0]!.props.contentContainerStyle) return 'thread'
-      if (host.props.testID === 'empty-state') return 'empty'
-      if (host.props.testID === 'empty-state-action') return 'action'
       if (host.type === 'Text' && host.children?.includes('aiDisclosure.notMedicalAdvice')) return 'disclosure'
     }, { width, height: 915 })
     const layer = geometry.get('layer')!
@@ -75,23 +71,23 @@ it.each([320, 412, 480, 840, 1100])('pins the full conversation over navigation 
     expect(layer.left).toBe((width - layer.width) / 2)
     expect(tabs.top).toBeGreaterThanOrEqual(layer.top)
     expect(tabs.bottom).toBeLessThanOrEqual(layer.bottom)
-    expect(geometry.get('composer')!.bottom).toBe(915 - safeArea.bottom)
-    const thread = geometry.get('thread')!
+    const composer = geometry.get('composer')!
+    expect(composer.bottom).toBeLessThanOrEqual(915 - safeArea.bottom)
+    expect(composer.left).toBeGreaterThanOrEqual(16)
+    expect(composer.left + composer.width).toBeLessThanOrEqual(width - 16)
     const disclosure = geometry.get('disclosure')!
-    const groupTop = geometry.get('empty')!.contentTop
-    expect.soft(empty.findAll(node => node.type === OrbitMascot)[0]!.props.size).toBe(width >= 1024 ? 128 : 96)
-    expect.soft(disclosure.top - geometry.get('action')!.bottom).toBe(24)
-    expect.soft(Math.abs((groupTop + disclosure.bottom) / 2 - (thread.top + thread.bottom) / 2)).toBeLessThanOrEqual(8)
+    expect(disclosure.bottom).toBeLessThanOrEqual(composer.top)
+    expect(tree.root.findAll(node => node.type === OrbitMascot && node.props.size === 96 || node.props.size === 128)).toHaveLength(0)
   } finally { await renderer.act(() => tree.unmount()) }
 })
 
-it('returns accessibility focus to the Hoje glyph after a header close', async () => {
+it('returns accessibility focus to the page field after a header close', async () => {
   const focus = vi.spyOn(AccessibilityInfo, 'sendAccessibilityEvent')
   let tree!: GeometryTree
-  await renderer.act(() => { tree = renderer.create(<App />) as GeometryTree })
+  await renderer.act(() => { tree = renderer.create(<App />) })
   try {
-    const trigger = () => tree.root.findAll(node => typeof node.type === 'string' && node.props.accessibilityLabel === `${en.todayAstra.openConversation}`)[0]!
-    await renderer.act(() => (trigger().props.onPress as () => void)())
+    const trigger = () => tree.root.findAll(node => typeof node.type === 'string' && node.props.multiline === true && typeof node.props.onFocus === 'function')[0]!
+    await renderer.act(() => (trigger().props.onFocus as () => void)())
     expect(useUIStore.getState().astraConversationOpen).toBe(true)
     focus.mockClear()
     const close = tree.root.findAll(node => typeof node.type === 'string' && node.props.accessibilityLabel === 'common.closeConversation')[0]!

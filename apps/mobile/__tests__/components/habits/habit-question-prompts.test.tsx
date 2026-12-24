@@ -52,11 +52,10 @@ function dialogs(spies: ReturnType<typeof handlers>, props: Partial<React.Compon
   return mount(<HabitListConfirmDialogs t={(key) => key} parentPrompt={null} showDeleteConfirm={false} deletePending={false} deleteHabitName="" deleteDescendantCount={0} duplicateHabitName={null} {...spies} {...props} />)
 }
 const hosts = (tree: ReturnType<typeof TestRenderer.create>, testID: string): ReactTestInstance[] => tree.root.findAll((node: ReactTestInstance) => typeof node.type === 'string' && node.props.testID === testID)
-const options = (tree: ReturnType<typeof TestRenderer.create>) => hosts(tree, 'option-card')
 const answers = (tree: ReturnType<typeof TestRenderer.create>): ReactTestInstance[] => tree.root.findAll((node: ReactTestInstance) => typeof node.type === 'string' && /^button-(ghost|primary)-sm$/.test(String(node.props.testID)) && typeof node.props.onPress === 'function')
 const labels = (tree: ReturnType<typeof TestRenderer.create>) => sheetSlotButtons(tree.root, 'SheetActions')
 const sheetTitle = (tree: ReturnType<typeof TestRenderer.create>) => tree.root.findAll((node: ReactTestInstance) => String(node.type) === 'Sheet').map((node: ReactTestInstance) => node.props.title)
-const sentences = (tree: ReturnType<typeof TestRenderer.create>) => tree.root.findAll((node: ReactTestInstance) => String(node.type) === 'Text' && node.props.children === 'habits.checklistCompleteMessage').map((node: ReactTestInstance) => node.props.children as string)
+const sentences = (tree: ReturnType<typeof TestRenderer.create>, text: string) => tree.root.findAll((node: ReactTestInstance) => String(node.type) === 'Text' && node.props.children === text).map((node: ReactTestInstance) => node.props.children as string)
 const press = (node: ReactTestInstance) => TestRenderer.act(() => { (node.props.onPress as () => void)() })
 const mascots = (tree: ReturnType<typeof TestRenderer.create>) => tree.root.findAll((node: ReactTestInstance) => node.props.testID === 'orbit-mascot')
 
@@ -65,12 +64,11 @@ describe('Android habit prompts as one question', () => {
     enableTestFlags('orbit_guided_flows')
     const spies = handlers()
     const tree = dialogs(spies, { parentPrompt: promptOf([parent]) })
-    expect(sheetTitle(tree)).toEqual(['habits.autoLogParentMessage'])
-    expect(labels(tree)).toEqual(['common.notNow', 'habits.autoLogParentConfirm'])
-    expect(options(tree)).toHaveLength(0)
+    expect(sheetTitle(tree)).toEqual(['habits.autoLogParentTitle'])
+    expect(labels(tree)).toEqual(['habits.autoLogParentConfirm', 'common.notNow'])
     expectSmallSheetActions(tree.root)
     expect(mascots(tree)).toHaveLength(0)
-    press(answers(tree)[1]!)
+    press(answers(tree)[0]!)
     expect(spies.onConfirmParent).toHaveBeenCalledOnce()
     expect(spies.onCancelParent).not.toHaveBeenCalled()
   })
@@ -79,7 +77,7 @@ describe('Android habit prompts as one question', () => {
     enableTestFlags('orbit_guided_flows')
     const spies = handlers()
     const tree = dialogs(spies, { parentPrompt: promptOf([parent]) })
-    press(answers(tree)[0]!)
+    press(answers(tree)[1]!)
     expect(spies.onCancelParent).toHaveBeenCalledOnce()
     expect(spies.onConfirmParent).not.toHaveBeenCalled()
   })
@@ -89,13 +87,13 @@ describe('Android habit prompts as one question', () => {
     const spies = handlers()
     const tree = dialogs(spies, { parentPrompt: promptOf([parent, root]) })
     expect(sheetTitle(tree)).toEqual(['habits.autoLogParentTitle'])
-    expect(labels(tree)).toEqual(['common.notNow', 'chat.pendingOp.action.applyChanges'])
+    expect(labels(tree)).toEqual(['chat.pendingOp.action.applyChanges', 'common.notNow'])
     expect(hosts(tree, 'button-secondary-sm')).toHaveLength(0)
     const boxes: ReactTestInstance[] = tree.root.findAll((node: ReactTestInstance) => typeof node.type === 'string' && node.props.accessibilityRole === 'checkbox')
     expect(boxes).toHaveLength(2)
     press(boxes[1]!)
     expect(spies.onSelectParentAncestor).toHaveBeenCalledWith(1, true)
-    press(answers(tree)[1]!)
+    press(answers(tree)[0]!)
     expect(spies.onConfirmParent).toHaveBeenCalledOnce()
   })
 
@@ -103,20 +101,20 @@ describe('Android habit prompts as one question', () => {
     enableTestFlags('orbit_guided_flows')
     const tree = dialogs(handlers(), { parentPrompt: promptOf([parent, root], 'skip') })
     expect(sheetTitle(tree)).toEqual(['habits.autoSkipParentTitle'])
-    expect(labels(tree)).toEqual(['common.notNow', 'chat.pendingOp.action.applyChanges'])
+    expect(labels(tree)).toEqual(['chat.pendingOp.action.applyChanges', 'common.notNow'])
   })
 
   it('shows the same several ancestor sheet with the flag off', () => {
     const tree = dialogs(handlers(), { parentPrompt: promptOf([parent, root]) })
     expect(sheetTitle(tree)).toEqual(['habits.autoLogParentTitle'])
-    expect(labels(tree)).toEqual(['common.notNow', 'chat.pendingOp.action.applyChanges'])
+    expect(labels(tree)).toEqual(['chat.pendingOp.action.applyChanges', 'common.notNow'])
   })
 
   it('disables the confirm of several ancestors when no box is selected', () => {
     enableTestFlags('orbit_guided_flows')
     const spies = handlers()
     const tree = dialogs(spies, { parentPrompt: promptOf([parent, root], 'log', 0) })
-    const confirm = answers(tree)[1]!
+    const confirm = answers(tree)[0]!
     expect((confirm.props.accessibilityState as { disabled?: boolean } | undefined)?.disabled ?? confirm.props.disabled).toBe(true)
     press(confirm)
     expect(spies.onConfirmParent).not.toHaveBeenCalled()
@@ -127,8 +125,8 @@ describe('Android habit prompts as one question', () => {
     const spies = handlers()
     const tree = dialogs(spies, { duplicateHabitName: 'Read' })
     expect(sheetTitle(tree)).toEqual(['habits.duplicateConfirmTitle'])
-    expect(labels(tree)).toEqual(['common.notNow', 'habits.duplicateConfirm'])
-    press(answers(tree)[1]!)
+    expect(labels(tree)).toEqual(['habits.duplicateConfirm', 'common.notNow'])
+    press(answers(tree)[0]!)
     expect(spies.onConfirmDuplicate).toHaveBeenCalledOnce()
   })
 
@@ -136,30 +134,27 @@ describe('Android habit prompts as one question', () => {
     enableTestFlags('orbit_guided_flows')
     const tree = dialogs(handlers(), { showDeleteConfirm: true, deleteHabitName: 'Read' })
     expect(sheetTitle(tree)).toEqual(['habits.deleteConfirmTitle'])
-    expect(options(tree)).toHaveLength(0)
     expect(hosts(tree, 'button-destructive-sm')).toHaveLength(1)
     expect(mascots(tree)).toHaveLength(0)
   })
 
-  it('renders the current confirm sheets with the flag off', () => {
+  it('asks the parent question with one confirm and no choice cards, without any flag', () => {
     const tree = dialogs(handlers(), { parentPrompt: promptOf([parent]) })
     expect(sheetTitle(tree)).toEqual(['habits.autoLogParentTitle'])
-    expect(options(tree)).toHaveLength(0)
     expect(hosts(tree, 'button-primary-sm')).toHaveLength(1)
   })
 
-  it('asks the checklist question after the last item, and keeps the confirm sheet with the flag off', () => {
+  it('asks the checklist question after the last item, with or without the flag', () => {
     const off = mount(<ChecklistCompletePrompt open name="Read" onCancel={vi.fn()} onConfirm={vi.fn()} />)
     expect(sheetTitle(off)).toEqual(['habits.checklistCompleteTitle'])
-    expect(sentences(off)).toEqual(['habits.checklistCompleteMessage'])
-    expect(options(off)).toHaveLength(0)
+    expect(sentences(off, 'habits.checklistCompleteMessage')).toEqual(['habits.checklistCompleteMessage'])
     enableTestFlags('orbit_guided_flows')
     const onConfirm = vi.fn()
     const tree = mount(<ChecklistCompletePrompt open name="Read" onCancel={vi.fn()} onConfirm={onConfirm} />)
-    expect(sheetTitle(tree)).toEqual(['habits.checklistCompleteQuestion'])
-    expect(sentences(tree)).toEqual([])
-    expect(labels(tree)).toEqual(['common.notNow', 'habits.checklistCompleteConfirm'])
-    press(answers(tree)[1]!)
+    expect(sheetTitle(tree)).toEqual(['habits.checklistCompleteTitle'])
+    expect(sentences(tree, 'habits.checklistCompleteMessage')).toEqual(['habits.checklistCompleteMessage'])
+    expect(labels(tree)).toEqual(['habits.checklistCompleteConfirm', 'common.notNow'])
+    press(answers(tree)[0]!)
     expect(onConfirm).toHaveBeenCalledOnce()
   })
 
@@ -168,8 +163,8 @@ describe('Android habit prompts as one question', () => {
     const onConfirm = vi.fn()
     const tree = mount(<LogDatePrompt pending={{ habitId: 'h', intent, date, name: 'Read', permanent: false }} fallbackName="Read" fallbackDate={date} language="en" onCancel={vi.fn()} onConfirm={onConfirm} />)
     expect(sheetTitle(tree)).toEqual([question])
-    expect(labels(tree)).toEqual(['common.notNow', answer])
-    press(answers(tree)[1]!)
+    expect(labels(tree)).toEqual([answer, 'common.notNow'])
+    press(answers(tree)[0]!)
     expect(onConfirm).toHaveBeenCalledOnce()
   })
 
@@ -177,7 +172,6 @@ describe('Android habit prompts as one question', () => {
     enableTestFlags('orbit_guided_flows')
     const tree = mount(<LogDatePrompt pending={{ habitId: 'h', intent: 'unlog', date, name: 'Read', permanent: true }} fallbackName="Read" fallbackDate={date} language="en" onCancel={vi.fn()} onConfirm={vi.fn()} />)
     expect(sheetTitle(tree)).toEqual(['habits.detail.logDateConfirmTitle'])
-    expect(options(tree)).toHaveLength(0)
   })
 
   it.each([
@@ -187,7 +181,7 @@ describe('Android habit prompts as one question', () => {
     const t = catalogTranslator(messages)
     const single = dialogs(handlers(), { t, parentPrompt: promptOf([badParent]) })
     expect(sheetTitle(single)).toEqual([slipTitle])
-    expect(labels(single)).toEqual([messages.common.notNow, slipConfirm])
+    expect(labels(single)).toEqual([slipConfirm, messages.common.notNow])
     expect(hosts(single, 'button-destructive-sm')).toHaveLength(0)
     expect(hosts(single, 'button-primary-sm')).toHaveLength(1)
     expect(mascots(single)).toHaveLength(0)
@@ -197,14 +191,14 @@ describe('Android habit prompts as one question', () => {
 
     enableTestFlags('orbit_guided_flows')
     const guided = dialogs(handlers(), { t, parentPrompt: promptOf([badParent]) })
-    expect(sheetTitle(guided)).toEqual([slipAsk])
-    expect(labels(guided)).toEqual([messages.common.notNow, slipConfirm])
+    expect(sheetTitle(guided)).toEqual([slipTitle])
+    expect(labels(guided)).toEqual([slipConfirm, messages.common.notNow])
     expect(treeCopySnapshot(guided)).not.toMatch(/\bcomplete\b|concluíd/i)
     expect(treeCopySnapshot(guided)).not.toContain(messages.habits.autoLogParentConfirm)
 
     const chain = dialogs(handlers(), { t, parentPrompt: promptOf([badParent, badRoot]) })
     expect(sheetTitle(chain)).toEqual([slipTitle])
-    expect(labels(chain)).toEqual([messages.common.notNow, messages.chat.pendingOp.action.applyChanges])
+    expect(labels(chain)).toEqual([messages.chat.pendingOp.action.applyChanges, messages.common.notNow])
     const rowCaptions = chain.root.findAll((node: ReactTestInstance) => typeof node.type === 'string' && String(node.type) === 'Text' && node.props.children === slipConfirm)
     expect(rowCaptions).toHaveLength(2)
     expect(treeCopySnapshot(chain)).not.toMatch(/\bcomplete\b|concluíd/i)
@@ -224,14 +218,14 @@ describe('Android habit prompts as one question', () => {
     expect(actions).toEqual([...rowLabels])
   })
 
-  it('keeps the skip copy when all children of a bad parent were skipped', () => {
+  it('keeps the skip copy when all children of a bad parent were skipped, with or without the flag', () => {
     const off = dialogs(handlers(), { parentPrompt: promptOf([badParent], 'skip') })
     expect(sheetTitle(off)).toEqual(['habits.autoSkipParentTitle'])
-    expect(labels(off)).toEqual(['common.notNow', 'habits.autoSkipParentConfirm'])
+    expect(labels(off)).toEqual(['habits.autoSkipParentConfirm', 'common.notNow'])
 
     enableTestFlags('orbit_guided_flows')
     const on = dialogs(handlers(), { parentPrompt: promptOf([badParent], 'skip') })
-    expect(sheetTitle(on)).toEqual(['habits.autoSkipParentMessage'])
-    expect(labels(on)).toEqual(['common.notNow', 'habits.autoSkipParentConfirm'])
+    expect(sheetTitle(on)).toEqual(['habits.autoSkipParentTitle'])
+    expect(labels(on)).toEqual(['habits.autoSkipParentConfirm', 'common.notNow'])
   })
 })

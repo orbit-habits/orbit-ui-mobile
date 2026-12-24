@@ -20,7 +20,6 @@ export const onboardingSetupRequestSchema = z.object({
 export const onboardingSetupSuggestionSchema = habitSetupSuggestionSchema
 export type OnboardingPlatform = z.infer<typeof onboardingPlatformSchema>
 export type OnboardingAttestation = z.infer<typeof onboardingAttestationSchema>
-export type OnboardingSetupRequest = z.infer<typeof onboardingSetupRequestSchema>
 
 export const applyOnboardingFirstLogSchema = z.object({
   habitIndex: z.number().int().nonnegative(),

@@ -66,7 +66,7 @@ function stubApi() {
 async function renderSection(): Promise<ReactTestRenderer> {
   let tree!: ReactTestRenderer
   await act(async () => {
-    tree = create(<QueryClientProvider client={queryClient}><ProfileApiKeys profile={createMockProfile({ hasProAccess: true })} unlocked /></QueryClientProvider>)
+    tree = create(<QueryClientProvider client={queryClient}><ProfileApiKeys profile={createMockProfile({ hasProAccess: true })} unlocked top={null} onBack={() => undefined} onMcp={() => undefined} /></QueryClientProvider>)
     await Promise.resolve()
   })
   await vi.waitFor(() => expect(treeText(tree)).toContain('Keep key'))
@@ -76,7 +76,7 @@ async function renderSection(): Promise<ReactTestRenderer> {
 async function revoke(tree: ReactTestRenderer, name: string) {
   const trigger = tree.root.findAll((node) => node.props.accessibilityLabel === `profile.apiKeys.revokeNamed:${JSON.stringify({ name })}` && typeof node.props.onPress === 'function')[0]!
   await act(() => { (trigger.props.onPress as () => void)() })
-  await act(() => { (buttonByLabel(tree, 'orbitMcp.revoke')!.props.onClick as () => void)() })
+  await act(() => { (buttonByLabel(tree, 'orbitMcp.revoke')!.props.onPress as () => void)() })
 }
 
 beforeEach(async () => {

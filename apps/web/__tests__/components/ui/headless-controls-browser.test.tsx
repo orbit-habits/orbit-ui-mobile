@@ -13,7 +13,6 @@ const entry = `
   import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
   import { profileKeys } from '../../packages/shared/src/query/keys';
   import en from '../../packages/shared/src/i18n/en.json';
-  import { HabitCreateActions } from './components/habits/habit-create-actions';
   import { Sheet } from './components/ui/sheet';
   import { Select } from './components/ui/select';
   import { RadioGroup } from './components/ui/radio-group';
@@ -25,7 +24,6 @@ const entry = `
     const [busy, setBusy] = useState(false);
     const [count, setCount] = useState(0);
     const root = document.getElementById('root');
-    if (root.dataset.surface === 'submit') return <Sheet title="Create habit" actions={<HabitCreateActions presentation="sheet" formId="habit" online pending={false} empty={false} subHabit={false} onCancel={() => {}} />}><form id="habit" onSubmit={event => {event.preventDefault(); root.dataset.calls = String(Number(root.dataset.calls || 0) + 1);}}><textarea aria-label="Title" /><input aria-label="Date phrase" /><RadioGroup aria-label="Type"><RadioRow label="Task" /><RadioRow label="Habit" selected /></RadioGroup></form></Sheet>;
     if (root.dataset.surface === 'select') return <Sheet title="Reminders" onClose={() => {}} actions={<button>Save</button>}>
       <input aria-label="Count" /><Select label="Units" value={value} onChange={setValue} options={[{value:'a',label:'Alpha'},{value:'b',label:'Beta'},{value:'c',label:'Charlie'}]} />
     </Sheet>;
@@ -93,17 +91,6 @@ describe('mounted headless controls', () => {
       await page.keyboard.press('Escape')
       expect(await page.getByRole('dialog', { name: 'Reminders' }).count()).toBe(1)
       await expect.poll(() => trigger.evaluate(element => document.activeElement === element)).toBe(true)
-    } finally { await page.close() }
-  })
-
-  it('submits the sheet form once on Enter through its associated footer action', async () => {
-    const page = await browser.newPage({ reducedMotion: 'reduce' })
-    try {
-      await page.setContent(`<style>${stylesheet}</style><div id="root" data-surface="submit"></div>`)
-      await page.addScriptTag({ content: script })
-      await page.getByRole('textbox', { name: 'Date phrase' }).fill('after vacation')
-      await page.keyboard.press('Enter')
-      await expect.poll(() => page.locator('#root').getAttribute('data-calls')).toBe('1')
     } finally { await page.close() }
   })
 

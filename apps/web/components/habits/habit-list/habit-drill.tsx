@@ -106,11 +106,10 @@ export function HabitDrill({
                 style={{
                   margin: SPACING.s0,
                   color: 'var(--fg-3)',
-                  fontFamily: 'var(--font-mono)',
+                  fontFamily: 'var(--font-sans)',
                   fontSize: 12,
                   fontVariantNumeric: 'tabular-nums',
-                  letterSpacing: '0.02em',
-                }}
+                                }}
               >
                 {t('habits.drillProgress', { done: drill.completedCount, total: drill.drillChildren.length })}
               </p>

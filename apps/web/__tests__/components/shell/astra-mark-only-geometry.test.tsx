@@ -9,7 +9,6 @@ import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
 import { createTagSuggestionState } from '@orbit/shared/hooks'
 import { INTERACTION_FILL_CLEARANCE } from '@orbit/shared/theme'
-import { HabitEmojiSelector } from '@/components/habits/habit-form-fields/habit-emoji-selector'
 import { TagSuggestions } from '@/components/habits/habit-form-fields/tag-suggestions'
 import { Composer } from '@/components/shell/composer'
 import { ShellWide } from '@/components/shell/shell-wide'
@@ -45,13 +44,13 @@ it.each(cases)('keeps habit content clear at $width by $height', async ({ width,
   const { container } = render(<NextIntlClientProvider locale={locale} messages={messages}>
     <ShellWide items={[]} activeId="hoje" navLabel={messages.nav.mainNavigation}
       astraRow={{ label: messages.shell.astraButton.open, onOpen: vi.fn() }}
-      header={<h1>Habit</h1>}
       composer={<Composer state="idle" value="Draft" onChangeValue={vi.fn()} onSend={vi.fn()}
-        words={messages.shell.composer} onOpenConversation={vi.fn()} conversationLabel={messages.todayAstra.openConversation}
+        words={messages.shell.composer} onOpenConversation={vi.fn()}
         onRetry={vi.fn()} suggestions={[
           { id: 'pause', label: messages.shell.composer.chips.habitDetail.pauseThisWeek, onSelect },
           { id: 'rename', label: messages.shell.composer.chips.habitDetail.rename, onSelect },
         ]} />}>
+      <h1>Habit</h1>
       <div style={{ height: 900 }} />
       <PromptIdea disabled={false} label={messages.habits.detail.askAstra} onSelect={onSelect} />
       <FollowUpChips followUps={[messages.habits.actions.rescheduleAstra, messages.habits.detail.askAstra]} onSelect={onSelect} />
@@ -68,7 +67,7 @@ it.each(cases)('keeps habit content clear at $width by $height', async ({ width,
       const scroller = document.querySelector<HTMLElement>('[data-shell-scroller]')!
       scroller.scrollTop = scroller.scrollHeight
       const last = document.querySelector('[data-last-habit-row]')!.getBoundingClientRect()
-      const controls = [...document.querySelectorAll('button')].filter(button => !button.hasAttribute('data-shell-astra-row') && button.querySelector('[data-asset="orbit-mascot"]') && button.getBoundingClientRect().height > 0)
+      const controls = [...composer.querySelectorAll('button')].filter(button => button.getBoundingClientRect().height > 0)
       return {
         composerTop: composer.getBoundingClientRect().top,
         composerHeight: composer.getBoundingClientRect().height,
@@ -104,7 +103,7 @@ it.each([320, 480, 800].flatMap(width => [en, ptBR].flatMap(messages =>
       marks: button.querySelectorAll('[data-asset="orbit-mascot"]').length,
       name: button.getAttribute('aria-label'), icons: button.querySelectorAll('svg').length,
     })))
-    expect(targets).toHaveLength(state === 'sending' ? 2 : 3)
+    expect(targets).toHaveLength(2)
     for (const [index, target] of targets.entries()) {
       expect(target.width).toBe(48)
       expect(target.height).toBe(48)
@@ -119,30 +118,21 @@ it.each([320, 480, 800].flatMap(width => [en, ptBR].flatMap(messages =>
 
 
 it.each([en, ptBR].flatMap(messages => [false, true].map(pending => ({ messages, pending }))))(
-  'keeps one form suggestion mark in 48px targets, with the still skeleton face of reduced motion only while pending=$pending', async ({ messages, pending }) => {
-    const onSuggest = vi.fn()
+  'keeps the tag suggestion in a 44 high target while pending=$pending', async ({ messages, pending }) => {
     const translator = createTranslator({ locale: messages === en ? 'en' : 'pt-BR', messages })
     const t = (key: string, values?: Record<string, string | number | Date>) => translator(key as Parameters<typeof translator>[0], values)
     const view = render(<NextIntlClientProvider locale={messages === en ? 'en' : 'pt-BR'} messages={messages}>
-      <HabitEmojiSelector onSuggest={onSuggest} canSuggest isSuggesting={pending} selectedEmoji="" onSelect={vi.fn()} />
       <TagSuggestions translateError={t} atLimit={false} disabled={false} suggestions={{ ...createTagSuggestionState(), pending: pending ? 'suggest' : null,
         canSuggest: !pending, needsTitle: false, suggest: vi.fn().mockResolvedValue(undefined), acceptSuggestion: vi.fn().mockResolvedValue(undefined) }} />
     </NextIntlClientProvider>)
     const page = await browser.newPage({ viewport: { width: 480, height: 640 } })
     try {
       await page.setContent(`<html class="dark" style="${themeVariables}"><style>${stylesheet}</style><body>${view.container.innerHTML}</body></html>`)
-      for (const name of [messages.habits.form.suggestEmoji, messages.habits.form.suggestTags]) {
-        const action = page.getByRole('button', { name, exact: true })
-        expect(await action.innerText()).toBe('')
-        expect(await action.locator('[data-asset="orbit-mascot"]').count()).toBe(1)
-        expect(await action.locator('[data-slot="skeleton-face"]').count()).toBe(pending ? 1 : 0)
-        expect(await action.getAttribute('aria-busy')).toBe(pending ? 'true' : null)
-        expect(await action.locator('svg').count()).toBe(1)
-        const bounds = (await action.boundingBox())!
-        expect(bounds.width).toBe(48)
-        expect(bounds.height).toBe(48)
-        expect(await action.getAttribute('aria-busy')).toBe(pending ? 'true' : null)
-      }
+      const tags = page.getByRole('button', { name: pending ? messages.habits.form.suggestingTags : messages.habits.form.suggestTags, exact: true })
+      expect(await tags.count()).toBe(1)
+      expect(await tags.locator('svg').count()).toBe(1)
+      expect(await tags.isDisabled()).toBe(pending)
+      expect((await tags.boundingBox())!.height).toBeGreaterThanOrEqual(44)
     } finally { await page.close() }
   },
 )

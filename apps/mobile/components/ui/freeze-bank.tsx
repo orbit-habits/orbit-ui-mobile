@@ -63,7 +63,7 @@ export function FreezeBank(props: Readonly<FreezeBankProps>) {
 const styles = StyleSheet.create({
   root: { gap: 16 },
   hidden: { opacity: 0 },
-  meta: { fontFamily: 'GeistMono_400Regular', fontSize: 12, lineHeight: 16 },
+  meta: { fontFamily: 'Geist_400Regular', fontSize: 12, lineHeight: 16 },
   sheetBookkeeping: { gap: 8 },
   card: { borderRadius: 20, ...insetHairlineRing, gap: 12, padding: SPACING.s16 },
   stacked: { flexDirection: 'column' },
@@ -77,5 +77,5 @@ const styles = StyleSheet.create({
   progressLabel: { flexGrow: 1, flexShrink: 0, maxWidth: '100%', fontFamily: 'Geist_400Regular', fontSize: 14, lineHeight: 20 },
   protectedTitle: { fontFamily: 'Geist_500Medium', fontSize: 14, lineHeight: 20 },
   protectedRow: { alignItems: 'center', flexDirection: 'row', gap: 8, minHeight: 28 },
-  protectedDate: { flex: 1, fontFamily: 'GeistMono_400Regular', fontSize: 12, fontVariant: ['tabular-nums'], lineHeight: 16 },
+  protectedDate: { flex: 1, fontFamily: 'Geist_400Regular', fontSize: 12, fontVariant: ['tabular-nums'], lineHeight: 16 },
 })

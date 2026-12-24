@@ -1,15 +1,15 @@
 import { PlanBlock, PlanAnnouncements } from './plan-block'
-import { ConversationDeleteAction } from './conversation-delete-action'
 import { useConversationHistory } from '@/hooks/use-conversation-history'
 import { ConfirmSheet } from '@/components/ui/confirm-sheet'
 import { ErrorState } from '@/components/ui/error-state'
-import { IconButton } from '@/components/ui/icon-button'
 import { ConversationReveal } from './conversation-motion'
 import { ShellContent } from '@/components/shell/shell-content';
 import { useShellContentStyle } from '@/components/shell/shell-side-insets';
 import { ProactiveAction } from './proactive-action'
 import { ChatCardOperationContext } from '@/hooks/use-chat-card-operation'
+import { RetryWay } from '@/components/kit/ways'
 import { SPACING, TOUCH_TARGET_MIN } from '@orbit/shared/theme'
+import { useScreen } from '@/components/kit/use-screen'
 import { useState, useRef, useCallback, useEffect, useMemo, useId } from "react";
 import { useOverlayBack } from "@/hooks/use-overlay-back";
 import {
@@ -20,30 +20,39 @@ import {
   Pressable,
   Platform,
   type ListRenderItem,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
+  useWindowDimensions,
 } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useChatNavigation } from "@/hooks/use-chat-navigation";
 import { useTranslation } from "react-i18next";
 import type { ChatMessage } from "@orbit/shared/types";
 import { CHAT_GOAL_ACTION_TYPES } from "@orbit/shared/hooks";
-import { unplannedToolSteps, getChatCompletionText, resolveConversationSuggestions, chatTraceLabelKey, stripChatDirectives, findPromptSlot, preparePromptTemplate, promptDisabledReason, conversationMascotState, conversationRestReason, getChatReplyState } from "@orbit/shared/chat";
+import { unplannedToolSteps, getChatCompletionText, chatTraceLabelKey, stripChatDirectives, findPromptSlot, preparePromptTemplate, promptDisabledReason, conversationMascotState, conversationRestReason, getChatReplyState, messageAwaitsAnswer } from "@orbit/shared/chat";
 import type { useChatComposer } from "@/hooks/use-chat-composer";
 import { MessageBubble } from "@/components/message-bubble";
-import { KeyboardAwareFlatList, KeyboardAwareSheetScrollView } from '@/components/ui/keyboard-aware-scroll-view';
+import { KeyboardAwareFlatList, KeyboardAwareSheetScrollView, KeyboardAwareView } from '@/components/ui/keyboard-aware-scroll-view';
 import { Composer } from "@/components/shell/composer";
 import { ChatEmptyState } from "@/components/chat/chat-empty-state";
+import { AskSlot, useAskHost } from './ask-stage'
 import { PendingReply, type PendingReplyHandle } from "@/components/chat/pending-reply";
 import { FollowUpChips } from "@/components/chat/follow-up-chips";
-import { GoalDetailDrawer } from "@/components/goals/goal-detail-drawer";
-import { AppBar } from "@/components/ui/app-bar";
+import { GoalPageOverlay } from "@/components/goals/goal-page-overlay";
+import { TopBar } from '@/components/kit/top-bar';
+import { Desk } from '@/components/kit/desk';
+import { SceneSlot, useSceneAnchor } from '@/components/kit/scene-slot';
+import { usePaperTokens } from '@/components/kit/paper';
+import { Link } from 'expo-router';
+import type { SceneSpec } from '@orbit/shared/contracts/kit';
 import { OrbitMascot } from "@/components/ui/orbit-mascot";
-import { MotionPressable } from "@/components/ui/motion-pressable";
-import { ChevronDown, Lightbulb, X, RefreshCw } from "@/components/ui/icons";
+import { Check, ChevronDown, MoreVertical } from "@/components/ui/icons";
+import * as Menu from "@/components/ui/dropdown-menu";
+import { Press } from "@/components/kit/press";
 import { useChatStore } from '@/stores/chat-store';
-import { Button } from '@/components/ui/pill-button';
 import { ListRow } from '@/components/ui/list-row';
 import { PromptLibrary } from '@/components/chat/prompt-library';
 import { createStyles } from "@/components/chat/conversation.styles";
+import { useKeyboardOpen } from '@/lib/use-keyboard-open';
 import { useConversationKeyboardScroll } from "@/components/chat/use-conversation-keyboard-scroll";
 import { createTokensV2 } from "@/lib/theme";
 import { useAppTheme } from "@/lib/use-app-theme";
@@ -62,10 +71,8 @@ function ThinkingTrace({ steps, running }: Readonly<{
   const panelId = useId();
   if (steps.length === 0) return null;
   const lines = steps.map((step, index) => <View key={`${step.domain}-${step.access}-${index}`} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-    <Text style={{ color: tokens.fg3, fontSize: 14, flexShrink: 1 }}>{t(chatTraceLabelKey(step.domain, step.access))}</Text>
-    {running && index === steps.length - 1 ? <View accessible={false} style={{ flexDirection: 'row', gap: 4 }}>
-      {[0, 1, 2].map((dot) => <View key={dot} style={{ width: 4, height: 4, borderRadius: 2, backgroundColor: tokens.fg2 }} />)}
-    </View> : null}
+    {running && index === steps.length - 1 ? null : <Check accessible={false} size={16} strokeWidth={3} color={tokens.fg3} />}
+    <Text style={{ color: running && index === steps.length - 1 ? tokens.fg1 : tokens.fg3, fontSize: 15, flexShrink: 1 }}>{t(chatTraceLabelKey(step.domain, step.access))}</Text>
   </View>);
   if (running) return <View testID="thinking-trace-running" accessibilityLiveRegion="none" style={{ gap: 4, paddingVertical: SPACING.s8 }}>{lines}</View>;
   return <View testID="thinking-trace-completed" style={{ paddingVertical: SPACING.s8 }}>
@@ -114,12 +121,339 @@ function PendingPromptIdea({ hasDraft, disabledReason, onSelect }: Readonly<{
 
 function ConversationHistoryFeedback({ failed, busy, onRetry }: Readonly<{ failed: boolean; busy: boolean; onRetry: () => void }>) {
   const { t } = useTranslation()
-  const { currentScheme, currentTheme } = useAppTheme()
-  const tokens = createTokensV2(currentScheme, currentTheme)
   return <>
-    {failed ? <ErrorState message={t('common.error')} action={<IconButton label={t('common.retry')} onClick={onRetry}><RefreshCw size={20} color={tokens.fg1} /></IconButton>} /> : null}
+    {failed ? <ErrorState message={t('common.error')} action={<RetryWay label={t('common.retry')} onRetry={onRetry} />} /> : null}
     <Text accessibilityLiveRegion="polite" style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden' }}>{busy ? t('common.loading') : ''}</Text>
   </>
+}
+
+function twoLines(text: string) {
+  const words = text.split(' ')
+  if (words.length < 3) return text
+  let best = 1
+  let gap = Infinity
+  for (let cut = 1; cut < words.length; cut++) {
+    const left = words.slice(0, cut).join(' ').length
+    const right = words.slice(cut).join(' ').length
+    if (Math.abs(left - right) < gap) { gap = Math.abs(left - right); best = cut }
+  }
+  return `${words.slice(0, best).join(' ')}|${words.slice(best).join(' ')}`
+}
+
+type RestReason = ReturnType<typeof conversationRestReason>
+
+const LIBRARY_SCENE: SceneSpec = { act: 'perch', options: { target: 'sheet', x: 0.85, size: 0.62, looks: [['sheet', 0.5, 0.5]] } }
+
+function sceneFor(working: boolean, rest: RestReason, empty: boolean, lowWindow: boolean): SceneSpec {
+  if (working) return { act: 'busy', options: { target: 'sky', fy: 0.72, size: lowWindow ? 0.95 : 1.5 } }
+  if (rest === 'conversation.restLimit') return { act: 'nap', options: { target: 'sky', size: 1.5 } }
+  if (rest === 'todayAstra.guided.offline') return { act: 'chain', options: { target: 'sky', state: 'cut', size: 0.95 } }
+  return { act: 'hello', options: { target: 'sky', size: empty ? 2 : 1.2, fy: 0.76 } }
+}
+
+function ConversationStart({ rest, limit, pro, onClose }: Readonly<{ rest: RestReason; limit: { title: string; line: string }; pro: boolean; onClose: () => void }>) {
+  const { t } = useTranslation()
+  const tokens = usePaperTokens()
+  const limited = rest === 'conversation.restLimit'
+  const title = limited ? limit.title : rest ? t('chat.offline.title') : t('shell.composer.placeholder')
+  const seePro = t('profile.allowance.seePro')
+  const today = t('chat.daySummary.open')
+  const ways = limited ? <>
+    {pro ? null : <Link href="/upgrade" onPress={onClose} style={{ color: tokens.primaryText, fontFamily: 'Geist_500Medium', fontSize: 16, minHeight: 48, lineHeight: 48 }}>{seePro}</Link>}
+    <Link href="/" onPress={onClose} style={{ color: tokens.fg2, fontFamily: 'Geist_500Medium', fontSize: 15, minHeight: 48, lineHeight: 48 }}>{today}</Link>
+  </> : undefined
+  return <ChatEmptyState title={twoLines(title)} line={limited ? limit.line : rest ? t('shell.composer.offline.reason') : undefined} ways={ways} />
+}
+
+function ConversationTools({ optionsRef, onBrowse, onHistory, onDelete, isSending, operationBusy }: Readonly<{ optionsRef: React.RefObject<View | null>; onBrowse: () => void; onHistory?: () => void; onDelete: () => void; isSending: boolean; operationBusy: boolean }>) {
+  const { t } = useTranslation()
+  const tokens = usePaperTokens()
+  const serverId = useChatStore(state => state.serverConversationId)
+  const busy = useChatStore(state => state.conversationBusy || state.queuedPrompts.length > 0)
+  const items = [
+    ...(onHistory ? [{ id: 'history', label: t('chat.conversation.history'), icon: 'message-circle' }] : []),
+    { id: 'browse', label: t('chat.templates.browse'), icon: 'lightbulb' },
+    ...(serverId ? [{ id: 'delete', label: t('chat.conversation.delete'), icon: 'trash-2', destructive: true, disabled: busy || isSending || operationBusy }] : []),
+  ]
+  return <Menu.Root>
+    <Menu.Trigger asChild>
+      <Press ref={optionsRef} collapsable={false} accessibilityRole="button" accessibilityLabel={t('common.options')} pressScale={0.86} style={{ width: 48, height: 48, alignItems: 'center', justifyContent: 'center' }}><MoreVertical size={24} strokeWidth={2} color={tokens.fg1} /></Press>
+    </Menu.Trigger>
+    <Menu.Content title={t('common.options')} items={items} onSelect={(id) => { if (id === 'delete') onDelete(); if (id === 'browse') onBrowse(); if (id === 'history') onHistory?.() }} />
+  </Menu.Root>
+}
+
+function selectPromptIdea(
+  io: {
+    disabledReason: string | null | undefined
+    sendMessage: (text: string) => unknown
+    setLibraryOpen: (open: boolean) => void
+    setInputSelection: (selection: { start: number; end: number }) => void
+    returnToConversation: () => void
+  },
+  idea: { id: string; label: string; prompt: string },
+) {
+  if (io.disabledReason) return
+  if (!findPromptSlot(idea.prompt)) {
+    void io.sendMessage(idea.prompt)
+    io.returnToConversation()
+    return
+  }
+  const selection = preparePromptTemplate(useChatStore.getState(), idea)
+  io.setLibraryOpen(false)
+  if (!selection) { io.returnToConversation(); return }
+  useChatStore.getState().setContextualSuggestion(null)
+  io.setInputSelection(selection)
+}
+
+type FeedHandlerDeps = {
+  onEdge: (moved: boolean) => void
+  beforeOrder: string | number | null
+  historyBusy: boolean
+  threadScroll: ChatController['threadScroll']
+  history: ReturnType<typeof useConversationHistory>
+  pendingVisible: { current: boolean }
+  pendingReplyRef: { current: PendingReplyHandle | null }
+  keyboardScroll: ReturnType<typeof useConversationKeyboardScroll>
+  initialScrollPending: { current: boolean }
+  flatListRef: ChatController['flatListRef']
+}
+
+function conversationLayout({ askOpen, limited, peek, showSuggestions, messageCount }: Readonly<{ askOpen: boolean; limited: boolean; peek: boolean; showSuggestions: boolean; messageCount: number }>) {
+  const start = !askOpen && ((limited && (!peek || messageCount === 0)) || (!limited && showSuggestions))
+  return { start, feed: !askOpen && !start, desk: !askOpen && !limited }
+}
+
+function useFeedHandlers({ onEdge, beforeOrder, historyBusy, threadScroll, history, pendingVisible, pendingReplyRef, keyboardScroll, initialScrollPending, flatListRef }: FeedHandlerDeps) {
+  return {
+    onScroll: (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+      const { contentOffset, contentSize, layoutMeasurement } = event.nativeEvent;
+      onEdge(contentOffset.y > 0)
+      if (contentOffset.y <= 0 && beforeOrder !== null && !historyBusy) {
+        threadScroll.stopFollowing()
+        void history.loadEarlier()
+      }
+      threadScroll.recordScroll(contentOffset.y, contentSize.height - layoutMeasurement.height);
+      const visible = contentSize.height - layoutMeasurement.height - contentOffset.y < 40;
+      if (pendingVisible.current !== visible) {
+        pendingVisible.current = visible;
+        pendingReplyRef.current?.setVisible(visible);
+      }
+    },
+    onLayout: () => {
+      keyboardScroll.onLayout();
+      if (initialScrollPending.current && threadScroll.isFollowing()) flatListRef.current?.scrollToEnd({ animated: false });
+    },
+  }
+}
+
+function ConversationHeader({ optionsRef, peek, onBack, onClose, onBrowse, onHistory, onDelete, isSending, operationBusy }: Readonly<{ optionsRef: React.RefObject<View | null>; peek: boolean; onBack: () => void; onClose: () => void; onBrowse: () => void; onHistory?: () => void; onDelete: () => void; isSending: boolean; operationBusy: boolean }>) {
+  const { t } = useTranslation()
+  return <TopBar onBack={peek ? onBack : onClose} backLabel={t('common.closeConversation')} tools={<ConversationTools optionsRef={optionsRef} onBrowse={onBrowse} onHistory={peek ? undefined : onHistory} onDelete={onDelete} isSending={isSending} operationBusy={operationBusy} />} />
+}
+
+function ConversationOverlays({ libraryMounted, libraryOpen, onExitComplete, onBack, onSelect, chat, disabledReason, goalId, goalOpen, onGoalClose }: Readonly<{
+  libraryMounted: boolean
+  libraryOpen: boolean
+  onExitComplete: () => void
+  onBack: () => void
+  onSelect: (id: string, label: string, prompt: string) => void
+  chat: ChatController
+  disabledReason: string | undefined
+  goalId: string | null
+  goalOpen: boolean
+  onGoalClose: () => void
+}>) {
+  const { t } = useTranslation()
+  return <>
+    {libraryMounted ? <PromptLibrary visible={libraryOpen} onExitComplete={onExitComplete} onBack={onBack} onSelect={onSelect} suggestions={chat.composerProps.suggestions} hasProAccess={chat.hasProAccess} hasGoogleConnection={chat.hasGoogleConnection} disabledReason={disabledReason} mascotState={conversationMascotState(chat)} /> : null}
+    {goalId ? <GoalPageOverlay open={goalOpen} label={t('nav.progress')} onClose={onGoalClose} goalId={goalId} /> : null}
+  </>
+}
+
+function hidesSuggestions(messageCount: number, draft: string, awaitingAnswer: boolean, squeezed: boolean) {
+  return (draft !== '' && (messageCount === 0 || squeezed)) || awaitingAnswer
+}
+
+function ConversationDesk({ composerProps, disabledReason, messageCount, awaitingAnswer, squeezed, inputSelection, setInputSelection, onSelectIdea, keyboardScroll }: Readonly<{
+  composerProps: ChatController['composerProps']
+  disabledReason: string | undefined
+  messageCount: number
+  awaitingAnswer: boolean
+  squeezed: boolean
+  inputSelection: { start: number; end: number } | undefined
+  setInputSelection: (selection: { start: number; end: number } | undefined) => void
+  onSelectIdea: (id: string, label: string, prompt: string) => void
+  keyboardScroll: ReturnType<typeof useConversationKeyboardScroll>
+}>) {
+  return <Desk>
+    <KeyboardAwareSheetScrollView keyboardShouldPersistTaps="handled" style={{ flexGrow: 0 }}><ShellContent><PendingPromptIdea hasDraft={!!composerProps.value} disabledReason={disabledReason} onSelect={onSelectIdea} /></ShellContent>
+      <Composer
+        inputSelection={inputSelection}
+        {...(composerProps.state === 'offline' && messageCount === 0 ? { ...composerProps, limitReason: '' } : composerProps)}
+        suggestions={hidesSuggestions(messageCount, composerProps.value, awaitingAnswer, squeezed) ? [] : composerProps.suggestions}
+        onChangeValue={value => { setInputSelection(undefined); composerProps.onChangeValue(value) }}
+        autoFocus
+        suggestionLayout={messageCount === 0 ? 'list' : 'line'}
+        onInputFocus={keyboardScroll.onComposerFocus}
+        onInputBlur={keyboardScroll.onComposerBlur}
+      />
+    </KeyboardAwareSheetScrollView>
+  </Desk>
+}
+
+function ThreadFooter({ showPendingReply, steps, lastRole, attachPendingReply, styles }: Readonly<{
+  showPendingReply: boolean
+  steps: ReturnType<typeof unplannedToolSteps>
+  lastRole: ChatMessage['role'] | undefined
+  attachPendingReply: (reply: PendingReplyHandle | null) => void
+  styles: ReturnType<typeof createStyles>
+}>) {
+  const { t } = useTranslation()
+  return <>
+    {showPendingReply || steps.length > 0 ? <ConversationReveal animate style={styles.messageTurn}>
+      <View style={styles.messageContent}>
+        {showPendingReply ? <PendingReply ref={attachPendingReply} /> : <ThinkingTrace steps={steps} running />}
+      </View>
+    </ConversationReveal> : null}
+    {lastRole ? <Text testID="astra-ai-disclosure" style={[styles.aiDisclaimer, { paddingVertical: 16 }]}>{t('aiDisclosure.notMedicalAdvice')}</Text> : null}
+  </>
+}
+
+function useDeferredFlag(value: boolean) {
+  const [flag, setFlag] = useState(false)
+  useEffect(() => {
+    let mounted = true
+    void Promise.resolve().then(() => { if (mounted) setFlag(value) })
+    return () => { mounted = false }
+  }, [value])
+  return flag
+}
+
+function useAnnounceFocus(ref: { current: Text | null }) {
+  useEffect(() => {
+    if (Platform.OS === 'android' && ref.current) AccessibilityInfo.sendAccessibilityEvent(ref.current, 'focus')
+  }, [ref])
+}
+
+function focusLibraryReturn(current: boolean, trigger: View | null) {
+  if (!current || !trigger) return;
+  trigger.setNativeProps({ hasTVPreferredFocus: true });
+  AccessibilityInfo.sendAccessibilityEvent(trigger, 'focus');
+}
+
+function openActionTarget({ entityId, actionType, navigate, setSelectedGoalId, setGoalDrawerOpen }: Readonly<{
+  entityId: string
+  actionType: string
+  navigate: ReturnType<typeof useChatNavigation>
+  setSelectedGoalId: (id: string) => void
+  setGoalDrawerOpen: (open: boolean) => void
+}>) {
+  if (CHAT_GOAL_ACTION_TYPES.has(actionType)) {
+    setSelectedGoalId(entityId);
+    setGoalDrawerOpen(true);
+    return;
+  }
+  setGoalDrawerOpen(false);
+  navigate({ pathname: "/habits/[id]", params: { id: entityId } });
+}
+
+type ThreadScroll = ChatController['threadScroll']
+
+type LastTurn = { id: string; index: number; height: number; fresh: boolean }
+
+function useThreadAutoScroll({ flatListRef, threadScroll, threadFieldFocused, scrollToBottom, lastTurn, viewport }: Readonly<{
+  flatListRef: ChatController['flatListRef']
+  threadScroll: ThreadScroll
+  threadFieldFocused: () => boolean
+  scrollToBottom: () => void
+  lastTurn: React.RefObject<LastTurn | null>
+  viewport: React.RefObject<number>
+}>) {
+  const proactiveEntryId = useChatStore((state) => state.proactiveEntryId);
+  const initialScrollPending = useRef(true);
+  const showProactiveEntry = useCallback(() => {
+    const entryId = useChatStore.getState().proactiveEntryId;
+    if (!entryId || !flatListRef.current) return false;
+    threadScroll.stopFollowing();
+    flatListRef.current.scrollToOffset({ offset: 0, animated: false });
+    initialScrollPending.current = false;
+    useChatStore.getState().clearProactiveEntry(entryId);
+    return true;
+  }, [flatListRef, threadScroll]);
+  useEffect(() => { if (!useChatStore.getState().proactiveEntryId) threadScroll.followLatest(); }, [threadScroll]);
+  useEffect(() => { showProactiveEntry(); }, [proactiveEntryId, showProactiveEntry]);
+
+  const holdLastTurn = useCallback(() => {
+    const turn = lastTurn.current;
+    if (!turn?.fresh || !threadScroll.isFollowing() || !threadScroll.holdAtStart(turn.id, turn.height, viewport.current)) return false;
+    flatListRef.current?.scrollToIndex({ index: turn.index, viewPosition: 0, animated: false });
+    return true;
+  }, [flatListRef, lastTurn, threadScroll, viewport]);
+  const onContentSizeChange = useCallback(() => {
+    if (showProactiveEntry()) return;
+    if (!threadScroll.isFollowing()) return;
+    if (threadFieldFocused()) return;
+    if (holdLastTurn()) return;
+    if (initialScrollPending.current) {
+      flatListRef.current?.scrollToEnd({ animated: false });
+      initialScrollPending.current = false;
+    } else scrollToBottom();
+  }, [flatListRef, threadFieldFocused, scrollToBottom, showProactiveEntry, threadScroll, holdLastTurn]);
+  return { onContentSizeChange, initialScrollPending, holdLastTurn };
+}
+
+function conversationScene({ libraryOpen, busy, rest, greeting, lowWindow }: Readonly<{ libraryOpen: boolean; busy: boolean; lowWindow: boolean; rest: ReturnType<typeof conversationRestReason>; greeting: boolean }>) {
+  return libraryOpen ? LIBRARY_SCENE : sceneFor(busy, rest, greeting, lowWindow)
+}
+
+function underLibraryProps(libraryOpen: boolean) {
+  return libraryOpen
+    ? { pointerEvents: 'none', accessibilityElementsHidden: true, importantForAccessibility: 'no-hide-descendants' } as const
+    : { pointerEvents: 'auto', accessibilityElementsHidden: false, importantForAccessibility: 'auto' } as const
+}
+
+function useConversationLibrary(chat: ChatController, closeConversation: () => void, t: ReturnType<typeof useTranslation>['t']) {
+  const { sendMessage } = chat;
+  const [libraryOpen, setLibraryOpen] = useState(false);
+  const [libraryMounted, setLibraryMounted] = useState(false);
+  const finishLibraryExit = useCallback(() => setLibraryMounted(false), []);
+  const [inputSelection, setInputSelection] = useState<{ start: number; end: number } | undefined>();
+  const libraryTrigger = useRef<{ current: View | null } | null>(null);
+  const returnFocusVersion = useRef(0);
+  const browseHeaderRef = useRef<View>(null);
+  const disabledReason = promptDisabledReason(chat, t);
+  const openLibrary = (trigger: { current: View | null }) => { returnFocusVersion.current++; Keyboard.dismiss(); libraryTrigger.current = trigger; setLibraryMounted(true); setLibraryOpen(true); };
+  const returnToConversation = () => {
+    setLibraryOpen(false);
+    const version = ++returnFocusVersion.current;
+    requestAnimationFrame(() => focusLibraryReturn(version === returnFocusVersion.current, libraryTrigger.current?.current ?? browseHeaderRef.current));
+  };
+  const selectIdea = (id: string, label: string, prompt: string) => selectPromptIdea({ disabledReason, sendMessage, setLibraryOpen, setInputSelection, returnToConversation }, { id, label, prompt });
+  useOverlayBack(true, libraryOpen ? returnToConversation : closeConversation);
+  return { libraryOpen, libraryMounted, finishLibraryExit, openLibrary, returnToConversation, selectIdea, inputSelection, setInputSelection, browseHeaderRef, disabledReason };
+}
+
+function hasToolTrace(item: ChatMessage): boolean {
+  return item.role === 'ai' && Boolean(item.toolSteps?.length)
+}
+
+function offersFollowUps(item: ChatMessage, last: ChatMessage | undefined, canShowFollowUps: boolean): boolean {
+  return item.role === 'ai' && item.id === last?.id && canShowFollowUps
+}
+
+function ThreadEdge({ moved, color }: Readonly<{ moved: boolean; color: string }>) {
+  if (!moved) return null
+  return <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 1, zIndex: 2, backgroundColor: color }} />
+}
+
+function useConversationFlags({ chat, askOpen, peek, setPeek, showSuggestions, messageCount }: Readonly<{ chat: ChatController; askOpen: boolean; peek: boolean; setPeek: (peek: boolean) => void; showSuggestions: boolean; messageCount: number }>) {
+  const rest = conversationRestReason(chat)
+  const limited = rest === 'conversation.restLimit'
+  const layout = conversationLayout({ askOpen, limited, peek, showSuggestions, messageCount })
+  const feedMounted = conversationLayout({ askOpen: false, limited, peek, showSuggestions, messageCount }).feed
+  const onHistory = limited && messageCount > 0 ? () => setPeek(true) : undefined
+  return { rest, limited, layout, feedMounted, feedDisplay: askOpen ? 'none' as const : 'flex' as const, onHistory }
 }
 
 export function AstraConversation({ chat }: Readonly<{ chat: ChatController }>) {
@@ -135,17 +469,17 @@ export function AstraConversation({ chat }: Readonly<{ chat: ChatController }>) 
   );
   const styles = useMemo(() => createStyles(tokens), [tokens]);
   const setAstraConversationOpen = useUIStore((state) => state.setAstraConversationOpen);
-  const insets = useSafeAreaInsets();
-  const messageStyle = useShellContentStyle(SPACING.s16);
+  const skyRef = useSceneAnchor('sky')
+  const { margin } = useScreen();
+  const messageStyle = useShellContentStyle(margin);
+  const lowWindow = useWindowDimensions().height < 720;
+  const typing = useKeyboardOpen();
+  const squeezed = typing && lowWindow;
   const chatAreaRef = useRef<View>(null);
   const chatInputRef = useRef<View>(null);
-  const titleRef = useRef<View>(null);
+  const titleRef = useRef<Text>(null);
 
-  useEffect(() => {
-    if (Platform.OS === "android" && titleRef.current) {
-      AccessibilityInfo.sendAccessibilityEvent(titleRef.current, "focus");
-    }
-  }, []);
+  useAnnounceFocus(titleRef)
 
   const {
     flatListRef,
@@ -178,38 +512,13 @@ export function AstraConversation({ chat }: Readonly<{ chat: ChatController }>) 
   const activePlan = messages.find(message => message.id === streamingMessageId)?.plan
   const traceSteps = unplannedToolSteps(activePlan, activeSteps)
   const { showPendingReply, replyWorking } = getChatReplyState({ isTyping, streamingMessageId, activeStepCount: activeSteps.length, hasPlan: Boolean(activePlan), atMessageLimit: chat.atMessageLimit });
-  const [announcingWork, setAnnouncingWork] = useState(false)
-  useEffect(() => {
-    let mounted = true
-    void Promise.resolve().then(() => { if (mounted) setAnnouncingWork(replyWorking) })
-    return () => { mounted = false }
-  }, [replyWorking])
+  const announcingWork = useDeferredFlag(replyWorking)
 
   const keyboardScroll = useConversationKeyboardScroll(flatListRef, threadScroll.isFollowing);
   const { threadFieldFocused } = keyboardScroll;
-  const proactiveEntryId = useChatStore((state) => state.proactiveEntryId);
-  const initialScrollPending = useRef(true);
-  const showProactiveEntry = useCallback(() => {
-    const entryId = useChatStore.getState().proactiveEntryId;
-    if (!entryId || !flatListRef.current) return false;
-    threadScroll.stopFollowing();
-    flatListRef.current.scrollToOffset({ offset: 0, animated: false });
-    initialScrollPending.current = false;
-    useChatStore.getState().clearProactiveEntry(entryId);
-    return true;
-  }, [flatListRef, threadScroll]);
-  useEffect(() => { if (!useChatStore.getState().proactiveEntryId) threadScroll.followLatest(); }, [threadScroll]);
-  useEffect(() => { showProactiveEntry(); }, [proactiveEntryId, showProactiveEntry]);
-
-  const onContentSizeChange = useCallback(() => {
-    if (showProactiveEntry()) return;
-    if (!threadScroll.isFollowing()) return;
-    if (threadFieldFocused()) return;
-    if (initialScrollPending.current) {
-      flatListRef.current?.scrollToEnd({ animated: false });
-      initialScrollPending.current = false;
-    } else scrollToBottom();
-  }, [flatListRef, threadFieldFocused, scrollToBottom, showProactiveEntry, threadScroll]);
+  const lastTurn = useRef<LastTurn | null>(null);
+  const viewport = useRef(0);
+  const { onContentSizeChange, initialScrollPending, holdLastTurn } = useThreadAutoScroll({ flatListRef, threadScroll, threadFieldFocused, scrollToBottom, lastTurn, viewport });
 
   const trackCardOperation: ChatController['trackCardOperation'] = useCallback((operation) => {
     threadScroll.followLatest();
@@ -232,53 +541,10 @@ export function AstraConversation({ chat }: Readonly<{ chat: ChatController }>) 
     setAstraConversationOpen(false);
   }, [setAstraConversationOpen]);
 
-  const [libraryOpen, setLibraryOpen] = useState(false);
-  const [libraryMounted, setLibraryMounted] = useState(false);
-  const finishLibraryExit = useCallback(() => setLibraryMounted(false), []);
-  const [inputSelection, setInputSelection] = useState<{ start: number; end: number } | undefined>();
-  const libraryTrigger = useRef<{ current: View | null } | null>(null);
-  const returnFocusVersion = useRef(0);
-  const browseHeaderRef = useRef<View>(null);
-  const browseEmptyRef = useRef<View>(null);
-  const disabledReason = promptDisabledReason(chat, t);
-  const openLibrary = (trigger: { current: View | null }) => { returnFocusVersion.current++; Keyboard.dismiss(); libraryTrigger.current = trigger; setLibraryMounted(true); setLibraryOpen(true); };
-  const returnToConversation = () => {
-    setLibraryOpen(false);
-    const version = ++returnFocusVersion.current;
-    requestAnimationFrame(() => {
-      if (version !== returnFocusVersion.current) return;
-      const trigger = libraryTrigger.current?.current ?? browseHeaderRef.current;
-      trigger?.setNativeProps({ hasTVPreferredFocus: true });
-      if (trigger) AccessibilityInfo.sendAccessibilityEvent(trigger, 'focus');
-    });
-  };
-  const selectIdea = (id: string, label: string, prompt: string) => {
-    if (disabledReason) return;
-    if (findPromptSlot(prompt)) {
-      const selection = preparePromptTemplate(useChatStore.getState(), { id, label, prompt });
-      setLibraryOpen(false);
-      if (selection) {
-        useChatStore.getState().setContextualSuggestion(null);
-        setInputSelection(selection);
-      } else returnToConversation();
-    } else {
-      void sendMessage(prompt);
-      returnToConversation();
-    }
-  };
-  useOverlayBack(true, libraryOpen ? returnToConversation : closeConversation);
+  const { libraryOpen, libraryMounted, finishLibraryExit, openLibrary, returnToConversation, selectIdea, inputSelection, setInputSelection, browseHeaderRef, disabledReason } = useConversationLibrary(chat, closeConversation, t);
 
   const handleActionChipClick = useCallback(
-    (entityId: string, actionType: string) => {
-      if (CHAT_GOAL_ACTION_TYPES.has(actionType)) {
-        setSelectedGoalId(entityId);
-        setGoalDrawerOpen(true);
-        return;
-      }
-
-      setGoalDrawerOpen(false);
-      navigate({ pathname: "/habits/[id]", params: { id: entityId } });
-    },
+    (entityId: string, actionType: string) => openActionTarget({ entityId, actionType, navigate, setSelectedGoalId, setGoalDrawerOpen }),
     [navigate],
   );
 
@@ -292,10 +558,11 @@ export function AstraConversation({ chat }: Readonly<{ chat: ChatController }>) 
 
   const renderMessage = useCallback<ListRenderItem<ChatMessage>>(
     ({ item, index }) => (
-      <View style={styles.messageTurn}>
-      {item.role === 'ai' && messages[index - 1]?.role !== 'ai' ? <View testID="astra-avatar" accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" pointerEvents="none" style={styles.avatar}>
-        <OrbitMascot size={24} />
-      </View> : null}
+      <View style={styles.messageTurn} onLayout={(event) => {
+        if (index !== messages.length - 1) return;
+        lastTurn.current = { id: item.id, index, height: event.nativeEvent.layout.height, fresh: !item.restored && !initialMessageIds.has(item.id) };
+        holdLastTurn();
+      }}>
       <View style={styles.messageContent}>
       {item.role === 'ai' ? <TurnAnnouncement messageId={item.id} claimAnnouncement={claimAnnouncement} content={getChatCompletionText(item, { ready: t('chat.replyReady'), unreadable: t('chat.unreadableReply') })} complete={!item.restored && (!initialMessageIds.has(item.id) || item.id === initialStreamingMessageId) && item.id !== streamingMessageId && !isTyping} /> : null}
       {item.role === 'ai' && item.plan ? <PlanBlock plan={item.plan} /> : null}
@@ -315,9 +582,9 @@ export function AstraConversation({ chat }: Readonly<{ chat: ChatController }>) 
         onPendingOperationPrepareStepUp={prepareStepUpForBubble}
         onPendingOperationVerifyStepUp={verifyStepUpForBubble}
       />
-      {item.role === 'ai' && item.toolSteps?.length ? <ThinkingTrace steps={unplannedToolSteps(item.plan, item.toolSteps)} running={false} /> : null}
+      {hasToolTrace(item) ? <ThinkingTrace steps={unplannedToolSteps(item.plan, item.toolSteps)} running={false} /> : null}
       {item.proactiveItem ? <ProactiveAction isOnline={chat.isOnline} item={item.proactiveItem} acted={item.proactiveActed ?? false} onSend={sendMessage} /> : null}
-      {item.role === 'ai' && item.id === messages.at(-1)?.id && canShowFollowUps ? <FollowUpChips followUps={item.followUps ?? []} followUpContext={item.followUpContext} onSelect={(text) => void sendMessage(text, 'followUp')} /> : null}
+      {offersFollowUps(item, messages.at(-1), canShowFollowUps) ? <FollowUpChips followUps={item.followUps ?? []} followUpContext={item.followUpContext} onSelect={(text) => void sendMessage(text, 'followUp')} /> : null}
       </View>
       </View>
     ),
@@ -328,6 +595,7 @@ export function AstraConversation({ chat }: Readonly<{ chat: ChatController }>) 
       handleActionChipClick,
       handleBreakdownConfirmed,
       initialMessageIds,
+      holdLastTurn,
       initialStreamingMessageId,
       messages,
       canShowFollowUps,
@@ -345,40 +613,34 @@ export function AstraConversation({ chat }: Readonly<{ chat: ChatController }>) 
   );
 
   const keyExtractor = useCallback((item: ChatMessage) => item.id, []);
+  const ask = useAskHost()
+  const [threadMoved, setThreadMoved] = useState(false)
+  const feedHandlers = useFeedHandlers({ onEdge: setThreadMoved, beforeOrder, historyBusy, threadScroll, history, pendingVisible, pendingReplyRef, keyboardScroll, initialScrollPending, flatListRef })
+  const [peek, setPeek] = useState(false)
+  const { rest, layout, feedMounted, feedDisplay, onHistory } = useConversationFlags({ chat, askOpen: ask.open, peek, setPeek, showSuggestions, messageCount: messages.length })
+  const underLibrary = underLibraryProps(libraryOpen)
 
   return (
     <ChatCardOperationContext.Provider value={trackCardOperation}>
+    <ask.Provider value={ask.store}>
     <View style={[styles.safeArea, { backgroundColor: tokens.bg }]}>
-      <View style={styles.content} pointerEvents={libraryOpen ? 'none' : 'auto'} accessibilityElementsHidden={libraryOpen} importantForAccessibility={libraryOpen ? 'no-hide-descendants' : 'auto'}>
-        <AppBar
-          titleRef={titleRef}
-          title={t("chat.title")}
-          titleVisual={<OrbitMascot size={16} />}
-          action={<>
-            <ConversationDeleteAction onDelete={history.requestDelete} isSending={chat.isSending} operationBusy={isPendingOperationBusy} />
-            <MotionPressable ref={browseHeaderRef} accessibilityRole="button" accessibilityLabel={t('chat.templates.browse')} onPress={() => openLibrary(browseHeaderRef)} style={({ pressed }) => [styles.headerClose, { backgroundColor: pressed ? tokens.bgHover : 'transparent' }]}><Lightbulb size={20} strokeWidth={2} color={tokens.fg1} /></MotionPressable>
-            <MotionPressable
-              accessibilityRole="button"
-              accessibilityLabel={t("common.closeConversation")}
-              onPress={closeConversation}
-              style={({ pressed }) => [
-                styles.headerClose,
-                { backgroundColor: pressed ? tokens.bgHover : "transparent" },
-              ]}
-            >
-              <X size={20} strokeWidth={2} color={tokens.fg1} />
-            </MotionPressable>
-          </>}
-        />
+      <KeyboardAwareView style={styles.content} behavior="padding" avoidKeyboard={ask.open}>
+      <View style={styles.content} {...underLibrary}>
+        <ConversationHeader optionsRef={browseHeaderRef} peek={peek} onBack={() => setPeek(false)} onClose={closeConversation} onBrowse={() => openLibrary(browseHeaderRef)} onHistory={onHistory} onDelete={history.requestDelete} isSending={chat.isSending} operationBusy={isPendingOperationBusy} />
 
         <ConversationHistoryFeedback failed={history.failed !== null} busy={historyBusy} onRetry={history.retry} />
+        <Text ref={titleRef} testID="conversation-title" accessibilityRole="header" style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden' }}>{t('chat.title')}</Text>
         <Text testID="astra-working-announcement" accessibilityLiveRegion="polite" style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden' }}>{announcingWork ? t('chat.trace.working') : ''}</Text>
 
-        {showSuggestions ? (
-          <ShellContent style={{ flex: 1 }}><ChatEmptyState ref={chatAreaRef} styles={styles} mascotState={conversationMascotState(chat)} restReason={conversationRestReason(chat)} browseAction={<Button buttonRef={browseEmptyRef} variant="ghost" onClick={() => openLibrary(browseEmptyRef)}>{t('chat.templates.browse')}</Button>} /></ShellContent>
-        ) : (
-          <View ref={chatAreaRef} style={{ flex: 1 }}>
+        <View ref={skyRef} collapsable={false} style={{ flex: 1, minHeight: squeezed ? 36 : 84 }} />
+        <AskSlot />
+        {layout.start && !squeezed ? (
+          <View ref={chatAreaRef}><ConversationStart rest={rest} limit={{ title: chat.limitTitle, line: chat.limitLine }} pro={chat.hasProAccess} onClose={closeConversation} /></View>
+        ) : null}
+        {feedMounted ? (
+          <View ref={chatAreaRef} style={{ flexGrow: 0, flexShrink: 1, minHeight: 56, maxHeight: '66%', display: feedDisplay }}>
             <PlanAnnouncements messages={messages} />
+            <ThreadEdge moved={threadMoved} color={tokens.hairlineStrong} />
             <KeyboardAwareFlatList
               ref={flatListRef}
               data={messages}
@@ -388,69 +650,25 @@ export function AstraConversation({ chat }: Readonly<{ chat: ChatController }>) 
               contentContainerStyle={[styles.messageList, messageStyle]}
               showsVerticalScrollIndicator={false}
               onContentSizeChange={onContentSizeChange}
-              onScroll={(event) => {
-                const { contentOffset, contentSize, layoutMeasurement } = event.nativeEvent;
-                if (contentOffset.y <= 0 && beforeOrder !== null && !historyBusy) {
-                  threadScroll.stopFollowing()
-                  void history.loadEarlier()
-                }
-                threadScroll.recordScroll(contentOffset.y, contentSize.height - layoutMeasurement.height);
-                const visible = contentSize.height - layoutMeasurement.height - contentOffset.y < 40;
-                if (pendingVisible.current !== visible) {
-                  pendingVisible.current = visible;
-                  pendingReplyRef.current?.setVisible(visible);
-                }
-              }}
+              onScroll={feedHandlers.onScroll}
               scrollEventThrottle={16}
-              onLayout={() => {
-                keyboardScroll.onLayout();
-                if (initialScrollPending.current && threadScroll.isFollowing()) flatListRef.current?.scrollToEnd({ animated: false });
-              }}
-              ListFooterComponent={<>{showPendingReply || traceSteps.length > 0 ? <ConversationReveal animate style={styles.messageTurn}>
-                {messages.at(-1)?.role !== 'ai' ? <View testID="astra-avatar" accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" pointerEvents="none" style={styles.avatar}>
-                  <OrbitMascot size={24} />
-                </View> : null}
-                <View style={styles.messageContent}>
-                  {showPendingReply ? <PendingReply ref={attachPendingReply} /> : <ThinkingTrace steps={traceSteps} running />}
-                </View>
-              </ConversationReveal> : null}<Text testID="astra-ai-disclosure" style={[styles.aiDisclaimer, { alignSelf: 'center', paddingVertical: 16 }]}>{t('aiDisclosure.notMedicalAdvice')}</Text></>}
+              onLayout={(event) => { viewport.current = event.nativeEvent.layout.height; feedHandlers.onLayout(); }}
+              ListFooterComponent={<ThreadFooter showPendingReply={showPendingReply} steps={traceSteps} lastRole={messages.at(-1)?.role} attachPendingReply={attachPendingReply} styles={styles} />}
               accessibilityLabel={t("chat.title")}
               accessibilityState={{ busy: replyWorking || isPendingOperationBusy }}
             />
           </View>
-        )}
+        ) : null}
 
-        <View
-          ref={chatInputRef}
-          style={{
-            paddingBottom: insets.bottom,
-          }}
-        >
-          <KeyboardAwareSheetScrollView keyboardShouldPersistTaps="handled" style={{ flexGrow: 0 }}><ShellContent><PendingPromptIdea hasDraft={!!composerProps.value} disabledReason={disabledReason} onSelect={selectIdea} /></ShellContent>
-          <Composer
-            inputSelection={inputSelection}
-            {...composerProps}
-            onChangeValue={value => { setInputSelection(undefined); composerProps.onChangeValue(value); }}
-            autoFocus
-            suggestions={resolveConversationSuggestions(messages.length, composerProps.suggestions)}
-            onInputFocus={keyboardScroll.onComposerFocus}
-            onInputBlur={keyboardScroll.onComposerBlur}
-          />
-          </KeyboardAwareSheetScrollView>
-        </View>
+        {layout.desk ? <View ref={chatInputRef}><ConversationDesk composerProps={composerProps} disabledReason={disabledReason} messageCount={messages.length} awaitingAnswer={messageAwaitsAnswer(messages.at(-1))} squeezed={squeezed} inputSelection={inputSelection} setInputSelection={setInputSelection} onSelectIdea={selectIdea} keyboardScroll={keyboardScroll} /></View> : null}
+        <SceneSlot scene={conversationScene({ libraryOpen, lowWindow, busy: replyWorking || showPendingReply, rest, greeting: showSuggestions && messages.length === 0 })} />
       </View>
+      </KeyboardAwareView>
 
-      {libraryMounted ? <PromptLibrary visible={libraryOpen} onExitComplete={finishLibraryExit} onBack={returnToConversation} onSelect={selectIdea} suggestions={composerProps.suggestions} hasProAccess={chat.hasProAccess} hasGoogleConnection={chat.hasGoogleConnection} disabledReason={disabledReason} mascotState={conversationMascotState(chat)} /> : null}
-
-      {selectedGoalId && (
-        <GoalDetailDrawer
-          open={goalDrawerOpen}
-          onClose={handleGoalDrawerClose}
-          goalId={selectedGoalId}
-        />
-      )}
+      <ConversationOverlays libraryMounted={libraryMounted} libraryOpen={libraryOpen} onExitComplete={finishLibraryExit} onBack={returnToConversation} onSelect={selectIdea} chat={chat} disabledReason={disabledReason} goalId={selectedGoalId} goalOpen={goalDrawerOpen} onGoalClose={handleGoalDrawerClose} />
       <ConfirmSheet open={history.confirmationOpen} title={t('chat.conversation.deleteTitle')} message={t('chat.conversation.deleteBody')} confirmLabel={t('chat.conversation.delete')} destructive onCancel={history.cancelDelete} onConfirm={() => { void history.confirmDelete() }} />
     </View>
+    </ask.Provider>
     </ChatCardOperationContext.Provider>
   );
 }

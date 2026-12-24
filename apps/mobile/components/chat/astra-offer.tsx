@@ -1,13 +1,13 @@
-import { SMALL_PILL_VISIBLE_MIN, SECONDARY_TEXT_SIZE } from '@orbit/shared/theme'
+import { SECONDARY_TEXT_SIZE } from '@orbit/shared/theme'
 import { StyleSheet, Text, View } from 'react-native'
 import type { AstraOfferProps } from '@orbit/shared/chat'
 import { useAstraOffer } from '@/hooks/use-astra-offer'
 import { useAstraAllowanceCopy } from '@/hooks/use-astra-allowance-copy'
-import { OrbitMascot } from '@/components/ui/orbit-mascot'
-import { PillButton } from '@/components/ui/pill-button'
+import { OrbitMascotIcon } from '@/components/ui/orbit-mascot'
+import { ToolPill } from '@/components/kit/tool-pill'
 import { ReferralDrawer } from '@/components/referral/referral-drawer'
 import { IconButton } from '@/components/ui/icon-button'
-import { X } from '@/components/ui/icons'
+import { ArrowUpRight, X } from '@/components/ui/icons'
 import { useAppTheme } from '@/lib/use-app-theme'
 import { createTokensV2 } from '@/lib/theme'
 
@@ -23,7 +23,7 @@ function ActiveAstraOffer(props: Readonly<AstraOfferProps>) {
   if (!props.action) return null
   return <>{offer.visible ? <View testID="astra-offer" style={styles.slot}>
     <View style={styles.actions}>
-      <PillButton size="sm" variant="ghost" minimumHeight={SMALL_PILL_VISIBLE_MIN} retainLeadingIcon leadingIcon={props.action.kind === 'openSurface' ? undefined : <OrbitMascot size={16} reading={offer.pending} />} loading={offer.pending} loadingFace={props.action.kind === 'openSurface' ? 'skeleton' : 'icon'} accessibleName={props.action.label} disabled={offer.disabled} onClick={() => void offer.act()}>{props.action.label}</PillButton>
+      <ToolPill name={props.action.label} icon={props.action.kind === 'openSurface' ? ArrowUpRight : OrbitMascotIcon} disabled={offer.disabled} onPress={() => void offer.act()}>{props.action.label}</ToolPill>
       <IconButton label={t('chat.offers.dismiss')} disabled={offer.dismissDisabled} onClick={() => void offer.dismiss()}><X size={20} strokeWidth={1.5} accessible={false} /></IconButton>
     </View>
     <Text accessibilityLiveRegion="polite" style={{ color: tokens.fg2, fontSize: SECONDARY_TEXT_SIZE }}>{offer.failed ? t('chat.offers.failed') : offer.reason ? t(offer.reason) : ''}</Text>

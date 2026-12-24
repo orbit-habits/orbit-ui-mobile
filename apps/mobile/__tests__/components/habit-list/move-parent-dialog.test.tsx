@@ -9,8 +9,6 @@ import {
   type MoveParentOption,
 } from '@/components/habit-list/move-parent-dialog'
 import { __resetTestHostConfig, __setScrollToImpl, __setWindowDimensions } from '../../../test-mocks/react-native'
-import { Sheet as SheetDouble } from '@/__tests__/support/sheet-double'
-import { expectSmallSheetActions, sheetSlotButtons } from '@/__tests__/support/sheet-slots'
 import { focusHost, withFocusProvenance } from '../../support/focus-provenance'
 import { measureProfileRow } from '../../support/profile-row-geometry'
 
@@ -116,7 +114,7 @@ function renderDialog(
   void TestRenderer.act(() => {
     tree = TestRenderer.create(
       withFocusProvenance(<MoveParentDialog {...props} />),
-    ) as unknown as RenderedTree
+    )
   })
   if (!tree) throw new Error('Expected move-parent dialog to render')
   return { tree, props }
@@ -133,6 +131,9 @@ function findOptionRows(tree: RenderedTree): RenderedNode[] {
   )
 }
 
+const screenLabel = (tree: RenderedTree) => tree.root.findAll((node) => typeof node.type === 'string' && node.props.testID === 'flow-screen')[0]!.props.accessibilityLabel as string
+const backButtons = (tree: RenderedTree) => tree.root.findAll((node) => typeof node.type === 'string' && node.props.accessibilityRole === 'button' && node.props.accessibilityLabel === 'common.back')
+
 function findSearchInputs(tree: RenderedTree): RenderedNode[] {
   return tree.root.findAll(
     (node) =>
@@ -146,14 +147,11 @@ describe('MoveParentDialog', () => {
     __resetTestHostConfig()
   })
 
-  it('presents as a sheet with the move-parent title', () => {
+  it('presents as a full screen named for the move', () => {
     const { tree } = renderDialog()
 
-    const sheets = tree.root.findAll(
-      (node) => node.type === 'Sheet',
-    )
-    expect(sheets.length).toBeGreaterThan(0)
-    expect(sheets[0]!.props.title).toBe('habits.moveParent.title')
+    expect(screenLabel(tree)).toBe('habits.moveParent.title')
+    expect(tree.root.findAll((node) => typeof node.type === 'string' && node.props.testID === 'flow-screen')[0]!.props.accessibilityViewIsModal).toBe(true)
   })
 
   it('selects an option when its row is pressed and exposes disabled rows', () => {
@@ -176,12 +174,13 @@ describe('MoveParentDialog', () => {
     ).toBe(true)
   })
 
-  it('pins Cancel and Move in the sheet footer, never in the scrolling body', async () => {
+  it('keeps Move on the page and Back in the top bar, never in the scrolling destinations', async () => {
     const { tree } = renderDialog()
+    const destinations = tree.root.findAll((node) => typeof node.type === 'string' && node.props.testID === 'move-parent-questions')[0]! as unknown as import('react-test-renderer').ReactTestInstance
 
-    expect(sheetSlotButtons(tree.root, 'SheetActions')).toEqual(['common.cancel', 'habits.moveParent.confirm'])
-    expectSmallSheetActions(tree.root)
-    expect(sheetSlotButtons(tree.root, 'SheetBody')).toEqual(['Blocked branch'])
+    expect(backButtons(tree).length).toBeGreaterThan(0)
+    expect(destinations.findAll((node) => node.props.accessibilityRole === 'button' && flattenInstanceText(node).includes('habits.moveParent.confirm'))).toHaveLength(0)
+    expect(destinations.findAll((node) => node.props.accessibilityLabel === 'common.back')).toHaveLength(0)
     const disclosure = tree.root.findAll((node) => node.type === Pressable && node.props.accessibilityLabel === 'Blocked branch')[0]!
     await TestRenderer.act(() => { (disclosure.props.onPress as () => void)() })
     expect(disclosure.props.accessibilityState).toMatchObject({ expanded: true })
@@ -221,9 +220,7 @@ describe('MoveParentDialog', () => {
 
     const rows = findOptionRows(tree)
     expect(rows.length).toBeGreaterThan(0)
-    expect(flattenRenderedText(tree.toJSON())).not.toContain(
-      'habits.moveParent.destinations',
-    )
+    expect(flattenRenderedText(tree.toJSON())).not.toContain('habits.moveParent.noDestinations')
 
     void TestRenderer.act(() => {
       ;(rows[0]!.props.onPress as () => void)()
@@ -396,16 +393,14 @@ describe('MoveParentDialog', () => {
     expect(props.onSelectOption).toHaveBeenCalledExactlyOnceWith('alpha')
   })
 
-  it('locks the sheet and keeps the Move label while pending', () => {
-    const { tree: idle } = renderDialog()
-    expect(idle.root.findAll((node) => node.type === SheetDouble)[0]!.props.onClose).toBeTypeOf('function')
+  it('locks the back button and keeps the Move label while pending', () => {
+    const { tree: idle, props: idleProps } = renderDialog()
+    void TestRenderer.act(() => { (backButtons(idle)[0]!.props.onPress as () => void)() })
+    expect(idleProps.onClose).toHaveBeenCalledOnce()
 
-    const { tree } = renderDialog({ isPending: true })
-
-    const sheets = tree.root.findAll(
-      (node) => node.type === SheetDouble,
-    )
-    expect(sheets[0]!.props.onClose).toBeUndefined()
+    const { tree, props } = renderDialog({ isPending: true })
+    void TestRenderer.act(() => { (backButtons(tree)[0]!.props.onPress as () => void)() })
+    expect(props.onClose).not.toHaveBeenCalled()
 
     expect(flattenRenderedText(tree.toJSON())).toContain('habits.moveParent.confirm')
     expect(flattenRenderedText(tree.toJSON())).not.toContain('habits.moveParent.moving')
@@ -430,7 +425,7 @@ describe('move picker initial positioning', () => {
       ...Array.from({ length: 12 }, (_, index) => makeOption({ id: `p${index}`, label: `Parent ${index}` }))]
     const { tree, props } = renderDialog({ options: loading ? [] : options, movingHabitParentId: loading ? undefined : 'p9', inventoryState: loading ? 'loading' : undefined })
     if (loading) {
-      expect(tree.root.findAll((node) => node.type === 'ScrollView')).toHaveLength(0)
+      expect(tree.root.findAll((node) => node.type === 'ScrollView' && node.props.testID === 'move-destinations-scroll')).toHaveLength(0)
       await TestRenderer.act(() => tree.update(<MoveParentDialog {...props} options={options} inventoryState={undefined} movingHabitParentId="p9" />))
     }
     const layouts = tree.root.findAll((node) => node.type === View && String(node.props.testID).startsWith('move-target-'))
@@ -461,7 +456,7 @@ describe('move picker initial positioning', () => {
     expect(scrollTo).toHaveBeenCalledWith({ y: 0, animated: false })
     expect(flattenRenderedText(tree.toJSON())).not.toContain('habits.moveParent.descriptionMany')
     expect(flattenRenderedText(tree.toJSON())).toContain('2 habits did not move')
-    expect(tree.root.findAll((node) => node.type === 'Sheet')[0]!.props.title).toBe('habits.moveParent.titleMany')
+    expect(screenLabel(tree)).toBe('habits.moveParent.titleMany')
   })
 })
 
@@ -471,10 +466,11 @@ describe('bulk move translated footer styles', () => {
     { locale: 'pt-BR', messages: ptBR, expected: 'Mover 100 hábitos' }])('keeps intrinsic pills for $locale with three digits', ({ locale, messages, expected }) => {
     const t = testI18n.getFixedT(locale)
     const { tree } = renderDialog({ t, movingHabitCount: 100 })
-    expect(tree.root.findAll((node) => node.type === 'Sheet')[0]!.props.title).toBe(expected)
-    expect(sheetSlotButtons(tree.root, 'SheetActions')).toEqual([messages.common.cancel, messages.habits.moveParent.confirm])
+    expect(screenLabel(tree)).toBe(expected)
+    const named = (name: string) => tree.root.findAll((node) => typeof node.type === 'string' && node.props.accessibilityRole === 'button' && (node.props.accessibilityLabel === name || flattenInstanceText(node).includes(name)))
+    expect(named(messages.common.back).length).toBeGreaterThan(0)
+    expect(named(messages.habits.moveParent.confirm).length).toBeGreaterThan(0)
     expect(flattenRenderedText(tree.toJSON())).not.toContain(messages === en ? 'Choose where to place the selected habits' : 'Escolha onde colocar os hábitos selecionados')
-    expectSmallSheetActions(tree.root)
   })
 })
 
@@ -482,14 +478,14 @@ it.each([320, 412])('keeps the empty live region out of native picker spacing at
   const { tree, props } = renderDialog({ movingHabitCount: 12 })
   type Host = Parameters<typeof measureProfileRow>[0]
   function findBody(host: Host): Host | undefined {
-    if (host.type === 'SheetBody') return host
+    if (host.props.testID === 'move-parent-questions') return host
     return host.children?.filter((child): child is Host => typeof child !== 'string')
       .map(findBody).find((child) => child !== undefined)
   }
   function contentGeometry() {
     const host = tree.toJSON() as Host
     const body = findBody(host)!
-    const content = body.children![0] as Host
+    const content = body
     return { content, measured: measureProfileRow(content, width - 48, 1) }
   }
   const before = contentGeometry()
@@ -533,7 +529,7 @@ describe('editor parent picker boundaries', () => {
     __setWindowDimensions({ width, height: 640, scale: 1, fontScale })
     const name = 'Um destino com nome completo para preservar toda a relação escolhida'
     const { tree, props } = renderDialog({ selectionOnly: true, movingHabitTitle: null, t: (key) => key === 'habits.moveParent.toRoot' ? copy.habits.moveParent.toRoot : key, options: [makeOption({ id: null, label: copy.habits.moveParent.toRoot }), makeOption({ id: 'destination', label: name })] })
-    expect(sheetSlotButtons(tree.root, 'SheetActions')).toEqual([])
+    expect(tree.root.findAll((node) => node.props.accessibilityRole === 'button' && flattenInstanceText(node).includes('habits.moveParent.confirm'))).toHaveLength(0)
     const rows = findOptionRows(tree)
     expect(rows).toHaveLength(2)
     expect(rows[1]!.props.accessibilityLabel).toBe(name)
@@ -552,7 +548,7 @@ describe('editor parent picker boundaries', () => {
     const onRetryInventory = vi.fn()
     const { tree, props } = renderDialog({ selectionOnly: true, inventoryState, onRetryInventory, options: [] })
     expect(findOptionRows(tree)).toEqual([])
-    expect(sheetSlotButtons(tree.root, 'SheetActions')).toEqual([])
+    expect(tree.root.findAll((node) => node.props.accessibilityRole === 'button' && flattenInstanceText(node).includes('habits.moveParent.confirm'))).toHaveLength(0)
     if (inventoryState === 'error') expect(flattenRenderedText(tree.toJSON())).toContain('habits.loadError')
     else {
       expect(flattenRenderedText(tree.toJSON())).not.toContain('common.loading')

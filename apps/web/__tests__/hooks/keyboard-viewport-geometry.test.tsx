@@ -1,3 +1,4 @@
+import type { Page } from '@playwright/test'
 import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
@@ -7,6 +8,11 @@ import en from '@orbit/shared/i18n/en.json'
 import { readControlHitArea } from '@/test-support/control-hit-area'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { closeChrome, registerChromeLaunchHook, type Browser, type BrowserLaunch } from '@/__tests__/support/chromium'
+
+async function openPage(page: Page, html: string) {
+  await page.route('https://orbit.test/', route => route.fulfill({ contentType: 'text/html', body: html }))
+  await page.goto('https://orbit.test/')
+}
 
 describe('keyboard viewport geometry', () => {
   let browser: Browser
@@ -58,7 +64,7 @@ describe('keyboard viewport geometry', () => {
   it.each([412, 1280])('keeps shell and sheet layout heights while pinch zooming at %ipx', async (width) => {
     const page = await browser.newPage({ viewport: { width, height: 915 }, reducedMotion: 'reduce' })
     try {
-      await page.setContent(`<meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content"><style>${stylesheet}</style><div id="root"></div>`)
+      await openPage(page, `<meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content"><style>${stylesheet}</style><div id="root"></div>`)
       await page.addScriptTag({ content: script })
       await page.getByRole('textbox', { name: 'Checklist add' }).waitFor()
       const measure = () => page.evaluate(() => ({
@@ -83,7 +89,7 @@ describe('keyboard viewport geometry', () => {
   it.each([412, 1280])('keeps checklist action hit areas exposed without an on-screen keyboard at %ipx', async (width) => {
     const page = await browser.newPage({ viewport: { width, height: 915 }, reducedMotion: 'reduce' })
     try {
-      await page.setContent(`<html data-surface="checklist"><meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content"><style>${stylesheet}</style><div id="root"></div></html>`)
+      await openPage(page, `<html data-surface="checklist"><meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content"><style>${stylesheet}</style><div id="root"></div></html>`)
       await page.addScriptTag({ content: script })
       const field = page.getByRole('textbox', { name: en.habits.form.checklistPlaceholder, exact: true })
       await field.fill('Valor Mortis')
@@ -92,7 +98,7 @@ describe('keyboard viewport geometry', () => {
       for (const label of [en.habits.form.duplicateChecklistItem, en.habits.form.removeChecklistItem, en.habits.form.clearChecklist]) {
         await row.hover()
         const target = page.getByRole('button', { name: label, exact: true })
-        await target.scrollIntoViewIfNeeded()
+        await target.evaluate(element => element.scrollIntoView({ block: 'center' }))
         await target.hover()
         const hitArea = await target.evaluate(readControlHitArea)
         const detail = `${label}: ${JSON.stringify(hitArea)}`

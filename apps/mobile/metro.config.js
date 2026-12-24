@@ -25,6 +25,8 @@ if (process.env.NODE_ENV !== "development") {
   config.server = { ...config.server, unstable_serverRoot: __dirname };
 }
 
+config.resolver.assetExts = [...config.resolver.assetExts, "bin"];
+
 // Resolve node_modules from the app first, then monorepo root
 config.resolver.nodeModulesPaths = Array.from(new Set([mobileModules, rootModules, realRootModules]));
 

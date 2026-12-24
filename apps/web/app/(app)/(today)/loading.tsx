@@ -1,1 +1,7 @@
-export { TodayLoading as default } from '../today-page-client'
+'use client'
+
+import { TodayLoading } from '../today-page-client'
+
+export default function Loading() {
+  return <TodayLoading />
+}

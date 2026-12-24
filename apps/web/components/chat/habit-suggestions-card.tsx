@@ -8,13 +8,11 @@ import { useHabitSuggestionActions } from '@/hooks/use-habit-suggestion-actions'
 import { useChatCardOperation } from '@/hooks/use-chat-card-operation'
 import { useTimeFormat } from '@/hooks/use-time-format'
 import { useHabitDetail } from '@/hooks/use-habit-queries'
-import { BlockFrame } from '@/components/ui/block-frame'
+import { BlockFrame } from './block-frame'
 import { IconButton } from '@/components/ui/icon-button'
-import { PillButton } from '@/components/ui/pill-button'
 import { Input } from '@/components/ui/input'
-import { Proposed } from '@/components/ui/proposed'
 import { Skeleton } from '@/components/ui/skeleton'
-import { Plus, Pencil, AdjustmentsHorizontal, RefreshCw, ArrowUp } from '@/components/ui/icons'
+import { Plus, Pencil, RefreshCw, ArrowUp } from '@/components/ui/icons'
 import { HabitBlockRow } from './habit-block-row'
 
 const HabitSuggestionEditor = lazy(async () => ({ default: (await import('./habit-suggestion-editor')).HabitSuggestionEditor }))
@@ -32,11 +30,11 @@ function SuggestionRow({ draft, view, isOnline }: Readonly<{ draft: HabitSuggest
   let currentSchedule: string | null = null
   if (current.data) currentSchedule = habitSuggestionSchedule(current.data, locale, t, displayTime)
   else if (current.isError) currentSchedule = t('chat.habitSuggestions.scheduleError')
-  return <div className="flex min-w-0 flex-col gap-2" data-suggestion-id={draft.id} aria-busy={view.state.busy === draft.id}>
-    <div key={revision} className={revision ? 'habit-suggestion-swap' : undefined}>
-      <Proposed proposed scope="block" inset label={t('chat.habitSuggestions.proposed')}>
-        <HabitBlockRow proposed title={draft.title} emoji={draft.emoji} meta={habitSuggestionSchedule(draft, locale, t, displayTime)} reason={draft.reason} />
-      </Proposed>
+  return <div className="flex min-w-0 flex-col gap-1" data-suggestion-id={draft.id} aria-busy={view.state.busy === draft.id}>
+    <div key={revision} className={`cv-idea${revision ? ' habit-suggestion-swap' : ''}`}>
+      <span className="sr-only">{t('chat.habitSuggestions.proposed')}</span>
+      <HabitBlockRow proposed title={draft.title} emoji={draft.emoji} meta={habitSuggestionSchedule(draft, locale, t, displayTime)} reason={draft.reason} />
+      <button type="button" className="cv-put" aria-label={t('chat.habitSuggestions.add')} disabled={disabled || view.state.busy === draft.id} onClick={() => void view.add(draft.id)}><Plus size={20} strokeWidth={2.5} aria-hidden="true" /></button>
     </div>
     {draft.existingHabitId ? <div className="flex flex-col gap-2 text-xs text-[var(--fg-3)]">
       <span>{t('chat.habitSuggestions.existing')}</span>
@@ -46,12 +44,11 @@ function SuggestionRow({ draft, view, isOnline }: Readonly<{ draft: HabitSuggest
       </div>
       {current.isError ? <IconButton edge="start" label={t('common.retry')} disabled={!isOnline} onClick={() => void current.refetch()}><RefreshCw size={20} /></IconButton> : null}
     </div> : null}
-    <div className="flex flex-wrap items-center gap-2">
-      <IconButton label={t('chat.habitSuggestions.add')} disabled={disabled} loading={view.state.busy === draft.id && view.state.phase === 'preview'} onClick={() => void view.add(draft.id)}><Plus size={20} /></IconButton>
-      <IconButton label={t('chat.habitSuggestions.edit')} disabled={disabled || Boolean(draft.existingHabitId && !current.data)} onClick={() => view.edit(draft.id)}><Pencil size={20} /></IconButton>
-      <IconButton label={t('chat.habitSuggestions.tweak')} disabled={disabled} aria-expanded={view.state.tweaking === draft.id} onClick={() => view.controller.tweak(draft.id)}><AdjustmentsHorizontal size={20} /></IconButton>
-      <IconButton label={t('chat.habitSuggestions.swap')} loading={view.state.busy === draft.id && view.state.phase === 'refine' && view.state.tweaking !== draft.id} disabled={disabled} onClick={() => void view.refine(draft.id, t('chat.habitSuggestions.swapInstruction'))}><RefreshCw size={20} /></IconButton>
-      {!view.available(draft.id) ? <span className="text-xs text-[var(--fg-3)]">{t('chat.habitSuggestions.review')}</span> : null}
+    <div className="cv-actions">
+      <IconButton label={t('chat.habitSuggestions.edit')} disabled={disabled || Boolean(draft.existingHabitId && !current.data)} onClick={() => view.edit(draft.id)}><Pencil size={20} strokeWidth={2} /></IconButton>
+      <button type="button" className="k-quiet" disabled={disabled} aria-expanded={view.state.tweaking === draft.id} onClick={() => view.controller.tweak(draft.id)}>{t('chat.habitSuggestions.tweak')}</button>
+      <button type="button" className="k-quiet" disabled={disabled || (view.state.busy === draft.id && view.state.phase === 'refine' && view.state.tweaking !== draft.id)} onClick={() => void view.refine(draft.id, t('chat.habitSuggestions.swapInstruction'))}>{t('chat.habitSuggestions.swap')}</button>
+      {!view.available(draft.id) ? <span className="cv-sub">{t('chat.habitSuggestions.review')}</span> : null}
     </div>
     {view.state.tweaking === draft.id ? <Input autoFocus hideLabel label={t('chat.habitSuggestions.promptQuestion')} placeholder={t('chat.habitSuggestions.prompt')} value={view.state.instruction} onChange={view.controller.setInstruction} disabled={disabled} onCancel={() => view.controller.tweak(draft.id)} onSubmit={() => void view.refine(draft.id, view.state.instruction)} trailing={<IconButton label={t('chat.habitSuggestions.apply')} loading={view.state.busy === draft.id && view.state.phase === 'refine'} disabled={disabled || !view.state.instruction.trim()} onClick={() => void view.refine(draft.id, view.state.instruction)}><ArrowUp size={20} /></IconButton>} /> : null}
     <div role="status" aria-live="polite" className="flex flex-col items-start text-sm text-[var(--status-bad-text)]">{error ? <><p>{t(error)}</p><IconButton edge="start" label={t('common.retry')} disabled={view.disabled} onClick={() => void view.retry(draft.id)}><RefreshCw size={20} color="var(--fg-2)" /></IconButton></> : null}</div>
@@ -66,7 +63,7 @@ export function HabitSuggestionsCard({ card, message, isOnline = true }: Readonl
   const error = view.state.errors.all
   return <>
     <BlockFrame title={t('chat.habitSuggestions.title')} count={null} state={view.state.busy ? 'acting' : 'resting'} items={[]} body={<div className="flex min-w-0 flex-col gap-4">{view.drafts.map(draft => <SuggestionRow key={draft.id} draft={draft} view={view} isOnline={isOnline} />)}{!view.drafts.length ? <p className="text-sm text-[var(--fg-3)]">{t('chat.habitSuggestions.added')}</p> : null}</div>} actions={<div className="flex flex-col items-start gap-2">
-      {view.drafts.some(draft => view.available(draft.id)) ? <PillButton disabled={view.disabled} loading={view.state.busy === 'all'} onClick={() => void view.addAll()}>{t('chat.habitSuggestions.addAll')}</PillButton> : null}
+      {view.drafts.some(draft => view.available(draft.id)) ? <button type="button" className="cv-link" disabled={view.disabled} aria-busy={view.state.busy === 'all'} onClick={() => void view.addAll()}>{t('chat.habitSuggestions.addAll')}</button> : null}
       <div role="status" aria-live="polite" className="flex flex-col items-start text-sm text-[var(--status-bad-text)]">{error ? <><p>{t(error)}</p><IconButton edge="start" label={t('common.retry')} disabled={view.disabled} onClick={() => void view.retry('all')}><RefreshCw size={20} color="var(--fg-2)" /></IconButton></> : null}</div>
       {!isOnline ? <p className="text-sm text-[var(--fg-3)]">{t('chat.habitSuggestions.offline')}</p> : null}
     </div>} />

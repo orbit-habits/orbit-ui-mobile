@@ -4,7 +4,7 @@ import { StyleSheet, Text, View } from 'react-native'
 import { useTranslation } from 'react-i18next'
 import { MotionPressable } from '@/components/ui/motion-pressable'
 import { getDestinationForCommand, searchCommands, type SearchCommandId } from '@orbit/shared/utils'
-import { createTokensV2, radius } from '@/lib/theme'
+import { createTokensV2 } from '@/lib/theme'
 import { useAppTheme } from '@/lib/use-app-theme'
 import { Check, Plus, SkipForward } from '@/components/ui/icons'
 
@@ -16,8 +16,8 @@ export function CommandGroups({ query, onSelect, hideCreate = false }: Readonly<
   const { currentScheme, currentTheme } = useAppTheme()
   const tokens = createTokensV2(currentScheme, currentTheme)
   const commands = searchCommands(query, null, t).filter((command) => !hideCreate || command.id !== 'create')
-  return (['create', 'actions', 'destinations'] as const).map((group) => {
-    const entries = commands.filter((command) => command.group === group)
+  return (['actions', 'destinations'] as const).map((group) => {
+    const entries = commands.filter((command) => command.group === group || (group === 'actions' && command.group === 'create'))
     if (!entries.length) return null
     return <View key={group} style={styles.group}>
       <Text accessibilityRole="header" style={[styles.heading, { color: tokens.fg3 }]}>{t(GROUP_KEYS[group])}</Text>
@@ -27,7 +27,7 @@ export function CommandGroups({ query, onSelect, hideCreate = false }: Readonly<
 }
 
 const styles = StyleSheet.create({
-  group: { gap: 4 }, heading: { fontFamily: 'GeistMono_400Regular', fontSize: 12, textTransform: 'uppercase', padding: SPACING.s12 },
-  row: { minHeight: TOUCH_TARGET_MIN, padding: SPACING.s12, gap: 12, flexDirection: 'row', alignItems: 'center', borderRadius: radius.md, overflow: 'hidden' },
+  group: { gap: 4 }, heading: { fontFamily: 'Geist_400Regular', fontSize: 13, paddingTop: SPACING.s16, paddingBottom: SPACING.s4 },
+  row: { minHeight: TOUCH_TARGET_MIN, paddingVertical: SPACING.s8, gap: 12, flexDirection: 'row', alignItems: 'center', borderRadius: 12, overflow: 'hidden' },
   label: { flexShrink: 1, fontFamily: 'Geist_400Regular', fontSize: 17 },
 })

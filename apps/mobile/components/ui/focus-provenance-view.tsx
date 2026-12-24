@@ -6,7 +6,7 @@ import {
   useRef,
   type ReactNode,
 } from 'react'
-import { AccessibilityInfo, View, type ViewProps } from 'react-native'
+import { AccessibilityInfo, UIManager, View, type ViewProps } from 'react-native'
 import { useUIStore } from '@/stores/ui-store'
 
 interface FocusCaptureEvent {
@@ -61,7 +61,9 @@ export function useOverlayFocus(open: boolean) {
     return () => {
       if (target === null) return
       setTimeout(() => {
-        if (useUIStore.getState().openOverlayIds.at(-1) === previousOverlay) AccessibilityInfo.setAccessibilityFocus(target)
+        if (useUIStore.getState().openOverlayIds.at(-1) !== previousOverlay) return
+        // WHY: the control may be gone, for example when its action opens the select mode. A focus event to a missing view is dropped with an error log. https://github.com/facebook/react-native/blob/main/packages/react-native/Libraries/ReactNative/UIManager.js
+        UIManager.measure(target, (_x, _y, width) => { if (Number.isFinite(width)) AccessibilityInfo.setAccessibilityFocus(target) })
       }, 50)
     }
   }, [getCurrentTarget, open])
