@@ -76,7 +76,7 @@ function PurchaseResultDialog({ result, accountId, from, timeZone, knownOrigin, 
     onOpen(origin ?? '/')
   }
   return (
-    <div role="dialog" aria-modal="true" aria-label={t('pro.on.title').replace('|', ' ')} className="fixed inset-0 z-modal flex flex-col" data-purchase-result="">
+    <div role="dialog" aria-modal="true" aria-label={t('pro.on.title').replace('|', ' ')} data-paper="moment" className="fixed inset-0 z-modal flex flex-col pt-[var(--safe-top)] pb-[var(--safe-bottom)] pl-[var(--safe-left)] pr-[var(--safe-right)]" data-purchase-result="">
       <MomentScreen
         paper="moment"
         title={t('pro.on.title')}

@@ -41,7 +41,7 @@ export function MomentOverlay({ label, description, paper = 'page', initialFocus
     else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus() }
   }
   return createPortal(
-    <Paper ref={root} tone={paper} role="dialog" aria-modal="true" aria-label={label} aria-describedby={description ? descriptionId : undefined} {...dataAttributes} className="fixed inset-0 z-modal flex flex-col bg-[var(--bg)]" onKeyDown={hold}>
+    <Paper ref={root} tone={paper} role="dialog" aria-modal="true" aria-label={label} aria-describedby={description ? descriptionId : undefined} {...dataAttributes} className="fixed inset-0 z-modal flex flex-col bg-[var(--bg)] pt-[var(--safe-top)] pb-[var(--safe-bottom)] pl-[var(--safe-left)] pr-[var(--safe-right)]" onKeyDown={hold}>
       {description ? <span id={descriptionId} className="sr-only">{description}</span> : null}
       {children}
     </Paper>,

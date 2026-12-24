@@ -79,7 +79,7 @@ function ReferralDrawerContent({ onOpenChange }: Readonly<Pick<ReferralDrawerPro
   const actions = useReferralActions(referralUrl, reward)
   const isLoaded = !isLoading && !isError
   return (
-    <div role="dialog" aria-modal="true" aria-label={t('referral.drawer.title')} className="fixed inset-0 z-modal flex flex-col bg-[var(--bg)]" data-referral-drawer="">
+    <div role="dialog" aria-modal="true" aria-label={t('referral.drawer.title')} data-paper="moment" className="fixed inset-0 z-modal flex flex-col pt-[var(--safe-top)] pb-[var(--safe-bottom)] pl-[var(--safe-left)] pr-[var(--safe-right)]" data-referral-drawer="">
       <MomentScreen
         paper="moment"
         top={<TopBar onBack={() => onOpenChange(false)} backLabel={t('common.close')} />}
