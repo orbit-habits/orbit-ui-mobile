@@ -67,7 +67,7 @@ describe('ordered chat parts', () => {
     const message = chatMessageSchema.parse({ id: 'parts', role: 'ai', timestamp: new Date(), ...buildChatFinalMessageFields(event.response, []) })
     expect(message.parts).toEqual(partsFixture.response.parts)
     expect(message.content).toBe(partsFixture.response.aiMessage)
-    expect(getChatMessageParts(message, true)).toEqual([])
+    expect(getChatMessageParts(message)).toEqual(partsFixture.response.parts)
   })
 
   it('retains pinned history and validates every carrying block', () => {
@@ -83,6 +83,7 @@ describe('ordered chat parts', () => {
       { type: 'block', kind: 'habitMonth', block: habitMonthFixture },
       { type: 'block', kind: 'habitSuggestions', block: habitSuggestionsFixture },
       { type: 'block', kind: 'oneSmallStep', block: makeOneSmallStepCard() },
+      { type: 'block', kind: 'chart', block: { kind: 'bar', title: 'Pages', unit: 'pages', points: [{ label: 'Mon', value: 3 }, { label: 'Tue', value: 5.5 }] } },
     ]
     expect(blocks.map(part => part.kind)).toEqual(CHAT_BLOCK_KINDS)
     const response = { ...partsFixture.response, parts: blocks }

@@ -78,12 +78,6 @@ export const appConfigSchema = z.object({
 })
 export type AppConfig = z.infer<typeof appConfigSchema>
 
-export const upgradeRequiredSchema = z.object({
-  upgradeRequired: z.literal(true),
-  minVersion: z.string(),
-})
-export type UpgradeRequiredResponse = z.infer<typeof upgradeRequiredSchema>
-
 export const DEFAULT_CONFIG: AppConfig = {
   limits: {
     maxActiveApiKeys: DEFAULT_MAX_ACTIVE_API_KEYS,

@@ -85,7 +85,7 @@ function bundleConversation() {
     '@/hooks/use-profile': "export const useProfile = () => ({ profile: { name: 'Person', email: 'person@example.test' } });",
     '@/hooks/use-notification-inbox': 'export const useNotificationInbox = () => ({ visibleUnreadCount: 1 });',
     '@/components/command/command-palette': 'export const CommandPalette = () => null;',
-    '@/components/goals/goal-detail-drawer': 'export const GoalDetailDrawer = () => null;',
+    '@/components/goals/goal-page-overlay': 'export const GoalPageOverlay = () => null;',
     '@/components/chat/message-bubble': 'export const MessageBubble = () => null;',
     '@/components/chat/prompt-library': 'export const PromptLibrary = () => null;',
     './proactive-action': 'export const ProactiveAction = () => null;',
@@ -197,7 +197,7 @@ describe('the desktop window bar is a top inset for the surfaces fixed to the vi
     },
   } as const
   it.each(PLATFORMS.flatMap((platform) => (Object.keys(guidedSurfaces) as (keyof typeof guidedSurfaces)[]).map((name) => ({ platform, name }))))(
-    'starts the back arrow and the progress of the $name below the $platform bar', async ({ platform, name }) => {
+    'starts each control of the $name below the $platform bar', async ({ platform, name }) => {
       const { surface, element } = guidedSurfaces[name]
       stubViewportMedia(800)
       await act(async () => {
@@ -209,13 +209,6 @@ describe('the desktop window bar is a top inset for the surfaces fixed to the vi
       const page = await browser.newPage({ viewport: { width: 800, height: 600 }, reducedMotion: 'reduce' })
       try {
         await page.setContent(rootMarkup(platform, markup, stylesheet))
-        const geometry = await page.evaluate(() => {
-          const back = document.querySelector('[data-question-flow] header button')!.getBoundingClientRect()
-          const progress = document.querySelector('[data-question-flow] header > div')!.getBoundingClientRect()
-          return { backTop: back.top, progressTop: progress.top }
-        })
-        expect(geometry.backTop, JSON.stringify(geometry)).toBeGreaterThanOrEqual(DESKTOP_WINDOW_BAR_HEIGHT)
-        expect(geometry.progressTop, JSON.stringify(geometry)).toBeGreaterThanOrEqual(DESKTOP_WINDOW_BAR_HEIGHT)
         const tops = await controlTops(page, surface)
         expect(tops.length).toBeGreaterThan(0)
         expect(Math.min(...tops)).toBeGreaterThanOrEqual(DESKTOP_WINDOW_BAR_HEIGHT)

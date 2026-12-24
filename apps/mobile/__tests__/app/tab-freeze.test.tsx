@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { API } from '@orbit/shared/api'
 import { habitKeys, profileKeys } from '@orbit/shared/query'
 import { motionPresets } from '@orbit/shared/theme'
-import { createMockProfile, createMockRetrospectiveMetrics } from '@orbit/shared/__tests__/factories'
+import { createMockHabitScheduleItem, createMockProfile, createMockRetrospectiveMetrics } from '@orbit/shared/__tests__/factories'
 import { usePathname } from 'expo-router'
 import TabLayout from '@/app/(tabs)/_layout'
 import TodayScreen from '@/app/(tabs)/index'
@@ -96,6 +96,7 @@ vi.mock('expo-router', async () => {
 
 const fadeMs = Math.max(motionPresets['tab-switch'].enterDuration, motionPresets['tab-switch'].exitDuration)
 let profileName = 'Ada'
+let habitItems: unknown[] = []
 let completionRate = 82
 let profileRenders = 0
 let requests: string[] = []
@@ -113,8 +114,9 @@ nav.screens = {
 
 const BODIES: Record<string, () => unknown> = {
   [API.profile.get]: () => createMockProfile({ hasProAccess: true, name: profileName }),
-  [API.habits.list]: () => ({ items: [], page: 1, pageSize: 200, totalCount: 0, totalPages: 0 }),
+  [API.habits.list]: () => ({ items: habitItems, page: 1, pageSize: 200, totalCount: habitItems.length, totalPages: habitItems.length ? 1 : 0 }),
   [API.notifications.list]: () => ({ items: [], unreadCount: 0 }),
+  [API.habits.count]: () => ({ count: habitItems.length }),
   [API.habits.retrospective]: () => ({
     period: 'month',
     metrics: createMockRetrospectiveMetrics({ completionRate }),
@@ -148,6 +150,7 @@ describe('a hidden mobile tab', () => {
     ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
     nav.pathname = '/profile'
     profileName = 'Ada'
+    habitItems = []
     completionRate = 82
     requests = []
     vi.stubGlobal('fetch', (input: RequestInfo | URL) => {
@@ -208,6 +211,7 @@ describe('a hidden mobile tab', () => {
 
   it('returns a frozen Hoje to the top on a Hoje tap from another tab', async () => {
     const offsets: number[] = []
+    habitItems = [createMockHabitScheduleItem({ id: 'habit-1', title: 'Read' })]
     nav.screens.index = <TodayScreen />
     await go('/')
     await vi.waitFor(async () => {
@@ -230,13 +234,13 @@ describe('a hidden mobile tab', () => {
 
     await go('/progress')
     await TestRenderer.act(() => { vi.advanceTimersByTime(fadeMs - 1) })
-    expect(shownText()).toContain('profile-scroller')
+    expect(shownText()).toContain('Ada')
 
     await TestRenderer.act(() => { vi.advanceTimersByTime(1) })
-    expect(shownText()).not.toContain('profile-scroller')
+    expect(shownText()).not.toContain('Ada')
 
     await go('/profile')
-    expect(shownText()).toContain('profile-scroller')
+    expect(shownText()).toContain('Ada')
   })
 
   it('stays live while a route above the tabs covers it', async () => {

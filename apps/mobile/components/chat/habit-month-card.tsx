@@ -19,12 +19,13 @@ export function HabitMonthCard({ card }: Readonly<{ card: HabitMonthCardData }>)
   const { months, dayMap, range } = useMemo(() => buildHabitMonthCalendar(card), [card])
   const weekdays = formatWeekdayLabels(i18n.language, card.weekStartDay)
   const weekdayHeaders = weekdays.map((label, index) => ({ key: String(index), label }))
+  const dayFormatter = new Intl.DateTimeFormat(i18n.language, { weekday: 'long', day: 'numeric', month: 'long' })
   const monthFormatter = new Intl.DateTimeFormat(i18n.language, { month: 'long', year: 'numeric' })
   const body = <View style={styles.months}>
     {months.map(month => <View key={formatAPIDate(month)} style={styles.month}>
       <Text style={{ color: tokens.fg2, fontSize: 14 }}>{monthFormatter.format(month)}</Text>
-      <CalendarGrid compact gridDays={buildCalendarMonthModel(month, dayMap, card.weekStartDay, card.today, range).gridDays}
-        weekdayHeaders={weekdayHeaders} selectedDay={null} language={i18n.language} t={t} tokens={tokens} todayKey={card.today}
+      <CalendarGrid gridDays={buildCalendarMonthModel(month, dayMap, card.weekStartDay, card.today, range).gridDays}
+        weekdayHeaders={weekdayHeaders} selectedDay={null} dayLabel={(date) => dayFormatter.format(date)} todayKey={card.today}
         onSelectDay={date => navigate({ pathname: '/calendar', params: { date } })} />
     </View>)}
   </View>

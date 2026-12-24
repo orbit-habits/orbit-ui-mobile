@@ -1,4 +1,5 @@
 import * as SQLite from 'expo-sqlite'
+import { notifyQueueCleared } from './offline-queue-clear'
 import { useAuthStore } from '@/stores/auth-store'
 import {
   mutationEntityTypeSchema,
@@ -42,12 +43,7 @@ interface QueueRow {
 type QueueListener = (count: number) => void
 
 const queueListeners = new Set<QueueListener>()
-const queueClearListeners = new Set<() => void>()
-
-export function subscribeQueueClear(listener: () => void): () => void {
-  queueClearListeners.add(listener)
-  return () => { queueClearListeners.delete(listener) }
-}
+export { subscribeQueueClear } from './offline-queue-clear'
 
 function getDb(): SQLite.SQLiteDatabase {
   if (!db) {
@@ -434,10 +430,6 @@ export function enqueueWithCompaction(
   return { id: normalized.id, compactedCreate: compacted.compactedCreate }
 }
 
-export function dequeue(): PersistedQueuedMutation | null {
-  return getAll()[0] ?? null
-}
-
 export function getAll(): PersistedQueuedMutation[] {
   const accountId = currentAccountId()
   return accountId === null ? [] : getForAccount(accountId)
@@ -491,16 +483,10 @@ export function replaceEntityReferences(oldId: string, newId: string): void {
   replaceAll(updated)
 }
 
-export function incrementRetries(id: string): void {
-  const current = getById(id)
-  if (!current) return
-  update(id, { retries: current.retries + 1 })
-}
-
 export function clear(): void {
   const database = getDb()
   database.runSync('DELETE FROM mutation_queue')
-  for (const listener of queueClearListeners) listener()
+  notifyQueueCleared()
   emitQueueCount()
 }
 

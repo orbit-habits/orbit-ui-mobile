@@ -32,7 +32,8 @@ tags:
                   - openLink: ${output.link}
                   - extendedWaitUntil:
                       visible: "Importar agenda."
-                      timeout: 45000
+                      # A cold start evaluates the whole bundle, which takes over 40 seconds on a loaded Mac. A shorter wait opens the link again and starts the load over.
+                      timeout: 120000
             - waitForAnimationToEnd
             # At 480 dpi (3x), each small pill button is 44 dp (132 px) high and stays whole above the 640 dp screen edge.
             - assertVisible:

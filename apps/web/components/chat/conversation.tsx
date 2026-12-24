@@ -2,54 +2,57 @@
 
 import { PlanBlock, PlanAnnouncements } from './plan-block'
 
-import { ConversationDeleteAction } from './conversation-delete-action'
 import { useConversationHistory } from '@/hooks/use-conversation-history'
 import { ConfirmSheet } from '@/components/ui/confirm-sheet'
 
 import { ConversationReveal } from './conversation-motion'
 
-import { IconButton } from '@/components/ui/icon-button'
 
-import { SPACING } from '@orbit/shared/theme'
 
+import { AskOpenContext } from './ask-stage'
 import { ChatCardOperationContext } from '@/hooks/use-chat-card-operation'
 
-import { useCallback, useEffect, useLayoutEffect, useId, useRef, useState, type ReactNode } from 'react'
-import { AnimatePresence } from 'motion/react'
+import { useCallback, useEffect, useLayoutEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useChatNavigation } from '@/hooks/use-chat-navigation'
 import { useTranslations } from 'next-intl'
 import { CHAT_GOAL_ACTION_TYPES } from '@orbit/shared/hooks'
-import { unplannedToolSteps, getChatCompletionText, resolveConversationSuggestions, chatTraceLabelKey, stripChatDirectives, findPromptSlot, preparePromptTemplate, promptDisabledReason, conversationMascotState, conversationRestReason, getChatReplyState } from '@orbit/shared/chat'
-import { APP_BAR_CONTROL_CLASS, AppBar } from '@/components/ui/app-bar'
+import { unplannedToolSteps, getChatCompletionText, chatTraceLabelKey, stripChatDirectives, findPromptSlot, preparePromptTemplate, promptDisabledReason, conversationMascotState, conversationRestReason, getChatReplyState, messageAwaitsAnswer } from '@orbit/shared/chat'
+import { TopBar } from '@/components/kit/top-bar'
+import { useIsWideDesktop } from '@/hooks/use-is-desktop'
+import { BigTitle } from '@/components/kit/big-title'
+import { SceneSlot } from '@/components/kit/scene-slot'
+import { PageSkeleton } from '@/components/kit/page-skeleton'
+import * as Menu from '@/components/ui/dropdown-menu'
+import { VoiceWaveform } from '@/components/shell/voice-waveform'
+import { buildComposerPrimaryControl } from '@orbit/shared/chat'
+import Link from 'next/link'
+import { PillButton } from '@/components/ui/pill-button'
+import type { ChatMessage } from '@orbit/shared/types/chat'
+import type { SceneSpec } from '@orbit/shared/contracts/kit'
+import './chat.css'
 import type { useChatComposer } from '@/hooks/use-chat-composer'
 import { MessageBubble } from '@/components/chat/message-bubble'
-import { GoalDetailDrawer } from '@/components/goals/goal-detail-drawer'
+import { GoalPageOverlay } from '@/components/goals/goal-page-overlay'
 import { Composer } from '@/components/shell/composer'
-import { ChevronDown, Lightbulb, X, RefreshCw } from '@/components/ui/icons'
-import { OrbitMascot } from '@/components/ui/orbit-mascot'
-import { WorkingMark } from '@/components/ui/toast'
+import { Check, MoreVertical } from '@/components/ui/icons'
 import { useAccountScopedState } from '@/hooks/use-session-reset'
 import { useChatStore } from '@/stores/chat-store'
 import { useUIStore } from '@/stores/ui-store'
-import { Button } from '@/components/ui/pill-button'
 import { ListRow } from '@/components/ui/list-row'
+import { OrbitMascot } from '@/components/ui/orbit-mascot'
 import { ErrorState } from '@/components/ui/error-state'
+import { Sheet } from '@/components/ui/sheet'
+import { RetryWay } from '@/components/kit/ways'
 import { ChatEmptyState } from './chat-empty-state'
+import { followThread } from './thread-follow'
 import { ProactiveAction } from './proactive-action'
 import { FollowUpChips } from './follow-up-chips'
 
 function PromptLibraryLoadFailure({ onBack, onRetry }: Readonly<{ onBack: () => void; onRetry: () => void }>) {
   const t = useTranslations()
-  const headingRef = useRef<HTMLHeadingElement>(null)
-  useEffect(() => { headingRef.current?.focus() }, [])
-  return <div data-prompt-library="" className="absolute inset-0 z-[1] flex min-h-0 flex-col bg-[var(--bg)]">
-    <div data-conversation-header="" className="shrink-0">
-      <AppBar title={t('chat.templates.title')} titleVariant="screen" titleRef={headingRef} onBack={onBack} backLabel={t('chat.templates.back')} />
-    </div>
-    <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
-      <ErrorState message={t('common.error')} action={<IconButton label={t('common.retry')} onClick={onRetry}><RefreshCw size={20} strokeWidth={1.5} aria-hidden="true" /></IconButton>} />
-    </div>
-  </div>
+  return <Sheet open title={t('chat.templates.title')} onClose={onBack}>
+    <ErrorState message={t('common.error')} action={<RetryWay label={t('common.retry')} onRetry={onRetry} />} />
+  </Sheet>
 }
 
 function ThinkingTrace({ steps, running }: Readonly<{
@@ -60,17 +63,14 @@ function ThinkingTrace({ steps, running }: Readonly<{
   const [expanded, setExpanded] = useState(false)
   const panelId = useId()
   if (steps.length === 0) return null
-  const lines = steps.map((step, index) => <div key={`${step.domain}-${step.access}-${index}`} className="flex items-center gap-2 text-sm text-[var(--fg-3)]">
-    <span>{t(chatTraceLabelKey(step.domain, step.access))}</span>
-    {running && index === steps.length - 1 ? <WorkingMark /> : null}
-  </div>)
-  if (running) return <div data-thinking-trace="running" className="flex flex-col gap-1 py-2" aria-live="off">{lines}</div>
-  return <div data-thinking-trace="completed" className="py-2">
-    <button type="button" aria-expanded={expanded} aria-controls={panelId} onClick={() => setExpanded(!expanded)} className="flex min-h-[var(--touch-min)] items-center gap-2 text-sm text-[var(--fg-3)] hover:text-[var(--fg-2)] focus-visible:outline-2 focus-visible:outline-[var(--fg-1)]">
-      {t('chat.trace.steps', { count: steps.length })}
-      <ChevronDown aria-hidden="true" size={16} strokeWidth={1.5} className={expanded ? 'rotate-180' : undefined} />
-    </button>
-    <div id={panelId} hidden={!expanded} className="flex flex-col gap-1" aria-live="off">{lines}</div>
+  const lines = steps.map((step, index) => {
+    const now = running && index === steps.length - 1
+    return <p key={`${step.domain}-${step.access}-${index}`} className={now ? 'cv-now' : undefined}>{now ? null : <Check aria-hidden="true" size={16} strokeWidth={3} />}{t(chatTraceLabelKey(step.domain, step.access))}</p>
+  })
+  if (running) return <div data-thinking-trace="running" className="cv-doing" aria-live="off">{lines}</div>
+  return <div data-thinking-trace="completed" className="cv-doing">
+    <button type="button" aria-expanded={expanded} aria-controls={panelId} onClick={() => setExpanded(!expanded)}>{t('chat.trace.steps', { count: steps.length })}</button>
+    <div id={panelId} hidden={!expanded} className="cv-doing" aria-live="off">{lines}</div>
   </div>
 }
 
@@ -120,7 +120,7 @@ function PendingPromptIdea({ hasDraft, disabledReason, onSelect }: Readonly<{
   const t = useTranslations()
   const pendingIdea = useChatStore(state => state.contextualSuggestion)
   if (!pendingIdea?.id.startsWith('prompt-library:')) return null
-  return <div data-pending-prompt="" className="mx-auto w-full max-w-[740px] px-4">
+  return <div data-pending-prompt="" className="w-full">
     {hasDraft ? <p role="status" className="text-sm text-[var(--fg-3)]">{t('chat.templates.draftKept')}</p> : null}
     <ListRow accessibilityLabel={findPromptSlot(pendingIdea.prompt) ? undefined : pendingIdea.label} icon={findPromptSlot(pendingIdea.prompt) ? undefined : <OrbitMascot size={24} />} placement="column" title={pendingIdea.label} textMode="label" chevron={false} disabled={hasDraft || !!disabledReason} onClick={() => onSelect(pendingIdea.id.replace('prompt-library:', ''), pendingIdea.label, pendingIdea.prompt)} />
   </div>
@@ -129,9 +129,275 @@ function PendingPromptIdea({ hasDraft, disabledReason, onSelect }: Readonly<{
 function ConversationHistoryFeedback({ failed, busy, onRetry }: Readonly<{ failed: boolean; busy: boolean; onRetry: () => void }>) {
   const t = useTranslations()
   return <>
-    {failed ? <ErrorState message={t('common.error')} action={<IconButton label={t('common.retry')} onClick={onRetry}><RefreshCw size={20} aria-hidden="true" /></IconButton>} /> : null}
+    {failed ? <ErrorState message={t('common.error')} action={<RetryWay label={t('common.retry')} onRetry={onRetry} />} /> : null}
     <span role="status" aria-live="polite" className="sr-only">{busy ? t('common.loading') : ''}</span>
   </>
+}
+
+function twoLines(text: string) {
+  if (text.includes('|')) return text
+  const words = text.split(' ')
+  if (words.length < 3) return text
+  let best = 1
+  let gap = Infinity
+  for (let cut = 1; cut < words.length; cut++) {
+    const left = words.slice(0, cut).join(' ').length
+    const right = words.slice(cut).join(' ').length
+    if (Math.abs(left - right) < gap) { gap = Math.abs(left - right); best = cut }
+  }
+  return `${words.slice(0, best).join(' ')}|${words.slice(best).join(' ')}`
+}
+
+function ConversationTools({ browseRef, onBrowse, onHistory, onDelete, isSending, operationBusy }: Readonly<{ browseRef: React.RefObject<HTMLButtonElement | null>; onBrowse: () => void; onHistory?: () => void; onDelete: () => void; isSending: boolean; operationBusy: boolean }>) {
+  const t = useTranslations()
+  const [open, setOpen] = useState(false)
+  const serverId = useChatStore(state => state.serverConversationId)
+  const busy = useChatStore(state => state.conversationBusy || state.queuedPrompts.length > 0)
+  const items = [
+    ...(onHistory ? [{ id: 'history', label: t('chat.conversation.history'), icon: 'message-circle' }] : []),
+    { id: 'browse', label: t('chat.templates.browse'), icon: 'lightbulb' },
+    ...(serverId ? [{ id: 'delete', label: t('chat.conversation.delete'), icon: 'trash-2', destructive: true, disabled: busy || isSending || operationBusy }] : []),
+  ]
+  return <Menu.Root open={open} onOpenChange={setOpen}>
+    <Menu.Trigger asChild><button ref={browseRef} type="button" className="k-ib" aria-label={t('common.options')} aria-haspopup="menu" aria-expanded={open}><MoreVertical size={20} strokeWidth={2} aria-hidden="true" /></button></Menu.Trigger>
+    <Menu.Content title={t('common.options')} items={items} restoreFocusOnSelect={false} onSelect={(id) => { if (id === 'delete') onDelete(); if (id === 'browse') onBrowse(); if (id === 'history') onHistory?.() }} />
+  </Menu.Root>
+}
+
+function VoiceView({ composerProps, onStop }: Readonly<{ composerProps: ChatController['composerProps']; onStop: () => void }>) {
+  const t = useTranslations()
+  if (composerProps.state !== 'recording' && composerProps.state !== 'transcribing') return null
+  const transcribing = composerProps.state === 'transcribing'
+  const title = transcribing ? composerProps.voiceWords.transcribing : composerProps.voiceWords.recording
+  const stop = t('shell.composer.voice.stop')
+  return <section data-conversation-voice="" className="cv-ask" aria-label={composerProps.words.inputLabel ?? composerProps.words.placeholder}>
+    <BigTitle>{twoLines(title)}</BigTitle>
+    <div className="flex h-16 items-center"><VoiceWaveform /></div>
+    <div className="cv-ways"><PillButton disabled={transcribing} onClick={onStop}>{stop}</PillButton></div>
+  </section>
+}
+
+type RestReason = ReturnType<typeof conversationRestReason>
+
+const SHORT_WINDOW = '(max-height: 720px)'
+function subscribeShortWindow(notify: () => void) {
+  const query = window.matchMedia(SHORT_WINDOW)
+  query.addEventListener('change', notify)
+  return () => query.removeEventListener('change', notify)
+}
+function useShortWindow() {
+  return useSyncExternalStore(subscribeShortWindow, () => window.matchMedia(SHORT_WINDOW).matches, () => false)
+}
+
+function sceneFor(working: boolean, rest: RestReason, empty: boolean, recording: boolean, perched: boolean, short: boolean, lowWindow: boolean): SceneSpec {
+  if (recording) return { act: 'hello', options: { target: 'sky', size: 1.9, fy: 0.88 } }
+  if (working) return { act: 'busy', options: { target: 'sky', fy: 0.72, size: lowWindow ? 0.95 : 1.5 } }
+  if (rest === 'conversation.restLimit') return { act: 'nap', options: { target: 'sky', size: 1.5 } }
+  if (rest === 'todayAstra.guided.offline') return { act: 'chain', options: { target: 'sky', state: 'cut', size: 0.95 } }
+  if (perched && !empty) return { act: 'perch', options: { target: 'desk', x: 0.9, size: 1 } }
+  return { act: 'hello', options: { target: 'sky', size: empty ? 2 : short ? 1.6 : 1.2, fy: 0.76 } }
+}
+
+function ConversationStart({ rest, limit, pro, onClose }: Readonly<{ rest: RestReason; limit: { title: string; line: string }; pro: boolean; onClose: () => void }>) {
+  const t = useTranslations()
+  const limited = rest === 'conversation.restLimit'
+  const title = limited ? limit.title : rest ? t('chat.offline.title') : t('shell.composer.placeholder')
+  const seePro = t('profile.allowance.seePro')
+  const today = t('chat.daySummary.open')
+  const ways = limited ? <>
+    {pro ? null : <Link href="/upgrade" className="k-btn" onClick={onClose}>{seePro}</Link>}
+    <Link href="/" className="k-quiet" onClick={onClose}>{today}</Link>
+  </> : undefined
+  return <ChatEmptyState title={twoLines(title)} line={limited ? limit.line : rest ? t('shell.composer.offline.reason') : undefined} ways={ways} />
+}
+
+function ConversationTurn({ msg, index, messages, chat, senderIdPrefix, claimAnnouncement, initialMessageIds, initialStreamingMessageId, onActionChipClick }: Readonly<{
+  msg: ChatMessage
+  index: number
+  messages: readonly ChatMessage[]
+  chat: ChatController
+  senderIdPrefix: string
+  claimAnnouncement: (messageId: string) => boolean
+  initialMessageIds: ReadonlySet<string>
+  initialStreamingMessageId: string | null
+  onActionChipClick: (entityId: string, actionType: string) => void
+}>) {
+  const t = useTranslations()
+  const { streamingMessageId, isTyping, blockAnswerInteraction, sendMessage, handleBreakdownConfirmed, revisePendingOperationForBubble, refreshPendingOperationForBubble, confirmAndExecutePendingOperation, prepareStepUpForBubble, verifyStepUpForBubble, canShowFollowUps } = chat
+  const ai = msg.role === 'ai'
+  const last = msg.id === messages.at(-1)?.id
+  return <article tabIndex={-1} data-id={msg.id} data-initial={initialMessageIds.has(msg.id) || msg.restored || undefined} aria-labelledby={`${senderIdPrefix}-${msg.id}`} aria-posinset={index + 1} aria-setsize={messages.length} className="cv-turn">
+    {ai ? <TurnAnnouncement messageId={msg.id} claimAnnouncement={claimAnnouncement} content={getChatCompletionText(msg, { ready: t('chat.replyReady'), unreadable: t('chat.unreadableReply') })} complete={!msg.restored && (!initialMessageIds.has(msg.id) || msg.id === initialStreamingMessageId) && msg.id !== streamingMessageId && !isTyping} /> : null}
+    {ai && msg.plan ? <PlanBlock plan={msg.plan} /> : null}
+    <MessageBubble senderLabelId={`${senderIdPrefix}-${msg.id}`} message={msg} earlierMessages={messages.slice(0, index)} laterMessages={messages.slice(index + 1)}
+      blockAnswerInteraction={blockAnswerInteraction} onSendMessage={sendMessage} animateEntry={!msg.restored && !initialMessageIds.has(msg.id)} isStreaming={msg.id === streamingMessageId}
+      onBreakdownConfirmed={handleBreakdownConfirmed} onActionChipClick={onActionChipClick} onPendingOperationRevise={revisePendingOperationForBubble} onPendingOperationRefresh={refreshPendingOperationForBubble}
+      onPendingOperationConfirmExecute={confirmAndExecutePendingOperation} onPendingOperationPrepareStepUp={prepareStepUpForBubble} onPendingOperationVerifyStepUp={verifyStepUpForBubble} />
+    {ai && msg.toolSteps?.length ? <ThinkingTrace steps={unplannedToolSteps(msg.plan, msg.toolSteps)} running={false} /> : null}
+    {msg.proactiveItem ? <ProactiveAction isOnline={chat.isOnline} item={msg.proactiveItem} acted={msg.proactiveActed ?? false} onSend={sendMessage} /> : null}
+    {ai && last && canShowFollowUps ? <FollowUpChips followUps={msg.followUps ?? []} followUpContext={msg.followUpContext} onSelect={(text) => void sendMessage(text, 'followUp')} /> : null}
+  </article>
+}
+
+function ConversationStage({ recording, loading, start, rest, limit, pro, composerProps, onStop, onClose }: Readonly<{ recording: boolean; loading: boolean; start: boolean; rest: RestReason; limit: { title: string; line: string }; pro: boolean; composerProps: ChatController['composerProps']; onStop: () => void; onClose: () => void }>) {
+  const t = useTranslations()
+  if (recording) return <VoiceView composerProps={composerProps} onStop={onStop} />
+  if (loading) return <div className="cv-ask"><PageSkeleton shape="talk" label={t('common.loading')} top={null} /></div>
+  return start ? <ConversationStart rest={rest} limit={limit} pro={pro} onClose={onClose} /> : null
+}
+
+function ConversationDesk({ notice, composerProps, disabledReason, messageCount, awaitingAnswer, inputSelection, setInputSelection, onSelectIdea }: Readonly<{
+  notice: ReactNode
+  composerProps: ChatController['composerProps']
+  disabledReason: string | undefined
+  messageCount: number
+  awaitingAnswer: boolean
+  inputSelection: { start: number; end: number } | undefined
+  setInputSelection: (selection: { start: number; end: number } | undefined) => void
+  onSelectIdea: (id: string, label: string, prompt: string) => void
+}>) {
+  return <section data-paper="flip" data-scene="desk" className="k-desk cv-desk" data-conversation-desk="">
+    <div className="cv-desk-in">
+      {notice !== undefined ? <div data-shell-notice="">{notice}</div> : null}
+      <PendingPromptIdea hasDraft={!!composerProps.value} disabledReason={disabledReason} onSelect={onSelectIdea} />
+      <Composer {...(composerProps.state === 'offline' && messageCount === 0 ? { ...composerProps, limitReason: '' } : composerProps)} suggestions={(messageCount === 0 && composerProps.value) || awaitingAnswer ? [] : composerProps.suggestions} inputSelection={inputSelection} onChangeValue={value => { setInputSelection(undefined); composerProps.onChangeValue(value) }} autoFocus suggestionLayout={messageCount === 0 ? 'list' : 'line'} />
+    </div>
+  </section>
+}
+
+function selectPromptIdea(
+  io: {
+    disabledReason: string | null | undefined
+    sendMessage: (text: string) => unknown
+    setLibraryOpen: (open: boolean) => void
+    setInputSelection: (selection: { start: number; end: number }) => void
+    returnToConversation: () => void
+  },
+  idea: { id: string; label: string; prompt: string },
+) {
+  if (io.disabledReason) return
+  if (!findPromptSlot(idea.prompt)) {
+    void io.sendMessage(idea.prompt)
+    io.returnToConversation()
+    return
+  }
+  const selection = preparePromptTemplate(useChatStore.getState(), idea)
+  io.setLibraryOpen(false)
+  if (!selection) { io.returnToConversation(); return }
+  useChatStore.getState().setContextualSuggestion(null)
+  io.setInputSelection(selection)
+}
+
+function PendingTurn({ show, steps, visible }: Readonly<{ show: boolean; steps: ReturnType<typeof unplannedToolSteps>; visible: boolean }>) {
+  const t = useTranslations()
+  if (!show && steps.length === 0) return null
+  return <ConversationReveal animate className="cv-turn">
+    {show ? <div data-astra-pending aria-hidden="true" className="cv-doing" style={{ animationPlayState: visible ? 'running' : 'paused' }}><p className="cv-now">{t('chat.trace.unknown')}</p></div> : <ThinkingTrace steps={steps} running />}
+  </ConversationReveal>
+}
+
+function ConversationBottom({ recording, limited, libraryOpen, scene, goalId, onCloseGoal, desk }: Readonly<{ recording: boolean; limited: boolean; libraryOpen: boolean; scene: SceneSpec; goalId: string | null; onCloseGoal: () => void; desk: ReactNode }>) {
+  const t = useTranslations()
+  let bottom: ReactNode = desk
+  if (recording || limited) bottom = null
+  return <>
+    {bottom}
+    {libraryOpen ? null : <SceneSlot scene={scene} />}
+    {goalId ? <GoalPageOverlay label={t('nav.progress')} onClose={onCloseGoal} goalId={goalId} /> : null}
+  </>
+}
+
+function LibraryLayer({ open, PromptLibrary, failed, onBack, onRetry, onSelect, chat, disabledReason }: Readonly<{
+  open: boolean
+  PromptLibrary: typeof import('./prompt-library').PromptLibrary | undefined
+  failed: boolean
+  onBack: () => void
+  onRetry: () => void
+  onSelect: (id: string, label: string, prompt: string) => void
+  chat: ChatController
+  disabledReason: string | undefined
+}>) {
+  return <>
+    {open && PromptLibrary ? <PromptLibrary key="prompt-library" onBack={onBack} onSelect={onSelect} suggestions={chat.composerProps.suggestions} hasProAccess={chat.hasProAccess} hasGoogleConnection={chat.hasGoogleConnection} disabledReason={disabledReason} mascotState={conversationMascotState(chat)} /> : null}
+    {open && !PromptLibrary && failed ? <PromptLibraryLoadFailure onBack={onBack} onRetry={onRetry} /> : null}
+  </>
+}
+
+function useLibraryModule(open: boolean) {
+  const [module, setModule] = useState<typeof import('./prompt-library') | null>(null)
+  const [failed, setFailed] = useState(false)
+  const [attempt, setAttempt] = useState(0)
+  useEffect(() => {
+    if (!open || module) return
+    let active = true
+    void import('@/components/chat/prompt-library').then(
+      loaded => { if (active) setModule(loaded) },
+      () => { if (active) setFailed(true) },
+    )
+    return () => { active = false }
+  }, [open, module, attempt])
+  return { module, failed, retry: () => setAttempt(count => count + 1) }
+}
+
+function useConversationKeys(feedRef: { current: HTMLDivElement | null }, libraryOpen: boolean, returnToConversation: () => void, close: () => void) {
+  useEffect(() => {
+    function handleKeydown(event: KeyboardEvent) {
+      moveBetweenTurns(event, feedRef.current)
+      if (event.key !== 'Escape' || event.defaultPrevented) return
+      if (libraryOpen) { event.preventDefault(); returnToConversation(); return }
+      if (isWritingIn(event.target)) return
+      close()
+    }
+    document.addEventListener('keydown', handleKeydown)
+    return () => document.removeEventListener('keydown', handleKeydown)
+  }, [feedRef, close, libraryOpen, returnToConversation])
+}
+
+function useDeferredFlag(value: boolean) {
+  const [flag, setFlag] = useState(false)
+  useEffect(() => {
+    let mounted = true
+    void Promise.resolve().then(() => { if (mounted) setFlag(value) })
+    return () => { mounted = false }
+  }, [value])
+  return flag
+}
+
+function isWritingIn(target: EventTarget | null) {
+  if (target instanceof HTMLTextAreaElement || target instanceof HTMLInputElement) return target.value.trim().length > 0
+  return target instanceof HTMLElement && target.isContentEditable && Boolean(target.textContent.trim())
+}
+
+function useFollowResize(
+  feedRef: { current: HTMLDivElement | null },
+  contentRef: { current: HTMLDivElement | null },
+  threadScroll: ChatController['threadScroll'],
+  scrollToBottom: () => void,
+) {
+  useEffect(() => {
+    const feed = feedRef.current
+    const content = contentRef.current
+    if (!feed || !content) return
+    const observer = new ResizeObserver(() => { followThread(feed, threadScroll, scrollToBottom) })
+    observer.observe(feed)
+    observer.observe(content)
+    return () => observer.disconnect()
+  }, [feedRef, contentRef, scrollToBottom, threadScroll])
+}
+
+function useRegisterChatContainer(
+  chatContainerRef: { current: HTMLDivElement | null },
+  threadScroll: ChatController['threadScroll'],
+) {
+  return useCallback((element: HTMLDivElement | null) => {
+    chatContainerRef.current = element
+    if (!element || useChatStore.getState().proactiveEntryId) return
+    threadScroll.recordScroll(element.scrollTop, element.scrollHeight - element.clientHeight)
+    threadScroll.followLatest(element.scrollTop)
+    if (!element.querySelector('article')) return
+    element.scrollTo({ top: element.scrollHeight, behavior: 'auto' })
+    threadScroll.recordScroll(element.scrollTop, element.scrollHeight - element.clientHeight)
+  }, [chatContainerRef, threadScroll])
 }
 
 export function AstraConversation({ chat, notice }: Readonly<{ chat: ChatController; notice?: ReactNode }>) {
@@ -152,16 +418,8 @@ export function AstraConversation({ chat, notice }: Readonly<{ chat: ChatControl
     streamingMessageId,
     showSuggestions,
     sendMessage,
-    blockAnswerInteraction,
     activeSteps,
-    canShowFollowUps,
-    handleBreakdownConfirmed,
-    revisePendingOperationForBubble,
-    refreshPendingOperationForBubble,
     isPendingOperationBusy = false,
-    confirmAndExecutePendingOperation,
-    prepareStepUpForBubble,
-    verifyStepUpForBubble,
     composerProps,
   } = chat
   const prependPosition = useRef<{ height: number; offset: number } | null>(null)
@@ -174,15 +432,7 @@ export function AstraConversation({ chat, notice }: Readonly<{ chat: ChatControl
   }, [chatContainerRef, messages])
   const proactiveEntryId = useChatStore((state) => state.proactiveEntryId)
   const threadContentRef = useRef<HTMLDivElement>(null)
-  const registerChatContainer = useCallback((element: HTMLDivElement | null) => {
-    chatContainerRef.current = element
-    if (!element || useChatStore.getState().proactiveEntryId) return
-    threadScroll.recordScroll(element.scrollTop, element.scrollHeight - element.clientHeight)
-    threadScroll.followLatest(element.scrollTop)
-    if (!element.querySelector('article')) return
-    element.scrollTo({ top: element.scrollHeight, behavior: 'auto' })
-    threadScroll.recordScroll(element.scrollTop, element.scrollHeight - element.clientHeight)
-  }, [chatContainerRef, threadScroll])
+  const registerChatContainer = useRegisterChatContainer(chatContainerRef, threadScroll)
 
   useEffect(() => {
     const feed = chatContainerRef.current
@@ -192,17 +442,7 @@ export function AstraConversation({ chat, notice }: Readonly<{ chat: ChatControl
     useChatStore.getState().clearProactiveEntry(proactiveEntryId)
   }, [chatContainerRef, proactiveEntryId, threadScroll])
 
-  useEffect(() => {
-    const feed = chatContainerRef.current
-    const content = threadContentRef.current
-    if (!feed || !content) return
-    const observer = new ResizeObserver(() => {
-      if (threadScroll.isFollowing() && feed.querySelector('article')) scrollToBottom()
-    })
-    observer.observe(feed)
-    observer.observe(content)
-    return () => observer.disconnect()
-  }, [chatContainerRef, scrollToBottom, threadScroll])
+  useFollowResize(chatContainerRef, threadContentRef, threadScroll, scrollToBottom)
 
   const trackCardOperation: ChatController['trackCardOperation'] = useCallback((operation) => {
     threadScroll.followLatest(chatContainerRef.current?.scrollTop)
@@ -213,12 +453,18 @@ export function AstraConversation({ chat, notice }: Readonly<{ chat: ChatControl
   const activePlan = messages.find(message => message.id === streamingMessageId)?.plan
   const traceSteps = unplannedToolSteps(activePlan, activeSteps)
   const { showPendingReply, replyWorking } = getChatReplyState({ isTyping, streamingMessageId, activeStepCount: activeSteps.length, hasPlan: Boolean(activePlan), atMessageLimit: chat.atMessageLimit })
-  const [announcingWork, setAnnouncingWork] = useState(false)
-  useEffect(() => {
-    let mounted = true
-    void Promise.resolve().then(() => { if (mounted) setAnnouncingWork(replyWorking) })
-    return () => { mounted = false }
-  }, [replyWorking])
+  const announcingWork = useDeferredFlag(replyWorking)
+
+  const onFeedScroll = (event: React.UIEvent<HTMLDivElement>) => {
+    const feed = event.currentTarget
+    if (feed.scrollTop <= 0 && beforeOrder !== null && !historyBusy && !prependPosition.current) {
+      threadScroll.stopFollowing()
+      prependPosition.current = { height: feed.scrollHeight, offset: feed.scrollTop }
+      void history.loadEarlier().then(changed => { if (!changed) prependPosition.current = null })
+    }
+    threadScroll.recordScroll(feed.scrollTop, feed.scrollHeight - feed.clientHeight)
+    setPendingVisible(feed.scrollHeight - feed.clientHeight - feed.scrollTop < 40)
+  }
 
   const senderIdPrefix = useId()
   const announcedMessageIds = useRef(new Set<string>())
@@ -234,24 +480,12 @@ export function AstraConversation({ chat, notice }: Readonly<{ chat: ChatControl
   const [selectedGoalId, setSelectedGoalId] = useAccountScopedState<string | null>(null)
 
   const [libraryOpen, setLibraryOpen] = useAccountScopedState(false)
-  const [libraryModule, setLibraryModule] = useState<typeof import('./prompt-library') | null>(null)
-  const [libraryLoadFailed, setLibraryLoadFailed] = useState(false)
-  const [libraryLoadAttempt, setLibraryLoadAttempt] = useState(0)
-  useEffect(() => {
-    if (!libraryOpen || libraryModule) return
-    let active = true
-    void import('@/components/chat/prompt-library').then(
-      module => { if (active) setLibraryModule(module) },
-      () => { if (active) setLibraryLoadFailed(true) },
-    )
-    return () => { active = false }
-  }, [libraryOpen, libraryModule, libraryLoadAttempt])
+  const { module: libraryModule, failed: libraryLoadFailed, retry: retryLibrary } = useLibraryModule(libraryOpen)
   const PromptLibrary = libraryModule?.PromptLibrary
   const [inputSelection, setInputSelection] = useState<{ start: number; end: number } | undefined>()
   const libraryTrigger = useRef<{ current: HTMLButtonElement | null } | null>(null)
   const returnFocusVersion = useRef(0)
   const browseHeaderRef = useRef<HTMLButtonElement>(null)
-  const browseEmptyRef = useRef<HTMLButtonElement>(null)
   const disabledReason = promptDisabledReason(chat, t)
   const openLibrary = (trigger: { current: HTMLButtonElement | null }) => { returnFocusVersion.current++; libraryTrigger.current = trigger; setLibraryOpen(true) }
   const returnToConversation = useCallback(() => {
@@ -259,20 +493,7 @@ export function AstraConversation({ chat, notice }: Readonly<{ chat: ChatControl
     const version = ++returnFocusVersion.current
     requestAnimationFrame(() => { if (version === returnFocusVersion.current) (libraryTrigger.current?.current ?? browseHeaderRef.current)?.focus() })
   }, [setLibraryOpen])
-  const selectIdea = (id: string, label: string, prompt: string) => {
-    if (disabledReason) return
-    if (findPromptSlot(prompt)) {
-      const selection = preparePromptTemplate(useChatStore.getState(), { id, label, prompt })
-      setLibraryOpen(false)
-      if (selection) {
-        useChatStore.getState().setContextualSuggestion(null)
-        setInputSelection(selection)
-      } else returnToConversation()
-    } else {
-      void sendMessage(prompt)
-      returnToConversation()
-    }
-  }
+  const selectIdea = (id: string, label: string, prompt: string) => selectPromptIdea({ disabledReason, sendMessage, setLibraryOpen, setInputSelection, returnToConversation }, { id, label, prompt })
 
   const handleActionChipClick = useCallback((entityId: string, actionType: string) => {
     if (CHAT_GOAL_ACTION_TYPES.has(actionType)) {
@@ -284,161 +505,62 @@ export function AstraConversation({ chat, notice }: Readonly<{ chat: ChatControl
     navigate(`/habits/${entityId}`)
   }, [navigate, setSelectedGoalId])
 
-  const handleLinkedHabitNavigate = useCallback((habitId: string) => {
-    setSelectedGoalId(null)
-    navigate(`/habits/${habitId}`)
-  }, [navigate, setSelectedGoalId])
+  useConversationKeys(chatContainerRef, libraryOpen, returnToConversation, close)
 
-  const handleGoalDrawerOpenChange = useCallback((open: boolean) => {
-    if (!open) setSelectedGoalId(null)
-  }, [setSelectedGoalId])
-
-  useEffect(() => {
-    function handleKeydown(event: KeyboardEvent) {
-      moveBetweenTurns(event, chatContainerRef.current)
-      if (event.key !== 'Escape' || event.defaultPrevented) return
-
-      if (libraryOpen) { event.preventDefault(); returnToConversation(); return }
-
-      const target = event.target
-      if (target instanceof HTMLTextAreaElement && target.value.trim().length > 0) {
-        return
-      }
-
-      if (target instanceof HTMLInputElement && target.value.trim().length > 0) {
-        return
-      }
-
-      if (target instanceof HTMLElement && target.isContentEditable && target.textContent.trim()) {
-        return
-      }
-
-      close()
-    }
-
-    document.addEventListener('keydown', handleKeydown)
-    return () => document.removeEventListener('keydown', handleKeydown)
-  }, [chatContainerRef, close, libraryOpen, returnToConversation])
+  const [peek, setPeek] = useState(false)
+  const [asking, setAsking] = useState(false)
+  const wideWindow = useIsWideDesktop()
+  const lowWindow = useShortWindow()
+  const recording = composerProps.state === 'recording' || composerProps.state === 'transcribing'
+  const rest = conversationRestReason(chat)
+  const limited = rest === 'conversation.restLimit'
+  const moment = limited && !peek
+  const atStart = showSuggestions || (limited && messages.length === 0)
+  const scene = sceneFor(replyWorking || showPendingReply, rest, atStart, recording, wideWindow && !asking, asking || messages.length <= 2, lowWindow)
+  const stopVoice = () => buildComposerPrimaryControl(composerProps).onSelect()
 
   return (
+    <AskOpenContext.Provider value={setAsking}>
     <ChatCardOperationContext.Provider value={trackCardOperation}>
-    <div className="relative flex h-full flex-col">
+    <div className="cv" data-screen="chat" data-paper={recording ? 'moment' : undefined}>
       <div className="isolate flex min-h-0 flex-1 flex-col" inert={libraryOpen} aria-hidden={libraryOpen}>
-      <div data-conversation-header="" className="relative z-10 shrink-0">
-        <AppBar
-          title={t('chat.title')}
-          titleVisual={<OrbitMascot size={16} />}
-          titleIsBrandName
-          action={<>
-            <ConversationDeleteAction onDelete={history.requestDelete} isSending={chat.isSending} operationBusy={isPendingOperationBusy} />
-            <button ref={browseHeaderRef} type="button" aria-label={t('chat.templates.browse')} className={APP_BAR_CONTROL_CLASS} onClick={() => openLibrary(browseHeaderRef)}><Lightbulb size={20} strokeWidth={2} aria-hidden="true" /></button>
-            <button
-              type="button"
-              aria-label={t('common.closeConversation')}
-              onClick={close}
-              className={APP_BAR_CONTROL_CLASS}
-            >
-              <X size={20} strokeWidth={2} aria-hidden="true" />
-            </button>
-          </>}
-        />
+      <div data-conversation-header="" className="cv-top relative z-10">
+        <TopBar onBack={peek ? () => setPeek(false) : close} backLabel={t('common.closeConversation')} tools={<ConversationTools browseRef={browseHeaderRef} onBrowse={() => openLibrary(browseHeaderRef)} onHistory={limited && !peek && messages.length > 0 ? () => setPeek(true) : undefined} onDelete={history.requestDelete} isSending={chat.isSending} operationBusy={isPendingOperationBusy} />} />
       </div>
         <ConversationHistoryFeedback failed={history.failed !== null} busy={historyBusy} onRetry={history.retry} />
       <span role="status" aria-live="polite" className="sr-only">{announcingWork ? t('chat.trace.working') : ''}</span>
 
       <PlanAnnouncements messages={messages} />
+      <div data-scene="sky" className="cv-sky" />
+      <ConversationStage recording={recording} loading={historyBusy && messages.length === 0} start={(atStart || moment) && !historyBusy} rest={rest} limit={{ title: chat.limitTitle, line: chat.limitLine }} pro={chat.hasProAccess} composerProps={composerProps} onStop={stopVoice} onClose={close} />
       <div
         ref={registerChatContainer}
-        onScroll={(event) => {
-          const feed = event.currentTarget
-          if (feed.scrollTop <= 0 && beforeOrder !== null && !historyBusy && !prependPosition.current) {
-            threadScroll.stopFollowing()
-            prependPosition.current = { height: feed.scrollHeight, offset: feed.scrollTop }
-            void history.loadEarlier().then(changed => { if (!changed) prependPosition.current = null })
-          }
-          threadScroll.recordScroll(feed.scrollTop, feed.scrollHeight - feed.clientHeight)
-          setPendingVisible(feed.scrollHeight - feed.clientHeight - feed.scrollTop < 40)
-        }}
-        className="relative z-10 min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain"
-        style={{ padding: SPACING.s16, paddingLeft: 'calc(16px + var(--shell-safe-left, 0px))', paddingRight: 'calc(16px + var(--shell-safe-right, 0px))' }}
+        data-filled={!showSuggestions}
+        onScroll={onFeedScroll}
+        className="cv-feed relative z-10"
+        hidden={recording || moment}
         role="feed"
         aria-busy={replyWorking || isPendingOperationBusy}
         aria-label={t('chat.title')}
       >
-        {showSuggestions && <ChatEmptyState mascotState={conversationMascotState(chat)} restReason={conversationRestReason(chat)} browseAction={<Button buttonRef={browseEmptyRef} variant="ghost" onClick={() => openLibrary(browseEmptyRef)}>{t('chat.templates.browse')}</Button>} />}
-
-        <div ref={threadContentRef} className="mx-auto flex w-full max-w-[708px] flex-col gap-4">
-        {messages.map((msg, index) => (
-          <article
-            key={msg.id}
-            tabIndex={-1}
-            aria-labelledby={`${senderIdPrefix}-${msg.id}`}
-            aria-posinset={index + 1}
-            aria-setsize={messages.length}
-            className="flex min-w-0 flex-col gap-2"
-          >
-          {msg.role === 'ai' && messages[index - 1]?.role !== 'ai' ? <span aria-hidden="true" className="pointer-events-none block size-6 shrink-0 text-[var(--fg-1)]" data-astra-avatar="">
-            <OrbitMascot size={24} />
-          </span> : null}
-          <div className="flex min-w-0 w-full flex-col gap-4">
-          {msg.role === 'ai' ? <TurnAnnouncement messageId={msg.id} claimAnnouncement={claimAnnouncement} content={getChatCompletionText(msg, { ready: t('chat.replyReady'), unreadable: t('chat.unreadableReply') })} complete={!msg.restored && (!initialMessageIds.has(msg.id) || msg.id === initialStreamingMessageId) && msg.id !== streamingMessageId && !isTyping} /> : null}
-          {msg.role === 'ai' && msg.plan ? <PlanBlock plan={msg.plan} /> : null}
-          <MessageBubble
-            senderLabelId={`${senderIdPrefix}-${msg.id}`}
-            message={msg}
-            earlierMessages={messages.slice(0, index)}
-            laterMessages={messages.slice(index + 1)}
-            blockAnswerInteraction={blockAnswerInteraction}
-            onSendMessage={sendMessage}
-            animateEntry={!msg.restored && !initialMessageIds.has(msg.id)}
-            isStreaming={msg.id === streamingMessageId}
-            onBreakdownConfirmed={handleBreakdownConfirmed}
-            onActionChipClick={handleActionChipClick}
-            onPendingOperationRevise={revisePendingOperationForBubble}
-            onPendingOperationRefresh={refreshPendingOperationForBubble}
-            onPendingOperationConfirmExecute={confirmAndExecutePendingOperation}
-            onPendingOperationPrepareStepUp={prepareStepUpForBubble}
-            onPendingOperationVerifyStepUp={verifyStepUpForBubble}
-          />
-          {msg.role === 'ai' && msg.toolSteps?.length ? <ThinkingTrace steps={unplannedToolSteps(msg.plan, msg.toolSteps)} running={false} /> : null}
-          {msg.proactiveItem ? <ProactiveAction isOnline={chat.isOnline} item={msg.proactiveItem} acted={msg.proactiveActed ?? false} onSend={sendMessage} /> : null}
-          {msg.role === 'ai' && msg.id === messages.at(-1)?.id && canShowFollowUps ? <FollowUpChips followUps={msg.followUps ?? []} followUpContext={msg.followUpContext} onSelect={(text) => void sendMessage(text, 'followUp')} /> : null}
-          </div>
-          </article>
-        ))}
-        {showPendingReply || traceSteps.length > 0 ? <ConversationReveal animate className="flex min-w-0 flex-col gap-2">
-          {messages.at(-1)?.role !== 'ai' ? <span aria-hidden="true" className="pointer-events-none block size-6 shrink-0 text-[var(--fg-1)]" data-astra-avatar="">
-            <OrbitMascot size={24} />
-          </span> : null}
-          <div className="flex min-w-0 w-full flex-col gap-4">
-            {showPendingReply ? <div data-astra-pending aria-hidden="true" className="pointer-events-none flex h-6 items-center">
-              <span className="astra-pending-pulse" style={{ animationPlayState: pendingVisible ? 'running' : 'paused' }}><WorkingMark /></span>
-            </div> : <ThinkingTrace steps={traceSteps} running />}
-          </div>
-        </ConversationReveal> : null}
+        <div ref={threadContentRef} className="cv-thread">
+        {messages.map((msg, index) => <ConversationTurn key={msg.id} msg={msg} index={index} messages={messages} chat={chat} senderIdPrefix={senderIdPrefix}
+          claimAnnouncement={claimAnnouncement} initialMessageIds={initialMessageIds} initialStreamingMessageId={initialStreamingMessageId}
+          onActionChipClick={handleActionChipClick} />)}
+        <PendingTurn show={showPendingReply} steps={traceSteps} visible={pendingVisible} />
         </div>
-        {!showSuggestions ? <p data-testid="astra-ai-disclosure" className="mx-auto max-w-[300px] py-4 text-center text-xs leading-[1.4] text-[var(--fg-3)]">{t('aiDisclosure.notMedicalAdvice')}</p> : null}
+        {messages.length > 0 ? <p data-testid="astra-ai-disclosure" className="cv-disclosure">{t('aiDisclosure.notMedicalAdvice')}</p> : null}
       </div>
 
-      <div className="shrink-0">
-        {notice !== undefined ? <div data-shell-notice="">{notice}</div> : null}
-        <PendingPromptIdea hasDraft={!!composerProps.value} disabledReason={disabledReason} onSelect={selectIdea} />
-        <Composer {...composerProps} inputSelection={inputSelection} onChangeValue={value => { setInputSelection(undefined); composerProps.onChangeValue(value) }} autoFocus suggestions={resolveConversationSuggestions(messages.length, composerProps.suggestions)} />
-      </div>
+      <div data-ask-slot="" className="cv-ask-slot" />
 
-      {selectedGoalId && (
-        <GoalDetailDrawer
-          open={!!selectedGoalId}
-          onOpenChange={handleGoalDrawerOpenChange}
-          onLinkedHabitNavigate={handleLinkedHabitNavigate}
-          goalId={selectedGoalId}
-        />
-      )}
+      <ConversationBottom recording={recording} limited={limited} libraryOpen={libraryOpen} scene={scene} goalId={selectedGoalId} onCloseGoal={() => setSelectedGoalId(null)}
+        desk={<ConversationDesk notice={notice} composerProps={composerProps} disabledReason={disabledReason} messageCount={messages.length} awaitingAnswer={messageAwaitsAnswer(messages.at(-1))} inputSelection={inputSelection} setInputSelection={setInputSelection} onSelectIdea={selectIdea} />} />
       </div>
-      <AnimatePresence initial={false}>{libraryOpen && PromptLibrary ? <PromptLibrary key="prompt-library" onBack={returnToConversation} onSelect={selectIdea} suggestions={composerProps.suggestions} hasProAccess={chat.hasProAccess} hasGoogleConnection={chat.hasGoogleConnection} disabledReason={disabledReason} mascotState={conversationMascotState(chat)} /> : null}</AnimatePresence>
-      {libraryOpen && !PromptLibrary && libraryLoadFailed ? <PromptLibraryLoadFailure onBack={returnToConversation} onRetry={() => setLibraryLoadAttempt(attempt => attempt + 1)} /> : null}
+      <LibraryLayer open={libraryOpen} PromptLibrary={PromptLibrary} failed={libraryLoadFailed} onBack={returnToConversation} onRetry={retryLibrary} onSelect={selectIdea} chat={chat} disabledReason={disabledReason} />
       <ConfirmSheet open={history.confirmationOpen} title={t('chat.conversation.deleteTitle')} message={t('chat.conversation.deleteBody')} confirmLabel={t('chat.conversation.delete')} destructive onCancel={history.cancelDelete} onConfirm={() => { void history.confirmDelete() }} />
     </div>
     </ChatCardOperationContext.Provider>
+    </AskOpenContext.Provider>
   )
 }

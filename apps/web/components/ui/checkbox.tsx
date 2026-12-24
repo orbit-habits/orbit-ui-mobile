@@ -12,15 +12,15 @@ function CheckboxBox({ checked, error, loading }: Readonly<Pick<CheckboxProps, '
       data-slot="checkbox-box"
       data-filled={filled ? '' : undefined}
       aria-hidden="true"
-      className={`orbit-checkbox-box relative isolate grid size-[24px] shrink-0 place-items-center rounded-[8px] ${filled ? 'bg-[var(--status-done)]' : 'bg-transparent'}`}
+      className={`orbit-checkbox-box relative isolate grid size-[24px] shrink-0 place-items-center rounded-full ${filled ? 'bg-[var(--status-done)]' : 'bg-transparent'}`}
     >
       {loading ? <SkeletonFace /> : null}
       {error || !(checked || loading) ? (
         <svg width={24} height={24} viewBox="0 0 24 24" className="absolute inset-0" aria-hidden="true" focusable="false">
-          <rect x={1} y={1} width={22} height={22} rx={7} fill="none" stroke={error ? 'var(--status-bad)' : 'var(--fg-3)'} strokeWidth={2} />
+          <circle cx={12} cy={12} r={11} fill="none" stroke={error ? 'var(--status-bad-text)' : 'var(--track-empty)'} strokeWidth={2} />
         </svg>
       ) : null}
-      {checked ? <Check size={16} strokeWidth={2.5} className={`relative ${loading ? 'text-[var(--fg-1)]' : 'text-[var(--bg)]'}`} /> : null}
+      {checked ? <Check size={16} strokeWidth={3.2} className={`relative ${loading ? 'text-[var(--fg-1)]' : 'text-[var(--bg)]'}`} /> : null}
     </span>
   )
 }

@@ -14,7 +14,7 @@ vi.mock('@/hooks/use-notifications', () => ({ useMarkNotificationRead: () => ({ 
 vi.mock('@/lib/api-client', () => ({ apiClient: mocks.apiClient }))
 vi.mock('@/lib/session-epoch', () => ({ getAccountGeneration: () => mocks.generation, subscribeToAccountGeneration: (callback: () => void) => { mocks.onAccountChange = callback; return () => { mocks.onAccountChange = null } } }))
 vi.mock('@/components/ui/pill-button', async (importOriginal) => ({ ...await importOriginal<typeof import('@/components/ui/pill-button')>(), Button: ({ children, onClick }: { children: React.ReactNode; onClick: () => void }) => <Pressable accessibilityRole="button" onPress={onClick}><Text>{children}</Text></Pressable> }))
-vi.mock('@/components/ui/block-frame', () => ({ BlockFrame: ({ state, count, items, body, actions }: BlockFrameProps) => <View testID={`frame-${state}`}><Text>{count}</Text>{body}{items.map((item) => <View testID="record-row" key={item.id}>{item.label}{item.meta ? <Text>{item.meta}</Text> : null}{item.control}</View>)}{actions}</View> }))
+vi.mock('@/components/chat/block-frame', () => ({ BlockFrame: ({ state, count, items, body, actions }: BlockFrameProps) => <View testID={`frame-${state}`}><Text>{count}</Text>{body}{items.map((item) => <View testID="record-row" key={item.id}>{item.label}{item.meta ? <Text>{item.meta}</Text> : null}{item.control}</View>)}{actions}</View> }))
 vi.mock('@/lib/theme', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/theme')>()
   return { ...actual, createTokensV2: () => new Proxy({}, { get: () => '#111111' }) }

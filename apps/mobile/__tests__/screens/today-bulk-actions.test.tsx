@@ -54,8 +54,6 @@ const mocks = vi.hoisted(() => ({
     selectAllHabits: vi.fn(),
     clearSelection: vi.fn(),
     checkAllDoneCelebration: vi.fn(),
-    todayFabHidden: false,
-    setTodayFabHidden: vi.fn(),
     bulkMotionGeneration: 0,
     bulkMotionActive: false,
     beginBulkMotion: vi.fn(),

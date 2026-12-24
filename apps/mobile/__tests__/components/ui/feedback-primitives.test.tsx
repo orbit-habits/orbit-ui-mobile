@@ -2,10 +2,8 @@ import React from 'react'
 import { Pressable, StyleSheet } from 'react-native'
 import { describe, expect, it, vi } from 'vitest'
 import { CapacityNotice } from '@/components/ui/capacity-notice'
-import { EmptyState } from '@/components/ui/empty-state'
 import { ErrorState } from '@/components/ui/error-state'
 import { Skeleton } from '@/components/ui/skeleton'
-import { StatTile } from '@/components/ui/stat-tile'
 import { OrbitMascot } from '@/components/ui/orbit-mascot'
 import { createTokensV2 } from '@/lib/theme'
 import { __resetTestHostConfig, __setWindowDimensions } from '@/test-mocks/react-native'
@@ -43,66 +41,17 @@ describe('mobile feedback primitives', () => {
     expect(unit.props.accessibilityElementsHidden).toBeUndefined()
   })
 
-  it('renders every cell in a multirow grid at the requested dimensions', () => {
-    const tree = render(
-      <Skeleton variant="grid" label="Loading calendar" rows={3} cols={7} cell={40} gap={8} />,
-    )
-    const grid = tree.root.findByProps({ testID: 'skeleton-grid-shape' })
-    const blocks = grid.findAllByType('AnimatedView')
-
-    expect(blocks).toHaveLength(21)
-    expect(JSON.stringify(grid.props.style)).toContain('"gap":8')
-    expect(JSON.stringify(grid.props.style)).toContain('"width":328')
-    expect(JSON.stringify(grid.props.style)).toContain('"height":136')
-    expect(JSON.stringify(blocks[0].props.style)).toContain('"width":40')
-    expect(JSON.stringify(blocks[0].props.style)).toContain('"height":40')
-  })
-
   it('keeps the reduced-motion skeleton at full size and adds no sweep', () => {
-    const tree = render(<Skeleton variant="stat-tile" label="Loading stats" />)
+    const tree = render(<Skeleton variant="fill" label="Loading stats" />)
     const output = JSON.stringify(tree.toJSON())
 
     expect(output).not.toContain('minHeight')
     const blocks = tree.root.findAllByType('AnimatedView')
-    expect(blocks).toHaveLength(2)
+    expect(blocks).toHaveLength(1)
     for (const block of blocks) {
-      expect(StyleSheet.flatten(block.props.style).opacity.value).toBe(1)
+      expect(StyleSheet.flatten(block.props.style).opacity).toBe(1)
     }
     expect(output).not.toMatch(/gradient|shimmer|sweep|spinner/i)
-  })
-
-  it('keeps the statistic placeholder at the loaded tile height', () => {
-    const placeholderTree = render(<Skeleton variant="stat-tile" label="Loading stats" />)
-    const loadedTree = render(<StatTile value={12} label="Logs" />)
-    const placeholder = placeholderTree.root.findByProps({ testID: 'skeleton-stat-tile-shape' })
-    const loaded = loadedTree.root.findByProps({ testID: 'stat-tile-default' })
-
-    expect(StyleSheet.flatten(placeholder.props.style).minHeight)
-      .toBe(StyleSheet.flatten(loaded.props.style).minHeight)
-  })
-
-  it('draws one mascot at 96 in an empty state', () => {
-    const orbit = render(<EmptyState title="Nothing here" />)
-    expect(orbit.root.findByProps({ testID: 'empty-state-mark' })).toBeTruthy()
-    expect(orbit.root.findByType(OrbitMascot).props.size).toBe(96)
-    expect(textValues(orbit)).toContain('Nothing here')
-  })
-
-  it('renders exactly one empty-state action', () => {
-    const onAction = vi.fn()
-    const tree = render(
-      <EmptyState
-        title="Nothing here"
-        action={<Pressable accessibilityRole="button" onPress={onAction} />}
-      />,
-    )
-
-    const actions = tree.root.findAll(
-      (node: any) => node.type === Pressable && node.props.accessibilityRole === 'button',
-    )
-    expect(actions).toHaveLength(1)
-    TestRenderer.act(() => actions[0].props.onPress())
-    expect(onAction).toHaveBeenCalledTimes(1)
   })
 
   it('renders an error message verbatim and only the supplied action', () => {

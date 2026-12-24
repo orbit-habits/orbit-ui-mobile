@@ -1,4 +1,4 @@
-import type { SchemeMode } from './types'
+import type { PaperMode } from './types'
 
 export interface NeutralColors {
   readonly bg: string
@@ -21,53 +21,80 @@ export interface NeutralColors {
   readonly fg4: string
   readonly trackEmpty: string
   readonly scrim: string
+  /** The first line of a large title. On the orange paper it is ink. */
+  readonly title: string
 }
 
-/** Byte-exact neutral and surface roles from the DESIGN.md token table. */
-export const neutralColors: Record<SchemeMode, NeutralColors> = {
+/** The neutral roles of the three papers, from the DESIGN.md token table. A row, a card and a group have no fill and no line. */
+export const neutralColors: Record<PaperMode, NeutralColors> = {
   dark: {
     bg: '#09090B',
-    bgCard: 'rgba(250,250,250,0.04)',
-    bgField: 'rgba(250,250,250,0.06)',
-    bgWell: 'rgba(250,250,250,0.08)',
-    bgElev: '#1C1C1E',
-    bgElev2: 'rgba(250,250,250,0.12)',
+    bgCard: 'rgba(9,9,11,0)',
+    bgField: 'rgba(9,9,11,0)',
+    bgWell: '#1B1B1F',
+    bgElev: '#1B1B1F',
+    bgElev2: '#2A2A2F',
     bgHover: 'rgba(250,250,250,0.13)',
     bgHoverOpaque: 'rgba(250,250,250,0.13)',
     bgRowAction: '#09090B',
-    bgSunk: 'rgba(0,0,0,0.28)',
-    hairline: 'rgba(255,255,255,0.08)',
-    borderControl: '#6E6E72',
-    hairlineGhost: 'rgba(255,255,255,0.10)',
+    bgSunk: '#1B1B1F',
+    hairline: 'rgba(255,255,255,0)',
+    borderControl: '#77777D',
+    hairlineGhost: 'rgba(255,255,255,0)',
     hairlineStrong: 'rgba(255,255,255,0.16)',
     fg1: '#F4F4F6',
-    fg2: '#C9C9CC',
-    fg3: '#8F8F93',
-    fg4: '#5D5D60',
-    trackEmpty: '#8B8B8E',
-    scrim: 'rgba(0,0,0,0.55)',
+    fg2: '#C2C2C7',
+    fg3: '#929298',
+    fg4: '#77777D',
+    trackEmpty: '#8B8B90',
+    scrim: 'rgba(9,9,11,0.6)',
+    title: '#F4F4F6',
   },
   light: {
     bg: '#FAFAFA',
-    bgCard: '#FFFFFF',
-    bgField: '#FFFFFF',
-    bgWell: 'rgba(9,9,11,0.04)',
-    bgElev: '#FFFFFF',
-    bgElev2: '#FFFFFF',
+    bgCard: 'rgba(250,250,250,0)',
+    bgField: 'rgba(250,250,250,0)',
+    bgWell: '#EDEDF0',
+    bgElev: '#EDEDF0',
+    bgElev2: '#DEDEE3',
     bgHover: 'rgba(9,9,11,0.11)',
     bgHoverOpaque: 'rgba(9,9,11,0.11)',
-    bgRowAction: '#FFFFFF',
-    bgSunk: 'rgba(9,9,11,0.04)',
-    hairline: 'rgba(9,9,11,0.08)',
-    borderControl: '#89898D',
-    hairlineGhost: 'rgba(9,9,11,0.10)',
+    bgRowAction: '#FAFAFA',
+    bgSunk: '#EDEDF0',
+    hairline: 'rgba(9,9,11,0)',
+    borderControl: '#85858B',
+    hairlineGhost: 'rgba(9,9,11,0)',
     hairlineStrong: 'rgba(9,9,11,0.16)',
     fg1: '#1A1A1D',
     fg2: '#424247',
-    fg3: '#68686D',
-    fg4: '#89898D',
-    trackEmpty: '#7E7E82',
-    scrim: 'rgba(0,0,0,0.55)',
+    fg3: '#66666C',
+    fg4: '#85858B',
+    trackEmpty: '#7E7E84',
+    scrim: 'rgba(9,9,11,0.32)',
+    title: '#1A1A1D',
+  },
+  orange: {
+    bg: '#C4530F',
+    bgCard: 'rgba(196,83,15,0)',
+    bgField: 'rgba(196,83,15,0)',
+    bgWell: '#A9450A',
+    bgElev: '#A9450A',
+    bgElev2: '#8C3806',
+    bgHover: 'rgba(51,21,10,0.18)',
+    bgHoverOpaque: 'rgba(51,21,10,0.18)',
+    bgRowAction: '#C4530F',
+    bgSunk: '#A9450A',
+    hairline: 'rgba(255,255,255,0)',
+    borderControl: '#FFFFFF',
+    hairlineGhost: 'rgba(255,255,255,0)',
+    hairlineStrong: 'rgba(255,255,255,0.4)',
+    fg1: '#FFFFFF',
+    fg2: '#FFFFFF',
+    fg3: '#FFFFFF',
+    fg4: '#FFE9DD',
+    trackEmpty: '#FFFFFF',
+    scrim: 'rgba(9,9,11,0.6)',
+    title: '#33150A',
   },
 }
 
@@ -80,28 +107,37 @@ export interface StatusConstants {
   readonly fgOnOverdue: string
 }
 
-export const statusConstants: Record<SchemeMode, StatusConstants> = {
+export const statusConstants: Record<PaperMode, StatusConstants> = {
   dark: {
-    overdue: '#FE9A00',
-    bad: '#FB2C36',
-    overdueText: '#FE9A00',
-    badText: '#FF7970',
-    fgOnBad: '#020618',
-    fgOnOverdue: '#020618',
+    overdue: '#ED773E',
+    bad: '#FF8A80',
+    overdueText: '#ED773E',
+    badText: '#FF8A80',
+    fgOnBad: '#09090B',
+    fgOnOverdue: '#09090B',
   },
   light: {
-    overdue: '#7D5700',
-    bad: '#E7000B',
-    overdueText: '#7D5700',
-    badText: '#C00000',
+    overdue: '#C4530F',
+    bad: '#B3261E',
+    overdueText: '#9C3F09',
+    badText: '#A8231B',
     fgOnBad: '#FFFFFF',
     fgOnOverdue: '#FFFFFF',
   },
+  orange: {
+    overdue: '#FFFFFF',
+    bad: '#FFFFFF',
+    overdueText: '#FFFFFF',
+    badText: '#FFFFFF',
+    fgOnBad: '#33150A',
+    fgOnOverdue: '#33150A',
+  },
 }
 
-export const selectionAlpha: Record<SchemeMode, number> = {
+export const selectionAlpha: Record<PaperMode, number> = {
   dark: 0.32,
   light: 0.18,
+  orange: 0.32,
 }
 
 export const primaryTintAlphas = {
@@ -113,7 +149,7 @@ export const primaryTintAlphas = {
   ring: 0.28,
 } as const
 
-export function elevatedControlHoverFill(mode: SchemeMode): string {
+export function elevatedControlHoverFill(mode: PaperMode): string {
   const { bgElev, bgHoverOpaque } = neutralColors[mode]
   const overlay = bgHoverOpaque.match(/[\d.]+/g)!.map(Number)
   const alpha = overlay[3]!
@@ -124,6 +160,3 @@ export function elevatedControlHoverFill(mode: SchemeMode): string {
   return `rgb(${channels.join(',')})`
 }
 
-export function hoverForeground(mode: SchemeMode, restingColor: string, active: boolean): string {
-  return mode === 'light' && active && restingColor === neutralColors.light.fg3 ? neutralColors.light.fg2 : restingColor
-}

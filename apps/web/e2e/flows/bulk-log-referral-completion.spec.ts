@@ -79,7 +79,7 @@ for (const [language, text] of [['en', en], ['pt-BR', ptBR]] as const) {
   test.describe(language, () => {
     test.use({ person: 'free', language, viewport: { width: 360, height: 640 } })
 
-    test('bulk logging habits on the third qualifying day completes a pending referral', async ({ page, playwright, baseURL }, { parallelIndex }) => {
+    test('bulk logging habits on the third qualifying day completes a pending referral', async ({ page, today, playwright, baseURL }, { parallelIndex }) => {
       test.setTimeout(120_000)
       const referrerRequest = await playwright.request.newContext({ baseURL })
       const { referrerId, code } = await signInReferrer(referrerRequest, `web${parallelIndex}-pro@orbit.test`, language)
@@ -125,16 +125,12 @@ for (const [language, text] of [['en', en], ['pt-BR', ptBR]] as const) {
         expect(beforeThirdDay.stats.pendingReferrals).toBe(1)
 
         await page.goto('/profile')
-        const accountSection = page.getByTestId('profile-settings-group-you')
-        await expect(accountSection).toContainText(text.profile.allowance.free)
+        const plan = page.getByTestId('profile-usage').getByRole('link')
+        await expect(plan).toHaveAccessibleName(new RegExp(`${text.profile.allowance.seePro}$`))
 
-        await page.getByRole('navigation').getByRole('link', { name: text.nav.today, exact: true }).click()
-        const rows = page.locator('[data-testid="habit-row"]')
-        await expect(rows).toHaveCount(2)
-
-        await rows.first().locator('[data-habit-row-control="menu"]').click()
-        await page.getByRole('menuitem', { name: text.common.select, exact: true }).click()
-        await page.getByRole('button', { name: text.common.selectAll, exact: true }).click()
+        await page.getByRole('navigation', { name: text.nav.mainNavigation, exact: true }).getByRole('link', { name: text.nav.today, exact: true }).click()
+        await expect(today.log(text.onboarding.flow.what.starterLabels.read)).toBeVisible()
+        await today.selectAll()
 
         // WHY: the web write is a Server Action, which posts to the page itself https://nextjs.org/docs/app/getting-started/mutating-data
         const bulkLogged = page.waitForResponse((response) => {
@@ -144,9 +140,8 @@ for (const [language, text] of [['en', en], ['pt-BR', ptBR]] as const) {
         await page.getByRole('button', { name: text.habits.bulkBar.log, exact: true }).click()
         expect((await bulkLogged).ok()).toBe(true)
 
-        await page.getByRole('navigation').getByRole('link', { name: text.nav.profile, exact: true }).click()
-        await expect(accountSection).toContainText(text.profile.subscription.active)
-        await expect(accountSection).not.toContainText(text.profile.allowance.free)
+        await page.goto('/profile')
+        await expect(plan).toHaveAccessibleName(new RegExp(`${text.profile.allowance.manageSubscription}$`))
 
         const afterThirdDay = (await (await referrerRequest.get('/api/referrals/dashboard')).json()) as ReferralDashboard
         expect(afterThirdDay.stats.successfulReferrals).toBe(1)

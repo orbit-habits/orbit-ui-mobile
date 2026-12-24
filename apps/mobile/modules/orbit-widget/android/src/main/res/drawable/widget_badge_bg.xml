@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- WHY: bg-well. -->
+<!-- WHY: no gray background: the redesign draws the count as plain text. -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android"
     android:shape="rectangle">
-    <solid android:color="@color/widget_well" />
+    <solid android:color="@android:color/transparent" />
     <corners android:radius="8dp" />
 </shape>

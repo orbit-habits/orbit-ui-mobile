@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import postcss, { type AtRule } from 'postcss'
+import postcss, { type AtRule, type Declaration } from 'postcss'
 import tailwind from '@tailwindcss/postcss'
 
 export interface PressScaleRule { selectors: string[]; media: string[] }
@@ -9,14 +9,21 @@ const ACTIVE = /(?<!\\):active/g
 
 /** Every compiled rule that scales an element while something is pressed, with the media queries that gate it. */
 export async function compilePressScaleRules(): Promise<PressScaleRule[]> {
+  return compilePressRules((node) => (node.prop === 'scale' && node.value !== 'none') || (node.prop === 'transform' && /scale\(/.test(node.value)))
+}
+
+/** Every compiled rule that dims an element while something is pressed: the press feedback of a text control that has no surface to scale. */
+export async function compilePressDimRules(): Promise<PressScaleRule[]> {
+  return compilePressRules((node) => node.prop === 'opacity' && Number(node.value) < 1)
+}
+
+async function compilePressRules(changes: (node: Declaration) => boolean): Promise<PressScaleRule[]> {
   const source = resolve(process.cwd(), 'app/globals.css')
   const compiled = postcss.parse((await postcss([tailwind()]).process(readFileSync(source, 'utf8'), { from: source })).css)
   const rules: PressScaleRule[] = []
   compiled.walkRules((rule) => {
     if (!new RegExp(ACTIVE.source).test(rule.selector)) return
-    const scales = rule.nodes.some((node) => node.type === 'decl'
-      && ((node.prop === 'scale' && node.value !== 'none') || (node.prop === 'transform' && /scale\(/.test(node.value))))
-    if (!scales) return
+    if (!rule.nodes.some((node) => node.type === 'decl' && changes(node))) return
     const media: string[] = []
     for (let parent = rule.parent; parent?.type === 'atrule'; parent = parent.parent) {
       if ((parent as AtRule).name === 'media') media.push((parent as AtRule).params)

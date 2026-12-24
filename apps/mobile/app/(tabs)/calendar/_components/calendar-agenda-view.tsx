@@ -1,112 +1,108 @@
-import { useContentFrameStyle } from '@/hooks/use-content-frame-style'
-import { useAccountScopedState } from '@/hooks/use-session-reset'
+/* eslint-disable local/max-button-words -- a row label holds the name of an item, not a command */
 import { addDays, eachDayOfInterval } from 'date-fns'
-import { StyleSheet, Text, View } from 'react-native'
+import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { useTranslation } from 'react-i18next'
+import { useAccountScopedState } from '@/hooks/use-session-reset'
 import type { CalendarDayEntry } from '@orbit/shared/types/calendar'
-import { calendarEntryOutcome, formatAPIDate, formatCalendarAgendaHeading, orderCalendarDayEntries } from '@orbit/shared/utils'
-import { ListRow } from '@/components/ui/list-row'
-import { StatusRing } from '@/components/ui/status-ring'
-import { X } from '@/components/ui/icons'
-import { Skeleton } from '@/components/ui/skeleton'
-import { createTokensV2 } from '@/lib/theme'
-import { useAppTheme } from '@/lib/use-app-theme'
+import type { CalendarSyncEvent } from '@orbit/shared'
+import { calendarEntryOutcome, formatAPIDate, formatCalendarAgendaHeading, formatLocaleDate, orderCalendarDayEntries, parseAPIDate } from '@orbit/shared/utils'
+import { usePaperTokens, useSheetTokens } from '@/components/kit/paper'
+import { useSceneAnchor } from '@/components/kit/scene-slot'
+import { PillButton } from '@/components/ui/pill-button'
+import { Sheet } from '@/components/ui/sheet'
+import { kitType } from '@/lib/theme'
 import { CalendarEntryDetails } from './calendar-entry-details'
+import { Note, Where } from './calendar-parts'
 
 interface CalendarAgendaViewProps {
-  startDate: Date;
-  dayMap: ReadonlyMap<string, CalendarDayEntry[]>;
-  displayTime: (time: string) => string;
-  todayKey: string;
-  isLoading: boolean;
-  loadingLabel: string;
+  startDate: Date
+  dayMap: ReadonlyMap<string, CalendarDayEntry[]>
+  events: readonly CalendarSyncEvent[]
+  displayTime: (time: string) => string
+  todayKey: string
+  nowTime: string | null
+  showEventSource: boolean
+  onImportEvent: (eventId: string) => void
 }
 
-export function CalendarAgendaView({
-  startDate,
-  dayMap,
-  displayTime,
-  todayKey,
-  isLoading,
-  loadingLabel,
-}: Readonly<CalendarAgendaViewProps>) {
-  const contentFrameStyle = useContentFrameStyle()
-  const { t, i18n } = useTranslation();
-  const { currentScheme, currentTheme } = useAppTheme();
-  const tokens = createTokensV2(currentScheme, currentTheme);
-  const [selectedEntry, setSelectedEntry] = useAccountScopedState<CalendarDayEntry | null>(null);
-  const dates = eachDayOfInterval({ start: startDate, end: addDays(startDate, 6) });
+type AgendaItem =
+  | { kind: 'habit'; key: string; time: string | null; entry: CalendarDayEntry }
+  | { kind: 'event'; key: string; time: string | null; event: CalendarSyncEvent }
 
+const byTime = (a: AgendaItem, b: AgendaItem) => (a.time ?? '99:99').localeCompare(b.time ?? '99:99')
+
+function itemsOf(dateKey: string, dayMap: ReadonlyMap<string, CalendarDayEntry[]>, events: readonly CalendarSyncEvent[]): AgendaItem[] {
+  const habits: AgendaItem[] = orderCalendarDayEntries(dayMap.get(dateKey) ?? []).map((entry) => ({ kind: 'habit', key: entry.habitId, time: entry.dueTime ?? null, entry }))
+  const dated: AgendaItem[] = events.filter((event) => event.startDate === dateKey).map((event) => ({ kind: 'event', key: `event-${event.id}`, time: event.startTime, event }))
+  return [...habits, ...dated].sort(byTime)
+}
+
+function NowLine({ time }: Readonly<{ time: string }>) {
+  const tokens = usePaperTokens()
+  const anchor = useSceneAnchor('nowline')
+  return <View ref={anchor} collapsable={false} style={styles.now}><Text style={[styles.time, { color: tokens.primaryText }]}>{time}</Text><View style={[styles.rule, { backgroundColor: tokens.primaryText }]} /></View>
+}
+
+/** The week as a list of hours. Today has a line at the hour of now. */
+export function CalendarAgendaView({ startDate, dayMap, events, displayTime, todayKey, nowTime, showEventSource, onImportEvent }: Readonly<CalendarAgendaViewProps>) {
+  const { t, i18n } = useTranslation()
+  const tokens = usePaperTokens()
+  const sheet = useSheetTokens()
+  const [selectedEntry, setSelectedEntry] = useAccountScopedState<CalendarDayEntry | null>(null)
+  const [selectedEvent, setSelectedEvent] = useAccountScopedState<CalendarSyncEvent | null>(null)
+  const dates = eachDayOfInterval({ start: startDate, end: addDays(startDate, 6) })
   return (
-    <View
-      testID="calendar-agenda-view"
-      accessibilityState={{ busy: isLoading }}
-      style={[contentFrameStyle, styles.agendaView]}
-    >
-      {isLoading ? dates.map((date, index) => (
-        <View key={formatAPIDate(date)} testID="calendar-agenda-loading-day">
-          {index === 0 ? (
-            <Skeleton variant="habit-row" label={loadingLabel} />
-          ) : (
-            <Skeleton variant="habit-row" grouped />
-          )}
-        </View>
-      )) : dates.map((date) => {
-        const entries = orderCalendarDayEntries(dayMap.get(formatAPIDate(date)) ?? []);
-        const heading = formatCalendarAgendaHeading(formatAPIDate(date), i18n.language, todayKey, (date) => t('dates.todayWithDate', { date }));
-
+    <View testID="calendar-agenda-view">
+      {dates.map((date) => {
+        const key = formatAPIDate(date)
+        const heading = formatCalendarAgendaHeading(key, i18n.language, todayKey, (value) => t('dates.todayWithDate', { date: value }))
+        const items = itemsOf(key, dayMap, events)
+        const line = key === todayKey && nowTime ? items.findIndex((item) => (item.time ?? '99:99') > nowTime) : -2
         return (
-          <View
-            key={formatAPIDate(date)}
-            testID="calendar-agenda-day"
-            style={styles.agendaDay}
-          >
-            <Text
-              accessibilityRole="header"
-              style={[styles.agendaHeading, { color: tokens.fg2 }]}
-            >
-              {heading}
-            </Text>
-            {entries.length === 0 ? (
-              <Text style={[styles.agendaEmpty, { color: tokens.fg3 }]}>
-                {t('calendar.agenda.empty')}
-              </Text>
-            ) : (
-              <View>
-                {entries.map((entry) => {
-                  const outcome = calendarEntryOutcome(entry);
-                  const value = entry.dueTime ? displayTime(entry.dueTime) : t('calendar.timeGrid.noSetTime');
-                  return (
-                  <ListRow
-                    key={entry.habitId}
-                    title={entry.title}
-                    value={value}
-                    wrapValue
-                    textMode="personal"
-                    chevron={false}
-                    trailing={<View importantForAccessibility="no-hide-descendants">
-                      <StatusRing status={outcome.status} size={24} label={t(outcome.labelKey)} />
-                      {outcome.status === 'bad' ? <View style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center' }]}><X size={16} color={tokens.statusBad} strokeWidth={1.5} /></View> : null}
-                    </View>}
-                    accessibilityLabel={t('calendar.entryLabel', { title: entry.title, time: value, status: t(outcome.labelKey) })}
-                    onClick={() => setSelectedEntry(entry)}
-                  />
-                  );
-                })}
-              </View>
-            )}
+          <View key={key} testID="calendar-agenda-day">
+            <Where>{heading}</Where>
+            {items.length === 0 && line === -2 ? <Note>{t('calendar.agenda.empty')}</Note> : null}
+            {items.map((item, index) => {
+              const time = item.time ? displayTime(item.time) : t('calendar.timeGrid.noSetTime')
+              const habit = item.kind === 'habit'
+              const title = habit ? item.entry.title : item.event.title
+              const label = habit ? t('calendar.entryLabel', { title, time, status: t(calendarEntryOutcome(item.entry).labelKey) }) : `${title}, ${time}`
+              return (
+                <View key={item.key}>
+                  {line === index ? <NowLine time={displayTime(nowTime!)} /> : null}
+                  <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={() => (habit ? setSelectedEntry(item.entry) : setSelectedEvent(item.event))} style={styles.hour}>
+                    <Text style={[styles.time, { color: tokens.fg3 }]}>{time}</Text>
+                    <View style={styles.text}>
+                      <Text style={[kitType.row, { color: habit ? tokens.fg1 : tokens.primaryText }]}>{title}</Text>
+                      {habit ? null : <Text style={[kitType.note, { color: tokens.fg3 }]}>{[t('calendar.googleCalendar'), showEventSource ? item.event.calendarName : null].filter(Boolean).join(', ')}</Text>}
+                    </View>
+                  </Pressable>
+                </View>
+              )
+            })}
+            {line === -1 ? <NowLine time={displayTime(nowTime!)} /> : null}
           </View>
-        );
+        )
       })}
       {selectedEntry ? <CalendarEntryDetails entries={[selectedEntry]} title={t('calendar.entryDetails')} displayTime={displayTime} onClose={() => setSelectedEntry(null)} /> : null}
+      {selectedEvent ? (
+        <Sheet title={selectedEvent.title} onClose={() => setSelectedEvent(null)}>
+          <View style={styles.details}>
+            <Text style={[kitType.lead, { color: sheet.fg1 }]}>{[selectedEvent.startDate ? formatLocaleDate(parseAPIDate(selectedEvent.startDate), i18n.language, { weekday: 'long', day: 'numeric', month: 'long' }) : null, selectedEvent.startTime ? `${displayTime(selectedEvent.startTime)}${selectedEvent.endTime ? ` - ${displayTime(selectedEvent.endTime)}` : ''}` : t('calendar.timeGrid.allDay')].filter(Boolean).join(', ')}</Text>
+            <Text style={[kitType.note, { color: sheet.fg3 }]}>{[t('calendar.googleCalendar'), showEventSource ? selectedEvent.calendarName : null].filter(Boolean).join(', ')}</Text>
+            <PillButton size="sm" onClick={() => { const id = selectedEvent.id; setSelectedEvent(null); onImportEvent(id) }}>{t('calendar.dayDetail.importEvents')}</PillButton>
+          </View>
+        </Sheet>
+      ) : null}
     </View>
-  );
+  )
 }
 
-
 const styles = StyleSheet.create({
-  agendaView: { gap: 16 },
-  agendaDay: { gap: 4 },
-  agendaHeading: { fontFamily: 'Geist_500Medium', fontSize: 14, lineHeight: 22 },
-  agendaEmpty: { fontFamily: 'Geist_400Regular', fontSize: 14, lineHeight: 22 },
+  hour: { flexDirection: 'row', alignItems: 'center', minHeight: 58 },
+  time: { width: 96, fontFamily: 'Geist_400Regular', fontSize: 14, fontVariant: ['tabular-nums'] },
+  text: { flex: 1, gap: 0 },
+  now: { flexDirection: 'row', alignItems: 'center', height: 18, marginTop: 24, marginBottom: 8 },
+  rule: { flex: 1, height: 2, borderRadius: 1 },
+  details: { gap: 12, alignItems: 'flex-start' },
 })

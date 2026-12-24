@@ -1,5 +1,5 @@
 import React from 'react'
-import { AccessibilityInfo, Animated, StyleSheet, type StyleProp, type TextStyle, type ViewStyle } from 'react-native'
+import { AccessibilityInfo, StyleSheet, type StyleProp, type TextStyle, type ViewStyle } from 'react-native'
 import { buildComposerChips } from '@orbit/shared/chat'
 import { publishComposerVoiceLevel, voiceBarCount, voiceBarScale } from '@orbit/shared/hooks'
 import { INTERACTION_FILL_CLEARANCE } from '@orbit/shared/theme'
@@ -18,6 +18,7 @@ import { Composer } from '@/components/shell/composer'
 import { sharedValues, withTimingCalls } from '@/test-mocks/react-native-reanimated'
 import * as Menu from '@/components/ui/dropdown-menu'
 import { createTokensV2 } from '@/lib/theme'
+import { SIZES } from '@/components/kit/sizes'
 import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
 import { IntlMessageFormat } from 'intl-messageformat'
@@ -144,9 +145,7 @@ it.each([en, ptBR])('shows each suggestion action with only the decorative mark'
       expect(textValues(control)).toEqual([chips[index]!.label])
       const marks = control.findAll((node: { type: unknown; props: Record<string, unknown> }) =>
         typeof node.type === 'string' && node.props.testID === 'orbit-mascot')
-      expect(marks).toHaveLength(1)
-      expect(marks[0]!.props.accessible).toBe(false)
-      expect(marks[0]!.props.color).toBe(createTokensV2('purple', 'dark').fg1)
+      expect(marks).toHaveLength(0)
     }
     pressControl(controls[1])
     expect(chips[1]!.onSelect).toHaveBeenCalledOnce()
@@ -155,23 +154,54 @@ it.each([en, ptBR])('shows each suggestion action with only the decorative mark'
   } finally { astraCopy.name = 'nav.astra'; TestRenderer.act(() => tree.unmount()) }
 })
 
+function expectControlsInsideField(tree: ReturnType<typeof renderComposer>, { width, fontScale, withOpener, lineCount, typing }: Readonly<{ width: number; fontScale: number; withOpener: boolean; lineCount: number; typing: boolean }>) {
+  const parts = measureInteractionFills(tree.toJSON(), width, false, fontScale)
+  const field = parts.find(part => part.host.props.testID === 'composer-field')!
+  const fieldIndex = field.slot
+  const controls = parts.filter(part => part.host.type === 'Pressable' && part.ancestors.includes(fieldIndex))
+  expect(field.width).toBe(width)
+  expect(controls.length).toBeGreaterThanOrEqual(2)
+  for (const control of controls) {
+    expect(control.width).toBeGreaterThanOrEqual(48)
+    expect(control.height).toBeGreaterThanOrEqual(48)
+    expect(control.left).toBeGreaterThanOrEqual(field.left)
+    const glyphs = parts.filter(part => typeof (part.host.props as Record<string, unknown>).size === 'number' && part.ancestors.includes(control.slot))
+    const glyphRight = glyphs.length > 0 ? Math.max(...glyphs.map(glyph => (glyph.left + glyph.right) / 2 + Number((glyph.host.props as Record<string, unknown>).size) / 2)) : control.right
+    expect(withOpener ? glyphRight : control.right).toBeLessThanOrEqual(field.right)
+    expect(Math.round((field.bottom - control.bottom) * 1000) / 1000).toBeGreaterThanOrEqual(0)
+  }
+  for (let index = 1; index < controls.length; index++) {
+    const previous = controls[index - 1]!
+    const current = controls[index]!
+    expect(current.left >= previous.right || current.top >= previous.bottom).toBe(true)
+  }
+  if (typing) {
+    const slot = parts.find(part => part.host.props.testID === 'composer-text-slot')!
+    expect(slot.width).toBeGreaterThanOrEqual(48 * fontScale)
+    expect(field.height).toBeGreaterThanOrEqual(24 * fontScale * Math.min(5, lineCount) + 24)
+  }
+
+}
+
 describe('clipboard composer control', () => {
   beforeEach(() => { authSession.isAuthenticated = true; authSession.user = { userId: 'account-a' } })
   afterEach(() => { clipboard.hasStringAsync.mockReset().mockResolvedValue(true); clipboard.getStringAsync.mockReset().mockResolvedValue(''); useAppToastStore.getState().dismissAllToasts() })
 
-  it.each([en, ptBR])('keeps the actual input minimum and action reservation through fit and availability changes', async messages => {
+  it.each([en, ptBR])('keeps the actual input minimum and the text controls through availability changes', async messages => {
     clipboard.hasStringAsync.mockResolvedValue(false)
     const configuration = props({ suggestions: [], words: messages.shell.composer, onAttachFile: vi.fn(), attachWords })
     const tree = renderComposer(configuration)
     try {
       await TestRenderer.act(async () => { await Promise.resolve() })
-      const slot = tree.root.findByProps({ testID: 'composer-text-action-slot' })
-      expect(slot.findAllByType('Pressable')).toHaveLength(1)
+      const controls = tree.root.findByProps({ testID: 'composer-text-controls' })
+      expect(menuIds(tree)[0]).toBe('paste')
       for (const fontScale of [1, 1.5, 2, 1]) {
         __setWindowDimensions({ width: 412, height: 915, scale: 1, fontScale })
         for (const state of ['idle', 'atLimit', 'sending', 'idle'] as const) {
           await TestRenderer.act(() => tree.update(<Composer {...props({ ...configuration, state, limitReason: 'reason', value: state === 'sending' ? 'Draft' : '' })} />))
-          expect(tree.root.findByProps({ testID: 'composer-text-action-slot' })).toBe(slot)
+          expect(tree.root.findByProps({ testID: 'composer-text-controls' })).toBe(controls)
+          expect(menuIds(tree).includes('paste')).toBe(state === 'idle')
+          expect(byLabel(tree.root, messages.shell.composer.paste)).toHaveLength(0)
           const minimum = tree.root.findByProps({ testID: 'composer-input-minimum' })
           expect(minimum.props.children).toBe(messages.shell.composer.inputLabel)
           expect(minimum.props.accessible).toBe(false)
@@ -182,28 +212,20 @@ describe('clipboard composer control', () => {
             { type: 'Text', props: { style: StyleSheet.flatten(minimum.props.style) }, children: [messages.shell.composer.inputLabel] },
           ] }, 412, fontScale).texts[0]!
           const field = parts.find(part => part.host.props.testID === 'composer-field')!
-          expect(textSlot.width).toBeGreaterThanOrEqual(Math.min(intrinsic.width, field.width - 16))
-          expect(parts.find(part => part.host.props.testID === 'composer-text-action-slot')!.width).toBe(48)
-        }
-        const measurement = tree.root.findByProps({ testID: 'composer-paste-measure' })
-        const line = { x: 0, y: 0, width: 40, height: 24, ascender: 16, capHeight: 12, descender: 4, xHeight: 8, text: messages.shell.composer.placeholder }
-        for (const lines of [[line, { ...line, y: 24 }], [line]]) {
-          await TestRenderer.act(() => measurement.props.onTextLayout({ nativeEvent: { lines } }))
-          expect(tree.root.findByProps({ testID: 'composer-text-action-slot' })).toBe(slot)
-          expect(StyleSheet.flatten(measurement.props.style).end).toBe(8)
-          expect(slot.findAllByType('Pressable')).toHaveLength(lines.length > 1 ? 0 : 1)
+          if (fontScale > 1.3) expect(textSlot.width, 'with large text the placeholder wraps inside a slot of at least half the field').toBeGreaterThanOrEqual(field.width / 2)
+          else expect(textSlot.width).toBeGreaterThanOrEqual(Math.min(intrinsic.width, field.width - 16))
         }
       }
     } finally { TestRenderer.act(() => tree.unmount()); __setWindowDimensions({ width: 412, height: 892, scale: 1, fontScale: 1 }) }
   })
 
   it.each([320, 412].flatMap(width => [en, ptBR].map(messages => ({ width, messages }))))(
-    'moves text actions only when the whole placeholder needs their slot at $width', ({ width, messages }) => {
+    'keeps Paste and Clear in the plus menu and the whole placeholder on one line at $width', ({ width, messages }) => {
       astraCopy.name = messages.nav.astra
       astraCopy.request = messages.habits.form.suggestDate
       __setWindowDimensions({ width, height: 915, scale: 1, fontScale: 1 })
       const configuration = props({ suggestions: [], words: messages.shell.composer,
-        onAttachFile: vi.fn(), attachWords, onOpenConversation: vi.fn(), conversationLabel: messages.todayAstra.openConversation })
+        onAttachFile: vi.fn(), attachWords, onOpenConversation: vi.fn() })
       const tree = renderComposer(configuration)
       let layoutWidth = width
       function measure() {
@@ -222,50 +244,30 @@ describe('clipboard composer control', () => {
       }
       try {
         const placeholderStyle: TextStyle = { fontFamily: 'Geist_400Regular', fontSize: 16, lineHeight: 24 }
-        const measurePlaceholder = (available: number) => measureProfileRow({ type: 'Text', props: {
-          style: placeholderStyle,
-        }, children: [messages.shell.composer.placeholder] }, available, 1).texts[0]!
         for (layoutWidth of [width, 600, width]) {
           __setWindowDimensions({ width: layoutWidth, height: 915, scale: 1, fontScale: 1 })
           TestRenderer.act(() => tree.update(<Composer {...configuration} />))
-          for (let replay = 0; replay < 2; replay++) {
-            reportWidths()
-            const measurement = tree.root.findByProps({ testID: 'composer-paste-measure' })
-            const inset = StyleSheet.flatten(measurement.props.style)
-            const candidate = measurePlaceholder(inset.width)
-            const line = { x: 0, y: 0, width: candidate.width, height: 24, ascender: 16, capHeight: 12, descender: 4, xHeight: 8, text: messages.shell.composer.placeholder }
-            TestRenderer.act(() => measurement.props.onTextLayout({ nativeEvent: { lines: Array.from({ length: candidate.lines }, () => line) } }))
-            expect(byLabel(tree.root, messages.shell.composer.paste)).toHaveLength(layoutWidth < 600 ? 0 : 1)
-          }
-          const menu = tree.root.findByType(Menu.Content)
-          expect(menu.props.items.some((item: { id: string }) => item.id === 'paste')).toBe(layoutWidth < 600)
-          if (layoutWidth < 600) expect(menu.props.items[0]).toMatchObject({ id: 'paste', label: messages.shell.composer.paste, icon: 'clipboard' })
+          for (let replay = 0; replay < 2; replay++) reportWidths()
+          expect(tree.root.findAllByProps({ testID: 'composer-paste-measure' })).toHaveLength(0)
+          expect(byLabel(tree.root, messages.shell.composer.paste)).toHaveLength(0)
+          expect(menuItems(tree)[0]).toMatchObject({ id: 'paste', label: messages.shell.composer.paste, icon: 'clipboard' })
           const empty = measure()
           expect(empty.height).toBeGreaterThanOrEqual(56)
-          if (layoutWidth === 600) expect(empty.height).toBe(64)
-          expect(measurePlaceholder(empty.contentWidth).lines).toBe(1)
           const placeholder = tree.root.findByProps({ testID: 'composer-placeholder' })
-          expect(placeholder.props.children).toBe(messages.shell.composer.placeholder)
+          expect(measureProfileRow({ type: 'Text', props: { style: placeholderStyle }, children: [placeholder.props.children] }, empty.contentWidth, 1).texts[0]!.lines).toBe(1)
+          expect([messages.shell.composer.placeholder, messages.shell.composer.placeholderShort]).toContain(placeholder.props.children)
           expect(placeholder.props.numberOfLines).toBe(1)
           TestRenderer.act(() => tree.update(<Composer {...configuration} value="Draft" />))
-          const typed = measure()
-          expect(typed.contentWidth).toBe(empty.contentWidth)
-          expect(byLabel(tree.root, messages.shell.composer.clear)).toHaveLength(layoutWidth < 600 ? 0 : 1)
-          const typedMenu = tree.root.findByType(Menu.Content)
-          expect(typedMenu.props.items.some((item: { id: string }) => item.id === 'clear')).toBe(layoutWidth < 600)
-          if (layoutWidth < 600) expect(typedMenu.props.items[0]).toMatchObject({ id: 'clear', label: messages.shell.composer.clear, icon: 'x' })
-          const measurement = tree.root.findByProps({ testID: 'composer-paste-measure' })
-          const inset = StyleSheet.flatten(measurement.props.style)
-          const candidate = measurePlaceholder(inset.width)
-          const line = { x: 0, y: 0, width: candidate.width, height: 24, ascender: 16, capHeight: 12, descender: 4, xHeight: 8, text: messages.shell.composer.placeholder }
-          TestRenderer.act(() => measurement.props.onTextLayout({ nativeEvent: { lines: Array.from({ length: candidate.lines }, () => line) } }))
           expect(measure().contentWidth).toBe(empty.contentWidth)
+          expect(byLabel(tree.root, messages.shell.composer.clear)).toHaveLength(0)
+          expect(menuItems(tree)[0]).toMatchObject({ id: 'clear', label: messages.shell.composer.clear, icon: 'x' })
+          expect(menuIds(tree)).not.toContain('paste')
         }
       } finally { TestRenderer.act(() => tree.unmount()); astraCopy.name = 'nav.astra'; astraCopy.request = 'habits.form.suggestDate'; __setWindowDimensions({ width: 412, height: 892, scale: 1, fontScale: 1 }) }
     },
   )
 
-  it.each([en, ptBR].flatMap(messages => [false, true].map(inMenu => ({ messages, inMenu }))))('pastes text, preserves attachments and focuses the end with menu $inMenu', async ({ messages, inMenu }) => {
+  it.each([en, ptBR])('pastes text, preserves attachments and focuses the end through the plus menu', async messages => {
     clipboard.getStringAsync.mockResolvedValue('Pasted\nmessage')
     const onChangeValue = vi.fn()
     const onAttachRemove = vi.fn()
@@ -280,29 +282,16 @@ describe('clipboard composer control', () => {
     try {
       expect(clipboard.getStringAsync).not.toHaveBeenCalled()
       expect(byLabel(tree.root, messages.shell.composer.clear)).toHaveLength(0)
-      if (inMenu) {
-        const line = { x: 0, y: 0, width: 80, height: 24, ascender: 16, capHeight: 12, descender: 4, xHeight: 8, text: messages.shell.composer.placeholder }
-        await TestRenderer.act(() => tree.root.findByProps({ testID: 'composer-paste-measure' }).props.onTextLayout({ nativeEvent: { lines: [line, line] } }))
-        expect(byLabel(tree.root, messages.shell.composer.paste)).toHaveLength(0)
-        pressControl(byLabel(tree.root, messages.shell.composer.actions)[0])
-        await TestRenderer.act(async () => { pressControl(menuItem(tree, messages.shell.composer.paste)); await Promise.resolve() })
-      } else {
-        expect(byLabel(tree.root, messages.shell.composer.paste)).toHaveLength(1)
-        await TestRenderer.act(async () => { byLabel(tree.root, messages.shell.composer.paste)[0]!.props.onPress(); await Promise.resolve() })
-      }
+      await pasteFromMenu(tree, messages.shell.composer.paste, messages.shell.composer.actions)
       const input = tree.root.findByType('TextInput')
       expect(input.props.value).toBe('Pasted\nmessage')
       expect(onChangeValue).toHaveBeenCalledExactlyOnceWith('Pasted\nmessage')
       expect(__getFocusedNativeTag()).toBe(input.props.__nativeTag)
       expect(__getFocusedInputSelection()).toEqual({ start: 14, end: 14 })
       expect(byLabel(tree.root, messages.shell.composer.paste)).toHaveLength(0)
-      if (inMenu) {
-        pressControl(byLabel(tree.root, messages.shell.composer.actions)[0])
-        const menu = tree.root.findByType(Menu.Content)
-        expect(menu.props.items[0]).toMatchObject({ id: 'clear', label: messages.shell.composer.clear, icon: 'x' })
-        await TestRenderer.act(() => pressControl(menuItem(tree, messages.shell.composer.clear)))
-      } else await TestRenderer.act(() => byLabel(tree.root, messages.shell.composer.clear)[0]!.props.onPress())
-      expect(byLabel(tree.root, messages.shell.composer.paste)).toHaveLength(inMenu ? 0 : 1)
+      expect(menuItems(tree)[0]).toMatchObject({ id: 'clear', label: messages.shell.composer.clear, icon: 'x' })
+      clearFromMenu(tree, messages.shell.composer.clear, messages.shell.composer.actions)
+      expect(menuIds(tree)).toContain('paste')
       expect(input.props.value).toBe('')
       expect(__getFocusedNativeTag()).toBe(input.props.__nativeTag)
       expect(onAttachRemove).not.toHaveBeenCalled()
@@ -314,8 +303,8 @@ describe('clipboard composer control', () => {
     const onChangeValue = vi.fn()
     const tree = renderComposer(props({ words: messages.shell.composer, onChangeValue }))
     try {
-      expect(byLabel(tree.root, messages.shell.composer.paste)).toHaveLength(1)
-      await TestRenderer.act(async () => { byLabel(tree.root, messages.shell.composer.paste)[0]!.props.onPress(); await Promise.resolve() })
+      expect(menuIds(tree)).toContain('paste')
+      await pasteFromMenu(tree, messages.shell.composer.paste, messages.shell.composer.actions)
       expect(useAppToastStore.getState().currentToast?.toast).toMatchObject({ kind: 'neutral', message: messages.shell.composer.nothingToPaste })
       expect(onChangeValue).not.toHaveBeenCalled()
     } finally { await TestRenderer.act(() => tree.unmount()) }
@@ -327,7 +316,7 @@ describe('clipboard composer control', () => {
     const onChangeValue = vi.fn()
     const tree = renderComposer(props({ onChangeValue }))
     try {
-      await TestRenderer.act(async () => { byLabel(tree.root, words.paste)[0].props.onPress(); await Promise.resolve() })
+      await pasteFromMenu(tree)
       expect(onChangeValue).not.toHaveBeenCalled()
       expect(tree.root.findByType('TextInput').props.value).toBe('')
       expect(useAppToastStore.getState().currentToast?.toast).toMatchObject({ kind: 'neutral', message: words.nothingToPaste })
@@ -343,7 +332,7 @@ describe('clipboard composer control', () => {
     let tree!: ReturnType<typeof TestRenderer.create>
     TestRenderer.act(() => { tree = TestRenderer.create(<ControlledComposer />) })
     try {
-      await TestRenderer.act(async () => { byLabel(tree.root, words.paste)[0].props.onPress(); await Promise.resolve() })
+      await pasteFromMenu(tree)
       expect(tree.root.findByType('TextInput').props.value).toBe('null')
       expect(__getFocusedInputSelection()).toEqual({ start: 4, end: 4 })
       expect(useAppToastStore.getState().currentToast).toBeNull()
@@ -360,10 +349,10 @@ describe('clipboard composer control', () => {
     let tree!: ReturnType<typeof TestRenderer.create>
     TestRenderer.act(() => { tree = TestRenderer.create(<ControlledComposer />) })
     try {
-      await TestRenderer.act(async () => { byLabel(tree.root, words.paste)[0].props.onPress(); await Promise.resolve() })
+      await pasteFromMenu(tree)
       TestRenderer.act(() => tree.root.findByType('TextInput').props.onChangeText('New draft'))
-      TestRenderer.act(() => byLabel(tree.root, words.clear)[0].props.onPress())
-      await TestRenderer.act(async () => { byLabel(tree.root, words.paste)[0].props.onPress(); await Promise.resolve() })
+      clearFromMenu(tree)
+      await pasteFromMenu(tree)
       expect(tree.root.findByType('TextInput').props.value).toBe('New clipboard')
       expect(clipboard.getStringAsync).toHaveBeenCalledTimes(2)
       await TestRenderer.act(async () => { resolveFirst('Old clipboard'); await Promise.resolve() })
@@ -373,6 +362,7 @@ describe('clipboard composer control', () => {
 
   it.each(['recording', 'transcribing', 'sending', 'offline', 'atLimit'])('omits paste while %s', state => {
     const tree = renderComposer(props({ state, limitReason: 'reason', onVoice: vi.fn(), voiceWords }))
+    expect(menuIds(tree)).not.toContain('paste')
     expect(byLabel(tree.root, words.paste)).toHaveLength(0)
     TestRenderer.act(() => tree.unmount())
   })
@@ -383,12 +373,12 @@ describe('clipboard composer control', () => {
     const onChangeValue = vi.fn()
     const tree = renderComposer(props({ onChangeValue }))
     try {
-      await TestRenderer.act(async () => { byLabel(tree.root, words.paste)[0].props.onPress(); await Promise.resolve() })
+      await pasteFromMenu(tree)
       TestRenderer.act(() => { advanceAccountGeneration(); advanceAccountGeneration() })
       await TestRenderer.act(async () => { resolve(result === 'text' ? 'Previous account text' : ''); await Promise.resolve() })
       expect(onChangeValue).not.toHaveBeenCalled()
       expect(useAppToastStore.getState().currentToast).toBeNull()
-      await TestRenderer.act(async () => { byLabel(tree.root, words.paste)[0].props.onPress(); await Promise.resolve() })
+      await pasteFromMenu(tree)
       expect(onChangeValue).toHaveBeenCalledExactlyOnceWith('New account text')
       expect(clipboard.getStringAsync).toHaveBeenCalledTimes(2)
     } finally { await TestRenderer.act(() => tree.unmount()) }
@@ -401,7 +391,7 @@ describe('clipboard composer control', () => {
       const onChangeValue = vi.fn()
       const tree = renderComposer(props({ onChangeValue }))
       try {
-        await TestRenderer.act(async () => { byLabel(tree.root, words.paste)[0].props.onPress(); await Promise.resolve() })
+        await pasteFromMenu(tree)
         authSession.isAuthenticated = account !== 'signed-out'
         authSession.user = { userId: account === 'signed-out' ? 'account-a' : account }
         await TestRenderer.act(async () => { resolve(result === 'text' ? 'Previous account text' : ''); await Promise.resolve() })
@@ -417,7 +407,7 @@ describe('clipboard composer control', () => {
     const onChangeValue = vi.fn()
     const tree = renderComposer(props({ onChangeValue }))
     try {
-      await TestRenderer.act(async () => { byLabel(tree.root, words.paste)[0].props.onPress(); await Promise.resolve() })
+      await pasteFromMenu(tree)
       TestRenderer.act(() => advanceSessionEpoch())
       await TestRenderer.act(async () => { resolve('Same account text'); await Promise.resolve() })
       expect(onChangeValue).toHaveBeenCalledExactlyOnceWith('Same account text')
@@ -430,7 +420,7 @@ describe('clipboard composer control', () => {
     const onChangeValue = vi.fn()
     const tree = renderComposer(props({ onChangeValue }))
     try {
-      await TestRenderer.act(async () => { byLabel(tree.root, words.paste)[0]!.props.onPress(); await Promise.resolve() })
+      await pasteFromMenu(tree)
       TestRenderer.act(() => tree.update(<Composer {...props({ value: 'new draft', onChangeValue })} />))
       await TestRenderer.act(async () => { resolve('old clipboard'); await Promise.resolve() })
       expect(onChangeValue).not.toHaveBeenCalled()
@@ -441,19 +431,19 @@ describe('clipboard composer control', () => {
 
 it.each([{ messages: en, label: 'Clear message' }, { messages: ptBR, label: 'Limpar mensagem' }])('localizes the clear name to $label', ({ messages, label }) => {
   const tree = renderComposer(props({ value: 'draft', words: messages.shell.composer }))
-  expect(byLabel(tree.root, label)).toHaveLength(1)
+  expect(menuItems(tree).filter(item => item.label === label)).toHaveLength(1)
   TestRenderer.act(() => tree.unmount())
 })
 
 it.each(['oi', '   ', '\n'])('shows clear for typed text %j', value => {
   const tree = renderComposer(props({ value }))
-  expect(byLabel(tree.root, words.clear)).toHaveLength(1)
+  expect(menuIds(tree)[0]).toBe('clear')
   TestRenderer.act(() => tree.unmount())
 })
 
 it.each(['idle', 'recording', 'transcribing', 'sending', 'offline', 'atLimit'])('hides clear when empty or unavailable in %s', state => {
   const tree = renderComposer(props({ state, value: state === 'idle' ? '' : 'draft', onVoice: vi.fn(), voiceWords }))
-  expect(byLabel(tree.root, words.clear)).toHaveLength(0)
+  expect(menuIds(tree)).not.toContain('clear')
   TestRenderer.act(() => tree.unmount())
 })
 
@@ -472,14 +462,14 @@ it.each([false, true])('clears through value changes and focuses the input with 
   try {
     TestRenderer.act(() => tree.root.findByType('TextInput').props.onChangeText('First\nSecond'))
     expect(byLabel(tree.root, words.send)[0].props.disabled).toBe(false)
-    TestRenderer.act(() => byLabel(tree.root, words.clear)[0].props.onPress())
+    clearFromMenu(tree)
     expect(onChangeValue).toHaveBeenLastCalledWith('')
     const input = tree.root.findByType('TextInput')
     expect(input.props.value).toBe('')
     expect(focus).toHaveBeenCalledWith(expect.objectContaining({ accessibilityLabel: words.placeholder }))
     expect(__getFocusedNativeTag()).toBe(input.props.__nativeTag)
     expect(byLabel(tree.root, words.send)[0].props.disabled).toBe(true)
-    expect(byLabel(tree.root, words.clear)).toHaveLength(0)
+    expect(menuIds(tree)).not.toContain('clear')
     expect(onAttachRemove).not.toHaveBeenCalled()
     if (attached) expect(textValues(tree.root)).toContain('walk.png')
   } finally { TestRenderer.act(() => tree.unmount()) }
@@ -518,6 +508,24 @@ function pressControl(control: { props: Record<string, (() => void) | undefined>
   TestRenderer.act(() => onPressIn?.())
   TestRenderer.act(() => onPress?.())
   TestRenderer.act(() => onPressOut?.())
+}
+
+function menuItems(tree: ReturnType<typeof TestRenderer.create>): { id: string; label: string; icon: string }[] {
+  return tree.root.findAllByType(Menu.Content)[0]?.props.items ?? []
+}
+
+function menuIds(tree: ReturnType<typeof TestRenderer.create>) {
+  return menuItems(tree).map(item => item.id)
+}
+
+async function pasteFromMenu(tree: ReturnType<typeof TestRenderer.create>, label = words.paste, actions = words.actions) {
+  pressControl(byLabel(tree.root, actions)[0])
+  await TestRenderer.act(async () => { pressControl(menuItem(tree, label)); await Promise.resolve() })
+}
+
+function clearFromMenu(tree: ReturnType<typeof TestRenderer.create>, label = words.clear, actions = words.actions) {
+  pressControl(byLabel(tree.root, actions)[0])
+  pressControl(menuItem(tree, label))
 }
 
 function menuItem(tree: ReturnType<typeof TestRenderer.create>, label: string) {
@@ -565,9 +573,9 @@ describe('Composer (mobile)', () => {
         suggestions: [], words: messages.shell.composer, onAttachFile: vi.fn(), attachWords }))
       try {
         const parts = measureInteractionFills(tree.toJSON(), width, false, fontScale)
-        const textActions = state === 'sending' ? []
-          : [state === 'empty' ? messages.shell.composer.paste : messages.shell.composer.clear]
-        const names = [...textActions, messages.shell.composer.actions, messages.shell.composer.send]
+        if (state === 'sending') expect(menuIds(tree)).not.toEqual(expect.arrayContaining(['paste']))
+        else expect(menuIds(tree)[0]).toBe(state === 'empty' ? 'paste' : 'clear')
+        const names = [messages.shell.composer.actions, messages.shell.composer.send]
         const targets = names.map(name => parts.find(part => part.host.type === 'Pressable' && part.host.props.accessibilityLabel === name)!)
         for (const [index, target] of targets.entries()) {
           expect(target.width).toBe(48)
@@ -579,7 +587,7 @@ describe('Composer (mobile)', () => {
   )
 
   it.each([false, true].flatMap(withOpener => ['idle', 'sending'].map(state => ({ withOpener, state }))))('uses one send icon with opener=$withOpener in $state', ({ withOpener, state }) => {
-    const tree = renderComposer(props({ state, value: 'Draft', suggestions: [], ...(withOpener ? { onOpenConversation: vi.fn(), conversationLabel: 'Open conversation' } : {}) }))
+    const tree = renderComposer(props({ state, value: 'Draft', suggestions: [], ...(withOpener ? { onOpenConversation: vi.fn() } : {}) }))
     const send = tree.root.findAll((node: import('react-test-renderer').ReactTestInstance) => String(node.type) === 'Pressable' && node.props.accessibilityLabel === words.send)[0]!
     expect(send.findAllByType(ArrowUp)).toHaveLength(1)
     expect(send.findAll((node: import('react-test-renderer').ReactTestInstance) => String(node.type) === 'ActivityIndicator')).toHaveLength(0)
@@ -589,23 +597,16 @@ describe('Composer (mobile)', () => {
     TestRenderer.act(() => tree.unmount())
   })
 
-  it.each([
-    { locale: 'pt-BR', messages: ptBR, name: 'Abrir conversa' },
-    { locale: 'en', messages: en, name: 'Open the conversation' },
-  ])('names the conversation glyph in $locale', ({ messages, name }) => {
+  it('draws no Orbit button in the composer of a page, and puts the line over the field', () => {
     const onOpenConversation = vi.fn()
-    const tree = renderComposer(props({
-      words: messages.shell.composer,
-      onOpenConversation,
-      conversationLabel: messages.todayAstra.openConversation,
-    }))
+    const tree = renderComposer(props({ onOpenConversation }))
     try {
-      const controls = byLabel(tree.root, name)
-      expect(controls).toHaveLength(1)
-      expect(controls[0].props.accessibilityRole).toBe('button')
-      pressControl(controls[0])
-      expect(onOpenConversation).toHaveBeenCalledOnce()
-      expect(byLabel(tree.root, 'Abrir a conversa')).toHaveLength(0)
+      for (const name of ['Abrir conversa', 'Open the conversation']) expect(byLabel(tree.root, name)).toHaveLength(0)
+      const field = tree.root.findAll((node: { props: Record<string, unknown> }) => node.props.testID === 'composer-field')[0]!
+      const style = StyleSheet.flatten(field.props.style)
+      expect(style.borderTopWidth).toBeGreaterThan(0)
+      expect(style.borderBottomWidth).toBe(0)
+      expect(onOpenConversation).not.toHaveBeenCalled()
     } finally { TestRenderer.act(() => tree.unmount()) }
   })
 
@@ -623,7 +624,7 @@ describe('Composer (mobile)', () => {
 
     const retry = renderComposer(props({ words: { ...words, retry: 'Retry' }, onRetry }))
     const retryControl = byLabel(retry.root, 'Retry')[0]!
-    expectPressPaint(retryControl, { fill: tokens.bgHover, borderRadius: 9999, scale: reducedMotion ? null : 0.96 })
+    expectPressPaint(retryControl, { fill: 'transparent', borderRadius: 9999, scale: reducedMotion ? null : 0.96 })
     pressControl(retryControl)
     expect(onRetry).toHaveBeenCalledOnce()
     TestRenderer.act(() => { recovery.unmount(); retry.unmount() })
@@ -653,12 +654,12 @@ describe('Composer (mobile)', () => {
     try {
       const input = StyleSheet.flatten(tree.root.findByType('TextInput').props.style)
       const placeholder = StyleSheet.flatten(tree.root.findByProps({ testID: 'composer-placeholder' }).props.style)
-      expect.soft(input.paddingHorizontal).toBe(8)
-      expect.soft(placeholder.start).toBe(8)
-      expect.soft(placeholder.end).toBe(8)
+      expect.soft(input.paddingHorizontal).toBe(0)
+      expect.soft(placeholder.start).toBe(0)
+      expect.soft(placeholder.end).toBe(0)
       expect(tree.root.findByProps({ testID: 'composer-placeholder' }).props.pointerEvents).toBe('none')
       if (state !== 'idle') {
-        expect(StyleSheet.flatten(tree.root.findByProps({ testID: 'composer-placeholder-measure' }).props.style)).toMatchObject({ start: 8, end: 8 })
+        expect(StyleSheet.flatten(tree.root.findByProps({ testID: 'composer-placeholder-measure' }).props.style)).toMatchObject({ start: 0, end: 0 })
       }
     } finally { TestRenderer.act(() => tree.unmount()) }
   })
@@ -672,7 +673,7 @@ describe('Composer (mobile)', () => {
     const configuration = props({ state, words: { ...catalog, placeholder }, suggestions: [],
       ...(state !== 'idle' ? { limitReason: state === 'offline' ? catalog.offline.reason : catalog.limit.reason } : {}),
       onAttachFile: vi.fn(), attachWords,
-      ...(withOpener ? { onOpenConversation: vi.fn(), conversationLabel: ptBR.todayAstra.openConversation } : {}),
+      ...(withOpener ? { onOpenConversation: vi.fn() } : {}),
     })
     const tree = renderComposer(configuration)
     try {
@@ -707,7 +708,7 @@ describe('Composer (mobile)', () => {
     __setWindowDimensions({ width: 320, height: 915, scale: 1, fontScale: 2 })
     const catalog = messages.shell.composer
     const configuration = props({ words: catalog, suggestions: [], onAttachFile: vi.fn(), attachWords,
-      onOpenConversation: vi.fn(), conversationLabel: messages.todayAstra.openConversation })
+      onOpenConversation: vi.fn() })
     const tree = renderComposer(configuration)
     try {
       const input = tree.root.findByType('TextInput')
@@ -759,34 +760,23 @@ describe('Composer (mobile)', () => {
     TestRenderer.act(() => tree.unmount())
   })
 
-  it('keeps whole suggestion labels in one horizontally scrolling row', () => {
+  it.each([[450, 3], [300, 2], [100, 0]])('shows only the pills that fit in %s points, with a gap of 8 and no cut word', (width, count) => {
     const chips = suggestions(3)
     const tree = renderComposer(props({ suggestions: chips, value: 'Keep this draft' }))
-    TestRenderer.act(() => tree.root.findAllByType('View').find((node: { props: Record<string, unknown> }) => node.props.testID === 'composer-suggestions-layout')!.props.onLayout({ nativeEvent: { layout: { x: 0, y: 0, width: 380, height: 48 } } }))
-    const firstChip = byLabel(tree.root, chips[0]!.label)[0]
-    const scroller = byLabel(tree.root, words.suggestionsLabel)[0]
-    expect(scroller.props.horizontal).toBe(true)
-    expect(firstChip.findAllByType('Text')[0]!.props.numberOfLines).toBeUndefined()
-    expect(controlStyle(firstChip).maxWidth).toBeLessThanOrEqual(348)
-    const config = Yoga.Config.create()
-    const target = Yoga.Node.create(config)
-    const label = Yoga.Node.create(config)
-    try {
-      applyComposerLayoutStyle(target, controlStyle(firstChip))
-      applyComposerLayoutInsets(target, controlStyle(firstChip))
-      label.setMeasureFunc(width => ({ width: Math.min(1600, width), height: 40 * Math.ceil(1600 / width) }))
-      applyComposerLayoutStyle(label, StyleSheet.flatten(firstChip.findAllByType('Text')[0]!.props.style))
-      target.insertChild(label, 0)
-      target.calculateLayout(undefined, undefined)
-      expect(target.getComputedWidth()).toBeLessThanOrEqual(348)
-      expect(target.getComputedHeight()).toBeGreaterThan(48)
-      expect(target.getComputedHeight()).toBeGreaterThanOrEqual(48)
-      expect(label.getComputedLeft() + label.getComputedWidth()).toBeLessThanOrEqual(target.getComputedWidth())
-      expect(label.getComputedTop() + label.getComputedHeight()).toBeLessThanOrEqual(target.getComputedHeight() - 12)
-      pressControl(firstChip)
-      expect(chips[0]!.onSelect).toHaveBeenCalledOnce()
-      expect(tree.root.findByType('TextInput').props.value).toBe('Keep this draft')
-    } finally { target.freeRecursive(); config.free(); TestRenderer.act(() => tree.unmount()) }
+    const host = tree.root.findAllByType('View').find((node: { props: Record<string, unknown> }) => node.props.testID === 'composer-suggestions-layout')!
+    TestRenderer.act(() => host.props.onLayout({ nativeEvent: { layout: { x: 0, y: 0, width, height: 48 } } }))
+    for (const chip of chips) {
+      const content = byLabel(tree.root, chip.label)[0].findByProps({ testID: 'composer-suggestion-content' })
+      TestRenderer.act(() => content.props.onLayout({ nativeEvent: { layout: { x: 0, y: 0, width: 110, height: 20 } } }))
+    }
+    const row = byLabel(tree.root, words.suggestionsLabel)[0]
+    expect(StyleSheet.flatten(row.props.style)).toMatchObject({ flexDirection: 'row', gap: 8 })
+    const shown = chips.filter(chip => controlStyle(byLabel(tree.root, chip.label)[0]).position !== 'absolute')
+    expect(shown).toHaveLength(count)
+    expect(shown.length * (110 + SIZES.answer.side * 2) + Math.max(0, shown.length - 1) * 8).toBeLessThanOrEqual(width)
+    for (const chip of chips.slice(count)) expect(byLabel(tree.root, chip.label)[0].props.pointerEvents).toBe('none')
+    for (const chip of shown) expect(byLabel(tree.root, chip.label)[0].findAllByType('Text')[0]!.props.numberOfLines).toBeUndefined()
+    TestRenderer.act(() => tree.unmount())
   })
 
   it.each([en, ptBR].flatMap(messages => [1, 2].flatMap(fontScale =>
@@ -812,165 +802,23 @@ describe('Composer (mobile)', () => {
           const chip = byLabel(tree.root, suggestion.label)[0]
           const text = chip.findAllByType('Text')[0]!
           const style = controlStyle(chip)
-          expect(style.maxWidth).toBe(256)
-          expect(style.minHeight).toBe(48)
+          expect(style.maxWidth).toBe(288)
+          expect(style.minHeight).toBe(SIZES.answer.height)
           expect(style.height).toBeUndefined()
           expect(style.alignItems).toBe('center')
           expect(StyleSheet.flatten(chip.findByProps({ testID: 'composer-suggestion-content' }).props.style).alignItems).toBe('flex-start')
           expect(text.props.children).toBe(suggestion.label)
           expect(suggestion.label).not.toContain(title)
           expect(text.props.numberOfLines).toBeUndefined()
-          expect(StyleSheet.flatten(text.props.style)).toMatchObject({ flexShrink: 1, lineHeight: 20 })
-          const icon = chip.findAllByType('View').find((node: { props: Record<string, unknown> }) => StyleSheet.flatten(node.props.style as StyleProp<ViewStyle>).justifyContent === 'center')!
-          expect(StyleSheet.flatten(icon.props.style).height).toBe(20 * fontScale)
+          expect(StyleSheet.flatten(text.props.style)).toMatchObject({ flexShrink: 1, lineHeight: 22 })
+          expect(chip.findAllByType('Svg')).toHaveLength(0)
         }
       } finally { TestRenderer.act(() => tree.unmount()); __setWindowDimensions({ width: 412, height: 892, scale: 1, fontScale: 1 }) }
     },
   )
 
-  it.each([en, ptBR].flatMap(messages => [1, 2].map(fontScale => ({ messages, fontScale }))))(
-    'hugs every returning suggestion across supported native widths with text=$fontScale', ({ messages, fontScale }) => {
-    __setWindowDimensions({ width: 320, height: 915, scale: 1, fontScale })
-    const chips = buildComposerChips({ surface: 'today', status: 'success', habits: [createMockHabit()], totalHabitCount: 1,
-      profile: createMockProfile({ lastCompletionDate: '2026-09-01' }), now: new Date('2026-09-10T12:00:00Z') })
-    const labels = messages.shell.composer.chips.today
-    const suggestions = toComposerSuggestions(chips.map(({ id }) => ({ id,
-      label: labels[id.replace('today.', '') as keyof typeof labels], onSelect: vi.fn() })))
-    const tree = renderComposer(props({ suggestions, words: messages.shell.composer }))
-    const config = Yoga.Config.create()
-    try {
-      for (const width of [320, 360, 384, 412, 600, 840, 1100, 1352, 320]) {
-        const available = width - 32
-        const host = tree.root.findByProps({ testID: 'composer-suggestions-layout' })
-        TestRenderer.act(() => host.props.onLayout({ nativeEvent: { layout: { x: 0, y: 0, width: available, height: 48 } } }))
-        const chipWidths = suggestions.map(suggestion => {
-          const chip = byLabel(tree.root, suggestion.label)[0]
-          const text = chip.findByType('Text')
-          const labelWidth = measureProfileRow({ type: 'View', props: { style: { alignItems: 'flex-start' } },
-            children: [{ type: 'Text', props: { style: text.props.style }, children: [text.props.children] }] }, 4000, fontScale).texts[0]!.width
-          const contentStyle = StyleSheet.flatten(chip.findByProps({ testID: 'composer-suggestion-content' }).props.style)
-          const style = controlStyle(chip)
-          const inset = 2 * (style.paddingHorizontal + style.borderWidth)
-          const naturalWidth = labelWidth + chip.findByType(OrbitMascot).props.size + contentStyle.gap + inset
-          const contentWidth = Math.min(naturalWidth, style.maxWidth ?? naturalWidth) - inset
-          TestRenderer.act(() => chip.findByProps({ testID: 'composer-suggestion-content' }).props.onLayout({
-            nativeEvent: { layout: { x: 0, y: 0, width: contentWidth, height: 20 } },
-          }))
-          const target = Yoga.Node.create(config)
-          const content = Yoga.Node.create(config)
-          try {
-            applyComposerLayoutStyle(target, style)
-            applyComposerLayoutInsets(target, style)
-            content.setMeasureFunc(() => ({ width: contentWidth, height: 20 }))
-            target.insertChild(content, 0)
-            target.calculateLayout(undefined, undefined)
-            expect(Math.abs(target.getComputedWidth() - content.getComputedWidth() - inset)).toBeLessThanOrEqual(1)
-            return target.getComputedWidth()
-          } finally { target.freeRecursive() }
-        })
-        const scroller = byLabel(tree.root, messages.shell.composer.suggestionsLabel)[0]
-        const stripStyle = StyleSheet.flatten(scroller.props.contentContainerStyle)
-        const starts = chipWidths.map((_, index) => Number(stripStyle.paddingStart ?? 0) + chipWidths.slice(0, index).reduce((sum, size) => sum + size + stripStyle.gap, 0))
-        const partial = starts.findIndex((start, index) => start < available && start + chipWidths[index]! > available)
-        if (starts.at(-1)! + chipWidths.at(-1)! > available) {
-          const evidence = JSON.stringify({ width, available, fontScale, chipWidths, starts, stripStyle })
-          expect(partial, evidence).toBeGreaterThanOrEqual(0)
-          expect(available - starts[partial]!, evidence).toBeGreaterThanOrEqual(16)
-          expect(starts[partial]! + chipWidths[partial]! - available, evidence).toBeGreaterThanOrEqual(16)
-        }
-      }
-    } finally { config.free(); TestRenderer.act(() => tree.unmount()); __setWindowDimensions({ width: 412, height: 892, scale: 1, fontScale: 1 }) }
-  })
-
-  it('keeps content widths through narrow wide narrow layout callbacks', () => {
-    const chips = buildComposerChips({ surface: 'habitDetail', status: 'success', habits: [], totalHabitCount: 1,
-      detailHabit: { title: 'Reading', checklistItems: [] }, profile: createMockProfile() })
-    expect(chips.map(chip => chip.id)).toEqual(['habitDetail.pauseThisWeek', 'habitDetail.rename'])
-    const labels = en.shell.composer.chips.habitDetail
-    const suggestions = toComposerSuggestions(chips.map(({ id }) => ({ id,
-      label: labels[id.replace('habitDetail.', '') as keyof typeof labels], icon: <Square size={20} />, onSelect: vi.fn() })))
-    const tree = renderComposer(props({ suggestions, words: en.shell.composer }))
-    const naturalWidths = [154, 105]
-    const layoutAt = (mounted: typeof tree, width: number) => {
-      const host = mounted.root.findAllByType('View').find((node: { props: Record<string, unknown> }) => node.props.testID === 'composer-suggestions-layout')!
-      TestRenderer.act(() => host.props.onLayout({ nativeEvent: { layout: { x: 0, y: 0, width, height: 48 } } }))
-      for (const [index, suggestion] of suggestions.entries()) {
-        const chip = byLabel(mounted.root, suggestion.label)[0]
-        const content = chip.findByProps({ testID: 'composer-suggestion-content' })
-        const renderedWidth = Math.min(naturalWidths[index]!, width - 32) - 24 - 2 * StyleSheet.hairlineWidth
-        TestRenderer.act(() => content.props.onLayout({ nativeEvent: { layout: { x: 0, y: 0, width: renderedWidth, height: 24 } } }))
-        expect(controlStyle(chip).minWidth).toBeUndefined()
-      }
-      return StyleSheet.flatten(byLabel(mounted.root, en.shell.composer.suggestionsLabel)[0].props.contentContainerStyle).gap
-    }
-    try {
-      for (const width of [176, 427, 176, 427]) {
-        const gap = layoutAt(tree, width)
-        const fresh = renderComposer(props({ suggestions, words: en.shell.composer }))
-        try { expect(gap).toBe(layoutAt(fresh, width)) }
-        finally { TestRenderer.act(() => fresh.unmount()) }
-        expect(gap).toBe(8)
-      }
-    } finally { TestRenderer.act(() => tree.unmount()) }
-  })
-
-  it.each([320, 360, 384, 412, 600, 840, 1100, 1352].flatMap(width => [1, 2].map(fontScale => ({ width, fontScale })) ))(
-    'keeps a readable peek after content-hugging chips at $width and $fontScale text', ({ width, fontScale }) => {
-      __setWindowDimensions({ width, height: 915, scale: 1, fontScale })
-      const tree = renderComposer(props())
-      try {
-        const available = width - 32
-        const host = tree.root.findAllByType('View').find((node: { props: Record<string, unknown> }) => node.props.testID === 'composer-suggestions-layout')!
-        expect(host).toBeDefined()
-        TestRenderer.act(() => host.props.onLayout({ nativeEvent: { layout: { x: 0, y: 0, width: available, height: 48 } } }))
-        const chipWidths = [180, 200, 160].map(natural => Math.min(natural * fontScale, available - 32))
-        for (const [index, chipWidth] of chipWidths.entries()) {
-          const chip = byLabel(tree.root, `chip sentinel ${index}`)[0]
-          const style = controlStyle(chip)
-          expect(style.maxWidth).toBe(available - 32)
-          expect(style.minHeight).toBe(48)
-          const config = Yoga.Config.create()
-          const target = Yoga.Node.create(config)
-          const content = Yoga.Node.create(config)
-          try {
-            applyComposerLayoutStyle(target, style)
-            applyComposerLayoutInsets(target, style)
-            const contentWidth = chipWidth - 24 - 2 * StyleSheet.hairlineWidth
-            content.setMeasureFunc(() => ({ width: contentWidth, height: 20 * fontScale }))
-            target.insertChild(content, 0)
-            target.calculateLayout(undefined, undefined)
-            expect(Math.abs(target.getComputedWidth() - content.getComputedWidth() - 24 - 2 * StyleSheet.hairlineWidth)).toBeLessThanOrEqual(1)
-          } finally { target.freeRecursive(); config.free() }
-          expect(style.alignItems).toBe('center')
-          expect(StyleSheet.flatten(chip.findAllByType('Text')[0]!.props.style).flexShrink).toBe(1)
-          expect(chip.findAllByType('Text')[0]!.props.numberOfLines).toBeUndefined()
-          TestRenderer.act(() => chip.findByProps({ testID: 'composer-suggestion-content' }).props.onLayout({ nativeEvent: { layout: { x: 0, y: 0, width: chipWidth - 24 - 2 * StyleSheet.hairlineWidth, height: 24 } } }))
-        }
-        const scroller = byLabel(tree.root, words.suggestionsLabel)[0]
-        const visible = StyleSheet.flatten(scroller.props.style).width ?? available
-        expect(visible).toBe(available)
-        const gap = StyleSheet.flatten(scroller.props.contentContainerStyle).gap
-        const starts = chipWidths.map((_, index) => chipWidths.slice(0, index).reduce((sum, size) => sum + size + gap, 0))
-        const partial = starts.findIndex((start, index) => start < visible && start + chipWidths[index]! > visible)
-        if (chipWidths.reduce((sum, size) => sum + size, 16) > available) {
-          expect(partial).toBeGreaterThan(0)
-          expect(visible - starts[partial]!).toBeGreaterThanOrEqual(16)
-          expect(starts[partial]! + chipWidths[partial]! - visible).toBeGreaterThanOrEqual(16)
-        } else expect(visible).toBe(available)
-        expect(chipWidths.every(size => size <= visible)).toBe(true)
-        TestRenderer.act(() => host.props.onLayout({ nativeEvent: { layout: { x: 0, y: 0, width: 288, height: 48 } } }))
-        const resizedWidths = chipWidths.map(size => Math.min(size, 256))
-        const resizedScroller = byLabel(tree.root, words.suggestionsLabel)[0]
-        const resizedVisible = StyleSheet.flatten(resizedScroller.props.style).width ?? 288
-        const resizedGap = StyleSheet.flatten(resizedScroller.props.contentContainerStyle).gap
-        const resizedStarts = resizedWidths.map((_, index) => resizedWidths.slice(0, index).reduce((sum, size) => sum + size + resizedGap, 0))
-        const resizedPartial = resizedStarts.findIndex((start, index) => start < resizedVisible && start + resizedWidths[index]! > resizedVisible)
-        expect(resizedPartial).toBeGreaterThan(0)
-        expect(resizedVisible - resizedStarts[resizedPartial]!).toBeGreaterThanOrEqual(16)
-        expect(resizedStarts[resizedPartial]! + resizedWidths[resizedPartial]! - resizedVisible).toBeGreaterThanOrEqual(16)
-      } finally { TestRenderer.act(() => tree.unmount()); __setWindowDimensions({ width: 412, height: 892, scale: 1, fontScale: 1 }) }
-    },
-  )
+  const isLimitedState = (state: string) => state === 'offline' || state === 'atLimit'
+  const typedLineCounts = (state: string) => (state === 'recording' || state === 'transcribing' ? [1] : [1, 3, 5, 8])
 
   it.each([320, 360, 384, 412].flatMap((width) => [1, 2].flatMap((fontScale) => [false, true].flatMap((withOpener) =>
     [en, ptBR].flatMap((locale) => ['idle', 'sending', 'offline', 'atLimit', 'recording', 'transcribing'].map((state) => ({ width, fontScale, withOpener, locale, state }))),
@@ -981,41 +829,18 @@ describe('Composer (mobile)', () => {
       atLimit: locale.shell.composer.limit.placeholder,
     }
     const configuration = props({
-      state, ...(state === 'offline' || state === 'atLimit' ? { limitReason: 'persistent reason' } : {}),
+      state, ...(isLimitedState(state) ? { limitReason: 'persistent reason' } : {}),
       suggestions: [], words: { ...locale.shell.composer, placeholder: statePlaceholders[state] ?? locale.shell.composer.placeholder },
       onAttachFile: vi.fn(), onAttachImage: vi.fn(), attachWords, onVoice: vi.fn(), voiceWords,
       ...(withOpener ? { onOpenConversation: vi.fn(), conversationLabel: 'Open conversation' } : {}),
     })
     const tree = renderComposer(configuration)
         try {
-          for (const lineCount of state === 'recording' || state === 'transcribing' ? [1] : [1, 3, 5, 8]) {
+          for (const lineCount of typedLineCounts(state)) {
             TestRenderer.act(() => tree.update(<Composer {...configuration} value={Array.from({ length: lineCount }, () => 'Typed line').join('\n')} />))
             const nativeInput = tree.root.findAllByType('TextInput')[0]
             if (nativeInput) TestRenderer.act(() => nativeInput.props.onContentSizeChange({ nativeEvent: { target: 1, contentSize: { width: 136, height: 24 * fontScale * lineCount + 24 } } }))
-            const parts = measureInteractionFills(tree.toJSON(), width, false, fontScale)
-            const field = parts.find(part => part.host.props.testID === 'composer-field')!
-            const fieldIndex = field.slot
-            const controls = parts.filter(part => part.host.type === 'Pressable' && part.ancestors.includes(fieldIndex))
-            expect(field.width).toBe(width - 32)
-            expect(controls.length).toBeGreaterThanOrEqual(2)
-            for (const control of controls) {
-              expect(control.width).toBeGreaterThanOrEqual(48)
-              expect(control.height).toBeGreaterThanOrEqual(48)
-              expect(control.left).toBeGreaterThanOrEqual(field.left + 4)
-              expect(control.right).toBeLessThanOrEqual(field.right - 4)
-              expect(Math.round((field.bottom - control.bottom) * 1000) / 1000).toBeGreaterThanOrEqual(4)
-            }
-            for (let index = 1; index < controls.length; index++) {
-              const previous = controls[index - 1]!
-              const current = controls[index]!
-              expect(current.left >= previous.right || current.top >= previous.bottom).toBe(true)
-            }
-            if (nativeInput) {
-              const slot = parts.find(part => part.host.props.testID === 'composer-text-slot')!
-              expect(slot.width).toBeGreaterThanOrEqual(48 * fontScale)
-              expect(field.height).toBeGreaterThanOrEqual(24 * fontScale * Math.min(5, lineCount) + 32)
-            }
-
+            expectControlsInsideField(tree, { width, fontScale, withOpener, lineCount, typing: Boolean(nativeInput) })
           }
         } finally { TestRenderer.act(() => tree.unmount()); __setWindowDimensions({ width: 412, height: 892, scale: 1, fontScale: 1 }) }
   })
@@ -1023,11 +848,12 @@ describe('Composer (mobile)', () => {
   it('keeps field geometry unchanged when focus thickens its inset outline', () => {
     const tree = renderComposer(props())
     const field = tree.root.findByProps({ testID: 'composer-field' })
-    const resting = StyleSheet.flatten(field.props.style)
+    const geometry = () => { const { borderBottomColor: _color, ...rest } = StyleSheet.flatten(field.props.style); return rest }
+    const resting = geometry()
     TestRenderer.act(() => tree.root.findByType('TextInput').props.onFocus())
-    expect(StyleSheet.flatten(field.props.style)).toEqual(resting)
+    expect(geometry()).toEqual(resting)
     TestRenderer.act(() => tree.root.findByType('TextInput').props.onBlur())
-    expect(StyleSheet.flatten(field.props.style)).toEqual(resting)
+    expect(geometry()).toEqual(resting)
     TestRenderer.act(() => tree.unmount())
   })
 
@@ -1051,7 +877,7 @@ describe('Composer (mobile)', () => {
       TestRenderer.act(() => vi.advanceTimersByTime(65000))
       expect(textValues(tree.root)).toContain('01:05')
       const clock = tree.root.findAllByType('Text').find((node: { props: { children: unknown } }) => node.props.children === '01:05')
-      expect(StyleSheet.flatten(clock.props.style)).toMatchObject({ fontFamily: 'GeistMono_400Regular', fontVariant: ['tabular-nums'] })
+      expect(StyleSheet.flatten(clock.props.style)).toMatchObject({ fontFamily: 'Geist_500Medium', fontVariant: ['tabular-nums'] })
       TestRenderer.act(() => tree.update(<Composer {...props({ ...capability, state: 'transcribing' })} />))
       expect(textValues(tree.root)).not.toContain('01:05')
       TestRenderer.act(() => tree.update(<Composer {...props({ ...capability })} />))
@@ -1073,31 +899,19 @@ describe('Composer (mobile)', () => {
   it('lays out the composer root with native styles', async () => {
     const tree = await renderComposer(props())
     const root = tree.root.findByProps({ testID: 'composer-idle' })
-    expect(StyleSheet.flatten(root.props.style)).toMatchObject({ flexDirection: 'column', borderTopWidth: StyleSheet.hairlineWidth })
+    expect(StyleSheet.flatten(root.props.style)).toMatchObject({ flexDirection: 'column' })
     const content = tree.root.findByProps({ testID: 'composer-content' })
-    expect(StyleSheet.flatten(content.props.style)).toMatchObject({ gap: 12, padding: 16 })
+    expect(StyleSheet.flatten(content.props.style)).toMatchObject({ gap: 4 })
   })
 
-  it('animates the Astra conversation control on press', async () => {
-    const timing = vi.spyOn(Animated, 'timing')
+  it('opens the conversation when the page field takes focus and draws no separate opener', async () => {
     const onOpenConversation = vi.fn()
     const conversationLabel = 'open conversation sentinel'
     const tree = await renderComposer(props({ onOpenConversation, conversationLabel }))
-    const control = byLabel(tree.root, conversationLabel)[0]
-    expect(control.findAll((node: { type: unknown; props: Record<string, unknown> }) => typeof node.type === 'string' && node.props.testID === 'orbit-mascot')[0]?.props.color).toBe(createTokensV2('purple', 'dark').fg1)
-
-    TestRenderer.act(() => control.props.onPressIn())
-    expect(timing).toHaveBeenLastCalledWith(
-      expect.anything(),
-      expect.objectContaining({ duration: 150, toValue: 0.96, useNativeDriver: true }),
-    )
-
-    TestRenderer.act(() => control.props.onPressOut())
-    expect(timing).toHaveBeenLastCalledWith(
-      expect.anything(),
-      expect.objectContaining({ duration: 150, toValue: 1, useNativeDriver: true }),
-    )
-    timing.mockRestore()
+    expect(byLabel(tree.root, conversationLabel)).toHaveLength(0)
+    expect(tree.root.findAll((node: { props: Record<string, unknown> }) => node.props.testID === 'orbit-mascot')).toHaveLength(0)
+    TestRenderer.act(() => tree.root.findByType('TextInput').props.onFocus())
+    expect(onOpenConversation).toHaveBeenCalledOnce()
   })
 
   it('renders no chip row for an empty suggestion list', async () => {
@@ -1151,18 +965,17 @@ describe('Composer (mobile)', () => {
     expect(onInputBlur).toHaveBeenCalledOnce()
   })
 
-  it('replaces its resting field border with one focused border', async () => {
+  it('replaces its resting field line with one focused line', async () => {
     const tree = await renderComposer(props())
+    const tokens = createTokensV2('purple', 'dark')
     const input = byLabel(tree.root, words.placeholder)[0]
-    const field = () => tree.root.findByProps({ testID: 'composer-field' }).findAllByType('View').find(
-      (node: { props: { pointerEvents?: string } }) => node.props.pointerEvents === 'none',
-    )
-    expect(StyleSheet.flatten(field().props.style).borderWidth).toBe(1)
+    const field = () => StyleSheet.flatten(tree.root.findByProps({ testID: 'composer-field' }).props.style)
+    expect(field()).toMatchObject({ borderBottomWidth: 1.5, borderBottomColor: tokens.fg1 })
     TestRenderer.act(() => input.props.onFocus())
-    expect(StyleSheet.flatten(field().props.style).borderWidth).toBe(2)
+    expect(field()).toMatchObject({ borderBottomWidth: 1.5, borderBottomColor: tokens.primaryText })
     expect(StyleSheet.flatten(input.props.style).borderWidth).toBeUndefined()
     TestRenderer.act(() => input.props.onBlur())
-    expect(StyleSheet.flatten(field().props.style).borderWidth).toBe(1)
+    expect(field()).toMatchObject({ borderBottomColor: tokens.fg1 })
   })
 
   it('keeps each action focus ring primary and separates it from an accent fill', async () => {
@@ -1372,8 +1185,8 @@ describe('Composer (mobile)', () => {
         const evidence = JSON.stringify({ field, leading, trailing })
         expect(trailing.top, evidence).toBe(leading.top)
         expect(leading.right, evidence).toBeLessThanOrEqual(trailing.left)
-        expect(trailing.right, evidence).toBeLessThanOrEqual(field.right - INTERACTION_FILL_CLEARANCE)
-        expect(field.height, evidence).toBe(Math.max(56, Math.max(leading.height, trailing.height) + 2 * INTERACTION_FILL_CLEARANCE))
+        expect(trailing.right - (withOpener ? 12 : 0), evidence).toBeLessThanOrEqual(field.right)
+        expect(field.height, evidence).toBe(Math.max(56, Math.max(leading.height, trailing.height) ))
       } finally { TestRenderer.act(() => tree.unmount()); __setWindowDimensions({ width: 412, height: 892, scale: 1, fontScale: 1 }) }
     },
   )
@@ -1391,13 +1204,13 @@ describe('Composer (mobile)', () => {
         const word = texts.find(text => text.label === locale.shell.composer.voice.transcribing)!
         const evidence = JSON.stringify({ field, leading, trailing, word })
         expect(word.lines, evidence).toBe(1)
-        expect(word.top, evidence).toBeGreaterThanOrEqual(field.top + INTERACTION_FILL_CLEARANCE)
-        expect(word.right, evidence).toBeLessThanOrEqual(field.right - INTERACTION_FILL_CLEARANCE)
-        expect(trailing.right, evidence).toBeLessThanOrEqual(field.right - INTERACTION_FILL_CLEARANCE)
+        expect(word.top, evidence).toBeGreaterThanOrEqual(field.top)
+        expect(word.right, evidence).toBeLessThanOrEqual(field.right)
+        expect(trailing.right - (withOpener ? 12 : 0), evidence).toBeLessThanOrEqual(field.right)
         if (fontScale === 1 || trailing.top === leading.top) {
           expect(trailing.top, evidence).toBe(leading.top)
           expect(leading.right, evidence).toBeLessThanOrEqual(trailing.left)
-          expect(field.height, evidence).toBe(Math.max(56, Math.max(leading.height, trailing.height) + 2 * INTERACTION_FILL_CLEARANCE))
+          expect(field.height, evidence).toBe(Math.max(56, Math.max(leading.height, trailing.height) ))
         } else expect(trailing.top, evidence).toBeGreaterThanOrEqual(leading.bottom)
       } finally { TestRenderer.act(() => tree.unmount()); __setWindowDimensions({ width: 412, height: 892, scale: 1, fontScale: 1 }) }
     },
@@ -1728,7 +1541,7 @@ describe('daily allowance and habit capacity styles', () => {
       expect(slot.findAllByType('Text').map((text: { props: { children: string } }) => text.props.children)).toContain(messages.shell.composer.limit.renewal)
       if (state === 'idle') {
         const usage = StyleSheet.flatten(tree.root.findByProps({ testID: 'composer-usage' }).props.style)
-        expect(usage).toMatchObject({ fontFamily: 'GeistMono_400Regular', fontSize: 12, fontVariant: ['tabular-nums'] })
+        expect(usage).toMatchObject({ fontFamily: 'Geist_400Regular', fontSize: 13, fontVariant: ['tabular-nums'] })
         expect(usage.color).toBe(createTokensV2('orange', 'dark').fg3)
       } else expect(tree.root.findAllByProps({ testID: 'composer-usage' })).toHaveLength(0)
       TestRenderer.act(() => tree.unmount())

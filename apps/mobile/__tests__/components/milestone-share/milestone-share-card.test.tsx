@@ -32,7 +32,7 @@ const achievement: MilestoneShareVariant = { kind: 'achievement', achievementId:
 function renderCard(variant: MilestoneShareVariant, referralUrl: string) {
   let tree: RenderedTree | undefined
   void TestRenderer.act(() => {
-    tree = TestRenderer.create(<MilestoneShareCard variant={variant} referralUrl={referralUrl} />) as RenderedTree
+    tree = TestRenderer.create(<MilestoneShareCard variant={variant} referralUrl={referralUrl} />)
   })
   return tree!
 }

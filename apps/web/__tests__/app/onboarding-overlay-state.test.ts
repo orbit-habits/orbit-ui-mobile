@@ -112,6 +112,16 @@ describe('onboarding overlay state machine', () => {
       ).toBe(true)
     })
 
+    it('suppresses while the clean page of Start over is open', () => {
+      expect(
+        shouldSuppressOnboardingOverlay({
+          draftHydrated: true,
+          hasPendingOnboardingAnswers: false,
+          held: true,
+        }),
+      ).toBe(true)
+    })
+
     it('suppresses while buffered answers are still pending', () => {
       expect(
         shouldSuppressOnboardingOverlay({

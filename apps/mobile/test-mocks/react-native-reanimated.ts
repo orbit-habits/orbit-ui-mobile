@@ -54,6 +54,10 @@ export function useAnimatedProps<T extends object>(updater: () => T): T {
   return useFollowedValues(updater)
 }
 
+export function makeMutable<Value>(value: Value) {
+  return { value }
+}
+
 export function useDerivedValue<Value>(updater: () => Value) {
   return { get value() { return updater() } }
 }

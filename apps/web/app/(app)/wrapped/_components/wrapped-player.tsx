@@ -1,25 +1,20 @@
 'use client'
 
-import { SPACING, TOUCH_TARGET_MIN, motionDurations, motionEasings, motionLayerTiming } from '@orbit/shared/theme'
 
 
-import { useEffect, useId, useRef, useState, useEffectEvent, type ReactNode } from 'react'
-import { motion } from 'motion/react'
-import { X } from '@/components/ui/icons'
+import { useEffect, useId, useRef, useEffectEvent, type ReactNode } from 'react'
+import { ArrowLeft, ArrowRight, X } from '@/components/ui/icons'
+import { IconButton } from '@/components/ui/icon-button'
 import { useLocale, useTranslations } from 'next-intl'
 import type { Recap } from '@orbit/shared/types/gamification'
 import { formatClosedWrappedMonth, type ClosedRecapMonth, type RecapSharePeriod } from '@orbit/shared/utils'
 import { useWrappedStory, type WrappedSlide as WrappedSlideModel } from '@/hooks/use-wrapped'
 import { useShareCard } from '@/hooks/use-share-card'
 import { useReferralInvitation } from '@/hooks/use-referral-invitation'
-import { useProfile } from '@/hooks/use-profile'
-import { useFlag } from '@/hooks/use-flag'
-import { useViewportMatch } from '@/hooks/use-viewport-match'
-import { Pager } from '@/components/ui/pager'
 import { PillButton } from '@/components/ui/pill-button'
+import { useOverlayEscape } from '@/hooks/use-overlay-escape'
 import { useUIStore } from '@/stores/ui-store'
 import { WrappedSlide } from './wrapped-slide'
-import { coverEyebrowStyle } from './wrapped-styles'
 
 interface WrappedPlayerProps {
   slides: WrappedSlideModel[]
@@ -48,12 +43,9 @@ export function WrappedPlayer({
     : t(`wrapped.player.window.${period}`)
   const { index, isFirst, isLast, next, prev } = useWrappedStory(slides.length)
   const { captureRef, isSharing, hasError, savedFileName, canShareFiles, share, download, resetFeedback } = useShareCard()
-  const { profile } = useProfile()
   const current = slides[index]
-  const canTapToPage = current?.id !== 'consistency' || period !== 'week' || !!profile
-  const guided = useFlag('orbit_guided_flows')
-  const [direction, setDirection] = useState<PageDirection | null>(null)
   const closeRef = useRef<HTMLButtonElement>(null)
+  const playerRef = useRef<HTMLDivElement>(null)
   const overlayId = useId()
   const registerOpenOverlay = useUIStore((state) => state.registerOpenOverlay)
   const unregisterOpenOverlay = useUIStore((state) => state.unregisterOpenOverlay)
@@ -63,13 +55,15 @@ export function WrappedPlayer({
     return () => unregisterOpenOverlay(overlayId)
   }, [overlayId, registerOpenOverlay, unregisterOpenOverlay])
 
-  useEffect(() => {
-    closeRef.current?.focus()
-  }, [])
+  function dismiss() {
+    resetFeedback()
+    onClose()
+  }
+
+  useOverlayEscape({ open: true, onDismiss: dismiss, initialFocusRef: closeRef, panelRef: playerRef })
 
   function page(direction: PageDirection) {
     resetFeedback()
-    setDirection(direction)
     if (direction === 'forward') next()
     else prev()
   }
@@ -77,7 +71,6 @@ export function WrappedPlayer({
   const onNavigationKey = useEffectEvent((event: KeyboardEvent) => {
     if (event.key === 'ArrowRight') page('forward')
     else if (event.key === 'ArrowLeft') page('back')
-    else if (event.key === 'Escape') dismiss()
   })
 
   useEffect(() => {
@@ -90,11 +83,6 @@ export function WrappedPlayer({
 
   if (!current) return null
 
-  function dismiss() {
-    resetFeedback()
-    onClose()
-  }
-
   function handleShare() {
     void share({
       shareTitle: t('shareCard.shareTitle'),
@@ -103,93 +91,29 @@ export function WrappedPlayer({
     })
   }
 
-  const slide = (
-    <WrappedSlide
-      slide={current}
-      recap={recap}
-      period={period}
-      captureRef={captureRef}
-      shareError={hasError}
-      savedFileName={savedFileName}
-    />
-  )
-
-  const shareActions = (
-    <ShareActions
-      canShareFiles={canShareFiles}
-      isSharing={isSharing}
-      shareLabel={t('shareCard.share')}
-      downloadLabel={t('shareCard.download')}
-      onShare={handleShare}
-      onDownload={() => void download()}
-    />
-  )
-
-  return (
-    // react-doctor-disable-next-line prefer-html-dialog -- full-screen immersive Wrapped story player (not a dialog box), with custom Esc/arrow-key and focus handling; native <dialog> top-layer/backdrop semantics do not fit a full-screen takeover https://github.com/thomasluizon/orbit-ui-mobile/issues/243
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label={t('wrapped.title')}
-      className="fixed inset-0 z-modal flex flex-col overflow-hidden pt-[var(--safe-top)] pb-[var(--safe-bottom)] pl-[var(--safe-left)] pr-[var(--safe-right)]"
-      style={{ background: 'var(--bg)' }}
-    >
-      <div data-testid="wrapped-frame" className="mx-auto flex min-h-0 w-full max-w-[900px] flex-1 flex-col">
-        <div data-testid="wrapped-header" className="flex shrink-0 items-center gap-2" style={{ padding: "var(--orbit-space-8) var(--orbit-space-8) var(--orbit-space-8) var(--orbit-space-16)" }}>
-          <div className="flex min-w-0 flex-1 flex-col items-start">
-            <p style={coverEyebrowStyle}>{t(`wrapped.player.eyebrow.${period}`)}</p>
-            <p style={{ fontFamily: 'var(--font-mono)', fontSize: 12, color: 'var(--fg-3)' }}>{windowLabel}</p>
-          </div>
-          <button
-            ref={closeRef}
-            type="button"
-            aria-label={t('wrapped.close')}
-            onClick={dismiss}
-            className="icon-btn touch-target shrink-0"
-          >
-            <X size={20} strokeWidth={2} aria-hidden="true" />
-          </button>
-        </div>
-
-        <div key={current.id} data-testid="wrapped-page-scroll" style={{ minHeight: TOUCH_TARGET_MIN }} className={`relative flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain${guided ? ' overflow-x-hidden' : ''}`}>
-          {guided ? <SlideTravel direction={direction}>{slide}</SlideTravel> : slide}
-          {!isLast && canTapToPage && <TapZones isFirst={isFirst} onPage={page} />}
-        </div>
-        <div className="shrink-0 bg-[var(--bg)]">
-          {notice !== undefined ? <div data-shell-notice="" className="has-[>:not(:empty)]:pb-2">{notice}</div> : null}
-          <PlayerPager
-            count={slides.length}
-            index={index}
-            isFirst={isFirst}
-            isLast={isLast}
-            progressLabel={t('wrapped.progressLabel', { current: index + 1, total: slides.length })}
-            backLabel={t('wrapped.previous')}
-            forwardLabel={t('wrapped.next')}
-            forwardSlot={shareActions}
-            onPage={page}
-          />
-        </div>
+  const header = (
+    <header className="k-top k-story">
+      <div className="k-steps" role="progressbar" aria-label={t('wrapped.progressLabel', { current: index + 1, total: slides.length })} aria-valuemin={1} aria-valuemax={slides.length} aria-valuenow={index + 1}>
+        {slides.map((item, at) => <i key={item.id} className={at <= index ? 'k-on' : undefined} />)}
       </div>
-    </div>
+      <IconButton ref={closeRef} label={t('wrapped.close')} onClick={dismiss}><X size={20} strokeWidth={2} aria-hidden="true" /></IconButton>
+    </header>
   )
-}
-
-function SlideTravel({ direction, children }: Readonly<{ direction: PageDirection | null; children: ReactNode }>) {
-  const reducedMotion = useViewportMatch('(prefers-reduced-motion: reduce)')
-  const still = reducedMotion || direction === null
-  const duration = still ? motionDurations.instant : motionDurations.route
-  const shift = direction === 'back' ? -motionLayerTiming.routeShift : motionLayerTiming.routeShift
+  const closing = isLast ? (
+    <>
+      <ShareActions canShareFiles={canShareFiles} isSharing={isSharing} shareLabel={t('shareCard.share')} downloadLabel={t('shareCard.download')} onShare={handleShare} onDownload={() => void download()} closeLabel={t('wrapped.close')} onClose={dismiss} />
+    </>
+  ) : undefined
   return (
-    <motion.div
-      data-testid="wrapped-slide-travel"
-      data-slide-duration={duration}
-      initial={still ? false : { x: shift, opacity: 0 }}
-      animate={{ x: 0, opacity: 1 }}
-      transition={{ duration: duration / 1000, ease: [...motionEasings.enter] as [number, number, number, number] }}
-      className="flex flex-1 flex-col"
-    >
-      {children}
-    </motion.div>
+    <div ref={playerRef} role="dialog" aria-modal="true" aria-label={t('wrapped.title')} data-windows-label={windowLabel} data-paper={index % 2 === 1 ? 'moment' : 'page'} className="fixed inset-0 z-modal flex flex-col pt-[var(--safe-top)] pb-[var(--safe-bottom)] pl-[var(--safe-left)] pr-[var(--safe-right)]">
+      <WrappedSlide key={current.id} slide={current} index={index} recap={recap} period={period} captureRef={captureRef} shareError={hasError} savedFileName={savedFileName} top={header} ways={closing} windowLabel={windowLabel} />
+      {!isLast ? <TapZones isFirst={isFirst} onPage={page} /> : null}
+      <div className="sr-only">
+        <IconButton label={t('wrapped.previous')} disabled={isFirst} onClick={() => page('back')}><ArrowLeft size={20} aria-hidden="true" /></IconButton>
+        {isLast ? null : <IconButton label={t('wrapped.next')} onClick={() => page('forward')}><ArrowRight size={20} aria-hidden="true" /></IconButton>}
+      </div>
+      {notice ? <div className="relative z-20">{notice}</div> : null}
+    </div>
   )
 }
 
@@ -200,6 +124,8 @@ interface ShareActionsProps {
   downloadLabel: string
   onShare: () => void
   onDownload: () => void
+  closeLabel: string
+  onClose: () => void
 }
 
 function ShareActions(props: Readonly<ShareActionsProps>) {
@@ -214,7 +140,8 @@ function ShareActions(props: Readonly<ShareActionsProps>) {
     </PillButton>
   )
 
-  if (!props.canShareFiles) return downloadButton
+  const closeButton = <PillButton variant="ghost" onClick={props.onClose}>{props.closeLabel}</PillButton>
+  if (!props.canShareFiles) return <>{downloadButton}{closeButton}</>
 
   const shareButton = (
     <PillButton loading={props.isSharing} disabled={props.isSharing} onClick={props.onShare}>
@@ -222,12 +149,12 @@ function ShareActions(props: Readonly<ShareActionsProps>) {
     </PillButton>
   )
 
-  return <>{downloadButton}{shareButton}</>
+  return <>{shareButton}{downloadButton}{closeButton}</>
 }
 
 function TapZones({ isFirst, onPage }: Readonly<{ isFirst: boolean; onPage: (direction: PageDirection) => void }>) {
   return (
-    <div aria-hidden="true" className="absolute inset-0 z-10 flex">
+    <div aria-hidden="true" className="absolute inset-x-0 bottom-0 top-[calc(var(--safe-top)+48px)] z-10 flex lg:top-[calc(var(--safe-top)+96px)]">
       <button
         type="button"
         tabIndex={-1}
@@ -245,46 +172,6 @@ function TapZones({ isFirst, onPage }: Readonly<{ isFirst: boolean; onPage: (dir
         className="h-full"
         style={{ flex: 2, cursor: 'pointer', background: 'transparent', border: 0 }}
       />
-    </div>
-  )
-}
-
-interface PlayerPagerProps {
-  count: number
-  index: number
-  isFirst: boolean
-  isLast: boolean
-  progressLabel: string
-  backLabel: string
-  forwardLabel: string
-  forwardSlot: ReactNode
-  onPage: (direction: PageDirection) => void
-}
-
-function PlayerPager(props: Readonly<PlayerPagerProps>) {
-  return (
-    // WHY: web only, the player notice sits in flow above the pager (mobile overlays its toast), so the notice stack owns the space between them; https://github.com/thomasluizon/orbit-tickets/issues/2140.
-    <div data-testid="wrapped-pager" className="py-4 [@media(max-height:400px)]:py-3 [[data-shell-notice]:has(>:not(:empty))+&]:pt-0" style={{ paddingInline: SPACING.s16 }}>
-      {props.isLast ? (
-        <Pager
-          count={props.count}
-          index={props.index}
-          label={props.progressLabel}
-          backLabel={props.backLabel}
-          onBack={() => props.onPage('back')}
-          forwardSlot={props.forwardSlot}
-        />
-      ) : (
-        <Pager
-          count={props.count}
-          index={props.index}
-          label={props.progressLabel}
-          backLabel={props.backLabel}
-          onBack={props.isFirst ? undefined : () => props.onPage('back')}
-          forwardLabel={props.forwardLabel}
-          onForward={() => props.onPage('forward')}
-        />
-      )}
     </div>
   )
 }

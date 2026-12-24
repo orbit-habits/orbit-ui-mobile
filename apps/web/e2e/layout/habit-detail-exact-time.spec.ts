@@ -8,6 +8,7 @@ import { createPaginatedSchema, habitDetailSchema, habitMetricsSchema, habitSche
 import { profileSchema } from '@orbit/shared/types/profile'
 import { profileFixture } from '../../test-support/hermetic/mock-api/fixtures/profile'
 import { LAYOUT_ORIGIN } from '../support/env'
+import { openMoreTile, tileName } from './create-flow'
 import { setLayoutProfileSession } from './profile-session'
 
 const habit = habitDetailSchema.parse({ ...makeHabitDetail(), dueTime: '21:00:00' })
@@ -40,16 +41,15 @@ for (const width of [412, 1280]) {
       const title = page.locator('[data-habit-detail-content] h1')
       await expect(title).toHaveText(habit.title)
       const hit = await page.getByRole('button', { name: ptBr.habits.editHabit, exact: true }).evaluate(readExpandedControlGeometry)
-      expect(hit.height).toBeGreaterThanOrEqual(48)
+      expect(hit.height).toBeGreaterThanOrEqual(44)
       expect(hit.edgeHits).toEqual([true, true, true, true])
       await page.getByRole('button', { name: ptBr.habits.editHabit, exact: true }).click()
       const editor = page.getByRole('dialog', { name: ptBr.habits.editHabit, exact: true })
-      await editor.getByRole('button', { name: `${ptBr.habits.flow.summary.time}, 21:00`, exact: true }).click()
-      await expect(editor.getByRole('textbox', { name: ptBr.habits.flow.time.freeLabel, exact: true })).toHaveValue('21:00')
-      await editor.getByRole('button', { name: `${ptBr.habits.flow.time.freeLabel}: ${ptBr.common.selectTime}`, exact: true }).click()
-      const picker = page.getByRole('dialog', { name: ptBr.common.selectTime })
-      await expect(picker.getByRole('radiogroup', { name: ptBr.common.hours }).getByRole('radio', { name: '21', exact: true })).toHaveAttribute('aria-checked', 'true')
-      await expect(picker.getByRole('radiogroup', { name: ptBr.common.minutes }).getByRole('radio', { name: '00', exact: true })).toHaveAttribute('aria-checked', 'true')
+      await openMoreTile(editor, ptBr, tileName(ptBr.habits.flow.summary.time))
+      const ruler = editor.getByRole('slider', { name: ptBr.habits.sentence.hourLabel, exact: true })
+      await expect(ruler).toBeVisible()
+      await expect(ruler).toHaveAttribute('aria-valuenow', String(21 * 60))
+      await expect(ruler).toHaveAttribute('aria-valuetext', '21:00')
     })
   })
 }

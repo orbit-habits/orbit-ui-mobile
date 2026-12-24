@@ -2,15 +2,15 @@ import { spawnSync } from "node:child_process"
 import { createRequire } from "node:module"
 import { dirname, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
-import { LAYOUT_ORIGIN } from "../e2e/support/env.ts"
+import { LAYOUT_API_ORIGIN, LAYOUT_ORIGIN } from "../e2e/support/env.ts"
 
 const require = createRequire(import.meta.url)
 const webDirectory = resolve(dirname(fileURLToPath(import.meta.url)), "..")
 const environment = {
   ...process.env,
   ORBIT_HERMETIC_BUILD: "1",
-  API_BASE: "http://127.0.0.1:5099",
-  NEXT_PUBLIC_EVENT_API_BASE: process.env.HERMETIC_DESKTOP_ORIGIN ?? "http://127.0.0.1:5099",
+  API_BASE: LAYOUT_API_ORIGIN,
+  NEXT_PUBLIC_EVENT_API_BASE: process.env.HERMETIC_DESKTOP_ORIGIN ?? LAYOUT_API_ORIGIN,
   NEXT_PUBLIC_SITE_URL: process.env.HERMETIC_DESKTOP_ORIGIN ?? LAYOUT_ORIGIN,
 }
 

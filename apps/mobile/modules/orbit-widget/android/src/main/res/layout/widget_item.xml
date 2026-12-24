@@ -49,22 +49,6 @@
                     android:textSize="@dimen/widget_title_text_size" />
 
                 <TextView
-                    android:id="@+id/item_children_badge"
-                    android:layout_width="wrap_content"
-                    android:layout_height="@dimen/widget_badge_height"
-                    android:layout_marginStart="@dimen/widget_badge_inset"
-                    android:background="@drawable/widget_badge_bg"
-                    android:fontFamily="sans-serif"
-                    android:fontFeatureSettings="tnum"
-                    android:gravity="center"
-                    android:maxLines="1"
-                    android:paddingStart="@dimen/widget_badge_inset"
-                    android:paddingEnd="@dimen/widget_badge_inset"
-                    android:textColor="@color/widget_fg_2"
-                    android:textSize="@dimen/widget_label_text_size"
-                    android:visibility="gone" />
-
-                <TextView
                     android:id="@+id/item_checklist_badge"
                     android:layout_width="wrap_content"
                     android:layout_height="@dimen/widget_badge_height"
@@ -81,30 +65,46 @@
                     android:visibility="gone" />
             </LinearLayout>
 
-            <TextView
-                android:id="@+id/item_time"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:fontFamily="sans-serif"
-                android:fontFeatureSettings="tnum"
-                android:letterSpacing="0.02"
-                android:maxLines="1"
-                android:textColor="@color/widget_fg_3"
-                android:textSize="@dimen/widget_label_text_size"
-                android:visibility="gone" />
-
-            <TextView
-                android:id="@+id/item_time_overdue"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:fontFamily="sans-serif"
-                android:fontFeatureSettings="tnum"
-                android:letterSpacing="0.02"
-                android:maxLines="1"
-                android:textColor="@color/widget_overdue"
-                android:textSize="@dimen/widget_label_text_size"
-                android:visibility="gone" />
         </LinearLayout>
+
+        <TextView
+            android:id="@+id/item_children_badge"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="@dimen/widget_inline_gap"
+            android:fontFamily="sans-serif"
+            android:fontFeatureSettings="tnum"
+            android:includeFontPadding="false"
+            android:maxLines="1"
+            android:textColor="@color/widget_fg_3"
+            android:textSize="@dimen/widget_day_text_size"
+            android:visibility="gone" />
+
+        <TextView
+            android:id="@+id/item_time"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="@dimen/widget_inline_gap"
+            android:fontFamily="sans-serif"
+            android:fontFeatureSettings="tnum"
+            android:letterSpacing="0.02"
+            android:maxLines="1"
+            android:textColor="@color/widget_fg_3"
+            android:textSize="@dimen/widget_label_text_size"
+            android:visibility="gone" />
+
+        <TextView
+            android:id="@+id/item_time_overdue"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="@dimen/widget_inline_gap"
+            android:fontFamily="sans-serif"
+            android:fontFeatureSettings="tnum"
+            android:letterSpacing="0.02"
+            android:maxLines="1"
+            android:textColor="@color/widget_overdue"
+            android:textSize="@dimen/widget_label_text_size"
+            android:visibility="gone" />
 
         <TextView
             android:id="@+id/item_deeper_count"

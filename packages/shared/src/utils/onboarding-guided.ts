@@ -2,14 +2,14 @@ import type { FrequencyUnit } from '../types/habit'
 import type { ApplyOnboardingHabit } from '../types/onboarding'
 import type { FlowValueFormat } from './habit-flow'
 import { formatWeekdaySchedule } from './weekday-schedule'
-import { getOnboardingScheduleMode, isOnboardingHabitDueToday, ONBOARDING_REMIND_STEP, ONBOARDING_WHAT_STEP, ONBOARDING_WHEN_STEP, type OnboardingSchedule, type OnboardingScheduleMode } from './onboarding'
+import { isOnboardingHabitDueToday, ONBOARDING_REMIND_STEP, ONBOARDING_WHAT_STEP, ONBOARDING_WHEN_STEP, type OnboardingSchedule, type OnboardingScheduleMode } from './onboarding'
 
 /** The three intro screens, in order: who Orbit is, what it does with the words, and the restart after a miss. */
 export const ONBOARDING_INTRO_SCREENS = ['talk', 'routine', 'restart'] as const
 export type OnboardingIntroScreen = (typeof ONBOARDING_INTRO_SCREENS)[number]
 
 /** The question steps of the guided onboarding, after the intro. */
-export type OnboardingQuestionStep = 'what' | 'mode' | 'unit' | 'days' | 'quantity' | 'interval' | 'time' | 'summary' | 'remind'
+export type OnboardingQuestionStep = 'what' | 'mode' | 'days' | 'quantity' | 'interval' | 'time' | 'summary' | 'remind'
 
 export const ONBOARDING_MODE_OPTIONS: readonly OnboardingScheduleMode[] = ['fixed', 'flexible', 'interval', 'oneTime']
 
@@ -18,8 +18,8 @@ export const ONBOARDING_UNIT_OPTIONS: readonly FrequencyUnit[] = ['Day', 'Week',
 
 const DETAIL_STEPS_BY_MODE: Record<OnboardingScheduleMode, readonly OnboardingQuestionStep[]> = {
   fixed: ['days'],
-  flexible: ['unit', 'quantity'],
-  interval: ['unit', 'interval'],
+  flexible: ['quantity'],
+  interval: ['interval'],
   oneTime: [],
 }
 
@@ -29,7 +29,7 @@ export function onboardingNeedsCadence(schedule: OnboardingSchedule, proposed: b
   return schedule.isGeneral && schedule.frequencyUnit === null && schedule.days.length === 0 && !schedule.isFlexible
 }
 
-/** The steps that hold the values of a repeat mode, in the order the flow asks them. A count or an interval asks its period first. A one-time habit has none. */
+/** The steps that hold the values of a repeat mode, in the order the flow asks them. A count or an interval has its period on the same step. A one-time habit has none. */
 export function onboardingModeDetailSteps(mode: OnboardingScheduleMode): readonly OnboardingQuestionStep[] {
   return DETAIL_STEPS_BY_MODE[mode]
 }
@@ -114,11 +114,6 @@ export function resumeOnboardingFromDraft(habit: ApplyOnboardingHabit | undefine
   return { title: habit.title, emoji: habit.emoji ?? '', general: schedule.isGeneral, dueToday: isOnboardingHabitDueToday(schedule, today, timeZone) }
 }
 
-/** The summary value of the repeat mode. */
-export function onboardingModeKey(schedule: OnboardingSchedule): string {
-  return `onboarding.flow.guided.mode.${getOnboardingScheduleMode(schedule)}`
-}
-
 /** The Orbit line of the first step of a guided create flow: what to write while it is empty, what the device read once it read a part, and the rest after that. */
 export function phraseLineKey(value: string, understood: boolean): 'habits.flow.what.lineEmpty' | 'habits.flow.what.lineUnderstood' | 'habits.flow.what.lineTyped' {
   if (value.trim().length === 0) return 'habits.flow.what.lineEmpty'
@@ -192,12 +187,3 @@ export function formatOnboardingCadence(schedule: OnboardingSchedule, timed: boo
   return translate(cadence.key, { count: cadence.count, days, time: displayTime(schedule.dueTime) })
 }
 
-/** The value of a summary row of the guided onboarding: the habit, the repeat mode, the unit, the time, or the cadence of the other steps. */
-export function onboardingSummaryValue(step: OnboardingQuestionStep, schedule: OnboardingSchedule, habitTitle: string, format: FlowValueFormat): string {
-  const { translate, displayTime } = format
-  if (step === 'what') return habitTitle
-  if (step === 'mode') return translate(onboardingModeKey(schedule))
-  if (step === 'unit') return translate(`onboarding.flow.when.units.${(schedule.frequencyUnit ?? 'Week').toLowerCase()}`)
-  if (step === 'time') return schedule.dueTime ? displayTime(schedule.dueTime) : translate('onboarding.flow.when.anyTime')
-  return formatOnboardingCadence(schedule, false, format)
-}

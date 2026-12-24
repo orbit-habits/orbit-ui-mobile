@@ -11,7 +11,6 @@ import {
   onboardingGuidedPosition,
   onboardingModeDetailSteps,
   onboardingStepAfterAnswer,
-  onboardingModeKey,
   onboardingNeedsCadence,
   phraseLineKey,
   isOnboardingIntroScreen,
@@ -40,24 +39,23 @@ describe('guided onboarding navigation', () => {
     expect(onboardingNeedsCadence(buildOnboardingScheduleFromPhrase('Caminhar 3 vezes por semana', 'pt-BR'), false)).toBe(false)
   })
 
-  it('follows each repeat mode with the steps that hold its values, the period before the count', () => {
+  it('follows each repeat mode with the steps that hold its values, the period on the same step as the count', () => {
     expect(onboardingModeDetailSteps('fixed')).toEqual(['days'])
-    expect(onboardingModeDetailSteps('flexible')).toEqual(['unit', 'quantity'])
-    expect(onboardingModeDetailSteps('interval')).toEqual(['unit', 'interval'])
+    expect(onboardingModeDetailSteps('flexible')).toEqual(['quantity'])
+    expect(onboardingModeDetailSteps('interval')).toEqual(['interval'])
     expect(onboardingModeDetailSteps('oneTime')).toEqual([])
   })
 
   it('walks the steps of a mode in order and then returns to the summary', () => {
-    expect(onboardingStepAfterAnswer('flexible', 'mode', true)).toBe('unit')
-    expect(onboardingStepAfterAnswer('flexible', 'unit', true)).toBe('quantity')
+    expect(onboardingStepAfterAnswer('flexible', 'mode', true)).toBe('quantity')
     expect(onboardingStepAfterAnswer('flexible', 'quantity', true)).toBe('summary')
-    expect(onboardingStepAfterAnswer('interval', 'unit', true)).toBe('interval')
+    expect(onboardingStepAfterAnswer('interval', 'mode', true)).toBe('interval')
     expect(onboardingStepAfterAnswer('fixed', 'mode', true)).toBe('days')
     expect(onboardingStepAfterAnswer('oneTime', 'mode', true)).toBe('summary')
   })
 
   it('returns a step the summary opened by itself straight to the summary', () => {
-    expect(onboardingStepAfterAnswer('flexible', 'unit', false)).toBe('summary')
+    expect(onboardingStepAfterAnswer('flexible', 'quantity', false)).toBe('summary')
     expect(onboardingStepAfterAnswer('interval', 'interval', false)).toBe('summary')
   })
 
@@ -67,8 +65,7 @@ describe('guided onboarding navigation', () => {
     expect(onboardingGuidedPosition('remind', [])).toEqual({ position: 3, total: 3 })
     expect(onboardingGuidedPosition('days', ['mode', 'days'])).toEqual({ position: 3, total: 5 })
     expect(onboardingGuidedPosition('time', ['mode', 'days'])).toEqual({ position: 4, total: 5 })
-    expect(onboardingGuidedPosition('unit', ['mode', 'unit', 'quantity'])).toEqual({ position: 3, total: 6 })
-    expect(onboardingGuidedPosition('quantity', ['mode', 'unit', 'quantity'])).toEqual({ position: 4, total: 6 })
+    expect(onboardingGuidedPosition('quantity', ['mode', 'quantity'])).toEqual({ position: 3, total: 5 })
   })
 })
 
@@ -89,7 +86,6 @@ describe('guided onboarding copy keys', () => {
       expect(typeof messageAt(en, key)).toBe('string')
       expect(typeof messageAt(ptBR, key)).toBe('string')
     }
-    expect(typeof messageAt(ptBR, onboardingModeKey(schedule))).toBe('string')
   })
 
   it('names a weekday habit by its days and never as every day', () => {

@@ -100,7 +100,7 @@ export function BarChart({ points, label, onSelectPoint }: Readonly<{
           </> : null}
         </button>)}
       </div>
-      <div className="flex justify-between font-mono text-xs tabular-nums text-[var(--fg-3)]" aria-hidden="true">
+      <div className="flex justify-between text-xs tabular-nums text-[var(--fg-3)]" aria-hidden="true">
         <span>{points[0]!.dateLabel}</span><span>{points.at(-1)?.dateLabel}</span>
       </div>
       <table className="sr-only">

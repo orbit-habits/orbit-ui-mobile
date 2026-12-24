@@ -91,7 +91,7 @@ export function useHabits(filters: HabitsFilter, options: HabitListOptions = {})
     return refetchQuery({ cancelRefetch: false, ...refetchOptions })
   }, [queryClient, refetchQuery])
 
-  return pickQueryFields(query, ['data', 'dataUpdatedAt', 'error', 'isError', 'isFetching', 'isLoading', 'isPending', 'isRefetchError', 'isSuccess'], {
+  return pickQueryFields(query, ['data', 'dataUpdatedAt', 'error', 'errorUpdateCount', 'isError', 'isFetching', 'isLoading', 'isPending', 'isRefetchError', 'isSuccess'], {
     refetch,
     showLoading,
     getChildren,
@@ -184,9 +184,9 @@ export function useTotalHabitCount(): number {
 }
 
 /** Total habit count plus whether the count query has settled, for gating first-run decisions. */
-export function useHabitCountLoaded(): { count: number; isLoaded: boolean } {
+export function useHabitCountLoaded(): { count: number; isLoaded: boolean; isPending: boolean } {
   const query = useHabitCountQuery()
-  return { count: query.data ?? 0, isLoaded: query.isSuccess }
+  return { count: query.data ?? 0, isLoaded: query.isSuccess, isPending: query.isPending && query.errorUpdateCount === 0 }
 }
 
 export {

@@ -1,4 +1,5 @@
 import React from 'react'
+import { SIZES } from '@/components/kit/sizes'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { StyleSheet } from 'react-native'
 
@@ -59,17 +60,18 @@ describe('Switch', () => {
 })
 
 describe('SettingsRow', () => {
-  it('clips the pressed fill inside its whole row hit area', () => {
+  it('scales the pressed row content inside its whole row hit area, with no fill', () => {
     let tree: any
     TestRenderer.act(() => { tree = TestRenderer.create(<ListRow textMode="label" title="Account" onClick={() => {}} />) })
     const row = tree.root.find((node: any) => node.props.accessibilityRole === 'button' && node.findAllByProps({ children: 'Account' }).length > 0)
-    const body = StyleSheet.flatten(row.props.style)
-    expect(body).toMatchObject({ minHeight: 52, paddingVertical: 12, paddingHorizontal: 16, borderRadius: 12, overflow: 'hidden' })
+    expect(StyleSheet.flatten(row.props.style)).toMatchObject({ minHeight: SIZES.cell.height, paddingVertical: SIZES.cell.block })
+    const scale = () => StyleSheet.flatten(row.findAllByProps({ 'data-slot': 'list-row-content' })[0].props.style).transform[0].scale
+    expect(scale()).toBe(1)
     TestRenderer.act(() => row.props.onPressIn())
-    const fill = () => StyleSheet.flatten(row.findAllByProps({ 'data-slot': 'list-row-fill' })[0].props.style)
-    expect(fill()).toMatchObject({ borderRadius: 12, top: 8, bottom: 8, left: 8, right: 8, backgroundColor: createTokensV2('purple', 'dark').bgHover })
+    expect(scale()).toBeCloseTo(0.96)
+    expect(row.findAllByProps({ 'data-slot': 'list-row-fill' })).toHaveLength(0)
     TestRenderer.act(() => row.props.onPressOut())
-    expect(fill().backgroundColor).toBe('transparent')
+    expect(scale()).toBe(1)
   })
 
   it('draws the canonical ListRow leading icon geometry', () => {
@@ -83,11 +85,11 @@ describe('SettingsRow', () => {
 
     const icon = tree.root.findByType('Home')
     const iconSlot = tree.root.findAllByType('View').find(
-      (node: any) => StyleSheet.flatten(node.props.style)?.width === 28,
+      (node: any) => StyleSheet.flatten(node.props.style)?.width === 24,
     )
     expect(icon.props.size).toBe(24)
     expect(icon.props.strokeWidth).toBe(1.5)
-    expect(StyleSheet.flatten(iconSlot?.props.style)).toMatchObject({ width: 28 })
+    expect(StyleSheet.flatten(iconSlot?.props.style)).toMatchObject({ width: 24 })
   })
 })
 
@@ -96,7 +98,7 @@ describe('SettingsRow switch geometry', () => {
     __setWindowDimensions({ width: 320, height: 915, scale: 1, fontScale })
     const title = ptBR.profile.analytics.title
     let tree!: ReactTestRenderer & { toJSON: () => Parameters<typeof measureProfileRow>[0] }
-    await act(() => { tree = create(<ListRow textMode="label" title={title} icon={<BarChart3 size={24} />} toggle={{ checked: true, onChange: () => {} }} />) as typeof tree })
+    await act(() => { tree = create(<ListRow textMode="label" title={title} icon={<BarChart3 size={24} />} toggle={{ checked: true, onChange: () => {} }} />) })
     try {
       await replayProfileTitleLayout(tree, 288, fontScale)
       const geometry = measureProfileRow(tree.toJSON(), 288, fontScale)
@@ -107,12 +109,12 @@ describe('SettingsRow switch geometry', () => {
       expect(label.clipped).toBe(false)
       if (label.lines === 1) {
         expect(Math.abs(label.top + label.height / 2 - control.top - control.height / 2)).toBeLessThanOrEqual(1)
-        if (fontScale === 1) expect(geometry.height).toBe(52)
-        else expect(geometry.height).toBeGreaterThan(52)
+        if (fontScale === 1) expect(geometry.height).toBe(SIZES.cell.height)
+        else expect(geometry.height).toBeGreaterThan(SIZES.cell.height)
       } else {
         expect(fontScale).toBe(2)
         expect(Math.abs(label.top + label.height / label.lines / 2 - track.top - track.height / 2)).toBeLessThanOrEqual(1)
-        expect(geometry.height).toBeGreaterThan(52)
+        expect(geometry.height).toBeGreaterThan(SIZES.cell.height)
       }
     } finally { await act(() => tree.update(<></>)) }
   })

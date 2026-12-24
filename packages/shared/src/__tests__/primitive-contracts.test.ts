@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import type { ButtonProps, FabProps } from '../contracts/actions'
+import type { ButtonProps } from '../contracts/actions'
 import type {
   IconProps,
   LockupProps,
@@ -9,23 +9,16 @@ import type {
 } from '../contracts/brand'
 import type {
   BadgeProps,
-  ColumnsProps,
-  InfoCardProps,
   ProgressBarProps,
-  ProgressRingProps,
   StatTileProps,
 } from '../contracts/display'
 import { repositoryRoot } from '../test-support/repository-root'
 
 interface PrimitiveContractMap {
   StatTileProps: StatTileProps
-  ColumnsProps: ColumnsProps
-  InfoCardProps: InfoCardProps
-  ProgressRingProps: ProgressRingProps
   ProgressBarProps: ProgressBarProps
   BadgeProps: BadgeProps
   ButtonProps: ButtonProps
-  FabProps: FabProps
   OrbitMascotProps: OrbitMascotProps
   IconProps: IconProps
   LockupProps: LockupProps
@@ -33,13 +26,9 @@ interface PrimitiveContractMap {
 
 const CONTRACT_NAMES = [
   'StatTileProps',
-  'ColumnsProps',
-  'InfoCardProps',
-  'ProgressRingProps',
   'ProgressBarProps',
   'BadgeProps',
   'ButtonProps',
-  'FabProps',
   'OrbitMascotProps',
   'IconProps',
   'LockupProps',

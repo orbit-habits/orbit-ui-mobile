@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 interface FakeClient {
   key: string
   options: Record<string, unknown>
-  captured: Array<[string, Record<string, unknown>]>
+  captured: [string, Record<string, unknown>][]
   calls: string[]
 }
 
@@ -12,17 +12,20 @@ const storage = vi.hoisted(() => ({
   getItem: (_key: string): Promise<string | null> => Promise.resolve(null),
   setItem: (_key: string, _value: string): Promise<void> => Promise.resolve(),
 }))
-const stored = vi.hoisted(() => ({ value: null as string | null }))
+const stored = vi.hoisted(() => ({ value: null as string | null, openedBefore: null as string | null }))
 
 vi.mock('@react-native-async-storage/async-storage', () => ({
   default: {
-    getItem: (key: string) => Promise.resolve(key === 'analytics-opt-out' ? stored.value : null),
-    setItem: storage.setItem,
+    getItem: (key: string) => Promise.resolve({ 'analytics-opt-out': stored.value, 'opened-before': stored.openedBefore }[key] ?? null),
+    setItem: (key: string, value: string) => {
+      if (key === 'opened-before') stored.openedBefore = value
+      return storage.setItem(key, value)
+    },
   },
 }))
 vi.mock('posthog-react-native', () => ({
   PostHog: class implements FakeClient {
-    captured: Array<[string, Record<string, unknown>]> = []
+    captured: [string, Record<string, unknown>][] = []
     calls: string[] = []
     constructor(readonly key: string, readonly options: Record<string, unknown>) { sdk.clients.push(this) }
     identify() {}
@@ -52,6 +55,7 @@ describe('mobile count before the account', () => {
   beforeEach(() => {
     sdk.clients.length = 0
     stored.value = null
+    stored.openedBefore = null
     vi.stubEnv('EXPO_PUBLIC_POSTHOG_KEY', 'project-key')
   })
 
@@ -97,6 +101,7 @@ describe('mobile count before the account', () => {
     analytics.capturePreAccountFinished('google')
     await settle()
     expect(memoryClients()).toEqual([])
+    expect(stored.openedBefore).toBeNull()
   })
 
   it('makes a new client, and so a new random name, at each opening of the app', async () => {
@@ -108,5 +113,6 @@ describe('mobile count before the account', () => {
     await settle()
     expect(memoryClients()).toHaveLength(2)
     expect(memoryClients()[0]).not.toBe(memoryClients()[1])
+    expect(memoryClients().map((client) => client.captured[0]?.[1].first)).toEqual([true, false])
   })
 })

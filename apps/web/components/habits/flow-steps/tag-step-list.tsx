@@ -4,7 +4,7 @@ import { useTranslations } from 'next-intl'
 import type { HabitTag } from '@orbit/shared/types/habit'
 import { ListMotionItem, ListPresence, ListScope } from '@/components/motion/list-motion'
 import { TagEditorRow } from '@/components/habits/habit-form-fields/tag-editor-row'
-import { TagPickerRow } from '@/components/habits/habit-form-fields/tag-picker-field'
+import { TagPickerRow } from '@/components/habits/habit-form-fields/tag-picker-row'
 import type { TagSelectionState } from '@/hooks/use-tag-selection'
 import type { TagStepActions } from '@/hooks/use-tag-step-actions'
 

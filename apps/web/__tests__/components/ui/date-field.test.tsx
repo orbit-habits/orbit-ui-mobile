@@ -51,7 +51,7 @@ describe('DateField', () => {
   it.each(['2025-06-15', ''])('focuses the roving day on open with value "%s"', async (value) => {
     render(<Sheet open title="Goal" onClose={vi.fn()}><DateField value={value} onChange={vi.fn()} /></Sheet>)
     const trigger = screen.getByRole('button', { name: value ? 'common.selectedDate' : 'common.selectDate' })
-    await waitFor(() => expect(screen.getByRole('button', { name: 'common.close' })).toHaveFocus())
+    await waitFor(() => expect(screen.getByRole('dialog', { name: 'Goal' })).toHaveFocus())
     fireEvent.click(trigger)
 
     const day = document.querySelector<HTMLButtonElement>(`button[data-day="${value || format(new Date(), 'yyyy-MM-dd')}"]`)
@@ -267,58 +267,41 @@ describe('DateField hover, press and perimeter paint compiled from app/globals.c
   const declarationsIn = (element: Element, state?: string) => rules.declarationsIn(element, state)
   const hoverAndPress = (element: Element, fill: string) => expectHoverAndPress(rules, element, fill)
 
-  it('layers the opaque hover fill over the trigger field on a fine pointer hover and on every press', () => {
+  it('dims the trigger on every press with the shared press feedback, and paints no fill layer', () => {
     render(<DateField value="2025-06-15" onChange={vi.fn()} />)
     const trigger = screen.getByRole('button')
-    expect(trigger).toHaveClass('relative', 'isolate', 'bg-[var(--bg-field)]')
-    const fill = trigger.querySelector('[data-press-fill]')
-    expect(fill).not.toBeNull()
-    expect(fill).toHaveAttribute('aria-hidden', 'true')
-    expect(trigger.lastElementChild).toBe(fill)
-    expect(fill).toHaveClass('pointer-events-none', 'absolute', 'inset-0', '-z-10', 'rounded-[inherit]', 'bg-transparent')
-    const rest = declarationsIn(fill!)
-    expect(rest.get('transition-property')).toBe('background-color')
-    expect(rest.get('transition-duration')).toBe('var(--dur-hover-control)')
-    expect(rest.get('transition-timing-function')).toBe('var(--ease-standard)')
-    hoverAndPress(fill!, 'var(--bg-hover-opaque)')
-    expect(declarationsIn(fill!, ':is(:where(.group):disabled *)').get('display')).toBe('none')
+    expect(trigger).toHaveClass('k-press')
+    expect(trigger.querySelector('[data-press-fill]')).toBeNull()
+    expect(rules.rulesFor(trigger).filter((rule) => /:hover|:active/.test(rule.state) && rule.declarations.has('background-color'))).toEqual([])
+    const press = rules.rulesFor(trigger).filter((rule) => rule.state.includes(':active') && rule.declarations.has('opacity'))
+    expect(press).toHaveLength(1)
+    expect(press[0]!.declarations.get('opacity')).toBe('.6')
+    expect(press[0]!.media).toEqual([])
+    expect(trigger.matches(press[0]!.state.replace(':active', ''))).toBe(true)
+    expect(declarationsIn(trigger).has('transition-property')).toBe(false)
   })
 
-  it('draws the trigger perimeter with the control border above its fill and swaps it for the focus ring at once', () => {
+  it('draws the trigger as a line under its words, strong at rest and dark on keyboard focus, with no box', () => {
     render(<DateField value="2025-06-15" onChange={vi.fn()} />)
     const trigger = screen.getByRole('button')
-    const painted = [trigger, ...trigger.querySelectorAll('*')].flatMap((element) => [...element.classList])
-    expect(painted.filter((name) => name.includes('--hairline'))).toEqual([])
-    const perimeter = declarationsIn(trigger, '::after')
-    expect(perimeter.get('--tw-shadow')).toBe('inset 0 0 0 1px var(--tw-shadow-color, var(--border-control))')
-    expect([perimeter.get('position'), perimeter.get('inset'), perimeter.get('border-radius'), perimeter.get('pointer-events')]).toEqual(['absolute', 'var(--orbit-space-0)', 'inherit', 'none'])
-    expect(perimeter.has('transition-property')).toBe(false)
-    expect(declarationsIn(trigger, ':focus-visible::after').get('--tw-shadow')).toBe('0 0 #0000')
+    const rest = declarationsIn(trigger)
+    expect(rest.get('border-bottom-width')).toBe('1.5px')
+    expect(rest.get('border-color')).toBe('var(--hairline-strong)')
+    expect(rest.get('background-color')).toBe('transparent')
+    expect(rest.get('border-radius')).toBe('0')
+    expect(rest.get('--tw-shadow')).toBeUndefined()
     const focus = declarationsIn(trigger, ':focus-visible')
-    expect([focus.get('outline-width'), focus.get('outline-offset'), focus.get('outline-color')]).toEqual(['2px', 'calc(2px * -1)', 'var(--primary)'])
-    expect(declarationsIn(trigger).get('transition-property')).toBe('scale')
+    expect(focus.get('border-color')).toBe('var(--fg-1)')
+    expect(focus.get('outline-style')).toBe('none')
+    expect(declarationsIn(trigger, '::after').size).toBe(0)
   })
 
-  it('promotes the trigger icon and placeholder to fg-2 while the fill shows, timed like the fill', () => {
+  it('keeps the placeholder and the calendar icon on the quiet ink, with no promotion over a fill', () => {
     render(<DateField value="" onChange={vi.fn()} />)
     const trigger = screen.getByRole('button')
     for (const content of [trigger.querySelector('svg')!, trigger.firstElementChild!]) {
-      expectHoverAndPress(rules, content, 'var(--fg-2)', 'color')
-      expect(declarationsIn(content).get('transition-duration')).toBe('var(--dur-hover-control)')
-    }
-  })
-
-  it.each([
-    ['enabled', () => <DateField value="" onChange={vi.fn()} />, true],
-    ['disabled by its own attribute', () => <DateField value="" onChange={vi.fn()} disabled />, false],
-    ['disabled by a fieldset', () => <fieldset disabled><DateField value="" onChange={vi.fn()} /></fieldset>, false],
-  ] as const)('applies the trigger icon and placeholder promotion on hover and on press only while the trigger is enabled, as the fill does: %s', (_, renderField, enabled) => {
-    render(renderField())
-    const trigger = screen.getByRole('button')
-    for (const content of [trigger.querySelector('svg')!, trigger.firstElementChild!]) {
-      const promotions = rules.rulesFor(content).filter((rule) => rule.declarations.get('color') === 'var(--fg-2)' && /:hover|:active/.test(rule.state))
-      expect(promotions).toHaveLength(2)
-      for (const { state } of promotions) expect(content.matches(state.replace(/:hover|:active/, ''))).toBe(enabled)
+      expect(content).toHaveClass('text-[var(--fg-3)]')
+      expect(rules.rulesFor(content).filter((rule) => /:hover|:active|:focus/.test(rule.state))).toEqual([])
     }
   })
 

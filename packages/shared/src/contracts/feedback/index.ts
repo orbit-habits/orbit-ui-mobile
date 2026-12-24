@@ -1,6 +1,5 @@
 export type { ToastProps } from './Toast'
-export type { SkeletonGap, SkeletonProps } from './Skeleton'
-export type { EmptyStateProps } from './EmptyState'
+export type { SkeletonProps } from './Skeleton'
 export type { ErrorStateProps } from './ErrorState'
 export type { CapacityNoticeProps } from './CapacityNotice'
 export type { InlineLoadErrorProps } from './InlineLoadError'

@@ -32,11 +32,11 @@ let routes: Record<string, () => Response>
 let client: QueryClient
 const sent = (route: string) => requests.filter((request) => request === route).length
 const press = (name: string) => act(async () => { fireEvent.click(screen.getByRole('button', { name })) })
-const pressOnceShown = async (name: string, role: 'button' | 'link' = 'button') => {
-  const target = await screen.findByRole(role, { name })
+const pressOnceShown = async (name: string) => {
+  const target = await screen.findByRole('button', { name })
   await act(async () => { fireEvent.click(target) })
 }
-const firstQuestion = () => screen.queryByLabelText(flow.guided.what.question, { selector: 'textarea' })
+const firstQuestion = () => screen.queryByLabelText(flow.guided.what.question.replace('|', ' '), { selector: 'textarea' })
 
 beforeEach(() => {
   opened.length = 0
@@ -58,7 +58,7 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 function Visit() {
   const actions = useLiveOnboardingActions()
   const pendingPro = useOnboardingProPending()
-  return <OnboardingActionsProvider actions={actions} isLive><OnboardingFlow guided finalStepOnly={pendingPro} /></OnboardingActionsProvider>
+  return <OnboardingActionsProvider actions={actions} isLive><OnboardingFlow finalStepOnly={pendingPro} /></OnboardingActionsProvider>
 }
 
 function mountVisit(plan: 'free' | 'pro', completed = false) {
@@ -83,7 +83,7 @@ describe('the saved end of the introduction', () => {
     await createFirstHabit(plan)
     await waitFor(() => expect(sent(COMPLETE)).toBe(1))
     expect(localStorage.getItem(PENDING)).toBe('1')
-    await waitFor(() => expect(screen.getByText(flow.remind.unsupportedTitle)).toBeVisible())
+    await waitFor(() => expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(flow.remind.unsupportedTitle))
   })
 
   it.each(['free', 'pro'] as const)('saves the end on a skip on the %s plan', async (plan) => {
@@ -141,7 +141,8 @@ describe('the saved end of the introduction', () => {
     routes[COMPLETE] = saved
     await pressOnceShown(flow.remind.continue)
     await pressOnceShown(flow.continue)
-    await pressOnceShown(en.upgrade.convert.stayFree, 'link')
+    const stayFree = await screen.findByRole('link', { name: en.upgrade.convert.stayFree })
+    await act(async () => { fireEvent.click(stayFree) })
     await expectExitWith(2)
   })
 })

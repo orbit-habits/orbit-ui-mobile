@@ -1,4 +1,4 @@
-import { updateMessagePlanStep, buildChatFinalMessageFields, needsNewChatTurn, getChatTurnFailure } from '../chat'
+import { appendLivePart, updateMessagePlanStep, buildChatFinalMessageFields, needsNewChatTurn, getChatTurnFailure } from '../chat'
 import { sendChatStreamTurn } from '../chat/send-stream-turn'
 import type { ChatStreamCallbacks, ChatStreamRequest, ChatStreamResult, PreparedChatTurn, ChatReplyLifecycle } from '../chat'
 import type { ChatResponse } from '../types/chat'
@@ -57,10 +57,15 @@ function createComposerStreamCallbacks(
       appendToMessageContent(ensureDraftMessage(), text)
       scrollToBottom()
     },
+    onPart: (part) => {
+      if (isHidden() || !part) return
+      getChat().transitionMessage(ensureDraftMessage(), message => appendLivePart(message, part))
+      scrollToBottom()
+    },
     onReset: () => {
       if (isHidden()) return
       const draftMessageId = getDraftMessageId()
-      if (draftMessageId) updateMessage(draftMessageId, { content: '' })
+      if (draftMessageId) updateMessage(draftMessageId, { content: '', parts: undefined })
       setIsTyping(true)
     },
     onPlan: (plan) => {

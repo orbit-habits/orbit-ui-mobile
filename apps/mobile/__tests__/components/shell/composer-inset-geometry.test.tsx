@@ -73,8 +73,17 @@ function measureText(host: Host, style: TextStyle, scale: number, available: num
   return { width: measured.width, height: measured.height }
 }
 
+const layoutReaders = new Map<YogaNode, (event: { nativeEvent: Pick<LayoutChangeEvent['nativeEvent'], 'layout'> }) => void>()
+
+function registerNode(host: Host, node: YogaNode, nodes: Map<string, YogaNode>, insideField: boolean) {
+  if (host.props.testID) nodes.set(host.props.testID, node)
+  if (insideField && host.props.accessibilityRole === 'button') nodes.set(`button:${host.props.accessibilityLabel}`, node)
+}
+
 function build(host: Host, nodes: Map<string, YogaNode>, fontScale = 1, inField = false): YogaNode {
   const node = Yoga.Node.create()
+  const testID = String(host.props.testID ?? '')
+  if (typeof (host.props as Record<string, unknown>).onLayout === 'function' && !testID.includes('placeholder')) layoutReaders.set(node, (host.props as Record<string, unknown>).onLayout as never)
   const insideField = inField || host.props.testID === 'composer-field'
   const declared = host.props.style
   const style = declared === undefined ? {} : StyleSheet.flatten(typeof declared === 'function' ? declared({ pressed: false }) : declared)
@@ -84,9 +93,7 @@ function build(host: Host, nodes: Map<string, YogaNode>, fontScale = 1, inField 
     node.setWidth(host.props.width)
     node.setHeight(host.props.height)
   }
-  if (host.props.testID) nodes.set(host.props.testID, node)
-  if (insideField && host.props.accessibilityRole === 'button') nodes.set(`button:${host.props.accessibilityLabel}`, node)
-  if (host.props.accessibilityLabel === `${en.todayAstra.openConversation}`) nodes.set('open-conversation', node)
+  registerNode(host, node, nodes, insideField)
   if (host.type === 'TextInput') {
     nodes.set('input', node)
     node.setMeasureFunc(() => ({ width: 80, height: (style.lineHeight ?? 24) * fontScale }))
@@ -110,13 +117,13 @@ function bounds(node: YogaNode) {
 
 it.each([320, 412].flatMap(width => [false, true].flatMap(withGlyph =>
   ['ltr', 'rtl'].map(direction => ({ width, withGlyph, direction })),
-)))('insets caret and placeholder together at $width with glyph $withGlyph in $direction', async ({ width, withGlyph, direction }) => {
+)))('starts caret and placeholder at the same edge at $width with a conversation opener $withGlyph in $direction', async ({ width, withGlyph, direction }) => {
   let tree!: Tree
   await renderer.act(() => {
     tree = renderer.create(<Composer state="idle" value="" suggestions={[]} words={en.shell.composer}
       onChangeValue={vi.fn()} onSend={vi.fn()} onAttachFile={vi.fn()}
       attachWords={{ ...en.shell.composer.attach, remove: name => name }}
-      {...withGlyph ? { onOpenConversation: vi.fn(), conversationLabel: en.todayAstra.openConversation } : {}} />) as Tree
+      {...withGlyph ? { onOpenConversation: vi.fn() } : {}} />)
   })
   const nodes = new Map<string, YogaNode>()
   const layout = build(tree.toJSON(), nodes)
@@ -129,11 +136,11 @@ it.each([320, 412].flatMap(width => [false, true].flatMap(withGlyph =>
     const start = direction === 'rtl' ? pill.right - inputBox.right + input.getComputedPadding(Yoga.EDGE_RIGHT)
       : inputBox.left - pill.left + input.getComputedPadding(Yoga.EDGE_LEFT)
     const placeholderStart = direction === 'rtl' ? pill.right - placeholder.right : placeholder.left - pill.left
-    expect.soft(start).toBe(8 + (withGlyph ? nodes.get('open-conversation')!.getComputedWidth() : 0) + 8)
+    expect.soft(start).toBe(0)
     expect.soft(placeholderStart).toBe(start)
-    expect(input.getComputedPadding(Yoga.EDGE_LEFT)).toBe(8)
-    expect(input.getComputedPadding(Yoga.EDGE_RIGHT)).toBe(8)
-    expect(placeholder.right - placeholder.left).toBe(inputBox.right - inputBox.left - 16)
+    expect(input.getComputedPadding(Yoga.EDGE_LEFT)).toBe(0)
+    expect(input.getComputedPadding(Yoga.EDGE_RIGHT)).toBe(0)
+    expect(placeholder.right - placeholder.left).toBe(inputBox.right - inputBox.left)
   } finally { layout.freeRecursive(); await renderer.act(() => tree.unmount()) }
 })
 
@@ -154,7 +161,7 @@ it.each([en, ptBR])('keeps the live chip labels on one line beside their Astra a
     label: messages.shell.composer.chips.today[id.replace('today.', '') as keyof typeof messages.shell.composer.chips.today], onSelect: vi.fn() })))
   let tree!: Tree
   await renderer.act(() => { tree = renderer.create(<Composer state="idle" value="" words={messages.shell.composer}
-    suggestions={suggestions} onChangeValue={vi.fn()} onSend={vi.fn()} />) as Tree })
+    suggestions={suggestions} onChangeValue={vi.fn()} onSend={vi.fn()} />) })
   try {
     const host = tree.root.findAll(node => node.props.testID === 'composer-suggestions-layout')[0]!
     const onLayout = host.props.onLayout as (event: LayoutChangeEvent) => void
@@ -206,7 +213,7 @@ it.each(allowanceCases)('keeps Hoje stable near $limit messages at $width with c
         usageMessage={nearLimit && used < limit ? messages.shell.composer.usage.replace('{used}', String(used)).replace('{limit}', String(limit)) : undefined}
         allowanceReason={nearLimit ? reason : undefined}
         renewalHint={nearLimit ? messages.shell.composer.limit.renewal : undefined}
-        {...used === limit ? { state: 'atLimit', limitReason: reason } : { state: 'idle' }} />) as Tree
+        {...used === limit ? { state: 'atLimit', limitReason: reason } : { state: 'idle' }} />)
     })
     const suggestions = tree.root.findAll(node => node.props.testID === 'composer-suggestions-layout')[0]
     if (suggestions) {
@@ -219,7 +226,7 @@ it.each(allowanceCases)('keeps Hoje stable near $limit messages at $width with c
       layout.calculateLayout(width, undefined, Yoga.DIRECTION_LTR)
       measured.push({ height: layout.getComputedHeight(), inputTop: nodes.get('composer-field')!.getComputedTop() })
       assertAllowanceNodes(nodes, nearLimit, used === limit)
-      if (!nearLimit && !withSuggestions) expect(nodes.get('composer-field')!.getComputedTop() + nodes.get('composer-field')!.getParent()!.getComputedTop()).toBe(SPACING.s16 + StyleSheet.hairlineWidth)
+      if (!nearLimit && !withSuggestions) expect(nodes.get('composer-field')!.getComputedTop() + nodes.get('composer-field')!.getParent()!.getComputedTop()).toBe(0)
     } finally { layout.freeRecursive(); await renderer.act(() => tree.unmount()) }
   }
   expect(measured[0]!.height).toBeLessThan(measured[1]!.height)
@@ -240,10 +247,10 @@ function readMountedFrame(tree: Tree, width: number, fontScale: number) {
       const target = bounds(node)
       expect(target.right - target.left, id).toBeGreaterThanOrEqual(48)
       expect(target.bottom - target.top, id).toBeGreaterThanOrEqual(48)
-      expect(target.left, id).toBeGreaterThanOrEqual(field.left + 4)
-      expect(target.right, id).toBeLessThanOrEqual(field.right - 4)
-      expect(target.top, id).toBeGreaterThanOrEqual(field.top + 4)
-      expect(target.bottom, id).toBeLessThanOrEqual(field.bottom - 4)
+      expect(target.left, id).toBeGreaterThanOrEqual(field.left)
+      expect(target.right, id).toBeLessThanOrEqual(field.right)
+      expect(target.top, id).toBeGreaterThanOrEqual(field.top)
+      expect(target.bottom, id).toBeLessThanOrEqual(field.bottom)
       expect(target.right <= input.left || target.left >= input.right || target.bottom <= input.top || target.top >= input.bottom, id).toBe(true)
     }
     expect(input.right - input.left).toBeGreaterThanOrEqual(48 * fontScale)
@@ -253,7 +260,7 @@ function readMountedFrame(tree: Tree, width: number, fontScale: number) {
       const { fontFamily, fontSize, lineHeight } = StyleSheet.flatten(placeholder.props.style as TextStyle)
       const fontStyle: TextStyle = { fontFamily, fontSize, lineHeight }
       const text = measureProfileRow({ type: 'Text', props: { style: fontStyle },
-        children: [placeholder.props.children as string] }, input.right - input.left - 16, fontScale).texts[0]!
+        children: [placeholder.props.children as string] }, input.right - input.left, fontScale).texts[0]!
       expect(text.lines).toBe(1)
     }
     return { height: layout.getComputedHeight(), inputTop: input.top, fieldHeight: field.bottom - field.top }
@@ -266,7 +273,7 @@ function assertMountedActions(tree: Tree, messages: typeof en, state: 'idle' | '
   const names = controls.map(node => String(node.props.accessibilityLabel))
   const menu = field.findAll(node => node.type === Menu.Content)[0]!
   const items = menu.props.items as { id: string }[]
-  const expected = [messages.todayAstra.openConversation, messages.shell.composer.actions,
+  const expected = [messages.shell.composer.actions,
     messages.shell.composer.send]
   if (state === 'idle' && !items.some(item => item.id === 'paste')) expected.push(messages.shell.composer.paste)
   expect([...names].sort((left, right) => left.localeCompare(right))).toEqual(expected.sort((left, right) => left.localeCompare(right)))
@@ -274,8 +281,22 @@ function assertMountedActions(tree: Tree, messages: typeof en, state: 'idle' | '
   expect(send.props.disabled).toBe(true)
 }
 
+async function replayLayouts(tree: Tree, width: number, fontScale: number) {
+  layoutReaders.clear()
+  const layout = build(tree.toJSON(), new Map(), fontScale)
+  try {
+    layout.calculateLayout(width, undefined, Yoga.DIRECTION_LTR)
+    const readers = [...layoutReaders]
+    layoutReaders.clear()
+    await renderer.act(() => {
+      for (const [node, read] of readers) read({ nativeEvent: { layout: { x: 0, y: 0, width: node.getComputedWidth(), height: node.getComputedHeight() } } })
+    })
+  } finally { layout.freeRecursive() }
+}
+
 async function replayTextMeasurements(tree: Tree, width: number, fontScale: number) {
-  for (const id of ['composer-input-placeholder-measure', 'composer-paste-measure', 'composer-placeholder-measure', 'composer-allowance-placeholder-measure', 'composer-placeholder']) {
+  await replayLayouts(tree, width, fontScale)
+  for (const id of ['composer-input-placeholder-measure', 'composer-placeholder-measure', 'composer-allowance-placeholder-measure', 'composer-placeholder']) {
     const element = tree.root.findAll(node => node.props.testID === id)[0]
     if (!element) continue
     const nodes = new Map<string, YogaNode>()
@@ -305,14 +326,14 @@ async function replayTextMeasurements(tree: Tree, width: number, fontScale: numb
 
 it.each([320, 360, 384, 412, 480].flatMap(width => [en, ptBR].flatMap(messages =>
   ['today', 'habitDetail'].map(surface => ({ width, messages, surface })),
-)))('keeps the entry with the readable input at $width on $surface', async ({ width, messages, surface }) => {
+)))('keeps the readable input and the send control on one bottom line at $width on $surface', async ({ width, messages, surface }) => {
   let tree!: Tree
   const configuration = { state: 'idle' as const, value: '', words: messages.shell.composer,
     suggestions: surface === 'habitDetail' ? dailySuggestions(messages) : [] as const,
     onSend: vi.fn(), onChangeValue: vi.fn(),
     onAttachFile: vi.fn(), attachWords: { ...messages.shell.composer.attach, remove: (name: string) => name },
-    onOpenConversation: vi.fn(), conversationLabel: messages.todayAstra.openConversation }
-  await renderer.act(() => { tree = renderer.create(<Composer {...configuration} />) as Tree })
+    onOpenConversation: vi.fn() }
+  await renderer.act(() => { tree = renderer.create(<Composer {...configuration} />) })
   try {
     for (const fontScale of [1, 1.5, 2, 1]) {
       await renderer.act(() => {
@@ -326,14 +347,14 @@ it.each([320, 360, 384, 412, 480].flatMap(width => [en, ptBR].flatMap(messages =
       try {
         layout.calculateLayout(width, undefined, Yoga.DIRECTION_LTR)
         const input = bounds(nodes.get('input')!)
-        const entry = bounds(nodes.get(`button:${messages.todayAstra.openConversation}`)!)
+        const send = bounds(nodes.get(`button:${messages.shell.composer.send}`)!)
         const placeholder = nodes.get('composer-placeholder')!
         const label = tree.root.findAll(node => node.props.testID === 'composer-placeholder')[0]!
-        const text = measureText({ type: 'Text', props: {}, children: [messages.shell.composer.placeholder] },
+        const text = measureText({ type: 'Text', props: {}, children: [label.props.children as string] },
           StyleSheet.flatten(label.props.style as TextStyle), fontScale, placeholder.getComputedWidth())
-        const evidence = JSON.stringify({ width, fontScale, input, entry, text })
-        expect(entry.bottom, evidence).toBe(input.bottom)
-        expect(entry.right, evidence).toBeLessThanOrEqual(input.left)
+        const evidence = JSON.stringify({ width, fontScale, input, send, text })
+        expect(send.bottom, evidence).toBe(input.bottom)
+        expect(send.left, evidence).toBeGreaterThanOrEqual(input.right)
         expect(text.height, evidence).toBeLessThanOrEqual(input.bottom - input.top - 24)
       } finally { layout.freeRecursive() }
     }
@@ -353,14 +374,14 @@ it.each(allowanceCases)('retains the measured frame through allowance transition
   const configuration = { value: '', words: messages.shell.composer, suggestions: [], onSend, onChangeValue,
     allowanceReason: reason, renewalHint: messages.shell.composer.limit.renewal,
     onAttachFile: vi.fn(), attachWords: { ...messages.shell.composer.attach, remove: (name: string) => name },
-    onOpenConversation: vi.fn(), conversationLabel: messages.todayAstra.openConversation }
+    onOpenConversation: vi.fn() }
   const renderState = (state: 'idle' | 'atLimit') => <Composer {...configuration}
     words={state === 'atLimit' ? { ...messages.shell.composer, placeholder: messages.shell.composer.limit.placeholder } : messages.shell.composer}
     suggestions={withSuggestions && state === 'idle' ? dailySuggestions(messages) : []}
     {...state === 'idle' ? { state, usageMessage: messages.shell.composer.usage.replace('{used}', String(limit - 1)).replace('{limit}', String(limit)) }
       : { state, limitReason: reason }} />
   let tree!: Tree
-  await renderer.act(() => { tree = renderer.create(renderState('idle')) as Tree })
+  await renderer.act(() => { tree = renderer.create(renderState('idle')) })
   try {
     await replayTextMeasurements(tree, width, fontScale)
     const initial = readMountedFrame(tree, width, fontScale)
@@ -390,7 +411,7 @@ it.each([320, 412].flatMap(width => [en, ptBR].flatMap(messages => [1, 2].map(fo
     let tree!: Tree
     await renderer.act(() => { tree = renderer.create(<Composer state="idle" value="Draft" suggestions={[]}
       words={messages.shell.composer} onSend={vi.fn()} onChangeValue={vi.fn()} onAttachFile={vi.fn()}
-      attachWords={{ ...messages.shell.composer.attach, remove: name => name }} />) as Tree })
+      attachWords={{ ...messages.shell.composer.attach, remove: name => name }} />) })
     try {
       for (const lines of [1, 3, 5, 8, 1]) {
         const input = tree.root.findAll(node => String(node.type) === 'TextInput')[0]!
@@ -416,15 +437,15 @@ it.each([['en', en], ['pt-BR', ptBR]] as const)('keeps the 50-message counter on
     tree = renderer.create(<Composer state="idle" value="" suggestions={[]} words={messages.shell.composer}
       allowanceReason={String(new IntlMessageFormat(messages.shell.composer.limit.reason, messages === ptBR ? 'pt-BR' : 'en').format({ allowance: 50 }))}
       renewalHint={messages.shell.composer.limit.renewal}
-      usageMessage={usage} onChangeValue={vi.fn()} onSend={vi.fn()} />) as Tree
+      usageMessage={usage} onChangeValue={vi.fn()} onSend={vi.fn()} />)
   })
   const nodes = new Map<string, YogaNode>()
   const layout = build(tree.toJSON(), nodes)
   try {
     layout.calculateLayout(320, undefined, Yoga.DIRECTION_LTR)
     const counter = nodes.get('composer-usage')!
-    expect(counter.getComputedHeight()).toBeCloseTo(16.8, 0)
-    expect(counter.getComputedWidth()).toBeLessThanOrEqual(288)
+    expect(counter.getComputedHeight()).toBeCloseTo(18, 0)
+    expect(counter.getComputedWidth()).toBeLessThanOrEqual(320)
   } finally { layout.freeRecursive(); await renderer.act(() => tree.unmount()) }
 })
 
@@ -434,12 +455,12 @@ it.each([320, 412, 480, 840].flatMap(width => [en, ptBR].map(messages => ({ widt
     let tree!: Tree
     await renderer.act(() => { tree = renderer.create(<Composer state="idle" value="Draft"
       onChangeValue={vi.fn()} onSend={vi.fn()} words={messages.shell.composer}
-      onOpenConversation={vi.fn()} conversationLabel={messages.todayAstra.openConversation}
+      onOpenConversation={vi.fn()}
       onAttachFile={vi.fn()} attachWords={{ ...messages.shell.composer.attach, remove: (name: string) => name }}
       suggestions={[
         { id: 'pause', label: messages.shell.composer.chips.habitDetail.pauseThisWeek, onSelect: vi.fn() },
         { id: 'rename', label: messages.shell.composer.chips.habitDetail.rename, onSelect: vi.fn() },
-      ]} />) as Tree })
+      ]} />) })
     try {
       expect(tree.root.findAll(node => typeof node.props.testID === 'string' && node.props.testID.startsWith('composer-collapse'))).toHaveLength(0)
       const nodes = new Map<string, YogaNode>()
@@ -449,8 +470,8 @@ it.each([320, 412, 480, 840].flatMap(width => [en, ptBR].map(messages => ({ widt
         const strip = bounds(nodes.get('composer-suggestions-layout')!)
         const field = bounds(nodes.get('composer-field')!)
         const content = bounds(nodes.get('composer-content')!)
-        expect(strip.left).toBe(content.left + SPACING.s16)
-        expect(strip.right).toBe(content.right - SPACING.s16)
+        expect(strip.left).toBe(content.left)
+        expect(strip.right).toBe(content.right)
         expect(strip.left).toBe(field.left)
         expect(strip.right).toBe(field.right)
       } finally { layout.freeRecursive() }

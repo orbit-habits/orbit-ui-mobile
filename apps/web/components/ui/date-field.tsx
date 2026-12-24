@@ -21,7 +21,6 @@ import { useTranslations, useLocale } from 'next-intl'
 import { formatLocaleDate, splitMonthYear } from '@orbit/shared/utils'
 import { useProfile } from '@/hooks/use-profile'
 import { YearPicker } from '@/components/ui/year-picker'
-import { FIELD_TRIGGER_MUTED_CONTENT, FIELD_TRIGGER_PERIMETER, FieldTriggerFill } from '@/components/ui/field-trigger'
 import { Sheet, useSheetHost } from '@/components/ui/sheet'
 
 interface DateFieldProps {
@@ -35,9 +34,8 @@ interface DateFieldProps {
   minDate?: string
 }
 
-function dateValueClassName(displayValue: string, appearance: DateFieldProps['appearance']): string | undefined {
-  if (displayValue && appearance !== 'proposed') return undefined
-  return `${!displayValue ? 'text-[var(--fg-3)] ' : ''}${FIELD_TRIGGER_MUTED_CONTENT} group-focus-visible:text-[var(--fg-2)]`
+function placeholderInk(displayValue: string): string | undefined {
+  return displayValue ? undefined : 'text-[var(--fg-3)]'
 }
 
 export function DateField({
@@ -177,12 +175,11 @@ export function DateField({
         aria-haspopup="dialog"
         data-appearance={appearance}
         style={{ color: appearance === 'proposed' ? 'var(--fg-3)' : 'var(--fg-1)' }}
-        className={`press-hit-layer ${FIELD_TRIGGER_PERIMETER} w-full min-h-[54px] bg-[var(--bg-field)] rounded-md py-3 px-4 text-base text-left flex items-center justify-between transition-[scale] duration-[var(--dur-press)] ease-[var(--ease-out)] motion-safe:enabled:active:scale-[0.96]`}
+        className="press-hit-layer k-press w-full min-h-[54px] border-0 border-b-[1.5px] border-solid border-[var(--hairline-strong)] bg-transparent rounded-none py-3 px-0 text-base text-left flex items-center justify-between focus-visible:border-[var(--fg-1)] focus-visible:outline-none"
         onClick={() => (isOpen ? closePicker() : setIsOpen(true))}
       >
-        <span className={dateValueClassName(displayValue, appearance)}>{displayValue || placeholder || t('common.selectDate')}</span>
-        <Calendar size={20} strokeWidth={2} className={`text-[var(--fg-3)] ${FIELD_TRIGGER_MUTED_CONTENT}`} />
-        <FieldTriggerFill />
+        <span className={placeholderInk(displayValue)}>{displayValue || placeholder || t('common.selectDate')}</span>
+        <Calendar size={20} strokeWidth={2} className="text-[var(--fg-3)]" />
       </button>
 
       {isOpen ? <Sheet ref={sheetRef} open title={t('common.selectDate')} initialFocus={initialFocusRef} onClose={hidePicker} minimumBodyWidth={7 * MONTH_GRID_TARGET_MIN} virtualizedBody={pickerMode === 'years'}>
@@ -240,7 +237,7 @@ export function DateField({
                     scope="col"
                     className="py-1 text-center text-xs font-normal uppercase text-[var(--fg-3)]"
                     style={{
-                      fontFamily: 'var(--font-mono)',
+                      fontFamily: 'var(--font-sans)',
                       fontVariantNumeric: 'tabular-nums',
                     }}
                   >

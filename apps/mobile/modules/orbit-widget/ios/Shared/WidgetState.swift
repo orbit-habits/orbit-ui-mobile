@@ -47,11 +47,26 @@ struct WidgetPayload: Codable {
     }
   }
 
+  /// The habit in front, as on Android: the first open habit of the day, or the day done, or nothing.
+  var front: WidgetFront {
+    if !isTomorrow, let row = rows.first(where: { $0.depth == 0 && !$0.done && !$0.habit.isBadHabit }) { return .habit(row) }
+    if totalCount > 0 && (completedCount >= totalCount || isTomorrow) {
+      return .done(tomorrow: isTomorrow ? rows.first(where: { $0.depth == 0 })?.habit.title : nil)
+    }
+    return .none
+  }
+
   var emptyKey: String { emptyReason == "nothing-scheduled" ? "nothingScheduled" : "allClear" }
 
   private static func descendantCount(_ habit: WidgetHabit) -> Int {
     habit.children.count + habit.children.reduce(0) { $0 + descendantCount($1) }
   }
+}
+
+enum WidgetFront {
+  case habit(WidgetRow)
+  case done(tomorrow: String?)
+  case none
 }
 
 struct WidgetRow: Identifiable {

@@ -1,4 +1,5 @@
 import { expect, type APIRequestContext } from '@playwright/test'
+import { openTodayView } from './today-views'
 import { test } from './layout-test'
 import { z } from 'zod'
 import { API } from '@orbit/shared/api'
@@ -8,11 +9,11 @@ import { profileSchema } from '@orbit/shared/types/profile'
 import { reorderHabitsRequestSchema } from '@orbit/shared/types/habit'
 import { profileFixture } from '../../test-support/hermetic/mock-api/fixtures/profile'
 import { emptyHabitsPageFixture } from '../../test-support/hermetic/mock-api/fixtures/collections'
-import { LAYOUT_ORIGIN } from '../support/env'
+import { LAYOUT_API_ORIGIN, LAYOUT_ORIGIN } from '../support/env'
 import { setLayoutProfileSession, setLayoutFixtureSession } from './profile-session'
 
 const selectedDate = '2026-09-04'
-const mutationJournalUrl = 'http://127.0.0.1:5099/_test/habit-mutations'
+const mutationJournalUrl = `${LAYOUT_API_ORIGIN}/_test/habit-mutations`
 const mutationsSchema = z.array(z.object({ method: z.string(), path: z.string(), body: z.unknown() }))
 const children = [0, 1].map((position) => makeHabitScheduleItem({
   id: `semantics-child-${position}`, title: `Child ${position}`, position,
@@ -44,6 +45,7 @@ for (const width of [412, 1280]) {
     const cleared = await request.delete(mutationJournalUrl, { headers: { Authorization: `Bearer ${token}` } })
     expect(cleared.ok()).toBe(true)
     await page.goto('/')
+    await openTodayView(page, ptBr, 'all')
     const list = page.locator('[data-habit-list]')
     const rows = list.getByTestId('habit-row')
     const parent = rows.filter({ hasText: 'Rotina' })

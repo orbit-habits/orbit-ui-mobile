@@ -39,6 +39,7 @@ import { useAppTheme } from '@/lib/use-app-theme'
 import { useUIStore } from '@/stores/ui-store'
 
 import { buildFlatHabitItems,getMoveParentSelection,validateMoveTarget as computeMoveTargetValidation,type DragItem } from '../habit-list/tree-helpers'
+import { useScreen } from '../kit/use-screen'
 import { createStyles } from '../habit-list/styles'
 import type { HabitListProps,HabitListHandleInputs } from '../habit-list'
 import type { useHabitListDrag } from './use-habit-list-drag'
@@ -63,7 +64,8 @@ export function useHabitListAccount({ view, requestedDate }: Pick<HabitListAccou
     () => createTokensV2(currentScheme, currentTheme),
     [currentScheme, currentTheme],
   )
-  const styles = useMemo(() => createStyles(tokens), [tokens])
+  const { margin } = useScreen()
+  const styles = useMemo(() => createStyles(tokens, margin), [tokens, margin])
   return { accountGeneration, selectedDateStr, todayStr, i18n, t, settlementDateIsReadOnly, profile, accountTimeZone, selectedDate, rowDate, styles, tokens, accountHabitCount }
 }
 
@@ -339,11 +341,12 @@ export function useHabitListItems({ view, isSelectMode }: Pick<HabitListItemsInp
   const dateGroups = useMemo(() => view === 'all' ? buildHabitDateBuckets(visibleHabits, todayStr) : [], [view, visibleHabits, todayStr])
   const groupHeadings = useMemo(() => new Map(dateGroups.map((bucket) => [bucket.habits[0]!.id, formatHabitDateBucketLabel(bucket.key, todayStr, i18n.language, t)])), [dateGroups, todayStr, i18n.language, t])
   const { width: windowWidth, fontScale } = useWindowDimensions()
+  const { margin } = useScreen()
   const [contentWidth, setContentWidth] = useState<number>()
   const measureList = useCallback((event: LayoutChangeEvent) => {
-    setContentWidth(event.nativeEvent.layout.width - 2 * PADDING.screenGutter)
+    setContentWidth(event.nativeEvent.layout.width - 2 * margin)
     reserveViewport(event)
-  }, [reserveViewport])
+  }, [margin, reserveViewport])
   const maxInlineDepth = getHabitInlineDepthLimit(windowWidth, fontScale, contentWidth)
   const flatItems = useMemo<DragItem[]>(
     () => buildFlatHabitItems(view === 'all' ? dateGroups.flatMap((bucket) => bucket.habits) : visibleHabits, collapsedIds, getVisibleChildren, maxInlineDepth),

@@ -1097,8 +1097,6 @@ ruleTester.run('max-button-words', rule('max-button-words'), {
     { code: '<button aria-label="Open menu" />', options: maxButtonWordsOptions },
     { code: '<Pressable accessibilityRole="button" accessibilityLabel="Open menu" />', options: maxButtonWordsOptions },
     { code: '<PillButton label="Open navigation menu" iconOnly />', options: webMaxButtonWordsOptions },
-    { code: '<OptionCard label="Yes, remind me" onSelect={select} />', options: webMaxButtonWordsOptions },
-    { code: '<OptionCard label="Sim, me lembre agora" onSelect={select} />', options: mobileMaxButtonWordsOptions },
     { code: '<ResultDialog title="Done!" sentence="The task is set." primaryLabel="View in Calendar" onPrimary={open} onClose={close} />', options: webMaxButtonWordsOptions },
     { code: '<ResultDialog title="Done!" sentence="The task is set." primaryLabel="View all my habits" onPrimary={open} onClose={close} />', options: mobileMaxButtonWordsOptions },
     { code: '<Button label="Open navigation menu" iconOnly={true} />', options: mobileMaxButtonWordsOptions },
@@ -1150,11 +1148,6 @@ ruleTester.run('max-button-words', rule('max-button-words'), {
     },
   ],
   invalid: [
-    {
-      code: '<OptionCard label="Yes please remind me later" onSelect={select} />',
-      options: webMaxButtonWordsOptions,
-      errors: [maxWordsError('OptionCard', 'Yes please remind me later', 'source', 5, 4)],
-    },
     {
       code: '<ResultDialog title="Done!" sentence="Saved." primaryLabel="View it now in Calendar" onPrimary={open} onClose={close} />',
       options: mobileMaxButtonWordsOptions,

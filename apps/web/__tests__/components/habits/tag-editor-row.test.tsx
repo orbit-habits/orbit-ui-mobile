@@ -10,12 +10,11 @@ function renderRow(pending: boolean, onCommit = vi.fn()) {
 }
 
 describe('tag editor action', () => {
-  it('keeps its label and shows the skeleton face while the tag request runs, and sends nothing on a second press', () => {
+  it('keeps its label while the tag request runs, and sends nothing on a second press', () => {
     const { action, onCommit } = renderRow(true)
     expect(action).toHaveAttribute('aria-busy', 'true')
     expect(action).toBeDisabled()
     expect(action).toHaveTextContent('Add')
-    expect(action.querySelector('[data-slot="skeleton-face"] .skeleton-pulse')).not.toBeNull()
     fireEvent.click(action)
     fireEvent.keyDown(screen.getByRole('textbox', { name: 'Tag name' }), { key: 'Enter' })
     expect(onCommit).not.toHaveBeenCalled()

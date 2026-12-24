@@ -22,13 +22,11 @@ describe('the parent row of the habit editor', () => {
   afterEach(async () => { await act(() => tree?.unmount()); tree = undefined })
 
   it.each([
-    ['pt-BR', true, 'Item principal, Rotina da manhã'],
-    ['pt-BR', false, 'Hábito principal, Rotina da manhã'],
-    ['en', true, 'Parent item, Rotina da manhã'],
-    ['en', false, 'Parent habit, Rotina da manhã'],
-  ] as const)('in %s with guided %s names the row in the words of its surface', async (locale, guided, name) => {
+    ['pt-BR', 'Hábito principal, Rotina da manhã'],
+    ['en', 'Parent habit, Rotina da manhã'],
+  ] as const)('in %s names the row in the words of the one editor', async (locale, name) => {
     await i18n.changeLanguage(locale)
-    await act(() => { tree = create(<EditorParentField parent={parent('Rotina da manhã')} disabled={false} guided={guided} onRetryDetail={() => {}} />) })
+    await act(() => { tree = create(<EditorParentField parent={parent('Rotina da manhã')} disabled={false} onRetryDetail={() => {}} />) })
     const buttons = tree!.root.findAll((node) => node.props.accessibilityRole === 'button' && typeof node.props.accessibilityLabel === 'string')
     expect(buttons.map((node) => node.props.accessibilityLabel)).toContain(name)
   })

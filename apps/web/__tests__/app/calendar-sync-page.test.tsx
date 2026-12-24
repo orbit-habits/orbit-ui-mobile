@@ -1,15 +1,12 @@
 import { personalText } from '@/__tests__/support/personal-text'
-import React, { useRef, useState } from 'react'
-import { useTranslations } from 'next-intl'
+import React from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createMockProfile } from '@orbit/shared/__tests__/factories'
 import type { CalendarSyncEvent } from '@orbit/shared'
-import { calendarImportTitleKey } from '@orbit/shared/utils'
 import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
-import { Sheet } from '@/components/ui/sheet'
 import { ApiClientError } from '@orbit/shared/utils/error-utils'
 import { holdAccount, replaceAccountWith } from '@/__tests__/support/account-change'
 const toastError = vi.hoisted(() => vi.fn())
@@ -17,7 +14,7 @@ const toastError = vi.hoisted(() => vi.fn())
 const useCalendarEventsMock = vi.fn()
 const bulkMutateMock = vi.fn()
 const dismissMutateMock = vi.fn()
-const pageState = vi.hoisted(() => ({ reviewMode: false, suggestions: [] as unknown[], initialEventId: null as string | null, onImported: undefined as ((count: number) => void) | undefined }))
+const pageState = vi.hoisted(() => ({ start: 'pick' as 'list' | 'pick', reviewMode: false, suggestions: [] as unknown[], initialEventId: null as string | null }))
 const syncNowMock = vi.hoisted(() => vi.fn())
 const setAutoSyncMock = vi.hoisted(() => vi.fn())
 const clockState = vi.hoisted(() => ({ language: 'en', uses24HourClock: true, hasProAccess: true, neverSynced: false }))
@@ -72,28 +69,20 @@ vi.mock('@/hooks/use-calendars', () => ({
   useSetSelectedCalendars: () => ({ mutateAsync: vi.fn() }),
 }))
 
-vi.mock('@/components/ui/app-bar', () => ({ AppBar: () => null }))
 
 vi.mock('@/hooks/use-app-toast', () => ({ useAppToast: () => ({ showError: toastError, showSuccess: vi.fn() }) }))
 
-import { CalendarImportContent, type CalendarImportActionHandle, type CalendarImportActionState } from '@/components/calendar-sync/calendar-import-content'
+import { CalendarImportContent } from '@/components/calendar-sync/calendar-import-content'
 
-function CalendarSyncScreen({ inSheet = false }: Readonly<{ inSheet?: boolean }>) {
-  const [action, setAction] = useState<CalendarImportActionState | null>(null)
-  const actionRef = useRef<CalendarImportActionHandle>(null)
-  const t = useTranslations()
-  const content = <>
-    <div data-testid="sheet-body"><CalendarImportContent reviewMode={pageState.reviewMode} initialEventId={pageState.initialEventId} onClose={() => {}} onGoToHabits={() => {}} actionRef={actionRef} onActionStateChange={setAction} onImported={pageState.onImported} /></div>
-    {action ? <div data-testid="sheet-actions"><button disabled={action.disabled} onClick={() => actionRef.current?.importSelected()}>{t('calendar.importButton', { count: action.count })}</button></div> : null}
-  </>
-  return inSheet ? <Sheet title={t(calendarImportTitleKey(pageState.reviewMode))} onClose={() => {}}>{content}</Sheet> : content
+function CalendarSyncScreen() {
+  return <div data-testid="sheet-body"><CalendarImportContent start={pageState.start} reviewMode={pageState.reviewMode} initialEventId={pageState.initialEventId} onClose={() => {}} onGoToHabits={() => {}} /></div>
 }
 
-function renderPage(inSheet = false) {
+function renderPage() {
   const queryClient = new QueryClient()
   return render(
     <QueryClientProvider client={queryClient}>
-      <CalendarSyncScreen inSheet={inSheet} />
+      <CalendarSyncScreen />
     </QueryClientProvider>,
   )
 }
@@ -127,9 +116,9 @@ describe('CalendarSyncPage pagination', () => {
     dismissMutateMock.mockReset()
     vi.mocked(toastError).mockReset()
     pageState.reviewMode = false
+    pageState.start = 'pick'
     pageState.suggestions = []
     pageState.initialEventId = null
-    pageState.onImported = undefined
     syncNowMock.mockReset()
     setAutoSyncMock.mockReset()
     clockState.language = 'en'
@@ -151,37 +140,31 @@ describe('CalendarSyncPage pagination', () => {
     clockState.hasProAccess = false
     useCalendarEventsMock.mockReturnValue({ isLoading: false, isError: false })
     renderPage()
-    expect(screen.getByText('calendar.autoSync.proRequired')).toBeVisible()
+    expect(screen.getByText('calendar.proTitle')).toBeVisible()
     expect(screen.queryByRole('switch')).not.toBeInTheDocument()
     expect(syncNowMock).not.toHaveBeenCalled()
     expect(setAutoSyncMock).not.toHaveBeenCalled()
   })
 
-  it('shows one Calendários heading in the connected import sheet', () => {
-    clockState.language = 'pt-BR'
+  it('shows one calendars heading on the connected list screen', () => {
+    pageState.start = 'list'
     useCalendarEventsMock.mockReturnValue({ data: { status: 'connected', events: buildEvents(2) }, isLoading: false, isError: false })
-    renderPage(true)
-    expect(screen.getAllByRole('heading', { name: ptBR.calendar.calendars.title })).toHaveLength(1)
+    renderPage()
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('calendar.listTitle')
   })
 
-  it('keeps plain, selected and blocked event rows rounded without separators in the sheet', () => {
+  it('keeps plain, selected and blocked event rows apart', () => {
     const events = buildEvents(3)
     events[2] = { ...events[2]!, isRecurring: true, recurrenceRule: 'RRULE:FREQ=DAILY;UNTIL=20260701T043000Z', startDate: '2026-01-01', startTime: '00:30', startUtc: '2026-01-01T05:30:00Z', recurrenceTimeZone: null }
     useCalendarEventsMock.mockReturnValue({ data: { status: 'connected', events }, isLoading: false, isError: false })
-    renderPage(true)
+    renderPage()
     const buttons = events.map((event) => screen.getByRole('button', { name: new RegExp(event.title) }))
     fireEvent.click(buttons[0]!)
     expect(buttons[0]).toHaveAttribute('aria-pressed', 'false')
     expect(buttons[1]).toHaveAttribute('aria-pressed', 'true')
     expect(buttons[2]).toBeDisabled()
     expect(buttons[2]).toHaveAccessibleDescription('calendar.importIssue.utcUntilOffsetShift')
-    for (const button of buttons) {
-      const row = button.closest<HTMLElement>('[data-focus-inset]')!
-      expect(row.style.borderBottom).toBe('')
-      expect(row.style.boxShadow).toBe('')
-      expect(row.style.borderRadius).toBe('12px')
-      expect(row.style.overflow).toBe('')
-    }
   })
 
   it.each([['pt-BR', 'sex., 16 de out.'], ['en', 'Fri, Oct 16']])('localizes calendar dates in %s west of UTC', (language, expected) => {
@@ -189,8 +172,8 @@ describe('CalendarSyncPage pagination', () => {
     expect(new Date(2026, 9, 16).getTimezoneOffset()).toBeGreaterThan(0)
     clockState.language = language
     useCalendarEventsMock.mockReturnValue({ data: { status: 'connected', events: [{ ...buildEvents(1)[0]!, startDate: '2026-10-16' }] }, isLoading: false, isError: false })
-    renderPage(true)
-    expect(screen.getByText(expected)).toBeVisible()
+    renderPage()
+    expect(screen.getByText((content, element) => element?.tagName === 'SMALL' && content.includes(expected))).toBeVisible()
     expect(screen.queryByText('2026-10-16')).not.toBeInTheDocument()
     vi.unstubAllEnvs()
   })
@@ -200,8 +183,7 @@ describe('CalendarSyncPage pagination', () => {
     useCalendarEventsMock.mockReturnValue({ data: { status: 'connected', events: buildEvents(45) }, isLoading: false, isError: false })
     renderPage()
     expect(screen.getByText(personalText('Event 25'))).toBeVisible()
-    expect(screen.getByText(personalText('Event 25'))).toHaveAttribute('data-personal-text-expanded')
-    expect(screen.getByText('calendar.importButton({"count":1})')).toBeEnabled()
+    expect(screen.getByText('calendar.importButton({"count":1})').closest('button')).toBeEnabled()
   })
 
   it('preselects only the event opened from the day card', () => {
@@ -220,11 +202,12 @@ describe('CalendarSyncPage pagination', () => {
     useCalendarEventsMock.mockReturnValue({ data: { status: 'connected', events: [{ ...buildEvents(2)[0]!, title, isImported: true }, buildEvents(2)[1]!] }, isLoading: false, isError: false })
     renderPage()
     expect(screen.getByText(personalText(title.trim()))).toBeInTheDocument()
-    expect(screen.getByText('calendar.importButton({"count":0})')).toBeDisabled()
+    expect(screen.getByText('calendar.importButton({"count":0})').closest('button')).toBeDisabled()
     expect(bulkMutateMock).not.toHaveBeenCalled()
   })
 
   it('shows a Pro gate if access expires during sync', async () => {
+    pageState.start = 'list'
     useCalendarEventsMock.mockReturnValue({ data: { status: 'connected', events: buildEvents(1) }, isLoading: false, isError: false })
     syncNowMock.mockRejectedValueOnce(new ApiClientError(403, 'Calendar integration is a Pro feature.', { code: 'PAY_GATE' }))
     renderPage()
@@ -235,12 +218,13 @@ describe('CalendarSyncPage pagination', () => {
   })
 
   it('keeps a never-synced conflict retryable and prevents another sync while pending', async () => {
+    pageState.start = 'list'
     clockState.neverSynced = true
     useCalendarEventsMock.mockReturnValue({ data: { status: 'connected', events: buildEvents(1) }, isLoading: false, isError: false })
     let rejectSync!: (failure: Error) => void
     syncNowMock.mockImplementationOnce(() => new Promise((_resolve, reject) => { rejectSync = reject }))
     renderPage()
-    expect(screen.getByText('calendar.autoSync.lastSyncedNever')).toBeVisible()
+    expect(screen.getByText(/calendar.autoSync.lastSyncedNever/)).toBeVisible()
     const refresh = screen.getByRole('button', { name: 'calendar.autoSync.syncNow' })
     fireEvent.click(refresh)
     expect(refresh).not.toBeDisabled()
@@ -257,11 +241,12 @@ describe('CalendarSyncPage pagination', () => {
     expect(syncNowMock).toHaveBeenCalledTimes(2)
   })
 
-  it('owns dated sync controls and keeps sync failures in the sheet', async () => {
+  it('owns dated sync controls and keeps sync failures on the list', async () => {
+    pageState.start = 'list'
     useCalendarEventsMock.mockReturnValue({ data: { status: 'connected', events: buildEvents(1) }, isLoading: false, isError: false })
     syncNowMock.mockRejectedValueOnce(new ApiClientError(403, 'Forbidden'))
     renderPage()
-    expect(screen.getByText('calendar.dayDetail.googleConnected')).toBeInTheDocument()
+    expect(screen.getByText(/calendar.dayDetail.lastSynced/)).toBeInTheDocument()
     expect(screen.getByText(/2026, 06:12/)).toBeInTheDocument()
     fireEvent.click(screen.getByRole('switch', { name: 'calendar.autoSync.automaticImport' }))
     await waitFor(() => expect(setAutoSyncMock).toHaveBeenCalledWith({ enabled: true }))
@@ -350,7 +335,7 @@ describe('CalendarSyncPage pagination', () => {
 
     renderPage()
 
-    expect(screen.getByText('Work')).toBeInTheDocument()
+    expect(screen.getByText((content, element) => element?.tagName === 'SMALL' && content.includes('Work'))).toBeInTheDocument()
   })
 
   it.each([
@@ -366,37 +351,22 @@ describe('CalendarSyncPage pagination', () => {
       refetch: vi.fn(),
     })
     renderPage()
-    expect(screen.getByText(expected)).toBeInTheDocument()
+    expect(screen.getByText((content, element) => element?.tagName === 'SMALL' && content.includes(expected))).toBeInTheDocument()
   })
 
   it.each([
-    ['hands a full success to the result dialog with the count the server returned', [{ status: 'Success', habitId: 'h0', title: 'Event 0' }, { status: 'Success', habitId: 'h1', title: 'Event 1' }], 2],
-    ['keeps a partial failure in the sheet with its per-item result', [{ status: 'Success', habitId: 'h0', title: 'Event 0' }, { status: 'Failed', title: 'Event 1', error: 'Taken' }], null],
-  ] as const)('%s when the guided flows are on', async (_case, results, handedCount) => {
-    const onImported = vi.fn()
-    pageState.onImported = onImported
+    ['shows the done moment with its habits after a full success', [{ status: 'Success', habitId: 'h0', title: 'Event 0' }, { status: 'Success', habitId: 'h1', title: 'Event 1' }], false],
+    ['keeps a partial failure on the done moment with its per-item result', [{ status: 'Success', habitId: 'h0', title: 'Event 0' }, { status: 'Failed', title: 'Event 1', error: 'Taken' }], true],
+  ] as const)('%s', async (_case, results, partial) => {
     useCalendarEventsMock.mockReturnValue({ data: { status: 'connected', events: buildEvents(2) }, isLoading: false, isError: false, refetch: vi.fn() })
     bulkMutateMock.mockResolvedValue({ results })
     renderPage()
     const selectAll = screen.queryByRole('checkbox', { name: /calendar\.selectAll/ }) ?? screen.queryByRole('button', { name: /calendar\.selectAll/ })
     if (selectAll) fireEvent.click(selectAll)
     fireEvent.click(screen.getByText('calendar.importButton({"count":2})'))
-    if (handedCount === null) {
-      await waitFor(() => expect(screen.getByText('calendar.importDone')).toBeInTheDocument())
-      expect(onImported).not.toHaveBeenCalled()
-      expect(screen.getByText(/calendar\.importPartialFailure/)).toBeInTheDocument()
-    } else {
-      await waitFor(() => expect(onImported).toHaveBeenCalledWith(handedCount))
-      expect(screen.queryByText('calendar.importDone')).not.toBeInTheDocument()
-    }
-  })
-
-  it('keeps the in-sheet done stage when the guided flows are off', async () => {
-    useCalendarEventsMock.mockReturnValue({ data: { status: 'connected', events: buildEvents(1) }, isLoading: false, isError: false, refetch: vi.fn() })
-    bulkMutateMock.mockResolvedValue({ results: [{ status: 'Success', habitId: 'h0', title: 'Event 0' }] })
-    renderPage()
-    fireEvent.click(screen.getByText('calendar.importButton({"count":1})'))
-    await waitFor(() => expect(screen.getByText('calendar.importDone')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText('calendar.doneTitle')).toBeInTheDocument())
+    expect(screen.getByRole('button', { name: 'calendar.goToHabits' })).toBeInTheDocument()
+    if (partial) expect(screen.getByText(/calendar\.importPartialFailure/)).toBeInTheDocument()
   })
 
   it('shows text-bearing recovery when importing an event is blocked', async () => {
