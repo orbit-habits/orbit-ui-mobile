@@ -12,6 +12,12 @@ import { profileFixture } from '../../test-support/hermetic/mock-api/fixtures/pr
 import { LAYOUT_ORIGIN } from '../support/env'
 import { setLayoutProfileSession, setLayoutFixtureSession } from './profile-session'
 
+function look(element: Element) {
+  const style = getComputedStyle(element)
+  const title = getComputedStyle(element.querySelector('b') ?? element)
+  return { background: style.backgroundColor, boxShadow: style.boxShadow, outline: style.outlineStyle, weight: title.fontWeight, decoration: title.textDecorationLine }
+}
+
 const habits = createPaginatedSchema(habitScheduleItemSchema).parse({
   ...emptyHabitsPageFixture,
   pageSize: 20,
@@ -36,7 +42,7 @@ for (const width of [412, 840, 1440]) {
         await setLayoutFixtureSession(context, [{ path: API.habits.list, body: habits }])
         await page.goto('/search')
         const surface = page.locator('#orbit-main')
-        await expect(surface.getByRole('heading', { level: 1, name: messages.habits.search.question })).toBeVisible()
+        await expect(surface.getByRole('heading', { level: 1, name: messages.habits.search.title })).toBeVisible()
         const input = surface.getByRole('combobox', { name: messages.habits.search.question })
         await expect(input).toHaveAttribute('placeholder', messages.habits.search.title)
         await expect(surface.locator('[data-command-group]')).toHaveCount(0)
@@ -72,7 +78,7 @@ for (const width of [412, 840, 1440]) {
           const palette = page.getByRole('dialog', { name: messages.command.title })
           await expect(palette).toBeVisible()
           await expect(palette.getByRole('combobox')).toHaveAttribute('placeholder', messages.command.placeholder)
-          await expect(palette.locator('[data-command-group]')).toHaveCount(4)
+          await expect(palette.locator('[data-command-group]')).toHaveCount(2)
           await expect(palette.locator('kbd')).toHaveCount(3)
           await palette.getByRole('combobox').press('Escape')
           await expect(palette).toHaveCount(0)
@@ -101,28 +107,12 @@ for (const width of [412, 840, 1440]) {
           await expect(options.first()).toHaveAttribute('aria-selected', 'true')
           await expect(options.nth(1)).toHaveAttribute('aria-selected', 'false')
           await expect(async () => {
-            await options.nth(1).evaluate(async () => {
-              await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
-            })
             await options.nth(1).evaluate(settleAnimations)
-            const paint = await options.nth(1).evaluate((element) => {
-              const probe = document.createElement('span')
-              probe.style.backgroundColor = 'var(--bg-hover)'
-              probe.style.boxShadow = 'inset 0 0 0 1px var(--hairline-ghost)'
-              element.append(probe)
-              const expected = getComputedStyle(probe)
-              const actual = getComputedStyle(element)
-              const measured = {
-                background: actual.backgroundColor,
-                shadow: actual.boxShadow.split(/, (?=rgba?\()/).filter((layer) => !layer.startsWith('rgba(0, 0, 0, 0) ')),
-                hover: expected.backgroundColor,
-                hairline: expected.boxShadow,
-              }
-              probe.remove()
-              return measured
-            })
-            expect(paint.background).toBe(paint.hover)
-            expect(paint.shadow).toEqual([paint.hairline])
+            const [selected, hovered, rest] = await Promise.all([0, 1, 2].map((index) => options.nth(index).evaluate(look)))
+            expect(hovered).not.toEqual(selected)
+            expect(rest).not.toEqual(selected)
+            expect(hovered!.background).toBe('rgba(0, 0, 0, 0)')
+            expect(hovered!.boxShadow).toBe('none')
           }).toPass({ timeout: 3000 })
           await input.press('Enter')
           await expect(page).toHaveURL(/\/habits\/walk$/)
@@ -152,28 +142,13 @@ for (const width of [412, 840, 1440]) {
               const hovered = index === 0 && pointer === 'result 0'
               await expect(options.nth(index)).toHaveAttribute('aria-selected', String(selected))
               await expect(async () => {
-                await options.nth(index).evaluate(async () => {
-                  await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
-                })
                 await options.nth(index).evaluate(settleAnimations)
-                const paint = await options.nth(index).evaluate((element, state) => {
-                  const probe = document.createElement('span')
-                  probe.style.backgroundColor = state.selected ? 'var(--primary-dim)' : state.hovered ? 'var(--bg-hover)' : 'var(--bg-card)'
-                  probe.style.boxShadow = state.selected ? 'inset 0 0 0 1.5px var(--primary)' : 'inset 0 0 0 1px var(--hairline-ghost)'
-                  element.append(probe)
-                  const expected = getComputedStyle(probe)
-                  const actual = getComputedStyle(element)
-                  const measured = {
-                    background: actual.backgroundColor,
-                    shadow: actual.boxShadow.split(/, (?=rgba?\()/).filter((layer) => !layer.startsWith('rgba(0, 0, 0, 0) ')),
-                    expectedBackground: expected.backgroundColor,
-                    expectedShadow: expected.boxShadow,
-                  }
-                  probe.remove()
-                  return measured
-                }, { selected, hovered })
-                expect(paint.background).toBe(paint.expectedBackground)
-                expect(paint.shadow).toEqual([paint.expectedShadow])
+                const looks = await Promise.all([0, 1, 2].map((other) => options.nth(other).evaluate(look)))
+                const quiet = looks.filter((_, other) => other !== 1 && !(other === 0 && pointer === 'result 0'))
+                if (selected) for (const other of quiet) expect(looks[1]).not.toEqual(other)
+                else if (!hovered) expect(looks[index]).toEqual(quiet[0])
+                expect(looks[index]!.background).toBe('rgba(0, 0, 0, 0)')
+                expect(looks[index]!.boxShadow).toBe('none')
               }).toPass({ timeout: 3000 })
             }
             await input.press('Enter')

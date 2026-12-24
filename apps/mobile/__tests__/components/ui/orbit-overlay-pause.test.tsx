@@ -9,6 +9,7 @@ import { useUIStore } from '@/stores/ui-store'
 
 vi.unmock('@/components/ui/sheet')
 vi.mock('@lodev09/react-native-true-sheet', () => ({
+  TrueSheetOverlay: ({ children }: { children?: React.ReactNode }) => <>{children}</>,
   TrueSheet: class extends React.Component<{ children: React.ReactNode; header?: React.ReactNode; footer?: React.ReactNode }, { presented: boolean }> {
     state = { presented: false }
     present = vi.fn(() => { this.setState({ presented: true }); return Promise.resolve() })

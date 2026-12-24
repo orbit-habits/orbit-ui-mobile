@@ -1,5 +1,4 @@
 import { readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { API } from '@orbit/shared/api'
 import { Platform } from 'react-native'
@@ -7,6 +6,7 @@ import { schemes } from '@orbit/shared/theme'
 import type { ColorScheme } from '@orbit/shared/theme'
 import type { ThemeMode } from '@orbit/shared/types/profile'
 import { createTokensV2 } from '@/lib/theme'
+import { widgetColorPalette } from '@/lib/widget-colors.generated'
 import { __setOrbitWidgetModuleForTests, clearWidgetToken, saveWidgetToken, syncWidgetData, syncWidgetTheme, toWidgetColors, toWidgetThemePreferences } from '@/lib/orbit-widget'
 
 const mocks = vi.hoisted(() => ({
@@ -204,58 +204,49 @@ describe('toWidgetColors', () => {
     }
   })
 
-  it('matches the granted canvas palette in both modes', () => {
+  it('matches the shipped palette in both modes', () => {
     expect(toWidgetColors(createTokensV2('purple', 'dark'), 'dark')).toEqual({
-      background: '#131315',
-      surface: '#1D1D1F',
+      background: '#1B1B1F',
+      surface: '#2A2A2F',
       surfaceGround: '#09090B',
       textPrimary: '#F4F4F6',
-      textSecondary: '#C9C9CC',
-      textMuted: '#8F8F93',
-      border: '#2B2B2D',
-      borderMuted: '#2B2B2D',
-      overdue: '#FE9A00',
+      textSecondary: '#C2C2C7',
+      textMuted: '#929298',
+      border: '#3F3F43',
+      borderMuted: '#3F3F43',
+      overdue: '#ED773E',
       streakText: '#ED773E',
-      statusEmpty: '#8B8B8E',
+      statusEmpty: '#8B8B90',
     })
     expect(toWidgetColors(createTokensV2('purple', 'light'), 'light')).toEqual({
-      background: '#FFFFFF',
-      surface: '#F1F1F2',
+      background: '#EDEDF0',
+      surface: '#DEDEE3',
       surfaceGround: '#FAFAFA',
       textPrimary: '#1A1A1D',
       textSecondary: '#424247',
-      textMuted: '#68686D',
-      border: '#E6E6E8',
-      borderMuted: '#E6E6E8',
-      overdue: '#7D5700',
-      streakText: '#A63A00',
-      statusEmpty: '#7E7E82',
+      textMuted: '#66666C',
+      border: '#C9C9CB',
+      borderMuted: '#C9C9CB',
+      overdue: '#9C3F09',
+      streakText: '#9C3F09',
+      statusEmpty: '#7E7E84',
     })
   })
 
-  it('keeps the canvas primary text bytes aligned with the shipped theme', () => {
-    const canvasColors = readFileSync(resolve(
-      process.cwd(),
-      '../../design/canvas/_ds/orbit-design-system-918bd5d7-839c-4dd0-811b-4a8781f60507/tokens/colors.css',
-    ), 'utf8')
-    const darkPrimaryText = canvasColors.match(/--p-orange-raised-text:(#[0-9A-F]{6});/)?.[1]
-    const lightPrimaryText = canvasColors.match(/--p-orange-lm-raised-text:(#[0-9A-F]{6});/)?.[1]
-
-    expect(canvasColors).toContain('--primary-text:var(--p-orange-raised-text);')
-    expect(canvasColors).toContain('--primary-text:var(--p-orange-lm-raised-text);')
-    expect(darkPrimaryText).toBe(createTokensV2('purple', 'dark').primaryText)
-    expect(lightPrimaryText).toBe(createTokensV2('purple', 'light').primaryText)
+  it('keeps the primary text bytes aligned with the tokens of the shared theme', () => {
+    expect(widgetColorPalette.dark.primaryText).toBe(createTokensV2('purple', 'dark').primaryText)
+    expect(widgetColorPalette.light.primaryText).toBe(createTokensV2('purple', 'light').primaryText)
   })
 
   it('qualifies every preference by mode under the native color prefix', () => {
     const preferences = toWidgetThemePreferences('purple')
 
-    expect(preferences.dark_background).toBe('#131315')
-    expect(preferences.dark_surface).toBe('#1D1D1F')
-    expect(preferences.light_background).toBe('#FFFFFF')
-    expect(preferences.light_surface).toBe('#F1F1F2')
+    expect(preferences.dark_background).toBe('#1B1B1F')
+    expect(preferences.dark_surface).toBe('#2A2A2F')
+    expect(preferences.light_background).toBe('#EDEDF0')
+    expect(preferences.light_surface).toBe('#DEDEE3')
     expect(preferences.dark_streakText).toBe('#ED773E')
-    expect(preferences.light_streakText).toBe('#A63A00')
+    expect(preferences.light_streakText).toBe('#9C3F09')
     expect(Object.keys(preferences)).toHaveLength(22)
   })
 
@@ -285,7 +276,7 @@ describe('toWidgetColors', () => {
     const widgetServiceSource = readWidgetSource(
       'java/org/useorbit/app/widget/OrbitWidgetService.kt',
     )
-    const headers = ['widget_header', 'widget_header_stacked'].map(
+    const headers = ['widget_header'].map(
       layout => readWidgetSource(`res/layout/${layout}.xml`),
     )
     const lightResources = readWidgetSource('res/values/widget_colors.xml')
@@ -308,7 +299,7 @@ describe('toWidgetColors', () => {
       expect(header).not.toContain('widget_flame')
     }
 
-    expect(lightResources).toContain('<color name="widget_streak_text">#A63A00</color>')
+    expect(lightResources).toContain('<color name="widget_streak_text">#9C3F09</color>')
     expect(darkResources).toContain('<color name="widget_streak_text">#ED773E</color>')
   })
 

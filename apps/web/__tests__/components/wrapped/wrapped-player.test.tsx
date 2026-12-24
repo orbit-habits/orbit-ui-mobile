@@ -50,6 +50,7 @@ vi.mock('@/hooks/use-share-card', () => ({
   }),
 }))
 
+import { hasOpenOverlay } from '@/lib/overlay-stack'
 import { WrappedPlayer } from '@/app/(app)/wrapped/_components/wrapped-player'
 
 function renderPlayer(onClose = vi.fn(), notice?: ReactNode, recap = createMockRecap()) {
@@ -87,22 +88,28 @@ describe('WrappedPlayer', () => {
     useAppToastStore.setState({ currentToast: null, queue: [] })
   })
 
-  it.each([false, true])('keeps pending weekday content reachable without page tap zones, error %s', (isError) => {
+  it.each([false, true])('keeps paging by the tap zones while the weekday profile is pending, error %s', (isError) => {
     profileState.available = false
     profileState.isError = isError
     renderPlayer()
     for (let index = 0; index < 3; index += 1) fireEvent.click(screen.getByTestId('wrapped-next-zone'))
     expect(screen.getByTestId('wrapped-slide-consistency')).toBeInTheDocument()
-    expect(screen.queryByTestId('wrapped-next-zone')).not.toBeInTheDocument()
-    expect(screen.queryByTestId('wrapped-previous-zone')).not.toBeInTheDocument()
+    expect(screen.getByTestId('wrapped-next-zone')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'wrapped.next' })).toBeEnabled()
-    if (isError) {
-      fireEvent.click(screen.getByRole('button', { name: 'wrapped.retry' }))
-      expect(profileState.refetch).toHaveBeenCalledOnce()
-      expect(screen.getByTestId('wrapped-slide-consistency')).toBeInTheDocument()
-    }
-    fireEvent.click(screen.getByRole('button', { name: 'wrapped.next' }))
+    fireEvent.click(screen.getByTestId('wrapped-next-zone'))
     expect(screen.getByTestId('wrapped-slide-streak')).toBeInTheDocument()
+  })
+
+  it.each([['en', en], ['pt-BR', ptBR]] as const)('moves one slide for next and previous, and the progress label follows in %s', (locale, messages) => {
+    translationMock.locale = locale
+    renderPlayer()
+    const progress = (current: number) => messages.wrapped.progressLabel.replace('{current}', String(current)).replace('{total}', '8')
+    expect(screen.getByRole('progressbar', { name: progress(1) })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: messages.wrapped.next }))
+    expect(screen.getByRole('progressbar', { name: progress(2) })).toBeInTheDocument()
+    expect(screen.getByTestId('wrapped-slide-completions')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: messages.wrapped.previous }))
+    expect(screen.getByRole('progressbar', { name: progress(1) })).toBeInTheDocument()
   })
 
   it('blocks first-run prompts while the player is open', () => {
@@ -112,63 +119,56 @@ describe('WrappedPlayer', () => {
     expect(useUIStore.getState().openOverlayIds).toHaveLength(0)
   })
 
-  it('opens on the intro slide and puts one segment per slide in the foot pager', () => {
+  it('keeps the shortcuts of the shell off while it plays, and gives them back after', () => {
+    const { unmount } = renderPlayer()
+    expect(hasOpenOverlay()).toBe(true)
+    unmount()
+    expect(hasOpenOverlay()).toBe(false)
+  })
+
+  it('opens on the intro slide and gives the header one progress step per slide', () => {
     const { slides } = renderPlayer()
-    const pager = screen.getByTestId('wrapped-pager')
+    const progress = screen.getByRole('progressbar', { name: `wrapped.progressLabel:{"current":1,"total":${slides.length}}` })
     expect(screen.getByTestId('wrapped-slide-intro')).toBeInTheDocument()
-    expect(within(pager).getAllByRole('listitem')).toHaveLength(slides.length)
-    expect(
-      screen.getByTestId('wrapped-slide-intro').compareDocumentPosition(pager)
-      & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy()
-    expect(within(pager).getAllByRole('listitem')).toHaveLength(8)
+    expect(progress).toHaveAttribute('aria-valuenow', '1')
+    expect(progress).toHaveAttribute('aria-valuemax', '8')
+    expect(progress.querySelectorAll('i')).toHaveLength(slides.length)
+    expect(progress.querySelectorAll('.k-on')).toHaveLength(1)
+    expect(screen.getByRole('button', { name: 'wrapped.close' })).toBeInTheDocument()
   })
 
-  it('uses the wide Wrapped frame for the player', () => {
-    renderPlayer()
-    const frame = screen.getByTestId('wrapped-frame')
-    expect(frame).toHaveClass('max-w-[900px]')
-    expect(frame).not.toHaveClass('md:max-w-[480px]')
-  })
-
-  it('shows the month header before its close control and formats a closed month', () => {
+  it('shows the closed month on the dialog and keeps the close control in the header', () => {
     const recap = createMockRecap()
     const slides = buildWrappedSlides(recap)
     const view = render(<WrappedPlayer slides={slides} recap={recap} period="month" onClose={vi.fn()} />)
-    const eyebrow = screen.getByText('wrapped.player.eyebrow.month')
-    const window = screen.getByText('wrapped.player.window.month')
-    const close = screen.getByRole('button', { name: 'wrapped.close' })
-    expect(eyebrow.compareDocumentPosition(window) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    expect(window.compareDocumentPosition(close) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    expect(window).toHaveStyle({ color: 'var(--fg-3)' })
+    expect(screen.getByRole('dialog', { name: 'wrapped.title' })).toHaveAttribute('data-windows-label', 'wrapped.player.window.month')
+    expect(screen.getByRole('button', { name: 'wrapped.close' })).toBeInTheDocument()
     view.unmount()
     render(<WrappedPlayer slides={slides} recap={recap} period="month" closedMonth={{ year: 2026, month: 8 }} onClose={vi.fn()} />)
-    expect(screen.getByText(formatClosedWrappedMonth({ year: 2026, month: 8 }, 'en'))).toBeInTheDocument()
+    expect(screen.getByRole('dialog', { name: 'wrapped.title' })).toHaveAttribute('data-windows-label', formatClosedWrappedMonth({ year: 2026, month: 8 }, 'en'))
   })
 
-  it('pages forward and back through the Pager controls', () => {
+  it('pages forward and back through the labelled controls', () => {
     renderPlayer()
-    const pager = screen.getByTestId('wrapped-pager')
-    fireEvent.click(within(pager).getByRole('button', { name: 'wrapped.next' }))
+    fireEvent.click(screen.getByRole('button', { name: 'wrapped.next' }))
     expect(screen.getByTestId('wrapped-slide-completions')).toBeInTheDocument()
-    fireEvent.click(within(pager).getByRole('button', { name: 'wrapped.previous' }))
+    fireEvent.click(screen.getByRole('button', { name: 'wrapped.previous' }))
     expect(screen.getByTestId('wrapped-slide-intro')).toBeInTheDocument()
   })
 
   it.each([
     ['en', en, 'Back', 'Continue'],
     ['pt-BR', ptBR, 'Voltar', 'Continuar'],
-  ] as const)('uses the drawn accessible Pager labels in %s', (_locale, messages, back, forward) => {
+  ] as const)('uses the drawn accessible control labels in %s', (_locale, messages, back, forward) => {
     translationMock.labels = {
       'wrapped.previous': messages.wrapped.previous,
       'wrapped.next': messages.wrapped.next,
     }
     renderPlayer()
-    const pager = screen.getByTestId('wrapped-pager')
-    expect(within(pager).getByRole('button', { name: back })).toBeDisabled()
-    fireEvent.click(within(pager).getByRole('button', { name: forward }))
+    expect(screen.getByRole('button', { name: back })).toBeDisabled()
+    fireEvent.click(screen.getByRole('button', { name: forward }))
     expect(screen.getByTestId('wrapped-slide-completions')).toBeInTheDocument()
-    fireEvent.click(within(pager).getByRole('button', { name: back }))
+    fireEvent.click(screen.getByRole('button', { name: back }))
     expect(screen.getByTestId('wrapped-slide-intro')).toBeInTheDocument()
   })
 
@@ -188,57 +188,52 @@ describe('WrappedPlayer', () => {
     expect(screen.getByTestId('wrapped-slide-intro')).toBeInTheDocument()
   })
 
-  it('replaces the Pager forward control with one small trailing action row', () => {
+  const ways = () => within(document.querySelector<HTMLElement>('[data-scene="ways"]')!).getAllByRole('button')
+
+  it('ends on Share, Download and Close as the ways, with no next control, and keeps the close X of the header', () => {
     renderPlayer()
     advanceToLastSlide()
-    const pager = screen.getByTestId('wrapped-pager')
-    expect(within(pager).queryByRole('button', { name: 'wrapped.next' })).not.toBeInTheDocument()
-    const back = within(pager).getByRole('button', { name: 'wrapped.previous' })
-    const controls = back.closest<HTMLElement>('[data-slot="action-row"]')!
-    expect(controls.style.justifyContent).toBe('flex-end')
-    expect(controls.style.flexWrap).toBe('wrap')
-    expect(controls.style.gap).toBe('12px')
-    const buttons = within(controls).getAllByRole('button')
-    expect(buttons.map((button) => button.getAttribute('aria-label') ?? button.textContent)).toEqual(['wrapped.previous', 'shareCard.download', 'shareCard.share'])
-    expect(buttons.map((button) => button.dataset.variant)).toEqual(['ghost', 'ghost', 'primary'])
-    expect(buttons.map((button) => button.dataset.size)).toEqual(['sm', 'sm', 'sm'])
+    expect(ways().map((button) => button.textContent)).toEqual(['shareCard.share', 'shareCard.download', 'wrapped.close'])
+    expect(ways().map((button) => button.dataset.variant)).toEqual(['primary', 'ghost', 'ghost'])
+    expect(screen.queryByRole('button', { name: 'wrapped.next' })).not.toBeInTheDocument()
+    expect(screen.getAllByRole('button', { name: 'wrapped.close' })).toHaveLength(2)
+    expect(within(document.querySelector<HTMLElement>('header.k-top')!).getByRole('button', { name: 'wrapped.close' })).toBeInTheDocument()
     expect(screen.queryByTestId('wrapped-next-zone')).not.toBeInTheDocument()
+  })
+
+  it('closes the player from the Close way of the last slide', () => {
+    const { onClose } = renderPlayer()
+    advanceToLastSlide()
+    fireEvent.click(ways()[2]!)
+    expect(onClose).toHaveBeenCalledOnce()
   })
 
   it('shows both final actions as busy while the card renders', () => {
     shareCardMock.isSharing = true
     renderPlayer()
     advanceToLastSlide()
-
-    const pager = screen.getByTestId('wrapped-pager')
-    for (const button of within(pager).getAllByRole('button', { name: 'shareCard.share' })) {
-      expect(button).toHaveAttribute('aria-busy', 'true')
-    }
-    for (const button of within(pager).getAllByRole('button', { name: 'shareCard.download' })) {
-      expect(button).toHaveAttribute('aria-busy', 'true')
-    }
+    for (const button of ways().slice(0, 2)) expect(button).toHaveAttribute('aria-busy', 'true')
   })
 
   it('makes download the primary action when file sharing is unsupported', () => {
     shareCardMock.canShareFiles = false
     renderPlayer()
     advanceToLastSlide()
-
-    const pager = screen.getByTestId('wrapped-pager')
-    expect(within(pager).queryByRole('button', { name: 'shareCard.share' })).not.toBeInTheDocument()
-    expect(within(pager).getByRole('button', { name: 'shareCard.download' })).toHaveAttribute('data-variant', 'primary')
+    expect(ways().map((button) => button.textContent)).toEqual(['shareCard.download', 'wrapped.close'])
+    expect(screen.getByRole('button', { name: 'shareCard.download' })).toHaveAttribute('data-variant', 'primary')
   })
 
-  it('hands the composed image to the platform share sheet', () => {
+  it('hands the composed image to the platform share sheet and downloads it', () => {
     renderPlayer()
     advanceToLastSlide()
-
-    fireEvent.click(within(screen.getByTestId('wrapped-pager')).getByRole('button', { name: 'shareCard.share' }))
+    fireEvent.click(screen.getByRole('button', { name: 'shareCard.share' }))
     expect(shareCardMock.share).toHaveBeenCalledWith({
       shareTitle: 'shareCard.shareTitle',
       shareText: 'referral.share.proDays:{"proDays":7}',
       url: 'https://app.useorbit.org/r/ABC123?recap=week',
     })
+    fireEvent.click(screen.getByRole('button', { name: 'shareCard.download' }))
+    expect(shareCardMock.download).toHaveBeenCalledOnce()
   })
 
   it('responds to ArrowRight / ArrowLeft and closes on Escape', () => {
@@ -250,11 +245,11 @@ describe('WrappedPlayer', () => {
     fireEvent.keyDown(window, { key: 'ArrowLeft' })
     expect(screen.getByTestId('wrapped-slide-intro')).toBeInTheDocument()
 
-    fireEvent.keyDown(window, { key: 'Escape' })
+    fireEvent.keyDown(document.body, { key: 'Escape' })
     expect(onClose).toHaveBeenCalledOnce()
   })
 
-  it('keeps a queued action inside the active player above its pager', async () => {
+  it('keeps a queued action inside the active player', async () => {
     const reload = vi.fn()
     renderPlayer(vi.fn(), <AppToastHost />)
     act(() => { useAppToastStore.getState().showQueued('App updated', 'Reload', reload) })
@@ -262,9 +257,7 @@ describe('WrappedPlayer', () => {
     await waitForLazyContent()
     await screen.findByText('App updated')
     const dialog = screen.getByRole('dialog', { name: 'wrapped.title' })
-    const notice = dialog.querySelector('[data-shell-notice]')
-    expect(notice?.querySelector('[data-kind="neutral"]')).toBeInTheDocument()
-    expect(notice?.nextElementSibling).toHaveAttribute('data-testid', 'wrapped-pager')
+    expect(within(dialog).getByText('App updated')).toBeInTheDocument()
     fireEvent.click(within(dialog).getByRole('button', { name: 'Reload' }))
     expect(reload).toHaveBeenCalledOnce()
   })
@@ -279,7 +272,7 @@ describe('WrappedPlayer', () => {
     )
 
     expect(screen.queryByTestId('wrapped-slide-topHabit')).not.toBeInTheDocument()
-    expect(within(screen.getByTestId('wrapped-pager')).getAllByRole('listitem')).toHaveLength(7)
+    expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuemax', '7')
   })
   it.each(['en', 'pt-BR'])('sends the approved invitation with the original recap link in %s', (locale) => {
     translationMock.locale = locale

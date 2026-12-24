@@ -13,8 +13,6 @@ import { inspectInteractionFill } from '@/e2e/layout/interaction-fill-geometry'
 import { resolveWebThemeVariables } from '@/lib/theme-dom'
 import { closeChrome, registerChromeLaunchHook, type Browser, type BrowserLaunch } from '@/__tests__/support/chromium'
 
-const FOCUS_RING_REACH = 4
-
 describe('the legal consent line keeps room for the focus fill of each link', () => {
   let browserLaunch: BrowserLaunch | undefined
   let browser: Browser
@@ -28,21 +26,27 @@ describe('the legal consent line keeps room for the focus fill of each link', ()
   })
   afterAll(async () => { await closeChrome(browserLaunch) }, 30_000)
 
-  it.each(['en', 'pt-BR'] as const)('gives each link an inline margin that does not depend on the font in %s', async (locale) => {
+  it.each([320, 412, 1024].flatMap((width) => (['en', 'pt-BR'] as const).map((locale) => ({ width, locale }))))('keeps the focus fill of each link off the other link on the same line at $width in $locale', async ({ width, locale }) => {
     const t = createTranslator({ locale, messages: locale === 'en' ? en : ptBR })
     const markup = renderToStaticMarkup(<LoginLegalConsent t={t} />)
-    const page = await browser.newPage({ viewport: { width: 1024, height: 600 } })
+    const variables = Object.entries(resolveWebThemeVariables('orange', 'dark')).map(([key, value]) => `${key}:${value}`).join(';')
+    const page = await browser.newPage({ viewport: { width, height: 600 }, reducedMotion: 'reduce' })
     try {
-      await page.setContent(`<html><style>${stylesheet}</style>${markup}</html>`)
-      const margins = await page.getByRole('link').evaluateAll((links) => links.map((link) => {
-        const style = getComputedStyle(link)
-        return { left: Number.parseFloat(style.marginLeft), right: Number.parseFloat(style.marginRight) }
-      }))
-      expect(margins).toHaveLength(2)
-      const [first, second] = margins
-      expect(first!.right + second!.left).toBeGreaterThanOrEqual(INTERACTION_FILL_CLEARANCE - FOCUS_RING_REACH)
-      expect(first!.left).toBeGreaterThanOrEqual((INTERACTION_FILL_CLEARANCE - FOCUS_RING_REACH) / 2)
-      expect(second!.right).toBeGreaterThanOrEqual((INTERACTION_FILL_CLEARANCE - FOCUS_RING_REACH) / 2)
+      await page.setContent(`<html style="${variables}"><style>${stylesheet}</style><body style="width:${Math.min(width - 64, 360)}px;margin:32px">${markup}</body></html>`)
+      await page.evaluate(() => document.fonts.ready)
+      const links = await page.getByRole('link').all()
+      expect(links).toHaveLength(2)
+      await page.keyboard.press('Tab')
+      for (const [index, link] of links.entries()) {
+        await link.focus()
+        const { hasFill } = await link.evaluate(inspectInteractionFill, INTERACTION_FILL_CLEARANCE)
+        expect(hasFill).toBe(true)
+        const overlaps = await link.evaluate((own, [other, clearance]: [HTMLElement | SVGElement, number]) => {
+          const near = [...own.getClientRects()].flatMap((own) => [...other.getClientRects()].filter((rect) => rect.left < own.right + clearance && own.left - clearance < rect.right && rect.top < own.bottom + clearance && own.top - clearance < rect.bottom))
+          return near.length
+        }, [await links[1 - index]!.elementHandle(), INTERACTION_FILL_CLEARANCE] as [Awaited<ReturnType<typeof link.elementHandle>>, number])
+        expect(overlaps).toBe(0)
+      }
     } finally { await page.close() }
   })
 

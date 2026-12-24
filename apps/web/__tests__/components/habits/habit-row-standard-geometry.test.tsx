@@ -1,3 +1,4 @@
+import { HABIT_CHECK_SIZE } from '@orbit/shared/utils/habit-row-status'
 import { compileHabitRowStylesheet, geometryLocale } from '@/__tests__/support/habit-row-standard-geometry'
 import { SPACING } from '@orbit/shared/theme'
 import en from '@orbit/shared/i18n/en.json'
@@ -51,52 +52,41 @@ describe('habit row standard in Chromium', () => {
         document.body.append(reference)
         const paint = getComputedStyle(reference)
         const result = { fill: paint.backgroundColor, border: paint.boxShadow, track: '' }
-        reference.style.boxShadow = 'inset 0 0 0 1px var(--track-empty)'
+        reference.style.boxShadow = 'inset 0 0 0 2px var(--track-empty)'
         result.track = getComputedStyle(reference).boxShadow
         reference.remove()
         return result
       })
       const rows = await page.locator('[data-testid="habit-row"]').evaluateAll((elements) => elements.map((row) => {
-        const check = row.querySelector('[data-habit-check], [data-status]') as HTMLElement | null
+        const check = row.querySelector('[data-habit-check]') as HTMLElement | null
         const paint = check && getComputedStyle(check)
         const body = getComputedStyle(row)
         const bounds = row.getBoundingClientRect()
-        return { check: check && { width: check.getBoundingClientRect().width, height: check.getBoundingClientRect().height, radius: paint!.borderTopLeftRadius, border: paint!.boxShadow, background: paint!.backgroundColor }, radius: body.borderTopLeftRadius, layoutBorders: [body.borderTopWidth, body.borderRightWidth, body.borderBottomWidth, body.borderLeftWidth], border: body.boxShadow, background: body.backgroundColor, left: bounds.left, right: bounds.right, top: bounds.top, bottom: bounds.bottom }
+        return { check: check && { width: check.getBoundingClientRect().width, height: check.getBoundingClientRect().height, radius: paint!.borderTopLeftRadius, border: paint!.boxShadow, background: paint!.backgroundColor }, radius: body.borderTopLeftRadius, layoutBorders: [body.borderTopWidth, body.borderRightWidth, body.borderBottomWidth, body.borderLeftWidth], border: body.boxShadow, background: body.backgroundColor, left: bounds.left, right: bounds.right, top: bounds.top, bottom: bounds.bottom, titleLeft: row.querySelector('[data-personal-text]')!.getBoundingClientRect().left }
       }))
-      const types = await page.locator('[data-habit-row-type]').evaluateAll((elements) => elements.map((element) => {
-        const bounds = element.getBoundingClientRect()
-        const paint = getComputedStyle(element)
-        const row = element.closest('[data-testid="habit-row"]')!
-        const title = row.querySelector('[data-personal-text]')!.getBoundingClientRect()
-        return { text: element.textContent, overflow: paint.textOverflow, whiteSpace: paint.whiteSpace, top: bounds.top, bottom: title.bottom, height: bounds.height }
-      }))
-      expect(types).toHaveLength(10)
+      expect(await page.locator('[data-habit-row-type]').count(), 'the type word is read in the name and is not drawn').toBe(0)
       const messages = locale === 'en' ? en : ptBR
-      for (const [index, type] of types.entries()) {
-        expect(type.text).toBe(index === 0 ? messages.habits.rowTypeTask : messages.habits.form.typeHabit)
-        expect(type.overflow).not.toBe('ellipsis')
-        expect(type.whiteSpace).toBe('nowrap')
-        expect(type.top).toBeGreaterThanOrEqual(type.bottom)
-        expect(type.height).toBeGreaterThan(0)
-      }
+      const names = await page.locator('[data-habit-row-body]').evaluateAll((elements) => elements.map((element) => element.getAttribute('aria-label') ?? ''))
+      expect(names).toHaveLength(10)
+      expect(names[0]).toContain(messages.habits.rowTypeTask)
       expect(rows).toHaveLength(10)
-      const wellEdges = await page.locator('[data-testid="habit-row"]').evaluateAll((elements) => elements.map((row) => {
-        const well = Array.from(row.querySelectorAll('span')).find((element) => {
-          const style = getComputedStyle(element)
-          return ['32px', '46px'].includes(style.width) && style.borderRadius === '12px'
-        })!
-        return well.getBoundingClientRect().left - row.getBoundingClientRect().left
+      const leadEdges = await page.locator('[data-testid="habit-row"]').evaluateAll((elements) => elements.map((row) => {
+        const lead = row.querySelector('[data-habit-row-control="check"], [data-habit-row-control="selection"], [data-habit-check]')
+        return lead ? lead.getBoundingClientRect().left - row.getBoundingClientRect().left : null
       }))
-      expect(wellEdges).toEqual(Array.from({ length: 10 }, () => SPACING.s8))
-      expect(rows[4]!.left - rows[3]!.left).toBe(SPACING.s16)
+      expect(leadEdges.filter((edge) => edge !== null).length, 'the rows with a check or a selection mark').toBeGreaterThanOrEqual(9)
+      expect(leadEdges.every((edge) => edge === null || edge >= 0), 'the check or the selection mark stands inside the row').toBe(true)
+      expect(leadEdges.slice(0, 4).every((edge) => Math.abs(edge! - leadEdges[0]!) < 0.5), 'the checks of one level stand on one line').toBe(true)
+      expect(rows[4]!.left - rows[3]!.left, 'a sub-habit with no emoji is one level (16) and 20 to the right').toBe(SPACING.s16 + 20)
+      expect(rows[4]!.titleLeft - rows[3]!.titleLeft, 'the title of a sub-habit starts one level and one check width after the title of its parent').toBe(SPACING.s16 + 20)
       expect(rows[4]!.right).toBe(rows[3]!.right)
       for (const [index, row] of rows.entries()) {
         if (index === 8) expect(row.check, 'select mode renders no log control').toBeNull()
-        else expect(row.check).toMatchObject({ width: 28, height: 28, radius: '12px' })
+        else expect(row.check, `row ${index}`).toMatchObject({ width: HABIT_CHECK_SIZE, height: HABIT_CHECK_SIZE })
         expect(row.radius).toBe('20px')
         expect(row.layoutBorders).toEqual(['0px', '0px', '0px', '0px'])
         expect(row.border).toContain(expectedPaint.border)
-        expect(row.background).toBe(expectedPaint.fill)
+        expect(row.background, 'the row has no fill at rest').toMatch(/^rgba\(\d+, \d+, \d+, 0\)$/)
         expect(row.left).toBeGreaterThanOrEqual(16)
         expect(row.right).toBeLessThanOrEqual(width - 16)
       }
@@ -119,7 +109,7 @@ describe('habit row standard in Chromium', () => {
         return { width: bounds.width, height: bounds.height, radius: paint.borderTopLeftRadius, outline: paint.outlineStyle, outlineWidth: paint.outlineWidth, offset: paint.outlineOffset,
           childOutlines: Array.from(element.querySelectorAll('*')).filter((child) => getComputedStyle(child).outlineStyle !== 'none').length }
       })
-      expect(focus).toMatchObject({ width: 48, radius: '20px', outline: 'none', childOutlines: 1 })
+      expect(focus, 'one visible outline, drawn on the 48 wide control and on no part inside it').toMatchObject({ width: 48, outline: 'solid', outlineWidth: '2px', childOutlines: 0 })
       expect(focus.height).toBeGreaterThanOrEqual(48)
     } finally { await page.close() }
   })

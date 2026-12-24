@@ -32,18 +32,12 @@ describe.each(rows)('habit row log control in select mode, $name', ({ hasChildre
     expect(view.container.querySelector('[data-habit-row-control="selection"]')).not.toBeNull()
   })
 
-  it('keeps an inert, empty, aria-hidden 52px spacer so the strip keeps its 104px trailing width', () => {
+  it('leaves no trailing control in select mode and brings the row menu back after it', () => {
     const { view, element } = renderRow(true)
-    const slot = view.container.querySelector<HTMLElement>('[data-habit-row-trailing-slot]')
-    expect(slot).not.toBeNull()
-    expect(slot!.getAttribute('aria-hidden')).toBe('true')
-    expect(slot!.style.width).toBe('52px')
-    expect(slot!.style.minHeight).toBe('48px')
-    expect(slot!.childNodes).toHaveLength(0)
-    expect(slot!.hasAttribute('role')).toBe(false)
-    expect(slot!.hasAttribute('tabindex')).toBe(false)
-    view.rerender(element(false))
     expect(view.container.querySelector('[data-habit-row-trailing-slot]')).toBeNull()
+    expect(view.container.querySelector('[data-habit-row-control="menu"]')).toBeNull()
+    view.rerender(element(false))
+    expect(view.container.querySelector('[data-habit-row-control="menu"]')).not.toBeNull()
   })
 
   it('restores the log control after select mode ends', () => {
@@ -60,23 +54,21 @@ describe.each(rows)('habit row log control in select mode, $name', ({ hasChildre
 
 const menuActions = { onLog: vi.fn(), onEdit: vi.fn(), onToggleSelection: vi.fn() }
 const plainActions = { onLog: vi.fn(), onToggleSelection: vi.fn() }
-const spacerCases = [
-  { name: 'selection button and menu', structuralColumn: true, actions: menuActions, spacer: '52px', normalMenu: 1 },
-  { name: 'selection button, no menu', structuralColumn: true, actions: plainActions, spacer: null, normalMenu: 0 },
-  { name: 'no selection button, menu', structuralColumn: false, actions: menuActions, spacer: '104px', normalMenu: 1 },
-  { name: 'no selection button, no menu', structuralColumn: false, actions: plainActions, spacer: '48px', normalMenu: 0 },
+const menuCases = [
+  { name: 'selection button and menu', structuralColumn: true, actions: menuActions, normalMenu: 1 },
+  { name: 'selection button, no menu', structuralColumn: true, actions: plainActions, normalMenu: 0 },
+  { name: 'no selection button, menu', structuralColumn: false, actions: menuActions, normalMenu: 1 },
+  { name: 'no selection button, no menu', structuralColumn: false, actions: plainActions, normalMenu: 0 },
 ] as const
 
-describe.each(spacerCases)('habit row selection spacer, $name', ({ structuralColumn, actions, spacer, normalMenu }) => {
-  it('replaces exactly the width of the trailing group it hides', () => {
+describe.each(menuCases)('habit row menu in select mode, $name', ({ structuralColumn, actions, normalMenu }) => {
+  it('hides the menu while it selects, and draws the selection button only in a structural column', () => {
     const element = (mode: boolean) => <HabitRow habit={createMockHabit({ title: 'Read' })} hasChildren
       childProgress={{ done: 1, total: 3 }} structuralColumn={structuralColumn} selectMode={mode} actions={actions} />
     const view = render(element(false))
     expect(view.container.querySelectorAll('[data-habit-row-control="menu"]')).toHaveLength(normalMenu)
     view.rerender(element(true))
-    const slots = view.container.querySelectorAll<HTMLElement>('[data-habit-row-trailing-slot]')
-    expect(slots).toHaveLength(spacer ? 1 : 0)
-    if (spacer) expect(slots[0]!.style.width).toBe(spacer)
+    expect(view.container.querySelectorAll('[data-habit-row-control="menu"]')).toHaveLength(0)
     expect(view.container.querySelectorAll('[data-habit-row-control="selection"]')).toHaveLength(structuralColumn ? 1 : 0)
   })
 })

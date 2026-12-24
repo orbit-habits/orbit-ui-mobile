@@ -1,70 +1,49 @@
 # A person creates a habit with day and time in one phrase on a 360 by 640 phone.
-# Ticket 3034: Orbit, the understood chips and More options stay whole above the keyboard and the primary button.
-# Ticket 3049: iOS VoiceOver reaches each understood phrase chip inside Input alongside Orbit understood.
+# Ticket 3034: the words that Orbit understood and the Continue button stay whole above the keyboard, and More options stays whole and clear of Create habit.
+# Ticket 3049: iOS VoiceOver reaches each understood word of the sentence alongside its name.
 appId: org.useorbit.app
 tags:
   - regression-ios
 ---
 - runFlow: parts/sign-in.yaml
-- scrollUntilVisible:
-    element: "Create habit|Criar hábito|Create manually|Criar manualmente"
-    centerElement: true
-- tapOn: "Create manually|Criar manualmente"
-- extendedWaitUntil:
-    visible:
-      id: "input-control"
-    timeout: 30000
+- runFlow: parts/open-create.yaml
 - tapOn:
     id: "input-control"
 - inputText: Read ten pages every day at 9pm
 - waitForAnimationToEnd
-- assertVisible: "Orbit understood|O Orbit entendeu"
-- assertVisible: "every day"
-- assertVisible: "at 9pm"
-- assertVisible: "Got it:.*|Entendi:.*"
+# The caption line "Got it" gives its room to the field while the keyboard is open on a small phone. The understood words stay, as marks under the field.
+- assertVisible: "every day|todo dia"
+- assertVisible: "at 9pm|às 9pm|at 21:00|às 21:00"
 - runFlow:
     when:
       platform: Android
     commands:
-      # At 480 dpi (3x), Orbit is 34 dp (102 px) high and each understood chip is 24 dp (73 px) high.
+      # At 480 dpi (3x), the small pill button is 44 dp (132 px) high and stays whole above the keyboard.
       - assertVisible:
-          id: "orbit-mascot"
-          height: 102
-          tolerance: 8
-      - assertVisible:
-          text: "every day"
-          height: 73
-          tolerance: 8
-      - assertVisible:
-          text: "at 9pm"
-          height: 73
+          id: "button-primary-sm"
+          height: 132
           tolerance: 8
 - tapOn: "Continue|Continuar"
-- extendedWaitUntil:
-    visible: "Yes, please|Sim, quero"
-    timeout: 30000
-- waitForAnimationToEnd
-- tapOn: "Yes, please|Sim, quero"
-- extendedWaitUntil:
-    visible: "Is this right.|É isso."
-    timeout: 30000
-- waitForAnimationToEnd
+- runFlow: parts/finish-create.yaml
+# Day and time came from the phrase: the sentence names them and the title is only the habit.
+- assertVisible: "(Change|Mudar): every day|(Change|Mudar): todo dia"
+- assertVisible: "(Change|Mudar): (21:00|9pm)"
 - assertVisible: "More options|Mais opções"
 - runFlow:
     when:
       platform: Android
     commands:
-      # More options is 48 dp (144 px) high at 480 dpi, clear of Create habit.
+      # More options is 44 dp (132 px) high at 480 dpi, clear of Create habit.
       - assertVisible:
           text: "More options|Mais opções"
           index: 0
-          height: 144
+          height: 132
           tolerance: 6
 - tapOn: "Create habit|Criar hábito"
 - extendedWaitUntil:
-    visible: "View today.s habits|Ver hábitos de hoje"
+    visible: "View today's habits|Ver hábitos de hoje"
     timeout: 20000
-- tapOn: "View today.s habits|Ver hábitos de hoje"
+- tapOn: "View today's habits|Ver hábitos de hoje"
 - extendedWaitUntil:
     visible: "Read ten pages"
     timeout: 20000

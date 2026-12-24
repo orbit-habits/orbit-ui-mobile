@@ -4,6 +4,8 @@ const definition = require('../packages/shared/src/theme/spacing.json')
 
 const root = path.resolve(__dirname, '..')
 const stylesheet = 'packages/shared/src/theme/spacing.css'
+/** The parts of the kit take their inside geometry from the drawing (`DESIGN.md`, Spacing). */
+const KIT_GEOMETRY = new Set(['apps/web/app/kit.css', 'apps/web/components/chat/chat.css'])
 const kebab = (name) => name.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)
 
 function renderSpacingCss() {
@@ -56,13 +58,14 @@ function checkSpacing() {
     for (const relative of fs.readdirSync(path.join(root, directory), { recursive: true })) {
       if (!relative.endsWith('.css')) continue
       const filename = path.join(directory, relative)
+      if (KIT_GEOMETRY.has(filename.replaceAll('\\', '/'))) continue
       for (const finding of offScaleCss(fs.readFileSync(path.join(root, filename), 'utf8'))) failures.push(`${filename}: ${finding}`)
     }
   }
   return failures
 }
 
-module.exports = { renderSpacingCss, offScaleCss, checkSpacing }
+module.exports = { KIT_GEOMETRY, renderSpacingCss, offScaleCss, checkSpacing }
 
 if (require.main === module) {
   const args = process.argv.slice(2)

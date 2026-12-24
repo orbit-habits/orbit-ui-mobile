@@ -5,7 +5,7 @@ import postcss from 'postcss'
 import tailwind from '@tailwindcss/postcss'
 import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
-import { APPLE_SIGN_IN_BUTTON, SMALL_PILL_VISIBLE_MIN } from '@orbit/shared/theme'
+import { SIGN_IN_TITLE_SIZE, SMALL_PILL_VISIBLE_MIN } from '@orbit/shared/theme'
 import { test } from './layout-test'
 import { bundleSignInFixture } from './sign-in-fixture-bundle'
 import { loadAppFonts } from '../../__tests__/support/app-fonts'
@@ -75,7 +75,7 @@ for (const width of [320, 360, 384, 412]) {
         expect(appleAtRest.fontFamily, 'the titles render in Geist').toMatch(/^"?Geist"?,/)
         expect(appleAtRest.height, 'Apple pill rests at the small pill height').toBe(SMALL_PILL_VISIBLE_MIN)
         expect(googleAtRest.height, 'Google pill rests at the small pill height').toBe(SMALL_PILL_VISIBLE_MIN)
-        expect(appleAtRest.fontSize, 'Apple title follows Apple\'s title-to-height rule').toBe(Math.round(SMALL_PILL_VISIBLE_MIN * APPLE_SIGN_IN_BUTTON.titleToHeight))
+        expect(appleAtRest.fontSize, 'Apple title holds the letter size of the drawing').toBe(SIGN_IN_TITLE_SIZE)
         expect(appleAtRest.markHeight, 'Apple logo file is as tall as the pill').toBe(SMALL_PILL_VISIBLE_MIN)
         for (const [name, action] of [['Apple', appleAtRest], ['Google', googleAtRest]] as const) {
           expect(action.radius, `${name} pill is a capsule`).toBe(SMALL_PILL_VISIBLE_MIN / 2)

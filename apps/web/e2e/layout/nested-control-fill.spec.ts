@@ -53,7 +53,7 @@ async function expectInnermostFill(page: Page, surface: Locator, body: Locator, 
 }
 
 function surfaceOf(control: Locator) {
-  return control.locator('xpath=ancestor::*[contains(concat(" ", normalize-space(@class), " "), " orbit-list-action-surface ") or contains(concat(" ", normalize-space(@class), " "), " orbit-notification-surface ")][1]')
+  return control.locator('xpath=ancestor::*[@data-slot="list-row"][1]')
 }
 
 const COUNT_WITH_LOADABLE_ROWS = 5

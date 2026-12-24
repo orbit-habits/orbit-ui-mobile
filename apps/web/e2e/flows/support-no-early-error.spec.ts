@@ -12,7 +12,7 @@ for (const language of ['en', 'pt-BR'] as const) {
     test(`the support message field shows its error only after the person leaves it (${language})`, async ({ page }) => {
       const { subject, required } = texts[language]
       await page.goto('/support')
-      await page.getByRole('button', { name: subject }).click()
+      await page.getByRole('radio', { name: subject, exact: true }).click()
       const message = page.locator('textarea[name="message"]')
       await expect(message).toBeVisible()
       await expect(message).toBeFocused()
@@ -21,7 +21,7 @@ for (const language of ['en', 'pt-BR'] as const) {
       await expect(page.getByText(required)).toHaveCount(0)
       await expect(message).not.toHaveAttribute('aria-invalid', 'true')
 
-      await page.getByRole('heading').first().click()
+      await page.keyboard.press('Tab')
       await expect(page.getByText(required)).toBeVisible()
     })
   })

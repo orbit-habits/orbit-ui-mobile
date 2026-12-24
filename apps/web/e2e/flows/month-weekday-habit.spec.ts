@@ -17,14 +17,13 @@ for (const [language, texts] of [['en', en], ['pt-BR', ptBR]] as const) {
       expect(created.ok(), await created.text()).toBe(true)
 
       await page.goto('/calendar')
-      await page.getByRole('radio', { name: texts.calendar.view.month, exact: true }).click()
+      await expect(page.getByTestId('calendar-grid')).toBeVisible()
       await expect(page.getByTestId('calendar-orbit-line')).toBeVisible()
       await expect(page.getByText(texts.calendar.emptyMonth, { exact: true })).toHaveCount(0)
       await expect(page.getByTestId('calendar-orbit-line')).not.toContainText(/Nothing planned in|Nada marcado em/)
-      await page.locator(`[data-calendar-date="${today.toLocaleDateString('sv')}"] button`).click()
+      await page.locator(`[data-calendar-date="${today.toLocaleDateString('sv')}"]`).click()
       await expect(page.getByTestId('calendar-orbit-line')).toContainText(language === 'en' ? '0 of 1 done.' : '0 de 1 feito.')
       await expect(page.getByText('Yoga').first()).toBeVisible()
-      await page.screenshot({ path: `/tmp/month-weekday-${language}.png` })
     })
   })
 }

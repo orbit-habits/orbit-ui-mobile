@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { appStyleSource } from '@/__tests__/support/app-style-source'
 import { render } from '@testing-library/react'
 import { NextIntlClientProvider } from 'next-intl'
 import { readFileSync } from 'node:fs'
@@ -28,7 +29,7 @@ describe('habit ranking text and targets in Chromium', () => {
   registerChromeLaunchHook(beforeAll, async launch => { browserLaunch = launch; browser = await launch })
   beforeAll(async () => {
     const source = resolve(process.cwd(), 'app/globals.css')
-    stylesheet = (await postcss([tailwind()]).process(readFileSync(source, 'utf8'), { from: source })).css
+    stylesheet = (await postcss([tailwind()]).process(appStyleSource(source), { from: source })).css
   })
   afterAll(async () => { await closeChrome(browserLaunch) }, 30000)
   const cases = [320, 360, 384, 412, 1440].flatMap(width => ['en', 'pt-BR'].flatMap(locale => [1, 2].flatMap(scale => ['light', 'dark'].map(mode => ({ width, locale, scale, mode })))))
@@ -42,6 +43,7 @@ describe('habit ranking text and targets in Chromium', () => {
         const main = document.querySelector('main')!
         return {
           width: main.clientWidth, scroll: main.scrollWidth,
+          wide: [...main.querySelectorAll<HTMLElement>('*')].filter(element => element.getBoundingClientRect().right > main.getBoundingClientRect().right + 1).map(element => `${element.tagName}.${element.className}|${element.textContent.slice(0, 20)}|${Math.round(element.getBoundingClientRect().right)}`).slice(0, 4).join(' ; '),
           buttons: [...main.querySelectorAll('button')].map(button => {
             const rect = button.getBoundingClientRect()
             const pseudo = getComputedStyle(button, '::after')
@@ -51,7 +53,7 @@ describe('habit ranking text and targets in Chromium', () => {
           counts: [...main.querySelectorAll('[data-habit-block-meta]')].map(element => ({ text: element.textContent, scroll: element.scrollWidth, width: element.clientWidth, overflow: getComputedStyle(element).textOverflow })),
         }
       })
-      expect(measured.scroll).toBeLessThanOrEqual(measured.width + 1)
+      expect(measured.scroll, measured.wide).toBeLessThanOrEqual(measured.width + 1)
       expect(measured.counts).toHaveLength(2)
       expect(measured.counts[0]!.text).toContain(locale === 'en' ? '2,147,483,647' : '2.147.483.647')
       for (const count of measured.counts) {

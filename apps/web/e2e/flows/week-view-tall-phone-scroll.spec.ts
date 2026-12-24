@@ -5,8 +5,8 @@ import { test, expect } from './support'
 
 test.use({ viewport: { width: 412, height: 915 } })
 
-function scrollOwners(hour: Locator) {
-  return hour.evaluate((element) => {
+function scrollOwners(day: Locator) {
+  return day.evaluate((element) => {
     const owners: string[] = []
     for (let parent = element.parentElement; parent; parent = parent.parentElement) {
       const overflow = getComputedStyle(parent).overflowY
@@ -26,25 +26,21 @@ for (const [language, texts] of [['en', en], ['pt-BR', ptBR]] as const) {
       await page.goto('/calendar')
       await page.getByRole('radio', { name: texts.calendar.view.week, exact: true }).click()
 
-      const grid = page.getByTestId('calendar-time-grid')
-      const scroller = page.getByTestId('time-grid-hour-scroller')
-      const headers = page.getByTestId('time-grid-col-header')
-      const hours = page.getByTestId('time-grid-hour-label')
+      const strings = page.getByTestId('calendar-strings')
+      const days = strings.getByRole('button')
       const tabBar = page.locator('[data-shell-tab-bar]')
 
-      await expect(headers.first()).toBeVisible()
-      await expect.poll(() => scrollOwners(hours.first())).toEqual(['time-grid-hour-scroller'])
+      await expect(days).toHaveCount(7)
+      await expect.poll(async () => (await scrollOwners(days.first())).length).toBeLessThanOrEqual(1)
 
-      const gridBox = (await grid.boundingBox())!
+      const stringsBox = (await strings.boundingBox())!
       const tabBox = (await tabBar.boundingBox())!
-      expect(gridBox.height).toBeGreaterThan(400)
-      expect(gridBox.y + gridBox.height).toBeLessThanOrEqual(tabBox.y)
+      expect(stringsBox.height).toBeGreaterThan(300)
+      expect(stringsBox.y + stringsBox.height).toBeLessThanOrEqual(tabBox.y)
 
-      await scroller.evaluate((node) => { node.scrollTo(0, node.scrollHeight) })
-      const headerBox = (await headers.first().boundingBox())!
-      expect(Math.abs(headerBox.y - gridBox.y)).toBeLessThanOrEqual(2)
-      await expect(headers.first()).toBeInViewport({ ratio: 1 })
-      await expect(hours.last()).toBeInViewport({ ratio: 1 })
+      await page.locator('main').evaluate((node) => { node.scrollTop = node.scrollHeight })
+      await expect(days.first()).toBeInViewport({ ratio: 1 })
+      await expect(days.last()).toBeInViewport({ ratio: 1 })
     })
   })
 }

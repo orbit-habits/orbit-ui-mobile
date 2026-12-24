@@ -31,11 +31,12 @@ function TileValue({ shownValue, isEmpty, roll }: Readonly<{
       title={shownValue}
       style={{
         color: isEmpty ? 'var(--fg-3)' : 'var(--fg-1)',
-        fontFamily: isEmpty ? 'var(--font-mono)' : 'var(--font-display)',
-        fontSize: isEmpty ? 12 : 22,
+        fontFamily: isEmpty ? 'var(--font-sans)' : 'var(--font-display)',
+        letterSpacing: isEmpty ? undefined : '-0.04em',
+        fontSize: isEmpty ? 15 : 24,
         fontWeight: isEmpty ? 500 : 600,
         fontVariantNumeric: 'tabular-nums',
-        lineHeight: isEmpty ? (22 * 1.4) / 12 : 1.4,
+        lineHeight: isEmpty ? 1.76 : 1.1,
         whiteSpace: 'nowrap',
       }}
     >
@@ -53,8 +54,7 @@ export function StatTile(props: Readonly<StatTileProps>) {
 
   return (
     <div
-      className="flex min-w-0 flex-1 flex-col items-start gap-2 rounded-[20px] bg-[var(--bg-card)] p-record-inset text-start"
-      style={{ boxShadow: 'inset 0 0 0 1px var(--hairline)', minWidth: 'max-content' }}
+      className="flex min-w-0 flex-col items-start text-start"
       data-state={state}
       data-variant={isLoading ? 'stat-tile' : undefined}
       role={isLoading ? 'status' : undefined}
@@ -62,7 +62,7 @@ export function StatTile(props: Readonly<StatTileProps>) {
       aria-busy={isLoading || undefined}
     >
       {isLoading ? (
-        <span aria-hidden="true" className="relative" style={{ width: '100%', maxWidth: 64, fontFamily: 'var(--font-display)', fontSize: 22, lineHeight: 1.4 }}>
+        <span aria-hidden="true" className="relative" style={{ width: '100%', maxWidth: 64, fontFamily: 'var(--font-display)', fontSize: 24, lineHeight: 1.1 }}>
           <span className="invisible">0</span><span className="absolute inset-x-0 top-1/2 h-[22px] -translate-y-1/2"><Skeleton variant="fill" grouped /></span>
         </span>
       ) : (
@@ -71,10 +71,10 @@ export function StatTile(props: Readonly<StatTileProps>) {
       <span
         className="relative min-w-0"
         style={{
-          color: isEmpty ? 'var(--fg-3)' : 'var(--fg-2)',
+          color: 'var(--fg-3)',
           fontFamily: 'var(--font-sans)',
-          fontSize: 14,
-          lineHeight: '20px',
+          fontSize: 13,
+          lineHeight: '19px',
           whiteSpace: 'nowrap',
         }}
       >

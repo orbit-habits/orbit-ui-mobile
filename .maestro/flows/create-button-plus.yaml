@@ -1,10 +1,12 @@
-# A person signs in with one habit on Today and sees the create button with a white plus sign.
+# A person signs in with one habit on Today and sees the create button, a round button with a plus sign, in the tab bar.
+# The account has the dark theme, so the picture does not depend on the theme of the phone.
 appId: org.useorbit.app
 ---
 - runScript:
     file: parts/seed-habits.js
     env:
       COUNT: 1
+      THEME: dark
 - runFlow: parts/sign-in.yaml
 - extendedWaitUntil:
     visible: "Habit 1"

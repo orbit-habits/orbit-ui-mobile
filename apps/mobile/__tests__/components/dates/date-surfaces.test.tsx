@@ -90,7 +90,7 @@ describe('DayStrip', () => {
     expect(tree.root.findByProps({ testID: 'day-strip-cell-active' }).props.accessibilityState).toEqual({ selected: false })
     const frozen = tree.root.findByProps({ testID: 'day-strip-cell-frozen' })
     const frozenStyle = StyleSheet.flatten(frozen.props.style as StyleProp<ViewStyle>)
-    expect(frozenStyle.backgroundColor).toBe('#C9C9CC')
+    expect(frozenStyle.backgroundColor).toBe(createTokensV2('purple', 'dark').statusFrozen)
   })
 })
 

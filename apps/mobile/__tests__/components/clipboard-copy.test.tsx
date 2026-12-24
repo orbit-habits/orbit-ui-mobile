@@ -2,7 +2,6 @@ import { captureError } from '@/lib/sentry'
 import React from 'react'
 import { AccessibilityInfo } from 'react-native'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { DescriptionViewer } from '@/components/habits/description-viewer'
 import { ReferralDrawer } from '@/components/referral/referral-drawer'
 
 const clipboard = vi.hoisted(() => ({ setStringAsync: vi.fn(), getStringAsync: vi.fn() }))
@@ -19,7 +18,8 @@ vi.mock('@/components/ui/markdown', () => ({
 
 interface TestNode {
   type: unknown
-  props: { accessibilityLabel?: string; onPress?: () => void; testID?: string; style?: { opacity?: number } }
+  props: { accessibilityLabel?: string; children?: unknown; onPress?: () => void; testID?: string; style?: { opacity?: number } }
+  findAll: (predicate: (node: TestNode) => boolean) => TestNode[]
 }
 interface TestTree {
   root: { findAll: (predicate: (node: TestNode) => boolean) => TestNode[] }
@@ -31,18 +31,6 @@ const TestRenderer: {
 } = require('react-test-renderer')
 
 const copyActions = [
-  {
-    name: 'habit description',
-    label: 'habits.detail.copyDescription',
-    text: '**A habit**\nWith details',
-    element: <DescriptionViewer open onClose={vi.fn()} title="Habit" description={'**A habit**\nWith details'} />,
-  },
-  {
-    name: 'literal null description',
-    label: 'habits.detail.copyDescription',
-    text: 'null',
-    element: <DescriptionViewer open onClose={vi.fn()} title="Habit" description="null" />,
-  },
   {
     name: 'referral link',
     label: 'referral.drawer.copyLink',
@@ -56,11 +44,11 @@ async function render(element: React.ReactNode) {
   await TestRenderer.act(() => { tree = TestRenderer.create(element) })
 }
 function copy(label: string) {
-  const button = tree.root.findAll((node) => typeof node.type === 'string' && node.props.accessibilityLabel === label)[0]
+  const button = tree.root.findAll((node) => typeof node.type === 'string' && typeof node.props.onPress === 'function' && node.findAll((child) => child.props.children === label).length > 0)[0]
   return button!.props.onPress!()
 }
 function copiedIcons() {
-  return tree.root.findAll((node) => typeof node.type === 'string' && node.props.testID === 'check-icon' && node.props.style?.opacity === 1)
+  return tree.root.findAll((node) => typeof node.type === 'string' && node.props.children === 'referral.drawer.linkCopied')
 }
 
 beforeEach(() => {

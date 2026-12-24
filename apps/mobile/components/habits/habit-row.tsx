@@ -68,22 +68,20 @@ function buildMenuItems(
   actions: HabitRowActions,
   completionReadOnly: boolean,
   isGeneral: boolean,
-  isOverdue: boolean,
+  isDone: boolean,
   hasSubHabits: boolean,
   t: (key: string) => string,
 ): MenuItem[] {
   const items: MenuItem[] = []
+  if (actions.onEdit) items.push({ id: 'edit', label: t('common.edit'), icon: 'pencil' })
+  if (actions.onSkip && !completionReadOnly && !isGeneral) items.push({ id: 'skip', label: t('habits.actions.skip'), icon: 'player-skip-forward' })
+  if (actions.onReschedule && !isDone && !completionReadOnly) items.push({ id: 'reschedule', label: t('habits.actions.rescheduleAstra'), icon: 'calendar-event' })
   if (actions.onAddSubHabit) items.push({ id: 'add', label: t('habits.actions.addSubHabit'), icon: 'subtask' })
   if (actions.onMoveParent) items.push({ id: 'move', label: t('habits.actions.moveUnder'), icon: 'arrows-move' })
-  if (actions.onSkip && !completionReadOnly && !isGeneral) items.push({ id: 'skip', label: t('habits.actions.skip'), icon: 'player-skip-forward' })
-  if (actions.onReschedule && isOverdue && !completionReadOnly) items.push({ id: 'reschedule', label: t('habits.actions.rescheduleAstra'), icon: 'astra' })
-  if (actions.onEdit) items.push({ id: 'edit', label: t('common.edit'), icon: 'pencil' })
   if (actions.onDuplicate) items.push({ id: 'duplicate', label: t('habits.actions.duplicate'), icon: 'copy' })
   if (actions.onEnterSelectMode) items.push({ id: 'select', label: t('common.select'), icon: 'checkbox' })
   if (actions.onDrillInto && hasSubHabits) items.push({ id: 'drill', label: t('habits.actions.openSubHabits'), icon: 'list-tree' })
-  if (actions.onDelete) {
-    items.push({ id: 'delete', label: t('habits.actions.delete'), icon: 'trash', destructive: true })
-  }
+  if (actions.onDelete) items.push({ id: 'delete', label: t('habits.actions.delete'), icon: 'trash', destructive: true })
   return items
 }
 
@@ -194,6 +192,16 @@ function HabitRowSelection({ title, selected, onToggleSelection, tokens }: Reado
   )
 }
 
+const ROW_MENU_ACTION = 'habitMenu'
+
+function menuActionProps(menuByLongPress: boolean, openMenu: () => void, label: string): Pick<InsetFocusPressableProps, 'accessibilityActions' | 'onAccessibilityAction'> {
+  if (!menuByLongPress) return {}
+  return {
+    accessibilityActions: [{ name: ROW_MENU_ACTION, label }],
+    onAccessibilityAction: (event) => { if (event.nativeEvent.actionName === ROW_MENU_ACTION) openMenu() },
+  }
+}
+
 function renderHabitRowPrimaryButton({ supportingMeta, bodyLayout, children, ...props }: Readonly<InsetFocusPressableProps & {
   supportingMeta: boolean
   bodyLayout: ViewStyle
@@ -221,20 +229,18 @@ function resolveBodyPressAction(
   return selectMode ? actions.onToggleSelection : actions.onDetail
 }
 
-function buildRowStyle(child: boolean): ViewStyle {
-  return { minHeight: child ? 52 : 68, borderRadius: 20 }
+const SELECT_ROW_HEIGHT = 46
+
+function buildRowStyle(child: boolean, selectMode: boolean): ViewStyle {
+  return { minHeight: selectMode || child ? SELECT_ROW_HEIGHT : 56, borderRadius: 20 }
 }
 
-function useBodyPressFeedback(
-  tokens: ReturnType<typeof createTokensV2>,
-  selected: boolean,
-) {
+function useBodyPressFeedback(tokens: ReturnType<typeof createTokensV2>) {
   const pressed = useSharedValue(false)
   const [hovered, setHovered] = useState(false)
   const { bgHover, fg2, fg3, hairline, hairlineStrong } = tokens
-  const restFill = selected ? tokens.selectionBg : tokens.bgCard
-  const fillStyle = useAnimatedStyle(() => ({ backgroundColor: pressed.value || hovered ? bgHover : restFill }))
-  const outlineStyle = useAnimatedStyle(() => ({ borderColor: pressed.value || hovered ? hairlineStrong : hairline }))
+  const fillStyle = useAnimatedStyle(() => ({ backgroundColor: pressed.value || hovered ? bgHover : 'transparent' }))
+  const outlineStyle = useAnimatedStyle(() => ({ borderColor: pressed.value || hovered ? hairlineStrong : hairline, borderWidth: 0 }))
   const textStyle = useAnimatedStyle(() => ({ color: pressed.value || hovered ? fg2 : fg3 }))
   const metaFeedback: HabitRowMetaFeedback = { pressed, hovered, textStyle }
   return {
@@ -248,8 +254,10 @@ function useBodyPressFeedback(
   }
 }
 
-function habitRowSpacing(depth: number, panelEnd: boolean): ViewStyle {
-  return { paddingLeft: depth * SPACING.s16, paddingBottom: panelEnd ? SPACING.s12 : SPACING.s8 }
+const CHILD_TITLE_INDENT = 20
+
+function habitRowSpacing(depth: number, panelEnd: boolean, plain: boolean): ViewStyle {
+  return { paddingLeft: depth * SPACING.s16 + (plain && depth > 0 ? CHILD_TITLE_INDENT : 0), paddingBottom: panelEnd ? SPACING.s4 : SPACING.s0 }
 }
 
 function useHabitRowMetadataFit(visibleMetaParts: HabitRowMetaPart[], fitWholeStrip: boolean) {
@@ -272,6 +280,99 @@ function useHabitRowDates(selectedDate: Date | undefined, today: string | undefi
     selectedDateStr: scopedDate ?? todayStr,
     scopedDate,
   }
+}
+
+type HabitRowModelInput = Readonly<{
+  habit: NormalizedHabit
+  selectedDate: Date | undefined
+  today: string | undefined
+  hasChildren: boolean
+  childrenDone: number
+  childrenTotal: number
+  forceSupporting: boolean
+  completionReadOnlyOverride: boolean | undefined
+  completionReasonOverride: string | undefined
+  completionStatusUnavailableOverride: boolean
+}>
+
+function useHabitRowModel({ habit, selectedDate, today, hasChildren, childrenDone, childrenTotal, forceSupporting, completionReadOnlyOverride, completionReasonOverride, completionStatusUnavailableOverride }: HabitRowModelInput) {
+  const { displayTime, displayReminderClock: displayClock } = useTimeFormat()
+  const { t, i18n } = useTranslation()
+  const locale = i18n.language
+  const { todayStr, selectedDateStr, scopedDate } = useHabitRowDates(selectedDate, today)
+
+  const isDoneForRange = isHabitDoneForRange(habit)
+  const dateModel = buildHabitRowDateModel(habit, scopedDate, todayStr)
+  const { canLog, dateStatusKey } = dateModel
+  const completionStatusUnavailable = completionStatusUnavailableOverride || dateModel.completionStatusUnavailable
+  const completionReadOnly = dateModel.completionStatusUnavailable || (completionReadOnlyOverride ?? dateModel.completionReadOnly)
+  const completionReason = completionReasonOverride ?? translateCompletionReason(dateModel.completionReasonKey, t)
+
+  const metaParts = buildHabitRowMetaParts({
+    habit,
+    hasChildren,
+    childProgress: { done: childrenDone, total: childrenTotal },
+    isOverdue: habit.isOverdue,
+    selectedDateStr,
+    todayStr,
+    displayTime,
+    t,
+    locale,
+  })
+  if (dateStatusKey) metaParts.push({ kind: 'date-status', label: t(dateStatusKey) })
+  if (habit.nextReminderAtUtc) metaParts.push({ kind: 'next', label: t('habits.nextReminder', { time: displayClock(habit.nextReminderAtUtc) }) })
+  const loggedParent = isLoggedParentHabitRow(habit, hasChildren)
+  const visibleMetaParts = visibleHabitRowMetaTokens(metaParts, loggedParent).filter((part) => typeof part === 'string' || part.kind !== 'type')
+  const { onContentWidth, onTokenWidth, narrow } = useHabitRowMetadataFit(visibleMetaParts, loggedParent)
+  const supportingMeta = forceSupporting || narrow
+
+  const description = stripInlineMarkdown(habit.description ?? '')
+  const futureHint = metaParts.find((part): part is { kind: 'future'; label: string } => typeof part !== 'string' && part.kind === 'future')
+
+  const status = useMemo(
+    () => computeHabitCardStatus(habit, selectedDate, todayStr),
+    [habit, selectedDate, todayStr],
+  )
+
+  const isOverdue = status === 'overdue'
+  const dotState = resolveHabitRowDotState(isDoneForRange, habit.isBadHabit, isOverdue)
+  return {
+    isDoneForRange, canLog, completionStatusUnavailable, completionReadOnly, completionReason, metaParts, loggedParent, visibleMetaParts,
+    onContentWidth, onTokenWidth, supportingMeta: supportingMeta, description, futureHint, isOverdue, dotState,
+  }
+}
+
+function useHabitRowMenu({ habit, actions, completionReadOnly, isSelectMode, leavesAtSkip, handlePress }: Readonly<{
+  habit: NormalizedHabit
+  actions: HabitRowActions
+  completionReadOnly: boolean
+  isSelectMode: boolean
+  leavesAtSkip: boolean
+  handlePress: (() => void) | undefined
+}>) {
+  const { t } = useTranslation()
+  const [menuVisible, setMenuVisible] = useState(false)
+  const menuItems = buildMenuItems(actions, completionReadOnly, habit.isGeneral, isHabitDoneForRange(habit), habit.hasSubHabits, t)
+  const hasMenuActions = menuItems.length > 0
+
+  const activation = useHabitRowActivation(handlePress, isSelectMode ? undefined : actions.onLongPressCard ?? (hasMenuActions ? () => setMenuVisible(true) : undefined))
+  const skipPress = useSkipPress(habit)
+  const exitStyle = useRowExitStyle(skipPress.leaving)
+  const handleMenuPress = (id: string) => {
+    if (id === 'skip' && leavesAtSkip) skipPress.show()
+  }
+  const handleMenuOpenChange = (open: boolean) => {
+    setMenuVisible(open)
+    if (!open && menuVisible) skipPress.release()
+  }
+  const handleMenuSelect = (id: string) => {
+    const { onSkip } = actions
+    if (id === 'skip' && leavesAtSkip && onSkip) skipPress.write(onSkip)
+    else runMenuAction(actions, id)
+  }
+
+  const menuByLongPress = !isSelectMode && hasMenuActions && !actions.onLongPressCard
+  return { menuVisible, menuItems, hasMenuActions, menuByLongPress, openMenu: () => setMenuVisible(true), activation, skipPress, exitStyle, handleMenuPress, handleMenuOpenChange, handleMenuSelect }
 }
 
 // react-doctor-disable-next-line no-many-boolean-props -- private row-internal component; the flags are independent render inputs from the parent list, not a combinatorial public API https://github.com/thomasluizon/orbit-ui-mobile/issues/243
@@ -297,8 +398,7 @@ export const HabitRow = memo(function HabitRow({
   style,
   panelEnd = true,
 }: Readonly<HabitRowProps>) {
-  const { t, i18n } = useTranslation()
-  const locale = i18n.language
+  const { t } = useTranslation()
   const { width, fontScale } = useWindowDimensions()
   const largeText = fontScale > 1.3
   const [contentWidth, setContentWidth] = useState<number>()
@@ -309,84 +409,27 @@ export const HabitRow = memo(function HabitRow({
     () => createTokensV2(currentScheme, currentTheme),
     [currentScheme, currentTheme],
   )
-  const { displayTime, displayReminderClock: displayClock } = useTimeFormat()
 
   const isChild = depth > 0
-  const { todayStr, selectedDateStr, scopedDate } = useHabitRowDates(selectedDate, today)
-
-  const isDoneForRange = isHabitDoneForRange(habit)
-  const dateModel = buildHabitRowDateModel(habit, scopedDate, todayStr)
-  const { canLog, dateStatusKey } = dateModel
-  const completionStatusUnavailable = completionStatusUnavailableOverride || dateModel.completionStatusUnavailable
-  const completionReadOnly = dateModel.completionStatusUnavailable || (completionReadOnlyOverride ?? dateModel.completionReadOnly)
-  const completionReason = completionReasonOverride ?? translateCompletionReason(dateModel.completionReasonKey, t)
-
-  const metaParts = buildHabitRowMetaParts({
-    habit,
-    hasChildren,
-    childProgress: { done: childrenDone, total: childrenTotal },
-    isOverdue: habit.isOverdue,
-    selectedDateStr,
-    todayStr,
-    displayTime,
-    t,
-    locale,
+  const { isDoneForRange, canLog, completionStatusUnavailable, completionReadOnly, completionReason, metaParts, loggedParent, visibleMetaParts, onContentWidth, onTokenWidth, supportingMeta, description, futureHint, isOverdue, dotState } = useHabitRowModel({
+    habit, selectedDate, today, hasChildren, childrenDone, childrenTotal, forceSupporting: largeText || depthBoundary,
+    completionReadOnlyOverride, completionReasonOverride, completionStatusUnavailableOverride,
   })
-  if (dateStatusKey) metaParts.push({ kind: 'date-status', label: t(dateStatusKey) })
-  if (habit.nextReminderAtUtc) metaParts.push({ kind: 'next', label: t('habits.nextReminder', { time: displayClock(habit.nextReminderAtUtc) }) })
-  const loggedParent = isLoggedParentHabitRow(habit, hasChildren)
-  const visibleMetaParts = visibleHabitRowMetaTokens(metaParts, loggedParent)
-  const { onContentWidth, onTokenWidth, narrow } = useHabitRowMetadataFit(visibleMetaParts, loggedParent)
-  const supportingMeta = largeText || depthBoundary || narrow
-
-  const description = stripInlineMarkdown(habit.description ?? '')
-  const futureHint = metaParts.find((part): part is { kind: 'future'; label: string } => typeof part !== 'string' && part.kind === 'future')
-
-  const status = useMemo(
-    () => computeHabitCardStatus(habit, selectedDate, todayStr),
-    [habit, selectedDate, todayStr],
-  )
-
-  const isOverdue = status === 'overdue'
-  const dotState = resolveHabitRowDotState(isDoneForRange, habit.isBadHabit, isOverdue)
 
   const emoji = habit.emoji
 
-  const [menuVisible, setMenuVisible] = useState(false)
-  const menuItems = buildMenuItems(actions, completionReadOnly, habit.isGeneral, isOverdue, habit.hasSubHabits, t)
-  const hasMenuActions = menuItems.length > 0
-
   const handlePress = resolveBodyPressAction(isSelectMode, actions)
-  const activation = useHabitRowActivation(handlePress, isSelectMode ? undefined : actions.onLongPressCard)
-  const bodyPressFeedback = useBodyPressFeedback(tokens, isSelected)
+  const { menuVisible, menuItems, hasMenuActions, menuByLongPress, openMenu, activation, skipPress, exitStyle, handleMenuPress, handleMenuOpenChange, handleMenuSelect } = useHabitRowMenu({ habit, actions, completionReadOnly, isSelectMode, leavesAtSkip, handlePress })
+  const bodyPressFeedback = useBodyPressFeedback(tokens)
   const check = useCheckPress(habit, isDoneForRange)
   const handleToggleStatus = () => {
     if (!completionReadOnly) check.toggle(actions, fillsCheckAtPress)
   }
-
-  const skipPress = useSkipPress(habit)
-  const exitStyle = useRowExitStyle(skipPress.leaving)
-  const handleMenuPress = (id: string) => {
-    if (id === 'skip' && leavesAtSkip) skipPress.show()
-  }
-  const handleMenuOpenChange = (open: boolean) => {
-    setMenuVisible(open)
-    if (!open && menuVisible) skipPress.release()
-  }
-  const handleMenuSelect = (id: string) => {
-    const { onSkip } = actions
-    if (id === 'skip' && leavesAtSkip && onSkip) skipPress.write(onSkip)
-    else runMenuAction(actions, id)
-  }
-
   const bodyLayout = habitRowBodyLayout(depth, supportingMeta)
   const titleSize = isChild ? 'sm' : 'md'
-  const emojiSize = isChild ? 16 : 22
-  const wellSize = isChild ? 32 : 46
-  const wellRadius = 12
 
   const titleTone = resolveTitleTone(isChild, loggedParent)
-  const rowStyle = buildRowStyle(isChild)
+  const rowStyle = buildRowStyle(isChild, isSelectMode)
 
   const knownRowAccessibilityLabel = buildHabitRowAccessibilityLabel({
     title: habit.title,
@@ -398,16 +441,7 @@ export const HabitRow = memo(function HabitRow({
 
   const primaryContent = (
     <>
-      <HabitRowLeading
-        habitTitle={habit.title}
-        emoji={emoji}
-        emojiSize={emojiSize}
-        wellSize={wellSize}
-        wellRadius={wellRadius}
-        monogramColor={tokens.fg3}
-        monogramStyle={bodyPressFeedback.metaFeedback.textStyle}
-        tokens={tokens}
-      />
+      <HabitRowLeading emoji={emoji} child={isChild} />
 
       <HabitRowContent expanded={isSelectMode && isSelected}
         fullTitle={structuralColumn && hasChildren && !largeText}
@@ -435,16 +469,17 @@ export const HabitRow = memo(function HabitRow({
     accessibilityRole: 'button',
     accessibilityLabel: knownRowAccessibilityLabel,
     accessibilityHint: [description, futureHint?.label].filter(Boolean).join(' ') || undefined,
+    ...menuActionProps(menuByLongPress, openMenu, t('habits.actions.more')),
     supportingMeta,
     bodyLayout,
     children: primaryContent,
   })
+  const leadControl = structuralColumn && isSelectMode ? (
+    <HabitRowSelection title={selectionLabel} selected={isSelected}
+      onToggleSelection={actions.onToggleSelection} tokens={tokens} />
+  ) : null
   const rowContents = (
     <>
-        {structuralColumn && isSelectMode ? (
-          <HabitRowSelection title={selectionLabel} selected={isSelected}
-            onToggleSelection={actions.onToggleSelection} tokens={tokens} />
-        ) : null}
         {structuralColumn ? (
           <HabitRowStructuralColumn
             hasChildren={hasChildren}
@@ -480,9 +515,9 @@ export const HabitRow = memo(function HabitRow({
   )
 
   return (
-    <Menu.Root open={menuVisible} onOpenChange={handleMenuOpenChange}><View onLayout={measureRow} style={habitRowSpacing(depth, panelEnd)}>
-      <Animated.View testID="habit-row-exit" pointerEvents={skipPress.leaving ? 'none' : 'auto'} style={exitStyle}><HabitRowLayout habitTitle={habit.title} depth={depth} descriptionPresent={Boolean(description)} isChild={isChild} supportingMeta={supportingMeta}
-        rowStyle={[rowStyle, bodyPressFeedback.fillStyle, style]} outlineStyle={bodyPressFeedback.outlineStyle} primaryButton={primaryButton} primaryContent={primaryContent} visibleMetaParts={visibleMetaParts}
+    <Menu.Root open={menuVisible} onOpenChange={handleMenuOpenChange}><View onLayout={measureRow} style={habitRowSpacing(depth, panelEnd, !emoji)}>
+      <Animated.View testID="habit-row-exit" pointerEvents={skipPress.leaving ? 'none' : 'auto'} style={exitStyle}><HabitRowLayout compact={isSelectMode} habitTitle={habit.title} depth={depth} descriptionPresent={Boolean(description)} isChild={isChild} supportingMeta={supportingMeta}
+        rowStyle={[rowStyle, bodyPressFeedback.fillStyle, style]} outlineStyle={bodyPressFeedback.outlineStyle} primaryButton={primaryButton} leadControl={leadControl} leadingWidth={emoji ? 24 : 0} primaryContent={primaryContent} visibleMetaParts={visibleMetaParts}
         metaFeedback={bodyPressFeedback.metaFeedback} largeText={largeText} onTokenWidth={onTokenWidth} tokens={tokens}>
         {rowContents}
       </HabitRowLayout></Animated.View>
@@ -511,15 +546,18 @@ function rowMenuTitleMode(title: string | null | undefined) {
   return title ? 'typed' : 'label'
 }
 
-function HabitRowLayout({ habitTitle, depth, descriptionPresent, isChild, supportingMeta, rowStyle, outlineStyle, primaryButton, primaryContent, visibleMetaParts, metaFeedback, largeText, onTokenWidth, tokens, children }: Readonly<{
+function HabitRowLayout({ compact, habitTitle, depth, descriptionPresent, isChild, supportingMeta, rowStyle, outlineStyle, primaryButton, leadControl, leadingWidth, primaryContent, visibleMetaParts, metaFeedback, largeText, onTokenWidth, tokens, children }: Readonly<{
   habitTitle: string
   depth: number
   descriptionPresent: boolean
+  compact: boolean
   isChild: boolean
   supportingMeta: boolean
   rowStyle: StyleProp<AnimatedStyle<ViewStyle>>
   outlineStyle: AnimatedStyle<ViewStyle>
   primaryButton: ReactNode
+  leadControl: ReactNode
+  leadingWidth: number
   primaryContent: ReactNode
   visibleMetaParts: HabitRowMetaPart[]
   metaFeedback: HabitRowMetaFeedback
@@ -532,34 +570,35 @@ function HabitRowLayout({ habitTitle, depth, descriptionPresent, isChild, suppor
     <AnimatedView testID="habit-row" role="group" accessibilityLabel={habitTitle} style={[supportingMeta ? null : [styles.row, { gap: SPACING.s0 }], rowStyle]}>
       {supportingMeta ? primaryButton : null}
       {supportingMeta ? (
-        <View pointerEvents="box-none" style={[styles.row, { minHeight: isChild ? 52 : 68, alignItems: 'flex-start', paddingTop: isChild ? SPACING.s4 : SPACING.s8, paddingBottom: descriptionPresent ? SPACING.s4 : undefined }]}>
+        <View pointerEvents="box-none" style={[styles.row, { minHeight: compact || isChild ? SELECT_ROW_HEIGHT : 56, alignItems: 'flex-start', paddingTop: isChild ? SPACING.s0 : SPACING.s4, paddingBottom: descriptionPresent ? SPACING.s4 : undefined }]}>
+          {leadControl}
           <View pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants"
             style={[styles.bodyButton, habitRowBodyLayout(depth, supportingMeta)]}>
             {primaryContent}
           </View>
           {children}
         </View>
-      ) : <>{primaryButton}<View style={{ flexDirection: 'row', alignItems: 'center', flexShrink: 0, gap: SPACING.s4 }}>{children}</View></>}
+      ) : <>{leadControl}{primaryButton}<View style={{ flexDirection: 'row', alignItems: 'center', flexShrink: 0, gap: SPACING.s4 }}>{children}</View></>}
       {supportingMeta ? (
         <View pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants"
           style={{ flexDirection: 'row', gap: 12, paddingLeft: SPACING.s8, paddingRight: SPACING.s8, paddingTop: descriptionPresent ? SPACING.s0 : SPACING.s4, paddingBottom: SPACING.s8 }}>
-          <View style={{ width: 48, flexShrink: 0 }} />
+          <View style={{ width: leadingWidth, flexShrink: 0 }} />
           <View style={{ flex: 1, minWidth: 0 }}>
             <HabitRowMetaStrip visibleMetaParts={visibleMetaParts} metaFeedback={metaFeedback} tokens={tokens} largeText={largeText} onTokenWidth={onTokenWidth} />
           </View>
         </View>
       ) : null}
       <AnimatedView testID="habit-row-outline" pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants"
-        style={[{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, borderWidth: 1, borderRadius: 20 }, outlineStyle]} />
+        style={[{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, borderWidth: 0, borderRadius: 20 }, outlineStyle]} />
     </AnimatedView>
   )
 }
 
 function habitRowBodyLayout(depth: number, supportingMeta: boolean): ViewStyle {
-  const defaultPaddingVertical = depth > 0 ? SPACING.s4 : SPACING.s8
+  const defaultPaddingVertical = depth > 0 ? SPACING.s0 : SPACING.s4
   return {
     paddingVertical: supportingMeta ? SPACING.s0 : defaultPaddingVertical,
-    paddingLeft: SPACING.s8,
+    paddingLeft: SPACING.s0,
     paddingRight: supportingMeta ? SPACING.s0 : SPACING.s4,
     alignItems: supportingMeta ? 'flex-start' : 'center',
   }

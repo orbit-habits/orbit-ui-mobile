@@ -1,18 +1,17 @@
 import { DESTINATION_ICONS, type DestinationIconName, type ShellDestinationId } from '@orbit/shared/utils'
-import { CalendarDays, CalendarDaysFilled, Home, HomeFilled, LayoutDashboard, LayoutDashboardFilled, User, UserFilled } from '@/components/ui/icons'
+import { BarChart3, Calendar, CheckCircle, User } from '@/components/ui/icons'
 
-const DESTINATION_ICON_COMPONENTS = { CalendarDays, CalendarDaysFilled, Home, HomeFilled, LayoutDashboard, LayoutDashboardFilled, User, UserFilled } satisfies Record<DestinationIconName, typeof Home>
+const DESTINATION_ICON_COMPONENTS = { BarChart3, Calendar, CheckCircle, User } satisfies Record<DestinationIconName, typeof User>
 
-export function getDestinationIcon(destination: ShellDestinationId, active = false) {
-  return DESTINATION_ICON_COMPONENTS[DESTINATION_ICONS[destination][active ? 'filled' : 'outline']]
+export function getDestinationIcon(destination: ShellDestinationId) {
+  return DESTINATION_ICON_COMPONENTS[DESTINATION_ICONS[destination].icon]
 }
 
-export function DestinationIcon({ destination, active = false, size = 24, color }: Readonly<{
+export function DestinationIcon({ destination, size = 24, color }: Readonly<{
   destination: ShellDestinationId
-  active?: boolean
   size?: 16 | 20 | 24
   color?: string
 }>) {
-  const Icon = DESTINATION_ICON_COMPONENTS[DESTINATION_ICONS[destination][active ? 'filled' : 'outline']]
-  return <Icon size={size} strokeWidth={active ? 2 : 1.5} color={color} aria-hidden="true" />
+  const Icon = DESTINATION_ICON_COMPONENTS[DESTINATION_ICONS[destination].icon]
+  return <Icon size={size} strokeWidth={2} color={color} aria-hidden="true" />
 }

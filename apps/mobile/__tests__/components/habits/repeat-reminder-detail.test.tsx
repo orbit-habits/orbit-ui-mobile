@@ -54,7 +54,7 @@ it('retains the editor and error after a refused correction', async () => {
   TestRenderer.act(() => tree.update(<></>))
 })
 
-it('uses a visible small ghost Cancel before Save', () => {
+it('puts Save first and a visible small ghost Cancel after it', () => {
   let tree!: import('react-test-renderer').ReactTestRenderer
   TestRenderer.act(() => { tree = TestRenderer.create(<RepeatReminderDetail habit={habit} logs={[log]} />) })
   TestRenderer.act(() => press(tree.root, en.habits.changeTakenAt))
@@ -62,17 +62,17 @@ it('uses a visible small ghost Cancel before Save', () => {
   expect(renderedText(cancel)).toBe(en.common.cancel)
   expect(cancel.props.testID).toBe('button-ghost-sm')
   const actions = tree.root.findAll((node) => node.type === ActionRow)[0]!
-  expect(actions.findAll((node) => String(node.type) === 'Pressable').map(renderedText)).toEqual([en.common.cancel, en.common.save])
+  expect(actions.findAll((node) => String(node.type) === 'Pressable').map(renderedText)).toEqual([en.common.save, en.common.cancel])
   TestRenderer.act(() => tree.update(<></>))
 })
 
-it('offers the reminder time as a named clock icon action', () => {
+it('offers the reminder time as a named quick option with its own words', () => {
   let tree!: import('react-test-renderer').ReactTestRenderer
   TestRenderer.act(() => { tree = TestRenderer.create(<RepeatReminderDetail habit={habit} logs={[log]} />) })
   TestRenderer.act(() => press(tree.root, en.habits.changeTakenAt))
   const button = tree.root.findAll((node) => String(node.type) === 'Pressable').find((node) => node.props.accessibilityLabel === en.habits.useReminderTime)!
   expect(button).toBeDefined()
-  expect(renderedText(button)).toBe('')
+  expect(renderedText(button)).toBe(en.habits.useReminderTime)
   TestRenderer.act(() => tree.update(<></>))
 })
 

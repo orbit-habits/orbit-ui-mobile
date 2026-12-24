@@ -67,7 +67,7 @@ const styles = StyleSheet.create({
   grid: { gap: DAY_GAP, width: '100%', maxWidth: DAYS_PER_ROW * TOUCH_TARGET_MIN + (DAYS_PER_ROW - 1) * DAY_GAP },
   row: { flexDirection: 'row', flexWrap: 'nowrap', gap: DAY_GAP },
   target: { flexGrow: 1, flexShrink: 1, flexBasis: 0, minWidth: 24, minHeight: TOUCH_TARGET_MIN, alignItems: 'center', justifyContent: 'center', borderRadius: radius.full, overflow: 'hidden' },
-  day: { fontFamily: 'GeistMono_400Regular', fontSize: 14, fontVariant: ['tabular-nums'] },
+  day: { fontFamily: 'Geist_400Regular', fontSize: 14, fontVariant: ['tabular-nums'] },
   text: { fontFamily: 'Geist_400Regular', fontSize: 14, lineHeight: 21 },
   disabled: { opacity: 0.4 },
 })

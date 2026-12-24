@@ -17,7 +17,7 @@ import type {
   CalendarSyncSuggestion,
 } from '@orbit/shared/types/calendar'
 import { CalendarSyncBoundary } from '@/components/calendar/calendar-sync-boundary'
-import { isCalendarSyncConnectionActive, runCalendarSyncNowWithFeedback } from '@orbit/shared/utils'
+import { isCalendarSyncConnectionActive } from '@orbit/shared/utils'
 
 
 const mockFetch = vi.fn()
@@ -449,16 +449,16 @@ describe('remaining calendar mutations', () => {
     function Harness() {
       const mutation = useRunCalendarSyncNow()
       return React.createElement(CalendarSyncBoundary, {
+        render: ({ tool, rows, notes }) => React.createElement(React.Fragment, null, tool, rows, notes),
       hasProAccess: true,
         isConnected: isCalendarSyncConnectionActive(connectedState.hasGoogleConnection, connectedState.status),
         locale: 'en',
         autoSyncState: connectedState,
         onAutoSyncChange: async () => {},
-        onSyncNow: () => runCalendarSyncNowWithFeedback(
-          () => mutation.mutateAsync(),
-          (error) => reportedErrors.push((error as Error).message),
-          getAccountGeneration,
-        ),
+        onSyncNow: async () => {
+          const generation = getAccountGeneration()
+          try { await mutation.mutateAsync() } catch (error: unknown) { if (getAccountGeneration() === generation) reportedErrors.push((error as Error).message) }
+        },
       })
     }
     render(React.createElement(Harness), { wrapper: Wrapper })

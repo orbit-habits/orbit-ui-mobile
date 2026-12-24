@@ -1,21 +1,15 @@
 import { StyleSheet, type StyleProp, type ViewStyle } from 'react-native'
 import { addDays, format } from 'date-fns'
 import { describe, expect, it, vi } from 'vitest'
-import { Chip } from '@/components/ui/chip'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import { RadioRow } from '@/components/ui/select-check'
-import { makeHabitDetailScopedChild } from '@orbit/shared/test-support/habit-detail-fixtures'
-import { buildHabitUnderstandingLabels, formatLocaleDate, HOURS_24, MINUTES, padTimePart } from '@orbit/shared/utils'
+import { formatLocaleDate, HOURS_24, MINUTES, padTimePart } from '@orbit/shared/utils'
 import { TimeField } from '@/components/ui/time-field'
 import { DateField } from '@/components/ui/date-field'
-import { GoalTypeSelector } from '@/components/habits/create-goal-from-habit/goal-type-selector'
-import { createStyles as createGoalStyles } from '@/components/habits/create-goal-from-habit/styles'
-import { HabitUnderstanding } from '@/components/habits/habit-form-fields/habit-understanding'
 import { HabitEmojiSelector } from '@/components/habits/habit-form-fields/habit-emoji-selector'
 import { createStyles } from '@/components/habits/habit-form-fields/styles'
 import { ThemeToggle } from '@/components/ui/theme-toggle'
 import { createTokensV2, tintFromPrimary } from '@/lib/theme'
-import { controlStyle, pressableStyle } from '@/__tests__/support/press-feedback'
 
 vi.unmock('@/components/ui/date-field')
 
@@ -46,44 +40,38 @@ function expectFocused(control: Parameters<typeof ringCount>[0], selected: boole
 
 describe('a focused selected control keeps its selection ring inside the focus ring', () => {
   for (const selected of [false, true]) {
-    for (const variant of ['default', 'period'] as const) {
-      it(`Chip ${variant}, selected ${selected}`, () => {
-        verify(<Chip active={selected} variant={variant} onPress={vi.fn()}>Chip</Chip>, selected)
-      })
-    }
-    for (const fullWidth of [false, true]) {
-      it(`SegmentedControl fullWidth ${fullWidth}, selected ${selected}`, () => {
-        verify(<SegmentedControl label="View" fullWidth={fullWidth} value={selected ? 'one' : 'two'} options={[{ value: 'one', label: 'One' }, { value: 'two', label: 'Two' }]} onChange={vi.fn()} />, selected)
-      })
-    }
+    it(`SegmentedControl words: selected ${selected} draws the focus ring only, the selection is the colour of the word`, () => {
+      verify(<SegmentedControl label="View" value={selected ? 'one' : 'two'} options={[{ value: 'one', label: 'One' }, { value: 'two', label: 'Two' }]} onChange={vi.fn()} />, selected, false)
+    })
     it(`RadioRow selected ${selected}`, () => {
       verify(<RadioRow label="Radio" selected={selected} onSelect={vi.fn()} />, selected)
     })
   }
-  it.each([false, true])('track uses a padded borderless well, fullWidth %s', (fullWidth) => {
+  it('the views of a place are words on the paper: no well, no border, and the selected word is the strong one', () => {
     let tree: ReturnType<typeof TestRenderer.create>
-    TestRenderer.act(() => { tree = TestRenderer.create(<SegmentedControl label="View" fullWidth={fullWidth} value="one" options={[{ value: 'one', label: 'One' }, { value: 'two', label: 'Two' }]} onChange={vi.fn()} />) })
+    TestRenderer.act(() => { tree = TestRenderer.create(<SegmentedControl label="View" value="one" options={[{ value: 'one', label: 'One' }, { value: 'two', label: 'Two' }]} onChange={vi.fn()} />) })
     const group = tree!.root.findByProps({ accessibilityRole: 'radiogroup' })
-    expect(StyleSheet.flatten(group.props.style)).toMatchObject({ paddingHorizontal: 0, paddingVertical: 4, gap: 8, borderRadius: 12, backgroundColor: tokens.bgWell })
-    expect(StyleSheet.flatten(group.props.style).borderWidth ?? 0).toBe(0)
-    for (const option of tree!.root.findAllByType('Pressable')) {
-      expect(controlStyle(option).paddingHorizontal).toBeGreaterThanOrEqual(8)
-    }
+    const style = StyleSheet.flatten(group.props.style)
+    expect(style.backgroundColor).toBeUndefined()
+    expect(style.borderWidth ?? 0).toBe(0)
+    const word = (label: string) => StyleSheet.flatten(tree!.root.findAllByType('Text').find((node: { props: { children: unknown; testID?: string } }) => node.props.children === label && node.props.testID !== 'segment-measure')!.props.style).color
+    expect(word('One')).toBe(tokens.fg1)
+    expect(word('Two')).toBe(tokens.fg4)
     TestRenderer.act(() => tree!.unmount())
   })
 })
 
-function verify(element: React.ReactNode, selected: boolean) {
+function verify(element: React.ReactNode, selected: boolean, selectionRing = selected) {
   let tree: ReturnType<typeof TestRenderer.create>
   TestRenderer.act(() => { tree = TestRenderer.create(element) })
   const host = () => tree!.root.findAllByType('Pressable')[0]
-  expect(ringCount(host())).toBe(selected ? 1 : 0)
+  expect(ringCount(host())).toBe(selectionRing ? 1 : 0)
   const target = {}
   const event = { target, currentTarget: target }
   TestRenderer.act(() => host().props.onFocus?.(event))
-  expectFocused(host(), selected)
+  expectFocused(host(), selectionRing)
   TestRenderer.act(() => host().props.onBlur?.(event))
-  expect(ringCount(host())).toBe(selected ? 1 : 0)
+  expect(ringCount(host())).toBe(selectionRing ? 1 : 0)
   TestRenderer.act(() => tree!.unmount())
 }
 
@@ -149,7 +137,11 @@ it('theme action keeps one focus perimeter and a neutral press fill', () => {
   let tree: ReturnType<typeof TestRenderer.create>
   TestRenderer.act(() => { tree = TestRenderer.create(<ThemeToggle />) })
   const button = tree!.root.findAllByType('Pressable')[0]
-  expect(pressableStyle(button, true).backgroundColor).toBe(tokens.bgHover)
+  const face = () => StyleSheet.flatten(button.findAll((node: { type: unknown; props: Record<string, unknown> }) => typeof node.type === 'string' && node.props['data-slot'] === 'press-scale')[0]!.props.style) as { transform?: { scale: number }[] }
+  expect(face().transform?.[0]?.scale).toBe(1)
+  TestRenderer.act(() => button.props.onPressIn())
+  expect(face().transform?.[0]?.scale, 'a press shrinks the part, with no fill').toBeLessThan(1)
+  TestRenderer.act(() => button.props.onPressOut())
   expect(ringCount(button)).toBe(0)
   TestRenderer.act(() => tree!.unmount())
 })
@@ -177,24 +169,10 @@ it.each(['empty', 'today', 'tomorrow'] as const)('DateField day focus replaces t
   TestRenderer.act(() => tree!.unmount())
 })
 
-it('habit form day pills keep their selection ring under focus', () => {
-  let tree: ReturnType<typeof TestRenderer.create>
-  TestRenderer.act(() => { tree = TestRenderer.create(<HabitUnderstanding value="Read" emoji="" days={['Monday']} dayOptions={[{ value: 'Monday', label: 'Mon', accessibleLabel: 'Monday' }, { value: 'Tuesday', label: 'Tue', accessibleLabel: 'Tuesday' }]} quantity={1} mode="fixed" sentence={null} consumed={[]} labels={buildHabitUnderstandingLabels((key) => key)} onValueChange={vi.fn()} onEmojiSelect={vi.fn()} onToggleDay={vi.fn()} onQuantityChange={vi.fn()} />) })
-  verifyAllChoices(tree)
-  TestRenderer.act(() => tree!.unmount())
-})
-
 it.each([false, true])('disabled RadioRow retains its selection perimeter, selected %s', (selected) => {
   let tree: ReturnType<typeof TestRenderer.create>
   TestRenderer.act(() => { tree = TestRenderer.create(<RadioRow label="Radio" selected={selected} disabled reason="Sending" />) })
   const row = tree!.root.findAllByType('View').find((node: { props: { accessibilityRole?: string } }) => node.props.accessibilityRole === 'radio')
   expect(ringCount(row)).toBe(selected ? 1 : 0)
-  TestRenderer.act(() => tree!.unmount())
-})
-
-it.each(['Standard', 'Streak'] as const)('goal type choices keep their selection ring under focus, selected %s', (goalType) => {
-  let tree: ReturnType<typeof TestRenderer.create>
-  TestRenderer.act(() => { tree = TestRenderer.create(<GoalTypeSelector styles={createGoalStyles(tokens)} goalType={goalType} onTypeChange={vi.fn()} />) })
-  verifyAllChoices(tree)
   TestRenderer.act(() => tree!.unmount())
 })

@@ -3,14 +3,12 @@ import { createRequire } from 'node:module'
 import { readFileSync } from 'node:fs'
 
 const require = createRequire(import.meta.url)
-const { offScaleCss, checkSpacing } = require('../_spacing-contract.cjs')
+const { KIT_GEOMETRY, offScaleCss, checkSpacing } = require('../_spacing-contract.cjs')
 
 describe('padding contract CSS guard', () => {
-  it('keeps the shared scale equal to the granted canvas spacing tokens', () => {
+  it('keeps the shared scale closed', () => {
     const definition = require('../../packages/shared/src/theme/spacing.json')
-    const canvas = readFileSync(new URL('../../design/canvas/_ds/orbit-design-system-918bd5d7-839c-4dd0-811b-4a8781f60507/tokens/spacing.css', import.meta.url), 'utf8')
-    const values = [...canvas.matchAll(/--s-\d+:(\d+)(?:px)?;/g)].map((match) => Number(match[1]))
-    expect(Object.values(definition.scale)).toEqual(values)
+    expect(Object.values(definition.scale)).toEqual([0, 4, 8, 12, 16, 24, 32, 48, 64, 96])
     for (const role of Object.values(definition.roles)) expect(definition.scale).toHaveProperty(role)
   })
   it.each([
@@ -29,6 +27,7 @@ describe('padding contract CSS guard', () => {
   })
 
   it('checks the whole source tree without a violation baseline and keeps aliases generated', () => {
+    expect([...KIT_GEOMETRY]).toEqual(['apps/web/app/kit.css', 'apps/web/components/chat/chat.css'])
     expect(checkSpacing()).toEqual([])
   })
 })

@@ -9,11 +9,9 @@ import { buildTagLineItems, leadingQuickOptions } from '@orbit/shared/utils'
 import { MAX_TAG_NAME_LENGTH } from '@orbit/shared/validation'
 import { TagSuggestions } from '@/components/habits/habit-form-fields/tag-suggestions'
 import { Input } from '@/components/ui/input'
-import { OptionCard } from '@/components/ui/option-card'
-import { OptionIcon } from '@/components/ui/option-icon'
+import { Answers } from '@/components/kit/answers'
 import { IconButton } from '@/components/ui/icon-button'
-import { Plus, Tag, X } from '@/components/ui/icons'
-import { QuestionRow } from '@/components/ui/question-row'
+import { Plus, Tag } from '@/components/ui/icons'
 import { DiscardChangesSheet } from '@/components/ui/discard-changes-sheet'
 import { useAstraAllowanceCopy } from '@/hooks/use-astra-allowance-copy'
 import { useDismissGuard } from '@/hooks/use-dismiss-guard'
@@ -22,7 +20,8 @@ import type { TagSelectionState } from '@/hooks/use-tag-selection'
 import { useTagStepActions, type TagStepActions } from '@/hooks/use-tag-step-actions'
 import { TagStepRows } from './tag-step-list'
 
-const QUICK_TAGS = 3
+const NO_TAG = '__none'
+const QUICK_TAGS = 8
 
 export interface TagStepProps {
   /** The tag selection the habit form owns. The step is a view over it. */
@@ -48,22 +47,18 @@ function useTagLine(pressedTagId: string | null, available: readonly HabitTag[])
   return items.kind === 'empty' ? t('habits.flow.tags.lineEmpty', { tag: tag.name }) : t('habits.flow.tags.lineHas', { tag: tag.name, items: items.items })
 }
 
-function TagStepFree({ tags, actions, onPressTag }: Readonly<{ tags: TagSelectionState; actions: TagStepActions; onPressTag: (tagId: string) => void }>) {
+function TagStepFree({ tags, actions, managing, onPressTag }: Readonly<{ tags: TagSelectionState; actions: TagStepActions; managing: boolean; onPressTag: (tagId: string) => void }>) {
   const t = useTranslations()
   const allowanceText = useAstraAllowanceCopy()
   const [query, setQuery] = useState('')
-  const [managing, setManaging] = useState(false)
   const create = () => void actions.createNewTag()
   return (
     <>
       {tags.atTagLimit ? <p data-tag-limit="" className="text-center text-sm text-[var(--fg-3)]">{t('habits.form.tagLimit')}</p> : null}
-      <Input label={t('habits.form.newTag')} name="newTag" value={tags.newTagName} maxLength={MAX_TAG_NAME_LENGTH} placeholder={t('habits.form.tagName')}
-        error={actions.newTagError} focusRequest={actions.newTagFocusRequest} disabled={actions.creating || tags.atTagLimit} onChange={actions.changeNewTagName} onSubmit={create} />
-      <div className="flex justify-end">
-        <IconButton label={t('common.add')} loading={actions.creating} disabled={tags.atTagLimit} onClick={create}><Plus size={20} strokeWidth={1.5} aria-hidden="true" /></IconButton>
-      </div>
+      <Input label={t('habits.form.newTag')} hideLabel name="newTag" value={tags.newTagName} maxLength={MAX_TAG_NAME_LENGTH} placeholder={t('habits.form.tagName')}
+        error={actions.newTagError} focusRequest={actions.newTagFocusRequest} disabled={actions.creating || tags.atTagLimit} onChange={actions.changeNewTagName} onSubmit={create}
+        trailing={<IconButton label={t('common.add')} loading={actions.creating} disabled={tags.atTagLimit} onClick={create}><Plus size={20} strokeWidth={1.5} aria-hidden="true" /></IconButton>} />
       {actions.availableTags.length > QUICK_TAGS ? <Input kind="search" label={t('habits.form.searchTags')} name="tagSearch" value={query} onChange={setQuery} /> : null}
-      {actions.availableTags.length > 0 ? <QuestionRow question={t('habits.flow.tags.manage')} onPress={() => setManaging((open) => !open)} /> : null}
       <TagStepRows tags={tags} actions={actions} query={query} managing={managing} onPressTag={onPressTag} />
       {actions.deleteError ? <p role="alert" className="text-sm text-[var(--status-bad-text)]">{actions.deleteError}</p> : null}
       <TagSuggestions translateError={allowanceText} suggestions={actions.suggestions} atLimit={tags.atTagLimit} disabled={actions.pending} />
@@ -87,6 +82,7 @@ export function useTagStepView({ tags, title, description, onContinue }: Readonl
   const t = useTranslations()
   const actions = useTagStepActions(tags, { title, description })
   const [pressedTagId, setPressedTagId] = useState<string | null>(null)
+  const [managing, setManaging] = useState(false)
   const [leading] = useState(() => new Set(tags.selectedTagIds))
   const line = useTagLine(pressedTagId, actions.availableTags)
   const pressTag = (tagId: string) => { tags.toggleTag(tagId); setPressedTagId(tagId) }
@@ -99,13 +95,12 @@ export function useTagStepView({ tags, title, description, onContinue }: Readonl
     lineKey: pressedTagId ?? 'intro',
     orbitState: thinking ? 'pensando' : 'parado',
     statusText: thinking ? t('habits.form.suggestingTags') : undefined,
-    options: <>
-      {leadingQuickOptions(actions.availableTags, leading, QUICK_TAGS).map((tag) => (
-        <OptionCard key={tag.id} personal label={tag.name} leading={<OptionIcon icon={Tag} />} selected={selected.has(tag.id)} disabled={!selected.has(tag.id) && tags.atTagLimit} disabledReason={t('habits.form.tagLimit')} onSelect={() => pressTag(tag.id)} />
-      ))}
-      <OptionCard label={t('habits.flow.tags.none')} leading={<OptionIcon icon={X} />} onSelect={() => editor.leave(() => { tags.resetTags([]); onContinue() })} />
-    </>,
-    free: <><TagStepFree tags={tags} actions={actions} onPressTag={pressTag} />{editor.sheet}</>,
+    options: <Answers multiple label={t('habits.flow.optional.tags')} value={[...selected]} onChange={(value) => { if (value === NO_TAG) editor.leave(() => { tags.resetTags([]); onContinue() }); else pressTag(value) }} options={[
+      ...leadingQuickOptions(actions.availableTags, leading, QUICK_TAGS).map((tag) => ({ value: tag.id, label: tag.name, swatch: tag.color, disabled: !selected.has(tag.id) && tags.atTagLimit })),
+      { value: NO_TAG, label: t('habits.flow.tags.none') },
+    ]} />,
+    free: <><TagStepFree tags={tags} actions={actions} managing={managing} onPressTag={pressTag} />{editor.sheet}</>,
     primary: { label: t('habits.flow.continue'), onPress: () => editor.leave(onContinue) },
+    secondary: actions.availableTags.length > 0 ? { label: t('habits.sentence.manageTags'), icon: Tag, onPress: () => setManaging((open) => !open) } : undefined,
   }
 }

@@ -2,7 +2,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
-import { enableTestFlags, resetTestFlags } from '@orbit/shared/test-support/flag-state'
 import type { SubscriptionStatus } from '@orbit/shared/types/profile'
 import type { BillingDetails } from '@orbit/shared/types/subscription'
 
@@ -94,9 +93,8 @@ const plans = {
   monthly: { unitAmount: 1990 }, yearly: { unitAmount: 11880 }, currency: 'brl', savingsPercent: 50, couponPercentOff: null,
 }
 
-function block() {
-  return document.querySelector<HTMLElement>('[data-upgrade-block]')!
-}
+const ways = () => within(document.querySelector<HTMLElement>('[data-scene="ways"]')!)
+const deal = (interval: 'monthly' | 'yearly') => document.querySelector<HTMLElement>(`[data-tier="${interval}"]`)!
 
 beforeEach(() => {
   vi.clearAllMocks()
@@ -105,159 +103,103 @@ beforeEach(() => {
     locale: 'en', search: '', status: freeStatus, timeZone: 'America/Sao_Paulo', plans, billing: null, plansLoading: false, plansError: false,
     online: true, checkoutLoading: null, checkoutError: '', purchaseConfirmed: false, isSettling: false, statusError: false, reducedMotion: false, wide: false,
   })
-  enableTestFlags('orbit_guided_flows')
 })
 
-describe('the plan question of the upgrade route', () => {
-  it.each([
-    ['en', 'Which plan?', 'You used 3 of 5 AI messages.'],
-    ['pt-BR', 'Qual plano?', 'Você usou 3 de 5 mensagens de IA.'],
-  ] as const)('shows Orbit in Parado, the usage line, the question as the one h1 and two plan options in %s', (locale, question, line) => {
+describe('the plans of the upgrade route', () => {
+  it.each([['en', en], ['pt-BR', ptBR]] as const)('shows the free heading as the one h1, the allowance note and the two plans in %s', (locale, messages) => {
     mocks.locale = locale
     render(<UpgradePage />)
     const headings = screen.getAllByRole('heading', { level: 1 })
     expect(headings).toHaveLength(1)
-    expect(headings[0]).toHaveTextContent(question)
-    expect(headings[0]).toHaveAccessibleDescription(line)
-    expect(block().querySelector('[data-orbit-face="rig"]')).toHaveAttribute('data-orbit-state', 'parado')
-    expect(within(block()).getAllByRole('button', { pressed: true })).toHaveLength(1)
-    expect(block().querySelectorAll('[data-option-card]')).toHaveLength(2)
-    expect(document.querySelector('[data-orbit-state="feliz"]')).toBeNull()
+    expect(headings[0]).toHaveTextContent(messages.upgrade.convert.freeHeading.replace(/\.$/, ''))
+    expect(screen.getByText(messages.upgrade.convert.allowanceNote)).toBeInTheDocument()
+    const options = within(screen.getByRole('radiogroup', { name: messages.upgrade.question }))
+    expect(options.getAllByRole('radio')).toHaveLength(2)
+    expect(options.getAllByRole('radio', { checked: true })).toHaveLength(1)
   })
 
-  it.each([[false, '96'], [true, '128']] as const)('draws Orbit at the size of the shell (wide %s: %s)', (wide, size) => {
-    mocks.wide = wide
-    render(<UpgradePage />)
-    expect(block().querySelector('[data-orbit-face="rig"]')).toHaveAttribute('width', size)
-    expect(document.querySelectorAll('[data-orbit-face="rig"]')).toHaveLength(1)
-  })
-
-  it.each([['en', 'You used 1 of 1 AI message.'], ['pt-BR', 'Você usou 1 de 1 mensagem de IA.']] as const)('writes a limit of one message in the singular in %s', (locale, line) => {
-    mocks.locale = locale
-    mocks.status = { ...freeStatus, aiMessagesUsed: 1, aiMessagesLimit: 1 }
-    render(<UpgradePage />)
-    expect(block().querySelector('[data-upgrade-orbit-line]')).toHaveTextContent(line)
-  })
-
-  it('pins the primary action to the bottom of the scroller in the compact shell, after the support content', () => {
-    render(<UpgradePage />)
-    const primary = screen.getByRole('button', { name: 'Subscribe Annual, recommended' })
-    const footer = document.querySelector<HTMLElement>('[data-flow-footer]')!
-    expect(footer).toContainElement(primary)
-    expect(block()).not.toContainElement(primary)
-    expect(footer).toHaveClass('sticky', 'bottom-[calc(var(--shell-scroller-end,0px)*-1)]')
-    expect(footer.nextElementSibling).toBeNull()
-    expect(screen.getByRole('list', { name: 'Included with Pro' }).compareDocumentPosition(footer) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    for (const card of block().querySelectorAll<HTMLElement>('[data-option-card]')) expect(card.style.scrollMarginBottom).toBe('calc(var(--touch-min) + var(--orbit-space-24))')
-  })
-
-  it('keeps the primary action in the block in the wide shell, with no footer', () => {
+  it('puts the ways under the plans in the compact shell, and beside them in the wide shell', () => {
+    const { unmount } = render(<UpgradePage />)
+    expect(document.querySelector('.k-moment-side')).toBeNull()
+    expect(ways().getByRole('button', { name: 'Subscribe Annual, recommended' })).toBeInTheDocument()
+    unmount()
     mocks.wide = true
     render(<UpgradePage />)
-    expect(document.querySelector('[data-flow-footer]')).toBeNull()
-    expect(block()).toContainElement(screen.getByRole('button', { name: 'Subscribe Annual, recommended' }))
-  })
-
-  it('follows the usage read when it changes', () => {
-    const { rerender } = render(<UpgradePage />)
-    expect(screen.getByText('You used 3 of 5 AI messages.')).toBeInTheDocument()
-    mocks.status = { ...freeStatus, aiMessagesUsed: 5 }
-    rerender(<UpgradePage />)
-    expect(screen.getByText('You used 5 of 5 AI messages.')).toBeInTheDocument()
-    expect(block().querySelector('[data-orbit-face="rig"]')).toHaveAttribute('data-orbit-state', 'parado')
+    const side = document.querySelector<HTMLElement>('.k-moment-side')!
+    expect(within(side).getByRole('button', { name: 'Subscribe Annual, recommended' })).toBeInTheDocument()
+    expect(within(side).getAllByRole('radio', { checked: true })).toHaveLength(1)
   })
 
   it('selects the pressed plan and starts the handoff for that plan only', () => {
     render(<UpgradePage />)
-    const monthly = block().querySelector<HTMLElement>('[data-tier="monthly"]')!
-    const yearly = block().querySelector<HTMLElement>('[data-tier="yearly"]')!
-    expect(yearly).toHaveAttribute('aria-pressed', 'true')
-    fireEvent.click(monthly)
-    expect(monthly).toHaveAttribute('aria-pressed', 'true')
-    expect(monthly).toHaveAttribute('data-selected')
-    expect(yearly).toHaveAttribute('aria-pressed', 'false')
+    expect(deal('yearly')).toHaveAttribute('aria-checked', 'true')
+    fireEvent.click(deal('monthly'))
+    expect(deal('monthly')).toHaveAttribute('aria-checked', 'true')
+    expect(deal('yearly')).toHaveAttribute('aria-checked', 'false')
     fireEvent.click(screen.getByRole('button', { name: 'Subscribe Monthly' }))
     expect(mocks.checkout).toHaveBeenCalledTimes(1)
     expect(mocks.checkout).toHaveBeenCalledWith('monthly')
   })
 
-  it('shows the price of each plan from the plans read, and the interval control selects the plan', () => {
+  it('shows the price of each plan from the plans read and the saving of the annual plan', () => {
     render(<UpgradePage />)
-    expect(block().querySelector('[data-tier="yearly"]')).toHaveTextContent('brl 118.80')
-    expect(block().querySelector('[data-tier="yearly"]')).toHaveTextContent('That is brl 9.90 a month, 50% less than monthly.')
-    expect(block().querySelector('[data-tier="monthly"]')).toHaveTextContent('brl 19.90')
-    fireEvent.click(screen.getByRole('radio', { name: 'Monthly' }))
-    expect(block().querySelector('[data-tier="monthly"]')).toHaveAttribute('aria-pressed', 'true')
-    fireEvent.click(screen.getByRole('button', { name: 'Subscribe Monthly' }))
-    expect(mocks.checkout).toHaveBeenCalledWith('monthly')
+    expect(deal('yearly')).toHaveTextContent('brl 9.90')
+    expect(deal('yearly')).toHaveTextContent('brl 118.80')
+    expect(deal('monthly')).toHaveTextContent('brl 19.90')
+    expect(screen.getByText('That is brl 9.90 a month, 50% less than monthly.')).toBeInTheDocument()
+    fireEvent.click(deal('monthly'))
+    expect(screen.queryByText('That is brl 9.90 a month, 50% less than monthly.')).not.toBeInTheDocument()
   })
 
-  it('shows the coupon line on the plan cards when the plans read carries a coupon', () => {
+  it('shows the coupon line when the plans read carries a coupon', () => {
     mocks.plans = { ...plans, couponPercentOff: 20 }
     render(<UpgradePage />)
-    expect(block().querySelector('[data-tier="yearly"]')).toHaveTextContent('With your coupon, 20% off the first charge.')
-    expect(block().querySelector('[data-tier="monthly"]')).toHaveTextContent('With your coupon, 20% off the first charge.')
+    expect(screen.getByText('With your coupon, 20% off the first charge.')).toBeInTheDocument()
   })
 
-  it('keeps the allowance comparison, the plan fact, the Pro list, the notes and the stay free action', () => {
+  it('keeps the Pro list, the notes and the stay free action', () => {
     render(<UpgradePage />)
-    const allowance = screen.getByRole('region', { name: 'AI allowance' })
-    expect(allowance).toHaveTextContent('5')
-    expect(allowance).toHaveTextContent('messages/day')
-    expect(allowance).toHaveTextContent('250')
-    expect(allowance).toHaveTextContent('messages/week')
-    expect(screen.getByText('You are on the free plan')).toBeInTheDocument()
-    expect(screen.getByText('No lock-in, and no card is ever stored in Orbit.')).toBeInTheDocument()
-    expect(screen.getByRole('list', { name: 'Included with Pro' }).querySelectorAll('li')).toHaveLength(4)
-    expect(screen.getByText('Cancel whenever you like.')).toBeInTheDocument()
+    expect(screen.getByRole('list', { name: en.upgrade.outcomes.label }).querySelectorAll('li')).toHaveLength(4)
+    expect(screen.getByText(`${en.upgrade.convert.trustLine} ${en.upgrade.convert.cancelAnytime}`)).toBeInTheDocument()
     expect(screen.getByText('The subscription renews itself at the end of the period, and you can turn that off in the portal.')).toBeInTheDocument()
     expect(screen.getByText('Payment happens with our provider. Orbit never holds your card details.')).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('link', { name: 'Stay on the free plan' }))
+    fireEvent.click(screen.getByRole('button', { name: en.upgrade.convert.stayFree }))
     expect(mocks.goBack).toHaveBeenCalledWith('/profile')
   })
 
-  it('shows the trial line with the days left, and the last day variant on the last day', () => {
+  it('shows the trial heading with the days left, and the last day variant on the last day', () => {
     mocks.status = { ...freeStatus, plan: 'pro', hasProAccess: true, isTrialActive: true, trialEndsAt: '2026-09-15T12:00:00Z' }
     vi.setSystemTime(new Date('2026-09-12T09:00:00Z'))
     const { unmount } = render(<UpgradePage />)
-    expect(screen.getByText(/trial days left/)).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(/trial days left/)
     unmount()
     vi.setSystemTime(new Date('2026-09-15T09:00:00Z'))
     render(<UpgradePage />)
-    expect(screen.getByText('Last day of the trial')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(en.upgrade.convert.trialHeading.replace('|', ' '))
     vi.useRealTimers()
   })
 
-  it('keeps the weekly renewal line of a person on a weekly allowance under the block', () => {
-    mocks.status = { ...freeStatus, plan: 'pro', hasProAccess: true, isTrialActive: true, trialEndsAt: '2026-09-20T12:00:00Z', aiMessagesLimit: 250, aiMessagesPeriod: 'week', aiMessagesResetsAt: '2026-09-16T15:00:00Z' }
-    render(<UpgradePage />)
-    expect(document.querySelector('[data-upgrade-support]')).toHaveTextContent('Resets Wednesday.')
-    expect(block()).not.toHaveTextContent('Resets Wednesday.')
-  })
-
-  it('names the loading state and shows a skeleton, with no plan to start', () => {
+  it('names the loading state with no plan to start', () => {
     mocks.plans = null
     mocks.plansLoading = true
     render(<UpgradePage />)
-    expect(screen.getByRole('heading', { level: 1 })).toHaveAccessibleDescription('I am fetching the amounts.')
-    expect(document.querySelector('[data-plan-options="loading"]')).not.toBeNull()
-    expect(screen.getByRole('button', { name: /Subscribe/ })).toBeDisabled()
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(en.upgrade.plans.loading)
+    expect(screen.queryByRole('button', { name: /Subscribe/ })).toBeNull()
   })
 
   it('names the plans error and reads the plans again on retry', () => {
     mocks.plans = null
     mocks.plansError = true
     render(<UpgradePage />)
-    expect(screen.getByRole('heading', { level: 1 })).toHaveAccessibleDescription('I could not fetch the amounts.')
-    fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(screen.getByText(en.upgrade.plans.error)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: en.upgrade.plans.retry }))
     expect(mocks.refetchPlans).toHaveBeenCalledTimes(1)
   })
 
   it('refuses the handoff offline with a visible reason', () => {
     mocks.online = false
     render(<UpgradePage />)
-    expect(screen.getByRole('heading', { level: 1 })).toHaveAccessibleDescription('I am offline right now.')
-    expect(document.querySelector('[data-upgrade-offline-reason]')).toHaveTextContent(en.upgrade.billing.offline)
+    expect(screen.getByText(en.upgrade.billing.offline)).toBeInTheDocument()
     const subscribe = screen.getByRole('button', { name: /Subscribe/ })
     expect(subscribe).toBeDisabled()
     fireEvent.click(subscribe)
@@ -271,25 +213,7 @@ describe('the plan question of the upgrade route', () => {
     expect(subscribe).toHaveAttribute('aria-busy', 'true')
     fireEvent.click(subscribe)
     expect(mocks.checkout).not.toHaveBeenCalled()
-    expect(block().querySelector('[data-tier="monthly"]')).toBeDisabled()
-  })
-
-  it('moves focus between the plan options with the arrow keys and does not select', () => {
-    render(<UpgradePage />)
-    const yearly = block().querySelector<HTMLElement>('[data-tier="yearly"]')!
-    const monthly = block().querySelector<HTMLElement>('[data-tier="monthly"]')!
-    yearly.focus()
-    fireEvent.keyDown(yearly, { key: 'ArrowDown' })
-    expect(monthly).toHaveFocus()
-    expect(monthly).toHaveAttribute('aria-pressed', 'false')
-  })
-
-  it.each([[false, 160], [true, 0]] as const)('settles the selection with reduced motion %s in %i ms', (reducedMotion, duration) => {
-    mocks.reducedMotion = reducedMotion
-    render(<UpgradePage />)
-    const monthly = block().querySelector<HTMLElement>('[data-tier="monthly"]')!
-    expect(monthly).toHaveAttribute('data-selection-duration', String(duration))
-    expect(monthly.style.transitionDuration).toBe(`${duration}ms`)
+    expect(deal('monthly')).toBeDisabled()
   })
 })
 
@@ -297,17 +221,14 @@ describe('the billing error of the upgrade route', () => {
   it.each([
     ['en', 'I could not load your plan.'],
     ['pt-BR', 'Não consegui carregar seu plano.'],
-  ] as const)('names the billing error with Orbit in Parado and reads the subscription again on retry in %s', (locale, line) => {
+  ] as const)('names the billing error and reads the subscription again on retry in %s', (locale, line) => {
     mocks.locale = locale
     mocks.statusError = true
     mocks.status = null
     render(<UpgradePage />)
-    const state = document.querySelector<HTMLElement>('[data-upgrade-load-failed]')!
-    expect(state.querySelector('[data-orbit-face="rig"]')).toHaveAttribute('data-orbit-state', 'parado')
-    expect(document.querySelector('[data-orbit-state="feliz"]')).toBeNull()
-    expect(within(state).getByRole('alert')).toHaveTextContent(line)
-    expect(document.querySelector('[data-upgrade-block]')).toBeNull()
-    fireEvent.click(within(state).getByRole('button', { name: locale === 'en' ? en.upgrade.billing.retry : ptBR.upgrade.billing.retry }))
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent((locale === 'en' ? en : ptBR).upgrade.billing.error.replace(/\.$/, ''))
+    expect(screen.queryByRole('button', { name: /Subscribe|Assinar/ })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: locale === 'en' ? en.upgrade.billing.retry : ptBR.upgrade.billing.retry }))
     expect(mocks.refetchStatus).toHaveBeenCalledTimes(1)
     expect(mocks.refetchPlans).toHaveBeenCalledTimes(1)
   })
@@ -318,7 +239,7 @@ describe('the result of a purchase', () => {
     mocks.purchaseConfirmed = true
     render(<UpgradePage />)
     expect(screen.queryByRole('dialog')).toBeNull()
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Which plan?')
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(en.upgrade.convert.freeHeading.replace(/\.$/, ''))
   })
 
   it('keeps the primary on its waiting face while a Stripe return settles, so no second checkout starts', () => {
@@ -332,31 +253,22 @@ describe('the result of a purchase', () => {
     expect(screen.queryByRole('dialog')).toBeNull()
   })
 
-  it('spans the column with the pinned primary below md and hugs its label from md up', () => {
-    render(<UpgradePage />)
-    expect(document.querySelector('[data-flow-footer]')).toHaveClass('[&_button]:w-full', 'md:[&_button]:w-auto')
-  })
-
   it('keeps the plan question and the error of a checkout that fails, with no dialog', () => {
     mocks.checkoutError = 'The checkout did not start.'
     render(<UpgradePage />)
     expect(screen.getByRole('alert')).toHaveTextContent('The checkout did not start.')
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Which plan?')
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(en.upgrade.convert.freeHeading.replace(/\.$/, ''))
     expect(screen.queryByRole('dialog')).toBeNull()
   })
 
-  it.each([
-    [false, '[data-flow-footer]'],
-    [true, '[data-upgrade-block]'],
-  ] as const)('keeps the checkout error and the offline reason beside the primary action (wide %s)', (wide, owner) => {
+  it.each([false, true])('keeps the checkout error and the offline reason beside the primary action (wide %s)', (wide) => {
     mocks.wide = wide
     mocks.checkoutError = 'The checkout did not start.'
     mocks.online = false
     render(<UpgradePage />)
-    const container = document.querySelector<HTMLElement>(owner)!
-    expect(container).toContainElement(screen.getByRole('button', { name: /Subscribe/ }))
-    expect(within(container).getByRole('alert')).toHaveTextContent('The checkout did not start.')
-    expect(container.querySelector('[data-upgrade-offline-reason]')).toHaveTextContent(en.upgrade.billing.offline)
+    expect(screen.getByRole('button', { name: /Subscribe/ })).toBeDisabled()
+    expect(screen.getByRole('alert')).toHaveTextContent('The checkout did not start.')
+    expect(screen.getByText(en.upgrade.billing.offline)).toBeInTheDocument()
     expect(screen.getAllByRole('alert')).toHaveLength(1)
   })
 
@@ -370,11 +282,11 @@ describe('the result of a purchase', () => {
     mocks.status = proStatus
     mocks.purchaseConfirmed = true
     render(<UpgradePage />)
-    const dialog = screen.getByRole('dialog', { name: 'Done!' })
-    expect(dialog).toHaveAccessibleDescription('Pro is active and renews on September 30, 2026.')
+    const dialog = screen.getByRole('dialog', { name: en.pro.on.title.replace('|', ' ') })
+    expect(within(dialog).getByText('Pro is active and renews on September 30, 2026.')).toBeInTheDocument()
     expect(mocks.toastOnSuccess).toBe(false)
-    expect(document.querySelectorAll('[data-result-dialog] button')).toHaveLength(1)
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Open Today' }))
+    expect(within(dialog).getAllByRole('button').map((button) => button.getAttribute('aria-label') ?? button.textContent)).toEqual([en.result.account.openToday, en.common.close])
+    fireEvent.click(within(dialog).getByRole('button', { name: en.result.account.openToday }))
     expect(mocks.replace).toHaveBeenCalledWith('/')
   })
 
@@ -383,7 +295,7 @@ describe('the result of a purchase', () => {
     mocks.status = { ...proStatus, lapseReason: 'canceled' }
     mocks.purchaseConfirmed = true
     render(<UpgradePage />)
-    expect(screen.getByRole('dialog', { name: 'Pronto!' })).toHaveAccessibleDescription('O Pro está ativo até 30 de setembro de 2026.')
+    expect(within(screen.getByRole('dialog', { name: ptBR.pro.on.title.replace('|', ' ') })).getByText('O Pro está ativo até 30 de setembro de 2026.')).toBeInTheDocument()
   })
 
   it('returns the person to the place that the from of the visit names', () => {
@@ -391,13 +303,13 @@ describe('the result of a purchase', () => {
     mocks.status = proStatus
     mocks.purchaseConfirmed = true
     render(<UpgradePage />)
-    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Go back' }))
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: en.common.back }))
     expect(mocks.replace).toHaveBeenCalledWith('/profile/ai')
   })
 
   it.each([
-    ['/calendar', 'Go back', '/calendar'],
-    ['//elsewhere.example', 'Open Today', '/'],
+    ['/calendar', en.common.back, '/calendar'],
+    ['//elsewhere.example', en.result.account.openToday, '/'],
   ] as const)('returns the person to %s only when it is a place of the app', (from, label, destination) => {
     mocks.search = `from=${encodeURIComponent(from)}`
     mocks.status = proStatus
@@ -416,7 +328,7 @@ describe('the result of a purchase', () => {
     mocks.status = proStatus
     mocks.purchaseConfirmed = true
     render(<UpgradePage />)
-    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Go back' }))
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: en.common.back }))
     expect(mocks.replace).toHaveBeenCalledWith('/profile/ai')
   })
 
@@ -424,12 +336,13 @@ describe('the result of a purchase', () => {
     mocks.status = proStatus
     mocks.purchaseConfirmed = true
     render(<UpgradePage />)
-    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' })
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: en.common.close }))
+    expect(screen.queryByRole('dialog')).toBeNull()
     expect(mocks.replace).not.toHaveBeenCalled()
   })
 })
 
-describe('the dashboards and the notices with the guided flows on', () => {
+describe('the dashboards and the notices', () => {
   const billing: BillingDetails = {
     interval: 'yearly', cancelAtPeriodEnd: false, status: 'active', currentPeriodEnd: '2026-10-01T01:30:00Z', amountPerPeriod: 11880, currency: 'brl',
     paymentMethod: { brand: 'visa', last4: '4242', expMonth: 12, expYear: 2028 },
@@ -440,16 +353,15 @@ describe('the dashboards and the notices with the guided flows on', () => {
     mocks.status = { ...proStatus, aiMessagesUsed: 40 }
     mocks.billing = billing
     render(<UpgradePage />)
-    expect(screen.getByText('Visa ending in 4242')).toBeInTheDocument()
-    expect(screen.getByText('Expires 12/2028')).toBeInTheDocument()
-    expect(screen.getByText('Renewal')).toBeInTheDocument()
+    expect(screen.getByText('Visa')).toBeInTheDocument()
+    expect(screen.getByText('•••• 4242')).toBeInTheDocument()
+    expect(screen.getByText(en.upgrade.billing.payment.expires.replace('{month}', '12').replace('{year}', '2028'))).toBeInTheDocument()
     const open = vi.spyOn(globalThis, 'open').mockReturnValue(null)
     fireEvent.click(screen.getByRole('button', { name: /Download the invoice from/ }))
     expect(open).toHaveBeenCalledWith('https://invoices.example/invoice-1.pdf', '_blank', 'noopener,noreferrer')
     expect(screen.getByText('40 of 250')).toBeInTheDocument()
     expect(screen.getAllByRole('button', { name: /Open the Stripe portal|Change/ }).length).toBeGreaterThanOrEqual(2)
-    expect(document.querySelector('[data-upgrade-block]')).toBeNull()
-    expect(document.querySelector('[data-orbit-state="feliz"]')).toBeNull()
+    expect(screen.queryByRole('radiogroup', { name: en.upgrade.question })).toBeNull()
   })
 
   it('keeps the Google Play note and its provider action', () => {
@@ -471,34 +383,10 @@ describe('the dashboards and the notices with the guided flows on', () => {
   it('opens the plan question from the action of the lapsed notice', () => {
     mocks.status = { ...freeStatus, lapseReason: 'payment_failed', subscriptionEndedAtUtc: '2026-09-01T12:00:00Z' }
     render(<UpgradePage />)
-    const notice = document.querySelector<HTMLElement>('[data-subscription-notice]')!
-    expect(within(notice).getByRole('heading', { name: 'Your Pro has ended' })).toBeInTheDocument()
-    expect(within(notice).getByText('Update your payment method with the provider.')).toBeInTheDocument()
-    expect(notice.querySelector('[data-orbit-face="rig"]')).toHaveAttribute('data-orbit-state', 'parado')
-    fireEvent.click(within(notice).getByRole('button', { name: 'Subscribe again' }))
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Which plan?')
-    expect(document.querySelector('[data-subscription-notice]')).toBeNull()
-  })
-})
-
-describe('the upgrade route with the guided flows off', () => {
-  it('keeps the current full-surface billing error, with its Orbit in Parado', () => {
-    resetTestFlags()
-    mocks.statusError = true
-    mocks.status = null
-    render(<UpgradePage />)
-    expect(screen.getByRole('alert')).toHaveTextContent(en.upgrade.billing.error)
-    expect(document.querySelector('[data-upgrade-load-failed]')).toBeNull()
-    expect([...document.querySelectorAll('[data-orbit-face="rig"]')].map((rig) => rig.getAttribute('data-orbit-state'))).toEqual(['parado'])
-  })
-
-  it('keeps the current pitch, the title of the header as a heading and the done toast of the Stripe return', () => {
-    resetTestFlags()
-    render(<UpgradePage />)
-    expect(screen.getAllByRole('heading', { level: 1 }).map((heading) => heading.textContent)).toEqual(['Orbit Pro'])
-    expect(document.querySelector('[data-upgrade-block]')).toBeNull()
-    expect(document.querySelector('[data-upgrade-orbit-line]')).toBeNull()
-    expect(mocks.toastOnSuccess).toBe(true)
-    expect(mocks.beforeRedirect).toBeUndefined()
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(en.upgrade.billing.lapsed.title.replace('|', ' '))
+    expect(screen.getByText(en.upgrade.billing.lapsed.paymentFix)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: en.upgrade.billing.lapsed.action }))
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(en.upgrade.convert.freeHeading.replace(/\.$/, ''))
+    expect(screen.queryByText(en.upgrade.billing.lapsed.paymentFix)).toBeNull()
   })
 })

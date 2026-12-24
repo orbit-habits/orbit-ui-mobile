@@ -66,6 +66,8 @@ describe('TimeField scroll ownership in the web Sheet', () => {
     page.on('pageerror', (error) => runtimeErrors.push(error.message))
     try {
       await setUpPage(page, 5000, async () => {
+        await page.route('https://orbit.test/', (route) => route.fulfill({ contentType: 'text/html', body: '' }))
+        await page.goto('https://orbit.test/')
         await page.setContent(`<style>${stylesheet}</style><div id="root"></div><output id="committed"></output><script id="configuration" type="application/json">${JSON.stringify(configuration)}</script>`)
         await page.addScriptTag({ content: componentScript })
         await page.getByRole('button').waitFor().catch(() => { throw new Error(runtimeErrors.join('\n')) })
@@ -145,6 +147,8 @@ describe('TimeField scroll ownership in the web Sheet', () => {
     const page = await browser.newPage({ viewport: { width: configuration.width, height: configuration.height }, reducedMotion: 'reduce' })
     try {
       await setUpPage(page, 5000, async () => {
+        await page.route('https://orbit.test/', (route) => route.fulfill({ contentType: 'text/html', body: '' }))
+        await page.goto('https://orbit.test/')
         await page.setContent(`<style>${stylesheet}</style><div id="root"></div><output id="committed"></output><script id="configuration" type="application/json">${JSON.stringify(configuration)}</script>`)
         await page.addScriptTag({ content: componentScript })
         await page.getByRole('button').waitFor()

@@ -3,9 +3,15 @@
 import { useState } from 'react'
 import { useTranslations } from 'next-intl'
 import { freshStartSubmitAction } from '@orbit/shared/utils'
+import { PROFILE_SCENES } from '@orbit/shared/utils/profile-scenes'
+import { Desk } from '@/components/kit/desk'
+import { MomentScreen, SentenceScreen } from '@/components/kit/screens'
+import { TopBar } from '@/components/kit/top-bar'
+import { ErrorText, Lead } from '@/components/kit/words'
+import { useProfileFlowTracking } from '@/components/profile/use-profile-flow-tracking'
 import { FlowScreen } from '@/components/ui/flow-screen'
 import { Input } from '@/components/ui/input'
-import { QuestionFlow } from '@/components/ui/question-flow'
+import { PillButton } from '@/components/ui/pill-button'
 import { FreshStartLists } from './fresh-start-lists'
 
 interface FreshStartFlowProps {
@@ -23,62 +29,59 @@ interface FreshStartFlowProps {
   onReset: () => void
 }
 
-function ConfirmStep({ props, focusRequest }: Readonly<{ props: FreshStartFlowProps; focusRequest: number }>) {
-  const t = useTranslations()
-  return (
-    <>
-      <Input
-        label={t('profile.freshStart.confirmInstruction')}
-        mono
-        value={props.confirmText}
-        onChange={props.onConfirmTextChange}
-        placeholder={t('profile.freshStart.confirmPlaceholder')}
-        autoComplete="off"
-        autoFocus
-        disabled={props.offline}
-        focusRequest={focusRequest}
-        onSubmit={props.onReset}
-      />
-      {props.offline ? <p role="status" className="text-center text-sm text-[var(--fg-2)]">{t('profile.freshStart.offlineReason')}</p> : null}
-      {props.error ? <p role="alert" className="text-center text-sm text-[var(--status-bad-text)]">{props.error}</p> : null}
-    </>
-  )
-}
-
-/** Start over as a one-question flow: what goes and what stays, then the typed confirmation. No mascot: the last step deletes. */
+/** Start over: what goes and what stays, then the typed confirmation on the desk. */
 export function FreshStartFlow(props: Readonly<FreshStartFlowProps>) {
   const t = useTranslations()
   const [focusRequest, setFocusRequest] = useState(0)
   const confirming = props.step === 'confirm'
+  useProfileFlowTracking('fresh_start', props.step, 2)
   const submit = () => {
     const action = freshStartSubmitAction({ confirmText: props.confirmText, blocked: props.offline || props.loading })
     if (action === 'refocus') setFocusRequest((request) => request + 1)
     else if (action === 'reset') props.onReset()
   }
+  const top = <TopBar onBack={confirming && !props.loading ? props.onBack : props.onClose} backLabel={t('common.back')} />
   return (
     <FlowScreen label={t('profile.settingsRows.startOver')} onDismiss={confirming && !props.loading ? props.onBack : props.onClose}>
-      <QuestionFlow
-        flow="fresh_start"
-        showOrbit={false}
-        stepKey={props.step}
-        position={confirming ? 2 : 1}
-        total={2}
-        direction={confirming ? 1 : -1}
-        progressLabel={t('habits.flow.progress', { position: confirming ? 2 : 1, total: 2 })}
-        backLabel={t('common.back')}
-        closeLabel={t('common.close')}
-        onClose={props.onClose}
-        onBack={confirming && !props.loading ? props.onBack : undefined}
-        question={t(confirming ? 'profile.freshStart.confirmLabel' : 'profile.freshStart.question')}
-        line={confirming ? null : t('profile.freshStart.description')}
-        primary={confirming
-          ? { label: t('profile.freshStart.deleteData'), onPress: submit, loading: props.loading, variant: 'caution' }
-          : { label: t('profile.freshStart.reviewDeletion'), onPress: props.onContinue }}
-      >
-        {confirming
-          ? <ConfirmStep props={{ ...props, onReset: submit }} focusRequest={focusRequest} />
-          : <FreshStartLists deletedItems={props.deletedItems} preservedItems={props.preservedItems} />}
-      </QuestionFlow>
+      {confirming ? (
+        <SentenceScreen
+          top={top}
+          scene={PROFILE_SCENES.freshSure}
+          title={t('profile.freshStart.confirmHeading')}
+          sentence={<div className="k-body"><Lead>{t('profile.freshStart.description')}</Lead></div>}
+          desk={(
+            <Desk
+              note={t('profile.freshStart.confirmInstruction')}
+              ways={(
+                <>
+                  <PillButton variant="destructive" loading={props.loading} focusableWhenLoading onClick={submit}>{t('profile.freshStart.deleteData')}</PillButton>
+                  <PillButton variant="ghost" disabled={props.loading} onClick={props.onClose}>{t('common.cancel')}</PillButton>
+                </>
+              )}
+            >
+              <Input label={t('profile.freshStart.confirmInstruction')} hideLabel mono value={props.confirmText} onChange={props.onConfirmTextChange} placeholder={t('profile.freshStart.confirmPlaceholder')} autoComplete="off" autoFocus disabled={props.offline} focusRequest={focusRequest} onSubmit={submit} />
+              {props.offline ? <p role="status" className="k-cap">{t('profile.freshStart.offlineReason')}</p> : null}
+              {props.error ? <ErrorText>{props.error}</ErrorText> : null}
+            </Desk>
+          )}
+        />
+      ) : (
+        // eslint-disable-next-line local/max-button-words -- Canvas Orbit Perfil draws this label under D42.
+        <MomentScreen top={top} scene={PROFILE_SCENES.fresh} title={t('profile.freshStart.question')} ways={<PillButton variant="ink" onClick={props.onContinue}>{t('profile.freshStart.reviewDeletion')}</PillButton>}>
+          <FreshStartLists deletedItems={props.deletedItems} preservedItems={props.preservedItems} />
+        </MomentScreen>
+      )}
+    </FlowScreen>
+  )
+}
+
+/** The fresh start is done: the clean page, on the full orange paper. */
+export function FreshStartDone({ onOpenToday, onClose }: Readonly<{ onOpenToday: () => void; onClose: () => void }>) {
+  const t = useTranslations()
+  useProfileFlowTracking('fresh_start', 'done', 2)
+  return (
+    <FlowScreen label={t('profile.settingsRows.startOver')} onDismiss={onClose}>
+      <MomentScreen paper="moment" scene={PROFILE_SCENES.freshDone} title={t('profile.fresh.doneTitle')} line={t('result.account.freshStart')} ways={<PillButton onClick={onOpenToday}>{t('result.account.openToday')}</PillButton>} />
     </FlowScreen>
   )
 }

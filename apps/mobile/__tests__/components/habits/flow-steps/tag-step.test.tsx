@@ -5,6 +5,7 @@ import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
 import { resolveMotionPreset } from '@orbit/shared/theme'
 import { createApiClientError } from '@orbit/shared/utils'
+import { answerLabel, findAnswers } from '@/__tests__/support/kit-answers'
 import { buildTags, resetTagStepState, tagStepState, TagStepHarness } from './tag-step-harness'
 
 interface Host {
@@ -45,10 +46,10 @@ const pressable = (root: Root, label: string, scope?: string) => {
   const nodes = scope ? root.root.findAll((node) => node.props.testID === scope).flatMap((node) => node.findAll((child) => typeof child.type === 'string')) : hosts(root)
   return nodes.find((node) => typeof node.props.onPress === 'function' && (node.props.accessibilityLabel ?? textOf(node)) === label)
 }
-const option = (root: Root, label: string) => hosts(root).find((node) => node.props.testID === 'option-card' && node.props.accessibilityLabel === label)
+const option = (root: Root, label: string) => findAnswers(root.root as never).find((answer) => answerLabel(answer) === label) as unknown as Host | undefined
 const field = (root: Root, label: string) => hosts(root).find((node) => node.type === 'TextInput' && node.props.accessibilityLabel === label)
 const selected = (root: Root) => textOf(hosts(root).find((node) => node.props.testID === 'selected-tags')!)
-const quickOptions = (root: Root) => hosts(root).filter((node) => node.props.testID === 'option-card').map((node) => node.props.accessibilityLabel)
+const quickOptions = (root: Root) => findAnswers(root.root as never).map(answerLabel)
 const line = (root: Root) => hosts(root).find((node) => node.props.testID === 'question-flow-line')
 
 async function press(node: Host | undefined) {
@@ -135,7 +136,7 @@ describe('tag selection on Android', () => {
     const root = mount(<TagStepHarness onContinue={onContinue} />)
     await press(option(root, 'Health'))
     expect(selected(root)).toBe('tag-0')
-    expect(option(root, 'Health')?.props.accessibilityState?.selected).toBe(true)
+    expect((option(root, 'Health')?.props.accessibilityState as { checked?: boolean } | undefined)?.checked).toBe(true)
     expect(onContinue).not.toHaveBeenCalled()
     await press(hosts(root).find((node) => node.props.testID === 'button-primary-sm'))
     expect(onContinue).toHaveBeenCalledOnce()
@@ -154,26 +155,24 @@ describe('tag selection on Android', () => {
   it('reaches the limit at five, dims the others and shows the neutral limit text once with no upgrade', async () => {
     tagStepState.tags = buildTags(['A', 'B', 'C', 'D', 'E', 'F', 'G'])
     const root = mount(<TagStepHarness initialIds={['tag-0', 'tag-1', 'tag-2', 'tag-3']} onContinue={vi.fn()} />)
-    await search(root, 'E')
-    await press(pressable(root, 'E', 'tag-step-rows'))
+    await press(option(root, 'E'))
     expect(selected(root)).toBe('tag-0,tag-1,tag-2,tag-3,tag-4')
     expect(texts(root).filter((value) => value === en.habits.form.tagLimit)).toHaveLength(1)
     expect(hosts(root).some((node) => node.props.testID === 'tag-limit')).toBe(true)
     expect(field(root, en.habits.form.newTag)?.props.editable, 'no new tag past the limit').toBe(false)
-    await search(root, 'F')
-    expect(pressable(root, 'F', 'tag-step-rows')?.props.accessibilityState?.disabled).toBe(true)
+    expect(option(root, 'F')?.props.accessibilityState?.disabled).toBe(true)
     expect(texts(root).some((value) => /pro|upgrade/i.test(value))).toBe(false)
   })
 
-  it('shows three quick tags and Sem tag, the selected first, and every tag behind the search', async () => {
-    tagStepState.tags = buildTags(['A', 'B', 'C', 'D', 'E', 'F'])
+  it('shows eight quick tags and Sem tag, the selected first, and every tag behind the search above eight', async () => {
+    tagStepState.tags = buildTags(['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J'])
     const root = mount(<TagStepHarness initialIds={['tag-5']} onContinue={vi.fn()} />)
-    expect(quickOptions(root)).toEqual(['F', 'A', 'B', 'No tag'])
+    expect(quickOptions(root)).toEqual(['F', 'A', 'B', 'C', 'D', 'E', 'G', 'H', 'No tag'])
     await press(pressable(root, 'B'))
-    expect(quickOptions(root), 'a press never moves the other options').toEqual(['F', 'A', 'B', 'No tag'])
+    expect(quickOptions(root), 'a press never moves the other options').toEqual(['F', 'A', 'B', 'C', 'D', 'E', 'G', 'H', 'No tag'])
     await press(pressable(root, 'B'))
-    await search(root, 'e')
-    expect(pressable(root, 'E', 'tag-step-rows')).toBeDefined()
+    await search(root, 'i')
+    expect(pressable(root, 'I', 'tag-step-rows')).toBeDefined()
     await search(root, 'zz')
     expect(texts(root)).toContain(en.habits.flow.tags.searchMiss)
   })
@@ -195,7 +194,7 @@ describe('tag create, rename and delete on Android', () => {
   it('renames a tag, shows a server error beside it, and keeps the discard guard for a dirty rename', async () => {
     tagStepState.tags = buildTags(['Health'])
     const root = mount(<TagStepHarness onContinue={vi.fn()} />)
-    await press(pressable(root, en.habits.flow.tags.manage))
+    await press(pressable(root, en.habits.sentence.manageTags))
     await press(pressable(root, `${en.habits.form.editTag}: Health`))
     type(field(root, en.habits.form.tagName), 'Body')
     await press(pressable(root, en.common.cancel, 'tag-step-rows'))
@@ -214,7 +213,7 @@ describe('tag create, rename and delete on Android', () => {
     tagStepState.tags = buildTags(['Health'])
     tagStepState.remove.mockRejectedValue(createApiClientError(status, status === 409 ? { errorCode: 'CONCURRENT_UPDATE_CONFLICT' } : null, 'Failed'))
     const root = mount(<TagStepHarness initialIds={['tag-0']} onContinue={vi.fn()} />)
-    await press(pressable(root, en.habits.flow.tags.manage))
+    await press(pressable(root, en.habits.sentence.manageTags))
     await press(pressable(root, `${en.habits.form.deleteTag}: Health`))
     const alert = hosts(root).find((node) => node.props.accessibilityRole === 'alert')
     expect(textOf(alert!)).toBe(status === 409 ? en.toast.errors.conflict : en.toast.errors.server)
@@ -226,7 +225,7 @@ describe('tag create, rename and delete on Android', () => {
     tagStepState.tags = buildTags(['Health', 'Mind'])
     tagStepState.remove.mockResolvedValue(undefined)
     const root = mount(<TagStepHarness onContinue={vi.fn()} />)
-    await press(pressable(root, en.habits.flow.tags.manage))
+    await press(pressable(root, en.habits.sentence.manageTags))
     expect(hosts(root).filter((node) => node.props.testID === 'tag-step-row')).toHaveLength(2)
     await press(pressable(root, `${en.habits.form.deleteTag}: Mind`))
     expect(tagStepState.remove).toHaveBeenCalledWith('tag-1')
@@ -280,10 +279,12 @@ describe('the tag bar on Android', () => {
     tagStepState.locale = locale
     tagStepState.tags = buildTags(['A', 'B', 'C', 'D', 'E'])
     const root = mount(<TagStepHarness onContinue={vi.fn()} />)
-    await press(pressable(root, copy[locale].habits.flow.tags.manage))
-    const names = hosts(root)
-      .filter((node) => node.props.accessibilityRole === 'header' || node.props.testID === 'option-card' || node.props.testID === 'question-row' || node.type === 'TextInput')
-      .map((node) => String(node.props.accessibilityLabel ?? node.props.children))
+    await press(pressable(root, copy[locale].habits.sentence.manageTags))
+    const names = [
+      ...hosts(root).filter((node) => node.props.accessibilityRole === 'header' || node.type === 'TextInput').map((node) => String(node.props.accessibilityLabel ?? node.props.children)),
+      ...quickOptions(root).map(String),
+      ...hosts(root).filter((node) => node.props.testID === 'tag-step-row').map(textOf),
+    ]
     expect(names.length).toBeGreaterThan(5)
     for (const name of names) expect(BARE).not.toContain(name.trim().toLocaleLowerCase())
   })
@@ -303,10 +304,10 @@ describe('tag step motion on Android', () => {
   it.each([false, true])('keeps the rows still when they show, lets a created tag enter and moves no row for a search, reduced motion: %s', async (reduced) => {
     type Motion = { durationMs: number; definitions: Record<number, { transform: { translateY: number }[] }> }
     tagStepState.reducedMotion = reduced
-    tagStepState.tags = buildTags(['Health', 'Mind', 'Body', 'Home'])
+    tagStepState.tags = buildTags(['Health', 'Mind', 'Body', 'Home', 'A', 'B', 'C', 'D', 'E', 'F'])
     tagStepState.create.mockImplementation(({ name }: { name: string }) => { tagStepState.tags = [...tagStepState.tags, { id: 'created', name, color: '#7c3aed' }]; return Promise.resolve({ id: 'created' }) })
     const root = mount(<TagStepHarness onContinue={vi.fn()} />)
-    await press(pressable(root, en.habits.flow.tags.manage))
+    await press(pressable(root, en.habits.sentence.manageTags))
     const rows = () => hosts(root).filter((node) => node.props.testID === 'tag-step-row')
     expect(entranceOf(rows()[0]), 'a tag already there does not enter').toBeUndefined()
     const { exiting, layout } = rows()[0]!.props as unknown as { layout?: unknown; exiting: Motion }
@@ -329,12 +330,12 @@ describe('tag step motion on Android', () => {
     tagStepState.tags = buildTags(['Health'])
     tagStepState.create.mockImplementation(({ name }: { name: string }) => { tagStepState.tags = [...tagStepState.tags, { id: 'created', name, color: '#7c3aed' }]; return Promise.resolve({ id: 'created' }) })
     const root = mount(<TagStepHarness onContinue={vi.fn()} />)
-    await press(pressable(root, en.habits.flow.tags.manage))
-    await press(pressable(root, en.habits.flow.tags.manage))
+    await press(pressable(root, en.habits.sentence.manageTags))
+    await press(pressable(root, en.habits.sentence.manageTags))
     type(field(root, en.habits.form.newTag), 'Mind')
     await press(pressable(root, en.common.add))
     root.update(<TagStepHarness onContinue={vi.fn()} />)
-    await press(pressable(root, en.habits.flow.tags.manage))
+    await press(pressable(root, en.habits.sentence.manageTags))
     const rows = hosts(root).filter((node) => node.props.testID === 'tag-step-row')
     expect(rows).toHaveLength(2)
     expect(rows.every((node) => entranceOf(node) === undefined)).toBe(true)

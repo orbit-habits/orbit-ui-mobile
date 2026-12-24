@@ -1,8 +1,6 @@
 import { useEffect, useState } from 'react'
 import {
-  getPushStatusToneClass,
   getWebPushStatusMessageKey,
-  getWebPushStatusTone,
   type WebPushPermission,
   type WebPushPreferenceStatus,
 } from '@orbit/shared/utils'
@@ -100,10 +98,6 @@ export function isPushNotificationSupported(): boolean {
     'serviceWorker' in navigator &&
     'PushManager' in globalThis
   )
-}
-
-export function getPushStatusTone(status: WebPushPreferenceStatus): string {
-  return getPushStatusToneClass(getWebPushStatusTone(status))
 }
 
 export function getPushStatusMessageKey(

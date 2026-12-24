@@ -7,6 +7,6 @@ export const errorSurfaceStyles = StyleSheet.create({
   title: { alignSelf: 'stretch', fontFamily: 'SpaceGrotesk_500Medium', fontSize: 22, lineHeight: 26.4, letterSpacing: -0.44 },
   titleWide: { fontSize: 28, lineHeight: 32.2, letterSpacing: -0.56 },
   body: { fontFamily: 'Geist_400Regular', fontSize: 16, lineHeight: 24.8 },
-  reference: { fontFamily: 'GeistMono_400Regular', fontSize: 12, lineHeight: 18 },
-  countdown: { fontFamily: 'GeistMono_400Regular', fontSize: 20, lineHeight: 28, fontVariant: ['tabular-nums'] },
+  reference: { fontFamily: 'GeistMono_500Medium', fontSize: 12, lineHeight: 18 },
+  countdown: { fontFamily: 'Geist_400Regular', fontSize: 20, lineHeight: 28, fontVariant: ['tabular-nums'] },
 })

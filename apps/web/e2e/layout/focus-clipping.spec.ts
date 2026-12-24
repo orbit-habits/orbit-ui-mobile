@@ -1,4 +1,5 @@
 import { getShellConversationEntry } from './shell-conversation-entry'
+import { showTodayRows } from './today-rows'
 import { openTodayListOptions } from './hydration-guard'
 import { expect, type Locator, type Page } from '@playwright/test'
 import { test } from './layout-test'
@@ -104,6 +105,7 @@ for (const width of [412, 1352] as const) {
 
       test('Hoje exposes complete rings at every control including sortable wrappers', async ({ page }) => {
         await page.goto('/')
+        await showTodayRows(page)
         await expect(page.locator('html')).toHaveClass(new RegExp(mode))
         await refreshTodayHabits(page)
         const main = page.locator('main[data-shell-scroller]')
@@ -123,6 +125,7 @@ for (const width of [412, 1352] as const) {
 
       test('Astra entry and conversation expose complete chip and control rings', async ({ page }) => {
         await page.goto('/')
+        await showTodayRows(page)
         await expect(page.locator('html')).toHaveClass(new RegExp(mode))
         await refreshTodayHabits(page)
         const pinned = page.locator('[data-shell-pinned-slot] [data-composer-root]')

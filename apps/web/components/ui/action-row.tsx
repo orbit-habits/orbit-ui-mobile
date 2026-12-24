@@ -1,11 +1,19 @@
 'use client'
 
-import { createContext, type ReactNode } from 'react'
+import { Children, isValidElement, type ReactNode } from 'react'
 
-export const ActionRowContext = createContext(false)
+const LAST = new Set(['secondary', 'ghost'])
 
-export function ActionRow({ children, align = 'end', layout = 'wrap' }: Readonly<{ children: ReactNode; align?: 'end' | 'center'; layout?: 'wrap' | 'scroll' }>) {
-  return <ActionRowContext value>
-    <div data-slot="action-row" style={{ display: 'flex', flexDirection: 'row', flexWrap: layout === 'scroll' ? 'nowrap' : 'wrap', justifyContent: layout === 'scroll' ? 'flex-start' : align === 'center' ? 'center' : 'flex-end', alignItems: 'center', gap: layout === 'scroll' ? 8 : 12, minWidth: 0, maxWidth: '100%', width: '100%' }}>{children}</div>
-  </ActionRowContext>
+function goesLast(child: ReactNode) {
+  return isValidElement<{ variant?: string }>(child) && child.props.variant !== undefined && LAST.has(child.props.variant)
+}
+
+/** The ways on, from the left: the main button first, then the others as plain text. */
+export function ActionRow({ children, layout = 'wrap' }: Readonly<{ children: ReactNode; align?: 'end' | 'center'; layout?: 'wrap' | 'scroll' }>) {
+  const ways = Children.toArray(isFragment(children) ? children.props.children : children)
+  return <div data-slot="action-row" data-layout={layout} className="k-ways-row">{[...ways.filter((way) => !goesLast(way)), ...ways.filter(goesLast)]}</div>
+}
+
+function isFragment(node: ReactNode): node is React.ReactElement<{ children: ReactNode }> {
+  return isValidElement(node) && String(node.type) === 'Symbol(react.fragment)'
 }

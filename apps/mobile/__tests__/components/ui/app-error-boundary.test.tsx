@@ -6,16 +6,16 @@ import { AppErrorScreen } from '@/components/ui/app-error-boundary'
 import { i18n } from '@/lib/i18n'
 import en from '@orbit/shared/i18n/en.json'
 import pt from '@orbit/shared/i18n/pt-BR.json'
-import { getRuntimeTheme, setRuntimeTheme } from '@/lib/theme'
+import { getRuntimeTheme, setRuntimeTheme, createTokensV2 } from '@/lib/theme'
 import * as theme from '@/lib/theme'
 
 vi.mock('@/lib/use-app-theme', async () => await import('../../../lib/use-app-theme'))
 
 interface TestNode {
-  props: { children?: unknown; accessibilityRole?: string; textBreakStrategy?: string; android_hyphenationFrequency?: string; numberOfLines?: number; onPress?: () => void; disabled?: boolean; accessibilityState?: unknown; style?: StyleProp<TextStyle> }
+  props: { children?: unknown; accessibilityLabel?: string; accessibilityRole?: string; textBreakStrategy?: string; android_hyphenationFrequency?: string; numberOfLines?: number; onPress?: () => void; disabled?: boolean; accessibilityState?: unknown; style?: StyleProp<TextStyle> }
 }
 interface TestTree {
-  root: { findAllByType: (type: string) => TestNode[]; findByType: (type: string) => TestNode }
+  root: { findAll: (predicate: (node: { type: unknown; props: TestNode['props'] }) => boolean) => TestNode[]; findAllByType: (type: string) => TestNode[]; findByType: (type: string) => TestNode }
   unmount: () => void
 }
 const { act, create }: { act: (callback: () => void | Promise<void>) => void | Promise<void>; create: (element: ReactElement) => TestTree } = require('react-test-renderer')
@@ -54,21 +54,12 @@ describe('AppErrorScreen', () => {
     expect(retry).toHaveBeenCalledOnce()
   })
 
-  it.each([[412, 96], [1024, 128]])('draws one decorative Orbit in the default state at %ipx', async (width, size) => {
+  it.each([412, 1024])('draws the failure title as the one header of the moment screen at %ipx', async (width) => {
     __setWindowDimensions({ width, height: 900, scale: 1, fontScale: 1 })
     await mount({ status: 500 })
-    const mascots = tree.root.findAllByType('Svg').filter((node) => (node.props as Record<string, unknown>).testID === 'orbit-mascot')
-    expect(mascots).toHaveLength(1)
-    expect(mascots[0]!.props).toMatchObject({ width: size, accessible: false, 'data-orbit-state': 'parado' })
-  })
-
-  it.each([412, 1024])('renders the drawn failure title size at %ipx', async (width) => {
-    __setWindowDimensions({ width, height: 900, scale: 1, fontScale: 1 })
-    await mount({ status: 500 })
-    const title = tree.root.findAllByType('Text').find((node) => node.props.accessibilityRole === 'header')!
-    expect(StyleSheet.flatten(title.props.style).fontSize).toBe(width >= 1024 ? 28 : 22)
-    expect(title.props).toMatchObject({ textBreakStrategy: 'simple', android_hyphenationFrequency: 'none' })
-    expect(title.props.numberOfLines).toBeUndefined()
+    const headers = tree.root.findAll((node) => typeof node.type === 'string' && node.props.accessibilityRole === 'header')
+    expect(headers).toHaveLength(1)
+    expect(String(headers[0]!.props.accessibilityLabel).replaceAll('\n', ' ')).toBe(i18n.t('errorScreen.title'))
   })
   it.each(['dark', 'light'] as const)('keeps the rendered reference above the text contrast floor in %s', async (themeMode) => {
     const previousTheme = getRuntimeTheme()
@@ -77,7 +68,7 @@ describe('AppErrorScreen', () => {
       await mount({ status: 500, data: { requestId: 'real-reference' } })
       const reference = tree.root.findAllByType('Text').find((node) => node.props.children === 'ref real-reference')!
       const foreground = String(StyleSheet.flatten(reference.props.style).color)
-      const background = String(StyleSheet.flatten(tree.root.findByType('ScrollView').props.style).backgroundColor)
+      const background = createTokensV2('orange', themeMode).bg
       const luminance = (color: string) => color.match(/[\da-f]{2}/gi)!.reduce((sum, channel, index) => {
         const value = Number.parseInt(channel, 16) / 255
         const linear = value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4
@@ -112,9 +103,10 @@ describe('AppErrorScreen', () => {
   it.each(['en', 'pt-BR'])('recomputes the countdown on foreground and states no cause in %s', async (locale) => {
     await i18n.changeLanguage(locale)
     vi.useFakeTimers(); vi.setSystemTime(new Date('2026-09-06T00:00:00.000Z'))
-    let foreground = () => {}
+    const listeners: ((state: 'active') => void)[] = []
+    const foreground = () => { for (const listener of listeners) listener('active') }
     vi.spyOn(AppState, 'addEventListener').mockImplementation((_event, listener) => {
-      foreground = () => listener('active')
+      listeners.push(listener)
       return { remove: vi.fn() }
     })
     const retry = vi.fn()

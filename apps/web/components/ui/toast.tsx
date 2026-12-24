@@ -25,7 +25,7 @@ export function WorkingMark() {
 function DoneMark() {
   return (
     <span
-      className="grid size-6 shrink-0 place-items-center rounded-full bg-[var(--status-done)] text-[var(--bg)]"
+      className="grid size-6 shrink-0 place-items-center rounded-full bg-[var(--fg-1)] text-[var(--bg)]"
       data-done-mark
       aria-hidden="true"
     >
@@ -60,10 +60,6 @@ function ToastSurface({ props, dismiss, setHovered, setFocused }: Readonly<{
     if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false)
   }, [setFocused])
 
-  const neutralColors = { background: 'bg-[var(--bg-elev)]', action: 'text-[var(--fg-1)]' }
-  const lossColors = { background: 'bg-[var(--bg)]', action: 'text-[var(--primary-soft)]' }
-  const colors = { neutral: neutralColors, working: neutralColors, done: neutralColors, lost: lossColors }[props.kind]
-
   return (
     <motion.div data-toast-motion="" inert={!present} aria-hidden={!present || undefined}
       initial={reducedMotion ? false : { opacity: 0, y: preset.shift, scale: preset.scaleFrom }}
@@ -83,7 +79,8 @@ function ToastSurface({ props, dismiss, setHovered, setFocused }: Readonly<{
       aria-label={props.message}
       data-kind={props.kind}
       tabIndex={-1}
-      className={`flex w-full flex-wrap items-center gap-x-3 gap-y-0 rounded-[var(--r-card)] ${colors.background} p-4 text-[var(--fg-1)] shadow-[var(--sh-2),inset_0_0_0_1px_var(--hairline)]`}
+      data-paper="flip"
+      className="k-note"
       onPointerEnter={() => setHovered(true)}
       onPointerLeave={() => setHovered(false)}
       onFocusCapture={() => setFocused(true)}
@@ -98,27 +95,26 @@ function ToastSurface({ props, dismiss, setHovered, setFocused }: Readonly<{
       ) : null}
 
       <span className="flex min-w-0 flex-auto flex-col gap-1">
-        <span data-toast-message className="text-sm font-medium" style={{ fontFamily: 'var(--font-sans)' }}>
+        <span data-toast-message className="text-[0.9375rem]">
           {props.message}
         </span>
         {props.kind === 'lost' ? (
-          <span className="text-sm text-[var(--fg-3)]" style={{ fontFamily: 'var(--font-sans)' }}>
+          <span className="k-cap">
             {props.detail}
           </span>
         ) : null}
       </span>
 
-      <ToastControls props={props} present={present} dismiss={dismiss} setFocused={setFocused} actionColor={colors.action} />
+      <ToastControls props={props} present={present} dismiss={dismiss} setFocused={setFocused} />
     </Primitive.Root><Primitive.Viewport ref={setViewport} hotkey={[]} label={t('notifications.title')} className="m-0 list-none p-0" /></Primitive.Provider></motion.div>
   )
 }
 
-function ToastControls({ props, present, dismiss, setFocused, actionColor }: Readonly<{
+function ToastControls({ props, present, dismiss, setFocused }: Readonly<{
   props: ToastProps
   present: boolean
   dismiss: () => void
   setFocused: (value: boolean) => void
-  actionColor: string
 }>) {
   const t = useTranslations()
   return (
@@ -132,7 +128,7 @@ function ToastControls({ props, present, dismiss, setFocused, actionColor }: Rea
         ) : (
           <Primitive.Action altText={props.actionLabel}
             disabled={!present}
-            className={`orbit-press-content inline-flex cursor-pointer items-center justify-center whitespace-nowrap border-0 bg-transparent p-3 text-sm font-medium ${actionColor} underline underline-offset-4 hover:text-[var(--fg-2)] ${props.kind === 'lost' ? 'active:text-[var(--fg-1)]' : 'active:text-[var(--fg-2)]'} active:underline-offset-2 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--fg-1)]`}
+            className="orbit-press-content inline-flex cursor-pointer items-center justify-center whitespace-nowrap border-0 bg-transparent p-3 text-[0.9375rem] font-semibold"
             style={{ fontFamily: 'var(--font-sans)', minWidth: TOUCH_TARGET_MIN, minHeight: TOUCH_TARGET_MIN, margin: -SPACING.s4 }}
             onFocus={() => setFocused(true)}
             onClick={(event) => { event.preventDefault(); props.onAction() }}
@@ -142,7 +138,7 @@ function ToastControls({ props, present, dismiss, setFocused, actionColor }: Rea
         ) : null}
         <Primitive.Close asChild>
           <IconButton disabled={!present} label={t('common.close')} onClick={dismiss}>
-            <X size={20} aria-hidden="true" />
+            <X size={16} aria-hidden="true" />
           </IconButton>
         </Primitive.Close>
       </div>

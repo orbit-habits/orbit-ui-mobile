@@ -55,6 +55,8 @@ export const TypedTextInput = forwardRef<TextInput, TypedTextInputProps>(
     const iosSingleLine = Platform.OS === 'ios' && !props.multiline
     return (
       <TextInput
+        selectionColor={tokens.primary}
+        cursorColor={tokens.primary}
         {...props}
         {...(mirrored ? MIRRORED_INK : {})}
         {...(iosSingleLine ? IOS_SINGLE_LINE_PARAGRAPH : {})}

@@ -38,7 +38,6 @@ export {
 
 export {
   goalFormSchema,
-  type GoalFormData,
   validateGoalForm,
   validateGoalProgressValue,
 } from './goal-form'

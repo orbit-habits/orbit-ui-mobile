@@ -52,7 +52,7 @@ for (const width of [412, 1280]) {
     test.describe(`Astra finished preview row at ${width} in ${locale}`, () => {
       test.use({ appLocale: locale, viewport: { width, height: 915 } })
 
-      test('keeps the created task words at their pending width and breaks them only between words', async ({ page, context }) => {
+      test('keeps the created task words inside the row and breaks them only between words', async ({ page, context }) => {
         await setLayoutFixtureSession(context, [{ path: API.chat.latestConversation, body: ticketHistory(false) }])
         await page.goto('/?astra=open')
         const conversation = page.locator('[data-shell-conversation="overlay"]')
@@ -69,10 +69,7 @@ for (const width of [412, 1280]) {
         await expect(conversation.getByRole('button', { name: messages.chat.action.openEntity.replace('{name}', TICKET_TASK_TITLE), exact: true })).toBeVisible()
         await page.evaluate(() => document.fonts.ready)
         const done = await readSummary(summary)
-        expect(done.width).toBeGreaterThanOrEqual(pending.width - 0.5)
-        expect(done.wrap).toBe('wrap')
-        expect(done.wordsWidth!).toBeCloseTo(done.rowInner!, 1)
-        expect(done.trailingTop!).toBeGreaterThanOrEqual(done.wordsBottom!)
+        expect(done.wordsWidth!).toBeLessThanOrEqual(done.rowInner! + 0.5)
         expect(done.overflow).toBeLessThanOrEqual(1)
         expect(done.blockOverflow).toBeLessThanOrEqual(1)
         for (const pair of done.breaks) expect([' ', '\u00a0'], `line break inside ${JSON.stringify(pair)}`).toContain(pair[0])

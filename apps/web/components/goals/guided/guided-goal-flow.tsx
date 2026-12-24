@@ -2,12 +2,8 @@
 
 import { useState } from 'react'
 import { useTranslations } from 'next-intl'
-import type { FlowStepView } from '@orbit/shared/contracts/flow'
-import type { GoalDismissGuard, GuidedGoalFlowNavigation } from '@orbit/shared/hooks'
+import type { GuidedGoalFlowNavigation } from '@orbit/shared/hooks'
 import { getGoalFlowStepError, type GoalDraftPort, type GoalFlowStep, type GoalFlowStepError, type GoalStepHint } from '@orbit/shared/utils'
-import { DiscardChangesSheet } from '@/components/ui/discard-changes-sheet'
-import { FlowScreen } from '@/components/ui/flow-screen'
-import { QuestionFlow } from '@/components/ui/question-flow'
 
 export interface SavedGoal { goalId: string; title: string; deadline: string }
 
@@ -17,48 +13,10 @@ export function useStepHints(draft: Pick<GoalDraftPort, 'description' | 'targetV
   const [hint, setHint] = useState<GoalStepHint | null>(null)
   const show = (error: GoalFlowStepError) => setHint((current) => ({ field: error.field, message: t(error.key), request: (current?.request ?? 0) + 1 }))
   const submit = (step: GoalFlowStep) => {
-    const error = getGoalFlowStepError(step, draft, mode)
+    const error = getGoalFlowStepError(step, draft, mode, mode === 'edit')
     if (error) { show(error); return }
     setHint(null)
     flow.advance()
   }
   return { hint, show, clear: () => setHint(null), submit }
-}
-
-interface GoalFlowFrameProps {
-  flowId: 'goal_create' | 'goal_edit'
-  label: string
-  flow: GuidedGoalFlowNavigation
-  view: FlowStepView
-  requestClose: () => void
-  discard: GoalDismissGuard
-}
-
-export function GoalFlowFrame({ flowId, label, flow, view, requestClose, discard }: Readonly<GoalFlowFrameProps>) {
-  const t = useTranslations()
-  const { position, total } = flow.position
-  return (
-    <FlowScreen label={label} onDismiss={flow.canGoBack ? flow.back : requestClose}>
-      <QuestionFlow
-        flow={flowId}
-        stepKey={flow.current.step}
-        direction={flow.current.direction}
-        question={view.question}
-        line={view.line}
-        position={position}
-        total={total}
-        progressLabel={t('habits.flow.progress', { position, total })}
-        backLabel={t('habits.flow.back')}
-        closeLabel={t('habits.flow.close')}
-        onBack={flow.canGoBack ? flow.back : undefined}
-        onClose={requestClose}
-        options={view.options}
-        primary={view.primary}
-        secondary={view.secondary}
-      >
-        {view.free}
-      </QuestionFlow>
-      <DiscardChangesSheet open={discard.showDiscardDialog} onKeepEditing={discard.cancelDismiss} onDiscard={discard.confirmDismiss} />
-    </FlowScreen>
-  )
 }

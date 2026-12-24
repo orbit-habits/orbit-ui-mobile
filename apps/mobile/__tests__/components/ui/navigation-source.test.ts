@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 
 describe('navigation source contracts', () => {
   it('ships no translations or accent-filled segmented option', () => {
-    for (const file of ['ui/app-bar', 'ui/pager', 'ui/segmented-control', 'ui/section-label', 'navigation/bottom-tab-bar']) {
+    for (const file of ['ui/pager', 'ui/segmented-control', 'navigation/bottom-tab-bar']) {
       const source = readFileSync(`components/${file}.tsx`, 'utf8')
       expect(source).not.toMatch(/useTranslations?\s*\(/)
     }

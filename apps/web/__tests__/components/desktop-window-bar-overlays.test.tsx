@@ -85,7 +85,7 @@ function bundleConversation() {
     '@/hooks/use-profile': "export const useProfile = () => ({ profile: { name: 'Person', email: 'person@example.test' } });",
     '@/hooks/use-notification-inbox': 'export const useNotificationInbox = () => ({ visibleUnreadCount: 1 });',
     '@/components/command/command-palette': 'export const CommandPalette = () => null;',
-    '@/components/goals/goal-detail-drawer': 'export const GoalDetailDrawer = () => null;',
+    '@/components/goals/goal-page-overlay': 'export const GoalPageOverlay = () => null;',
     '@/components/chat/message-bubble': 'export const MessageBubble = () => null;',
     '@/components/chat/prompt-library': 'export const PromptLibrary = () => null;',
     './proactive-action': 'export const ProactiveAction = () => null;',

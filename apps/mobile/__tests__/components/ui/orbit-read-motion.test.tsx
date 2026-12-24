@@ -260,27 +260,21 @@ describe('the waiting proactive action on Android', () => {
     const tree = render(<ProactiveAction item={createMockProactiveItem()} acted={false} isOnline onSend={vi.fn()} />)
     const button = tree.root.findAll((node) => typeof node.type === 'string' && node.props.accessibilityRole === 'button')[0]!
     const style = StyleSheet.flatten(typeof button.props.style === 'function' ? (button.props.style as (state: { pressed: boolean }) => unknown)({ pressed: false }) : button.props.style) as { backgroundColor?: string }
-    const mascot = button.findAll((node) => typeof node.type === 'string' && node.props.testID === 'orbit-mascot')[0]!
-    return { button, style, loop: mascot.props['data-orbit-loop'], skeletons: button.findAll((node) => node.props.testID === 'skeleton-face') }
+    const mascots = button.findAll((node) => typeof node.type === 'string' && node.props.testID === 'orbit-mascot')
+    return { button, style, mascots, skeletons: button.findAll((node) => node.props.testID === 'skeleton-face') }
   }
 
-  it('moves its Orbit and draws no skeleton face while the Orbit may move', () => {
-    const { style, loop, skeletons } = proactive()
-    expect(skeletons).toHaveLength(0)
-    expect(style.backgroundColor).toBe(tokens.bgWell)
-    expect(loop).toBe('running')
-  })
-
   it.each([
+    ['with Orbit motion allowed', () => {}],
     ['under reduced motion', () => setReducedMotion(true)],
     ['when Orbit em movimento is off', () => setOrbitMotionEnabled(false)],
-  ])('keeps the still skeleton face on a clear face %s', (_condition, stopMotion) => {
-    stopMotion()
-    const { button, style, loop, skeletons } = proactive()
+  ])('draws the skeleton face behind its text link and no Orbit, as on web, %s', (_condition, setup) => {
+    setup()
+    const { button, style, mascots, skeletons } = proactive()
     expect(button.props.accessibilityState).toMatchObject({ busy: true })
     expect(skeletons.length).toBeGreaterThan(0)
-    expect(style.backgroundColor).toBe('transparent')
-    expect(loop).toBe('still')
+    expect(style.backgroundColor).toBeUndefined()
+    expect(mascots).toHaveLength(0)
   })
 })
 

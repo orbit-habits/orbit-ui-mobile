@@ -1,17 +1,16 @@
 import { Pressable, StyleSheet, Text, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native'
+import { SIZES } from '@/components/kit/sizes'
 import { describe, expect, it, vi } from 'vitest'
 import type { DayCellWords } from '@orbit/shared/contracts/dates'
 import { buildDayCellAccessibleName } from '@orbit/shared/utils'
 import { CalendarSyncEventRow } from '@/components/calendar-sync/calendar-sync-event-row'
-import { createStyles as createCalendarSyncStyles } from '@/components/calendar-sync/calendar-import-styles'
 import { DayCell } from '@/components/dates/day-cell'
 import { CheckRow } from '@/components/ui/check-row'
-import { Chip } from '@/components/ui/chip'
 import { PillButton } from '@/components/ui/pill-button'
 import { MotionPressable } from '@/components/ui/motion-pressable'
 import { ListRow } from '@/components/ui/list-row'
-import { expectPressScaleLayer, controlStyle } from '@/__tests__/support/press-feedback'
-import { createTokensV2, radius } from '@/lib/theme'
+import { controlStyle } from '@/__tests__/support/press-feedback'
+import { createTokensV2 } from '@/lib/theme'
 
 vi.mock('expo-router', () => ({ useRouter: () => ({ push: vi.fn() }) }))
 const motion = vi.hoisted(() => ({ reduced: false }))
@@ -84,18 +83,8 @@ function pressedStyle(element: React.ReactElement, label: string) {
   return withTree(element, (tree) => pressedFill(findPressable(tree, label), true))
 }
 
-function rowFill(node: StyledNode, pressed: boolean) {
-  expect(pressedFill(node, pressed)).toMatchObject({ borderRadius: 12, overflow: 'hidden' })
-  const fill = node.findAllByProps({ 'data-slot': 'list-row-fill' })[0]!
-  return StyleSheet.flatten(fill.props.style as StyleProp<ViewStyle>)
-}
-
 function discFill(node: StyledNode) {
   return StyleSheet.flatten(node.findAllByProps({ testID: 'day-disc' })[0]!.props.style as StyleProp<ViewStyle>).backgroundColor
-}
-
-function calendarEventFill(tree: TestTree, feedback = false) {
-  return StyleSheet.flatten(tree.root.findAllByProps({ testID: feedback ? 'calendar-event-feedback' : 'calendar-event-fill' })[0]!.props.style as StyleProp<ViewStyle>)
 }
 
 function numeralColor(node: StyledNode) {
@@ -119,14 +108,6 @@ describe('pressed hit area shapes', () => {
     } finally { motion.reduced = false }
   })
 
-  it('paints the chip target in a real 44px box without invisible slop', () => {
-    withTree(<Chip onPress={() => {}} accessibilityLabel="Filter">Filter</Chip>, (tree) => {
-      const control = findPressable(tree, 'Filter')
-      expect(control.props.hitSlop).toBeUndefined()
-      expect(pressedFill(control, true)).toMatchObject({ minHeight: 48, minWidth: 48 })
-    })
-  })
-
   it('keeps the small pill paint within its reserved 48px hit area', () => {
     withTree(<PillButton size="sm" accessibleName="Copy">Copy</PillButton>, (tree) => {
       const control = findPressable(tree, 'Copy')
@@ -146,63 +127,50 @@ describe('pressed hit area shapes', () => {
     })
   })
 
-  it('fills the complete ListRow and its independent round action', () => {
+  it('scales the complete ListRow content and its independent round action, with no fill', () => {
     const row = <ListRow title="Account" accessibilityLabel="Account" onClick={() => {}} action={{ icon: 'download', label: 'More', onPress: () => {} }} />
+    const scale = (tree: TestTree, slot: string) => (StyleSheet.flatten(tree.root.findAllByProps({ 'data-slot': slot })[0]!.props.style as StyleProp<ViewStyle>).transform as { scale: number }[])[0]!.scale
     withTree(row, (tree) => {
       const control = findPressable(tree, 'Account')
+      expect(scale(tree, 'list-row-content')).toBe(1)
       pressedFill(control, true)
-      const fill = () => StyleSheet.flatten(tree.root.findAllByProps({ 'data-slot': 'list-row-fill' })[0]!.props.style as StyleProp<ViewStyle>)
-      expect(fill()).toMatchObject({ borderRadius: 12, top: 0, bottom: 0, left: 0, right: 0, backgroundColor: tokens.bgHover })
+      expect(scale(tree, 'list-row-content')).toBeCloseTo(0.96)
+      expect(tree.root.findAllByProps({ 'data-slot': 'list-row-fill' })).toHaveLength(0)
       pressedFill(control, false)
-      expect(fill().backgroundColor).toBe('transparent')
+      expect(scale(tree, 'list-row-content')).toBe(1)
     })
-    expect(pressedStyle(row, 'More')).toMatchObject({ borderRadius: 999, overflow: 'hidden' })
-    expect(withTree(row, (tree) => { pressedFill(findPressable(tree, 'More'), true); return StyleSheet.flatten(tree.root.findAllByProps({ testID: 'list-row-action-feedback' })[0]!.props.style as StyleProp<ViewStyle>) })).toMatchObject({ borderRadius: 999, backgroundColor: tokens.bgHover })
+    expect(pressedStyle(row, 'More')).toMatchObject({ borderRadius: 999 })
+    withTree(row, (tree) => {
+      pressedFill(findPressable(tree, 'More'), true)
+      expect(scale(tree, 'press-scale')).toBeCloseTo(0.96)
+      expect(tree.root.findAllByProps({ testID: 'list-row-action-feedback' })).toHaveLength(0)
+    })
   })
 
   it('keeps compact and regular ListRow targets at their drawn floors', () => {
-    expect(pressedStyle(<ListRow title="Habit" accessibilityLabel="Habit" onClick={() => {}} />, 'Habit').minHeight).toBe(52)
-    expect(pressedStyle(<ListRow title="Goal habit" compact={false} accessibilityLabel="Goal habit" onClick={() => {}} />, 'Goal habit').minHeight).toBe(52)
-    expect(pressedStyle(<ListRow title="Account" description="account@example.com" accessibilityLabel="Account" onClick={() => {}} />, 'Account').minHeight).toBe(68)
-    expect(pressedStyle(<ListRow title="Account" description="account@example.com" accessibilityLabel="Account" compact onClick={() => {}} />, 'Account')).toMatchObject({ minHeight: 68, paddingVertical: 12, paddingHorizontal: 16 })
+    expect(pressedStyle(<ListRow title="Habit" accessibilityLabel="Habit" onClick={() => {}} />, 'Habit').minHeight).toBe(SIZES.cell.height)
+    expect(pressedStyle(<ListRow title="Goal habit" compact={false} accessibilityLabel="Goal habit" onClick={() => {}} />, 'Goal habit').minHeight).toBe(SIZES.cell.height)
+    expect(pressedStyle(<ListRow title="Account" description="account@example.com" accessibilityLabel="Account" onClick={() => {}} />, 'Account').minHeight).toBe(SIZES.cell.height)
+    expect(pressedStyle(<ListRow title="Account" description="account@example.com" accessibilityLabel="Account" compact onClick={() => {}} />, 'Account')).toMatchObject({ minHeight: SIZES.cell.height, paddingVertical: SIZES.cell.block })
     const row = <ListRow title="Key" accessibilityLabel="Key" compact onClick={() => {}} action={{ icon: 'trash', label: 'Revoke', onPress: () => {} }} />
-    expect(pressedStyle(row, 'Key')).toMatchObject({ minHeight: 52, paddingVertical: 12, paddingHorizontal: 16 })
-    expect(pressedStyle(row, 'Revoke')).toMatchObject({ width: 48, height: 48, marginVertical: 4, marginEnd: 16, alignSelf: 'center' })
+    expect(pressedStyle(row, 'Key')).toMatchObject({ minHeight: SIZES.cell.height, paddingVertical: SIZES.cell.block })
+    expect(pressedStyle(row, 'Revoke')).toMatchObject({ width: 48, height: 48, marginEnd: 8, alignSelf: 'center' })
     withTree(row, (tree) => {
       const body = pressedFill(findPressable(tree, 'Key'), false)
       const action = pressedFill(findPressable(tree, 'Revoke'), false)
-      expect(Number(body.minHeight)).toBe(52)
+      expect(Number(body.minHeight)).toBe(SIZES.cell.height)
       expect(Number(action.height)).toBe(48)
     })
   })
 
-  it('insets the compact in-form ListRow fill at the row radius', () => {
+  it('scales the compact in-form ListRow content with no fill', () => {
     const row = <ListRow title="Templates" accessibilityLabel="Templates" compact onClick={() => {}} />
     withTree(row, (tree) => {
-      expect(rowFill(findPressable(tree, 'Templates'), true)).toMatchObject({ borderRadius: 12, top: 8, bottom: 8, left: 8, right: 8, backgroundColor: tokens.bgHover })
+      pressedFill(findPressable(tree, 'Templates'), true)
+      const content = tree.root.findAllByProps({ 'data-slot': 'list-row-content' })[0]!
+      expect((StyleSheet.flatten(content.props.style as StyleProp<ViewStyle>).transform as { scale: number }[])[0]!.scale).toBeCloseTo(0.96)
+      expect(tree.root.findAllByProps({ 'data-slot': 'list-row-fill' })).toHaveLength(0)
     })
-  })
-
-  it('clips the chip press fill to its pill hit area', () => {
-    expect(pressedStyle(<Chip onPress={() => {}} accessibilityLabel="Active">Active</Chip>, 'Active')).toMatchObject({ borderRadius: radius.full, overflow: 'hidden', backgroundColor: tokens.bgHover })
-    expect(pressedStyle(<Chip onPress={() => {}} accessibilityLabel="Selected" active>Selected</Chip>, 'Selected')).toMatchObject({ borderRadius: radius.full, overflow: 'hidden', backgroundColor: tokens.bgHover })
-    withTree(<Chip onPress={() => {}} accessibilityLabel="Selected" active>Selected</Chip>, (tree) => {
-      expect(pressedFill(findPressable(tree, 'Selected'), false).backgroundColor).toBe(tokens.selectionBg)
-    })
-  })
-
-  it.each([false, true])('scales the pressed chip to 0.96 only when motion is allowed (reduced: %s)', (reduced) => {
-    motion.reduced = reduced
-    try {
-      withTree(<Chip onPress={() => {}} accessibilityLabel="Filter">Filter</Chip>, (tree) => {
-        const control = findPressable(tree, 'Filter')
-        const pressed = pressedFill(control, true)
-        expect(StyleSheet.flatten(control.props.style as StyleProp<ViewStyle>).transform, 'the chip target keeps its box; its face eases the press scale').toBeUndefined()
-        expect(pressed.backgroundColor).toBe(tokens.bgHover)
-        pressedFill(control, false)
-        expectPressScaleLayer(control as unknown as { parent: unknown; props: Record<string, unknown> }, reduced)
-      })
-    } finally { motion.reduced = false }
   })
 
   it('fills the pressed check row at the row radius and clears it on release', () => {
@@ -213,13 +181,17 @@ describe('pressed hit area shapes', () => {
     })
   })
 
-  it('fills only an actionable settings group row, at the row radius', () => {
+  it('scales only an actionable settings group row, with no fill', () => {
     const rows = <><ListRow textMode="label" title="Theme" onClick={() => {}} /><ListRow readOnly textMode="label" title="Version" /></>
 
     withTree(rows, (tree) => {
       const action = findPressable(tree, 'Theme')
-      expect(rowFill(action, true)).toMatchObject({ borderRadius: 12, top: 8, bottom: 8, left: 8, right: 8, backgroundColor: tokens.bgHover })
-      expect(rowFill(action, false).backgroundColor).toBe('transparent')
+      const scale = () => (StyleSheet.flatten(tree.root.findAllByProps({ 'data-slot': 'list-row-content' })[0]!.props.style as StyleProp<ViewStyle>).transform as { scale: number }[])[0]!.scale
+      pressedFill(action, true)
+      expect(scale()).toBeCloseTo(0.96)
+      expect(tree.root.findAllByProps({ 'data-slot': 'list-row-fill' })).toHaveLength(0)
+      pressedFill(action, false)
+      expect(scale()).toBe(1)
       expect(tree.root.findAllByType(Pressable).filter((node) => node.props.accessibilityLabel === 'Version')).toHaveLength(0)
     })
   })
@@ -257,68 +229,37 @@ describe('pressed hit area shapes', () => {
     })
   })
 
-  it('clips the calendar sync row press fill to the row radius', () => {
-    const event = { id: 'e1', title: 'Weekly review', description: null, startDate: null, startTime: null, endTime: null, startUtc: null, recurrenceTimeZone: null, isRecurring: false, recurrenceRule: null, reminders: [] }
-    const row = (
-      <CalendarSyncEventRow
-        event={event}
-        weekStartDay={1}
-        selected={false}
-        isReviewMode={false}
-        suggestionId={null}
-        dismissPending={false}
-        styles={createCalendarSyncStyles()}
-        tokens={tokens}
-        t={((key: string) => key) as never}
-        onToggle={() => {}}
-        onDismiss={() => {}}
-      />
-    )
+  const syncEvent = { id: 'e1', title: 'Weekly review', description: null, startDate: null, startTime: null, endTime: null, startUtc: null, recurrenceTimeZone: null, isRecurring: false, recurrenceRule: null, reminders: [] }
+  const syncRow = (overrides: Partial<React.ComponentProps<typeof CalendarSyncEventRow>> = {}) => (
+    <CalendarSyncEventRow event={syncEvent} weekStartDay={1} selected={false} isReviewMode={false} suggestionId={null} dismissPending={false}
+      t={((key: string) => key) as never} onToggle={() => {}} onDismiss={() => {}} {...overrides} />
+  )
 
-    withTree(row, (tree) => {
-      const control = tree.root.findAllByType(Pressable)[0]!
-      expect(control.props.hitSlop).toMatchObject({ left: 16, right: 16 })
-      renderer.act(() => control.props.onPressIn?.())
-      expect(calendarEventFill(tree, true)).toMatchObject({ position: 'absolute', borderRadius: 12, top: 0, bottom: 0, left: 0, right: 0, backgroundColor: tokens.bgHover })
-      renderer.act(() => control.props.onPressOut?.())
-      expect(calendarEventFill(tree).backgroundColor).toBe('transparent')
+  it('scales the calendar sync row body and its nested controls with the kit press, with no row fill', () => {
+    withTree(syncRow({ isReviewMode: true, suggestionId: 'suggestion-1' }), (tree) => {
+      const [body, dismiss, disclosure] = tree.root.findAllByType(Pressable)
+      expect(tree.root.findAllByProps({ testID: 'calendar-event-fill' })).toHaveLength(0)
+      for (const control of [body!, dismiss!, disclosure!]) {
+        expect(pressedFill(control, true)).toMatchObject({ transform: [{ scale: 0.95 }] })
+        expect(pressedFill(control, false)).toMatchObject({ transform: [{ scale: 1 }] })
+      }
     })
   })
 
-  it.each([false, true])('fills the review dismiss target without losing its pending state: %s', (dismissPending) => {
-    const event = { id: 'e1', title: 'Weekly review', description: null, startDate: null, startTime: null, endTime: null, startUtc: null, recurrenceTimeZone: null, isRecurring: false, recurrenceRule: null, reminders: [] }
-    withTree(<CalendarSyncEventRow event={event} weekStartDay={1} selected={false} isReviewMode suggestionId="suggestion-1" dismissPending={dismissPending} styles={createCalendarSyncStyles()} tokens={tokens} t={((key: string) => key) as never} onToggle={() => {}} onDismiss={() => {}} />, (tree) => {
+  it.each([false, true])('keeps the review dismiss target at 48 by 48 and disables it while pending: %s', (dismissPending) => {
+    withTree(syncRow({ isReviewMode: true, suggestionId: 'suggestion-1', dismissPending }), (tree) => {
       const control = findPressable(tree, 'calendar.autoSync.dismissSuggestion')
       expect(control.props.hitSlop).toBeUndefined()
-      expect(pressedFill(control, true)).toMatchObject({ width: 48, height: 48, backgroundColor: dismissPending ? 'transparent' : tokens.bgHover, borderRadius: 999, ...(dismissPending ? { opacity: 0.6 } : {}) })
-      expect(pressedFill(control, false).backgroundColor).toBe('transparent')
+      expect(pressedFill(control, false)).toMatchObject({ minWidth: 48, minHeight: 48 })
+      expect((control.props as { disabled?: boolean }).disabled).toBe(dismissPending)
     })
   })
 
-  it('keeps a disabled calendar row on its elevated fill', () => {
-    const event = { id: 'e2', title: 'Midnight routine', description: null, endTime: null, isRecurring: true, recurrenceRule: 'RRULE:FREQ=DAILY;UNTIL=20260701T043000Z', startDate: '2026-01-01', startTime: '00:30', startUtc: '2026-01-01T05:30:00Z', recurrenceTimeZone: null, reminders: [] }
-    const row = (
-      <CalendarSyncEventRow
-        event={event}
-        weekStartDay={1}
-        selected={false}
-        isReviewMode={false}
-        suggestionId={null}
-        dismissPending={false}
-        styles={createCalendarSyncStyles()}
-        tokens={tokens}
-        t={((key: string) => key) as never}
-        onToggle={() => {}}
-        onDismiss={() => {}}
-      />
-    )
-
-    withTree(row, (tree) => {
+  it('keeps a blocked calendar row disabled with its reason', () => {
+    const blocked = { ...syncEvent, title: 'Midnight routine', isRecurring: true, recurrenceRule: 'RRULE:FREQ=DAILY;UNTIL=20260701T043000Z', startDate: '2026-01-01', startTime: '00:30', startUtc: '2026-01-01T05:30:00Z' }
+    withTree(syncRow({ event: blocked }), (tree) => {
       const control = tree.root.findAllByType(Pressable)[0]!
       expect(control.props).toMatchObject({ accessibilityState: { disabled: true }, accessibilityHint: 'calendar.importIssue.utcUntilOffsetShift' })
-      expect(calendarEventFill(tree)).toMatchObject({ borderRadius: 12, overflow: 'hidden', backgroundColor: tokens.bgElev })
-      renderer.act(() => control.props.onPressIn?.())
-      expect(calendarEventFill(tree).backgroundColor).toBe(tokens.bgElev)
     })
   })
 })

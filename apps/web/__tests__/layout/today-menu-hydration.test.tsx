@@ -9,7 +9,7 @@ import { expect as expectBrowser } from '@playwright/test'
 import { NextIntlClientProvider } from 'next-intl'
 import en from '@orbit/shared/i18n/en.json'
 import ptBr from '@orbit/shared/i18n/pt-BR.json'
-import { TodayDateControl } from '@/app/(app)/today-shell'
+import { TodayHeader } from '@/__tests__/support/today-day-row'
 import { DestinationShell } from '@/components/shell/destination-shell'
 import { openTodayListOptions } from '@/e2e/layout/hydration-guard'
 import { closeChrome, registerChromeLaunchHook, type Browser, type BrowserLaunch } from '../support/chromium'
@@ -27,7 +27,7 @@ function surface(locale: 'en' | 'pt-BR', isFetching = false) {
   const words = locale === 'en' ? en : ptBr
   return <NextIntlClientProvider locale={locale} messages={words}>
     <DestinationShell onCreate={noop}>
-      <TodayDateControl dayName={words.dates.today} numericDate="04/09" isTodaySelected nextDisabled={false}
+      <TodayHeader dayName={words.dates.today} numericDate="04/09" isTodaySelected nextDisabled={false}
         previousLabel={words.dates.previousDay} goToTodayLabel={words.dates.goToToday}
         nextLabel={words.dates.nextDay} moreLabel={words.habits.listOptions} menuHeading={words.common.options}
         selectLabel={words.common.select} collapseLabel={words.habits.collapseAll} allCollapsed={false}

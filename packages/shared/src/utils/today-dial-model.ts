@@ -1,0 +1,52 @@
+import { nextInDial, type DialItem } from './day-dial'
+
+/** One place of the day: a habit, how deep it stands, and whether it has sub-habits to open. */
+export interface DialRow<Habit> {
+  habit: Habit
+  depth: number
+  hasChildren: boolean
+}
+
+/**
+ * The habits of the day in the order of the dial. A habit with sub-habits shows them right after it only when its id
+ * is in `open`. Each depth below the top stands on the inner orbit.
+ */
+export function flattenDialRows<Habit extends { id: string }>(
+  roots: readonly Habit[],
+  childrenOf: (id: string) => readonly Habit[],
+  open: ReadonlySet<string>,
+): DialRow<Habit>[] {
+  const rows: DialRow<Habit>[] = []
+  const seen = new Set<string>()
+  const add = (habit: Habit, depth: number) => {
+    if (seen.has(habit.id)) return
+    seen.add(habit.id)
+    const children = childrenOf(habit.id)
+    rows.push({ habit, depth, hasChildren: children.length > 0 })
+    if (children.length > 0 && open.has(habit.id)) for (const child of children) add(child, depth + 1)
+  }
+  for (const root of roots) add(root, 0)
+  return rows
+}
+
+/** The habit in front when the day opens: the first one that waits, or the first one of a day that is done. */
+export function firstOpenInDial(items: readonly DialItem[]): string | null {
+  return (items.find((item) => !item.done && !item.child) ?? items.find((item) => !item.done) ?? items[0])?.id ?? null
+}
+
+/** The habit in front after the list changed: the same one when it is still there, else the first that waits. */
+export function keepDialFront(items: readonly DialItem[], front: string | null): string | null {
+  return front !== null && items.some((item) => item.id === front) ? front : firstOpenInDial(items)
+}
+
+/**
+ * The habit in front after a check. A habit that was just done moves the day to the next open one. A habit that was
+ * undone stays in front. The day stays where it is when nothing waits.
+ */
+export function dialFrontAfterCheck(items: readonly DialItem[], checkedId: string, nowDone: boolean): string {
+  if (!nowDone) return checkedId
+  const index = items.findIndex((item) => item.id === checkedId)
+  if (index < 0) return checkedId
+  const marked = items.map((item, place) => (place === index ? { ...item, done: true } : item))
+  return nextInDial(marked, index) ?? checkedId
+}

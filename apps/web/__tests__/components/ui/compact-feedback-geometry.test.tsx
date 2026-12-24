@@ -9,10 +9,10 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
 import { INTERACTION_FILL_CLEARANCE } from '@orbit/shared/theme'
-import { OnboardingWelcome } from '@/components/onboarding/onboarding-welcome'
+import { Sentence, SentenceWord } from '@/components/kit/sentence'
 import { WrappedCover } from '@/app/(app)/wrapped/_components/wrapped-cover'
 import { SegmentedControl } from '@/components/ui/segmented-control'
-import { CalendarHeader } from '@/app/(app)/calendar/_components/calendar-shell'
+import { CalendarTurn } from '@/app/(app)/calendar/_components/calendar-shell'
 import { ShellWide } from '@/components/shell/shell-wide'
 import { loadAppFonts } from '@/__tests__/support/app-fonts'
 import { mountMeasuredSegmentedControls } from '@/__tests__/support/segmented-control-geometry'
@@ -42,10 +42,10 @@ describe('compact feedback in its owning composition', () => {
       process.stdout.write(result.outputFiles[0].text);
     `], { input: `import React from 'react'; import { createRoot } from 'react-dom/client';
       import { NextIntlClientProvider } from 'next-intl';
-      import { CalendarHeader } from './app/(app)/calendar/_components/calendar-shell';
+      import { CalendarTurn } from './app/(app)/calendar/_components/calendar-shell';
       const { locale, messages } = JSON.parse(document.getElementById('calendar-configuration').textContent);
       createRoot(document.getElementById('calendar-mount')).render(<NextIntlClientProvider locale={locale} messages={messages} timeZone="UTC">
-        <CalendarHeader currentMonth={new Date(2026, 8, 1)} todayKey="2026-09-12" previousMonthLabel={messages.common.previousMonth} nextMonthLabel={messages.common.nextMonth}
+        <CalendarTurn currentMonth={new Date(2026, 8, 1)} todayKey="2026-09-12" previousMonthLabel={messages.common.previousMonth} nextMonthLabel={messages.common.nextMonth}
           onPreviousMonth={() => {}} onNextMonth={() => {}} onCurrentMonth={() => {}} onSelectMonth={() => {}} />
       </NextIntlClientProvider>);`, encoding: 'utf8', maxBuffer: 30 * 1024 * 1024 })
   })
@@ -57,8 +57,8 @@ describe('compact feedback in its owning composition', () => {
     const messages = locale === 'en' ? en : ptBR
     const markup = renderToStaticMarkup(<NextIntlClientProvider locale={locale} messages={messages} timeZone="UTC">
       <main style={{ padding: 16, maxWidth: 740, margin: 'auto' }}>
-        {surface === 'onboarding' ? <OnboardingWelcome sentence="" marks={[]} onChange={vi.fn()} />
-          : <WrappedCover period="week" state="ready" onSelectPeriod={vi.fn()} onStart={vi.fn()} onRetry={vi.fn()} />}
+        {surface === 'onboarding' ? <Sentence>{messages.onboarding.flow.sentence.want}{' '}<SentenceWord label={messages.common.close} end="." onPress={vi.fn()}>{messages.common.cancel}</SentenceWord></Sentence>
+          : <WrappedCover top={null} period="week" state="ready" onSelectPeriod={vi.fn()} onStart={vi.fn()} onRetry={vi.fn()} />}
       </main>
     </NextIntlClientProvider>)
     const page = await browser.newPage({ viewport: { width, height: 915 }, reducedMotion: 'reduce' })
@@ -88,15 +88,15 @@ describe('compact feedback in its owning composition', () => {
     const markup = renderToStaticMarkup(<NextIntlClientProvider locale={locale} messages={messages} timeZone="UTC">
       <ShellWide items={[]} activeId="calendar" navLabel="Navigation" paletteLabel="Search" paletteHint="Ctrl K" onPalette={vi.fn()} onCreate={vi.fn()} createLabel="Create" astraRow={{ label: 'Astra', onOpen: vi.fn() }}>
         <div data-calendar-page="">
-          <CalendarHeader currentMonth={new Date(2026, 8, 1)} todayKey="2026-09-12" previousMonthLabel={messages.common.previousMonth} nextMonthLabel={messages.common.nextMonth}
-            onPreviousMonth={vi.fn()} onNextMonth={vi.fn()} onCurrentMonth={vi.fn()} onSelectMonth={vi.fn()}
-            viewSelector={<SegmentedControl fullWidth label={messages.calendar.view.switchLabel} value="month" onChange={vi.fn()}
+          <CalendarTurn currentMonth={new Date(2026, 8, 1)} todayKey="2026-09-12" previousMonthLabel={messages.common.previousMonth} nextMonthLabel={messages.common.nextMonth}
+            onPreviousMonth={vi.fn()} onNextMonth={vi.fn()} onCurrentMonth={vi.fn()} onSelectMonth={vi.fn()} />
+          <SegmentedControl fullWidth label={messages.calendar.view.switchLabel} value="month" onChange={vi.fn()}
               options={[
                 { value: 'month', label: messages.calendar.view.month },
                 { value: 'week', label: messages.calendar.view.week },
                 { value: 'range', label: messages.calendar.view.range },
                 { value: 'agenda', label: messages.calendar.view.agenda },
-              ]} />} />
+              ]} />
           <div style={{ height: 500 }} />
         </div>
       </ShellWide>

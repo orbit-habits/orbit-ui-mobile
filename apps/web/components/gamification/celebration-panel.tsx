@@ -4,7 +4,7 @@ import { getMediaQuery, mediaQueryMatches } from '@/lib/media-query'
 
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { isStreakCelebrationMilestone } from '@orbit/shared/stores'
-import { useAccountGeneration } from '@/hooks/use-session-reset'
+import { useAccountGeneration, useAccountScopedState } from '@/hooks/use-session-reset'
 import { getAccountGeneration } from '@/lib/session-epoch'
 import { useUIStore } from '@/stores/ui-store'
 import dynamic from 'next/dynamic'
@@ -24,7 +24,20 @@ function subscribeReducedMotion(listener: () => void) {
 function readReducedMotion() { return mediaQueryMatches(reduceQuery, true) }
 function serverReducedMotion() { return true }
 
+const ShareCardSheet = dynamic(
+  () => import('@/components/share/share-card-sheet').then((module) => module.ShareCardSheet),
+  { loading: () => null },
+)
+
 export function CelebrationPanel() {
+  const [sharing, setSharing] = useAccountScopedState(false)
+  return <>
+    <ActiveCelebration onShare={() => setSharing(true)} />
+    {sharing ? <ShareCardSheet onClose={() => setSharing(false)} /> : null}
+  </>
+}
+
+function ActiveCelebration({ onShare }: Readonly<{ onShare: () => void }>) {
   const active = useUIStore((state) => state.activeCelebration)
   const generation = useAccountGeneration()
   const [observed, setObserved] = useState({ id: active?.id, generation })
@@ -68,6 +81,6 @@ export function CelebrationPanel() {
   }, [active?.id, generation, observed.generation])
   if (!active || observed.generation !== generation) return null
   if (active.kind === 'streak' && !isStreakCelebrationMilestone(active.payload.streak)) return null
-  return <CelebrationItem key={active.id} active={active} reduced={reduced} closeRef={closeRef} complete={complete}
+  return <CelebrationItem key={active.id} active={active} reduced={reduced} closeRef={closeRef} complete={complete} onShare={onShare}
     beforeDismiss={() => { pendingFocus.current = document.activeElement === closeRef.current }} />
 }

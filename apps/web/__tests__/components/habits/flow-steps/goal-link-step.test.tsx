@@ -19,7 +19,7 @@ vi.mock('next-intl', async (importOriginal) => {
   return { ...actual, useLocale: () => state.locale, useTranslations: () => actual.createTranslator({ locale: state.locale, messages: state.locale === 'en' ? en : ptBR }) }
 })
 vi.mock('@/lib/posthog', () => ({ captureGuidedFlowEvent: vi.fn() }))
-vi.mock('@/components/habits/goal-linking-field', () => ({ useLinkableGoals: () => ({ data: state.goalsQuery === 'ready' ? state.goals : undefined, isSuccess: state.goalsQuery === 'ready', isLoading: state.goalsQuery === 'loading', isError: state.goalsQuery === 'error', refetch: state.refetch }) }))
+vi.mock('@/components/habits/use-linkable-goals', () => ({ useLinkableGoals: () => ({ data: state.goalsQuery === 'ready' ? state.goals : undefined, isSuccess: state.goalsQuery === 'ready', isLoading: state.goalsQuery === 'loading', isError: state.goalsQuery === 'error', refetch: state.refetch }) }))
 vi.mock('@/components/goals/create-goal-sheet', () => ({
   CreateGoalSheet: ({ initialHabitIds = [], fromHabit, onCreated, onClose }: { initialHabitIds?: string[]; fromHabit?: { title: string }; onCreated?: (id: string, habitIds: string[]) => void; onClose: () => void }) =>
     <div role="dialog" aria-label="goal create flow">
@@ -34,7 +34,7 @@ const noop = () => {}
 
 function StepFlow({ view }: Readonly<{ view: FlowStepView }>) {
   return <QuestionFlow flow="habit_create" stepKey={view.stepKey ?? 'optional:goals'} question={view.question} line={view.line}
-    options={view.options} primary={view.primary} position={5} total={5} progressLabel="Passo 5 de 5" backLabel="Voltar" closeLabel="Fechar"
+    options={view.options} primary={view.primary} secondary={view.secondary} position={5} total={5} progressLabel="Passo 5 de 5" backLabel="Voltar" closeLabel="Fechar"
     direction={1} onBack={view.onBack ?? noop} onClose={noop}>{view.free}</QuestionFlow>
 }
 
@@ -49,8 +49,11 @@ function Harness({ habitId, initial = [], onContinue = noop }: Readonly<{ habitI
 }
 
 const heading = () => screen.getByRole('heading', { level: 1 })
-const options = () => within(screen.getByRole('group', { name: heading().textContent })).getAllByRole('button')
-const press = async (name: string | RegExp) => { await act(async () => { fireEvent.click(screen.getByRole('button', { name })) }) }
+const options = () => screen.queryAllByRole('checkbox')
+const names = () => options().map((option) => option.querySelector('b')?.textContent)
+const flat = (labels: string[]) => labels.map((label) => label.replace(', ', ''))
+const spoken = (name: string | RegExp) => (typeof name === 'string' ? name.replace(', ', '') : name)
+const press = async (name: string | RegExp) => { await act(async () => { fireEvent.click(screen.queryByRole('checkbox', { name: spoken(name) }) ?? screen.getByRole('button', { name })) }) }
 const goals = (count: number) => Array.from({ length: count }, (_, index) => createMockGoal({ id: `goal-${index + 1}`, title: `Meta ${index + 1}`, progressPercentage: index * 10 }))
 
 beforeEach(() => {
@@ -69,18 +72,19 @@ describe('the goal step', () => {
     render(<Harness />)
     expect(heading()).toHaveTextContent(t('habits.flow.optional.goals'))
     expect(heading()).toHaveAccessibleDescription(t('habits.flow.goals.lineEmpty'))
-    expect(options().map((option) => option.textContent)).toEqual([t('habits.form.createGoal')])
+    expect(names()).toEqual([])
+    expect(screen.getByRole('button', { name: t('habits.form.createGoal') })).toBeInTheDocument()
   })
 
   it('shows a skeleton while the goals load and a retry after an error, never the line of a person with no goal', () => {
     state.goalsQuery = 'loading'
     const view = render(<Harness />)
-    expect(heading()).toHaveAccessibleDescription('Somo o progresso dos hábitos ligados.')
+    expect(heading()).toHaveAccessibleDescription(copy('pt-BR')('habits.flow.goals.line'))
     expect(screen.getByLabelText(ptBR.common.loading)).toBeInTheDocument()
     view.unmount()
     state.goalsQuery = 'error'
     render(<Harness />)
-    expect(heading()).toHaveAccessibleDescription('Somo o progresso dos hábitos ligados.')
+    expect(heading()).toHaveAccessibleDescription(copy('pt-BR')('habits.flow.goals.line'))
     expect(screen.getByText('Não foi possível carregar suas metas. Tente de novo.')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: ptBR.common.retry }))
     expect(state.refetch).toHaveBeenCalledTimes(1)
@@ -90,25 +94,25 @@ describe('the goal step', () => {
     state.goals = [...goals(3), createMockGoal({ id: 'done', title: 'Meta concluída', status: 'Completed' })]
     const onContinue = vi.fn()
     render(<Harness onContinue={onContinue} />)
-    expect(heading()).toHaveAccessibleDescription('Somo o progresso dos hábitos ligados.')
-    expect(options().map((option) => option.textContent), 'each quick goal shows its progress').toEqual(['Meta 1, 0%', 'Meta 2, 10%', 'Meta 3, 20%', 'Criar meta'])
-    await press('Meta 2, 10%')
-    expect(screen.getByRole('button', { name: 'Meta 2, 10%' })).toHaveAttribute('aria-pressed', 'true')
-    expect(options().map((option) => option.textContent), 'a press never moves the other options').toEqual(['Meta 1, 0%', 'Meta 2, 10%', 'Meta 3, 20%', 'Criar meta'])
+    expect(heading()).toHaveAccessibleDescription(copy('pt-BR')('habits.flow.goals.line'))
+    expect(names(), 'each goal is a row').toEqual(['Meta 1', 'Meta 2', 'Meta 3'])
+    await press(/^Meta 2/)
+    expect(screen.getByRole('checkbox', { name: /^Meta 2.*10%/ })).toBeChecked()
+    expect(names(), 'a press never moves the other options').toEqual(['Meta 1', 'Meta 2', 'Meta 3'])
     expect(state.selected).toEqual(['goal-2'])
     expect(onContinue).not.toHaveBeenCalled()
-    await press('Meta 2, 10%')
+    await press(/^Meta 2/)
     expect(state.selected).toEqual([])
     await press('Continuar')
     expect(onContinue).toHaveBeenCalledTimes(1)
   })
 
-  it('puts the selected goals first and every goal behind the search when there are more than three', async () => {
+  it('lists every goal and offers a search when there are more than four', async () => {
     state.goals = goals(6)
     render(<Harness initial={['goal-6']} />)
-    expect(options().map((option) => option.textContent)).toEqual(['Meta 6, 50%', 'Meta 1, 0%', 'Meta 2, 10%', 'Criar meta'])
+    expect(names()).toEqual(['Meta 1', 'Meta 2', 'Meta 3', 'Meta 4', 'Meta 5', 'Meta 6'])
     await act(async () => { fireEvent.change(screen.getByRole('searchbox', { name: 'Buscar metas' }), { target: { value: 'meta 5' } }) })
-    await press('Meta 5')
+    await press(/^Meta 5/)
     expect(state.selected).toEqual(['goal-6', 'goal-5'])
     await act(async () => { fireEvent.change(screen.getByRole('searchbox', { name: 'Buscar metas' }), { target: { value: 'correr' } }) })
     expect(screen.getByText('Nenhuma meta com esse nome.')).toBeInTheDocument()
@@ -123,11 +127,12 @@ describe('the goal step', () => {
   it('dims the other goals at ten with the reason in text', async () => {
     state.goals = goals(12)
     render(<Harness initial={goals(10).map((goal) => goal.id)} />)
-    expect(screen.getByRole('button', { name: 'Criar meta' })).toBeDisabled()
+    expect(screen.queryByRole('button', { name: 'Criar meta' })).toBeNull()
     expect(screen.getAllByText('Escolha até 10 metas').length).toBeGreaterThan(0)
     await act(async () => { fireEvent.change(screen.getByRole('searchbox', { name: 'Buscar metas' }), { target: { value: 'Meta 11' } }) })
-    expect(screen.getByRole('button', { name: 'Meta 11' })).toBeDisabled()
-    expect(screen.getByRole('button', { name: 'Meta 1, 0%' })).toBeEnabled()
+    expect(screen.getByRole('checkbox', { name: /^Meta 11/ })).toBeDisabled()
+    await act(async () => { fireEvent.change(screen.getByRole('searchbox', { name: 'Buscar metas' }), { target: { value: '' } }) })
+    expect(screen.getByRole('checkbox', { name: /^Meta 1(?!\d)/ })).toBeEnabled()
   })
 
   it('opens the goal create flow with the habit linked and returns the new goal selected', async () => {

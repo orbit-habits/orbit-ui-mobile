@@ -1,6 +1,5 @@
-import { getShellConversationEntry } from './shell-conversation-entry'
-import { openTodayListOptions } from './hydration-guard'
-import { expect, type Locator } from '@playwright/test'
+import { getShellConversationEntry, waitForSettledAstraStack } from './shell-conversation-entry'
+import { expect } from '@playwright/test'
 import { API } from '@orbit/shared/api'
 import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
@@ -29,27 +28,6 @@ const habits = createPaginatedSchema(habitScheduleItemSchema).parse({
   totalCount: 3,
 })
 
-async function expectStripEdge(strip: Locator) {
-  await expect.poll(async () => strip.evaluate(element => {
-    element.scrollLeft = 0
-    const viewport = element.getBoundingClientRect()
-    const host = element.parentElement!.getBoundingClientRect()
-    const chips = [...element.querySelectorAll('button')].map(button => button.getBoundingClientRect())
-    const partial = chips.find(chip => chip.left < viewport.right && chip.right > viewport.right)
-    return Math.abs(host.right - viewport.right) <= 1
-      && Math.abs(host.left - viewport.left) <= 1
-      && (element.scrollWidth <= element.clientWidth || (partial !== undefined && viewport.right - partial.left >= 16 && partial.right - viewport.right >= 16))
-  })).toBe(true)
-  for (const chip of await strip.getByRole('button').all()) {
-    await chip.focus()
-    await expect.poll(async () => chip.evaluate(element => {
-      const bounds = element.getBoundingClientRect()
-      const viewport = element.parentElement!.getBoundingClientRect()
-      return bounds.left >= viewport.left - 1 && bounds.right <= viewport.right + 1
-    })).toBe(true)
-  }
-}
-
 for (const width of [320, 360, 384, 412, 1100, 1440]) {
   for (const [locale, words] of [['pt-BR', ptBR], ['en', en]] as const) {
     test.describe(`conversation labels in ${locale} at ${width}px`, () => {
@@ -65,48 +43,53 @@ for (const width of [320, 360, 384, 412, 1100, 1440]) {
 
       test('keeps the empty heading and suggestions whole with a peek at the gutter', async ({ page }) => {
         await page.goto('/')
-        await openTodayListOptions(page, words.habits.listOptions)
-        await page.getByRole('menu', { name: words.habits.listOptions, exact: true })
-          .getByRole('menuitem', { name: words.habits.refresh, exact: true }).click()
-        await expect(page.getByTestId('habit-row').getByText(title, { exact: true })).toBeVisible()
+        await waitForSettledAstraStack(page)
         await getShellConversationEntry(page, width, words).click()
-        const conversation = page.locator('[data-shell-conversation="overlay"]')
-        const empty = conversation.getByRole('feed')
-        await markRequiredLabels(empty.getByText(words.chat.empty.title, { exact: true }))
-        await expect(empty.getByRole('button')).toHaveCount(1)
-        const browseIdeas = empty.getByRole('button', { name: words.chat.templates.browse, exact: true })
-        await expect(browseIdeas).toBeVisible()
-        await markRequiredLabels(browseIdeas)
-        await expectLabelsFit(page, empty)
-        const strip = conversation.getByRole('group', { name: words.shell.composer.suggestionsLabel, exact: true })
-        await markRequiredLabels(strip.getByRole('button'))
-        expect(await strip.getByRole('button').count()).toBeGreaterThanOrEqual(3)
-        await expectLabelsFit(page, strip)
-        await expectStripEdge(strip)
-        await strip.getByRole('button').first().focus()
-        await expectInteractionFill(strip.getByRole('button').first())
+        const conversation = page.getByRole('dialog', { name: 'Orbit', exact: true })
+        const heading = conversation.getByRole('heading', { level: 1, name: words.shell.composer.placeholder, exact: true })
+        await expect(heading).toBeVisible()
+        await heading.evaluate((element) => element.setAttribute('data-layout-wraps', ''))
+        await markRequiredLabels(heading)
+        const suggestions = conversation.getByRole('group', { name: words.shell.composer.suggestionsLabel, exact: true }).getByRole('button')
+        await markRequiredLabels(suggestions)
+        expect(await suggestions.count()).toBeGreaterThanOrEqual(3)
+        await expectLabelsFit(page, conversation)
+        for (const chip of await suggestions.all()) {
+          const bounds = (await chip.boundingBox())!
+          expect(bounds.x).toBeGreaterThanOrEqual(0)
+          expect(bounds.x + bounds.width).toBeLessThanOrEqual(width)
+          expect(bounds.height).toBeGreaterThanOrEqual(44)
+        }
+        await suggestions.first().focus()
+        await expectInteractionFill(suggestions.first())
       })
 
-      test('keeps habit detail suggestions whole through the trailing gutter', async ({ page }) => {
+      test('keeps the habit page ideas whole in the conversation opened from it, and out of the page', async ({ page }) => {
         await page.goto(`/habits/${habit.id}`)
         const heading = page.getByRole('heading', { name: title, exact: true })
         await expect(heading).toBeVisible()
         await markUserText(page, [title])
-        const strip = page.locator('[data-shell-bottom]').getByRole('group', {
-          name: words.shell.composer.suggestionsLabel, exact: true,
-        })
-        await expect(strip.getByRole('button')).toHaveCount(Object.values(words.shell.composer.chips.habitDetail).length)
-        for (const label of Object.values(words.shell.composer.chips.habitDetail)) {
-          const chip = strip.getByRole('button', { name: label, exact: true })
-          await expect(chip).toHaveCount(1)
-          await expect(chip).toHaveText(label)
-          await expect(chip.locator('[data-asset="orbit-mascot"]')).toHaveCount(1)
-          await markRequiredLabels(chip)
+        await expect(page.getByRole('group', { name: words.shell.composer.suggestionsLabel, exact: true })).toHaveCount(0)
+        await getShellConversationEntry(page, width, words).click()
+        const conversation = page.getByRole('dialog', { name: 'Orbit', exact: true })
+        const labels = Object.values(words.shell.composer.chips.habitDetail)
+        const ideas = conversation.getByRole('group', { name: words.shell.composer.suggestionsLabel, exact: true }).getByRole('button')
+        await expect(ideas).toHaveCount(labels.length)
+        for (const label of labels) {
+          const idea = conversation.getByRole('button', { name: label, exact: true })
+          await expect(idea).toHaveCount(1)
+          await expect(idea).toHaveText(label)
         }
-        await expectLabelsFit(page, strip)
-        await expectStripEdge(strip)
-        await strip.getByRole('button').first().focus()
-        await expectInteractionFill(strip.getByRole('button').first())
+        await markRequiredLabels(ideas)
+        await expectLabelsFit(page, conversation)
+        for (const idea of await ideas.all()) {
+          const bounds = (await idea.boundingBox())!
+          expect(bounds.x).toBeGreaterThanOrEqual(0)
+          expect(bounds.x + bounds.width).toBeLessThanOrEqual(width)
+          expect(bounds.height).toBeGreaterThanOrEqual(44)
+        }
+        await ideas.first().focus()
+        await expectInteractionFill(ideas.first())
       })
     })
   }

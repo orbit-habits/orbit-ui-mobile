@@ -14,7 +14,7 @@ import { daySummaryCardSchema } from '@orbit/shared/types/chat'
 import { DaySummaryCard } from '@/components/chat/day-summary-card'
 import { OperationOutcomes } from '@/components/chat/operation-outcomes'
 import { PendingOperationCard } from '@/components/chat/pending-operation-card'
-import { BlockFrame } from '@/components/ui/block-frame'
+import { BlockFrame } from '@/components/chat/block-frame'
 import { loadAppFonts } from '@/__tests__/support/app-fonts'
 import { closeChrome, registerChromeLaunchHook, type Browser, type BrowserLaunch } from '@/__tests__/support/chromium'
 import { readControlHitArea } from '@/test-support/control-hit-area'
@@ -50,7 +50,9 @@ describe('Block action row geometry in Chromium', () => {
   registerChromeLaunchHook(beforeAll, async launch => { browserLaunch = launch; browser = await launch })
   beforeAll(async () => {
     const source = resolve(process.cwd(), 'app/globals.css')
+    const chat = resolve(process.cwd(), 'components/chat/chat.css')
     stylesheet = (await postcss([tailwind()]).process(readFileSync(source, 'utf8'), { from: source })).css
+      + (await postcss([tailwind()]).process(readFileSync(chat, 'utf8'), { from: chat })).css
   })
   afterEach(cleanup)
   afterAll(async () => { await closeChrome(browserLaunch) }, 30_000)
@@ -71,7 +73,7 @@ describe('Block action row geometry in Chromium', () => {
       const rows = await page.locator('[data-action-row]').evaluateAll(footers => footers.map(footer => {
         const frame = footer.closest('section')!
         const frameStyle = getComputedStyle(frame)
-        const contentEnd = frame.getBoundingClientRect().right - parseFloat(frameStyle.paddingRight) - parseFloat(frameStyle.borderRightWidth)
+        const contentStart = frame.getBoundingClientRect().left + parseFloat(frameStyle.paddingLeft) + parseFloat(frameStyle.borderLeftWidth)
         const pills = [...footer.querySelectorAll<HTMLButtonElement>('.orbit-pill-action')].map(pill => {
           const bounds = pill.getBoundingClientRect()
           const style = getComputedStyle(pill)
@@ -79,7 +81,7 @@ describe('Block action row geometry in Chromium', () => {
           const intrinsicWidth = !pill.textContent.trim() ? 44 : Math.max(parseFloat(style.minWidth) || 0, children.reduce((sum, child) => sum + child, 0) + Math.max(0, children.length - 1) * parseFloat(style.columnGap) + parseFloat(style.paddingLeft) + parseFloat(style.paddingRight))
           return { width: bounds.width, intrinsicWidth, top: bounds.top, height: bounds.height, left: bounds.left, right: bounds.right, variant: pill.dataset.variant }
         })
-        return { contentEnd, pills }
+        return { contentStart, pills }
       }))
       expect(rows.map(row => row.pills.length)).toEqual([1, 0, 2])
       for (const control of await page.locator('[data-action-row] .orbit-pill-action').all()) {
@@ -94,18 +96,18 @@ describe('Block action row geometry in Chromium', () => {
           expect(Math.abs(pill.width - pill.intrinsicWidth)).toBeLessThanOrEqual(1)
           expect(pill.height).toBe(44)
         }
-        expect(Math.abs(row.pills.at(-1)!.right - row.contentEnd)).toBeLessThanOrEqual(0.5)
+        expect(Math.abs(row.pills[0]!.left - row.contentStart), 'the ways start at the left edge of the block').toBeLessThanOrEqual(0.5)
       }
-      const [reject, approve] = rows[2]!.pills
-      expect(reject!.variant).toBe('ghost')
+      const [approve, reject] = rows[2]!.pills
+      expect(reject!.variant, 'the plain word goes last').toBe('ghost')
       expect(approve!.variant).not.toBe('ghost')
       expect(Math.abs(reject!.top - approve!.top)).toBeLessThanOrEqual(0.5)
-      expect(approve!.left - reject!.right).toBeCloseTo(12, 1)
+      expect(reject!.left - approve!.right, 'the 24 gap of the ways row, less the 2 of the small hit layer').toBeCloseTo(22, 1)
       expect(approve!.height).toBe(reject!.height)
     } finally { await page.close() }
   })
 
-  it.each(cases)('keeps fitting acting rows on one line and wraps overflowing settled rows at $width in $locale', async ({ width, locale }) => {
+  it.each(cases)('keeps acting rows on one line with their end at the right, and wraps a long label inside its column at $width in $locale', async ({ width, locale }) => {
     const messages = locale === 'en' ? en : pt
     const shortItems = [{ id: 'due', label: messages.chat.daySummary.overdue, control: <span>3</span> }]
     const settledItems = [
@@ -115,7 +117,7 @@ describe('Block action row geometry in Chromium', () => {
     const { container } = render(<NextIntlClientProvider locale={locale} messages={messages} timeZone="UTC">
       <div style={{ width: Math.min(width, 600), padding: 16 }}>
         <BlockFrame state="acting" title={messages.chat.daySummary.title} items={shortItems} />
-        <BlockFrame state="acting" title={messages.chat.daySummary.title} items={settledItems} stackSettledRows />
+        <BlockFrame state="acting" title={messages.chat.daySummary.title} items={settledItems} />
       </div>
     </NextIntlClientProvider>)
     const page = await browser.newPage({ viewport: { width, height: 915 } })
@@ -125,27 +127,30 @@ describe('Block action row geometry in Chromium', () => {
       const rows = await page.locator('[data-status="acting"]').evaluateAll(elements => elements.map(row => {
         const style = getComputedStyle(row)
         const bounds = row.getBoundingClientRect()
-        const words = row.firstElementChild!.getBoundingClientRect()
+        const words = row.firstElementChild!
         const trailing = row.lastElementChild!.getBoundingClientRect()
+        const wordsBox = words.getBoundingClientRect()
+        const line = parseFloat(getComputedStyle(words.firstElementChild!).lineHeight)
         return {
           wrap: style.flexWrap,
-          rowInner: bounds.width - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight),
           contentEnd: bounds.right - parseFloat(style.paddingRight),
-          wordsWidth: words.width,
-          wordsBottom: words.bottom,
-          wordsCenter: words.top + words.height / 2,
-          trailingTop: trailing.top,
+          wordsHeight: wordsBox.height,
+          line,
+          cut: words.scrollWidth > words.clientWidth,
+          wordsCenter: wordsBox.top + wordsBox.height / 2,
           trailingRight: trailing.right,
           trailingCenter: trailing.top + trailing.height / 2,
+          overlap: wordsBox.right > trailing.left + 0.5,
         }
       }))
-      expect(rows.map(row => row.wrap)).toEqual(['nowrap', 'wrap', 'wrap'])
-      expect(Math.abs(rows[0]!.wordsCenter - rows[0]!.trailingCenter)).toBeLessThanOrEqual(1)
-      expect(Math.abs(rows[1]!.wordsCenter - rows[1]!.trailingCenter)).toBeLessThanOrEqual(1)
-      expect(rows[1]!.trailingRight).toBeCloseTo(rows[1]!.contentEnd, 1)
-      expect(rows[2]!.wordsWidth).toBeCloseTo(rows[2]!.rowInner, 1)
-      expect(rows[2]!.trailingTop).toBeGreaterThanOrEqual(rows[2]!.wordsBottom)
-      expect(rows[2]!.trailingRight).toBeCloseTo(rows[2]!.contentEnd, 1)
+      expect(rows.map(row => row.wrap), 'a row never wraps its end below its words').toEqual(['nowrap', 'nowrap', 'nowrap'])
+      for (const row of rows) {
+        expect(Math.abs(row.wordsCenter - row.trailingCenter), `the words and the end share one centre line ${JSON.stringify(rows)}`).toBeLessThanOrEqual(1)
+        expect(row.trailingRight, 'the end stays at the right edge').toBeCloseTo(row.contentEnd, 1)
+        expect(row.cut, 'the words are never cut').toBe(false)
+        expect(row.overlap, 'the words never run under the end').toBe(false)
+      }
+      expect(rows[2]!.wordsHeight, 'a long label wraps between words inside its column').toBeGreaterThan(rows[2]!.line)
     } finally { await page.close() }
   })
 

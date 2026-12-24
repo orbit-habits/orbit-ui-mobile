@@ -25,31 +25,28 @@ for (const locale of ['pt-BR', 'en'] as const) {
         const items = populated ? [0, 1, 2].map((index) => createMockNotification({ id: `avisos-edge-${index}`, title: `Alert ${index}`, url: '/progress' })) : []
         await setLayoutFixtureSession(context, [{ path: API.notifications.list, body: notificationsResponseSchema.parse({ items, unreadCount: items.length }) }])
         await page.goto('/notifications')
+        const title = page.getByRole('heading', { level: 1 })
+        await expect(title).toBeVisible()
         const list = page.getByRole('list', { name: words.notifications.title })
-        await expect(list).toHaveAttribute('aria-busy', 'false')
-        await expect(list.getByRole('listitem')).toHaveCount(populated ? 3 : 1)
-        if (populated) await expect(list.getByRole('listitem').first()).toContainText(items[0]!.title)
-        else await expect(list).toContainText(words.notifications.empty)
-        const back = page.getByRole('button', { name: words.common.back, exact: true })
-        await expect(back).toBeVisible()
+        if (populated) {
+          await expect(list.getByRole('listitem')).toHaveCount(3)
+          await expect(list.getByRole('listitem').first()).toContainText(items[0]!.title)
+        } else {
+          await expect(page.getByText(words.notifications.empty, { exact: true })).toBeVisible()
+        }
         await page.evaluate(() => document.fonts.ready)
-        // WHY: #1570 measures child insets from the centred frame inside the usable scroller. https://github.com/thomasluizon/orbit-tickets/issues/1570
-        const frame = await list.evaluate((element) => {
-          const bounds = element.getBoundingClientRect()
+        const edge = await title.evaluate((element) => {
           const scroller = element.closest<HTMLElement>('[data-shell-scroller]')!
-          const left = scroller.getBoundingClientRect().left
-          return { left: bounds.left, before: bounds.left - left, after: left + scroller.clientWidth - bounds.right }
+          return { left: element.getBoundingClientRect().left, scrollerLeft: scroller.getBoundingClientRect().left, scrollerRight: scroller.getBoundingClientRect().left + scroller.clientWidth }
         })
-        expect(Math.abs(frame.before - frame.after)).toBeLessThanOrEqual(0.5)
-        const columnWidth = await back.evaluate((element) => element.closest('header')!.getBoundingClientRect().width)
-        const contentWidth = width < 1024 ? columnWidth - 32 : Math.min(columnWidth - 32, 560)
-        for (const row of [list.getByRole('listitem').first(), list.getByRole('listitem').last()]) {
-          const bounds = await row.evaluate((element) => {
-            const rectangle = element.getBoundingClientRect()
-            return { left: rectangle.left, width: rectangle.width }
-          })
-          expect(Math.abs(bounds.left - frame.left - 16)).toBeLessThanOrEqual(0.5)
-          expect(bounds.width).toBeCloseTo(contentWidth, 0)
+        const blocks = populated
+          ? [list.getByRole('listitem').first(), list.getByRole('listitem').last()]
+          : [page.getByText(words.notifications.empty, { exact: true })]
+        for (const block of blocks) {
+          const bounds = await block.evaluate((element) => { const rectangle = element.getBoundingClientRect(); return { left: rectangle.left, right: rectangle.right } })
+          expect(Math.abs(bounds.left - edge.left), 'the row and the large title start on one edge').toBeLessThanOrEqual(0.5)
+          expect(edge.scrollerRight - bounds.right, 'the block ends inside the page with a margin').toBeGreaterThanOrEqual(16 - 0.5)
+          expect(bounds.left - edge.scrollerLeft, 'the block starts inside the page with a margin').toBeGreaterThanOrEqual(16 - 0.5)
         }
       })
     }

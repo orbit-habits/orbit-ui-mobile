@@ -257,7 +257,7 @@ describe('ExpiryWarning', () => {
     expect(width - banner.right, 'the web notice sits max(12px, var(--safe-right)) from the right').toBe(Math.max(12, insets.right))
   })
 
-  it.each(['dark', 'light'] as const)('uses token interaction fills in %s', async (mode) => {
+  it.each(['dark', 'light'] as const)('keeps the ghost pill unfilled under press, and rings its focus, in %s', async (mode) => {
     mocks.theme.currentTheme = mode
     const instance = await renderExpiredWarning()
     const tokens = createTokensV2('orange', mode)
@@ -278,11 +278,8 @@ describe('ExpiryWarning', () => {
     })
     expect(Number(actionStyle(instance).height) + 2 * (recoveryAction.props.hitSlop as number | undefined ?? 0)).toBeGreaterThanOrEqual(TOUCH_TARGET_MIN)
     expect(Number(actionStyle(instance).width) + 2 * (recoveryAction.props.hitSlop as number | undefined ?? 0)).toBeGreaterThanOrEqual(TOUCH_TARGET_MIN)
-    expect(actionStyle(instance, true)).toMatchObject({ backgroundColor: tokens.bgHover })
-    await TestRenderer.act(() => { (action(instance, i18n.t('auth.refresh')).props.onHoverIn as () => void)() })
-    expect(actionStyle(instance)).toMatchObject({ backgroundColor: tokens.bgHover })
-    await TestRenderer.act(() => { (action(instance, i18n.t('auth.refresh')).props.onHoverOut as () => void)() })
-    expect(actionStyle(instance)).toMatchObject({ backgroundColor: 'transparent' })
+    expect(actionStyle(instance, true)).toMatchObject({ backgroundColor: 'transparent', transform: [{ scale: expect.any(Number) }] })
+    expect(action(instance, i18n.t('auth.refresh')).props.onHoverIn, 'a pill has no hover fill').toBeUndefined()
     await TestRenderer.act(() => { (action(instance, i18n.t('auth.refresh')).props.onFocus as () => void)() })
     expect(actionStyle(instance)).toMatchObject({ backgroundColor: 'transparent', outlineWidth: 2, outlineColor: tokens.fg1, outlineOffset: -2 })
     await TestRenderer.act(() => { (action(instance, i18n.t('auth.refresh')).props.onBlur as () => void)() })

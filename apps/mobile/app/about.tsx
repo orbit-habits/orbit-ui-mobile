@@ -1,193 +1,69 @@
-import { SPACING } from '@orbit/shared/theme'
-import { useContentFrameStyle } from '@/hooks/use-content-frame-style'
-import { useMemo, useState } from 'react'
-import { ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native'
+import { useState } from 'react'
+import { StyleSheet, View } from 'react-native'
 import { useRouter } from 'expo-router'
-import { SafeAreaView } from 'react-native-safe-area-context'
 import { useTranslation } from 'react-i18next'
 import { ABOUT_DESTINATIONS } from '@orbit/shared/utils'
 import { getAppVersion } from '@/lib/app-version'
 import { FeatureGuideDrawer } from '@/components/onboarding/feature-guide-drawer'
-import { AboutAccountFact } from '@/components/profile/about-account-fact'
-import { useShellPageEnd } from '@/components/shell/shell-scroller-clearance'
-import { PageHeader } from '@/components/ui/page-header'
+import { PageScreen } from '@/components/kit/screens'
+import { TopBar } from '@/components/kit/top-bar'
+import { BigTitle } from '@/components/kit/big-title'
+import { Lead } from '@/components/kit/words'
+import { SettingsGroup } from '@/components/ui/settings-group'
 import { ListRow } from '@/components/ui/list-row'
-import { OrbitMascot } from '@/components/ui/orbit-mascot'
-import { RowList } from '@/components/ui/row-list'
 import { useBackLabel } from '@/hooks/use-back-label'
 import { useGoBackOrFallback } from '@/hooks/use-go-back-or-fallback'
 import { useProfile } from '@/hooks/use-profile'
-import { createTokensV2 } from '@/lib/theme'
-import { useAppTheme } from '@/lib/use-app-theme'
 import { useAuthStore } from '@/stores/auth-store'
 
-interface AboutFactProps {
-  id: 'version' | 'account'
-  label: string
-  value: string
-  labelColor: string
-  valueColor?: string
-}
-
-function AboutFact({ id, label, value, labelColor, valueColor }: Readonly<AboutFactProps>) {
-  if (id === 'account') return <AboutAccountFact label={label} value={value} labelColor={labelColor} />
-  return (
-    <View testID={`about-fact-${id}`} style={styles.factRow}>
-      <Text testID={`about-fact-${id}-label`} style={[styles.factLabel, { color: labelColor }]}>
-        {label}
-      </Text>
-      <Text testID={`about-fact-${id}-value`} style={[styles.factValue, { color: valueColor }]}>
-        {value}
-      </Text>
-    </View>
-  )
-}
-
-function ProfileAccountFact({
-  label,
-  labelColor,
-}: Readonly<Pick<AboutFactProps, 'label' | 'labelColor'>>) {
+function AboutAccountRow() {
+  const { t } = useTranslation()
   const { profile } = useProfile()
-
-  return (
-    <AboutFact
-      id="account"
-      label={label}
-      labelColor={labelColor}
-      value={profile?.email ?? ''}
-    />
-  )
+  return profile?.email ? <ListRow readOnly textMode="personal" title={t('about.accountLabel')} description={profile.email} /> : null
 }
 
 export default function AboutScreen() {
-  const { width } = useWindowDimensions()
-  const contentFrameStyle = useContentFrameStyle(620)
   const { t } = useTranslation()
-  const pageEnd = useShellPageEnd()
   const router = useRouter()
   const goBackOrFallback = useGoBackOrFallback()
   const backLabel = useBackLabel('/profile')
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated)
-  const { currentScheme, currentTheme } = useAppTheme()
-  const tokens = useMemo(
-    () => createTokensV2(currentScheme, currentTheme),
-    [currentScheme, currentTheme],
-  )
   const [showGuide, setShowGuide] = useState(false)
   const appVersion = getAppVersion()
 
   return (
-    <SafeAreaView
-      style={[styles.safeArea, { backgroundColor: tokens.bg }]}
-      edges={pageEnd.safeAreaEdges}
-    >
-      <PageHeader
-        onBack={() => goBackOrFallback('/profile')}
-        title={t('about.title')}
-        backLabel={backLabel}
-      />
-      <ScrollView
-        style={styles.container}
-        contentContainerStyle={[styles.scrollContent, { paddingBottom: pageEnd.paddingBottom }]}
-        showsVerticalScrollIndicator={false}
+    showGuide ? <FeatureGuideDrawer open onClose={() => setShowGuide(false)} /> : (
+      <PageScreen
+        top={<TopBar onBack={() => goBackOrFallback('/profile')} backLabel={backLabel} />}
+        scene={{ act: 'perch', options: { target: 'title-line', x: 0.8, size: 1.3, dy: -0.06, looks: [['cell', 0.3, 0.5, 0]] } }}
+        talk
       >
-        <View testID="about-content" style={[contentFrameStyle, styles.content]}>
-          <View testID="about-identity" style={styles.identity}>
-            <OrbitMascot size={48} />
-            <Text accessibilityLanguage="en" style={[styles.appName, width >= 768 && styles.appNameWide, { color: tokens.fg1 }]}>
-              {t('common.appName')}
-            </Text>
-            <Text style={[styles.tagline, { color: tokens.fg2 }]}>
-              {t('about.tagline')}
-            </Text>
-          </View>
-
-          <View testID="about-destinations" style={styles.destinations}>
-            <RowList>
+        <View testID="about-content" style={styles.content}>
+          <View style={{ height: 80 }} />
+          <BigTitle max={64}>{t('common.appName')}</BigTitle>
+          <Lead>{t('about.tagline')}</Lead>
+          <View testID="about-destinations">
+            <SettingsGroup>
               {ABOUT_DESTINATIONS.map((destination) => (
                 <ListRow
                   key={destination.id}
                   accessibilityLabel={t(destination.titleKey)}
                   onClick={() => destination.route ? router.push(destination.route) : setShowGuide(true)}
                   title={t(destination.titleKey)}
-                  compact
-                  wrapTitle
+                  textMode="label"
+                  chevron={false}
                 />
               ))}
-            </RowList>
+              {appVersion ? <ListRow readOnly textMode="label" title={t('about.versionLabel')} value={appVersion} /> : null}
+              {isAuthenticated ? <AboutAccountRow /> : null}
+            </SettingsGroup>
           </View>
-
-          <View testID="about-facts" style={styles.facts}>
-            {appVersion ? (
-              <AboutFact
-                id="version"
-                label={t('about.versionLabel')}
-                labelColor={tokens.fg3}
-                value={appVersion}
-                valueColor={tokens.fg2}
-              />
-            ) : null}
-            {isAuthenticated ? (
-              <ProfileAccountFact
-                label={t('about.accountLabel')}
-                labelColor={tokens.fg3}
-              />
-            ) : null}
-          </View>
-
         </View>
-      </ScrollView>
-
-      <FeatureGuideDrawer open={showGuide} onClose={() => setShowGuide(false)} />
-    </SafeAreaView>
+      </PageScreen>
+    )
   )
 }
 
 const styles = StyleSheet.create({
-  safeArea: { flex: 1, minWidth: 0 },
-  container: { flex: 1, minWidth: 0 },
-  scrollContent: { minWidth: 0 },
-  content: { gap: 24, paddingTop: SPACING.s16 },
-  identity: { minWidth: 0, alignItems: 'flex-start', gap: 12 },
-  appName: {
-    fontFamily: 'SpaceGrotesk_600SemiBold',
-    fontSize: 28,
-    fontWeight: '600',
-    lineHeight: 32.2,
-    letterSpacing: -0.56,
-  },
-  appNameWide: { fontSize: 34, lineHeight: 38.08, letterSpacing: -0.68 },
-  tagline: {
-    maxWidth: '100%',
-    fontFamily: 'Geist_400Regular',
-    fontSize: 16,
-    lineHeight: 24.8,
-  },
-  destinations: { minWidth: 0 },
-  facts: { minWidth: 0, gap: 8 },
-  factRow: {
-    minWidth: 0,
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    columnGap: 12,
-    rowGap: 4,
-  },
-  factLabel: {
-    minWidth: 0,
-    flexGrow: 1,
-    flexShrink: 1,
-    flexBasis: 'auto',
-    fontFamily: 'Geist_400Regular',
-    fontSize: 14,
-    lineHeight: 21,
-  },
-  factValue: {
-    minWidth: 0,
-    maxWidth: '100%',
-    flexShrink: 1,
-    fontFamily: 'GeistMono_400Regular',
-    fontSize: 12,
-    lineHeight: 19.2,
-    fontVariant: ['tabular-nums'],
-  },
+  content: { gap: 16 },
 })

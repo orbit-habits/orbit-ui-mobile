@@ -6,7 +6,7 @@ import postcss from 'postcss'
 import tailwind from '@tailwindcss/postcss'
 import { NextIntlClientProvider } from 'next-intl'
 import en from '@orbit/shared/i18n/en.json'
-import { CalendarHeader } from '@/app/(app)/calendar/_components/calendar-shell'
+import { CalendarTurn } from '@/app/(app)/calendar/_components/calendar-shell'
 import { ListRow } from '@/components/ui/list-row'
 import { SettingsGroup } from '@/components/ui/settings-group'
 import { PillButton } from '@/components/ui/pill-button'
@@ -86,10 +86,10 @@ describe('press shape hover sampling in Chromium', () => {
     const page = await renderPill()
     await page.setViewportSize({ width, height: 915 })
     const markup = renderToStaticMarkup(<NextIntlClientProvider locale="en" messages={en} timeZone="UTC">
-      <CalendarHeader currentMonth={new Date(2026, 8, 1)} todayKey="2026-10-12"
+      <CalendarTurn currentMonth={new Date(2026, 8, 1)} todayKey="2026-10-12"
         previousMonthLabel="Previous month" nextMonthLabel="Next month"
         onPreviousMonth={vi.fn()} onNextMonth={vi.fn()} onCurrentMonth={vi.fn()} onSelectMonth={vi.fn()} />
-      <CalendarHeader currentMonth={new Date(2026, 8, 1)} todayKey="2026-10-12"
+      <CalendarTurn currentMonth={new Date(2026, 8, 1)} todayKey="2026-10-12"
         previousMonthLabel="Previous month" nextMonthLabel="Next month"
         onPreviousMonth={vi.fn()} onNextMonth={vi.fn()} onCurrentMonth={vi.fn()} onSelectMonth={vi.fn()}
         period={{ view: 'week', label: 'Week', previousLabel: 'Previous week', nextLabel: 'Next week', onPrevious: vi.fn(), onNext: vi.fn(), onCurrent: vi.fn() }} />

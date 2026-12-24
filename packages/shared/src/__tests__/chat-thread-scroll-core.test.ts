@@ -67,4 +67,24 @@ describe('chat thread scroll', () => {
     scroll.recordScroll(180, 1000)
     expect(scroll.isFollowing()).toBe(false)
   })
+
+  it('holds at the start of a new answer that is higher than the window, once, unless the person scrolled', () => {
+    const scroll = createChatThreadScroll()
+    expect(scroll.holdAtStart('a1', 300, 500)).toBe(false)
+    expect(scroll.isFollowing()).toBe(true)
+    expect(scroll.holdAtStart('a1', 700, 500)).toBe(true)
+    expect(scroll.isFollowing()).toBe(false)
+    expect(scroll.holdAtStart('a1', 900, 500)).toBe(false)
+    scroll.recordScroll(900, 900)
+    expect(scroll.isFollowing()).toBe(true)
+    expect(scroll.holdAtStart('a1', 1200, 500)).toBe(false)
+    expect(scroll.holdAtStart('a2', 1200, 500)).toBe(true)
+  })
+
+  it('does not hold when the person already scrolled up', () => {
+    const scroll = createChatThreadScroll()
+    scroll.recordScroll(800, 800)
+    scroll.recordScroll(300, 800)
+    expect(scroll.holdAtStart('a1', 900, 500)).toBe(false)
+  })
 })
