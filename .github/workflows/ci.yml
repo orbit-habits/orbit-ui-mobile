@@ -26,9 +26,10 @@ jobs:
         include:
           - { part: types, only: "types" }
           - { part: "lint, rules and shared", only: "lint,product rules,factory,tests packages/shared" }
-          - { part: web 1, only: "tests apps/web", shard: 1/3 }
-          - { part: web 2, only: "tests apps/web", shard: 2/3 }
-          - { part: web 3, only: "tests apps/web", shard: 3/3 }
+          - { part: web 1, only: "tests apps/web", shard: 1/4 }
+          - { part: web 2, only: "tests apps/web", shard: 2/4 }
+          - { part: web 3, only: "tests apps/web", shard: 3/4 }
+          - { part: web 4, only: "tests apps/web", shard: 4/4 }
           - { part: browser 1, only: "browser tests", shard: 1/5, chromium: true }
           - { part: browser 2, only: "browser tests", shard: 2/5, chromium: true }
           - { part: browser 3, only: "browser tests", shard: 3/5, chromium: true }
@@ -55,10 +56,44 @@ jobs:
       - env: { ONLY: "${{ matrix.only }}", SHARD: "${{ matrix.shard }}" }
         run: node factory/check.mjs --only "$ONLY" ${SHARD:+--shard "$SHARD"}
 
+  # The type check of the build is skipped: the part `types` of the check runs it on the same change.
+  web-build:
+    name: Web build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 22, package-manager-cache: false }
+      - uses: ./.github/actions/restore-npm-cache
+      - run: npm ci --prefer-offline --no-audit --fund=false
+      - uses: ./.github/actions/restore-next-cache
+      - env: { ORBIT_HERMETIC_BUILD: "1" }
+        run: node factory/app.mjs build
+      - run: tar -C apps/web --exclude='.next/cache' --exclude='.next/standalone' --zstd -cf "$RUNNER_TEMP/web-build.tar.zst" .next
+      - uses: actions/upload-artifact@v7
+        with:
+          name: web-build
+          path: ${{ runner.temp }}/web-build.tar.zst
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 1
+
+  # Each machine has its own API and database. It starts them while the web build runs, so it does not wait for that job with `needs`.
   flows:
-    name: Build and flows
+    name: Flows ${{ matrix.shard }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: read
+    strategy:
+      fail-fast: false
+      matrix: { shard: [1, 2, 3] }
+    env:
+      ORBIT_API: "${{ github.workspace }}/api"
+      # MSBuild reads this as a property. The analyzers check the code of the API in its own CI.
+      RunAnalyzers: "false"
     steps:
       - uses: actions/checkout@v7
       # A ticket that changes the API and the app uses one branch name in both repositories. Its flows need that API before it is on main.
@@ -76,40 +111,35 @@ jobs:
       - uses: ./.github/actions/restore-npm-cache
       - uses: actions/setup-dotnet@v6
         with: { dotnet-version: "10.0.x" }
-      # The build on main saves this cache, with the same path and the same folder of the checkout.
-      - uses: actions/cache/restore@v6
-        with:
-          path: apps/web/.next/cache/webpack
-          key: ${{ runner.os }}-next-hermetic-${{ hashFiles('package-lock.json') }}
-          restore-keys: ${{ runner.os }}-next-hermetic-
-      - name: Install, and build the API and the web app at the same time
-        env: { ORBIT_API: "${{ github.workspace }}/api" }
+      - name: Install, and build the API at the same time
         run: |
           dotnet build api/src/Orbit.Api --nologo -v q > api.log 2>&1 & api=$!
           docker pull -q postgres:17 & docker pull -q adobe/s3mock:latest &
           npm ci --prefer-offline --no-audit --fund=false
-          npx playwright install chromium & browser=$!
-          node factory/app.mjs build
-          wait $browser
           wait $api || { cat api.log; exit 1; }
-      - name: Start the app
-        env: { ORBIT_API: "${{ github.workspace }}/api", ORBIT_WEB: production }
+      - uses: ./.github/actions/install-playwright-chromium
+      - name: Start the API
+        run: node factory/app.mjs up api
+      - uses: ./.github/actions/wait-for-build
+        with: { job: Web build, artifact: web-build, directory: apps/web }
+      - name: Start the web app
+        env: { ORBIT_WEB: production }
         run: node factory/app.mjs up web
-      - name: Run every flow
-        env: { ORBIT_API: "${{ github.workspace }}/api" }
+      - name: Run the flows of this machine
+        env: { FLOW_SHARD: "${{ matrix.shard }}/3" }
         run: node factory/app.mjs flow web
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
-          name: flows
+          name: flows-${{ matrix.shard }}
           path: ~/Developer/orbit-factory/state
           retention-days: 3
 
   ci:
     name: CI
     if: always()
-    needs: [check, flows]
+    needs: [check, web-build, flows]
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
-      - run: test "${{ needs.check.result }} ${{ needs.flows.result }}" = "success success"
+      - run: test "${{ needs.check.result }} ${{ needs.web-build.result }} ${{ needs.flows.result }}" = "success success success"

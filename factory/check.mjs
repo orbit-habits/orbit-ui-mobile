@@ -62,7 +62,8 @@ export function commandsOf({ ui: uiPaths = [], api: apiPaths = [], landing: land
   const commands = []
   const bin = (name) => join(roots.ui, "node_modules", ".bin", name)
   const code = uiPaths.filter((path) => CODE.test(path))
-  if (code.length > 0) commands.push({ name: "types", cwd: roots.ui, program: bin("turbo"), args: ["run", "type-check"] })
+  // The web build of ci.yml skips its own type check, so this one also runs for a JSON file that the code imports, such as the texts.
+  if (uiPaths.some((path) => CODE.test(path) || path.endsWith(".json"))) commands.push({ name: "types", cwd: roots.ui, program: bin("turbo"), args: ["run", "type-check"] })
   for (const workspace of WORKSPACES) {
     const files = code.filter((path) => path.startsWith(`${workspace}/`)).map((path) => relative(workspace, path))
     if (files.length > 0) commands.push({ name: `lint ${workspace}`, cwd: join(roots.ui, workspace), program: bin("eslint"), args: ["--", ...files] })
