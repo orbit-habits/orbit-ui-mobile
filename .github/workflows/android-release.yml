@@ -473,6 +473,9 @@ jobs:
           test -n "$PLAY_TRACK"
           test -n "$PLAY_PACKAGE_NAME"
 
+      - name: Write the news of this version for Google Play
+        run: node tools/google-play-listing.mjs --news "$RUNNER_TEMP/play-news"
+
       # Uploads straight to the Play Developer API. eas-cli submit routed the AAB
       # through Expo's GCS bucket and sent the Play service account key to Expo's
       # backend to make this same androidpublisher call, which put a third party and
@@ -488,6 +491,7 @@ jobs:
           tracks: ${{ env.PLAY_TRACK }}
           status: ${{ inputs.release_status || 'completed' }}
           mappingFile: apps/mobile/android/app/build/outputs/mapping/release/mapping.txt
+          whatsNewDirectory: ${{ runner.temp }}/play-news
 
       - name: Record Android deployment
         shell: bash

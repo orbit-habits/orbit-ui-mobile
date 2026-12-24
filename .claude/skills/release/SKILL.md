@@ -28,14 +28,14 @@ The factory releases staging by itself once a day, after an agent used the whole
 - Android goes to the Google Play track `production`. The track `open` is from before the launch, and the workflow refuses it.
 - An iPhone version goes to App Store review with automatic release, so it reaches people when Apple approves it. A second version never goes while one waits for review: the workflow stops before the build.
 - A phone version goes only when the app changed.
-- Each iPhone release puts the texts, the news and the pictures of `apps/mobile/store` on its version before the review. Update the news in `en-US.json` and `pt-BR.json` before the release.
-- The page on Google Play changes only through the workflow `store-listing.yml`. Run it when the new version goes out.
+- Update the news (`whatsNew`) in `en-US.json` and `pt-BR.json` of `apps/mobile/store` before a release. Each phone release sends them to its store. The iPhone release also puts the other texts and the pictures on its version.
+- The texts and pictures of the page on Google Play change only through the workflow `store-listing.yml`. Run it when the new version goes out.
 - The phones wait while the ticket in `release.phonesWaitFor` of `factory/config.json` is open.
+
+When the AI changed and no evaluation passed on the commit, only the API waits. The web, the landing page and the phones that do not need it go out. Run the `ai-eval` skill on staging, then release again.
 
 ## Staging suspended
 
 Render suspends the free staging services when the free hours of the month end, and starts them again on the first day of the next month. The script then goes on by itself. The web takes the commit that both phones have on staging, and the run records the reason. The API waits.
-
-When the AI changed and no evaluation passed on the commit, only the API waits. The web, the landing page and the phones that do not need it go out. Run the `ai-eval` skill on staging, then release again.
 
 `reference.md` holds the facts of the stores, Render, Terraform and the secrets.
