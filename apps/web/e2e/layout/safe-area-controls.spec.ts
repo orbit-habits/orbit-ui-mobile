@@ -21,14 +21,17 @@ for (const screen of screens) {
         await page.evaluate(() => document.fonts.ready)
         const { top, bottom, left, right } = screen.insets
         const { width, height } = screen.viewport
-        for (const selector of ['header.k-top :is(a[href], button)', '[data-shell-tab-bar] :is(a[href], button)', '.k-plus']) {
-          // WHY: Orbit leaves the create button while the page settles, and its press area goes with it. One read takes only what the page shows at that moment. https://playwright.dev/docs/api/class-locator#locator-evaluate-all
-          let boxes: DOMRect[] = []
-          await expect.poll(async () => {
-            boxes = await page.locator(selector).evaluateAll((controls) =>
-              controls.filter((control) => control.checkVisibility()).map((control) => control.getBoundingClientRect().toJSON() as DOMRect))
-            return boxes.length
-          }, { message: selector }).toBeGreaterThan(0)
+        const selectors = ['header.k-top :is(a[href], button)', '[data-shell-tab-bar] :is(a[href], button)', '.k-plus']
+        // WHY: the page still settles here: the first screen gives way to the next with a new header, and Orbit's press area comes and goes with Orbit. locator.evaluateAll finds the controls in one call and measures them in a later one, so it can measure controls that already left the page. One page.evaluate finds and measures them all in one task, which is one frame of the page, and the poll takes the first frame that shows each group. https://playwright.dev/docs/api/class-page#page-evaluate
+        let looks: DOMRect[][] = []
+        await expect.poll(async () => {
+          looks = await page.evaluate((all) => all.map((selector) => [...document.querySelectorAll(selector)]
+            .filter((control) => control.checkVisibility())
+            .map((control) => control.getBoundingClientRect().toJSON() as DOMRect)), selectors)
+          return Object.fromEntries(selectors.map((selector, index) => [selector, looks[index]!.length > 0]))
+        }).toEqual(Object.fromEntries(selectors.map((selector) => [selector, true])))
+        for (const [index, selector] of selectors.entries()) {
+          const boxes = looks[index]!
           for (const box of boxes) {
             expect(box.left, `${selector} left`).toBeGreaterThanOrEqual(left)
             expect(box.right, `${selector} right`).toBeLessThanOrEqual(width - right)
