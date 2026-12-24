@@ -17,7 +17,7 @@ import { useOrbitLook } from '@/hooks/use-orbit-look'
 import { useViewportMatch } from '@/hooks/use-viewport-match'
 import { captureGuidedFlowEvent } from '@/lib/posthog'
 
-const COMPACT_HEADER_CONTROL = 40
+const COMPACT_HEADER_CONTROL = 44
 const subscribeNever = () => () => {}
 function useServerRender() { return useSyncExternalStore(subscribeNever, () => false, () => true) }
 const useStepChange = createUseStepChange({ useEffect, useRef })
@@ -36,22 +36,16 @@ function FlowHeader({ props, compact }: Readonly<{ props: FlowHeaderProps; compa
   return (
     <header className="flex min-h-14 w-full justify-center px-4">
       <div data-flow-column="" className="flex w-full max-w-[592px] items-center gap-2">
-        <span className="flex size-12 shrink-0 items-center justify-center lg:size-10">
+        <span className="flex size-12 shrink-0 items-center justify-center lg:size-11">
           {onBack ? <HeaderButton label={backLabel} onPress={onBack} compact={compact}><ArrowLeft aria-hidden="true" size={24} /></HeaderButton> : null}
         </span>
         <div className="min-w-0 flex-1"><PagerSegments count={total} index={position - 1} label={progressLabel} /></div>
-        <span className="flex size-12 shrink-0 items-center justify-center lg:size-10">
+        <span className="flex size-12 shrink-0 items-center justify-center lg:size-11">
           {onClose && closeLabel ? <HeaderButton label={closeLabel} onPress={onClose} compact={compact}><X aria-hidden="true" size={24} /></HeaderButton> : null}
         </span>
       </div>
     </header>
   )
-}
-
-/** The header of a flow before its first question mounts, so the first frame of a screen already has its close control. */
-export function QuestionFlowPlaceholder({ closeLabel, onClose }: Readonly<{ closeLabel: string; onClose: () => void }>) {
-  const wide = useViewportMatch('(min-width: 1024px)')
-  return <FlowHeader compact={wide} props={{ position: 0, total: 0, progressLabel: '', backLabel: '', closeLabel, onClose }} />
 }
 
 function FlowPrimaryAction({ primary, secondary }: Readonly<{ primary: NonNullable<QuestionFlowProps['primary']>; secondary: QuestionFlowProps['secondary'] }>) {

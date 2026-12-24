@@ -24,7 +24,7 @@ it.each([320, 412, 1352].flatMap(width => (['en', 'pt-BR'] as const).flatMap(loc
   await i18n.changeLanguage(locale)
   const card = makeOneSmallStepCard(locale)
   let tree!: Tree
-  await renderer.act(() => { tree = renderer.create(<View style={{ padding: 16 }}><OneSmallStepCard card={card} onSendMessage={vi.fn()} /></View>) as Tree })
+  await renderer.act(() => { tree = renderer.create(<View style={{ padding: 16 }}><OneSmallStepCard card={card} onSendMessage={vi.fn()} /></View>) })
   try {
     const layout = measureProfileRow(measurable(tree.toJSON()), Math.min(width, 740), fontScale)
     const frame = layout.boxes.find(box => box.testID === 'block-frame-resting')!
@@ -54,12 +54,12 @@ it.each([320, 412, 1352].flatMap(width => (['en', 'pt-BR'] as const).flatMap(loc
 it('renders the Android starting step with the shared h2 metrics', async () => {
   const card = makeOneSmallStepCard('en')
   let tree!: Tree
-  await renderer.act(() => { tree = renderer.create(<OneSmallStepCard card={card} />) as Tree })
+  await renderer.act(() => { tree = renderer.create(<OneSmallStepCard card={card} />) })
   try {
-    const text = tree.root.findAll(node => String(node.type) === 'Text' && node.props.children === card.suggestion.step)[0]!
+    const text = tree.root.findAll(node => String(node.type) === 'Text' && node.props.children === card.suggestion.step && (StyleSheet.flatten(node.props.style) as { opacity?: number }).opacity !== 0)[0]!
     expect(StyleSheet.flatten(text.props.style)).toMatchObject({
       fontSize: typeRoles.h2.size,
-      fontFamily: 'Geist_500Medium',
+      fontFamily: 'SpaceGrotesk_600SemiBold',
       lineHeight: typeRoles.h2.size * typeRoles.h2.lineHeight,
       letterSpacing: typeRoles.h2.size * typeRoles.h2.letterSpacingEm,
     })

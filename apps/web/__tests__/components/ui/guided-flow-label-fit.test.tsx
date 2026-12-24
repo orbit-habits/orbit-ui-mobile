@@ -3,7 +3,6 @@ import { cleanup, render } from '@testing-library/react'
 import { NextIntlClientProvider } from 'next-intl'
 import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
-import { Chip } from '@/components/ui/chip'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createMockProfile } from '@orbit/shared/__tests__/factories'
 import { profileKeys } from '@orbit/shared/query'
@@ -30,12 +29,12 @@ function steps(copy: Copy): Record<string, Step> {
   const onboarding = copy.onboarding.flow
   return {
     what: { question: flow.what.question, line: flow.what.lineEmpty },
-    when: { question: flow.when.question, line: flow.when.line, options: [flow.when.today, flow.when.tomorrow, flow.when.everyDay, flow.when.noDate] },
+    when: { question: flow.when.question, options: [flow.when.today, flow.when.tomorrow, flow.when.everyDay, flow.when.noDate] },
     time: { question: flow.time.question, line: flow.time.line, options: ['8:00', '14:00', '20:00', flow.time.none] },
     reminder: { question: flow.reminder.question.replace('{time}', '20:00'), line: flow.reminder.line, options: [flow.reminder.yes, flow.reminder.no] },
     confirm: { question: flow.confirm.question, line: flow.confirm.line },
     type: { question: flow.type.question, line: flow.type.line },
-    repeat: { question: flow.repeat.question, line: flow.repeat.line, options: [flow.repeat.everyN, flow.repeat.timesIn] },
+    repeat: { question: flow.repeat.question, options: [flow.repeat.everyN, flow.repeat.timesIn] },
     duration: { question: flow.duration.question, options: [flow.duration.none] },
     'reminder kind': { question: flow.reminderKind.question, options: [flow.reminderKind.scheduled, flow.reminderKind.repeat, flow.reminder.no] },
     more: { question: flow.more },
@@ -47,8 +46,8 @@ function steps(copy: Copy): Record<string, Step> {
     avoid: { question: flow.optional.avoid, options: [flow.optional.yes, flow.optional.no] },
     'slip alert': { question: flow.optional.slipAlert, options: [flow.optional.yes, flow.optional.no] },
     tags: { question: flow.optional.tags, line: flow.tags.lineIntro, options: [flow.tags.none] },
-    goals: { question: flow.optional.goals, line: flow.goals.line, options: [copy.habits.form.createGoal] },
-    'end date': { question: flow.optional.endDate, options: [flow.optional.none] },
+    goals: { question: flow.optional.goals, line: flow.goals.line, options: [] },
+    'end date': { question: flow.optional.endDate, options: [copy.habits.sentence.never] },
     parent: { question: flow.optional.parent },
     'goal title': { question: goal.form.title, line: goal.flow.what.line },
     'goal tracking': { question: goal.form.typeQuestion, line: goal.flow.track.line, options: [goal.form.typeStandard, goal.form.typeStreak] },
@@ -62,7 +61,6 @@ function steps(copy: Copy): Record<string, Step> {
     'templates empty': { question: flow.templates.question, line: flow.templates.lineEmpty },
     'goals empty': { question: flow.optional.goals, line: flow.goals.lineEmpty, options: [copy.habits.form.createGoal] },
     'goal amount': { question: goal.form.targetValueQuestion, line: goal.flow.amount.line },
-    'goal streak': { question: goal.form.targetValueQuestion, line: goal.flow.amount.streakLine },
     'code locked': { question: copy.auth.verificationCode, line: copy.auth.line.codeLocked.replace('{time}', '14:59') },
     'onboarding what': { question: onboarding.guided.what.question, line: flow.what.lineEmpty, options: [onboarding.what.starterLabels.water, onboarding.what.starterLabels.walk, onboarding.what.starterLabels.read, onboarding.what.starterLabels.tidy] },
     'onboarding intro talk': { question: onboarding.guided.intro.talk.title },
@@ -80,7 +78,6 @@ function steps(copy: Copy): Record<string, Step> {
     'onboarding remind failed': { question: onboarding.remind.failedTitle },
     'what understood': { question: flow.what.question, line: flow.what.lineUnderstood.replace('{parts}', 'every day at 8:00 AM') },
     'goal habits explainer': { question: goal.flow.habits.question, line: goal.form.habitsExplainer },
-    'goal habits empty': { question: goal.flow.habits.question, line: goal.form.habitsInvitation },
     'onboarding unit': { question: onboarding.when.frequencyUnitLabel, options: [onboarding.when.units.day, onboarding.when.units.week, onboarding.when.units.month, onboarding.when.units.year] },
     'onboarding mode': { question: onboarding.when.scheduleMode, options: [onboarding.guided.mode.fixed, onboarding.guided.mode.flexible, onboarding.guided.mode.interval, onboarding.guided.mode.oneTime] },
     'onboarding time': { question: onboarding.guided.time.question, line: onboarding.guided.time.line, options: ['8:00', '14:00', '20:00', onboarding.guided.time.none] },
@@ -193,13 +190,13 @@ describe('guided flow label fit in Chromium', () => {
     })
   }, 60_000)
 
-  it.each(FLOW_WIDTHS)('draws each Chip label as one whole app label that no box clips, at %s px', async (width) => {
+  it.each(FLOW_WIDTHS)('draws each pill label as one whole app label that no box clips, at %s px', async (width) => {
     stubViewportMedia(width)
     const labels = [...Object.values(en.chat.templates.categories), ...Object.values(ptBR.chat.templates.categories), ...Object.values(en.onboarding.flow.what.starters), ...Object.values(ptBR.onboarding.flow.what.starters)]
     const view = render(
       <div className="px-4" style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-        {labels.map((label) => <Chip key={label} whole onClick={() => {}}>{label}</Chip>)}
-        {labels.map((label) => <Chip key={`read-${label}`}>{label}</Chip>)}
+        {labels.map((label) => <PillButton key={label} variant="secondary" onClick={() => {}}>{label}</PillButton>)}
+        {labels.map((label) => <PillButton key={`read-${label}`} variant="ghost" onClick={() => {}}>{label}</PillButton>)}
       </div>,
     )
     const markup = view.container.innerHTML

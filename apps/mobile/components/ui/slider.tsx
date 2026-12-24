@@ -38,8 +38,8 @@ export function Slider({ label, value, valueText, min, max, step, disabled, onCh
       onStartShouldSetResponder={() => !disabled} onMoveShouldSetResponder={() => !disabled} onResponderGrant={(event) => { setDragging(true); touch(event) }} onResponderMove={touch}
       onResponderRelease={() => setDragging(false)} onResponderTerminate={() => setDragging(false)}
       style={{ minHeight: TOUCH_TARGET_MIN, justifyContent: 'center', paddingHorizontal: 24, borderRadius: radius.full, opacity: disabled ? 0.6 : 1, outlineWidth: focused && !disabled ? 2 : 0, outlineOffset: -2, outlineColor: tokens.primary, outlineStyle: 'solid' }}>
-      <View pointerEvents="none" style={{ height: 4, borderRadius: radius.full, backgroundColor: tokens.fg3 }}>
-        <Primitive.Range style={{ width: `${fraction * 100}%`, height: 4, borderRadius: radius.full, backgroundColor: tokens.primary }} />
+      <View pointerEvents="none" style={{ height: 4, borderRadius: radius.full, backgroundColor: tokens.bgElev2 }}>
+        <Primitive.Range style={{ width: `${fraction * 100}%`, height: 4, borderRadius: radius.full, backgroundColor: tokens.fg1 }} />
         <Primitive.Thumb style={{ position: 'absolute', left: `${fraction * 100}%`, width: 24, height: 24, top: '50%', transform: [{ translateX: -12 }, { translateY: -12 }] }}>
           <PressScale pressed={dragging} disabled={Boolean(disabled)} style={{ width: 24, height: 24, borderRadius: radius.full, backgroundColor: tokens.primary }}>{null}</PressScale>
         </Primitive.Thumb>

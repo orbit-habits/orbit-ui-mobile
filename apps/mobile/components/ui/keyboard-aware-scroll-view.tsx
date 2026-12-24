@@ -55,6 +55,7 @@ interface KeyboardAwareSheetScrollViewProps
   ref?: Ref<ScrollView>
   children: ReactNode
   keyboardVerticalOffset?: number
+  revealMargin?: number
 }
 
 interface KeyboardAwareFlatListProps<ItemT> extends FlatListProps<ItemT> {
@@ -377,6 +378,30 @@ export function KeyboardAwareScrollHost({ scrollRef, contentContainerStyle, chil
   )
 }
 
+const KeyboardAvoidedContext = createContext(false)
+
+/** True when a parent already keeps this part above the keyboard. */
+export function useKeyboardAvoided() {
+  return useContext(KeyboardAvoidedContext)
+}
+
+// WHY: the view of React Native learns the keyboard only from its events, so a page that opens while the keyboard is open got no room. https://github.com/facebook/react-native/blob/main/packages/react-native/Libraries/Components/Keyboard/KeyboardAvoidingView.js
+function useKeyboardOpenBefore() {
+  const { height } = useWindowDimensions()
+  const [before] = useState(() => {
+    const metrics = Keyboard.metrics()
+    return metrics ? Math.max(0, height - metrics.screenY) : 0
+  })
+  const [space, setSpace] = useState(before)
+  useEffect(() => {
+    if (before === 0) return
+    const clear = () => setSpace(0)
+    const watches = [Keyboard.addListener('keyboardDidShow', clear), Keyboard.addListener('keyboardDidHide', clear)]
+    return () => { for (const watch of watches) watch.remove() }
+  }, [before])
+  return { wasOpen: before > 0, space }
+}
+
 export function KeyboardAwareView({
   children,
   style,
@@ -384,13 +409,17 @@ export function KeyboardAwareView({
   behavior,
   avoidKeyboard = true,
 }: Readonly<KeyboardAwareViewProps>) {
+  const avoided = useKeyboardAvoided()
+  const { wasOpen, space } = useKeyboardOpenBefore()
   return (
     <KeyboardAvoidingView
       style={style}
       behavior={avoidKeyboard ? resolveKeyboardBehavior(behavior) : undefined}
       keyboardVerticalOffset={keyboardVerticalOffset}
     >
-      {children}
+      <KeyboardAvoidedContext.Provider value={avoided || avoidKeyboard}>
+        {wasOpen ? <View testID="keyboard-open-before" style={{ flex: 1, paddingBottom: avoidKeyboard ? space : 0 }}>{children}</View> : children}
+      </KeyboardAvoidedContext.Provider>
     </KeyboardAvoidingView>
   )
 }
@@ -472,6 +501,7 @@ export function KeyboardAwareSheetScrollView({
   children,
   ref,
   keyboardVerticalOffset = 0,
+  revealMargin = REVEAL_MARGIN,
   keyboardShouldPersistTaps = 'always',
   ...props
 }: Readonly<KeyboardAwareSheetScrollViewProps>) {
@@ -479,6 +509,7 @@ export function KeyboardAwareSheetScrollView({
   const keyboardAwareContext = useKeyboardAwareContextValue(
     scrollRef,
     keyboardVerticalOffset,
+    revealMargin,
   )
   const assignRef = useCallback((node: ScrollView | null) => {
     scrollRef.current = node

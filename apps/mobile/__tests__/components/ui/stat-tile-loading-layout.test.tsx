@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest'
 import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
 import { StatTile } from '@/components/ui/stat-tile'
-import { Skeleton } from '@/components/ui/skeleton'
+import { kitType } from '@/lib/theme'
 import { __setWindowDimensions } from '@/test-mocks/react-native'
 import { applyBorderWidths } from '@/__tests__/support/yoga-borders'
 
@@ -51,7 +51,7 @@ function buildLayout(host: ReactTestRendererJSON, fontScale: number, config: Ret
 }
 
 describe('StatTile loading layout (mobile)', () => {
-  it.each([1, 2])('keeps standalone loaded, loading, empty and skeleton tiles at the same content height at font scale %i', (fontScale) => {
+  it.each([1, 2])('keeps standalone loaded, loading and empty tiles at the same content height at font scale %i', (fontScale) => {
     for (const catalog of [en, ptBR]) {
       let tree!: RenderedTree
       TestRenderer.act(() => {
@@ -59,7 +59,6 @@ describe('StatTile loading layout (mobile)', () => {
           <View><StatTile value={21} label={catalog.progressScreen.streak.longest} /></View>
           <View><StatTile state="loading" loadingLabel={catalog.calendar.loading} label={catalog.progressScreen.streak.longest} /></View>
           <View><StatTile state="empty" emptyLabel={catalog.progressScreen.window.bestWeekdayEmpty} label={catalog.progressScreen.streak.longest} /></View>
-          <Skeleton variant="stat-tile" label={catalog.calendar.loading} />
         </View>)
       })
       const config = Yoga.Config.create()
@@ -73,14 +72,14 @@ describe('StatTile loading layout (mobile)', () => {
           const value = tile.getChild(0)
           const label = tile.getChild(1)
           const contentStart = tile.getComputedPadding(Yoga.EDGE_LEFT) + tile.getComputedBorder(Yoga.EDGE_LEFT)
-          expect(contentStart, 'the hairline takes no layout space, so the copy keeps the 16 dp record inset').toBe(16)
+          expect(contentStart, 'a tile is open paper: no padding and no line').toBe(0)
           expect(value.getComputedLeft()).toBeCloseTo(contentStart, 1)
           expect(label.getComputedLeft()).toBeCloseTo(contentStart, 1)
-          expect(label.getComputedTop() - value.getComputedTop() - value.getComputedHeight()).toBeCloseTo(8, 1)
-          expect(tile.getComputedHeight()).toBeCloseTo(32 + (22 * 1.4 + 20) * fontScale + 8, 1)
+          expect(label.getComputedTop() - value.getComputedTop() - value.getComputedHeight()).toBeCloseTo(0, 1)
+          expect(tile.getComputedHeight()).toBeCloseTo((kitType.fact.lineHeight + kitType.note.lineHeight) * fontScale, 1)
           heights.push(tile.getComputedHeight())
         }
-        expect(heights).toEqual(Array(4).fill(heights[0]))
+        expect(heights).toEqual(Array(3).fill(heights[0]))
       } finally {
         layout.freeRecursive()
         config.free()
@@ -114,18 +113,18 @@ describe('StatTile loading layout (mobile)', () => {
           const value = tile.getChild(0)
           const placeholder = value.getChild(1)
           const contentLeft = tile.getComputedPadding(Yoga.EDGE_LEFT) + tile.getComputedBorder(Yoga.EDGE_LEFT)
-          expect(contentLeft, 'the hairline takes no layout space, so the copy keeps the 16 dp record inset').toBe(16)
+          expect(contentLeft, 'a tile is open paper: no padding and no line').toBe(0)
           const contentRight = tile.getComputedWidth() - tile.getComputedPadding(Yoga.EDGE_RIGHT) - tile.getComputedBorder(Yoga.EDGE_RIGHT)
           const placeholderLeft = value.getComputedLeft() + placeholder.getComputedLeft()
           expect(placeholderLeft).toBeGreaterThanOrEqual(contentLeft - 0.5)
           expect(placeholderLeft + placeholder.getComputedWidth()).toBeLessThanOrEqual(contentRight + 0.5)
           expect(placeholder.getComputedWidth()).toBeGreaterThan(0)
           expect(placeholder.getComputedWidth()).toBeLessThanOrEqual(64)
-          expect(tile.getComputedHeight()).toBeCloseTo(32 + (22 * 1.4 + 20) * fontScale + 8, 1)
+          expect(tile.getComputedHeight()).toBeCloseTo((kitType.fact.lineHeight + kitType.note.lineHeight) * fontScale, 1)
           expect(value.getComputedLeft()).toBeCloseTo(contentLeft, 1)
           expect(tile.getChild(1).getComputedLeft()).toBeCloseTo(contentLeft, 1)
-          expect(tile.getChild(1).getComputedTop() - value.getComputedTop() - value.getComputedHeight()).toBeCloseTo(8, 0)
-          expect(value.getComputedHeight()).toBeCloseTo(22 * 1.4 * fontScale, 0)
+          expect(tile.getChild(1).getComputedTop() - value.getComputedTop() - value.getComputedHeight()).toBeCloseTo(0, 0)
+          expect(value.getComputedHeight()).toBeCloseTo(kitType.fact.lineHeight * fontScale, 0)
           expect(tiles[index]!.props.accessibilityRole).toBe('progressbar')
           expect(tiles[index]!.props.accessibilityLabel).toBe(catalog.calendar.loading)
           expect(tiles[index]!.findAll((child) => typeof child.type === 'string' && child.props.accessibilityElementsHidden === true && child.props.importantForAccessibility === 'no-hide-descendants' && child.props.testID !== 'skeleton-unit-fill')).toHaveLength(2)

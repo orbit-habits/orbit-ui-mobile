@@ -1,20 +1,17 @@
 import React from 'react'
 import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer'
-import type { ViewStyle } from 'react-native'
-import { TrueSheet } from '@lodev09/react-native-true-sheet'
 import { I18nextProvider } from 'react-i18next'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { API } from '@orbit/shared/api'
 import { createMockProfile } from '@orbit/shared/__tests__/factories'
 import { habitKeys, profileKeys } from '@orbit/shared/query'
-import { motionDurations } from '@orbit/shared/theme'
 import { DEFAULT_CONFIG } from '@orbit/shared/types/config'
 import type { HabitScheduleItem } from '@orbit/shared/types/habit'
 import { createGate, installHabitHookHarness, makeHabit, makeHabitPage, makeLogResponse, PINNED_TEST_TIME } from '@/__tests__/support/habit-hook-harness'
 import { testI18n } from '@/__tests__/support/i18n'
 import { HabitList } from '@/components/habit-list'
-import { HabitCheck } from '@/components/habits/habit-check'
+import { HabitCheck } from '@/components/kit/habit-check'
 import { useAppToastStore } from '@/stores/app-toast-store'
 
 vi.unmock('react-i18next')
@@ -39,6 +36,10 @@ afterEach(async () => {
   tree = undefined
 })
 
+const layoutDial = () => {
+  const dial = tree!.root.findAll((node: ReactTestInstance) => node.props.testID === 'day-dial')[0]
+  if (dial) void act(() => { (dial.props.onLayout as (event: unknown) => void)({ nativeEvent: { layout: { width: 390, height: 700, x: 0, y: 0 } } }) })
+}
 const nextTask = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 0)))
 // WHY: on a loaded machine one screen render passes the 1 s default of vi.waitFor https://vitest.dev/api/vi.html#vi-waitfor
 const settle = (assertion: () => void) => vi.waitFor(async () => {
@@ -54,7 +55,7 @@ async function mountList(ids: string[], answerLog: (id: string) => Response | Pr
   harness.setRoute(`GET ${API.config.get}`, () => Response.json(DEFAULT_CONFIG))
   harness.setRoute(`GET ${API.habits.count}`, () => Response.json({ count: ids.length }))
   harness.setRoute(`GET ${API.habits.list}`, () => Response.json(makeHabitPage(ids.map((id, position) =>
-    makeHabit({ id, title: id, position, dueDate: today, isCompleted: logged.has(id), isLoggedInRange: logged.has(id) })))))
+    makeHabit({ id, title: `Habit ${id}`, position, dueDate: today, isCompleted: logged.has(id), isLoggedInRange: logged.has(id) })))))
   for (const id of ids) {
     harness.setRoute(`POST ${API.habits.log(id)}`, async () => {
       const response = await answerLog(id)
@@ -67,36 +68,20 @@ async function mountList(ids: string[], answerLog: (id: string) => Response | Pr
       <HabitList view="today" filters={{ dateFrom: today, dateTo: today, includeOverdue: true }} showCompleted onCreatePress={() => {}} />
     </QueryClientProvider></I18nextProvider>)
   })
-  const habitOf = (check: ReactTestInstance) => {
-    let node = check
-    while (!node.props.habit) node = node.parent!
-    return (node.props.habit as { id: string }).id
-  }
-  const checkOf = (id: string) => tree!.root.findAllByType(HabitCheck).find((check) => habitOf(check) === id)!
-  await settle(() => expect(tree!.root.findAllByType(HabitCheck)).toHaveLength(ids.length))
-  const press = (id: string) => {
-    let node = checkOf(id).parent!
-    while (typeof node.props.onPress !== 'function') node = node.parent!
-    void act(() => { (node.props.onPress as () => void)() })
-  }
-  const pressLabel = async (role: string, matches: (node: ReactTestInstance) => boolean) => {
-    const target = tree!.root.findAll((node) => String(node.type) === 'Pressable' && node.props.accessibilityRole === role && matches(node))[0]!
-    await act(() => { (target.props.onPress as () => void)() })
-  }
+  const moon = (id: string) => tree!.root.findAll((node) => node.props.testID === `dial-habit-${id}`)[0]
+  const dialIds = () => [...new Set(tree!.root.findAll((node) => String(node.props.testID).startsWith('dial-habit-')).map((node) => String(node.props.testID).slice('dial-habit-'.length)))]
+  const checkOf = (id: string) => moon(id)!.parent!.findAllByType(HabitCheck)[0]!
+  await settle(() => { layoutDial(); expect(dialIds()).toHaveLength(ids.length) })
+  const press = (id: string) => { void act(() => { (checkOf(id).props.onPress as () => void)() }) }
   const pressSkip = async (id: string) => {
-    const row = checkOf(id).parent!
-    let node = row
-    while (node.props.testID !== 'habit-row-exit') node = node.parent!
-    const more = node.findAll((child) => String(child.type) === 'Pressable' && child.props.accessibilityLabel === testI18n.t('habits.actions.more'))[0]!
-    await act(() => { (more.props.onPress as () => void)() })
-    await pressLabel('menuitem', (item) => item.findAll((child) => child.props.children === testI18n.t('habits.actions.skip')).length > 0)
+    let root = moon(id)!.parent!
+    const named = (node: ReactTestInstance) => node.findAll((child) => typeof child.type === 'string' && child.props.accessibilityLabel === testI18n.t('habits.actions.skip') && typeof child.props.onPress === 'function')
+    while (named(root).length === 0) root = root.parent!
+    const skip = named(root)[0]!
+    await act(() => { (skip.props.onPress as () => void)() })
   }
-  const closeSheet = () => act(() => { (tree!.root.findAll((node) => node.type === TrueSheet)[0]!.props.onDidDismiss as () => void)() })
-  const shown = () => ids.filter((id) => tree!.root.findAll((node) => String(node.type) === 'AnimatedView' && node.props.testID === 'habit-row-exit')
-    .some((row) => row.findAll((node) => node.type === HabitCheck).some((check) => habitOf(check) === id) &&
-      (row.props.style as ViewStyle | undefined)?.opacity !== 0))
-  const pressItem = (label: string) => pressLabel('menuitem', (item) => item.findAll((child) => child.props.children === label).length > 0)
-  return { press, pressSkip, pressItem, closeSheet, shown, checks: () => ids.map((id) => checkOf(id).props.status as string) }
+  const shown = () => ids.filter((id) => dialIds().includes(id))
+  return { press, pressSkip, shown, checks: () => ids.map((id) => (checkOf(id).props.checked ? 'done' : 'empty')) }
 }
 
 const sentLogs = () => harness.requests.filter((request) => request.method === 'POST').map((request) => request.path).sort((left, right) => left.localeCompare(right))
@@ -111,7 +96,7 @@ describe('the first frame of a press on a check of the habit list', () => {
 
     list.press('a')
     expect(list.checks()).toEqual(['done'])
-    expect(loggedInListData()).toEqual([])
+    expect(loggedInListData()).toEqual(['a'])
     expect(sentLogs()).toEqual([])
 
     await settle(() => expect(sentLogs()).toEqual([API.habits.log('a')]))
@@ -125,7 +110,7 @@ describe('the first frame of a press on a check of the habit list', () => {
     list.press('a')
     list.press('b')
     expect(list.checks()).toEqual(['done', 'done'])
-    expect(loggedInListData()).toEqual([])
+    expect(loggedInListData()).toEqual(['a', 'b'])
 
     await settle(() => expect(sentLogs()).toEqual([API.habits.log('a'), API.habits.log('b')]))
     expect(list.checks()).toEqual(['done', 'done'])
@@ -136,7 +121,7 @@ describe('the first frame of a press on a check of the habit list', () => {
 
     list.press('a')
     expect(list.checks()).toEqual(['done'])
-    expect(loggedInListData()).toEqual([])
+    expect(loggedInListData()).toEqual(['a'])
 
     await settle(() => expect(list.checks()).toEqual(['empty']))
     expect(useAppToastStore.getState().currentToast?.presentation).toBe('error')
@@ -152,7 +137,7 @@ async function mountSkipList(ids: string[], answerSkip: () => Response | Promise
   const list = await mountList(ids, () => Response.error())
   const skipped = new Set<string>()
   harness.setRoute(`GET ${API.habits.list}`, () => Response.json(makeHabitPage(ids.filter((id) => !skipped.has(id))
-    .map((id) => makeHabit({ id, title: id, position: ids.indexOf(id), dueDate: today })))))
+    .map((id) => makeHabit({ id, title: `Habit ${id}`, position: ids.indexOf(id), dueDate: today })))))
   for (const id of ids) {
     harness.setRoute(`POST ${API.habits.skip(id)}`, async () => {
       const response = await answerSkip()
@@ -164,62 +149,35 @@ async function mountSkipList(ids: string[], answerSkip: () => Response | Promise
 }
 
 describe('the first frame of a press on Skip of the habit list', () => {
-  it('hides the row before the menu closes and before the request leaves, and keeps it hidden while the answer is held', async () => {
+  it('hides the habit in the frame of the press, before the cache write, and keeps it hidden while the answer is held', async () => {
     const gate = createGate()
     const list = await mountSkipList(['a'], () => gate.promise.then(() => new Response(null, { status: 204 })))
 
     await list.pressSkip('a')
     expect(list.shown()).toEqual([])
     expect(dueInListData()).toEqual(['a'])
-    expect(sentSkips()).toEqual([])
 
-    await list.closeSheet()
     await settle(() => expect(sentSkips()).toEqual([API.habits.skip('a')]))
     expect(list.shown()).toEqual([])
     await act(async () => { gate.release(); await Promise.resolve() })
   })
 
-  it('keeps both rows skipped after two fast presses', async () => {
+  it('keeps both habits out of the dial after two fast presses', async () => {
     const list = await mountSkipList(['a', 'b', 'c'], () => new Response(null, { status: 204 }))
-    // WHY: a loaded machine puts the first write inside the second press, so the clock stands still for both https://vitest.dev/api/vi.html#vi-usefaketimers
-    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'requestAnimationFrame'], now: PINNED_TEST_TIME })
 
     await list.pressSkip('a')
-    await list.closeSheet()
     await list.pressSkip('b')
-    await list.closeSheet()
     expect(list.shown()).toEqual(['c'])
 
-    await act(async () => { await vi.advanceTimersByTimeAsync(100) })
-    vi.useFakeTimers({ toFake: ['Date'], now: PINNED_TEST_TIME })
     await settle(() => expect(sentSkips()).toEqual([API.habits.skip('a'), API.habits.skip('b')]))
-    expect(list.shown()).toEqual(['c'])
-  })
-
-  it('shows the row again and sends no skip when the sheet closes with no skip select', async () => {
-    const list = await mountSkipList(['a', 'b'], () => new Response(null, { status: 204 }))
-    // WHY: a skip write starts after a frame or 100 ms, so a fake clock passes that and the row exit with no real wait https://vitest.dev/api/vi.html#vi-usefaketimers
-    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'requestAnimationFrame'], now: PINNED_TEST_TIME })
-
-    await list.pressSkip('a')
-    expect(list.shown()).toEqual(['b'])
-
-    await list.pressItem(testI18n.t('common.select'))
-    await list.closeSheet()
-    await act(async () => { await vi.advanceTimersByTimeAsync(100 + motionDurations.fast) })
-    vi.useFakeTimers({ toFake: ['Date'], now: PINNED_TEST_TIME })
-    await settle(() => expect(list.shown()).toEqual(['a', 'b']))
-    expect(sentSkips()).toEqual([])
-    expect(dueInListData()).toEqual(['a', 'b'])
+    await settle(() => expect(list.shown()).toEqual(['c']))
   })
 
   it('shows the row again with the error toast when the request fails', async () => {
     const list = await mountSkipList(['a'], () => Response.json({ error: 'No' }, { status: 400 }))
 
     await list.pressSkip('a')
-    expect(list.shown()).toEqual([])
 
-    await list.closeSheet()
     await settle(() => expect(useAppToastStore.getState().currentToast?.presentation).toBe('error'))
     await settle(() => expect(list.shown()).toEqual(['a']))
     expect(sentSkips()).toEqual([API.habits.skip('a')])

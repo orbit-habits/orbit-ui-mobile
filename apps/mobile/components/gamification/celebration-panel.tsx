@@ -1,74 +1,36 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import {
   // react-doctor-disable-next-line rn-prefer-reanimated -- WHY: the pinned Reanimated ABI cannot move until https://github.com/thomasluizon/orbit-ui-mobile/issues/243.
   Animated,
-  StyleSheet, Text, View, useWindowDimensions, findNodeHandle, type HostInstance,
+  Pressable,
+  StyleSheet, Text, View, findNodeHandle, type HostInstance,
 } from 'react-native'
 import { useTranslation } from 'react-i18next'
-import { motionDurations, motionEasings, SPACING, TOUCH_TARGET_MIN } from '@orbit/shared/theme'
+import { motionDurations, motionEasings, zLayers } from '@orbit/shared/theme'
 import { isStreakCelebrationMilestone, type CelebrationQueueItem } from '@orbit/shared/stores'
-import { X } from '@/components/ui/icons'
 import { Button } from '@/components/ui/pill-button'
-import { OrbitHop } from '@/components/ui/orbit-hop'
-import { OrbitMascot } from '@/components/ui/orbit-mascot'
-import { createTokensV2 } from '@/lib/theme'
-import { insetHairlineRing } from '@/components/ui/inset-hairline-ring'
+import { celebrationMoment } from '@orbit/shared/utils/celebration-moment'
+import { MomentScreen } from '@/components/kit/screens'
+import { SceneLayerContext } from '@/components/scene'
+import { Share2 } from '@/components/ui/icons'
+import { ShareCardSheet } from '@/components/share/share-card-sheet'
 import { toAnimatedEasing, usePrefersReducedMotion } from '@/lib/motion'
 import { plural } from '@/lib/plural'
-import { useAppTheme } from '@/lib/use-app-theme'
 import { useShellFocusTarget } from '@/components/shell/shell-focus-target'
-import { useAccountGeneration } from '@/hooks/use-session-reset'
-import { useFlag } from '@/hooks/use-flag'
+import { useAccountGeneration, useAccountScopedState } from '@/hooks/use-session-reset'
 import { getAccountGeneration } from '@/lib/session-epoch'
 import { useUIStore } from '@/stores/ui-store'
-import { DailyStreakMoment } from './daily-streak-moment'
 import { useCelebrationPresentation } from './use-celebration-presentation'
 
-function getCelebrationCopy(
-  active: NonNullable<ReturnType<typeof useUIStore.getState>['activeCelebration']>,
-): {
-  eyebrowKey: string
-  lineKey: string
-  values: Record<string, string | number>
-  pluralCount?: number
-} {
-  switch (active.kind) {
-    case 'daily-streak':
-    case 'streak':
-      return {
-        eyebrowKey: 'celebration.streak.eyebrow',
-        lineKey: 'celebration.streak.line',
-        values: { count: active.payload.streak },
-      }
-    case 'goal-completed': {
-      const unit = active.payload.unit.trim()
-      return {
-        eyebrowKey: 'celebration.goal.eyebrow',
-        lineKey: unit
-          ? 'celebration.goal.line'
-          : 'celebration.goal.lineWithoutUnit',
-        values: unit
-          ? { name: active.payload.name, count: active.payload.count, unit }
-          : { name: active.payload.name, count: active.payload.count },
-      }
-    }
-    case 'level-up':
-      return {
-        eyebrowKey: 'celebration.level.eyebrow',
-        lineKey: 'celebration.level.line',
-        values: { level: active.payload.level },
-      }
-    case 'all-done':
-      return {
-        eyebrowKey: 'celebration.day.eyebrow',
-        lineKey: 'celebration.day.line',
-        values: { count: active.payload.count },
-        pluralCount: active.payload.count,
-      }
-  }
+export function CelebrationPanel() {
+  const [sharing, setSharing] = useAccountScopedState(false)
+  return <>
+    <ActiveCelebration onShare={() => setSharing(true)} />
+    {sharing ? <ShareCardSheet onClose={() => setSharing(false)} /> : null}
+  </>
 }
 
-export function CelebrationPanel() {
+function ActiveCelebration({ onShare }: Readonly<{ onShare: () => void }>) {
   const active = useUIStore((state) => state.activeCelebration)
   const generation = useAccountGeneration()
   const [observed, setObserved] = useState({ id: active?.id, generation })
@@ -100,36 +62,35 @@ export function CelebrationPanel() {
   }, [active?.id, focusHost, generation, observed.generation])
   if (!active || observed.generation !== generation) return null
   if (active.kind === 'streak' && !isStreakCelebrationMilestone(active.payload.streak)) return null
-  return <CelebrationItem key={active.id} active={active} reduced={reduced} closeRef={closeRef} complete={complete}
+  return <CelebrationItem key={active.id} active={active} reduced={reduced} closeRef={closeRef} complete={complete} onShare={onShare}
     onFocus={(value) => { focused.current = value }} beforeDismiss={() => { pendingFocus.current = focused.current }} />
 }
 
-function CelebrationItem({ active, reduced, closeRef, complete, beforeDismiss, onFocus }: {
+function CelebrationItem({ active, reduced, closeRef, complete, beforeDismiss, onFocus, onShare }: {
   active: CelebrationQueueItem
   reduced: boolean
   closeRef: React.RefObject<View | null>
   complete: () => void
   beforeDismiss: () => void
   onFocus: (focused: boolean) => void
+  onShare: () => void
 }) {
   const { t } = useTranslation()
-  const { currentScheme, currentTheme } = useAppTheme()
-  const tokens = createTokensV2(currentScheme, currentTheme)
-  const { width, fontScale } = useWindowDimensions()
-  const guided = useFlag('orbit_guided_flows')
+  const overlayId = useId()
+  useEffect(() => {
+    useUIStore.getState().registerOpenOverlay(overlayId)
+    return () => useUIStore.getState().unregisterOpenOverlay(overlayId)
+  }, [overlayId])
   const daily = active.kind === 'daily-streak'
-  const { eyebrowKey, lineKey, values, pluralCount } = getCelebrationCopy(active)
-  const translatedLine = t(lineKey, values)
-  const line = pluralCount === undefined ? translatedLine : plural(translatedLine, pluralCount)
-  const label = daily ? plural(t('streakDisplay.badge.tooltip', { count: active.payload.streak }), active.payload.streak) : line
+  const moment = celebrationMoment(active, t)
+  const label = daily ? plural(t('streakDisplay.badge.tooltip', { count: active.payload.streak }), active.payload.streak) : moment.line
   const [announcement, setAnnouncement] = useState('')
   const announced = useRef(false)
   const { presentation, snapshot } = useCelebrationPresentation(active.id, daily, reduced, complete)
   const { phase, revision, hidden } = snapshot
   const exiting = phase === 'manual-exit' || phase === 'automatic-exit'
-  const entering = phase === 'enter' && !reduced && !hidden
-  const [y] = useState(() => new Animated.Value(0))
-  const [opacity] = useState(() => new Animated.Value(1))
+  const [y] = useState(() => new Animated.Value(0, { useNativeDriver: true }))
+  const [opacity] = useState(() => new Animated.Value(1, { useNativeDriver: true }))
   useEffect(() => {
     if (announced.current) return
     const timeout = setTimeout(() => { announced.current = true; setAnnouncement(label) }, 0)
@@ -156,35 +117,27 @@ function CelebrationItem({ active, reduced, closeRef, complete, beforeDismiss, o
     <Animated.View testID={daily ? 'daily-streak-moment' : 'celebration-panel'} data-phase={phase}
       data-motion={reduced ? 'static' : 'animated'}
       onPointerEnter={(event) => { if (event.nativeEvent.pointerType === 'mouse') presentation.pause('hover', true) }} onPointerLeave={() => presentation.pause('hover', false)}
-      style={[styles.panel, daily ? styles.daily : undefined, { backgroundColor: tokens.bgElev, outlineColor: tokens.hairline,
-        opacity, transform: [{ translateY: y }] }]}>
+      style={[styles.panel, { opacity, transform: [{ translateY: y }] }]}>
+      <Pressable accessibilityElementsHidden importantForAccessibility="no-hide-descendants" onPress={dismiss} style={StyleSheet.absoluteFill} />
       <Text testID={daily ? 'daily-streak-announcement' : 'celebration-announcement'} accessibilityLiveRegion="polite"
         style={styles.announcement}>{announcement}</Text>
-      <View style={styles.mark} importantForAccessibility="no-hide-descendants">{guided ? <OrbitHop testID="celebration-mark-hop" active={!daily && !reduced}><OrbitMascot size={48} state="feliz" still /></OrbitHop> : <OrbitMascot size={48} state="feliz" still />}</View>
-      <View style={[styles.copy, { minWidth: Math.min(width - 80, 112 * fontScale) }]} accessible accessibilityLabel={label}>
-        {daily ? <DailyStreakMoment streak={active.payload.streak} entering={entering} /> : (
-          <View importantForAccessibility="no-hide-descendants">
-            <Text style={[styles.eyebrow, { color: tokens.fg3 }]}>{t(eyebrowKey)}</Text>
-            <Text style={[styles.line, { color: tokens.fg1 }]}>{line}</Text>
-          </View>
-        )}
-      </View>
-      <Button buttonRef={closeRef} variant="ghost" quiet iconOnly minimumHeight={TOUCH_TARGET_MIN}
-        label={t('celebration.close')} disabled={phase === 'manual-exit'} onClick={dismiss}
-        onFocus={() => { onFocus(true); presentation.pause('focus', true) }}
-        onBlur={() => { onFocus(false); presentation.pause('focus', false) }}>
-        <X aria-hidden size={20} color={tokens.fg2} />
-      </Button>
+      <SceneLayerContext.Provider value="over"><MomentScreen
+        paper="moment"
+        figure={moment.figure ?? undefined}
+        figureHidden
+        title={moment.title}
+        max={46}
+        line={moment.line}
+        scene={{ act: moment.scene.act, options: moment.scene.options }}
+        ways={<>{moment.shares ? <Button leadingIcon={<Share2 size={20} strokeWidth={2} />} onClick={() => { onShare(); dismiss() }}>{t('milestoneShare.share')}</Button> : null}<Button buttonRef={closeRef} variant={moment.shares ? 'ghost' : 'primary'} accessibleName={t('celebration.close')} disabled={phase === 'manual-exit'} onClick={dismiss}
+          onFocus={() => { onFocus(true); presentation.pause('focus', true) }}
+          onBlur={() => { onFocus(false); presentation.pause('focus', false) }}>{t('celebration.close')}</Button></>}
+      /></SceneLayerContext.Provider>
     </Animated.View>
   )
 }
 
 const styles = StyleSheet.create({
-  panel: { alignItems: 'center', borderRadius: 20, ...insetHairlineRing, flexDirection: 'row', flexWrap: 'wrap', gap: 16, padding: SPACING.s24 },
-  daily: { gap: 12, padding: SPACING.s16 },
-  mark: { height: 48, width: 48, alignItems: 'center', justifyContent: 'center' },
-  copy: { flex: 1, minWidth: 0, gap: 4 },
-  eyebrow: { fontFamily: 'GeistMono_500Medium', fontSize: 12, letterSpacing: 0.72, textTransform: 'uppercase' },
-  line: { fontFamily: 'Geist_400Regular', fontSize: 17, lineHeight: 24.65 },
+  panel: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: zLayers.celebration },
   announcement: { position: 'absolute', width: 1, height: 1, overflow: 'hidden', fontFamily: 'Geist_400Regular', fontSize: 14 },
 })

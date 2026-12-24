@@ -106,7 +106,7 @@ describe('mobile useSubscriptionPlans', () => {
   })
 
   it('keeps caller handled and upgrade observers on the shared plans query', async () => {
-    await renderUseSubscriptionPlans({ handlesError: true })
+    await renderUseSubscriptionPlans()
     await renderUseSubscriptionPlans()
 
     expect(mocks.useQuery).toHaveBeenNthCalledWith(

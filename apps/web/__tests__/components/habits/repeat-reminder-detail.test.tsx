@@ -48,15 +48,14 @@ it('uses a visible small ghost Cancel before Save', () => {
   expect(cancel).toHaveAttribute('data-variant', 'ghost')
   expect(cancel).toHaveAttribute('data-size', 'sm')
   const actions = screen.getByRole('button', { name: en.common.save }).parentElement!
-  expect(Array.from(actions.querySelectorAll('button')).map((button) => button.textContent)).toEqual([en.common.cancel, en.common.save])
+  expect(Array.from(actions.querySelectorAll('button')).map((button) => button.textContent)).toEqual([en.common.save, en.common.cancel])
 })
 
-it('offers the reminder time as a named clock icon action', () => {
+it('offers the reminder time as a named action', () => {
   render(<RepeatReminderDetail habit={habit} logs={[log]} />)
   fireEvent.click(screen.getByRole('button', { name: en.habits.changeTakenAt }))
   const useReminderTime = screen.getByRole('button', { name: en.habits.useReminderTime })
-  expect(useReminderTime).toHaveTextContent('')
-  expect(useReminderTime.querySelector('svg')).not.toBeNull()
+  expect(useReminderTime).toHaveTextContent(en.habits.useReminderTime)
 })
 
 it('asks when the dose was done as one question, and the quick option saves the reminder time in one press', async () => {

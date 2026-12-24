@@ -45,7 +45,7 @@ for (const locale of ['en', 'pt-BR'] as const) {
         )
         await page.goto('/progress/streak')
         const repairCard = page.locator('[data-streak-repair]')
-        await expect(repairCard.getByRole('button', { name: new RegExp(words.progressScreen.streak.repairAction.split('{')[0]!) })).toBeVisible()
+        await expect(repairCard.getByRole('button', { name: new RegExp(words.progressScreen.streak.repairFlow.repair.split('{')[0]!) })).toBeVisible()
         expect(await repairCard.evaluate((element) => ({
           followsSummary: element.previousElementSibling!.hasAttribute('data-progress-streak-summary'),
           gap: element.getBoundingClientRect().top - element.previousElementSibling!.getBoundingClientRect().bottom,
@@ -67,7 +67,7 @@ for (const locale of ['en', 'pt-BR'] as const) {
           }
         })).toEqual({ groupGaps: [16, 16, 16], tileGap: 16, summaryGap: 16 })
         await page.goto('/progress')
-        const windowSection = page.getByRole('region', { name: words.progressScreen.sections.windowQuestion })
+        const windowSection = page.getByRole('region', { name: words.progressScreen.sections.window })
         const tiles = windowSection.locator('[data-state="default"]')
         await expect(tiles).toHaveCount(3)
         expect(await tiles.evaluateAll((elements) => {
@@ -102,7 +102,7 @@ for (const locale of ['en', 'pt-BR'] as const) {
           (route) => route.fulfill({ json: response }),
         )
         await page.goto('/progress')
-        const windowSection = page.getByRole('region', { name: words.progressScreen.sections.windowQuestion })
+        const windowSection = page.getByRole('region', { name: words.progressScreen.sections.window })
         const values = windowSection.locator('[data-state="default"] > span[title]')
         await expect(values).toHaveText(['38%', '2', words.dates.daysAbbreviated.monday])
         const habitRow = windowSection.locator('[data-personal-text-action]').filter({ has: page.getByTestId('progress-top-habit') })

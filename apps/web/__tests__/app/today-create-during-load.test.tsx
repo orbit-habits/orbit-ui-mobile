@@ -6,7 +6,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { HabitCreateFrame } from '@/components/habits/habit-create-frame'
 import { buildHabitCreateHref } from '@orbit/shared/utils'
 import { setUIAccountScope, useUIStore } from '@/stores/ui-store'
-import { expectStackedSheetActions, sheetActionsUseActionPair, sheetSlotButtons } from '@/__tests__/support/sheet-slots'
 import { useVersionGateStore } from '@/stores/version-gate-store'
 import { useToday } from '@/app/(app)/today-provider'
 
@@ -206,9 +205,9 @@ describe('Today create during first load', () => {
     state.profile = { hasProAccess: true, hasCompletedOnboarding: true, hasCompletedTour: true, hasImportedCalendar: false }
     state.pathname = '/habits/new'
     const view = render(<QueryAppLayout>
-      <HabitCreateFrame presentation="screen" open title="Create habit" fromConversation={false}
-        actionRefreshKey="ready" leaving={false} onNavigate={() => {}} onReturn={() => {}}
-        onClose={() => {}} onAttemptDismiss={() => {}} actions={<button type="button">Save habit</button>}>
+      <HabitCreateFrame presentation="screen" title="Create habit"
+        leaving={false} onNavigate={() => {}} onReturn={() => {}}
+        onClose={() => {}} onAttemptDismiss={() => {}}>
         <input aria-label="Habit title" />
       </HabitCreateFrame>
     </QueryAppLayout>)
@@ -222,15 +221,18 @@ describe('Today create during first load', () => {
   it.each([
     ['calendar', { hasImportedCalendar: false }, ['onboarding.wizard.calendarButton', 'common.later']],
     ['Astra', { hasImportedCalendar: true, hasSeenImportPrompt: false }, ['onboarding.wizard.importButton', 'onboarding.wizard.importNotNow']],
-  ] as const)('pins the %s import actions in the sheet footer, never in the scrolling body', async (_prompt, flags, footer) => {
+  ] as const)('keeps the %s import actions in the ways of the moment, the yes first and the quiet no after it', async (_prompt, flags, footer) => {
     state.profile = { hasProAccess: true, hasCompletedOnboarding: true, ...flags }
     render(<QueryAppLayout><div>Today</div></QueryAppLayout>)
     await act(async () => {})
 
-    expect(sheetSlotButtons('sheet-actions')).toEqual(footer)
-    expectStackedSheetActions()
-    expect(sheetActionsUseActionPair()).toBe(true)
-    expect(sheetSlotButtons('sheet-body')).toEqual([])
+    const moment = document.querySelector<HTMLElement>('[data-prompt-moment]')!
+    const ways = moment.querySelector<HTMLElement>('[data-scene="ways"]')!
+    const named = (root: ParentNode) => [...root.querySelectorAll('button')].map((button) => button.getAttribute('aria-label') ?? button.textContent)
+    expect(named(ways)).toEqual(footer)
+    expect(ways.querySelectorAll('button')[0]).not.toHaveAttribute('data-variant', 'ghost')
+    expect(ways.querySelectorAll('button')[1]).toHaveAttribute('data-variant', 'ghost')
+    expect(named(moment).filter((name) => !(footer as readonly string[]).includes(name as string) && name !== 'common.close')).toEqual([])
   })
 
   it.each([

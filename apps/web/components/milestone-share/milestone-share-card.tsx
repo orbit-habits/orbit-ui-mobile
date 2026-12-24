@@ -119,7 +119,7 @@ export function MilestoneShareCard({
               <p style={{ fontSize: 14, fontWeight: 500, color: 'var(--fg-1)' }}>{t('shareCard.scanToJoin')}</p>
               <p
                 className="truncate"
-                style={{ fontFamily: 'var(--font-mono)', fontSize: 12, letterSpacing: '0.02em', color: 'var(--fg-3)' }}
+                style={{ fontFamily: 'var(--font-sans)', fontSize: 12, letterSpacing: '0.02em', color: 'var(--fg-3)' }}
               >
                 {shortLink}
               </p>

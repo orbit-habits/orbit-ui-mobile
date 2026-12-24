@@ -1,20 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import {
-  AUTH_BACKEND_ERROR_CODE_MAP,
-  AUTH_BACKEND_ERROR_MAP,
   createVerificationCodeDigits,
   deriveLoginEmailErrors,
   extractAuthBackendMessage,
-  fillVerificationCodeDigits,
   getAuthCallbackErrorKey,
-  getAuthLoginErrorKey,
-  getAuthLoginErrorKeyByCode,
   getPendingAuthProvider,
   isValidVerificationCode,
-  isVerificationCodeComplete,
   normalizeVerificationCodeInput,
   resolveAuthLoginErrorKey,
-  showsAuthCallbackLine,
   loginCodeLine,
   loginRefusalHint,
 } from '../utils/auth-login'
@@ -29,48 +22,9 @@ describe('auth login helpers', () => {
     expect(createVerificationCodeDigits()).toEqual(['', '', '', '', '', ''])
   })
 
-  it('fills digits and reports the next focus index', () => {
-    const { digits, nextFocusIndex } = fillVerificationCodeDigits(2, '7890', ['a', 'b', '', '', '', ''])
-
-    expect(digits).toEqual(['a', 'b', '7', '8', '9', '0'])
-    expect(nextFocusIndex).toBe(5)
-  })
-
-  it('detects complete verification codes', () => {
-    expect(isVerificationCodeComplete(['1', '2', '3', '4', '5', '6'])).toBe(true)
-    expect(isVerificationCodeComplete(['1', '2', '', '4', '5', '6'])).toBe(false)
+  it('detects valid verification codes', () => {
     expect(isValidVerificationCode('123456')).toBe(true)
     expect(isValidVerificationCode('12345')).toBe(false)
-  })
-
-  it('maps backend auth error strings to translation keys', () => {
-    expect(getAuthLoginErrorKey('Invalid verification code')).toBe(AUTH_BACKEND_ERROR_MAP['Invalid verification code'])
-    expect(getAuthLoginErrorKey('missing')).toBeUndefined()
-  })
-
-  it('maps stable backend error codes to translation keys', () => {
-    expect(getAuthLoginErrorKeyByCode('INVALID_VERIFICATION_CODE')).toBe('auth.errors.invalidCode')
-    expect(getAuthLoginErrorKeyByCode('CODE_EXPIRED')).toBe('auth.errors.codeExpired')
-    expect(getAuthLoginErrorKeyByCode('TOO_MANY_ATTEMPTS')).toBe('auth.errors.tooManyAttempts')
-    expect(getAuthLoginErrorKeyByCode('RATE_LIMITED')).toBe('auth.errors.sendFailed')
-    expect(getAuthLoginErrorKeyByCode('INVALID_EMAIL')).toBe('auth.errors.invalidEmail')
-    expect(getAuthLoginErrorKeyByCode('UNKNOWN_CODE')).toBeUndefined()
-    expect(getAuthLoginErrorKeyByCode('VALIDATION_VERIFICATION_CODE_FORMAT')).toBe('auth.errors.codeFormat')
-    expect(getAuthLoginErrorKeyByCode('DISPOSABLE_EMAIL')).toBe('auth.errors.disposableEmail')
-    expect(Object.keys(AUTH_BACKEND_ERROR_CODE_MAP)).toHaveLength(8)
-  })
-})
-
-describe('resolveAuthLoginErrorKey', () => {
-  it('prefers backend error code (from raw) over status and message', () => {
-    const mobileError = createApiClientError(
-      400,
-      { error: 'Some server text', errorCode: 'CODE_EXPIRED' },
-      'Request failed: 400',
-    )
-    expect(
-      resolveAuthLoginErrorKey({ status: 400, backendMessage: 'Some server text', raw: mobileError }),
-    ).toBe('auth.errors.codeExpired')
   })
 
   it('resolves the code from the web BFF {status, body} envelope', () => {
@@ -78,6 +32,19 @@ describe('resolveAuthLoginErrorKey', () => {
     expect(
       resolveAuthLoginErrorKey({ status: 400, backendMessage: 'Some server text', raw: webError }),
     ).toBe('auth.errors.tooManyAttempts')
+  })
+
+  it.each([
+    ['INVALID_VERIFICATION_CODE', 'auth.errors.invalidCode'],
+    ['CODE_EXPIRED', 'auth.errors.codeExpired'],
+    ['TOO_MANY_ATTEMPTS', 'auth.errors.tooManyAttempts'],
+    ['RATE_LIMITED', 'auth.errors.sendFailed'],
+    ['INVALID_EMAIL', 'auth.errors.invalidEmail'],
+    ['VALIDATION_VERIFICATION_CODE_FORMAT', 'auth.errors.codeFormat'],
+    ['DISPOSABLE_EMAIL', 'auth.errors.disposableEmail'],
+    ['UNKNOWN_CODE', 'auth.errors.invalidRequest'],
+  ])('maps the backend code %s to its text', (errorCode, key) => {
+    expect(resolveAuthLoginErrorKey({ status: 400, raw: { status: 400, body: { errorCode } } })).toBe(key)
   })
 
   it('falls back to backend message mapping when no code is present', () => {
@@ -227,13 +194,6 @@ describe('the provider callback on the sign-in surface', () => {
     expect(getPendingAuthProvider({ state: 'pending' })).toBe('google')
     expect(getPendingAuthProvider({ state: 'failed', provider: 'apple' })).toBeNull()
     expect(getPendingAuthProvider(undefined)).toBeNull()
-  })
-
-  it('shows the provider line after a failure and after a cancel only', () => {
-    expect(showsAuthCallbackLine({ state: 'failed' })).toBe(true)
-    expect(showsAuthCallbackLine({ state: 'cancelled' })).toBe(true)
-    expect(showsAuthCallbackLine({ state: 'pending' })).toBe(false)
-    expect(showsAuthCallbackLine(undefined)).toBe(false)
   })
 
   it('reads the error of the provider that failed', () => {

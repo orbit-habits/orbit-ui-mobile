@@ -53,14 +53,14 @@ describe('RescheduleSheet', () => {
     const footer = screen.getByTestId('sheet').querySelector('[data-slot="sheet-actions"]')!
     expect(footer.querySelectorAll('[data-slot="action-row"]')).toHaveLength(1)
     const actions = footer.querySelector('[data-slot="action-row"]')!
-    expect(Array.from(actions.querySelectorAll('button')).map((button) => button.getAttribute('aria-label') ?? button.textContent)).toEqual(['habits.reschedule.dismiss', primary])
+    expect(Array.from(actions.querySelectorAll('button')).map((button) => button.getAttribute('aria-label') ?? button.textContent)).toEqual([primary, 'habits.reschedule.dismiss'])
     if (state === 'error') {
       const action = screen.getByRole('button', { name: primary })
       expect(action).toHaveTextContent(primary)
       expect(action.querySelector('[data-asset="orbit-mascot"]')).toBeNull()
     }
     expect(Array.from(actions.querySelectorAll('button')).map((button) => button.getAttribute('data-size'))).toEqual(['sm', 'sm'])
-    expect(Array.from(actions.querySelectorAll('button')).map((button) => button.getAttribute('data-variant'))).toEqual(['ghost', 'primary'])
+    expect(Array.from(actions.querySelectorAll('button')).map((button) => button.getAttribute('data-variant'))).toEqual(['primary', 'ghost'])
   })
   it.each(['free', 'error', 'accept'] as const)('dismisses the %s footer without applying or navigating', (state) => {
     if (state === 'free') h.profile = { hasProAccess: false, language: 'en' }
@@ -118,7 +118,8 @@ describe('RescheduleSheet', () => {
     render(<RescheduleSheet open onOpenChange={vi.fn()} habit={overdueHabit} />)
     const schedule = screen.getByTestId('reschedule-proposed-schedule')
     expect(schedule).toHaveTextContent(/\d/)
-    expect(schedule.parentElement?.children).toHaveLength(1)
+    expect(schedule.parentElement?.children).toHaveLength(2)
+    expect(schedule.previousElementSibling).toHaveTextContent('habits.form.proposedByAstra')
     expect(screen.queryByText('habits.oneTimeTask')).not.toBeInTheDocument()
   })
 
@@ -171,7 +172,7 @@ describe('RescheduleSheet', () => {
     render(<RescheduleSheet open onOpenChange={vi.fn()} habit={overdueHabit} />)
     expect(screen.getByRole('dialog', { name: 'habits.reschedule.title' })).toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: 'habits.reschedule.title' })).not.toBeInTheDocument()
-    expect(screen.getByRole('group', { name: 'habits.form.proposedByAstra' })).toBeInTheDocument()
+    expect(screen.getByText('habits.form.proposedByAstra')).toBeInTheDocument()
     expect(screen.queryByText('habits.reschedule.proposedScheduleLabel')).not.toBeInTheDocument()
     expect(screen.getByTestId('reschedule-proposed-schedule')).toHaveTextContent(/^qui\., 20 de ago\. · 07:30:00$/)
     expect(screen.getByText('Orbit')).toHaveAttribute('translate', 'no')

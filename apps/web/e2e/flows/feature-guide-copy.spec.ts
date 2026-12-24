@@ -6,17 +6,17 @@ test('the feature guide gives each feature one sentence and names no fixed tool 
   await page.goto('/about')
   await expect(page.getByText('Import calendar?')).toHaveCount(0)
   await page.getByRole('button', { name: 'Orbit guide' }).click()
-  const dialog = page.getByRole('dialog')
-  await expect(dialog).toBeVisible()
+  const guide = page.locator('main, body').first()
 
-  await dialog.getByRole('tab', { name: 'Orbit', exact: true }).click()
-  await expect(dialog.getByText('Built-in tools', { exact: true })).toBeVisible()
-  await expect(dialog.getByText(/71/)).toHaveCount(0)
+  await page.getByRole('button', { name: 'Orbit', exact: true }).click()
+  await expect(guide.getByText('Built-in tools', { exact: true })).toBeVisible()
+  await expect(guide.getByText(/71/)).toHaveCount(0)
 
-  await dialog.getByRole('tab', { name: 'Connect' }).click()
-  await expect(dialog.getByText('Tools', { exact: true })).toBeVisible()
-  await expect(dialog.getByText(/93/)).toHaveCount(0)
-  await expect(dialog.getByText('Connect an MCP-compatible assistant to Orbit and use it where you already work.')).toBeVisible()
+  await page.getByRole('button', { name: 'Back' }).first().click()
+  await page.getByRole('button', { name: 'Connect', exact: true }).click()
+  await expect(guide.getByText('Tools', { exact: true })).toBeVisible()
+  await expect(guide.getByText(/93/)).toHaveCount(0)
+  await expect(guide.getByText('Connect an MCP-compatible assistant to Orbit and use it where you already work.')).toBeVisible()
 })
 
 test('the day label of the Progress bar chart shows the done and scheduled count with no percentage', async ({ page }) => {
@@ -29,9 +29,20 @@ test('the day label of the Progress bar chart shows the done and scheduled count
   expect((await page.request.post(`/api/habits/${id}/log`, { data: {} })).ok()).toBe(true)
   await page.goto('/progress')
 
-  const chart = page.getByTestId('bar-chart')
-  const readout = chart.locator('[data-slot="bar-chart-readout"]')
-  await chart.getByRole('radio').last().click()
-  await expect(readout).toHaveText(/ · \d+ of \d+$/)
+  const readout = page.locator('[data-reading]')
+  // WHY: the rays of the sun breathe all the time, so a click that waits for a still element never fires: a keyboard person presses Enter on the ray, and a tap lands at its centre. https://playwright.dev/docs/actionability#stable
+  const ray = page.locator('[data-scene="ray"]').last()
+  await ray.focus()
+  await page.keyboard.press('Enter')
+  await expect(readout).toHaveText(/: \d+ of \d+\.$/)
+  await expect(readout).not.toContainText('%')
+
+  const box = (await ray.boundingBox())!
+  await page.locator('[data-scene="ray"]').first().focus()
+  await page.keyboard.press('Enter')
+  const first = await readout.textContent()
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
+  await expect(readout).not.toHaveText(first ?? '')
+  await expect(readout).toHaveText(/: \d+ of \d+\.$/)
   await expect(readout).not.toContainText('%')
 })

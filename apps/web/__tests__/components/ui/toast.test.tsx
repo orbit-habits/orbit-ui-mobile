@@ -157,39 +157,19 @@ describe('Toast', () => {
     expect(onAction).toHaveBeenCalledTimes(2)
   })
 
-  it.each(['dark', 'light'] as const)('keeps the lost action readable at rest, hover, focus, and press in %s', (mode) => {
-    render(
-      <Toast kind="lost" message="Lost" detail="Try again" actionLabel="Retry" onAction={() => {}} />,
-    )
-    const action = screen.getByRole('button', { name: 'Retry' })
-    const variables = resolveWebThemeVariables('purple', mode)
-    const colorRole = (state: '' | 'hover:' | 'active:') => {
-      const match = action.className.match(new RegExp(`(?:^|\\s)${state}text-\\[var\\((--[\\w-]+)\\)\\]`))
-      return match?.[1] as `--${string}` | undefined
-    }
-
-    for (const state of ['', 'hover:', 'active:'] as const) {
-      const role = colorRole(state)
-      expect(role).toBeDefined()
-      expect(contrastOnSurface(variables[role!]!, [variables['--bg']!]))
-        .toBeGreaterThanOrEqual(4.5)
-    }
-    expect(action).toHaveClass('focus-visible:outline-[var(--fg-1)]')
-    expect(contrastOnSurface(variables['--fg-1']!, [variables['--bg']!]))
-      .toBeGreaterThanOrEqual(3)
-  })
-
-  it.each(['dark', 'light'] as const)('keeps the neutral action readable at rest, hover, and press in %s', (mode) => {
-    render(<Toast kind="neutral" message="Queued" actionLabel="Undo" onAction={() => {}} />)
-    const action = screen.getByRole('button', { name: 'Undo' })
-    const variables = resolveWebThemeVariables('purple', mode)
-    const roles = action.className.match(/(?:^|\s)(?:hover:|active:)?text-\[var\((--[\w-]+)\)\]/g) ?? []
-
-    expect(roles).toHaveLength(3)
-    for (const role of roles) {
-      const variable = role.match(/--[\w-]+/)![0] as `--${string}`
-      expect(contrastOnSurface(variables[variable]!, [variables['--bg']!, variables['--bg-elev']!]))
-        .toBeGreaterThanOrEqual(4.5)
+  it.each([
+    ['lost', <Toast key="lost" kind="lost" message="Lost" detail="Try again" actionLabel="Retry" onAction={() => {}} />, 'Retry'],
+    ['neutral', <Toast key="neutral" kind="neutral" message="Queued" actionLabel="Undo" onAction={() => {}} />, 'Undo'],
+  ] as const)('keeps the %s action on the ink of the flipped paper at rest, hover, focus and press, readable in dark and light', (_kind, toast, name) => {
+    render(toast)
+    const action = screen.getByRole('button', { name })
+    const surface = action.closest('[data-paper="flip"]')
+    expect(surface, 'the toast stands on the opposite paper').not.toBeNull()
+    expect(action.className, 'an action with an own color would leave the paper ink').not.toMatch(/(?:^|\s)(?:[\w-]+:)*text-\[var/)
+    expect(action.className).not.toMatch(/outline-none|focus-visible:outline-0/)
+    for (const mode of ['dark', 'light'] as const) {
+      const flipped = resolveWebThemeVariables('purple', mode === 'dark' ? 'light' : 'dark')
+      expect(contrastOnSurface(flipped['--fg-1']!, [flipped['--bg']!])).toBeGreaterThanOrEqual(4.5)
     }
   })
 
@@ -271,17 +251,19 @@ describe('Toast', () => {
     expect(region).toHaveTextContent('Fact')
   })
 
-  it('draws completion on status-done and never paints it with the accent', () => {
+  it('draws completion in the ink of the paper and never paints it with the accent', () => {
     const { container } = render(<Toast kind="done" message="Saved" onDone={() => {}} />)
     const mark = container.querySelector('[data-done-mark]') as HTMLElement
 
-    expect(mark.className).toContain('bg-[var(--status-done)]')
+    expect(mark.className).toContain('bg-[var(--fg-1)]')
+    expect(mark.className).toContain('text-[var(--bg)]')
     expect(mark.className).not.toContain('primary')
 
     for (const mode of ['dark', 'light'] as const) {
       const variables = resolveWebThemeVariables('purple', mode)
       expect(variables['--status-done']).toBe(variables['--fg-1'])
       expect(variables['--status-done']).not.toBe(variables['--primary'])
+      expect(contrastOnSurface(variables['--bg']!, [variables['--fg-1']!])).toBeGreaterThanOrEqual(4.5)
     }
   })
 })

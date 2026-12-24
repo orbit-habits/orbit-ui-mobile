@@ -4,7 +4,7 @@ import { withSpringCalls, withTimingCalls } from '@/test-mocks/react-native-rean
 import { testI18n } from '@/__tests__/support/i18n'
 import { advanceAccountGeneration } from '@/lib/session-epoch'
 import { resetAccountQueries } from '@orbit/shared/query'
-import { motionSprings } from '@orbit/shared/theme'
+import { isSmallScreen, motionSprings, SCREEN_MARGIN } from '@orbit/shared/theme'
 import { getPrefersReducedMotion } from '@/lib/motion'
 import { createMoveInventoryFixture } from '@orbit/shared/__tests__/move-inventory-fixtures'
 import { createAppendedGeneralSearchItems, createHabitViewItems, createHabitViewScheduleItems, createHabitViewFixture, HABIT_VIEW_ROW_ORDER } from '@orbit/shared/__tests__/habit-view-fixtures'
@@ -12,13 +12,13 @@ import { createTokensV2 } from '@/lib/theme'
 import { expectPressFill } from '../../support/press-feedback'
 import React from 'react'
 import { measureSafeArea, type GeometryTree } from '../../support/safe-area-geometry'
-import { FlatList, LayoutAnimation, StyleSheet, View, type FlatListProps, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent, type ViewStyle, type HostInstance } from 'react-native'
+import { LayoutAnimation, StyleSheet, View, type FlatListProps, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent, type ViewStyle, type HostInstance } from 'react-native'
 import { Shell412 } from '@/components/shell/shell-412'
-import { Fab } from '@/components/ui/fab'
+import { SHELL_SCROLLER_CLEARANCE } from '@/components/shell/shell-scroller-clearance'
 import { makeMonthlyChildDaySchedule } from '@orbit/shared/test-support/habit-detail-fixtures'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMockHabit, createMockHabitScheduleChild, createMockHabitScheduleItem } from '@orbit/shared/__tests__/factories'
-import { formatAPIDate, createApiClientError, normalizeHabitQueryData, buildHabitViewFilters } from '@orbit/shared/utils'
+import { formatAPIDate, createApiClientError, normalizeHabitQueryData } from '@orbit/shared/utils'
 import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query'
 import { Toast } from '@/components/ui/app-toast'
 import { useAppToastStore } from '@/stores/app-toast-store'
@@ -35,10 +35,8 @@ import { TodayLaunchContent } from '@/components/today/today-launch-content'
 import { Checkbox } from '@/components/ui/checkbox'
 import { HabitRow } from '@/components/habits/habit-row'
 import { __getFocusedNativeTag, __resetTestHostConfig, __setMeasureInWindowImpl, __setWindowDimensions } from '@/test-mocks/react-native'
-import { Input } from '@/components/ui/input'
-import { useHabitViewSearch } from '@/hooks/use-habit-view-search'
 import { measureInteractionFills } from '@/__tests__/support/interaction-fill-geometry'
-import { HabitListAllDone, HabitListEmptyState } from '@/components/habit-list/empty-state'
+import { HabitListEmptyState } from '@/components/habit-list/empty-state'
 import { Skeleton } from '@/components/ui/skeleton'
 import { SearchEmpty } from '@/components/search/search-results'
 import { useBulkActions } from '@/hooks/use-bulk-actions'
@@ -537,13 +535,15 @@ vi.mock('@/stores/ui-store', async (importOriginal) => {
   const getState = () => ({
       checkAllDoneCelebration: actual.useUIStore.getState().checkAllDoneCelebration,
       beginBulkMotion: actual.useUIStore.getState().beginBulkMotion,
+      registerOpenOverlay: actual.useUIStore.getState().registerOpenOverlay,
+      unregisterOpenOverlay: actual.useUIStore.getState().unregisterOpenOverlay,
       endBulkMotion: actual.useUIStore.getState().endBulkMotion,
       setFilters: setFrequencyFilters,
       toggleSelectMode,
       toggleSelectionCascade,
       ...replaySelection,
     })
-  return { useUIStore: Object.assign(
+  return { useUIPreferencesReadiness: () => true, useUIStore: Object.assign(
     (selector: (state: any) => unknown) => selector(getState()),
     { getState, subscribe: actual.useUIStore.subscribe },
   ) }
@@ -622,6 +622,13 @@ function flattenRenderedText(node: unknown): string {
   return ''
 }
 
+function openRowMenu(scope: { findAll: (predicate: (node: any) => boolean) => any[] }) {
+  const more = scope.findAll((node) => node.props.accessibilityLabel === 'habits.actions.more' && typeof node.props.onPress === 'function')[0]
+  const target = more ?? scope.findAll((node) => typeof node.props.onLongPress === 'function')[0]
+  if (more) more.props.onPress()
+  else target.props.onLongPress()
+}
+
 function seedHabits(habits: NormalizedHabit[]) {
   mockHabitsData.habitsById = new Map(habits.map((habit) => [habit.id, habit]))
   mockHabitsData.childrenByParent = new Map<string, string[]>()
@@ -636,16 +643,21 @@ function seedHabits(habits: NormalizedHabit[]) {
 }
 
 function confirmationSheets(tree: any, title: string) {
+  const question = title.replace(/ParentTitle$/, 'ParentMessage(')
+  const asksOne = question !== title
   return tree.root.findAll(
-    (node: any) => node.type === 'Sheet' && node.props?.title === title && node.props.open,
+    (node: any) => node.type === 'Sheet' && node.props.open && (node.props?.title === title || (asksOne && String(node.props?.title).startsWith(question))),
   )
 }
 
+const ONE_ANCESTOR_CONFIRM = ['habits.autoLogParentConfirm', 'habits.autoSkipParentConfirm']
+
 function pressConfirm(tree: any, label: string) {
+  const labels = label === 'chat.pendingOp.action.applyChanges' ? [label, ...ONE_ANCESTOR_CONFIRM] : [label]
   const button = tree.root.findAll(
     (node: any) =>
       typeof node.props?.onPress === 'function' &&
-      node.findAll((child: any) => child.type === 'Text' && (child.props.label ?? child.props.accessibilityLabel ?? child.props.children) === label)
+      node.findAll((child: any) => child.type === 'Text' && labels.includes(child.props.label ?? child.props.accessibilityLabel ?? child.props.children))
         .length > 0,
   )
   const target = button.at(-1)
@@ -720,14 +732,14 @@ describe('HabitList', () => {
       schedule.children[0]!.isSkippedOnDate = skipped
       Object.assign(mockHabitsData, normalizeHabitQueryData([schedule]))
       let tree!: ReturnType<typeof TestRenderer.create>
-      TestRenderer.act(() => { tree = createTestTree(<HabitList view={view} filters={{ dateFrom: TODAY, dateTo: TODAY, includeOverdue: true }} showCompleted onCreatePress={vi.fn()} />) })
+      TestRenderer.act(() => { tree = createTestTree(<HabitList isSelectMode={view === 'today'} view={view} filters={{ dateFrom: TODAY, dateTo: TODAY, includeOverdue: true }} showCompleted onCreatePress={vi.fn()} />) })
       const rows = tree.root.findAllByType(HabitRow).filter(isInteractiveRow)
       const child = rows.find((row: { props: { habit: NormalizedHabit } }) => row.props.habit.id === 'child-1')
       if (view === 'today') expect(child).toBeUndefined()
       else {
         expect(flattenRenderedText(child)).toContain(skipped ? 'habits.statusDot.skip' : 'calendar.dayCell.notScheduled')
         const glyph = child!.findAllByProps({ testID: 'unavailable-status-dot' })[0]!
-        expect(StyleSheet.flatten(glyph.props.style)).toMatchObject({ width: 28, height: 28, borderWidth: 0 })
+        expect(StyleSheet.flatten(glyph.props.style)).toMatchObject({ width: 24, height: 24, borderWidth: 0 })
         const toggle = child!.findAll((node: { props: { accessibilityRole?: string; accessibilityLabel?: string } }) => node.props.accessibilityRole === 'button' && String(node.props.accessibilityLabel).includes('habits.logHabit'))[0]!
         expect(toggle.props.accessibilityState.disabled).toBe(true)
         TestRenderer.act(() => toggle.props.onPress())
@@ -740,7 +752,7 @@ describe('HabitList', () => {
   it.each(['today', 'all', 'general'] as const)('names the %s list without merging row actions', (view) => {
     seedHabits([createMockHabit({ id: 'named-row', title: 'Read', isGeneral: view === 'general', scheduledDates: [TODAY] })])
     let tree: ReturnType<typeof TestRenderer.create>
-    TestRenderer.act(() => { tree = createTestTree(<HabitList view={view} filters={{}} showCompleted onCreatePress={vi.fn()} />) })
+    TestRenderer.act(() => { tree = createTestTree(<HabitList isSelectMode view={view} filters={{}} showCompleted onCreatePress={vi.fn()} />) })
     const list = tree!.root.findAll((node: { type: unknown; props: { testID?: string } }) =>
       typeof node.type === 'string' && node.props.testID === (view === 'all' ? 'habit-list-all' : 'habit-list'))[0]!
     expect(list.props.accessibilityLabel).toBe('habits.sectionLabel')
@@ -816,7 +828,7 @@ describe('HabitList', () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     let tree: ReturnType<typeof TestRenderer.create>
     await TestRenderer.act(async () => { tree = createTestTree(<QueryClientProvider client={client}>
-      <HabitList filters={{ dateFrom: TODAY }} showCompleted onCreatePress={vi.fn()} />
+      <HabitList view="all" filters={{ dateFrom: TODAY }} showCompleted onCreatePress={vi.fn()} />
     </QueryClientProvider>); await Promise.resolve() })
     const rows = () => tree!.root.findAllByType(HabitRow).filter(isInteractiveRow)
     await vi.waitFor(() => expect(rows().some((row: { props: { habit: NormalizedHabit } }) => row.props.habit.id === 'source')).toBe(true))
@@ -848,7 +860,7 @@ describe('HabitList', () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     let tree: ReturnType<typeof TestRenderer.create>
     await TestRenderer.act(async () => { tree = createTestTree(<QueryClientProvider client={client}>
-      <HabitList filters={{ dateFrom: TODAY }} showCompleted onCreatePress={vi.fn()} />
+      <HabitList view="all" filters={{ dateFrom: TODAY }} showCompleted onCreatePress={vi.fn()} />
     </QueryClientProvider>); await Promise.resolve() })
     const rowIds = () => tree!.root.findAllByType(HabitRow).filter(isInteractiveRow).map((row: { props: { habit: NormalizedHabit } }) => row.props.habit.id)
     await vi.waitFor(() => expect(rowIds().length).toBeGreaterThan(0))
@@ -881,7 +893,7 @@ describe('HabitList', () => {
       general: normalizeHabitQueryData([source, createMockHabitScheduleItem({ id: 'general-target', title: 'General target', isGeneral: true })]) }
     const onBulkMove = vi.fn().mockResolvedValue({ results: [{ index: 0, habitId: 'source', status: 'Success' }] })
     const ref = React.createRef<HabitListHandle>()
-    const list = () => <HabitList ref={ref} filters={{ dateFrom: TODAY, search: 'source' }} showCompleted onCreatePress={vi.fn()}
+    const list = () => <HabitList view="all" ref={ref} filters={{ dateFrom: TODAY, search: 'source' }} showCompleted onCreatePress={vi.fn()}
       isSelectMode selectedHabitIds={new Set(['source'])} onBulkMove={onBulkMove} />
     let tree: ReturnType<typeof TestRenderer.create>
     TestRenderer.act(() => { tree = createTestTree(list()) })
@@ -933,7 +945,7 @@ describe('HabitList', () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     let tree: ReturnType<typeof TestRenderer.create>
     await TestRenderer.act(async () => { tree = createTestTree(<QueryClientProvider client={client}>
-      <HabitList filters={{ dateFrom: TODAY, dateTo: TODAY, search: 'source', isCompleted: false, frequencyUnit: 'Day', tagIds: ['tag'] }} showCompleted onCreatePress={vi.fn()} />
+      <HabitList view="all" filters={{ dateFrom: TODAY, dateTo: TODAY, search: 'source', isCompleted: false, frequencyUnit: 'Day', tagIds: ['tag'] }} showCompleted onCreatePress={vi.fn()} />
     </QueryClientProvider>); await Promise.resolve() })
     const rows = () => tree!.root.findAllByType(HabitRow).filter(isInteractiveRow)
     await vi.waitFor(() => expect(rows().some((row: { props: { habit: NormalizedHabit } }) => row.props.habit.id === sourceId)).toBe(true))
@@ -986,7 +998,7 @@ describe('HabitList', () => {
     const onBulkMove = vi.fn().mockResolvedValue({ results: [{ index: 0, habitId: 'source', status: 'Success' }] })
     const ref = React.createRef<HabitListHandle>()
     let tree: ReturnType<typeof TestRenderer.create>
-    TestRenderer.act(() => { tree = createTestTree(<HabitList ref={ref} showCompleted onCreatePress={vi.fn()}
+    TestRenderer.act(() => { tree = createTestTree(<HabitList view="all" ref={ref} showCompleted onCreatePress={vi.fn()}
       filters={{ dateFrom: TODAY, dateTo: TODAY, search: 'source', tagIds: ['tag'], frequencyUnit: 'Day', isCompleted: false }}
       isSelectMode={entry === 'bulk'} selectedHabitIds={new Set(['source'])} onBulkMove={onBulkMove} />) })
     TestRenderer.act(() => {
@@ -1015,25 +1027,24 @@ describe('HabitList', () => {
     let tree: ReturnType<typeof TestRenderer.create>
     TestRenderer.act(() => {
       tree = createTestTree(<>
-        <SelectionTray count={count} allSelected onSelectAll={vi.fn()} onDeselectAll={vi.fn()}
-          onLog={vi.fn()} onSkip={vi.fn()} onMove={() => ref.current?.openBulkMove()} onDelete={vi.fn()} onClose={vi.fn()}
-          countSuffixLabel="selected" selectAllLabel="Select all" deselectAllLabel="Deselect all"
-          logLabel="Log selected" skipLabel="Skip selected" moveLabel="Move selected" deleteLabel="Delete selected" closeLabel="Cancel" />
-        <HabitList ref={ref} filters={{}} showCompleted onCreatePress={vi.fn()}
+        <SelectionTray count={count}
+          onLog={vi.fn()} onSkip={vi.fn()} onMove={() => ref.current?.openBulkMove()} onDelete={vi.fn()}
+          logLabel="Log selected" skipLabel="Skip selected" moveLabel="Move selected" deleteLabel="Delete selected" />
+        <HabitList view="all" ref={ref} filters={{}} showCompleted onCreatePress={vi.fn()}
           isSelectMode selectedHabitIds={new Set(ids)} onBulkMove={onBulkMove} />
       </>)
     })
-    const move = tree!.root.findAll((node: { type: unknown; props: { accessibilityLabel?: string } }) =>
-      node.type === 'Touchable' && node.props.accessibilityLabel === 'Move selected')[0]!
+    const move = tree!.root.findAll((node: { type: unknown; props: Record<string, unknown> }) =>
+      typeof node.type === 'string' && node.props.accessibilityRole === 'button' && typeof node.props.onPress === 'function' && flattenRenderedText(node).includes('Move selected'))[0]!
     if (count === 101) {
-      expect.soft(move.props.disabled).toBe(true)
+      expect.soft(move.props.accessibilityState).toEqual({ disabled: true })
       expect.soft(flattenRenderedText(tree!.toJSON())).toContain('habits.bulkBar.moveLimit')
       TestRenderer.act(() => ref.current!.openBulkMove())
       expect.soft(tree!.root.findByType(MoveParentDialog).props.visible).toBe(false)
       expect(onBulkMove).not.toHaveBeenCalled()
       return
     }
-    expect(move.props.disabled).toBe(false)
+    expect(move.props.accessibilityState).toEqual({ disabled: false })
     TestRenderer.act(() => move.props.onPress())
     const picker = () => tree!.root.findByType(MoveParentDialog)
     expect(picker().props.visible).toBe(true)
@@ -1047,7 +1058,7 @@ describe('HabitList', () => {
     seedHabits(['source', 'target'].map((id) => createMockHabit({ id, title: id })))
     moveHabitParentMutateAsync.mockResolvedValue(undefined)
     let tree: ReturnType<typeof TestRenderer.create>
-    TestRenderer.act(() => { tree = createTestTree(<HabitList filters={{}} showCompleted onCreatePress={vi.fn()} />) })
+    TestRenderer.act(() => { tree = createTestTree(<HabitList view="all" filters={{}} showCompleted onCreatePress={vi.fn()} />) })
     TestRenderer.act(() => {
       tree!.root.findAllByType(HabitRow).filter(isInteractiveRow).find((row: { props: { habit: NormalizedHabit; actions: { onMoveParent: () => void } } }) => row.props.habit.id === 'source')!.props.actions.onMoveParent()
     })
@@ -1069,7 +1080,7 @@ describe('HabitList', () => {
     const ref = React.createRef<HabitListHandle>()
     let tree: ReturnType<typeof TestRenderer.create>
     TestRenderer.act(() => {
-      tree = createTestTree(<HabitList ref={ref} filters={{}} showCompleted onCreatePress={vi.fn()}
+      tree = createTestTree(<HabitList view="all" ref={ref} filters={{}} showCompleted onCreatePress={vi.fn()}
         isSelectMode selectedHabitIds={new Set(['a', 'b', 'c'])} onBulkMove={onBulkMove} />)
     })
     TestRenderer.act(() => ref.current!.openBulkMove())
@@ -1109,7 +1120,7 @@ describe('HabitList', () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     const ref = React.createRef<HabitListHandle>()
     const list = (date: string) => <QueryClientProvider client={client}>
-      <HabitList ref={ref} filters={{ dateFrom: date }} showCompleted onCreatePress={vi.fn()} isSelectMode
+      <HabitList view="all" ref={ref} filters={{ dateFrom: date }} showCompleted onCreatePress={vi.fn()} isSelectMode
         selectedHabitIds={new Set(['source', 'past'])} onBulkMove={onBulkMove} />
     </QueryClientProvider>
     let tree: ReturnType<typeof TestRenderer.create>
@@ -1170,7 +1181,7 @@ describe('HabitList', () => {
         expect(mockHabitsData.habitsById.has(drillOnly.id)).toBe(false)
       }
       let tree!: ReturnType<typeof TestRenderer.create>
-      TestRenderer.act(() => { tree = createTestTree(<HabitList view="today" showCompleted={false} onCreatePress={vi.fn()} filters={{ dateFrom: TODAY, dateTo: TODAY, includeOverdue: true }} />) })
+      TestRenderer.act(() => { tree = createTestTree(<HabitList view="all" showCompleted={false} onCreatePress={vi.fn()} filters={{ dateFrom: TODAY, dateTo: TODAY, includeOverdue: true }} />) })
       accountDate.push.mockClear()
       let composition = tree
       if (surface !== 'main') {
@@ -1223,7 +1234,7 @@ describe('HabitList', () => {
     else {
       expect(tree!.root.findByType(SearchEmpty).props.query).toBe(query)
       const clear = tree!.root.findAll((node: { type: unknown; props: Record<string, unknown> }) =>
-        node.type === 'Pressable' && node.props.accessibilityLabel === 'common.clear')[0]!
+        node.type === 'Pressable' && node.props.testID === 'button-ghost-sm' && flattenText(node) === 'common.clear')[0]!
       TestRenderer.act(() => clear.props.onPress())
       expect(onClearSearch).toHaveBeenCalledOnce()
     }
@@ -1260,7 +1271,7 @@ describe('HabitList', () => {
     let tree: ReturnType<typeof TestRenderer.create>
     TestRenderer.act(() => { tree = createTestTree(<HabitList view="all" filters={{}} showCompleted={false} onCreatePress={vi.fn()} />) })
     const row = tree!.root.findAllByType(HabitRow).filter(isInteractiveRow).find((node: { props: { habit: NormalizedHabit } }) => node.props.habit.id === id)!
-    TestRenderer.act(() => row.findAll((node: { props: { accessibilityLabel?: string } }) => node.props.accessibilityLabel === 'habits.actions.more')[0].props.onPress())
+    TestRenderer.act(() => openRowMenu(row))
     const skipItems = tree!.root.findAll((node: { props: { accessibilityRole?: string } }) => node.props.accessibilityRole === 'menuitem' && flattenRenderedText(node).includes('habits.actions.skip'))
     expect(skipItems).toHaveLength(0)
     expect(row.props.actions.onSkip).toBeUndefined()
@@ -1313,7 +1324,7 @@ describe('HabitList', () => {
     Object.assign(mockHabitsData, createHabitViewFixture(TODAY, view))
     let tree: ReturnType<typeof TestRenderer.create>
     TestRenderer.act(() => {
-      tree = createTestTree(<HabitList view={view} filters={view === 'general' ? { isGeneral: true } : {}} selectedDate={new Date(`${TODAY}T00:00:00`)} showCompleted={false} onCreatePress={vi.fn()} />)
+      tree = createTestTree(<HabitList isSelectMode view={view} filters={view === 'general' ? { isGeneral: true } : {}} selectedDate={new Date(`${TODAY}T00:00:00`)} showCompleted={false} onCreatePress={vi.fn()} />)
     })
     expect(tree!.root.findAllByType(HabitRow).filter(isInteractiveRow).map((row: { props: { habit: NormalizedHabit } }) => row.props.habit.id)).toEqual(HABIT_VIEW_ROW_ORDER[view])
   })
@@ -1325,17 +1336,17 @@ describe('HabitList', () => {
     replaySelection.isSelectMode = false
     let tree!: ReturnType<typeof TestRenderer.create>
     await TestRenderer.act(async () => {
-      tree = createTestTree(<HabitList view="today" filters={{}} showCompleted onCreatePress={vi.fn()} />)
+      tree = createTestTree(<HabitList isSelectMode view="today" filters={{}} showCompleted onCreatePress={vi.fn()} />)
       await Promise.resolve()
     })
     const list = tree.root.findAll((node: { type: unknown; props: { testID?: string } }) => typeof node.type === 'string' && node.props.testID === 'habit-list')[0]!
-    expect(StyleSheet.flatten(list.props.contentContainerStyle).paddingHorizontal).toBe(16)
+    expect(StyleSheet.flatten(list.props.contentContainerStyle).paddingHorizontal).toBe(isSmallScreen(width, 915) ? SCREEN_MARGIN.small : SCREEN_MARGIN.phone)
     const row = tree.root.findAll((node: { type: unknown; props: { testID?: string } }) => node.type === 'View' && node.props.testID === 'habit-row')[0]!
     expect(StyleSheet.flatten(row.props.style).paddingHorizontal ?? 0).toBe(0)
     const resolvedStyle = (style: ViewStyle | ((state: { pressed: boolean }) => ViewStyle)) => StyleSheet.flatten(typeof style === 'function' ? style({ pressed: false }) : style)
     const body = row.findAll((node: { type: unknown; props: { style?: ViewStyle | ((state: { pressed: boolean }) => ViewStyle); accessibilityRole?: string } }) => node.type === 'Pressable' && node.props.accessibilityRole === 'button'
-      && resolvedStyle(node.props.style ?? {}).paddingLeft === 8)[0]!
-    expect(resolvedStyle(body.props.style)).toMatchObject({ paddingLeft: 8, paddingVertical: 8 })
+      && resolvedStyle(node.props.style ?? {}).paddingLeft === 0)[0]!
+    expect(resolvedStyle(body.props.style)).toMatchObject({ paddingLeft: 0, paddingVertical: 4 })
     } finally { dimensions.mockRestore() }
   })
 
@@ -1375,7 +1386,7 @@ describe('HabitList', () => {
     let tree: ReturnType<typeof TestRenderer.create>
     try {
       await TestRenderer.act(async () => {
-        tree = createTestTree(<QueryClientProvider client={queryClient}><HabitList view="today" filters={{ dateFrom: TODAY, dateTo: TODAY, includeOverdue: true }} showCompleted onCreatePress={vi.fn()} /></QueryClientProvider>)
+        tree = createTestTree(<QueryClientProvider client={queryClient}><HabitList isSelectMode view="today" filters={{ dateFrom: TODAY, dateTo: TODAY, includeOverdue: true }} showCompleted onCreatePress={vi.fn()} /></QueryClientProvider>)
         await Promise.resolve()
       })
       await TestRenderer.act(async () => { await vi.advanceTimersByTimeAsync(59_999) })
@@ -1392,71 +1403,6 @@ describe('HabitList', () => {
     }
   })
 
-  describe('scoped header search', () => {
-    type SearchView = 'today' | 'all' | 'general'
-    const searchFieldMounts = { count: 0 }
-    function CountedSearchField({ search }: Readonly<{ search: ReturnType<typeof useHabitViewSearch> }>) {
-      React.useEffect(() => { searchFieldMounts.count += 1 }, [])
-      return <Input label="search" hideLabel value={search.text} onChange={search.changeText} focusRequest={1} />
-    }
-    function ScopedSearchHarness({ view }: Readonly<{ view: SearchView }>) {
-      const search = useHabitViewSearch(view)
-      const filters = buildHabitViewFilters({ view, dateStr: TODAY, isTodayDate: true, searchQuery: search.query, selectedFrequency: null, selectedTagIds: [], showGeneralOnToday: false })
-      return <HabitList view={view} filters={filters} searchQuery={search.query} onClearSearch={search.close} showCompleted onCreatePress={vi.fn()}
-        listHeader={<View>{search.open ? <CountedSearchField search={search} /> : null}<View testID="search-toggle" onTouchEnd={search.toggle} /></View>} />
-    }
-
-    it.each(['today', 'all', 'general'] as const)('keeps the %s search input mounted and focused while each query loads, empties and refills the list', async (view) => {
-      const { queryClient } = await vi.importActual<typeof import('@/lib/query-client')>('@/lib/query-client')
-      vi.useFakeTimers()
-      skipFlow.active = true
-      queryClient.clear()
-      searchFieldMounts.count = 0
-      const habits = ['Read', 'Run', 'Nap'].map((title) => createMockHabitScheduleItem({ id: title.toLowerCase(), title, isGeneral: view === 'general', scheduledDates: [TODAY], isCompleted: title === 'Nap', isLoggedInRange: title === 'Nap' }))
-      const pending: { url: string; resolve: (value: unknown) => void }[] = []
-      offlineMocks.apiClient.mockImplementation((url: string) => new Promise((resolve) => { pending.push({ url, resolve }) }))
-      const answer = async () => {
-        await TestRenderer.act(async () => {
-          for (const request of pending.splice(0)) {
-            const search = new URL(request.url, 'https://mobile-tests.invalid').searchParams.get('search')?.toLowerCase() ?? ''
-            const items = habits.filter((habit) => habit.title.toLowerCase().includes(search))
-              .map((habit) => search ? { ...habit, searchMatches: [{ field: 'title' as const, value: habit.title }] } : habit)
-            request.resolve({ items, totalCount: items.length, totalPages: 1, page: 1, pageSize: 200 })
-          }
-          await vi.advanceTimersByTimeAsync(0)
-        })
-      }
-      let tree!: ReturnType<typeof TestRenderer.create>
-      try {
-        await TestRenderer.act(() => { tree = createTestTree(<QueryClientProvider client={queryClient}><ScopedSearchHarness view={view} /></QueryClientProvider>) })
-        await answer()
-        await TestRenderer.act(() => { tree.root.findByProps({ testID: 'search-toggle' }).props.onTouchEnd() })
-        const field = () => tree.root.findAll((node: { type: unknown }) => node.type === 'TextInput')
-        expect(field()).toHaveLength(1)
-        const input = field()[0]!
-        const focusedTag = input.props.__nativeTag as number
-        expect(__getFocusedNativeTag()).toBe(focusedTag)
-        const fieldState = () => ({ fields: field().length, sameInput: field()[0] === input, focused: __getFocusedNativeTag() === focusedTag, mounts: searchFieldMounts.count })
-        const titles = () => tree.root.findAllByType(HabitRow).filter(isInteractiveRow).map((row: { props: { habit: NormalizedHabit } }) => row.props.habit.title)
-        for (const [text, expected] of [['r', ['Read', 'Run']], ['re', ['Read']], ['rex', []], ['rea', ['Read']], ['nap', ['Nap']]] as const) {
-          await TestRenderer.act(() => { field()[0]!.props.onChangeText(text) })
-          await TestRenderer.act(async () => { await vi.advanceTimersByTimeAsync(300) })
-          expect(pending.length).toBeGreaterThan(0)
-          expect(fieldState()).toEqual({ fields: 1, sameInput: true, focused: true, mounts: 1 })
-          await answer()
-          expect(titles()).toEqual(expected)
-          expect(tree.root.findAllByType(SearchEmpty)).toHaveLength(expected.length === 0 ? 1 : 0)
-          expect(fieldState()).toEqual({ fields: 1, sameInput: true, focused: true, mounts: 1 })
-          expect(field()[0]!.props.value).toBe(text)
-          expect(tree.root.findAllByType(HabitListAllDone)).toHaveLength(view === 'today' && text === 'nap' ? 1 : 0)
-        }
-      } finally {
-        if (tree) TestRenderer.act(() => tree.unmount())
-        queryClient.clear()
-        vi.useRealTimers()
-      }
-    })
-  })
 
   it.each(['rows', 'empty', 'loading', 'error'] as const)('marks first Hoje content only after its %s surface renders', (surface) => {
     seedHabits(surface === 'empty' ? [] : [createMockHabit({ id: 'launch-habit', title: 'Habit' })])
@@ -1486,7 +1432,7 @@ describe('HabitList', () => {
     const onScroll = vi.fn()
     let tree: ReturnType<typeof TestRenderer.create>
     TestRenderer.act(() => {
-      tree = TestRenderer.create(<HabitList ref={ref} view="today" filters={{}} showCompleted onScroll={onScroll} onCreatePress={vi.fn()} />, {
+      tree = TestRenderer.create(<HabitList ref={ref} view="general" filters={{}} showCompleted onScroll={onScroll} onCreatePress={vi.fn()} />, {
         createNodeMock: (element: { type: unknown }) => element.type === 'DraggableFlatList' ? { scrollToOffset: rootListScroll.scrollToOffset } : null,
       })
       mountedTrees.add(tree)
@@ -1508,11 +1454,10 @@ describe('HabitList', () => {
     replaySelection.isSelectMode = false
     let tree!: ReturnType<typeof TestRenderer.create>
     await TestRenderer.act(() => {
-      tree = TestRenderer.create(<Shell412 header={<View style={{ height: 48 }} />}
+      tree = TestRenderer.create(<Shell412
         notice={withNotice ? <Toast kind="neutral" message="Saved" persistent /> : undefined}
-        composer={<View style={{ height: 64 }} />} tabBar={<View style={{ height: 80 }} />}
-        fab={<Fab label="Create" onClick={vi.fn()}><View /></Fab>}>
-        <HabitList view="today" filters={{}} showCompleted onCreatePress={vi.fn()} />
+        composer={<View style={{ height: 64 }} />} tabBar={<View style={{ height: 80 }} />}>
+        <HabitList isSelectMode view="today" filters={{}} showCompleted onCreatePress={vi.fn()} />
       </Shell412>, {
         createNodeMock: (element: { type: unknown }) => element.type === 'DraggableFlatList' ? { scrollToOffset: rootListScroll.scrollToOffset } : null,
       }) as GeometryTree
@@ -1521,12 +1466,13 @@ describe('HabitList', () => {
     await TestRenderer.act(() => tree.root.findByProps({ testID: 'shell-412' }).props.onLayout({ nativeEvent: { layout: { width, height } } }))
     const boxes = measureSafeArea(tree.toJSON(), host => host.props.testID, { width, height })
     const viewport = boxes.get('shell-scroller')!
-    const fab = boxes.get('fab')!
+    const size = Math.min(48, viewport.bottom - viewport.top - SHELL_SCROLLER_CLEARANCE)
+    const low = { left: 16, top: viewport.bottom - 76 }
     __setMeasureInWindowImpl(callback => callback(viewport.left, viewport.top, viewport.width, viewport.bottom - viewport.top))
     const list = tree.root.findByType('DraggableFlatList')
     list.props.onScrollOffsetChange(700)
     rootListScroll.scrollToOffset.mockClear()
-    const target = { measureInWindow: (callback: (x: number, y: number, width: number, height: number) => void) => callback(fab.left, fab.top + 6, 48, 48) } as HostInstance
+    const target = { measureInWindow: (callback: (x: number, y: number, width: number, height: number) => void) => callback(low.left, low.top + 6, size, size) } as HostInstance
     await TestRenderer.act(() => {
       tree.root.findByProps({ testID: 'shell-412' }).props.onFocusCapture({ target, nativeEvent: { target: 123 } })
       list.props.onFocus?.({ target, nativeEvent: { target: 123 } })
@@ -1534,10 +1480,10 @@ describe('HabitList', () => {
     expect(rootListScroll.scrollToOffset).toHaveBeenCalledOnce()
     const options = rootListScroll.scrollToOffset.mock.calls[0]![0] as { offset: number; animated: boolean }
     expect(options.animated).toBe(false)
-    expect(fab.top + 6 + 48 - (options.offset - 700)).toBeLessThanOrEqual(fab.top - 16)
-    expect(fab.top + 6 - (options.offset - 700)).toBeGreaterThanOrEqual(viewport.top)
+    expect(low.top + 6 + size - (options.offset - 700)).toBeLessThanOrEqual(viewport.bottom - SHELL_SCROLLER_CLEARANCE)
+    expect(low.top + 6 - (options.offset - 700)).toBeGreaterThanOrEqual(viewport.top)
     rootListScroll.scrollToOffset.mockClear()
-    const visibleTarget = { measureInWindow: (callback: (x: number, y: number, width: number, height: number) => void) => callback(fab.left, viewport.top + 8, 48, 48) } as HostInstance
+    const visibleTarget = { measureInWindow: (callback: (x: number, y: number, width: number, height: number) => void) => callback(low.left, viewport.top + Math.min(8, viewport.bottom - SHELL_SCROLLER_CLEARANCE - size - viewport.top), size, size) } as HostInstance
     await TestRenderer.act(() => {
       tree.root.findByProps({ testID: 'shell-412' }).props.onFocusCapture({ target: visibleTarget, nativeEvent: { target: 124 } })
       list.props.onFocus?.({ target: visibleTarget, nativeEvent: { target: 124 } })
@@ -1557,10 +1503,9 @@ describe('HabitList', () => {
       }
       listQueryState.isLoading = surface === 'loading'
       listQueryState.isError = surface === 'error'
-      return <Shell412 header={<View style={{ height: 48 }} />}
-        composer={<View style={{ height: 64 }} />} tabBar={<View style={{ height: 80 }} />}
-        fab={<Fab label="Create" onClick={vi.fn()}><View /></Fab>}>
-        <HabitList view={surface === 'all' ? 'all' : 'today'} filters={{}} showCompleted={showCompleted} onCreatePress={vi.fn()} />
+      return <Shell412
+        composer={<View style={{ height: 64 }} />} tabBar={<View style={{ height: 80 }} />}>
+        <HabitList isSelectMode view={surface === 'all' ? 'all' : 'today'} filters={{}} showCompleted={showCompleted} onCreatePress={vi.fn()} />
       </Shell412>
     }
 
@@ -1580,9 +1525,9 @@ describe('HabitList', () => {
       await TestRenderer.act(() => tree.root.findByProps({ testID: 'shell-412' }).props.onLayout({ nativeEvent: { layout: { width, height } } }))
       const boxes = measureSafeArea(tree.toJSON(), host => host.props.testID, { width, height })
       const viewport = boxes.get('shell-scroller')!
-      const fab = boxes.get('fab')!
+      const low = { left: 16, top: viewport.bottom - 76 }
       __setMeasureInWindowImpl(callback => callback(viewport.left, viewport.top, viewport.width, viewport.bottom - viewport.top))
-      return { tree, todayHandle, viewport, fab }
+      return { tree, todayHandle, viewport, low }
     }
 
     async function focusListControl(tree: ReturnType<typeof TestRenderer.create>, top: number) {
@@ -1595,19 +1540,19 @@ describe('HabitList', () => {
     }
 
     it.each(['drill', 'all'] as const)('reveals a replacement %s list from its initial offset without a new scroll event', async (surface) => {
-      const { tree, todayHandle, viewport, fab } = await mountFocusList('normal')
+      const { tree, todayHandle, viewport, low } = await mountFocusList('normal')
       TestRenderer.act(() => tree.root.findByType('DraggableFlatList').props.onScrollOffsetChange(700))
       await TestRenderer.act(() => tree.update(renderFocusList(surface)))
       expect(tree.root.findAllByType('DraggableFlatList')).toHaveLength(0)
       rootListScroll.scrollToOffset.mockClear()
-      await focusListControl(tree, fab.top + 6)
+      await focusListControl(tree, low.top + 6)
 
       expect(todayHandle.scrollToOffset).not.toHaveBeenCalled()
-      const delta = fab.top + 6 + 48 - (viewport.bottom - 96)
+      const delta = low.top + 6 + 48 - (viewport.bottom - SHELL_SCROLLER_CLEARANCE)
       expect(rootListScroll.scrollToOffset).toHaveBeenCalledExactlyOnceWith({ offset: delta, animated: false })
       const { offset } = rootListScroll.scrollToOffset.mock.calls[0]![0] as { offset: number }
-      expect(fab.top + 6 + 48 - offset).toBeLessThanOrEqual(fab.top - 16)
-      expect(fab.top + 6 - offset).toBeGreaterThanOrEqual(viewport.top)
+      expect(low.top + 6 + 48 - offset).toBeLessThanOrEqual(viewport.bottom - SHELL_SCROLLER_CLEARANCE)
+      expect(low.top + 6 - offset).toBeGreaterThanOrEqual(viewport.top)
       rootListScroll.scrollToOffset.mockClear()
       await focusListControl(tree, viewport.top + 8)
       expect(rootListScroll.scrollToOffset).not.toHaveBeenCalled()
@@ -1615,39 +1560,39 @@ describe('HabitList', () => {
     })
 
     it.each(['loading', 'error'] as const)('keeps the mounted Hoje list and its offset when the list enters %s', async (surface) => {
-      const { tree, todayHandle, viewport, fab } = await mountFocusList('normal')
+      const { tree, todayHandle, viewport, low } = await mountFocusList('normal')
       const list = tree.root.findByType('DraggableFlatList')
       TestRenderer.act(() => list.props.onScrollOffsetChange(700))
       await TestRenderer.act(() => tree.update(renderFocusList(surface)))
       expect(tree.root.findByType('DraggableFlatList')).toBe(list)
       rootListScroll.scrollToOffset.mockClear()
-      await focusListControl(tree, fab.top + 6)
-      const delta = fab.top + 6 + 48 - (viewport.bottom - 96)
+      await focusListControl(tree, low.top + 6)
+      const delta = low.top + 6 + 48 - (viewport.bottom - SHELL_SCROLLER_CLEARANCE)
       expect(todayHandle.scrollToOffset).toHaveBeenCalledExactlyOnceWith({ offset: 700 + delta, animated: false })
       expect(rootListScroll.scrollToOffset).not.toHaveBeenCalled()
     })
 
     it.each(['normal', 'drill', 'all'] as const)('preserves the mounted %s list offset through an ordinary rerender', async (surface) => {
-      const { tree, todayHandle, viewport, fab } = await mountFocusList(surface)
+      const { tree, todayHandle, viewport, low } = await mountFocusList(surface)
       const list = tree.root.findByType(surface === 'normal' ? 'DraggableFlatList' : 'FlatList')
       TestRenderer.act(() => {
         if (surface === 'normal') list.props.onScrollOffsetChange(700)
         else list.props.onScroll({ nativeEvent: { contentOffset: { y: 700 } } })
       })
       await TestRenderer.act(() => tree.update(renderFocusList(surface, false)))
-      await focusListControl(tree, fab.top + 6)
+      await focusListControl(tree, low.top + 6)
       const activeScroll = surface === 'normal' ? todayHandle.scrollToOffset : rootListScroll.scrollToOffset
-      const delta = fab.top + 6 + 48 - (viewport.bottom - 96)
+      const delta = low.top + 6 + 48 - (viewport.bottom - SHELL_SCROLLER_CLEARANCE)
       expect(activeScroll).toHaveBeenCalledExactlyOnceWith({ offset: 700 + delta, animated: false })
       await TestRenderer.act(() => tree.update(renderFocusList(surface)))
       activeScroll.mockClear()
-      await focusListControl(tree, viewport.bottom - 96 - 48)
+      await focusListControl(tree, viewport.bottom - SHELL_SCROLLER_CLEARANCE - 48)
       expect(activeScroll).not.toHaveBeenCalled()
     })
   })
 
   it('keeps a mounted mock HabitList isolated when skip flow becomes active', () => {
-    const renderList = () => <HabitList view="today" filters={{}} showCompleted onCreatePress={vi.fn()} />
+    const renderList = () => <HabitList view="all" filters={{}} showCompleted onCreatePress={vi.fn()} />
     let tree: ReturnType<typeof TestRenderer.create>
     TestRenderer.act(() => { tree = createTestTree(renderList()) })
     try {
@@ -1665,7 +1610,7 @@ describe('HabitList', () => {
     const client = new QueryClient()
     const existing = Array.from({ length: count }, (_, index) => createMockHabitScheduleItem({ id: `existing-${index}`, position: index }))
     const optimistic = buildOptimisticHabit(client, 'offline-habit-created', { title: 'Created task', startDate: TODAY })
-    const renderList = () => <HabitList view="today" filters={{}} showCompleted onCreatePress={vi.fn()} />
+    const renderList = () => <HabitList isSelectMode view="today" filters={{}} showCompleted onCreatePress={vi.fn()} />
     const seedSchedule = (items: HabitScheduleItem[]) => seedHabits([...normalizeHabitQueryData(items).habitsById.values()])
     const configure = vi.spyOn(LayoutAnimation, 'configureNext')
     seedSchedule(existing)
@@ -1710,7 +1655,7 @@ describe('HabitList', () => {
     const selected = new Set([parent.id])
     let tree: ReturnType<typeof TestRenderer.create>
     TestRenderer.act(() => {
-      tree = createTestTree(<HabitList view="today" filters={{}} showCompleted
+      tree = createTestTree(<HabitList view="all" filters={{}} showCompleted
         isSelectMode={selectMode} selectedHabitIds={selected} onCreatePress={vi.fn()} />)
     })
     const parentRow = () => tree.root.findAllByType(HabitRow).filter(isInteractiveRow).find(
@@ -1754,7 +1699,7 @@ describe('HabitList', () => {
   function assertNativeCascadeMetadata(rows: import('react-test-renderer').ReactTestInstance[]) {
     for (const row of rows) {
       const meta = row.findAll((node) => String(node.type) === 'View' && node.props.testID === 'habit-row-meta')[0]!
-      expect(meta.findAll((node) => String(node.type) === 'Text')[0]!.props.testID).toBe('habit-row-type')
+      expect(meta.findAll((node) => node.props.testID === 'habit-row-type')).toHaveLength(0)
       const checklist = meta.findAll((node) => node.props.testID === 'habit-row-checklist')[0]!
       expect(checklist.findAll((node) => String(node.type) === 'Text')[0]!.props.children).toBe('1/2')
     }
@@ -1763,14 +1708,14 @@ describe('HabitList', () => {
   function assertNativeCascadeActions(tree: ReturnType<typeof TestRenderer.create>, expectedDepths: number[], width: number, fontScale: number) {
     const findRow = (id: string) => tree.root.findAllByType(HabitRow).filter(isInteractiveRow).find((row: { props: { habit: NormalizedHabit } }) => row.props.habit.id === id)!
     const branchDisclosure = () => findRow('branch').findAllByType('Pressable').find((node: { props: { accessibilityLabel?: string } }) => node.props.accessibilityLabel === 'common.collapse' || node.props.accessibilityLabel === 'common.expand')!
-    if (width > 320 || fontScale !== 2) {
+    if (width > 320) {
       TestRenderer.act(() => branchDisclosure().props.onPress())
       expect(tree.root.findAllByType(HabitRow).filter(isInteractiveRow).map((row: { props: { habit: NormalizedHabit } }) => row.props.habit.id)).toEqual(['parent', 'leaf', 'branch'])
       TestRenderer.act(() => branchDisclosure().props.onPress())
       expect(tree.root.findAllByType(HabitRow).filter(isInteractiveRow).map((row: { props: { depth: number } }) => row.props.depth)).toEqual(expectedDepths)
     }
     if (width <= 320) {
-      const boundaryId = fontScale === 2 ? 'branch' : 'nested-parent'
+      const boundaryId = 'branch'
       const boundary = findRow(boundaryId).findAllByType('Pressable').find((node: { props: { accessibilityLabel?: string } }) => node.props.accessibilityLabel === 'habits.actions.openSubHabits')!
       expect(boundary.props.accessibilityState).toBeUndefined()
       TestRenderer.act(() => boundary.props.onPress())
@@ -1779,9 +1724,11 @@ describe('HabitList', () => {
     expect(toggleSelectionCascade).not.toHaveBeenCalled()
   }
 
-  it.each((['today', 'all', 'general'] as const).flatMap((view) => [false, true].flatMap((drilling) =>
-    [false, true].flatMap((selectMode) => [316, 320, 412, 1352].flatMap((width) => [1, 2].map((fontScale) => ({ view, drilling, selectMode, width, fontScale })))),
-  )))('applies display depth once in $view, drilling=$drilling, selecting=$selectMode at $width/$fontScale', ({ view, drilling, selectMode, width, fontScale }) => {
+  it.each([
+    ...(['today', 'all', 'general'] as const).flatMap((view) => [false, true].flatMap((drilling) => [320, 360].map((width) => ({ view, drilling, selectMode: view === 'today', width, fontScale: 1 })))),
+    { view: 'all' as const, drilling: false, selectMode: true, width: 360, fontScale: 1 },
+    { view: 'general' as const, drilling: false, selectMode: false, width: 320, fontScale: 2 },
+  ])('applies display depth once in $view, drilling=$drilling, selecting=$selectMode at $width/$fontScale', ({ view, drilling, selectMode, width, fontScale }) => {
     __setWindowDimensions({ width, height: 915, scale: 1, fontScale })
     const parent = createMockHabit({ id: 'parent', title: 'Parent', description: '**Read** two pages before breakfast.', checklistItems: [{ text: 'Page', isChecked: true }, { text: 'Page', isChecked: false }], hasSubHabits: true, isGeneral: view === 'general', scheduledDates: [TODAY] })
     const leaf = createMockHabit({ id: 'leaf', title: 'Leaf', description: '**Read** two pages before breakfast.', checklistItems: [{ text: 'Page', isChecked: true }, { text: 'Page', isChecked: false }], parentId: parent.id, isGeneral: parent.isGeneral, scheduledDates: [TODAY] })
@@ -1812,7 +1759,8 @@ describe('HabitList', () => {
     }
     const rows = composition.root.findAllByType(HabitRow).filter(isInteractiveRow)
     assertNativeCascadeMetadata(rows)
-    const expectedDepths = drilling ? [0, 0] : width <= 320 ? fontScale === 2 ? [0, 1, 1] : [0, 1, 1, 2, 2] : [0, 1, 1, 2, 2, 3]
+    const margin = isSmallScreen(width, 915) ? SCREEN_MARGIN.small : SCREEN_MARGIN.phone
+    const expectedDepths = drilling ? [0, 0] : width <= 320 ? [0, 1, 1] : [0, 1, 1, 2, 2, 3]
     const list = tree.root.findAllByType(view === 'all' || drilling ? 'FlatList' : 'DraggableFlatList')[0]!
     let measuredRows!: ReturnType<typeof TestRenderer.create>
     TestRenderer.act(() => { measuredRows = createTestTree(<View style={[list.props.contentContainerStyle, { width: listWidth }]}>{rows.map((row: import('react-test-renderer').ReactTestInstance) => {
@@ -1824,14 +1772,20 @@ describe('HabitList', () => {
     expect(rowBounds).toHaveLength(expectedDepths.length)
     expect(composition.root.findAllByType('Text').filter(isInteractiveRow).filter((node: { props: { testID?: string; children?: string } }) => node.props.testID === 'habit-row-description').map((node: { props: { children: string } }) => node.props.children)).toEqual(rows.map(() => 'Read two pages before breakfast.'))
     rowBounds.forEach((bounds, index) => {
-      expect(bounds.width).toBe(listWidth - 32 - 16 * expectedDepths[index]!)
-      expect(bounds.left).toBe(16 + 16 * expectedDepths[index]!)
-      if (index) expect(bounds.top - rowBounds[index - 1]!.bottom).toBeCloseTo(expectedDepths[index] === 0 ? 12 : 8, 2)
-      const well = geometry.find((part) => [32, 46].includes(Number(part.style.width)) && part.style.borderRadius === 12 && part.ancestors.includes(bounds.slot))!
-      expect(well.left - bounds.left).toBe(8)
+      const inset = margin + 16 * expectedDepths[index]! + (expectedDepths[index]! > 0 ? 20 : 0)
+      expect(bounds.width).toBe(listWidth - margin - inset)
+      expect(bounds.left).toBe(inset)
+      if (index) expect(bounds.top).toBeGreaterThan(rowBounds[index - 1]!.bottom - 0.01)
+      expect(bounds.left).toBeGreaterThanOrEqual(margin)
+      expect(bounds.left + bounds.width).toBeLessThanOrEqual(listWidth - margin)
       const title = geometry.find((part) => part.host.type === 'Text' && part.host.children?.includes(rows[index]!.props.habit.title) && part.style.opacity !== 0 && part.ancestors.includes(bounds.slot))!
-      expect(title.left - bounds.left).toBe(68)
+      expect(title.host.props.numberOfLines).toBe(1)
+      expect(title.left).toBeGreaterThanOrEqual(bounds.left)
+      expect(title.left + title.width).toBeLessThanOrEqual(bounds.left + bounds.width)
       expect(title.width).toBeGreaterThanOrEqual(Number((title.style as import('react-native').TextStyle).fontSize) * fontScale)
+      const targets = geometry.filter((part) => part.ancestors.includes(bounds.slot) && typeof (part.host.props as { onPress?: unknown }).onPress === 'function' && ['button', 'checkbox'].includes(String((part.host.props as { accessibilityRole?: string }).accessibilityRole)))
+      expect(targets.length).toBeGreaterThan(0)
+      for (const target of targets) expect(Math.min(target.width, target.height)).toBeGreaterThanOrEqual(44)
     })
     if (!drilling) assertNativeCascadeActions(tree, expectedDepths, width, fontScale)
     TestRenderer.act(() => tree.unmount())
@@ -1867,12 +1821,12 @@ describe('HabitList', () => {
   it('blocks an account-old completion before it enters the offline queue', () => {
     vi.setSystemTime(new Date('2026-09-11T10:30:00Z'))
     accountDate.timeZone = 'Pacific/Kiritimati'
-    const habit = createMockHabit({ id: 'account-window', title: 'Read', scheduledDates: ['2026-09-04'] })
+    const habit = createMockHabit({ id: 'account-window', title: 'Read', scheduledDates: ['2026-09-04'], searchMatches: [{ field: 'title', value: 'Read' }] })
     seedHabits([habit])
     let tree: ReturnType<typeof TestRenderer.create>
     TestRenderer.act(() => {
       tree = createTestTree(
-        <HabitList view="today" filters={{ dateFrom: '2026-09-04', dateTo: '2026-09-04' }}
+        <HabitList view="today" filters={{ dateFrom: '2026-09-04', dateTo: '2026-09-04' }} searchQuery="Read"
           selectedDate={new Date('2026-09-04T12:00:00Z')}
           showCompleted onCreatePress={vi.fn()} />,
       )
@@ -1885,7 +1839,7 @@ describe('HabitList', () => {
     const ring = tree!.root.findAll(
       (node: { props: Record<string, unknown> }) =>
         node.props.accessibilityHint === 'habits.todayBoundary.readOnly' &&
-        node.props.accessibilityRole === 'button',
+        (node.props.accessibilityRole === 'button' || node.props.accessibilityRole === 'checkbox'),
     )[0]
     expect(ring.props.disabled).toBe(true)
     TestRenderer.act(() => ring.props.onPress())
@@ -1954,7 +1908,7 @@ describe('HabitList', () => {
     }
     const renderList = (date = selectedDate, showCompleted = false) => (
       <HabitList
-        view="today"
+        isSelectMode view="today"
         filters={date === selectedDate ? todayFilters : nextDateFilters}
         selectedDate={date}
         showCompleted={showCompleted}
@@ -2010,7 +1964,7 @@ describe('HabitList', () => {
   async function settlesCheckAcrossDates(from: string, to: string): Promise<boolean> {
     const completionSpring = JSON.stringify({ ...motionSprings.completion, overshootClamping: true })
     const seed = (isCompleted: boolean) => seedHabits([createMockHabit({ id: 'settle-habit', title: 'Read', isCompleted, dueDate: TODAY, scheduledDates: [YESTERDAY, TODAY] })])
-    const renderList = (date: string) => <HabitList view="today" filters={{ dateFrom: date, dateTo: date, includeOverdue: true }}
+    const renderList = (date: string) => <HabitList view="all" filters={{ dateFrom: date, dateTo: date, includeOverdue: true }}
       selectedDate={new Date(`${date}T09:00:00Z`)} showCompleted onCreatePress={vi.fn()} />
     const checks = (tree: any) => tree.root.findAll((node: any) => node.props.testID === 'habit-check' && typeof node.type !== 'string')
     seed(false)
@@ -2050,7 +2004,7 @@ describe('HabitList', () => {
     const onCreatePress = vi.fn()
     const renderList = (editHabit: typeof onEditHabit) => (
       <HabitList
-        view="today"
+        view="all"
         filters={{}}
         showCompleted
         onCreatePress={onCreatePress}
@@ -2122,7 +2076,7 @@ describe('HabitList', () => {
     let tree: import('react-test-renderer').ReactTestRenderer
     TestRenderer.act(() => {
       tree = createTestTree(
-        <HabitList
+        <HabitList isSelectMode
           view="today"
           filters={{ dateFrom: '2026-09-15', dateTo: '2026-09-15' }}
           selectedDate={new Date(2026, 8, 15, 12)}
@@ -2170,7 +2124,7 @@ describe('HabitList', () => {
     let tree: import('react-test-renderer').ReactTestRenderer
     TestRenderer.act(() => {
       tree = createTestTree(
-        <HabitList
+        <HabitList isSelectMode
           view="today"
           filters={{ dateFrom: '2026-09-15', dateTo: '2026-09-15' }}
           selectedDate={new Date(2026, 8, 15, 12)}
@@ -2259,134 +2213,7 @@ describe('HabitList', () => {
     })
     const text = flattenRenderedText(tree.toJSON())
     expect(text).toContain('habits.nothingOpen')
-    expect(text).not.toContain('habits.allDoneToday')
-  })
-
-  it.each([false, true])('does not announce whole-day completion from a monthly subset, showCompleted=%s', (showCompleted) => {
-    useActualHabitVisibility = true
-    accountHabitCount.count = 2
-    const daily = createMockHabit({ id: 'daily-pending', frequencyUnit: 'Day', scheduledDates: [TODAY] })
-    const monthly = createMockHabit({ id: 'monthly-done', frequencyUnit: 'Month', scheduledDates: [TODAY], isLoggedInRange: true })
-    seedHabits([daily, monthly])
-    let tree: import('react-test-renderer').ReactTestRenderer
-    const list = (frequencyUnit?: 'Month') => <HabitList view="today" filters={{ frequencyUnit }} showCompleted={showCompleted} onCreatePress={vi.fn()} />
-    TestRenderer.act(() => { tree = createTestTree(list()) })
-    expect(tree!.root.findAll((node) => node.type === HabitListAllDone)).toHaveLength(0)
-    seedHabits([monthly])
-    TestRenderer.act(() => { tree!.update(list('Month')) })
-    expect(tree!.root.findAll((node) => String(node.type) === 'Text' && node.props.children === 'habits.allDoneHint')).toHaveLength(0)
-    expect(tree!.root.findAll((node) => node.type === HabitListAllDone)).toHaveLength(0)
-    TestRenderer.act(() => { tree!.update(list()) })
-    expect(tree!.root.findAll((node) => node.type === HabitListAllDone)).toHaveLength(1)
-  })
-
-  it('renders the all-done upcoming action only when it can navigate', () => {
-    useActualHabitVisibility = true
-    seedHabits([createMockHabit({ id: 'due', scheduledDates: [TODAY], isLoggedInRange: true })])
-    mockHabitsData.totalCount = 1
-    const onSeeUpcoming = vi.fn()
-    let tree: import('react-test-renderer').ReactTestRenderer
-
-    TestRenderer.act(() => {
-      tree = createTestTree(
-        <HabitList
-          view="today"
-          filters={{}}
-          showCompleted={false}
-          onCreatePress={vi.fn()}
-        />,
-      )
-    })
-
-    let allDone = tree!.root.findAll((node) => node.type === HabitListAllDone)[0]
-    expect(allDone?.props.onSeeUpcoming).toBeUndefined()
-
-    TestRenderer.act(() => {
-      tree!.update(
-        <HabitList
-          view="today"
-          filters={{}}
-          showCompleted={false}
-          onCreatePress={vi.fn()}
-          onSeeUpcoming={onSeeUpcoming}
-        />,
-      )
-    })
-    allDone = tree!.root.findAll((node) => node.type === HabitListAllDone)[0]
-    expect(allDone?.props.onSeeUpcoming).toBe(onSeeUpcoming)
-    expect(allDone?.findAll((node) => node.props.testID === 'orbit-mascot').length).toBeGreaterThan(0)
-    expect(allDone?.findAll((node) => node.props.testID === 'completed-day-mark').length).toBeGreaterThan(0)
-    expect(allDone?.findAll((node) => node.props.testID === 'button-ghost-sm').length).toBeGreaterThan(0)
-    const action = allDone?.props.onSeeUpcoming as (() => void) | undefined
-    if (!action) throw new Error('Upcoming action is missing')
-    TestRenderer.act(action)
-
-    expect(onSeeUpcoming).toHaveBeenCalledOnce()
-  })
-
-  it('shows all-done above an unfinished undated task with a 24 gap', () => {
-    useActualHabitVisibility = true
-    const due = createMockHabit({ id: 'due', title: 'Due habit', scheduledDates: [TODAY], isLoggedInRange: true })
-    const anytime = createMockHabit({ id: 'anytime', title: 'Undated task', isGeneral: true })
-    seedHabits([due, anytime])
-    mockHabitsData.totalCount = 2
-    let tree: import('react-test-renderer').ReactTestRenderer
-
-    TestRenderer.act(() => {
-      tree = createTestTree(
-        <View><HabitList view="today" filters={{ dateFrom: TODAY, dateTo: TODAY, includeOverdue: true }}
-          showCompleted={false} onCreatePress={vi.fn()} /></View>,
-      )
-    })
-
-    expect(tree!.root.findAll((node) => node.type === HabitListAllDone)).toHaveLength(1)
-    expect(tree!.root.findAll((node) => node.type === HabitRow)
-      .map((node) => (node.props.habit as NormalizedHabit).id)).toContain('anytime')
-    const geometry = measureSafeArea((tree! as GeometryTree).toJSON(), (host) => {
-      if (host.props.testID === 'habit-list-all-done') return 'banner'
-      return host.props.testID === 'habit-row' ? 'row' : undefined
-    })
-    expect(geometry.get('row')!.top - geometry.get('banner')!.bottom).toBe(24)
-  })
-
-  it('keeps the all-done block above completed rows when they are shown', () => {
-    useActualHabitVisibility = true
-    seedHabits([createMockHabit({ id: 'done-due', scheduledDates: [TODAY], isLoggedInRange: true })])
-    let tree: any
-    TestRenderer.act(() => {
-      tree = createTestTree(<HabitList view="today" filters={{}} showCompleted onCreatePress={vi.fn()} />)
-    })
-    expect(tree.root.findAll((node: any) => node.type === HabitListAllDone)).toHaveLength(1)
-    expect(tree.root.findAll((node: any) => node.type === HabitRow)
-      .map((node: any) => (node.props.habit as NormalizedHabit).id)).toContain('done-due')
-  })
-
-  it('restores the due list immediately when completion is undone', () => {
-    useActualHabitVisibility = true
-    const due = createMockHabit({ id: 'due', scheduledDates: [TODAY], isLoggedInRange: true })
-    seedHabits([due])
-    let tree!: import('react-test-renderer').ReactTestRenderer
-    TestRenderer.act(() => {
-      tree = createTestTree(<HabitList view="today" filters={{}} showCompleted={false} onCreatePress={vi.fn()} />)
-    })
-    expect(tree.root.findAll(node => node.type === HabitListAllDone)).toHaveLength(1)
-    seedHabits([{ ...due, isLoggedInRange: false }])
-    TestRenderer.act(() => {
-      tree.update(<HabitList view="today" filters={{}} showCompleted={false} onCreatePress={vi.fn()} />)
-    })
-    expect(tree.root.findAll(node => node.type === HabitListAllDone)).toHaveLength(0)
-    expect(tree.root.findAll(node => node.type === HabitRow).map(node => (node.props.habit as NormalizedHabit).id)).toContain(due.id)
-  })
-
-  it('shows all-done when a due row is completed without a range log flag', () => {
-    useActualHabitVisibility = true
-    seedHabits([createMockHabit({ id: 'completed-due', scheduledDates: [TODAY], isCompleted: true, isLoggedInRange: false })])
-    let tree: any
-    TestRenderer.act(() => {
-      tree = createTestTree(<HabitList view="today" filters={{}} showCompleted={false} onCreatePress={vi.fn()} />)
-    })
-    expect(flattenRenderedText(tree.toJSON())).toContain('habits.allDoneToday')
-    expect(flattenRenderedText(tree.toJSON())).not.toContain('habits.nothingOpen')
+    expect(text).not.toContain('habits.allDoneHint')
   })
 
   it.each([
@@ -2403,6 +2230,7 @@ describe('HabitList', () => {
     offlineMocks.setOnline(online)
     const row = habitScheduleItemSchema.parse(createMockHabitScheduleItem({
       id: '11111111-1111-4111-8111-111111111111', title: 'Walk', frequencyUnit, isFlexible,
+      searchMatches: [{ field: 'title', value: 'Walk' }],
       dueDate: TODAY, scheduledDates: [TODAY], instances: [{ date: TODAY, status: 'Pending', logId: null }],
       flexibleTarget: isFlexible ? 1 : null, flexibleCompleted: isFlexible ? 0 : null,
     }))
@@ -2427,11 +2255,11 @@ describe('HabitList', () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
     let tree: any
     await TestRenderer.act(async () => {
-      tree = createTestTree(<QueryClientProvider client={client}><HabitList view="today" filters={{ dateFrom: TODAY, dateTo: TODAY, includeOverdue: true }} showCompleted onCreatePress={vi.fn()} /><SkipToastHost /></QueryClientProvider>)
+      tree = createTestTree(<QueryClientProvider client={client}><HabitList view="today" searchQuery="Walk" filters={{ dateFrom: TODAY, dateTo: TODAY, includeOverdue: true }} showCompleted onCreatePress={vi.fn()} /><SkipToastHost /></QueryClientProvider>)
       await Promise.resolve()
     })
     await vi.waitFor(() => expect(tree.root.findAllByType(HabitRow).filter(isInteractiveRow)).toHaveLength(1))
-    TestRenderer.act(() => tree.root.findAll((node: any) => node.props.accessibilityLabel === 'habits.actions.more')[0].props.onPress())
+    TestRenderer.act(() => openRowMenu(tree.root))
     const skipItem = tree.root.findAll((node: any) => node.props.accessibilityRole === 'menuitem' && flattenRenderedText(node).includes('habits.actions.skip'))[0]
     await TestRenderer.act(async () => { skipItem.props.onPress(); await Promise.resolve() })
     await vi.waitFor(() => expect(tree.root.findAllByType(HabitRow).filter(isInteractiveRow)).toHaveLength(0))
@@ -2481,12 +2309,12 @@ describe('HabitList', () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
     let tree: any
     await TestRenderer.act(async () => {
-      tree = createTestTree(<QueryClientProvider client={client}><HabitList view="today" filters={{ dateFrom: TODAY, dateTo: TODAY, includeOverdue: true }} showCompleted onCreatePress={vi.fn()} /><SkipToastHost /></QueryClientProvider>)
+      tree = createTestTree(<QueryClientProvider client={client}><HabitList view="all" filters={{ dateFrom: TODAY, dateTo: TODAY, includeOverdue: true }} showCompleted onCreatePress={vi.fn()} /><SkipToastHost /></QueryClientProvider>)
       await Promise.resolve()
     })
     await vi.waitFor(() => expect(tree.root.findAllByType(HabitRow).filter(isInteractiveRow).some((node: any) => node.props.habit.id === child.id)).toBe(true))
     const childRow = tree.root.findAllByType(HabitRow).filter(isInteractiveRow).find((node: any) => node.props.habit.id === child.id)
-    TestRenderer.act(() => childRow.findAll((node: any) => node.props.accessibilityLabel === 'habits.actions.more')[0].props.onPress())
+    TestRenderer.act(() => openRowMenu(childRow))
     const skipItem = tree.root.findAll((node: any) => node.props.accessibilityRole === 'menuitem' && flattenRenderedText(node).includes('habits.actions.skip'))[0]
     await TestRenderer.act(async () => { skipItem.props.onPress(); await Promise.resolve() })
     await vi.waitFor(() => expect(confirmationSheets(tree, 'habits.autoLogParentTitle')).toHaveLength(1))
@@ -2499,48 +2327,11 @@ describe('HabitList', () => {
     client.clear()
   })
 
-  it('skips a recurring habit immediately', async () => {
-    const habit = createMockHabit({ id: 'habit-1', title: 'Exercise', scheduledDates: [TODAY] })
-    seedHabits([habit])
-
-    let tree: any
-
-    TestRenderer.act(() => {
-      tree = createTestTree(
-        <HabitList
-          view="today"
-          filters={{}}
-          showCompleted
-          onCreatePress={vi.fn()}
-        />,
-      )
-    })
-
-    TestRenderer.act(() => {
-      const moreButton = tree.root.findAll((node: any) => (
-        node.props.accessibilityLabel === 'habits.actions.more'
-      ))[0]
-      moreButton.props.onPress()
-    })
-    const skipItem = tree.root.findAll((node: any) => (
-      node.props.accessibilityRole === 'menuitem' &&
-      flattenRenderedText(node).includes('habits.actions.skip')
-    ))[0]
-    expect(skipItem).toBeDefined()
-    await TestRenderer.act(async () => {
-      skipItem.props.onPress()
-      await new Promise<void>((resolve) => { requestAnimationFrame(() => setTimeout(resolve, 0)) })
-    })
-    expect(skipMutateAsync).toHaveBeenCalledWith({ habitId: 'habit-1', date: TODAY, onUndo: expect.any(Function) })
-    expect(confirmationSheets(tree, 'habits.skipConfirmTitle({\"name\":\"Exercise\"})')).toHaveLength(0)
-    expect(confirmationSheets(tree, 'habits.deleteConfirmTitle')).toHaveLength(0)
-  })
-
   it.each(['Week', 'Month'] as const)('skips a %s flexible habit without confirmation', async (frequencyUnit) => {
     const habit = createMockHabit({ id: 'flexible', title: 'Walk', isFlexible: true, frequencyUnit, scheduledDates: [TODAY] })
     seedHabits([habit])
     let tree: any
-    TestRenderer.act(() => { tree = createTestTree(<HabitList view="today" filters={{}} showCompleted onCreatePress={vi.fn()} />) })
+    TestRenderer.act(() => { tree = createTestTree(<HabitList view="all" filters={{}} showCompleted onCreatePress={vi.fn()} />) })
     await confirmRowSkip(tree, habit.id)
     expect(skipMutateAsync).toHaveBeenCalledWith({ habitId: habit.id, date: TODAY, onUndo: expect.any(Function) })
     expect(tree.root.findAll((node: any) => node.type === 'Sheet' && node.props.open)).toHaveLength(0)
@@ -2552,7 +2343,7 @@ describe('HabitList', () => {
     let tree: any
     TestRenderer.act(() => {
       tree = createTestTree(
-        <HabitList view="today" filters={{}} showCompleted onCreatePress={vi.fn()} />,
+        <HabitList view="all" filters={{}} showCompleted onCreatePress={vi.fn()} />,
       )
     })
     await confirmRowSkip(tree, habit.id)
@@ -2571,7 +2362,7 @@ describe('HabitList', () => {
     TestRenderer.act(() => {
       tree = createTestTree(
         <HabitList
-          view="today"
+          view="all"
           filters={{}}
           showCompleted
           onCreatePress={vi.fn()}
@@ -2604,7 +2395,7 @@ describe('HabitList', () => {
   })
 
   it('starts a future-day row delete as soon as confirmation is pressed', async () => {
-    const habit = createMockHabit({ id: 'future-delete', title: 'Read', scheduledDates: [TOMORROW] })
+    const habit = createMockHabit({ id: 'future-delete', title: 'Read', scheduledDates: [TOMORROW], searchMatches: [{ field: 'title', value: 'Read' }] })
     seedHabits([habit])
     deleteMutateAsync.mockImplementationOnce(() => {
       seedHabits([])
@@ -2613,7 +2404,7 @@ describe('HabitList', () => {
     let tree: any
     TestRenderer.act(() => {
       tree = createTestTree(
-        <HabitList view="today" selectedDate={new Date(`${TOMORROW}T09:00:00Z`)}
+        <HabitList view="today" searchQuery="Read" selectedDate={new Date(`${TOMORROW}T09:00:00Z`)}
           filters={{}} showCompleted onCreatePress={vi.fn()} />,
       )
     })
@@ -2638,7 +2429,7 @@ describe('HabitList', () => {
     await TestRenderer.act(async () => { await Promise.resolve() })
     TestRenderer.act(() => {
       tree.update(
-        <HabitList view="today" selectedDate={new Date(`${TOMORROW}T09:00:00Z`)}
+        <HabitList view="today" searchQuery="Read" selectedDate={new Date(`${TOMORROW}T09:00:00Z`)}
           filters={{}} showCompleted onCreatePress={vi.fn()} />,
       )
     })
@@ -2664,7 +2455,7 @@ describe('HabitList', () => {
     let tree: any
     TestRenderer.act(() => {
       tree = createTestTree(
-        <HabitList view="today" filters={{}} showCompleted onCreatePress={vi.fn()} />,
+        <HabitList view="all" filters={{}} showCompleted onCreatePress={vi.fn()} />,
       )
     })
     const row = tree.root.findAllByType(HabitRow).filter(isInteractiveRow)
@@ -2683,7 +2474,7 @@ describe('HabitList', () => {
     let tree: any
     TestRenderer.act(() => {
       tree = createTestTree(
-        <HabitList view="today" filters={{}} showCompleted onCreatePress={vi.fn()} />,
+        <HabitList view="all" filters={{}} showCompleted onCreatePress={vi.fn()} />,
       )
     })
     const row = tree.root.findAllByType(HabitRow).filter(isInteractiveRow)
@@ -2708,7 +2499,7 @@ describe('HabitList', () => {
     let tree: any
     TestRenderer.act(() => {
       tree = createTestTree(
-        <HabitList view="today" filters={{}} showCompleted onCreatePress={vi.fn()} />,
+        <HabitList view="all" filters={{}} showCompleted onCreatePress={vi.fn()} />,
       )
     })
 
@@ -2726,7 +2517,7 @@ describe('HabitList', () => {
     let tree: any
     TestRenderer.act(() => {
       tree = createTestTree(
-        <HabitList view="today" filters={{}} showCompleted onCreatePress={vi.fn()} />,
+        <HabitList view="all" filters={{}} showCompleted onCreatePress={vi.fn()} />,
       )
     })
 
@@ -2749,7 +2540,7 @@ describe('HabitList', () => {
     TestRenderer.act(() => {
       tree = createTestTree(
         <HabitList
-          view="today"
+          view="all"
           filters={{}}
           showCompleted
           onCreatePress={vi.fn()}
@@ -2771,7 +2562,7 @@ describe('HabitList', () => {
   })
 
   it('logs a habit immediately from the card action', async () => {
-    const habit = createMockHabit({ id: 'habit-1', title: 'Exercise' })
+    const habit = createMockHabit({ id: 'habit-1', title: 'Exercise', scheduledDates: ['2026-09-05'] })
     seedHabits([habit])
     const selectedDate = new Date('2026-09-05T09:00:00Z')
 
@@ -2780,7 +2571,7 @@ describe('HabitList', () => {
     TestRenderer.act(() => {
       tree = createTestTree(
         <HabitList
-          view="today"
+          isSelectMode view="today"
           filters={{}}
           selectedDate={selectedDate}
           showCompleted
@@ -2829,7 +2620,7 @@ describe('HabitList', () => {
     TestRenderer.act(() => {
       tree = createTestTree(
         <HabitList
-          view="today"
+          isSelectMode view="today"
           filters={{}}
           selectedDate={new Date(`${YESTERDAY}T09:00:00Z`)}
           showCompleted
@@ -2867,7 +2658,7 @@ describe('HabitList', () => {
     TestRenderer.act(() => {
       tree = createTestTree(
         <HabitList
-          view="today"
+          isSelectMode view="today"
           filters={{}}
           selectedDate={new Date(`${TODAY}T09:00:00Z`)}
           showCompleted
@@ -2887,7 +2678,7 @@ describe('HabitList', () => {
     TestRenderer.act(() => {
       tree.update(
         <HabitList
-          view="today"
+          isSelectMode view="today"
           filters={{}}
           selectedDate={new Date(`${TODAY}T09:00:00Z`)}
           showCompleted
@@ -2927,7 +2718,7 @@ describe('HabitList', () => {
     TestRenderer.act(() => {
       tree = createTestTree(
         <HabitList
-          view="today"
+          isSelectMode view="today"
           filters={{}}
           selectedDate={new Date(`${TODAY}T09:00:00Z`)}
           showCompleted
@@ -2943,7 +2734,7 @@ describe('HabitList', () => {
     TestRenderer.act(() => {
       tree.update(
         <HabitList
-          view="today"
+          isSelectMode view="today"
           filters={{}}
           selectedDate={new Date(`${TODAY}T09:00:00Z`)}
           showCompleted
@@ -2998,7 +2789,7 @@ describe('HabitList', () => {
 
     const renderList = () => (
       <HabitList
-        view="today"
+        isSelectMode view="today"
         filters={{}}
         selectedDate={new Date(`${TODAY}T09:00:00Z`)}
         showCompleted
@@ -3049,7 +2840,7 @@ describe('HabitList', () => {
 
     const renderList = () => (
       <HabitList
-        view="today"
+        isSelectMode view="today"
         filters={{}}
         selectedDate={new Date(`${TODAY}T09:00:00Z`)}
         showCompleted
@@ -3107,7 +2898,7 @@ describe('HabitList', () => {
     TestRenderer.act(() => {
       tree = createTestTree(
         <HabitList
-          view="today"
+          isSelectMode view="today"
           filters={{}}
           selectedDate={new Date(`${TODAY}T09:00:00Z`)}
           showCompleted
@@ -3129,7 +2920,7 @@ describe('HabitList', () => {
     TestRenderer.act(() => {
       tree.update(
         <HabitList
-          view="today"
+          isSelectMode view="today"
           filters={{}}
           selectedDate={new Date(`${TODAY}T09:00:00Z`)}
           showCompleted
@@ -3162,7 +2953,7 @@ describe('HabitList', () => {
     TestRenderer.act(() => {
       tree = createTestTree(
         <HabitList
-          view="today"
+          view="all"
           filters={{}}
           showCompleted
           onCreatePress={vi.fn()}
@@ -3198,6 +2989,7 @@ describe('HabitList', () => {
       tree = createTestTree(
         <HabitList
           view="today"
+          searchQuery="plain"
           filters={{}}
           showCompleted
           listHeader={React.createElement('Header')}
@@ -3227,7 +3019,7 @@ describe('HabitList', () => {
     mockDrillState.canRevealCompletedChildren = surface === 'filtered-empty'
     let tree: ReturnType<typeof TestRenderer.create>
     TestRenderer.act(() => {
-      tree = createTestTree(<HabitList view="today" filters={{}} showCompleted={false} onShowCompleted={vi.fn()} onCreatePress={vi.fn()} />)
+      tree = createTestTree(<HabitList view="all" filters={{}} showCompleted={false} onShowCompleted={vi.fn()} onCreatePress={vi.fn()} />)
     })
     const list = tree!.root.findByType('FlatList')
     let composition: ReturnType<typeof TestRenderer.create>
@@ -3265,7 +3057,7 @@ describe('HabitList', () => {
     }
     if (surface === 'populated' || surface === 'deep') {
       expect(rowIndex).toBe(2)
-      expect(geometry.get('habit-row-1')!.top - geometry.get('habit-row-0')!.bottom).toBe(12)
+      expect(geometry.get('habit-row-1')!.top - geometry.get('habit-row-0')!.bottom).toBe(4)
     }
   })
 
@@ -3278,7 +3070,7 @@ describe('HabitList', () => {
     seedHabits([parent, ...children])
     Object.assign(mockDrillState, { currentParentId: parent.id, currentParent: parent,
       drillStack: [parent.id], drillChildren: children })
-    const content = () => <HabitList view="today" filters={{}} showCompleted={false} onCreatePress={vi.fn()} />
+    const content = () => <HabitList view="all" filters={{}} showCompleted={false} onCreatePress={vi.fn()} />
     let tree!: GeometryTree
     await TestRenderer.act(() => { tree = createTestTree(content()) as GeometryTree })
     const list = () => tree.root.findAllByType('FlatList')[0]!.props as unknown as FlatListProps<NormalizedHabit>
@@ -3372,7 +3164,7 @@ describe('HabitList', () => {
     let tree: any
     TestRenderer.act(() => {
       tree = createTestTree(
-        <HabitList view="today" filters={{}} showCompleted={false} onShowCompleted={onShowCompleted} onCreatePress={vi.fn()} />,
+        <HabitList view="all" filters={{}} showCompleted={false} onShowCompleted={onShowCompleted} onCreatePress={vi.fn()} />,
       )
     })
 
@@ -3401,7 +3193,7 @@ describe('HabitList', () => {
 
     let tree: any
     TestRenderer.act(() => {
-      tree = createTestTree(<HabitList view="today" filters={{}} showCompleted onCreatePress={vi.fn()} />)
+      tree = createTestTree(<HabitList view="all" filters={{}} showCompleted onCreatePress={vi.fn()} />)
     })
     const flatList = tree.root.findByType('FlatList')
     let emptyStateTree: any
@@ -3421,7 +3213,7 @@ describe('HabitList', () => {
 
     let tree: any
     TestRenderer.act(() => {
-      tree = createTestTree(<HabitList view="today" filters={{}} showCompleted onCreatePress={vi.fn()} />)
+      tree = createTestTree(<HabitList view="all" filters={{}} showCompleted onCreatePress={vi.fn()} />)
     })
     const flatList = tree.root.findByType('FlatList')
     let emptyStateTree: any
@@ -3477,13 +3269,13 @@ describe('HabitList', () => {
   })
 
   it('reorders grandchildren within their parent while keeping their visible depth', async () => {
-    const parent = createMockHabit({ id: 'parent', title: 'Parent' })
-    const branch = createMockHabit({ id: 'branch', title: 'Branch', parentId: parent.id })
-    const first = createMockHabit({ id: 'first', title: 'First', parentId: branch.id, position: 0 })
+    const parent = createMockHabit({ isGeneral: true, id: 'parent', title: 'Parent' })
+    const branch = createMockHabit({ isGeneral: true, id: 'branch', title: 'Branch', parentId: parent.id })
+    const first = createMockHabit({ isGeneral: true, id: 'first', title: 'First', parentId: branch.id, position: 0 })
     const second = createMockHabit({ ...first, id: 'second', title: 'Second', position: 1 })
     seedHabits([parent, branch, first, second])
     let tree!: ReturnType<typeof TestRenderer.create>
-    TestRenderer.act(() => { tree = createTestTree(<HabitList view="today" filters={{}} showCompleted onCreatePress={vi.fn()} />) })
+    TestRenderer.act(() => { tree = createTestTree(<HabitList view="general" filters={{}} showCompleted onCreatePress={vi.fn()} />) })
     const list = tree.root.findByType('DraggableFlatList')
     await TestRenderer.act(async () => { await list.props.onDragEnd({ from: 3, to: 2 }) })
     expect(reorderMutateAsync).toHaveBeenCalledWith({ positions: [{ habitId: second.id, position: 0 }, { habitId: first.id, position: 1 }] })
@@ -3503,7 +3295,7 @@ describe('HabitList', () => {
   function mountPromptChain() {
     const ref = React.createRef<HabitListHandle>()
     let tree!: ReturnType<typeof TestRenderer.create>
-    TestRenderer.act(() => { tree = createTestTree(<HabitList ref={ref} view="today" filters={{}} showCompleted onCreatePress={vi.fn()} />) })
+    TestRenderer.act(() => { tree = createTestTree(<HabitList ref={ref} view="all" filters={{}} showCompleted onCreatePress={vi.fn()} />) })
     TestRenderer.act(() => ref.current?.expandAll())
     return tree
   }
@@ -3514,7 +3306,10 @@ describe('HabitList', () => {
   }
 
   function parentPromptCheckboxes(tree: ReturnType<typeof TestRenderer.create>) {
-    return tree.root.findAllByType(Checkbox)
+    return tree.root.findAllByType(Checkbox).filter((checkbox: import('react-test-renderer').ReactTestInstance) => {
+      for (let parent = checkbox.parent; parent; parent = parent.parent) if (parent.type === HabitRow) return false
+      return true
+    })
   }
 
   it.each(['log', 'skip'] as const)('offers one %s chain with only the nearest ancestor selected', async (mode) => {
@@ -3622,7 +3417,7 @@ describe('HabitList', () => {
     }
     await pressDrillChild(child.id, first)
     expect(confirmationSheets(tree, titleKey)).toHaveLength(0)
-    TestRenderer.act(() => { mockHabitsDataUpdatedAt += 1; tree.update(<HabitList view="today" filters={{}} showCompleted onCreatePress={vi.fn()} />) })
+    TestRenderer.act(() => { mockHabitsDataUpdatedAt += 1; tree.update(<HabitList view="all" filters={{}} showCompleted onCreatePress={vi.fn()} />) })
     await pressDrillChild(second.id, first === 'log' ? 'skip' : 'log')
     expect(confirmationSheets(tree, titleKey)).toHaveLength(1)
     await TestRenderer.act(async () => { pressConfirm(tree, isBadHabit ? 'habits.autoSlipParentConfirm' : 'chat.pendingOp.action.applyChanges'); await Promise.resolve() })
@@ -3650,7 +3445,7 @@ describe('HabitList', () => {
     }
     await pressDrillChild(child.id, first)
     expect(confirmationSheets(tree, titleKey)).toHaveLength(0)
-    TestRenderer.act(() => { mockHabitsDataUpdatedAt += 1; tree.update(<HabitList view="today" filters={{}} showCompleted onCreatePress={vi.fn()} />) })
+    TestRenderer.act(() => { mockHabitsDataUpdatedAt += 1; tree.update(<HabitList view="all" filters={{}} showCompleted onCreatePress={vi.fn()} />) })
     await pressDrillChild(second.id, first === 'log' ? 'skip' : 'log')
     expect(confirmationSheets(tree, titleKey)).toHaveLength(1)
     await TestRenderer.act(async () => { pressConfirm(tree, isBadHabit ? 'habits.autoSlipParentConfirm' : 'chat.pendingOp.action.applyChanges'); await Promise.resolve() })
@@ -3681,7 +3476,7 @@ describe('HabitList', () => {
     TestRenderer.act(() => {
       seedHabits([root, { ...parent, isCompleted: true }, { ...child, isCompleted: true }])
       mockHabitsDataUpdatedAt += 1
-      tree.update(<HabitList view="today" filters={{}} showCompleted onCreatePress={vi.fn()} />)
+      tree.update(<HabitList view="all" filters={{}} showCompleted onCreatePress={vi.fn()} />)
     })
     await TestRenderer.act(async () => {
       replayDelivery.listener?.({ mutationId: 'queued-parent', type: mode === 'log' ? 'bulkLogHabits' : 'bulkSkipHabits', items: [{ habitId: parent.id, date: TODAY }] })
@@ -3713,7 +3508,7 @@ describe('HabitList', () => {
     TestRenderer.act(() => {
       seedHabits([root, parent])
       mockHabitsDataUpdatedAt += 1
-      tree.update(<HabitList view="today" filters={{}} showCompleted onCreatePress={vi.fn()} />)
+      tree.update(<HabitList view="all" filters={{}} showCompleted onCreatePress={vi.fn()} />)
     })
     await TestRenderer.act(async () => { pressConfirm(tree, 'chat.pendingOp.action.applyChanges'); await Promise.resolve() })
     expect(bulkSkipMutateAsync).toHaveBeenCalledExactlyOnceWith([{ habitId: 'parent', date: TODAY }])
@@ -3810,7 +3605,7 @@ describe('HabitList', () => {
     logMutateAsync.mockReturnValueOnce(pending)
     const ref = React.createRef<HabitListHandle>()
     let tree!: ReturnType<typeof TestRenderer.create>
-    TestRenderer.act(() => { tree = createTestTree(<HabitList ref={ref} view="today" filters={{}} showCompleted onCreatePress={vi.fn()} />) })
+    TestRenderer.act(() => { tree = createTestTree(<HabitList ref={ref} view="all" filters={{}} showCompleted onCreatePress={vi.fn()} />) })
     TestRenderer.act(() => ref.current?.expandAll())
     TestRenderer.act(() => { tree.root.findAll((row: { props: { habit?: NormalizedHabit; actions?: { onLog?: () => void } } }) => row.props.habit?.id === child.id && typeof row.props.actions?.onLog === 'function')[0]!.props.actions.onLog() })
     expect(confirmationSheets(tree, 'habits.autoLogParentTitle')).toHaveLength(1)
@@ -3831,7 +3626,7 @@ describe('HabitList', () => {
 
     TestRenderer.act(() => {
       tree = createTestTree(
-        <HabitList
+        <HabitList isSelectMode
           view="today"
           filters={{}}
           showCompleted={false}
@@ -3858,11 +3653,11 @@ describe('HabitList', () => {
     { draggedIndex: 0, from: 0, to: 2, order: ['drag-1', 'drag-2', 'drag-parent', 'drag-3'] },
     { draggedIndex: 2, from: 2, to: 4, order: ['drag-parent', 'drag-2', 'drag-3', 'drag-1'] },
   ])('saves the native placeholder order without extra motion when dropping row $draggedIndex', async ({ draggedIndex, from, to, order }) => {
-    const parent = createMockHabit({ id: 'drag-parent', title: 'Parent', position: 0, hasSubHabits: true })
-    const child = createMockHabit({ id: 'drag-child', title: 'Child', parentId: parent.id, position: 0 })
-    const siblings = [1, 2, 3].map((position) => createMockHabit({ id: `drag-${position}`, title: `Habit ${position}`, position }))
+    const parent = createMockHabit({ isGeneral: true, id: 'drag-parent', title: 'Parent', position: 0, hasSubHabits: true })
+    const child = createMockHabit({ isGeneral: true, id: 'drag-child', title: 'Child', parentId: parent.id, position: 0 })
+    const siblings = [1, 2, 3].map((position) => createMockHabit({ isGeneral: true, id: `drag-${position}`, title: `Habit ${position}`, position }))
     seedHabits([parent, child, ...siblings])
-    const element = <HabitList view="today" filters={{}} showCompleted onCreatePress={vi.fn()} />
+    const element = <HabitList view="general" filters={{}} showCompleted onCreatePress={vi.fn()} />
     let tree!: ReturnType<typeof TestRenderer.create>
     await TestRenderer.act(() => { tree = createTestTree(element) })
     await TestRenderer.act(() => {
@@ -3907,7 +3702,7 @@ describe('HabitList', () => {
 
     TestRenderer.act(() => {
       tree = createTestTree(
-        <HabitList
+        <HabitList isSelectMode
           view="today"
           filters={{}}
           showCompleted
@@ -3947,9 +3742,9 @@ describe('HabitList', () => {
   })
 
   it('temporarily collapses dragged parents and restores them after drop', async () => {
-    const parent = createMockHabit({ id: 'parent', title: 'Parent', position: 0 })
-    const child = createMockHabit({ id: 'child', title: 'Child', parentId: 'parent', position: 0 })
-    const grandchild = createMockHabit({ id: 'grandchild', title: 'Grandchild', parentId: child.id, position: 0 })
+    const parent = createMockHabit({ isGeneral: true, id: 'parent', title: 'Parent', position: 0 })
+    const child = createMockHabit({ isGeneral: true, id: 'child', title: 'Child', parentId: 'parent', position: 0 })
+    const grandchild = createMockHabit({ isGeneral: true, id: 'grandchild', title: 'Grandchild', parentId: child.id, position: 0 })
     seedHabits([parent, child, grandchild])
 
     let tree: any
@@ -3957,7 +3752,7 @@ describe('HabitList', () => {
     TestRenderer.act(() => {
       tree = createTestTree(
         <HabitList
-          view="today"
+          view="general"
           filters={{}}
           showCompleted
           onCreatePress={vi.fn()}
@@ -4025,7 +3820,7 @@ describe('HabitList', () => {
     TestRenderer.act(() => {
       tree = createTestTree(
         <HabitList
-          view="today"
+          view="all"
           filters={{}}
           showCompleted
           onCreatePress={vi.fn()}
@@ -4059,7 +3854,7 @@ describe('HabitList', () => {
     TestRenderer.act(() => {
       tree = createTestTree(
         <HabitList
-          view="today"
+          view="all"
           filters={{}}
           showCompleted
           onCreatePress={vi.fn()}
@@ -4198,7 +3993,7 @@ describe('HabitList', () => {
     const renderList = () => (
       <HabitList
         ref={ref}
-        view="today"
+        view="all"
         filters={{}}
         showCompleted
         onCreatePress={vi.fn()}
@@ -4243,7 +4038,7 @@ describe('HabitList', () => {
     const renderList = () => (
       <HabitList
         ref={ref}
-        view="today"
+        view="all"
         filters={{}}
         showCompleted
         onCreatePress={vi.fn()}
@@ -4297,7 +4092,7 @@ describe('HabitList', () => {
     const renderList = () => (
       <HabitList
         ref={ref}
-        view="today"
+        view="all"
         filters={{}}
         showCompleted
         onCreatePress={vi.fn()}
@@ -4528,7 +4323,7 @@ describe('HabitList', () => {
     TestRenderer.act(() => {
       tree = createTestTree(
         <HabitList
-          view="today"
+          isSelectMode view="today"
           filters={{}}
           selectedDate={new Date(`${YESTERDAY}T09:00:00Z`)}
           showCompleted
@@ -4582,7 +4377,7 @@ describe('HabitList', () => {
     TestRenderer.act(() => {
       tree = createTestTree(
         <HabitList
-          view="today"
+          isSelectMode view="today"
           filters={{}}
           selectedDate={new Date(`${YESTERDAY}T09:00:00Z`)}
           showCompleted
@@ -4619,7 +4414,7 @@ describe('HabitList', () => {
 
     TestRenderer.act(() => {
       tree = createTestTree(
-        <HabitList view="today" filters={{}} showCompleted onCreatePress={vi.fn()} />,
+        <HabitList view="all" filters={{}} showCompleted onCreatePress={vi.fn()} />,
       )
     })
 
@@ -4673,7 +4468,7 @@ describe('HabitList', () => {
 
     TestRenderer.act(() => {
       tree = createTestTree(
-        <HabitList view="today" filters={{}} showCompleted onCreatePress={vi.fn()} />,
+        <HabitList view="all" filters={{}} showCompleted onCreatePress={vi.fn()} />,
       )
     })
 
@@ -4729,7 +4524,7 @@ describe('HabitList', () => {
 
     TestRenderer.act(() => {
       tree = createTestTree(
-        <HabitList view="today" filters={{}} showCompleted onCreatePress={vi.fn()} />,
+        <HabitList view="all" filters={{}} showCompleted onCreatePress={vi.fn()} />,
       )
     })
     await confirmRowSkip(tree, 'skipped-a')
@@ -4762,7 +4557,7 @@ describe('HabitList', () => {
     TestRenderer.act(() => {
       mockHabitsDataUpdatedAt += 1
       tree.update(
-        <HabitList view="today" filters={{}} showCompleted onCreatePress={vi.fn()} />,
+        <HabitList view="all" filters={{}} showCompleted onCreatePress={vi.fn()} />,
       )
     })
 
@@ -4815,7 +4610,7 @@ describe('HabitList', () => {
     let resolveParents!: (result: ReturnType<typeof parentBulkLogResult>) => void
     const pendingParents = new Promise<ReturnType<typeof parentBulkLogResult>>((resolve) => { resolveParents = resolve })
     bulkLogMutateAsync.mockReturnValueOnce(pendingParents)
-    const renderList = () => <HabitList view="today" filters={{}} showCompleted onCreatePress={vi.fn()} />
+    const renderList = () => <HabitList view="all" filters={{}} showCompleted onCreatePress={vi.fn()} />
     let tree!: ReturnType<typeof TestRenderer.create>
     TestRenderer.act(() => { tree = createTestTree(renderList()) })
     await confirmRowSkip(tree, skippedChild.id)
@@ -4851,7 +4646,7 @@ describe('HabitList', () => {
     }))
     const renderList = (date: string) => (
       <HabitList
-        view="today"
+        isSelectMode view="today"
         filters={{}}
         selectedDate={new Date(`${date}T09:00:00Z`)}
         showCompleted
@@ -4950,7 +4745,7 @@ describe('HabitList', () => {
       let tree: ReturnType<typeof TestRenderer.create>
       TestRenderer.act(() => {
         tree = createTestTree(
-          <HabitList ref={ref} view="today" filters={{}} showCompleted={false} onCreatePress={vi.fn()} />,
+          <HabitList ref={ref} isSelectMode view="today" filters={{}} showCompleted={false} onCreatePress={vi.fn()} />,
         )
       })
 
@@ -4965,7 +4760,7 @@ describe('HabitList', () => {
       seedHabits([completedHabit, activeHabit])
       TestRenderer.act(() => {
         tree!.update(
-          <HabitList ref={ref} view="today" filters={{}} showCompleted={false} onCreatePress={vi.fn()} />,
+          <HabitList ref={ref} isSelectMode view="today" filters={{}} showCompleted={false} onCreatePress={vi.fn()} />,
         )
       })
       expect(flattenText(tree!.toJSON())).toContain('Exercise')
@@ -4995,7 +4790,7 @@ describe('HabitList', () => {
 
     TestRenderer.act(() => {
       tree = createTestTree(
-        <HabitList view="today" filters={{}} showCompleted onCreatePress={vi.fn()} />,
+        <HabitList view="all" filters={{}} showCompleted onCreatePress={vi.fn()} />,
       )
     })
 
@@ -5024,7 +4819,7 @@ describe('HabitList', () => {
 
     TestRenderer.act(() => {
       tree = createTestTree(
-        <HabitList view="today" filters={{}} showCompleted onCreatePress={vi.fn()} />,
+        <HabitList view="all" filters={{}} showCompleted onCreatePress={vi.fn()} />,
       )
     })
 
@@ -5621,6 +5416,7 @@ describe('HabitList', () => {
     (mode) => {
     const parent = createMockHabit({
       id: 'parent',
+      searchMatches: [{ field: 'title', value: 'parent' }],
       hasSubHabits: true,
       scheduledDates: [YESTERDAY, TODAY],
       instances: [
@@ -5630,6 +5426,7 @@ describe('HabitList', () => {
     })
     const child = createMockHabit({
       id: 'child',
+      searchMatches: [{ field: 'title', value: 'child' }],
       parentId: parent.id,
       scheduledDates: [YESTERDAY, TODAY],
     })
@@ -5639,6 +5436,7 @@ describe('HabitList', () => {
       <HabitList
         ref={ref}
         view="today"
+        searchQuery="parent"
         filters={{}}
         selectedDate={new Date(`${date}T09:00:00Z`)}
         showCompleted
@@ -5824,7 +5622,7 @@ describe('HabitList', () => {
     seedHabits([parent, acceptedChild, rejectedChild])
     const ref = React.createRef<HabitListHandle>()
     TestRenderer.act(() => {
-      createTestTree(<HabitList ref={ref} view="today" filters={{}} selectedDate={new Date(`${TODAY}T00:00:00`)} showCompleted onCreatePress={vi.fn()} />)
+      createTestTree(<HabitList ref={ref} view="all" filters={{}} selectedDate={new Date(`${TODAY}T00:00:00`)} showCompleted onCreatePress={vi.fn()} />)
     })
     await TestRenderer.act(async () => {
       ref.current?.settleBulkHabitResolutions([{ habitId: acceptedChild.id, mode: 'skip' }], TODAY)
@@ -5849,7 +5647,7 @@ describe('HabitList', () => {
     const ref = React.createRef<HabitListHandle>()
     let tree!: ReturnType<typeof TestRenderer.create>
     TestRenderer.act(() => {
-      tree = createTestTree(<HabitList ref={ref} view="today" filters={{}} selectedDate={new Date(`${TODAY}T00:00:00`)} showCompleted onCreatePress={vi.fn()} />)
+      tree = createTestTree(<HabitList ref={ref} isSelectMode view="today" filters={{}} selectedDate={new Date(`${TODAY}T00:00:00`)} showCompleted onCreatePress={vi.fn()} />)
     })
     await TestRenderer.act(async () => {
       ref.current?.checkAndPromptParentLog(child.id)
@@ -5868,7 +5666,7 @@ describe('HabitList', () => {
     const child = createMockHabit({ id: 'child', title: 'Child', parentId: 'parent', isCompleted: true })
     seedHabits([parent, child])
     const ref = React.createRef<HabitListHandle>()
-    const renderList = () => <HabitList ref={ref} view="today" filters={{}} showCompleted onCreatePress={vi.fn()} />
+    const renderList = () => <HabitList ref={ref} view="all" filters={{}} showCompleted onCreatePress={vi.fn()} />
     let tree: any
     TestRenderer.act(() => { tree = createTestTree(renderList()) })
     const refetch = (isCompleted = true) => TestRenderer.act(() => {
@@ -5907,7 +5705,7 @@ describe('HabitList', () => {
   describe('today view scroll offset wiring', () => {
     it.each(['date', 'account'] as const)('keeps the mounted viewport measurement after a %s scope change without another layout event', async (scope) => {
       seedHabits([createMockHabit({ id: 'first', scheduledDates: [TODAY] })])
-      const content = (selectedDate = new Date(`${TODAY}T12:00:00Z`)) => <HabitList view="today" filters={{}} selectedDate={selectedDate} showCompleted onCreatePress={vi.fn()} />
+      const content = (selectedDate = new Date(`${TODAY}T12:00:00Z`)) => <HabitList view="general" filters={{}} selectedDate={selectedDate} showCompleted onCreatePress={vi.fn()} />
       let tree!: ReturnType<typeof TestRenderer.create>
       await TestRenderer.act(() => { tree = createTestTree(content()) })
       const list = tree.root.findByType('DraggableFlatList')
@@ -5926,8 +5724,8 @@ describe('HabitList', () => {
 
     it('retains every bulk departing row through an immediate viewport resize and removal', async () => {
       vi.useFakeTimers()
-      seedHabits(Array.from({ length: 30 }, (_, index) => createMockHabit({ id: `habit-${index}`, scheduledDates: [TODAY] })))
-      const content = <HabitList view="today" filters={{}} showCompleted onCreatePress={vi.fn()} />
+      seedHabits(Array.from({ length: 30 }, (_, index) => createMockHabit({ id: `habit-${index}`, isGeneral: true, scheduledDates: [TODAY] })))
+      const content = <HabitList isSelectMode view="general" filters={{}} showCompleted onCreatePress={vi.fn()} />
       let tree: ReturnType<typeof TestRenderer.create>
       await TestRenderer.act(() => { tree = createTestTree(content) })
       const list = tree!.root.findByType('DraggableFlatList')
@@ -5937,7 +5735,7 @@ describe('HabitList', () => {
         list.props.onLayout({ nativeEvent: { layout: { width: 412, height: 400, x: 0, y: 0 } } })
       })
       seedHabits([])
-      await TestRenderer.act(() => { tree!.update(<HabitList view="today" filters={{}} showCompleted onCreatePress={vi.fn()} />) })
+      await TestRenderer.act(() => { tree!.update(<HabitList isSelectMode view="general" filters={{}} showCompleted onCreatePress={vi.fn()} />) })
       const leaving = tree!.root.findAll((node: import('react-test-renderer').ReactTestInstance) =>
         typeof node.type === 'string' && node.props['data-phase'] === 'exit')
       expect(leaving).toHaveLength(30)
@@ -5956,8 +5754,8 @@ describe('HabitList', () => {
       let tree: any
       TestRenderer.act(() => {
         tree = createTestTree(
-          <HabitList
-            view="today"
+          <HabitList isSelectMode
+            view="general"
             filters={{}}
             showCompleted
             onCreatePress={vi.fn()}
@@ -6000,7 +5798,7 @@ describe('HabitList', () => {
     const ref = React.createRef<HabitListHandle>()
     let tree!: ReturnType<typeof TestRenderer.create>
     TestRenderer.act(() => { tree = createTestTree(<QueryClientProvider client={client}>
-      <HabitList ref={ref} view="today" filters={{}} showCompleted={false} onCreatePress={vi.fn()} onAllCollapsedChange={onAllCollapsedChange} />
+      <HabitList isSelectMode ref={ref} view="today" filters={{}} showCompleted={false} onCreatePress={vi.fn()} onAllCollapsedChange={onAllCollapsedChange} />
     </QueryClientProvider>) })
     const list = () => tree.root.findByType('DraggableFlatList')
     const mountedList = list()

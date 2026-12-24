@@ -2,7 +2,7 @@ vi.mock('@/hooks/use-color-scheme', () => ({ useColorScheme: () => ({ currentThe
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, expect, it, vi } from 'vitest'
-import { TodayDateControl, type TodayDateControlProps } from '@/app/(app)/today-shell'
+import { TodayHeader, type TodayDateControlProps } from '@/__tests__/support/today-day-row'
 import { useUIStore } from '@/stores/ui-store'
 import { waitForLazyContent } from '@/__tests__/support/lazy-content'
 
@@ -26,11 +26,11 @@ it.each([true, false])('resets options when the frequency menu reopens by keyboa
     matches: wide, media: query, onchange: null, addEventListener: vi.fn(), removeEventListener: vi.fn(),
     addListener: vi.fn(), removeListener: vi.fn(), dispatchEvent: vi.fn(),
   }))
-  render(<TodayDateControl {...props} />)
+  render(<TodayHeader {...props} />)
   const trigger = screen.getByRole('button', { name: 'Options' })
   await userEvent.click(trigger)
   await waitForLazyContent()
-  await userEvent.click(await screen.findByRole('menuitem', { name: 'habits.frequencyFilter' }))
+  await userEvent.click(await screen.findByRole('menuitem', { name: new RegExp('^' + 'habits.frequencyFilter') }))
   await screen.findByRole('menuitemcheckbox', { name: 'habits.filter.daily' })
   await userEvent.keyboard('{Escape}')
   await waitFor(() => expect(screen.queryByRole('menu')).not.toBeInTheDocument())
@@ -38,5 +38,5 @@ it.each([true, false])('resets options when the frequency menu reopens by keyboa
   fireEvent.keyDown(trigger, { key: 'ArrowDown' })
   expect(await screen.findByRole('menu', { name: 'Options' })).toBeVisible()
   expect(screen.getByRole('menuitem', { name: 'Refresh' })).toBeInTheDocument()
-  expect(screen.queryByRole('menuitemcheckbox')).not.toBeInTheDocument()
+  expect(screen.queryByRole('menuitemcheckbox', { name: 'habits.filter.daily' })).not.toBeInTheDocument()
 })

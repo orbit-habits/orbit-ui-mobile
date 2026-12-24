@@ -18,6 +18,7 @@ vi.mock('@/components/command/command-menu', () => ({ CommandMenu: () => <p>Comm
 
 function loops(container: ParentNode) {
   return Object.fromEntries([...container.querySelectorAll('[data-asset="orbit-mascot"]')]
+    .filter((mascot) => mascot.closest('[data-shell-astra-row]') === null)
     .map((mascot) => [mascot.getAttribute('data-orbit-state'), mascot.getAttribute('data-orbit-loop')]))
 }
 

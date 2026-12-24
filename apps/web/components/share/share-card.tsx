@@ -1,55 +1,64 @@
 'use client'
 
-import { PADDING, SPACING } from '@orbit/shared/theme'
+import { SPACING } from '@orbit/shared/theme'
 import type { Ref } from 'react'
 import { useTranslations } from 'next-intl'
+import { OrbitMascot } from '@/components/ui/orbit-mascot'
+import type { ShareCardQrHandle } from './share-card-qr'
+import { SharePoster } from './share-poster'
 import type { Recap } from '@orbit/shared/types/gamification'
 import {
   buildShareCardStats,
-  buildProgressShareCardStats,
   buildShareCardWeekday,
   recapPeriodLabelKey,
   SHARE_CARD_HEIGHT,
   SHARE_CARD_WIDTH,
 } from '@orbit/shared/utils'
-import { OrbitMascot } from '@/components/ui/orbit-mascot'
 
 interface ShareCardProps {
   recap: Recap
   variant?: 'progress' | 'wrapped'
   ref?: Ref<HTMLDivElement>
+  bare?: boolean
+  link?: string
+  qrRef?: Ref<ShareCardQrHandle>
+  onQrError?: () => void
 }
 
-/** The 9 by 16 composed Wrapped image captured by html-to-image. */
-export function ShareCard({ recap, ref, variant = 'wrapped' }: Readonly<ShareCardProps>) {
+/** The progress poster, or the 9 by 16 composed Wrapped image. Html-to-image captures both. */
+export function ShareCard({ recap, ref, variant = 'wrapped', bare = false, link = '', qrRef, onQrError }: Readonly<ShareCardProps>) {
+  if (variant === 'progress') return <SharePoster recap={recap} link={link} ref={ref} qrRef={qrRef} onQrError={onQrError} bare={bare} />
+  return <WrappedShareCard recap={recap} ref={ref} bare={bare} />
+}
+
+function WrappedShareCard({ recap, ref, bare = false }: Readonly<Pick<ShareCardProps, 'recap' | 'ref' | 'bare'>>) {
   const t = useTranslations()
-  const stats = variant === 'progress' ? buildProgressShareCardStats(recap.metrics) : buildShareCardStats(recap.metrics, recap.goalCompletions)
+  const stats = buildShareCardStats(recap.metrics, recap.goalCompletions)
   const weekday = buildShareCardWeekday(recap.metrics.weeklyConsistency)
 
   return (
     <div
-      ref={ref}
-      data-testid="share-card"
+      ref={bare ? undefined : ref}
+      data-testid={bare ? 'share-card-preview' : 'share-card'}
       style={{
-        width: variant === 'progress' ? '100%' : SHARE_CARD_WIDTH,
+        width: SHARE_CARD_WIDTH,
         maxWidth: SHARE_CARD_WIDTH,
-        height: variant === 'progress' ? undefined : SHARE_CARD_HEIGHT,
+        height: SHARE_CARD_HEIGHT,
         minHeight: SHARE_CARD_HEIGHT,
         flex: '0 0 auto',
         display: 'flex',
         flexDirection: 'column',
         gap: 24,
         overflow: 'hidden',
-        padding: variant === 'progress' ? PADDING.cardInset : SPACING.s32,
+        padding: SPACING.s32,
         borderRadius: 20,
-        background: variant === 'progress' ? 'var(--bg)' : 'var(--bg-card)',
-        boxShadow: 'inset 0 0 0 1px var(--hairline)',
-        color: 'var(--fg-1)',
+        background: 'var(--primary)',
+        color: '#fff',
         fontFamily: 'var(--font-sans)',
       }}
     >
       <div className="flex items-center" style={{ gap: 8 }}>
-        <OrbitMascot size={24} />
+        {bare ? null : <OrbitMascot size={24} />}
         <span
           translate="no"
           style={{
@@ -64,9 +73,8 @@ export function ShareCard({ recap, ref, variant = 'wrapped' }: Readonly<ShareCar
         <span style={{ flex: 1 }} />
         <span
           style={{
-            color: 'var(--fg-3)',
-            fontFamily: 'var(--font-mono)',
-            fontSize: 12,
+            color: 'rgba(255,255,255,.78)',
+            fontSize: 13,
           }}
         >
           {t(recapPeriodLabelKey(recap.period))}
@@ -88,8 +96,9 @@ export function ShareCard({ recap, ref, variant = 'wrapped' }: Readonly<ShareCar
             data-testid="share-card-figure"
             style={{
               fontFamily: 'var(--font-display)',
-              fontSize: 88,
+              fontSize: stats[0]!.value.length > 3 ? 104 : 132,
               lineHeight: 0.92,
+              color: '#fff',
               fontWeight: 600,
               letterSpacing: '-0.04em',
               fontVariantNumeric: 'tabular-nums',
@@ -97,7 +106,7 @@ export function ShareCard({ recap, ref, variant = 'wrapped' }: Readonly<ShareCar
           >
             {stats[0]!.value}
           </span>
-          <span style={{ color: 'var(--fg-2)', fontSize: 20 }}>{t(stats[0]!.labelKey)}</span>
+          <span style={{ color: 'rgba(255,255,255,.86)', fontSize: 20 }}>{t(stats[0]!.labelKey)}</span>
         </div>
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
@@ -116,7 +125,7 @@ export function ShareCard({ recap, ref, variant = 'wrapped' }: Readonly<ShareCar
               >
                 {stat.value}
               </span>
-              <span style={{ color: 'var(--fg-2)', fontSize: 16 }}>{t(stat.labelKey)}</span>
+              <span style={{ color: 'rgba(255,255,255,.86)', fontSize: 16 }}>{t(stat.labelKey)}</span>
             </div>
           ))}
         </div>
@@ -124,7 +133,7 @@ export function ShareCard({ recap, ref, variant = 'wrapped' }: Readonly<ShareCar
 
       <p
         data-testid="share-card-weekday"
-        style={{ color: 'var(--fg-3)', fontSize: 16, lineHeight: 1.5, textWrap: 'pretty' }}
+        style={{ color: 'rgba(255,255,255,.78)', fontSize: 16, lineHeight: 1.5, textWrap: 'pretty' }}
       >
         {t('shareCard.weeklyBarLabel', {
           day: t(weekday.labelKey),

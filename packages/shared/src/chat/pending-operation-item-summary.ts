@@ -70,7 +70,7 @@ function summarizeHabitUpdate(
   return before === after || !before ? after : translate('chat.preview.beforeAfter', { before, after })
 }
 
-const ADDED_ON_UPDATE_FIELDS: readonly string[] = ['description', 'due_time', 'due_end_time', 'end_date']
+const ADDED_ON_UPDATE_FIELDS: readonly string[] = ['description', 'due_time', 'due_end_time', 'end_date', 'clear_parent', 'parent_habit_id', 'parent_id', 'new_parent_id']
 
 function beforeChange(field: PendingOperationChange): PendingOperationChange {
   if (field.field === 'frequency_unit') return { ...field, newValue: field.oldValue, proposedValue: field.oldValue }
@@ -239,11 +239,17 @@ function writeOutcome(field: PendingOperationChange, translate: PreviewTranslati
   const text = field.newValue
   if (field.field === 'repeat_reminder') return [text || translate('chat.preview.summary.stopReminders')]
   if (['note', 'subject', 'message', 'email', 'text', 'summary'].includes(field.field) && text) return [text]
-  if (['parent_id', 'new_parent_id'].includes(field.field)) return [translate(`chat.preview.summary.${text ? 'moveUnderHabit' : 'moveToTop'}`)]
-  if (field.field === 'parent_habit_id') return [field.proposedValue === null ? translate('habits.moveParent.toRoot') : text ?? '']
   if (field.field === 'color' && text) return [translate('chat.preview.summary.tagColor', { color: text })]
   if (field.field === 'action' && text) return actionOutcome(text, translate)
-  return [...goalOutcome(field, translate), ...collectionOutcome(field, translate), ...preferenceOutcome(field, translate), ...dateOutcome(field, translate, formatTime, locale)]
+  return [...placeOutcome(field, translate), ...goalOutcome(field, translate), ...collectionOutcome(field, translate), ...preferenceOutcome(field, translate), ...dateOutcome(field, translate, formatTime, locale)]
+}
+
+function placeOutcome(field: PendingOperationChange, translate: PreviewTranslation): string[] {
+  const text = field.newValue ?? ''
+  if (field.field === 'parent_id' || field.field === 'new_parent_id') return [translate(`chat.preview.summary.${text ? 'moveUnderHabit' : 'moveToTop'}`)]
+  if (field.field === 'clear_parent') return [text === 'true' ? translate('habits.moveParent.toRoot') : text]
+  if (field.field === 'parent_habit_id') return [field.proposedValue === null ? translate('habits.moveParent.toRoot') : text]
+  return []
 }
 
 function goalOutcome(field: PendingOperationChange, translate: PreviewTranslation): string[] {

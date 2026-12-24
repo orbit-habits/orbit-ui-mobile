@@ -12,12 +12,10 @@ import {
   clear,
   discardLegacy,
   count,
-  dequeue,
   enqueue,
   enqueueWithCompaction,
   findUnfinalizedFirstWrite,
   getAll,
-  incrementRetries,
   replaceEntityReferences,
   remove,
   retainAccount,
@@ -671,7 +669,7 @@ describe('mobile offline queue', () => {
     })
   })
 
-  it('supports dequeue, update, remove, and retry lifecycle helpers', () => {
+  it('supports update, remove, and retry lifecycle helpers', () => {
     enqueue(makeMutation({
       id: 'update-1',
       type: 'updateHabit',
@@ -691,11 +689,10 @@ describe('mobile offline queue', () => {
       payload: { title: 'Write' },
     }))
 
-    expect(dequeue()?.id).toBe('update-1')
+    expect(getAll()[0]?.id).toBe('update-1')
     expect(count()).toBe(2)
 
-    update('update-1', { status: 'failed', lastError: 'Network request failed' })
-    incrementRetries('update-1')
+    update('update-1', { status: 'failed', lastError: 'Network request failed', retries: 1 })
 
     const updated = getAll().find((mutation) => mutation.id === 'update-1')
     expect(updated).toMatchObject({

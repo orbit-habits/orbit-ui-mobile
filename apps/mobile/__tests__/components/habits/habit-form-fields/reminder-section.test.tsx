@@ -1,4 +1,4 @@
-import { controlStyle , expectPressFill, pressableStyle } from '@/__tests__/support/press-feedback'
+import { controlStyle, pressableStyle, seenPaint } from '@/__tests__/support/press-feedback'
 import React from "react";
 import { RepeatReminderSection } from "@/components/habits/habit-form-fields/repeat-reminder-section";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -272,8 +272,8 @@ describe("ReminderSection", () => {
         && bounds.alignItems === 'center' && bounds.justifyContent === 'center';
     });
     expect(hitAreaParents).toHaveLength(1);
-    const pressedAdd = StyleSheet.flatten((confirm!.props.style as (state: { pressed: boolean }) => ViewStyle[])({ pressed: true }));
-    expect(pressedAdd).toMatchObject({ minWidth: 44, minHeight: 44, borderRadius: radius.full, overflow: "hidden", backgroundColor: tokens.bgHover });
+    const pressedAdd = seenPaint(confirm as never, true);
+    expect(pressedAdd).toMatchObject({ minWidth: 44, minHeight: 44, borderRadius: radius.full, overflow: "hidden", backgroundColor: 'transparent' });
     (confirm!.props.style as (state: { pressed: boolean }) => unknown)({
       pressed: false,
     });
@@ -422,22 +422,27 @@ it('fills reminder removal, add, custom units, directions, and commit', () => {
   expect(StyleSheet.flatten(style({ pressed: true }))).toMatchObject({ backgroundColor: tokens.bgHover, borderRadius: 999, overflow: 'hidden' });
   const pressText = (text: string) => press(tree, buttons(tree).find((node) => descendantText(node) === text)!);
   const add = buttons(tree).find((node) => descendantText(node) === 'habits.form.reminderAdd')!;
+  const content = () => add.findAll((node) => node.type === 'View' && node.props['data-slot'] === 'list-row-content')[0]!;
+  const rest = StyleSheet.flatten(content().props.style as import('react-native').ViewStyle).transform;
   TestRenderer.act(() => (add.props.onPressIn as () => void)());
-  const fill = add.findAll((node) => node.type === 'View' && node.props['data-slot'] === 'list-row-body')[0]!;
-  expect(StyleSheet.flatten(fill.props.style)).toMatchObject({ backgroundColor: tokens.bgHover, borderRadius: 12 });
+  const down = StyleSheet.flatten(content().props.style as import('react-native').ViewStyle).transform;
   TestRenderer.act(() => (add.props.onPressOut as () => void)());
+  expect(rest).toEqual([{ scale: 1 }]);
+  expect(down).toEqual([{ scale: expect.any(Number) }]);
   pressText('habits.form.reminderAdd');
   pressText('habits.form.reminderCustom');
   for (const label of ['habits.form.reminderCustomUnit', 'habits.form.reminderDirection']) {
     const control = () => tree.root.findAll((node) => typeof node.type === 'string' && node.props.role === 'combobox' && node.props.accessibilityLabel === label)[0]!
-    const fill = () => StyleSheet.flatten(control().findAll((node) => node.type === 'View' && node.props['data-slot'] === 'press-fill')[0]!.props.style as StyleProp<ViewStyle>)
-    expect(controlStyle(control() as never)).toMatchObject({ backgroundColor: tokens.bgField, borderColor: tokens.borderControl, borderRadius: 12 })
+    const fill = () => StyleSheet.flatten(control().findAll((node) => node.type === 'View' && node.props['data-slot'] === 'chevron-held')[0]!.props.style as StyleProp<ViewStyle>)
+    expect(controlStyle(control() as never)).toMatchObject({ borderBottomWidth: 1.5, minHeight: 48 })
     expect(fill().opacity).toBe(0)
     TestRenderer.act(() => (control().props.onPressIn as () => void)())
     expect(fill().opacity).toBe(1)
     TestRenderer.act(() => (control().props.onPressOut as () => void)())
   }
-  expectPressFill(tree, 'common.add', tokens.bgHover, radius.full);
+  const addPill = buttons(tree).find((node) => node.props.accessibilityLabel === 'common.add')!;
+  expect(seenPaint(addPill as never, true)).toMatchObject({ backgroundColor: 'transparent', borderRadius: radius.full, overflow: 'hidden' });
+  expect(seenPaint(addPill as never, false)).toMatchObject({ backgroundColor: 'transparent', borderRadius: radius.full });
 });
 
 it('opens the unit select from the edited custom reminder on the first press', () => {

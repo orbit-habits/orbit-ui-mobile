@@ -18,7 +18,7 @@ describe('tag step block on Android', () => {
     tagStepState.locale = locale
     tagStepState.tags = buildTags(['Saúde', 'Casa'].slice(0, tagCount))
     __setWindowDimensions({ width, height: HEIGHT, scale: 1, fontScale: 1 })
-    await act(() => { tree = create(<View style={{ width, height: HEIGHT }}><TagStepHarness onContinue={vi.fn()} /></View>) as GeometryTree })
+    await act(() => { tree = create(<View style={{ width, height: HEIGHT }}><TagStepHarness onContinue={vi.fn()} /></View>) })
     const boxes = measureSafeArea(tree!.toJSON(), (host) => host.type === 'ScrollView' ? 'free-area' : host.props.testID === 'question-flow-step-optional:tags' ? 'block' : undefined, { width, height: HEIGHT })
     const free = boxes.get('free-area')!
     const block = boxes.get('block')!

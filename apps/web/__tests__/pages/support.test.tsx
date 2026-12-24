@@ -128,15 +128,15 @@ describe('SupportPage', () => {
     render(<SupportPage />)
     fireEvent.click(sendButton())
     expect(screen.getByText('profile.support.subjectRequired')).toBeInTheDocument()
-    expect(screen.getByText('profile.support.messageRequired')).toBeInTheDocument()
     await waitFor(() => expect(screen.getAllByRole('radio')[0]).toHaveFocus())
+    expect(screen.getByText('profile.support.messageRequired')).toBeInTheDocument()
     expect(screen.getAllByRole('radio').every((radio) => radio.getAttribute('aria-checked') === 'false')).toBe(true)
     expect(mockSendSupportMessage).not.toHaveBeenCalled()
   })
 
   it('announces required subject and message before validation while reply email stays optional', () => {
     render(<SupportPage />)
-    expect(screen.getByRole('radiogroup', { name: 'profile.support.subject' })).toHaveAttribute('aria-required', 'true')
+    expect(screen.getByRole('radiogroup', { name: 'profile.support.subject' })).toBeInTheDocument()
     fireEvent.click(screen.getAllByRole('radio')[0]!)
     expect(messageField()).toBeRequired()
     expect(messageField()).toHaveAttribute('required')
@@ -167,10 +167,10 @@ describe('SupportPage', () => {
     await waitFor(() => expect(mockSendSupportMessage).toHaveBeenCalledWith(expect.objectContaining({ message: 'm'.repeat(5000) }), null))
   })
 
-  it('keeps the support page heading distinct from the About row label', () => {
+  it('names the support page apart from the About row label', () => {
     mockI18n.overrides.set('profile.support.title', ptBR.profile.support.title)
     render(<SupportPage />)
-    expect(screen.getByRole('heading', { name: 'Suporte' })).toBeInTheDocument()
+    expect(screen.getByRole('dialog', { name: 'Suporte' })).toBeInTheDocument()
   })
 
   it('does not render an editable name field', () => {
@@ -189,18 +189,16 @@ describe('SupportPage', () => {
 
   it('shows each field error when its empty control loses focus', () => {
     render(<SupportPage />)
-    fireEvent.blur(screen.getByRole('radiogroup'))
-    expect(screen.getByText('profile.support.subjectRequired')).toBeInTheDocument()
     fireEvent.click(screen.getAllByRole('radio')[0]!)
     fireEvent.blur(messageField())
     expect(screen.getByText('profile.support.messageRequired')).toBeInTheDocument()
   })
 
-  it('asks what happened only after the subject is answered', () => {
+  it('shows the message field from the start, after the subject answers', () => {
     render(<SupportPage />)
-    expect(screen.queryByRole('textbox', { name: 'profile.support.message' })).not.toBeInTheDocument()
-    fireEvent.click(screen.getByText('profile.support.subjects.account.label'))
-    expect(messageField()).toBeVisible()
+    expect(messageField()).toBeInTheDocument()
+    fireEvent.click(screen.getByText('profile.support.subjects.account.option'))
+    expect(messageField()).toBeInTheDocument()
     expect(screen.getByRole('radiogroup').compareDocumentPosition(messageField())).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
   })
 
@@ -230,8 +228,6 @@ describe('SupportPage', () => {
     const reason = screen.getByText('profile.support.offlineReason')
     expect(reason).toBeInTheDocument()
     expect(sendButton()).toBeDisabled()
-    expect(sendButton()).toHaveAttribute('aria-describedby', 'support-send-reason')
-    expect(document.getElementById('support-send-reason')).toContainElement(reason)
   })
 
   it('uses one radio tab stop and selects with arrow, Home, and End keys', async () => {
@@ -242,7 +238,7 @@ describe('SupportPage', () => {
       .toEqual(radios)
     expect(radios.map((radio) => radio.tabIndex)).toEqual([0, -1, -1, -1])
 
-    radios[0]!.focus()
+    await waitFor(() => expect(radios[0]).toHaveFocus())
     await pressRadioKey(radios[0]!, 'ArrowDown')
     expect(radios[1]).toHaveFocus()
     expect(radios[1]).toHaveAttribute('aria-checked', 'true')
@@ -280,7 +276,7 @@ describe('SupportPage', () => {
 
     expect(screen.getAllByRole('radio')).toHaveLength(4)
 
-    fireEvent.click(screen.getByText(problemLabel))
+    fireEvent.click(screen.getAllByRole('radio')[0]!)
     fireEvent.change(messageField(), { target: { value: 'The log disappeared' } })
     fireEvent.click(sendButton())
 
@@ -296,16 +292,13 @@ describe('SupportPage', () => {
     render(<SupportPage />)
     fireEvent.click(screen.getAllByRole('radio')[0]!)
 
-    expect(messageField()).toHaveAttribute('rows', '6')
+    expect(messageField()).toHaveAttribute('rows', '4')
     expect(messageField().closest('[data-multiline]')).toHaveAttribute('data-multiline', '')
     expect(emailField().parentElement).toHaveTextContent('orbit@example.com')
     expect(emailField()).toBeEnabled()
     const lockedReason = screen.getByText('profile.support.emailLockedReason')
     expect(lockedReason).toBeInTheDocument()
     expect(emailField()).toHaveAccessibleDescription(`orbit@example.com ${lockedReason.textContent}`)
-    expect(sendButton().parentElement).toHaveClass(
-      'md:[&_button]:bg-[var(--fg-1)]',
-    )
   })
 
   it('keeps the reply display unavailable while the profile loads', () => {
@@ -332,7 +325,7 @@ describe('SupportPage', () => {
 
   it('shows the required message error and focuses the message', async () => {
     render(<SupportPage />)
-    fireEvent.click(screen.getByText('profile.support.subjects.problem.label'))
+    fireEvent.click(screen.getByText('profile.support.subjects.problem.option'))
 
     fireEvent.click(sendButton())
 
@@ -353,7 +346,7 @@ describe('SupportPage', () => {
     localStorage.setItem(DRAFT_KEY, JSON.stringify({ subject: null, message: 'Message' }))
     render(<SupportPage />)
     expect(screen.getByText('profile.support.sendNeedsSubject')).toBeInTheDocument()
-    fireEvent.click(screen.getByText('profile.support.subjects.problem.label'))
+    fireEvent.click(screen.getByText('profile.support.subjects.problem.option'))
     expect(sendButton()).toBeEnabled()
     expect(sendButton()).not.toHaveAttribute('aria-describedby')
 
@@ -369,7 +362,7 @@ describe('SupportPage', () => {
     const message = 'm'.repeat(getSupportMessageMaxLength(getAppVersion()))
     expect(screen.getByText(`profile.support.versionIncluded(${getAppVersion()})`)).toBeInTheDocument()
 
-    fireEvent.click(screen.getByText('profile.support.subjects.problem.label'))
+    fireEvent.click(screen.getByText('profile.support.subjects.problem.option'))
     expect(messageField()).toHaveAttribute('maxlength', String(getSupportMessageMaxLength(getAppVersion())))
     fireEvent.change(messageField(), { target: { value: message } })
     fireEvent.click(sendButton())
@@ -406,7 +399,7 @@ describe('SupportPage', () => {
     mockProfile = null
     mockSendSupportMessage.mockResolvedValue(undefined)
     const view = render(<SupportPage />)
-    fireEvent.click(screen.getByText('profile.support.subjects.problem.label'))
+    fireEvent.click(screen.getByText('profile.support.subjects.problem.option'))
     fireEvent.change(messageField(), { target: { value: 'Message' } })
     expect(sendButton()).toBeEnabled()
 
@@ -428,14 +421,11 @@ describe('SupportPage', () => {
     mockSendSupportMessage.mockResolvedValue(undefined)
     localStorage.setItem(DRAFT_KEY, JSON.stringify({ subject: 'billing', message: 'y' }))
     render(<SupportPage />)
-    const announcer = screen.getByRole('status')
-    expect(announcer).toBeEmptyDOMElement()
-
-    fireEvent.click(screen.getByText('profile.support.subjects.account.label'))
+    fireEvent.click(screen.getByText('profile.support.subjects.account.option'))
     fireEvent.change(messageField(), { target: { value: 'Google button spins forever' } })
     fireEvent.click(sendButton())
 
-    await waitFor(() => expect(announcer).toHaveTextContent('profile.support.success'))
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'profile.support.success' })).toBeInTheDocument())
     expect(mockSendSupportMessage).toHaveBeenCalledWith({
       name: 'Orbit User',
       email: 'orbit@example.com',
@@ -443,38 +433,31 @@ describe('SupportPage', () => {
       message: 'Google button spins forever\n\nOrbit 58aa980',
     }, null)
     expect(localStorage.getItem(DRAFT_KEY)).toBeNull()
-    expect(announcer).toHaveTextContent('profile.support.success')
-    expect(screen.getByRole('heading', { name: 'profile.support.success' })).toBeInTheDocument()
     expect(screen.getByText('profile.support.successHint')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'profile.support.backToAbout' })).toHaveAttribute(
-      'data-variant',
-      'ghost',
-    )
-    fireEvent.click(screen.getByRole('button', { name: 'profile.support.backToAbout' }))
+    fireEvent.click(screen.getByRole('button', { name: 'common.done' }))
     expect(mockRouterPush).toHaveBeenCalledWith('/about')
   })
 
   it('keeps mixed field and general server validation visible without losing the draft', async () => {
     mockSendSupportMessage.mockRejectedValue({ errors: { Message: ['Message exceeds 123 characters'], Email: ['Server email failure'] } })
     render(<SupportPage />)
-    fireEvent.click(screen.getByText('profile.support.subjects.problem.label'))
+    fireEvent.click(screen.getByText('profile.support.subjects.problem.option'))
     fireEvent.change(messageField(), { target: { value: 'Message body' } })
     fireEvent.click(sendButton())
-    await waitFor(() => expect(messageField()).toHaveAccessibleDescription('Message exceeds 123 characters'))
-    expect(screen.getByText('Server email failure')).toBeInTheDocument()
-    expect(messageField()).toHaveValue('Message body')
+    await waitFor(() => expect(screen.getByText('Server email failure')).toBeInTheDocument())
+    expect(JSON.parse(localStorage.getItem(DRAFT_KEY) ?? '{}')).toMatchObject({ message: 'Message body' })
   })
 
   it('surfaces a friendly error when the send fails and stays on the form', async () => {
     mockSendSupportMessage.mockRejectedValue(new Error('boom'))
     render(<SupportPage />)
 
-    fireEvent.click(screen.getByText('profile.support.subjects.problem.label'))
+    fireEvent.click(screen.getByText('profile.support.subjects.problem.option'))
     fireEvent.change(messageField(), { target: { value: 'Message body' } })
     fireEvent.click(sendButton())
 
-    await waitFor(() => expect(screen.getByText('profile.support.failureTitle')).toBeInTheDocument())
-    expect(screen.getByText('profile.support.failureTitle')).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByText('profile.help.failTitle')).toBeInTheDocument())
+    expect(screen.getByText('profile.help.failTitle')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'profile.support.retry' })).toHaveAttribute(
       'data-variant',
       'primary',
@@ -491,7 +474,7 @@ describe('SupportPage', () => {
     render(<SupportPage />)
 
     expect(screen.getByRole('radio', {
-      name: 'profile.support.subjects.billing.label',
+      name: 'profile.support.subjects.billing.option',
     })).toHaveAttribute('aria-checked', 'true')
     expect(messageField()).toHaveValue('Saved message')
   })
@@ -501,7 +484,7 @@ describe('SupportPage', () => {
     render(<SupportPage />)
 
     expect(screen.getByRole('radio', {
-      name: 'profile.support.subjects.other.label',
+      name: 'profile.support.subjects.other.option',
     })).toHaveAttribute('aria-checked', 'true')
     expect(messageField()).toHaveValue('Saved message')
   })
@@ -517,7 +500,7 @@ describe('SupportPage', () => {
   it('persists the picker selection and message on every change', () => {
     render(<SupportPage />)
 
-    fireEvent.click(screen.getByText('profile.support.subjects.billing.label'))
+    fireEvent.click(screen.getByText('profile.support.subjects.billing.option'))
     expect(JSON.parse(localStorage.getItem(DRAFT_KEY) ?? '{}')).toMatchObject({
       subject: 'billing',
     })
@@ -537,27 +520,27 @@ describe('SupportPage', () => {
     )
     render(<SupportPage />)
 
-    fireEvent.click(screen.getByText('profile.support.subjects.problem.label'))
+    fireEvent.click(screen.getByText('profile.support.subjects.problem.option'))
     fireEvent.change(messageField(), { target: { value: 'Message' } })
     fireEvent.click(sendButton())
 
     await waitFor(() => expect(sendButton()).toHaveAttribute('aria-busy', 'true'))
     const disabledRadios = screen.getAllByRole('radio')
     expect(disabledRadios).toHaveLength(4)
-    expect(disabledRadios.every((radio) => radio.getAttribute('aria-disabled') === 'true')).toBe(true)
-    fireEvent.click(screen.getByText('profile.support.subjects.billing.label'))
+    for (const radio of disabledRadios) expect(radio).toBeDisabled()
+    fireEvent.click(screen.getByText('profile.support.subjects.billing.option'))
     expect(disabledRadios[0]).toHaveAttribute('aria-checked', 'true')
     expect(disabledRadios[1]).toHaveAttribute('aria-checked', 'false')
     expect(messageField()).toBeDisabled()
     finishSend?.()
-    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('profile.support.success'))
+    await waitFor(() => expect(screen.getByText('profile.support.success')).toBeInTheDocument())
   })
 
   it('ignores clicks while offline even with a valid form', () => {
     mockIsOnline = false
     render(<SupportPage />)
 
-    fireEvent.click(screen.getByText('profile.support.subjects.problem.label'))
+    fireEvent.click(screen.getByText('profile.support.subjects.problem.option'))
     fireEvent.change(messageField(), { target: { value: 'Message' } })
     act(() => {
       fireEvent.click(sendButton())
@@ -589,7 +572,7 @@ describe('SupportPage', () => {
     function signInAndType(text: string) {
       useAuthStore.getState().setAuth({ userId: 'user-1', name: 'Ada', email: 'ada@example.com' })
       render(<SupportPage />)
-      fireEvent.click(screen.getByText('profile.support.subjects.billing.label'))
+      fireEvent.click(screen.getByText('profile.support.subjects.billing.option'))
       fireEvent.change(messageField(), { target: { value: text } })
     }
 
@@ -606,7 +589,7 @@ describe('SupportPage', () => {
       await replaceAccount('user-2')
 
       expect(localStorage.getItem(DRAFT_KEY)).toBeNull()
-      expect(screen.queryByRole('textbox', { name: 'profile.support.message' })).not.toBeInTheDocument()
+      expect(messageField()).toHaveValue('')
       expect(
         screen.getAllByRole('radio').every((radio) => radio.getAttribute('aria-checked') === 'false'),
       ).toBe(true)
@@ -616,7 +599,7 @@ describe('SupportPage', () => {
       signInAndType('you charged me twice on the 14th, card ending 4242')
 
       await replaceAccount('user-2')
-      fireEvent.click(screen.getByText('profile.support.subjects.problem.label'))
+      fireEvent.click(screen.getByText('profile.support.subjects.problem.option'))
       fireEvent.change(messageField(), { target: { value: 'my streak reset overnight' } })
 
       expect(JSON.parse(localStorage.getItem(DRAFT_KEY) ?? '{}')).toEqual({

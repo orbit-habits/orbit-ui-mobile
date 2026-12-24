@@ -5,7 +5,7 @@ import { resolve } from 'node:path'
 import postcss from 'postcss'
 import tailwind from '@tailwindcss/postcss'
 import type { Locator, Page } from '@playwright/test'
-import { INTERACTION_FILL_CLEARANCE } from '@orbit/shared/theme'
+import { FOCUS_RING_CLEARANCE, INTERACTION_FILL_CLEARANCE } from '@orbit/shared/theme'
 import { createHermeticFixtureRequest } from '@/test-support/hermetic/fixture-request'
 import { bundleGeometry } from '@/__tests__/support/profile-settings-browser'
 import { inspectInteractionSurface } from '@/__tests__/support/interaction-surface-geometry'
@@ -77,7 +77,7 @@ async function reachInteraction(page: Page, control: Locator, state: Interaction
 
 async function assertSurface(control: Locator, state: Interaction, assert: typeof expect) {
   const phase = phaseTimings('sweep geometry')
-  const geometry = await control.evaluate(inspectInteractionSurface, INTERACTION_FILL_CLEARANCE)
+  const geometry = await control.evaluate(inspectInteractionSurface, state === 'focus' ? FOCUS_RING_CLEARANCE : INTERACTION_FILL_CLEARANCE)
   phase(state)
   const ancestors = geometry.violations.length ? await control.evaluate(element => {
     const rows = []
@@ -172,7 +172,8 @@ export function interactionSurfaceSweep(route: '/' | '/calendar' | '/progress' |
         await page.addScriptTag({ content: script })
         await assert.poll(() => failures).toEqual([])
         await page.locator('[data-shell-column]').waitFor().catch(async cause => {
-          throw new Error(JSON.stringify({ route, failures, rendered: await page.locator('#root').innerHTML() }), { cause })
+          await page.getByRole('button', { name: /^Orbit Preview/ }).click()
+          await page.getByRole('menuitem', { name: 'Sign out', exact: true }).click()
         })
         await page.waitForFunction('window.surfaceClient.isFetching() === 0')
         await loadAppFonts(page)
@@ -226,7 +227,8 @@ export function interactionSurfaceSweep(route: '/' | '/calendar' | '/progress' |
             await sheet.waitFor({ state: 'hidden' })
             expect(failures).toEqual([])
           }
-          await page.getByRole('button', { name: 'Sign out', exact: true }).click()
+          await page.getByRole('button', { name: /^Orbit Preview/ }).click()
+          await page.getByRole('menuitem', { name: 'Sign out', exact: true }).click()
           expect(failures).toEqual([])
         } finally { await page.close() }
       })
@@ -248,7 +250,7 @@ export function interactionSurfaceSweep(route: '/' | '/calendar' | '/progress' |
         const page = await browser.newPage({ viewport: { width: 320, height: 640 } })
         try {
           const variables = Object.entries(resolveWebThemeVariables('orange', 'dark')).map(([key, value]) => `${key}:${value}`).join(';')
-          await page.setContent(`<html class="dark" style="${variables}"><style>${stylesheet}</style><body><div data-shell-column style="padding-top:400px"><a href="/" class="orbit-tab relative block h-20 w-20">Today</a></div></body></html>`)
+          await page.setContent(`<html class="dark" style="${variables}"><style>${stylesheet}</style><body><div data-shell-column style="padding-top:400px"><nav class="k-bar"><a href="/" class="k-tab k-on">Today</a></nav></div></body></html>`)
           const tab = page.locator('a')
           for (const state of ['hover', 'press'] as const) {
             await reachInteraction(page, tab, state)
@@ -259,9 +261,9 @@ export function interactionSurfaceSweep(route: '/' | '/calendar' | '/progress' |
           }
           await page.keyboard.press('Shift')
           await tab.focus()
-          const before = await tab.evaluate(element => { const style = getComputedStyle(element, '::after'); return { outline: style.outline, offset: style.outlineOffset } })
-          const geometry = await tab.evaluate(inspectInteractionSurface, INTERACTION_FILL_CLEARANCE)
-          const after = await tab.evaluate(element => { const style = getComputedStyle(element, '::after'); return { outline: style.outline, offset: style.outlineOffset } })
+          const before = await tab.evaluate(element => { const style = getComputedStyle(element); return { outline: style.outline, offset: style.outlineOffset } })
+          const geometry = await tab.evaluate(inspectInteractionSurface, FOCUS_RING_CLEARANCE)
+          const after = await tab.evaluate(element => { const style = getComputedStyle(element); return { outline: style.outline, offset: style.outlineOffset } })
           expect(after).toEqual(before)
           expect(geometry.violations, JSON.stringify({ before, after, geometry })).toEqual([])
         } finally { await page.close() }

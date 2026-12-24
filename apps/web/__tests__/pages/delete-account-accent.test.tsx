@@ -25,8 +25,6 @@ it('renders the account deletion contact link on the canvas with its canvas acce
 
   const link = screen.getByRole('link', { name: en.deleteAccount.webFallback.button })
   expect(link).toHaveAttribute('href', 'mailto:contact@useorbit.org?subject=Account%20deletion%20request')
-  expect(link).toHaveClass('orbit-link-action')
-  expect(link.parentElement).toHaveStyle({ color: 'var(--primary-soft)' })
-  expect(link.style.textDecoration).toBe('')
-  expect(container.querySelector('[class*="max-w-[var(--app-max-w)]"]')).toHaveClass('bg-[var(--bg)]')
+  expect(link).toHaveClass('text-[var(--primary-text)]', 'underline')
+  expect(container.querySelector('[data-screen="page"]')).not.toBeNull()
 })

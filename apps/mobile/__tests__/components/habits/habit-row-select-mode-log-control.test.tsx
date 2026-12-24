@@ -63,7 +63,7 @@ describe.each(rows)('native habit row log control in select mode, $name', ({ has
   })
 })
 
-const menuActions = { onLog: vi.fn(), onEdit: vi.fn(), onToggleSelection: vi.fn() }
+const menuActions = { onLog: vi.fn(), onEdit: vi.fn(), onToggleSelection: vi.fn(), onLongPressCard: vi.fn() }
 const plainActions = { onLog: vi.fn(), onToggleSelection: vi.fn() }
 const spacerCases = [
   { name: 'selection button and menu', structuralColumn: true, actions: menuActions, spacer: 52, normalMenu: 1 },

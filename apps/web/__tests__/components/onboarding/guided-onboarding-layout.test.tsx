@@ -1,3 +1,4 @@
+import { settleAnimations } from '@/e2e/layout/settle-animations'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import postcss from 'postcss'
@@ -24,65 +25,14 @@ import { OnboardingFlow } from '@/components/onboarding/onboarding-flow'
 import { useOnboardingDraftStore } from '@/stores/onboarding-draft-store'
 
 const LOCALES = [{ locale: 'en', messages: en }, { locale: 'pt-BR', messages: ptBR }] as const
-const WIDTHS = [320, 360, 384, 412] as const
-const HEIGHTS = [667, 844] as const
+const VIEWPORTS = [{ width: 360, height: 640 }, { width: 1280, height: 800 }] as const
 const actions = { createHabit: vi.fn(), updateHabit: vi.fn(), createHabitsBulk: vi.fn(), logHabit: vi.fn(), createGoal: vi.fn(), setWeekStartDay: vi.fn(), deferPushRegistration: vi.fn(), recordCompletion: vi.fn(), finishOnboarding: vi.fn() } satisfies OnboardingActions
 
-function captureScreens(locale: string, messages: typeof en): string[] {
-  vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('prefers-reduced-motion'), media: query, addEventListener: () => {}, removeEventListener: () => {}, addListener: () => {}, removeListener: () => {} }))
-  useOnboardingDraftStore.setState({ introSeen: false })
-  render(
-    <QueryClientProvider client={new QueryClient()}>
-      <NextIntlClientProvider locale={locale} messages={messages} timeZone="UTC">
-        <OnboardingActionsProvider actions={actions} isLive={false}><OnboardingFlow guided /></OnboardingActionsProvider>
-      </NextIntlClientProvider>
-    </QueryClientProvider>,
-  )
-  const screens: string[] = []
-  for (let index = 0; index < 4; index += 1) {
-    screens.push(document.querySelector('[data-question-flow]')!.outerHTML)
-    if (index < 3) fireEvent.click(screen.getByRole('button', { name: messages.onboarding.flow.continue }))
-  }
-  cleanup()
-  vi.unstubAllGlobals()
-  return screens
-}
-
-async function measure(page: Page) {
-  return page.evaluate(() => {
-    const lineCount = (element: Element) => {
-      const tops = new Set<number>()
-      const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT)
-      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-        if (!node.textContent?.trim()) continue
-        const range = document.createRange()
-        range.selectNodeContents(node)
-        for (const rect of range.getClientRects()) tops.add(Math.round(rect.top / 4))
-      }
-      return tops.size
-    }
-    const flow = document.querySelector('[data-question-flow]')!
-    const main = flow.querySelector('[data-flow-scroll]')!.getBoundingClientRect()
-    const block = flow.querySelector('[data-flow-scroll] > div')!.getBoundingClientRect()
-    const sentence = flow.querySelector<HTMLElement>('[data-intro-sentence]')
-    return {
-      title: lineCount(flow.querySelector('h1')!),
-      labels: [...flow.querySelectorAll('button')].filter((button) => button.textContent.trim()).map((button) => ({ label: button.textContent.trim(), lines: lineCount(button) })),
-      sentenceClipped: sentence ? sentence.scrollHeight > sentence.clientHeight + 1 || sentence.scrollWidth > sentence.clientWidth + 1 : false,
-      centreOffset: Math.abs((block.top + block.bottom) / 2 - (main.top + main.bottom) / 2),
-      underHeaderOffset: Math.abs(block.top - main.top),
-      blockFits: block.height < main.height,
-      optionWidthShares: [...flow.querySelectorAll('[data-option-group]')].flatMap((group) => [...group.querySelectorAll('[data-option-card]')].map((card) => Math.round(card.getBoundingClientRect().width / group.getBoundingClientRect().width * 100) / 100)),
-    }
-  })
-}
-
-const PHONES = [{ width: 360, height: 780 }, { width: 375, height: 667 }, { width: 412, height: 915 }] as const
 const MODE_ORDER = ['fixed', 'flexible', 'interval', 'oneTime'] as const
 
 interface WalkScreen { name: string; markup: string }
 
-function heading(): string { return document.querySelector('[data-question-flow] h1')!.textContent }
+function heading(): string { return document.querySelector('[data-onboarding-flow]')!.getAttribute('data-view')! }
 
 async function walkScreens(locale: string, messages: typeof en): Promise<WalkScreen[]> {
   vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('prefers-reduced-motion'), media: query, addEventListener: () => {}, removeEventListener: () => {}, addListener: () => {}, removeListener: () => {} }))
@@ -91,15 +41,19 @@ async function walkScreens(locale: string, messages: typeof en): Promise<WalkScr
   render(
     <QueryClientProvider client={new QueryClient()}>
       <NextIntlClientProvider locale={locale} messages={messages} timeZone="UTC">
-        <OnboardingActionsProvider actions={created} isLive={false}><OnboardingFlow guided /></OnboardingActionsProvider>
+        <OnboardingActionsProvider actions={created} isLive={false}><OnboardingFlow /></OnboardingActionsProvider>
       </NextIntlClientProvider>
     </QueryClientProvider>,
   )
   const flow = messages.onboarding.flow
   const screens: WalkScreen[] = []
-  const grab = (name: string) => { screens.push({ name: `${name} (${heading()})`, markup: document.querySelector('[data-question-flow]')!.outerHTML }) }
-  const press = async (label: string | RegExp) => { await act(async () => { fireEvent.click(screen.getByRole('button', { name: label })) }) }
-  const summaryRow = (step: 'what' | 'mode' | 'time' | 'days' | 'unit' | 'quantity' | 'interval') => new RegExp(`^${flow.guided.summary[step]}`)
+  const grab = (name: string) => { screens.push({ name: `${name} (${heading()})`, markup: document.querySelector('[data-screen]')!.outerHTML }) }
+  const press = async (label: string | RegExp) => {
+    const control = (screen.queryByRole('button', { name: label }) ?? screen.queryByRole('radio', { name: label }))
+    if (!control) throw new Error(`${String(label)} not found in view ${heading()}: ${[...document.querySelectorAll('[data-screen] button')].map((b) => `${b.getAttribute('role') ?? 'button'}:${b.getAttribute('aria-label') ?? b.textContent}`).join(' | ')}`)
+    await act(async () => { fireEvent.click(control) })
+  }
+  const summaryRow = (step: 'what' | 'mode' | 'time' | 'days' | 'unit' | 'quantity' | 'interval') => new RegExp(`^${flow.sentence.change.replace('{part}', flow.guided.summary[step]).replace(/\{value\}.*$/, '')}`)
   for (const index of [0, 1, 2]) { grab(`intro ${index}`); await press(flow.continue) }
   grab('what empty')
   await press(flow.continue)
@@ -109,20 +63,21 @@ async function walkScreens(locale: string, messages: typeof en): Promise<WalkScr
   await press(flow.continue)
   grab('after what')
   for (const mode of MODE_ORDER) {
-    if (heading() !== flow.when.scheduleMode) await press(summaryRow('mode'))
+    if (heading() !== 'mode') await press(summaryRow('mode'))
     grab(`mode choice ${mode}`)
     await press(flow.guided.mode[mode])
-    for (let guard = 0; guard < 4 && heading() !== flow.guided.summary.question; guard += 1) {
+    for (let guard = 0; guard < 4 && heading() !== 'summary'; guard += 1) {
       grab(`${mode} detail ${guard}`)
       const next = screen.queryByRole('button', { name: flow.continue })
       if (next) await press(next.textContent)
-      else await act(async () => { fireEvent.click(document.querySelector<HTMLElement>('[data-option-group] [data-option-card]')!) })
+      else await act(async () => { fireEvent.click(document.querySelector<HTMLElement>('[data-option-group] [data-option-card], [role=radiogroup] [role=radio]')!) })
     }
   }
   grab('summary')
   await press(summaryRow('time'))
   grab('time')
-  await act(async () => { fireEvent.click(document.querySelector<HTMLElement>('[data-option-group] [data-option-card]')!) })
+  await act(async () => { fireEvent.click(document.querySelector<HTMLElement>('[data-option-group] [data-option-card], [role=radiogroup] [role=radio]')!) })
+  await press(flow.continue)
   grab('summary after time')
   await press(flow.create)
   grab('remind')
@@ -131,41 +86,30 @@ async function walkScreens(locale: string, messages: typeof en): Promise<WalkScr
   return screens
 }
 
-async function measureWalk(page: Page) {
+
+async function measureScreen(page: Page) {
   return page.evaluate(() => {
-    const lineCount = (element: Element) => {
-      const tops = new Set<number>()
-      const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT)
-      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-        if (!node.textContent?.trim()) continue
-        const range = document.createRange()
-        range.selectNodeContents(node)
-        for (const rect of range.getClientRects()) tops.add(Math.round(rect.top / 4))
-      }
-      return tops.size
-    }
-    const flow = document.querySelector('[data-question-flow]')!
-    const scroll = flow.querySelector('[data-flow-scroll]')!
-    const line = flow.querySelector('[data-flow-orbit-group] p')
-    const mascots = [...flow.querySelectorAll('svg[data-orbit-mascot], [data-orbit-mascot]')]
-    const optionCards = [...flow.querySelectorAll('[data-option-card]')]
-    return {
-      overflow: scroll.scrollHeight - scroll.clientHeight,
-      slack: Math.round(scroll.clientHeight - (scroll.firstElementChild!.getBoundingClientRect().height)),
-      pageOverflow: document.documentElement.scrollHeight - document.documentElement.clientHeight,
-      title: lineCount(flow.querySelector('h1')!),
-      line: line ? lineCount(line) : 0,
-      mascotSizes: [...flow.querySelectorAll('[data-flow-orbit-group] svg')].map((svg) => Math.round(svg.getBoundingClientRect().width)),
-      mascots: mascots.length,
-      counter: /\b0?\d\s*\/\s*0?\d\b/.test(flow.querySelector('header')?.textContent ?? ''),
-      iconlessCards: optionCards.filter((card) => !card.querySelector('svg')).map((card) => card.textContent.trim()),
-      optionCards: optionCards.length,
-      primaryDisabled: [...flow.querySelectorAll('[data-flow-primary] button')].filter((button) => (button as HTMLButtonElement).disabled).length,
-    }
+    const view = { width: document.documentElement.clientWidth, height: window.innerHeight }
+    const screenBox = document.querySelector('[data-screen]')!
+    const controls = [...screenBox.querySelectorAll<HTMLElement>('button, [role="radio"], input, textarea, a[href]')].filter((control) => {
+      const box = control.getBoundingClientRect()
+      return box.width > 0 && box.height > 0 && getComputedStyle(control).visibility !== 'hidden'
+    })
+    const boxes = controls.map((control) => { const box = control.getBoundingClientRect(); return { name: control.getAttribute('aria-label') ?? (control.textContent.trim() || control.tagName), left: box.left, right: box.right, top: box.top, bottom: box.bottom, width: box.width, height: box.height } })
+    const overlaps = boxes.flatMap((first, index) => boxes.slice(index + 1).filter((second) => first.left < second.right - 1 && second.left < first.right - 1 && first.top < second.bottom - 1 && second.top < first.bottom - 1).map((second) => `${first.name} / ${second.name}`))
+    const cut = [...screenBox.querySelectorAll<HTMLElement>('h1, button, p, label')].filter((node) => node.clientWidth > 1 && node.scrollWidth > node.clientWidth + 1 && getComputedStyle(node).overflowX !== 'visible').map((node) => `${node.tagName}.${node.className}: ${node.textContent.trim().slice(0, 40)} ${node.scrollWidth}/${node.clientWidth} ${getComputedStyle(node).textOverflow}`)
+    const wordsOutside = [...screenBox.querySelectorAll<HTMLElement>('h1, button, p')].flatMap((node) => {
+      const range = document.createRange()
+      range.selectNodeContents(node)
+      const box = range.getBoundingClientRect()
+      return box.width > 0 && (box.left < -0.5 || box.right > view.width + 0.5) ? [node.textContent.trim().slice(0, 40)] : []
+    })
+    return { view, boxes, overlaps, cut, wordsOutside, pageOverflowX: document.documentElement.scrollWidth - view.width,
+      wide: [...screenBox.querySelectorAll('*')].filter((node) => node.getBoundingClientRect().right > view.width + 0.5).slice(0, 4).map((node) => `${node.tagName}.${String(node.getAttribute('class'))}[${node.getAttribute('data-scene')}] ${Math.round(node.getBoundingClientRect().left)}-${Math.round(node.getBoundingClientRect().right)}`), headings: screenBox.querySelectorAll('h1').length }
   })
 }
 
-describe('guided onboarding layout', () => {
+describe('guided onboarding screens', () => {
   let launch: BrowserLaunch | undefined
   let browser: Browser
   let stylesheet: string
@@ -176,59 +120,29 @@ describe('guided onboarding layout', () => {
   }, 30_000)
   afterAll(async () => { await closeChrome(launch) }, 30_000)
 
-  it.each(LOCALES.flatMap(({ locale, messages }) => WIDTHS.flatMap((width) => HEIGHTS.map((height) => ({ locale, messages, width, height })))))('holds each intro title and action label on one line, the first question in two lines at most, one option per row, and centres the block that fits at $width by $height in $locale', async ({ locale, messages, width, height }) => {
-    const screens = captureScreens(locale, messages)
-    const tokens = Object.entries(resolveWebThemeVariables('orange', 'dark')).map(([key, value]) => `${key}:${value}`).join(';')
-    const page = await browser.newPage({ viewport: { width, height }, reducedMotion: 'reduce' })
-    try {
-      for (const [index, markup] of screens.entries()) {
-        await page.setContent(`<!doctype html><style>${stylesheet}:root{${tokens}}body{margin:0;background:var(--bg)}#frame{display:flex;flex-direction:column;width:${width}px;height:${height}px}</style><div id="frame">${markup}</div>`)
-        await loadAppFonts(page)
-        const result = await measure(page)
-        expect(result.title, `title of screen ${index}`).toBeLessThanOrEqual(index < 3 ? 1 : 2)
-        for (const label of result.labels) expect(label.lines, label.label).toBe(1)
-        expect(result.sentenceClipped).toBe(false)
-        for (const share of result.optionWidthShares) expect(share, `each option of screen ${index} fills its row`).toBe(1)
-        if (index < 3) expect(result.blockFits, `screen ${index} fits`).toBe(true)
-        if (result.blockFits) expect(result.centreOffset, `centre of screen ${index}`).toBeLessThanOrEqual(1)
-        else expect(result.underHeaderOffset, `screen ${index} is taller than the space, so it starts under the header`).toBeLessThanOrEqual(1)
-      }
-    } finally { await page.close() }
-  }, 60_000)
-})
-
-describe('guided onboarding on a phone', () => {
-  let launch: BrowserLaunch | undefined
-  let browser: Browser
-  let stylesheet: string
-  registerChromeLaunchHook(beforeAll, async (pending) => { launch = pending; browser = await pending })
-  beforeAll(async () => {
-    const source = resolve('app/globals.css')
-    stylesheet = (await postcss([tailwind()]).process(readFileSync(source, 'utf8'), { from: source })).css
-  }, 30_000)
-  afterAll(async () => { await closeChrome(launch) }, 30_000)
-
-  it.each(LOCALES.flatMap(({ locale, messages }) => PHONES.map((phone) => ({ locale, messages, ...phone }))))('shows each onboarding screen with no vertical scroll, one 48 mascot, at most one line for the Orbit line and the question, an icon on each option and an enabled action at $width by $height in $locale', async ({ locale, messages, width, height }) => {
+  it.each(LOCALES.flatMap(({ locale, messages }) => VIEWPORTS.map((viewport) => ({ locale, messages, ...viewport }))))('keeps each control visible, 44 px high, inside the margin and off the others, and no text cut at $width by $height in $locale', async ({ locale, messages, width, height }) => {
     const screens = await walkScreens(locale, messages)
+    expect(screens.length).toBeGreaterThanOrEqual(8)
     const tokens = Object.entries(resolveWebThemeVariables('orange', 'dark')).map(([key, value]) => `${key}:${value}`).join(';')
     const page = await browser.newPage({ viewport: { width, height }, reducedMotion: 'reduce' })
-    const measured: string[] = []
     try {
       for (const { name, markup } of screens) {
         await page.setContent(`<!doctype html><style>${stylesheet}:root{${tokens}}body{margin:0;background:var(--bg)}#frame{display:flex;flex-direction:column;width:${width}px;height:${height}px}</style><div id="frame">${markup}</div>`)
         await loadAppFonts(page)
-        const result = await measureWalk(page)
-        measured.push(`${name}: overflow ${result.overflow} px, slack ${result.slack} px, title ${result.title} line, Orbit line ${result.line} line, ${result.optionCards} options with an icon`)
-        expect(result.overflow, `${name} scrolls`).toBeLessThanOrEqual(0)
-        expect(result.pageOverflow, `${name} scrolls the page`).toBeLessThanOrEqual(0)
-        expect(result.title, `${name} title lines`).toBeLessThanOrEqual(1)
-        expect(result.line, `${name} Orbit line lines`).toBeLessThanOrEqual(1)
-        expect(result.mascotSizes, `${name} mascots`).toEqual([48])
-        expect(result.counter, `${name} counter`).toBe(false)
-        expect(result.iconlessCards, `${name} options without an icon`).toEqual([])
-        expect(result.primaryDisabled, `${name} disabled action`).toBe(0)
+        await page.locator('#frame').evaluate(settleAnimations)
+        const result = await measureScreen(page)
+        expect(result.headings, `${name} has at most one title`).toBeLessThanOrEqual(1)
+        expect(result.boxes.length, `${name} has a control`).toBeGreaterThan(0)
+        expect(result.overlaps, `${name} controls overlap`).toEqual([])
+        expect(result.cut, `${name} cut text`).toEqual([])
+        expect(result.wordsOutside, `${name} words outside the window`).toEqual([])
+        expect(result.pageOverflowX, `${name} scrolls sideways ${result.wide.join(' ; ')}`).toBeLessThanOrEqual(0)
+        for (const box of result.boxes) {
+          expect(box.height, `${name}: ${box.name} height`).toBeGreaterThanOrEqual(44)
+          expect(box.left, `${name}: ${box.name} left`).toBeGreaterThanOrEqual(0)
+          expect(box.right, `${name}: ${box.name} right`).toBeLessThanOrEqual(result.view.width)
+        }
       }
     } finally { await page.close() }
-    if (process.env.MEASURE) process.stdout.write(`Measured ${locale} ${width}x${height}, ${screens.length} screens:\n${measured.join('\n')}\n`)
   }, 120_000)
 })

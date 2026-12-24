@@ -1,4 +1,3 @@
-import { OrbitMascot } from '@/components/ui/orbit-mascot'
 import { useMemo } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
 import { useTranslation } from 'react-i18next'
@@ -8,7 +7,8 @@ import type { createTokensV2 } from '@/lib/theme'
 import { tagSuggestionStatusKey } from '@orbit/shared/hooks'
 import type { useTagSuggestions } from '@/hooks/use-tag-suggestions'
 import { getFriendlyErrorMessage } from '@orbit/shared/utils'
-import { PillButton } from '@/components/ui/pill-button'
+import { ToolPill } from '@/components/kit/tool-pill'
+import { Tag } from '@/components/ui/icons'
 import { PickerRow } from '@/components/ui/picker-row'
 import { Proposed } from '@/components/ui/proposed'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -34,7 +34,7 @@ export function TagSuggestions({ suggestions, atLimit, disabled, translateError 
   const failure = suggestions.error
   const statusKey = tagSuggestionStatusKey(suggestions, atLimit, suggestions.needsTitle)
   return <View style={styles.container}>
-    <View style={styles.action}><PillButton minimumHeight={48} borderless hint={suggestions.pending === 'suggest' ? t('habits.form.suggestingTags') : suggestions.needsTitle ? t('habits.form.titleRequired') : atLimit ? t('habits.form.tagLimit') : undefined} iconOnly label={t('habits.form.suggestTags')} variant="ghost" disabled={!suggestions.canSuggest} loading={suggestions.pending === 'suggest'} loadingFace="icon" onClick={() => void suggestions.suggest()}><OrbitMascot size={20} reading={suggestions.pending === 'suggest'} /></PillButton></View>
+    <View style={styles.action}><ToolPill icon={Tag} disabled={!suggestions.canSuggest || suggestions.pending === 'suggest'} onPress={() => void suggestions.suggest()}>{suggestions.pending === 'suggest' ? t('habits.form.suggestingTags') : t('habits.form.suggestTags')}</ToolPill></View>
     <TagStatus statusKey={statusKey} accepting={suggestions.pending === 'accept'} styles={styles} />
     {failure ? <Text accessibilityRole="alert" accessibilityLiveRegion="assertive" style={styles.error}>{getFriendlyErrorMessage(failure.cause, translateError, failure.operation === 'suggest' ? 'habits.form.suggestTagsError' : 'toast.errors.validation', failure.operation === 'suggest' ? 'generic' : 'tag')}</Text> : null}
     {suggestions.suggestions.length > 0 ? <Proposed proposed scope="field" label={t('habits.form.suggestedTagsLabel')}><View accessibilityState={{ busy: suggestions.pending === 'accept' }} style={styles.proposals}>

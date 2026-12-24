@@ -28,18 +28,9 @@ vi.mock('next-intl', async (importOriginal) => {
 })
 vi.mock('@/components/ui/sheet', async () => await import('@/__tests__/support/sheet-double'))
 
-import { OnboardingCreateHabit } from '@/components/onboarding/onboarding-create-habit'
 import { MoveParentOverlay, type MoveParentOption } from '@/components/habits/habit-list/move-parent-overlay'
 
 const CASES = [320, 1280].flatMap((width) => [1, 2].flatMap((scale) => (['en', 'pt-BR'] as const).flatMap((locale) => (['light', 'dark'] as const).map((mode) => ({ width, scale, locale, mode })))))
-
-const SCHEDULES: Record<'fixed' | 'flexible' | 'interval', OnboardingSchedule> = {
-  fixed: { frequencyUnit: 'Day', frequencyQuantity: 1, intervalWeeks: 2, days: ['Monday', 'Thursday'], isGeneral: false, isFlexible: false, dueTime: '' },
-  flexible: { frequencyUnit: 'Week', frequencyQuantity: 3, intervalWeeks: 1, days: [], isGeneral: false, isFlexible: true, dueTime: '' },
-  interval: { frequencyUnit: 'Week', frequencyQuantity: 2, intervalWeeks: 1, days: [], isGeneral: false, isFlexible: false, dueTime: '' },
-}
-
-const onboardingProps = { title: 'Walk', emoji: '', proposed: false, correcting: true, canSaveRepeatWeeks: true, atLimit: false, allowance: 5, onCorrect: vi.fn(), onToggleDay: vi.fn(), onTimeChange: vi.fn(), onModeChange: vi.fn(), onFrequencyUnitChange: vi.fn(), onQuantityChange: vi.fn(), onIntervalWeeksChange: vi.fn() }
 
 function option(index: number): MoveParentOption {
   return { id: `habit-${index}`, label: `Habit ${index}`, emoji: null, depth: 0, childCount: 0, disabled: false, reason: null }
@@ -76,29 +67,6 @@ describe('input question surface geometry', () => {
     stylesheet = (await postcss([tailwind()]).process(readFileSync(source, 'utf8'), { from: source })).css
   }, 30_000)
   afterAll(async () => { await closeChrome(launch) }, 30_000)
-
-  it.each(CASES.flatMap((matrix) => (['fixed', 'flexible', 'interval'] as const).map((mode) => ({ ...matrix, schedule: mode }))))(
-    'asks the $schedule onboarding schedule in levels at $width and $scale in $locale/$mode', async ({ width, scale, locale, mode, schedule }) => {
-      context.locale = locale
-      const messages = locale === 'en' ? en : ptBR
-      render(<QueryClientProvider client={new QueryClient()}><OnboardingCreateHabit {...onboardingProps} schedule={SCHEDULES[schedule]} /></QueryClientProvider>)
-      expect(screen.getByRole('radiogroup', { name: messages.onboarding.flow.when.scheduleMode })).toBeInTheDocument()
-      const markup = document.querySelector('[data-onboarding-questions]')!.outerHTML
-      cleanup()
-      const page = await openPage(browser, stylesheet, markup, { width, scale, mode })
-      try {
-        const levels = await childGaps(page, '[data-onboarding-questions]')
-        expect(levels).toHaveLength(schedule === 'fixed' ? 3 : 2)
-        for (const gap of levels) expect(gap).toBeCloseTo(24, 0)
-        const followUp = await childGaps(page, '[data-onboarding-questions] > :nth-child(2)')
-        for (const gap of followUp) expect(gap).toBeCloseTo(12, 0)
-        const questions = await questionGaps(page, '[data-onboarding-questions]', ':scope > div > span:first-child')
-        const expected = [messages.onboarding.flow.when.scheduleMode, schedule === 'fixed' ? messages.onboarding.flow.when.daysLabel : messages.onboarding.flow.when.frequencyUnitLabel]
-        expect(questions.map((entry) => entry.question)).toEqual(expected)
-        for (const entry of questions) expect(entry.gap).toBeCloseTo(12, 0)
-        for (const gap of levels) expect(gap).toBeGreaterThanOrEqual(2 * Math.max(...followUp, ...questions.map((entry) => entry.gap)))
-      } finally { await page.close() }
-    })
 
   it.each(CASES)('asks the move destination one group below its search at $width and $scale in $locale/$mode', async ({ width, scale, locale, mode }) => {
     context.locale = locale

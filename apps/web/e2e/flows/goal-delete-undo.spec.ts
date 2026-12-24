@@ -10,12 +10,14 @@ test('deleting an open goal leaves one message and an Undo that nothing covers, 
 
   await page.goto('/progress/goals')
   await page.getByText('Run a 10k').first().click()
-  await expect(page.getByRole('heading', { name: 'Run a 10k' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: /Run a 10k/ })).toBeVisible()
 
-  await page.getByRole('button', { name: 'Delete' }).first().click()
-  await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click()
+  await page.getByRole('button', { name: 'More actions' }).first().click()
+  await page.getByRole('menuitem', { name: 'Delete goal' }).or(page.getByText('Delete goal')).first().click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Delete goal' }).click()
 
-  await expect(page.getByText(/The goal "Run a 10k" was deleted/).last()).toBeVisible()
+  await expect(page.getByText('Goal deleted', { exact: true }).last()).toBeVisible()
+  await expect(page).toHaveURL(/\/progress\/goals$/)
   const undo = page.getByRole('button', { name: 'Undo' })
   await expect(undo).toBeVisible()
   await page.waitForTimeout(1500)

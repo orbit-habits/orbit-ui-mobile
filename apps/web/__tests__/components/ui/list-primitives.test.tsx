@@ -4,28 +4,24 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { ListRow } from '@/components/ui/list-row'
 import { RadioRow } from '@/components/ui/select-check'
-import { RowList } from '@/components/ui/row-list'
 import { SettingsGroup } from '@/components/ui/settings-group'
 
 describe('list primitives on web', () => {
-  it('insets invoice actions and navigation controls without shrinking their touch targets', () => {
+  it('keeps invoice actions and navigation controls beside their text as targets that never shrink', () => {
     const onDownload = vi.fn()
     const { container, rerender } = render(
       <ListRow title="Invoice" description="September subscription" chevron={false}
         action={{ icon: 'download', label: 'Download invoice', onPress: onDownload }} />,
     )
     const action = screen.getByRole('button', { name: 'Download invoice' })
-    const row = action.parentElement
-    expect(row).toBe(container.firstElementChild)
-    expect(row?.style.padding).toBe('')
-    expect(action).toHaveStyle({ marginBlock: '8px', marginInlineEnd: '16px', marginInlineStart: '0px', alignSelf: 'center' })
-    expect(action).toHaveClass('size-[var(--touch-min)]', 'rounded-full')
-    expect(action.firstElementChild).toHaveStyle({ width: '48px', height: '48px' })
+    const line = container.firstElementChild
+    expect(line).toHaveClass('k-cell-line')
+    expect(action.parentElement).toBe(line)
+    expect(action).toHaveClass('touch-target', 'rounded-full')
     action.focus()
     expect(action).toHaveFocus()
     fireEvent.pointerEnter(action)
     fireEvent.pointerDown(action)
-    expect(action).toHaveStyle({ marginBlock: '8px', marginInlineEnd: '16px', marginInlineStart: '0px', alignSelf: 'center' })
     fireEvent.pointerUp(action)
     fireEvent.pointerLeave(action)
     fireEvent.click(action)
@@ -33,25 +29,26 @@ describe('list primitives on web', () => {
 
     rerender(<ListRow title="Account" onClick={vi.fn()} />)
     const navigation = screen.getByRole('button', { name: 'Account' })
-    expect(navigation.parentElement?.style.padding).toBe('')
-    expect(navigation).toHaveStyle({ minHeight: 'var(--row-h-compact)', paddingBlock: '12px', paddingInline: '16px' })
-    expect(navigation.firstElementChild).toHaveStyle({ minHeight: '24px', gap: '12px' })
-    expect(navigation.firstElementChild?.lastElementChild).toHaveStyle({ width: '24px', minHeight: '24px' })
+    expect(navigation).toHaveClass('k-cell')
+    expect(navigation.parentElement).toHaveClass('k-cell-line')
+    expect(navigation.querySelector('[data-slot="list-row-title"]')).toHaveTextContent('Account')
 
     rerender(<ListRow title="Read only" readOnly />)
-    expect(container.firstElementChild?.firstElementChild).toHaveStyle({ minHeight: 'var(--row-h-compact)', paddingBlock: '12px', paddingInline: '16px' })
+    expect(container.firstElementChild?.firstElementChild).toHaveClass('k-cell')
     expect(screen.queryByRole('button')).toBeNull()
   })
 
-  it('places a row on a padded column edge and preserves card padding', () => {
+  it('draws every row at least 50 high and keeps the row of a column as the same row', () => {
     const view = render(<ListRow title="Tags" placement="column" onClick={vi.fn()} />)
-    expect(screen.getByRole('button', { name: 'Tags' })).toHaveStyle({ minHeight: 'var(--row-h-compact)', paddingBlock: '12px', position: 'relative' })
-    expect(readFileSync(resolve(process.cwd(), 'app/globals.css'), 'utf8')).toContain('--row-h-compact: 52px;')
+    const column = screen.getByRole('button', { name: 'Tags' })
+    expect(column).toHaveClass('k-cell')
+    const kit = readFileSync(resolve(process.cwd(), 'app/kit.css'), 'utf8')
+    expect(kit).toMatch(/^\.k-cell \{[^}]*min-height:\s*50px/m)
     view.rerender(<ListRow title="Tags" onClick={vi.fn()} />)
-    expect(screen.getByRole('button', { name: 'Tags' })).toHaveStyle({ minHeight: 'var(--row-h-compact)', paddingBlock: '12px', paddingInline: '16px' })
+    expect(screen.getByRole('button', { name: 'Tags' }).className).toBe(column.className)
   })
 
-  it('owns the entire padded perimeter in adjacent body and action targets', () => {
+  it('keeps the body and the action of a row as two targets that never overlap', () => {
     const onOpen = vi.fn()
     const onRemove = vi.fn()
     const { container } = render(
@@ -62,10 +59,8 @@ describe('list primitives on web', () => {
     const action = screen.getByRole('button', { name: 'Remove template' })
     const row = container.firstElementChild
     expect(Array.from(row?.children ?? [])).toEqual([body, action])
-    expect(row).toHaveStyle({ minHeight: '52px' })
-    expect(body.parentElement?.style.padding).toBe('')
-    expect(body).toHaveStyle({ minHeight: 'var(--row-h-compact)', paddingBlock: '12px', paddingInline: '16px' })
-    expect(action).toHaveStyle({ marginBlock: '4px', marginInlineEnd: '16px', marginInlineStart: '0px', alignSelf: 'center' })
+    expect(body).toHaveClass('k-cell')
+    expect(body.contains(action)).toBe(false)
     fireEvent.click(body)
     expect(onOpen).toHaveBeenCalledOnce()
     expect(onRemove).not.toHaveBeenCalled()
@@ -110,7 +105,7 @@ describe('list primitives on web', () => {
       />,
     )
     expect(screen.queryByText('Profile and security')).toBeNull()
-    expect(screen.getByText('Danger zone')).toHaveStyle({ color: 'var(--status-bad-text)' })
+    expect(screen.getByText('Danger zone').closest('.k-cell')).toHaveClass('k-red')
 
     rerender(<ListRow title="Read only" readOnly />)
     expect(screen.queryByRole('button')).toBeNull()
@@ -156,37 +151,7 @@ describe('list primitives on web', () => {
     }
   })
 
-  it('filters non-row children and divides valid RowList entries', () => {
-    const { container } = render(
-      <RowList>
-        ignored
-        <span>First</span>
-        {null}
-        <span>Second</span>
-      </RowList>,
-    )
-    const panel = container.firstElementChild
-    expect(panel).toHaveStyle({ borderRadius: '20px' })
-    expect(panel?.children).toHaveLength(2)
-    expect(panel?.children[0]?.getAttribute('style')).toBeNull()
-    expect(panel?.children[1]?.getAttribute('style')).toContain(
-      'border-top: 1px solid var(--hairline)',
-    )
-  })
 
-  it('ignores a style, a className and any other prop that an untyped caller passes to RowList', () => {
-    const escape = { style: { borderRadius: 8, padding: 24 }, className: 'caller-class', 'data-testid': 'caller-id' }
-    const { container } = render(
-      <RowList {...(escape as object)}>
-        <span>First</span>
-      </RowList>,
-    )
-    const panel = container.firstElementChild as HTMLElement
-    expect(panel.style.borderRadius).toBe('20px')
-    expect(panel.style.padding).toBe('')
-    expect(panel.className).not.toContain('caller-class')
-    expect(panel.hasAttribute('data-testid')).toBe(false)
-  })
 
   it('renders static and actionable SettingsGroup entries with optional content', () => {
     const openProfile = vi.fn()
@@ -210,10 +175,13 @@ describe('list primitives on web', () => {
     expect(openPrivacy).toHaveBeenCalledOnce()
   })
 
-  it('draws a divider above every actionable SettingsGroup entry except the first', () => {
-    render(<SettingsGroup>{[{ label: 'Account', onClick: vi.fn() }, { label: 'Privacy', onClick: vi.fn() }].map((item: { label: string; value?: string; trailing?: React.ReactNode; onClick?: () => void }, index) => <ListRow key={index} title={item.label} value={item.value} trailing={item.trailing} readOnly={!item.onClick} onClick={item.onClick} />)}</SettingsGroup>)
+  it('keeps every SettingsGroup entry in order inside one group, with no divider or box between them', () => {
+    const { container } = render(<SettingsGroup>{[{ label: 'Account', onClick: vi.fn() }, { label: 'Privacy', onClick: vi.fn() }].map((item: { label: string; value?: string; trailing?: React.ReactNode; onClick?: () => void }, index) => <ListRow key={index} title={item.label} value={item.value} trailing={item.trailing} readOnly={!item.onClick} onClick={item.onClick} />)}</SettingsGroup>)
 
-    expect(screen.getByRole('button', { name: 'Account' }).getAttribute('style')).not.toContain('border-top')
-    expect(screen.getByRole('button', { name: 'Privacy' }).closest('.orbit-list-row-shell')?.previousElementSibling).toHaveStyle({ height: '1px', background: 'var(--hairline)' })
+    const group = container.firstElementChild!
+    expect(group).toHaveClass('k-group')
+    expect(Array.from(group.children).map((entry) => entry.textContent)).toEqual(['Account', 'Privacy'])
+    for (const element of [group, ...group.querySelectorAll<HTMLElement>('*')]) expect((element as HTMLElement).style.borderTop).toBe('')
+    expect(group.querySelector('hr, [role="separator"]')).toBeNull()
   })
 })

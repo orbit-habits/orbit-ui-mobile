@@ -56,7 +56,7 @@ describe('Update notice geometry', () => {
         return { left: surface.left - panel.left, right: panel.right - surface.right,
           paddingLeft: parseFloat(style.paddingLeft), paddingRight: parseFloat(style.paddingRight) }
       })
-      expect(geometry).toEqual({ left: 28 + 24, right: 64 + 24, paddingLeft: 28 + 24, paddingRight: 64 + 24 })
+      expect(geometry).toEqual({ left: 28 + 26, right: 64 + 26, paddingLeft: 28 + 26, paddingRight: 64 + 26 })
     } finally { await page.close(); view.unmount() }
   })
 
@@ -105,7 +105,7 @@ describe('Update notice geometry', () => {
           actionsFit: buttons.every(button => button.left >= bounds.left && button.right <= bounds.right),
         }
       })
-      expect.soft(geometry.radii).toEqual(['20px', '20px', '20px', '20px'])
+      expect.soft(geometry.radii).toEqual(['22px', '22px', '22px', '22px'])
       expect.soft(geometry.start).toBe(16)
       expect.soft(geometry.end).toBe(16)
       expect.soft(geometry.actionEnd).toBe(16)

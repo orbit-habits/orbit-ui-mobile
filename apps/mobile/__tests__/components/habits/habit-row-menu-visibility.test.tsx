@@ -73,7 +73,7 @@ async function openRowMenu(width: number, reduced: boolean) {
   __setWindowDimensions({ width, height: 900, scale: 1, fontScale: 1 })
   const onEdit = vi.fn()
   const onDelete = vi.fn()
-  await act(() => { tree = create(<><PortalHost /><HabitRow habit={createMockHabit({ title: 'Read' })} actions={{ onEdit, onDelete }} /></>) })
+  await act(() => { tree = create(<><PortalHost /><HabitRow habit={createMockHabit({ title: 'Read' })} actions={{ onEdit, onDelete, onLongPressCard: vi.fn() }} /></>) })
   const trigger = tree!.root.findAll(node => String(node.type) === 'Pressable' && node.props.accessibilityLabel === 'habits.actions.more')[0]!
   await act(() => (trigger.props.onPress as () => void)())
   const visible = captureAndroidEnteringPaint(tree!)
@@ -125,7 +125,7 @@ it.each([true, false])('keeps every row of the sheet menu for a clamped typed ti
   const title = 'Comprar kit mesh Wi-Fi 6 com 3 unidades para a casa nova'
   native.reduced = true
   __setWindowDimensions({ width: 360, height: 800, scale: 3, fontScale: 1 })
-  const actions = { onAddSubHabit: vi.fn(), onMoveParent: vi.fn(), onEdit: vi.fn(), onDuplicate: vi.fn(), onEnterSelectMode: vi.fn(), onDelete: vi.fn() }
+  const actions = { onAddSubHabit: vi.fn(), onMoveParent: vi.fn(), onEdit: vi.fn(), onDuplicate: vi.fn(), onEnterSelectMode: vi.fn(), onDelete: vi.fn(), onLongPressCard: vi.fn() }
   await act(() => { tree = create(<><PortalHost /><HabitRow habit={createMockHabit({ title, isGeneral })} actions={actions} /></>) })
   const trigger = tree!.root.findAll(node => String(node.type) === 'Pressable' && node.props.accessibilityLabel === 'habits.actions.more')[0]!
   await act(() => (trigger.props.onPress as () => void)())
@@ -141,4 +141,21 @@ it.each([true, false])('keeps every row of the sheet menu for a clamped typed ti
   const items = menuHost().findAll(node => String(node.type) === 'Pressable' && node.props.accessibilityRole === 'menuitem')
   expect(items).toHaveLength(6)
   expect(items.every(captureAndroidEnteringPaint(tree!))).toBe(true)
+})
+
+it('gives the menu of a row with no More button to a screen reader as a named action on the row, and opens it', async () => {
+  native.reduced = true
+  __setWindowDimensions({ width: 412, height: 900, scale: 1, fontScale: 1 })
+  await act(() => { tree = create(<><PortalHost /><HabitRow habit={createMockHabit({ title: 'Read' })} actions={{ onEdit: vi.fn(), onDelete: vi.fn() }} /></>) })
+  expect(tree!.root.findAll(node => String(node.type) === 'Pressable' && node.props.accessibilityLabel === 'habits.actions.more')).toHaveLength(0)
+  const row = tree!.root.findAll(node => String(node.type) === 'Pressable' && node.props.delayLongPress === 500)[0]!
+  expect(row.props.accessibilityActions).toEqual([{ name: 'habitMenu', label: 'habits.actions.more' }])
+  await act(() => (row.props.onAccessibilityAction as (event: unknown) => void)({ nativeEvent: { actionName: 'habitMenu' } }))
+  expect(menuHost()).toBeDefined()
+})
+
+it('gives no menu action to a row that has the More button', async () => {
+  await act(() => { tree = create(<><PortalHost /><HabitRow habit={createMockHabit({ title: 'Read' })} actions={{ onEdit: vi.fn(), onDelete: vi.fn(), onLongPressCard: vi.fn() }} /></>) })
+  const row = tree!.root.findAll(node => String(node.type) === 'Pressable' && node.props.delayLongPress === 500)[0]!
+  expect(row.props.accessibilityActions).toBeUndefined()
 })

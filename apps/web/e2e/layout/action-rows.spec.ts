@@ -2,7 +2,7 @@ import { createTranslator } from 'next-intl'
 import { setLayoutFixtureSession } from './profile-session'
 import { expect, type BrowserContext, type Locator, type Page } from '@playwright/test'
 import { API } from '@orbit/shared/api'
-import { INTERACTION_FILL_CLEARANCE } from '@orbit/shared/theme'
+import { FOCUS_RING_CLEARANCE, INTERACTION_FILL_CLEARANCE } from '@orbit/shared/theme'
 import { createMockCalendarSyncEvent, createMockGamificationProfile, createMockGoal, createMockNotification, createMockRescheduleSuggestion, createMockRetrospectiveMetrics } from '@orbit/shared/__tests__/factories'
 import { makeHabitDetail, makeHabitScheduleItem } from '@orbit/shared/test-support/habit-detail-fixtures'
 import { calendarAutoSyncStateSchema, calendarEventsResponseSchema } from '@orbit/shared/types/calendar'
@@ -60,7 +60,8 @@ async function assertActionGeometry(page: Page, surface?: Locator) {
       return box.width > 0 && box.height > 0 && getComputedStyle(element).visibility !== 'hidden'
     }
     const pills = [...root.querySelectorAll<HTMLElement>('.orbit-pill-action')].filter(visible)
-    const pairs: Array<{ labels: string[]; heights: number[]; gap: number; iconPair: boolean; stacked: boolean; requiredWidth: number; availableWidth: number }> = []
+    const pairs: Array<{ labels: string[]; heights: number[]; gap: number; iconPair: boolean; filled: boolean; stacked: boolean; requiredWidth: number; availableWidth: number }> = []
+    const painted = (element: HTMLElement) => !['rgba(0, 0, 0, 0)', 'transparent'].includes(getComputedStyle(element).backgroundColor)
     const isIconAction = (element: HTMLElement) => {
       const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT)
       while (walker.nextNode()) {
@@ -89,15 +90,15 @@ async function assertActionGeometry(page: Page, surface?: Locator) {
           ? Math.max(aBox.top, bBox.top) - Math.min(aBox.bottom, bBox.bottom)
           : Math.max(aBox.left, bBox.left) - Math.min(aBox.right, bBox.right)
         if (gap >= 24) continue
-        pairs.push({ labels: [a.textContent || a.ariaLabel || '', b.textContent || b.ariaLabel || ''], heights: [aBox.height, bBox.height], gap, iconPair: isIconAction(a) && isIconAction(b), stacked, requiredWidth: aBox.width + bBox.width + 12, availableWidth: sharedWidth(a, b) })
+        pairs.push({ labels: [a.textContent || a.ariaLabel || '', b.textContent || b.ariaLabel || ''], heights: [aBox.height, bBox.height], gap, iconPair: isIconAction(a) && isIconAction(b), filled: painted(a) || painted(b), stacked, requiredWidth: aBox.width + bBox.width + 12, availableWidth: sharedWidth(a, b) })
       }
     }
-    return { mediumCount: pills.filter((pill) => pill.dataset.size === 'md').length, pairs }
+    return { mediumLabels: pills.filter((pill) => pill.dataset.size === 'md' && painted(pill)).map((pill) => pill.textContent || pill.ariaLabel || ''), pairs }
   })
-  expect(geometry.mediumCount).toBeLessThanOrEqual(1)
+  expect(geometry.mediumLabels, 'painted medium pills').toHaveLength(Math.min(geometry.mediumLabels.length, 1))
   for (const pair of geometry.pairs) {
     expect(Math.abs(pair.heights[0]! - pair.heights[1]!), pair.labels.join(', ')).toBeLessThan(0.5)
-    expect(pair.gap, pair.labels.join(', ')).toBeGreaterThanOrEqual((pair.iconPair ? INTERACTION_FILL_CLEARANCE : 12) - 0.5)
+    expect(pair.gap, pair.labels.join(', ')).toBeGreaterThanOrEqual((pair.iconPair ? (pair.filled ? INTERACTION_FILL_CLEARANCE : FOCUS_RING_CLEARANCE) : 12) - 0.5)
     if (pair.stacked && !pair.iconPair) expect(pair.requiredWidth, pair.labels.join(', ')).toBeGreaterThan(pair.availableWidth)
   }
 }
@@ -112,18 +113,18 @@ for (const width of [412, 1352]) {
       test.beforeEach(async ({ context }) => { await installActionFixtures(context, profile) })
 
       const readySelectors: Readonly<Record<string, string>> = {
-        '/': '[data-testid="habit-row"]',
-        '/progress': '[data-progress-screen="overview"] a[href="/progress/goals"]',
+        '/': '.k-dial',
+        '/progress': '[data-screen]',
         '/progress/goals': '[data-goal-id]',
-        '/progress/streak': '[data-progress-streak-summary]',
-        '/progress/achievements': '[data-testid="progress-xp-summary"]',
+        '/progress/streak': '[data-screen]',
+        '/progress/achievements': '[data-screen]',
         '/profile/account': '[data-testid="profile-settings-group-account"] [data-slot="list-row-title"]',
-        '/profile/preferences': '[data-testid="profile-settings-group-preferences"] [data-slot="list-row-title"]',
-        '/profile/ai': '[data-testid="profile-api-keys"]',
-        '/profile/notifications': '[role="switch"]',
-        '/habits/new': '[data-habit-create-screen] form',
+        '/profile/preferences': '[data-sentence-word]',
+        '/profile/ai': '[data-sentence-word]',
+        '/profile/notifications': '[data-screen]',
+        '/habits/new': '[data-screen]',
         '/upgrade': '.orbit-pill-action',
-        '/notifications': 'ul[aria-busy="false"] [data-read]',
+        '/notifications': '[data-screen]',
         '/about': '[data-testid="about-content"]',
         '/support': '[data-flow-screen] .orbit-pill-action',
       }
@@ -141,32 +142,29 @@ for (const width of [412, 1352]) {
               const main = page.locator('#orbit-main')
               const column = page.locator('[data-shell-column]')
               if (route === '/progress/streak') await page.getByRole('button', { name: t('progressScreen.streak.freezesCount', { banked: streak.streakFreezesAccumulated, ceiling: streak.maxStreakFreezesAccumulated }), exact: true }).click()
-              if (route === '/support') await page.locator('[data-flow-screen]').getByRole('button', { name: messages.profile.support.subjects.problem.option, exact: true }).click()
+              if (route === '/support') await page.locator('[data-flow-screen]').getByRole('radio', { name: messages.profile.support.subjects.problem.option, exact: true }).click()
             if (route === '/support') await expect(page.locator(readySelectors[route]!).first()).toBeVisible()
             else if (route !== `/habits/${habitId}`) await expect(column.locator(readySelectors[route]!).first()).toBeVisible()
               await expect(main.locator('[aria-busy="true"], .skeleton-pulse')).toHaveCount(0)
               if (route === '/habits/new') {
-                const submit = column.locator('[data-shell-pinned-slot] [data-habit-create-action] .orbit-pill-action')
+                const submit = column.getByRole('button', { name: messages.habits.flow.continue, exact: true })
                 await expect(submit).toBeVisible()
-                await expect(submit).toBeEnabled()
-                await expect(submit).toHaveAccessibleDescription(messages.habits.form.taskCreateWhy)
-                await expect(page.getByRole('radio', { name: new RegExp(messages.habits.form.typeTask) })).toBeChecked()
-                await expect(page.getByRole('radio', { name: new RegExp(messages.habits.form.typeHabit) })).not.toBeChecked()
                 await expect(submit).toHaveAttribute('data-size', 'md')
+                await expect(column.getByRole('button', { name: messages.habits.form.emojiSuggest, exact: true })).toBeVisible()
               }
-              if (route === '/upgrade') await expect(page.getByRole('button', { name: messages.upgrade.billing.payment.change, exact: true })).toBeVisible()
+              if (route === '/upgrade') await expect(page.locator('[data-upgrade-screen]').getByText(messages.upgrade.billing.actions.manage, { exact: true })).toBeVisible()
               if (route === '/progress/goals') await expect(page.locator('[data-goal-id]')).toHaveCount(2)
               if (route === '/notifications') {
                 const consent = page.getByRole('dialog', { name: messages.marketingConsent.prompt.title })
                 await expect(consent).toBeVisible()
                 await consent.getByRole('button', { name: messages.common.close, exact: true }).click()
                 await expect(consent).toHaveCount(0)
-                const header = column.locator('[data-shell-header]')
+                const header = column.locator('header.k-top')
                 await expect(header.getByRole('button', { name: messages.notifications.options, exact: true })).toBeVisible()
                 await expect(main.getByText(notifications.items[0]!.title, { exact: true })).toBeVisible()
                 await expect(main.getByText(notifications.items[1]!.title, { exact: true })).toBeVisible()
                 await header.getByRole('button', { name: messages.notifications.options, exact: true }).click()
-                const menu = page.getByRole('menu', { name: messages.notifications.options, exact: true })
+                const menu = page.getByRole('menu', { name: messages.notifications.title, exact: true })
                 await expect(menu.getByRole('menuitem', { name: messages.notifications.markAllReadMenu, exact: true })).toBeVisible()
                 await menu.getByRole('menuitem', { name: messages.notifications.deleteAll, exact: true }).click()
                 const confirmation = page.getByRole('dialog', { name: messages.notifications.deleteAllAction, exact: true })
@@ -175,8 +173,8 @@ for (const width of [412, 1352]) {
                 await expect(actions.locator('.orbit-pill-action')).toHaveCount(2)
                 await expect(actions.getByRole('button', { name: messages.common.cancel, exact: true })).toHaveAttribute('data-size', 'sm')
                 await expect(actions.getByRole('button', { name: messages.notifications.deleteAllAction, exact: true })).toHaveAttribute('data-size', 'sm')
-                await expect(actions).toHaveCSS('justify-content', 'flex-end')
-                await expect(actions).toHaveCSS('gap', '12px')
+                await expect(actions).toHaveCSS('justify-content', 'flex-start')
+                await expect(actions).toHaveCSS('column-gap', '24px')
                 await assertActionGeometry(page, confirmation)
               }
               await assertActionGeometry(page, route === '/progress/streak' ? page.getByRole('dialog', { name: messages.progressScreen.streak.freezes, exact: true }) : route === '/support' ? page.locator('[data-flow-screen]') : undefined)
@@ -196,43 +194,37 @@ for (const width of [412, 1352]) {
         })
       }
 
-      test('calendar event rows open preselected imports with small sheet actions and no per-event pill', async ({ page }) => {
+      test('calendar event rows open preselected imports with one dock action and no per-event pill', async ({ page }) => {
         await page.goto('/calendar')
         const consent = page.getByRole('dialog', { name: messages.marketingConsent.prompt.title })
         await expect(consent).toBeVisible()
         await consent.getByRole('button', { name: messages.common.close, exact: true }).click()
         await expect(consent).toHaveCount(0)
-        const card = page.locator('section[data-field-surface="card"]').filter({ has: page.getByText(event.title, { exact: true }) })
-        await expect(card).toBeVisible()
-        await expect(card.locator('.orbit-pill-action')).toHaveCount(0)
+        const detail = page.getByTestId('calendar-day-detail')
+        await expect(detail.getByText(messages.calendar.dayDetail.eventsTitle, { exact: true })).toBeVisible()
         for (const calendarEvent of events) {
-          const eventRow = card.getByRole('button').filter({ has: page.getByText(calendarEvent.title, { exact: true }) })
+          const eventRow = detail.locator('.k-row').filter({ has: page.getByText(calendarEvent.title, { exact: true }) })
           await expect(eventRow).toBeVisible()
-          await expect(eventRow).toHaveRole('button')
-          await expect(eventRow).not.toHaveClass(/orbit-pill-action/)
-          await expect(eventRow).not.toHaveAttribute('data-size')
+          await expect(eventRow.getByRole('button')).toHaveCount(1)
+          await expect(eventRow.getByRole('button')).not.toHaveClass(/orbit-pill-action/)
+          await expect(eventRow.getByRole('button')).not.toHaveAttribute('data-size')
           await expect(eventRow.locator('.orbit-pill-action')).toHaveCount(0)
-          await expect(eventRow.getByRole('button')).toHaveCount(0)
         }
-        await assertActionGeometry(page)
+        await assertActionGeometry(page, detail)
         for (const calendarEvent of events) {
-          await card.getByRole('button').filter({ has: page.getByText(calendarEvent.title, { exact: true }) }).click()
-          const sheet = page.getByRole('dialog', { name: messages.calendar.calendars.title, exact: true })
-          await expect(sheet).toBeVisible()
+          await detail.locator('.k-row').filter({ has: page.getByText(calendarEvent.title, { exact: true }) }).getByRole('button').click()
+          const pick = page.getByRole('heading', { level: 1, name: t('calendar.pickTitle', { count: events.length }).replace('|', ' ') })
+          await expect(pick).toBeVisible()
           for (const importEvent of events) {
-            const selection = sheet.locator('[data-personal-text-action]').filter({ has: page.getByText(importEvent.title, { exact: true }) }).getByRole('button')
+            const selection = page.locator('[data-calendar-event-row]').filter({ has: page.getByText(importEvent.title, { exact: true }) }).getByRole('button', { name: new RegExp(`^${importEvent.title}`) })
             await expect(selection).toHaveAttribute('aria-pressed', String(importEvent.id === calendarEvent.id))
           }
-          const actions = sheet.locator('[data-slot="sheet-actions"] [data-slot="action-row"]')
-          await expect(sheet.locator('[data-slot="action-row"]')).toHaveCount(1)
-          await expect(actions).toHaveCSS('justify-content', 'flex-end')
-          await expect(actions.locator('.orbit-pill-action')).toHaveCount(1)
-          await expect(actions.getByRole('button')).toBeEnabled()
-          await expect(sheet.locator('.orbit-pill-action:not([data-size="sm"])')).toHaveCount(0)
-          await expect(sheet.locator('[aria-busy="true"], .skeleton-pulse')).toHaveCount(0)
-          await assertActionGeometry(page, sheet)
-          await sheet.getByRole('button', { name: messages.common.close, exact: true }).click()
-          await expect(sheet).toHaveCount(0)
+          const dock = page.getByRole('button', { name: t('calendar.importButton', { count: 1 }), exact: true })
+          await expect(dock).toBeEnabled()
+          await expect(page.locator('[aria-busy="true"], .skeleton-pulse')).toHaveCount(0)
+          await assertActionGeometry(page)
+          await page.getByRole('button', { name: messages.common.back, exact: true }).click()
+          await expect(pick).toHaveCount(0)
         }
       })
 
@@ -257,7 +249,7 @@ for (const width of [412, 1352]) {
         await expect(main.getByRole('listbox')).toHaveAttribute('aria-busy', 'false')
         await expect(previous).toBeEnabled()
         await expect(next).toBeEnabled()
-        await expect(main.locator('[data-slot="action-row"]').filter({ has: page.getByRole('button', { name: messages.habits.search.previous, exact: true }) }).locator('.orbit-pill-action')).toHaveCount(2)
+        await expect(previous.locator('xpath=..').locator('.orbit-pill-action')).toHaveCount(2)
         await assertActionGeometry(page, main)
       })
 
@@ -280,9 +272,8 @@ for (const width of [412, 1352]) {
         await expect(consent).toBeVisible()
         await consent.getByRole('button', { name: messages.common.close, exact: true }).click()
         await expect(consent).toHaveCount(0)
-        const row = page.getByTestId('habit-row').filter({ hasText: habit.title }).first()
-        await row.locator('[data-habit-row-control="menu"]').click()
-        await page.getByRole('menuitem', { name: messages.habits.actions.rescheduleAstra, exact: true }).click()
+        await expect(page.locator('.k-dial')).toBeVisible()
+        await page.getByRole('button', { name: messages.habits.actions.rescheduleAstra, exact: true }).first().click()
         const sheet = page.getByRole('dialog')
         await expect(sheet).toBeVisible()
         await expect(sheet.locator('.orbit-pill-action')).toHaveCount(2)

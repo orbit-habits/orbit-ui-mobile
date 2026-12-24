@@ -24,7 +24,7 @@ const nextConfig: NextConfig = {
   outputFileTracingRoot: path.resolve(import.meta.dirname, '../..'),
   productionBrowserSourceMaps: false,
   skipTrailingSlashRedirect: true,
-  transpilePackages: ['@orbit/shared'],
+  transpilePackages: ['@orbit/shared', '@orbit/scene'],
   typescript: { ignoreBuildErrors: process.env.ORBIT_HERMETIC_BUILD === '1' },
   redirects: getLegacyRedirects,
   async headers() {

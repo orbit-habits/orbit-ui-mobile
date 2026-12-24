@@ -9,8 +9,9 @@ import { apiCalls, clickRowMenuAction, renderHabitList, requests, server, setSer
 
 const [TODAY, YESTERDAY, TOMORROW] = ['2026-09-12', '2026-09-11', '2026-09-13'] as const
 const todayOn = (date: string = TODAY) => ({ dueDate: date, scheduledDates: [date], instances: [{ date, status: 'Pending' as const, logId: null }] })
-const makeChild = (id: string, overrides: Partial<HabitScheduleChild> = {}): HabitScheduleChild => createMockHabitScheduleChild({ id, title: id, ...todayOn(), ...overrides })
-const makeRoot = (id: string, overrides: Partial<HabitScheduleItem> = {}): HabitScheduleItem => habitScheduleItemSchema.parse(createMockHabitScheduleItem({ id, title: id, ...todayOn(), hasSubHabits: Boolean(overrides.children?.length), ...overrides }))
+const matchesTodayRowSearch = (id: string) => [{ field: 'title' as const, value: id }]
+const makeChild = (id: string, overrides: Partial<HabitScheduleChild> = {}): HabitScheduleChild => createMockHabitScheduleChild({ id, title: id, ...todayOn(), searchMatches: matchesTodayRowSearch(id), ...overrides })
+const makeRoot = (id: string, overrides: Partial<HabitScheduleItem> = {}): HabitScheduleItem => habitScheduleItemSchema.parse(createMockHabitScheduleItem({ id, title: id, ...todayOn(), hasSubHabits: Boolean(overrides.children?.length), searchMatches: matchesTodayRowSearch(id), ...overrides }))
 const todayFilters = { dateFrom: TODAY, dateTo: TODAY, includeOverdue: true }
 const reorderCalls = () => apiCalls('PUT', API.habits.reorder).map((req) => req.body)
 const moveCalls = () => requests.filter((req) => req.method === 'PUT' && /^\/api\/habits\/[^/]+\/parent$/.test(req.path)).map((req) => ({ path: req.path, body: req.body }))
@@ -21,7 +22,7 @@ const pickDestination = async (name: RegExp) => { const radio = await screen.fin
 const openMove = async (id: string) => { await clickRowMenuAction(id, 'habits.actions.moveUnder'); await waitForLazyContent() }
 const inventoryLoading = () => screen.findByRole('progressbar', { name: 'common.loading' })
 const moveStatus = () => moveDialog().querySelector('p[role="status"]')!
-const closeMove = async () => { fireEvent.click(screen.getByRole('button', { name: 'common.cancel' })); await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument()) }
+const closeMove = async () => { fireEvent.click(screen.getByRole('button', { name: 'common.back' })); await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument()) }
 
 function acceptWrites(onWrite?: (req: RecordedRequest) => Response | Promise<Response> | undefined) {
   const withPositions = <T extends HabitScheduleItem | HabitScheduleChild>(nodes: readonly T[], positions: ReadonlyMap<string, number>): T[] =>
@@ -71,7 +72,7 @@ it.each(['close', 'account', 'unmount'] as const)('discards late Move work after
   const release = holdListReads()
   await openMove('source')
   expect(await screen.findByRole('progressbar', { name: 'common.loading' })).toBeInTheDocument()
-  if (boundary === 'close') fireEvent.click(screen.getByRole('button', { name: 'common.cancel' }))
+  if (boundary === 'close') fireEvent.click(screen.getByRole('button', { name: 'common.back' }))
   else if (boundary === 'account') await act(async () => { advanceAccountGeneration() })
   else unmount()
   await release()
@@ -200,7 +201,7 @@ function seedKeyboardList() {
 it.each(['{Enter}', ' '])('keeps ring, menu, body and disclosure activation with "%s" from reordering', async (key) => {
   const user = userEvent.setup()
   seedKeyboardList()
-  const { client, container } = await renderHabitList({ view: 'today', filters: todayFilters })
+  const { client, container } = await renderHabitList({ view: 'today', searchQuery: 'title', filters: todayFilters })
   const press = async (element: HTMLElement) => { element.focus(); expect(element).toHaveFocus(); await user.keyboard(key) }
   const inRow = (id: string, selector: string) => container.querySelector<HTMLElement>(`[data-habit-id="${id}"] ${selector}`.trim())!
   await press(inRow('second', '[data-habit-row-control="menu"]'))
@@ -218,7 +219,7 @@ it.each(['{Enter}', ' '])('keeps ring, menu, body and disclosure activation with
 })
 it('moves a sibling down, announces it, and repeats the boundary announcement', async () => {
   seedKeyboardList()
-  const { client, container, rerenderList } = await renderHabitList({ view: 'today', filters: todayFilters })
+  const { client, container, rerenderList } = await renderHabitList({ view: 'today', searchQuery: 'title', filters: todayFilters })
   const first = bodies(container)[0]!
   first.focus()
   await altKey('ArrowDown')
@@ -243,7 +244,7 @@ it('retains grandchild depth through a keyboard reorder', async () => {
   const [first, second] = [0, 1].map((position) => makeChild(['first', 'second'][position]!, { title: ['First', 'Second'][position]!, position }))
   server.habits = [makeRoot('parent', { title: 'Parent', children: [makeChild('branch', { title: 'Branch', hasSubHabits: true, children: [first!, second!] })] })]
   acceptWrites()
-  const { client, container } = await renderHabitList({ view: 'today', filters: todayFilters, showCompleted: true })
+  const { client, container } = await renderHabitList({ view: 'today', searchQuery: 'title', filters: todayFilters, showCompleted: true })
   const row = container.querySelector('[data-habit-title="First"]')!
   expect(row).toHaveAttribute('data-depth', '2')
   const body = row.querySelector<HTMLButtonElement>('[data-habit-row-body]')!
@@ -257,10 +258,10 @@ it('retains grandchild depth through a keyboard reorder', async () => {
 const hiddenSiblingCases = (['roots', 'children'] as const).flatMap((surface) => (['another day', 'completed', 'search'] as const).map((hiddenReason) => ({ surface, hiddenReason })))
 async function renderSiblings(surface: 'roots' | 'children', hiddenReason: 'another day' | 'completed' | 'search', storedOrder: string[]) {
   const visible = storedOrder.filter((id) => !id.startsWith('hidden')).length
-  const props = (id: string, position: number) => ({ title: id, position, ...todayOn(id.startsWith('hidden') && hiddenReason === 'another day' ? TOMORROW : TODAY), isCompleted: id.startsWith('hidden') && hiddenReason === 'completed', searchMatches: id.startsWith('hidden') ? [] : [{ field: 'title' as const, value: id }] })
+  const props = (id: string, position: number) => ({ title: id, position, ...todayOn(id.startsWith('hidden') && hiddenReason === 'another day' ? TOMORROW : TODAY), isCompleted: id.startsWith('hidden') && hiddenReason === 'completed', searchMatches: id.startsWith('hidden') && hiddenReason === 'search' ? [] : matchesTodayRowSearch(id) })
   server.habits = surface === 'children' ? [makeRoot('parent', { title: 'Parent', children: storedOrder.map((id, position) => makeChild(id, props(id, position))) })] : storedOrder.map((id, position) => makeRoot(id, props(id, position)))
   acceptWrites()
-  const view = await renderHabitList({ view: 'today', filters: todayFilters, showCompleted: false, searchQuery: hiddenReason === 'search' ? 'title' : '' })
+  const view = await renderHabitList({ view: 'today', searchQuery: 'title', filters: todayFilters, showCompleted: false })
   expect(bodies(view.container)).toHaveLength(visible + (surface === 'roots' ? 0 : 1))
   expect(within(view.container).queryByText('hidden-one')).not.toBeInTheDocument()
   return view
@@ -304,7 +305,7 @@ it.each(['roots', 'children'] as const)('lands immediately after the visible nei
 })
 it('moves inline children only among their own siblings', async () => {
   seedKeyboardList()
-  const { client, container } = await renderHabitList({ view: 'today', filters: todayFilters })
+  const { client, container } = await renderHabitList({ view: 'today', searchQuery: 'title', filters: todayFilters })
   bodies(container)[3]!.focus()
   await altKey('ArrowDown')
   await settle(client)
@@ -320,7 +321,7 @@ it.each([
   if (creationTied) entries.unshift(entries.pop()!)
   server.habits = scope === 'roots' ? entries.map((entry) => makeRoot(entry.id, entry)) : [makeRoot('parent', { children: entries.map((entry) => makeChild(entry.id, entry)) })]
   acceptWrites()
-  const { client, container } = await renderHabitList({ view: 'today', filters: todayFilters })
+  const { client, container } = await renderHabitList({ view: 'today', searchQuery: 'title', filters: todayFilters })
   const list = bodies(container).filter((body) => ['Older', 'Newer', 'Latest'].some((title) => body.textContent.includes(title)))
   expect(list.map((body) => body.textContent)).toEqual([expect.stringContaining('Older'), expect.stringContaining('Newer'), expect.stringContaining('Latest')])
   list[0]!.focus()

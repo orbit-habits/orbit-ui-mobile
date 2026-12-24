@@ -204,16 +204,19 @@ function configureSubscription({ locale, state }: SubscriptionRenderCase) {
   mockPlans = { monthly: { unitAmount: 999 }, yearly: { unitAmount: 6999 }, currency: 'usd', savingsPercent: 42, couponPercentOff: null }
 }
 
+function assertResourceLists(name: string, count: number) {
+  for (const list of screen.getAllByRole('list', { name })) {
+    expect(list.children).toHaveLength(count)
+    for (const item of list.children) expect(item.querySelectorAll('svg')).toHaveLength(1)
+  }
+}
+
 function assertSubscriptionContent(container: HTMLElement, { locale, state }: SubscriptionRenderCase) {
   const messages = locale === 'en' ? en : ptBR
   const pitch = state === 'free' || state === 'trial'
   const expired = state === 'expired'
   const play = state.startsWith('play')
-  const resources = screen.getAllByRole('list', { name: pitch ? messages.upgrade.outcomes.label : messages.upgrade.included })
-  for (const resourcesList of resources) {
-    expect(resourcesList.children).toHaveLength(4)
-    expect(resourcesList.querySelectorAll('[data-asset="orbit-mascot"]')).toHaveLength(1)
-  }
+  if (state !== 'lifetime') assertResourceLists(pitch ? messages.upgrade.outcomes.label : messages.upgrade.included, expired ? 3 : 4)
   const action = pitch ? messages.upgrade.plans.cta : expired ? messages.upgrade.billing.lapsed.action
     : play ? messages.upgrade.billing.actions.managePlay : messages.upgrade.billing.actions.manage
   if (state === 'lifetime') {
@@ -426,8 +429,8 @@ describe('UpgradePage', () => {
   })
 
   describe.each([
-    { locale: 'en', messages: en, trialHeading: '250 a week.' },
-    { locale: 'pt-BR', messages: ptBR, trialHeading: '250 por semana.' },
+    { locale: 'en', messages: en, trialHeading: '100 a week.' },
+    { locale: 'pt-BR', messages: ptBR, trialHeading: '100 por semana.' },
   ] as const)('paywall composition in $locale', ({ locale, messages, trialHeading }) => {
     it.each(['%2Fprofile%2Fai', '%2Fprofile%2Fastra'])('returns a directly linked AI settings upgrade (from=%s) to the AI settings page', (from) => {
       mockLocale.value = locale
@@ -465,10 +468,10 @@ describe('UpgradePage', () => {
         aiMessagesLimit: 50,
       })
       render(<UpgradePage />)
-      expect(screen.getByRole('heading', { level: 2, name: trialHeading })).toBeInTheDocument()
-      const eyebrow = daysLeft !== null && daysLeft <= 1 ? messages.upgrade.convert.trialLastDay
-        : daysLeft === null ? messages.upgrade.convert.trialEyebrow : null
-      if (eyebrow) expect(screen.getByText(eyebrow)).toBeInTheDocument()
+      const manyDays = daysLeft !== null && daysLeft > 1
+      expect(screen.getByRole('heading', { level: 1, name: manyDays ? new RegExp(`^${daysLeft}\\b`) : trialHeading })).toBeInTheDocument()
+      const eyebrow = daysLeft !== null && daysLeft <= 1 ? messages.upgrade.convert.trialLastDay : messages.upgrade.convert.trialEyebrow
+      expect(screen.getByText(eyebrow)).toBeInTheDocument()
       if (daysLeft !== null) {
         const date = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(String(mockProfile.trialEndsAt)))
         const hint = messages.upgrade.billing.plan.trialHint.replace('{date}', date)
@@ -480,7 +483,7 @@ describe('UpgradePage', () => {
       mockLocale.value = locale
       mockProfile = createMockProfile({ isTrialActive: false, trialEndsAt: null })
       render(<UpgradePage />)
-      expect(screen.getByRole('heading', { level: 2, name: messages.upgrade.convert.freeHeading })).toBeInTheDocument()
+      expect(screen.getByRole('heading', { level: 1, name: messages.upgrade.convert.freeHeading.replace(/\.$/, '') })).toBeInTheDocument()
     })
 
     it.each([false, true])('ends the paywall at the decline link without usage, trial=%s', (isTrialActive) => {
@@ -503,7 +506,7 @@ describe('UpgradePage', () => {
         aiMessagesUsed: 12, aiMessagesLimit: 50,
       })
       render(<UpgradePage />)
-      expect(screen.getByRole('progressbar', { name: messages.upgrade.billing.usage.aiMessages })).toHaveAttribute('aria-valuenow', '0.24')
+      expect(screen.getByRole('progressbar', { name: messages.upgrade.billing.usage.aiMessages })).toHaveAttribute('aria-valuenow', '24')
       expect(screen.getByText(messages.upgrade.billing.usage.aiMessagesOf.replace('{used}', '12').replace('{limit}', '50'))).toBeInTheDocument()
     })
   })
@@ -532,10 +535,7 @@ describe('UpgradePage', () => {
       level: Number(heading.tagName.slice(1)),
       name: heading.textContent,
     }))).toEqual([
-      { level: 1, name: 'upgrade.pitchTitle' },
-      { level: 2, name: trialActive ? 'upgrade.convert.trialHeading' : 'upgrade.convert.freeHeading' },
-      { level: 3, name: 'upgrade.plans.yearly.name' },
-      { level: 3, name: 'upgrade.plans.monthly.name' },
+      { level: 1, name: trialActive ? expect.stringContaining('upgrade.convert.trial') : 'upgrade.convert.freeHeading' },
     ])
   })
 
@@ -571,7 +571,8 @@ describe('UpgradePage', () => {
 
   it('renders the page header with title and back button', () => {
     render(<UpgradePage />)
-    expect(screen.getByRole('heading', { level: 1, name: 'upgrade.pitchTitle' })).toHaveAttribute('translate', 'no')
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('upgrade.convert.freeHeading')
+    expect(document.title).toBe('upgrade.pitchTitle · Orbit')
     expect(screen.getByRole('button', { name: 'common.backToProfile' })).toBeInTheDocument()
   })
 
@@ -589,18 +590,15 @@ describe('UpgradePage', () => {
       expect(document.querySelectorAll('[data-tier-reservation]')).toHaveLength(0)
       expect(document.querySelectorAll('[data-tier]')).toHaveLength(2)
     })
-    expect(screen.getByText('upgrade.convert.freeHeading')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('upgrade.convert.freeHeading')
     expect(screen.getByText('upgrade.convert.freeAllowance')).toBeInTheDocument()
     expect(screen.getByText('upgrade.convert.proAllowance')).toBeInTheDocument()
     expect(screen.getByText('upgrade.convert.allowanceNote')).toBeInTheDocument()
     const lists = screen.getAllByRole('list', { name: 'upgrade.outcomes.label' })
-    expect(lists).toHaveLength(2)
-    for (const list of lists) {
-      expect(list.closest('[data-tier]')).not.toBeNull()
-      expect(list.children).toHaveLength(4)
-    }
+    expect(lists).toHaveLength(1)
+    expect(lists[0]!.children).toHaveLength(4)
     for (const key of ['astra', 'calendar', 'retrospective', 'noticing']) {
-      expect(screen.getAllByText(`upgrade.outcomes.${key}`)).toHaveLength(2)
+      expect(screen.getAllByText(`upgrade.outcomes.${key}`)).toHaveLength(1)
     }
     expect(document.body.textContent).toContain('upgrade.convert.cancelAnytime')
     expect(document.body.textContent).toContain('upgrade.plans.renewalNote')
@@ -615,7 +613,7 @@ describe('UpgradePage', () => {
     expect(document.body.textContent).not.toContain('upgrade.matrix.')
   })
 
-  it('draws the stay free link underlined at rest, with a colour-only hover', () => {
+  it('draws the stay free link as a quiet ghost pill', () => {
     mockPlans = {
       monthly: { unitAmount: 999 },
       yearly: { unitAmount: 4999 },
@@ -626,12 +624,8 @@ describe('UpgradePage', () => {
     history.replaceState({}, '', '/upgrade')
     render(<UpgradePage />)
     const decline = screen.getByRole('link', { name: 'upgrade.convert.stayFree' })
-    const label = screen.getByText('upgrade.convert.stayFree')
-    expect(label).toHaveClass('orbit-link-action')
+    expect(decline).toHaveAttribute('data-variant', 'ghost')
     expect(decline.className).not.toContain('transition-colors')
-    expect(label).toHaveClass('orbit-link-action-persistent')
-    expect(decline.className).not.toMatch(/(^|\s)underline(\s|$)/u)
-    expect(label.className).not.toContain('@media')
   })
 
   describe.each(['/profile', '/profile/ai'])('decline destination %s', (destination) => {
@@ -696,7 +690,7 @@ describe('UpgradePage', () => {
     mockIsLoadingPlans = true
     const { container } = render(<UpgradePage />)
     const shimmerElements = container.querySelectorAll('.skeleton-pulse, .animate-pulse')
-    expect(screen.getByText('upgrade.pitchTitle')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('upgrade.plans.loading')
   })
 
   it('shows plans error state', () => {
@@ -711,7 +705,7 @@ describe('UpgradePage', () => {
     mockProfile = { ...mockProfile, isTrialActive: false }
     render(<UpgradePage />)
     expect(document.body.textContent).toContain('upgrade.convert.freeHeading')
-    expect(document.body.textContent).toContain('upgrade.convert.promise')
+    expect(document.body.textContent).toContain('upgrade.convert.allowanceNote')
     expect(document.body.textContent).toContain('upgrade.convert.trustLine')
   })
 
@@ -745,7 +739,7 @@ describe('UpgradePage', () => {
       }), { status: 200, headers: { 'Content-Type': 'application/json' } }))
     })
 
-    await waitFor(() => expect(document.querySelectorAll('[data-tier-reservation]')).toHaveLength(2))
+    await waitFor(() => expect(document.querySelectorAll('[data-tier]')).toHaveLength(2))
     expect(screen.getByText('usd 9.99')).toBeInTheDocument()
     expect(screen.getByRole('button', {
       name: /^upgrade\.plans\.checkoutLabelRecommended:/,
@@ -761,10 +755,10 @@ describe('UpgradePage', () => {
       trialEndsAt: new Date(Date.now() + 5 * 24 * 60 * 60 * 1000).toISOString(),
     }
     render(<UpgradePage />)
-    expect(document.body.textContent).toContain('upgrade.convert.trialHeading')
+    expect(document.body.textContent).toContain('upgrade.convert.trialDaysLeft')
+    expect(document.body.textContent).toContain('upgrade.convert.trialEyebrow')
     expect(document.body.textContent).not.toContain('upgrade.convert.freeHeading')
-    expect(document.body.textContent).not.toContain('upgrade.convert.trustLine')
-    expect(document.body.textContent).toContain('upgrade.convert.promise')
+    expect(document.body.textContent).not.toContain('upgrade.convert.allowanceNote')
     expect(screen.queryByText('upgrade.billing.plan.pro')).not.toBeInTheDocument()
   })
 
@@ -831,14 +825,13 @@ describe('UpgradePage', () => {
     render(<UpgradePage />)
     expect(screen.getByText('upgrade.billing.offline')).toBeInTheDocument()
     expect(screen.getByText(
-      trialActive ? 'upgrade.convert.trialHeading' : 'upgrade.convert.freeHeading',
+      trialActive ? 'upgrade.convert.trialEyebrow' : 'upgrade.convert.allowanceNote',
     )).toBeInTheDocument()
     const paidActions = screen.getAllByRole('button', {
       name: /^upgrade\.plans\.checkoutLabel(?:Recommended)?:/,
     })
-    expect(paidActions).toHaveLength(2)
+    expect(paidActions).toHaveLength(1)
     expect(paidActions[0]).toBeDisabled()
-    expect(paidActions[1]).toBeDisabled()
   })
 
   it('routes checkout through the geo-forwarding BFF route, not a direct Stripe action', async () => {

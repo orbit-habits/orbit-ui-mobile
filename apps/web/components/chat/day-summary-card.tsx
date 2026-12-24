@@ -2,14 +2,13 @@
 
 import { IconButton } from '@/components/ui/icon-button'
 import { ChevronDown } from '@/components/ui/icons'
-import { useRef, useState, type ReactNode } from 'react'
+import { useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { daySummaryCompletion, daySummaryLogControl, habitSnapshotCheck } from '@orbit/shared/chat/day-summary-core'
 import { liveBlockState } from '@orbit/shared/chat/live-block-state'
 import { createUseHabitBlockLog } from '@orbit/shared/hooks/habit-block-log-core'
 import type { DaySummaryCard as DaySummaryCardData } from '@orbit/shared/types/chat'
 import { getAccountDay } from '@orbit/shared/utils'
 import { BlockFrame, useReadActionScope } from './read-block-frame'
-import { ProgressRing } from '@/components/ui/progress-ring'
 import { HabitCheck } from '@/components/habits/habit-check'
 import { HabitBlockRow } from './habit-block-row'
 import { useHabits } from '@/hooks/use-habit-queries'
@@ -28,6 +27,14 @@ function DaySummaryControl({ readOnly, disabled, label, onToggle, children }: Re
 }>) {
   if (readOnly) return <span className="grid size-[var(--touch-min)] place-items-center">{children}</span>
   return <button data-habit-row-control="check" type="button" disabled={disabled} aria-label={label} onClick={onToggle} className="grid size-[var(--touch-min)] place-items-center border-0 bg-transparent focus-visible:outline focus-visible:outline-2 transition-[background-color] duration-[var(--dur-hover-control)] ease-[var(--ease-standard)]">{children}</button>
+}
+
+function DayWheel({ rows, done, due, label, ofLabel }: Readonly<{ rows: readonly { id: string; emoji?: string | null; done: boolean }[]; done: number; due: number; label: string; ofLabel: string }>) {
+  const shown = rows.slice(0, 12)
+  return <div className="cv-wheel" role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={due > 0 ? Math.round(done * 100 / due) : 0}>
+    {shown.map((row, index) => <span key={row.id} data-done={row.done} style={{ '--a': `${Math.round(index * 360 / shown.length - 90)}deg` } as CSSProperties}>{row.emoji ?? '•'}</span>)}
+    <b>{done}<small>{ofLabel}</small></b>
+  </div>
 }
 
 export function DaySummaryCard({ daySummary }: Readonly<{ daySummary: DaySummaryCardData }>) {
@@ -50,7 +57,7 @@ export function DaySummaryCard({ daySummary }: Readonly<{ daySummary: DaySummary
     if (unavailable || control.undoUnavailable || !control.writeAllowed) return
     void log({ habitId, intent: control.logged ? 'unlog' : 'log', date: daySummary.date })
   }
-  const { done, completionRate } = daySummaryCompletion(daySummary, occurrences.data?.habitsById)
+  const { done } = daySummaryCompletion(daySummary, occurrences.data?.habitsById)
   const rows = visibleRows.map((item) => {
     const occurrence = isRange ? undefined : occurrences.data?.habitsById.get(item.id)
     const title = item.title
@@ -65,7 +72,7 @@ export function DaySummaryCard({ daySummary }: Readonly<{ daySummary: DaySummary
       { id: 'overdue', wrapLabel: true, label: t('chat.daySummary.overdue'), control: <span className="tabular-nums">{daySummary.overdueCount}</span> },
       ...(!daySummary.read ? [{ id: 'streak', wrapLabel: true, label: t('chat.daySummary.streak'), control: <span className="tabular-nums">{daySummary.currentStreak}</span> }] : []),
     ]}
-      body={<><div className="flex flex-col gap-2">{rows}</div>{daySummary.due > 0 && daySummary.completionRate != null ? <ProgressRing value={completionRate} label={t(daySummary.read ? 'chat.daySummary.doneOfDue' : 'chat.daySummary.ring', { done, due: daySummary.due })} /> : null}<p className="text-sm text-[var(--fg-3)]">{daySummary.due === 0 ? t(daySummary.read ? 'chat.readBlock.nothingDue' : 'chat.daySummary.nothingDue') : t('chat.daySummary.doneOfDue', { done, due: daySummary.due })}</p>{totalRows > 20 ? <p className="text-sm text-[var(--fg-3)]">{t('chat.daySummary.rowCount', { shown: visibleRows.length, total: totalRows })}</p> : null}</>}
+      body={<>{daySummary.due > 0 && daySummary.completionRate != null ? <DayWheel rows={visibleRows.map((item) => ({ id: item.id, emoji: item.emoji, done: habitSnapshotCheck(item).status === 'done' }))} done={done} due={daySummary.due} ofLabel={t('chat.daySummary.wheelOf', { due: daySummary.due })} label={t(daySummary.read ? 'chat.daySummary.doneOfDue' : 'chat.daySummary.ring', { done, due: daySummary.due })} /> : null}<div className="flex flex-col gap-2">{rows}</div><p className="text-sm text-[var(--fg-3)]">{daySummary.due === 0 ? t(daySummary.read ? 'chat.readBlock.nothingDue' : 'chat.daySummary.nothingDue') : t('chat.daySummary.doneOfDue', { done, due: daySummary.due })}</p>{totalRows > 20 ? <p className="text-sm text-[var(--fg-3)]">{t('chat.daySummary.rowCount', { shown: visibleRows.length, total: totalRows })}</p> : null}</>}
       actions={<>{visibleRows.length < payloadRows.length ? <IconButton label={t('chat.recordList.more')} onClick={() => setShownCount(count => count + 20)}><ChevronDown size={20} strokeWidth={1.5} aria-hidden="true" /></IconButton> : null}{occurrences.isError ? <p role="alert" className="text-sm text-[var(--status-bad-text)]">{t('chat.liveBlock.error')}</p> : null}</>} />
   </div>
 }

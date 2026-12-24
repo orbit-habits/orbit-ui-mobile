@@ -63,7 +63,7 @@ export function getMessageBubbleView(props: MessageBubbleProps, dismissedBreakdo
     ? [...(props.earlierMessages ?? []), message].flatMap(entry => messageOperationIds(entry, true)) : [])
   const outcomes = operationBlocks.outcomes.filter(outcome => !outcome.pendingOperationId || !previewIds.has(outcome.pendingOperationId))
   const actions = partitionMessageActions(operationBlocks.actions, message.policyDenials)
-  const parts = (isUser ? [{ type: 'text' as const, text: message.content }] : getChatMessageParts(message, isStreaming)).flatMap<MessageBubblePart>((part, key) => {
+  const parts = (isUser ? [{ type: 'text' as const, text: message.content }] : getChatMessageParts(message)).flatMap<MessageBubblePart>((part, key) => {
     if (!part) return []
     if (part.type === 'block') return [{ type: 'block' as const, key, part,
       expired: laterMessages?.some(later => !('blockId' in part.block) || later.answerToBlockId !== part.block.blockId) }]

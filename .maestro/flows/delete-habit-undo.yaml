@@ -16,9 +16,10 @@ appId: org.useorbit.app
     visible:
       id: "toast-action"
     timeout: 5000
-# The message leaves after 5 seconds. A tap by id first waits for a still screen, which can take longer, so this tap goes to the place of Undo.
+# The message leaves after 5 seconds. A tap by id first waits for a still screen, which can take longer, so this tap does not wait.
 - tapOn:
-    point: "70%,76%"
+    id: "toast-action"
+    waitToSettleTimeoutMs: 0
 - extendedWaitUntil:
     visible: "Habit 1"
     timeout: 15000

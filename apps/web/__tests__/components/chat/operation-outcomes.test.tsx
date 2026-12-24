@@ -15,7 +15,7 @@ import { makeHeldHabitMessage } from '@orbit/shared/test-support/chat-fixtures'
 const push = vi.fn()
 vi.mock('next-intl', () => ({ useTranslations: () => (key: string) => key }))
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push }) }))
-vi.mock('@/components/ui/block-frame', () => ({
+vi.mock('@/components/chat/block-frame', () => ({
   BlockFrame: ({ title, items, actions, irreversibleLabel, confirmNote }: BlockFrameProps) => <section>
     <h2>{title}</h2>
     {items.map((item) => <div key={item.id}><span>{item.label}</span><span>{item.meta}</span><span>{item.status}</span>{item.irreversible ? <span>{irreversibleLabel}</span> : null}</div>)}

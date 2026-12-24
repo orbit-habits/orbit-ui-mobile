@@ -1,5 +1,5 @@
 import React from 'react'
-import { StyleSheet, type PressableProps, type ViewStyle } from 'react-native'
+import { StyleSheet, type ViewStyle } from 'react-native'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { I18nextProvider } from 'react-i18next'
 import { createMockHabit } from '@orbit/shared/__tests__/factories'
@@ -9,8 +9,7 @@ import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
 import SearchScreen from '@/app/search'
 import { i18n } from '@/lib/i18n'
-import { __emitKeyboardEvent } from '@/test-mocks/react-native'
-import { reanimatedTestState } from '@/test-mocks/react-native-reanimated'
+import { SceneSlot } from '@/components/kit/scene-slot'
 import { renderedText } from '../../support/react-test-renderer'
 
 vi.unmock('react-i18next')
@@ -45,9 +44,10 @@ const hosts = (predicate: (node: Node) => boolean) => tree.root.findAll((node) =
 const byTestId = (testID: string) => hosts((node) => node.props.testID === testID)
 const isText = (node: Node) => String(node.type) === 'Text'
 const texts = () => hosts(isText).map((node) => renderedText(node.props.children))
-const mascots = () => byTestId('orbit-mascot')
 const input = () => hosts((node) => String(node.type) === 'TextInput')[0]!
 const headers = () => hosts((node) => isText(node) && node.props.accessibilityRole === 'header').map((node) => renderedText(node.props.children))
+const sceneAct = () => (tree.root.findAll((node) => node.type === SceneSlot)[0]!.props.scene as { act: string }).act
+const announced = async () => { await TestRenderer.act(() => { vi.advanceTimersByTime(1100) }); return renderedText(byTestId('search-line-status')[0]!.props.children) }
 function control(label: string) {
   const found = tree.root.findAll((node) => String(node.type) === 'Pressable' && (node.props.accessibilityLabel === label || node.findAll((child) => String(child.type) === 'Text' && child.props.children === label).length > 0))[0]
   if (!found) throw new Error(`Missing control: ${label}`)
@@ -60,82 +60,40 @@ async function type(query: string) {
   await TestRenderer.act(() => { (input().props.onChangeText as (value: string) => void)(query) })
   await TestRenderer.act(() => { vi.advanceTimersByTime(300) })
 }
-async function focusField(focused = true) {
-  const field = hosts((node) => typeof node.props.onFocus === 'function' && typeof node.props.onBlur === 'function' && String(node.type) === 'View')[0]!
-  await TestRenderer.act(() => { ((focused ? field.props.onFocus : field.props.onBlur) as () => void)() })
-}
-const orbitOffset = () => StyleSheet.flatten(byTestId('search-orbit')[0]!.props.style as ViewStyle).marginTop
-async function layout() {
-  await TestRenderer.act(() => {
-    for (const [testID, height] of [['search-scroller', 800], ['search-orbit', 120], ['search-question', 100]] as const) {
-      (byTestId(testID)[0]!.props.onLayout as (event: { nativeEvent: { layout: { x: number; y: number; width: number; height: number } } }) => void)({ nativeEvent: { layout: { x: 0, y: 0, width: 412, height } } })
-    }
-  })
-}
-
 beforeEach(() => {
   vi.useFakeTimers()
   vi.clearAllMocks()
-  reanimatedTestState.reducedMotion = false
   mocks.query.mockReturnValue(result([]))
 })
 afterEach(async () => {
   await TestRenderer.act(() => { tree.unmount() })
-  reanimatedTestState.reducedMotion = false
   vi.useRealTimers()
 })
 
-describe('the Android search screen with the guided flows off', () => {
-  it.each(['en', 'pt-BR'] as const)('renders the current surface in %s: the title is the one heading above the command rows and no Orbit shows', async (locale) => {
-    mocks.query.mockReturnValue(result([habit('walk', 'Walk')]))
-    const messages = await mount(locale)
-    expect(mascots()).toHaveLength(0)
-    expect(byTestId('search-scroller')).toHaveLength(0)
-    expect(headers()).toContain(messages.habits.search.title)
-    expect(headers()).not.toContain(messages.habits.search.question)
-    await type('walk')
-    expect(texts()).toContain(locale === 'en' ? '1 habit' : '1 hábito')
-    expect(byTestId('search-orbit-line')).toHaveLength(0)
-  })
-})
-
-describe('the Android search screen on the Orbit logic', () => {
-  beforeEach(() => enableTestFlags('orbit_guided_flows'))
-
-  it.each(['en', 'pt-BR'] as const)('shows one group before a query in %s: Orbit in Parado at 96, the question as the heading and the field it names', async (locale) => {
-    const messages = await mount(locale)
-    expect(mascots()).toHaveLength(1)
-    expect(mascots()[0]!.props['data-orbit-state']).toBe('parado')
-    expect(mascots()[0]!.props.width).toBe(96)
-    expect(byTestId('search-orbit')[0]!.findAll((node) => node.props.testID === 'orbit-mascot').length).toBeGreaterThan(0)
-    expect(headers().filter((heading) => heading === messages.habits.search.question)).toHaveLength(1)
-    expect(headers()).not.toContain(messages.habits.search.title)
-    expect(texts()).toContain(messages.habits.search.title)
-    expect(texts().filter((value) => value === messages.habits.search.question)).toHaveLength(1)
+describe('the search page', () => {
+  it.each([['off', false], ['on', true]] as const)('is the same page with the guided flows %s: one field that names the question, and no Orbit drawn by the page', async (_name, guided) => {
+    if (guided) enableTestFlags('orbit_guided_flows')
+    const messages = await mount('en')
+    expect(hosts((node) => String(node.type) === 'TextInput')).toHaveLength(1)
     expect(input().props.accessibilityLabel).toBe(messages.habits.search.question)
-    await layout()
-    expect(orbitOffset()).toBeGreaterThan(0)
-    expect(byTestId('search-orbit-line')).toHaveLength(0)
+    expect(input().props.placeholder).toBe(messages.habits.search.title)
+    expect(byTestId('orbit-mascot')).toHaveLength(0)
+    expect(sceneAct()).toBe('search')
   })
 
-  it('turns Orbit to Olhando while the field has focus, and back to Parado on blur', async () => {
-    await mount()
-    await focusField()
-    expect(mascots()[0]!.props['data-orbit-state']).toBe('olhando')
-    await focusField(false)
-    expect(mascots()[0]!.props['data-orbit-state']).toBe('parado')
+  it('asks the scene for the guide while results show, and for the search again when they go', async () => {
+    mocks.query.mockReturnValue(result([habit('walk', 'Walk')]))
+    await mount('en')
+    await type('walk')
+    expect(sceneAct()).toBe('guide')
+    await type('')
+    expect(sceneAct()).toBe('search')
   })
 
-  it('aligns the block under the header and keeps Orbit in Olhando while the keyboard is open', async () => {
-    await mount()
-    await layout()
-    const centred = orbitOffset()
-    await TestRenderer.act(() => { __emitKeyboardEvent('keyboardDidShow') })
-    expect(orbitOffset()).toBe(0)
-    expect(mascots()[0]!.props['data-orbit-state']).toBe('olhando')
-    await TestRenderer.act(() => { __emitKeyboardEvent('keyboardDidHide') })
-    expect(orbitOffset()).toBe(centred)
-    expect(mascots()[0]!.props['data-orbit-state']).toBe('parado')
+  it.each(['en', 'pt-BR'] as const)('shows the command groups before a query in %s: actions and destinations, with the create command first', async (locale) => {
+    const messages = await mount(locale)
+    expect(headers()).toEqual([messages.command.groups.actions, messages.command.groups.destinations])
+    for (const label of [messages.command.createHabit, messages.command.logHabit, messages.command.skipHabit]) expect(control(label)).toBeDefined()
   })
 
   it.each([
@@ -143,41 +101,25 @@ describe('the Android search screen on the Orbit logic', () => {
     { locale: 'pt-BR' as const, count: 3, line: 'Achei 3 hábitos.' },
     { locale: 'en' as const, count: 1, line: 'I found 1 habit.' },
     { locale: 'en' as const, count: 3, line: 'I found 3 habits.' },
-  ])('states the count in the Orbit line beside Orbit at 48 in $locale for $count', async ({ locale, count, line }) => {
+  ])('says the count in one polite live region after a pause, in $locale for $count', async ({ locale, count, line }) => {
     mocks.query.mockReturnValue(result(Array.from({ length: count }, (_, index) => habit(`habit-${index}`, `Walk ${index}`))))
     await mount(locale)
-    await focusField()
     await type('walk')
-    const row = byTestId('search-orbit-line')[0]!
-    expect(renderedText(row.findAll((node) => node.props.testID === 'search-line-count')[0]!.props.children)).toBe(line)
-    expect(mascots()).toHaveLength(1)
-    expect(mascots()[0]!.props.width).toBe(48)
-    expect(mascots()[0]!.props['data-orbit-state']).toBe('olhando')
-    expect(row.findAll((node) => node.props.testID === 'orbit-mascot').length).toBeGreaterThan(0)
-    expect(texts()).not.toContain(locale === 'en' ? `${count} habits` : `${count} hábitos`)
-    expect(orbitOffset()).toBe(0)
+    const status = byTestId('search-line-status')[0]!
+    expect(status.props.accessibilityLiveRegion).toBe('polite')
+    expect(renderedText(status.props.children)).toBe('')
+    expect(await announced()).toBe(line)
     expect(hosts((node) => typeof node.props.accessibilityLabel === 'string' && node.props.accessibilityLabel.startsWith(locale === 'en' ? 'Open Walk' : 'Abrir Walk'))).toHaveLength(count)
   })
 
-  it('keeps the field mounted with its text when the first letter moves Orbit from the block to the line', async () => {
-    mocks.query.mockReturnValue(result([habit('walk', 'Walk')]))
-    await mount()
-    const before = input()
-    await type('w')
-    expect(input()).toBe(before)
-    expect(input().props.value).toBe('w')
-    expect(byTestId('search-scroller')[0]!.props.stickyHeaderIndices).toEqual([1])
-  })
-
-  it('changes the Orbit line with the result set and sends no request other than the search', async () => {
+  it('changes the sentence with the result set and sends no request other than the search', async () => {
     mocks.query.mockReturnValue(result([habit('walk', 'Walk'), habit('run', 'Run')]))
     await mount()
     await type('a')
-    expect(texts()).toContain('Achei 2 hábitos.')
+    expect(await announced()).toBe('Achei 2 hábitos.')
     mocks.query.mockReturnValue(result([habit('walk', 'Walk')]))
     await type('wa')
-    expect(texts()).toContain('Achei 1 hábito.')
-    expect(texts()).not.toContain('Achei 2 hábitos.')
+    expect(await announced()).toBe('Achei 1 hábito.')
     expect(new Set(mocks.query.mock.calls.map(([filters]) => JSON.stringify(filters)))).toEqual(new Set([
       JSON.stringify({ search: '', page: 1, pageSize: 20 }),
       JSON.stringify({ search: 'a', page: 1, pageSize: 20 }),
@@ -185,93 +127,61 @@ describe('the Android search screen on the Orbit logic', () => {
     ]))
   })
 
-  it('announces a changed line in one polite live region after a one second pause', async () => {
+  it('keeps the field mounted with its text when the first letter moves the page from the commands to the results', async () => {
     mocks.query.mockReturnValue(result([habit('walk', 'Walk')]))
     await mount()
-    await type('walk')
-    const status = () => byTestId('search-line-status')[0]!
-    expect(status().props.accessibilityLiveRegion).toBe('polite')
-    expect(renderedText(status().props.children)).toBe('')
-    await TestRenderer.act(() => { vi.advanceTimersByTime(1000) })
-    expect(renderedText(status().props.children)).toBe('Achei 1 hábito.')
+    const before = input()
+    await type('w')
+    expect(input()).toBe(before)
+    expect(input().props.value).toBe('w')
   })
 
-  it.each(['en', 'pt-BR'] as const)('names a miss in the Orbit line with Orbit in Parado in %s, and keeps the create action with its request', async (locale) => {
+  it.each(['en', 'pt-BR'] as const)('clears the query from the top control in %s, and the control shows only while there is a query', async (locale) => {
+    mocks.query.mockReturnValue(result([habit('walk', 'Walk')]))
     const messages = await mount(locale)
-    await focusField()
+    expect(() => control(messages.common.clear)).toThrow('Missing control')
+    await type('walk')
+    expect(input().props.value).toBe('walk')
+    await press(messages.common.clear)
+    await TestRenderer.act(() => { vi.advanceTimersByTime(300) })
+    expect(input().props.value).toBe('')
+    expect(() => control(messages.common.clear)).toThrow('Missing control')
+  })
+
+  it.each(['en', 'pt-BR'] as const)('names a miss in %s, and keeps the create action with its request', async (locale) => {
+    const messages = await mount(locale)
     await type('yoga')
-    const line = byTestId('search-orbit-line')[0]!.findAll((node) => node.props.testID === 'search-line-miss' && typeof node.type === 'string')[0]!
-    expect(renderedText(line).replaceAll(/\s+/g, ' ')).toBe(locale === 'en' ? 'Nothing found for “yoga”' : 'Nada encontrado para “yoga”')
-    expect(texts().filter((value) => value.includes('“yoga”'))).toHaveLength(1)
-    expect(mascots()[0]!.props['data-orbit-state']).toBe('parado')
+    expect(await announced()).toBe(locale === 'en' ? 'Nothing found for “yoga”' : 'Nada encontrado para “yoga”')
     expect(texts()).toContain(messages.habits.search.emptyBody)
+    expect(sceneAct()).toBe('search')
     await press(messages.habits.search.create)
     expect(mocks.push).toHaveBeenCalledWith('/habits/new?title=yoga&from=%2Fsearch')
   })
 
-  it('shows the load error with its retry beside Orbit in Parado, and the retry runs the search again', async () => {
+  it('shows the load error with its retry, and the retry runs the search again', async () => {
     mocks.query.mockReturnValue(result([], { error: true }))
     await mount()
-    await focusField()
     await type('walk')
-    const row = byTestId('search-orbit-line')[0]!
-    expect(row.findAll(isText).map((node) => renderedText(node.props.children))).toContain(ptBR.habits.search.loadError)
-    expect(mascots()[0]!.props['data-orbit-state']).toBe('parado')
+    expect(texts()).toContain(ptBR.habits.search.loadError)
     await press(ptBR.common.retry)
     expect(mocks.retry).toHaveBeenCalledTimes(1)
   })
 
-  it('draws no Orbit line and no Orbit in the short wait before the searching status, so the block closes up', async () => {
+  it('draws no skeleton in the short wait, then one searching status with three rows, and takes it away when the search answers', async () => {
     mocks.query.mockReturnValue(result([], { pending: true }))
     await mount('en')
     await TestRenderer.act(() => { (input().props.onChangeText as (value: string) => void)('walk') })
-    expect(byTestId('search-orbit-line')).toHaveLength(0)
-    expect(mascots()).toHaveLength(0)
+    expect(byTestId('search-skeleton')).toHaveLength(0)
     await TestRenderer.act(() => { vi.advanceTimersByTime(600) })
-    expect(byTestId('search-orbit-line')).toHaveLength(1)
-    expect(mascots()).toHaveLength(1)
-  })
-
-  it.each(['en', 'pt-BR'] as const)('holds Orbit in Pensando beside the one search status sentence in %s while the search runs, with the skeleton rows under the line', async (locale) => {
-    const searching = (locale === 'en' ? en : ptBR).habits.search.searching
-    mocks.query.mockReturnValue(result([], { pending: true }))
-    await mount(locale)
-    await focusField()
-    await type('walk')
-    await TestRenderer.act(() => { vi.advanceTimersByTime(300) })
-    const row = byTestId('search-orbit-line')[0]!
-    const inRow = (testID: string) => row.findAll((node) => typeof node.type === 'string' && node.props.testID === testID)
-    expect(inRow('search-skeleton')).toHaveLength(0)
-    expect(inRow('search-skeleton-row')).toHaveLength(0)
-    const sentence = inRow('search-line-searching')
-    expect(sentence.map((node) => renderedText(node.props.children))).toEqual([searching])
-    expect(sentence[0]!.props.importantForAccessibility).toBe('no-hide-descendants')
-    expect(sentence[0]!.props.accessibilityElementsHidden).toBe(true)
-    expect(row.findAll((node) => typeof node.type === 'string' && isText(node))).toHaveLength(1)
     const skeleton = byTestId('search-skeleton')
-    expect(skeleton.map((node) => node.props.accessibilityLabel)).toEqual([searching])
+    expect(skeleton.map((node) => node.props.accessibilityLabel)).toEqual([en.habits.search.searching])
     expect(skeleton[0]!.findAll((node) => typeof node.type === 'string' && node.props.testID === 'search-skeleton-row')).toHaveLength(3)
-    expect(hosts((node) => node.props.testID === 'search-orbit-line' || node.props.testID === 'search-skeleton').map((node) => node.props.testID)).toEqual(['search-orbit-line', 'search-skeleton'])
-    expect(mascots()).toHaveLength(1)
-    expect(mascots()[0]!.props['data-orbit-state']).toBe('pensando')
-    expect(byTestId('search-rows')[0]!.props.accessibilityState).toEqual({ busy: true })
+    expect(hosts((node) => (node.props.accessibilityState as { busy?: boolean } | undefined)?.busy === true && String(node.type) === 'ScrollView')).toHaveLength(1)
     expect(input().props.value).toBe('walk')
-  })
-
-  it('takes the skeleton rows away and returns Orbit to Olhando when the search answers', async () => {
-    mocks.query.mockReturnValue(result([], { pending: true }))
-    await mount('en')
-    await focusField()
-    await type('walk')
-    await TestRenderer.act(() => { vi.advanceTimersByTime(300) })
-    expect(byTestId('search-skeleton')).toHaveLength(1)
     mocks.query.mockReturnValue(result([habit('walk', 'Walk')]))
     await type('walks')
-    await TestRenderer.act(() => { vi.advanceTimersByTime(300) })
-    expect(byTestId('search-line-count').map((node) => renderedText(node.props.children))).toEqual(['I found 1 habit.'])
     expect(byTestId('search-skeleton')).toHaveLength(0)
-    expect(byTestId('search-line-searching')).toHaveLength(0)
-    expect(mascots()[0]!.props['data-orbit-state']).toBe('olhando')
+    expect(await announced()).toBe('I found 1 habit.')
   })
 
   it('opens the habit through the current route on a row press', async () => {
@@ -282,7 +192,7 @@ describe('the Android search screen on the Orbit logic', () => {
     expect(mocks.push).toHaveBeenCalledWith('/habits/walk')
   })
 
-  it('keeps the previous and the next control with the page requests of the current surface', async () => {
+  it('keeps the previous and the next control with the page requests', async () => {
     mocks.query.mockReturnValue(result([habit('walk', 'Walk')], { totalPages: 2 }))
     await mount('en')
     await type('walk')
@@ -294,20 +204,16 @@ describe('the Android search screen on the Orbit logic', () => {
     expect(mocks.query).toHaveBeenLastCalledWith({ search: 'walk', page: 1, pageSize: 20 })
   })
 
-  it('keeps every command row, the log page and the skip page with their requests, and no Orbit on a command page', async () => {
+  it('keeps the log page and the skip page with their requests, and the back control leaves one page at a time', async () => {
     mocks.query.mockReturnValue(result([habit('walk', 'Walk')]))
     await mount('en')
-    for (const label of [en.command.createHabit, en.command.logHabit, en.command.skipHabit]) expect(control(label)).toBeDefined()
-    expect(headers()).toEqual(expect.arrayContaining([en.command.groups.create, en.command.groups.actions, en.command.groups.destinations, en.command.groups.search]))
     await press(en.command.logHabit)
-    expect(mascots()).toHaveLength(0)
-    expect(texts()).toContain(en.command.page.log)
-    expect(headers()).toContain(en.habits.search.question)
+    expect(headers()).not.toContain(en.command.groups.actions)
     await press('Walk')
     expect(mocks.log).toHaveBeenCalledWith({ habitId: 'walk', intent: 'log' }, expect.objectContaining({ onSuccess: expect.any(Function) }))
     await press(en.common.back)
     expect(mocks.back).not.toHaveBeenCalled()
-    expect(mascots()).toHaveLength(1)
+    expect(headers()).toContain(en.command.groups.actions)
     await press(en.command.skipHabit)
     await press('Walk')
     expect(mocks.skip).toHaveBeenCalledWith({ habitId: 'walk' }, expect.objectContaining({ onSuccess: expect.any(Function), onError: expect.any(Function) }))
@@ -321,16 +227,17 @@ describe('the Android search screen on the Orbit logic', () => {
     expect(mocks.push).toHaveBeenLastCalledWith('/habits/new?from=%2Fsearch')
   })
 
-  it('gives every row, the field and the header control a target of at least 48', async () => {
+  it('gives every row, command and the field a target of at least 44', async () => {
     mocks.query.mockReturnValue(result([habit('walk', 'Walk')]))
     await mount('en')
     await type('a')
     for (const label of ['Open Walk in the name', en.command.createHabit]) {
-      const style = control(label).props.style as PressableProps['style']
+      const node = control(label)
+      const style = node.props.style as ((state: { pressed: boolean }) => ViewStyle) | ViewStyle
       const flat = StyleSheet.flatten<ViewStyle>(typeof style === 'function' ? style({ pressed: false }) : style)
-      expect(flat.minHeight).toBeGreaterThanOrEqual(48)
+      expect(flat.minHeight).toBeGreaterThanOrEqual(44)
     }
-    expect((StyleSheet.flatten(input().props.style) as { minHeight?: number }).minHeight).toBeGreaterThanOrEqual(48)
+    expect((StyleSheet.flatten(input().props.style) as { minHeight?: number }).minHeight).toBeGreaterThanOrEqual(44)
   })
 
   it('starts no entrance animation on the rows for a keystroke', async () => {
@@ -338,17 +245,8 @@ describe('the Android search screen on the Orbit logic', () => {
     await mount('en')
     await type('w')
     await type('wa')
-    const rows = byTestId('search-rows')[0]!
-    expect(rows.findAll((node) => typeof node.type === 'string' && (node.props.entering !== undefined || node.props.layout !== undefined || node.type.startsWith('Animated'))).filter((node) => node.findAll((child) => child.props.testID === 'orbit-mascot').length === 0)).toHaveLength(0)
-  })
-
-  it('keeps Orbit still under reduced motion and still swaps the face to Olhando', async () => {
-    reanimatedTestState.reducedMotion = true
-    await mount()
-    expect(mascots()[0]!.props['data-orbit-loop']).toBe('still')
-    await focusField()
-    expect(mascots()[0]!.props['data-orbit-state']).toBe('olhando')
-    expect(mascots()[0]!.props['data-orbit-loop']).toBe('still')
+    const list = hosts((node) => String(node.type) === 'ScrollView')[0]!
+    expect(list.findAll((node) => typeof node.type === 'string' && (node.props.entering !== undefined || node.props.layout !== undefined || node.type.startsWith('Animated')))).toHaveLength(0)
   })
 
   it('finds no result dialog on the search screen', async () => {

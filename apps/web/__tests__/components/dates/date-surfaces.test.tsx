@@ -138,11 +138,10 @@ describe('MonthGrid', () => {
 
     afterAll(async () => { await closeChrome(browserLaunch) }, 30_000)
 
-    it.each([5, 6])('keeps 44px rows and 4px gaps across a reserved %i-row month', async (rowCount) => {
+    it.each([5, 6])('keeps 44px rows and 4px gaps across a %i-row month', async (rowCount) => {
       const { container } = render(
         <MonthGrid
           weekdayLabels={['S', 'M', 'T', 'W', 'T', 'F', 'S']}
-          minimumDayGridHeight={284}
           gap={4}
         >
           {Array.from({ length: rowCount * 7 }, (_, index) => (
@@ -164,7 +163,7 @@ describe('MonthGrid', () => {
           }
         })
 
-        expect(measured.height).toBe(284)
+        expect(measured.height).toBe(rowCount * 44 + (rowCount - 1) * 4)
         expect(measured.childHeights).toEqual([44])
         expect(measured.rowSteps).toHaveLength(rowCount - 1)
         for (const rowStep of measured.rowSteps) expect(rowStep).toBeCloseTo(48, 5)

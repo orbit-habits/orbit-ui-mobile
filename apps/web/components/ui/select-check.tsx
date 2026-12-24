@@ -20,7 +20,7 @@ export function RadioGlyph({ selected, size, proposed = false }: Readonly<{ sele
       style={{
         width: size,
         height: size,
-        background: selected ? proposed ? 'var(--fg-3)' : 'var(--primary)' : 'transparent',
+        background: selected ? proposed ? 'var(--fg-3)' : 'var(--fg-1)' : 'transparent',
         boxShadow: selected ? 'none' : 'inset 0 0 0 2px var(--radio-row-track,var(--track-empty))',
       }}
     >
@@ -30,7 +30,7 @@ export function RadioGlyph({ selected, size, proposed = false }: Readonly<{ sele
           style={{
             width: Math.round(size * 0.375),
             height: Math.round(size * 0.375),
-            background: 'var(--fg-on-primary)',
+            background: 'var(--bg)',
           }}
         />
       )}
@@ -65,8 +65,8 @@ function RadioRowContent({ label, selection, hideMeta, wrapLabel, textMode, desc
 function RadioRowMetadata({ meta, hideMeta, tag, secondaryColor, supportingReason }: Readonly<Pick<RadioRowProps, 'meta' | 'hideMeta' | 'tag'> & { secondaryColor: string; supportingReason: boolean }>) {
   if ((!meta || hideMeta) && !tag) return null
   const metadata = <>
-    {meta && !hideMeta ? <span className="orbit-radio-row-secondary shrink-0" style={{ color: secondaryColor, fontFamily: 'var(--font-mono)', fontSize: 12, fontVariantNumeric: 'tabular-nums' }}>{meta}</span> : null}
-    {tag ? <span className="orbit-radio-row-secondary shrink-0 uppercase" style={{ color: secondaryColor, fontFamily: 'var(--font-sans)', fontSize: 12, fontWeight: 600, letterSpacing: '0.08em' }}>{tag}</span> : null}
+    {meta && !hideMeta ? <span className="orbit-radio-row-secondary shrink-0" style={{ color: secondaryColor, fontFamily: 'var(--font-sans)', fontSize: 12, fontVariantNumeric: 'tabular-nums' }}>{meta}</span> : null}
+    {tag ? <span className="orbit-radio-row-secondary shrink-0" style={{ color: secondaryColor, fontFamily: 'var(--font-sans)', fontSize: 13, fontWeight: 500 }}>{tag}</span> : null}
   </>
   return supportingReason ? <span className="flex min-w-0 flex-wrap items-center" style={{ gap: SPACING.s12 }}>{metadata}</span> : metadata
 }

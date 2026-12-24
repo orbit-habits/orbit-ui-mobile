@@ -13,8 +13,6 @@ export function MonthGrid({
   children,
   gap = 8,
   label,
-  loadingLabel,
-  minimumDayGridHeight,
   selectionIndex,
 }: Readonly<MonthGridProps & { selectionIndex?: number }>) {
   const { currentScheme, currentTheme } = useAppTheme()
@@ -34,7 +32,7 @@ export function MonthGrid({
   return (
     <DayColumnWidth.Provider value={selection.columnWidth}><MovingDaySelection.Provider value={Boolean(selection.bounds) && !reduced}><DayFocusReport.Provider value={setSelectionFocused}><View accessibilityRole="summary" accessibilityLabel={label} testID={`month-grid-${columns}-columns`} style={{ rowGap: 8 }}>
       {columns > 0 ? (
-        <View testID="month-grid-header" accessibilityElementsHidden={Boolean(loadingLabel)} importantForAccessibility={loadingLabel ? "no-hide-descendants" : "auto"} style={[styles.row, { columnGap: numericGap, opacity: loadingLabel ? 0 : undefined }]}>
+        <View testID="month-grid-header" style={[styles.row, { columnGap: numericGap }]}>
           {weekdayLabels.map((weekday, index) => (
             <View key={`${weekday}-${index}`} style={styles.cellSlot}>
               <Text style={[styles.weekday, { color: tokens.fg3 }]}>{weekday}</Text>
@@ -43,7 +41,7 @@ export function MonthGrid({
         </View>
       ) : null}
       <View>
-        <View testID="month-grid-days" accessibilityRole={loadingLabel ? "progressbar" : undefined} accessibilityLabel={loadingLabel} accessibilityState={loadingLabel ? { busy: true } : undefined} style={{ rowGap: numericGap, minHeight: minimumDayGridHeight }}>
+        <View testID="month-grid-days" style={{ rowGap: numericGap }}>
           {columns > 0
             ? rows.map((row, rowIndex) => (
                 <View onLayout={(event) => selection.measureRow(rowIndex, event)} key={rowIndex} testID={`month-grid-row-${rowIndex}`} style={[styles.row, { columnGap: numericGap }]}>
@@ -68,5 +66,5 @@ export function MonthGrid({
 const styles = StyleSheet.create({
   row: { flexDirection: 'row' },
   cellSlot: { flex: 1, alignItems: 'center' },
-  weekday: { fontFamily: 'GeistMono_500Medium', fontSize: 12, fontVariant: ['tabular-nums'] },
+  weekday: { fontFamily: 'Geist_500Medium', fontSize: 12, fontVariant: ['tabular-nums'] },
 })

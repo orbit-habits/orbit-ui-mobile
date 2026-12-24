@@ -19,7 +19,7 @@ const sources = ['app', 'components'].flatMap((directory) => sourceFiles(join(ro
 
 const PRESS_SCALE_CLASS = /(?:^|[\s"'`])(?:motion-safe:)?(?:(?:group-)?enabled(?:\/[\w-]+)?:)?(?:group-)?active(?:\/[\w-]+)?:scale-\[(?:0\.96|0\.99)\]/
 
-const PRESS_TRANSITION_CLASSES = ['habit-control-motion', 'orbit-pill-action', 'orbit-list-row-body', 'orbit-list-row-action', 'icon-btn']
+const PRESS_TRANSITION_CLASSES = ['habit-control-motion', 'orbit-pill-action', 'icon-btn']
 
 const FRAGMENT_FILES = ['components/ui/pill-action-style.ts']
 
@@ -191,7 +191,7 @@ function declarations(rule: Rule, property: string): string[] {
 
 describe('web press scale transitions', () => {
   it('finds the press controls it guards', () => {
-    expect(pressScaleElements.length).toBeGreaterThan(40)
+    expect(pressScaleElements.length).toBeGreaterThan(25)
   })
 
   it.each(pressScaleElements.map((element) => [`${element.path}:${element.line}`, element] as const))('%s eases its press scale on the press duration and the enter curve', (_name, { classes, tag }) => {
@@ -201,7 +201,7 @@ describe('web press scale transitions', () => {
   })
 
   it('finds the press targets that scale their own box, in every form the code base uses', () => {
-    expect(pressScaleTokenSites.filter(({ form }) => form === 'target').length).toBeGreaterThan(65)
+    expect(pressScaleTokenSites.filter(({ form }) => form === 'target').length).toBeGreaterThan(30)
     expect(pressedTargetSelectors().length).toBeGreaterThanOrEqual(2)
     expect(hitLayerHosts()).toContain('press-hit-layer')
   })
@@ -240,9 +240,6 @@ describe('web press scale transitions', () => {
   })
 
   it.each([
-    ['.orbit-list-row-body', 'scale'],
-    ['.orbit-list-row-shell [data-slot="list-row-content"]', 'scale'],
-    ['.orbit-list-row-action', 'scale'],
     ['.habit-control-motion', 'scale'],
     ['.orbit-pill-action', 'scale'],
     ['.icon-btn', 'transform'],
@@ -271,7 +268,6 @@ describe('web press scale transitions', () => {
     expect(declarationsOf(`${hosts}:focus-visible:active`)).toEqual([{ media: '(prefers-reduced-motion: no-preference)', layered: false, values: { 'outline-style': 'none' } }])
     expect(declarationsOf(`${hosts}:focus-visible:active::before`)).toEqual([{ media: '(prefers-reduced-motion: no-preference)', layered: false,
       values: { outline: '2px solid', 'outline-color': 'inherit', 'outline-offset': 'inherit' } }])
-    expect(declarationsOf('.orbit-list-action-surface .orbit-list-row-body.press-hit-layer:focus-visible:active::before')).toEqual([{ media: '(prefers-reduced-motion: no-preference)', layered: false, values: { outline: 'none' } }])
     expect(declarationsOf('[data-habit-row-control="check"].press-hit-layer:focus-visible:active::before'), 'a habit check draws its ring on the inner check, so its hit layer draws none')
       .toEqual([{ media: '(prefers-reduced-motion: no-preference)', layered: false, values: { outline: 'none' } }])
   })

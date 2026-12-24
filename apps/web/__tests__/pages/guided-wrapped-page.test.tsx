@@ -6,7 +6,6 @@ import { NextIntlClientProvider } from 'next-intl'
 import { API } from '@orbit/shared/api'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
 import { createMockProfile, createMockRecap } from '@orbit/shared/__tests__/factories'
-import { enableTestFlags } from '@orbit/shared/test-support/flag-state'
 import { referralDashboardSchema } from '@orbit/shared/types/referral'
 import type { RecapSharePeriod } from '@orbit/shared/utils'
 
@@ -92,35 +91,30 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-describe('the guided Wrapped route on web', () => {
-  it('loads the recap of the closed month from the route query, as the current route does', async () => {
-    enableTestFlags('orbit_guided_flows')
+describe('the Wrapped route on web', () => {
+  it('loads the recap of the closed month from the route query', async () => {
     navigation.searchParams = new URLSearchParams('period=month&year=2026&month=10')
     const { container } = renderPage()
 
-    await waitFor(() => expect(container.querySelector('[data-wrapped-cover="guided"]')).toHaveAttribute('data-state', 'ready'))
+    await screen.findByRole('button', { name: ptBR.wrapped.start })
     expect(recapRequests).toEqual(['/api/gamification/recap?period=month&year=2026&month=10'])
   })
 
-  it('bounds the page to the window so the block scrolls under the app bar and the start action stays pinned', async () => {
-    enableTestFlags('orbit_guided_flows')
+  it('bounds the page to the window, with the start action on the cover', async () => {
     const { container } = renderPage()
 
-    await waitFor(() => expect(container.querySelector('[data-wrapped-cover="guided"]')).toHaveAttribute('data-state', 'ready'))
+    await screen.findByRole('button', { name: ptBR.wrapped.start })
     expect(container.querySelector('main')).toHaveClass('h-dvh')
-    expect(container.querySelector('main')).not.toHaveClass('min-h-dvh')
   })
 
   it('reads the recap again on retry after an error', async () => {
-    enableTestFlags('orbit_guided_flows')
     recapStatus = 500
     const { container } = renderPage()
 
     const retry = await screen.findByRole('button', { name: ptBR.wrapped.retry })
-    expect(container.querySelector('[data-wrapped-cover="guided"]')).toHaveAttribute('data-state', 'failed')
     recapStatus = 200
     await act(async () => { fireEvent.click(retry) })
-    await waitFor(() => expect(container.querySelector('[data-wrapped-cover="guided"]')).toHaveAttribute('data-state', 'ready'))
+    await screen.findByRole('button', { name: ptBR.wrapped.start })
     expect(recapRequests).toEqual([
       '/api/gamification/recap?period=week',
       '/api/gamification/recap?period=week',
@@ -128,49 +122,23 @@ describe('the guided Wrapped route on web', () => {
   })
 
   it('reads another period from a quick option and opens the player from the start action', async () => {
-    enableTestFlags('orbit_guided_flows')
     const { container } = renderPage()
 
-    await waitFor(() => expect(container.querySelector('[data-wrapped-cover="guided"]')).toHaveAttribute('data-state', 'ready'))
-    fireEvent.click(screen.getByRole('button', { name: ptBR.wrapped.periods.year }))
+    await screen.findByRole('button', { name: ptBR.wrapped.start })
+    fireEvent.click(screen.getByRole('radio', { name: ptBR.wrapped.periods.year }))
     await waitFor(() => expect(recapRequests).toContain('/api/gamification/recap?period=year'))
-    await waitFor(() => expect(container.querySelector('[data-wrapped-cover="guided"]')).toHaveAttribute('data-state', 'ready'))
+    await screen.findByRole('button', { name: ptBR.wrapped.start })
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: ptBR.wrapped.start })) })
     expect(screen.getByRole('dialog', { name: ptBR.wrapped.title })).toBeInTheDocument()
   })
 
-  it('unmounts the cover while the player plays, so the view holds one live Orbit', async () => {
-    enableTestFlags('orbit_guided_flows')
-    const { container } = renderPage()
+  it('unmounts the cover while the player plays', async () => {
+    renderPage()
 
-    await waitFor(() => expect(container.querySelector('[data-wrapped-cover="guided"]')).toHaveAttribute('data-state', 'ready'))
-    expect(container.querySelectorAll('svg[data-asset="orbit-mascot"][data-orbit-loop="running"]')).toHaveLength(1)
+    await screen.findByRole('button', { name: ptBR.wrapped.start })
+    expect(screen.getByRole('radiogroup', { name: ptBR.wrapped.periodGroup })).toBeInTheDocument()
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: ptBR.wrapped.start })) })
-    expect(container.querySelector('[data-wrapped-cover]')).toBeNull()
-    expect(container.querySelectorAll('svg[data-asset="orbit-mascot"][data-orbit-loop="running"]')).toHaveLength(1)
-    const player = screen.getByRole('dialog', { name: ptBR.wrapped.title })
-    expect(within(player).getByText((_, element) => element?.getAttribute('data-asset') === 'orbit-mascot')).toBeInTheDocument()
-  })
-
-  it('gives a toast its own slot above the start action, so it does not cover it', async () => {
-    enableTestFlags('orbit_guided_flows')
-    const { container } = renderPage()
-
-    await waitFor(() => expect(container.querySelector('[data-wrapped-cover="guided"]')).toHaveAttribute('data-state', 'ready'))
-    act(() => { useAppToastStore.getState().showError('Recap unavailable') })
-    await waitForLazyContent()
-    const toast = screen.getByRole('group', { name: 'Recap unavailable' })
-
-    const start = screen.getByRole('button', { name: ptBR.wrapped.start })
-    expect(toast.compareDocumentPosition(start) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    expect(container.querySelector('[data-toast-page-host]')).toBeNull()
-  })
-
-  it('keeps the current page frame with the flag off', async () => {
-    const { container } = renderPage()
-
-    await waitFor(() => expect(container.querySelector('[data-state="ready"]')).toBeInTheDocument())
-    expect(container.querySelector('main')).toHaveClass('min-h-dvh')
-    expect(container.querySelector('[data-wrapped-cover="guided"]')).toBeNull()
+    expect(screen.queryByRole('radiogroup', { name: ptBR.wrapped.periodGroup })).not.toBeInTheDocument()
+    expect(screen.getByRole('dialog', { name: ptBR.wrapped.title })).toBeInTheDocument()
   })
 })

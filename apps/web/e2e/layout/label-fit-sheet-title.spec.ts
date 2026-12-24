@@ -1,4 +1,5 @@
 import { openTodayListOptions } from './hydration-guard'
+import { showTodayRows } from './today-rows'
 import { expect, type Locator } from '@playwright/test'
 import { API } from '@orbit/shared/api'
 import { makeHabitScheduleItem } from '@orbit/shared/test-support/habit-detail-fixtures'
@@ -79,9 +80,10 @@ for (const width of [320, 360, 384, 412, 600]) {
         test(`personal names wrap and disclose at text scale ${textScale}`, async ({ page }) => {
           expect(longTitle).toHaveLength(120)
           await page.goto(`/?date=${day}`)
+          await showTodayRows(page)
           await page.evaluate((scale) => { document.documentElement.style.fontSize = `${16 * scale}px` }, textScale)
           const row = page.locator('[data-habit-title]').filter({ has: page.getByText(longTitle, { exact: true }) })
-          await row.getByRole('button', { name: words.habits.actions.more, exact: true }).click()
+          await row.click({ button: 'right' })
           const sheet = page.getByRole('dialog', { name: longTitle, exact: true })
           await expect(sheet).toBeVisible()
           await expect(async () => {
@@ -109,7 +111,7 @@ for (const width of [320, 360, 384, 412, 600]) {
           await sheet.getByRole('button', { name: words.common.close, exact: true }).click()
           await expect(sheet).toHaveCount(0)
           const shortRow = page.locator('[data-habit-title]').filter({ has: page.locator('[data-personal-text]', { hasText: /^Ler$/ }) })
-          await shortRow.getByRole('button', { name: words.habits.actions.more, exact: true }).click()
+          await shortRow.click({ button: 'right' })
           const shortSheet = page.getByRole('dialog', { name: shortTitle, exact: true })
           await expect.poll(async () => (await measureTitle(shortSheet)).lines).toBe(1)
           await expect(shortSheet.getByRole('button', { name: shortTitle, exact: true })).toHaveCount(0)
@@ -120,6 +122,7 @@ for (const width of [320, 360, 384, 412, 600]) {
 
       test('product sheet titles retain one line', async ({ page }) => {
         await page.goto(`/?date=${day}`)
+        await showTodayRows(page)
         await openTodayListOptions(page, words.habits.listOptions)
         const sheet = page.getByRole('dialog', { name: words.habits.listOptions, exact: true })
         const heading = sheet.getByRole('heading')

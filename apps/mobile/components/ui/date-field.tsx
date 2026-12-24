@@ -1,3 +1,4 @@
+import { useSheetTokens } from '@/components/kit/paper'
 import { MotionPressable } from '@/components/ui/motion-pressable'
 import { PressFill } from '@/components/ui/press-fill'
 import { PressSwap, PressTonedText } from '@/components/motion/press-toned'
@@ -275,6 +276,7 @@ export function DateField({
     () => createTokensV2(currentScheme, currentTheme),
     [currentScheme, currentTheme],
   )
+  const sheetTokens = useSheetTokens()
   const weekStartsOn = profile?.weekStartDay ?? 0
   const locale = i18n.language
   const [isOpen, setIsOpen] = useState(false)
@@ -291,6 +293,7 @@ export function DateField({
 
   const { lead: monthLead, year: yearLabel } = splitMonthYear(viewDate, locale)
   const styles = useMemo(() => createStyles(tokens), [tokens])
+  const sheetStyles = useMemo(() => createStyles(sheetTokens), [sheetTokens])
 
   const weekDays = useMemo(() => {
     const sundayFirst = [
@@ -399,8 +402,8 @@ export function DateField({
               onToggleMode={() =>
                 setPickerMode((mode) => (mode === 'years' ? 'days' : 'years'))
               }
-              tokens={tokens}
-              styles={styles}
+              tokens={sheetTokens}
+              styles={sheetStyles}
             />
 
             <DatePickerBody
@@ -413,8 +416,8 @@ export function DateField({
               onSelectYear={selectYear}
               onSelectDay={selectDay}
               minDate={minDate}
-              tokens={tokens}
-              styles={styles}
+              tokens={sheetTokens}
+              styles={sheetStyles}
             />
         </Sheet>
       ) : null}
@@ -428,17 +431,15 @@ const DAY_TARGET_SIZE = MONTH_GRID_TARGET_MIN
 function createStyles(tokens: AppTokens) {
   return StyleSheet.create({
     trigger: {
-      overflow: 'hidden',
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'space-between',
       minHeight: 56,
-      backgroundColor: tokens.bgField,
-      borderWidth: 1,
-      borderColor: tokens.borderControl,
-      borderRadius: radius.md,
+      overflow: 'hidden',
+      borderRadius: 0,
+      borderBottomWidth: 1.5,
+      borderBottomColor: tokens.hairlineStrong,
       paddingVertical: SPACING.s8,
-      paddingHorizontal: SPACING.s16,
     },
     triggerText: {
       flex: 1,
@@ -482,7 +483,7 @@ function createStyles(tokens: AppTokens) {
     },
     yearLabel: {
       color: tokens.fg1,
-      fontFamily: 'GeistMono_500Medium',
+      fontFamily: 'Geist_500Medium',
       fontSize: 12,
       fontVariant: ['tabular-nums'],
       paddingHorizontal: SPACING.s4,
@@ -497,7 +498,7 @@ function createStyles(tokens: AppTokens) {
     },
     weekDayText: {
       color: tokens.fg3,
-      fontFamily: 'GeistMono_400Regular',
+      fontFamily: 'Geist_400Regular',
       fontSize: 12,
       textTransform: 'uppercase',
       fontVariant: ['tabular-nums'],
@@ -525,12 +526,12 @@ function createStyles(tokens: AppTokens) {
     },
     dayText: {
       color: tokens.fg1,
-      fontFamily: 'GeistMono_400Regular',
+      fontFamily: 'Geist_400Regular',
       fontSize: 12,
     },
     dayTextSelected: {
       color: tokens.fgOnPrimary,
-      fontFamily: 'GeistMono_500Medium',
+      fontFamily: 'Geist_500Medium',
     },
   })
 }

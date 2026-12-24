@@ -9,7 +9,7 @@ vi.mock('@/lib/use-app-theme', () => ({ useAppTheme: () => ({ currentScheme: 'or
 describe('calendar entry search empty state icon action', () => {
   it('centres the clear glyph in its paint and starts it on the message column', async () => {
     let tree!: ReactTestRenderer & Parameters<typeof measureStartEdgeIconAction>[0]
-    await act(() => { tree = create(<CalendarEntryDetails entries={[]} title="Entries" displayTime={(time) => time} onClose={vi.fn()} />) as typeof tree })
+    await act(() => { tree = create(<CalendarEntryDetails entries={[]} title="Entries" displayTime={(time) => time} onClose={vi.fn()} />) })
     try {
       const geometry = measureStartEdgeIconAction(tree, 364, 'calendar.dayDetail.clearEventSearch')
       const detail = JSON.stringify(geometry)

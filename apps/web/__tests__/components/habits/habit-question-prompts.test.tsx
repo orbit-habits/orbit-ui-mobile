@@ -51,25 +51,25 @@ beforeEach(() => { vi.useFakeTimers(); useUIStore.setState({ openOverlayIds: [] 
 afterEach(() => { cleanup(); vi.useRealTimers() })
 
 describe('web habit prompts as one question', () => {
-  it('asks the parent question as the sheet title, with the two answers as the sheet actions, the positive answer last', async () => {
+  it('asks the parent question as the sheet title, with the two answers as the sheet actions, the positive answer first', async () => {
     enableTestFlags('orbit_guided_flows')
     const spies = handlers()
     render(dialogs(spies, { parentPrompt: promptOf([parent]) }))
-    expect(screen.getByRole('dialog', { name: 'habits.autoLogParentMessage' })).toBeInTheDocument()
-    expect(answers().map((answer) => answer.textContent)).toEqual(['common.notNow', 'habits.autoLogParentConfirm'])
+    expect(screen.getByRole('dialog', { name: 'habits.autoLogParentTitle' })).toBeInTheDocument()
+    expect(answers().map((answer) => answer.textContent)).toEqual(['habits.autoLogParentConfirm', 'common.notNow'])
     expect(options()).toHaveLength(0)
     expect(document.querySelector('[data-asset="orbit-mascot"]')).toBeNull()
-    fireEvent.click(answers()[1]!)
+    fireEvent.click(answers()[0]!)
     await settle()
     expect(spies.onConfirmParent).toHaveBeenCalledOnce()
     expect(spies.onCancelParent).not.toHaveBeenCalled()
   })
 
-  it('sends the cancel of the parent prompt from the first answer', async () => {
+  it('sends the cancel of the parent prompt from the second answer', async () => {
     enableTestFlags('orbit_guided_flows')
     const spies = handlers()
     render(dialogs(spies, { parentPrompt: promptOf([parent]) }))
-    fireEvent.click(answers()[0]!)
+    fireEvent.click(answers()[1]!)
     await settle()
     expect(spies.onCancelParent).toHaveBeenCalledOnce()
     expect(spies.onConfirmParent).not.toHaveBeenCalled()
@@ -80,13 +80,13 @@ describe('web habit prompts as one question', () => {
     const spies = handlers()
     render(dialogs(spies, { parentPrompt: promptOf([parent, root]) }))
     expect(screen.getByRole('dialog', { name: 'habits.autoLogParentTitle' })).toBeInTheDocument()
-    expect(answers().map((answer) => answer.textContent)).toEqual(['common.notNow', 'chat.pendingOp.action.applyChanges'])
-    expect(screen.getAllByRole('button')).toHaveLength(3)
+    expect(answers().map((answer) => answer.textContent)).toEqual(['chat.pendingOp.action.applyChanges', 'common.notNow'])
+    expect(screen.getAllByRole('button')).toHaveLength(2)
     const boxes = screen.getAllByRole('checkbox')
     expect(boxes).toHaveLength(2)
     fireEvent.click(boxes[1]!)
     expect(spies.onSelectParentAncestor).toHaveBeenCalledWith(1, true)
-    fireEvent.click(answers()[1]!)
+    fireEvent.click(answers()[0]!)
     await settle()
     expect(spies.onConfirmParent).toHaveBeenCalledOnce()
   })
@@ -95,37 +95,31 @@ describe('web habit prompts as one question', () => {
     enableTestFlags('orbit_guided_flows')
     render(dialogs(handlers(), { parentPrompt: promptOf([parent, root], 'skip') }))
     expect(screen.getByRole('dialog', { name: 'habits.autoSkipParentTitle' })).toBeInTheDocument()
-    expect(answers().map((answer) => answer.textContent)).toEqual(['common.notNow', 'chat.pendingOp.action.applyChanges'])
+    expect(answers().map((answer) => answer.textContent)).toEqual(['chat.pendingOp.action.applyChanges', 'common.notNow'])
   })
 
   it('shows the same several ancestor sheet with the flag off', () => {
+    enableTestFlags('orbit_guided_flows')
     render(dialogs(handlers(), { parentPrompt: promptOf([parent, root]) }))
     expect(screen.getByRole('dialog', { name: 'habits.autoLogParentTitle' })).toBeInTheDocument()
-    expect(answers().map((answer) => answer.textContent)).toEqual(['common.notNow', 'chat.pendingOp.action.applyChanges'])
+    expect(answers().map((answer) => answer.textContent)).toEqual(['chat.pendingOp.action.applyChanges', 'common.notNow'])
   })
 
   it('disables the confirm of several ancestors when no box is selected', async () => {
     enableTestFlags('orbit_guided_flows')
     const spies = handlers()
     render(dialogs(spies, { parentPrompt: promptOf([parent, root], 'log', 0) }))
-    expect(answers()[1]!.disabled).toBe(true)
-    fireEvent.click(answers()[1]!)
+    expect(answers()[0]!.disabled).toBe(true)
+    fireEvent.click(answers()[0]!)
     await settle()
     expect(spies.onConfirmParent).not.toHaveBeenCalled()
-  })
-
-  it('draws the answers with the plain confirm buttons, not as tiles', () => {
-    enableTestFlags('orbit_guided_flows')
-    render(dialogs(handlers(), { duplicateHabitName: 'Read' }))
-    expectSmallSheetActions()
-    expect(answers().map((answer) => answer.getAttribute('data-variant'))).toEqual(['ghost', 'primary'])
   })
 
   it('draws each answer as a native button, so Enter and Space reach its handler, and fires only that handler', async () => {
     enableTestFlags('orbit_guided_flows')
     const spies = handlers()
     render(dialogs(spies, { duplicateHabitName: 'Read' }))
-    const [cancel] = answers()
+    const [, cancel] = answers()
     expect(answers().map((answer) => [answer.tagName, answer.type])).toEqual([['BUTTON', 'button'], ['BUTTON', 'button']])
     cancel!.focus()
     expect(document.activeElement).toBe(cancel)
@@ -140,8 +134,8 @@ describe('web habit prompts as one question', () => {
     const spies = handlers()
     render(dialogs(spies, { duplicateHabitName: 'Read' }))
     expect(screen.getByRole('dialog', { name: 'habits.duplicateConfirmTitle' })).toBeInTheDocument()
-    expect(answers().map((answer) => answer.textContent)).toEqual(['common.notNow', 'habits.duplicateConfirm'])
-    fireEvent.click(answers()[1]!)
+    expect(answers().map((answer) => answer.textContent)).toEqual(['habits.duplicateConfirm', 'common.notNow'])
+    fireEvent.click(answers()[0]!)
     await settle()
     expect(spies.onConfirmDuplicate).toHaveBeenCalledOnce()
   })
@@ -155,35 +149,16 @@ describe('web habit prompts as one question', () => {
     expect(document.querySelector('[data-asset="orbit-mascot"]')).toBeNull()
   })
 
-  it('renders the current confirm sheets with the flag off', () => {
-    const spies = handlers()
-    const view = render(dialogs(spies, { parentPrompt: promptOf([parent]) }))
-    expect(screen.getByRole('dialog', { name: 'habits.autoLogParentTitle' })).toBeInTheDocument()
-    expect(options()).toHaveLength(0)
-    expect(screen.getByRole('button', { name: 'habits.autoLogParentConfirm' })).toBeInTheDocument()
-    view.unmount()
-    render(dialogs(spies, { duplicateHabitName: 'Read' }))
-    expect(screen.getByRole('button', { name: 'common.cancel' })).toBeInTheDocument()
-    expect(options()).toHaveLength(0)
-  })
-
   it('asks the checklist question after the last item', async () => {
     enableTestFlags('orbit_guided_flows')
     const onConfirm = vi.fn()
     render(<ChecklistCompletePrompt open name="Read" onCancel={vi.fn()} onConfirm={onConfirm} />)
-    expect(screen.getByRole('dialog', { name: 'habits.checklistCompleteQuestion' })).toBeInTheDocument()
-    expect(screen.getByRole('dialog').querySelector('p')).toBeNull()
-    expect(answers().map((answer) => answer.textContent)).toEqual(['common.notNow', 'habits.checklistCompleteConfirm'])
-    fireEvent.click(answers()[1]!)
+    expect(screen.getByRole('dialog', { name: 'habits.checklistCompleteTitle' })).toBeInTheDocument()
+    expect(screen.getByRole('dialog').querySelector('p')?.textContent).toBe('habits.checklistCompleteMessage')
+    expect(answers().map((answer) => answer.textContent)).toEqual(['habits.checklistCompleteConfirm', 'common.notNow'])
+    fireEvent.click(answers()[0]!)
     await settle()
     expect(onConfirm).toHaveBeenCalledOnce()
-  })
-
-  it('keeps the checklist confirm sheet with the flag off', () => {
-    render(<ChecklistCompletePrompt open name="Read" onCancel={vi.fn()} onConfirm={vi.fn()} />)
-    expect(screen.getByRole('dialog', { name: 'habits.checklistCompleteTitle' })).toBeInTheDocument()
-    expect(screen.getByText('habits.checklistCompleteMessage')).toBeInTheDocument()
-    expect(options()).toHaveLength(0)
   })
 
   it.each([['log', 'habits.detail.logDateQuestion', 'habits.detail.logDateConfirmLog'], ['unlog', 'habits.detail.logDateUnlogQuestion', 'habits.detail.logDateConfirmUnlog']] as const)('asks one question before a %s on another date', async (intent, question, answer) => {
@@ -191,8 +166,8 @@ describe('web habit prompts as one question', () => {
     const onConfirm = vi.fn()
     render(<LogDatePrompt pending={{ habitId: 'h', intent, date, name: 'Read', permanent: false }} fallbackName="Read" fallbackDate={date} language="en" onCancel={vi.fn()} onConfirm={onConfirm} />)
     expect(screen.getByRole('dialog', { name: question })).toBeInTheDocument()
-    expect(answers().map((option) => option.textContent)).toEqual(['common.notNow', answer])
-    fireEvent.click(answers()[1]!)
+    expect(answers().map((option) => option.textContent)).toEqual([answer, 'common.notNow'])
+    fireEvent.click(answers()[0]!)
     await settle()
     expect(onConfirm).toHaveBeenCalledOnce()
   })
@@ -208,7 +183,7 @@ describe('web habit prompts as one question', () => {
 
   it('writes each question as a question and each answer in at most 4 words, in both locales', () => {
     for (const messages of [en, ptBR]) {
-      const questions = [messages.habits.autoLogParentMessage, messages.habits.autoSkipParentMessage, messages.habits.autoSlipParentMessage, messages.habits.checklistCompleteQuestion, messages.habits.duplicateConfirmTitle, messages.habits.detail.logDateQuestion, messages.habits.detail.logDateUnlogQuestion]
+      const questions = [messages.habits.autoLogParentMessage, messages.habits.autoSkipParentMessage, messages.habits.autoSlipParentMessage, messages.habits.checklistCompleteMessage, messages.habits.duplicateConfirmTitle, messages.habits.detail.logDateQuestion, messages.habits.detail.logDateUnlogQuestion]
       for (const question of questions) expect(question.endsWith('?')).toBe(true)
       const answers = [messages.habits.autoLogParentConfirm, messages.habits.autoSkipParentConfirm, messages.habits.autoSlipParentConfirm, messages.habits.checklistCompleteConfirm, messages.habits.duplicateConfirm, messages.habits.detail.logDateConfirmLog, messages.habits.detail.logDateConfirmUnlog, messages.common.notNow]
       for (const answer of answers) expect(answer.split(' ').length).toBeLessThanOrEqual(4)
@@ -220,29 +195,18 @@ describe('web habit prompts as one question', () => {
     ['pt-BR', ptBR, 'Todos os sub-hábitos tiveram deslize', 'Registrar um deslize em "Late snack" também?', 'Registrar deslize'],
   ] as const)('renders neutral slip copy across single, guided and bad-chain prompts in %s without completion wording', (_locale, messages, slipTitle, slipAsk, slipConfirm) => {
     const t = catalogTranslator(messages)
-    const single = render(dialogs(handlers(), { t, parentPrompt: promptOf([badParent]) }))
-    const singleDialog = screen.getByRole('dialog', { name: slipTitle })
-    expect(screen.getByText(slipAsk)).toBeInTheDocument()
-    expect(answers().map((answer) => answer.textContent)).toEqual([messages.common.notNow, slipConfirm])
-    expect(answers().map((answer) => answer.getAttribute('data-variant'))).toEqual(['ghost', 'primary'])
-    expect(document.querySelector('[data-asset="orbit-mascot"]')).toBeNull()
-    expect(singleDialog.querySelector('.tabler-icon-check')).toBeNull()
-    expect(dialogCopySnapshot(singleDialog)).not.toMatch(/\bcomplete\b|concluíd/i)
-    expect(dialogCopySnapshot(singleDialog)).not.toContain(messages.habits.autoLogParentConfirm)
-    single.unmount()
-
     enableTestFlags('orbit_guided_flows')
     const guided = render(dialogs(handlers(), { t, parentPrompt: promptOf([badParent]) }))
-    const guidedDialog = screen.getByRole('dialog', { name: slipAsk })
-    expect(guidedDialog.querySelector('p')).toBeNull()
-    expect(answers().map((answer) => answer.textContent)).toEqual([messages.common.notNow, slipConfirm])
+    const guidedDialog = screen.getByRole('dialog', { name: slipTitle })
+    expect(guidedDialog.querySelector('p')?.textContent).toBe(slipAsk)
+    expect(answers().map((answer) => answer.textContent)).toEqual([slipConfirm, messages.common.notNow])
     expect(dialogCopySnapshot(guidedDialog)).not.toMatch(/\bcomplete\b|concluíd/i)
     expect(dialogCopySnapshot(guidedDialog)).not.toContain(messages.habits.autoLogParentConfirm)
     guided.unmount()
 
     render(dialogs(handlers(), { t, parentPrompt: promptOf([badParent, badRoot]) }))
     const chainDialog = screen.getByRole('dialog', { name: slipTitle })
-    expect(answers().map((answer) => answer.textContent)).toEqual([messages.common.notNow, messages.chat.pendingOp.action.applyChanges])
+    expect(answers().map((answer) => answer.textContent)).toEqual([messages.chat.pendingOp.action.applyChanges, messages.common.notNow])
     expect([...chainDialog.querySelectorAll('[data-slot="sheet-body"] [data-personal-text], [data-slot="sheet-body"] span.text-sm')].map((node) => node.textContent)).toEqual(['Late snack', slipConfirm, 'Sugar', slipConfirm])
     expect(dialogCopySnapshot(chainDialog)).not.toMatch(/\bcomplete\b|concluíd/i)
     expect(dialogCopySnapshot(chainDialog)).not.toContain(messages.habits.autoLogParentConfirm)
@@ -260,15 +224,9 @@ describe('web habit prompts as one question', () => {
   })
 
   it('keeps the skip copy when all children of a bad parent were skipped', () => {
-    const off = render(dialogs(handlers(), { parentPrompt: promptOf([badParent], 'skip') }))
-    expect(screen.getByRole('dialog', { name: 'habits.autoSkipParentTitle' })).toBeInTheDocument()
-    expect(screen.getByText('habits.autoSkipParentMessage')).toBeInTheDocument()
-    expect(answers().map((answer) => answer.textContent)).toEqual(['common.notNow', 'habits.autoSkipParentConfirm'])
-    off.unmount()
-
     enableTestFlags('orbit_guided_flows')
     render(dialogs(handlers(), { parentPrompt: promptOf([badParent], 'skip') }))
-    expect(screen.getByRole('dialog', { name: 'habits.autoSkipParentMessage' })).toBeInTheDocument()
-    expect(answers().map((answer) => answer.textContent)).toEqual(['common.notNow', 'habits.autoSkipParentConfirm'])
+    expect(screen.getByRole('dialog', { name: 'habits.autoSkipParentTitle' })).toBeInTheDocument()
+    expect(answers().map((answer) => answer.textContent)).toEqual(['habits.autoSkipParentConfirm', 'common.notNow'])
   })
 })

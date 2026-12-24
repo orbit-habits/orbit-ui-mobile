@@ -1,4 +1,5 @@
 import { getHabitCheckLabelKeys } from '@orbit/shared/utils'
+import { HABIT_CHECK_SIZE } from '@orbit/shared/utils/habit-row-status'
 import { InsetFocusPressable as Pressable } from '@/components/ui/inset-focus-pressable'
 import { View } from 'react-native'
 import { PressScale } from '@/components/motion/press-scale'
@@ -51,7 +52,7 @@ function InteractiveParentRing({
   const toggleLabel = t(keys.actionKey)
   const completionLabel = completionRingLabel(completionStatusUnavailable, statusName, toggleLabel, habit.title)
   return (
-    <Pressable focusInset={(48 - 28) / 2} focusOffset={2} onHoverIn={() => setHovered(true)} onHoverOut={() => setHovered(false)} onPress={onToggleStatus} accessibilityRole="button" disabled={completionReadOnly}
+    <Pressable focusInset={(48 - HABIT_CHECK_SIZE) / 2} focusOffset={2} onHoverIn={() => setHovered(true)} onHoverOut={() => setHovered(false)} onPress={onToggleStatus} accessibilityRole="button" disabled={completionReadOnly}
       accessibilityState={{ disabled: completionReadOnly }}
       accessibilityHint={completionReadOnly ? completionReason : undefined}
       accessibilityLabel={`${completionLabel}, ${childrenDone}/${childrenTotal}`}
@@ -86,6 +87,7 @@ function HabitRowCompletion(props: Readonly<HabitRowTrailingProps>) {
 // react-doctor-disable-next-line no-many-boolean-props -- private row-internal cluster; the flags are independent render inputs from the parent row, not a combinatorial public API https://github.com/thomasluizon/orbit-ui-mobile/issues/243
 export function HabitRowTrailing(props: Readonly<HabitRowTrailingProps>) {
   const {
+  actions,
   hasMenuActions,
   tokens,
   } = props
@@ -94,7 +96,7 @@ export function HabitRowTrailing(props: Readonly<HabitRowTrailingProps>) {
   return (
     <View style={styles.trailing}>
       <HabitRowCompletion {...props} />
-      {hasMenuActions ? (
+      {hasMenuActions && actions.onLongPressCard ? (
         <Menu.Trigger asChild>
           <MotionPressable focusInset
             onHoverIn={() => setMenuHovered(true)}
