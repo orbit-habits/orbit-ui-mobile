@@ -36,9 +36,12 @@ async function assertColumnGeometry(page: Page, viewportWidth: number, hasCompos
     const bounds = element.getBoundingClientRect()
     const available = element.parentElement!.getBoundingClientRect()
     const scroller = element.querySelector<HTMLElement>('[data-shell-scroller]')!
+    const regions = Array.from(element.querySelectorAll<HTMLElement>('.k-scroll')).filter((region) => region.getBoundingClientRect().height > 0)
+    const region = regions.find((candidate) => candidate.scrollHeight > candidate.clientHeight) ?? regions[0] ?? scroller
+    region.scrollTop = region.scrollHeight
     scroller.scrollTop = scroller.scrollHeight
     const chrome = element.querySelector('[data-shell-bottom]')
-    const content = Array.from(scroller.children).filter((child) => !child.hasAttribute('data-shell-scroll-origin') && child.getBoundingClientRect().height > 0).at(-1)!
+    const content = Array.from(region.children).filter((child) => !child.hasAttribute('data-shell-scroll-origin') && child.getBoundingClientRect().height > 0).at(-1)!
     const horizontalScrollers = Array.from(element.querySelectorAll<HTMLElement>('*'))
       .filter((child) => ['auto', 'scroll'].includes(getComputedStyle(child).overflowX))
       .filter((child) => child.getBoundingClientRect().width > 1 && child.getBoundingClientRect().height > 1)
@@ -138,7 +141,7 @@ for (const { width, height } of windows) {
           await expect(page.locator('[data-habit-title]')).toHaveCount(habits.items.length)
           await expect(page.locator('[data-habit-title]').first()).toHaveAttribute('data-habit-title', habits.items[0]!.title)
           await expect(page.getByRole('menu', { name: en.habits.listOptions })).toHaveCount(0)
-          const listOptions = page.locator('[data-shell-header] [data-today-header-actions]')
+          const listOptions = page.locator('header.k-top')
             .getByRole('button', { name: en.habits.listOptions, exact: true })
           await expect(listOptions).toBeFocused()
           await expect(listOptions).toBeInViewport({ ratio: 1 })

@@ -17,52 +17,51 @@ for (const width of [412, 1352]) {
           const profile = profileSchema.parse({ ...profileFixture, language: locale, marketingEmailConsent: consent })
           await setLayoutProfileSession(context, profile)
           await setLayoutFixtureSession(context, [{ path: API.profile.get, body: profile }])
+          await page.addInitScript(() => {
+            Object.defineProperty(Notification, 'permission', { configurable: true, get: () => 'denied' })
+          })
           await page.goto('/profile/notifications')
           const messages = locale === 'en' ? en : ptBR
-          const group = page.getByTestId('profile-settings-group-notifications')
+          await page.getByRole('button', { name: messages.profile.notify.blockedDone, exact: true }).click()
+          const group = page.locator('[data-screen="sentence"] .k-group')
           const email = group.getByRole('switch', { name: messages.profile.marketingEmails.title, exact: true })
           const device = group.getByRole('switch', { name: messages.profile.settingsRows.alertsOnThisDevice, exact: true })
           await expect(email).toBeVisible()
           await expect(device).toBeVisible()
           await expect(email).toHaveAttribute('aria-checked', String(consent))
-          const rows = group.locator('.orbit-list-row-shell')
-          await expect(rows).toHaveCount(2)
-          await expect(rows.locator('[data-slot="list-row-title"]')).toHaveText([
-            messages.profile.marketingEmails.title,
-            messages.profile.settingsRows.alertsOnThisDevice,
-          ])
-          await expect(rows.locator('svg')).toHaveCount(0)
+          await expect(group.locator('svg')).toHaveCount(0)
           await page.evaluate(() => document.fonts.ready)
-          const bounds = await rows.evaluateAll((elements) => elements.map((element) => {
-            const row = element.getBoundingClientRect()
-            const control = element.querySelector('[role="switch"]')!.getBoundingClientRect()
-            const track = element.querySelector('[data-slot="switch-track"]')!.getBoundingClientRect()
-            const title = element.querySelector('[data-slot="list-row-title"]')!
+          const bounds = await Promise.all([device, email].map((control) => control.evaluate((button) => {
+            const row = button.closest('[data-slot="list-row"]')!.getBoundingClientRect()
+            const control = button.getBoundingClientRect()
+            const track = button.querySelector('[data-slot="switch-track"]')!.getBoundingClientRect()
+            const title = button.querySelector('[data-slot="list-row-title"]')!
             return {
-              height: row.height,
               top: row.top,
               bottom: row.bottom,
               switchRight: track.right,
               switchInset: row.right - track.right,
+              switchWidth: track.width,
               switchHeight: control.height,
               trackHeight: track.height,
               titleClipped: title.scrollWidth > title.clientWidth,
+              insideViewport: track.right <= innerWidth - 16,
             }
-          }))
-          const [emailBounds, deviceBounds] = bounds
-          expect(emailBounds!.height).toBe(52)
-          expect(deviceBounds!.height).toBe(emailBounds!.height)
+          })))
+          const [deviceBounds, emailBounds] = bounds
           expect(deviceBounds!.switchRight).toBe(emailBounds!.switchRight)
           for (const row of bounds) {
-            expect(row.switchInset).toBe(16)
+            expect(row.switchInset).toBe(0)
             expect(row.switchHeight).toBeGreaterThanOrEqual(44)
-            expect(row.trackHeight).toBe(28)
+            expect(row.trackHeight).toBe(26)
+            expect(row.switchWidth).toBe(44)
             expect(row.titleClipped).toBe(false)
+            expect(row.insideViewport).toBe(true)
           }
-          expect(emailBounds!.bottom).toBeLessThan(deviceBounds!.top)
-          const noteTop = await group.getByText(messages.profile.settingsRows.remindersNote, { exact: true })
+          expect(deviceBounds!.bottom).toBeLessThanOrEqual(emailBounds!.top)
+          const noteTop = await page.getByText(messages.profile.settingsRows.remindersNote, { exact: true })
             .evaluate((element) => element.getBoundingClientRect().top)
-          expect(deviceBounds!.bottom).toBeLessThan(noteTop)
+          expect(emailBounds!.bottom).toBeLessThan(noteTop)
         })
       }
     })

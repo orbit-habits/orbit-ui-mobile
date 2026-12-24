@@ -2,11 +2,9 @@
 
 import { useProfile } from '@/hooks/use-profile'
 
-import { IconButton } from '@/components/ui/icon-button'
-import { RefreshCw } from '@/components/ui/icons'
 import { getProfileTrialEndHint } from '@orbit/shared/utils/profile-navigation'
 
-import { useCallback, useEffect, useMemo, type ComponentProps } from 'react'
+import { useCallback, useEffect, useMemo } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { useLocale, useTranslations } from 'next-intl'
 import { useDocumentTitle } from '@/hooks/use-document-title'
@@ -19,18 +17,16 @@ import {
   playManageSubscriptionUrl,
 } from '@orbit/shared/utils'
 import { isSafeAuthReturnUrl } from '@orbit/shared/utils/login-attempt'
-import type { SubscriptionPortalState, SubscriptionScreenContent, SubscriptionScreenState } from '@orbit/shared/utils'
-import { PageHeader } from '@/components/ui/page-header'
-import { ErrorState } from '@/components/ui/error-state'
-import { OrbitMascot, useStateMascotSize } from '@/components/ui/orbit-mascot'
+import type { SubscriptionPortalState, SubscriptionScreenState } from '@orbit/shared/utils'
 
-import { Skeleton } from '@/components/ui/skeleton'
-import { BillingDashboard } from '@/components/upgrade/billing-dashboard'
-import { PlayBillingDashboard } from '@/components/upgrade/play-billing-dashboard'
-import { GuidedPricingSection, type GuidedPricingSectionProps } from '@/components/upgrade/guided-pricing-section'
-import { PricingSection } from '@/components/upgrade/pricing-section'
 import { PurchaseResult, usePurchaseOrigin } from '@/components/upgrade/purchase-result'
 import { SubscriptionNotice } from '@/components/upgrade/subscription-notice'
+import { BillingScreen } from '@/components/upgrade/billing-screen'
+import { PlansScreen, PlansWait } from '@/components/upgrade/plans-screen'
+import { MomentScreen } from '@/components/kit/screens'
+import { PageSkeleton } from '@/components/kit/page-skeleton'
+import { TopBar } from '@/components/kit/top-bar'
+import { splitTitle } from '@orbit/shared/utils/split-title'
 import { openCustomerPortal } from '@/lib/actions/subscription'
 import { getHeldAccountId } from '@/stores/auth-store'
 import { getAccountGeneration } from '@/lib/session-epoch'
@@ -39,7 +35,6 @@ import { useStripeCheckout } from '@/hooks/use-stripe-checkout'
 import { useStripeCheckoutReturn } from '@/hooks/use-stripe-checkout-return'
 import { useBilling } from '@/hooks/use-billing'
 import { useBackLabel } from '@/hooks/use-back-label'
-import { useFlag } from '@/hooks/use-flag'
 import { useGoBackOrFallback } from '@/hooks/use-go-back-or-fallback'
 import { useOffline } from '@/hooks/use-offline'
 import { useSubscriptionPlans } from '@/hooks/use-subscription-plans'
@@ -47,7 +42,13 @@ import { useSubscriptionStatus } from '@/hooks/use-subscription-status'
 import { reportsAccountChanged } from '@/app/actions/action-result'
 import { useAccountScopedState } from '@/hooks/use-session-reset'
 import { useHeldAccountId } from '@/stores/auth-store'
+import { RetryWay } from '@/components/kit/ways'
 
+function settlingCheckout<Interval>(isSettling: boolean, checkoutLoading: Interval | null): Interval | 'yearly' | null {
+  return checkoutLoading ?? (isSettling ? 'yearly' : null)
+}
+
+const BILLING_PROVIDER: Partial<Record<string, 'play' | 'app_store'>> = { play: 'play', app_store: 'app_store' }
 const PORTAL_RETURN_KEY = 'orbit.subscription.portal-return'
 const AI_SETTINGS_ROUTE = '/profile/ai'
 const LEGACY_AI_SETTINGS_ROUTE = '/profile/astra'
@@ -60,37 +61,8 @@ function purchaseOrigin(from: string | null): string | null {
   return knownOrigin(from) ?? (isSafeAuthReturnUrl(from) ? from : null)
 }
 
-function UpgradePitchSection({ guided, usage, ...props }: ComponentProps<typeof PricingSection> & Pick<GuidedPricingSectionProps, 'usage'> & { guided: boolean }) {
-  return guided ? <GuidedPricingSection {...props} usage={usage} /> : <PricingSection {...props} />
-}
-
-function UpgradeLoadFailed({ guided, retrying, onRetry, t }: Readonly<{ guided: boolean; retrying: boolean; onRetry: () => void; t: ReturnType<typeof useTranslations> }>) {
-  const mascotSize = useStateMascotSize()
-  const retry = <IconButton label={t('upgrade.billing.retry')} loading={retrying} onClick={onRetry}><RefreshCw size={20} strokeWidth={1.5} aria-hidden="true" /></IconButton>
-  if (!guided) return <ErrorState fullSurface message={t('upgrade.billing.error')} action={retry} />
-  return (
-    <div data-upgrade-load-failed="" className="flex flex-col items-center">
-      <span aria-hidden="true"><OrbitMascot size={mascotSize} state="parado" /></span>
-      <ErrorState message={t('upgrade.orbitLine.billingError')} action={retry} />
-    </div>
-  )
-}
-
 function settledStatus<Status>(state: SubscriptionScreenState, status: Status | null): Status | null {
   return state === 'loading' || state === 'load-failed' ? null : status
-}
-
-function settlingCheckout<Interval>(guided: boolean, isSettling: boolean, checkoutLoading: Interval | null): Interval | 'yearly' | null {
-  return checkoutLoading ?? (guided && isSettling ? 'yearly' : null)
-}
-
-function headerTitleIsHeading(guided: boolean, contentCap: 'pitch' | undefined): boolean {
-  return !guided || contentCap !== 'pitch'
-}
-
-function upgradeContentCap(state: SubscriptionScreenState, content: SubscriptionScreenContent, hasLapsedNotice: boolean) {
-  const isPitch = state !== 'loading' && state !== 'load-failed' && !hasLapsedNotice && content === 'pitch'
-  return isPitch ? 'pitch' : undefined
 }
 
 export default function UpgradePage() {
@@ -98,7 +70,6 @@ export default function UpgradePage() {
   const locale = useLocale()
   const from = useSearchParams().get('from')
   const fallbackRoute = knownOrigin(from) ?? '/profile'
-  const guided = useFlag('orbit_guided_flows')
   const goBackOrFallback = useGoBackOrFallback()
   const backLabel = useBackLabel(fallbackRoute)
   const { showSuccess, showPersistentError } = useAppToast()
@@ -111,12 +82,11 @@ export default function UpgradePage() {
     refetch: refetchStatus,
   } = useSubscriptionStatus()
 
-  const rememberFrom = usePurchaseOrigin(guided, from)
+  const rememberFrom = usePurchaseOrigin(from)
   const { checkout: handleCheckout, checkoutLoading, checkoutError } = useStripeCheckout(rememberFrom)
-  const { hasReturnError, isSettling, purchaseConfirmed, retryReturn } = useStripeCheckoutReturn({ toastOnSuccess: !guided })
-  const confirmedPurchase = guided && purchaseConfirmed
+  const { hasReturnError, isSettling, purchaseConfirmed, retryReturn } = useStripeCheckoutReturn({ toastOnSuccess: false })
 
-  const { profile: accountProfile } = useProfile({ enabled: subscriptionStatus?.aiMessagesPeriod === 'week' || confirmedPurchase })
+  const { profile: accountProfile } = useProfile({ enabled: subscriptionStatus?.aiMessagesPeriod === 'week' || purchaseConfirmed })
   const status = useMemo(() => subscriptionStatus ? { ...subscriptionStatus, timeZone: accountProfile?.timeZone } : null, [subscriptionStatus, accountProfile?.timeZone])
   const trialDaysLeft = getTrialDaysLeft(status)
   const {
@@ -224,91 +194,50 @@ export default function UpgradePage() {
     void Promise.all([refetchStatus(), refetchBilling(), refetchPlans()])
   }
 
-  const contentCap = upgradeContentCap(screenState, model.content, Boolean(lapsedNoticeStatus))
+  const top = <TopBar onBack={() => goBackOrFallback(fallbackRoute)} backLabel={backLabel} />
+  const manage = () => void handleOpenPortal()
+  const stayFree = () => goBackOrFallback(fallbackRoute)
 
   let content
   if (screenState === 'loading') {
-    content = (
-      <div className="flex flex-col gap-3">
-        <Skeleton variant="settings" label={t('common.loading')} />
-        <Skeleton variant="settings" label={t('common.loading')} />
-        <Skeleton variant="settings" label={t('common.loading')} />
-      </div>
-    )
+    content = status ? <PageSkeleton shape="plans" label={t('common.loading')} /> : <PlansWait top={top} t={t} />
   } else if (screenState === 'load-failed') {
-    content = <UpgradeLoadFailed guided={guided} retrying={isSettling} onRetry={retryLoad} t={t} />
+    content = (
+      <MomentScreen top={top} title={splitTitle(t('upgrade.billing.error'))} scene={{ act: 'tumble', options: { target: 'sky' } }}
+        ways={<RetryWay label={t('upgrade.billing.retry')} loading={isSettling} onRetry={retryLoad} />} />
+    )
   } else if (lapsedNoticeStatus) {
-    content = <SubscriptionNotice status={lapsedNoticeStatus} locale={locale} onResubscribe={() => setShowPitch(true)} t={t} />
+    content = <SubscriptionNotice top={top} status={lapsedNoticeStatus} locale={locale} onResubscribe={() => setShowPitch(true)} onStayFree={stayFree} t={t} />
   } else if (model.content === 'pitch') {
     content = (
-      <div className="flex flex-col gap-6">
-        <UpgradePitchSection
-          guided={guided}
-          usage={status}
-          focusOnMount={showPitch}
-          profile={status}
-          plans={plans}
-          isLoadingPlans={isLoadingPlans}
-          isPlansError={isPlansError}
-          isOnline={isOnline}
-          dateHint={getProfileTrialEndHint(status, locale, t)}
-          trialDaysLeft={trialDaysLeft}
-          checkoutLoading={settlingCheckout(guided, isSettling, checkoutLoading)}
-          checkoutError={checkoutError}
-          discountedAmount={discountedAmount}
-          onCheckout={(interval) => void handleCheckout(interval)}
-          stayFreeHref={fallbackRoute}
-          onStayFree={() => goBackOrFallback(fallbackRoute)}
-          onRetryPlans={() => void refetchPlans()}
-          t={t}
-        />
-      </div>
-    )
-  } else if (model.content === 'play' || model.content === 'app_store') {
-    content = (
-      <div className="flex flex-col gap-6">
-        <PlayBillingDashboard
-          state={model.state}
-          provider={model.content === 'app_store' ? 'app_store' : 'play'}
-          onManagePlay={() => void handleOpenPortal()}
-          status={status}
-          locale={locale}
-          usagePercent={usagePercent}
-          t={t}
-        />
-      </div>
+      <PlansScreen
+        top={top}
+        profile={status}
+        plans={plans}
+        isLoadingPlans={isLoadingPlans}
+        isPlansError={isPlansError}
+        isOnline={isOnline}
+        dateHint={getProfileTrialEndHint(status, locale, t)}
+        trialDaysLeft={trialDaysLeft}
+        checkoutLoading={settlingCheckout(isSettling, checkoutLoading)}
+        checkoutError={checkoutError}
+        discountedAmount={discountedAmount}
+        onCheckout={(interval) => void handleCheckout(interval)}
+        stayFreeHref={fallbackRoute}
+        onStayFree={stayFree}
+        onRetryPlans={() => void refetchPlans()}
+        t={t}
+      />
     )
   } else {
-    content = (
-      <div className="flex flex-col gap-6">
-        <BillingDashboard
-          state={model.state}
-          billing={billing}
-          status={status}
-          locale={locale}
-          usagePercent={usagePercent}
-          onOpenPortal={() => void handleOpenPortal()}
-          onRetryPortal={() => void handleOpenPortal()}
-          t={t}
-        />
-      </div>
-    )
+    const provider = BILLING_PROVIDER[model.content] ?? 'stripe'
+    content = <BillingScreen top={top} provider={provider} state={model.state} status={status} billing={provider === 'stripe' ? billing : null} locale={locale} usagePercent={usagePercent} onManage={manage} onDone={stayFree} t={t} />
   }
 
   return (
-    <div className="flex flex-1 flex-col">
-      <PageHeader
-        backLabel={backLabel}
-        onBack={() => goBackOrFallback(fallbackRoute)}
-        title={titleKey ? t(titleKey) : ''}
-        titleTranslate={titleKey === 'upgrade.pitchTitle' ? 'no' : undefined}
-        titleHeading={headerTitleIsHeading(guided, contentCap)}
-      />
-      <div data-upgrade-screen="" className="orbit-content-frame flex flex-1 flex-col justify-center pt-4" data-content-cap={contentCap} data-state={screenState} aria-busy={screenState === 'loading'}>
-        {screenState === 'offline' && model.content === 'pitch' && !guided ? <ErrorState message={t('upgrade.billing.offline')} /> : null}
-        {content}
-      </div>
-      <PurchaseResult purchaseConfirmed={confirmedPurchase} status={settledStatus(screenState, status)} billing={billing}
+    <div data-upgrade-screen="" data-state={screenState} aria-busy={screenState === 'loading'} className="flex flex-1 flex-col">
+      {content}
+      <PurchaseResult purchaseConfirmed={purchaseConfirmed} status={settledStatus(screenState, status)} billing={billing}
         accountId={heldAccountId} from={from} timeZone={accountProfile?.timeZone} knownOrigin={purchaseOrigin} />
     </div>
   )

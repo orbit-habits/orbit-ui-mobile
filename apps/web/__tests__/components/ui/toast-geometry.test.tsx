@@ -8,7 +8,6 @@ import tailwind from '@tailwindcss/postcss'
 import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
 import { ShellWide } from '@/components/shell/shell-wide'
-import { FlowShell } from '@/components/shell/flow-shell'
 import { NotificationDeleteNotice } from '@/components/navigation/notification-delete-notice'
 import { UpdateAvailableBanner } from '@/components/ui/update-available-banner'
 import { clearPendingNotificationDeletes, queuePendingNotificationDelete } from '@/lib/pending-notification-deletes'
@@ -49,7 +48,7 @@ describe('shared toast geometry', () => {
     const words = locale === 'en' ? en : ptBR
     const notice = <><UpdateAvailableBanner inset={false} /><NotificationDeleteNotice /></>
     const view = render(<NextIntlClientProvider locale={locale} messages={words} timeZone="UTC">
-      {shell === 'flow' ? <FlowShell notice={notice}>Form</FlowShell> :
+      {shell === 'flow' ? <ShellWide nav={false} notice={notice}>Form</ShellWide> :
         <ShellWide items={[]} activeId="hoje" navLabel={words.nav.mainNavigation}
           astraRow={{ label: 'Astra', onOpen: () => {} }} notice={notice}>Notifications</ShellWide>}
     </NextIntlClientProvider>)

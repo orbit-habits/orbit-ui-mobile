@@ -20,7 +20,7 @@ vi.mock('@/lib/api-client', () => ({ apiClient: api.request }))
 
 vi.mock('expo-router', () => ({ useRouter: () => ({ push: vi.fn() }) }))
 vi.mock('@/components/shell/composer', () => ({ Composer: () => null }))
-vi.mock('@/components/goals/goal-detail-drawer', () => ({ GoalDetailDrawer: () => null }))
+vi.mock('@/components/goals/goal-page-overlay', () => ({ GoalPageOverlay: () => null }))
 vi.mock('@/components/message-bubble', () => ({
   MessageBubble: (props: MessageBubbleProps) => React.createElement('MessageBubbleStub', props),
 }))

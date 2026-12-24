@@ -10,7 +10,6 @@ import { WeekdayPicker } from '@/components/ui/weekday-picker'
 import { getAccountDay, nowDate, toTime24 } from '@orbit/shared/utils'
 import { useProfile } from '@/hooks/use-profile'
 
-import { PreviewItemTitle } from './preview-item-title'
 import { ActionRow } from '@/components/ui/action-row'
 
 import { TimeField } from '@/components/ui/time-field'
@@ -21,7 +20,8 @@ import { SharedPendingOperationCard, type PendingOperationCardAdapterProps, type
 import { type AstraOfferProps, buildPendingOperationCardLabels, PENDING_OPERATION_ITEM_SEARCH_THRESHOLD, PENDING_OPERATION_WEEKDAYS, type PendingOperationEditSheetProps } from '@orbit/shared/chat'
 import { useLocale, useTranslations } from 'next-intl'
 import { usePendingOperationStepUpVerification } from '@/hooks/use-pending-operation-card-state'
-import { BlockFrame } from '@/components/ui/block-frame'
+import { BlockFrame } from './block-frame'
+import { PendingBand, previewTitleOf } from './pending-band'
 import { ConfirmSheet } from '@/components/ui/confirm-sheet'
 import { OtpInput } from '@/components/ui/otp-input'
 import { Button } from '@/components/ui/pill-button'
@@ -238,7 +238,7 @@ function PlacementChoice({ itemName, placement, labels, disabled, busy, onSelect
 
 const pendingOperationRenderers = {
   apiKeyReveal: (key) => <ApiKeyReveal createdKey={{ key }} />,
-  blockFrame: (props) => <BlockFrame {...props} items={props.items.map((item) => ({ ...item, meta: item.id === 'remaining' ? item.meta : undefined, label: typeof item.label === 'string' && item.id !== 'remaining' ? <PreviewItemTitle key={item.id} title={item.label} meta={item.meta} detail={item.detail} icon={item.icon} rename={item.rename} proposed={item.proposed} /> : item.label }))} />,
+  blockFrame: (props) => <PendingBand frame={props} framed={<BlockFrame {...props} items={props.items.map((item) => ({ ...item, meta: item.id === 'remaining' ? item.meta : undefined, label: previewTitleOf(item, true) }))} />} />,
   button: ({ label, ...props }) => <PreviewButton label={label} {...props} />,
   confirmSheet: (props) => <ConfirmSheet {...props} />,
   stepUp: (props) => <div className="basis-full min-w-0"><StepUp {...props} /></div>,
@@ -251,7 +251,7 @@ const pendingOperationRenderers = {
     className="flex size-[var(--touch-min)] shrink-0 items-center justify-center rounded-full text-[var(--fg-2)] hover:bg-[var(--bg-hover)] disabled:opacity-40 transition-[background-color] duration-[var(--dur-hover-control)] ease-[var(--ease-standard)]"
   ><X aria-hidden="true" size={20} strokeWidth={1.5} /></button>,
   notice: (message) => <p role="status" className="text-sm text-[var(--fg-2)]">{message}</p>,
-  rejected: (message) => <p role="status" data-preview-rejection-status="" className={message ? 'flex items-start gap-3 rounded-[12px] bg-[var(--bg-well)] p-3 text-sm text-[var(--fg-2)]' : 'sr-only'}>{message ? <><XCircle aria-hidden="true" size={20} strokeWidth={1.5} className="shrink-0 text-[var(--fg-3)]" /><span className="min-w-0 flex-1 leading-[1.55]">{message}</span></> : null}</p>,
+  rejected: (message) => <p role="status" data-preview-rejection-status="" className={message ? 'flex items-start gap-3 text-sm text-[var(--fg-2)]' : 'sr-only'}>{message ? <><XCircle aria-hidden="true" size={20} strokeWidth={1.5} className="shrink-0 text-[var(--fg-3)]" /><span className="min-w-0 flex-1 leading-[1.55]">{message}</span></> : null}</p>,
 } satisfies PendingOperationCardRenderers
 
 function PreviewButton({ label, icon, variant, focusRequest, shouldFocus, ...props }: Readonly<import('@orbit/shared/chat').PendingOperationButtonSpec>) {

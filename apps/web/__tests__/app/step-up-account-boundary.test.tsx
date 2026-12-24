@@ -33,17 +33,11 @@ vi.mock('next-intl', () => ({
   useTranslations: () => (key: string, params?: Record<string, unknown>) =>
     params ? `${key}:${JSON.stringify(params)}` : key,
 }))
-vi.mock('@/hooks/use-flag', () => ({ useFlag: () => false }))
 vi.mock('@/hooks/use-profile', () => ({
   useProfile: () => ({ profile: { email: 'person@example.com', hasProAccess: false } }),
 }))
 vi.mock('@/hooks/use-date-format', () => ({
-  useDateFormat: () => ({ displayDate: (value: string) => value }),
-}))
-vi.mock('@/components/shell/flow-shell', () => ({
-  FlowShell: ({ children, action }: Readonly<{ children: React.ReactNode; action?: React.ReactNode }>) => (
-    <main><section>{children}</section><footer data-testid="shell-action">{action}</footer></main>
-  ),
+  useDateFormat: () => ({ displayDate: (value: string) => value, displayDateNumeric: (value: string) => value }),
 }))
 
 function storeChallenge(accountId: string, operation: 'keys' | 'delete' = 'keys', sentAt = Date.now()) {
@@ -107,7 +101,7 @@ async function renderColdChallenge(operation: 'keys' | 'delete') {
 
 function confirmCode() {
   fireEvent.change(screen.getByLabelText('codeLabel'), { target: { value: '123456' } })
-  fireEvent.click(within(screen.getByTestId('shell-action')).getByRole('button'))
+  fireEvent.click(screen.getByRole('button', { name: 'confirm' }))
 }
 
 beforeEach(() => {
@@ -354,13 +348,16 @@ it('keeps the challenge and typed code through same-account recovery', async () 
 it('drops a typed code and disables confirmation after a session check names another account', async () => {
   await renderChallenge()
   fireEvent.change(screen.getByLabelText('codeLabel'), { target: { value: '123456' } })
-  expect(within(screen.getByTestId('shell-action')).getByRole('button')).toBeEnabled()
+  expect(screen.getByRole('button', { name: 'confirm' })).toBeEnabled()
   storeChallenge('user-2')
 
   await replaceAccountWith('user-2')
 
   expect(screen.getByLabelText('codeLabel')).toHaveValue('')
-  expect(within(screen.getByTestId('shell-action')).getByRole('button')).toBeDisabled()
+  const sent = writes.length
+  fireEvent.click(screen.getByRole('button', { name: 'confirm' }))
+  expect(screen.getByText('auth.errors.codeFormat')).toBeInTheDocument()
+  expect(writes).toHaveLength(sent)
 })
 
 it('removes the previous account deletion date after a session check names another account', async () => {
@@ -374,7 +371,10 @@ it('removes the previous account deletion date after a session check names anoth
 
   expect(screen.queryByText(/successTitle/)).not.toBeInTheDocument()
   expect(screen.getByLabelText('codeLabel')).toHaveValue('')
-  expect(within(screen.getByTestId('shell-action')).getByRole('button')).toBeDisabled()
+  const sent = writes.length
+  fireEvent.click(screen.getByRole('button', { name: 'confirm' }))
+  expect(screen.getByText('auth.errors.codeFormat')).toBeInTheDocument()
+  expect(writes).toHaveLength(sent)
 })
 
 it('drops server-account code when the first client session names another account', async () => {

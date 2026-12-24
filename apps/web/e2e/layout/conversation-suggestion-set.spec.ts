@@ -1,5 +1,5 @@
 import { getShellConversationEntry } from './shell-conversation-entry'
-import { openTodayListOptions } from './hydration-guard'
+import { showTodayRows } from './today-rows'
 import { setLayoutFixtureSession } from './profile-session'
 import { expect } from '@playwright/test'
 import { API } from '@orbit/shared/api'
@@ -34,9 +34,7 @@ for (const width of [412, 1280]) {
 
         test('keeps the empty introduction chip-free and lets the composer own the suggestion set', async ({ page }) => {
           await page.goto('/')
-          await openTodayListOptions(page, words.habits.listOptions)
-          await page.getByRole('menu', { name: words.habits.listOptions, exact: true })
-            .getByRole('menuitem', { name: words.habits.refresh, exact: true }).click()
+          await showTodayRows(page)
           await expect(page.locator(`[data-habit-title="${habitTitle}"]`)).toBeVisible()
           await getShellConversationEntry(page, width, words).click()
           const conversation = page.locator('[data-shell-conversation="overlay"]')
@@ -52,8 +50,8 @@ for (const width of [412, 1280]) {
             await expect(empty.getByRole('button')).toHaveCount(0)
           } else {
             await expect(empty.getByText(words.chat.empty.title, { exact: true })).toBeVisible()
-            await expect(empty.getByRole('button')).toHaveText([words.chat.templates.browse])
-            await expect(empty.locator('[data-asset="orbit-mascot"]')).toBeVisible()
+            await expect(empty.getByRole('button')).toHaveCount(0)
+            await expect(conversation.getByRole('button', { name: words.chat.templates.browse, exact: true })).toBeVisible()
             await expect(empty.getByText(words.aiDisclosure.notMedicalAdvice, { exact: true })).toBeVisible()
             await expect(strip).toHaveCount(1)
             await expect(strip.getByRole('button').first()).toBeVisible()

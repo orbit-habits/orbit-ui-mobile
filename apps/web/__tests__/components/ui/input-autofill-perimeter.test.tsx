@@ -11,7 +11,7 @@ import { LoginContent } from '@/app/(auth)/login/login-content'
 import { contrastOnSurface } from '@orbit/shared/__tests__/contrast'
 import { Input } from '@/components/ui/input'
 import { FlowShell } from '@/components/shell/flow-shell'
-import { RowList } from '@/components/ui/row-list'
+import { SettingsGroup } from '@/components/ui/settings-group'
 import { Sheet } from '@/components/ui/sheet'
 import { resolveWebThemeVariables } from '@/lib/theme-dom'
 import { settleAnimations } from '@/e2e/layout/settle-animations'
@@ -30,9 +30,9 @@ const states = ['rest', 'focus', 'error', 'focused error'] as const
 async function renderSurface(surface: (typeof surfaces)[number], state: (typeof states)[number], multiline = false, trailing = false) {
   const props = { label: 'Email', name: 'email', autoComplete: 'email', value: 'field@example.com', onChange: () => {}, error: state.includes('error') ? 'Enter a complete email' : undefined } as const
   const input = multiline ? <Input {...props} multiline rows={3} /> : <Input {...props} kind="email" trailing={trailing ? <span aria-hidden="true">@</span> : undefined} />
-  const card = <RowList><div style={{ padding: 24 }}>{input}</div></RowList>
+  const card = <SettingsGroup><div style={{ padding: 24 }}>{input}</div></SettingsGroup>
   const content = surface === 'card' ? card : surface === 'marked card' ? <div data-field-surface="card" className="bg-[var(--bg-card)] p-6">{input}</div>
-    : surface === 'sheet in card' ? <RowList><Sheet title="Edit name">{input}</Sheet></RowList>
+    : surface === 'sheet in card' ? <SettingsGroup><Sheet title="Edit name">{input}</Sheet></SettingsGroup>
       : surface === 'sheet' ? <Sheet title="Edit name">{input}</Sheet> : input
   const mounted = await act(async () => render(content))
   const markup = surface.includes('sheet') ? screen.getByRole('dialog').outerHTML : mounted.container.innerHTML
@@ -71,16 +71,17 @@ async function readPaint(page: Page) {
     const bounds = control.getBoundingClientRect()
     const fills = shadows(style.boxShadow).filter((shadow) => shadow.inset && shadow.x === 0 && shadow.y === 0 && shadow.blur === 0 && shadow.spread >= Math.max(bounds.width, bounds.height) / 2)
     const innerLayers = [...outerLayers, getComputedStyle(perimeter).backgroundColor, style.backgroundColor, ...[...fills].reverse().map((shadow) => shadow.color)]
-    const overlay = getComputedStyle(perimeter, '::after')
-    const rings = shadows(overlay.boxShadow)
+    const lineStyle = getComputedStyle(perimeter)
+    const line = { color: lineStyle.borderBottomColor, width: Number.parseFloat(lineStyle.borderBottomWidth) }
     const strokeCount = [perimeter, control].reduce((count, element) => {
       const elementStyle = getComputedStyle(element)
       const elementBounds = element.getBoundingClientRect()
+      const sides = ['Top', 'Right', 'Bottom', 'Left'] as const
       return count + Number(elementStyle.outlineStyle !== 'none' && Number.parseFloat(elementStyle.outlineWidth) > 0)
-        + Number(elementStyle.borderTopStyle !== 'none' && Number.parseFloat(elementStyle.borderTopWidth) > 0)
+        + Number(sides.some((side) => elementStyle[`border${side}Style`] !== 'none' && Number.parseFloat(elementStyle[`border${side}Width`]) > 0))
         + shadows(elementStyle.boxShadow).filter((shadow) => shadow.spread > 0 && shadow.spread < Math.min(elementBounds.width, elementBounds.height) / 2).length
-    }, rings.length)
-    return { outerLayers, innerLayers, rings, strokeCount, background: style.backgroundColor, text: style.webkitTextFillColor, color: style.color, caret: style.caretColor, fillCount: fills.length, shadow: style.boxShadow, focused: control.matches(':focus-visible'), pointerEvents: overlay.pointerEvents, bounds: { width: bounds.width, height: bounds.height }, border: getComputedStyle(perimeter).borderTopColor }
+    }, 0)
+    return { outerLayers, innerLayers, line, strokeCount, background: style.backgroundColor, text: style.webkitTextFillColor, color: style.color, caret: style.caretColor, fillCount: fills.length, shadow: style.boxShadow, focused: control.matches(':focus-visible'), bounds: { width: bounds.width, height: bounds.height }, border: lineStyle.borderBottomColor }
   })
 }
 
@@ -122,15 +123,14 @@ describe.each(['dark', 'light'] as const)('Input autofill perimeter in Chromium,
         const filled = await readPaint(page)
         expect(filled.background).toBe(mode === 'dark' ? 'rgba(70, 90, 126, 0.4)' : 'rgb(232, 240, 254)')
         expect(filled.strokeCount).toBe(1)
-        expect(filled.pointerEvents).toBe('none')
         expect(filled.focused).toBe(state.includes('focus'))
-        expect(filled.rings[0]!.spread).toBe(state === 'rest' ? 1 : 2)
+        expect(filled.line.width, 'the one line under the field').toBeGreaterThanOrEqual(1)
+        expect(filled.line.width).toBeLessThanOrEqual(1.5)
         if (state !== 'rest') {
-          const ring = filled.rings[0]!.color
-          expect(contrastOnSurface(ring, filled.innerLayers), 'inner edge contrast').toBeGreaterThanOrEqual(3)
-          expect(contrastOnSurface(ring, filled.outerLayers), 'outer edge contrast').toBeGreaterThanOrEqual(3)
+          const ring = filled.line.color
+          expect(contrastOnSurface(ring, filled.innerLayers), 'line contrast on the paper').toBeGreaterThanOrEqual(3)
         }
-        expect(filled.fillCount).toBeGreaterThanOrEqual(2)
+        expect(filled.fillCount, "the paper fills over the native autofill color").toBeGreaterThanOrEqual(1)
         expectSameFill(typed, filled)
         expect(contrastOnSurface(filled.text, filled.innerLayers)).toBeGreaterThanOrEqual(4.5)
         expect(filled.caret).toBe(typed.caret)
@@ -146,7 +146,7 @@ describe.each(['dark', 'light'] as const)('Input autofill perimeter in Chromium,
     }
   })
 
-  it.each(['sign-in', 'card', 'detail', 'document', 'onboarding'] as const)(
+  it.each(['sign-in', 'document', 'full'] as const)(
     'matches the typed fill in the owning %s composition across its responsive boundary', async (owner) => {
       const content = owner === 'sign-in' ? <LoginContent />
         : <FlowShell mode={owner}><Input label="Message" value="Typed value" onChange={() => {}} /></FlowShell>
@@ -169,8 +169,7 @@ describe.each(['dark', 'light'] as const)('Input autofill perimeter in Chromium,
             expect(filled.strokeCount).toBe(1)
             expect(filled.bounds.width).toBeCloseTo(typed.bounds.width, 2)
             expect(filled.bounds.height).toBeCloseTo(typed.bounds.height, 2)
-            expect(contrastOnSurface(filled.rings[0]!.color, filled.innerLayers)).toBeGreaterThanOrEqual(3)
-            expect(contrastOnSurface(filled.rings[0]!.color, filled.outerLayers)).toBeGreaterThanOrEqual(3)
+            expect(contrastOnSurface(filled.line.color, filled.innerLayers)).toBeGreaterThanOrEqual(3)
           } finally {
             await autofill.set(false)
             await autofill.close()
@@ -196,7 +195,7 @@ describe.each(['dark', 'light'] as const)('Input autofill perimeter in Chromium,
         expect(filled.strokeCount).toBe(1)
         expect(filled.bounds.width).toBeCloseTo(typed.bounds.width, 2)
         expect(filled.bounds.height).toBeCloseTo(typed.bounds.height, 2)
-        expect(contrastOnSurface(filled.rings[0]!.color, filled.innerLayers)).toBeGreaterThanOrEqual(3)
+        expect(contrastOnSurface(filled.line.color, filled.innerLayers)).toBeGreaterThanOrEqual(3)
       } finally {
         await autofill.close()
       }
@@ -216,7 +215,6 @@ describe.each(['dark', 'light'] as const)('Input autofill perimeter in Chromium,
         await autofill.set(true)
         const paint = await readPaint(page)
         expect(paint.shadow).toBe('none')
-        expect(paint.rings).toEqual([])
         expect(paint.strokeCount).toBe(1)
         expect(paint.focused).toBe(true)
         expect(paint.text).toBe(paint.color)

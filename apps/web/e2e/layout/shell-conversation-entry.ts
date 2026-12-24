@@ -1,18 +1,17 @@
 import { expect, type Page } from '@playwright/test'
 
-const COMPACT_FAB_COLUMN = '[data-shell-fab-content]'
+const PAGE_CONTENT = '[data-shell-page-content]'
 
 const PENDING_REGION = '[role="progressbar"], [aria-busy="true"]'
 
-/** The column draws on the first frame. The create button leaves it once an empty Today settles, so wait for every pending region first. */
+/** The page content draws on the first frame, and the entry to the conversation (Orbit) only exists after the skeleton, so wait for every pending region. */
 export async function waitForSettledAstraStack(page: Page) {
-  await expect(page.locator(COMPACT_FAB_COLUMN)).toBeVisible()
+  await expect(page.locator(PAGE_CONTENT).first()).toBeVisible()
   await expect(page.locator(PENDING_REGION)).toHaveCount(0)
 }
 
-export function getShellConversationEntry(page: Page, width: number, messages: {
+export function getShellConversationEntry(page: Page, _width: number, messages: {
   shell: { astraButton: { open: string } }
 }) {
-  return page.locator(width >= 1024 ? '[data-shell-sidebar]' : COMPACT_FAB_COLUMN)
-    .getByRole('button', { name: messages.shell.astraButton.open, exact: true })
+  return page.getByRole('button', { name: messages.shell.astraButton.open, exact: true }).filter({ visible: true }).first()
 }

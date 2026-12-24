@@ -20,7 +20,7 @@ vi.mock('next/headers', () => ({ headers: async () => new Headers(), cookies: as
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }), useSearchParams: () => new URLSearchParams(), usePathname: () => '/', unstable_isUnrecognizedActionError: () => false }))
 vi.mock('next-intl', () => ({ useLocale: () => 'en', useTranslations: () => (key: string, params?: Record<string, unknown>) => (params && Object.keys(params).length > 0 ? `${key}(${JSON.stringify(params)})` : key) }))
 
-export interface RecordedRequest { method: string; path: string; body: unknown }
+export interface RecordedRequest { method: string; path: string; body: unknown; search?: string }
 export const requests: RecordedRequest[] = [], unexpectedRequests: string[] = []
 export let server: ReturnType<typeof initialServer>
 export const apiCalls = (method: string, path: string) => requests.filter((req) => req.method === method && req.path === path)
@@ -79,7 +79,7 @@ export function startHabitListApi(now = '2026-09-12T09:00:00.000Z', accountId = 
   vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => {
     vi.setSystemTime(Date.now() + 1)
     const url = new URL(typeof input === 'string' || input instanceof URL ? String(input) : input.url, 'http://localhost')
-    const req: RecordedRequest = { method: (init?.method ?? (input instanceof Request ? input.method : 'GET')).toUpperCase(), path: url.pathname, body: typeof init?.body === 'string' ? JSON.parse(init.body) : undefined }
+    const req: RecordedRequest = { method: (init?.method ?? (input instanceof Request ? input.method : 'GET')).toUpperCase(), path: url.pathname, search: url.search, body: typeof init?.body === 'string' ? JSON.parse(init.body) : undefined }
     requests.push(req)
     const response = respond(req, url)
     if (response) return Promise.resolve(response)
@@ -132,17 +132,24 @@ export async function clickRowMenuAction(id: string, label: string): Promise<voi
   await waitForLazyContent()
   await act(async () => { fireEvent.click(await screen.findByRole('menuitem', { name: label })) })
 }
-export const findPromptDialog = async (title: string) => { await waitForLazyContent(); return screen.findByRole('dialog', { name: title }) }
-export const confirmSheet = async (title: string, confirmLabel: string) => { const dialog = await findPromptDialog(title); await act(async () => { fireEvent.click(within(dialog).getByRole('button', { name: confirmLabel })) }) }
+const promptName = (title: string) => (title.endsWith('ParentTitle') ? new RegExp(`^(${title.replace(/\./g, '\\.')}|${title.replace(/Title$/, 'Message').replace(/\./g, '\\.')}\\()`) : title)
+export const queryPromptDialog = (title: string) => screen.queryByRole('dialog', { name: promptName(title) })
+export const findPromptDialog = async (title: string) => { await waitForLazyContent(); return screen.findByRole('dialog', { name: promptName(title) }) }
+export const confirmSheet = async (title: string, confirmLabel: string) => {
+  const dialog = await findPromptDialog(title)
+  const single = title.endsWith('ParentTitle') && !dialog.querySelector('[role="checkbox"]')
+  const label = single && confirmLabel === 'chat.pendingOp.action.applyChanges' ? title.replace(/Title$/, 'Confirm') : confirmLabel
+  await act(async () => { fireEvent.click(within(dialog).getByRole('button', { name: label })) })
+}
 export async function renderHabitList(props: Partial<HabitListProps> = {}, options: { client?: QueryClient; extra?: React.ReactNode } = {}) {
   const client = options.client ?? createQueryClient()
   const ref = createRef<HabitListHandle>()
   const today = formatAPIDate(new Date())
   const filters = props.filters ?? { dateFrom: today, dateTo: today, includeOverdue: true }
-  const tree = (nextProps: Partial<HabitListProps>, extra = options.extra) => React.createElement(QueryClientProvider, { client }, React.createElement(TodayProvider, null, React.createElement(HabitList, { ref, filters, ...nextProps }), React.createElement(AppToastHost), extra))
+  const tree = (nextProps: Partial<HabitListProps>, extra = options.extra) => React.createElement(QueryClientProvider, { client }, React.createElement(TodayProvider, null, React.createElement(HabitList, { ref, filters, view: 'all', ...nextProps }), React.createElement(AppToastHost), extra))
   const view = render(tree(props))
   mounted.push({ view, client })
-  await waitFor(() => expect(view.container.querySelector('[data-habit-list]')).not.toBeNull())
+  await waitFor(() => expect(view.container.querySelector('[data-habit-list], [data-scene="dial"]')).not.toBeNull())
   await settle(client)
   return { ...view, client, ref, rerenderList: (nextProps: Partial<HabitListProps> = props, extra = options.extra) => view.rerender(tree(nextProps, extra)) }
 }

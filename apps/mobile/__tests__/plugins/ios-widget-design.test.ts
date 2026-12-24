@@ -21,7 +21,7 @@ describe('iOS widget in the Orbit design', () => {
 
   afterAll(() => target?.cleanup())
 
-  it('draws no SF Symbol and sets no system text style in the header, rows and badges', () => {
+  it('draws no SF Symbol and sets no system text style in the front, rows, badges and footer', () => {
     expect(swift).not.toContain('systemName')
     expect(swift).not.toMatch(/\.font\(\s*\.(largeTitle|title|title2|title3|headline|subheadline|body|callout|footnote|caption|caption2)\b/)
     expect(swift).not.toMatch(/\.font\(\.system/)
@@ -34,10 +34,13 @@ describe('iOS widget in the Orbit design', () => {
     expect(swift).toContain('.dynamicTypeSize(...DynamicTypeSize.xLarge)')
   })
 
-  it('keeps the Android geometry: 48 header, 48 rows, 24 remainder, 12 inset, 32 child inset, 20 mark', () => {
-    expect(swift).toContain(`private let headerHeight: CGFloat = ${dimension('widget_row_height')}`)
+  it('keeps the Android geometry: 72 front, 50 rows, 12 inset, 32 child inset, 20 mark, and a 44 point footer for the refresh', () => {
+    expect(swift).toContain(`private let frontHeight: CGFloat = ${dimension('widget_front_height')}`)
     expect(swift).toContain(`private let rowHeight: CGFloat = ${dimension('widget_row_height')}`)
-    expect(swift).toContain(`private let remainderHeight: CGFloat = ${dimension('widget_remainder_height')}`)
+    expect(swift).toContain(`private let orbitWidth: CGFloat = ${dimension('widget_orbit_width')}`)
+    expect(swift).toContain(`private let orbitHeight: CGFloat = ${dimension('widget_orbit_height')}`)
+    expect(swift).toContain(`private let checkSize: CGFloat = ${dimension('widget_front_check_size')}`)
+    expect(swift).toContain('private let footerHeight: CGFloat = 44')
     expect(swift).toContain(`.padding(.horizontal, ${dimension('widget_row_inset_inline')})`)
     expect(swift).toContain(`row.depth == 0 ? ${dimension('widget_row_inset_inline')} : ${dimension('widget_child_inset')}`)
     expect(swift).toContain(`.frame(width: ${dimension('widget_status_size')}, height: ${dimension('widget_status_size')})`)
@@ -63,7 +66,7 @@ describe('iOS widget in the Orbit design', () => {
 
   it('names every state for VoiceOver and covers signed out, empty, loading and the remainder line', () => {
     expect(swift).toContain('.accessibilityLabel(text(row.statusKey))')
-    expect(swift).toContain('message(text("signIn"))')
+    expect(swift).toContain('frontRow(title: text("signIn")')
     expect(swift).toContain('message(text(payload.emptyKey))')
     expect(swift).toContain('loadingSkeleton')
     expect(swift).toContain('text("more")')

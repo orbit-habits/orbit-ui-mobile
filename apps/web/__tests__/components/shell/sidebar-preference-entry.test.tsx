@@ -45,7 +45,7 @@ describe('cold shell entry with a saved sidebar preference', () => {
     route.pathname = pathname
     const view = render(<DestinationShell onCreate={vi.fn()}><h1>Entry</h1></DestinationShell>)
     expect(useShellStore.getState().lastDestination).toBe('progresso')
-    if (pathname === '/wrapped') expect(view.container.querySelector('[data-shell-sidebar]')).toBeNull()
+    expect(view.container.querySelector('[data-shell-sidebar]')).toHaveAttribute('data-collapsed', 'true')
 
     route.pathname = '/'
     view.rerender(<DestinationShell onCreate={vi.fn()}><h1>Today</h1></DestinationShell>)

@@ -1,5 +1,4 @@
 import { Profiler, type ReactElement } from 'react'
-import { StyleSheet, type StyleProp, type ViewStyle } from 'react-native'
 import { AccessibilityInfo as TestAccessibilityInfo } from '@/test-mocks/react-native'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -7,23 +6,15 @@ import type { TFunction } from 'i18next'
 import { describe, expect, it, vi } from 'vitest'
 import { profileKeys } from '@orbit/shared/query'
 import { createMockCalendarSyncEvent, createMockProfile } from '@orbit/shared/__tests__/factories'
-import { controlStyle } from '@/__tests__/support/press-feedback'
-import { createStyles } from '@/components/calendar-sync/calendar-import-styles'
+import { expectMotionPress } from '@/__tests__/support/press-feedback'
 import { CalendarSyncEventRow } from '@/components/calendar-sync/calendar-sync-event-row'
-import { createTokensV2, tintFromPrimary } from '@/lib/theme'
 
-const tokens = createTokensV2('orange', 'dark')
 const translate = ((key: string) => key) as TFunction
 
 function withProviders(element: ReactElement) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   client.setQueryData(profileKeys.detail(), createMockProfile())
   return <QueryClientProvider client={client}>{element}</QueryClientProvider>
-}
-
-function viewStyle(tree: ReactTestRenderer, testID: string) {
-  const view = tree.root.findAll((node) => String(node.type) === 'View' && node.props.testID === testID)[0]!
-  return StyleSheet.flatten(view.props.style as StyleProp<ViewStyle>)
 }
 
 describe('calendar sync event row press timing', () => {
@@ -40,8 +31,6 @@ describe('calendar sync event row press timing', () => {
             isReviewMode
             suggestionId="suggestion-1"
             dismissPending={false}
-            styles={createStyles()}
-            tokens={tokens}
             t={translate}
             onToggle={vi.fn()}
             onDismiss={vi.fn()}
@@ -53,28 +42,18 @@ describe('calendar sync event row press timing', () => {
     const hosts = tree.root.findAll((node) => String(node.type) === 'Pressable')
     expect(hosts).toHaveLength(3)
     const [body, dismiss, disclosure] = hosts
-    expect(viewStyle(tree, 'calendar-event-feedback').backgroundColor).toBe('transparent')
-    expect(viewStyle(tree, 'calendar-event-fill').backgroundColor).toBe(tintFromPrimary(tokens, 0.06))
 
-    await act(() => (body!.props.onPressIn as () => void)())
-    expect(viewStyle(tree, 'calendar-event-feedback').backgroundColor).toBe(tokens.bgHover)
-    expect(viewStyle(tree, 'calendar-event-fill').backgroundColor).toBe('transparent')
-    await act(() => (body!.props.onPressOut as () => void)())
-    expect(viewStyle(tree, 'calendar-event-feedback').backgroundColor).toBe('transparent')
-    expect(viewStyle(tree, 'calendar-event-fill').backgroundColor).toBe(tintFromPrimary(tokens, 0.06))
-
-    for (const control of [dismiss!, disclosure!]) {
+    for (const control of [body!, dismiss!, disclosure!]) {
       await act(() => (control.props.onPressIn as () => void)())
-      expect(viewStyle(tree, 'calendar-event-feedback').backgroundColor).toBe('transparent')
-      expect(controlStyle(control as never)).toMatchObject({ backgroundColor: tokens.bgHover, transform: [{ scale: 0.96 }] })
       await act(() => (control.props.onPressOut as () => void)())
-      expect(controlStyle(control as never)).toMatchObject({ backgroundColor: 'transparent', transform: [{ scale: 1 }] })
     }
+    expectMotionPress(dismiss as never, false, 0.95)
+    expectMotionPress(disclosure as never, false, 0.95)
 
     expect(renders - before).toBe(0)
   })
 
-  it('keeps press fills instant without scaling nested controls under reduced motion', async () => {
+  it('keeps the nested controls at full size under reduced motion', async () => {
     const listeners = new Set<(enabled: boolean) => void>()
     const spy = vi.spyOn(TestAccessibilityInfo, 'addEventListener').mockImplementation((_event, listener) => {
       listeners.add(listener)
@@ -91,8 +70,6 @@ describe('calendar sync event row press timing', () => {
             isReviewMode
             suggestionId="suggestion-1"
             dismissPending={false}
-            styles={createStyles()}
-            tokens={tokens}
             t={translate}
             onToggle={vi.fn()}
             onDismiss={vi.fn()}
@@ -102,7 +79,7 @@ describe('calendar sync event row press timing', () => {
       await act(() => { for (const listener of listeners) listener(true) })
       const [, dismiss] = tree.root.findAll((node) => String(node.type) === 'Pressable')
       await act(() => (dismiss!.props.onPressIn as () => void)())
-      expect(controlStyle(dismiss as never)).toMatchObject({ backgroundColor: tokens.bgHover, transform: [{ scale: 1 }] })
+      expectMotionPress(dismiss as never, true, 0.95)
       await act(() => (dismiss!.props.onPressOut as () => void)())
       await act(() => { for (const listener of listeners) listener(false) })
     } finally {
@@ -131,8 +108,6 @@ describe('calendar sync event row press timing', () => {
             isReviewMode
             suggestionId="suggestion-1"
             dismissPending
-            styles={createStyles()}
-            tokens={tokens}
             t={translate}
             onToggle={vi.fn()}
             onDismiss={vi.fn()}
@@ -143,12 +118,10 @@ describe('calendar sync event row press timing', () => {
     const before = renders
     const [body, dismiss] = tree.root.findAll((node) => String(node.type) === 'Pressable')
     await act(() => (body!.props.onPressIn as () => void)())
-    expect(viewStyle(tree, 'calendar-event-feedback').backgroundColor).toBe('transparent')
-    expect(viewStyle(tree, 'calendar-event-fill').backgroundColor).toBe(tokens.bgElev)
     await act(() => (body!.props.onPressOut as () => void)())
-
+    expect(body!.props.disabled).toBe(true)
+    expect(dismiss!.props.disabled).toBe(true)
     await act(() => (dismiss!.props.onPressIn as () => void)())
-    expect(controlStyle(dismiss as never)).toMatchObject({ backgroundColor: 'transparent', opacity: 0.6, transform: [{ scale: 1 }] })
     await act(() => (dismiss!.props.onPressOut as () => void)())
 
     expect(renders - before).toBe(0)

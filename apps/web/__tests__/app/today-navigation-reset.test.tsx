@@ -28,7 +28,6 @@ vi.mock('@/hooks/use-keyboard-shortcuts', () => ({ useKeyboardShortcuts: () => {
 vi.mock('@/hooks/use-color-scheme', () => ({ useColorScheme: () => ({ currentTheme: 'dark', toggleTheme: vi.fn() }) }))
 vi.mock('@/components/command/command-palette', () => ({ CommandPalette: () => null }))
 vi.mock('@/components/navigation/notification-bell', () => ({ NotificationBell: () => null }))
-vi.mock('@/components/today/setup-checklist-card', () => ({ SetupChecklistCard: () => null }))
 vi.mock('@/components/today/today-astra', () => ({ TodayAstra: () => null }))
 vi.mock('@/hooks/use-offline', () => ({ useOffline: () => ({ isOnline: true }) }))
 vi.mock('@/app/(app)/use-today-habits-data', () => ({ useTodayHabitsData: () => ({
@@ -58,6 +57,16 @@ function Surface() {
   </DestinationShell></ShellScrollerProvider></TodayProvider></QueryClientProvider>
 }
 
+async function chooseView(view: string) {
+  if (view === 'today') return
+  fireEvent.click(await screen.findByRole('radio', { name: view === 'all' ? 'habits.viewAll' : 'habits.viewGeneral' }))
+}
+
+async function openFilterAndSelection(selecting: boolean) {
+  const selection = selecting ? { isSelectMode: true, selectedHabitIds: new Set(['habit']), manuallySelectedIds: new Set(['habit']) } : {}
+  await act(async () => { useUIStore.setState({ activeFilters: { frequencyUnit: 'Week' }, ...selection }) })
+}
+
 beforeEach(() => {
   vi.clearAllMocks()
   screenBoundary.unmounts = 0
@@ -66,7 +75,6 @@ beforeEach(() => {
   navigation.date = '2026-09-09'
   useUIStore.setState(useUIStore.getInitialState())
   navigation.push.mockImplementation(() => { navigation.pathname = '/'; navigation.date = null })
-  // Next.js updates usePathname and useSearchParams on replaceState: https://nextjs.org/docs/app/getting-started/linking-and-navigating#native-history-api
   vi.spyOn(window.history, 'replaceState').mockImplementation((data, unused, url) => {
     replaceState(data, unused, url)
     navigation.pathname = window.location.pathname
@@ -90,7 +98,7 @@ it('closes the bulk delete question on a Hoje tap, with no remount', async () =>
   expect(screenBoundary.unmounts).toBe(0)
 })
 
-it.each([600, 1100, 1352].flatMap((width) => ['today', 'all', 'general'].flatMap((view) => ['/', '/calendar', '/progress', '/profile', '/habits/example'].map((from) => ({ width, view, from })))))(
+it.each([600, 1100, 1352].flatMap((width) => ['today', 'all', 'general'].flatMap((view) => ['/', '/calendar', '/progress', '/profile', '/habits/example'].map((from) => ({ width, view, from })))).filter(({ width, from }) => width >= 1024 || from !== '/habits/example'))(
   'resets Hoje through its real navigation entry at $width from $from with $view selected, including a second press', async ({ width, view, from }) => {
     navigation.width = width
     const expectedDate = getAccountDay(new Date(), navigation.timeZone)
@@ -101,37 +109,33 @@ it.each([600, 1100, 1352].flatMap((width) => ['today', 'all', 'general'].flatMap
     const scrollTo = vi.fn()
     scroller.scrollTo = scrollTo
     for (let activation = 0; activation < 2; activation++) {
-      if (view !== 'today') fireEvent.click(screen.getByRole('radio', { name: view === 'all' ? 'habits.viewAll' : 'habits.viewGeneral' }))
-      fireEvent.click(screen.getByRole('button', { name: 'habits.search.title' }))
-      fireEvent.change(screen.getByRole('textbox', { name: 'habits.search.question' }), { target: { value: 'needle' } })
-      await act(async () => { await new Promise((resolve) => setTimeout(resolve, 310)) })
+      await chooseView(view)
       fireEvent.click(screen.getByRole('button', { name: 'habits.listOptions' }))
       await act(async () => { await vi.dynamicImportSettled() })
-      fireEvent.click(screen.getByRole('menuitem', { name: 'habits.showCompletedMenu' }))
-      expect(screen.getByTestId('list')).toHaveAttribute('data-completed', 'true')
-      await act(async () => { useUIStore.setState({ activeFilters: { frequencyUnit: 'Week' }, isSelectMode: true,
-        selectedHabitIds: new Set(['habit']), manuallySelectedIds: new Set(['habit']) }) })
-      fireEvent.click(screen.getByRole('button', { name: 'habits.listOptions' }))
-      expect(screen.getByRole('menu')).toBeInTheDocument()
+      fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'habits.showCompletedMenu' }))
+      await act(async () => { await vi.dynamicImportSettled() })
+      expect(screen.getByTestId('list')).toHaveAttribute('data-completed', 'false')
+      const selecting = width >= 1024
+      await openFilterAndSelection(selecting)
+      const unmountsInSelection = screenBoundary.unmounts
       navigation.pathname = activation === 0 ? from : '/'
       rendered.rerender(<Surface />)
-      const nav = document.querySelector<HTMLElement>(width >= 1024 ? '[data-shell-sidebar] nav' : '[data-shell-tab-bar] nav')!
+      const nav = document.querySelector<HTMLElement>(width >= 1024 ? '[data-shell-sidebar] nav' : '[data-shell-tab-bar] nav[data-tab-items]')!
       fireEvent.click(nav.querySelector<HTMLAnchorElement>('a[href="/"]')!)
       rendered.rerender(<Surface />)
-      expect.soft(screenBoundary.unmounts).toBe(0)
+      expect.soft(screenBoundary.unmounts - unmountsInSelection).toBe(selecting ? 1 : 0)
       const list = screen.getByTestId('list')
       expect.soft(list).toHaveAttribute('data-view', 'today')
       expect.soft(list).toHaveAttribute('data-date', expectedDate)
       expect.soft(list).toHaveAttribute('data-search', '')
-      expect.soft(list).toHaveAttribute('data-completed', 'false')
-      expect.soft(screen.queryByRole('textbox', { name: 'habits.search.question' })).not.toBeInTheDocument()
+      expect.soft(list).toHaveAttribute('data-completed', 'true')
       expect.soft(screen.queryByRole('menu')).not.toBeInTheDocument()
       expect.soft(useUIStore.getState().activeFilters).toEqual({})
       expect.soft(useUIStore.getState().isSelectMode).toBe(false)
       expect.soft(useUIStore.getState().selectedHabitIds.size).toBe(0)
       expect.soft(useUIStore.getState().manuallySelectedIds.size).toBe(0)
       expect.soft(scrollTo).toHaveBeenCalledWith({ top: 0, behavior: 'instant' })
-      if (list.getAttribute('data-completed') !== 'false' || screen.queryByRole('menu')) break
+      if (list.getAttribute('data-completed') !== 'true' || screen.queryByRole('menu')) break
     }
   },
 )

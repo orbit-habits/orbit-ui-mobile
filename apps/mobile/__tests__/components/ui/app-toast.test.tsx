@@ -6,12 +6,13 @@ import { AppToast, Toast } from '@/components/ui/app-toast'
 import type { ToastProps } from '@orbit/shared/contracts/feedback'
 import { useAppToastStore } from '@/stores/app-toast-store'
 import { useUIStore } from '@/stores/ui-store'
-import { createTokensV2 } from '@/lib/theme'
+import { createTokensV2, kitType } from '@/lib/theme'
 import { contrastOnSurface, withAlpha } from '@orbit/shared/__tests__/contrast'
 import { pressableStyle } from '@/__tests__/support/press-feedback'
 import { applyBorderWidths } from '@/__tests__/support/yoga-borders'
 import { measureProfileRow } from '@/__tests__/support/profile-row-geometry'
-import { expectInsetHairlineRing } from '@/__tests__/support/inset-hairline-ring'
+import { SIZES } from '@/components/kit/sizes'
+import { SPACING } from '@orbit/shared/theme'
 
 const safeArea = vi.hoisted(() => ({ top: 0, bottom: 0, left: 0, right: 0 }))
 vi.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => safeArea }))
@@ -95,14 +96,14 @@ describe('mobile Toast', () => {
     const surface = tree.root.findByProps({ testID: `toast-${props.kind}` })
     const style = StyleSheet.flatten(surface.props.style)
     expect(style).toMatchObject({
-      width: '100%', padding: 16, borderRadius: 20, gap: 12,
+      alignSelf: 'center', maxWidth: '100%', minHeight: SIZES.toast.height, borderRadius: SIZES.toast.height / 2, gap: 12, paddingLeft: SIZES.toast.side,
     })
     for (const width of [288, 380, 704]) {
       const column = Yoga.Node.create()
       const toast = Yoga.Node.create()
       column.setWidth(width)
-      toast.setWidth(style.width)
-      toast.setMaxWidth(style.maxWidth)
+      toast.setWidth(900)
+      toast.setMaxWidthPercent(100)
       column.insertChild(toast, 0)
       try {
         column.calculateLayout(undefined, undefined)
@@ -111,32 +112,37 @@ describe('mobile Toast', () => {
     }
     advance(0)
     const message = surface.findAllByType('Text').find((node: { props: { children: unknown } }) => node.props.children === 'Feedback')
-    expect(StyleSheet.flatten(message.props.style)).toMatchObject({ fontSize: 14, lineHeight: 20, fontFamily: 'Geist_500Medium' })
+    expect(StyleSheet.flatten(message.props.style)).toMatchObject({ fontSize: kitType.value.fontSize, lineHeight: kitType.value.lineHeight, fontFamily: 'Geist_500Medium' })
     const close = tree.root.findAll((node: { type: unknown; props: Record<string, unknown> }) =>
       node.type === 'Pressable' && node.props.accessibilityLabel === 'common.close')[0]
     expect(close).toBeDefined()
     expect(close.props.accessibilityRole).toBe('button')
     const target = pressableStyle(close, false)
-    expect(target.minHeight + close.props.hitSlop * 2).toBe(48)
-    expect(target.width + close.props.hitSlop * 2).toBe(48)
+    expect(Math.max(target.minHeight ?? 0, target.height ?? 0) + (close.props.hitSlop ?? 0) * 2).toBeGreaterThanOrEqual(44)
+    expect(Math.max(target.minWidth ?? 0, target.width ?? 0) + (close.props.hitSlop ?? 0) * 2).toBeGreaterThanOrEqual(44)
     TestRenderer.act(() => close.props.onPress())
     expect(tree.root.findAllByProps({ testID: `toast-${props.kind}` })).toHaveLength(0)
     TestRenderer.act(() => tree.unmount())
   })
 
-  it.each(variants.flatMap((props) => (['dark', 'light'] as const).map((mode) => ({ ...props, mode }))))('draws the inset hairline of a lifted surface around the $kind toast in $mode, so the copy starts at the 16 dp padding of its web twin', ({ mode, ...props }) => {
-    theme.mode = mode
+  it.each(variants.flatMap((props) => (['dark', 'light'] as const).map((mode) => ({ ...props, mode }))))('draws the $kind toast in $mode as a pill of the paper token that its scope gives, with no line and no shadow, and the close control at the right edge', (props) => {
+    theme.mode = props.mode
     const tree = render(<Toast {...props} />)
     advance(0)
     const surface = tree.root.findByProps({ testID: `toast-${props.kind}` })
-    expectInsetHairlineRing(surface.props.style, createTokensV2('purple', mode).hairline)
-    expect(StyleSheet.flatten(surface.props.style)).toMatchObject({ shadowOpacity: 0.28, shadowRadius: 16 })
+    const style = StyleSheet.flatten(surface.props.style)
+    expect(style.borderWidth).toBeUndefined()
+    expect(style.outlineWidth).toBeUndefined()
+    expect(style.shadowOpacity).toBeUndefined()
+    expect(style.backgroundColor).toBe(createTokensV2('purple', props.mode).bg)
     const measured = measureProfileRow(tree.toJSON(), 360, 1)
+    const pill = measured.boxes.find((box) => box.testID === `toast-${props.kind}`)!
     const close = measured.controls.find((control) => control.accessibilityLabel === 'common.close')!
-    expect(close.right, 'the close control ends at the 16 dp padding').toBe(360 - 16)
+    expect(close.height).toBeGreaterThanOrEqual(44)
+    expect(close.right, 'the close control ends at the 4 dp end padding of the pill').toBe(pill.right - SPACING.s4)
     if (props.kind === 'neutral') {
       const copy = measured.texts.find((text) => text.label === 'Feedback')!
-      expect(copy.left, 'the copy starts at the 16 dp padding').toBe(16)
+      expect(copy.left, 'the copy starts at the side padding of the pill').toBe(SIZES.toast.side)
     }
     TestRenderer.act(() => tree.unmount())
   })
@@ -188,7 +194,7 @@ describe('mobile Toast', () => {
     expect(contrastOnSurface(focusedStyle.outlineColor, [tokens.bg])).toBeGreaterThanOrEqual(3)
   })
 
-  it('expands even a one-character action to a 48px target without reaching the copy', () => {
+  it('expands even a one-character action to a 44 target without reaching the copy', () => {
     const tree = render(
       <Toast kind="lost" message="Lost" detail="Try again" actionLabel="i" onAction={() => {}} />,
     )
@@ -198,10 +204,9 @@ describe('mobile Toast', () => {
     )
     const toastStyle = StyleSheet.flatten(tree.root.findByProps({ testID: 'toast-lost' }).props.style)
 
-    expect(actionStyle.minWidth + (action.props.hitSlop ?? 0) * 2).toBeGreaterThanOrEqual(48)
-    expect(actionStyle.minHeight + (action.props.hitSlop ?? 0) * 2).toBeGreaterThanOrEqual(48)
+    expect(actionStyle.minWidth + (action.props.hitSlop ?? 0) * 2).toBeGreaterThanOrEqual(44)
+    expect(actionStyle.minHeight + (action.props.hitSlop ?? 0) * 2).toBeGreaterThanOrEqual(44)
     expect(toastStyle.gap).toBeGreaterThanOrEqual(action.props.hitSlop ?? 0)
-    expect(toastStyle.padding).toBeGreaterThanOrEqual(action.props.hitSlop ?? 0)
   })
 
   it.each([48, 112, 200])('keeps the public route height unchanged with a %ipx toast', (toastHeight) => {

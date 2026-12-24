@@ -10,7 +10,7 @@ import { test } from './upgrade-fixtures'
 async function expectSwitchCentred(control: Locator) {
   await expect(control).toBeVisible()
   const geometry = await control.evaluate((element) => {
-    const row = element.closest('.orbit-list-row-shell') ?? element.parentElement!.parentElement!
+    const row = element.closest('[data-slot="list-row"]') ?? element.parentElement!.parentElement!
     const label = row.querySelector('[data-slot="settings-row-label"], [data-slot="list-row-title"]')!
     const labelBounds = label.getBoundingClientRect()
     const switchBounds = element.getBoundingClientRect()

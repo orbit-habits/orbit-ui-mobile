@@ -4,7 +4,7 @@ import { restoreConversationPage } from '@orbit/shared/chat/conversation-restore
 import { COMPACT_FAILED_INDEXES, makeExecutedConversationPage, makeRevisedConversationPage, PROPOSED_HABIT_TITLE, REVISED_HABIT_ID, REVISED_HABIT_TITLE, storedOperationId, type StoredExecution } from '@orbit/shared/test-support/conversation-fixtures'
 import { makeOfferedPreview, makeOfferedTaskPreview, makeOfferedChildPreview } from '@orbit/shared/test-support/astra-offer-fixtures'
 import { makeDatedTaskPreview, makeRestartPlanPreview, makeTypedHabitsPreview, makeReminderHabitPreview, makeExistingHabitPreview, makeSuggestionBatchPreview, makePlacementPreview, makeCreateWithReusedChildPreview, reusedChildIconCases, childSchedulePreviewCases, makeChildSchedulePreview, makeEveningRoutinePreview, resolveParentChoicePreview, makeParentChoicePreview, makeBulkCreateExecutionResponse, makeCreateHabitsPreview, makeMixedHabitsPreview, makeDeleteHabitsPreview, makeSameTitlePreview, makeBulkUpdateHabitsPreview, makeBulkUpdateExecutionResponse, makeCreateApiKeyPreview, makeCreateApiKeyExecutionResponse, CREATED_API_KEY_SECRET, TICKET_TASK_DESCRIPTION, TICKET_TASK_TITLE } from '@orbit/shared/test-support/pending-operation-preview-fixtures'
-import { formatLocaleDate, habitInitial } from '@orbit/shared/utils'
+import { formatLocaleDate } from '@orbit/shared/utils'
 import { IntlMessageFormat } from 'intl-messageformat'
 import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
@@ -17,7 +17,7 @@ import type { PendingOperationRevisionResponse, RefreshPendingOperation, ReviseP
 import { makeHeldHabitMessage, makePendingAgentOperation, pendingWriteSummaryCases, makePendingWriteSummaryOperation, partialScheduleSummaryCases, makePartialScheduleSummaryOperation } from '@orbit/shared/test-support/chat-fixtures'
 import { PendingOperationCard } from '@/components/chat/pending-operation-card'
 import { controlName, renderedText as collectRenderedText } from '../../support/react-test-renderer'
-import { createTokensV2, radius } from '@/lib/theme'
+import { createTokensV2 } from '@/lib/theme'
 import { sheetTestControls } from '../../support/sheet-double'
 import { focusHost, withFocusProvenance } from '../../support/focus-provenance'
 import { __resetTestHostConfig, __setFocusImpl, __setTouchMode, __focusHost, __getFocusedNativeTag } from '../../../test-mocks/react-native'
@@ -86,6 +86,10 @@ function press(tree: any, label: string) {
   return tree.root.findAll((node: any) =>
     typeof node.props?.onPress === 'function' && (controlName(node).includes(label) || renderedText(node.props.children).includes(label)),
   )[0]
+}
+
+function radioThePersonTaps(tree: any, label: string) {
+  return tree.root.findAll((node: any) => typeof node.props?.onPress === 'function' && node.props.accessibilityRole === 'radio' && node.props.accessibilityLabel === label)[0]
 }
 
 function previewDateTrigger(tree: ReactTestRenderer, label: string) {
@@ -352,7 +356,7 @@ describe('PendingOperationCard (mobile)', () => {
     const text = renderedText(body)
     const ordered = ['Tasks', 'Habit 3', 'Habit 5', 'Habits', 'Habit 2', 'Habit 4', 'Undated tasks', 'Habit 1'].map(label => locale === 'en' ? label : ({ Tasks: 'Tarefas', Habits: 'Hábitos', 'Undated tasks': 'Tarefas sem data' }[label] ?? label))
     expect(ordered.map(label => text.indexOf(label))).toEqual(ordered.map(label => text.indexOf(label)).sort((first, second) => first - second))
-    expect(tree.root.findAllByType(ScrollView).filter((node: ReactTestInstance) => node.props.testID === 'block-frame-body')).toHaveLength(1)
+    expect(tree.root.findAllByProps({ testID: 'block-frame-body' }).filter((node: ReactTestInstance) => typeof node.type === 'string')).toHaveLength(1)
     expect(tree.root.findAllByType(Pressable).filter((node: ReactTestInstance) => node.props.accessibilityLabel === translateVisible('chat.operation.approveCount.createHabits', { count: 5 }))).toHaveLength(1)
   })
 
@@ -415,7 +419,8 @@ describe('PendingOperationCard (mobile)', () => {
 
   it.each([undefined, null, ''])('keeps the initial when the stored emoji is %s', (emoji) => {
     const { tree } = renderCard(makeExistingHabitPreview(emoji))
-    expect(tree.root.findAllByType(Text).some((node: ReactTestInstance) => node.props.children === 'D')).toBe(true)
+    expect(tree.root.findAllByType(Text).some((node: ReactTestInstance) => node.props.children === 'D')).toBe(false)
+    expect(tree.root.findAllByType(Text).some((node: ReactTestInstance) => typeof node.props.children === 'string' && node.props.children.startsWith('D'))).toBe(true)
   })
 
   it.each((['none', 'habit_id', 'oldValue'] as const).flatMap(update => ['en', 'pt-BR'].map(locale => ({ update, locale }))))('describes suggestion batch creates and preserves $update updates in $locale', ({ update, locale }) => {
@@ -459,7 +464,7 @@ describe('PendingOperationCard (mobile)', () => {
     const { tree } = renderCard(preview())
     for (const [label, icon] of Object.entries(icons)) {
       const row = tree.root.findAll((node: ReactTestInstance) => node.props.accessibilityRole === 'button' && node.props.accessibilityLabel === label)[0]!
-      expect(row.findAllByType(Text)[0]!.props.children).toBe(icon ?? habitInitial(label))
+      expect(row.findAllByType(Text)[0]!.props.children).toBe(icon ?? label)
     }
   })
 
@@ -702,7 +707,7 @@ describe('PendingOperationCard (mobile)', () => {
       expect(handlers.onConfirmExecute).not.toHaveBeenCalled()
       expect(tree.root.findByType('ConfirmSheet').props).toMatchObject({
         title: locale === 'en' ? 'Delete habits?' : 'Apagar hábitos?',
-        message: locale === 'en' ? '3 habits and everything inside them leave your list. There is no way to restore this here.' : '3 hábitos e tudo o que há neles serão removidos da sua lista. Não há como restaurar por aqui.',
+        message: locale === 'en' ? '3 habits and everything inside them leave your list. For 30 days, you can ask Orbit to bring them back.' : '3 hábitos e tudo o que há neles serão removidos da sua lista. Por 30 dias, você pode pedir ao Orbit para trazer de volta.',
         confirmLabel: locale === 'en' ? 'Delete habits' : 'Apagar hábitos', destructive: true,
       })
     })
@@ -715,7 +720,9 @@ describe('PendingOperationCard (mobile)', () => {
       const operation = makePendingWriteSummaryOperation(scenario)
       const expected = locale === 'en' ? scenario.english.replace(/ · (\d{2}:\d{2})/g, ' · at $1') : scenario.portuguese.replace(/ · (\d{2}:\d{2})/g, ' · às $1')
       const { tree } = renderCard(operation)
-      expect(tree.root.findAllByType(Text).filter((node: { props: { children?: unknown; importantForAccessibility?: string } }) => renderedText(node.props.children) === expected)).toHaveLength(1)
+      const metas = tree.root.findAllByProps({ testID: 'preview-item-meta' }).filter((node: ReactTestInstance) => typeof node.type === 'string')
+      const metaOf = (node: ReactTestInstance) => String(node.type) === 'View' ? node.findAllByType(Text).map((part: ReactTestInstance) => renderedText(part.props.children)).join(' → ') : renderedText(node.props.children)
+      expect(metas.filter((node: ReactTestInstance) => metaOf(node) === expected)).toHaveLength(1)
       expect(renderedText(tree.toJSON())).not.toContain(operation.items![0]!.entityId!)
     })
 
@@ -725,7 +732,9 @@ describe('PendingOperationCard (mobile)', () => {
       const operation = makePartialScheduleSummaryOperation(scenario)
       const expected = locale === 'en' ? scenario.english.replace(/ · (\d{2}:\d{2})/g, ' · at $1') : scenario.portuguese.replace(/ · (\d{2}:\d{2})/g, ' · às $1')
       const { tree } = renderCard(operation)
-      expect(tree.root.findAllByType(Text).filter((node: { props: { children?: unknown; importantForAccessibility?: string } }) => renderedText(node.props.children) === expected)).toHaveLength(1)
+      const metas = tree.root.findAllByProps({ testID: 'preview-item-meta' }).filter((node: ReactTestInstance) => typeof node.type === 'string')
+      const metaOf = (node: ReactTestInstance) => String(node.type) === 'View' ? node.findAllByType(Text).map((part: ReactTestInstance) => renderedText(part.props.children)).join(' → ') : renderedText(node.props.children)
+      expect(metas.filter((node: ReactTestInstance) => metaOf(node) === expected)).toHaveLength(1)
     })
   })
 
@@ -852,7 +861,7 @@ describe('PendingOperationCard (mobile)', () => {
     const revise = vi.fn()
     const { tree } = renderCard({ displayName: 'bulk_update_habit_emojis', items: null, previewFingerprint: null }, revise)
     expect(tree.root.findAllByProps({ accessibilityLabel: 'chat.operation.edit' })).toHaveLength(0)
-    expect(tree.root.findAllByProps({ accessibilityLabel: 'chat.operation.reject' }).length).toBeGreaterThan(0)
+    expect(tree.root.findAllByType(Pressable).filter((node: ReactTestInstance) => controlName(node).includes('chat.operation.reject')).length).toBeGreaterThan(0)
     expect(renderedText(tree.toJSON())).toContain('chat.operation.approve')
   })
 
@@ -1118,10 +1127,12 @@ describe('PendingOperationCard (mobile)', () => {
     const { tree } = renderCard({ ...preview, items: [{ ...firstItem, fields }] }, vi.fn())
     TestRenderer.act(() => press(tree, 'chat.operation.edit').props.onPress())
     const body = tree.root.findByProps({ testID: 'sheet-body-slot' })
-    const foreground = createTokensV2('purple', 'dark').fg1
+    const foreground = createTokensV2('purple', 'light').fg1
     for (const label of ['chat.operation.field.reminder_enabled', 'chat.operation.field.days']) {
       const text = body.findAllByType(Text).find((node: any) => (node.props.label ?? node.props.accessibilityLabel ?? node.props.children) === label)
-      expect(StyleSheet.flatten(text?.props.style)).toMatchObject({ color: foreground })
+      expect(text, label).toBeDefined()
+      const color = StyleSheet.flatten(text?.props.style)?.color
+      expect(color, label).toBe(label.endsWith('.days') ? foreground : createTokensV2('purple', 'dark').fg1)
     }
     expect(body.findAllByType(ScrollView)).toHaveLength(0)
   })
@@ -1133,18 +1144,9 @@ describe('PendingOperationCard (mobile)', () => {
     TestRenderer.act(() => press(tree, 'chat.operation.edit').props.onPress())
     const tokens = createTokensV2('purple', 'dark')
     const chip = (label: string) => tree.root.findAllByType(Pressable).find((node: ReactTestInstance) => node.props.accessibilityLabel === label)
-    const fill = (label: string, pressed: boolean) => {
-      TestRenderer.act(() => pressed ? chip(label).props.onPressIn() : chip(label).props.onPressOut())
-      return controlStyle(chip(label))
-    }
-    const ring = (label: string) => StyleSheet.flatten(chip(label).findAll((node: ReactTestInstance) => typeof node.type === 'string' && node.props.testID === 'selection-ring')[0]!.props.style)
-
-    expect(fill('dates.daysLong.monday', false)).toMatchObject({ borderRadius: radius.full, overflow: 'hidden', backgroundColor: tokens.primaryDim })
-    expect(ring('dates.daysLong.monday')).toMatchObject({ borderColor: tokens.primary, borderWidth: 1.5 })
-    expect(fill('dates.daysLong.tuesday', false)).toMatchObject({ borderRadius: radius.full, overflow: 'hidden', backgroundColor: tokens.bgWell })
-    expect(ring('dates.daysLong.tuesday')).toMatchObject({ borderColor: tokens.hairline, borderWidth: 1 })
-    expect(fill('dates.daysLong.monday', true).backgroundColor).toBe(tokens.bgHover)
-    expect(fill('dates.daysLong.tuesday', true).backgroundColor).toBe(tokens.bgHover)
+    for (const label of ['dates.daysLong.monday', 'dates.daysLong.tuesday']) expect(controlStyle(chip(label)).height).toBeGreaterThanOrEqual(44)
+    expect(chip('dates.daysLong.monday').props.accessibilityState).toMatchObject({ selected: true })
+    expect(chip('dates.daysLong.tuesday').props.accessibilityState).toMatchObject({ selected: false })
 
     TestRenderer.act(() => chip('dates.daysLong.tuesday').props.onPress())
     TestRenderer.act(() => chip('dates.daysLong.monday').props.onPress())
@@ -1236,9 +1238,14 @@ describe('PendingOperationCard (mobile)', () => {
     const revise = vi.fn().mockResolvedValue({ ok: false, error: 'invalid_revision' })
     const { tree } = renderCard({ ...preview, items: [listItem] }, revise)
     TestRenderer.act(() => press(tree, 'chat.operation.edit').props.onPress())
-    TestRenderer.act(() => press(tree, 'chat.operation.list.dayBefore').props.onPress())
-    TestRenderer.act(() => press(tree, 'chat.operation.list.sameDay').props.onPress())
-    TestRenderer.act(() => press(tree, 'chat.operation.list.dayBefore').props.onPress())
+    const whenOf = () => (radioThePersonTaps(tree, 'chat.operation.list.dayBefore').props.accessibilityState.checked ? 'day_before' : 'same_day')
+    expect(whenOf()).toBe('same_day')
+    TestRenderer.act(() => radioThePersonTaps(tree, 'chat.operation.list.dayBefore').props.onPress())
+    expect(whenOf()).toBe('day_before')
+    TestRenderer.act(() => radioThePersonTaps(tree, 'chat.operation.list.sameDay').props.onPress())
+    expect(whenOf()).toBe('same_day')
+    TestRenderer.act(() => radioThePersonTaps(tree, 'chat.operation.list.dayBefore').props.onPress())
+    expect(whenOf()).toBe('day_before')
     TestRenderer.act(() => tree.root.findByProps({ accessibilityLabel: 'chat.operation.field.scheduled_reminders 1: chat.operation.list.time' }).props.onChangeText('7:00 PM'))
     TestRenderer.act(() => press(tree, 'chat.operation.list.add').props.onPress())
     expect(tree.root.findAllByType(TextInput).filter((node: any) => node.props.accessibilityLabel === 'chat.operation.field.scheduled_reminders 2: chat.operation.list.time')).toHaveLength(1)
@@ -1374,8 +1381,8 @@ describe('PendingOperationCard (mobile)', () => {
       confirmationRequirement: 'None', status: 'Succeeded', targetId: 'habit-created', targetName: 'Beber água',
     } } })
     expect(renderedText(tree.toJSON())).toContain('Beber água')
-    expect(tree.root.findAllByProps({ accessibilityLabel: 'chat.operation.edit' }).length).toBeGreaterThan(0)
-    expect(tree.root.findAllByProps({ accessibilityLabel: 'chat.operation.reject' }).length).toBeGreaterThan(0)
+    expect(tree.root.findAllByType(Pressable).filter((node: ReactTestInstance) => controlName(node).includes('chat.operation.edit')).length).toBeGreaterThan(0)
+    expect(tree.root.findAllByType(Pressable).filter((node: ReactTestInstance) => controlName(node).includes('chat.operation.reject')).length).toBeGreaterThan(0)
     await TestRenderer.act(async () => { press(tree, 'chat.operation.approve').props.onPress(); await Promise.resolve() })
     expect(renderedText(tree.toJSON())).toContain('status.done')
     expect(tree.root.findAllByType(Pressable).filter((node: import('react-test-renderer').ReactTestInstance) =>
@@ -1906,7 +1913,7 @@ describe('restart plan preview', () => {
     handlers.onConfirmExecute.mockResolvedValue({ ok: true, response: { operation: { status: 'Succeeded' } } })
     const expected = locale === 'en' ? ['Today', 'Today', '10/26 → Today', '10/27 → 10/29/26', 'Today → 11/4/26'] : ['Hoje', 'Hoje', '26/10 → Hoje', '27/10 → 29/10/26', 'Hoje → 04/11/26']
     const summaries = () => items.map(item => tree.root.find((node: ReactTestInstance) => typeof node.props.testID === 'string' && node.props.testID.startsWith(`block-frame-item-${item.itemId}-`))).map(row => row.findAllByType(Text).map((node: ReactTestInstance) => renderedText(node)))
-    summaries().forEach((texts, index) => expect(texts).toContain(expected[index]))
+    summaries().forEach((texts, index) => expected[index]!.split(' → ').forEach(part => expect(texts).toContain(part)))
     TestRenderer.act(() => press(tree, messages.chat.operation.edit).props.onPress())
     selectPreviewDate(tree, messages.chat.operation.field.due_date, '2026-10-30')
     await TestRenderer.act(async () => { press(tree, messages.common.save).props.onPress(); await Promise.resolve() })
@@ -1915,7 +1922,7 @@ describe('restart plan preview', () => {
       items: items.map((item, index) => ({ itemId: item.itemId, ...(index === 0 ? { edits: { due_date: '2026-10-30' } } : {}) })),
     })
     const editedExpected = [`${messages.chat.operation.edited} · ${locale === 'en' ? 'Today → 10/30/26' : 'Hoje → 30/10/26'}`, ...expected.slice(1)]
-    summaries().forEach((texts, index) => expect(texts).toContain(editedExpected[index]))
+    summaries().forEach((texts, index) => editedExpected[index]!.split(' → ').forEach(part => expect(texts).toContain(part)))
     expect(handlers.onConfirmExecute).not.toHaveBeenCalled()
     await TestRenderer.act(async () => { press(tree, translateVisible('chat.operation.approveCount.rescheduleHabits', { count: 5 })).props.onPress(); await Promise.resolve() })
     expect(handlers.onConfirmExecute).toHaveBeenCalledExactlyOnceWith(operation.id)

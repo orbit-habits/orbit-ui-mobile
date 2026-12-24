@@ -18,15 +18,11 @@ export const billingProviderSchema = z.enum(['stripe', 'play', 'app_store'])
 
 export type BillingProvider = z.infer<typeof billingProviderSchema>
 
-export type SubscriptionSource = z.infer<typeof subscriptionSourceSchema>
-
 export const subscriptionLapseReasonSchema = z.enum([
   'canceled',
   'payment_failed',
   'expired',
 ])
-
-export type SubscriptionLapseReason = z.infer<typeof subscriptionLapseReasonSchema>
 
 export const subscriptionStatusSchema = z.object({
   plan: planTypeSchema,

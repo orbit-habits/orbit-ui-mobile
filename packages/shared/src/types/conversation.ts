@@ -40,6 +40,4 @@ export const conversationPageSchema = z.object({
 })
 
 export type ConversationPreviewOutcome = z.infer<typeof conversationPreviewOutcomeSchema>
-export type ConversationImageReference = z.infer<typeof conversationImageReferenceSchema>
-export type ConversationDisplayTurn = z.infer<typeof conversationDisplayTurnSchema>
 export type ConversationPage = z.infer<typeof conversationPageSchema>

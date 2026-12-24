@@ -32,9 +32,9 @@ export function isImportPromptCriteriaMet(
   )
 }
 
-/** The retained onboarding overlay is suppressed until the draft store has hydrated and any buffered answers have flushed. */
+/** The retained onboarding overlay is suppressed until the draft store has hydrated and any buffered answers have flushed, and while the clean page of Start over is open. */
 export function shouldSuppressOnboardingOverlay(
-  input: Readonly<{ draftHydrated: boolean; hasPendingOnboardingAnswers: boolean }>,
+  input: Readonly<{ draftHydrated: boolean; hasPendingOnboardingAnswers: boolean; held?: boolean }>,
 ): boolean {
-  return !input.draftHydrated || input.hasPendingOnboardingAnswers
+  return !input.draftHydrated || input.hasPendingOnboardingAnswers || input.held === true
 }

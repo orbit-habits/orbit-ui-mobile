@@ -1,7 +1,7 @@
 import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
 import { referralCopyCases } from '@orbit/shared/__tests__/referral-copy-fixtures'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen } from '@testing-library/react'
 import { createMockRecap, createMockRetrospectiveMetrics } from '@orbit/shared/__tests__/factories'
 
@@ -29,6 +29,13 @@ function openSheet() {
   fireEvent.click(screen.getByRole('button', { name: 'shareCard.entry' }))
 }
 
+beforeEach(() => {
+  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+    return new DOMRect(0, 0, this.hasAttribute('data-segmented-control') ? 400 : 0, 20)
+  })
+})
+afterEach(() => { vi.restoreAllMocks() })
+
 describe('Share progress sheet', () => {
   beforeEach(() => {
     vi.clearAllMocks(); rewardState.locale = ''; rewardState.stats = null; rewardState.isError = false
@@ -39,18 +46,15 @@ describe('Share progress sheet', () => {
     render(<ShareCardEntryButton />)
     expect(mocks.wrapped).not.toHaveBeenCalled()
     openSheet()
-    expect(screen.getByRole('dialog', { name: 'shareCard.title' })).toBeInTheDocument()
+    expect(screen.getByRole('dialog', { name: 'shareCard.periodQuestion' })).toBeInTheDocument()
     expect(screen.getByTestId('share-card')).toHaveTextContent('shareCard.stats.activeDays')
     expect(screen.getByTestId('share-card')).toHaveTextContent('74%')
     expect(mocks.wrapped).toHaveBeenLastCalledWith('week', { enabled: true })
     expect(screen.getByRole('radiogroup', { name: 'shareCard.periodQuestion' })).toBeInTheDocument()
-    const question = document.querySelector('[data-share-period-question] [data-field-question]')
-    expect(question).toHaveTextContent('shareCard.periodQuestion')
-    expect(question).toHaveAttribute('aria-hidden', 'true')
     fireEvent.click(screen.getByRole('radio', { name: 'shareCard.periods.month' }))
     expect(mocks.wrapped).toHaveBeenLastCalledWith('month', { enabled: true })
     expect(mocks.resetFeedback).toHaveBeenCalledOnce()
-    fireEvent.click(screen.getByRole('button', { name: 'close-overlay' }))
+    fireEvent.click(screen.getByRole('button', { name: 'common.close' }))
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 

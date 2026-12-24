@@ -66,7 +66,7 @@ export function toWidgetColors(
     textMuted: tokens.fg3,
     border: generated.hairline,
     borderMuted: generated.hairline,
-    overdue: tokens.statusOverdue,
+    overdue: generated.overdue,
     streakText: generated.primaryText,
     statusEmpty: tokens.statusEmpty,
   }

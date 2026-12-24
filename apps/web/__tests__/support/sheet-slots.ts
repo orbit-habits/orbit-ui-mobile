@@ -22,13 +22,10 @@ export function expectSmallSheetActions(): void {
   const buttons = within(footer).getAllByRole('button')
   for (const button of buttons) {
     expect(button).toHaveAttribute('data-size', 'sm')
-    expect(['', 'auto']).toContain(button.style.width)
+    expect(['', 'auto', 'fit-content']).toContain(button.style.width)
     expect(button.textContent).not.toBe('')
   }
-  if (buttons.length > 1) {
-    expect(buttons[0]).toHaveAttribute('data-variant', 'ghost')
-    expect(buttons.at(-1)).not.toHaveAttribute('data-variant', 'ghost')
-  }
+  if (buttons.length > 1) expect(buttons[0]).not.toHaveAttribute('data-variant', 'ghost')
 }
 
 /** The prompt sheet footer: a filled action over ghost actions, all `sm`, each the full width of the stack. */

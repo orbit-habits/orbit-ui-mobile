@@ -2,7 +2,7 @@ import { restoreConversationPage } from '@orbit/shared/chat/conversation-restore
 import { COMPACT_FAILED_INDEXES, makeExecutedConversationPage, makeRevisedConversationPage, PROPOSED_HABIT_TITLE, REVISED_HABIT_ID, REVISED_HABIT_TITLE, storedOperationId, type StoredExecution } from '@orbit/shared/test-support/conversation-fixtures'
 import { makeOfferedPreview, makeOfferedTaskPreview, makeOfferedChildPreview } from '@orbit/shared/test-support/astra-offer-fixtures'
 import { makeDatedTaskPreview, makeRestartPlanPreview, makeTypedHabitsPreview, makeReminderHabitPreview, makeExistingHabitPreview, makeSuggestionBatchPreview, makePlacementPreview, makeCreateWithReusedChildPreview, reusedChildIconCases, childSchedulePreviewCases, makeChildSchedulePreview, makeEveningRoutinePreview, resolveParentChoicePreview, makeParentChoicePreview, makeBulkCreateExecutionResponse, makeCreateHabitsPreview, makeMixedHabitsPreview, makeDeleteHabitsPreview, makeSameTitlePreview, makeBulkUpdateHabitsPreview, makeBulkUpdateExecutionResponse, makeCreateApiKeyPreview, makeCreateApiKeyExecutionResponse, CREATED_API_KEY_SECRET, TICKET_TASK_DESCRIPTION, TICKET_TASK_TITLE } from '@orbit/shared/test-support/pending-operation-preview-fixtures'
-import { formatLocaleDate, habitInitial } from '@orbit/shared/utils'
+import { formatLocaleDate } from '@orbit/shared/utils'
 import { IntlMessageFormat } from 'intl-messageformat'
 import { personalText } from '@/__tests__/support/personal-text'
 import en from '@orbit/shared/i18n/en.json'
@@ -358,9 +358,11 @@ describe('PendingOperationCard', () => {
     expect(within(screen.getByRole('button', { name: 'Dentista' }).closest('[data-personal-text-action]') as HTMLElement).queryByText('D')).not.toBeInTheDocument()
   })
 
-  it.each([undefined, null, ''])('keeps the initial when the stored emoji is %s', (emoji) => {
+  it.each([undefined, null, ''])('draws no letter tile when the stored emoji is %s', (emoji) => {
     render(<PendingOperationCard pendingOperation={makeExistingHabitPreview(emoji)} onConfirmExecute={confirm} onPrepareStepUp={prepareStepUp} onVerifyStepUp={verifyStepUp} />)
-    expect(within(screen.getByRole('button', { name: 'Dentista' }).closest('[data-personal-text-action]') as HTMLElement).getByText('D')).toBeInTheDocument()
+    const row = screen.getByRole('button', { name: 'Dentista' }).closest('[data-personal-text-action]') as HTMLElement
+    expect(within(row).getByText('Dentista')).toBeInTheDocument()
+    expect(within(row).queryByText('D')).not.toBeInTheDocument()
   })
 
   it.each((['none', 'habit_id', 'oldValue'] as const).flatMap(update => ['en', 'pt-BR'].map(locale => ({ update, locale }))))('describes suggestion batch creates and preserves $update updates in $locale', ({ update, locale }) => {
@@ -398,7 +400,7 @@ describe('PendingOperationCard', () => {
     render(<PendingOperationCard pendingOperation={preview()} onConfirmExecute={confirm} onPrepareStepUp={prepareStepUp} onVerifyStepUp={verifyStepUp} />)
     for (const [label, icon] of Object.entries(icons)) {
       const content = document.getElementById(screen.getByRole('button', { name: label }).getAttribute('aria-controls')!)
-      expect(content?.firstElementChild?.textContent).toBe(icon ?? habitInitial(label))
+      expect(content?.firstElementChild?.textContent).toBe(icon ?? label)
     }
   })
 
@@ -639,7 +641,7 @@ describe('PendingOperationCard', () => {
       fireEvent.click(screen.getByRole('button', { name: messages.chat.pendingOp.action.applyChanges }))
       expect(confirm).not.toHaveBeenCalled()
       expect(screen.getByRole('dialog', { name: locale === 'en' ? 'Delete habits?' : 'Apagar hábitos?' })).toHaveAttribute('data-destructive', 'true')
-      expect(screen.getByText(locale === 'en' ? '3 habits and everything inside them leave your list. There is no way to restore this here.' : '3 hábitos e tudo o que há neles serão removidos da sua lista. Não há como restaurar por aqui.')).toBeInTheDocument()
+      expect(screen.getByText(locale === 'en' ? '3 habits and everything inside them leave your list. For 30 days, you can ask Orbit to bring them back.' : '3 hábitos e tudo o que há neles serão removidos da sua lista. Por 30 dias, você pode pedir ao Orbit para trazer de volta.')).toBeInTheDocument()
       expect(screen.getByText(locale === 'en' ? 'Delete habits' : 'Apagar hábitos')).toBeInTheDocument()
     })
   })
@@ -662,7 +664,7 @@ describe('PendingOperationCard', () => {
       const operation = makePartialScheduleSummaryOperation(scenario)
       const expected = locale === 'en' ? scenario.english.replace(/ · (\d{2}:\d{2})/g, ' · at $1') : scenario.portuguese.replace(/ · (\d{2}:\d{2})/g, ' · às $1')
       render(<PendingOperationCard pendingOperation={operation} onConfirmExecute={confirm} onPrepareStepUp={prepareStepUp} onVerifyStepUp={verifyStepUp} />)
-      expect(screen.getByText(expected)).toBeInTheDocument()
+      expect(document.querySelector('[data-preview-item-meta]')?.textContent.replaceAll('\u00a0', ' ')).toBe(expected)
     })
   })
 
@@ -1382,6 +1384,7 @@ it('renames a proposed title inline, cancels with Escape and retains the full ed
   fireEvent.keyDown(input, { key: 'Enter' })
   fireEvent.blur(input)
   expect.soft(await screen.findByRole('button', { name: 'Read books' })).toHaveFocus()
+  expect(screen.getAllByRole('group', { name: 'chat.preview.proposed' })).toHaveLength(1)
   expect(revise).toHaveBeenCalledExactlyOnceWith(operation.id, { previewFingerprint: 'create-preview', items: [{ itemId: '0', edits: { title: 'Read books' } }, { itemId: '1' }] })
   expect(confirm).not.toHaveBeenCalled()
   fireEvent.click(screen.getByRole('button', { name: 'chat.operation.edit' }))

@@ -1,10 +1,9 @@
 import { useEffect, useState, type ReactElement, type ReactNode } from 'react'
-import { motionDurations, motionEasings, motionLayerTiming, PADDING } from '@orbit/shared/theme'
+import { motionDurations, motionEasings, motionLayerTiming } from '@orbit/shared/theme'
 import type { StatTileProps } from '@orbit/shared/contracts/display'
 import { Animated, Easing, StyleSheet, Text, View } from 'react-native'
 import { usePrefersReducedMotion } from '@/lib/motion'
-import { createTokensV2 } from '@/lib/theme'
-import { insetHairlineRing } from '@/components/ui/inset-hairline-ring'
+import { createTokensV2, kitType } from '@/lib/theme'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useAppTheme } from '@/lib/use-app-theme'
 
@@ -59,7 +58,7 @@ export function StatTile(props: Readonly<StatTileProps>) {
 
   return (
     <View
-      style={[styles.tile, { backgroundColor: tokens.bgCard, outlineColor: tokens.hairline }]}
+      style={styles.tile}
       testID={`stat-tile-${state}`}
       accessibilityRole={state === 'loading' ? 'progressbar' : undefined}
       accessibilityLabel={state === 'loading' ? props.loadingLabel : undefined}
@@ -80,7 +79,7 @@ export function StatTile(props: Readonly<StatTileProps>) {
           <Text style={[styles.label, { opacity: 0 }]}>{label}</Text>
           <View style={styles.labelSkeleton}><Skeleton variant="fill" grouped /></View>
         </View>
-      ) : <Text style={[styles.label, { color: isEmpty ? tokens.fg3 : tokens.fg2 }]}>{label}</Text>}
+      ) : <Text style={[styles.label, { color: tokens.fg3 }]}>{label}</Text>}
     </View>
   )
 }
@@ -91,35 +90,10 @@ function rollValue(props: StatTileProps, value: ReactElement) {
 
 const styles = StyleSheet.create({
   rollClip: { maxWidth: '100%', overflow: 'hidden' },
-  tile: {
-    flex: 1,
-    minWidth: 0,
-    alignItems: 'flex-start',
-    gap: 8,
-    borderRadius: 20,
-    ...insetHairlineRing,
-    padding: PADDING.recordInset,
-  },
-  value: {
-    fontFamily: 'SpaceGrotesk_600SemiBold',
-    fontSize: 22,
-    lineHeight: 22 * 1.4,
-    textAlign: 'auto',
-    fontVariant: ['tabular-nums'],
-    maxWidth: '100%',
-  },
-  emptyValue: {
-    fontFamily: 'GeistMono_500Medium',
-    fontSize: 12,
-    lineHeight: 22 * 1.4,
-    maxWidth: '100%',
-  },
-  label: {
-    fontFamily: 'Geist_400Regular',
-    fontSize: 14,
-    lineHeight: 20,
-    textAlign: 'auto',
-  },
+  tile: { flexGrow: 1, flexShrink: 1, flexBasis: 0, minWidth: 0, alignItems: 'flex-start' },
+  value: { ...kitType.fact, textAlign: 'auto', fontVariant: ['tabular-nums'], maxWidth: '100%' },
+  emptyValue: { ...kitType.value, lineHeight: kitType.fact.lineHeight, maxWidth: '100%' },
+  label: { ...kitType.note, textAlign: 'auto' },
   loadingValue: { width: '100%', maxWidth: 64, justifyContent: 'center' },
   loadingLabel: { maxWidth: '100%' },
   labelSkeleton: { position: 'absolute', width: '66%', height: '100%' },

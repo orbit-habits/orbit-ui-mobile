@@ -21,16 +21,16 @@ const primary: Rgb = [196, 83, 15]
 const halfWhiteOnPrimary: Rgb = [226, 169, 135]
 
 const surfaces = [
-  { mode: 'light', surface: white, dimmedFill: [226, 169, 135], dimmedInk: white, foreground: [26, 26, 29] },
-  { mode: 'dark', surface: [19, 19, 21], dimmedFill: [108, 51, 18], dimmedInk: [137, 137, 138], foreground: [244, 244, 246] },
+  { mode: 'light', surface: [250, 250, 250], dimmedFill: [223, 167, 133], dimmedInk: [253, 253, 253], foreground: [26, 26, 29] },
+  { mode: 'dark', surface: [9, 9, 11], dimmedFill: [103, 46, 13], dimmedInk: [132, 132, 133], foreground: [244, 244, 246] },
 ] as const
 
-describe.each(surfaces)('control contrast on a $mode card', ({ mode, surface, dimmedFill, dimmedInk, foreground }) => {
+describe.each(surfaces)('control contrast on the $mode paper', ({ mode, surface, dimmedFill, dimmedInk, foreground }) => {
   const layers = [neutralColors[mode].bg, neutralColors[mode].bgCard]
   const fill = schemes.orange.accent[mode].primary
   const ink = schemes.orange.fgOnPrimary[mode]
 
-  it('measures opaque ink against the fill and the fill against the composited card', () => {
+  it('measures opaque ink against the fill and the fill against the composited paper', () => {
     const result = controlContrast(ink, fill, layers)
     expect(result.graphic).toBeCloseTo(wcagRatio(white, primary), 10)
     expect(result.step).toBeCloseTo(wcagRatio(primary, surface), 10)
@@ -65,7 +65,7 @@ describe.each(surfaces)('control contrast on a $mode card', ({ mode, surface, di
 })
 
 it('combines foreground alpha, foreground opacity and group opacity over a translucent fill', () => {
-  const result = controlContrast('rgba(255,255,255,0.5)', 'rgba(0,0,0,0.25)', [neutralColors.light.bgCard], 0.5, 0.5)
+  const result = controlContrast('rgba(255,255,255,0.5)', 'rgba(0,0,0,0.25)', ['#FFFFFF'], 0.5, 0.5)
   expect(result.graphic).toBeCloseTo(wcagRatio([231, 231, 231], [223, 223, 223]), 10)
   expect(result.step).toBeCloseTo(wcagRatio([223, 223, 223], white), 10)
 })

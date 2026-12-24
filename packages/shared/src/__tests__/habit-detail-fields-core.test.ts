@@ -3,14 +3,11 @@ import {
   getHabitReminderPatch,
   mergeHabitReminderChanges,
   toggleHabitDetailField,
-  toggleHabitDetailGoal,
 } from '../hooks/habit-detail-fields-core'
 import { makeHabitDetailScopedParent } from '../test-support/habit-detail-fixtures'
 
 describe('habit detail fields core', () => {
-  it('toggles goals and keeps a single editor open', () => {
-    expect(toggleHabitDetailGoal(['goal-1'], 'goal-1')).toEqual([])
-    expect(toggleHabitDetailGoal(['goal-1'], 'goal-2')).toEqual(['goal-1', 'goal-2'])
+  it('keeps a single editor open', () => {
     expect(toggleHabitDetailField('goals', 'goals')).toBeNull()
     expect(toggleHabitDetailField('goals', 'reminders')).toBe('reminders')
   })

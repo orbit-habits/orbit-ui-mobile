@@ -10,14 +10,10 @@ import { useAccountScopedState } from '@/hooks/use-session-reset'
 import { useHeldAccountId } from '@/stores/auth-store'
 import { useTrialExpired } from '@/hooks/use-profile'
 import { useSubscriptionPlans } from '@/hooks/use-subscription-plans'
-import { PillButton } from '@/components/ui/pill-button'
-import { PromptQuietAction } from '@/components/ui/prompt-quiet-action'
-import { ActionRow } from '@/components/ui/action-row'
-import { SettingsGroup } from '@/components/ui/settings-group'
-import { ListRow } from '@/components/ui/list-row'
-import { Sheet, useSheetHost } from '@/components/ui/sheet'
-import { TrialExpiredDialog } from '@/components/ui/trial-expired-dialog'
-import { useFlag } from '@/hooks/use-flag'
+import { PromptMoment } from '@/components/pro/prompt-moment'
+import { HasList } from '@/components/upgrade/plans-screen'
+import { Caption } from '@/components/kit/words'
+import { useSheetHost } from '@/components/ui/sheet'
 import { useUIStore } from '@/stores/ui-store'
 
 const STORAGE_KEY = TRIAL_EXPIRED_SEEN_KEY
@@ -32,7 +28,6 @@ const PAUSED_FEATURES = [
 export function TrialExpiredModal() {
   'use no memo' // WHY: React Compiler would cache the seen flag, so a dismissal in another tab would not show. https://react.dev/reference/react-compiler/directives/use-no-memo
   const t = useTranslations()
-  const guided = useFlag('orbit_guided_flows')
   const { sheetRef, closeSheet } = useSheetHost()
   const router = useRouter()
   const pathname = usePathname()
@@ -74,10 +69,7 @@ export function TrialExpiredModal() {
   useEffect(() => {
     return () => unregisterOpenOverlay(reservationId)
   }, [reservationId, unregisterOpenOverlay])
-  const { plans } = useSubscriptionPlans({
-    enabled: presented,
-    handlesError: true,
-  })
+  const { plans } = useSubscriptionPlans({ enabled: presented })
 
   function hide() {
     setDismissed(true)
@@ -89,65 +81,23 @@ export function TrialExpiredModal() {
   const seePlans = () =>
     closeSheet(() => {
       hide()
-      router.push(guided ? `/upgrade?from=${encodeURIComponent(pathname)}` : '/upgrade')
+      router.push(`/upgrade?from=${encodeURIComponent(pathname)}`)
     })
 
-  if (guided) {
-    return (
-      <TrialExpiredDialog
-        sheetRef={sheetRef}
-        pausedFeatures={PAUSED_FEATURES}
-        savingsPercent={plans?.savingsPercent}
-        onSeePlans={seePlans}
-        onContinueFree={() => closeSheet()}
-        onClose={hide}
-      />
-    )
-  }
-
   return (
-    <Sheet
+    <PromptMoment
       ref={sheetRef}
-      open
+      scene={{ act: 'nap', options: { target: 'sky', size: 1.3 } }}
+      title={t('pro.trial.title')}
+      sentence={t('trial.expired.subtitleQuiet')}
       onClose={hide}
-      title={t('trial.expired.heading')}
-      actions={
-        <ActionRow>
-          <PromptQuietAction onClick={() => closeSheet()}>
-            {t('trial.expired.continueFree')}
-          </PromptQuietAction>
-          <PillButton
-            size="sm"
-            variant="primary"
-            onClick={seePlans}
-          >
-            {t('trial.expired.subscribe')}
-          </PillButton>
-        </ActionRow>
-      }
+      primaryLabel={t('trial.expired.subscribe')}
+      onPrimary={seePlans}
+      secondaryLabel={t('trial.expired.continueFree')}
+      onSecondary={() => closeSheet(hide)}
     >
-      <div className="flex flex-col gap-6">
-        <div className="flex flex-col gap-2">
-          <p className="m-0 max-w-[65ch] text-pretty text-base leading-[1.55] text-[var(--fg-2)]">
-            {t('trial.expired.subtitleQuiet')}
-          </p>
-          {plans ? (
-            <p className="m-0 font-mono text-xs tabular-nums text-[var(--fg-3)]">
-              {t('trial.expired.savings', { percent: plans.savingsPercent })}
-            </p>
-          ) : null}
-        </div>
-
-        <SettingsGroup>
-          {PAUSED_FEATURES.map((featureKey) => (
-            <ListRow readOnly textMode="label"
-              key={featureKey}
-              title={t(featureKey)}
-              description={t('trial.expired.paused')}
-            />
-          ))}
-        </SettingsGroup>
-      </div>
-    </Sheet>
+      <HasList off label={t('trial.expired.heading')} items={PAUSED_FEATURES.map((key) => `${t(key)} · ${t('trial.expired.paused')}`)} />
+      {plans ? <Caption>{t('trial.expired.savings', { percent: plans.savingsPercent })}</Caption> : null}
+    </PromptMoment>
   )
 }

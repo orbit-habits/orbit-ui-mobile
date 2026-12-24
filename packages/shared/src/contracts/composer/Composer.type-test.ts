@@ -52,6 +52,7 @@ type NoRetryVariant = Extract<ComposerProps, { onRetry?: never }>
 
 type ExpectedComposerWords = {
   placeholder: string
+  placeholderShort?: string
   inputLabel?: string
   offlineReason?: string
   send: string
@@ -129,7 +130,6 @@ type ExpectedComposerBase = {
   onSend: () => void
   suggestions: ExpectedComposerSuggestions
   onOpenConversation?: () => void
-  conversationLabel?: string
   errorMessage?: string
   usageMessage?: string
   renewalHint?: string
@@ -267,7 +267,6 @@ export type ComposerContractWidthAssertions = [
   Assert<IsExactWidth<ComposerProps['onSend'], () => void>>,
   Assert<IsExactWidth<ComposerProps['suggestions'], ExpectedComposerSuggestions>>,
   Assert<IsExactWidth<ComposerProps['onOpenConversation'], (() => void) | undefined>>,
-  Assert<IsExactWidth<ComposerProps['conversationLabel'], string | undefined>>,
   Assert<IsExactWidth<ComposerProps['state'], 'idle' | 'sending' | 'atLimit' | 'offline' | 'recording' | 'transcribing'>>,
   Assert<IsExactWidth<ComposerProps['limitReason'], string | undefined>>,
   Assert<IsExactWidth<ComposerProps['limitRecovery'], React.ReactNode>>,

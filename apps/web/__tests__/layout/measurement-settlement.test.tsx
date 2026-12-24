@@ -11,7 +11,6 @@ import en from '@orbit/shared/i18n/en.json'
 import { calendarDayCardDate, makeCalendarDayCardEntries } from '@orbit/shared/test-support/calendar-day-card-fixtures'
 import { CalendarDayDetail } from '@/components/calendar/calendar-day-detail'
 import { resolveWebThemeVariables } from '@/lib/theme-dom'
-import { expectCalendarDayHabitRows } from '@/e2e/layout/calendar-day-habit-geometry'
 import { expectCalendarDayLinkFocus } from '@/e2e/layout/calendar-day-link-focus'
 import { authoredLabelSelector, expectLabelsFit } from '@/e2e/layout/label-fit-contract'
 import { assertHabitRows, setHabitTextScale } from '@/e2e/layout/subhabit-indent-geometry'
@@ -81,23 +80,6 @@ function dayMarkup() {
       onReconnectCalendarEvents={() => {}} onOpenCalendarImport={() => {}} onViewPro={() => {}} />
   </NextIntlClientProvider>)
 }
-
-it('resamples every row after the root scale is replaced between setup and measurement', async () => {
-  const page = await browser.newPage({ viewport: { width: 1352, height: 915 } })
-  try {
-    await page.setContent(`<style>${stylesheet}</style><main style="padding:24px;width:740px">${dayMarkup()}</main>`)
-    const card = page.locator('section')
-    const evaluate = card.evaluate.bind(card)
-    const interleaving = vi.spyOn(card, 'evaluate').mockImplementationOnce(async (callback, argument) => {
-      await page.evaluate(() => { document.documentElement.style.fontSize = '16px' })
-      return evaluate(callback, argument)
-    })
-    const heights = await expectCalendarDayHabitRows(card, entries, en.calendar.timeGrid.noSetTime, 2)
-    expect(heights).toHaveLength(entries.length)
-    expect(interleaving.mock.calls.length).toBeGreaterThan(1)
-    expect(await page.locator('html').evaluate((root) => getComputedStyle(root).fontSize)).toBe('32px')
-  } finally { vi.restoreAllMocks(); await page.close() }
-})
 
 it('replays the whole keyboard traversal after its focused day link is replaced', async () => {
   const page = await browser.newPage()

@@ -30,7 +30,7 @@ describe('mounted headless menu lifecycle in Chromium', () => {
         name: 'notification-boundaries', setup(build) {
           build.onResolve({ filter: /^next\\/navigation$|^@\\/hooks\\/use-notification-inbox$|^@\\/hooks\\/use-color-scheme$/ }, ({ path }) => ({ path, namespace: 'notifications' }));
           build.onLoad({ filter: /.*/, namespace: 'notifications' }, ({ path }) => ({ contents: path === 'next/navigation'
-            ? 'export const useRouter = () => ({ push() {} }); export const usePathname = () => "/today"; export const unstable_isUnrecognizedActionError = () => false;'
+            ? 'export const useRouter = () => ({ push() {} }); export const usePathname = () => "/today"; export const useSearchParams = () => new URLSearchParams(); export const useParams = () => ({}); export const unstable_isUnrecognizedActionError = () => false;'
             : path === '@/hooks/use-color-scheme'
               ? 'export const useColorScheme = () => ({ currentTheme: document.documentElement.classList.contains("light") ? "light" : "dark", toggleTheme() {} });'
               : 'export const useNotificationInbox = () => ({ visibleUnreadCount: 0 });' }));

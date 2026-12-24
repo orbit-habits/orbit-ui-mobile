@@ -21,5 +21,5 @@ export function CalendarViewSelector({ view, onChange }: Readonly<CalendarViewSe
     ] as const,
     [t],
   )
-  return <SegmentedControl<CalendarView> fullWidth options={viewOptions} value={view} onChange={onChange} label={t('calendar.view.switchLabel')} />
+  return <SegmentedControl<CalendarView> options={viewOptions} value={view} onChange={onChange} label={t('calendar.view.switchLabel')} />
 }

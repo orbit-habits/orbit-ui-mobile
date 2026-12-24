@@ -4,6 +4,7 @@ export {
   selectComposerChat,
   type ChatStoreState,
 } from './chat-store'
+export { createOnboardingHoldState, type OnboardingHoldState } from './onboarding-hold'
 export {
   createVersionGateStoreState,
   type VersionGateStoreState,
@@ -21,7 +22,6 @@ export {
   getReviewMomentLevelKey,
   parseReviewMomentKey,
   canPromptEngagement,
-  canPromptReferral,
   createEngagementPromptStoreState,
   getPersistedEngagementPromptState,
   migratePersistedEngagementPromptState,
@@ -32,9 +32,6 @@ export {
   type PersistedEngagementPromptState,
   type MilestoneShareKey,
   type ReviewMomentKey,
-  type ReferralPromptGuardState,
-  type ReferralPromptStoreState,
-  type PersistedReferralPromptState,
   type ReferralMilestone,
 } from './engagement-prompt-store'
 export {

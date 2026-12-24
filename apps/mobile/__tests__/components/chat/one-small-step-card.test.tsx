@@ -19,7 +19,7 @@ async function mount(locale: 'en' | 'pt-BR' = 'en', blocked = false, long = fals
   if (long) { card.suggestion.goal = 'Read a very long book '.repeat(8).trim(); card.suggestion.step = 'Open the first page of the book '.repeat(6).trim() }
   const send = vi.fn(async (_message: string) => {})
   const message = makeHeldHabitMessage({ content: '', pendingOperations: [], parts: [{ type: 'block', kind: 'oneSmallStep', block: card }] })
-  await renderer.act(() => { tree = renderer.create(<MessageBubble message={message} onSendMessage={send} blockAnswerInteraction={{ isOnline: !blocked, isSending: false, atMessageLimit: false, allowance: 10, send: vi.fn() }} />) as typeof tree })
+  await renderer.act(() => { tree = renderer.create(<MessageBubble message={message} onSendMessage={send} blockAnswerInteraction={{ isOnline: !blocked, isSending: false, atMessageLimit: false, allowance: 10, send: vi.fn() }} />) })
   return { card, send }
 }
 afterEach(async () => { await renderer.act(() => tree.unmount()); await i18n.changeLanguage('en') })
@@ -60,7 +60,7 @@ describe('one small step on Android', () => {
     }
   })
   it('retains replies without the block', async () => {
-    await renderer.act(() => { tree = renderer.create(<MessageBubble message={makeHeldHabitMessage({ content: 'Open the book.', pendingOperations: [] })} />) as typeof tree })
+    await renderer.act(() => { tree = renderer.create(<MessageBubble message={makeHeldHabitMessage({ content: 'Open the book.', pendingOperations: [] })} />) })
     expect(JSON.stringify(tree.toJSON())).toContain('Open the book.')
     expect(buttons('Smaller')).toHaveLength(0)
   })

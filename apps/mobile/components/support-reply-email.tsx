@@ -43,7 +43,7 @@ export function SupportReplyEmail({ email }: Readonly<{ email: string }>) {
 
 const styles = StyleSheet.create({
   field: { gap: 8, minWidth: 0 },
-  control: { minHeight: 48, width: '100%', paddingHorizontal: SPACING.s16, paddingVertical: SPACING.s12, gap: 8, borderRadius: radius.md, overflow: 'hidden' },
+  control: { minHeight: 48, alignSelf: 'stretch', marginHorizontal: -SPACING.s16, paddingHorizontal: SPACING.s16, paddingVertical: SPACING.s12, gap: 8, borderRadius: radius.md, overflow: 'hidden' },
   heading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
   label: { fontFamily: 'Geist_400Regular', fontSize: 14, lineHeight: 21, flexShrink: 1 },
   hint: { fontFamily: 'Geist_400Regular', fontSize: 14, lineHeight: 21 },

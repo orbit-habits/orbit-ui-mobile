@@ -13,6 +13,11 @@ export function repeatReminderClock(instant: string, timeZone?: string | null): 
   return `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`
 }
 
+/** The instant of the reminder time of a habit on one day, read as a clock of the time zone of the account. */
+export function dueTimeInstant(date: string, dueTime: string, timeZone?: string | null): string | null {
+  return repeatReminderInstant(date, dueTime.slice(0, 5), timeZone)
+}
+
 export function repeatReminderInstant(date: string, clock: string, timeZone?: string | null): string | null {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(clock)) return null
   const wanted = Date.parse(`${date}T${clock}:00Z`)

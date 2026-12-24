@@ -10,7 +10,7 @@ for (const width of [412, 1024, 1280]) {
     await page.setViewportSize({ width, height: 915 })
     await page.goto('/')
 
-    const dateRowSearch = page.locator(`button[aria-label="${ptBr.habits.search.title}"]`)
+    const dateRowSearch = page.locator('header.k-top').getByRole('button', { name: ptBr.habits.search.title, exact: true })
     const sidebarSearch = page.locator('[data-shell-sidebar]').getByRole('button', {
       name: ptBr.nav.search,
     })
@@ -139,7 +139,7 @@ for (const input of ['click', 'Enter', 'Space'] as const) {
     await expect(page.getByRole('dialog')).toHaveCount(0)
     const row = page.locator('[data-today-date-row]')
     const label = row.getByRole('button', { name: new RegExp(ptBr.dates.goToToday) })
-    await expect(page.locator('[data-today-header-actions]').getByRole('button', {
+    await expect(page.locator('header.k-top').getByRole('button', {
       name: new RegExp(ptBr.dates.goToToday),
     })).toHaveCount(0)
     const bounds = await label.boundingBox()

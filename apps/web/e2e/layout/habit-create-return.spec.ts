@@ -1,4 +1,5 @@
 import { expect, type Page } from '@playwright/test'
+import { showTodayRows } from './today-rows'
 import { API } from '@orbit/shared/api'
 import { makeHabitScheduleItem } from '@orbit/shared/test-support/habit-detail-fixtures'
 import en from '@orbit/shared/i18n/en.json'
@@ -7,7 +8,7 @@ import { profileSchema } from '@orbit/shared/types/profile'
 import { profileFixture } from '../../test-support/hermetic/mock-api/fixtures/profile'
 import { setLayoutProfileSession, setLayoutFixtureSession } from './profile-session'
 import { emptyHabitsPageFixture } from '../../test-support/hermetic/mock-api/fixtures/collections'
-import { LAYOUT_ORIGIN } from '../support/env'
+import { LAYOUT_API_ORIGIN, LAYOUT_ORIGIN } from '../support/env'
 import { test } from './upgrade-fixtures'
 import { goBackDuringSheetExit } from '../../test-support/sheet-exit'
 import { createGuidedHabit } from '../support/smoke-adapters'
@@ -62,15 +63,16 @@ for (const locale of ['pt-BR', 'en'] as const) {
                 await page.goto('/habits/new?from=%2F')
               } else {
                 await page.goto('/')
-                await page.getByRole('button', { name: messages.habits.createManually, exact: true }).click()
+                await page.getByRole('button', { name: messages.nav.createHabit, exact: true }).first().click()
                 await expect(page).toHaveURL(/\/habits\/new\?/)
               }
               const field = page.getByRole('textbox', { name: messages.habits.flow.what.label, exact: true })
               await createGuidedHabit(page, title, 'habit', field)
               await expect(page).toHaveURL(`${LAYOUT_ORIGIN}/`)
               await expect(page.locator('[data-habit-create-screen]')).toHaveCount(0)
+              await showTodayRows(page)
               await expect(page.getByTestId('habit-row').filter({ hasText: title })).toBeVisible()
-              const journal = await fetch('http://127.0.0.1:5099/_test/habit-mutations', { headers: { Authorization: `Bearer ${session}` } })
+              const journal = await fetch(`${LAYOUT_API_ORIGIN}/_test/habit-mutations`, { headers: { Authorization: `Bearer ${session}` } })
               expect(await journal.json()).toEqual([expect.objectContaining({ path: API.habits.create, body: expect.objectContaining({ title, frequencyUnit: 'Day' }) })])
               await page.evaluate(() => new Promise<void>((resolve) => {
                 window.addEventListener('popstate', () => resolve(), { once: true })
@@ -78,6 +80,7 @@ for (const locale of ['pt-BR', 'en'] as const) {
               }))
               await expect(page).not.toHaveURL(/\/habits\/new(?:\?|$)/)
               await expect(page.locator('[data-habit-create-screen]')).toHaveCount(0)
+              await showTodayRows(page)
               await expect(page.getByTestId('habit-row').filter({ hasText: title })).toBeVisible()
             } finally {
               const snapshots = await page.evaluate(() => Reflect.get(window, 'habitCreateHistory') as unknown)
@@ -88,7 +91,7 @@ for (const locale of ['pt-BR', 'en'] as const) {
 
         test('preserves a dirty draft on browser Back until discard is confirmed', async ({ page }) => {
           await page.goto('/')
-          await page.getByRole('button', { name: messages.habits.createManually, exact: true }).click()
+          await page.getByRole('button', { name: messages.nav.createHabit, exact: true }).first().click()
           const field = page.getByRole('textbox', { name: messages.habits.flow.what.label, exact: true })
           await field.fill('Keep this draft')
           await waitForCreationGuard(page)
@@ -109,7 +112,7 @@ for (const locale of ['pt-BR', 'en'] as const) {
         test('handles browser Back during and after the Keep editing exit', async ({ page }) => {
           await page.emulateMedia({ reducedMotion: 'no-preference' })
           await page.goto('/')
-          await page.getByRole('button', { name: messages.habits.createManually, exact: true }).click()
+          await page.getByRole('button', { name: messages.nav.createHabit, exact: true }).first().click()
           const field = page.getByRole('textbox', { name: messages.habits.flow.what.label, exact: true })
           const keepEditing = page.getByRole('button', { name: messages.common.keepEditing, exact: true })
           const discard = page.getByRole('button', { name: messages.common.discardChangesAction, exact: true })

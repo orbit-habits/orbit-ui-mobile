@@ -1,0 +1,173 @@
+import { Suspense, useState, type ReactNode } from 'react'
+import { StyleSheet, Text, View } from 'react-native'
+import { useTranslation } from 'react-i18next'
+import type { GuidedGoalFlowNavigation } from '@orbit/shared/hooks'
+import type { GoalType } from '@orbit/shared/types/goal'
+import { MAX_GOAL_TITLE_LENGTH, MAX_GOAL_UNIT_LENGTH, MAX_HABITS_PER_GOAL } from '@orbit/shared/validation'
+import {
+  buildGoalSentence, getAccountDay, GOAL_DEADLINE_CHOICES, GOAL_SENTENCE_NOTES, GOAL_SENTENCE_PARTS, goalAmountFromStepper, goalAmountShown, goalStepHintFor, isGoalDeadlinePast,
+  parseDatePhrase, resolveGoalDeadlineChoice, toggleSelectedId, type GoalDraftPort, type GoalFlowStep, type GoalStepHint,
+} from '@orbit/shared/utils'
+import { Answers } from '@/components/kit/answers'
+import { ChoiceRow } from '@/components/kit/choice-row'
+import { Desk } from '@/components/kit/desk'
+import { NumberStepper } from '@/components/kit/number-stepper'
+import { usePaperTokens } from '@/components/kit/paper'
+import { SentenceScreen } from '@/components/kit/screens'
+import { Sentence, SentenceQuestion, SentenceWord } from '@/components/kit/sentence'
+import { FlowTop } from '@/components/kit/top-bar'
+import { DateField } from '@/components/ui/date-field'
+import { InlineLoadError } from '@/components/ui/inline-load-error'
+import { Input } from '@/components/ui/input'
+import { Skeleton } from '@/components/ui/skeleton'
+import { PillButton } from '@/components/ui/pill-button'
+import { useProfile } from '@/hooks/use-profile'
+import { KIT_FONT_SCALE, kitType } from '@/lib/theme'
+import { goalHabitPicker } from './goal-habits-field'
+import { GoalHabitsSelectionNote } from './goal-habits-selection-note'
+
+const { CreateHabitModal, useGoalHabitCreation } = goalHabitPicker
+const SENTENCE_SCENE = { act: 'guide', options: { target: 'sky', name: 'book', looks: [[0, 0.05]] } } as const
+const READY_SCENES = {
+  create: { act: 'beside', options: { target: 'sky', name: 'book', thing: 2, size: 1.2 } },
+  edit: { act: 'goalFlag', options: { target: 'sky', size: 1.05 } },
+} as const
+
+export interface GoalSentenceProps {
+  mode: 'create' | 'edit'
+  draft: GoalDraftPort
+  flow: GuidedGoalFlowNavigation
+  hint: GoalStepHint | null
+  submit: (step: GoalFlowStep) => void
+  habits?: { ids: string[]; names: string[]; onChange: (ids: string[]) => void; editable: boolean }
+  save: { label: string; onPress: () => void; loading: boolean; error?: string }
+  requestClose: () => void
+}
+
+function DeadlineDesk({ draft, advance, note }: Readonly<Pick<GoalSentenceProps, 'draft'> & { advance: () => void; note?: string }>) {
+  'use no memo' // WHY: React Compiler would cache this clock read, so a later render would keep the old time. https://react.dev/reference/react-compiler/directives/use-no-memo
+  const { t, i18n } = useTranslation()
+  const timeZone = useProfile().profile?.timeZone ?? undefined
+  const [words, setWords] = useState('')
+  const [issue, setIssue] = useState<string | undefined>()
+  const now = new Date()
+  const today = timeZone === undefined ? undefined : getAccountDay(now, timeZone)
+  const valueOf = (choice: (typeof GOAL_DEADLINE_CHOICES)[number]['choice']) => (choice === 'none' ? '' : today === undefined ? null : resolveGoalDeadlineChoice(choice, now, timeZone))
+  const choose = (deadline: string) => { setIssue(undefined); draft.setDeadline(deadline); advance() }
+  const chosen = GOAL_DEADLINE_CHOICES.find(({ choice }) => valueOf(choice) === draft.deadline)?.choice ?? null
+  const submitWords = () => {
+    if (words.trim().length === 0) { advance(); return }
+    if (today === undefined) return
+    const read = parseDatePhrase(words, { referenceDate: today, locale: i18n.language, timeZone })
+    if (read.status !== 'resolved') { setIssue(t('habits.flow.when.unresolved')); return }
+    if (isGoalDeadlinePast(read.date, today)) { setIssue(t('goals.form.deadlineInPast')); return }
+    choose(read.date)
+  }
+  return (
+    <Desk note={note} ways={<PillButton onPress={submitWords}>{t('habits.flow.continue')}</PillButton>}>
+      <Answers label={t('goals.form.deadlineQuestion')} value={chosen} oneLine options={GOAL_DEADLINE_CHOICES.map(({ choice, label }) => ({ value: choice, label: t(label), disabled: valueOf(choice) === null }))} onChange={(choice) => { const value = valueOf(choice); if (value !== null) choose(value) }} />
+      <Input label={t('habits.flow.when.freeLabel')} placeholder={t('goals.form.deadlineWordsPlaceholder')} name="goal-deadline-words" value={words} error={issue} onChange={(value) => { setIssue(undefined); setWords(value) }} onSubmit={submitWords} />
+      <DateField label={t('habits.flow.when.calendar')} value={draft.deadline} minDate={today} onChange={(date) => { if (date) choose(date) }} />
+    </Desk>
+  )
+}
+
+function Note({ children }: Readonly<{ children: string }>) {
+  const tokens = usePaperTokens()
+  return <Text accessibilityRole="alert" style={[kitType.note, { color: tokens.fg2 }]}>{children}</Text>
+}
+
+function HabitsDesk({ habits, goalType }: Readonly<{ habits: NonNullable<GoalSentenceProps['habits']>; goalType: GoalType }>) {
+  const { t } = useTranslation()
+  const { creatingHabit, setCreatingHabit, habitFormState, openHabitForm, items, habits: query } = useGoalHabitCreation((afterDismiss: () => void) => afterDismiss())
+  const atLimit = habits.ids.length >= MAX_HABITS_PER_GOAL
+  return (
+    <>
+      {query.isError ? <InlineLoadError message={t('goals.form.habitsError')} onRetry={() => void query.refetch()} /> : null}
+      {query.isLoading ? <Skeleton variant="settings" rows={3} label={t('goals.form.habitsLoading')} /> : <Answers label={t('goals.flow.habits.question')} multiple options={items.map((habit) => ({ value: habit.id, label: habit.title, disabled: !habits.ids.includes(habit.id) && atLimit }))} value={habits.ids} onChange={(id) => habits.onChange(toggleSelectedId(habits.ids, id))} />}
+      <GoalHabitsSelectionNote selectedIds={habits.ids} goalType={goalType} />
+      {atLimit ? <Note>{t('goals.detail.linkedLimit', { count: MAX_HABITS_PER_GOAL })}</Note> : null}
+      {habitFormState === 'error' ? <Note>{t('goals.form.habitFormError')}</Note> : null}
+      <View style={styles.start}><PillButton variant="ghost" loading={habitFormState === 'loading'} onPress={() => void openHabitForm()}>{t('habits.createHabit')}</PillButton></View>
+      {creatingHabit ? <Suspense fallback={null}><CreateHabitModal open onClose={() => setCreatingHabit(false)} /></Suspense> : null}
+    </>
+  )
+}
+
+function TrackRows({ value, onChange }: Readonly<{ value: GoalType; onChange: (type: GoalType) => void }>) {
+  const { t } = useTranslation()
+  const types = [{ value: 'Standard', label: t('goals.form.typeStandard') }, { value: 'Streak', label: t('goals.form.typeStreak') }] as const
+  return (
+    <View accessibilityRole="radiogroup" accessibilityLabel={t('goals.form.typeQuestion')}>
+      {types.map((type) => <ChoiceRow key={type.value} label={type.label} selected={value === type.value} onSelect={() => onChange(type.value)} />)}
+    </View>
+  )
+}
+
+const styles = StyleSheet.create({
+  start: { alignItems: 'flex-start' },
+})
+
+function StepDesk({ step, props }: Readonly<{ step: GoalFlowStep; props: GoalSentenceProps }>) {
+  const { t } = useTranslation()
+  const { draft, hint, submit, flow, habits } = props
+  const streak = draft.goalType === 'Streak'
+  if (step === 'what') {
+    return <Input autoFocus label={t('goals.form.title')} hideLabel name="goal-title" value={draft.description} maxLength={MAX_GOAL_TITLE_LENGTH} placeholder={streak ? t('goals.form.streakDescriptionPlaceholder') : t('goals.form.descriptionPlaceholder')} {...goalStepHintFor(hint, 'description')} onChange={draft.setDescription} onSubmit={() => submit('what')} />
+  }
+  if (step === 'track') {
+    return <TrackRows value={draft.goalType} onChange={(type) => { draft.chooseType?.(type); flow.advance() }} />
+  }
+  if (step === 'amount') {
+    const question = t(streak ? 'goals.form.streakTarget' : 'goals.form.targetValueQuestion')
+    return (
+      <>
+        <NumberStepper value={goalAmountShown(draft.targetValue)} min={1} lessLabel={t('goals.form.targetLess')} moreLabel={t('goals.form.targetMore')} onChange={(value) => draft.setTargetValue(goalAmountFromStepper(value))} typing={{ text: draft.targetValue, label: question, onText: draft.setTargetValue, onSubmit: () => submit('amount') }} />
+        {goalStepHintFor(hint, 'targetValue').error ? <Note>{goalStepHintFor(hint, 'targetValue').error ?? ''}</Note> : null}
+        {streak ? null : <Input label={t('goals.form.unitQuestion')} hideLabel name="goal-unit" value={draft.unit} maxLength={MAX_GOAL_UNIT_LENGTH} placeholder={t('goals.form.unitPlaceholder')} {...goalStepHintFor(hint, 'unit')} onChange={draft.setUnit} onSubmit={() => submit('amount')} />}
+      </>
+    )
+  }
+  return habits ? <HabitsDesk habits={habits} goalType={draft.goalType} /> : null
+}
+
+function SentenceText({ props, step, word }: Readonly<{ props: GoalSentenceProps; step: GoalFlowStep; word: (id: GoalFlowStep, text: string, end?: string, disabled?: boolean) => ReactNode }>) {
+  const { t, i18n } = useTranslation()
+  const { draft, habits, mode, flow } = props
+  const pieces = buildGoalSentence({
+    mode, step, returning: flow.current.trail.length > 0, goalType: draft.goalType, description: draft.description, targetValue: draft.targetValue, unit: draft.unit, deadline: draft.deadline,
+    habitNames: habits?.names, habitsEditable: habits?.editable, locale: i18n.language, translate: (key, values) => t(key, values),
+  })
+  return (
+    <Sentence>
+      {pieces.map((piece, index) => {
+        if (piece.kind === 'text') return piece.text
+        if (piece.kind === 'question') return <SentenceQuestion key={index}>{piece.text}</SentenceQuestion>
+        return word(piece.id, piece.text, piece.end, piece.disabled)
+      })}
+    </Sentence>
+  )
+}
+
+/** The goal as one sentence. Each word that can change opens its answers on the desk, and the sentence is complete at each step. */
+export function GoalSentence(props: Readonly<GoalSentenceProps>) {
+  const { t } = useTranslation()
+  const { mode, flow, save, requestClose } = props
+  const step = flow.current.step
+  const returning = flow.current.trail.length > 0
+  const word = (id: GoalFlowStep, text: string, end?: string, disabled = false) => (
+    <SentenceWord key={id} label={t('goalSentence.change', { part: t(GOAL_SENTENCE_PARTS[id]), value: text })} active={step === id} end={end} disabled={disabled} onPress={() => flow.open(id)}>{text}</SentenceWord>
+  )
+  const top = <FlowTop position={1} total={1} progressLabel={t('habits.flow.progress', { position: 1, total: 1 })} backLabel={t('habits.flow.back')} closeLabel={t('habits.flow.close')} onBack={flow.canGoBack ? flow.back : requestClose} onClose={requestClose} />
+  if (step === 'what' && mode === 'create' && !returning) {
+    return <SentenceScreen top={top} scene={SENTENCE_SCENE} title={t('goals.flow.what.title')} desk={<Desk note={t('goals.flow.what.line')} ways={<PillButton onPress={() => props.submit('what')}>{t('habits.flow.continue')}</PillButton>}><StepDesk step="what" props={props} /></Desk>} />
+  }
+  const sentence = <SentenceText props={props} step={step} word={word} />
+  const next = step === 'amount' || step === 'habits' ? <PillButton onPress={() => (step === 'amount' ? props.submit('amount') : flow.advance())}>{t('habits.flow.continue')}</PillButton> : undefined
+  const note = GOAL_SENTENCE_NOTES[step] ? t(GOAL_SENTENCE_NOTES[step] ?? '') : undefined
+  const saving = <Desk ways={<PillButton loading={save.loading} onPress={save.onPress}>{save.label}</PillButton>}>{save.error ? <Note>{save.error}</Note> : null}</Desk>
+  const answers = <Desk note={note} ways={next}><StepDesk step={step} props={props} /></Desk>
+  const byStep: Partial<Record<GoalFlowStep, ReactNode>> = { deadline: <DeadlineDesk draft={props.draft} advance={flow.advance} note={note} />, summary: saving }
+  const desk = byStep[step] ?? answers
+  return <SentenceScreen top={top} scene={step === 'summary' ? READY_SCENES[mode] : SENTENCE_SCENE} sentence={sentence} desk={desk} />
+}

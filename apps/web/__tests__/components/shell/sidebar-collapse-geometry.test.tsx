@@ -36,7 +36,7 @@ describe('collapsed sidebar geometry in Chromium', () => {
   })
   afterAll(async () => { await closeChrome(browserLaunch) }, 30_000)
 
-  it.each(cases.filter(({ height }) => height === 600))('shows the Talk to Orbit label on one line with sibling row treatment at $width in $locale and $theme', async ({ locale, width, height, theme }) => {
+  it.each(cases.filter(({ height }) => height === 600))('shows the Orbit name on one line in a row that hovers and presses like its siblings at $width in $locale and $theme', async ({ locale, width, height, theme }) => {
     const messages = locale === 'en' ? en : ptBR
     const props = {
       items: SHELL_DESTINATION_IDS.map(id => ({ id, href: '/', label: messages.nav[DESTINATION_ICONS[id].labelKey.split('.')[1] as keyof typeof messages.nav], icon: id })),
@@ -59,29 +59,14 @@ describe('collapsed sidebar geometry in Chromium', () => {
           element.getBoundingClientRect()
           await Promise.all(element.getAnimations().map(animation => animation.finished))
         })
-        expect(await row.innerText()).toBe(messages.shell.astraButton.open)
+        expect(await row.innerText()).toBe('Orbit')
         expect(await row.evaluate(element => {
-          const label = element.querySelector('span')!
-          return { clipped: label.scrollWidth > label.clientWidth, translate: label.getAttribute('translate'),
+          const label = element.querySelector('b')!
+          return { clipped: label.scrollWidth > label.clientWidth, translate: label.getAttribute('translate'), height: element.getBoundingClientRect().height,
             untranslated: [...element.querySelectorAll('[translate="no"]')].map(name => name.textContent) }
-        })).toEqual({ clipped: false, translate: null, untranslated: ['Orbit'] })
+        })).toMatchObject({ clipped: false, translate: 'no', untranslated: ['Orbit'] })
         expect(await row.getAttribute('aria-expanded')).toBe(String(open))
-        const anatomy = await page.locator('[data-shell-sidebar] nav').evaluate(element => {
-          return [...element.children].map(target => {
-            const label = target.querySelector('span')!
-            const bounds = target.getBoundingClientRect()
-            const textBounds = label.getBoundingClientRect()
-            const style = getComputedStyle(target)
-            return { height: bounds.height, width: bounds.width, radius: style.borderRadius, padding: style.paddingInline,
-              gap: style.gap, font: style.fontSize, weight: style.fontWeight, color: style.color,
-              textHeight: textBounds.height, textOffset: textBounds.left - bounds.left }
-          })
-        })
-        const [astra, today, calendar] = anatomy
-        expect(astra!.textHeight).toBeGreaterThan(1)
-        expect(astra).toEqual({ ...calendar, color: astra!.color })
-        expect(astra!.height).toBe(48)
-        expect(astra!.color === today!.color).toBe(false)
+        expect(await row.evaluate(element => element.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44)
         const peer = page.getByRole('link', { name: messages.nav.calendar, exact: true })
         for (const target of [row, peer]) {
           await target.evaluate(element => {
@@ -91,10 +76,9 @@ describe('collapsed sidebar geometry in Chromium', () => {
           expect(await target.evaluate(element => getComputedStyle(element).outlineStyle)).toBe('solid')
           await target.hover()
           await target.evaluate(async element => { await Promise.all(element.getAnimations().map(animation => animation.finished)) })
-          expect(await target.evaluate(element => getComputedStyle(element).backgroundColor)).not.toBe('rgba(0, 0, 0, 0)')
           await page.mouse.down()
           await target.evaluate(async element => { await Promise.all(element.getAnimations().map(animation => animation.finished)) })
-          expect(await target.evaluate(element => getComputedStyle(element).scale)).toBe('0.96')
+          expect(await target.evaluate(element => getComputedStyle(element).opacity)).toBe('0.6')
           await page.mouse.move(0, 0)
           await page.mouse.up()
           expect(await target.getAttribute('data-press-activated'), 'measuring a press must not activate the control').toBeNull()
@@ -131,14 +115,14 @@ describe('collapsed sidebar geometry in Chromium', () => {
           }),
         }
       })
-      expect(measured.width).toBe(96)
+      expect(measured.width).toBe(84)
       expect(measured.overflow).toBe(false)
       expect(measured.targets).toHaveLength(10)
       for (const target of measured.targets) {
-        expect(target.width).toBeGreaterThanOrEqual(48)
-        expect(target.height).toBeGreaterThanOrEqual(48)
+        expect(target.width).toBeGreaterThanOrEqual(44)
+        expect(target.height).toBeGreaterThanOrEqual(44)
         expect(target.left).toBeGreaterThanOrEqual(0)
-        expect(target.right).toBeLessThanOrEqual(96)
+        expect(target.right).toBeLessThanOrEqual(84)
       }
       const toggle = page.locator('[data-shell-sidebar-toggle]')
       await page.keyboard.press('Tab')

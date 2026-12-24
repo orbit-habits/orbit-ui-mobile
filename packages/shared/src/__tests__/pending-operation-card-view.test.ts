@@ -352,6 +352,16 @@ describe.each([{ locale: 'en', messages: en }, { locale: 'pt-BR', messages: ptBR
     expect(update.summarize([...base, description('By the river')])).toBe(`${before} · ${at} · By the river → ${messages.habits.frequency.everyDay} · ${at} · Around the park`)
   })
 
+  it('names the old place of a habit that moves, and none for a habit that was at the top level', () => {
+    const update = buildPendingOperationCardLabels({ ...operation, actionKey: 'updateHabit' }, (key, values) => translateMessages(messages, key, values), (value) => `clock:${value}`, locale)
+    const out = (oldValue: string | null) => ({ ...fields[0]!, field: 'clear_parent', oldValue, newValue: 'true', proposedValue: true })
+    const into = (oldValue: string | null) => ({ ...fields[0]!, field: 'parent_habit_id', oldValue, newValue: 'Evening', proposedValue: 'a7f0c0de-0000-4000-8000-000000000001' })
+    expect(update.summarize([out('Morning')])).toBe(`Morning → ${messages.habits.moveParent.toRoot}`)
+    expect(update.summarize([out(null)])).toBe(messages.habits.moveParent.toRoot)
+    expect(update.summarize([into('Morning')])).toBe('Morning → Evening')
+    expect(update.summarize([into(null)])).toBe('Evening')
+  })
+
   it('does not show a time or an end date that the habit never had on the before side', () => {
     const at = messages.chat.preview.atTime.replace('{time}', 'clock:21:30')
     const update = buildPendingOperationCardLabels({ ...operation, actionKey: 'updateHabit' }, (key, values) => translateMessages(messages, key, values), (value) => `clock:${value}`, locale)
@@ -1047,7 +1057,7 @@ describe('pending operation card view', () => {
     expect(record.frame?.count).toBe(operation.changeTargetCount)
     expect(record.frame?.items.every((item) => item.label !== '')).toBe(true)
     expect(record.frame?.items[0]).toMatchObject({ proposed: true, wrapLabel: true, wrapMeta: true, meta: 'Sep 26, 2026 · Send reminders' })
-    expect(record.frame?.actions).toBe('Reject|Edit item|Approve')
+    expect(record.frame?.actions).toBe('Approve|Reject|Edit item')
     expect(record.buttons.map(({ label }) => label)).toContain('Reject')
     record.buttons.find(({ label }) => label === 'Remove Run')?.onClick()
     expect(card.revision.rejectItem).toHaveBeenCalledWith('habit-1')
@@ -1073,10 +1083,10 @@ describe('pending operation card view', () => {
     expect(output).toBe('frame|confirm')
     expect(record.frame).toMatchObject({
       state: 'resting', items: [{ irreversible: true, status: undefined }],
-      actions: 'Reject|Approve',
+      actions: 'Approve|Reject',
     })
-    expect(record.buttons.map(({ label }) => label)).toEqual(['Reject', 'Approve'])
-    record.buttons[1]?.onClick()
+    expect(record.buttons.map(({ label }) => label)).toEqual(['Approve', 'Reject'])
+    record.buttons.find(({ label }) => label === 'Approve')?.onClick()
     expect(card.setConfirmOpen).toHaveBeenCalledWith(true)
     record.confirm?.onConfirm()
     expect(card.setConfirmOpen).toHaveBeenCalledWith(false)
@@ -1107,8 +1117,8 @@ describe('pending operation card view', () => {
     const { record, render } = createRenderers()
     const operation = makePendingAgentOperation({ riskClass: 'High', confirmationRequirement: 'None' })
     renderPendingOperationCard({ card, labels, onVerifyStepUp: vi.fn(), pendingOperation: operation, render })
-    expect(record.buttons[1]?.variant).toBe('primary')
-    record.buttons[1]?.onClick()
+    expect(record.buttons[0]?.variant).toBe('primary')
+    record.buttons[0]?.onClick()
     expect(card.execute).toHaveBeenCalledOnce()
 
     const failed = createRenderers()
@@ -1160,8 +1170,7 @@ describe.each([{ locale: 'en', messages: en }, { locale: 'pt-BR', messages: ptBR
       expect(record.confirm).toMatchObject({ open: true, destructive: true,
         title: `${locale === 'en' ? 'Delete' : 'Apagar'} ${subject}?` })
       const consequence = (locale === 'en' ? englishBody : portugueseBody)[Number(count !== 1)]!.replace('#', String(count))
-      expect(record.confirm?.message).toBe(`${consequence} ${locale === 'en' ? 'There is no way to restore this here.' : 'Não há como restaurar por aqui.'}`)
-      expect(record.confirm?.message).toContain(locale === 'en' ? 'here.' : 'por aqui.')
+      expect(record.confirm?.message).toBe(`${consequence} ${capabilityId === 'habits.delete' ? (locale === 'en' ? 'For 30 days, you can ask Orbit to bring them back.' : 'Por 30 dias, você pode pedir ao Orbit para trazer de volta.') : locale === 'en' ? 'There is no way to restore this here.' : 'Não há como restaurar por aqui.'}`)
       expect(localized.confirm.split(/\s+/)).toHaveLength(2)
     }
   })

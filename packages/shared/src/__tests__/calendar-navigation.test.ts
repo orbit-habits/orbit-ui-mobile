@@ -5,7 +5,7 @@ import { createMockProfile } from './factories'
 const makeInput = () => ({
   view: 'month' as const,
   selectedDay: '2026-04-07', todayKey: '2026-04-08', weekStart: new Date(2026, 3, 6), weekStartsOn: 1 as const,
-  rangeOffset: -1, agendaOffset: -1, weekLabel: 'Week', rangeLabel: 'Range',
+  rangeOffset: -1, agendaOffset: -1, weekLabel: 'Week', rangeLabel: 'Range line', rangeTitle: 'Range',
   agendaStart: new Date(2026, 2, 30), agendaEnd: new Date(2026, 3, 5), locale: 'en',
   translate: (key: string, values?: { start: string; end: string }) => values ? `${values.start} to ${values.end}` : key,
   prevWeek: vi.fn(), nextWeek: vi.fn(), goToCurrentWeek: vi.fn(), previousRange: vi.fn(), nextRange: vi.fn(),

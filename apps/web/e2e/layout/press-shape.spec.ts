@@ -7,6 +7,7 @@ import { calendarAutoSyncStateSchema, calendarSyncSuggestionSchema } from '@orbi
 import { API } from '@orbit/shared/api'
 import ptBr from '@orbit/shared/i18n/pt-BR.json'
 import { getShellConversationEntry } from './shell-conversation-entry'
+import { showTodayRows } from './today-rows'
 import { makeHabitDetail, makeHabitScheduleItem } from '@orbit/shared/test-support/habit-detail-fixtures'
 import { calendarMonthResponseSchema, createPaginatedSchema, habitDetailSchema, habitScheduleItemSchema } from '@orbit/shared/types/habit'
 import { test } from './upgrade-fixtures'
@@ -90,14 +91,14 @@ for (const width of [412, 1280] as const) {
       await expectHoverOnHitArea(page.locator('header button[aria-label]').first(), 'pill')
       await page.goto('/profile/ai')
       await expectFullTouchTarget(page.locator('a[href^="/upgrade"]').filter({ hasText: ptBr.profile.allowance.seePro }).first(), 'pill')
-      await expectHoverOnHitArea(page.locator('.orbit-list-row-body').first(), 12)
+      await expectHoverOnHitArea(page.locator('[data-slot="list-row-body"]').first(), 12)
       await page.goto('/upgrade')
       await expectHoverOnHitArea(page.locator('.orbit-pill-action:enabled').filter({ visible: true }).first(), 'pill')
       await context.route(`${LAYOUT_ORIGIN}${buildRecapRequestUrl('week')}`,
         (route) => route.fulfill({ json: recapResponseSchema.parse(createMockRecap()) }))
       await page.goto('/wrapped')
-      const restingOption = page.locator('[data-wrapped-cover] .orbit-option-card:not([data-selected])').first()
-      const activeOption = page.locator('[data-wrapped-cover] .orbit-option-card[data-selected]').first()
+      const restingOption = page.getByRole('radiogroup').getByRole('radio', { checked: false }).first()
+      const activeOption = page.getByRole('radiogroup').getByRole('radio', { checked: true }).first()
       await expectHoverOnHitArea(restingOption, 20, '--bg-hover')
       await expectHoverOnHitArea(activeOption, 20, '--bg-hover')
       for (const option of [restingOption, activeOption]) {
@@ -113,6 +114,7 @@ for (const width of [412, 1280] as const) {
       await setLayoutFixtureSession(context, [{ path: API.habits.list, body: habitsPage }])
       await context.route(new RegExp(`${API.habits.calendarMonth}[?]`), (route) => route.fulfill({ json: calendarMonth }))
       await page.goto('/?date=2026-09-04')
+      await showTodayRows(page)
       await openTodayListOptions(page, ptBr.habits.listOptions)
       const listMenu = page.getByRole('menu', { name: ptBr.habits.listOptions })
       await expectHoverOnHitArea(listMenu.getByRole('menuitem', { name: ptBr.habits.refresh }), 12)
@@ -177,8 +179,7 @@ for (const width of [412, 1280] as const) {
         await habitType.click()
         await expect(habitType).toBeChecked()
         await screen.getByRole('textbox', { name: ptBr.habits.form.describe, exact: true }).fill(recurringTitleThatShowsEndDate)
-        await screen.getByRole('button', { name: ptBr.habits.form.moreDetails }).click()
-        const disclosure = screen.locator('.habit-form-disclosure[data-open="true"]')
+const disclosure = screen
         await disclosure.getByPlaceholder(ptBr.habits.form.checklistPlaceholder).fill('Beber água')
         await disclosure.getByPlaceholder(ptBr.habits.form.checklistPlaceholder).press('Enter')
         const step = disclosure.locator('.checklist-drag-handle').locator('xpath=..')
@@ -205,7 +206,6 @@ for (const width of [412, 1280] as const) {
         await addCustomReminder.click()
         await expect(timing.getByText(`45 ${ptBr.habits.form.reminderMinutes}`, { exact: true })).toBeVisible()
         await timing.getByRole('button', { name: ptBr.common.done, exact: true }).click()
-        await disclosure.getByRole('button', { name: ptBr.habits.form.addEndDate, exact: true }).click()
         await disclosure.getByRole('button', { name: `${ptBr.habits.form.endDateQuestion}, ${ptBr.common.selectDate}`, exact: true }).click()
         await expectFullTouchTarget(page.getByRole('dialog').last().getByRole('button', { name: ptBr.common.selectYear }), 8)
       })
@@ -256,7 +256,7 @@ for (const width of [412, 1280] as const) {
         await context.route(new RegExp(`${API.habits.calendarMonth}[?]`), (route) => route.fulfill({ json: calendarMonth }))
         await context.route(new RegExp(`${API.calendar.events}[?]`), (route) => route.fulfill({ json: [] }))
         await page.goto('/calendar?mode=review')
-        const sheet = page.getByRole('dialog', { name: ptBr.calendar.autoSync.reviewModeTitle, exact: true })
+        const sheet = page.getByRole('dialog').last()
         await expect(sheet).toBeVisible()
         await expect(sheet.getByText(suggestion.event.title, { exact: true })).toBeVisible()
         await expectFullTouchTarget(sheet.getByRole('button', { name: new RegExp(`^(${ptBr.calendar.selectAll}|${ptBr.calendar.deselectAll})$`) }), 'pill')

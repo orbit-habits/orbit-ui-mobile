@@ -3,7 +3,7 @@ import { tapSpansOf } from './tap-spans'
 
 type FirstDonePaint = { first: string; full: string }
 
-test('a person logs a habit, the check is full on the first frame that shows it done, and Sentry gets the time of the tap', async ({ page }) => {
+test('a person logs a habit, the check is full on the first frame that shows it done, and Sentry gets the time of the tap', async ({ page, today }) => {
   expect((await page.request.put('/api/calendar/dismiss')).ok()).toBe(true)
   const created = await page.request.post('/api/habits', {
     data: { title: 'Read ten pages', frequencyUnit: 'Day', frequencyQuantity: 1 },
@@ -14,19 +14,19 @@ test('a person logs a habit, the check is full on the first frame that shows it 
   const opened = Date.now()
   await page.goto('/')
 
-  const button = page.getByRole('button', { name: 'Not done, Log Habit: Read ten pages' })
-  const watch = await button.locator('[data-habit-check]').evaluateHandle((check) => ({
+  const button = today.log('Read ten pages')
+  const watch = await button.evaluateHandle((check) => ({
     paint: new Promise<FirstDonePaint>((resolve) => {
       const observer = new MutationObserver(() => {
-        if (check.getAttribute('data-status') !== 'done') return
+        if (check.getAttribute('aria-pressed') !== 'true') return
         observer.disconnect()
         const full = document.createElement('span')
         full.style.background = 'var(--fg-1)'
         check.append(full)
-        resolve({ first: getComputedStyle(check).backgroundColor, full: getComputedStyle(full).backgroundColor })
+        resolve({ first: getComputedStyle(check.querySelector('i')!).backgroundColor, full: getComputedStyle(full).backgroundColor })
         full.remove()
       })
-      observer.observe(check, { attributes: true, attributeFilter: ['data-status'] })
+      observer.observe(check, { attributes: true, attributeFilter: ['aria-pressed'] })
     }),
   }))
   // WHY: the web write is a Server Action, which posts to the page itself https://nextjs.org/docs/app/getting-started/mutating-data
@@ -40,6 +40,7 @@ test('a person logs a habit, the check is full on the first frame that shows it 
   expect(first).toBe(full)
   expect((await logged).ok()).toBe(true)
 
+  await today.seeDay()
   const blockedMs = 400
   const durationOf = ({ span }: (typeof spans)[number]) => Number(span.contexts.trace.data['tap.duration_ms'])
   await page.evaluate((ms) => {
@@ -64,5 +65,5 @@ test('a person logs a habit, the check is full on the first frame that shows it 
 
   await page.reload()
   await page.getByRole('radio', { name: 'All', exact: true }).click()
-  await expect(page.getByRole('button', { name: 'Done, Mark incomplete: Read ten pages' })).toBeVisible()
+  await expect(today.unlog('Read ten pages')).toBeVisible()
 })

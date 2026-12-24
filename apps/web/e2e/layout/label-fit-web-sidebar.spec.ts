@@ -1,16 +1,13 @@
 import { expect } from '@playwright/test'
 import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
-import { PROFILE_SUBMENUS } from '@orbit/shared/utils/profile-navigation'
 import { LAYOUT_ORIGIN } from '../support/env'
 import { expectLabelsFit, markRequiredLabels, markUserText } from './label-fit-contract'
-import { expectInteractionFill } from './label-interaction-fill'
 import { countVisibleLines } from './title-word-geometry'
 import { test } from './upgrade-fixtures'
 
 const name = 'W'.repeat(60)
 const email = `${'W'.repeat(48)}@example.com`
-const accountRoute = PROFILE_SUBMENUS.find((submenu) => submenu.id === 'account')!.route
 
 for (const width of [320, 360, 384, 412, 1024, 1100, 1352, 1440]) {
   for (const locale of ['pt-BR', 'en'] as const) {
@@ -20,9 +17,8 @@ for (const width of [320, 360, 384, 412, 1024, 1100, 1352, 1440]) {
       test('keeps one growing account button, opens sign out and reaches Perfil through its row', async ({ page }) => {
         const words = locale === 'pt-BR' ? ptBR : en
         await page.goto(`${LAYOUT_ORIGIN}/profile`)
-        const profileAccount = page.locator(`a[href="${accountRoute}"]`)
-        await expect(profileAccount.getByText(name, { exact: true })).toBeVisible()
-        await expect(profileAccount.getByText(email, { exact: true })).toBeVisible()
+        const profileName = page.locator('main h2').filter({ hasText: name }).first()
+        await expect(profileName).toBeVisible()
         const sidebar = page.locator('[data-shell-sidebar]')
         if (width < 1024) {
           await expect(sidebar).toBeHidden()
@@ -78,20 +74,26 @@ for (const width of [320, 360, 384, 412, 1024, 1100, 1352, 1440]) {
         await expect(account).toBeFocused()
         await sidebar.getByRole('link', { name: words.nav.profile, exact: true }).click()
         await expect(page).toHaveURL(`${LAYOUT_ORIGIN}/profile`)
-        await expect(profileAccount.getByText(name, { exact: true })).toBeVisible()
-        await expect(profileAccount.getByText(email, { exact: true })).toBeVisible()
+        await expect(profileName).toBeVisible()
       })
 
       if (width >= 1024) {
         test.describe('account interaction fill', () => {
           test.use({ layoutProfile: { name: 'Ada', email: 'ada@example.com' } })
 
-          test('paints the complete padded account target on hover and press', async ({ page }) => {
+          test('answers hover with a darker ink and keeps a whole 44 high target', async ({ page }) => {
             await page.goto(`${LAYOUT_ORIGIN}/profile`)
             const account = page.locator('[data-shell-sidebar] [data-shell-account]:not([data-loading])')
             await expect(account.getByText('Ada', { exact: true })).toBeVisible()
             await expect(account.getByText('ada@example.com', { exact: true })).toBeVisible()
-            await expectInteractionFill(account)
+            const ink = () => account.evaluate((element) => getComputedStyle(element).color)
+            await page.mouse.move(0, 0)
+            await expect.poll(ink).toBe(await ink())
+            const resting = await ink()
+            const box = (await account.boundingBox())!
+            expect(box.height).toBeGreaterThanOrEqual(44)
+            await account.hover()
+            await expect.poll(ink, { message: 'hover changes the ink of the account row' }).not.toBe(resting)
           })
         })
       }

@@ -22,20 +22,16 @@ function openParent(): ReturnType<typeof useEditorParent> {
 describe('the parent picker of the habit editor', () => {
   let tree: ReactTestRenderer | undefined
   afterEach(async () => { await act(() => tree?.unmount()); tree = undefined })
-  const shownTexts = () => tree!.root.findAll((node) => String(node.type) === 'Text').map((node) => node.props.children).filter((value): value is string => typeof value === 'string')
 
   it.each([
-    ['pt-BR', true, ptBR.habits.flow.optional.parentPicker, ptBR.habits.form.parentHabit],
-    ['pt-BR', false, ptBR.habits.form.parentHabit, ptBR.habits.flow.optional.parentPicker],
-    ['en', true, en.habits.flow.optional.parentPicker, en.habits.form.parentHabit],
-    ['en', false, en.habits.form.parentHabit, en.habits.flow.optional.parentPicker],
-  ] as const)('in %s with guided %s titles the picker in the words of its surface', async (locale, guided, title, otherTitle) => {
+    ['pt-BR', ptBR.habits.flow.optional.parentPicker],
+    ['en', en.habits.flow.optional.parentPicker],
+  ] as const)('in %s names the picker with the question of the one editor', async (locale, title) => {
     await i18n.changeLanguage(locale)
     await act(async () => {
-      tree = create(<OverlayHost><EditorParentField parent={openParent()} disabled={false} guided={guided} onRetryDetail={() => {}} /></OverlayHost>)
+      tree = create(<OverlayHost><EditorParentField parent={openParent()} disabled={false} onRetryDetail={() => {}} /></OverlayHost>)
       await Promise.resolve()
     })
-    expect(shownTexts()).toContain(title)
-    expect(shownTexts()).not.toContain(otherTitle)
+    expect(tree!.root.findAll((node) => node.props.accessibilityLabel === title).length).toBeGreaterThan(0)
   })
 })

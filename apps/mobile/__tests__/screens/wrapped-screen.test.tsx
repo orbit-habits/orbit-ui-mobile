@@ -40,7 +40,7 @@ const mocks = vi.hoisted<{
   safeAreaTop: 0,
 }))
 
-vi.mock('expo-router', () => ({
+vi.mock('expo-router', async (original) => ({ ...await original<typeof import('expo-router')>(),
   useRootNavigationState: () => undefined,
   useLocalSearchParams: () => mocks.params }))
 
@@ -111,34 +111,21 @@ describe('WrappedScreen', () => {
     { state: 'loading', recap: null, isEmpty: false, isLoading: true, isError: false },
     { state: 'failed', recap: null, isEmpty: false, isLoading: false, isError: true },
     { state: 'empty', recap: null, isEmpty: true, isLoading: false, isError: false },
-  ].flatMap((cover) => [0, 24].map((topInset) => ({ ...cover, topInset }))))(
-    'reserves a back row above the $state cover with top inset $topInset',
-    ({ state, topInset, ...wrappedState }) => {
+  ])(
+    'gives the $state cover its title, or its skeleton, and the way back to Profile',
+    ({ state, ...wrappedState }) => {
       mocks.wrapped = { ...wrappedState, slides: [] }
-      mocks.safeAreaTop = topInset
       const tree = renderScreen()
       const cover = firstByType(tree.root, WrappedCover)!
       expect(cover.props.state).toBe(state)
-      const row = tree.root.findAll((node) => node.type === 'View' && node.props.testID === 'nav-header-back')[0]!
-      expect(row).toBeTruthy()
-      const exit = row.findAll((node) => node.type === 'Pressable'
-        && node.props.accessibilityLabel === 'common.backToProfile')[0]!
-      expect(StyleSheet.flatten(exit.props.style)).toMatchObject({ width: 48, height: 48 })
-      expect(StyleSheet.flatten(row.props.style)).toMatchObject({ minHeight: 56 })
-      expect(StyleSheet.flatten(row.props.style)).not.toHaveProperty('height')
-      const scroll = firstByType(cover, 'ScrollView')!
-      expect(StyleSheet.flatten(scroll.props.contentContainerStyle)).toMatchObject({ paddingVertical: 32, paddingHorizontal: 24 })
-      expect((StyleSheet.flatten(scroll.props.contentContainerStyle) as Record<string, unknown>).paddingTop).toBeUndefined()
-      const coverParent = cover.parent!
-      const rowBranch = coverParent.children.find((child): child is TestNode =>
-        typeof child !== 'string' && child.findAll((node) => node === row).length > 0,
-      )!
-      expect(coverParent.children.indexOf(rowBranch)).toBeLessThan(coverParent.children.indexOf(cover))
-      for (let current: TestNode | null = row; current && current !== coverParent; current = current.parent) {
-        expect((StyleSheet.flatten(current.props.style) as Record<string, unknown> | undefined)?.position).not.toBe('absolute')
-      }
-      expect(StyleSheet.flatten(coverParent.props.style)).toMatchObject({ paddingTop: topInset })
-      expect(tree.root.findAll((node) => node.type === 'Text' && node.props.accessibilityRole === 'header')).toHaveLength(1)
+      const back = cover.findAll((node) => node.type === 'Pressable' && node.props.accessibilityLabel === 'common.backToProfile')
+      const skeleton = cover.findAll((node) => node.props.accessibilityLabel === 'wrapped.loading' && (node.props.accessibilityState as { busy?: boolean } | undefined)?.busy === true)
+      expect(tree.root.findAll((node) => node.type === 'View' && node.props.accessibilityRole === 'header')).toHaveLength(state === 'loading' ? 0 : 1)
+      expect(skeleton.length > 0).toBe(state === 'loading')
+      expect(back).toHaveLength(1)
+      expect(StyleSheet.flatten(back[0]!.props.style)).toMatchObject({ width: 44, height: 44 })
+      TestRenderer.act(() => { (back[0]!.props.onPress as () => void)() })
+      expect(goBackOrFallback).toHaveBeenCalledExactlyOnceWith('/profile')
       TestRenderer.act(() => tree.unmount())
     },
   )

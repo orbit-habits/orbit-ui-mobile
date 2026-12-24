@@ -81,7 +81,7 @@ describe('QuestionFlow', () => {
     expect(screen.getByRole('button', { name: 'Fechar' })).toBeInTheDocument()
   })
 
-  it('draws the header controls at 48 on a phone width and at 40 at 1024 and above, with a 48 hit target', () => {
+  it('draws the header controls at 48 on a phone width and at 44 at 1024 and above, with a 48 hit target', () => {
     const { unmount } = render(<Flow />)
     expect(screen.getByRole('button', { name: 'Voltar' })).toHaveStyle({ width: '48px', minHeight: '48px', minWidth: '48px' })
     expect(screen.getByRole('button', { name: 'Voltar' }).style.getPropertyValue('--pill-hit-padding')).toBe('0px')
@@ -90,8 +90,8 @@ describe('QuestionFlow', () => {
     render(<Flow />)
     for (const name of ['Voltar', 'Fechar']) {
       const control = screen.getByRole('button', { name })
-      expect(control).toHaveStyle({ width: '40px', minHeight: '40px', minWidth: '40px' })
-      expect(control.style.getPropertyValue('--pill-hit-padding')).toBe('4px')
+      expect(control).toHaveStyle({ width: '44px', minHeight: '44px', minWidth: '44px' })
+      expect(control.style.getPropertyValue('--pill-hit-padding')).toBe('2px')
     }
   })
 
@@ -299,7 +299,8 @@ describe('QuestionFlow secondary action', () => {
     const buttons = [...row.querySelectorAll('button')]
     expect(buttons.map((button) => button.textContent)).toEqual(['Salvar modelo', 'Continuar'])
     expect(buttons[0]).toHaveAttribute('data-variant', 'ghost')
-    expect(buttons[0]).toHaveAttribute('data-size', 'sm')
+    expect(buttons[0]).toHaveAttribute('data-size', buttons[1]!.getAttribute('data-size')!)
+    expect(buttons[0]).toHaveAttribute('data-size', 'md')
     fireEvent.click(buttons[0]!)
     expect(onPress).toHaveBeenCalledTimes(1)
   })

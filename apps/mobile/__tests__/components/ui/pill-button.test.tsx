@@ -5,8 +5,8 @@ import { Copy } from '@/components/ui/icons'
 import { OrbitMascot } from '@/components/ui/orbit-mascot'
 import { BUTTON_SIZES, SMALL_PILL_VISIBLE_MIN } from '@orbit/shared/theme'
 import { contrastOnSurface, withAlpha } from '@orbit/shared/__tests__/contrast'
-import { createTokensV2, mixHex, radius } from '@/lib/theme'
-import { expectPressPaint, pressableStyle } from '@/__tests__/support/press-feedback'
+import { createTokensV2, radius } from '@/lib/theme'
+import { pressableStyle } from '@/__tests__/support/press-feedback'
 
 const theme = vi.hoisted((): { mode: 'dark' | 'light' } => ({ mode: 'dark' }))
 
@@ -95,7 +95,7 @@ describe('PillButton (mobile)', () => {
     }
   })
 
-  it.each(['dark', 'light'] as const)('replaces the ghost resting stroke only while focused in %s', (mode) => {
+  it.each(['dark', 'light'] as const)('draws a ghost pill with no stroke and no fill, and adds only the focus ring while focused in %s', (mode) => {
     theme.mode = mode
     const tokens = createTokensV2('purple', mode)
     const onFocus = vi.fn()
@@ -105,17 +105,14 @@ describe('PillButton (mobile)', () => {
       const button = tree.root.findByType('Pressable')
       const paint = (pressed = false) => pressableStyle(button, pressed)
       const resting = paint()
-      expect(resting).toMatchObject({ borderWidth: 1.5, borderColor: tokens.hairlineStrong, borderRadius: radius.full, height: 48, width: 48 })
+      expect(resting).toMatchObject({ borderRadius: radius.full, height: 48, width: 48, backgroundColor: 'transparent' })
+      expect(resting.borderWidth ?? 0).toBe(0)
       expect(button.props.hitSlop).toBeUndefined()
       TestRenderer.act(() => button.props.onFocus())
       const focused = paint()
-      expect(focused).toEqual({ ...resting, borderColor: 'transparent', outlineWidth: 2, outlineStyle: 'solid', outlineColor: tokens.fg1, outlineOffset: -2 })
+      expect(focused).toEqual({ ...resting, outlineWidth: 2, outlineStyle: 'solid', outlineColor: tokens.fg1, outlineOffset: -2 })
       expect(onFocus).toHaveBeenCalledOnce()
-      TestRenderer.act(() => button.props.onHoverIn())
-      expect(paint()).toEqual({ ...focused, backgroundColor: tokens.bgHover })
-      expect(paint(true)).toEqual({ ...focused, backgroundColor: tokens.bgHover, transform: [{ scale: 0.96 }] })
-      TestRenderer.act(() => button.props.onHoverOut())
-      expect(paint()).toEqual(focused)
+      expect(paint(true).transform).toEqual([{ scale: 0.96 }])
       TestRenderer.act(() => button.props.onBlur())
       expect(paint()).toEqual(resting)
       expect(onBlur).toHaveBeenCalledOnce()
@@ -125,14 +122,15 @@ describe('PillButton (mobile)', () => {
     }
   })
 
-  it.each(['dark', 'light'] as const)('paints the secondary fill and preserves its label in %s', (mode) => {
+  it.each(['dark', 'light'] as const)('draws the secondary pill as plain words in the main ink in %s', (mode) => {
     theme.mode = mode
     const tokens = createTokensV2('purple', mode)
     const onClick = vi.fn()
     const tree = renderPill(<PillButton variant="secondary" onClick={onClick}>Secondary</PillButton>)
     const button = tree.root.findByType('Pressable')
-    expectPressPaint(button, { fill: mixHex(tokens.fg1, tokens.bg, 0.1), restFill: tokens.fg1, borderRadius: radius.full })
-    expect(flattenStyle(tree.root.findByType('Text').props.style).color).toBe(tokens.bg)
+    expect(pressableStyle(button, false)).toMatchObject({ backgroundColor: 'transparent' })
+    expect(pressableStyle(button, true).transform).toEqual([{ scale: 0.96 }])
+    expect(flattenStyle(tree.root.findByType('Text').props.style).color).toBe(tokens.fg1)
     TestRenderer.act(() => button.props.onPress())
     expect(onClick).toHaveBeenCalledOnce()
     TestRenderer.act(() => tree.unmount())
@@ -167,9 +165,9 @@ describe('PillButton (mobile)', () => {
     expect(button.props.hitSlop).toBe(2)
   })
 
-  it('keeps the standard target at its existing 50px size', () => {
+  it('keeps the standard target at the height of the medium size', () => {
     const tree = renderPill(<PillButton size="md">Medium</PillButton>)
-    expect(pressableHeight(tree)).toBe(50)
+    expect(pressableHeight(tree)).toBe(BUTTON_SIZES.md.height)
     expect(tree.root.findByType('Pressable').props.hitSlop).toBeUndefined()
   })
 
@@ -183,8 +181,8 @@ describe('PillButton (mobile)', () => {
     const tree = renderPill(<PillButton size="sm" leadingIcon={<Copy size={BUTTON_SIZES.sm.iconSize} aria-hidden />}>Copy</PillButton>)
     const pressable = tree.root.findByType('Pressable')
     const style = pressableStyle(pressable, false)
-    expect(style.paddingStart).toBe(16)
-    expect(style.paddingHorizontal).toBe(18)
+    expect(style.paddingStart).toBe(BUTTON_SIZES.sm.paddingX - 2)
+    expect(style.paddingHorizontal).toBe(BUTTON_SIZES.sm.paddingX)
     expect(tree.root.findAllByType(Copy)).toHaveLength(1)
     expect(tree.root.findByType(Copy).props['aria-hidden']).toBe(true)
     expect(pressable.props.accessibilityLabel).toBeUndefined()
@@ -199,7 +197,7 @@ describe('PillButton (mobile)', () => {
     const iconOnly = renderPill(<PillButton iconOnly label="Ask" variant={variant} quiet><OrbitMascot size={20} /></PillButton>)
     expect(iconOnly.root.findAll((node: any) => typeof node.type === 'string' && node.props.testID === 'orbit-mascot')[0].props.color).toBe(tokens.fg1)
     const plain = renderPill(<PillButton size="sm" variant={variant} leadingIcon={<Copy size={16} aria-hidden />}>Copy</PillButton>)
-    expect(plain.root.findByType(Copy).props.color).toBe({ primary: tokens.fgOnPrimary, secondary: tokens.bg, ghost: tokens.fg1 }[variant])
+    expect(plain.root.findByType(Copy).props.color).toBe({ primary: tokens.fgOnPrimary, secondary: tokens.fg1, ghost: tokens.fg2 }[variant])
   })
 
   it.each([
@@ -207,7 +205,7 @@ describe('PillButton (mobile)', () => {
     { size: 'md' as const, lead: false },
     { size: 'sm' as const, lead: true },
     { size: 'sm' as const, lead: true, minimumHeight: SMALL_PILL_VISIBLE_MIN },
-  ])('gives a ghost and a primary pill of one label the same outer size ($size, glyph $lead, minimum $minimumHeight)', ({ size, lead, minimumHeight }: { size: 'sm' | 'md'; lead: boolean; minimumHeight?: number }) => {
+  ])('gives a ghost and a primary pill of one label the same height, and a ghost no side padding ($size, glyph $lead, minimum $minimumHeight)', ({ size, lead, minimumHeight }: { size: 'sm' | 'md'; lead: boolean; minimumHeight?: number }) => {
     const outerInsets = (variant: 'ghost' | 'primary') => {
       const tree = renderPill(<PillButton size={size} variant={variant} minimumHeight={minimumHeight} leadingIcon={lead ? <Copy size={BUTTON_SIZES[size].iconSize} aria-hidden /> : undefined}>Continue</PillButton>)
       const style = pressableStyle(tree.root.findByType('Pressable'), false)
@@ -217,7 +215,9 @@ describe('PillButton (mobile)', () => {
         vertical: style.height ?? 2 * (style.paddingVertical ?? 0) + 2 * border,
       }
     }
-    expect(outerInsets('ghost')).toEqual(outerInsets('primary'))
+    expect(outerInsets('ghost').vertical).toBe(outerInsets('primary').vertical)
+    expect(outerInsets('ghost').horizontal).toBe(0)
+    expect(outerInsets('primary').horizontal).toBeGreaterThan(0)
   })
 
   it('fires onPress when pressed', () => {
@@ -294,7 +294,7 @@ describe('PillButton (mobile)', () => {
       : <PillButton>Continue</PillButton>)
     const button = tree.root.findByType('Pressable')
     const geometry = pressableStyle(button, false)
-    const visibleHeight = Math.max(geometry.height, geometry.minHeight)
+    const visibleHeight = Math.max(geometry.height ?? 0, geometry.minHeight ?? 0)
     expect(visibleHeight).toBe(44)
     expect(visibleHeight + (button.props.hitSlop ?? 0) * 2).toBe(48)
     expect(tree.root.findAllByType('View').map((view: { props: Record<string, unknown> }) => view.props['data-slot']), 'the scaled face is the only view; the hit area stays on the unscaled target').toEqual(['press-scale'])
@@ -302,20 +302,17 @@ describe('PillButton (mobile)', () => {
 
   it('drives the pill height from the two-size scale', () => {
     expect(pressableHeight(renderPill(<PillButton size="sm" onClick={() => {}}>Small</PillButton>))).toBe(44)
-    expect(pressableHeight(renderPill(<PillButton size="md" onClick={() => {}}>Medium</PillButton>))).toBe(50)
+    expect(pressableHeight(renderPill(<PillButton size="md" onClick={() => {}}>Medium</PillButton>))).toBe(BUTTON_SIZES.md.height)
   })
 
-  it('changes the destructive fill on press instead of dimming opacity (web parity)', () => {
-    const tree = renderPill(
-      <PillButton variant="destructive" onClick={() => {}}>
-        Delete
-      </PillButton>,
-    )
+  it('shows the destructive pill in the red ink and presses by scale, never by dimming', () => {
+    const tokens = createTokensV2('purple', theme.mode)
+    const tree = renderPill(<PillButton variant="destructive" onClick={() => {}}>Delete</PillButton>)
     const pressable = tree.root.findByType('Pressable')
-    const rest = pressableStyle(pressable, false)
+    expect(flattenStyle(tree.root.findByType('Text').props.style).color).toBe(tokens.statusBadText)
+    expect(pressableStyle(pressable, false).backgroundColor).toBe('transparent')
     const pressed = pressableStyle(pressable, true)
-
-    expect(pressed.backgroundColor).not.toBe(rest.backgroundColor)
+    expect(pressed.transform).toEqual([{ scale: 0.96 }])
     expect(pressed.opacity).toBeUndefined()
   })
 
@@ -358,8 +355,7 @@ describe('PillButton (mobile)', () => {
     expect(skeletonFaces(busyTree)).toHaveLength(1)
 
     const destructive = renderPill(<PillButton variant="destructive">Delete</PillButton>)
-    const pressed = pressableStyle(destructive.root.findByType('Pressable'), true)
-    expect(contrastOnSurface(tokens.fgOnBad, [pressed.backgroundColor])).toBeGreaterThanOrEqual(4.5)
+    expect(contrastOnSurface(flattenStyle(destructive.root.findByType('Text').props.style).color, [tokens.bg])).toBeGreaterThanOrEqual(4.5)
 
     const disabledWhileLoading = renderPill(<PillButton disabled loading>Saving</PillButton>)
     const loadingStyle = pressableStyle(disabledWhileLoading.root.findByType('Pressable'), false)

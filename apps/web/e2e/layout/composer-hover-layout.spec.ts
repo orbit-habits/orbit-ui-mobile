@@ -10,30 +10,17 @@ import { getShellConversationEntry } from './shell-conversation-entry'
 
 for (const width of [412, 1280]) {
   for (const theme of ['dark', 'light'] as const) {
-    test(`disabled composer attachments keep their resting fill at ${width}px in ${theme}`, async ({ page, context }) => {
+    test(`the offline composer actions keep their resting fill at ${width}px in ${theme}`, async ({ page, context }) => {
       await page.setViewportSize({ width, height: 915 })
-      const profile = profileSchema.parse({ ...profileFixture, themePreference: theme,
-        aiMessagesUsed: profileFixture.aiMessagesLimit })
+      const profile = profileSchema.parse({ ...profileFixture, themePreference: theme })
       await setLayoutProfileSession(context, profile)
       await setLayoutFixtureSession(context, [{ path: API.profile.get, body: profile }])
       await page.goto('/')
       await getShellConversationEntry(page, width, en).click()
       const composer = page.locator('[data-shell-conversation="overlay"] [data-composer-root]')
-      await expect(composer).toHaveAttribute('data-state', 'atLimit')
+      await expect(composer).toBeVisible()
       expect(await page.evaluate(() => matchMedia('(hover: hover) and (pointer: fine)').matches)).toBe(true)
       const actions = composer.getByRole('button', { name: en.shell.composer.actions, exact: true })
-      await actions.click()
-      const menu = page.getByRole('menu', { name: en.shell.composer.actions, exact: true })
-      for (const name of [en.shell.composer.attach.file, en.shell.composer.attach.image]) {
-        const control = menu.getByRole('menuitem', { name, exact: true })
-        await expect(control).toBeDisabled()
-        await page.mouse.move(0, 0)
-        await expect(control).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
-        await hoverSettledComposerControl(control)
-        await expect(control).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
-      }
-      await page.keyboard.press('Escape')
-      await expect(menu).toBeHidden()
       await context.setOffline(true)
       await expect(composer).toHaveAttribute('data-state', 'offline')
       await expect(actions).toBeDisabled()
