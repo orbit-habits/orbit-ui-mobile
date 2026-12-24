@@ -1,7 +1,7 @@
 import { fetch as expoFetch } from 'expo/fetch'
 import { buildClientTimeZoneHeaders } from '@orbit/shared'
 import { API } from '@orbit/shared/api'
-import { getToken } from './secure-store'
+import { getRequestToken } from './session-rotation'
 import { useThrottleStore } from '@/stores/throttle-store'
 import { getAccountEventOrigin } from './account-event-origin'
 
@@ -47,7 +47,7 @@ export async function openChatStream(
   signal: AbortSignal,
   turnKey?: string,
 ): Promise<FetchResponse> {
-  const token = await getToken()
+  const token = await getRequestToken()
   const response = await executeStreamRequest(formData, signal, token, turnKey)
 
   if (response.status !== 401) return response

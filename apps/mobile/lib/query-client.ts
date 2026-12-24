@@ -125,6 +125,16 @@ export async function clearPersistedQueryCache(): Promise<void> {
   await deletePersistedCache(getCacheKey())
 }
 
+/** Tells whether a start of this account has saved content to show. */
+export async function hasPersistedQueryCache(userId: string): Promise<boolean> {
+  try {
+    return (await Storage.getAllKeys()).includes(`${CACHE_KEY_PREFIX}:${userId}`)
+  } catch (error) {
+    captureException(error)
+    return false
+  }
+}
+
 function liveQueryIsAsNew(queryKey: readonly unknown[], persistedUpdatedAt: number): boolean {
   return (queryClient.getQueryState(queryKey)?.dataUpdatedAt ?? 0) >= persistedUpdatedAt
 }
@@ -154,9 +164,11 @@ async function readPersistedCache(key: string): Promise<string | null> {
 export async function restoreQueryCache(): Promise<void> {
   const key = getCacheKey()
   if (!key) return
+  const deletionsAtStart = cacheDeletionCount
   try {
     const raw = await readPersistedCache(key)
-    if (!raw) return
+    // WHY: A refused token refresh can end the session during the read, and its saved data must not come back: https://datatracker.ietf.org/doc/html/rfc6749#section-5.2
+    if (!raw || deletionsAtStart !== cacheDeletionCount) return
     const parsed = JSON.parse(raw) as {
       version?: number
       entries?: { queryKey: unknown[]; state: { data: unknown; dataUpdatedAt: number } }[]
