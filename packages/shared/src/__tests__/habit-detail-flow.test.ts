@@ -3,7 +3,7 @@ import type { HabitLog } from '../types/calendar'
 import { habitDetailSchema, habitFullDetailSchema, normalizedHabitSchema, updateHabitRequestSchema, type HabitMetrics, type UpdateHabitRequest } from '../types/habit'
 import { normalizeHabitDetailForDrill } from '../utils/drill-navigation'
 import {
-  appendHabitDetailChild, buildHabitDetailUpdateRequest, buildHabitDetailChildDateModel, buildHabitHistoryMonth, buildHabitStripModel, canNavigateHabitHistoryBack, canNavigateHabitHistoryForward, buildHabitDetailReminderRows, isHabitDetailCompletionDisabled, hasAuthoritativeHabitRelationshipState, isHabitHistoryMonthLoaded, isHabitSlipping, countDoneInRecentDays, mergeHabitDetailWithScopedHabit, removeHabitDetailChild, shouldShowHabitMetrics,
+  appendHabitDetailChild, buildHabitDetailUpdateRequest, buildHabitDetailChildDateModel, buildHabitHistoryMonth, buildHabitRing, habitRecentTurns, canNavigateHabitHistoryBack, canNavigateHabitHistoryForward, buildHabitDetailReminderRows, isHabitDetailCompletionDisabled, hasAuthoritativeHabitRelationshipState, isHabitHistoryMonthLoaded, isHabitSlipping, mergeHabitDetailWithScopedHabit, removeHabitDetailChild, shouldShowHabitMetrics,
 } from '../utils/habit-detail-flow'
 import { createMockHabit } from './factories'
 import {
@@ -16,15 +16,17 @@ import {
   makeLoggedGeneralHabitDetailChild,
 } from '../test-support/habit-detail-fixtures'
 import { normalizeHabitQueryData } from '../utils/habit-normalization'
+import { addDays } from 'date-fns'
 import { formatAPIDate, parseAPIDate } from '../utils/dates'
 
 const recurring = {
   createdAtUtc: '2026-01-01T12:00:00Z',
   days: ['Monday', 'Wednesday', 'Friday'],
   dueDate: '2026-08-28',
+  scheduledStartDate: '2026-01-02',
   endDate: null,
   frequencyQuantity: 1,
-  frequencyUnit: 'Week',
+  frequencyUnit: 'Day',
   isBadHabit: false,
   isGeneral: false,
   isFlexible: false,
@@ -100,6 +102,12 @@ describe('habit detail flow model', () => {
       position: 0,
     })
     expect(removeHabitDetailChild(withChild, 'offline-child-1').children).toEqual([])
+  })
+
+  it('shows the days of the month of a new monthly sub-habit at once', () => {
+    const parent = { ...createMockHabit({ id: 'parent-1' }), children: [] }
+    const withChild = appendHabitDetailChild(parent, 'child-1', { title: 'Rent', dueDate: '', frequencyUnit: 'Month', frequencyQuantity: 1, monthDays: [5, 20] })
+    expect(withChild.children[0]?.monthDays).toEqual([5, 20])
   })
 
   it('removes a nested child without dropping its ancestors', () => {
@@ -183,6 +191,15 @@ describe('habit detail flow model', () => {
     expect(buildHabitDetailReminderRows({ ...habit, dueTime: '00:10', reminderTimes: [30], scheduledReminders: [] }, translate)[0]?.time).toBe('23:40')
   })
 
+  it('lists the reminders that the create flow saves as relative reminders', () => {
+    const habit = createMockHabit({ dueTime: '18:00', reminderEnabled: true, reminderTimes: [], scheduledReminders: [], relativeReminders: [{ minutesBefore: 0, when: null, time: null }, { minutesBefore: 15, when: null, time: null }, { minutesBefore: null, when: 'day_before', time: '20:00' }] })
+    expect(buildHabitDetailReminderRows(habit, (key: string) => key)).toEqual([
+      { key: 'offset:0', time: '18:00', label: 'habits.detail.reminderHabitTime' },
+      { key: 'offset:15', time: '17:45', label: 'habits.form.reminder15min' },
+      { key: 'day_before:20:00', time: '20:00', label: 'habits.detail.reminderDayBefore' },
+    ])
+  })
+
   it('keeps detail completion inside the selected date boundary', () => {
     const habit = createMockHabit()
     expect(isHabitDetailCompletionDisabled(habit, '2026-08-28', '2026-08-28')).toBe(false)
@@ -264,11 +281,31 @@ describe('habit detail flow model', () => {
     expect(hasAuthoritativeHabitRelationshipState(detail, nestedChild, nestedChild)).toBe(false)
   })
 
-  it('builds a 30 day habit strip without a frozen state', () => {
-    const model = buildHabitStripModel(recurring, [log('2026-08-28')], today, 'en')
-    expect(model.days).toHaveLength(30)
-    expect(model.days.at(-1)).toBe('done')
-    expect(model.days).not.toContain('frozen')
+  it('draws the last 30 scheduled days with the newest one at the place of today', () => {
+    const ring = buildHabitRing(recurring, [log('2026-08-28')], today, 1)
+    expect(ring.points).toHaveLength(30)
+    expect(ring.points.at(-1)).toBe('done')
+    expect(new Set(ring.points.slice(0, -1))).toEqual(new Set(['open']))
+    expect(ring).toMatchObject({ unit: 'scheduledDay', every: 1, count: 30 })
+  })
+
+  it('draws one point for each week of a weekly habit and none before its start', () => {
+    const weekly = { ...recurring, days: [], frequencyUnit: 'Week', createdAtUtc: '2026-10-30T12:00:00Z', dueDate: '2026-12-25', scheduledStartDate: '2026-10-30' }
+    const logs = ['2026-10-30', '2026-11-08', '2026-11-17', '2026-12-09', '2026-12-15'].map((date) => log(date))
+    const now = parseAPIDate('2026-12-24')
+    const ring = buildHabitRing(weekly, logs, now, 1)
+    expect(ring.points.slice(0, 21)).toEqual(Array.from({ length: 21 }, () => 'none'))
+    expect(ring.points.slice(21)).toEqual(['done', 'done', 'open', 'done', 'open', 'open', 'done', 'done', 'open'])
+    expect(ring).toMatchObject({ unit: 'week', count: 9 })
+    expect(habitRecentTurns(ring, weekly, now)).toEqual({ unit: 'week', every: 1, done: 4, total: 8 })
+  })
+
+  it('draws an old month only when the logs reach back to it', () => {
+    const monthly = { ...recurring, days: [], frequencyUnit: 'Month', dueDate: '2024-01-05', scheduledStartDate: '2024-01-05' }
+    expect(buildHabitRing(monthly, [log('2026-08-05')], today, 1).count).toBe(12)
+    expect(buildHabitRing(monthly, [log('2026-08-05'), log('2024-06-09')], today, 1).count).toBe(27)
+    const avoided = { ...monthly, isBadHabit: true }
+    expect(buildHabitRing(avoided, [], today, 1).count).toBe(12)
   })
 
   it('derives slipping from zero streak, a fallen rate, and three days without logs', () => {
@@ -280,15 +317,37 @@ describe('habit detail flow model', () => {
       totalCompletions: 12,
       lastCompletedDate: '2026-08-20',
     }
-    expect(isHabitSlipping(recurring, metrics, [log('2026-08-20')], today, 'UTC')).toBe(true)
-    expect(isHabitSlipping(recurring, metrics, [log('2026-08-27')], today, 'UTC')).toBe(false)
+    expect(isHabitSlipping(recurring, metrics, [log('2026-08-20')], today, 'UTC', 1)).toBe(true)
+    expect(isHabitSlipping(recurring, metrics, [log('2026-08-27')], today, 'UTC', 1)).toBe(false)
   })
 
-  it('counts only the done days inside the recent window', () => {
-    const days = ['done', 'done', 'missed', 'not-scheduled', 'done', 'missed', 'done', 'done'] as const
-    expect(countDoneInRecentDays(days, 7)).toBe(4)
-    expect(countDoneInRecentDays(days, 2)).toBe(2)
-    expect(countDoneInRecentDays([], 7)).toBe(0)
+  it('states a fact only for a habit that repeats, goes on and has a done turn', () => {
+    const daily = { ...recurring, days: [], scheduledStartDate: '2026-08-27' }
+    const fact = (habit: typeof daily | typeof recurring, logs: HabitLog[]) => habitRecentTurns(buildHabitRing(habit, logs, today, 1), habit, today)
+    expect(fact(daily, [log('2026-08-27')])).toEqual({ unit: 'day', every: 1, done: 1, total: 7 })
+    expect(fact(daily, [])).toBeNull()
+    expect(fact({ ...daily, endDate: '2026-08-27' } as never, [log('2026-08-27')])).toBeNull()
+    expect(fact({ ...daily, frequencyUnit: null, dueDate: '2026-08-27' } as never, [log('2026-08-27')])).toBeNull()
+    expect(fact({ ...daily, frequencyUnit: 'Week' }, [log('2026-08-27')])).toEqual({ unit: 'week', every: 1, done: 1, total: 1 })
+  })
+
+  it('does not call a weekly habit slipping while its first week is open', () => {
+    const metrics: HabitMetrics = { currentStreak: 0, longestStreak: 0, weeklyCompletionRate: 0, monthlyCompletionRate: 0, totalCompletions: 0, lastCompletedDate: null }
+    const weekly = { ...recurring, days: [], frequencyUnit: 'Week', createdAtUtc: '2026-08-24T12:00:00Z', dueDate: '2026-08-24', scheduledStartDate: '2026-08-24' }
+    expect(isHabitSlipping(weekly, metrics, [], today, 'UTC', 1)).toBe(false)
+    expect(isHabitSlipping(weekly, metrics, [], addDays(today, 7), 'UTC', 1)).toBe(true)
+  })
+
+  it('marks the due day of a weekly habit as a miss only when its week is over and holds no log', () => {
+    const weekly = { ...recurring, days: [], frequencyUnit: 'Week', dueDate: '2026-08-07', scheduledStartDate: '2026-08-07' }
+    const days = buildHabitHistoryMonth(weekly, [log('2026-08-09')], today, today, 1)
+    const outcome = (date: string) => days.find((day) => day.dateStr === date)?.outcome
+    expect([outcome('2026-08-07'), outcome('2026-08-09')]).toEqual(['done-elsewhere', 'full'])
+    expect([outcome('2026-08-13'), outcome('2026-08-14')]).toEqual(['not-scheduled', 'none'])
+    expect(outcome('2026-08-28')).toBe('open')
+    const avoided = buildHabitHistoryMonth({ ...weekly, isBadHabit: true }, [log('2026-08-09')], today, today, 1)
+    expect(avoided.filter((day) => !day.outsideMonth && day.outcome === 'none').map((day) => day.dateStr)).toEqual(['2026-08-09'])
+    expect(avoided.find((day) => day.dateStr === '2026-08-14')?.outcome).toBe('full')
   })
 
   it('does not call a newly created habit slipping', () => {
@@ -300,7 +359,7 @@ describe('habit detail flow model', () => {
       totalCompletions: 0,
       lastCompletedDate: null,
     }
-    expect(isHabitSlipping({ ...recurring, createdAtUtc: '2026-08-28T12:00:00Z' }, metrics, [], today, 'UTC')).toBe(false)
+    expect(isHabitSlipping({ ...recurring, createdAtUtc: '2026-08-28T12:00:00Z' }, metrics, [], today, 'UTC', 1)).toBe(false)
   })
 
   it('checks the three day window in the account timezone', () => {
@@ -316,8 +375,8 @@ describe('habit detail flow model', () => {
     const accountYesterday = { ...recurring, createdAtUtc: '2026-08-29T12:00:00Z' }
     const accountWindowStart = { ...recurring, createdAtUtc: '2026-08-28T12:00:00Z' }
     expect(formatAPIDate(new Date(accountYesterday.createdAtUtc))).toBe('2026-08-29')
-    expect(isHabitSlipping(accountYesterday, metrics, [], accountToday, 'Pacific/Kiritimati')).toBe(false)
-    expect(isHabitSlipping(accountWindowStart, metrics, [], accountToday, 'Pacific/Kiritimati')).toBe(true)
+    expect(isHabitSlipping(accountYesterday, metrics, [], accountToday, 'Pacific/Kiritimati', 1)).toBe(false)
+    expect(isHabitSlipping(accountWindowStart, metrics, [], accountToday, 'Pacific/Kiritimati', 1)).toBe(true)
   })
 
   it('uses recent bad-habit logs as the slipping signal', () => {
@@ -331,8 +390,8 @@ describe('habit detail flow model', () => {
     }
     const badHabit = { ...recurring, isBadHabit: true }
 
-    expect(isHabitSlipping(badHabit, metrics, [log('2026-08-27')], today, 'UTC')).toBe(true)
-    expect(isHabitSlipping(badHabit, metrics, [log('2026-08-20')], today, 'UTC')).toBe(false)
+    expect(isHabitSlipping(badHabit, metrics, [log('2026-08-27')], today, 'UTC', 1)).toBe(true)
+    expect(isHabitSlipping(badHabit, metrics, [log('2026-08-20')], today, 'UTC', 1)).toBe(false)
   })
 
   it('draws month outcomes from real logs and marks future and outside days', () => {
@@ -351,9 +410,9 @@ describe('habit detail flow model', () => {
       frequencyQuantity: null,
       isGeneral: true,
     }
-    const model = buildHabitStripModel(general, [log('2026-08-28')], today, 'en')
-    expect(model.days.at(-1)).toBe('done')
-    expect(model.days.at(-2)).toBe('not-scheduled')
+    const ring = buildHabitRing(general, [log('2026-08-28')], today, 1)
+    expect(ring.points.at(-1)).toBe('done')
+    expect(ring.points.at(-2)).toBe('none')
   })
 
   it('preserves non-unit daily and weekly cadence around the due-date anchor', () => {
@@ -386,6 +445,7 @@ describe('habit detail flow model', () => {
       createdAtUtc: '2026-01-31T12:00:00Z',
       days: [],
       dueDate: '2026-01-31',
+      scheduledStartDate: '2026-01-31',
       frequencyUnit: 'Month',
       frequencyQuantity: 2,
     }
@@ -393,7 +453,7 @@ describe('habit detail flow model', () => {
       everyOtherMonth,
       [],
       new Date(2026, 1, 1),
-      new Date(2026, 3, 1),
+      new Date(2026, 4, 1),
       1,
     )
     expect(february.find((day) => day.dateStr === '2026-02-28')?.outcome).toBe('not-scheduled')
@@ -402,11 +462,22 @@ describe('habit detail flow model', () => {
       everyOtherMonth,
       [],
       new Date(2026, 2, 1),
-      new Date(2026, 3, 1),
+      new Date(2026, 4, 1),
       1,
     )
     expect(march.find((day) => day.dateStr === '2026-03-31')?.outcome).toBe('none')
     expect(march.find((day) => day.dateStr === '2026-03-30')?.outcome).toBe('not-scheduled')
+  })
+
+  it.each([
+    [new Date(2026, 1, 1), 0, 28],
+    [new Date(2026, 1, 1), 1, 35],
+    [new Date(2026, 11, 1), 1, 35],
+    [new Date(2026, 7, 1), 1, 42],
+  ] as const)('ends the month of %s with its last week and never with an empty one', (month, weekStartsOn, length) => {
+    const days = buildHabitHistoryMonth(recurring, [], month, month, weekStartsOn)
+    expect(days).toHaveLength(length)
+    expect(days.slice(-7).some((day) => !day.outsideMonth)).toBe(true)
   })
 
   it('preserves non-unit yearly cadence and maps leap-day anchors in common years', () => {
@@ -415,6 +486,7 @@ describe('habit detail flow model', () => {
       createdAtUtc: '2024-01-01T12:00:00Z',
       days: [],
       dueDate: '2024-02-29',
+      scheduledStartDate: '2024-02-29',
       frequencyUnit: 'Year',
       frequencyQuantity: 2,
     }
@@ -422,16 +494,16 @@ describe('habit detail flow model', () => {
       everyOtherYear,
       [],
       new Date(2024, 1, 1),
-      new Date(2024, 2, 1),
+      new Date(2026, 0, 1),
       1,
     )
-    expect(leapYear.find((day) => day.dateStr === '2024-02-29')?.outcome).toBe('none')
+    expect(leapYear.find((day) => day.dateStr === '2024-02-29')?.outcome).toBe('unavailable')
 
     const skippedYear = buildHabitHistoryMonth(
       everyOtherYear,
       [],
       new Date(2025, 1, 1),
-      new Date(2025, 2, 1),
+      new Date(2026, 0, 1),
       1,
     )
     expect(skippedYear.find((day) => day.dateStr === '2025-02-28')?.outcome).toBe('not-scheduled')
@@ -443,7 +515,7 @@ describe('habit detail flow model', () => {
       new Date(2026, 2, 1),
       1,
     )
-    expect(commonYear.find((day) => day.dateStr === '2026-02-28')?.outcome).toBe('none')
+    expect(commonYear.find((day) => day.dateStr === '2026-02-28')?.outcome).toBe('open')
     expect(commonYear.find((day) => day.dateStr === '2026-02-27')?.outcome).toBe('not-scheduled')
   })
 
@@ -452,7 +524,8 @@ describe('habit detail flow model', () => {
       {
         ...recurring,
         days: [],
-        dueDate: '2026-08-28',
+        dueDate: '2026-08-27',
+        scheduledStartDate: '2026-08-27',
         frequencyUnit: null,
         frequencyQuantity: null,
       },
@@ -461,31 +534,34 @@ describe('habit detail flow model', () => {
       today,
       1,
     )
-    expect(oneTime.find((day) => day.dateStr === '2026-08-28')?.outcome).toBe('none')
-    expect(oneTime.find((day) => day.dateStr === '2026-08-27')?.outcome).toBe('not-scheduled')
+    expect(oneTime.find((day) => day.dateStr === '2026-08-27')?.outcome).toBe('none')
+    expect(oneTime.find((day) => day.dateStr === '2026-08-28')?.outcome).toBe('not-scheduled')
 
     const flexibleHabit = {
       ...recurring,
       days: [],
       dueDate: '2026-08-24',
+      scheduledStartDate: '2026-08-24',
+      frequencyUnit: 'Week',
       frequencyQuantity: 3,
       flexibleTarget: 3,
       isFlexible: true,
     }
     const satisfiedLogs = [log('2026-08-24'), log('2026-08-25'), log('2026-08-26')]
     const flexible = buildHabitHistoryMonth(flexibleHabit, satisfiedLogs, today, today, 1)
-    const flexibleStrip = buildHabitStripModel(flexibleHabit, satisfiedLogs, today, 'en', 1)
+    const flexibleRing = buildHabitRing(flexibleHabit, satisfiedLogs, today, 1)
     expect(flexible.find((day) => day.dateStr === '2026-08-27')?.outcome).toBe('not-scheduled')
-    expect(flexibleStrip.days.at(-2)).toBe('not-scheduled')
+    expect(flexibleRing.points.slice(-2)).toEqual(['none', 'done'])
 
     const unmetLogs = satisfiedLogs.slice(0, 2)
     const unmet = buildHabitHistoryMonth(flexibleHabit, unmetLogs, today, today, 1)
-    expect(unmet.find((day) => day.dateStr === '2026-08-27')?.outcome).toBe('none')
+    expect(unmet.find((day) => day.dateStr === '2026-08-27')?.outcome).toBe('open')
 
     const bounded = buildHabitHistoryMonth(
       {
         ...recurring,
         createdAtUtc: '2026-08-27T12:00:00Z',
+        scheduledStartDate: '2026-08-27',
         days: [],
         endDate: '2026-08-27',
         frequencyUnit: 'Day',
@@ -544,13 +620,15 @@ describe('habit detail flow model', () => {
     expect(history.find((day) => day.dateStr === '2026-08-26')?.outcome).toBe('none')
   })
 
-  it('reduces a flexible period target for skip logs', () => {
+  it('keeps a flexible week open after a skip', () => {
     const flexibleWeekly = {
       ...recurring,
       days: [],
       dueDate: '2026-08-24',
+      scheduledStartDate: '2026-08-24',
       flexibleTarget: 2,
       frequencyQuantity: 2,
+      frequencyUnit: 'Week',
       isFlexible: true,
     }
     const skipped = { ...log('2026-08-25'), value: 0 }
@@ -562,31 +640,35 @@ describe('habit detail flow model', () => {
       1,
     )
 
-    expect(history.find((day) => day.dateStr === '2026-08-27')?.outcome).toBe('not-scheduled')
+    expect(history.find((day) => day.dateStr === '2026-08-27')?.outcome).toBe('open')
   })
 
-  it('subtracts a flexible window skip once from the invariant target', () => {
+  it('never counts a skip as a log of a flexible week', () => {
     const flexibleWeekly = {
       ...recurring,
       days: [],
       dueDate: '2026-08-24',
+      scheduledStartDate: '2026-08-24',
       flexibleTarget: 1,
       frequencyQuantity: 2,
+      frequencyUnit: 'Week',
       isFlexible: true,
     }
     const skipped = { ...log('2026-08-25'), value: 0 }
     const history = buildHabitHistoryMonth(flexibleWeekly, [skipped], today, today, 1)
 
-    expect(history.find((day) => day.dateStr === '2026-08-27')?.outcome).toBe('none')
+    expect(history.find((day) => day.dateStr === '2026-08-27')?.outcome).toBe('open')
   })
 
-  it('does not reuse a selected window target in an unrelated flexible window', () => {
+  it('draws no missed day in a flexible week that holds one log', () => {
     const flexibleWeekly = {
       ...recurring,
       days: [],
       dueDate: '2026-08-17',
+      scheduledStartDate: '2026-08-17',
       flexibleTarget: 1,
       frequencyQuantity: 2,
+      frequencyUnit: 'Week',
       isFlexible: true,
     }
     const selectedWindowSkip = { ...log('2026-08-25'), value: 0 }
@@ -598,12 +680,12 @@ describe('habit detail flow model', () => {
       1,
     )
 
-    expect(history.find((day) => day.dateStr === '2026-08-20')?.outcome).toBe('none')
+    expect(history.find((day) => day.dateStr === '2026-08-20')?.outcome).toBe('not-scheduled')
   })
 
   it.each([
     { unit: 'Month', origin: '2026-01-31', dueDate: '2026-02-28', month: '2026-01-01', scheduled: '2026-01-31', rejected: '2026-01-28', today: '2026-02-01' },
-    { unit: 'Year', origin: '2024-02-29', dueDate: '2025-02-28', month: '2024-02-01', scheduled: '2024-02-29', rejected: '2024-02-28', today: '2024-03-01' },
+    { unit: 'Year', origin: '2024-02-29', dueDate: '2025-02-28', month: '2024-02-01', scheduled: '2024-02-29', rejected: '2024-02-28', today: '2025-01-01' },
   ])('preserves $unit history and strip after the due date advances', (example) => {
     const detail = habitDetailSchema.parse({
       ...makeHabitDetail(),
@@ -626,25 +708,25 @@ describe('habit detail flow model', () => {
     expect(history(habit).find((day) => day.dateStr === example.scheduled)?.outcome).toBe('none')
     expect(history(habit).find((day) => day.dateStr === example.rejected)?.outcome).toBe('not-scheduled')
     expect(history(habit, [log(example.scheduled)]).find((day) => day.dateStr === example.scheduled)?.outcome).toBe('full')
-    const strip = buildHabitStripModel(habit, [], parseAPIDate(example.today), 'en')
-    expect(strip).toEqual(buildHabitStripModel(before, [], parseAPIDate(example.today), 'en'))
-    expect(strip.days[28]).toBe('missed')
+    const ring = buildHabitRing(habit, [], parseAPIDate(example.today), 1)
+    expect(ring).toEqual(buildHabitRing(before, [], parseAPIDate(example.today), 1))
+    expect(ring.points.slice(-3)).toEqual(['none', 'open', 'open'])
     const badHabit = { ...habit, isBadHabit: true }
     expect(history(badHabit).find((day) => day.dateStr === example.scheduled)?.outcome).toBe('full')
     expect(history(badHabit, [log(example.scheduled)]).find((day) => day.dateStr === example.scheduled)?.outcome).toBe('none')
   })
 
   it.each([
-    { unit: 'Month', origin: '2026-01-31', dueDate: '2026-05-31', quantity: 2, month: '2026-03-01', scheduled: '2026-03-31', rejected: '2026-03-28', today: '2026-04-01' },
+    { unit: 'Month', origin: '2026-01-31', dueDate: '2026-05-31', quantity: 2, month: '2026-03-01', scheduled: '2026-03-31', rejected: '2026-03-28', today: '2026-05-01' },
     { unit: 'Month', origin: '2026-01-31', dueDate: '2026-03-31', quantity: 1, month: '2026-02-01', scheduled: '2026-02-28', rejected: '2026-02-27', today: '2026-03-01' },
-    { unit: 'Year', origin: '2024-02-29', dueDate: '2026-02-28', quantity: 1, month: '2025-02-01', scheduled: '2025-02-28', rejected: '2025-02-27', today: '2025-03-01' },
-    { unit: 'Year', origin: '2024-02-29', dueDate: '2027-02-28', quantity: 3, month: '2027-02-01', scheduled: '2027-02-28', rejected: '2027-02-27', today: '2027-03-01' },
-    { unit: 'Year', origin: '2024-02-29', dueDate: '2029-02-28', quantity: 1, month: '2028-02-01', scheduled: '2028-02-29', rejected: '2028-02-28', today: '2028-03-01' },
+    { unit: 'Year', origin: '2024-02-29', dueDate: '2026-02-28', quantity: 1, month: '2025-02-01', scheduled: '2025-02-28', rejected: '2025-02-27', today: '2026-01-01' },
+    { unit: 'Year', origin: '2024-02-29', dueDate: '2027-02-28', quantity: 3, month: '2027-02-01', scheduled: '2027-02-28', rejected: '2027-02-27', today: '2027-03-01', outcome: 'open' },
+    { unit: 'Year', origin: '2024-02-29', dueDate: '2029-02-28', quantity: 1, month: '2028-02-01', scheduled: '2028-02-29', rejected: '2028-02-28', today: '2029-01-01' },
   ])('uses the $unit origin phase and calendar clamp', (example) => {
     const habit = { ...recurring, days: [], createdAtUtc: '2024-01-01T12:00:00Z', frequencyUnit: example.unit,
       frequencyQuantity: example.quantity, dueDate: example.dueDate, scheduledStartDate: example.origin }
     const history = buildHabitHistoryMonth(habit, [], parseAPIDate(example.month), parseAPIDate(example.today), 1)
-    expect(history.find((day) => day.dateStr === example.scheduled)?.outcome).toBe('none')
+    expect(history.find((day) => day.dateStr === example.scheduled)?.outcome).toBe('outcome' in example ? example.outcome : 'none')
     expect(history.find((day) => day.dateStr === example.rejected)?.outcome).toBe('not-scheduled')
   })
 
@@ -669,15 +751,12 @@ describe('habit detail flow model', () => {
       const habit = mergeHabitDetailWithScopedHabit(detail, makeHabitDetailScopedParent(), example.inactive)
       for (const isBadHabit of [false, true]) {
         const source = { ...habit, isBadHabit }
-        const scheduledHistory = isBadHabit ? 'full' : 'none'
-        const scheduledStrip = isBadHabit ? 'done' : 'missed'
-        for (const [dateStr, scheduled] of [[example.active, true], [example.inactive, false]] as const) {
+        const scheduledHistory = isBadHabit ? 'full' : 'open'
+                for (const [dateStr, scheduled] of [[example.active, true], [example.inactive, false]] as const) {
           const date = parseAPIDate(dateStr)
           const history = buildHabitHistoryMonth(source, [], date, date, weekStartsOn)
-          const strip = buildHabitStripModel(source, [], date, 'en', weekStartsOn)
           expect(history.find((day) => day.dateStr === dateStr)?.outcome)
             .toBe(scheduled ? scheduledHistory : 'not-scheduled')
-          expect(strip.days.at(-1)).toBe(scheduled ? scheduledStrip : 'not-scheduled')
         }
       }
     })
@@ -689,9 +768,7 @@ describe('habit detail flow model', () => {
       const date = parseAPIDate('2026-05-31')
       const history = buildHabitHistoryMonth(habit, [], date, date, weekStartsOn)
       expect(history.find((day) => day.dateStr === '2026-05-31')?.outcome)
-        .toBe(weekStartsOn === 0 ? 'none' : 'not-scheduled')
-      expect(buildHabitStripModel(habit, [], date, 'en', weekStartsOn).days.at(-1))
-        .toBe(weekStartsOn === 0 ? 'missed' : 'not-scheduled')
+        .toBe(weekStartsOn === 0 ? 'open' : 'not-scheduled')
     })
   })
 
@@ -699,7 +776,7 @@ describe('habit detail flow model', () => {
     const habit = habitDetailSchema.parse({ ...makeHabitDetail(), ...origin, createdAtUtc: '2026-01-01T12:00:00Z', days: [], frequencyUnit: 'Month', dueDate: '2026-02-28' })
     const history = buildHabitHistoryMonth(habit, [], parseAPIDate('2026-01-01'), parseAPIDate('2026-02-01'), 1)
     expect(history.filter((day) => day.outcome === 'none')).toHaveLength(0)
-    expect(buildHabitStripModel(habit, [], parseAPIDate('2026-02-01'), 'en').days).not.toContain('missed')
+    expect(buildHabitRing(habit, [], parseAPIDate('2026-02-01'), 1).count).toBe(0)
   })
 
   it('accepts nullable origins in both detail contracts and rejects malformed origins', () => {
@@ -718,6 +795,7 @@ describe('habit detail flow model', () => {
       createdAtUtc: '2026-01-31T12:00:00Z',
       days: [],
       dueDate: '2026-01-31',
+      scheduledStartDate: '2026-01-31',
       endDate: '2026-03-31',
       frequencyUnit: 'Month',
       frequencyQuantity: 1,
@@ -726,7 +804,7 @@ describe('habit detail flow model', () => {
       monthly,
       [],
       new Date(2026, 1, 1),
-      new Date(2026, 1, 28),
+      new Date(2026, 2, 1),
       1,
     )
     expect(february.find((day) => day.dateStr === '2026-02-28')?.outcome).toBe('none')
@@ -742,6 +820,7 @@ describe('habit detail flow model', () => {
       createdAtUtc: '2026-01-01T12:00:00Z',
       days: [],
       dueDate: '2026-02-28',
+      scheduledStartDate: null,
       frequencyUnit: 'Month',
     }
     const january = buildHabitHistoryMonth(
@@ -753,7 +832,7 @@ describe('habit detail flow model', () => {
     )
 
     expect(january.find((day) => day.dateStr === '2026-01-31')?.outcome).toBe('full')
-    expect(january.find((day) => day.dateStr === '2026-01-28')?.outcome).toBe('not-scheduled')
+    expect(january.find((day) => day.dateStr === '2026-01-28')?.outcome).toBe('done-elsewhere')
     expect(january.filter((day) => day.outcome === 'none')).toHaveLength(0)
   })
 
@@ -763,6 +842,7 @@ describe('habit detail flow model', () => {
       createdAtUtc: '2026-01-01T12:00:00Z',
       days: [],
       dueDate: '2026-02-28',
+      scheduledStartDate: null,
       frequencyUnit: 'Month',
     }
     const january = buildHabitHistoryMonth(
@@ -783,6 +863,7 @@ describe('habit detail flow model', () => {
       createdAtUtc: '2024-01-01T12:00:00Z',
       days: [],
       dueDate: '2025-02-28',
+      scheduledStartDate: null,
       frequencyUnit: 'Year',
     }
     const february = buildHabitHistoryMonth(
@@ -794,7 +875,7 @@ describe('habit detail flow model', () => {
     )
 
     expect(february.find((day) => day.dateStr === '2024-02-29')?.outcome).toBe('full')
-    expect(february.find((day) => day.dateStr === '2024-02-28')?.outcome).toBe('not-scheduled')
+    expect(february.find((day) => day.dateStr === '2024-02-28')?.outcome).toBe('done-elsewhere')
     expect(february.filter((day) => day.outcome === 'none')).toHaveLength(0)
   })
 
@@ -804,6 +885,7 @@ describe('habit detail flow model', () => {
       createdAtUtc: '2024-01-01T12:00:00Z',
       days: [],
       dueDate: '2025-02-28',
+      scheduledStartDate: null,
       frequencyUnit: 'Year',
     }
     const february = buildHabitHistoryMonth(
@@ -824,13 +906,14 @@ describe('habit detail flow model', () => {
       createdAtUtc: '2026-01-01T12:00:00Z',
       days: [],
       dueDate: '2026-01-31',
+      scheduledStartDate: null,
       frequencyUnit: 'Month',
     }
     const february = buildHabitHistoryMonth(
       pendingMonthly,
       [],
       new Date(2026, 1, 1),
-      new Date(2026, 1, 28),
+      new Date(2026, 2, 1),
       1,
     )
 
@@ -902,6 +985,7 @@ describe('habit detail flow model', () => {
     const daily = {
       ...recurring,
       createdAtUtc: '2025-01-01T12:00:00Z',
+      scheduledStartDate: '2025-01-01',
       days: [],
       frequencyUnit: 'Day',
     }

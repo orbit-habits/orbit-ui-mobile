@@ -4,7 +4,7 @@ import { bindStepUpStateToAccount, clearStepUpState, readApiKeyExpiryDraft, reta
 import { controlRuleProblems } from '@/__tests__/support/control-rules'
 import { personalText } from '@/__tests__/support/personal-text'
 import React from 'react'
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import postcss from 'postcss'
 import tailwind from '@tailwindcss/postcss'
 import { readFileSync } from 'node:fs'
@@ -20,6 +20,8 @@ import { useUIStore } from '@/stores/ui-store'
 import { getMcpEndpointUrl } from '@orbit/shared/utils/advanced-settings'
 import { PROFILE_SUBMENUS } from '@orbit/shared/utils/profile-navigation'
 import { accountEventApiBase } from '@/lib/account-event-api-base'
+import { configCache } from '@/lib/config-cache'
+import { DEFAULT_CONFIG } from '@orbit/shared/types/config'
 import { ChevronRight, Trash2 } from '@/components/ui/icons'
 
 import type { PushPreferenceSnapshot } from '@/hooks/use-push-notification-preferences'
@@ -200,7 +202,7 @@ vi.mock('@/components/ui/theme-toggle', () => ({
   ThemeToggle: () => null,
 }))
 
-vi.mock('@/hooks/use-notification-inbox', () => ({ useNotificationInbox: () => ({ visibleUnreadCount: 0 }) }))
+vi.mock('@/hooks/use-notification-inbox', () => ({ useVisibleUnreadCount: () => 0 }))
 
 vi.mock('@/app/(app)/profile/_components/fresh-start-modal', () => ({
   FreshStartModal: ({ open }: { open: boolean }) => open ? <div role="dialog" aria-label="profile.freshStart.heading" /> : null,
@@ -322,8 +324,9 @@ describe('ProfilePage', () => {
       expect(title).toHaveTextContent(mockProfileState.current.profile.name)
       expect(title).toHaveTextContent(plan.hasProAccess ? 'Orbit Pro' : messages.profile.allowance.free)
       const places = within(screen.getByTestId('profile-settings-group-you')).getAllByRole('link')
-      expect(places.map((place) => place.getAttribute('href'))).toEqual(PROFILE_SUBMENUS.map((submenu) => submenu.route))
-      expect(places.map((place) => place.textContent)).toEqual(PROFILE_SUBMENUS.map((submenu) => say(messages, submenu.labelKey)))
+      expect(places.map((place) => place.getAttribute('href'))).toEqual([...PROFILE_SUBMENUS.map((submenu) => submenu.route), ...(plan.isLifetimePro ? [] : ['/upgrade?from=%2Fprofile'])])
+      expect(places.map((place) => place.textContent)).toEqual([...PROFILE_SUBMENUS.map((submenu) => say(messages, submenu.labelKey)), ...(plan.isLifetimePro ? [] : [`Orbit Pro${locale === 'en' ? plan.en : plan.pt}`])])
+      expect(screen.getByTestId('profile-settings-group-you')).toHaveTextContent(`Orbit Pro${locale === 'en' ? plan.en : plan.pt}`)
       const usage = within(screen.getByTestId('profile-usage'))
       if (plan.isLifetimePro) {
         expect(usage.queryByRole('link')).not.toBeInTheDocument()
@@ -370,6 +373,18 @@ describe('ProfilePage', () => {
     expect(screen.queryByRole('switch')).not.toBeInTheDocument()
   })
 
+  it('offers Notion in the sentence of Orbit once the Notion feature is on', async () => {
+    speak('en')
+    configCache.setAccount('notion-account')
+    onTestFinished(() => { configCache.setAccount(null) })
+    await configCache.fetch(configCache.getSnapshot(), () => Promise.resolve({ ...DEFAULT_CONFIG, features: { notion_integration: { enabled: true, planRequirement: null } } }))
+    const Destination = PROFILE_ROUTES.astra
+    render(<Destination />)
+    const words = [...document.querySelectorAll('[data-sentence-word]')].map((word) => word.getAttribute('aria-label'))
+    expect(words).toHaveLength(5)
+    expect(words).toEqual(expect.arrayContaining([expect.stringContaining('Notion')]))
+  })
+
   it.each(['account', 'preferences', 'astra', 'notifications'] as const)('opens %s from Perfil and shows its settings in that screen alone', (destination) => {
     speak('en')
     const top = render(<ProfilePage />)
@@ -391,8 +406,9 @@ describe('ProfilePage', () => {
       expect(words().every((word) => word?.startsWith('Change: '))).toBe(true)
     }
     if (destination === 'astra') {
-      expect(words()).toHaveLength(5)
-      expect(words()).toEqual(expect.arrayContaining([expect.stringContaining('Notion'), expect.stringContaining('Google Calendar'), expect.stringMatching(/API key/)]))
+      expect(words()).toHaveLength(4)
+      expect(words().some((word) => word?.includes('Notion'))).toBe(false)
+      expect(words()).toEqual(expect.arrayContaining([expect.stringContaining('Google Calendar'), expect.stringMatching(/API key/)]))
       expect(screen.queryByRole('switch')).not.toBeInTheDocument()
     }
     if (destination === 'notifications') {

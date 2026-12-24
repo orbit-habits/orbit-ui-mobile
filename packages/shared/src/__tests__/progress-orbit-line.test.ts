@@ -183,25 +183,25 @@ describe('hasReturnedAfterGap', () => {
 
 describe('resolveStreakOrbitLine', () => {
   const quiet: StreakRepairState = { dates: [], count: 0, banked: 2, canRepair: false, showGap: false, gapUnavailable: false, bankFull: false }
-  const base = { repair: quiet, currentStreak: 4, banked: 2, ceiling: 3, daysUntilNextFreeze: 3 }
+  const base = { repair: quiet, banked: 2, ceiling: 3, daysUntilNextFreeze: 3 }
 
-  it('states the streak and the days to the next freeze, with plural forms', () => {
+  it('states the days to the next freeze and leaves the streak to the large number above it', () => {
     const line = resolveStreakOrbitLine(base)
-    expect(render('en', line)).toBe('4 days in a row. 3 more days for the next freeze.')
-    expect(render('pt-BR', line)).toBe('4 dias seguidos. Faltam 3 dias para o próximo congelamento.')
-    const single = resolveStreakOrbitLine({ ...base, currentStreak: 1, daysUntilNextFreeze: 1 })
-    expect(render('en', single)).toBe('1 day in a row. 1 more day for the next freeze.')
-    expect(render('pt-BR', single)).toBe('1 dia seguido. Falta 1 dia para o próximo congelamento.')
+    expect(render('en', line!)).toBe('3 more days for the next freeze.')
+    expect(render('pt-BR', line!)).toBe('Faltam 3 dias para o próximo congelamento.')
+    const single = resolveStreakOrbitLine({ ...base, daysUntilNextFreeze: 1 })
+    expect(render('en', single!)).toBe('1 more day for the next freeze.')
+    expect(render('pt-BR', single!)).toBe('Falta 1 dia para o próximo congelamento.')
   })
 
-  it('states only the streak when the bank is full', () => {
-    expect(render('en', resolveStreakOrbitLine({ ...base, banked: 3 }))).toBe('4 days in a row.')
-    expect(render('pt-BR', resolveStreakOrbitLine({ ...base, banked: 3, currentStreak: 0 }))).toBe('0 dias seguidos.')
+  it('says nothing when the bank is full, so the streak is not repeated', () => {
+    expect(resolveStreakOrbitLine({ ...base, banked: 3 })).toBeNull()
+    expect(resolveStreakOrbitLine({ ...base, daysUntilNextFreeze: 0 })).toBeNull()
   })
 
   it('says the gap sentence that exists in the gap state', () => {
     const line = resolveStreakOrbitLine({ ...base, repair: { ...quiet, showGap: true, canRepair: true, count: 2, dates: ['2026-11-11', '2026-11-12'] } })
     expect(line).toEqual({ key: 'progressScreen.streak.gapBody', values: { count: 2 } })
-    expect(resolveStreakOrbitLine({ ...base, repair: { ...quiet, gapUnavailable: true } }).key).toBe('progressScreen.streak.gapUnavailable')
+    expect(resolveStreakOrbitLine({ ...base, repair: { ...quiet, gapUnavailable: true } })?.key).toBe('progressScreen.streak.gapUnavailable')
   })
 })

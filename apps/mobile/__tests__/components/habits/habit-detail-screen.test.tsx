@@ -434,8 +434,8 @@ vi.mock('@/components/dates/day-cell', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/components/dates/day-cell')>()
   return { DayCell: (props: React.ComponentProps<typeof actual.DayCell>) => {
     if (mocks.realHistory) return <actual.DayCell {...props} />
-    const { day, done, scheduled, outsideMonth, label } = props
-    const outcome = scheduled === 0 ? 'not-scheduled' : done !== undefined && scheduled !== undefined && done >= scheduled ? 'full' : 'none'
+    const { day, done, scheduled, outsideMonth, label, future } = props
+    const outcome = future ? 'open' : scheduled === 0 ? 'not-scheduled' : done !== undefined && scheduled !== undefined && done >= scheduled ? 'full' : 'none'
     return React.createElement('DayCell', { testID: `history-day-${day}-${outsideMonth ? 'outside' : 'inside'}`, outcome, accessibilityLabel: label })
   } }
 })
@@ -842,7 +842,7 @@ describe('HabitDetailScreen', () => {
     mocks.metrics = { ...mocks.metrics, totalCompletions: 1, lastCompletedDate: '2026-08-29' }
     mocks.scopedHabits = normalizeHabitQueryData([makeHabitScheduleItem({ isBadHabit: true, isOverdue })]).habitsById
     mocks.hasProAccess = hasProAccess
-    expect(isHabitSlipping(mocks.detail, mocks.metrics, mocks.logs, new Date(2026, 7, 29), 'UTC')).toBe(true)
+    expect(isHabitSlipping(mocks.detail, mocks.metrics, mocks.logs, new Date(2026, 7, 29), 'UTC', 1)).toBe(true)
     let tree!: ReturnType<typeof TestRenderer.create>
     TestRenderer.act(() => { tree = TestRenderer.create(<HabitDetailScreen habitId="habit-1" />) })
     expect(textsOf(tree.root).some((text) => text.startsWith('habits.detail.orbit.slippingLine'))).toBe(false)
@@ -1268,12 +1268,12 @@ describe('HabitDetailScreen', () => {
     let tree: ReturnType<typeof TestRenderer.create>
     TestRenderer.act(() => { tree = TestRenderer.create(<HabitDetailScreen habitId="habit-1" date={example.origin} />) })
     openHistory(tree)
-    expect(tree!.root.findByProps({ testID: `history-day-${example.originalDay}-inside` }).props.outcome).toBe('none')
+    expect(tree!.root.findByProps({ testID: `history-day-${example.originalDay}-inside` }).props.outcome).toBe('open')
     expect(tree!.root.findByProps({ testID: `history-day-${example.rejectedDay}-inside` }).props.outcome).toBe('not-scheduled')
     expect(ringDays(tree).at(-1)).toBe('open')
     mocks.detail = { ...mocks.detail, dueDate: example.advanced }
     TestRenderer.act(() => { tree!.update(<HabitDetailScreen habitId="habit-1" date={example.origin} />) })
-    expect(tree!.root.findByProps({ testID: `history-day-${example.originalDay}-inside` }).props.outcome).toBe('none')
+    expect(tree!.root.findByProps({ testID: `history-day-${example.originalDay}-inside` }).props.outcome).toBe('open')
     expect(tree!.root.findByProps({ testID: `history-day-${example.rejectedDay}-inside` }).props.outcome).toBe('not-scheduled')
     expect(ringDays(tree).at(-1)).toBe('open')
   })
@@ -1297,7 +1297,7 @@ describe('HabitDetailScreen', () => {
     openHistory(tree)
       const day = Number(example.date.slice(-2))
       expect(tree.root.findByProps({ testID: `history-day-${day}-inside` }).props.outcome)
-        .toBe(example.scheduled ? 'none' : 'not-scheduled')
+        .toBe(example.scheduled ? 'open' : 'not-scheduled')
       expect(ringDays(tree).at(-1)).toBe('open')
       TestRenderer.act(() => tree.unmount())
     }
@@ -1321,7 +1321,7 @@ describe('HabitDetailScreen', () => {
 
     expect(tree.root.findByProps({ testID: 'history-day-1-inside' }).props.outcome)
       .toBe(scheduled ? 'full' : 'not-scheduled')
-    expect(ringDays(tree).at(-1)).toBe(scheduled ? 'done' : 'open')
+    expect(ringDays(tree).at(-1)).toBe('done')
   })
 
   it('reconciles an explicit-date log and unlog across the mounted detail', async () => {

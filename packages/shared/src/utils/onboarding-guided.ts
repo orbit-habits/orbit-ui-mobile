@@ -1,6 +1,7 @@
 import type { FrequencyUnit } from '../types/habit'
 import type { ApplyOnboardingHabit } from '../types/onboarding'
 import type { FlowValueFormat } from './habit-flow'
+import { formatHabitMonthDaySchedule } from './month-days'
 import { formatWeekdaySchedule } from './weekday-schedule'
 import { isOnboardingHabitDueToday, ONBOARDING_REMIND_STEP, ONBOARDING_WHAT_STEP, ONBOARDING_WHEN_STEP, type OnboardingSchedule, type OnboardingScheduleMode } from './onboarding'
 
@@ -85,19 +86,22 @@ export interface OnboardingSavedHabit {
   frequencyQuantity?: number | null
   intervalWeeks?: number | null
   days?: readonly string[] | null
+  monthDays?: readonly number[] | null
   isGeneral?: boolean | null
   isFlexible?: boolean | null
   dueTime?: string | null
   dueDate?: string | null
 }
 
-/** The schedule of a saved habit. A field the record does not hold takes the value of a habit with no repeat, no day and no time. */
+/** The schedule of a saved habit. A monthly habit that waits on this device holds its day in the due date. A field the record does not hold takes the value of a habit with no repeat, no day and no time. */
 export function onboardingScheduleFromSaved(saved: OnboardingSavedHabit): OnboardingSchedule {
+  const monthDays = saved.monthDays ?? (saved.frequencyUnit === 'Month' && saved.dueDate ? [Number(saved.dueDate.slice(8, 10))] : undefined)
   return {
     frequencyUnit: saved.frequencyUnit ?? null,
     frequencyQuantity: saved.frequencyQuantity ?? null,
     intervalWeeks: saved.intervalWeeks ?? 1,
     days: [...(saved.days ?? [])],
+    ...(monthDays?.length ? { monthDays: [...monthDays] } : {}),
     isGeneral: saved.isGeneral ?? false,
     isFlexible: saved.isFlexible ?? false,
     dueTime: saved.dueTime ?? '',
@@ -182,7 +186,13 @@ export function onboardingRunningStatusKey(state: { suggestionPending: boolean; 
 
 /** The cadence of the onboarding schedule as one sentence, with the time when `timed` and the schedule has one. */
 export function formatOnboardingCadence(schedule: OnboardingSchedule, timed: boolean, { translate, locale, displayTime }: FlowValueFormat): string {
-  const cadence = describeOnboardingCadence(schedule, timed && Boolean(schedule.dueTime))
+  const showsTime = timed && Boolean(schedule.dueTime)
+  if (schedule.monthDays?.length) {
+    const words = formatHabitMonthDaySchedule(schedule.monthDays, schedule.frequencyQuantity ?? 1, translate)
+    const monthly = `${words.charAt(0).toLocaleLowerCase(locale)}${words.slice(1)}`
+    return showsTime ? translate('habits.form.understoodMonthDaysAt', { schedule: monthly, time: displayTime(schedule.dueTime) }) : monthly
+  }
+  const cadence = describeOnboardingCadence(schedule, showsTime)
   const days = formatWeekdaySchedule(schedule.days, locale, translate, schedule.days.length > 1 || schedule.intervalWeeks > 1)
   return translate(cadence.key, { count: cadence.count, days, time: displayTime(schedule.dueTime) })
 }

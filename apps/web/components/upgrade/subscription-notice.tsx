@@ -34,6 +34,7 @@ export function SubscriptionNotice({ top, status, locale, onResubscribe, onStayF
       </>}
     >
       {endedAt ? <Caption>{t(paymentFailed ? 'upgrade.billing.lapsed.payment_failed' : 'upgrade.billing.lapsed.ended', { date: endedAt })}</Caption> : null}
+      {paymentFailed && !endedAt ? <Caption>{t('upgrade.billing.paymentIssue.title')}</Caption> : null}
       {paymentFailed ? <Caption>{t('upgrade.billing.lapsed.paymentFix')}</Caption> : null}
       <div className="k-s16" />
       <HasList off label={t('upgrade.included')} items={lost} />

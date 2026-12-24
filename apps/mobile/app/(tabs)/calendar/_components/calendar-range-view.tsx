@@ -1,9 +1,10 @@
-import { useState } from 'react'
-import { Pressable, StyleSheet, Text, View } from 'react-native'
+import { useCallback, useMemo, useState } from 'react'
+import { Pressable, StyleSheet, Text, View, type ListRenderItemInfo } from 'react-native'
 import { useTranslation } from 'react-i18next'
 import type { CalendarDayEntry } from '@orbit/shared/types/calendar'
 import { calendarDayShare, calendarEntryOutcome, formatCalendarDayTitle, formatCalendarSpanLong, orderCalendarDayEntries, type CalendarMonthDay, type CalendarRangeModel } from '@orbit/shared/utils'
 import { useRouter } from 'expo-router'
+import { LongRows } from '@/components/kit/long-rows'
 import { usePaperTokens } from '@/components/kit/paper'
 import { useSceneAnchor } from '@/components/kit/scene-slot'
 import { Calendar } from '@/components/ui/icons'
@@ -20,11 +21,13 @@ interface CalendarRangeViewProps {
   onPick: () => void
 }
 
+const entryKey = (entry: CalendarDayEntry) => entry.habitId
+
 function RangeDay({ day, index, state, share, selected, label, onPress }: Readonly<{ day: CalendarMonthDay; index: number; state: 'now' | 'done' | 'rest'; share: number | null; selected: boolean; label: string; onPress: () => void }>) {
   const tokens = usePaperTokens()
   const anchor = useSceneAnchor('snake-day', index)
   const full = state === 'done' && share === 1
-  const paint = state === 'now' ? { backgroundColor: tokens.primary } : state === 'done' ? { backgroundColor: tokens.fg1, transform: [{ scale: full ? 1 : 0.6 }] } : { borderWidth: 2, borderColor: tokens.fg4 }
+  const paint = state === 'now' ? { backgroundColor: tokens.primary } : state === 'done' ? { backgroundColor: tokens.fg1, transform: [{ scale: full ? 1 : 0.6 }] } : { borderWidth: 2, borderColor: tokens.trackEmpty }
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ selected }} onPress={onPress} style={styles.cell}>
       <View ref={state === 'now' ? anchor : undefined} collapsable={false} style={[styles.circle, paint]} />
@@ -40,7 +43,11 @@ export function CalendarRangeView({ model, rangeLabel, dayMap, todayKey, display
   const router = useRouter()
   const [chosen, setChosen] = useState<string | null>(null)
   const dayKey = chosen && model.days.some((day) => day.dateStr === chosen) ? chosen : (model.days.find((day) => day.isToday)?.dateStr ?? model.days[0]?.dateStr ?? '')
-  const entries = orderCalendarDayEntries(dayMap.get(dayKey) ?? [])
+  const entries = useMemo(() => orderCalendarDayEntries(dayMap.get(dayKey) ?? []), [dayMap, dayKey])
+  const renderEntry = useCallback(({ item: entry }: ListRenderItemInfo<CalendarDayEntry>) => {
+    const outcome = calendarEntryOutcome(entry)
+    return <HabitLine title={entry.title} emoji={entry.emoji} meta={entry.dueTime ? displayTime(entry.dueTime) : ''} checked={entry.status === 'completed'} bad={outcome.status === 'bad'} statusLabel={t(outcome.labelKey)} onOpen={() => router.push({ pathname: '/habits/[id]', params: { id: entry.habitId, date: dayKey } })} />
+  }, [dayKey, displayTime, router, t])
   const long = new Intl.DateTimeFormat(language, { weekday: 'long', day: 'numeric', month: 'long' })
   const rows = [model.days.slice(0, 7), model.days.slice(7).reverse()]
   const dayOrder = model.days.map((day) => day.dateStr)
@@ -63,10 +70,7 @@ export function CalendarRangeView({ model, rangeLabel, dayMap, todayKey, display
         <Text style={[kitType.row, { color: tokens.fg1 }]}>{t('calendar.range.label', formatCalendarSpanLong(model.start, model.end, language))}</Text>
       </Pressable>
       <Where>{formatCalendarDayTitle(dayKey, language, todayKey, (date) => t('dates.todayWithDate', { date }))}</Where>
-      {entries.map((entry) => {
-        const outcome = calendarEntryOutcome(entry)
-        return <HabitLine key={entry.habitId} title={entry.title} emoji={entry.emoji} meta={entry.dueTime ? displayTime(entry.dueTime) : ''} checked={entry.status === 'completed'} bad={outcome.status === 'bad'} statusLabel={t(outcome.labelKey)} onOpen={() => router.push({ pathname: '/habits/[id]', params: { id: entry.habitId, date: dayKey } })} />
-      })}
+      <LongRows key={dayKey} rows={entries} keyOf={entryKey} renderRow={renderEntry} />
       {entries.length === 0 ? <Text style={[kitType.note, { color: tokens.fg3 }]}>{t('calendar.agenda.empty')}</Text> : null}
     </View>
   )

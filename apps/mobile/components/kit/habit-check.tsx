@@ -29,7 +29,7 @@ export function HabitCheck({ checked, label, front = false, small = false, disab
   const size = front ? 46 : small ? 20 : 24
   const fill = checked ? tokens.fg1 : front ? tokens.primary : 'transparent'
   const circle = (
-    <View style={[styles.circle, { width: size, height: size, borderRadius: size / 2, backgroundColor: fill, borderColor: tokens.fg4, borderWidth: checked || front ? 0 : 2 }]}>
+    <View style={[styles.circle, { width: size, height: size, borderRadius: size / 2, backgroundColor: fill, borderColor: tokens.trackEmpty, borderWidth: checked || front ? 0 : 2 }]}>
       <CheckMark drawn={checked || front} size={front ? 24 : 16} color={checked ? tokens.bg : tokens.fgOnPrimary} />
     </View>
   )

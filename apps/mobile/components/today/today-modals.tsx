@@ -1,3 +1,4 @@
+import type { HabitFlowStepKey } from '@orbit/shared/utils'
 import { useTranslation } from "react-i18next";
 import type { NormalizedHabit } from "@orbit/shared/types/habit";
 import { plural } from "@/lib/plural";
@@ -11,6 +12,7 @@ interface TodayModalsProps {
   editHabitParentIsGeneral: boolean | null;
   onCloseEdit: () => void;
   editHabitOnSaved: (() => void | Promise<void>) | null;
+  editHabitStartStep?: HabitFlowStepKey | null;
   showBulkDeleteConfirm: boolean;
   onBulkDeleteOpenChange: (open: boolean) => void;
   onConfirmBulkDelete: () => void;
@@ -30,6 +32,7 @@ export function TodayModals({
   editHabitParentIsGeneral,
   onCloseEdit,
   editHabitOnSaved,
+  editHabitStartStep,
   showBulkDeleteConfirm,
   onBulkDeleteOpenChange,
   onConfirmBulkDelete,
@@ -44,6 +47,7 @@ export function TodayModals({
         open={!!editHabit}
         onClose={onCloseEdit}
         habit={editHabit}
+        startStep={editHabitStartStep ?? undefined}
         onSaved={editHabitOnSaved ?? undefined}
         parentIsGeneral={editHabitParentIsGeneral}
       />

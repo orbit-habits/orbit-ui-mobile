@@ -1,13 +1,14 @@
 'use client'
 
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslations } from 'next-intl'
 import type { DialAction, DialHabit, SceneSpec } from '@orbit/shared/contracts/kit'
 import type { MenuItem } from '@orbit/shared/contracts/overlay'
 import type { NormalizedHabit } from '@orbit/shared/types/habit'
-import { dialFrontAfterCheck, flattenDialRows, getHabitCheckLabelKeys, keepDialFront, nextInDial, sceneObjectOf, type DialItem } from '@orbit/shared/utils'
+import { buildDialFacts, dialFrontAfterCheck, flattenDialRows, getHabitCheckLabelKeys, keepDialFront, nextInDial, sceneObjectOf, type DialItem } from '@orbit/shared/utils'
 import { DayDial } from '@/components/kit/day-dial'
 import { cheerOrbit } from '@/components/scene'
+import { OfflineRefusal } from '@/components/ui/offline-refusal'
 import * as Menu from '@/components/ui/dropdown-menu'
 import { useDialSize } from '@/hooks/use-dial-size'
 import { useSetupSteps } from '@/components/today/use-setup-steps'
@@ -22,8 +23,6 @@ export interface DialRowInfo {
   depth: number
   hasChildren: boolean
   done: boolean
-  late: boolean
-  words: string[]
   progress?: { done: number; total: number }
   loggable: boolean
   readOnly: boolean
@@ -37,10 +36,22 @@ interface TodayDialProps {
   getVisibleChildren: (id: string) => readonly NormalizedHabit[]
   open: ReadonlySet<string>
   onToggleOpen: (id: string) => void
+  factsOf: (row: DialRowInfo, done: boolean, partsLabel: string | undefined) => ReturnType<typeof buildDialFacts>
+  refusedId: string | null
   rowOf: (habit: NormalizedHabit, depth: number, hasChildren: boolean) => DialRowInfo
   onScene: (scene: SceneSpec | null) => void
   stepsEnabled: boolean
 }
+
+interface RosterEntry { id: string; text: string }
+
+const Roster = memo(function Roster({ label, entries, onPick }: Readonly<{ label: string; entries: readonly RosterEntry[]; onPick: (id: string) => void }>) {
+  return (
+    <ul className="sr-only" aria-label={label}>
+      {entries.map(({ id, text }) => <li key={id}><button type="button" onClick={() => onPick(id)}>{text}</button></li>)}
+    </ul>
+  )
+})
 
 const EXTRA_MENU = { earlier: 'dial-earlier', later: 'dial-later', open: 'dial-open' } as const
 
@@ -49,7 +60,7 @@ function beforeDelete(items: MenuItem[], extra: MenuItem[]): MenuItem[] {
   return at < 0 ? [...items, ...extra] : [...items.slice(0, at), ...extra, ...items.slice(at)]
 }
 
-export function TodayDial({ roots, getVisibleChildren, open, onToggleOpen, rowOf, onScene, stepsEnabled }: Readonly<TodayDialProps>) {
+export function TodayDial({ roots, getVisibleChildren, open, onToggleOpen, rowOf, factsOf, refusedId, onScene, stepsEnabled }: Readonly<TodayDialProps>) {
   const t = useTranslations()
   const setup = useSetupSteps(stepsEnabled)
   const stepIds = new Set((setup?.items ?? []).map((item) => `step:${item.key}`))
@@ -60,16 +71,19 @@ export function TodayDial({ roots, getVisibleChildren, open, onToggleOpen, rowOf
     [roots, getVisibleChildren, open, rowOf, skipping],
   )
   const [pressed, setPressed] = useState<{ id: string; done: boolean } | null>(null)
-  const shownDone = (row: DialRowInfo) => (pressed?.id === row.habit.id ? pressed.done : row.done)
-  const items: DialItem[] = [...rows.map((row) => ({ id: row.habit.id, done: shownDone(row), child: row.depth > 0 })), ...(setup?.items ?? []).map((item) => ({ id: `step:${item.key}`, done: item.done }))]
+  const shownDone = useCallback((row: DialRowInfo) => (pressed?.id === row.habit.id ? pressed.done : row.done), [pressed])
+  const items = useMemo<DialItem[]>(
+    () => [...rows.map((row) => ({ id: row.habit.id, done: shownDone(row), child: row.depth > 0 })), ...(setup?.items ?? []).map((item) => ({ id: `step:${item.key}`, done: item.done }))],
+    [rows, shownDone, setup?.items],
+  )
   const [front, setFront] = useState<string | null>(null)
   const current = keepDialFront(items, front)
   const index = Math.max(0, items.findIndex((item) => item.id === current))
   const [menuFor, setMenuFor] = useState<string | null>(null)
-  const byId = new Map(rows.map((row) => [row.habit.id, row]))
+  const byId = useMemo(() => new Map(rows.map((row) => [row.habit.id, row])), [rows])
 
-  const objects = rows.map((row) => sceneObjectOf(row.habit.emoji ?? '') ?? null)
-  const objectsKey = objects.join(',')
+  const objects = useMemo(() => rows.map((row) => sceneObjectOf(row.habit.emoji ?? '') ?? null), [rows])
+  const objectsKey = useMemo(() => objects.join(','), [objects])
   useEffect(() => {
     onScene({ act: 'dial', options: size, front: index, objects })
     // WHY: the scene spec follows the place and the objects, not the identity of the list. https://react.dev/learn/removing-effect-dependencies
@@ -106,23 +120,24 @@ export function TodayDial({ roots, getVisibleChildren, open, onToggleOpen, rowOf
     writeCheck(row, nowDone)
   }
 
-  const stepMoons: DialHabit[] = (setup?.items ?? []).map((item) => ({ id: `step:${item.key}`, emoji: '', title: t(`today.setupChecklist.items.${item.key}`), done: item.done, step: true, loggable: !item.done }))
-  const habits: DialHabit[] = [...rows.map((row) => {
-    const words = row.words.join(' · ')
-    return {
-      id: row.habit.id,
-      emoji: row.habit.emoji ?? '',
-      title: row.habit.title,
-      meta: words || undefined,
-      object: sceneObjectOf(row.habit.emoji ?? '') ?? undefined,
-      done: shownDone(row),
-      late: row.late ? t('habits.overdue') : undefined,
-      parts: row.progress && row.progress.total > 0 ? { done: row.progress.done, total: row.progress.total, label: t('habits.rowProgress', row.progress) } : undefined,
-      child: row.depth > 0,
-      expanded: row.hasChildren ? open.has(row.habit.id) : undefined,
-      loggable: row.loggable || shownDone(row),
-    }
-  }), ...stepMoons]
+  const habits = useMemo<DialHabit[]>(() => [
+    ...rows.map((row) => {
+      const parts = row.progress && row.progress.total > 0 ? { done: row.progress.done, total: row.progress.total, label: t('habits.rowProgress', row.progress) } : undefined
+      return {
+        id: row.habit.id,
+        emoji: row.habit.emoji ?? '',
+        title: row.habit.title,
+        ...factsOf(row, shownDone(row), parts?.label),
+        object: sceneObjectOf(row.habit.emoji ?? '') ?? undefined,
+        done: shownDone(row),
+        parts,
+        child: row.depth > 0,
+        expanded: row.hasChildren ? open.has(row.habit.id) : undefined,
+        loggable: row.loggable || shownDone(row),
+      }
+    }),
+    ...(setup?.items ?? []).map((item) => ({ id: `step:${item.key}`, emoji: '', title: t(`today.setupChecklist.items.${item.key}`), done: item.done, step: true, loggable: !item.done })),
+  ], [rows, shownDone, open, setup?.items, factsOf, t])
 
   const actionsFor = (id: string) => {
     if (stepIds.has(id)) return setup ? [{ id: 'dismiss', icon: X, label: setup.failed ? t('today.setupChecklist.dismissError') : t('today.setupChecklist.dismiss'), onPress: setup.dismiss }] : []
@@ -138,7 +153,7 @@ export function TodayDial({ roots, getVisibleChildren, open, onToggleOpen, rowOf
       } })
     }
     if (row.actions.onReschedule && !shownDone(row)) list.push({ id: 'reschedule', icon: CalendarEvent, label: t('habits.actions.rescheduleAstra'), onPress: () => row.actions.onReschedule?.() })
-    list.push({ id: 'more', icon: MoreHorizontal, iconOnly: true, label: t('habits.actions.moreShort'), name: t('habits.actions.more'), onPress: () => setMenuFor(id) })
+    list.push({ id: 'more', icon: MoreHorizontal, label: t('habits.actions.more'), onPress: () => setMenuFor(id) })
     return list
   }
 
@@ -156,6 +171,11 @@ export function TodayDial({ roots, getVisibleChildren, open, onToggleOpen, rowOf
     else if (id === EXTRA_MENU.later) menuRow.actions.onReorder?.(1)
     else runMenuAction(menuRow.actions, id)
   }
+
+  const roster = useMemo<RosterEntry[]>(() => [
+    ...(setup?.items ?? []).map((item) => ({ id: `step:${item.key}`, text: [t(`today.setupChecklist.items.${item.key}`), item.done ? t('habits.statusDot.done') : ''].filter(Boolean).join(', ') })),
+    ...habits.slice(0, rows.length).map((habit, place) => ({ id: habit.id, text: [habit.spoken, habit.done && !rows[place]!.habit.isBadHabit ? t('habits.statusDot.done') : ''].filter(Boolean).join(', ') })),
+  ], [habits, rows, setup?.items, t])
 
   const live = useRef<HTMLDivElement>(null)
   const frontRow = rows[index]
@@ -177,13 +197,11 @@ export function TodayDial({ roots, getVisibleChildren, open, onToggleOpen, rowOf
         actions={actionsFor}
         checkLabel={(id) => { const row = byId.get(id); return row ? checkLabelOf(row) : stepLabel(id) }}
       />
+      <div aria-live="polite" aria-atomic="true" className="contents">
+        {refusedId !== null && refusedId === current ? <div className="flex-none px-[var(--screen-margin)] pb-3"><OfflineRefusal icon="create" embedded title={t('offline.create.title')} reason={t('offline.create.reason')} /></div> : null}
+      </div>
       <div ref={live} role="status" aria-live="polite" className="sr-only" />
-      <ul className="sr-only" aria-label={t('habits.sectionLabel')}>
-        {(setup?.items ?? []).map((item) => <li key={item.key}><button type="button" onClick={() => setFront(`step:${item.key}`)}>{[t(`today.setupChecklist.items.${item.key}`), item.done ? t('habits.statusDot.done') : ''].filter(Boolean).join(', ')}</button></li>)}
-        {rows.map((row) => (
-          <li key={row.habit.id}><button type="button" onClick={() => setFront(row.habit.id)}>{[row.habit.title, ...row.words, shownDone(row) ? t('habits.statusDot.done') : ''].filter(Boolean).join(', ')}</button></li>
-        ))}
-      </ul>
+      <Roster label={t('habits.sectionLabel')} entries={roster} onPick={setFront} />
       <Menu.Root open={menuFor !== null} onOpenChange={(next) => { if (!next) setMenuFor(null) }}>
         <Menu.Trigger asChild><button type="button" tabIndex={-1} aria-hidden="true" className="pointer-events-none fixed left-1/2 top-1/3 size-px opacity-0" /></Menu.Trigger>
         {menuRow ? <Menu.Content id="today-dial-menu" title={menuRow.habit.title} titleMode="typed" items={menuItems} onSelect={onMenuSelect} /> : null}

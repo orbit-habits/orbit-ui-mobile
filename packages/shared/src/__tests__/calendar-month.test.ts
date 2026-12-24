@@ -128,6 +128,27 @@ describe('buildCalendarMonthModel', () => {
   })
 })
 
+describe('the calendar figures of a habit to avoid and of an open day', () => {
+  const day = (date: number) => key(new Date(2026, 5, date))
+  const bad = (status: CalendarDayEntry['status']): CalendarDayEntry => ({ ...entry(status, 'bad'), isBadHabit: true })
+  const figures = (days: [number, CalendarDayEntry[]][], today: number) => buildCalendarMonthModel(june, new Map(days.map(([date, entries]) => [day(date), entries])), 1, day(today)).monthStats
+
+  it('does not count a slip as logged, and a slip ends the run of days', () => {
+    expect(figures([[1, [entry('completed')]], [2, [bad('completed')]], [3, [entry('completed')]]], 10))
+      .toEqual({ totalLogs: 2, missed: 0, bestStreak: 1, hasEntries: true })
+  })
+
+  it('does not count a resisted day as missed, and the run goes on', () => {
+    expect(figures([[1, [entry('completed')]], [2, [bad('missed')]], [3, [entry('completed'), bad('missed')]]], 10))
+      .toEqual({ totalLogs: 2, missed: 0, bestStreak: 2, hasEntries: true })
+  })
+
+  it('does not count the open habits of today as missed', () => {
+    expect(figures([[9, [entry('missed')]], [10, [entry('completed'), entry('upcoming', 'open'), bad('upcoming')]]], 10))
+      .toEqual({ totalLogs: 1, missed: 1, bestStreak: 1, hasEntries: true })
+  })
+})
+
 describe('resolveCalendarMonthDisplayState', () => {
   const currentMonth = new Date(2026, 5, 1)
   const today = '2026-06-15'

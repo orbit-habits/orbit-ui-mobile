@@ -21,6 +21,8 @@ interface GoalDraft {
   description: string
   targetValue: string
   unit: string
+  /** The unit that the person typed, kept while the goal is a streak. */
+  standardUnit?: string
   deadline: string
   habitIds: string[]
 }
@@ -104,6 +106,14 @@ export function getGoalCreationError(draft: GoalDraft): { key: string; field: Go
     'goals.form.targetValueRequired': 'targetValue', 'goals.form.unitRequired': 'unit', 'goals.form.unitTooLong': 'unit',
   }
   return { key, field: fields[key] ?? '_form', focusField: key === 'goals.form.titleRequired' ? 'description' : first?.field }
+}
+
+/** The streak has its own unit. The unit that the person typed comes back with the standard type. */
+export function changeGoalDraftType(draft: GoalDraft, goalType: GoalType, streakUnit: string): GoalDraft {
+  if (draft.goalType === goalType) return draft
+  return goalType === 'Streak'
+    ? { ...draft, goalType, unit: streakUnit, standardUnit: draft.unit }
+    : { ...draft, goalType, unit: draft.standardUnit ?? '' }
 }
 
 export function buildGoalCreationRequest(draft: GoalDraft): CreateGoalRequest {
@@ -201,7 +211,7 @@ export function createUseGoalCreation<Input extends FocusTarget>({ useState, use
       setHabitIds: (habitIds: string[]) => setDraft((current) => ({ ...current, habitIds })),
       handleTypeChange: (goalType: GoalType) => {
         setShowFollowUps(true)
-        setDraft((current) => ({ ...current, goalType, unit: goalType === 'Streak' ? translate('goals.form.streakUnit') : '' }))
+        setDraft((current) => changeGoalDraftType(current, goalType, translate('goals.form.streakUnit')))
       },
     }
   }

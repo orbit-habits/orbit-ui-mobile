@@ -100,7 +100,7 @@ export function RescheduleSheet({ open, onOpenChange, habit }: Readonly<Reschedu
     if (error) {
       return <Text style={styles.bodyText}>{t('habits.reschedule.error')}</Text>
     }
-    if (!suggestion) return null
+    if (!suggestion) return <Text style={styles.bodyText}>{t('habits.reschedule.error')}</Text>
     return (
       <RescheduleProposal
         proposedLabel={t('habits.form.proposedByAstra')}

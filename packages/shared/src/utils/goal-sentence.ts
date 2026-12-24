@@ -1,6 +1,8 @@
 import type { GoalType } from '../types/goal'
 import { formatLocaleDate } from './locale-format'
+import { parseGoalAmount } from './goal-amount'
 import type { GoalFlowStep } from './goal-flow'
+import { formatGoalHistoryNumber } from './goal-metrics'
 
 type Translate = (key: string, values?: Record<string, string | number>) => string
 
@@ -48,6 +50,11 @@ function deadlinePieces(input: GoalSentenceInput, word: WordMaker, text: (value:
   return [text(t('goalSentence.has')), word('deadline', t('goalSentence.none'))]
 }
 
+function amountWords(text: string, locale: string): string {
+  const amount = parseGoalAmount(text)
+  return amount === null ? text.trim() || '0' : formatGoalHistoryNumber(amount, locale)
+}
+
 type WordMaker = (id: GoalFlowStep, text: string, disabled?: boolean) => GoalSentencePiece
 
 /** The goal as one complete sentence, with the word in change as a piece of its own. Web and phone draw the same pieces. */
@@ -57,7 +64,7 @@ export function buildGoalSentence(input: GoalSentenceInput): GoalSentencePiece[]
   const streak = goalType === 'Streak'
   const word: WordMaker = (id, text, disabled = false) => ({ kind: 'word', id, text, end: '.', disabled })
   const text = (value: string): GoalSentencePiece => ({ kind: 'text', text: value })
-  const amount = streak ? t('goalSentence.streakTarget', { count: Number(input.targetValue) || 0 }) : `${input.targetValue.trim() || '0'} ${input.unit}`.trim()
+  const amount = streak ? t('goalSentence.streakTarget', { count: Number(input.targetValue) || 0 }) : `${amountWords(input.targetValue, input.locale)} ${input.unit}`.trim()
   const names = input.habitNames?.length ? input.habitNames.join(', ') : t('goalSentence.noHabits')
   const question = step === 'summary' ? undefined : QUESTIONS[step]
   return [

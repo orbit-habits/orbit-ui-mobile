@@ -216,6 +216,7 @@ export default function SupportScreen() {
         onMessageChange={onMessageChange}
         onMessageBlur={onMessageBlur}
         onSend={() => { void handleSend() }}
+        onEdit={() => { setError(null); setValidationMessage(null); setMessageFocusRequest((request) => request + 1) }}
         onBack={() => setStep('subject')}
         onClose={() => goBackOrFallback('/profile')}
       />

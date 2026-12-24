@@ -15,7 +15,7 @@ export function CalendarDayPage({ state }: Readonly<{ state: CalendarScreenState
   const total = monthDayEntries.length
   const title = calendarDayPageTitle({ dateKey: selectedDay, todayKey, locale: i18n.language, completed, total, labels: { done: t('calendar.dayDone'), progress: t('calendar.dayDetail.completionSummary', { done: completed, total }), nothing: t('calendar.dayDetail.nothingDue') } })
   return (
-    <PageScreen top={<TopBar onBack={closeDayPage} backLabel={t('common.goBack')} />} title={title} scene={{ act: 'home' }} talk>
+    <PageScreen top={<TopBar onBack={closeDayPage} backLabel={t('common.goBack')} />} title={title} scene={{ act: 'home' }} talk long>
       <CalendarDayPanel state={state} showTitle={false} />
       <CalendarDaySync state={state} />
       {selectedDay > todayKey && total > 0 ? <Caption>{t('calendar.orbit.dayFuture', { weekday: calendarDayPageWeekday(selectedDay, i18n.language), count: total })}</Caption> : null}

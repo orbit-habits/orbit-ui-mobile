@@ -127,22 +127,28 @@ let themeTransitionTimer: ReturnType<typeof setTimeout> | undefined
 
 /**
  * Crossfades only when the root already shows the opposite mode, so the first apply and a
- * same-mode apply stay instant. The mobile provider derives its overlay from the same change.
+ * same-mode apply stay instant. The browser fades one snapshot of the old page into the new page,
+ * so the cost does not grow with the number of elements. The mobile provider derives its overlay from the same change.
  */
 export function applyThemeTokensToDOM(scheme: ColorScheme, theme: ThemeMode) {
   if (typeof document === 'undefined') return
 
   const root = document.documentElement
   const oppositeMode: ThemeMode = theme === 'dark' ? 'light' : 'dark'
+  const commit = () => commitThemeToDOM(root, scheme, theme, oppositeMode)
 
-  if (root.classList.contains(oppositeMode)) {
-    root.classList.add('theme-transitioning')
-    clearTimeout(themeTransitionTimer)
-    themeTransitionTimer = setTimeout(() => {
-      root.classList.remove('theme-transitioning')
-    }, motionDurations.theme)
-  }
+  if (!root.classList.contains(oppositeMode)) return commit()
 
+  root.classList.add('theme-transitioning')
+  clearTimeout(themeTransitionTimer)
+  themeTransitionTimer = setTimeout(() => {
+    root.classList.remove('theme-transitioning')
+  }, motionDurations.theme)
+  if (typeof document.startViewTransition === 'function' && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) document.startViewTransition(commit).ready.catch(() => null)
+  else commit()
+}
+
+function commitThemeToDOM(root: HTMLElement, scheme: ColorScheme, theme: ThemeMode, oppositeMode: ThemeMode) {
   root.classList.add(theme)
   root.classList.remove(oppositeMode)
 
