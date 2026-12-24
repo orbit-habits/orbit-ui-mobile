@@ -75,7 +75,7 @@ const SENTENCE_LINE = SENTENCE_SIZE * 1.4
 const SENTENCE_ROOM = SENTENCE_LINE * 2
 
 const styles = StyleSheet.create({
-  line: { minHeight: 44, justifyContent: 'center', paddingVertical: SPACING.s4 },
+  line: { minHeight: 44, justifyContent: 'center', paddingTop: SPACING.s16, paddingBottom: SPACING.s4 },
   skeleton: { minWidth: 0, minHeight: SENTENCE_ROOM, justifyContent: 'center' },
   placeholder: { height: 14, width: '66.67%' },
   sentence: { minWidth: 0, minHeight: SENTENCE_ROOM, justifyContent: 'center' },

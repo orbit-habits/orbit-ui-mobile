@@ -72,7 +72,7 @@ function MonthBody({ state }: Readonly<{ state: CalendarScreenState }>) {
         <div data-scene="sky" className="k-sky k-grow" />
         <div className="k-body flex flex-col items-start gap-3 lg:px-0">
           <Lead>{t(monthDisplayState === 'future' ? 'calendar.futureMonth' : 'calendar.emptyMonth')}</Lead>
-          {monthDisplayState === 'empty' ? <PillButton variant="ghost" onClick={() => openHabitCreation(selectedDay)}>{t('habits.createHabit')}</PillButton> : null}
+          {monthDisplayState === 'empty' ? <PillButton onClick={() => openHabitCreation(selectedDay)}>{t('habits.createHabit')}</PillButton> : null}
           {monthDisplayState === 'empty' && showCreateRefusal ? <p role="alert" className="k-cap">{t('offline.create.reason')}</p> : null}
         </div>
         <footer className="k-foot k-tabbed" />
@@ -121,7 +121,7 @@ export function calendarScene(state: CalendarScreenState): SceneSpec {
   if (state.view === 'agenda') return { act: 'perch', options: { target: 'nowline', x: 0.8, size: 0.6, looks: [['hour', 0.3, 0.5, 0], ['hour', 0.3, 0.5, 1]] } }
   if (state.monthDisplayState === 'future') return { act: 'search', options: { target: 'sky', size: 1.4 } }
   if (state.monthDisplayState === 'empty') return { act: 'beside', options: { target: 'sky', name: 'plant', thing: 1.8, tall: 1.12, size: 1.15 } }
-  return { act: 'perch', options: { target: 'day-now', x: 0.5, size: state.isWideDesktop ? 0.62 : 0.4, jump: state.isWideDesktop ? 0.6 : 0.5, looks: [['day', 0.5, 0.5, 6], ['day', 0.5, 0.5, 17], ['row', 0.4, 0.5]] } }
+  return { act: 'perch', options: { target: 'day-now', x: 0.5, size: 0.4, jump: state.isWideDesktop ? 0.6 : 0.5, looks: [['day', 0.5, 0.5, 6], ['day', 0.5, 0.5, 17], ['row', 0.4, 0.5]] } }
 }
 
 /** The body of the shown view, and what stands beside it in a window. */

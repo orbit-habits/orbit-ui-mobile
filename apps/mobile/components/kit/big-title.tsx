@@ -28,7 +28,13 @@ export function BigTitle({ children, max = TITLE_SIZE.max, plain = false }: Read
   )
 }
 
+/** The name of a page that draws no title: a screen reader announces it as the heading, as the web does. */
+export function PageName({ children }: Readonly<{ children?: string }>) {
+  return children ? <Text accessibilityRole="header" style={styles.reader}>{children}</Text> : null
+}
+
 const styles = StyleSheet.create({
+  reader: { position: 'absolute', width: 1, height: 1, overflow: 'hidden', opacity: 0 },
   title: { alignSelf: 'stretch', alignItems: 'flex-start' },
   line: { maxWidth: '100%' },
 })

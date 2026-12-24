@@ -42,7 +42,7 @@ export function GuidedHabitFlow(props: Readonly<GuidedHabitFlowProps>) {
   const hostBack = step === firstStep ? undefined : () => { flow.back() }
   if (props.pending && mode === 'create' && step === 'summary') return <MomentScreen scene={{ act: 'busy', options: { target: 'sky', fy: 0.66, size: 1.6 } }} title={t('habits.flow.saved')} />
   return (
-    <HabitSentenceFrame flow={flow} formHelpers={formHelpers} fields={fields} view={view} step={step} asTitle={mode === 'create' && step === 'what'} lockedGeneral={props.lockedGeneral}
+    <HabitSentenceFrame flow={flow} formHelpers={formHelpers} fields={fields} view={view} step={step} asTitle={mode === 'create' && step === 'what'} lockedGeneral={props.lockedGeneral} moreView={mode === 'edit' ? views.more : undefined}
       onBack={view.onBack ?? hostBack} onClose={props.onClose} />
   )
 }

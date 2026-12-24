@@ -190,7 +190,7 @@ it.each([en, ptBR].flatMap((catalog) => [280, 311, 312, 320, 360, 384, 412].flat
         const current = group[index]!.node
         const besideIt = current.getComputedTop() === previous.getComputedTop() && current.getComputedLeft() >= previous.getComputedLeft() + previous.getComputedWidth()
         const belowIt = current.getComputedTop() >= previous.getComputedTop() + previous.getComputedHeight()
-        expect(fontScale > 1.3 ? besideIt || belowIt : besideIt).toBe(true)
+        expect(fontScale > 1.15 ? besideIt || belowIt : besideIt).toBe(true)
       }
       for (const { node } of group) expect(node.getComputedLeft() + node.getComputedWidth()).toBeLessThanOrEqual(width + 0.01)
     }

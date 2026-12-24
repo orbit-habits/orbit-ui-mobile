@@ -4223,7 +4223,7 @@
       "day": "{weekday}, {date}: {done} de {total}.",
       "dayUnscheduled": "{weekday}, {date}: nada estava agendado.",
       "returned": "Você voltou. Daqui a gente continua.",
-      "empty": "Ainda não tem nada para medir.",
+      "empty": "Registre um hábito e eu mostro como foi.",
       "streak": "{count, plural, =0 {# dias seguidos} one {# dia seguido} other {# dias seguidos}}. {days, plural, =0 {Faltam # dias} one {Falta # dia} other {Faltam # dias}} para o próximo congelamento.",
       "streakOnly": "{count, plural, =0 {# dias seguidos.} one {# dia seguido.} other {# dias seguidos.}}"
     },

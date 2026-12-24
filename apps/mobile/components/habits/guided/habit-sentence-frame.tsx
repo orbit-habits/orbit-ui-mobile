@@ -73,13 +73,12 @@ function useFocusOnStepChange(step: HabitFlowStepKey) {
   return lead
 }
 
-/** The buttons of a step: its primary action, its secondary action and its footer, in the order of the desk. */
+/** The buttons of a step: its primary action and its secondary action, in the order of the desk. */
 export function FrameWays({ view }: Readonly<{ view: FlowStepView }>) {
   return <>
     {view.secondary && typeof view.primary?.reserved === 'boolean' ? <ToolPill icon={view.secondary.icon} onPress={view.secondary.onPress}>{view.secondary.label}</ToolPill> : null}
     {view.primary ? <View style={view.primary.reserved ? { opacity: 0 } : undefined} pointerEvents={view.primary.reserved ? 'none' : undefined} accessibilityElementsHidden={view.primary.reserved} importantForAccessibility={view.primary.reserved ? 'no-hide-descendants' : undefined}><PillButton variant={view.primary.variant === 'ghost' ? 'ghost' : 'primary'} loading={view.primary.loading} disabled={view.primary.disabled} onPress={view.primary.onPress}>{view.primary.label}</PillButton></View> : null}
     {view.secondary && typeof view.primary?.reserved !== 'boolean' ? <ToolPill icon={view.secondary.icon} onPress={view.secondary.onPress}>{view.secondary.label}</ToolPill> : null}
-    {view.footer}
   </>
 }
 

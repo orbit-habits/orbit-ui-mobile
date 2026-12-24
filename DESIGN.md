@@ -762,6 +762,7 @@ Enumerated and greppable, so `/deslop` can execute it over 2,905 i18n keys witho
 
 ## Desktop density & orientation
 
+- Under 1024 a page takes all the width of the window, on a tablet too.
 - From 1024 a page takes all the width beside the side column. The words are at the left, the scene is in the middle and the answers or the facts are at the right. A text keeps a measure of 45 to 75 characters.
 - In a window Progresso, Perfil, the habit, the goal and the plans have a side column of 400. The calendar has one of 320. The search page is one column of 640. The selected row of the command palette is semibold.
 - The side column is 204 wide, or 84 when it is closed. A keyboard reaches each of its controls. Its choice of open or closed persists.

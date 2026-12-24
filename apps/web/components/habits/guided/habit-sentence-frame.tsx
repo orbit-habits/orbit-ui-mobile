@@ -36,6 +36,7 @@ interface FrameProps {
   onClose: () => void
   asTitle: boolean
   lockedGeneral?: boolean | null
+  moreView?: FlowStepView
 }
 
 /** The words of the sentence of the habit, as the form holds them now. */
@@ -75,7 +76,6 @@ function FrameWays({ view }: Readonly<{ view: FlowStepView }>) {
     {view.secondary && typeof view.primary?.reserved === 'boolean' ? <ToolPill icon={view.secondary.icon} onPress={view.secondary.onPress}>{view.secondary.label}</ToolPill> : null}
     {view.primary ? <span className={view.primary.reserved ? 'invisible contents' : 'contents'} aria-hidden={view.primary.reserved || undefined} inert={view.primary.reserved || undefined}><PillButton variant={view.primary.variant === 'ghost' ? 'ghost' : 'primary'} loading={view.primary.loading} disabled={view.primary.disabled} focusableWhenLoading hint={view.primary.hint} onClick={view.primary.onPress}>{view.primary.label}</PillButton></span> : null}
     {view.secondary && typeof view.primary?.reserved !== 'boolean' ? <ToolPill icon={view.secondary.icon} onPress={view.secondary.onPress}>{view.secondary.label}</ToolPill> : null}
-    {view.footer}
   </>
 }
 
@@ -92,8 +92,14 @@ function SummaryTail({ view, ways }: Readonly<{ view: FlowStepView; ways: ReactN
   </>
 }
 
+function frameDesk({ doors, editSummary, view, ways, noteOff }: Readonly<{ doors?: FlowStepView; editSummary: boolean; view: FlowStepView; ways: ReactNode; noteOff: boolean }>) {
+  if (doors) return <Desk note={doors.line ?? undefined} ways={<FrameWays view={doors} />}>{doors.options}{doors.free}</Desk>
+  if (editSummary) return null
+  return <Desk note={noteOff ? undefined : view.line ?? undefined} ways={ways}>{view.options}{view.free}</Desk>
+}
+
 /** One screen of the guided habit flow: the sentence, and the answers of its open word on the desk. */
-export function HabitSentenceFrame({ flow, formHelpers, fields, view, step, onBack, onClose, asTitle, lockedGeneral }: Readonly<FrameProps>) {
+export function HabitSentenceFrame({ flow, formHelpers, fields, view, step, onBack, onClose, asTitle, lockedGeneral, moreView }: Readonly<FrameProps>) {
   'use no memo' // WHY: React Compiler would cache the form values, so an edit would not change the frame. https://react.dev/reference/react-compiler/directives/use-no-memo
   const t = useTranslations()
   useFocusOnStepChange(step)
@@ -108,8 +114,10 @@ export function HabitSentenceFrame({ flow, formHelpers, fields, view, step, onBa
   const emoji = formHelpers.form.watch('emoji')
   const object = emoji ? sceneObjectOf(emoji) : null
   const editSummary = flow.mode === 'edit' && step === 'summary'
+  const wide = useIsWideDesktop()
+  const doors = editSummary && wide ? moreView : undefined
   const ways = view.primary || view.secondary ? <FrameWays view={view} /> : null
-  const { scene, flip } = frameScene(step, object, (formHelpers.form.watch('days') ?? []).length > 0, useIsWideDesktop() && Boolean(asTitle))
+  const { scene, flip } = frameScene(step, object, (formHelpers.form.watch('days') ?? []).length > 0, wide && Boolean(asTitle))
   return (
     <SentenceScreen
       top={editSummary ? <TopBar onBack={onBack ?? onClose} backLabel={t('habits.flow.back')} /> : <FlowTop position={flow.position.position} total={flow.position.total} progressLabel={t('habits.flow.progress', { position: flow.position.position, total: flow.position.total })} onBack={onBack} backLabel={t('habits.flow.back')} onClose={onClose} closeLabel={t('habits.flow.close')} />}
@@ -125,10 +133,10 @@ export function HabitSentenceFrame({ flow, formHelpers, fields, view, step, onBa
                 onPress={() => flow.open(habitSentenceStep(piece.id, item))}>{piece.text}</SentenceWord>)}
           {showQuestion ? <span aria-hidden="true"><SentenceQuestion>{view.question}</SentenceQuestion></span> : null}
         </Sentence>
-        {editSummary ? <SummaryTail view={view} ways={ways} /> : null}
+        {editSummary && !doors ? <SummaryTail view={view} ways={ways} /> : null}
         </>
       )}
-      desk={editSummary ? null : <Desk note={discardOpen ? undefined : view.line ?? undefined} ways={ways}>{view.options}{view.free}</Desk>}
+      desk={frameDesk({ doors, editSummary, view, ways, noteOff: discardOpen })}
     />
   )
 }

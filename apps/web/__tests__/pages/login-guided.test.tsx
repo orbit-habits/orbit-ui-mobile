@@ -186,6 +186,14 @@ describe.each(authLocales)('guided sign-in in %s', (locale) => {
     expect(screen.getByRole('button', { name: t('auth.changeEmail') })).toBeEnabled()
   })
 
+  it('keeps the countdown for another code under the error of a wrong code', () => {
+    const { t, container } = show('code wrong', locale)
+    const countdown = t('auth.resendIn', { time: '0:42' })
+    expect(screen.getByRole('alert')).toHaveTextContent(t('auth.errors.invalidCode'))
+    expect(screen.getByText(countdown)).toHaveClass('k-cap')
+    expect(container).not.toHaveTextContent(t('auth.codeHint'))
+  })
+
   it('shows the resend countdown, then the resend action', () => {
     const { t, container, unmount } = show('code', locale)
     expect(container).toHaveTextContent(t('auth.resendIn', { time: '0:42' }))

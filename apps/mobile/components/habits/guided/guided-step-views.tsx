@@ -16,8 +16,7 @@ import { useTimeFormat } from '@/hooks/use-time-format'
 import { DateField } from '@/components/ui/date-field'
 import { InlineLoadError } from '@/components/ui/inline-load-error'
 import { Input } from '@/components/ui/input'
-import { OrbitMascot } from '@/components/ui/orbit-mascot'
-import { PillButton } from '@/components/ui/pill-button'
+import { OrbitMascot, OrbitMascotIcon } from '@/components/ui/orbit-mascot'
 import { Answers } from '@/components/kit/answers'
 import { HourRuler } from '@/components/kit/hour-ruler'
 import { createTokensV2 } from '@/lib/theme'
@@ -26,7 +25,7 @@ import { HabitTypeField } from '../habit-form-fields/habit-type-field'
 import { HOUR_FALLBACK } from './habit-sentence-frame'
 import { PhraseField } from './phrase-field'
 import type { useGuidedHabitFlow } from './use-guided-habit-flow'
-import { Bell, Calendar, Settings2, Smile } from '@/components/ui/icons'
+import { Bell, Calendar, Settings2 } from '@/components/ui/icons'
 
 export type GuidedFlow = ReturnType<typeof useGuidedHabitFlow>
 
@@ -106,7 +105,7 @@ export function usePhraseView({ flow, formHelpers }: Readonly<ViewInput>): FlowS
         options={ONBOARDING_STARTERS.map((key) => ({ value: key, label: t(`onboarding.flow.what.starterLabels.${key}`) }))} />
     </>,
     primary: { label: t('habits.flow.continue'), onPress: submit },
-    secondary: { label: flow.reading ? t('habits.form.emojiSuggesting') : t('habits.form.emojiSuggest'), icon: Smile, onPress: () => { flow.open('emoji'); void flow.suggestEmoji() } },
+    secondary: { label: flow.reading ? t('habits.form.emojiSuggesting') : t('habits.form.emojiSuggest'), icon: OrbitMascotIcon, onPress: () => { flow.open('emoji'); void flow.suggestEmoji() } },
   }
 }
 
@@ -265,7 +264,6 @@ export function useSummaryView({ flow, props }: Readonly<ViewInput & { props: Gu
   const tokens = useTokens()
   const fromConversation = props.fromConversation ? t('habits.form.fromConversation') : null
   const detailsReady = !props.detailsLoading && !props.detailsError
-  const create = flow.mode === 'create'
   return {
     question: t('habits.flow.confirm.question'),
     line: flow.offline ? t('habits.flow.orbit.offline') : fromConversation,
@@ -275,8 +273,7 @@ export function useSummaryView({ flow, props }: Readonly<ViewInput & { props: Gu
       {props.saveError ? <Text accessibilityRole="alert" style={[styles.error, { color: tokens.statusBadText }]}>{props.saveError}</Text> : null}
     </>,
     primary: { label: props.createLabel, onPress: () => props.onSubmit({ stepCount: flow.steps.length, usedAiRead: flow.usedAiRead }), loading: props.pending || Boolean(props.detailsLoading), disabled: !props.detailsLoading && Boolean(props.detailsError) },
-    secondary: detailsReady && create ? { label: t('habits.flow.more'), icon: Settings2, onPress: () => flow.open('more') } : undefined,
-    footer: detailsReady && !create ? <PillButton variant="ghost" onPress={() => flow.open('more')}>{t('habits.flow.more')}</PillButton> : undefined,
+    secondary: detailsReady ? { label: t('habits.flow.more'), icon: Settings2, onPress: () => flow.open('more') } : undefined,
   }
 }
 

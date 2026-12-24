@@ -3,7 +3,7 @@ import { AccessibilityInfo, View, Platform } from 'react-native'
 import { useRouter } from 'expo-router'
 import type { SceneSpec } from '@orbit/shared/contracts/kit'
 import { SIGN_IN_BUTTON_HEIGHT } from '@orbit/shared/theme'
-import { deriveLoginEmailErrors, getAuthCallbackErrorKey, getPendingAuthProvider, loginCodeLine, loginRefusalHint } from '@orbit/shared/utils'
+import { deriveLoginEmailErrors, getAuthCallbackErrorKey, getPendingAuthProvider, loginCodeLine, loginRefusalHint, formatLoginCountdown } from '@orbit/shared/utils'
 import { useLoginFlow } from '@/app/use-login-flow'
 import { TurnstileWidget } from '@/components/auth/turnstile-widget'
 import { Desk } from '@/components/kit/desk'
@@ -20,7 +20,7 @@ import { captureGuidedFlowCompleted } from '@/lib/posthog'
 import { useKeyboardOpen } from '@/lib/use-keyboard-open'
 import { useAuthStore } from '@/stores/auth-store'
 import { RetryWay } from '@/components/kit/ways'
-import { LoginCodeField, LoginResend, useBackToEmail } from './code-step'
+import { LoginCodeField, LoginResend, LoginWrongCodeCountdown, useBackToEmail } from './code-step'
 import { LoginLegalConsent, LoginProviderActions } from './email-step'
 import type { LoginCallback } from './login-content'
 import { LoginOfflineNotice, LoginValidationMessage } from './login-sections'
@@ -100,14 +100,16 @@ function CodeScreen({ flow, canSubmitTurnstile, turnstileWidget, top }: Readonly
   const expired = flow.codeFailure === 'expired'
   const fieldError = flow.isOnline && !locked && !expired ? flow.codeFieldError ?? flow.errorMessage ?? undefined : undefined
   const sent = flow.successMessage
+  const codeHint = flow.canResend ? t('auth.codeHint') : `${t('auth.codeHint')} ${t('auth.resendIn', { time: formatLoginCountdown(flow.resendCountdown) })}`
   useEffect(() => { if (sent) AccessibilityInfo.announceForAccessibility(sent) }, [sent])
   const line = loginCodeLine(t, { waiting, codeFailure: flow.codeFailure, lockCountdown: flow.lockCountdown, email: flow.email })
   const sentence = (
     <View style={{ gap }}>
       {line ? <View accessibilityRole="alert" accessibilityLiveRegion="polite" testID={expired ? 'login-code-expired' : undefined}><Caption>{line}</Caption></View> : null}
       <LoginCodeField label={t('auth.verificationCode')} value={flow.codeDigits.join('')} onChange={flow.onCodeChange} onBlur={flow.onCodeBlur}
-        focusRequest={flow.codeFocusRequest} error={fieldError} hint={!fieldError && !locked && !expired ? t('auth.codeHint') : undefined}
+        focusRequest={flow.codeFocusRequest} error={fieldError} hint={!fieldError && !locked && !expired ? codeHint : undefined}
         disabled={flow.isSubmitting || expired || waiting} />
+      <LoginWrongCodeCountdown error={fieldError} canResend={flow.canResend} countdown={flow.resendCountdown} t={t} />
       {turnstileWidget}
       {flow.isOnline ? null : <LoginOfflineNotice t={t} />}
       {locked ? <View accessibilityLiveRegion="polite"><CapacityNotice message={t('auth.errors.tooManyAttempts')} /></View> : null}
@@ -115,7 +117,7 @@ function CodeScreen({ flow, canSubmitTurnstile, turnstileWidget, top }: Readonly
         {waiting || expired ? null : (
           <PillButton loading={(flow.isSubmitting && !flow.isResending) || flow.awaitsCheck} hint={loginRefusalHint(t, flow.isOnline, canSubmitTurnstile)} onClick={() => void flow.verifyCode()}>{t('auth.verify')}</PillButton>
         )}
-        {waiting ? null : <LoginResend ready={flow.canResend || expired} countdown={flow.resendCountdown}
+        {waiting ? null : <LoginResend ready={flow.canResend || expired}
           disabled={!flow.isOnline || flow.isSubmitting || !canSubmitTurnstile} loading={flow.isResending} onResend={() => void flow.resendCode()} t={t} />}
       </View>
     </View>

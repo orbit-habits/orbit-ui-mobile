@@ -20,6 +20,8 @@ for (const locale of ['en', 'pt-BR'] as const) {
             await page.goto(destination === 'calendar' ? '/calendar' : '/', { waitUntil: 'commit' })
             await expect(selector).toBeVisible()
             await page.evaluate(() => document.fonts.ready)
+            // WHY: the streamed page waits in a hidden part of the document until React puts it in place of its skeleton. https://react.dev/reference/react-dom/server/renderToPipeableStream#streaming-more-content-as-it-loads
+            await expect(page.locator(headerSelector)).toHaveCount(1)
             await page.locator(headerSelector).evaluate((header) => {
               header.setAttribute('data-first-paint-header', '')
               for (const control of header.querySelectorAll('button')) control.setAttribute('data-first-paint-control', '')

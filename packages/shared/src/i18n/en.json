@@ -4223,7 +4223,7 @@
       "day": "{weekday}, {date}: {done} of {total}.",
       "dayUnscheduled": "{weekday}, {date}: nothing was scheduled.",
       "returned": "You are back. We go on from here.",
-      "empty": "There is nothing to measure yet.",
+      "empty": "Log a habit and I will show how it went.",
       "streak": "{count, plural, one {# day in a row} other {# days in a row}}. {days, plural, one {# more day} other {# more days}} for the next freeze.",
       "streakOnly": "{count, plural, one {# day in a row.} other {# days in a row.}}"
     },

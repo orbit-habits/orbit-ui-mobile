@@ -32,7 +32,8 @@ for (const width of [360, 1280]) {
     await page.getByRole('button', { name: en.habits.editHabit }).click()
     const editor = page.getByRole('dialog', { name: en.habits.editHabit, exact: true })
     const { summary, more } = en.habits.flow
-    await editor.getByRole('button', { name: more, exact: true }).click()
+    const beside = width >= 1024
+    if (!beside) await editor.getByRole('button', { name: more, exact: true }).click()
     const tiles = editor.getByRole('group', { name: more, exact: true })
     for (const label of [summary.time, summary.duration, summary.reminder]) {
       const tile = tiles.getByRole('button', { name: tileName(label) })

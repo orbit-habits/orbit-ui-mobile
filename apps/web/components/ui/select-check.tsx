@@ -66,7 +66,7 @@ function RadioRowMetadata({ meta, hideMeta, tag, secondaryColor, supportingReaso
   if ((!meta || hideMeta) && !tag) return null
   const metadata = <>
     {meta && !hideMeta ? <span className="orbit-radio-row-secondary shrink-0" style={{ color: secondaryColor, fontFamily: 'var(--font-sans)', fontSize: 12, fontVariantNumeric: 'tabular-nums' }}>{meta}</span> : null}
-    {tag ? <span className="orbit-radio-row-secondary shrink-0" style={{ color: secondaryColor, fontFamily: 'var(--font-sans)', fontSize: 13, fontWeight: 500 }}>{tag}</span> : null}
+    {tag ? <span className="orbit-radio-row-secondary shrink-0" style={{ color: secondaryColor, fontFamily: 'var(--font-sans)', fontSize: 13, lineHeight: '19px', fontWeight: 400 }}>{tag}</span> : null}
   </>
   return supportingReason ? <span className="flex min-w-0 flex-wrap items-center" style={{ gap: SPACING.s12 }}>{metadata}</span> : metadata
 }

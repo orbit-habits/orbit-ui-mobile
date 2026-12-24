@@ -25,8 +25,6 @@ export interface FlowStepView {
     onPress: () => void
     icon?: React.ComponentType<{ size?: number; strokeWidth?: number; color?: string }>
   }
-  /** A quiet control after the ways, such as a link. */
-  footer?: React.ReactNode
   /** Back inside the step. When present, the host calls it instead of its own back. */
   onBack?: () => void
 }

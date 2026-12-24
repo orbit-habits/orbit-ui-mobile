@@ -55,7 +55,7 @@ function MoveTargetRow({
     <RadioRow
       label={option.label}
       textMode={option.id === null ? undefined : 'personal'}
-      selected={!option.disabled && selected}
+      selected={saysCurrent || (!option.disabled && selected)}
       {...availability}
       depth={option.depth}
       meta={option.childCount > 0 ? String(option.childCount) : undefined}

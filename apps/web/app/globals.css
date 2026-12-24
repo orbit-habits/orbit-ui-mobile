@@ -1954,13 +1954,6 @@ button.chip:not(:disabled):active { background: var(--bg-hover); }
   flex-direction: column;
 }
 
-@media (max-width: 1023px) {
-  [data-shell-column],
-  [data-shell-page] {
-    max-width: calc(740px + var(--shell-safe-left, 0px) + var(--shell-safe-right, 0px));
-  }
-}
-
 [data-tab-bar-surface]::after {
   content: "";
   position: absolute;

@@ -29,6 +29,7 @@ import { Input } from '@/components/ui/input'
 import { Answers } from '@/components/kit/answers'
 import { OptionGrid } from '@/components/kit/option-grid'
 import { Ban, Bell, Clock, FileText, Flag, Hourglass, ListChecks, ListTree, Repeat, Smile, Subtask, Tag, Target, type Icon } from '@/components/ui/icons'
+import { OrbitMascotIcon } from '@/components/ui/orbit-mascot'
 import { Caption } from '@/components/kit/words'
 import { NumberStepper } from '@/components/kit/number-stepper'
 import { HabitEmojiSelector } from '../habit-form-fields/habit-emoji-selector'
@@ -232,7 +233,7 @@ function useEmojiView({ flow, formHelpers }: Readonly<DetailInput>): FlowStepVie
     line: null,
     free: <HabitEmojiSelector styles={formStyles} selectedEmoji={form.watch('emoji') ?? ''} onSelect={flow.chooseEmoji} proposed={flow.proposals.emoji} />,
     primary: useContinue(flow),
-    secondary: typed.trim().length > 0 && !flow.offline ? { label: flow.reading ? t('habits.form.emojiSuggesting') : t('habits.form.emojiSuggest'), icon: Smile, onPress: () => void flow.suggestEmoji() } : undefined,
+    secondary: typed.trim().length > 0 && !flow.offline ? { label: flow.reading ? t('habits.form.emojiSuggesting') : t('habits.form.emojiSuggest'), icon: OrbitMascotIcon, onPress: () => void flow.suggestEmoji() } : undefined,
   }
 }
 

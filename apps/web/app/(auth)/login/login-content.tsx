@@ -1,6 +1,6 @@
 'use client'
 
-import { getPendingAuthProvider, getAuthCallbackErrorKey, deriveLoginEmailErrors, loginCodeLine, loginRefusalHint } from '@orbit/shared/utils'
+import { getPendingAuthProvider, getAuthCallbackErrorKey, deriveLoginEmailErrors, loginCodeLine, loginRefusalHint, formatLoginCountdown } from '@orbit/shared/utils'
 import type { AuthCallbackState } from '@orbit/shared/utils/auth-callback-failure'
 import { useLayoutEffect, useState, type ReactNode } from 'react'
 import { LazyMotion, domMin } from 'motion/react'
@@ -19,7 +19,7 @@ import { OnboardingBrand } from '@/components/onboarding/onboarding-moments'
 import { useRouter } from 'next/navigation'
 import { useViewportMatch } from '@/hooks/use-viewport-match'
 import { captureGuidedFlowCompleted } from '@/lib/posthog'
-import { LoginCodeField, LoginResend } from './code-step'
+import { LoginCodeField, LoginResend, LoginWrongCodeCountdown } from './code-step'
 import { LoginLegalConsent, LoginProviderActions } from './email-step'
 import { LoginOfflineNotice, LoginValidationMessage } from './login-sections'
 import { useLoginFlow } from './use-login-flow'
@@ -118,17 +118,19 @@ export function CodeScreen({ flow, canSubmitTurnstile, turnstileWidget, onClose 
   const code = flow.codeDigits.join('')
   const hint = loginRefusalHint(t, flow.isOnline, canSubmitTurnstile)
   const codeLine = loginCodeLine(t, { waiting, codeFailure: flow.codeFailure, lockCountdown: flow.lockCountdown, email: flow.email })
+  const codeHint = flow.canResend ? t('auth.codeHint') : `${t('auth.codeHint')} ${t('auth.resendIn', { time: formatLoginCountdown(flow.resendCountdown) })}`
   const ways = waiting || expired ? null : <PillButton formId="login-code-form" loading={(flow.isSubmitting && !flow.isResending) || flow.awaitsCheck} hint={hint}>{t('auth.verify')}</PillButton>
   return (
     <MomentScreen top={<FlowTop position={1} total={1} progressLabel={t('habits.flow.progress', { position: 2, total: 2 })} backLabel={t('auth.changeEmail')} closeLabel={t('common.close')}
       onBack={flow.isSubmitting ? undefined : flow.backToEmail} onClose={onClose} />} max={34} title={t('auth.verificationCode')}
       line={expired ? <span role="alert">{codeLine}</span> : codeLine}
       scene={fieldError ? { act: 'search', options: { target: 'sky', size: 1.4 } } : { act: 'mail', options: { target: 'sky', way: 'in', size: 1.35 } }}
-      ways={<>{ways}{waiting ? null : <LoginResend ready={flow.canResend || expired} countdown={flow.resendCountdown} disabled={!flow.isOnline || flow.isSubmitting || !canSubmitTurnstile} loading={flow.isResending} onResend={() => void flow.resendCode()} t={t} />}</>}>
+      ways={<>{ways}{waiting ? null : <LoginResend ready={flow.canResend || expired} disabled={!flow.isOnline || flow.isSubmitting || !canSubmitTurnstile} loading={flow.isResending} onResend={() => void flow.resendCode()} t={t} />}</>}>
       <form id="login-code-form" className="flex flex-col gap-3" onSubmit={(event) => { event.preventDefault(); void flow.verifyCode() }}>
         <LoginCodeField label={t('auth.verificationCode')} value={code} onChange={flow.onCodeChange} onBlur={flow.onCodeBlur}
-          focusRequest={flow.codeFocusRequest} error={fieldError} hint={!fieldError && !locked && !expired ? t('auth.codeHint') : undefined}
+          focusRequest={flow.codeFocusRequest} error={fieldError} hint={!fieldError && !locked && !expired ? codeHint : undefined}
           disabled={flow.isSubmitting || expired || waiting} expired={expired} />
+        <LoginWrongCodeCountdown error={fieldError} canResend={flow.canResend} countdown={flow.resendCountdown} t={t} />
         {turnstileWidget}
         {flow.isOnline ? null : <LoginOfflineNotice t={t} />}
       </form>

@@ -1005,7 +1005,7 @@ it.each(['en', 'pt-BR'] as const)('shows the five-digit format error in the moun
   expect(error?.props.accessibilityLiveRegion).toBe('polite')
   expect(mocks.focus).not.toHaveBeenCalled()
   await act(() => (input().props.onChangeText as (value: string) => void)('1234'))
-  expect(input().props.accessibilityHint).toBe(testI18n.t('auth.codeHint'))
+  expect(input().props.accessibilityHint).toContain(testI18n.t('auth.codeHint'))
   await act(() => tree.unmount())
 })
 

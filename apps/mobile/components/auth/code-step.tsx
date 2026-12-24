@@ -1,12 +1,12 @@
 import { useEffect, useMemo } from 'react'
 import { Animated, BackHandler } from 'react-native'
-import { formatLoginCountdown } from '@orbit/shared/utils'
 import { motionDurations } from '@orbit/shared/theme'
+import { formatLoginCountdown } from '@orbit/shared/utils'
 import { easings } from '@/lib/theme'
 import { toAnimatedEasing, usePrefersReducedMotion } from '@/lib/motion'
-import { Caption } from '@/components/kit/words'
 import { PillButton } from '@/components/ui/pill-button'
 import { OtpInput } from '@/components/ui/otp-input'
+import { Caption } from '@/components/kit/words'
 
 const SHAKE_OFFSETS = [-4, 4, -4, 4, 0] as const
 
@@ -33,12 +33,18 @@ export function LoginCodeField({ label, value, error, hint, disabled, focusReque
   )
 }
 
-/** The resend control: a countdown while the window is closed, then one quiet action. */
-export function LoginResend({ ready, countdown, disabled, loading, onResend, t }: Readonly<{
-  ready: boolean; countdown: number; disabled: boolean; loading: boolean; onResend: () => void
+/** After a wrong code the error replaces the hint, so the wait for another code stays visible under it. */
+export function LoginWrongCodeCountdown({ error, canResend, countdown, t }: Readonly<{ error: string | undefined; canResend: boolean; countdown: number; t: (key: string, params?: Record<string, unknown>) => string }>) {
+  if (!error || canResend) return null
+  return <Caption>{t('auth.resendIn', { time: formatLoginCountdown(countdown) })}</Caption>
+}
+
+/** The resend control: one quiet action once the window is open. While it is closed, the countdown sits in the hint of the field. */
+export function LoginResend({ ready, disabled, loading, onResend, t }: Readonly<{
+  ready: boolean; disabled: boolean; loading: boolean; onResend: () => void
   t: (key: string, params?: Record<string, unknown>) => string
 }>) {
-  if (!ready) return <Caption>{t('auth.resendIn', { time: formatLoginCountdown(countdown) })}</Caption>
+  if (!ready) return null
   return <PillButton variant="ghost" onClick={onResend} disabled={disabled} loading={loading}>{t('auth.resendCode')}</PillButton>
 }
 

@@ -129,8 +129,8 @@ describe('resolveProgressOrbitLine', () => {
 
   it('states that there is nothing to measure for a window with no habit', () => {
     const line = resolveProgressOrbitLine('empty', null, null, 'en')!
-    expect(render('en', line)).toBe('There is nothing to measure yet.')
-    expect(render('pt-BR', line)).toBe('Ainda não tem nada para medir.')
+    expect(render('en', line)).toBe('Log a habit and I will show how it went.')
+    expect(render('pt-BR', line)).toBe('Registre um hábito e eu mostro como foi.')
   })
 
   it.each(['locked', 'loading', 'error'] as const)('is absent while the window is %s', (status) => {

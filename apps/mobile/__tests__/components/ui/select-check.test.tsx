@@ -505,7 +505,7 @@ describe('RadioRow secondary text contrast', () => {
     const rowStyle = (disabled ? StyleSheet.flatten(row.props.style as StyleProp<ViewStyle>) : controlStyle(row)) as { backgroundColor: string; opacity: number }
     expect(descriptionStyle.fontSize).toBe(14)
     expect(rowStyle.backgroundColor).toBe(selected ? tokens.selectionBg : 'transparent')
-    expect(rowStyle.opacity).toBe(disabled ? 0.5 : 1)
+    expect(rowStyle.opacity).toBe(disabled && !selected ? 0.5 : 1)
     expect(accessibilityState.checked).toBe(selected)
     expect(row.props.accessibilityLabel).toBe(disabled ? 'Subject, Details, 3, Current, Sending' : 'Subject, Details, 3, Current')
     if (disabled) {

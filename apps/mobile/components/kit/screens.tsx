@@ -9,7 +9,7 @@ import { useKeyboardOpen } from '@/lib/use-keyboard-open'
 import { useRootScrollToTop } from '@/components/shell/root-scroll-context'
 import { useShellScrollerClearance } from '@/components/shell/shell-scroller-clearance'
 import { titleStyle } from '@/lib/theme'
-import { BigTitle } from './big-title'
+import { BigTitle, PageName } from './big-title'
 import { Paper, usePaperTokens } from './paper'
 import { WordInViewContext } from './sentence'
 import { SceneSlot, SceneStage, useSceneAnchor, useSceneMoved } from './scene-slot'
@@ -89,6 +89,12 @@ export function MomentScreen({ figure, figureHidden, title, line, children, ways
   )
 }
 
+function useSpaceBelow(bare: boolean) {
+  const { bottom } = useSafeAreaInsets()
+  const clearance = useShellScrollerClearance()
+  return bare && clearance === 0 ? bottom : 0
+}
+
 /**
  * The sentence and its desk. A long sentence scrolls: its last words stay in view, or the word that a person changes now.
  * Only the desk shrinks. Yoga gave the natural height to two scrollers that shrink together, so the sentence has a fixed limit.
@@ -103,6 +109,7 @@ export function SentenceScreen({ title, sentence, desk, top, scene, talk, bar }:
   const [heading, setHeading] = useState(0)
   const keepTitle = useRef(false)
   const typing = useKeyboardOpen()
+  const below = useSpaceBelow(!desk && !typing)
   useLayoutEffect(() => { keepTitle.current = typing && Boolean(title) }, [typing, title])
   const room = sky === null || sky >= (typing ? ORBIT_ROOM_TYPING : ORBIT_ROOM)
   const reveal = useCallback(() => {
@@ -123,14 +130,14 @@ export function SentenceScreen({ title, sentence, desk, top, scene, talk, bar }:
           {title ? <View onLayout={(event) => setHeading(event.nativeEvent.layout.height)}><BigTitle>{title}</BigTitle></View> : null}
           <WordInViewContext.Provider value={showWord}>{sentence}</WordInViewContext.Provider>
         </ScrollView>
-        <View style={[styles.desk, typing && small ? styles.deskTyping : null]}>{desk}</View>
+        <View style={[styles.desk, typing && small ? styles.deskTyping : null, { paddingBottom: below }]}>{desk}</View>
       </View>
     </Screen>
   )
 }
 
 /** A page that scrolls. `side` comes after the page, because a phone has one column. */
-export function PageScreen({ title, head, children, side, dock, top, scene, talk, fill, rootId, paper, scrollKey }: Readonly<PageScreenProps & { rootId?: string; paper?: PaperTone }>) {
+export function PageScreen({ name, title, head, children, side, dock, top, scene, talk, fill, rootId, paper, scrollKey }: Readonly<PageScreenProps & { rootId?: string; paper?: PaperTone }>) {
   const scroller = useRef<ScrollView>(null)
   useRootScrollToTop(rootId ?? '', useCallback(() => { if (rootId) scroller.current?.scrollTo({ y: 0, animated: false }) }, [rootId]))
   const { left, right } = useScreen()
@@ -140,6 +147,7 @@ export function PageScreen({ title, head, children, side, dock, top, scene, talk
   const end = clearance === 0 ? bottom + SIZES.scroll.bottom : clearance
   return (
     <Screen paper={paper} top={top} scene={scene} talk={talk} keyboard={fill}>
+      <PageName>{name}</PageName>
       {title || head ? <View style={{ paddingLeft: left, paddingRight: right, gap: SIZES.ask.gap }}>{title ? <BigTitle>{title}</BigTitle> : null}{head}</View> : null}
       {fill ? <View style={styles.page}>{children}</View> : <KeyboardAwareScrollView key={scrollKey} ref={scroller} onScroll={moved} scrollEventThrottle={16} style={styles.page} contentContainerStyle={{ paddingLeft: left, paddingRight: right, paddingTop: SIZES.scroll.top, paddingBottom: dock ? SIZES.scroll.bottom : end }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
         {children}

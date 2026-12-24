@@ -123,8 +123,8 @@ function QuietWord({ children, label, offer = false, end, disabled = false, onPr
             accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ expanded: false, disabled }} disabled={disabled}
             hitSlop={{ top: tall, bottom: tall, left: index === 0 ? SIZES.sentence.reach : 0, right: last ? SIZES.sentence.reach : space }} onPressIn={press.onPressIn} onPressOut={press.onPressOut} onPress={onPress}>
             <Animated.View style={held}>
-              <Text maxFontSizeMultiplier={KIT_FONT_SCALE} style={[type, { color: offer ? tokens.fg3 : tokens.primarySoft }]}>{word}</Text>
-              <View style={[styles.line, { top: `${UNDERLINE * 100}%`, right: last ? 0 : -space, backgroundColor: line, opacity: offer || moment ? 1 : 0.38 }]} />
+              <Text maxFontSizeMultiplier={KIT_FONT_SCALE} style={[type, { color: disabled ? tokens.fg1 : offer ? tokens.fg3 : tokens.primarySoft }]}>{word}</Text>
+              {disabled ? null : <View style={[styles.line, { top: `${UNDERLINE * 100}%`, right: last ? 0 : -space, backgroundColor: line, opacity: offer || moment ? 1 : 0.38 }]} />}
             </Animated.View>
           </InsetFocusPressable>
           {last && end ? <Text maxFontSizeMultiplier={KIT_FONT_SCALE} accessible={false} importantForAccessibility="no" style={[type, { color: tokens.fg1 }]}>{end}</Text> : null}
