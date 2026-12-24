@@ -3178,11 +3178,11 @@
         "caption": "Uma página de cada vez, e você pode sair quando quiser."
       },
       "completions": {
-        "label": "Hábitos registrados",
+        "label": "{count, plural, =0 {Hábitos registrados} one {Hábito registrado} other {Hábitos registrados}}",
         "caption": "Cada registro foi seu, num dia em que você decidiu marcar presença."
       },
       "activeDays": {
-        "label": "Dias ativos",
+        "label": "{count, plural, =0 {Dias ativos} one {Dia ativo} other {Dias ativos}}",
         "caption": "{rate} de conclusão no período."
       },
       "consistency": {
@@ -4906,7 +4906,7 @@
     "wrapped": {
       "goals": "{count, plural, =0 {nenhuma meta|concluída} one {# meta|concluída} other {# metas|concluídas}}",
       "strongest": "{day} é o seu|dia mais forte",
-      "streakTitle": "dias na|melhor sequência",
+      "streakTitle": "{count, plural, =0 {dias na} one {dia na} other {dias na}}|melhor sequência",
       "taking": "Leve seu {period}|com você",
       "none": "Nada nesse|período"
     },

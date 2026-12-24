@@ -3178,11 +3178,11 @@
         "caption": "One page at a time, and you can leave whenever you like."
       },
       "completions": {
-        "label": "Habits logged",
+        "label": "{count, plural, one {Habit logged} other {Habits logged}}",
         "caption": "Each one was yours, on a day you chose to show up."
       },
       "activeDays": {
-        "label": "Days active",
+        "label": "{count, plural, one {Active day} other {Active days}}",
         "caption": "{rate} completion across the period."
       },
       "consistency": {
@@ -4906,7 +4906,7 @@
     "wrapped": {
       "goals": "{count, plural, =0 {no goals|completed} one {# goal|completed} other {# goals|completed}}",
       "strongest": "{day} is your|strongest day",
-      "streakTitle": "days in the|best streak",
+      "streakTitle": "{count, plural, one {day in the} other {days in the}}|best streak",
       "taking": "Take your {period}|with you",
       "none": "Nothing in|this period"
     },

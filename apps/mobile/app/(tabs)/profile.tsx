@@ -28,11 +28,12 @@ export default function ProfileScreen() {
   // WHY: A failed read starts again when a row mounts its own observer, which sets the query back to pending. The skeleton shows only before the first end of a read, so the rows stay mounted. https://tanstack.com/query/v5/docs/framework/react/guides/query-retries
   const [read, setRead] = useState(false)
   if (!isLoading && !read) setRead(true)
-  if (isLoading && !read) return <PageSkeleton shape="settings" label={t('profile.loading')} />
+  const top = <TopBar title={t('nav.profile')} tools={<View style={styles.tools}><ThemeToggle /><NotificationBell /></View>} />
+  if (isLoading && !read) return <PageSkeleton shape="settings" label={t('profile.loading')} top={top} />
   const plan = profile?.hasProAccess ? `${t('common.appName')} Pro` : t('profile.allowance.free')
   return (
     <PageScreen
-      top={<TopBar title={t('nav.profile')} tools={<View style={styles.tools}><ThemeToggle /><NotificationBell /></View>} />}
+      top={top}
       title={`${profile?.name ?? t('nav.profile')}|${plan}`}
       scene={{ act: 'perch', options: { target: 'lane', x: 1, size: 0.46, looks: [['lane', 0.5, 0.5], ['cell', 0.3, 0.5, 0], ['cell', 0.3, 0.5, 2]] } }}
       talk

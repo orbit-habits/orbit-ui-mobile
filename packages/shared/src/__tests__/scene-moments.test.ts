@@ -83,6 +83,15 @@ describe.each(locales)('a page of Wrapped in $locale', ({ locale, messages }) =>
   it('says nothing more on a period with no closed goal', () => {
     expect(page(slides[6]!, 6).line).toBeUndefined()
     expect(page(slides[7]!, 7).line).toBeDefined()
+    expect(page(slides[6]!, 6).scene.act).not.toBe(page(slides[7]!, 7).scene.act)
+  })
+
+  it('writes one day and one habit in the singular', () => {
+    const of = (slide: object) => page(slide as WrappedSlide, 1).title.replaceAll(/[|\s]+/g, ' ')
+    const [habit, day, streak] = locale === 'en' ? ['Habit logged', 'Active day', 'day in the best streak'] : ['Hábito registrado', 'Dia ativo', 'dia na melhor sequência']
+    expect(of({ id: 'completions', totalCompletions: 1 })).toBe(habit)
+    expect(of({ id: 'activeDays', activeDays: 1, completionRate: 10 })).toBe(day)
+    expect(of({ id: 'streak', bestStreak: 1, currentStreak: 1 })).toBe(streak)
   })
 })
 

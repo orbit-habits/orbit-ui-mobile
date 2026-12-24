@@ -23,9 +23,10 @@ async function expectCompleteTabIndicator(page: Page, control: Locator, surface:
 
 async function expectCompleteFocusedIndicator(page: Page, control: Locator, surface: string) {
   await expect(control, surface).toBeFocused()
-  const ring = await inspectFocusedRing(page)
-  expect(ring?.focusVisible, surface).toBe(true)
-  expect(ring?.indicators, surface).toHaveLength(1)
+  await expect.poll(async () => {
+    const ring = await inspectFocusedRing(page)
+    return { visible: ring?.focusVisible, rings: ring?.indicators.length }
+  }, { message: surface }).toEqual({ visible: true, rings: 1 })
   expect(await readOutlineVisibility(control), surface).toMatchObject({ visible: true, clippedBy: [] })
 }
 
