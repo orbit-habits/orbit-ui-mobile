@@ -1,14 +1,13 @@
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import type { Achievement } from '../types/gamification'
 import type { Goal } from '../types/goal'
+import en from '../i18n/en.json'
 import {
-  achievementGlyphKey,
+  ACHIEVEMENT_ART,
+  achievementArt,
   buildGoalMovePositions,
   deriveStreakRepairState,
   filterProgressGoals,
-  getGoalDeadlinePresentation,
   getGamificationLevelTitleKey,
   getStreakRepairErrorMessageKey,
   visibleProgressAchievements,
@@ -16,7 +15,6 @@ import {
   formatStreakDate,
   formatStreakRepairDates,
 } from '../utils/progress'
-import { repositoryRoot } from '../test-support/repository-root'
 
 function goal(id: string, status: Goal['status'], position: number): Goal {
   return {
@@ -161,52 +159,24 @@ describe('progress surface models', () => {
     ).toEqual(['start'])
   })
 
-  it('maps API achievement icon keys to the shared Tabler vocabulary', () => {
-    expect(achievementGlyphKey('goal_setter')).toBe('target')
-    expect(achievementGlyphKey('week_warrior')).toBe('flame')
-    expect(achievementGlyphKey('first_orbit')).toBe('satellite')
-    expect(achievementGlyphKey('unknown_future_key')).toBe('star')
+  it('gives each achievement its own icon, as the drawing has it', () => {
+    expect(achievementArt('first_orbit')).toEqual({ glyph: 'rocket', ink: 'blue' })
+    expect(achievementArt('week_warrior')).toEqual({ glyph: 'calendarWeek', ink: 'yellow' })
+    expect(achievementArt('early_bird').glyph).toBe('sunrise')
+    expect(achievementArt('night_owl').glyph).toBe('moon')
+    const glyphs = Object.values(ACHIEVEMENT_ART).map(({ glyph }) => glyph)
+    expect(new Set(glyphs).size).toBe(glyphs.length)
   })
 
-  it('distinguishes night owl from early bird with glyphs available on both platforms', () => {
-    const nightGlyph = achievementGlyphKey('night_owl')
-    const morningGlyph = achievementGlyphKey('early_bird')
-    expect(nightGlyph).not.toBe(morningGlyph)
-    expect(nightGlyph).toBe('moon')
-    expect(morningGlyph).toBe('sun')
-    expect(achievementGlyphKey('perfect_day')).toBe('sun')
-
-    for (const platform of ['web', 'mobile']) {
-      const icons = readFileSync(join(repositoryRoot, `apps/${platform}/components/ui/icons.ts`), 'utf8')
-      const mark = readFileSync(join(repositoryRoot, `apps/${platform}/components/gamification/achievement-mark.tsx`), 'utf8')
-      for (const glyph of [nightGlyph, morningGlyph]) {
-        const symbol = glyph[0]!.toUpperCase() + glyph.slice(1)
-        expect(icons).toMatch(new RegExp(`\\bIcon${symbol} as ${symbol}\\b`))
-        expect(mark).toMatch(new RegExp(`\\b${glyph}:\\s*${symbol}\\b`))
-        expect(mark).toMatch(new RegExp(`import \\{[^}]*\\b${symbol}\\b[^}]*\\} from '@/components/ui/icons'`))
-      }
-    }
+  it('knows every achievement that the page can show', () => {
+    const hidden = ['first_cheer', 'first_friend', 'squad_goals', 'cheerleader', 'show_off', 'year_in_review', 'team_player', 'mission_accomplished', 'battle_buddy']
+    const named = Object.keys(en.gamification.achievements).filter((id) => !hidden.includes(id))
+    expect(new Set(Object.keys(ACHIEVEMENT_ART))).toEqual(new Set(named))
   })
 
-  it('keeps deadline urgency live without reporting it for inactive goals', () => {
-    const now = new Date('2026-08-28T15:00:00-03:00')
-    expect(getGoalDeadlinePresentation('2026-08-27', 'Active', now)).toEqual({
-      days: 1,
-      state: 'overdue',
-    })
-    expect(getGoalDeadlinePresentation('2026-08-28', 'Active', now)).toEqual({
-      days: 0,
-      state: 'dueToday',
-    })
-    expect(getGoalDeadlinePresentation('2026-09-02', 'Active', now)).toEqual({
-      days: 5,
-      state: 'soon',
-    })
-    expect(getGoalDeadlinePresentation('2026-09-08', 'Active', now)).toEqual({
-      days: 11,
-      state: 'later',
-    })
-    expect(getGoalDeadlinePresentation('2026-08-27', 'Completed', now)).toBeNull()
+  it('shows a star for an achievement of a newer API', () => {
+    expect(achievementArt('unknown_future_key').glyph).toBe('star')
+    expect(achievementArt('constructor').glyph).toBe('star')
   })
 
   it('keeps the level 10 title while numeric levels continue', () => {

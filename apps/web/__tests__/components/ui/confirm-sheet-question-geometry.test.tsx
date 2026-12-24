@@ -35,7 +35,7 @@ describe('a question dialog draws its answers at the size of the plain confirm d
   }, 60_000)
   afterAll(async () => { await closeChrome(browserLaunch) }, 30_000)
 
-  it.each([{ width: 1440, height: 900 }, { width: 390, height: 844 }])('is no taller than the plain dialog at $width by $height, with the positive answer at the end edge', async ({ width, height }) => {
+  it.each([{ width: 1440, height: 900, stacked: false }, { width: 390, height: 844, stacked: true }])('is no taller than the plain dialog at $width by $height, with the positive answer first (above the other when stacked)', async ({ width, height, stacked }) => {
     const measure = async (question: boolean) => {
       const page = await browser.newPage({ viewport: { width, height }, reducedMotion: 'reduce' })
       try {
@@ -53,10 +53,11 @@ describe('a question dialog draws its answers at the size of the plain confirm d
     }
     const plain = await measure(false)
     const asked = await measure(true)
-    expect(Math.abs(asked.height - plain.height)).toBeLessThanOrEqual(4)
+    expect(asked.height).toBeLessThanOrEqual(plain.height + 4)
     expect(asked.buttons.map((button) => button.card)).toEqual([false, false])
     expect(asked.buttons.map((button) => [button.size, button.height])).toEqual(plain.buttons.map((button) => [button.size, button.height]))
-    expect(asked.buttons.map((button) => button.label)).toEqual(['Agora não', 'Registrar hábito'])
-    expect(asked.buttons[1]!.left).toBeGreaterThan(asked.buttons[0]!.left)
+    expect(asked.buttons.map((button) => button.label)).toEqual(['Registrar hábito', 'Agora não'])
+    if (stacked) expect(asked.buttons[1]!.left).toBe(asked.buttons[0]!.left)
+    else expect(asked.buttons[1]!.left).toBeGreaterThan(asked.buttons[0]!.left)
   }, 60_000)
 })

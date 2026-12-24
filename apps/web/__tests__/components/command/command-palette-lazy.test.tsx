@@ -6,6 +6,7 @@ import { CommandPalette, CommandPaletteBackground } from '@/components/command/c
 import { useShellStore } from '@/stores/shell-store'
 import { useUIStore } from '@/stores/ui-store'
 import { settlesInOneTask, waitForLazyContent } from '@/__tests__/support/lazy-content'
+import { LAZY_IMPORT_DELAY_MS } from '@/__tests__/support/delay-lazy-modules.mjs'
 
 const loaded = vi.hoisted(() => {
   let releaseMenu = () => {}
@@ -72,7 +73,7 @@ it('defers the real palette until its trigger, then searches, navigates and rest
 
   let trigger = screen.getByRole('button', { name: 'Search' })
   await user.click(trigger)
-  await waitFor(() => expect(loaded.menuImports).toBe(1), { timeout: 5000 })
+  await waitFor(() => expect(loaded.menuImports).toBe(1), { timeout: LAZY_IMPORT_DELAY_MS * 6 })
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   expect(useUIStore.getState().openOverlayIds).toHaveLength(1)
   await user.keyboard('{Escape}')
@@ -96,7 +97,8 @@ it('defers the real palette until its trigger, then searches, navigates and rest
   expect(document.querySelector('[data-command-palette-background]')).toHaveAttribute('inert')
   expect(useUIStore.getState().openOverlayIds).toHaveLength(1)
 
-  fireEvent.click(screen.getByText('Run'))
+  fireEvent.change(screen.getByRole('combobox'), { target: { value: 'Run' } })
+  fireEvent.click(await screen.findByText('Run'))
   expect(push).toHaveBeenCalledWith('/habits/running')
   await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
   expect(trigger).toHaveFocus()
@@ -110,5 +112,4 @@ it('defers the real palette until its trigger, then searches, navigates and rest
   expect(screen.getByText('command.createHabit')).toBeInTheDocument()
   await user.keyboard('{Escape}')
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-  expect(trigger).toHaveFocus()
-})
+  expect(trigger).toHaveFocus()}, 30_000)

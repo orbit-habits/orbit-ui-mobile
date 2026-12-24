@@ -10,8 +10,6 @@ export function MonthGrid({
   children,
   gap = 8,
   label,
-  loadingLabel,
-  minimumDayGridHeight,
   selectionIndex,
 }: Readonly<MonthGridProps & { selectionIndex?: number }>) {
   const selectionId = useId()
@@ -22,14 +20,14 @@ export function MonthGrid({
   return (
     <MovingDaySelection.Provider value={selectionIndex === undefined || reduced ? null : selectionId}><fieldset className="min-w-0" aria-label={label} data-columns={columns} style={{ display: 'grid', gap: 8 }}>
       {columns > 0 ? (
-        <div className="grid justify-items-center" style={{ ...gridStyle, gap, opacity: loadingLabel ? 0 : undefined }} aria-hidden={loadingLabel ? true : undefined} data-testid="month-grid-header">
+        <div className="grid justify-items-center" style={{ ...gridStyle, gap }} data-testid="month-grid-header">
           {weekdayLabels.map((weekday, index) => (
             <span
               key={`${weekday}-${index}`}
               className="text-center"
               style={{
                 color: 'var(--fg-3)',
-                fontFamily: 'var(--font-mono)',
+                fontFamily: 'var(--font-sans)',
                 fontSize: 12,
                 fontVariantNumeric: 'tabular-nums',
                 fontWeight: 500,
@@ -42,14 +40,9 @@ export function MonthGrid({
       ) : null}
       <div
         className="grid justify-items-center"
-        style={{ ...gridStyle, alignContent: 'start', gap, minHeight: minimumDayGridHeight }}
+        style={{ ...gridStyle, alignContent: 'start', gap }}
         data-testid="month-grid-days"
         data-interaction-fill-grid=""
-        role={loadingLabel ? "progressbar" : undefined}
-        aria-label={loadingLabel}
-        aria-busy={loadingLabel ? true : undefined}
-        data-cols={loadingLabel ? columns : undefined}
-        data-rows={loadingLabel ? Math.ceil(Children.count(children) / columns) : undefined}
       >
         {Children.map(children, (child, index) => <DayColumnPosition.Provider value={columns > 1 ? (index % columns) / (columns - 1) : 0.5}>{child}</DayColumnPosition.Provider>)}
       </div>

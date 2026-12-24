@@ -2,7 +2,6 @@ import { act } from 'react-test-renderer'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMockGamificationProfile, createMockHabitScheduleChild, createMockProfile } from '@orbit/shared/__tests__/factories'
 import { API } from '@orbit/shared/api'
-import { enableTestFlags } from '@orbit/shared/test-support/flag-state'
 import { gamificationKeys, goalKeys, habitKeys, profileKeys, tagKeys } from '@orbit/shared/query'
 import type { GamificationProfile } from '@orbit/shared/types/gamification'
 import type { Profile } from '@orbit/shared/types/profile'
@@ -14,6 +13,7 @@ import { useLogHabit, useSkipHabit } from '@/hooks/use-habits'
 import { applyPostHogGate, posthog } from '@/lib/posthog'
 import { getAll } from '@/lib/offline-queue'
 import { useAppToastStore } from '@/stores/app-toast-store'
+import { useSavedOffStore } from '@/stores/saved-off-store'
 import { useUIStore } from '@/stores/ui-store'
 
 vi.hoisted(() => { process.env.EXPO_PUBLIC_POSTHOG_KEY = 'phc_test' })
@@ -21,7 +21,10 @@ await applyPostHogGate(true)
 
 const harness = installHabitHookHarness()
 
-beforeEach(() => { vi.mocked(posthog!.capture).mockClear() })
+beforeEach(() => {
+  vi.mocked(posthog!.capture).mockClear()
+  useSavedOffStore.setState(useSavedOffStore.getInitialState(), true)
+})
 
 const listOf = (key: readonly unknown[] = habitKeys.list({})) => harness.queryClient.getQueryData<HabitScheduleItem[]>(key) ?? []
 const profileData = () => harness.queryClient.getQueryData<Profile>(profileKeys.detail())
@@ -156,22 +159,21 @@ describe('mobile habit hooks XP, celebration gating, dated calendar row and recu
     expect(getAll()).toEqual([expect.objectContaining({ type: 'logHabit', targetEntityId: 'habit-1' })])
     expect(useUIStore.getState().activeCelebration).toBeNull()
     expect(useUIStore.getState().allDoneCelebration).toBe(false)
-    expect(useAppToastStore.getState().currentToast?.toast.message).toBe('todayAstra.offlineLog')
+    expect(useSavedOffStore.getState().visible).toBe(true)
+    expect(useAppToastStore.getState().currentToast).toBeNull()
     expect(posthog!.capture).not.toHaveBeenCalled()
   })
 
-  it('says the offline save in the first person only while the guided flows are on', async () => {
+  it('shows the saved-offline moment once for a stretch with no connection, then the quiet first-person toast', async () => {
     seedHabitList([makeHabit({ id: 'habit-1' }), makeHabit({ id: 'habit-2' })], 2)
     setOnline(false)
     const hook = await harness.renderHook(() => useLogHabit())
 
     await act(async () => { await hook.current.mutateAsync({ habitId: 'habit-1', intent: 'log' }) })
-    expect(useAppToastStore.getState().currentToast?.toast.message).toBe('todayAstra.offlineLog')
+    expect(useSavedOffStore.getState().visible).toBe(true)
+    expect(useAppToastStore.getState().currentToast).toBeNull()
 
-    useAppToastStore.setState(useAppToastStore.getInitialState(), true)
-    enableTestFlags('orbit_guided_flows')
-    const guidedHook = await harness.renderHook(() => useLogHabit())
-    await act(async () => { await guidedHook.current.mutateAsync({ habitId: 'habit-2', intent: 'log' }) })
+    await act(async () => { await hook.current.mutateAsync({ habitId: 'habit-2', intent: 'log' }) })
     expect(useAppToastStore.getState().currentToast?.toast.message).toBe('todayAstra.guided.offlineLog')
   })
 

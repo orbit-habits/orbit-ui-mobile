@@ -1,7 +1,7 @@
 import { StyleSheet, Text } from 'react-native'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { sharedValues, withDelayCalls, withTimingCalls } from '@/test-mocks/react-native-reanimated'
-import { EntranceText, EntranceView, type EntranceMotion } from '@/components/ui/entrance'
+import { EntranceView, type EntranceMotion } from '@/components/ui/entrance'
 import { renderNavigation } from './navigation-render'
 
 const MOTION: EntranceMotion = { shiftX: 24, shiftY: 12, scaleFrom: 0.5, duration: 220, delay: 40, easing: [0.2, 0, 0, 1] }
@@ -41,13 +41,6 @@ describe('the entrance of a part on the phone', () => {
     const { tree, style } = draw(undefined)
     expect(style).toMatchObject({ opacity: 1, transform: [{ translateX: 0 }, { translateY: 0 }, { scale: 1 }] })
     expect(withTimingCalls).toHaveLength(0)
-    tree.unmount()
-  })
-
-  it('gives a text the same first frame as a view', () => {
-    const tree = renderNavigation(<EntranceText testID="words" motion={MOTION}>Undo</EntranceText>)
-    loseEveryFrame()
-    expect(StyleSheet.flatten(tree.hosts().find((node) => node.props.testID === 'words')!.props.style as object)).toMatchObject({ opacity: expect.closeTo(0.6) })
     tree.unmount()
   })
 })

@@ -69,7 +69,8 @@ async function mountPushed(page: React.ReactNode, ready: () => void, pushed: 'Ha
   await waitForLazyContent()
   await waitFor(ready)
   await act(async () => { await new Promise((resolve) => setTimeout(resolve, 300)) })
-  expect(renders.counts).toMatchObject({ ShellWide: expect.any(Number), BottomTabBar: expect.any(Number), [pushed]: expect.any(Number) })
+  expect(renders.counts).toMatchObject({ ShellWide: expect.any(Number), [pushed]: expect.any(Number) })
+  expect(renders.counts.BottomTabBar).toBeUndefined()
   renders.reset()
 }
 
@@ -85,9 +86,9 @@ describe('the first commit of the close control on a pushed screen', () => {
   })
 
   it('renders the create screen at most once and renders no shell or tab bar when the create screen closes', async () => {
-    await mountPushed(<HabitCreatePage />, () => expect(screen.getByRole('button', { name: 'common.back' })).toBeDefined(), 'CreateHabitModal')
+    await mountPushed(<HabitCreatePage />, () => expect(screen.getByRole('button', { name: 'habits.flow.close' })).toBeDefined(), 'CreateHabitModal')
 
-    act(() => { fireEvent.click(screen.getByRole('button', { name: 'common.back' })) })
+    act(() => { fireEvent.click(screen.getByRole('button', { name: 'habits.flow.close' })) })
 
     expect(shellRenders()).toEqual({})
     expect(renders.counts.CreateHabitModal ?? 0).toBeLessThanOrEqual(1)

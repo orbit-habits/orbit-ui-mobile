@@ -9,7 +9,7 @@ import { profileKeys } from '@orbit/shared/query'
 import { createMockProfile } from '@orbit/shared/__tests__/factories'
 import type { Profile } from '@orbit/shared/types/profile'
 import en from '@orbit/shared/i18n/en.json'
-import { buildAccountScopedStorageKey, ONBOARDING_PRO_PENDING_KEY } from '@orbit/shared/utils'
+import { buildAccountScopedStorageKey, ONBOARDING_PRO_PENDING_KEY, plainTitle } from '@orbit/shared/utils'
 import { asyncStorageMap, installHabitHookHarness } from '@/__tests__/support/habit-hook-harness'
 import { testI18n } from '@/__tests__/support/i18n'
 import { OnboardingActionsProvider, useLiveOnboardingActions } from '@/components/onboarding/onboarding-actions-context'
@@ -30,7 +30,7 @@ vi.mock('react-i18next', async (importOriginal) => ({
 const opened = vi.hoisted(() => [] as string[])
 vi.mock('expo-router', () => {
   const router = { navigate: () => {}, replace: (to: string) => { opened.push(to) } }
-  return { useRouter: () => router, router, useFocusEffect: (effect: () => void | (() => void)) => React.useEffect(effect, [effect]) }
+  return { useIsFocused: () => true, useRouter: () => router, router, useFocusEffect: (effect: () => void | (() => void)) => React.useEffect(effect, [effect]) }
 })
 vi.mock('expo-device', () => ({ isDevice: true }))
 vi.mock('expo', async (importOriginal) => ({ ...(await importOriginal<typeof import('expo')>()), isRunningInExpoGo: () => false }))
@@ -50,7 +50,7 @@ function Visit() {
   const actions = useLiveOnboardingActions()
   const pendingPro = useOnboardingProPending()
   useFirstUseNotifications(useProfile().profile)
-  return <OnboardingActionsProvider actions={actions} isLive><OnboardingFlow guided finalStepOnly={pendingPro === true} /></OnboardingActionsProvider>
+  return <OnboardingActionsProvider actions={actions} isLive><OnboardingFlow finalStepOnly={pendingPro === true} /></OnboardingActionsProvider>
 }
 
 const app = () => <QueryClientProvider client={harness.queryClient}><PushNotificationsProvider><StoreBillingProvider><OverlayHost><Visit /></OverlayHost></StoreBillingProvider></PushNotificationsProvider></QueryClientProvider>
@@ -58,7 +58,7 @@ const app = () => <QueryClientProvider client={harness.queryClient}><PushNotific
 const hosts = (tree: ReactTestRenderer) => tree.root.findAll((node) => typeof node.type === 'string')
 interface TextNode { children: unknown[] }
 const textOf = (node: unknown): string => (node as TextNode).children.map((child) => typeof child === 'string' ? child : textOf(child)).join('')
-const shows = (tree: ReactTestRenderer, text: string) => hosts(tree).some((node) => String(node.type) === 'Text' && textOf(node) === text)
+const shows = (tree: ReactTestRenderer, text: string) => hosts(tree).some((node) => (String(node.type) === 'Text' && textOf(node) === text) || (node.props.accessibilityRole === 'header' && node.props.accessibilityLabel === plainTitle(text)))
 
 async function press(tree: ReactTestRenderer, label: string) {
   const button = hosts(tree).find((node) => node.props.accessibilityRole === 'button' && (node.props.accessibilityLabel === label || textOf(node) === label))!
@@ -99,17 +99,17 @@ describe('the saved end of the introduction', () => {
     await act(() => tree.unmount())
   })
 
-  it('on iOS keeps the steps window through the saved end until UIKit finishes its dismissal', async () => {
+  it('on iOS shows the saved end in the same steps window, with no second window and no wait for UIKit', async () => {
     harness.setRoute(`PUT ${API.habits.update('habit-1')}`, () => new Response(null, { status: 204 }))
     Platform.OS = 'ios'
     try {
       const tree = await createFirstHabit()
       await vi.waitFor(() => expect(shows(tree, flow.guided.remind.line)).toBe(true))
+      expect(stepsWindows(tree)).toHaveLength(1)
       await press(tree, flow.remind.deny)
-      await vi.waitFor(() => expect(stepsWindows(tree)[0]?.props.visible).toBe(false))
-      expect(shows(tree, flow.done.title)).toBe(false)
-      await act(async () => { (stepsWindows(tree)[0]!.props.onDismiss as () => void)(); await Promise.resolve() })
-      expect(shows(tree, flow.done.title)).toBe(true)
+      await vi.waitFor(() => expect(shows(tree, flow.done.title)).toBe(true))
+      expect(stepsWindows(tree)).toHaveLength(1)
+      expect(stepsWindows(tree)[0]?.props.visible).toBe(true)
       await act(() => tree.unmount())
     } finally {
       Platform.OS = 'android'
@@ -190,6 +190,20 @@ describe('the saved end of the introduction', () => {
     await vi.waitFor(() => expect(sent(COMPLETE)).toBe(1))
     harness.setRoute(COMPLETE, () => new Response(null, { status: 204 }))
     await press(tree, flow.done.seeDay)
+    await expectExitWith(2)
+    await act(() => tree.unmount())
+  })
+
+  it('starts the exit once when the last button is pressed twice while the save runs', async () => {
+    harness.setRoute(COMPLETE, refused)
+    const tree = await reachLastScreen()
+    await vi.waitFor(() => expect(sent(COMPLETE)).toBe(1))
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => { release = resolve })
+    harness.setRoute(COMPLETE, async () => { await gate; return new Response(null, { status: 204 }) })
+    await press(tree, flow.done.seeDay)
+    await press(tree, flow.done.seeDay)
+    await act(async () => { release(); await Promise.resolve() })
     await expectExitWith(2)
     await act(() => tree.unmount())
   })

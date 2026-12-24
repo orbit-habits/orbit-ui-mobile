@@ -45,7 +45,7 @@ for (const width of [320, 344, 360, 411, 412]) {
 
         await page.goto('/progress')
         const tile = page.getByText(messages.progressScreen.window.bestWeekday, { exact: true }).locator('..')
-        const value = tile.locator('span[title]')
+        const value = tile.locator('dd')
         await expect(value).toHaveText(messages.dates.daysAbbreviated.monday)
         await page.evaluate(() => document.fonts.ready)
         const weekdays = Object.values(messages.dates.daysAbbreviated)
@@ -67,15 +67,14 @@ for (const width of [320, 344, 360, 411, 412]) {
         await page.evaluate(() => document.fonts.ready)
         const siblingSizes = await Promise.all([
           messages.progressScreen.window.completionRate,
-          messages.progressScreen.window.activeDays,
         ].map((label) => {
-          const sibling = page.getByText(label, { exact: true }).locator('..').locator('span[title]')
+          const sibling = page.getByText(label, { exact: true }).locator('..').locator('dd')
           return onLiveNode(sibling, () => sibling.evaluate((element) => Number.parseFloat(getComputedStyle(element).fontSize)))
         }))
 
         const geometry = await value.evaluate((element) => {
           const valueBounds = element.getBoundingClientRect()
-          const tileBounds = element.closest('[data-state]')!.getBoundingClientRect()
+          const tileBounds = element.parentElement!.getBoundingClientRect()
           const style = getComputedStyle(element)
           const unwrapped = element.cloneNode(true) as HTMLElement
           Object.assign(unwrapped.style, {
@@ -96,8 +95,8 @@ for (const width of [320, 344, 360, 411, 412]) {
             tileBounds: { left: tileBounds.left, right: tileBounds.right, top: tileBounds.top, bottom: tileBounds.bottom },
           }
         })
-        expect(siblingSizes).toEqual([geometry.fontSize, geometry.fontSize])
-        expect(geometry.fontSize).toBe(22)
+        expect(siblingSizes).toEqual([geometry.fontSize])
+        expect(geometry.fontSize).toBe(24)
         const valueHeight = geometry.valueBounds.bottom - geometry.valueBounds.top
         expect(geometry.mustWrap).toBe(false)
         expect(geometry.ellipsized).toBe(false)

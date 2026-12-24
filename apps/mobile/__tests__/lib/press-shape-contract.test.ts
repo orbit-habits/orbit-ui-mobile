@@ -7,11 +7,6 @@ import { createTokensV2 } from '@/lib/theme'
 const SOURCE_DIRECTORIES = ['app', 'components']
 const SOURCE_EXTENSIONS = new Set(['.ts', '.tsx'])
 const FILL_TOKENS = new Set(Object.keys(createTokensV2()))
-const CALENDAR_GRID = 'app/(tabs)/calendar/_components/calendar-time-grid.tsx'
-const FLAT_SURFACES = new Map([
-  [`${CALENDAR_GRID}:colHeader`, 'Square column headers preserve the calendar grid ruling.'],
-  [`${CALENDAR_GRID}:allDayCell`, 'Square all-day cells preserve the calendar grid ruling.'],
-])
 
 type ScannedSource = { path: string; contents: string }
 type ParsedSource = {
@@ -287,7 +282,6 @@ function pressedPropertyMatches(expression: ts.Expression, matches: (value: ts.E
 }
 
 function clipped(parts: StyleVariant): boolean {
-  if (parts.some((part) => FLAT_SURFACES.has(`${part.source.path}:${part.name}`))) return true
   const properties = styleProperties(parts)
   const radius = properties.get('borderRadius')
   const overflow = properties.get('overflow')
@@ -609,25 +603,6 @@ const squareStyles = StyleSheet.create({ row: {} });
 ;<Pressable style={({ pressed }) => [squareStyles.row, pressed && { backgroundColor: tokens.bgHover }]} />`
     expect(unclippedPressStyles([{ path: 'fixtures/press-shapes.tsx', contents }])).toEqual(['fixtures/press-shapes.tsx:3 inline'])
     expect(unclippedPressStyles([{ path: 'fixtures/press-shapes.tsx', contents: contents.replace('squareStyles.row', 'roundedStyles.row') }])).toEqual([])
-  })
-
-  it('does not exempt a calendar style name in another file', () => {
-    const contents = `const styles = StyleSheet.create({ colHeader: {} }); <Pressable style={({ pressed }) => [styles.colHeader, pressed && { backgroundColor: tokens.bgHover }]} />`
-    expect(unclippedPressStyles([{ path: 'fixtures/press-shapes.tsx', contents }])).toEqual(['fixtures/press-shapes.tsx:1 inline'])
-    expect(unclippedPressStyles([{ path: CALENDAR_GRID, contents }])).toEqual([])
-  })
-
-  it('keeps every flat-surface exception attached to a used style and a reason', () => {
-    const files = SOURCE_DIRECTORIES.flatMap((directory) => sourceFiles(resolve(process.cwd(), directory)))
-    for (const [key, reason] of FLAT_SURFACES) {
-      const separator = key.lastIndexOf(':')
-      const file = files.find((candidate) => candidate.path === key.slice(0, separator))
-      const name = key.slice(separator + 1)
-      expect(file, key).toBeDefined()
-      expect([...parseSource(file!).styles.values()], key).toContain(name)
-      expect(file!.contents).toContain(`styles.${name}`)
-      expect(reason.trim().length).toBeGreaterThan(0)
-    }
   })
 
   it('clips every composed press fill to its own radius', () => {

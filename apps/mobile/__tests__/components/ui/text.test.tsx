@@ -1,6 +1,7 @@
 import React from 'react'
 import { StyleSheet, type StyleProp, type TextStyle } from 'react-native'
 import { describe, expect, it, vi } from 'vitest'
+import { typeRoles } from '@orbit/shared/theme'
 import { PersonalText } from '@/components/ui/personal-text'
 import { Text } from '@/components/ui/text'
 
@@ -43,17 +44,18 @@ describe('Text lines (mobile)', () => {
 
   it.each(['label', 'prose'] as const)('gives a %s text of 2 lines or more the readable line height of 1.4', (fit) => {
     const { lay, lineHeight } = render(<Text fit={fit} role="row">A title that takes two lines</Text>)
-    expect(lineHeight()).toBeCloseTo(17 * 1.3, 5)
+    const { size, lineHeight: leading } = typeRoles.row
+    expect(lineHeight()).toBeCloseTo(size * leading, 5)
     lay([{ text: 'A title that', height: 22 }, { text: 'takes two lines', height: 22 }])
-    expect(lineHeight()).toBeCloseTo(17 * 1.4, 5)
+    expect(lineHeight()).toBeCloseTo(size * 1.4, 5)
     lay([{ text: 'A title', height: 22 }])
-    expect(lineHeight()).toBeCloseTo(17 * 1.3, 5)
+    expect(lineHeight()).toBeCloseTo(size * leading, 5)
   })
 
   it('keeps the declared line height when it is already larger than 1.4', () => {
     const { lay, lineHeight } = render(<Text fit="prose" role="body">Body text that wraps</Text>)
     lay([{ text: 'Body text', height: 25 }, { text: 'that wraps', height: 25 }])
-    expect(lineHeight()).toBeCloseTo(16 * 1.55, 5)
+    expect(lineHeight()).toBeCloseTo(typeRoles.body.size * typeRoles.body.lineHeight, 5)
   })
 
   it('leaves a person-typed text without a layout handler and a line height change', () => {

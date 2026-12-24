@@ -10,15 +10,16 @@ describe('Pager', () => {
     const onForward = vi.fn()
     const tree = renderNavigation(<Pager {...words} index={0} onForward={onForward} />)
     try {
-      const buttons = tree.hosts().filter((node) => node.props.accessibilityRole === 'button')
-      expect(buttons[0]!.props.disabled).toBe(true)
+      const back = tree.hosts().find((node) => node.props.testID === 'button-ghost-sm')!
+      const forward = tree.hosts().find((node) => node.props.testID === 'button-primary-sm')!
+      expect(back.props.accessibilityRole).toBe('button')
+      expect(forward.props.accessibilityRole).toBe('button')
+      expect(back.props.disabled).toBe(true)
       for (const label of [words.backLabel, words.forwardLabel]) {
         expect(tree.hosts().some((node) => node.type === 'Text' && node.props.children === label)).toBe(true)
       }
-      expect(buttons[0]!.props.testID).toBe('button-ghost-sm')
-      expect(buttons[1]!.props.testID).toBe('button-primary-sm')
-      press(buttons[0]!)
-      press(buttons[1]!)
+      press(back)
+      press(forward)
       expect(onForward).toHaveBeenCalledTimes(1)
       vi.advanceTimersByTime(60000)
       expect(tree.hosts().find((node) => node.props.testID === 'pager-segment-0-current')!.props.accessibilityState?.selected).toBe(true)
@@ -32,7 +33,7 @@ describe('Pager', () => {
     const tree = renderNavigation(<Pager {...words} index={3} count={6} onBack={onBack} />)
     expect(tree.hosts().some((node) => node.props.accessibilityLabel === words.label)).toBe(true)
     expect(tree.hosts().filter((node) => node.props.accessibilityState?.selected).map((node) => node.props.testID)).toEqual(['pager-segment-3-current'])
-    press(tree.hosts().find((node) => node.props.accessibilityRole === 'button')!)
+    press(tree.hosts().find((node) => node.props.testID === 'button-ghost-sm')!)
     expect(onBack).toHaveBeenCalledTimes(1)
     tree.update(<Pager count={6} index={5} label={words.label} backLabel={words.backLabel} forwardSlot={<Pressable accessibilityRole="button" accessibilityLabel="Share recap"><Text>Share recap</Text></Pressable>} />)
     expect(tree.hosts().some((node) => node.props.children === 'Continue')).toBe(false)

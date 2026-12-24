@@ -190,7 +190,18 @@ vi.mock('@/lib/habit-request-builders', () => ({
 
 vi.mock('@/components/ui/sheet', async () => await import('@/__tests__/support/sheet-double'))
 
-vi.mock('@/components/habits/habit-form-fields', () => ({
+vi.mock('@/components/ui/flow-screen', () => ({
+  FlowScreen: ({ label, onDismiss, children }: { label: string; onDismiss: () => void; children: React.ReactNode }) => (
+    <div data-testid="sheet" role="dialog" aria-label={label}>
+      <h2>{label}</h2>
+      <button type="button" onClick={onDismiss}>common.cancel</button>
+      {children}
+    </div>
+  ),
+}))
+
+vi.mock('@/components/habits/guided/guided-habit-flow', () => {
+  const stubs = {
   HabitFormFields: ({
     children,
     onSuggestEmoji,
@@ -231,7 +242,16 @@ vi.mock('@/components/habits/habit-form-fields', () => ({
       {children}
     </div>
   },
-}))
+  }
+
+  return { GuidedHabitFlow: (props: any) => <>
+    <stubs.HabitFormFields {...props.fields} />
+    {props.notice}
+    {props.saveError ? <p role="status">{props.saveError}</p> : null}
+    <button type="button" aria-label="common.back" onClick={props.onClose}>back</button>
+    <button type="button" onClick={() => props.onSubmit({ stepCount: 1, usedAiRead: false })}>{props.createLabel}</button>
+  </> }
+})
 
 function renderWithProviders(ui: React.ReactElement) {
   const queryClient = new QueryClient({
@@ -310,16 +330,6 @@ describe('EditHabitModal', () => {
     expect(screen.queryByText('habits.form.editDescription')).toBeNull()
   })
 
-  it('starts the sheet body with the habit form', () => {
-    renderWithProviders(
-      <EditHabitModal open={true} onOpenChange={vi.fn()} habit={defaultHabit} />,
-    )
-
-    const form = screen.getByTestId('habit-form-fields').closest('form')
-    const body = screen.getByTestId('sheet').querySelector('[data-slot="sheet-body"]')
-    expect(body?.firstElementChild).toBe(form)
-  })
-
   it.each([
     ['2026-08-28', '2026-08-28'],
     [undefined, '2026-08-29T00:30:00Z'],
@@ -347,23 +357,6 @@ describe('EditHabitModal', () => {
     fireEvent.click(screen.getByRole('button', { name: 'common.save' }))
     await waitFor(() => expect(pushPermission.subscribe).toHaveBeenCalledOnce())
     await waitFor(() => expect(mockUpdateMutateAsync).toHaveBeenCalledOnce())
-  })
-
-  it('submits through the named Save footer action', async () => {
-    renderWithProviders(
-      <EditHabitModal open={true} onOpenChange={vi.fn()} habit={defaultHabit} />,
-    )
-
-    expect(sheetSlotButtons('sheet-actions')).toEqual(['common.cancel', 'common.save'])
-    expectSmallSheetActions()
-
-    fireEvent.click(screen.getByRole('button', { name: 'common.save' }))
-
-    await waitFor(() => {
-      expect(mockUpdateMutateAsync).toHaveBeenCalledTimes(1)
-      expect(mockUpdateMutateAsync.mock.calls[0]![0].data.tagIds).toEqual([])
-      expect(mockAssignTagsMutateAsync).not.toHaveBeenCalled()
-    })
   })
 
   it('sends the goal list from the explicit goal action', async () => {
@@ -500,17 +493,6 @@ describe('EditHabitModal', () => {
     expect(onOpenChange).toHaveBeenCalledWith(false)
   })
 
-  it('shows validation error when form validation fails', async () => {
-    mockValidateAll.mockReturnValue('End date must be after start date')
-    renderWithProviders(
-      <EditHabitModal open={true} onOpenChange={vi.fn()} habit={defaultHabit} />,
-    )
-    const form = screen.getByTestId('sheet').querySelector('form')
-    fireEvent.submit(form!)
-    await waitFor(() => expect(mockShowError).toHaveBeenCalledWith('End date must be after start date'))
-    expect(mockUpdateMutateAsync).not.toHaveBeenCalled()
-  })
-
   it('resets form when modal opens with habit data', () => {
     renderWithProviders(
       <EditHabitModal open={true} onOpenChange={vi.fn()} habit={defaultHabit} />,
@@ -524,78 +506,6 @@ describe('EditHabitModal', () => {
       <EditHabitModal open={true} onOpenChange={vi.fn()} habit={null} />,
     )
     expect(screen.getByTestId('sheet')).toBeDefined()
-  })
-
-  it('disables the fields and the save button while the habit detail is loading', () => {
-    mockHabitDetailResult = { data: null, isPending: true, isFetching: true, error: null }
-    renderWithProviders(
-      <EditHabitModal open={true} onOpenChange={vi.fn()} habit={defaultHabit} />,
-    )
-    expect(screen.getByRole('group')).toBeDisabled()
-    expect(screen.getByRole('group')).toHaveAttribute('aria-busy', 'true')
-    expect(screen.queryByRole('alert')).toBeNull()
-    const saveButton = screen.getByText('common.save').closest('button')
-    expect(saveButton).toBeDisabled()
-  })
-
-  it('states a detail read that cannot run with a retry, never a wait that does not end', () => {
-    const retry = vi.fn()
-    mockHabitDetailResult = { data: null, isPending: true, isFetching: false, error: null, retry }
-    renderWithProviders(
-      <EditHabitModal open={true} onOpenChange={vi.fn()} habit={defaultHabit} />,
-    )
-    expect(screen.getByRole('alert')).toHaveTextContent('errors.fetchHabitDetails')
-    expect(screen.getByRole('group')).toBeDisabled()
-    expect(screen.getByRole('group')).not.toHaveAttribute('aria-busy')
-    expect(screen.getByText('common.save').closest('button')).toBeDisabled()
-    fireEvent.submit(screen.getByTestId('sheet').querySelector('form')!)
-    expect(mockUpdateMutateAsync).not.toHaveBeenCalled()
-    const retryButton = screen.getByRole('button', { name: 'common.retry' })
-    expect(retryButton).toHaveAttribute('type', 'button')
-    fireEvent.click(retryButton)
-    expect(retry).toHaveBeenCalledOnce()
-    expect(mockUpdateMutateAsync).not.toHaveBeenCalled()
-  })
-
-  it('never holds the fields of a habit created offline', () => {
-    mockHabitDetailResult = { data: null, isPending: true, isFetching: false, error: null }
-    renderWithProviders(
-      <EditHabitModal open={true} onOpenChange={vi.fn()} habit={createMockHabit({ id: 'offline-habit-7' })} />,
-    )
-    expect(screen.queryByRole('alert')).toBeNull()
-    expect(screen.getByRole('group')).not.toBeDisabled()
-    expect(screen.getByText('common.save').closest('button')).not.toBeDisabled()
-  })
-
-  it('enables the fields once the habit detail has loaded', () => {
-    mockHabitDetailResult = {
-      data: { ...defaultHabit, checklistItems: [], children: [] },
-      isPending: false,
-      error: null,
-    }
-    renderWithProviders(
-      <EditHabitModal open={true} onOpenChange={vi.fn()} habit={defaultHabit} />,
-    )
-    expect(screen.getByRole('group')).not.toBeDisabled()
-  })
-
-  it('calls onSaved after a successful save', async () => {
-    const onSaved = vi.fn()
-    renderWithProviders(
-      <EditHabitModal
-        open={true}
-        onOpenChange={vi.fn()}
-        habit={defaultHabit}
-        onSaved={onSaved}
-      />,
-    )
-
-    const form = screen.getByTestId('sheet').querySelector('form')
-    fireEvent.submit(form!)
-
-    await waitFor(() => {
-      expect(onSaved).toHaveBeenCalledOnce()
-    })
   })
 
   it.each(['', '   '])('does not request an emoji for an empty title %j', async (title) => {

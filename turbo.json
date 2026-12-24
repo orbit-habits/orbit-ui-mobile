@@ -37,10 +37,6 @@
         "$TURBO_ROOT$/DESIGN.md",
         "$TURBO_ROOT$/design/spec/**",
         "$TURBO_ROOT$/design/brand/*.svg",
-        "$TURBO_ROOT$/design/canvas/Orbit Busca.dc.html",
-        "$TURBO_ROOT$/design/canvas/Orbit Wrapped.dc.html",
-        "$TURBO_ROOT$/design/canvas/Orbit Widget Android.dc.html",
-        "$TURBO_ROOT$/design/canvas/_ds/*/tokens/typography.css",
         "$TURBO_ROOT$/eslint-rules/*.cjs",
         "$TURBO_ROOT$/evals/astra/catalog.yaml",
         "$TURBO_ROOT$/apps/web/vitest/project-tests.mjs"
@@ -87,7 +83,6 @@
         "$TURBO_ROOT$/apps/web/components/chat/question-block.tsx",
         "$TURBO_ROOT$/apps/web/hooks/use-{keyboard-shortcuts,stripe-checkout-return}.ts",
         "$TURBO_ROOT$/apps/web/tsconfig.json",
-        "$TURBO_ROOT$/design/canvas/_ds/*/tokens/colors.css",
         "$TURBO_ROOT$/packages/shared/src/**",
         "$TURBO_ROOT$/tools/__tests__/android-deployment-fixture.json",
         "$TURBO_ROOT$/tools/android-boot.mjs",
@@ -131,6 +126,7 @@
         "$TURBO_ROOT$/apps/desktop/**/*.{ts,tsx}",
         "$TURBO_ROOT$/apps/desktop/locales/*.json",
         "$TURBO_ROOT$/apps/desktop/src-tauri/src/*.js",
+        "$TURBO_ROOT$/patches/*.patch",
         "$TURBO_ROOT$/apps/mobile/{tsconfig,package}.json",
         "!$TURBO_ROOT$/apps/{mobile,desktop}/**/{node_modules,.expo,coverage,dist,build}/**",
         "$TURBO_ROOT$/packages/shared/src/**"
@@ -146,8 +142,7 @@
         "$TURBO_ROOT$/apps/{web,mobile}/{eslint.config.*,tsconfig.json,package.json}",
         "$TURBO_ROOT$/apps/{web,mobile}/{app,components,lib}/**/*.css",
         "$TURBO_ROOT$/packages/shared/src/theme/spacing.{json,css}",
-        "$TURBO_ROOT$/packages/shared/src/i18n/*.json",
-        "$TURBO_ROOT$/design/canvas/_ds/*/tokens/spacing.css"
+        "$TURBO_ROOT$/packages/shared/src/i18n/*.json"
       ]
     },
     "clean": {

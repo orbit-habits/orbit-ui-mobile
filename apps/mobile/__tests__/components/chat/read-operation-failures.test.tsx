@@ -6,7 +6,7 @@ import pt from '@orbit/shared/i18n/pt-BR.json'
 import { chatMessageSchema } from '@orbit/shared/types/chat'
 import { failedReadOperationFixture, makeHeldHabitMessage } from '@orbit/shared/test-support/chat-fixtures'
 import { MessageBubble } from '@/components/message-bubble'
-import { BlockFrame } from '@/components/ui/block-frame'
+import { BlockFrame } from '@/components/chat/block-frame'
 import { renderedText } from '../../support/react-test-renderer'
 import type { GeometryTree } from '../../support/safe-area-geometry'
 
@@ -37,7 +37,7 @@ it.each(['en', 'pt-BR'])('keeps a failed retrospective answer without a write bl
   const message = chatMessageSchema.parse(makeHeldHabitMessage({
     content: messages.chat.toolResult.toolFailure, pendingOperations: [], operations: [failedReadOperationFixture],
   }))
-  await act(() => { tree = create(<MessageBubble message={message} />) as GeometryTree })
+  await act(() => { tree = create(<MessageBubble message={message} />) })
   const output = renderedText(tree!.toJSON())
   expect(output).toContain(message.content)
   expect(tree!.root.findAll(node => node.type === BlockFrame)).toHaveLength(0)
@@ -52,7 +52,7 @@ it.each(['en', 'pt-BR'])('keeps a failed write block with its localized tool lab
   const message = chatMessageSchema.parse(makeHeldHabitMessage({ pendingOperations: [], operations: [{
     ...failedReadOperationFixture, access: 'write', operationId: 'create_habit', sourceName: 'create_habit',
   }] }))
-  await act(() => { tree = create(<MessageBubble message={message} />) as GeometryTree })
+  await act(() => { tree = create(<MessageBubble message={message} />) })
   const output = renderedText(tree!.toJSON())
   expect(tree!.root.findAll(node => node.type === BlockFrame)).toHaveLength(1)
   expect(output).toContain(messages.chat.operation.outcome.Failed)

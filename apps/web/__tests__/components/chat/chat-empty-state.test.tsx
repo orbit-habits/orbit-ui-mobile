@@ -1,3 +1,4 @@
+import Link from 'next/link'
 import { createChatThreadScroll } from '@orbit/shared/hooks'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
@@ -23,68 +24,41 @@ describe('ChatEmptyState', () => {
     cleanup()
   })
 
-  it('heads the empty thread with the mascot, on no disc and with no accent', () => {
-    const { container } = render(<ChatEmptyState />)
+  it('stands the title above Orbit with no disc, no picture and no accent fill', () => {
+    const { container } = render(<ChatEmptyState title="Hello" />)
 
-    const mark = container.querySelector('[data-empty-state]')
-    expect(mark).not.toBeNull()
-    expect(mark?.querySelector('[data-asset="orbit-mascot"]')).not.toBeNull()
-    for (const element of [mark, ...(mark?.querySelectorAll<HTMLElement>('*') ?? [])]) {
-      expect((element as HTMLElement).style.background).toBe('')
-      expect((element as HTMLElement).style.backgroundColor).toBe('')
-    }
+    expect(screen.getByRole('heading', { name: 'Hello' })).toBeInTheDocument()
+    expect(container.querySelector('[data-asset="orbit-mascot"], img')).toBeNull()
     for (const element of container.querySelectorAll<HTMLElement>('*')) {
-      expect(element.getAttribute('style') ?? '').not.toContain('--primary')
+      expect(element.style.background).toBe('')
       expect(element.className.toString()).not.toContain('--primary')
     }
   })
 
-  it('shows Orbit resting only while the AI is unavailable', () => {
-    const { container, rerender } = render(<ChatEmptyState />)
-    expect(container.querySelector('[data-asset="orbit-mascot"]')).toHaveAttribute('data-orbit-state', 'parado')
-    rerender(<ChatEmptyState mascotState="descansando" />)
-    expect(container.querySelector('[data-asset="orbit-mascot"]')).toHaveAttribute('data-orbit-state', 'descansando')
+  it('shows one line under the title while Orbit rests, and the ways that the caller gives', () => {
+    const { container } = render(<ChatEmptyState title="Out of messages" line="The messages come back at midnight." ways={<Link href="/upgrade">See Pro</Link>} />)
+    expect(screen.getByText('The messages come back at midnight.')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'See Pro' })).toBeInTheDocument()
+    expect(container.querySelectorAll('.k-lead')).toHaveLength(1)
   })
 
-  it.each(['todayAstra.guided.offline', 'conversation.restLimit'] as const)('shows the title and one Orbit line with the reason %s while Orbit rests', (reason) => {
-    enableTestFlags('orbit_guided_flows')
-    const { container } = render(<ChatEmptyState mascotState="descansando" restReason={reason} />)
-    expect(screen.getByText('chat.empty.title')).toBeInTheDocument()
-    const lines = container.querySelectorAll('[data-empty-state-line]')
-    expect(lines).toHaveLength(1)
-    expect(lines[0]).toHaveTextContent(reason)
-    const group = [...container.querySelector('[data-empty-state]')!.children]
-    expect(group.indexOf(lines[0]!)).toBe(group.indexOf(container.querySelector('[data-empty-state-mark]')!) + 1)
-  })
-
-  it('shows no Orbit line with no reason, and none with the guided flows off', () => {
-    const off = render(<ChatEmptyState mascotState="descansando" restReason="todayAstra.guided.offline" />)
-    expect(off.container.querySelector('[data-empty-state-line]')).toBeNull()
-    off.unmount()
-    enableTestFlags('orbit_guided_flows')
-    const { container } = render(<ChatEmptyState />)
-    expect(container.querySelector('[data-empty-state-line]')).toBeNull()
+  it('shows no line and no ways when the caller gives none', () => {
+    const { container } = render(<ChatEmptyState title="What is on your mind?" />)
+    expect(container.querySelector('.k-lead')).toBeNull()
+    expect(container.querySelector('.cv-ways')).toBeNull()
   })
 
   it('keeps the empty introduction out of the conversation live log', () => {
-    render(<div role="log" aria-live="polite"><ChatEmptyState /></div>)
+    render(<div role="log" aria-live="polite"><ChatEmptyState title="chat.empty.title" /></div>)
 
     expect(screen.getByText('chat.empty.title').closest('[aria-live]')).toHaveAttribute('aria-live', 'off')
   })
 
-  it('renders the title and disclosure without an opener prompt or chip', () => {
-    render(<ChatEmptyState />)
+  it('renders the title without an opener prompt or chip', () => {
+    render(<ChatEmptyState title="chat.empty.title" />)
 
     expect(screen.getByText('chat.empty.title')).toBeInTheDocument()
-    expect(screen.getByText('aiDisclosure.notMedicalAdvice')).toBeInTheDocument()
     expect(screen.queryAllByRole('button')).toEqual([])
-    expect(screen.getAllByText(/chat.empty.title|aiDisclosure.notMedicalAdvice/)).toHaveLength(2)
-  })
-
-  it('sets the medical-advice disclosure on the type scale', () => {
-    render(<ChatEmptyState />)
-
-    expect(screen.getByText('aiDisclosure.notMedicalAdvice')).toHaveStyle({ fontSize: 'var(--fs-xs)', color: 'var(--fg-3)' })
   })
 
   function emptyConversation(state: 'idle' | 'atLimit', progress = false) {
@@ -114,11 +88,12 @@ describe('ChatEmptyState', () => {
   it('keeps one live suggestion group above the input in an empty conversation', () => {
     const { suggestions } = emptyConversation('idle')
 
-    expect(within(screen.getByRole('feed')).getAllByRole('button').map(button => button.textContent)).toEqual(['chat.templates.browse'])
+    expect(within(screen.getByRole('feed')).queryAllByRole('button')).toEqual([])
+    expect(screen.getByRole('button', { name: 'common.options' })).toBeInTheDocument()
     const strip = screen.getByRole('group', { name: 'live suggestions' })
     expect(screen.getAllByRole('group', { name: 'live suggestions' })).toHaveLength(1)
-    expect(within(strip).getAllByRole('button').map(chip => chip.textContent)).toEqual(suggestions.map(chip => chip.label))
-    expect(within(strip).getAllByRole('button').map(chip => chip.getAttribute('aria-label'))).toEqual(suggestions.map(chip => chip.label))
+    expect(within(strip).getAllByRole('button').map(chip => chip.textContent)).toEqual(suggestions.slice(0, 3).map(chip => chip.label))
+    expect(within(strip).getAllByRole('button').map(chip => chip.getAttribute('aria-label'))).toEqual(suggestions.slice(0, 3).map(chip => chip.label))
   })
 
   it('shows the requested Progress action once in the composer and sends its prompt', () => {
@@ -134,7 +109,8 @@ describe('ChatEmptyState', () => {
     const { suggestions } = emptyConversation('atLimit')
 
     expect(screen.queryByRole('group', { name: 'live suggestions' })).toBeNull()
-    expect(within(screen.getByRole('feed')).getAllByRole('button').map(button => button.textContent)).toEqual(['chat.templates.browse'])
+    expect(within(screen.getByRole('feed')).queryAllByRole('button')).toEqual([])
+    expect(screen.getByRole('button', { name: 'common.options' })).toBeInTheDocument()
     for (const chip of suggestions) expect(screen.queryByRole('button', { name: chip.label })).toBeNull()
     expect(screen.getByText('No messages today')).toBeInTheDocument()
   })

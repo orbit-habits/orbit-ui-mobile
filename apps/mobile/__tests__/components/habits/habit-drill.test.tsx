@@ -31,7 +31,7 @@ describe('typed drill heading', () => {
       refreshCurrent: vi.fn(async () => {}), getDrillChildren: () => [],
     }
     let tree!: ReactTestRenderer
-    await act(() => { tree = create(<HabitDrill drill={drill} styles={createStyles(createTokensV2(undefined, 'light'))} t={(key) => key} listHeaderComponent={null} drillListRef={createRef<FlatList<NormalizedHabit>>()} refreshControl={<RefreshControl refreshing={false} colors={['transparent']} progressBackgroundColor="transparent" tintColor="transparent" progressViewOffset={-192} />} busy={false} onListScroll={vi.fn()} bulkBarStyle={{}} renderHabitCard={() => null} onAddSubHabit={vi.fn()} />) })
+    await act(() => { tree = create(<HabitDrill drill={drill} styles={createStyles(createTokensV2(undefined, 'light'), 26)} t={(key) => key} listHeaderComponent={null} drillListRef={createRef<FlatList<NormalizedHabit>>()} refreshControl={<RefreshControl refreshing={false} colors={['transparent']} progressBackgroundColor="transparent" tintColor="transparent" progressViewOffset={-192} />} busy={false} onListScroll={vi.fn()} bulkBarStyle={{}} renderHabitCard={() => null} onAddSubHabit={vi.fn()} />) })
     await expectPersonalTextLayout(tree.root, name)
     await measureClampedPersonalText(tree.root, name)
     await act(() => pressTextControl(expandedTextControls(tree.root, `common.showFullText:${JSON.stringify({ name })}`, false)[0]!))
@@ -53,7 +53,7 @@ it.each(['scroll', 'header'] as const)('keeps drill %s scoped to the current par
     refreshCurrent: vi.fn(async () => {}), getDrillChildren: () => [],
   }
   const renderDrill = (parentId: string) => <HabitDrill drill={{ ...drill, currentParentId: parentId }}
-    styles={createStyles(createTokensV2(undefined, 'light'))} t={(key) => key}
+    styles={createStyles(createTokensV2(undefined, 'light'), 26)} t={(key) => key}
     listHeaderComponent={null} drillListRef={createRef<FlatList<NormalizedHabit>>()}
     refreshControl={<RefreshControl refreshing={false} colors={['transparent']} progressBackgroundColor="transparent" tintColor="transparent" progressViewOffset={-192} />} busy={false} onListScroll={vi.fn()} bulkBarStyle={{}}
     renderHabitCard={() => null} onAddSubHabit={vi.fn()} />
@@ -88,7 +88,7 @@ it('keeps the drill rows in place and reports the wait as busy while a refresh f
     refreshCurrent: vi.fn(async () => {}), getDrillChildren: () => [],
   }
   const renderDrill = (busy: boolean) => <HabitDrill drill={drill}
-    styles={createStyles(createTokensV2(undefined, 'light'))} t={(key) => key}
+    styles={createStyles(createTokensV2(undefined, 'light'), 26)} t={(key) => key}
     listHeaderComponent={null} drillListRef={createRef<FlatList<NormalizedHabit>>()}
     refreshControl={<RefreshControl refreshing={false} colors={['transparent']} progressBackgroundColor="transparent" tintColor="transparent" progressViewOffset={-192} />} busy={busy}
     onListScroll={vi.fn()} bulkBarStyle={{}} renderHabitCard={() => null} onAddSubHabit={vi.fn()} />

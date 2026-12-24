@@ -28,7 +28,7 @@ describe('integrated row metadata', () => {
       const { container, unmount } = render(<HabitRow habit={createMockHabit({ ...schedule, title: 'Read', isBadHabit: state === 'bad', isOverdue: state === 'overdue', checklistItems: [{ text: 'Page', isChecked: true }, { text: 'Page', isChecked: false }] })}
         state={state} completionReadOnly completionStatusUnavailable={state === 'empty'} selectMode={state === 'bad'} actions={{ onLog }} />)
       expect(container.querySelector('[data-habit-row-checklist]')?.textContent).toBe('1/2')
-      expect(container.querySelectorAll('[data-habit-row-type]')).toHaveLength(1)
+      expect(container.querySelectorAll('[data-habit-row-type]')).toHaveLength(0)
       expect(container.querySelector('[data-habit-row-body]')?.getAttribute('aria-label')!.split('Checklist, 1 of 2')).toHaveLength(2)
       expect(onLog).not.toHaveBeenCalled()
       unmount()
@@ -73,9 +73,9 @@ describe('integrated row metadata', () => {
       rowWidth = scenario.rowWidth
       available = scenario.available
       resize()
-      expect(Boolean(row.querySelector('[data-habit-row-heading]')), scenario.reason).toBe(scenario.supporting)
+      expect(Boolean(row.querySelector('[data-habit-row-heading]')), scenario.reason).toBe(scenario.supporting && !selectMode)
       expect(row.querySelectorAll('[data-habit-row-meta]')).toHaveLength(1)
-      expect(row.querySelectorAll('[data-habit-row-type]')).toHaveLength(1)
+      expect(row.querySelectorAll('[data-habit-row-type]')).toHaveLength(0)
       expect(row.querySelector('[data-habit-row-checklist]')?.textContent).toBe('50/50')
       expect(row.querySelector('svg.tabler-icon-list-check')).toHaveAttribute('width', '16')
       expect(observations.has(row.parentElement!)).toBe(true)
@@ -96,11 +96,8 @@ describe('integrated row metadata', () => {
       const strips = container.querySelectorAll('[data-habit-row-meta]')
       expect(strips).toHaveLength(1)
       const strip = strips[0]!
-      expect(strip.querySelectorAll('[data-habit-row-type]')).toHaveLength(1)
-      const type = strip.querySelector('[data-habit-row-type]')
-      expect(type, 'type belongs to the single metadata flow').not.toBeNull()
-      expect(strip.firstElementChild?.contains(type)).toBe(true)
-      expect(strip.textContent).toMatch(language === 'en' ? /^Habit/ : /^Hábito/)
+      expect(strip.querySelectorAll('[data-habit-row-type]')).toHaveLength(0)
+      expect(strip.textContent).not.toMatch(language === 'en' ? /Habit/ : /Hábito/)
       expect(strip.textContent).toContain('1/3')
       expect(strip.textContent).toContain('08:00')
       const checklist = strip.querySelector('[data-habit-row-checklist]')!
@@ -127,7 +124,7 @@ describe('integrated row metadata', () => {
     const { container } = render(<HabitRow habit={createMockHabit({ title: 'Read', checklistItems })} actions={{ onLog, onDetail }} />)
     const checklist = container.querySelector('[data-habit-row-checklist]')
     if (total) expect(checklist?.textContent).toBe(`${done}/${total}`)
-    else { expect(checklist).toBeNull(); expect(container.querySelector('[data-habit-row-meta]')!.textContent).toBe('Habit') }
+    else { expect(checklist).toBeNull(); expect(container.querySelector('[data-habit-row-meta]')?.textContent ?? '').toBe('') }
     expect(checklistItems).toEqual(original)
     expect(onLog).not.toHaveBeenCalled()
     expect(screen.getByTestId('habit-status-toggle')).toHaveAttribute('aria-label', expect.stringContaining('habits.logHabit'))

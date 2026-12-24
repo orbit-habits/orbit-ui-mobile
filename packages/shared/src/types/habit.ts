@@ -629,12 +629,6 @@ export const bulkDeleteResponseSchema = z.object({
 
 export type BulkDeleteResponse = z.infer<typeof bulkDeleteResponseSchema>
 
-export const bulkRestoreRequestSchema = z.object({
-  habitIds: z.array(z.string().uuid()).min(1).max(MAX_BULK_OPERATION_SIZE),
-})
-
-export type BulkRestoreRequest = z.infer<typeof bulkRestoreRequestSchema>
-
 const bulkRestoreItemResultSchema = z.object({
   index: z.number(),
   status: bulkItemStatusSchema,

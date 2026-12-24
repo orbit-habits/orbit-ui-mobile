@@ -16,7 +16,7 @@ const SLIDE_FROM_RIGHT_SCREENS = [
 ] as const
 
 export function RootStackScreens() {
-  const { currentTheme, surfaces } = useAppTheme()
+  const { savedTheme, surfaces } = useAppTheme()
   const reducedMotion = usePrefersReducedMotion()
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated)
   const allowErrorLogin = useGoogleErrorLogin()
@@ -31,7 +31,7 @@ export function RootStackScreens() {
       screenOptions={{
         headerShown: false,
         // iOS asks the presented screen controller, which follows the system appearance without a style: https://github.com/software-mansion/react-native-screens/blob/4.30.1/ios/RNSScreen.mm
-        ...(Platform.OS === 'ios' ? { statusBarStyle: statusBarStyleForTheme(currentTheme) } : {}),
+        ...(Platform.OS === 'ios' ? { statusBarStyle: statusBarStyleForTheme(savedTheme) } : {}),
         animation: captureBuildEnabled || reducedMotion ? 'none' : 'slide_from_right',
         animationDuration: captureBuildEnabled || reducedMotion
           ? 0
@@ -67,6 +67,7 @@ export function RootStackScreens() {
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="progress/streak" />
         <Stack.Screen name="progress/goals" />
+        <Stack.Screen name="progress/goals/[id]" />
         <Stack.Screen name="progress/achievements" />
         <Stack.Screen name="profile/account" />
         <Stack.Screen name="profile/preferences" />
@@ -76,6 +77,7 @@ export function RootStackScreens() {
         {/* WHY: the Android slide starts slowly and showed the create screen about 200 ms after the press; this one starts fast https://web.dev/articles/rail */}
         <Stack.Screen
           name="habits/new"
+          dangerouslySingular
           options={Platform.OS === 'android' && !captureBuildEnabled && !reducedMotion ? { animation: 'fade_from_bottom' } : undefined}
         />
         <Stack.Screen name="upgrade" options={{ animation: captureBuildEnabled || reducedMotion ? 'none' : 'slide_from_bottom' }} />

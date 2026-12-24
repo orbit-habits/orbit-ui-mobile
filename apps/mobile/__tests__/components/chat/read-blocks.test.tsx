@@ -53,7 +53,7 @@ vi.mock('@/hooks/use-calendar-events', () => ({ useCalendarEvents: () => ({ isPe
 const total = { kind: 'periodTotal' as const, block: focusedPeriodTotalFixture }
 async function mount(part: Parameters<typeof ChatBlock>[0]['part'] = total, onSendMessage?: Parameters<typeof ChatBlock>[0]['onSendMessage'], interaction?: Parameters<typeof ChatBlock>[0]['interaction']) {
   let tree!: GeometryTree
-  await act(() => { tree = create(<ChatBlock part={part} onSendMessage={onSendMessage} interaction={interaction} onActionChipClick={vi.fn()} />) as GeometryTree })
+  await act(() => { tree = create(<ChatBlock part={part} onSendMessage={onSendMessage} interaction={interaction} onActionChipClick={vi.fn()} />) })
   return tree
 }
 async function press(tree: GeometryTree, label: string) {
@@ -305,18 +305,22 @@ it.each([
   await act(() => tree.unmount())
 })
 
+function monthDay(tree: Awaited<ReturnType<typeof mount>>, locale: string, day: number) {
+  const name = new Intl.DateTimeFormat(locale, { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date(2026, 8, day))
+  return tree.root.findAll(node => String(node.type) === 'Pressable' && String(node.props.accessibilityLabel).startsWith(`${name},`))[0]!
+}
+
 it.each(['en', 'pt-BR'])('renders the shared month grid and exact day navigation in %s', async locale => {
   state.locale = locale
   const card = habitMonthCardSchema.parse(habitMonthFixture)
   const tree = await mount({ kind: 'habitMonth', block: card })
-  for (const [date, outcome] of [['01', 'full'], ['02', 'none'], ['03', 'none'], ['04', 'not-scheduled']] as const) {
-    const day = tree.root.findAll(node => String(node.type) === 'Pressable' && node.props.testID === `calendar-day-select-2026-09-${date}`)[0]!
-    expect(day.findAll(node => String(node.type) === 'View' && node.props.testID === `day-cell-${outcome}`)).toHaveLength(1)
+  for (const [day, state] of [[1, '1 calendar.dayCell.of 1'], [2, '0 calendar.dayCell.of 1'], [3, '0 calendar.dayCell.of 1'], [4, 'calendar.dayCell.notScheduled']] as const) {
+    expect(monthDay(tree, locale, day).props.accessibilityLabel).toContain(state)
   }
-  const today = tree.root.findAll(node => String(node.type) === 'View' && node.props.testID === 'calendar-day-slot-2026-09-11')[0]!
-  expect(today.findAll(node => String(node.type) === 'View' && node.props.testID === 'day-today-ring')).toHaveLength(1)
-  const skipped = tree.root.findAll(node => String(node.type) === 'Pressable' && node.props.testID === 'calendar-day-select-2026-09-03')[0]!
-  await act(() => { (skipped.props.onPress as () => void)() })
+  const todays = tree.root.findAll(node => String(node.type) === 'Pressable' && String(node.props.accessibilityLabel).includes('calendar.dayCell.today'))
+  expect(todays).toHaveLength(1)
+  expect(todays[0]!.props.accessibilityLabel).toBe(monthDay(tree, locale, 11).props.accessibilityLabel)
+  await act(() => { (monthDay(tree, locale, 3).props.onPress as () => void)() })
   expect(state.push).toHaveBeenCalledWith({ pathname: '/calendar', params: { date: '2026-09-03' } })
   await act(() => tree.unmount())
 })
@@ -326,10 +330,9 @@ it('replaces the month snapshot when a new reply revision arrives without a refr
   const tree = await mount({ kind: 'habitMonth', block: card })
   const next = { ...card, today: '2026-09-12', calendar: { ...card.calendar, logs: {} }, read: { ...card.read!, revision: 'two', refreshToken: 'month-two' } }
   await act(() => tree.update(<ChatBlock part={{ kind: 'habitMonth', block: next }} onActionChipClick={vi.fn()} />))
-  const today = tree.root.findAll(node => String(node.type) === 'View' && node.props.testID === 'calendar-day-slot-2026-09-12')[0]!
-  expect(today.findAll(node => String(node.type) === 'View' && node.props.testID === 'day-today-ring')).toHaveLength(1)
-  const first = tree.root.findAll(node => String(node.type) === 'Pressable' && node.props.testID === 'calendar-day-select-2026-09-01')[0]!
-  expect(first.findAll(node => String(node.type) === 'View' && node.props.testID === 'day-cell-none')).toHaveLength(1)
+  expect(monthDay(tree, 'en', 12).props.accessibilityLabel).toContain('calendar.dayCell.today')
+  expect(monthDay(tree, 'en', 11).props.accessibilityLabel).not.toContain('calendar.dayCell.today')
+  expect(monthDay(tree, 'en', 1).props.accessibilityLabel).toContain('0 calendar.dayCell.of 1')
   expect(tree.root.findAll(node => node.props.accessibilityLabel === 'blockFrame.refresh')).toHaveLength(0)
   expect(apiClient).not.toHaveBeenCalled()
   await act(() => tree.unmount())

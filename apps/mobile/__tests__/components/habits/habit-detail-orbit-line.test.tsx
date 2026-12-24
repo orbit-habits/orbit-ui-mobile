@@ -1,17 +1,15 @@
 import React from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { enableTestFlags } from '@orbit/shared/test-support/flag-state'
 import type { HabitDayValue } from '@orbit/shared/contracts/dates'
 import type { NormalizedHabit } from '@orbit/shared/types/habit'
-import { HabitDetailOrbitLine, HabitDetailReviewRow } from '@/components/habits/habit-detail-orbit-line'
+import { Pressable } from 'react-native'
+import { HabitDetailOrbitLine, useHabitAsk, type HabitAsk } from '@/components/habits/habit-detail-orbit-line'
 import { useChatStore } from '@/stores/chat-store'
 import { useUIStore } from '@/stores/ui-store'
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string, values?: Record<string, string | number>) => values?.done === undefined ? key : `${key}:${values.done}` }),
 }))
-vi.mock('@/components/ui/orbit-mascot', () => ({ OrbitMascot: (props: Record<string, unknown>) => React.createElement('OrbitMascotProbe', props) }))
-vi.mock('@/lib/use-app-theme', () => ({ useAppTheme: () => ({ currentScheme: 'orange', currentTheme: 'dark' }) }))
 
 const renderer = require('react-test-renderer') as typeof import('react-test-renderer')
 type Tree = import('react-test-renderer').ReactTestRenderer
@@ -24,8 +22,12 @@ async function mount(element: React.ReactElement): Promise<Tree> {
   await renderer.act(async () => { tree = renderer.create(element); await Promise.resolve() })
   return tree
 }
-const row = (tree: Tree) => tree.root.findAll(node => typeof node.type === 'string' && node.props.testID === 'today-astra-slot')
-const probes = (tree: Tree) => tree.root.findAll(node => (node.type as unknown) === 'OrbitMascotProbe')
+const pressAsk = (tree: Tree) => { (tree.root as unknown as { findByProps: (props: object) => { props: { onPress: () => void } } }).findByProps({ testID: 'ask' }).props.onPress() }
+const line = (tree: Tree) => JSON.stringify((tree as unknown as { toJSON: () => unknown }).toJSON())
+function Ask({ kind }: Readonly<{ kind: HabitAsk }>) {
+  const ask = useHabitAsk(habit)
+  return <Pressable testID="ask" onPress={() => ask(kind)} />
+}
 
 afterEach(() => {
   useChatStore.getState().setDraft('')
@@ -33,40 +35,32 @@ afterEach(() => {
 })
 
 describe('Android habit detail Orbit line', () => {
-  it('states how many of the last 7 days the habit was done, with Orbit at 48, and opens the review conversation', async () => {
-    enableTestFlags('orbit_guided_flows')
+  it('states how many of the last 7 days the habit was done', async () => {
     const tree = await mount(<HabitDetailOrbitLine habit={habit} days={week(5)} />)
-    expect(probes(tree)[0]!.props).toMatchObject({ size: 48, state: 'parado' })
-    expect(probes(tree)[0]!.props.still).toBeUndefined()
-    expect(row(tree)[0]!.props.accessibilityLabel).toBe('habits.detail.orbit.lastSevenDays:5')
-    await renderer.act(() => { (row(tree)[0]!.props.onPress as () => void)() })
-    expect(useUIStore.getState().astraConversationOpen).toBe(true)
-    expect(useChatStore.getState().draft).toBe('habits.detail.askAstraSeedDefault')
+    expect(line(tree)).toContain('habits.detail.orbit.lastSevenDays:5')
   })
 
   it('says that the person avoided a habit to avoid, and never that they did it', async () => {
-    enableTestFlags('orbit_guided_flows')
     const tree = await mount(<HabitDetailOrbitLine habit={{ ...habit, isBadHabit: true }} days={week(7)} />)
-    expect(row(tree)[0]!.props.accessibilityLabel).toBe('habits.detail.orbit.lastSevenDaysFree:7')
+    expect(line(tree)).toContain('habits.detail.orbit.lastSevenDaysFree:7')
+    expect(line(tree)).not.toContain('habits.detail.orbit.lastSevenDays:')
   })
 
-  it('never counts a miss: a week with nothing done shows the review label and no number', async () => {
-    enableTestFlags('orbit_guided_flows')
+  it('never counts a miss: a week with nothing done shows no line and no number', async () => {
     const tree = await mount(<HabitDetailOrbitLine habit={habit} days={week(0)} />)
-    expect(row(tree)[0]!.props.accessibilityLabel).toBe('habits.detail.askAstra')
+    expect(line(tree)).not.toContain('habits.detail.orbit')
   })
 
-  it('renders no Orbit line while the flag is off and keeps the review row', async () => {
-    const tree = await mount(<><HabitDetailOrbitLine habit={habit} days={week(5)} /><HabitDetailReviewRow habit={habit} /></>)
-    expect(row(tree)).toHaveLength(0)
-    expect(probes(tree)[0]!.props.size).toBe(24)
-  })
-
-  it('shows Orbit in Pensando while the reschedule suggestion loads', async () => {
-    enableTestFlags('orbit_guided_flows')
-    const tree = await mount(<HabitDetailOrbitLine habit={habit} days={week(5)} thinking />)
-    expect(probes(tree)[0]!.props.state).toBe('pensando')
-    await renderer.act(async () => { tree.update(<HabitDetailOrbitLine habit={habit} days={week(5)} />); await Promise.resolve() })
-    expect(probes(tree)[0]!.props.state).toBe('parado')
+  it.each([['review', 'habit-detail:review:habit-1'], ['pause', 'habit-detail:pause:habit-1'], ['rename', 'habit-detail:rename:habit-1']] as const)('opens the Orbit conversation with the %s request about the habit and keeps a typed draft', async (kind, id) => {
+    useChatStore.getState().setDraft('')
+    const tree = await mount(<Ask kind={kind} />)
+    await renderer.act(() => { pressAsk(tree) })
+    expect(useUIStore.getState().astraConversationOpen).toBe(true)
+    expect(useChatStore.getState().draft).not.toBe('')
+    useChatStore.getState().setDraft('My draft')
+    useChatStore.setState({ contextualSuggestion: null })
+    await renderer.act(() => { pressAsk(tree) })
+    expect(useChatStore.getState().draft).toBe('My draft')
+    expect(useChatStore.getState().contextualSuggestion).toMatchObject({ id })
   })
 })

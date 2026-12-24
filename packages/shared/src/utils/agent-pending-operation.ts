@@ -70,6 +70,7 @@ const OPERATION_LABEL_KEYS: Readonly<Record<string, string>> = {
   MoveHabitParent: 'chat.operation.source.moveHabitParent',
   ReorderGoals: 'chat.operation.source.reorderGoals',
   ReorderHabits: 'chat.operation.source.reorderHabits',
+  RestoreHabits: 'chat.operation.source.restoreHabits',
   SendSupportRequest: 'chat.operation.source.sendSupportRequest',
   SetAiSummary: 'chat.operation.source.setAiSummary',
   SetProactiveAstra: 'chat.operation.source.setProactiveAstra',

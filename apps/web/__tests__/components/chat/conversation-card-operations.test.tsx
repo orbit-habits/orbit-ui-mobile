@@ -30,7 +30,7 @@ return { useBulkCreateHabits: () => ({ mutateAsync: mutations.breakdown, isPendi
 vi.mock('@/hooks/use-resolve-clarification', () => ({ useResolveClarification: () => ({ mutateAsync: mutations.clarification, isPending: false }) }))
 vi.mock('@/hooks/use-profile', () => ({ useProfile: () => ({ profile: { uses24HourClock: false } }) }))
 vi.mock('@/components/shell/composer', () => ({ Composer: () => null }))
-vi.mock('@/components/goals/goal-detail-drawer', () => ({ GoalDetailDrawer: () => null }))
+vi.mock('@/components/goals/goal-page-overlay', () => ({ GoalPageOverlay: () => null }))
 
 
 type ChatController = Parameters<typeof AstraConversation>[0]['chat']
@@ -91,7 +91,7 @@ function start(operation: CardOperation) {
   if (operation === 'breakdown') {
     fireEvent.click(screen.getByRole('button', { name: 'chat.preview.approve' }))
     fireEvent.click(screen.getByRole('button', { name: 'Confirm breakdown' }))
-  } else fireEvent.click(screen.getByRole('button', { name: operation === 'refresh' ? 'chat.operation.refresh' : operation === 'revise' ? 'chat.operation.remove Beber água' : 'habits.clarification.quickAction.daily' }))
+  } else fireEvent.click(screen.getByRole(operation === 'refresh' || operation === 'revise' ? 'button' : 'radio', { name: operation === 'refresh' ? 'chat.operation.refresh' : operation === 'revise' ? 'chat.operation.remove Beber água' : 'habits.clarification.quickAction.daily' }))
 }
 function expectBusy(busy: boolean) { expect(screen.getByRole('feed')).toHaveAttribute('aria-busy', String(busy)) }
 beforeEach(() => { vi.clearAllMocks(); HTMLElement.prototype.scrollTo = vi.fn(); holdAccount('user-1') })
@@ -209,7 +209,7 @@ it.each([false, true])('reveals the clarification preview actions unless reading
 it('keeps the completed trace after its own reply blocks and request', () => {
   const { container } = render(<CardConversation operations={['revise']} />)
   const trace = container.querySelector('[data-thinking-trace="completed"]')!
-  const preview = container.querySelector('section[data-state]')!
+  const preview = container.querySelector('[data-conversation-block]')!
   const request = screen.getByText('My request')
   expect(request.compareDocumentPosition(trace) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   expect(preview.compareDocumentPosition(trace) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()

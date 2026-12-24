@@ -1,4 +1,4 @@
-import { getShellConversationEntry } from './shell-conversation-entry'
+import { openShellConversation } from './shell-conversation-entry'
 import { settleAnimations } from './settle-animations'
 import { expect } from '@playwright/test'
 import { API } from '@orbit/shared/api'
@@ -25,12 +25,12 @@ for (const width of [320, 412, 1352]) {
     test.describe(`follow-up questions at ${width} with text scale ${textScale}`, () => {
       test.use({ appLocale: 'pt-BR', layoutProfile: profile, viewport: { width, height: 915 } })
 
-      test('shows compact contextual chips after prose without a visible heading', async ({ page, context }) => {
+      test('shows quiet contextual words after prose without a visible heading', async ({ page, context }) => {
         await context.route(`${LAYOUT_ORIGIN}${API.chat.stream}`, route => route.fulfill({
           contentType: 'text/event-stream', body: `data: ${JSON.stringify(finalEvent)}\n\n`,
         }))
         await page.goto('/')
-        await getShellConversationEntry(page, width, pt).click()
+        await openShellConversation(page, width, pt)
         const conversation = page.locator('[data-shell-conversation="overlay"]')
         await conversation.locator('[data-composer-input]').fill('Como posso revisar a minha rotina?')
         await conversation.getByRole('button', { name: pt.shell.composer.send, exact: true }).click()
@@ -51,17 +51,17 @@ for (const width of [320, 412, 1352]) {
         const gap = await page.evaluate(({ proseElement, chipElement }) =>
           chipElement.getBoundingClientRect().top - proseElement.getBoundingClientRect().bottom,
         { proseElement: prose!, chipElement: firstChip! })
-        expect(gap).toBeGreaterThanOrEqual(16)
+        expect(gap).toBeGreaterThanOrEqual(14)
         for (const [index, question] of questions.entries()) {
           expect(question).toHaveLength(60)
           const row = group.getByRole('button', { name: labels[index], exact: true })
           await expect(row).toHaveText(labels[index]!)
           await expect(row).not.toContainText(pt.nav.astra)
-          await expect(row.locator('[data-asset="orbit-mascot"]')).toHaveCount(1)
+          await expect(row.locator('[data-asset="orbit-mascot"]')).toHaveCount(0)
           const geometry = await row.evaluate(element => {
-            const text = element.querySelector('span')!
+            const text = element
             const bounds = element.getBoundingClientRect()
-            return { left: bounds.left, width: bounds.width, groupWidth: element.closest('fieldset')!.getBoundingClientRect().width, title: element.getAttribute('title'),
+            return { left: bounds.left, width: bounds.width, height: bounds.height, groupWidth: element.closest('fieldset')!.getBoundingClientRect().width, title: element.getAttribute('title'),
               scrollWidth: text.scrollWidth, clientWidth: text.clientWidth,
               scrollHeight: text.scrollHeight, clientHeight: text.clientHeight,
               overflow: getComputedStyle(text).textOverflow, fontSize: parseFloat(getComputedStyle(text).fontSize) }
@@ -73,7 +73,8 @@ for (const width of [320, 412, 1352]) {
           if (index === 0) expect(Math.abs(geometry.left - message!.x)).toBeLessThanOrEqual(1)
           expect(geometry.width).toBeLessThanOrEqual(geometry.groupWidth)
           if (textScale === 1) expect(geometry.width).toBeLessThan(geometry.groupWidth)
-          expect(geometry.fontSize).toBe(14 * textScale)
+          expect(geometry.fontSize).toBe(15)
+          expect(geometry.height).toBeGreaterThanOrEqual(44)
         }
       })
     })

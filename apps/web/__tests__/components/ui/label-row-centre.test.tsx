@@ -54,7 +54,7 @@ describe('inline label row centres in preferences', () => {
       await undatedSwitch(page).waitFor()
       await loadAppFonts(page)
       const measured = await undatedSwitch(page).evaluate((control) => {
-        const row = control.closest('.orbit-list-row-shell')!
+        const row = control.closest('[data-slot="list-row"]')!
         const label = row.querySelector('[data-slot="list-row-title"]')!
         const title = label.getBoundingClientRect()
         const choices = control.getBoundingClientRect()
@@ -63,13 +63,13 @@ describe('inline label row centres in preferences', () => {
       if (scale === 1) expect(measured.labelHeight).toBeCloseTo(measured.lineHeight, 0)
       else expect(measured.labelHeight).toBeGreaterThanOrEqual(measured.lineHeight - 1)
       await expect.poll(async () => undatedSwitch(page).evaluate((control) => {
-        const label = control.closest('.orbit-list-row-shell')!.querySelector('[data-slot="list-row-title"]')!
+        const label = control.closest('[data-slot="list-row"]')!.querySelector('[data-slot="list-row-title"]')!
         const bounds = label.getBoundingClientRect()
         const choices = control.getBoundingClientRect()
         return Math.abs(bounds.top + Math.min(bounds.height, parseFloat(getComputedStyle(label).lineHeight)) / 2 - choices.top - choices.height / 2)
       })).toBeLessThanOrEqual(1)
       expect(measured.height).toBeGreaterThanOrEqual(72)
-      const rows = await page.locator('.orbit-list-row-shell').evaluateAll((rows) => rows.map((row) => {
+      const rows = await page.locator('[data-slot="list-row"]').evaluateAll((rows) => rows.map((row) => {
         const title = row.querySelector('[data-slot="list-row-title"]')!
         const control = row.querySelector('[data-slot="switch-track"], [data-slot="list-row-value"]')!
         const label = title.getBoundingClientRect()

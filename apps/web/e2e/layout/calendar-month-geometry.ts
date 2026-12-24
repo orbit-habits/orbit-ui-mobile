@@ -5,7 +5,7 @@ export async function measureCalendarMonth(page: Page, emptyEventsLabel: string)
   return page.evaluate(async () => {
     await document.fonts.ready
     const measure = () => {
-      const grid = document.querySelector('[data-testid="calendar-grid-card"]')!.getBoundingClientRect()
+      const grid = document.querySelector('[data-testid="calendar-grid"]')!.getBoundingClientRect()
       const day = document.querySelector('[data-testid="calendar-day-card-slot"]')!
       return { gridTop: grid.top, gridHeight: grid.height, dayTop: day.getBoundingClientRect().top,
         dayHeight: day.firstElementChild!.getBoundingClientRect().height,

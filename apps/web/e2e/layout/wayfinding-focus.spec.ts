@@ -12,7 +12,7 @@ import { LAYOUT_ORIGIN } from '../support/env'
 import { readFieldIndicators, inspectFocusedControlRings as inspectFocusedRing, settleFocusAnimations } from './focus-indicators'
 import { inspectDestinationHeading } from './destination-heading'
 import { HABIT_LIST_FOCUS_OWNER } from './habit-list-focus-owner'
-import { getShellConversationEntry } from './shell-conversation-entry'
+import { openShellConversation } from './shell-conversation-entry'
 import { setLayoutProfileSession, setLayoutFixtureSession } from './profile-session'
 import { test } from './upgrade-fixtures'
 
@@ -170,7 +170,7 @@ async function inspectConversation(page: Page, width: number) {
     await expectWayfindingFocus(page, heading)
     await panel.locator('[data-composer-input]').focus()
     expect((await inspectFocusedRing(page))?.indicators).toHaveLength(1)
-  }, () => getShellConversationEntry(page, width, ptBR).click())
+  }, () => openShellConversation(page, width, ptBR))
 }
 
 for (const width of [600, 1352]) {
@@ -193,7 +193,8 @@ for (const width of [600, 1352]) {
         await inspectConversation(page, width)
         await page.goto('/wrapped')
         await page.getByRole('button', { name: ptBR.wrapped.start, exact: true }).click()
-        await page.getByTestId('wrapped-pager').getByRole('button', { name: ptBR.wrapped.next, exact: true }).click()
+        await page.getByRole('button', { name: ptBR.wrapped.next, exact: true }).focus()
+        await page.keyboard.press('Enter')
         for (const forcedColors of ['none', 'active'] as const) {
           await page.emulateMedia({ forcedColors })
           await page.keyboard.press('Shift')

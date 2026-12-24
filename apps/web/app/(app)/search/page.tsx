@@ -1,118 +1,100 @@
 'use client'
 
-import { IconButton } from '@/components/ui/icon-button'
-import { InlineLoadError } from '@/components/ui/inline-load-error'
-import { ChevronLeft, ChevronRight } from '@/components/ui/icons'
-import { useCallback, useEffect, useRef, useState, type FocusEvent } from 'react'
-import { ActionRow } from '@/components/ui/action-row'
-
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { useTranslations } from 'next-intl'
-import { Command, CommandList } from 'cmdk'
+import { Command, CommandInput, CommandList } from 'cmdk'
 import { buildHabitCreateHref, buildSearchEntries, buildSearchSections } from '@orbit/shared/utils'
-import { PageHeader } from '@/components/ui/page-header'
-import { CommandSearchField } from '@/components/command/command-menu-chrome'
+import type { SceneSpec } from '@orbit/shared/contracts/kit'
+import { PageScreen } from '@/components/kit/screens'
+import { TopBar } from '@/components/kit/top-bar'
+import { IconButton } from '@/components/ui/icon-button'
+import { InlineLoadError } from '@/components/ui/inline-load-error'
+import { ChevronLeft, ChevronRight, X } from '@/components/ui/icons'
 import { SearchEmpty, SearchResults, Searching } from '@/components/search/search-results'
-import { GuidedSearchOutcome, hasSearchLine } from '@/components/search/guided-search-outcome'
-import { SearchQuestionBlock } from '@/components/search/search-question-block'
-
-import { useFlag } from '@/hooks/use-flag'
+import { useFlowAnnouncement } from '@/components/ui/question-flow'
 import { useHabitSearch } from '@/hooks/use-habit-search'
-import { useOrbitLook } from '@/hooks/use-orbit-look'
 import { useOffline } from '@/hooks/use-offline'
 import { useOverlayEscape } from '@/hooks/use-overlay-escape'
 import { useAccountScopedState } from '@/hooks/use-session-reset'
 
+const SKY = { target: 'sky', size: 1.6 } as const
+
+function useKeyboardSelection() {
+  const [selected, setSelected] = useState('')
+  const root = useRef<HTMLDivElement>(null)
+  const frame = useRef(0)
+  const holdPointer = useCallback(() => {
+    const node = root.current
+    if (!node) return
+    node.dataset.inputModality = 'keyboard'
+    cancelAnimationFrame(frame.current)
+    frame.current = requestAnimationFrame(() => { frame.current = requestAnimationFrame(() => { node.dataset.inputModality = 'pointer' }) })
+  }, [])
+  useEffect(() => {
+    holdPointer()
+    return () => cancelAnimationFrame(frame.current)
+  }, [holdPointer])
+  const select = useCallback((value: string) => { holdPointer(); setSelected(value) }, [holdPointer])
+  return [root, selected, select] as const
+}
+
+function SearchOutcome({ search, sections, found, miss, onOpen, onCreate, createRefusal }: Readonly<{
+  search: ReturnType<typeof useHabitSearch>; sections: ReturnType<typeof buildSearchSections>; found: boolean; miss: boolean
+  onOpen: (id: string) => void; onCreate: () => void; createRefusal: boolean
+}>) {
+  const t = useTranslations()
+  return <CommandList label={t('habits.search.title')} aria-busy={search.busy} className="k-scroll k-bare k-search-list">
+    {search.showLoading ? <Searching /> : null}
+    {search.isError ? <InlineLoadError message={t('habits.search.loadError')} onRetry={() => void search.refetch()} /> : null}
+    {found ? <SearchResults today={search.today} sections={sections} query={search.query} onOpen={onOpen} /> : null}
+    {miss ? <SearchEmpty query={search.query} onCreate={onCreate} createRefusal={createRefusal} showTitle={false} /> : null}
+    <div className="flex gap-3">
+      {search.page > 1 ? <IconButton label={t('habits.search.previous')} disabled={search.busy} onClick={() => search.setPage(search.page - 1)}><ChevronLeft size={20} strokeWidth={1.5} aria-hidden="true" /></IconButton> : null}
+      {(search.data?.totalPages ?? 0) > search.page ? <IconButton label={t('habits.search.next')} disabled={search.busy} onClick={() => search.setPage(search.page + 1)}><ChevronRight size={20} strokeWidth={1.5} aria-hidden="true" /></IconButton> : null}
+    </div>
+  </CommandList>
+}
+
+/** The search: Orbit above, the habits that match as plain rows, and the words of the person near the thumb. */
 export default function SearchPage() {
   const t = useTranslations()
   const router = useRouter()
   const search = useHabitSearch()
-  const createHabit = (title = '') => router.push(buildHabitCreateHref({ title, from: '/search' }))
-  const guided = useFlag('orbit_guided_flows')
-  useOverlayEscape({ open: true, onDismiss: () => router.back(), restoreFocus: false })
-  return <>
-    <PageHeader title={t('habits.search.title')} titleHeading={!guided} onBack={() => router.back()} backLabel={t('common.back')} />
-    <div className={guided ? 'mx-auto flex w-full max-w-[620px] flex-1 flex-col' : 'mx-auto w-full max-w-[620px]'}>
-      <HabitSearch search={search} guided={guided} onCreateHabit={createHabit} />
-    </div>
-  </>
-}
-
-type OrbitPlace = 'block' | 'line' | 'none'
-
-function useFieldLook(place: OrbitPlace) {
-  const { mascotRef, lookAt, lookTowards, lookAway } = useOrbitLook()
-  const field = useRef<EventTarget | null>(null)
-  useEffect(() => { if (field.current) lookTowards(field.current) }, [place, lookTowards])
-  return {
-    mascotRef,
-    lookAt,
-    onFieldFocus: (event: FocusEvent<HTMLInputElement>) => { field.current = event.target; lookTowards(event.target) },
-    onFieldBlur: () => { field.current = null; lookAway() },
-  }
-}
-
-function HabitSearch({ search, guided, onCreateHabit }: Readonly<{ search: ReturnType<typeof useHabitSearch>; guided: boolean; onCreateHabit: (title: string) => void }>) {
-  const t = useTranslations()
-  const router = useRouter()
+  const [root, selected, select] = useKeyboardSelection()
   const { isOnline } = useOffline()
-  const [selectedValue, setSelectedValue] = useState('')
-  const root = useRef<HTMLDivElement>(null)
-  const hoverFrame = useRef(0)
-  const suppressPointerHover = useCallback(() => {
-    const node = root.current
-    if (!node) return
-    node.dataset.inputModality = 'keyboard'
-    cancelAnimationFrame(hoverFrame.current)
-    hoverFrame.current = requestAnimationFrame(() => {
-      hoverFrame.current = requestAnimationFrame(() => { node.dataset.inputModality = 'pointer' })
-    })
-  }, [])
-  useEffect(() => {
-    suppressPointerHover()
-    return () => cancelAnimationFrame(hoverFrame.current)
-  }, [suppressPointerHover])
   const [createRefusal, setCreateRefusal] = useAccountScopedState(false)
+  useOverlayEscape({ open: true, onDismiss: () => router.back(), restoreFocus: false })
   const entries = buildSearchEntries(search.data, search.query, null, search.today)
+  const sections = useMemo(() => buildSearchSections(entries), [entries])
   const hasQuery = search.text.trim().length > 0
-  const look = useFieldLook(hasQuery ? (hasSearchLine(search) ? 'line' : 'none') : 'block')
-  function createHabit() {
+  const settled = hasQuery && !search.busy && !search.isError
+  const found = settled && entries.length > 0
+  const miss = settled && entries.length === 0
+  const count = t('habits.search.line.count', { count: search.data?.totalCount ?? 0 })
+  const spoken = found ? count : miss ? t.markup('habits.search.emptyTitle', { query: search.query, queryText: (chunks) => chunks }) : null
+  const announcement = useFlowAnnouncement(spoken, 'search')
+  const scene: SceneSpec = { act: found ? 'guide' : 'search', options: SKY }
+  const createHabit = () => {
     if (!isOnline) { setCreateRefusal(true); return }
-    onCreateHabit(search.query)
+    router.push(buildHabitCreateHref({ title: search.query, from: '/search' }))
   }
-  function changeSelection(value: string) {
-    suppressPointerHover()
-    setSelectedValue(value)
-  }
-  const openHabit = (id: string) => router.push(`/habits/${id}`)
-  return <Command shouldFilter={false} disablePointerSelection value={selectedValue} onValueChange={changeSelection} label={t('habits.search.question')} ref={root} className={guided ? 'group/search flex flex-1 flex-col gap-4' : 'group/search flex flex-col gap-4'}>
-    {guided
-      ? <SearchQuestionBlock resting={!hasQuery} mascotRef={look.mascotRef} lookAt={look.lookAt}>
-        <CommandSearchField search={search.text} setSearch={search.changeText} activePageLabel={null} onBack={() => {}} searchMode plain onFieldFocus={look.onFieldFocus} onFieldBlur={look.onFieldBlur} />
-      </SearchQuestionBlock>
-      : <CommandSearchField search={search.text} setSearch={search.changeText} activePageLabel={null} onBack={() => {}} searchMode />}
-    {hasQuery && <CommandList label={t('habits.search.title')} aria-busy={search.busy} className={guided ? 'mx-auto w-full max-w-[592px] px-4 py-2' : 'px-4 py-2'}>
-      {guided
-        ? <GuidedSearchOutcome search={search} entries={entries} mascotRef={look.mascotRef} lookAt={look.lookAt} onOpen={openHabit} onCreate={createHabit} createRefusal={!isOnline && createRefusal} />
-        : <CurrentSearchOutcome search={search} entries={entries} onOpen={openHabit} onCreate={createHabit} createRefusal={!isOnline && createRefusal} />}
-      <div className="flex gap-3"><ActionRow>
-        {search.page > 1 && <IconButton label={t('habits.search.previous')} disabled={search.busy} onClick={() => search.setPage(search.page - 1)}><ChevronLeft size={20} strokeWidth={1.5} aria-hidden="true" /></IconButton>}
-        {(search.data?.totalPages ?? 0) > search.page && <IconButton label={t('habits.search.next')} disabled={search.busy} onClick={() => search.setPage(search.page + 1)}><ChevronRight size={20} strokeWidth={1.5} aria-hidden="true" /></IconButton>}
-      </ActionRow></div>
-    </CommandList>}
-  </Command>
-}
+  const clear = hasQuery
+    ? <button type="button" className="k-ib" aria-label={t('common.clear')} onClick={() => search.changeText('')}><X size={20} strokeWidth={2} aria-hidden="true" /></button>
+    : undefined
 
-function CurrentSearchOutcome({ search, entries, onOpen, onCreate, createRefusal }: Readonly<{
-  search: ReturnType<typeof useHabitSearch>; entries: ReturnType<typeof buildSearchEntries>
-  onOpen: (id: string) => void; onCreate: () => void; createRefusal: boolean
-}>) {
-  const t = useTranslations()
-  return <>
-    {search.showLoading && <Searching />}
-    {search.isError && <InlineLoadError message={t('habits.search.loadError')} onRetry={() => void search.refetch()} />}
-    {!search.busy && !search.isError && (entries.length > 0
-      ? <SearchResults today={search.today} totalCount={search.data?.totalCount ?? 0} sections={buildSearchSections(entries)} query={search.query} onOpen={onOpen} />
-      : <SearchEmpty query={search.query} onCreate={onCreate} createRefusal={createRefusal} />)}
-  </>
+  return (
+    <PageScreen fill scene={scene} top={<TopBar onBack={() => router.back()} backLabel={t('common.back')} tools={clear} />}>
+      <Command shouldFilter={false} disablePointerSelection ref={root} value={selected} onValueChange={select} label={t('habits.search.question')} data-search-page className="flex min-h-0 flex-1 flex-col">
+        <h1 className="sr-only" tabIndex={-1}>{t('habits.search.title')}</h1>
+        <div data-scene="sky" className="k-sky k-search-sky" />
+        <p role="status" className="sr-only">{announcement}</p>
+        {hasQuery ? <SearchOutcome search={search} sections={sections} found={found} miss={miss} onOpen={(id) => router.push(`/habits/${id}`)} onCreate={createHabit} createRefusal={!isOnline && createRefusal} /> : null}
+        <div className="k-body k-search-field">
+          <CommandInput value={search.text} onValueChange={search.changeText} autoFocus data-scene="word" placeholder={t('habits.search.title')}
+            className="w-full border-0 bg-transparent p-0 font-display text-[27px] font-medium leading-[44px] tracking-[-0.035em] text-[var(--fg-1)] caret-[var(--primary)] outline-none forced-colors:[outline:none] focus-visible:shadow-none placeholder:text-[var(--fg-3)]" />
+        </div>
+      </Command>
+    </PageScreen>
+  )
 }

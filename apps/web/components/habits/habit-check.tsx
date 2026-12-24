@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { animate } from 'motion/react'
 import { motionSprings, resolveMotionPreset } from '@orbit/shared/theme'
 import type { HabitStatus } from '@orbit/shared/contracts/lists'
-import { HABIT_CHECK_PATH, HABIT_CHECK_PERIMETER, habitCheckProgress } from '@orbit/shared/utils/habit-row-status'
+import { HABIT_CHECK_PATH, HABIT_CHECK_PERIMETER, HABIT_CHECK_SIZE, HABIT_CHECK_STROKE, habitCheckProgress } from '@orbit/shared/utils/habit-row-status'
 import { Check, Plus, X } from '@/components/ui/icons'
 import { useListBulk, useListScope } from '@/components/motion/list-motion'
 import { useViewportMatch } from '@/hooks/use-viewport-match'
@@ -22,9 +22,9 @@ function SlipMark({ slipped }: Readonly<{ slipped: boolean }>) {
 }
 
 function CheckProgressStroke({ ratio, bad }: Readonly<{ ratio: number; bad: boolean }>) {
-  return <svg aria-hidden="true" width={28} height={28} className="absolute inset-0">
+  return <svg aria-hidden="true" width={HABIT_CHECK_SIZE} height={HABIT_CHECK_SIZE} className="absolute inset-0">
     <path d={HABIT_CHECK_PATH} fill="none" stroke={bad ? 'var(--status-bad)' : 'var(--primary)'}
-      strokeWidth={1} strokeDasharray={`${ratio * HABIT_CHECK_PERIMETER} ${HABIT_CHECK_PERIMETER}`} strokeLinecap="round" />
+      strokeWidth={HABIT_CHECK_STROKE} strokeDasharray={`${ratio * HABIT_CHECK_PERIMETER} ${HABIT_CHECK_PERIMETER}`} strokeLinecap="round" />
   </svg>
 }
 
@@ -62,8 +62,8 @@ export function HabitCheck({ status, label, unavailable = false, progress, slipp
   if (unavailable) return (
     <span data-habit-check="" data-focus-ring-owner="" data-status="unavailable"
       role={label ? 'img' : undefined} aria-label={label}
-      className="habit-check-motion relative inline-flex shrink-0 items-center justify-center rounded-[12px]"
-      style={{ width: 28, height: 28, background: 'var(--bg-well)', boxShadow: 'none' }} />
+      className="habit-check-motion relative inline-flex shrink-0 items-center justify-center rounded-full"
+      style={{ width: HABIT_CHECK_SIZE, height: HABIT_CHECK_SIZE, background: 'var(--bg-well)', boxShadow: 'none' }} />
   )
   const { graphic: color } = progress ? { graphic: 'var(--track-empty)' } : {
     empty: { graphic: 'var(--status-empty)' }, done: { graphic: 'var(--fg-1)' }, overdue: { graphic: 'var(--status-overdue)' }, bad: { graphic: 'var(--status-bad)' },
@@ -72,8 +72,8 @@ export function HabitCheck({ status, label, unavailable = false, progress, slipp
     <span ref={checkRef} data-habit-check="" data-focus-ring-owner="" data-status={status}
       data-habit-check-settle={settleFrom === null ? undefined : ''}
       role={label ? 'img' : undefined} aria-label={label}
-      className="habit-check-motion relative inline-flex shrink-0 items-center justify-center rounded-[12px]"
-      style={{ width: 28, height: 28, background: done ? 'var(--fg-1)' : 'var(--habit-check-feedback, transparent)', boxShadow: done ? 'none' : `inset 0 0 0 1px ${color}`,
+      className="habit-check-motion relative inline-flex shrink-0 items-center justify-center rounded-full"
+      style={{ width: HABIT_CHECK_SIZE, height: HABIT_CHECK_SIZE, background: done ? 'var(--fg-1)' : 'var(--habit-check-feedback, transparent)', boxShadow: done ? 'none' : `inset 0 0 0 ${HABIT_CHECK_STROKE}px ${color}`,
         // WHY: the tick has the canvas colour, so a fill that fades in hides it on the first frames https://web.dev/articles/rail
         transition: done ? 'none' : undefined }}>
       {done ? <span data-habit-check-feedback="" aria-hidden="true" className="pointer-events-none absolute inset-0 rounded-[inherit]" /> : null}

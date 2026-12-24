@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import React from 'react'
 
@@ -60,11 +60,11 @@ describe('ClarificationCard quick options', () => {
     isPendingRef.current = false
   })
 
-  it('answers with OptionCard quick options in one group and sends the value the button sends', async () => {
+  it('answers with words in one radio group and sends the value of the answer', async () => {
     enableTestFlags('orbit_guided_flows')
     mutateAsync.mockResolvedValueOnce({ ok: true, data: { operation: { status: 'Succeeded' } } })
     render(<ClarificationCard clarificationRequest={baseClarification} />, { wrapper: createWrapper() })
-    const options = [...document.querySelectorAll<HTMLButtonElement>('[data-option-group] [data-option-card]')]
+    const options = within(screen.getByRole('radiogroup')).getAllByRole('radio')
     expect(options.map((option) => option.textContent)).toEqual(baseClarification.quickActions.map((action) => action.label))
     fireEvent.click(options[1]!)
     await waitFor(() => expect(mutateAsync).toHaveBeenCalledWith({ operationId: baseClarification.operationId, value: baseClarification.quickActions[1]!.value }))
@@ -74,7 +74,7 @@ describe('ClarificationCard quick options', () => {
     enableTestFlags('orbit_guided_flows')
     const five = { ...baseClarification, quickActions: [...baseClarification.quickActions, { label: 'habits.clarification.quickAction.daily', value: 'extra', description: null }] }
     const view = render(<ClarificationCard clarificationRequest={five} />, { wrapper: createWrapper() })
-    expect(document.querySelector('[data-option-card]')).toBeNull()
+    expect(within(screen.getByRole('radiogroup')).getAllByRole('radio')).toHaveLength(five.quickActions.length)
     view.unmount()
   })
 
@@ -82,8 +82,7 @@ describe('ClarificationCard quick options', () => {
     enableTestFlags('orbit_guided_flows')
     const long = { ...baseClarification, quickActions: [baseClarification.quickActions[0]!, { label: 'Three times every single week', value: 'long', description: null }] }
     render(<ClarificationCard clarificationRequest={long} />, { wrapper: createWrapper() })
-    expect(document.querySelector('[data-option-card]')).toBeNull()
-    expect(screen.getByRole('button', { name: 'Three times every single week' })).toBeInTheDocument()
+    expect(screen.getByRole('radio', { name: 'Three times every single week' })).toBeInTheDocument()
   })
 })
 

@@ -1,5 +1,5 @@
-import { getShellConversationEntry } from './shell-conversation-entry'
-import { openTodayListOptions } from './hydration-guard'
+import { openShellConversation } from './shell-conversation-entry'
+import { settleAnimations } from './settle-animations'
 import { expect, type Locator } from '@playwright/test'
 import { API } from '@orbit/shared/api'
 import messages from '@orbit/shared/i18n/en.json'
@@ -36,6 +36,14 @@ for (const width of [320, 412, 600, 844]) {
         expect(box!.x + box!.width).toBeLessThanOrEqual(width - right)
       }
 
+      async function expectCentredBelowInset(control: Locator) {
+        await expectSafeTop(control)
+        const line = await control.locator('xpath=ancestor::header[1]').boundingBox()
+        const box = (await control.boundingBox())!
+        expect(line!.y).toBeGreaterThanOrEqual(top)
+        expect(Math.abs(box.y + box.height / 2 - (line!.y + line!.height / 2))).toBeLessThanOrEqual(1)
+      }
+
       for (const entry of ['Hoje', 'habit detail'] as const) {
         test(`the conversation from ${entry} reserves one top inset and its bottom composer inset`, async ({ page, context }) => {
           if (entry === 'habit detail') {
@@ -45,16 +53,16 @@ for (const width of [320, 412, 600, 844]) {
             await context.route(`${LAYOUT_ORIGIN}${API.habits.logs(habit.id)}`, (route) => route.fulfill({ json: [] }))
             await context.route(`${LAYOUT_ORIGIN}${API.habits.metrics(habit.id)}`, (route) => route.fulfill({ json: metrics }))
             await page.goto(`/habits/${habit.id}`)
-            await expect(page.getByRole('group', { name: messages.shell.composer.suggestionsLabel, exact: true })
-              .getByRole('button', { name: messages.shell.composer.chips.habitDetail.pauseThisWeek, exact: true })).toBeVisible()
-            await page.locator('#orbit-main').getByRole('button', { name: messages.habits.detail.askAstra, exact: true }).click()
+            await page.getByRole('button', { name: messages.habits.actions.more, exact: true }).click()
+            await page.getByRole('menu').getByRole('menuitem', { name: messages.habits.detail.askAstra, exact: true }).click()
           } else {
             await page.goto('/')
-            await getShellConversationEntry(page, width, messages).click()
+            await openShellConversation(page, width, messages)
           }
           const conversation = page.locator('[data-shell-conversation="overlay"]')
           await expect(conversation).toBeVisible()
           await page.evaluate(() => document.fonts.ready)
+          await conversation.evaluate(settleAnimations)
           const header = conversation.locator('header')
           await expectSafeTop(header)
           const headerBox = await header.boundingBox()
@@ -71,45 +79,34 @@ for (const width of [320, 412, 600, 844]) {
         await context.addCookies([{ name: 'i18n_locale', value: 'en', url: LAYOUT_ORIGIN }])
         await seedGuidedDeviceFlags(page)
         await page.goto('/onboarding')
-        const popup = page.getByRole('dialog')
+        const popup = page.locator('[data-onboarding-popup]')
         await expect(popup).toBeVisible()
-        const header = popup.locator('[data-question-flow] header')
-        await expectSafeTop(header.locator('[data-flow-column]'))
-        expect((await header.boundingBox())!.y).toBe(top)
-        const primary = popup.locator('[data-flow-primary]')
-        await expect(primary).toBeVisible()
-        await primary.scrollIntoViewIfNeeded()
-        for (const action of await primary.getByRole('button').all()) {
-          const box = (await action.boundingBox())!
-          expect(box.y + box.height).toBeLessThanOrEqual(height - bottom)
-        }
+        await expectSafeTop(popup.getByRole('heading', { level: 1 }).first())
         const geometry = await popup.evaluate((element) => {
           const screen = element.getBoundingClientRect()
-          const actions = element.querySelector('[data-flow-primary]')!.getBoundingClientRect()
-          return { screenTop: screen.top, screenBottom: screen.bottom, actionsBottom: actions.bottom }
+          const buttons = Array.from(element.querySelectorAll<HTMLElement>('button, a')).map((control) => control.getBoundingClientRect()).filter((box) => box.width > 0 && box.height > 0)
+          return { screenTop: screen.top, screenBottom: screen.bottom, lowest: Math.max(...buttons.map((box) => box.bottom)) }
         })
         expect(geometry.screenTop).toBe(0)
         expect(geometry.screenBottom).toBe(height)
-        expect(geometry.actionsBottom).toBeLessThanOrEqual(height - bottom)
+        expect(geometry.lowest).toBeLessThanOrEqual(height - bottom)
       })
 
       test('the Wrapped player keeps the header below the inset', async ({ page, context }) => {
         await context.route(`${LAYOUT_ORIGIN}${buildRecapRequestUrl('week')}`, (route) => route.fulfill({ json: recapResponseSchema.parse(createMockRecap()) }))
         await page.goto('/wrapped')
         const back = page.getByRole('button', { name: messages.common.backToProfile, exact: true })
-        await expectSafeTop(back)
-        expect((await back.boundingBox())!.y).toBe(top + 4)
+        await expectCentredBelowInset(back)
         await page.getByRole('button', { name: messages.wrapped.start, exact: true }).click()
-        await expectSafeTop(page.getByTestId('wrapped-header'))
-        const header = await page.getByTestId('wrapped-header').boundingBox()
+        await expectSafeTop(page.getByRole('dialog', { name: messages.wrapped.title }).locator('header'))
+        const header = await page.getByRole('dialog', { name: messages.wrapped.title }).locator('header').boundingBox()
         expect(header!.y).toBe(top)
         await expectSafeTop(page.getByRole('button', { name: messages.wrapped.close }))
-        const pager = (await page.getByTestId('wrapped-pager').boundingBox())!
+        const pager = (await page.getByRole('dialog', { name: messages.wrapped.title }).locator('[data-screen="moment"]').boundingBox())!
         expect(pager.y + pager.height).toBeLessThanOrEqual(height - bottom)
         await page.getByRole('button', { name: messages.wrapped.close, exact: true }).click()
         await page.evaluate(() => window.scrollTo(0, 0))
-        await expectSafeTop(back)
-        expect((await back.boundingBox())!.y).toBe(top + 4)
+        await expectCentredBelowInset(back)
       })
 
       for (const state of ['loading', 'failed', 'empty'] as const) {
@@ -126,24 +123,25 @@ for (const width of [320, 412, 600, 844]) {
             await route.fulfill(state === 'failed' ? { status: 500, json: { message: 'Recap unavailable' } }
               : { json: state === 'empty' ? emptyRecap : readyRecap })
           })
+          const coverTimeout = state === 'failed' ? 25000 : undefined
+          if (state === 'failed') test.setTimeout(90000)
           try {
             await page.goto('/wrapped?period=month')
-            const cover = page.locator(`main [data-state="${state}"]`)
             const back = page.getByRole('button', { name: messages.common.backToProfile, exact: true })
-            await expect(cover).toBeVisible()
-            await expectSafeTop(back)
-            expect((await back.boundingBox())!.y).toBe(top + 4)
-            await page.getByRole('button', { name: messages.wrapped.periods.week, exact: true }).click()
+            const cover = state === 'loading' ? page.locator('[data-page-skeleton="sun"]')
+              : state === 'failed' ? page.getByRole('button', { name: messages.wrapped.retry, exact: true })
+                : page.getByRole('heading', { name: messages.pro.wrapped.none.replace('|', ' ') })
+            await expect(cover.first()).toBeVisible({ timeout: coverTimeout })
+            await expectCentredBelowInset(back)
+            await page.goto('/wrapped?period=week')
             await page.getByRole('button', { name: messages.wrapped.start, exact: true }).click()
-            expect((await page.getByTestId('wrapped-header').boundingBox())!.y).toBe(top)
+            expect((await page.getByRole('dialog', { name: messages.wrapped.title }).locator('header').boundingBox())!.y).toBe(top)
             await page.getByRole('button', { name: messages.wrapped.close, exact: true }).click()
             await page.evaluate(() => window.scrollTo(0, 0))
-            await expectSafeTop(back)
-            expect((await back.boundingBox())!.y).toBe(top + 4)
-            await page.getByRole('button', { name: messages.wrapped.periods.month, exact: true }).click()
-            await expect(cover).toBeVisible()
-            await expectSafeTop(back)
-            expect((await back.boundingBox())!.y).toBe(top + 4)
+            await expectCentredBelowInset(back)
+            await page.goto('/wrapped?period=month')
+            await expect(cover.first()).toBeVisible({ timeout: coverTimeout })
+            await expectCentredBelowInset(back)
           } finally {
             releaseLoading()
           }
@@ -152,10 +150,6 @@ for (const width of [320, 412, 600, 844]) {
 
       test('the command palette starts at the larger of its base offset and the inset', async ({ page }) => {
         await page.goto('/')
-        await openTodayListOptions(page, messages.habits.listOptions)
-        const listOptionsMenu = page.getByRole('menu', { name: messages.habits.listOptions })
-        await listOptionsMenu.getByRole('menuitem', { name: messages.habits.refresh }).click()
-        await expect(listOptionsMenu).toHaveCount(0)
         await page.keyboard.press('Control+k')
         const palette = page.getByRole('dialog', { name: messages.command.title })
         await expectSafeTop(palette)

@@ -1,16 +1,11 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
 import { useLocale, useTranslations } from 'next-intl'
-import { PADDING, SPACING } from '@orbit/shared/theme'
 import { getOrbitRest } from '@orbit/shared/chat'
 import { prepareChatRequest } from '@orbit/shared/stores'
 import type { CalendarDayEntry } from '@orbit/shared/types/calendar'
 import type { CalendarView } from '@orbit/shared/utils/calendar-navigation'
-import { buildCalendarOrbitRequest, formatAPIDate, formatCalendarOrbitLine, nextCalendarPageTurn, resolveCalendarOrbitLine, type CalendarMonthDisplayState, type CalendarOrbitLine as CalendarOrbitLineModel } from '@orbit/shared/utils'
-import { TodayAstraLine } from '@/components/today/today-astra-line'
-import { useFlag } from '@/hooks/use-flag'
-import { useOrbitLook } from '@/hooks/use-orbit-look'
+import { buildCalendarOrbitRequest, formatAPIDate, formatCalendarOrbitLine, resolveCalendarOrbitLine, type CalendarMonthDisplayState, type CalendarOrbitLine as CalendarOrbitLineModel } from '@orbit/shared/utils'
 import { useProfile } from '@/hooks/use-profile'
 import { useChatStore } from '@/stores/chat-store'
 import { useUIStore } from '@/stores/ui-store'
@@ -47,25 +42,6 @@ function useCalendarOrbitModel(props: CalendarOrbitLineProps): { line: CalendarO
   return { line, page: span?.from ?? monthStart }
 }
 
-function usePageTurns(view: CalendarView, page: string): number {
-  const [turn, setTurn] = useState({ view, page, turns: 0 })
-  const next = nextCalendarPageTurn(turn, view, page)
-  if (next !== turn) setTurn(next)
-  return next.turns
-}
-
-function useSelectedDayLook(selectedDay: string, page: string) {
-  const { mascotRef, lookAt, lookTowards, lookAway } = useOrbitLook()
-  const shown = useRef({ selectedDay, page })
-  useEffect(() => {
-    const before = shown.current
-    shown.current = { selectedDay, page }
-    if (before.page !== page) lookAway()
-    else if (before.selectedDay !== selectedDay) lookTowards(document.querySelector(`[data-calendar-date="${selectedDay}"]`))
-  }, [selectedDay, page, lookTowards, lookAway])
-  return { mascotRef, lookAt }
-}
-
 function useOrbitRest(isOnline: boolean) {
   const t = useTranslations()
   const { profile } = useProfile()
@@ -73,29 +49,18 @@ function useOrbitRest(isOnline: boolean) {
   return { reason: rest ? t(rest) : undefined, mascotState: rest ? 'descansando' as const : 'parado' as const }
 }
 
-/** The Orbit line of Calendário: Orbit at 48 and one fact about the selected day or the shown month. A press opens the conversation with that period offered above the composer. With the guided flows off, Calendário has no line. */
+/** The line of Orbit under the name of the period: one fact about the chosen day or the shown month. A press opens the conversation with that period offered above the composer. */
 export function CalendarOrbitLine(props: Readonly<CalendarOrbitLineProps>) {
-  return useFlag('orbit_guided_flows') ? <CalendarOrbitLineRow {...props} /> : null
-}
-
-function CalendarOrbitLineRow(props: Readonly<CalendarOrbitLineProps>) {
   const t = useTranslations()
   const locale = useLocale()
-  const { line, page } = useCalendarOrbitModel(props)
-  const turns = usePageTurns(props.view, page)
-  const { mascotRef, lookAt } = useSelectedDayLook(props.selectedDay, page)
-  const { reason, mascotState } = useOrbitRest(props.isOnline)
-  if (!line) return null
-  const sentence = line.kind === 'loading' ? null : line
+  const { line } = useCalendarOrbitModel(props)
+  const { reason } = useOrbitRest(props.isOnline)
+  if (!line || line.kind === 'loading') return null
   const openConversation = () => {
-    if (!sentence) return
-    prepareChatRequest(useChatStore.getState(), buildCalendarOrbitRequest(sentence, locale, t))
+    prepareChatRequest(useChatStore.getState(), buildCalendarOrbitRequest(line, locale, t))
     useUIStore.getState().setAstraConversationOpen(true)
   }
-  return <div data-testid="calendar-orbit-line" className="flex flex-col gap-1" style={{ paddingBlock: PADDING.sectionGap - SPACING.s16 }}>
-    <TodayAstraLine text={sentence ? formatCalendarOrbitLine(sentence, locale, t) : t('calendar.loading')}
-      destination={reason ?? t('todayAstra.openConversation')} loading={!sentence} busy={!sentence} disabled={!sentence || Boolean(reason)}
-      onPress={openConversation} mascotState={mascotState} lookAt={lookAt} turnKey={turns} mascotRef={mascotRef} />
-    {reason ? <p data-testid="calendar-orbit-line-reason" className="m-0 px-screen-gutter text-[var(--fg-3)]" style={{ fontSize: 12, lineHeight: 1.4 }}>{reason}</p> : null}
+  return <div data-testid="calendar-orbit-line" className="sr-only focus-within:not-sr-only" style={{ padding: '0 var(--screen-margin)' }}>
+    <button type="button" className="k-cap" style={{ margin: 0, textAlign: 'start' }} disabled={Boolean(reason)} title={reason ?? t('todayAstra.openConversation')} onClick={openConversation}>{formatCalendarOrbitLine(line, locale, t)}</button>
   </div>
 }

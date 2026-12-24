@@ -4,7 +4,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
 import { createMockHabit, createMockProfile } from '@orbit/shared/__tests__/factories'
-import { enableTestFlags } from '@orbit/shared/test-support/flag-state'
 import { makeHabitDetail } from '@orbit/shared/test-support/habit-detail-fixtures'
 import type { HabitDetail } from '@orbit/shared/types/habit'
 import { HabitDetailScreen } from '@/components/habits/habit-detail-screen'
@@ -17,6 +16,7 @@ const state = vi.hoisted(() => ({
   detail: null as HabitDetail | null,
 }))
 
+vi.mock('@/hooks/use-duplicate-habit', () => ({ useDuplicateHabit: () => ({ mutateAsync: vi.fn(), isPending: false }) }))
 vi.mock('react-i18next', () => ({
   initReactI18next: { type: '3rdParty', init: () => {} },
   useTranslation: () => ({ t: (key: string, params?: Record<string, unknown>) => i18n.t(key, params), i18n: { language: i18n.language } }),
@@ -25,7 +25,6 @@ vi.mock('expo-router', () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn(), canGoBack: () => true }),
   useIsFocused: () => true, useLocalSearchParams: () => ({}), usePathname: () => '/',
 }))
-vi.mock('expo-router/react-navigation', () => ({ usePreventRemove: vi.fn() }))
 vi.mock('expo-crypto', () => ({ randomUUID: () => '11111111-1111-4111-8111-111111111111' }))
 vi.mock('@/lib/sentry', () => ({ captureError: vi.fn() }))
 vi.mock('@/lib/use-app-theme', () => ({
@@ -45,7 +44,7 @@ vi.mock('@/hooks/use-habit-queries', async (importOriginal) => {
     useHabitMetrics: () => ({ data: undefined, isLoading: false, isError: false }),
   }
 })
-vi.mock('@/hooks/use-habit-logging', () => ({ useLogHabit: () => ({ mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false }) }))
+vi.mock('@/hooks/use-habit-logging', () => ({ useSkipHabit: () => ({ mutateAsync: vi.fn(), isPending: false }), useLogHabit: () => ({ mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false }) }))
 vi.mock('@/hooks/use-delete-habit', () => ({ useDeleteHabit: () => ({ mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false }) }))
 vi.mock('@/hooks/use-update-checklist', () => ({ useUpdateChecklist: () => ({ mutate: vi.fn(), mutateAsync: vi.fn() }) }))
 vi.mock('@/hooks/use-update-habit', () => ({ useUpdateHabit: () => ({ mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false }) }))
@@ -62,8 +61,7 @@ vi.mock('@/hooks/use-tags', () => ({
   useCreateTag: () => ({ mutateAsync: vi.fn(), isPending: false }), useUpdateTag: () => ({ mutateAsync: vi.fn(), isPending: false }),
   useDeleteTag: () => ({ mutateAsync: vi.fn(), isPending: false }),
 }))
-vi.mock('@/components/habits/checklist-templates', () => ({ ChecklistTemplates: () => null }))
-vi.mock('@/components/habits/goal-linking-field', () => ({ GoalLinkingField: () => null, useLinkableGoals: () => ({ data: [], isSuccess: true, isLoading: false, isError: false, refetch: vi.fn() }) }))
+vi.mock('@/components/habits/use-linkable-goals', () => ({ useLinkableGoals: () => ({ data: [], isSuccess: true, isLoading: false, isError: false, refetch: vi.fn() }) }))
 vi.mock('@/hooks/use-checklist-templates', () => ({
   useChecklistTemplates: () => ({ data: [], isLoading: false, isError: false, refetch: vi.fn() }),
   useCreateChecklistTemplate: () => ({ mutate: vi.fn(), isPending: false }),
@@ -75,7 +73,8 @@ type Tree = ReturnType<typeof renderNavigation>
 const named = (node: ReturnType<Tree['hosts']>[number], name: string) => node.props.accessibilityLabel === name || node.findAll((child) => child.props.children === name).length > 0
 const control = (tree: Tree, name: string) => tree.hosts().find((node) => typeof node.props.onPress === 'function' && named(node, name))
 const hasTestId = (tree: Tree, testID: string) => tree.hosts().some((node) => node.props.testID === testID)
-const heading = (tree: Tree) => tree.hosts().filter((node) => node.props.accessibilityRole === 'header').map((node) => (typeof node.props.children === 'string' ? node.props.children : ''))
+const labelled = (tree: Tree, label: string) => tree.hosts().some((node) => node.props.accessibilityLabel === label)
+const sentenceWords = (tree: Tree, messages: typeof en) => tree.hosts().filter((node) => typeof node.props.onPress === 'function' && (node.props.accessibilityLabel ?? '').startsWith(messages.habits.sentence.change.split('{text}')[0]!))
 async function settle() { await act(async () => { await Promise.resolve(); await Promise.resolve() }) }
 async function tap(tree: Tree, name: string) {
   const target = control(tree, name)
@@ -103,55 +102,37 @@ describe.each(['pt-BR', 'en'] as const)('every Android edit entry of Hoje and ha
   const messages = locale === 'en' ? en : ptBR
   beforeEach(async () => { await i18n.changeLanguage(locale) })
 
-  it('opens the guided edit flow on its summary from the Hoje edit host the row menu fills', async () => {
-    enableTestFlags('orbit_guided_flows')
+  it('opens the edit flow on the sentence of the habit from the Hoje edit host the row menu fills', async () => {
     const habit = createMockHabit({ id: 'habit-1', title: 'Correr', frequencyUnit: 'Day', frequencyQuantity: 1 })
     const tree = renderNavigation(todayModals(null))
-    expect(hasTestId(tree, 'question-flow')).toBe(false)
+    expect(hasTestId(tree, 'flow-screen')).toBe(false)
     tree.update(todayModals(habit))
     await settle()
     expect(hasTestId(tree, 'flow-screen')).toBe(true)
-    expect(heading(tree)).toContain(messages.habits.flow.confirm.question)
+    expect(sentenceWords(tree, messages).length).toBeGreaterThan(0)
+    expect(labelled(tree, messages.habits.flow.what.label)).toBe(false)
     tree.unmount()
   })
 
-  it('opens the guided edit flow on its summary from the pencil of habit detail', async () => {
-    enableTestFlags('orbit_guided_flows')
+  it('opens the edit flow on the sentence of the habit from the pencil of habit detail', async () => {
     const tree = mountDetail()
     await settle()
+    expect(hasTestId(tree, 'flow-screen')).toBe(false)
     await tap(tree, messages.habits.editHabit)
     await settle()
-    expect(hasTestId(tree, 'question-flow')).toBe(true)
-    expect(heading(tree)).toContain(messages.habits.flow.confirm.question)
+    expect(hasTestId(tree, 'flow-screen')).toBe(true)
+    expect(sentenceWords(tree, messages).length).toBeGreaterThan(0)
     tree.unmount()
   })
 
-  it('opens the guided create flow from Add sub-habit on habit detail', async () => {
-    enableTestFlags('orbit_guided_flows')
+  it('opens the create flow on the question of the name from Add sub-habit on habit detail', async () => {
     const tree = mountDetail()
     await settle()
+    expect(hasTestId(tree, 'flow-screen')).toBe(false)
     await tap(tree, messages.habits.detail.addSubHabit)
     await settle()
-    expect(hasTestId(tree, 'question-flow')).toBe(true)
-    expect(heading(tree)).toContain(messages.habits.flow.what.question)
+    expect(hasTestId(tree, 'flow-screen')).toBe(true)
+    expect(labelled(tree, messages.habits.flow.what.label)).toBe(true)
     tree.unmount()
   })
 })
-
-describe('the Android edit entries with orbit_guided_flows off', () => {
-  it('keep the current edit form from the Hoje edit host and the pencil', async () => {
-    await i18n.changeLanguage('pt-BR')
-    const habit = createMockHabit({ id: 'habit-1', title: 'Correr', frequencyUnit: 'Day', frequencyQuantity: 1 })
-    const list = renderNavigation(todayModals(habit))
-    await settle()
-    expect(hasTestId(list, 'question-flow')).toBe(false)
-    list.unmount()
-    const detail = mountDetail()
-    await settle()
-    await tap(detail, ptBR.habits.editHabit)
-    await settle()
-    expect(hasTestId(detail, 'question-flow')).toBe(false)
-    detail.unmount()
-  })
-})
-

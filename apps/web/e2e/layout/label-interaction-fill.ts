@@ -53,7 +53,7 @@ async function readFill(control: FillControl) {
     }
     const inlineInset = paint.reserveInline ? clearance : 0
     const blockInset = paint.reserveBlock ? clearance : 0
-    const trailingInset = element.closest('.orbit-list-row-column:has(> .orbit-list-row-action)') ? 0 : inlineInset
+    const trailingInset = element.closest('[data-slot="list-row"]:has(> [data-slot="list-row"] > button:not([data-slot="list-row-body"]))') ? 0 : inlineInset
     const paintsReach = Object.entries(target).every(([edge, value]) => Math.abs(bounds[edge as keyof typeof bounds] - value) <= 1)
     const paintTarget = [paint.reserveInline, paint.reserveBlock, paintsReach].includes(true) ? target : paint.control
     const paddings = content.filter((rect) => rect.width > 0).map((rect) => ({

@@ -52,8 +52,14 @@ afterEach(async () => {
 })
 
 describe('the mark in a shared image on Android', () => {
-  it.each(['wrapped', 'progress'] as const)('draws the new static mark and no old mark in the %s share card', async (variant) => {
-    expectStaticMark(await renderCard(<ShareCard recap={createMockRecap()} variant={variant} />, 'share-card'))
+  it('draws the new static mark and no old mark in the wrapped share card', async () => {
+    expectStaticMark(await renderCard(<ShareCard recap={createMockRecap()} variant="wrapped" />, 'share-card'))
+  })
+
+  it('draws the progress poster with the figures only: no mark of any kind', async () => {
+    const card = await renderCard(<ShareCard recap={createMockRecap()} variant="progress" />, 'share-card')
+    expect(hostsOf(card).some((node) => /orbit-mascot|orbit-mark|astra-glyph/.test(String(node.props.testID)))).toBe(false)
+    expect(card.findAll((node) => typeof node.type === 'string' && node.props.testID === 'share-card-figure').length).toBeGreaterThan(0)
   })
 
   it('draws the new static mark and the streak eyebrow in the streak milestone card', async () => {

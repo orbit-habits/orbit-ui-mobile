@@ -14,6 +14,7 @@ const sheetCalls = vi.hoisted(() => ({ present: vi.fn(), dismiss: vi.fn() }))
 
 vi.unmock('@/components/ui/sheet')
 vi.mock('@lodev09/react-native-true-sheet', () => ({
+  TrueSheetOverlay: ({ children }: { children?: React.ReactNode }) => <>{children}</>,
   TrueSheet: class extends React.Component<{
     children: React.ReactNode; header?: React.ReactNode; footer?: React.ReactNode
     onDidDismiss?: () => void

@@ -1,4 +1,3 @@
-import React from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMockProactiveItem } from '@orbit/shared/__tests__/factories'
 import { enableTestFlags } from '@orbit/shared/test-support/flag-state'
@@ -16,7 +15,6 @@ vi.mock('expo-router', () => ({ useRouter: () => ({ navigate: vi.fn() }) }))
 vi.mock('@/hooks/use-offline', () => ({ useOffline: () => ({ isOnline: mocks.online }) }))
 vi.mock('@/hooks/use-profile', () => ({ useProfile: () => ({ profile: mocks.profile, isPending: false, isError: false }) }))
 vi.mock('@/hooks/use-proactive-item', () => ({ useProactiveItem: () => ({ item: mocks.proactive ? createMockProactiveItem({ text: 'Check in' }) : null, openItem: vi.fn() }) }))
-vi.mock('@/components/ui/orbit-mascot', () => ({ OrbitMascot: (props: Record<string, unknown>) => React.createElement('OrbitMascotProbe', props) }))
 vi.mock('@/lib/use-app-theme', () => ({ useAppTheme: () => ({ currentScheme: 'orange', currentTheme: 'dark' }) }))
 
 const renderer = require('react-test-renderer') as typeof import('react-test-renderer')
@@ -33,7 +31,6 @@ async function renderLine(): Promise<Tree> {
   })
   return tree
 }
-const probe = (tree: Tree) => tree.root.findAll(node => (node.type as unknown) === 'OrbitMascotProbe')[0]!.props as { size: number; state?: string; still?: boolean; live?: string }
 const row = (tree: Tree) => tree.root.findAll(node => typeof node.type === 'string' && node.props.testID === 'today-astra-slot')[0]!
 
 describe('Android Orbit line on Hoje', () => {
@@ -44,30 +41,27 @@ describe('Android Orbit line on Hoje', () => {
     useUIStore.setState({ astraConversationOpen: false })
   })
 
-  it('draws the live Orbit at 48 and names the row by the sentence', async () => {
+  it('names the row by the sentence and hints the conversation', async () => {
     enableTestFlags('orbit_guided_flows')
     const tree = await renderLine()
-    expect(probe(tree)).toMatchObject({ size: 48, state: 'parado', live: 'withLead' })
-    expect(probe(tree).still).toBeUndefined()
+    expect(tree.root.findAll((node) => String(node.type) === 'OrbitMascotProbe' || node.props.testID === 'orbit-mascot')).toHaveLength(0)
     expect(row(tree).props.accessibilityLabel).toBe('Check in')
     expect(row(tree).props.accessibilityHint).toBe('todayAstra.openConversation')
   })
 
-  it('shows Descansando and a first person reason offline, and the press opens the conversation', async () => {
+  it('shows a first person reason offline, and the press opens the conversation', async () => {
     enableTestFlags('orbit_guided_flows')
     mocks.online = false
     const tree = await renderLine()
-    expect(probe(tree).state).toBe('descansando')
     expect(row(tree).props.accessibilityLabel).toBe('todayAstra.guided.offline')
     await renderer.act(() => { (row(tree).props.onPress as () => void)() })
     expect(useUIStore.getState().astraConversationOpen).toBe(true)
   })
 
-  it('shows Descansando at the message limit', async () => {
+  it('shows the rest reason at the message limit', async () => {
     enableTestFlags('orbit_guided_flows')
     mocks.profile = { ...mocks.profile, aiMessagesUsed: 5 }
     const tree = await renderLine()
-    expect(probe(tree).state).toBe('descansando')
     expect(row(tree).props.accessibilityLabel).toBe('conversation.restLimit')
   })
 
@@ -88,12 +82,9 @@ describe('Android Orbit line on Hoje', () => {
     expect(row(tree).props.accessibilityLabel).toBe('todayAstra.returningBounded')
   })
 
-  it('draws the Orbit at 48 that runs with the conversation entry, with no state, while the flag is off', async () => {
+  it('keeps the sentence row while the flag is off and the phone is offline', async () => {
     mocks.online = false
     const tree = await renderLine()
-    expect(probe(tree)).toMatchObject({ size: 48, live: 'withLead' })
-    expect(probe(tree).still).toBeUndefined()
-    expect(probe(tree).state).toBeUndefined()
     expect(row(tree).props.accessibilityLabel).toBe('Check in')
   })
 })

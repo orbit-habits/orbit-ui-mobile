@@ -139,22 +139,26 @@ describe('Markdown server rendering', () => {
     expect(markup).not.toContain('title=')
   })
 
+  it.each([false, true])('keeps small headings, deleted text, rules and the start of a list with copyable blocks %s', (copyableBlocks) => {
+    const content = '#### Four\n\n##### Five\n\n###### Six\n\n~~removed~~\n\n---\n\n3. third\n4. fourth\n\ntext\n\n1. first'
+    const markup = renderToStaticMarkup(<Markdown content={content} copyableBlocks={copyableBlocks} />)
+    for (const element of ['<h4>Four</h4>', '<h5>Five</h5>', '<h6>Six</h6>', '<del>removed</del>', '<ol start="3">']) expect(markup).toContain(element)
+    expect(markup).toMatch(/<hr\/?>/)
+    expect(markup.match(/<ol/g)).toHaveLength(2)
+  })
+
   it('keeps unsupported Markdown elements and attributes out of server markup', () => {
     const content = [
-      '#### Heading',
-      '~~removed~~',
       '![image](https://example.com/image.png)',
-      '---',
       '- [x] task',
-      '3. third',
       '```js\ncode\n```',
       '| column |\n| :---: |\n| cell |',
     ].join('\n\n')
     const markup = renderToStaticMarkup(<Markdown content={content} />)
-    expect(markup).not.toMatch(/<(?:h4|del|img|hr|input)\b/)
-    expect(markup).not.toMatch(/\s(?:start|align|title)=/)
+    expect(markup).not.toMatch(/<(?:img|input)\b/)
+    expect(markup).not.toMatch(/\s(?:align|title)=/)
     expect(markup).not.toContain('language-js')
-    for (const text of ['Heading', 'removed', 'task', 'third', 'code', 'column', 'cell']) {
+    for (const text of ['task', 'code', 'column', 'cell']) {
       expect(markup).toContain(text)
     }
     expect(markup).toContain('<pre tabindex="0">')

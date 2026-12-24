@@ -76,17 +76,18 @@ describe('parent undo presentation with mounted modal transitions', () => {
   afterAll(async () => { await closeChrome(browserLaunch) }, 30_000)
 
   it.each([412, 1352].flatMap(width => (['en', 'pt-BR'] as const).flatMap(locale =>
-    (['cancel', 'confirm', 'close', 'escape'] as const).map(dismissal => ({ width, locale, dismissal })),
+    (['cancel', 'confirm', 'escape'] as const).map(dismissal => ({ width, locale, dismissal })),
   )))('returns child undo after $dismissal at $width in $locale', async ({ width, locale, dismissal }) => {
     const words = locale === 'en' ? en : ptBR
     const page = await browser.newPage({ viewport: { width, height: 915 }, reducedMotion: 'reduce' })
+    page.setDefaultTimeout(6000)
     try {
       await page.clock.setFixedTime(new Date('2026-09-04T12:00:00Z'))
       await page.setContent(`<style>${stylesheet}</style><div id="root" data-locale="${locale}"></div>`)
       await page.addScriptTag({ content: script })
-      await page.getByRole('button', { name: words.habits.actions.more }).click()
+      await page.locator('[data-habit-row-body]').first().click({ button: 'right' })
       await page.getByRole('menuitem', { name: words.habits.actions.skip }).click()
-      const dialog = page.getByRole('dialog', { name: words.habits.autoSkipParentTitle })
+      const dialog = page.getByRole('dialog', { name: words.habits.autoSkipParentMessage.replace('{name}', 'Exercise') })
       await dialog.waitFor()
       expect(await page.locator('[data-kind]').count()).toBe(0)
       expect(await page.locator('[data-current]').textContent()).toBe(words.undo.habitSkipped)
@@ -95,7 +96,7 @@ describe('parent undo presentation with mounted modal transitions', () => {
       expect(await page.locator('[data-kind]').count()).toBe(0)
       if (dismissal === 'escape') await page.keyboard.press('Escape')
       else await dialog.getByRole('button', { name: {
-        cancel: words.common.notNow, confirm: words.habits.autoSkipParentConfirm, close: words.common.close,
+        cancel: words.common.notNow, confirm: words.habits.autoSkipParentConfirm,
       }[dismissal] }).click()
       await page.clock.runFor(100)
       await expect.poll(() => dialog.count()).toBe(0)

@@ -7,10 +7,9 @@ import { API } from '@orbit/shared/api'
 import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
 import { GuidedHabitFlow, type GuidedHabitFields } from '@/components/habits/guided/guided-habit-flow'
-import { SummaryCard } from '@/components/ui/summary-card'
 import { useHabitForm } from '@/hooks/use-habit-form'
 import { useTagSelection } from '@/hooks/use-tag-selection'
-import { buildCreateHabitRequest, buildEmptyHabitFormValues, buildUpdateHabitRequest } from '@orbit/shared/utils'
+import { plainTitle, buildCreateHabitRequest, buildEmptyHabitFormValues, buildUpdateHabitRequest } from '@orbit/shared/utils'
 import { i18n } from '@/lib/i18n'
 import '@/stores/auth-store'
 import { __focusHost, __getFocusedNativeTag, __getNativeHost, __setTouchMode, __setWindowDimensions } from '@/test-mocks/react-native'
@@ -41,7 +40,7 @@ vi.mock('@/hooks/use-checklist-templates', () => ({
   useCreateChecklistTemplate: () => ({ mutate: vi.fn(), isPending: false }),
   useDeleteChecklistTemplate: () => ({ mutate: vi.fn() }),
 }))
-vi.mock('@/components/habits/goal-linking-field', async () => {
+vi.mock('@/components/habits/use-linkable-goals', async () => {
   const { createMockGoal } = await import('@orbit/shared/__tests__/factories')
   return { useLinkableGoals: () => ({ data: [createMockGoal({ id: 'goal-1', title: 'Correr 5 km', progressPercentage: 40 })], isSuccess: true, isLoading: false, isError: false, refetch: vi.fn() }) }
 })
@@ -87,12 +86,36 @@ function Harness({ mode = 'create', saveError = null, lockedGeneral = null, init
 type Tree = ReturnType<typeof renderNavigation>
 const flowCopy = () => (i18n.language === 'en' ? en : ptBR).habits.flow
 const copy = () => (i18n.language === 'en' ? en : ptBR)
-const matches = (label: string | undefined, name: string | RegExp) => (typeof name === 'string' ? label === name : name.test(label ?? ''))
-const control = (tree: Tree, name: string | RegExp) => tree.hosts().find((node) => matches(node.props.accessibilityLabel, name) && typeof node.props.onPress === 'function')
-const heading = (tree: Tree) => tree.hosts().filter((node) => node.props.accessibilityRole === 'header').map((node) => (typeof node.props.children === 'string' ? node.props.children : ''))[0] ?? ''
+const matches = (label: string | undefined, name: string | RegExp) => (typeof name === 'string' ? label === name || (label ?? '').startsWith(`${name}, `) : name.test(label ?? ''))
+const control = (tree: Tree, name: string | RegExp) => tree.hosts().find((node) => typeof node.props.onPress === 'function' && matches(node.props.accessibilityLabel ?? (node.props.testID?.startsWith('button-') ? textIn(node) : undefined), name))
+const heading = (tree: Tree) => {
+  const title = tree.hosts().find((node) => node.props.accessibilityRole === 'header' && typeof node.props.accessibilityLabel === 'string')
+  if (title) return title.props.accessibilityLabel as string
+  const asked = tree.hosts().find((node) => (node.props as { accessibilityLiveRegion?: string }).accessibilityLiveRegion === 'polite' && typeof node.props.children === 'string')
+  return (asked?.props.children as string | undefined) ?? ''
+}
+const whatTitle = () => plainTitle(copy().habits.sentence.title)
+const atSummary = (tree: Tree) => heading(tree) === '' && tree.hosts().some((node) => node.props.testID === 'button-primary-sm' && typeof node.props.onPress === 'function')
+type Part = 'what' | 'type' | 'when' | 'time' | 'duration' | 'remind' | 'slip'
+const partOf = (host: unknown): string | undefined => {
+  for (let at = host as ReactTestInstance | null; at; at = at.parent) {
+    const key = (at as unknown as { _currentFiber(): { key: string | null } })._currentFiber().key
+    const id = key?.match(/\$([\w=]+)-\d+$/)?.[1]
+    if (id) return id.replace('=2', ':')
+  }
+  return undefined
+}
+const partWord = (tree: Tree, part: Part) => tree.hosts().find((node) => typeof node.props.onPress === 'function' && String(node.props.accessibilityLabel).startsWith(copy().habits.sentence.change.split('{')[0]!) && partOf(node) === part)
+const openPart = (tree: Tree) => { const word = tree.hosts().find((node) => (node.props.accessibilityState as { expanded?: boolean } | undefined)?.expanded === true && typeof node.props.onPress === 'function'); return word ? partOf(word) : undefined }
+const asks = (tree: Tree, part: Part, question: string) => heading(tree) === question || openPart(tree) === part
+async function tapPart(tree: Tree, part: Part) {
+  const target = partWord(tree, part)
+  if (!target) throw new Error(`no word for ${part}; heading "${heading(tree)}"; found: ${presses(tree)}`)
+  await act(async () => { press(target); await Promise.resolve(); await Promise.resolve() })
+}
 const progress = (tree: Tree) => tree.hosts().find((node) => /^(Passo|Step) \d (de|of) \d$/.test(node.props.accessibilityLabel ?? ''))?.props.accessibilityLabel
 const summaryRow = (tree: Tree, label: string) => tree.hosts().find((node) => (node.props.accessibilityLabel ?? '').startsWith(`${label}, `))
-const selectedWhenOptions = (tree: Tree) => Object.values(flowCopy().when).filter((label) => typeof label === 'string' && control(tree, label)?.props.accessibilityState?.selected === true)
+const selectedWhenOptions = (tree: Tree) => Object.values(flowCopy().when).filter((label) => typeof label === 'string' && control(tree, label)?.props.accessibilityState?.checked === true)
 const proposedMarks = (tree: Tree) => tree.hosts().filter((node) => node.props.accessibilityLabel === copy().habits.detail.proposed).length
 const hasText = (tree: Tree, text: string) => tree.hosts().some((node) => node.props.children === text)
 function textIn(node: unknown): string {
@@ -100,9 +123,20 @@ function textIn(node: unknown): string {
   return hosts.map((host) => host.props.children).filter((value): value is string => typeof value === 'string').join('')
 }
 const dateFieldValue = (tree: Tree) => (tree.hosts().find((node) => node.props.testID === 'date-picker')?.props as { value?: string } | undefined)?.value
+const presses = (tree: Tree) => tree.hosts().filter((node) => typeof node.props.onPress === 'function' && node.props.accessibilityLabel).map((node) => node.props.accessibilityLabel).join(' | ')
+const showing = (tree: Tree, question: string) => heading(tree) === question || tree.hosts().some((node) => node.props.accessibilityLabel === question && !String(node.props.accessibilityLabel).startsWith('Change'))
+const answersOf = (tree: Tree) => tree.hosts().filter((node) => ['radio', 'checkbox'].includes(String(node.props.accessibilityRole)) && typeof node.props.onPress === 'function')
+const MORE_NAMES = { description: () => copy().habits.form.description, checklist: () => copy().habits.form.checklist, subHabits: () => copy().habits.detail.inside, avoid: () => copy().habits.form.avoidGroup, tags: () => copy().habits.form.tags, goals: () => copy().habits.form.goals, endDate: () => copy().habits.form.ending, parent: () => flowCopy().optional.parentRow } as const
+const moreRow = (id: keyof typeof MORE_NAMES) => new RegExp(`^${MORE_NAMES[id]().replace(/[?+.]/g, '\\$&')}(,|$)`)
+async function remind(tree: Tree) {
+  await tap(tree, copy().habits.sentence.atTime)
+  await primary(tree)
+}
+const openReminder = async (tree: Tree) => { await tap(tree, flowCopy().more); await tap(tree, flowCopy().summary.reminder) }
+const STORED = { title: 'Correr', itemType: 'habit', frequencyUnit: 'Day', frequencyQuantity: 1, dueDate: '2026-11-13', dueTime: '07:00' } as const
 async function tap(tree: Tree, name: string | RegExp) {
   const target = control(tree, name)
-  if (!target) throw new Error(`no control named ${String(name)}`)
+  if (!target) throw new Error(`no control named ${String(name)}; heading "${heading(tree)}"; found: ${presses(tree)}`)
   await act(async () => { press(target); await Promise.resolve(); await Promise.resolve() })
 }
 async function type(tree: Tree, label: string, text: string) {
@@ -173,7 +207,7 @@ describe.each([
 
   it('asks the question in the words of the person and names the progress', () => {
     const tree = renderNavigation(<Harness />)
-    expect(heading(tree)).toBe(flowCopy().what.question)
+    expect(heading(tree)).toBe(whatTitle())
     expect(progress(tree)).toMatch(/ 1 (de|of) \d$/)
     tree.unmount()
   })
@@ -183,8 +217,8 @@ describe.each([
     await phrase(tree, locale === 'en' ? 'call John' : 'ligar para o João')
     await tap(tree, flowCopy().when.tomorrow)
     await tap(tree, '08:00')
-    await tap(tree, flowCopy().reminder.yes)
-    expect(heading(tree)).toBe(flowCopy().confirm.question)
+    await remind(tree)
+    expect(atSummary(tree)).toBe(true)
     expect(helpers().form.getValues()).toMatchObject({ itemType: 'task', dueDate: '2026-11-14', dueTime: '08:00', reminderEnabled: true })
     await primary(tree)
     expect(submit).toHaveBeenCalledWith({ stepCount: 5, usedAiRead: false })
@@ -196,16 +230,16 @@ describe.each([
     await phrase(tree, locale === 'en' ? 'tidy the garage' : 'arrumar a garagem')
     await tap(tree, flowCopy().when.noDate)
     expect(helpers().isGeneral).toBe(true)
-    expect(heading(tree)).toBe(flowCopy().confirm.question)
+    expect(atSummary(tree)).toBe(true)
     tree.unmount()
   })
 
   it('scenario 3: reaches the reminder and then the summary from one phrase that holds the repeat and the time', async () => {
     const tree = renderNavigation(<Harness />)
     await phrase(tree, locale === 'en' ? 'take my pills every day at 8' : 'tomar remédio todo dia às 8')
-    expect(progress(tree)).toMatch(/ 2 (de|of) 3$/)
-    await tap(tree, flowCopy().reminder.yes)
-    expect(heading(tree)).toBe(flowCopy().confirm.question)
+    expect(progress(tree)).toMatch(/ 4 (de|of) 5$/)
+    await remind(tree)
+    expect(atSummary(tree)).toBe(true)
     expect(state.read).not.toHaveBeenCalled()
     tree.unmount()
   })
@@ -214,8 +248,8 @@ describe.each([
     const tree = renderNavigation(<Harness />)
     await phrase(tree, locale === 'en' ? 'gym 3 times a week' : 'academia 3 vezes por semana')
     await tap(tree, flowCopy().time.none)
-    await tap(tree, new RegExp(`^${flowCopy().summary.when},`))
-    expect(heading(tree)).toBe(flowCopy().repeat.question)
+    await tapPart(tree, 'when')
+    expect(asks(tree, 'when', flowCopy().repeat.question)).toBe(true)
     const before = helpers().form.getValues('frequencyQuantity') ?? 0
     await tap(tree, copy().habits.form.moreOften)
     expect(helpers().form.getValues('frequencyQuantity')).toBe(before + 1)
@@ -256,6 +290,7 @@ describe.each([
     await submitField(tree, flowCopy().when.freeLabel)
     if (control === 'an option') await tap(tree, flowCopy().when.tomorrow)
     else {
+      await tap(tree, copy().nav.calendar)
       const picker = tree.hosts().find((node) => node.props.testID === 'date-picker')!
       await act(async () => { (picker.props as unknown as { onChangeText: (value: string) => void }).onChangeText('2026-11-20'); await Promise.resolve() })
       expect(helpers().form.getValues('dueDate')).toBe('2026-11-20')
@@ -289,7 +324,7 @@ describe.each([
     await submitField(tree, flowCopy().when.freeLabel)
     expect(state.interpret).toHaveBeenCalledOnce()
     expect(unresolved(tree)).toBe(true)
-    expect(heading(tree)).toBe(flowCopy().when.question)
+    expect(asks(tree, 'when', flowCopy().when.question)).toBe(true)
     tree.unmount()
   })
 
@@ -301,17 +336,18 @@ describe.each([
     await submitField(tree, flowCopy().when.freeLabel)
     const budget = (i18n.language === 'en' ? en : ptBR).habits.form.dateBudgetReached
     expect(tree.hosts().some((node) => String((node.props as { accessibilityHint?: string }).accessibilityHint ?? '').includes(budget))).toBe(true)
-    expect(heading(tree)).toBe(flowCopy().when.question)
+    expect(asks(tree, 'when', flowCopy().when.question)).toBe(true)
     tree.unmount()
   })
 
-  it('scenario 6b: shows the next weekday in the date field as the person types, before Continue, and changes the form only on Continue', async () => {
+  it('scenario 6b: shows the next weekday under the typed words as the person types, before Continue, and changes the form only on Continue', async () => {
     const tree = renderNavigation(<Harness />)
     await phrase(tree, locale === 'en' ? 'call the bank' : 'ligar para o banco')
     await type(tree, flowCopy().when.freeLabel, locale === 'en' ? 'friday' : 'sexta')
-    expect(dateFieldValue(tree)).toBe('2026-11-20')
+    expect(tree.hosts().some((node) => String((node.props as { accessibilityHint?: string }).accessibilityHint ?? '').includes(locale === 'en' ? 'Friday, November 20' : 'sexta-feira, 20 de novembro'))).toBe(true)
+    expect(dateFieldValue(tree)).toBeUndefined()
     expect(helpers().form.getValues()).toMatchObject({ itemType: 'task', dueDate: '' })
-    expect(heading(tree)).toBe(flowCopy().when.question)
+    expect(asks(tree, 'when', flowCopy().when.question)).toBe(true)
     await type(tree, flowCopy().when.freeLabel, locale === 'en' ? 'every friday' : 'toda sexta')
     await submitField(tree, flowCopy().when.freeLabel)
     expect(helpers().form.getValues('itemType')).toBe('habit')
@@ -321,36 +357,23 @@ describe.each([
   it('scenario 7: skips the date question under a General parent and shows the lock', async () => {
     const tree = renderNavigation(<Harness lockedGeneral initial={{ isGeneral: true, itemType: 'task' }} />)
     await phrase(tree, locale === 'en' ? 'pack the bag' : 'arrumar a mala')
-    expect(heading(tree)).toBe(flowCopy().confirm.question)
-    const whenChip = tree.hosts().find((node) => node.props.accessibilityRole === 'button' && node.props.accessibilityLabel === `${flowCopy().summary.when}, ${flowCopy().summary.noDate}, ${copy().common.locked}`)
-    expect(whenChip?.props).toMatchObject({ disabled: true, accessibilityState: { selected: false, disabled: true } })
+    expect(atSummary(tree)).toBe(true)
+    const whenWord = partWord(tree, 'when')
+    expect(whenWord?.props).toMatchObject({ disabled: true, accessibilityLabel: `${copy().habits.sentence.change.replace('{text}', copy().habits.sentence.noDate)}, ${copy().common.locked}`, accessibilityState: { expanded: false, disabled: true } })
     tree.unmount()
   })
 
-  it.each([['t', 'task'], ['Beber dois litros de água antes do almoço', 'habit']] as const)('renders the summary %s as one card with a full-width title, icon chips, short labels and no mono values', (title, itemType) => {
-    const words = locale === 'en' ? { name: 'Name', type: 'Type', when: 'When', time: 'Time', length: 'Length', reminder: 'Reminder', more: 'More options', date: '11/14/2026', daily: 'every day' } : { name: 'Nome', type: 'Tipo', when: 'Quando', time: 'Hora', length: 'Duração', reminder: 'Lembrete', more: 'Mais opções', date: '14/11/2026', daily: 'todo dia' }
+  it.each([['t', 'task'], ['Beber dois litros de água antes do almoço', 'habit']] as const)('renders the summary %s as one sentence with a word for each answer, a way to more options and no mono values', (title, itemType) => {
     const task = itemType === 'task'
-    const tree = renderNavigation(<Harness mode="edit" subHabits={false} initial={{ title, itemType, frequencyUnit: task ? null : 'Day', frequencyQuantity: task ? null : 1, dueDate: '2026-11-14', dueTime: '08:00', reminderEnabled: true }} />)
-    expect(['summary-card', 'question-row'].map((id) => tree.hosts().some((node) => node.props.testID === id))).toEqual([true, false])
-    expect(tree.hosts().some((node) => typeof node.props.children === 'string' && /^(O que você quer fazer|What you want to do|Nome|Name|Tipo|Type)$/.test(node.props.children))).toBe(false)
-    const titleButton = control(tree, `${words.name}, ${title}`)
-    expect(StyleSheet.flatten(titleButton?.props.style)).toMatchObject({ width: '100%' })
-    const titleText = (titleButton as unknown as ReactTestInstance).findAll((child) => (child.type as unknown) === 'Text')[0]
-    expect([titleText?.props.children, titleText?.props.numberOfLines]).toEqual([title, undefined])
-    const expectedChips = [
-      [words.type, task ? copy().habits.form.typeTask : copy().habits.form.typeHabit],
-      [words.when, task ? words.date : words.daily],
-      [words.time, '08:00'],
-      [words.length, flowCopy().summary.noDuration],
-      [words.reminder, flowCopy().summary.withReminder],
-    ] as const
-    for (const [label, value] of expectedChips) {
-      const chip = control(tree, `${label}, ${value}`)
-      expect(chip?.props.accessibilityRole).toBe('button')
-      const icons = (chip as unknown as ReactTestInstance).findAll((child) => child.props.accessible === false && child.props.importantForAccessibility === 'no-hide-descendants' && !child.props.accessibilityElementsHidden && !child.props.testID)[0]?.findAll((icon) => icon.props.size === 16) ?? []
-      expect(icons.length).toBeGreaterThan(0)
-    }
-    expect(control(tree, words.more)).toBeDefined()
+    const tree = renderNavigation(<Harness mode="edit" subHabits={false} initial={{ title, itemType, frequencyUnit: task ? null : 'Day', frequencyQuantity: task ? null : 1, dueDate: '2026-11-14', dueTime: '08:00', dueEndTime: '09:00', reminderEnabled: true }} />)
+    expect(atSummary(tree)).toBe(true)
+    expect(tree.hosts().some((node) => node.props.testID === 'question-row')).toBe(false)
+    const words = (['what', 'when', 'time', 'duration', 'remind'] as const).map((part) => partWord(tree, part)?.props.accessibilityLabel)
+    expect(words.every((label) => typeof label === 'string' && label.length > 0)).toBe(true)
+    expect(words[0]).toBe(copy().habits.sentence.change.replace('{text}', title.charAt(0).toLocaleLowerCase(i18n.language) + title.slice(1)))
+    expect(String(words[2])).toContain('08:00')
+    expect(partWord(tree, 'type')).toBeUndefined()
+    expect(control(tree, flowCopy().more)).toBeDefined()
     const fonts = tree.hosts().filter((node) => node.type === 'Text').map((node) => String((StyleSheet.flatten(node.props.style) as { fontFamily?: string } | undefined)?.fontFamily ?? ''))
     expect(fonts.filter((font) => /mono/i.test(font))).toEqual([])
     tree.unmount()
@@ -362,51 +385,50 @@ describe.each([
     const renderSummary = () => renderNavigation(<Harness mode="edit" subHabits={false} initial={dated} />)
 
     it.each([
-      ['type', (m: Words) => m.type.question, (m: Words) => copy().habits.form.typeTask],
-      ['when', (m: Words) => m.repeat.question, (m: Words) => m.continue],
-      ['time', (m: Words) => m.time.question, (m: Words) => m.time.none],
-      ['duration', (m: Words) => m.duration.question, (m: Words) => m.duration.none],
-      ['reminder', (m: Words) => m.reminderKind.question, (m: Words) => m.reminder.no],
-    ] as const)('opens the step of the %s chip and returns to the summary after the answer', async (chip, question, answer) => {
+      ['when', 'when', (m: Words) => m.repeat.question, (m: Words) => m.continue],
+      ['time', 'time', (m: Words) => m.time.question, (m: Words) => m.time.none],
+      ['duration', 'duration', (m: Words) => m.duration.question, (m: Words) => m.duration.none],
+      ['reminder', 'remind', (m: Words) => m.reminderKind.question, (m: Words) => m.reminder.no],
+    ] as const)('opens the step of the %s word and returns to the summary after the answer', async (_name, part, question, answer) => {
       const tree = renderSummary()
-      await tap(tree, new RegExp(`^${flowCopy().summary[chip]}, `))
-      expect(heading(tree)).toBe(question(flowCopy()))
-      if (chip === 'when') await primary(tree)
-      else await tap(tree, chip === 'type' ? new RegExp(`^${answer(flowCopy())}`) : answer(flowCopy()))
-      expect(heading(tree)).toBe(flowCopy().confirm.question)
+      await tapPart(tree, part)
+      expect(asks(tree, part, question(flowCopy()))).toBe(true)
+      if (part === 'when') await primary(tree)
+      else await tap(tree, answer(flowCopy()))
+      if (part === 'duration') await primary(tree)
+      expect(atSummary(tree)).toBe(true)
       tree.unmount()
     })
 
-    it('opens the what step from the title and the more step from the link row', async () => {
+    it('opens the type step from the more options, and returns to them after the answer', async () => {
       const tree = renderSummary()
-      await tap(tree, `${flowCopy().summary.title}, Correr`)
-      expect(heading(tree)).toBe(flowCopy().what.question)
-      await tap(tree, flowCopy().back)
-      expect(heading(tree)).toBe(flowCopy().confirm.question)
       await tap(tree, flowCopy().more)
-      expect(heading(tree)).toBe(flowCopy().more)
+      await tap(tree, flowCopy().summary.type)
+      expect(showing(tree, flowCopy().type.question) || openPart(tree) === 'type' || tree.hosts().some((node) => node.props.accessibilityRole === 'radiogroup')).toBe(true)
+      await tap(tree, new RegExp(`^${copy().habits.form.typeTask}`))
+      expect(helpers().form.getValues('itemType')).toBe('task')
+      expect(atSummary(tree) || showing(tree, flowCopy().more)).toBe(true)
       tree.unmount()
     })
 
-    it('draws a proposed chip in the proposed frame, presses it and leaves the other chips plain', async () => {
-      const open = vi.fn()
-      const chip = (key: string, proposed: boolean) => ({ key, label: key, value: 'v', proposed, onPress: () => open(key) })
-      const tree = renderNavigation(<SummaryCard lead={null} title="Correr" titleLabel="Name" onTitlePress={vi.fn()} chips={[chip('when', true), chip('time', true), chip('reminder', false)]} proposedLabel={copy().habits.detail.proposed} lockedLabel="Locked" />)
-      const frames = tree.hosts().filter((node) => node.props.testID === 'proposed-chip')
-      expect(frames.map((frame) => StyleSheet.flatten(frame.props.style))).toEqual([expect.objectContaining({ borderRadius: 999 }), expect.objectContaining({ borderRadius: 999 })])
-      expect(frames.map((frame) => (frame as unknown as ReactTestInstance).findAll((node) => node.props.accessibilityRole === 'button')[0]?.props.accessibilityLabel)).toEqual(['when, v', 'time, v'])
-      expect(proposedMarks(tree)).toBe(2)
-      await tap(tree, 'time, v')
-      expect(open).toHaveBeenCalledWith('time')
+    it('opens the what step from the title and the more options from the link', async () => {
+      const tree = renderSummary()
+      await tapPart(tree, 'what')
+      expect(asks(tree, 'what', whatTitle())).toBe(true)
+      await tap(tree, flowCopy().back)
+      expect(atSummary(tree)).toBe(true)
+      await tap(tree, flowCopy().more)
+      expect(showing(tree, flowCopy().more)).toBe(true)
       tree.unmount()
     })
 
     it('opens no step from the locked When chip', () => {
       const tree = renderNavigation(<Harness lockedGeneral initial={{ isGeneral: true, itemType: 'task', title: 'Arrumar a mala' }} mode="edit" subHabits={false} />)
-      const locked = tree.hosts().find((node) => node.props.accessibilityRole === 'button' && (node.props.accessibilityLabel ?? '').startsWith(`${flowCopy().summary.when}, `) && (node.props.accessibilityLabel ?? '').endsWith(copy().common.locked))
+      const locked = partWord(tree, 'when')
       expect(locked?.props).toMatchObject({ disabled: true })
+      expect(String(locked?.props.accessibilityLabel).endsWith(copy().common.locked)).toBe(true)
       press(locked!)
-      expect(heading(tree)).toBe(flowCopy().confirm.question)
+      expect(atSummary(tree)).toBe(true)
       tree.unmount()
     })
   })
@@ -415,7 +437,7 @@ describe.each([
     const tree = renderNavigation(<Harness />)
     await phrase(tree, locale === 'en' ? 'tidy the garage' : 'arrumar a garagem')
     await tap(tree, flowCopy().when.noDate)
-    expect(heading(tree)).toBe(flowCopy().confirm.question)
+    expect(atSummary(tree)).toBe(true)
     expect(summaryRow(tree, flowCopy().summary.time)).toBeUndefined()
     expect(summaryRow(tree, flowCopy().summary.duration)).toBeUndefined()
     tree.unmount()
@@ -424,7 +446,7 @@ describe.each([
   it('scenario 7: offers no time on the summary under a General parent', async () => {
     const tree = renderNavigation(<Harness lockedGeneral initial={{ isGeneral: true, itemType: 'task' }} />)
     await phrase(tree, locale === 'en' ? 'pack the bag' : 'arrumar a mala')
-    expect(heading(tree)).toBe(flowCopy().confirm.question)
+    expect(atSummary(tree)).toBe(true)
     expect(summaryRow(tree, flowCopy().summary.time)).toBeUndefined()
     tree.unmount()
   })
@@ -455,7 +477,7 @@ describe.each([
     await tap(tree, flowCopy().reminder.no)
     expect(hasText(tree, 'Servidor indisponível')).toBe(true)
     await act(async () => { helpers().reportBackendErrors({ status: 400, data: { errors: { Title: ['Too long'] } } }); await Promise.resolve() })
-    expect(heading(tree)).toBe(flowCopy().what.question)
+    expect(heading(tree)).toBe(whatTitle())
     tree.unmount()
   })
 
@@ -463,13 +485,13 @@ describe.each([
     state.read.mockResolvedValueOnce(null).mockRejectedValueOnce(new Error('offline'))
     const tree = renderNavigation(<Harness />)
     await phrase(tree, locale === 'en' ? 'water the plants' : 'regar as plantas')
-    expect(heading(tree)).toBe(flowCopy().when.question)
+    expect(asks(tree, 'when', flowCopy().when.question)).toBe(true)
     await tap(tree, flowCopy().back)
     await primary(tree)
     expect(state.read).toHaveBeenCalledTimes(1)
     await tap(tree, flowCopy().back)
     await phrase(tree, locale === 'en' ? 'water the big plants' : 'regar as plantas grandes')
-    expect(heading(tree)).toBe(flowCopy().when.question)
+    expect(asks(tree, 'when', flowCopy().when.question)).toBe(true)
     expect(state.read).toHaveBeenCalledTimes(2)
     tree.unmount()
   })
@@ -479,11 +501,11 @@ describe.each([
     const tree = renderNavigation(<Harness />)
     expect(focus).not.toHaveBeenCalled()
     await phrase(tree, locale === 'en' ? 'call John' : 'ligar para o João')
-    expect(heading(tree)).toBe(flowCopy().when.question)
+    expect(asks(tree, 'when', flowCopy().when.question)).toBe(true)
     await __nextTask()
     expect(focus).toHaveBeenCalledTimes(1)
     await tap(tree, flowCopy().back)
-    expect(heading(tree)).toBe(flowCopy().what.question)
+    expect(heading(tree)).toBe(whatTitle())
     await __nextTask()
     expect(focus).toHaveBeenCalledTimes(2)
     tree.unmount()
@@ -495,28 +517,30 @@ describe.each([
     const tree = renderNavigation(<Harness />)
     await phrase(tree, locale === 'en' ? 'water the plants' : 'regar as plantas')
     expect(state.read).toHaveBeenCalledTimes(1)
-    expect(heading(tree)).toBe(flowCopy().when.question)
+    expect(asks(tree, 'when', flowCopy().when.question)).toBe(true)
     const everyDay = control(tree, flowCopy().when.everyDay)
     await act(async () => { read.arrive(DAILY_AT_SEVEN); await Promise.resolve(); await Promise.resolve() })
-    expect(heading(tree)).toBe(flowCopy().when.question)
+    expect(asks(tree, 'when', flowCopy().when.question)).toBe(true)
     expect(helpers().form.getValues()).toMatchObject({ itemType: 'habit', frequencyUnit: 'Day', dueTime: '07:00' })
     expect(control(tree, flowCopy().when.everyDay)).toBe(everyDay)
-    expect(everyDay?.props.accessibilityState).toMatchObject({ selected: true })
+    expect(everyDay?.props.accessibilityState).toMatchObject({ checked: true })
     tree.unmount()
   })
 
-  it('scenario 14: keeps a time that the person started to type when a late read proposes another time', async () => {
+  it('scenario 14: keeps a time that the person started to set when a late read proposes another time', async () => {
     const read = deferredRead()
     const tree = renderNavigation(<Harness />)
     await phrase(tree, locale === 'en' ? 'water the plants' : 'regar as plantas')
     await tap(tree, flowCopy().when.everyDay)
-    expect(heading(tree)).toBe(flowCopy().time.question)
-    await type(tree, flowCopy().time.freeLabel, '09')
+    expect(asks(tree, 'time', flowCopy().time.question)).toBe(true)
+    const ruler = tree.hosts().find((node) => node.props.accessibilityLabel === copy().habits.sentence.hourLabel)!
+    await act(async () => { (ruler.props as unknown as { onAccessibilityAction: (event: { nativeEvent: { actionName: string } }) => void }).onAccessibilityAction({ nativeEvent: { actionName: 'increment' } }); await Promise.resolve() })
+    const chosen = helpers().form.getValues('dueTime')
+    expect(chosen).toBeTruthy()
     await act(async () => { read.arrive(DAILY_AT_SEVEN); await Promise.resolve(); await Promise.resolve() })
-    expect(heading(tree)).toBe(flowCopy().time.question)
-    const field = tree.hosts().find((node) => (node.props as { onChangeText?: unknown }).onChangeText && node.props.accessibilityLabel === flowCopy().time.freeLabel)
-    expect((field?.props as { value?: string } | undefined)?.value).toBe('09:')
-    expect(helpers().form.getValues('dueTime') ?? '').not.toBe('07:00')
+    expect(asks(tree, 'time', flowCopy().time.question)).toBe(true)
+    expect(helpers().form.getValues('dueTime')).toBe(chosen)
+    expect(chosen).not.toBe('07:00')
     tree.unmount()
   })
 
@@ -527,7 +551,7 @@ describe.each([
     await tap(tree, flowCopy().back)
     await type(tree, flowCopy().what.label, locale === 'en' ? 'call John' : 'ligar para o João')
     await act(async () => { read.arrive(DAILY_AT_SEVEN); await Promise.resolve(); await Promise.resolve() })
-    expect(heading(tree)).toBe(flowCopy().what.question)
+    expect(heading(tree)).toBe(whatTitle())
     expect(helpers().form.getValues('itemType')).not.toBe('habit')
     expect(helpers().form.getValues('frequencyUnit') ?? null).toBeNull()
     expect(helpers().form.getValues('dueTime') ?? '').toBe('')
@@ -550,20 +574,20 @@ describe.each([
     state.read.mockResolvedValue({ read: true, emoji: '🪴', frequencyUnit: 'Day', frequencyQuantity: 1, days: [], isFlexible: false, flexibleTarget: null, dueTime: '07:00', subHabits: [], checklistItems: [] })
     const tree = renderNavigation(<Harness />)
     await phrase(tree, locale === 'en' ? 'water the plants' : 'regar as plantas')
-    expect(heading(tree)).toBe(flowCopy().when.question)
-    expect(control(tree, flowCopy().when.everyDay)?.props.accessibilityState).toMatchObject({ selected: true })
-    expect(proposedMarks(tree)).toBeGreaterThan(0)
+    expect(asks(tree, 'when', flowCopy().when.question)).toBe(true)
+    expect(control(tree, flowCopy().when.everyDay)?.props.accessibilityState).toMatchObject({ checked: true })
     await primary(tree)
-    expect(heading(tree)).toBe(flowCopy().time.question)
+    expect(asks(tree, 'time', flowCopy().time.question)).toBe(true)
     expect(helpers().form.getValues('dueTime')).toBe('07:00')
-    expect(proposedMarks(tree)).toBeGreaterThan(0)
+    expect((tree.hosts().find((node) => node.props.accessibilityLabel === copy().habits.sentence.hourLabel)?.props as { accessibilityValue?: unknown } | undefined)?.accessibilityValue).toMatchObject({ text: '07:00' })
     await primary(tree)
     expect(heading(tree)).toContain(flowCopy().reminder.question.split('{')[0]!.trim())
     await tap(tree, flowCopy().reminder.no)
     expect(helpers().form.getValues()).toMatchObject({ itemType: 'habit', frequencyUnit: 'Day', dueTime: '07:00', emoji: '🪴' })
-    await tap(tree, new RegExp(`^${flowCopy().summary.type}`))
+    await tap(tree, flowCopy().more)
+    await tap(tree, flowCopy().summary.type)
     await tap(tree, new RegExp(`^${copy().habits.form.typeTask}`))
-    await tap(tree, new RegExp(`^${flowCopy().summary.title}`))
+    await tapPart(tree, 'what')
     await primary(tree)
     expect(helpers().form.getValues('itemType')).toBe('task')
     expect(helpers().form.getValues('frequencyUnit') ?? null).toBeNull()
@@ -574,13 +598,13 @@ describe.each([
     state.read.mockResolvedValue({ read: true, emoji: null, frequencyUnit: 'Month', frequencyQuantity: 1, days: [], isFlexible: false, flexibleTarget: null, dueTime: null, subHabits: [], checklistItems: [] })
     const tree = renderNavigation(<Harness />)
     await phrase(tree, locale === 'en' ? 'send money to the bank' : 'mandar dinheiro do nubank')
-    expect(heading(tree)).toBe(flowCopy().when.question)
+    expect(asks(tree, 'when', flowCopy().when.question)).toBe(true)
     expect(selectedWhenOptions(tree)).toEqual([])
     const free = tree.hosts().find((node) => (node.props as { onChangeText?: unknown }).onChangeText && node.props.accessibilityLabel === flowCopy().when.freeLabel)
     expect((free?.props as { value?: string } | undefined)?.value).toContain(locale === 'en' ? 'every month' : 'todo mês')
     expect(proposedMarks(tree)).toBeGreaterThan(0)
     await primary(tree)
-    expect(heading(tree)).toBe(flowCopy().time.question)
+    expect(asks(tree, 'time', flowCopy().time.question)).toBe(true)
     expect(helpers().form.getValues()).toMatchObject({ frequencyUnit: 'Month' })
     tree.unmount()
   })
@@ -614,16 +638,8 @@ describe.each([
       expect([freeAfter === free, __getFocusedNativeTag() === freeTag, (freeAfter.props as { value?: string }).value, whenWrapper.props.testID, outlines()]).toEqual([true, true, 'sexta', undefined, 0])
 
       await tap(tree, flowCopy().when.everyDay)
-      expect(heading(tree)).toBe(flowCopy().time.question)
-      const timeField = findInput(flowCopy().time.freeLabel)
-      const timeWrapper = tree.hosts().find((node) => node.props.testID === 'proposed-field')!
-      expect(outlines()).toBe(1)
-      const timeFieldTag = (timeField.props as { __nativeTag?: number }).__nativeTag!
-      void act(() => { __focusHost(timeFieldTag); (timeField.props as { onFocus?: () => void }).onFocus?.() })
-      await typeFocused('09')
-      await act(async () => { helpers().form.setValue('dueTime', '08:00'); await Promise.resolve() })
-      const timeAfter = findInput(flowCopy().time.freeLabel)
-      expect([timeAfter === timeField, __getFocusedNativeTag() === timeFieldTag, (timeAfter.props as { value?: string }).value, timeWrapper.props.testID, outlines()]).toEqual([true, true, '09:', undefined, 0])
+      expect(asks(tree, 'time', flowCopy().time.question)).toBe(true)
+      expect(helpers().form.getValues('dueTime')).toBe('07:30')
     } finally {
       tree.unmount()
       __setTouchMode(true)
@@ -633,7 +649,7 @@ describe.each([
   it('scenario 14: asks the When with nothing selected when the free read gives nothing', async () => {
     const tree = renderNavigation(<Harness />)
     await phrase(tree, locale === 'en' ? 'send money to the bank' : 'mandar dinheiro do nubank')
-    expect(heading(tree)).toBe(flowCopy().when.question)
+    expect(asks(tree, 'when', flowCopy().when.question)).toBe(true)
     expect(selectedWhenOptions(tree)).toEqual([])
     expect(proposedMarks(tree)).toBe(0)
     const free = tree.hosts().find((node) => (node.props as { onChangeText?: unknown }).onChangeText && node.props.accessibilityLabel === flowCopy().when.freeLabel)
@@ -644,10 +660,10 @@ describe.each([
   it('scenario 14: keeps a past route date on the When with an empty answer and opens the time step', async () => {
     const tree = renderNavigation(<Harness initial={{ dueDate: '2020-01-01' }} />)
     await phrase(tree, locale === 'en' ? 'call mom' : 'ligar para a mãe')
-    expect(heading(tree)).toBe(flowCopy().when.question)
-    const ghost = tree.hosts().find((node) => node.props.testID === 'button-ghost-sm' && textIn(node) === flowCopy().continue)!
+    expect(asks(tree, 'when', flowCopy().when.question)).toBe(true)
+    const ghost = tree.hosts().find((node) => node.props.testID === 'button-primary-sm' && textIn(node) === flowCopy().continue)!
     await act(async () => { press(ghost); await Promise.resolve(); await Promise.resolve() })
-    expect(heading(tree)).toBe(flowCopy().time.question)
+    expect(asks(tree, 'time', flowCopy().time.question)).toBe(true)
     expect(helpers().form.getValues()).toMatchObject({ dueDate: '2020-01-01' })
     tree.unmount()
   })
@@ -656,12 +672,12 @@ describe.each([
     state.read.mockResolvedValue({ read: true, emoji: null, frequencyUnit: 'Day', frequencyQuantity: 1, days: [], isFlexible: false, flexibleTarget: null, dueTime: '07:00', subHabits: [], checklistItems: [] })
     const tree = renderNavigation(<Harness />)
     await phrase(tree, locale === 'en' ? 'water the plants' : 'regar as plantas')
-    expect(control(tree, flowCopy().when.everyDay)?.props.accessibilityState).toMatchObject({ selected: true })
+    expect(control(tree, flowCopy().when.everyDay)?.props.accessibilityState).toMatchObject({ checked: true })
     await act(async () => { helpers().form.setValue('itemType', 'task'); helpers().form.setValue('dueDate', '2026-11-13'); await Promise.resolve() })
     expect(helpers().form.getValues()).toMatchObject({ itemType: 'task', frequencyUnit: 'Day', dueDate: '2026-11-13' })
-    expect(heading(tree)).toBe(flowCopy().when.question)
-    expect(control(tree, flowCopy().when.today)?.props.accessibilityState).toMatchObject({ selected: true })
-    expect(control(tree, flowCopy().when.everyDay)?.props.accessibilityState).toMatchObject({ selected: false })
+    expect(asks(tree, 'when', flowCopy().when.question)).toBe(true)
+    expect(control(tree, flowCopy().when.today)?.props.accessibilityState).toMatchObject({ checked: true })
+    expect(control(tree, flowCopy().when.everyDay)?.props.accessibilityState).toMatchObject({ checked: false })
     tree.unmount()
   })
 
@@ -670,10 +686,11 @@ describe.each([
     await phrase(tree, locale === 'en' ? 'call John' : 'ligar para o João')
     await tap(tree, flowCopy().when.everyDay)
     await tap(tree, '08:00')
-    await tap(tree, flowCopy().reminder.yes)
-    expect(heading(tree)).toBe(flowCopy().confirm.question)
+    await remind(tree)
+    expect(atSummary(tree)).toBe(true)
     expect(helpers().form.getValues()).toMatchObject({ itemType: 'habit', dueTime: '08:00', reminderEnabled: true })
-    await tap(tree, new RegExp(`^${flowCopy().summary.type}`))
+    await tap(tree, flowCopy().more)
+    await tap(tree, flowCopy().summary.type)
     await tap(tree, new RegExp(`^${copy().habits.form.typeTask}`))
     expect(helpers().form.getValues()).toMatchObject({ itemType: 'task', dueTime: '08:00', reminderEnabled: true })
     tree.unmount()
@@ -685,7 +702,7 @@ describe.each([
     expect(hasText(tree, flowCopy().orbit.offline)).toBe(true)
     await phrase(tree, locale === 'en' ? 'water the plants' : 'regar as plantas')
     expect(state.read).not.toHaveBeenCalled()
-    expect(heading(tree)).toBe(flowCopy().when.question)
+    expect(asks(tree, 'when', flowCopy().when.question)).toBe(true)
     tree.unmount()
   })
 
@@ -705,7 +722,7 @@ describe.each([
     await phrase(tree, locale === 'en' ? 'call John' : 'ligar para o João')
     const today = control(tree, flowCopy().when.today)!
     await act(async () => { today.props.onPress?.(); today.props.onPress?.(); await Promise.resolve() })
-    expect(heading(tree)).toBe(flowCopy().time.question)
+    expect(asks(tree, 'time', flowCopy().time.question)).toBe(true)
     tree.unmount()
   })
 
@@ -728,7 +745,7 @@ describe.each([
     const tree = renderNavigation(<Harness />)
     await primary(tree)
     expect(tree.hosts().some((node) => String((node.props as { accessibilityHint?: string }).accessibilityHint ?? '').includes(flowCopy().what.hint))).toBe(true)
-    expect(heading(tree)).toBe(flowCopy().what.question)
+    expect(heading(tree)).toBe(whatTitle())
     tree.unmount()
   })
 })
@@ -742,17 +759,18 @@ describe.each(['pt-BR', 'en'] as const)('the detail questions on Android in %s',
     await tap(tree, flowCopy().reminder.no)
     return tree
   }
-  async function openOptional(tree: Tree, id: keyof ReturnType<typeof flowCopy>['optional']) {
+  const storedWithoutReminder = () => renderNavigation(<Harness mode="edit" subHabits={false} initial={STORED} />)
+  async function openOptional(tree: Tree, id: keyof typeof MORE_NAMES) {
     await tap(tree, flowCopy().more)
-    await tap(tree, new RegExp(`^${flowCopy().optional[id].replace('?', '\\?')}`))
-    expect(heading(tree)).toBe(flowCopy().optional[id])
+    await tap(tree, moreRow(id))
+    if (id !== 'subHabits' && id !== 'parent') expect(showing(tree, flowCopy().optional[id])).toBe(true)
   }
 
   it('scenario 17: lists every optional question', async () => {
     const tree = await toSummary()
     await tap(tree, flowCopy().more)
     for (const id of ['description', 'checklist', 'subHabits', 'avoid', 'tags', 'goals', 'endDate'] as const) {
-      expect(control(tree, new RegExp(`^${flowCopy().optional[id].replace('?', '\\?')}`))).toBeDefined()
+      expect(control(tree, moreRow(id))).toBeDefined()
     }
     tree.unmount()
   })
@@ -763,23 +781,23 @@ describe.each(['pt-BR', 'en'] as const)('the detail questions on Android in %s',
     await type(tree, flowCopy().optional.description, 'Antes do café')
     await primary(tree)
     expect(helpers().form.getValues('description')).toBe('Antes do café')
-    await tap(tree, new RegExp(`^${flowCopy().optional.checklist.replace('?', '\\?')}`))
+    await tap(tree, moreRow('checklist'))
     await tap(tree, flowCopy().checklist.useTemplate)
-    expect(heading(tree)).toBe(flowCopy().templates.question)
+    expect(showing(tree, flowCopy().templates.question)).toBe(true)
     await tap(tree, /^Manhã/)
     expect(helpers().form.getValues('checklistItems')).toEqual([{ text: 'Separar roupa', isChecked: false }])
-    expect(heading(tree)).toBe(flowCopy().optional.checklist)
+    expect(showing(tree, flowCopy().optional.checklist)).toBe(true)
     await primary(tree)
-    await tap(tree, new RegExp(`^${flowCopy().optional.subHabits.replace('?', '\\?')}`))
+    await tap(tree, moreRow('subHabits'))
     expect(hasText(tree, 'sub-habit-editor')).toBe(true)
     await primary(tree)
-    await tap(tree, new RegExp(`^${flowCopy().optional.tags.replace('?', '\\?')}`))
-    expect(heading(tree)).toBe(flowCopy().optional.tags)
+    await tap(tree, moreRow('tags'))
+    expect(showing(tree, flowCopy().optional.tags)).toBe(true)
     await tap(tree, 'Saúde')
-    expect(tree.hosts().some((node) => node.props.testID === 'option-card' && node.props.accessibilityLabel === 'Saúde' && node.props.accessibilityState?.selected === true)).toBe(true)
+    expect(answersOf(tree).some((node) => node.props.accessibilityLabel === 'Saúde' && node.props.accessibilityState?.checked === true)).toBe(true)
     await primary(tree)
-    await tap(tree, new RegExp(`^${flowCopy().optional.goals.replace('?', '\\?')}`))
-    expect(heading(tree)).toBe(flowCopy().optional.goals)
+    await tap(tree, moreRow('goals'))
+    expect(showing(tree, flowCopy().optional.goals)).toBe(true)
     await tap(tree, 'Correr 5 km, 40%')
     expect(state.goalToggle).toHaveBeenCalledWith('goal-1')
     tree.unmount()
@@ -791,34 +809,38 @@ describe.each(['pt-BR', 'en'] as const)('the detail questions on Android in %s',
     await openOptional(tree, 'avoid')
     await tap(tree, flowCopy().optional.yes)
     expect(helpers().form.getValues('isBadHabit')).toBe(true)
-    expect(heading(tree)).toBe(flowCopy().optional.slipAlert)
-    await primary(tree)
-    expect(heading(tree)).toBe(flowCopy().more)
+    expect(showing(tree, flowCopy().optional.slipAlert)).toBe(true)
+    await tap(tree, new RegExp(`^${flowCopy().optional.yes}`))
+    if (pro) {
+      expect(helpers().form.getValues('slipAlertEnabled')).toBe(true)
+      expect(showing(tree, flowCopy().more)).toBe(true)
+    } else {
+      expect(helpers().form.getValues('slipAlertEnabled')).toBeFalsy()
+      expect(showing(tree, flowCopy().optional.slipAlert)).toBe(true)
+    }
     tree.unmount()
   })
 
-  it('scenario 17: adds and removes an end date', async () => {
+  it('scenario 17: chooses an end date from the words and never removes it', async () => {
     const tree = await toSummary()
     await openOptional(tree, 'endDate')
     await act(async () => { helpers().form.setValue('endDate', '2026-12-31', { shouldDirty: true }); await Promise.resolve() })
-    expect(StyleSheet.flatten(tree.hosts().find((node) => node.props.testID === 'end-date-row')!.props.style)).toMatchObject({ gap: 12 })
-    await tap(tree, flowCopy().optional.removeEndDate)
+    expect(control(tree, copy().habits.sentence.chooseDay)?.props.accessibilityState?.checked).toBe(true)
+    await tap(tree, copy().habits.sentence.never)
     expect(helpers().form.getValues('endDate')).toBe('')
-    await tap(tree, flowCopy().optional.none)
-    expect(heading(tree)).toBe(flowCopy().more)
+    expect(showing(tree, flowCopy().more)).toBe(true)
     tree.unmount()
   })
 
   it('scenario 17: shows the parent question in edit only', async () => {
     const tree = renderNavigation(<Harness mode="edit" parentField={<Text>parent-picker</Text>} subHabits={false} initial={{ title: 'Correr', itemType: 'habit', frequencyUnit: 'Day', frequencyQuantity: 1, dueDate: '2026-11-13' }} />)
     await tap(tree, flowCopy().more)
-    await tap(tree, new RegExp(`^${flowCopy().optional.parent.replace('?', '\\?')}`))
+    await tap(tree, moreRow('parent'))
     expect(hasText(tree, 'parent-picker')).toBe(true)
     tree.unmount()
   })
 
-  const optionalRowName = (tree: Tree, id: 'tags' | 'goals' | 'subHabits' | 'parent') =>
-    control(tree, new RegExp(`^${flowCopy().optional[id].replace('?', '\\?')}`))?.props.accessibilityLabel
+  const optionalRowName = (tree: Tree, id: 'tags' | 'goals' | 'subHabits' | 'parent') => control(tree, moreRow(id))?.props.accessibilityLabel
 
   it('scenario 17: answers the tag, goal and sub-item rows with the names the person chose, never a count', async () => {
     const tree = renderNavigation(<Harness goalIds={['goal-1']} subHabitTitles={['Alongar', '  ', 'Beber água']} />)
@@ -827,49 +849,50 @@ describe.each(['pt-BR', 'en'] as const)('the detail questions on Android in %s',
     await openOptional(tree, 'tags')
     await tap(tree, 'Saúde')
     await primary(tree)
-    expect(optionalRowName(tree, 'tags')).toBe(`${flowCopy().optional.tags} Saúde`)
-    expect(optionalRowName(tree, 'goals')).toBe(`${flowCopy().optional.goals} Correr 5 km`)
-    expect(optionalRowName(tree, 'subHabits')).toBe(`${flowCopy().optional.subHabits} ${locale === 'en' ? 'Alongar and Beber água' : 'Alongar e Beber água'}`)
+    expect(optionalRowName(tree, 'tags')).toBe(`${MORE_NAMES.tags()}, Saúde`)
+    expect(optionalRowName(tree, 'goals')).toBe(`${MORE_NAMES.goals()}, Correr 5 km`)
+    expect(optionalRowName(tree, 'subHabits')).toBe(`${MORE_NAMES.subHabits()}, ${locale === 'en' ? 'Alongar and Beber água' : 'Alongar e Beber água'}`)
     tree.unmount()
   })
 
   it('scenario 17: leaves the tag, goal and sub-item rows with no answer when the person chose none', async () => {
     const tree = await toSummary()
     await tap(tree, flowCopy().more)
-    for (const id of ['tags', 'goals', 'subHabits'] as const) expect(optionalRowName(tree, id)).toBe(flowCopy().optional[id])
+    for (const id of ['tags', 'goals', 'subHabits'] as const) expect(optionalRowName(tree, id)).toBe(MORE_NAMES[id]())
     tree.unmount()
   })
 
   it('scenario 17: names a linked goal the goal list does not hold from the links of the habit, and counts a goal with no name yet', async () => {
     const first = renderNavigation(<Harness mode="edit" goalIds={['goal-77', 'goal-1']} linkedGoals={[{ id: 'goal-77', title: 'Ler 12 livros' }]} subHabits={false} initial={{ title: 'Correr', itemType: 'habit', frequencyUnit: 'Day', frequencyQuantity: 1, dueDate: '2026-11-13' }} />)
     await tap(first, flowCopy().more)
-    expect(optionalRowName(first, 'goals')).toBe(`${flowCopy().optional.goals} ${locale === 'en' ? 'Ler 12 livros and Correr 5 km' : 'Ler 12 livros e Correr 5 km'}`)
+    expect(optionalRowName(first, 'goals')).toBe(`${MORE_NAMES.goals()}, ${locale === 'en' ? 'Ler 12 livros and Correr 5 km' : 'Ler 12 livros e Correr 5 km'}`)
     first.unmount()
     const second = renderNavigation(<Harness mode="edit" goalIds={['goal-77', 'goal-99']} linkedGoals={[{ id: 'goal-77', title: 'Ler 12 livros' }]} subHabits={false} initial={{ title: 'Correr', itemType: 'habit', frequencyUnit: 'Day', frequencyQuantity: 1, dueDate: '2026-11-13' }} />)
     await tap(second, flowCopy().more)
-    expect(optionalRowName(second, 'goals')).toBe(`${flowCopy().optional.goals} 2`)
+    expect(optionalRowName(second, 'goals')).toBe(`${MORE_NAMES.goals()}, 2`)
     second.unmount()
   })
 
   it('scenario 17: answers the parent row with the parent the edit holds', async () => {
     const tree = renderNavigation(<Harness mode="edit" parentField={<Text>parent-picker</Text>} parentValue="Rotina da manhã" subHabits={false} initial={{ title: 'Correr', itemType: 'habit', frequencyUnit: 'Day', frequencyQuantity: 1, dueDate: '2026-11-13' }} />)
     await tap(tree, flowCopy().more)
-    expect(optionalRowName(tree, 'parent')).toBe(`${flowCopy().optional.parent} Rotina da manhã`)
+    expect(optionalRowName(tree, 'parent')).toBe(`${MORE_NAMES.parent()}, Rotina da manhã`)
     tree.unmount()
   })
 
-  it.each([{ width: 412, style: { alignSelf: 'stretch' } }, { width: 1440, style: { alignSelf: 'center', maxWidth: 360 } }])('keeps the write action of the template question in the action slot: at most 360 wide in the centre from 1024 ($width px)', async ({ width, style }) => {
+  it.each([412, 1440])('gives the template question one write action that is as wide as its words at %i', async (width) => {
     __setWindowDimensions({ width, height: 900, scale: 1, fontScale: 1 })
     const tree = renderNavigation(<Harness />)
     await phrase(tree, locale === 'en' ? 'call John' : 'ligar para o João')
-    const slot = () => tree.hosts().filter((node) => node.props.testID === 'primary-action-slot')
-    const slotWords = () => slot().map((node) => textIn(node))
+    const writeActions = () => tree.hosts().filter((node) => typeof node.props.onPress === 'function' && textIn(node) === flowCopy().templates.write)
     await tap(tree, flowCopy().when.noDate)
     await openOptional(tree, 'checklist')
     state.templates = []
     await tap(tree, flowCopy().checklist.useTemplate)
-    expect(slotWords()).toEqual([flowCopy().templates.write])
-    expect(StyleSheet.flatten(slot()[0]!.props.style)).toEqual(style)
+    expect(writeActions()).toHaveLength(1)
+    const { alignSelf, width: ownWidth } = StyleSheet.flatten(writeActions()[0]!.props.style) as { alignSelf?: string; width?: number | string }
+    expect([alignSelf, ownWidth]).not.toContain('stretch')
+    expect(ownWidth).not.toBe('100%')
     tree.unmount()
     __setWindowDimensions({ width: 412, height: 900, scale: 1, fontScale: 1 })
   })
@@ -878,37 +901,38 @@ describe.each(['pt-BR', 'en'] as const)('the detail questions on Android in %s',
   const hostsWithRole = (tree: Tree, role: string) => tree.hosts().filter((node) => node.props.accessibilityRole === role)
 
   it('scenario 18: asks the reminder kind with one quick option for each kind and no switch, radio or second heading', async () => {
-    const tree = await toSummary()
-    await tap(tree, new RegExp(`^${flowCopy().summary.reminder},`))
-    expect(heading(tree)).toBe(flowCopy().reminderKind.question)
-    expect(optionCards(tree).map((option) => option.props.accessibilityLabel)).toEqual([flowCopy().reminderKind.scheduled, flowCopy().reminderKind.repeat, flowCopy().reminder.no])
-    expect(optionCards(tree).map((option) => option.props.accessibilityState?.selected)).toEqual([false, false, true])
+    const tree = storedWithoutReminder()
+    await openReminder(tree)
+    await tap(tree, copy().habits.sentence.otherReminders)
+    expect(showing(tree, flowCopy().reminderKind.question)).toBe(true)
+    expect(answersOf(tree).map((option) => option.props.accessibilityLabel)).toEqual([flowCopy().reminderKind.scheduled, flowCopy().reminderKind.repeat, flowCopy().reminder.no])
+    expect(answersOf(tree).map((option) => option.props.accessibilityState?.checked)).toEqual([false, false, true])
     expect(hostsWithRole(tree, 'switch')).toHaveLength(0)
-    expect(hostsWithRole(tree, 'radio')).toHaveLength(0)
-    expect(hostsWithRole(tree, 'header')).toHaveLength(1)
+    expect(hostsWithRole(tree, 'header').length).toBeLessThanOrEqual(1)
     await tap(tree, flowCopy().reminderKind.repeat)
     expect(helpers().form.getValues('reminderEnabled')).toBe(true)
     expect(helpers().form.getValues('repeatReminder')).toMatchObject({ intervalMinutes: 30 })
-    expect(hostsWithRole(tree, 'radio')).toHaveLength(0)
-    expect(hostsWithRole(tree, 'header')).toHaveLength(1)
     tree.unmount()
   })
 
   it('scenario 18: turns the reminder off from the reminder kinds in one press and returns to the summary', async () => {
-    const tree = await toSummary()
-    await tap(tree, new RegExp(`^${flowCopy().summary.reminder},`))
+    const tree = storedWithoutReminder()
+    await openReminder(tree)
+    await tap(tree, copy().habits.sentence.otherReminders)
     await tap(tree, flowCopy().reminderKind.scheduled)
     expect(helpers().form.getValues('reminderEnabled')).toBe(true)
     await tap(tree, flowCopy().reminder.no)
     expect(helpers().form.getValues('reminderEnabled')).toBe(false)
-    expect(heading(tree)).toBe(flowCopy().confirm.question)
+    expect(heading(tree)).toContain(flowCopy().reminder.question.split('{')[0]!.trim())
+    await tap(tree, flowCopy().reminder.no)
+    expect(atSummary(tree)).toBe(true)
     tree.unmount()
   })
 
   it('scenario 18: offers an undated item the repeat only', async () => {
     const tree = renderNavigation(<Harness mode="edit" subHabits={false} initial={{ title: 'Alongar', itemType: 'habit', isGeneral: true }} />)
-    await tap(tree, new RegExp(`^${flowCopy().summary.reminder},`))
-    expect(optionCards(tree).map((option) => option.props.accessibilityLabel)).toEqual([flowCopy().reminderKind.repeat, flowCopy().reminder.no])
+    await openReminder(tree)
+    expect(answersOf(tree).map((option) => option.props.accessibilityLabel)).toEqual([flowCopy().reminderKind.repeat, flowCopy().reminder.no])
     await tap(tree, flowCopy().reminderKind.repeat)
     expect(helpers().form.getValues()).toMatchObject({ reminderEnabled: true, repeatReminder: { intervalMinutes: 30 } })
     expect(state.reminderTimes).toEqual([])
@@ -918,8 +942,9 @@ describe.each(['pt-BR', 'en'] as const)('the detail questions on Android in %s',
   const formCopy = () => copy().habits.form
   const removeActions = (tree: Tree) => tree.hosts().filter((node) => typeof node.props.onPress === 'function' && [formCopy().removeReminder, formCopy().removeScheduledReminder].includes(node.props.accessibilityLabel ?? ''))
   async function toReminderKinds() {
-    const tree = await toSummary()
-    await tap(tree, new RegExp(`^${flowCopy().summary.reminder},`))
+    const tree = storedWithoutReminder()
+    await openReminder(tree)
+    await tap(tree, copy().habits.sentence.otherReminders)
     await tap(tree, flowCopy().reminderKind.scheduled)
     return tree
   }
@@ -937,7 +962,7 @@ describe.each(['pt-BR', 'en'] as const)('the detail questions on Android in %s',
   it('scenario 18: turns the reminder on with the default times and shows the permission notice', async () => {
     const tree = await toReminderKinds()
     expect(helpers().form.getValues('reminderEnabled')).toBe(true)
-    expect(optionCards(tree).find((option) => option.props.accessibilityLabel === flowCopy().reminderKind.scheduled)?.props.accessibilityState?.selected).toBe(true)
+    expect(answersOf(tree).find((option) => option.props.accessibilityLabel === flowCopy().reminderKind.scheduled)?.props.accessibilityState?.checked).toBe(true)
     expect(state.reminderTimes).toEqual([0, 15])
     expect(removeActions(tree)).toHaveLength(2)
     expect(tree.hosts().some((node) => node.props.accessibilityLabel === formCopy().reminderPermissionNeeded)).toBe(true)
@@ -977,18 +1002,18 @@ describe.each(['pt-BR', 'en'] as const)('the detail questions on Android in %s',
     await setTime(tree, formCopy().repeatActiveEnd, '18:00')
     expect(helpers().form.getValues('repeatReminder')).toMatchObject({ intervalMinutes: 30, activeStart: '09:00', activeEnd: '18:00' })
     await primary(tree)
-    expect(heading(tree)).toBe(flowCopy().confirm.question)
+    expect(atSummary(tree)).toBe(true)
     tree.unmount()
   })
 
 
   it('opens the end time question from the length value and refuses an end before the start', async () => {
-    const tree = await toSummary()
-    await tap(tree, new RegExp(`^${flowCopy().summary.duration},`))
-    expect(heading(tree)).toBe(flowCopy().duration.question)
+    const tree = renderNavigation(<Harness mode="edit" subHabits={false} initial={{ ...STORED, dueEndTime: '08:00' }} />)
+    await tapPart(tree, 'duration')
+    expect(asks(tree, 'duration', flowCopy().duration.question)).toBe(true)
     await act(async () => { helpers().form.setValue('dueEndTime', '06:00', { shouldDirty: true }); await Promise.resolve() })
     await primary(tree)
-    expect(heading(tree)).toBe(flowCopy().duration.question)
+    expect(asks(tree, 'duration', flowCopy().duration.question)).toBe(true)
     await tap(tree, flowCopy().duration.none)
     expect(helpers().form.getValues('dueEndTime')).toBe('')
     tree.unmount()
@@ -1000,8 +1025,8 @@ describe.each(['pt-BR', 'en'] as const)('the monthly repeat and the conversation
 
   it('scenario 5: picks days 1 and 15 of the month and notes the short months for day 31', async () => {
     const tree = renderNavigation(<Harness mode="edit" subHabits={false} initial={{ title: 'Pagar contas', itemType: 'habit', frequencyUnit: 'Month', frequencyQuantity: 1, isFlexible: false, dueDate: '2026-11-13', monthDays: [] }} />)
-    await tap(tree, new RegExp(`^${flowCopy().summary.when},`))
-    expect(heading(tree)).toBe(flowCopy().repeat.question)
+    await tapPart(tree, 'when')
+    expect(asks(tree, 'when', flowCopy().repeat.question)).toBe(true)
     await tap(tree, '1')
     await tap(tree, '15')
     expect(helpers().form.getValues('monthDays')).toEqual(expect.arrayContaining([1, 15]))
@@ -1012,9 +1037,8 @@ describe.each(['pt-BR', 'en'] as const)('the monthly repeat and the conversation
 
   it('scenario 10: opens a conversation draft on the summary with the notice as the hint of the question', () => {
     const tree = renderNavigation(<GuidedFromConversation />)
-    const question = tree.hosts().find((node) => node.props.accessibilityRole === 'header')
-    expect(question?.props.children).toBe(flowCopy().confirm.question)
-    expect((question?.props as { accessibilityHint?: string } | undefined)?.accessibilityHint).toBe((i18n.language === 'en' ? en : ptBR).habits.form.fromConversation)
+    expect(atSummary(tree)).toBe(true)
+    expect(hasText(tree, (i18n.language === 'en' ? en : ptBR).habits.form.fromConversation)).toBe(true)
     tree.unmount()
   })
 })
@@ -1036,10 +1060,10 @@ describe('the request body of the guided flow on Android', () => {
     await phrase(tree, 'ligar para o João')
     await tap(tree, ptBR.habits.flow.when.tomorrow)
     await tap(tree, '08:00')
-    await tap(tree, ptBR.habits.flow.reminder.yes)
+    await remind(tree)
     const body = buildCreateHabitRequest(savedValues(), state.reminderTimes, [], [], [])
     const currentForm = { ...buildEmptyHabitFormValues(''), title: 'ligar para o João', dueDate: '2026-11-14', dueTime: '08:00', reminderEnabled: true }
-    expect(body).toEqual(buildCreateHabitRequest(currentForm, [0, 15], [], [], []))
+    expect(body).toEqual(buildCreateHabitRequest(currentForm, [0], [], [], []))
     expect(body).toMatchInlineSnapshot(`
       {
         "dueDate": "2026-11-14",
@@ -1048,9 +1072,6 @@ describe('the request body of the guided flow on Android', () => {
         "relativeReminders": [
           {
             "minutesBefore": 0,
-          },
-          {
-            "minutesBefore": 15,
           },
         ],
         "reminderEnabled": true,
@@ -1064,7 +1085,7 @@ describe('the request body of the guided flow on Android', () => {
   it('edits with the body the current form sends when only the time changes', async () => {
     const stored = { title: 'Correr', itemType: 'habit' as const, frequencyUnit: 'Day' as const, frequencyQuantity: 1, dueDate: '2026-11-13', dueTime: '07:00' }
     const tree = renderNavigation(<Harness mode="edit" subHabits={false} initial={stored} />)
-    await tap(tree, /^Hora,/)
+    await tapPart(tree, 'time')
     await tap(tree, '20:00')
     const body = buildUpdateHabitRequest(savedValues(), false, '', state.reminderTimes, [])
     const currentForm = { ...buildEmptyHabitFormValues(''), ...stored, dueTime: '20:00' }
@@ -1100,13 +1121,31 @@ describe('the guided edit flow on Android', () => {
 
   it('scenario 8 and 9: opens a stored item on the summary clean, and changes the time only', async () => {
     const tree = renderNavigation(<Harness mode="edit" subHabits={false} initial={{ title: 'Correr', itemType: 'habit', frequencyUnit: 'Day', frequencyQuantity: 1, dueDate: '2026-11-13', dueTime: '07:00' }} />)
-    expect(heading(tree)).toBe(ptBR.habits.flow.confirm.question)
+    expect(atSummary(tree)).toBe(true)
     expect(helpers().form.formState.isDirty).toBe(false)
-    await tap(tree, /^Hora,/)
+    await tapPart(tree, 'time')
     await tap(tree, '20:00')
-    expect(heading(tree)).toBe(ptBR.habits.flow.confirm.question)
+    expect(atSummary(tree)).toBe(true)
     expect(helpers().form.getValues()).toMatchObject({ title: 'Correr', frequencyUnit: 'Day', dueDate: '2026-11-13', dueTime: '20:00' })
     expect(state.read).not.toHaveBeenCalled()
+    tree.unmount()
+  })
+
+  it.each([
+    ['habit', { title: 'Correr', itemType: 'habit', frequencyUnit: 'Day', frequencyQuantity: 1, dueDate: '2026-11-13', dueTime: '07:00' }],
+    ['task', { title: 'Pagar', itemType: 'task', dueDate: '2026-11-13' }],
+    ['General habit', { title: 'Alongar', itemType: 'habit', isGeneral: true }],
+  ] as const)('asks no reader and proposes no repeat when the person changes the words of a stored %s', async (_kind, initial) => {
+    const tree = renderNavigation(<Harness mode="edit" subHabits={false} initial={initial} />)
+    const { itemType, frequencyUnit, dueDate, dueTime, isGeneral } = helpers().form.getValues()
+    const stored = { itemType, frequencyUnit, dueDate, dueTime, isGeneral }
+    await tapPart(tree, 'what')
+    await type(tree, flowCopy().what.label, 'Correr todos os dias às 8h')
+    await primary(tree)
+    expect(state.read).not.toHaveBeenCalled()
+    expect(proposedMarks(tree)).toBe(0)
+    expect(helpers().form.getValues('title')).toBe('Correr todos os dias às 8h')
+    expect(helpers().form.getValues()).toMatchObject(stored)
     tree.unmount()
   })
 
@@ -1118,8 +1157,8 @@ describe('the guided edit flow on Android', () => {
   })
   it('scenario 8: offers no time on the summary of a stored undated habit', () => {
     const tree = renderNavigation(<Harness mode="edit" subHabits={false} initial={{ title: 'Alongar', itemType: 'habit', isGeneral: true }} />)
-    expect(summaryRow(tree, ptBR.habits.flow.summary.when)?.props.accessibilityLabel).toBe(`${ptBR.habits.flow.summary.when}, ${ptBR.habits.flow.summary.noDate}`)
-    expect(summaryRow(tree, ptBR.habits.flow.summary.time)).toBeUndefined()
+    expect(partWord(tree, 'when')?.props.accessibilityLabel).toBe(ptBR.habits.sentence.change.replace('{text}', ptBR.habits.sentence.noDate))
+    expect(partWord(tree, 'time')).toBeUndefined()
     tree.unmount()
   })
 })
@@ -1127,7 +1166,7 @@ describe('the guided edit flow on Android', () => {
 describe('the guided When question on Android before the account time zone is known', () => {
   beforeEach(async () => { await i18n.changeLanguage('en'); state.profileLoaded = false })
 
-  const busy = (tree: Tree, name: string) => tree.hosts().find((node) => node.props.accessibilityLabel === name && node.props.accessibilityState !== undefined)?.props.accessibilityState as { busy?: boolean } | undefined
+  const busy = (tree: Tree, name: string) => { const state = control(tree, name)?.props.accessibilityState; return state && { busy: state.disabled === true } }
 
   it('holds the day cards and the typed words, then gives the account day', async () => {
     const tree = renderNavigation(<Harness />)

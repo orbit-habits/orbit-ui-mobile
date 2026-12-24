@@ -1,4 +1,5 @@
 import { openTodayListOptions } from './hydration-guard'
+import { openTodayView } from './today-views'
 import { completeInstallOnboarding } from './install-onboarding'
 import { expect, type Locator, type Page } from '@playwright/test'
 import { test } from './layout-test'
@@ -36,9 +37,17 @@ async function assertColumnGeometry(page: Page, viewportWidth: number, hasCompos
     const bounds = element.getBoundingClientRect()
     const available = element.parentElement!.getBoundingClientRect()
     const scroller = element.querySelector<HTMLElement>('[data-shell-scroller]')!
+    const regions = Array.from(element.querySelectorAll<HTMLElement>('.k-scroll')).filter((region) => region.getBoundingClientRect().height > 0)
+    const region = regions.find((candidate) => candidate.scrollHeight > candidate.clientHeight) ?? regions[0] ?? scroller
+    region.scrollTop = region.scrollHeight
     scroller.scrollTop = scroller.scrollHeight
     const chrome = element.querySelector('[data-shell-bottom]')
-    const content = Array.from(scroller.children).filter((child) => !child.hasAttribute('data-shell-scroll-origin') && child.getBoundingClientRect().height > 0).at(-1)!
+    const content = Array.from(region.children).filter((child) => !child.hasAttribute('data-shell-scroll-origin') && child.getBoundingClientRect().height > 0).at(-1)!
+    // WHY: a page that centres its parts in a block as tall as the screen has its last part above the block bottom, so the last part that a person reads is the measure. https://www.w3.org/WAI/WCAG22/Understanding/reflow.html
+    const reads = (node: Element) => node.matches('button, a, input, textarea, [role="button"]') || Array.from(node.childNodes).some((part) => part.nodeType === Node.TEXT_NODE && part.textContent!.trim() !== '')
+    const flows = (node: Element) => !['absolute', 'fixed'].includes(getComputedStyle(node).position) && !node.closest('[aria-hidden="true"]') && node.getBoundingClientRect().height > 0
+    const lastRead = Math.max(0, ...Array.from(content.querySelectorAll('*')).filter((node) => reads(node) && flows(node)).map((node) => node.getBoundingClientRect().bottom))
+    const contentBottom = lastRead > 0 ? Math.min(lastRead, content.getBoundingClientRect().bottom) : content.getBoundingClientRect().bottom
     const horizontalScrollers = Array.from(element.querySelectorAll<HTMLElement>('*'))
       .filter((child) => ['auto', 'scroll'].includes(getComputedStyle(child).overflowX))
       .filter((child) => child.getBoundingClientRect().width > 1 && child.getBoundingClientRect().height > 1)
@@ -51,7 +60,7 @@ async function assertColumnGeometry(page: Page, viewportWidth: number, hasCompos
       width: bounds.width, left: bounds.left, right: bounds.right,
       leftGap: bounds.left - available.left, rightGap: available.right - bounds.right,
       scrollerWidth: scroller.scrollWidth, clientWidth: scroller.clientWidth,
-      clearance: chrome ? chrome.getBoundingClientRect().top - content.getBoundingClientRect().bottom : null,
+      clearance: chrome ? chrome.getBoundingClientRect().top - contentBottom : null,
       chromeBottom: chrome?.getBoundingClientRect().bottom,
       viewportHeight: window.innerHeight, horizontalScrollers,
     }
@@ -112,6 +121,7 @@ for (const { width, height } of windows) {
         await page.goto(name === 'Hoje' ? `/?date=${fixtureDate}` : path)
         await loadAppFonts(page)
         if (name === 'Hoje') {
+          await openTodayView(page, en, 'all')
           await expect(page.locator('[data-habit-title]')).toHaveCount(habits.items.length)
           await expect(page.locator('[data-habit-title]').first()).toHaveAttribute('data-habit-title', habits.items[0]!.title)
         }
@@ -123,8 +133,9 @@ for (const { width, height } of windows) {
         }
         if (name === 'Progresso') await expect(page.locator('a[href="/progress/goals"]')).toBeVisible()
         if (name === 'Metas') await expect(page.getByText(goals.items[0]!.title, { exact: true })).toBeVisible()
-        if (name === 'Sequência' || name === 'Conquistas') await expect(page.locator(`[data-progress-screen="${name === 'Sequência' ? 'streak' : 'achievements'}"]`)).toBeVisible()
-        if (name === 'Perfil') await expect(page.getByTestId('profile-settings-groups')).toBeVisible()
+        if (name === 'Sequência') await expect(page.locator('.k-huge')).toBeVisible()
+        if (name === 'Conquistas') await expect(page.getByRole('progressbar', { name: en.progressScreen.achievements.xpProgress })).toBeVisible()
+        if (name === 'Perfil') await expect(page.getByTestId('profile-settings-groups').first()).toBeVisible()
         if (name === 'Habit detail') await expect(page.getByRole('heading', { name: habit.title, exact: true })).toBeVisible()
         await expect(page.locator('[aria-busy="true"]')).toHaveCount(0)
         await page.evaluate(() => document.fonts.ready)
@@ -138,7 +149,7 @@ for (const { width, height } of windows) {
           await expect(page.locator('[data-habit-title]')).toHaveCount(habits.items.length)
           await expect(page.locator('[data-habit-title]').first()).toHaveAttribute('data-habit-title', habits.items[0]!.title)
           await expect(page.getByRole('menu', { name: en.habits.listOptions })).toHaveCount(0)
-          const listOptions = page.locator('[data-shell-header] [data-today-header-actions]')
+          const listOptions = page.locator('header.k-top')
             .getByRole('button', { name: en.habits.listOptions, exact: true })
           await expect(listOptions).toBeFocused()
           await expect(listOptions).toBeInViewport({ ratio: 1 })

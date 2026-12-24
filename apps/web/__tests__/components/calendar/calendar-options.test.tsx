@@ -26,61 +26,57 @@ afterEach(() => sheetTestControls.defer(false))
 
 function openOptions() {
   fireEvent.pointerDown(screen.getByRole('button', { name: 'calendar.options' }), { button: 0, ctrlKey: false })
-  return screen.getByRole('dialog', { name: 'calendar.options' })
+  return screen.getByRole('dialog', { name: 'common.options' })
 }
 
 describe('compact Calendar options', () => {
-  it('uses a checkbox row and two list rows', () => {
-    render(<CalendarOptions onGoogleCalendar={vi.fn()} />)
+  it('uses a switch row and list rows', () => {
+    render(<CalendarOptions onGoogleCalendar={vi.fn()} onPickMonth={vi.fn()} />)
     const dialog = openOptions()
-    expect(within(dialog).getByRole('checkbox', { name: 'calendar.showRecurring' })).toHaveAttribute('aria-checked', 'true')
-    for (const label of ['calendar.googleCalendar', 'calendar.legendTitle']) {
+    expect(within(dialog).getByRole('switch', { name: 'calendar.showRecurringShort' })).toHaveAttribute('aria-checked', 'true')
+    for (const label of ['calendar.calendars.title', 'calendar.legendTitle', 'calendar.monthPicker']) {
       const row = within(dialog).getByRole('button', { name: label })
       expect(row.querySelector('[data-slot="list-row-title"]')).toHaveTextContent(label)
     }
   })
 
-  it('changes the filter only after the sheet closes', () => {
-    sheetTestControls.defer(true)
-    render(<CalendarOptions />)
-    const dialog = openOptions()
-    fireEvent.click(within(dialog).getByRole('checkbox', { name: 'calendar.showRecurring' }))
-    expect(useUIStore.getState().calendarShowRecurring).toBe(true)
-    sheetTestControls.completeDismissal()
+  it('changes the filter from the switch row', () => {
+    render(<CalendarOptions onPickMonth={vi.fn()} />)
+    fireEvent.click(within(openOptions()).getByRole('switch', { name: 'calendar.showRecurringShort' }))
     expect(useUIStore.getState().calendarShowRecurring).toBe(false)
   })
 
-  it('opens Google Calendar only after dismissal and keeps an unavailable action disabled', () => {
+  it('opens Google Calendar only after dismissal', () => {
     sheetTestControls.defer(true)
     const onGoogleCalendar = vi.fn()
-    render(<CalendarOptions onGoogleCalendar={onGoogleCalendar} />)
-    fireEvent.click(within(openOptions()).getByRole('button', { name: 'calendar.googleCalendar' }))
+    render(<CalendarOptions onGoogleCalendar={onGoogleCalendar} onPickMonth={vi.fn()} />)
+    fireEvent.click(within(openOptions()).getByRole('button', { name: 'calendar.calendars.title' }))
     expect(onGoogleCalendar).not.toHaveBeenCalled()
     sheetTestControls.completeDismissal()
     expect(onGoogleCalendar).toHaveBeenCalledOnce()
   })
 
-  it('rejects an unavailable Google Calendar action and opens the legend', () => {
-    render(<CalendarOptions />)
+  it('opens the month picker only after dismissal', () => {
+    sheetTestControls.defer(true)
+    const onPickMonth = vi.fn()
+    render(<CalendarOptions onPickMonth={onPickMonth} />)
+    fireEvent.click(within(openOptions()).getByRole('button', { name: 'calendar.monthPicker' }))
+    expect(onPickMonth).not.toHaveBeenCalled()
+    sheetTestControls.completeDismissal()
+    expect(onPickMonth).toHaveBeenCalledOnce()
+  })
+
+  it('rejects an unavailable Google Calendar action and opens the legend with the question as its title', () => {
+    render(<CalendarOptions onPickMonth={vi.fn()} />)
     const dialog = openOptions()
-    const google = within(dialog).getByRole('button', { name: 'calendar.googleCalendar' })
+    const google = within(dialog).getByRole('button', { name: 'calendar.calendars.title' })
     expect(google).toBeDisabled()
     fireEvent.click(google)
     expect(dialog).toBeInTheDocument()
     fireEvent.click(within(dialog).getByRole('button', { name: 'calendar.legendTitle' }))
-    expect(screen.queryByRole('dialog', { name: 'calendar.options' })).not.toBeInTheDocument()
-    expect(screen.getByRole('dialog', { name: 'calendar.legendTitle' })).toHaveTextContent('calendar.legend.loggable')
-  })
-
-  it('keeps the three entries and titles the legend with the question when the guided flows are on', () => {
-    const onGoogleCalendar = vi.fn()
-    render(<CalendarOptions onGoogleCalendar={onGoogleCalendar} guided />)
-    const dialog = openOptions()
-    expect(within(dialog).getByRole('checkbox', { name: 'calendar.showRecurring' })).toBeInTheDocument()
-    expect(within(dialog).getByRole('button', { name: 'calendar.googleCalendar' })).toBeEnabled()
-    fireEvent.click(within(dialog).getByRole('button', { name: 'calendar.legendTitle' }))
+    expect(screen.queryByRole('dialog', { name: 'common.options' })).not.toBeInTheDocument()
     const legend = screen.getByRole('dialog', { name: 'calendar.legendQuestion' })
-    for (const mark of ['full', 'partial', 'none', 'loggable']) expect(legend).toHaveTextContent(`calendar.legend.${mark}`)
+    for (const mark of ['full', 'partial', 'none', 'loggable']) expect(legend).toHaveTextContent(new RegExp(`calendar.legend.${mark}`, 'i'))
   })
 })
 
@@ -91,29 +87,27 @@ function DayWithOptions() {
     createMockHabitScheduleItem({ id: 'repeat', title: 'Read', scheduledDates: [date], instances: [] }),
     createMockHabitScheduleItem({ id: 'task', title: 'Appointment', frequencyUnit: null, scheduledDates: [date], instances: [] }),
   ], logs: { task: [{ id: 'log', date, value: 1, createdAtUtc: `${date}T12:00:00Z` }] } }, { from: date, to: date }).get(date)!
-  return <><CalendarOptions /><CalendarDayDetail dateStr={date} today={date} entries={entries}
+  return <><CalendarOptions onPickMonth={vi.fn()} /><CalendarDayDetail dateStr={date} today={date} entries={entries}
     calendarEvents={[{ id: 'dated', title: 'Dated item', description: null, startDate: date, startTime: '09:00', endTime: null, isRecurring: false, recurrenceRule: null, reminders: [] }]} calendarEventsState="ready" onRetryCalendarEvents={vi.fn()} onReconnectCalendarEvents={vi.fn()}
     onOpenCalendarImport={vi.fn()} onViewPro={vi.fn()} loggable={false} showRecurring={showRecurring}
     pendingEntryStates={new Map()} onEntryChange={() => null} /></>
 }
 
-it('keeps the day switch, visible rows, count and Options checkbox in sync in both directions', () => {
+it('keeps the Options switch and the visible rows of the day in sync in both directions', () => {
   render(<DayWithOptions />)
-  const summary = () => document.querySelector('section p')!
+  const summary = () => screen.getByTestId('calendar-day-detail').querySelector('p.sr-only')!
   expect(screen.getByRole('button', { name: /^Read,/ })).toBeInTheDocument()
   expect(summary()).toHaveTextContent('1 of 2')
-  fireEvent.click(screen.getByRole('switch', { name: 'calendar.showRecurringShort' }))
+  const toggle = within(openOptions()).getByRole('switch', { name: 'calendar.showRecurringShort' })
+  fireEvent.click(toggle)
   expect(useUIStore.getState().calendarShowRecurring).toBe(false)
+  expect(toggle).toHaveAttribute('aria-checked', 'false')
   expect(summary()).toHaveTextContent('1 of 1')
-  expect(screen.getByRole('button', { name: '09:00, Dated item' })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: /Dated item/  })).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: /^Read,/ })).toBeNull()
   expect(screen.getByRole('button', { name: /^Appointment,/ })).toBeInTheDocument()
-  const dialog = openOptions()
-  const checkbox = within(dialog).getByRole('checkbox', { name: 'calendar.showRecurring' })
-  expect(checkbox).toHaveAttribute('aria-checked', 'false')
-  fireEvent.click(checkbox)
+  fireEvent.click(toggle)
   expect(useUIStore.getState().calendarShowRecurring).toBe(true)
-  expect(screen.getByRole('switch')).toHaveAttribute('aria-checked', 'true')
   expect(summary()).toHaveTextContent('1 of 2')
   expect(screen.getByRole('button', { name: /^Read,/ })).toBeInTheDocument()
 })

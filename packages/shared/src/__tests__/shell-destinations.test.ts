@@ -57,12 +57,22 @@ describe('resolveShellChrome', () => {
   })
 
   it('shows the composer only on habit detail', () => {
-    for (const route of ['/habits/h1', '/habits/habit-1']) {
+    for (const route of ['/habits/h1', '/habits/habit-1', '/progress/goals/g1']) {
       expect(resolveShellChrome(route).composer).toBe(true)
     }
-    for (const route of ['/', '/habits/new', '/habits/habit-1/edit', '/calendar', '/progress', '/profile', '/search', '/about', '/support', '/notifications', '/upgrade', '/preferences', '/advanced', '/ai-settings']) {
+    for (const route of ['/', '/progress/goals', '/progress/goals/g1/edit', '/habits/new', '/habits/habit-1/edit', '/calendar', '/progress', '/profile', '/search', '/about', '/support', '/notifications', '/upgrade', '/preferences', '/advanced', '/ai-settings']) {
       expect(resolveShellChrome(route).composer).toBe(false)
     }
+  })
+})
+
+describe('the page of one goal and of one habit', () => {
+  it('has no tab bar, because its own message field stands there, and each list keeps the bar', () => {
+    expect(resolveShellChrome('/progress/goals/g1').bar).toBe(false)
+    expect(resolveShellChrome('/progress/goals/g1').activeId).toBe('progresso')
+    expect(resolveShellChrome('/progress/goals').bar).toBe(true)
+    expect(resolveShellChrome('/habits/h1').bar).toBe(false)
+    expect(resolveShellChrome('/').bar).toBe(true)
   })
 })
 

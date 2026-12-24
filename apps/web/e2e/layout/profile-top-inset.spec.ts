@@ -37,7 +37,7 @@ for (const locale of ['en', 'pt-BR'] as const) {
 
       test('preserves the Calendário column and pinned header top inset', async ({ page }) => {
         await page.goto('/calendar')
-        const header = page.getByTestId('calendar-shell-header')
+        const header = page.locator('header.k-top')
         await expect(header).toBeVisible()
         const inset = await header.evaluate(element => {
           const column = element.closest('[data-shell-column]')!.getBoundingClientRect()
@@ -53,11 +53,11 @@ for (const locale of ['en', 'pt-BR'] as const) {
           (route) => route.fulfill({ json: goals }),
         )
         await page.goto('/')
-        const todayBell = page.locator('[data-today-header-actions]').getByRole('button', { name: new RegExp(`^${words.notifications.bell}`) })
+        const todayBell = page.locator('header.k-top').getByRole('button', { name: new RegExp(`^${words.notifications.bell}`) })
         if (width < 1024) await expect(todayBell).toBeVisible()
         const todayBellBounds = width < 1024 ? await todayBell.boundingBox() : null
         await page.goto('/profile')
-        const firstCard = page.getByTestId('profile-settings-group-you').locator('.orbit-row-list')
+        const firstCard = page.getByTestId('profile-settings-group-you')
         await expect(firstCard).toBeVisible()
         await page.evaluate(() => document.fonts.ready)
         await assertBellRow(page.locator('[data-root-notification-header]'), todayBellBounds?.x, width, words.notifications.bell)
@@ -66,7 +66,7 @@ for (const locale of ['en', 'pt-BR'] as const) {
         expect(profileInset).toEqual({ column: width < 1024 ? 100 : 32, scroller: width < 1024 ? 100 : 0 })
 
         await page.goto('/progress')
-        const overview = page.getByRole('region', { name: words.progressScreen.sections.windowQuestion, exact: true })
+        const overview = page.getByRole('region', { name: words.progressScreen.sections.window, exact: true })
         await expect(overview).toBeVisible()
         await page.evaluate(() => document.fonts.ready)
         await assertBellRow(page.locator('[data-root-notification-header]'), todayBellBounds?.x, width, words.notifications.bell)

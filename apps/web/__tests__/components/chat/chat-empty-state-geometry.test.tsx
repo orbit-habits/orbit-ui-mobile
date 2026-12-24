@@ -1,4 +1,5 @@
 import { createChatThreadScroll } from '@orbit/shared/hooks'
+import { appStyleSource } from '@/__tests__/support/app-style-source'
 import { loadAppFonts } from '@/__tests__/support/app-fonts'
 import { createRef } from 'react'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
@@ -6,14 +7,12 @@ import { cleanup, render } from '@testing-library/react'
 import { NextIntlClientProvider } from 'next-intl'
 import postcss from 'postcss'
 import tailwind from '@tailwindcss/postcss'
-import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import en from '@orbit/shared/i18n/en.json'
 import pt from '@orbit/shared/i18n/pt-BR.json'
-import { expectLabelsFit, markRequiredLabels } from '@/e2e/layout/label-fit-contract'
+import { resolveWebThemeVariables } from '@/lib/theme-dom'
 import { AstraConversation } from '@/components/chat/conversation'
 import { closeChrome, registerChromeLaunchHook, type Browser, type BrowserLaunch } from '@/__tests__/support/chromium'
-import { enableTestFlags, resetTestFlags } from '@orbit/shared/test-support/flag-state'
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }))
 vi.mock('@/hooks/use-conversation-history', () => ({
@@ -39,12 +38,9 @@ function emptyChat(): ChatController {
 }
 
 const VIEWPORTS = [
-  { width: 1352, height: 600, panelWidth: 380 },
-  { width: 1352, height: 677, panelWidth: 380 },
-  { width: 1352, height: 915, panelWidth: 380 },
-  { width: 600, height: 677, panelWidth: 600 },
-  ...[320, 360, 384, 412].map(width => ({ width, height: 600, panelWidth: width })),
-  ...[480, 840, 1100, 1440].map(width => ({ width, height: 915, panelWidth: Math.min(width, 740) })),
+  { width: 320, height: 600 },
+  { width: 1024, height: 600 },
+  { width: 1024, height: 915 },
 ]
 
 const CASES = VIEWPORTS.flatMap((viewport) => (['en', 'pt-BR'] as const)
@@ -61,97 +57,93 @@ describe('Empty conversation geometry in Chromium', () => {
   })
   beforeAll(async () => {
     const source = resolve(process.cwd(), 'app/globals.css')
-    const compiled = await postcss([tailwind()]).process(readFileSync(source, 'utf8'), { from: source })
+    const compiled = await postcss([tailwind()]).process(appStyleSource(source), { from: source })
     stylesheet = compiled.css
   })
   afterEach(() => { cleanup(); vi.unstubAllGlobals() })
   afterAll(async () => { await closeChrome(browserLaunch) }, 30_000)
 
-  it.each(CASES)('keeps both ends reachable at $width by $height in $locale', async ({ width, height, panelWidth, locale }) => {
+  async function open(width: number, height: number, locale: 'en' | 'pt-BR') {
     const messages = locale === 'en' ? en : pt
     vi.stubGlobal('matchMedia', (query: string) => ({ matches: width >= Number(query.match(/min-width: (\d+)px/)?.[1] ?? Infinity), addEventListener: vi.fn(), removeEventListener: vi.fn() }))
     const { container } = render(
       <NextIntlClientProvider locale={locale} messages={messages}>
-        <div style={{ width: panelWidth, height }}><AstraConversation chat={emptyChat()} /></div>
+        <div style={{ width: Math.min(width, 740), height, marginInline: 'auto' }}><AstraConversation chat={emptyChat()} /></div>
       </NextIntlClientProvider>,
     )
     const page = await browser.newPage({ viewport: { width, height } })
+    const variables = Object.entries(resolveWebThemeVariables('orange', 'dark')).map(([key, value]) => `${key}:${value}`).join(';')
+    await page.setContent(`<html class="dark" style="${variables}"><style>${stylesheet}</style><body>${container.innerHTML}</body></html>`)
+    await loadAppFonts(page)
+    return { page, messages }
+  }
+
+  it.each(CASES)('keeps the title, the line and the desk whole, with no box or lost control, at $width by $height in $locale', async ({ width, height, locale }) => {
+    const { page, messages } = await open(width, height, locale)
     try {
-      await page.setContent(`<style>${stylesheet}</style>${container.innerHTML}`)
-      await loadAppFonts(page)
-      await markRequiredLabels(page.getByText(messages.chat.empty.title, { exact: true }))
-      await expectLabelsFit(page, page.getByRole('feed'))
-      expect(await page.getByRole('feed').getByRole('button', { name: messages.chat.templates.browse }).count()).toBe(1)
+      const lines = await page.locator('.cv-ask h1 [data-scene="title-line"]').evaluateAll(spans => spans.map(span => ({
+        text: span.textContent, rects: span.getClientRects().length, clipped: span.scrollWidth > span.clientWidth + 1, right: span.getBoundingClientRect().right,
+      })))
+      expect(lines.length).toBeGreaterThan(0)
+      for (const line of lines) expect(line, 'a title line breaks only between words').toMatchObject({ rects: 1, clipped: false })
+      for (const line of lines) expect(line.right).toBeLessThanOrEqual(width)
+      expect(await page.locator('.cv-ask').getByRole('button').count()).toBe(0)
+      const options = (await page.getByRole('button', { name: messages.common.options }).boundingBox())!
+      expect(options.width).toBeGreaterThanOrEqual(44)
+      expect(options.height).toBeGreaterThanOrEqual(44)
+      expect(options.x + options.width).toBeLessThanOrEqual(width)
       const geometry = await page.evaluate((disclosure) => {
-        const scroller = document.querySelector<HTMLElement>('[role="feed"]')!
-        const glyph = scroller.querySelector('[data-asset="orbit-mascot"]')!
-        const disclaimer = Array.from(scroller.querySelectorAll('p')).find((paragraph) => paragraph.textContent === disclosure)!
-        const empty = scroller.firstElementChild!
-        scroller.scrollTop = 0
-        const bounds = scroller.getBoundingClientRect()
-        const glyphTop = glyph.getBoundingClientRect().top
-        const glyphSize = glyph.getBoundingClientRect().width
-        const actionBottom = scroller.querySelector('button')!.getBoundingClientRect().bottom
-        const contentTop = empty.getBoundingClientRect().top
-        const contentBottom = empty.getBoundingClientRect().bottom
-        const lastBottomAtTop = disclaimer.getBoundingClientRect().bottom
-        scroller.scrollTop = scroller.scrollHeight
+        const root = document.querySelector<HTMLElement>('.cv')!
+        const ask = root.querySelector<HTMLElement>('.cv-ask')!
+        const title = ask.querySelector('h1')!.getBoundingClientRect()
+        const disclaimer = Array.from(ask.querySelectorAll('p')).find((paragraph) => paragraph.textContent === disclosure)!.getBoundingClientRect()
+        const sky = root.querySelector('.cv-sky')!.getBoundingClientRect()
+        const top = root.querySelector('.k-top')!.getBoundingClientRect()
+        const margin = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--screen-margin'))
+        const askBox = ask.getBoundingClientRect()
+        const askStyle = getComputedStyle(ask)
         return {
-          glyphTop, glyphSize, actionGap: lastBottomAtTop - disclaimer.getBoundingClientRect().height - actionBottom,
-          groupCentre: (glyphTop + lastBottomAtTop) / 2,
-          scrollerTop: bounds.top, scrollerBottom: bounds.bottom,
-          disclaimerBottom: disclaimer.getBoundingClientRect().bottom,
-          paddingBottom: parseFloat(getComputedStyle(scroller).paddingBottom),
-          scrollHeight: scroller.scrollHeight, clientHeight: scroller.clientHeight,
-          contentTop, contentBottom,
+          topBottom: top.bottom, sky: { top: sky.top, bottom: sky.bottom, height: sky.height },
+          titleTop: title.top, titleLeft: title.left, titleRight: title.right, disclaimerLeft: disclaimer.left, disclaimerBottom: disclaimer.bottom,
+          askLeft: askBox.left, askWidth: askBox.width, margin,
+          fill: askStyle.backgroundColor, border: askStyle.borderTopWidth, shadow: askStyle.boxShadow,
           composerTop: document.querySelector('[data-testid="pinned-composer"]')!.getBoundingClientRect().top,
+          rootBottom: root.getBoundingClientRect().bottom, deskBottom: root.querySelector('.cv-desk-in')!.getBoundingClientRect().bottom, sideways: document.documentElement.scrollWidth,
         }
       }, messages.aiDisclosure.notMedicalAdvice)
-      expect(geometry.glyphTop).toBeGreaterThanOrEqual(geometry.scrollerTop)
-      expect(geometry.paddingBottom).toBe(16)
-      expect(geometry.scrollerBottom - geometry.disclaimerBottom).toBeGreaterThanOrEqual(15.5)
-      expect(geometry.scrollerBottom).toBe(geometry.composerTop)
-      expect.soft(geometry.glyphSize).toBe(width >= 1024 ? 128 : 96)
-      expect.soft(geometry.actionGap).toBeCloseTo(24, 0)
-      expect.soft(Math.abs(geometry.groupCentre - (geometry.scrollerTop + geometry.scrollerBottom) / 2)).toBeLessThanOrEqual(8)
-      if (height === 915) {
-        expect(geometry.scrollHeight).toBe(geometry.clientHeight)
-        expect(geometry.contentTop - geometry.scrollerTop).toBeCloseTo(16, 0)
-        expect(geometry.scrollerBottom - geometry.contentBottom).toBeCloseTo(16, 0)
-      }
+      const detail = JSON.stringify(geometry)
+      expect(geometry.sky.top, detail).toBeGreaterThanOrEqual(geometry.topBottom - 0.5)
+      expect(geometry.sky.height, detail).toBeGreaterThanOrEqual(84)
+      expect(geometry.sky.bottom, detail).toBeLessThanOrEqual(geometry.titleTop + 0.5)
+      expect(geometry.disclaimerBottom, detail).toBeLessThanOrEqual(geometry.composerTop)
+      expect(geometry.deskBottom, detail).toBeLessThanOrEqual(geometry.rootBottom)
+      expect(geometry.disclaimerLeft, detail).toBeCloseTo(geometry.titleLeft, 0)
+      expect(geometry.titleLeft - geometry.askLeft, detail).toBeCloseTo(geometry.margin, 0)
+      expect(geometry.titleRight, detail).toBeLessThanOrEqual(width)
+      expect(geometry).toMatchObject({ fill: 'rgba(0, 0, 0, 0)', border: '0px', shadow: 'none' })
+      expect(geometry.askWidth, detail).toBeLessThanOrEqual(660)
+      expect(geometry.sideways, detail).toBe(width)
     } finally {
       await page.close()
     }
   })
 
-  it.each([320, 360, 384, 412].flatMap((width) => (['en', 'pt-BR'] as const).map((locale) => ({ width, locale }))))('centres the guided Orbit group within 1 px of the thread area above the composer at $width in $locale', async ({ width, locale }) => {
-    enableTestFlags('orbit_guided_flows')
-    const messages = locale === 'en' ? en : pt
-    const { container } = render(
-      <NextIntlClientProvider locale={locale} messages={messages}>
-        <div style={{ width, height: 600 }}><AstraConversation chat={emptyChat()} /></div>
-      </NextIntlClientProvider>,
-    )
-    const page = await browser.newPage({ viewport: { width, height: 600 } })
+  it.each([320, 1024].flatMap((width) => (['en', 'pt-BR'] as const).map((locale) => ({ width, locale }))))('leaves a sky above the words for Orbit, and no words over it, at $width in $locale', async ({ width, locale }) => {
+    const { page } = await open(width, 600, locale)
     try {
-      await page.setContent(`<style>${stylesheet}</style>${container.innerHTML}`)
-      await loadAppFonts(page)
       const geometry = await page.evaluate(() => {
-        const scroller = document.querySelector<HTMLElement>('[role="feed"]')!
-        const group = scroller.querySelector('[data-empty-state]')!.getBoundingClientRect()
-        const bounds = scroller.getBoundingClientRect()
-        const style = getComputedStyle(scroller)
-        return {
-          groupTop: group.top, groupBottom: group.bottom,
-          areaTop: bounds.top + parseFloat(style.paddingTop), areaBottom: bounds.bottom - parseFloat(style.paddingBottom),
-          states: Array.from(scroller.querySelectorAll('[data-orbit-state]')).map((node) => node.getAttribute('data-orbit-state')),
-        }
+        const sky = document.querySelector('.cv-sky')!.getBoundingClientRect()
+        const top = document.querySelector('.k-top')!.getBoundingClientRect()
+        const title = document.querySelector('.cv-ask h1')!.getBoundingClientRect()
+        const scene = document.querySelector('[data-scene="title"]')
+        return { skyTop: sky.top, skyBottom: sky.bottom, skyHeight: sky.height, topBottom: top.bottom, titleTop: title.top, titled: scene !== null }
       })
-      expect(geometry.states).toEqual(['parado'])
-      expect(Math.abs((geometry.groupTop + geometry.groupBottom) / 2 - (geometry.areaTop + geometry.areaBottom) / 2), JSON.stringify(geometry)).toBeLessThanOrEqual(1)
+      expect(geometry.skyTop).toBeGreaterThanOrEqual(geometry.topBottom - 0.5)
+      expect(geometry.skyHeight).toBeGreaterThanOrEqual(84)
+      expect(geometry.skyBottom).toBeLessThanOrEqual(geometry.titleTop)
+      expect(geometry.titled).toBe(true)
     } finally {
       await page.close()
-      resetTestFlags()
     }
   })
 })

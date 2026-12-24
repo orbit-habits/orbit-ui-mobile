@@ -57,11 +57,11 @@ describe('Hoje proactive line perimeter', () => {
       await page.evaluate(async ({ mode, textScale }) => {
         document.documentElement.className = mode
         document.querySelector<HTMLElement>('[data-shell-scroller]')!.style.scrollbarGutter = 'stable'
-        const sentence = document.querySelector<HTMLElement>('.today-astra-sentence')!
+        const sentence = document.querySelector<HTMLElement>('.today-quiet-sentence')!
         sentence.style.fontSize = `${Number.parseFloat(getComputedStyle(sentence).fontSize) * textScale}px`
         await document.fonts.ready
       }, { mode, textScale })
-      const line = page.locator('.today-astra-line')
+      const line = page.locator('.today-quiet-line')
       await line.focus()
       await page.keyboard.press('Shift+Tab')
       await page.keyboard.press('Tab')
@@ -75,7 +75,7 @@ describe('Hoje proactive line perimeter', () => {
         const style = getComputedStyle(element)
         const outlineWidth = Number.parseFloat(style.outlineWidth)
         const extent = outlineWidth + Number.parseFloat(style.outlineOffset)
-        const sentence = element.querySelector<HTMLElement>('.today-astra-sentence')!
+        const sentence = element.querySelector<HTMLElement>('.today-quiet-sentence')!
         return {
           leftInset: bounds.left - content.left,
           rightInset: content.right - bounds.right,

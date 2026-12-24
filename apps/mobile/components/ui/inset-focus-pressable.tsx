@@ -98,9 +98,9 @@ export function InsetFocusPressable({
   const focusShown = focused && !props.disabled
   const press = useSharedValue(false)
   const disabled = Boolean(props.disabled || props.accessibilityState?.disabled)
-  const restingStyle = typeof style === 'function' ? style({ pressed: false }) : style
+  const restingStyle = typeof style === 'function' ? style({ pressed: false, hovered: false }) : style
   const shape = StyleSheet.flatten<ViewStyle | undefined>(restingStyle)
-  const held = typeof style === 'function' ? StyleSheet.flatten<ViewStyle | undefined>(style({ pressed: true })) : shape
+  const held = typeof style === 'function' ? StyleSheet.flatten<ViewStyle | undefined>(style({ pressed: true, hovered: false })) : shape
   const patches = usePressPatches({ ...shape }, { ...held })
   const pressStyle = useAnimatedStyle(() => ({ ...(press.value && !disabled ? patches.pressed : patches.rest) }))
   const content = <>

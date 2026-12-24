@@ -46,13 +46,9 @@ tags:
     commands:
       # The loaded app answers Maestro slowly: on a Mac at load 300 the actions menu opened more than a minute after its tap, so each step waits up to 3 minutes.
       - extendedWaitUntil:
-          visible:
-            text: "More actions|Mais ações"
-            rightOf: "Habit 1"
+          visible: "More actions|Mais ações"
           timeout: 180000
-      - tapOn:
-          text: "More actions|Mais ações"
-          rightOf: "Habit 1"
+      - tapOn: "More actions|Mais ações"
       - extendedWaitUntil:
           visible: "Delete|Apagar"
           timeout: 180000
@@ -63,7 +59,7 @@ tags:
             MODE: "busy"
       - tapOn: "Delete|Apagar"
       - extendedWaitUntil:
-          visible: "Delete this habit.|Apagar este hábito."
+          visible: "Delete this habit\\?|Apagar este hábito\\?"
           timeout: 180000
       - waitForAnimationToEnd
       - runFlow:

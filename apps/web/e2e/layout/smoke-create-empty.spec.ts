@@ -23,7 +23,6 @@ for (const locale of ['en', 'pt-BR'] as const) {
         const messages = locale === 'en' ? en : ptBR
         await setLayoutFixtureSession(context, [{ path: API.habits.list, body: emptyHabitsPageFixture }])
         await page.goto('/')
-        await expect(page.getByRole('region', { name: messages.today.setupChecklist.title, exact: true })).toBeVisible()
         await expect(page.getByRole('button', { name: messages.habits.createManually, exact: true })).toBeVisible()
         await expect(page.locator('[data-shell-fab]')).toHaveCount(0)
 

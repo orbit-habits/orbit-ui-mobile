@@ -33,10 +33,6 @@ export type MobileGoogleAuthResult =
 
 let googleAuthStartInProgress = false
 
-export function getGoogleAuthRedirectUrl(): string {
-  return AUTH_CALLBACK_URL
-}
-
 export async function completeGoogleAuthFromUrl(
   rawUrl: string,
   language: string,

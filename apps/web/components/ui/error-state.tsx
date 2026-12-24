@@ -1,32 +1,25 @@
 'use client'
 
 import type { ErrorStateProps } from '@orbit/shared/contracts/feedback'
+import { Ways } from '@/components/kit/ways'
+import { OfflineMoment } from '@/components/pro/offline-moment'
+import { useOffline } from '@/hooks/use-offline'
 import { OrbitMascot, useStateMascotSize } from '@/components/ui/orbit-mascot'
 import { ShellCentredRegion } from '@/components/shell/shell-centred-region'
 
 function FullSurfaceMascot() {
-  return <OrbitMascot size={useStateMascotSize()} />
+  return <span className="k-state-orbit"><OrbitMascot size={useStateMascotSize()} /></span>
 }
 
-/** A data-surface failure stated in the caller's words, with one optional text action. A full-surface error carries Orbit in Parado
- *  and centres its block in the free area of the shell, as every state surface does. */
+/** A part that did not load: what happened, in the caller's words, and the way to try again. */
 export function ErrorState({ message, action, fullSurface = false }: Readonly<ErrorStateProps>) {
+  const { isOnline } = useOffline()
+  if (fullSurface && !isOnline) return <OfflineMoment action={action} />
   const surface = (
-    <div
-      className="flex flex-col items-center gap-4 px-6 py-12 text-center"
-      role="alert"
-      aria-live="polite"
-      aria-atomic="true"
-      data-error-state=""
-    >
+    <div className="k-state" role="alert" aria-live="polite" aria-atomic="true" data-error-state="">
       {fullSurface ? <FullSurfaceMascot /> : null}
-      <p
-        className="max-w-[65ch] text-base text-[var(--fg-1)]"
-        style={{ fontFamily: 'var(--font-sans)' }}
-      >
-        {message}
-      </p>
-      {action ? <div data-error-state-action>{action}</div> : null}
+      <div className="k-ask"><p className="k-lead">{message}</p></div>
+      {action ? <Ways>{action}</Ways> : null}
     </div>
   )
   return fullSurface ? <ShellCentredRegion>{surface}</ShellCentredRegion> : surface

@@ -73,6 +73,7 @@ type GuidedHabitModeSwitches = Pick<GuidedHabitFlowHelpers, 'chooseItemType' | '
 
 export interface GuidedHabitFlowOptions {
   mode: 'create' | 'edit'
+  startStep?: FlowTarget
   lockedGeneral: boolean | null
   onReminderEnabledChange?: (enabled: boolean) => void
   onSlipAlertEnabledChange?: (enabled: boolean) => void
@@ -368,8 +369,8 @@ export function createUseGuidedHabitFlow({ useState, useEffect, useMemo, useCall
     }, [applyRead, localRead, mode, typedDate])
   }
 
-  function useNavigation(mode: 'create' | 'edit', steps: readonly HabitFlowStepId[], answers: HabitFlowAnswers) {
-    const [navigation, setNavigation] = useState<HabitFlowNavigation>(() => startHabitFlow(mode))
+  function useNavigation(mode: 'create' | 'edit', steps: readonly HabitFlowStepId[], answers: HabitFlowAnswers, startStep?: FlowTarget) {
+    const [navigation, setNavigation] = useState<HabitFlowNavigation>(() => (mode === 'edit' && startStep ? openHabitFlowStep(startHabitFlow(mode), startStep) : startHabitFlow(mode)))
     const current = settleHabitFlow(navigation, steps)
     const step = current.step
     const advance = useCallback((nextSteps: readonly HabitFlowStepKey[] = steps, nextAnswers: HabitFlowAnswers = answers) => setNavigation((value) => {
@@ -662,7 +663,7 @@ export function createUseGuidedHabitFlow({ useState, useEffect, useMemo, useCall
         answers: nextAnswers,
       })
     }, [deliberateType, form, lockedGeneral, mode, readDate, readProposals, supportedLocale])
-    const { current, position, advance, back, open, replace } = useNavigation(mode, steps, answers)
+    const { current, position, advance, back, open, replace } = useNavigation(mode, steps, answers, options.startStep)
     const live = useLiveFlow(current.step, answers, deliberateType)
 
     const touched = useRef<HabitFlowAnswers>({ when: false, time: false })

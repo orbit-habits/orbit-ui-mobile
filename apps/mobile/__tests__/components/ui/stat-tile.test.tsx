@@ -5,7 +5,7 @@ import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
 
 import { StatTile } from '@/components/ui/stat-tile'
-import { createTokensV2 } from '@/lib/theme'
+import { createTokensV2, kitType } from '@/lib/theme'
 import { __setWindowDimensions } from '@/test-mocks/react-native'
 
 const TestRenderer = require('react-test-renderer')
@@ -34,7 +34,7 @@ describe('StatTile (mobile)', () => {
     expect(StyleSheet.flatten(value.props.style).fontVariant).toEqual(['tabular-nums'])
   })
 
-  it.each([320, 344, 360, 411, 412, 500, 768, 1352, 1440])('keeps short progress values at 22px without clamping at %ipx', (width) => {
+  it.each([320, 344, 360, 411, 412, 500, 768, 1352, 1440])('keeps short progress values at the fact size without clamping at %ipx', (width) => {
     __setWindowDimensions({ width, height: 900, scale: 1, fontScale: 1 })
     const values = ['38%', 2, ...Object.values(en.dates.daysAbbreviated), ...Object.values(ptBR.dates.daysAbbreviated)]
     let tree: ReturnType<typeof TestRenderer.create>
@@ -52,7 +52,7 @@ describe('StatTile (mobile)', () => {
     )
     expect(renderedValues).toHaveLength(values.length)
     for (const value of renderedValues) {
-      expect(StyleSheet.flatten(value.props.style).fontSize).toBe(22)
+      expect(StyleSheet.flatten(value.props.style).fontSize).toBe(kitType.fact.fontSize)
       expect(value.props.numberOfLines).toBeUndefined()
       expect(value.props.ellipsizeMode).toBeUndefined()
       expect(value.props.adjustsFontSizeToFit).toBeUndefined()

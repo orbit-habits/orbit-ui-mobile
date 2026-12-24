@@ -53,6 +53,7 @@ function Harness({ initial = [], proposedItemCount, onContinue = noop }: Readonl
 
 const heading = () => screen.getByRole('heading', { level: 1 })
 const press = async (name: string | RegExp) => { await act(async () => { fireEvent.click(screen.getByRole('button', { name })) }) }
+const pick = async (name: string | RegExp) => { await act(async () => { fireEvent.click(screen.getByRole('radio', { name })) }) }
 const confirmClear = async () => {
   await press('Limpar checklist')
   await act(async () => { fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Limpar' })) })
@@ -84,26 +85,26 @@ describe('the checklist step', () => {
     render(<Harness />)
     expect(heading()).toHaveTextContent(t('habits.flow.optional.checklist'))
     expect(heading()).toHaveAccessibleDescription(t('habits.flow.checklist.line'))
-    expect(screen.getByRole('button', { name: t('habits.flow.optional.no') })).toBeEnabled()
-    expect(screen.getByRole('button', { name: t('habits.flow.checklist.useTemplate') })).toBeEnabled()
+    expect(screen.getByRole('radio', { name: t('habits.flow.optional.no') })).toBeEnabled()
+    expect(screen.getByRole('radio', { name: t('habits.flow.checklist.useTemplate') })).toBeEnabled()
     expect(screen.getByRole('textbox', { name: t('habits.form.checklistPlaceholder') })).toBeInTheDocument()
   })
 
   it('advances on Não when the list is empty', async () => {
     const onContinue = vi.fn()
     render(<Harness onContinue={onContinue} />)
-    await press('Não')
+    await pick('Não')
     expect(onContinue).toHaveBeenCalledTimes(1)
   })
 
   it('never drops typed steps on Não: it waits for a clear and says why', async () => {
     const onContinue = vi.fn()
     render(<Harness initial={items('Separar a roupa')} onContinue={onContinue} />)
-    expect(screen.getByRole('button', { name: 'Não' })).toBeDisabled()
+    expect(screen.getByRole('radio', { name: /^Não/ })).toBeDisabled()
     expect(screen.getByText('Limpe a lista para seguir sem passos.')).toBeInTheDocument()
     await confirmClear()
     expect(state.items).toEqual([])
-    await press('Não')
+    await pick('Não')
     expect(onContinue).toHaveBeenCalledTimes(1)
   })
 
@@ -188,10 +189,12 @@ describe('the template question inside the checklist step', () => {
   it('lists the saved templates with their item count and loads one back into the checklist question', async () => {
     state.templates = [template('t1', 'Treino', 'Alongar', 'Correr'), template('t2', 'Manhã', 'Beber água')]
     render(<Harness />)
-    await press('Usar modelo')
+    await pick('Usar modelo')
     expect(heading()).toHaveTextContent('Qual modelo você quer usar?')
     expect(heading()).toHaveAccessibleDescription('Uma lista de passos guardada para reusar.')
-    await press('Treino, 2 itens')
+    expect(screen.getByRole('radio', { name: /^Treino/ })).toHaveTextContent('2')
+    expect(screen.getByRole('radio', { name: /^Manhã/ })).toHaveTextContent('1')
+    await pick(/^Treino/)
     expect(state.items).toEqual(items('Alongar', 'Correr'))
     expect(heading()).toHaveTextContent('Tem passos dentro disso?')
   })
@@ -199,7 +202,7 @@ describe('the template question inside the checklist step', () => {
   it('goes back to the checklist question with no change', async () => {
     state.templates = [template('t1', 'Treino', 'Alongar')]
     render(<Harness initial={items('Separar a roupa')} />)
-    await press('Usar modelo')
+    await pick('Usar modelo')
     await press('Voltar')
     expect(heading()).toHaveTextContent('Tem passos dentro disso?')
     expect(state.items).toEqual(items('Separar a roupa'))
@@ -207,9 +210,9 @@ describe('the template question inside the checklist step', () => {
 
   it('says there is no template and offers the item editor', async () => {
     render(<Harness />)
-    await press('Usar modelo')
+    await pick('Usar modelo')
     expect(heading()).toHaveAccessibleDescription('Sem modelos ainda. Escreva os passos.')
-    expect(screen.queryByRole('group', { name: 'Qual modelo você quer usar?' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('radiogroup', { name: 'Qual modelo você quer usar?' })).not.toBeInTheDocument()
     await press('Escrever passos')
     expect(heading()).toHaveTextContent('Tem passos dentro disso?')
   })
@@ -217,7 +220,7 @@ describe('the template question inside the checklist step', () => {
   it('says the templates did not load, offers a retry and keeps the item editor, never the line of no template', async () => {
     state.templatesError = true
     render(<Harness />)
-    await press('Usar modelo')
+    await pick('Usar modelo')
     expect(heading()).toHaveAccessibleDescription('Uma lista de passos guardada para reusar.')
     expect(screen.getByText('Não foi possível carregar seus modelos. Tente de novo.')).toBeInTheDocument()
     await press(ptBR.common.retry)
@@ -229,14 +232,14 @@ describe('the template question inside the checklist step', () => {
   it('shows a skeleton while the templates load', async () => {
     state.loading = true
     render(<Harness />)
-    await press('Usar modelo')
+    await pick('Usar modelo')
     expect(screen.getByRole('progressbar', { name: copy('pt-BR')('common.loading') })).toBeInTheDocument()
   })
 
   it('deletes a template and shows its error text when the delete fails', async () => {
     state.templates = [template('t1', 'Treino', 'Alongar')]
     render(<Harness />)
-    await press('Usar modelo')
+    await pick('Usar modelo')
     await press('Apagar: Treino')
     expect(state.remove).toHaveBeenCalledWith('t1', expect.anything())
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
@@ -247,8 +250,8 @@ describe('the template question inside the checklist step', () => {
   it('keeps every template reachable when there are more than four', async () => {
     state.templates = ['A', 'B', 'C', 'D', 'E'].map((name, index) => template(`t${index}`, name, 'Passo'))
     render(<Harness />)
-    await press('Usar modelo')
-    expect(within(screen.getByRole('group', { name: 'Qual modelo você quer usar?' })).getAllByRole('button')).toHaveLength(4)
+    await pick('Usar modelo')
+    expect(within(screen.getByRole('radiogroup', { name: 'Qual modelo você quer usar?' })).getAllByRole('radio')).toHaveLength(4)
     await press('E, 1 item')
     expect(state.items).toEqual(items('Passo'))
   })
@@ -304,7 +307,7 @@ describe('the bar: no bare system noun', () => {
     const t = copy(locale)
     const { container } = render(<Harness initial={items('Alongar')} />)
     const seen = [...visibleLabels(container)]
-    await press(t('habits.flow.checklist.useTemplate'))
+    await pick(t('habits.flow.checklist.useTemplate'))
     seen.push(...visibleLabels(container))
     await press('Voltar')
     await press(t('habits.form.saveAsTemplate'))
@@ -317,12 +320,12 @@ describe('motion of the questions inside the step', () => {
   it('slides the template question in, and shows it at once under reduced motion', async () => {
     state.templates = [template('t1', 'Treino', 'Alongar')]
     const { container, unmount } = render(<Harness />)
-    await press('Usar modelo')
+    await pick('Usar modelo')
     expect(container.querySelector<HTMLElement>('[data-question-flow] [role="presentation"]')!.style.transform).not.toBe('')
     unmount()
     stubMedia(true)
     const reduced = render(<Harness />)
-    await press('Usar modelo')
+    await pick('Usar modelo')
     const block = reduced.container.querySelector<HTMLElement>('[data-question-flow] [role="presentation"]')!
     expect(block.style.transform === '' || block.style.transform === 'none').toBe(true)
   })
@@ -350,7 +353,7 @@ describe('motion of the questions inside the step', () => {
       stubMedia(reduced)
       state.templates = [template('t1', 'Treino', 'Alongar'), template('t2', 'Manhã', 'Beber água')]
       const view = render(<Harness />)
-      await press('Usar modelo')
+      await pick('Usar modelo')
       vi.useFakeTimers()
       state.templates = [template('t2', 'Manhã', 'Beber água')]
       view.rerender(<Harness />)

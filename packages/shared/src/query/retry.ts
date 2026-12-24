@@ -1,5 +1,5 @@
 import { AI_PROVIDER_QUOTA_EXHAUSTED } from '../types/api'
-import { extractBackendErrorCode, extractBackendStatus, isPayGateError } from '../utils/error-utils'
+import { extractBackendErrorCode, extractBackendStatus, isMissingResourceError, isPayGateError } from '../utils/error-utils'
 
 const NO_HABITS_FOR_PERIOD = 'NO_HABITS_FOR_PERIOD'
 const RATE_LIMIT_RETRIES = 6
@@ -29,7 +29,7 @@ export function shouldRetryQuery(failureCount: number, error: unknown): boolean 
   if (extractBackendErrorCode(error) === 'STALE_WEB_BUILD') return false
   if (extractBackendErrorCode(error) === NO_HABITS_FOR_PERIOD) return false
   const status = extractBackendStatus(error)
-  if (status === 401) return false
+  if (status === 401 || isMissingResourceError(error)) return false
   if (status === 429 || isUpstreamStarting(error)) {
     return failureCount < RATE_LIMIT_RETRIES && (errorRetryAfter(error) ?? 0) <= MAX_RETRY_DELAY
   }

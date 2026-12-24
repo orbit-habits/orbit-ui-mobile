@@ -126,7 +126,7 @@ describe.each([
     expect(container.querySelector('[data-state="partiallyFailed"]')).not.toBeInTheDocument()
     expect(container.querySelector('[data-status="failed"]')).not.toBeInTheDocument()
     expect(container).not.toHaveTextContent(message.actions![0]!.error)
-    fireEvent.click(screen.getByRole('button', { name: messages.habits.clarification.quickAction.daily }))
+    fireEvent.click(screen.getByRole('radio', { name: messages.habits.clarification.quickAction.daily }))
     expect(resolveClarification).toHaveBeenCalledWith({ operationId: message.actions![0]!.clarificationRequest!.operationId, value: 'daily' })
   })
 

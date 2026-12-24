@@ -1,4 +1,5 @@
 import { expect } from '@playwright/test'
+import { openRowMenu, showTodayRows } from './today-rows'
 import { API } from '@orbit/shared/api'
 import en from '@orbit/shared/i18n/en.json'
 import { makeHabitScheduleItem } from '@orbit/shared/test-support/habit-detail-fixtures'
@@ -24,9 +25,10 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
       { path: API.habits.list, body: { ...emptyHabitsPageFixture, items, totalCount: items.length },
         afterMutation: { method: 'POST', path: API.habits.bulkSkip, body: emptyHabitsPageFixture } }])
     await page.goto('/')
+    await showTodayRows(page)
     const rows = page.locator('[data-testid="habit-row"]')
     await expect(rows).toHaveCount(items.length)
-    await rows.first().locator('[data-habit-row-control="menu"]').click()
+    await openRowMenu(rows.first())
     await page.getByRole('menuitem', { name: en.common.select, exact: true }).click()
     await page.getByRole('button', { name: en.common.selectAll, exact: true }).click()
     const scroller = page.locator('[data-shell-scroller]')

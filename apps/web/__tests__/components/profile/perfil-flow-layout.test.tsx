@@ -1,6 +1,7 @@
 import type { ReactElement } from 'react'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
-import { cleanup, render } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { NextIntlClientProvider } from 'next-intl'
 import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
@@ -9,26 +10,42 @@ import { FreshStartFlow } from '@/app/(app)/profile/_components/fresh-start-flow
 import { SupportFlow } from '@/app/(app)/support/_components/support-flow'
 import { ApiKeyCreateFlow } from '@/components/profile/api-key-create-flow'
 import { closeChrome, registerChromeLaunchHook, type Browser, type BrowserLaunch } from '@/__tests__/support/chromium'
-import { FLOW_LOCALES, FLOW_WIDTHS, centreOffset, compileAppStylesheet, measureFlowMarkup, stubViewportMedia } from '@/__tests__/support/flow-layout'
+import { compileAppStylesheet, stubViewportMedia } from '@/__tests__/support/flow-layout'
+import { RULE_LOCALES, RULE_WIDTHS, controlRuleProblems, openRulePage, readControlProblems } from '@/__tests__/support/control-rules'
 
 vi.mock('@/lib/posthog', async (importOriginal) => ({ ...await importOriginal<typeof import('@/lib/posthog')>(), captureGuidedFlowEvent: vi.fn() }))
 vi.mock('@/components/ui/flow-screen', () => ({ FlowScreen: ({ children }: { children: React.ReactNode }) => <div className="flex min-h-0 flex-1 flex-col">{children}</div> }))
 vi.mock('@/components/ui/sheet', async () => await import('@/__tests__/support/sheet-double'))
 
 const noop = () => {}
-const support = { email: 'ada@example.com', subject: null, message: '', appVersion: '1.3.154', messageMaxLength: 4000, messageOverLimitHint: null, validationMessage: null, error: null, subjectError: null, messageError: null, isSending: false, isOnline: true, disabledReason: null, messageFocusRequest: 0, onSubjectSelect: noop, onMessageChange: noop, onMessageBlur: noop, onSend: noop, onBack: noop, onClose: noop }
+const support = { email: 'ada@example.com', subject: null, message: '', appVersion: '1.3.154', messageMaxLength: 4000, messageOverLimitHint: null, validationMessage: null, error: null, subjectError: null, messageError: null, isSending: false, isOnline: true, disabledReason: null, messageFocusRequest: 0, subjectFocusRequest: 0, onSubjectSelect: noop, onMessageChange: noop, onMessageBlur: noop, onSend: noop, onBack: noop, onClose: noop } as const
 const flows: Record<string, (copy: typeof ptBR) => ReactElement> = {
-  'start over, lists': (copy) => <FreshStartFlow step="info" deletedItems={[copy.profile.freshStart.heading]} preservedItems={[copy.profile.freshStart.heading]} confirmText="" onConfirmTextChange={noop} loading={false} error="" offline={false} onContinue={noop} onBack={noop} onClose={noop} onReset={noop} />,
+  'start over, lists': (copy) => <FreshStartFlow step="info" deletedItems={[copy.profile.freshStart.deleteHabits]} preservedItems={[copy.profile.freshStart.deleteHabits]} confirmText="" onConfirmTextChange={noop} loading={false} error="" offline={false} onContinue={noop} onBack={noop} onClose={noop} onReset={noop} />,
   'start over, confirmation': () => <FreshStartFlow step="confirm" deletedItems={[]} preservedItems={[]} confirmText="" onConfirmTextChange={noop} loading={false} error="" offline={false} onContinue={noop} onBack={noop} onClose={noop} onReset={noop} />,
-  'delete account, warning': (copy) => <DeleteAccountFlow step="warning" warnings={[copy.profile.deleteAccount.headingAreYouSure, copy.profile.deleteAccount.headingAreYouSure, copy.profile.deleteAccount.headingAreYouSure]} email="ada@example.com" offline={false} loading={false} error="" canSend onContinue={noop} onBack={noop} onClose={noop} onSend={noop} />,
-  'delete account, code request': () => <DeleteAccountFlow step="send" warnings={['a', 'b', 'c']} email="ada@example.com" offline={false} loading={false} error="" canSend onContinue={noop} onBack={noop} onClose={noop} onSend={noop} />,
+  'delete account': (copy) => <DeleteAccountFlow warnings={[copy.profile.deleteAccount.warningFree, copy.profile.deleteAccount.warningFree, copy.profile.deleteAccount.warningFree]} offline={false} loading={false} error="" canSend onClose={noop} onSend={noop} />,
   'support, subject': () => <SupportFlow {...support} step="subject" />,
   'support, message': () => <SupportFlow {...support} step="message" subject="problem" />,
   'API key, name': () => <ApiKeyCreateFlow scoped={false} busy={false} error={null} isReadOnly={false} onReadOnlyChange={noop} expiresAt="" onExpiryChange={noop} createdKey={null} onCreate={() => Promise.resolve(null)} onCreateGrantRequired={noop} onCreated={noop} onClose={noop} />,
+  'API key, access': () => <ApiKeyCreateFlow scoped={false} busy={false} error={null} isReadOnly={false} onReadOnlyChange={noop} expiresAt="" onExpiryChange={noop} createdKey={null} onCreate={() => Promise.resolve(null)} onCreateGrantRequired={noop} onCreated={noop} onClose={noop} />,
+  'API key, expiry': () => <ApiKeyCreateFlow scoped={false} busy={false} error={null} isReadOnly={false} onReadOnlyChange={noop} expiresAt="" onExpiryChange={noop} createdKey={null} onCreate={() => Promise.resolve(null)} onCreateGrantRequired={noop} onCreated={noop} onClose={noop} />,
+  'API key, key shown': () => <ApiKeyCreateFlow scoped={false} busy={false} error={null} isReadOnly={false} onReadOnlyChange={noop} expiresAt="" onExpiryChange={noop} createdKey={{ id: 'key-1', name: 'Laptop', key: 'orb_'.concat('0123456789abcdef'.repeat(4)), keyPrefix: 'orb_0123', createdAtUtc: '2026-12-23T00:00:00Z' } as never} onCreate={() => Promise.resolve(null)} onCreateGrantRequired={noop} onCreated={noop} onClose={noop} />,
 }
-const cases = FLOW_WIDTHS.flatMap((width) => FLOW_LOCALES.flatMap((locale) => Object.keys(flows).map((flow) => ({ width, locale, flow }))))
+const drives: Record<string, (copy: typeof ptBR) => void> = {
+  'API key, access': (copy) => { fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Laptop' } }); fireEvent.click(screen.getByRole('button', { name: copy.common.continue })) },
+  'API key, expiry': (copy) => { drives['API key, access']!(copy); fireEvent.click(screen.getByRole('radio', { name: copy.orbitMcp.permReadWrite })) },
+}
+const cases = RULE_WIDTHS.flatMap((width) => RULE_LOCALES.flatMap((locale) => Object.keys(flows).map((flow) => ({ width, locale, flow }))))
 
-describe('Perfil flow layout in Chromium', () => {
+function markupOf(flow: string, locale: 'en' | 'pt-BR') {
+  const copy = locale === 'en' ? en as typeof ptBR : ptBR
+  const view = render(<NextIntlClientProvider locale={locale} messages={copy} timeZone="UTC"><QueryClientProvider client={new QueryClient()}>{flows[flow]!(copy)}</QueryClientProvider></NextIntlClientProvider>)
+  drives[flow]?.(copy)
+  const markup = view.container.innerHTML
+  view.unmount()
+  return markup
+}
+
+describe('Perfil flow rules in Chromium', () => {
   let browserLaunch: BrowserLaunch | undefined
   let browser: Browser
   let stylesheet: string
@@ -37,16 +54,38 @@ describe('Perfil flow layout in Chromium', () => {
   afterEach(() => { cleanup(); vi.unstubAllGlobals() })
   afterAll(async () => { await closeChrome(browserLaunch) }, 30_000)
 
-  it.each(cases)('centres the $flow block and holds each label on one line at $width px in $locale', async ({ width, locale, flow }) => {
+  it.each(cases)('shows each control of $flow, 44 or more, inside the margin, over nothing, with no cut word, at $width px in $locale', async ({ width, locale, flow }) => {
     stubViewportMedia(width)
-    const copy = locale === 'en' ? en as typeof ptBR : ptBR
-    const view = render(<NextIntlClientProvider locale={locale} messages={copy} timeZone="UTC">{flows[flow]!(copy)}</NextIntlClientProvider>)
-    const markup = view.container.innerHTML
-    view.unmount()
-    const layout = await measureFlowMarkup(browser, stylesheet, width, markup)
-    expect(centreOffset(layout), JSON.stringify(layout)).toBeLessThanOrEqual(1)
-    expect(layout.questionLines, 'question').toBeGreaterThanOrEqual(1)
-    expect(layout.questionLines, 'question').toBeLessThanOrEqual(2)
-    for (const label of layout.labels) expect(label.lines, label.label).toBe(1)
+    const problems = await controlRuleProblems(browser, stylesheet, width, markupOf(flow, locale))
+    expect(problems, problems.join('\n')).toEqual([])
+  }, 60_000)
+
+  it.each(['support, message', 'API key, name'].flatMap((flow) => RULE_LOCALES.map((locale) => ({ flow, locale }))))('keeps the field and the main button of $flow in view with the keyboard open in $locale', async ({ flow, locale }) => {
+    stubViewportMedia(360)
+    const page = await openRulePage(browser, stylesheet, 360, markupOf(flow, locale))
+    try {
+      await page.setViewportSize({ width: 360, height: 360 })
+      await page.locator('textarea, input').first().focus()
+      const view = await page.evaluate(() => {
+        const field = document.querySelector('textarea, input')!.getBoundingClientRect()
+        const scrollerOf = (element: Element) => { for (let parent = element.parentElement; parent; parent = parent.parentElement) if (/(auto|scroll)/.test(getComputedStyle(parent).overflowY)) return parent; return null }
+        const buttons = [...document.querySelectorAll<HTMLElement>('button[data-variant]')].filter((button) => button.textContent.trim()).map((button) => {
+          const rect = button.getBoundingClientRect()
+          const scroller = scrollerOf(button)
+          const hidden = scroller ? Math.max(0, rect.bottom - scroller.getBoundingClientRect().bottom) : 0
+          const room = scroller ? scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop : 0
+          return { name: button.textContent.trim(), bottom: rect.bottom, hidden, room, short: scroller ? scroller.clientHeight : 0 }
+        })
+        return { field: { top: field.top, bottom: field.bottom }, buttons, height: window.innerHeight }
+      })
+      expect(view.field.top, 'field top').toBeGreaterThanOrEqual(0)
+      expect(view.field.bottom, 'field bottom').toBeLessThanOrEqual(view.height)
+      expect(view.buttons.length, 'main button').toBeGreaterThan(0)
+      for (const button of view.buttons) {
+        const seen = button.bottom <= view.height
+        expect(seen || (button.hidden <= button.short && button.room >= button.hidden), `${button.name} in view or one short scroll away`).toBe(true)
+      }
+      expect(await readControlProblems(page, 8), 'rules with the keyboard open').toEqual([])
+    } finally { await page.close() }
   }, 60_000)
 })

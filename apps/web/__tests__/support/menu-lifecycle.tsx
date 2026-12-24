@@ -7,7 +7,7 @@ import ptBR from '@orbit/shared/i18n/pt-BR.json'
 import { createMockHabit } from '@orbit/shared/__tests__/factories'
 import { HabitRow } from '@/components/habits/habit-row'
 import { Composer } from '@/components/shell/composer'
-import { TodayDateControl } from '@/app/(app)/today-shell'
+import { TodayHeader } from '@/__tests__/support/today-day-row'
 import { SidebarAccount } from '@/components/shell/sidebar-account'
 import { CalendarOptions } from '@/app/(app)/calendar/_components/calendar-options'
 
@@ -49,7 +49,7 @@ function ComposerMenu() {
 
 function FrequencyMenu() {
   const noop = () => {}
-  return <TodayDateControl dayName={words.dates.today} numericDate="04/09" isTodaySelected nextDisabled={false}
+  return <TodayHeader dayName={words.dates.today} numericDate="04/09" isTodaySelected nextDisabled={false}
     previousLabel={words.dates.previousDay} goToTodayLabel={words.dates.goToToday}
     nextLabel={words.dates.nextDay} moreLabel={words.habits.listOptions} menuHeading={words.common.options}
     selectLabel={words.common.select} collapseLabel={words.habits.collapseAll} allCollapsed={false}
@@ -64,7 +64,7 @@ function Surface() {
   return <>
     {configuration.surface === 'habit' ? <HabitMenus /> : configuration.surface === 'composer' ? <ComposerMenu />
       : configuration.surface === 'account' ? <SidebarAccount account="Person" accountEmail="person@example.com" collapsed={false} />
-        : configuration.surface === 'calendar' ? <CalendarOptions /> : <FrequencyMenu />}
+        : configuration.surface === 'calendar' ? <CalendarOptions onPickMonth={() => {}} /> : <FrequencyMenu />}
     <button style={{ position: 'fixed', left: 16, bottom: 16, minHeight: 48 }} onClick={() => setClicks(clicks + 1)}>After menu</button>
     <output aria-label="Outside clicks">{clicks}</output>
   </>

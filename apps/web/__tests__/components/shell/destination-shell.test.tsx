@@ -2,10 +2,9 @@ import { useUIStore } from '@/stores/ui-store'
 import { createContext, useContext, useState, type ReactNode } from 'react'
 import { act } from 'react'
 import { hydrateRoot } from 'react-dom/client'
-import { LayoutDashboard, LayoutDashboardFilled } from '@/components/ui/icons'
-import { renderToStaticMarkup, renderToString } from 'react-dom/server'
+import { renderToString } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { ShellScrollerProvider, useShellScrollerRegistration } from '@/components/shell/shell-scroller-context'
 import { Composer } from '@/components/shell/composer'
@@ -85,7 +84,7 @@ vi.mock('@/stores/ui-store', async (importOriginal) => {
   const original = await importOriginal<typeof import('@/stores/ui-store')>()
   return {
     ...original,
-    useUIStore: Object.assign((selector: (state: { setShowCreateModal: typeof mocks.setShowCreateModal; setActiveView: typeof mocks.setActiveView }) => unknown) => selector({ ...original.useUIStore.getState(), setShowCreateModal: mocks.setShowCreateModal, setActiveView: mocks.setActiveView }), { getState: original.useUIStore.getState }),
+    useUIStore: Object.assign((selector: (state: { setShowCreateModal: typeof mocks.setShowCreateModal; setActiveView: typeof mocks.setActiveView }) => unknown) => selector({ ...original.useUIStore.getState(), setShowCreateModal: mocks.setShowCreateModal, setActiveView: mocks.setActiveView }), { getState: original.useUIStore.getState, setState: original.useUIStore.setState }),
   }
 })
 vi.mock('@/components/command/command-palette', () => ({
@@ -99,10 +98,8 @@ function MockComposerSlot({ composer }: Readonly<{ composer?: ReactNode }>) {
 }
 
 vi.mock('@/components/shell/shell-wide', () => ({
-  ShellWide: ({ children, registerHeaderHost, header, items, activeId, onSelect, onCreate, createLabel, createRefusal, notice, composer, astraButton, scrollToTop, account, accountEmail, paletteHint, onPalette, paletteLabel, tabBar, fab, conversation, conversationOpen, astraRow }: {
+  ShellWide: ({ children, items, activeId, onSelect, onCreate, createLabel, createRefusal, notice, composer, astraButton, scrollToTop, account, accountEmail, paletteHint, onPalette, paletteLabel, tabBar, fab, conversation, conversationOpen, astraRow }: {
     children: ReactNode
-    registerHeaderHost?: import('react').RefCallback<HTMLDivElement>
-    header?: ReactNode
     items?: ReadonlyArray<{ id: string; href: string; label: string }>
     activeId?: string | null
     onSelect?: (id: string) => void
@@ -127,7 +124,6 @@ vi.mock('@/components/shell/shell-wide', () => ({
     const registerScroller = useShellScrollerRegistration()
     return (
     <div data-testid={mocks.wide ? 'wide-shell' : 'compact-shell'}>
-      {header || registerHeaderHost ? <div ref={registerHeaderHost} data-shell-header="">{header}</div> : null}
       {scrollToTop}
       <main ref={registerScroller} data-shell-scroller="">{children}</main>{notice ? <div data-shell-notice="">{notice}</div> : null}
       {mocks.wide && <>
@@ -155,14 +151,12 @@ import {
   useShellComposerSlot,
 } from '@/components/shell/destination-shell'
 import { HabitCreateFrame } from '@/components/habits/habit-create-frame'
-import { HabitDetailScreen } from '@/components/habits/habit-detail-screen'
 import { useShellNoticeSlot } from '@/hooks/use-shell-notice-slot'
 import { useRouteFocus } from '@/hooks/use-route-focus'
-import { ShellHeader } from '@/components/shell/shell-header'
-import { PageHeader } from '@/components/ui/page-header'
+import { PageScreen } from '@/components/kit/screens'
+import { TopBar } from '@/components/kit/top-bar'
 import { RouteTransitionShell } from '@/components/motion/route-transition-shell'
 import { NotificationInbox } from '@/components/navigation/notification-inbox'
-import { AppBar } from '@/components/ui/app-bar'
 import { SelectionTray } from '@/components/habits/selection-tray'
 import { TodayOverlays } from '@/app/(app)/today-page-view'
 import NotFound from '@/app/not-found'
@@ -175,6 +169,10 @@ import {
   resetRouteTransitionIntent,
   setRouteTransitionIntent,
 } from '@/lib/motion/route-intent'
+
+function PushedPage({ title, backLabel, onBack }: Readonly<{ title: string; backLabel: string; onBack: () => void }>) {
+  return <PageScreen top={<TopBar backLabel={backLabel} onBack={onBack} />} title={title}><p>Content</p></PageScreen>
+}
 
 describe('DestinationShell', () => {
   it.each(['all', 'general'] as const)('opens %s from the keyboard command palette', (view) => {
@@ -217,20 +215,22 @@ describe('DestinationShell', () => {
     expect(mocks.push).not.toHaveBeenCalled()
   })
 
-  it.each(['/', '/calendar', '/progress', '/profile'])('uses filled active icons and the dashboard destination on %s', (pathname) => {
+  it.each([['/', 'nav.today'], ['/calendar', 'nav.calendar'], ['/progress', 'nav.progress'], ['/profile', 'nav.profile']])('marks one current icon on %s', (pathname, name) => {
     mocks.pathname = pathname
     render(<DestinationShell onCreate={() => {}}><h1>Root</h1></DestinationShell>)
     const tabs = within(screen.getByRole('navigation', { name: 'nav.mainNavigation' })).getAllByRole('link')
-    const active = tabs.filter((button) => button.hasAttribute('aria-current'))
-    expect(active).toHaveLength(1)
-    expect(active[0]!.querySelector('svg')).toHaveAttribute('fill', 'var(--primary)')
-    expect(tabs.filter((button) => !button.hasAttribute('aria-current')).every((button) => button.querySelector('svg')?.getAttribute('fill') === 'none')).toBe(true)
-    const progress = screen.getByRole('link', { name: 'nav.progress' }).querySelector('svg')!
-    const expected = document.createElement('div')
-    const Icon = pathname === '/progress' ? LayoutDashboardFilled : LayoutDashboard
-    expected.innerHTML = renderToStaticMarkup(<Icon size={24} strokeWidth={pathname === '/progress' ? 2 : 1.5} />)
-    expect(progress.innerHTML).toBe(expected.querySelector('svg')!.innerHTML)
-    expect(progress).toHaveAttribute('aria-hidden', 'true')
+    expect(tabs.filter((tab) => tab.hasAttribute('aria-current')).map((tab) => tab.getAttribute('aria-label'))).toEqual([name])
+    for (const tab of tabs) expect(tab.querySelector('svg')).toHaveAttribute('aria-hidden', 'true')
+  })
+
+  it('takes the bar away while habits are selected', () => {
+    render(<DestinationShell onCreate={() => {}}><h1>Today</h1></DestinationShell>)
+    expect(screen.getByRole('navigation', { name: 'nav.mainNavigation' })).toBeInTheDocument()
+    act(() => { useUIStore.setState({ isSelectMode: true }) })
+    cleanup()
+    render(<DestinationShell onCreate={() => {}}><h1>Today</h1></DestinationShell>)
+    expect(screen.queryByRole('navigation', { name: 'nav.mainNavigation' })).toBeNull()
+    act(() => { useUIStore.setState({ isSelectMode: false }) })
   })
 
   it.each([[false, '/nao-existe'], [true, '/nao-existe'], [false, '/habits/missing'], [true, '/habits/missing']] as const)('shows an unselected not-found shell without a composer at wide=%s for %s', (wide, pathname) => {
@@ -359,7 +359,7 @@ describe('DestinationShell', () => {
     await act(async () => root?.unmount())
   })
 
-  it('renders exactly four compact destinations and keeps the FAB on Hoje only', () => {
+  it('renders exactly four compact destinations with the create button of the bar', () => {
     const onCreate = vi.fn()
     render(<DestinationShell onCreate={onCreate}><h1>Today</h1></DestinationShell>)
 
@@ -383,7 +383,7 @@ describe('DestinationShell', () => {
     expect(screen.getByText('Offline create refusal')).toBeInTheDocument()
   })
 
-  it('forwards the create refusal beside the compact FAB', () => {
+  it('forwards the create refusal to the compact bar', () => {
     render(<DestinationShell onCreate={() => {}} createRefusal={<span>Offline create refusal</span>}><h1>Today</h1></DestinationShell>)
     expect(screen.getByText('Offline create refusal')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'nav.createHabit' })).toBeInTheDocument()
@@ -444,13 +444,9 @@ describe('DestinationShell', () => {
           () => (
             <SelectionTray onBulkMove={() => {}}
               selectedCount={1}
-              allSelected={false}
-              onSelectAll={() => {}}
-              onDeselectAll={() => {}}
               onBulkLog={() => {}}
               onBulkSkip={() => {}}
               onBulkDelete={() => {}}
-              onCancel={() => {}}
             />
           ),
           active ? 'selected:h-1' : 'empty',
@@ -525,11 +521,12 @@ describe('DestinationShell', () => {
     })
   })
 
-  it('removes the compact FAB away from Hoje', () => {
-    mocks.pathname = '/calendar'
-    render(<DestinationShell onCreate={() => {}}><h1>Calendar</h1></DestinationShell>)
-
-    expect(screen.queryByRole('button', { name: 'nav.createHabit' })).not.toBeInTheDocument()
+  it.each(['/calendar', '/progress', '/profile', '/profile/preferences'])('keeps the create button in the bar at %s', (pathname) => {
+    mocks.pathname = pathname
+    const onCreate = vi.fn()
+    render(<DestinationShell onCreate={onCreate}><h1>Page</h1></DestinationShell>)
+    fireEvent.click(screen.getByRole('button', { name: 'nav.createHabit' }))
+    expect(onCreate).toHaveBeenCalledOnce()
   })
 
   it.each([
@@ -723,9 +720,24 @@ describe('DestinationShell', () => {
     expect(mocks.keyboardEnabled).toHaveBeenCalledWith(false)
   })
 
-  it('lets Wrapped replace the destination shell', () => {
+  it('keeps the side rail around the Wrapped cover in a wide window', () => {
     mocks.pathname = '/wrapped'
     mocks.wide = true
+    render(
+      <DestinationShell onCreate={() => {}}>
+        <h1>Wrapped</h1>
+      </DestinationShell>,
+    )
+
+    expect(screen.getByRole('heading', { name: 'Wrapped' })).toBeInTheDocument()
+    expect(screen.getByTestId('wide-shell')).toBeInTheDocument()
+    expect(screen.queryByTestId('compact-shell')).not.toBeInTheDocument()
+    expect(mocks.keyboardEnabled).toHaveBeenCalledWith(true)
+  })
+
+  it('lets the Wrapped cover replace the destination shell in a narrow window', () => {
+    mocks.pathname = '/wrapped'
+    mocks.wide = false
     render(
       <DestinationShell onCreate={() => {}} notice={<div role="status">Reload</div>}>
         <h1>Wrapped</h1>
@@ -736,7 +748,6 @@ describe('DestinationShell', () => {
     expect(screen.queryByRole('status')).not.toBeInTheDocument()
     expect(screen.queryByTestId('wide-shell')).not.toBeInTheDocument()
     expect(screen.queryByTestId('compact-shell')).not.toBeInTheDocument()
-    expect(screen.queryByTestId('command-palette')).not.toBeInTheDocument()
     expect(mocks.keyboardEnabled).toHaveBeenCalledWith(false)
   })
 
@@ -797,46 +808,42 @@ describe('DestinationShell', () => {
 
   it('focuses the object heading after navigating to a detail route', async () => {
     function Detail() {
-      return <><ShellHeader><AppBar title="Habit" titleIsHeading={false} /></ShellHeader><h1 tabIndex={-1}>Read</h1></>
+      return <PageScreen top={<TopBar title="Habit" backLabel="Back" onBack={() => {}} />} title="Read"><p>Content</p></PageScreen>
     }
     const view = render(<><RouteFocusProbe /><DestinationShell onCreate={() => {}}><h1>Today</h1></DestinationShell></>)
     mocks.pathname = '/habits/h1'
     view.rerender(<><RouteFocusProbe /><DestinationShell onCreate={() => {}}><Detail /></DestinationShell></>)
     await waitFor(() => expect(screen.getByRole('heading', { level: 1, name: 'Read' })).toHaveFocus())
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
-    expect(screen.getByText('Habit').closest('[data-shell-header]')).toBeInTheDocument()
+    expect(screen.getByText('Habit').closest('.k-top')).toBeInTheDocument()
   })
 
-  it.each([false, true])('pins pushed headers outside the scroller at wide=%s', async (wide) => {
+  it.each([false, true])('keeps the top line of a pushed page out of the part that moves at wide=%s', (wide) => {
     mocks.pathname = '/about'
     mocks.wide = wide
-    render(<DestinationShell onCreate={() => {}}>
-      <PageHeader title="About" backLabel="Back" onBack={() => {}} />
-      <p>Content</p>
-    </DestinationShell>)
-    const heading = await screen.findByRole('heading', { name: 'About' })
-    expect(heading.closest('[data-shell-header]')).toBeInTheDocument()
-    expect(heading.closest('[data-shell-scroller]')).toBeNull()
+    render(<DestinationShell onCreate={() => {}}><PushedPage title="About" backLabel="Back" onBack={() => {}} /></DestinationShell>)
+    const top = screen.getByRole('button', { name: 'Back' }).closest('header')!
+    expect(top.parentElement).toHaveAttribute('data-screen', 'page')
     expect(screen.getAllByRole('heading')).toHaveLength(1)
   })
 
-  it.each(['page', 'create', 'detail'] as const)('server-renders and hydrates one %s header before pinning it', async (surface) => {
+  it.each(['page', 'create'] as const)('server-renders and hydrates one %s title', async (surface) => {
     mocks.profileLoaded = false
-    mocks.pathname = surface === 'page' ? '/about' : surface === 'create' ? '/habits/new' : '/habits/habit-1'
+    mocks.pathname = surface === 'page' ? '/about' : '/habits/new'
     const child = surface === 'page'
-      ? <PageHeader title="About" backLabel="Back" onBack={() => {}} />
-      : surface === 'detail'
-        ? <HabitDetailScreen habitId="habit-1" />
-        : <HabitCreateFrame presentation="screen" fromConversation={false} leaving={false}
-            actionRefreshKey="ready" onNavigate={() => {}} onReturn={() => {}}
-            open title="New habit" actions={<button type="button">Save habit</button>} onAttemptDismiss={() => {}} onClose={() => {}}>
-            <label>Habit title<input /></label>
+      ? <PushedPage title="About" backLabel="Back" onBack={() => {}} />
+      : <HabitCreateFrame presentation="screen" leaving={false} title="New habit"
+            onNavigate={() => {}} onReturn={() => {}} onAttemptDismiss={() => {}} onClose={() => {}}>
+            <PageScreen top={<TopBar backLabel="Back" onBack={() => {}} />} title="New habit">
+              <label>Habit title<input /></label>
+              <button type="button">Save habit</button>
+            </PageScreen>
           </HabitCreateFrame>
     const shell = <DestinationShell onCreate={() => {}}>{child}</DestinationShell>
     const container = document.createElement('div')
     container.innerHTML = renderToString(shell)
     document.body.append(container)
-    const title = surface === 'page' ? 'About' : surface === 'create' ? 'New habit' : 'habits.detail.screenTitle'
+    const title = surface === 'page' ? 'About' : 'New habit'
     const recoverableError = vi.fn()
     let root: ReturnType<typeof hydrateRoot> | undefined
     try {
@@ -847,7 +854,6 @@ describe('DestinationShell', () => {
       expect(recoverableError).not.toHaveBeenCalled()
       expect(within(container).getByRole('heading', { name: title })).toBe(firstHeading)
       expect(within(container).getAllByRole('heading', { name: title })).toHaveLength(1)
-      expect(within(container).getByRole('heading', { name: title }).closest('[data-shell-header]')).not.toBeNull()
       if (surface === 'create') expect(within(container).getAllByRole('button', { name: 'Save habit' })).toHaveLength(1)
     } finally {
       await act(async () => root?.unmount())
@@ -863,7 +869,7 @@ describe('DestinationShell', () => {
         <RouteTransitionShell>
           {mocks.pathname === '/profile'
             ? <h1>Profile</h1>
-            : <PageHeader title="Support" backLabel="Back to Profile" onBack={() => mocks.push('/profile')} />}
+            : <PushedPage title="Support" backLabel="Back to Profile" onBack={() => mocks.push('/profile')} />}
         </RouteTransitionShell>
       </DestinationShell>
     }
@@ -882,7 +888,7 @@ describe('DestinationShell', () => {
       const path = useContext(RouteContext)
       return path === '/profile'
         ? <div data-testid="profile-settings-groups"><button type="button">Setting</button></div>
-        : <><PageHeader title="Support" backLabel="Back to Profile" onBack={() => {}} /><p>Support content</p></>
+        : <><PushedPage title="Support" backLabel="Back to Profile" onBack={() => {}} /><p>Support content</p></>
     }
     function App() {
       return <RouteContext.Provider value={mocks.pathname}>
@@ -902,7 +908,7 @@ describe('DestinationShell', () => {
     expect(screen.queryByRole('button', { name: 'Back to Profile' })).not.toBeInTheDocument()
   })
 
-  it.each([false, true])('keeps a neutral pushed inbox header after live route cleanup at wide=%s', async (wide) => {
+  it.each([false, true])('keeps one inbox page with its way back while the list fills at wide=%s', async (wide) => {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } })
     queryClient.setQueryData(notificationKeys.lists(), { items: [], unreadCount: 0 })
     const RouteContext = createContext('/profile')
@@ -922,85 +928,27 @@ describe('DestinationShell', () => {
     const view = render(<QueryClientProvider client={queryClient}><App /></QueryClientProvider>)
     mocks.pathname = '/notifications'
     view.rerender(<QueryClientProvider client={queryClient}><App /></QueryClientProvider>)
-    expect.soft(screen.getAllByRole('list', { name: 'notifications.title' })).toHaveLength(1)
-    expect(screen.getByRole('heading', { level: 1, name: 'notifications.title' })).toBeInTheDocument()
+    expect(screen.getAllByRole('heading', { level: 1 }).map((heading) => heading.textContent)).toEqual(['notifications.empty'])
     expect(screen.queryByRole('button', { name: 'notifications.options' })).not.toBeInTheDocument()
     await act(async () => {
       queryClient.setQueryData(notificationKeys.lists(), { items: [createMockNotification({ isRead: false })], unreadCount: 1 })
       await new Promise((resolve) => setTimeout(resolve, 300))
     })
-    expect(screen.getByRole('heading', { level: 1, name: 'notifications.title' }).closest('[data-shell-header]')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'notifications.options' }).closest('[data-shell-header]')).toBeInTheDocument()
+    expect(screen.getAllByRole('heading', { level: 1, name: /^notifications.title/ })).toHaveLength(1)
+    expect(screen.getByRole('button', { name: 'notifications.options' }).closest('.k-top')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'common.back' }))
     expect(mocks.push).toHaveBeenCalledWith('/profile')
     mocks.pathname = '/profile'
     view.rerender(<QueryClientProvider client={queryClient}><App /></QueryClientProvider>)
     expect(screen.getByRole('heading', { name: 'Profile' })).toBeInTheDocument()
-    expect(screen.queryByRole('heading', { name: 'notifications.title' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('list', { name: 'notifications.title' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: /^notifications.title/ })).not.toBeInTheDocument()
     view.unmount()
     queryClient.clear()
   })
 
-  it.each([false, true])('does not let a retained route clear the incoming header at wide=%s', async (wide) => {
-    mocks.pathname = '/profile'
-    mocks.wide = wide
-    const onBack = vi.fn()
-    const incoming = <PageHeader key="incoming" title="Support" backLabel="Back to Profile" onBack={onBack} />
-    function App({ retainingPrevious, showIncoming = true }: { retainingPrevious: boolean; showIncoming?: boolean }) {
-      return <><RouteFocusProbe /><DestinationShell onCreate={() => {}}>
-        {retainingPrevious ? <PageHeader key="previous" title="Previous" backLabel="Previous back" onBack={() => {}} /> : null}
-        {showIncoming ? incoming : <h1>Profile</h1>}
-      </DestinationShell></>
-    }
-    const view = render(<App retainingPrevious />)
-    expect(screen.getByRole('button', { name: 'Back to Profile' })).toBeInTheDocument()
-    mocks.pathname = '/support'
-    view.rerender(<App retainingPrevious />)
-    await waitFor(() => expect(screen.getByRole('heading', { level: 1, name: 'Support' })).toHaveFocus())
-    view.rerender(<App retainingPrevious={false} />)
-    expect(screen.getByRole('heading', { level: 1, name: 'Support' })).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Back to Profile' }))
-    expect(onBack).toHaveBeenCalledOnce()
-    mocks.pathname = '/profile'
-    view.rerender(<App retainingPrevious={false} showIncoming={false} />)
-    expect(screen.getByRole('heading', { level: 1, name: 'Profile' })).toBeInTheDocument()
-    expect(screen.queryByRole('heading', { name: 'Support' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Back to Profile' })).not.toBeInTheDocument()
-  })
-
-  it('updates a hosted header without replacing its subtree', () => {
-    function HeaderSlot({ title }: { title: string }) {
-      return <ShellHeader><h1>{title}</h1></ShellHeader>
-    }
-    const view = render(<DestinationShell onCreate={() => {}}><HeaderSlot title="Loading" /></DestinationShell>)
-    expect(screen.getByRole('heading', { level: 1, name: 'Loading' })).toBeInTheDocument()
-
-    view.rerender(<DestinationShell onCreate={() => {}}><HeaderSlot title="Ready" /></DestinationShell>)
-    expect(screen.getByRole('heading', { level: 1, name: 'Ready' })).toBeInTheDocument()
-  })
-
-  it('updates a pushed page header action while its title stays the same', () => {
-    const view = render(<DestinationShell onCreate={() => {}}>
-      <PageHeader title="Inbox" backLabel="Back" onBack={() => {}} action={<span>One unread</span>} />
-    </DestinationShell>)
-    expect(screen.getByText('One unread').closest('[data-shell-header]')).toBeInTheDocument()
-
-    view.rerender(<DestinationShell onCreate={() => {}}>
-      <PageHeader title="Inbox" backLabel="Back" onBack={() => {}} action={<span>Two unread</span>} />
-    </DestinationShell>)
-    expect(screen.getByText('Two unread').closest('[data-shell-header]')).toBeInTheDocument()
-    expect(screen.queryByText('One unread')).not.toBeInTheDocument()
-  })
-
-  it('replaces the Hoje composer with one conversation entry in the compact shell', () => {
-    mocks.wide = false
+  it('keeps no message field on Hoje in the compact shell', () => {
     render(<DestinationShell onCreate={() => {}} composer={<span>Old Hoje composer</span>}><h1>Today</h1></DestinationShell>)
     expect(screen.queryByText('Old Hoje composer')).toBeNull()
-    expect(screen.getAllByRole('button', { name: 'shell.astraButton.open' })).toHaveLength(1)
-    fireEvent.click(screen.getByRole('button', { name: 'shell.astraButton.open' }))
-    expect(useUIStore.getState().astraConversationOpen).toBe(true)
-    useUIStore.getState().setAstraConversationOpen(false)
   })
 
   it('keeps the labeled sidebar conversation row as the only wide entry on Hoje, named like the compact entry', () => {
@@ -1042,19 +990,20 @@ describe('DestinationShell', () => {
     expect(screen.getByRole('link', { name: 'nav.today' })).toHaveAttribute('aria-current', 'page')
   })
 
-  it.each([false, true])('hosts creation header and action without another create control at wide=%s', (wide) => {
+  it.each([false, true])('shows the creation page with its way back and its action, and no other create control at wide=%s', (wide) => {
     mocks.wide = wide
     mocks.pathname = '/habits/new'
-    const view = render(<DestinationShell onCreate={() => {}}>
-      <HabitCreateFrame presentation="screen" fromConversation={false} leaving={false}
-        actionRefreshKey="ready" onNavigate={() => {}} onReturn={() => {}}
-        open title="New habit" onAttemptDismiss={() => {}} onClose={() => {}}
-        actions={<button type="button">Create habit</button>}>
-        <label>Habit title<input /></label>
+    render(<DestinationShell onCreate={() => {}}>
+      <HabitCreateFrame presentation="screen" leaving={false} title="New habit"
+        onNavigate={() => {}} onReturn={() => {}} onAttemptDismiss={() => {}} onClose={() => {}}>
+        <PageScreen top={<TopBar backLabel="Back" onBack={() => {}} />} title="New habit">
+          <label>Habit title<input /></label>
+          <button type="button">Create habit</button>
+        </PageScreen>
       </HabitCreateFrame>
     </DestinationShell>)
-    expect(screen.getByRole('button', { name: 'common.back' }).closest('[data-shell-header]')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Create habit' }).closest('[data-shell-pinned-slot]')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Back' }).closest('.k-top')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Create habit' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'nav.createHabit' })).toBeNull()
     if (!wide) expect(screen.queryByRole('navigation', { name: 'nav.mainNavigation' })).toBeNull()
     expect(screen.getByRole('textbox')).toBeInTheDocument()
@@ -1097,16 +1046,10 @@ function RouteFocusProbe() {
   return null
 }
 
-function HeaderSlotProbe({ children }: { children: ReactNode }) {
-  return <ShellHeader>{children}</ShellHeader>
-}
-
-it.each(['heading', 'main', 'pinned heading', 'retained heading'])('offers the Hoje pill and restores keyboard focus to %s', async (target) => {
+it.each(['heading', 'main'])('offers the Hoje pill and restores keyboard focus to %s', async (target) => {
   const user = userEvent.setup()
   mocks.pathname = '/'
   const view = render(<ShellScrollerProvider><DestinationShell onCreate={() => {}}>
-    {target === 'retained heading' ? <HeaderSlotProbe><h1>Previous</h1></HeaderSlotProbe> : null}
-    {target === 'pinned heading' || target === 'retained heading' ? <HeaderSlotProbe><h1>Today</h1></HeaderSlotProbe> : null}
     {target === 'heading' ? <h1>Today</h1> : null}
     <input aria-label="Top draft" defaultValue="Written draft" />
   </DestinationShell></ShellScrollerProvider>)

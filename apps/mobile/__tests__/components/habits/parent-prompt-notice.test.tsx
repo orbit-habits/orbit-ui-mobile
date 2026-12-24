@@ -11,7 +11,6 @@ import { PillButton } from '@/components/ui/pill-button'
 import { TrueSheet } from '@lodev09/react-native-true-sheet'
 
 vi.unmock('@/components/ui/sheet')
-vi.mock('@lodev09/react-native-true-sheet', async () => await import('@/__tests__/support/native-sheet-double'))
 const date = '2026-09-12'
 const parent = createMockHabit({ id: 'parent', scheduledDates: [date] })
 const child = createMockHabit({ id: 'child', parentId: parent.id, scheduledDates: [date] })
@@ -36,7 +35,7 @@ function ParentNoticeSurface({ confirm }: { confirm: () => void }) {
 beforeEach(() => { vi.useFakeTimers(); vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true); useUIStore.setState({ openOverlayIds: [] }); useAppToastStore.setState({ currentToast: null, queue: [] }) })
 afterEach(async () => { await act(() => tree?.unmount()); tree = undefined; vi.useRealTimers(); vi.unstubAllGlobals() })
 
-it.each(['cancel', 'confirm', 'close', 'back'] as const)('holds child undo until parent %s and gives it a full timer', async dismissal => {
+it.each(['cancel', 'confirm', 'back'] as const)('holds child undo until parent %s and gives it a full timer', async dismissal => {
   const childUndo = vi.fn()
   const parentUndo = vi.fn()
   await act(() => { tree = create(<ParentNoticeSurface confirm={() => useAppToastStore.getState().showQueued('Parent skipped', 'Undo parent', parentUndo)} />) })
@@ -45,14 +44,9 @@ it.each(['cancel', 'confirm', 'close', 'back'] as const)('holds child undo until
   await act(async () => { await vi.advanceTimersByTimeAsync(20000) })
   if (dismissal === 'back') await act(() => { (tree!.root.findAllByType(TrueSheet)[0]!.props.onDidDismiss as () => void)() })
   else {
-    const label = { cancel: 'common.notNow', confirm: 'habits.autoSkipParentConfirm', close: 'common.close' }[dismissal]
-    if (dismissal === 'close') {
-      const button = tree!.root.findAll(node => (node.type as unknown) === 'Pressable' && node.props.accessibilityLabel === label)[0]!
-      await act(() => (button.props.onPress as () => void)())
-    } else {
-      const button = tree!.root.findAllByType(PillButton).find(node => node.props.children === label)!
-      await act(() => (button.props.onClick as () => void)())
-    }
+    const label = { cancel: 'common.notNow', confirm: 'habits.autoSkipParentConfirm' }[dismissal]
+    const button = tree!.root.findAllByType(PillButton).find(node => node.props.children === label)!
+    await act(() => (button.props.onClick as () => void)())
   }
   expect(tree!.root.findAllByType(TrueSheet)).toHaveLength(0)
   expect(tree!.root.findAllByType(Toast).map(node => node.props.message)).toEqual(['Child skipped'])

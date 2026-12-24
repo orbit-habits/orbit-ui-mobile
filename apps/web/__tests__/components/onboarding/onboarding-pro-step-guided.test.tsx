@@ -2,7 +2,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import en from '@orbit/shared/i18n/en.json'
 import { createMockProfile } from '@orbit/shared/__tests__/factories'
-import { enableTestFlags } from '@orbit/shared/test-support/flag-state'
 import { OnboardingProStep } from '@/components/onboarding/onboarding-pro-step'
 
 const mocks = vi.hoisted(() => ({
@@ -28,6 +27,7 @@ vi.mock('@/hooks/use-subscription-plans', () => ({
   monthlyEquivalent: (amount: number) => Math.round(amount / 12),
 }))
 vi.mock('@/hooks/use-stripe-checkout', () => ({ useStripeCheckout: () => ({ checkout: mocks.checkout, checkoutLoading: null, checkoutError: '' }) }))
+vi.mock('next/navigation', () => ({ useRouter: () => ({ back: vi.fn() }) }))
 vi.mock('@/stores/auth-store', () => ({ getHeldAccountId: () => 'account-1' }))
 
 beforeEach(() => {
@@ -40,91 +40,58 @@ beforeEach(() => {
 })
 
 describe('the onboarding Pro step', () => {
-  it('asks the plan question with the flag on, with the usage line and the plan options', () => {
-    enableTestFlags('orbit_guided_flows')
+  it('asks the plan question with the allowance line and the plan options', () => {
     render(<OnboardingProStep onFinish={vi.fn(async () => {})} />)
     const headings = screen.getAllByRole('heading', { level: 1 })
     expect(headings).toHaveLength(1)
-    expect(headings[0]).toHaveTextContent('Which plan?')
-    expect(headings[0]).toHaveAttribute('id', 'onboarding-title')
-    expect(headings[0]).toHaveAccessibleDescription('You used 2 of 5 AI messages.')
-    expect(document.querySelectorAll('[data-option-card]')).toHaveLength(2)
-    expect(document.querySelector('[data-orbit-face="rig"]')).toHaveAttribute('data-orbit-state', 'parado')
+    expect(headings[0]).toHaveTextContent(en.upgrade.convert.freeHeading.replace('|', ' ').replace(/\.$/, ''))
+    expect(document.querySelector('[data-onboarding-step="paywall"]')).toHaveTextContent(en.upgrade.convert.allowanceNote)
+    expect(screen.getAllByRole('radio')).toHaveLength(2)
+    expect(document.querySelectorAll('[data-tier]')).toHaveLength(2)
     expect(document.querySelector('[data-orbit-state="feliz"]')).toBeNull()
   })
 
-  it('starts the checkout of the selected plan and completes onboarding on the stay free exit, with the flag on', async () => {
-    enableTestFlags('orbit_guided_flows')
+  it('starts the checkout of the selected plan and completes onboarding on the stay free exit', async () => {
     const onFinish = vi.fn(async () => {})
     render(<OnboardingProStep onFinish={onFinish} />)
     fireEvent.click(document.querySelector('[data-tier="monthly"]')!)
     fireEvent.click(screen.getByRole('button', { name: 'Subscribe Monthly' }))
     expect(mocks.checkout).toHaveBeenCalledWith('monthly')
-    fireEvent.click(screen.getByRole('link', { name: 'Stay on the free plan' }))
+    fireEvent.click(screen.getByRole('button', { name: en.upgrade.convert.stayFree }))
     await waitFor(() => expect(onFinish).toHaveBeenCalledTimes(1))
   })
 
-  it('refuses the checkout offline with the reason, with the flag on', () => {
-    enableTestFlags('orbit_guided_flows')
+  it('refuses the checkout offline with the reason', () => {
     mocks.online = false
     render(<OnboardingProStep onFinish={vi.fn(async () => {})} />)
-    expect(document.querySelector('[data-upgrade-offline-reason]')).toHaveTextContent(en.upgrade.billing.offline)
+    expect(screen.getByRole('status')).toHaveTextContent(en.upgrade.billing.offline)
     expect(screen.getByRole('button', { name: /Subscribe/ })).toBeDisabled()
   })
 
-  it('keeps the see my day exit of a trial person, with the flag on', async () => {
-    enableTestFlags('orbit_guided_flows')
+  it('keeps the see my day exit of a trial person', async () => {
     mocks.plan = 'Trial'
     mocks.profile = createMockProfile({ plan: 'pro', hasProAccess: true, isTrialActive: true, trialEndsAt: '2099-01-01T00:00:00Z' })
     const onFinish = vi.fn(async () => {})
     render(<OnboardingProStep onFinish={onFinish} />)
-    expect(document.querySelector('[data-onboarding-orbit] [data-orbit-face="rig"]')).toHaveAttribute('data-orbit-state', 'parado')
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(en.onboarding.flow.trial.title)
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(en.onboarding.flow.trial.title.replace('|', ' '))
     expect(document.querySelector('[data-onboarding-step="trial"]')).toHaveTextContent(/Your trial ends \w{3} \d{1,2}, \d{4}/)
     fireEvent.click(screen.getByRole('button', { name: en.onboarding.flow.done.seeDay }))
     await waitFor(() => expect(onFinish).toHaveBeenCalledTimes(1))
   })
 
-  it('shows Orbit in Parado over the skeleton while the plan loads, with no pitch heading and the see my day exit, with the flag on', () => {
-    enableTestFlags('orbit_guided_flows')
+  it('names the skeleton while the plan loads, with no pitch heading', () => {
     mocks.plan = 'loading'
     render(<OnboardingProStep onFinish={vi.fn(async () => {})} />)
-    const state = screen.getByRole('region', { name: en.common.loading })
-    expect(state).toHaveAttribute('aria-busy', 'true')
-    expect(state.querySelector('[data-onboarding-orbit] [data-orbit-face="rig"]')).toHaveAttribute('data-orbit-state', 'parado')
-    expect(screen.queryByRole('heading', { name: 'Orbit Pro' })).toBeNull()
-    const question = screen.getByRole('heading', { level: 1, name: en.upgrade.question })
-    expect(question).toHaveAttribute('id', 'onboarding-title')
-    expect(question).toHaveFocus()
-    expect(screen.getByRole('button', { name: en.onboarding.flow.done.seeDay })).toBeInTheDocument()
+    expect(screen.getByLabelText(en.common.loading)).toBeInTheDocument()
+    expect(screen.queryByRole('heading')).toBeNull()
   })
 
-  it('lets Orbit name the plan read error and reads the plan again on retry, with the flag on', () => {
-    enableTestFlags('orbit_guided_flows')
+  it('states the plan read error and reads the plan again on retry', () => {
     mocks.plan = null
     render(<OnboardingProStep onFinish={vi.fn(async () => {})} />)
-    expect(document.querySelector('[data-onboarding-orbit] [data-orbit-face="rig"]')).toHaveAttribute('data-orbit-state', 'parado')
-    expect(screen.getByText(en.upgrade.orbitLine.billingError).closest('[role="alert"]')).not.toBeNull()
-    expect(screen.queryByRole('heading', { name: 'Orbit Pro' })).toBeNull()
-    expect(screen.getByRole('heading', { level: 1, name: en.upgrade.question })).toHaveAttribute('id', 'onboarding-title')
+    expect(screen.getByRole('alert')).toHaveTextContent(en.upgrade.orbitLine.billingError)
+    expect(screen.queryByRole('heading')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: en.upgrade.billing.retry }))
     expect(mocks.retry).toHaveBeenCalledTimes(1)
-    expect(document.querySelector('[data-orbit-state="feliz"]')).toBeNull()
-  })
-
-  it.each(['loading', null, 'Trial'] as const)('keeps the current %s state with no Orbit with the flag off', (plan) => {
-    mocks.plan = plan
-    if (plan === 'Trial') mocks.profile = createMockProfile({ plan: 'pro', hasProAccess: true, isTrialActive: true, trialEndsAt: '2099-01-01T00:00:00Z' })
-    render(<OnboardingProStep onFinish={vi.fn(async () => {})} />)
-    expect(document.querySelector('[data-onboarding-orbit]')).toBeNull()
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(plan === 'Trial' ? en.onboarding.flow.trial.title : 'Orbit Pro')
-  })
-
-  it('renders the current paywall with the flag off', () => {
-    render(<OnboardingProStep onFinish={vi.fn(async () => {})} />)
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Orbit Pro')
-    expect(document.querySelector('[data-upgrade-block]')).toBeNull()
-    expect(screen.getByRole('button', { name: 'Subscribe Annual, recommended' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Subscribe Monthly' })).toBeInTheDocument()
   })
 })

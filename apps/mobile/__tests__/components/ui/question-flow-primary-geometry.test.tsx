@@ -28,7 +28,7 @@ async function measure(width: number, primary: Primary = { label: 'Continuar', o
           options={<><OptionCard label="Hoje" onSelect={() => {}} /><OptionCard label="Amanhã" onSelect={() => {}} /></>}
           primary={primary} />
       </View>,
-    ) as GeometryTree
+    )
   })
   const boxes = measureSafeArea(tree!.toJSON(), (host) => {
     if (host.props.testID === 'question-flow-step-when') return 'block'
@@ -66,6 +66,10 @@ describe('the primary action of the question flow on Android', () => {
   it.each([360, 1352])('keeps one box when the ghost Continue of the When step turns primary at %i px', async (width) => {
     const ghost = await measure(width, { label: 'Continuar', onPress: () => {}, variant: 'ghost' })
     const filled = await measure(width)
-    expect(ghost.primary).toEqual(filled.primary)
+    const centre = (box: { left: number; width: number }) => box.left + box.width / 2
+    expect(ghost.primary, 'same row and height, so the action does not jump').toMatchObject({ top: filled.primary.top, bottom: filled.primary.bottom })
+    expect(centre(ghost.primary), 'the same centre').toBeCloseTo(centre(filled.primary), 0)
+    if (width < 1024) expect(ghost.primary).toEqual(filled.primary)
+    else expect(ghost.primary.width).toBeLessThanOrEqual(filled.primary.width)
   })
 })

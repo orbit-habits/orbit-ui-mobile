@@ -34,7 +34,7 @@ vi.mock('@/hooks/use-checklist-templates', () => ({
   useCreateChecklistTemplate: () => ({ mutate: vi.fn(), isPending: false }),
   useDeleteChecklistTemplate: () => ({ mutate: vi.fn() }),
 }))
-vi.mock('@/components/habits/goal-linking-field', () => ({ useLinkableGoals: () => ({ data: [], isSuccess: true, isLoading: false, isError: false, refetch: vi.fn() }) }))
+vi.mock('@/components/habits/use-linkable-goals', () => ({ useLinkableGoals: () => ({ data: [], isSuccess: true, isLoading: false, isError: false, refetch: vi.fn() }) }))
 vi.mock('@/components/goals/create-goal-sheet', () => ({ CreateGoalSheet: () => null }))
 vi.mock('@/hooks/use-tags', () => ({
   useTags: () => ({ tags: [] }),
@@ -60,7 +60,7 @@ function Harness() {
 
 const flowCopy = () => (state.locale === 'en' ? en : ptBR).habits.flow
 async function press(name: string | RegExp) {
-  await act(async () => { fireEvent.click(screen.getByRole('button', { name })) })
+  await act(async () => { fireEvent.click(screen.queryByRole('button', { name }) ?? screen.queryByRole('radio', { name }) ?? screen.getByRole('checkbox', { name })) })
 }
 async function toWhen() {
   await act(async () => { fireEvent.change(screen.getByLabelText(flowCopy().what.label), { target: { value: state.locale === 'en' ? 'call John' : 'ligar para o João' } }) })
@@ -70,7 +70,7 @@ async function toTemplateQuestion() {
   await toWhen()
   await press(flowCopy().when.noDate)
   await press(flowCopy().more)
-  await press(new RegExp(flowCopy().optional.checklist.replace('?', '\\?')))
+  await press(state.locale === 'en' ? en.habits.form.checklist : ptBR.habits.form.checklist)
   await press(flowCopy().checklist.useTemplate)
 }
 
@@ -88,7 +88,7 @@ describe('the actions of the guided habit steps at 1440 in Chromium', () => {
   afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.useRealTimers() })
   afterAll(async () => { await closeChrome(browserLaunch) }, 30_000)
 
-  it.each(cases)('keeps every action of $step at most 360 wide and in the centre of the column in $locale', async ({ locale, step }) => {
+  it.each(cases)('keeps every action of $step at most 360 wide, inside its desk and on one line in $locale', async ({ locale, step }) => {
     state.locale = locale
     stubViewportMedia(WIDE)
     const view = render(<Harness />)
@@ -99,7 +99,8 @@ describe('the actions of the guided habit steps at 1440 in Chromium', () => {
     expect(actions.map((action) => action.label)).toContain(step === 'the free path of the date question' ? flowCopy().continue : flowCopy().templates.write)
     for (const action of actions) {
       expect(action.width, `${action.label} hugs its label: ${JSON.stringify(action)}`).toBeLessThanOrEqual(360)
-      expect(action.centreOffset, `${action.label} sits in the centre: ${JSON.stringify(action)}`).toBeLessThanOrEqual(1)
+      expect(action.outside, `${action.label} sits inside its desk: ${JSON.stringify(action)}`).toBeLessThanOrEqual(1)
+      expect(action.lineOffset, `${action.label} is on the line of its neighbors: ${JSON.stringify(action)}`).toBeLessThanOrEqual(1)
     }
   }, 60_000)
 })

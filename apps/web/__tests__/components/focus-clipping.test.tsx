@@ -17,7 +17,6 @@ import { HabitRow } from '@/components/habits/habit-row'
 import { SortableHabitItem } from '@/components/habits/habit-list/sortable-habit-item'
 import { Composer } from '@/components/shell/composer'
 import { SettingsGroup } from '@/components/ui/settings-group'
-import { RowList } from '@/components/ui/row-list'
 import { ListRow } from '@/components/ui/list-row'
 import { Switch } from '@/components/ui/switch'
 import { resolveWebThemeVariables } from '@/lib/theme-dom'
@@ -116,8 +115,8 @@ describe('clipped focus perimeters in Chromium', () => {
         <SortableHabitItem id={habit.id}><HabitRow habit={habit} actions={{ onDetail: vi.fn(), onLog: vi.fn() }} /></SortableHabitItem>
       </div></SortableContext></DndContext>
       <SettingsGroup>{[{ label: 'First', onClick: vi.fn() }, { label: 'Last', onClick: vi.fn() }].map((item: { label: string; value?: string; trailing?: React.ReactNode; onClick?: () => void }, index) => <ListRow key={index} title={item.label} value={item.value} trailing={item.trailing} readOnly={!item.onClick} onClick={item.onClick} />)}</SettingsGroup>
-      <RowList><ListRow textMode="label" title="Settings" onClick={vi.fn()} /></RowList>
-      <RowList><Switch label="On" checked onChange={vi.fn()} /><Switch label="Off" checked={false} onChange={vi.fn()} /></RowList>
+      <SettingsGroup><ListRow textMode="label" title="Settings" onClick={vi.fn()} /></SettingsGroup>
+      <SettingsGroup><Switch label="On" checked onChange={vi.fn()} /><Switch label="Off" checked={false} onChange={vi.fn()} /></SettingsGroup>
     </>)
     const page = await browser.newPage({ viewport: { width, height: 915 } })
     try {
