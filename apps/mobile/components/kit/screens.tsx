@@ -91,8 +91,9 @@ export function MomentScreen({ figure, figureHidden, title, line, children, ways
 
 function useSpaceBelow(bare: boolean) {
   const { bottom } = useSafeAreaInsets()
-  const clearance = useShellScrollerClearance()
-  return bare && clearance === 0 ? bottom : 0
+  const { small } = useScreen()
+  // WHY: buttons that end a page with no desk keep the same space below as the ways of a desk, even where the system bar has no inset and the shell reports clearance for a tab bar that this page hides. https://developer.android.com/develop/ui/views/layout/edge-to-edge
+  return bare ? Math.max(bottom + SIZES.ways.topSmall, small ? SIZES.ways.bottomSmall : SIZES.ways.bottom) : 0
 }
 
 /**

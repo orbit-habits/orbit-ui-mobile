@@ -3377,8 +3377,7 @@
       "repeat": "O hábito começa em {start} e se repete {cadence}.",
       "repeatTimed": "O hábito começa em {start} e se repete {cadence} às {time}.",
       "updated": "As mudanças foram salvas.",
-      "rescheduled": "O hábito foi para {date}.",
-      "deleted": "O hábito foi apagado."
+      "rescheduled": "O hábito foi para {date}."
     },
     "cadence": {
       "day": "{count, plural, =0 {a cada # dias} one {todo dia} other {a cada # dias}}",

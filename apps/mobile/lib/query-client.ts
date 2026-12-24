@@ -30,7 +30,9 @@ export const queryClient = new QueryClient({
     queries: {
       staleTime: 1000 * 60 * 5,
       gcTime: 1000 * 60 * 60 * 24,
-      retry: shouldRetryQuery,
+      // WHY: The default mode pauses a query while the device reports no network, so a page with no saved data shows neither data nor an error. The read runs, fails at once and the page shows its error state. https://tanstack.com/query/v5/docs/framework/react/guides/network-mode
+      networkMode: 'always',
+      retry: (failureCount, error) => onlineManager.isOnline() && shouldRetryQuery(failureCount, error),
       retryDelay: queryRetryDelay,
       refetchOnWindowFocus: true,
       refetchOnReconnect: true,
@@ -100,7 +102,7 @@ export async function persistQueryCache({ discardHabitSearches = false } = {}): 
       state: { data: unknown; dataUpdatedAt: number }
     }[] = []
     for (const query of cache) {
-      if (query.state.status !== 'success') continue
+      if (query.state.data === undefined) continue
       if (query.queryKey[0] === configKeys.all[0]) continue
       serializable.push({
         queryKey: query.queryKey,

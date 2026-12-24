@@ -19,7 +19,7 @@ for (const locale of ['en', 'pt-BR'] as const) {
           })
           const sidebar = page.locator('[data-shell-sidebar]')
           const composer = page.locator('[data-shell-pinned-slot] [data-composer-root]')
-          const headerBell = page.locator('header.k-top').getByRole('button', { name: words.notifications.bell, exact: true })
+          const headerBell = page.locator('#orbit-main header.k-top').getByRole('button', { name: words.notifications.bell, exact: true })
           const sidebarBell = sidebar.getByRole('button', { name: words.notifications.bell, exact: true })
           const measure = () => page.evaluate(() => {
             const tops = (selector: string) => Array.from(document.querySelectorAll(selector), (element) => element.getBoundingClientRect().top)
@@ -66,7 +66,7 @@ for (const locale of ['en', 'pt-BR'] as const) {
             releaseScripts()
             await page.waitForLoadState('load')
             if (destination === 'today' || destination === 'calendar') {
-              await expect(page.locator('header.k-top')).toBeVisible()
+              await expect(page.locator('#orbit-main header.k-top')).toBeVisible()
             } else {
               const palette = page.getByRole('dialog', { name: words.command.title, exact: true })
               await expect(async () => {

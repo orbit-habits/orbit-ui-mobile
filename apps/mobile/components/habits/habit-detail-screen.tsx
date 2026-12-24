@@ -46,6 +46,7 @@ import {
   shouldShowHabitMetrics,
   getHabitTypeLabelKey,
   type HabitFlowStepKey,
+  isMissingResourceError,
 } from '@orbit/shared/utils'
 import type { ChecklistItem, HabitDetail, NormalizedHabit, RescheduleSuggestion } from '@orbit/shared/types/habit'
 import { useAccountGeneration, useAccountScopedState } from '@/hooks/use-session-reset'
@@ -77,7 +78,7 @@ import { Fact, Facts } from '@/components/kit/facts'
 import type { DayCircleState } from '@orbit/shared/utils/day-circle'
 import { ListRow } from '@/components/ui/list-row'
 import { HabitDetailOrbitLine, useHabitAsk } from '@/components/habits/habit-detail-orbit-line'
-import { HabitDetailResultDialog, HabitDetailUnavailable, useHabitDetailResult } from '@/components/habits/habit-detail-result'
+import { HabitDetailResultDialog, useHabitDetailResult } from '@/components/habits/habit-detail-result'
 import { MonthGrid } from '@/components/dates/month-grid'
 import { PillButton } from '@/components/ui/pill-button'
 import { Band } from '@/components/kit/band'
@@ -409,8 +410,8 @@ function DeclareComposerSlot({ slot }: Readonly<{ slot: PageComposerSlot }>) {
   return null
 }
 
-function HabitDetailUnavailableView({ header, resultHost, error, retryLabel, onRetry }: Readonly<{ header: React.ReactNode; resultHost: ReturnType<typeof useHabitDetailResult>; error: unknown; retryLabel: string; onRetry: () => void }>) {
-  if (resultHost.result || resultHost.habitDeleted) return <HabitDetailFrame header={header}><DeclareComposerSlot slot="none" /><HabitDetailUnavailable result={resultHost.result} habitDeleted={resultHost.habitDeleted} onSeeToday={resultHost.seeToday} onClose={resultHost.close}>{null}</HabitDetailUnavailable></HabitDetailFrame>
+function HabitDetailUnavailableView({ header, gone, error, retryLabel, onRetry }: Readonly<{ header: React.ReactNode; gone: boolean; error: unknown; retryLabel: string; onRetry: () => void }>) {
+  if (gone) return <HabitDetailFrame header={header}><DeclareComposerSlot slot="none" /></HabitDetailFrame>
   return <><DeclareComposerSlot slot="none" /><HabitDetailLoadError top={header} error={error} retryLabel={retryLabel} onRetry={onRetry} /></>
 }
 
@@ -605,7 +606,7 @@ function HabitDetailContent({ habitId, date, fromToday = false, parentId, profil
   const cachedHabitsQuery = useHabits({}, { enabled: needsHabitDetailListFallback(detailQuery.data, todayHabitsQuery.data?.habitsById) })
   const logHabit = useLogHabit()
   const updateChecklist = useUpdateChecklist()
-  const deleteHabit = useDeleteHabit()
+  const deleteHabit = useDeleteHabit({ leavesPage: true })
   const { showError } = useAppToast()
   const [editOpen, setEditOpen] = useAccountScopedState(false)
   const [editStep, setEditStep] = useAccountScopedState<HabitFlowStepKey | null>(null)
@@ -692,7 +693,7 @@ function HabitDetailContent({ habitId, date, fromToday = false, parentId, profil
 
   const appBar = <HabitDetailNavigation parentId={parentId} onBack={back} />
   if (detailQuery.isLoading) return <PageSkeleton shape="habit" label={t('habits.detail.loading')} top={appBar} />
-  if (detailQuery.isError || !habit || !detailQuery.data) return <HabitDetailUnavailableView header={appBar} resultHost={resultHost} error={detailQuery.error} retryLabel={t('habits.detail.retry')} onRetry={retryFailedQueries} />
+  if (!habit || !detailQuery.data || isMissingResourceError(detailQuery.error)) return <HabitDetailUnavailableView header={appBar} gone={resultHost.gone} error={detailQuery.error} retryLabel={t('habits.detail.retry')} onRetry={retryFailedQueries} />
 
   const children = buildDetailChildren({ detail: detailQuery.data, habit, habitsQuery, dateStr, todayStr, t, completionReason, childUnavailableReason })
 
@@ -752,7 +753,7 @@ function HabitDetailContent({ habitId, date, fromToday = false, parentId, profil
       <ConfirmSheet open={confirm === 'duplicate'} title={t('habits.duplicateConfirmTitle')} message={t('habits.duplicateConfirmMessage', { name: habit.title })} confirmLabel={t('habits.duplicateConfirm')} onCancel={() => setConfirm(null)} onConfirm={() => { void confirmDuplicate() }} />
       <ConfirmSheet open={confirm === 'delete'} title={t('habits.deleteConfirmTitle')} message={t('habits.deleteConfirmMessage')} confirmLabel={t('habits.deleteHabit')} destructive onCancel={() => setConfirm(null)} onConfirm={() => { void confirmDelete() }} />
       <LogTimeSheet open={takenOpen} reminderTime={habit.dueTime} timeZone={profile.timeZone} onSave={logAt} onClose={() => setTakenOpen(false)} />
-      <HabitDetailResultDialog result={resultHost.result} onSeeToday={resultHost.seeToday} onClose={resultHost.close} />
+      <HabitDetailResultDialog movedTo={resultHost.movedTo} onSeeToday={resultHost.seeToday} onClose={resultHost.close} />
     </View>
     </HabitDetailFrame>
   )

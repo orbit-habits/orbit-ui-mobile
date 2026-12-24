@@ -120,7 +120,7 @@ export function shouldRedirectProfileNavItem(
   item: Pick<ProfileNavItem, 'entitlementMode' | 'entitlementRequirement'>,
   profile: Pick<Profile, 'hasProAccess' | 'isLifetimePro' | 'subscriptionInterval'> | null | undefined,
 ): boolean {
-  if (item.entitlementMode !== 'redirect') {
+  if (item.entitlementMode !== 'redirect' || !profile) {
     return false
   }
 

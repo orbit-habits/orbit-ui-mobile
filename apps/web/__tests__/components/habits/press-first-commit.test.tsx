@@ -111,10 +111,11 @@ describe('the first commit of a press, with 30 habits on All', () => {
     expect(renders.counts).toEqual({})
   })
 
-  it('commits at most once and renders no row when the check of a habit row is pressed', () => {
+  it('commits at most once and renders no row when the check of a habit row is pressed', async () => {
     act(() => { fireEvent.click(document.querySelector('[data-habit-id="habit-3"] [data-habit-row-control="check"]')!) })
 
     expect(commits.length).toBeLessThanOrEqual(1)
     expect(renders.counts).toEqual({})
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 300)) })
   })
 })

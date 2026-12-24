@@ -95,7 +95,8 @@ describe('Menu (mobile)', () => {
     },
   )
 
-  it('focuses Cancel after a destructive confirmation is presented', async () => {
+  it('puts the screen reader on Cancel after a destructive confirmation is presented, and takes no view focus from the page', async () => {
+    const readerFocus = vi.spyOn(AccessibilityInfo, 'sendAccessibilityEvent').mockImplementation(() => {})
     let tree!: ReactTestRenderer
     await TestRenderer.act(() => {
       tree = TestRenderer.create(<ConfirmSheet open destructive title="Delete" message="Clear alerts" confirmLabel="Delete" onCancel={vi.fn()} onConfirm={vi.fn()} />)
@@ -107,8 +108,12 @@ describe('Menu (mobile)', () => {
         if (typeof onDidPresent === 'function') onDidPresent({ nativeEvent: { index: 0, position: 400, detent: 1 } })
       })
       const cancel = tree.root.findAll((node) => String(node.type) === 'Pressable' && node.props.testID === 'button-ink-sm')[0]!
-      expect(__getFocusedNativeTag()).toBe(cancel.props.__nativeTag)
-    } finally { await TestRenderer.act(() => tree.update(<></>)) }
+      expect(readerFocus).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ __nativeTag: cancel.props.__nativeTag }), 'focus')
+      expect(__getFocusedNativeTag()).toBeNull()
+    } finally {
+      readerFocus.mockRestore()
+      await TestRenderer.act(() => tree.update(<></>))
+    }
   })
   it('discloses the full name from a real habit row menu without an edit action', async () => {
     __setWindowDimensions({ width: 320, height: 900, scale: 1, fontScale: 2 })

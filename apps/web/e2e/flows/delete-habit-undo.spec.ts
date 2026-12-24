@@ -54,5 +54,20 @@ for (const { language, words } of CASES) {
       await expect(page.getByRole('group', { name: words.undo.habitSkipped })).toBeVisible()
       await expect(row('Habit 1')).toBeVisible()
     })
+
+    test(`a delete on the habit page goes to Today with its undo (${language})`, async ({ page }) => {
+      expect((await page.request.put('/api/calendar/dismiss')).ok()).toBe(true)
+      const created = await page.request.post('/api/habits', { data: { title: 'Habit 1', frequencyUnit: 'Day', frequencyQuantity: 1 } })
+      const { id } = await created.json()
+
+      await page.goto(`/habits/${id}`)
+      await page.getByRole('button', { name: words.habits.deleteHabit }).click()
+      await page.getByRole('dialog', { name: words.habits.deleteConfirmTitle }).getByRole('button', { name: words.habits.deleteHabit }).click()
+
+      await expect(page).toHaveURL(/\/\?date=/)
+      await expect(page.getByRole('group', { name: words.undo.habitDeleted })).toBeVisible()
+      await page.getByRole('button', { name: words.undo.action }).click()
+      await expect(page.getByRole('list', { name: words.today.dial.label, exact: true }).getByRole('button', { name: 'Habit 1', exact: true })).toBeVisible()
+    })
   })
 }

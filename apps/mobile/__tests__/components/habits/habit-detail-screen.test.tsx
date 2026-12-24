@@ -133,6 +133,7 @@ const mocks = vi.hoisted(() => ({
   detailLoading: false,
   realHistory: false,
   detailError: false,
+  detailFailure: null as { status: number } | null,
   allHabitsFallback: null as Map<string, NormalizedHabit> | null,
   allHabitsError: false,
   allHabitsLoading: false,
@@ -204,7 +205,7 @@ vi.mock('expo-router', () => ({
 vi.mock('@/hooks/use-habit-queries', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/hooks/use-habit-queries')>()
   return {
-    useHabitDetail: () => ({ data: mocks.detail, isLoading: mocks.detailLoading, isError: mocks.detailError, refetch: () => {} }),
+    useHabitDetail: () => ({ data: mocks.detail, isLoading: mocks.detailLoading, isError: mocks.detailError, error: mocks.detailFailure, refetch: () => {} }),
     useHabitLogs: () => ({ data: mocks.logs }),
     useHabitMetrics: (id: string) => mocks.realMetrics ? actual.useHabitMetrics(id) : ({ data: mocks.metrics, isLoading: false, isError: mocks.metricsError }),
     useHabits: (filters: { dateFrom?: string; includeOverdue?: boolean }, options?: { completeDay?: boolean; enabled?: boolean }) => {
@@ -510,6 +511,7 @@ describe('HabitDetailScreen', () => {
     mocks.detailLoading = false
     mocks.realHistory = false
     mocks.detailError = false
+    mocks.detailFailure = null
     mocks.allHabitsFallback = null
     mocks.allHabitsError = false
     mocks.allHabitsLoading = false
@@ -1102,11 +1104,27 @@ describe('HabitDetailScreen', () => {
     TestRenderer.act(() => {
       tree!.update(<HabitDetailScreen habitId="habit-1" />)
     })
+    expect(textsOf(tree!.root)).not.toContain('habits.detail.loadError')
+
+    mocks.detail = null
+    TestRenderer.act(() => {
+      tree!.update(<HabitDetailScreen habitId="habit-1" />)
+    })
 
     expect(textsOf(tree!.root)).toContain('habits.detail.loadError')
     TestRenderer.act(() => {
       pressPillButton(tree!.root, 'habits.detail.retry')
     })
+  })
+
+  it('leaves the saved habit when the server no longer has it', () => {
+    mocks.detailError = true
+    mocks.detailFailure = { status: 404 }
+    let tree: ReturnType<typeof TestRenderer.create>
+    TestRenderer.act(() => {
+      tree = TestRenderer.create(<HabitDetailScreen habitId="habit-1" />)
+    })
+    expect(textsOf(tree!.root)).not.toContain(mocks.detail!.title)
   })
 
   it('distinguishes an absent child from unavailable day habits and restores completion after retry', () => {
@@ -1997,16 +2015,13 @@ describe('HabitDetailScreen', () => {
       await Promise.resolve()
     })
 
-    expect(mocks.routerReplace).not.toHaveBeenCalled()
-    TestRenderer.act(() => { tree!.root.findAll((node: TestNode) => typeof node.props.onPrimary === 'function')[0]!.props.onPrimary() })
     expect(mocks.routerReplace).toHaveBeenCalledWith({
       pathname: '/(tabs)',
       params: { date: '2026-08-28' },
     })
   })
 
-  it('shows the deleted result dialog when the delete has already removed the detail query, with the guided flows on', async () => {
-    enableTestFlags('orbit_guided_flows')
+  it('shows no load error while it leaves, when the delete has already removed the detail query', async () => {
     mocks.deleteHabit.mockImplementationOnce(() => { mocks.detail = null; return Promise.resolve() })
     let tree!: ReturnType<typeof TestRenderer.create>
     TestRenderer.act(() => {
@@ -2020,8 +2035,9 @@ describe('HabitDetailScreen', () => {
       await Promise.resolve()
     })
 
-    expect(tree.root.findAll((node: TestNode) => node.props.testID === 'result-dialog').length).toBeGreaterThan(0)
-    expect(mocks.routerReplace).not.toHaveBeenCalled()
+    expect(textsOf(tree.root)).not.toContain('habits.detail.loadError')
+    expect(tree.root.findAll((node: TestNode) => node.props.testID === 'result-dialog')).toHaveLength(0)
+    expect(mocks.routerReplace).toHaveBeenCalledWith({ pathname: '/(tabs)', params: { date: '2026-08-28' } })
     TestRenderer.act(() => tree.unmount())
   })
 

@@ -4,6 +4,7 @@ import { useRestoreHabit } from './use-restore-habit'
 
 import { useQueryClient } from '@tanstack/react-query'
 import { useTranslations } from 'next-intl'
+import { afterToastNavigation } from '@orbit/shared/hooks'
 import { habitKeys,isCachedHabitDeleted,cachedHabitDeletionIds,removeDeletedHabitQueries,habitListMutationKey,removeCachedHabitDetailChild,restoreCachedDeletedHabits,restoreCachedHabitDetails } from '@orbit/shared/query'
 import { optimisticRemoveHabits } from '@orbit/shared/utils'
 import { snapshotHabitLists,updateHabitLists } from '@/lib/habit-mutation-helpers'
@@ -14,8 +15,8 @@ import { useUndoToast } from '@/hooks/use-undo-toast'
 import { invalidateHabitDeleteQueries } from './use-habit-mutation-shared'
 
 
-
-export function useDeleteHabit() {
+/** Deletes a habit and offers its undo. `leavesPage` holds the notice until the next page, because a page change dismisses the notices. */
+export function useDeleteHabit({ leavesPage = false }: { leavesPage?: boolean } = {}) {
   const queryClient = useQueryClient()
   const t = useTranslations()
   const restoreHabit = useRestoreHabit()
@@ -46,9 +47,11 @@ export function useDeleteHabit() {
       const account = captureAccountIntent()
       await removeDeletedHabitQueries(queryClient, habitId, context.deletedIds, account.stillCurrent)
       if (!account.stillCurrent()) return
-      showUndoToast(t('undo.habitDeleted'), () => {
+      const showUndo = () => showUndoToast(t('undo.habitDeleted'), () => {
         if (account.stillCurrent()) restoreHabit.mutate(habitId)
       })
+      if (leavesPage) afterToastNavigation(showUndo)
+      else showUndo()
     },
 
     onSettled: (_response, error) => {

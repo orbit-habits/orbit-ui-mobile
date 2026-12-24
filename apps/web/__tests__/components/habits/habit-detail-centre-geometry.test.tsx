@@ -8,14 +8,13 @@ import tailwind from '@tailwindcss/postcss'
 import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
 import { resetTestFlags } from '@orbit/shared/test-support/flag-state'
-import { HabitDetailResultDialog, type HabitDetailResult } from '@/components/habits/habit-detail-result'
+import { HabitDetailResultDialog } from '@/components/habits/habit-detail-result'
 import { resolveWebThemeVariables } from '@/lib/theme-dom'
 import { closeChrome, registerChromeLaunchHook, type Browser, type BrowserLaunch } from '@/__tests__/support/chromium'
 
 const widths = [320, 360, 384, 412] as const
 const locales = ['pt-BR', 'en'] as const
-const results: HabitDetailResult[] = [{ kind: 'rescheduled', date: '20 de novembro' }, { kind: 'deleted' }]
-const dialogCases = widths.flatMap((width) => locales.flatMap((locale) => results.map((result) => ({ width, locale, result }))))
+const dialogCases = widths.flatMap((width) => locales.map((locale) => ({ width, locale })))
 
 describe('habit detail centred blocks in Chromium', () => {
   let browserLaunch: BrowserLaunch | undefined
@@ -42,10 +41,10 @@ describe('habit detail centred blocks in Chromium', () => {
     } finally { await page.close() }
   }
 
-  it.each(dialogCases)('centres the result dialog at $width px in $locale', async ({ width, locale, result }) => {
+  it.each(dialogCases)('centres the result dialog at $width px in $locale', async ({ width, locale }) => {
     vi.stubGlobal('matchMedia', (query: string) => ({ matches: width >= Number(query.match(/min-width: (\d+)px/)?.[1]), addEventListener: vi.fn(), removeEventListener: vi.fn() }))
     const view = render(<NextIntlClientProvider locale={locale} messages={locale === 'en' ? en : ptBR}>
-      <HabitDetailResultDialog result={result} onSeeToday={vi.fn()} onClose={vi.fn()} />
+      <HabitDetailResultDialog movedTo="20 de novembro" onSeeToday={vi.fn()} onClose={vi.fn()} />
     </NextIntlClientProvider>)
     await screen.findByRole('dialog')
     const geometry = await measure(width, '[role="dialog"]')

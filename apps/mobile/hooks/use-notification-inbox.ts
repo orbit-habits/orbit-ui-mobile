@@ -15,7 +15,7 @@ export function useNotificationInbox() {
     getPendingNotificationDeleteIdsSnapshot,
     getPendingNotificationDeleteIdsSnapshot,
   )
-  return pickQueryFields(query, ['data', 'error', 'isError', 'isFetching', 'isLoading', 'isPending', 'isSuccess', 'refetch', 'notifications', 'unreadCount'], {
+  return pickQueryFields(query, ['data', 'error', 'errorUpdateCount', 'isError', 'isFetching', 'isLoading', 'isPending', 'isSuccess', 'refetch', 'notifications', 'unreadCount'], {
     ...getNotificationInboxState(query.notifications, query.unreadCount, pendingDeleteIds),
     pendingDeleteIds,
   })

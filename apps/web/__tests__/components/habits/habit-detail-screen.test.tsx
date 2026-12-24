@@ -62,6 +62,7 @@ const mocks = vi.hoisted(() => ({
   detail: null as HabitDetail | null,
   detailLoading: false,
   detailError: false,
+  detailFailure: null as { status: number } | null,
   refetch: vi.fn(),
   allHabitsFallback: null as Map<string, NormalizedHabit> | null,
   allHabitsError: false,
@@ -135,7 +136,7 @@ vi.mock('@/app/(app)/today-provider', async () => {
 })
 
 vi.mock('@/hooks/use-habit-queries', () => ({
-  useHabitDetail: () => ({ data: mocks.detail, isLoading: mocks.detailLoading, isError: mocks.detailError, refetch: mocks.refetch }),
+  useHabitDetail: () => ({ data: mocks.detail, isLoading: mocks.detailLoading, isError: mocks.detailError, error: mocks.detailFailure, refetch: mocks.refetch }),
   useHabitLogs: () => ({ data: mocks.logs }),
   useHabitMetrics: () => ({ data: mocks.metrics, isLoading: false, isError: mocks.metricsError }),
   useHabits: (filters: { dateFrom?: string; includeOverdue?: boolean }, _initialItems?: unknown, options?: { completeDay?: boolean; enabled?: boolean }) => {
@@ -371,6 +372,7 @@ describe('HabitDetailScreen', () => {
     mocks.detail = makeDetail()
     mocks.detailLoading = false
     mocks.detailError = false
+    mocks.detailFailure = null
     mocks.allHabitsFallback = null
     mocks.allHabitsError = false
     mocks.allHabitsLoading = false
@@ -952,11 +954,21 @@ describe('HabitDetailScreen', () => {
     mocks.detailLoading = false
     mocks.detailError = true
     view.rerender(<HabitDetailScreen habitId="habit-1" />)
+    expect(screen.queryByText('habits.detail.loadError')).not.toBeInTheDocument()
 
+    mocks.detail = null
+    view.rerender(<HabitDetailScreen habitId="habit-1" />)
     expect(screen.getByText('habits.detail.loadError')).toBeInTheDocument()
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
     fireEvent.click(screen.getByRole('button', { name: 'habits.detail.retry' }))
     expect(mocks.refetch).toHaveBeenCalledOnce()
+  })
+
+  it('leaves the saved habit when the server no longer has it', () => {
+    mocks.detailError = true
+    mocks.detailFailure = { status: 404 }
+    render(<HabitDetailScreen habitId="habit-1" />)
+    expect(screen.queryByText(mocks.detail!.title)).not.toBeInTheDocument()
   })
 
   it('moves focus from the fallback heading to the habit heading when data arrives', () => {
@@ -1733,13 +1745,10 @@ describe('HabitDetailScreen', () => {
     await act(async () => Promise.resolve())
 
     expect(mocks.deleteHabit).toHaveBeenCalledWith('habit-1')
-    expect(mocks.routerPush).not.toHaveBeenCalled()
-    fireEvent.click(screen.getByRole('button', { name: 'result.seeToday' }))
     expect(mocks.routerPush).toHaveBeenCalledWith('/?date=2026-08-28')
   })
 
-  it('shows the deleted result dialog when the delete has already removed the detail query, with the guided flows on', async () => {
-    enableTestFlags('orbit_guided_flows')
+  it('shows no load error while it leaves, when the delete has already removed the detail query', async () => {
     mocks.deleteHabit.mockImplementationOnce(() => { mocks.detail = null; return Promise.resolve() })
     render(<HabitDetailScreen habitId="habit-1" date="2026-08-28" />)
 
@@ -1747,11 +1756,8 @@ describe('HabitDetailScreen', () => {
     fireEvent.click(screen.getByTestId('confirm-habits.deleteConfirmTitle'))
     await act(async () => Promise.resolve())
 
-    const dialog = screen.getByRole('dialog', { name: 'result.title' })
-    expect(dialog).toHaveAccessibleDescription('result.habit.deleted')
     expect(screen.queryByText('habits.detail.loadError')).not.toBeInTheDocument()
-    expect(mocks.routerPush).not.toHaveBeenCalled()
-    fireEvent.click(screen.getByRole('button', { name: 'result.seeToday' }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(mocks.routerPush).toHaveBeenCalledWith('/?date=2026-08-28')
   })
 

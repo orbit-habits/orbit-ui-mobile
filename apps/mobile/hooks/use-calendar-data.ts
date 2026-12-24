@@ -29,7 +29,7 @@ function useCalendarRangeQuery(rangeStart: string, rangeEnd: string, enabled = t
 
   return pickQueryFields(query, ['isLoading', 'isFetching'], {
     dayMap,
-    error: query.error?.message ?? null,
+    error: query.data ? null : query.error?.message ?? null,
     refresh: () => query.refetch(),
   })
 }

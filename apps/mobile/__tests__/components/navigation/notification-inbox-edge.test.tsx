@@ -20,7 +20,7 @@ vi.mock('@/hooks/use-notifications', () => ({
 }))
 vi.mock('@/hooks/use-notification-inbox', () => ({ useNotificationInbox: () => ({
   notifications: inbox.items, visibleNotifications: inbox.items, visibleUnreadCount: inbox.items.length,
-  isLoading: inbox.state === 'loading', isError: inbox.state === 'error', pendingDeleteIds: [], refetch: vi.fn(),
+  isLoading: inbox.state === 'loading' || inbox.state === 'retrying', isError: inbox.state === 'error', data: undefined, errorUpdateCount: inbox.state === 'retrying' ? 1 : 0, pendingDeleteIds: [], refetch: vi.fn(),
 }) }))
 vi.mock('expo-router', () => ({ useRouter: () => ({ push: vi.fn() }), usePathname: () => '/notifications' }))
 vi.mock('react-native-safe-area-context', async (original) => ({ ...await original<typeof import('react-native-safe-area-context')>(), SafeAreaView: (await import('react-native')).View }))
@@ -49,6 +49,17 @@ describe('the notices of the inbox', () => {
         expect(remove.left + remove.width).toBeLessThanOrEqual(width)
         if (index) expect(row.top).toBeGreaterThanOrEqual(boxes.get(`row-${index - 1}`)!.bottom)
       }
+    } finally { await act(() => renderer.unmount()) }
+  })
+  it('keeps the error and its retry on the screen while a failed read starts again', async () => {
+    inbox.state = 'retrying'
+    inbox.items = []
+    let renderer!: GeometryTree
+    await act(() => { renderer = create(<NotificationInbox />) })
+    try {
+      const text = JSON.stringify(renderer.toJSON())
+      expect(text).toContain('Retry')
+      expect(text).not.toContain('Loading')
     } finally { await act(() => renderer.unmount()) }
   })
 })
