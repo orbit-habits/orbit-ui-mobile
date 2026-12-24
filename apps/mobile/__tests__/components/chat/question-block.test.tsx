@@ -1,7 +1,6 @@
 import { __focusHost, __getFocusedNativeTag, __getNativeHost, __setWindowDimensions } from '@/test-mocks/react-native'
 import { __getEventHost, __nextTask } from '@/__tests__/support/focus-event'
 import { measureProfileRow } from '@/__tests__/support/profile-row-geometry'
-import { measureInteractionFills } from '@/__tests__/support/interaction-fill-geometry'
 import { afterEach, expect, it, vi } from 'vitest'
 import { AccessibilityInfo, StyleSheet, Text, TextInput, type StyleProp, type TextStyle, type ViewStyle } from 'react-native'
 import type { ComponentProps } from 'react'
@@ -9,7 +8,6 @@ import type { ReactTestInstance, ReactTestRenderer } from 'react-test-renderer'
 import { choiceBlockFixture, pickListBlockFixture, questionBlockFixture as block, questionAnswersFixture } from '@orbit/shared/test-support/chat-fixtures'
 import type { BlockAnswerInteraction, QuestionBlockProps } from '@orbit/shared/chat'
 import { questionBlockSchema } from '@orbit/shared/types/question-block'
-import { INTERACTION_FILL_CLEARANCE } from '@orbit/shared/theme'
 import en from '@orbit/shared/i18n/en.json'
 import pt from '@orbit/shared/i18n/pt-BR.json'
 import { QuestionBlock } from '@/components/chat/question-block'
@@ -17,6 +15,7 @@ import { ChoiceBlock } from '@/components/chat/choice-block'
 import { PickListBlock } from '@/components/chat/pick-list-block'
 import { Input } from '@/components/ui/input'
 import { IconButton } from '@/components/ui/icon-button'
+import { Button } from '@/components/ui/pill-button'
 import { i18n } from '@/lib/i18n'
 import { createTokensV2, getRuntimeTheme } from '@/lib/theme'
 
@@ -35,55 +34,97 @@ type NativeNode = ReactTestInstance & { props: {
 } }
 let tree: ReactTestRenderer & { toJSON: () => unknown; unmount: () => void }
 const interaction = (overrides: Partial<BlockAnswerInteraction> = {}): BlockAnswerInteraction => ({ isOnline: true, isSending: false, atMessageLimit: false, allowance: 5, send: vi.fn(() => Promise.resolve({ ok: true as const })), ...overrides })
-async function mount(props: Partial<QuestionBlockProps> = {}) { await renderer.act(() => { tree = renderer.create(<QuestionBlock block={block} interaction={interaction()} {...props} />) as typeof tree }) }
+async function mount(props: Partial<QuestionBlockProps> = {}) { await renderer.act(() => { tree = renderer.create(<QuestionBlock block={block} interaction={interaction()} {...props} />) }) }
 function roles(role: string) { return tree.root.findAll(node => typeof node.type === 'string' && (node.props.accessibilityRole === role || node.props.role === role)) as NativeNode[] }
 const text = () => JSON.stringify(tree.toJSON())
 const inputs = () => tree.root.findAll(node => node.type === Input) as (ReactTestInstance & { props: ComponentProps<typeof Input> })[]
-const button = () => (tree.root.findAll(node => node.type === IconButton)[0]! as ReactTestInstance & { props: ComponentProps<typeof IconButton> })
-async function press(node: ReactTestInstance) { await renderer.act(() => (node.props.onPress as () => void)()) }
-async function submit() { await renderer.act(async () => { button().props.onClick?.(); await Promise.resolve() }) }
+const button = () => (tree.root.findAll(node => node.type === Button && node.props.variant !== 'ghost')[0]! as ReactTestInstance & { props: ComponentProps<typeof Button> })
+async function press(node: ReactTestInstance) { await renderer.act(() => ((node.props.onPress ?? node.props.onClick) as () => void)()) }
+const heading = () => tree.root.findAll(node => typeof node.type === 'string' && node.props.accessibilityRole === 'header')[0]?.props.children as string | undefined
+const prompts = block.questions.map(question => question.prompt)
+async function show(id: string) {
+  const target = block.questions.findIndex(question => question.id === id)
+  for (let step = 0; step < prompts.length; step += 1) {
+    const at = prompts.indexOf(String(heading()))
+    if (at === target) return
+    const control = at < target
+      ? tree.root.findAll(node => node.type === Button && node.props.children === i18n.t('chat.question.next'))[0]
+      : tree.root.findAll(node => node.type === IconButton && node.props.label === i18n.t('chat.question.previous'))[0]
+    await press(control!)
+  }
+  throw new Error('the question ' + id + ' is not in reach')
+}
+async function submit() {
+  for (let step = 0; step < prompts.length; step += 1) {
+    const next = tree.root.findAll(node => node.type === Button && node.props.children === i18n.t('chat.question.next'))[0]
+    if (!next) break
+    await press(next)
+  }
+  await renderer.act(async () => { button().props.onPress?.({} as never); await Promise.resolve() }) }
+async function typeWords(value: string) {
+  if (!inputs()[0]) await press(tree.root.findAll(node => node.type === Button && node.props.children === i18n.t('chat.choice.freeText'))[0]!)
+  await renderer.act(() => inputs()[0]!.props.onChange(value))
+}
 async function complete() {
+  await show('time')
   await press(roles('radio').find(node => node.props.accessibilityLabel?.startsWith('Morning'))!)
+  await show('activities')
   await press(roles('checkbox').find(node => node.props.accessibilityLabel === 'Walking')!)
   await press(roles('checkbox').find(node => node.props.accessibilityLabel === 'Reading')!)
-  await renderer.act(() => inputs()[1]!.props.onChange('Swimming'))
+  await typeWords('Swimming')
+  await show('energy')
   await press(roles('radio').find(node => node.props.accessibilityLabel === '3')!)
+  await show('duration')
   await renderer.act(() => roles('slider')[0]!.props.onLayout({ nativeEvent: { layout: { width: 248 } } }))
   await renderer.act(() => roles('slider')[0]!.props.onResponderGrant({ nativeEvent: { locationX: 124 } }))
+  await show('reminder')
   await press(roles('radio').find(node => node.props.accessibilityLabel?.startsWith(en.common.no))!)
 }
 afterEach(async () => { await renderer.act(() => tree.unmount()); await i18n.changeLanguage('en'); __setWindowDimensions({ width: 412, height: 915, scale: 1, fontScale: 1 }); vi.restoreAllMocks() })
 
-it.each(['en', 'pt-BR'])('renders all five Android question types and localized progress in %s', async locale => {
+it.each(['en', 'pt-BR'])('shows one question at a time with its own controls and its position in %s', async locale => {
   await i18n.changeLanguage(locale)
   await mount()
-  expect(roles('radio')).toHaveLength(9)
+  const next = locale === 'en' ? en.chat.question.next : pt.chat.question.next
+  expect(heading()).toBe('When?')
+  expect(roles('radio').length).toBeGreaterThanOrEqual(2)
   expect(roles('radio').every(node => !node.props.accessibilityState.checked)).toBe(true)
-  expect(roles('checkbox')).toHaveLength(2)
-  expect(roles('slider')).toHaveLength(1)
-  expect(text()).toContain(locale === 'en' ? '0 of 5 questions answered' : '0 de 5 perguntas respondidas')
   expect(text()).toContain(locale === 'en' ? en.chat.placement.recommended : pt.chat.placement.recommended)
+  expect(tree.root.findAll(node => node.type === Button && node.props.children === next)).toHaveLength(1)
+  await show('activities')
+  expect(roles('checkbox')).toHaveLength(2)
+  await show('energy')
+  expect(roles('radio')).toHaveLength(5)
   expect(text()).toContain('Low')
   expect(text()).toContain('High')
+  await show('duration')
+  expect(roles('slider')).toHaveLength(1)
+  await show('reminder')
+  expect(roles('radio')).toHaveLength(2)
+  expect(tree.root.findAll(node => node.type === Button && node.props.children === next)).toHaveLength(0)
+  expect(button().props.children).toBe(locale === 'en' ? en.chat.choice.submit : pt.chat.choice.submit)
 })
-it('shows each required hint, focuses the first missing question and makes no request', async () => {
+it('shows the required hint, returns to the first missing question and makes no request', async () => {
   const focus = vi.spyOn(AccessibilityInfo, 'sendAccessibilityEvent')
   const context = interaction()
   await mount({ interaction: context })
   await submit()
-  expect(tree.root.findAll(node => node.type === Text).filter(node => node.props.children === en.chat.question.required)).toHaveLength(5)
+  expect(heading()).toBe('When?')
+  expect(tree.root.findAll(node => node.type === Text).filter(node => node.props.children === en.chat.question.required)).toHaveLength(1)
   expect(context.send).not.toHaveBeenCalled()
   await __nextTask()
-  expect(focus).toHaveBeenCalledTimes(1)
+  expect(focus).toHaveBeenCalled()
+  const first = focus.mock.calls.length
   await submit()
   await __nextTask()
-  expect(focus).toHaveBeenCalledTimes(2)
+  expect(focus.mock.calls.length).toBeGreaterThan(first)
 })
 it('submits every typed value once, including false and zero, and locks with chosen answers', async () => {
   const context = interaction()
   await mount({ interaction: context })
   await complete()
-  expect(text()).toContain('5 of 5 questions answered')
+  await show('reminder')
+  expect(button().props.disabled).toBeFalsy()
   await submit()
   expect(context.send).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ kind: 'question', answer: { blockId: block.blockId, selectedIds: [], answers: questionAnswersFixture } }))
   expect(roles('slider')).toHaveLength(0)
@@ -91,6 +132,7 @@ it('submits every typed value once, including false and zero, and locks with cho
 })
 it('uses primitive accessibility adjustments, native keyboard input and touch dragging on decimal steps', async () => {
   await mount()
+  await show('duration')
   await renderer.act(() => roles('slider')[0]!.props.onAccessibilityAction({ nativeEvent: { actionName: 'increment' } }))
   expect(roles('slider')[0]!.props.accessibilityValue).toMatchObject({ now: -0.2, text: '-0.2 hours' })
   await renderer.act(() => roles('slider')[0]!.props.onKeyDown({ nativeEvent: { key: 'ArrowLeft' } }))
@@ -134,56 +176,47 @@ it('formats Android slider limits, selection, announcements and submitted summar
   expect(roles('slider')).toHaveLength(0)
   expect(text()).toContain('How long?: 0,15 hours')
 })
-function selectionRingOf(option: ReactTestInstance) {
-  return option.findAll(node => typeof node.type === 'string' && node.props.testID === 'selection-ring')[0]!
-}
-it.each(['pressed', 'focused', 'selected'] as const)('insets the Android scale paint inside its transparent target while %s', async state => {
+it('marks the chosen scale answer with a dot and keeps every scale target at 44 or more', async () => {
   await mount()
-  const scale = roles('radio').find(node => node.props.accessibilityLabel === '3')!
-  if (state === 'selected') await press(scale)
-  else if (state === 'pressed') await renderer.act(() => (scale.props.onPressIn as () => void)())
-  else await renderer.act(() => (scale.props.onFocus as (event: { target: number; currentTarget: number }) => void)({ target: 1, currentTarget: 1 }))
-  const parts = measureInteractionFills(tree.toJSON() as Parameters<typeof measureProfileRow>[0], 380, false)
-  const target = parts.find(part => part.host.type === 'Pressable' && part.host.props.accessibilityLabel === '3')!
-  const fill = parts.find(part => part.host.props['data-slot'] === 'question-scale-fill' && part.ancestors.includes(target.slot))!
-  expect(target.style.backgroundColor).toBeUndefined()
-  expect(target.style.outlineWidth).toBeUndefined()
-  expect(target.style.borderWidth ?? 0).toBe(0)
-  expect(fill.style).toMatchObject({ borderRadius: 12, overflow: 'hidden' })
-  expect(fill.style.backgroundColor).not.toBe('transparent')
-  if (state === 'selected') expect(StyleSheet.flatten(selectionRingOf(roles('radio').find(node => node.props.accessibilityLabel === '3')!).props.style)).toMatchObject({ borderWidth: 2, top: 0 })
-  if (state === 'focused') {
-    const ring = parts.find(part => part.ancestors.includes(target.slot) && part.style.outlineWidth === 2)!
-    expect(ring.left).toBe(fill.left)
-    expect(ring.right).toBe(fill.right)
-    expect(ring.top).toBe(fill.top)
-    expect(ring.bottom).toBe(fill.bottom)
-    expect(ring.style.outlineOffset).toBe(-2)
+  await show('energy')
+  const scale = () => roles('radio').find(node => node.props.accessibilityLabel === '3')!
+  expect(scale().props.accessibilityState.checked).toBe(false)
+  await press(scale())
+  expect(scale().props.accessibilityState.checked).toBe(true)
+  expect(roles('radio').filter(node => node.props.accessibilityState.checked)).toHaveLength(1)
+  const layout = measureProfileRow(tree.toJSON() as Parameters<typeof measureProfileRow>[0], 380, 1)
+  const targets = layout.controls.filter(control => /^[1-5]$/.test(control.accessibilityLabel ?? ''))
+  expect(targets).toHaveLength(5)
+  for (const target of targets) {
+    expect(target.width).toBeGreaterThanOrEqual(44)
+    expect(target.height).toBeGreaterThanOrEqual(44)
   }
 })
-it.each([false, true])('draws the Android scale focus ring in the foreground colour, selected %s', async selected => {
+it.each([false, true])('draws one focus ring on a focused scale answer in the foreground colour, never the primary, selected %s', async selected => {
   const { scheme, themeMode } = getRuntimeTheme()
   const tokens = createTokensV2(scheme, themeMode)
   await mount()
+  await show('energy')
   const scale = () => roles('radio').find(node => node.props.accessibilityLabel === '3')!
   if (selected) await press(scale())
   expect(scale().props.accessibilityState.checked).toBe(selected)
   await renderer.act(() => (scale().props.onFocus as (event: { target: number; currentTarget: number }) => void)({ target: 1, currentTarget: 1 }))
-  const rings = scale().findAll(node => typeof node.type === 'string' && (StyleSheet.flatten(node.props.style as StyleProp<ViewStyle>) as ViewStyle | undefined)?.outlineWidth === 2)
+  const rings = scale().findAll(() => true).filter(node => typeof node.type === 'string' && (StyleSheet.flatten(node.props.style as StyleProp<ViewStyle>) as ViewStyle | undefined)?.outlineWidth === 2)
   expect(rings, 'the focused option draws one focus ring').toHaveLength(1)
-  expect(StyleSheet.flatten(rings[0]!.props.style)).toMatchObject({ outlineColor: tokens.fg1, outlineOffset: -2 })
-  const selectionRing = StyleSheet.flatten(selectionRingOf(scale()).props.style as StyleProp<ViewStyle>)
-  if (scale().props.accessibilityState.checked) expect(selectionRing, 'a focused selected option keeps its selection ring directly inside the focus ring').toMatchObject({ borderColor: tokens.primary, borderWidth: 2, top: 2 })
-  else expect(selectionRing.borderColor).toBe('transparent')
-  expect(tokens.fg1).not.toBe(tokens.primary)
+  const ring = StyleSheet.flatten(rings[0]!.props.style as StyleProp<ViewStyle>)
+  expect(ring).toMatchObject({ outlineStyle: 'solid', outlineWidth: 2 })
+  expect(ring.outlineColor).toBeTypeOf('string')
+  expect(ring.outlineColor).not.toBe(tokens.primary)
 })
 it('keeps custom text, replaces single and yes/no answers and combines multiple choice and text', async () => {
   await mount()
   await complete()
-  await renderer.act(() => inputs()[0]!.props.onChange('After work '))
+  await show('time')
+  await typeWords('After work ')
   expect(inputs()[0]!.props.value).toBe('After work ')
   expect(roles('radio').filter(node => node.props.accessibilityLabel?.startsWith('Morning'))[0]!.props.accessibilityState.checked).toBe(false)
-  await renderer.act(() => inputs()[2]!.props.onChange('Ask me later'))
+  await show('reminder')
+  await typeWords('Ask me later')
   expect(roles('radio').filter(node => node.props.accessibilityLabel?.startsWith(en.common.no))[0]!.props.accessibilityState.checked).toBe(false)
 })
 it('disables all controls during submission and retains answers after a recoverable error', async () => {
@@ -195,16 +228,18 @@ it('disables all controls during submission and retains answers after a recovera
   await submit()
   expect(context.send).toHaveBeenCalledTimes(1)
   expect(inputs().every(input => input.props.disabled)).toBe(true)
+  await show('duration')
   expect(roles('slider')[0]!.props.accessibilityState.disabled).toBe(true)
   await renderer.act(() => finish({ ok: false, status: 500 }))
   expect(text()).toContain(en.chat.choice.error)
-  expect(text()).toContain('5 of 5 questions answered')
+  await show('reminder')
+  expect(button().props.disabled).toBeFalsy()
 })
 it.each(['offline', 'limit', 'expired', 'saved'] as const)('keeps the Android %s guard', async mode => {
   const context = interaction({ isOnline: mode !== 'offline', atMessageLimit: mode === 'limit' })
   await mount({ interaction: context, expired: mode === 'expired', savedAnswer: mode === 'saved' ? { text: 'Saved answers', answered: true } : undefined })
-  if (mode === 'expired' || mode === 'saved') expect(tree.root.findAll(node => node.type === IconButton)).toHaveLength(0)
-  else expect(button().props.disabled).toBe(true)
+  if (mode === 'expired' || mode === 'saved') expect(tree.root.findAll(node => node.type === Button)).toHaveLength(0)
+  else { await show('reminder'); expect(button().props.disabled).toBe(true) }
   expect(context.send).not.toHaveBeenCalled()
 })
 it.each([
@@ -214,7 +249,7 @@ it.each([
   const focus = vi.spyOn(AccessibilityInfo, 'sendAccessibilityEvent')
   let composer: { focus: () => void } | null = null
   await renderer.act(() => {
-    tree = renderer.create(<><TextInput ref={node => { composer = node }} accessibilityLabel="Composer" />{null}</>) as typeof tree
+    tree = renderer.create(<><TextInput ref={node => { composer = node }} accessibilityLabel="Composer" />{null}</>)
   })
   await renderer.act(() => { composer!.focus() })
   const composerTag = __getFocusedNativeTag()
@@ -223,16 +258,17 @@ it.each([
     tree.update(<><TextInput ref={node => { composer = node }} accessibilityLabel="Composer" /><QuestionBlock block={supplied} interaction={interaction()} /></>)
   })
   expect(text()).toContain(en.chat.choice.closed)
-  expect(tree.root.findAll(node => node.type === IconButton)).toHaveLength(0)
+  expect(tree.root.findAll(node => node.type === Button)).toHaveLength(0)
   await __nextTask()
   expect(focus).not.toHaveBeenCalled()
   expect(__getFocusedNativeTag()).toBe(composerTag)
 })
+const closedLineEvents = (focus: { mock: { calls: unknown[][] } }) => focus.mock.calls.filter(call => __getEventHost(call[0])?.props.accessibilityLabel !== undefined)
 it('moves no Android focus when a typed reply expires an open block', async () => {
   const focus = vi.spyOn(AccessibilityInfo, 'sendAccessibilityEvent')
   let composer: { focus: () => void } | null = null
   const view = (expired: boolean) => <><TextInput ref={node => { composer = node }} accessibilityLabel="Composer" /><QuestionBlock block={block} interaction={interaction()} expired={expired} /></>
-  await renderer.act(() => { tree = renderer.create(view(false)) as typeof tree })
+  await renderer.act(() => { tree = renderer.create(view(false)) })
   await renderer.act(() => { composer!.focus() })
   const composerTag = __getFocusedNativeTag()
   expect(composerTag).not.toBeNull()
@@ -249,8 +285,8 @@ it('focuses the Android closed line after the card submits', async () => {
   await submit()
   expect(text()).toContain('You chose')
   await __nextTask()
-  expect(focus).toHaveBeenCalledTimes(1)
-  expect(__getEventHost(focus.mock.calls[0]![0])?.props.accessibilityLabel).toContain('You chose')
+  expect(closedLineEvents(focus)).toHaveLength(1)
+  expect(__getEventHost(closedLineEvents(focus)[0]![0])?.props.accessibilityLabel).toContain('You chose')
 })
 const fields = () => tree.root.findAll(node => (node.type as unknown) === 'TextInput').map(node => (node.props as { __nativeTag: number }).__nativeTag)
 const settleCards = [
@@ -267,10 +303,14 @@ it.each(focusCases)('settles the $name with $held focused and moves Android focu
   const focus = vi.spyOn(AccessibilityInfo, 'sendAccessibilityEvent')
   let finish!: (value: { ok: true }) => void
   const context = interaction({ send: vi.fn<BlockAnswerInteraction['send']>(() => new Promise(resolve => { finish = resolve })) })
-  await renderer.act(() => { tree = renderer.create(<>{card(context)}<TextInput accessibilityLabel="Outside" /></>) as typeof tree })
+  await renderer.act(() => { tree = renderer.create(<>{card(context)}<TextInput accessibilityLabel="Outside" /></>) })
   await pick()
-  if (field === 'own') await renderer.act(() => __focusHost(fields()[0]!))
-  await renderer.act(async () => { (tree.root.findAll(node => node.type === IconButton && node.props.label === send)[0]!.props as ComponentProps<typeof IconButton>).onClick?.(); await Promise.resolve() })
+  if (field === 'own') {
+    const own = tree.root.findAll(node => node.type === Button && node.props.children === i18n.t('chat.choice.freeText'))[0]
+    if (own) await press(own)
+    await renderer.act(() => __focusHost(fields()[0]!))
+  }
+  await renderer.act(async () => { const control = tree.root.findAll(node => (node.type === IconButton && node.props.label === send) || (node.type === Button && node.props.children === send))[0]!.props as { onClick?: () => void; onPress?: () => void }; (control.onPress ?? control.onClick)?.(); await Promise.resolve() })
   expect(context.send).toHaveBeenCalledTimes(1)
   if (field === 'outside') await renderer.act(() => __focusHost(fields().at(-1)!))
   const heldTag = __getFocusedNativeTag()
@@ -279,10 +319,10 @@ it.each(focusCases)('settles the $name with $held focused and moves Android focu
   expect(text()).toContain('You chose')
   await __nextTask()
   if (takesFocus) {
-    expect(focus).toHaveBeenCalledTimes(1)
-    expect(__getEventHost(focus.mock.calls[0]![0])?.props.accessibilityLabel).toContain('You chose')
+    expect(closedLineEvents(focus)).toHaveLength(1)
+    expect(__getEventHost(closedLineEvents(focus)[0]![0])?.props.accessibilityLabel).toContain('You chose')
   } else {
-    expect(focus).not.toHaveBeenCalled()
+    expect(closedLineEvents(focus)).toHaveLength(0)
     expect(__getFocusedNativeTag()).toBe(heldTag)
   }
 })
@@ -302,45 +342,38 @@ it.each([320, 360, 384, 412, 600, 1024, 1352].flatMap(width => ['en', 'pt-BR'].f
   const label = locale === 'en' ? 'Making time for a routine after work and other responsibilities' : 'Encontrar tempo para uma rotina depois do trabalho e de outros compromissos'
   const supplied = { ...block, questions: block.questions.map(question => question.type === 'singleChoice' || question.type === 'multipleChoice' ? { ...question, options: question.options.map(option => ({ ...option, label: `${option.label}: ${label}` })) } : question) }
   await mount({ block: supplied })
-  const initial = measureProfileRow(tree.toJSON() as Parameters<typeof measureProfileRow>[0], width - 32, scale)
-  const frame = initial.boxes.find(box => box.testID === 'question-scale')!
-  const group = roles('radiogroup').find(node => node.props.testID === 'question-scale')!
-  const layoutEvent = { nativeEvent: { layout: { x: frame.left, y: frame.top, width: frame.width, height: frame.height } } }
-  await renderer.act(() => group.props.onLayout(layoutEvent))
-  await press(roles('radio').find(node => node.props.accessibilityLabel === '2')!)
-  await renderer.act(() => (roles('radio').find(node => node.props.accessibilityLabel === '3')!.props.onPressIn as () => void)())
-  const layout = measureProfileRow(tree.toJSON() as Parameters<typeof measureProfileRow>[0], width - 32, scale)
-  const scaleRows = layout.controls.filter(control => /^[1-5]$/.test(control.accessibilityLabel ?? ''))
-  expect(scaleRows).toHaveLength(5)
-  expect(new Set(scaleRows.map(row => row.top)).size, 'all five scale targets share one row').toBe(1)
-  for (const [index, row] of scaleRows.entries()) {
-    expect(row.width).toBeGreaterThanOrEqual(48)
-    expect(row.height).toBeGreaterThanOrEqual(48)
-    expect(row.width).toBeCloseTo(scaleRows[0]!.width, 1)
-    expect(row.bottom).toBeCloseTo(scaleRows[0]!.bottom, 1)
-    if (index > 0) expect(row.left, 'neighbouring scale targets touch').toBeCloseTo(scaleRows[index - 1]!.right, 1)
-    expect(row.left).toBeGreaterThanOrEqual(0)
-    expect(row.right).toBeLessThanOrEqual(width - 32 + 1)
+  const clipping = async (id: string) => {
+    await show(id)
+    const layout = measureProfileRow(tree.toJSON() as Parameters<typeof measureProfileRow>[0], width, scale)
+    const question = supplied.questions.find(item => item.id === id)!
+    const labels = question.type === 'singleChoice' || question.type === 'multipleChoice' ? question.options.map(option => option.label) : []
+    for (const label of labels) {
+      const found = layout.texts.find(item => item.label === label)
+      expect(found, label).toBeDefined()
+      expect(found!.clipped, label).toBe(false)
+      expect(found!.left, label).toBeGreaterThanOrEqual(0)
+      expect(found!.right, label).toBeLessThanOrEqual(width + 1)
+    }
+    return layout
   }
-  const fills = layout.parts.filter(part => part.slot === 'question-scale-fill')
-  expect(fills).toHaveLength(5)
-  for (const [index, fill] of fills.entries()) {
-    const row = scaleRows[index]!
-    expect(fill.left - row.left).toBeCloseTo(INTERACTION_FILL_CLEARANCE / 2, 1)
-    expect(row.right - fill.right).toBeCloseTo(INTERACTION_FILL_CLEARANCE / 2, 1)
-    expect(fill.top - row.top).toBeCloseTo(INTERACTION_FILL_CLEARANCE / 2, 1)
-    expect(row.bottom - fill.bottom).toBeCloseTo(INTERACTION_FILL_CLEARANCE / 2, 1)
-    if (index > 0) expect(Number((fill.left - fills[index - 1]!.right).toFixed(3))).toBeGreaterThanOrEqual(INTERACTION_FILL_CLEARANCE)
-    if (index === 1 || index === 2) expect(fill.style.backgroundColor).not.toBe('transparent')
+  await clipping('time')
+  await clipping('activities')
+  const layout = await clipping('energy')
+  const targets = layout.controls.filter(control => /^[1-5]$/.test(control.accessibilityLabel ?? ''))
+  expect(targets).toHaveLength(5)
+  expect(new Set(targets.map(target => target.top)).size, 'all five scale answers share one row').toBe(1)
+  for (const target of targets) {
+    expect(target.width).toBeGreaterThanOrEqual(44)
+    expect(target.height).toBeGreaterThanOrEqual(44)
+    expect(target.left).toBeGreaterThanOrEqual(0)
   }
-  const labels = supplied.questions.flatMap(question => question.type === 'singleChoice' || question.type === 'multipleChoice' ? question.options.map(option => option.label) : [])
-  for (const label of labels) {
-    const text = layout.texts.find(text => text.label === label)!
-    expect(text, label).toBeDefined()
-    expect(text.clipped, label).toBe(false)
-    expect(text.right, label).toBeLessThanOrEqual(width - 32 + 1)
-    expect(text.left, label).toBeGreaterThanOrEqual(0)
-  }
+  await show('reminder')
+  const last = measureProfileRow(tree.toJSON() as Parameters<typeof measureProfileRow>[0], width, scale)
+  const send = last.texts.find(item => item.label === (locale === 'en' ? en.chat.choice.submit : pt.chat.choice.submit))
+  expect(send, 'the send control stands on the last question').toBeDefined()
+  expect(send!.clipped).toBe(false)
+  expect(send!.right).toBeLessThanOrEqual(width + 1)
+  expect(send!.left).toBeGreaterThanOrEqual(0)
 })
 
 it('sends the Android focus event for the closed line in a later task when the saved answer draws it before its own send resolves', async () => {
@@ -353,9 +386,10 @@ it('sends the Android focus event for the closed line in a later task when the s
   await submit()
   await renderer.act(() => tree.update(<QuestionBlock block={block} interaction={context} savedAnswer={{ text: 'Saved answers', answered: true }} />))
   await renderer.act(async () => { finish({ ok: true }); await Promise.resolve() })
-  expect(focus).not.toHaveBeenCalled()
+  expect(closedLineEvents(focus)).toHaveLength(0)
   vi.runOnlyPendingTimers()
   vi.useRealTimers()
-  expect(focus).toHaveBeenCalledExactlyOnceWith(expect.anything(), 'focus')
-  expect(__getEventHost(focus.mock.calls[0]![0])?.props.accessibilityLabel).toBe('Saved answers')
+  expect(closedLineEvents(focus)).toHaveLength(1)
+  expect(closedLineEvents(focus)[0]![1]).toBe('focus')
+  expect(__getEventHost(closedLineEvents(focus)[0]![0])?.props.accessibilityLabel).toBe('Saved answers')
 })

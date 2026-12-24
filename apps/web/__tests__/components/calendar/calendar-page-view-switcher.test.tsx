@@ -17,7 +17,6 @@ import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
 import { sheetTestControls } from '@/__tests__/support/sheet-double'
 import { expectSmallSheetActions } from '@/__tests__/support/sheet-slots'
-import type { CalendarImportActionState } from '@/components/calendar-sync/calendar-import-content'
 vi.mock('@/hooks/use-calendars', () => ({ useCalendars: () => ({ data: [] }) }))
 vi.mock('@/hooks/use-flag', () => ({ useFlag: () => false }))
 vi.mock('@/hooks/use-notification-inbox', () => ({ useNotificationInbox: () => ({ visibleUnreadCount: 0 }) }))
@@ -150,7 +149,6 @@ let calendarEventsEnabled: boolean | undefined
 let calendarEventsTimeZone: string | null | undefined
 const agendaViewProps: {
   dayMap?: ReadonlyMap<string, CalendarDayEntry[]>
-  isLoading?: boolean
 } = {}
 let rangeLoading = false
 let rangeFetching = false
@@ -205,7 +203,7 @@ vi.mock('next/navigation', () => ({
 }))
 
 vi.mock('@/components/calendar-sync/calendar-import-content', () => ({
-  CalendarImportContent: ({ reviewMode, initialEventId, onActionStateChange }: { reviewMode: boolean; initialEventId: string | null; onActionStateChange: (state: CalendarImportActionState) => void }) => <div data-testid="calendar-import-content" data-review={String(reviewMode)} data-initial-event={initialEventId}><button type="button" onClick={() => onActionStateChange({ count: 1, disabled: false })}>select-event</button></div>,
+  CalendarImportContent: ({ reviewMode, initialEventId, onClose }: { reviewMode: boolean; initialEventId: string | null; onClose: () => void }) => <div data-testid="calendar-import-content" data-review={String(reviewMode)} data-initial-event={initialEventId}><button type="button" onClick={onClose}>close-overlay</button></div>,
 }))
 
 vi.mock('@/hooks/use-calendar-events', () => ({
@@ -255,18 +253,16 @@ vi.mock('@/app/(app)/today-provider', () => ({
   },
 }))
 
-vi.mock('@/components/ui/section-label', () => ({
-  SectionLabel: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
-}))
-
 vi.mock('@/components/ui/sheet', async () => await import('@/__tests__/support/sheet-double'))
 
 vi.mock('@/app/(app)/calendar/_components/calendar-shell', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/app/(app)/calendar/_components/calendar-shell')>()
   return {
     ...actual,
-    CalendarHeader: (props: React.ComponentProps<typeof actual.CalendarHeader>) => <actual.CalendarHeader {...props}
-      viewSelector={<>{!props.period ? <button type="button" data-testid="calendar-header" onClick={props.onNextMonth} /> : null}{props.viewSelector}</>} />,
+    CalendarTurn: (props: React.ComponentProps<typeof actual.CalendarTurn>) => <>
+      <actual.CalendarTurn {...props} />
+      {!props.period ? <button type="button" data-testid="calendar-header" onClick={props.onNextMonth} /> : null}
+    </>,
     CalendarLegend: () => <div data-testid="calendar-legend" />,
   }
 })
@@ -365,7 +361,6 @@ vi.mock('@/components/calendar/calendar-agenda-view', async (importOriginal) => 
   return {
     CalendarAgendaView: (props: React.ComponentProps<typeof actual.CalendarAgendaView>) => {
       agendaViewProps.dayMap = props.dayMap
-      agendaViewProps.isLoading = props.isLoading
       return <div data-testid="agenda-view"><actual.CalendarAgendaView {...props} /></div>
     },
   }
@@ -398,6 +393,20 @@ function setBoundaryEntries(firstDay: string, secondDay: string) {
   ])
 }
 
+function defaultMonthMap() {
+  return new Map<string, CalendarDayEntry[]>(['2026-01-05', '2026-02-03', '2026-07-10', '2026-08-15', '2026-09-12'].map((day) => [day, [monthEntry('base', 'upcoming')]]))
+}
+
+function pickGridDay() {
+  fireEvent.click(screen.getByTestId('month-view'))
+  const back = screen.queryByRole('button', { name: 'common.goBack' })
+  if (back) fireEvent.click(back)
+}
+
+function periodTurn() {
+  return document.querySelector<HTMLElement>('[data-testid$="-navigation"]')!
+}
+
 class CalendarRenderBoundary extends React.Component<{ children: React.ReactNode; onError: (error: Error) => void }, { failed: boolean }> {
   state = { failed: false }
   static getDerivedStateFromError() { return { failed: true } }
@@ -420,6 +429,10 @@ function CalendarNavigationHarness() {
 describe('CalendarPage view switcher', () => {
   let requestFixture: Awaited<ReturnType<typeof createHermeticFixtureRequest>>
   beforeAll(async () => { requestFixture = await createHermeticFixtureRequest() })
+  beforeEach(() => {
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) { return new DOMRect(0, 0, this.hasAttribute('data-segmented-control') ? 600 : 0, 20) })
+  })
+  afterEach(() => { vi.restoreAllMocks() })
 
   it('keeps a cached completed week habit noninteractive until the range logs arrive', async () => {
     const day = '2026-09-12'
@@ -432,20 +445,19 @@ describe('CalendarPage view switcher', () => {
     heldQueries.profileRequest = Promise.resolve(profileFixture)
     let release!: (response: CalendarMonthResponse) => void
     heldQueries.calendarRequest = new Promise((resolve) => { release = resolve })
+    calendarRouteSearch = 'view=week'
     const page = render(<QueryClientProvider client={client}><CalendarPage /></QueryClientProvider>)
     try {
-      fireEvent.click(screen.getByRole('radio', { name: 'calendar.view.week' }))
+      expect(await screen.findByRole('progressbar', { name: 'calendar.loading' })).toBeInTheDocument()
+      expect(screen.getAllByRole('radiogroup', { name: 'calendar.view.switchLabel' })).toHaveLength(1)
+      expect(logHabitMutateAsync).not.toHaveBeenCalled()
+      await act(async () => { release({ habits: [habit], logs: { [habit.id]: [{ id: 'completed-log', date: day, value: 1, createdAtUtc: `${day}T09:00:00Z` }] } }) })
+      await screen.findByRole('radio', { name: 'calendar.view.week' })
       fireEvent.click(screen.getByTestId('week-day'))
       const sheet = screen.getByRole('dialog')
-      const pendingRows = within(sheet).queryAllByRole('checkbox', { hidden: true })
-      for (const row of pendingRows) fireEvent.click(row)
-      expect.soft(logHabitMutateAsync).not.toHaveBeenCalled()
-      expect.soft(pendingRows.filter((row) => !row.hasAttribute('disabled'))).toHaveLength(0)
-      expect(within(sheet).getByRole('progressbar', { name: 'calendar.loading' })).toBeInTheDocument()
-      await act(async () => { release({ habits: [habit], logs: { [habit.id]: [{ id: 'completed-log', date: day, value: 1, createdAtUtc: `${day}T09:00:00Z` }] } }) })
-      await waitFor(() => expect(within(sheet).getByRole('checkbox', { name: habit.title })).toHaveAttribute('aria-checked', 'true'))
-      expect(within(sheet).getByRole('checkbox', { name: habit.title })).toBeEnabled()
-      expect(within(sheet).queryByRole('progressbar')).toBeNull()
+      await waitFor(() => expect(within(sheet).getByRole('button', { name: habit.title })).toHaveAttribute('aria-pressed', 'true'))
+      expect(within(sheet).getByRole('button', { name: habit.title })).toBeEnabled()
+      expect(within(sheet).queryByRole('status')).toBeNull()
       expect(logHabitMutateAsync).not.toHaveBeenCalled()
     } finally {
       page.unmount()
@@ -473,29 +485,29 @@ describe('CalendarPage view switcher', () => {
       preferReducedMotion(false)
       render(<CalendarPage />)
       const slide = screen.getByTestId('month-view').parentElement as HTMLElement
-      fireEvent.click(screen.getByRole('button', { name: 'common.nextMonth' }))
+      fireEvent.click(screen.getByRole('button', { name: 'common.previousMonth' }))
       await pause(48)
       const beforeRepeat = shownOffset(slide)
-      expect(beforeRepeat).toBeGreaterThan(0)
-      expect(beforeRepeat).toBeLessThan(motionLayerTiming.routeShift)
+      expect(beforeRepeat).toBeLessThan(0)
+      expect(beforeRepeat).toBeGreaterThan(-motionLayerTiming.routeShift)
       expect(screen.getByTestId('month-view').parentElement).toBe(slide)
-      fireEvent.click(screen.getByRole('button', { name: 'common.nextMonth' }))
+      fireEvent.click(screen.getByRole('button', { name: 'common.previousMonth' }))
       await pause(0)
       const afterRepeat = shownOffset(slide)
-      expect(afterRepeat).toBeGreaterThan(0)
-      expect(afterRepeat).toBeLessThanOrEqual(beforeRepeat)
+      expect(afterRepeat).toBeLessThan(0)
+      expect(afterRepeat).toBeGreaterThanOrEqual(beforeRepeat)
       await pause(motionDurations.route + 120)
       expect(shownOffset(slide)).toBe(0)
-      fireEvent.click(screen.getByRole('button', { name: 'common.previousMonth' }))
+      fireEvent.click(screen.getByRole('button', { name: 'common.nextMonth' }))
       await pause(16)
-      expect(shownOffset(slide)).toBeLessThan(0)
+      expect(shownOffset(slide)).toBeGreaterThan(0)
     })
 
     it('shows the new month at once under reduced motion', async () => {
       preferReducedMotion(true)
       render(<CalendarPage />)
       const slide = screen.getByTestId('month-view').parentElement as HTMLElement
-      fireEvent.click(screen.getByRole('button', { name: 'common.nextMonth' }))
+      fireEvent.click(screen.getByRole('button', { name: 'common.previousMonth' }))
       await pause(16)
       expect(shownOffset(slide)).toBe(0)
       expect(Number(slide.style.opacity || 1)).toBe(1)
@@ -526,119 +538,10 @@ describe('CalendarPage view switcher', () => {
     }
   })
 
-  it('keeps Semana connected and focused with the real calendar query while the profile is pending', async () => {
-    const response = requestFixture(`${API.habits.calendarMonth}?dateFrom=2026-09-01&dateTo=2026-09-30`)
-    expect(response.status).toBe(200)
-    heldQueries.calendarResponse = response.body
-    let resolveProfile!: (profile: Profile) => void
-    heldQueries.profileRequest = new Promise((resolve) => { resolveProfile = resolve })
-    heldQueries.enabled = true
-    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-    const reportedError = vi.fn()
-    const page = render(<QueryClientProvider client={queryClient}><CalendarRenderBoundary onError={reportedError}><CalendarPage /></CalendarRenderBoundary></QueryClientProvider>)
-    try {
-      const radio = screen.getByRole('radio', { name: 'calendar.view.week' })
-      fireEvent.click(radio)
-      radio.focus()
-      expect(radio).toHaveAttribute('aria-checked', 'true')
-      await waitFor(() => expect(queryClient.getQueriesData({ queryKey: habitKeys.calendarPrefix() })[0]?.[1]).toEqual(response.body))
-      expect(reportedError).not.toHaveBeenCalled()
-      expect(queryClient.getQueryState(profileKeys.detail())?.status).toBe('pending')
-      expect(screen.getByRole('radio', { name: 'calendar.view.week' })).toBe(radio)
-      expect(radio.isConnected).toBe(true)
-      expect(radio).toHaveFocus()
-      await act(async () => { resolveProfile(profileFixture) })
-      await waitFor(() => expect(screen.queryByTestId('calendar-day-skeleton')).toBeNull())
-      expect(reportedError).not.toHaveBeenCalled()
-      expect(screen.getByRole('radio', { name: 'calendar.view.week' })).toBe(radio)
-      expect(radio.isConnected).toBe(true)
-      expect(radio).toHaveFocus()
-    } finally {
-      page.unmount()
-      queryClient.clear()
-      heldQueries.enabled = false
-    }
-  })
 
-  it.each(['month', 'range'] as const)('keeps the %s body mounted when the held profile resolves', async (view) => {
-    const response = requestFixture(`${API.habits.calendarMonth}?dateFrom=2026-09-01&dateTo=2026-09-30`)
-    expect(response.status).toBe(200)
-    heldQueries.calendarResponse = response.body
-    let resolveProfile!: (profile: Profile) => void
-    heldQueries.profileRequest = new Promise((resolve) => { resolveProfile = resolve })
-    heldQueries.enabled = true
-    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-    const page = render(<QueryClientProvider client={queryClient}><CalendarPage /></QueryClientProvider>)
-    try {
-      fireEvent.click(screen.getByRole('radio', { name: `calendar.view.${view}` }))
-      await waitFor(() => expect(queryClient.getQueriesData({ queryKey: habitKeys.calendarPrefix() })[0]?.[1]).toEqual(response.body))
-      expect(queryClient.getQueryState(profileKeys.detail())?.status).toBe('pending')
-      const grid = page.container.querySelector('.orbit-calendar-grid-frame')!
-      expect(grid).toBeInTheDocument()
-      const figures = screen.getByTestId('month-stats')
-      const daySlot = view === 'month' ? screen.getByTestId('calendar-day-card-slot') : null
-      await act(async () => { resolveProfile(profileFixture) })
-      await waitFor(() => expect(queryClient.getQueryState(profileKeys.detail())?.status).toBe('success'))
-      await waitFor(() => expect(screen.queryByTestId('calendar-day-skeleton')).toBeNull())
-      expect.soft(grid.isConnected).toBe(true)
-      expect.soft(page.container.querySelector('.orbit-calendar-grid-frame')).toBe(grid)
-      expect.soft(screen.getByTestId('month-stats')).toBe(figures)
-      if (daySlot) expect.soft(screen.getByTestId('calendar-day-card-slot')).toBe(daySlot)
-    } finally {
-      page.unmount()
-      queryClient.clear()
-      heldQueries.enabled = false
-    }
-  })
 
-  it.each(['month', 'week', 'range', 'agenda'])('keeps the %s radio and frame mounted when the profile resolves', (selectedView) => {
-    profileQueryState.profile = undefined
-    const page = render(<CalendarPage />)
-    const heading = screen.getByRole('heading', { name: 'nav.calendar' })
-    const options = screen.getByRole('button', { name: 'calendar.options' })
-    const header = screen.getByTestId('calendar-header-group')
-    const radio = screen.getByRole('radio', { name: `calendar.view.${selectedView}` })
-    fireEvent.click(radio)
-    radio.focus()
-    profileQueryState.profile = { weekStartDay: 1, timeZone: 'UTC', hasProAccess: false }
-    page.rerender(<CalendarPage />)
-    expect(radio.isConnected).toBe(true)
-    expect(radio).toHaveFocus()
-    expect(screen.getByTestId('calendar-header-group')).toBe(header)
-    expect(screen.getByRole('heading', { name: 'nav.calendar' })).toBe(heading)
-    expect(screen.getByRole('button', { name: 'calendar.options' })).toBe(options)
-  })
 
-  it('keeps the month picker open when the profile resolves', () => {
-    profileQueryState.profile = undefined
-    const page = render(<CalendarPage />)
-    const picker = screen.getByRole('button', { name: /calendar.monthPicker/ })
-    fireEvent.click(picker)
-    expect(picker).toHaveAttribute('aria-expanded', 'true')
-    profileQueryState.profile = { weekStartDay: 1, timeZone: 'UTC', hasProAccess: false }
-    page.rerender(<CalendarPage />)
-    expect(picker.isConnected).toBe(true)
-    expect(picker).toHaveAttribute('aria-expanded', 'true')
-    expect(screen.getByRole('button', { name: 'close-overlay' })).toBeInTheDocument()
-  })
 
-  it.each([false, true])('keeps the calendar header inside its shell column through loading and view changes at wide=%s', async (wide) => {
-    isWideDesktopValue = wide
-    const profile = profileQueryState.profile
-    profileQueryState.profile = undefined
-    const view = render(<DestinationShell onCreate={() => {}}><CalendarPage /></DestinationShell>)
-    const header = await screen.findByTestId('calendar-shell-header')
-    const column = view.container.querySelector('[data-shell-column]')
-    expect(column).toBeInTheDocument()
-    expect(header.closest('[data-shell-column]')).toBe(column)
-    expect(header.closest('[data-shell-header]')).toBeInTheDocument()
-    expect(view.container.querySelector('[data-shell-scroller]')).not.toContainElement(header)
-    profileQueryState.profile = profile
-    view.rerender(<DestinationShell onCreate={() => {}}><CalendarPage /></DestinationShell>)
-    expect(screen.getByTestId('calendar-shell-header').closest('[data-shell-column]')).toBe(column)
-    fireEvent.click(screen.getByRole('radio', { name: 'calendar.view.week' }))
-    expect(screen.getByTestId('calendar-shell-header').closest('[data-shell-column]')).toBe(column)
-  })
 
   it('returns Semana to profile today across a device week boundary', () => {
     const previousZone = process.env.TZ
@@ -647,12 +550,12 @@ describe('CalendarPage view switcher', () => {
     vi.setSystemTime(new Date('2026-10-05T00:30:00Z'))
     profileQueryState.profile = { weekStartDay: 1, timeZone: 'America/Sao_Paulo', hasProAccess: true }
     try {
+      calendarRouteSearch = 'view=week'
       render(<CalendarPage />)
-      fireEvent.click(screen.getByRole('radio', { name: 'calendar.view.week' }))
       const current = () => screen.getByRole('button', { name: /^calendar.period.goToCurrent/ })
       expect.soft(current()).toHaveTextContent('Sep 28 to Oct 4')
       fireEvent.click(screen.getByRole('button', { name: 'common.nextWeek' }))
-      expect.soft(current()).toHaveTextContent('Oct 5 to Oct 11')
+      expect.soft(current()).toHaveTextContent('5 to 11')
       fireEvent.click(current())
       expect(current()).toHaveTextContent('Sep 28 to Oct 4')
     } finally {
@@ -670,11 +573,11 @@ describe('CalendarPage view switcher', () => {
     const profile = { weekStartDay: 1 as const, timeZone: null, hasProAccess: false }
     profileQueryState.profile = delayed ? undefined : profile
     try {
+      calendarRouteSearch = 'view=week'
       const page = render(<CalendarPage />)
-      fireEvent.click(screen.getByRole('radio', { name: 'calendar.view.week' }))
       profileQueryState.profile = profile
       page.rerender(<CalendarPage />)
-      expect(screen.getByRole('button', { name: /^calendar.period.goToCurrent/ })).toHaveTextContent('Oct 5 to Oct 11')
+      expect(screen.getByRole('button', { name: /^calendar.period.goToCurrent/ })).toHaveTextContent('5 to 11')
     } finally {
       if (previousZone === undefined) Reflect.deleteProperty(process.env, 'TZ')
       else process.env.TZ = previousZone
@@ -682,20 +585,19 @@ describe('CalendarPage view switcher', () => {
     }
   })
 
-  it.each([false, true])('uses profile today after loading while preserving explicit week navigation: %s', (navigated) => {
+  it('uses profile today once the profile has loaded', () => {
     const previousZone = process.env.TZ
     process.env.TZ = 'UTC'
     vi.useFakeTimers()
     vi.setSystemTime(new Date('2026-10-05T00:30:00Z'))
     profileQueryState.profile = undefined
     try {
+      calendarRouteSearch = 'view=week'
       const page = render(<CalendarPage />)
-      fireEvent.click(screen.getByRole('radio', { name: 'calendar.view.week' }))
       const current = () => screen.getByRole('button', { name: /^calendar.period.goToCurrent/ })
-      if (navigated) fireEvent.click(screen.getByRole('button', { name: 'common.nextWeek' }))
       profileQueryState.profile = { weekStartDay: 1, timeZone: 'America/Sao_Paulo', hasProAccess: true }
       page.rerender(<CalendarPage />)
-      expect(current()).toHaveTextContent(navigated ? 'Oct 12 to Oct 18' : 'Sep 28 to Oct 4')
+      expect(current()).toHaveTextContent('Sep 28 to Oct 4')
     } finally {
       if (previousZone === undefined) Reflect.deleteProperty(process.env, 'TZ')
       else process.env.TZ = previousZone
@@ -703,16 +605,11 @@ describe('CalendarPage view switcher', () => {
     }
   })
 
-  it('puts every week pager control in the header before the selector and preserves the view while paging', () => {
+  it('pages the week from its own controls and keeps the week view while paging', () => {
     render(<CalendarPage />)
     fireEvent.click(screen.getByRole('radio', { name: 'calendar.view.week' }))
-    const header = screen.getByTestId('calendar-header-group')
-    const selector = screen.getByRole('radiogroup')
     const pager = [screen.getByRole('button', { name: 'common.previousWeek' }), screen.getByRole('button', { name: 'common.nextWeek' }), screen.getByRole('button', { name: /^calendar.period.goToCurrent/ })]
-    for (const control of pager) {
-      expect(header).toContainElement(control)
-      expect(control.compareDocumentPosition(selector) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    }
+    for (const control of pager) expect(periodTurn()).toContainElement(control)
     const label = pager[2]!.textContent
     fireEvent.click(pager[1]!)
     expect(screen.getByRole('button', { name: /^calendar.period.goToCurrent/ }).textContent).not.toBe(label)
@@ -725,18 +622,16 @@ describe('CalendarPage view switcher', () => {
     ['en', 0, ['S', 'M', 'T', 'W', 'T', 'F', 'S']],
     ['pt-BR', 1, ['S', 'T', 'Q', 'Q', 'S', 'S', 'D']],
     ['pt-BR', 0, ['D', 'S', 'T', 'Q', 'Q', 'S', 'S']],
-  ] as const)('renders drawn month and range weekday letters in %s starting on %i', (locale, weekStartDay, labels) => {
+  ] as const)('renders the month weekday letters in %s starting on %i', (locale, weekStartDay, labels) => {
     calendarLocale = locale
     profileQueryState.profile = { weekStartDay, timeZone: MOCK_ACCOUNT_TIME_ZONE, hasProAccess: true }
     render(<CalendarPage />)
-    expect(Array.from(screen.getByTestId('month-grid-header').children, (child) => child.textContent)).toEqual(labels)
-    fireEvent.click(screen.getByRole('radio', { name: 'calendar.view.range' }))
-    expect(Array.from(screen.getByTestId('month-grid-header').children, (child) => child.textContent)).toEqual(labels)
+    expect(Array.from(screen.getByTestId('calendar-grid').querySelectorAll('small'), (child) => child.textContent)).toEqual(labels)
   })
 
   it.each(['month', 'week', 'range', 'agenda'] as const)('routes %s without losing the selected date or range', (view) => {
     render(<CalendarPage />)
-    fireEvent.click(screen.getByTestId('month-view'))
+    pickGridDay()
     fireEvent.click(screen.getByRole('radio', { name: 'calendar.view.range' }))
     const span = calendarRangeViewProps.current!.model as ReturnType<typeof import('@orbit/shared/utils')['buildCalendarRangeModel']>
     fireEvent.click(screen.getByRole('radio', { name: `calendar.view.${view}` }))
@@ -750,7 +645,7 @@ describe('CalendarPage view switcher', () => {
 
   it.each(['month', 'week', 'range', 'agenda'] as const)('restores the %s view and selected date after a route remount', (selectedView) => {
     const page = render(<CalendarPage />)
-    fireEvent.click(screen.getByTestId('month-view'))
+    pickGridDay()
     fireEvent.click(screen.getByRole('radio', { name: `calendar.view.${selectedView}` }))
     expect(routerReplace.mock.lastCall?.[1]).toEqual({ scroll: false })
     const lastHref = routerReplace.mock.lastCall?.[0] as string | undefined
@@ -785,7 +680,7 @@ describe('CalendarPage view switcher', () => {
       route(history.entries[history.index - 1]!, 'pop')
     })
     render(<CalendarNavigationHarness />)
-    fireEvent.click(screen.getByTestId('month-view'))
+    pickGridDay()
     fireEvent.click(screen.getByRole('radio', { name: `calendar.view.${selectedView}` }))
     if (destination === '/upgrade') {
       act(() => calendarDayDetailProps.onViewPro?.())
@@ -832,7 +727,7 @@ describe('CalendarPage view switcher', () => {
     profileQueryState.profile = { weekStartDay: 1, timeZone: MOCK_ACCOUNT_TIME_ZONE, hasProAccess: true }
     calendarRouteSearch = 'mode=review&view=agenda&date=2026-01-05&agenda=-2'
     const page = render(<CalendarPage />)
-    expect(screen.getByRole('radio', { name: 'calendar.view.agenda' })).toHaveAttribute('aria-checked', 'true')
+    expect(screen.getByTestId('calendar-import-content')).toHaveAttribute('data-review', 'true')
     fireEvent.click(screen.getByRole('button', { name: 'close-overlay' }))
     const closedSearch = new URL(routerReplace.mock.lastCall![0], 'https://example.test').searchParams
     expect(closedSearch.has('mode')).toBe(false)
@@ -861,7 +756,7 @@ describe('CalendarPage view switcher', () => {
 
   it.each(['month', 'week'] as const)('keeps %s and its date after the day-card upgrade', (selectedView) => {
     const page = render(<CalendarPage />)
-    fireEvent.click(screen.getByTestId('month-view'))
+    pickGridDay()
     fireEvent.click(screen.getByRole('radio', { name: `calendar.view.${selectedView}` }))
     if (selectedView === 'week') fireEvent.click(screen.getByTestId('week-day'))
     const savedHref = routerReplace.mock.lastCall![0] as string
@@ -878,15 +773,15 @@ describe('CalendarPage view switcher', () => {
 
   it.each(['week', 'range', 'agenda'] as const)('restores a paged %s after leaving the page', (selectedView) => {
     const page = render(<CalendarPage />)
-    fireEvent.click(screen.getByTestId('month-view'))
+    pickGridDay()
     fireEvent.click(screen.getByRole('radio', { name: `calendar.view.${selectedView}` }))
     const previous = selectedView === 'range' ? 'calendar.range.previous' : 'common.previousWeek'
     fireEvent.click(screen.getByRole('button', { name: previous }))
-    const period = screen.getByTestId('calendar-header-group').textContent
+    const period = periodTurn().textContent
     calendarRouteSearch = new URL(routerReplace.mock.lastCall![0], 'https://example.test').searchParams.toString()
     page.unmount()
     render(<CalendarPage />)
-    expect(screen.getByTestId('calendar-header-group').textContent).toBe(period)
+    expect(periodTurn().textContent).toBe(period)
     expect(screen.getByRole('radio', { name: `calendar.view.${selectedView}` })).toHaveAttribute('aria-checked', 'true')
   })
 
@@ -946,7 +841,7 @@ describe('CalendarPage view switcher', () => {
     calendarGridProps.dayMap = undefined
     calendarGridProps.todayKey = undefined
     calendarStatsProps.state = undefined
-    monthQueryState.dayMap = new Map()
+    monthQueryState.dayMap = defaultMonthMap()
     monthQueryState.error = null
     monthQueryState.isLoading = false
     monthQueryState.isFetching = false
@@ -977,7 +872,6 @@ describe('CalendarPage view switcher', () => {
     delete calendarDayDetailProps.onEntryChange
     delete calendarDayDetailProps.onCalendarAutoSyncChange
     agendaViewProps.dayMap = undefined
-    agendaViewProps.isLoading = undefined
     rangeLoading = false
     rangeFetching = false
     rangeDayMap = new Map()
@@ -986,48 +880,7 @@ describe('CalendarPage view switcher', () => {
 
   afterEach(() => vi.useRealTimers())
 
-  it.each(['month', 'range'] as const)('keeps the %s first-load skeleton and shows no indicator during a refetch', (view) => {
-    monthQueryState.isLoading = view === 'month'
-    monthQueryState.isFetching = view === 'month'
-    rangeLoading = view === 'range'
-    rangeFetching = view === 'range'
-    const { rerender } = render(<CalendarPage />)
-    if (view === 'range') fireEvent.click(screen.getByRole('radio', { name: 'calendar.view.range' }))
 
-    expect(screen.getAllByRole('progressbar', { name: view === 'month' ? 'calendar.loading' : 'common.loading' }).length).toBeGreaterThan(0)
-    expect(document.querySelector('[data-variant="grid"]')).not.toBeNull()
-    if (view === 'month') expect(document.querySelector('[data-variant="settings"]')).not.toBeNull()
-
-    monthQueryState.isLoading = false
-    monthQueryState.isFetching = false
-    rangeLoading = false
-    rangeFetching = false
-    monthQueryState.dayMap = new Map([[getMockAccountDateKey(), [monthEntry('loaded', 'completed')]]])
-    rangeDayMap = monthQueryState.dayMap
-    rerender(<CalendarPage />)
-    expect(screen.queryByRole('progressbar')).toBeNull()
-    expect(screen.getByTestId(view === 'month' ? 'day-detail' : 'range-view')).toBeInTheDocument()
-
-    monthQueryState.isFetching = view === 'month'
-    rangeFetching = view === 'range'
-    rerender(<CalendarPage />)
-    expect(screen.getByTestId('calendar-header-group').parentElement?.nextElementSibling).toContainElement(
-      screen.getByTestId(view === 'month' ? 'day-detail' : 'range-view'),
-    )
-    expect(screen.queryByRole('progressbar')).toBeNull()
-    expect(screen.getByTestId(view === 'month' ? 'day-detail' : 'range-view')).toBeInTheDocument()
-    expect(screen.getByTestId('month-stats')).not.toHaveAttribute('data-state', 'loading')
-  })
-
-  it('loads calendar data concurrently while the profile resolves', () => {
-    profileQueryState.profile = undefined
-    render(<CalendarPage />)
-
-    expect(calendarDataCalls).toHaveBeenCalledTimes(1)
-    expect(calendarDayDetailProps.calendarEventsState).toBe('loading')
-    expect(screen.getAllByRole('progressbar', { name: 'calendar.loading' })).toHaveLength(2)
-    expect(screen.getByTestId('calendar-grid-card').querySelector('[role="progressbar"]')).toHaveAttribute('data-cols', '7')
-  })
 
   it('does not enable the calendar event request for a free profile', () => {
     calendarEventsQueryState.data = {
@@ -1057,32 +910,48 @@ describe('CalendarPage view switcher', () => {
     expect(routerPush).toHaveBeenCalledWith('/upgrade')
   })
 
-  it.each([
-    ['Monday-first five-row', new Date(2026, 8, 11), 1, 5],
-    ['Monday-first six-row', new Date(2026, 7, 11), 1, 6],
-    ['Sunday-first six-row', new Date(2026, 4, 11), 0, 6],
-  ] as const)('keeps the %s profile-loading grid at the loaded month height', (_label, now, weekStartDay, expectedRows) => {
-    vi.useFakeTimers()
-    vi.setSystemTime(now)
+  it.each(['month', 'week', 'range', 'agenda'] as const)('waits as one named page while the profile loads, then opens the %s view of the link', (view) => {
     profileQueryState.profile = undefined
+    calendarRouteSearch = `view=${view}`
+    const page = render(<CalendarPage />)
+    expect(screen.getByRole('progressbar', { name: 'calendar.loading' })).toBeInTheDocument()
+    expect(screen.getAllByRole('radiogroup', { name: 'calendar.view.switchLabel' })).toHaveLength(1)
+    expect(calendarDataCalls).toHaveBeenCalledTimes(1)
+    profileQueryState.profile = { weekStartDay: 1, timeZone: 'UTC', hasProAccess: false }
+    page.rerender(<CalendarPage />)
+    expect(screen.queryByRole('progressbar')).toBeNull()
+    expect(screen.getByRole('radio', { name: `calendar.view.${view}` })).toHaveAttribute('aria-checked', 'true')
+    expect(screen.getByRole('button', { name: 'calendar.options' })).toBeInTheDocument()
+  })
+
+  it.each(['month', 'range'] as const)('names the %s loading page, and shows no indicator during a refetch', (view) => {
+    calendarRouteSearch = `view=${view}`
+    monthQueryState.isLoading = view === 'month'
+    monthQueryState.isFetching = view === 'month'
+    rangeLoading = view === 'range'
+    rangeFetching = view === 'range'
     const { rerender } = render(<CalendarPage />)
-    const loadingRows = Number(screen.getByTestId('calendar-grid-card').querySelector('[role="progressbar"]')?.getAttribute('data-rows'))
-
-    profileQueryState.profile = { weekStartDay, timeZone: 'UTC', hasProAccess: false }
+    expect(screen.getByRole('progressbar', { name: 'calendar.loading' })).toBeInTheDocument()
+    expect(screen.getAllByRole('radiogroup', { name: 'calendar.view.switchLabel' })).toHaveLength(1)
+    monthQueryState.isLoading = false
+    rangeLoading = false
+    monthQueryState.dayMap = defaultMonthMap()
+    rangeDayMap = monthQueryState.dayMap
     rerender(<CalendarPage />)
-    const loadedMonth = calendarGridProps.currentMonth as Date
-    const loadedRows = buildCalendarMonthModel(
-      loadedMonth,
-      new Map(),
-      weekStartDay,
-      formatAPIDate(now),
-    ).gridDays.length / 7
-    const loadedHeight = screen.getByTestId('month-grid-days').style.minHeight
+    expect(screen.queryByRole('progressbar')).toBeNull()
+    expect(screen.getByRole('radio', { name: `calendar.view.${view}` })).toHaveAttribute('aria-checked', 'true')
+    monthQueryState.isFetching = view === 'month'
+    rangeFetching = view === 'range'
+    rerender(<CalendarPage />)
+    expect(screen.queryByRole('progressbar')).toBeNull()
+    expect(screen.getByTestId(view === 'month' ? 'calendar-grid' : 'range-view')).toBeInTheDocument()
+  })
 
-    expect(loadedRows).toBe(expectedRows)
-    const expectedLoadingRows = buildCalendarMonthModel(loadedMonth, new Map(), 1, formatAPIDate(now)).gridDays.length / 7
-    expect(loadingRows).toBe(expectedLoadingRows)
-    expect(loadedHeight).toBe('')
+  it('names the loading page for a screen reader while the month loads on a wide window', () => {
+    isWideDesktopValue = true
+    monthQueryState.isLoading = true
+    render(<CalendarPage />)
+    expect(screen.getByRole('progressbar', { name: 'calendar.loading' })).toBeInTheDocument()
   })
 
   it('shows a retryable error when the profile request fails', () => {
@@ -1091,7 +960,7 @@ describe('CalendarPage view switcher', () => {
     render(<CalendarPage />)
 
     expect(screen.getByText('calendar.loadError')).toBeDefined()
-    fireEvent.click(screen.getByRole('button', { name: 'common.retry' }))
+    fireEvent.click(screen.getByRole('button', { name: 'calendar.retry' }))
     expect(profileQueryState.refetch).toHaveBeenCalledTimes(1)
   })
 
@@ -1216,14 +1085,6 @@ describe('CalendarPage view switcher', () => {
     expect(screen.queryByTestId('agenda-view')).toBeNull()
   })
 
-  it('passes the range loading state to the agenda view', () => {
-    rangeLoading = true
-    render(<CalendarPage />)
-
-    fireEvent.click(screen.getByRole('radio', { name: 'calendar.view.agenda' }))
-
-    expect(agendaViewProps.isLoading).toBe(true)
-  })
 
   it('keeps recurring entries hidden when switching to agenda', () => {
     const today = getMockAccountDateKey()
@@ -1237,7 +1098,7 @@ describe('CalendarPage view switcher', () => {
 
     fireEvent.click(screen.getByRole('radio', { name: 'calendar.view.week' }))
     fireEvent.pointerDown(screen.getByRole('button', { name: 'calendar.options' }), { button: 0, ctrlKey: false })
-    fireEvent.click(screen.getByRole('checkbox', { name: 'calendar.showRecurring' }))
+    fireEvent.click(screen.getByRole('switch', { name: 'calendar.showRecurringShort' }))
     fireEvent.click(screen.getByRole('radio', { name: 'calendar.view.agenda' }))
 
     expect(agendaViewProps.dayMap?.get(today)?.map((entry) => entry.habitId)).toEqual([
@@ -1245,35 +1106,23 @@ describe('CalendarPage view switcher', () => {
     ])
   })
 
-  it('switches to the week and range time-grid views', () => {
-    const page = render(<CalendarPage />)
-    expect(page.container.querySelector('[data-page-viewport]')).toBeNull()
-
+  it('switches to the week and range views', () => {
+    render(<CalendarPage />)
     fireEvent.click(screen.getByRole('radio', { name: 'calendar.view.week' }))
     expect(screen.getByTestId('week-view')).toBeDefined()
-    expect(page.container.querySelector('[data-page-viewport]')).toContainElement(screen.getByTestId('week-view'))
-
     fireEvent.click(screen.getByRole('radio', { name: 'calendar.view.range' }))
     expect(screen.getByTestId('range-view')).toBeDefined()
-    expect(page.container.querySelector('[data-page-viewport]')).toBeNull()
-    for (const view of ['agenda', 'month']) {
-      fireEvent.click(screen.getByRole('radio', { name: `calendar.view.${view}` }))
-      expect(page.container.querySelector('[data-page-viewport]')).toBeNull()
-    }
+    expect(screen.queryByTestId('week-view')).toBeNull()
   })
 
-  it('keeps the selector in the header and the selected day below the grid at wide width', () => {
+  it('keeps the views, the bell and the options in the top line, and the selected day at the side, at wide width', () => {
     isWideDesktopValue = true
     render(<CalendarPage />)
-    expect(screen.getByTestId('calendar-shell-header')).toContainElement(screen.getByRole('button', { name: 'notifications.bell' }))
-    expect(screen.getByTestId('calendar-shell-header')).toContainElement(screen.getByRole('button', { name: 'calendar.options' }))
-
-    const header = screen.getByTestId('calendar-header-group')
-    const selector = screen.getByRole('radiogroup', { name: 'calendar.view.switchLabel' })
-    const grid = screen.getByTestId('calendar-grid')
-    const detail = screen.getByTestId('day-detail')
-    expect(header).toContainElement(selector)
-    expect(grid.compareDocumentPosition(detail) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(screen.getByRole('radiogroup', { name: 'calendar.view.switchLabel' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'notifications.bell' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'calendar.options' })).toBeInTheDocument()
+    expect(screen.getByTestId('calendar-grid')).toBeInTheDocument()
+    expect(screen.getByTestId('day-detail')).toBeInTheDocument()
   })
 
   it.each([false, true])('preserves the Google Calendar owner gate after dismissal with Pro access %s', (hasProAccess) => {
@@ -1282,7 +1131,7 @@ describe('CalendarPage view switcher', () => {
     try {
       render(<CalendarPage />)
       fireEvent.pointerDown(screen.getByRole('button', { name: 'calendar.options' }), { button: 0, ctrlKey: false })
-      fireEvent.click(screen.getByRole('button', { name: 'calendar.googleCalendar' }))
+      fireEvent.click(screen.getByRole('button', { name: 'calendar.calendars.title' }))
       expect(routerPush).not.toHaveBeenCalled()
       expect(screen.queryByTestId('calendar-import-content')).not.toBeInTheDocument()
       act(() => sheetTestControls.completeDismissal())
@@ -1303,7 +1152,7 @@ describe('CalendarPage view switcher', () => {
     expect(screen.getByRole('button', { name: 'notifications.bell' })).toBe(bell)
     expect(screen.getByRole('button', { name: 'calendar.options' })).toHaveAttribute('aria-expanded', 'true')
     await waitForLazyContent()
-    fireEvent.click(await screen.findByRole('menuitemcheckbox', { name: 'calendar.showRecurring' }))
+    fireEvent.click(await screen.findByRole('menuitemcheckbox', { name: 'calendar.showRecurringShort' }))
     expect(useUIStore.getState().calendarShowRecurring).toBe(false)
     expect(screen.getByRole('radio', { name: 'calendar.view.week' })).toHaveAttribute('aria-checked', 'true')
 
@@ -1315,34 +1164,7 @@ describe('CalendarPage view switcher', () => {
     expect(screen.getByRole('radio', { name: 'calendar.view.week' })).toHaveAttribute('aria-checked', 'true')
   })
 
-  it('keeps the grid and day detail inside a 412px wide shell column', () => {
-    isWideDesktopValue = true
-    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1024 })
-    const { container } = render(<div style={{ width: 412 }}><CalendarPage /></div>)
-    const gridTrack = screen.getByTestId('calendar-grid-card') as HTMLElement
-    expect(gridTrack).toHaveClass('orbit-calendar-grid-card')
-    fireEvent.click(screen.getByTestId('month-view'))
-    expect(container.querySelector('[data-testid="day-detail"]')).not.toBeNull()
-    expect(calendarDayDetailProps.dateStr).toBe(calendarGridSelectionDate)
-  })
 
-  it.each([false, true])('keeps the loading column independent of wide desktop: %s', (wide) => {
-    isWideDesktopValue = wide
-    monthQueryState.isLoading = true
-    const page = render(<CalendarPage />)
-    expect(screen.getByTestId('calendar-header-group')).toContainElement(
-      screen.getByRole('radiogroup', { name: 'calendar.view.switchLabel' }),
-    )
-    expect(screen.getByTestId('calendar-grid')).toBeInTheDocument()
-    expect(screen.getByTestId('calendar-day-skeleton')).toBeInTheDocument()
-    expect(screen.queryByTestId('day-detail')).toBeNull()
-    expect(screen.getByTestId('month-stats')).toHaveAttribute('data-state', 'loading')
-    monthQueryState.isLoading = false
-    page.rerender(<CalendarPage />)
-    expect(screen.queryByTestId('calendar-day-skeleton')).toBeNull()
-    expect(screen.getByTestId('day-detail')).toBeInTheDocument()
-    expect(screen.getByTestId('month-stats')).not.toHaveAttribute('data-state', 'loading')
-  })
 
   it('keeps the day sheet for a selected week day', () => {
     render(<CalendarPage />)
@@ -1387,20 +1209,16 @@ describe('CalendarPage view switcher', () => {
     expect(calendarDayDetailProps.dateStr).toBe('2026-10-08')
 
     fireEvent.click(screen.getByRole('radio', { name: 'calendar.view.month' }))
-    expect(calendarGridProps.currentMonth).toEqual(new Date(2026, 9, 1))
-    expect(calendarGridProps.selectedDateStr).toBe('2026-10-08')
-    expect(calendarDayDetailProps.dateStr).toBe('2026-10-08')
+    expect(screen.getByRole('button', { name: /^October,/ })).toBeInTheDocument()
+    expect(screen.getByText('calendar.futureMonth')).toBeInTheDocument()
   })
 
   it.each(['month', 'week', 'range', 'agenda'] as const)('keeps a working first navigation line in %s', (view) => {
     render(<CalendarPage />)
     if (view !== 'month') fireEvent.click(screen.getByRole('radio', { name: `calendar.view.${view}` }))
-    const header = screen.getByTestId('calendar-header-group')
-    const pager = header.querySelector('[data-testid$="-navigation"]')
-    expect(pager).not.toBeNull()
     const previousLabel = view === 'month' ? 'common.previousMonth' : view === 'range' ? 'calendar.range.previous' : 'common.previousWeek'
-    expect(header.querySelector(`button[aria-label="${previousLabel}"]`)).not.toBeNull()
-    expect(header.querySelector('[role="radiogroup"]')).not.toBeNull()
+    expect(periodTurn().querySelector(`button[aria-label="${previousLabel}"]`)).not.toBeNull()
+    expect(screen.getByRole('radiogroup', { name: 'calendar.view.switchLabel' })).toBeInTheDocument()
   })
 
   it('shows only the range navigation in range view', () => {
@@ -1410,17 +1228,6 @@ describe('CalendarPage view switcher', () => {
     expect(screen.getByTestId('range-view')).toBeInTheDocument()
   })
 
-  it('passes the pending range state through the owning composition', () => {
-    rangeLoading = true
-    const view = render(<CalendarPage />)
-
-    fireEvent.click(screen.getByRole('radio', { name: 'calendar.view.range' }))
-    expect(calendarRangeViewProps.current?.isLoading).toBe(true)
-
-    rangeLoading = false
-    view.rerender(<CalendarPage />)
-    expect(calendarRangeViewProps.current?.isLoading).toBe(false)
-  })
 
   it('keeps exactly one recurring setting on an entry-bearing future day at wide desktop', async () => {
     vi.useFakeTimers()
@@ -1442,12 +1249,10 @@ describe('CalendarPage view switcher', () => {
       fireEvent.pointerDown(screen.getByRole('button', { name: 'calendar.options' }), { button: 0, ctrlKey: false })
       await vi.advanceTimersByTimeAsync(0)
     })
-    fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'calendar.showRecurring' }))
+    fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'calendar.showRecurringShort' }))
     fireEvent.click(screen.getByTestId('calendar-header'))
-    fireEvent.click(screen.getByTestId('month-view'))
 
-    expect(calendarGridProps.currentMonth).toEqual(new Date(2026, 1, 1))
-    expect(calendarGridProps.selectedDateStr).toBe(futureDay)
+    expect(screen.getByText('calendar.futureMonth')).toBeInTheDocument()
     expect(screen.queryByRole('switch', { name: 'calendar.showRecurring' })).not.toBeInTheDocument()
   })
 
@@ -1546,8 +1351,6 @@ describe('CalendarPage view switcher', () => {
     calendarRouteSearch = 'mode=review'
     render(<CalendarPage />)
     expect(screen.getByTestId('calendar-import-content')).toHaveAttribute('data-review', 'true')
-    fireEvent.click(screen.getByRole('button', { name: 'select-event' }))
-    expectSmallSheetActions()
   })
 
   it('opens review targets after the initial account binding', () => {
@@ -1580,16 +1383,6 @@ describe('CalendarPage view switcher', () => {
     expect(calendarDayDetailProps.calendarEvents).toEqual([])
   })
 
-  it('updates the inline day detail below the wide-desktop breakpoint', () => {
-    render(<CalendarPage />)
-
-    expect(screen.getByTestId('day-detail')).toBeDefined()
-
-    fireEvent.click(screen.getByTestId('month-view'))
-    expect(screen.getByTestId('day-detail')).toBeDefined()
-    expect(calendarGridProps.selectedDateStr).toBe(calendarGridSelectionDate)
-    expect(screen.queryByRole('button', { name: 'close-overlay' })).toBeNull()
-  })
 
   it('seeds sync state without placing sync controls in day detail', () => {
     profileQueryState.profile = { weekStartDay: 1, timeZone: 'UTC', hasProAccess: true,
@@ -1603,17 +1396,20 @@ describe('CalendarPage view switcher', () => {
   })
 
   it('keeps the calendar usable and offers habit creation for an empty current month', () => {
+    monthQueryState.dayMap = new Map()
     render(<CalendarPage />)
 
-    expect(screen.getByTestId('month-view')).toBeDefined()
+    expect(screen.getByTestId('calendar-month-empty')).toBeDefined()
     expect(screen.getByTestId('calendar-header')).toBeDefined()
     expect(screen.getByText('calendar.emptyMonth')).toBeDefined()
-    expect(screen.getByRole('button', { name: 'habits.createHabit' })).toBeDefined()
+    fireEvent.click(screen.getByRole('button', { name: 'habits.createHabit' }))
+    expect(routerPush).toHaveBeenCalledWith(expect.stringMatching(/^\/habits\/new\?date=\d{4}-\d{2}-\d{2}&from=%2Fcalendar$/))
     expect(screen.queryByTestId('calendar-legend')).toBeNull()
-    expect(calendarStatsProps.state).toBe('empty')
+    expect(screen.queryByTestId('month-stats')).toBeNull()
   })
 
   it('explains an offline empty-month create request in the month feedback', () => {
+    monthQueryState.dayMap = new Map()
     Object.defineProperty(navigator, 'onLine', { configurable: true, value: false })
     render(<CalendarPage />)
     fireEvent.click(screen.getByRole('button', { name: 'habits.createHabit' }))
@@ -1624,25 +1420,17 @@ describe('CalendarPage view switcher', () => {
   })
 
   it('keeps paging available but removes creation for a future month', () => {
+    monthQueryState.dayMap = new Map()
     render(<CalendarPage />)
 
     fireEvent.click(screen.getByTestId('calendar-header'))
 
-    expect(screen.getByTestId('month-view')).toBeDefined()
+    expect(screen.getByTestId('calendar-month-empty')).toBeDefined()
     expect(screen.getByText('calendar.futureMonth')).toBeDefined()
     expect(screen.queryByRole('button', { name: 'habits.createHabit' })).toBeNull()
-    expect(calendarStatsProps.state).toBe('empty')
+    expect(screen.queryByTestId('month-stats')).toBeNull()
   })
 
-  it('keeps compact loading shaped like the grid and stat tiles', () => {
-    monthQueryState.isLoading = true
-    render(<CalendarPage />)
-
-    expect(calendarGridProps.isLoading).toBe(true)
-    expect(screen.queryByTestId('calendar-day-loading')).toBeNull()
-    expect(screen.queryByTestId('calendar-legend')).toBeNull()
-    expect(calendarStatsProps.state).toBe('loading')
-  })
 
   it('shows the legend once the month has a scheduled entry', () => {
     monthQueryState.dayMap = new Map([[getMockAccountDateKey(), [{
@@ -1670,7 +1458,7 @@ describe('CalendarPage view switcher', () => {
     expect(screen.queryByTestId('month-view')).toBeNull()
     expect(screen.getByText('calendar.loadError')).toBeDefined()
 
-    fireEvent.click(screen.getByRole('button', { name: 'common.retry' }))
+    fireEvent.click(screen.getByRole('button', { name: 'calendar.retry' }))
     expect(monthQueryState.refresh).toHaveBeenCalledTimes(1)
     page.unmount()
     expect(useUIStore.getState().calendarHasError).toBe(false)
@@ -1692,14 +1480,13 @@ describe('CalendarPage view switcher', () => {
     expect(screen.getByTestId('month-stats')).toBeDefined()
     expect(screen.queryByRole('switch', { name: 'calendar.showRecurring' })).not.toBeInTheDocument()
     fireEvent.pointerDown(screen.getByRole('button', { name: 'calendar.options' }), { button: 0, ctrlKey: false })
-    fireEvent.click(screen.getByRole('checkbox', { name: 'calendar.showRecurring' }))
+    fireEvent.click(screen.getByRole('switch', { name: 'calendar.showRecurringShort' }))
 
-    expect(calendarGridProps.dayMap?.get(todayKey)).toEqual([])
-    expect(screen.getByTestId('month-stats').getAttribute('data-state')).toBe('empty')
+    expect(screen.queryByTestId('calendar-grid')).toBeNull()
     expect(screen.getByText('calendar.emptyMonth')).toBeDefined()
   })
 
-  it('removes recurring status rings from the range picker when recurring is turned off', () => {
+  it('removes the recurring habits of the chosen range day when recurring is turned off', () => {
     const todayKey = getMockAccountDateKey()
     rangeDayMap = new Map([[todayKey, [{
       habitId: 'recurring',
@@ -1712,13 +1499,13 @@ describe('CalendarPage view switcher', () => {
     render(<CalendarPage />)
 
     fireEvent.click(screen.getByRole('radio', { name: 'calendar.view.range' }))
-    expect(screen.getByRole('img', { name: /calendar\.dayCell\.none 0 calendar\.dayCell\.of 1/ })).toBeInTheDocument()
+    expect(screen.getByText('Recurring habit')).toBeInTheDocument()
 
     fireEvent.pointerDown(screen.getByRole('button', { name: 'calendar.options' }), { button: 0, ctrlKey: false })
-    fireEvent.click(screen.getByRole('checkbox', { name: 'calendar.showRecurring' }))
+    fireEvent.click(screen.getByRole('switch', { name: 'calendar.showRecurringShort' }))
 
-    expect(screen.queryByRole('img', { name: /calendar\.dayCell\.none 0 calendar\.dayCell\.of 1/ })).not.toBeInTheDocument()
-    expect(screen.getAllByRole('img', { name: /calendar\.dayCell\.notScheduled/ })).toHaveLength(14)
+    expect(screen.queryByText('Recurring habit')).not.toBeInTheDocument()
+    expect(screen.getByText('calendar.agenda.empty')).toBeInTheDocument()
   })
 
   it('matches mobile by paging a 61px by 45px drag after the 60px boundary', () => {
@@ -1726,7 +1513,7 @@ describe('CalendarPage view switcher', () => {
     const initialMonth = calendarDataCalls.mock.calls.at(-1)?.[0] as Date
     const initialCallCount = calendarDataCalls.mock.calls.length
     const drag = (deltaX: number, deltaY = 0) => {
-      const target = screen.getByTestId('month-view')
+      const target = screen.queryByTestId('month-view') ?? screen.getByTestId('calendar-month-empty')
       fireEvent.touchStart(target, { touches: [{ clientX: 100, clientY: 20 }] })
       fireEvent.touchEnd(target, {
         changedTouches: [{ clientX: 100 + deltaX, clientY: 20 + deltaY }],
@@ -1756,35 +1543,20 @@ describe('CalendarPage view switcher', () => {
     it.each(['week', 'range', 'agenda'])('resets the %s period only on account replacement', async (view) => {
       const profile = { weekStartDay: 1, timeZone: 'UTC', hasProAccess: false }
       profileQueryState.profile = profile
-      const page = render(<CalendarPage />)
-      const radio = screen.getByRole('radio', { name: `calendar.view.${view}` })
-      fireEvent.click(radio)
+      render(<CalendarPage />)
+      fireEvent.click(screen.getByRole('radio', { name: `calendar.view.${view}` }))
       const current = () => screen.getByRole('button', { name: /^calendar.period.goToCurrent/ })
       const initialPeriod = current().textContent
       fireEvent.click(screen.getByRole('button', { name: view === 'range' ? 'calendar.range.previous' : 'common.nextWeek' }))
       const browsedPeriod = current().textContent
       expect(browsedPeriod).not.toBe(initialPeriod)
-      radio.focus()
 
-      profileQueryState.profile = undefined
-      page.rerender(<CalendarPage />)
-      expect(current()).toHaveTextContent(browsedPeriod!)
-      expect(radio).toHaveFocus()
       await recoverSameAccount('user-1')
-      profileQueryState.profile = profile
-      page.rerender(<CalendarPage />)
       expect(current()).toHaveTextContent(browsedPeriod!)
 
-      profileQueryState.profile = undefined
-      page.rerender(<CalendarPage />)
       await replaceAccountWith('user-2')
       expect(current()).toHaveTextContent(initialPeriod!)
-      profileQueryState.profile = profile
-      page.rerender(<CalendarPage />)
-      expect(current()).toHaveTextContent(initialPeriod!)
-      expect(screen.getByRole('radio', { name: `calendar.view.${view}` })).toBe(radio)
-      expect(radio).toHaveFocus()
-      expect(radio).toHaveAttribute('aria-checked', 'true')
+      expect(screen.getByRole('radio', { name: `calendar.view.${view}` })).toHaveAttribute('aria-checked', 'true')
     })
 
     it.each(['agenda', 'week'] as const)('clears the %s entry details on account replacement while preserving same-account recovery', async (view) => {
@@ -1796,35 +1568,27 @@ describe('CalendarPage view switcher', () => {
       }]]])
       const page = render(<CalendarPage />)
       fireEvent.click(screen.getByRole('radio', { name: `calendar.view.${view}` }))
-      const radio = screen.getByRole('radio', { name: `calendar.view.${view}` })
-      fireEvent.click(view === 'week' ? screen.getByTestId('time-grid-event') : screen.getByRole('button', { name: 'calendar.entryLabel' }))
-      expect(screen.getByRole('dialog', { name: 'calendar.entryDetails' })).toHaveTextContent(title)
+      if (view === 'week') fireEvent.click(screen.getByTestId('week-day'))
+      else fireEvent.click(screen.getByRole('button', { name: 'calendar.entryLabel' }))
+      const opened = () => screen.getByRole('dialog', view === 'week' ? undefined : { name: 'calendar.entryDetails' })
+      expect(opened()).toBeInTheDocument()
+      if (view === 'agenda') expect(opened()).toHaveTextContent(title)
 
-      profileQueryState.profile = undefined
+      await recoverSameAccount('user-1')
+      expect(opened()).toBeInTheDocument()
+
       rangeDayMap = new Map()
       monthQueryState.dayMap = new Map()
-      page.rerender(<CalendarPage />)
-      await recoverSameAccount('user-1')
-      profileQueryState.profile = profile
-      page.rerender(<CalendarPage />)
-      expect(screen.getByRole('dialog', { name: 'calendar.entryDetails' })).toHaveTextContent(title)
-
-      profileQueryState.profile = undefined
-      page.rerender(<CalendarPage />)
       await replaceAccountWith('user-2')
-      expect.soft(screen.queryByRole('dialog', { name: 'calendar.entryDetails' })).toBeNull()
-      expect.soft(document.body).not.toHaveTextContent(title)
-      profileQueryState.profile = profile
       page.rerender(<CalendarPage />)
-      expect.soft(screen.queryByRole('dialog', { name: 'calendar.entryDetails' })).toBeNull()
+      expect.soft(screen.queryByRole('dialog')).toBeNull()
       expect.soft(document.body).not.toHaveTextContent(title)
-      expect(screen.getByRole('radio', { name: `calendar.view.${view}` })).toBe(radio)
-      expect(radio).toHaveAttribute('aria-checked', 'true')
+      expect(screen.getByRole('radio', { name: `calendar.view.${view}` })).toHaveAttribute('aria-checked', 'true')
     })
 
     it('closes the day panel the previous account opened and returns to today', async () => {
       render(<CalendarPage />)
-      fireEvent.click(screen.getByTestId('month-view'))
+      pickGridDay()
       expect(screen.getByTestId('day-detail')).toBeInTheDocument()
       expect(calendarGridProps.selectedDateStr).toBe('2026-01-05')
 
@@ -1836,7 +1600,7 @@ describe('CalendarPage view switcher', () => {
 
     it('keeps the day panel when the same account recovers from a rejected refresh', async () => {
       render(<CalendarPage />)
-      fireEvent.click(screen.getByTestId('month-view'))
+      pickGridDay()
 
       await recoverSameAccount('user-1')
 

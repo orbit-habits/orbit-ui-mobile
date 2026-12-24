@@ -8,12 +8,12 @@ import { referralKeys } from '@orbit/shared/query'
 import { REFERRAL_REWARD_COPY_KEYS, selectReferralReward } from '@orbit/shared/utils'
 import type { ReferralPresentationDashboard } from '@orbit/shared/types/referral'
 import {
-  canPromptReferral,
+  canPromptEngagement,
   hasOpenPromptBlockingOverlay,
   parseReferralMilestoneKey,
 } from '@orbit/shared/stores'
-import { useSheetHost } from '@/components/ui/sheet'
-import { PromptSheet } from '@/components/ui/prompt-sheet'
+import { useSheetHost } from '@/hooks/use-sheet-host'
+import { PromptMoment } from '@/components/pro/prompt-moment'
 import { useReferralPromptStore } from '@/stores/referral-prompt-store'
 import { useAccountScopedState, useResetOnAccountChange } from '@/hooks/use-session-reset'
 import { useUIStore } from '@/stores/ui-store'
@@ -67,7 +67,7 @@ export function ReferralPrompt() {
     if (visibleKey || !armedMilestoneKey || celebrationInFlight || anotherOverlayOpen || armedPrompt === retiredPromptRef.current) return
 
     if (
-      !canPromptReferral(
+      !canPromptEngagement(
         useReferralPromptStore.getState(),
         armedMilestoneKey,
         new Date().toISOString(),
@@ -116,10 +116,9 @@ export function ReferralPrompt() {
   return (
     <>
       {visibleKey !== null ? (
-        <PromptSheet
+        <PromptMoment
           ref={sheetRef}
           onClose={() => setVisibleKey(null)}
-          orbitState="feliz"
           title={title}
           sentence={body}
           primaryLabel={t('referral.prompt.cta')}

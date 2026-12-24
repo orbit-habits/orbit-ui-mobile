@@ -26,12 +26,6 @@ export const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 12,
     borderRadius: 20,
-    overflow: 'hidden',
-  },
-  emojiWell: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    flexShrink: 0,
   },
   titleBlock: {
     flex: 1,
@@ -39,10 +33,9 @@ export const styles = StyleSheet.create({
     gap: 4,
   },
   meta: {
-    fontFamily: 'GeistMono_400Regular',
-    fontSize: 12,
-    lineHeight: 16.8,
-    fontVariant: ['tabular-nums'],
+    fontFamily: 'Geist_400Regular',
+    fontSize: 13,
+    lineHeight: 19,
   },
   description: {
     fontFamily: 'Geist_400Regular',

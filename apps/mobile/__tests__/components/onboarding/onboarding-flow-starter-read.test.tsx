@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import en from '@orbit/shared/i18n/en.json'
 import { API } from '@orbit/shared/api'
+import { plainTitle } from '@orbit/shared/utils'
 import { testI18n } from '@/__tests__/support/i18n'
 import { OnboardingActionsProvider, type OnboardingActions } from '@/components/onboarding/onboarding-actions-context'
 import { OnboardingFlow } from '@/components/onboarding/onboarding-flow'
@@ -34,7 +35,10 @@ const trees: TestTree[] = []
 const answer = (emoji: string) => ({ emoji, frequencyUnit: 'Day', frequencyQuantity: 1, days: [], isFlexible: false, flexibleTarget: null, dueTime: null, subHabits: [], checklistItems: [] })
 const hosts = (tree: TestTree) => tree.root.findAll((node) => typeof node.type === 'string')
 const textOf = (node: TestNode): string => node.children.map((child) => typeof child === 'string' ? child : textOf(child as TestNode)).join('')
-const heading = (tree: TestTree) => hosts(tree).filter((node) => node.type === 'Text' && node.props.accessibilityRole === 'header').map(textOf).at(-1)
+const heading = (tree: TestTree) => {
+  const node = hosts(tree).filter((host) => host.props.accessibilityRole === 'header' && (typeof host.props.accessibilityLabel === 'string' || host.type === 'View')).at(-1)
+  return node ? (typeof node.props.accessibilityLabel === 'string' ? node.props.accessibilityLabel : node.findAll((inner) => inner.type === 'Text' && !inner.findAll((deeper) => deeper !== inner && deeper.type === 'Text').length).map(textOf).join(' ')) : undefined
+}
 const emojiOf = (tree: TestTree) => {
   const button = hosts(tree).find((node) => node.props.accessibilityRole === 'button' && node.props.accessibilityLabel === en.habits.form.emojiOpenPicker)
   return button ? textOf(button) : undefined
@@ -81,7 +85,7 @@ async function renderFlow(): Promise<TestTree> {
     tree = TestRenderer.create(
       <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
         <PushNotificationsProvider>
-          <OverlayHost><OnboardingActionsProvider actions={actions} isLive={false}><OnboardingFlow guided /></OnboardingActionsProvider></OverlayHost>
+          <OverlayHost><OnboardingActionsProvider actions={actions} isLive={false}><OnboardingFlow /></OnboardingActionsProvider></OverlayHost>
         </PushNotificationsProvider>
       </QueryClientProvider>,
     )
@@ -92,8 +96,10 @@ async function renderFlow(): Promise<TestTree> {
 }
 
 async function expectSummaryEmoji(tree: TestTree, value: string) {
+  await settle(() => heading(tree)?.includes(flow.sentence.want) === true)
+  expect(heading(tree)).toContain(flow.sentence.want)
+  for (let step = 0; step < 4 && emojiOf(tree) === undefined; step += 1) await press(tree, flow.continue)
   await settle(() => emojiOf(tree) === value)
-  expect(heading(tree)).toBe(flow.guided.summary.question)
   expect(emojiOf(tree)).toBe(value)
 }
 
@@ -110,7 +116,7 @@ afterEach(async () => {
 it('gives a starter tapped while the signed-out read of the first phrase is open its own proposal', async () => {
   const transport = holdTransport()
   const tree = await renderFlow()
-  const field = hosts(tree).find((node) => node.type === 'TextInput' && node.props.accessibilityLabel === flow.guided.what.question)!
+  const field = hosts(tree).find((node) => node.type === 'TextInput' && node.props.accessibilityLabel === plainTitle(flow.guided.what.question))!
   await TestRenderer.act(() => { (field.props.onChangeText as (value: string) => void)('Walk') })
   await press(tree, flow.continue)
   await settle(() => transport.count('Walk') === 1)

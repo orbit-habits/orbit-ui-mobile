@@ -101,7 +101,7 @@ describe('mobile auth store login replacement paths', () => {
     const codeInput = () => tree.root.findAll((node: { props: Record<string, unknown> }) =>
       node.props.accessibilityLabel === 'stepUp.codeLabel' && typeof node.props.onChangeText === 'function',
     )[0]
-    const confirmButton = () => tree.root.findAll((node: { props: Record<string, unknown> }) => node.props.testID === 'button-primary-sm')[0]
+    const confirmButton = () => tree.root.findAll((node: { props: Record<string, unknown> }) => /^button-(primary|destructive)-sm$/.test(String(node.props.testID)))[0]
     expect(codeInput()).toBeDefined()
     TestRenderer.act(() => { codeInput().props.onChangeText('123456') })
     expect(codeInput().props.value).toBe('123456')
@@ -126,7 +126,8 @@ describe('mobile auth store login replacement paths', () => {
 
     await TestRenderer.act(async () => { cacheClear.release(); await replacementLogin })
     expect(codeInput().props.value).toBe('')
-    expect(confirmButton().props.disabled).toBe(true)
+    TestRenderer.act(() => { confirmButton().props.onPress?.() })
+    expect(codeInput().props.value, 'Confirm on an empty code asks for the code and keeps the field empty').toBe('')
     TestRenderer.act(() => tree.unmount())
   })
 

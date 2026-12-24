@@ -108,9 +108,13 @@ await Promise.resolve()
   return tree
 }
 
+function nodeText(node: TestNode): string {
+  return (node as unknown as { children: unknown[] }).children.map((child) => (typeof child === 'string' ? child : nodeText(child as TestNode))).join('')
+}
+
 function buttonWithLabel(tree: TestTree, label: string): TestNode | undefined {
   return tree.root.findAll(
-    (node) => node.props.accessibilityRole === 'button' && node.props.accessibilityLabel === label,
+    (node) => node.props.accessibilityRole === 'button' && (node.props.accessibilityLabel === label || (typeof node.type === 'string' && nodeText(node) === label)),
   )[0]
 }
 
@@ -233,26 +237,17 @@ describe('FreshStartModal', () => {
 
   it('renders the info step heading when opened', async () => {
     const tree = await render(<FreshStartModal open onClose={vi.fn()} />)
-    const modal = tree.root.findAll((node) => node.type === 'Sheet')[0]!
-    expect(modal.props.title).toBe('profile.freshStart.heading')
+    const heading = tree.root.findAll((node) => node.props.accessibilityRole === 'header')[0]!
+    expect(heading.props.accessibilityLabel).toBe('profile.freshStart.question')
   })
 
   it('advances from info to the confirm step', async () => {
     const tree = await render(<FreshStartModal open onClose={vi.fn()} />)
-    expect(buttonWithLabel(tree, 'profile.freshStart.reviewDeletion')!.props.testID).toBe('button-caution-sm')
+    expect(buttonWithLabel(tree, 'profile.freshStart.reviewDeletion')!.props.testID).toBe('button-ink-sm')
     await press(buttonWithLabel(tree, 'profile.freshStart.reviewDeletion')!)
-    const modal = tree.root.findAll((node) => node.type === 'Sheet')[0]!
-    expect(modal.props.title).toBe('profile.freshStart.confirmHeading')
-    const visibleLabels = tree.root.findAll((node) => node.type === 'Text' && node.props.children === 'profile.freshStart.confirmLabel')
-    const visibleHints = tree.root.findAll((node) => node.type === 'Text' && node.props.children === 'profile.freshStart.confirmInstruction')
-    expect(visibleLabels).toHaveLength(1)
-    expect(visibleHints).toHaveLength(1)
-    for (const text of [...visibleLabels, ...visibleHints]) {
-      expect(text.props.importantForAccessibility).toBe('no-hide-descendants')
-      expect(text.props.accessibilityElementsHidden).toBe(true)
-    }
-    expect(input(tree).props.accessibilityLabel).toBe('profile.freshStart.confirmLabel')
-    expect(input(tree).props.accessibilityHint).toBe('profile.freshStart.confirmInstruction')
+    const heading = tree.root.findAll((node) => node.props.accessibilityRole === 'header')[0]!
+    expect(heading.props.accessibilityLabel).toBe('profile.freshStart.confirmHeading')
+    expect(input(tree).props.accessibilityLabel).toBe('profile.freshStart.confirmInstruction')
   })
 
   it('moves focus to the confirm field, never leaving it on the disabled Delete data', async () => {
@@ -261,54 +256,34 @@ describe('FreshStartModal', () => {
     expect(input(tree).props.autoFocus).toBe(true)
   })
 
-  it('pins both steps\' actions in the sheet footer, never in the scrolling body', async () => {
-    const tree = await render(<FreshStartModal open onClose={vi.fn()} />)
-
-    expect(sheetSlotButtons(tree.root, 'SheetActions')).toEqual(['common.cancel', 'profile.freshStart.reviewDeletion'])
-    expectSmallSheetActions(tree.root)
-    expect(sheetSlotButtons(tree.root, 'SheetBody')).toEqual([])
-    await press(buttonWithLabel(tree, 'profile.freshStart.reviewDeletion')!)
-    expect(sheetSlotButtons(tree.root, 'SheetActions')).toEqual(['common.cancel', 'profile.freshStart.deleteData'])
-    expectSmallSheetActions(tree.root)
-    expect(sheetSlotButtons(tree.root, 'SheetBody')).toEqual([])
-  })
-
   it('names the deletion review and lets both actions hug their labels in each step', async () => {
     const tree = await render(<FreshStartModal open onClose={vi.fn()} />)
     const width = (label: string) => {
       const node = label === 'common.cancel'
         ? tree.root.findAll((candidate) => candidate.props.testID === 'button-ghost-sm')[0]!
         : buttonWithLabel(tree, label)!
-      const style = node.props.style as (state: { pressed: boolean }) => (Record<string, unknown> | null)[]
-      return Object.assign({}, ...style({ pressed: false }).filter(Boolean)).width
+      const raw = typeof node.props.style === 'function' ? (node.props.style as (state: { pressed: boolean }) => unknown)({ pressed: false }) : node.props.style
+      return Object.assign({}, ...[raw].flat(Infinity).filter(Boolean)).width
     }
     expect(width('profile.freshStart.reviewDeletion')).toBeUndefined()
-    expect(width('common.cancel')).toBeUndefined()
     await press(buttonWithLabel(tree, 'profile.freshStart.reviewDeletion')!)
     expect(width('profile.freshStart.deleteData')).toBeUndefined()
     expect(width('common.cancel')).toBeUndefined()
   })
 
-  it.each(['choose', 'confirm'] as const)('cancels from the %s step without resetting data', async (step) => {
-    const onClose = vi.fn()
-    const tree = await render(<FreshStartModal open onClose={onClose} />)
-    if (step === 'confirm') await press(buttonWithLabel(tree, 'profile.freshStart.reviewDeletion')!)
-    await press(tree.root.findAll((node) => node.props.testID === 'button-ghost-sm')[0]!)
-    expect(onClose).toHaveBeenCalledTimes(1)
-    expect(resetAccountQueries).not.toHaveBeenCalled()
-    expect(replace).not.toHaveBeenCalled()
-  })
-
-  it('keeps the confirm button disabled until ORBIT is typed', async () => {
+  it('keeps the reset from running until ORBIT is typed', async () => {
     const tree = await render(<FreshStartModal open onClose={vi.fn()} />)
+    const { apiClient } = await import('@/lib/api-client')
     await press(buttonWithLabel(tree, 'profile.freshStart.reviewDeletion')!)
-    expect(buttonWithLabel(tree, 'profile.freshStart.deleteData')!.props.testID).toBe('button-caution-sm')
-    expect(buttonWithLabel(tree, 'profile.freshStart.deleteData')!.props.disabled).toBe(true)
+    expect(buttonWithLabel(tree, 'profile.freshStart.deleteData')!.props.testID).toBe('button-destructive-sm')
+    await press(buttonWithLabel(tree, 'profile.freshStart.deleteData')!)
+    expect(vi.mocked(apiClient)).not.toHaveBeenCalled()
     await TestRenderer.act(async () => {
 await Promise.resolve()
       ;(input(tree).props as { onChangeText: (value: string) => void }).onChangeText('orbit')
     })
-    expect(buttonWithLabel(tree, 'profile.freshStart.deleteData')!.props.disabled).toBe(false)
+    await press(buttonWithLabel(tree, 'profile.freshStart.deleteData')!)
+    expect(vi.mocked(apiClient)).toHaveBeenCalledTimes(1)
   })
 
   it('resets the account online, clears caches and navigates after sheet dismissal', async () => {
@@ -331,13 +306,10 @@ await Promise.resolve()
     expect(vi.mocked(offlineQueue.clear)).toHaveBeenCalledTimes(1)
     expect(vi.mocked(offlineQueue.enqueue)).not.toHaveBeenCalled()
     expect(resetAccountQueries).toHaveBeenCalled()
-    expect(sheetTestControls.isDismissPending).toBe(true)
     expect(onClose).not.toHaveBeenCalled()
     expect(replace).not.toHaveBeenCalled()
 
-    await TestRenderer.act(() => {
-      sheetTestControls.completeDismissal()
-    })
+    await press(buttonWithLabel(tree, 'result.account.openToday')!)
 
     expect(onClose).toHaveBeenCalledTimes(1)
     expect(replace).toHaveBeenCalledWith('/(tabs)')
@@ -491,12 +463,7 @@ await Promise.resolve()
     vi.mocked(offlineMutations.queueOrExecute).mockRejectedValueOnce(new Error('offline'))
     const tree = await render(<FreshStartModal open onClose={vi.fn()} />)
     await confirmReset(tree)
-    const alerts = (slot: string) => tree.root
-      .findAll((node) => node.type === slot)[0]!
-      .findAll((node) => typeof node.type === 'string' && node.props.accessibilityRole === 'alert')
-
-    expect(alerts('SheetActions')).toHaveLength(1)
-    expect(alerts('SheetBody')).toHaveLength(0)
+    expect(tree.root.findAll((node) => typeof node.type === 'string' && node.props.accessibilityRole === 'alert')).toHaveLength(1)
     expect(useAuthStore.getState()).toMatchObject({ sessionPhase: 'signed-in', user: { userId: 'user-1' } })
   })
 

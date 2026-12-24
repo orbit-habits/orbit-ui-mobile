@@ -6,7 +6,7 @@ import { RootScrollProvider } from '@/components/shell/root-scroll-context'
 import { AccessibilityInfo, Animated, StyleSheet } from 'react-native'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import en from '@orbit/shared/i18n/en.json'
-import { createMockHabit, createMockProfile } from '@orbit/shared/__tests__/factories'
+import { createMockHabit } from '@orbit/shared/__tests__/factories'
 import {
   canNavigateToNextDay,
   formatAPIDate,
@@ -44,18 +44,18 @@ afterEach(async () => {
   vi.useRealTimers()
 })
 
-it('announces whether inline search is open and offers its closing action', async () => {
+it('opens the search page from the search button of the top line', async () => {
   let tree!: ReturnType<typeof TestRenderer.create>
   await TestRenderer.act(() => { tree = createTestTree(<TodayScreen />) })
-  const searchButton = (label: string) => tree.root.findAll((node) => String(node.type) === 'Pressable' && node.props.accessibilityLabel === label)[0]!
-  expect(searchButton(en.habits.search.title).props.accessibilityState).toMatchObject({ expanded: false })
-  await TestRenderer.act(() => { (searchButton(en.habits.search.title).props.onPress as () => void)() })
-  expect(searchButton(en.habits.closeSearch).props.accessibilityState).toMatchObject({ expanded: true })
-  await TestRenderer.act(() => { (searchButton(en.habits.closeSearch).props.onPress as () => void)() })
-  expect(searchButton(en.habits.search.title).props.accessibilityState).toMatchObject({ expanded: false })
+  const searchButton = tree.root.findAll((node) => String(node.type) === 'Pressable' && node.props.accessibilityLabel === en.habits.search.title)[0]!
+  expect(searchButton.props.accessibilityRole).toBe('button')
+  await TestRenderer.act(() => { (searchButton.props.onPress as () => void)() })
+  expect(mocks.routerPush).toHaveBeenCalledWith('/search')
+  expect(tree.root.findAll((node) => String(node.type) === 'TextInput')).toHaveLength(0)
 })
 
 const mocks = vi.hoisted(() => ({
+  dayDone: false,
   scrollToOffset: vi.fn(),
   logHabitMutateAsync: vi.fn(),
   routerPush: vi.fn(),
@@ -138,6 +138,9 @@ const pendingHabit = createMockHabit({
   title: 'Exercise',
   isCompleted: false,
 })
+function loadedHabit() {
+  return mocks.dayDone ? createMockHabit({ id: 'habit-done', title: 'Exercise', dueDate: mocks.date.dateStr, scheduledDates: [mocks.date.dateStr], frequencyUnit: null, frequencyQuantity: null, isCompleted: true }) : pendingHabit
+}
 
 vi.mock('@react-native-async-storage/async-storage', () => ({
   default: {
@@ -180,7 +183,7 @@ vi.mock('@/hooks/use-habits', () => ({
   useHabits: (filters: HabitsFilter) => {
     mocks.habitFilters.push(filters)
     return {
-      data: mocks.habitsFailed ? undefined : { habitsById: new Map([[pendingHabit.id, pendingHabit]]), childrenByParent: new Map() },
+      data: mocks.habitsFailed ? undefined : { habitsById: new Map([[loadedHabit().id, loadedHabit()]]), childrenByParent: new Map() },
       isFetching: mocks.habitsFetching,
       isError: mocks.habitsFailed,
     }
@@ -194,7 +197,7 @@ return { EMPTY_HABITS_BY_ID: new Map<string, NormalizedHabit>(),
   useHabits: (filters: HabitsFilter) => {
     mocks.habitFilters.push(filters)
     return {
-      data: mocks.habitsFailed ? undefined : { habitsById: new Map([[pendingHabit.id, pendingHabit]]), childrenByParent: new Map() },
+      data: mocks.habitsFailed ? undefined : { habitsById: new Map([[loadedHabit().id, loadedHabit()]]), childrenByParent: new Map() },
       isFetching: mocks.habitsFetching,
       isError: mocks.habitsFailed,
     }
@@ -344,24 +347,14 @@ function todayMenu(tree: import('react-test-renderer').ReactTestRenderer): MenuP
   return tree.root.findAll((node) => node.type === Menu.Content)[0]!.props
 }
 
+const TODAY_VIEWS = ['today', 'all', 'general'] as const
+
 describe('Hoje date boundaries', () => {
-  it.each([320, 412, 840, 1352].flatMap((width) => [1, 2].map((fontScale) => ({ width, fontScale }))))('keeps the Android Hoje section gaps at $width with $fontScale text scale', async ({ width, fontScale }) => {
-    const native = await import('react-native')
-    const dimensions = vi.spyOn(native, 'useWindowDimensions').mockReturnValue({ width, height: 915, scale: 1, fontScale })
-    let tree!: import('react-test-renderer').ReactTestRenderer
-    await TestRenderer.act(async () => { tree = TestRenderer.create(<TodayScreen />); await Promise.resolve() })
-    try {
-      const header = tree.root.findAll((node) => String(node.type) === 'View' && node.props.testID === 'today-section-header')[0]!
-      const dateGroup = tree.root.findAll((node) => String(node.type) === 'View' && node.props.testID === 'today-date-group')[0]!
-      expect(StyleSheet.flatten(header.props.style)).toMatchObject({ gap: 24, paddingBottom: 24 })
-      expect(StyleSheet.flatten(dateGroup.props.style)).toMatchObject({ gap: 24 })
-    } finally { await TestRenderer.act(() => tree.update(<></>)); dimensions.mockRestore() }
-  })
   it.each(['all', 'general'] as const)('removes the stale date when choosing %s', async (activeView) => {
     mocks.date.pinnedDateStr = '2026-04-01'
     let tree!: import('react-test-renderer').ReactTestRenderer & { unmount: () => void }
     await TestRenderer.act(() => { tree = createTestTree(<TodayScreen />) })
-    const radio = tree.root.findAll((node) => typeof node.type === 'string' && node.props.accessibilityRole === 'radio' && typeof node.props.testID === 'string' && node.props.testID.startsWith(`segment-${activeView}-`))[0]!
+    const radio = tree.root.findAll((node) => typeof node.type === 'string' && node.props.accessibilityRole === 'tab')[TODAY_VIEWS.indexOf(activeView)]!
     await TestRenderer.act(() => { (radio.props.onPress as () => void)() })
     expect(mocks.routerReplace).toHaveBeenCalledWith('/(tabs)')
     expect(useUIStore.getState().activeView).toBe(activeView)
@@ -373,14 +366,14 @@ describe('Hoje date boundaries', () => {
     useUIStore.setState({ activeView })
     let tree!: import('react-test-renderer').ReactTestRenderer & { unmount: () => void }
     await TestRenderer.act(() => { tree = createTestTree(<TodayScreen />) })
-    const radios = tree.root.findAll((node) => typeof node.type === 'string' && node.props.accessibilityRole === 'radio')
+    const radios = tree.root.findAll((node) => typeof node.type === 'string' && node.props.accessibilityRole === 'tab')
     expect(radios).toHaveLength(3)
-    expect(radios.find((radio) => typeof radio.props.testID === 'string' && radio.props.testID.startsWith(`segment-${activeView}-`))?.props.accessibilityState).toMatchObject({ checked: true })
+    expect(radios[TODAY_VIEWS.indexOf(activeView)]?.props.accessibilityState).toMatchObject({ selected: true })
     expect(tree.root.findAll((node) => typeof node.type === 'string' && node.props.testID === 'today-date-row')).toHaveLength(0)
     const list = tree.root.findAll((node) => String(node.type) === 'HabitListProps')[0]!
     expect(list.props.view).toBe(activeView)
     expect(list.props.selectedDate).toBeUndefined()
-    await TestRenderer.act(() => { (radios.find((radio) => typeof radio.props.testID === 'string' && radio.props.testID.startsWith('segment-today-'))!.props.onPress as () => void)() })
+    await TestRenderer.act(() => { (radios[0]!.props.onPress as () => void)() })
     expect(useUIStore.getState().activeView).toBe('today')
     await TestRenderer.act(() => tree.unmount())
   })
@@ -394,6 +387,8 @@ describe('Hoje date boundaries', () => {
     mocks.profileReady = true
     mocks.checklistProfile = null
     mocks.habitsFailed = false
+    mocks.dayDone = false
+    mocks.date.today = '2026-04-08'
     mocks.habitsFetching = false
     mocks.onboardingComplete = true
     mocks.focusCallbacks.length = 0
@@ -433,22 +428,17 @@ describe('Hoje date boundaries', () => {
       try {
         for (let activation = 0; activation < 2; activation++) {
           if (view !== 'today') {
-            const radio = tree.root.findAll((node) => typeof node.type === 'string' && node.props.accessibilityRole === 'radio' && typeof node.props.testID === 'string' && node.props.testID.startsWith(`segment-${view}-`))[0]!
+            const radio = tree.root.findAll((node) => typeof node.type === 'string' && node.props.accessibilityRole === 'tab')[TODAY_VIEWS.indexOf(view as (typeof TODAY_VIEWS)[number])]!
             await TestRenderer.act(() => { (radio.props.onPress as () => void)() })
           }
           const pressable = (label: string) => tree.root.findAll((node) => String(node.type) === 'Pressable' && node.props.accessibilityLabel === label)[0]!
-          await TestRenderer.act(() => { (pressable(en.habits.search.title).props.onPress as () => void)() })
-          const input = tree.root.findAll((node) => String(node.type) === 'TextInput')[0]!
-          await TestRenderer.act(() => { (input.props.onChangeText as (value: string) => void)('needle') })
-          await TestRenderer.act(async () => { await new Promise((resolve) => setTimeout(resolve, 310)) })
           await openTodayMenu(tree)
           await selectTodayMenuItem(tree, 'completed')
+          await openTodayMenu(tree)
           await TestRenderer.act(() => { useUIStore.setState({ activeFilters: { frequencyUnit: 'Week' }, isSelectMode: true,
             selectedHabitIds: new Set(['habit']), manuallySelectedIds: new Set(['habit']) }) })
-          await openTodayMenu(tree)
           const list = () => tree.root.findAll((node) => String(node.type) === 'HabitListProps')[0]!
-          expect(list().props.showCompleted).toBe(true)
-          expect(list().props.searchQuery).toBe('needle')
+          expect(list().props.showCompleted).toBe(false)
           const tab = tree.root.findAll((node) => String(node.type) === 'Pressable' && node.props.accessibilityRole === 'tab' && node.props.accessibilityLabel === en.nav.today)[0]!
           await TestRenderer.act(() => { (tab.props.onPress as () => void)() })
           pathname = '/'
@@ -458,7 +448,7 @@ describe('Hoje date boundaries', () => {
           const selectedDate = list().props.selectedDate as Date | undefined
           expect.soft(selectedDate && formatAPIDate(selectedDate)).toBe(expectedDate)
           expect.soft(list().props.searchQuery).toBe('')
-          expect.soft(list().props.showCompleted).toBe(false)
+          expect.soft(list().props.showCompleted).toBe(true)
           expect.soft(tree.root.findAll((node) => String(node.type) === 'TextInput')).toHaveLength(0)
           expect.soft(pressable(en.habits.listOptions).props.accessibilityState).toMatchObject({ expanded: false })
           expect.soft(useUIStore.getState().activeFilters).toEqual({})
@@ -466,7 +456,7 @@ describe('Hoje date boundaries', () => {
           expect.soft(useUIStore.getState().selectedHabitIds.size).toBe(0)
           expect.soft(useUIStore.getState().manuallySelectedIds.size).toBe(0)
           expect.soft(mocks.scrollToOffset).toHaveBeenCalledWith(0, false)
-          if (list().props.searchQuery !== '' || list().props.showCompleted !== false) break
+          if (list().props.searchQuery !== '' || list().props.showCompleted !== true) break
         }
       } finally {
         await TestRenderer.act(() => tree.unmount())
@@ -491,23 +481,6 @@ describe('Hoje date boundaries', () => {
     expect(listBoundary.bulkDeleteOpen).toBe(false)
     expect(listBoundary.unmounts).toBe(0)
     await TestRenderer.act(() => tree.unmount())
-  })
-
-  it('dismisses the setup checklist from Today and keeps it dismissed after rehydration', async () => {
-    mocks.checklistProfile = createMockProfile({ isTrialActive: false, hasCreatedFirstHabit: true })
-    asyncStorageState.values.set('orbit-ui-store', JSON.stringify({ state: { setupChecklistDismissed: false }, version: 6 }))
-    await useUIStore.persist.rehydrate()
-    let page!: import('react-test-renderer').ReactTestRenderer
-    await TestRenderer.act(() => { page = TestRenderer.create(<TodayScreen />) })
-    const dismiss = page.root.findAll((node) => String(node.type) === 'Pressable' && node.props.accessibilityLabel === en.today.setupChecklist.dismiss)
-    expect(dismiss).toHaveLength(1)
-    await TestRenderer.act(async () => { (dismiss[0]!.props.onPress as () => void)(); await Promise.resolve() })
-    expect(page.root.findAll((node) => node.props.accessibilityLabel === en.today.setupChecklist.dismiss)).toHaveLength(0)
-    await TestRenderer.act(() => page.update(<></>))
-    await useUIStore.persist.rehydrate()
-    await TestRenderer.act(() => { page.update(<TodayScreen />) })
-    expect(page.root.findAll((node) => node.props.accessibilityLabel === en.today.setupChecklist.dismiss)).toHaveLength(0)
-    await TestRenderer.act(() => page.update(<></>))
   })
 
   it('applies frequency choices to the day query and retains them across date and screen changes', async () => {
@@ -687,7 +660,7 @@ describe('Hoje date boundaries', () => {
     expect(mocks.composerEnabled.at(-1)).toBe(false)
   })
 
-  it('keeps the Today list within the large-screen content column', async () => {
+  it('gives the whole window to the Today column so the dial centres Orbit on a large screen', async () => {
     let tree!: import('react-test-renderer').ReactTestRenderer
     await TestRenderer.act(async () => {
       tree = createTestTree(<TodayScreen />)
@@ -697,11 +670,9 @@ describe('Hoje date boundaries', () => {
       (node) => node.props.testID === 'today-content-column',
     )[0]
     expect(contentColumn).toBeDefined()
-    expect(StyleSheet.flatten(contentColumn?.props.style)).toMatchObject({
-      alignSelf: 'center',
-      maxWidth: 740,
-      width: '100%',
-    })
+    const column = StyleSheet.flatten(contentColumn?.props.style)
+    expect(column).toMatchObject({ flex: 1 })
+    expect(column).not.toHaveProperty('maxWidth')
   })
 
   it('releases the Astra composer and conversation owner when Today blurs', async () => {
@@ -755,7 +726,7 @@ describe('Hoje date boundaries', () => {
     asyncStorageState.values.set(
       'orbit-ui-store',
       JSON.stringify({
-        state: { activeFilters: {}, activeView: 'today', showCompleted: true },
+        state: { activeFilters: {}, activeView: 'today', showCompleted: false },
         version: 4,
       }),
     )
@@ -770,7 +741,7 @@ describe('Hoje date boundaries', () => {
     const habitListProps = tree!.root.findAll(
       (node) => String(node.type) === 'HabitListProps',
     )[0]
-    expect(habitListProps?.props.showCompleted).toBe(false)
+    expect(habitListProps?.props.showCompleted).toBe(true)
     expect(useUIStore.getState()).not.toHaveProperty('showCompleted')
   })
 
@@ -797,45 +768,86 @@ describe('Hoje date boundaries', () => {
     })
   })
 
-  it('omits the all-done upcoming action at the instance horizon', async () => {
+  const buttonOf = (tree: import('react-test-renderer').ReactTestRenderer, label: string) => tree.root.findAll((node) => typeof node.props.onClick === 'function' && node.props.children === label)[0]
+  const momentShown = (tree: import('react-test-renderer').ReactTestRenderer) => tree.root.findAll((node) => String(node.type) === 'HabitListProps').length === 0
+
+  it('omits the way to the next day on the moment of the finished day at the instance horizon', async () => {
+    mocks.dayDone = true
     mocks.date.selectedDate = new Date('2026-07-07T00:00:00')
     mocks.date.dateStr = '2026-07-07'
+    mocks.date.today = '2026-07-07'
     mocks.date.nextDisabled = true
-    let tree: import('react-test-renderer').ReactTestRenderer
-
-    await TestRenderer.act(async () => {
-      tree = createTestTree(<TodayScreen />)
-      await Promise.resolve()
-    })
-
-    expect(tree!.root.findAll((node) => String(node.type) === 'UpcomingAction')).toHaveLength(0)
+    let tree!: import('react-test-renderer').ReactTestRenderer
+    await TestRenderer.act(async () => { tree = createTestTree(<TodayScreen />); await Promise.resolve() })
+    expect(momentShown(tree)).toBe(true)
+    expect(buttonOf(tree, en.habits.seeUpcoming)).toBeUndefined()
+    expect(buttonOf(tree, en.today.return.seeDay)).toBeDefined()
     expect(mocks.date.goToNextDay).not.toHaveBeenCalled()
   })
 
-  it('keeps the all-done upcoming action active below the instance horizon', async () => {
+  it('does not announce the finished day while a frequency filter shows only a subset of it', async () => {
+    mocks.dayDone = true
     mocks.date.selectedDate = new Date('2026-07-06T00:00:00')
     mocks.date.dateStr = '2026-07-06'
-    let tree: import('react-test-renderer').ReactTestRenderer
+    mocks.date.today = '2026-07-06'
+    useUIStore.getState().setFilters({ frequencyUnit: 'Month' })
+    let tree!: import('react-test-renderer').ReactTestRenderer
+    await TestRenderer.act(async () => { tree = createTestTree(<TodayScreen />); await Promise.resolve() })
+    expect(momentShown(tree)).toBe(false)
+    expect(buttonOf(tree, en.habits.seeUpcoming)).toBeUndefined()
+  })
 
-    await TestRenderer.act(async () => {
-      tree = createTestTree(<TodayScreen />)
-      await Promise.resolve()
-    })
-
-    await TestRenderer.act(() => {
-      const upcomingAction = tree!.root.findAll(
-        (node) => String(node.type) === 'UpcomingAction',
-      )[0]
-      const onPress = upcomingAction?.props.onPress
-      if (typeof onPress !== 'function') throw new Error('Upcoming action is missing')
-      onPress()
-    })
-
+  it('keeps the way to the next day on the moment of the finished day below the instance horizon', async () => {
+    mocks.dayDone = true
+    mocks.date.selectedDate = new Date('2026-07-06T00:00:00')
+    mocks.date.dateStr = '2026-07-06'
+    mocks.date.today = '2026-07-06'
+    let tree!: import('react-test-renderer').ReactTestRenderer
+    await TestRenderer.act(async () => { tree = createTestTree(<TodayScreen />); await Promise.resolve() })
+    await TestRenderer.act(() => { (buttonOf(tree, en.habits.seeUpcoming)!.props.onClick as () => void)() })
     expect(mocks.date.goToNextDay).toHaveBeenCalledOnce()
   })
+
+  it('gives the scene slot of the finished day the party act of Orbit, with its words and its options', async () => {
+    mocks.dayDone = true
+    mocks.date.selectedDate = new Date('2026-07-06T00:00:00')
+    mocks.date.dateStr = '2026-07-06'
+    mocks.date.today = '2026-07-06'
+    let tree!: import('react-test-renderer').ReactTestRenderer
+    await TestRenderer.act(async () => { tree = createTestTree(<TodayScreen />); await Promise.resolve() })
+    expect(momentShown(tree)).toBe(true)
+    const slots = tree.root.findAll((node) => typeof node.props.scene === 'object' && node.props.scene !== null && 'act' in node.props.scene)
+    expect(slots.length).toBeGreaterThan(0)
+    for (const slot of slots) {
+      expect(slot.props.scene).toEqual({ act: 'system', options: { party: true, size: 1.4 } })
+      expect(slot.props.talk).toBe(true)
+    }
+    const texts = tree.root.findAll((node) => typeof node.props.children === 'string').map((node) => node.props.children)
+    expect(texts).toContain(en.today.done.title)
+    expect(texts).toContain(en.habits.allDoneHint)
+  })
+
+  it('opens the dial from the quiet way of the finished day, and brings the moment back at the next finish after an undo', async () => {
+    mocks.dayDone = true
+    mocks.date.selectedDate = new Date('2026-07-06T00:00:00')
+    mocks.date.dateStr = '2026-07-06'
+    mocks.date.today = '2026-07-06'
+    let tree!: import('react-test-renderer').ReactTestRenderer
+    await TestRenderer.act(async () => { tree = createTestTree(<TodayScreen />); await Promise.resolve() })
+    expect(momentShown(tree)).toBe(true)
+    await TestRenderer.act(() => { (buttonOf(tree, en.today.return.seeDay)!.props.onClick as () => void)() })
+    expect(momentShown(tree)).toBe(false)
+    mocks.dayDone = false
+    await TestRenderer.act(() => { tree.update(<TodayScreen />) })
+    expect(momentShown(tree)).toBe(false)
+    mocks.dayDone = true
+    await TestRenderer.act(() => { tree.update(<TodayScreen />) })
+    expect(momentShown(tree)).toBe(true)
+  })
+
   it('shows the Hoje pill only beyond a viewport while scrolling up, and both entries return to the top', async () => {
     let tree!: import('react-test-renderer').ReactTestRenderer
-    await TestRenderer.act(() => { tree = createTestTree(<Shell412 header={<></>} tabBar={<DestinationTabBar pathname="/" />}><TodayScreen /></Shell412>) })
+    await TestRenderer.act(() => { tree = createTestTree(<Shell412 tabBar={<DestinationTabBar pathname="/" />}><TodayScreen /></Shell412>) })
     let blur: void | (() => void)
     await TestRenderer.act(() => { blur = mocks.focusCallback?.() })
     let accessibilityTarget: unknown = null

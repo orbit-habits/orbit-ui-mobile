@@ -33,6 +33,7 @@ export interface TodayDate {
   shortDayName: string
   dayName: string
   numericDate: string
+  isTomorrow: boolean
   nextDisabled: boolean
   goToPreviousDay: () => void
   goToNextDay: () => void
@@ -109,6 +110,7 @@ export function useTodayDate(): TodayDate {
     shortDayName: formatLocaleDate(selectedDate, i18n.language, { weekday: 'short' }),
     dayName,
     numericDate: formatLocaleDayMonth(selectedDate, i18n.language),
+    isTomorrow: selectedDateStr === formatAPIDate(addDays(todayDate, 1)),
     nextDisabled: !canNavigateToNextDay(selectedDateStr, today),
     goToPreviousDay,
     goToNextDay,

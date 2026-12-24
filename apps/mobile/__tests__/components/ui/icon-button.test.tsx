@@ -1,14 +1,13 @@
 import { describe, expect, it, vi } from 'vitest'
 import { IconButton } from '@/components/ui/icon-button'
 import { RefreshCw } from '@/components/ui/icons'
-import { createTokensV2 } from '@/lib/theme'
-import { pressableStyle } from '@/__tests__/support/press-feedback'
+import { controlStyle, pressableStyle } from '@/__tests__/support/press-feedback'
 
 vi.mock('@/lib/use-app-theme', () => ({ useAppTheme: () => ({ currentScheme: 'orange', currentTheme: 'dark' }) }))
 const renderer = require('react-test-renderer')
 
 describe('IconButton', () => {
-  it.each(['Refresh', 'Atualizar'])('keeps one named target with hover, press and busy feedback: %s', (label) => {
+  it.each(['Refresh', 'Atualizar'])('keeps one named target with press and busy feedback: %s', async (label) => {
     const onClick = vi.fn()
     let tree: any
     renderer.act(() => { tree = renderer.create(<IconButton label={label} onClick={onClick}><RefreshCw /></IconButton>) })
@@ -17,16 +16,22 @@ describe('IconButton', () => {
       const paint = (pressed = false) => pressableStyle(button, pressed)
       expect(button.props.accessibilityLabel).toBe(label)
       expect(tree.root.findAllByType('Text')).toHaveLength(0)
-      expect(paint()).toMatchObject({ width: 44, height: 44, borderWidth: 0 })
-      expect(Math.min(paint().borderRadius, paint().width / 2, paint().height / 2)).toBe(22)
+      expect(paint()).toMatchObject({ minWidth: 44, minHeight: 44 })
+      expect(paint().borderWidth ?? 0).toBe(0)
+      expect(Math.min(paint().borderRadius, paint().minWidth / 2, paint().minHeight / 2)).toBe(22)
       expect(button.props.hitSlop).toBe(2)
-      expect(paint().width + 2 * button.props.hitSlop).toBe(48)
-      expect(paint().height + 2 * button.props.hitSlop).toBe(48)
+      expect(paint().minWidth + 2 * button.props.hitSlop).toBe(48)
+      expect(paint().minHeight + 2 * button.props.hitSlop).toBe(48)
       renderer.act(() => button.props.onPress())
       expect(onClick).toHaveBeenCalledOnce()
-      renderer.act(() => button.props.onHoverIn())
-      expect(paint().backgroundColor).toBe(createTokensV2('orange', 'dark').bgHover)
-      expect(paint(true).backgroundColor).toBe(paint().backgroundColor)
+      expect(paint().backgroundColor ?? 'transparent', 'no fill at rest').toBe('transparent')
+      const target = () => tree.root.findByType('Pressable')
+      await renderer.act(async () => { target().props.onPressIn(); await Promise.resolve() })
+      expect(controlStyle(target()).transform, 'a press is a scale').toEqual([{ scale: expect.any(Number) }])
+      expect(controlStyle(target()).transform[0].scale).toBeLessThan(1)
+      expect(controlStyle(target()).backgroundColor ?? 'transparent', 'no fill pressed').toBe('transparent')
+      await renderer.act(async () => { target().props.onPressOut(); await Promise.resolve() })
+      expect(controlStyle(target()).transform).toEqual([{ scale: 1 }])
       renderer.act(() => tree.update(<IconButton label={label} onClick={onClick} loading><RefreshCw /></IconButton>))
       expect(button.props.accessibilityState).toMatchObject({ busy: true, disabled: true })
       expect(button.props.onPress).toBeUndefined()

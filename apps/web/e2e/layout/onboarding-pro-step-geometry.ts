@@ -1,6 +1,6 @@
 export function measureOnboardingProStep(root: HTMLElement) {
   const visible = (element: Element) => element.checkVisibility({ visibilityProperty: true })
-  const wrappedActions = Array.from(root.querySelectorAll('a,button:not([data-option-card])')).filter(visible).filter((element) => {
+  const wrappedActions = Array.from(root.querySelectorAll('a,button:not([role="radio"])')).filter(visible).filter((element) => {
     const text = document.createTreeWalker(element, NodeFilter.SHOW_TEXT)
     const lines = new Set<number>()
     let node = text.nextNode()
@@ -14,10 +14,10 @@ export function measureOnboardingProStep(root: HTMLElement) {
     }
     return lines.size > 1
   }).map((element) => element.textContent.trim())
-  const column = root.parentElement!.parentElement!.getBoundingClientRect()
-  const main = root.closest('main, [data-shell-scroller]')!
-  const clientCenter = main.getBoundingClientRect().left + main.clientLeft + main.clientWidth / 2
-  const horizontalOffset = Math.abs(column.x + column.width / 2 - clientCenter)
+  const column = (root.parentElement?.parentElement ?? root).getBoundingClientRect()
+  const main = root.closest('main, [data-shell-scroller]')
+  const clientCenter = main ? main.getBoundingClientRect().left + main.clientLeft + main.clientWidth / 2 : 0
+  const horizontalOffset = main ? Math.abs(column.x + column.width / 2 - clientCenter) : 0
   const tiers = Array.from(root.querySelectorAll<HTMLElement>('[data-tier][data-tier-content]')).filter(visible).map((card) => {
     const bounds = card.getBoundingClientRect()
     const action = card.querySelector('button')!

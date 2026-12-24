@@ -51,3 +51,14 @@ export function attachClarificationPreview(
     clarificationPreviews: { ...message.clarificationPreviews, [clarificationOperationId]: operation },
   }
 }
+
+/** A change waits for a yes while the last answer holds a proposal with no outcome yet. */
+export function messageAwaitsAnswer(message: ChatMessage | undefined): boolean {
+  if (message?.role !== 'ai') return false
+  const states = message.pendingOperationStates
+  const operations = [...(message.pendingOperations ?? []), ...Object.values(message.clarificationPreviews ?? {})]
+  return operations.some((operation) => {
+    const state = states?.[operation.id]
+    return !state || !(state.status || state.rejected || state.dismissed || state.recordedOutcome || state.stale)
+  })
+}

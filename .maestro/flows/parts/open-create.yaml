@@ -1,0 +1,15 @@
+# Opens the create flow from the plus of the tab bar, which every state of Today has, and waits for the field of the first step.
+# Orbit stands on the left of the button and opens the conversation, so the press lands on the plus at its right.
+appId: org.useorbit.app
+---
+- extendedWaitUntil:
+    visible:
+      id: "fab"
+    timeout: 30000
+- tapOn:
+    id: "fab"
+    point: "85%,50%"
+- extendedWaitUntil:
+    visible:
+      id: "input-control"
+    timeout: 30000

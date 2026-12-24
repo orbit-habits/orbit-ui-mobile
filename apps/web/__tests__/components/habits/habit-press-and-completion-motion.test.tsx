@@ -19,13 +19,11 @@ vi.mock('next-intl', () => ({ useTranslations: () => (key: string) => key }))
 beforeEach(() => { preference.reduced = false; settle.animate.mockClear() })
 
 describe('check press feedback', () => {
-  it('scales on the press duration and never on the control hover duration', () => {
+  it('gives the circle of a task its own press, and never the control hover duration', () => {
     render(<CheckCircle state="empty" onToggle={vi.fn()} disabled={false} ariaLabel="Log" />)
     const control = screen.getByRole('button', { name: 'Log' })
-    expect(control.className).toContain('duration-[var(--dur-press)]')
-    expect(control.className).toContain('ease-[var(--ease-out)]')
+    expect(control).toHaveClass('k-check')
     expect(control.className).not.toContain('--dur-hover-control')
-    expect(control.className).toContain('motion-safe:active:scale-[0.96]')
   })
 })
 

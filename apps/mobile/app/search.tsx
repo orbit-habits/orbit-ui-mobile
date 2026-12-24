@@ -1,45 +1,50 @@
-import { SPACING, SHELL_CONTENT_MAX_WIDTH } from '@orbit/shared/theme'
-
-import { ScrollView, StyleSheet, Text, View } from 'react-native'
+import { useEffect, useRef } from 'react'
+import { ScrollView, StyleSheet, TextInput, View } from 'react-native'
 import { useTranslation } from 'react-i18next'
-import { useShellScrollerClearance } from '@/components/shell/shell-scroller-clearance'
-import { PageHeader } from '@/components/ui/page-header'
-import { KeyboardAwareSheetScrollView } from '@/components/ui/keyboard-aware-scroll-view'
-import { Input } from '@/components/ui/input'
-
-import { Search } from '@/components/ui/icons'
-import { GuidedSearchFrame } from '@/components/search/guided-search-frame'
+import { PageScreen } from '@/components/kit/screens'
+import { TopBar, TopTool } from '@/components/kit/top-bar'
+import { usePaperTokens } from '@/components/kit/paper'
+import { useSceneAnchor } from '@/components/kit/scene-slot'
+import { useScreen } from '@/components/kit/use-screen'
+import { X } from '@/components/ui/icons'
 import { SearchList } from '@/components/search/search-list'
-import { useSearchScreen, type SearchScreenModel } from '@/components/search/use-search-screen'
-import { useFlag } from '@/hooks/use-flag'
-import { createTokensV2, radius } from '@/lib/theme'
-import { useAppTheme } from '@/lib/use-app-theme'
+import { useSearchScreen } from '@/components/search/use-search-screen'
+import { kitType } from '@/lib/theme'
 
+/** The search: Orbit above, the habits that match as plain rows, and the words of the person near the thumb. */
 export default function SearchScreen() {
-  const model = useSearchScreen()
-  return useFlag('orbit_guided_flows') ? <GuidedSearchFrame model={model} /> : <CurrentSearchFrame model={model} />
-}
-
-function CurrentSearchFrame({ model }: Readonly<{ model: SearchScreenModel }>) {
   const { t } = useTranslation()
-  const clearance = useShellScrollerClearance()
-  const { currentScheme, currentTheme } = useAppTheme()
-  const tokens = createTokensV2(currentScheme, currentTheme)
-  const { search, commandPage } = model
-  return <View style={[styles.screen, { backgroundColor: tokens.bg }]}>
-    <PageHeader title={t('habits.search.title')} onBack={model.back} backLabel={t('common.back')} />
-    <KeyboardAwareSheetScrollView style={styles.fieldScroller} contentContainerStyle={[styles.field, styles.columnInset]}>
-      {commandPage !== null && <Text style={[styles.chip, { color: tokens.fg2, backgroundColor: tokens.bgWell, borderColor: tokens.hairline }]}>{t(commandPage === 'log' ? 'command.page.log' : 'command.page.skip')}</Text>}
-      <View style={styles.input}><Input label={t('habits.search.question')} hideLabel placeholder={t('habits.moveParent.searchPlaceholder')} value={search.text} onChange={search.changeText} trailing={<Search size={20} color={tokens.fg3} />} /></View>
-    </KeyboardAwareSheetScrollView>
-    <ScrollView role="list" keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.list, styles.columnInset, { paddingBottom: clearance }]} accessibilityState={{ busy: search.busy }}>
-      <SearchList model={model} />
-    </ScrollView>
-  </View>
+  const model = useSearchScreen()
+  const { search, entries, commandPage } = model
+  const tokens = usePaperTokens()
+  const { margin } = useScreen()
+  const sky = useSceneAnchor('sky')
+  const field = useRef<TextInput>(null)
+  useEffect(() => { field.current?.focus() }, [commandPage])
+  const hasQuery = search.text.trim().length > 0
+  const found = hasQuery && !search.busy && !search.isError && entries.length > 0
+  const clear = hasQuery ? <TopTool label={t('common.clear')} onPress={() => search.changeText('')}><X size={20} color={tokens.fg2} /></TopTool> : undefined
+  return (
+    <PageScreen fill scene={{ act: found ? 'guide' : 'search', options: { target: 'sky', size: 1.6 } }} top={<TopBar onBack={model.back} backLabel={t('common.back')} tools={clear} />}>
+      <View style={styles.page}>
+        <View ref={sky} collapsable={false} pointerEvents="none" style={styles.sky} />
+        <ScrollView role="list" keyboardShouldPersistTaps="handled" style={styles.results} contentContainerStyle={{ paddingHorizontal: margin }} accessibilityState={{ busy: search.busy }}>
+          <SearchList model={model} />
+        </ScrollView>
+        <View style={[styles.field, { paddingHorizontal: margin }]}>
+          <TextInput ref={field} accessibilityLabel={t('habits.search.question')} value={search.text} onChangeText={search.changeText} placeholder={t('habits.search.title')}
+            placeholderTextColor={tokens.fg3} selectionColor={tokens.primary} cursorColor={tokens.primary} autoCorrect={false} returnKeyType="search"
+            style={[kitType.sentence, styles.input, { color: tokens.fg1 }]} />
+        </View>
+      </View>
+    </PageScreen>
+  )
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, alignSelf: 'center', width: '100%', maxWidth: SHELL_CONTENT_MAX_WIDTH }, fieldScroller: { flexGrow: 0, flexShrink: 0 }, columnInset: { alignSelf: 'center', width: '100%', maxWidth: 620, paddingHorizontal: SPACING.s16 }, field: { paddingVertical: SPACING.s16, gap: 8, flexDirection: 'row', alignItems: 'center' }, input: { flex: 1, minWidth: 0 },
-  list: { paddingTop: SPACING.s16, gap: 8, minHeight: 400 },
-  chip: { padding: SPACING.s8, borderRadius: radius.sm, borderWidth: 1, fontFamily: 'Geist_500Medium', fontSize: 12 },
+  page: { flex: 1 },
+  sky: { flex: 1, minHeight: 84 },
+  results: { flexGrow: 0, flexShrink: 1, maxHeight: '55%' },
+  field: { paddingTop: 8, paddingBottom: 24 },
+  input: { padding: 0, minHeight: 48 },
 })

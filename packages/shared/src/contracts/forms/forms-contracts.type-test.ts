@@ -1,7 +1,6 @@
 import type {
   CheckboxProps,
   CheckRowProps,
-  DateRowProps,
   InputProps,
   OtpInputProps,
   SwitchProps,
@@ -152,21 +151,6 @@ type InvalidHourCycle = Exact<TimeBase & { value: '07:30'; hourCycle: 'h24' }, T
 // @ts-expect-error TimeField accepts minute precision only
 type TimeWithStep = Exact<TimeBase & { value: '07:30'; step: 30 }, TimeFieldProps>
 
-type DateRow = Exact<{ label: 'Started'; value: 'August 28, 2026' }, DateRowProps>
-// @ts-expect-error a fixed date is not editable
-type EditableDateRow = Exact<{ label: 'Started'; value: 'August 28, 2026'; onChange: () => void }, DateRowProps>
-// @ts-expect-error a fixed date cannot be disabled
-type DisabledDateRow = Exact<{ label: 'Started'; value: 'August 28, 2026'; disabled: true }, DateRowProps>
-// @ts-expect-error a fixed date row has no loading state
-type LoadingDateRow = Exact<{ label: 'Started'; value: 'August 28, 2026'; loading: true }, DateRowProps>
-// @ts-expect-error a fixed date row has no error state
-type ErrorDateRow = Exact<{ label: 'Started'; value: 'August 28, 2026'; error: 'Failed' }, DateRowProps>
-// @ts-expect-error the visible label is required
-type DateRowWithoutLabel = Exact<{ value: 'August 28, 2026' }, DateRowProps>
-// @ts-expect-error the already formatted value is required
-type DateRowWithoutValue = Exact<{ label: 'Started' }, DateRowProps>
-// @ts-expect-error the component receives display text, not a Date
-type DateObjectRow = Exact<{ label: 'Started'; value: Date }, DateRowProps>
 
 export type FormContractAssertionsWidthAssertions = [
   Assert<IsExactWidth<Fields<SingleLineVariant>, ExpectedSingleLineVariant>>,
@@ -237,9 +221,6 @@ export type FormContractAssertionsWidthAssertions = [
   Assert<IsExactWidth<TimeFieldProps['hint'], string | undefined>>,
   Assert<IsExactWidth<TimeFieldProps['disabled'], boolean | undefined>>,
   Assert<IsExactWidth<TimeFieldProps['error'], string | undefined>>,
-  Assert<IsExactWidth<DateRowProps['label'], string>>,
-  Assert<IsExactWidth<DateRowProps['value'], string>>,
-  Assert<IsExactWidth<DateRowProps['note'], string | undefined>>,
 ]
 
 export type FormContractAssertions =
@@ -281,11 +262,3 @@ export type FormContractAssertions =
   | InvalidHour
   | InvalidHourCycle
   | TimeWithStep
-  | DateRow
-  | EditableDateRow
-  | DisabledDateRow
-  | LoadingDateRow
-  | ErrorDateRow
-  | DateRowWithoutLabel
-  | DateRowWithoutValue
-  | DateObjectRow

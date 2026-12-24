@@ -1,10 +1,10 @@
 import { getHeldAccountId, useAuthStore } from '@/stores/auth-store'
 import { destructiveFailureCases, destructiveActionMessage } from '@orbit/shared/test-support/destructive-action-fixtures'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { expectSmallSheetActions, sheetSlotButtons } from '@/__tests__/support/sheet-slots'
 import en from '@orbit/shared/i18n/en.json'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { sheetTestControls } from '@/__tests__/support/sheet-double'
+
+const textContaining = (part: string) => (content: string) => content.includes(part)
 
 const mocks = vi.hoisted(() => ({
   beginChallenge: vi.fn(),
@@ -94,7 +94,6 @@ describe('DeleteAccountModal', () => {
   beforeEach(() => {
     failureCopy.actual = false; failureCopy.locale = 'en'
     vi.clearAllMocks()
-    sheetTestControls.defer(false)
     mocks.requestDeletion.mockResolvedValue(undefined)
     vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true)
     vi.stubGlobal('fetch', vi.fn())
@@ -154,18 +153,18 @@ describe('DeleteAccountModal', () => {
 
     expect(screen.getByText('profile.deleteAccount.headingAreYouSure')).toBeInTheDocument()
     expect(screen.getByText(/time to change your mind/i)).toBeInTheDocument()
-    expect(screen.getByText(en.profile.deleteAccount.warningFree)).toBeInTheDocument()
-    expect(screen.queryByText(en.profile.deleteAccount.warningPro)).not.toBeInTheDocument()
-    expect(screen.getByText(en.profile.deleteAccount.warningDetail)).toBeInTheDocument()
+    expect(screen.getByText(textContaining(en.profile.deleteAccount.warningFree))).toBeInTheDocument()
+    expect(screen.queryByText(textContaining(en.profile.deleteAccount.warningPro))).not.toBeInTheDocument()
+    expect(screen.getByText(textContaining(en.profile.deleteAccount.warningDetail))).toBeInTheDocument()
     expect(screen.getByText('profile.deleteAccount.sendCode')).toBeInTheDocument()
     expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
   })
 
-  it('pins Send code and Cancel in the sheet footer, never in the scrolling body', () => {
+  it('draws Cancel and Send code as the two ways of the page, never a text field', () => {
     render(<DeleteAccountModal open onOpenChange={mocks.onOpenChange} profile={profile} />)
-    expect(sheetSlotButtons('sheet-actions')).toEqual(['common.cancel', 'profile.deleteAccount.sendCode'])
-    expectSmallSheetActions()
-    expect(sheetSlotButtons('sheet-body')).toEqual([])
+    expect(screen.getByRole('button', { name: 'common.cancel' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'profile.deleteAccount.sendCode' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'common.back' })).toBeInTheDocument()
   })
 
   it('cancels before requesting an account deletion code', () => {
@@ -179,14 +178,14 @@ describe('DeleteAccountModal', () => {
     vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
     render(<DeleteAccountModal open onOpenChange={mocks.onOpenChange} profile={profile} />)
 
-    expect(screen.getByRole('alert')).toHaveTextContent(en.profile.deleteAccount.offlineDescription)
-    expect(screen.queryByText(en.profile.deleteAccount.warningFree)).not.toBeInTheDocument()
-    expect(sheetSlotButtons('sheet-actions')).toEqual([])
+    expect(screen.getByText(en.profile.deleteAccount.offlineDescription)).toBeInTheDocument()
+    expect(screen.queryByText(textContaining(en.profile.deleteAccount.warningFree))).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'profile.deleteAccount.sendCode' })).toBeDisabled()
     expect(mocks.requestDeletion).not.toHaveBeenCalled()
     expect(mocks.beginChallenge).not.toHaveBeenCalled()
     expect(mocks.push).not.toHaveBeenCalled()
 
-    fireEvent.click(screen.getByRole('button', { name: 'close-overlay' }))
+    fireEvent.click(screen.getByRole('button', { name: 'common.back' }))
     expect(mocks.onOpenChange).toHaveBeenCalledWith(false)
     expect(mocks.requestDeletion).not.toHaveBeenCalled()
   })
@@ -202,7 +201,7 @@ describe('DeleteAccountModal', () => {
     })
 
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
-    expect(screen.getByText(en.profile.deleteAccount.warningFree)).toBeInTheDocument()
+    expect(screen.getByText(textContaining(en.profile.deleteAccount.warningFree))).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'profile.deleteAccount.sendCode' }))
 
     await waitFor(() => expect(mocks.requestDeletion).toHaveBeenCalledOnce())
@@ -222,9 +221,9 @@ describe('DeleteAccountModal', () => {
       globalThis.dispatchEvent(new Event('offline'))
     })
 
-    expect(screen.getByRole('alert')).toHaveTextContent(en.profile.deleteAccount.offlineDescription)
+    expect(screen.getByText(en.profile.deleteAccount.offlineDescription)).toBeInTheDocument()
     expect(screen.queryByText('profile.deleteAccount.errorGeneric')).not.toBeInTheDocument()
-    expect(sheetSlotButtons('sheet-actions')).toEqual([])
+    expect(screen.getByRole('button', { name: 'profile.deleteAccount.sendCode' })).toBeDisabled()
     expect(mocks.requestDeletion).toHaveBeenCalledOnce()
     expect(mocks.push).not.toHaveBeenCalled()
     expect(useAuthStore.getState().isAuthenticated).toBe(true)
@@ -249,7 +248,7 @@ describe('DeleteAccountModal', () => {
       en.profile.deleteAccount.warningPro,
     )
     expect(screen.queryByText(/after your plan ends/i)).not.toBeInTheDocument()
-    expect(screen.queryByText(en.profile.deleteAccount.warningFree)).not.toBeInTheDocument()
+    expect(screen.queryByText(textContaining(en.profile.deleteAccount.warningFree))).not.toBeInTheDocument()
   })
 
   it('shows the Free warning for Pro access without a plan expiry', () => {
@@ -266,8 +265,8 @@ describe('DeleteAccountModal', () => {
       />,
     )
 
-    expect(screen.getByText(en.profile.deleteAccount.warningFree)).toBeInTheDocument()
-    expect(screen.queryByText(en.profile.deleteAccount.warningPro)).not.toBeInTheDocument()
+    expect(screen.getByText(textContaining(en.profile.deleteAccount.warningFree))).toBeInTheDocument()
+    expect(screen.queryByText(textContaining(en.profile.deleteAccount.warningPro))).not.toBeInTheDocument()
   })
 
   it('shows the Free warning for Pro access with a past plan expiry', () => {
@@ -284,8 +283,8 @@ describe('DeleteAccountModal', () => {
       />,
     )
 
-    expect(screen.getByText(en.profile.deleteAccount.warningFree)).toBeInTheDocument()
-    expect(screen.queryByText(en.profile.deleteAccount.warningPro)).not.toBeInTheDocument()
+    expect(screen.getByText(textContaining(en.profile.deleteAccount.warningFree))).toBeInTheDocument()
+    expect(screen.queryByText(textContaining(en.profile.deleteAccount.warningPro))).not.toBeInTheDocument()
   })
 
   it('persists the send time and routes to the deletion step up screen', async () => {
@@ -295,23 +294,6 @@ describe('DeleteAccountModal', () => {
 
     await waitFor(() => expect(mocks.requestDeletion).toHaveBeenCalledOnce())
     expect(mocks.beginChallenge).toHaveBeenCalledWith('delete', 'user-1')
-    expect(mocks.onOpenChange).toHaveBeenCalledWith(false)
-    expect(mocks.push).toHaveBeenCalledWith('/step-up?operation=delete')
-  })
-
-  it('waits for sheet dismissal before closing and navigating', async () => {
-    sheetTestControls.defer(true)
-    render(<DeleteAccountModal open onOpenChange={mocks.onOpenChange} profile={profile} />)
-
-    fireEvent.click(screen.getByText('profile.deleteAccount.sendCode'))
-
-    await waitFor(() => expect(sheetTestControls.isDismissPending).toBe(true))
-    expect(mocks.beginChallenge).toHaveBeenCalledWith('delete', 'user-1')
-    expect(mocks.onOpenChange).not.toHaveBeenCalled()
-    expect(mocks.push).not.toHaveBeenCalled()
-
-    act(() => sheetTestControls.completeDismissal())
-
     expect(mocks.onOpenChange).toHaveBeenCalledWith(false)
     expect(mocks.push).toHaveBeenCalledWith('/step-up?operation=delete')
   })
@@ -329,13 +311,14 @@ describe('DeleteAccountModal', () => {
     expect(getHeldAccountId()).toBe('user-1')
   })
 
-  it('shows a failed send in the pinned footer, beside Send code', async () => {
+  it('shows a failed send on the same page as Send code', async () => {
     mocks.requestDeletion.mockRejectedValueOnce(new Error('private backend detail'))
     render(<DeleteAccountModal open onOpenChange={mocks.onOpenChange} profile={profile} />)
 
     fireEvent.click(screen.getByText('profile.deleteAccount.sendCode'))
 
-    expect((await screen.findByRole('alert')).closest('[data-slot="sheet-actions"]')).not.toBeNull()
+    const alert = await screen.findByRole('alert')
+    expect(alert.closest('[data-screen="moment"]')).toContainElement(screen.getByRole('button', { name: 'profile.deleteAccount.sendCode' }))
     expect(useAuthStore.getState().isAuthenticated).toBe(true)
     expect(getHeldAccountId()).toBe('user-1')
   })

@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test'
+import { expect, type Page } from '@playwright/test'
 
 const HYDRATION_TIMEOUT_MS = 15_000
 
@@ -76,8 +76,11 @@ export async function waitForFullHydration(page: Page) {
 }
 
 export async function openTodayListOptions(page: Page, label: string) {
-  await page.locator('[data-shell-header] [data-today-header-actions]')
-    .getByRole('button', { name: label, exact: true }).click()
+  const menu = page.getByRole('menuitem').first()
+  await expect(async () => {
+    if (!await menu.isVisible()) await page.getByRole('button', { name: label, exact: true }).filter({ visible: true }).first().click()
+    await expect(menu).toBeVisible({ timeout: 3_000 })
+  }).toPass()
 }
 
 export function assertNoHydrationErrors(messages: readonly string[]) {

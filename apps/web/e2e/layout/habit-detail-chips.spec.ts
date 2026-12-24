@@ -1,51 +1,25 @@
 import { expect } from '@playwright/test'
-import { API } from '@orbit/shared/api'
 import en from '@orbit/shared/i18n/en.json'
 import ptBr from '@orbit/shared/i18n/pt-BR.json'
-import { makeHabitDetail } from '@orbit/shared/test-support/habit-detail-fixtures'
-import { habitDetailSchema, habitMetricsSchema } from '@orbit/shared/types/habit'
-import { LAYOUT_ORIGIN } from '../support/env'
-import { test } from './upgrade-fixtures'
-
-const habit = habitDetailSchema.parse(makeHabitDetail())
-const metrics = habitMetricsSchema.parse({
-  currentStreak: 1,
-  longestStreak: 1,
-  weeklyCompletionRate: 100,
-  monthlyCompletionRate: 100,
-  totalCompletions: 1,
-  lastCompletedDate: null,
-})
+import { test } from './layout-test'
+import { openHabitPage } from './habit-page-fixture'
 
 for (const [locale, messages] of [['en', en], ['pt-BR', ptBr]] as const) {
   for (const width of [412, 1280]) {
-    test.describe(`habit detail chips in ${locale} at ${width}px`, () => {
-      test.use({ appLocale: locale, viewport: { width, height: 915 } })
+    test.describe(`habit page requests to Orbit in ${locale} at ${width}px`, () => {
+      test.use({ viewport: { width, height: 915 } })
 
-      test('keeps pause and rename in order and one habit review row', async ({ page, context }) => {
-        await context.route(`${LAYOUT_ORIGIN}${API.habits.get(habit.id)}`, (route) => route.fulfill({ json: habit }))
-        await context.route(`${LAYOUT_ORIGIN}${API.habits.logs(habit.id)}`, (route) => route.fulfill({ json: [] }))
-        await context.route(`${LAYOUT_ORIGIN}${API.habits.metrics(habit.id)}`, (route) => route.fulfill({ json: metrics }))
-        await page.goto(`/habits/${habit.id}`)
-
-        const suggestions = page.getByRole('group', { name: messages.shell.composer.suggestionsLabel, exact: true })
-        await expect(suggestions).toBeVisible()
-        await expect(suggestions.getByRole('button')).toHaveText([
-          messages.shell.composer.chips.habitDetail.pauseThisWeek,
-          messages.shell.composer.chips.habitDetail.rename,
-        ])
-        for (const label of Object.values(messages.shell.composer.chips.habitDetail)) {
-          const chip = suggestions.getByRole('button', { name: label, exact: true })
-          await expect(chip).toHaveCount(1)
-          await expect(chip).toHaveText(label)
-          await expect(chip.locator('[data-asset="orbit-mascot"]')).toHaveCount(1)
-        }
-        await expect(suggestions.getByRole('button', { name: messages.habits.detail.askAstra, exact: true })).toHaveCount(0)
-        const reviewHabit = page.getByRole('button', { name: messages.habits.detail.askAstra, exact: true })
-        await expect(reviewHabit).toHaveCount(1)
-        await expect(reviewHabit).toBeVisible()
-        await expect(reviewHabit).not.toContainText(messages.nav.astra)
-        await expect(reviewHabit.locator('[data-asset="orbit-mascot"]')).toHaveCount(1)
+      test('keeps review, pause and rename once each in the menu, in this order', async ({ page, context }) => {
+        await openHabitPage(page, context, { language: locale })
+        await page.getByRole('button', { name: messages.habits.actions.more, exact: true }).click()
+        const menu = page.getByRole('menu')
+        await expect(menu).toBeVisible()
+        const asks = [messages.habits.detail.askAstra, messages.shell.composer.chips.habitDetail.pauseThisWeek, messages.shell.composer.chips.habitDetail.rename]
+        for (const label of asks) await expect(menu.getByRole('menuitem', { name: label, exact: true })).toHaveCount(1)
+        const order = await menu.getByRole('menuitem').evaluateAll((items, names) => names.map((name) => items.findIndex((item) => item.textContent.trim() === name)), asks)
+        expect(order).toEqual([...order].sort((left, right) => left - right))
+        expect(order.every((index) => index >= 0)).toBe(true)
+        await expect(page.getByRole('group', { name: messages.shell.composer.suggestionsLabel, exact: true })).toHaveCount(0)
       })
     })
   }

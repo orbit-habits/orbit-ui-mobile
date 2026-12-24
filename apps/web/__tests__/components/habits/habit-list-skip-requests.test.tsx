@@ -5,23 +5,24 @@ import { API, habitKeys, skipHabitRequestSchema, type HabitScheduleChild, type H
 import { createMockHabitScheduleChild, createMockHabitScheduleItem } from '@orbit/shared/__tests__/factories'
 import { waitForLazyContent } from '@/__tests__/support/lazy-content'
 import { useAppToastStore } from '@/stores/app-toast-store'
-import { apiCalls, bulkLogItems, bulkSkipItems, clickRowMenuAction, confirmSheet, findPromptDialog, requests, renderHabitList, server, setServerCookieAccount, settle, startHabitListApi, stopHabitListApi, unexpectedRequests } from '@/__tests__/support/habit-list-api'
+import { apiCalls, bulkLogItems, bulkSkipItems, clickRowMenuAction, confirmSheet, findPromptDialog, queryPromptDialog, requests, renderHabitList, server, setServerCookieAccount, settle, startHabitListApi, stopHabitListApi, unexpectedRequests } from '@/__tests__/support/habit-list-api'
 
 const [TODAY, YESTERDAY, TOMORROW] = ['2026-09-12', '2026-09-11', '2026-09-13'] as const
 const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
 const [ROOT, PARENT, CHILD, SECOND] = [uuid(1), uuid(2), uuid(3), uuid(4)] as const
 const pendingOn = (date: string = TODAY) => ({ dueDate: date, scheduledDates: [date], instances: [{ date, status: 'Pending' as const, logId: null }] })
 const doneOn = (date: string = TODAY) => ({ dueDate: date, scheduledDates: [date], isCompleted: true, isLoggedInRange: true, instances: [{ date, status: 'Completed' as const, logId: `done-${date}` }] })
-const makeChild = (id: string, overrides: Partial<HabitScheduleChild> = {}): HabitScheduleChild => createMockHabitScheduleChild({ id, title: id, ...pendingOn(), hasSubHabits: Boolean(overrides.children?.length), ...overrides })
-const makeRoot = (id: string, overrides: Partial<HabitScheduleItem> = {}): HabitScheduleItem => createMockHabitScheduleItem({ id, title: id, ...pendingOn(), hasSubHabits: Boolean(overrides.children?.length), ...overrides })
+const matchesTodayRowSearch = (id: string) => [{ field: 'title' as const, value: id }]
+const makeChild = (id: string, overrides: Partial<HabitScheduleChild> = {}): HabitScheduleChild => createMockHabitScheduleChild({ id, title: id, ...pendingOn(), searchMatches: matchesTodayRowSearch(id), hasSubHabits: Boolean(overrides.children?.length), ...overrides })
+const makeRoot = (id: string, overrides: Partial<HabitScheduleItem> = {}): HabitScheduleItem => createMockHabitScheduleItem({ id, title: id, ...pendingOn(), searchMatches: matchesTodayRowSearch(id), hasSubHabits: Boolean(overrides.children?.length), ...overrides })
 const skipCalls = (id: string) => apiCalls('POST', API.habits.skip(id))
 const parentWrites = (id: string) => [...skipCalls(id), ...apiCalls('POST', API.habits.log(id))]
 const afterFirstFrame = () => act(() => new Promise<void>((resolve) => { requestAnimationFrame(() => setTimeout(resolve, 0)) }))
 const skipRow = async (id: string) => { await clickRowMenuAction(id, 'habits.actions.skip'); await afterFirstFrame() }
 const drillInto = async (client: QueryClient, id: string) => { await clickRowMenuAction(id, 'habits.actions.openSubHabits'); await settle(client) }
 const confirmAllAncestors = async (title: string) => { await findPromptDialog(title); fireEvent.click(screen.getAllByRole('checkbox')[1]!); await confirmSheet(title, 'chat.pendingOp.action.applyChanges') }
-const noDialog = (name: string) => expect(screen.queryByRole('dialog', { name })).toBeNull()
-const dayOf = (date: string) => ({ filters: { dateFrom: date, dateTo: date, includeOverdue: true }, selectedDate: new Date(`${date}T12:00:00Z`) })
+const noDialog = (name: string) => expect(queryPromptDialog(name)).toBeNull()
+const dayOf = (date: string) => ({ view: 'today' as const, searchQuery: 'title', filters: { dateFrom: date, dateTo: date, includeOverdue: true }, selectedDate: new Date(`${date}T12:00:00Z`) })
 const rowMenuItems = async (id: string) => {
   await act(async () => { fireEvent.click(document.querySelector<HTMLElement>(`[data-habit-id="${id}"] [data-habit-row-control="menu"]`)!) })
   await waitForLazyContent()
@@ -154,7 +155,7 @@ it('skips the final child and every ancestor on the viewed historical date', asy
 })
 it('asks before skipping the parent once every sub-habit is skipped', async () => {
   server.habits = [makeRoot(PARENT, { title: 'Parent', hasSubHabits: true, scheduledDates: [TODAY, TOMORROW], children: [makeChild(CHILD), makeChild(SECOND)] })]
-  const { client } = await renderHabitList({ view: 'today' })
+  const { client } = await renderHabitList({ view: 'all' })
   await skipRow(CHILD)
   await settle(client)
   expect(bulkSkipItems()).toEqual([])
@@ -254,7 +255,7 @@ it('does not log a parent after undo restores its final skipped child', async ()
   const original = [makeRoot(PARENT, { hasSubHabits: true, children: [makeChild(CHILD, { title: 'Pending child' }), makeChild(SECOND, { title: 'Logged child', ...doneOn() })] })]
   server.habits = original
   server.handleWrite = (req) => { if (req.path === API.habits.skip(CHILD)) server.habits = withoutChild(CHILD, original); if (req.path.endsWith('/undo')) server.habits = original; return undefined }
-  const { client } = await renderHabitList({ view: 'today' })
+  const { client } = await renderHabitList({ view: 'all' })
   await skipRow(CHILD)
   await findPromptDialog('habits.autoLogParentTitle')
   await settle(client)

@@ -1,72 +1,52 @@
-import { useContentFrameStyle } from '@/hooks/use-content-frame-style'
-import { useRootScrollToTop } from '@/components/shell/root-scroll-context'
-import { RootNotificationHeader } from '@/components/navigation/root-notification-header'
-import { useCallback, useEffect, useMemo, useRef } from 'react'
+import { useEffect, useState } from 'react'
+import { StyleSheet, View } from 'react-native'
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import { profileKeys } from '@orbit/shared/query'
-import { ScrollView, Text, View } from 'react-native'
 import { useTranslation } from 'react-i18next'
-import { useShellScrollerClearance } from '@/components/shell/shell-scroller-clearance'
-import { ScreenReaderHeading } from '@/components/ui/screen-reader-heading'
+import { PageScreen } from '@/components/kit/screens'
+import { PageSkeleton } from '@/components/kit/page-skeleton'
+import { TopBar } from '@/components/kit/top-bar'
+import { ErrorText } from '@/components/kit/words'
+import { NotificationBell } from '@/components/navigation/notification-bell'
+import { ProfileRows } from '@/components/profile/profile-rows'
+import { ProfileUsage } from '@/components/profile/profile-usage'
+import { ThemeToggle } from '@/components/ui/theme-toggle'
 import { useProfile } from '@/hooks/use-profile'
 import { useRefreshOnFocus } from '@/hooks/use-refresh-on-focus'
-import { createTokensV2 } from '@/lib/theme'
-import { useAppTheme } from '@/lib/use-app-theme'
-import { createProfileStyles } from './profile/_components/profile-styles'
-import { ProfileSettingsContent } from './profile/_components/profile-settings-content'
 
 const SHOWN_QUERY_KEYS = [profileKeys.all]
 
 export default function ProfileScreen() {
   useRefreshOnFocus(SHOWN_QUERY_KEYS)
-  const scrollRef = useRef<ScrollView>(null)
-  useRootScrollToTop('perfil', useCallback(() => scrollRef.current?.scrollTo({ y: 0, animated: false }), []))
-  const contentFrameStyle = useContentFrameStyle()
   const { t } = useTranslation()
   const router = useRouter()
   const { subscription } = useLocalSearchParams<{ subscription?: string }>()
   useEffect(() => {
     if (subscription === 'success') router.replace('/profile/ai?subscription=success')
   }, [router, subscription])
-  const clearance = useShellScrollerClearance()
-  const { profile, isLoading, error, patchProfile } = useProfile()
-  const { currentScheme, currentTheme } = useAppTheme()
-  const tokens = useMemo(
-    () => createTokensV2(currentScheme, currentTheme),
-    [currentScheme, currentTheme],
-  )
-  const styles = useMemo(() => createProfileStyles(), [])
-
+  const { profile, isLoading, error } = useProfile()
+  // WHY: A failed read starts again when a row mounts its own observer, which sets the query back to pending. The skeleton shows only before the first end of a read, so the rows stay mounted. https://tanstack.com/query/v5/docs/framework/react/guides/query-retries
+  const [read, setRead] = useState(false)
+  if (!isLoading && !read) setRead(true)
+  if (isLoading && !read) return <PageSkeleton shape="settings" label={t('profile.loading')} />
+  const plan = profile?.hasProAccess ? `${t('common.appName')} Pro` : t('profile.allowance.free')
   return (
-    <View
-      style={[styles.safeArea, { backgroundColor: tokens.bg }]}
+    <PageScreen
+      top={<TopBar title={t('nav.profile')} tools={<View style={styles.tools}><ThemeToggle /><NotificationBell /></View>} />}
+      title={`${profile?.name ?? t('nav.profile')}|${plan}`}
+      scene={{ act: 'perch', options: { target: 'lane', x: 1, size: 0.46, looks: [['lane', 0.5, 0.5], ['cell', 0.3, 0.5, 0], ['cell', 0.3, 0.5, 2]] } }}
+      talk
     >
-      <ScreenReaderHeading title={t('nav.profile')} />
-      <ScrollView
-        ref={scrollRef}
-        testID="profile-scroller"
-        style={styles.container}
-        contentContainerStyle={{ paddingBottom: clearance }}
-        showsVerticalScrollIndicator={false}
-      >
-        <RootNotificationHeader />
-        <View testID="profile-content" style={[contentFrameStyle, styles.scrollContent]}>
-          {error ? (
-            <View style={styles.errorBlock}>
-              <Text style={[styles.errorText, { color: tokens.statusBadText }]}>
-                {__DEV__ && error instanceof Error
-                  ? error.message
-                  : t('errors.loadProfile')}
-              </Text>
-            </View>
-          ) : null}
-          <ProfileSettingsContent
-            profile={profile}
-            isLoading={isLoading}
-            patchProfile={patchProfile}
-          />
-        </View>
-      </ScrollView>
-    </View>
+      <View testID="profile-content" style={styles.content}>
+        {error ? <ErrorText>{__DEV__ && error instanceof Error ? error.message : t('errors.loadProfile')}</ErrorText> : null}
+        {profile ? <ProfileUsage profile={profile} /> : null}
+        <ProfileRows />
+      </View>
+    </PageScreen>
   )
 }
+
+const styles = StyleSheet.create({
+  tools: { flexDirection: 'row', alignItems: 'center' },
+  content: { gap: 24, paddingTop: 32 },
+})

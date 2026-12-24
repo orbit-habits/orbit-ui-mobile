@@ -105,14 +105,8 @@ export default defineConfig({
         'components/wrapped/wrapped-slide.tsx',
         'app/wrapped.tsx',
         'components/chat/conflict-warning.tsx',
-        'components/goals/edit-goal-modal.tsx',
-        'components/goals/edit-goal-modal/edit-goal-deadline-field.tsx',
-        'components/goals/edit-goal-modal/edit-goal-target-fields.tsx',
-        'components/habits/checklist-templates.tsx',
-        'components/habits/description-viewer.tsx',
-        'components/habits/goal-linking-field.tsx',
+        'components/habits/use-linkable-goals.ts',
         'components/habits/habit-checklist.tsx',
-        'components/habits/habit-form-fields/slip-alert-section.tsx',
         'components/habits/habit-form-fields/tag-editor-row.tsx',
         'components/navigation/bottom-tab-bar.tsx',
         'components/navigation/notification-detail-modal.tsx',
@@ -120,7 +114,6 @@ export default defineConfig({
         'components/onboarding/onboarding-complete.tsx',
         'components/onboarding/onboarding-create-habit.tsx',
         'components/onboarding/onboarding-welcome.tsx',
-        'components/profile/profile-nav-icon.tsx',
         'components/referral/referral-drawer.tsx',
         'components/ui/app-date-picker.tsx',
         'components/ui/app-toast.tsx',
@@ -161,6 +154,22 @@ export default defineConfig({
   },
   resolve: {
     alias: [
+      {
+        find: /^expo-router$/,
+        replacement: path.resolve(__dirname, './test-mocks/expo-router.ts'),
+      },
+      {
+        find: 'expo-router/react-navigation',
+        replacement: path.resolve(__dirname, './test-mocks/expo-router-react-navigation.ts'),
+      },
+      {
+        find: '@lodev09/react-native-true-sheet',
+        replacement: path.resolve(__dirname, './__tests__/support/native-sheet-double.tsx'),
+      },
+      {
+        find: 'expo-asset',
+        replacement: path.resolve(__dirname, './test-mocks/expo-asset.ts'),
+      },
       {
         find: 'react-native/Libraries/Animated/NativeAnimatedHelper',
         replacement: path.resolve(__dirname, './test-mocks/native-animated-helper.ts'),
@@ -236,6 +245,10 @@ export default defineConfig({
       {
         find: 'react-native-view-shot',
         replacement: path.resolve(__dirname, './test-mocks/react-native-view-shot.ts'),
+      },
+      {
+        find: 'expo-crypto',
+        replacement: path.resolve(__dirname, './test-mocks/expo-crypto.ts'),
       },
       {
         find: 'expo-sharing',

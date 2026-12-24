@@ -77,7 +77,7 @@ export function commandsOf({ ui: uiPaths = [], api: apiPaths = [], landing: land
   }
   if (browserTests.length > 0) commands.push({ name: "browser tests apps/web", cwd: join(roots.ui, "apps/web"), program: bin("vitest"), args: ["run", "--project=chromium", "--passWithNoTests", ...browserTests] })
   if (uiPaths.length > 0) commands.push({ name: "product rules", cwd: roots.ui, program: "node", args: ["tools/guards.mjs"] })
-  // WHY: the guard tests of tools/ start Chromium, so the browser part of ci.yml runs them. https://github.com/orbit-habits/orbit-tickets/issues/3064
+  // WHY: the guard tests of tools/ start Chromium, so a part of ci.yml with Chromium runs them. https://github.com/orbit-habits/orbit-tickets/issues/3064
   if (uiPaths.some((path) => path.startsWith("tools/"))) commands.push({ name: "tools", cwd: roots.ui, program: "node", args: ["--test", "tools/*.test.mjs"] })
   // WHY: these tests read the workflows, the actions, the Vitest harness of apps/web and two fixtures of tools/, and guards.yml runs them only after the merge. https://github.com/orbit-habits/orbit-tickets/issues/3068
   if (uiPaths.some((path) => GITHUB_SCRIPT_INPUTS.test(path))) commands.push({ name: "github scripts", cwd: roots.ui, program: "node", args: ["--test", ".github/scripts/*.test.mjs"] })
@@ -94,7 +94,7 @@ export function commandsOf({ ui: uiPaths = [], api: apiPaths = [], landing: land
 export function partOf(commands, { only, shard } = {}) {
   return commands
     .filter(({ name }) => !only || only.split(",").some((start) => name.startsWith(start)))
-    .map((command) => (shard && command.name.startsWith("tests ") ? { ...command, args: [...command.args, `--shard=${shard}`] } : command))
+    .map((command) => (shard && /^(browser )?tests /.test(command.name) ? { ...command, args: [...command.args, `--shard=${shard}`] } : command))
 }
 
 const report = (result) => {

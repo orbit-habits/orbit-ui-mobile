@@ -7,7 +7,10 @@ import { makeEnrichedHabitDetail } from '@orbit/shared/test-support/habit-detail
 import type { SwitchProps } from '@orbit/shared/contracts/forms'
 import type { ChecklistItem, HabitDetail, HabitFullDetail, HabitScheduleItem, UpdateHabitRequest } from '@orbit/shared/types/habit'
 import { createGate, installHabitHookHarness, makeHabit, setOnline } from '@/__tests__/support/habit-hook-harness'
-import { useCreateHabit, useCreateSubHabit, useUpdateChecklist, useUpdateHabit } from '@/hooks/use-habits'
+import { useCreateHabit } from '@/hooks/use-create-habit'
+import { useCreateSubHabit } from '@/hooks/use-create-sub-habit'
+import { useUpdateChecklist } from '@/hooks/use-update-checklist'
+import { useUpdateHabit } from '@/hooks/use-update-habit'
 import { Switch } from '@/components/ui/switch'
 import { getAll } from '@/lib/offline-queue'
 

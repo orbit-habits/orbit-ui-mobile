@@ -6,10 +6,9 @@ import { SelectionIndicator } from '@/components/ui/selection-indicator'
 import { MotionPressable } from '@/components/ui/motion-pressable'
 import { SwitchTrack } from '@/components/ui/switch'
 import { Checkbox } from '@/components/ui/checkbox'
-import { Chip } from '@/components/ui/chip'
 import { RadioRow } from '@/components/ui/select-check'
 import { createTokensV2 } from '@/lib/theme'
-import { motionDurations, motionPresets } from '@orbit/shared/theme'
+import { motionPresets } from '@orbit/shared/theme'
 
 const preference = vi.hoisted(() => ({ reduced: false }))
 vi.mock('@/lib/motion', async (importOriginal) => ({ ...await importOriginal<typeof import('@/lib/motion')>(), usePrefersReducedMotion: () => preference.reduced }))
@@ -31,20 +30,17 @@ describe('selection motion', () => {
     TestRenderer.act(() => tree!.unmount())
   })
 
-  it('moves to measured segment bounds while selection changes immediately', () => {
+  it('changes the selected view at once, with no moving indicator', () => {
     const onChange = vi.fn()
     const options = [{ value: 'one', label: 'One' }, { value: 'two', label: 'Two' }] as const
     let tree: ReturnType<typeof TestRenderer.create>
     const render = (value: 'one' | 'two') => <SegmentedControl options={options} value={value} label="View" onChange={onChange} />
     TestRenderer.act(() => { tree = TestRenderer.create(render('one')) })
-    for (const [index, value] of ['one', 'two'].entries()) {
-      const segment = tree!.root.findByProps({ testID: `segment-${value}-${index ? 'unselected' : 'selected'}-enabled` })
-      TestRenderer.act(() => segment.props.onLayout({ nativeEvent: { layout: { x: 4 + index * 80, y: 4, width: 76, height: 48 } } }))
-    }
+    const checked = (value: string) => (tree!.root.findAll((node: { props: Record<string, any> }) => typeof node.props.testID === 'string' && node.props.testID.startsWith(`segment-${value}-`) && node.props.accessibilityRole === 'radio')[0]!.props.accessibilityState as { checked: boolean }).checked
+    expect([checked('one'), checked('two')]).toEqual([true, false])
     TestRenderer.act(() => tree!.update(render('two')))
-    const indicator = tree!.root.findByProps({ testID: 'selection-motion-indicator' })
-    expect(StyleSheet.flatten(indicator.props.style)).toMatchObject({ width: 76, transform: [{ translateX: 84 }, { translateY: 4 }] })
-    expect(StyleSheet.flatten(indicator.props.style).transition).toContain(`${motionDurations.fast}ms`)
+    expect([checked('one'), checked('two')]).toEqual([false, true])
+    expect(tree!.root.findAll((node: { props: Record<string, unknown> }) => node.props.testID === 'selection-motion-indicator')).toHaveLength(0)
     TestRenderer.act(() => tree!.unmount())
   })
 
@@ -91,12 +87,10 @@ describe('selection motion', () => {
   })
 
   it.each([
-    ['chip', (selected: boolean) => <Chip active={selected} onPress={vi.fn()}>Chip</Chip>, 'hairline', 1],
-    ['period chip', (selected: boolean) => <Chip variant="period" active={selected} onPress={vi.fn()}>Chip</Chip>, 'hairline', 1.5],
-    ['radio row', (selected: boolean) => <RadioRow label="Radio" selected={selected} onSelect={vi.fn()} />, null, 1.5],
-  ] as const)('settles the %s inset ring at its own edge and width on the selection preset, and at once under reduced motion', (_name, render, rest, width) => {
+    ['radio row', (selected: boolean) => <RadioRow label="Radio" selected={selected} onSelect={vi.fn()} />, 1.5],
+  ] as const)('settles the %s inset ring at its own edge and width on the selection preset, and at once under reduced motion', (_name, render, width) => {
     const { enterDuration, exitDuration, enterEasing, exitEasing } = motionPresets.selection
-    const restColor = rest === null ? 'transparent' : createTokensV2('orange', 'dark')[rest]
+    const restColor = 'transparent'
     for (const reduced of [false, true]) {
       preference.reduced = reduced
       let tree: ReturnType<typeof TestRenderer.create>
@@ -140,7 +134,7 @@ describe('selection motion', () => {
     TestRenderer.act(() => { tree = TestRenderer.create(<SwitchTrack checked={false} />) })
     expect(thumb()).toMatchObject({ transform: [{ translateX: 3 }], transition: `transform ${reduced ? 0 : enterDuration}ms cubic-bezier(${enterEasing.join(',')})` })
     TestRenderer.act(() => tree!.update(<SwitchTrack checked />))
-    expect(thumb().transform).toEqual([{ translateX: 23 }])
+    expect(thumb().transform).toEqual([{ translateX: 21 }])
     TestRenderer.act(() => tree!.unmount())
     preference.reduced = false
   })

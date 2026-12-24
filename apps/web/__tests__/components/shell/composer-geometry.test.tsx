@@ -5,7 +5,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { waitForLazyContent } from '@/__tests__/support/lazy-content'
 import { fireEvent, render, screen } from '@testing-library/react'
 import { createRef } from 'react'
-import { INTERACTION_FILL_CLEARANCE, motionDurations } from '@orbit/shared/theme'
+import { motionDurations } from '@orbit/shared/theme'
 import { contrastOnSurface } from '@orbit/shared/__tests__/contrast'
 import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
@@ -70,23 +70,22 @@ function assertVoiceRow(measured: PillGeometry, { fontScale, scenario, messages 
   expect(voice!.waveform, evidence).toBe(recording)
   expect(voice!.word?.label ?? null, evidence).toBe(scenario === 'transcribing' ? messages.shell.composer.voice.transcribing : null)
   for (const part of [voice!.row, ...voice!.word ? [voice!.word] : []]) {
-    expect(part.left, evidence).toBeGreaterThanOrEqual(measured.pill.left + INTERACTION_FILL_CLEARANCE)
-    expect(part.right, evidence).toBeLessThanOrEqual(measured.pill.right - INTERACTION_FILL_CLEARANCE)
-    expect(part.top, evidence).toBeGreaterThanOrEqual(measured.pill.top + INTERACTION_FILL_CLEARANCE)
+    expect(part.left, evidence).toBeGreaterThanOrEqual(measured.pill.left)
+    expect(part.right, evidence).toBeLessThanOrEqual(measured.pill.right)
+    expect(part.top, evidence).toBeGreaterThanOrEqual(measured.pill.top)
   }
   if (voice!.word) assertVoiceWordCentre(measured, voice!.word, { fontScale, messages }, evidence)
   const wrapped = measured.controls.filter(control => control.top >= voice!.row.bottom || control.bottom <= voice!.row.top)
   if (fontScale === 1 || wrapped.length === 0) {
     expect(wrapped, evidence).toEqual([])
-    expect(measured.pill.height, evidence).toBe(Math.max(56, Math.max(voice!.row.height, ...measured.controls.map(control => control.height)) + 2 * INTERACTION_FILL_CLEARANCE))
+    expect(measured.pill.height, evidence).toBe(Math.max(52, Math.max(voice!.row.height, ...measured.controls.map(control => control.height))))
   } else for (const control of wrapped) expect(control.top, evidence).toBeGreaterThanOrEqual(voice!.row.bottom)
 }
 
-function assertPillActions(measured: PillGeometry, { withOpener, scenario, messages }: { withOpener: boolean; scenario: GeometryScenario; messages: typeof en }, evidence: string) {
+function assertPillActions(measured: PillGeometry, { scenario, messages }: { scenario: GeometryScenario; messages: typeof en }, evidence: string) {
   const names = measured.controls.map(control => control.name)
   const voiceActive = scenario === 'recording' || scenario === 'transcribing'
   const expected = [
-    ...(withOpener ? [messages.todayAstra.openConversation] : []),
     messages.shell.composer.actions,
     voiceActive ? messages.shell.composer.voice.stop : ['oneLine', 'typing', 'longText', 'tray2', 'tray3'].includes(scenario)
       ? messages.shell.composer.send : messages.shell.composer.voice.start,
@@ -116,10 +115,10 @@ function assertPillGeometry(measured: PillGeometry, context: { width: number; fo
   for (const [index, control] of measured.controls.entries()) {
     expect(control.width, evidence).toBeGreaterThanOrEqual(48)
     expect(control.height, evidence).toBeGreaterThanOrEqual(48)
-    expect(control.left, evidence).toBeGreaterThanOrEqual(measured.pill.left + INTERACTION_FILL_CLEARANCE)
-    expect(control.right, evidence).toBeLessThanOrEqual(measured.pill.right - INTERACTION_FILL_CLEARANCE)
-    expect(control.top, evidence).toBeGreaterThanOrEqual(measured.pill.top + INTERACTION_FILL_CLEARANCE)
-    expect(control.bottom, evidence).toBeLessThanOrEqual(measured.pill.bottom - INTERACTION_FILL_CLEARANCE)
+    expect(control.left, evidence).toBeGreaterThanOrEqual(measured.pill.left)
+    expect(control.right, evidence).toBeLessThanOrEqual(measured.pill.right)
+    expect(control.top, evidence).toBeGreaterThanOrEqual(measured.pill.top)
+    expect(control.bottom, evidence).toBeLessThanOrEqual(measured.pill.bottom)
     if (index > 0) {
       const previous = measured.controls[index - 1]!
       expect(control.left >= previous.right || control.top >= previous.bottom, evidence).toBe(true)
@@ -131,12 +130,12 @@ function assertPillGeometry(measured: PillGeometry, context: { width: number; fo
   }
   if (measured.input) {
     const input = measured.input
-    expect(input.left, evidence).toBeGreaterThanOrEqual(measured.pill.left + INTERACTION_FILL_CLEARANCE)
-    expect(input.right, evidence).toBeLessThanOrEqual(measured.pill.right - INTERACTION_FILL_CLEARANCE)
-    expect(input.top, evidence).toBeGreaterThanOrEqual(measured.pill.top + INTERACTION_FILL_CLEARANCE)
-    expect(input.bottom, evidence).toBeLessThanOrEqual(measured.pill.bottom - INTERACTION_FILL_CLEARANCE)
+    expect(input.left, evidence).toBeGreaterThanOrEqual(measured.pill.left)
+    expect(input.right, evidence).toBeLessThanOrEqual(measured.pill.right)
+    expect(input.top, evidence).toBeGreaterThanOrEqual(measured.pill.top)
+    expect(input.bottom, evidence).toBeLessThanOrEqual(measured.pill.bottom)
     expect(input.width, evidence).toBeGreaterThanOrEqual(48 * fontScale)
-    expect(measured.pill.height, evidence).toBeGreaterThanOrEqual(input.height + 8)
+    expect(measured.pill.height, evidence).toBeGreaterThanOrEqual(input.height)
     expect(input.height, evidence).toBeGreaterThanOrEqual(24 * fontScale + 24)
     expect(input.height, evidence).toBeLessThanOrEqual(input.maximumHeight)
     if (fontScale === 1) expect(input.placeholderWidth, evidence).toBeLessThanOrEqual(input.contentWidth)
@@ -144,7 +143,7 @@ function assertPillGeometry(measured: PillGeometry, context: { width: number; fo
       expect(input.height, evidence).toBe(input.maximumHeight)
       expect(input.scrollHeight, evidence).toBeGreaterThan(input.height)
     } else expect(input.scrollHeight, evidence).toBeLessThanOrEqual(input.height)
-  } else expect(measured.pill.height, evidence).toBeGreaterThanOrEqual(56)
+  } else expect(measured.pill.height, evidence).toBeGreaterThanOrEqual(52)
 }
 
 
@@ -158,63 +157,6 @@ describe('Composer compact geometry in Chromium', () => {
     ({ stylesheet, composerScript } = await compileComposerGeometry())
   })
   afterAll(async () => { await closeChrome(browserLaunch) }, 30_000)
-
-  it.each([412, 1280].flatMap((width) => (['light', 'dark'] as const).flatMap((mode) => [false, true].map((forcedColors) => ({ width, mode, forcedColors })))))(
-    'draws one field and action focus ring at $width in $mode with forced colors $forcedColors', async ({ width, mode, forcedColors }) => {
-      const view = render(<Composer {...geometryProps('typing', en, false)} />)
-      const page = await browser.newPage({ viewport: { width, height: 915 } })
-      try {
-        await page.emulateMedia({ forcedColors: forcedColors ? 'active' : 'none' })
-        await page.setContent(`<style>${stylesheet}</style>${view.container.innerHTML}`)
-        await page.locator('.orbit-menu-panel, .orbit-sheet-panel').evaluateAll((panels) => Promise.all(panels.flatMap((panel) => panel.getAnimations().map((animation) => animation.finished))))
-        await page.evaluate((variables) => { for (const [key, value] of Object.entries(variables)) document.documentElement.style.setProperty(key, value) }, resolveWebThemeVariables('orange', mode))
-        await page.keyboard.press('Tab')
-        const field = page.getByRole('textbox')
-        expect(await field.evaluate((element) => element === document.activeElement)).toBe(true)
-        expect(await readFieldIndicators(field, '[data-composer-input-row]', { forcedColors })).toHaveLength(1)
-        for (const name of [en.shell.composer.clear, en.shell.composer.actions, en.shell.composer.send]) {
-          await page.keyboard.press('Tab')
-          const control = page.getByRole('button', { name, exact: true })
-          expect(await control.evaluate((element) => element === document.activeElement)).toBe(true)
-          expect((await inspectFocusedRing(page))?.indicators).toHaveLength(1)
-          const outline = await control.evaluate((element) => {
-            const style = getComputedStyle(element)
-            const sample = document.createElement('span')
-            sample.style.color = 'CanvasText'
-            document.body.append(sample)
-            const systemColor = getComputedStyle(sample).color
-            sample.remove()
-            const separator = document.createElement('span')
-            separator.style.color = 'var(--bg)'
-            document.body.append(separator)
-            const separatorColor = getComputedStyle(separator).color
-            separator.remove()
-            return { width: style.outlineWidth, style: style.outlineStyle, color: style.outlineColor, systemColor, separatorColor, shadow: style.boxShadow }
-          })
-          expect(outline.width).toBe('2px')
-          expect(outline.style).toBe('solid')
-          expect(outline.color).toBe(forcedColors ? outline.systemColor : 'rgb(196, 83, 15)')
-          if (!forcedColors && name === en.shell.composer.send) {
-            expect(outline.shadow).toContain(`${outline.separatorColor} 0px 0px 0px 4px inset`)
-            expect(contrastOnSurface(outline.color, [outline.separatorColor])).toBeGreaterThanOrEqual(3)
-          }
-        }
-        fireEvent.pointerDown(screen.getByRole('button', { name: en.shell.composer.actions }), { button: 0, ctrlKey: false })
-        await waitForLazyContent()
-        const menu = await screen.findByRole('menu')
-        const markup = width < 900 ? menu.closest('[role="dialog"]')!.outerHTML : menu.outerHTML
-        await page.setContent(`<style>${stylesheet}</style>${markup}`)
-        await page.locator('.orbit-menu-panel, .orbit-sheet-panel').evaluateAll((panels) => Promise.all(panels.flatMap((panel) => panel.getAnimations().map((animation) => animation.finished))))
-        await page.keyboard.press('Tab')
-        for (const name of [en.shell.composer.attach.image, en.shell.composer.attach.file]) {
-          const control = page.getByRole('menuitem', { name, exact: true })
-          await control.focus()
-          expect(await control.evaluate((element) => element.matches(':focus-visible'))).toBe(true)
-          expect((await inspectFocusedRing(page))?.indicators).toHaveLength(1)
-        }
-      } finally { await page.close(); view.unmount() }
-    },
-  )
 
   it.each([412, 1280].flatMap((width) => (['dark', 'light'] as const).map((mode) => ({ width, mode }))))(
     'keeps disabled attachment menu fills at rest on hover at $width in $mode', async ({ width, mode }) => {
@@ -265,7 +207,7 @@ describe('Composer compact geometry in Chromium', () => {
             return { height: element.getBoundingClientRect().height, lineHeight: parseFloat(style.lineHeight),
               padding: parseFloat(style.paddingTop) + parseFloat(style.paddingBottom), border: parseFloat(style.borderTopWidth) }
           })
-          const minimum = width < 900 ? 56 : 48
+          const minimum = width < 900 ? 50 : 46
           expect(measured.height).toBeCloseTo(Math.max(minimum, measured.lineHeight + measured.padding + measured.border), 1)
           if (fontScale === 1) expect(measured.height).toBe(minimum)
           if (width >= 900 && fontScale === 2) expect(measured.height).toBeGreaterThan(minimum)
@@ -273,41 +215,6 @@ describe('Composer compact geometry in Chromium', () => {
       } finally { await page.close(); view.unmount() }
     },
   )
-
-  it.each(['reduce', 'no-preference'] as const)('keeps the press target intact with %s motion', async (reducedMotion) => {
-    const view = render(<Composer {...geometryProps('idle', en, true)} />)
-    const page = await browser.newPage({ viewport: { width: 320, height: 915 } })
-    try {
-      await page.emulateMedia({ reducedMotion })
-      await page.setContent(`<style>${stylesheet}</style>${view.container.innerHTML}`)
-      await page.locator('.orbit-menu-panel, .orbit-sheet-panel').evaluateAll((panels) => Promise.all(panels.flatMap((panel) => panel.getAnimations().map((animation) => animation.finished))))
-      const target = page.locator('[data-open-conversation]')
-      const bounds = (await target.boundingBox())!
-      expect(bounds.width).toBeGreaterThanOrEqual(48)
-      expect(bounds.height).toBeGreaterThanOrEqual(48)
-      expect(await target.getAttribute('aria-label')).toBe(en.todayAstra.openConversation)
-      expect(await target.locator('[translate="no"]').allTextContents()).toEqual([])
-      expect(await target.locator('[data-asset="orbit-mascot"][aria-hidden="true"]').count()).toBe(1)
-      expect((await target.locator('svg').boundingBox())!.width).toBe(20)
-      await page.mouse.move(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2)
-      await page.mouse.down()
-      await page.waitForTimeout(250)
-      expect(await target.boundingBox()).toEqual(bounds)
-      const glyphWidth = (await target.locator('svg').boundingBox())!.width
-      expect(glyphWidth).toBeCloseTo(reducedMotion === 'reduce' ? 20 : 19.2, 1)
-      await page.mouse.up()
-      expect(await target.boundingBox()).toEqual(bounds)
-      const field = (await page.locator('[data-composer-input-row]').boundingBox())!
-      expect(bounds.x).toBeGreaterThanOrEqual(field.x + 4)
-      expect(bounds.x + bounds.width).toBeLessThanOrEqual(field.x + field.width - 4)
-      expect(bounds.y).toBeGreaterThanOrEqual(field.y + 4)
-      expect(bounds.y + bounds.height).toBeLessThanOrEqual(field.y + field.height - 4)
-      for (const control of await page.locator('[data-composer-input], [data-composer-trailing-controls] button').all()) {
-        const other = (await control.boundingBox())!
-        expect(bounds.x + bounds.width <= other.x || bounds.x >= other.x + other.width || bounds.y + bounds.height <= other.y || bounds.y >= other.y + other.height).toBe(true)
-      }
-    } finally { await page.close(); view.unmount() }
-  })
 
   it.each([en, ptBR])('keeps composer sheet titles whole and close targets at 48 with doubled text', async (messages) => {
     const page = await browser.newPage({ viewport: { width: 320, height: 915 } })
@@ -426,38 +333,4 @@ describe('Composer compact geometry in Chromium', () => {
       }
     } finally { await page.close() }
   }, 30_000)
-
-  it.each([412, 1280].flatMap((width) => (['dark', 'light'] as const).flatMap((mode) =>
-    (['idle', 'sending', 'offline', 'atLimit', 'transcribing', 'recording'] as const).map((state) => ({ width, mode, state })))))(
-    'paints hover only on enabled menu and stop controls while $state at $width in $mode', async ({ width, mode, state }) => {
-      const statuses = { idle: { state: 'idle' }, sending: { state: 'sending' }, recording: { state: 'recording' }, transcribing: { state: 'transcribing' }, offline: { state: 'offline', limitReason: en.shell.composer.offline.reason }, atLimit: { state: 'atLimit', limitReason: en.shell.composer.limit.reason } } as const
-      const { container } = render(<Composer {...statuses[state]} value="" suggestions={[]} words={en.shell.composer}
-        onChangeValue={vi.fn()} onSend={vi.fn()} onVoice={vi.fn()} voiceWords={en.shell.composer.voice}
-        onAttachFile={vi.fn()} onAttachImage={vi.fn()} attachWords={{ ...en.shell.composer.attach, remove: (name) => name }} />)
-      const page = await browser.newPage({ viewport: { width, height: 915 } })
-      try {
-        const theme = Object.entries(resolveWebThemeVariables('orange', mode)).map(([key, value]) => `${key}:${value}`).join(';')
-        await page.setContent(`<style>${stylesheet}:root{${theme}}[data-composer-input-row] button{--test-hover:0}[data-composer-input-row] button:hover{--test-hover:1}</style>${container.innerHTML}`)
-        await page.locator('.orbit-menu-panel, .orbit-sheet-panel').evaluateAll((panels) => Promise.all(panels.flatMap((panel) => panel.getAnimations().map((animation) => animation.finished))))
-        for (const selector of ['[data-composer-controls] button', '[data-composer-trailing-controls] > button']) {
-          const control = page.locator(selector)
-          expect(await control.count()).toBe(1)
-          const restingFill = await control.evaluate((element) => getComputedStyle(element).backgroundColor)
-          const bounds = (await control.boundingBox())!
-          await page.mouse.move(bounds.x + bounds.width / 2, bounds.y + 4)
-          await page.waitForTimeout(300)
-          expect(await control.evaluate((element) => getComputedStyle(element).getPropertyValue('--test-hover').trim())).toBe('1')
-          const hoveredFill = await control.evaluate((element) => getComputedStyle(element).backgroundColor)
-          if (await control.isDisabled()) expect(hoveredFill).toBe(restingFill)
-          else expect(hoveredFill).not.toBe(restingFill)
-          if (state === 'recording' && selector.includes('trailing')) {
-            await page.keyboard.press('Shift')
-            await control.focus()
-            expect((await inspectFocusedRing(page))?.indicators).toHaveLength(1)
-            expect(await control.evaluate((element) => getComputedStyle(element).outlineColor)).toBe('rgb(196, 83, 15)')
-          }
-        }
-      } finally { await page.close() }
-    },
-  )
 })

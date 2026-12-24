@@ -16,28 +16,17 @@ import { getCookieValue } from '../login/login-form-helpers'
 import { hydrateProfilePresentation } from '@/lib/profile-presentation'
 import { setRouteTransitionIntent } from '@/lib/motion/route-intent'
 import { usePreAccountCount } from '@/hooks/use-pre-account-count'
-import { useGuidedSignIn } from '@/components/auth/guided-sign-in'
-import { Lockup } from '@/components/ui/lockup'
-import { OrbitMascot, useStateMascotSize } from '@/components/ui/orbit-mascot'
+import { MomentScreen } from '@/components/kit/screens'
 import { PillLink } from '@/components/ui/pill-button'
-import { PrimaryActionSlot } from '@/components/ui/primary-action-slot'
 import { capturePreAccountFinished } from '@/lib/posthog'
 import { getGoogleAuthAppIntent, resolveAuthCallbackParams } from '@/lib/google-auth-app-intent'
 import type { LoginResponse } from '@orbit/shared/types/auth'
 
 function AppHandoff({ href }: Readonly<{ href: string }>) {
   const t = useTranslations()
-  const guided = useGuidedSignIn()
-  const size = useStateMascotSize()
-  if (!guided) return <div className="flex w-full flex-col gap-8 px-4 py-4 md:w-[420px] md:rounded-[var(--r-card)] md:bg-[var(--bg-card)] md:p-8 md:shadow-[inset_0_0_0_1px_var(--hairline-ghost)]">
-    <Lockup />
-    <div><PillLink href={href}>{t('auth.openInOrbit')}</PillLink></div>
-  </div>
   return (
-    <div data-app-handoff="" className="flex w-full max-w-[592px] flex-col items-center gap-6 px-4 py-4 text-center">
-      <OrbitMascot size={size} />
-      <h1 className="orbit-flow-question text-balance font-display text-[28px] leading-[1.18] text-[var(--fg-1)] lg:text-[34px] lg:leading-[1.15]">{t('auth.continueInApp')}</h1>
-      <PrimaryActionSlot><PillLink href={href}>{t('auth.openInOrbit')}</PillLink></PrimaryActionSlot>
+    <div data-app-handoff="" className="flex h-[calc(100dvh-var(--safe-top)-var(--safe-bottom))] min-h-0 w-full flex-col">
+      <MomentScreen max={46} title={t('auth.continueInApp')} scene={{ act: 'hello', options: { target: 'sky', size: 2 } }} ways={<PillLink href={href}>{t('auth.openInOrbit')}</PillLink>} />
     </div>
   )
 }

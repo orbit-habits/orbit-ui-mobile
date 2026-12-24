@@ -55,10 +55,10 @@ import {
   getById,
   remove,
   replaceEntityReferences,
-  subscribeQueueClear,
   update,
   updateMany,
 } from './offline-queue'
+import { subscribeQueueClear } from './offline-queue-clear'
 import { bulkDeleteRefusalId } from './bulk-delete-refusal'
 import {
   JOIN_SPECS,

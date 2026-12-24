@@ -53,9 +53,13 @@ describe('habit flow navigation', () => {
     expect(retreatHabitFlow({ step: 'type', trail: [], direction: 1 }, steps)).toBeNull()
   })
 
-  it('counts only the steps that remain and shows the summary position on a detail step', () => {
-    expect(habitFlowPosition({ step: 'when', trail: [], direction: 1 }, steps)).toEqual({ position: 2, total: 4 })
-    expect(habitFlowPosition({ step: 'type', trail: ['summary'], direction: 1 }, steps)).toEqual({ position: 4, total: 4 })
+  it('keeps the same number of dots from the first step to the summary, and a detail step adds none', () => {
+    expect(habitFlowPosition({ step: 'what', trail: [], direction: 1 }, ['what', 'when', 'summary'])).toEqual({ position: 1, total: 5 })
+    expect(habitFlowPosition({ step: 'when', trail: [], direction: 1 }, steps)).toEqual({ position: 2, total: 5 })
+    expect(habitFlowPosition({ step: 'summary', trail: [], direction: 1 }, steps)).toEqual({ position: 5, total: 5 })
+    expect(habitFlowPosition({ step: 'summary', trail: [], direction: 1 }, [...steps.slice(0, 3), 'reminder', 'summary'])).toEqual({ position: 5, total: 5 })
+    expect(habitFlowPosition({ step: 'type', trail: ['summary'], direction: 1 }, steps)).toEqual({ position: 5, total: 5 })
+    expect(habitFlowPosition({ step: 'summary', trail: [], direction: 1 }, ['summary'])).toEqual({ position: 1, total: 1 })
   })
 
   it('moves the person to the summary when the step they stand on no longer remains', () => {

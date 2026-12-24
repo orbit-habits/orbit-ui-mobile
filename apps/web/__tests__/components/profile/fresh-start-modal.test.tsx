@@ -88,7 +88,7 @@ describe('FreshStartModal', () => {
     mockResetAccount.mockReturnValueOnce(new Promise<void>((_resolve, rejectRequest) => { reject = rejectRequest }))
     render(<FreshStartModal open onOpenChange={vi.fn()} />)
     fireEvent.click(screen.getByText('profile.freshStart.reviewDeletion'))
-    const field = screen.getByLabelText('profile.freshStart.confirmLabel')
+    const field = screen.getByLabelText('profile.freshStart.confirmInstruction')
     fireEvent.change(field, { target: { value: 'ORBIT' } })
     const submit = screen.getByRole('button', { name: 'profile.freshStart.deleteData' })
     act(() => {
@@ -107,7 +107,7 @@ describe('FreshStartModal', () => {
     await retireHeldAccount()
     render(<FreshStartModal open onOpenChange={vi.fn()} />)
     fireEvent.click(screen.getByText('profile.freshStart.reviewDeletion'))
-    fireEvent.change(screen.getByLabelText('profile.freshStart.confirmLabel'), { target: { value: 'ORBIT' } })
+    fireEvent.change(screen.getByLabelText('profile.freshStart.confirmInstruction'), { target: { value: 'ORBIT' } })
     fireEvent.click(screen.getByText('profile.freshStart.deleteData'))
     expect(mockResetAccount).not.toHaveBeenCalled()
   })
@@ -122,7 +122,7 @@ describe('FreshStartModal', () => {
     const onOpenChange = vi.fn()
     render(<FreshStartModal open onOpenChange={onOpenChange} />)
     fireEvent.click(screen.getByText(destructiveActionMessage(locale, 'profile.freshStart.reviewDeletion')))
-    fireEvent.change(screen.getByLabelText(destructiveActionMessage(locale, 'profile.freshStart.confirmLabel')), { target: { value: 'ORBIT' } })
+    fireEvent.change(screen.getByLabelText(destructiveActionMessage(locale, 'profile.freshStart.confirmInstruction')), { target: { value: 'ORBIT' } })
     const label = destructiveActionMessage(locale, 'profile.freshStart.deleteData')
     fireEvent.click(screen.getByRole('button', { name: label }))
     expect(await screen.findByRole('alert')).toHaveTextContent(destructiveActionMessage(locale, key ?? 'profile.freshStart.errorGeneric'))
@@ -146,10 +146,10 @@ describe('FreshStartModal', () => {
     const onOpenChange = vi.fn()
     render(<FreshStartModal open onOpenChange={onOpenChange} />)
     fireEvent.click(screen.getByText('profile.freshStart.reviewDeletion'))
-    fireEvent.change(screen.getByLabelText('profile.freshStart.confirmLabel'), { target: { value: 'ORBIT' } })
+    fireEvent.change(screen.getByLabelText('profile.freshStart.confirmInstruction'), { target: { value: 'ORBIT' } })
     fireEvent.click(screen.getByText('profile.freshStart.deleteData'))
     await waitFor(() => expect(screen.getByRole('button', { name: 'profile.freshStart.deleteData' })).toBeEnabled())
-    expect(screen.getByRole('alert')).toBeVisible()
+    expect(screen.getByRole('alert')).toHaveTextContent(/\S/)
     for (const key of keys) expect(localStorage.getItem(key)).toBe('saved')
     expect(mockResetAccountQueries).not.toHaveBeenCalled()
     expect(mockRouterPush).not.toHaveBeenCalled()
@@ -165,7 +165,7 @@ describe('FreshStartModal', () => {
     mockResetAccount.mockReturnValueOnce(new Promise<void>((_resolve, rejectRequest) => { reject = rejectRequest }))
     render(<FreshStartModal open onOpenChange={vi.fn()} />)
     fireEvent.click(screen.getByText('profile.freshStart.reviewDeletion'))
-    fireEvent.change(screen.getByLabelText('profile.freshStart.confirmLabel'), { target: { value: 'ORBIT' } })
+    fireEvent.change(screen.getByLabelText('profile.freshStart.confirmInstruction'), { target: { value: 'ORBIT' } })
     fireEvent.click(screen.getByText('profile.freshStart.deleteData'))
     vi.stubGlobal('fetch', vi.fn())
     await replaceAccountWith('user-2')
@@ -185,27 +185,9 @@ describe('FreshStartModal', () => {
     expect(container.querySelector('[data-testid="overlay"]')).not.toBeInTheDocument()
   })
 
-  it('renders overlay with the reset heading when open', () => {
+  it('asks the question on the info step', () => {
     render(<FreshStartModal open={true} onOpenChange={vi.fn()} />)
-    expect(screen.getByTestId('sheet')).toBeInTheDocument()
-    expect(screen.getByText('profile.freshStart.heading')).toBeInTheDocument()
-  })
-
-  it('pins both steps\' actions in the sheet footer, never in the scrolling body', () => {
-    render(<FreshStartModal open={true} onOpenChange={vi.fn()} />)
-    expect(sheetSlotButtons('sheet-actions')).toEqual(['common.cancel', 'profile.freshStart.reviewDeletion'])
-    expectSmallSheetActions()
-    expect(sheetSlotButtons('sheet-body')).toEqual([])
-
-    fireEvent.click(screen.getByRole('button', { name: 'profile.freshStart.reviewDeletion' }))
-    expect(sheetSlotButtons('sheet-actions')).toEqual(['common.cancel', 'profile.freshStart.deleteData'])
-    expectSmallSheetActions()
-    expect(sheetSlotButtons('sheet-body')).toEqual([])
-  })
-
-  it('shows info step by default with description', () => {
-    render(<FreshStartModal open={true} onOpenChange={vi.fn()} />)
-    expect(screen.getByText('profile.freshStart.description')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1, name: 'profile.freshStart.question' })).toBeInTheDocument()
   })
 
   it('shows deleted items list in info step', () => {
@@ -228,32 +210,13 @@ describe('FreshStartModal', () => {
     expect(screen.getByText('profile.freshStart.preservePreferences')).toBeInTheDocument()
   })
 
-  it('has a continue button in info step', () => {
-    render(<FreshStartModal open={true} onOpenChange={vi.fn()} />)
-    expect(screen.getByRole('button', { name: 'profile.freshStart.reviewDeletion' })).toHaveAttribute('data-variant', 'caution')
-  })
-
-  it('names the deletion review and lets both actions hug their labels in each step', () => {
-    render(<FreshStartModal open onOpenChange={vi.fn()} />)
-    const review = screen.getByRole('button', { name: 'profile.freshStart.reviewDeletion' })
-    const cancel = screen.getByRole('button', { name: 'common.cancel' })
-    expect(review.style.width).toBe('auto')
-    expect(cancel.style.width).toBe('auto')
-
-    fireEvent.click(review)
-    const deleteData = screen.getByRole('button', { name: 'profile.freshStart.deleteData' })
-    expect(deleteData.style.width).toBe('auto')
-    expect(screen.getByRole('button', { name: 'common.cancel' }).style.width).toBe('auto')
-  })
-
   it('transitions to confirm step on continue click', () => {
     render(<FreshStartModal open={true} onOpenChange={vi.fn()} />)
 
     fireEvent.click(screen.getByText('profile.freshStart.reviewDeletion'))
 
-    const confirmField = screen.getByLabelText('profile.freshStart.confirmLabel')
-    expect(confirmField).toHaveAccessibleDescription('profile.freshStart.confirmInstruction')
-    expect(screen.getAllByText('profile.freshStart.confirmInstruction')).toHaveLength(1)
+    const confirmField = screen.getByLabelText('profile.freshStart.confirmInstruction')
+    expect(screen.getByText('profile.freshStart.description')).toBeInTheDocument()
     expect(screen.getByPlaceholderText('profile.freshStart.confirmPlaceholder')).toBeInTheDocument()
   })
 
@@ -264,20 +227,19 @@ describe('FreshStartModal', () => {
     review.focus()
     fireEvent.click(review)
 
-    expect(screen.getByLabelText('profile.freshStart.confirmLabel')).toHaveFocus()
+    expect(screen.getByLabelText('profile.freshStart.confirmInstruction')).toHaveFocus()
   })
 
-  it('confirm button is disabled when text is not ORBIT', () => {
+  it('does not reset when the text is not ORBIT', () => {
     render(<FreshStartModal open={true} onOpenChange={vi.fn()} />)
 
     fireEvent.click(screen.getByText('profile.freshStart.reviewDeletion'))
 
-    const confirmBtn = screen.getByRole('button', { name: 'profile.freshStart.deleteData' })
-    expect(confirmBtn).toHaveAttribute('data-variant', 'caution')
-    expect(confirmBtn).toBeDisabled()
+    fireEvent.click(screen.getByRole('button', { name: 'profile.freshStart.deleteData' }))
+    expect(mockResetAccount).not.toHaveBeenCalled()
   })
 
-  it('confirm button is disabled when input is partial', () => {
+  it('does not reset when the input is partial', () => {
     render(<FreshStartModal open={true} onOpenChange={vi.fn()} />)
 
     fireEvent.click(screen.getByText('profile.freshStart.reviewDeletion'))
@@ -285,8 +247,8 @@ describe('FreshStartModal', () => {
     const input = screen.getByPlaceholderText('profile.freshStart.confirmPlaceholder')
     fireEvent.change(input, { target: { value: 'ORB' } })
 
-    const confirmBtn = screen.getByRole('button', { name: 'profile.freshStart.deleteData' })
-    expect(confirmBtn).toBeDisabled()
+    fireEvent.click(screen.getByRole('button', { name: 'profile.freshStart.deleteData' }))
+    expect(mockResetAccount).not.toHaveBeenCalled()
   })
 
   it('confirm button becomes enabled when user types ORBIT', () => {
@@ -329,7 +291,7 @@ describe('FreshStartModal', () => {
     })
   })
 
-  it('closes the sheet, clears queries and navigates after successful reset', async () => {
+  it('clears queries after a successful reset, and Start closes the page and opens Today', async () => {
     const onOpenChange = vi.fn()
     render(<FreshStartModal open={true} onOpenChange={onOpenChange} />)
 
@@ -340,14 +302,12 @@ describe('FreshStartModal', () => {
 
     fireEvent.click(screen.getByText('profile.freshStart.deleteData'))
 
-    await waitFor(() => {
-      expect(onOpenChange).toHaveBeenCalledWith(false)
-    })
+    fireEvent.click(await screen.findByRole('button', { name: 'result.account.openToday' }))
 
     await waitFor(() => {
+      expect(onOpenChange).toHaveBeenCalledWith(false)
       expect(mockResetAccountQueries).toHaveBeenCalledTimes(1)
       expect(mockRouterPush).toHaveBeenCalledWith('/')
-      expect(mockRouterRefresh).toHaveBeenCalledTimes(1)
     })
   })
 
@@ -372,7 +332,7 @@ describe('FreshStartModal', () => {
     expect(mockRouterPush).not.toHaveBeenCalled()
   })
 
-  it('shows a failed reset in the pinned footer, beside Delete data', async () => {
+  it('shows a failed reset on the desk, beside Delete data', async () => {
     mockResetAccount.mockRejectedValueOnce(new Error('Server error'))
     render(<FreshStartModal open={true} onOpenChange={vi.fn()} />)
 
@@ -380,7 +340,7 @@ describe('FreshStartModal', () => {
     fireEvent.change(screen.getByPlaceholderText('profile.freshStart.confirmPlaceholder'), { target: { value: 'ORBIT' } })
     fireEvent.click(screen.getByText('profile.freshStart.deleteData'))
 
-    expect((await screen.findByRole('alert')).closest('[data-slot="sheet-actions"]')).not.toBeNull()
+    expect((await screen.findByRole('alert')).closest('[data-scene="desk"]')).not.toBeNull()
     expect(useAuthStore.getState().isAuthenticated).toBe(true)
     expect(getHeldAccountId()).toBe('user-1')
   })
@@ -433,20 +393,14 @@ describe('FreshStartModal', () => {
     expect(mockResetAccount).not.toHaveBeenCalled()
   })
 
-  it('cancels through the exit transition rather than dropping the sheet', () => {
-    sheetTestControls.defer(true)
+  it('cancels from the confirmation page with the Cancel word', () => {
     const onOpenChange = vi.fn()
     render(<FreshStartModal open onOpenChange={onOpenChange} />)
+    fireEvent.click(screen.getByRole('button', { name: 'profile.freshStart.reviewDeletion' }))
 
     fireEvent.click(screen.getByRole('button', { name: 'common.cancel' }))
 
-    expect(sheetTestControls.isDismissPending).toBe(true)
-    expect(onOpenChange).not.toHaveBeenCalled()
-
-    sheetTestControls.completeDismissal()
-
     expect(onOpenChange).toHaveBeenCalledWith(false)
-    sheetTestControls.defer(false)
   })
 
   it('resets state when the sheet closes', () => {
@@ -457,11 +411,12 @@ describe('FreshStartModal', () => {
     )
 
     fireEvent.click(screen.getByText('profile.freshStart.reviewDeletion'))
-    expect(screen.getByLabelText('profile.freshStart.confirmLabel')).toBeInTheDocument()
+    expect(screen.getByLabelText('profile.freshStart.confirmInstruction')).toBeInTheDocument()
 
-    fireEvent.click(screen.getByRole('button', { name: 'close-overlay' }))
+    fireEvent.click(screen.getByRole('button', { name: 'common.cancel' }))
 
-    expect(screen.getByText('profile.freshStart.description')).toBeInTheDocument()
+    expect(onOpenChange).toHaveBeenCalledWith(false)
+    expect(screen.getByRole('heading', { level: 1, name: 'profile.freshStart.question' })).toBeInTheDocument()
   })
 })
 
@@ -481,7 +436,7 @@ describe('FreshStartModal across an account change', () => {
   function armTheErasure() {
     render(<FreshStartModal open onOpenChange={vi.fn()} />)
     fireEvent.click(screen.getByText('profile.freshStart.reviewDeletion'))
-    const field = screen.getByLabelText('profile.freshStart.confirmLabel')
+    const field = screen.getByLabelText('profile.freshStart.confirmInstruction')
     fireEvent.change(field, { target: { value: 'ORBIT' } })
     expect(field).toHaveValue('ORBIT')
   }
@@ -491,8 +446,8 @@ describe('FreshStartModal across an account change', () => {
 
     await replaceAccountWith('user-2')
 
-    expect(screen.getByText('profile.freshStart.description')).toBeInTheDocument()
-    expect(screen.queryByLabelText('profile.freshStart.confirmLabel')).not.toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1, name: 'profile.freshStart.question' })).toBeInTheDocument()
+    expect(screen.queryByLabelText('profile.freshStart.confirmInstruction')).not.toBeInTheDocument()
   })
 
   it('keeps the typed confirmation when the same account recovers from a rejected refresh', async () => {
@@ -500,7 +455,7 @@ describe('FreshStartModal across an account change', () => {
 
     await recoverSameAccount('user-1')
 
-    expect(screen.getByLabelText('profile.freshStart.confirmLabel')).toHaveValue('ORBIT')
+    expect(screen.getByLabelText('profile.freshStart.confirmInstruction')).toHaveValue('ORBIT')
   })
 
   it('does not clear the next account after a delayed reset completes', async () => {
@@ -547,7 +502,7 @@ describe('FreshStartModal and the trial notice', () => {
 
     render(<FreshStartModal open onOpenChange={vi.fn()} />)
     fireEvent.click(screen.getByText('profile.freshStart.reviewDeletion'))
-    fireEvent.change(screen.getByLabelText('profile.freshStart.confirmLabel'), {
+    fireEvent.change(screen.getByLabelText('profile.freshStart.confirmInstruction'), {
       target: { value: 'ORBIT' },
     })
     fireEvent.click(screen.getByText('profile.freshStart.deleteData'))

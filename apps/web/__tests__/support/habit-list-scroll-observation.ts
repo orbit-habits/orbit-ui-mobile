@@ -21,7 +21,7 @@ export function observeBulkSkip(scroller: Element, frameDelay: number) {
         minimum: scroller.querySelector<HTMLElement>('[data-shell-page-content]')!.style.minHeight })
     }
     const sample = () => {
-      const departing = scroller.querySelectorAll('[data-list-motion][inert] [data-testid="habit-row"]').length
+      const departing = new Set([...scroller.querySelectorAll('[data-list-motion][inert] [data-testid="habit-row"]')].map((row) => row.getAttribute('data-habit-id') ?? row.textContent)).size
       departures = Math.max(departures, departing)
       offsets.push({ offset: scroller.scrollTop, departing: departing > 0 })
     }

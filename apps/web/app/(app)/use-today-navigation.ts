@@ -14,6 +14,7 @@ export interface TodayDateNavBundle {
   dayName: string
   numericDate: string
   isTodaySelected: boolean
+  isTomorrow: boolean
   nextDisabled: boolean
   onGoToPreviousDay: () => void
   onGoToToday: () => void
@@ -104,6 +105,7 @@ export function useTodayNavigation(initialToday: string): TodayNavigation {
   )
 
   const isTodaySelected = selectedDateStr === today
+  const isTomorrow = selectedDateStr === formatAPIDate(addDays(new Date(`${today}T00:00:00`), 1))
 
   const dateNav = useMemo<TodayDateNavBundle>(
     () => ({
@@ -111,6 +113,7 @@ export function useTodayNavigation(initialToday: string): TodayNavigation {
       dayName,
       numericDate,
       isTodaySelected,
+      isTomorrow,
       nextDisabled: !canNavigateToNextDay(formatAPIDate(selectedDate), today),
       onGoToPreviousDay: goToPreviousDay,
       onGoToToday: goToToday,
@@ -123,6 +126,7 @@ export function useTodayNavigation(initialToday: string): TodayNavigation {
       dayName,
       numericDate,
       isTodaySelected,
+      isTomorrow,
       goToPreviousDay,
       goToToday,
       goToNextDay,

@@ -137,5 +137,5 @@ const styles = StyleSheet.create({
   feedback: { position: 'absolute' },
   target: { position: 'absolute', top: 0, height: BAR_CHART_HEIGHT },
   axis: { flexDirection: 'row', justifyContent: 'space-between' },
-  axisLabel: { flexShrink: 1, fontFamily: 'GeistMono_400Regular', fontSize: 12, fontVariant: ['tabular-nums'] },
+  axisLabel: { flexShrink: 1, fontFamily: 'Geist_400Regular', fontSize: 12, fontVariant: ['tabular-nums'] },
 })

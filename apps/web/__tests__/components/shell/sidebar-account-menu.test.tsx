@@ -166,8 +166,8 @@ it.each([false, true].flatMap(collapsed => ['dark', 'light'].flatMap(theme => [f
       expect(row.querySelectorAll('svg')).toHaveLength(1)
       const glyph = row.querySelector('svg')!
       expect(glyph).toHaveAttribute('data-asset', 'orbit-mascot')
-      expect(glyph).toHaveAttribute('width', '20')
-      expect(glyph).toHaveAttribute('height', '15')
+      expect(glyph).toHaveAttribute('width', '24')
+      expect(glyph).toHaveAttribute('height', '18')
       expect(glyph).toHaveAttribute('color', 'var(--fg-1)')
     } finally { document.documentElement.classList.remove('light') }
   })

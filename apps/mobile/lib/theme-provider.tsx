@@ -17,7 +17,7 @@ import {
   View,
 } from 'react-native'
 import { API } from '@orbit/shared/api'
-import type { ColorScheme } from '@orbit/shared/theme'
+import type { ColorScheme, PaperMode } from '@orbit/shared/theme'
 import type { ThemeMode } from '@orbit/shared/types/profile'
 import { useProfile } from '@/hooks/use-profile'
 import { resolveActiveScheme } from './resolve-active-scheme'
@@ -39,7 +39,10 @@ import { resolveAccessibleColorScheme } from '@orbit/shared/utils'
 
 export interface ThemeContextValue {
   currentScheme: ColorScheme
-  currentTheme: ThemeMode
+  /** The paper of this part of the screen. Outside of a `Paper` it is the theme of the person. */
+  currentTheme: PaperMode
+  /** The theme that the person chose. */
+  savedTheme: ThemeMode
   surfaces: AppSurfaces
   radius: AppRadius
   shadows: AppShadows
@@ -207,6 +210,7 @@ export function ThemeProvider({
   const value = useMemo<ThemeContextValue>(() => ({
     currentScheme,
     currentTheme,
+    savedTheme: currentTheme,
     surfaces: createSurfaces(currentScheme, currentTheme),
     radius,
     shadows,
@@ -239,6 +243,15 @@ export function ThemeProvider({
       </View>
     </ThemeContext.Provider>
   )
+}
+
+/** Changes the paper of its children: each part inside reads it through `useAppTheme`. */
+export function PaperThemeProvider({ theme, paper, children }: Readonly<{ theme: ThemeContextValue; paper: PaperMode; children: ReactNode }>) {
+  const value = useMemo<ThemeContextValue>(
+    () => (theme.currentTheme === paper ? theme : { ...theme, currentTheme: paper, surfaces: createSurfaces(theme.currentScheme, paper) }),
+    [paper, theme],
+  )
+  return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>
 }
 
 export function useThemeContext() {

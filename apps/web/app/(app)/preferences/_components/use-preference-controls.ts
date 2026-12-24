@@ -21,7 +21,7 @@ import {
 import { useAccountScopedMutation } from '@/hooks/use-account-scoped-mutation'
 import { reportsAccountChanged } from '@/app/actions/action-result'
 import { useAppToast } from '@/hooks/use-app-toast'
-import type { PreferencePicker } from './preference-picker-sheet'
+import type { PreferencePicker } from '@orbit/shared/utils'
 
 function writeLocaleCookie(value: string) {
   if (typeof document !== 'undefined') {

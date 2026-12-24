@@ -16,13 +16,13 @@ function severityStyle(severity: ConflictWarningType['severity']): {
   switch (severity) {
     case 'HIGH':
       return {
-        className: 'bg-[var(--status-bad)]/10 text-[var(--status-bad-text)]',
+        className: 'text-[var(--status-bad-text)]',
         graphicClassName: 'text-[var(--status-bad)]',
         ring: 'color-mix(in srgb, var(--status-bad) 30%, transparent)',
       }
     case 'MEDIUM':
       return {
-        className: 'bg-[var(--status-overdue)]/10 text-[var(--status-overdue-text)]',
+        className: 'text-[var(--status-overdue-text)]',
         graphicClassName: 'text-[var(--status-overdue)]',
         ring: 'color-mix(in srgb, var(--status-overdue) 30%, transparent)',
       }
@@ -34,7 +34,7 @@ function severityStyle(severity: ConflictWarningType['severity']): {
       }
     default:
       return {
-        className: 'bg-[var(--bg-elev)] text-[var(--fg-2)]',
+        className: 'text-[var(--fg-2)]',
         graphicClassName: 'text-[var(--fg-2)]',
         ring: 'var(--hairline)',
       }
@@ -48,7 +48,7 @@ export function ConflictWarning({ warning }: Readonly<ConflictWarningProps>) {
   return (
     <div
       data-severity={warning.severity}
-      className={`rounded-[16px] px-4 py-3 text-xs mt-2 ${severity.className}`}
+      className={`text-[13px] leading-[1.45] ${severity.className}`}
       style={{ boxShadow: `inset 0 0 0 1px ${severity.ring}` }}
     >
       <p className="font-semibold mb-1 flex items-center gap-1">
