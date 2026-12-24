@@ -17,6 +17,7 @@ import { ProfileMcp } from '@/components/profile/profile-mcp'
 import { ErrorState } from '@/components/ui/error-state'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useStripeCheckoutReturn } from '@/hooks/use-stripe-checkout-return'
+import { useConfig } from '@/hooks/use-config'
 import { useAccountScopedState } from '@/hooks/use-session-reset'
 import { isStepUpVerified } from '@/lib/step-up-storage'
 import { RetryWay } from '@/components/kit/ways'
@@ -37,6 +38,8 @@ export function ProfileAstraContent({ profile, patchProfile, top }: Readonly<Pro
   const [apiKeysUnlocked] = useAccountScopedState(() => isStepUpVerified('keys'))
   const [view, setView] = useState<'main' | 'keys' | 'mcp'>('main')
   const [notionRequest, setNotionRequest] = useState(0)
+  const { config } = useConfig()
+  const sentenceKey = config.features.notion_integration?.enabled === true ? 'profile.orbit.sentence' : 'profile.orbit.sentenceNoNotion'
   const pro = Boolean(profile?.hasProAccess)
   const upgrade = () => router.push('/upgrade?from=%2Fprofile%2Fai')
   if (isSettling) return <Skeleton variant="settings" rows={8} label={t('profile.loading')} />
@@ -64,7 +67,7 @@ export function ProfileAstraContent({ profile, patchProfile, top }: Readonly<Pro
     calendar: { text: t('profile.connections.googleCalendar'), press: () => router.push('/calendar?import=1') },
     keys: { text: t('profile.orbit.keysWord', { count: profile?.activeApiKeyCount ?? 0 }), press: () => setView('keys') },
   }
-  const parts = parseSentence(t.raw('profile.orbit.sentence') as string, Object.fromEntries(Object.entries(words).map(([id, word]) => [id, word.text])))
+  const parts = parseSentence(t.raw(sentenceKey) as string, Object.fromEntries(Object.entries(words).map(([id, word]) => [id, word.text])))
   return (
     <div className="contents">
     <h1 tabIndex={-1} className="sr-only">{t('profile.groups.astra')}</h1>

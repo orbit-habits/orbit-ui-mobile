@@ -587,7 +587,7 @@ describe('mobile notification hooks', () => {
 
     const operation = bulkOperation()
     const context = await mutation.onMutate?.(operation)
-    expect(mocks.state.notifications).toEqual({ items: [], unreadCount: 0 })
+    expect(mocks.state.notifications).toEqual({ items: [], unreadCount: 0, totalCount: 0 })
 
     const result = await mutation.mutationFn(operation)
     mutation.onSettled?.(result, null, operation, context)

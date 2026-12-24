@@ -9,7 +9,7 @@ import dynamic from 'next/dynamic'
 import { OrbitMascot } from '@/components/ui/orbit-mascot'
 import { CapacityNotice } from '@/components/ui/capacity-notice'
 
-import { computeHabitDayProgress, computeHabitRowNextDueHint, getHabitTypeLabelKey, hasHabitScheduleOnDate, splitDescriptionLinks, type HabitFlowStepKey, isMissingResourceError } from '@orbit/shared/utils'
+import { buildHabitKidMeta, computeHabitDayProgress, computeHabitRowNextDueHint, getHabitTypeLabelKey, hasHabitScheduleOnDate, splitDescriptionLinks, type HabitFlowStepKey, isMissingResourceError } from '@orbit/shared/utils'
 import { dueTimeInstant } from '@orbit/shared/utils/repeat-reminders'
 
 import { DescriptionCopyButton } from './description-copy-button'
@@ -28,7 +28,8 @@ import {
   isHabitDetailCompletionDisabled,
   buildHabitDetailChildDateModel,
   buildHabitHistoryMonth,
-  buildHabitStripModel,
+  buildHabitRing,
+  habitRecentTurns,
   buildRescheduleProposalLabels,
   buildRescheduleUpdateRequest,
   capitalizeFirstLetter,
@@ -56,13 +57,14 @@ import {
 } from '@orbit/shared/utils'
 import type { ChecklistItem, HabitDetail, NormalizedHabit, RescheduleSuggestion } from '@orbit/shared/types/habit'
 import { PageScreen } from '@/components/kit/screens'
+import { HabitMark } from '@/components/kit/habit-mark'
 import { PageSkeleton } from '@/components/kit/page-skeleton'
 import { TopBar } from '@/components/kit/top-bar'
 import { DayCircle } from '@/components/kit/day-circle'
 import { Fact, Facts } from '@/components/kit/facts'
 import { Lead } from '@/components/kit/words'
 import { sceneObjectOf } from '@orbit/shared/utils/scene-object'
-import type { DayCircleState } from '@orbit/shared/utils/day-circle'
+import type { HabitRing as HabitRingModel } from '@orbit/shared/utils/habit-detail-flow'
 import { Badge } from '@/components/ui/badge'
 import { ConfirmSheet } from '@/components/ui/confirm-sheet'
 import { ChecklistCompletePrompt, LogDatePrompt, type PendingDateLog } from '@/components/habits/habit-detail-prompts'
@@ -189,14 +191,15 @@ function HabitDescription({ description }: Readonly<{ description: string }>) {
 
 const RING_FIT = '[&_.k-round30]:!h-[190px] [&_.k-round30]:!w-[190px] min-[390px]:[&_.k-round30]:!h-[225px] min-[390px]:[&_.k-round30]:!w-[225px]'
 
-function HabitRing({ kids, days, cleanDays, emoji, hasObject, wide, onOpen }: Readonly<{ kids: boolean; days: readonly DayCircleState[] | undefined; cleanDays: number | null; emoji: string | null | undefined; hasObject: boolean; wide: boolean; onOpen: () => void }>) {
+function HabitRing({ kids, ring, cleanDays, emoji, title, hasObject, wide, onOpen }: Readonly<{ kids: boolean; ring: HabitRingModel | null; cleanDays: number | null; emoji: string | null | undefined; title: string; hasObject: boolean; wide: boolean; onOpen: () => void }>) {
   const t = useTranslations('habits.detail')
   if (kids) return <div data-scene="sky" aria-hidden="true" className={wide ? 'h-[170px]' : 'h-[190px] min-[390px]:h-[225px]'} />
-  if (!days) return null
+  if (!ring) return null
+  const label = t(`ring.${ring.unit}`, { count: ring.count, every: ring.every })
   const centre = cleanDays === null
-    ? (emoji && !hasObject ? <span data-habit-detail-emoji="" aria-hidden="true" className="absolute inset-0 grid place-items-center text-[length:var(--size-object)]">{emoji}</span> : null)
+    ? (hasObject ? null : <span data-habit-detail-mark="" className="absolute inset-0 grid place-items-center"><HabitMark emoji={emoji} title={title} size="ring" /></span>)
     : <strong className="k-huge absolute inset-0 grid place-items-center">{cleanDays}</strong>
-  return <button type="button" aria-label={t('history')} onClick={onOpen} className={`mx-auto block rounded-full ${wide ? 'w-full max-w-[440px]' : RING_FIT}`}><DayCircle days={days} size={wide ? 440 : 225} label={t('lastThirtyDays')}>{centre}</DayCircle></button>
+  return <button type="button" aria-label={`${t('history')}, ${label}`} onClick={onOpen} className={`mx-auto block rounded-full ${wide ? 'w-full max-w-[440px]' : RING_FIT}`}><DayCircle days={ring.points} size={wide ? 440 : 225} label={label}>{centre}</DayCircle></button>
 }
 
 function HabitLine({ line, big }: Readonly<{ line: string; big: boolean }>) {
@@ -257,6 +260,7 @@ function HistorySection({ habit, logs, today, locale, weekStartsOn }: Readonly<{
   const monthLabel = formatLocaleDate(month, locale, { month: 'long', year: 'numeric' })
   const weekdayLabels = formatWeekdayLabels(locale, weekStartsOn)
   const words = { none: t('missedWord'), partial: t('missedWord'), full: t('doneWord'), notScheduled: t('notScheduledWord'), of: t('ofWord'), today: t('todayWord'), readOnly: t('readOnlyWord') }
+  const wordsOf = (outcome: (typeof days)[number]['outcome']) => outcome === 'open' ? { ...words, notScheduled: t('openWord') } : outcome === 'done-elsewhere' ? { ...words, notScheduled: t('doneElsewhereWord') } : words
   const changeMonth = (offset: number) => {
     setMonth((value) => addMonths(value, offset))
   }
@@ -293,7 +297,7 @@ function HistorySection({ habit, logs, today, locale, weekStartsOn }: Readonly<{
               </span>
             )
           }
-          return <DayCell key={day.dateStr} day={day.day} done={day.outcome === 'full' ? 1 : 0} scheduled={day.outcome === 'not-scheduled' ? 0 : 1} outsideMonth={day.outsideMonth} today={day.today} label={label} words={words} habitHistory />
+          return <DayCell key={day.dateStr} day={day.day} done={day.outcome === 'full' ? 1 : 0} scheduled={day.outcome === 'full' || day.outcome === 'none' ? 1 : 0} future={day.outcome === 'open'} outsideMonth={day.outsideMonth} today={day.today} label={label} words={wordsOf(day.outcome)} habitHistory />
         })}
       </MonthGrid></div>
     </Surface>
@@ -574,12 +578,14 @@ function useHabitLogWriter({ habitId, habit, habitsQuery, cachedHabitsQuery, dat
   }
 }
 
-function deriveHabitView(habit: NormalizedHabit | null, { t, logs, metrics, today, locale, weekStartDay, timeZone }: Readonly<{ t: ReturnType<typeof useTranslations>; logs: NonNullable<ReturnType<typeof useHabitLogs>['data']>; metrics: ReturnType<typeof useHabitMetrics>['data']; today: Date; locale: string; weekStartDay: 0 | 1; timeZone: string | null }>) {
-  if (!habit) return { summary: null, strip: null, slipping: false }
+function deriveHabitView(habit: NormalizedHabit | null, { t, logs, metrics, today, weekStartDay, timeZone }: Readonly<{ t: ReturnType<typeof useTranslations>; logs: NonNullable<ReturnType<typeof useHabitLogs>['data']>; metrics: ReturnType<typeof useHabitMetrics>['data']; today: Date; weekStartDay: 0 | 1; timeZone: string | null }>) {
+  if (!habit) return { summary: null, ring: null, recent: null, slipping: false }
+  const ring = buildHabitRing(habit, logs, today, weekStartDay)
   return {
     summary: computeHabitFrequencyLabel(habit, t),
-    strip: buildHabitStripModel(habit, logs, today, locale, weekStartDay),
-    slipping: isHabitSlipping(habit, metrics ?? null, logs, today, timeZone),
+    ring,
+    recent: habitRecentTurns(ring, habit, today),
+    slipping: isHabitSlipping(habit, metrics ?? null, logs, today, timeZone, weekStartDay),
   }
 }
 
@@ -700,7 +706,7 @@ function HabitDetailContent({ habitId, date, fromToday = false, parentId, profil
   const relationshipControlsAvailable = detailQuery.data ? hasAuthoritativeHabitRelationshipState(detailQuery.data, cachedHabitsQuery.data?.habitsById.get(habitId), habitsQuery.data?.habitsById.get(habitId)) : false
   const logs = logsQuery.data ?? []
   const logged = logs.some((entry) => entry.date === dateStr && entry.value > 0)
-  const { summary, strip, slipping } = deriveHabitView(habit, { t, logs, metrics: metricsQuery.data, today, locale: locale, weekStartDay: profile.weekStartDay, timeZone: profile.timeZone })
+  const { summary, ring, recent, slipping } = deriveHabitView(habit, { t, logs, metrics: metricsQuery.data, today, weekStartDay: profile.weekStartDay, timeZone: profile.timeZone })
   const overdue = todayHabitsQuery.data?.habitsById.get(habitId)?.isOverdue === true
   const cleanDays = resolveDetailCleanDays(habit, todayHabitsQuery.data?.habitsById.get(habitId), logs, todayStr)
   const hasProAccess = profile.hasProAccess
@@ -788,7 +794,7 @@ function HabitDetailContent({ habitId, date, fromToday = false, parentId, profil
     <HabitDetailFrame kids={kids} object={object} header={<HabitDetailNavigation parentId={parentId} onBack={goBack} onEdit={() => openEdit()} editLabel={t(getHabitTypeLabelKey(habit) === 'habits.form.typeTask' ? 'habits.editTask' : 'habits.editHabit')} menu={<HabitDetailMenu items={menuItems} onSelect={selectMenu} />} />}>
       <div className="flex flex-col gap-6 min-[1024px]:grid min-[1024px]:grid-cols-[minmax(0,1fr)_minmax(0,380px)] min-[1024px]:items-center min-[1024px]:gap-16">
         <div className="min-[1024px]:sticky min-[1024px]:top-12 min-[1024px]:grid min-[1024px]:h-[calc(100dvh-96px)] min-[1024px]:content-center min-[1024px]:self-start">
-          <HabitRing kids={kids} days={strip?.days.map((day): DayCircleState => (day === 'done' ? 'done' : 'open'))} cleanDays={cleanDays} emoji={habit.emoji} hasObject={Boolean(object)} wide={wideDesktop} onOpen={openHistory} />
+          <HabitRing kids={kids} ring={ring} cleanDays={cleanDays} emoji={habit.emoji} title={habit.title} hasObject={Boolean(object)} wide={wideDesktop} onOpen={openHistory} />
         </div>
         <div className="flex min-w-0 flex-col gap-6">
           <div>
@@ -798,12 +804,12 @@ function HabitDetailContent({ habitId, date, fromToday = false, parentId, profil
             <HabitDueDate habit={habit} language={language} />
           </div>
           <MetricsSection onOpen={openHistory} visible={!kids && shouldShowHabitMetrics(habit)} loading={metricsQuery.isLoading} error={metricsQuery.isError} metrics={metricsQuery.data} isBadHabit={habit.isBadHabit} cleanDays={cleanDays} />
-          <HabitDetailOrbitLine habit={habit} days={strip?.days} />
+          <HabitDetailOrbitLine habit={habit} recent={recent} />
           {hasRepeatReminder(habit) ? <RepeatReminderDetail habit={habit} logs={logs} /> : null}
           <HabitChecklist items={habit.checklistItems} interactive onToggle={(index) => void toggleChecklist(index)} onReset={() => { void updateItems(habit.checklistItems.map((item) => ({ ...item, isChecked: false }))) }} />
           {kids ? <section>
             <DayHabitsStatus reasonKey={childUnavailableReasonKey} onRetry={() => { void habitsQuery.refetch() }} />
-            <div data-testid="detail-children" aria-busy={habitsQuery.isLoading} className="flex flex-col">{children.map(({ habit: child, completed: childCompleted, canLog, dateStatusKey, nextDueHint, completionReadOnly, completionReason: childCompletionReason, completionStatusUnavailable }) => <div key={child.id}><HabitKidRow habit={child} done={childCompleted} disabled={completionReadOnly || completionStatusUnavailable || (!canLog && !childCompleted)} meta={[nextDueHint, dateStatusKey ? t(dateStatusKey) : ''].filter(Boolean).join(' · ')} onOpen={() => openChild(child.id)} onToggle={() => { void writeLog(child.id, childCompleted ? 'unlog' : 'log') }} /><LogDateError visible={invalidLogDate?.date === dateStr && invalidLogDate.habitId === child.id} /><UnscheduledChildReason reason={dateStatusKey ? undefined : childCompletionReason} notScheduledReason={t('calendar.dayCell.notScheduled')} /></div>)}</div>
+            <div data-testid="detail-children" aria-busy={habitsQuery.isLoading} className="flex flex-col">{children.map(({ habit: child, completed: childCompleted, canLog, dateStatusKey, nextDueHint, completionReadOnly, completionReason: childCompletionReason, completionStatusUnavailable }) => <div key={child.id}><HabitKidRow habit={child} done={childCompleted} disabled={completionReadOnly || completionStatusUnavailable || (!canLog && !childCompleted)} meta={buildHabitKidMeta(child, [nextDueHint, dateStatusKey ? t(dateStatusKey) : null], t, displayTime)} onOpen={() => openChild(child.id)} onToggle={() => { void writeLog(child.id, childCompleted ? 'unlog' : 'log') }} /><LogDateError visible={invalidLogDate?.date === dateStr && invalidLogDate.habitId === child.id} /><UnscheduledChildReason reason={dateStatusKey ? undefined : childCompletionReason} notScheduledReason={t('calendar.dayCell.notScheduled')} /></div>)}</div>
           </section> : null}
           <MetricsSection onOpen={openHistory} visible={kids && shouldShowHabitMetrics(habit)} loading={metricsQuery.isLoading} error={metricsQuery.isError} metrics={metricsQuery.data} isBadHabit={habit.isBadHabit} cleanDays={cleanDays} />
           <section ref={stripRef} tabIndex={-1}><SlippingLine visible={rescue.open} /></section>

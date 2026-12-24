@@ -67,8 +67,8 @@ export function useTemplateQuestionView({ onLoad, onWrite }: Readonly<{ onLoad: 
     options: templates.length > 0
       ? <Answers label={t('habits.flow.templates.question')} value={null} onChange={(id) => { const picked = templates.find((template) => template.id === id); if (picked) load(picked) }}
           options={templates.slice(0, QUICK_TEMPLATES).map((template) => ({ value: template.id, label: template.name, hint: String(template.items.length) }))} />
-      : undefined,
-    free,
+      : empty ? <Answers label={t('habits.flow.templates.question')} value={null} onChange={onWrite} options={[{ value: 'write', label: t('habits.flow.templates.write') }]} /> : undefined,
+    free: empty ? undefined : free,
   }
 }
 

@@ -53,7 +53,7 @@ when the two disagree about whether a surface should exist at all.
 
 Start from the job of the screen, never from its layout of today.
 
-1. **To do is an orbit.** What a person does or sees turns round Orbit or round the object of the habit. The day is a dial: the habit in front is larger, shows its object and has the round button. The 30 days of a habit are 30 points in a circle. The month of Progresso is a sun with 30 rays.
+1. **To do is an orbit.** What a person does or sees turns round Orbit or round the object of the habit. The day is a dial: the habit in front is larger, shows its object and has the round button. The last 30 turns of a habit are 30 points in a circle. The month of Progresso is a sun with 30 rays.
 2. **To choose is a sentence.** A habit, a goal, a search, a question of Orbit and the preferences are sentences. Each word that can change is a button in the accent. The word in change is an orange block. A word with two values changes in place. The sentence is complete and correct at each step: it holds only what the person already said, and it ends with a full stop. What is missing is one whole question below it. The first question of a flow has no sentence yet, so it is a title. Never show gray words for the next steps.
 3. **The answer is on the desk.** Each choice comes up on the opposite paper: white in the dark theme, black in the light theme. On a phone the desk is at the bottom, near the thumb. In a window it is at the right. Each choice has a shape: a pill, or a tile with an icon. Loose words in a row are never the choices.
 4. **No boxes.** A screen has no card, no border and no background behind a row. Space and size set the order. The one exception is the widget, which the system draws in a box.
@@ -111,7 +111,7 @@ The conversation has no tab. On a phone, Orbit stands in the scene or waits on t
 
 **The side column** holds the brand row, the four places and `Criar hábito` in the accent. A free space follows, then the menu of the account and one line of tools: search, notices, theme and close. It can close to icons, and each icon then keeps its name for a pointer and a screen reader. It has the paper of the page and no line. Its words have a line height of 1.3, so no letter loses its lower part. The page takes all the other width.
 
-**The top line** of a page is `TopBar`, 48 high. A page of the bar has its views as words at the left. A page that opens from another one has the back arrow at the left. At most two tools stand at the right, and the rest goes into one menu (`dots-vertical`). The bell stands at the right on Hoje, Calendário, Progresso and Perfil. It shows one point when something is new, and its name holds the number. The search icon opens `/search`. The theme switch stands in the menu of Hoje, in the menu of Calendário, at the top of Perfil, in Preferências and in the side column. On the web the whole page scrolls, and its top line stays fixed. On a small phone the top line is 44 high and stands 10 from the edge. Its words start on the margin of the page.
+**The top line** of a page is `TopBar`, 48 high. A page of the bar has its views as words at the left. A page that opens from another one has the back arrow at the left. At most two tools stand at the right, and the rest goes into one menu (`dots-vertical`). The bell stands at the right on Hoje, Calendário, Progresso and Perfil. It shows one point when something is new, and its name holds the number. The search icon opens the smart search, `/search`. It never filters the list of the page. The theme switch stands in the menu of Hoje, in the menu of Calendário, at the top of Perfil, in Preferências and in the side column. On the web the whole page scrolls, and its top line stays fixed. On a small phone the top line is 44 high and stands 10 from the edge. Its words start on the margin of the page.
 
 **The conversation** covers the whole screen on a phone. In a window it takes the page beside the side column. It opens over the page, and a close gives the page back with its selection and its scroll position. A link or a notice on the phone closes the conversation and shows its page. The way back from a sign in keeps the conversation. The compact web has no floating button for the conversation: a press on Orbit opens it.
 
@@ -150,11 +150,14 @@ for, and building that instead is the defect.
 
 Hoje has three views as words in its top line: Hoje, Todos and Geral. The chosen view persists in `activeView`.
 
-- **Hoje is the dial.** The habits of the day stand on a ring round Orbit, in the order of the day, with the late ones first. A drag, a wheel, an arrow key or a tap brings a habit to the front. The one in front shows its object, its name at 24, one line of facts, the round orange button and its quiet actions. A tap on it opens the habit. A habit with sub-habits opens them on a smaller orbit, and each one has its own check. Closed, it shows one small point for each sub-habit. The short actions of the habit in front use the word `More` on a narrow screen. A done habit is quiet and has a filled check. In a window, Orbit is large in the center of the ring.
+- **Hoje is the dial.** The habits of the day stand on a ring round Orbit, in the order of the day, with the late ones first. A drag, a wheel, an arrow key or a tap brings a habit to the front. The one in front shows its object, its name at 24 (36 in a window), one line of facts, the round orange button and its quiet actions. A tap on it opens the habit. A habit with sub-habits opens them on a smaller orbit, and each one has its own check. A sub-habit is a small point until it stands in front. There it shows its object, its emoji or its letter, as a habit does. A first step is a point in each place. A drag selects no text. Closed, it shows one small point for each sub-habit. The habit in front has at most 2 lines of title, the others 1. Its actions are icon buttons only (skip, reschedule, more): a face of 36, a target of 44, each with a name for a screen reader. The wheel follows the finger one to one, a release continues with the speed of the finger and stops on the nearest habit, and a fast flick passes several habits. A drag that starts on a check or a button turns the wheel after 8 px, and a tap still presses. A habit that is far from the front is not drawn, and a habit near the top or the bottom of the ring goes out of view before an edge cuts it. The group of the front habit (title, facts, buttons) never touches a neighbour, also at 360 by 640. A done habit is quiet and has a filled check. In a window, Orbit is large in the center of the ring.
 - **Todos is a list** of the scheduled habits across dates, with the late ones first and then by date. **Geral is a list** of the habits with no day. In both, all the lines start at the same place. A done habit waits behind `Show completed`.
-- The date stands below the views with an arrow at each side, and the count of the day at the right. A tap on the date returns to today. On today it does nothing. A day other than today opens a day page on a phone and on the compact web. From 1024 the side column shows that day.
-- The menu of the list holds the filters, the selection of many habits, the order, the theme and what each view shows. The order by hand has `Move earlier` and `Move later` in the menu, and a drag in Geral. Todos follows the dates. The selection replaces the top line with its count, and its actions stand at the bottom. The desk of a selection reaches the bottom edge of the screen.
-- The menu of a habit row opens with a long press on a phone. On the web it opens with the right button or the keyboard. A screen reader has a named action for each row with no `More` button.
+- The date stands below the views with an arrow at each side, and the count of the day at the right. Tomorrow shows its name in place of the count. In a window the date stands at the right of the line of the views. The arrows change the day in place. The form of the date is in **The date of a day**.
+- **The filter field.** Each of the three views shows one line, `Search habits`, over its habits, also while the list loads and during a selection. It stands below the date, or below the views where there is no date. It filters the open view in place by the text that the person types, and it moves nothing else. A clear control shows only when there is text. A filter with no result names the query and offers `Clear search`. A change of view or of day clears the field.
+- The menu of the list holds the selection of many habits, the filter by repeat, open and close of all sub-habits, the refresh, `Show completed` and the theme. The menu of a habit on the dial has `Move earlier` and `Move later`, and Geral has a drag. Todos follows the dates.
+- **The selection** replaces the top line with its count, and its actions stand at the bottom on a desk that reaches the bottom edge of a phone. On Hoje it lists only the habits that are still open. Todos and Geral keep each habit. After an action the selection stays open with nothing selected, so that the person can act on more habits. It closes with its close control, or when no other habit is left. With nothing selected its actions are disabled, and with nothing to select the menu disables `Select`.
+- **Reschedule** opens the plan of Orbit for a late habit, and the When step of the edit flow for another open habit. A habit with no day, a done habit and a day that is read-only have no reschedule.
+- The menu of a habit row opens with a long press of a finger, on a phone and on the web. On the web it also opens with the right button or the keyboard. A screen reader has a named action for each row with no `More` button.
 - A skip hides the habit in the frame of the press.
 - An empty day, a day with everything done, a return after days away and the first setup each have their own drawing. `Create habit` stands under an empty day and an empty month, and offline shows the reason.
 - The finished day is one moment with the ways `See progress` and `See today`.
@@ -180,7 +183,7 @@ Each setting has one home. A row of Perfil has no icon and no line below it that
 
 ### Calendário
 
-Calendário shows the month and the agenda of the day. The row of the period opens the month picker, a full page with `Show day`. The titles show only day numbers inside one month. The range of dates starts with the last 14 days, and a row with no set time stays in the agenda. The switch for recurring habits is in the options menu, with the theme. On a compact width the figures of the range stand under the list. In a window the side column shows the chosen day. The import of Google Calendar is full screens in place of the calendar, and the `Calendars` row shows only when Google is connected. The import page keeps 96 of sky over its title, and its `Import` button stands above the bar at each scroll position. The age of the sync reads `5 minutes ago`. A calendar that is read with no network says that it needs a connection.
+Calendário shows the month and the agenda of the day. Each day of the month is a circle of one size with its number inside: a whole ring for a full day, an arc for a part, a thin gray ring for a day with nothing done, and only the gray number for a day with no habits or a day to come. Today is the orange circle with a white number, and the chosen day has a ring outside its circle with a gap of 2. Orbit stands on the top of the circle of today and covers no number. The row of the period opens the month picker, a full page with `Show day`. The titles show only day numbers inside one month. The range of dates starts with the last 14 days, and a row with no set time stays in the agenda. The switch for recurring habits is in the options menu, with the theme. On a compact width the figures of the range stand under the list. In a window the side column shows the chosen day. The import of Google Calendar is full screens in place of the calendar, and the `Calendars` row shows only when Google is connected. The import page keeps 96 of sky over its title, and its `Import` button stands above the bar at each scroll position. The age of the sync reads `5 minutes ago`. A calendar that is read with no network says that it needs a connection.
 
 ### Progresso overview and detail navigation
 
@@ -333,7 +336,7 @@ A task has no repetition. A task with no date lives in Geral and ends when it is
 
 ### Habit detail and controlled editing
 
-The page of a habit shows its last 30 days as 30 points in a circle, round the object or the emoji of the habit. The name is the title, and the schedule is one line below it. The round of today, the streak, the record and the rate follow. Sub-habits, the checklist, the description, reminders, goals and the history are rows below. In a window the circle is in the middle and the facts are at the right. The circle keeps room for the larger point of today.
+The page of a habit shows its last 30 turns as points in a circle, round the object, the emoji or the letter of the habit. One turn is one period of the repeat: a day, a chosen day, a week, a month, a year, or a block of them. The newest turn stands at the top. A missed turn is a small pale point, and a turn before the start of the habit has no point. The name is the title, and the schedule is one line below it. The round of today, the streak, the record and the rate follow. Sub-habits, the checklist, the description, reminders, goals and the history are rows below. In a window the circle is in the middle and the facts are at the right. The circle keeps room for the larger point of today.
 
 - One pencil opens the sentence of the habit. The name and the emoji have no second edit control.
 - The main button logs the habit. A habit to avoid logs a slip, and the word says so.
@@ -408,7 +411,7 @@ Canonical CSS lives in `apps/web/app/globals.css`; the mobile equivalent is `cre
 | between two controls with a fill | 12 |
 | around a control with no fill | 24 |
 | top and bottom of a desk | 24 and 38 |
-| corner of a desk and of a sheet | 30 at the top (`DESK_RADIUS`) |
+| corner of a desk and of a sheet | 30 at the top (`DESK_RADIUS`). A card in the center of a window has 36 on the four corners |
 
 The dimensions of a part of the kit (`apps/web/app/kit.css` and `apps/mobile/components/kit`) come from the drawing. The scale governs each other layout.
 
@@ -623,19 +626,20 @@ Use the roles (`typeRoles`, `.t-*`) or a part of the kit, never a raw size.
 
 ### The date of a day
 
-The date stands between two arrows on Hoje and on Calendário. A press on the date returns to today. On today it does nothing. The name for a screen reader holds the date and, away from today, the way back. Each arrow has a target of at least 44. The text stays on one line at 360 in both languages.
+The date stands between two arrows on Hoje and on Calendário. On Hoje, today and tomorrow show the day and the full month (`December 24`). Another day shows the short weekday and the short month (`Tue, Dec 15`), and a screen under 375 wide leaves the weekday out. `formatDayRowDate` holds this form. A press on the date returns to today. On today it does nothing. The name for a screen reader holds the date and, away from today, the way back. Each arrow has a target of at least 44. The text stays on one line at 360 in both languages, and it never breaks in two.
 
 ### Lists
 
-- All the lines of a list start at the same place. A habit has its emoji, its name at 16/500, one line of facts at 13, and its check at the right.
-- A sub-habit is 16 further in for each level, with a smaller emoji and its own check. With no emoji, its name stands under the name of its parent. No tree line.
+- All the lines of a list start at the same place. A habit has its mark, its name at 16/500, one line of facts at 13, and its check at the right.
+- A sub-habit is 16 further in for each level, with a smaller mark and its own check. No tree line.
+- **A habit with no emoji shows the first letter of its name in a quiet circle, on every screen.** The circle is `--bg-elev-2` and the letter is `--fg-1` at 500, never under 12. The circle is 24 in a row, 20 in a sub-habit row, 34 on the dial (44 in a window), 64 in front (72 in a window) and 72 in the ring of the habit page. A name with no letter and no number shows a small point in the circle. `HabitMark` draws the emoji or the letter, and no screen draws its own.
 - A done habit is quiet, with a filled check. In a list its name is struck out.
-- A check is a circle of 24 with a line of 2, in a target of 48 by 52. The one in front of the day is 46 and orange. A done one is `--fg-1` with the tick of the paper color. A habit to avoid has a plus, and an X after the slip.
+- A check is a circle of 24 with a line of 2, in a target of 48 by 52. The one in front of the day is 46 (60 in a window) and orange. The one of a sub-habit on the dial is 20. A done one is `--fg-1` with the tick of the paper color. A habit to avoid has a plus, and an X after the slip.
 - A late habit says it with a word in the accent, never only with a color.
 - A press on the name opens the habit. A press on the check logs it. The menu of the row is one press away, and a long press on a phone opens it too.
 - **A habit has no color of its own.** A person tells it apart by its emoji, its name and its object.
 - A habit is never frozen. A freeze belongs to a day, on Sequência.
-- **Never move the list while a person reads it or acts on it.** A search, a filter and a refetch never remount, dim or move the list.
+- **Never move the list while a person reads it or acts on it.** A filter and a refetch never remount, dim or move the list.
 
 ## Listing
 
@@ -807,7 +811,7 @@ This section governs the app. The scenes of the landing page follow `### The lan
 |---|---|
 | a press on a control | the face shrinks at once: a round control to 0.86, a pill to 0.95, a check to 0.78 |
 | a check | the circle fills at once, the tick draws in 300ms, and Orbit jumps |
-| the day turns | the ring and Orbit's look follow the finger, and settle on a spring |
+| the day turns | the ring and Orbit's look follow the finger, and settle on a spring. Orbit's own ring turns the same way in one motion: one turn for a step, one steady speed for a fast scroll, and a soft stop |
 | a word opens its answers | the desk comes up straight in 420ms, and Orbit goes to stand on it |
 | an answer | the word changes in place. Orbit looks at the next question |
 | a page opens or closes | the platform push on a phone, a short fade in a window. Tabs change at once |
@@ -837,14 +841,14 @@ Motion with no cause is limited to: Orbit and its objects in their scene, the be
 
 - A desk and a sheet take at most 420ms. Every other part of the interface takes at most 280ms.
 - Enter with `motionEasings.enter`, exit with `motionEasings.exit`, and change a state with `motionEasings.standard`.
-- After the first paint, a change of theme cross-fades once in 220ms. Under reduced motion it is instant.
+- After the first paint, a change of theme cross-fades once in 220ms. The browser fades one snapshot of the page, so the cost does not depend on the number of elements. Under reduced motion it is instant.
 - The operating system owns the time of a native push and of a native sheet.
 
 **The daily streak moment.** The first check that adds a day to the streak shows the new number once a day, with Orbit happy. It never blocks a control. It closes itself after 2500ms, and a pointer or a focus on it holds it. It never shows for a past day, for an undo or for a slip. A milestone shows its own full paper in its place. A screen reader hears the final fact once.
 
 ### Hover
 
-- **Each thing that you can press has a hover** in a window. A word gets darker or lighter by one step. A row that opens something underlines its name. A round control gets `--bg-hover`. A pill gets one step.
+- **Each thing that you can press has a hover** in a window. A word gets darker or lighter by one step. A row that opens something underlines its name. A habit row of a list gets `--bg-hover` under the whole row in its place, 12 past its content on each side, with a radius of 20. A round control gets `--bg-hover`. A pill gets one step.
 - **Only a thing that you can press has a hover.** A row stays at rest while the pointer is on a control inside it.
 - A hover takes 200ms to 240ms in both directions. Declare the transition on the base rule, never inside `:hover`.
 - Hover never uses `transform`.
@@ -878,7 +882,7 @@ The floor is **WCAG 2.2 Level AA**, and **WCAG is the gate while APCA is the tie
 
 ### Perception
 
-- **Never encode state or meaning in colour alone.** Every status must also be carried by an icon, a shape, a text label, or a position. A point of the calendar shows the part of the day by its size, and its name says it in words.
+- **Never encode state or meaning in colour alone.** Every status must also be carried by an icon, a shape, a text label, or a position. A circle of the calendar shows the part of the day by the arc of its ring, and its name says it in words.
 - **Non-text UI elements meet 3:1 against their adjacent surface.** `--track-empty` is derived to clear this floor on its worst permitted surface. `--fg-4` is canvas-only when used as a graphic.
 - **Measure the pair that actually renders**, not the page background, and remeasure in both modes. A pair that passes in light can fail in dark.
 - **Honour `prefers-contrast: more`** (see derivation rule 7). No part of the interface is translucent, so `prefers-reduced-transparency` has nothing to change.
@@ -1027,7 +1031,7 @@ No component library gives its look to Orbit. An outside component may give its 
 
 Each ban holds in the app. Each ban also holds on the landing page, except the bans that `### The landing page` lifts.
 
-- **No card, no border and no background behind a row, a group or a section.** The widget is the one exception.
+- **No card, no border and no background behind a row, a group or a section** at rest. The widget is the one exception.
 - **No solid orange outside the next step** on a calm screen. The accent also marks the words that can change, the second line of a title, the current point, and the full paper of a band or a moment. Nothing else.
 - **No button wider than its word**, and no button in the middle of an empty line.
 - **No word in the bar, and no control that floats over a list.** The side column of a window has an icon and a word. The create button lives in the bar.

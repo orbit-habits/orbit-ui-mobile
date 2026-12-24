@@ -266,7 +266,7 @@ describe('HabitRow canonical content (mobile)', () => {
     const body = row.findAll((node: { props: Record<string, unknown> }) => node.props.delayLongPress === 500)[0]
     let inset: { props: { style?: unknown }; parent: unknown } | null = row.parent
     while (inset && (StyleSheet.flatten(inset.props.style as never) as { paddingLeft?: number } | undefined)?.paddingLeft === undefined) inset = inset.parent as typeof inset
-    expect((StyleSheet.flatten(inset?.props.style as never) as { paddingLeft?: number }).paddingLeft).toBe(36)
+    expect((StyleSheet.flatten(inset?.props.style as never) as { paddingLeft?: number }).paddingLeft).toBe(16)
     expect((StyleSheet.flatten(row.props.style) as { paddingLeft?: number }).paddingLeft ?? 0).toBe(0)
     expect((StyleSheet.flatten(body.props.style) as { paddingLeft?: number }).paddingLeft ?? 0).toBe(0)
   })

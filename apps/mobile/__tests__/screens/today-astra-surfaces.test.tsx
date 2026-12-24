@@ -124,7 +124,7 @@ vi.mock('@/app/(tabs)/use-today-date', () => ({
     today: mocks.today,
     selectedDate: new Date('2026-08-29T12:00:00Z'),
     dayName: 'Saturday',
-    numericDate: '29',
+    numericDate: '29', rowDate: { weekday: '', date: '29' },
     nextDisabled: true,
     goToPreviousDay: vi.fn(),
     goToToday: vi.fn(),

@@ -3,6 +3,8 @@ import { extractBackendErrorCode, extractBackendStatus, isMissingResourceError, 
 
 const NO_HABITS_FOR_PERIOD = 'NO_HABITS_FOR_PERIOD'
 const RATE_LIMIT_RETRIES = 6
+const FAILURE_RETRIES = 2
+const FAILURE_RETRY_DELAY = 500
 const MAX_RETRY_DELAY = 120_000
 
 export function isUpstreamStarting(error: unknown): boolean {
@@ -33,7 +35,7 @@ export function shouldRetryQuery(failureCount: number, error: unknown): boolean 
   if (status === 429 || isUpstreamStarting(error)) {
     return failureCount < RATE_LIMIT_RETRIES && (errorRetryAfter(error) ?? 0) <= MAX_RETRY_DELAY
   }
-  return failureCount < 3
+  return failureCount < FAILURE_RETRIES
 }
 
 export function queryRetryDelay(failureCount: number, error: unknown): number {
@@ -41,5 +43,5 @@ export function queryRetryDelay(failureCount: number, error: unknown): number {
     const backoff = Math.min(5000 * 2 ** failureCount, 30_000)
     return Math.min(Math.max(errorRetryAfter(error) ?? 0, backoff), MAX_RETRY_DELAY)
   }
-  return Math.min(1000 * 2 ** failureCount, 30_000)
+  return FAILURE_RETRY_DELAY * 2 ** failureCount
 }

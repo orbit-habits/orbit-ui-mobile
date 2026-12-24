@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next'
 import type { DialAction, DialHabit, SceneSpec } from '@orbit/shared/contracts/kit'
 import type { MenuItem } from '@orbit/shared/contracts/overlay'
 import type { NormalizedHabit } from '@orbit/shared/types/habit'
-import { buildHabitRowDateModel, canSkipHabitOnDate, dialFrontAfterCheck, flattenDialRows, getHabitCheckLabelKeys, isHabitDoneForRange, keepDialFront, sceneObjectOf } from '@orbit/shared/utils'
+import { buildHabitRowDateModel, canSkipHabitOnDate, dialFrontAfterCheck, flattenDialRows, getHabitCheckLabelKeys, isHabitDoneForRange, keepDialFront, rescheduleWay, sceneObjectOf } from '@orbit/shared/utils'
 import * as Menu from '@/components/ui/dropdown-menu'
 import { DayDial } from '@/components/kit/day-dial'
 import { SceneSlot } from '@/components/kit/scene-slot'
@@ -90,7 +90,7 @@ export function TodayDial({ roots, getVisibleChildren, getChildrenProgress, open
       dial,
       hasChildren,
       canSkip: !model.completionReadOnly && !habit.isGeneral && canSkipHabitOnDate(habit, selectedDateStr, todayStr),
-      canReschedule: !model.completionReadOnly && !habit.isGeneral && !done,
+      canReschedule: rescheduleWay(habit, { readOnly: model.completionReadOnly, done }) !== null,
     }
   }), [roots, getVisibleChildren, getChildrenProgress, openIds, recentlyCompletedIds, selectedDateStr, todayStr, displayTime, t, skipping])
 
@@ -142,7 +142,7 @@ export function TodayDial({ roots, getVisibleChildren, getChildrenProgress, open
     const list: DialAction[] = []
     if (entry.canSkip) list.push({ id: 'skip', icon: SkipForward, label: t('habits.actions.skip'), onPress: () => skip(entry.habit) })
     if (entry.canReschedule) list.push({ id: 'reschedule', icon: CalendarEvent, label: t('habits.actions.rescheduleAstra'), onPress: () => handlers.current.reschedule(entry.habit) })
-    list.push({ id: 'more', icon: MoreHorizontal, iconOnly: true, label: t('habits.actions.moreShort'), name: t('habits.actions.more'), onPress: () => setMenuId(id) })
+    list.push({ id: 'more', icon: MoreHorizontal, label: t('habits.actions.more'), onPress: () => setMenuId(id) })
     return list
   }
   const checkLabel = (id: string) => {

@@ -217,6 +217,7 @@ const replaySelection = vi.hoisted(() => ({
   isSelectMode: true,
   selectAllHabits: vi.fn(),
   clearSelection: vi.fn(),
+  deselectAllHabits: vi.fn(),
 }))
 const replayDelivery = vi.hoisted(() => ({ listener: null as null | ((event: {
   mutationId: string
@@ -1754,7 +1755,7 @@ describe('HabitList', () => {
     expect(rowBounds).toHaveLength(expectedDepths.length)
     expect(composition.root.findAllByType('Text').filter(isInteractiveRow).filter((node: { props: { testID?: string; children?: string } }) => node.props.testID === 'habit-row-description').map((node: { props: { children: string } }) => node.props.children)).toEqual(rows.map(() => 'Read two pages before breakfast.'))
     rowBounds.forEach((bounds, index) => {
-      const inset = margin + 16 * expectedDepths[index]! + (expectedDepths[index]! > 0 ? 20 : 0)
+      const inset = margin + 16 * expectedDepths[index]!
       expect(bounds.width).toBe(listWidth - margin - inset)
       expect(bounds.left).toBe(inset)
       if (index) expect(bounds.top).toBeGreaterThan(rowBounds[index - 1]!.bottom - 0.01)
@@ -1797,7 +1798,8 @@ describe('HabitList', () => {
       replayDelivery.listener?.({ mutationId: 'replayed-later', type: 'bulkSkipHabits',
         items: [{ habitId: failed.id, date: TODAY }] })
     })
-    expect(replaySelection.clearSelection).toHaveBeenCalledTimes(1)
+    expect(replaySelection.deselectAllHabits).toHaveBeenCalledTimes(1)
+    expect(replaySelection.clearSelection).not.toHaveBeenCalled()
   })
 
   it('blocks an account-old completion before it enters the offline queue', () => {
@@ -3703,7 +3705,7 @@ describe('HabitList', () => {
 
     expect(draggableList.props.initialNumToRender).toBe(10)
     expect(draggableList.props.maxToRenderPerBatch).toBe(8)
-    expect(draggableList.props.windowSize).toBe(11)
+    expect(draggableList.props.windowSize).toBe(7)
     expect(draggableList.props.removeClippedSubviews).toBeFalsy()
 
     await TestRenderer.act(async () => {

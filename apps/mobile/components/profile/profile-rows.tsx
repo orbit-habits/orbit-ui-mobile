@@ -17,10 +17,11 @@ import {
   PROFILE_NAV_ITEMS,
   PROFILE_SUBMENUS,
   getProfileNavItemTitleKey,
+  getProfileProEntry,
   shouldRedirectProfileNavItem,
 } from '@orbit/shared/utils/profile-navigation'
 
-/** The four places that change Orbit as large words, and every other way out of the profile as small words in two columns. */
+/** The four places that change Orbit and the plan as large words, and every other way out of the profile as small words in two columns. */
 export function ProfileRows() {
   const { t } = useTranslation()
   const router = useRouter()
@@ -30,6 +31,7 @@ export function ProfileRows() {
   const tokens = createTokensV2(currentScheme, currentTheme)
   const [showWidgetInfo, setShowWidgetInfo] = useState(false)
   const [showInvite, setShowInvite] = useState(false)
+  const plan = profile ? getProfileProEntry(profile, (key, values) => t(key, values)) : null
   const cell = (key: string, row: React.ReactNode) => <View key={key} style={styles.cell}>{row}</View>
   const more = PROFILE_NAV_ITEMS.flatMap((item) => {
     const redirectsToUpgrade = shouldRedirectProfileNavItem(item, profile)
@@ -54,6 +56,7 @@ export function ProfileRows() {
     <View testID="profile-settings-groups" style={styles.groups}>
       <View testID="profile-settings-group-you">
         {PROFILE_SUBMENUS.map((submenu, index) => <LeadRow key={submenu.id} index={index} title={t(submenu.labelKey)} onPress={() => router.push(submenu.route)} />)}
+        {plan ? <LeadRow index={PROFILE_SUBMENUS.length} title={t('upgrade.pitchTitle')} value={plan.value} onPress={plan.href ? () => router.push(buildUpgradeHref('/profile')) : undefined} /> : null}
       </View>
       <View testID="profile-settings-group-more" style={styles.duo}>
         {more}

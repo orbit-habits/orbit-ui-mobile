@@ -29,7 +29,6 @@ function answer(search: string) {
 beforeEach(() => {
   vi.clearAllMocks()
   Element.prototype.scrollIntoView = vi.fn()
-  vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} })
   vi.stubGlobal('matchMedia', (query: string) => ({ matches: false, media: query, addEventListener: vi.fn(), removeEventListener: vi.fn() }))
   boundary.fetch.mockImplementation((url: string) => Promise.resolve(answer(new URL(url, 'https://fixture.invalid').searchParams.get('search') ?? '')))
 })

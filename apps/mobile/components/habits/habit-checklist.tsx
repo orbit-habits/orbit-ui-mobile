@@ -16,6 +16,7 @@ import * as Menu from '@/components/ui/dropdown-menu'
 import { ChevronUp, ChevronDown, X, Copy, MoreVertical, Plus, RotateCcw, Trash2 } from '@/components/ui/icons'
 import { useTranslation } from 'react-i18next'
 import type { ChecklistItem } from '@orbit/shared/types/habit'
+import { singleLineText } from '@orbit/shared/utils'
 import { MAX_CHECKLIST_ITEMS } from '@orbit/shared/validation'
 import { useChecklistItemKeys } from '@/hooks/use-checklist-item-keys'
 import { createTokensV2 } from '@/lib/theme'
@@ -124,12 +125,15 @@ function EditableChecklistItem({
         editable={!disabled}
         accessibilityState={{ disabled }}
         value={localText}
+        multiline
+        scrollEnabled={false}
+        submitBehavior="blurAndSubmit"
         style={styles.itemTextInput}
         placeholderTextColor={tokens.fg3}
         accessibilityLabel={t('habits.form.checklistItemLabel', { n: index + 1 })}
         onFocus={() => setFocused(true)}
         onBlur={guard(() => { setFocused(false); if (localText !== text) onUpdateText(index, localText) })}
-        onChangeText={guard((value) => { setLocalText(value); onUpdateText(index, value) })}
+        onChangeText={guard((value) => { const line = singleLineText(value); setLocalText(line); onUpdateText(index, line) })}
       />
       {compact ? (
         <Menu.Trigger asChild>

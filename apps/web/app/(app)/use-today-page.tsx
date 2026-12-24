@@ -45,7 +45,7 @@ export function useTodayPage(
   useEffect(() => { if (nav.pinnedDateStr) setActiveView('today') }, [nav.pinnedDateStr, setActiveView])
   const accountGeneration = useAccountGeneration()
   const search = useHabitViewSearch(`${accountGeneration}:${activeView}:${activeView === 'today' ? nav.dateStr : ''}`)
-  const closeSearch = search.close
+  const closeSearch = search.clear
   const clearSelection = useUIStore((state) => state.clearSelection)
   const changeView = useCallback((nextView: ActiveView) => {
     if (nextView !== 'today' && nav.pinnedDateStr) window.history.replaceState(null, '', '/')

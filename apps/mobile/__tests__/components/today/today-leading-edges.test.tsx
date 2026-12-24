@@ -31,7 +31,7 @@ vi.mock('@/hooks/use-proactive-item', () => ({
 
 const noop = () => {}
 const date = {
-  dayName: 'Quarta-feira', shortDayName: 'Qua.', numericDate: formatLocaleDayMonth('2026-09-30', 'pt-BR'), isTodaySelected: true, isTomorrow: false, nextDisabled: false,
+  dayName: 'Quarta-feira', numericDate: formatLocaleDayMonth('2026-09-30', 'pt-BR'), rowDate: { weekday: '', date: formatLocaleDayMonth('2026-09-30', 'pt-BR') }, isTodaySelected: true, isTomorrow: false, nextDisabled: false,
   previousLabel: 'Dia anterior', nextLabel: 'Próximo dia', goToTodayLabel: 'Hoje', onGoToPreviousDay: noop, onGoToToday: noop, onGoToNextDay: noop,
 }
 const menu = (

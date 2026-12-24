@@ -930,6 +930,17 @@ describe('mobile ProgressContent', () => {
     expect(textsOf(tree).some((text) => text.startsWith('progressScreen.streak.freezeSummary'))).toBe(true)
   })
 
+  it('names the streak tier, and opens the repair again after "Not now"', async () => {
+    Object.assign(mocks.freeze.streakInfo, { isRepairAvailable: true, repairDate: '2026-09-09', repairableGapDates: ['2026-09-09'], freezesAvailableToUse: 1 })
+    mocks.freeze.freezesAvailable = 1
+    const tree = await renderProgress(undefined, 'streak', false)
+    const press = (label: string) => TestRenderer.act(() => { (findPill(tree.root, label).props.onPress as () => void)() })
+    await press('progressScreen.streak.repairFlow.notNow')
+    expect(textsOf(tree)).toContain('progressScreen.streak.tier')
+    await press('progressScreen.streak.repairFlow.repair')
+    expect(textsOf(tree).some((text) => text.startsWith('progressScreen.streak.repairFlow.question'))).toBe(true)
+  })
+
   it('opens the repair question with Orbit thawing, and says that it is back after the repair', async () => {
     Object.assign(mocks.freeze.streakInfo, { isRepairAvailable: true, repairDate: '2026-09-09', repairableGapDates: ['2026-09-09'], freezesAvailableToUse: 1 })
     mocks.freeze.freezesAvailable = 1

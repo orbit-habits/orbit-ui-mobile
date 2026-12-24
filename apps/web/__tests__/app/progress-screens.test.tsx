@@ -60,6 +60,14 @@ describe('Progresso root', () => {
     expect(await screen.findByText(en.progressScreen.window.completionRate)).toBeInTheDocument()
   })
 
+  it.each([[403, 'en'], [500, 'pt-BR']] as const)('keeps the habits to avoid with their clean days when the window answers %s, in %s', async (status, locale) => {
+    api.window = status
+    api.items = [createMockHabitScheduleItem({ id: 'sugar', title: 'Sugar', isBadHabit: true, cleanDays: 10 })]
+    renderIn(locale)
+    const row = await screen.findByRole('link', { name: locale === 'en' ? /Sugar.*10 days without a slip/ : /Sugar.*10 dias sem deslize/ })
+    expect(row).toHaveAttribute('href', '/habits/sugar')
+  })
+
   it('keeps the analytics locked on the free plan, with the route to the plans', async () => {
     api.window = 403
     renderIn('en')

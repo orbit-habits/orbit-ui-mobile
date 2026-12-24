@@ -137,7 +137,7 @@ vi.mock('@/components/ui/capacity-notice', () => ({
 
 const baseProps = {
   dayName: 'Wednesday',
-  numericDate: '08/04/2026',
+  numericDate: '08/04/2026', rowDate: { weekday: '', date: '08/04/2026' },
   isTodaySelected: true,
   isTomorrow: false,
   nextDisabled: false,
@@ -194,7 +194,7 @@ function createMotionView(
 describe('Hoje date control', () => {
   it('offers search as a link to the search page, which keeps its own field and scope', () => {
     const view = createMotionView('2026-04-08')
-    view.nav.dateNav = { ...baseProps, shortDayName: 'Wed' }
+    view.nav.dateNav = { ...baseProps }
     view.nav.today = '2026-04-08'
     render(<NextIntlClientProvider locale="pt-BR" messages={ptBr}><TodayHeaderRegion view={view} /></NextIntlClientProvider>)
     expect(screen.getByRole('link', { name: ptBr.nav.search })).toHaveAttribute('href', '/search')
@@ -203,7 +203,7 @@ describe('Hoje date control', () => {
 
   it.each(['all', 'general'] as const)('offers the saved %s view above a hidden date pager', async (activeView) => {
     const view = { ...createMotionView('2026-04-08'), activeView, changeView: vi.fn() }
-    view.nav.dateNav = { ...baseProps, shortDayName: 'Wed' }
+    view.nav.dateNav = { ...baseProps }
     view.nav.today = '2026-04-08'
     render(<NextIntlClientProvider locale="pt-BR" messages={ptBr}><TodayHeaderRegion view={view} /></NextIntlClientProvider>)
     const chosen = activeView === 'all' ? ptBr.habits.viewAll : ptBr.habits.viewGeneral
@@ -464,7 +464,7 @@ vi.mock('@/hooks/use-notification-inbox', () => ({ useNotificationInbox: () => (
 
 it('keeps the search link and the alerts bell in the top bar, and the date arrows in the day row', () => {
   const view = createMotionView('2026-04-08')
-  view.nav.dateNav = { ...baseProps, shortDayName: 'Wed', isTodaySelected: false }
+  view.nav.dateNav = { ...baseProps, isTodaySelected: false }
   view.nav.today = '2026-04-08'
   render(<NextIntlClientProvider locale="en" messages={en}><TodayHeaderRegion view={view} /></NextIntlClientProvider>)
   const row = screen.getByRole('button', { name: 'Previous day' }).closest('[data-today-date-row]')!

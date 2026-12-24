@@ -55,7 +55,11 @@ const layoutDial = () => {
 }
 const moon = (id: string) => tree!.root.findAll((node) => node.props.testID === `dial-habit-${id}`)[0]
 const dialIds = () => [...new Set(tree!.root.findAll((node) => String(node.props.testID).startsWith('dial-habit-')).map((node) => String(node.props.testID).slice('dial-habit-'.length)))]
-const checkOf = (id: string) => moon(id)!.parent!.findAllByType(HabitCheck)[0]!
+const checkOf = (id: string) => {
+  let place = moon(id)!.parent!
+  while (place.findAllByType(HabitCheck).length === 0) place = place.parent!
+  return place.findAllByType(HabitCheck)[0]!
+}
 const isDone = (id: string) => Boolean(checkOf(id).props.checked)
 const isFront = (id: string) => (moon(id)!.props.accessibilityState as { selected?: boolean } | undefined)?.selected === true
 const pressCheck = (id: string) => { void act(() => { (checkOf(id).props.onPress as () => void)() }) }

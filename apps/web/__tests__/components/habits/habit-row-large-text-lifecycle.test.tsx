@@ -37,8 +37,8 @@ it.each(['before hydration', 'before passive subscription'] as const)(
       await act(async () => { root = hydrateRoot(container, surface, { onRecoverableError: recoverable }) })
       await waitFor(() => expect(phase(container)).toEqual({ rootFont: '32px', headings: [1, 1] }))
       expect(recoverable).not.toHaveBeenCalled()
-      expect(observe.mock.calls.filter(([target]) => target === document.documentElement)).toHaveLength(2)
-      expect(subscribe.mock.calls.filter(([type]) => type === 'resize')).toHaveLength(2)
+      expect(observe.mock.calls.filter(([target]) => target === document.documentElement)).toHaveLength(1)
+      expect(subscribe.mock.calls.filter(([type]) => type === 'resize')).toHaveLength(1)
       for (const selecting of [false, true]) {
         if (selecting) fireEvent.click(within(container).getByRole('button', { name: 'Select rows' }))
         expect(container.querySelectorAll('[data-habit-row-control="selection"]')).toHaveLength(selecting ? 2 : 0)

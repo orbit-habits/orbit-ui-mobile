@@ -35,7 +35,6 @@ const line = (locale: string, count: number) => (locale === 'en' ? `I found ${co
 beforeEach(() => {
   vi.clearAllMocks()
   Element.prototype.scrollIntoView = vi.fn()
-  vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} })
   vi.stubGlobal('matchMedia', (query: string) => ({ matches: false, media: query, addEventListener: vi.fn(), removeEventListener: vi.fn() }))
   mocks.query.mockReturnValue(result([]))
   measureClampedPersonalText()

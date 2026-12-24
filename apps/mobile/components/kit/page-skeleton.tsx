@@ -4,7 +4,7 @@ import { StyleSheet, Text, View, type ViewStyle } from 'react-native'
 import { useRouter } from 'expo-router'
 import { useTranslation } from 'react-i18next'
 import type { PageSkeletonProps, PageSkeletonShape, SceneSpec } from '@orbit/shared/contracts/kit'
-import { dialLift, dialPlaces } from '@orbit/shared/utils'
+import { dialLift, dialPlaces, dialSpan } from '@orbit/shared/utils'
 import { Bone } from '@/components/ui/bone'
 import { kitType } from '@/lib/theme'
 import { PaperScope, usePaperTokens } from './paper'
@@ -36,7 +36,7 @@ function Top({ shape, top }: Readonly<{ shape: PageSkeletonShape; top: ReactNode
 export function Day() {
   const { small, height } = useScreen()
   const layout = small ? 'small' : 'phone'
-  const places = dialPlaces(DAY, DAY_FRONT, layout)
+  const places = dialPlaces(() => false, DAY_FRONT, layout, dialSpan(DAY.length, DAY_FRONT))
   const center = height * 0.34 - dialLift(places, layout)
   return (
     <View style={styles.page}>

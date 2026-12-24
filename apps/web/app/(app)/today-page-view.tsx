@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect } from 'react'
-import { getTodayBoundary } from '@orbit/shared/utils'
+import { getTodayBoundary, showsCompletedHabits } from '@orbit/shared/utils'
 import { useTranslations } from 'next-intl'
 import { usePathname } from 'next/navigation'
 import dynamic from 'next/dynamic'
@@ -70,9 +70,9 @@ export function TodayHabitsPanel({ view, onDialScene }: Readonly<{ view: TodayVi
       ref={habitListRef}
       view={view.activeView}
       searchQuery={view.search.query}
-      onClearSearch={view.search.close}
+      onClearSearch={view.search.clear}
       selectedDate={view.activeView === 'today' ? nav.selectedDate : undefined}
-      showCompleted={showCompleted}
+      showCompleted={showsCompletedHabits(view.activeView, showCompleted, isSelectMode)}
       onShowCompleted={() => setShowCompleted(true)}
       isSelectMode={isSelectMode}
       selectedHabitIds={selectedHabitIds}

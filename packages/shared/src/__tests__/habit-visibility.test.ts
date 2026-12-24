@@ -4,10 +4,13 @@ import {
   createHabitVisibilityHelpers,
   filterMoveTargetsBySearch,
   getChildrenFromIndex,
+  hasOpenHabitOnDate,
   isCompletedOneTimeHabit,
   isHabitSelectableAsMoveTarget,
   isHabitVisibleInAllView,
   pickReturnHabit,
+  selectionHasMore,
+  showsCompletedHabits,
 } from '../utils/habit-visibility'
 import type { NormalizedHabit } from '../types/habit'
 
@@ -622,5 +625,35 @@ describe('habit-visibility', () => {
     expect(pickReturnHabit([done, group, list, avoid, quick])).toEqual({ habit: quick, onePress: true })
     expect(pickReturnHabit([done, avoid, group, list])).toEqual({ habit: group, onePress: false })
     expect(pickReturnHabit([done, avoid])).toBeNull()
+  })
+})
+
+describe('a selection on the habit list', () => {
+  it('lists only the open habits on Today, and every habit on All and General', () => {
+    expect(showsCompletedHabits('today', true, false)).toBe(true)
+    expect(showsCompletedHabits('today', true, true)).toBe(false)
+    expect(showsCompletedHabits('all', true, true)).toBe(true)
+    expect(showsCompletedHabits('general', true, true)).toBe(true)
+    expect(showsCompletedHabits('all', false, true)).toBe(false)
+  })
+
+  it('stays open after an action while a listed habit is not part of it', () => {
+    expect(selectionHasMore(['a', 'b', 'c'], new Set(['a', 'b']))).toBe(true)
+    expect(selectionHasMore(['a', 'b'], new Set(['a', 'b']))).toBe(false)
+    expect(selectionHasMore([], new Set())).toBe(false)
+    expect(selectionHasMore(new Map([['a', 1]]).keys(), new Set())).toBe(true)
+  })
+
+  it('has something to list on Today only while a habit of the day is open', () => {
+    const day = '2025-01-01'
+    const open = createMockHabit({ id: 'open', dueDate: day })
+    const logged = createMockHabit({ id: 'logged', dueDate: day, isCompleted: true, isLoggedInRange: true })
+    const noChildren = new Map<string, string[]>()
+    expect(hasOpenHabitOnDate(buildHabitMap([open, logged]), noChildren, day)).toBe(true)
+    expect(hasOpenHabitOnDate(buildHabitMap([logged]), noChildren, day)).toBe(false)
+    expect(hasOpenHabitOnDate(new Map(), noChildren, day)).toBe(false)
+    const parent = createMockHabit({ id: 'parent', dueDate: day, isCompleted: true, isLoggedInRange: true })
+    const child = createMockHabit({ id: 'child', parentId: 'parent', dueDate: day })
+    expect(hasOpenHabitOnDate(buildHabitMap([parent, child]), new Map([['parent', ['child']]]), day)).toBe(true)
   })
 })

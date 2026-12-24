@@ -11,7 +11,9 @@ import {
 
 const mocks = vi.hoisted(() => ({
   useQuery: vi.fn(),
+  fetchQuery: vi.fn(() => Promise.resolve({ hasGoogleConnection: true })),
   useQueryClient: vi.fn(() => ({
+    fetchQuery: mocks.fetchQuery,
     cancelQueries: vi.fn(async () => {}),
     getQueryData: vi.fn(),
     setQueryData: vi.fn(),
@@ -97,6 +99,14 @@ describe('mobile useCalendarEvents', () => {
     expect(result.error).toBeInstanceOf(ZodError)
     expect(result.data).toBeUndefined()
     queryClient.clear()
+  })
+
+  it('asks for no events when the account has no Google connection', async () => {
+    const queryFn = useCapturedQueryFn()
+    mocks.fetchQuery.mockResolvedValueOnce({ hasGoogleConnection: false })
+
+    expect(await queryFn()).toEqual({ status: 'not-connected' })
+    expect(mocks.apiClient).not.toHaveBeenCalled()
   })
 
   it('returns an empty connected list when no events are available', async () => {

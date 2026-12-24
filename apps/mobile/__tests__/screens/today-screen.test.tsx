@@ -44,14 +44,14 @@ afterEach(async () => {
   vi.useRealTimers()
 })
 
-it('opens the search page from the search button of the top line', async () => {
+it('opens the search page from the search button of the top line, and leaves the filter field of the list empty', async () => {
   let tree!: ReturnType<typeof TestRenderer.create>
   await TestRenderer.act(() => { tree = createTestTree(<TodayScreen />) })
   const searchButton = tree.root.findAll((node) => String(node.type) === 'Pressable' && node.props.accessibilityLabel === en.habits.search.title)[0]!
   expect(searchButton.props.accessibilityRole).toBe('button')
   await TestRenderer.act(() => { (searchButton.props.onPress as () => void)() })
   expect(mocks.routerPush).toHaveBeenCalledWith('/search')
-  expect(tree.root.findAll((node) => String(node.type) === 'TextInput')).toHaveLength(0)
+  expect(tree.root.findAll((node) => String(node.type) === 'TextInput').map((field) => field.props.value)).toEqual([''])
 })
 
 const mocks = vi.hoisted(() => ({
@@ -83,7 +83,7 @@ const mocks = vi.hoisted(() => ({
     selectedDate: new Date('2026-04-08T00:00:00'),
     dateStr: '2026-04-08',
     dayName: 'Wednesday',
-    numericDate: '08/04/2026',
+    numericDate: '08/04/2026', rowDate: { weekday: '', date: '08/04/2026' },
     nextDisabled: false,
     goToPreviousDay: vi.fn(),
     goToToday: vi.fn(),
@@ -428,6 +428,9 @@ describe('Hoje date boundaries', () => {
             selectedHabitIds: new Set(['habit']), manuallySelectedIds: new Set(['habit']) }) })
           const list = () => tree.root.findAll((node) => String(node.type) === 'HabitListProps')[0]!
           expect(list().props.showCompleted).toBe(false)
+          const filter = () => tree.root.findAll((node) => String(node.type) === 'TextInput')
+          await TestRenderer.act(() => { (filter()[0]!.props.onChangeText as (text: string) => void)('walk') })
+          expect(filter().map((field) => field.props.value)).toEqual(['walk'])
           const tab = tree.root.findAll((node) => String(node.type) === 'Pressable' && node.props.accessibilityRole === 'tab' && node.props.accessibilityLabel === en.nav.today)[0]!
           await TestRenderer.act(() => { (tab.props.onPress as () => void)() })
           pathname = '/'
@@ -438,7 +441,7 @@ describe('Hoje date boundaries', () => {
           expect.soft(selectedDate && formatAPIDate(selectedDate)).toBe(expectedDate)
           expect.soft(list().props.searchQuery).toBe('')
           expect.soft(list().props.showCompleted).toBe(true)
-          expect.soft(tree.root.findAll((node) => String(node.type) === 'TextInput')).toHaveLength(0)
+          expect.soft(filter().map((field) => field.props.value)).toEqual([''])
           expect.soft(pressable(en.habits.listOptions).props.accessibilityState).toMatchObject({ expanded: false })
           expect.soft(useUIStore.getState().activeFilters).toEqual({})
           expect.soft(useUIStore.getState().isSelectMode).toBe(false)

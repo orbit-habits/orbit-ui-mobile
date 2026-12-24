@@ -1,7 +1,7 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 import type { CalendarDayEntry } from '@orbit/shared/types/calendar'
 import type { CalendarSyncEvent } from '@orbit/shared'
-import { CALENDAR_WIRE_MARKS, parseAPIDate, calendarEntryOutcome, calendarWirePart, orderCalendarDayEntries, type CalendarSlideDirection } from '@orbit/shared/utils'
+import { CALENDAR_WIRE_MARKS, parseAPIDate, calendarEntryOutcome, calendarWireNotes, calendarWirePart, orderCalendarDayEntries, type CalendarSlideDirection } from '@orbit/shared/utils'
 import { useTranslation } from 'react-i18next'
 import { usePaperTokens } from '@/components/kit/paper'
 import { useSceneAnchor } from '@/components/kit/scene-slot'
@@ -39,10 +39,7 @@ function Wire({ column, entries, events, now }: Readonly<{ column: TimeGridColum
   const string = useSceneAnchor(column.isToday ? 'string-now' : 'string')
   return (
     <View ref={string} collapsable={false} style={[styles.wire, { backgroundColor: column.isToday ? tokens.fg1 : tokens.fg4 }]}>
-      {entries.map((entry) => {
-        const part = calendarWirePart(entry.dueTime)
-        return part === null ? null : <View key={entry.habitId} style={[styles.note, { left: percent(part), backgroundColor: entry.status === 'completed' ? tokens.fg1 : tokens.bg, borderColor: entry.status === 'completed' ? tokens.fg1 : tokens.fg3 }]} />
-      })}
+      {calendarWireNotes(entries).map((note) => <View key={note.habitId} style={[styles.note, { left: percent(note.part), backgroundColor: note.done ? tokens.fg1 : tokens.bg, borderColor: note.done ? tokens.fg1 : tokens.fg3 }]} />)}
       {events.map((event) => {
         const start = calendarWirePart(event.startTime)
         if (start === null) return null

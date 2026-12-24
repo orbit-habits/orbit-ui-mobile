@@ -1,6 +1,7 @@
 'use client'
 
 import { HabitCheck } from '@/components/kit/habit-check'
+import { HabitMark } from '@/components/kit/habit-mark'
 import { Check, X } from '@/components/ui/icons'
 
 interface CalendarHabitRowProps {
@@ -17,12 +18,12 @@ interface CalendarHabitRowProps {
   onOpen: () => void
 }
 
-/** One habit of one day: its name and hour, and the round check when the day can still be logged. */
+/** One habit of one day: its mark, its name and its hour, and the round check when the day can still be logged. */
 export function CalendarHabitRow({ title, emoji, meta, checked, statusLabel, onCheck, checkLabel, bad = false, loading = false, disabled = false, onOpen }: Readonly<CalendarHabitRowProps>) {
   return (
     <div data-scene="row" className={`k-row${checked ? ' k-done' : ''}`} aria-busy={loading || undefined}>
       <button type="button" className="k-open text-start" disabled={disabled} aria-label={`${title}, ${statusLabel}`} onClick={onOpen}>
-        {emoji ? <span className="k-emo" aria-hidden="true">{emoji}</span> : null}
+        <HabitMark emoji={emoji} title={title} />
         <span className="k-txt"><b>{title}</b>{meta ? <small>{meta}</small> : null}</span>
       </button>
       {onCheck ? (

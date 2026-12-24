@@ -201,32 +201,34 @@ describe('theme crossfade', () => {
     document.documentElement.removeAttribute('style')
   })
 
-  it('fades over the shared theme tokens only for people who allow motion', () => {
-    const crossfades: { selectors: string[]; media: string[]; property: string; important: boolean | undefined; legs: string[] }[] = []
+  it('fades one snapshot of the page, never each element, and only for people who allow motion', () => {
+    const crossfades: { selectors: string[]; media: string[]; property: string; value: string }[] = []
     stylesheetTree.walkRules((rule) => {
       if (!rule.selectors.some((selector) => selector.includes('.theme-transitioning'))) return
       rule.walkDecls((declaration) => {
-        crossfades.push({
-          selectors: rule.selectors,
-          media: mediaConditions(rule),
-          property: declaration.prop,
-          important: declaration.important,
-          legs: list.comma(declaration.value),
-        })
+        crossfades.push({ selectors: rule.selectors, media: mediaConditions(rule), property: declaration.prop, value: declaration.value })
       })
     })
-    expect(crossfades).toEqual([{
-      selectors: ['.theme-transitioning', '.theme-transitioning *'],
-      media: ['(prefers-reduced-motion: no-preference)'],
-      property: 'transition',
-      important: true,
-      legs: [
-        'background-color var(--dur-theme) var(--ease-standard)',
-        'color var(--dur-theme) var(--ease-standard)',
-        'border-color var(--dur-theme) var(--ease-standard)',
-        'box-shadow var(--dur-theme) var(--ease-standard)',
-      ],
-    }])
+    const selectors = [
+      ':root.theme-transitioning:active-view-transition::view-transition-old(root)',
+      ':root.theme-transitioning:active-view-transition::view-transition-new(root)',
+    ]
+    expect(crossfades).toEqual([
+      { selectors, media: ['(prefers-reduced-motion: no-preference)'], property: 'animation-duration', value: 'var(--dur-theme)' },
+      { selectors, media: ['(prefers-reduced-motion: no-preference)'], property: 'animation-timing-function', value: 'var(--ease-standard)' },
+    ])
+  })
+
+  it('commits the theme inside one view transition when the browser has it', () => {
+    const startViewTransition = vi.fn((update: () => void) => { update(); return { ready: Promise.resolve() } })
+    Object.assign(document, { startViewTransition })
+    vi.stubGlobal('matchMedia', () => ({ matches: false }))
+    document.documentElement.className = 'dark scheme-orange'
+    applyThemeTokensToDOM('orange', 'light')
+    expect(startViewTransition).toHaveBeenCalledTimes(1)
+    expect(document.documentElement.classList.contains('light')).toBe(true)
+    Reflect.deleteProperty(document, 'startViewTransition')
+    vi.unstubAllGlobals()
   })
 
   it('projects the theme duration and the standard easing from the shared motion contract', () => {

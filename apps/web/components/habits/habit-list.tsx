@@ -1,11 +1,11 @@
 'use client'
 
-import { ContentFade,ListMotionItem,ListPresence,MotionDisclosure } from '@/components/motion/list-motion'
+import { ContentFade } from '@/components/motion/list-motion'
 import { BulkMotionScope } from './habit-list/bulk-motion-scope'
 import { TodayLaunchContent } from '@/components/today/today-launch-content'
-import { Fragment,Suspense,useEffect,useLayoutEffect,useMemo,useRef,type ComponentProps,type Ref } from 'react'
+import { Suspense,useEffect,useLayoutEffect,useMemo,useRef,type ComponentProps,type Ref } from 'react'
 import dynamic from 'next/dynamic'
-import { buildHabitDateBuckets,formatHabitDateBucketLabel,buildHabitRowDateModel,canSkipHabitOnDate,computeHabitCardStatus,computeHabitRowNextDueHint,isHabitDoneForRange,type HabitResolution } from '@orbit/shared/utils'
+import { buildHabitRowDateModel,canSkipHabitOnDate,computeHabitCardStatus,computeHabitRowNextDueHint,isHabitDoneForRange,rescheduleWay,type HabitFlowStepKey,type HabitResolution } from '@orbit/shared/utils'
 import { HabitRow,type HabitRowActions,type HabitRowMetaToken } from './habit-row'
 import { TodayDaySlide } from '@/components/today/today-day-slide'
 import { HabitListEmptyState,HabitListFrequencyEmptyState,HabitListNothingOpen,HabitListSkeleton } from './habit-list/empty-state'
@@ -13,7 +13,8 @@ import { HabitDrill } from './habit-list/habit-drill'
 import { TodayDial, type DialRowInfo } from './habit-list/today-dial'
 import type { SceneSpec } from '@orbit/shared/contracts/kit'
 import { SearchEmpty } from '@/components/search/search-states'
-import type { DragItem,HabitView } from './habit-list/tree-helpers'
+import type { HabitListRow,HabitView } from './habit-list/tree-helpers'
+import { VirtualRows } from '@/components/ui/virtual-rows'
 import type { HabitStatus } from '@orbit/shared/contracts/lists'
 import { DndContext,closestCenter } from '@dnd-kit/core'
 import { SortableContext,verticalListSortingStrategy } from '@dnd-kit/sortable'
@@ -29,6 +30,7 @@ import { useHabitListCollapse,useHabitListRoots,useHabitRecentCompletions,useHab
 import { useHabitListDrag,useHabitListKeyboardReorder } from './use-habit-list-drag'
 import { useResetOnTodayReset } from '@/hooks/use-reset-on-today-reset'
 import { Caption } from '@/components/kit/words'
+import { PageScroll } from '@/components/kit/page-scroll'
 
 const CreateHabitModal = dynamic(() =>
   import('./create-habit-modal').then((module) => module.CreateHabitModal),
@@ -95,7 +97,6 @@ export interface HabitListProps {
 }
 
 const noScene = () => {}
-const HABIT_PANEL_CLASS_NAME = 'habit-panel'
 
 export interface HabitListHandle {
   openBulkMove: () => void
@@ -133,7 +134,7 @@ export function HabitList({
   const state = useHabitListModel({ ref, view, requestedDate, showCompleted, onShowCompleted, isSelectMode, selectedHabitIds, onBulkMove, searchQuery, onClearSearch, filters, onToggleSelection, onEnterSelectMode, onCreate, createRefusal, onAllLoadedIdsChange, onAllCollapsedChange, onSurfaceOpenChange, onDialScene })
   const { habitsQuery, t, accountGeneration } = state.queries
   const { parentPrompt, confirmParentSettlement, selectParentAncestor } = state.parentPrompts
-  const { showEditModal, showSubHabitModal, showRescheduleSheet, habitToEdit, setShowSubHabitModal, setHabitToReschedule, setShowRescheduleSheet, editModalOnSaved, habitToReschedule, subHabitParent } = state.modals
+  const { showEditModal, showSubHabitModal, showRescheduleSheet, habitToEdit, editStartStep, setShowSubHabitModal, setHabitToReschedule, setShowRescheduleSheet, editModalOnSaved, habitToReschedule, subHabitParent } = state.modals
   const { moveIntent, closeMoveParentPicker } = state.move
   const { handleEditModalOpenChange, editHabitLockedGeneral } = state.edit
   const { renderList } = state.rendering
@@ -146,6 +147,7 @@ export function HabitList({
       open={showEditModal}
       onOpenChange={handleEditModalOpenChange}
       habit={habitToEdit}
+      startStep={editStartStep ?? undefined}
       onSaved={editModalOnSaved ?? undefined}
       lockedGeneral={editHabitLockedGeneral}
     />
@@ -230,8 +232,6 @@ function buildMetaTokens(context: HabitListRenderingContext, habit: NormalizedHa
 
 interface HabitCardOptions {
   isDrillCard?: boolean
-  isDraggingList?: boolean
-  childPanelId?: string
   reorderInstructionsId?: string
   onReorder?: (direction: -1 | 1) => void
 }
@@ -258,6 +258,14 @@ function renderHabitCard(context: HabitListRenderingContext,
 interface RowActionFlags { canReorder: boolean; canSkip: boolean; canReschedule: boolean; isDrillCard: boolean; drillsIn: boolean }
 type RowLatest = () => { context: HabitListRenderingContext; habit: NormalizedHabit; onReorder?: (direction: -1 | 1) => void }
 
+function openEdit({ context, habit }: ReturnType<RowLatest>, isDrillCard: boolean, startStep: HabitFlowStepKey | null) {
+  context.setHabitToEdit(habit)
+  const onSaved = isDrillCard ? () => context.drill.refreshCurrent() : null
+  context.setEditModalOnSaved(() => onSaved)
+  context.setEditStartStep(startStep)
+  context.setShowEditModal(true)
+}
+
 function createRowActions(latest: RowLatest, { canReorder, canSkip, canReschedule, isDrillCard, drillsIn }: RowActionFlags): HabitRowActions {
   return {
     onReorder: canReorder ? (direction) => latest().onReorder?.(direction) : undefined,
@@ -265,18 +273,14 @@ function createRowActions(latest: RowLatest, { canReorder, canSkip, canReschedul
     onUnlog: () => latest().context.handleDirectToggle(latest().habit, 'unlog'),
     onSkip: canSkip ? () => latest().context.skipFromRow(latest().habit) : undefined,
     onDuplicate: () => latest().context.confirmations.promptDuplicate(latest().habit),
-    onEdit: () => {
-      const { context, habit } = latest()
-      context.setHabitToEdit(habit)
-      const onSaved = isDrillCard ? () => context.drill.refreshCurrent() : null
-      context.setEditModalOnSaved(() => onSaved)
-      context.setShowEditModal(true)
-    },
+    onEdit: () => openEdit(latest(), isDrillCard, null),
     onMoveParent: () => latest().context.openMoveParentPicker(latest().habit.id),
     onReschedule: canReschedule
       ? () => {
-        latest().context.setHabitToReschedule(latest().habit)
-        latest().context.setShowRescheduleSheet(true)
+        const { context, habit } = latest()
+        if (rescheduleWay(habit, { readOnly: false, done: false }) === 'when') { openEdit(latest(), isDrillCard, 'when'); return }
+        context.setHabitToReschedule(habit)
+        context.setShowRescheduleSheet(true)
       }
       : undefined,
     onDelete: () => latest().context.confirmations.promptDelete(latest().habit.id),
@@ -313,7 +317,7 @@ function HabitCard({ context, habit, depth, hasChildren, hasSubHabits, options }
   const drillsIn = isDrillCard || depth >= maxInlineDepth
   const canReorder = Boolean(options?.onReorder)
   const canSkip = Boolean(!completionReadOnly && canSkipHabitOnDate(habit, selectedDateStr, todayStr) && !habit.isGeneral)
-  const canReschedule = !completionReadOnly && !habit.isGeneral
+  const canReschedule = rescheduleWay(habit, { readOnly: completionReadOnly, done: false }) !== null
   // eslint-disable-next-line react-hooks/refs -- the reader runs only inside the event handlers of the row, never in render
   const actions = useMemo<HabitRowActions>(() => createRowActions(() => latest.current, { canReorder, canSkip, canReschedule, isDrillCard, drillsIn }), [canReorder, canSkip, canReschedule, isDrillCard, drillsIn])
 
@@ -339,7 +343,6 @@ function HabitCard({ context, habit, depth, hasChildren, hasSubHabits, options }
         hasChildren={hasChildren}
         hasSubHabits={hasSubHabits}
         expanded={!isDrillCard && depth < maxInlineDepth && !collapsedIds.has(habit.id)}
-        childPanelId={options?.childPanelId}
         childProgress={childProgress}
         actions={actions}
       />
@@ -359,7 +362,7 @@ function dialRowInfo(context: HabitListRenderingContext, habit: NormalizedHabit,
   const tokens = buildMetaTokens(context, habit, hasChildren, undefined)
   const { canLog, completionReadOnly, completionStatusUnavailable } = buildHabitRowDateModel(habit, selectedDateStr, todayStr)
   const canSkip = Boolean(!completionReadOnly && canSkipHabitOnDate(habit, selectedDateStr, todayStr) && !habit.isGeneral)
-  const canReschedule = !completionReadOnly && !habit.isGeneral
+  const canReschedule = rescheduleWay(habit, { readOnly: completionReadOnly, done: false }) !== null
   const latest: RowLatest = () => ({ context, habit, onReorder: (direction) => moveHabitByKeyboard(habit, direction) })
   const actions = createRowActions(latest, { canReorder: true, canSkip, canReschedule, isDrillCard: false, drillsIn: false })
   const done = state === 'done'
@@ -375,48 +378,21 @@ function dialRowInfo(context: HabitListRenderingContext, habit: NormalizedHabit,
   }
 }
 
-function renderHabitTree(context: HabitListRenderingContext, item: DragItem, panel: DragItem[], sortable: boolean): React.ReactNode {
-  const { dndContextId, reorderInstructionsId, moveHabitByKeyboard, collapsedIds } = context
-  const { maxInlineDepth, isDragging } = context.drag
+const estimateRow = (row: HabitListRow) => row.gap + (row.item ? row.item.depth > 0 ? 52 : 68 : 20)
 
-  const childPanelId = item.depth < maxInlineDepth ? `${dndContextId}-habit-children-${item.id}` : undefined
-  const row = renderHabitCard(context,
-    item.habit,
-    item.depth,
-    item.hasChildren,
-    item.hasSubHabits,
-    {
-      isDraggingList: isDragging,
-      childPanelId,
-      reorderInstructionsId: sortable ? reorderInstructionsId : undefined,
-      onReorder: sortable ? (direction) => moveHabitByKeyboard(item.habit, direction) : undefined,
-    },
-  )
-  return (
-    <Fragment key={item.id}>
-      {sortable ? <SortableHabitItem id={item.id}>{row}</SortableHabitItem> : row}
-      {childPanelId ? (
-        <MotionDisclosure id={childPanelId} expanded={!collapsedIds.has(item.id)} positionMotion={!sortable}>
-          {sortable ? panel.filter((child) => child.parentId === item.id).map((child) => renderHabitTree(context, child, panel, sortable)) :
-            <ListPresence>{panel.filter((child) => child.parentId === item.id).map((child) => <ListMotionItem key={child.id} className="flex min-w-0 flex-col gap-2">{renderHabitTree(context, child, panel, sortable)}</ListMotionItem>)}</ListPresence>}
-        </MotionDisclosure>
-      ) : null}
-    </Fragment>
-  )
+function renderListRow(context: HabitListRenderingContext, sortable: boolean, { item, heading, gap }: HabitListRow): React.ReactNode {
+  const { reorderInstructionsId, moveHabitByKeyboard } = context
+  if (!item) return <h2 className="m-0 text-[13px] font-normal text-[var(--fg-3)]" style={{ paddingTop: gap }}>{heading}</h2>
+  const row = renderHabitCard(context, item.habit, item.depth, item.hasChildren, item.hasSubHabits, sortable ? {
+    reorderInstructionsId, onReorder: (direction) => moveHabitByKeyboard(item.habit, direction),
+  } : undefined)
+  return <div style={{ paddingTop: gap }}>{sortable ? <SortableHabitItem id={item.id}>{row}</SortableHabitItem> : row}</div>
 }
 
-function renderAllHabitGroups(context: HabitListRenderingContext): React.ReactNode {
-  const { habits, todayStr, locale, t } = context
-  const { dragPanels, listViewPanelStyle } = context.drag
-
-  return <div className="flex min-w-0 flex-col gap-6">
-    <ListPresence>{buildHabitDateBuckets(habits, todayStr).map((bucket) => <ListMotionItem key={bucket.key}><section className="flex min-w-0 flex-col gap-3" aria-label={formatHabitDateBucketLabel(bucket.key, todayStr, locale, t)}>
-      <h2 className="m-0 mt-6 text-[13px] font-normal text-[var(--fg-3)]">{formatHabitDateBucketLabel(bucket.key, todayStr, locale, t)}</h2>
-      <ListPresence>{dragPanels.filter((panel) => bucket.habits.some((habit) => habit.id === panel[0]?.id)).map((panel) => <ListMotionItem key={panel[0]?.id} className={HABIT_PANEL_CLASS_NAME} style={listViewPanelStyle}>
-        {panel.filter((item) => item.depth === 0).map((item) => renderHabitTree(context, item, panel, false))}
-      </ListMotionItem>)}</ListPresence>
-    </section></ListMotionItem>)}</ListPresence>
-  </div>
+function renderRows(context: HabitListRenderingContext, sortable: boolean): React.ReactNode {
+  const { rows, isDragging, activeId } = context.drag
+  return <VirtualRows rows={rows} estimate={estimateRow} renderRow={renderListRow.bind(null, context, sortable) as (row: HabitListRow) => React.ReactNode}
+    still={sortable || isDragging} keepKey={activeId} edgeControl="[data-habit-row-body]" />
 }
 
 function renderEmptyList(context: HabitListRenderingContext): React.ReactNode {
@@ -439,8 +415,8 @@ function renderEmptyList(context: HabitListRenderingContext): React.ReactNode {
 }
 
 function renderMainContent(context: HabitListRenderingContext): React.ReactNode {
-  const { drill, t, startAddSubHabit, refusedSubHabitParentId, isOnline, onShowCompleted, view, habits, dndContextId, dragAccessibility } = context
-  const { sensors, handleDragStart, handleDragEnd, restoreAfterDrag, activeDragItems, isDragging, isDndEnabled, activeDragPanels, dragPanels, listViewPanelStyle } = context.drag
+  const { drill, t, startAddSubHabit, refusedSubHabitParentId, isOnline, onShowCompleted, habits, dndContextId, dragAccessibility } = context
+  const { sensors, handleDragStart, handleDragEnd, restoreAfterDrag, activeDragItems, isDragging, isDndEnabled } = context.drag
 
   if (drill.currentParent) {
     return (
@@ -455,7 +431,8 @@ function renderMainContent(context: HabitListRenderingContext): React.ReactNode 
     )
   }
 
-  if (view === 'all') return <>{habits.length === 0 ? renderEmptyList(context) : null}{renderAllHabitGroups(context)}</>
+  const list = <>{habits.length === 0 ? renderEmptyList(context) : null}{renderRows(context, isDndEnabled)}</>
+  if (!isDndEnabled) return list
 
   return (
     <DndContext
@@ -471,15 +448,7 @@ function renderMainContent(context: HabitListRenderingContext): React.ReactNode 
         items={activeDragItems.map((item) => item.id)}
         strategy={verticalListSortingStrategy}
       >
-        <div className={isDragging ? 'is-dragging flex flex-col' : 'flex flex-col'} style={{ gap: 12 }}>
-          {habits.length === 0 ? renderEmptyList(context) : null}
-          <ListPresence>{(isDndEnabled ? activeDragPanels : dragPanels).map((panel) => (
-            <ListMotionItem key={panel[0]?.id} className={HABIT_PANEL_CLASS_NAME} positionMotion={!isDndEnabled}
-              style={isDndEnabled ? { ...listViewPanelStyle, overflow: 'visible' } : listViewPanelStyle}>
-              {panel.filter((item) => item.depth === 0).map((item) => renderHabitTree(context, item, panel, isDndEnabled))}
-            </ListMotionItem>
-          ))}</ListPresence>
-        </div>
+        <div className={isDragging ? 'is-dragging' : undefined}>{list}</div>
       </SortableContext>
     </DndContext>
   )
@@ -490,9 +459,9 @@ function renderList(context: HabitListRenderingContext): React.ReactNode {
   const { setListContainerRef } = context.drag
 
   if (habitsQuery.isLoading) return null
-  if (habitsQuery.isError && !habitsQuery.data) return <div className="k-scroll k-low"><HabitListEmptyState
+  if (habitsQuery.isError && !habitsQuery.data) return <PageScroll low><HabitListEmptyState
     title={t('habits.loadError')} description="" actionLabel={t('common.retry')} actionIcon="refresh"
-    onAction={() => { void habitsQuery.refetch() }} variant="secondary" /></div>
+    onAction={() => { void habitsQuery.refetch() }} variant="secondary" /></PageScroll>
 
   if (view === 'today' && !context.isSelectMode && !searchQuery.trim() && !drill.currentParent && habits.length > 0) {
     return <TodayLaunchContent enabled fromCache={launchFromCache} empty={false}><TodayDial stepsEnabled={selectedDateStr === context.todayStr} roots={habits} getVisibleChildren={context.getVisibleChildren} open={context.dialOpen} onToggleOpen={context.toggleDial}
@@ -501,7 +470,7 @@ function renderList(context: HabitListRenderingContext): React.ReactNode {
       <div role="status" aria-live="polite" aria-atomic="true" className="sr-only">{reorderAnnouncements[1]}</div></TodayLaunchContent>
   }
 
-  return <div className="k-scroll k-low"><ContentFade key={`${view}:${accountGeneration}`}><TodayDaySlide dateStr={selectedDateStr} enabled={view === 'today'}><BulkMotionScope scope={JSON.stringify([selectedDateStr, searchQuery, filters])}><TodayLaunchContent enabled={view === 'today'} fromCache={launchFromCache} empty={habits.length === 0}>{view === 'general' ? <Caption>{t('habits.form.noSchedule')}</Caption> : null}<fieldset
+  return <PageScroll low key={drill.currentParentId ?? view}><ContentFade key={`${view}:${accountGeneration}`}><TodayDaySlide dateStr={selectedDateStr} enabled={view === 'today'}><BulkMotionScope scope={JSON.stringify([selectedDateStr, searchQuery, filters])}><TodayLaunchContent enabled={view === 'today'} fromCache={launchFromCache} empty={habits.length === 0}>{view === 'general' ? <Caption>{t('habits.form.noSchedule')}</Caption> : null}<fieldset
     ref={setListContainerRef}
     data-habit-list=""
     style={{ overflowAnchor: 'none' }}
@@ -515,10 +484,10 @@ function renderList(context: HabitListRenderingContext): React.ReactNode {
     <div className="flex min-w-0 flex-col gap-6">
       {renderMainContent(context)}
     </div>
-  </fieldset></TodayLaunchContent></BulkMotionScope></TodayDaySlide></ContentFade></div>
+  </fieldset></TodayLaunchContent></BulkMotionScope></TodayDaySlide></ContentFade></PageScroll>
 }
 
-type HabitListRenderingContext = Pick<ReturnType<typeof useHabitListModalState>, 'cardSelectedDate' | 'setHabitToEdit' | 'setEditModalOnSaved' | 'setShowEditModal' | 'setHabitToReschedule' | 'setShowRescheduleSheet' | 'refusedSubHabitParentId'> & Pick<ReturnType<typeof useHabitListQueries>, 't' | 'displayTime' | 'selectedDateStr' | 'todayStr' | 'locale' | 'isOnline' | 'dndContextId' | 'accountHabitCount' | 'dragAccessibility' | 'habitsQuery' | 'launchFromCache' | 'accountGeneration'> & Pick<ReturnType<typeof useHabitListProgress>, 'getChildrenProgress'> & Pick<ReturnType<typeof useHabitRecentCompletionState>, 'recentlyCompletedIds'> & { drag: ReturnType<typeof useHabitListDrag> } & { isSelectMode: boolean } & Pick<HabitListProps, 'selectedHabitIds' | 'onToggleSelection' | 'onEnterSelectMode' | 'onClearSearch' | 'onCreate' | 'filters' | 'createRefusal' | 'onShowCompleted' | 'onDialScene'> & Pick<ReturnType<typeof useHabitListCollapse>, 'collapsedIds' | 'toggleExpand' | 'dialOpen' | 'toggleDial'> & Pick<ReturnType<typeof useParentPromptQueue>, 'handleDirectToggle' | 'skipFromRow'> & { confirmations: ReturnType<typeof useHabitListConfirmations> } & Pick<ReturnType<typeof useHabitListVisibility>, 'drill' | 'getVisibleChildren'> & Pick<ReturnType<typeof useHabitListMoveState>, 'openMoveParentPicker'> & Pick<ReturnType<typeof createHabitListSubHabitActions>, 'startAddSubHabit'> & Pick<ReturnType<typeof useHabitListEditState>, 'openDetail'> & Pick<ReturnType<typeof useHabitListKeyboardReorder>, 'reorderInstructionsId' | 'moveHabitByKeyboard' | 'reorderAnnouncements'> & Pick<ReturnType<typeof useHabitListRoots>, 'habits'> & { searchQuery: string } & { view: HabitView }
+type HabitListRenderingContext = Pick<ReturnType<typeof useHabitListModalState>, 'cardSelectedDate' | 'setHabitToEdit' | 'setEditModalOnSaved' | 'setEditStartStep' | 'setShowEditModal' | 'setHabitToReschedule' | 'setShowRescheduleSheet' | 'refusedSubHabitParentId'> & Pick<ReturnType<typeof useHabitListQueries>, 't' | 'displayTime' | 'selectedDateStr' | 'todayStr' | 'locale' | 'isOnline' | 'dndContextId' | 'accountHabitCount' | 'dragAccessibility' | 'habitsQuery' | 'launchFromCache' | 'accountGeneration'> & Pick<ReturnType<typeof useHabitListProgress>, 'getChildrenProgress'> & Pick<ReturnType<typeof useHabitRecentCompletionState>, 'recentlyCompletedIds'> & { drag: ReturnType<typeof useHabitListDrag> } & { isSelectMode: boolean } & Pick<HabitListProps, 'selectedHabitIds' | 'onToggleSelection' | 'onEnterSelectMode' | 'onClearSearch' | 'onCreate' | 'filters' | 'createRefusal' | 'onShowCompleted' | 'onDialScene'> & Pick<ReturnType<typeof useHabitListCollapse>, 'collapsedIds' | 'toggleExpand' | 'dialOpen' | 'toggleDial'> & Pick<ReturnType<typeof useParentPromptQueue>, 'handleDirectToggle' | 'skipFromRow'> & { confirmations: ReturnType<typeof useHabitListConfirmations> } & Pick<ReturnType<typeof useHabitListVisibility>, 'drill' | 'getVisibleChildren'> & Pick<ReturnType<typeof useHabitListMoveState>, 'openMoveParentPicker'> & Pick<ReturnType<typeof createHabitListSubHabitActions>, 'startAddSubHabit'> & Pick<ReturnType<typeof useHabitListEditState>, 'openDetail'> & Pick<ReturnType<typeof useHabitListKeyboardReorder>, 'reorderInstructionsId' | 'moveHabitByKeyboard' | 'reorderAnnouncements'> & Pick<ReturnType<typeof useHabitListRoots>, 'habits'> & { searchQuery: string } & { view: HabitView }
 
 function createHabitListRendering(context: HabitListRenderingContext) {
   return { renderList: renderList.bind(null, context) }
@@ -543,7 +512,7 @@ function useHabitListModel(parameters: HabitListModelInputs) {
   const habitListActions = createHabitListSubHabitActions({ ...habitListQueries, ...habitListModalState, ...habitListCollapse })
   const parentPromptQueue = useParentPromptQueue({ additionalHabitsById: habitListVisibility.drill.settlementHabitsById, additionalHabitsUpdatedAtById: habitListVisibility.drill.settlementUpdatedAtById, ...habitListQueries, ...habitListVisibility, ...parameters, ...habitRecentCompletions })
   useHabitListSurfaceState(habitRecentCompletions, confirmations, habitListVisibility, habitListModalState, parentPromptQueue, habitListMoveState, parameters)
-  useHabitListHandle(parameters, habitListCollapse, habitListRoots, habitRecentCompletions, parentPromptQueue, habitListMoveState, drag)
+  useHabitListHandle(parameters, habitListCollapse, habitListRoots, habitRecentCompletions, parentPromptQueue, habitListMoveState)
   useResetOnTodayReset(() => {
     habitListCollapse.expandAll()
     habitRecentCompletions.resetRecentlyCompleted()

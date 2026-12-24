@@ -6,7 +6,7 @@ import { TodayLaunchContent } from '@/components/today/today-launch-content'
 import { forwardRef,memo,useCallback,useEffect,useLayoutEffect,useMemo,useRef,useState,type ReactElement,type RefObject } from 'react'
 import { View,Text,RefreshControl } from 'react-native'
 import DraggableFlatList,{ type RenderItemParams } from 'react-native-draggable-flatlist'
-import { canSkipHabitOnDate,computeHabitReorderPositions,formatAPIDate,type HabitResolution } from '@orbit/shared/utils'
+import { canSkipHabitOnDate,computeHabitReorderPositions,formatAPIDate,rescheduleWay,type HabitFlowStepKey,type HabitResolution } from '@orbit/shared/utils'
 import { SceneSlot } from '@/components/kit/scene-slot'
 import { Caption } from '@/components/kit/words'
 import { TodayDial,type TodayDialProps } from '@/components/today/today-dial'
@@ -49,6 +49,7 @@ export interface HabitListProps {
   onEditHabit?: (
     habit: NormalizedHabit,
     onSaved?: () => void | Promise<void>,
+    startStep?: HabitFlowStepKey,
   ) => void
   onScrollBeginDrag?: () => void
   /** Notified with the vertical scroll offset of the active list, so a parent can
@@ -107,9 +108,9 @@ function ActionRow({
       onLog: () => handlersRef.current.toggle(latestRef.current.habit, 'log'),
       onUnlog: () => handlersRef.current.toggle(latestRef.current.habit, 'unlog'),
       onSkip: canSkip && !habit.isGeneral ? () => handlersRef.current.skip(latestRef.current.habit) : undefined,
-      onReschedule: habit.isOverdue
-        ? () => handlersRef.current.reschedule(latestRef.current.habit)
-        : undefined,
+      onReschedule: habit.isGeneral
+        ? undefined
+        : () => handlersRef.current.reschedule(latestRef.current.habit),
       onToggleExpand: () => rowProps.drillInsteadOfExpand ? handlersRef.current.drill(habitId) : handlersRef.current.expand(habitId),
       onDelete: () => handlersRef.current.delete(habitId),
       onDuplicate: () => handlersRef.current.duplicate(latestRef.current.habit),
@@ -124,7 +125,7 @@ function ActionRow({
         ? () => latestRef.current.onLongPressCard?.()
         : undefined,
     }
-  }, [canSkip, rowProps.drillInsteadOfExpand, habit.isGeneral, habit.id, habit.isOverdue, handlersRef, hasLongPress, hasSubHabits, isDrillCard])
+  }, [canSkip, rowProps.drillInsteadOfExpand, habit.isGeneral, habit.id, handlersRef, hasLongPress, hasSubHabits, isDrillCard])
 
   return <HabitRow {...rowProps} habit={habit} actions={actions} fillsCheckAtPress leavesAtSkip />
 }
@@ -145,11 +146,11 @@ export interface HabitListHandle {
 const KEYBOARD_SHOULD_PERSIST_TAPS = 'handled'
 
 const NO_ITEMS: HabitListRow[] = []
+const LIST_WINDOW = { initialNumToRender: 10, maxToRenderPerBatch: 8, windowSize: 7 } as const
 const HOME_SCENE = { act: 'home' } as const
 
 interface HabitListCellContext {
   view: NonNullable<HabitListProps['view']>
-  itemIds: readonly string[]
   measure: (id: string, height: number) => void
   isDndEnabled: boolean
   styles: ReturnType<typeof createStyles>
@@ -161,7 +162,7 @@ interface HabitListCellContext {
 const HabitListCell = memo(function HabitListCell({ row, drag, context }: Readonly<{ row: HabitListRow; drag?: () => void; context: HabitListCellContext }>) {
   const { view, styles, isDndEnabled, renderRowCard, prepareDrag } = context
   return (
-    <HabitListMotionRow id={row.id} phase={row.phase} offset={row.offset} itemIds={context.itemIds} measure={context.measure} positionMotion={view === 'all'}>
+    <HabitListMotionRow id={row.id} phase={row.phase} shift={row.shift} turn={row.turn} measure={context.measure} positionMotion={view === 'all'}>
       {row.heading ? <Text accessibilityRole="header" style={styles.dateGroupHeading}>{row.heading}</Text> : null}
       <TodayLaunchContent enabled={view === 'today' && row.isFirst} fromCache={row.fromCache} empty={false}>
         {renderRowCard(row.habit, row.depth, row.hasChildren, row.hasSubHabits, row, {
@@ -279,9 +280,7 @@ export const HabitList = forwardRef<HabitListHandle, HabitListProps>(
           onScrollOffsetChange={offset => { keyboard.onScrollOffsetChange(offset); handleMainListOffsetChange(offset) }}
           onScrollBeginDrag={onScrollBeginDrag}
           showsVerticalScrollIndicator={false}
-          initialNumToRender={10}
-          maxToRenderPerBatch={8}
-          windowSize={11}
+          {...LIST_WINDOW}
         />}</KeyboardAwareScrollHost></ContentFade>
         {commonOverlays}
       </BulkMotionScope>
@@ -298,6 +297,7 @@ function useHabitRowActions({ handleDirectToggle, skipHabit }: Pick<HabitRowActi
     toggle: handleDirectToggle,
     skip: skipHabit,
     reschedule: (habit) => {
+      if (rescheduleWay(habit, { readOnly: false, done: false }) === 'when') { onEditHabit?.(habit, undefined, 'when'); return }
       setHabitToReschedule(habit)
       setShowRescheduleSheet(true)
     },
@@ -386,10 +386,10 @@ function useHabitListItemRendering({ presentation }: Pick<HabitListItemRendering
     prepareDragRef.current = dragState.prepareDrag
   })
   const prepareDrag = useCallback((item: DragItem, drag: () => void) => prepareDragRef.current(item, drag), [])
-  const { itemIds, measure } = presentation
+  const { measure } = presentation
   const context = useMemo<HabitListCellContext>(
-    () => ({ view, itemIds, measure, isDndEnabled, styles, renderRowCard, prepareDrag }),
-    [view, itemIds, measure, isDndEnabled, styles, renderRowCard, prepareDrag],
+    () => ({ view, measure, isDndEnabled, styles, renderRowCard, prepareDrag }),
+    [view, measure, isDndEnabled, styles, renderRowCard, prepareDrag],
   )
   const renderItem = useCallback(
     ({ item, drag }: RenderItemParams<HabitListRow>) => <HabitListCell row={item} drag={drag} context={context} />,
@@ -713,6 +713,7 @@ function renderHabitAllState(state: Readonly<HabitListScreenState & { commonOver
       scrollEventThrottle={16}
       onScrollBeginDrag={onScrollBeginDrag}
       showsVerticalScrollIndicator={false}
+      {...LIST_WINDOW}
     /></ContentFade>
     {commonOverlays}
   </>)
