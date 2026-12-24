@@ -699,7 +699,7 @@ describe('HabitDetailScreen', () => {
     mocks.metrics = { ...mocks.metrics, totalCompletions: 1, lastCompletedDate: '2026-08-29' }
     mocks.scopedHabits = normalizeHabitQueryData([makeHabitScheduleItem({ isBadHabit: true, isOverdue })]).habitsById
     mocks.hasProAccess = hasProAccess
-    expect(isHabitSlipping(mocks.detail, mocks.metrics, mocks.logs, new Date(2026, 7, 29), 'UTC')).toBe(true)
+    expect(isHabitSlipping(mocks.detail, mocks.metrics, mocks.logs, new Date(2026, 7, 29), 'UTC', 1)).toBe(true)
     render(<HabitDetailScreen habitId="habit-1" />)
     expect(screen.queryByText(/habits\.detail\.orbit\.slippingLine/)).not.toBeInTheDocument()
     expect(screen.queryByRole('group', { name: 'habits.form.proposedByAstra' })).not.toBeInTheDocument()
@@ -1447,13 +1447,13 @@ describe('HabitDetailScreen', () => {
     expect(headerBlock.querySelector('[role="status"][aria-live="polite"]')).toBeEmptyDOMElement()
   })
 
-  it('draws the 30 last days as one ring that opens the history', () => {
+  it('draws the last turns as one ring that opens the history', () => {
     mocks.detail = { ...makeDetail(), children: [] }
     const { container } = render(<HabitDetailScreen habitId="habit-1" />)
     const ring = container.querySelector('.k-round30')!
-    expect(ring).toHaveAttribute('aria-label', 'lastThirtyDays')
+    expect(ring).toHaveAttribute('aria-label', expect.stringMatching(/^ring\./))
     expect(ring.querySelectorAll('circle')).toHaveLength(30)
-    expect(ring.closest('button')).toHaveAccessibleName('history')
+    expect(ring.closest('button')).toHaveAccessibleName(/^history, ring\./)
     expect(ring.closest('[class*="overflow-x-auto"]')).toBeNull()
   })
 

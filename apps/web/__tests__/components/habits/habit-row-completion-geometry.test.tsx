@@ -1,12 +1,11 @@
 import { HABIT_CHECK_SIZE } from '@orbit/shared/utils/habit-row-status'
-import { assertCompletionFill, compileHabitRowStylesheet, completionPaint, rowPaint, sampleRowPaint } from '@/__tests__/support/habit-row-standard-geometry'
+import { assertCompletionFill, compileHabitRowStylesheet, completionPaint, rowLight } from '@/__tests__/support/habit-row-standard-geometry'
 import { render } from '@testing-library/react'
 import { createMockHabit } from '@orbit/shared/__tests__/factories'
 import { HabitRow } from '@/components/habits/habit-row'
 import { resolveWebThemeVariables } from '@/lib/theme-dom'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { closeChrome, registerChromeLaunchHook, type Browser, type BrowserLaunch } from '@/__tests__/support/chromium'
-import { settleAnimations } from '@/e2e/layout/settle-animations'
 
 function checkPressScales(parent: boolean, motion: 'reduce' | 'no-preference') {
   if (motion === 'reduce') return { pressScale: 1, circleScale: 1 }
@@ -28,7 +27,7 @@ describe('habit row standard in Chromium', () => {
     [1, 2].flatMap((scale) => [false, true].flatMap((parent) => (['reduce', 'no-preference'] as const).map((motion) => ({ mode, width, scale, parent, motion })))),
   )))('contains completion feedback in $mode at $width with $scale text, parent=$parent motion=$motion', async ({ mode, width, scale, parent, motion }, { expect }) => {
     document.documentElement.style.fontSize = `${16 * scale}px`
-    const mounted = render(<div className="habit-panel">
+    const mounted = render(<div>
       {(['empty', 'done', 'overdue', 'bad'] as const).map((state) => <HabitRow key={state} state={state}
         habit={createMockHabit({ title: 'Read', description: 'Read two pages.', isBadHabit: state === 'bad' })}
         hasChildren={parent} childProgress={parent ? { done: state === 'done' ? 3 : 1, total: 3 } : undefined}
@@ -131,9 +130,9 @@ describe('habit row standard in Chromium', () => {
     } finally { await page.close() }
   })
 
-  it.each([false, true])('transitions the painted surface on arrival and exit, selected=%s', async (selected) => {
+  it('lights the whole row from its body only, and never from a control', async () => {
     const mounted = render(<HabitRow habit={createMockHabit({ title: 'Read', description: 'Read two pages.' })}
-      structuralColumn selectMode selected={selected} hasChildren actions={{ onToggleSelection: vi.fn() }} />)
+      structuralColumn hasChildren actions={{ onEdit: vi.fn(), onLog: vi.fn(), onToggleExpand: vi.fn() }} />)
     const markup = mounted.container.innerHTML
     mounted.unmount()
     const page = await browser.newPage({ viewport: { width: 412, height: 915 }, reducedMotion: 'no-preference' })
@@ -143,85 +142,25 @@ describe('habit row standard in Chromium', () => {
       await page.bringToFront()
       const row = page.getByTestId('habit-row')
       const body = row.locator('[data-habit-row-body]')
-      const point = await body.evaluate((element) => { const box = element.getBoundingClientRect(); return { x: box.x + 12, y: box.y + 12 } })
-      const hoverBody = () => page.mouse.move(point.x, point.y)
-      const rest = await rowPaint(row)
-      const transition = await row.evaluate((element) => {
-        const style = getComputedStyle(element)
-        return { properties: style.transitionProperty, duration: style.transitionDuration, easing: style.transitionTimingFunction }
-      })
-      expect(transition).toEqual({ properties: 'background-color, box-shadow', duration: '0.38s, 0.38s', easing: 'cubic-bezier(0.2, 0, 0, 1), cubic-bezier(0.2, 0, 0, 1)' })
-      const [arrival] = await Promise.all([sampleRowPaint(row), hoverBody()])
-      await row.evaluate(settleAnimations)
-      const hover = await rowPaint(row)
-      expect(hover.fill).not.toBe(rest.fill)
-      expect(hover.outline).not.toBe(rest.outline)
-      for (const property of ['fill', 'outline'] as const) {
-        expect(arrival.some((paint) => paint[property] !== rest[property] && paint[property] !== hover[property])).toBe(true)
-      }
-      const [exit] = await Promise.all([sampleRowPaint(row), page.mouse.move(0, 0)])
-      await expect.poll(() => rowPaint(row)).toEqual(rest)
-      for (const property of ['fill', 'outline'] as const) {
-        expect(exit.some((paint) => paint[property] !== rest[property] && paint[property] !== hover[property])).toBe(true)
-      }
+      const hoverBody = () => body.hover({ position: { x: 12, y: 12 } })
+      expect((await rowLight(row)).opacity).toBe('0')
       await hoverBody()
+      await expect.poll(async () => (await rowLight(row)).opacity).toBe('1')
+      expect((await rowLight(row)).width).toBeCloseTo(await row.evaluate((element) => element.getBoundingClientRect().width), 0)
       await page.mouse.down()
-      await expect.poll(() => rowPaint(row)).toEqual(hover)
-      await row.locator('[data-habit-row-control="selection"]').hover()
-      await expect.poll(() => rowPaint(row)).toEqual(rest)
-      await page.mouse.move(0, 0)
+      expect((await rowLight(row)).opacity, 'a press keeps the light').toBe('1')
       await page.mouse.up()
-      await expect.poll(() => rowPaint(row)).toEqual(rest)
-      for (const control of await row.locator('[data-habit-row-control]').all()) {
+      const controls = row.locator('[data-habit-row-control]:not(.sr-only)')
+      expect(await controls.count()).toBe(2)
+      for (const control of await controls.all()) {
         await hoverBody()
-        await expect.poll(() => rowPaint(row)).toEqual(hover)
+        await expect.poll(async () => (await rowLight(row)).opacity).toBe('1')
         await control.hover()
-        await expect.poll(() => rowPaint(row)).toEqual(rest)
-        await expect.poll(() => control.evaluate((element) => getComputedStyle(element).backgroundColor)).toBe(hover.fill)
+        await expect.poll(async () => (await rowLight(row)).opacity).toBe('0')
         await page.mouse.down()
-        await expect.poll(() => rowPaint(row)).toEqual(rest)
-        await page.mouse.move(0, 0)
+        expect((await rowLight(row)).opacity).toBe('0')
         await page.mouse.up()
       }
-      await page.emulateMedia({ reducedMotion: 'reduce' })
-      await hoverBody()
-      await expect.poll(() => rowPaint(row)).toEqual(hover)
-      await page.mouse.move(0, 0)
-      await expect.poll(() => rowPaint(row)).toEqual(rest)
-    } finally { await page.close() }
-  })
-
-  it('promotes only the body hairline on hover and press and restores it on exit', async () => {
-    const mounted = render(<HabitRow habit={createMockHabit({ title: 'Read' })} actions={{ onEdit: vi.fn() }} />)
-    const markup = mounted.container.innerHTML
-    mounted.unmount()
-    const page = await browser.newPage({ reducedMotion: 'reduce' })
-    try {
-      const tokens = Object.entries(resolveWebThemeVariables('orange', 'light')).map(([key, value]) => `${key}:${value}`).join(';')
-      await page.setContent(`<style>${stylesheet}:root{${tokens}}</style>${markup}`)
-      const row = page.getByTestId('habit-row')
-      const outlines = await row.evaluate((element) => {
-        const reference = document.createElement('span')
-        element.append(reference)
-        reference.style.transition = 'none'
-        const outline = (token: string) => { reference.style.boxShadow = `inset 0 0 0 1px var(${token})`; return getComputedStyle(reference).boxShadow }
-        const result = { rest: outline('--hairline'), active: outline('--hairline-strong') }
-        reference.remove()
-        return result
-      })
-      expect(outlines.active).not.toBe(outlines.rest)
-      await expect.poll(async () => (await rowPaint(row)).outline).toBe(outlines.rest)
-      for (let repeat = 0; repeat < 2; repeat++) {
-        await row.locator('[data-habit-row-body]').hover()
-        await expect.poll(async () => (await rowPaint(row)).outline).toBe(outlines.active)
-        await page.mouse.down()
-        await expect.poll(async () => (await rowPaint(row)).outline).toBe(outlines.active)
-        await page.mouse.move(0, 0)
-        await page.mouse.up()
-        await expect.poll(async () => (await rowPaint(row)).outline).toBe(outlines.rest)
-      }
-      await row.locator('[data-habit-row-control="check"]').hover()
-      await expect.poll(async () => (await rowPaint(row)).outline).toBe(outlines.rest)
     } finally { await page.close() }
   })
 })

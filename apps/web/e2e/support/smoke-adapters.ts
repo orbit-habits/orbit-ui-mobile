@@ -158,6 +158,17 @@ async function bringToFront(page: Page, title: string): Promise<void> {
   await habitEntry(page, title).dispatchEvent('click')
 }
 
+async function showDoneHabits(page: Page): Promise<void> {
+  const seeDay = localizedRole(page, 'button', en.today.return.seeDay, ptBR.today.return.seeDay)
+  const options = localizedRole(page, 'button', en.habits.listOptions, ptBR.habits.listOptions)
+  await expect(seeDay.or(options).filter({ visible: true }).first()).toBeAttached()
+  if (await seeDay.isVisible()) { await seeDay.dispatchEvent('click'); return }
+  await options.filter({ visible: true }).click()
+  const completed = localizedRole(page, 'menuitemcheckbox', en.habits.showCompletedMenu, ptBR.habits.showCompletedMenu)
+  await expect(completed).toBeVisible()
+  await completed.click()
+}
+
 /** Waits until the habit stands in the Today dial. */
 export async function expectSmokeHabitListed(page: Page, title: string): Promise<void> {
   await expect(habitEntry(page, title)).toBeAttached({ timeout: 10_000 })
@@ -181,11 +192,9 @@ export async function logSmokeHabit(page: Page, title: string): Promise<void> {
   await check.click()
   const logResponse = await logged
   expect(logResponse.ok()).toBeTruthy()
-  const seeDay = localizedRole(page, 'button', en.today.return.seeDay, ptBR.today.return.seeDay)
-  await expect(dialCheck(page, title, true).or(seeDay).first()).toBeAttached()
+  await expect(check).toBeHidden()
   await page.reload()
-  await expect(dialCheck(page, title, true).or(seeDay).first()).toBeAttached()
-  if (await seeDay.isVisible()) await seeDay.dispatchEvent('click')
+  await showDoneHabits(page)
   await bringToFront(page, title)
   await expect(dialCheck(page, title, true)).toHaveAttribute('aria-pressed', 'true')
 }

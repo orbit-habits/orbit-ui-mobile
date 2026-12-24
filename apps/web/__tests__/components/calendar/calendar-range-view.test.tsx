@@ -17,10 +17,10 @@ function entry(status: CalendarDayEntry['status'], habitId: string, title: strin
   return { habitId, title, status, isBadHabit: false, dueTime: null, isOneTime: false }
 }
 
-function renderRange(onPick = vi.fn()) {
+function renderRange(onPick = vi.fn(), today: CalendarDayEntry[] = []) {
   const dayMap = new Map([
     ['2026-06-01', [entry('completed', 'first', 'Read')]],
-    ['2026-06-14', [entry('upcoming', 'today', 'Stretch')]],
+    ['2026-06-14', [entry('upcoming', 'today', 'Stretch'), ...today]],
     ['2026-06-02', [entry('completed', 'a', 'Run'), entry('missed', 'b', 'Swim')]],
   ])
   const model = buildCalendarRangeModel(parseAPIDate('2026-06-14'), dayMap, 1, '2026-06-14')
@@ -57,6 +57,12 @@ describe('CalendarRangeView', () => {
     expect(screen.queryByText('Stretch')).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Wednesday, June 3' }))
     expect(screen.getByText('calendar.agenda.empty')).toBeInTheDocument()
+  })
+
+  it('mounts only the habits near the screen when a day has a thousand', () => {
+    renderRange(vi.fn(), Array.from({ length: 1000 }, (_, index) => entry('upcoming', `many-${index}`, `Habit ${index}`)))
+    expect(screen.getByRole('button', { name: /Habit 0/ })).toBeInTheDocument()
+    expect(screen.getAllByRole('button', { name: /Habit \d+/ }).length).toBeLessThan(60)
   })
 
   it('draws a half done day as a smaller dot and keeps its number at full size', () => {

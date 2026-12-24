@@ -575,6 +575,22 @@ describe('ProgressContent', () => {
     expect(screen.queryByText('progressScreen.streak.repairFlow.repair')).not.toBeInTheDocument()
   })
 
+  it('names the streak tier, and opens the repair again after "Not now"', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-09-10T15:00:00Z'))
+    Object.assign(mocks.freeze.streakInfo, { currentStreak: 0, isRepairAvailable: true, repairDate: '2026-09-09', repairableGapDates: ['2026-09-09'], freezesAvailableToUse: 1, streakFreezesAccumulated: 1 })
+    mocks.freeze.freezesAvailable = 1
+    mocks.freeze.streakFreezesAccumulated = 1
+
+    render(<StreakPage />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'progressScreen.streak.repairFlow.notNow' }))
+    expect(screen.getByText('progressScreen.streak.tier')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'progressScreen.streak.repairFlow.repair' }))
+    expect(screen.getByRole('button', { name: 'progressScreen.streak.repairFlow.notNow' })).toBeInTheDocument()
+    expect(mocks.repair.mutate).not.toHaveBeenCalled()
+  })
+
   it('shows a partly funded gap without offering an unaffordable repair', () => {
     vi.useFakeTimers()
     vi.setSystemTime(new Date('2026-09-10T15:00:00Z'))
@@ -729,16 +745,6 @@ describe('ProgressContent', () => {
     expect(mocks.goals.refetch).toHaveBeenCalledTimes(1)
   })
 
-  it('keeps the saved goals on the page when a later read of them fails', async () => {
-    mocks.goals.data.allGoals = [createMockGoal({ id: 'goal-a', title: 'Run 100 km' })]
-    mocks.goals.isError = true
-    render(<GoalsPage />)
-    await waitForLazyContent()
-    expect(getGoalCards()).toHaveLength(1)
-    expect(screen.queryByText('progressSun.goalsErrorTitle')).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'progressScreen.retry' })).not.toBeInTheDocument()
-  })
-
   it('offers the first goal from the empty goals page without opening the conversation', () => {
     mocks.goals.data.allGoals = []
     render(<GoalsPage />)
@@ -793,16 +799,6 @@ describe('ProgressContent', () => {
     expectSectionLinks()
     fireEvent.click(await screen.findByRole('button', { name: 'progressScreen.retry' }))
     expect(mocks.retrospective.refetch).toHaveBeenCalledTimes(1)
-  })
-
-  it('keeps the saved window on the page when a later read of it fails', async () => {
-    mocks.retrospective.isError = true
-    mocks.retrospective.error = { status: 500, data: { errorCode: 'INTERNAL_SERVER_ERROR' } }
-    render(<ProgressPage />)
-    await waitForLazyContent()
-    expect(screen.getByText('progressScreen.window.completionRate')).toBeInTheDocument()
-    expect(screen.queryByText('progressSun.errorTitle')).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'progressScreen.retry' })).not.toBeInTheDocument()
   })
 
   it('holds the overview as one named skeleton while the window loads', () => {

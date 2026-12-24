@@ -5,6 +5,7 @@ import { getQueryGcTime } from '@/lib/query-gc-time'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { calendarKeys, shouldRetryQuery, isUpstreamStarting } from '@orbit/shared/query'
 import { API } from '@orbit/shared/api'
+import { calendarAutoSyncStateQuery } from '@/hooks/use-calendar-auto-sync'
 import { calendarEventsResponseSchema, type CalendarSyncEvent } from '@orbit/shared/types'
 import type { CalendarAutoSyncState } from '@orbit/shared/types/calendar'
 import {
@@ -24,7 +25,8 @@ export type CalendarEventsResult =
   | { status: 'not-connected' }
 
 /**
- * Fetches the user's upcoming Google Calendar events for the manual import flow. Returns a
+ * Fetches the user's upcoming Google Calendar events for the manual import flow. An account with no Google
+ * connection gets no request for events: the API refuses it with a 400. Returns a
  * discriminated union: callers branch on `status` to render the not-connected prompt vs the
  * event list.
  */
@@ -33,6 +35,8 @@ export function useCalendarEvents(options: CalendarEventsQueryOptions) {
   return useQuery<CalendarEventsResult>({
     queryKey: [...calendarKeys.all, 'manual-fetch', options.timeZone],
     queryFn: async () => {
+      const connection = await queryClient.fetchQuery<CalendarAutoSyncState>(calendarAutoSyncStateQuery).catch(() => null)
+      if (connection?.hasGoogleConnection === false) return { status: 'not-connected' }
       const res = await fetchWithThrottle(`${API.calendar.events}?includeImported=true`)
       if (!res.ok) {
         const body = (await res.json().catch(() => null)) as

@@ -12,6 +12,7 @@ import { Answers } from '@/components/kit/answers'
 import { ChoiceRow } from '@/components/kit/choice-row'
 import { Desk } from '@/components/kit/desk'
 import { NumberStepper } from '@/components/kit/number-stepper'
+import { PickList } from '@/components/kit/pick-list'
 import { usePaperTokens } from '@/components/kit/paper'
 import { SentenceScreen } from '@/components/kit/screens'
 import { Sentence, SentenceQuestion, SentenceWord } from '@/components/kit/sentence'
@@ -84,7 +85,7 @@ function HabitsDesk({ habits, goalType }: Readonly<{ habits: NonNullable<GoalSen
   return (
     <>
       {query.isError ? <InlineLoadError message={t('goals.form.habitsError')} onRetry={() => void query.refetch()} /> : null}
-      {query.isLoading ? <Skeleton variant="settings" rows={3} label={t('goals.form.habitsLoading')} /> : <Answers label={t('goals.flow.habits.question')} multiple options={items.map((habit) => ({ value: habit.id, label: habit.title, disabled: !habits.ids.includes(habit.id) && atLimit }))} value={habits.ids} onChange={(id) => habits.onChange(toggleSelectedId(habits.ids, id))} />}
+      {query.isLoading ? <Skeleton variant="settings" rows={3} label={t('goals.form.habitsLoading')} /> : <PickList habits label={t('goals.flow.habits.question')} items={items} selected={new Set(habits.ids)} full={atLimit} searchLabel={t('goals.form.searchHabits')} searchMiss={t('goals.form.searchHabitsMiss')} onToggle={(id) => habits.onChange(toggleSelectedId(habits.ids, id))} />}
       <GoalHabitsSelectionNote selectedIds={habits.ids} goalType={goalType} />
       {atLimit ? <Note>{t('goals.detail.linkedLimit', { count: MAX_HABITS_PER_GOAL })}</Note> : null}
       {habitFormState === 'error' ? <Note>{t('goals.form.habitFormError')}</Note> : null}

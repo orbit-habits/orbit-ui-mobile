@@ -161,7 +161,7 @@ vi.mock('expo-device', () => ({
   isDevice: true,
 }))
 
-vi.mock('@/hooks/use-notification-inbox', () => ({ useNotificationInbox: () => ({ visibleUnreadCount: 0 }) }))
+vi.mock('@/hooks/use-notification-inbox', () => ({ useVisibleUnreadCount: () => 0 }))
 
 vi.mock('expo-router', () => ({
   usePathname: () => '/profile',
@@ -205,6 +205,10 @@ vi.mock('@tanstack/react-query', () => ({
   }),
 }))
 
+vi.mock('@/hooks/use-config', async () => {
+  const { DEFAULT_CONFIG } = await import('@orbit/shared/types/config')
+  return { useConfig: () => ({ config: { ...DEFAULT_CONFIG, features: { ...DEFAULT_CONFIG.features, notion_integration: { enabled: true } } } }) }
+})
 vi.mock('@/hooks/use-profile', () => ({
   useProfile: () => ({ ...mockProfileState.current, patchProfile: mockPatchProfile, refetch: mockRefetchProfile }),
   useTrialExpired: () => true,
@@ -692,6 +696,17 @@ describe('ProfileScreen', () => {
     await TestRenderer.act(async () => { way.props.onPress(); await Promise.resolve(); await Promise.resolve() })
   }
   const proProfile = (extra: Record<string, unknown> = {}) => { mockProfileState.current = { profile: createMockProfile({ plan: 'pro', hasProAccess: true, ...extra }), isLoading: false, error: null } }
+
+  it('names the plan in the Orbit Pro line, which opens the plans', async () => {
+    proProfile()
+    const tree = await renderProfileScreen()
+    try {
+      const line = tree.root.findAll((node: { type: unknown; props: { accessibilityLabel?: string; onPress?: unknown } }) => typeof node.type === 'string' && node.props.accessibilityLabel === 'upgrade.pitchTitle' && typeof node.props.onPress === 'function')[0]
+      expect(line.props.accessibilityValue).toEqual({ text: 'profile.subscription.active' })
+      TestRenderer.act(() => line.props.onPress())
+      expect(mockRouterPush).toHaveBeenCalledWith(expect.objectContaining({ pathname: '/upgrade' }))
+    } finally { TestRenderer.act(() => tree.unmount()) }
+  })
 
   it('opens each page of Perfil from its line and keeps the controls of the page off the Perfil page', async () => {
     const tree = await renderProfileScreen()

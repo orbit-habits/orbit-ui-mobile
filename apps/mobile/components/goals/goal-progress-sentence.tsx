@@ -6,9 +6,12 @@ import { Desk } from '@/components/kit/desk'
 import { SentenceScreen } from '@/components/kit/screens'
 import { Sentence, SentenceWord } from '@/components/kit/sentence'
 import { FlowTop } from '@/components/kit/top-bar'
-import { ErrorText } from '@/components/kit/words'
+import { Caption, ErrorText } from '@/components/kit/words'
+import { DiscardChangesSheet } from '@/components/ui/discard-changes-sheet'
+import { FlowScreen } from '@/components/ui/flow-screen'
 import { Input } from '@/components/ui/input'
 import { PillButton } from '@/components/ui/pill-button'
+import { useDismissGuard } from '@/hooks/use-dismiss-guard'
 import { useGoalProgressEntry } from '@/hooks/use-goal-progress-entry'
 import { useUpdateGoalProgress } from '@/hooks/use-goals'
 
@@ -18,19 +21,26 @@ export function GoalProgressSentence({ goal, refetch, onClose }: Readonly<{ goal
   const update = useUpdateGoalProgress()
   const entry = useGoalProgressEntry(goal.currentValue, goal.targetValue, (request) => update.mutateAsync({ goalId: goal.id, data: request, goalName: goal.title, goalCount: goal.targetValue, goalUnit: goal.unit }), refetch)
   const error = entry.failure ? getFriendlyErrorMessage(entry.failure, t, 'goals.errors.progress', 'goalProgress') : ''
+  const discard = useDismissGuard({ isDirty: entry.isDirty, onDismiss: onClose })
+  const requestClose = () => { if (!entry.busy) discard.requestDismiss() }
   const save = async () => { if (!entry.busy && await entry.submit()) onClose() }
   return (
+    <FlowScreen label={t('goals.updateProgress')} onDismiss={requestClose}>
     <SentenceScreen
-      top={<FlowTop position={1} total={1} progressLabel={t('habits.flow.progress', { position: 1, total: 1 })} backLabel={t('habits.flow.back')} closeLabel={t('habits.flow.close')} onBack={onClose} onClose={onClose} />}
+      top={<FlowTop position={1} total={1} progressLabel={t('habits.flow.progress', { position: 1, total: 1 })} backLabel={t('habits.flow.back')} closeLabel={t('habits.flow.close')} onBack={requestClose} onClose={requestClose} />}
       scene={{ act: 'guide', options: { target: 'sky', name: 'book', looks: [[0, 0.05]] } }}
       sentence={<Sentence>{t('goalSentence.done')} <SentenceWord active label={t('goals.form.progressQuestion')} onPress={() => undefined}>{entry.value || '0'}</SentenceWord> {t('goalSentence.of', { target: goal.targetValue, unit: goal.unit })}</Sentence>}
       desk={(
         <Desk ways={<PillButton loading={entry.busy} onPress={() => void save()}>{t('common.save')}</PillButton>}>
           <NumberStepper value={Number(entry.value) || 0} min={0} unit={t('goalSentence.ofTarget', { target: goal.targetValue })} lessLabel={t('goals.form.targetLess')} moreLabel={t('goals.form.targetMore')} onChange={(next) => entry.setValue(goalAmountFromStepper(next))} typing={{ text: entry.value, label: t('goals.form.progressQuestion'), onText: entry.setValue, onSubmit: () => void save() }} />
-          <Input label={t('goals.progressNote')} hideLabel placeholder={t('goals.progressNote')} name="progressNote" value={entry.note} onChange={entry.setNote} autoComplete="off" disabled={entry.busy} />
+          {entry.errorKey ? <ErrorText>{t(entry.errorKey)}</ErrorText> : null}
+          {entry.exceedsTarget ? <Caption>{t('goals.form.progressExceedsTarget')}</Caption> : null}
+          <Input label={t('goals.progressNote')} hideLabel placeholder={t('goals.progressNote')} name="progressNote" value={entry.note} onChange={entry.setNote} autoComplete="off" disabled={entry.busy} error={entry.noteErrorKey ? t(entry.noteErrorKey) : undefined} focusRequest={entry.noteFocusRequest} />
           {error ? <ErrorText>{error}</ErrorText> : null}
         </Desk>
       )}
     />
+    <DiscardChangesSheet open={discard.showDiscardDialog} onKeepEditing={discard.cancelDismiss} onDiscard={discard.confirmDismiss} />
+    </FlowScreen>
   )
 }

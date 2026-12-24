@@ -50,6 +50,14 @@ module.exports = ({ config } = { config: appJson.expo }) => {
   };
   const variant = process.env.ORBIT_APP_VARIANT ?? 'production'
   if (variant === 'production') return productionConfig
+  if (variant === 'preview') return {
+    ...productionConfig,
+    name: 'Orbit novo',
+    scheme: 'orbit-novo',
+    updates: { ...productionConfig.updates, enabled: false },
+    ios: { ...productionConfig.ios, bundleIdentifier: 'org.useorbit.novo', associatedDomains: [] },
+    android: { ...productionConfig.android, package: 'org.useorbit.novo', intentFilters: [] },
+  }
   if (variant !== 'staging') throw new Error(`Unknown Orbit app variant: ${variant}`)
 
   const packageName = 'org.useorbit.app.staging'

@@ -54,7 +54,7 @@ beforeEach(async () => {
   commits.length = 0
   render(<Profiler id="today" onRender={(_id, phase) => commits.push(phase)}><AppLayout><TodayPageClient initialToday={today} initialHabits={null} /></AppLayout></Profiler>)
   await waitForLazyContent()
-  await waitFor(() => expect(document.querySelectorAll('[data-habit-id]:not([data-habit-id^="step:"])')).toHaveLength(30))
+  await waitFor(() => expect(document.querySelectorAll('[data-habit-id]:not([data-habit-id^="step:"])')).toHaveLength(shown === 'today' ? 10 : 30))
   await act(async () => { await new Promise((resolve) => setTimeout(resolve, 300)) })
   expect(renders.counts).toMatchObject({ ShellWide: expect.any(Number), BottomTabBar: expect.any(Number), HabitList: expect.any(Number) })
   commits.length = 0

@@ -178,7 +178,7 @@ describe('CalendarScreen on the phone', () => {
 
   it('gives the page a new scroller on a view switch so that it starts at the top', async () => {
     const { tree, client } = await renderCalendar(<CalendarScreen />)
-    const scroller = () => tree.root.findAll((node) => String(node.type) === 'ScrollView' && !node.props.horizontal && typeof node.props.onScroll === 'function')[0]
+    const scroller = () => tree.root.findAll((node) => ['ScrollView', 'FlatList'].includes(String(node.type)) && !node.props.horizontal && typeof node.props.onScroll === 'function')[0]
     const before = scroller()
     await press(radios(tree.root)[1]!)
     await settle(client)

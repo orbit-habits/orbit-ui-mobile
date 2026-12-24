@@ -3,7 +3,7 @@ import { usePathname, useRouter } from 'expo-router'
 import { useTranslation } from 'react-i18next'
 import { Bell } from '@/components/ui/icons'
 import { IconButton } from '@/components/ui/icon-button'
-import { useNotificationInbox } from '@/hooks/use-notification-inbox'
+import { useVisibleUnreadCount } from '@/hooks/use-notification-inbox'
 import { requestHabitCreateNavigation } from '@/hooks/use-habit-create-navigation-guard'
 import { createTokensV2 } from '@/lib/theme'
 import { useAppTheme } from '@/lib/use-app-theme'
@@ -14,7 +14,7 @@ import { useUIStore } from '@/stores/ui-store'
 export function NotificationBell() {
   const router = useRouter()
   const pathname = usePathname()
-  const { visibleUnreadCount: count } = useNotificationInbox()
+  const count = useVisibleUnreadCount()
   return <NotificationBellDisplay count={count} onPress={pathname === '/notifications' ? undefined : () => requestHabitCreateNavigation(
       () => {
         useUIStore.getState().setAstraConversationOpen(false)

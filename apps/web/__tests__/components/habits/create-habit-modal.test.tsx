@@ -188,6 +188,7 @@ vi.mock('@/hooks/use-tag-selection', () => ({
     atTagLimit: false,
     toggleTag: vi.fn(),
     resetTags: mockResetTags,
+    replaceSelectedTags: mockResetTags,
     showNewTag: false,
     setShowNewTag: vi.fn(),
     newTagName: '',

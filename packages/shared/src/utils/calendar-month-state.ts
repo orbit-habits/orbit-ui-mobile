@@ -1,3 +1,4 @@
+import { getDateTimeFormat } from './intl-format-cache'
 import { format } from 'date-fns'
 import { enUS, ptBR } from 'date-fns/locale'
 import { capitalizeFirstLetter, formatLocaleDate } from './locale-format'
@@ -40,7 +41,7 @@ export function formatCalendarSpanTitle(start: Date, end: Date, locale: string):
 
 /** The ends of a span with the full names of the months, as the line under the range reads. */
 export function formatCalendarSpanLong(start: Date, end: Date, locale: string): { start: string; end: string } {
-  const long = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'long' })
+  const long = getDateTimeFormat(locale, { day: 'numeric', month: 'long' })
   return { start: long.format(start), end: long.format(end) }
 }
 

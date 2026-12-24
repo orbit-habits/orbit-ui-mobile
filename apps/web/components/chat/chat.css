@@ -70,7 +70,7 @@
 .cv-bars .cv-hot i { background: var(--primary); }
 .cv-bars small { align-self: end; color: var(--fg-3); font-size: 12px; }
 @keyframes cv-rise { from { transform: scaleY(.05); } }
-.cv-wheel { position: relative; width: 190px; height: 190px; margin: 10px auto 14px; }
+.cv-wheel { --mark: 34px; --letter: 16px; position: relative; width: 190px; height: 190px; margin: 10px auto 14px; }
 .cv-wheel > span { position: absolute; left: 50%; top: 50%; display: grid; place-items: center; width: 44px; height: 44px; margin: -22px; font-size: 22px; transform: rotate(var(--a)) translateX(95px) rotate(calc(var(--a) * -1)); }
 .cv-wheel > span[data-done="true"] { filter: grayscale(1); opacity: .6; }
 .cv-wheel > b { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; font: 600 44px/1 var(--font-display); letter-spacing: -.04em; }

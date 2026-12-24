@@ -1,12 +1,17 @@
 'use client'
 
+import { useMemo } from 'react'
 import { useLocale, useTranslations } from 'next-intl'
 import type { CalendarDayEntry } from '@orbit/shared/types/calendar'
 import { calendarDayShare, calendarEntryOutcome, calendarSnakePlace, formatCalendarDayTitle, formatCalendarSpanLong, orderCalendarDayEntries, type CalendarRangeModel } from '@orbit/shared/utils'
 import { CalendarHabitRow } from './calendar-habit-row'
 import { Calendar } from '@/components/ui/icons'
 import { ListRow } from '@/components/ui/list-row'
+import { VirtualRows } from '@/components/ui/virtual-rows'
 import { useOpenHabit } from '@/hooks/use-open-habit'
+
+const ROW_HEIGHT = 58
+const rowHeight = () => ROW_HEIGHT
 
 interface CalendarRangeViewProps {
   model: CalendarRangeModel
@@ -30,18 +35,19 @@ export function CalendarRangeDay({ model, dayMap, todayKey, displayTime, chosen 
   const locale = useLocale()
   const openHabit = useOpenHabit()
   const dayKey = rangeDayKey(model, chosen)
-  const entries = orderCalendarDayEntries(dayMap.get(dayKey) ?? [])
+  const entries = dayMap.get(dayKey)
+  const rows = useMemo(() => orderCalendarDayEntries(entries ?? []).map((entry) => ({ key: `${dayKey}:${entry.habitId}`, entry })), [entries, dayKey])
   const heading = formatCalendarDayTitle(dayKey, locale, todayKey, (date) => t('dates.todayWithDate', { date }))
   return (
     <>
       <p className="k-where">{heading}</p>
       <div className="k-list">
-        {entries.map((entry) => {
+        <VirtualRows still rows={rows} estimate={rowHeight} renderRow={({ entry }) => {
           const outcome = calendarEntryOutcome(entry)
-          return <CalendarHabitRow key={entry.habitId} title={entry.title} emoji={entry.emoji} meta={entry.dueTime ? displayTime(entry.dueTime) : ''} checked={entry.status === 'completed'} bad={outcome.status === 'bad'} statusLabel={t(outcome.labelKey)} onOpen={() => openHabit(entry.habitId, dayKey)} />
-        })}
+          return <CalendarHabitRow title={entry.title} emoji={entry.emoji} meta={entry.dueTime ? displayTime(entry.dueTime) : ''} checked={entry.status === 'completed'} bad={outcome.status === 'bad'} statusLabel={t(outcome.labelKey)} onOpen={() => openHabit(entry.habitId, dayKey)} />
+        }} />
       </div>
-      {entries.length === 0 ? <p className="k-cap">{t('calendar.agenda.empty')}</p> : null}
+      {rows.length === 0 ? <p className="k-cap">{t('calendar.agenda.empty')}</p> : null}
     </>
   )
 }

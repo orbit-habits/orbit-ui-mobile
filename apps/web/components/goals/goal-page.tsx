@@ -23,9 +23,10 @@ import { ListRow } from '@/components/ui/list-row'
 import { PillButton } from '@/components/ui/pill-button'
 import { SettingsGroup } from '@/components/ui/settings-group'
 import * as Menu from '@/components/ui/dropdown-menu'
-import { FlowScreen } from '@/components/ui/flow-screen'
+import { InlineLoadError } from '@/components/ui/inline-load-error'
 import { useAppToast } from '@/hooks/use-app-toast'
 import { useDeleteGoal, useGoalDetail, useGoals } from '@/hooks/use-goals'
+import { closeChatForNavigation } from '@/hooks/use-chat-navigation'
 import { useAccountScopedState } from '@/hooks/use-session-reset'
 import { useUndoToast } from '@/hooks/use-undo-toast'
 import { useChatStore } from '@/stores/chat-store'
@@ -33,6 +34,7 @@ import { useUIStore } from '@/stores/ui-store'
 import { RetryWay } from '@/components/kit/ways'
 import { GuidedGoalEditFlow } from './guided/guided-goal-edit-flow'
 import { GoalProgressSentence } from './goal-progress-sentence'
+import { GoalProgressStep } from './goal-progress-step'
 import { useGoalStatusActions } from './use-goal-status-actions'
 
 function Steps({ goal }: Readonly<{ goal: Goal }>) {
@@ -53,7 +55,7 @@ function Rows({ goal, metrics, onEdit }: Readonly<{ goal: Goal; metrics?: GoalMe
       <SettingsGroup>
         {metrics?.projectedCompletionDate ? <ListRow placement="column" textMode="label" readOnly title={t('goals.metrics.projectedCompletion')} value={formatGoalMetricsDate(metrics.projectedCompletionDate, locale)} /> : null}
         <ListRow placement="column" textMode="label" title={t('goals.form.deadline')} value={goal.deadline ? formatLocaleDate(goal.deadline, locale, { month: 'long', day: 'numeric' }) : t('goals.metrics.noDeadline')} onClick={onEdit} />
-        {goal.linkedHabits.map((habit) => <ListRow key={habit.id} placement="column" textMode="personal" title={habit.title} {...goalHabitWords(habit.id, metrics, (key, values) => t(key, values), locale)} href={`/habits/${habit.id}`} />)}
+        {goal.linkedHabits.map((habit) => <ListRow key={habit.id} placement="column" textMode="personal" title={habit.title} {...goalHabitWords(habit.id, metrics, (key, values) => t(key, values), locale)} href={`/habits/${habit.id}`} onClick={closeChatForNavigation} />)}
       </SettingsGroup>
       {goal.linkedHabits.length === 0 ? <Caption>{t('goals.noLinkedHabits')}</Caption> : null}
     </>
@@ -148,7 +150,7 @@ export function GoalPage({ goalId, onBack }: Readonly<{ goalId: string; onBack: 
   if (detail.isError && (!goal || isMissingResourceError(detail.error))) return <GoalLoadError top={back} error={detail.error} onBack={onBack} onRetry={() => void detail.refetch()} />
   if (!goal) return <PageSkeleton shape="habit" label={t('progressScreen.loading')} />
   if (mode === 'edit') return <GuidedGoalEditFlow goal={goal} onClose={() => setMode('page')} />
-  if (mode === 'add') return <FlowScreen label={t('goals.updateProgress')} onDismiss={() => setMode('page')}><GoalProgressSentence goal={goal} refetch={detail.refetch} onClose={() => setMode('page')} /></FlowScreen>
+  if (mode === 'add') return <GoalProgressSentence goal={goal} refetch={detail.refetch} onClose={() => setMode('page')} />
   if (goal.status === 'Active' && goal.progressPercentage >= 100 && !later) return <Reached actions={actions} onLater={() => setLater(true)} onBack={onBack} />
   const openAstra = () => {
     const request = { id: `goal-detail:${goal.id}`, label: t('nav.astra'), prompt: t('goals.detail.askAstraSeedDefault', { title: goal.title }) }
@@ -170,7 +172,7 @@ export function GoalPage({ goalId, onBack }: Readonly<{ goalId: string; onBack: 
       </div>
       <div className="k-s8" />
       <Lead>{lead}</Lead>
-      {goal.status === 'Active' && !goal.isProgressDerived ? <div className="pt-3"><PillButton onClick={() => setMode('add')}>{t('goals.updateProgress')}</PillButton></div> : null}
+      {goal.status === 'Active' && !goal.isProgressDerived ? <div className="flex flex-col items-start gap-4 pt-3"><GoalProgressStep goal={goal} refetch={detail.refetch} /><PillButton onClick={() => setMode('add')}>{t('goals.updateProgress')}</PillButton></div> : null}
       {goal.isProgressDerived ? <Caption>{t(goal.type === 'Streak' ? 'goals.detail.derivedStreak' : 'goals.detail.derivedHabits', { count: goal.linkedHabits.length })}</Caption> : null}
     </>
   )
@@ -179,6 +181,7 @@ export function GoalPage({ goalId, onBack }: Readonly<{ goalId: string; onBack: 
       <div className="k-s28" />
       <Facts><Fact value={`${Math.round(goal.progressPercentage)}%`} label={t(goalPaceKey(metrics))} />{speed === null ? null : <Fact value={speed} label={t('goals.metrics.velocity')} />}</Facts>
       <div className="k-s28" />
+      {detail.isError ? <InlineLoadError message={t('goals.detail.loadError')} onRetry={() => void detail.refetch()} /> : null}
       <Rows goal={goal} metrics={metrics} onEdit={() => setMode('edit')} />
       {detail.data ? <History goal={detail.data.goal} /> : null}
       <ConfirmSheet open={deleting} destructive title={t('progressSun.deleteGoalTitle')} message={t('goals.detail.deleteNamed', { title: goal.title })} confirmLabel={t('goals.detail.delete')} onCancel={() => setDeleting(false)} onConfirm={() => void confirmDelete()} />

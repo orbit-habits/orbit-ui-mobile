@@ -50,7 +50,6 @@ vi.mock('@/hooks/use-tags', () => ({
   useSuggestTags: () => ({ isPending: false, mutateAsync: vi.fn() }),
 }))
 vi.mock('@/hooks/use-habit-queries', () => ({ useHabits: () => ({ data: undefined }) }))
-vi.mock('@/hooks/use-astra-allowance-copy', () => ({ useAstraAllowanceCopy: () => (key: string) => key }))
 
 const submit = vi.fn()
 const close = vi.fn()
@@ -59,17 +58,17 @@ let queryClient: QueryClient
 
 interface HarnessProps {
   mode?: 'create' | 'edit'; saveError?: string | null; lockedGeneral?: boolean | null; initial?: Record<string, unknown>; parentField?: ReactNode; subHabits?: boolean
-  goalIds?: string[]; subHabitTitles?: string[]; parentValue?: string; linkedGoals?: { id: string; title: string }[]
+  goalIds?: string[]; subHabitTitles?: string[]; parentValue?: string; linkedGoals?: { id: string; title: string }[]; onSuggestSetup?: GuidedHabitFields['onSuggestSetup']
 }
 
-function HarnessBody({ mode = 'create', saveError = null, lockedGeneral = null, initial = {}, parentField, subHabits = true, goalIds = [], subHabitTitles, parentValue, linkedGoals }: Readonly<HarnessProps>) {
+function HarnessBody({ mode = 'create', saveError = null, lockedGeneral = null, initial = {}, parentField, subHabits = true, goalIds = [], subHabitTitles, parentValue, linkedGoals, onSuggestSetup }: Readonly<HarnessProps>) {
   const formHelpers = useHabitForm({ initialData: { dueDate: '', ...initial } })
   const tags = useTagSelection()
   const [reminderTimes, setReminderTimes] = useState([0, 15])
   useEffect(() => { state.helpers = formHelpers; state.reminderTimes = reminderTimes })
   const fields: GuidedHabitFields = {
     tags, selectedGoalIds: goalIds, atGoalLimit: false, onToggleGoal: state.goalToggle, reminderTimes, onReminderTimesChange: setReminderTimes,
-    parentField, children: subHabits ? () => <p>sub-habit-editor</p> : undefined, subHabitTitles, parentValue, linkedGoals,
+    parentField, children: subHabits ? () => <p>sub-habit-editor</p> : undefined, subHabitTitles, parentValue, linkedGoals, onSuggestSetup,
   }
   return (
     <GuidedHabitFlow mode={mode} formHelpers={formHelpers} fields={fields} lockedGeneral={lockedGeneral} fromConversation={false} pending={false}
@@ -253,6 +252,77 @@ describe.each([
     const before = helpers().form.getValues('frequencyQuantity') ?? 0
     await tap(formCopy().moreOften)
     expect(helpers().form.getValues('frequencyQuantity')).toBe(before + 1)
+  })
+
+  it('scenario 4b: opens a daily habit on its days, picks a day and repeats it every two weeks', async () => {
+    render(<Harness mode="edit" initial={STORED} />)
+    await tapPart('when')
+    expect(checked(flowCopy().repeat.everyN)).toBe(true)
+    expect(screen.getByText(formCopy().habitStartDate)).toBeInTheDocument()
+    await tap(state.locale === 'en' ? 'Sunday' : 'Domingo')
+    expect(helpers().form.getValues('days')).toHaveLength(6)
+    await tap(formCopy().repeatMore)
+    expect(helpers().form.getValues()).toMatchObject({ frequencyUnit: 'Day', frequencyQuantity: 1, isFlexible: false, intervalWeeks: 2 })
+  })
+
+  it('scenario 4c: counts days between repeats, then goes back to the days', async () => {
+    render(<Harness mode="edit" initial={{ ...STORED, days: ['Monday'], intervalWeeks: 2 }} />)
+    await tapPart('when')
+    expect(checked(flowCopy().repeat.everyN)).toBe(true)
+    await tap(formCopy().every)
+    await tap(formCopy().moreOften)
+    expect(helpers().form.getValues()).toMatchObject({ frequencyUnit: 'Day', frequencyQuantity: 2, isFlexible: false, days: [], intervalWeeks: 1 })
+    await tap(flowCopy().repeat.everyN)
+    expect(checked(flowCopy().repeat.everyN)).toBe(true)
+    expect(helpers().form.getValues()).toMatchObject({ frequencyUnit: 'Day', frequencyQuantity: 1, isFlexible: false })
+    await tap(flowCopy().repeat.timesIn)
+    expect(helpers().form.getValues()).toMatchObject({ frequencyUnit: 'Week', frequencyQuantity: 3, isFlexible: true })
+  })
+
+  it('scenario 4d: keeps the month of a count habit when the person raises the count', async () => {
+    render(<Harness mode="edit" initial={{ ...STORED, isFlexible: true, frequencyUnit: 'Month', frequencyQuantity: 3 }} />)
+    await tapPart('when')
+    await tap(formCopy().moreOften)
+    expect(helpers().form.getValues()).toMatchObject({ frequencyUnit: 'Month', frequencyQuantity: 4, isFlexible: true })
+  })
+
+  it('scenario 4e: types the count of a repeat', async () => {
+    render(<Harness mode="edit" initial={{ ...STORED, frequencyQuantity: 2 }} />)
+    await tapPart('when')
+    await type(formCopy().frequency, '90')
+    expect(helpers().form.getValues()).toMatchObject({ frequencyUnit: 'Day', frequencyQuantity: 90, isFlexible: false })
+    await type(formCopy().frequency, '')
+    expect(helpers().form.getValues('frequencyQuantity')).toBe(90)
+  })
+
+  it('scenario 4f: Orbit fills the repeat, over the days the person chose before, and the line states the cost', async () => {
+    const suggest = vi.fn(async () => {
+      expect(helpers().form.getValues('itemType')).toBe('habit')
+      for (const [field, value] of [['frequencyUnit', 'Week'], ['frequencyQuantity', 3], ['isFlexible', true]] as const) helpers().form.setValue(field, value)
+      return { setup: true, checklist: false, subHabits: false, checklistItems: 0, subHabitItems: 0 }
+    })
+    render(<Harness mode="edit" initial={{ ...STORED, days: ['Monday'] }} onSuggestSetup={suggest} />)
+    await tapPart('when')
+    expect(screen.getByText(state.locale === 'en' ? "Uses 1 of today's 5 messages." : 'Usa 1 das 5 mensagens de hoje.')).toBeInTheDocument()
+    await tap(formCopy().askAstra)
+    expect(suggest).toHaveBeenCalledOnce()
+    await vi.waitFor(() => expect(checked(flowCopy().repeat.timesIn)).toBe(true))
+  })
+
+  it('scenario 4g: offers no suggestion of the repeat with no message left', async () => {
+    state.messagesUsed = 5
+    render(<Harness mode="edit" initial={STORED} onSuggestSetup={vi.fn()} />)
+    await tapPart('when')
+    expect(control(formCopy().askAstra)).toBeUndefined()
+    expect(screen.getByText(state.locale === 'en' ? /Today's 5 AI messages are used/ : /As 5 mensagens de IA de hoje foram usadas/)).toBeInTheDocument()
+  })
+
+  it.each(['failed', 'empty'] as const)('tells the person when Orbit gives no emoji, %s', async (why) => {
+    if (why === 'failed') state.read.mockRejectedValue(new Error('The server is not available.'))
+    render(<Harness />)
+    await type(flowCopy().what.label, word('gym', 'academia'))
+    await tap(formCopy().emojiSuggest)
+    expect(await screen.findByText(why === 'failed' ? formCopy().aiSuggestError : formCopy().aiSuggestEmpty)).toBeInTheDocument()
   })
 
   it('scenario 6: keeps unreadable words open, refuses a past day and reads a day in words', async () => {
@@ -829,7 +899,7 @@ describe.each(['pt-BR', 'en'] as const)('the detail questions in %s', (locale) =
     state.templates = []
     await tap(flowCopy().checklist.useTemplate)
     expect(control(flowCopy().templates.write)).toBeDefined()
-    expect(answers().filter((node) => node.getAttribute('role') === 'radio')).toHaveLength(0)
+    expect(answers().filter((node) => node.getAttribute('role') === 'radio').map(labelOf)).toEqual([flowCopy().templates.write])
   })
 
   it('scenario 18: asks the reminder kind with one quick option for each kind and no switch or second heading', async () => {

@@ -68,11 +68,11 @@ describe('notification row targets in Chromium', () => {
     const { container } = render(<NextIntlClientProvider locale={locale} messages={locale === 'en' ? en : pt}>
       <div style={{ maxWidth: 560, padding: 16 }}>
         <NotificationBellDisplay count={2} />
-        <ul style={{ margin: 0, padding: 0 }}>
+        <div role="list">
           {[false, true].map((isRead) => <NotificationRow key={String(isRead)}
             item={createMockNotification({ title, body: 'NotificationContentWithoutBreaks'.repeat(8), isRead })}
             onOpen={vi.fn()} onDelete={vi.fn()} />)}
-        </ul>
+        </div>
       </div>
     </NextIntlClientProvider>)
     const page = await browser.newPage({ viewport: { width, height: 900 } })
@@ -81,7 +81,7 @@ describe('notification row targets in Chromium', () => {
       await page.setContent(`<style>${stylesheet} :root { ${theme} }</style><div class="${mode}">${container.innerHTML}</div>`)
       await page.evaluate(() => document.fonts.ready)
       const geometry = await page.evaluate(() => {
-        const rows = Array.from(document.querySelectorAll('li')).map((row) => {
+        const rows = Array.from(document.querySelectorAll('[role="listitem"]')).map((row) => {
           const [body, remove] = Array.from(row.querySelectorAll('button'))
           const bodyBounds = body!.getBoundingClientRect()
           const removeBounds = remove!.getBoundingClientRect()
@@ -121,13 +121,13 @@ describe('notification row targets in Chromium', () => {
   })
   it.each(CASES)('fills the whole read and unread row from its body only at $width in $locale and $mode', async ({ width, locale, mode }) => {
     const { container } = render(<NextIntlClientProvider locale={locale} messages={locale === 'en' ? en : pt}>
-      <ul style={{ padding: 16 }}>{[false, true].map((isRead) => <NotificationRow key={String(isRead)} item={createMockNotification({ isRead, habitId: 'notification-fill', url: '/habits/notification-fill' })} onOpen={vi.fn()} onDelete={vi.fn()} />)}</ul>
+      <div role="list" style={{ padding: 16 }}>{[false, true].map((isRead) => <NotificationRow key={String(isRead)} item={createMockNotification({ isRead, habitId: 'notification-fill', url: '/habits/notification-fill' })} onOpen={vi.fn()} onDelete={vi.fn()} />)}</div>
     </NextIntlClientProvider>)
     const page = await browser.newPage({ viewport: { width, height: 900 }, reducedMotion: 'reduce' })
     try {
       const theme = Object.entries(resolveWebThemeVariables('orange', mode)).map(([name, value]) => `${name}:${value}`).join(';')
       await page.setContent(`<style>${stylesheet} :root { ${theme} }</style><div class="${mode}">${container.innerHTML}</div>`)
-      for (const row of await page.locator('li').all()) {
+      for (const row of await page.getByRole('listitem').all()) {
         const [body, remove] = await row.locator('button').all()
         for (const control of [body!, remove!]) {
           await control.hover()
@@ -219,8 +219,8 @@ describe('notification row targets in Chromium', () => {
   it.each([320, 412].flatMap((width) => (['en', 'pt-BR'] as const).map((locale) => ({ width, locale }))))('keeps notification words whole and error prose wrappable at $width in $locale', async ({ width, locale }) => {
     const titles = ['W'.repeat(60), 'Extraordinarily comprehensive internationalization responsibilities']
     const { container } = render(<NextIntlClientProvider locale={locale} messages={locale === 'en' ? en : pt}>
-      <div style={{ padding: 16 }}><ul>{titles.map((title) => <NotificationRow key={title}
-        item={createMockNotification({ title })} onOpen={vi.fn()} onDelete={vi.fn()} />)}</ul></div>
+      <div role="list" style={{ padding: 16 }}>{titles.map((title) => <NotificationRow key={title}
+        item={createMockNotification({ title })} onOpen={vi.fn()} onDelete={vi.fn()} />)}</div>
       <NotFoundContent />
     </NextIntlClientProvider>)
     const page = await browser.newPage({ viewport: { width, height: 900 } })

@@ -62,10 +62,10 @@ let queryClient: QueryClient
 
 interface HarnessProps {
   mode?: 'create' | 'edit'; saveError?: string | null; lockedGeneral?: boolean | null; initial?: Record<string, unknown>; parentField?: ReactNode; subHabits?: boolean
-  goalIds?: string[]; subHabitTitles?: string[]; parentValue?: string; linkedGoals?: { id: string; title: string }[]
+  goalIds?: string[]; subHabitTitles?: string[]; parentValue?: string; linkedGoals?: { id: string; title: string }[]; onSuggestSetup?: GuidedHabitFields['onSuggestSetup']
 }
 
-function Harness({ mode = 'create', saveError = null, lockedGeneral = null, initial = {}, parentField, subHabits = true, goalIds = [], subHabitTitles, parentValue, linkedGoals }: Readonly<HarnessProps>) {
+function Harness({ mode = 'create', saveError = null, lockedGeneral = null, initial = {}, parentField, subHabits = true, goalIds = [], subHabitTitles, parentValue, linkedGoals, onSuggestSetup }: Readonly<HarnessProps>) {
   const formHelpers = useHabitForm({ initialData: { dueDate: '', ...initial } })
   const tags = useTagSelection()
   const [reminderTimes, setReminderTimes] = useState([0, 15])
@@ -73,7 +73,7 @@ function Harness({ mode = 'create', saveError = null, lockedGeneral = null, init
   state.reminderTimes = reminderTimes
   const fields: GuidedHabitFields = {
     tags, selectedGoalIds: goalIds, atGoalLimit: false, onToggleGoal: state.goalToggle, reminderTimes, onReminderTimesChange: setReminderTimes, onUpgrade: vi.fn(),
-    parentField, children: subHabits ? () => <Text>sub-habit-editor</Text> : undefined, subHabitTitles, parentValue, linkedGoals,
+    parentField, children: subHabits ? () => <Text>sub-habit-editor</Text> : undefined, subHabitTitles, parentValue, linkedGoals, onSuggestSetup,
   }
   return (
     <QueryClientProvider client={queryClient}>
@@ -253,6 +253,81 @@ describe.each([
     const before = helpers().form.getValues('frequencyQuantity') ?? 0
     await tap(tree, copy().habits.form.moreOften)
     expect(helpers().form.getValues('frequencyQuantity')).toBe(before + 1)
+    tree.unmount()
+  })
+
+  it('scenario 4b: opens a daily habit on its days, picks a day and repeats it every two weeks', async () => {
+    const tree = renderNavigation(<Harness mode="edit" initial={STORED} />)
+    await tapPart(tree, 'when')
+    expect(hasText(tree, copy().habits.form.habitStartDate)).toBe(true)
+    await tap(tree, i18n.language === 'en' ? 'Sunday' : 'Domingo')
+    expect(helpers().form.getValues('days')).toHaveLength(6)
+    await tap(tree, copy().habits.form.repeatMore)
+    expect(helpers().form.getValues()).toMatchObject({ frequencyUnit: 'Day', frequencyQuantity: 1, isFlexible: false, intervalWeeks: 2 })
+    tree.unmount()
+  })
+
+  it('scenario 4c: counts days between repeats, then goes back to the days', async () => {
+    const tree = renderNavigation(<Harness mode="edit" initial={{ ...STORED, days: ['Monday'], intervalWeeks: 2 }} />)
+    await tapPart(tree, 'when')
+    await tap(tree, copy().habits.form.every)
+    await tap(tree, copy().habits.form.moreOften)
+    expect(helpers().form.getValues()).toMatchObject({ frequencyUnit: 'Day', frequencyQuantity: 2, isFlexible: false, days: [], intervalWeeks: 1 })
+    await tap(tree, flowCopy().repeat.everyN)
+    expect(helpers().form.getValues()).toMatchObject({ frequencyUnit: 'Day', frequencyQuantity: 1, isFlexible: false })
+    await tap(tree, flowCopy().repeat.timesIn)
+    expect(helpers().form.getValues()).toMatchObject({ frequencyUnit: 'Week', frequencyQuantity: 3, isFlexible: true })
+    tree.unmount()
+  })
+
+  it('scenario 4d: keeps the month of a count habit when the person raises the count', async () => {
+    const tree = renderNavigation(<Harness mode="edit" initial={{ ...STORED, isFlexible: true, frequencyUnit: 'Month', frequencyQuantity: 3 }} />)
+    await tapPart(tree, 'when')
+    await tap(tree, copy().habits.form.moreOften)
+    expect(helpers().form.getValues()).toMatchObject({ frequencyUnit: 'Month', frequencyQuantity: 4, isFlexible: true })
+    tree.unmount()
+  })
+
+  it('scenario 4e: types the count of a repeat', async () => {
+    const tree = renderNavigation(<Harness mode="edit" initial={{ ...STORED, frequencyQuantity: 2 }} />)
+    await tapPart(tree, 'when')
+    await type(tree, copy().habits.form.frequency, '90')
+    expect(helpers().form.getValues()).toMatchObject({ frequencyUnit: 'Day', frequencyQuantity: 90, isFlexible: false })
+    await type(tree, copy().habits.form.frequency, '')
+    expect(helpers().form.getValues('frequencyQuantity')).toBe(90)
+    tree.unmount()
+  })
+
+  it('scenario 4f: Orbit fills the repeat, over the days the person chose before, and the line states the cost', async () => {
+    const suggest = vi.fn(() => {
+      for (const [field, value] of [['frequencyUnit', 'Week'], ['frequencyQuantity', 3], ['isFlexible', true]] as const) helpers().form.setValue(field, value)
+      return { setup: true, checklist: false, subHabits: false, checklistItems: 0, subHabitItems: 0 }
+    })
+    const tree = renderNavigation(<Harness mode="edit" initial={{ ...STORED, days: ['Monday'] }} onSuggestSetup={suggest} />)
+    await tapPart(tree, 'when')
+    expect(hasText(tree, 'habits.form.askAstraCost')).toBe(true)
+    await tap(tree, copy().habits.form.askAstra)
+    expect(suggest).toHaveBeenCalledOnce()
+    await vi.waitFor(() => expect(hasText(tree, copy().onboarding.flow.guided.quantity.question) || control(tree, copy().habits.form.moreOften) !== undefined).toBe(true))
+    expect(helpers().form.getValues()).toMatchObject({ frequencyUnit: 'Week', frequencyQuantity: 3, isFlexible: true })
+    tree.unmount()
+  })
+
+  it('scenario 4g: offers no suggestion of the repeat with no message left', async () => {
+    state.messagesUsed = 5
+    const tree = renderNavigation(<Harness mode="edit" initial={STORED} onSuggestSetup={vi.fn()} />)
+    await tapPart(tree, 'when')
+    expect(control(tree, copy().habits.form.askAstra)).toBeUndefined()
+    expect(hasText(tree, 'habits.form.localReadLimit')).toBe(true)
+    tree.unmount()
+  })
+
+  it.each(['failed', 'empty'] as const)('tells the person when Orbit gives no emoji, %s', async (why) => {
+    if (why === 'failed') state.read.mockRejectedValue(new Error('The server is not available.'))
+    const tree = renderNavigation(<Harness />)
+    await type(tree, flowCopy().what.label, 'gym')
+    await tap(tree, copy().habits.form.emojiSuggest)
+    await vi.waitFor(() => expect(hasText(tree, why === 'failed' ? copy().habits.form.aiSuggestError : copy().habits.form.aiSuggestEmpty)).toBe(true))
     tree.unmount()
   })
 

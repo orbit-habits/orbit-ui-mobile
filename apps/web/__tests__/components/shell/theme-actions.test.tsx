@@ -78,7 +78,7 @@ it.each([
 
 const noop = () => {}
 const todayProps = {
-  dayName: 'Wednesday', numericDate: '8 Apr', isTodaySelected: true, nextDisabled: false,
+  dayName: 'Wednesday', numericDate: '8 Apr', rowDate: { weekday: '', date: '8 Apr' }, isTodaySelected: true, nextDisabled: false,
   previousLabel: 'Previous', nextLabel: 'Next', goToTodayLabel: 'Today', moreLabel: 'Options', searchLabel: 'Search', selectLabel: 'Select',
   collapseLabel: 'Collapse', allCollapsed: false, refreshLabel: 'Refresh', completedLabel: 'Completed',
   showCompleted: false, isFetching: false, onGoToPreviousDay: noop, onGoToNextDay: noop,

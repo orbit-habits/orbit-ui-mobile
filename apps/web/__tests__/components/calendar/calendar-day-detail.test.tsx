@@ -180,7 +180,7 @@ describe('CalendarDayDetail', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 
-  it.each([false, true])('carries the schedule emoji and draws no tile for a habit without one with loggable=%s', (loggable) => {
+  it.each([false, true])('carries the schedule emoji, and the first letter for a habit without one, with loggable=%s', (loggable) => {
     const date = '2025-06-15'
     const entries = buildCalendarDayMap({ habits: [
       createMockHabitScheduleItem({ id: 'emoji', title: 'Read', emoji: '📚', scheduledDates: [date], instances: [] }),
@@ -188,7 +188,7 @@ describe('CalendarDayDetail', () => {
     ], logs: {} }, { from: date, to: date }).get(date)!
     renderDetail({ entries, loggable })
     expect(screen.getByText('📚')).toBeInTheDocument()
-    expect(screen.queryByText('W', { exact: true })).toBeNull()
+    expect(screen.getByText('W', { exact: true })).toHaveAttribute('aria-hidden', 'true')
   })
 
   describe.each(['UTC', 'America/Sao_Paulo', 'Pacific/Auckland'])('day card headings in %s', (timeZone) => {

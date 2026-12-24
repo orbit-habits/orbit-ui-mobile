@@ -15,6 +15,7 @@ const mocks = vi.hoisted(() => ({
     toggleSelectMode: vi.fn(),
     selectAllHabits: vi.fn(),
     clearSelection: vi.fn(),
+    deselectAllHabits: vi.fn(),
   },
   bulkActions: {
     showBulkDeleteConfirm: false,
@@ -110,6 +111,7 @@ describe('mobile useTodaySelection', () => {
     mocks.store.toggleSelectMode.mockReset()
     mocks.store.selectAllHabits.mockReset()
     mocks.store.clearSelection.mockReset()
+    mocks.store.deselectAllHabits.mockReset()
     Object.values(mocks.bulkActions).forEach((value) => {
       if (typeof value === 'function' && 'mockReset' in value) value.mockReset()
     })
@@ -182,10 +184,11 @@ describe('mobile useTodaySelection', () => {
     expect(mocks.bulkActions.confirmBulkSkip).toHaveBeenCalledTimes(1)
   })
 
-  it('deselect-all delegates to the store clearSelection', () => {
+  it('deselect-all empties the selection and keeps the select mode', () => {
     const { api } = renderSelection()
     api.current.handleDeselectAll()
-    expect(mocks.store.clearSelection).toHaveBeenCalledTimes(1)
+    expect(mocks.store.deselectAllHabits).toHaveBeenCalledTimes(1)
+    expect(mocks.store.clearSelection).not.toHaveBeenCalled()
   })
 
   it('resets the selection and closes the menu when the active view changes', () => {

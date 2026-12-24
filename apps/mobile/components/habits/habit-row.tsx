@@ -27,7 +27,7 @@ import * as Menu from '@/components/ui/dropdown-menu'
 import { ChevronDown } from '@/components/ui/icons'
 import { Checkbox } from '@/components/ui/checkbox'
 import { habitRowMetaPartKey, HabitRowContent, HabitRowMetaStrip, type HabitRowMetaFeedback, type HabitRowMetaPart } from './habit-row-content'
-import { HabitRowLeading } from './habit-row-leading'
+import { HabitMark } from '@/components/kit/habit-mark'
 import { HabitRowTrailing } from './habit-row-trailing'
 import {
   buildHabitRowAccessibilityLabel,
@@ -254,10 +254,8 @@ function useBodyPressFeedback(tokens: ReturnType<typeof createTokensV2>) {
   }
 }
 
-const CHILD_TITLE_INDENT = 20
-
-function habitRowSpacing(depth: number, panelEnd: boolean, plain: boolean): ViewStyle {
-  return { paddingLeft: depth * SPACING.s16 + (plain && depth > 0 ? CHILD_TITLE_INDENT : 0), paddingBottom: panelEnd ? SPACING.s4 : SPACING.s0 }
+function habitRowSpacing(depth: number, panelEnd: boolean): ViewStyle {
+  return { paddingLeft: depth * SPACING.s16, paddingBottom: panelEnd ? SPACING.s4 : SPACING.s0 }
 }
 
 function useHabitRowMetadataFit(visibleMetaParts: HabitRowMetaPart[], fitWholeStrip: boolean) {
@@ -416,8 +414,6 @@ export const HabitRow = memo(function HabitRow({
     completionReadOnlyOverride, completionReasonOverride, completionStatusUnavailableOverride,
   })
 
-  const emoji = habit.emoji
-
   const handlePress = resolveBodyPressAction(isSelectMode, actions)
   const { menuVisible, menuItems, hasMenuActions, menuByLongPress, openMenu, activation, skipPress, exitStyle, handleMenuPress, handleMenuOpenChange, handleMenuSelect } = useHabitRowMenu({ habit, actions, completionReadOnly, isSelectMode, leavesAtSkip, handlePress })
   const bodyPressFeedback = useBodyPressFeedback(tokens)
@@ -441,7 +437,7 @@ export const HabitRow = memo(function HabitRow({
 
   const primaryContent = (
     <>
-      <HabitRowLeading emoji={emoji} child={isChild} />
+      <HabitMark emoji={habit.emoji} title={habit.title} size={isChild ? 'small' : 'row'} />
 
       <HabitRowContent expanded={isSelectMode && isSelected}
         fullTitle={structuralColumn && hasChildren && !largeText}
@@ -515,9 +511,9 @@ export const HabitRow = memo(function HabitRow({
   )
 
   return (
-    <Menu.Root open={menuVisible} onOpenChange={handleMenuOpenChange}><View onLayout={measureRow} style={habitRowSpacing(depth, panelEnd, !emoji)}>
+    <Menu.Root open={menuVisible} onOpenChange={handleMenuOpenChange}><View onLayout={measureRow} style={habitRowSpacing(depth, panelEnd)}>
       <Animated.View testID="habit-row-exit" pointerEvents={skipPress.leaving ? 'none' : 'auto'} style={exitStyle}><HabitRowLayout compact={isSelectMode} habitTitle={habit.title} depth={depth} descriptionPresent={Boolean(description)} isChild={isChild} supportingMeta={supportingMeta}
-        rowStyle={[rowStyle, bodyPressFeedback.fillStyle, style]} outlineStyle={bodyPressFeedback.outlineStyle} primaryButton={primaryButton} leadControl={leadControl} leadingWidth={emoji ? 24 : 0} primaryContent={primaryContent} visibleMetaParts={visibleMetaParts}
+        rowStyle={[rowStyle, bodyPressFeedback.fillStyle, style]} outlineStyle={bodyPressFeedback.outlineStyle} primaryButton={primaryButton} leadControl={leadControl} primaryContent={primaryContent} visibleMetaParts={visibleMetaParts}
         metaFeedback={bodyPressFeedback.metaFeedback} largeText={largeText} onTokenWidth={onTokenWidth} tokens={tokens}>
         {rowContents}
       </HabitRowLayout></Animated.View>
@@ -546,7 +542,7 @@ function rowMenuTitleMode(title: string | null | undefined) {
   return title ? 'typed' : 'label'
 }
 
-function HabitRowLayout({ compact, habitTitle, depth, descriptionPresent, isChild, supportingMeta, rowStyle, outlineStyle, primaryButton, leadControl, leadingWidth, primaryContent, visibleMetaParts, metaFeedback, largeText, onTokenWidth, tokens, children }: Readonly<{
+function HabitRowLayout({ compact, habitTitle, depth, descriptionPresent, isChild, supportingMeta, rowStyle, outlineStyle, primaryButton, leadControl, primaryContent, visibleMetaParts, metaFeedback, largeText, onTokenWidth, tokens, children }: Readonly<{
   habitTitle: string
   depth: number
   descriptionPresent: boolean
@@ -557,7 +553,6 @@ function HabitRowLayout({ compact, habitTitle, depth, descriptionPresent, isChil
   outlineStyle: AnimatedStyle<ViewStyle>
   primaryButton: ReactNode
   leadControl: ReactNode
-  leadingWidth: number
   primaryContent: ReactNode
   visibleMetaParts: HabitRowMetaPart[]
   metaFeedback: HabitRowMetaFeedback
@@ -582,7 +577,7 @@ function HabitRowLayout({ compact, habitTitle, depth, descriptionPresent, isChil
       {supportingMeta ? (
         <View pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants"
           style={{ flexDirection: 'row', gap: 12, paddingLeft: SPACING.s8, paddingRight: SPACING.s8, paddingTop: descriptionPresent ? SPACING.s0 : SPACING.s4, paddingBottom: SPACING.s8 }}>
-          <View style={{ width: leadingWidth, flexShrink: 0 }} />
+          <View style={{ width: 24, flexShrink: 0 }} />
           <View style={{ flex: 1, minWidth: 0 }}>
             <HabitRowMetaStrip visibleMetaParts={visibleMetaParts} metaFeedback={metaFeedback} tokens={tokens} largeText={largeText} onTokenWidth={onTokenWidth} />
           </View>

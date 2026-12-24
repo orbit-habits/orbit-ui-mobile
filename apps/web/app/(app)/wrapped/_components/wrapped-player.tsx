@@ -96,6 +96,7 @@ export function WrappedPlayer({
       <div className="k-steps" role="progressbar" aria-label={t('wrapped.progressLabel', { current: index + 1, total: slides.length })} aria-valuemin={1} aria-valuemax={slides.length} aria-valuenow={index + 1}>
         {slides.map((item, at) => <i key={item.id} className={at <= index ? 'k-on' : undefined} />)}
       </div>
+      {isLast && !isFirst ? <IconButton label={t('wrapped.previous')} onClick={() => page('back')}><ArrowLeft size={20} strokeWidth={2} aria-hidden="true" /></IconButton> : null}
       <IconButton ref={closeRef} label={t('wrapped.close')} onClick={dismiss}><X size={20} strokeWidth={2} aria-hidden="true" /></IconButton>
     </header>
   )
@@ -108,10 +109,10 @@ export function WrappedPlayer({
     <div ref={playerRef} role="dialog" aria-modal="true" aria-label={t('wrapped.title')} data-windows-label={windowLabel} data-paper={index % 2 === 1 ? 'moment' : 'page'} className="fixed inset-0 z-modal flex flex-col pt-[var(--safe-top)] pb-[var(--safe-bottom)] pl-[var(--safe-left)] pr-[var(--safe-right)]">
       <WrappedSlide key={current.id} slide={current} index={index} recap={recap} period={period} captureRef={captureRef} shareError={hasError} savedFileName={savedFileName} top={header} ways={closing} windowLabel={windowLabel} />
       {!isLast ? <TapZones isFirst={isFirst} onPage={page} /> : null}
-      <div className="sr-only">
+      {isLast ? null : <div className="sr-only">
         <IconButton label={t('wrapped.previous')} disabled={isFirst} onClick={() => page('back')}><ArrowLeft size={20} aria-hidden="true" /></IconButton>
-        {isLast ? null : <IconButton label={t('wrapped.next')} onClick={() => page('forward')}><ArrowRight size={20} aria-hidden="true" /></IconButton>}
-      </div>
+        <IconButton label={t('wrapped.next')} onClick={() => page('forward')}><ArrowRight size={20} aria-hidden="true" /></IconButton>
+      </div>}
       {notice ? <div className="relative z-20">{notice}</div> : null}
     </div>
   )

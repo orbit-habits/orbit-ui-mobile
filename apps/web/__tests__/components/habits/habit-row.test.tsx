@@ -135,11 +135,6 @@ const styleElement = document.createElement('style')
 styleElement.textContent = readFileSync(resolve(process.cwd(), 'app/globals.css'), 'utf8')
 document.head.append(styleElement)
 
-function renderRowInPanel(row: ReactNode): HTMLElement {
-  render(<div className="habit-panel">{row}</div>)
-  return document.querySelector('.habit-panel')!
-}
-
 function matchingRowBackgrounds(element: Element, selectorMarker = 'data-habit-row', property = 'background'): string[] {
   const backgrounds: string[] = []
 
@@ -192,7 +187,7 @@ describe('HabitRow neutral metadata contrast', () => {
   )
 
   function renderMetadataRow({ label, value, parent, exceptional, child }: (typeof scenarios)[number]): HTMLElement {
-    const { container } = render(<div className="habit-panel"><HabitRow
+    const { container } = render(<div><HabitRow
       habit={createMockHabit({ title: label, dueTime: '21:00' })}
       child={child} depth={child ? 1 : 0} hasChildren={parent}
       childProgress={parent ? { done: 1, total: 2 } : undefined}
@@ -216,17 +211,17 @@ describe('HabitRow neutral metadata contrast', () => {
         const interactive = state === 'press' || (state === 'hover' && !touch)
         await page.waitForFunction(() => document.getAnimations().every((animation) => animation.playState === 'finished'), undefined, { timeout: 2000 })
         const measured = await page.evaluate(({ interactive }) => {
-          const panel = document.querySelector('.habit-panel')!
-          const body = panel.querySelector('[data-habit-row-body]')!
+          const row = document.querySelector('[data-testid="habit-row"]')!
+          const body = row.querySelector('[data-habit-row-body]')!
           const metadata = body.querySelector('[data-habit-row-meta]')!
           const reference = document.createElement('span')
-          panel.append(reference)
+          row.append(reference)
           const colorOf = (token: string) => {
             reference.style.color = `var(${token})`
             return getComputedStyle(reference).color
           }
-          const layers = [getComputedStyle(document.body).backgroundColor, getComputedStyle(panel).backgroundColor, getComputedStyle(panel.querySelector('[data-testid="habit-row"]')!).backgroundColor]
-          if (interactive) layers.push(getComputedStyle(body).backgroundColor)
+          const layers = [getComputedStyle(document.body).backgroundColor, getComputedStyle(row).backgroundColor]
+          if (interactive) layers.push(getComputedStyle(body, '::before').backgroundColor)
           const result = {
             foreground: getComputedStyle(metadata).color,
             expectedForeground: colorOf(interactive ? '--fg-2' : '--fg-3'),
@@ -275,11 +270,11 @@ describe('HabitRow canonical content', () => {
     const row = screen.getByTestId('habit-row')
     expect(row.firstElementChild).toHaveAttribute('data-habit-row-body')
     expect(row.style.paddingInlineStart).toBe('')
-    expect(row).toHaveStyle({ marginInlineStart: `${16 * (depth ?? 1)}px` })
+    expect(row).toHaveStyle({ '--habit-row-indent': `${16 * (depth ?? 1)}px` })
     expect(row.parentElement!.style.paddingInlineStart).toBe('')
     expect(row.firstElementChild).toHaveStyle({ paddingInlineStart: '0px' })
     rerender(<HabitRow habit={createMockHabit({ title: 'Child', emoji: null })} child depth={depth} />)
-    expect(screen.getByTestId('habit-row')).toHaveStyle({ marginInlineStart: `${16 * (depth ?? 1) + 20}px` })
+    expect(screen.getByTestId('habit-row')).toHaveStyle({ '--habit-row-indent': `${16 * (depth ?? 1) + 20}px` })
   })
 
   it('keeps selection, disclosure, and a neutral checkbox on a parent row', () => {
@@ -438,8 +433,8 @@ describe('HabitRow check circle accessible name', () => {
     expect(ring).toHaveClass('k-check')
     expect(emptyRing?.parentElement).toBe(ring)
   })
-  it('lights the panel only while the enabled body is hovered', () => {
-    const panel = renderRowInPanel(
+  it('paints no fill on the body, the row or the check while the body is hovered', () => {
+    render(
       <HabitRow
         habit={createMockHabit({ title: 'Meditate' })}
         actions={{ onDetail: vi.fn(), onEdit: vi.fn() }}
@@ -452,13 +447,12 @@ describe('HabitRow check circle accessible name', () => {
     expect(body).not.toHaveAttribute('data-habit-row-control')
     fireEvent.mouseOver(body)
     expect(matchingRowBackgrounds(body)).toEqual([])
-    expect(matchingRowBackgrounds(screen.getByTestId('habit-row'))).toEqual(['var(--bg-hover)'])
-    expect(matchingRowBackgrounds(panel)).toEqual([])
+    expect(matchingRowBackgrounds(screen.getByTestId('habit-row'))).toEqual([])
     expect(matchingRowBackgrounds(ring)).toEqual([])
   })
 
-  it('lights an enabled ring locally without lighting the panel', () => {
-    const panel = renderRowInPanel(
+  it('lights an enabled ring locally', () => {
+    render(
       <HabitRow habit={createMockHabit({ title: 'Meditate' })} actions={{ onDetail: vi.fn() }} />,
     )
     const ring = screen.getByTestId('habit-status-toggle')
@@ -468,11 +462,10 @@ describe('HabitRow check circle accessible name', () => {
     expect(ring).toHaveAttribute('data-habit-row-control', 'check')
     expect(matchingRowBackgrounds(ring)).toEqual([])
     expect(matchingRowBackgrounds(ring, 'data-habit-row', '--habit-check-feedback')).toEqual(['var(--bg-hover)'])
-    expect(matchingRowBackgrounds(panel)).toEqual([])
   })
 
-  it('lights an enabled disclosure control locally without lighting the panel', () => {
-    const panel = renderRowInPanel(
+  it('lights an enabled disclosure control locally', () => {
+    render(
       <HabitRow
         habit={createMockHabit({ title: 'Meditate' })}
         structuralColumn
@@ -486,11 +479,10 @@ describe('HabitRow check circle accessible name', () => {
 
     expect(disclosure).toHaveAttribute('data-habit-row-control', 'disclosure')
     expect(matchingRowBackgrounds(disclosure)).toEqual(['var(--bg-hover)'])
-    expect(matchingRowBackgrounds(panel)).toEqual([])
   })
 
-  it('lights an enabled selection control locally without lighting the panel', () => {
-    const panel = renderRowInPanel(
+  it('lights an enabled selection control locally', () => {
+    render(
       <HabitRow
         habit={createMockHabit({ title: 'Meditate' })}
         structuralColumn
@@ -504,7 +496,6 @@ describe('HabitRow check circle accessible name', () => {
 
     expect(selection).toHaveAttribute('data-habit-row-control', 'selection')
     expect(matchingRowBackgrounds(selection)).toEqual(['var(--bg-hover)'])
-    expect(matchingRowBackgrounds(panel)).toEqual([])
   })
 
   it('keeps future row navigation live while disabling only its completion ring', () => {

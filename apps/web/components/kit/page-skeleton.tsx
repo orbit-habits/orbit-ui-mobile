@@ -5,7 +5,7 @@ import { useEffect, type CSSProperties, type ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
 import { useTranslations } from 'next-intl'
 import type { PageSkeletonProps, SceneSpec } from '@orbit/shared/contracts/kit'
-import { dialPlaces, dialRingPath } from '@orbit/shared/utils'
+import { dialPlaces, dialRingPath, dialSpan } from '@orbit/shared/utils'
 import { useOneBeat } from '@/components/ui/use-one-beat'
 import { useDialSize } from '@/hooks/use-dial-size'
 import { SceneSlot } from './scene-slot'
@@ -43,7 +43,7 @@ function Day() {
   return <><span className="k-load-hub" data-scene="hub" aria-hidden="true" />{DIALS.map(({ layout, top, front, moon }) => (
     <div key={layout} className="k-load-day" data-for={layout}>
       <svg className="k-way" width="1" height="1" aria-hidden="true" style={{ top }}><path d={dialRingPath(layout)} /></svg>
-      {dialPlaces(DAY.map(() => false), 2, layout).map((place, index) => (
+      {dialPlaces(() => false, 2, layout, dialSpan(DAY.length, 2)).map((place, index) => (
         <div key={place.y} className="k-load-moon" style={{ left: place.x, top: `calc(${top} + ${place.y}px)` }}>
           <i data-round="" style={bone(index === 2 ? front : moon, Math.abs(index - 2))} />
           <i style={bone(`${DAY[index]}px`, Math.abs(index - 2), { height: index === 2 ? 20 : 12 })} />
@@ -146,7 +146,7 @@ export function PageSkeleton({ name, shape, label, rows, top, weekdays, scene }:
   )
 }
 
-/** The month while its data waits, in the places of the ready month: the same grid and letters, a dot for each day. The frame around it is the real page, so the top line stays. */
+/** The month while its data waits, in the places of the ready month: the same grid and letters, a circle for each day. The frame around it is the real page, so the top line stays. */
 export function MonthLoading({ label, weekdays }: Readonly<{ label: string; weekdays: readonly string[] }>) {
   useOneBeat()
   useEffect(() => () => { requestAnimationFrame(markBooted) }, [])
@@ -154,7 +154,7 @@ export function MonthLoading({ label, weekdays }: Readonly<{ label: string; week
     <div role="progressbar" aria-busy="true" aria-label={label} data-page-skeleton="month" className="k-month">
       {weekdays.map((letter, index) => <small key={`${letter}-${index}`} aria-hidden="true">{letter}</small>)}
       {Array.from({ length: 35 }, (_, index) => (
-        <span key={index} className="k-day" aria-hidden="true"><i style={{ '--s': `${8 + ((index * 7) % 14)}px`, '--k': Math.floor(index / 7) + (index % 7) / 2 } as CSSProperties} /></span>
+        <span key={index} className="k-day" aria-hidden="true"><i style={{ '--k': Math.floor(index / 7) + (index % 7) / 2 } as CSSProperties} /></span>
       ))}
     </div>
   )

@@ -5,7 +5,7 @@ import { InsetFocusPressable } from '@/components/ui/inset-focus-pressable'
 import { PressScale } from '@/components/motion/press-scale'
 import { createTokensV2 } from '@/lib/theme'
 import { useAppTheme } from '@/lib/use-app-theme'
-import { RowEmoji } from '@/components/kit/row-emoji'
+import { HabitMark } from '@/components/kit/habit-mark'
 
 export function HabitBlockRow({ title, emoji, meta, reason, error, label, onOpen, disabled = false, control, expanded, proposed = false }: Readonly<{
   title: string
@@ -25,7 +25,7 @@ export function HabitBlockRow({ title, emoji, meta, reason, error, label, onOpen
   const [disclosed, setDisclosed] = useState(false)
   const open = onOpen ?? (() => setDisclosed(!disclosed))
   const shownExpanded = onOpen ? expanded : disclosed
-  const content = <>{emoji ? <RowEmoji>{emoji}</RowEmoji> : <Text accessible={false} style={{ width: 24, fontFamily: 'Geist_500Medium', fontSize: 16, textAlign: 'center', color: tokens.fg3 }}>{Array.from(title.trim())[0]?.toLocaleUpperCase() ?? ''}</Text>}
+  const content = <><HabitMark emoji={emoji} title={title} />
     <View style={{ flex: 1, minWidth: 0, gap: 0 }}><PersonalText expanded={shownExpanded} size="base" weight={500} tone={proposed ? 'fg3' : 'fg1'}>{title}</PersonalText>
     {error ? <Text accessibilityRole="alert" style={{ fontSize: 13, color: tokens.statusBadText }}>{error}</Text> : null}
     {meta ? <Text style={{ fontSize: 13, lineHeight: 18, color: tokens.fg3 }}>{meta}</Text> : null}
