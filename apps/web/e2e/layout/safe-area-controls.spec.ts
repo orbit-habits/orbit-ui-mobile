@@ -1,6 +1,13 @@
 import { expect } from '@playwright/test'
 import { test } from './upgrade-fixtures'
 
+function boxesOfVisibleControlsInOneFrame(controls: Element[]) {
+  return controls
+    .map((control) => ({ control, box: control.getBoundingClientRect().toJSON() as DOMRect }))
+    .filter(({ control, box }) => box.width > 0 && box.height > 0 && control.checkVisibility({ visibilityProperty: true }))
+    .map(({ box }) => box)
+}
+
 const screens = [
   { name: 'portrait', viewport: { width: 412, height: 915 }, insets: { top: 24, bottom: 34, left: 0, right: 0 } },
   { name: 'landscape', viewport: { width: 844, height: 390 }, insets: { top: 0, bottom: 21, left: 44, right: 44 } },
@@ -22,8 +29,7 @@ for (const screen of screens) {
         const { top, bottom, left, right } = screen.insets
         const { width, height } = screen.viewport
         for (const selector of ['header.k-top :is(a[href], button)', '[data-shell-tab-bar] :is(a[href], button)', '.k-plus']) {
-          const boxes = await page.locator(selector).filter({ visible: true }).evaluateAll((controls) =>
-            controls.map((control) => control.getBoundingClientRect().toJSON() as DOMRect))
+          const boxes = await page.locator(selector).evaluateAll(boxesOfVisibleControlsInOneFrame)
           expect(boxes.length, selector).toBeGreaterThan(0)
           for (const box of boxes) {
             expect(box.left, `${selector} left`).toBeGreaterThanOrEqual(left)
