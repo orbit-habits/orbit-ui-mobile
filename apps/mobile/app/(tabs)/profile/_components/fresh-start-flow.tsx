@@ -1,17 +1,19 @@
-import { useState, type ReactNode } from 'react'
-import { StyleSheet, Text } from 'react-native'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { freshStartSubmitAction } from '@orbit/shared/utils'
+import { PROFILE_SCENES } from '@orbit/shared/utils/profile-scenes'
+import { Desk } from '@/components/kit/desk'
+import { MomentScreen, SentenceScreen } from '@/components/kit/screens'
+import { TopBar } from '@/components/kit/top-bar'
+import { ErrorText, Lead } from '@/components/kit/words'
+import { useProfileFlowTracking } from '@/components/profile/use-profile-flow-tracking'
 import { FlowScreen } from '@/components/ui/flow-screen'
 import { Input } from '@/components/ui/input'
-import { QuestionFlow } from '@/components/ui/question-flow'
-import { ResultDialog } from '@/components/ui/result-dialog'
-import { createTokensV2 } from '@/lib/theme'
-import { useAppTheme } from '@/lib/use-app-theme'
+import { PillButton } from '@/components/ui/pill-button'
 import { FreshStartLists } from './fresh-start-lists'
 
 interface FreshStartFlowProps {
-  result?: ReactNode
+  outcome: 'done' | 'queued' | null
   step: 'info' | 'confirm'
   deletedItems: string[]
   preservedItems: string[]
@@ -23,77 +25,55 @@ interface FreshStartFlowProps {
   onBack: () => void
   onClose: () => void
   onReset: () => void
+  onOpenToday: () => void
 }
 
-/** Start over as a one-question flow: what goes and what stays, then the typed confirmation. No mascot: the last step deletes. Offline, the reset queues as the sheet does. */
-export function FreshStartFlow(props: Readonly<FreshStartFlowProps>) {
+/** Start over: what goes and what stays, then the typed confirmation on the desk, then the clean page. A queued reset says it waits for the connection. */
+export function FreshStartGuided(props: Readonly<FreshStartFlowProps>) {
   const { t } = useTranslation()
-  const { currentScheme, currentTheme } = useAppTheme()
-  const tokens = createTokensV2(currentScheme, currentTheme)
   const [focusRequest, setFocusRequest] = useState(0)
   const confirming = props.step === 'confirm'
+  useProfileFlowTracking('fresh_start', props.outcome ? 'done' : props.step, 2)
   const submit = () => {
     const action = freshStartSubmitAction({ confirmText: props.confirmText, blocked: props.loading })
     if (action === 'refocus') setFocusRequest((request) => request + 1)
     else if (action === 'reset') props.onReset()
   }
-  return (
-    <FlowScreen label={t('profile.settingsRows.startOver')} onDismiss={confirming && !props.loading ? props.onBack : props.onClose} result={props.result}>
-      <QuestionFlow
-        flow="fresh_start"
-        showOrbit={false}
-        stepKey={props.step}
-        position={confirming ? 2 : 1}
-        total={2}
-        direction={confirming ? 1 : -1}
-        progressLabel={t('habits.flow.progress', { position: confirming ? 2 : 1, total: 2 })}
-        backLabel={t('common.back')}
-        closeLabel={t('common.close')}
-        onClose={props.onClose}
-        onBack={confirming && !props.loading ? props.onBack : undefined}
-        question={t(confirming ? 'profile.freshStart.confirmLabel' : 'profile.freshStart.question')}
-        line={confirming ? null : t('profile.freshStart.description')}
-        primary={confirming
-          ? { label: t('profile.freshStart.deleteData'), onPress: submit, loading: props.loading, variant: 'caution' }
-          : { label: t('profile.freshStart.reviewDeletion'), onPress: props.onContinue }}
-      >
-        {confirming ? (
-          <>
-            <Input
-              label={t('profile.freshStart.confirmInstruction')}
-              mono
-              value={props.confirmText}
-              onChange={props.onConfirmTextChange}
-              placeholder={t('profile.freshStart.confirmPlaceholder')}
-              autoComplete="off"
-              autoFocus
-              focusRequest={focusRequest}
-              onSubmit={submit}
-            />
-            {props.error ? <Text accessibilityRole="alert" style={[styles.message, { color: tokens.statusBadText }]}>{props.error}</Text> : null}
-          </>
-        ) : <FreshStartLists deletedItems={props.deletedItems} preservedItems={props.preservedItems} />}
-      </QuestionFlow>
-    </FlowScreen>
-  )
-}
-
-const styles = StyleSheet.create({
-  message: { fontFamily: 'Geist_400Regular', fontSize: 14, textAlign: 'center' },
-})
-
-/** The guided fresh start: the flow, then the result dialog with Orbit in Parado. A queued reset says it waits for the connection. */
-export function FreshStartGuided({ outcome, onOpenToday, ...flow }: Readonly<FreshStartFlowProps & { outcome: 'done' | 'queued' | null; onOpenToday: () => void }>) {
-  const { t } = useTranslation()
-  const result = outcome ? (
-    <ResultDialog
-      title={t('result.title')}
-      sentence={t(outcome === 'queued' ? 'result.account.freshStartQueued' : 'result.account.freshStart')}
-      primaryLabel={t('result.account.openToday')}
-      onPrimary={onOpenToday}
-      onClose={flow.onClose}
-      orbitState="parado"
-    />
-  ) : undefined
-  return <FreshStartFlow {...flow} result={result} />
+  const dismiss = confirming && !props.loading ? props.onBack : props.onClose
+  const top = <TopBar onBack={dismiss} backLabel={t('common.back')} />
+  let page
+  if (props.outcome) {
+    page = <MomentScreen paper="moment" scene={PROFILE_SCENES.freshDone} title={t('profile.fresh.doneTitle')} line={t(props.outcome === 'queued' ? 'result.account.freshStartQueued' : 'result.account.freshStart')} ways={<PillButton onPress={props.onOpenToday}>{t('result.account.openToday')}</PillButton>} />
+  } else if (confirming) {
+    page = (
+      <SentenceScreen
+        top={top}
+        scene={PROFILE_SCENES.freshSure}
+        title={t('profile.freshStart.confirmHeading')}
+        sentence={<Lead>{t('profile.freshStart.description')}</Lead>}
+        desk={(
+          <Desk
+            note={t('profile.freshStart.confirmInstruction')}
+            ways={(
+              <>
+                <PillButton variant="destructive" loading={props.loading} onPress={submit}>{t('profile.freshStart.deleteData')}</PillButton>
+                <PillButton variant="ghost" disabled={props.loading} onPress={props.onClose}>{t('common.cancel')}</PillButton>
+              </>
+            )}
+          >
+            <Input label={t('profile.freshStart.confirmInstruction')} hideLabel mono value={props.confirmText} onChange={props.onConfirmTextChange} placeholder={t('profile.freshStart.confirmPlaceholder')} autoComplete="off" autoFocus focusRequest={focusRequest} onSubmit={submit} />
+            {props.error ? <ErrorText>{props.error}</ErrorText> : null}
+          </Desk>
+        )}
+      />
+    )
+  } else {
+    page = (
+      // eslint-disable-next-line local/max-button-words -- Canvas Orbit Perfil draws this label under D42.
+      <MomentScreen top={top} scene={PROFILE_SCENES.fresh} title={t('profile.freshStart.question')} ways={<PillButton variant="ink" onPress={props.onContinue}>{t('profile.freshStart.reviewDeletion')}</PillButton>}>
+        <FreshStartLists deletedItems={props.deletedItems} preservedItems={props.preservedItems} />
+      </MomentScreen>
+    )
+  }
+  return <FlowScreen label={t('profile.settingsRows.startOver')} onDismiss={props.outcome ? props.onClose : dismiss}>{page}</FlowScreen>
 }

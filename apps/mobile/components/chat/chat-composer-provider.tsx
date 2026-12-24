@@ -1,7 +1,12 @@
+import { SceneStage } from '@/components/kit/scene-slot'
+import { SceneLayerContext } from '@/components/scene'
 import { createContext, useContext, type ReactNode } from 'react'
+import { usePathname } from 'expo-router'
 import { useTranslation } from 'react-i18next'
+import { isGoalPagePath } from '@orbit/shared/utils'
 import { AstraConversation } from '@/components/chat/conversation'
 import { Composer } from '@/components/shell/composer'
+import { ShellComposerMargin } from '@/components/shell/shell-composer-margin'
 import { useChatComposer } from '@/hooks/use-chat-composer'
 import { useShowGeneralOnToday } from '@/lib/show-general-on-today-storage'
 import type { UseChatComposerOptions } from '@/hooks/use-chat-composer-types'
@@ -22,19 +27,25 @@ export function ChatComposerProvider({ children, ...options }: Readonly<Omit<Use
   return <ChatComposerContext.Provider value={chat}>{children}</ChatComposerContext.Provider>
 }
 
-export function ShellChatComposer() {
+/** `kind="habit"` is the page of one habit: one line that says "Review habit", with no suggestions over it. */
+export function ShellChatComposer({ kind = 'chat' }: Readonly<{ kind?: 'chat' | 'habit' }>) {
   const { t } = useTranslation()
   const { composerProps } = useShellChat()
   const setAstraConversationOpen = useUIStore((state) => state.setAstraConversationOpen)
+  const goalPage = isGoalPagePath(usePathname())
+  const props = kind === 'habit' && composerProps.state !== 'atLimit'
+    ? { ...composerProps, suggestions: [], words: { ...composerProps.words, placeholder: t('habits.detail.askAstra'), placeholderShort: undefined } } as typeof composerProps
+    : goalPage ? { ...composerProps, suggestions: [], words: { ...composerProps.words, placeholder: t('goals.detail.askAstraEyebrow'), placeholderShort: undefined } } as typeof composerProps : composerProps
   return (
-    <Composer
-      {...composerProps}
-      onOpenConversation={() => setAstraConversationOpen(true)}
-      conversationLabel={t('todayAstra.openConversation')}
-    />
+    <ShellComposerMargin>
+      <Composer
+        {...props}
+        onOpenConversation={() => setAstraConversationOpen(true)}
+      />
+    </ShellComposerMargin>
   )
 }
 
 export function ShellChatConversation() {
-  return <AstraConversation chat={useShellChat()} />
+  return <SceneLayerContext.Provider value="conversation"><SceneStage><AstraConversation chat={useShellChat()} /></SceneStage></SceneLayerContext.Provider>
 }

@@ -1,4 +1,4 @@
-import { getShellConversationEntry } from './shell-conversation-entry'
+import { openShellConversation } from './shell-conversation-entry'
 import { expect } from '@playwright/test'
 import { API } from '@orbit/shared/api'
 import en from '@orbit/shared/i18n/en.json'
@@ -34,11 +34,11 @@ for (const width of [320, 412, 1352]) {
           return route.fulfill({ contentType: 'text/event-stream', body: `data: ${JSON.stringify(event)}\n\n` })
         })
         await page.goto('/')
-        await getShellConversationEntry(page, width, messages).click()
+        await openShellConversation(page, width, messages)
         const conversation = page.locator('[data-shell-conversation="overlay"]')
         await conversation.locator('[data-composer-input]').fill('How is my day and calendar?')
         await conversation.getByRole('button', { name: messages.shell.composer.send, exact: true }).click()
-        const blocks = conversation.getByRole('feed').locator('section[data-state]')
+        const blocks = conversation.getByRole('feed').locator('[data-conversation-block]')
         await expect(blocks).toHaveCount(2)
         await expect(blocks.first()).toHaveAttribute('data-state', 'resting')
         await expect(blocks.last()).toHaveAttribute('data-state', 'resting')
@@ -49,8 +49,17 @@ for (const width of [320, 412, 1352]) {
           expect(hit.width).toBeGreaterThanOrEqual(48)
           expect(hit.height).toBeGreaterThanOrEqual(48)
         }
-        const overflow = await blocks.evaluateAll(elements => elements.map(element => element.scrollWidth > element.clientWidth + 1))
-        expect(overflow).toEqual([false, false])
+        const sideways = await blocks.evaluateAll(elements => elements.map((element) => {
+          const box = element.getBoundingClientRect()
+          const outside = [...element.querySelectorAll<HTMLElement>('*')].filter((child) => {
+            const bounds = child.getBoundingClientRect()
+            const hasWords = [...child.childNodes].some((node) => node.nodeType === Node.TEXT_NODE && node.textContent?.trim())
+            return bounds.width > 0 && !child.closest('.sr-only') && (hasWords || child.matches('button, a, [role]')) && (bounds.left < box.left - 0.5 || bounds.right > box.right + 0.5)
+          }).map((child) => `${child.tagName.toLowerCase()}.${String(child.className).split(' ')[0]} ${Math.round(child.getBoundingClientRect().left - box.left)}..${Math.round(child.getBoundingClientRect().right - box.right)}`)
+          const scrollers = [...element.querySelectorAll<HTMLElement>('*')].filter((child) => child.scrollWidth > child.clientWidth + 1 && getComputedStyle(child).overflowX !== 'visible').map((child) => String(child.className).split(' ')[0])
+          return { outside, scrollers }
+        }))
+        expect(sideways, 'no word or target leaves its block, and no scroller inside it moves sideways').toEqual([{ outside: [], scrollers: [] }, { outside: [], scrollers: [] }])
       })
     })
   }

@@ -2,6 +2,7 @@ import type { NextConfig } from 'next'
 import createNextIntlPlugin from 'next-intl/plugin'
 import { withSentryConfig } from '@sentry/nextjs/config'
 import path from 'node:path'
+import { writeFileSync } from 'node:fs'
 import { LEGACY_PROFILE_ROUTES } from '../../packages/shared/src/utils/profile-routes'
 
 const withNextIntl = createNextIntlPlugin('./i18n/request.ts')
@@ -23,8 +24,14 @@ const nextConfig: NextConfig = {
   deploymentId: process.env.NEXT_PUBLIC_WEB_COMMIT_SHA || undefined,
   outputFileTracingRoot: path.resolve(import.meta.dirname, '../..'),
   productionBrowserSourceMaps: false,
+  webpack: (config, { isServer }) => {
+    if (!isServer) config.plugins.push({ apply: (compiler: { hooks: { done: { tap: (name: string, run: (stats: { toJson: (options: object) => object }) => void) => void } } }) => {
+      compiler.hooks.done.tap('stats', (stats) => { writeFileSync('.next/stats.json', JSON.stringify(stats.toJson({ all: false, assets: true, modules: true, nestedModules: true, chunks: true, ids: true, modulesSpace: 99999, nestedModulesSpace: 99999, chunkModules: false, reasons: true, reasonsSpace: 12 }))) })
+    } })
+    return config
+  },
   skipTrailingSlashRedirect: true,
-  transpilePackages: ['@orbit/shared'],
+  transpilePackages: ['@orbit/shared', '@orbit/scene'],
   typescript: { ignoreBuildErrors: process.env.ORBIT_HERMETIC_BUILD === '1' },
   redirects: getLegacyRedirects,
   async headers() {

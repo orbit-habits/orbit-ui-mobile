@@ -11,6 +11,7 @@ import { __emitKeyboardEvent, __focusHost, __resetTestHostConfig, __setTouchMode
 
 vi.unmock('@/components/ui/sheet')
 vi.mock('@lodev09/react-native-true-sheet', () => ({
+  TrueSheetOverlay: ({ children }: { children?: React.ReactNode }) => <>{children}</>,
   TrueSheet: class extends React.Component<{ children?: React.ReactNode; footer?: React.ReactNode }> {
     present = () => Promise.resolve()
     dismiss = () => Promise.resolve()
@@ -86,22 +87,29 @@ describe('native Select in the form sheet', () => {
   })
 })
 
+function chevronShown(tree: ReactTestRenderer) {
+  const shown = ['chevron-rest', 'chevron-held'].map((slot) => triggerLayer(tree, slot)).filter((layer) => StyleSheet.flatten(layer.props.style as StyleProp<ViewStyle>).opacity === 1)
+  expect(shown).toHaveLength(1)
+  return shown[0]!.findAll((node) => node.props.size === 20 && typeof node.props.color === 'string')[0]!.props.color
+}
+
 it('paints native select hover and focus on both trigger and option', async () => {
-  const tokens = createTokensV2('orange', 'dark')
+  const tokens = createTokensV2('orange', 'light')
   let tree!: ReactTestRenderer
   await act(() => { tree = create(<Example onChange={vi.fn()} />) })
   const paint = (node: ReturnType<typeof hosts>[number]) => controlStyle(node)
   try {
     const trigger = hosts(tree).find((node) => node.props.role === 'combobox')!
+    expect(chevronShown(tree)).toBe(tokens.fg3)
     await act(() => (trigger.props.onHoverIn as (() => void) | undefined)?.())
-    expect(paint(trigger).backgroundColor).toBe(tokens.bgField)
-    expect(triggerFill(tree)).toMatchObject({ backgroundColor: tokens.bgHoverOpaque, opacity: 1 })
+    expect(paint(trigger).backgroundColor, 'the field trigger is an underline: a hover fills nothing').toBeUndefined()
+    expect(chevronShown(tree)).toBe(tokens.fg2)
     await act(() => (trigger.props.onHoverOut as (() => void) | undefined)?.())
-    expect(triggerFill(tree).opacity).toBe(0)
+    expect(chevronShown(tree)).toBe(tokens.fg3)
     await act(() => (trigger.props.onPress as () => void)())
     const option = hosts(tree).find((node) => node.props.role === 'option' && node.props.accessibilityLabel === 'Beta')!
     await act(() => (option.props.onHoverIn as (() => void) | undefined)?.())
-    expect(paint(option).backgroundColor).toBe(tokens.bgHover)
+    expect(paint(option).backgroundColor, 'the list is a second sheet, on the paper opposite to the field sheet').toBe(createTokensV2('orange', 'dark').bgHover)
     await act(() => { __setTouchMode(false); __focusHost(option.props.__nativeTag as number) })
     expect(hosts(tree).some((node) => ['View', 'Pressable'].includes(node.type as string) && StyleSheet.flatten<ViewStyle | undefined>(node.props.style as StyleProp<ViewStyle>)?.outlineWidth === 2)).toBe(true)
   } finally { await act(() => tree.update(<></>)) }
@@ -111,29 +119,22 @@ function selectTrigger(tree: ReactTestRenderer) { return hosts(tree).find((node)
 function triggerLayer(tree: ReactTestRenderer, slot: string) {
   return selectTrigger(tree).findAll((node) => (node.type as unknown) === 'View' && node.props['data-slot'] === slot)[0]!
 }
-function triggerFill(tree: ReactTestRenderer) { return StyleSheet.flatten(triggerLayer(tree, 'press-fill').props.style as StyleProp<ViewStyle>) }
 
-it('draws the field trigger with the control border and layers the opaque hover fill over its field fill on every press', async () => {
-  const tokens = createTokensV2('orange', 'dark')
+it('draws the field trigger as a line under the chosen words, and swaps its chevron on every press', async () => {
+  const tokens = createTokensV2('orange', 'light')
   let tree!: ReactTestRenderer
   await act(() => { tree = create(<Example onChange={vi.fn()} />) })
   try {
     const paint = () => controlStyle(selectTrigger(tree))
-    expect(paint()).toMatchObject({ backgroundColor: tokens.bgField, borderColor: tokens.borderControl, borderWidth: 1, overflow: 'hidden' })
-    const chevronColor = () => {
-      const shown = ['chevron-rest', 'chevron-held'].map((slot) => triggerLayer(tree, slot)).filter((layer) => StyleSheet.flatten(layer.props.style as StyleProp<ViewStyle>).opacity === 1)
-      expect(shown).toHaveLength(1)
-      return shown[0]!.findAll((node) => node.props.size === 20 && typeof node.props.color === 'string')[0]!.props.color
-    }
-    expect(triggerFill(tree).opacity).toBe(0)
-    expect(chevronColor()).toBe(tokens.fg3)
+    expect(paint()).toMatchObject({ borderBottomColor: tokens.hairlineStrong, borderBottomWidth: 1.5, minHeight: 48 })
+    expect(paint().backgroundColor, 'no fill at rest').toBeUndefined()
+    expect(paint().borderWidth, 'no box').toBeUndefined()
+    expect(chevronShown(tree)).toBe(tokens.fg3)
     await act(() => (selectTrigger(tree).props.onPressIn as () => void)())
-    expect(triggerFill(tree)).toMatchObject({ backgroundColor: tokens.bgHoverOpaque, opacity: 1 })
-    expect(paint().backgroundColor).toBe(tokens.bgField)
-    expect(chevronColor()).toBe(tokens.fg2)
+    expect(paint().backgroundColor, 'no fill pressed').toBeUndefined()
+    expect(chevronShown(tree)).toBe(tokens.fg2)
     await act(() => (selectTrigger(tree).props.onPressOut as () => void)())
-    expect(triggerFill(tree).opacity).toBe(0)
-    expect(chevronColor()).toBe(tokens.fg3)
+    expect(chevronShown(tree)).toBe(tokens.fg3)
   } finally { await act(() => tree.update(<></>)) }
 })
 
@@ -143,7 +144,7 @@ it('keeps a disabled field trigger without a hover or press fill', async () => {
   try {
     await act(() => (selectTrigger(tree).props.onHoverIn as (() => void) | undefined)?.())
     await act(() => (selectTrigger(tree).props.onPressIn as () => void)())
-    expect(triggerFill(tree).opacity).toBe(0)
+    expect(chevronShown(tree)).toBe(createTokensV2('orange', 'light').fg3)
   } finally { await act(() => tree.update(<></>)) }
 })
 

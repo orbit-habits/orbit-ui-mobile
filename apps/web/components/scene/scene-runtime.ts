@@ -1,0 +1,175 @@
+import { actOf, Box, Player, Renderer, StandIn, Stage } from '@orbit/scene'
+import type { Rect } from '@orbit/scene'
+import { publishSceneControls } from './scene-controls'
+import type { SceneRun } from './scene-types'
+
+const FILES: Record<string, URL> = {
+  shoe: new URL('../../../../packages/scene/src/things/shoe.bin', import.meta.url),
+  clock: new URL('../../../../packages/scene/src/things/clock.bin', import.meta.url),
+  bottle: new URL('../../../../packages/scene/src/things/bottle.bin', import.meta.url),
+  book: new URL('../../../../packages/scene/src/things/book.bin', import.meta.url),
+  glass: new URL('../../../../packages/scene/src/things/glass.bin', import.meta.url),
+  plant: new URL('../../../../packages/scene/src/things/plant.bin', import.meta.url),
+}
+const SPARE_SURFACES = 2
+const STILL_SECOND = 2.4
+const MOST_PIXELS = 2
+
+async function read(name: string) {
+  const file = await fetch(FILES[name]!)
+  if (!file.ok || !file.body) throw new Error(`${name}: ${file.status}`)
+  const plain = file.body.pipeThrough(new DecompressionStream('gzip'))
+  return new Uint8Array(await new Response(plain).arrayBuffer())
+}
+
+interface Surface {
+  canvas: HTMLCanvasElement
+  gl: WebGL2RenderingContext
+  renderer: Renderer
+  onLost: () => void
+  onBack: () => void
+}
+
+const spare: Surface[] = []
+
+function makeSurface(): Surface | null {
+  const canvas = document.createElement('canvas')
+  const gl = canvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: true, powerPreference: 'high-performance', failIfMajorPerformanceCaveat: true })
+  if (!gl) return null
+  const surface: Surface = { canvas, gl, renderer: new Renderer(gl), onLost: () => {}, onBack: () => {} }
+  canvas.addEventListener('webglcontextlost', (event) => {
+    event.preventDefault()
+    surface.renderer.lose()
+    surface.onLost()
+  })
+  canvas.addEventListener('webglcontextrestored', () => {
+    surface.renderer.restore()
+    surface.onBack()
+  })
+  return surface
+}
+
+function keepSurface(surface: Surface) {
+  surface.onLost = () => {}
+  surface.onBack = () => {}
+  surface.canvas.remove()
+  surface.canvas.style.opacity = '0'
+  if (spare.length < SPARE_SURFACES && !surface.gl.isContextLost()) spare.push(surface)
+  else surface.gl.getExtension('WEBGL_lose_context')?.loseContext()
+}
+
+/** Makes one surface before the first scene needs it, so that Orbit is on the screen together with the first page. */
+export function prepareScene() {
+  if (spare.length) return
+  const surface = makeSurface()
+  if (surface) spare.push(surface)
+}
+
+function anchorOf(screen: Element, name: string, index: number) {
+  const own = screen.querySelectorAll(`[data-scene="${name}"]`)[index]
+  return own ?? (name === 'plus' ? document.querySelector('[data-scene="plus"]') : null)
+}
+
+function followPicture(canvas: HTMLCanvasElement, stage: Stage, all: { width: number; height: number }) {
+  const box = new Box()
+  return () => {
+    const ratio = Math.min(window.devicePixelRatio || 1, MOST_PIXELS)
+    if (box.hold(stage.extent(), all)) canvas.style.cssText = `position:absolute;left:${box.left}px;top:${box.top}px;width:${box.width}px;height:${box.height}px;opacity:${canvas.style.opacity}`
+    const [width, height] = [Math.round(box.width * ratio), Math.round(box.height * ratio)]
+    if (canvas.width !== width) canvas.width = width
+    if (canvas.height !== height) canvas.height = height
+    return { width, height, crop: { left: box.left / all.width, top: box.top / all.height, width: box.width / all.width, height: box.height / all.height } }
+  }
+}
+
+/**
+ * Starts a scene in `host`, over the parts of `screen`. A browser that cannot draw in 3D or has no graphics chip for it, and a
+ * computer that needs a long time to start, shows the flat Orbit at the same place.
+ */
+export function mountScene(host: HTMLElement, screen: Element, run: SceneRun) {
+  let latest = run
+  const all = { width: host.clientWidth, height: host.clientHeight }
+  const adapter = {
+    size: () => all,
+    measure: (name: string, index = 0): Rect | null => {
+      const box = anchorOf(screen, name, index)?.getBoundingClientRect()
+      return box && box.width + box.height > 0 ? { left: box.left, top: box.top, width: box.width, height: box.height } : null
+    },
+  }
+  const act = actOf(run.spec)
+  const stage = new Stage({ adapter, act, mode: run.mode, paper: run.paper, still: STILL_SECOND })
+  const standIn = new StandIn({ adapter, act, show: (seat) => latest.onFlat(seat), place: (rect) => latest.onOrbitPlace(rect) })
+  const share = (next: SceneRun) => {
+    stage.setFront(next.spec.front ?? 0)
+    if (next.spec.objects) stage.setObjects(next.spec.objects)
+  }
+  share(run)
+  stage.listen('orbitPlace', (rect) => latest.onOrbitPlace(rect))
+  stage.listen('home', (on) => latest.onHome(on))
+
+  let player: Player | null = null
+  const calm = window.matchMedia('(prefers-reduced-motion: reduce)')
+  const stop = new AbortController()
+  const passive = { passive: true, signal: stop.signal }
+  const again = () => {
+    all.width = host.clientWidth
+    all.height = host.clientHeight
+    player?.invalidate(0.4)
+    standIn.moved()
+  }
+  const resize = new ResizeObserver(again)
+  resize.observe(host)
+  resize.observe(screen)
+  // eslint-disable-next-line local/no-scroll-listener-motion -- the scene reads the place of its seat again, and it draws in its own loop with no React render
+  window.addEventListener('scroll', again, { ...passive, capture: true })
+
+  const surface = spare.pop() ?? makeSurface()
+  if (surface) void play(surface).catch(() => { standIn.start() })
+  else standIn.start()
+
+  async function play({ canvas, renderer }: Surface) {
+    surface!.onLost = () => { standIn.start() }
+    surface!.onBack = () => { drawn = false; again() }
+    canvas.style.opacity = '0'
+    host.append(canvas)
+    let drawn = false
+    const flush = () => {
+      if (drawn) return
+      drawn = true
+      canvas.style.opacity = '1'
+      standIn.stop()
+      latest.onDrawn()
+    }
+    await stage.build(renderer, read)
+    if (stop.signal.aborted) return
+    player = new Player({ stage, renderer, pixels: followPicture(canvas, stage, all), frame: (fn) => requestAnimationFrame(fn), cancel: (id) => { cancelAnimationFrame(id) }, flush })
+    player.setCalm(calm.matches)
+    player.setPaused(document.hidden)
+    player.start()
+    player.invalidate(0.6)
+    calm.addEventListener('change', () => player?.setCalm(calm.matches), passive)
+    document.addEventListener('visibilitychange', () => player?.setPaused(document.hidden), passive)
+    window.addEventListener('pointermove', (event) => { stage.pointer({ x: event.clientX, y: event.clientY }) }, passive)
+    publishSceneControls({ cheer: () => { stage.cheer() } })
+  }
+
+  return {
+    update(next: SceneRun) {
+      if (next.mode !== latest.mode || next.paper !== latest.paper) {
+        stage.setMode(next.mode, next.paper)
+        again()
+      }
+      latest = next
+      share(next)
+      if (player?.still) again()
+    },
+    dispose() {
+      stop.abort()
+      resize.disconnect()
+      standIn.stop()
+      player?.dispose()
+      publishSceneControls(null)
+      if (surface) keepSurface(surface)
+    },
+  }
+}

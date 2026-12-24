@@ -1,15 +1,10 @@
 import type { ReactElement } from 'react'
 import { act, create } from 'react-test-renderer'
-import { Animated } from 'react-native'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { OrbitMascot } from '@/components/ui/orbit-mascot'
-import { Columns } from '@/components/ui/columns'
-import { Fab } from '@/components/ui/fab'
+import { CreateButton } from '@/components/navigation/create-button'
 import { Icon } from '@/components/ui/icon'
-import { Plus } from '@/components/ui/icons'
-import { Lockup } from '@/components/ui/lockup'
-import { LOCKUP_MARK_PATHS } from '@orbit/shared/contracts/brand'
-import { ProgressRing } from '@/components/ui/progress-ring'
+import { publishScene } from '@/components/scene/scene-controls'
 import { createTokensV2 } from '@/lib/theme'
 import { controlStyle } from '@/__tests__/support/press-feedback'
 
@@ -66,136 +61,43 @@ describe('redesign primitives on mobile', () => {
     vi.restoreAllMocks()
   })
 
-  it('renders a measured zero as a 2px column without using the empty words', () => {
-    const tree = render(
-      <Columns
-        columns={[
-          { id: 'zero', label: 'Zero', value: 0 },
-          { id: 'ten', label: 'Ten', value: 10 },
-        ]}
-        label="Results"
-        emptyLabel="No measurements"
-      />,
-    )
-    expect(prop(tree.root.findAllByType('View')[0]!, 'accessible')).toBe(false)
-    const zero = tree.root.find((node) => prop(node, 'accessibilityLabel') === 'Results. Zero: 0')
-    expect(prop(zero, 'accessible')).toBe(true)
-    expect(prop(zero, 'accessibilityRole')).toBe('image')
-    const fill = zero.findAllByType('View').find((node) => {
-      const style = prop<StyleArray | undefined>(node, 'style')
-      return style?.[1]?.height === 2
-    })
-    expect(prop<StyleArray>(fill!, 'style')[1].height).toBe(2)
-  })
-
-  it('uses the tallest column or a supplied shared maximum as its scale', () => {
-    const tree = render(
-      <Columns columns={[{ id: 'one', label: 'One', value: 10 }]} emptyLabel="Empty" />,
-    )
-    const findFill = () => tree.root.findAllByType('View').find((node) => {
-      const style = prop<StyleArray | undefined>(node, 'style')
-      return style?.[0]?.maxWidth === 48
-    })
-    expect(prop<StyleArray>(findFill()!, 'style')[1].height).toBe('100%')
-
-    void act(() => {
-      tree.update(
-        <Columns columns={[{ id: 'one', label: 'One', value: 10 }]} max={20} emptyLabel="Empty" />,
-      )
-    })
-    expect(prop<StyleArray>(findFill()!, 'style')[1].height).toBe('50%')
-  })
-
-  it('keeps the measured ring static on mount and interrupts later progress changes', () => {
-    const animations: {
-      reset: ReturnType<typeof vi.fn>
-      start: ReturnType<typeof vi.fn>
-      stop: ReturnType<typeof vi.fn>
-    }[] = []
-    const timing = vi.spyOn(Animated, 'timing').mockImplementation(() => {
-      const animation = { reset: vi.fn(), start: vi.fn(), stop: vi.fn() }
-      animations.push(animation)
-      return animation
-    })
-    const tree = render(<ProgressRing value={0} label="Progress" />)
-    const progressCircle = () => byType(tree.root, 'Circle')[1]!
-    const circumference = 2 * Math.PI * 30
-
-    void act(() => {
-      prop<() => void>(byType(tree.root, 'Svg')[0]!, 'onLayout')()
-    })
-
-    expect(prop(byType(tree.root, 'Circle')[0]!, 'stroke')).toBe(tokens.trackEmpty)
-    expect(prop(progressCircle(), 'opacity')).toBe(0)
-    expect(timing).not.toHaveBeenCalled()
-
-    void act(() => {
-      tree.update(<ProgressRing value={40} label="Progress" />)
-    })
-    expect(prop(progressCircle(), 'opacity')).toBe(1)
-    expect(prop(progressCircle(), 'stroke')).toBe(tokens.primary)
-    expect(timing).toHaveBeenLastCalledWith(
-      expect.anything(),
-      expect.objectContaining({ toValue: circumference * 0.6 }),
-    )
-
-    void act(() => {
-      tree.update(<ProgressRing value={70} label="Progress" />)
-    })
-    expect(animations[0]?.stop).toHaveBeenCalledOnce()
-
-    motionState.reduced = true
-    void act(() => {
-      tree.update(<ProgressRing value={99.9} label="Progress" />)
-    })
-    expect(timing).toHaveBeenCalledTimes(2)
-    expect(prop<{ value: number }>(progressCircle(), 'strokeDashoffset').value).toBeCloseTo(circumference * 0.001)
-
-    void act(() => {
-      tree.update(<ProgressRing value={100} label="Progress" />)
-    })
-    expect(tree.root.findByProps({ testID: 'progress-ring-complete' })).toBeDefined()
-    expect(prop(byType(tree.root, 'Circle')[1]!, 'stroke')).toBe(tokens.fg3)
-  })
-
   it('keeps the FAB labelled, white on the primary fill, and actionable', () => {
     const onClick = vi.fn()
     const tree = render(
-      <Fab label="Create" onClick={onClick}>
-        <Plus size={24} strokeWidth={2} />
-      </Fab>,
+      <CreateButton label="Create" onPress={onClick} />,
     )
     const button = tree.root.findByProps({ testID: 'fab' })
     expect(prop(button, 'accessibilityLabel')).toBe('Create')
-    expect(prop(byType(tree.root, 'Plus')[0]!, 'color')).toBe(tokens.fgOnPrimary)
+    expect(prop(byType(tree.root, 'Plus')[0]!, 'color')).toBe(tokens.bg)
     prop<() => void>(button, 'onPress')()
     expect(onClick).toHaveBeenCalledOnce()
   })
 
-  describe('FAB press feedback', () => {
-    function pressedFab(element: ReactElement) {
-      const tree = render(element)
+  it('makes the create button smaller under the finger, and keeps it still under reduced motion', () => {
+    const pressed = () => {
+      const tree = render(<CreateButton label="Create" onPress={vi.fn()} />)
       const host = () => tree.root.findAll(node => node.type === 'Pressable' && node.props.testID === 'fab').at(-1)!
       void act(() => { prop<() => void>(host(), 'onPressIn')() })
-      const style = controlStyle(host())
-      return { tree, style }
+      return controlStyle(host())
     }
+    expect(pressed()).toMatchObject({ transform: [{ scale: 0.86 }], width: 56, height: 52 })
+    motionState.reduced = true
+    expect(pressed().transform).toEqual([{ scale: 1 }])
+  })
 
-    it('scales the FAB to 0.96 with the pressed fill and clips it to the circle', () => {
-      const { tree, style } = pressedFab(<Fab label="Create">+</Fab>)
-      expect(style.transform).toEqual([{ scale: 0.96 }])
-      expect(style.backgroundColor).toBe(tokens.primaryPressed)
-      expect(style.borderRadius).toBe(999)
-      expect(style.overflow).toBe('hidden')
-      expect(tree.root.findAll(node => node.props.testID === 'fab-press-fill')).toHaveLength(0)
-    })
-
-    it('presses the primary FAB to the pressed fill without a scale under reduced motion', () => {
-      motionState.reduced = true
-      const { style } = pressedFab(<Fab label="Create">+</Fab>)
-      expect(style.backgroundColor).toBe(tokens.primaryPressed)
-      expect(style.transform).toEqual([{ scale: 1 }])
-    })
+  it('leaves a small plus and the same press when Orbit stands on the create button', () => {
+    const onPress = vi.fn()
+    const tree = render(<CreateButton label="Create" onPress={onPress} />)
+    const button = () => tree.root.findByProps({ testID: 'fab' })
+    expect(prop(byType(tree.root, 'Plus')[0]!, 'size')).toBe(20)
+    void act(() => { publishScene({ onCreate: true }) })
+    try {
+      expect(prop(byType(tree.root, 'Plus')[0]!, 'size')).toBe(16)
+      prop<() => void>(button(), 'onPress')()
+      expect(onPress).toHaveBeenCalledOnce()
+    } finally {
+      void act(() => { publishScene({ onCreate: false }) })
+    }
   })
 
   it.each([16, 20, 24] as const)('draws the small static face at %ipx with the moon as the only accent', (size) => {
@@ -240,18 +142,4 @@ describe('redesign primitives on mobile', () => {
     expect(prop(tree.root.findByProps({ testID: 'icon-home' }), 'accessibilityLabel')).toBe('Home')
   })
 
-  it('renders the outlined lockup with fixed geometry and no text node', () => {
-    const tree = render(<Lockup />)
-    const lockup = tree.root.findByProps({ testID: 'orbit-lockup' })
-    expect(prop(lockup, 'viewBox')).toBe('-0.000400046 0.000000000 89.395902732 17.742772815')
-    expect(byType(tree.root, 'Path')).toHaveLength(5)
-    expect(byType(tree.root, 'Text')).toHaveLength(0)
-  })
-
-  it('paints the lockup moon with the accent and the rest of the mark with the foreground', () => {
-    const tree = render(<Lockup />)
-    const accent = byType(tree.root, 'Path').filter(path => prop(path, 'fill') === tokens.primary)
-    expect(accent.map(path => prop(path, 'd'))).toEqual([LOCKUP_MARK_PATHS.find(path => path.part === 'moon')?.d])
-    expect(prop(tree.root.findByProps({ testID: 'orbit-lockup' }), 'color')).toBe(tokens.fg1)
-  })
 })

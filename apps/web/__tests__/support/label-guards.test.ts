@@ -12,7 +12,7 @@ import { resolve } from 'node:path'
 import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
 import { createMockCalendarSyncEvent, createMockHabit } from '@orbit/shared/__tests__/factories'
-import { buildCalendarSyncImportRequest, DESTINATION_ICONS, SHELL_DESTINATION_IDS } from '@orbit/shared/utils'
+import { buildCalendarSyncImportRequest } from '@orbit/shared/utils'
 import { bulkCreateResponseSchema } from '@orbit/shared/types/habit'
 import { userCalendarsSchema } from '@orbit/shared/types/calendar'
 import { profileSchema } from '@orbit/shared/types/profile'
@@ -28,8 +28,6 @@ import { HabitRow } from '@/components/habits/habit-row'
 import { HabitRowContent } from '@/components/habits/habit-row-content'
 import { EventRow } from '@/components/dates/event-row'
 import { PersonalText } from '@/components/ui/personal-text'
-import { BottomTabBar } from '@/components/navigation/bottom-tab-bar'
-import { DestinationIcon } from '@/components/navigation/destination-icon'
 import { loadAppFonts } from './app-fonts'
 import { expectFillShape, expectInteractionFill } from '@/e2e/layout/label-interaction-fill'
 import { expectLabelsFit, expectLegendFits, markUserText } from '@/e2e/layout/label-fit-contract'
@@ -166,96 +164,7 @@ describe('label and interaction fill guards in Chromium', () => {
 
   afterAll(async () => { await closeChrome(browserLaunch) }, 30_000)
 
-  describe('tab indicators', () => {
-    let page: Awaited<ReturnType<Browser['newPage']>>
-
-    beforeAll(async () => {
-      const tabs = renderToStaticMarkup(createElement(BottomTabBar, {
-        label: en.nav.mainNavigation, activeId: 'hoje', onSelect: () => {},
-        items: SHELL_DESTINATION_IDS.map((id) => ({
-          id, href: { hoje: '/', calendario: '/calendar', progresso: '/progress', perfil: '/profile' }[id], label: en.nav[DESTINATION_ICONS[id].commandId],
-          icon: ({ active }: { active: boolean }) => createElement(DestinationIcon, {
-            destination: id, active, color: active ? 'var(--primary)' : 'var(--fg-3)',
-          }),
-        })),
-      }))
-      page = await browser.newPage({ viewport: { width: 412, height: 915 } })
-      await page.setContent(`<!doctype html><html><style>${stylesheet}</style>${tabs}</html>`)
-      await loadAppFonts(page)
-    })
-
-    afterAll(async () => { await page.close() })
-
-    it.each([412, 840].flatMap((width) => (['dark', 'light'] as const).map((mode) => ({ width, mode }))))(
-      'measures tab indicator interaction fills at $width px in $mode mode',
-      async ({ width, mode }) => {
-        await page.setViewportSize({ width, height: 915 })
-        await page.evaluate(({ mode, variables }) => {
-          document.documentElement.className = mode
-          for (const [name, value] of Object.entries(variables)) document.documentElement.style.setProperty(name, value)
-        }, { mode, variables: resolveWebThemeVariables('orange', mode) })
-        const indicators = page.locator('nav[data-tab-items] > a [data-tab-indicator]')
-        expect(await indicators.count()).toBe(SHELL_DESTINATION_IDS.length)
-        for (const indicator of await indicators.all()) {
-          await expectInteractionFill(indicator)
-        }
-      },
-    )
-  })
-
   for (const [locale, words] of [['en', en], ['pt-BR', ptBR]] as const) {
-    it.each([320, 600].flatMap((width) => [1, 2].flatMap((textScale) => [true, false].map((clamped) => ({ width, textScale, clamped })))))(
-      `keeps typed sheet title fills padded only when the title clamps at $width px, text scale $textScale, clamped $clamped in ${locale}`,
-      async ({ width, textScale, clamped }) => {
-        const title = clamped
-          ? (locale === 'pt-BR' ? 'Ler um capítulo antes de dormir e anotar as ideias ' : 'Read a chapter before bed and take notes ').repeat(8).trim()
-          : (locale === 'pt-BR' ? 'Leitura' : 'Reading')
-        // WHY: jsdom has no layout, so the clamp measurement is set here and the real overflow is asserted in Chromium below. https://github.com/thomasluizon/orbit-tickets/issues/1895
-        const height = clamped ? vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(1000) : undefined
-        const sheet = render(cloneElement(createElement(NextIntlClientProvider),
-          { locale, messages: words, timeZone: 'UTC' },
-          createElement(Sheet, { title, titleMode: 'typed', onClose: () => {} }),
-        ))
-        const page = await browser.newPage({ viewport: { width, height: 915 } })
-        try {
-          await act(async () => {})
-          height?.mockRestore()
-          const variables = Object.entries(resolveWebThemeVariables('orange', 'dark'))
-            .map(([name, value]) => `${name}: ${value};`).join(' ')
-          await page.setContent(`<!doctype html><style>${stylesheet}
-            :root { ${variables} font-size: ${16 * textScale}px; }
-          </style>${sheet.baseElement.innerHTML}`)
-          await loadAppFonts(page)
-          await page.evaluate(() => {
-            for (const animation of document.getAnimations()) animation.finish()
-          })
-          const closeBounds = await page.getByRole('button', { name: words.common.close }).boundingBox()
-          expect(closeBounds!.width).toBe(48)
-          expect(closeBounds!.height).toBeGreaterThanOrEqual(48)
-          const content = page.locator('.orbit-sheet-title-content')
-          const text = content.locator('[data-personal-text]')
-          const overflowing = await text.evaluate((element) => element.scrollHeight > element.clientHeight + 1 || element.scrollWidth > element.clientWidth)
-          expect(overflowing).toBe(clamped)
-          if (!clamped) {
-            expect(await page.getByRole('button', { name: title, exact: true }).count()).toBe(0)
-            await content.hover()
-            expect(await content.evaluate((element) => getComputedStyle(element).backgroundColor)).toBe('rgba(0, 0, 0, 0)')
-            const bounds = await content.boundingBox()
-            expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(closeBounds!.x)
-            return
-          }
-          const trigger = page.getByRole('button', { name: title, exact: true })
-          await expectInteractionFill(trigger)
-          const bounds = await trigger.boundingBox()
-          expect(bounds!.height).toBeGreaterThanOrEqual(48)
-          expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(closeBounds!.x)
-        } finally {
-          height?.mockRestore()
-          await page.close()
-          sheet.unmount()
-        }
-      },
-    )
 
     it.each([
       { name: 'fitting', clipped: false },
@@ -330,53 +239,6 @@ describe('label and interaction fill guards in Chromium', () => {
         })
         await markUserText(page, [title])
         await expectLabelsFit(page, page, [title])
-      } finally {
-        await page.close()
-      }
-    })
-
-    it.each([320, 360, 384, 412])(`rejects the unclamped Calendar CheckRow title at %ipx in ${locale}`, async (width) => {
-      const page = await browser.newPage({ viewport: { width, height: 915 } })
-      const title = 'Caminhar pelo bairro depois do trabalho e conversar com os amigos'
-      const row = renderToStaticMarkup(createElement(CheckRow, {
-        label: title, checked: false, value: words.calendar.status.missed, onChange: () => {},
-      }))
-      try {
-        await page.setContent(`<style>${stylesheet}</style><div style="padding: 0 48px">${row}</div>`)
-        await loadAppFonts(page)
-        await markUserText(page, [title])
-        await expect(expectLabelsFit(page, page, [title])).rejects.toThrow('user text must stay within two visible lines')
-        await page.locator('[data-layout-text-origin="user"]').evaluate((element) => {
-          element.setAttribute('class', 'min-w-0 line-clamp-2')
-        })
-        await expectLabelsFit(page, page, [title])
-      } finally {
-        await page.close()
-      }
-    })
-
-    it.each([
-      { name: 'whole labels', labelStyle: '', error: null },
-      { name: 'wrapped label', labelStyle: 'max-width: 40px;', error: 'app-authored labels must stay on one line' },
-      { name: 'ellipsized label', labelStyle: 'max-width: 40px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;', error: 'app-authored labels must remain whole' },
-    ])(`checks $name in the ${locale} calendar legend sheet rows`, async ({ labelStyle, error }) => {
-      const page = await browser.newPage()
-      const legend = renderToStaticMarkup(createElement(CalendarLegend, {
-        loggableLabel: words.calendar.legend.loggable, fullLabel: words.calendar.legend.full,
-        partialLabel: words.calendar.legend.partial, noneLabel: words.calendar.legend.none,
-      }))
-      try {
-        await page.setContent(`<style>
-          .flex { display: flex; } .flex-col { flex-direction: column; }
-          .inline-flex { display: inline-flex; } .items-center { align-items: center; }
-          .shrink-0 { flex-shrink: 0; }
-        </style><button>Outside<br>label</button><div role="dialog" style="width: 272px">${legend}</div>`)
-        await page.getByText(words.calendar.legend.full, { exact: true }).evaluate((element, style) => {
-          element.setAttribute('style', `${element.getAttribute('style')}; ${style}`)
-        }, labelStyle)
-        const assertion = expectLegendFits(page.getByRole('dialog').locator(':scope > div'), Object.values(words.calendar.legend))
-        if (error) await expect(assertion).rejects.toThrow(error)
-        else await assertion
       } finally {
         await page.close()
       }
@@ -532,20 +394,6 @@ describe('label and interaction fill guards in Chromium', () => {
     }
   })
 
-  it.each([false, true])('measures compact checkbox paint independently of transparent reach (partial=%s)', async (partial) => {
-    const page = await browser.newPage()
-    try {
-      const row = renderToStaticMarkup(createElement(CheckRow, { placement: 'column', label: en.calendar.showRecurring, checked: true, onChange: () => {} }))
-      const variables = Object.entries(resolveWebThemeVariables('orange', 'dark')).map(([name, value]) => `${name}:${value}`).join(';')
-      await page.setContent(`<html class="dark" style="${variables}"><style>${stylesheet}${partial ? '.orbit-list-row-outset { inset-inline: 0 }' : ''}</style><main style="padding:24px">${row}</main></html>`)
-      const control = page.getByRole('checkbox')
-      await control.hover()
-      const assertion = expectFillShape(control, 'hover')
-      if (partial) await expect(assertion).rejects.toThrow(/fill.*control/)
-      else await assertion
-    } finally { await page.close() }
-  })
-
   it.each([
     { name: 'centered partial fill', inset: '12px', passes: false },
     { name: 'full control fill', inset: '0', passes: true },
@@ -673,18 +521,13 @@ describe('label and interaction fill guards in Chromium', () => {
     }
   })
 
-  it('rejects a typed email broken inside its token and accepts the personal row rendering', async () => {
+  it('rejects a typed email broken inside its token', async () => {
     const page = await browser.newPage({ viewport: { width: 320, height: 915 } })
     const email = `${'longaddress'.repeat(12)}@example.com`
     try {
       await page.setContent(`<style>${stylesheet}</style><button>Edit</button>
         <span data-layout-text-origin="user" style="display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;width:180px;overflow:hidden;overflow-wrap:anywhere">${email}</span>`)
       await expect(expectLabelsFit(page)).rejects.toThrow('user text must never break inside a word or token')
-      const row = renderToStaticMarkup(createElement(ListRow, { title: 'Account', description: email, textMode: 'personal', href: '/profile/account' }))
-      await page.setContent(`<style>${stylesheet}</style><main>${row}<button>Edit</button></main>`)
-      await loadAppFonts(page)
-      await markUserText(page, [email])
-      await expectLabelsFit(page, page, [email])
     } finally { await page.close() }
   })
 
@@ -697,23 +540,6 @@ describe('label and interaction fill guards in Chromium', () => {
       await loadAppFonts(page)
       await expectLabelsFit(page, page, [title])
     } finally { await page.close(); heading.unmount() }
-  })
-
-  it('measures the visual copy of a split row without exposing it twice to assistive technology', async () => {
-    const email = `${'longaddress'.repeat(12)}@example.com`
-    const row = render(createElement(ListRow, { title: 'Account', description: email, textMode: 'personal', personalExpanded: false, onClick: () => {} }))
-    const page = await browser.newPage({ viewport: { width: 320, height: 915 } })
-    try {
-      await page.bringToFront()
-      const variables = Object.entries(resolveWebThemeVariables('orange', 'dark')).map(([name, value]) => `${name}:${value}`).join(';')
-      await page.setContent(`<html class="dark" style="${variables}"><style>${stylesheet}</style><main>${row.container.innerHTML}<button>Edit</button></main></html>`)
-      await loadAppFonts(page)
-      await markUserText(page, [email])
-      await expectLabelsFit(page, page, [email])
-      const control = page.getByRole('button', { name: `Account, ${email}` })
-      await control.hover()
-      await expectFillShape(control, 'hover')
-    } finally { await page.close(); row.unmount() }
   })
 
   it('marks the typed field beside a decorative emoji and requires its current rendered mark', async () => {

@@ -4,11 +4,10 @@ import { renderedText } from './react-test-renderer'
 type MenuHost = { type: unknown; props: Record<string, unknown>; children?: unknown[] }
 type MenuTree = { root: { findAll: (predicate: (node: MenuHost) => boolean) => MenuHost[] } }
 
-export async function chooseApiKeyCreation(tree: MenuTree, label: string, createLabel = 'profile.apiKeys.create') {
-  const trigger = tree.root.findAll((node) => node.type === 'Pressable' && node.props.accessibilityLabel === createLabel)[0]!
-  await act(() => { (trigger.props.onPress as () => void)() })
-  const choice = tree.root.findAll((node) => node.type === 'Pressable' && node.props.accessibilityRole === 'menuitem' && renderedText(node) === label)[0]!
-  await act(() => { (choice.props.onPress as () => void)() })
+/** The two ways to make a key are buttons at the foot of the key page: press the one that is named. */
+export async function chooseApiKeyCreation(tree: MenuTree, label: string) {
+  const way = tree.root.findAll((node) => typeof node.type === 'string' && ['button', 'radio', 'checkbox'].includes(node.props.accessibilityRole as string) && typeof node.props.onPress === 'function' && (node.props.accessibilityLabel === label || renderedText(node) === label))[0]!
+  await act(() => { (way.props.onPress as () => void)() })
 }
 
 type FieldTree = { root: { findAll: (predicate: (node: MenuHost) => boolean) => MenuHost[] } }

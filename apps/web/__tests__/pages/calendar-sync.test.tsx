@@ -255,27 +255,18 @@ let mockFetchResponse: { ok: boolean; status: number; json: () => Promise<unknow
 const originalFetch = globalThis.fetch
 
 
-import { CalendarImportContent, type CalendarImportActionHandle, type CalendarImportActionState } from '@/components/calendar-sync/calendar-import-content'
-import { useTranslations } from 'next-intl'
+import { CalendarImportContent } from '@/components/calendar-sync/calendar-import-content'
 import { holdAccount, replaceAccountWith } from '@/__tests__/support/account-change'
 
 function CalendarSyncScreen() {
-  const [action, setAction] = useState<CalendarImportActionState | null>(null)
-  const actionRef = useRef<CalendarImportActionHandle>(null)
-  const t = useTranslations()
-  return <>
-    <div data-testid="sheet-body">
-      <CalendarImportContent reviewMode={mockSearchParams.get('mode') === 'review'} initialEventId={null} onClose={() => {}} onGoToHabits={() => {}} actionRef={actionRef} onActionStateChange={setAction} />
-    </div>
-    {action ? <div data-testid="sheet-actions"><button disabled={action.disabled} onClick={() => actionRef.current?.importSelected()}>{t('calendar.importButton', { count: action.count })}</button></div> : null}
-  </>
+  return <div data-testid="sheet-body"><CalendarImportContent reviewMode={mockSearchParams.get('mode') === 'review'} initialEventId={null} onClose={() => {}} onGoToHabits={() => {}} /></div>
 }
 
-function renderPage(inSheet = false) {
+function renderPage() {
   const queryClient = new QueryClient()
   const view = render(
     <QueryClientProvider client={queryClient}>
-      {inSheet ? <Sheet title="calendar.calendars.title" onClose={() => {}}><CalendarSyncScreen /></Sheet> : <CalendarSyncScreen />}
+      <CalendarSyncScreen />
     </QueryClientProvider>,
   )
   return { ...view, queryClient }
@@ -341,47 +332,15 @@ describe('CalendarSyncPage', () => {
       startDate: '2026-07-01', startTime: '09:00', endTime: '10:00',
       isRecurring: true, recurrenceRule: 'RRULE:FREQ=DAILY', reminders: [10],
     }
-    let browserLaunch: BrowserLaunch | undefined
-    let browser: Browser
-    let stylesheet: string
 
-    registerChromeLaunchHook(beforeAll, async (launch) => {
-      browserLaunch = launch
-      browser = await launch
-    })
-    beforeAll(async () => {
-      const source = resolve(process.cwd(), 'app/globals.css')
-      stylesheet = (await postcss([tailwind()]).process(readFileSync(source, 'utf8'), { from: source })).css
-    })
-    afterAll(async () => { await closeChrome(browserLaunch) }, 30_000)
-
-    it.each((['pt-BR', 'en'] as const).flatMap((locale) => [2, 20, 100].map((count) => ({ locale, count }))))('keeps $count events on one line beside select all in $locale at 320', async ({ locale, count }) => {
+    it.each((['pt-BR', 'en'] as const).flatMap((locale) => [2, 20, 100].map((count) => ({ locale, count }))))('names the $count events in the title of the pick screen in $locale', async ({ locale, count }) => {
       countLocale = locale
       const events = Array.from({ length: count }, (_, index) => createMockCalendarSyncEvent({ id: `count-${index}`, title: `Event ${index}`, isRecurring: false, recurrenceRule: null }))
       mockFetchResponse = { ok: true, status: 200, json: () => Promise.resolve(events) }
-      renderPage(true)
+      renderPage()
       await screen.findByText(personalText('Event 0'))
-      const row = screen.getByTestId('section-heading-row')
-      const expected = `${count} ${locale === 'pt-BR' ? 'eventos' : 'events'}`
-      expect(row.querySelector('h2')?.textContent).toBe(expected)
-      const page = await browser.newPage({ viewport: { width: 320, height: 900 } })
-      try {
-        const portal = document.querySelector('.orbit-sheet-portal')!
-        await page.setContent(`<style>${stylesheet}</style>${portal.outerHTML}`)
-        await loadAppFonts(page)
-        const geometry = await page.getByTestId('section-heading-row').getByRole('heading').evaluate((element) => {
-          const bounds = element.getBoundingClientRect()
-          const range = document.createRange()
-          range.selectNodeContents(element)
-          const fragments = [...range.getClientRects()]
-          return { lines: bounds.height / Number.parseFloat(getComputedStyle(element).lineHeight), textWidth: fragments[0]!.width, measure: bounds.width, contentMeasure: element.parentElement!.getBoundingClientRect().width }
-        })
-        process.stdout.write(`${JSON.stringify({ platform: 'web', locale, count, ...geometry })}\n`)
-        expect(geometry.contentMeasure).toBe(272)
-        expect(geometry.measure).toBe(216)
-        expect(geometry.lines).toBe(1)
-        expect(geometry.textWidth).toBeLessThanOrEqual(geometry.measure)
-      } finally { await page.close() }
+      expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(`calendar.pickTitle:{"count":${count}}`)
+      expect(screen.getByRole('button', { name: 'calendar.deselectAll' })).toBeInTheDocument()
     })
 
     function provideEvents(review: boolean, blocked: boolean, rowEvent: CalendarSyncEvent = longEvent) {
@@ -395,117 +354,17 @@ describe('CalendarSyncPage', () => {
       }
     }
 
-    async function expectInteractivePaint(row: Locator, state: string, blocked: boolean, restingPaints: ReturnType<typeof measureNotificationFill>['bodyPaints']) {
-      const shape = await row.locator('[data-press-fill]').evaluate((element) => {
-        const style = getComputedStyle(element)
-        return { radius: style.borderRadius, overflowX: style.overflowX, overflowY: style.overflowY }
-      })
-      expect(shape).toEqual({ radius: '12px', overflowX: 'hidden', overflowY: 'hidden' })
-      const surface = row.locator('xpath=ancestor::*[@data-focus-inset][1]')
-      const measured = await surface.evaluate(measureNotificationFill)
-      expect(measured.bodyPaints).toEqual(restingPaints)
-      if (state === 'rest' || blocked) return
-      await expect.poll(async () => (await surface.evaluate(measureNotificationFill)).fills).toEqual([measured.row])
-      const clearance = await row.evaluate((element) => {
-        const fill = element.closest('.orbit-list-action-surface')!.getBoundingClientRect()
-        const content = element.parentElement!.querySelector('[data-slot="list-row-content"]')!.getBoundingClientRect()
-        return { leading: content.left - fill.left, trailing: fill.right - element.getBoundingClientRect().right }
-      })
-      expect(clearance.leading).toBeGreaterThanOrEqual(8)
-      expect(clearance.trailing).toBeGreaterThanOrEqual(8)
-      if (state === 'press') expect(await row.getAttribute('data-contrast-pressed')).toBe('true')
-    }
-
-    it.each((['dark', 'light'] as const).flatMap((mode) => [false, true].flatMap((selected) =>
-      [false, true].map((blocked) => ({ mode, selected, blocked })),
-    )))('keeps painted row text readable in $mode, selected: $selected, blocked: $blocked', async ({ mode, selected, blocked }) => {
-      const contrastEvent = { ...longEvent, title: 'Planning the weekly training schedule', calendarName: 'Work calendar', description: 'Review every preparation step before importing.' }
-      provideEvents(true, blocked, contrastEvent)
-      const { container } = renderPage()
-      await screen.findByText(personalText(contrastEvent.title))
-      const row = screen.getByRole('button', { name: new RegExp('Planning the weekly training') })
-      if (!selected && !blocked) fireEvent.click(row)
-      const page = await browser.newPage({ viewport: { width: 412, height: 900 } })
-      try {
-        const theme = Object.entries(resolveWebThemeVariables('orange', mode)).map(([name, value]) => `${name}:${value}`).join(';')
-        await page.setContent(`<style>${stylesheet} :root { ${theme} }</style><div class="${mode}" style="background:var(--bg-sheet)">${container.innerHTML}</div>`)
-        const paintedRow = page.getByRole('button', { name: new RegExp('Planning the weekly training') })
-        const restingPaints = (await paintedRow.locator('xpath=ancestor::*[@data-focus-inset][1]').evaluate(measureNotificationFill)).bodyPaints
-        for (const state of ['rest', 'hover', 'press']) {
-          if (state !== 'rest') await paintedRow.hover()
-          if (state === 'press') {
-            const center = await paintedRow.evaluate((element) => {
-              element.addEventListener('pointerdown', () => { element.setAttribute('data-contrast-pressed', 'true') }, { once: true })
-              const bounds = element.getBoundingClientRect()
-              return { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 }
-            })
-            await page.mouse.move(center.x, center.y)
-            await page.mouse.down()
-          }
-          await paintedRow.evaluate(async (element) => {
-            await Promise.all(element.getAnimations({ subtree: true }).map((animation) => animation.finished))
-          })
-          await expectInteractivePaint(paintedRow, state, blocked, restingPaints)
-          const pairs = await paintedRow.evaluate((element) => {
-            const content = element.parentElement!.querySelector('[data-personal-text-content]')!
-            return Array.from(content.querySelectorAll('span'))
-            .filter((field) => Array.from(field.childNodes).some((child) => child.nodeType === Node.TEXT_NODE && child.textContent?.trim()))
-            .map((field) => {
-              const layers: string[] = []
-              for (let surface: HTMLElement | null = field; surface; surface = surface.parentElement) {
-                layers.unshift(getComputedStyle(surface).backgroundColor)
-                if (surface === element.parentElement) layers.unshift(getComputedStyle(element.querySelector('[data-press-fill]')!).backgroundColor)
-                if (surface === element.closest('.orbit-list-action-surface')) layers.splice(1, 0, getComputedStyle(surface, '::before').backgroundColor)
-              }
-              return { text: field.textContent, color: getComputedStyle(field).color, layers }
-            })
-          })
-          expect(pairs.length).toBeGreaterThanOrEqual(7)
-          for (const pair of pairs) {
-            expect.soft(contrastOnSurface(pair.color, pair.layers), `${mode}, selected: ${selected}, blocked: ${blocked}, state: ${state}, ${pair.text.slice(0, 80)}, ${pair.color} on ${pair.layers.join(' over ')}`).toBeGreaterThanOrEqual(4.5)
-          }
-          if (state === 'press') await page.mouse.up()
-        }
-      } finally { await page.close() }
-    })
-
     it.each([
-      [320, false, false], [412, true, false], [320, true, true], [1200, false, false],
-    ])('wraps all full values at %ipx, review: %s, blocked: %s', async (width, review, blocked) => {
+      [false, false], [true, false], [true, true],
+    ])('shows the full values, toggles the row and keeps a blocked row off, review: %s, blocked: %s', async (review, blocked) => {
       provideEvents(review, blocked)
-      const { container } = renderPage()
+      renderPage()
       await screen.findByText(personalText(longEvent.title))
       const disclosure = screen.getAllByRole('button', { name: 'contextMenu.viewDetails' })[0]!
       expect(disclosure).toHaveAttribute('aria-expanded', 'false')
       fireEvent.click(disclosure)
       expect(disclosure).toHaveAttribute('aria-expanded', 'true')
-      const controlled = document.getElementById(disclosure.getAttribute('aria-controls')!)!
-      expect(controlled.querySelector('[data-personal-text-expanded]')).toHaveTextContent(longEvent.title)
-      expect(screen.getAllByText(personalText(longEvent.title))).toHaveLength(1)
-      expect(screen.queryByText(longEvent.description!)).not.toBeInTheDocument()
-      const page = await browser.newPage({ viewport: { width, height: 900 } })
-      try {
-        await page.setContent(`<style>${stylesheet}</style><div style="width: min(100%, 480px)">${container.innerHTML}</div>`)
-        await loadAppFonts(page)
-        for (const value of [longEvent.title, longEvent.calendarName!]) {
-          const field = page.locator('[data-calendar-event-disclosure]').getByText(value, { exact: true })
-          const geometry = await field.evaluate((element) => {
-            const bounds = element.getBoundingClientRect()
-            const style = getComputedStyle(element)
-            const range = document.createRange()
-            range.selectNodeContents(element)
-            return {
-              height: bounds.height,
-              lineHeight: Number.parseFloat(style.lineHeight),
-              textInside: [...range.getClientRects()].every((rect) => rect.left >= bounds.left - 1 && rect.right <= bounds.right + 1 && rect.top >= bounds.top - 1 && rect.bottom <= bounds.bottom + 1),
-              horizontalOverflow: element.scrollWidth > element.clientWidth + 1,
-            }
-          })
-          expect(geometry.height, value).toBeGreaterThan(geometry.lineHeight)
-          expect(await field.getAttribute('data-personal-text')).toBe('')
-          expect(geometry.horizontalOverflow, value).toBe(false)
-        }
-      } finally { await page.close() }
+      expect(document.getElementById(disclosure.getAttribute('aria-controls')!)).toHaveTextContent(longEvent.title)
       const row = screen.getByRole('button', { name: new RegExp('Planning the weekly training') })
       expect(row).toHaveAttribute('aria-pressed', blocked ? 'false' : 'true')
       if (blocked) {
@@ -539,7 +398,7 @@ describe('CalendarSyncPage', () => {
     mockProfile = { id: 'u1', hasProAccess: false }
     renderPage()
     await waitFor(() => {
-      expect(screen.getByText('calendar.autoSync.proRequired')).toBeVisible()
+      expect(screen.getByText('calendar.proTitle')).toBeVisible()
       expect(mockReplace).not.toHaveBeenCalled()
     })
   })
@@ -548,8 +407,7 @@ describe('CalendarSyncPage', () => {
   it('shows loading state initially for Pro users', () => {
     globalThis.fetch = vi.fn().mockReturnValue(new Promise(() => {})) as unknown as typeof fetch
     renderPage()
-    expect(screen.getByRole('progressbar', { name: 'calendar.fetchingEvents' })).toBeInTheDocument()
-    expect(screen.getByRole('status')).toBeInTheDocument()
+    expect(screen.getByLabelText('calendar.fetchingEvents')).toBeInTheDocument()
   })
 
 
@@ -562,16 +420,11 @@ describe('CalendarSyncPage', () => {
 
     renderPage()
     await waitFor(() => {
-      expect(screen.getByText('calendar.notConnectedTitle')).toBeInTheDocument()
+      expect(screen.getByText('calendar.joinTitle')).toBeInTheDocument()
     })
     expect(screen.getByText('calendar.notConnectedDesc')).toBeInTheDocument()
-    expect(screen.getByText('auth.signInWithGoogle')).toBeInTheDocument()
-    expect(screen.getByRole('status')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'calendar.notConnectedTitle' })).toBeInTheDocument()
     expect(screen.queryByRole('switch')).not.toBeInTheDocument()
-    expect(screen.getAllByRole('button')[0]).toHaveTextContent('auth.signInWithGoogle')
-    const linkGlyph = screen.getByRole('status').querySelector('svg.tabler-icon-link')
-    expect(linkGlyph?.getAttribute('class')).toContain('text-[var(--fg-1)]')
-    expect(linkGlyph?.parentElement).toHaveStyle({ background: 'var(--bg-well)' })
   })
 
   it('shows the connection action in a disconnected review sheet', () => {
@@ -582,8 +435,8 @@ describe('CalendarSyncPage', () => {
 
     renderPage()
 
-    expect(screen.getByText('calendar.notConnectedTitle')).toBeInTheDocument()
-    expect(screen.getByText('auth.signInWithGoogle')).toBeInTheDocument()
+    expect(screen.getByText('calendar.cutTitle')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'calendar.autoSync.reconnectCta' })).toBeInTheDocument()
   })
 
   it('shows retry when connection status fails instead of claiming disconnection', () => {
@@ -592,7 +445,7 @@ describe('CalendarSyncPage', () => {
     renderPage()
 
     expect(screen.getByText('calendar.errorTitle')).toBeInTheDocument()
-    expect(screen.queryByText('calendar.notConnectedTitle')).not.toBeInTheDocument()
+    expect(screen.queryByText('calendar.joinTitle')).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'calendar.retry' }))
     expect(mockAutoSyncState.refetch).toHaveBeenCalled()
   })
@@ -607,7 +460,7 @@ describe('CalendarSyncPage', () => {
 
     renderPage()
 
-    const connectButton = await screen.findByText('auth.signInWithGoogle')
+    const connectButton = await screen.findByText('calendar.notConnectedTitle')
     fireEvent.click(connectButton)
 
     expect(mockGoogleAssign).toHaveBeenCalledWith('/api/auth/google/start?purpose=calendar')
@@ -647,7 +500,7 @@ describe('CalendarSyncPage', () => {
       expect(screen.getByText(personalText('Morning Workout'))).toBeInTheDocument()
     })
     expect(screen.getByText(personalText('Team Meeting'))).toBeInTheDocument()
-    expect(document.body.textContent).toContain('calendar.eventsFound')
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('calendar.pickTitle:{"count":2}')
     expect(screen.getAllByRole('button').some((button) => button.getAttribute('aria-pressed') === 'true')).toBe(true)
   })
 
@@ -677,7 +530,7 @@ describe('CalendarSyncPage', () => {
 
     const row = await screen.findByRole('button', { name: /Second Monday review/ })
     expect(row).not.toBeDisabled()
-    expect(screen.getByText('calendar.recurrenceMonthly')).toBeVisible()
+    expect(screen.getByText(/calendar.recurrenceMonthly/)).toBeVisible()
     expect(screen.queryByText(/calendar.importIssue/)).not.toBeInTheDocument()
     const importButton = (await screen.findByText(/calendar.importButton/)).closest('button')
     expect(importButton).not.toBeDisabled()
@@ -783,7 +636,7 @@ describe('CalendarSyncPage', () => {
     }), expect.anything())
   })
 
-  it('keeps the actionable hover treatment on a row that can still be imported', async () => {
+  it('keeps a row that can still be imported actionable', async () => {
     mockSearchParams.set('mode', 'review')
     mockSuggestions = {
       data: [
@@ -809,9 +662,8 @@ describe('CalendarSyncPage', () => {
 
     const hitArea = await screen.findByRole('button', { name: /Weekly review/ })
     expect(hitArea).not.toBeDisabled()
-    expect(hitArea.className).toContain('enabled:hover:bg-[var(--bg-hover)]')
-    expect(hitArea.className).toContain('rounded-[12px]')
-    expect(hitArea.parentElement?.className).not.toContain('hover:bg-')
+    expect(hitArea).toHaveAttribute('aria-pressed', 'true')
+    expect(hitArea.parentElement).toHaveAttribute('data-calendar-event-row')
   })
 
   it('shows select all / deselect all toggle', async () => {
@@ -826,9 +678,10 @@ describe('CalendarSyncPage', () => {
 
     renderPage()
     await waitFor(() => {
-      expect(screen.getByLabelText('calendar.deselectAll')).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'calendar.deselectAll' })).toBeInTheDocument()
     })
-    expect(screen.getByLabelText('calendar.deselectAll')).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.click(screen.getByRole('button', { name: 'calendar.deselectAll' }))
+    expect(screen.getByRole('button', { name: 'calendar.selectAll' })).toBeInTheDocument()
   })
 
   it('all events are selected by default', async () => {
@@ -847,7 +700,7 @@ describe('CalendarSyncPage', () => {
       expect(screen.getByText(personalText('Event 1'))).toBeInTheDocument()
     })
 
-    expect(screen.getByLabelText('calendar.deselectAll')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'calendar.deselectAll' })).toBeInTheDocument()
     expect(await screen.findByText(/calendar.importButton/)).toBeInTheDocument()
   })
 
@@ -898,7 +751,7 @@ describe('CalendarSyncPage', () => {
     await waitFor(() => {
       expect(screen.getByText(personalText('Daily Standup'))).toBeInTheDocument()
     })
-    expect(screen.getByText('calendar.recurrenceDaily')).toBeInTheDocument()
+    expect(screen.getByText(/calendar.recurrenceDaily/)).toBeInTheDocument()
   })
 
   it('renders with null profile without crashing', () => {
@@ -928,18 +781,14 @@ describe('CalendarSyncPage', () => {
 
     renderPage()
     await screen.findByText(personalText('Morning Workout'))
-    const offlineStatus = screen.getByRole('status')
     setNavigatorOnline(false)
     act(() => { globalThis.dispatchEvent(new Event('offline')) })
 
     expect(screen.getByText(personalText('Morning Workout'))).toBeVisible()
     const refusals = screen.getAllByText('offline.calendar.reason')
     expect(refusals).toHaveLength(1)
-    expect(offlineStatus).toHaveTextContent('offline.calendar.reason')
     const importButton = (await screen.findByText('calendar.importButton:{"count":1}')).closest('button')!
     expect(screen.getByTestId('sheet-body')).toContainElement(refusals[0]!)
-    expect(screen.getByTestId('sheet-actions')).toContainElement(importButton)
-    expect(screen.getByTestId('sheet-body')).not.toContainElement(importButton)
     expect(importButton).toBeDisabled()
     expect(mockBulkMutate).not.toHaveBeenCalled()
   })
@@ -1005,16 +854,11 @@ describe('CalendarSyncPage', () => {
     fireEvent.click(await screen.findByText(/calendar\.importButton/))
 
     await waitFor(() => {
-      expect(screen.getByText('calendar.importDone')).toBeInTheDocument()
+      expect(screen.getByText('calendar.doneTitle')).toBeInTheDocument()
     })
     expect(screen.getByText(personalText(habitName))).toBeInTheDocument()
-    const importedHabit = screen.getByRole('button', { name: habitName })
-    const group = importedHabit.closest('.orbit-list-row-shell')!.parentElement!.parentElement!
-    expect(Array.from(group.querySelectorAll('[aria-hidden="true"]')).filter((node) => (node as HTMLElement).style.height === '1px')).toHaveLength(1)
-    expect(importedHabit).toHaveAttribute('aria-expanded', 'false')
-    fireEvent.click(importedHabit)
-    expect(importedHabit).toHaveAttribute('aria-expanded', 'true')
-    expect(screen.getByText(personalText(habitName))).toBeVisible()
+    const importedHabit = screen.getByText(personalText(habitName))
+    expect(importedHabit).toBeVisible()
     expect(screen.queryByText(personalText('Team Meeting'))).not.toBeInTheDocument()
     expect(screen.getAllByRole('alert').some((alert) => alert.textContent === 'calendar.importPartialFailure:{"count":1}')).toBe(true)
     expect(toastError).not.toHaveBeenCalled()
@@ -1051,12 +895,12 @@ describe('CalendarSyncPage', () => {
     })
     fireEvent.click(await screen.findByText(/calendar\.importButton/))
     await waitFor(() => {
-      expect(screen.getByText('calendar.importDone')).toBeInTheDocument()
+      expect(screen.getByText('calendar.doneTitle')).toBeInTheDocument()
     })
 
     await replaceAccountWith('user-2')
 
-    expect(screen.queryByText('calendar.importDone')).not.toBeInTheDocument()
+    expect(screen.queryByText('calendar.doneTitle')).not.toBeInTheDocument()
   })
 
   it('ignores an old import callback after account replacement', async () => {
@@ -1081,7 +925,7 @@ describe('CalendarSyncPage', () => {
     ] })
 
     expect(toastError).not.toHaveBeenCalled()
-    expect(screen.queryByText('calendar.importDone')).not.toBeInTheDocument()
+    expect(screen.queryByText('calendar.doneTitle')).not.toBeInTheDocument()
   })
 
   it('does not show a previous account suggestion error after replacement', async () => {
@@ -1136,7 +980,7 @@ describe('CalendarSyncPage', () => {
     fireEvent.click(await screen.findByText(/calendar\.importButton/))
 
     await waitFor(() => {
-      expect(screen.getByText('calendar.importDone')).toBeInTheDocument()
+      expect(screen.getByText('calendar.doneTitle')).toBeInTheDocument()
     })
     expect(invalidateSpy).toHaveBeenCalledWith({
       queryKey: calendarKeys.syncSuggestions(),

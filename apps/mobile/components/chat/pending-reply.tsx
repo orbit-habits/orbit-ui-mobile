@@ -1,5 +1,6 @@
+import { useTranslation } from 'react-i18next'
 import { useEffect, useImperativeHandle, useRef, type Ref } from 'react'
-import { StyleSheet, View } from 'react-native'
+import { StyleSheet, View, Text } from 'react-native'
 import Animated, { cancelAnimation, Easing, useAnimatedStyle, useSharedValue, withRepeat, withSequence, withTiming } from 'react-native-reanimated'
 import { motionDurations, motionEasings, skeletonPulseIterations } from '@orbit/shared/theme'
 import { usePrefersReducedMotion } from '@/lib/motion'
@@ -58,7 +59,8 @@ export function PendingReply({ ref }: Readonly<{ ref: Ref<PendingReplyHandle> }>
       stopPulse()
     }
   }, [opacity, reducedMotion])
-  const dots = [0, 1, 2].map(dot => <View key={dot} style={[styles.dot, { backgroundColor: tokens.fg2 }]} />)
+  const { t } = useTranslation()
+  const dots = <Text style={{ color: tokens.fg1, fontSize: 15, lineHeight: 22 }}>{t('chat.trace.unknown')}</Text>
   return <View testID="astra-pending" accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" pointerEvents="none" style={styles.row}>
     {reducedMotion ? <View style={styles.dots}>{dots}</View> : <Animated.View style={[styles.dots, pulseStyle]}>{dots}</Animated.View>}
   </View>

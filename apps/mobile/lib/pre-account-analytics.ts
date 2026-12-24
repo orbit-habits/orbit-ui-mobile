@@ -1,3 +1,4 @@
+import AsyncStorage from '@react-native-async-storage/async-storage'
 import { Platform } from 'react-native'
 import { PostHog } from 'posthog-react-native'
 import {
@@ -8,6 +9,14 @@ import {
 } from '@orbit/shared/utils'
 import { getAppVersion } from '@/lib/app-version'
 import { getAnalyticsOptOut, setPreAccountRelay } from '@/lib/posthog'
+
+const OPENED_BEFORE_KEY = 'opened-before'
+
+async function isFirstOpening(): Promise<boolean> {
+  const first = (await AsyncStorage.getItem(OPENED_BEFORE_KEY)) === null
+  if (first) await AsyncStorage.setItem(OPENED_BEFORE_KEY, 'true')
+  return first
+}
 
 function connectMobileTransport(): Promise<PreAccountTransport | null> {
   const key = process.env.EXPO_PUBLIC_POSTHOG_KEY
@@ -38,9 +47,10 @@ function connectMobileTransport(): Promise<PreAccountTransport | null> {
   })
 }
 
-/** The count before the account. Its client keeps all state in memory and makes no person profile, so it stores no identifier on the device. Each opening of the app makes a new random name. */
+/** The count before the account. Its client keeps all state in memory and makes no person profile, so it stores no identifier on the device. Each opening of the app makes a new random name. The device keeps only a yes or no mark, so the first opening after an install counts once. */
 export const preAccountSession: PreAccountSession = createPreAccountSession({
   isOptedOut: getAnalyticsOptOut,
+  isFirstOpening,
   connect: connectMobileTransport,
 })
 

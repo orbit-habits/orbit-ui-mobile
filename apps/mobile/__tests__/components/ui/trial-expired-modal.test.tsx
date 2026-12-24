@@ -1,12 +1,12 @@
-import { expectSmallSheetActions, sheetSlotButtons } from '@/__tests__/support/sheet-slots'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, create as createRenderer } from 'react-test-renderer'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { buildAccountScopedStorageKey } from '@orbit/shared/utils'
 import { TrialExpiredModal } from '@/components/ui/trial-expired-modal'
 import { useAuthStore } from '@/stores/auth-store'
 import { useUIStore } from '@/stores/ui-store'
-import { sheetTestControls } from '@/__tests__/support/sheet-double'
+import { PromptMoment } from '@/components/pro/prompt-moment'
 
 
 const LEGACY_TRIAL_KEY = 'orbit_trial_expired_seen'
@@ -14,7 +14,8 @@ const ACCOUNT_A_TRIAL_KEY = buildAccountScopedStorageKey(LEGACY_TRIAL_KEY, 'user
 const ACCOUNT_B_TRIAL_KEY = buildAccountScopedStorageKey(LEGACY_TRIAL_KEY, 'user-2')
 const renderedTrees: { unmount: () => void }[] = []
 function create(element: React.ReactElement) {
-  const tree = createRenderer(element)
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const tree = createRenderer(<QueryClientProvider client={client}>{element}</QueryClientProvider>)
   renderedTrees.push(tree)
   return tree
 }
@@ -57,10 +58,12 @@ function parentView(node: import('react-test-renderer').ReactTestInstance) {
   return parent
 }
 
+const paused = (feature: string) => `trial.expired.${feature} · trial.expired.paused`
+
 const push = vi.hoisted(() => vi.fn())
 const profileState = vi.hoisted(() => ({ trialExpired: true }))
 
-vi.mock('expo-router', () => ({
+vi.mock('expo-router', async (original) => ({ ...await original<typeof import('expo-router')>(),
   usePathname: () => '/',
   useRouter: () => ({ push }),
 }))
@@ -69,15 +72,14 @@ vi.mock('@/hooks/use-profile', () => ({
   useTrialExpired: () => profileState.trialExpired,
 }))
 
-vi.mock('@/components/ui/sheet', async () =>
-  await import('@/__tests__/support/sheet-double'),
-)
-
 describe('TrialExpiredModal (mobile)', () => {
-  it('uses a small intrinsic dismissal before Subscribe', async () => {
+  it('offers Subscribe first and Continue free after it', async () => {
     const tree = await renderModal()
-    expect(sheetSlotButtons(tree!.root, 'SheetActions')).toEqual(['trial.expired.continueFree', 'trial.expired.subscribe'])
-    expectSmallSheetActions(tree!.root)
+    const names = tree!.root
+      .findAll((node) => String(node.type) === 'Pressable' && typeof node.props.onPress === 'function')
+      .map((node) => node.findAll((child) => String(child.type) === 'Text').map((child) => child.props.children).join(''))
+      .filter((name) => name.startsWith('trial.expired.'))
+    expect(names).toEqual(['trial.expired.subscribe', 'trial.expired.continueFree'])
   })
 
   beforeEach(() => {
@@ -92,19 +94,18 @@ describe('TrialExpiredModal (mobile)', () => {
     await act(() => {
       for (const tree of renderedTrees.splice(0)) tree.unmount()
     })
-    sheetTestControls.defer(false)
   })
 
   it('waits for an open sheet before presenting the trial notice', async () => {
     useUIStore.getState().registerOpenOverlay('existing-sheet')
     const tree = await renderModal()
-    expect(renderedText(tree)).not.toContain('trial.expired.astraCeiling')
+    expect(renderedText(tree)).not.toContain(paused('astraCeiling'))
 
     await act(async () => {
       useUIStore.getState().unregisterOpenOverlay('existing-sheet')
       await Promise.resolve()
     })
-    expect(renderedText(tree)).toContain('trial.expired.astraCeiling')
+    expect(renderedText(tree)).toContain(paused('astraCeiling'))
   })
 
   it('renders only the current paused Pro features', async () => {
@@ -119,23 +120,18 @@ describe('TrialExpiredModal (mobile)', () => {
       .findAll((node) => String(node.type) === 'Text')
       .map((node) => node.props.children)
 
-    expect(renderedText).toContain('trial.expired.astraCeiling')
-    expect(renderedText).toContain('trial.expired.calendarSync')
-    expect(renderedText).toContain('trial.expired.retrospective')
-    expect(renderedText).toContain('trial.expired.proactiveAstra')
+    expect(renderedText).toContain(paused('astraCeiling'))
+    expect(renderedText).toContain(paused('calendarSync'))
+    expect(renderedText).toContain(paused('retrospective'))
+    expect(renderedText).toContain(paused('proactiveAstra'))
     expect(renderedText).not.toContain('trial.expired.savings')
     expect(renderedText).not.toContain('trial.expired.subHabits')
     expect(renderedText).not.toContain('trial.expired.goals')
   })
 
-  it('routes to upgrade only after the sheet dismisses', async () => {
-    sheetTestControls.defer(true)
-    let tree: import('react-test-renderer').ReactTestRenderer | undefined
-
-    await act(async () => {
-      tree = create(<TrialExpiredModal />)
-      await Promise.resolve()
-    })
+  it('routes to upgrade at once, and the moment leaves', async () => {
+    push.mockClear()
+    const tree = await renderModal()
 
     const subscribe = tree?.root.findAll(
       (node) => String(node.type) === 'Pressable' && node.findAll(
@@ -146,33 +142,22 @@ describe('TrialExpiredModal (mobile)', () => {
 
     await act(() => (subscribe.props as { onPress: () => void }).onPress())
 
-    expect(sheetTestControls.isDismissPending).toBe(true)
-    expect(push).not.toHaveBeenCalled()
-
-    await act(() => sheetTestControls.completeDismissal())
-
     expect(push).toHaveBeenCalledWith({
       pathname: '/upgrade',
       params: { from: '/' },
     })
     expect(push).toHaveBeenCalledTimes(1)
+    expect(tree.root.findAll((node) => node.type === PromptMoment)).toHaveLength(0)
   })
 
-  it('places each paused status on the supporting line beneath its feature label', async () => {
+  it('lists the four paused features, in order, under one named list', async () => {
     const tree = await renderModal()
-    const pausedStatuses = tree!.root.findAll(
-      (node) => String(node.type) === 'Text' && node.props.children === 'trial.expired.paused',
+    const list = tree!.root.findAll(
+      (node) => typeof node.type === 'string' && node.props.accessibilityLabel === 'trial.expired.heading',
     )
-    expect(pausedStatuses).toHaveLength(4)
-    for (const [index, feature] of ['astraCeiling', 'calendarSync', 'retrospective', 'proactiveAstra'].entries()) {
-      const label = tree!.root.findAll(
-        (node) => String(node.type) === 'Text' && node.props.children === `trial.expired.${feature}`,
-      )[0]!
-      const textBlock = parentView(label)
-      expect(parentView(pausedStatuses[index]!) === textBlock).toBe(true)
-      expect(textBlock.findAll((node) => String(node.type) === 'Text').map((node) => node.props.children))
-        .toEqual([`trial.expired.${feature}`, 'trial.expired.paused'])
-    }
+    expect(list).toHaveLength(1)
+    expect(list[0]!.findAll((node) => String(node.type) === 'Text').map((node) => node.props.children))
+      .toEqual(['astraCeiling', 'calendarSync', 'retrospective', 'proactiveAstra'].map((feature) => paused(feature)))
   })
 
   it('shows the notice to the next account after the previous one dismissed it', async () => {
@@ -185,14 +170,14 @@ describe('TrialExpiredModal (mobile)', () => {
     )[0]
     if (!continueFree) throw new Error('Continue Free action not found')
     await act(() => (continueFree.props as { onPress: () => void }).onPress())
-    expect(renderedText(tree)).not.toContain('trial.expired.astraCeiling')
+    expect(renderedText(tree)).not.toContain(paused('astraCeiling'))
 
     await act(async () => {
       holdAccount('user-2')
       await Promise.resolve()
     })
 
-    expect(renderedText(tree)).toContain('trial.expired.astraCeiling')
+    expect(renderedText(tree)).toContain(paused('astraCeiling'))
     expect(ACCOUNT_B_TRIAL_KEY).not.toBe(ACCOUNT_A_TRIAL_KEY)
   })
 
@@ -205,19 +190,19 @@ describe('TrialExpiredModal (mobile)', () => {
       return Promise.resolve(keys.map((key): [string, string | null] => [key, null]))
     })
     const tree = await renderModal()
-    expect(renderedText(tree)).toContain('trial.expired.astraCeiling')
+    expect(renderedText(tree)).toContain(paused('astraCeiling'))
 
     await act(async () => {
       holdAccount('user-2')
       await Promise.resolve()
     })
-    expect(renderedText(tree)).not.toContain('trial.expired.astraCeiling')
+    expect(renderedText(tree)).not.toContain(paused('astraCeiling'))
 
     await act(async () => {
       finishRead([[ACCOUNT_B_TRIAL_KEY, '1'], [LEGACY_TRIAL_KEY, null]])
       await Promise.resolve()
     })
-    expect(renderedText(tree)).not.toContain('trial.expired.astraCeiling')
+    expect(renderedText(tree)).not.toContain(paused('astraCeiling'))
   })
 
   it('gives the pre-rename dismissal to the account signed in now and then consumes it', async () => {
@@ -225,7 +210,7 @@ describe('TrialExpiredModal (mobile)', () => {
     const setItem = vi.spyOn(AsyncStorage, 'setItem').mockResolvedValue(undefined)
     const removeItem = vi.spyOn(AsyncStorage, 'removeItem').mockResolvedValue(undefined)
 
-    expect(renderedText(await renderModal())).not.toContain('trial.expired.astraCeiling')
+    expect(renderedText(await renderModal())).not.toContain(paused('astraCeiling'))
     expect(setItem).toHaveBeenCalledWith(ACCOUNT_A_TRIAL_KEY, '1')
     expect(removeItem).toHaveBeenCalledWith(LEGACY_TRIAL_KEY)
   })
@@ -234,29 +219,23 @@ describe('TrialExpiredModal (mobile)', () => {
     ['the next account signs in', () => { holdAccount('user-2') }],
     ['a profile refresh ends the expired trial', (tree: import('react-test-renderer').ReactTestRenderer) => {
       profileState.trialExpired = false
-      tree.update(<TrialExpiredModal />)
+      tree.update(<QueryClientProvider client={new QueryClient()}><TrialExpiredModal /></QueryClientProvider>)
     }],
-  ])('keeps the presented notice mounted until its native dismissal finishes when %s', async (_reason, change) => {
+  ])('closes the presented notice at once, with no route, when %s', async (_reason, change) => {
     push.mockClear()
     vi.spyOn(AsyncStorage, 'multiGet').mockImplementation((keys) => keys[0] === ACCOUNT_B_TRIAL_KEY
       ? new Promise(() => {})
       : Promise.resolve(keys.map((key): [string, string | null] => [key, null])))
     const tree = await renderModal()
-    const noticeSheets = () => tree!.root.findAll((node) => String(node.type) === 'Sheet')
-    expect(noticeSheets()).toHaveLength(1)
-    sheetTestControls.defer(true)
+    const notices = () => tree!.root.findAll((node) => node.type === PromptMoment)
+    expect(notices()).toHaveLength(1)
 
     await act(async () => {
       change(tree!)
       await Promise.resolve()
     })
 
-    expect(noticeSheets()).toHaveLength(1)
-    expect(sheetTestControls.isDismissPending).toBe(true)
-
-    await act(() => sheetTestControls.completeDismissal())
-
-    expect(noticeSheets()).toHaveLength(0)
+    expect(notices()).toHaveLength(0)
     expect(push).not.toHaveBeenCalled()
   })
 })

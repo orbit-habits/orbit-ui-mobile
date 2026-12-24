@@ -132,7 +132,7 @@ describe('AppLayout destination intent prefetch', () => {
     const tabNav = container.querySelector<HTMLElement>('[data-tab-items]')!
     for (const [href, label] of destinations) {
       mocks.router.prefetch.mockClear()
-      trigger(within(tabNav).getByText(label))
+      trigger(within(tabNav).getByRole('link', { name: label }))
       expect(mocks.router.prefetch).toHaveBeenCalledTimes(1)
       expect(mocks.router.prefetch).toHaveBeenCalledWith(href, { kind: PrefetchKind.FULL })
     }

@@ -33,7 +33,7 @@ describe.each([
       </NextIntlClientProvider>,
     )
 
-    expect(screen.getAllByRole('button').map((button) => button.textContent)).toEqual(labels)
+    expect(screen.getAllByRole('radio').map((button) => button.textContent)).toEqual(labels)
     expect(screen.queryByText(/habits\.clarification\.quickAction\./)).not.toBeInTheDocument()
   })
 })

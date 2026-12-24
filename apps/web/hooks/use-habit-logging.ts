@@ -32,11 +32,13 @@ export function useLogHabit() {
     mutationFn: ({
       habitId,
       date,
+      takenAtUtc,
     }: {
       habitId: string
       date?: string
+      takenAtUtc?: string
       intent: 'log' | 'unlog'
-    }, intendedAccountId) => logHabitAction(habitId, date ? { date } : undefined, intendedAccountId),
+    }, intendedAccountId) => logHabitAction(habitId, date || takenAtUtc ? { ...(date ? { date } : {}), ...(takenAtUtc ? { takenAtUtc } : {}) } : undefined, intendedAccountId),
 
     onMutate: createLogHabitOnMutate(context),
 
@@ -130,7 +132,7 @@ function useLogHabitContext() {
   return { queryClient, t, showError, setStreakCelebration, showStreakMoment, checkAllDoneCelebration }
 }
 
-type HabitLogVariables = { habitId: string; date?: string; intent: 'log' | 'unlog' }
+type HabitLogVariables = { habitId: string; date?: string; takenAtUtc?: string; intent: 'log' | 'unlog' }
 type HabitLogSnapshot = { occurrenceDate: string; optimisticLogId: string; previousLists: HabitListSnapshots; previousLogs: HabitLog[] | undefined; previousCalendars: readonly (readonly [readonly unknown[], CalendarMonthResponse | undefined])[]; hadPendingListRefetch: boolean; retryAllDoneDate: string | null }
 type HabitLogOptions = UseMutationOptions<LogHabitResponse, Error, HabitLogVariables, HabitLogSnapshot>
 

@@ -1,6 +1,6 @@
 import React, { useState } from 'react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { StyleSheet, type ViewStyle } from 'react-native'
+
 import { createChatStoreState } from '@orbit/shared/stores'
 import { createChatThreadScroll } from '@orbit/shared/hooks'
 import { ApiClientError } from '@orbit/shared/utils'
@@ -24,7 +24,7 @@ vi.mock('@/lib/query-client', async () => {
 vi.mock('@/hooks/use-chat-navigation', () => ({ useChatNavigation: () => vi.fn() }))
 vi.mock('@/hooks/use-overlay-back', () => ({ useOverlayBack: vi.fn() }))
 vi.mock('@/components/shell/composer', () => ({ Composer: () => null }))
-vi.mock('@/components/goals/goal-detail-drawer', () => ({ GoalDetailDrawer: () => null }))
+vi.mock('@/components/goals/goal-page-overlay', () => ({ GoalPageOverlay: () => null }))
 vi.mock('@/components/chat/chat-empty-state', () => ({ ChatEmptyState: () => React.createElement('Text', {}, 'Empty thread') }))
 vi.mock('@/components/message-bubble', () => ({ MessageBubble: ({ message }: { message: { content: string } }) => React.createElement('Text', {}, message.content) }))
 vi.mock('@/components/ui/confirm-sheet', () => ({ ConfirmSheet: (props: { open: boolean; onConfirm: () => void; onCancel: () => void }) => props.open ? React.createElement('Confirmation', props) : null }))
@@ -45,6 +45,9 @@ async function open() {
   await TestRenderer.act(() => { tree = TestRenderer.create(<Conversation />) })
   await TestRenderer.act(async () => { await vi.dynamicImportSettled() })
 }
+function menu() { return tree!.root.findAll((node: { props: Record<string, unknown> }) => Array.isArray(node.props.items) && (node.props.items as { id: string }[]).some(item => item.id === 'delete'))[0]! }
+function deleteItem() { return (menu().props.items as { id: string; label: string; destructive?: boolean; disabled?: boolean }[]).find(item => item.id === 'delete')! }
+function chooseDelete() { (menu().props as unknown as { onSelect: (id: string) => void }).onSelect('delete') }
 function button(label: string) { return tree!.root.findAll((node: { type: unknown; props: Record<string, unknown> }) => node.type === 'Pressable' && node.props.accessibilityLabel === label)[0]! }
 function confirmation() { return tree!.root.findByType('Confirmation' as React.ElementType) }
 function text(content: string) { return tree!.root.findAll((node: { type: unknown; props: Record<string, unknown> }) => node.type === 'Text' && node.props.children === content) }
@@ -86,16 +89,13 @@ it('keeps the empty thread on the conversation-not-found path', async () => {
 
 it.each([204, 404])('asks before deleting and clears the id on %s', async status => {
   await open()
-  const control = button('chat.conversation.delete')
-  const style = StyleSheet.flatten(control.props.style) as ViewStyle
-  expect(style.width).toBe(48)
-  expect(style.height).toBe(48)
+  expect(deleteItem()).toMatchObject({ label: 'chat.conversation.delete', destructive: true, disabled: false })
   if (status === 404) requests.remove.mockRejectedValueOnce(new ApiClientError(404, 'Unavailable'))
-  TestRenderer.act(() => control.props.onPress())
+  TestRenderer.act(() => chooseDelete())
   expect(requests.remove).not.toHaveBeenCalled()
   TestRenderer.act(() => confirmation().props.onCancel())
   expect(text('Review ready')).toHaveLength(1)
-  TestRenderer.act(() => control.props.onPress())
+  TestRenderer.act(() => chooseDelete())
   await TestRenderer.act(async () => { await confirmation().props.onConfirm() })
   expect(requests.remove).toHaveBeenCalledWith(`/api/chat/conversations/${storedConversationId}`, expect.objectContaining({ method: 'DELETE' }))
   expect(useChatStore.getState()).toMatchObject({ messages: [], conversationId: null, serverConversationId: null })
@@ -104,13 +104,13 @@ it.each([204, 404])('asks before deleting and clears the id on %s', async status
 it('retains a failed delete and asks again before retry', async () => {
   await open()
   requests.remove.mockRejectedValueOnce(new ApiClientError(503, 'Unavailable'))
-  TestRenderer.act(() => button('chat.conversation.delete').props.onPress())
+  TestRenderer.act(() => chooseDelete())
   await TestRenderer.act(async () => { await confirmation().props.onConfirm() })
   expect(text('Review ready')).toHaveLength(1)
   expect(text('common.error').length).toBeGreaterThan(0)
   expect(useChatStore.getState().serverConversationId).toBe(storedConversationId)
-  const retry = tree!.root.findAll((node: { type: unknown; props: Record<string, unknown> }) => node.props.label === 'common.retry' && Boolean(node.props.onClick))[0]!
-  TestRenderer.act(() => retry.props.onClick())
+  const retry = tree!.root.findAll((node: { type: unknown; props: Record<string, unknown> }) => node.props.label === 'common.retry' && typeof node.props.onRetry === 'function')[0]!
+  TestRenderer.act(() => (retry.props.onRetry as () => void)())
   expect(requests.remove).toHaveBeenCalledTimes(1)
   await TestRenderer.act(async () => { await confirmation().props.onConfirm() })
   expect(useChatStore.getState().messages).toEqual([])

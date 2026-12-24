@@ -26,11 +26,7 @@ describe('Calendário loading boundary imports', () => {
   it('loads the skeleton and no calendar grid code, so `/` does not pay for it', async () => {
     const sources = await sourcesLoadedBy('app/(app)/calendar/loading.tsx')
 
-    expect(sources.filter((file) => file.startsWith('app/(app)/calendar/_components/')).sort((a, b) => a.localeCompare(b))).toEqual([
-      'app/(app)/calendar/_components/calendar-header-frame.tsx',
-      'app/(app)/calendar/_components/calendar-loading-skeleton.tsx',
-      'app/(app)/calendar/_components/calendar-page-layout.tsx',
-    ])
-    expect(sources.filter((file) => /components\/calendar\/|components\/dates\/|hooks\/use-date-format|components\/ui\/segmented-control/.test(file))).toEqual([])
+    expect(sources.filter((file) => file.startsWith('app/(app)/calendar/_components/') && !file.endsWith('calendar-view-selector.tsx'))).toEqual([])
+    expect(sources.filter((file) => /components\/calendar\/|components\/dates\/|hooks\/use-date-format/.test(file))).toEqual([])
   })
 })

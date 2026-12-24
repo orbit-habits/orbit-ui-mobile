@@ -1,6 +1,6 @@
 import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { StyleSheet, type StyleProp, type ViewStyle } from 'react-native'
+import { type ViewStyle } from 'react-native'
 import { IconButton } from '@/components/ui/icon-button'
 import { PillButton } from '@/components/ui/pill-button'
 import { Copy } from '@/components/ui/icons'
@@ -59,11 +59,11 @@ describe('PillButton press motion', () => {
     expect(paint()).toMatchObject({ transform: [{ scale: 1 }] })
   })
 
-  it('keeps the press fill and drops the animated scale under reduced motion', async () => {
+  it('draws no fill on a press and drops the animated scale under reduced motion', async () => {
     motionState.reduced = true
     await render(<PillButton variant="ghost" onClick={vi.fn()}>Cancel</PillButton>)
     await pressIn()
-    expect(paint()).toMatchObject({ backgroundColor: createTokensV2('purple', 'dark').bgHover, transform: [{ scale: 1 }] })
+    expect(paint()).toMatchObject({ backgroundColor: 'transparent', transform: [{ scale: 1 }] })
   })
 
   it.each([

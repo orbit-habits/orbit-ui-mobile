@@ -6,14 +6,12 @@ import { goalKeys, habitKeys, tagKeys } from '@orbit/shared/query'
 import { makeEnrichedHabitDetail } from '@orbit/shared/test-support/habit-detail-fixtures'
 import type { HabitDetail, HabitScheduleItem } from '@orbit/shared/types/habit'
 import { createGate, installHabitHookHarness, makeHabit, setOnline } from '@/__tests__/support/habit-hook-harness'
-import {
-  useBulkCreateHabits,
-  useDeleteHabit,
-  useDuplicateHabit,
-  useReorderHabits,
-  useSkipHabit,
-  useUpdateHabit,
-} from '@/hooks/use-habits'
+import { useBulkCreateHabits } from '@/hooks/use-bulk-create-habits'
+import { useDeleteHabit } from '@/hooks/use-delete-habit'
+import { useDuplicateHabit } from '@/hooks/use-duplicate-habit'
+import { useReorderHabits } from '@/hooks/use-reorder-habits'
+import { useSkipHabit } from '@/hooks/use-habit-logging'
+import { useUpdateHabit } from '@/hooks/use-update-habit'
 import { flushQueuedMutations } from '@/lib/offline-mutations'
 import { getAll } from '@/lib/offline-queue'
 import { advanceAccountGeneration } from '@/lib/session-epoch'

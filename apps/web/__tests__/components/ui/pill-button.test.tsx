@@ -10,10 +10,9 @@ import { measureOnboardingProStep } from '../../../e2e/layout/onboarding-pro-ste
 import { PillButton, PillLink } from '@/components/ui/pill-button'
 import { OrbitMascot } from '@/components/ui/orbit-mascot'
 import { settleFocusAnimations } from '../../../e2e/layout/focus-indicators'
-import { SelectAllToggle } from '@/components/calendar-sync/select-all-toggle'
 import { Copy } from '@/components/ui/icons'
 import { BUTTON_SIZES } from '@orbit/shared/theme'
-import { contrastOnSurface, withAlpha } from '@orbit/shared/__tests__/contrast'
+import { contrastOnSurface } from '@orbit/shared/__tests__/contrast'
 import { resolveWebThemeVariables } from '@/lib/theme-dom'
 import {
   closeChrome,
@@ -33,9 +32,10 @@ describe('PillButton', () => {
     expect(geometry('Continue')).toEqual(geometry('Continue with Google'))
   })
 
-  it('defaults ordinary pills to small', () => {
-    render(<PillButton>Continue</PillButton>)
-    expect(screen.getByRole('button', { name: 'Continue' })).toHaveAttribute('data-size', 'sm')
+  it('defaults ordinary pills to medium and icon-only pills to small', () => {
+    render(<><PillButton>Continue</PillButton><PillButton iconOnly label="Open menu"><span /></PillButton></>)
+    expect(screen.getByRole('button', { name: 'Continue' })).toHaveAttribute('data-size', 'md')
+    expect(screen.getByRole('button', { name: 'Open menu' })).toHaveAttribute('data-size', 'sm')
   })
   describe('small touch targets in Chromium', () => {
     let browserLaunch: BrowserLaunch | undefined
@@ -131,34 +131,6 @@ describe('PillButton', () => {
       }
     })
 
-    it.each([412, 1280])('paints the import icon target including both pseudo-elements at %ipx', async (width) => {
-      const { container } = render(<SelectAllToggle allSelected={false} onToggle={() => {}} selectAllLabel="Select all" deselectAllLabel="Deselect all" />)
-      const page = await browser.newPage({ viewport: { width, height: 915 } })
-      try {
-        await page.setContent(`<style>${stylesheet}</style>${container.innerHTML}`)
-        await loadAppFonts(page)
-        await page.locator('button').hover()
-        const geometry = await page.locator('button').evaluate((button) => {
-          for (const animation of button.getAnimations()) animation.finish()
-          const bounds = button.getBoundingClientRect()
-          const style = getComputedStyle(button)
-          return {
-            width: bounds.width, height: bounds.height, fill: style.backgroundColor,
-            extensions: ['::before', '::after'].map((pseudo) => {
-              const layer = getComputedStyle(button, pseudo)
-              return { content: layer.content, inset: layer.inset, fill: layer.backgroundColor }
-            }),
-          }
-        })
-        expect(geometry.width).toBe(48)
-        expect(geometry.height).toBe(48)
-        expect(geometry.fill).not.toBe('rgba(0, 0, 0, 0)')
-        expect(geometry.extensions, 'the ::before is the unpainted hit layer over the box itself, so no pseudo-element grows the target').toEqual([{ content: '""', inset: '0px', fill: 'rgba(0, 0, 0, 0)' }, { content: 'none', inset: 'auto', fill: 'rgba(0, 0, 0, 0)' }])
-      } finally {
-        await page.close()
-      }
-    })
-
     it.each([
       { label: 'Continue', iconOnly: false },
       { label: 'i', iconOnly: false },
@@ -204,15 +176,15 @@ describe('PillButton', () => {
     render(<PillButton onClick={() => {}}>Continue</PillButton>)
     const button = screen.getByRole('button', { name: 'Continue' })
     expect(button).toHaveClass('whitespace-nowrap')
-    expect(button).toHaveStyle({ paddingInlineStart: `${BUTTON_SIZES.sm.paddingX}px`, paddingInlineEnd: `${BUTTON_SIZES.sm.paddingX}px` })
+    expect(button.style.paddingInline).toBe(`${BUTTON_SIZES.md.paddingX}px`)
   })
 
-  it('keeps a leading glyph decorative and tightens its side of the pill', () => {
+  it('keeps a leading glyph decorative inside the padding of the pill', () => {
     render(<PillButton size="sm" leadingIcon={<Copy size={BUTTON_SIZES.sm.iconSize} aria-hidden="true" />}>Copy</PillButton>)
     const button = screen.getByRole('button', { name: 'Copy' })
     expect(button.querySelector('svg')).toHaveAttribute('aria-hidden', 'true')
-    expect(button.querySelector('svg')).toHaveAttribute('width', '16')
-    expect(button).toHaveStyle({ paddingInlineStart: '16px', paddingInlineEnd: `${BUTTON_SIZES.sm.paddingX}px` })
+    expect(button.querySelector('svg')).toHaveAttribute('width', String(BUTTON_SIZES.sm.iconSize))
+    expect(button.style.paddingInline).toBe(`${BUTTON_SIZES.sm.paddingX}px`)
   })
 
   it('gives pill links the interactive states their button variants expose', () => {
@@ -221,23 +193,19 @@ describe('PillButton', () => {
         <PillLink href="/primary">Primary</PillLink>
         <PillLink href="/secondary" variant="secondary">Secondary</PillLink>
         <PillLink href="/ghost" variant="ghost">Ghost</PillLink>
+        <PillButton>PrimaryButton</PillButton>
+        <PillButton variant="secondary">SecondaryButton</PillButton>
+        <PillButton variant="ghost">GhostButton</PillButton>
       </>,
     )
-
-    expect(screen.getByRole('link', { name: 'Primary' })).toHaveClass(
-      'hover:bg-[var(--primary-hover)]',
-      'motion-safe:active:scale-[0.96]',
-    )
-    expect(screen.getByRole('link', { name: 'Secondary' })).toHaveClass(
-      'hover:bg-[color-mix(in_srgb,var(--fg-1)_90%,var(--bg))]',
-      'motion-safe:active:scale-[0.96]',
-      'active:bg-[color-mix(in_srgb,var(--fg-1)_90%,var(--bg))]',
-    )
+    for (const [link, button] of [['Primary', 'PrimaryButton'], ['Secondary', 'SecondaryButton'], ['Ghost', 'GhostButton']] as const) {
+      const states = ['k-press', 'k-primary', 'enabled:hover:underline']
+      const expected = states.filter((name) => screen.getByRole('button', { name: button }).classList.contains(name))
+      expect(expected).toContain('k-press')
+      expect(screen.getByRole('link', { name: link })).toHaveClass(...expected)
+    }
     expect(screen.getByRole('link', { name: 'Ghost' })).toHaveAttribute('href', '/ghost')
-    expect(screen.getByRole('link', { name: 'Primary' })).toHaveStyle({
-      paddingInlineStart: `${BUTTON_SIZES.sm.paddingX}px`,
-      paddingInlineEnd: `${BUTTON_SIZES.sm.paddingX}px`,
-    })
+    expect(screen.getByRole('link', { name: 'Primary' }).style.paddingInline).toBe(`${BUTTON_SIZES.md.paddingX}px`)
   })
 
   it('fires onClick when clicked', () => {
@@ -298,7 +266,7 @@ describe('PillButton', () => {
     expect(screen.getByTestId('leading-node')).toBeInTheDocument()
     const button = screen.getByRole('button', { name: 'Open menu' })
     expect(button).toBeInTheDocument()
-    expect(button).toHaveStyle({ paddingInlineStart: '0px', paddingInlineEnd: '0px' })
+    expect(button.style.paddingInline).toBe('0px')
   })
 
   it('no-ops clicks and exposes the loading state', () => {
@@ -317,7 +285,7 @@ describe('PillButton', () => {
   it('shows the skeleton face, never a spinner, and keeps no looping loader under reduced motion', () => {
     render(<PillButton loading>Saving</PillButton>)
     const button = screen.getByRole('button', { name: 'Saving' })
-    expect(button.querySelector('[data-slot="skeleton-face"] .skeleton-pulse')).not.toBeNull()
+    expect(button.querySelector('[data-slot="skeleton-face"] .k-load-part')).not.toBeNull()
     expect(button.querySelector('svg, .animate-spin')).toBeNull()
 
     const css = postcss.parse(readFileSync(resolve(process.cwd(), 'app/globals.css'), 'utf8'))
@@ -329,7 +297,7 @@ describe('PillButton', () => {
   it('transitions the scale property the press utility writes, apart from the hover colour', () => {
     render(<PillButton onClick={() => {}}>Continue</PillButton>)
     const button = screen.getByRole('button', { name: 'Continue' })
-    expect(button).toHaveClass('orbit-pill-action', 'press-hit-layer', 'motion-safe:enabled:active:scale-[0.96]')
+    expect(button).toHaveClass('orbit-pill-action', 'press-hit-layer', 'k-press', 'k-primary')
 
     const css = postcss.parse(readFileSync(resolve(process.cwd(), 'app/globals.css'), 'utf8'))
     const transitions: string[] = []
@@ -349,7 +317,7 @@ describe('PillButton', () => {
 
     render(<PillButton variant="secondary">Secondary</PillButton>)
     const secondary = screen.getByRole('button', { name: 'Secondary' })
-    expect(secondary).toHaveClass('enabled:hover:bg-[color-mix(in_srgb,var(--fg-1)_90%,var(--bg))]')
+    expect(secondary).toHaveClass('text-[var(--fg-1)]', 'enabled:hover:underline')
     expect(secondary).not.toHaveClass('enabled:hover:opacity-90')
   })
 
@@ -382,11 +350,9 @@ describe('PillButton', () => {
   it.each(['dark', 'light'] as const)('keeps the destructive hover foreground legible in %s', (mode) => {
     render(<PillButton variant="destructive">Delete</PillButton>)
     const button = screen.getByRole('button', { name: 'Delete' })
-    expect(button).toHaveClass('enabled:hover:bg-[color-mix(in_srgb,var(--status-bad)_85%,var(--fg-1))]')
+    expect(button).toHaveClass('text-[var(--status-bad-text)]', 'enabled:hover:underline')
     const tokens = resolveWebThemeVariables('purple', mode)
-    const fill = tokens['--status-bad']!
-    const hover = withAlpha(tokens['--fg-1']!, 0.15)
-    expect(contrastOnSurface(tokens['--fg-on-bad']!, [fill, hover])).toBeGreaterThanOrEqual(4.5)
+    expect(contrastOnSurface(tokens['--status-bad-text']!, [tokens['--bg']!])).toBeGreaterThanOrEqual(4.5)
   })
 
   it('renders all five variants', () => {
@@ -421,8 +387,8 @@ describe('PillButton', () => {
         <PillButton size="md" onClick={() => {}}>Medium</PillButton>
       </>,
     )
-    expect(screen.getByRole('button', { name: 'Small' })).toHaveStyle({ height: '40px' })
-    expect(screen.getByRole('button', { name: 'Medium' })).toHaveStyle({ height: '50px' })
+    expect(screen.getByRole('button', { name: 'Small' })).toHaveStyle({ height: `${BUTTON_SIZES.sm.height}px` })
+    expect(screen.getByRole('button', { name: 'Medium' })).toHaveStyle({ height: `${BUTTON_SIZES.md.height}px` })
   })
 })
 

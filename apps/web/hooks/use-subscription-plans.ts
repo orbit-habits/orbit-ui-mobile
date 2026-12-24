@@ -1,7 +1,7 @@
 'use client'
 
 import { useQuery } from '@tanstack/react-query'
-import { useCallback, useEffect } from 'react'
+import { useCallback } from 'react'
 import { pickQueryFields, subscriptionKeys, QUERY_STALE_TIMES } from '@orbit/shared/query'
 import { API } from '@orbit/shared/api'
 import type { SubscriptionPlans } from '@orbit/shared/types/subscription'
@@ -11,12 +11,11 @@ import {
   getClientTimeZone,
   monthlyEquivalent,
 } from '@orbit/shared/utils'
-import { fetchJson, reportApiError } from '@/lib/api-fetch'
+import { fetchJson } from '@/lib/api-fetch'
 import { useAccountId } from '@/lib/account-scope'
 
 interface SubscriptionPlansQueryOptions {
   enabled?: boolean
-  handlesError?: boolean
 }
 
 export function useSubscriptionPlans(options: SubscriptionPlansQueryOptions = {}) {
@@ -38,12 +37,6 @@ export function useSubscriptionPlans(options: SubscriptionPlansQueryOptions = {}
     staleTime: QUERY_STALE_TIMES.subscriptionPlans,
     refetchOnMount: 'always',
   })
-
-  useEffect(() => {
-    if (!options.handlesError && query.error && query.isFetchedAfterMount) {
-      reportApiError(query.error)
-    }
-  }, [options.handlesError, query.error, query.isFetchedAfterMount])
 
   const plans = query.data ?? null
 

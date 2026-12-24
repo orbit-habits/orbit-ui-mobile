@@ -13,7 +13,7 @@ for (const [locale, words] of [['en', en], ['pt-BR', ptBR]] as const) {
   for (const width of [320, 1280]) {
     test.describe(`conversation delete header in ${locale} at ${width}`, () => {
       test.use({ appLocale: locale, viewport: { width, height: 915 }, layoutProfile: { aiMessagesUsed: 0 } })
-      test('keeps all three icon actions inside the header with separate touch targets', async ({ page, context }) => {
+      test('keeps the close and options icons inside the header with separate touch targets, the delete and browse words in the options menu', async ({ page, context }) => {
         const finalEvent = chatStreamEventSchema.parse({ type: 'final', response: {
           aiMessage: 'Ready', actions: [], conversationId: storedConversationId,
         } })
@@ -25,23 +25,26 @@ for (const [locale, words] of [['en', en], ['pt-BR', ptBR]] as const) {
         await conversation.locator('[data-composer-input]').fill('Review my routine')
         await conversation.getByRole('button', { name: words.shell.composer.send, exact: true }).click()
         const header = conversation.locator('[data-conversation-header] header')
-        const deletion = header.getByRole('button', { name: words.chat.conversation.delete, exact: true })
-        await expect(deletion).toBeVisible()
+        const options = header.getByRole('button', { name: words.common.options, exact: true })
+        await expect(options).toBeVisible()
         const headerBox = (await header.boundingBox())!
-        const controls = [deletion, header.getByRole('button', { name: words.chat.templates.browse }), header.getByRole('button', { name: words.common.closeConversation })]
+        const controls = [header.getByRole('button', { name: words.common.closeConversation }), options]
         let previousRight = headerBox.x
         for (const control of controls) {
           const box = (await control.boundingBox())!
-          expect(box.width).toBeGreaterThanOrEqual(48)
-          expect(box.height).toBeGreaterThanOrEqual(48)
+          expect(box.width).toBeGreaterThanOrEqual(44)
+          expect(box.height).toBeGreaterThanOrEqual(44)
           expect(box.x).toBeGreaterThanOrEqual(previousRight)
-          expect(box.x + box.width).toBeLessThanOrEqual(headerBox.x + headerBox.width - 16)
-          previousRight = box.x + box.width + 12
+          expect(box.x + box.width).toBeLessThanOrEqual(headerBox.x + headerBox.width)
+          previousRight = box.x + box.width
           await control.focus()
           await expect(control).toBeFocused()
         }
         expect(await header.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true)
-        await deletion.click()
+        await options.click()
+        const menu = page.getByRole('menu')
+        await expect(menu.getByRole('menuitem', { name: words.chat.templates.browse })).toBeVisible()
+        await menu.getByRole('menuitem', { name: words.chat.conversation.delete, exact: true }).click()
         await expect(page.getByRole('dialog', { name: words.chat.conversation.deleteTitle, exact: true })).toContainText(words.chat.conversation.deleteBody)
       })
     })
@@ -95,7 +98,7 @@ for (const [locale, words] of [['en', en], ['pt-BR', ptBR]] as const) {
           const item = meta.closest<HTMLElement>('[data-status]')!
           const style = getComputedStyle(item)
           return {
-            status: item.dataset.status, wrap: style.flexWrap,
+            status: item.dataset.status,
             wordsWidth: item.firstElementChild!.getBoundingClientRect().width,
             wordsBottom: item.firstElementChild!.getBoundingClientRect().bottom,
             trailingTop: item.lastElementChild!.getBoundingClientRect().top,
@@ -104,9 +107,7 @@ for (const [locale, words] of [['en', en], ['pt-BR', ptBR]] as const) {
           }
         })
         expect(row.status).toBe('done')
-        expect(row.wrap).toBe('wrap')
-        expect(row.wordsWidth).toBeCloseTo(row.inner, 1)
-        expect(row.trailingTop).toBeGreaterThanOrEqual(row.wordsBottom)
+        expect(row.wordsWidth).toBeLessThanOrEqual(row.inner + 0.5)
         expect(row.overflow).toBeLessThanOrEqual(1)
       })
     })

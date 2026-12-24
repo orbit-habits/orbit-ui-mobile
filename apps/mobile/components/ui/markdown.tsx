@@ -186,6 +186,13 @@ class SafeLinkRenderer extends Renderer implements RendererInterface {
 function createMarkedStyles(tokens: AppTokens, colors: ProseColors, tone: MarkdownTone): MarkedStyles {
   const { body, heading, link } = colors
   const thread = tone === 'thread'
+  const smallHeading: TextStyle = {
+    color: heading,
+    fontFamily: 'Geist_500Medium',
+    fontSize: thread ? 16 : 14,
+    lineHeight: thread ? 24 : 20,
+    marginVertical: SPACING.s4,
+  }
   return {
     text: {
       color: body,
@@ -216,6 +223,9 @@ function createMarkedStyles(tokens: AppTokens, colors: ProseColors, tone: Markdo
       fontSize: 17,
       marginVertical: SPACING.s4,
     },
+    h4: smallHeading,
+    h5: smallHeading,
+    h6: smallHeading,
     list: { marginVertical: SPACING.s4 },
     li: {
       color: body,
@@ -228,12 +238,18 @@ function createMarkedStyles(tokens: AppTokens, colors: ProseColors, tone: Markdo
       color: body,
       backgroundColor: tokens.bgElev,
       borderRadius: radius.sm,
-      fontFamily: 'GeistMono_400Regular',
+      fontFamily: 'GeistMono_500Medium',
     },
     code: {
       backgroundColor: tokens.bgElev,
       padding: SPACING.s12,
       borderRadius: radius.sm,
+    },
+    codeText: {
+      color: body,
+      fontFamily: 'GeistMono_500Medium',
+      fontSize: 12,
+      lineHeight: 20,
     },
     blockquote: {
       borderLeftWidth: 2,

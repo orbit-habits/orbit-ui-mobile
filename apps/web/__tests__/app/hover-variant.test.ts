@@ -53,15 +53,6 @@ describe('hover states compiled from app/globals.css', () => {
     expect(labelRules[0]!.selector).not.toContain('::after')
   })
 
-  it('keeps the persistent link a real underline on every pointer, with no growing underline', () => {
-    const persistentRules = allRules.filter((rule) => rule.selector.startsWith('.orbit-link-action-persistent'))
-    expect(persistentRules.filter((rule) => gatedRules.has(rule))).toEqual([])
-    expect(persistentRules.map((rule) => rule.toString())).toEqual([
-      expect.stringContaining('text-decoration: underline'),
-      expect.stringContaining('content: none'),
-    ])
-  })
-
   it('uses the hover variant instead of raw hover selectors in arbitrary variants', () => {
     const violations = ['app', 'components', 'hooks', 'lib', 'stores'].flatMap((directory) => {
       const root = resolve(process.cwd(), directory)

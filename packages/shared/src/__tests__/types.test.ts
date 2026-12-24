@@ -18,7 +18,7 @@ import { goalSchema, paginatedGoalResponseSchema } from '../types/goal'
 import { profileSchema, setNameRequestSchema } from '../types/profile'
 import { notificationItemSchema, notificationsResponseSchema, unsubscribePushInputSchema } from '../types/notification'
 import { achievementSchema, gamificationProfileSchema } from '../types/gamification'
-import { appConfigSchema, DEFAULT_CONFIG, upgradeRequiredSchema } from '../types/config'
+import { appConfigSchema, DEFAULT_CONFIG } from '../types/config'
 
 import {
   userSchema,
@@ -27,7 +27,6 @@ import {
   refreshResponseSchema,
   sendCodeRequestSchema,
   verifyCodeRequestSchema,
-  googleAuthRequestSchema,
   googleCodeAuthRequestSchema,
   googleCodeAuthResponseSchema,
 } from '../types/auth'
@@ -43,12 +42,7 @@ import {
   chatResponseSchema,
 } from '../types/chat'
 import {
-  agentCapabilitySchema,
-  agentExecuteOperationResponseSchema,
-  appSurfaceSchema,
-  pendingAgentOperationConfirmationSchema,
-  pendingAgentOperationSchema,
-  userDataCatalogEntrySchema,
+  agentExecuteOperationResponseSchema, pendingAgentOperationConfirmationSchema, pendingAgentOperationSchema,
 } from '../types/ai'
 
 import {
@@ -68,10 +62,7 @@ import {
 } from '../types/subscription'
 
 import {
-  referralCodeSchema,
-  referralStatsSchema,
-  referralDashboardSchema,
-  referralDashboardPresentationSchema,
+  referralStatsSchema, referralDashboardSchema, referralDashboardPresentationSchema,
 } from '../types/referral'
 
 import {
@@ -640,23 +631,6 @@ describe('config schema', () => {
   })
 })
 
-describe('upgradeRequiredSchema', () => {
-  it('parses a valid upgrade-required response', () => {
-    const result = upgradeRequiredSchema.safeParse({
-      upgradeRequired: true,
-      minVersion: '1.0.0',
-    })
-    expect(result.success).toBe(true)
-  })
-
-  it('rejects when upgradeRequired is not literally true', () => {
-    const result = upgradeRequiredSchema.safeParse({
-      upgradeRequired: false,
-      minVersion: '1.0.0',
-    })
-    expect(result.success).toBe(false)
-  })
-})
 
 
 describe('auth schemas', () => {
@@ -809,32 +783,6 @@ describe('auth schemas', () => {
         email: 'test@test.com',
         language: 'en',
       })
-      expect(result.success).toBe(false)
-    })
-  })
-
-  describe('googleAuthRequestSchema', () => {
-    it('parses valid google auth request', () => {
-      const result = googleAuthRequestSchema.safeParse({
-        accessToken: 'google-access-token',
-        language: 'en',
-      })
-      expect(result.success).toBe(true)
-    })
-
-    it('accepts optional google tokens and referralCode', () => {
-      const result = googleAuthRequestSchema.safeParse({
-        accessToken: 'token',
-        language: 'en',
-        googleAccessToken: 'g-access',
-        googleRefreshToken: 'g-refresh',
-        referralCode: 'REF123',
-      })
-      expect(result.success).toBe(true)
-    })
-
-    it('rejects missing accessToken', () => {
-      const result = googleAuthRequestSchema.safeParse({ language: 'en' })
       expect(result.success).toBe(false)
     })
   })
@@ -1275,62 +1223,6 @@ describe('chat schemas', () => {
 
 
 describe('ai schemas', () => {
-  it('parses a valid capability entry', () => {
-    const result = agentCapabilitySchema.safeParse({
-      id: 'habit.read',
-      displayName: 'Read habits',
-      description: 'Lists habit data',
-      domain: 'habits',
-      scope: 'habits.read',
-      riskClass: 'Low',
-      isMutation: false,
-      isPhaseOneReadOnly: false,
-      confirmationRequirement: 'None',
-      planRequirement: null,
-      featureFlagKeys: ['ai.reliable'],
-      chatToolNames: ['read_habits'],
-      mcpToolNames: ['execute_agent_operation_v2'],
-      controllerActionKeys: ['HabitsController.List'],
-    })
-
-    expect(result.success).toBe(true)
-  })
-
-  it('parses a valid app surface', () => {
-    const result = appSurfaceSchema.safeParse({
-      id: 'chat',
-      displayName: 'Chat',
-      description: 'AI chat surface',
-      howToSteps: ['Open chat', 'Ask Orbit to do something'],
-      notes: ['Mobile and web supported'],
-      relatedCapabilityIds: ['habit.read'],
-      relatedControllerActionKeys: ['ChatController.Post'],
-    })
-
-    expect(result.success).toBe(true)
-  })
-
-  it('parses a valid user data catalog entry', () => {
-    const result = userDataCatalogEntrySchema.safeParse({
-      id: 'profile',
-      displayName: 'Profile',
-      description: 'User profile data',
-      sensitivity: 'moderate',
-      retentionNotes: 'Retained until account deletion',
-      aiReadable: true,
-      aiMutableInPhaseOne: true,
-      fields: [
-        {
-          name: 'timeZone',
-          meaning: 'User timezone',
-          aiReadable: true,
-          aiMutableInPhaseOne: true,
-        },
-      ],
-    })
-
-    expect(result.success).toBe(true)
-  })
 
   it('parses pending-operation confirmation and execution payloads', () => {
     const pendingResult = pendingAgentOperationSchema.safeParse({
@@ -1851,20 +1743,6 @@ describe('referral schemas', () => {
   it('still rejects malformed dashboard facts', () => {
     expect(referralDashboardPresentationSchema.safeParse({ code: 'REF123', link: stats.referralLink, stats: { ...stats, successfulReferrals: '8' } }).success).toBe(false)
   })
-  describe('referralCodeSchema', () => {
-    it('parses valid referral code', () => {
-      const result = referralCodeSchema.safeParse({
-        code: 'REF123',
-        link: 'https://app.useorbit.org/ref/REF123',
-      })
-      expect(result.success).toBe(true)
-    })
-
-    it('rejects missing link', () => {
-      const result = referralCodeSchema.safeParse({ code: 'REF123' })
-      expect(result.success).toBe(false)
-    })
-  })
 
   describe('referralStatsSchema', () => {
     it('parses valid referral stats', () => {
@@ -2095,13 +1973,11 @@ describe('barrel re-exports', () => {
     expect(barrel.loginResponseSchema).toBeDefined()
     expect(barrel.chatMessageSchema).toBeDefined()
     expect(barrel.chatResponseSchema).toBeDefined()
-    expect(barrel.agentCapabilitySchema).toBeDefined()
     expect(barrel.pendingAgentOperationSchema).toBeDefined()
     expect(barrel.mutationTypeSchema).toBeDefined()
     expect(barrel.syncChangesV2ResponseSchema).toBeDefined()
     expect(barrel.planPriceSchema).toBeDefined()
     expect(barrel.billingDetailsSchema).toBeDefined()
-    expect(barrel.referralCodeSchema).toBeDefined()
     expect(barrel.referralDashboardSchema).toBeDefined()
     expect(barrel.apiKeySchema).toBeDefined()
     expect(barrel.apiKeyCreateRequestSchema).toBeDefined()

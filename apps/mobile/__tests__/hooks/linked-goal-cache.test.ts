@@ -5,7 +5,7 @@ import { goalKeys, QUERY_STALE_TIMES } from '@orbit/shared/query'
 import { createMockGoal } from '@orbit/shared/__tests__/factories'
 import { logHabitResponseSchema } from '@orbit/shared/types/habit'
 import { goalDetailWithMetricsSchema } from '@orbit/shared/types/goal'
-import { useLogHabit } from '@/hooks/use-habits'
+import { useLogHabit } from '@/hooks/use-habit-logging'
 
 import { performQueuedApiMutation } from '@/lib/queued-api-mutation'
 

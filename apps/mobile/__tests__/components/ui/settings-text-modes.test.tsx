@@ -1,4 +1,5 @@
 import React from 'react'
+import { SIZES } from '@/components/kit/sizes'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, describe, expect, it } from 'vitest'
 import { StyleSheet } from 'react-native'
@@ -17,7 +18,7 @@ describe.each([['ListRow', ListRow]] as const)('%s text modes', (_name, Row) => 
     const row = tree!.root.findAll((node) => String(node.type) === 'Pressable')[0]!
     const declared = row.props.style
     const style = StyleSheet.flatten(typeof declared === 'function' ? declared({ pressed: false }) : declared)
-    expect(style).toMatchObject({ minHeight: 52 })
+    expect(style).toMatchObject({ minHeight: SIZES.cell.height })
     if (fontScale > 1.3) expect(style).toMatchObject({ alignItems: 'center' })
     await act(() => tree!.update(<></>))
   })

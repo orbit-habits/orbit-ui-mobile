@@ -78,7 +78,8 @@ describe.each(['en', 'pt-BR'])('native Astra plan in %s', locale => {
       const block = tree.root.findAll(node => typeof node.type === 'string' && node.props.testID === `astra-plan-${plan.id}`)[0]!
       expect(StyleSheet.flatten(block.props.style)).toMatchObject({ width: '100%', minWidth: 0 })
       const frame = tree.root.findAll(node => typeof node.type === 'string' && node.props.testID === 'block-frame-resting')[0]!
-      expect(StyleSheet.flatten(frame.props.style)).toMatchObject({ padding: 16, gap: 12 })
+      expect(StyleSheet.flatten(frame.props.style)).toMatchObject({ gap: 12, paddingVertical: 8 })
+      expect((StyleSheet.flatten(frame.props.style) as { padding?: number }).padding).toBeUndefined()
       const before = tree.root.findAll(node => typeof node.type === 'string' && node.props.role === 'listitem')[0]!
       expect(StyleSheet.flatten(before.props.style)).toMatchObject({ gap: 12, minWidth: 0 })
       await act(() => tree.update(<PlanBlock plan={{ ...plan, steps: plan.steps.map(step => ({ ...step, status: 'done' })) }} />))

@@ -80,15 +80,14 @@ function CheckRowCopy({ error, description, proposed, ...label }: Readonly<Pick<
 }
 
 function ColumnCheckRow({ label, checked, onChange, description, error, value, disabled, loading }: Readonly<CheckRowProps>) {
-  return <div className="orbit-list-row-column">
-    <button type="button" role="checkbox" aria-label={label} aria-checked={checked} aria-busy={loading || undefined} {...waitingControlProps(disabled, loading, () => onChange(!checked))} data-loading={loading ? '' : undefined} data-error={error ? '' : undefined} className={`orbit-list-row-body orbit-hover-text relative flex w-full items-center rounded-[12px] border-0 bg-transparent text-left ${dimWhenDisabled(loading)}`} style={{ minHeight: error || description ? 68 : 52, paddingInline: SPACING.s0, paddingBlock: SPACING.s12, gap: 8 }}>
-      <span aria-hidden="true" data-slot="list-row-body" data-press-fill="" className="orbit-list-row-outset" />
-      <span data-slot="list-row-content" className="flex min-w-0 flex-1 flex-col" style={{ gap: 4 }}>
+  return <div data-slot="list-row">
+    <button type="button" role="checkbox" aria-label={label} aria-checked={checked} aria-busy={loading || undefined} {...waitingControlProps(disabled, loading, () => onChange(!checked))} data-loading={loading ? '' : undefined} data-error={error ? '' : undefined} className={`group/column-check orbit-hover-text relative flex w-full items-center rounded-[12px] border-0 bg-transparent text-left ${dimWhenDisabled(loading)}`} style={{ minHeight: error || description ? 68 : 52, paddingInline: SPACING.s0, paddingBlock: SPACING.s12, gap: 8 }}>
+      <span data-slot="list-row-content" className="flex min-w-0 flex-1 flex-col group-hover/column-check:underline group-hover/column-check:decoration-[1.5px] group-hover/column-check:underline-offset-4" style={{ gap: 4 }}>
         <Text role="row" tone="fg1" fit="label">{label}</Text>
         {error || description ? <span data-slot="check-row-description"><Text role="secondary" tone={error ? 'statusBadText' : 'fg2'} fit="prose">{error ?? description}</Text></span> : null}
       </span>
       {value !== undefined ? <span className="relative shrink-0"><Text role="meta" tone="fg2" fit="label">{value}</Text></span> : null}
-      <span aria-hidden="true" style={{ minHeight: 'max(28px, 1.38125rem)', alignSelf: 'flex-start' }} className="relative flex w-4 shrink-0 items-center justify-center text-[var(--fg-1)]">
+      <span aria-hidden="true" style={{ minHeight: '1.28rem', alignSelf: 'flex-start' }} className="relative flex w-4 shrink-0 items-center justify-center text-[var(--fg-1)]">
         <span data-slot="check-row-indicator" className="relative isolate grid size-4 place-items-center rounded-[var(--r-well)]">
           {loading ? <SkeletonFace /> : null}
           {checked ? <Check size={16} strokeWidth={1.5} /> : null}

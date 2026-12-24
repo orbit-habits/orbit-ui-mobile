@@ -5,7 +5,7 @@ import { sheetTestControls } from '@/__tests__/support/sheet-double'
 
 interface TestNode {
   type: unknown
-  props: { children?: unknown; onClick?: () => void }
+  props: { children?: unknown; onClick?: () => void; onPress?: () => void; testID?: string }
   findAll: (predicate: (node: TestNode) => boolean) => TestNode[]
 }
 
@@ -57,11 +57,15 @@ function hasSheet() {
   return tree.root.findAll((node) => node.type === 'Sheet').length > 0
 }
 
+function hasNotice() {
+  return tree.root.findAll((node) => node.type === 'View' && node.props.testID === 'version-update-notice').length > 0
+}
+
 async function pressAction(label: string) {
-  const button = tree.root.findAll((node) => typeof node.props.onClick === 'function' &&
+  const button = tree.root.findAll((node) => (typeof node.props.onClick === 'function' || typeof node.props.onPress === 'function') &&
     node.findAll((child) => child.type === 'Text' && child.props.children === label).length > 0).at(-1)
   if (!button) throw new Error(`Missing action: ${label}`)
-  await TestRenderer.act(() => { button.props.onClick?.() })
+  await TestRenderer.act(() => { (button.props.onClick ?? button.props.onPress)?.() })
 }
 
 async function dismiss() {
@@ -117,10 +121,8 @@ describe('Android flexible update recovery', () => {
       expect(mocks.startUpdate).toHaveBeenCalledTimes(2)
     }
     await TestRenderer.act(() => { mocks.statusListener?.({ status: 11, bytesDownloaded: 100, totalBytesToDownload: 100 }) })
-    expect(hasSheet()).toBe(true)
+    expect(hasNotice()).toBe(true)
     await pressAction('versionUpdate.restartCta')
-    expect(mocks.installUpdate).not.toHaveBeenCalled()
-    await dismiss()
     expect(mocks.installUpdate).toHaveBeenCalledOnce()
   })
 

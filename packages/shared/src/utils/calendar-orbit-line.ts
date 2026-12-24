@@ -84,16 +84,3 @@ export function buildCalendarOrbitRequest(line: CalendarOrbitSentence, locale: s
   const month = formatMonth(line, locale)
   return { id: `calendar-month:${line.month}`, label: capitalizeFirstLetter(month), prompt: translate('calendar.orbit.askMonth', { month }) }
 }
-
-export interface CalendarPageTurn {
-  readonly view: CalendarView
-  readonly page: string
-  readonly turns: number
-}
-
-/** Counts the pages the person turns. A view switch is not a page turn, so it keeps the count. */
-export function nextCalendarPageTurn(previous: CalendarPageTurn, view: CalendarView, page: string): CalendarPageTurn {
-  if (previous.view !== view) return { view, page, turns: previous.turns }
-  if (previous.page === page) return previous
-  return { view, page, turns: previous.turns + 1 }
-}

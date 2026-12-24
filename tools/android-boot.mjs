@@ -8,8 +8,8 @@ import { setTimeout } from "node:timers/promises"
 import { SaxesParser } from "saxes"
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..")
-// React Native writes a testID to the Android resource-id. The shared QuestionFlow frame draws the guided intro and every
-// question, so this id does not change with the copy, the locale or the order of the steps.
+// React Native writes a testID to the Android resource-id. The guided onboarding holds this id
+// on its root view, so the id does not change with the copy, the locale or the order of the steps.
 export const QUESTION_FLOW_ID = "question-flow"
 const UPDATE_REQUIRED_FAILURE = "build version is below the server minimum (update-required dialog rendered)"
 const NOT_RESPONDING_FAILURE = "app is not responding before its first screen"

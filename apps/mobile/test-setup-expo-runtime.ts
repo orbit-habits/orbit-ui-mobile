@@ -1,4 +1,8 @@
+import Module from 'node:module'
 import { installExpoGlobalPolyfill } from 'expo-modules-core/src/polyfill/dangerous-internal'
+
+// WHY: Metro turns a required binary file into a number, and Node would read it as code. https://metrobundler.dev/docs/configuration/#assetexts
+Object.assign(Reflect.get(Module, '_extensions') as object, { '.bin': (module: { exports: unknown }) => { module.exports = 1 } })
 
 installExpoGlobalPolyfill()
 

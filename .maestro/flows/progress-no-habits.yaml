@@ -25,18 +25,22 @@ tags:
 - extendedWaitUntil:
     visible: "No habits yet"
     timeout: 20000
-- scrollUntilVisible:
-    element: "Create manually"
-    centerElement: true
+- assertVisible:
+    text: "Create habit"
+    id: "button-primary-sm"
 - tapOn: "Progress"
 - scrollUntilVisible:
     element: "Achievements"
 - tapOn: "Achievements"
 - extendedWaitUntil:
-    visible: "Level 1 · Starter"
+    visible: "Level 1"
     timeout: 20000
+# With no medal earned, the page says so and offers View habits above the unearned rows, which stand lower on the page.
+- assertVisible: "View habits"
+- scrollUntilVisible:
+    element: "First Orbit"
+    waitToSettleTimeoutMs: 500
 - assertVisible: "First Orbit"
-- assertNotVisible: "View habits"
 - tapOn: "Back to Progress"
 - extendedWaitUntil:
     visible: "Profile"
@@ -47,9 +51,9 @@ tags:
     timeout: 20000
 - tapOn: "Preferences"
 - extendedWaitUntil:
-    visible: ".*Language.*"
+    visible: "(Change|Mudar): English"
     timeout: 20000
-- tapOn: ".*Language.*"
+- tapOn: "(Change|Mudar): English"
 - extendedWaitUntil:
     visible: "Português"
     timeout: 15000
@@ -70,15 +74,18 @@ tags:
 - extendedWaitUntil:
     visible: "Nenhum hábito ainda"
     timeout: 20000
-- scrollUntilVisible:
-    element: "Criar manualmente"
-    centerElement: true
+- assertVisible:
+    text: "Criar hábito"
+    id: "button-primary-sm"
 - tapOn: "Progresso"
 - scrollUntilVisible:
     element: "Conquistas"
 - tapOn: "Conquistas"
 - extendedWaitUntil:
-    visible: "Nível 1 · Iniciante"
+    visible: "Nível 1"
     timeout: 20000
+- assertVisible: "Ver hábitos"
+- scrollUntilVisible:
+    element: "Primeira órbita"
+    waitToSettleTimeoutMs: 500
 - assertVisible: "Primeira órbita"
-- assertNotVisible: "Ver hábitos"

@@ -7,13 +7,15 @@ import ICUCommonJs from 'i18next-icu/cjs'
 import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
 import { authLocales, authScreenStates, createLoginScreenFixture, type AuthScreenState } from '@orbit/shared/__tests__/auth-screen-fixtures'
-import { motionDurations, SIGN_IN_BUTTON_HEIGHT, SIGN_IN_TITLE_SIZE } from '@orbit/shared/theme'
+import { motionDurations, SIGN_IN_BUTTON_HEIGHT } from '@orbit/shared/theme'
+import { plainTitle } from '@orbit/shared/utils'
 import { measureSafeArea, type GeometryHost } from '@/__tests__/support/safe-area-geometry'
 import { testI18n } from '@/__tests__/support/i18n'
 import { LoginContent, type LoginCallback } from '@/components/auth/login-content'
-import { GuidedSignInContext, GuidedSignInProvider } from '@/components/auth/guided-sign-in'
 import { Input } from '@/components/ui/input'
+import { SceneHostContext } from '@/components/scene'
 import { applyPostHogGate } from '@/lib/posthog'
+import { useAuthStore } from '@/stores/auth-store'
 import { __setWindowDimensions } from '@/test-mocks/react-native'
 
 const { act, create } = require('react-test-renderer')
@@ -57,6 +59,8 @@ const handlers = {
   signInWithGoogle: vi.fn(), signInWithApple: vi.fn(), onCodeChange: vi.fn(), continueAccount: vi.fn(), openTerms: vi.fn(), openPrivacyPolicy: vi.fn(),
 }
 const HEIGHT = 780
+const shown: { spec: { act: string; options?: Record<string, unknown> } }[] = []
+const sceneHost = { show: (_owner: object, run: (typeof shown)[number]) => { shown.push(run) }, hide: () => {}, moved: () => {} }
 let tree: { root: Node; unmount: () => void; toJSON: () => GeometryHost } | null = null
 
 function textOf(node: Node): string {
@@ -69,7 +73,8 @@ function nameOf(node: Node) { return typeof node.props.accessibilityLabel === 's
 function button(name: string) { return buttons().find((node) => nameOf(node) === name) }
 function usableControls() { return buttons().filter((node) => !(node.props.accessibilityState as { disabled?: boolean } | undefined)?.disabled).map(nameOf).sort((first, second) => first.localeCompare(second)) }
 function inputs() { return tree!.root.findAll((node) => node.type === 'TextInput') }
-function heading() { return tree!.root.findAll((node) => node.type === 'Text' && node.props.accessibilityRole === 'header') }
+function headings() { return tree!.root.findAll((node) => typeof node.type === 'string' && node.props.accessibilityRole === 'header').map((node) => String(node.props.accessibilityLabel)) }
+function lastScene() { return shown.at(-1)?.spec }
 function byTestID(testID: string) { return tree!.root.findAll((node) => node.props.testID === testID && typeof node.type === 'string') }
 function press(name: string) { act(() => { (button(name)!.props.onPress as () => void)() }) }
 
@@ -82,11 +87,12 @@ function show(state: AuthScreenState, locale: Locale, options: { guided?: boolea
   const width = options.width ?? 360
   __setWindowDimensions({ width, height: HEIGHT, scale: 1, fontScale: 1 })
   act(() => {
-    tree = create(<View style={{ width, height: HEIGHT }}><GuidedSignInContext value={options.guided ?? true}><LoginContent callback={options.callback} /></GuidedSignInContext></View>)
+    tree = create(<SceneHostContext.Provider value={sceneHost}><View style={{ width, height: HEIGHT }}><LoginContent callback={options.callback} /></View></SceneHostContext.Provider>)
   })
+  act(() => {})
   return fixture.t
 }
-function close() { if (tree) act(() => tree!.unmount()); tree = null }
+function close() { shown.length = 0; if (tree) act(() => tree!.unmount()); tree = null }
 
 beforeAll(async () => { await applyPostHogGate(true) })
 
@@ -102,53 +108,38 @@ describe.each(authLocales)('guided sign-in on Android in %s', (locale) => {
   it('asks the email question once: the heading and the accessible name of the field are one string', () => {
     const t = show('email', locale)
     const question = t('auth.email')
-    expect(heading().map(textOf)).toEqual([question])
+    expect(headings()).toEqual([question])
     expect(inputs().map((input) => input.props.accessibilityLabel)).toEqual([question])
-    expect(allText()).not.toContain(t('auth.emailTitle'))
+    expect(allText()).not.toContain(t('auth.signIn'))
     expect(tree!.root.findAll((node) => node.props['data-asset' as never] === 'orbit-lockup')).toHaveLength(0)
   })
 
-  it('draws the field, Continue, the or divider, Google and Apple in that order, and each provider runs its handler', () => {
+  it('draws the field, Continue, Google and Apple in that order, with the or note on the desk, and each provider runs its handler', () => {
     const t = show('email', locale)
     const providers = byTestID('login-providers')[0]!
     expect(textOf(providers)).toContain(t('auth.signInWithGoogle'))
     expect(textOf(providers)).toContain(t('auth.signInWithApple'))
-    expect(textOf(byTestID('login-divider')[0]!)).toBe(t('auth.orContinueWith'))
-    const parts = ['login-continue', 'login-divider', 'login-providers']
-    const order = byTestID('login-column')[0]!.findAll((node) => node.type === 'TextInput' || (typeof node.type === 'string' && parts.includes(node.props.testID as string)))
-      .map((node) => node.type === 'TextInput' ? 'field' : node.props.testID)
-    expect(order).toEqual(['field', ...parts])
-    expect(buttons().filter((node) => nameOf(node) === t('auth.sendCode')), 'the column holds the only Continue: the step pins no action').toHaveLength(1)
-    expect(textOf(byTestID('login-continue')[0]!)).toBe(t('auth.sendCode'))
+    expect(textOf(byTestID('desk')[0]!)).toContain(t('auth.orContinueWith'))
+    const names = [t('auth.sendCode'), t('auth.signInWithGoogle'), t('auth.signInWithApple')]
+    const order = tree!.root.findAll((node) => node.type === 'TextInput' || (node.type === 'Pressable' && names.includes(nameOf(node))))
+      .map((node) => node.type === 'TextInput' ? 'field' : nameOf(node))
+    expect(order).toEqual(['field', ...names])
+    expect(buttons().filter((node) => nameOf(node) === t('auth.sendCode'))).toHaveLength(1)
     press(t('auth.signInWithGoogle'))
     press(t('auth.signInWithApple'))
     expect(handlers.signInWithGoogle).toHaveBeenCalledOnce()
     expect(handlers.signInWithApple).toHaveBeenCalledOnce()
   })
 
-  it.each([{ width: 412, cap: undefined, margin: undefined }, { width: 1440, cap: 360, margin: 'auto' }])('keeps the field, Continue and the providers in one column, at most 360 wide in the centre from 1024, and as wide as the block below it ($width px)', ({ width, cap, margin }) => {
-    show('email', locale, { width })
-    const style = StyleSheet.flatten(byTestID('login-column')[0]!.props.style as never) as { width?: string; maxWidth?: number; marginHorizontal?: string }
-    expect(style.width).toBe('100%')
-    expect(style.maxWidth).toBe(cap)
-    expect(style.marginHorizontal).toBe(margin)
-    for (const testID of ['login-continue', 'login-providers']) {
-      expect(StyleSheet.flatten(byTestID(testID)[0]!.props.style as never), testID).toMatchObject(testID === 'login-providers' ? { width: '100%' } : { alignSelf: 'stretch' })
-    }
-  })
-
-  it('gives the field, Continue, Google and Apple one resting height and the three buttons one title size', () => {
+  it('gives the field one resting height and every action a target of 44 or more', () => {
     const t = show('email', locale)
     const field = StyleSheet.flatten(inputs()[0]!.props.style as never) as { minHeight: number; paddingVertical: number; lineHeight: number }
-    expect(field.minHeight + 2, 'the field and its resting border').toBe(SIGN_IN_BUTTON_HEIGHT)
+    expect(field.minHeight, 'the field rests at the height of a sign-in button').toBe(SIGN_IN_BUTTON_HEIGHT)
     expect(field.paddingVertical * 2 + field.lineHeight).toBe(field.minHeight)
-    const actions = [t('auth.sendCode'), t('auth.signInWithGoogle'), t('auth.signInWithApple')].map((name) => button(name)!)
-    for (const action of actions) {
+    for (const action of [t('auth.sendCode'), t('auth.signInWithGoogle'), t('auth.signInWithApple')].map((name) => button(name)!)) {
       const style: unknown = action.props.style
-      const box = StyleSheet.flatten((typeof style === 'function' ? style({ pressed: false }) : style) as never) as { minHeight?: number }
-      expect(box.minHeight, nameOf(action)).toBe(SIGN_IN_BUTTON_HEIGHT)
-      const title = action.findAll((node) => node.type === 'Text' && typeof node.props.children === 'string')[0]!
-      expect(StyleSheet.flatten(title.props.style as never), nameOf(action)).toMatchObject({ fontSize: SIGN_IN_TITLE_SIZE, fontFamily: 'Geist_500Medium' })
+      const box = StyleSheet.flatten((typeof style === 'function' ? style({ pressed: false }) : style) as never) as { minHeight?: number; height?: number }
+      expect(box.minHeight ?? box.height ?? 0, nameOf(action)).toBeGreaterThanOrEqual(44)
     }
   })
 
@@ -186,25 +177,25 @@ describe.each(authLocales)('guided sign-in on Android in %s', (locale) => {
   it('keeps the step with the human check in its place, and Continue loads only while a press waits for the check', () => {
     const turnstile = { turnstileSiteKey: 'site-key', turnstileToken: null, turnstileResetKey: 0, onTurnstileToken: vi.fn() }
     const t = show('email', locale, { overrides: turnstile })
-    expect(heading().map(textOf)).toEqual([t('auth.email')])
+    expect(headings()).toEqual([t('auth.email')])
     const busy = (name = t('auth.sendCode')) => (button(name)!.props.accessibilityState as { busy?: boolean } | undefined)?.busy ?? false
     expect({ busy: busy(), hint: button(t('auth.sendCode'))!.props.accessibilityHint }).toEqual({ busy: false, hint: undefined })
     expect(tree!.root.findAll((node) => node.type === 'TurnstileWidget')).toHaveLength(1)
     close()
     show('email', locale, { overrides: { ...turnstile, awaitsCheck: true } })
     expect(busy()).toBe(true)
-    for (const guided of [true, false]) {
+    {
       close()
-      show('code', locale, { guided, overrides: { ...turnstile, awaitsCheck: true } })
+      show('code', locale, { overrides: { ...turnstile, awaitsCheck: true } })
       expect(tree!.root.findAll((node) => node.type === 'TurnstileWidget')).toHaveLength(1)
-      expect(busy(t('auth.verify')), `guided ${guided}`).toBe(true)
+      expect(busy(t('auth.verify')), 'code').toBe(true)
     }
   })
 
   it('asks the code question, and the Orbit line states where the code went', () => {
     const t = show('code', locale)
-    expect(heading().map(textOf)).toEqual([t('auth.verificationCode')])
-    expect(heading()[0]!.props.accessibilityHint).toBe(t('auth.line.codeSent', { email: 'person@example.com' }))
+    expect(headings()).toEqual([t('auth.verificationCode')])
+    expect(allText()).toContain(t('auth.line.codeSent', { email: 'person@example.com' }))
     expect(inputs().map((input) => input.props.accessibilityLabel)).toEqual([t('auth.verificationCode')])
     press(t('auth.changeEmail'))
     expect(handlers.backToEmail).toHaveBeenCalledOnce()
@@ -212,7 +203,7 @@ describe.each(authLocales)('guided sign-in on Android in %s', (locale) => {
 
   it('keeps the code step with the server message after a wrong code', () => {
     const t = show('code wrong', locale)
-    expect(heading().map(textOf)).toEqual([t('auth.verificationCode')])
+    expect(headings()).toEqual([t('auth.verificationCode')])
     expect(allText()).toContain(t('auth.errors.invalidCode'))
     expect(inputs()[0]!.props.editable).not.toBe(false)
     press(t('auth.verify'))
@@ -221,7 +212,9 @@ describe.each(authLocales)('guided sign-in on Android in %s', (locale) => {
 
   it('names the expired code in the Orbit line and offers the resend action, not a retype', () => {
     const t = show('code expired', locale)
-    expect(heading()[0]!.props.accessibilityHint).toBe(t('auth.line.codeExpired'))
+    expect(allText()).toContain(t('auth.line.codeExpired'))
+    expect(textOf(byTestID('login-code-expired')[0]!), 'the expired line is announced as an alert').toBe(t('auth.line.codeExpired'))
+    expect(byTestID('login-code-expired')[0]!.props.accessibilityRole).toBe('alert')
     expect(button(t('auth.verify'))).toBeUndefined()
     expect(inputs()[0]!.props.editable).toBe(false)
     expect(allText()).not.toContain(t('auth.errors.codeExpired'))
@@ -231,7 +224,7 @@ describe.each(authLocales)('guided sign-in on Android in %s', (locale) => {
 
   it('names the lock with its countdown and offers no action the server refuses', () => {
     const t = show('locked out', locale)
-    expect(heading()[0]!.props.accessibilityHint).toBe(t('auth.line.codeLocked', { time: '15:00' }))
+    expect(allText()).toContain(t('auth.line.codeLocked', { time: '15:00' }))
     expect(textOf(byTestID('capacity-notice')[0]!)).toBe(t('auth.errors.tooManyAttempts'))
     expect(button(t('auth.verify'))).toBeUndefined()
     expect(button(t('auth.resendCode'))).toBeUndefined()
@@ -297,13 +290,16 @@ describe.each(authLocales)('guided sign-in on Android in %s', (locale) => {
     const t = show('from onboarding', locale, { overrides: { plannedHabitCount: count } })
     const line = t('auth.line.plan', { count })
     expect(line).toContain(String(count))
-    expect(heading()[0]!.props.accessibilityHint).toBe(line)
+    expect(allText()).toContain(line)
     expect(button(t('auth.onboarding.continue'))).toBeDefined()
   })
 
-  it('keeps the referral banner and the legal line with both links', () => {
+  it('keeps the invite screen, then the legal line with both links', () => {
     const t = show('referred', locale)
+    expect(headings()).toEqual([plainTitle(t('referral.loginTitle'))])
     expect(allText()).toContain(t('referral.loginBanner'))
+    press(t('onboarding.flow.continue'))
+    expect(headings()).toEqual([t('auth.email')])
     const links = tree!.root.findAll((node) => node.type === 'Text' && node.props.accessibilityRole === 'link')
     expect(links).toHaveLength(2)
     act(() => { (links[0]!.props.onPress as () => void)(); (links[1]!.props.onPress as () => void)() })
@@ -311,88 +307,76 @@ describe.each(authLocales)('guided sign-in on Android in %s', (locale) => {
     expect(handlers.openPrivacyPolicy).toHaveBeenCalledOnce()
   })
 
-  it('shows the account that came back as one centred block with its one action', () => {
+  it('shows the account that came back as one block with its one action', () => {
     const t = show('account back', locale)
-    expect(heading().map(textOf)).toEqual([t('auth.accountBack.title')])
-    expect(byTestID('orbit-mascot')[0]!.props['data-orbit-state' as never]).toBe('parado')
+    expect(headings()).toEqual([t('auth.accountBack.title')])
+    expect(lastScene()?.act).toBe('hello')
     expect(buttons()).toHaveLength(1)
     press(t('auth.accountBack.action'))
     expect(handlers.continueAccount).toHaveBeenCalledOnce()
   })
 
-  it.each(['google', 'apple'] as const)('shows a failed %s callback as a full-surface state with Orbit in Parado, the message and the way back to sign-in', (provider) => {
+  it.each(['google', 'apple'] as const)('shows a failed %s callback as a full-surface state with the message and the way back to sign-in', (provider) => {
     const t = show('email', locale, { callback: { state: 'failed', provider, onContinue: vi.fn() } })
     const message = t(provider === 'apple' ? 'auth.errors.appleError' : 'auth.errors.googleError')
     const state = byTestID('guided-callback-failure')[0]!
     expect(textOf(state)).toContain(message)
-    const mascot = state.findAll((node) => node.props.testID === 'orbit-mascot' && typeof node.type === 'string')[0]!
-    expect(mascot.props['data-orbit-state' as never]).toBe('parado')
-    expect(mascot.props['data-orbit-face' as never]).toBe('rig')
-    expect(byTestID('question-flow')).toHaveLength(0)
     expect(inputs()).toHaveLength(0)
     expect(buttons().map(nameOf)).toEqual([t('common.retry')])
     press(t('common.retry'))
     expect(byTestID('guided-callback-failure')).toHaveLength(0)
-    expect(heading().map(textOf)).toEqual([t('auth.email')])
+    expect(headings()).toEqual([t('auth.email')])
     expect(allText()).not.toContain(message)
     press(t('auth.signInWithGoogle'))
     expect(handlers.signInWithGoogle).toHaveBeenCalledOnce()
   })
 
-  it.each(['google', 'apple'] as const)('returns to the email step with Orbit in Parado and no error text after the person cancels %s', (provider) => {
+  it.each(['google', 'apple'] as const)('returns to the email step and shows no error text after the person cancels %s', (provider) => {
     const t = show('email', locale, { callback: { state: 'cancelled', provider, onContinue: vi.fn() } })
-    expect(heading().map(textOf)).toEqual([t('auth.email')])
-    expect(byTestID('orbit-mascot')[0]!.props['data-orbit-state' as never]).toBe('parado')
+    expect(headings()).toEqual([t('auth.email')])
+    expect(lastScene()?.act).toBe('mail')
     expect(byTestID('guided-callback-failure')).toHaveLength(0)
     expect(allText()).not.toContain(t(provider === 'apple' ? 'auth.errors.appleError' : 'auth.errors.googleError'))
     expect(tree!.root.findAll((node) => node.props.accessibilityRole === 'alert')).toHaveLength(0)
     expect(usableControls()).toEqual(expect.arrayContaining([t('auth.signInWithGoogle'), t('auth.sendCode')]))
   })
 
-  it.each(['failed', 'cancelled'] as const)('keeps the provider line of the current surface with the flag off after a %s callback', (state) => {
-    const t = show('email', locale, { guided: false, callback: { state, provider: 'google', onContinue: vi.fn() } })
-    expect(byTestID('guided-callback-failure')).toHaveLength(0)
-    expect(allText()).toContain(t('auth.errors.googleError'))
-  })
-
-  it('keeps the provider action busy while the callback waits', () => {
+  it('shows the wait of the provider while the callback is pending', () => {
     const t = show('email', locale, { callback: { state: 'pending', provider: 'google', onContinue: vi.fn() } })
-    expect((button(t('auth.signInWithGoogle'))!.props.accessibilityState as { busy?: boolean }).busy).toBe(true)
-    expect(inputs()[0]!.props.editable).toBe(false)
+    expect(headings()).toEqual([plainTitle(t('auth.signingIn'))])
+    expect(inputs()).toHaveLength(0)
   })
 
-  it.each(authScreenStates)('keeps every control of the current surface in %s, with Orbit never resting and no old name', (state) => {
-    show(state, locale, { guided: false })
-    const currentControls = usableControls()
-    const currentFields = inputs().length
-    close()
-    show(state, locale)
-    const guidedControls = usableControls()
-    for (const control of currentControls) expect(guidedControls, `${state}: ${control}`).toContain(control)
-    expect(inputs()).toHaveLength(currentFields)
-    const states = byTestID('orbit-mascot').map((node) => node.props['data-orbit-state' as never])
-    expect(states).toEqual(['parado'])
+  it.each(authScreenStates)('keeps a heading, the way on and no old name or spinner in %s', (state) => {
+    const t = show(state, locale)
+    const code = createLoginScreenFixture(state, locale).step === 'code'
+    expect(headings()).toHaveLength(1)
+    if (state !== 'account back' && state !== 'referred') expect(inputs()).toHaveLength(1)
+    if (state === 'account back') expect(usableControls()).toEqual([t('auth.accountBack.action')])
+    else if (state === 'referred') expect(usableControls()).toEqual([t('onboarding.flow.continue')])
+    else if (!code) expect(usableControls()).toEqual(expect.arrayContaining([t('auth.sendCode')]))
+    expect(lastScene(), state).toBeDefined()
     expect(allText()).not.toMatch(/astra/i)
     expect(tree!.root.findAll((node) => node.type === 'ActivityIndicator')).toHaveLength(0)
   })
 })
 
 describe('guided sign-in field contract on Android and iPhone', () => {
-  it.each([true, false])('keeps the name, the autocomplete value and the order of every field, guided %s', (guided) => {
-    show('email', 'en', { guided })
+  it('keeps the name, the autocomplete value and the order of every field', () => {
+    show('email', 'en')
     const emailFields = tree!.root.findAll((node) => node.type === Input)
     expect(emailFields.map((field) => [field.props.name, field.props.autoComplete, field.props.kind])).toEqual([['email', 'email', 'email']])
     expect(inputs().map((input) => [input.props.autoComplete, input.props.keyboardType, input.props.textContentType])).toEqual([['email', 'email-address', undefined]])
     close()
-    show('code', 'en', { guided })
+    show('code', 'en')
     expect(inputs().map((input) => [input.props.autoComplete, input.props.textContentType])).toEqual([['email-otp', undefined]])
   })
 
-  it.each([true, false])('keeps the one-time-code content type of the code field on iPhone, guided %s', (guided) => {
+  it('keeps the one-time-code content type of the code field on iPhone', () => {
     const previous = Platform.OS
     Object.defineProperty(Platform, 'OS', { configurable: true, value: 'ios' })
     try {
-      show('code', 'en', { guided })
+      show('code', 'en')
       expect(inputs().map((input) => [input.props.autoComplete, input.props.textContentType])).toEqual([[undefined, 'oneTimeCode']])
     } finally {
       close()
@@ -428,40 +412,27 @@ describe('guided sign-in motion, events and provider on Android', () => {
     expect(captured('guided_flow_completed')).toEqual([{ flow: 'sign_in', step_count: 2, used_ai_read: false }])
     close()
     mocks.sdk.capture.mockClear()
-    show('account back', 'en', { guided: false })
-    expect(captured('guided_flow_completed')).toEqual([])
-  })
-
-  it('renders the one-question sign-in inside the provider with no config', () => {
-    mocks.language = 'en'
-    void testI18n.changeLanguage('en')
-    setI18n(testI18n)
-    const fixture = createLoginScreenFixture('email', 'en')
-    mocks.flow = { ...fixture, ...handlers }
-    act(() => {
-      tree = create(<View style={{ width: 360, height: HEIGHT }}><GuidedSignInProvider><LoginContent /></GuidedSignInProvider></View>)
-    })
-    expect(byTestID('question-flow')).toHaveLength(1)
-    expect(heading().map(textOf)).toEqual([fixture.t('auth.email')])
-  })
-
-  it('renders the current surface outside the provider', () => {
-    const t = show('email', 'en', { guided: false })
-    expect(byTestID('question-flow')).toHaveLength(0)
-    expect(heading().map(textOf)).toEqual([t('auth.emailTitle')])
-    expect((button(t('auth.sendCode'))!.props.accessibilityState as { disabled?: boolean }).disabled).toBe(true)
+    act(() => { useAuthStore.setState({ isAuthenticated: true }) })
+    show('code', 'en')
+    expect(captured('guided_flow_completed')).toEqual([{ flow: 'sign_in', step_count: 2, used_ai_read: false }])
+    act(() => { useAuthStore.setState({ isAuthenticated: false }) })
   })
 })
 
-describe.each([320, 360, 384, 412])('guided sign-in block at %i px', (width) => {
-  it.each(authLocales.flatMap((locale) => (['email', 'code', 'code expired', 'locked out'] as const).map((state) => ({ locale, state }))))('centres the $state block between the header and the primary action in $locale', ({ locale, state }) => {
+describe.each([320, 360, 384, 412])('guided sign-in layout at %i px', (width) => {
+  const states = authLocales.flatMap((locale) => (['email', 'code', 'code expired', 'locked out'] as const).map((state) => ({ locale, state })))
+  it.each(states)('keeps the sentence above the desk and both inside the screen for $state in $locale', ({ locale, state }) => {
     show(state, locale, { width })
-    const step = state === 'email' ? 'email' : 'code'
-    const boxes = measureSafeArea(tree!.toJSON(), (host) => host.type === 'ScrollView' ? 'free-area' : host.props.testID === `question-flow-step-${step}` ? 'block' : undefined, { width, height: HEIGHT })
-    const free = boxes.get('free-area')!
-    const block = boxes.get('block')!
-    expect(free.bottom - free.top).toBeGreaterThan(block.bottom - block.top)
-    expect(Math.abs((block.top + block.bottom) / 2 - (free.top + free.bottom) / 2)).toBeLessThanOrEqual(1)
+    let sentenceScroll: unknown
+    const boxes = measureSafeArea(tree!.toJSON(), (host) => host.type === 'ScrollView' && !host.props.horizontal && (sentenceScroll ??= host) === host ? 'words' : host.props.testID === 'desk' ? 'desk' : undefined, { width, height: HEIGHT })
+    const words = boxes.get('words')!
+    expect(words.top).toBeGreaterThanOrEqual(0)
+    expect(words.bottom).toBeLessThanOrEqual(HEIGHT)
+    const desk = boxes.get('desk')
+    if (state === 'email') {
+      expect(desk!.top).toBeGreaterThanOrEqual(words.bottom)
+      expect(desk!.bottom).toBeLessThanOrEqual(HEIGHT)
+    } else expect(desk).toBeUndefined()
   })
 
   it.each(authLocales.flatMap((locale) => (['google', 'apple'] as const).map((provider) => ({ locale, provider }))))('centres the failed $provider callback state in the screen in $locale', ({ locale, provider }) => {
@@ -473,11 +444,11 @@ describe.each([320, 360, 384, 412])('guided sign-in block at %i px', (width) => 
     expect(Math.abs((block.top + block.bottom) / 2 - (free.top + free.bottom) / 2)).toBeLessThanOrEqual(1)
   })
 
-  it.each(authLocales)('centres the account that came back in the screen in %s', (locale) => {
+  it.each(authLocales)('keeps the one action of the account that came back inside the screen in %s', (locale) => {
     show('account back', locale, { width })
-    const boxes = measureSafeArea(tree!.toJSON(), (host) => host.props.testID === 'guided-account-back' ? 'free-area' : host.props.testID === 'guided-account-back-block' ? 'block' : undefined, { width, height: HEIGHT })
-    const free = boxes.get('free-area')!
-    const block = boxes.get('block')!
-    expect(Math.abs((block.top + block.bottom) / 2 - (free.top + free.bottom) / 2)).toBeLessThanOrEqual(1)
+    const boxes = measureSafeArea(tree!.toJSON(), (host) => host.type === 'ScrollView' ? 'words' : undefined, { width, height: HEIGHT })
+    const words = boxes.get('words')!
+    expect(words.top).toBeGreaterThanOrEqual(0)
+    expect(words.bottom).toBeLessThanOrEqual(HEIGHT)
   })
 })

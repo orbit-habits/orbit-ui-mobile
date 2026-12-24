@@ -1,10 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AppState, StyleSheet, View } from 'react-native'
-import { enableTestFlags } from '@orbit/shared/test-support/flag-state'
 import { advanceAccountGeneration } from '@/lib/session-epoch'
 import { useUIStore } from '@/stores/ui-store'
 import { CelebrationPanel } from '@/components/gamification/celebration-panel'
-import { OrbitMascot } from '@/components/ui/orbit-mascot'
+import { MomentScreen } from '@/components/kit/screens'
 import { Shell412 } from '@/components/shell/shell-412'
 
 const TestRenderer = require('react-test-renderer')
@@ -52,52 +51,30 @@ describe('CelebrationPanel mobile', () => {
 
     expect(tree!.root.findByProps({ testID: 'celebration-panel' })).toBeTruthy()
     expect(StyleSheet.flatten(tree!.root.findByProps({ testID: 'celebration-panel' }).props.style).marginHorizontal ?? 0).toBe(0)
-    expect(tree!.root.findByProps({ testID: 'orbit-mascot' }).props).toMatchObject({ width: 48, 'data-orbit-state': 'feliz' })
+    expect(JSON.stringify(tree!.toJSON())).toContain('pro.party.day:{}')
     expect(tree!.root.findAllByProps({ accessibilityViewIsModal: true })).toHaveLength(0)
     expect(tree!.root.findByProps({ testID: 'shell-background' }).props.importantForAccessibility).toBe('auto')
     expect(tree!.root.findByProps({ testID: 'shell-scroller' }).findByProps({ testID: 'habit-list' })).toBeTruthy()
     expect(tree!.root.findByProps({ testID: 'shell-pinned-slot' }).findByProps({ testID: 'astra-composer' })).toBeTruthy()
-    expect(selectPlural).toHaveBeenCalledWith('celebration.day.line:{"count":1}', 1)
-    expect(JSON.stringify(tree!.toJSON())).toContain('selected:celebration.day.line')
+    expect(JSON.stringify(tree!.toJSON())).toContain('celebration.day.line:{\\"count\\":1}')
     TestRenderer.act(() => tree!.unmount())
   })
 
   it.each([
-    ['streak', { streak: 7 }, 'play'],
-    ['goal-completed', { name: 'Distance', count: 5, unit: 'km' }, 'play'],
-    ['level-up', { level: 2 }, 'play'],
-    ['all-done', { count: 1 }, 'play'],
-    ['daily-streak', { streak: 5 }, 'still'],
-  ] as const)('gives the %s mark its one hop, or none for the daily moment', (kind, payload, hop) => {
-    enableTestFlags('orbit_guided_flows')
+    ['streak', { streak: 7 }, 'perch', 'pro.party.streak:{\\"count\\":7}', '7'],
+    ['goal-completed', { name: 'Distance', count: 5, unit: 'km' }, 'cup', 'pro.party.goal:{}', null],
+    ['level-up', { level: 2 }, 'hello', 'pro.party.level:{\\"level\\":2}', null],
+    ['all-done', { count: 1 }, 'system', 'pro.party.day:{}', null],
+    ['daily-streak', { streak: 5 }, 'perch', 'pro.party.streak:{\\"count\\":5}', '5'],
+  ] as const)('draws the %s moment with its own title, scene and number', (kind, payload, act, title, figure) => {
     motion.reduced = false
     useUIStore.getState().enqueueCelebration(kind, payload)
     let tree: ReturnType<typeof TestRenderer.create>
     TestRenderer.act(() => { tree = TestRenderer.create(<CelebrationPanel />) })
-    expect(tree!.root.findAll((node: { type: unknown; props: Record<string, unknown> }) => typeof node.type === 'string' && node.props.testID === 'celebration-mark-hop')[0]!.props['data-orbit-hop']).toBe(hop)
-    TestRenderer.act(() => tree!.unmount())
-  })
-
-  it.each([
-    ['streak', { streak: 7 }],
-    ['all-done', { count: 1 }],
-    ['daily-streak', { streak: 5 }],
-  ] as const)('draws the %s mark as the base still Orbit with no hop while the flag is off', (kind, payload) => {
-    motion.reduced = false
-    useUIStore.getState().enqueueCelebration(kind, payload)
-    let tree: ReturnType<typeof TestRenderer.create>
-    TestRenderer.act(() => { tree = TestRenderer.create(<CelebrationPanel />) })
-    expect(tree!.root.findAllByProps({ testID: 'celebration-mark-hop' })).toHaveLength(0)
-    expect(tree!.root.findByProps({ testID: 'orbit-mascot' }).props).toMatchObject({ width: 48, 'data-orbit-state': 'feliz' })
-    TestRenderer.act(() => tree!.unmount())
-  })
-
-  it('keeps the mark still under reduced motion', () => {
-    enableTestFlags('orbit_guided_flows')
-    useUIStore.getState().enqueueCelebration('level-up', { level: 2 })
-    let tree: ReturnType<typeof TestRenderer.create>
-    TestRenderer.act(() => { tree = TestRenderer.create(<CelebrationPanel />) })
-    expect(tree!.root.findAll((node: { type: unknown; props: Record<string, unknown> }) => typeof node.type === 'string' && node.props.testID === 'celebration-mark-hop')[0]!.props['data-orbit-hop']).toBe('still')
+    expect(tree!.root.findByType(MomentScreen).props.scene.act).toBe(act)
+    expect(JSON.stringify(tree!.toJSON())).toContain(title)
+    if (figure) expect(tree!.root.findByType(MomentScreen).props).toMatchObject({ figure, figureHidden: true })
+    expect(tree!.root.findAll((node: { type: unknown; props: Record<string, unknown> }) => node.type === 'Text' && node.props.accessibilityElementsHidden === true).map((node: { props: { children: unknown } }) => node.props.children)).toEqual(figure ? [figure] : [])
     TestRenderer.act(() => tree!.unmount())
   })
 
@@ -112,20 +89,9 @@ describe('CelebrationPanel mobile', () => {
       tree = TestRenderer.create(<CelebrationPanel />)
     })
     expect(JSON.stringify(tree!.toJSON())).toContain(
-      'celebration.goal.line:{\\"name\\":\\"Distance\\",\\"count\\":5,\\"unit\\":\\"km\\"}',
+      'celebration.goal.line:{\\"name\\":\\"Distance\\"}',
     )
 
-    TestRenderer.act(() => {
-      useUIStore.setState({ activeCelebration: null, queuedCelebrations: [] })
-      useUIStore.getState().enqueueCelebration('goal-completed', {
-        name: 'Untitled target',
-        count: 1,
-        unit: '',
-      })
-    })
-    expect(JSON.stringify(tree!.toJSON())).toContain(
-      'celebration.goal.lineWithoutUnit:{\\"name\\":\\"Untitled target\\",\\"count\\":1}',
-    )
     TestRenderer.act(() => tree!.unmount())
   })
 })
@@ -143,8 +109,7 @@ describe('daily streak presentation', () => {
     TestRenderer.act(() => { tree = TestRenderer.create(<CelebrationPanel />) })
     const moment = tree!.root.findByProps({ testID: 'daily-streak-moment' })
     expect(moment.props['data-motion']).toBe('static')
-    expect(tree!.root.findByProps({ testID: 'daily-streak-number' }).props.children).toBe('5')
-    expect(tree!.root.findAllByProps({ testID: 'daily-streak-previous' })).toHaveLength(0)
+    expect(tree!.root.findAll((node: { type: unknown; props: Record<string, unknown> }) => node.type === 'Text' && node.props.accessibilityElementsHidden === true).map((node: { props: { children: unknown } }) => node.props.children)).toEqual(['5'])
     TestRenderer.act(() => { vi.advanceTimersByTime(2500) })
     expect(tree!.root.findAllByProps({ testID: 'daily-streak-moment' })).toHaveLength(0)
     TestRenderer.act(() => tree!.unmount())
@@ -187,7 +152,7 @@ it('mounts an empty daily announcement before publishing the final streak', () =
 })
 
 
-it('animates one daily change and leaves the next queued fact available after timeout', () => {
+it('moves one daily change and leaves the next queued fact available after timeout', () => {
   vi.useFakeTimers()
   motion.reduced = false
   useUIStore.setState({ activeCelebration: null, queuedCelebrations: [] })
@@ -196,7 +161,6 @@ it('animates one daily change and leaves the next queued fact available after ti
   let tree: ReturnType<typeof TestRenderer.create>
   TestRenderer.act(() => { tree = TestRenderer.create(<CelebrationPanel />) })
   expect(tree!.root.findByProps({ testID: 'daily-streak-moment' }).props['data-motion']).toBe('animated')
-  expect(tree!.root.findByProps({ testID: 'daily-streak-previous' }).props.children).toBe('4')
   TestRenderer.act(() => { vi.advanceTimersByTime(2500) })
   expect(tree!.root.findAllByProps({ testID: 'daily-streak-moment' })).toHaveLength(0)
   expect(useUIStore.getState().activeCelebration?.kind).toBe('level-up')
@@ -208,7 +172,6 @@ it('animates one daily change and leaves the next queued fact available after ti
 
 
 it.each(['daily-streak', 'streak'] as const)('retains the actual %s queue item and native panel until exit finishes', (kind) => {
-  enableTestFlags('orbit_guided_flows')
   vi.useFakeTimers()
   motion.reduced = false
   useUIStore.setState({ activeCelebration: null, queuedCelebrations: [] })
@@ -218,18 +181,6 @@ it.each(['daily-streak', 'streak'] as const)('retains the actual %s queue item a
   let tree: ReturnType<typeof TestRenderer.create>
   TestRenderer.act(() => { tree = TestRenderer.create(<CelebrationPanel />) })
   try {
-    const mark = tree!.root.findByType(OrbitMascot)
-    expect(mark.props).toMatchObject({ size: 48, state: 'feliz', still: true })
-    const hop = tree!.root.findAll((node: { type: unknown; props: Record<string, unknown> }) => typeof node.type === 'string' && node.props.testID === 'celebration-mark-hop')[0]!
-    expect(hop.findAllByType(OrbitMascot)).toHaveLength(1)
-    let frame = hop.parent
-    while (frame && StyleSheet.flatten(frame.props.style)?.width !== 48) frame = frame.parent
-    expect(StyleSheet.flatten(frame!.props.style)).toMatchObject({ width: 48, height: 48, alignItems: 'center', justifyContent: 'center' })
-    const panel = tree!.root.findByProps({ testID: kind === 'streak' ? 'celebration-panel' : 'daily-streak-moment' })
-    expect(StyleSheet.flatten(panel.props.style)).toMatchObject({ gap: kind === 'streak' ? 16 : 12, padding: kind === 'streak' ? 24 : 16 })
-    expect(StyleSheet.flatten(panel.props.style).borderWidth).toBeUndefined()
-    expect(StyleSheet.flatten(panel.props.style)).toMatchObject({ outlineWidth: 1, outlineOffset: -1, outlineStyle: 'solid' })
-    expect(StyleSheet.flatten(panel.props.style).outlineColor).toBeDefined()
     const close = tree!.root.findAllByProps({ accessibilityLabel: 'celebration.close:{}' }).at(-1)!
     TestRenderer.act(() => close.props.onPress())
     expect(useUIStore.getState().activeCelebration?.id).toBe(id)

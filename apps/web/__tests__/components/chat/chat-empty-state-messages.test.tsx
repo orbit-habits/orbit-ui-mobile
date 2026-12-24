@@ -43,7 +43,7 @@ function renderEmptyState(locale: 'en' | 'pt-BR', items: HabitScheduleItem[] | n
   render(
     <NextIntlClientProvider locale={locale} messages={locale === 'en' ? en : pt}>
       <QueryClientProvider client={queryClient}>
-        <ChatEmptyState />
+        <ChatEmptyState title={(locale === 'en' ? en : pt).shell.composer.placeholder} />
       </QueryClientProvider>
     </NextIntlClientProvider>,
   )
@@ -64,12 +64,9 @@ describe('ChatEmptyState copy', () => {
     renderEmptyState(locale, [walkWithSubHabits, houseRoutine])
     const words = locale === 'pt-BR' ? pt : en
 
-    expect(screen.getByText(words.chat.empty.title)).toBeInTheDocument()
+    expect(screen.getByRole('heading')).toHaveTextContent(words.shell.composer.placeholder)
     expect(screen.getByText(words.aiDisclosure.notMedicalAdvice)).toBeInTheDocument()
     expect(screen.queryAllByRole('button')).toEqual([])
-    expect(screen.getAllByRole('paragraph').map(paragraph => paragraph.textContent)).toEqual([
-      words.chat.empty.title,
-      words.aiDisclosure.notMedicalAdvice,
-    ])
+    expect(screen.getAllByRole('paragraph').map(paragraph => paragraph.textContent)).toEqual([words.aiDisclosure.notMedicalAdvice])
   })
 })

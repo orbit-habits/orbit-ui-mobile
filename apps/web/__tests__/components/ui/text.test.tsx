@@ -26,7 +26,7 @@ describe('Text lines (web)', () => {
     const { container } = render(<Text fit="prose" role="row">One line</Text>)
     const text = container.querySelector('[data-fit]') as HTMLElement
     expect(text).not.toHaveAttribute('data-row-multiline')
-    expect(text.style.lineHeight).toBe('1.3')
+    expect(text.style.lineHeight).toBe('1.28')
   })
 
   it('leaves a person-typed text at its declared line height', () => {
@@ -34,7 +34,7 @@ describe('Text lines (web)', () => {
     const { container } = render(<Text fit="user" role="row">Typed by a person</Text>)
     const text = container.querySelector('[data-fit]') as HTMLElement
     expect(text).not.toHaveAttribute('data-row-multiline')
-    expect(text.style.lineHeight).toBe('1.3')
+    expect(text.style.lineHeight).toBe('1.28')
   })
 
   it('marks each name Orbit as untranslated and keeps the rest to the page translator', () => {

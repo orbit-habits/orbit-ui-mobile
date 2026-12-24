@@ -61,7 +61,7 @@ export function PeriodInsightCard({ periodInsight }: Readonly<{ periodInsight: P
         items={rows}
         body={body}
         actions={<>
-          <IconButton label={t(expanded ? 'chat.readBlock.less' : 'chat.habitList.more')} expanded={expanded} hasPopup={false} onClick={() => setExpanded(!expanded)}>{expanded ? <ChevronsUp size={20} aria-hidden="true" /> : <ChevronDown size={20} aria-hidden="true" />}</IconButton>
+          <IconButton edge="start" label={t(expanded ? 'chat.readBlock.less' : 'chat.habitList.more')} expanded={expanded} hasPopup={false} onClick={() => setExpanded(!expanded)}>{expanded ? <ChevronsUp size={20} aria-hidden="true" /> : <ChevronDown size={20} aria-hidden="true" />}</IconButton>
         </>}
       />
     </div>

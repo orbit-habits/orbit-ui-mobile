@@ -6,15 +6,16 @@ import { API, habitDetailSchema, habitKeys, type HabitScheduleChild, type HabitS
 import { createMockHabitScheduleChild, createMockHabitScheduleItem } from '@orbit/shared/__tests__/factories'
 import { waitForLazyContent } from '@/__tests__/support/lazy-content'
 import { useAppToastStore } from '@/stores/app-toast-store'
-import { apiCalls, bulkLogItems, bulkSkipItems, clickRowCheck, clickRowMenuAction, confirmSheet, findPromptDialog, holdSheetExit, markLogged, renderHabitList, server, setServerCookieAccount, settle, startHabitListApi, stopHabitListApi, unexpectedRequests } from '@/__tests__/support/habit-list-api'
+import { apiCalls, bulkLogItems, bulkSkipItems, clickRowCheck, clickRowMenuAction, confirmSheet, findPromptDialog, queryPromptDialog, holdSheetExit, markLogged, renderHabitList, server, setServerCookieAccount, settle, startHabitListApi, stopHabitListApi, unexpectedRequests } from '@/__tests__/support/habit-list-api'
 
 const [TODAY, YESTERDAY, TOMORROW] = ['2026-09-12', '2026-09-11', '2026-09-13'] as const
 const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
 const [ROOT, PARENT, CHILD, SECOND, THIRD, SIBLING, PARENT_B, CHILD_B] = [uuid(1), uuid(2), uuid(3), uuid(4), uuid(5), uuid(6), uuid(7), uuid(8)] as const
 const pendingOn = (date: string = TODAY) => ({ dueDate: date, scheduledDates: [date], instances: [{ date, status: 'Pending' as const, logId: null }] })
 const doneOn = (date: string = TODAY) => ({ dueDate: date, scheduledDates: [date], isCompleted: true, isLoggedInRange: true, instances: [{ date, status: 'Completed' as const, logId: `done-${date}` }] })
-const makeChild = (id: string, overrides: Partial<HabitScheduleChild> = {}): HabitScheduleChild => createMockHabitScheduleChild({ id, title: id, ...pendingOn(), hasSubHabits: Boolean(overrides.children?.length), ...overrides })
-const makeRoot = (id: string, overrides: Partial<HabitScheduleItem> = {}): HabitScheduleItem => createMockHabitScheduleItem({ id, title: id, ...pendingOn(), hasSubHabits: Boolean(overrides.children?.length), ...overrides })
+const matchesTodayRowSearch = (id: string) => [{ field: 'title' as const, value: id }]
+const makeChild = (id: string, overrides: Partial<HabitScheduleChild> = {}): HabitScheduleChild => createMockHabitScheduleChild({ id, title: id, ...pendingOn(), searchMatches: matchesTodayRowSearch(id), hasSubHabits: Boolean(overrides.children?.length), ...overrides })
+const makeRoot = (id: string, overrides: Partial<HabitScheduleItem> = {}): HabitScheduleItem => createMockHabitScheduleItem({ id, title: id, ...pendingOn(), searchMatches: matchesTodayRowSearch(id), hasSubHabits: Boolean(overrides.children?.length), ...overrides })
 const okLog = (id: string) => { server.habits = markLogged(server.habits, new Set([id])); return Response.json({ logId: `log-${id}`, isFirstCompletionToday: false, currentStreak: 1 }) }
 const fail500 = () => Response.json({ error: 'rejected' }, { status: 500 })
 const afterFirstFrame = () => act(() => new Promise<void>((resolve) => { requestAnimationFrame(() => setTimeout(resolve, 0)) }))
@@ -84,7 +85,7 @@ it.each([false, true].flatMap((absent) => [false, true].flatMap((isBadHabit) => 
   await drillInto(client, PARENT)
   await (first === 'log' ? clickRowCheck(CHILD) : skipRow(CHILD))
   await settle(client)
-  expect(screen.queryByRole('dialog', { name: titleKey })).toBeNull()
+  expect(queryPromptDialog(titleKey)).toBeNull()
   await (first === 'log' ? skipRow(SECOND) : clickRowCheck(SECOND))
   await confirmSheet(titleKey, isBadHabit ? 'habits.autoSlipParentConfirm' : 'chat.pendingOp.action.applyChanges')
   await settle(client)
@@ -96,7 +97,7 @@ it('ignores a bad child slip when its good sibling is complete', async () => {
   await clickRowCheck(CHILD)
   await waitForLazyContent()
   await settle(client)
-  expect(screen.queryByRole('dialog', { name: 'habits.autoLogParentTitle' })).toBeNull()
+  expect(queryPromptDialog('habits.autoLogParentTitle')).toBeNull()
   expect(bulkLogItems()).toEqual([])
 })
 it.each(['rapid-fail', 'unrelated-pending', 'unrelated-failed', 'trigger-fail'] as const)('coordinates parent bulk log with in-flight child writes (%s)', async (scenario) => {
@@ -109,14 +110,14 @@ it.each(['rapid-fail', 'unrelated-pending', 'unrelated-failed', 'trigger-fail'] 
     for (const id of [CHILD, SECOND, THIRD]) await clickRowCheck(id)
     await findPromptDialog('habits.autoLogParentTitle')
     await act(async () => { resolvers.get(CHILD)!(fail500()) })
-    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'habits.autoLogParentTitle' })).toBeNull())
+    await waitFor(() => expect(queryPromptDialog('habits.autoLogParentTitle')).toBeNull())
     await act(async () => { resolvers.get(SECOND)!(okLog(SECOND)); resolvers.get(THIRD)!(okLog(THIRD)) })
     await settle(client)
     expect(bulkLogItems()).toEqual([])
     return
   }
   server.habits = [makeRoot(PARENT, { hasSubHabits: true, children: [makeChild(CHILD)] }), ...(scenario === 'trigger-fail' ? [] : [makeRoot(SIBLING)])]
-  const { client } = await renderHabitList({ view: 'today', selectedDate: new Date(`${TODAY}T12:00:00Z`) })
+  const { client } = await renderHabitList({ view: 'all', selectedDate: new Date(`${TODAY}T12:00:00Z`) })
   if (scenario !== 'trigger-fail') await clickRowCheck(SIBLING)
   await clickRowCheck(CHILD)
   await confirmParentLog()
@@ -133,7 +134,7 @@ it.each(['grandparent', 'historical', 'single', 'snapshot-lag', 'overdue', 'burs
     const date = kind === 'historical' ? YESTERDAY : TODAY
     seedChain({ date })
     if (kind === 'grandparent') server.habits[0]!.children[0]!.children[0] = makeChild(CHILD, doneOn(date))
-    const { client } = await renderHabitList(kind === 'historical' ? { filters: { dateFrom: date, dateTo: date, includeOverdue: true }, selectedDate: new Date(`${date}T12:00:00Z`) } : {})
+    const { client } = await renderHabitList(kind === 'historical' ? { view: 'today', searchQuery: 'title', filters: { dateFrom: date, dateTo: date, includeOverdue: true }, selectedDate: new Date(`${date}T12:00:00Z`) } : {})
     if (kind === 'grandparent') { await clickRowCheck(PARENT); await confirmParentLog(); await settle(client); expect(bulkLogItems()).toEqual([[{ habitId: ROOT, date }]]); return }
     await clickRowCheck(CHILD)
     await confirmAllAncestors('habits.autoLogParentTitle')
@@ -159,13 +160,13 @@ it.each(['child-incomplete', 'parent-logged', 'one-time-postponed', 'recurring-p
   await act(async () => { ref.current?.checkAndPromptParentLog(CHILD) })
   await findPromptDialog('habits.autoLogParentTitle')
   await refetchHabits(client, [makeRoot(PARENT, { frequencyUnit, ...(mode === 'parent-logged' ? doneOn() : {}), ...(postponed ? { dueDate: TOMORROW, scheduledDates: [], instances: [] } : {}), hasSubHabits: true, children: [makeChild(CHILD, mode === 'child-incomplete' ? {} : doneOn())] })])
-  await waitFor(() => expect(screen.queryByRole('dialog', { name: 'habits.autoLogParentTitle' })).toBeNull())
+  await waitFor(() => expect(queryPromptDialog('habits.autoLogParentTitle')).toBeNull())
   expect(bulkLogItems()).toEqual([])
 })
 it.each(['window-closed', 'account-mismatch', 'dedup'] as const)('blocks or deduplicates confirmed parent settlement (%s)', async (mode) => {
   if (mode === 'window-closed') { server.profile = { ...server.profile, timeZone: 'Pacific/Honolulu' }; vi.setSystemTime(new Date('2026-09-20T09:59:00Z')) }
   server.habits = [makeRoot(PARENT, { hasSubHabits: true, children: [makeChild(CHILD, doneOn())] })]
-  const { client, ref } = await renderHabitList(mode === 'window-closed' ? { selectedDate: new Date(`${TODAY}T12:00:00Z`) } : {})
+  const { client, ref } = await renderHabitList(mode === 'window-closed' ? { view: 'today', searchQuery: 'title', selectedDate: new Date(`${TODAY}T12:00:00Z`) } : {})
   await act(async () => { ref.current?.checkAndPromptParentLog(CHILD) })
   await findPromptDialog('habits.autoLogParentTitle')
   if (mode !== 'dedup') {
@@ -207,7 +208,7 @@ it.each([['after effects', true], ['before effects', true], ['before effects', f
 it('queues confirmations when concurrent row skips complete two mixed parents', async () => {
   server.habits = [makeRoot(PARENT, { title: 'Parent A', hasSubHabits: true, children: [makeChild(CHILD, doneOn()), makeChild(SECOND)] }), makeRoot(PARENT_B, { title: 'Parent B', hasSubHabits: true, children: [makeChild(THIRD, doneOn()), makeChild(CHILD_B)] })]
   const releaseSkips = holdPath((path) => path.endsWith('/skip'), () => new Response(null, { status: 204 }))
-  const { client } = await renderHabitList({ view: 'today' })
+  const { client } = await renderHabitList({ view: 'all' })
   await skipRow(SECOND)
   await skipRow(CHILD_B)
   const exit = holdSheetExit()
@@ -220,7 +221,7 @@ it('queues confirmations when concurrent row skips complete two mixed parents', 
 it('keeps one selected chain settled after stale settlement data', async () => {
   server.habits = [makeRoot(ROOT, { hasSubHabits: true, children: [makeChild(PARENT, { hasSubHabits: true, children: [makeChild(CHILD, doneOn()), makeChild(SECOND)] })] })]
   const releaseBulk = holdPath((path) => path === API.habits.bulkLog, () => Response.json({ results: [{ index: 0, habitId: PARENT, status: 'Success', logId: 'a', error: null }, { index: 1, habitId: ROOT, status: 'Success', logId: 'b', error: null }] }))
-  const { client } = await renderHabitList({ view: 'today' })
+  const { client } = await renderHabitList({ view: 'all' })
   await drillInto(client, PARENT)
   await skipRow(SECOND)
   await confirmAllAncestors('habits.autoLogParentTitle')
@@ -246,7 +247,7 @@ it.each(['confirm', 'undo', 'date-changed'] as const)('handles row skip mixed-pa
   const original = [makeRoot(PARENT, { hasSubHabits: true, children: [makeChild(CHILD, doneOn()), makeChild(SECOND, { title: 'Pending child' })] })]
   server.habits = original
   server.handleWrite = (req) => { if (req.path.endsWith('/skip')) server.habits = [{ ...original[0]!, children: [original[0]!.children[0]!] }]; if (req.path.endsWith('/undo')) server.habits = original; return undefined }
-  const { client } = await renderHabitList({ view: 'today' })
+  const { client } = await renderHabitList({ view: 'all' })
   await skipRow(SECOND)
   await findPromptDialog('habits.autoLogParentTitle')
   expect(bulkLogItems()).toEqual([])
@@ -255,6 +256,6 @@ it.each(['confirm', 'undo', 'date-changed'] as const)('handles row skip mixed-pa
   await act(async () => { useAppToastStore.getState().triggerAction() })
   await settle(client)
   await screen.findByRole('group', { name: 'Pending child' })
-  await waitFor(() => expect(screen.queryByRole('dialog', { name: 'habits.autoLogParentTitle' })).toBeNull())
+  await waitFor(() => expect(queryPromptDialog('habits.autoLogParentTitle')).toBeNull())
   expect(bulkLogItems()).toEqual([])
 })

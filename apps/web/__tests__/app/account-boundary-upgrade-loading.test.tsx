@@ -34,12 +34,6 @@ vi.mock('@/hooks/use-app-toast', () => ({
   useAppToast: () => ({ showSuccess: vi.fn(), showPersistentError: vi.fn() }),
 }))
 vi.mock('@/lib/actions/subscription', () => ({ openCustomerPortal: vi.fn() }))
-vi.mock('@/components/ui/skeleton', () => ({ Skeleton: () => <div data-testid="upgrade-loading" /> }))
-vi.mock('@/components/upgrade/billing-dashboard', () => ({ BillingDashboard: () => null }))
-vi.mock('@/components/upgrade/play-billing-dashboard', () => ({ PlayBillingDashboard: () => null }))
-vi.mock('@/components/upgrade/pricing-section', () => ({ PricingSection: () => null }))
-vi.mock('@/components/upgrade/usage-stats', () => ({ UsageStats: () => null }))
-vi.mock('@/components/upgrade/subscription-notice', () => ({ SubscriptionNotice: () => null }))
 
 beforeEach(() => {
   vi.stubGlobal('fetch', vi.fn())
@@ -61,7 +55,7 @@ it('lets UpgradePage leave loading after a held subscription request answers acr
     </QueryClientProvider>,
   )
   await waitFor(() => expect(fetchWithThrottle).toHaveBeenCalled())
-  expect(screen.getAllByTestId('upgrade-loading')).toHaveLength(3)
+  expect(document.querySelector('[data-upgrade-screen]')).toHaveAttribute('data-state', 'loading')
 
   respondWithAccount('user-1')
   await act(async () => { await useAuthStore.getState().checkSession() })
@@ -76,5 +70,5 @@ it('lets UpgradePage leave loading after a held subscription request answers acr
     }),
   } as Response))
 
-  await waitFor(() => expect(screen.queryByTestId('upgrade-loading')).toBeNull())
+  await waitFor(() => expect(document.querySelector('[data-upgrade-screen]')).not.toHaveAttribute('data-state', 'loading'))
 })
