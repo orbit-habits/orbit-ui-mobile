@@ -88,16 +88,6 @@ export async function storeAuthReturnUrl(returnUrl: string, attemptId: string): 
   })
 }
 
-export async function consumeStoredAuthReturnUrl(attemptId: string): Promise<string | null> {
-  return queueReturnUrlMutation(async () => {
-    if (!isAuthReturnUrlAttemptCurrent(attemptId)) return null
-    const storedUrl = await AsyncStorage.getItem(AUTH_RETURN_URL_KEY)
-    if (!isAuthReturnUrlAttemptCurrent(attemptId)) return null
-    await AsyncStorage.removeItem(AUTH_RETURN_URL_KEY)
-    return isAuthReturnUrlAttemptCurrent(attemptId) && isSafeReturnUrl(storedUrl) ? storedUrl : null
-  })
-}
-
 export async function clearStoredAuthReturnUrl(
   attemptId: string,
   isCurrentLoginSession?: () => boolean,

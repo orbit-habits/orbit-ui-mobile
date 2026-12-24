@@ -8,6 +8,7 @@ import { profileSchema } from '@orbit/shared/types/profile'
 import { profileFixture } from '../../test-support/hermetic/mock-api/fixtures/profile'
 import { LAYOUT_ORIGIN } from '../support/env'
 import { test } from './upgrade-fixtures'
+import { openMoreTile, tileName } from './create-flow'
 import { readReminderChipGeometry } from './habit-timing-geometry'
 
 async function expectWholeCaption(caption: Locator, frame?: string) {
@@ -41,12 +42,16 @@ for (const locale of ['en', 'pt-BR'] as const) {
             const editor = page.getByRole('dialog', { name: messages.habits.editHabit, exact: true })
             await page.evaluate(() => document.fonts.ready)
             const { summary } = messages.habits.flow
-            const summaryChip = (label: string) => editor.getByRole('button', { name: new RegExp(`^${label}, `) })
+            const { flow } = messages.habits
+            const more = editor.getByRole('button', { name: flow.more, exact: true })
+            await more.click()
+            const tiles = editor.getByRole('group', { name: flow.more, exact: true })
             for (const label of [summary.time, summary.duration, summary.reminder]) {
-              await summaryChip(label).scrollIntoViewIfNeeded()
-              await expectWholeCaption(summaryChip(label), '[data-flow-scroll]')
+              const tile = tiles.getByRole('button', { name: tileName(label) })
+              await tile.scrollIntoViewIfNeeded()
+              await expectWholeCaption(tile, '[data-flow-scroll]')
             }
-            await summaryChip(summary.reminder).click()
+            await tiles.getByRole('button', { name: tileName(summary.reminder) }).click()
             const timing = editor
             const add = timing.getByRole('button', { name: messages.habits.form.reminderAdd, exact: true })
             await expect(add).toHaveText(messages.habits.form.reminderAdd)
@@ -67,7 +72,7 @@ for (const locale of ['en', 'pt-BR'] as const) {
               expect(geometry.fits).toBe(true)
             }
             await timing.getByRole('button', { name: messages.habits.flow.reminder.no, exact: true }).click()
-            await summaryChip(summary.reminder).click()
+            await openMoreTile(editor, messages, tileName(summary.reminder))
             await expect(groups).toHaveCount(0)
             await timing.getByRole('button', { name: messages.habits.flow.reminderKind.scheduled, exact: true }).click()
             await expect(groups).toHaveCount(2)

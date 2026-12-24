@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { type StyleProp, type ViewStyle } from 'react-native'
 import Animated, { cancelAnimation, Easing, LinearTransition, ReduceMotion, useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated'
 import { resolveConversationMotion } from '@orbit/shared/theme'
-import { createUseConversationCrossfadeSnapshot } from '@orbit/shared/hooks'
+import { createUseConversationCrossfadeSnapshot } from '@orbit/shared/hooks/conversation-crossfade-snapshot-core'
 import { usePrefersReducedMotion } from '@/lib/motion'
 
 const useConversationCrossfadeSnapshot = createUseConversationCrossfadeSnapshot({ useState, useEffect })

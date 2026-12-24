@@ -19,8 +19,6 @@ export interface QuestionFlowAdapters {
  */
 export interface QuestionFlowHooks {
   useFlowAnnouncement: (line: string | null | undefined, stepKey: string) => string
-  /** For a question that takes focus on arrival and carries its first line as its description: no line until the line changes, then each later line. */
-  useLineAfterArrival: (line: string | null | undefined, carriedByQuestion: boolean) => string | null | undefined
   useGuidedFlowTracking: (flow: GuidedFlowId, stepKey: string, stepCount: number) => void
 }
 
@@ -42,12 +40,6 @@ export function createQuestionFlowHooks({ useState, useEffect, useRef, capture }
     return announced
   }
 
-  function useLineAfterArrival(line: string | null | undefined, carriedByQuestion: boolean): string | null | undefined {
-    const [arrival, setArrival] = useState<{ line: string | null | undefined } | null>(carriedByQuestion ? { line } : null)
-    if (arrival && arrival.line !== line) setArrival(null)
-    return arrival ? null : line
-  }
-
   function useGuidedFlowTracking(flow: GuidedFlowId, stepKey: string, stepCount: number): void {
     const tracker = useRef<ReturnType<typeof createGuidedFlowTracker> | null>(null)
     useEffect(() => {
@@ -64,5 +56,5 @@ export function createQuestionFlowHooks({ useState, useEffect, useRef, capture }
     }, [stepKey, stepCount])
   }
 
-  return { useFlowAnnouncement, useLineAfterArrival, useGuidedFlowTracking }
+  return { useFlowAnnouncement, useGuidedFlowTracking }
 }

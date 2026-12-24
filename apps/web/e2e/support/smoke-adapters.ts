@@ -7,13 +7,17 @@ function localizedRole(root: Page | Locator, role: Parameters<Page['getByRole']>
     .or(root.getByRole(role, { name: portuguese, exact: true }))
 }
 
+function titleName(text: string): string {
+  return text.replace('|', ' ')
+}
+
 function describedTypeName(label: string, hint: string): RegExp {
   const parts = [label, hint].map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
   return new RegExp(`^${parts.join('\\s*')}$`)
 }
 
 async function handleSmokePrompts(page: Page): Promise<void> {
-  const trial = localizedRole(page, 'dialog', en.trial.expired.heading, ptBR.trial.expired.heading)
+  const trial = localizedRole(page, 'dialog', titleName(en.pro.trial.title), titleName(ptBR.pro.trial.title))
   await page.addLocatorHandler(trial, async (dialog) => {
     await localizedRole(dialog, 'button', en.trial.expired.continueFree, ptBR.trial.expired.continueFree).click()
   })
@@ -53,23 +57,20 @@ function escapeRegExp(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }
 
-function questionWithValue(template: string): RegExp {
-  return new RegExp(`^${template.split('{time}').map(escapeRegExp).join('.+')}$`)
-}
-
 function guidedAnswers(page: Page, itemType: SmokeItemType) {
   const when = itemType === 'task'
     ? { en: en.habits.flow.when.today, pt: ptBR.habits.flow.when.today }
     : { en: en.habits.flow.when.everyDay, pt: ptBR.habits.flow.when.everyDay }
-  const question = (english: string | RegExp, portuguese: string | RegExp, answerEnglish: string, answerPortuguese: string) => {
-    const group = localizedRole(page, 'group', english, portuguese)
-    return { group, option: localizedRole(group, 'button', answerEnglish, answerPortuguese) }
+  const question = (english: string | RegExp, portuguese: string | RegExp, answerEnglish: string, answerPortuguese: string, multiple = false) => {
+    const group = localizedRole(page, multiple ? 'group' : 'radiogroup', english, portuguese)
+    const startsWith = (text: string) => new RegExp(`^${escapeRegExp(text)}`)
+    return { group, option: localizedRole(group, multiple ? 'checkbox' : 'radio', startsWith(answerEnglish), startsWith(answerPortuguese)) }
   }
   return [
     question(en.habits.flow.when.question, ptBR.habits.flow.when.question, when.en, when.pt),
     question(en.habits.flow.time.question, ptBR.habits.flow.time.question, en.habits.flow.time.none, ptBR.habits.flow.time.none),
-    question(questionWithValue(en.habits.flow.reminder.question), questionWithValue(ptBR.habits.flow.reminder.question),
-      en.habits.flow.reminder.no, ptBR.habits.flow.reminder.no),
+    question(en.habits.sentence.reminderChoices, ptBR.habits.sentence.reminderChoices,
+      en.habits.flow.reminder.no, ptBR.habits.flow.reminder.no, true),
   ]
 }
 
@@ -134,30 +135,42 @@ export async function createSmokeHabit(page: Page, title: string, itemType: Smok
   await handleSmokePrompts(page)
   const create = localizedRole(page, 'button', en.nav.createHabit, ptBR.nav.createHabit)
   const emptyCreate = localizedRole(page, 'button', en.habits.createManually, ptBR.habits.createManually)
-  // WHY: A streamed Suspense segment can hold a hidden second copy of the list, which breaks strict mode https://playwright.dev/docs/locators#matching-only-visible-elements
-  await expect(page.locator('[data-habit-list]').filter({ visible: true })).toBeVisible({ timeout: 30_000 })
-  await create.or(emptyCreate).first().click()
+  await expect(create.or(emptyCreate).filter({ visible: true }).first()).toBeVisible({ timeout: 30_000 })
+  await create.or(emptyCreate).filter({ visible: true }).first().click()
+  await page.waitForURL(/\/habits\/new/)
   const guidedTitle = localizedRole(page, 'textbox', en.habits.flow.what.label, ptBR.habits.flow.what.label)
   await expect(guidedTitle).toBeVisible({ timeout: 30_000 })
   await createGuidedHabit(page, title, itemType, guidedTitle)
 }
 
+function habitEntry(page: Page, title: string): Locator {
+  const list = localizedRole(page, 'list', en.habits.sectionLabel, ptBR.habits.sectionLabel)
+  return list.getByRole('button', { name: new RegExp(`^${escapeRegExp(title)}(,|$)`) })
+}
+
+function dialCheck(page: Page, title: string, done: boolean): Locator {
+  const key = done ? 'unlog' : 'logHabit'
+  const name = (messages: typeof en) => `${key === 'unlog' ? messages.habits.actions.unlog : messages.habits.logHabit}: ${title}`
+  return localizedRole(page, 'button', name(en), name(ptBR))
+}
+
+async function bringToFront(page: Page, title: string): Promise<void> {
+  await habitEntry(page, title).dispatchEvent('click')
+}
+
+/** Waits until the habit stands in the Today dial. */
+export async function expectSmokeHabitListed(page: Page, title: string): Promise<void> {
+  await expect(habitEntry(page, title)).toBeAttached({ timeout: 10_000 })
+}
+
 export async function logSmokeHabit(page: Page, title: string): Promise<void> {
   await handleSmokePrompts(page)
-  const listOptions = localizedRole(page, 'button', en.habits.listOptions, ptBR.habits.listOptions)
-  const showCompleted = localizedRole(page, 'menuitem', en.habits.showCompletedMenu, ptBR.habits.showCompletedMenu)
-  await expect(async () => {
-    if (!await showCompleted.isVisible()) await listOptions.click({ timeout: 1000 })
-    await expect(showCompleted).toBeVisible({ timeout: 1000 })
-  }).toPass({ timeout: 15_000 })
-  await showCompleted.click()
-  const row = page.locator(`[data-habit-title="${title}"]`)
-  const toggle = row.getByTestId('habit-status-toggle')
-  await expect(toggle).toBeEnabled()
-  await expect(row).toHaveAttribute('data-status', 'empty')
-  const habitId = await row.getAttribute('data-habit-id')
+  await bringToFront(page, title)
+  const check = dialCheck(page, title, false)
+  await expect(check).toBeEnabled()
+  await expect(check).toHaveAttribute('aria-pressed', 'false')
+  const habitId = await page.locator('[role="listitem"][data-habit-id]').filter({ has: check }).getAttribute('data-habit-id')
   expect(habitId).toBeTruthy()
-  const initialState = await toggle.getAttribute('aria-label')
   const logged = page.waitForResponse(
     (response) => response.request().method() === 'POST' &&
       'next-action' in response.request().headers() &&
@@ -165,18 +178,16 @@ export async function logSmokeHabit(page: Page, title: string): Promise<void> {
       /^\["[^"]+",\{"date":"\d{4}-\d{2}-\d{2}"\},/.test(response.request().postData() ?? ''),
     { timeout: 30_000 },
   )
-  await toggle.click()
+  await check.click()
   const logResponse = await logged
   expect(logResponse.ok()).toBeTruthy()
-  await expect(toggle).not.toHaveAttribute('aria-label', initialState ?? '')
-  await expect(row).toHaveAttribute('data-status', 'done')
+  const seeDay = localizedRole(page, 'button', en.today.return.seeDay, ptBR.today.return.seeDay)
+  await expect(dialCheck(page, title, true).or(seeDay).first()).toBeAttached()
   await page.reload()
-  await expect(async () => {
-    if (!await showCompleted.isVisible()) await listOptions.click({ timeout: 1000 })
-    await expect(showCompleted).toBeVisible({ timeout: 1000 })
-  }).toPass({ timeout: 15_000 })
-  await showCompleted.click()
-  await expect(row).toHaveAttribute('data-status', 'done')
+  await expect(dialCheck(page, title, true).or(seeDay).first()).toBeAttached()
+  if (await seeDay.isVisible()) await seeDay.dispatchEvent('click')
+  await bringToFront(page, title)
+  await expect(dialCheck(page, title, true)).toHaveAttribute('aria-pressed', 'true')
 }
 
 export async function expectCheckout(page: Page): Promise<void> {
@@ -184,7 +195,7 @@ export async function expectCheckout(page: Page): Promise<void> {
   const checkout = localizedRole(page, 'button',
     en.upgrade.plans.checkoutLabelRecommended.replace('{interval}', en.upgrade.plans.yearly.name),
     ptBR.upgrade.plans.checkoutLabelRecommended.replace('{interval}', ptBR.upgrade.plans.yearly.name))
-  const lifetimeProPlan = localizedRole(page, 'heading', en.upgrade.billing.plan.lifetime, ptBR.upgrade.billing.plan.lifetime)
+  const lifetimeProPlan = localizedRole(page, 'heading', titleName(en.pro.life.title), titleName(ptBR.pro.life.title))
   await expect(checkout.or(lifetimeProPlan)).toBeVisible()
   if (await lifetimeProPlan.isVisible()) {
     await expect(checkout).toBeHidden()

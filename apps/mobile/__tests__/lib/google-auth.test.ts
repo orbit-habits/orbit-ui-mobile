@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { Platform } from 'react-native'
 import { googleCodeAuthResponseSchema } from '@orbit/shared/types/auth'
 import { clearPendingGoogleAuthSession, hasPendingGoogleAuthSession, setPendingGoogleAuthCallbackUrl } from '@/lib/google-auth-callback'
-import { completeGoogleAuthFromUrl, getGoogleAuthRedirectUrl, startMobileGoogleAuth } from '@/lib/google-auth'
+import { completeGoogleAuthFromUrl, startMobileGoogleAuth } from '@/lib/google-auth'
 
 const mocks = vi.hoisted(() => ({
   apiClient: vi.fn(), open: vi.fn(), random: vi.fn(), digest: vi.fn(),
@@ -95,7 +95,6 @@ describe('mobile Google authorization code flow', () => {
   })
 
   it('returns the verified App Link and clears credentials when the browser is cancelled', async () => {
-    expect(getGoogleAuthRedirectUrl()).toBe(callback)
     mocks.open.mockResolvedValue({ type: 'cancel' })
 
     await expect(startMobileGoogleAuth({})).resolves.toEqual({ type: 'cancel' })

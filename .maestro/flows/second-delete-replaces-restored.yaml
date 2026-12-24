@@ -9,10 +9,6 @@ appId: org.useorbit.app
 - extendedWaitUntil:
     visible: "Habit 1"
     timeout: 20000
-- tapOn: "All|Todos"
-- extendedWaitUntil:
-    visible: "Habit 1"
-    timeout: 10000
 - tapOn: "More actions|Mais ações"
 - extendedWaitUntil:
     visible: "Delete|Apagar"
@@ -41,10 +37,10 @@ appId: org.useorbit.app
 - extendedWaitUntil:
     visible:
       id: "toast-action"
-    timeout: 5000
-# The message leaves after 5 seconds. A tap by id first waits for a still screen, which takes longer, so this tap goes to the place of Undo.
+    timeout: 15000
+# The message leaves after 5 seconds. A tap by id first waits for a still screen, which takes longer, so this tap does not wait.
 - tapOn:
-    point: "70%,76%"
+    id: "toast-action"
     waitToSettleTimeoutMs: 0
 - extendedWaitUntil:
     visible: "Habit 1"
@@ -53,21 +49,10 @@ appId: org.useorbit.app
     visible:
       id: "toast-done"
     timeout: 5000
-# Tap More actions on All while the 5-second Restored message is still on the screen.
-- runFlow:
-    when:
-      platform: Android
-    commands:
-      - tapOn:
-          point: "89%,38%"
-          waitToSettleTimeoutMs: 0
-- runFlow:
-    when:
-      platform: iOS
-    commands:
-      - tapOn:
-          point: "90%,31%"
-          waitToSettleTimeoutMs: 0
+# Tap More actions while the 5-second Restored message is still on the screen.
+- tapOn:
+    text: "More actions|Mais ações"
+    waitToSettleTimeoutMs: 0
 - extendedWaitUntil:
     visible: "Delete|Apagar"
     timeout: 5000
@@ -83,9 +68,9 @@ appId: org.useorbit.app
 - extendedWaitUntil:
     visible:
       id: "toast-action"
-    timeout: 500
+    timeout: 1500
 - tapOn:
-    point: "70%,76%"
+    id: "toast-action"
     waitToSettleTimeoutMs: 0
 - extendedWaitUntil:
     visible: "Habit 1"

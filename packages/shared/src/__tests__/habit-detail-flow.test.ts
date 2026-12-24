@@ -3,34 +3,7 @@ import type { HabitLog } from '../types/calendar'
 import { habitDetailSchema, habitFullDetailSchema, normalizedHabitSchema, updateHabitRequestSchema, type HabitMetrics, type UpdateHabitRequest } from '../types/habit'
 import { normalizeHabitDetailForDrill } from '../utils/drill-navigation'
 import {
-  appendHabitDetailChild,
-  buildHabitDetailSchedulePatch,
-  buildHabitDetailTimePatch,
-  canInlineEditHabitSchedule,
-  buildHabitDetailUpdateRequest,
-  buildHabitDetailChildDateModel,
-  buildHabitHistoryMonth,
-  buildHabitStripModel,
-  canNavigateHabitHistoryBack,
-  canNavigateHabitHistoryForward,
-  buildHabitDetailReminderRows,
-  createHabitDetailWriteQueue,
-  createAccountScopedHabitDetailWriteQueue,
-  buildHabitDetailHeaderSummary,
-  isHabitDetailCompletionDisabled,
-  getHabitDaysWithoutLog,
-  getHabitHistoryLog,
-  getHabitStartDate,
-  parseHabitHistoryDate,
-  hasAuthoritativeHabitRelationshipState,
-  isHabitCompletedOnDate,
-  isHabitHistoryMonthLoaded,
-  isHabitSlipping,
-  countDoneInRecentDays,
-  mergeHabitDetailWithScopedHabit,
-  removeHabitDetailChild,
-  shouldResetHabitChecklist,
-  shouldShowHabitMetrics,
+  appendHabitDetailChild, buildHabitDetailSchedulePatch, buildHabitDetailTimePatch, canInlineEditHabitSchedule, buildHabitDetailUpdateRequest, buildHabitDetailChildDateModel, buildHabitHistoryMonth, buildHabitStripModel, canNavigateHabitHistoryBack, canNavigateHabitHistoryForward, buildHabitDetailReminderRows, createHabitDetailWriteQueue, createAccountScopedHabitDetailWriteQueue, isHabitDetailCompletionDisabled, getHabitHistoryLog, getHabitStartDate, parseHabitHistoryDate, hasAuthoritativeHabitRelationshipState, isHabitCompletedOnDate, isHabitHistoryMonthLoaded, isHabitSlipping, countDoneInRecentDays, mergeHabitDetailWithScopedHabit, removeHabitDetailChild, shouldResetHabitChecklist, shouldShowHabitMetrics,
 } from '../utils/habit-detail-flow'
 import { createMockHabit } from './factories'
 import {
@@ -371,14 +344,6 @@ describe('habit detail flow model', () => {
     expect(write.mock.calls[1]![0].title).not.toBe('Rejected')
   })
 
-  it('combines cadence and formatted time without repeating a clock already in the summary', () => {
-    expect(buildHabitDetailHeaderSummary('Daily', '09:00', '9:00 AM')).toBe('Daily · 9:00 AM')
-    expect(buildHabitDetailHeaderSummary('Daily at 09:00', '09:00', '9:00 AM')).toBe('Daily at 09:00')
-    expect(buildHabitDetailHeaderSummary('Daily', null, null)).toBe('Daily')
-    expect(buildHabitDetailHeaderSummary(null, '09:00', '9:00 AM')).toBe('9:00 AM')
-    expect(buildHabitDetailHeaderSummary(null, null, null)).toBe('')
-  })
-
   it('keeps detail completion inside the selected date boundary', () => {
     const habit = createMockHabit()
     expect(isHabitDetailCompletionDisabled(habit, '2026-08-28', '2026-08-28')).toBe(false)
@@ -522,14 +487,6 @@ describe('habit detail flow model', () => {
     }
     expect(isHabitSlipping(recurring, metrics, [log('2026-08-20')], today, 'UTC')).toBe(true)
     expect(isHabitSlipping(recurring, metrics, [log('2026-08-27')], today, 'UTC')).toBe(false)
-  })
-
-  it('counts the calendar days without a log for the slipping line', () => {
-    const accountToday = parseAPIDate('2026-08-28')
-    expect(getHabitDaysWithoutLog({ lastCompletedDate: '2026-08-25' }, '2026-08-01T12:00:00Z', accountToday, 'UTC')).toBe(3)
-    expect(getHabitDaysWithoutLog({ lastCompletedDate: null }, '2026-08-20T12:00:00Z', accountToday, 'UTC')).toBe(9)
-    expect(getHabitDaysWithoutLog({ lastCompletedDate: null }, '2026-08-20T02:00:00Z', accountToday, 'America/Sao_Paulo')).toBe(10)
-    expect(getHabitDaysWithoutLog({ lastCompletedDate: null }, '2026-08-19T20:00:00Z', accountToday, 'Asia/Tokyo')).toBe(9)
   })
 
   it('counts only the done days inside the recent window', () => {

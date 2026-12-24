@@ -48,7 +48,7 @@ describe.each([
       )
     })
 
-    const buttonLabels = tree.root.findAll((node) => String(node.type) === 'Pressable' && node.props.accessibilityRole === 'button')
+    const buttonLabels = tree.root.findAll((node) => String(node.type) === 'Pressable' && node.props.accessibilityRole === 'radio')
       .map((button) => button.findAll((node) => String(node.type) === 'Text').map((node) => node.props.children).join(''))
     expect(buttonLabels).toEqual(labels)
     expect(buttonLabels.join(' ')).not.toContain('habits.clarification.quickAction.')

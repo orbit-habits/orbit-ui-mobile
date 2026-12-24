@@ -144,8 +144,8 @@ const styles = StyleSheet.create({
   label: { fontFamily: 'Geist_400Regular', fontSize: 16, lineHeight: 20.8 },
   description: { fontFamily: 'Geist_400Regular', fontSize: 14, lineHeight: 19.6 },
   reason: { fontFamily: 'Geist_400Regular', fontSize: 12, lineHeight: 16.8 },
-  meta: { fontFamily: 'GeistMono_400Regular', fontSize: 12, fontVariant: ['tabular-nums'], flexShrink: 0 },
-  tag: { fontFamily: 'Geist_600SemiBold', fontSize: 12, letterSpacing: 0.96, textTransform: 'uppercase', flexShrink: 0 },
+  meta: { fontFamily: 'Geist_400Regular', fontSize: 12, fontVariant: ['tabular-nums'], flexShrink: 0 },
+  tag: { fontFamily: 'Geist_500Medium', fontSize: 13, flexShrink: 0 },
 })
 
 function radioTextBlockStyle(wrapLabel: boolean | undefined) {

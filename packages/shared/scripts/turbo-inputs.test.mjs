@@ -9,7 +9,6 @@ import { moduleFacts, ts } from './lib/path-values.mjs'
 const turbo = resolve(repository, 'node_modules/turbo/bin/turbo')
 const configuration = readFileSync(resolve(repository, 'turbo.json'), 'utf8')
 const { packageManager } = JSON.parse(readFileSync(resolve(repository, 'package.json'), 'utf8'))
-const tokenDirectory = 'design/canvas/_ds/orbit-design-system-918bd5d7-839c-4dd0-811b-4a8781f60507/tokens'
 // The web coverage measures these two files, so the web key holds them too.
 const desktopFilesTheWebCoverageMeasures = ['apps/desktop/src-tauri/src/launch.js', 'apps/desktop/src-tauri/src/palette.js']
 const desktopFilesTheWebTestsRead = [
@@ -21,10 +20,9 @@ const consumers = [
     'apps/web/components/input.tsx', 'apps/mobile/modules/widget/input.kt',
     'apps/web/e2e/layout/interaction-fill-clearance.spec.ts',
     'apps/mobile/__tests__/components/ui/interaction-fill-clearance.test.tsx',
-    'design/canvas/Orbit Widget Android.dc.html', `${tokenDirectory}/typography.css`,
     'design/brand/orbit-mascot-feliz.svg', 'design/brand/orbit-lockup.svg', 'DESIGN.md', 'design/spec/primitives-kit.md',
     '.gitignore', 'apps/mobile/.gitignore', 'eslint-rules/no-comments.cjs', 'tsconfig.base.json',
-    'evals/astra/catalog.yaml', 'apps/web/vitest/project-tests.mjs',
+    'apps/web/vitest/project-tests.mjs',
   ] },
   { workspace: 'apps/desktop', name: '@orbit/desktop', inputs: [
     '.github/workflows/desktop-release.yml', '.github/workflows/desktop-acceptance.yml',
@@ -40,7 +38,7 @@ const consumers = [
   { workspace: 'apps/mobile', name: '@orbit/mobile', inputs: [
     '.github/workflows/android-release.yml', '.github/workflows/ios-build.yml', '.github/workflows/ios-release.yml',
     'package.json', 'patches/react-native-reanimated+4.7.1.patch',
-    `${tokenDirectory}/colors.css`, 'packages/shared/src/theme/neutral-ramp.ts',
+    'packages/shared/src/theme/neutral-ramp.ts',
     'tools/__tests__/android-deployment-fixture.json', 'tsconfig.base.json',
     'apps/web/test-support/hermetic/fixture-request.ts', 'apps/web/test-support/hermetic/mock-api/server.ts',
     'apps/web/tsconfig.json',
@@ -54,13 +52,13 @@ const consumers = [
     'apps/web/eslint.config.mjs', 'apps/mobile/eslint.config.js', 'apps/web/tsconfig.json',
     'apps/web/app/globals.css', 'apps/mobile/components/ui/input.css',
     'packages/shared/src/theme/spacing.json', 'packages/shared/src/theme/spacing.css',
-    `${tokenDirectory}/spacing.css`, 'packages/shared/src/i18n/en.json', 'packages/shared/src/i18n/pt-BR.json',
+    'packages/shared/src/i18n/en.json', 'packages/shared/src/i18n/pt-BR.json',
     'tsconfig.json',
   ] },
   // The web tests that read apps/mobile or apps/desktop. Their key holds those apps, and the web key holds only the two desktop files its coverage measures.
   { workspace: 'apps/web', name: '@orbit/web', task: 'test:cross-app', inputs: [
     'tools/arch-map.mjs', 'tools/lib/escape-regex.mjs', 'DESIGN.md', 'design/spec/primitives-kit.md', 'design/brand/png/orbit-platform-icon-512.png',
-    'apps/mobile/components/ui/list-row.tsx', 'packages/shared/src/__tests__/contrast.ts', 'tsconfig.base.json',
+    'apps/mobile/components/ui/list-row.tsx', 'patches/react-native-reanimated+4.7.1.patch', 'packages/shared/src/__tests__/contrast.ts', 'tsconfig.base.json',
     'tsconfig.json', 'apps/mobile/tsconfig.json',
     ...desktopFilesTheWebTestsRead,
   ] },
@@ -555,7 +553,7 @@ describe('workspace test tasks hash every outside file their tests read', () => 
 
   it('finds a test task for every workspace with a test script', () => {
     expect(testTasks().map(({ taskId }) => taskId).sort()).toEqual(['@orbit/desktop#test', '@orbit/eslint-rules#test',
-      '@orbit/mobile#test', '@orbit/shared#test', '@orbit/web#test', '@orbit/web#test:cross-app'])
+      '@orbit/mobile#test', '@orbit/scene#test', '@orbit/shared#test', '@orbit/web#test', '@orbit/web#test:cross-app'])
   }, 30_000)
 
   // The web tests split by the cross-app project of apps/web/vitest/project-tests.mjs: each task reads only its own files.

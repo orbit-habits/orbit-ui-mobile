@@ -143,7 +143,7 @@ export async function readFieldIndicators(
         const rings = settings.forcedColors
           ? []
           : [...style.boxShadow.matchAll(/\b0(?:px)?\s+0(?:px)?\s+0(?:px)?\s+(\d*\.?\d+)px\b/g)].filter((ring) => Number(ring[1]) > 0)
-        const border = style.borderTopStyle !== 'none' && Number.parseFloat(style.borderTopWidth) > 0
+        const border = ['Top', 'Right', 'Bottom', 'Left'].some((side) => (style as unknown as Record<string, string>)[`border${side}Style`] !== 'none' && Number.parseFloat((style as unknown as Record<string, string>)[`border${side}Width`]!) > 0)
         // WHY: Positioned perimeter pseudo-elements paint above the control fill that can cover the element's inset ring https://github.com/thomasluizon/orbit-tickets/issues/969
         if ((rings.length > 0 || border) && (pseudo || !isCoveredByFill(element))) {
           visible.push(...rings.map(() => `${owner}:shadow`))
@@ -181,7 +181,7 @@ export async function inspectFocusedRing(page: Page) {
 
     const describe = (element: Element) => {
       const name = element.getAttribute('aria-label') ?? element.getAttribute('name') ?? ''
-      return `${element.tagName.toLowerCase()}${element.id ? `#${element.id}` : ''}${name ? `[${name}]` : ''}`
+      return `${element.tagName.toLowerCase()}${element.id ? `#${element.id}` : ''}${name ? `[${name}]` : ''}${typeof element.className === 'string' && element.className ? `.${element.className.split(' ').slice(0, 2).join('.')}` : ''}`
     }
     const ancestors: Element[] = []
     let parent = focused.parentElement
@@ -189,13 +189,23 @@ export async function inspectFocusedRing(page: Page) {
       ancestors.push(parent)
       parent = parent.parentElement
     }
+    // WHY: A focused field draws its bottom line in the strong ink, which is its one indicator https://developer.mozilla.org/en-US/docs/Web/CSS/:focus-within
+    const strongLineOf = (owner: Element) => {
+      const probe = document.createElement('i')
+      probe.style.color = 'var(--fg-1)'
+      owner.append(probe)
+      const color = getComputedStyle(probe).color
+      probe.remove()
+      return color
+    }
     const indicators = [focused, ...ancestors, ...focused.querySelectorAll('*')]
       .flatMap((element) => {
         return [null, '::before', '::after'].flatMap((pseudo) => {
           const style = getComputedStyle(element, pseudo)
           if (pseudo && (style.content === 'none' || style.content === 'normal' || Number.parseFloat(style.opacity) === 0)) return []
           const outline = style.outlineStyle !== 'none' && Number.parseFloat(style.outlineWidth) > 0
-          return outline || style.boxShadow.includes('rgb(196, 83, 15)') ? [`${describe(element)}${pseudo ?? ''}`] : []
+          const line = !pseudo && element.matches(':focus-within') && Number.parseFloat(style.borderBottomWidth) > 0 && style.borderBottomStyle !== 'none' && style.borderBottomColor === strongLineOf(element)
+          return outline || line || style.boxShadow.includes('rgb(196, 83, 15)') ? [`${describe(element)}${pseudo ?? ''}`] : []
         })
       })
 
@@ -225,9 +235,45 @@ async function inspectControlRings(target: Locator, focusedControl: boolean) {
       const values = color.match(/[\d.]+/g)?.map(Number)
       return channels && values && channels.every((channel, index) => channel === values[index]) && (values[3] ?? 1) > 0
     }
+    // WHY: A focused field draws its bottom line in the strong ink of its own paper (a desk is the opposite paper), 3:1 against the line at rest https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html
+    const inkOf = (owner: Element, token: string) => {
+      const probe = document.createElement('i')
+      probe.style.color = `var(${token})`
+      probe.style.setProperty('forced-color-adjust', 'none')
+      owner.append(probe)
+      const channels = getComputedStyle(probe).color.match(/[\d.]+/g)?.map(Number) ?? []
+      probe.remove()
+      return channels
+    }
+    const luminance = (channels: number[]) => {
+      const [red, green, blue] = channels.slice(0, 3).map((value) => { const unit = value / 255; return unit <= 0.03928 ? unit / 12.92 : ((unit + 0.055) / 1.055) ** 2.4 })
+      return 0.2126 * red! + 0.7152 * green! + 0.0722 * blue!
+    }
+    const strongLine = (element: Element) => {
+      const style = getComputedStyle(element)
+      if (!control.matches('input, textarea') || !element.matches(':focus-within') || ['none', 'hidden'].includes(style.borderBottomStyle) || Number.parseFloat(style.borderBottomWidth) < 1) return false
+      const ink = inkOf(element, '--fg-1')
+      const paper = inkOf(element, '--bg')
+      const rest = inkOf(element, '--hairline-strong')
+      const alpha = rest[3] ?? 1
+      const resting = rest.slice(0, 3).map((value, index) => value * alpha + paper[index]! * (1 - alpha))
+      const [light, dark] = [luminance(ink), luminance(resting)].sort((first, second) => second - first)
+      return ink.slice(0, 3).every((value, index) => value === (style.borderBottomColor.match(/[\d.]+/g)?.map(Number)[index])) && (light! + 0.05) / (dark! + 0.05) >= 3
+    }
+    // WHY: The conversation field keeps its strong line at rest and draws it in the accent ink when a key focuses it, 3:1 against the paper https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html
+    const accentLine = (element: Element) => {
+      if (!control.matches('textarea') || !element.matches(':focus-within')) return false
+      const style = getComputedStyle(element)
+      const ink = inkOf(element, '--primary-text')
+      const paper = inkOf(element, '--bg')
+      const [light, dark] = [luminance(ink), luminance(paper)].sort((first, second) => second - first)
+      const drawn = (['Top', 'Bottom'] as const).some((side) => !['none', 'hidden'].includes(style.getPropertyValue(`border-${side.toLowerCase()}-style`))
+        && Number.parseFloat(style.getPropertyValue(`border-${side.toLowerCase()}-width`)) >= 1
+        && ink.slice(0, 3).every((value, index) => value === style.getPropertyValue(`border-${side.toLowerCase()}-color`).match(/[\d.]+/g)?.map(Number)[index]))
+      return drawn && (light! + 0.05) / (dark! + 0.05) >= 3
+    }
     const primary = tokenChannels('--primary')
     const accent = (color: string) => paints(color, primary)
-    const optionRing = focusedControl && control.matches('.orbit-option-card') ? tokenChannels('--fg-1') : undefined
     const visible = (element: Element) => {
       for (let owner: Element | null = element; owner; owner = owner.parentElement) {
         const style = getComputedStyle(owner)
@@ -235,11 +281,11 @@ async function inspectControlRings(target: Locator, focusedControl: boolean) {
       }
       return true
     }
-    const selectedRingOwner = (element: Element) => element.matches(':is(.orbit-selection-ring[data-selected], .orbit-selection-ring[aria-checked="true"], .orbit-selection-ring[aria-pressed="true"], .orbit-selection-ring[aria-selected="true"], .chip-active, .orbit-option-card[data-selected])')
+    const selectedRingOwner = (element: Element) => element.matches(':is(.orbit-selection-ring[data-selected], .orbit-selection-ring[aria-checked="true"], .orbit-selection-ring[aria-pressed="true"], .orbit-selection-ring[aria-selected="true"], .chip-active)')
     const shadowRing = (element: Element, pseudo: string | null, color: string, lengths: number[]) => {
       if (lengths.length < 4 || lengths[3] === 0) return undefined
       if (lengths[2] === 0 && accent(color)) return focusedControl && !pseudo && selectedRingOwner(element) ? 'selection' : 'shadow'
-      return element === control && !pseudo && lengths[3] === 2 && paints(color, optionRing) ? 'focus-shadow' : undefined
+      return undefined
     }
     return [control, ...control.querySelectorAll('*'), ...ancestors].flatMap((element) => {
       if (!visible(element)) return []
@@ -256,6 +302,7 @@ async function inspectControlRings(target: Locator, focusedControl: boolean) {
           const ring = color && lengths ? shadowRing(element, pseudo, color, lengths) : undefined
           if (ring) rings.push(`${label}:${ring}`)
         }
+        if (focusedControl && !pseudo && (strongLine(element) || accentLine(element))) rings.push(`${label}:line`)
         if (['Top', 'Right', 'Bottom', 'Left'].some((side) => Number.parseFloat(style.getPropertyValue(`border-${side.toLowerCase()}-width`)) > 0 && !['none', 'hidden'].includes(style.getPropertyValue(`border-${side.toLowerCase()}-style`)) && accent(style.getPropertyValue(`border-${side.toLowerCase()}-color`)))) rings.push(`${label}:border`)
         return rings
       })
@@ -271,7 +318,7 @@ export async function inspectFocusedControlRings(page: Page) {
   await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))))
   const focused = page.locator(':focus')
   if (await focused.count() !== 1) return null
-  const state = await focused.evaluate((element) => ({ focused: element.tagName.toLowerCase(), focusVisible: element.matches(':focus-visible') }))
+  const state = await focused.evaluate((element) => ({ focused: `${element.tagName.toLowerCase()}[${element.getAttribute('aria-label') ?? element.getAttribute('name') ?? ''}].${String(element.className).split(' ').slice(0, 3).join('.')}`, focusVisible: element.matches(':focus-visible') }))
   const rings = await inspectControlRings(focused, true)
   return { ...state, indicators: rings.filter((ring) => !ring.endsWith(':selection')) }
 }

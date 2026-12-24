@@ -3,11 +3,9 @@ import type { ReactTestInstance } from 'react-test-renderer'
 import { describe, expect, it, vi } from 'vitest'
 import { enableTestFlags } from '@orbit/shared/test-support/flag-state'
 import { MoveParentDialog, type MoveParentOption } from '@/components/habit-list/move-parent-dialog'
-import { sheetSlotButtons } from '@/__tests__/support/sheet-slots'
 
 const TestRenderer: typeof import('react-test-renderer') = require('react-test-renderer')
 
-vi.mock('@/components/ui/sheet', async () => await import('@/__tests__/support/sheet-double'))
 vi.mock('@/lib/use-app-theme', () => ({ useAppTheme: () => ({ currentScheme: 'purple', currentTheme: 'dark' }) }))
 
 const option = (overrides: Partial<MoveParentOption>): MoveParentOption => ({ id: 'option', label: 'Option', emoji: null, depth: 0, childCount: 0, disabled: false, reason: null, ...overrides })
@@ -22,16 +20,19 @@ function renderDialog(overrides: Partial<Parameters<typeof MoveParentDialog>[0]>
   void TestRenderer.act(() => { tree = TestRenderer.create(<MoveParentDialog {...props} />) })
   return { tree, props }
 }
-const sheetTitle = (tree: ReturnType<typeof TestRenderer.create>) => tree.root.findAll((node) => String(node.type) === 'Sheet')[0]!.props.title as string
+const screenLabel = (tree: ReturnType<typeof TestRenderer.create>) => tree.root.findAll((node) => typeof node.type === 'string' && node.props.testID === 'flow-screen')[0]!.props.accessibilityLabel as string
+const questionTitles = (tree: ReturnType<typeof TestRenderer.create>) => tree.root.findAll((node) => String(node.type) === 'Text' && node.props.children === 'habits.moveParent.destinations')
+const buttonsNamed = (tree: ReturnType<typeof TestRenderer.create>, name: string) => tree.root.findAll((node) => typeof node.type === 'string' && node.props.accessibilityRole === 'button' && (node.props.accessibilityLabel === name || node.findAll((child) => typeof child.props.children === 'string').some((child) => (child.props.children as string).includes(name))))
 const questionLabels = (tree: ReturnType<typeof TestRenderer.create>) => tree.root.findAll((node) => String(node.type) === 'Text' && node.props.importantForAccessibility === 'no-hide-descendants' && node.props.children === 'habits.moveParent.destinations')
 const descriptions = (tree: ReturnType<typeof TestRenderer.create>) => tree.root.findAll((node) => String(node.type) === 'Text' && node.props.children === 'habits.moveParent.description')
 const radios = (tree: ReturnType<typeof TestRenderer.create>): ReactTestInstance[] => tree.root.findAll((node) => typeof node.type === 'string' && node.props.accessibilityRole === 'radio')
 
 describe('Android move-parent dialog as one question', () => {
-  it('asks where the habit goes as the sheet title, once, with the destinations as the options', () => {
+  it('names the screen for the move and asks where the habit goes once, with the destinations as the options', () => {
     enableTestFlags('orbit_guided_flows')
     const { tree, props } = renderDialog()
-    expect(sheetTitle(tree)).toBe('habits.moveParent.destinations')
+    expect(screenLabel(tree)).toBe('habits.moveParent.title')
+    expect(questionTitles(tree)).toHaveLength(1)
     expect(questionLabels(tree)).toHaveLength(0)
     expect(descriptions(tree)).toHaveLength(0)
     expect(tree.root.findAll((node) => node.props.accessibilityRole === 'radiogroup' && node.props.accessibilityLabel === 'habits.moveParent.destinations').length).toBeGreaterThan(0)
@@ -41,30 +42,28 @@ describe('Android move-parent dialog as one question', () => {
     expect(tree.root.findAll((node) => node.props.testID === 'orbit-mascot')).toHaveLength(0)
   })
 
-  it('keeps the confirm action and the cancel action', () => {
+  it('keeps the confirm way on the page and the back button in the top bar', () => {
     enableTestFlags('orbit_guided_flows')
-    const { tree } = renderDialog({ selectedMoveParentId: 'other' })
-    expect(sheetSlotButtons(tree.root, 'SheetActions')).toEqual(['common.cancel', 'habits.moveParent.confirm'])
+    const { tree, props } = renderDialog({ selectedMoveParentId: 'other' })
+    expect(buttonsNamed(tree, 'common.back').length).toBeGreaterThan(0)
+    expect(buttonsNamed(tree, 'habits.moveParent.confirm').length).toBeGreaterThan(0)
+    void TestRenderer.act(() => { (buttonsNamed(tree, 'common.back')[0]!.props.onPress as () => void)() })
+    expect(props.onClose).toHaveBeenCalledOnce()
   })
 
   it('names the group of habits under the question for a bulk move', () => {
     enableTestFlags('orbit_guided_flows')
     const { tree } = renderDialog({ movingHabitTitle: null, movingHabitCount: 3 })
-    expect(sheetTitle(tree)).toBe('habits.moveParent.destinations')
-    expect(tree.root.findAll((node) => typeof node.type === 'string' && node.props.testID === 'move-parent-subject')[0]!.props.children).toBe('habits.moveParent.titleMany')
+    expect(screenLabel(tree)).toBe('habits.moveParent.titleMany')
+    expect(questionTitles(tree)).toHaveLength(1)
   })
 
   it('keeps the parent picker of the editor as it is', () => {
     enableTestFlags('orbit_guided_flows')
     const { tree } = renderDialog({ selectionOnly: true })
-    expect(sheetTitle(tree)).toBe('habits.form.parentHabit')
-    expect(questionLabels(tree).length).toBeGreaterThan(0)
+    expect(screenLabel(tree)).toBe('habits.form.parentHabit')
+    expect(questionTitles(tree)).toHaveLength(1)
+    expect(buttonsNamed(tree, 'habits.moveParent.confirm')).toHaveLength(0)
   })
 
-  it('renders the current dialog with the flag off', () => {
-    const { tree } = renderDialog()
-    expect(sheetTitle(tree)).toBe('habits.moveParent.title')
-    expect(descriptions(tree)).toHaveLength(1)
-    expect(questionLabels(tree).length).toBeGreaterThan(0)
-  })
 })

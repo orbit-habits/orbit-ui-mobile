@@ -15,6 +15,13 @@ import { clearAllTokens, setToken } from '@/lib/secure-store'
 import { useAppToastStore } from '@/stores/app-toast-store'
 import { useAuthStore } from '@/stores/auth-store'
 
+const extraReads = new Map<string, (url: URL) => Response>()
+
+/** Answers one more read path of the test server. */
+export function stubRead(pathname: string, answer: (url: URL) => Response) {
+  extraReads.set(pathname, answer)
+}
+
 const device = vi.hoisted(() => ({ online: true, storage: new Map<string, string>(), queue: new Map<string, unknown[]>() }))
 
 vi.mock('expo-sqlite', () => {
@@ -55,6 +62,7 @@ vi.mock('@react-native-async-storage/async-storage', () => ({
 
 export const requests: { method: string; path: string; body: unknown }[] = []
 export const unexpectedRequests: string[] = []
+/** Answers of a screen that reads more than the habit pages: a path and a way to answer it. A test adds them and `startHabitDetailApi` clears them. */
 export let server: ReturnType<typeof initialServer>
 
 export function setOnline(online: boolean): void {
@@ -97,7 +105,7 @@ function respond(method: string, url: URL): Response | null {
     [API.tags.list]: () => [],
   }
   const read = reads[url.pathname]
-  return read ? Response.json(read()) : null
+  return read ? Response.json(read()) : extraReads.get(url.pathname)?.(url) ?? null
 }
 
 function stubFetch(): void {
@@ -118,6 +126,7 @@ export async function startHabitDetailApi(now: string): Promise<void> {
   vi.useFakeTimers({ toFake: ['Date'] })
   vi.setSystemTime(new Date(now))
   server = initialServer()
+  extraReads.clear()
   requests.length = 0
   unexpectedRequests.length = 0
   setOnline(true)

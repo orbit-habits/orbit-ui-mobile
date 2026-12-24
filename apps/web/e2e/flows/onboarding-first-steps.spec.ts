@@ -1,12 +1,33 @@
 import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
+import type { Locator, Page } from '@playwright/test'
 import { expect, test } from './support'
+
+type Words = typeof en
+
+function firstSteps(page: Page, text: Words) {
+  const list = page.getByRole('list', { name: text.habits.sectionLabel, exact: true }).getByRole('button')
+  const names = Object.values(text.today.setupChecklist.items)
+  const step = (name: string) => list.filter({ hasText: name })
+  return {
+    createStep: step(text.today.setupChecklist.items.createHabit),
+    logStep: step(text.today.setupChecklist.items.logHabit),
+    doneCount: list.filter({ hasText: new RegExp(`^(${names.join('|')}), ${text.habits.statusDot.done}$`) }),
+  }
+}
+
+// WHY: a prompt can close between the check and the click, so a click that finds no button is not a failure. https://playwright.dev/docs/api/class-locator#locator-click
+async function clearPrompts(prompts: Locator[]) {
+  for (const prompt of prompts) {
+    if (await prompt.isVisible()) await prompt.click({ timeout: 1_000 }).catch(() => null)
+  }
+}
 
 for (const [language, text] of [['en', en], ['pt-BR', ptBR]] as const) {
   test.describe(language, () => {
     test.use({ person: 'signed-out', language, viewport: { width: 360, height: 640 } })
 
-    test('the habit that the onboarding creates ticks the first step of the first steps', async ({ page }, testInfo) => {
+    test('the habit that the onboarding creates ticks the first step of the first steps', async ({ page, today }, testInfo) => {
       test.setTimeout(180_000)
       const flow = text.onboarding.flow
       const email = `web${testInfo.parallelIndex}-pro@orbit.test`
@@ -32,15 +53,11 @@ for (const [language, text] of [['en', en], ['pt-BR', ptBR]] as const) {
       await page.getByRole('textbox', { name: text.auth.verificationCode }).fill('424242')
       await page.getByRole('button', { name: text.auth.verify, exact: true }).click()
 
-      const card = page.getByRole('region', { name: text.today.setupChecklist.title })
-      const createStep = card.getByRole('listitem').filter({ hasText: text.today.setupChecklist.items.createHabit })
-      const logStep = card.getByRole('listitem').filter({ hasText: text.today.setupChecklist.items.logHabit })
+      const { createStep, logStep, doneCount } = firstSteps(page, text)
       await expect(async () => {
-        if (await calendarPrompt.isVisible()) await calendarPrompt.click({ timeout: 1_000 })
-        if (await importPrompt.isVisible()) await importPrompt.click({ timeout: 1_000 })
-        if (await marketingPrompt.isVisible()) await marketingPrompt.click({ timeout: 1_000 })
-        await expect(createStep).toContainText(text.habits.completed, { timeout: 2_000 })
-        await expect(card.getByRole('status')).toHaveText(/^1\D+3\D/, { timeout: 2_000 })
+        await clearPrompts([calendarPrompt, importPrompt, marketingPrompt])
+        await expect(createStep).toContainText(text.habits.statusDot.done, { timeout: 2_000 })
+        await expect(doneCount).toHaveCount(1, { timeout: 2_000 })
       }).toPass({ timeout: 60_000 })
 
       const profileBeforeLog = (await (await request.get('/api/profile')).json()) as {
@@ -50,18 +67,16 @@ for (const [language, text] of [['en', en], ['pt-BR', ptBR]] as const) {
       expect(profileBeforeLog.hasCreatedFirstHabit).toBe(true)
       expect(profileBeforeLog.hasLoggedFirstHabit).toBe(false)
 
-      const logButton = page.getByRole('button', {
-        name: `${text.habits.statusDot.empty}, ${text.habits.logHabit}: ${flow.what.starterLabels.water}`,
-      })
+      const logButton = today.log(flow.what.starterLabels.water)
       await expect(async () => {
-        if (await calendarPrompt.isVisible()) await calendarPrompt.click({ timeout: 1_000 })
-        if (await importPrompt.isVisible()) await importPrompt.click({ timeout: 1_000 })
-        if (await marketingPrompt.isVisible()) await marketingPrompt.click({ timeout: 1_000 })
+        await clearPrompts([calendarPrompt, importPrompt, marketingPrompt])
         if (await logButton.isVisible()) await logButton.click({ timeout: 1_000 })
-        await expect(createStep).toContainText(text.habits.completed, { timeout: 2_000 })
-        await expect(logStep).toContainText(text.habits.completed, { timeout: 2_000 })
-        await expect(card.getByRole('status')).toHaveText(/^2\D+3\D/, { timeout: 2_000 })
+        await expect(today.doneMoment()).toBeVisible({ timeout: 2_000 })
       }).toPass({ timeout: 60_000 })
+      await today.seeDay()
+      await expect(createStep).toContainText(text.habits.statusDot.done)
+      await expect(logStep).toContainText(text.habits.statusDot.done)
+      await expect(doneCount).toHaveCount(2)
 
       const profileAfterLog = (await (await request.get('/api/profile')).json()) as {
         hasCreatedFirstHabit: boolean
@@ -71,7 +86,7 @@ for (const [language, text] of [['en', en], ['pt-BR', ptBR]] as const) {
       expect(profileAfterLog.hasLoggedFirstHabit).toBe(true)
     })
 
-    test('a first log in the onboarding also ticks the log-a-habit step of the first steps', async ({ page }, testInfo) => {
+    test('a first log in the onboarding also ticks the log-a-habit step of the first steps', async ({ page, today }, testInfo) => {
       test.setTimeout(180_000)
       const flow = text.onboarding.flow
       const email = `web${testInfo.parallelIndex}-pro@orbit.test`
@@ -107,17 +122,15 @@ for (const [language, text] of [['en', en], ['pt-BR', ptBR]] as const) {
       await page.getByRole('textbox', { name: text.auth.verificationCode }).fill('424242')
       await page.getByRole('button', { name: text.auth.verify, exact: true }).click()
 
-      const card = page.getByRole('region', { name: text.today.setupChecklist.title })
+      const { createStep, logStep, doneCount } = firstSteps(page, text)
       await expect(async () => {
-        if (await calendarPrompt.isVisible()) await calendarPrompt.click({ timeout: 1_000 })
-        if (await importPrompt.isVisible()) await importPrompt.click({ timeout: 1_000 })
-        if (await marketingPrompt.isVisible()) await marketingPrompt.click({ timeout: 1_000 })
-        const createStep = card.getByRole('listitem').filter({ hasText: text.today.setupChecklist.items.createHabit })
-        const logStep = card.getByRole('listitem').filter({ hasText: text.today.setupChecklist.items.logHabit })
-        await expect(createStep).toContainText(text.habits.completed, { timeout: 2_000 })
-        await expect(logStep).toContainText(text.habits.completed, { timeout: 2_000 })
-        await expect(card.getByRole('status')).toHaveText(/^2\D+3\D/, { timeout: 2_000 })
+        await clearPrompts([calendarPrompt, importPrompt, marketingPrompt])
+        await expect(today.doneMoment()).toBeVisible({ timeout: 2_000 })
       }).toPass({ timeout: 60_000 })
+      await today.seeDay()
+      await expect(createStep).toContainText(text.habits.statusDot.done)
+      await expect(logStep).toContainText(text.habits.statusDot.done)
+      await expect(doneCount).toHaveCount(2)
     })
   })
 }

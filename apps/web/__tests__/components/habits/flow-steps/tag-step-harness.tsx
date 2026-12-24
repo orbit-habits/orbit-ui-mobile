@@ -1,6 +1,6 @@
 import { vi } from 'vitest'
 import type { HabitTag } from '@orbit/shared/types/habit'
-import { QuestionFlow } from '@/components/ui/question-flow'
+import { DeskStep } from '@/__tests__/support/desk-step-frame'
 import { useTagStepView } from '@/components/habits/flow-steps/tag-step'
 import { useTagSelection } from '@/hooks/use-tag-selection'
 
@@ -68,19 +68,14 @@ export function stubMedia(matching: readonly string[]) {
   }))
 }
 
-/** The habit flow host in small: the real frame, with the view of the tag step. */
+/** The habit flow host: the sentence screen of the real frame, with the desk of the tag step. */
 export function TagStepHarness({ initialIds = [], title = 'Run', onContinue }: Readonly<{ initialIds?: string[]; title?: string; onContinue: () => void }>) {
   const tags = useTagSelection(initialIds)
   const view = useTagStepView({ tags, title, description: '', onContinue })
   return (
     <>
       <output aria-label="Selected tags">{tags.selectedTagIds.join(',')}</output>
-      <QuestionFlow flow="habit_create" stepKey="optional:tags" direction={1} position={5} total={5}
-        progressLabel="Step 5 of 5" backLabel="Back" closeLabel="Close" onBack={vi.fn()} onClose={vi.fn()}
-        question={view.question} line={view.line} lineKey={view.lineKey} orbitState={view.orbitState} statusText={view.statusText}
-        options={view.options} primary={view.primary}>
-        {view.free}
-      </QuestionFlow>
+      <DeskStep view={view} />
     </>
   )
 }

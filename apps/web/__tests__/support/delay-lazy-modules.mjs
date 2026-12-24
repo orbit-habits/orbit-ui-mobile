@@ -24,6 +24,7 @@ export const LAZY_COMPONENT_MODULES = [
   'command/command-palette-dialog',
   'gamification/celebration-item',
   'milestone-share/milestone-share-view',
+  'share/share-card-sheet',
 ]
 
 /**

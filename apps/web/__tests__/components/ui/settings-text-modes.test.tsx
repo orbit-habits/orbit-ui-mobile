@@ -2,16 +2,16 @@ import { fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import { ListRow } from '@/components/ui/list-row'
 
-describe.each([['ListRow', ListRow]] as const)('%s typed disclosure', (_name, Row) => {
-  it('reveals the full typed value in one tap and lets it collapse again', () => {
+describe.each([['ListRow', ListRow]] as const)('%s typed text', (_name, Row) => {
+  it('gives the full typed value of a personal row in its name, opens it on one press, and keeps it out of the translation of the app', () => {
     const title = 'Caminhar pelo bairro depois do trabalho e conversar com todos os amigos'
     render(<Row title={title} textMode="personal" chevron={false} />)
-    const row = screen.getByRole('button', { name: title })
-    expect(row).toHaveAttribute('aria-expanded', 'false')
-    fireEvent.click(row)
-    expect(row).toHaveAttribute('aria-expanded', 'true')
-    expect(row.parentElement!.querySelector('[data-slot="list-row-title"]')).toHaveTextContent(title)
-    fireEvent.click(row)
-    expect(row).toHaveAttribute('aria-expanded', 'false')
+    const text = screen.getByLabelText(title, { selector: '[data-slot="list-row-title"]' })
+    expect(text).toHaveAttribute('data-slot', 'list-row-title')
+    expect(text).toHaveAttribute('data-personal-text', '')
+    const press = screen.getByRole('button', { name: title })
+    expect(press).toHaveAttribute('aria-expanded', 'false')
+    fireEvent.click(press)
+    expect(screen.getByRole('button', { name: title })).toHaveAttribute('aria-expanded', 'true')
   })
 })

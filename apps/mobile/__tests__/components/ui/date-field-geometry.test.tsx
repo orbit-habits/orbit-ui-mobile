@@ -1,3 +1,4 @@
+import { SCREEN_MARGIN } from '@orbit/shared/theme'
 import { sheetHeaderView } from '../../support/sheet-header'
 import React from 'react'
 import { Pressable, StyleSheet, type ViewStyle } from 'react-native'
@@ -14,6 +15,7 @@ vi.unmock('@/components/ui/date-field')
 vi.unmock('@/components/ui/sheet')
 vi.mock('@/hooks/use-profile', () => ({ useProfile: () => ({ profile: { weekStartDay: 0 } }) }))
 vi.mock('@lodev09/react-native-true-sheet', () => ({
+  TrueSheetOverlay: ({ children }: { children?: React.ReactNode }) => <>{children}</>,
   TrueSheet: class extends React.Component<{ children?: React.ReactNode }> {
     present = vi.fn(() => Promise.resolve())
     dismiss = vi.fn(() => Promise.resolve())
@@ -231,11 +233,11 @@ describe('DateField sheet geometry (mobile)', () => {
     } finally { await TestRenderer.act(async () => { tree.unmount(); await Promise.resolve() }) }
   })
 
-  it('keeps ordinary sheet content on the canonical 24px inset in a narrow window', async () => {
+  it('keeps ordinary sheet content on the side margin of a small screen in a narrow window', async () => {
     __setWindowDimensions({ width: 320, height: 915, scale: 1, fontScale: 1 })
     let tree: ReturnType<typeof TestRenderer.create>
     await TestRenderer.act(async () => { tree = TestRenderer.create(<Sheet title="Title"><React.Fragment /></Sheet>); await Promise.resolve() })
-    expect(StyleSheet.flatten(tree.root.findByProps({ testID: 'sheet-body-scroll' }).props.contentContainerStyle).paddingHorizontal).toBe(24)
+    expect(StyleSheet.flatten(tree.root.findByProps({ testID: 'sheet-body-scroll' }).props.contentContainerStyle).paddingHorizontal).toBe(SCREEN_MARGIN.small)
     await TestRenderer.act(async () => { tree.unmount(); await Promise.resolve() })
   })
 })

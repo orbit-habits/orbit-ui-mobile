@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
   <string name="widget_description">Veja seus hábitos de hoje</string>
-  <string name="widget_today">Hoje</string>
   <string name="widget_tomorrow">Amanhã</string>
   <string name="widget_of">de</string>
   <string name="widget_completed">concluídos</string>

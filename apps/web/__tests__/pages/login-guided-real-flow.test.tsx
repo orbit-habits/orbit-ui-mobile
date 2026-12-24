@@ -4,7 +4,6 @@ import { NextIntlClientProvider } from 'next-intl'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
 import { LoginContent } from '@/app/(auth)/login/login-content'
 import { AuthPageFrame } from '@/components/auth/auth-page-frame'
-import { GuidedSignInContext } from '@/components/auth/guided-sign-in'
 
 const mocks = vi.hoisted(() => ({ online: true, push: vi.fn() }))
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: mocks.push, replace: mocks.push }), useSearchParams: () => new URLSearchParams() }))
@@ -17,7 +16,7 @@ const requests = vi.fn()
 function show() {
   return render(
     <NextIntlClientProvider locale="pt-BR" messages={ptBR} timeZone="UTC">
-      <GuidedSignInContext value><AuthPageFrame><LoginContent /></AuthPageFrame></GuidedSignInContext>
+      <><AuthPageFrame><LoginContent /></AuthPageFrame></>
     </NextIntlClientProvider>,
   )
 }
@@ -51,8 +50,8 @@ it('sends one code request for a double press and opens the code question with t
   fireEvent.click(action)
   await waitFor(() => expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(copy.verificationCode))
   expect(requests).toHaveBeenCalledTimes(1)
-  expect(screen.getByRole('heading', { level: 1 })).toHaveAccessibleDescription(copy.line.codeSent.replace('{email}', 'ada@example.com'))
-  await waitFor(() => expect(screen.getByRole('heading', { level: 1 })).toHaveFocus())
+  expect(screen.getByText(copy.line.codeSent.replace('{email}', 'ada@example.com'))).toBeVisible()
+  await waitFor(() => expect(screen.getByRole('textbox', { name: copy.verificationCode })).toHaveFocus())
   fireEvent.click(screen.getByRole('button', { name: copy.changeEmail }))
   await waitFor(() => expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(copy.email))
   expect(screen.getByRole('textbox', { name: copy.email })).toHaveValue('ada@example.com')

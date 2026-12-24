@@ -91,7 +91,7 @@ it.each(cases)('keeps $title visible across a two-row drag at $width px in $mode
       return elements.map((row) => {
         const sortable = row.parentElement!.parentElement!
         const box = sortable.getBoundingClientRect()
-        const x = box.left + 20
+        const x = row.getBoundingClientRect().left + 20
         const visible = [0.1, 0.5, 0.9].some((fraction) => {
           const hit = document.elementFromPoint(x, box.top + box.height * fraction)
           return hit !== null && row.contains(hit)

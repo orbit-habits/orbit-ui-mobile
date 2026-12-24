@@ -10,7 +10,6 @@ import { DEFAULT_CONFIG } from '@orbit/shared/types/config'
 import { installHabitHookHarness, makeHabit, makeHabitPage, PINNED_TEST_TIME } from '@/__tests__/support/habit-hook-harness'
 import { testI18n } from '@/__tests__/support/i18n'
 import { HabitList } from '@/components/habit-list'
-import { HabitCheck } from '@/components/habits/habit-check'
 import { DestinationTabBar } from '@/components/navigation/destination-tab-bar'
 import { useOpenHabit } from '@/hooks/use-open-habit'
 
@@ -63,13 +62,19 @@ async function mountToday() {
   // WHY: on a loaded machine one screen render passes the 1 s default of vi.waitFor https://vitest.dev/api/vi.html#vi-waitfor
   await vi.waitFor(async () => {
     await act(() => new Promise<void>((resolve) => setTimeout(resolve, 0)))
-    expect(tree!.root.findAllByType(HabitCheck)).toHaveLength(ids.length)
+    layoutDial()
+    expect(dialHabits()).toHaveLength(ids.length)
   }, { timeout: 10_000 })
   await act(() => new Promise<void>((resolve) => setTimeout(resolve, 300)))
   commits.screen = 0
   commits.tabBar = 0
 }
 
+const layoutDial = () => {
+  const dial = tree!.root.findAll((node: ReactTestInstance) => node.props.testID === 'day-dial')[0]
+  if (dial) void act(() => { (dial.props.onLayout as (event: unknown) => void)({ nativeEvent: { layout: { width: 390, height: 700, x: 0, y: 0 } } }) })
+}
+const dialHabits = () => [...new Set(tree!.root.findAll((node: ReactTestInstance) => String(node.props.testID).startsWith('dial-habit-')).map((node: ReactTestInstance) => String(node.props.testID)))]
 const tab = (testID: string) => tree!.root.findAll((node: ReactTestInstance) => node.props.testID === testID)[0]!
 const press = (node: ReactTestInstance) => { void act(() => { (node.props.onPress as () => void)() }) }
 
@@ -92,12 +97,12 @@ describe('the first commit of a press, with 30 habits on Today', () => {
     expect(commits).toEqual({ screen: 1, tabBar: 0 })
   })
 
-  it('commits nothing when the body of a habit row opens its detail', async () => {
+  it('commits nothing when the front habit of the dial opens its detail', async () => {
     await mountToday()
 
-    press(tree!.root.findAll((node: ReactTestInstance) => String(node.type) === 'Pressable' && node.props.delayLongPress === 500)[3]!)
+    press(tree!.root.findAll((node: ReactTestInstance) => node.props.testID === 'dial-habit-habit-0' && typeof node.props.onPress === 'function')[0]!)
 
-    expect(router.push).toHaveBeenCalledExactlyOnceWith({ pathname: '/habits/[id]', params: { id: 'habit-3', date: today, from: 'today' } })
+    expect(router.push).toHaveBeenCalledExactlyOnceWith({ pathname: '/habits/[id]', params: { id: 'habit-0', date: today, from: 'today' } })
     expect(commits).toEqual({ screen: 0, tabBar: 0 })
   })
 })

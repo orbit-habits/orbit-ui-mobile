@@ -12,7 +12,6 @@
     "sheetInline": "s24",
     "sheetTop": "s8",
     "sheetBottom": "s24",
-    "sheetHeaderTop": "s16",
     "sheetHeaderBottom": "s8",
     "sheetFooterTop": "s16"
   }

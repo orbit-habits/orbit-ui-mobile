@@ -19,7 +19,6 @@ import {
   releaseShellNoticeRenderer,
   selectBreakdownHabits,
   toggleHabitDetailField,
-  toggleHabitDetailGoal,
   type BreakdownDraftHabit,
 } from '../hooks'
 import type { AgentExecuteOperationResponse } from '../types/ai'
@@ -98,9 +97,7 @@ describe('shared React-free state decisions', () => {
       .toEqual({ reminderEnabled: true, reminderTimes: [30], scheduledReminders: [] })
   })
 
-  it('toggles linked goals and validates a reminder patch', () => {
-    expect(toggleHabitDetailGoal(['goal-1'], 'goal-1')).toEqual([])
-    expect(toggleHabitDetailGoal([], 'goal-2')).toEqual(['goal-2'])
+  it('validates a reminder patch', () => {
     const habit = makeHabitDetailScopedParent()
     expect(getHabitReminderPatch(habit, false, [], []).patch).toEqual({
       reminderEnabled: false, reminderTimes: [], scheduledReminders: [],

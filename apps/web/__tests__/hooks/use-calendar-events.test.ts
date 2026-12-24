@@ -144,6 +144,7 @@ describe('useCalendarEvents', () => {
       useCalendarEvents({ timeZone: 'UTC' })
       const { data: autoSyncState } = useCalendarAutoSyncState()
       return React.createElement(CalendarSyncBoundary, {
+        render: ({ tool, rows, notes }) => React.createElement(React.Fragment, null, tool, rows, notes),
       hasProAccess: true,
         isConnected: isCalendarSyncConnectionActive(autoSyncState?.hasGoogleConnection ?? false, autoSyncState?.status ?? 'Idle'),
         locale: 'en',
@@ -284,6 +285,7 @@ describe('CalendarSyncBoundary account replacement', () => {
       hasGoogleConnection: true,
     }
     render(React.createElement(CalendarSyncBoundary, {
+        render: ({ tool, rows, notes }) => React.createElement(React.Fragment, null, tool, rows, notes),
       hasProAccess: true,
       locale: 'en',
       isConnected: isCalendarSyncConnectionActive(autoSyncState.hasGoogleConnection, autoSyncState.status),

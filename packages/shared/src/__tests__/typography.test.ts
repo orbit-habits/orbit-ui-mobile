@@ -1,32 +1,30 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { typeRoles } from '../theme/type-roles'
+import { typeRoles, type TypeRole } from '../theme/type-roles'
 import { repositoryRoot } from '../test-support/repository-root'
 
 const root = repositoryRoot
-const canvas = readFileSync(resolve(root, 'design/canvas/_ds/orbit-design-system-918bd5d7-839c-4dd0-811b-4a8781f60507/tokens/typography.css'), 'utf8')
 const web = readFileSync(resolve(root, 'apps/web/app/globals.css'), 'utf8')
 
-function sizes(source: string) {
-  return Object.fromEntries([...source.matchAll(/(--fs-[\w-]+)\s*:\s*(\d+)px/g)].map((match) => [match[1], Number(match[2])]))
+function sizes(source: string): Record<string, number> {
+  return Object.fromEntries([...source.matchAll(/(--fs-[\w-]+)\s*:\s*(\d+)px/g)].map((match) => [match[1]!, Number(match[2])]))
 }
 
 describe('granted typography', () => {
-  it('keeps the complete web scale equal to the canvas', () => {
-    expect(sizes(web)).toEqual(sizes(canvas))
+  it('keeps the complete web scale closed', () => {
+    expect(Object.values(sizes(web)).sort((a, b) => a - b)).toEqual([12, 14, 16, 17, 20, 22, 28, 34, 44, 60])
   })
 
-  it.each([
-    ['hero', 'hero', 60], ['display', 'display', 44], ['h1', 'h1', 28],
-    ['h2', 'h2', 22], ['row', 'row', 17], ['body', 'body', 16],
-    ['secondary', 'secondary', 14], ['meta', 'meta', 12],
-    ['eyebrow', 'eyebrow', 12], ['num-xl', 'numXl', 44],
-  ] as const)('keeps %s at its drawn size on both platforms', (webRole, sharedRole, expected) => {
+  it('keeps each role at its drawn size', () => {
+    expect(Object.fromEntries(Object.entries<TypeRole>(typeRoles).map(([name, role]) => [name, role.size]))).toEqual({
+      hero: 60, display: 44, h1: 32, h2: 22, row: 16, body: 16, secondary: 14, meta: 13, eyebrow: 13, num: undefined, numXl: 44,
+    })
+  })
+
+  it.each([['h2', 'h2'], ['body', 'body'], ['meta', 'meta']] as const)('gives the web class of %s the size of its role', (webRole, sharedRole) => {
     const rule = web.match(new RegExp(`\\.t-${webRole}\\s*\\{([^}]+)\\}`))?.[1]
-    const token = rule?.match(/font-size:\s*var\((--fs-[\w-]+)\)/)?.[1]
-    expect(token).toBeDefined()
-    expect(sizes(web)[token!]).toBe(expected)
-    expect(typeRoles[sharedRole].size).toBe(expected)
+    const rem = rule?.match(/font-size:\s*([\d.]+)rem/)?.[1]
+    expect(Number(rem) * 16).toBe(typeRoles[sharedRole].size)
   })
 })

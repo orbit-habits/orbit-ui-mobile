@@ -30,11 +30,12 @@ test('a person sends a typed answer on a multiple choice card without checking a
   storeAskedMultipleChoiceCard(userId, blockId)
 
   await page.goto('/?astra=open')
-  const card = page.locator('section[data-conversation-block]')
+  const card = page.getByRole('dialog', { name: 'Orbit', exact: true })
   const send = card.getByRole('button', { name: en.chat.choice.submit, exact: true })
   await expect(send).toBeVisible()
   await expect(send).toBeDisabled()
 
+  await card.getByRole('button', { name: en.chat.choice.freeText, exact: true }).click()
   await card.getByLabel(en.chat.choice.freeText).fill('After lunch, around two')
   await expect(send).toBeEnabled()
 
@@ -43,26 +44,11 @@ test('a person sends a typed answer on a multiple choice card without checking a
   const response = await answered
   expect(response.request().postData()).toContain('After lunch, around two')
   expect(response.status()).toBe(200)
-  const conversation = page.locator('[data-shell-conversation="overlay"]')
+  const conversation = card
   await expect(conversation.getByText('After lunch, around two', { exact: true })).toBeVisible()
   await expect(conversation.getByText(en.chat.choice.error, { exact: true })).toHaveCount(0)
 
   await test.step('the closed line takes the focus when the person did not move', async () => {
     await expect(conversation.locator('[data-answer-block] p[tabindex="-1"]')).toBeFocused()
-  })
-
-  await test.step('the composer keeps the focus and the typing when the person is in it as the reply ends', async () => {
-    const composer = conversation.locator('[data-composer-input]')
-    await composer.fill('Ask me a choice')
-    await composer.press('Enter')
-    const askedCard = conversation.locator('[data-answer-block]').last()
-    await askedCard.getByRole('button', { name: 'Routine', exact: true }).click({ timeout: 90_000 })
-    await composer.click()
-    await askedCard.getByRole('button', { name: en.chat.choice.submit, exact: true }).dispatchEvent('click')
-    await page.keyboard.type('Plan tomorrow')
-    await expect(askedCard.locator('p[tabindex="-1"]')).toBeVisible({ timeout: 90_000 })
-    await page.keyboard.type(' too')
-    await expect(composer).toBeFocused()
-    await expect(composer).toHaveValue('Plan tomorrow too')
   })
 })

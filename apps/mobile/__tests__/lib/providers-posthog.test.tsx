@@ -5,7 +5,7 @@ import { createMockProfile } from '@orbit/shared/__tests__/factories'
 import { profileKeys } from '@orbit/shared/query'
 import { Providers } from '@/lib/providers'
 import { queryClient } from '@/lib/query-client'
-import { captureAndroidUpdateCheck, captureAndroidUpdateSheetShown, posthog } from '@/lib/posthog'
+import { captureAndroidUpdateCheck, posthog } from '@/lib/posthog'
 
 const { refreshSession } = vi.hoisted(() => ({ refreshSession: vi.fn() }))
 vi.mock('expo-router', () => ({ useGlobalSearchParams: () => ({}), useSegments: () => ['(tabs)'] }))
@@ -65,8 +65,6 @@ function StartupUpdateEvents() {
   React.useEffect(() => {
     captureAndroidUpdateCheck({ outcome: 'success', play_status: 2, available_version_code: 181,
       installed_version_code: 178, play_error_code: null })
-    captureAndroidUpdateSheetShown({ sheet: 'available', available_version_code: 181, installed_version_code: 178,
-      footer_height: 92, footer_space_height: 92, sheet_position: 492, footer_local_bottom: 376, footer_bottom: 868, window_width: 412, window_height: 892, font_scale: 1, bottom_inset: 24, footer_below_window: false })
   }, [])
   return null
 }
@@ -85,9 +83,8 @@ it('delivers cold launch update events after the provider resolves config and th
     expect(posthog!.capture).not.toHaveBeenCalled()
     gate.resolved = true
     await TestRenderer.act(() => { tree.update(<Providers><StartupUpdateEvents /></Providers>) })
-    expect(posthog!.capture).toHaveBeenCalledTimes(2)
+    expect(posthog!.capture).toHaveBeenCalledTimes(1)
     expect(posthog!.capture).toHaveBeenNthCalledWith(1, 'android_update_checked', expect.objectContaining({ available_version_code: 181 }))
-    expect(posthog!.capture).toHaveBeenNthCalledWith(2, 'android_update_sheet_shown', expect.objectContaining({ available_version_code: 181 }))
   } finally {
     await TestRenderer.act(() => tree?.unmount())
     queryClient.clear()

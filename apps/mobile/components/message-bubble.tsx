@@ -18,7 +18,7 @@ import { PendingOperationCard } from "@/components/chat/pending-operation-card";
 import { OperationOutcomes } from "@/components/chat/operation-outcomes";
 import { ChatBlock } from "@/components/chat/block-registry";
 import { Markdown } from "@/components/ui/markdown";
-import { createTokensV2 } from '@/lib/theme'
+import { createTokensV2, kitType } from '@/lib/theme'
 import { useAppTheme } from "@/lib/use-app-theme";
 import { MotionPressable } from '@/components/ui/motion-pressable'
 
@@ -45,9 +45,9 @@ function MessageProse({ message, sourceText, styles, showImage }: Readonly<{
         />
       )}
 
-      <Markdown tone="thread" copyableBlocks={!isUser}>
+      {isUser ? <Text selectable style={styles.me}>{sourceText}</Text> : <Markdown tone="thread" copyableBlocks>
         {sourceText}
-      </Markdown>
+      </Markdown>}
     </View>
   );
 }
@@ -68,9 +68,10 @@ export function MessageBubble(props: Readonly<MessageBubbleProps>) {
 
   const { isUser, parts, showUnreadableReply, showOperationUpdate, relatedSurfaces, nonSuggestionActions, suggestions, outcomes } = getMessageBubbleView(props, dismissedBreakdowns)
   const operations = getMessageBubbleOperations(props, useChatStore.getState().transitionMessage)
-  const operationOffset = message.parts != null ? 0 : parts.length
+  const operationOffset = parts.length
   const operationCount = suggestions.length + operations.clarifications.length + operations.pendingOperations.length + (outcomes.length > 0 ? 1 : 0)
-  const proseOffset = message.parts != null ? operationCount : 0
+  const [mountedStreaming] = useState(props.isStreaming === true)
+  const animateProse = animateEntry && (props.isStreaming === true || !mountedStreaming)
   function dismissBreakdown(key: string) {
     setDismissedBreakdowns(previous => new Set([...previous, key]))
   }
@@ -117,16 +118,17 @@ export function MessageBubble(props: Readonly<MessageBubbleProps>) {
       <View
         style={isUser ? styles.bubbleColumnUser : styles.bubbleColumnAI}
       >
-        {message.parts != null ? operationContent : null}
         {showOperationUpdate ? <Text style={{ fontSize: 14, color: tokens.fg2 }}>{t('chat.operationUpdated')}</Text> : null}
         {showUnreadableReply ? <Text style={{ fontSize: 14, color: tokens.fg2 }}>{t('chat.unreadableReply')}</Text> : null}
         {parts.map(part => {
-          if (part.type === 'block') return <ConversationReveal key={part.key} animate={animateEntry} index={proseOffset + part.key}><ChatBlock part={part.part} message={message} savedAnswers={message.blockAnswers} interaction={blockAnswerInteraction} onSendMessage={props.onSendMessage} expired={part.expired} onActionChipClick={onActionChipClick} /></ConversationReveal>
+          if (part.type === 'block') return <ConversationReveal key={part.key} animate={animateEntry} index={part.key}><ChatBlock part={part.part} message={message} savedAnswers={message.blockAnswers} interaction={blockAnswerInteraction} onSendMessage={props.onSendMessage} expired={part.expired} onActionChipClick={onActionChipClick} /></ConversationReveal>
           const prose = <MessageProse key={part.key} message={message}
             sourceText={part.text}
             styles={styles} showImage={part.showImage} />;
-          return isUser ? prose : <ConversationReveal key={part.key} animate={animateEntry} index={proseOffset + part.key}>{prose}</ConversationReveal>;
+          return isUser ? prose : <ConversationReveal key={part.key} animate={animateProse} index={part.key}>{prose}</ConversationReveal>;
         })}
+
+        {operationContent}
 
         {!isUser && relatedSurfaces.length > 0 ? (
           <View style={styles.relatedContainer} accessibilityLabel={t("chat.related.title")}>
@@ -143,14 +145,12 @@ export function MessageBubble(props: Readonly<MessageBubbleProps>) {
                   ]}
                 >
                   <Text style={styles.relatedChipText}>{t(surface.labelKey)}</Text>
-                  <ArrowUpRight size={16} color={tokens.fg3} strokeWidth={2} />
+                  <ArrowUpRight size={16} color={tokens.primaryText} strokeWidth={2} />
                 </MotionPressable>
               ))}
             </View>
           </View>
         ) : null}
-
-        {message.parts == null ? operationContent : null}
 
       </View>
     </>
@@ -171,17 +171,17 @@ function createStyles(tokens: AppTokens) {
       flexDirection: "row",
     },
     userContainer: {
-      justifyContent: "flex-end",
+      justifyContent: "flex-start",
     },
     aiContainer: {
       justifyContent: "flex-start",
     },
 
     bubbleColumnUser: {
-      maxWidth: "80%",
+      flex: 1,
       minWidth: 0,
       flexDirection: "column",
-      alignItems: "flex-end",
+      alignItems: "flex-start",
     },
     bubbleColumnAI: {
       flex: 1,
@@ -195,15 +195,8 @@ function createStyles(tokens: AppTokens) {
       minWidth: 0,
       flexShrink: 1,
     },
-    userBubble: {
-      backgroundColor: tokens.bgWell,
-      paddingHorizontal: SPACING.s16,
-      paddingVertical: SPACING.s12,
-      borderTopLeftRadius: 16,
-      borderTopRightRadius: 16,
-      borderBottomLeftRadius: 16,
-      borderBottomRightRadius: 16,
-    },
+    userBubble: {},
+    me: { fontFamily: kitType.bandTitle.fontFamily, fontSize: 23, lineHeight: 28, letterSpacing: -0.7, color: tokens.fg1 },
     aiBubble: {
       maxWidth: "100%",
     },
@@ -211,10 +204,8 @@ function createStyles(tokens: AppTokens) {
     imageAttachment: {
       width: 200,
       maxWidth: "100%",
-      height: 192,
-      borderRadius: 12,
-      borderWidth: 1,
-      borderColor: tokens.hairline,
+      height: 160,
+      borderRadius: 14,
       marginBottom: SPACING.s8,
     },
     relatedContainer: {
@@ -230,18 +221,14 @@ function createStyles(tokens: AppTokens) {
       alignItems: "center",
       gap: 4,
       minHeight: TOUCH_TARGET_MIN,
-      paddingHorizontal: SPACING.s16,
-      borderRadius: 999,
-      overflow: "hidden",
-      backgroundColor: tokens.bgElev,
-      borderWidth: 1,
-      borderColor: tokens.hairline,
       alignSelf: "flex-start",
+      borderRadius: 12,
+      overflow: "hidden",
     },
     relatedChipText: {
       fontFamily: 'Geist_500Medium',
-      fontSize: 14,
-      color: tokens.fg2,
+      fontSize: 15,
+      color: tokens.primaryText,
     },
 
     breakdownContainer: {

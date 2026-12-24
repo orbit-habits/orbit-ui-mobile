@@ -12,20 +12,19 @@ import {
   useState,
   useSyncExternalStore,
   type ReactNode,
-  type RefCallback,
 } from 'react'
 import { useParams, usePathname, useRouter } from 'next/navigation'
 import { useTranslations } from 'next-intl'
 import { ShellNoticeSlotProvider, useShellNoticeHost } from '@/hooks/use-shell-notice-slot'
 import { DESTINATION_ICONS, SHELL_DESTINATION_IDS, SHELL_DESTINATION_PATHS, resolveShellDestination, resolveShellChrome, type ShellDestinationId } from '@orbit/shared/utils'
-import { Plus } from '@/components/ui/icons'
-import { DestinationIcon, getDestinationIcon } from '@/components/navigation/destination-icon'
+import { getDestinationIcon } from '@/components/navigation/destination-icon'
 import { requestHabitCreateNavigation } from '@/hooks/use-habit-create-navigation-guard'
 import { CommandPalette, type CommandNavigationItem } from '@/components/command/command-palette'
 import { ThemeToggle } from '@/components/ui/theme-toggle'
 import { NotificationBell } from '@/components/navigation/notification-bell'
+import { DestinationIcon } from '@/components/navigation/destination-icon'
 import { BottomTabBar } from '@/components/navigation/bottom-tab-bar'
-import { Fab } from '@/components/ui/fab'
+import { warmScene } from '@/components/scene'
 import { useIsWideDesktop } from '@/hooks/use-is-desktop'
 import { useKeyboardShortcuts } from '@/hooks/use-keyboard-shortcuts'
 import { useProfile } from '@/hooks/use-profile'
@@ -39,12 +38,10 @@ import {
 } from '@/lib/motion/route-intent'
 import { shouldAnimateTabSwitch } from '@/lib/motion/tab-view-transition'
 import { mediaQueryMatches } from '@/lib/media-query'
-import { AstraButton } from './astra-button'
 import { ShellWide } from './shell-wide'
 import { ScrollToTopButton } from '@/components/ui/scroll-to-top-button'
 import { useShellScroller } from './shell-scroller-context'
 import { useServerApplePlatform } from './keyboard-platform-provider'
-import { ShellHeaderHostContext } from './shell-header'
 
 interface DestinationShellProps {
   children: ReactNode
@@ -55,7 +52,6 @@ interface DestinationShellProps {
   conversationLabel?: string
   onCreate: () => void
   createRefusal?: ReactNode
-  todayFabHidden?: boolean
 }
 
 type ComposerRenderer = () => ReactNode
@@ -89,10 +85,10 @@ export function useShellComposerSlot(
   }, [enabled, host, refreshKey])
 }
 
-export const DESTINATION_MAIN_CLASS_NAME = 'flex min-h-full flex-auto flex-col has-[[data-page-viewport]]:h-full'
+export const DESTINATION_MAIN_CLASS_NAME = 'flex min-h-full flex-auto flex-col has-[[data-page-viewport]]:h-full has-[[data-screen=moment]]:h-full'
 
-function hasPrimaryNavigation(pathname: string): boolean {
-  return pathname !== '/wrapped'
+function hasPrimaryNavigation(pathname: string, coverKeepsRail: boolean): boolean {
+  return pathname !== '/wrapped' || coverKeepsRail
 }
 
 function getAccountLabel(profile: { name: string; email: string } | null | undefined) {
@@ -129,13 +125,11 @@ export function DestinationShell({
   conversationLabel,
   onCreate,
   createRefusal,
-  todayFabHidden,
 }: Readonly<DestinationShellProps>) {
   'use memo'
   const registeredComposer = useShellComposerHost()
-  const headerHostRef = useRef<HTMLDivElement>(null)
-  const registerHeaderHost = useCallback((element: HTMLDivElement | null) => { headerHostRef.current = element }, [])
   const registeredNotice = useShellNoticeHost()
+  useEffect(() => { warmScene() }, [])
   const hostedNotice = registeredNotice.content === undefined
     ? notice
     : <>{notice}{registeredNotice.content}</>
@@ -143,22 +137,18 @@ export function DestinationShell({
   return (
     <ShellNoticeSlotProvider value={registeredNotice.value}>
       <ShellComposerSlotContext.Provider value={registeredComposer.value}>
-        <ShellHeaderHostContext.Provider value={headerHostRef}>
-          <DestinationShellContent
-            registerHeaderHost={registerHeaderHost}
-            registeredComposer={registeredComposer.content}
-            notice={hostedNotice}
-            composer={composer}
-            conversation={conversation}
-            conversationOpen={conversationOpen}
-            conversationLabel={conversationLabel}
-            onCreate={onCreate}
-            createRefusal={createRefusal}
-            todayFabHidden={todayFabHidden}
-          >
-            {children}
-          </DestinationShellContent>
-        </ShellHeaderHostContext.Provider>
+        <DestinationShellContent
+          registeredComposer={registeredComposer.content}
+          notice={hostedNotice}
+          composer={composer}
+          conversation={conversation}
+          conversationOpen={conversationOpen}
+          conversationLabel={conversationLabel}
+          onCreate={onCreate}
+          createRefusal={createRefusal}
+        >
+          {children}
+        </DestinationShellContent>
       </ShellComposerSlotContext.Provider>
     </ShellNoticeSlotProvider>
   )
@@ -183,21 +173,8 @@ function useTodayTopOnArrival(pathname: string, scroller: HTMLElement | null) {
   return useCallback(() => { requestedFrom.current = pathname }, [pathname])
 }
 
-function ShellCreateFab({ onCreate, refusal }: Readonly<{ onCreate: () => void; refusal?: ReactNode }>) {
-  const t = useTranslations()
-  return (
-    <div className="pointer-events-none flex items-end gap-3">
-      <div aria-live="polite" aria-atomic="true" className={refusal ? 'pointer-events-auto min-w-0 max-w-[min(68vw,280px)]' : ''}>{refusal}</div>
-      <Fab label={t('nav.createHabit')} onClick={onCreate}>
-        <Plus size={24} strokeWidth={2} aria-hidden="true" />
-      </Fab>
-    </div>
-  )
-}
-
 function DestinationShellContent({
   children,
-  registerHeaderHost,
   notice,
   composer,
   conversation,
@@ -206,8 +183,7 @@ function DestinationShellContent({
   onCreate,
   createRefusal,
   registeredComposer,
-  todayFabHidden = false,
-}: Readonly<DestinationShellProps & { registerHeaderHost: RefCallback<HTMLDivElement>; registeredComposer?: ReactNode }>) {
+}: Readonly<DestinationShellProps & { registeredComposer?: ReactNode }>) {
   'use memo'
   const t = useTranslations()
   const router = useRouter()
@@ -221,6 +197,7 @@ function DestinationShellContent({
   const setPaletteOpen = useShellStore((state) => state.setPaletteOpen)
   const lastDestination = useShellStore((state) => state.lastDestination)
   const setLastDestination = useShellStore((state) => state.setLastDestination)
+  const selecting = useUIStore((state) => state.isSelectMode || state.barHolds > 0)
   const paletteHint = usePaletteHint()
   const destination = resolveShellDestination(pathname)
   const chrome = resolveShellChrome(pathname, lastDestination)
@@ -229,7 +206,8 @@ function DestinationShellContent({
     if (destination && !notFoundVisible && pathname !== '/upgrade') setLastDestination(destination)
   }, [destination, notFoundVisible, pathname, setLastDestination])
   const pinnedComposer = getPinnedComposer(notFoundVisible, registeredComposer, composer, chrome.composer)
-  const navigationEnabled = hasPrimaryNavigation(pathname) && (wide || !chrome.flow)
+  const coverKeepsRail = wide
+  const navigationEnabled = hasPrimaryNavigation(pathname, coverKeepsRail) && (wide || !chrome.flow)
   const conversationSlot = conversation !== undefined && conversationLabel
     ? { conversation, conversationOpen, conversationLabel }
     : {}
@@ -312,7 +290,7 @@ function DestinationShellContent({
     ? { onCreate: undefined, createLabel: undefined }
     : { onCreate, createLabel: t('nav.createHabit') }
 
-  if (pathname === '/wrapped') {
+  if (pathname === '/wrapped' && !coverKeepsRail) {
     return children
   }
 
@@ -342,20 +320,20 @@ function DestinationShellContent({
         paletteLabel={t('nav.search')}
         paletteHint={paletteHint}
         notice={notice}
-        registerHeaderHost={registerHeaderHost}
         scrollToTop={todayScrollToTop(pathname, notFoundVisible)}
         composer={pinnedComposer}
-        astraButton={pathname === '/' && !notFoundVisible && !wide ? <AstraButton /> : undefined}
         tabBar={
-          !chrome.flow ? <BottomTabBar
+          !chrome.flow && chrome.bar && !selecting ? <BottomTabBar
             activeId={activeId}
-            items={SHELL_DESTINATION_IDS.map((id) => ({ id, href: SHELL_DESTINATION_PATHS[id], label: labels[id], icon: ({ active }) => <DestinationIcon destination={id} active={active} color={active ? 'var(--primary)' : 'var(--fg-3)'} /> }))}
+            items={SHELL_DESTINATION_IDS.map((id) => ({ id, href: SHELL_DESTINATION_PATHS[id], label: labels[id], icon: () => <DestinationIcon destination={id} /> }))}
+            createLabel={t('nav.createHabit')}
+            talkLabel={t('shell.astraButton.open')}
+            onTalk={() => { useUIStore.getState().setAstraConversationOpen(true) }}
+            createRefusal={createRefusal}
+            onCreate={onCreate}
             label={t('nav.mainNavigation')}
             onSelect={(id) => navigate(id as ShellDestinationId)}
           /> : undefined
-        }
-        fab={
-          pathname === '/' && !todayFabHidden && !conversationOpen ? <ShellCreateFab onCreate={onCreate} refusal={createRefusal} /> : undefined
         }
         tabViewTransition
       >

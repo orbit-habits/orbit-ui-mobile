@@ -3,7 +3,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { describe, expect, it, vi } from 'vitest'
-import { StyleSheet, type ViewStyle } from 'react-native'
+import { type ViewStyle } from 'react-native'
 import { orbitalMotion } from '@orbit/shared/theme'
 import { MotionPressable } from '@/components/ui/motion-pressable'
 
@@ -24,14 +24,13 @@ const MOTION_PRESSABLE_CALLERS = sourceFiles(HABITS)
 describe('habit form press scale on mobile', () => {
   it('finds the habit form MotionPressable callers', () => {
     expect(MOTION_PRESSABLE_CALLERS).toEqual(expect.arrayContaining([
-      'checklist-templates.tsx',
-      'create-habit-modal/sub-habit-editor.tsx',
       'habit-form-fields/habit-emoji-selector.tsx',
       'habit-form-fields/habit-understanding.tsx',
       'habit-form-fields/reminder-section.tsx',
       'habit-form-fields/scheduled-reminder-section.tsx',
       'habit-form-fields/tag-editor-row.tsx',
-      'habit-form-fields/tag-picker-field.tsx',
+      'habit-form-fields/tag-picker-row.tsx',
+      'habit-form-fields/habit-month-days-field.tsx',
     ]))
   })
 

@@ -50,10 +50,10 @@ for (const [locale, words] of [['en', en], ['pt-BR', ptBr]] as const) {
         const selectedView = control.getByRole('radio', { name: label, exact: true })
         await expect(selectedView).toHaveAttribute('aria-checked', 'true')
         const rows = page.getByTestId('habit-row')
-        await expect(rows.filter({ hasText: excluded })).toBeVisible()
+        await expect((view === 'today' ? page.locator('.k-moon') : rows).filter({ hasText: excluded })).toBeVisible()
         const pager = page.locator('[data-today-date-row]')
         const dateText = view === 'today' ? await pager.innerText() : null
-        const search = page.locator('[data-shell-header] [data-today-header-actions]')
+        const search = page.locator('header.k-top')
           .getByRole('button', { name: words.habits.search.title, exact: true })
         await search.click()
         const field = page.getByRole('textbox', { name: words.habits.search.question, exact: true })

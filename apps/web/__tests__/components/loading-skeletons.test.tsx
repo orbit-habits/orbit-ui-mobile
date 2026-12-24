@@ -26,7 +26,8 @@ describe('a wait shows a skeleton shaped like its final layout, never Loading te
     const line = screen.getByRole('progressbar', { name: 'profile.loading' })
     expect(line).toHaveAttribute('aria-busy', 'true')
     expect(line.closest('[data-push-devices-skeleton]')).toHaveClass('px-4', 'pb-3')
-    expect(line.querySelector('.skeleton-pulse')).toHaveClass('bg-[var(--bg-well)]')
+    expect(line).toHaveAttribute('data-variant', 'fill')
+    expect(line.querySelector('i')).not.toBeNull()
     expectNoLoadingText(container, 'profile.loading')
   })
 
@@ -46,15 +47,16 @@ describe('a wait shows a skeleton shaped like its final layout, never Loading te
     expectNoLoadingText(container, 'common.loading')
   })
 
-  it('keeps the proactive action label on its well with its Orbit reading and no skeleton face while its status loads, with no Loading line', () => {
+  it('keeps the proactive action label undimmed with a skeleton face behind it while its status loads, with no Loading line', () => {
     const { container } = render(<ProactiveAction item={createMockProactiveItem()} acted={false} isOnline onSend={vi.fn()} />)
     const action = screen.getByRole('button')
     expect(action).toBeDisabled()
     expect(action).toHaveAttribute('aria-busy', 'true')
     expect(action).not.toHaveAttribute('aria-describedby')
-    expect(action).toHaveClass('relative', 'isolate', 'bg-[var(--bg-well)]')
+    expect(action).toHaveClass('relative', 'isolate')
     expect(action).not.toHaveClass('disabled:opacity-50')
-    expect(action.querySelector('[data-slot="skeleton-face"]')).toBeNull()
+    expect(action.querySelector('[data-slot="skeleton-face"]')).not.toBeNull()
+    expect(action.querySelector('svg')).toBeNull()
     expect(screen.getByRole('status')).toBeEmptyDOMElement()
     expectNoLoadingText(container, 'common.loading')
   })
@@ -65,7 +67,7 @@ describe('a wait shows a skeleton shaped like its final layout, never Loading te
     render(<ProactiveAction item={createMockProactiveItem()} acted={false} isOnline={false} onSend={vi.fn()} />)
     const action = screen.getByRole('button')
     expect(action).not.toHaveAttribute('aria-busy')
-    expect(action).toHaveClass('bg-[var(--bg-well)]', 'disabled:opacity-50')
+    expect(action).toHaveClass('disabled:opacity-50')
     expect(action.querySelector('[data-slot="skeleton-face"]')).toBeNull()
     expect(screen.getByRole('status')).not.toBeEmptyDOMElement()
   })

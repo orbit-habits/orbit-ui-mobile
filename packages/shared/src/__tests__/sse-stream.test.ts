@@ -45,6 +45,13 @@ describe('createChatSseParser', () => {
     expect(parser.feed('\n\r\n')).toEqual([{ type: 'reset' }])
   })
 
+  it.each([
+    [{ type: 'text', text: 'Hi' }, { type: 'text', text: 'Hi' }],
+    [{ type: 'block', kind: 'futureKind', block: {} }, null],
+  ])('reads a live part and skips one that it does not know: %j', (part, expected) => {
+    expect(createChatSseParser().feed(frame(JSON.stringify({ type: 'part', part })))).toEqual([{ type: 'part', part: expected }])
+  })
+
   it('ignores comment lines and unknown event shapes', () => {
     const parser = createChatSseParser()
 

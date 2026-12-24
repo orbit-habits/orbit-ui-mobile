@@ -2,7 +2,8 @@ import type { OtpInputProps } from '@orbit/shared/contracts/forms'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { TypedTextInput } from './typed-text-input'
 import { Platform, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native'
-import { createTokensV2 } from '@/lib/theme'
+import { SIZES } from '@/components/kit/sizes'
+import { createTokensV2, kitType } from '@/lib/theme'
 import { useAppTheme } from '@/lib/use-app-theme'
 
 export function OtpInput({
@@ -73,15 +74,7 @@ export function OtpInput({
             importantForAccessibility="no-hide-descendants"
             style={[
               styles.cell,
-              {
-                backgroundColor: tokens.bgField,
-                borderColor: focused && !disabled && index === activeIndex
-                  ? tokens.primary
-                  : error
-                    ? tokens.statusBad
-                    : tokens.borderControl,
-                borderWidth: error || (focused && !disabled && index === activeIndex) ? 2 : 1,
-              },
+              { borderBottomColor: error ? tokens.statusBadText : focused && !disabled && index === activeIndex ? tokens.primarySoft : tokens.hairlineStrong },
               fontScale > 1.3 && styles.resizableCell,
             ]}
           >
@@ -107,10 +100,10 @@ const REAL_INPUT_OPACITY = 0.02
 
 const styles = StyleSheet.create({
   root: { gap: 8 },
-  cellRow: { position: 'relative', flexDirection: 'row', justifyContent: 'center', gap: 8 },
+  cellRow: { position: 'relative', flexDirection: 'row', gap: SIZES.field.code },
   realInput: { ...StyleSheet.absoluteFill, zIndex: 1, opacity: REAL_INPUT_OPACITY },
-  cell: { width: 44, height: 56, flexShrink: 1, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  cell: { width: SIZES.field.codeWidth, height: SIZES.field.codeHeight, flexShrink: 1, borderBottomWidth: 3, alignItems: 'center', justifyContent: 'center' },
   resizableCell: { height: undefined, minHeight: 56, paddingVertical: 8 },
-  digit: { fontFamily: 'GeistMono_500Medium', fontSize: 28, fontVariant: ['tabular-nums'] },
-  caption: { fontFamily: 'Geist_400Regular', fontSize: 12 },
+  digit: { fontFamily: 'SpaceGrotesk_600SemiBold', fontSize: 34, lineHeight: 44, fontVariant: ['tabular-nums'] },
+  caption: kitType.note,
 })

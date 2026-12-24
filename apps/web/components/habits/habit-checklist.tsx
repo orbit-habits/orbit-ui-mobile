@@ -35,7 +35,6 @@ import { useChecklistItemKeys } from '@/hooks/use-checklist-item-keys'
 import { ProgressBar } from '@/components/ui/progress-bar'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
-import { PillButton } from '@/components/ui/pill-button'
 import { Proposed } from '@/components/ui/proposed'
 import { useAccountScopedState } from '@/hooks/use-session-reset'
 
@@ -45,7 +44,6 @@ interface HabitChecklistProps {
   items: ChecklistItem[]
   interactive?: boolean
   editable?: boolean
-  flow?: boolean
   proposedItemCount?: number
   onItemsChange?: (items: ChecklistItem[]) => void
   onToggle?: (index: number) => void
@@ -56,7 +54,6 @@ export function HabitChecklist({
   items,
   interactive = false,
   editable = false,
-  flow = false,
   proposedItemCount = 0,
   onItemsChange,
   onPendingItemChange,
@@ -160,7 +157,7 @@ export function HabitChecklist({
           <span
             className="text-[var(--fg-3)]"
             style={{
-              fontFamily: 'var(--font-mono)',
+              fontFamily: 'var(--font-sans)',
               fontSize: 12,
               fontVariantNumeric: 'tabular-nums',
             }}
@@ -214,7 +211,6 @@ export function HabitChecklist({
                     onDuplicate={duplicateItem}
                     onRemove={removeItem}
                     duplicateDisabled={atItemLimit}
-                    flow={flow}
                   />
                 </Proposed></ListMotionItem>
               ))}</ListPresence>
@@ -254,7 +250,6 @@ export function HabitChecklist({
             onChangeText={changeNewItemText}
             onAdd={addItem}
             disabled={atItemLimit}
-            flow={flow}
           />
           {atItemLimit ? (
             <output className="text-xs text-[var(--fg-3)]">
@@ -286,7 +281,7 @@ function ChecklistHeader({ count, onClear }: Readonly<{ count: number; onClear: 
     <div data-checklist-header="" className="flex items-center justify-between gap-2" style={{ minHeight: TOUCH_TARGET_MIN }}>
       <span
         className="min-w-0 break-words text-xs text-[var(--fg-3)]"
-        style={{ fontFamily: 'var(--font-mono)', fontVariantNumeric: 'tabular-nums' }}
+        style={{ fontFamily: 'var(--font-sans)', fontVariantNumeric: 'tabular-nums' }}
       >
         {t('habits.form.templateItemCount', { count })}
       </span>
@@ -305,7 +300,6 @@ function SortableChecklistItem({
   onDuplicate,
   onRemove,
   duplicateDisabled,
-  flow,
 }: Readonly<{
   id: string
   item: ChecklistItem
@@ -316,7 +310,6 @@ function SortableChecklistItem({
   onDuplicate: (index: number) => void
   onRemove: (index: number) => void
   duplicateDisabled: boolean
-  flow: boolean
 }>) {
   const t = useTranslations()
   const [menuOpen, setMenuOpen] = useState(false)
@@ -342,7 +335,7 @@ function SortableChecklistItem({
     <div
       ref={setNodeRef}
       style={style}
-      className={`flex items-center gap-1 group ${flow ? '' : 'py-1'}`}
+      className="flex items-center gap-1 group"
     >
       <button
         type="button"
@@ -355,17 +348,6 @@ function SortableChecklistItem({
       >
         <GripHorizontal size={16} strokeWidth={2} aria-hidden="true" />
       </button>
-
-      <div
-        aria-hidden="true"
-        className="shrink-0"
-        style={{
-          width: 26,
-          height: 26,
-          borderRadius: 8,
-          boxShadow: 'inset 0 0 0 2px var(--fg-3)',
-        }}
-      />
 
       <input
         value={item.text}
@@ -453,68 +435,27 @@ function ChecklistAddRow({
   onChangeText,
   onAdd,
   disabled,
-  flow,
 }: Readonly<{
   value: string
   onChangeText: (text: string) => void
   onAdd: () => void
   disabled: boolean
-  flow: boolean
 }>) {
   const t = useTranslations()
-  if (flow) return <FlowAddRow value={value} onChangeText={onChangeText} onAdd={onAdd} disabled={disabled} />
   return (
-    <div data-checklist-add-row="" className="flex items-center gap-2" style={{ minHeight: TOUCH_TARGET_MIN }}>
-      <div className="min-w-0 flex-1">
-        <Input
-          label={t('habits.form.checklistPlaceholder')}
-          hideLabel
-          name="checklistItem"
-          autoComplete="off"
-          value={value}
-          disabled={disabled}
-          placeholder={t('habits.form.checklistPlaceholder')}
-          onChange={onChangeText}
-          onSubmit={onAdd}
-        />
-      </div>
-      <PillButton
-        variant="ghost"
-        size="sm"
-        iconOnly
-        label={t('common.add')}
-        disabled={disabled || !value.trim()}
-        onClick={onAdd}
-      >
-        <Plus size={20} strokeWidth={2} aria-hidden="true" focusable="false" />
-      </PillButton>
-    </div>
-  )
-}
-
-const SQUARE_BUTTON = 'press-hit-layer flex size-14 shrink-0 items-center justify-center rounded-[16px] text-[var(--fg-1)] outline-0 shadow-[inset_0_0_0_1px_var(--border-control)] enabled:hover:bg-[var(--bg-hover)] enabled:active:bg-[var(--bg-hover)] motion-safe:enabled:active:scale-[0.96] focus-visible:shadow-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-[var(--fg-1)] focus-visible:-outline-offset-2 disabled:opacity-40 transition-[background-color,scale] [transition-duration:var(--dur-hover-control),var(--dur-press)] [transition-timing-function:var(--ease-standard),var(--ease-out)]'
-
-function FlowAddRow({ value, onChangeText, onAdd, disabled }: Readonly<{ value: string; onChangeText: (text: string) => void; onAdd: () => void; disabled: boolean }>) {
-  const t = useTranslations()
-  return (
-    <div data-checklist-add-row="" className="flex items-center gap-3">
-      <div className="min-w-0 flex-1">
-        <Input
-          label={t('habits.form.checklistPlaceholder')}
-          hideLabel
-          radius={16}
-          name="checklistItem"
-          autoComplete="off"
-          value={value}
-          disabled={disabled}
-          placeholder={t('habits.form.checklistPlaceholder')}
-          onChange={onChangeText}
-          onSubmit={onAdd}
-        />
-      </div>
-      <button type="button" data-checklist-add-button="" aria-label={t('common.add')} className={SQUARE_BUTTON} disabled={disabled || !value.trim()} onClick={onAdd}>
-        <Plus size={24} strokeWidth={2} aria-hidden="true" focusable="false" />
-      </button>
+    <div data-checklist-add-row="">
+      <Input
+        label={t('habits.form.checklistPlaceholder')}
+        hideLabel
+        name="checklistItem"
+        autoComplete="off"
+        value={value}
+        disabled={disabled}
+        placeholder={t('habits.form.checklistPlaceholder')}
+        onChange={onChangeText}
+        onSubmit={onAdd}
+        trailing={<IconButton label={t('common.add')} disabled={disabled || !value.trim()} onClick={onAdd}><Plus size={20} strokeWidth={1.5} aria-hidden="true" /></IconButton>}
+      />
     </div>
   )
 }

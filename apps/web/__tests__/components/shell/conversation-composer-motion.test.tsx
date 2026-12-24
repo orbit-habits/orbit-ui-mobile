@@ -23,7 +23,7 @@ const props: ComposerProps = { words, value: 'Draft', state: 'idle', suggestions
 beforeEach(() => { motionState.reduced = false; motionState.rows = []; motionState.contents = []; vi.clearAllMocks() })
 
 it('shares the composer identity across the handoff and keeps send immediate', () => {
-  const { rerender } = render(<ConversationComposerMotionProvider><Composer {...props} onOpenConversation={vi.fn()} conversationLabel="Open" /></ConversationComposerMotionProvider>)
+  const { rerender } = render(<ConversationComposerMotionProvider><Composer {...props} onOpenConversation={vi.fn()} /></ConversationComposerMotionProvider>)
   const source = motionState.rows.at(-1)!
   expect(source.layout).toBe(true)
   expect(source.layoutId).toBeTruthy()

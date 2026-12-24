@@ -6,8 +6,7 @@ import {
   canAccessEntitlement,
   resolveAccessibleColorScheme,
   resolveUpgradeEntitlementDenial,
-  getUpgradeTierReservation,
-} from '../utils/upgrade'
+  } from '../utils/upgrade'
 
 function getMessageValue(
   messages: Record<string, unknown>,
@@ -22,24 +21,6 @@ function getMessageValue(
 }
 
 describe('upgrade utils', () => {
-  it.each([en, ptBR])('reserves complete annual and monthly content in each locale before a price response', (messages) => {
-    const t = (key: string, params?: Record<string, unknown>) => {
-      const message = getMessageValue(messages, key)
-      if (typeof message !== 'string') throw new Error(`Missing message: ${key}`)
-      return message.replace(/\{(\w+)\}/g, (_match, name: string) => String(params?.[name]))
-    }
-    const annual = getUpgradeTierReservation('yearly', t)
-    const monthly = getUpgradeTierReservation('monthly', t)
-    expect(annual.heroLine).toBe(messages.upgrade.plans.yearly.heroLine)
-    expect(annual.secondLine).toContain(messages.upgrade.plans.loading)
-    expect(annual.couponLine).toBe(monthly.couponLine)
-    expect(annual.couponLine).toContain(messages.upgrade.plans.loading)
-    expect(monthly.heroLine).toBeUndefined()
-    expect(monthly.secondLine).toBeUndefined()
-    expect(annual.price).toBe(messages.upgrade.plans.loading)
-    expect(monthly.price).toBe(messages.upgrade.plans.loading)
-  })
-
   it('keeps removed feature and preference copy accurate in both locales', () => {
     const removedKeys = [
       'trial.expired.allColors',
@@ -66,25 +47,25 @@ describe('upgrade utils', () => {
   it('keeps the D70 plan breakdown on the rendered upgrade screen in both locales', () => {
     expect(en.upgrade.convert).toMatchObject({
       promise: 'The plan changes what Orbit can do, never your habits and logs.',
-      freeHeading: '7x more AI messages.',
-      trialHeading: '250 a week.',
+      freeHeading: 'Almost 3x more AI messages.',
+      trialHeading: '100 a week.',
       freeAllowance: '5',
-      proAllowance: '250',
+      proAllowance: '100',
       perDay: 'messages/day',
       perWeek: 'messages/week',
     })
     expect(ptBR.upgrade.convert).toMatchObject({
       promise: 'O plano muda o que o Orbit pode fazer, nunca os seus hábitos e registros.',
-      freeHeading: 'Cota de IA 7x maior.',
-      trialHeading: '250 por semana.',
+      freeHeading: 'Quase 3x mais mensagens de IA.',
+      trialHeading: '100 por semana.',
       freeAllowance: '5',
-      proAllowance: '250',
+      proAllowance: '100',
       perDay: 'por dia',
       perWeek: 'por semana',
     })
     for (const messages of [en, ptBR]) {
       expect(Object.keys(messages.upgrade.outcomes)).toEqual(['label', 'astra', 'calendar', 'retrospective', 'noticing'])
-      expect(messages.upgrade.outcomes.astra).toContain('250')
+      expect(messages.upgrade.outcomes.astra).toContain('100')
       expect(messages.upgrade.outcomes.calendar).toContain(messages === en ? 'Google Calendar' : 'Google Agenda')
       expect(messages.upgrade.outcomes.noticing).toContain('Orbit')
     }

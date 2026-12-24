@@ -8,7 +8,7 @@ import { ListRow } from '@/components/ui/list-row'
 import { Sheet } from '@/components/ui/sheet'
 import { CalendarAgendaView } from '@/components/calendar/calendar-agenda-view'
 import { MOTION_SAFE } from '@/__tests__/support/compiled-class-rules'
-import { compilePressScaleRules, scaledWhilePressed, type PressScaleRule } from '@/__tests__/support/press-scale-rules'
+import { compilePressDimRules, compilePressScaleRules, scaledWhilePressed, type PressScaleRule } from '@/__tests__/support/press-scale-rules'
 
 const agendaEntry: CalendarDayEntry = { habitId: 'agenda-0', title: 'Read 10 minutes', status: 'upcoming', isBadHabit: false, dueTime: '08:00', isOneTime: false }
 
@@ -20,8 +20,8 @@ const pressableRows: [string, () => ReactElement][] = [
   ['a column row', () => <ListRow title="Automatic import" placement="column" onClick={vi.fn()} />],
   ['a personal row with a split visual copy', () => <ListRow title="Ana Silva" description="ana@example.com" textMode="personal" personalExpanded={false} onClick={vi.fn()} />],
   ['a calendar Agenda row', () => <NextIntlClientProvider locale="en" messages={en} timeZone="UTC">
-    <CalendarAgendaView startDate={new Date(2026, 9, 5)} dayMap={new Map([['2026-10-05', [agendaEntry]]])} displayTime={(time) => time}
-      todayKey="2026-10-05" isLoading={false} loadingLabel={en.calendar.loading} />
+    <CalendarAgendaView startDate={new Date(2026, 9, 5)} dayMap={new Map([['2026-10-05', [agendaEntry]]])} events={[]} displayTime={(time) => time}
+      todayKey="2026-10-05" nowTime={null} showEventSource={false} onImportEvent={vi.fn()} />
   </NextIntlClientProvider>],
 ]
 
@@ -30,23 +30,26 @@ const stillRows: [string, () => ReactElement][] = [
   ['a switch row while its change is pending', () => <ListRow title="Reminders" toggle={{ checked: false, pending: true, onChange: vi.fn() }} />],
 ]
 
-describe('list row press scale', () => {
-  let rules: PressScaleRule[]
-  beforeAll(async () => { rules = await compilePressScaleRules() })
+describe('list row press feedback', () => {
+  let dims: PressScaleRule[]
+  let scales: PressScaleRule[]
+  beforeAll(async () => { dims = await compilePressDimRules(); scales = await compilePressScaleRules() })
   afterEach(cleanup)
 
-  it.each(pressableRows)('scales the content of %s on press and never the control that owns its fill', (_name, row) => {
+  it.each(pressableRows)('dims %s on press at once and never scales or moves it', (_name, row) => {
     render(row())
-    const controls = document.querySelectorAll('.orbit-list-row-body')
+    const controls = document.querySelectorAll('[data-slot="list-row-body"], [data-testid="calendar-agenda-view"] button.k-hour')
     expect(controls).toHaveLength(1)
-    const scaled = scaledWhilePressed(rules, controls[0]!)
-    expect(scaled.map(({ element }) => element), 'the pressed row scales only its content, as the mobile row does').toEqual([document.querySelector('[data-slot="list-row-content"]')])
-    expect(scaled.map(({ media }) => media), 'reduced motion removes the press scale').toEqual([[MOTION_SAFE]])
+    expect(scaledWhilePressed(dims, controls[0]!).map(({ element }) => element), 'the pressed row dims as one control').toEqual([controls[0]])
+    expect(scaledWhilePressed(dims, controls[0]!).map(({ media }) => media), 'the dim has no motion to remove').toEqual([[]])
+    expect(scaledWhilePressed(scales, controls[0]!), 'the row never scales').toEqual([])
   })
 
   it.each(stillRows)('holds %s still on press', (_name, row) => {
     render(row())
-    expect(scaledWhilePressed(rules, document.querySelector('.orbit-list-row-body')!)).toEqual([])
+    const control = document.querySelector('[data-slot="list-row-body"]')!
+    expect(scaledWhilePressed(dims, control)).toEqual([])
+    expect(scaledWhilePressed(scales, control)).toEqual([])
   })
 })
 

@@ -1,12 +1,9 @@
 import { SMALL_PILL_VISIBLE_MIN } from './breakpoints'
 import { SPACING } from './spacing'
 
-export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'destructive' | 'caution'
+export type ButtonVariant = 'primary' | 'ink' | 'secondary' | 'ghost' | 'destructive' | 'caution'
 
 export type ButtonSize = 'sm' | 'md'
-
-/** Matched empty-state actions share this width and stay within the content column. */
-export const MATCHED_PILL_WIDTH = '100%'
 export const MATCHED_PILL_MAX_WIDTH = 360
 
 export interface ButtonSizeSpec {
@@ -24,8 +21,8 @@ export interface ButtonSizeSpec {
 
 /** `md` is the standard action and `sm` is the compact rail or toolbar action. */
 export const BUTTON_SIZES: Record<ButtonSize, ButtonSizeSpec> = {
-  sm: { height: 40, paddingX: 18, fontSize: 14, iconSize: 16, gap: 7 },
-  md: { height: 50, paddingX: 26, fontSize: 16, iconSize: 20, gap: 9 },
+  sm: { height: 44, paddingX: 20, fontSize: 15, iconSize: 20, gap: 8 },
+  md: { height: 48, paddingX: 24, fontSize: 16, iconSize: 20, gap: 9 },
 }
 
 /** The diameter of the round floating action button: the create habit button and the Astra button. */
@@ -44,9 +41,9 @@ export const GOOGLE_SIGN_IN_BUTTON = { paddingX: 12, paddingY: SPACING.s4, gap: 
 
 /**
  * Apple's rules for a custom Sign in with Apple button (Human Interface Guidelines, Sign in with Apple):
- * the title is 43% of the button height, the logo file is as tall as the button (no vertical padding)
- * and holds the margin before the title, and the button, logo and title are only black or white: a
- * white button on a dark background and a black button on a light one.
+ * the logo file is as tall as the button (no vertical padding) and holds the margin before the title,
+ * and the button, logo and title are only black or white: a white button on a dark background and a
+ * black button on a light one.
  */
 export const APPLE_SIGN_IN_BUTTON = {
   /**
@@ -56,7 +53,6 @@ export const APPLE_SIGN_IN_BUTTON = {
   paddingX: '8%',
   paddingY: 0,
   gap: 0,
-  titleToHeight: 0.43,
   colors: { dark: { fill: '#FFFFFF', ink: '#000000' }, light: { fill: '#000000', ink: '#FFFFFF' } },
 } as const
 
@@ -78,7 +74,8 @@ export function signInLeadHeight(spec: SignInButtonSpec, outlineWidth: number): 
 }
 
 /**
- * The resting title size in px of every sign-in provider pill: 43% of its height. Apple fixes that size for its
- * own button, so the Google pill uses it too and the two titles on the card match.
+ * The title size in px of every sign-in provider pill, the letter size of the drawing. At this size the
+ * longest title (Portuguese "Continuar com a Apple") stays on one line in the 290 px column, and the
+ * Apple and Google titles match.
  */
-export const SIGN_IN_TITLE_SIZE = Math.round(SIGN_IN_BUTTON_HEIGHT * APPLE_SIGN_IN_BUTTON.titleToHeight)
+export const SIGN_IN_TITLE_SIZE = 16

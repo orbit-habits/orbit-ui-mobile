@@ -44,7 +44,7 @@ function Harness({ isOnline = true }: { isOnline?: boolean }) {
   const operations = getMessageBubbleOperations({ message, onPendingOperationConfirmExecute: mocks.confirm, onPendingOperationRevise: mocks.revise, onPendingOperationPrepareStepUp: () => Promise.resolve({ ok: false as const }), onPendingOperationVerifyStepUp: () => Promise.resolve({ ok: false as const }) }, useChatStore.getState().transitionMessage)
   return part?.type === 'block' && part.kind === 'habitSuggestions' ? <>{operations.pendingOperations.map(({ key, ...operation }) => <PendingOperationCard key={key} {...operation} />)}<ChatBlock part={part} message={message} interaction={{ isOnline, isSending: false, atMessageLimit: false, allowance: 10, send: () => Promise.resolve({ ok: true }) }} onActionChipClick={undefined} /></> : null
 }
-async function mount(isOnline = true) { await renderer.act(() => { tree = renderer.create(<Harness isOnline={isOnline} />) as typeof tree }) }
+async function mount(isOnline = true) { await renderer.act(() => { tree = renderer.create(<Harness isOnline={isOnline} />) }) }
 const content = () => JSON.stringify(tree.toJSON())
 const buttons = (name: string) => tree.root.findAll(node => typeof node.type === 'string' && node.props.accessibilityRole === 'button' && (node.props.accessibilityLabel === name || controlName(node) === name))
 async function press(name: string, index = 0) { await renderer.act(async () => { (buttons(name)[index]!.props.onPress as () => void)(); await Promise.resolve() }) }
@@ -137,7 +137,7 @@ describe('habit suggestion actions on Android', () => {
   it('omits suggestions when their owning message is absent', async () => {
     const part = makeHabitSuggestionMessage().parts![0]!
     if (part.type !== 'block' || part.kind !== 'habitSuggestions') throw new Error('Expected suggestions')
-    await renderer.act(() => { tree = renderer.create(<ChatBlock part={part} onActionChipClick={undefined} />) as typeof tree })
+    await renderer.act(() => { tree = renderer.create(<ChatBlock part={part} onActionChipClick={undefined} />) })
     expect(tree.toJSON()).toBeNull()
   })
   it.each([false, true])('shows the existing schedule loading or failure state with isError=%s', async isError => {
