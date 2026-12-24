@@ -86,9 +86,31 @@ jobs:
           test -d .next/types/app
           ../../node_modules/.bin/tsc --noEmit
 
+  # A ticket that changes the API and the app uses one branch name in both repositories. Its flows need that API before it is on main.
+  # All the flow machines and each rerun of one of them read the commit from here, so they never test two versions of the API.
+  api:
+    name: API of this change
+    runs-on: ubuntu-slim
+    timeout-minutes: 2
+    outputs:
+      branch: ${{ steps.api.outputs.branch }}
+      sha: ${{ steps.api.outputs.sha }}
+    steps:
+      - id: api
+        env: { BRANCH: "${{ github.head_ref }}", API: "https://github.com/orbit-habits/orbit-api.git" }
+        run: |
+          refs=$(git ls-remote "$API" "refs/heads/$BRANCH" refs/heads/main)
+          commit_of() { awk -v ref="refs/heads/$1" '$2 == ref { print $1 }' <<< "$refs"; }
+          branch=$BRANCH
+          sha=$(commit_of "$branch")
+          if [ -z "$sha" ]; then branch=main; sha=$(commit_of main); fi
+          test -n "$sha"
+          printf 'branch=%s\nsha=%s\n' "$branch" "$sha" | tee -a "$GITHUB_OUTPUT"
+
   # Each machine has its own API and database. It starts them while the web build runs, so it does not wait for that job with `needs`.
   flows:
     name: Flows ${{ matrix.shard }}
+    needs: api
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -99,20 +121,12 @@ jobs:
       matrix: { shard: [1, 2, 3] }
     env:
       ORBIT_API: "${{ github.workspace }}/api"
-      # MSBuild reads this as a property. The analyzers check the code of the API in its own CI.
-      RunAnalyzers: "false"
+      # MSBuild reads this as a property. The code on main of the API passed the analyzers in its own CI, and a branch did not yet.
+      RunAnalyzers: ${{ needs.api.outputs.branch != 'main' }}
     steps:
       - uses: actions/checkout@v7
-      # A ticket that changes the API and the app uses one branch name in both repositories. Its flows need that API before it is on main.
-      - name: Find the API of this change
-        id: api
-        env: { BRANCH: "${{ github.head_ref }}" }
-        run: |
-          ref=main
-          if [ -n "$BRANCH" ] && git ls-remote --exit-code https://github.com/orbit-habits/orbit-api.git "refs/heads/$BRANCH" > /dev/null; then ref=$BRANCH; fi
-          echo "ref=$ref" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v7
-        with: { repository: orbit-habits/orbit-api, path: api, ref: "${{ steps.api.outputs.ref }}" }
+        with: { repository: orbit-habits/orbit-api, path: api, ref: "${{ needs.api.outputs.sha }}" }
       - uses: actions/setup-node@v7
         with: { node-version: 22, package-manager-cache: false }
       - uses: ./.github/actions/restore-npm-cache
