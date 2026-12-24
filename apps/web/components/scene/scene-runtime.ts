@@ -131,9 +131,20 @@ export function mountScene(host: HTMLElement, screen: Element, run: SceneRun) {
     player?.invalidate(0.4)
     standIn.moved()
   }
+  // WHY: words that load late (the reward line of the invite) shrink the sky inside a screen of the same size, so the scene reads its parts again when one of them changes size. https://developer.mozilla.org/en-US/docs/Web/API/ResizeObserver
   const resize = new ResizeObserver(again)
-  resize.observe(host)
-  resize.observe(screen)
+  const watched = new WeakSet<Element>()
+  const watch = (part: Element) => {
+    if (watched.has(part)) return
+    watched.add(part)
+    resize.observe(part)
+  }
+  const watchParts = () => {
+    for (const part of [host, screen, ...screen.children, ...screen.querySelectorAll('[data-scene]')]) watch(part)
+  }
+  watchParts()
+  const parts = new MutationObserver(watchParts)
+  parts.observe(screen, { childList: true, subtree: true })
   // eslint-disable-next-line local/no-scroll-listener-motion -- the scene reads the place of its seat again, and it draws in its own loop with no React render
   window.addEventListener('scroll', again, { ...passive, capture: true })
 
@@ -180,6 +191,7 @@ export function mountScene(host: HTMLElement, screen: Element, run: SceneRun) {
     dispose() {
       stop.abort()
       resize.disconnect()
+      parts.disconnect()
       standIn.stop()
       player?.dispose()
       publishSceneControls(null)
