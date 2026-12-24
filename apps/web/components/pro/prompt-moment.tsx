@@ -30,7 +30,7 @@ export function PromptMoment({ title, sentence, sentenceError, onClose, onAttemp
     return () => document.removeEventListener('keydown', onKey)
   }, [])
   return (
-    <div role="dialog" aria-modal="true" aria-label={title.replace('|', ' ')} className="fixed inset-0 z-modal flex flex-col bg-[var(--bg)]" data-prompt-moment="">
+    <div role="dialog" aria-modal="true" aria-label={title.replace('|', ' ')} className="fixed inset-0 z-modal flex flex-col bg-[var(--bg)] pt-[var(--safe-top)] pb-[var(--safe-bottom)] pl-[var(--safe-left)] pr-[var(--safe-right)]" data-prompt-moment="">
       <MomentScreen
         top={leave ? <TopBar onBack={leave} backLabel={t('common.close')} /> : undefined}
         title={splitTitle(title)}
