@@ -53,7 +53,7 @@ describe('sub-screen header first paint', () => {
   })
   afterAll(async () => { await closeChrome(browserLaunch) }, 30_000)
 
-  it.each([412, 844])('keeps a hosted page header inside asymmetric insets at %ipx', async (width) => {
+  it.each([412, 844])('keeps the page top bar inside asymmetric insets at %ipx', async (width) => {
     mocks.locale = 'en'
     const insets = { left: 28, right: 64 }
     const view = render(<AboutInShell />)
@@ -61,20 +61,15 @@ describe('sub-screen header first paint', () => {
     try {
       await page.setContent(`<style>${stylesheet}:root { --safe-left: ${insets.left}px; --safe-right: ${insets.right}px; }</style>${view.container.innerHTML}`)
       const geometry = await page.evaluate(() => {
-        const header = document.querySelector('[data-shell-header]')!
+        const header = document.querySelector('header.k-top')!
         const back = header.querySelector('button')!.getBoundingClientRect()
-        const content = document.querySelector('[data-shell-header-content]')!
-        const style = getComputedStyle(content)
-        const surface = header.parentElement!.getBoundingClientRect()
         const headerBounds = header.getBoundingClientRect()
-        return { left: back.left, right: back.right, paddingLeft: Number.parseFloat(style.paddingLeft), paddingRight: Number.parseFloat(style.paddingRight),
-          hosted: content.contains(header.querySelector('button')), surfaceLeft: surface.left, surfaceRight: surface.right,
-          headerLeft: headerBounds.left, headerRight: headerBounds.right }
+        return { left: back.left, right: back.right, headerLeft: headerBounds.left, headerRight: headerBounds.right, buttons: header.querySelectorAll('button').length }
       })
-      expect.soft(geometry).toMatchObject({ hosted: true, paddingLeft: 0, paddingRight: 0, surfaceLeft: 0, surfaceRight: width })
+      expect.soft(geometry.buttons).toBe(1)
       expect.soft(geometry.headerLeft).toBeGreaterThanOrEqual(insets.left)
       expect.soft(geometry.headerRight).toBeLessThanOrEqual(width - insets.right)
-      expect.soft(geometry.left).toBeGreaterThanOrEqual(insets.left + 8)
+      expect.soft(geometry.left).toBeGreaterThanOrEqual(insets.left)
       expect(geometry.right).toBeLessThanOrEqual(width - insets.right)
     } finally { await page.close(); view.unmount() }
   })
@@ -98,11 +93,9 @@ describe('sub-screen header first paint', () => {
               return { left: rectangle.left, top: rectangle.top, width: rectangle.width }
             }
             return {
-              body: bounds(document.querySelector('[data-testid="about-identity"]')),
-              back: bounds(document.querySelector('header button')),
+              body: bounds(document.querySelector('[data-testid="about-content"]')),
+              back: bounds(document.querySelector('header.k-top button')),
               column: bounds(document.querySelector('[data-shell-column]')),
-              frame: bounds(document.querySelector('[data-testid="about-content"]')),
-              available: document.querySelector<HTMLElement>('[data-shell-page-content]')!.clientWidth,
             }
           })
         }
@@ -113,10 +106,7 @@ describe('sub-screen header first paint', () => {
         expect.soft(hydrated.body).toEqual(firstPaint.body)
         expect.soft(hydrated.back).toEqual(firstPaint.back)
         expect(hydrated.column).toEqual(firstPaint.column)
-        // WHY: #1570 centres the retained body column without moving the header on hydration. https://github.com/thomasluizon/orbit-tickets/issues/1570
-        expect(Math.abs(hydrated.body!.left - hydrated.back!.left - 8 - (hydrated.available - hydrated.frame!.width) / 2)).toBeLessThanOrEqual(0.5)
-        expect(container.querySelectorAll('header button')).toHaveLength(1)
-        expect(container.querySelector('[data-shell-header] header button')).not.toBeNull()
+        expect(container.querySelectorAll('header.k-top button')).toHaveLength(1)
         expect(recoverableError).not.toHaveBeenCalled()
       } finally {
         await act(async () => { root?.unmount() })

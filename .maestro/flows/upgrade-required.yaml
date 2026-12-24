@@ -16,6 +16,21 @@ tags:
       - tapOn:
           text: "Refresh|Atualizar"
           optional: true
+# An empty day has no list menu and Progress with no habits makes no request, so the person opens the Calendar tab: its month request meets the new floor.
+- runFlow:
+    when:
+      notVisible: "Open store|Abrir loja"
+    commands:
+      - tapOn:
+          text: "Calendar|Calendário"
+          optional: true
+- runFlow:
+    when:
+      notVisible: "Open store|Abrir loja"
+    commands:
+      - tapOn:
+          text: "Progress|Progresso"
+          optional: true
 - extendedWaitUntil:
     visible: "Open store|Abrir loja"
     timeout: 30000

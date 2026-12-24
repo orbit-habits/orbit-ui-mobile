@@ -6,8 +6,6 @@ import { setOrbitMotionEnabled } from '@orbit/shared/utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { NextIntlClientProvider } from 'next-intl'
 import en from '@orbit/shared/i18n/en.json'
-import { AstraButton } from '@/components/shell/astra-button'
-import { TodayAstraLine } from '@/components/today/today-astra-line'
 import { OrbitMascot } from '@/components/ui/orbit-mascot'
 import { OrbitOverlayLayer } from '@/components/ui/orbit-overlay-layer'
 import { useUIStore } from '@/stores/ui-store'
@@ -135,12 +133,6 @@ describe('Orbit idle loop on web', () => {
     expect([loopOf(container, 0), loopOf(container, 1)]).toEqual(['still', 'running'])
   })
 
-  it('lets the conversation entry lead the view when it returns after another Orbit', () => {
-    const { container, rerender } = render(<><OrbitMascot size={96} />{null}</>)
-    rerender(<><OrbitMascot size={96} /><OrbitMascot size={48} live="lead" /></>)
-    expect([loopOf(container, 0), loopOf(container, 1)]).toEqual(['still', 'running'])
-  })
-
   it('starts a fresh Orbit at its rest pose after another Orbit ran, and moves at most one frame step on its first frames', () => {
     const first = render(<OrbitMascot size={96} />)
     act(() => { vi.advanceTimersByTime(2500) })
@@ -265,85 +257,6 @@ describe('Orbit idle loop on web', () => {
     const { unmount } = render(<OrbitMascot size={96} />)
     unmount()
     expect(cancel).toHaveBeenCalled()
-  })
-})
-
-describe('Hoje Orbit line with the conversation entry on web', () => {
-  function hoje(overlay = false) {
-    return <NextIntlClientProvider locale="en" messages={en}>
-      <TodayAstraLine text="Two habits left today." destination="Opens the conversation" onPress={() => {}} />
-      <OrbitMascot size={96} state="feliz" />
-      <OrbitOverlayLayer active={overlay}>{overlay ? <OrbitMascot size={48} state="pensando" /> : null}</OrbitOverlayLayer>
-      <AstraButton />
-    </NextIntlClientProvider>
-  }
-
-  function summaryLoop(container: HTMLElement) {
-    return container.querySelector('[data-today-astra-slot] svg')?.getAttribute('data-orbit-loop')
-  }
-
-  function entryLoop(container: HTMLElement) {
-    return container.querySelector('[data-astra-button] svg')?.getAttribute('data-orbit-loop')
-  }
-
-  beforeEach(() => { useUIStore.setState(useUIStore.getInitialState()) })
-
-  it('runs the summary Orbit with the entry on one clock, and keeps every other Orbit of the view still', () => {
-    const { container } = render(hoje())
-    expect([summaryLoop(container), entryLoop(container), loopsByState(container).feliz]).toEqual(['running', 'running', 'still'])
-    act(() => { vi.advanceTimersByTime(480) })
-    const [summaryMoon, , entryMoon] = moonsOf(container)
-    expect(summaryMoon).toBe(entryMoon)
-    expect(summaryMoon).not.toBe(moonsOf(render(<OrbitMascot size={48} still />).container)[0])
-  })
-
-  it('keeps the summary Orbit still and runs the empty state Orbit on wide Hoje, where no entry mounts', () => {
-    const { container } = render(<NextIntlClientProvider locale="en" messages={en}>
-      <TodayAstraLine text="Two habits left today." destination="Opens the conversation" onPress={() => {}} />
-      <OrbitMascot size={128} state="feliz" />
-    </NextIntlClientProvider>)
-    expect([summaryLoop(container), loopsByState(container).feliz]).toEqual(['still', 'running'])
-  })
-
-  it('keeps the summary Orbit and the entry still under reduced motion', () => {
-    setReducedMotion(true)
-    const { container } = render(hoje())
-    act(() => { vi.advanceTimersByTime(400) })
-    expect([summaryLoop(container), entryLoop(container)]).toEqual(['still', 'still'])
-  })
-
-  it('stops the summary Orbit off screen while the entry keeps running, and draws the pose of the entry when it returns', () => {
-    const { container } = render(hoje())
-    act(() => { observers[0]?.([{ isIntersecting: false }]) })
-    expect([summaryLoop(container), entryLoop(container)]).toEqual(['still', 'running'])
-    act(() => { vi.advanceTimersByTime(480) })
-    act(() => { observers[0]?.([{ isIntersecting: true }]) })
-    expect([summaryLoop(container), entryLoop(container)]).toEqual(['running', 'running'])
-    act(() => { vi.advanceTimersByTime(96) })
-    const [summaryMoon, , entryMoon] = moonsOf(container)
-    expect(summaryMoon).toBe(entryMoon)
-  })
-
-  it('renders neither the summary Orbit nor the entry while both run, and keeps one pose', () => {
-    const renders = vi.fn()
-    const { container } = render(<Profiler id="hoje" onRender={renders}>{hoje()}</Profiler>)
-    expect([summaryLoop(container), entryLoop(container)]).toEqual(['running', 'running'])
-    renders.mockClear()
-    for (let frame = 0; frame < 62; frame += 1) act(() => { vi.advanceTimersByTime(16) })
-    expect(renders).not.toHaveBeenCalled()
-    const [summaryMoon, , entryMoon] = moonsOf(container)
-    expect(summaryMoon).toBe(entryMoon)
-  })
-
-  it('stops the summary Orbit and the entry behind an overlay and in a background tab', () => {
-    const { container, rerender } = render(hoje())
-    rerender(hoje(true))
-    expect([summaryLoop(container), loopsByState(container).pensando]).toEqual(['still', 'running'])
-    rerender(hoje())
-    expect([summaryLoop(container), entryLoop(container)]).toEqual(['running', 'running'])
-    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
-    act(() => { document.dispatchEvent(new Event('visibilitychange')) })
-    expect([summaryLoop(container), entryLoop(container)]).toEqual(['still', 'still'])
   })
 })
 

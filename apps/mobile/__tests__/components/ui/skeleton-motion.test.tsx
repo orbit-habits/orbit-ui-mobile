@@ -1,8 +1,8 @@
 import React from 'react'
-import { Animated } from 'react-native'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { motionDurations } from '@orbit/shared/theme'
+import { skeletonPulseIterations } from '@orbit/shared/theme'
 import { Skeleton } from '@/components/ui/skeleton'
+import { withTimingCalls } from '@/test-mocks/react-native-reanimated'
 
 const TestRenderer = require('react-test-renderer')
 const motionPreference = vi.hoisted(() => ({ reduced: false }))
@@ -11,69 +11,48 @@ vi.mock('@/lib/motion', () => ({
   usePrefersReducedMotion: () => motionPreference.reduced,
 }))
 
+const BEAT_MS = 1600
+const LAST_LINE_LAG = 12 * 0.07
+
 describe('mobile skeleton motion', () => {
   beforeEach(() => {
-    vi.useFakeTimers()
     motionPreference.reduced = false
+    withTimingCalls.length = 0
   })
 
-  afterEach(() => {
-    vi.restoreAllMocks()
-    vi.useRealTimers()
-  })
+  afterEach(() => { vi.restoreAllMocks() })
 
-  it('settles a stalled skeleton after four pulses and cleans up on unmount', () => {
-    const stop = vi.fn()
-    const setValue = vi.spyOn(Animated.Value.prototype, 'setValue')
-    const loop = vi.spyOn(Animated, 'loop').mockImplementation((_animation, config) => ({
-      start: (callback) => {
-        if (config?.iterations !== undefined) {
-          setTimeout(() => callback?.({ finished: true }), config.iterations * 1_100)
-        }
-      },
-      stop,
-      reset: vi.fn(),
-      _startNativeLoop: vi.fn(),
-      _isUsingNativeDriver: () => true,
-    }))
+  it('runs one shared clock for four pulses plus the lag of the last line, and settles on it', () => {
     let tree!: ReturnType<typeof TestRenderer.create>
-
-    TestRenderer.act(() => {
-      tree = TestRenderer.create(<Skeleton variant="habit-row" label="Loading habits" />)
-    })
-    TestRenderer.act(() => vi.advanceTimersByTime(5_000))
-
-    expect(loop).toHaveBeenCalledWith(expect.anything(), { iterations: 4 })
-    expect(setValue).toHaveBeenCalledWith(1)
+    TestRenderer.act(() => { tree = TestRenderer.create(<Skeleton variant="habit-row" label="Loading habits" />) })
+    const beats = skeletonPulseIterations + LAST_LINE_LAG
+    expect(withTimingCalls).toEqual([expect.objectContaining({ value: beats, config: expect.objectContaining({ duration: beats * BEAT_MS }) })])
     expect(tree.root.findByProps({ testID: 'skeleton-unit-habit-row' })).toBeTruthy()
-
     TestRenderer.act(() => tree.unmount())
-    expect(stop).toHaveBeenCalledOnce()
   })
 
-  it('pulses each half cycle for two slow durations, the shared skeleton timing', () => {
-    const timing = vi.spyOn(Animated, 'timing')
-
-    TestRenderer.act(() => {
-      TestRenderer.create(<Skeleton variant="habit-row" label="Loading habits" />)
-    })
-
-    expect(timing.mock.calls.map(([, config]) => config.duration)).toEqual([
-      motionDurations.slow * 2,
-      motionDurations.slow * 2,
-    ])
+  it('gives two shapes of one page the same clock, so they never beat apart', () => {
+    let tree!: ReturnType<typeof TestRenderer.create>
+    TestRenderer.act(() => { tree = TestRenderer.create(<><Skeleton variant="habit-row" label="Loading habits" /><Skeleton variant="settings" label="Loading settings" /></>) })
+    expect(withTimingCalls).toHaveLength(1)
+    TestRenderer.act(() => tree.unmount())
   })
 
-  it('settles immediately without starting a loop under reduced motion', () => {
+  it('starts again from the first beat when a new wait begins after the last one left', () => {
+    for (let wait = 0; wait < 2; wait += 1) {
+      let tree!: ReturnType<typeof TestRenderer.create>
+      TestRenderer.act(() => { tree = TestRenderer.create(<Skeleton variant="habit-row" label="Loading habits" />) })
+      TestRenderer.act(() => tree.unmount())
+    }
+    expect(withTimingCalls).toHaveLength(2)
+  })
+
+  it('starts no clock and holds the still tone under reduced motion', () => {
     motionPreference.reduced = true
-    const loop = vi.spyOn(Animated, 'loop')
-    const setValue = vi.spyOn(Animated.Value.prototype, 'setValue')
-
-    TestRenderer.act(() => {
-      TestRenderer.create(<Skeleton variant="stat-tile" label="Loading stats" />)
-    })
-
-    expect(loop).not.toHaveBeenCalled()
-    expect(setValue).toHaveBeenCalledWith(1)
+    let tree!: ReturnType<typeof TestRenderer.create>
+    TestRenderer.act(() => { tree = TestRenderer.create(<Skeleton variant="settings" label="Loading settings" />) })
+    expect(withTimingCalls).toHaveLength(0)
+    expect(tree.root.findByProps({ testID: 'skeleton-unit-settings' })).toBeTruthy()
+    TestRenderer.act(() => tree.unmount())
   })
 })

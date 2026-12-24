@@ -80,31 +80,31 @@ describe('ReferralPrompt', () => {
 
   it('renders nothing when no milestone is armed', () => {
     render(<ReferralPrompt />)
-    expect(screen.queryByTestId('sheet')).toBeNull()
+    expect(screen.queryByRole('dialog')).toBeNull()
   })
 
   it('shows the prompt after the settle delay and marks it prompted', async () => {
     render(<ReferralPrompt />)
     await arm('streak-7')
-    expect(screen.queryByTestId('sheet')).toBeNull()
+    expect(screen.queryByRole('dialog')).toBeNull()
 
     await settle()
 
-    expect(screen.getByTestId('sheet')).toBeInTheDocument()
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
     expect(useReferralPromptStore.getState().promptedMilestoneKeys).toContain(
       'streak-7',
     )
   })
 
-  it('pins the invite and Later actions in the sheet footer, never in the scrolling body', async () => {
+  it('offers its actions in order inside the moment', async () => {
     render(<ReferralPrompt />)
     await arm('streak-7')
     await settle()
 
-    expect(sheetSlotButtons('sheet-actions')).toEqual(['referral.prompt.cta', 'referral.prompt.later'])
-    expectStackedSheetActions()
-    expect(sheetActionsUseActionPair()).toBe(true)
-    expect(sheetSlotButtons('sheet-body')).toEqual([])
+    const moment = document.querySelector('[data-prompt-moment]')!
+    const expected = ['referral.prompt.cta', 'referral.prompt.later']
+    const found = Array.from(moment.querySelectorAll('button')).map((button) => button.textContent).filter((name) => expected.includes(name))
+    expect(found).toEqual(expected)
   })
 
   it('uses a ghost pill for Later', async () => {
@@ -124,7 +124,7 @@ describe('ReferralPrompt', () => {
       await vi.advanceTimersByTimeAsync(1000)
     })
 
-    expect(screen.queryByTestId('sheet')).toBeNull()
+    expect(screen.queryByRole('dialog')).toBeNull()
   })
 
   it('waits for another sheet to close before offering a referral', async () => {
@@ -132,11 +132,11 @@ describe('ReferralPrompt', () => {
     render(<ReferralPrompt />)
     await arm('streak-7')
     await settle()
-    expect(screen.queryByTestId('sheet')).toBeNull()
+    expect(screen.queryByRole('dialog')).toBeNull()
 
     await act(async () => useUIStore.getState().unregisterOpenOverlay('already-open'))
     await settle()
-    expect(screen.getByTestId('sheet')).toBeInTheDocument()
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
   })
 
   it('stays hidden and clears the arm when the milestone was already prompted', async () => {
@@ -148,7 +148,7 @@ describe('ReferralPrompt', () => {
       await vi.advanceTimersByTimeAsync(1000)
     })
 
-    expect(screen.queryByTestId('sheet')).toBeNull()
+    expect(screen.queryByRole('dialog')).toBeNull()
     expect(useReferralPromptStore.getState().armedPrompt).toBeNull()
   })
 
@@ -161,7 +161,7 @@ describe('ReferralPrompt', () => {
 
     await settle()
 
-    expect(screen.queryByTestId('sheet')).toBeNull()
+    expect(screen.queryByRole('dialog')).toBeNull()
   })
 
   it('opens the drawer from the CTA', async () => {
@@ -174,21 +174,9 @@ describe('ReferralPrompt', () => {
       await vi.dynamicImportSettled()
     })
 
-    expect(screen.queryByTestId('sheet')).toBeNull()
+    expect(screen.queryByRole('dialog')).toBeNull()
     vi.useRealTimers()
     expect(await screen.findByTestId('referral-drawer')).toBeInTheDocument()
-  })
-
-  it('shows one live Orbit in Feliz and no Orbit line with the guided flows on', async () => {
-    enableTestFlags('orbit_guided_flows')
-    render(<ReferralPrompt />)
-    await arm('level-3')
-    await settle()
-    expect(screen.getByText('referral.prompt.cta')).toBeInTheDocument()
-    const mascots = document.querySelectorAll('[data-orbit-face="rig"]')
-    expect(mascots).toHaveLength(1)
-    expect(mascots[0]).toHaveAttribute('data-orbit-state', 'feliz')
-    expect(document.querySelector('[data-upgrade-orbit-line], [data-testid$="orbit-line"]')).toBeNull()
   })
 
   it('dismisses without opening the drawer from "maybe later"', async () => {
@@ -198,7 +186,7 @@ describe('ReferralPrompt', () => {
 
     fireEvent.click(screen.getByText('referral.prompt.later'))
 
-    expect(screen.queryByTestId('sheet')).toBeNull()
+    expect(screen.queryByRole('dialog')).toBeNull()
     expect(screen.queryByTestId('referral-drawer')).toBeNull()
   })
 
@@ -206,11 +194,11 @@ describe('ReferralPrompt', () => {
     render(<ReferralPrompt />)
     await arm('streak-7')
     await settle()
-    expect(screen.getByTestId('sheet')).toBeInTheDocument()
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
 
     await replaceAccountWith('user-2')
 
-    expect(screen.queryByTestId('sheet')).toBeNull()
+    expect(screen.queryByRole('dialog')).toBeNull()
   })
 
   it('does not open under the next account from a timer the previous one armed', async () => {
@@ -223,7 +211,7 @@ describe('ReferralPrompt', () => {
     await replaceAccountWith('user-2')
     await settle()
 
-    expect(screen.queryByTestId('sheet')).toBeNull()
+    expect(screen.queryByRole('dialog')).toBeNull()
   })
   it.each(referralCopyCases)('uses the cached $locale reward explanation without a new fetch', async ({ locale, stats, explanation }) => {
     rewardState.locale = locale

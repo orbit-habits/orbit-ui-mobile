@@ -1,4 +1,5 @@
 import type { Profile } from '../types/profile'
+import { timeZoneMatchesQuery } from './time-zone-names'
 import { buildClockFormatOptions, buildWeekStartOptions, LANGUAGE_OPTIONS } from './preferences-options'
 
 interface ProfilePreferenceInputs {
@@ -31,31 +32,6 @@ export function deriveProfilePreferenceValues({
       ? undefined
       : translate(profile.weekStartDay === 1 ? 'dates.daysValue.monday' : 'dates.daysValue.sunday'),
   }
-}
-
-interface ProfileAstraSettings {
-  proactiveAstraEnabled: boolean
-  aiSummaryEnabled: boolean
-  proactivePending: boolean
-  summaryPending: boolean
-  onToggleProactive: () => void
-  onToggleSummary: () => void
-}
-
-interface ProfileAstraFeature {
-  key: 'proactive' | 'summary'
-  labelKey: 'profile.proactiveAstra.title' | 'profile.aiSummary.title'
-  checked: boolean
-  pending: boolean
-  onToggle: () => void
-  locked: boolean
-}
-
-export function deriveProfileAstraFeatures(hasProAccess: boolean, settings: ProfileAstraSettings): ProfileAstraFeature[] {
-  return [
-    { key: 'proactive', labelKey: 'profile.proactiveAstra.title', checked: settings.proactiveAstraEnabled, pending: settings.proactivePending, onToggle: settings.onToggleProactive, locked: !hasProAccess },
-    { key: 'summary', labelKey: 'profile.aiSummary.title', checked: settings.aiSummaryEnabled, pending: settings.summaryPending, onToggle: settings.onToggleSummary, locked: !hasProAccess },
-  ]
 }
 
 interface ProfilePickerLabels {
@@ -98,6 +74,8 @@ export interface GuidedTimeZoneInput {
   deviceTimeZone: string | null
   /** The words the person typed in the search. */
   query: string
+  /** The language of the person: its city names are searched too. */
+  locale?: string | null
   visibleCount: number
 }
 
@@ -123,9 +101,9 @@ function timeZoneSearchTerm(query: string): string {
  * The time zones that match the words of the person: a space matches the underscore of a time zone name, and
  * accents fold away on both sides, so "São Paulo" finds `America/Sao_Paulo`. No words keep every time zone.
  */
-export function filterTimeZones(zones: readonly string[], query: string): string[] {
+export function filterTimeZones(zones: readonly string[], query: string, locale?: string | null): string[] {
   const term = timeZoneSearchTerm(query)
-  return term ? zones.filter((zone) => foldSearchText(zone).includes(term)) : [...zones]
+  return term ? zones.filter((zone) => foldSearchText(zone).includes(term) || timeZoneMatchesQuery(zone, query, locale)) : [...zones]
 }
 
 /**
@@ -136,7 +114,7 @@ export function buildGuidedTimeZoneOptions(input: GuidedTimeZoneInput): GuidedTi
   const device = input.deviceTimeZone && input.zones.includes(input.deviceTimeZone) ? input.deviceTimeZone : null
   const quick = [...new Set([input.selected, device].filter((zone): zone is string => Boolean(zone)))]
   const searched = timeZoneSearchTerm(input.query).length > 0
-  const matches = searched ? filterTimeZones(input.zones, input.query) : []
+  const matches = searched ? filterTimeZones(input.zones, input.query, input.locale) : []
   return { quick, searched, visible: matches.slice(0, input.visibleCount), hasMore: matches.length > input.visibleCount }
 }
 

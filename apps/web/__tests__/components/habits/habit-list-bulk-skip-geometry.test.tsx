@@ -33,14 +33,14 @@ it.each(([
     await page.waitForFunction(() => document.querySelectorAll('[data-testid="habit-row"]').length === 30, undefined, { timeout: 5000 })
       .catch(async (cause: unknown) => { throw new Error(JSON.stringify({ errors, body: await page.locator('body').innerText() }), { cause }) })
     const trigger = page.locator('[data-habit-row-control="menu"]').first()
-    if (activation === 'pointer') await trigger.click()
+    if (activation === 'pointer') await page.locator('[data-habit-row-body]').first().click({ button: 'right' })
     else { await trigger.focus(); await page.keyboard.press('Enter') }
     const menu = page.getByRole('menu')
     await menu.evaluate(settleAnimations)
     const menuItems = menu.getByRole('menuitem')
     expect(await menuItems.allTextContents()).toEqual([
-      en.habits.actions.addSubHabit, en.habits.actions.moveUnder, en.habits.actions.skip,
-      en.common.edit, en.habits.actions.duplicate, en.common.select, en.habits.actions.delete,
+      en.common.edit, en.habits.actions.skip, en.habits.actions.rescheduleAstra, en.habits.actions.addSubHabit,
+      en.habits.actions.moveUnder, en.habits.actions.duplicate, en.common.select, en.habits.actions.delete,
     ])
     for (const [index, item] of (await menuItems.all()).entries()) {
       if (activation === 'pointer') await item.scrollIntoViewIfNeeded()

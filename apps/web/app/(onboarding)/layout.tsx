@@ -30,7 +30,7 @@ function HydratedOnboardingLayout({ children }: Readonly<{ children: React.React
   if (isAuthenticated || locallyDone) return null
   return (
     <Providers>
-      <FlowShell>{children}</FlowShell>
+      <FlowShell mode="full">{children}</FlowShell>
     </Providers>
   )
 }

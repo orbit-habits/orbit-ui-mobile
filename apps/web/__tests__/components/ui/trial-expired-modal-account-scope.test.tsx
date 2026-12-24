@@ -18,7 +18,6 @@ vi.mock('next-intl', async (importOriginal) => {
     useTranslations: () => actual.createTranslator({ locale: 'en', messages }),
   }
 })
-vi.mock('@/components/ui/sheet', async () => await import('@/__tests__/support/sheet-double'))
 vi.mock('@/hooks/use-profile', () => ({ useTrialExpired: () => true }))
 vi.mock('@/hooks/use-subscription-plans', () => ({
   useSubscriptionPlans: () => ({ plans: null }),
@@ -27,7 +26,7 @@ vi.mock('@/hooks/use-subscription-plans', () => ({
 import { TrialExpiredModal } from '@/components/ui/trial-expired-modal'
 
 function noticeHeading() {
-  return screen.queryByText('Your Pro trial ended')
+  return screen.queryByRole('dialog')
 }
 
 beforeEach(() => {

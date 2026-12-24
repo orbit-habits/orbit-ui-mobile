@@ -7,7 +7,7 @@ import * as Primitive from '@rn-primitives/checkbox'
 import { PressScale } from '@/components/motion/press-scale'
 import { usePressValue } from '@/components/motion/press-value'
 import { selectionSettleTransition } from '@/components/motion/selection-settle'
-import Svg, { Rect } from 'react-native-svg'
+import Svg, { Circle } from 'react-native-svg'
 import { Check } from '@/components/ui/icons'
 import { SkeletonFace } from '@/components/ui/skeleton'
 import { usePrefersReducedMotion } from '@/lib/motion'
@@ -30,10 +30,10 @@ function CheckboxBox({ checked, error, loading }: Readonly<Pick<CheckboxProps, '
       {loading ? <SkeletonFace /> : null}
       {error || !(checked || loading) ? (
         <Svg width={24} height={24} viewBox="0 0 24 24" style={StyleSheet.absoluteFill} accessible={false}>
-          <Rect x={1} y={1} width={22} height={22} rx={7} fill="none" stroke={error ? tokens.statusBad : tokens.fg3} strokeWidth={2} />
+          <Circle cx={12} cy={12} r={11} fill="none" stroke={error ? tokens.statusBadText : tokens.trackEmpty} strokeWidth={2} />
         </Svg>
       ) : null}
-      {checked ? <Check size={16} strokeWidth={2.5} color={loading ? tokens.fg1 : tokens.bg} /> : null}
+      {checked ? <Check size={16} strokeWidth={3} color={loading ? tokens.fg1 : tokens.bg} /> : null}
     </AnimatedBox>
   )
 }
@@ -80,5 +80,5 @@ export function Checkbox({
 
 const styles = StyleSheet.create({
   control: { minWidth: TOUCH_TARGET_MIN, minHeight: TOUCH_TARGET_MIN, alignItems: 'center', justifyContent: 'center' },
-  box: { width: 24, height: 24, borderRadius: 8, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
+  box: { width: 24, height: 24, borderRadius: 12, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
 })

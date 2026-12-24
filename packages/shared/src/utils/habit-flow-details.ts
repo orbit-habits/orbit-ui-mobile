@@ -19,22 +19,28 @@ export interface HabitFlowOptionalInput {
   canEnd: boolean
 }
 
-/** The rows of the optional list, in the order the full form shows them. Every field of the full form has a row. */
-export function habitFlowOptionalQuestions(input: HabitFlowOptionalInput): HabitFlowOptionalId[] {
-  const rows: HabitFlowOptionalId[] = ['description', 'checklist']
-  if (input.canSplit) rows.push('subHabits')
-  if (!input.isGeneral) rows.push('avoid')
-  if (input.mode === 'edit' && input.hasParent) rows.push('parent')
-  rows.push('tags', 'goals')
-  if (input.canEnd) rows.push('endDate')
-  return rows
+/** One door of the options of a habit. */
+export type HabitFlowOptionId = 'time' | 'reminder' | 'reminderKind' | 'duration' | 'type' | 'emoji' | `optional:${HabitFlowOptionalId}`
+
+/** The options of a habit in one order, for the create and the edit. Every field of the form that the sentence does not ask has a door here. */
+export function habitFlowOptions(input: HabitFlowOptionalInput & { hasTime: boolean }): HabitFlowOptionId[] {
+  const doors: HabitFlowOptionId[] = input.isGeneral ? ['reminderKind'] : ['time']
+  if (!input.isGeneral && input.hasTime) doors.push('reminder', 'duration')
+  doors.push('optional:checklist')
+  if (input.canSplit) doors.push('optional:subHabits')
+  doors.push('optional:tags', 'optional:goals', 'optional:description', 'emoji')
+  if (input.canEnd) doors.push('optional:endDate')
+  if (!input.isGeneral) doors.push('optional:avoid')
+  if (input.mode === 'edit' && input.hasParent) doors.push('optional:parent')
+  doors.push('type')
+  return doors
 }
 
 /** The answers of the optional list that the form state does not hold. The owner of each value passes it to the flow. */
 export interface HabitFlowAnswerFields {
   /** The titles of the sub-items the person added, in their order. */
   subHabitTitles?: readonly string[]
-  /** The parent the edit holds, in words. */
+  /** The parent the edit holds, in words. Undefined when the item stands alone. */
   parentValue?: string
   /** The goals the habit links, with their titles: the names of the goal row before or beyond the goal list. */
   linkedGoals?: readonly { id: string; title: string }[]
@@ -62,8 +68,6 @@ export function habitFlowSelectionAnswer<Item extends { id: string }>(
 }
 
 export interface EditDetailsRead<ReadError> {
-  /** The flag `orbit_guided_flows`. The guided summary states a failed read itself. The full form leaves it to a toast. */
-  guided: boolean
   /** The habit the edit holds, or null while the edit is closed. */
   habitId: string | null
   hasDetail: boolean
@@ -73,9 +77,9 @@ export interface EditDetailsRead<ReadError> {
 }
 
 export interface EditDetails<ReadError> {
-  /** The first read runs. On the guided summary, the retry of a failed read counts too. */
+  /** The first read runs. On the summary, the retry of a failed read counts too. */
   loading: boolean
-  /** The edit states a failure with a retry: a read that cannot run, or a failed read on the guided summary. */
+  /** The edit states a failure with a retry: a read that cannot run, or a failed read on the summary. */
   failureShown: boolean
   /** The error of the failed read that the edit states. Null when the read cannot run, because it holds no error. */
   shownError: ReadError | null
@@ -89,30 +93,23 @@ export interface EditDetails<ReadError> {
  * What an edit shows for the stored details of the habit. The detail read fills the whole form, so the edit waits
  * for it. A habit created offline has no stored details yet: its list record is the whole record, so neither a
  * paused read nor a failed read blocks it. A read that is not in flight and holds no value (disabled or paused)
- * never loads, so each edit states it with a retry instead of a wait that never ends. The guided summary also
- * states a failed read. The full form opens its fields after a failed read and leaves the error to a toast.
+ * never loads, so each edit states it with a retry instead of a wait that never ends. The summary also
+ * states a failed read.
  */
 export function resolveEditDetails<ReadError>(read: EditDetailsRead<ReadError>): EditDetails<ReadError> {
   if (read.habitId === null || read.habitId.startsWith('offline-habit-')) return { loading: false, failureShown: false, shownError: null, toastError: read.error, blocked: false }
-  const guidedFailure = read.guided && !read.hasDetail && read.error !== null
+  const readFailure = !read.hasDetail && read.error !== null
   const stalled = !read.hasDetail && read.error === null && read.pending && !read.fetching
-  const loading = read.fetching && (read.pending || guidedFailure)
-  const failureShown = stalled || (guidedFailure && !read.fetching)
+  const loading = read.fetching && (read.pending || readFailure)
+  const failureShown = stalled || (readFailure && !read.fetching)
   const blocked = loading || failureShown
-  return { loading, failureShown, shownError: guidedFailure && !read.fetching ? read.error : null, toastError: blocked ? null : read.error, blocked }
+  return { loading, failureShown, shownError: readFailure && !read.fetching ? read.error : null, toastError: blocked ? null : read.error, blocked }
 }
 
 /** The detail read failure as the edit states it: the message and the retry. Null with no failure to state. A read that cannot run has no error and gets the generic message. */
 export function describeEditDetailsError(failed: boolean, error: unknown, translate: Parameters<typeof getFriendlyErrorMessage>[1], onRetry: () => void): { message: string; onRetry: () => void } | null {
   if (!failed) return null
   return { message: error ? getFriendlyErrorMessage(error, translate, 'errors.fetchHabitDetails', 'habit') : translate('errors.fetchHabitDetails'), onRetry }
-}
-
-/** The step that a summary value opens. A habit's Quando opens its repeat; a task opens the date question. */
-export function summaryValueStep(value: 'when' | 'time' | 'reminder', item: { itemType: 'task' | 'habit' | null | undefined; isGeneral: boolean }): HabitFlowStepId | HabitFlowDetailStep {
-  if (value === 'when') return item.itemType === 'habit' && !item.isGeneral ? 'repeat' : 'when'
-  if (value === 'reminder') return 'reminderKind'
-  return 'time'
 }
 
 /** What the When step states when Orbit could not read the date: the budget line for a spent daily budget, else the friendly message of the error. */

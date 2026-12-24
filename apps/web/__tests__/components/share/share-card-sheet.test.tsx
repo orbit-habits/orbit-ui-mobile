@@ -1,7 +1,7 @@
 import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
 import { referralCopyCases } from '@orbit/shared/__tests__/referral-copy-fixtures'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen } from '@testing-library/react'
 import { createMockRecap, createMockRetrospectiveMetrics } from '@orbit/shared/__tests__/factories'
 
@@ -23,11 +23,20 @@ vi.mock('@/hooks/use-wrapped', () => ({ useWrapped: (period: string, options: un
 vi.mock('@/hooks/use-share-card', () => ({ useShareCard: () => ({ captureRef: { current: null }, ...mocks }) }))
 vi.mock('@/components/ui/sheet', async () => await import('@/__tests__/support/sheet-double'))
 
+import { waitForLazyContent } from '@/__tests__/support/lazy-content'
 import { ShareCardEntryButton } from '@/components/share/share-card-entry-button'
 
-function openSheet() {
+async function openSheet() {
   fireEvent.click(screen.getByRole('button', { name: 'shareCard.entry' }))
+  await waitForLazyContent()
 }
+
+beforeEach(() => {
+  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+    return new DOMRect(0, 0, this.hasAttribute('data-segmented-control') ? 400 : 0, 20)
+  })
+})
+afterEach(() => { vi.restoreAllMocks() })
 
 describe('Share progress sheet', () => {
   beforeEach(() => {
@@ -35,38 +44,35 @@ describe('Share progress sheet', () => {
     Object.assign(mocks, { isLoading: false, isError: false, isEmpty: false, isSharing: false, hasError: false, canShareFiles: true, savedFileName: null })
   })
 
-  it('fetches only after opening and restores the figures in the capture target', () => {
+  it('fetches only after opening and restores the figures in the capture target', async () => {
     render(<ShareCardEntryButton />)
     expect(mocks.wrapped).not.toHaveBeenCalled()
-    openSheet()
-    expect(screen.getByRole('dialog', { name: 'shareCard.title' })).toBeInTheDocument()
+    await openSheet()
+    expect(screen.getByRole('dialog', { name: 'shareCard.periodQuestion' })).toBeInTheDocument()
     expect(screen.getByTestId('share-card')).toHaveTextContent('shareCard.stats.activeDays')
     expect(screen.getByTestId('share-card')).toHaveTextContent('74%')
     expect(mocks.wrapped).toHaveBeenLastCalledWith('week', { enabled: true })
     expect(screen.getByRole('radiogroup', { name: 'shareCard.periodQuestion' })).toBeInTheDocument()
-    const question = document.querySelector('[data-share-period-question] [data-field-question]')
-    expect(question).toHaveTextContent('shareCard.periodQuestion')
-    expect(question).toHaveAttribute('aria-hidden', 'true')
     fireEvent.click(screen.getByRole('radio', { name: 'shareCard.periods.month' }))
     expect(mocks.wrapped).toHaveBeenLastCalledWith('month', { enabled: true })
     expect(mocks.resetFeedback).toHaveBeenCalledOnce()
-    fireEvent.click(screen.getByRole('button', { name: 'close-overlay' }))
+    fireEvent.click(screen.getByRole('button', { name: 'common.close' }))
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 
-  it('shares the current recap and downloads its image', () => {
+  it('shares the current recap and downloads its image', async () => {
     render(<ShareCardEntryButton />)
-    openSheet()
+    await openSheet()
     fireEvent.click(screen.getByRole('button', { name: 'shareCard.share' }))
     expect(mocks.share).toHaveBeenCalledWith({ shareTitle: 'shareCard.shareTitle', shareText: 'referral.share.neutral', url: createMockRecap().shareDeepLink })
     fireEvent.click(screen.getByRole('button', { name: 'shareCard.download' }))
     expect(mocks.download).toHaveBeenCalledOnce()
   })
 
-  it.each(['isLoading', 'isError', 'isEmpty'] as const)('withholds export during %s', (state) => {
+  it.each(['isLoading', 'isError', 'isEmpty'] as const)('withholds export during %s', async (state) => {
     mocks[state] = true
     render(<ShareCardEntryButton />)
-    openSheet()
+    await openSheet()
     expect(screen.queryByTestId('share-card')).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'shareCard.download' })).toBeDisabled()
     expect(screen.getByRole('button', { name: 'shareCard.share' })).toBeDisabled()
@@ -78,10 +84,10 @@ describe('Share progress sheet', () => {
     if (state === 'isLoading') expect(screen.getByRole('progressbar', { name: 'shareCard.loading' })).toBeInTheDocument()
   })
 
-  it('disables both exports and period changes while capturing', () => {
+  it('disables both exports and period changes while capturing', async () => {
     mocks.isSharing = true
     render(<ShareCardEntryButton />)
-    openSheet()
+    await openSheet()
     for (const label of ['shareCard.download', 'shareCard.share']) {
       const button = screen.getByRole('button', { name: label })
       expect(button).toBeDisabled()
@@ -92,17 +98,17 @@ describe('Share progress sheet', () => {
     expect(screen.getByRole('radio', { name: 'shareCard.periods.month' })).toBeDisabled()
   })
 
-  it('keeps download available without native file sharing', () => {
+  it('keeps download available without native file sharing', async () => {
     mocks.canShareFiles = false
     render(<ShareCardEntryButton />)
-    openSheet()
+    await openSheet()
     expect(screen.queryByRole('button', { name: 'shareCard.share' })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'shareCard.download' })).toBeEnabled()
   })
 
-  it('announces export errors and saved files persistently', () => {
+  it('announces export errors and saved files persistently', async () => {
     const view = render(<ShareCardEntryButton />)
-    openSheet()
+    await openSheet()
     expect(screen.getByRole('alert')).toBeEmptyDOMElement()
     mocks.hasError = true
     view.rerender(<ShareCardEntryButton />)
@@ -112,21 +118,23 @@ describe('Share progress sheet', () => {
     view.rerender(<ShareCardEntryButton />)
     expect(screen.getByRole('status')).toHaveTextContent('shareCard.saved:orbit-recap.png')
   })
-  it.each(referralCopyCases)('sends the exact approved $locale invitation for $stats.rewardType', ({ locale, stats, invitation }) => {
+  it.each(referralCopyCases)('sends the exact approved $locale invitation for $stats.rewardType', async ({ locale, stats, invitation }) => {
     rewardState.locale = locale
     rewardState.stats = stats
     render(<ShareCardEntryButton />)
     fireEvent.click(screen.getByRole('button', { name: (locale === 'en' ? en : ptBR).shareCard.entry }))
+    await waitForLazyContent()
     expect(document.body.textContent).not.toContain(invitation)
     fireEvent.click(screen.getByRole('button', { name: (locale === 'en' ? en : ptBR).shareCard.share }))
     expect(mocks.share).toHaveBeenLastCalledWith({ shareTitle: (locale === 'en' ? en : ptBR).shareCard.shareTitle, shareText: invitation, url: createMockRecap().shareDeepLink })
   })
 
-  it.each([false, true])('shares a neutral invitation while optional reward data is unavailable, error %s', (isError) => {
+  it.each([false, true])('shares a neutral invitation while optional reward data is unavailable, error %s', async (isError) => {
     rewardState.locale = 'en'
     rewardState.isError = isError
     render(<ShareCardEntryButton />)
     fireEvent.click(screen.getByRole('button', { name: en.shareCard.entry }))
+    await waitForLazyContent()
     fireEvent.click(screen.getByRole('button', { name: en.shareCard.share }))
     expect(mocks.share).toHaveBeenLastCalledWith({ shareTitle: en.shareCard.shareTitle, shareText: 'Join me on Orbit.', url: createMockRecap().shareDeepLink })
     expect(screen.getByRole('button', { name: en.shareCard.download })).toBeEnabled()

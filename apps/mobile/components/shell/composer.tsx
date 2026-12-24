@@ -4,7 +4,7 @@ import { useConversationLayout } from '@/components/chat/conversation-motion'
 import { useTranslation } from 'react-i18next'
 import { INTERACTION_FILL_CLEARANCE, SPACING } from '@orbit/shared/theme'
 import { TypedTextInput } from '@/components/ui/typed-text-input'
-import { ShellSideInsetsContext, useShellContentStyle } from './shell-side-insets'
+import { ShellSideInsetsContext } from './shell-side-insets'
 import { VoiceWaveform } from './voice-waveform'
 import { PersonalText } from '@/components/ui/personal-text'
 import {
@@ -14,9 +14,9 @@ import {
   type ComposerVoiceWords,
 } from '@orbit/shared/contracts/composer'
 import { subscribeComposerRecordingTime } from '@orbit/shared/hooks'
-import { isComposerEditable, buildComposerPrimaryControl, buildComposerControls, selectComposerAction, submitComposerFromKeyboard, COMPOSER_CHIP_GAP, COMPOSER_CHIP_PEEK, resolveComposerStripLayout } from '@orbit/shared/chat'
+import { fittingWays, isComposerEditable, buildComposerPrimaryControl, buildComposerControls, selectComposerAction, submitComposerFromKeyboard } from '@orbit/shared/chat'
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { AccessibilityInfo, Animated, findNodeHandle, ScrollView, StyleSheet, Text, type TextInput, type LayoutChangeEvent, View, useWindowDimensions } from 'react-native'
+import { AccessibilityInfo, findNodeHandle, StyleSheet, Text, type TextInput, type LayoutChangeEvent, View, useWindowDimensions } from 'react-native'
 import * as Clipboard from 'expo-clipboard'
 import { captureError } from '@/lib/sentry'
 import { useAppToastStore } from '@/stores/app-toast-store'
@@ -25,12 +25,11 @@ import { getAccountGeneration, subscribeToAccountGeneration } from '@/lib/sessio
 import { useUIStore } from '@/stores/ui-store'
 import { registerComposerInput } from '@/lib/composer-focus'
 import { InsetFocusPressable } from '@/components/ui/inset-focus-pressable'
-import { ArrowUp, Clipboard as ClipboardIcon, FileText, Image, Mic, Plus, RefreshCw, Square, X } from '@/components/ui/icons'
+import { ArrowUp, FileText, Image, Mic, Plus, RefreshCw, Square, X } from '@/components/ui/icons'
 import { ThemedIconButton } from '@/components/ui/icon-button'
-import { OrbitMascot } from '@/components/ui/orbit-mascot'
-import { createTokensV2, type AppTokensV2 } from '@/lib/theme'
+import { createTokensV2, kitType, type AppTokensV2 } from '@/lib/theme'
+import { SIZES } from '@/components/kit/sizes'
 import { useAppTheme } from '@/lib/use-app-theme'
-import { mobileMotion, toAnimatedEasing, usePrefersReducedMotion } from '@/lib/motion'
 import * as Menu from '@/components/ui/dropdown-menu'
 import { Sheet } from '@/components/ui/sheet'
 import { MotionPressable } from '@/components/ui/motion-pressable'
@@ -61,7 +60,7 @@ function AttachmentTray({
         <View
           key={attachment.id}
           testID={`composer-attachment-${attachment.kind}`}
-          style={[styles.attachmentRow, { backgroundColor: tokens.bgWell, borderColor: tokens.hairline }]}
+          style={styles.attachmentRow}
         >
           <AttachmentIcon kind={attachment.kind} color={tokens.fg2} />
           <InsetFocusPressable accessibilityRole="button" accessibilityLabel={attachment.name} onPress={() => setSelectedName(attachment.name)}
@@ -88,57 +87,58 @@ function AttachmentTray({
   </>
 }
 
+type SuggestionLayout = 'list' | 'line'
+
+function pillWidth(words: number | undefined) {
+  return words === undefined ? undefined : words + SIZES.answer.side * 2
+}
+
 function SuggestionStrip({
-  suggestions,
+  suggestions: all,
   label,
   tokens,
   focusTarget,
-}: Readonly<Pick<ComposerProps, 'suggestions'> & { label: string; tokens: AppTokensV2; focusTarget: React.RefObject<TextInput | null> }>) {
-  const { fontScale } = useWindowDimensions()
+  layout: arrangement = 'line',
+}: Readonly<Pick<ComposerProps, 'suggestions'> & { label: string; tokens: AppTokensV2; focusTarget: React.RefObject<TextInput | null>; layout?: SuggestionLayout }>) {
+  const suggestions = arrangement === 'list' ? all.slice(0, 3) : all
   const [availableWidth, setAvailableWidth] = useState(0)
   const [measurements, setMeasurements] = useState<Record<string, number>>({})
-  const widths = suggestions.map(suggestion => measurements[suggestion.id] ?? 0)
-  const layout = resolveComposerStripLayout(availableWidth, widths)
-  const maxWidth = availableWidth > 0 ? availableWidth - COMPOSER_CHIP_GAP - COMPOSER_CHIP_PEEK : undefined
+  const fitting = arrangement === 'list'
+    ? suggestions.length
+    : fittingWays(suggestions.map(suggestion => pillWidth(measurements[suggestion.id])), availableWidth, SUGGESTION_GAP)
+  const shown = new Set(suggestions.slice(0, fitting).map(suggestion => suggestion.id))
+  const maxWidth = availableWidth > 0 ? availableWidth : undefined
+  const list = arrangement === 'list'
+  const words = suggestions.map(suggestion => (
+    <MotionPressable
+      focusInset
+      key={suggestion.id}
+      accessibilityRole="button"
+      accessibilityLabel={suggestion.label}
+      onPress={() => {
+        if (focusTarget.current) AccessibilityInfo.sendAccessibilityEvent(focusTarget.current, 'focus')
+        suggestion.onSelect()
+      }}
+      pointerEvents={shown.has(suggestion.id) ? 'auto' : 'none'}
+      accessibilityElementsHidden={!shown.has(suggestion.id)}
+      importantForAccessibility={shown.has(suggestion.id) ? 'auto' : 'no-hide-descendants'}
+      style={({ pressed }) => [styles.suggestion, { maxWidth, backgroundColor: pressed ? tokens.bgHover : tokens.bgElev2 }, shown.has(suggestion.id) ? null : styles.suggestionMeasuring]}
+    >
+      <View
+        testID="composer-suggestion-content"
+        onLayout={event => {
+          const width = event.nativeEvent.layout.width
+          setMeasurements(previous => previous[suggestion.id] === width ? previous : { ...previous, [suggestion.id]: width })
+        }}
+        style={styles.suggestionContent}
+      >
+        <Text style={[kitType.pill, styles.suggestionText, { color: tokens.fg1 }]}>{suggestion.label}</Text>
+      </View>
+    </MotionPressable>
+  ))
   return (
     <View style={styles.suggestionStrip} testID="composer-suggestions-layout" onLayout={event => setAvailableWidth(event.nativeEvent.layout.width)}>
-      <ScrollView
-        horizontal
-        accessibilityLabel={label}
-        showsHorizontalScrollIndicator={false}
-        style={{ flexGrow: 0 }}
-        contentContainerStyle={[styles.suggestions, { gap: layout.gap, paddingStart: layout.paddingStart }]}
-      >
-        {suggestions.map(suggestion => (
-          <MotionPressable
-            focusInset
-            key={suggestion.id}
-            accessibilityRole="button"
-            accessibilityLabel={suggestion.label}
-            onPress={() => {
-              if (focusTarget.current) AccessibilityInfo.sendAccessibilityEvent(focusTarget.current, 'focus')
-              suggestion.onSelect()
-            }}
-            style={({ pressed }) => [
-              styles.suggestion,
-              { maxWidth,
-                backgroundColor: pressed ? tokens.bgHover : tokens.bgWell, borderColor: tokens.hairline },
-            ]}
-          >
-            <View
-              testID="composer-suggestion-content"
-              onLayout={event => {
-                const width = event.nativeEvent.layout.width + 2 * (styles.suggestion.paddingHorizontal + styles.suggestion.borderWidth)
-                setMeasurements(previous => previous[suggestion.id] === width ? previous : { ...previous, [suggestion.id]: width })
-              }}
-              style={styles.suggestionContent}
-            >
-              {suggestion.icon ? <View style={[styles.suggestionIcon, { height: 20 * fontScale }]}>{suggestion.icon}</View> : null}
-              <View style={[styles.suggestionIcon, { height: 20 * fontScale }]}><OrbitMascot size={16} /></View><Text style={[styles.suggestionText, { color: tokens.fg2 }]}>{suggestion.label}</Text>
-            </View>
-          </MotionPressable>
-        ))}
-      </ScrollView>
+      <View accessibilityLabel={label} style={list ? styles.suggestionList : styles.suggestions}>{words}</View>
     </View>
   )
 }
@@ -166,7 +166,7 @@ function VoiceStatus({
   )
 }
 
-function AllowanceStatus({ props, tokens, focusTarget }: Readonly<{ props: ComposerProps; tokens: AppTokensV2; focusTarget: React.RefObject<TextInput | null> }>) {
+function AllowanceStatus({ props, tokens, focusTarget }: Readonly<{ props: ComposerProps & { suggestionLayout?: SuggestionLayout }; tokens: AppTokensV2; focusTarget: React.RefObject<TextInput | null> }>) {
   const atLimit = props.state === 'atLimit'
   const withSuggestions = props.state === 'idle' && props.suggestions.length > 0
   return <View testID="composer-status-slot" style={[styles.limitStatus, styles.allowanceSlot]}>
@@ -179,7 +179,7 @@ function AllowanceStatus({ props, tokens, focusTarget }: Readonly<{ props: Compo
       <Text testID="composer-renewal" style={[styles.allowanceText, { color: tokens.fg2 }]}>{props.renewalHint}</Text>
     </View>
     {!atLimit ? <View style={[styles.limitStatus, styles.allowanceUsage]}>
-      {withSuggestions ? <SuggestionStrip suggestions={props.suggestions} label={props.words.suggestionsLabel} tokens={tokens} focusTarget={focusTarget} /> : null}
+      {withSuggestions ? <SuggestionStrip suggestions={props.suggestions} label={props.words.suggestionsLabel} tokens={tokens} focusTarget={focusTarget} layout={props.suggestionLayout} /> : null}
       {props.usageMessage ? <Text testID="composer-usage" style={[styles.usage, { color: tokens.fg3 }]}>{props.usageMessage}</Text> : null}
       {!withSuggestions ? <Text style={[styles.allowanceText, { color: tokens.fg2 }]}>{props.renewalHint}</Text> : null}
     </View> : null}
@@ -187,7 +187,8 @@ function AllowanceStatus({ props, tokens, focusTarget }: Readonly<{ props: Compo
   </View>
 }
 
-function ComposerStatus({ props, tokens, focusTarget }: Readonly<{ props: ComposerProps; tokens: AppTokensV2; focusTarget: React.RefObject<TextInput | null> }>) {
+function ComposerStatus({ props, tokens, focusTarget }: Readonly<{ props: ComposerProps & { suggestionLayout?: SuggestionLayout }; tokens: AppTokensV2; focusTarget: React.RefObject<TextInput | null> }>) {
+  if (props.state === 'offline' && !props.limitReason) return null
   if (props.state === 'atLimit' || props.state === 'offline') {
     return (
       <View style={styles.limitStatus}>
@@ -206,6 +207,7 @@ function ComposerStatus({ props, tokens, focusTarget }: Readonly<{ props: Compos
       label={props.words.suggestionsLabel}
       tokens={tokens}
       focusTarget={focusTarget}
+      layout={props.suggestionLayout}
     />
   )
 }
@@ -226,14 +228,7 @@ type MobileComposerProps = ComposerProps & {
   autoFocus?: boolean
   onInputFocus?: () => void
   onInputBlur?: () => void
-}
-
-function composerFieldStyle(tokens: AppTokensV2, focused: boolean, disabled: boolean) {
-  const showFocusBorder = focused && !disabled
-  return {
-    borderColor: showFocusBorder ? tokens.primary : tokens.borderControl,
-    borderWidth: showFocusBorder ? 2 : 1,
-  }
+  suggestionLayout?: SuggestionLayout
 }
 
 function composerActionStyle(tokens: AppTokensV2, recording: boolean, disabled: boolean, pressed: boolean) {
@@ -265,19 +260,6 @@ function ComposerControls({ props, tokens, onPaste, onClear }: Readonly<{ props:
   </View></Menu.Root>
 }
 
-function PasteFitMeasure({ props, availableWidth, onPasteFit }: Readonly<{
-  props: ComposerProps
-  availableWidth: number | undefined
-  onPasteFit: (fits: boolean) => void
-}>) {
-  return <Text testID="composer-paste-measure" pointerEvents="none" accessible={false}
-    importantForAccessibility="no-hide-descendants"
-    onTextLayout={event => onPasteFit(event.nativeEvent.lines.length <= 1)}
-    style={[styles.placeholder, { opacity: 0 }, availableWidth === undefined ? null : { end: undefined, width: Math.max(0, availableWidth - 2 * styles.inputMetrics.paddingHorizontal) }]}>
-    {props.words.inputLabel ?? props.words.placeholder}
-  </Text>
-}
-
 type PlaceholderMeasurement = { fontScale: number; height: number }
 
 function composerEmptyHeight(fontScale: number, placeholder: PlaceholderMeasurement | null, allowance: PlaceholderMeasurement | null, reserveAllowance: boolean) {
@@ -307,13 +289,20 @@ function ComposerAllowanceMeasurements({ visible, inputLabel, onInputMeasure, on
   </>
 }
 
-function ComposerTextInput({ props, tokens, inputRef, onFocusChange, availableWidth, onPasteFit }: Readonly<{
+const SUGGESTION_GAP = 8
+const PLACEHOLDER_CHARACTER_WIDTH = 8.6
+
+function placeholderNeedsShort(words: MobileComposerProps['words'], availableWidth: number | undefined, fontScale: number) {
+  if (!words.placeholderShort || availableWidth === undefined || fontScale > 1.3) return false
+  return availableWidth < words.placeholder.length * PLACEHOLDER_CHARACTER_WIDTH
+}
+
+function ComposerTextInput({ props, tokens, inputRef, onFocusChange, availableWidth }: Readonly<{
   props: MobileComposerProps
   tokens: AppTokensV2
   inputRef: React.RefObject<TextInput | null>
   onFocusChange: (focused: boolean) => void
   availableWidth: number | undefined
-  onPasteFit: (fits: boolean) => void
 }>) {
   const layout = useConversationLayout()
   const { fontScale } = useWindowDimensions()
@@ -327,6 +316,7 @@ function ComposerTextInput({ props, tokens, inputRef, onFocusChange, availableWi
   const measurePlaceholder = props.state === 'offline' || props.state === 'atLimit'
   const placeholderFits = largeText || !measurePlaceholder || (!placeholderHeight && !placeholderLayout)
     || (placeholderLayout?.text === props.words.placeholder && placeholderLayout.fontScale === fontScale && placeholderLayout.fits)
+  const shownPlaceholder = placeholderNeedsShort(props.words, availableWidth, fontScale) ? props.words.placeholderShort! : props.words.placeholder
   const minimumHeight = 24 * fontScale + 24
   const maximumHeight = 5 * 24 * fontScale + 24
   const emptyHeight = composerEmptyHeight(fontScale, placeholderHeight, allowancePlaceholderHeight, Boolean(props.allowanceReason))
@@ -336,7 +326,7 @@ function ComposerTextInput({ props, tokens, inputRef, onFocusChange, availableWi
 <Reanimated.View layout={layout} testID="composer-text-slot" style={[styles.textSlot, { minHeight: inputHeight }]}>
         <Text testID="composer-input-minimum" pointerEvents="none" accessible={false}
           importantForAccessibility="no-hide-descendants" numberOfLines={1}
-          style={[styles.inputMetrics, styles.inputMinimum]}>{props.words.inputLabel ?? props.words.placeholder}</Text>
+          style={[styles.inputMetrics, styles.inputMinimum]}>{shownPlaceholder}</Text>
         <TypedTextInput
           ref={inputRef}
           accessibilityLabel={props.words.inputLabel ?? props.words.placeholder}
@@ -359,7 +349,6 @@ function ComposerTextInput({ props, tokens, inputRef, onFocusChange, availableWi
           onSubmitEditing={() => submitComposerFromKeyboard(props)}
           style={[styles.inputMetrics, styles.input, { color: tokens.fg1, height: inputHeight }]}
         />
-        {props.state === 'idle' ? <PasteFitMeasure props={props} availableWidth={availableWidth} onPasteFit={onPasteFit} /> : null}
         {props.value.length === 0 && measurePlaceholder ? <Text
           testID="composer-placeholder-measure"
           pointerEvents="none"
@@ -372,62 +361,19 @@ function ComposerTextInput({ props, tokens, inputRef, onFocusChange, availableWi
           onInputMeasure={height => setPlaceholderHeight({ fontScale, height })}
           onAllowanceMeasure={height => setAllowancePlaceholderHeight({ fontScale, height })} />
         {props.value.length === 0 && placeholderFits ? <Text
-          key={`${fontScale}:${props.words.placeholder}`}
+          key={`${fontScale}:${shownPlaceholder}`}
           testID="composer-placeholder"
           pointerEvents="none"
           accessible={false}
           numberOfLines={largeText ? undefined : 1}
           onLayout={event => { if (!reserveAllowance) setPlaceholderHeight({ fontScale, height: event.nativeEvent.layout.height }) }}
           style={[styles.placeholder, { color: tokens.fg3 }, inputDisabled ? styles.disabled : null]}
-        >{props.words.placeholder}</Text> : null}
+        >{shownPlaceholder}</Text> : null}
         </Reanimated.View>
   )
 }
 
-function OpenConversationControl({ props, tokens, onLayout }: Readonly<{ props: MobileComposerProps; tokens: AppTokensV2; onLayout: (event: LayoutChangeEvent) => void }>) {
-  const triggerRef = useRef<View>(null)
-  const returnFocusPending = useRef(false)
-  const conversationOpen = useUIStore(state => state.astraConversationOpen)
-  useEffect(() => {
-    if (conversationOpen || !returnFocusPending.current) return
-    const timer = setTimeout(() => {
-      returnFocusPending.current = false
-      if (triggerRef.current) AccessibilityInfo.sendAccessibilityEvent(triggerRef.current, 'focus')
-    }, 0)
-    return () => clearTimeout(timer)
-  }, [conversationOpen])
-  const [scale] = useState(() => new Animated.Value(1))
-  const reducedMotion = usePrefersReducedMotion()
-  function animate(toValue: number) {
-    scale.stopAnimation()
-    if (reducedMotion) { scale.setValue(1); return }
-    Animated.timing(scale, {
-      toValue, duration: mobileMotion.orbital.press.duration,
-      easing: toAnimatedEasing(mobileMotion.easings.enter), useNativeDriver: true,
-    }).start()
-  }
-  return <InsetFocusPressable ref={triggerRef} accessibilityRole="button" accessibilityLabel={props.conversationLabel}
-      onLayout={onLayout}
-      onPress={() => { returnFocusPending.current = true; props.onOpenConversation?.() }}
-      onPressIn={() => animate(mobileMotion.orbital.press.scale)} onPressOut={() => animate(1)}
-      style={({ pressed }) => [styles.openConversation, pressed ? { backgroundColor: tokens.bgHover } : null]}>
-      <Animated.View style={{ transform: [{ scale }] }}><OrbitMascot size={20} /></Animated.View>
-    </InsetFocusPressable>
-}
-
-function ComposerTextAction({ words, tokens, canClear, canPaste, inMenu, onClear, onPaste }: Readonly<{
-  words: ComposerProps['words']; tokens: AppTokensV2; canClear: boolean; canPaste: boolean; inMenu: boolean; onClear: () => void; onPaste: () => void
-}>) {
-  if (inMenu || (!canClear && !canPaste)) return null
-  return <InsetFocusPressable accessibilityRole="button" accessibilityLabel={canClear ? words.clear : words.paste}
-    focusColor={tokens.primary}
-    onPress={canClear ? onClear : onPaste}
-    style={({ pressed }) => [styles.iconButton, pressed ? { backgroundColor: tokens.bgHover } : null]}>
-    {canClear ? <X size={20} strokeWidth={2} color={tokens.fg2} /> : <ClipboardIcon size={20} strokeWidth={2} color={tokens.fg2} />}
-  </InsetFocusPressable>
-}
-
-function ComposerTextControls({ props, tokens, inMenu, onPasteText, onClear, onLayout }: Readonly<{ props: ComposerProps; tokens: AppTokensV2; inMenu: boolean; onPasteText: (text: string) => void; onClear: () => void; onLayout: (event: LayoutChangeEvent) => void }>) {
+function ComposerTextControls({ props, tokens, onPasteText, onClear, onLayout }: Readonly<{ props: ComposerProps; tokens: AppTokensV2; onPasteText: (text: string) => void; onClear: () => void; onLayout: (event: LayoutChangeEvent) => void }>) {
   const canClear = props.state === 'idle' && props.value.length > 0
   const canPaste = props.state === 'idle' && props.value.length === 0
   const accountGeneration = useSyncExternalStore(subscribeToAccountGeneration, getAccountGeneration, getAccountGeneration)
@@ -456,17 +402,14 @@ function ComposerTextControls({ props, tokens, inMenu, onPasteText, onClear, onL
     } finally { scope.pending = false }
   }
   return <View testID="composer-text-controls" onLayout={onLayout} style={styles.textControls}>
-  {(props.state !== 'recording' && props.state !== 'transcribing') ? <View testID="composer-text-action-slot" accessible={false} style={styles.textActionSlot}>
-    <ComposerTextAction words={props.words} tokens={tokens} canClear={canClear} canPaste={canPaste} inMenu={inMenu} onClear={onClear} onPaste={() => void pasteMessage()} />
-  </View> : null}
-  <ComposerControls props={props} tokens={tokens} onPaste={canPaste && inMenu ? () => void pasteMessage() : undefined}
-    onClear={canClear && inMenu ? onClear : undefined} />
+  <ComposerControls props={props} tokens={tokens} onPaste={canPaste ? () => void pasteMessage() : undefined}
+    onClear={canClear ? onClear : undefined} />
   </View>
 }
 
 function composerSendStyle(tokens: AppTokensV2, accented: boolean, disabled: boolean, sending: boolean, pressed: boolean) {
   return [styles.sendButton,
-    { backgroundColor: accented ? pressed ? tokens.primaryPressed : tokens.primary : tokens.bgWell },
+    { backgroundColor: accented ? pressed ? tokens.primaryPressed : tokens.primary : 'transparent' },
     disabled && !sending ? styles.disabled : null,
   ]
 }
@@ -496,20 +439,31 @@ function ComposerPrimaryControl({ props, tokens, onLayout, inputRef }: Readonly<
   </InsetFocusPressable>
 }
 
+function inputWidthBesideControls(widths: Readonly<{ field: number; actions: number; send: number }>) {
+  return widths.field > 0 && widths.actions > 0 && widths.send > 0
+    ? widths.field - widths.actions - widths.send - styles.trailingControls.gap
+    : undefined
+}
+
+function composerFieldStyle({ onPage, voiceWraps, lineColor }: Readonly<{ onPage: boolean; voiceWraps: boolean; lineColor: string }>) {
+  return [
+    styles.field,
+    voiceWraps ? null : styles.voiceField,
+    onPage ? styles.pageLine : null,
+    onPage ? { borderTopColor: lineColor } : { borderBottomColor: lineColor },
+  ]
+}
+
 function ComposerInputRow({ props, tokens, inputRef }: Readonly<{ props: MobileComposerProps; tokens: AppTokensV2; inputRef: React.RefObject<TextInput | null> }>) {
   const [focused, setFocused] = useState(false)
-  const [pasteInMenu, setPasteInMenu] = useState(false)
-  const [widths, setWidths] = useState({ field: 0, entry: 0, actions: 0, send: 0 })
+  const [widths, setWidths] = useState({ field: 0, actions: 0, send: 0 })
+  const { fontScale } = useWindowDimensions()
   function measureWidth(part: keyof typeof widths, event: LayoutChangeEvent) {
     const width = event.nativeEvent.layout.width
     setWidths(previous => previous[part] === width ? previous : { ...previous, [part]: width })
   }
-  const hasConversationEntry = Boolean(props.onOpenConversation && props.conversationLabel)
-  const conversationEntryWidth = hasConversationEntry ? widths.entry : 0
-  const availableWidth = widths.field > 0 && widths.actions > 0 && widths.send > 0
-    && (conversationEntryWidth > 0 || !hasConversationEntry)
-    ? widths.field - 2 * styles.field.padding - conversationEntryWidth - widths.actions - widths.send - styles.trailingControls.gap
-    : undefined
+  const onPage = Boolean(props.onOpenConversation) && !props.autoFocus
+  const availableWidth = inputWidthBesideControls(widths)
   const pasteFocus = useRef<string | null>(null)
   useEffect(() => {
     if (pasteFocus.current === null || props.value !== pasteFocus.current || props.state !== 'idle') return
@@ -521,20 +475,17 @@ function ComposerInputRow({ props, tokens, inputRef }: Readonly<{ props: MobileC
   const inputDisabled = !isComposerEditable(props.state)
   const isRecording = props.state === 'recording'
   const isTranscribing = props.state === 'transcribing'
+  const voiceWraps = isTranscribing && fontScale > 1.3
   function clearMessage() { props.onChangeValue(''); inputRef.current?.focus() }
 
   return (
-    <ConversationComposerMotion source={!!props.onOpenConversation} destination={!!props.autoFocus} testID="composer-field" onLayout={event => measureWidth('field', event)} style={[styles.field, isRecording && styles.voiceField, { backgroundColor: tokens.bgField }]}>
-      <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.fieldOutline, composerFieldStyle(tokens, focused, inputDisabled)]} />
-      <View testID="composer-leading-controls" style={[styles.leadingControls, isRecording && styles.voiceLeadingControls]}>
-      {props.onOpenConversation && props.conversationLabel ? (
-          <OpenConversationControl props={props} tokens={tokens} onLayout={event => measureWidth('entry', event)} />
-      ) : null}
-        {isRecording || isTranscribing ? <VoiceStatus state={props.state} words={props.voiceWords} tokens={tokens} /> : <ComposerTextInput props={props} tokens={tokens} inputRef={inputRef} onFocusChange={setFocused} availableWidth={availableWidth} onPasteFit={fits => setPasteInMenu(!fits)} />}
+    <ConversationComposerMotion source={!!props.onOpenConversation} destination={!!props.autoFocus} testID="composer-field" onLayout={event => measureWidth('field', event)} style={composerFieldStyle({ onPage, voiceWraps, lineColor: focused && !inputDisabled ? tokens.primaryText : tokens.fg1 })}>
+      <View testID="composer-leading-controls" style={[styles.leadingControls, voiceWraps ? null : styles.voiceLeadingControls]}>
+        {isRecording || isTranscribing ? <VoiceStatus state={props.state} words={props.voiceWords} tokens={tokens} /> : <ComposerTextInput props={props} tokens={tokens} inputRef={inputRef} onFocusChange={setFocused} availableWidth={availableWidth} />}
       </View>
 
-      <View testID="composer-trailing-controls" style={styles.trailingControls}>
-        <ComposerTextControls props={props} tokens={tokens} inMenu={pasteInMenu} onLayout={event => measureWidth('actions', event)} onClear={clearMessage} onPasteText={text => {
+      <View testID="composer-trailing-controls" style={[styles.trailingControls, onPage ? styles.pageTrailing : null]}>
+        <ComposerTextControls props={props} tokens={tokens} onLayout={event => measureWidth('actions', event)} onClear={clearMessage} onPasteText={text => {
           pasteFocus.current = text
           props.onChangeValue(text)
         }} />
@@ -561,7 +512,7 @@ function PromptQueue({ props, tokens }: Readonly<{ props: ComposerProps; tokens:
   const [selectedPrompt, setSelectedPrompt] = useState<string | null>(null)
   return <>
       {props.queue?.items.length ? <View accessibilityLabel={props.queue.label} style={styles.tray}>
-        {props.queue.items.map(prompt => <View key={prompt.id} style={[styles.attachmentRow, { backgroundColor: tokens.bgWell, borderColor: tokens.hairline }]}>
+        {props.queue.items.map(prompt => <View key={prompt.id} style={styles.attachmentRow}>
           <InsetFocusPressable accessibilityRole="button" accessibilityLabel={prompt.content} onPress={() => setSelectedPrompt(prompt.content)}
             style={({ pressed }) => [styles.attachmentNameControl, pressed ? { backgroundColor: tokens.bgHover } : null]}><PersonalText role="secondary">{prompt.content}</PersonalText></InsetFocusPressable>
           {props.queue?.canSend ? <InsetFocusPressable accessibilityRole="button" accessibilityLabel={props.queue.sendLabel(prompt.content)} onPress={() => props.queue?.onSend(prompt.id)}
@@ -572,7 +523,7 @@ function PromptQueue({ props, tokens }: Readonly<{ props: ComposerProps; tokens:
       </View> : null}
       {props.queue?.pausedReason ? <Text accessibilityLiveRegion="polite" style={[styles.allowanceText, { color: tokens.fg2 }]}>{props.queue.pausedReason}</Text> : null}
       {props.replyControl ? <InsetFocusPressable accessibilityRole="button" accessibilityLabel={props.replyControl.label} onPress={props.replyControl.onStop}
-        style={({ pressed }) => [styles.retry, { backgroundColor: pressed ? tokens.bgHover : 'transparent' }]}><Square size={20} color={tokens.fg2} /><Text style={[styles.retryText, { color: tokens.fg2 }]}>{props.replyControl.label}</Text></InsetFocusPressable> : null}
+        style={({ pressed }) => [styles.retry, { paddingHorizontal: 0 }, pressed ? { backgroundColor: tokens.bgHover } : null]}><Text style={[styles.retryText, { color: tokens.fg2, textDecorationLine: 'none' }]}>{props.replyControl.label}</Text></InsetFocusPressable> : null}
     {selectedPrompt && props.queue ? <Sheet title={props.queue.label} onClose={() => setSelectedPrompt(null)}><PersonalText expanded role="body">{selectedPrompt}</PersonalText></Sheet> : null}
   </>
 }
@@ -601,7 +552,6 @@ function ComposerContent({ props, tokens, focusTarget }: Readonly<{ props: Mobil
 }
 
 export function Composer(props: Readonly<MobileComposerProps>) {
-  const contentStyle = useShellContentStyle(SPACING.s16)
   const { currentScheme, currentTheme } = useAppTheme()
   const tokens = createTokensV2(currentScheme, currentTheme)
   const inputDisabled = !isComposerEditable(props.state)
@@ -612,6 +562,18 @@ export function Composer(props: Readonly<MobileComposerProps>) {
 
   const focusTarget = useRef<TextInput>(null)
   useEffect(() => registerComposerInput(focusTarget), [])
+  const conversationOpen = useUIStore(state => state.astraConversationOpen)
+  const opensConversation = Boolean(props.onOpenConversation)
+  const returnFocusPending = useRef(false)
+  useEffect(() => {
+    if (conversationOpen) { returnFocusPending.current = opensConversation; return }
+    if (!returnFocusPending.current) return
+    const timer = setTimeout(() => {
+      returnFocusPending.current = false
+      if (focusTarget.current) AccessibilityInfo.sendAccessibilityEvent(focusTarget.current, 'focus')
+    }, 0)
+    return () => clearTimeout(timer)
+  }, [conversationOpen, opensConversation])
   const composerRef = useRef<View>(null)
   const focusedTarget = useRef<'container' | 'input' | null>(null)
   const autoFocusApplied = useRef(false)
@@ -655,9 +617,9 @@ export function Composer(props: Readonly<MobileComposerProps>) {
       onBlur={() => { focusedTarget.current = null }}
       testID={testID}
       accessibilityState={{ busy: props.state === 'sending' }}
-      style={[styles.root, { backgroundColor: tokens.bg, borderTopColor: tokens.hairline }]}
+      style={styles.root}
     >
-      <ShellSideInsetsContext.Provider value={true}><View testID="composer-content" style={[styles.content, contentStyle]}>
+      <ShellSideInsetsContext.Provider value={true}><View testID="composer-content" style={styles.content}>
       <ComposerContent props={props} tokens={tokens} focusTarget={focusTarget} />
       </View></ShellSideInsetsContext.Provider>
     </View>
@@ -666,10 +628,9 @@ export function Composer(props: Readonly<MobileComposerProps>) {
 
 const styles = StyleSheet.create({
   root: {
-    borderTopWidth: StyleSheet.hairlineWidth,
     flexDirection: 'column',
   },
-  content: { gap: 12, padding: SPACING.s16 },
+  content: { gap: 4 },
   suggestionStrip: { minWidth: 0 },
   tray: {
     gap: 8,
@@ -679,9 +640,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    paddingHorizontal: SPACING.s12,
-    borderRadius: 12,
-    borderWidth: StyleSheet.hairlineWidth,
   },
   attachmentNameControl: {
     minHeight: 48,
@@ -693,38 +651,32 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   suggestions: {
-    gap: COMPOSER_CHIP_GAP,
+    flexDirection: 'row',
+    gap: SUGGESTION_GAP,
     alignItems: 'flex-start',
+    overflow: 'hidden',
   },
+  suggestionMeasuring: { position: 'absolute', opacity: 0 },
+  suggestionList: { alignItems: 'flex-start', gap: SUGGESTION_GAP },
   suggestion: {
-    minHeight: 48,
+    minHeight: SIZES.answer.height,
     flexShrink: 0,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: COMPOSER_CHIP_GAP,
-    paddingHorizontal: SPACING.s12,
-    paddingVertical: SPACING.s12,
-    borderRadius: 999,
+    paddingVertical: 4,
+    paddingHorizontal: SIZES.answer.side,
+    borderRadius: SIZES.answer.height / 2,
     overflow: 'hidden',
-    borderWidth: StyleSheet.hairlineWidth,
   },
   suggestionContent: {
     minWidth: 0,
     flexShrink: 1,
     flexDirection: 'row',
     alignItems: 'flex-start',
-    gap: COMPOSER_CHIP_GAP,
-  },
-  suggestionIcon: {
-    flexShrink: 0,
-    justifyContent: 'center',
   },
   suggestionText: {
     minWidth: 0,
     flexShrink: 1,
-    fontFamily: 'Geist_500Medium',
-    fontSize: 14,
-    lineHeight: 20,
   },
   voiceStatus: {
     minHeight: 48,
@@ -740,7 +692,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   recordingTime: {
-    fontFamily: 'GeistMono_400Regular',
+    fontFamily: 'Geist_500Medium',
     fontVariant: ['tabular-nums'],
     fontSize: 14,
   },
@@ -750,7 +702,7 @@ const styles = StyleSheet.create({
     fontSize: 14,
     lineHeight: 20,
   },
-  usage: { fontFamily: 'GeistMono_400Regular', fontSize: 12, lineHeight: 16.8, letterSpacing: 0.24, fontVariant: ['tabular-nums'] },
+  usage: { fontFamily: 'Geist_400Regular', fontSize: 13, lineHeight: 18, fontVariant: ['tabular-nums'] },
   allowanceText: { fontFamily: 'Geist_400Regular', fontSize: 14, lineHeight: 20 },
   allowanceSlot: { minHeight: 96 },
   allowancePreview: { opacity: 0 },
@@ -764,34 +716,20 @@ const styles = StyleSheet.create({
   limitStatus: {
     gap: 8,
   },
-  openConversation: {
-    minWidth: 48,
-    maxWidth: '100%',
-    flexDirection: 'row',
-    gap: SPACING.s8,
-    paddingHorizontal: SPACING.s8,
-    paddingVertical: SPACING.s4,
-    minHeight: 48,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: 999,
-    overflow: 'hidden',
-  },
+  pageLine: { borderBottomWidth: 0, borderTopWidth: 1.5 },
+  pageTrailing: { marginEnd: -12 },
   field: {
     minHeight: 56,
     flexWrap: 'wrap',
+    alignContent: 'flex-end',
     justifyContent: 'flex-end',
     minWidth: 0,
     flexDirection: 'row',
     alignItems: 'flex-end',
-    padding: INTERACTION_FILL_CLEARANCE,
-    borderRadius: 28,
+    borderBottomWidth: 1.5,
   },
   voiceField: {
     flexWrap: 'nowrap',
-  },
-  fieldOutline: {
-    borderRadius: 28,
   },
   controls: {
     flexDirection: 'row',
@@ -803,10 +741,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'flex-end',
     gap: INTERACTION_FILL_CLEARANCE,
-  },
-  textActionSlot: {
-    width: 48,
-    minHeight: 48,
   },
   trailingControls: {
     maxWidth: '100%',
@@ -839,15 +773,15 @@ const styles = StyleSheet.create({
   },
   placeholder: {
     position: 'absolute',
-    start: 8,
-    end: 8,
+    start: 0,
+    end: 0,
     top: 12,
     fontFamily: 'Geist_400Regular',
     fontSize: 16,
     lineHeight: 24,
   },
   inputMetrics: {
-    paddingHorizontal: SPACING.s8,
+    paddingHorizontal: 0,
     fontFamily: 'Geist_400Regular',
     fontSize: 16,
     lineHeight: 24,
@@ -857,7 +791,10 @@ const styles = StyleSheet.create({
     color: 'transparent',
   },
   input: {
-    width: '100%',
+    position: 'absolute',
+    start: 0,
+    end: 0,
+    top: 0,
     minHeight: 48,
     minWidth: 0,
     paddingVertical: SPACING.s12,

@@ -7,6 +7,9 @@ import { usePrefersReducedMotion } from '@/lib/motion'
 import { selectionSettleTransition } from '@/components/motion/selection-settle'
 import { usePressPatches } from '@/components/motion/press-patches'
 
+const AT_REST = { pressed: false, hovered: false }
+const HELD = { pressed: true, hovered: false }
+
 const AnimatedRing = Animated.createAnimatedComponent(View)
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable)
 const RESTING_RING_WIDTH = 1
@@ -98,9 +101,9 @@ export function InsetFocusPressable({
   const focusShown = focused && !props.disabled
   const press = useSharedValue(false)
   const disabled = Boolean(props.disabled || props.accessibilityState?.disabled)
-  const restingStyle = typeof style === 'function' ? style({ pressed: false }) : style
+  const restingStyle = typeof style === 'function' ? style(AT_REST) : style
   const shape = StyleSheet.flatten<ViewStyle | undefined>(restingStyle)
-  const held = typeof style === 'function' ? StyleSheet.flatten<ViewStyle | undefined>(style({ pressed: true })) : shape
+  const held = typeof style === 'function' ? StyleSheet.flatten<ViewStyle | undefined>(style(HELD)) : shape
   const patches = usePressPatches({ ...shape }, { ...held })
   const pressStyle = useAnimatedStyle(() => ({ ...(press.value && !disabled ? patches.pressed : patches.rest) }))
   const content = <>

@@ -164,7 +164,7 @@ the policy is not a finding. Only what the repo or a live request can show is a 
   policy promises to delete, but that survives in a bucket after account deletion, is **Tier 2**.
 - [ ] **Cancellation is easy online.** A subscriber reaches a working cancel path from the app
   without support. The in-app path or the Play Subscription Center link that the app opens
-  (`apps/mobile/app/upgrade.tsx`, `apps/web/components/upgrade/play-billing-dashboard.tsx`) is
+  (`apps/mobile/app/upgrade.tsx`, `apps/web/components/upgrade/billing-screen.tsx`) is
   compliant. The finding is obstruction: a dead or hidden path, a forced support email or added
   friction. An obstructed or missing path is **Tier 2**.
 

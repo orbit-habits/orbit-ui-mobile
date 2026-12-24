@@ -17,12 +17,12 @@ function bundleRepeatSurfaces() {
     import ptBR from '../../packages/shared/src/i18n/pt-BR.json';
     import { createMockHabit } from '../../packages/shared/src/__tests__/factories';
     import { HabitRow } from './components/habits/habit-row';
-    import { RepeatReminderSection } from './components/habits/habit-form-fields/repeat-reminder-section';
+    import { RepeatReminderFields } from './components/habits/habit-form-fields/repeat-reminder-fields';
     import { ReminderSection } from './components/habits/habit-form-fields/reminder-section';
     import { ScheduledReminderSection } from './components/habits/habit-form-fields/scheduled-reminder-section';
-    import { Sheet, useSheetHost } from './components/ui/sheet';
+    import { Sheet } from './components/ui/sheet';
+    import { useSheetHost } from './hooks/use-sheet-host';
     import { PillButton } from './components/ui/pill-button';
-    import { TimeField } from './components/ui/time-field';
     import { formatHabitReminderLabel } from '../../packages/shared/src/utils';
     const root = document.getElementById('root');
     const locale = root.dataset.locale;
@@ -30,28 +30,21 @@ function bundleRepeatSurfaces() {
       const t = useTranslations();
       const [offsets, setOffsets] = useState([0, 15, 30]);
       const [clocks, setClocks] = useState([{ when: 'day_before', time: '18:00' }]);
-      const [enabled, setEnabled] = useState(true);
       const { sheetRef, closeSheet } = useSheetHost();
-      return <Sheet ref={sheetRef} open title={t('habits.form.timingAndReminder')} onClose={() => {}}
+      return <Sheet ref={sheetRef} open title={t('habits.flow.reminderKind.question')} onClose={() => {}}
         actions={<PillButton onClick={() => closeSheet()}>{t('common.done')}</PillButton>}>
         <fieldset className="m-0 flex min-w-0 flex-col gap-6 border-0 p-0">
-          <div className="flex min-w-0 flex-col gap-4">
-            <TimeField label={t('habits.form.exactTime')} value="08:00" onChange={() => {}} />
-            <TimeField label={t('habits.form.dueEndTime')} value="" onChange={() => {}} />
-          </div>
-          <RepeatReminderSection value={null} enabled={enabled} general={false} onChange={() => {}} onToggle={() => setEnabled(!enabled)}>
-            <ReminderSection reminderEnabled={enabled} reminderTimes={offsets} onReminderTimesChange={setOffsets}
-              reminderLabel={minutes => formatHabitReminderLabel(minutes, t)} scheduledReminderCount={clocks.length} t={t}>
-              <ScheduledReminderSection reminderEnabled={enabled} scheduledReminders={clocks} offsetReminderCount={offsets.length} onSetScheduledReminders={setClocks} t={t} />
-            </ReminderSection>
-          </RepeatReminderSection>
+          <ReminderSection reminderEnabled reminderTimes={offsets} onReminderTimesChange={setOffsets}
+            reminderLabel={minutes => formatHabitReminderLabel(minutes, t)} scheduledReminderCount={clocks.length} t={t}>
+            <ScheduledReminderSection reminderEnabled scheduledReminders={clocks} offsetReminderCount={offsets.length} onSetScheduledReminders={setClocks} t={t} />
+          </ReminderSection>
         </fieldset>
       </Sheet>;
     }
     function Surfaces() {
       const [repeat, setRepeat] = useState({ intervalMinutes: 480, activeStart: '20:00', activeEnd: '06:00', startAtUtc: '2026-10-29T00:00:00Z' });
       return <main style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
-        <section id="repeat-form"><RepeatReminderSection value={repeat} enabled general={false} timeZone="UTC" onChange={setRepeat} onToggle={() => {}} /></section>
+        <section id="repeat-form"><RepeatReminderFields value={repeat} timeZone="UTC" onChange={setRepeat} /></section>
         {[0, 1].map(depth => <HabitRow key={depth} habit={createMockHabit({ title: 'Water', repeatReminder: repeat, nextReminderAtUtc: '2026-10-29T04:00:00Z' })} depth={depth} actions={{ onEdit: () => {} }} />)}
       </main>;
     }
@@ -60,13 +53,19 @@ function bundleRepeatSurfaces() {
   const script = `import { build } from 'esbuild';
     const options = ${JSON.stringify(options)};
     options.plugins = [{ name: 'repeat-boundaries', setup(build) {
-      build.onResolve({ filter: /use-(profile|reminder-permission)$/ }, args => ({ path: args.path, namespace: 'repeat-boundary' }));
-      build.onLoad({ filter: /.*/, namespace: 'repeat-boundary' }, args => ({ loader: 'js', contents: args.path.endsWith('use-profile')
-        ? 'export const useProfile = () => ({ profile: { uses24HourClock: true, timeZone: "UTC" } }); export const useHasProAccess = () => true;'
-        : 'export const useReminderPermission = (enabled, toggle) => ({ toggleReminder: toggle, showNotice: false });' }));
+      build.onResolve({ filter: /use-profile$/ }, args => ({ path: args.path, namespace: 'repeat-boundary' }));
+      build.onLoad({ filter: /.*/, namespace: 'repeat-boundary' }, () => ({ loader: 'js', contents: 'export const useProfile = () => ({ profile: { uses24HourClock: true, timeZone: "UTC" } }); export const useHasProAccess = () => true;' }));
     }}];
     const result = await build(options); process.stdout.write(result.outputFiles[0].text);`
   return execFileSync(process.execPath, ['--input-type=module', '-e', script], { encoding: 'utf8', maxBuffer: 8 * 1024 * 1024 })
+}
+
+type Tab = Awaited<ReturnType<Browser['newPage']>>
+
+async function setPageContent(page: Tab, html: string) {
+  await page.route('https://orbit.test/**', (route) => route.fulfill({ contentType: 'text/html', body: '<!doctype html><title>orbit</title>' }))
+  await page.goto('https://orbit.test/')
+  await page.setContent(html)
 }
 
 describe('repeat reminder compact surfaces', () => {
@@ -83,18 +82,17 @@ describe('repeat reminder compact surfaces', () => {
     const page = await browser.newPage({ viewport: { width, height: 915 }, reducedMotion: 'reduce' })
     try {
       const tokens = Object.entries(resolveWebThemeVariables('orange', mode)).map(([key, value]) => `${key}:${value}`).join(';')
-      await page.setContent(`<!doctype html><style>${stylesheet}:root{${tokens};font-size:${16 * scale}px}body{margin:0;background:var(--bg)}</style><div id="root" data-locale="${locale}" data-timing="true"></div>`)
+      await setPageContent(page, `<!doctype html><style>${stylesheet}:root{${tokens};font-size:${16 * scale}px}body{margin:0;background:var(--bg)}</style><div id="root" data-locale="${locale}" data-timing="true"></div>`)
       await loadAppFonts(page)
       await page.addScriptTag({ content: bundle })
       const messages = locale === 'en' ? en : ptBR
-      const timing = page.getByRole('dialog', { name: messages.habits.form.timingAndReminder, exact: true })
+      const timing = page.getByRole('dialog', { name: messages.habits.flow.reminderKind.question, exact: true })
       const groups = timing.locator('[data-reminder-chips]')
       await expect.poll(() => groups.count()).toBe(2)
       expect(await groups.nth(0).getByRole('button').count()).toBe(3)
       expect(await groups.nth(1).getByRole('button').count()).toBe(1)
       expect(await timing.getByRole('button', { name: messages.habits.form.removeReminder, exact: true }).count()).toBe(4)
       const chips = timing.locator('[data-reminder-chip]')
-      const captions = await chips.allTextContents()
       for (const chip of await chips.all()) {
         const remove = chip.getByRole('button')
         await chip.scrollIntoViewIfNeeded()
@@ -104,13 +102,6 @@ describe('repeat reminder compact surfaces', () => {
         expect(geometry.clipped).toBe(false)
         expect(geometry.fits).toBe(true)
       }
-      const reminder = timing.getByRole('switch', { name: messages.habits.form.reminder, exact: true })
-      await reminder.click()
-      expect(await chips.count()).toBe(0)
-      await reminder.click()
-      expect(await chips.allTextContents()).toEqual(captions)
-      expect(await groups.nth(0).getByRole('button').count()).toBe(3)
-      expect(await groups.nth(1).getByRole('button').count()).toBe(1)
       const chip = chips.first()
       await chip.scrollIntoViewIfNeeded()
       await chip.evaluate(element => {
@@ -122,21 +113,14 @@ describe('repeat reminder compact surfaces', () => {
     } finally { await page.close() }
   })
 
-  it.each([412, 1280])('keeps the custom reminder Add target reachable in the timing sheet at %spx', async (width) => {
+  it.each([412, 1280])('keeps the custom reminder Add target reachable in the reminder sheet at %spx', async (width) => {
     const page = await browser.newPage({ viewport: { width, height: 915 }, reducedMotion: 'reduce' })
     try {
       const tokens = Object.entries(resolveWebThemeVariables('orange', 'dark')).map(([key, value]) => `${key}:${value}`).join(';')
-      await page.setContent(`<!doctype html><style>${stylesheet}:root{${tokens};font-size:16px}body{margin:0;background:var(--bg)}</style><div id="root" data-locale="pt-BR" data-timing="true"></div>`)
+      await setPageContent(page, `<!doctype html><style>${stylesheet}:root{${tokens};font-size:16px}body{margin:0;background:var(--bg)}</style><div id="root" data-locale="pt-BR" data-timing="true"></div>`)
       await loadAppFonts(page)
       await page.addScriptTag({ content: bundle })
-      const timing = page.getByRole('dialog', { name: ptBR.habits.form.timingAndReminder, exact: true })
-      const edges = await timing.getByRole('switch', { name: ptBR.habits.form.reminder, exact: true }).evaluate(element => {
-        const column = element.closest('[data-timing-row]')!.getBoundingClientRect()
-        const target = element.getBoundingClientRect()
-        const fill = element.querySelector('[data-press-fill]')!.getBoundingClientRect()
-        return [target.left - column.left, column.right - target.right, fill.left - column.left, column.right - fill.right]
-      })
-      for (const edge of edges) expect(Math.abs(edge)).toBeLessThanOrEqual(1)
+      const timing = page.getByRole('dialog', { name: ptBR.habits.flow.reminderKind.question, exact: true })
       await timing.getByRole('button', { name: ptBR.habits.form.reminderAdd, exact: true }).click()
       await timing.getByRole('button', { name: ptBR.habits.form.reminderCustom, exact: true }).click()
       await timing.getByRole('spinbutton', { name: ptBR.habits.form.reminderCustomLabel }).fill('45')
@@ -162,7 +146,7 @@ describe('repeat reminder compact surfaces', () => {
       const page = await browser.newPage({ viewport: { width, height: 2200 }, reducedMotion: 'reduce' })
       try {
         const tokens = Object.entries(resolveWebThemeVariables('orange', mode)).map(([key, value]) => `${key}:${value}`).join(';')
-        await page.setContent(`<!doctype html><style>${stylesheet}:root{${tokens};font-size:16px}body{margin:0;padding:16px;background:var(--bg)}</style><div id="root" data-locale="${locale}"></div>`)
+        await setPageContent(page, `<!doctype html><style>${stylesheet}:root{${tokens};font-size:16px}body{margin:0;padding:16px;background:var(--bg)}</style><div id="root" data-locale="${locale}"></div>`)
         await loadAppFonts(page)
         await page.addScriptTag({ content: bundle })
         await page.waitForFunction(() => document.querySelectorAll('[data-testid="habit-row"]').length === 2)
@@ -186,18 +170,15 @@ describe('repeat reminder compact surfaces', () => {
         expect(focus.rings).toEqual([])
         const geometry = await page.evaluate(() => {
           const controls = [...document.querySelectorAll('#repeat-form [role="combobox"]')].map(element => element.getBoundingClientRect())
-          const choices = document.querySelector('#repeat-form [role="radiogroup"]')!.getBoundingClientRect()
           const next = [...document.querySelectorAll('[data-habit-row-meta-token]')].filter(element => /04:00/.test(element.textContent))
-          return { scrollWidth: document.documentElement.scrollWidth, clearance: controls[0]!.top - choices.bottom, choiceCount: document.querySelectorAll('#repeat-form [role="radiogroup"] [role="radio"]').length, intervalCount: controls.length,
+          return { scrollWidth: document.documentElement.scrollWidth, intervalCount: controls.length,
             next: next.map(element => { const range = document.createRange(); range.selectNodeContents(element.firstChild!); const rect = element.getBoundingClientRect(); return { lines: range.getClientRects().length, left: rect.left, right: rect.right, overflow: getComputedStyle(element).textOverflow } }),
             controlsFit: controls.every(rect => rect.left >= 16 && rect.right <= innerWidth - 16),
           }
         })
         expect(geometry.scrollWidth).toBeLessThanOrEqual(width)
         expect(geometry.controlsFit).toBe(true)
-        expect(geometry.choiceCount).toBe(2)
         expect(geometry.intervalCount).toBe(1)
-        expect(geometry.clearance).toBeGreaterThanOrEqual(12)
         expect(geometry.next).toHaveLength(2)
         for (const next of geometry.next) { expect(next.right).toBeLessThanOrEqual(width - 16); expect(next.left).toBeGreaterThanOrEqual(16); expect(next.overflow).not.toBe('ellipsis'); expect(next.lines).toBe(1) }
       } finally { await page.close() }

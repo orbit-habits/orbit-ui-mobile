@@ -1,27 +1,8 @@
-import type { ComposerSuggestions } from '../contracts/composer'
 import type { HabitDetail, NormalizedHabit } from '../types/habit'
 import type { Profile } from '../types/profile'
 import { isHabitDoneForRange } from '../utils/habit-visibility'
 import { getReturningInterval } from '../utils/returning-interval'
 
-export const COMPOSER_CHIP_GAP = 8
-export const COMPOSER_CHIP_PEEK = 24
-
-export function resolveComposerStripLayout(availableWidth: number, measuredWidths: readonly number[]): { gap: number; paddingStart: number } {
-  const totalWidth = measuredWidths.reduce((sum, width) => sum + width, 0)
-    + Math.max(0, measuredWidths.length - 1) * COMPOSER_CHIP_GAP
-  if (measuredWidths.some(width => width === 0) || totalWidth <= availableWidth) return { gap: COMPOSER_CHIP_GAP, paddingStart: 0 }
-  const spacings = [COMPOSER_CHIP_GAP, 12, 16, 24, 32, 48]
-  const layouts = [0, ...spacings].flatMap(paddingStart => spacings.map(gap => ({ gap, paddingStart })))
-  return layouts.find(({ gap, paddingStart }) => {
-    let start = paddingStart
-    return measuredWidths.some(width => {
-      const visible = availableWidth - start
-      start += width + gap
-      return visible >= 16 && width - visible >= 16
-    })
-  })!
-}
 
 export type ComposerChipSurface = 'today' | 'calendar' | 'progress' | 'profile' | 'habitDetail'
 export type ComposerChipStatus = 'loading' | 'error' | 'success'
@@ -171,6 +152,3 @@ export function resolveComposerChipSurface(pathname: string): ComposerChipSurfac
   return 'today'
 }
 
-export function resolveConversationSuggestions(messageCount: number, suggestions: ComposerSuggestions): ComposerSuggestions {
-  return messageCount === 0 ? suggestions : []
-}

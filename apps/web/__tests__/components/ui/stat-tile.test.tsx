@@ -7,12 +7,11 @@ import postcss from 'postcss'
 import tailwind from '@tailwindcss/postcss'
 import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
-import { skeletonPulseIterations } from '@orbit/shared/theme'
+import { skeletonBeat, skeletonPulseIterations } from '@orbit/shared/theme'
 import { contrastOnSurface } from '@orbit/shared/__tests__/contrast'
 import { closeChrome, registerChromeLaunchHook, type Browser, type BrowserLaunch } from '@/__tests__/support/chromium'
 import { CalendarStats } from '@/components/calendar/calendar-stats'
 import { StatTile } from '@/components/ui/stat-tile'
-import { Skeleton } from '@/components/ui/skeleton'
 import { resolveWebThemeVariables } from '@/lib/theme-dom'
 
 describe('StatTile', () => {
@@ -39,21 +38,20 @@ describe('StatTile', () => {
     })
     afterAll(async () => { await closeChrome(browserLaunch) }, 30_000)
 
-    it('settles both loading bars and suppresses their pulse under reduced motion', async () => {
+    it('pulses both loading bars, and stops their pulse under reduced motion', async () => {
       const { container, unmount } = render(<StatTile state="loading" loadingLabel="Loading" label="Logs" />)
       const page = await browser.newPage()
       try {
         await page.setContent(`<style>${stylesheet}</style>${container.innerHTML}`)
-        await page.evaluate((iterations) => document.documentElement.style.setProperty('--skeleton-pulse-iterations', String(iterations)), skeletonPulseIterations)
-        const bars = page.locator('[data-state="loading"] .skeleton-pulse')
-        expect(await bars.evaluateAll((elements) => elements.map((element) => element.className))).toEqual(Array.from({ length: 2 }, () => expect.stringContaining('bg-[var(--bg-well)]')))
+        await page.evaluate(([iterations, beat]) => { document.documentElement.style.setProperty('--skeleton-pulse-iterations', String(iterations)); document.documentElement.style.setProperty('--skeleton-beat', `${beat}ms`) }, [skeletonPulseIterations, skeletonBeat] as const)
+        const bars = page.locator('[data-state="loading"] [data-variant="fill"] > i')
+        expect(await bars.count()).toBe(2)
+        await page.emulateMedia({ reducedMotion: 'no-preference' })
         const normal = await bars.evaluateAll((elements) => elements.map((element) => getComputedStyle(element).animationIterationCount))
         expect(normal).toEqual([String(skeletonPulseIterations), String(skeletonPulseIterations)])
         await page.emulateMedia({ reducedMotion: 'reduce' })
-        const reduced = await bars.evaluateAll((elements) => elements.map((element) => ({
-          duration: getComputedStyle(element).animationDuration, iterations: getComputedStyle(element).animationIterationCount,
-        })))
-        expect(reduced).toEqual([{ duration: '1e-05s', iterations: '1' }, { duration: '1e-05s', iterations: '1' }])
+        const reduced = await bars.evaluateAll((elements) => elements.map((element) => getComputedStyle(element).animationName))
+        expect(reduced).toEqual(['none', 'none'])
       } finally { await page.close(); unmount() }
     })
 
@@ -65,10 +63,9 @@ describe('StatTile', () => {
           <div style={{ padding: 16 }}>
             {labels.map((label) => <div key={label}>
               <StatTile value={21} label={label} />
-              <StatTile state="loading" loadingLabel={catalog.calendar.loading} label={label} />
+              <StatTile state="loading" loadingLabel="Loading" label={label} />
               <StatTile state="empty" emptyLabel={catalog.progressScreen.window.bestWeekdayEmpty} label={label} />
             </div>)}
-            <Skeleton variant="stat-tile" label={catalog.calendar.loading} />
           </div>,
         )
         const page = await browser.newPage({ viewport: { width, height: 1400 } })
@@ -83,25 +80,25 @@ describe('StatTile', () => {
               if (Number.isFinite(line)) element.style.lineHeight = `${line * scale}px`
             }
           }, fontScale)
-          const geometry = await page.locator('[data-state], [data-variant="stat-tile"] > div').evaluateAll((tiles) => tiles.map((tile) => {
+          const geometry = await page.locator('[data-state]').evaluateAll((tiles) => tiles.map((tile) => {
             const bounds = tile.getBoundingClientRect()
             const style = getComputedStyle(tile)
             const value = tile.children[0]!.getBoundingClientRect()
             const label = tile.children[1]!.getBoundingClientRect()
             const padding = parseFloat(style.paddingTop) + parseFloat(style.paddingBottom)
-            return { height: bounds.height, expectedHeight: padding + value.height + label.height + 8,
+            return { height: bounds.height, expectedHeight: padding + value.height + label.height,
               valueStart: value.left - bounds.left - parseFloat(style.paddingLeft),
               labelStart: label.left - bounds.left - parseFloat(style.paddingLeft),
               gap: label.top - value.bottom, padding }
           }))
-          expect(geometry).toHaveLength(16)
+          expect(geometry).toHaveLength(15)
           for (const tile of geometry) {
             expect(Math.abs(tile.valueStart)).toBeLessThanOrEqual(0.5)
             expect(Math.abs(tile.labelStart)).toBeLessThanOrEqual(0.5)
-            expect(tile.padding).toBe(32)
-            expect(tile.gap).toBe(8)
+            expect(tile.padding).toBe(0)
+            expect(tile.gap).toBe(0)
             expect(tile.height).toBeCloseTo(tile.expectedHeight, 1)
-            expect(tile.height).toBeCloseTo(32 + (22 * 1.4 + 20) * fontScale + 8, 1)
+            expect(tile.height).toBeCloseTo((24 * 1.1 + 19) * fontScale, 1)
           }
         } finally { await page.close(); unmount() }
       }
@@ -145,9 +142,9 @@ describe('StatTile', () => {
             expect(tile.placeholderRight).toBeLessThanOrEqual(tile.contentRight + 0.5)
             expect(tile.placeholderWidth).toBeGreaterThan(0)
             expect(tile.placeholderWidth).toBeLessThanOrEqual(64)
-            expect(tile.height).toBeCloseTo(32 + 22 * 1.4 + 20 + 8, 1)
-            expect(tile.valueHeight).toBeCloseTo(22 * 1.4, 1)
-            expect(tile.gap).toBe(8)
+            expect(tile.height).toBeCloseTo(24 * 1.1 + 19, 1)
+            expect(tile.valueHeight).toBeCloseTo(24 * 1.1, 1)
+            expect(tile.gap).toBe(0)
             expect(tile.busy).toBe('true')
             expect(tile.hidden).toBe('true')
           }
@@ -164,7 +161,7 @@ describe('StatTile', () => {
               { key: 'totalLogs', value: 999, label: catalog.calendar.totalLogs },
               { key: 'missed', value: 31, label: catalog.calendar.missedCount },
             ]} />
-            <CalendarStats state="loading" loadingLabel={catalog.calendar.loading} stats={[
+            <CalendarStats state="loading" stats={[
               { key: 'bestStreak', value: 123, label: catalog.calendar.bestStreak },
               { key: 'totalLogs', value: 999, label: catalog.calendar.totalLogs },
               { key: 'missed', value: 31, label: catalog.calendar.missedCount },
@@ -175,7 +172,7 @@ describe('StatTile', () => {
               { key: 'missed', value: 0, label: catalog.calendar.missedCount },
             ]} />
             <div data-testid="loading-stat-tiles" className="flex flex-wrap gap-3" style={{ padding: 16 }}>
-              {(['completionRate', 'activeDays', 'bestWeekday'] as const).map((key) => <StatTile key={key} state="loading" loadingLabel={catalog.calendar.loading} label={catalog.progressScreen.window[key]} />)}
+              {(['completionRate', 'activeDays', 'bestWeekday'] as const).map((key) => <StatTile key={key} state="loading" loadingLabel="Loading" label={catalog.progressScreen.window[key]} />)}
             </div>
             <div className="flex flex-wrap gap-3" style={{ padding: 16 }}>
               <StatTile value="100%" label={catalog.progressScreen.window.completionRate} />
@@ -217,9 +214,9 @@ describe('StatTile', () => {
             expect(tile.placeholderRight).toBeLessThanOrEqual(tile.contentRight + 0.5)
             expect(tile.labelLeft).toBeGreaterThanOrEqual(tile.contentLeft - 0.5)
             expect(tile.labelRight).toBeLessThanOrEqual(tile.contentRight + 0.5)
-            expect(tile.valueFontSize).toBe(22 * fontScale)
-            expect(tile.labelFontSize).toBe(14 * fontScale)
-            expect(tile.height).toBeCloseTo(32 + (22 * 1.4 + 20) * fontScale + 8, 1)
+            expect(tile.valueFontSize).toBe(24 * fontScale)
+            expect(tile.labelFontSize).toBe(13 * fontScale)
+            expect(tile.height).toBeCloseTo((24 * 1.1 + 19) * fontScale, 1)
           }
           const calendarHeights = await page.locator('[data-testid="calendar-stats"]').evaluateAll((rows) => rows.slice(0, 2).map((row) => Array.from(row.children, (figure) => figure.getBoundingClientRect().height)))
           expect(calendarHeights[0]).toEqual(calendarHeights[1])
@@ -233,7 +230,7 @@ describe('StatTile', () => {
               clipped: getComputedStyle(element).overflow === 'hidden',
               inside: bounds.left >= tile.left - 0.5 && bounds.right <= tile.right + 0.5 }
           }))
-          expect(geometry.length).toBeGreaterThan(20)
+          expect(geometry).toHaveLength(20)
           for (const measured of geometry) {
             expect(measured.lines, measured.text!).toBe(1)
             expect(measured.clipped, measured.text!).toBe(false)

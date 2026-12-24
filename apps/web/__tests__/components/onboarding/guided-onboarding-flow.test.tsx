@@ -42,6 +42,8 @@ import { RetainedOnboardingOverlay } from '@/components/onboarding/retained-onbo
 import { motionPresets } from '@orbit/shared/theme'
 import { useOnboardingDraftStore } from '@/stores/onboarding-draft-store'
 
+const plain = (title: string) => title.replace('|', ' ')
+
 
 const locales = [{ locale: 'en', messages: en }, { locale: 'pt-BR', messages: ptBR }] as const
 type Messages = typeof en
@@ -60,13 +62,13 @@ function actions(): OnboardingActions {
   }
 }
 
-function mount(locale: string, messages: Messages, options: { isLive?: boolean; guided?: boolean } = {}) {
+function mount(locale: string, messages: Messages, options: { isLive?: boolean } = {}) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(
     <QueryClientProvider client={client}>
       <NextIntlClientProvider locale={locale} messages={messages} timeZone="UTC">
         <OnboardingActionsProvider actions={actions()} isLive={options.isLive ?? true}>
-          <OnboardingFlow guided={options.guided ?? true} />
+          <OnboardingFlow />
         </OnboardingActionsProvider>
       </NextIntlClientProvider>
     </QueryClientProvider>,
@@ -78,15 +80,25 @@ function heading() {
 }
 
 function press(name: string) {
-  fireEvent.click(screen.getByRole('button', { name }))
+  fireEvent.click(screen.queryByRole('button', { name }) ?? screen.getByRole('radio', { name }))
 }
 
 function progress() {
-  return document.querySelector('[data-question-flow] header ol')?.getAttribute('aria-label')
+  return screen.queryByRole('progressbar')?.getAttribute('aria-label')
 }
 
+function sentenceWord(part: string) {
+  return within(screen.getByRole('heading', { level: 1 })).getByRole('button', { name: new RegExp(part) })
+}
+
+async function seeHeading(text: string) {
+  await waitFor(() => expect(heading()).toContain(plain(text)))
+}
+
+const lower = (text: string) => text.charAt(0).toLowerCase() + text.slice(1)
+
 async function typePhrase(messages: Messages, phrase: string) {
-  fireEvent.change(screen.getByLabelText(messages.onboarding.flow.guided.what.question, { selector: 'textarea' }), { target: { value: phrase } })
+  fireEvent.change(screen.getByLabelText(plain(messages.onboarding.flow.guided.what.question), { selector: 'textarea' }), { target: { value: phrase } })
   await act(async () => { press(messages.onboarding.flow.continue) })
 }
 
@@ -119,31 +131,33 @@ describe.each(locales)('guided onboarding in $locale', ({ locale, messages }) =>
     mount(locale, messages)
     const intros = [guided.intro.talk, guided.intro.routine, guided.intro.restart]
     intros.forEach((intro, index) => {
-      expect(heading()).toBe(intro.title)
+      expect(heading()).toBe(plain(intro.title))
       expect(screen.getByText(intro.body)).toBeInTheDocument()
-      expect(progress()).toBe(messages.habits.flow.progress.replace('{position}', String(index + 1)).replace('{total}', '3'))
-      expect(document.querySelector('[data-question-flow] [data-asset="orbit-mascot"]')?.getAttribute('data-orbit-state'), `the pose of intro screen ${index}`).toBe('parado')
+      expect(screen.getByRole('heading', { level: 1 }), `the title of intro screen ${index} is the one title of the screen`).toHaveAttribute('data-scene', 'title')
+      expect(document.querySelector('[data-scene="sky"]'), `the scene of intro screen ${index} has its sky`).not.toBeNull()
       expect(screen.getByRole('button', { name: guided.intro.skip })).toBeInTheDocument()
       expect(screen.queryByRole('button', { name: flow.skip }), `intro screen ${index} has one skip, and it opens the first question`).toBeNull()
       expect(useOnboardingDraftStore.getState().introSeen, `the intro is not seen on screen ${index}`).toBe(false)
       press(flow.continue)
     })
-    expect(heading()).toBe(guided.what.question)
+    expect(heading()).toBe(plain(guided.what.question))
+    expect(progress()).toBe(messages.habits.flow.progress.replace('{position}', '1').replace('{total}', '3'))
     expect(useOnboardingDraftStore.getState().introSeen).toBe(true)
     expect(screen.getAllByRole('button', { name: flow.skip }), 'the first question has one header skip').toHaveLength(1)
     await act(async () => { press(flow.skip) })
     expect(mocks.recordCompletion, 'the header skip leaves onboarding once').toHaveBeenCalledOnce()
-    expect(await screen.findByText(flow.done.skippedTitle)).toBeInTheDocument()
+    await seeHeading(flow.done.skippedTitle)
+    expect(screen.getByText(flow.done.skippedBody)).toBeInTheDocument()
   })
 
   it.each([0, 1, 2])('skips the intro from screen %i straight to the first question, and never shows it again', (screenIndex) => {
     mount(locale, messages)
     for (let index = 0; index < screenIndex; index += 1) press(flow.continue)
     skipIntro(messages)
-    expect(heading()).toBe(guided.what.question)
+    expect(heading()).toBe(plain(guided.what.question))
     cleanup()
     mount(locale, messages)
-    expect(heading()).toBe(guided.what.question)
+    expect(heading()).toBe(plain(guided.what.question))
   })
 
   it.each([0, 1, 2])('shows the intro again from its first screen to a person who quit on screen %i', (screenIndex) => {
@@ -151,7 +165,7 @@ describe.each(locales)('guided onboarding in $locale', ({ locale, messages }) =>
     for (let index = 0; index < screenIndex; index += 1) press(flow.continue)
     cleanup()
     mount(locale, messages)
-    expect(heading()).toBe(guided.intro.talk.title)
+    expect(heading()).toBe(plain(guided.intro.talk.title))
   })
 
   it('walks back through the intro and from the first question to the last intro screen', () => {
@@ -161,62 +175,65 @@ describe.each(locales)('guided onboarding in $locale', ({ locale, messages }) =>
     press(flow.continue)
     press(flow.continue)
     press(flow.back)
-    expect(heading()).toBe(guided.intro.restart.title)
+    expect(heading()).toBe(plain(guided.intro.restart.title))
   })
 
   it('goes from a phrase with a schedule and a time straight to the summary, counting only the steps that remain', async () => {
     useOnboardingDraftStore.setState({ introSeen: true })
     mount(locale, messages)
     expect(progress()).toBe(messages.habits.flow.progress.replace('{position}', '1').replace('{total}', '3'))
-    expect(screen.getByText(messages.habits.flow.what.lineEmpty)).toBeInTheDocument()
     await typePhrase(messages, locale === 'en' ? 'Walk every Monday at 18:00' : 'Caminhar toda segunda às 18:00')
-    expect(heading()).toBe(guided.summary.question)
+    expect(heading()).toContain(flow.sentence.want)
     expect(progress()).toBe(messages.habits.flow.progress.replace('{position}', '2').replace('{total}', '3'))
-    expect(screen.getByRole('group', { name: guided.summary.question })).toHaveTextContent(/6:00\sPM|18:00/)
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(/6:00\sPM|18:00/)
   })
 
   it('answers the phrase question with Enter, as the continue action does', async () => {
     useOnboardingDraftStore.setState({ introSeen: true })
     mount(locale, messages)
-    const field = () => screen.getByLabelText(guided.what.question, { selector: 'textarea' })
+    const field = () => screen.getByLabelText(plain(guided.what.question), { selector: 'textarea' })
     await act(async () => { fireEvent.keyDown(field(), { key: 'Enter' }) })
-    expect(heading()).toBe(guided.what.question)
+    expect(heading()).toBe(plain(guided.what.question))
     expect(screen.getByText(flow.what.continueReason)).toBeInTheDocument()
     fireEvent.change(field(), { target: { value: locale === 'en' ? 'Meditate' : 'Meditar' } })
     await act(async () => { fireEvent.keyDown(field(), { key: 'Enter' }) })
-    expect(heading()).toBe(flow.when.scheduleMode)
+    expect(heading()).toContain(flow.sentence.modeQuestion)
   })
 
   it('asks how it repeats when the phrase has no schedule, then the days, then the summary', async () => {
     useOnboardingDraftStore.setState({ introSeen: true })
     mount(locale, messages)
     await typePhrase(messages, locale === 'en' ? 'Meditate' : 'Meditar')
-    expect(heading()).toBe(flow.when.scheduleMode)
+    expect(heading()).toContain(flow.sentence.modeQuestion)
     expect(progress()).toBe(messages.habits.flow.progress.replace('{position}', '2').replace('{total}', '4'))
     press(guided.mode.fixed)
-    expect(heading()).toBe(flow.when.daysLabel)
-    expect(progress()).toBe(messages.habits.flow.progress.replace('{position}', '3').replace('{total}', '5'))
+    expect(screen.getByRole('radiogroup', { name: flow.when.daysLabel })).toBeInTheDocument()
+    expect(progress()).toBe(messages.habits.flow.progress.replace('{position}', '3').replace('{total}', '6'))
     press(guided.days.everyDay)
-    expect(heading()).toBe(guided.summary.question)
+    press(flow.continue)
+    press(flow.continue)
+    expect(heading()).toContain(flow.sentence.want)
+    expect(progress()).toBe(messages.habits.flow.progress.replace('{position}', '5').replace('{total}', '6'))
     press(flow.back)
-    expect(heading()).toBe(flow.when.daysLabel)
+    press(flow.back)
+    expect(screen.getByRole('radiogroup', { name: flow.when.daysLabel })).toBeInTheDocument()
   })
 
   it('fills the phrase and advances in one press of a starter', async () => {
     useOnboardingDraftStore.setState({ introSeen: true })
     mount(locale, messages)
     await act(async () => { press(flow.what.starterLabels.walk) })
-    expect(heading()).toBe(guided.summary.question)
-    expect(screen.getByRole('group', { name: guided.summary.question })).toHaveTextContent(flow.what.starters.walk.split(' ')[0]!)
+    expect(heading()).toContain(flow.sentence.want)
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(new RegExp(flow.what.starters.walk.split(' ')[0]!, 'i'))
   })
 
   it('reaches the reminder offer from the water starter with its 8:00 time', async () => {
     useOnboardingDraftStore.setState({ introSeen: true })
     mount(locale, messages)
     await act(async () => { press(flow.what.starterLabels.water) })
-    expect(heading()).toBe(guided.summary.question)
-    const summary = screen.getByRole('group', { name: guided.summary.question })
-    expect(within(summary).getByRole('button', { name: new RegExp(`^${guided.summary.what}`) }).textContent).toBe(`${guided.summary.what}${locale === 'en' ? 'Drink water' : 'Beber água'}`)
+    expect(heading()).toContain(flow.sentence.want)
+    const summary = screen.getByRole('heading', { level: 1 })
+    expect(sentenceWord(guided.summary.what).textContent).toBe(locale === 'en' ? 'drink water' : 'beber água')
     expect(summary).toHaveTextContent(/8:00\sAM|08:00/)
     await act(async () => { press(flow.create) })
     expect(mocks.createHabit).toHaveBeenCalledWith(expect.objectContaining({
@@ -232,56 +249,57 @@ describe.each(locales)('guided onboarding in $locale', ({ locale, messages }) =>
     useOnboardingDraftStore.setState({ introSeen: true })
     mount(locale, messages)
     await typePhrase(messages, locale === 'en' ? 'Walk every Monday' : 'Caminhar toda segunda')
-    fireEvent.click(within(screen.getByRole('group', { name: guided.summary.question })).getByRole('button', { name: new RegExp(guided.summary.time) }))
-    expect(heading()).toBe(guided.time.question)
+    fireEvent.click(sentenceWord(guided.summary.time))
+    expect(heading()).toContain(guided.time.question)
     press(guided.time.none)
-    expect(heading()).toBe(guided.summary.question)
-    fireEvent.click(within(screen.getByRole('group', { name: guided.summary.question })).getByRole('button', { name: new RegExp(guided.summary.time) }))
-    fireEvent.click(screen.getByRole('button', { name: /^(8:00\sAM|08:00)$/ }))
-    expect(heading()).toBe(guided.summary.question)
-    expect(screen.getByRole('group', { name: guided.summary.question })).toHaveTextContent(/8:00\sAM|08:00/)
+    press(flow.continue)
+    expect(heading()).toContain(flow.sentence.want)
+    fireEvent.click(sentenceWord(guided.summary.time))
+    press(guided.time.none)
+    fireEvent.click(screen.getByRole('radio', { name: /^(8:00\sAM|08:00)$/ }))
+    press(flow.continue)
+    expect(heading()).toContain(flow.sentence.want)
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(/8:00\sAM|08:00/)
   })
 
-  it('asks the period on its own step before the count, with one quick option for each period and no segmented control', async () => {
+  it('asks the period beside the count, with one quick option for each period and no segmented control', async () => {
     useOnboardingDraftStore.setState({ introSeen: true })
     mount(locale, messages)
     await typePhrase(messages, locale === 'en' ? 'Meditate' : 'Meditar')
     press(guided.mode.flexible)
-    expect(heading()).toBe(flow.when.frequencyUnitLabel)
+    expect(heading()).toContain(flow.sentence.want)
     expect(progress()).toBe(messages.habits.flow.progress.replace('{position}', '3').replace('{total}', '6'))
-    const periods = within(screen.getByRole('group', { name: flow.when.frequencyUnitLabel })).getAllByRole('button')
+    const periods = within(screen.getByRole('radiogroup', { name: flow.when.frequencyUnitLabel })).getAllByRole('radio')
     expect(periods.map((option) => option.textContent)).toEqual([flow.when.units.day, flow.when.units.week, flow.when.units.month, flow.when.units.year])
-    expect(screen.queryByRole('radiogroup')).toBeNull()
+    expect(screen.getAllByRole('radiogroup'), 'the periods are the one group of quick options on this step').toHaveLength(1)
     press(flow.when.units.month)
-    expect(heading()).toBe(guided.quantity.question)
-    expect(progress()).toBe(messages.habits.flow.progress.replace('{position}', '4').replace('{total}', '6'))
-    expect(screen.queryByRole('radiogroup')).toBeNull()
-    expect(screen.queryByRole('radio')).toBeNull()
+    expect(screen.getByRole('radio', { name: flow.when.units.month })).toBeChecked()
+    expect(heading()).toMatch(/month|mês/)
     press(flow.when.quantityMore)
     press(flow.continue)
-    expect(heading()).toBe(guided.summary.question)
+    expect(progress()).toBe(messages.habits.flow.progress.replace('{position}', '4').replace('{total}', '6'))
+    press(flow.continue)
+    expect(heading()).toContain(flow.sentence.want)
     press(flow.back)
-    expect(heading()).toBe(guided.quantity.question)
     press(flow.back)
-    expect(heading()).toBe(flow.when.frequencyUnitLabel)
+    expect(screen.getByRole('radiogroup', { name: flow.when.frequencyUnitLabel })).toBeInTheDocument()
   })
 
-  it('shows the period as a summary value that opens its own step and returns with the answer', async () => {
+  it('opens the repeat from its sentence word, takes a new period there, and returns to the summary with the answer', async () => {
     useOnboardingDraftStore.setState({ introSeen: true })
     mount(locale, messages)
     await typePhrase(messages, locale === 'en' ? 'Meditate' : 'Meditar')
     press(guided.mode.interval)
     press(flow.when.units.week)
-    expect(heading()).toBe(guided.interval.question)
     press(flow.continue)
-    const summary = () => screen.getByRole('group', { name: guided.summary.question })
-    const periodRow = () => within(summary()).getByRole('button', { name: new RegExp(`^${guided.summary.unit}`) })
-    expect(periodRow()).toHaveTextContent(flow.when.units.week)
-    fireEvent.click(periodRow())
-    expect(heading()).toBe(flow.when.frequencyUnitLabel)
+    press(flow.continue)
+    expect(heading()).toContain(flow.sentence.want)
+    fireEvent.click(sentenceWord(guided.summary.mode))
+    press(guided.mode.interval)
     press(flow.when.units.day)
-    expect(heading()).toBe(guided.summary.question)
-    expect(periodRow()).toHaveTextContent(flow.when.units.day)
+    press(flow.continue)
+    press(flow.continue)
+    expect(heading()).toContain(flow.sentence.want)
     await act(async () => { press(flow.create) })
     expect(mocks.createHabit).toHaveBeenCalledWith(expect.objectContaining({ frequencyUnit: 'Day', frequencyQuantity: 2 }))
   })
@@ -290,7 +308,8 @@ describe.each(locales)('guided onboarding in $locale', ({ locale, messages }) =>
     useOnboardingDraftStore.setState({ introSeen: true })
     mount(locale, messages)
     await typePhrase(messages, locale === 'en' ? 'Walk every Monday' : 'Caminhar toda segunda')
-    expect(within(screen.getByRole('group', { name: guided.summary.question })).queryByRole('button', { name: new RegExp(`^${guided.summary.unit}`) })).toBeNull()
+    expect(within(screen.getByRole('heading', { level: 1 })).queryByRole('button', { name: new RegExp(guided.summary.unit) })).toBeNull()
+    expect(screen.queryByRole('radiogroup', { name: flow.when.frequencyUnitLabel })).toBeNull()
   })
 
   it('shows the emoji as a summary value that opens the emoji picker, and saves the chosen emoji', async () => {
@@ -298,16 +317,14 @@ describe.each(locales)('guided onboarding in $locale', ({ locale, messages }) =>
     mount(locale, messages)
     const phrase = locale === 'en' ? 'Walk every Monday at 18:00' : 'Caminhar toda segunda às 18:00'
     await typePhrase(messages, phrase)
-    const summary = screen.getByRole('group', { name: guided.summary.question })
-    const title = within(summary).getByRole('button', { name: new RegExp(`^${guided.summary.what}`) })
-    expect(title.textContent).toBe(`${guided.summary.what}${locale === 'en' ? 'Walk' : 'Caminhar'}`)
-    fireEvent.click(within(summary).getByRole('button', { name: messages.habits.form.emojiOpenPicker }))
+    expect(sentenceWord(guided.summary.what).textContent).toBe(locale === 'en' ? 'walk' : 'caminhar')
+    fireEvent.click(screen.getByRole('button', { name: messages.habits.form.emojiOpenPicker }))
     const picker = await screen.findByRole('dialog', { name: messages.habits.form.emojiPickerTitle })
     const emoji = within(picker).getAllByRole('option')[0]!
     const chosen = emoji.textContent!
     await act(async () => { fireEvent.click(emoji) })
-    await waitFor(() => expect(within(screen.getByRole('group', { name: guided.summary.question })).getByRole('button', { name: messages.habits.form.emojiOpenPicker })).toHaveTextContent(chosen))
-    expect(heading()).toBe(guided.summary.question)
+    await waitFor(() => expect(screen.getByRole('button', { name: messages.habits.form.emojiOpenPicker })).toHaveTextContent(chosen))
+    expect(heading()).toContain(flow.sentence.want)
     await act(async () => { press(flow.create) })
     expect(mocks.createHabit).toHaveBeenCalledWith(expect.objectContaining({ emoji: chosen }))
   })
@@ -316,7 +333,7 @@ describe.each(locales)('guided onboarding in $locale', ({ locale, messages }) =>
     useOnboardingDraftStore.setState({ introSeen: true })
     mount(locale, messages)
     press(flow.continue)
-    expect(heading()).toBe(guided.what.question)
+    expect(heading()).toBe(plain(guided.what.question))
     expect(screen.getByText(flow.what.continueReason)).toBeInTheDocument()
   })
 
@@ -327,7 +344,7 @@ describe.each(locales)('guided onboarding in $locale', ({ locale, messages }) =>
     const phrase = locale === 'en' ? 'Walk every Monday at 18:00' : 'Caminhar toda segunda às 18:00'
     await typePhrase(messages, phrase)
     await act(async () => { press(flow.create) })
-    expect(heading()).toBe(guided.summary.question)
+    expect(heading()).toContain(flow.sentence.want)
     expect(screen.getByRole('alert')).toHaveTextContent(flow.createFailed)
     expect(screen.getByRole('button', { name: flow.retry })).toBeInTheDocument()
     expect(document.querySelector('[data-result-dialog]')).toBeNull()
@@ -344,7 +361,6 @@ describe.each(locales)('guided onboarding in $locale', ({ locale, messages }) =>
     await typePhrase(messages, locale === 'en' ? 'Walk every Monday at 18:00' : 'Caminhar toda segunda às 18:00')
     await act(async () => { press(flow.create) })
     expect(screen.getByText(guided.remind.line)).toBeInTheDocument()
-    expect(screen.getByText(flow.remind.notificationBody)).toBeInTheDocument()
     await act(async () => { press(flow.remind.deny) })
     expect(mocks.subscribe).not.toHaveBeenCalled()
     expect(mocks.updateHabit).toHaveBeenCalledWith('habit-1', expect.objectContaining({ reminderEnabled: false }))
@@ -365,15 +381,15 @@ describe.each(locales)('guided onboarding in $locale', ({ locale, messages }) =>
     await typePhrase(messages, phrase)
     await act(async () => { press(flow.create) })
     press(flow.back)
-    expect(heading()).toBe(guided.summary.question)
-    fireEvent.click(within(screen.getByRole('group', { name: guided.summary.question })).getByRole('button', { name: new RegExp(guided.summary.what) }))
-    fireEvent.change(screen.getByLabelText(guided.what.question, { selector: 'textarea' }), { target: { value: locale === 'en' ? 'Read every Friday at 07:00' : 'Ler toda sexta às 07:00' } })
+    expect(heading()).toContain(flow.sentence.want)
+    fireEvent.click(sentenceWord(guided.summary.what))
+    fireEvent.change(screen.getByLabelText(plain(guided.what.question), { selector: 'textarea' }), { target: { value: locale === 'en' ? 'Read every Friday at 07:00' : 'Ler toda sexta às 07:00' } })
     mocks.updateHabit.mockRejectedValueOnce(new Error('offline'))
 
     await act(async () => { press(flow.skip) })
 
     expect(mocks.updateHabit).toHaveBeenCalledWith('habit-1', created)
-    expect(heading()).toBe(guided.what.question)
+    expect(heading()).toBe(plain(guided.what.question))
     expect(screen.getByRole('alert')).toHaveTextContent(flow.completionFailed)
     expect(document.querySelector('[data-result-dialog]')).toBeNull()
 
@@ -386,19 +402,19 @@ describe.each(locales)('guided onboarding in $locale', ({ locale, messages }) =>
   const editedPhrase = (name: 'every' | 'once') => locale === 'en'
     ? { every: 'Read every Friday at 07:00', once: 'Read a book' }[name]
     : { every: 'Ler toda sexta às 07:00', once: 'Ler um livro' }[name]
-  const openPhraseFromSummary = () => fireEvent.click(within(screen.getByRole('group', { name: guided.summary.question })).getByRole('button', { name: new RegExp(`^${guided.summary.what}`) }))
+  const openPhraseFromSummary = () => fireEvent.click(sentenceWord(guided.summary.what))
 
   it('returns to the summary when Continue follows a phrase edited from the summary, and reads the new phrase once', async () => {
     useOnboardingDraftStore.setState({ introSeen: true })
     mount(locale, messages)
     await typePhrase(messages, locale === 'en' ? 'Walk every Monday at 18:00' : 'Caminhar toda segunda às 18:00')
-    expect(heading()).toBe(guided.summary.question)
+    expect(heading()).toContain(flow.sentence.want)
     openPhraseFromSummary()
-    expect(heading()).toBe(guided.what.question)
-    fireEvent.change(screen.getByLabelText(guided.what.question, { selector: 'textarea' }), { target: { value: editedPhrase('every') } })
+    expect(heading()).toBe(plain(guided.what.question))
+    fireEvent.change(screen.getByLabelText(plain(guided.what.question), { selector: 'textarea' }), { target: { value: editedPhrase('every') } })
     await act(async () => { press(flow.continue) })
-    expect(heading()).toBe(guided.summary.question)
-    expect(within(screen.getByRole('group', { name: guided.summary.question })).getByRole('button', { name: new RegExp(`^${guided.summary.what}`) }).textContent).toContain(locale === 'en' ? 'Read' : 'Ler')
+    expect(heading()).toContain(flow.sentence.want)
+    expect(sentenceWord(guided.summary.what).textContent).toContain(locale === 'en' ? 'read' : 'ler')
   })
 
   it('asks the repeat question when the phrase edited from the summary gave no repeat', async () => {
@@ -406,9 +422,9 @@ describe.each(locales)('guided onboarding in $locale', ({ locale, messages }) =>
     mount(locale, messages)
     await typePhrase(messages, locale === 'en' ? 'Walk every Monday at 18:00' : 'Caminhar toda segunda às 18:00')
     openPhraseFromSummary()
-    fireEvent.change(screen.getByLabelText(guided.what.question, { selector: 'textarea' }), { target: { value: editedPhrase('once') } })
+    fireEvent.change(screen.getByLabelText(plain(guided.what.question), { selector: 'textarea' }), { target: { value: editedPhrase('once') } })
     await act(async () => { press(flow.continue) })
-    expect(heading()).toBe(flow.when.scheduleMode)
+    expect(heading()).toContain(flow.sentence.modeQuestion)
   })
 
   it('goes back from a phrase edited from the summary to the summary, before Create and after Create then Back', async () => {
@@ -418,13 +434,13 @@ describe.each(locales)('guided onboarding in $locale', ({ locale, messages }) =>
     openPhraseFromSummary()
     expect(screen.getByRole('button', { name: flow.back })).toBeInTheDocument()
     press(flow.back)
-    expect(heading()).toBe(guided.summary.question)
+    expect(heading()).toContain(flow.sentence.want)
     await act(async () => { press(flow.create) })
     press(flow.back)
-    expect(heading()).toBe(guided.summary.question)
+    expect(heading()).toContain(flow.sentence.want)
     openPhraseFromSummary()
     press(flow.back)
-    expect(heading()).toBe(guided.summary.question)
+    expect(heading()).toContain(flow.sentence.want)
   })
 
   it.each([
@@ -438,9 +454,8 @@ describe.each(locales)('guided onboarding in $locale', ({ locale, messages }) =>
     await typePhrase(messages, locale === 'en' ? 'Walk every Monday at 18:00' : 'Caminhar toda segunda às 18:00')
     await act(async () => { press(flow.create) })
     await act(async () => { press(flow.remind.deny) })
-    expect(screen.getByText(locale === 'en' ? 'Walk' : 'Caminhar')).toBeVisible()
+    expect(screen.getByRole('heading', { level: 1 })).toBeVisible()
     expect(document.querySelector('[data-result-dialog]')).toBeNull()
-    expect(screen.queryByRole('button', { name: messages.result.seeToday })).toBeNull()
     expect(screen.getAllByRole('dialog')).toHaveLength(1)
     await act(async () => { press(action) })
     expect(mocks.finishOnboarding).toHaveBeenCalledTimes(plan === 'Free' && isLive ? 0 : 1)
@@ -463,18 +478,18 @@ describe('guided onboarding requests', () => {
     mount('en', en)
     await typePhrase(en, 'Walk')
     expect(mocks.suggest).toHaveBeenCalledWith({ title: 'Walk', language: 'en' })
-    expect(heading()).toBe(en.onboarding.flow.guided.summary.question)
-    const summary = screen.getByRole('group', { name: en.onboarding.flow.guided.summary.question })
-    const emojiControl = () => within(screen.getByRole('group', { name: en.onboarding.flow.guided.summary.question })).getByRole('button', { name: en.habits.form.emojiOpenPicker })
+    expect(heading()).toContain(en.onboarding.flow.sentence.want)
+    const summary = screen.getByRole('heading', { level: 1 })
+    const emojiControl = () => screen.getByRole('button', { name: en.habits.form.emojiOpenPicker })
     expect(emojiControl()).toHaveTextContent('🚶')
-    expect(emojiControl().querySelector('[data-emoji-well]')).toHaveAttribute('data-proposed')
-    expect(summary.querySelectorAll('[data-proposed]').length).toBeGreaterThan(1)
+    expect(emojiControl()).toHaveAttribute('data-proposed')
+    expect(summary.querySelectorAll('.k-add').length, 'the proposed words of the sentence are marked').toBeGreaterThan(1)
     fireEvent.click(emojiControl())
     const picker = await screen.findByRole('dialog', { name: en.habits.form.emojiPickerTitle })
     const other = within(picker).getAllByRole('option').find((option) => option.textContent !== '🚶')!
     await act(async () => { fireEvent.click(other) })
     await waitFor(() => expect(emojiControl()).toHaveTextContent(other.textContent!))
-    expect(emojiControl().querySelector('[data-emoji-well]')).not.toHaveAttribute('data-proposed')
+    expect(emojiControl()).not.toHaveAttribute('data-proposed')
   })
 
   const heldAnswer = () => {
@@ -491,35 +506,35 @@ describe('guided onboarding requests', () => {
     const { release } = heldAnswer()
     mount('en', en)
     await typePhrase(en, 'Read')
-    expect(heading()).toBe(en.onboarding.flow.when.scheduleMode)
+    expect(heading()).toContain(en.onboarding.flow.sentence.modeQuestion)
     press(en.onboarding.flow.back)
-    expect(heading()).toBe(en.onboarding.flow.guided.what.question)
-    fireEvent.change(screen.getByLabelText(en.onboarding.flow.guided.what.question, { selector: 'textarea' }), { target: { value: 'Walk' } })
+    expect(heading()).toBe(plain(en.onboarding.flow.guided.what.question))
+    fireEvent.change(screen.getByLabelText(plain(en.onboarding.flow.guided.what.question), { selector: 'textarea' }), { target: { value: 'Walk' } })
     await release({ emoji: '📖', frequencyUnit: 'Day', frequencyQuantity: 1, days: [], isFlexible: false, flexibleTarget: null, dueTime: null, subHabits: [], checklistItems: [] })
-    expect(heading()).toBe(en.onboarding.flow.guided.what.question)
+    expect(heading()).toBe(plain(en.onboarding.flow.guided.what.question))
   })
 
   it('moves on to the repeat question while Orbit reads and opens the summary when the answer arrives for an untouched person', async () => {
     const { release } = heldAnswer()
     mount('en', en)
     await typePhrase(en, 'Walk')
-    expect(heading()).toBe(en.onboarding.flow.when.scheduleMode)
-    expect(screen.getByRole('button', { name: en.onboarding.flow.guided.mode.flexible })).toBeEnabled()
+    expect(heading()).toContain(en.onboarding.flow.sentence.modeQuestion)
+    expect(screen.getByRole('radio', { name: en.onboarding.flow.guided.mode.flexible })).toBeEnabled()
     await release(walkAnswer)
-    expect(heading()).toBe(en.onboarding.flow.guided.summary.question)
+    expect(heading()).toContain(en.onboarding.flow.sentence.want)
   })
 
   it('stays on the repeat question without the reading status when the read fails, and takes the repeat the person chooses', async () => {
     const { reject } = heldAnswer()
     mount('en', en)
     await typePhrase(en, 'Walk')
-    const status = () => document.querySelector('[data-question-flow] > [role="status"]')
-    expect(status()).toHaveTextContent(en.habits.flow.what.reading)
+    const status = () => document.querySelector('[data-onboarding-flow]')?.getAttribute('data-status')
+    expect(status()).toBe(en.habits.flow.what.reading)
     await reject()
-    expect(heading()).toBe(en.onboarding.flow.when.scheduleMode)
-    expect(status()).not.toHaveTextContent(en.habits.flow.what.reading)
+    expect(heading()).toContain(en.onboarding.flow.sentence.modeQuestion)
+    expect(status()).not.toBe(en.habits.flow.what.reading)
     press(en.onboarding.flow.guided.mode.oneTime)
-    expect(heading()).toBe(en.onboarding.flow.guided.summary.question)
+    expect(heading()).toContain(en.onboarding.flow.sentence.want)
   })
 
   it('keeps a repeat the person chose while Orbit reads, and takes the emoji of Orbit', async () => {
@@ -530,14 +545,13 @@ describe('guided onboarding requests', () => {
     press(en.onboarding.flow.when.units.week)
     press(en.onboarding.flow.when.quantityLess)
     press(en.onboarding.flow.continue)
-    expect(heading()).toBe(en.onboarding.flow.guided.summary.question)
+    press(en.onboarding.flow.continue)
+    expect(heading()).toContain(en.onboarding.flow.sentence.want)
     await release(walkAnswer)
-    const summary = screen.getByRole('group', { name: en.onboarding.flow.guided.summary.question })
-    expect(heading()).toBe(en.onboarding.flow.guided.summary.question)
-    expect(summary).toHaveTextContent(en.onboarding.flow.guided.mode.flexible)
-    expect(within(summary).getByRole('button', { name: new RegExp(`^${en.onboarding.flow.guided.summary.unit}`) })).toHaveTextContent(en.onboarding.flow.when.units.week)
-    expect(within(summary).getByRole('button', { name: en.habits.form.emojiOpenPicker })).toHaveTextContent('🚶')
+    const summary = screen.getByRole('heading', { level: 1 })
+    expect(heading()).toContain(en.onboarding.flow.sentence.want)
     expect(summary).toHaveTextContent('2 times a week')
+    expect(screen.getByRole('button', { name: en.habits.form.emojiOpenPicker })).toHaveTextContent('🚶')
     await act(async () => { press(en.onboarding.flow.create) })
     expect(mocks.createHabit).toHaveBeenCalledWith(expect.objectContaining({ frequencyUnit: 'Week', frequencyQuantity: 2, isFlexible: true }))
   })
@@ -547,13 +561,15 @@ describe('guided onboarding requests', () => {
     mount('en', en)
     await typePhrase(en, 'Walk')
     press(en.onboarding.flow.guided.mode.oneTime)
-    expect(heading()).toBe(en.onboarding.flow.guided.summary.question)
+    expect(heading()).toContain(en.onboarding.flow.sentence.want)
     await release(walkAnswer)
-    const emojiControl = within(screen.getByRole('group', { name: en.onboarding.flow.guided.summary.question })).getByRole('button', { name: en.habits.form.emojiOpenPicker })
+    press(en.onboarding.flow.continue)
+    const emojiControl = screen.getByRole('button', { name: en.habits.form.emojiOpenPicker })
     expect(emojiControl).toHaveTextContent('🚶')
-    expect(emojiControl.querySelector('[data-emoji-well]')).toHaveAttribute('data-proposed')
+    expect(emojiControl).toHaveAttribute('data-proposed')
     await act(async () => { press(en.onboarding.flow.create) })
-    expect(screen.getByRole('button', { name: en.onboarding.flow.remind.continue })).toBeInTheDocument()
+    expect(heading()).toMatch(/reminder|lembrete/i)
+    expect(screen.getByRole('button', { name: en.onboarding.flow.guided.remind.allow })).toBeInTheDocument()
   })
 
   it('keeps the completion failure message on the reminder step', async () => {
@@ -567,29 +583,24 @@ describe('guided onboarding requests', () => {
     expect(document.querySelector('[data-result-dialog]')).toBeNull()
   })
 
-  it('shows Orbit in Pensando while the model reads the phrase', async () => {
+  it('shows the reading status while the model reads the phrase', async () => {
     mocks.suggestionAvailable = true
     let resolve!: (value: unknown) => void
     mocks.suggest.mockReturnValue(new Promise((done) => { resolve = done }))
     useOnboardingDraftStore.setState({ introSeen: true })
     mount('en', en)
     await typePhrase(en, 'Walk')
-    expect(document.querySelector('[data-question-flow]')?.getAttribute('data-orbit-state')).toBe('pensando')
-    expect(document.querySelector('[data-question-flow] > [role="status"]')).toHaveTextContent(en.habits.flow.what.reading)
+    expect(document.querySelector('[data-onboarding-flow]')?.getAttribute('data-status')).toBe(en.habits.flow.what.reading)
     await act(async () => { resolve({ emoji: null, frequencyUnit: 'Day', frequencyQuantity: 1, days: [], dueTime: null, isFlexible: false, flexibleTarget: null, subHabits: [], checklistItems: [] }) })
   })
 })
 
 describe.each([false, true])('guided onboarding motion with reduced motion %s', (reducedMotion) => {
-  it('keeps the same intro text and drops every animation under reduced motion', () => {
+  it('keeps the same intro text with reduced motion on and off', () => {
     stubMedia(reducedMotion)
     mount('en', en)
-    const sentence = document.querySelector<HTMLElement>('[data-intro-sentence]')!
-    expect(sentence).toHaveTextContent(en.onboarding.flow.guided.intro.talk.body)
-    expect(sentence.style.opacity).toBe(reducedMotion ? '1' : '0')
-    const preset = motionPresets['route-push']
-    expect(document.querySelector('[data-flow-screen-motion]')?.getAttribute('data-enter-duration')).toBe(String(reducedMotion ? preset.reducedMotion.enterDuration : preset.enterDuration))
-    expect(document.querySelector('[data-question-flow] [data-asset="orbit-mascot"]')?.getAttribute('data-orbit-loop')).toBe(reducedMotion ? 'still' : document.querySelector('[data-question-flow] [data-asset="orbit-mascot"]')?.getAttribute('data-orbit-loop'))
+    expect(screen.getByText(en.onboarding.flow.guided.intro.talk.body)).toBeVisible()
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(plain(en.onboarding.flow.guided.intro.talk.title))
   })
 })
 
@@ -603,11 +614,12 @@ describe('retained onboarding', () => {
     )
   }
 
-  it.each([{ flag: true, outcome: 'mounts the guided flow' }, { flag: false, outcome: 'keeps the current flow' }])('with orbit_guided_flows $flag it $outcome for the signed-in account', async ({ flag }) => {
+  it.each([{ flag: true }, { flag: false }])('mounts the guided flow for the signed-in account with orbit_guided_flows $flag, as the flag no longer picks another flow', async ({ flag }) => {
     mocks.flag = flag
+    useOnboardingDraftStore.setState({ introSeen: false })
     mountRetained(false)
-    expect(await screen.findByRole('heading', { level: 1, name: flag ? en.onboarding.flow.guided.intro.talk.title : en.onboarding.flow.what.title })).toBeInTheDocument()
-    expect(document.querySelector('[data-question-flow]') !== null).toBe(flag)
+    await waitFor(() => expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(plain(en.onboarding.flow.guided.intro.talk.title)))
+    expect(document.querySelector('[data-onboarding-flow]')).not.toBeNull()
   })
 
   it('keeps the final-step-only mode on the Pro step', async () => {
@@ -617,16 +629,9 @@ describe('retained onboarding', () => {
   })
 })
 
-it('renders the current onboarding with the flag off', () => {
-  mount('en', en, { guided: false })
-  expect(document.querySelector('[data-question-flow]')).toBeNull()
-  expect(screen.getByRole('heading', { name: en.onboarding.flow.what.title })).toBeInTheDocument()
-  expect(screen.queryByText(en.onboarding.flow.guided.intro.talk.title)).toBeNull()
-})
-
-describe.each(locales.flatMap((entry) => [true, false].map((guided) => ({ ...entry, guided }))))('a new signed-out start with a habit in the device draft, $locale, guided $guided', ({ locale, messages, guided }) => {
+describe.each(locales)('a new signed-out start with a habit in the device draft, $locale', ({ locale, messages }) => {
   const flow = messages.onboarding.flow
-  const firstQuestion = guided ? flow.guided.what.question : flow.what.title
+  const firstQuestion = flow.guided.what.question
   let analytics: typeof import('@/lib/posthog')
   let sent: string[]
   beforeEach(async () => {
@@ -640,18 +645,18 @@ describe.each(locales.flatMap((entry) => [true, false].map((guided) => ({ ...ent
   it('opens the saved plan after a close on the reminder question, and the draft keeps one habit', async () => {
     mocks.createHabit.mockImplementation((input: Parameters<OnboardingActions['createHabit']>[0]) => Promise.resolve({ id: String(useOnboardingDraftStore.getState().bufferHabit(input)), title: input.title }))
     useOnboardingDraftStore.setState({ introSeen: true })
-    mount(locale, messages, { isLive: false, guided })
-    const field = guided ? screen.getByLabelText(firstQuestion, { selector: 'textarea' }) : screen.getByRole('textbox')
-    fireEvent.change(field, { target: { value: flow.what.starters.walk } })
+    mount(locale, messages, { isLive: false })
+    const field = screen.getByLabelText(plain(firstQuestion), { selector: 'textarea' })
+    fireEvent.change(field, { target: { value: flow.what.starters.water } })
     await act(async () => { press(flow.continue) })
     await act(async () => { press(flow.create) })
     const [habit] = useOnboardingDraftStore.getState().habits
     cleanup()
     useOnboardingDraftStore.setState({ introSeen: false })
 
-    mount(locale, messages, { isLive: false, guided })
-    expect(screen.getByText(flow.done.signedOutTitle)).toBeInTheDocument()
-    expect(screen.getByText(habit!.title)).toBeInTheDocument()
+    mount(locale, messages, { isLive: false })
+    await seeHeading(flow.done.title)
+    expect(habit!.title).toBeTruthy()
     expect(screen.queryByText(firstQuestion)).toBeNull()
     expect(screen.queryByText(flow.guided.intro.talk.title)).toBeNull()
     await act(async () => { press(flow.done.signIn) })

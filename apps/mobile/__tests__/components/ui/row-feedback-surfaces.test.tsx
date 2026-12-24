@@ -1,13 +1,9 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { StyleSheet, type StyleProp, type ViewStyle } from 'react-native'
-import type { TFunction } from 'i18next'
-import { createMockCalendarSyncEvent } from '@orbit/shared/__tests__/factories'
 import { PickerRow } from '@/components/ui/picker-row'
 import { ListRow } from '@/components/ui/list-row'
 import { HabitBlockRow } from '@/components/chat/habit-block-row'
-import { CalendarSyncEventRow } from '@/components/calendar-sync/calendar-sync-event-row'
-import { createStyles } from '@/components/calendar-sync/calendar-import-styles'
 import { createTokensV2 } from '@/lib/theme'
 
 const theme = vi.hoisted((): { mode: 'light' | 'dark' } => ({ mode: 'dark' }))
@@ -17,7 +13,12 @@ let tree: ReactTestRenderer
 
 afterEach(async () => { await act(() => tree.unmount()) })
 
-it.each((['dark', 'light'] as const).flatMap((mode) => (['list', 'habit block', 'calendar import', 'picker'] as const).map((surface) => ({ mode, surface }))))('fills the whole $surface row in $mode', async ({ mode, surface }) => {
+function scales(host: { findAll: (predicate: (node: any) => boolean) => any[] }) {
+  return host.findAll((node) => typeof node.type === 'string' && ['press-scale', 'list-row-content'].includes(node.props['data-slot']))
+    .map((node) => (StyleSheet.flatten(node.props.style as StyleProp<ViewStyle>).transform as { scale: number }[])[0]!.scale)
+}
+
+it.each((['dark', 'light'] as const).flatMap((mode) => (['list', 'habit block', 'picker'] as const).map((surface) => ({ mode, surface }))))('presses the whole $surface row as one scale, with no fill, in $mode', async ({ mode, surface }) => {
   theme.mode = mode
   const tokens = createTokensV2('orange', mode)
   const action = { icon: 'trash', label: 'Delete', onPress: vi.fn() }
@@ -25,19 +26,20 @@ it.each((['dark', 'light'] as const).flatMap((mode) => (['list', 'habit block', 
     picker: <PickerRow name="Picker" selected={false} disabled={false} onToggle={vi.fn()} value="Value" />,
     list: <ListRow title="Row" description="Description" onClick={vi.fn()} action={action} />,
     'habit block': <HabitBlockRow title="Row" control={<ListRow title="Trailing" readOnly />} onOpen={vi.fn()} />,
-    'calendar import': <CalendarSyncEventRow event={createMockCalendarSyncEvent()} weekStartDay={1} selected={false} isReviewMode suggestionId="suggestion" dismissPending={false} styles={createStyles()} tokens={tokens} t={((key: string) => key) as TFunction} onToggle={vi.fn()} onDismiss={vi.fn()} />,
   }
   await act(() => { tree = create(rows[surface]) })
   const body = tree.root.findAll((node) => String(node.type) === 'Pressable')[0]!
-  const press = body.props.onPressIn
-  if (typeof press !== 'function') throw new Error('Row press feedback missing')
-  await act(() => press())
-  const fills = tree.root.findAll((node) => {
+  const fills = () => tree.root.findAll((node) => {
     if (String(node.type) !== 'View') return false
     const style = StyleSheet.flatten((node.props.style as StyleProp<ViewStyle>) ?? {})
     return style.backgroundColor === tokens.bgHover && style.position === 'absolute'
-      && style.top === 0 && style.bottom === 0 && style.left === 0 && style.right === 0
   })
-  expect(fills).toHaveLength(1)
-  expect(StyleSheet.flatten(fills[0]!.props.style as StyleProp<ViewStyle>).borderRadius).toBe(surface === 'habit block' ? 20 : 12)
+  const rest = scales(body)
+  expect(rest.length).toBeGreaterThan(0)
+  expect(rest.every((scale) => scale === 1)).toBe(true)
+  await act(() => (body.props.onPressIn as () => void)())
+  expect(scales(body).some((scale) => scale < 1), 'the pressed row shrinks its content').toBe(true)
+  expect(fills(), 'no fill behind the pressed row').toHaveLength(0)
+  await act(() => (body.props.onPressOut as () => void)())
+  expect(scales(body)).toEqual(rest)
 })

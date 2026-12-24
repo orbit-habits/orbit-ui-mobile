@@ -1,5 +1,3 @@
-import type { HabitListKey, HabitListSnapshots } from '@orbit/shared/query'
-import type { QueryClient } from '@tanstack/react-query'
 import {
   gamificationKeys,
   goalKeys,
@@ -11,8 +9,11 @@ import {
   tagKeys,
   updateCachedHabitLists,
   updateHabitListsForDate as updateCachedHabitListsForDate,
+  type HabitListKey,
+  type HabitListSnapshots,
   type ShownQuery,
 } from '@orbit/shared/query'
+import type { QueryClient } from '@tanstack/react-query'
 import {
   extractBackendStatus,
   findHabitInList,

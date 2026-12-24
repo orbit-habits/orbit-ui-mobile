@@ -20,7 +20,7 @@ export function measureNotificationFill(row: Element) {
       }]
     })
   })
-  const bodyPaints = [...row.querySelectorAll('.orbit-list-row-body, .orbit-list-row-outset, .orbit-notification-row:not(.orbit-notification-delete)')].flatMap((element) =>
+  const bodyPaints = [...row.querySelectorAll('[data-slot="list-row-body"], [data-press-fill]')].flatMap((element) =>
     [null, '::before', '::after'].flatMap((pseudo) => {
       const style = getComputedStyle(element, pseudo)
       if (pseudo && ['none', 'normal'].includes(style.content)) return []

@@ -1,10 +1,7 @@
-import { useCallback, useImperativeHandle, useRef, useState, type Ref } from 'react'
+import { useCallback, useImperativeHandle, useState, type Ref } from 'react'
 import type { SheetProps } from '@orbit/shared/contracts/overlay'
 import { ActionRow } from '@/components/ui/action-row'
-
-interface SheetHandle {
-  requestClose: (exitAction?: () => void) => void
-}
+import type { SheetHandle } from '@/hooks/use-sheet-host'
 
 interface SheetDoubleProps extends SheetProps {
   ref?: Ref<SheetHandle>
@@ -80,16 +77,4 @@ export function Sheet({ title, accessibleTitle, actions, onClose, onAttemptDismi
       <div data-slot="sheet-actions">{actions ? <ActionRow>{actions}</ActionRow> : null}</div>
     </div>
   )
-}
-
-export function useSheetHost() {
-  const sheetRef = useRef<SheetHandle>(null)
-
-  const closeSheet = useCallback((exitAction?: () => void) => {
-    const handle = sheetRef.current
-    if (handle) handle.requestClose(exitAction)
-    else exitAction?.()
-  }, [])
-
-  return { sheetRef, closeSheet }
 }

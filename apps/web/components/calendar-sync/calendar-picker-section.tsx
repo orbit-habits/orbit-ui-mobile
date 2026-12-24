@@ -4,10 +4,12 @@ import { IconButton } from '@/components/ui/icon-button'
 import { RefreshCw, ChevronDown } from '@/components/ui/icons'
 import { SPACING } from '@orbit/shared/theme'
 
-import { useId, useState } from 'react'
+import { useState } from 'react'
 import { useTranslations } from 'next-intl'
-import { CheckRow } from '@/components/ui/check-row'
+import { ListRow } from '@/components/ui/list-row'
 import { Skeleton } from '@/components/ui/skeleton'
+import { SettingsGroup } from '@/components/ui/settings-group'
+import { Caption } from '@/components/kit/words'
 
 import { useCalendars, useSetSelectedCalendars } from '@/hooks/use-calendars'
 import { getFriendlyErrorMessage } from '@orbit/shared/utils'
@@ -29,8 +31,6 @@ export function CalendarPickerSection({ enabled }: Readonly<CalendarPickerSectio
   const { data: calendars, isLoading, isError, refetch } = useCalendars({ enabled })
   const setSelectedCalendars = useSetSelectedCalendars()
   const [visibleCount, setVisibleCount] = useState(20)
-  const [openedCalendarId, setOpenedCalendarId] = useAccountScopedState<string | null>(null)
-  const disclosureId = useId()
 
   if (!enabled) return null
 
@@ -46,7 +46,7 @@ export function CalendarPickerSection({ enabled }: Readonly<CalendarPickerSectio
 
   return (
     <div>
-      <h2 className="pb-3 text-[20px] font-medium text-[var(--fg-1)]">{t('calendar.calendars.readFrom')}</h2>
+      <h2 className="sr-only">{t('calendar.calendars.readFrom')}</h2>
       <p role="alert" hidden={!saveError} className="m-0 text-sm text-[var(--status-bad-text)]">{saveError ?? ''}</p>
 
       {isLoading && <Skeleton variant="settings" rows={2} label={t('calendar.calendars.loading')} />}
@@ -84,29 +84,19 @@ export function CalendarPickerSection({ enabled }: Readonly<CalendarPickerSectio
         </p>
       )}
 
-      {!isLoading &&
-        !isError &&
-        calendars?.slice(0, visibleCount).map((calendar) => (
-          <div key={calendar.id}>
-            <CheckRow placement="column"
-              label={calendar.name}
-              textMode="personal"
-              onOpenLabel={() => setOpenedCalendarId(openedCalendarId === calendar.id ? null : calendar.id)}
-              labelExpanded={openedCalendarId === calendar.id}
-              labelControls={`${disclosureId}-${calendar.id}`}
-              description={calendar.primary ? t('calendar.calendars.primaryLabel') : undefined}
-              checked={calendar.isSynced}
-              onChange={(checked) => void handleToggle(calendar.id, checked)}
-            />
-
-          </div>
-        ))}
+      {!isLoading && !isError && calendars && calendars.length > 0 ? <SettingsGroup>{calendars.slice(0, visibleCount).map((calendar) => (
+          <ListRow
+            key={calendar.id}
+            title={calendar.name}
+            textMode="personal"
+            description={calendar.primary ? t('calendar.calendars.primaryLabel') : undefined}
+            toggle={{ checked: calendar.isSynced, onChange: (checked) => void handleToggle(calendar.id, checked) }}
+          />
+        ))}</SettingsGroup> : null}
 
       {!isLoading && !isError && calendars && calendars.length > 20 ? (
         <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
-          <span className="font-mono text-xs tabular-nums text-[var(--fg-3)]">
-            {t('calendar.showingCount', { shown: Math.min(visibleCount, calendars.length), total: calendars.length })}
-          </span>
+          <Caption>{t('calendar.showingCount', { shown: Math.min(visibleCount, calendars.length), total: calendars.length })}</Caption>
           {visibleCount < calendars.length ? (
             <IconButton label={t('calendar.showMore')} onClick={() => setVisibleCount((count) => count + 20)}><ChevronDown size={20} strokeWidth={1.5} aria-hidden="true" /></IconButton>
           ) : null}

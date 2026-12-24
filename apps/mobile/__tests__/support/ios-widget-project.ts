@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { ConfigPlugin } from '@expo/config-plugins'
 import { compileModsAsync } from '@expo/config-plugins'
-import { loadPreviewInputs } from '../../scripts/generate-widget-preview'
+import { loadWidgetResources } from '../../scripts/widget-resources'
 
 const require = createRequire(import.meta.url)
 const withWidget = require('../../plugins/with-ios-widget') as ConfigPlugin
@@ -31,7 +31,7 @@ export async function generateIosWidgetTarget(): Promise<GeneratedIosWidgetTarge
 }
 
 export async function androidWidgetDimension(): Promise<(name: string) => number> {
-  const { dimensions } = await loadPreviewInputs('en', 'light')
+  const { dimensions } = await loadWidgetResources('en', 'light')
   return (name) => {
     const value = Number.parseFloat(dimensions.get(name) ?? '')
     if (Number.isNaN(value)) throw new Error(`Android widget_dimens.xml has no ${name}`)

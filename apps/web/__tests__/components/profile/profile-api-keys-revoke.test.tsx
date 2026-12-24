@@ -7,7 +7,7 @@ import ptBR from '@orbit/shared/i18n/pt-BR.json'
 import { createMockApiKey, createMockConfigResponse, createMockProfile } from '@orbit/shared/__tests__/factories'
 import { makeAccessToken } from '@/__tests__/helpers/auth-token'
 import { holdAccount, resetAuthStore } from '@/__tests__/support/account-change'
-import { chooseApiKeyCreation } from '@/__tests__/support/api-key-creation'
+import { openApiKeyCreation } from '@/__tests__/support/api-key-creation'
 import { ProfileApiKeys } from '@/components/profile/profile-api-keys'
 import { bindStepUpStateToAccount, clearStepUpState, markStepUpVerified } from '@/lib/step-up-storage'
 
@@ -63,7 +63,7 @@ function renderSection() {
   return render(
     <NextIntlClientProvider locale="pt-BR" messages={ptBR}>
       <QueryClientProvider client={queryClient}>
-        <ProfileApiKeys profile={createMockProfile({ hasProAccess: true })} unlocked />
+        <ProfileApiKeys profile={createMockProfile({ hasProAccess: true })} unlocked top={null} onBack={() => {}} onMcp={() => {}} />
       </QueryClientProvider>
     </NextIntlClientProvider>,
   )
@@ -101,10 +101,10 @@ afterEach(async () => {
 
 it('removes a revoked key from the list', async () => {
   renderSection()
-  expect(await screen.findByRole('button', { name: 'Doomed key, orb_doom…' })).toBeInTheDocument()
+  expect(await screen.findByRole('button', { name: ptBR.profile.apiKeys.revokeNamed.replace('{name}', 'Doomed key') })).toBeInTheDocument()
   await revoke('Doomed key')
-  await waitFor(() => expect(screen.queryByRole('button', { name: 'Doomed key, orb_doom…' })).not.toBeInTheDocument())
-  expect(screen.getByRole('button', { name: 'Keep key, orb_keep…' })).toBeInTheDocument()
+  await waitFor(() => expect(screen.queryByRole('button', { name: ptBR.profile.apiKeys.revokeNamed.replace('{name}', 'Doomed key') })).not.toBeInTheDocument())
+  expect(screen.getByRole('button', { name: ptBR.profile.apiKeys.revokeNamed.replace('{name}', 'Keep key') })).toBeInTheDocument()
   expect(screen.queryByRole('alert')).not.toBeInTheDocument()
 })
 
@@ -113,18 +113,18 @@ it('shows the revoke error on a failed revoke and hides it when the next revoke 
   renderSection()
   await revoke('Doomed key')
   expect(await screen.findByRole('alert')).toHaveTextContent(ptBR.toast.errors.server)
-  expect(screen.getByRole('button', { name: 'Doomed key, orb_doom…' })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: ptBR.profile.apiKeys.revokeNamed.replace('{name}', 'Doomed key') })).toBeInTheDocument()
 
   revokeStatus = 200
   await revoke('Doomed key')
   await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument())
-  await waitFor(() => expect(screen.queryByRole('button', { name: 'Doomed key, orb_doom…' })).not.toBeInTheDocument())
+  await waitFor(() => expect(screen.queryByRole('button', { name: ptBR.profile.apiKeys.revokeNamed.replace('{name}', 'Doomed key') })).not.toBeInTheDocument())
 })
 
 it('opens the e-mail code step instead of the key form when no creation grant is held', async () => {
   renderSection()
-  expect(await screen.findByRole('button', { name: 'Keep key, orb_keep…' })).toBeInTheDocument()
-  await chooseApiKeyCreation(ptBR.profile.apiKeys.createScoped, ptBR.profile.apiKeys.create)
+  expect(await screen.findByRole('button', { name: ptBR.profile.apiKeys.revokeNamed.replace('{name}', 'Keep key') })).toBeInTheDocument()
+  openApiKeyCreation(ptBR.profile.apiKeys.createScoped)
   await waitFor(() => expect(router.push).toHaveBeenCalledWith('/step-up?operation=keys'))
   expect(screen.queryByRole('textbox', { name: ptBR.orbitMcp.keyName })).not.toBeInTheDocument()
   expect(createPosts).toBe(0)
@@ -136,7 +136,7 @@ it('opens the e-mail code step when a revoke answers the challenge error, with n
   await revoke('Doomed key')
   await waitFor(() => expect(router.push).toHaveBeenCalledWith('/step-up?operation=keys'))
   expect(screen.queryByRole('alert')).not.toBeInTheDocument()
-  expect(screen.getByRole('button', { name: 'Doomed key, orb_doom…' })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: ptBR.profile.apiKeys.revokeNamed.replace('{name}', 'Doomed key') })).toBeInTheDocument()
 })
 
 it('revokes the same key after the correct code and drops it from the list', async () => {
@@ -149,9 +149,9 @@ it('revokes the same key after the correct code and drops it from the list', asy
   revokeStatus = 200
   markStepUpVerified('keys')
   renderSection()
-  await waitFor(() => expect(screen.queryByRole('button', { name: 'Doomed key, orb_doom…' })).not.toBeInTheDocument())
+  await waitFor(() => expect(screen.queryByRole('button', { name: ptBR.profile.apiKeys.revokeNamed.replace('{name}', 'Doomed key') })).not.toBeInTheDocument())
   expect(revokeDeletes).toBe(2)
-  expect(screen.getByRole('button', { name: 'Keep key, orb_keep…' })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: ptBR.profile.apiKeys.revokeNamed.replace('{name}', 'Keep key') })).toBeInTheDocument()
 })
 
 it('revokes nothing on a later verification when the code request of a revoke failed', async () => {
@@ -166,6 +166,6 @@ it('revokes nothing on a later verification when the code request of a revoke fa
   revokeStatus = 200
   markStepUpVerified('keys')
   renderSection()
-  expect(await screen.findByRole('button', { name: 'Doomed key, orb_doom…' })).toBeInTheDocument()
+  expect(await screen.findByRole('button', { name: ptBR.profile.apiKeys.revokeNamed.replace('{name}', 'Doomed key') })).toBeInTheDocument()
   expect(revokeDeletes).toBe(1)
 })

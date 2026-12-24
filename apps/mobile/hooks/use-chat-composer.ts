@@ -104,7 +104,7 @@ export function useChatComposer({ isOnline, offlineTitle, pathname = "/", select
     composerProps, isRecording, isTranscribing, speechSupported,
     transcript, speechError, toggleRecording, recordingTime,
     hasProAccess, hasGoogleConnection: profile?.hasGoogleConnection ?? false, aiMessagesUsed, aiMessagesLimit,
-    allowanceReason: allowanceText('shell.composer.limit.reason', { allowance: aiMessagesLimit }), atMessageLimit, dailyBudgetReached, showSuggestions,
+    allowanceReason: allowanceText('shell.composer.limit.reason', { allowance: aiMessagesLimit }), limitTitle: allowanceText('chat.limit.title'), limitLine: allowanceText(dailyBudgetReached ? 'chat.dailyBudgetReached' : 'chat.limitReachedError'), atMessageLimit, dailyBudgetReached, showSuggestions,
     openFilePicker, removeImage, sendMessage, retryLastSend,
     canRetryLastSend, scrollToBottom, handleBreakdownConfirmed, revisePendingOperationForBubble,
     refreshPendingOperationForBubble, isPendingOperationBusy, trackCardOperation, confirmAndExecutePendingOperation,

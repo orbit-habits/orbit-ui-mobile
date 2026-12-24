@@ -45,12 +45,10 @@ describe('sidebar and palette keycap geometry in Chromium', () => {
   beforeAll(async () => {
     const source = resolve('app/globals.css')
     stylesheet = (await postcss([tailwind()]).process(readFileSync(source, 'utf8'), { from: source })).css
-    const font = readFileSync(require.resolve('@expo-google-fonts/geist-mono/400Regular/GeistMono_400Regular.ttf')).toString('base64')
-    stylesheet += `\n@font-face { font-family: 'Geist Mono'; src: url(data:font/ttf;base64,${font}); } :root { --font-geist-mono: 'Geist Mono'; }`
   })
   afterAll(async () => { await closeChrome(browserLaunch) }, 30_000)
 
-  it.each(cases)('mirrors the icon and shares footer paint at $width in $locale with $hint in $theme', async ({ width, locale, hint, theme }) => {
+  it.each(cases)('names the hint on the search tool and shares the keycap paint of the palette footer at $width in $locale with $hint in $theme', async ({ width, locale, hint, theme }) => {
     const messages = locale === 'en' ? en : ptBR
     useShellStore.setState({ paletteOpen: false })
     const { container } = render(<NextIntlClientProvider locale={locale} messages={messages}>
@@ -60,8 +58,8 @@ describe('sidebar and palette keycap geometry in Chromium', () => {
       <CommandPalette navItems={[]} onCreateHabit={vi.fn()} />
     </NextIntlClientProvider>)
     const sidebar = container.querySelector('[data-shell-sidebar]')!
-    const control = sidebar.querySelector('button:has(kbd)')!
-    expect(control.querySelector('kbd')).toHaveTextContent(hint)
+    const control = sidebar.querySelector('[data-shell-search]')!
+    expect(control).toHaveAccessibleName(`${messages.nav.search}, ${hint}`)
     fireEvent.click(control)
     await waitForLazyContent()
     const palette = await screen.findByRole('dialog', { name: messages.command.title })
@@ -74,52 +72,35 @@ describe('sidebar and palette keycap geometry in Chromium', () => {
       }, resolveWebThemeVariables('orange', theme))
       await page.evaluate(() => document.fonts.ready)
       const measured = await page.evaluate(() => {
-        const button = document.querySelector('[data-shell-sidebar] button:has(kbd)')!
+        const button = document.querySelector('[data-shell-sidebar] [data-shell-search]')!
         const field = button.getBoundingClientRect()
         const icon = button.querySelector('svg')!.getBoundingClientRect()
-        const keycap = button.querySelector('kbd')!
-        const bounds = keycap.getBoundingClientRect()
-        const probe = document.createElement('span')
-        probe.style.color = 'var(--fg-3)'
-        probe.style.boxShadow = 'inset 0 0 0 1px var(--hairline)'
-        button.append(probe)
         const paint = (element: Element) => {
           const style = getComputedStyle(element)
+          const layers: string[] = []
+          for (let ancestor: Element | null = element; ancestor; ancestor = ancestor.parentElement) layers.unshift(getComputedStyle(ancestor).backgroundColor)
           return { height: element.getBoundingClientRect().height, padding: style.padding, radius: style.borderRadius,
-            background: style.backgroundColor, shadow: style.boxShadow, font: style.fontFamily, size: style.fontSize, color: style.color }
+            background: style.backgroundColor, shadow: style.boxShadow, font: style.fontFamily, size: style.fontSize, color: style.color, layers }
         }
         return {
-          icon: { leading: icon.left - field.left, top: icon.top - field.top, bottom: field.bottom - icon.bottom },
-          keycap: { trailing: field.right - bounds.right, top: bounds.top - field.top, bottom: field.bottom - bounds.bottom },
-          sidebar: paint(keycap), footer: [...document.querySelectorAll('[role="dialog"] kbd')].map(paint),
-          expectedColor: getComputedStyle(probe).color, expectedShadow: getComputedStyle(probe).boxShadow,
+          field: { width: field.width, height: field.height },
+          iconCentre: { inline: Math.abs(icon.left + icon.width / 2 - field.left - field.width / 2), block: Math.abs(icon.top + icon.height / 2 - field.top - field.height / 2) },
+          sidebarKeycaps: button.querySelectorAll('kbd').length,
+          footer: [...document.querySelectorAll('[role="dialog"] kbd')].map(paint),
           markedCount: document.querySelectorAll('kbd[data-keycap]').length,
         }
       })
-      expect.soft(measured.icon).toEqual({ leading: 12, top: 14, bottom: 14 })
-      expect.soft(Math.abs(measured.keycap.trailing - measured.icon.leading)).toBeLessThanOrEqual(0.5)
-      expect.soft(Math.abs(measured.keycap.top - measured.icon.top)).toBeLessThanOrEqual(0.5)
-      expect.soft(Math.abs(measured.keycap.bottom - measured.icon.bottom)).toBeLessThanOrEqual(0.5)
-      expect.soft(measured.sidebar.font).toContain('Geist Mono')
-      expect.soft(measured.sidebar).toEqual({ height: 20, padding: '0px 4px', radius: '8px', background: 'rgba(0, 0, 0, 0)',
-        shadow: measured.expectedShadow, font: measured.sidebar.font, size: '12px', color: measured.expectedColor })
-      for (const keycap of measured.footer) expect.soft(keycap).toEqual(measured.sidebar)
-      expect.soft(measured.markedCount).toBe(4)
-      for (const state of ['rest', 'hover', 'press']) {
-        if (state !== 'rest') await page.locator('[data-shell-sidebar] button:has(kbd)').hover()
-        if (state === 'press') await page.mouse.down()
-        try {
-          const paint = await page.locator('[data-shell-sidebar] button:has(kbd) kbd').evaluate((keycap) => {
-            const fill = keycap.parentElement!.querySelector('[data-press-fill]')!
-            for (const element of [keycap.parentElement!, fill, keycap]) element.getAnimations().forEach((animation) => animation.finish())
-            const layers: string[] = []
-            for (let ancestor: Element | null = keycap; ancestor; ancestor = ancestor.parentElement) layers.unshift(getComputedStyle(ancestor).backgroundColor)
-            layers.splice(-1, 0, getComputedStyle(fill).backgroundColor)
-            return { color: getComputedStyle(keycap).color, layers }
-          })
-          expect.soft(contrastOnSurface(paint.color, paint.layers), `${theme} ${state}`).toBeGreaterThanOrEqual(4.5)
-        } finally { if (state === 'press') await page.mouse.up() }
+      expect.soft(measured.field).toEqual({ width: 44, height: 44 })
+      expect.soft(measured.iconCentre.inline).toBeLessThanOrEqual(0.5)
+      expect.soft(measured.iconCentre.block).toBeLessThanOrEqual(0.5)
+      expect.soft(measured.sidebarKeycaps).toBe(0)
+      expect.soft(measured.footer).toHaveLength(3)
+      for (const keycap of measured.footer) {
+        expect.soft(keycap.font).toMatch(/mono/i)
+        expect.soft(keycap).toEqual(measured.footer[0])
+        expect.soft(contrastOnSurface(keycap.color, keycap.layers), `${theme} keycap`).toBeGreaterThanOrEqual(4.5)
       }
+      expect.soft(measured.markedCount).toBe(3)
     } finally { await page.close() }
   })
 })

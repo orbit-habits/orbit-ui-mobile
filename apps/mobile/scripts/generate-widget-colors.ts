@@ -19,6 +19,7 @@ type PaletteKey =
   | 'fg3'
   | 'fg4'
   | 'trackEmpty'
+  | 'primary'
   | 'primaryText'
   | 'overdue'
 type PaletteEntry = readonly [value: string, token: string]
@@ -41,29 +42,31 @@ const COLOR_ROLES = [
 const PALETTES = {
   dark: {
     bg: ['#09090B', '--bg'],
-    card: ['#131315', '--bg-card flattened over --bg'],
-    well: ['#1D1D1F', '--bg-well flattened over --bg'],
-    hairline: ['#2B2B2D', '--hairline-ghost flattened over --bg-card'],
+    card: ['#1B1B1F', '--bg-elev'],
+    well: ['#2A2A2F', '--bg-elev-2'],
+    hairline: ['#3F3F43', '--hairline-strong flattened over --bg-elev'],
     fg1: ['#F4F4F6', '--fg-1'],
-    fg2: ['#C9C9CC', '--fg-2'],
-    fg3: ['#8F8F93', '--fg-3'],
-    fg4: ['#5D5D60', '--fg-4'],
-    trackEmpty: ['#8B8B8E', '--track-empty'],
+    fg2: ['#C2C2C7', '--fg-2'],
+    fg3: ['#929298', '--fg-3'],
+    fg4: ['#77777D', '--fg-4'],
+    trackEmpty: ['#8B8B90', '--track-empty'],
+    primary: ['#C4530F', '--primary'],
     primaryText: ['#ED773E', '--primary-text'],
-    overdue: ['#FE9A00', '--status-overdue'],
+    overdue: ['#ED773E', '--status-overdue-text'],
   },
   light: {
     bg: ['#FAFAFA', '--bg'],
-    card: ['#FFFFFF', '--bg-card'],
-    well: ['#F1F1F2', '--bg-well flattened over --bg'],
-    hairline: ['#E6E6E8', '--hairline flattened over --bg-card'],
+    card: ['#EDEDF0', '--bg-elev'],
+    well: ['#DEDEE3', '--bg-elev-2'],
+    hairline: ['#C9C9CB', '--hairline-strong flattened over --bg-elev'],
     fg1: ['#1A1A1D', '--fg-1'],
     fg2: ['#424247', '--fg-2'],
-    fg3: ['#68686D', '--fg-3'],
-    fg4: ['#89898D', '--fg-4'],
-    trackEmpty: ['#7E7E82', '--track-empty'],
-    primaryText: ['#A63A00', '--primary-text'],
-    overdue: ['#7D5700', '--status-overdue'],
+    fg3: ['#66666C', '--fg-3'],
+    fg4: ['#85858B', '--fg-4'],
+    trackEmpty: ['#7E7E84', '--track-empty'],
+    primary: ['#C4530F', '--primary'],
+    primaryText: ['#9C3F09', '--primary-text'],
+    overdue: ['#9C3F09', '--status-overdue-text'],
   },
 } as const satisfies Record<'dark' | 'light', Palette>
 
@@ -111,6 +114,7 @@ const RESOURCE_ROLES = [
   ['widget_fg_3', 'fg3'],
   ['widget_fg_4', 'fg4'],
   ['widget_track_empty', 'trackEmpty'],
+  ['widget_primary', 'primary'],
   ['widget_streak_text', 'primaryText'],
   ['widget_overdue', 'overdue'],
 ] as const satisfies readonly (readonly [string, PaletteKey])[]

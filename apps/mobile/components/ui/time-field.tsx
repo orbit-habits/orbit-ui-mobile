@@ -1,3 +1,4 @@
+import { useSheetTokens } from '@/components/kit/paper'
 import { TypedTextInput } from '@/components/ui/typed-text-input'
 import { INTERACTION_FILL_CLEARANCE, SPACING, TOUCH_TARGET_MIN } from '@orbit/shared/theme'
 import { useEffect, useRef, useState } from 'react'
@@ -209,9 +210,9 @@ interface TimeEntryProps {
 }
 
 function timeEntryBorderStyle(focused: boolean, error: string | undefined, proposed: boolean, tokens: Tokens) {
-  if (focused) return { borderColor: tokens.primary, borderWidth: 2 }
-  if (error) return { borderColor: tokens.statusBad, borderWidth: 2 }
-  return { borderColor: proposed ? 'transparent' : tokens.borderControl, borderWidth: 1 }
+  if (focused) return { borderBottomColor: tokens.fg1 }
+  if (error) return { borderBottomColor: tokens.statusBadText }
+  return { borderBottomColor: proposed ? 'transparent' : tokens.hairlineStrong }
 }
 
 function TimeEntry({
@@ -239,15 +240,12 @@ function TimeEntry({
   const plainOutline = focused || Boolean(error)
   return (
     <>
-      <Text style={[styles.label, { color: tokens.fg2 }]}>{label}</Text>
+      <Text style={[styles.label, { color: tokens.fg3 }]}>{label}</Text>
       <Proposed keepMounted inset appearance={plainOutline ? 'plain' : undefined} proposed={isProposed} scope="field" label={proposed?.label ?? ''}>
         <View
           style={[
             styles.inputRow,
-            {
-              backgroundColor: tokens.bgField,
-              ...timeEntryBorderStyle(focused, error, isProposed, tokens),
-            },
+            timeEntryBorderStyle(focused, error, isProposed, tokens),
             disabled ? styles.disabled : null,
           ]}
         >
@@ -264,6 +262,9 @@ function TimeEntry({
             onFocus={onFocus}
             onBlur={onBlur}
             onSubmitEditing={onSubmit}
+            placeholderTextColor={tokens.fg3}
+            selectionColor={tokens.primaryText}
+            cursorColor={tokens.primaryText}
             style={[styles.input, { color: tokens.fg1 }]}
           />
           <MotionPressable
@@ -323,6 +324,7 @@ export function TimeField({
   const { t, i18n } = useTranslation()
   const { currentScheme, currentTheme } = useAppTheme()
   const tokens = createTokensV2(currentScheme, currentTheme)
+  const sheetTokens = useSheetTokens()
   const { profile } = useProfile()
   const resolvedProfileHourCycle = resolveHourCycle(profile?.uses24HourClock, i18n.language)
   const resolvedHourCycle = hourCycle ?? resolvedProfileHourCycle
@@ -430,7 +432,7 @@ export function TimeField({
               selected={resolvedHourCycle === 'h23' ? pickerDraft.hour24 : hour12}
               formatValue={(option) => padTimePart(Number(option))}
               label={t('common.hours')}
-              tokens={tokens}
+              tokens={sheetTokens}
               onSelect={(option) =>
                 setPickerDraft((current) => selectTimeFieldHour(current, Number(option), resolvedHourCycle))
               }
@@ -440,7 +442,7 @@ export function TimeField({
               selected={pickerDraft.minute}
               formatValue={(option) => padTimePart(Number(option))}
               label={t('common.minutes')}
-              tokens={tokens}
+              tokens={sheetTokens}
               onSelect={(option) => setPickerDraft((current) => selectTimeFieldMinute(current, Number(option)))}
             />
             {resolvedHourCycle === 'h23' ? null : (
@@ -449,7 +451,7 @@ export function TimeField({
                 selected={period}
                 formatValue={String}
                 label={t('common.amPm')}
-                tokens={tokens}
+                tokens={sheetTokens}
                 onSelect={(option) =>
                   setPickerDraft((current) => selectTimeFieldPeriod(current, option as DayPeriod))
                 }
@@ -464,10 +466,10 @@ export function TimeField({
 
 const styles = StyleSheet.create({
   root: { width: '100%', gap: 8 },
-  label: { fontFamily: 'Geist_500Medium', fontSize: 14 },
+  label: { fontFamily: 'Geist_400Regular', fontSize: 13 },
   inputRow: {
     alignItems: 'center',
-    borderRadius: 12,
+    borderBottomWidth: 1.5,
     flexDirection: 'row',
     minHeight: 54,
     paddingRight: SPACING.s4,
@@ -476,9 +478,9 @@ const styles = StyleSheet.create({
   input: {
     flex: 1,
     minHeight: 52,
-    paddingHorizontal: SPACING.s16,
-    fontFamily: 'GeistMono_400Regular',
-    fontSize: 16,
+    paddingHorizontal: 0,
+    fontFamily: 'Geist_400Regular',
+    fontSize: 17,
     fontVariant: ['tabular-nums'],
   },
   icon: { alignItems: 'center', justifyContent: 'center', height: TOUCH_TARGET_MIN, width: TOUCH_TARGET_MIN, borderRadius: TOUCH_TARGET_MIN / 2, overflow: 'hidden' },
@@ -495,5 +497,5 @@ const styles = StyleSheet.create({
     height: ROW_HEIGHT,
     justifyContent: 'center',
   },
-  optionLabel: { fontFamily: 'GeistMono_400Regular', fontSize: 16 },
+  optionLabel: { fontFamily: 'Geist_400Regular', fontSize: 16 },
 })

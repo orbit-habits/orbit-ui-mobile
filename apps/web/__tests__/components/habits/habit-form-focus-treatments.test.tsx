@@ -5,7 +5,6 @@ import userEvent from '@testing-library/user-event'
 import postcss from 'postcss'
 import { describe, expect, it, vi } from 'vitest'
 import { SubHabitEditor } from '@/components/habits/create-habit-modal/sub-habit-editor'
-import { HabitUnderstanding } from '@/components/habits/habit-form-fields/habit-understanding'
 import { ReminderSection } from '@/components/habits/habit-form-fields/reminder-section'
 import { TagEditorRow } from '@/components/habits/habit-form-fields/tag-editor-row'
 
@@ -68,53 +67,7 @@ function collectComponentFiles(directory: string): string[] {
   })
 }
 
-function renderPhraseField(sentence: string | null = null) {
-  return render(
-    <HabitUnderstanding
-      value={sentence ? "Run" : ""}
-      emoji="\u{1F3C3}"
-      days={[]}
-      dayOptions={[]}
-      quantity={1}
-      mode="fixed"
-      sentence={sentence}
-      consumed={[]}
-      onValueChange={vi.fn()}
-      onEmojiSelect={vi.fn()}
-      onToggleDay={vi.fn()}
-      onQuantityChange={vi.fn()}
-      labels={understandingLabels}
-    />,
-  )
-}
-
 describe('habit form focus treatments', () => {
-  it('replaces a readable sentence in place without retaining the old copy', () => {
-    const view = renderPhraseField('A')
-    const props = { value: 'Run', emoji: '', days: [], dayOptions: [], quantity: 1, mode: 'fixed' as const, consumed: [], onValueChange: vi.fn(), onEmojiSelect: vi.fn(), onToggleDay: vi.fn(), onQuantityChange: vi.fn(), labels: understandingLabels }
-    view.rerender(<HabitUnderstanding {...props} sentence="B" />)
-    expect(screen.queryByText('A')).toBeNull()
-    expect(screen.getByText('B')).toBeInTheDocument()
-  })
-
-  it('keeps the emoji well as the only emoji control', () => {
-    renderPhraseField('Every day')
-    expect(screen.queryByTestId('habit-suggest-emoji')).toBeNull()
-    expect(screen.getByRole('button', { name: 'habits.form.emojiOpenPicker' })).toBeInTheDocument()
-  })
-
-  it('gives the phrase and sub-habit inputs one replacement focus ring', () => {
-    const view = renderPhraseField()
-    const phrase = screen.getByRole('textbox', { name: understandingLabels.field })
-    expect(phrase).toHaveClass('focus-visible:outline-none')
-    expect(phrase.parentElement).toHaveClass('has-[textarea:focus-visible]:shadow-[inset_0_0_0_2px_var(--primary)]')
-    view.unmount()
-    render(<SubHabitEditor subHabits={[{ id: 'sub-1', value: 'Warm up' }]} onUpdateSubHabit={vi.fn()} onRemoveSubHabit={vi.fn()} onAddSubHabit={vi.fn()} />)
-    const input = screen.getByRole('textbox')
-    expect(input).toHaveClass('focus-visible:outline-none')
-    expect(input.parentElement).toHaveClass('has-[input:focus-visible]:shadow-[inset_0_0_0_2px_var(--primary)]')
-  })
-
   it('restores a system outline that outranks utilities in forced colors', () => {
     const stylesheet = readFileSync(resolve(process.cwd(), 'app/globals.css'), 'utf8')
       .replaceAll('\r\n', '\n')
@@ -156,19 +109,6 @@ describe('habit form focus treatments', () => {
       .map(({ file }) => relative(process.cwd(), file))
 
     expect(offenders).toEqual([])
-  })
-
-  it('paints the habit phrase perimeter above its mirror', () => {
-    const view = renderPhraseField()
-
-    const field = view.container.querySelector('[data-habit-phrase-field]')
-    expect(field).not.toBeNull()
-    const mirror = field?.querySelector('p')
-    expect(mirror).not.toBeNull()
-    expect(mirror?.className).not.toContain('bg-[')
-    expect(field?.className).toContain('bg-[var(--bg-field)]')
-    expect(field?.className).toContain('shadow-[inset_0_0_0_1px_var(--border-control)]')
-    expect(field).toHaveAttribute('data-focus-perimeter')
   })
 
   it('shows the design-system focus shadow on the custom reminder input', () => {

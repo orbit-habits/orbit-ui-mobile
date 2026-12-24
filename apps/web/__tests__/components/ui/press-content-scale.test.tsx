@@ -7,7 +7,6 @@ import { orbitalMotion } from '@orbit/shared/theme'
 import { Checkbox } from '@/components/ui/checkbox'
 import { CheckRow } from '@/components/ui/check-row'
 import { ListRow } from '@/components/ui/list-row'
-import { PageHeader } from '@/components/ui/page-header'
 import { Select } from '@/components/ui/select'
 import { Slider } from '@/components/ui/slider'
 import { Toast } from '@/components/ui/toast'
@@ -34,15 +33,12 @@ function rulesSetting(property: string, fragment: string): { selectors: string[]
 
 describe('press feedback that keeps the press target on web', () => {
   const contentLayers = [
-    '.orbit-list-row-body > [data-slot="list-row-content"]',
     '.orbit-menu-content',
     '.orbit-press-content > :not([data-press-fill])',
     '.orbit-press-content > [data-press-fill] > *',
-    '.orbit-tab > [data-tab-indicator] > :not([data-selection-motion])',
-    '.orbit-tab > :not([data-tab-indicator])',
   ]
 
-  it('scales only the content of a pressed row, item or small control, by the shared press scale, and only when motion is allowed', () => {
+  it('scales only the content of a pressed item or small control, by the shared press scale, and only when motion is allowed', () => {
     const [press] = rulesSetting('scale', '.orbit-press-content:active')
     expect(press?.value).toBe(String(orbitalMotion.press.scale))
     expect(press?.conditions).toEqual(['media (prefers-reduced-motion: no-preference)'])
@@ -74,7 +70,7 @@ describe('press feedback that keeps the press target on web', () => {
     expect(rulesSetting('transform', '.orbit-sheet-close')).toEqual([])
   })
 
-  it('gives the row, check row, checkbox, slider thumb and select option a content layer under their unscaled press target', async () => {
+  it('dims the row as one control and gives the check row, checkbox, slider thumb and select option a content layer under their unscaled press target', async () => {
     const view = render(<>
       <ListRow title="Frequency" onClick={vi.fn()} />
       <CheckRow label="Water" checked={false} onChange={vi.fn()} />
@@ -82,8 +78,8 @@ describe('press feedback that keeps the press target on web', () => {
       <Slider label="Mood" value={2} valueText="2" min={1} max={5} step={1} onChange={vi.fn()} />
     </>)
     const row = screen.getByRole('button', { name: 'Frequency' })
-    expect(row).toHaveClass('orbit-list-row-body')
-    expect(row.querySelector(':scope > [data-slot="list-row-content"]')).not.toBeNull()
+    expect(row).toHaveClass('k-cell', 'k-press')
+    expect(row).not.toHaveClass('orbit-press-content')
     for (const control of [screen.getByRole('checkbox', { name: 'Water' }), screen.getByRole('checkbox', { name: 'Done' }), screen.getByRole('slider', { name: 'Mood' })]) {
       expect(control).toHaveClass('orbit-press-content')
       expect(control.children.length).toBeGreaterThan(0)
@@ -93,11 +89,6 @@ describe('press feedback that keeps the press target on web', () => {
     render(<Select label="Units" value="a" onChange={vi.fn()} options={[{ value: 'a', label: 'Alpha' }, { value: 'b', label: 'Beta' }]} />)
     await user.click(screen.getByRole('combobox', { name: 'Units' }))
     expect(screen.getByRole('option', { name: 'Beta' })).toHaveClass('orbit-press-content')
-  })
-
-  it('scales and fills the pressed page header back control as the app bar back does', () => {
-    render(<PageHeader title="Ajuda" backLabel="Voltar" onBack={vi.fn()} />)
-    expect(screen.getByRole('button', { name: 'Voltar' })).toHaveClass('motion-safe:active:scale-[0.96]', 'active:bg-[var(--bg-hover)]', 'transition-[background-color,scale]')
   })
 
   it('scales the toast text action label inside its unscaled action', () => {

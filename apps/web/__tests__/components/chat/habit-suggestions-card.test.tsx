@@ -130,7 +130,7 @@ describe('habit suggestion actions on web', () => {
     if (isError) expect(screen.getByText(en.chat.habitSuggestions.scheduleError)).toBeVisible()
     else {
       expect(screen.getByRole('progressbar', { name: en.common.loading })).toHaveAttribute('aria-busy', 'true')
-      expect(document.querySelector('[data-current-schedule-skeleton] .skeleton-pulse')).toHaveClass('bg-[var(--bg-well)]')
+      expect(document.querySelector('[data-current-schedule-skeleton] [data-variant="fill"]')).toBeInTheDocument()
       expect(screen.queryByText(en.common.loading)).toBeNull()
     }
     expect(screen.getByRole('button', { name: 'Edit' })).toBeDisabled()

@@ -1,27 +1,29 @@
-# A person presses the Send of an Astra choice card, taps into the composer and types while the reply streams.
+# A person presses the Send of an Astra question card, taps into the composer and types while the reply streams.
 # When the reply ends the composer keeps the focus: the typed text stays whole.
+# The typed words hold no double "r": the dev client reloads the app on two "r" keys in a row, and the flow would read that reload as a lost focus.
 appId: org.useorbit.app
 ---
 - runFlow: parts/sign-in.yaml
-- tapOn:
-    id: "astra-button"
+- tapOn: "Talk to Orbit|Falar com o Orbit"
 - extendedWaitUntil:
     visible: "What would you like to do.|O que você quer fazer."
     timeout: 60000
 - tapOn: "What would you like to do.|O que você quer fazer."
 - inputText: Ask me a choice
 - tapOn: "Send|Enviar"
-# With the keyboard open, a small screen shows only the end of the card.
-- hideKeyboard
+# The question page closes the keyboard itself, so no step hides it: Back would leave the conversation.
 - extendedWaitUntil:
     visible: "What do you want to build.*"
     timeout: 120000
 - tapOn: "Routine"
+- scrollUntilVisible:
+    element: "Send|Enviar"
+    direction: DOWN
 - tapOn: "Send|Enviar"
 - tapOn: "What would you like to do.|O que você quer fazer."
-- inputText: Plan tomorrow
+- inputText: Plan the week
 - extendedWaitUntil:
     visible: "Tell me what to change."
     timeout: 120000
 - inputText: " too"
-- assertVisible: "Plan tomorrow too"
+- assertVisible: "Plan the week too"

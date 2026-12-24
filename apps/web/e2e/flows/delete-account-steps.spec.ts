@@ -5,8 +5,8 @@ test.describe('public account deletion steps in English', () => {
 
   test('names Profile, then Account, then Delete account on /delete-account', async ({ page }) => {
     await page.goto('/delete-account')
-    await expect(page.getByText('Delete From Inside the App')).toBeVisible()
-    await expect(page.getByText(/1\. Open Orbit and go to Profile\. 2\. Open Account and select "Delete account"\./)).toBeVisible()
+    await expect(page.getByText('Delete from inside the app')).toBeVisible()
+    await expect(page.getByRole('listitem').filter({ hasText: /^\d\. / })).toHaveText([/^1\. Open Orbit and go to Profile\.$/, /^2\. Open Account and select "Delete account"\.$/, /^3\. /, /^4\. /])
     await expect(page.getByText(/Profile tab/)).toHaveCount(0)
   })
 
@@ -26,7 +26,7 @@ test.describe('public account deletion steps in Brazilian Portuguese', () => {
   test('names Perfil, then Conta, then Apagar a conta on /delete-account', async ({ page }) => {
     await page.goto('/delete-account')
     await expect(page.getByText('Apagar pelo aplicativo')).toBeVisible()
-    await expect(page.getByText(/1\. Abra o Orbit e vá em Perfil\. 2\. Abra Conta e selecione "Apagar a conta"\./)).toBeVisible()
+    await expect(page.getByRole('listitem').filter({ hasText: /^\d\. / })).toHaveText([/^1\. Abra o Orbit e vá em Perfil\.$/, /^2\. Abra Conta e selecione "Apagar a conta"\.$/, /^3\. /, /^4\. /])
     await expect(page.getByText(/aba Perfil/)).toHaveCount(0)
   })
 
@@ -49,7 +49,7 @@ test('follows Profile, then Account, to reach Delete account in the app', async 
   await expect(page).toHaveURL((url) => url.pathname === '/profile')
   await expect(page.getByRole('button', { name: 'Delete account' })).toHaveCount(0)
 
-  await page.locator('a[href="/profile/account"]').click()
+  await page.getByRole('navigation', { name: 'Profile', exact: true }).getByRole('link', { name: 'Account', exact: true }).click()
   await expect(page).toHaveURL((url) => url.pathname === '/profile/account')
   await expect(page.getByRole('heading', { name: 'Account', exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Delete account' })).toBeVisible()

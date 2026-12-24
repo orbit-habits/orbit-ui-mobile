@@ -63,9 +63,11 @@ vi.mock('@/hooks/use-habits', () => ({
 }))
 
 vi.mock('@/hooks/use-calendar-data', () => {
-
+const now = new Date()
+const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
+const busyMonth = new Map([[today, [{ habitId: 'habit-1', title: 'Stretch', status: 'pending', isBadHabit: false, dueTime: null, isOneTime: false }]]])
 return { useCalendarData: () => ({
-    dayMap: new Map(),
+    dayMap: busyMonth,
     isLoading: false,
     isFetching: false,
     error: null,
@@ -142,35 +144,36 @@ afterEach(async () => {
 })
 
 describe('Calendar week scroll ownership', () => {
-  it('keeps the same header and view switch nodes focused when entering and leaving week', async () => {
+  it('keeps the same view switch nodes focused when entering and leaving week', async () => {
     __setTouchMode(false)
     await act(() => { tree = create(<CalendarScreen />) })
-    const header = tree!.root.findAll((node) => node.type === 'View' && node.props.testID === 'calendar-header-group')[0]!
-    const selector = header.findAll((node) => node.type === 'View' && node.props.accessibilityRole === 'radiogroup')[0]!
-    const radios = header.findAll((node) => node.type === 'Pressable' && node.props.accessibilityRole === 'radio')
-    const previous = header.findAll((node) => node.type === 'Pressable' && node.props.accessibilityLabel === 'common.previousMonth')[0]!
-    const next = header.findAll((node) => node.type === 'Pressable' && node.props.accessibilityLabel === 'common.nextMonth')[0]!
-    const title = header.findAll((node) => node.type === 'Pressable' && node.props.accessibilityRole === 'button')[1]!
+    const headerOf = () => tree!.root.findAll((node) => node.type === 'View' && node.props.testID === 'calendar-header-group')[0]!
+    const buttonsOf = (header: TestNode) => header.findAll((node) => node.type === 'Pressable' && node.props.accessibilityRole === 'button')
+    const header = headerOf()
+    const headerButtons = buttonsOf(header)
+    expect(headerButtons).toHaveLength(3)
+    const selector = tree!.root.findAll((node) => node.type === 'View' && node.props.accessibilityRole === 'radiogroup')[0]!
+    const radios = selector.findAll((node) => node.type === 'Pressable' && node.props.accessibilityRole === 'radio')
     for (const [step, index] of [0, 1, 2, 1, 0, 3, 0].entries()) {
       const nativeTag = radios[index]!.props.__nativeTag
       if (typeof nativeTag !== 'number') throw new Error('Radio native handle missing')
-      scrollToOffset.mockClear()
+      const pageScroller = () => tree!.root.findAll((node) => node.type === 'ScrollView' && !node.props.horizontal && typeof node.props.onScroll === 'function')[0]
+      const before = pageScroller()
       await act(() => __focusHost(nativeTag))
-      const currentHeader = tree!.root.findAll((node) => node.type === 'View' && node.props.testID === 'calendar-header-group')[0]!
-      expect(currentHeader === header).toBe(true)
-      expect(currentHeader.findAll((node) => node.type === 'View' && node.props.accessibilityRole === 'radiogroup')[0] === selector).toBe(true)
-      currentHeader.findAll((node) => node.type === 'Pressable' && node.props.accessibilityRole === 'radio').forEach((radio, radioIndex) => expect(radio === radios[radioIndex]).toBe(true))
+      expect(tree!.root.findAll((node) => node.type === 'View' && node.props.accessibilityRole === 'radiogroup')[0] === selector).toBe(true)
+      selector.findAll((node) => node.type === 'Pressable' && node.props.accessibilityRole === 'radio').forEach((radio, radioIndex) => expect(radio === radios[radioIndex]).toBe(true))
       expect(radios[index]!.props.accessibilityState).toMatchObject({ checked: true })
       expect(__getFocusedNativeTag()).toBe(nativeTag)
-      if (step > 0) {
-        expect(scrollToOffset).toHaveBeenCalledWith({ offset: 0, animated: false })
-      }
-      expect(currentHeader.findAll((node) => node === previous || node === next || node === title)).toHaveLength(3)
+      if (step > 0) expect(pageScroller() === before).toBe(false)
+      expect(headerOf() === header).toBe(true)
+      const currentButtons = buttonsOf(headerOf())
+      expect(currentButtons).toHaveLength(3)
+      currentButtons.forEach((button, buttonIndex) => expect(button === headerButtons[buttonIndex]).toBe(true))
     }
   })
 
   it.each([[1352, 726, 1], [1100, 726, 1], [412, 640, 1], [1352, 726, 2], [1100, 726, 2], [412, 640, 2]])(
-    'keeps one hour scroller with the weekday pane as its sticky first child at %sx%s with font scale %s',
+    'keeps one page scroller around the week strings and none around the view switch at %sx%s with font scale %s',
     async (width, height, fontScale) => {
       __setWindowDimensions({ width, height, scale: 1, fontScale })
       await act(() => { tree = create(<CalendarScreen />) })
@@ -180,18 +183,12 @@ describe('Calendar week scroll ownership', () => {
       if (typeof onPress !== 'function') throw new Error('Week selection missing')
       await act(() => onPress())
 
-      const column = tree!.root.findAll((node) => node.type === 'View'
-        && node.props.testID === 'time-grid-day-column')[0]!
-      const owners = scrollOwners(column)
+      const strings = tree!.root.findAll((node) => node.props.testID === 'calendar-week-strings')[0]!
+      const owners = scrollOwners(strings)
       expect(owners).toHaveLength(1)
-      const header = tree!.root.findAll((node) => node.type === 'View' && node.props.testID === 'calendar-header-group')[0]!
-      expect(scrollOwners(header)).toHaveLength(0)
-      const weekday = tree!.root.findAll((node) => node.type === 'Pressable'
-        && node.props.testID === 'time-grid-col-header')[0]!
-      expect(ancestors(weekday)).toContain(owners[0])
-      expect(scrollOwners(weekday)).toEqual(owners)
-      expect(owners[0]!.props.stickyHeaderIndices).toEqual([0])
-      expect(ancestors(weekday).some((node) => node.type === 'ScrollView' && node.props.horizontal)).toBe(true)
+      const selector = tree!.root.findAll((node) => node.type === 'View' && node.props.accessibilityRole === 'radiogroup')[0]!
+      expect(scrollOwners(selector)).toHaveLength(0)
+      expect(ancestors(strings).some((node) => node.type === 'ScrollView' && node.props.horizontal)).toBe(false)
     },
   )
 })

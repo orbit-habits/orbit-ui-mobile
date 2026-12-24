@@ -37,8 +37,6 @@ export const sendCodeRequestSchema = z.object({
   turnstileToken: z.string().optional(),
 })
 
-export type SendCodeRequest = z.infer<typeof sendCodeRequestSchema>
-
 export const verifyCodeRequestSchema = z.object({
   email: z.string(),
   code: z.string(),
@@ -46,18 +44,6 @@ export const verifyCodeRequestSchema = z.object({
   referralCode: z.string().optional(),
   turnstileToken: z.string().optional(),
 })
-
-export type VerifyCodeRequest = z.infer<typeof verifyCodeRequestSchema>
-
-export const googleAuthRequestSchema = z.object({
-  accessToken: z.string(),
-  language: z.string(),
-  googleAccessToken: z.string().optional(),
-  googleRefreshToken: z.string().optional(),
-  referralCode: z.string().optional(),
-})
-
-export type GoogleAuthRequest = z.infer<typeof googleAuthRequestSchema>
 
 export const googleCodeAuthRequestSchema = z.object({
   code: z.string(),
@@ -67,18 +53,10 @@ export const googleCodeAuthRequestSchema = z.object({
   referralCode: z.string().nullable().optional(),
 })
 
-export type GoogleCodeAuthRequest = z.infer<typeof googleCodeAuthRequestSchema>
-
 export const googleCodeAuthResponseSchema = backendLoginResponseSchema.extend({
   wasReactivated: z.boolean(),
 })
 export type GoogleCodeAuthResponse = z.infer<typeof googleCodeAuthResponseSchema>
-
-export const appleStartRequestSchema = z.object({
-  state: z.string().min(16),
-  language: z.string(),
-  referralCode: z.string().optional(),
-})
 
 export const appleStartResponseSchema = z.object({
   authorizationUrl: z.url(),

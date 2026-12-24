@@ -25,7 +25,7 @@ export function AchievementTile({ achievement }: Readonly<{ achievement: Achieve
       {hasProgress ? (
         <div className="flex flex-col gap-1">
           <ProgressBar value={current} max={target} label={t('progressScreen.achievements.progressLabel', { name, current, target })} />
-          <p className="font-[var(--font-mono)] text-[12px] leading-[17px] tabular-nums text-[var(--fg-3)]">{t('progressScreen.achievements.progress', { current, target })}</p>
+          <p className="text-[12px] leading-[17px] tabular-nums text-[var(--fg-3)]">{t('progressScreen.achievements.progress', { current, target })}</p>
         </div>
       ) : null}
     </div>

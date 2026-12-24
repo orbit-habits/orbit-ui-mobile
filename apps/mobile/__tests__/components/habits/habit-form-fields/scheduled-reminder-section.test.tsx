@@ -1,18 +1,12 @@
 import { controlStyle, pressableStyle } from '@/__tests__/support/press-feedback'
 import React from "react";
-import { RepeatReminderSection } from "@/components/habits/habit-form-fields/repeat-reminder-section";
 import { StyleSheet, type ViewStyle } from "react-native";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { MAX_SCHEDULED_REMINDERS } from "@orbit/shared/validation";
 import type { ScheduledReminderWhen } from "@orbit/shared/types/habit";
 import { createTokensV2 } from "@/lib/theme";
-import { ScheduledReminderSection as ClockEditor } from "@/components/habits/habit-form-fields/scheduled-reminder-section";
+import { ScheduledReminderSection } from "@/components/habits/habit-form-fields/scheduled-reminder-section";
 import { buildCreateHabitRequest, buildEmptyHabitFormValues } from "@orbit/shared/utils";
-
-function ScheduledReminderSection({ onToggleReminder, nested, ...props }: Parameters<typeof ClockEditor>[0] & { onToggleReminder: () => void; nested?: boolean }) {
-  const editor = <ClockEditor {...props} />
-  return nested ? editor : <RepeatReminderSection value={null} general={false} enabled={props.reminderEnabled} onToggle={onToggleReminder} onChange={vi.fn()}>{editor}</RepeatReminderSection>
-}
 
 const pushPermission = vi.hoisted(() => ({ status: "granted", includeTime: false, language: 'pt-BR', uses24HourClock: false }));
 vi.mock("@/hooks/use-push-notifications", () => ({
@@ -67,7 +61,6 @@ type Reminder = { when: ScheduledReminderWhen; time: string };
 function render(overrides: {
   reminderEnabled?: boolean;
   scheduledReminders?: Reminder[] | undefined;
-  nested?: boolean;
   hideDayBefore?: boolean;
   onSetScheduledReminders?: (reminders: Reminder[]) => void;
   onValidationError?: (message: string) => void;
@@ -81,10 +74,8 @@ function render(overrides: {
         tokens={tokens}
         reminderEnabled={overrides.reminderEnabled ?? true}
         scheduledReminders={overrides.scheduledReminders}
-        onToggleReminder={vi.fn()}
         onSetScheduledReminders={onSetScheduledReminders}
         onValidationError={onValidationError}
-        nested={overrides.nested}
         hideDayBefore={overrides.hideDayBefore}
       />,
     );
@@ -118,41 +109,9 @@ function texts(tree: TestTree): unknown[] {
 }
 
 describe("ScheduledReminderSection", () => {
-  it("makes the blocked permission sentence one padded settings control", () => {
-    pushPermission.status = "denied";
-    const { tree } = render({ reminderEnabled: true });
-    const controls = tree.root.findAll((node) => node.type === "Pressable" && node.props.accessibilityLabel === "habits.form.reminderPermissionNeeded");
-    expect(controls).toHaveLength(1);
-    const control = controls[0]!;
-    expect(control.props.accessibilityRole).toBe("button");
-    expect(control.props.accessibilityHint).toBe("habits.form.reminderSettingsHint");
-    const liveText = control.findAll((node) => node.type === "Text" && node.props.accessibilityLiveRegion === "polite");
-    expect(liveText).toHaveLength(1);
-    expect(liveText[0]!.props.children).toBe(control.props.accessibilityLabel);
-    const resting = pressableStyle(control, false);
-    const pressed = pressableStyle(control, true);
-    expect(resting.minHeight).toBe(48);
-    expect(pressed.backgroundColor).toBe(tokens.bgHover);
-    expect(pressed.paddingHorizontal).toBeGreaterThanOrEqual(8);
-    expect(pressed.paddingVertical).toBeGreaterThanOrEqual(4);
-    TestRenderer.act(() => (control.props.onHoverIn as () => void)());
-    const hovered = pressableStyle(control, false);
-    expect(hovered).toMatchObject({ backgroundColor: tokens.bgHover, paddingHorizontal: 8, paddingVertical: 8 });
-    TestRenderer.act(() => (control.props.onHoverOut as () => void)());
-    TestRenderer.act(() => (control.props.onFocus as (event: object) => void)({}));
-    expect(StyleSheet.flatten(control.findAll((node) => node.type === "View").at(-1)!.props.style as ViewStyle)).toMatchObject({ outlineWidth: 2, outlineOffset: -4, outlineColor: tokens.fg1 });
-    TestRenderer.act(() => (control.props.onBlur as (event: object) => void)({}));
-    expect(tree.root.findAll((node) => node.type === "Text" && node.props.children === "common.openSettings")).toHaveLength(0);
-  });
-
   it("hides the body while reminders are disabled", () => {
     const { tree } = render({ reminderEnabled: false });
     expect(texts(tree)).not.toContain("habits.form.scheduledReminderAdd");
-  });
-
-  it("omits its own switch when nested under the offset card", () => {
-    const { tree } = render({ nested: true });
-    expect(tree.root.findAll((node) => node.type === "Switch")).toHaveLength(0);
   });
 
   it("labels a same-day reminder distinctly from a day-before one", () => {
@@ -269,7 +228,7 @@ describe("ScheduledReminderSection", () => {
   });
 
   it('adds a day-before time to the relative request', () => {
-    const { tree, onSetScheduledReminders } = render({ scheduledReminders: [], nested: true })
+    const { tree, onSetScheduledReminders } = render({ scheduledReminders: [] })
     press(tree.root.findAll((node) => node.props.accessibilityRole === 'radio' && node.props.accessibilityLabel === 'habits.form.scheduledReminderDayBefore')[0]!)
     const picker = tree.root.findAll((node) => node.type === 'TimeField')[0]!
     TestRenderer.act(() => {

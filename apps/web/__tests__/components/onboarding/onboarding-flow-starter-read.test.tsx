@@ -9,6 +9,8 @@ import { OnboardingActionsProvider, type OnboardingActions } from '@/components/
 import { OnboardingFlow } from '@/components/onboarding/onboarding-flow'
 import { useOnboardingDraftStore } from '@/stores/onboarding-draft-store'
 
+const plain = (title: string) => title.replace('|', ' ')
+
 vi.mock('next/headers', () => ({ headers: async () => new Headers(), cookies: async () => ({ get: () => undefined }) }))
 vi.mock('next/navigation', async (importOriginal) => ({ ...await importOriginal<typeof import('next/navigation')>(), useRouter: () => ({ push: vi.fn(), replace: vi.fn() }), useSearchParams: () => new URLSearchParams() }))
 
@@ -44,7 +46,7 @@ function renderFlow() {
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <NextIntlClientProvider locale="en" messages={en} timeZone="UTC">
-        <OnboardingActionsProvider actions={actions()} isLive={false}><OnboardingFlow guided /></OnboardingActionsProvider>
+        <OnboardingActionsProvider actions={actions()} isLive={false}><OnboardingFlow /></OnboardingActionsProvider>
       </NextIntlClientProvider>
     </QueryClientProvider>,
   )
@@ -55,10 +57,10 @@ const tapWater = () => act(async () => { fireEvent.click(screen.getByRole('butto
 
 async function expectSummaryEmoji(value: string) {
   await waitFor(() => {
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(flow.guided.summary.question)
-    const emoji = within(screen.getByRole('group', { name: flow.guided.summary.question })).getByRole('button', { name: en.habits.form.emojiOpenPicker })
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(flow.sentence.want)
+    const emoji = screen.getByRole('button', { name: en.habits.form.emojiOpenPicker })
     expect(emoji).toHaveTextContent(value)
-    expect(emoji.querySelector('[data-emoji-well]')).toHaveAttribute('data-proposed')
+    expect(emoji).toHaveAttribute('data-proposed')
   })
 }
 
@@ -78,7 +80,7 @@ describe('a starter tapped while Orbit reads', () => {
   it('gets its own proposal when the signed-out read of the first phrase is still open', async () => {
     const transport = holdTransport()
     renderFlow()
-    fireEvent.change(screen.getByLabelText(flow.guided.what.question, { selector: 'textarea' }), { target: { value: 'Walk' } })
+    fireEvent.change(screen.getByLabelText(plain(flow.guided.what.question), { selector: 'textarea' }), { target: { value: 'Walk' } })
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: flow.continue })) })
     await waitFor(() => expect(transport.count('Walk')).toBe(1))
     goBack()

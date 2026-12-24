@@ -35,9 +35,7 @@ test("a pull request that changes tools/ runs its guard tests on the check part 
   assert.equal(commandsOf({ ui: ["README.md"] }, roots).some(({ name }) => name === tools.name), false)
 
   const check = workflow("ci.yml").jobs.check
-  const chromium = check.steps.find((step) => step.uses === CHROMIUM)
-  const part = /^matrix\.part == '([^']+)'$/.exec(chromium?.if ?? "")?.[1]
-  assert.ok(part, "one check part installs Chromium")
+  assert.equal(check.steps.find((step) => step.uses === CHROMIUM)?.if, "matrix.chromium")
   const selecting = check.strategy.matrix.include.filter(({ only }) => partOf(commands, { only }).some(({ name }) => name === tools.name))
-  assert.deepEqual(selecting.map(({ part: name }) => name), [part])
+  assert.deepEqual(selecting.map(({ chromium }) => chromium), [true], "one check part runs them, and it installs Chromium")
 })

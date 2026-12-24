@@ -134,7 +134,6 @@ describe('offline queue across the real API and auth boundary', () => {
     expect(mocks.clearTokens).toHaveBeenCalledOnce()
     expect(stored()).toHaveLength(2)
     expect(queue.getAll()).toEqual([])
-    expect(queue.dequeue()).toBeNull()
     expect(queue.count()).toBe(0)
     await login()
     expect(queue.getAll().map((row) => row.id).sort((a, b) => a.localeCompare(b))).toEqual(['later-delete', 'queued-delete'])

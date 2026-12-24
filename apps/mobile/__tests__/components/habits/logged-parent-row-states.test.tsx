@@ -85,7 +85,7 @@ describe('logged parent row states', () => {
   it('keeps the title colour and the hidden label of a logged row with no sub-habits', () => {
     const root = renderRow(loggedParent({ title: 'Leaf', hasSubHabits: false }))
     expect({ meta: visibleMeta(root), title: titleColor(root, 'Leaf'), hint: bodyHint(root) })
-      .toEqual({ meta: ['Habit'], title: tokens.fg1, hint: 'due tomorrow' })
+      .toEqual({ meta: [], title: tokens.fg1, hint: 'due tomorrow' })
   })
 
   it('keeps the bad check of a logged bad parent', () => {
@@ -95,13 +95,13 @@ describe('logged parent row states', () => {
 
   it('keeps the ratio check and the normal title of a parent with every sub-habit done and no log of its own', () => {
     const root = renderRow(loggedParent({ isLoggedInRange: false, dueDate: TODAY, scheduledDates: [TODAY] }), { childrenDone: 2 })
-    expect({ meta: visibleMeta(root), title: titleColor(root, 'Parent') }).toEqual({ meta: ['Habit', '2 of 2'], title: tokens.fg1 })
+    expect({ meta: visibleMeta(root), title: titleColor(root, 'Parent') }).toEqual({ meta: ['2 of 2'], title: tokens.fg1 })
   })
 
   it('dims a completed one-time parent task and shows no next due label', () => {
     const root = renderRow(loggedParent({ isLoggedInRange: false, isCompleted: true, frequencyUnit: null, frequencyQuantity: null }))
     expect({ meta: visibleMeta(root), title: titleColor(root, 'Parent'), check: checkPaint(root).fill })
-      .toEqual({ meta: ['Task', '0 of 2'], title: tokens.fg3, check: tokens.fg1 })
+      .toEqual({ meta: ['0 of 2'], title: tokens.fg3, check: tokens.fg1 })
   })
 
   it('dims a logged parent on a past date and shows no next due label', () => {

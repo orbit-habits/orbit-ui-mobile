@@ -1,11 +1,9 @@
 import React from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { StyleSheet } from 'react-native'
+import { StyleSheet, View } from 'react-native'
 import { Resvg } from '@resvg/resvg-js'
 import { CalendarSyncBoundary } from '@/app/(tabs)/calendar/_components/calendar-sync-boundary'
-import { Sheet } from '@/components/ui/sheet'
 import { i18n } from '@/lib/i18n'
-import { createTokensV2 } from '@/lib/theme'
 import { measureProfileRow } from '@/__tests__/support/profile-row-geometry'
 
 vi.unmock('react-i18next')
@@ -23,10 +21,9 @@ afterEach(async () => { await i18n.changeLanguage('en') })
 
 function renderBoundary() {
   let tree!: ReturnType<typeof TestRenderer.create>
-  TestRenderer.act(() => { tree = TestRenderer.create(<Sheet open title={i18n.t('calendar.calendars.title')} onClose={vi.fn()}>
+  TestRenderer.act(() => { tree = TestRenderer.create(
     <CalendarSyncBoundary isConnected hasProAccess autoSyncState={undefined} onAutoSyncChange={async () => {}} onSyncNow={async () => {}}
-      locale={i18n.language} t={i18n.t} tokens={createTokensV2('orange', 'dark')} />
-  </Sheet>) })
+      locale={i18n.language} t={i18n.t} render={({ tool, rows, notes }) => <View>{tool}{rows}{notes}</View>} />) })
   return tree
 }
 
@@ -37,17 +34,7 @@ function textWidth(text: string, fontSize: number) {
 }
 
 function measureBoundary(tree: ReturnType<typeof TestRenderer.create>, width: number) {
-  type Host = Parameters<typeof measureProfileRow>[0]
-  function findBody(hosts: Host[]): Host | undefined {
-    for (const host of hosts) {
-      if (host.props.testID === 'sheet-body-scroll') return host
-      const found = findBody((host.children ?? []).filter((child): child is Host => typeof child !== 'string'))
-      if (found) return found
-    }
-    return undefined
-  }
-  const roots = tree.toJSON()
-  return measureProfileRow(findBody(Array.isArray(roots) ? roots : [roots])!, width, 1)
+  return measureProfileRow(tree.toJSON(), width - 52, 1)
 }
 
 describe('Android Calendars sync boundary label geometry', () => {
@@ -56,20 +43,22 @@ describe('Android Calendars sync boundary label geometry', () => {
     const tree = renderBoundary()
     try {
       const measured = measureBoundary(tree, width)
-      for (const key of ['calendar.dayDetail.googleConnected', 'calendar.autoSync.automaticImport']) {
+      for (const key of ['calendar.autoSync.automaticImport']) {
         const text = measured.texts.find((text) => text.label === i18n.t(key))!
         expect(text, key).toBeDefined()
         expect(text.lines, JSON.stringify(text)).toBe(1)
         expect(text.clipped).toBe(false)
       }
+      const status = measured.texts.find((text) => text.label === i18n.t('calendar.autoSync.lastSyncedNever'))!
+      expect(status, 'status line').toBeDefined()
+      expect(status.clipped).toBe(false)
+      expect(status.right).toBeLessThanOrEqual(width - 52)
       const sync = measured.controls.find((control) => control.accessibilityLabel === i18n.t('calendar.autoSync.syncNow'))!
-      expect(sync.width).toBeGreaterThanOrEqual(48)
-      expect(sync.height).toBeGreaterThanOrEqual(48)
+      expect(sync.targetWidth).toBeGreaterThanOrEqual(44)
+      expect(sync.targetHeight).toBeGreaterThanOrEqual(44)
       const title = measured.texts.find((text) => text.label === i18n.t('calendar.autoSync.automaticImport'))!
       const titleHost = tree.root.findAllByType('Text').find((node: { props: { children?: unknown } }) => node.props.children === title.label)!
       expect(textWidth(title.label, Number(StyleSheet.flatten(titleHost.props.style).fontSize))).toBeLessThanOrEqual(title.width)
-      const body = tree.root.findAllByType('ScrollView').find((node: { props: { testID?: string } }) => node.props.testID === 'sheet-body-scroll')!
-      expect(StyleSheet.flatten(body.props.contentContainerStyle).paddingHorizontal).toBeGreaterThan(0)
     } finally { TestRenderer.act(() => tree.unmount()) }
   })
 

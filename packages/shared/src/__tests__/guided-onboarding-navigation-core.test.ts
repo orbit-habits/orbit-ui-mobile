@@ -82,9 +82,9 @@ describe('shared guided onboarding navigation', () => {
   it('leaves a view other than the repeat question where it is when the proposal arrives, and jumps one time per proposal', () => {
     const mounted = mountNavigation(ONBOARDING_WHAT_STEP, { needsCadence: true })
     mounted.moveTo(ONBOARDING_WHEN_STEP)
-    void act(() => mounted.state.go('unit', 1, { walking: true }))
+    void act(() => mounted.state.go('quantity', 1, { walking: true }))
     mounted.propose()
-    expect(mounted.state.navigation.view).toBe('unit')
+    expect(mounted.state.navigation.view).toBe('quantity')
     mounted.propose(false)
     void act(() => mounted.state.go('mode', 1))
     mounted.propose()

@@ -34,5 +34,5 @@ const styles = StyleSheet.create({
   achievement: { borderRadius: 20, ...insetHairlineRing, gap: 12, minWidth: 0, padding: PADDING.recordInset },
   achievementHeader: { alignItems: 'center', flexDirection: 'row', flexWrap: 'wrap', gap: 12 }, achievementCopy: { flexGrow: 1, flexShrink: 1, flexBasis: 120, gap: 4, minWidth: 0 },
   achievementName: { fontFamily: 'Geist_500Medium', fontSize: 14, lineHeight: 20 }, achievementBody: { fontFamily: 'Geist_400Regular', fontSize: 12, lineHeight: 17 }, achievementProgress: { gap: 4 },
-  meta: { fontFamily: 'GeistMono_400Regular', fontSize: 12, lineHeight: 16 },
+  meta: { fontFamily: 'Geist_400Regular', fontSize: 12, lineHeight: 16 },
 })

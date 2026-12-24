@@ -16,7 +16,7 @@ import { useProfile } from '@/hooks/use-profile'
 import { createUseReadBlockSession, type ReadBlockState, type ReadBlockBoundaryProps } from '@orbit/shared/chat/read-block-session-core'
 import { formatReadWindow, readBlockPresentation, readBlockFrameProps } from '@orbit/shared/chat/read-block-core'
 import { getAccountGeneration, subscribeToAccountGeneration } from '@/lib/session-epoch'
-import { BlockFrame as Frame } from '@/components/ui/block-frame'
+import { BlockFrame as Frame } from './block-frame'
 
 const useReadBlockSession = createUseReadBlockSession({
   useState, useRef, useEffect, getAccountGeneration, platform: 'mobile',

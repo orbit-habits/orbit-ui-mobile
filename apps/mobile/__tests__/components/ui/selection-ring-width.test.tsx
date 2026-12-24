@@ -9,9 +9,7 @@ import { HabitEmojiSelector } from '@/components/habits/habit-form-fields/habit-
 import { HabitMonthDaysField } from '@/components/habits/habit-form-fields/habit-month-days-field'
 import { ScheduledReminderSection } from '@/components/habits/habit-form-fields/scheduled-reminder-section'
 import { createStyles } from '@/components/habits/habit-form-fields/styles'
-import { Chip } from '@/components/ui/chip'
 import { DateField } from '@/components/ui/date-field'
-import { SegmentedControl } from '@/components/ui/segmented-control'
 import { RadioRow } from '@/components/ui/select-check'
 import { TimeField } from '@/components/ui/time-field'
 import { WeekdayPicker } from '@/components/ui/weekday-picker'
@@ -53,24 +51,53 @@ function openPicker(tree: TestTree) {
 const smileys = (props: Record<string, unknown>) => props.accessibilityRole === 'button' && props.accessibilityLabel === 'habits.form.emojiCategorySmileys'
 
 const controls: readonly { name: string; width: number; render: () => ReactElement; open?: (tree: TestTree) => void; control: (props: Record<string, unknown>) => boolean }[] = [
-  { name: 'non-period chip', width: 1, render: () => <Chip active onPress={vi.fn()}>Chip</Chip>, control: selectedState },
-  { name: 'period chip', width: 1.5, render: () => <Chip variant="period" active onPress={vi.fn()}>Chip</Chip>, control: selectedState },
-  { name: 'segment', width: 2, render: () => <SegmentedControl label="View" value="one" options={[{ value: 'one', label: 'One' }, { value: 'two', label: 'Two' }]} onChange={vi.fn()} />, control: selectedState },
   { name: 'time option', width: 2, render: () => <TimeField label="Time" value="09:00" hourCycle="h23" onChange={vi.fn()} />, open: openPicker, control: (props) => props.accessibilityRole === 'radio' && selectedState(props) },
-  { name: 'emoji category tab', width: 1, render: () => <HabitEmojiSelector selectedEmoji="😀" tokens={tokens} styles={createStyles(tokens)} onSelect={vi.fn()} />,
+  { name: 'emoji category tab', width: 1, render: () => <HabitEmojiSelector selectedEmoji="😀" styles={createStyles(tokens)} onSelect={vi.fn()} />,
     open: (tree) => { openPicker(tree); press(tree, smileys) }, control: smileys },
-  { name: 'emoji option', width: 2, render: () => <HabitEmojiSelector selectedEmoji="😀" tokens={tokens} styles={createStyles(tokens)} onSelect={vi.fn()} />,
+  { name: 'emoji option', width: 2, render: () => <HabitEmojiSelector selectedEmoji="😀" styles={createStyles(tokens)} onSelect={vi.fn()} />,
     open: openPicker, control: (props) => props.accessibilityLabel === 'habits.form.emoji: 😀' },
   { name: 'reminder option', width: 1, render: () => <ScheduledReminderSection tokens={tokens} reminderEnabled scheduledReminders={[]} onSetScheduledReminders={vi.fn()} onValidationError={vi.fn()} />,
     control: (props) => props.accessibilityLabel === 'habits.form.scheduledReminderSameDay' && props.accessibilityRole === 'radio' },
-  { name: 'weekday', width: 1.5, render: () => <WeekdayPicker label="Days" days={['Monday']} dayOptions={[{ value: 'Monday', label: 'Mon', accessibleLabel: 'Monday' }]} onToggleDay={vi.fn()} />, control: (props) => props.accessibilityLabel === 'Monday' },
   { name: 'month day', width: 1.5, render: () => <HabitMonthDaysField visible monthDays={[1]} anchorDay={1} quantity={1} onToggle={vi.fn()} />, control: (props) => props.accessibilityLabel === '1' && props.accessibilityRole === 'button' },
   { name: 'radio row', width: 1.5, render: () => <RadioRow label="Radio" selected onSelect={vi.fn()} />, control: (props) => props.accessibilityRole === 'radio' },
   { name: 'disabled radio row', width: 1.5, render: () => <RadioRow label="Radio" selected disabled reason="Sending" />, control: (props) => props.accessibilityRole === 'radio' },
-  { name: 'question scale option', width: 2, render: () => <QuestionControls question={scaleQuestion} answer={{ questionId: 'energy', number: 3 }} disabled={false} controller={new QuestionBlockController()} words={questionWords} />,
-    control: (props) => props.accessibilityRole === 'radio' && props.accessibilityLabel === '3' },
   { name: 'date field today', width: 1, render: () => <DateField value="" onChange={vi.fn()} />, open: openPicker, control: (props) => props.accessibilityLabel === todayLabel },
 ]
+
+function boxes(node: TestNode) {
+  return node.findAll((child) => typeof child.type === 'string').map((child) => StyleSheet.flatten(child.props.style as StyleProp<ViewStyle>))
+}
+
+describe('Selection without a ring', () => {
+  const weekday = (days: string[]) => <WeekdayPicker label="Days" days={days} dayOptions={[{ value: 'Monday', label: 'Mon', accessibleLabel: 'Monday' }]} onToggleDay={vi.fn()} />
+  const scale = (number: number) => <QuestionControls question={scaleQuestion} answer={{ questionId: 'energy', number }} disabled={false} controller={new QuestionBlockController()} words={questionWords} />
+  const mount = (element: ReactElement) => { let tree!: TestTree; TestRenderer.act(() => { tree = TestRenderer.create(element) }); return tree }
+
+  it('fills the chosen weekday and draws no ring', () => {
+    const chosen = mount(weekday(['Monday']))
+    const rest = mount(weekday([]))
+    const day = (tree: TestTree) => nodes(tree, (props) => props.accessibilityLabel === 'Monday')[0]!
+    expect(selectedState(day(chosen).props)).toBe(true)
+    expect(selectedState(day(rest).props)).toBe(false)
+    expect(nodes(chosen, (props) => props.testID === 'selection-ring')).toHaveLength(0)
+    expect(boxes(day(chosen)).some((box) => box.backgroundColor === tokens.fg1), 'the chosen day is filled').toBe(true)
+    expect(boxes(day(rest)).some((box) => box.backgroundColor !== undefined && box.backgroundColor !== 'transparent'), 'a day at rest has no fill').toBe(false)
+    TestRenderer.act(() => { chosen.unmount(); rest.unmount() })
+  })
+
+  it('fills the chosen scale answer with the ink and draws no dot', () => {
+    const tree = mount(scale(3))
+    const option = (number: string) => nodes(tree, (props) => props.accessibilityRole === 'radio' && props.accessibilityLabel === number)[0]!
+    const dots = (number: string) => boxes(option(number)).filter((box) => box.backgroundColor !== undefined && box.width !== undefined && box.width === box.height && box.borderRadius === (box.width as number) / 2)
+    expect(selectedState(option('3').props)).toBe(true)
+    expect(boxes(option('3')).some((box) => box.backgroundColor === tokens.fg1), 'the chosen answer is filled').toBe(true)
+    expect(boxes(option('2')).some((box) => box.backgroundColor === tokens.fg1), 'another answer is not filled').toBe(false)
+    expect(dots('3'), 'no dot marks the chosen answer').toHaveLength(0)
+    expect(dots('2'), 'another answer has none').toHaveLength(0)
+    expect(nodes(tree, (props) => props.testID === 'selection-ring')).toHaveLength(0)
+    TestRenderer.act(() => tree.unmount())
+  })
+})
 
 describe('Android selection ring width', () => {
   it.each(controls)('draws the $name ring at $width', ({ width, render, open, control }) => {

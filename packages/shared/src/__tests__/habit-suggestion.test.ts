@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { applyHabitEmojiSuggestion, buildHabitEmojiSuggestionAvailability, buildHabitFormPatchFromSuggestion } from '../utils/habit-form-helpers'
+import { applyHabitEmojiSuggestion, buildHabitFormPatchFromSuggestion } from '../utils/habit-form-helpers'
 import {
   habitSetupSuggestionSchema,
   type HabitSetupSuggestion,
@@ -207,14 +207,5 @@ describe('emoji-only suggestion application', () => {
     const onApply = vi.fn()
     expect(applyHabitEmojiSuggestion(emoji, '🏃', onApply)).toBe(false)
     expect(onApply).not.toHaveBeenCalled()
-  })
-
-  it.each([
-    ['', false, false, 'Title required'],
-    ['   ', false, false, 'Title required'],
-    ['Swim', true, false, 'Limit reached'],
-    ['Swim', false, true, undefined],
-  ] as const)('explains availability for title %j at limit %s', (title, atLimit, canSuggest, hint) => {
-    expect(buildHabitEmojiSuggestionAvailability(title, atLimit, { titleRequired: 'Title required', limitReached: 'Limit reached' })).toEqual({ canSuggest, ...(hint ? { hint } : {}) })
   })
 })

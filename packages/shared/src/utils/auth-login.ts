@@ -27,14 +27,6 @@ export const AUTH_BACKEND_ERROR_MAP: Record<string, string> = {
   'Invalid email format': 'auth.errors.invalidEmail',
 }
 
-export function getAuthLoginErrorKey(error: string): string | undefined {
-  return AUTH_BACKEND_ERROR_MAP[error]
-}
-
-export function getAuthLoginErrorKeyByCode(errorCode: string): string | undefined {
-  return AUTH_BACKEND_ERROR_CODE_MAP[errorCode]
-}
-
 export interface AuthLoginErrorInput {
   /** HTTP status when known (from ApiClientError.status or Response.status). */
   status?: number
@@ -212,40 +204,9 @@ export function createVerificationCodeDigits(length = VERIFICATION_CODE_LENGTH):
   return Array.from({ length }, () => '')
 }
 
-export function fillVerificationCodeDigits(
-  startIndex: number,
-  cleanValue: string,
-  current: string[],
-  codeLength = VERIFICATION_CODE_LENGTH,
-): { digits: string[]; nextFocusIndex: number } {
-  const chars = cleanValue.split('')
-  const nextDigits = [...current]
-
-  for (let index = 0; index < chars.length && startIndex + index < codeLength; index += 1) {
-    nextDigits[startIndex + index] = chars[index] ?? ''
-  }
-
-  return {
-    digits: nextDigits,
-    nextFocusIndex: Math.min(startIndex + chars.length, codeLength - 1),
-  }
-}
-
-export function isVerificationCodeComplete(
-  digits: readonly string[],
-  codeLength = VERIFICATION_CODE_LENGTH,
-): boolean {
-  return digits.join('').length === codeLength
-}
-
 export function getPendingAuthProvider(callback: { state: AuthCallbackState; provider?: 'apple' | 'google' } | undefined): 'apple' | 'google' | null {
   if (callback?.state !== 'pending') return null
   return callback.provider ?? 'google'
-}
-
-/** Whether the current sign-in surface shows the provider line of a callback: after a failure, and after a cancel. */
-export function showsAuthCallbackLine(callback: { state: AuthCallbackState } | undefined): boolean {
-  return callback?.state === 'failed' || callback?.state === 'cancelled'
 }
 
 /** The text of a failed provider sign-in: the refusal of a temporary address when the API names it in `raw`, else the failure of the provider. */
