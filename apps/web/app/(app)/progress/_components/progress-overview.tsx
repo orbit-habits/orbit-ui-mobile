@@ -8,14 +8,10 @@ import { PROGRESS_SUBMENUS } from '@orbit/shared/utils/progress-navigation'
 import { BigTitle } from '@/components/kit/big-title'
 import { Band } from '@/components/kit/band'
 import { Fact, Facts } from '@/components/kit/facts'
-import { PageSkeleton } from '@/components/kit/page-skeleton'
 import { MomentScreen, PageScreen } from '@/components/kit/screens'
-import { TopBar } from '@/components/kit/top-bar'
 import { pageParts, useWide } from '@/components/progress/split'
 import { LeadRow } from '@/components/progress/lead-row'
 import { SunChart, type SunReading } from '@/components/progress/sun'
-import { NotificationBell } from '@/components/navigation/notification-bell'
-import { ShareCardEntryButton } from '@/components/share/share-card-entry-button'
 import { InlineLoadError } from '@/components/ui/inline-load-error'
 import { ListRow } from '@/components/ui/list-row'
 import { PillLink } from '@/components/ui/pill-button'
@@ -27,17 +23,13 @@ import { useProfile } from '@/hooks/use-profile'
 import { useChangedProgressFigures } from '@/hooks/use-changed-progress-figures'
 import { useProgressRetrospective } from '@/hooks/use-retrospective'
 import { RetryWay } from '@/components/kit/ways'
+import { ProgressLoading, ProgressTop } from './progress-top'
 
 const SUN = { size: 270, hole: 62 }
 const SUN_WIDE = { size: 460, hole: 112 }
 const sunScene = (wide: boolean) => ({ act: 'center', options: { query: 'hub', size: wide ? 1.8 : 1.05, looks: [[0.9, 0.5], [0.3, -0.9], [-0.8, 0.2]] } }) as const
 const QUIET_SCENE = { act: 'beside', options: { target: 'sky', name: 'plant', thing: 1.9, tall: 1.12, size: 1.2 } } as const
 const OFF_RATES = Array.from({ length: 30 }, (_, index) => 30 + ((index * 13) % 20))
-
-function ProgressTop({ share = true }: Readonly<{ share?: boolean }>) {
-  const t = useTranslations()
-  return <TopBar views={<b className="k-place lg:sr-only">{t('nav.progress')}</b>} tools={<>{share ? <ShareCardEntryButton variant="button" /> : null}<span className="lg:hidden"><NotificationBell /></span></>} />
-}
 
 function useSun(size: number, hole: number) {
   const t = useTranslations()
@@ -142,7 +134,7 @@ export function ProgressOverviewRoute() {
   const { size, hole } = wide ? SUN_WIDE : SUN
   const { retrospective, rays, reading } = useSun(size, hole)
   const status = resolveProgressWindowStatus(retrospective)
-  if (status === 'loading') return <PageSkeleton name={name} shape="sun" label={t('progressScreen.loading')} />
+  if (status === 'loading') return <ProgressLoading />
   if (status === 'empty' || status === 'quiet') {
     const key = status === 'empty' ? 'empty' : 'quiet'
     return <MomentScreen name={name} top={<ProgressTop />} scene={QUIET_SCENE} title={t(`progressScreen.window.${key}`)} line={t(`progressScreen.orbit.${status === 'empty' ? 'empty' : 'quietWindow'}`)} ways={<PillLink href="/">{t(`progressScreen.window.${key}Action`)}</PillLink>}><div className="k-s16" /><SectionRows /></MomentScreen>

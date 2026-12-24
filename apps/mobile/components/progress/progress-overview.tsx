@@ -125,7 +125,7 @@ export function ProgressOverviewRoute() {
   const rays: SunReading[] = buildSunRays(series, BOX, HOLE).map((ray) => ({ ...ray, reading: reading(ray.startDate) }))
   const open = (route: string) => router.push(route)
   const top = <ProgressTop />
-  if (status === 'loading') return <PageSkeleton shape="sun" label={t('progressScreen.loading')} />
+  if (status === 'loading') return <PageSkeleton shape="sun" label={t('progressScreen.loading')} top={top} />
   if (status === 'empty' || status === 'quiet') {
     return <MomentScreen top={top} scene={{ act: 'beside', options: { target: 'sky', name: 'plant', thing: 1.9, tall: 1.12, size: 1.2 } }} title={t(`progressScreen.window.${status}`)} line={t(`progressScreen.orbit.${status === 'empty' ? 'empty' : 'quietWindow'}`)} ways={<PillButton onClick={() => router.navigate('/(tabs)')}>{t(`progressScreen.window.${status}Action`)}</PillButton>}><SectionRows onOpen={open} /></MomentScreen>
   }

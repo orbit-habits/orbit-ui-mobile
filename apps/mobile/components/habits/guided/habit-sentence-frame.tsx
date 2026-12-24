@@ -100,7 +100,7 @@ export function HabitSentenceFrame({ flow, formHelpers, fields, view, step, onBa
   const item = { itemType: formHelpers.form.watch('itemType'), isGeneral: formHelpers.isGeneral }
   const activeId = habitSentenceWordOfStep(step)
   const hasActive = pieces.some((piece) => piece.kind === 'word' && piece.id === activeId)
-  const showQuestion = !asTitle && step !== 'summary' && !hasActive && Boolean(activeId)
+  const showQuestion = !asTitle && step !== 'summary' && !hasActive && (Boolean(activeId) || step === 'emoji')
   const locked = (id: string) => id === 'when' && lockedGeneral === true
   const wordLabel = (piece: { id: string; text: string }) => [t('habits.sentence.change', { text: piece.text }), locked(piece.id) ? t('common.locked') : null].filter(Boolean).join(', ')
   const emoji = formHelpers.form.watch('emoji')
