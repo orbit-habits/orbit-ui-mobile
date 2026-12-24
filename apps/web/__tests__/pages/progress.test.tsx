@@ -254,6 +254,8 @@ async function selectGoalFilter(view: string) {
   await waitFor(() => expect(screen.getByRole('button', { name: `progressScreen.goals.filter: progressScreen.goals.${view}` })).toBeInTheDocument())
 }
 
+const saved = { goals: mocks.goals.data, retrospective: mocks.retrospective.data }
+
 describe('ProgressContent', () => {
   let queryClient: QueryClient
 
@@ -423,6 +425,8 @@ describe('ProgressContent', () => {
     mocks.useRealRepair = false
     mocks.usePortugueseCatalog = false
     mocks.useEnglishCatalog = false
+    mocks.goals.data = saved.goals
+    mocks.retrospective.data = saved.retrospective
     useChatStore.setState({ draft: '', contextualSuggestion: null })
     useUIStore.getState().setAstraConversationOpen(false)
     mocks.account.profile.timeZone = 'America/Sao_Paulo'
@@ -717,6 +721,7 @@ describe('ProgressContent', () => {
     view.unmount()
     mocks.goals.isLoading = false
     mocks.goals.isError = true
+    Reflect.deleteProperty(mocks.goals, 'data')
     render(<GoalsPage />)
     await waitForLazyContent()
     expect(screen.queryByText('progressScreen.goals.empty')).not.toBeInTheDocument()
@@ -771,6 +776,7 @@ describe('ProgressContent', () => {
     expectSectionLinks()
     view.unmount()
     mocks.retrospective.error = { status: 500, data: { errorCode: 'INTERNAL_SERVER_ERROR' } }
+    Reflect.deleteProperty(mocks.retrospective, 'data')
     render(<ProgressPage />)
     await waitForLazyContent()
     expect(screen.queryByText('progressScreen.window.lockedBody')).not.toBeInTheDocument()

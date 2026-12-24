@@ -60,6 +60,7 @@ describe('resolveProgressWindowStatus', () => {
     [{ isLoading: true, isError: false, error: null }, 'loading'],
     [{ isLoading: false, isError: true, error: payGate }, 'locked'],
     [{ isLoading: false, isError: true, error: noHabits }, 'empty'],
+    [{ isLoading: false, isError: true, error: noHabits, data: readyResponse }, 'empty'],
     [{ isLoading: false, isError: false, error: null, data: quietResponse }, 'quiet'],
     [{ isLoading: false, isError: false, error: null, data: readyResponse }, 'ready'],
     [{ isLoading: false, isError: true, error: serverError }, 'error'],
