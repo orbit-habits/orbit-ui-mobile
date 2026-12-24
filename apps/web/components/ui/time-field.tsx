@@ -60,7 +60,7 @@ function TimeOption({
           ? 'bg-[var(--bg-hover)] text-[var(--fg-1)] hover:bg-[var(--bg-hover)] active:bg-[var(--bg-hover)]'
           : 'text-[var(--fg-1)] hover:bg-[var(--bg-hover)] active:bg-[var(--bg-hover)]'
       }`}
-      style={{ fontFamily: 'var(--font-mono)', fontVariantNumeric: 'tabular-nums' }}
+      style={{ fontFamily: 'var(--font-sans)', fontVariantNumeric: 'tabular-nums' }}
     >
       <span className="inline-block">{formattedValue}</span>
     </button></RadioItem>
@@ -124,10 +124,10 @@ interface TimeEntryProps {
 }
 
 function timeEntryInputClass(canClear: boolean, error: string | undefined, proposed: boolean) {
-  const ring = error ? 'shadow-[inset_0_0_0_2px_var(--status-bad)]' : proposed ? '' : 'shadow-[inset_0_0_0_1px_var(--border-control)]'
+  const line = error ? 'border-[var(--status-bad-text)] focus-visible:border-[var(--fg-1)]' : 'border-[var(--hairline-strong)] focus-visible:border-[var(--fg-1)]'
   const color = proposed ? 'text-[var(--fg-3)]' : 'text-[var(--fg-1)]'
   const paddingRight = canClear ? 'pr-[calc(2*var(--touch-min)+var(--orbit-space-8))]' : 'pr-[calc(var(--touch-min)+var(--orbit-space-8))]'
-  return `orbit-field-hover min-h-[54px] w-full rounded-[12px] border-0 bg-[var(--bg-field)] px-4 text-base ${color} outline-none focus-visible:shadow-[inset_0_0_0_2px_var(--primary)] forced-colors:border-2 forced-colors:border-[CanvasText] forced-colors:focus-visible:border-[Highlight] ${paddingRight} ${ring} disabled:opacity-60`
+  return `min-h-[54px] w-full rounded-none border-0 border-b-[1.5px] border-solid bg-transparent px-0 text-[17px] placeholder:text-[var(--fg-3)] caret-[var(--primary-soft)] ${color} outline-none forced-colors:border-b-2 forced-colors:focus-visible:border-[Highlight] ${paddingRight} ${line} disabled:opacity-60`
 }
 
 function TimeEntry(props: Readonly<TimeEntryProps>) {
@@ -139,7 +139,7 @@ function TimeEntry(props: Readonly<TimeEntryProps>) {
   const isProposed = Boolean(proposed)
   return (
     <>
-      <label htmlFor={inputId} className="text-sm font-medium text-[var(--fg-2)]">{label}</label>
+      <label htmlFor={inputId} className="k-label">{label}</label>
       <Proposed keepMounted inset appearance={error ? 'plain' : undefined} proposed={isProposed} scope="field" label={proposed?.label ?? ''}>
         <div className="relative">
           <input

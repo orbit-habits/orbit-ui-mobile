@@ -25,15 +25,18 @@ tags:
 - extendedWaitUntil:
     visible: "Habit 1"
     timeout: 60000
-- tapOn: "(Not done|Não feito), (Log Habit|Registrar hábito): Habit 1"
-- extendedWaitUntil:
-    visible: "You did it|Você conseguiu.*"
-    timeout: 30000
+- runFlow:
+    file: parts/log-habit.yaml
+    env:
+      TITLE: Habit 1
+- assertVisible: "You did it|Você conseguiu.*"
+- tapOn: "See today|Ver hoje"
 - tapOn: "All|Todos"
 - extendedWaitUntil:
     visible: "Tomorrow|Amanhã"
     timeout: 30000
-- tapOn: "(More actions|Mais ações)"
+# A row of the All list opens its menu on a long press.
+- longPressOn: "Habit 1"
 - extendedWaitUntil:
     visible: "Edit|Editar"
     timeout: 20000

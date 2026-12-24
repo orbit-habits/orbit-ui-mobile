@@ -13,16 +13,17 @@ export const styles = StyleSheet.create({
   },
   widgetHeading: {
     fontFamily: 'Geist_500Medium',
-    fontSize: 16,
+    fontSize: 17,
   },
   widgetList: { gap: 12 },
   widgetStepRow: {
     flexDirection: 'row',
-    gap: 8,
+    gap: 12,
   },
   widgetStepNumber: {
-    fontFamily: 'GeistMono_500Medium',
-    fontSize: 14,
+    fontFamily: 'Geist_500Medium',
+    fontSize: 16,
+    lineHeight: 23,
     fontVariant: ['tabular-nums'],
   },
   widgetFeatureRow: {
@@ -33,7 +34,7 @@ export const styles = StyleSheet.create({
   widgetItemText: {
     flex: 1,
     fontFamily: 'Geist_400Regular',
-    fontSize: 14,
-    lineHeight: 21,
+    fontSize: 16,
+    lineHeight: 23,
   },
 })

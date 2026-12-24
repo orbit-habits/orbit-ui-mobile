@@ -45,7 +45,7 @@ it.each(['before hydration', 'before passive subscription'] as const)(
         for (const fontSize of ['16px', '32px', '16px']) {
           await act(async () => { document.documentElement.style.fontSize = fontSize })
           await waitFor(() => expect(phase(container)).toEqual({
-            rootFont: fontSize, headings: fontSize === '32px' ? [1, 1] : [0, 0],
+            rootFont: fontSize, headings: fontSize === '32px' && !selecting ? [1, 1] : [0, 0],
           }))
           expect(Array.from(container.querySelectorAll('[data-testid="habit-row"]'))).toEqual(rows)
         }
@@ -102,7 +102,7 @@ it.each([320, 412, 1352])('hydrates the depth-2 heading and footer before measur
   const footer = heading.nextElementSibling!
   expect(phase(container)).toEqual({ rootFont: '16px', headings: [0, 0, 1] })
   expect(heading).toHaveTextContent('Grandchild')
-  expect(footer).toHaveTextContent('Habit')
+  expect(footer).not.toHaveTextContent('Habit')
   expect(footer).toHaveTextContent('0 of 2')
   const recoverable = vi.fn()
   const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined)
@@ -124,7 +124,7 @@ it.each([320, 412, 1352])('hydrates the depth-2 heading and footer before measur
     expect(grandchild.querySelector('[data-habit-row-heading]')).toBe(heading)
     expect(heading.nextElementSibling).toBe(footer)
     expect(phase(container)).toEqual({ rootFont: '16px', headings: [0, 0, 1] })
-    expect(observations.size).toBe(12)
+    expect(observations.size).toBe(9)
     const assertObservedOwners = () => {
       for (const row of rows) {
         expect(observations.has(row.parentElement!)).toBe(true)

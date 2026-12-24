@@ -1,10 +1,22 @@
 import { createRequire } from 'node:module'
 import { describe, expect, it } from 'vitest'
+import { dueTimeInstant } from '../utils/repeat-reminders'
 import { habitFormSchema, validateHabitForm } from '../validation/habit-form'
 import { habitDetailSchema, habitScheduleItemSchema, normalizedHabitSchema } from '../types/habit'
 import { createMockHabit } from './factories'
 
 const repeat = { intervalMinutes: 30 }
+describe('the instant of the reminder time', () => {
+  it.each([
+    ['Asia/Tokyo', '2026-12-22T09:00:00.000Z'],
+    ['America/Sao_Paulo', '2026-12-22T21:00:00.000Z'],
+    ['Pacific/Auckland', '2026-12-22T05:00:00.000Z'],
+  ])('reads 18:00:00 on the clock of %s, not of the device', (zone, instant) => {
+    expect(dueTimeInstant('2026-12-22', '18:00:00', zone)).toBe(instant)
+  })
+  it('is null for a time that is not a clock', () => { expect(dueTimeInstant('2026-12-22', 'soon', 'Asia/Tokyo')).toBeNull() })
+})
+
 describe('repeat reminder contract and validation', () => {
   it.each([habitDetailSchema, habitScheduleItemSchema, normalizedHabitSchema])('preserves next instant absence, null and UTC value', (schema) => {
     const habit = { ...createMockHabit(), linkedGoals: [], children: [] }

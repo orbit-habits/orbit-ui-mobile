@@ -3,7 +3,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   clearStoredAuthReturnUrl,
   clearStoredReferralCode,
-  consumeStoredAuthReturnUrl,
   createAuthReturnUrlAttempt,
   getSafeReturnUrl,
   getStoredAuthReturnUrl,
@@ -128,14 +127,12 @@ describe('mobile auth flow helpers', () => {
     expect(setItemMock).not.toHaveBeenCalled()
   })
 
-  it('stores, consumes, and clears safe return URLs', async () => {
-    getItemMock.mockResolvedValueOnce('/dashboard')
+  it('stores, reads, and clears safe return URLs', async () => {
     getItemMock.mockResolvedValueOnce('/dashboard')
 
     const attemptId = createAuthReturnUrlAttempt()
     await storeAuthReturnUrl('/dashboard', attemptId)
     await expect(getStoredAuthReturnUrl(attemptId)).resolves.toBe('/dashboard')
-    await expect(consumeStoredAuthReturnUrl(attemptId)).resolves.toBe('/dashboard')
     await clearStoredAuthReturnUrl(attemptId)
 
     expect(setItemMock).toHaveBeenCalledWith('auth_return_url', '/dashboard')
@@ -245,7 +242,7 @@ describe('mobile auth flow helpers', () => {
     await expect(getStoredAuthReturnUrl(replacementAttemptId)).resolves.toBe('/replacement')
   })
 
-  it('does not consume a newer return URL after its attempt replaces an older queued read', async () => {
+  it('does not read a newer return URL after its attempt replaces an older queued read', async () => {
     let storedUrl: string | null = '/older'
     let releaseRead!: (url: string | null) => void
     getItemMock.mockImplementationOnce(() => new Promise<string | null>((resolve) => { releaseRead = resolve }))
@@ -253,12 +250,12 @@ describe('mobile auth flow helpers', () => {
     setItemMock.mockImplementation((_key: string, url: string) => { storedUrl = url; return Promise.resolve() })
     removeItemMock.mockImplementation(() => { storedUrl = null; return Promise.resolve() })
     const oldAttemptId = createAuthReturnUrlAttempt()
-    const oldConsume = consumeStoredAuthReturnUrl(oldAttemptId)
+    const oldRead = getStoredAuthReturnUrl(oldAttemptId)
     await vi.waitFor(() => expect(getItemMock).toHaveBeenCalledTimes(1))
     const newAttemptId = createAuthReturnUrlAttempt()
     const newStore = storeAuthReturnUrl('/newer', newAttemptId)
     releaseRead('/older')
-    await expect(oldConsume).resolves.toBeNull()
+    await expect(oldRead).resolves.toBeNull()
     await newStore
 
     expect(isAuthReturnUrlAttemptCurrent(oldAttemptId)).toBe(false)

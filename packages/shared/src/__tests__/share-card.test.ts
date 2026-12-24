@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   buildRecapRequestUrl,
   buildShareCardStats,
-  buildProgressShareCardStats,
+  buildSharePoster,
   buildShareCardWeekday,
   formatCompletionRate,
   isRecapShareEmpty,
@@ -143,14 +143,14 @@ describe('isRecapShareEmpty', () => {
 })
 
 
-describe('buildProgressShareCardStats', () => {
-  it('restores the production order and rounded completion rate', () => {
-    const metrics = createMockRetrospectiveMetrics({ completionRate: 73.5, totalCompletions: 40, bestStreak: 18, activeDays: 5 })
-    expect(buildProgressShareCardStats(metrics)).toEqual([
-      { labelKey: 'shareCard.stats.completionRate', value: '74%' },
-      { labelKey: 'shareCard.stats.completions', value: '40' },
-      { labelKey: 'shareCard.stats.bestStreak', value: '18' },
-      { labelKey: 'shareCard.stats.activeDays', value: '5' },
-    ])
+describe('buildSharePoster', () => {
+  it('puts the streak first, and the rounded rate and the completions at the foot', () => {
+    const metrics = createMockRetrospectiveMetrics({ completionRate: 73.5, totalCompletions: 40, currentStreak: 12, bestStreak: 18, activeDays: 5 })
+    expect(buildSharePoster(metrics)).toEqual({ kind: 'streak', figure: 12, completionRate: '74%', completions: 40, bestStreak: 18, activeDays: 5 })
+  })
+
+  it('tells the active days when the streak is zero, and never a zero streak', () => {
+    const metrics = createMockRetrospectiveMetrics({ completionRate: 50, totalCompletions: 3, currentStreak: 0, bestStreak: 2, activeDays: 3 })
+    expect(buildSharePoster(metrics)).toEqual({ kind: 'active-days', figure: 3, completionRate: '50%', completions: 3, bestStreak: 2, activeDays: null })
   })
 })

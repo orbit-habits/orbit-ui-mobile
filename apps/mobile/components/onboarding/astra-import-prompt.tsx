@@ -8,7 +8,7 @@ import { CHAT_DRAFT_STORAGE_KEY } from '@orbit/shared/hooks'
 import { useProfile } from '@/hooks/use-profile'
 import { useOnboardingDraftStore } from '@/stores/onboarding-draft-store'
 import { performQueuedApiMutation } from '@/lib/queued-api-mutation'
-import { PromptSheet } from '@/components/ui/prompt-sheet'
+import { PromptMoment } from '@/components/pro/prompt-moment'
 import { useSheetPresence } from '@/components/ui/sheet-presence'
 import { useUIStore } from '@/stores/ui-store'
 import { useAccountId } from '@/lib/account-scope'
@@ -101,7 +101,8 @@ export function AstraImportPrompt({ suppressed }: Readonly<{ suppressed: boolean
     })
 
   return (
-    <PromptSheet
+    <PromptMoment
+      scene={{ act: 'lift', options: { target: 'sky', name: 'book', thing: 1.4, size: 0.9 } }}
       key={sheetKey}
       ref={sheetRef}
       onClose={() => {

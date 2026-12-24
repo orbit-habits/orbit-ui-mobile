@@ -4,7 +4,7 @@ import type { GoalType } from '../types/goal'
 import { getGoalDraftFieldErrorKeys, isStreakGoal } from './goal-form'
 
 /** The questions of the goal flow, in order. The summary is the last step and the place edit opens on. */
-export type GoalFlowStep = 'what' | 'track' | 'amount' | 'deadline' | 'habits' | 'summary'
+export type GoalFlowStep = 'what' | 'amount' | 'deadline' | 'track' | 'habits' | 'summary'
 
 export interface GoalFlowNavigation {
   step: GoalFlowStep
@@ -22,7 +22,7 @@ export interface GoalFlowOptions {
 /** The steps that remain for this draft. Edit opens on the summary and shows no other step until the person opens one. */
 export function goalFlowSteps({ mode, fromHabit }: GoalFlowOptions): GoalFlowStep[] {
   if (mode === 'edit') return ['summary']
-  return fromHabit ? ['what', 'track', 'amount', 'deadline', 'summary'] : ['what', 'track', 'amount', 'deadline', 'habits', 'summary']
+  return fromHabit ? ['what', 'amount', 'deadline', 'track', 'summary'] : ['what', 'amount', 'deadline', 'track', 'habits', 'summary']
 }
 
 export function startGoalFlow(mode: GoalFlowOptions['mode']): GoalFlowNavigation {
@@ -70,8 +70,9 @@ export interface GoalFlowStepError {
 /**
  * The hint a step shows on an empty or invalid continue. The same keys the current form shows for the same values:
  * the create sheet requires a title, and the edit modal builds one from the target and the unit when it is empty.
+ * `complete` is the check before the goal saves: only then an empty unit is a fault.
  */
-export function getGoalFlowStepError(step: GoalFlowStep, draft: GoalFlowStepDraft, mode: GoalFlowOptions['mode'] = 'create'): GoalFlowStepError | null {
+export function getGoalFlowStepError(step: GoalFlowStep, draft: GoalFlowStepDraft, mode: GoalFlowOptions['mode'] = 'create', complete = false): GoalFlowStepError | null {
   if (step === 'what') {
     const description = draft.description.trim()
     if (description.length === 0) return mode === 'create' ? { field: 'description', key: 'goals.form.titleRequired' } : null
@@ -80,7 +81,7 @@ export function getGoalFlowStepError(step: GoalFlowStep, draft: GoalFlowStepDraf
   if (step !== 'amount') return null
   const keys = getGoalDraftFieldErrorKeys(draft.description, draft.targetValue, draft.unit)
   if (keys.targetValue) return { field: 'targetValue', key: keys.targetValue }
-  return keys.unit ? { field: 'unit', key: keys.unit } : null
+  return keys.unit && (complete || draft.unit.trim().length > 0) ? { field: 'unit', key: keys.unit } : null
 }
 
 /** The step a field belongs to: a hint on the summary opens that step. */

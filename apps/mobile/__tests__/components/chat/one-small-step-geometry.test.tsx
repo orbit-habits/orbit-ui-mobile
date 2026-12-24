@@ -1,12 +1,14 @@
 import React from 'react'
 import { StyleSheet, View, type TextStyle } from 'react-native'
 import { afterEach, expect, it, vi } from 'vitest'
-import { BUTTON_SIZES, SMALL_PILL_VISIBLE_MIN, typeRoles } from '@orbit/shared/theme'
+import { typeRoles } from '@orbit/shared/theme'
 import { makeOneSmallStepCard } from '@orbit/shared/test-support/chat-fixtures'
 import { OneSmallStepCard } from '@/components/chat/one-small-step-card'
 import { measureProfileRow } from '@/__tests__/support/profile-row-geometry'
 import { __resetTestHostConfig, __setWindowDimensions } from '@/test-mocks/react-native'
 import { i18n } from '@/lib/i18n'
+import { kitType } from '@/lib/theme'
+import { SIZES } from '@/components/kit/sizes'
 
 vi.unmock('react-i18next')
 const renderer = require('react-test-renderer') as typeof import('react-test-renderer')
@@ -24,7 +26,7 @@ it.each([320, 412, 1352].flatMap(width => (['en', 'pt-BR'] as const).flatMap(loc
   await i18n.changeLanguage(locale)
   const card = makeOneSmallStepCard(locale)
   let tree!: Tree
-  await renderer.act(() => { tree = renderer.create(<View style={{ padding: 16 }}><OneSmallStepCard card={card} onSendMessage={vi.fn()} /></View>) as Tree })
+  await renderer.act(() => { tree = renderer.create(<View style={{ padding: 16 }}><OneSmallStepCard card={card} onSendMessage={vi.fn()} /></View>) })
   try {
     const layout = measureProfileRow(measurable(tree.toJSON()), Math.min(width, 740), fontScale)
     const frame = layout.boxes.find(box => box.testID === 'block-frame-resting')!
@@ -44,9 +46,9 @@ it.each([320, 412, 1352].flatMap(width => (['en', 'pt-BR'] as const).flatMap(loc
       expect(button.right, action.label).toBeLessThanOrEqual(frame.right)
       expect(button.top, action.label).toBeGreaterThanOrEqual(frame.top)
       expect(button.bottom, action.label).toBeLessThanOrEqual(frame.bottom)
-      expect(button.height).toBeGreaterThanOrEqual(SMALL_PILL_VISIBLE_MIN)
+      expect(button.height).toBeGreaterThanOrEqual(SIZES.answer.height)
       const text = tree.root.findAll(node => String(node.type) === 'Text' && node.props.children === action.label)[0]!
-      expect(StyleSheet.flatten(text.props.style as TextStyle).fontSize).toBe(BUTTON_SIZES.sm.fontSize)
+      expect(StyleSheet.flatten(text.props.style as TextStyle).fontSize).toBe(kitType.pill.fontSize)
     }
   } finally { await renderer.act(() => tree.unmount()) }
 })
@@ -54,12 +56,12 @@ it.each([320, 412, 1352].flatMap(width => (['en', 'pt-BR'] as const).flatMap(loc
 it('renders the Android starting step with the shared h2 metrics', async () => {
   const card = makeOneSmallStepCard('en')
   let tree!: Tree
-  await renderer.act(() => { tree = renderer.create(<OneSmallStepCard card={card} />) as Tree })
+  await renderer.act(() => { tree = renderer.create(<OneSmallStepCard card={card} />) })
   try {
-    const text = tree.root.findAll(node => String(node.type) === 'Text' && node.props.children === card.suggestion.step)[0]!
+    const text = tree.root.findAll(node => String(node.type) === 'Text' && node.props.children === card.suggestion.step && (StyleSheet.flatten(node.props.style) as { opacity?: number }).opacity !== 0)[0]!
     expect(StyleSheet.flatten(text.props.style)).toMatchObject({
       fontSize: typeRoles.h2.size,
-      fontFamily: 'Geist_500Medium',
+      fontFamily: 'SpaceGrotesk_600SemiBold',
       lineHeight: typeRoles.h2.size * typeRoles.h2.lineHeight,
       letterSpacing: typeRoles.h2.size * typeRoles.h2.letterSpacingEm,
     })

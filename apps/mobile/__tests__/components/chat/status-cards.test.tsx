@@ -20,10 +20,9 @@ vi.mock('react-i18next', () => ({ useTranslation: () => ({
   t: (key: string, params?: Record<string, unknown>) => params ? `${key}:${JSON.stringify(params)}` : key,
   i18n: { language: mocks.language },
 }) }))
-vi.mock('@/components/ui/progress-ring', () => ({ ProgressRing: ({ label }: { label: string }) => <View accessibilityRole="progressbar" accessibilityLabel={label} /> }))
 vi.mock('@/components/ui/progress-bar', () => ({ ProgressBar: ({ value, max, label }: { value: number; max: number; label: string }) => <View accessibilityRole="progressbar" accessibilityLabel={label} accessibilityValue={{ min: 0, max, now: value }} /> }))
 vi.mock('@/components/ui/pill-button', () => ({ Button: ({ children, onClick }: { children: React.ReactNode; onClick: () => void }) => <Pressable accessibilityRole="button" onPress={onClick}><Text>{children}</Text></Pressable> }))
-vi.mock('@/components/ui/block-frame', () => ({ BlockFrame: ({ items, body, actions }: BlockFrameProps) => <View>{body}{items.map((item) => <View testID="card-row" nativeID={item.status ?? 'normal'} key={item.id}>{item.label}{item.meta ? <Text>{item.meta}</Text> : null}{item.control}</View>)}{actions}</View> }))
+vi.mock('@/components/chat/block-frame', () => ({ BlockFrame: ({ items, body, actions }: BlockFrameProps) => <View>{body}{items.map((item) => <View testID="card-row" nativeID={item.status ?? 'normal'} key={item.id}>{item.label}{item.meta ? <Text>{item.meta}</Text> : null}{item.control}</View>)}{actions}</View> }))
 vi.mock('@/lib/theme', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/theme')>()
   return { ...actual, createTokensV2: () => new Proxy({}, { get: () => '#111111' }) }
@@ -134,9 +133,9 @@ it('renders API streak, calendar and both record list blocks in the final messag
   expect(renderedText(tree.toJSON())).toContain('Evening')
   expect(tree.root.findAllByType(RecordListCard)).toHaveLength(2)
   TestRenderer.act(() => tree.update(<MessageBubble message={message} isStreaming />))
-  expect(tree.root.findAllByType(RecordListCard)).toHaveLength(0)
-  expect(tree.root.findAllByType(StreakCard)).toHaveLength(0)
-  expect(tree.root.findAllByType(CalendarCard)).toHaveLength(0)
+  expect(tree.root.findAllByType(RecordListCard)).toHaveLength(2)
+  expect(tree.root.findAllByType(StreakCard)).toHaveLength(1)
+  expect(tree.root.findAllByType(CalendarCard)).toHaveLength(1)
   TestRenderer.act(() => tree.update(<MessageBubble message={{ ...message, role: 'user' }} />))
   expect(tree.root.findAllByType(RecordListCard)).toHaveLength(0)
   expect(tree.root.findAllByType(StreakCard)).toHaveLength(0)

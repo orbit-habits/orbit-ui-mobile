@@ -1,7 +1,6 @@
 import type { ReactElement } from 'react'
 import { StyleSheet } from 'react-native'
 import { describe, expect, it, vi } from 'vitest'
-import { CalendarStats } from '@/app/(tabs)/calendar/_components/calendar-stats'
 import { StatTile } from '@/components/ui/stat-tile'
 import { createTokensV2, radius } from '@/lib/theme'
 
@@ -11,12 +10,6 @@ const TestRenderer = require('react-test-renderer')
 const tokens = createTokensV2('purple', 'dark')
 
 type Node = { type: unknown; props: Record<string, any>; findAll(predicate: (node: Node) => boolean): Node[] }
-
-const stats = [
-  { key: 'bestStreak', value: 5, label: 'Best' },
-  { key: 'totalLogs', value: 12, label: 'Logged' },
-  { key: 'missed', value: 3, label: 'Not logged' },
-] as const
 
 function render(element: ReactElement): { root: Node; unmount(): void } {
   let tree: { root: Node; unmount(): void } | undefined
@@ -33,10 +26,10 @@ function expectSkeletonBlocks(root: Node, count: number) {
   const units = root.findAll((node) => typeof node.type === 'string' && node.props.testID === 'skeleton-unit-fill')
   expect(units).toHaveLength(count)
   for (const unit of units) expect(unit.props).toMatchObject({ accessibilityElementsHidden: true, importantForAccessibility: 'no-hide-descendants' })
-  const blocks = backgrounds(root).filter((style) => style.backgroundColor === tokens.bgWell)
+  const blocks = backgrounds(root).filter((style) => style.backgroundColor === tokens.bgElev)
   expect(blocks).toHaveLength(count)
-  for (const block of blocks) expect(block.borderRadius).toBe(radius.md)
-  expect(backgrounds(root).some((style) => style.backgroundColor === tokens.bgElev2 || style.backgroundColor === tokens.bgElev)).toBe(false)
+  for (const block of blocks) expect(block.borderRadius).toBe(radius.sm)
+  expect(backgrounds(root).some((style) => style.backgroundColor === tokens.bgElev2)).toBe(false)
 }
 
 describe('a loading figure draws its placeholder from the Skeleton blocks on Android', () => {
@@ -48,10 +41,4 @@ describe('a loading figure draws its placeholder from the Skeleton blocks on And
     tree.unmount()
   })
 
-  it('fills each calendar figure value with the skeleton block', () => {
-    const tree = render(<CalendarStats stats={stats} state="loading" loadingLabel="Loading" />)
-    expect(tree.root.findAll((node) => typeof node.type === 'string' && node.props.accessibilityRole === 'progressbar' && node.props.accessibilityLabel === 'Loading')).toHaveLength(3)
-    expectSkeletonBlocks(tree.root, 3)
-    tree.unmount()
-  })
 })

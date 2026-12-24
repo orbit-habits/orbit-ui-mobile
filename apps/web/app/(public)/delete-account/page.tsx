@@ -1,8 +1,9 @@
 'use client'
 
 import { useTranslations } from 'next-intl'
-import { AppBar } from '@/components/ui/app-bar'
-import { SectionLabel } from '@/components/ui/section-label'
+import { PageScreen } from '@/components/kit/screens'
+import { TopBar } from '@/components/kit/top-bar'
+import { legalTitle } from '@/components/legal-document-layout'
 import { useBackLabel } from '@/hooks/use-back-label'
 import { useGoBackOrFallback } from '@/hooks/use-go-back-or-fallback'
 import { useAuthStore } from '@/stores/auth-store'
@@ -11,56 +12,34 @@ export default function DeleteAccountPage() {
   const t = useTranslations()
   const goBackOrFallback = useGoBackOrFallback()
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated)
-  const backLabel = useBackLabel(isAuthenticated ? '/' : '/login')
+  const fallback = isAuthenticated ? '/' : '/login'
+  const backLabel = useBackLabel(fallback)
 
-  const sections: { label: string; body: string }[] = [
+  const sections: { label: string; body: string; steps?: string[] }[] = [
     { label: t('deleteAccount.intro.title'), body: t('deleteAccount.intro.body') },
-    { label: t('deleteAccount.inApp.title'), body: [
-      t('deleteAccount.inApp.intro'),
+    { label: t('deleteAccount.inApp.title'), body: t('deleteAccount.inApp.intro'), steps: [
       t('deleteAccount.inApp.step1'),
       t('deleteAccount.inApp.step2'),
       t('deleteAccount.inApp.step3'),
       t('deleteAccount.inApp.step4'),
-    ].join(' ') },
+    ] },
     { label: t('deleteAccount.grace.title'), body: [t('deleteAccount.grace.rule'), t('deleteAccount.grace.body')].join(' ') },
     { label: t('deleteAccount.data.title'), body: t('deleteAccount.data.body') },
+    { label: t('deleteAccount.webFallback.title'), body: t('deleteAccount.webFallback.body') },
   ]
 
   return (
-    <div className="mx-auto flex min-h-[100dvh] max-w-[var(--app-max-w)] flex-col bg-[var(--bg)]">
-      <AppBar
-        backLabel={backLabel}
-        onBack={() => goBackOrFallback(isAuthenticated ? '/' : '/login')}
-        title={t('deleteAccount.title')}
-      />
-      <div className="flex-1 min-h-0 overflow-y-auto">
-        {sections.map(({ label, body }) => (
-          <div key={label}>
-            <SectionLabel>{label}</SectionLabel>
-            <div className="t-secondary px-4 pb-4" style={{ textWrap: 'pretty' }}>
-              {body}
-            </div>
-          </div>
+    <PageScreen top={<TopBar onBack={() => goBackOrFallback(fallback)} backLabel={backLabel} />} title={legalTitle(t('deleteAccount.title'))}>
+      <div className="flex min-w-0 flex-col gap-6 pb-8">
+        {sections.map(({ label, body, steps }) => (
+          <section key={label} className="flex min-w-0 flex-col gap-2">
+            <h2 className="m-0 text-[17px] font-medium leading-[24px] text-[var(--fg-1)]">{label}</h2>
+            <p className="m-0 max-w-[62ch] text-pretty text-[15px] leading-[24px] text-[var(--fg-2)]">{body}</p>
+            {steps ? <ol className="m-0 flex max-w-[62ch] list-none flex-col gap-1 p-0 text-[15px] leading-[24px] text-[var(--fg-2)]">{steps.map((step) => <li key={step}>{step}</li>)}</ol> : null}
+          </section>
         ))}
-
-        <SectionLabel>{t('deleteAccount.webFallback.title')}</SectionLabel>
-        <div className="t-secondary px-4 pb-4" style={{ textWrap: 'pretty' }}>
-          {t('deleteAccount.webFallback.body')}
-        </div>
-        <div className="px-4 pb-8" style={{ color: 'var(--primary-soft)' }}>
-          <a
-            href="mailto:contact@useorbit.org?subject=Account%20deletion%20request"
-            className="orbit-link-action inline-flex items-center"
-            style={{
-              fontFamily: 'var(--font-sans)',
-              fontSize: 14,
-              fontWeight: 500,
-            }}
-          >
-            {t('deleteAccount.webFallback.button')}
-          </a>
-        </div>
+        <a href="mailto:contact@useorbit.org?subject=Account%20deletion%20request" className="self-start text-[15px] font-medium text-[var(--primary-text)] underline">{t('deleteAccount.webFallback.button')}</a>
       </div>
-    </div>
+    </PageScreen>
   )
 }

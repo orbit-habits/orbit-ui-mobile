@@ -6,6 +6,7 @@ import { profileSchema } from '@orbit/shared/types/profile'
 import { profileFixture } from '../../test-support/hermetic/mock-api/fixtures/profile'
 import { setLayoutProfileSession } from './profile-session'
 import { getShellConversationEntry } from './shell-conversation-entry'
+import { startsWith, tileName } from './create-flow'
 import { expectOneFieldIndicator, inspectFocusedControlRings as inspectFocusedRing } from './focus-indicators'
 
 async function expectOneRing(page: Page, surface: string, stop: number) {
@@ -61,11 +62,11 @@ function createControls(page: Page) {
   return {
     screen,
     phrase: screen.getByRole('textbox', { name: messages.habits.flow.what.label, exact: true }),
-    time: screen.getByRole('textbox', { name: messages.habits.flow.time.freeLabel, exact: true }),
+    time: screen.getByRole('slider', { name: messages.habits.sentence.hourLabel, exact: true }),
     button,
     next: button(messages.habits.flow.continue),
-    today: button(messages.habits.flow.when.today),
-    noTime: button(messages.habits.flow.time.none),
+    today: screen.getByRole('radio', { name: startsWith(messages.habits.flow.when.today) }),
+    noTime: screen.getByRole('radio', { name: messages.habits.flow.time.none, exact: true }),
   }
 }
 
@@ -89,7 +90,7 @@ for (const width of [412, 1280] as const) {
       ['Perfil', '/profile', null],
       ['Calendário', '/calendar', null],
       ['Progresso', '/progress', 'main a[href="/progress/goals"]'],
-      ['Metas', '/progress/goals', 'main [data-empty-state-action] button'],
+      ['Metas', '/progress/goals', `main button:has-text(${JSON.stringify(messages.progressScreen.goals.createAction)})`],
     ] as const) {
       test(`${surface} has one ring at each Tab stop`, async ({ page }) => {
         await page.goto(path)
@@ -105,7 +106,7 @@ for (const width of [412, 1280] as const) {
           await expect(conversation).toBeHidden()
         }
         if (surface === 'Suporte') {
-          await page.getByRole('button', { name: messages.profile.support.subjects.problem.option, exact: true }).click()
+          await page.getByRole('radio', { name: messages.profile.support.subjects.problem.option, exact: true }).click()
           await inspectTabStops(page, `support message step ${width}px`)
         }
         const target = surface === 'Hoje'
@@ -167,17 +168,14 @@ for (const width of [412, 1280] as const) {
       await page.keyboard.press('Tab')
       await expect(time).toBeFocused()
       await expectOneRing(page, `create exact time ${width}px`, 0)
-      await expectOneFieldIndicator(page, time, 'input[data-hour-cycle]', `create time ${width}px`)
       await inspectTabStops(page, `create time step ${width}px`)
       await noTime.click()
-      const reminder = screen.getByRole('button', { name: new RegExp(`^${messages.habits.flow.summary.reminder}, `) })
-      await expect(reminder).toBeVisible()
+      await expect(screen.getByRole('heading', { name: messages.habits.flow.confirm.question, exact: true })).toBeVisible()
       await inspectTabStops(page, `create summary ${width}px`)
-      await reminder.click()
-      await inspectTabStops(page, `create reminder step ${width}px`)
-      await button(messages.habits.flow.back).click()
       await button(messages.habits.flow.more).click()
       await inspectTabStops(page, `create more step ${width}px`)
+      await screen.getByRole('group', { name: messages.habits.flow.more, exact: true }).getByRole('button', { name: tileName(messages.habits.form.checklist) }).click()
+      await inspectTabStops(page, `create reminder step ${width}px`)
     })
 
     for (const itemType of ['task', 'habit'] as const) {
@@ -193,14 +191,14 @@ for (const width of [412, 1280] as const) {
         await openCreateForm(page)
         const { screen: steps, button, noTime } = await openTimeStep(page)
         await noTime.click()
-        const typeChip = (value: string) => button(`${messages.habits.flow.summary.type}, ${value}`)
-        if (itemType === 'habit') {
-          await typeChip(messages.habits.form.typeTask).click()
-          await steps.getByRole('radio', { name: new RegExp(messages.habits.form.typeHabit) }).click()
-        }
-        await expect(typeChip(itemType === 'task' ? messages.habits.form.typeTask : messages.habits.form.typeHabit)).toBeVisible()
         await button(messages.habits.flow.more).click()
-        await steps.getByRole('button', { name: messages.habits.flow.optional.subHabits }).click()
+        const tiles = steps.getByRole('group', { name: messages.habits.flow.more, exact: true })
+        if (itemType === 'habit') {
+          await tiles.getByRole('button', { name: tileName(messages.habits.flow.summary.type) }).click()
+          await steps.getByRole('radio', { name: new RegExp(messages.habits.form.typeHabit) }).click()
+          if (!(await tiles.isVisible())) await button(messages.habits.flow.back).click()
+        }
+        await tiles.getByRole('button', { name: tileName(messages.habits.detail.inside) }).click()
         const addLabel = itemType === 'task' ? messages.habits.form.addSubTask : messages.habits.form.addSubHabit
         const inputLabel = itemType === 'task' ? messages.habits.form.subTaskInputLabel : messages.habits.form.subHabitInputLabel
         const removeLabel = itemType === 'task' ? messages.habits.form.removeSubTask : messages.habits.form.removeSubHabit
@@ -233,7 +231,7 @@ for (const width of [412, 1280] as const) {
       await expectOneFieldIndicator(page, search, 'div.relative', `search forced colors ${width}px`, { forcedColors: true, includeDescendants: true })
 
       await page.goto('/support')
-      await page.getByRole('button', { name: messages.profile.support.subjects.problem.option, exact: true }).click()
+      await page.getByRole('radio', { name: messages.profile.support.subjects.problem.option, exact: true }).click()
       const message = page.locator('[data-question-flow] textarea')
       await expect(message).toBeFocused()
       await expectOneFieldIndicator(page, message, '[data-input-root]', `support forced colors ${width}px`, { forcedColors: true })
@@ -243,7 +241,7 @@ for (const width of [412, 1280] as const) {
       await expect(phrase).toBeVisible()
       await expectOneFieldIndicator(page, phrase, '[data-input-root]', `create phrase forced colors ${width}px`, { forcedColors: true, includeDescendants: true })
       const { time } = await openTimeStep(page)
-      await expectOneFieldIndicator(page, time, 'input[data-hour-cycle]', `create time forced colors ${width}px`, { forcedColors: true })
+      await expectOneRing(page, `create time forced colors ${width}px`, 0)
     })
   })
 

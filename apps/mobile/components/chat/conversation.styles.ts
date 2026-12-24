@@ -3,7 +3,6 @@ import { StyleSheet } from "react-native";
 import { createTokensV2 } from "@/lib/theme";
 
 export type Tokens = ReturnType<typeof createTokensV2>;
-export type ChatStyles = ReturnType<typeof createStyles>;
 
 export function createStyles(tokens: Tokens) {
   return StyleSheet.create({
@@ -34,10 +33,8 @@ export function createStyles(tokens: Tokens) {
     },
     aiDisclaimer: {
       fontFamily: 'Geist_400Regular',
-      fontSize: 12,
-      lineHeight: 16,
-      textAlign: "center",
-      maxWidth: 300,
+      fontSize: 13,
+      lineHeight: 18,
       color: tokens.fg3,
     },
     messageList: {
@@ -46,11 +43,6 @@ export function createStyles(tokens: Tokens) {
     },
     messageTurn: {
       gap: 8,
-    },
-    avatar: {
-      width: 24,
-      height: 24,
-      flexShrink: 0,
     },
     messageContent: {
       minWidth: 0,

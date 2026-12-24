@@ -25,6 +25,7 @@ tags:
     timeout: 20000
 - tapOn:
     id: "fab"
+    point: "85%,50%"
 - extendedWaitUntil:
     visible:
       id: "input-control"

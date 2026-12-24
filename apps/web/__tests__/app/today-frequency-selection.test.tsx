@@ -4,7 +4,7 @@ import { NextIntlClientProvider } from 'next-intl'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { createMockHabit } from '@orbit/shared/__tests__/factories'
 import en from '@orbit/shared/i18n/en.json'
-import { TodayDateControl } from '@/app/(app)/today-shell'
+import { TodayHeader } from '@/__tests__/support/today-day-row'
 import { useTodaySelection } from '@/app/(app)/use-today-selection'
 import { HabitListFrequencyEmptyState } from '@/components/habits/habit-list/empty-state'
 import type { HabitListHandle } from '@/components/habits/habit-list'
@@ -64,7 +64,7 @@ function TodayHarness({ recovery = false }: Readonly<{ recovery?: boolean }>) {
   React.useEffect(() => { selection = currentSelection }, [currentSelection])
   return <>
     <output>{visible.map((habit) => habit.id).join(',')}</output>
-    <TodayDateControl dayName={en.dates.today} numericDate="12/09" isTodaySelected nextDisabled={false}
+    <TodayHeader dayName={en.dates.today} numericDate="12/09" isTodaySelected nextDisabled={false}
       previousLabel={en.dates.previousDay} goToTodayLabel={en.dates.goToToday}
       nextLabel={en.dates.nextDay} moreLabel={en.habits.listOptions} menuHeading={en.common.options}
       selectLabel={en.common.select} collapseLabel={en.habits.collapseAll} allCollapsed={false}
@@ -84,7 +84,7 @@ beforeEach(() => {
 async function chooseFrequency(label: string) {
   fireEvent.pointerDown(screen.getByRole('button', { name: en.habits.listOptions }), { button: 0, ctrlKey: false })
   await waitForLazyContent()
-  fireEvent.click(await screen.findByRole('menuitem', { name: en.habits.frequencyFilter }))
+  fireEvent.click(await screen.findByRole('menuitem', { name: new RegExp('^' + en.habits.frequencyFilter) }))
   fireEvent.click(await screen.findByRole('menuitemcheckbox', { name: label }))
   await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
 }

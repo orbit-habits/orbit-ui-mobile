@@ -1,6 +1,5 @@
-import { expectSmallSheetActions, sheetSlotButtons } from '@/__tests__/support/sheet-slots'
 import { afterEach, describe, it, expect, vi, beforeEach } from 'vitest'
-import { act, render, screen, fireEvent } from '@testing-library/react'
+import { act, render, screen, fireEvent, within } from '@testing-library/react'
 
 vi.mock('next-intl', () => ({
   useTranslations: () => (key: string) => key,
@@ -42,8 +41,6 @@ vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: mockPush }),
 }))
 
-vi.mock('@/components/ui/sheet', async () => await import('@/__tests__/support/sheet-double'))
-
 import { buildAccountScopedStorageKey } from '@orbit/shared/utils'
 import { TrialExpiredModal } from '@/components/ui/trial-expired-modal'
 import { useUIStore } from '@/stores/ui-store'
@@ -72,10 +69,7 @@ describe('TrialExpiredModal', () => {
     mockTrialExpired = false
     const { container } = render(<TrialExpiredModal />)
     expect(container.innerHTML).toBe('')
-    expect(mockUseSubscriptionPlans).toHaveBeenCalledWith({
-      enabled: false,
-      handlesError: true,
-    })
+    expect(mockUseSubscriptionPlans).toHaveBeenCalledWith({ enabled: false })
   })
 
   it('renders nothing when already dismissed via localStorage', () => {
@@ -95,53 +89,47 @@ describe('TrialExpiredModal', () => {
   it('renders the modal when trial is expired and not dismissed', () => {
     mockTrialExpired = true
     render(<TrialExpiredModal />)
-    expect(screen.getByTestId('sheet')).toBeInTheDocument()
-    expect(screen.getByText('trial.expired.heading')).toBeInTheDocument()
-    expect(mockUseSubscriptionPlans).toHaveBeenCalledWith({
-      enabled: true,
-      handlesError: true,
-    })
+    expect(screen.getByRole('dialog', { name: 'pro.trial.title' })).toBeInTheDocument()
+    expect(screen.getByRole('list', { name: 'trial.expired.heading' })).toBeInTheDocument()
+    expect(mockUseSubscriptionPlans).toHaveBeenCalledWith({ enabled: true })
   })
 
-  it('uses a small intrinsic dismissal before Subscribe', () => {
+  it('offers its actions in order inside the moment', async () => {
     mockTrialExpired = true
     render(<TrialExpiredModal />)
-    expect(sheetSlotButtons('sheet-actions')).toEqual(['trial.expired.continueFree', 'trial.expired.subscribe'])
-    expectSmallSheetActions()
+    const moment = document.querySelector('[data-prompt-moment]')!
+    const expected = ['trial.expired.subscribe', 'trial.expired.continueFree']
+    const found = Array.from(moment.querySelectorAll('button')).map((button) => button.textContent).filter((name) => expected.includes(name))
+    expect(found).toEqual(expected)
   })
 
   it('waits for an open sheet before presenting the trial notice', async () => {
     mockTrialExpired = true
     useUIStore.getState().registerOpenOverlay('existing-sheet')
     render(<TrialExpiredModal />)
-    expect(screen.queryByText('trial.expired.heading')).toBeNull()
+    expect(screen.queryByRole('dialog')).toBeNull()
 
     act(() => useUIStore.getState().unregisterOpenOverlay('existing-sheet'))
-    expect(await screen.findByText('trial.expired.heading')).toBeInTheDocument()
+    expect(await screen.findByRole('dialog')).toBeInTheDocument()
   })
 
   it('renders the paused feature rows', () => {
     mockTrialExpired = true
     render(<TrialExpiredModal />)
-    expect(screen.getByText('trial.expired.astraCeiling')).toBeInTheDocument()
-    expect(screen.getByText('trial.expired.calendarSync')).toBeInTheDocument()
-    expect(screen.getByText('trial.expired.retrospective')).toBeInTheDocument()
-    expect(screen.getByText('trial.expired.proactiveAstra')).toBeInTheDocument()
+    expect(screen.getByText(/^trial\.expired\.astraCeiling/)).toBeInTheDocument()
+    expect(screen.getByText(/^trial\.expired\.calendarSync/)).toBeInTheDocument()
+    expect(screen.getByText(/^trial\.expired\.retrospective/)).toBeInTheDocument()
+    expect(screen.getByText(/^trial\.expired\.proactiveAstra/)).toBeInTheDocument()
     expect(screen.queryByText('trial.expired.subHabits')).not.toBeInTheDocument()
     expect(screen.queryByText('trial.expired.goals')).not.toBeInTheDocument()
   })
 
-  it('places each paused status on the supporting line beneath its feature label', () => {
+  it('names each paused feature with its paused status, once each, in order', () => {
     mockTrialExpired = true
     render(<TrialExpiredModal />)
-    const pausedStatuses = screen.getAllByText('trial.expired.paused')
-    expect(pausedStatuses).toHaveLength(4)
-    for (const [index, feature] of ['astraCeiling', 'calendarSync', 'retrospective', 'proactiveAstra'].entries()) {
-      const label = screen.getByText(`trial.expired.${feature}`)
-      const line = pausedStatuses[index]?.closest('[data-slot="list-row-description"]')?.parentElement
-      expect(line?.parentElement).toBe(label.parentElement)
-      expect(label.nextElementSibling).toBe(line)
-    }
+    const rows = within(screen.getByRole('list', { name: 'trial.expired.heading' })).getAllByRole('listitem')
+    expect(rows.map((row) => row.textContent)).toEqual(['astraCeiling', 'calendarSync', 'retrospective', 'proactiveAstra'].map((feature) => `trial.expired.${feature} · trial.expired.paused`))
+    expect(screen.getAllByText(/trial\.expired\.paused/)).toHaveLength(4)
   })
 
   it('renders the annual saving from the plans payload', () => {
@@ -162,7 +150,7 @@ describe('TrialExpiredModal', () => {
     const subscribe = screen.getByText('trial.expired.subscribe')
     expect(subscribe).toBeInTheDocument()
     fireEvent.click(subscribe)
-    expect(mockPush).toHaveBeenCalledWith('/upgrade')
+    expect(mockPush).toHaveBeenCalledWith('/upgrade?from=%2F')
   })
 
   it('renders the continue free button', () => {
@@ -188,9 +176,9 @@ describe('TrialExpiredModal', () => {
   it('dismisses through the sheet when the close control is used', () => {
     mockTrialExpired = true
     render(<TrialExpiredModal />)
-    expect(screen.getByTestId('sheet')).toBeInTheDocument()
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
 
-    fireEvent.click(screen.getByRole('button', { name: 'close-overlay' }))
+    fireEvent.click(screen.getByRole('button', { name: 'common.close' }))
 
     expect(localStorage.getItem(SEEN_KEY)).toBe('1')
   })

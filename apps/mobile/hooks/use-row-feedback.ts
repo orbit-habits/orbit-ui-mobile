@@ -47,14 +47,7 @@ export function nestedPressFill(control: RowPressState, fills: Readonly<{ bgHove
   return down || control.hovered ? fills.bgHover : fills.bgRowAction
 }
 
-export function useSurfaceFill(body: RowPressState, nestedControls: readonly RowPressState[], fill: string) {
-  return useAnimatedStyle(() => ({ backgroundColor: isSurfaceHighlighted(body, nestedControls) ? fill : 'transparent' }))
-}
-
 export function useSurfaceTint(body: RowPressState, nestedControls: readonly RowPressState[], tones: Readonly<{ fg2: string; fg3: string }>) {
   return useAnimatedStyle(() => ({ color: isSurfaceHighlighted(body, nestedControls) ? tones.fg2 : tones.fg3 }))
 }
 
-export function useNestedControlFill(control: RowPressState, fills: Readonly<{ bgHover: string; bgRowAction: string }>) {
-  return useAnimatedStyle(() => ({ backgroundColor: nestedPressFill(control, fills) }))
-}

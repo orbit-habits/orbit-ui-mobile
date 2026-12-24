@@ -35,7 +35,7 @@ export function geometryProps(scenario: GeometryScenario, messages: typeof en, w
     attachWords: { ...messages.shell.composer.attach, remove: (name: string) => messages.shell.composer.attach.remove.replace('{name}', name) },
     attachments: Array.from({ length: scenario.startsWith('tray') ? Number(scenario.at(-1)) : 0 }, (_, index) => ({ id: String(index), kind: index === 0 ? 'image' : 'file', name: `attachment-${index}.txt` })),
     onAttachRemove: vi.fn(),
-    ...(withOpener ? { onOpenConversation: vi.fn(), conversationLabel: messages.todayAstra.openConversation } : {}),
+    ...(withOpener ? { onOpenConversation: vi.fn() } : {}),
     ...(scenario === 'retry' ? { onRetry: vi.fn() } : {}),
   } as ComposerProps
 
@@ -77,29 +77,11 @@ export async function compileComposerGeometry() {
     stdin: { contents: `import React, { useState } from 'react'; import { createRoot } from 'react-dom/client';
       import { Composer } from './components/shell/composer';
       import { ShellWide } from './components/shell/shell-wide';
-      import { AstraButton } from './components/shell/astra-button';
-      import { useUIStore } from './stores/ui-store';
-      import { AstraConversation } from './components/chat/conversation';
+            import { AstraConversation } from './components/chat/conversation';
       import { createChatThreadScroll } from '@orbit/shared/hooks';
       import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
       const queryClient = new QueryClient();
       const props = JSON.parse(document.getElementById('configuration').textContent);
-      function MountedAstraShell() {
-        const open = useUIStore(state => state.astraConversationOpen);
-        React.useEffect(() => {
-          const toggleSheet = event => useUIStore.getState()[event.detail ? 'registerOpenOverlay' : 'unregisterOpenOverlay']('habit-detail');
-          document.addEventListener('astra-test-sheet', toggleSheet);
-          return () => document.removeEventListener('astra-test-sheet', toggleSheet);
-        }, []);
-        return React.createElement(ShellWide, { items: [], activeId: 'hoje', navLabel: 'Navigation', astraRow: { label: 'Astra', onOpen: () => useUIStore.getState().setAstraConversationOpen(true) },
-          header: React.createElement('div', { style: { minHeight: 112 } }, 'Today'),
-          tabBar: React.createElement('nav', { style: { minHeight: 80 } }, React.createElement('button', { 'data-probe-tab': '', style: { minHeight: 48 } }, 'Tabs')),
-          notice: props.notice ? React.createElement('div', { 'data-probe-notice': '', style: { minHeight: props.noticeHeight ?? 56 } }, props.notice) : props.emptyNotice ? React.createElement(React.Fragment, null, React.createElement('div', { 'data-probe-empty-notice': '' })) : undefined,
-          fab: open ? undefined : React.createElement('button', { style: { width: 60, height: 60 } }, 'Create'),
-          astraButton: React.createElement(AstraButton), conversationOpen: open, conversationLabel: 'Astra',
-          conversation: React.createElement('button', { style: { margin: 32, padding: 16 }, onClick: () => useUIStore.getState().setAstraConversationOpen(false) }, ${JSON.stringify(en.common.closeConversation)}),
-        }, React.createElement('button', { 'data-probe-following': '', style: { minHeight: 48, padding: 16 } }, 'Today view'), React.createElement('div', { style: { height: 1600 } }, 'Habits'));
-      }
       if (props.clipboardText) Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { readText: async () => props.clipboardText } });
       function MountedComposer({ initialProps = props }) {
         const [currentProps, setCurrentProps] = useState(initialProps);
@@ -122,7 +104,6 @@ export async function compileComposerGeometry() {
         suggestions: currentProps.suggestions.map(chip => ({ ...chip, onSelect: () => {},
           icon: React.createElement('svg', { width: 20, height: 20, 'aria-hidden': true }) }))
         };
-        if (initialProps.testSurface === 'astraEntry') return React.createElement(MountedAstraShell);
         if (initialProps.testSurface) {
           const composer = React.createElement(Composer, composerProps);
           return React.createElement(ShellWide, { items: [], activeId: 'hoje', navLabel: initialProps.words.actions,
@@ -146,10 +127,10 @@ export async function compileComposerGeometry() {
         root.render(React.createElement(MountedComposer, { initialProps: event.detail, key: ++revision }));
       });
       root.render(React.createElement(MountedComposer));`, resolveDir: process.cwd(), loader: 'tsx' },
-    bundle: true, write: false, format: 'iife', platform: 'browser', jsx: 'automatic',
+    bundle: true, write: false, outdir: 'bundle', format: 'iife', platform: 'browser', jsx: 'automatic',
     define: { 'process.env.NODE_ENV': '"production"', 'process.env': '{}' },
   }
-  const composerScript = execFileSync(process.execPath, ['--input-type=module', '-e', `
+  const built = execFileSync(process.execPath, ['--input-type=module', '-e', `
     import { build } from 'esbuild';
     const options = JSON.parse(process.argv[1]);
     options.plugins = [{ name: 'composer-overlay-boundaries', setup(builder) {
@@ -161,10 +142,12 @@ export async function compileComposerGeometry() {
       builder.onLoad({ filter: /.*/, namespace: 'sidebar' }, () => ({ contents: 'export const SidebarAccount = () => null; export const captureException = () => {};', loader: 'js' }));
       builder.onResolve({ filter: /^@\\/stores\\/auth-store$/ }, args => ({ path: args.path, namespace: 'boundary' }));
       builder.onLoad({ filter: /.*/, namespace: 'boundary' }, () => ({ contents:
-        'import React from "react"; export const useAuthStore = { getState: () => ({ isAuthenticated: true, user: { userId: "composer-account" } }) }; export const Root = ({children}) => children; export const Trigger = ({children}) => children; export const Content = ({items}) => React.createElement("span", { hidden: true, "data-composer-menu-items": JSON.stringify(items.map(({id,label}) => ({id,label}))) }); export const Sheet = () => null; export const useSheetHost = () => ({ sheetRef: React.useRef(null), closeSheet: callback => callback?.() }); export const GoalDetailDrawer = () => null; export const MessageBubble = ({message}) => message.content; export const PromptLibrary = () => null; export const ProactiveAction = () => null; export const useRouter = () => ({}); export const usePathname = () => "/"; export { unstable_isUnrecognizedActionError } from "next/dist/client/components/unrecognized-action-error"; export const getHeldAccountId = () => useAuthStore.getState().user.userId; export const useTranslations = () => key => key === \"nav.astra\" ? \"Astra\" : key === \"habits.form.suggestDate\" ? JSON.parse(document.getElementById(\"configuration\").textContent).astraRequestLabel : key;', loader: 'js', resolveDir: process.cwd() }));
+        'import React from "react"; export const useAuthStore = { getState: () => ({ isAuthenticated: true, user: { userId: "composer-account" } }) }; export const Root = ({children}) => children; export const Trigger = ({children}) => children; export const Content = ({items}) => React.createElement("span", { hidden: true, "data-composer-menu-items": JSON.stringify(items.map(({id,label}) => ({id,label}))) }); export const Sheet = () => null; export const useSheetHost = () => ({ sheetRef: React.useRef(null), closeSheet: callback => callback?.() }); export const GoalDetailDrawer = () => null; export const MessageBubble = ({message}) => message.content; export const PromptLibrary = () => null; export const ProactiveAction = () => null; export const useLocale = () => "en"; export const useHeldAccountId = () => useAuthStore.getState().user.userId; export const useRouter = () => ({}); export const usePathname = () => "/"; export { unstable_isUnrecognizedActionError } from "next/dist/client/components/unrecognized-action-error"; export const getHeldAccountId = () => useAuthStore.getState().user.userId; export const useTranslations = () => key => key === \"nav.astra\" ? \"Astra\" : key === \"habits.form.suggestDate\" ? JSON.parse(document.getElementById(\"configuration\").textContent).astraRequestLabel : key;', loader: 'js', resolveDir: process.cwd() }));
     } }];
     const result = await build(options);
-    process.stdout.write(result.outputFiles[0].text);
+    process.stdout.write(JSON.stringify(result.outputFiles.map(file => ({ path: file.path, text: file.text }))));
   `, JSON.stringify(buildOptions)], { maxBuffer: 10 * 1024 * 1024 }).toString()
-  return { stylesheet, composerScript }
+  const files = JSON.parse(built) as Array<{ path: string; text: string }>
+  const composerScript = files.find(file => file.path.endsWith('.js'))!.text
+  return { stylesheet: stylesheet + files.filter(file => file.path.endsWith('.css')).map(file => file.text).join('\n'), composerScript }
 }

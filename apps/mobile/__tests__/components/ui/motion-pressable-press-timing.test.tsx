@@ -128,7 +128,7 @@ const scale = questionBlockFixture.questions.find((question) => question.type ==
 const hostsOf = (node: ReactTestInstance, type: string) => node.findAll((found) => String(found.type) === type)
 const styleOf = (node: ReactTestInstance) => StyleSheet.flatten(node.props.style) as { backgroundColor?: string; color?: string }
 const checkFill = (control: ReactTestInstance) => styleOf(hostsOf(control, 'AnimatedView').find((node) => node.props.testID === 'habit-check')!).backgroundColor
-const layerFill = (slot: string) => (control: ReactTestInstance) => styleOf(hostsOf(control, 'View').find((node) => node.props[slot] !== undefined)!).backgroundColor
+const faceScale = (control: ReactTestInstance) => String((StyleSheet.flatten(control.findAll((node) => typeof node.type === 'string' && node.props['data-slot'] === 'press-scale')[0]!.props.style) as { transform?: { scale: number }[] }).transform?.[0]?.scale)
 const textColor = (control: ReactTestInstance) => styleOf(hostsOf(control, 'Text').find((node) => node.props['data-fit'] === 'user')!).color
 
 const pressedControls: readonly Readonly<{
@@ -147,10 +147,10 @@ const pressedControls: readonly Readonly<{
   { name: 'proposed preview title', element: <PreviewItemTitle title="Read" proposed />,
     control: (props) => props.accessibilityLabel === 'Read', painted: textColor, rest: tokens.fg3, down: tokens.fg2 },
   { name: 'question scale option', element: <QuestionControls question={scale} answer={undefined} disabled={false} controller={new QuestionBlockController()} words={{ required: 'Required' } as never} />,
-    control: (props) => props.accessibilityLabel === '3', painted: layerFill('data-slot'), rest: 'transparent', down: tokens.bgHover },
+    control: (props) => props.accessibilityLabel === '3', painted: faceScale, rest: '1', down: '0.95' },
   { name: 'calendar month picker chevron', element: <CalendarHeader currentMonth={new Date(2025, 0, 1)} todayKey="2025-01-01" previousMonthLabel="Previous" nextMonthLabel="Next"
-    onPreviousMonth={vi.fn()} onNextMonth={vi.fn()} onCurrentMonth={vi.fn()} onSelectMonth={vi.fn()} tokens={tokens} />,
-    control: (props) => props.accessibilityState?.expanded === false, painted: layerFill('data-press-fill'), rest: 'transparent', down: tokens.bgHover },
+    onPreviousMonth={vi.fn()} onNextMonth={vi.fn()} onCurrentMonth={vi.fn()} tokens={tokens} />,
+    control: (props) => props.accessibilityLabel === 'Previous', painted: faceScale, rest: '1', down: '0.86' },
 ]
 
 describe('function child press paint', () => {

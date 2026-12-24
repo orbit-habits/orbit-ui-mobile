@@ -14,7 +14,6 @@ import SearchPage from '@/app/(app)/search/page'
 import { CommandPalette } from '@/components/command/command-palette'
 import { ProfileApiKeys } from '@/components/profile/profile-api-keys'
 import { InlineLoadError } from '@/components/ui/inline-load-error'
-import { GoalHabitsPicker } from '@/components/goals/goal-habits-field'
 import { useShellStore } from '@/stores/shell-store'
 import { waitForLazyContent } from '@/__tests__/support/lazy-content'
 import { resolveWebThemeVariables } from '@/lib/theme-dom'
@@ -55,10 +54,10 @@ type Owner = { name: string; render: (messages: Messages) => ReactElement; query
 const owners: Owner[] = [
   { name: 'habit search page load error', render: () => <SearchPage />, query: true },
   { name: 'command palette load error', render: () => <CommandPalette navItems={[]} onCreateHabit={vi.fn()} />, query: true, palette: true },
-  { name: 'MCP API keys load error', render: () => <QueryClientProvider client={new QueryClient()}><div className="orbit-content-frame"><ProfileApiKeys profile={{ ...profileFixture, hasProAccess: true }} unlocked /></div></QueryClientProvider> },
+  { name: 'MCP API keys load error', render: () => <QueryClientProvider client={new QueryClient()}><div className="orbit-content-frame"><ProfileApiKeys profile={{ ...profileFixture, hasProAccess: true }} unlocked top={null} onBack={() => {}} onMcp={() => {}} /></div></QueryClientProvider> },
   { name: 'goal detail sheet load error', render: (messages) => <div data-column="" className="orbit-sheet-body"><div className="flex flex-col gap-6"><InlineLoadError message={messages.goals.detail.loadError} onRetry={vi.fn()} /></div></div>, column: true },
   { name: 'goal detail inline load error', render: (messages) => <div data-column="" className="px-screen-gutter pt-4"><div className="flex flex-col gap-6"><InlineLoadError message={messages.goals.detail.loadError} onRetry={vi.fn()} /></div></div>, column: true },
-  { name: 'linked habits sheet load error', render: () => <div className="orbit-sheet-body"><GoalHabitsPicker selectedIds={[]} goalType="Standard" disabled={false} onChange={vi.fn()} onClose={vi.fn()} /></div> },
+  { name: 'linked habits sheet load error', render: (messages) => <div className="orbit-sheet-body"><InlineLoadError message={messages.goals.form.habitsError} onRetry={vi.fn()} /></div> },
 ]
 
 const cases = owners.flatMap((owner) => [412, 1280].flatMap((width) => ([['en', en], ['pt-BR', ptBR]] as const).map(([locale, messages]) => ({ ...owner, width, locale, messages }))))

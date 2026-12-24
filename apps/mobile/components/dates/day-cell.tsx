@@ -178,7 +178,7 @@ const styles = StyleSheet.create({
   pressFill: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 },
   disc: { alignItems: 'center', justifyContent: 'center' },
   arc: { position: 'absolute', top: 0, left: 0 },
-  numeral: { fontFamily: 'GeistMono_400Regular', fontSize: DAY_NUMERAL_FONT_SIZE, fontVariant: ['tabular-nums'] },
+  numeral: { fontFamily: 'Geist_400Regular', fontSize: DAY_NUMERAL_FONT_SIZE, fontVariant: ['tabular-nums'] },
   outsideMonth: { opacity: 0 },
   missedDot: { position: 'absolute', width: 3, height: 3, borderRadius: 2, bottom: 4 },
 })

@@ -52,7 +52,7 @@ vi.mock('@/hooks/use-gamification', () => ({ useStreakFreeze: () => ({
 }) }))
 function render(element: React.ReactElement) {
   let tree!: GeometryTree
-  void act(() => { tree = create(element) as GeometryTree })
+  void act(() => { tree = create(element) })
   return tree
 }
 function press(tree: GeometryTree, name: string) {

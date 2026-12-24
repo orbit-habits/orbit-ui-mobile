@@ -6,8 +6,6 @@ import { createMockProfile } from '@orbit/shared/__tests__/factories'
 import { API } from '@orbit/shared/api'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
 import { DeleteAccountModal } from '@/app/(tabs)/profile/_components/delete-account-modal'
-import { sheetTestControls } from '@/__tests__/support/sheet-double'
-import { expectSmallSheetActions, sheetSlotButtons } from '@/__tests__/support/sheet-slots'
 import { advanceAccountGeneration } from '@/lib/session-epoch'
 
 const TestRenderer = require('react-test-renderer')
@@ -53,11 +51,6 @@ vi.mock('@/hooks/use-offline', () => ({
 vi.mock('@/lib/use-app-theme', () => ({
   useAppTheme: () => ({ currentScheme: 'default', currentTheme: 'dark' }),
 }))
-vi.mock('@/lib/theme', () => ({
-  createTokensV2: () => new Proxy({}, { get: () => '#111111' }),
-  mixHex: () => '#000000',
-  radius: { full: 999 },
-}))
 vi.mock('@/components/ui/sheet', async () =>
   await import('@/__tests__/support/sheet-double'))
 
@@ -98,10 +91,6 @@ describe('DeleteAccountModal', () => {
     mocks.isOnline.current = true
     useAuthStore.setState({ sessionPhase: 'signed-in', isAuthenticated: true, user: { userId: 'user-1', name: 'Alex', email: 'alex@example.com' } })
     mocks.apiClient.mockResolvedValue({ message: 'sent' })
-  })
-
-  afterEach(() => {
-    sheetTestControls.defer(false)
   })
 
   it('sends one deletion request when Send code is pressed twice in the same turn', async () => {
@@ -185,15 +174,15 @@ describe('DeleteAccountModal', () => {
   })
 
   it.each([
-    ['online', true, ['common.cancel', 'profile.deleteAccount.sendCode']],
+    ['online', true, ['profile.deleteAccount.sendCode']],
     ['offline', false, []],
-  ] as const)('pins the %s actions in the sheet footer, never in the scrolling body', async (_state, isOnline, footer) => {
+  ] as const)('offers Cancel always and an enabled Send code only %s', async (_state, isOnline, enabled) => {
     mocks.isOnline.current = isOnline
     const tree = await renderModal()
-
-    expect(sheetSlotButtons(tree.root, 'SheetActions')).toEqual(footer)
-    if (footer.length > 0) expectSmallSheetActions(tree.root)
-    expect(sheetSlotButtons(tree.root, 'SheetBody')).toEqual([])
+    expect(button(tree, 'common.cancel').props.accessibilityState.disabled).toBeFalsy()
+    const send = button(tree, 'profile.deleteAccount.sendCode')
+    expect(send.props.accessibilityState.disabled).toBe(enabled.length === 0)
+    TestRenderer.act(() => tree.unmount())
   })
 
   it('cancels before requesting an account deletion code', async () => {
@@ -208,14 +197,11 @@ describe('DeleteAccountModal', () => {
   it('shows the offline message without offering or requesting a deletion code', async () => {
     mocks.isOnline.current = false
     const tree = await renderModal()
-    const alert = tree.root.find(
-      (node: { type: unknown; props: { accessibilityRole?: string } }) =>
-        typeof node.type === 'string' && node.props.accessibilityRole === 'alert',
-    )
-
-    expect(textContent(alert)).toBe(ptBR.profile.deleteAccount.offlineDescription)
+    expect(textContent(tree.root)).toContain(ptBR.profile.deleteAccount.offlineDescription)
     expect(textContent(tree.root)).not.toContain(ptBR.profile.deleteAccount.warningFree)
-    expect(sheetSlotButtons(tree.root, 'SheetActions')).toEqual([])
+    const send = button(tree, 'profile.deleteAccount.sendCode')
+    expect(send.props.accessibilityState.disabled).toBe(true)
+    await TestRenderer.act(() => { send.props.onPress?.() })
     expect(mocks.apiClient).not.toHaveBeenCalled()
     expect(mocks.beginChallenge).not.toHaveBeenCalled()
     expect(mocks.push).not.toHaveBeenCalled()
@@ -281,51 +267,31 @@ describe('DeleteAccountModal', () => {
     expect(copy).not.toContain(ptBR.profile.deleteAccount.warningPro)
   })
 
-  it('shows a failed send in the pinned footer, beside Send code', async () => {
+  it('shows a failed send on the page, beside Send code, with no backend detail', async () => {
     mocks.apiClient.mockRejectedValueOnce(new Error('private backend detail'))
     const tree = await renderModal()
-
     await TestRenderer.act(async () => {
       button(tree, 'profile.deleteAccount.sendCode').props.onPress()
       await Promise.resolve()
       await Promise.resolve()
     })
-    const alerts = (slot: string) => tree.root
-      .findAll((node: { type: unknown }) => node.type === slot)[0]!
-      .findAll((node: { type: unknown; props: Record<string, unknown> }) => typeof node.type === 'string' && node.props.accessibilityRole === 'alert')
-
-    expect(alerts('SheetActions')).toHaveLength(1)
-    expect(alerts('SheetBody')).toHaveLength(0)
+    expect(textContent(tree.root)).toContain('profile.deleteAccount.errorGeneric')
+    expect(textContent(tree.root)).not.toContain('private backend detail')
+    expect(button(tree, 'profile.deleteAccount.sendCode').props.accessibilityState.disabled).toBeFalsy()
     expect(useAuthStore.getState()).toMatchObject({ sessionPhase: 'signed-in', user: { userId: 'user-1' } })
   })
 
-  it('enters the deletion step up only after the sheet dismisses', async () => {
-    sheetTestControls.defer(true)
+  it('closes the page and enters the deletion step up once the code is requested', async () => {
     const tree = await renderModal()
-
     await TestRenderer.act(async () => {
       button(tree, 'profile.deleteAccount.sendCode').props.onPress()
       await Promise.resolve()
       await Promise.resolve()
     })
-
-    expect(mocks.apiClient).toHaveBeenCalledWith(
-      API.auth.requestDeletion,
-      { method: 'POST' },
-      expect.anything(),
-    )
+    expect(mocks.apiClient).toHaveBeenCalledWith(API.auth.requestDeletion, { method: 'POST' }, expect.anything())
     expect(mocks.beginChallenge).toHaveBeenCalledWith('delete', 'user-1')
-    expect(sheetTestControls.isDismissPending).toBe(true)
-    expect(mocks.onClose).not.toHaveBeenCalled()
-    expect(mocks.push).not.toHaveBeenCalled()
-
-    TestRenderer.act(() => {
-      sheetTestControls.completeDismissal()
-    })
-
     expect(mocks.onClose).toHaveBeenCalledTimes(1)
-    expect(mocks.push).toHaveBeenCalledWith('/step-up?operation=delete')
-    expect(mocks.push).toHaveBeenCalledTimes(1)
+    expect(mocks.push).toHaveBeenCalledExactlyOnceWith('/step-up?operation=delete')
   })
 
   it.each(['success', 'failure'])('drops a late deletion challenge %s after replacement', async (outcome) => {
@@ -358,19 +324,4 @@ describe('DeleteAccountModal', () => {
     expect(useAuthStore.getState()).toMatchObject({ sessionPhase: 'signed-in', user: { userId: 'user-2' } })
   })
 
-  it('does not navigate from a pending sheet dismissal after replacement', async () => {
-    sheetTestControls.defer(true)
-    const tree = await renderModal()
-    await TestRenderer.act(async () => {
-      button(tree, 'profile.deleteAccount.sendCode').props.onPress()
-      await Promise.resolve()
-      await Promise.resolve()
-    })
-    expect(sheetTestControls.isDismissPending).toBe(true)
-
-    TestRenderer.act(() => advanceAccountGeneration())
-    TestRenderer.act(() => sheetTestControls.completeDismissal())
-
-    expect(mocks.push).not.toHaveBeenCalled()
-  })
 })

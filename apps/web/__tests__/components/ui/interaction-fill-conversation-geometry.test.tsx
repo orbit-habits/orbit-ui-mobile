@@ -29,14 +29,12 @@ function bundleConversation() {
     const DeferredConversation = lazy(() => new Promise(resolve => setTimeout(() => resolve({ default: AstraConversation }), 500)));
     const messages = configuration.locale === 'en' ? en : ptBR;
     useUIStore.getState().setAstraConversationOpen(configuration.open);
-    if (configuration.settleToday) document.addEventListener('pointerdown', () => useUIStore.getState().setTodayFabHidden(true), { once: true });
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const threadScroll = createChatThreadScroll();
     const chatContainerRef = createRef();
     function App() {
       const [value, onChangeValue] = useState(configuration.draft);
       const open = useUIStore(state => state.astraConversationOpen);
-      const todayFabHidden = useUIStore(state => state.todayFabHidden);
       const onOpenConversation = () => useUIStore.getState().setAstraConversationOpen(true);
       const composerProps = { state: 'idle', value, onChangeValue, onSend: () => {},
         suggestions: [], words: messages.shell.composer };
@@ -45,10 +43,9 @@ function bundleConversation() {
         scrollToBottom: () => {} };
       return <QueryClientProvider client={queryClient}><NextIntlClientProvider locale={configuration.locale} messages={messages} timeZone="UTC">
         <DestinationShell onCreate={() => {}} conversationOpen={open} conversationLabel="Astra"
-          todayFabHidden={configuration.settleToday ? todayFabHidden : undefined}
           conversation={configuration.delayed ? <Suspense fallback={null}><DeferredConversation chat={chat} /></Suspense> : <AstraConversation chat={chat} />}
           composer={configuration.route.startsWith('/habits/') ? <Composer {...composerProps} onOpenConversation={onOpenConversation}
-            conversationLabel={messages.todayAstra.openConversation} /> : undefined}>
+ /> : undefined}>
           <h1 className="p-4">Destination</h1>
         </DestinationShell>
       </NextIntlClientProvider></QueryClientProvider>;
@@ -65,12 +62,12 @@ function bundleConversation() {
     '@/hooks/use-profile': "export const useProfile = () => ({ profile: { name: 'Person', email: 'person@example.test' } });",
     '@/hooks/use-notification-inbox': 'export const useNotificationInbox = () => ({ visibleUnreadCount: 1 });',
     '@/components/command/command-palette': 'export const CommandPalette = () => null;',
-    '@/components/goals/goal-detail-drawer': 'export const GoalDetailDrawer = () => null;',
+    '@/components/goals/goal-page-overlay': 'export const GoalPageOverlay = () => null;',
     '@/components/chat/message-bubble': 'export const MessageBubble = () => null;',
     '@/components/chat/prompt-library': 'export const PromptLibrary = () => null;',
     './proactive-action': 'export const ProactiveAction = () => null;',
   }
-  const options = { stdin: { contents, resolveDir: process.cwd(), loader: 'tsx' }, bundle: true, write: false, format: 'iife', platform: 'browser', jsx: 'automatic', define: { 'process.env.NODE_ENV': '"production"', 'process.env': '{}' } }
+  const options = { stdin: { contents, resolveDir: process.cwd(), loader: 'tsx' }, bundle: true, write: false, format: 'iife', platform: 'browser', jsx: 'automatic', loader: { '.css': 'empty' }, define: { 'process.env.NODE_ENV': '"production"', 'process.env': '{}' } }
   return execFileSync(process.execPath, ['--input-type=module', '-e', `
     import { build } from 'esbuild';
     const boundaries = ${JSON.stringify(boundaries)};
@@ -113,37 +110,17 @@ describe('interaction fill guard with the mounted conversation owners', () => {
   })
   afterAll(async () => { await closeChrome(browserLaunch) }, 30_000)
 
-  async function mount(width: number, locale: 'en' | 'pt-BR', route: string, open: boolean, draft: string, delayed = false, settleToday: 'empty' | 'error' | false = false) {
+  async function mount(width: number, locale: 'en' | 'pt-BR', route: string, open: boolean, draft: string, delayed = false) {
     const page = await browser.newPage({ viewport: { width, height: 915 }, reducedMotion: 'reduce' })
     const variables = Object.entries(resolveWebThemeVariables('orange', 'dark')).map(([key, value]) => `${key}:${value}`).join(';')
     await setUpPage(page, ACTION_TIMEOUT_MS, async () => {
       await page.setContent(`<html class="dark" style="${variables}"><style>${stylesheet}</style><div id="root"></div>
-        <script id="configuration" type="application/json">${JSON.stringify({ locale, route, open, draft, delayed, settleToday })}</script></html>`)
+        <script id="configuration" type="application/json">${JSON.stringify({ locale, route, open, draft, delayed })}</script></html>`)
       await page.addScriptTag({ content: script })
       await page.locator('[data-shell]').waitFor()
     })
     return page
   }
-
-  it.each((['empty', 'error'] as const).flatMap(outcome => (['en', 'pt-BR'] as const).map(locale => ({ outcome, locale }))))(
-    'keeps a Calendar press when Today settles $outcome in $locale', async ({ outcome, locale }) => {
-      const page = await mount(412, locale, '/', false, '', false, outcome)
-      try {
-        const messages = locale === 'en' ? en : ptBR
-        const calendar = page.locator('[data-shell-tab-bar]').getByRole('link', { name: messages.nav.calendar, exact: true })
-        const before = await calendar.boundingBox()
-        expect(before).not.toBeNull()
-        await page.mouse.move(before!.x + before!.width / 2, before!.y + before!.height / 2)
-        await page.mouse.down()
-        await page.locator('[data-shell-fab]').waitFor({ state: 'detached' })
-        expect(await page.locator('[data-astra-button]').isVisible()).toBe(true)
-        expect(await page.locator('[data-shell-fab]').count()).toBe(0)
-        expect(await calendar.boundingBox()).toEqual(before)
-        await page.mouse.up()
-        expect(await page.locator('html').getAttribute('data-navigation')).toBe('/calendar')
-      } finally { await page.close() }
-    },
-  )
 
   it.each([320, 412, 600].flatMap(width => (['en', 'pt-BR'] as const).flatMap(locale =>
     ['/', '/habits/habit-1', '/r/invalid'].flatMap(route => ['', 'Retained draft'].map(draft => ({ width, locale, route, draft }))))))(

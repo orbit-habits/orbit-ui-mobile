@@ -65,7 +65,6 @@ const mocks = vi.hoisted(() => ({
   storeAuthReturnUrl: vi.fn(),
   createAuthReturnUrlAttempt: vi.fn(),
   isAuthReturnUrlAttemptCurrent: vi.fn(),
-  consumeStoredAuthReturnUrl: vi.fn(),
   clearStoredAuthReturnUrl: vi.fn(),
   clearStoredReferralCode: vi.fn(),
   startMobileGoogleAuth: vi.fn(),
@@ -74,7 +73,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('react-native', async () => {
   const actual = await vi.importActual<Record<string, unknown>>('react-native')
-  return { ...actual, Keyboard: { addListener: () => ({ remove: () => {} }) },
+  return { ...actual, Keyboard: { addListener: () => ({ remove: () => {} }), metrics: () => undefined },
     TextInput: React.forwardRef((props: Record<string, unknown>, ref) => {
       React.useImperativeHandle(ref, () => ({ focus: mocks.focus }))
       return React.createElement('TextInput', props)
@@ -87,9 +86,9 @@ vi.mock('@/lib/motion', () => ({
   useResolvedMotionPreset: (scenario: MotionScenario) => resolveMotionPreset(scenario, true),
 }))
 
-vi.mock('@/components/ui/keyboard-aware-scroll-view', async () => {
+vi.mock('@/components/ui/keyboard-aware-scroll-view', async (importOriginal) => {
   const { View } = await import('react-native')
-  return { useKeyboardAwareInputReveal: () => null, KeyboardAwareScrollView: ({ children }: { children: React.ReactNode }) => React.createElement(View, {}, children) }
+  return { ...await importOriginal<typeof import('@/components/ui/keyboard-aware-scroll-view')>(), useKeyboardAwareInputReveal: () => null, KeyboardAwareScrollView: ({ children }: { children: React.ReactNode }) => React.createElement(View, {}, children) }
 })
 
 vi.mock('@/lib/api-client', () => ({ apiClient: mocks.apiClient }))
@@ -108,7 +107,7 @@ vi.mock('@/hooks/use-offline', () => ({ useOffline: () => ({ isOnline: mocks.isO
 vi.mock('@/hooks/use-app-toast', () => ({ useAppToast: () => ({ showError: mocks.showError }) }))
 
 vi.mock('expo-router', () => ({
-  useRouter: () => ({ replace: mocks.replace, push: mocks.push, setParams: mocks.setParams }),
+  useRouter: () => ({ replace: mocks.replace, push: mocks.push, setParams: mocks.setParams, back: vi.fn(), canGoBack: () => false }),
   useNavigation: () => ({ dispatch: mocks.dispatch, getState: mocks.navigationState }),
   useLocalSearchParams: () => mocks.params,
 }))
@@ -117,7 +116,6 @@ vi.mock('@/lib/auth-flow', async (importOriginal) => ({
   ...await importOriginal<typeof import('@/lib/auth-flow')>(),
   clearStoredReferralCode: mocks.clearStoredReferralCode,
   clearStoredAuthReturnUrl: mocks.clearStoredAuthReturnUrl,
-  consumeStoredAuthReturnUrl: mocks.consumeStoredAuthReturnUrl,
   getStoredAuthReturnUrl: mocks.getStoredAuthReturnUrl,
   createAuthReturnUrlAttempt: mocks.createAuthReturnUrlAttempt,
   isAuthReturnUrlAttemptCurrent: mocks.isAuthReturnUrlAttemptCurrent,
@@ -217,7 +215,6 @@ beforeEach(() => {
   mocks.apiClient.mockResolvedValue({})
   mocks.login.mockResolvedValue(() => true)
   mocks.getStoredReferralCode.mockResolvedValue(undefined)
-  mocks.consumeStoredAuthReturnUrl.mockResolvedValue(undefined)
   mocks.getStoredAuthReturnUrl.mockResolvedValue(undefined)
   mocks.createAuthReturnUrlAttempt.mockReturnValue(1)
   mocks.isAuthReturnUrlAttemptCurrent.mockReturnValue(true)
@@ -386,12 +383,13 @@ describe('useLoginFlow (mobile)', () => {
   })
 
   it('returns focus from the login submit action on every invalid attempt without stealing focus during editing', async () => {
-    let tree: { root: { findAllByType: (type: string) => { props: Record<string, unknown> }[] }; unmount: () => void }
+    interface LoginNode { props: Record<string, unknown>; findAllByType: (type: string) => LoginNode[] }
+    let tree: { root: LoginNode; unmount: () => void }
     await act(() => { tree = TestRenderer.create(React.createElement(LoginContent)) })
     const input = () => tree.root.findAllByType('TextInput')[0]!
     await act(() => (input().props.onChangeText as (value: string) => void)('not-an-email'))
     expect(mocks.focus).not.toHaveBeenCalled()
-    const submit = tree!.root.findAllByType('Pressable').find((node) => node.props.accessibilityRole === 'button')!
+    const submit = tree!.root.findAllByType('Pressable').find((node) => node.props.accessibilityRole === 'button' && node.findAllByType('Text').some((text) => text.props.children === 'auth.sendCode'))!
     await act(() => (submit.props.onPress as () => void)())
     expect(mocks.focus).toHaveBeenCalledTimes(1)
     expect(input().props.accessibilityHint).toBe('auth.errors.invalidEmail')
@@ -459,7 +457,6 @@ describe('useLoginFlow (mobile)', () => {
 
   it('verifies the code, logs in with the returned session, and redirects to the safe return url', async () => {
     mocks.codeDigits = ['1', '2', '3', '4', '5', '6']
-    mocks.consumeStoredAuthReturnUrl.mockResolvedValue('/home')
     mocks.getStoredAuthReturnUrl.mockResolvedValue('/home')
     mocks.apiClient.mockResolvedValue({
       token: 'access-token',
@@ -505,7 +502,6 @@ describe('useLoginFlow (mobile)', () => {
     releaseReferral()
     await verification
 
-    expect(mocks.consumeStoredAuthReturnUrl).not.toHaveBeenCalled()
     expect(mocks.getStoredAuthReturnUrl).not.toHaveBeenCalled()
     expect(mocks.replace).not.toHaveBeenCalled()
   })
@@ -522,19 +518,17 @@ describe('useLoginFlow (mobile)', () => {
     })
     let releaseReturnUrl!: (url: string) => void
     const pendingRead = new Promise<string>((resolve) => { releaseReturnUrl = resolve })
-    mocks.consumeStoredAuthReturnUrl.mockReturnValue(pendingRead)
     mocks.getStoredAuthReturnUrl.mockReturnValue(pendingRead)
     const harness = await renderLoginFlow()
 
     const verification = act(() => harness.current.verifyCode())
     await vi.waitFor(() => expect(
-      mocks.consumeStoredAuthReturnUrl.mock.calls.length + mocks.getStoredAuthReturnUrl.mock.calls.length,
+      mocks.getStoredAuthReturnUrl.mock.calls.length,
     ).toBe(1))
     await mocks.login('new-access', 'new-refresh', { userId: 'new-user' })
     releaseReturnUrl('/home')
     await verification
 
-    expect(mocks.consumeStoredAuthReturnUrl).not.toHaveBeenCalled()
     expect(mocks.clearStoredAuthReturnUrl).not.toHaveBeenCalled()
     expect(mocks.replace).not.toHaveBeenCalled()
   })

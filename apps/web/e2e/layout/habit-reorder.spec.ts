@@ -1,4 +1,5 @@
 import { expect } from '@playwright/test'
+import { showTodayRows } from './today-rows'
 import { API } from '@orbit/shared/api'
 import { makeHabitScheduleItem } from '@orbit/shared/test-support/habit-detail-fixtures'
 import { profileSchema } from '@orbit/shared/types/profile'
@@ -10,6 +11,7 @@ import { emptyHabitsPageFixture } from '../../test-support/hermetic/mock-api/fix
 import { test } from './layout-test'
 import { setLayoutFixtureSession, setLayoutProfileSession } from './profile-session'
 import { openTodayListOptions } from './hydration-guard'
+import { LAYOUT_API_ORIGIN } from '../support/env'
 
 function observeReorderRows(elements: Element[]) {
   return new Promise<string[]>((resolve) => {
@@ -79,6 +81,7 @@ for (const width of [320, 360, 384, 412, 600, 768, 1280]) for (const mode of ['l
         afterMutation: { method: 'PUT', path: API.habits.reorder, body: { ...emptyHabitsPageFixture, items: reordered, totalCount: 5 } } },
     ])
     await page.goto('/')
+    await showTodayRows(page)
     const rows = page.getByTestId('habit-row')
     await expect(rows).toHaveCount(6)
     await page.evaluate(() => document.fonts.ready)
@@ -115,7 +118,7 @@ for (const width of [320, 360, 384, 412, 600, 768, 1280]) for (const mode of ['l
     await page.mouse.up()
     expect(await observations).toEqual([])
     const expected = ['Habit 0', 'Child', 'Habit 2', 'Habit 3', 'Habit 1', 'Habit 4']
-    const journal = await fetch('http://127.0.0.1:5099/_test/habit-mutations', { headers: { Authorization: `Bearer ${token}` } })
+    const journal = await fetch(`${LAYOUT_API_ORIGIN}/_test/habit-mutations`, { headers: { Authorization: `Bearer ${token}` } })
     expect(journal.status).toBe(200)
     const requests = z.array(z.object({ method: z.string(), path: z.string(), body: z.unknown() })).parse(await journal.json())
       .filter((request) => request.method === 'PUT' && request.path === API.habits.reorder)

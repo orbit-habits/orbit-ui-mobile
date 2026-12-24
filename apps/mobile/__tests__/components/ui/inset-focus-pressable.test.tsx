@@ -20,18 +20,18 @@ describe('InsetFocusPressable', () => {
       const resting = StyleSheet.flatten(host().props.style)
       const target = {}
       TestRenderer.act(() => host().props.onFocus({ target, currentTarget: target }))
-      const siblings = host().findAllByType('View').filter((view: { props: Record<string, unknown> }) => ['list-row-fill', 'list-row-content'].includes(String(view.props['data-slot'])))
-      expect(siblings).toHaveLength(2)
-      const ring = host().findAllByType('View').find((view: { props: Record<string, unknown> }) => view.props['data-slot'] === 'list-row-fill')!
+      const ring = host().findAllByType('View').filter((view: { props: Record<string, unknown> }) => view.props['data-slot'] === 'list-row-focus')
+      expect(ring).toHaveLength(1)
       const track = tree!.root.findAll((node: { props: Record<string, unknown> }) => node.props['data-slot'] === 'switch-track')[0]!
-      expect(StyleSheet.flatten(track.props.style)).toMatchObject({ width: 48, height: 28 })
-      expect(ring.props).toMatchObject({ pointerEvents: 'none', accessible: false, importantForAccessibility: 'no-hide-descendants' })
-      expect(StyleSheet.flatten(ring.props.style)).toMatchObject({ position: 'absolute', top: 8, right: 8, bottom: 8, left: 8, outlineWidth: 2, outlineOffset: -2, outlineColor: createTokensV2('orange', mode).fg1, backgroundColor: createTokensV2('orange', mode).bgHover })
+      expect(StyleSheet.flatten(track.props.style)).toMatchObject({ width: 44, height: 26 })
+      expect(ring[0].props).toMatchObject({ pointerEvents: 'none', accessible: false, importantForAccessibility: 'no-hide-descendants' })
+      expect(StyleSheet.flatten(ring[0].props.style)).toMatchObject({ position: 'absolute', outlineWidth: 2, outlineOffset: -2, outlineColor: createTokensV2('orange', mode).fg1 })
+      expect(host().findAllByType('View').filter((view: { props: Record<string, unknown> }) => view.props['data-slot'] === 'list-row-fill'), 'no fill').toHaveLength(0)
       expect(StyleSheet.flatten(host().props.style)).toMatchObject(resting)
       TestRenderer.act(() => host().props.onPress())
       expect(onChange).toHaveBeenCalledWith(!checked)
       TestRenderer.act(() => host().props.onBlur({ target, currentTarget: target }))
-      expect(StyleSheet.flatten(ring.props.style)).toMatchObject({ outlineWidth: 0, backgroundColor: 'transparent' })
+      expect(host().findAllByType('View').filter((view: { props: Record<string, unknown> }) => view.props['data-slot'] === 'list-row-focus')).toHaveLength(0)
       TestRenderer.act(() => tree!.unmount())
     }
   })

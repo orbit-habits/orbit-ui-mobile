@@ -25,7 +25,7 @@ describe('widget color generator', () => {
   it.each(['light', 'dark'] as const)('generates parseable %s XML', mode => {
     const xml = generatedXml(mode)
 
-    expect(xml.match(/<!-- WHY:/g)).toHaveLength(11)
+    expect(xml.match(/<!-- WHY:/g)).toHaveLength(12)
     expect(xml).not.toContain('<!-- WHY: --')
     expect(() => new SaxesParser().write(xml).close()).not.toThrow()
   })
@@ -83,8 +83,8 @@ describe('widget color generator', () => {
   it.each([
     ['dark', '#ED773E', 'widget_card'],
     ['dark', '#ED773E', 'widget_well'],
-    ['light', '#A63A00', 'widget_card'],
-    ['light', '#A63A00', 'widget_well'],
+    ['light', '#9C3F09', 'widget_card'],
+    ['light', '#9C3F09', 'widget_well'],
   ] as const)(
     'keeps the %s streak text token AA on %s',
     (mode, expectedText, surface) => {

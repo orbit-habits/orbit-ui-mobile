@@ -57,7 +57,7 @@ describe('result dialog centring in Chromium', () => {
           return tops.filter((top, index) => index === 0 || top - tops[index - 1]! > 8).length
         }
         const actions = [...document.querySelectorAll('[role="dialog"] button')].filter((button) => button.textContent.trim())
-          .map((button) => ({ label: button.textContent.trim(), lines: lineCount(button), width: button.getBoundingClientRect().width, height: button.getBoundingClientRect().height, top: button.getBoundingClientRect().top, bottom: button.getBoundingClientRect().bottom }))
+          .map((button) => ({ label: button.textContent.trim(), lines: lineCount(button), width: button.getBoundingClientRect().width, height: button.getBoundingClientRect().height, left: button.getBoundingClientRect().left, top: button.getBoundingClientRect().top, bottom: button.getBoundingClientRect().bottom }))
         return { top: panel.top, bottom: panel.bottom, left: panel.left, right: panel.right, actions, state: document.querySelector('[data-result-dialog]')?.getAttribute('data-orbit-state'), viewport: { width: window.innerWidth, height: window.innerHeight } }
       })
       expect(Math.abs((geometry.top + geometry.bottom) / 2 - geometry.viewport.height / 2), JSON.stringify(geometry)).toBeLessThanOrEqual(1)
@@ -68,12 +68,17 @@ describe('result dialog centring in Chromium', () => {
       expect(geometry.actions.map((action) => action.label)).toEqual(content.secondary ? [content.primary, content.secondary] : [content.primary])
       for (const action of geometry.actions) expect(action.lines, action.label).toBe(1)
       const [first, second] = geometry.actions
-      expect(first!.width, JSON.stringify(geometry)).toBeGreaterThan((geometry.right - geometry.left) / 2)
+      expect(first!.height, JSON.stringify(geometry)).toBeGreaterThanOrEqual(44)
+      for (const action of geometry.actions) expect(action.width, JSON.stringify(geometry)).toBeLessThanOrEqual(geometry.right - geometry.left - 2 * 26)
       if (second) {
-        expect(second.width, JSON.stringify(geometry)).toBeCloseTo(first!.width, 1)
-        expect(second.height, JSON.stringify(geometry)).toBeCloseTo(first!.height, 1)
-        expect(second.top - first!.bottom, JSON.stringify(geometry)).toBeCloseTo(12, 1)
+        expect(second.height, JSON.stringify(geometry)).toBeGreaterThanOrEqual(44)
+        if (second.top === first!.top) expect(second.left - first!.left - first!.width, JSON.stringify(geometry), 'side by side: 24 between').toBeCloseTo(24, 1)
+        else {
+          expect(second.left, JSON.stringify(geometry), 'stacked: the same start edge').toBeCloseTo(first!.left, 1)
+          expect(second.top - first!.bottom, JSON.stringify(geometry), 'stacked: 8 between').toBeCloseTo(8, 1)
+        }
       }
+      expect(geometry.actions.every((action) => action.top >= geometry.top && action.bottom <= geometry.bottom)).toBe(true)
     } finally { await page.close(); view.unmount() }
   }, 60_000)
 })

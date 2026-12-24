@@ -4,7 +4,7 @@ import { Text, View } from 'react-native'
 import { useTranslation } from 'react-i18next'
 import type { HabitRankingCard as HabitRankingDefinition } from '@orbit/shared/types/chat'
 import { formatHabitRankingPeriod } from '@orbit/shared/chat'
-import { BlockFrame } from '@/components/ui/block-frame'
+import { BlockFrame } from './block-frame'
 import { HabitBlockRow } from './habit-block-row'
 
 import { useHabitRanking } from '@/hooks/use-habit-ranking'

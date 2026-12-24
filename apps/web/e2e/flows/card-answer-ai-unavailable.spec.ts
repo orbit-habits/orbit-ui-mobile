@@ -29,13 +29,12 @@ test('a card answer that fails because the AI is unavailable does not say the se
   storeAskedMultipleChoiceCard(userId, blockId)
 
   await page.goto('/?astra=open')
-  const card = page.locator('section[data-conversation-block]')
-  await card.getByText('Morning', { exact: true }).click()
+  const conversation = page.getByRole('dialog', { name: 'Orbit', exact: true })
+  await conversation.getByRole('checkbox', { name: 'Morning', exact: true }).click()
   const answered = page.waitForResponse(response => response.request().method() === 'POST' && Boolean(response.request().postData()?.includes(blockId)))
-  await card.getByRole('button', { name: en.chat.choice.submit, exact: true }).click()
+  await conversation.getByRole('button', { name: en.chat.choice.submit, exact: true }).click()
   expect((await answered).status()).toBe(200)
 
-  const conversation = page.locator('[data-shell-conversation="overlay"]')
   await expect(conversation.getByText(en.chat.choice.invalid, { exact: true })).toHaveCount(0)
   await expect(conversation.getByText(en.chat.choice.error, { exact: true }).first()).toBeVisible()
 })

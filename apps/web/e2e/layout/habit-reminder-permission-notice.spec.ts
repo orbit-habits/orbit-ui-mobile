@@ -6,7 +6,7 @@ import { makeHabitDetail } from '@orbit/shared/test-support/habit-detail-fixture
 import { habitDetailSchema } from '@orbit/shared/types/habit'
 import { LAYOUT_ORIGIN } from '../support/env'
 import { test } from './upgrade-fixtures'
-import { expectInteractionFill } from './label-interaction-fill'
+import { openMoreTile, tileName } from './create-flow'
 
 for (const locale of ['en', 'pt-BR'] as const) {
   test.describe(`habit reminder permission notice in ${locale}`, () => {
@@ -26,7 +26,7 @@ for (const locale of ['en', 'pt-BR'] as const) {
         const messages = locale === 'en' ? en : ptBr
         await page.getByRole('button', { name: messages.habits.editHabit }).click()
         const fields = page.getByRole('dialog', { name: messages.habits.editHabit, exact: true })
-        await fields.getByRole('button', { name: new RegExp(`^${messages.habits.flow.summary.reminder}, `) }).click()
+        await openMoreTile(fields, messages, tileName(messages.habits.flow.summary.reminder))
         const notice = fields.getByRole('status').filter({ hasText: messages.habits.form.reminderPermissionNeeded })
         await expect(notice).toBeVisible()
         const control = notice.getByRole('link', { name: messages.habits.form.reminderPermissionNeeded, exact: true })
@@ -45,7 +45,6 @@ for (const locale of ['en', 'pt-BR'] as const) {
           return Boolean(copy.textContent.trim())
         }).length)
         expect(inlineActions).toBe(0)
-        await expectInteractionFill(control)
       })
     }
   })

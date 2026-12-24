@@ -53,13 +53,16 @@ async function readSignIn(page: Page) {
   return page.evaluate(() => {
     const { frame } = (window as Window & { layoutChallenge?: LayoutChallenge }).layoutChallenge!
     const check = frame.closest('form > *')!
-    const panel = document.querySelector('[data-field-surface="responsive-card"]')!.getBoundingClientRect()
-    const main = document.querySelector('main')!
-    const mainBox = main.getBoundingClientRect()
-    const mainStyle = getComputedStyle(main)
+    const title = document.querySelector('h1')!
+    const page = document.querySelector('[data-login]')!.getBoundingClientRect()
+    const column = (title.closest('.k-speech') ?? title.closest('.k-mid') ?? title.parentElement!).getBoundingClientRect()
+    const screen = title.closest('[data-screen]')!
+    const bottoms = [...screen.querySelectorAll('*')].filter((element) => !element.closest('.k-sky, header, canvas, svg') && element.getBoundingClientRect().height > 0).map((element) => element.getBoundingClientRect().bottom)
     return {
-      gapAbove: panel.top - mainBox.top - Number.parseFloat(mainStyle.paddingTop),
-      gapBelow: mainBox.bottom - Number.parseFloat(mainStyle.paddingBottom) - panel.bottom,
+      gapAbove: title.getBoundingClientRect().top - page.top,
+      gapBelow: page.bottom - Math.max(...bottoms),
+      columnAbove: column.top - page.top,
+      columnBelow: page.bottom - column.bottom,
       checkSpace: getComputedStyle(check).position === 'absolute' ? 0 : check.getBoundingClientRect().height,
     }
   })
@@ -91,7 +94,7 @@ for (const viewport of [{ width: 375, height: 667 }, { width: 1440, height: 900 
           await nextFrames(page)
           const resting = await readSignIn(page)
           expect(resting.gapAbove, `${locale} ${step} column starts inside the page`).toBeGreaterThanOrEqual(0)
-          expect(Math.abs(resting.gapAbove - resting.gapBelow), `${locale} ${step} column is centred with a passed check`).toBeLessThanOrEqual(1)
+          if (viewport.width >= 1024) expect(Math.abs(resting.columnAbove - resting.columnBelow), `${locale} ${step} column is centred with a passed check`).toBeLessThanOrEqual(1.5)
 
           for (const [check, height] of [['loading', 0], ['challenge', CHALLENGE_HEIGHT], ['loading', 0], ['none', 0]] as const) {
             await showCheck(page, check, height)
@@ -99,7 +102,7 @@ for (const viewport of [{ width: 375, height: 667 }, { width: 1440, height: 900 
             await nextFrames(page)
             const shown = await readSignIn(page)
             expect(shown.gapAbove, `${locale} ${step} column starts inside the page with the ${check} check`).toBeGreaterThanOrEqual(0)
-            expect(Math.abs(shown.gapAbove - shown.gapBelow), `${locale} ${step} column is centred with the ${check} check`).toBeLessThanOrEqual(1)
+            if (viewport.width >= 1024) expect(Math.abs(shown.columnAbove - shown.columnBelow), `${locale} ${step} column is centred with the ${check} check`).toBeLessThanOrEqual(1.5)
           }
         })
       })

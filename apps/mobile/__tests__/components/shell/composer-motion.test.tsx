@@ -1,10 +1,9 @@
 import React from 'react'
 import type { ReactTestInstance, ReactTestRenderer } from 'react-test-renderer'
-import { Animated } from 'react-native'
 import * as Reanimated from 'react-native-reanimated'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ComposerProps, ComposerSuggestions } from '@orbit/shared/contracts/composer'
-import { motionDurations, orbitalMotion } from '@orbit/shared/theme'
+import { motionDurations } from '@orbit/shared/theme'
 import { Composer } from '@/components/shell/composer'
 import { createTokensV2 } from '@/lib/theme'
 import { expectPressScaleLayer, pressableStyle } from '@/__tests__/support/press-feedback'
@@ -70,25 +69,4 @@ describe('Android composer motion', () => {
     }
   })
 
-  it.each([false, true])('scales the conversation entry glyph on the press tokens, and keeps it still under reduced motion (reduced motion: %s)', (reduced) => {
-    motionState.reduced = reduced
-    const timing = vi.spyOn(Animated, 'timing')
-    const onOpenConversation = vi.fn()
-    render({ onOpenConversation, conversationLabel: 'Open the conversation' })
-    const entry = button('Open the conversation')
-    const glyph = entry.findAll((node) => (node.type as unknown) === 'AnimatedView')[0]!
-    const scale = (glyph.props.style as { transform: [{ scale: { value: number } }] }).transform[0].scale
-    void TestRenderer.act(() => (entry.props.onPressIn as () => void)())
-    if (reduced) {
-      expect(timing).not.toHaveBeenCalled()
-      expect(scale.value).toBe(1)
-    } else {
-      expect(timing).toHaveBeenLastCalledWith(scale, expect.objectContaining({ toValue: orbitalMotion.press.scale, duration: motionDurations.press }))
-    }
-    void TestRenderer.act(() => (entry.props.onPressOut as () => void)())
-    if (reduced) expect(timing).not.toHaveBeenCalled()
-    else expect(timing).toHaveBeenLastCalledWith(scale, expect.objectContaining({ toValue: 1, duration: motionDurations.press }))
-    void TestRenderer.act(() => (entry.props.onPress as () => void)())
-    expect(onOpenConversation).toHaveBeenCalledOnce()
-  })
 })

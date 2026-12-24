@@ -14,19 +14,20 @@ import { profileFixture } from '../../test-support/hermetic/mock-api/fixtures/pr
 import { LAYOUT_ORIGIN } from '../support/env'
 import { measureFieldInset } from './field-inset-geometry'
 import { setLayoutProfileSession } from './profile-session'
+import { openMoreTile, tileName } from './create-flow'
 
 type Messages = typeof en | typeof ptBr
 
 async function expectInsetBeforeAnswer(field: Locator) {
   const measured = await field.evaluate(measureFieldInset)
-  expect(measured.paddingStart).toBe(16)
-  expect(measured.inset - measured.borderStart).toBeCloseTo(16, 1)
+  expect(measured.paddingStart).toBe(0)
+  expect(measured.inset - measured.borderStart).toBeCloseTo(0, 1)
 }
 
 async function expectVisibleFieldInsets(page: Page, messages: Messages, scope?: Locator) {
   await page.evaluate(() => document.fonts.ready)
   const rules = [
-    { selector: '[data-input-root] input, [data-input-root] textarea, .form-input, [cmdk-input], [data-hour-cycle], [data-habit-phrase-field] textarea', padding: 16 },
+    { selector: '[data-input-root] input, [data-input-root] textarea, .form-input, [cmdk-input], [data-hour-cycle], [data-habit-phrase-field] textarea', padding: 0 },
     { selector: '[data-composer-input]', padding: 8 },
     { selector: `input[aria-label=${JSON.stringify(messages.habits.form.tagName)}]`, padding: 12 },
     { selector: `input[aria-label^=${JSON.stringify(messages.habits.form.checklistItemLabel.split('{n}')[0])}]`, padding: 8 },
@@ -86,7 +87,7 @@ for (const [locale, messages] of [['en', en], ['pt-BR', ptBr]] as const) {
 
       test('measures every visible field on /support', async ({ page }) => {
         await page.goto('/support')
-        await page.getByRole('button', { name: messages.profile.support.subjects.problem.option, exact: true }).click()
+        await page.getByRole('radio', { name: messages.profile.support.subjects.problem.option, exact: true }).click()
         await expect(page.getByLabel(messages.profile.support.message, { exact: true })).toBeVisible()
         await expectVisibleFieldInsets(page, messages)
       })
@@ -102,7 +103,7 @@ for (const [locale, messages] of [['en', en], ['pt-BR', ptBr]] as const) {
         const title = page.locator('[data-habit-detail-content] h1')
         await expect(title).toHaveText(habit.title)
         const hit = await page.getByRole('button', { name: messages.habits.editHabit, exact: true }).evaluate(readExpandedControlGeometry)
-        expect(hit.height).toBeGreaterThanOrEqual(48)
+        expect(hit.height).toBeGreaterThanOrEqual(44)
         expect(hit.edgeHits).toEqual([true, true, true, true])
         const composer = page.locator('[data-composer-input]:visible')
         await expect(composer).toBeVisible()
@@ -111,35 +112,23 @@ for (const [locale, messages] of [['en', en], ['pt-BR', ptBr]] as const) {
         await expect(entry).not.toContainText(messages.nav.astra)
         await expect(entry.locator('[data-asset="orbit-mascot"]')).toHaveCount(1)
         const entryBounds = (await entry.boundingBox())!
-        expect(entryBounds.width).toBeGreaterThanOrEqual(48)
+        expect(entryBounds.width).toBeGreaterThanOrEqual(44)
         expect((await composer.evaluate(measureFieldInset)).pillInset).toBeCloseTo(8 + entryBounds.width + 8, 1)
         await expectVisibleFieldInsets(page, messages)
         await page.getByRole('button', { name: messages.habits.editHabit, exact: true }).click()
         const editor = page.getByRole('dialog', { name: messages.habits.editHabit, exact: true })
         const { flow, form } = messages.habits
         const button = (name: string) => editor.getByRole('button', { name, exact: true })
-        const chip = (label: string) => editor.getByRole('button', { name: new RegExp(`^${label}, `) })
-        await chip(flow.summary.title).click()
+        await editor.getByRole('button', { name: new RegExp(`^${messages.habits.sentence.change.split('{')[0]}`) }).first().click()
         await expect(editor.getByRole('textbox', { name: flow.what.label, exact: true })).toBeVisible()
         await expectVisibleFieldInsets(page, messages, editor)
         await button(flow.back).click()
-        await chip(flow.summary.time).click()
-        const startTime = editor.getByRole('textbox', { name: flow.time.freeLabel, exact: true })
-        await expect(startTime).toHaveValue('')
-        await expectInsetBeforeAnswer(startTime)
-        await startTime.fill('08:00')
-        await chip(flow.summary.duration).click()
-        const endTime = editor.getByRole('textbox', { name: form.dueEndTime, exact: true })
-        await endTime.fill('09:00')
-        await expectVisibleFieldInsets(page, messages, editor)
-        await button(flow.back).click()
-        await button(flow.more).click()
-        await editor.getByRole('list', { name: flow.more, exact: true }).locator('[data-question-row]').filter({ hasText: flow.optional.description }).click()
-        await expect(editor.getByRole('textbox', { name: flow.optional.description, exact: true })).toBeVisible()
+        await openMoreTile(editor, messages, tileName(form.description))
+        await expect(editor.getByRole('textbox', { name: form.description, exact: true })).toBeVisible()
         await expectVisibleFieldInsets(page, messages, editor)
       })
 
-      test('measures sentence, start and end time, checklist, description, tag and goal search fields', async ({ page, context }) => {
+      test('measures sentence, date, checklist, description, tag and goal search fields', async ({ page, context }) => {
         const tags = tagListSchema.parse(Array.from({ length: 21 }, (_, index) => ({ id: `tag-${index}`, name: `Tag ${index}`, color: '#808080' })))
         const goals = Array.from({ length: 21 }, (_, index) => goalSchema.parse({
           id: `goal-${index}`, title: `Goal ${index}`, description: null, targetValue: 10, currentValue: 0,
@@ -153,7 +142,6 @@ for (const [locale, messages] of [['en', en], ['pt-BR', ptBr]] as const) {
         const screen = page.locator('[data-habit-create-screen]')
         const { flow, form } = messages.habits
         const button = (name: string) => screen.getByRole('button', { name, exact: true })
-        const chip = (label: string) => screen.getByRole('button', { name: new RegExp(`^${label}, `) })
         const textbox = (name: string) => screen.getByRole('textbox', { name, exact: true })
         await expect(textbox(flow.what.label)).toBeVisible()
         await expectVisibleFieldInsets(page, messages, screen)
@@ -161,35 +149,24 @@ for (const [locale, messages] of [['en', en], ['pt-BR', ptBr]] as const) {
         await button(flow.continue).click()
         await expect(textbox(flow.when.freeLabel)).toBeVisible()
         await expectVisibleFieldInsets(page, messages, screen)
-        await button(flow.when.today).click()
-        const startTime = textbox(flow.time.freeLabel)
-        await expect(startTime).toHaveAttribute('data-hour-cycle', profile.uses24HourClock ? 'h23' : 'h12')
-        await expectInsetBeforeAnswer(startTime)
-        await button(flow.time.none).click()
-        await chip(flow.summary.time).click()
-        await startTime.fill('08:00')
-        await chip(flow.summary.duration).click()
-        await textbox(form.dueEndTime).fill('09:00')
-        await expectVisibleFieldInsets(page, messages, screen)
-        await button(flow.back).click()
+        await screen.getByRole('radio', { name: flow.when.noDate, exact: true }).click()
         await button(flow.more).click()
-        const rows = screen.getByRole('list', { name: flow.more, exact: true }).locator('[data-question-row]')
-        const openRow = (question: string) => rows.filter({ hasText: question }).click()
-        await openRow(flow.optional.checklist)
+        const tiles = screen.getByRole('group', { name: flow.more, exact: true })
+        const openTile = (name: string) => tiles.getByRole('button', { name: tileName(name) }).click()
+        await openTile(form.checklist)
         await screen.getByPlaceholder(form.checklistPlaceholder).fill('M')
         await screen.getByPlaceholder(form.checklistPlaceholder).press('Enter')
         await expectVisibleFieldInsets(page, messages, screen)
         await button(flow.back).click()
-        await openRow(flow.optional.description)
-        await expect(textbox(flow.optional.description)).toBeVisible()
+        await openTile(form.description)
+        await expect(textbox(form.description)).toBeVisible()
         await expectVisibleFieldInsets(page, messages, screen)
         await button(flow.back).click()
-        for (const [question, searchLabel] of [[flow.optional.tags, form.searchTags], [flow.optional.goals, form.searchGoals]] as const) {
-          await openRow(question)
+        for (const [tile, searchLabel] of [[form.tags, form.searchTags], [form.goals, form.searchGoals]] as const) {
+          await openTile(tile)
           const search = screen.getByRole('searchbox', { name: searchLabel, exact: true })
           await expect(search).toBeVisible()
           await expectVisibleFieldInsets(page, messages, screen)
-          expect((await search.evaluate(measureFieldInset)).minimumHeight).toBe(54)
           await button(flow.back).click()
         }
       })

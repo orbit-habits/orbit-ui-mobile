@@ -1,18 +1,12 @@
-import { SPACING } from '@orbit/shared/theme'
-import { useMemo, useState } from 'react'
-import {
-  Platform,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native'
+import { useState } from 'react'
+import { Platform, View } from 'react-native'
 import { useTranslation } from 'react-i18next'
-import { Sheet } from '@/components/ui/sheet'
+import { PROFILE_SCENES } from '@orbit/shared/utils/profile-scenes'
+import { PageScreen } from '@/components/kit/screens'
+import { TopBar } from '@/components/kit/top-bar'
+import { Caption, SectionHeading } from '@/components/kit/words'
+import { LeadRow } from '@/components/progress/lead-row'
 import { getWidgetCopy, type WidgetCopy } from '@orbit/shared/utils/advanced-settings'
-import { Chip } from '@/components/ui/chip'
-import { createTokensV2 } from '@/lib/theme'
-import { useAppTheme } from '@/lib/use-app-theme'
 
 type SectionKey =
   | 'habits'
@@ -26,11 +20,11 @@ type SectionKey =
 
 const tabs: { key: SectionKey; labelKey: string }[] = [
   { key: 'habits', labelKey: 'onboarding.featureGuide.habits' },
+  { key: 'calendar', labelKey: 'onboarding.featureGuide.calendar' },
   { key: 'astra', labelKey: 'onboarding.featureGuide.astra' },
   { key: 'connect', labelKey: 'onboarding.featureGuide.connect' },
-  { key: 'progress', labelKey: 'onboarding.featureGuide.progress' },
-  { key: 'calendar', labelKey: 'onboarding.featureGuide.calendar' },
   { key: 'rewards', labelKey: 'onboarding.featureGuide.rewards' },
+  { key: 'progress', labelKey: 'onboarding.featureGuide.progress' },
   { key: 'reminders', labelKey: 'onboarding.featureGuide.reminders' },
   { key: 'widget', labelKey: 'onboarding.featureGuide.widget' },
 ]
@@ -120,85 +114,34 @@ interface FeatureGuideDrawerProps {
   onClose: () => void
 }
 
-export function FeatureGuideDrawer({
-  open,
-  onClose,
-}: Readonly<FeatureGuideDrawerProps>) {
+export function FeatureGuideDrawer({ open, onClose }: Readonly<FeatureGuideDrawerProps>) {
   const { t } = useTranslation()
-  const { currentScheme, currentTheme } = useAppTheme()
-  const tokens = useMemo(
-    () => createTokensV2(currentScheme, currentTheme),
-    [currentScheme, currentTheme],
-  )
-  const styles = useMemo(() => createStyles(tokens), [tokens])
-  const [activeSection, setActiveSection] = useState<SectionKey>('habits')
-
-  const items = activeSection === 'widget' ? buildWidgetItems(getWidgetCopy(Platform.OS)) : sectionItems[activeSection]
-
+  const [active, setActive] = useState<SectionKey | null>(null)
+  if (!open) return null
+  const close = () => { setActive(null); onClose() }
+  const back = active ? () => setActive(null) : close
+  const tab = tabs.find((entry) => entry.key === active)
+  const items = active === null ? [] : active === 'widget' ? buildWidgetItems(getWidgetCopy(Platform.OS)) : sectionItems[active]
   return (
-    open ? (<Sheet
-      open
-      onClose={onClose}
-      title={t('onboarding.featureGuide.question')}
+    <PageScreen
+      top={<TopBar onBack={back} backLabel={t('common.back')} />}
+      title={tab ? `${t('about.featureGuide')}|${t(tab.labelKey)}` : t('onboarding.featureGuide.question')}
+      scene={PROFILE_SCENES.page}
     >
-      <View style={styles.tabBarWrap}>
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.tabBarContent}
-        >
-          {tabs.map((tab) => (
-            <Chip
-              key={tab.key}
-              active={activeSection === tab.key}
-              onPress={() => setActiveSection(tab.key)}
-            >
-              {t(tab.labelKey)}
-            </Chip>
+      {tab ? (
+        <View style={{ gap: 24 }}>
+          {items.map((item) => (
+            <View key={item.titleKey} style={{ gap: 4 }}>
+              <SectionHeading>{t(item.titleKey)}</SectionHeading>
+              <Caption>{t(item.descKey)}</Caption>
+            </View>
           ))}
-        </ScrollView>
-      </View>
-
-      <View style={styles.sectionContent}>
-        {items.map((item) => (
-          <View key={item.titleKey} style={styles.sectionItem}>
-            <Text style={styles.sectionTitle}>{t(item.titleKey)}</Text>
-            <Text style={styles.sectionDesc}>{t(item.descKey)}</Text>
-          </View>
-        ))}
-      </View>
-    </Sheet>) : null
+        </View>
+      ) : (
+        <View>
+          {tabs.map((entry, index) => <LeadRow key={entry.key} index={index} title={t(entry.labelKey)} onPress={() => setActive(entry.key)} />)}
+        </View>
+      )}
+    </PageScreen>
   )
-}
-
-function createStyles(tokens: ReturnType<typeof createTokensV2>) {
-  return StyleSheet.create({
-    tabBarWrap: {
-      paddingVertical: SPACING.s8,
-      borderBottomWidth: StyleSheet.hairlineWidth,
-      borderBottomColor: tokens.hairline,
-    },
-    tabBarContent: {
-      gap: 8,
-      paddingRight: SPACING.s12,
-    },
-    sectionContent: {
-      paddingTop: SPACING.s16,
-      gap: 16,
-    },
-    sectionItem: {
-      gap: 4,
-    },
-    sectionTitle: {
-      fontFamily: 'Geist_500Medium',
-      fontSize: 16,
-      color: tokens.fg1,
-    },
-    sectionDesc: {
-      fontFamily: 'Geist_400Regular',
-      fontSize: 14,
-      color: tokens.fg3,
-      lineHeight: 21,
-    },
-  })
 }

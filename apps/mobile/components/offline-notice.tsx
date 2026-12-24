@@ -114,10 +114,6 @@ export function useOfflineNoticeContent() {
   return <View style={styles.host} testID="offline-notice">{notice}<AppToast placement="slot" /></View>
 }
 
-export function OfflineNotice() {
-  return useOfflineNoticeContent()
-}
-
 const styles = StyleSheet.create({
   host: { paddingVertical: SPACING.s16, gap: 12, zIndex: zLayers.toast },
 })

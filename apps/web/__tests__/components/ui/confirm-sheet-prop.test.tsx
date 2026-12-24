@@ -2,7 +2,6 @@ import { expectSmallSheetActions, sheetSlotButtons } from '@/__tests__/support/s
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ConfirmSheet } from '@/components/ui/confirm-sheet'
-import { BUTTON_SIZES } from '@orbit/shared/theme'
 import { sheetTestControls } from '../../support/sheet-double'
 
 vi.mock('next-intl', () => ({ useTranslations: () => (key: string) => key }))
@@ -11,19 +10,15 @@ vi.mock('@/components/ui/sheet', async () => await import('../../support/sheet-d
 afterEach(() => sheetTestControls.defer(false))
 
 describe('ConfirmSheet controlled close', () => {
-  it.each([false, true])('uses small intrinsic Cancel then Confirm actions with inlineActions=%s', (inlineActions) => {
+  it.each([false, true])('uses one small intrinsic Confirm action and no Cancel, the sheet closes with its X, with inlineActions=%s', (inlineActions) => {
     render(<ConfirmSheet open inlineActions={inlineActions} title="Delete habit" message="Permanent action" confirmLabel="Delete habit" onCancel={vi.fn()} onConfirm={vi.fn()} />)
-    expect(sheetSlotButtons('sheet-actions')).toEqual(['common.cancel', 'Delete habit'])
+    expect(sheetSlotButtons('sheet-actions')).toEqual(['Delete habit'])
     expectSmallSheetActions()
-    const cancel = screen.getByRole('button', { name: 'common.cancel' })
-    expect(cancel).toHaveTextContent('common.cancel')
-    expect(cancel).not.toHaveAttribute('data-borderless')
-    expect(cancel).toHaveStyle({ paddingInlineStart: `${BUTTON_SIZES.sm.paddingX}px`, paddingInlineEnd: `${BUTTON_SIZES.sm.paddingX}px`, height: '40px' })
-    expect(screen.getByRole('button', { name: 'Delete habit' })).toHaveStyle({ height: '40px' })
+    expect(screen.queryByRole('button', { name: 'common.cancel' })).toBeNull()
   })
-  it.each([[undefined, 'common.notNow'], ['Agora não', 'Agora não']])('puts the dismiss answer first and the confirm answer last in the question form with cancelLabel=%s', (cancelLabel, first) => {
+  it.each([[undefined, 'common.notNow'], ['Agora não', 'Agora não']])('puts the confirm answer first and the dismiss answer as quiet words after it in the question form with cancelLabel=%s', (cancelLabel, first) => {
     render(<ConfirmSheet open quickOptions title="Log habit" message="" cancelLabel={cancelLabel} confirmLabel="Log habit" onCancel={vi.fn()} onConfirm={vi.fn()} />)
-    expect(sheetSlotButtons('sheet-actions')).toEqual([first, 'Log habit'])
+    expect(sheetSlotButtons('sheet-actions')).toEqual(['Log habit', first])
     expectSmallSheetActions()
   })
   it('draws no Orbit inside a destructive confirmation', () => {

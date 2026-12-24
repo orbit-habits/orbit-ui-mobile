@@ -6,6 +6,8 @@
  * above the pill; retry replaces send. Disclosure keeps drafts. */
 export type ComposerWords = {
   placeholder: string
+  /** Shown when the full placeholder does not fit the field. */
+  placeholderShort?: string
   inputLabel?: string
   offlineReason?: string
   send: string
@@ -92,7 +94,6 @@ type ComposerBase = {
   onSend: () => void
   suggestions: ComposerSuggestions
   onOpenConversation?: () => void
-  conversationLabel?: string
   errorMessage?: string
   usageMessage?: string
   renewalHint?: string

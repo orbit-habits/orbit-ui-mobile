@@ -53,7 +53,7 @@ it('covers every page in the web route table with a surface name in both locales
 
 describe.each([{ locale: 'en', messages: en }, { locale: 'pt-BR', messages: ptBR }])('route titles in $locale', ({ locale, messages }) => {
   it.each(Object.entries(ROUTE_TITLE_KEYS).filter(([route]) => !SERVER_TITLED_ROUTES.includes(route as TitledRoute)))('names %s before Orbit', (route, key) => {
-    navigation.pathname = route === '/[...missing]' ? '/unknown/page' : route === '/r/[code]' ? '/r/invitation' : route === '/habits/[id]' ? '/habits/habit-1' : route
+    navigation.pathname = route === '/[...missing]' ? '/unknown/page' : route === '/r/[code]' ? '/r/invitation' : route === '/habits/[id]' ? '/habits/habit-1' : route === '/progress/goals/[id]' ? '/progress/goals/goal-1' : route
     render(<NextIntlClientProvider locale={locale} messages={messages}><RouteContext /></NextIntlClientProvider>)
     expect(document.title).toBe(`${messageAt(messages, key)} · Orbit`)
   })

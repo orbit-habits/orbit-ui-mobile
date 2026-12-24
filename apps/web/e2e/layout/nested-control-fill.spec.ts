@@ -10,6 +10,7 @@ import { profileSchema } from '@orbit/shared/types/profile'
 import { profileFixture } from '../../test-support/hermetic/mock-api/fixtures/profile'
 import { LAYOUT_ORIGIN } from '../support/env'
 import { setLayoutFixtureSession, setLayoutProfileSession } from './profile-session'
+import { createUntilSentence, openMoreTile, tileName } from './create-flow'
 import { test } from './upgrade-fixtures'
 import { onLiveNode } from './on-live-node'
 
@@ -53,7 +54,7 @@ async function expectInnermostFill(page: Page, surface: Locator, body: Locator, 
 }
 
 function surfaceOf(control: Locator) {
-  return control.locator('xpath=ancestor::*[contains(concat(" ", normalize-space(@class), " "), " orbit-list-action-surface ") or contains(concat(" ", normalize-space(@class), " "), " orbit-notification-surface ")][1]')
+  return control.locator('xpath=ancestor::*[@data-slot="list-row"][1]')
 }
 
 const COUNT_WITH_LOADABLE_ROWS = 5
@@ -90,16 +91,10 @@ for (const width of [412, 1352]) {
       test('keeps the checklist template row at rest while delete is under the pointer', async ({ page, context }) => {
         const templates = Array.from({ length: COUNT_WITH_LOADABLE_ROWS }, (_, index) => checklistTemplateSchema.parse({ id: `template-${index}`, name: `Workout ${index}`, items: ['Run', 'Stretch'] }))
         await setLayoutFixtureSession(context, [{ path: API.profile.get, body: profile }, { path: API.checklistTemplates.list, body: templates }])
-        await page.goto('/habits/new')
-        const screen = page.locator('[data-habit-create-screen]')
         const { flow } = en.habits
-        const button = (name: string) => screen.getByRole('button', { name, exact: true })
-        await screen.getByRole('textbox', { name: flow.what.label, exact: true }).fill('Walk')
-        await button(flow.continue).click()
-        await button(flow.when.noDate).click()
-        await button(flow.more).click()
-        await screen.locator('[data-question-row]').filter({ hasText: flow.optional.checklist }).click()
-        await button(flow.checklist.useTemplate).click()
+        const screen = await createUntilSentence(page, en, 'Walk')
+        await openMoreTile(screen, en, tileName(en.habits.form.checklist))
+        await screen.getByRole('radio', { name: flow.checklist.useTemplate, exact: true }).or(screen.getByRole('button', { name: flow.checklist.useTemplate, exact: true })).click()
         const row = screen.locator('[data-template-row]').first()
         const body = row.getByRole('button').first()
         const remove = row.getByRole('button', { name: `${en.common.delete}: Workout 0`, exact: true })

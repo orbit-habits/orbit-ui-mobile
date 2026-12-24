@@ -76,8 +76,8 @@ for (const width of [320, 412, 600]) {
         await installLongToday(context)
         await page.goto('/')
         await expect(page.locator('meta[name="viewport"]')).toHaveAttribute('content', /(?:^|,)\s*viewport-fit=cover(?:,|$)/)
-        const header = page.locator('[data-shell-header]')
-        await expect(header.locator('[data-today-header-actions]')).toBeVisible()
+        const header = page.locator('header.k-top')
+        await expect(header.locator('header.k-top')).toBeVisible()
         await openTodayListOptions(page, messages.habits.listOptions)
         const panel = page.getByRole('dialog', { name: messages.habits.listOptions })
         await expect(panel).toBeVisible()
@@ -89,7 +89,7 @@ for (const width of [320, 412, 600]) {
         await page.evaluate(() => document.fonts.ready)
         await waitForSettledAstraStack(page)
         await revealTodayControls(page)
-        for (const selector of ['[data-shell-header] button', '[data-astra-button]', '[data-shell-tab-bar] :is(a[href], button)', '[data-shell-fab] button', '[data-shell-scroll-to-top] button']) {
+        for (const selector of ['header.k-top button', '[data-astra-button]', '[data-shell-tab-bar] :is(a[href], button)', '[data-shell-fab] button', '[data-shell-scroll-to-top] button']) {
           const controls = page.locator(selector).filter({ visible: true })
           expect(await controls.count(), selector).toBeGreaterThan(0)
           for (const control of await controls.all()) await expectInsideInsets(control, top, bottom)
@@ -120,7 +120,7 @@ for (const width of [320, 412, 600]) {
         await page.getByRole('button', { name: messages.auth.sendCode, exact: true }).click()
         const throttle = page.getByRole('dialog', { name: messages.errorScreen.throttleTitle })
         await expect(throttle).toBeVisible()
-        for (const selector of ['h1', '.error-surface-body', '[role="timer"]', 'button']) {
+        for (const selector of ['h1', '[data-error-state] .k-lead', '[role="timer"]', 'button']) {
           await expectInsideInsets(throttle.locator(selector), top, bottom)
         }
         const box = (await throttle.boundingBox())!
@@ -170,7 +170,7 @@ for (const inset of [0, 44]) {
       await waitForSettledAstraStack(page)
       await revealTodayControls(page)
       const needsRecovery = await page.locator('[data-shell-destination-viewport]').evaluate(element => element.scrollHeight > element.clientHeight)
-      for (const selector of ['[data-shell-header] button', '[data-astra-button]', '[data-shell-tab-bar] :is(a[href], button)', '[data-shell-fab] button', '[data-shell-scroll-to-top] button']) {
+      for (const selector of ['header.k-top button', '[data-astra-button]', '[data-shell-tab-bar] :is(a[href], button)', '[data-shell-fab] button', '[data-shell-scroll-to-top] button']) {
         const controls = page.locator(selector).filter({ visible: true })
         expect(await controls.count(), selector).toBeGreaterThan(0)
         for (const control of await controls.all()) {
@@ -247,7 +247,7 @@ for (const inset of [0, 44]) {
       await email.fill('layout@example.com')
       await page.getByRole('button', { name: messages.auth.sendCode, exact: true }).click()
       const throttle = page.getByRole('dialog', { name: messages.errorScreen.throttleTitle })
-      for (const selector of ['h1', '.error-surface-body', '[role="timer"]', 'button']) {
+      for (const selector of ['h1', '[data-error-state] .k-lead', '[role="timer"]', 'button']) {
         await expectSafeBounds(throttle.locator(selector))
       }
       expect(await throttle.boundingBox()).toMatchObject({ x: 0, y: 0, width: 844, height: 390 })
@@ -262,8 +262,8 @@ for (const inset of [0, 44]) {
       await page.getByRole('button', { name: messages.wrapped.start, exact: true }).click()
       const player = page.getByRole('dialog', { name: messages.wrapped.title, exact: true })
       for (const control of await player.locator('button').filter({ visible: true }).all()) await expectSafeBounds(control)
-      await expectSafeBounds(page.getByTestId('wrapped-header'))
-      await expectSafeBounds(page.getByTestId('wrapped-pager'))
+      await expectSafeBounds(player.locator('header'))
+      await expectSafeBounds(player.getByRole('progressbar'))
       expect(await player.boundingBox()).toMatchObject({ x: 0, y: 0, width: 844, height: 390 })
       if (inset === 0) {
         const close = (await page.getByRole('button', { name: messages.wrapped.close, exact: true }).boundingBox())!

@@ -20,11 +20,8 @@ import ReferralRedirectScreen from '@/app/r/[code]'
 import { useLoginFlow } from '@/app/use-login-flow'
 import { getAuthReturnUrlAttempt, getStoredAuthReturnUrl, getStoredReferralCode } from '@/lib/auth-flow'
 import RootLayout from '@/app/_layout'
-import { Shell412 } from '@/components/shell/shell-412'
 import {
   getNotificationDeleteNoticeSnapshot,
-  queuePendingNotificationDelete,
-  resetPendingNotificationDeletesForTests,
   subscribePendingNotificationDeleteIds,
 } from '@/lib/pending-notification-deletes'
 
@@ -89,7 +86,6 @@ vi.mock('expo-router', () => {
 vi.mock('@/lib/google-auth', () => ({ startMobileGoogleAuth: vi.fn() }))
 vi.mock('expo-linking', () => ({ useLinkingURL: () => null }))
 vi.mock('expo-status-bar', () => ({ StatusBar: () => null }))
-vi.mock('expo-router/react-navigation', () => ({}))
 vi.mock('react-native-gesture-handler', () => ({
   GestureHandlerRootView: ({ children }: Readonly<{ children?: ReactNode }>) => children,
 }))

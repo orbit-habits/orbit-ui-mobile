@@ -5,7 +5,7 @@ import { buildCalendarDayMap } from '../utils/habits'
 import { createMockHabitScheduleChild, createMockHabitScheduleItem } from './factories'
 import type { CalendarMonthResponse, HabitScheduleChild } from '../types/habit'
 import { formatAPIDate } from '../utils/dates'
-import { formatCalendarSpanEnds, resolveCalendarMonthDisplayState } from '../utils/calendar-month-state'
+import { formatCalendarSpanEnds, formatCalendarSpanLong, formatCalendarSpanTitle, resolveCalendarMonthDisplayState } from '../utils/calendar-month-state'
 import { makeMonthlyChildDaySchedule } from '../test-support/habit-detail-fixtures'
 
 function entry(status: CalendarDayEntry['status'], habitId = 'h'): CalendarDayEntry {
@@ -228,6 +228,28 @@ describe("buildCalendarMonthModel with sub-habit logs (shared)", () => {
     expect(loggedDay?.completedCount).toBe(2)
     expect(loggedDay?.totalCount).toBe(2)
     expect(monthStats).toEqual({ totalLogs: 2, missed: 0, bestStreak: 1, hasEntries: true })
+  })
+})
+
+describe('formatCalendarSpanTitle', () => {
+  it.each([
+    ['pt-BR', new Date(2026, 9, 5), new Date(2026, 9, 11), { start: '5', end: '11' }],
+    ['en', new Date(2026, 9, 5), new Date(2026, 9, 11), { start: '5', end: '11' }],
+    ['pt-BR', new Date(2026, 11, 28), new Date(2027, 0, 3), { start: '28 dez', end: '3 jan' }],
+    ['en', new Date(2026, 11, 28), new Date(2027, 0, 3), { start: 'Dec 28', end: 'Jan 3' }],
+  ] as const)('names the days alone in one month and both months across two in %s', (locale, start, end, labels) => {
+    expect(formatCalendarSpanTitle(start, end, locale)).toEqual(labels)
+  })
+})
+
+describe('formatCalendarSpanLong', () => {
+  it.each([
+    ['pt-BR', new Date(2026, 9, 5), new Date(2026, 9, 11), { start: '5 de outubro', end: '11 de outubro' }],
+    ['en', new Date(2026, 9, 5), new Date(2026, 9, 11), { start: 'October 5', end: 'October 11' }],
+    ['pt-BR', new Date(2026, 11, 28), new Date(2027, 0, 3), { start: '28 de dezembro', end: '3 de janeiro' }],
+    ['en', new Date(2026, 11, 28), new Date(2027, 0, 3), { start: 'December 28', end: 'January 3' }],
+  ] as const)('names both span ends with the full month in %s', (locale, start, end, labels) => {
+    expect(formatCalendarSpanLong(start, end, locale)).toEqual(labels)
   })
 })
 

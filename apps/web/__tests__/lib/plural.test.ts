@@ -106,15 +106,15 @@ describe('plural', () => {
 
 describe('native plural messages', () => {
   it.each([
-    { locale: 'en', suffix: ['selected', 'selected', 'selected'], unit: ['days', 'day', 'days'], habit: ['no habits', 'one habit', '2 habits'], trial: ['0 days remaining', '1 day remaining', '2 days remaining'] },
-    { locale: 'pt-BR', suffix: ['selecionados', 'selecionado', 'selecionados'], unit: ['dias', 'dia', 'dias'], habit: ['nenhum hábito', 'um hábito', '2 hábitos'], trial: ['faltam 0 dias', 'falta 1 dia', 'faltam 2 dias'] },
+    { locale: 'en', suffix: ['0 selected', '1 selected', '2 selected'], unit: ['days', 'day', 'days'], habit: ['no habits', 'one habit', '2 habits'], trial: ['0 trial days left', '1 trial day left', '2 trial days left'] },
+    { locale: 'pt-BR', suffix: ['0 selecionados', '1 selecionado', '2 selecionados'], unit: ['dias', 'dia', 'dias'], habit: ['nenhum hábito', 'um hábito', '2 hábitos'], trial: ['Faltam 0 dias de teste', 'Falta 1 dia de teste', 'Faltam 2 dias de teste'] },
   ])('renders count, n and days selectors without a plural wrapper in $locale', ({ locale, suffix, unit, habit, trial }) => {
     const t = createTranslator({ locale, messages: locale === 'en' ? en : ptBR })
     for (const count of [0, 1, 2]) {
-      expect(t('common.selectedSuffix', { count })).toBe(suffix[count])
+      expect(t('common.selected', { n: count })).toBe(suffix[count])
       expect(t('celebration.streak.unit', { count })).toBe(unit[count])
       expect(t('habits.count', { n: count })).toBe(habit[count])
-      expect(t('profile.subscription.trialDaysLeft', { days: count })).toBe(trial[count])
+      expect(t('upgrade.convert.trialDaysLeft', { days: count })).toBe(trial[count])
     }
   })
 })
