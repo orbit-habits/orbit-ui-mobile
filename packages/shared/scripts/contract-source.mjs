@@ -87,7 +87,9 @@ export function readProducerFile(commit, path) {
       !/^src\/Orbit\.Api\/openapi(?:_v2|_v[12]-r[1-9][0-9]*)?\.json$/.test(path)) {
     throw new Error('Invalid producer artifact path.')
   }
-  return execFileSync('curl', ['--fail', '--silent', '--show-error', '--max-time', '60',
+  // raw.githubusercontent.com answers 429 when the CI runners ask too often (orbit-habits/orbit-tickets#3093).
+  // curl retries 408, 429, 5xx and timeouts, waits as long as Retry-After says, and still fails at once on a 404.
+  return execFileSync('curl', ['--fail', '--silent', '--show-error', '--max-time', '60', '--retry', '6', '--retry-max-time', '180',
     `https://raw.githubusercontent.com/thomasluizon/orbit-api/${commit}/${path}`],
   { encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 })
 }
