@@ -156,7 +156,7 @@ const mocks = vi.hoisted(() => ({
       lastFreezeCoveredDate: null as string | null,
       freezeBankRemaining: null as number | null,
     },
-    streakQuery: { isError: false, refetch: vi.fn() },
+    streakQuery: { isError: false, data: null as object | null, refetch: vi.fn() },
     isFrozenToday: false,
     freezesAvailable: 2,
     streakFreezesAccumulated: 2,
@@ -399,6 +399,7 @@ describe('mobile ProgressContent', () => {
     })
     delete (mocks.freeze.streakInfo as typeof mocks.freeze.streakInfo & { lastFreezeCoveredOrigin?: string | null }).lastFreezeCoveredOrigin
     mocks.freeze.streakQuery.isError = false
+    mocks.freeze.streakQuery.data = null
     mocks.freeze.freezesAvailable = 2
     mocks.freeze.streakFreezesAccumulated = 2
     mocks.freeze.maxStreakFreezesAccumulated = 3
@@ -591,6 +592,16 @@ describe('mobile ProgressContent', () => {
     expect(alerts.some((node) => node.props.children === message)).toBe(true)
   })
 
+  it('keeps the streak on the screen when a later read fails and the saved data stays', async () => {
+    mocks.freeze.streakQuery.isError = true
+    mocks.freeze.streakQuery.data = mocks.freeze.streakInfo
+
+    const tree = await renderProgress(undefined, 'streak')
+
+    expect(tree.root.findAll((node) => node.props.accessibilityRole === 'header').length).toBeGreaterThan(0)
+    expect(tree.root.findAll((node) => node.props.children === 'progressScreen.retry')).toHaveLength(0)
+  })
+
   it.each(['dark', 'light'] as const)('keeps the gap repair error legible on its well in %s', async (mode) => {
     vi.useFakeTimers()
     vi.setSystemTime(new Date('2026-09-10T15:00:00Z'))
@@ -683,15 +694,21 @@ describe('mobile ProgressContent', () => {
 
   it('shows a failed window as an error with a retry that reads the window again', async () => {
     mocks.account.profile.hasProAccess = false
+    const saved = mocks.retrospective.data
+    ;(mocks.retrospective as { data?: unknown }).data = undefined
     mocks.retrospective.isError = true
     mocks.retrospective.error = { status: 500, data: { errorCode: 'INTERNAL_SERVER_ERROR' } }
-    const tree = await renderProgress()
-    expect(textsOf(tree)).not.toContain('progressScreen.window.lockedBody')
-    expect(textsOf(tree)).toEqual(expect.arrayContaining(['progressScreen.sections.streak', 'progressScreen.sections.goals', 'progressScreen.sections.achievements']))
-    await TestRenderer.act(() => { (pressableByLabel(tree, 'progressScreen.sections.achievements')!.props.onPress as () => void)() })
-    expect(mocks.router.push).toHaveBeenLastCalledWith(expect.stringContaining('/progress/achievements'))
-    await TestRenderer.act(() => { (findPill(tree.root, 'progressScreen.retry').props.onPress as () => void)() })
-    expect(mocks.retrospective.refetch).toHaveBeenCalledTimes(1)
+    try {
+      const tree = await renderProgress()
+      expect(textsOf(tree)).not.toContain('progressScreen.window.lockedBody')
+      expect(textsOf(tree)).toEqual(expect.arrayContaining(['progressScreen.sections.streak', 'progressScreen.sections.goals', 'progressScreen.sections.achievements']))
+      await TestRenderer.act(() => { (pressableByLabel(tree, 'progressScreen.sections.achievements')!.props.onPress as () => void)() })
+      expect(mocks.router.push).toHaveBeenLastCalledWith(expect.stringContaining('/progress/achievements'))
+      await TestRenderer.act(() => { (findPill(tree.root, 'progressScreen.retry').props.onPress as () => void)() })
+      expect(mocks.retrospective.refetch).toHaveBeenCalledTimes(1)
+    } finally {
+      mocks.retrospective.data = saved
+    }
   })
 
   it('offers the first goal from the empty goals page without opening the conversation', async () => {
@@ -841,14 +858,28 @@ describe('mobile ProgressContent', () => {
     expect(accessibilityMocks.sendAccessibilityEvent).toHaveBeenCalledWith(card, 'focus')
   })
 
-  it('shows a failed goal read as an error with a retry, not as an empty list', async () => {
+  it('shows a failed goal read with no saved goals as an error with a retry, not as an empty list', async () => {
+    const saved = mocks.goals.data
+    ;(mocks.goals as { data?: unknown }).data = undefined
+    mocks.goals.isError = true
+    try {
+      const tree = await renderProgress(undefined, 'goals')
+      expect(textsOf(tree)).not.toContain('progressScreen.goals.empty')
+      await TestRenderer.act(() => { (findPill(tree.root, 'progressScreen.retry').props.onPress as () => void)() })
+      expect(mocks.goals.refetch).toHaveBeenCalledTimes(1)
+      const scene = tree.root.findAll((node) => typeof node.props.scene === 'object')[0]!.props.scene as { act: string; options: { state?: string } }
+      expect(scene).toMatchObject({ act: 'chain', options: { state: 'cut' } })
+    } finally {
+      mocks.goals.data = saved
+    }
+  })
+
+  it('keeps the saved goals on the page when a later read of them fails', async () => {
+    mocks.goals.data.allGoals = [createMockGoal({ id: 'goal-a', title: 'Run 100 km' })]
     mocks.goals.isError = true
     const tree = await renderProgress(undefined, 'goals')
-    expect(textsOf(tree)).not.toContain('progressScreen.goals.empty')
-    await TestRenderer.act(() => { (findPill(tree.root, 'progressScreen.retry').props.onPress as () => void)() })
-    expect(mocks.goals.refetch).toHaveBeenCalledTimes(1)
-    const scene = tree.root.findAll((node) => typeof node.props.scene === 'object')[0]!.props.scene as { act: string; options: { state?: string } }
-    expect(scene).toMatchObject({ act: 'chain', options: { state: 'cut' } })
+    expect(textsOf(tree)).not.toContain('progressSun.goalsErrorTitle')
+    expect(goalCards(tree)).toHaveLength(1)
   })
 
   it('holds the goals page as one skeleton while the goals load', async () => {

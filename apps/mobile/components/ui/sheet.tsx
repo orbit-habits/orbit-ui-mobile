@@ -342,7 +342,7 @@ function SheetSurface({
         onDidPresent?.(event)
         const target = initialFocus?.current
         if (!target) return
-        target.setNativeProps({ hasTVPreferredFocus: true })
+        // WHY: view focus on the control falls to the first field of the page, the composer, when the sheet closes, and the composer opens the chat. https://developer.android.com/reference/android/view/View#clearFocus()
         AccessibilityInfo.sendAccessibilityEvent(target, 'focus')
       }}
     >

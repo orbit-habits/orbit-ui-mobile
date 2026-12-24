@@ -12,6 +12,7 @@ import { useTags } from '@/hooks/use-tags'
 import { useLinkableGoals } from '@/components/habits/use-linkable-goals'
 import { sceneObjectOf } from '@orbit/shared/utils/scene-object'
 import { Desk } from '@/components/kit/desk'
+import { SIZES } from '@/components/kit/sizes'
 import { Ways } from '@/components/kit/ways'
 import { ToolPill } from '@/components/kit/tool-pill'
 import { FlowTop, TopBar } from '@/components/kit/top-bar'
@@ -86,7 +87,7 @@ function SummaryTail({ view, ways }: Readonly<{ view: FlowStepView; ways: ReactN
   return <>
     {view.line ? <Caption>{view.line}</Caption> : null}
     {view.free}
-    {ways ? <Ways>{ways}</Ways> : null}
+    {ways ? <View style={{ paddingTop: SIZES.ways.top }}><Ways>{ways}</Ways></View> : null}
   </>
 }
 

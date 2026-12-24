@@ -5,6 +5,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useHabitMutation } from './use-habit-mutation'
 import { habitKeys,isCachedHabitDeleted,cachedHabitDeletionIds,removeDeletedHabitQueries,refetchHabitLists,habitListMutationKey,removeCachedHabitDetailChild,restoreCachedDeletedHabits,restoreCachedHabitDetails } from '@orbit/shared/query'
 import { API } from '@orbit/shared/api'
+import { afterToastNavigation } from '@orbit/shared/hooks'
 import { type QueuedMarker,isQueuedResult,cancelQueuedDeleteForUndo } from '@/lib/offline-mutations'
 import { performQueuedApiMutation } from '@/lib/queued-api-mutation'
 import { optimisticRemoveHabits } from '@/lib/habit-optimistic-helpers'
@@ -14,8 +15,8 @@ import { useTranslation } from 'react-i18next'
 import { useUndoToast } from '@/hooks/use-undo-toast'
 
 
-
-export function useDeleteHabit({ requiresConnection = false }: { requiresConnection?: boolean } = {}) {
+/** Deletes a habit and offers its undo. `leavesPage` holds the notice until the next page, because a page change dismisses the notices. */
+export function useDeleteHabit({ requiresConnection = false, leavesPage = false }: { requiresConnection?: boolean; leavesPage?: boolean } = {}) {
   const queryClient = useQueryClient()
   const { t } = useTranslation()
   const restoreHabit = useRestoreHabit()
@@ -60,7 +61,7 @@ export function useDeleteHabit({ requiresConnection = false }: { requiresConnect
     onSuccess: async (data, habitId, context) => {
       if (!isQueuedResult(data)) await removeDeletedHabitQueries(queryClient, habitId, context.deletedIds, context.account.stillCurrent)
       if (!context.account.stillCurrent()) return
-      showUndoToast(t('undo.habitDeleted'), () => {
+      const showUndo = () => showUndoToast(t('undo.habitDeleted'), () => {
         if (!context.account.stillCurrent()) return
         if (isQueuedResult(data)) {
           void cancelQueuedDeleteForUndo(data.queuedMutationId).then((outcome) => {
@@ -80,6 +81,8 @@ export function useDeleteHabit({ requiresConnection = false }: { requiresConnect
         }
         restoreHabit.mutate(habitId)
       }, isQueuedResult(data) ? data.queuedMutationId : undefined)
+      if (leavesPage) afterToastNavigation(showUndo)
+      else showUndo()
     },
 
     onSettled: (data, error) => {

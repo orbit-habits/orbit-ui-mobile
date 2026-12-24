@@ -159,7 +159,7 @@ export function GoalPage({ goalId, onBack }: Readonly<{ goalId: string; onBack: 
     },
   })
   const back = <TopBar onBack={onBack} backLabel={t('progressScreen.back')} />
-  if (detail.isError && !goal) return <GoalLoadError top={back} error={detail.error} onBack={onBack} onRetry={() => void detail.refetch()} />
+  if (detail.isError && (!goal || isMissingResourceError(detail.error))) return <GoalLoadError top={back} error={detail.error} onBack={onBack} onRetry={() => void detail.refetch()} />
   if (!goal) return <PageSkeleton shape="habit" label={t('progressScreen.loading')} />
   if (mode === 'edit') return <GuidedGoalEditFlow goal={goal} onClose={() => setMode('page')} />
   if (mode === 'add') return <FlowScreen label={t('goals.updateProgress')} onDismiss={() => setMode('page')}><GoalProgressSentence goal={goal} refetch={detail.refetch} onClose={() => setMode('page')} /></FlowScreen>

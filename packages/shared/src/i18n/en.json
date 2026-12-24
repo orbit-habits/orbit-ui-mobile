@@ -3377,8 +3377,7 @@
       "repeat": "The habit starts on {start} and repeats {cadence}.",
       "repeatTimed": "The habit starts on {start} and repeats {cadence} at {time}.",
       "updated": "The changes are saved.",
-      "rescheduled": "The habit moved to {date}.",
-      "deleted": "The habit was deleted."
+      "rescheduled": "The habit moved to {date}."
     },
     "cadence": {
       "day": "{count, plural, one {every day} other {every # days}}",

@@ -63,6 +63,7 @@ describe('resolveProgressWindowStatus', () => {
     [{ isLoading: false, isError: false, error: null, data: quietResponse }, 'quiet'],
     [{ isLoading: false, isError: false, error: null, data: readyResponse }, 'ready'],
     [{ isLoading: false, isError: true, error: serverError }, 'error'],
+    [{ isLoading: false, isError: true, error: serverError, data: readyResponse }, 'ready'],
     [{ isLoading: false, isError: false, error: null }, 'loading'],
   ] as const)('reads a query as %#', (query, expected) => {
     expect(resolveProgressWindowStatus(query)).toBe(expected)

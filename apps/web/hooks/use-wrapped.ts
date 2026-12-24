@@ -74,7 +74,7 @@ export function useWrapped(period: RecapSharePeriod, options: UseWrappedOptions 
     slides,
     isEmpty,
     isLoading: query.isLoading,
-    isError: query.isError,
+    isError: query.isError && !query.data,
     refetch: query.refetch,
   }
 }

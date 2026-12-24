@@ -22,11 +22,10 @@ const ReferralDrawer = dynamic(() => import('@/components/referral/referral-draw
 /** The four places that change Orbit as large words, and every other way out of the profile as small words in two columns. */
 export function ProfileRows() {
   const t = useTranslations()
-  const { profile, isLoading } = useProfile()
+  const { profile } = useProfile()
   const logout = useAuthStore((state) => state.logout)
   const [showWidgetInfo, setShowWidgetInfo] = useState(false)
   const [showInvite, setShowInvite] = useState(false)
-  if (isLoading) return null
   const more = PROFILE_NAV_ITEMS.flatMap((item) => {
     const redirectsToUpgrade = shouldRedirectProfileNavItem(item, profile)
     const row = (

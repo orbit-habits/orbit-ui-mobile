@@ -15,7 +15,7 @@ export function useGamificationAccess() {
   const canView = account.profile?.canViewGamification ?? false
   const gamification = useGamificationProfile(canView)
   const available = canView && !isPayGateError(gamification.error)
-  const error = account.isError || (available && gamification.isError)
+  const error = (account.isError && !account.profile) || (available && gamification.isError && !gamification.data)
   const loading = !error && (account.isLoading || (available && gamification.isLoading))
   const retry = () => { void account.refetch(); void gamification.refetch() }
   return { account, gamification, available, error, loading, retry }

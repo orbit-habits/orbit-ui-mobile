@@ -162,7 +162,7 @@ function StreakGateMoment({ input }: Readonly<{ input: GateInput }>) {
   const router = useRouter()
   const { access, streak, state, back, later, repaired } = input
   const { freeze } = streak
-  if (access.available && freeze.streakQuery.isError) {
+  if (access.available && freeze.streakQuery.isError && !freeze.streakQuery.data) {
     return <MomentScreen top={back} scene={{ act: 'chain', options: { target: 'sky', state: 'cut' } }} title={t('progressSun.errorTitle')} line={t('progressScreen.error')} ways={<RetryWay label={t('progressScreen.retry')} onRetry={() => void freeze.streakQuery.refetch()} />} />
   }
   if (repaired !== null) {
@@ -178,7 +178,7 @@ function StreakGateMoment({ input }: Readonly<{ input: GateInput }>) {
 
 function streakGate(input: GateInput) {
   const { access, streak, state, later, repaired } = input
-  const open = (access.available && (streak.freeze.streakQuery.isError || state.gapUnavailable || (state.showGap && state.canRepair && !later))) || repaired !== null
+  const open = (access.available && ((streak.freeze.streakQuery.isError && !streak.freeze.streakQuery.data) || state.gapUnavailable || (state.showGap && state.canRepair && !later))) || repaired !== null
   return open ? <StreakGateMoment input={input} /> : null
 }
 

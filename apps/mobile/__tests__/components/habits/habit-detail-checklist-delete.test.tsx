@@ -150,9 +150,6 @@ it('deletes the habit and returns to Today on the selected day', async () => {
   await confirm(tree, 'habits.deleteHabit')
   await settle(client)
   expect(writeRequests()).toEqual([deleteRequest('habit-1')])
-  expect(router.replace).not.toHaveBeenCalled()
-  const done = tree.root.findAll((node) => typeof node.props.onPrimary === 'function')[0]!
-  await act(() => { (done.props.onPrimary as () => void)() })
   expect(router.replace).toHaveBeenCalledWith({ pathname: '/(tabs)', params: { date: '2026-08-28' } })
 })
 

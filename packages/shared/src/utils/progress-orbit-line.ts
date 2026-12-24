@@ -36,7 +36,7 @@ export function resolveProgressWindowStatus(query: {
 }): ProgressWindowStatus {
   if (isPayGateError(query.error)) return 'locked'
   if (query.isLoading) return 'loading'
-  if (query.isError) return extractBackendErrorCode(query.error) === NO_HABITS_FOR_PERIOD ? 'empty' : 'error'
+  if (query.isError && !query.data) return extractBackendErrorCode(query.error) === NO_HABITS_FOR_PERIOD ? 'empty' : 'error'
   if (!query.data) return 'loading'
   return query.data.metrics.activeDays === 0 && query.data.metrics.totalCompletions === 0 ? 'quiet' : 'ready'
 }

@@ -26,7 +26,7 @@ export function SavedOffMoment() {
         title={splitTitle(t('pro.saved.title'))}
         line={t(guided ? 'todayAstra.guided.offlineLog' : 'todayAstra.offlineLog')}
         scene={SCENE}
-        ways={<PillButton onClick={close}>{t('result.account.openToday')}</PillButton>}
+        ways={<PillButton onClick={close}>{t('common.continue')}</PillButton>}
       />
     </MomentOverlay>
   )
