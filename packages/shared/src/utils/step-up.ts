@@ -68,10 +68,6 @@ export function isStepUpOperation(value: string | null | undefined): value is St
   return value === 'delete' || value === 'keys'
 }
 
-export function normalizeStepUpCode(value: string, length = STEP_UP_CODE_LENGTH): string {
-  return value.replaceAll(/\D/g, '').slice(0, length)
-}
-
 export function parseStepUpTimingRecord(value: string | null): StepUpTimingRecord | null {
   if (!value) return null
 

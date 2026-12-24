@@ -3,7 +3,7 @@ import reminderWire from '@orbit/shared/test-support/fixtures/habit-reminder-wir
 import { habitDetailSchema } from '@orbit/shared/types/habit'
 import en from '@orbit/shared/i18n/en.json'
 import { makeHabitDetail } from '@orbit/shared/test-support/habit-detail-fixtures'
-import { createAccountScopedHabitDetailWriteQueue, mergeHabitDetailWithScopedHabit } from '@orbit/shared/utils'
+import { mergeHabitDetailWithScopedHabit } from '@orbit/shared/utils'
 vi.mock('@/lib/request-language', () => ({ getServerRequestLanguage: vi.fn().mockResolvedValue('en') }))
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
@@ -58,7 +58,6 @@ describe('habit server actions', () => {
       json: () => Promise.reject(new Error('No body')),
     })
   }
-
 
   it('preserves canonical reminder bytes through create, update, bulk and sub-habit saves', async () => {
     const parsed = habitDetailSchema.parse(reminderWire.HabitDetailResponse)
@@ -178,24 +177,7 @@ describe('habit server actions', () => {
     })
   })
 
-
   describe('updateHabit', () => {
-    it.each([null, '08:00:00'])('serializes normalized detail through the queue and action with start time %s', async (dueTime) => {
-      mockFetch.mockResolvedValue(new Response(null, { status: 204 }))
-      const detail = { ...makeHabitDetail(), dueTime }
-      const habit = mergeHabitDetailWithScopedHabit(detail, undefined, detail.dueDate)
-      const queue = createAccountScopedHabitDetailWriteQueue(1, () => 1)
-      await expect(queue.save(habit, { title: 'Read daily' }, async (request) => {
-        await updateHabit(detail.id, request, 'account-a')
-        return true
-      })).resolves.toBe(true)
-      expect(mockFetch).toHaveBeenCalledOnce()
-      const [url, init] = mockFetch.mock.calls[0]!
-      expect(url).toContain(`/api/habits/${detail.id}`)
-      expect(init.method).toBe('PUT')
-      expect(JSON.parse(init.body)).toMatchObject({ title: 'Read daily', dueTime, dueEndTime: null, endDate: null })
-    })
-
     it('preserves intervalWeeks in an update request', async () => {
       mock204()
       await updateHabit('h-1', { title: 'Updated', isBadHabit: false, intervalWeeks: 2 }, 'account-a')
@@ -215,7 +197,6 @@ describe('habit server actions', () => {
     })
   })
 
-
   describe('deleteHabit', () => {
     it('sends DELETE to /api/habits/:id', async () => {
       mock204()
@@ -233,7 +214,6 @@ describe('habit server actions', () => {
       await expect(deleteHabit('nonexistent', 'account-a')).rejects.toThrow()
     })
   })
-
 
   describe('logHabit', () => {
     it('sends POST to /api/habits/:id/log', async () => {
@@ -266,7 +246,6 @@ describe('habit server actions', () => {
     })
   })
 
-
   describe('skipHabit', () => {
     it('sends POST to /api/habits/:id/skip', async () => {
       mock204()
@@ -288,7 +267,6 @@ describe('habit server actions', () => {
       expect(body.date).toBe('2025-01-15')
     })
   })
-
 
   describe('undoSkipHabit', () => {
     it('posts the receipt route and accepts the empty response', async () => {
@@ -319,7 +297,6 @@ describe('habit server actions', () => {
     })
   })
 
-
   describe('duplicateHabit', () => {
     it('sends POST to /api/habits/:id/duplicate', async () => {
       mock204()
@@ -331,7 +308,6 @@ describe('habit server actions', () => {
       expect(init.method).toBe('POST')
     })
   })
-
 
   describe('bulkCreateHabits', () => {
     it('sends POST to /api/habits/bulk', async () => {
@@ -352,7 +328,6 @@ describe('habit server actions', () => {
     })
   })
 
-
   describe('bulkDeleteHabits', () => {
     it('sends DELETE to /api/habits/bulk', async () => {
       mockApiResponse({
@@ -369,7 +344,6 @@ describe('habit server actions', () => {
       expect(result.results).toHaveLength(1)
     })
   })
-
 
   describe('error handling', () => {
     it('throws with error message from response body', async () => {

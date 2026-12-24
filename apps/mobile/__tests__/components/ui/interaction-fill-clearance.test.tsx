@@ -42,10 +42,6 @@ vi.mock('@/hooks/use-habit-queries', () => ({
   useHabitMetrics: () => ({ data: undefined, isLoading: false, isError: false }),
   useHabits: () => ({ data: { habitsById: new Map([['habit-1', makeHabitDetailScopedParent()]]) }, isLoading: false, isError: false }),
 }))
-vi.mock('@/hooks/use-habits', () => ({
-  useLogHabit: () => ({ mutateAsync: vi.fn() }), useUpdateHabit: () => ({ mutateAsync: vi.fn(), isPending: false }),
-  useUpdateChecklist: () => ({ mutateAsync: vi.fn() }), useDeleteHabit: () => ({ mutateAsync: vi.fn() }),
-}))
 
 vi.mock('@/hooks/use-habit-logging', () => {
 

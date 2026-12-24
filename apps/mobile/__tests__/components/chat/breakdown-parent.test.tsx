@@ -13,7 +13,6 @@ import { controlName, renderedText } from '../../support/react-test-renderer'
 const recoveryLocale = vi.hoisted((): { current: 'en' | 'pt-BR' } => ({ current: 'en' }))
 const recoveryMessages = { en, 'pt-BR': ptBR }
 const bulkCreate = vi.fn<(request: BulkCreateRequest) => Promise<BulkCreateResponse>>()
-vi.mock('@/hooks/use-habits', () => ({ useBulkCreateHabits: () => ({ mutateAsync: bulkCreate, isPending: false }) }))
 
 vi.mock('@/hooks/use-bulk-create-habits', () => {
 

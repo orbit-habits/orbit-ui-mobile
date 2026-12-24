@@ -9,7 +9,7 @@ import {
 import { syncChangesV2ResponseSchema } from '../types/sync'
 import { buildEditHabitFormState } from '../utils/habit-form-state'
 import { buildHabitDetailReminderRows, mergeHabitDetailWithScopedHabit } from '../utils/habit-detail-flow'
-import { habitDetailToNormalized, normalizeHabits } from '../utils/habit-normalization'
+import { normalizeHabits } from '../utils/habit-normalization'
 import { normalizeHabitDetailForDrill } from '../utils/drill-navigation'
 import { createMockHabit } from './factories'
 import wire from '../test-support/fixtures/habit-reminder-wire.json'
@@ -71,7 +71,6 @@ describe('serialized reminder response boundaries', () => {
     })
     const expected = { ...clocks, ...ownFields, reminderEnabled: false }
     const stale = createMockHabit({ tags, linkedGoals, slipAlertEnabled: true })
-    expect(habitDetailToNormalized(detail)).toMatchObject(expected)
     expect(mergeHabitDetailWithScopedHabit(detail, stale, detail.dueDate)).toMatchObject(expected)
     const drill = normalizeHabitDetailForDrill(detail, detail.dueDate)
     expect(drill.parent).toMatchObject(expected)

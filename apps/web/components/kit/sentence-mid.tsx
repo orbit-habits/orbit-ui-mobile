@@ -2,15 +2,16 @@
 
 import { useLayoutEffect, useRef, type ReactNode } from 'react'
 import type { SceneSpec } from '@orbit/shared/contracts/kit'
+import { deskScene } from '@orbit/shared/utils'
 import { useViewportMatch } from '@/hooks/use-viewport-match'
 import { SceneSlot } from './scene-slot'
 
 const SHORT_WINDOW = '(max-width: 1023px) and (max-height: 520px)'
 
-/** Orbit of a sentence screen. In a short window the keyboard leaves no room for the scene, so the screen draws none, as the phone does. */
+/** Orbit of a sentence screen. In a short window the keyboard leaves no room for Orbit, so the screen draws only the parts on the answers, as the phone does. */
 export function SentenceScene({ scene, talk }: Readonly<{ scene?: SceneSpec; talk?: boolean }>) {
   const short = useViewportMatch(SHORT_WINDOW)
-  return <SceneSlot scene={short ? undefined : scene} talk={talk} />
+  return <SceneSlot scene={short ? deskScene(scene) : scene} talk={talk} />
 }
 
 /** The sentence of a screen. Where the room limits it, the sentence scrolls and shows its end, where the answer word stands. With the keyboard open and no active word, the title stays whole at the top, as on the phone. */

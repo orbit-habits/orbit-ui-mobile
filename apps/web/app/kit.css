@@ -369,6 +369,7 @@ to { stroke-dashoffset:0; }
 .k-how li::before { content:counter(n); color:var(--primary-text); font:600 16px/1.4 var(--font-display); }
 .k-has { display:grid; gap:12px; margin:0; padding:0; list-style:none; }
 .k-has li { display:flex; gap:12px; font-size:15px; line-height:1.35; }
+.k-i { flex:none; }
 .k-has .k-i { margin-top:2px; }
 .k-has.k-off li { color:var(--fg-3); }
 .k-deals { display:grid; grid-template-columns:1fr 1fr; gap:22px; }
@@ -503,7 +504,7 @@ button.k-band { width: calc(100% + var(--screen-margin) * 2); text-align: start;
 .k-cell .k-txt b { overflow-wrap: anywhere; }
 .k-cell .k-txt small { max-width: 34em; }
 .k-cell .k-val { overflow-wrap: anywhere; flex: none; }
-.k-cell .k-i { flex: none; transition: rotate .2s; }
+.k-cell .k-i { transition: rotate .2s; }
 .k-switch i { display: block; }
 .k-screen:not([data-screen="moment"]) > .k-top { position: sticky; top: 0; background: var(--bg); }
 .k-top-title { flex: 1; min-width: 0; padding-inline-start: 12px; font: 600 1.375rem/1.15 var(--font-display); letter-spacing: -.035em; color: var(--title); outline: none; overflow: hidden; text-overflow: ellipsis; }

@@ -21,11 +21,6 @@ vi.unmock('react-i18next')
 vi.mock('@/lib/conversation-history', () => ({ conversationHistory: { latest: vi.fn(() => Promise.resolve(false)) } }))
 vi.mock('expo-router', () => ({ useRouter: () => ({ push: vi.fn() }) }))
 vi.mock('expo-clipboard', () => ({ }))
-vi.mock('@/hooks/use-habits', () => ({
-  useHabitMetrics: () => ({ isPending: false, isError: false, isRefetchError: false }),
-  useHabits: () => ({ data: { habitsById: new Map() } }), useLogHabit: () => ({ mutate: vi.fn() }),
-  useBulkCreateHabits: () => ({ mutateAsync: vi.fn(), isPending: false }),
-}))
 
 vi.mock('@/hooks/use-habit-queries', () => {
 

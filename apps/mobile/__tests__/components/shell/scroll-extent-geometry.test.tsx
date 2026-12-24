@@ -14,7 +14,6 @@ vi.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ t
 vi.mock('@/lib/queued-api-mutation', () => ({ performQueuedApiMutation: vi.fn() }))
 vi.mock('expo-crypto', () => ({ randomUUID: () => '22222222-2222-4222-8222-222222222222' }))
 vi.mock('@/hooks/use-app-toast', () => ({ useAppToast: vi.fn() }))
-vi.mock('@/hooks/use-habits', () => ({}))
 vi.mock('@/lib/api-client', () => ({ apiClient: vi.fn() }))
 vi.mock('@/lib/sentry', () => ({ captureError: vi.fn() }))
 vi.mock('@/hooks/use-profile', () => ({ useProfile: vi.fn() }))

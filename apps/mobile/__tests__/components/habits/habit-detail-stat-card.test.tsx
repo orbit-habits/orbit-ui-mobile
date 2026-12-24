@@ -52,12 +52,6 @@ vi.mock('@/hooks/use-habit-queries', () => ({
   useHabitMetrics: () => ({ data: mocks.metrics, isLoading: mocks.loading, isError: mocks.error }),
   useHabits: () => ({ data: { habitsById: new Map(mocks.detail && mocks.cleanDays !== null ? [[mocks.detail.id, createMockHabit({ id: mocks.detail.id, isBadHabit: true, cleanDays: mocks.cleanDays })]] : []), topLevelHabits: [] }, isLoading: false, isError: false }),
 }))
-vi.mock('@/hooks/use-habits', () => ({
-  useLogHabit: () => ({ mutateAsync: vi.fn() }),
-  useUpdateHabit: () => ({ mutateAsync: vi.fn() }),
-  useUpdateChecklist: () => ({ mutateAsync: vi.fn() }),
-  useDeleteHabit: () => ({ mutateAsync: vi.fn() }),
-}))
 
 vi.mock('@/hooks/use-habit-logging', () => {
 

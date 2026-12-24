@@ -95,7 +95,6 @@ vi.mock('@/stores/ui-store', () => ({
     selector({ setAstraConversationOpen: mocks.setAstraConversationOpen }), { getState: () => ({ setAstraConversationOpen: mocks.setAstraConversationOpen }) }),
 }))
 vi.mock('@/hooks/use-go-back-or-fallback', () => ({ useGoBackOrFallback: () => vi.fn() }))
-vi.mock('@/hooks/use-habits', () => ({ useHabitDetail: () => ({ data: null }) }))
 
 vi.mock('@/hooks/use-habit-queries', () => {
 

@@ -28,8 +28,6 @@ export type WrappedSlide =
   | { id: 'goals'; closedGoals: number }
   | { id: 'share' }
 
-export type WrappedSlideId = WrappedSlide['id']
-
 export type WeeklyConsistencyReading =
   | { kind: 'thin' }
   | { kind: 'even' }

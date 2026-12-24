@@ -475,8 +475,6 @@ export function rollbackCachedHabitPatch(
   }
 }
 
-export type HabitDetailSnapshots = readonly (readonly [readonly unknown[], HabitDetail | undefined])[]
-
 export type HabitDetailUpdates = readonly {
   queryKey: readonly unknown[]
   previous: HabitDetail | HabitFullDetail

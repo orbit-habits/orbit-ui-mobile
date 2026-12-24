@@ -43,7 +43,6 @@ await vi.hoisted(async () => {
 })
 vi.mock('expo-clipboard', () => ({ }))
 
-vi.mock('@/hooks/use-habits', () => ({}))
 vi.mock('@/hooks/use-push-subscriptions', () => ({}))
 
 const state = vi.hoisted(() => ({ top: 24, bottom: 16, left: 0, right: 0, isLive: false }))

@@ -5,7 +5,6 @@ import {
   MAX_GOAL_UNIT_LENGTH,
 } from '../validation/constants'
 import {
-  goalFormSchema,
   validateGoalForm,
   validateGoalProgressValue,
 } from '../validation/goal-form'
@@ -68,20 +67,6 @@ describe('goal form utils', () => {
 })
 
 describe('goal form validation', () => {
-  it('applies defaults and trims schema input', () => {
-    expect(
-      goalFormSchema.parse({
-        title: '  Read daily  ',
-      }),
-    ).toMatchObject({
-      title: 'Read daily',
-      description: '',
-      unit: '',
-      deadline: '',
-      habitIds: [],
-      type: 'Standard',
-    })
-  })
 
   it('returns specific validation keys for goal form errors', () => {
     expect(validateGoalForm('', 1, 'pages')).toBe('goals.form.titleRequired')
@@ -109,7 +94,6 @@ describe('goal form validation', () => {
     expect(validateGoalProgressInput(null)).toBe('goals.form.progressValueInvalid')
   })
 })
-
 
 describe('create goal contract', () => {
   it('preserves optional linked habit IDs and accepts clients without them', () => {

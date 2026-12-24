@@ -23,12 +23,6 @@ vi.mock('react-i18next', async (importOriginal) => {
   return { ...actual, useTranslation: () => ({ t: i18n.t.bind(i18n) }) }
 })
 
-vi.mock('@/hooks/use-habits', () => ({
-  useBulkDeleteHabits: () => bulkDelete,
-  useBulkLogHabits: () => bulkLog,
-  useBulkSkipHabits: () => bulkSkip,
-  useBulkMoveHabitParent: () => bulkMove,
-}))
 
 vi.mock('@/hooks/use-bulk-delete-habits', () => {
 

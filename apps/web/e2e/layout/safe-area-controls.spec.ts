@@ -22,8 +22,9 @@ for (const screen of screens) {
         const { top, bottom, left, right } = screen.insets
         const { width, height } = screen.viewport
         for (const selector of ['header.k-top :is(a[href], button)', '[data-shell-tab-bar] :is(a[href], button)', '.k-plus']) {
-          const boxes = await page.locator(selector).filter({ visible: true }).evaluateAll((controls) =>
-            controls.map((control) => control.getBoundingClientRect().toJSON() as DOMRect))
+          // WHY: Orbit leaves the create button while the page settles, and its press area goes with it. One read takes only what the page shows at that moment. https://playwright.dev/docs/api/class-locator#locator-evaluate-all
+          const boxes = await page.locator(selector).evaluateAll((controls) =>
+            controls.filter((control) => control.checkVisibility()).map((control) => control.getBoundingClientRect().toJSON() as DOMRect))
           expect(boxes.length, selector).toBeGreaterThan(0)
           for (const box of boxes) {
             expect(box.left, `${selector} left`).toBeGreaterThanOrEqual(left)

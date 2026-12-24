@@ -40,10 +40,6 @@ vi.mock('react-native-safe-area-context', () => ({
 const habitMocks = vi.hoisted(() => ({ validateAll: vi.fn(), createHabit: vi.fn() }))
 
 vi.mock('expo-router', () => ({ useIsFocused: () => true, useRouter: () => ({ push: vi.fn() }) }))
-vi.mock('@/hooks/use-habits', () => ({
-  useCreateHabit: () => ({ mutateAsync: habitMocks.createHabit, isPending: false }),
-  useCreateSubHabit: () => ({ mutateAsync: vi.fn(), isPending: false }),
-}))
 
 vi.mock('@/hooks/use-create-habit', () => {
 

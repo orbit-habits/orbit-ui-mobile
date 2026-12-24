@@ -109,7 +109,6 @@ vi.mock('@/hooks/use-habit-queries', () => {
 return { useTotalHabitCount: () => createState.count,
   useHabitCountLoaded: () => ({ count: createState.count, isLoaded: createState.countLoaded }) }
 })
-vi.mock('@/hooks/use-habits', () => ({ useTotalHabitCount: () => createState.count }))
 vi.mock('@/lib/use-app-theme', () => ({
   useAppTheme: () => ({
     currentScheme: 'orange',

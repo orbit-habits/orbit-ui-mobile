@@ -10,15 +10,12 @@ import {
   getPendingOperationExecutionStatus,
   getPendingOperationVerificationResult,
   getPreparedPendingOperationStepUp,
-  getHabitReminderPatch,
   getCalendarEntryMutationKey,
   pendingCalendarEntryStates,
   reconciledCalendarEntryMutations,
-  mergeHabitReminderChanges,
   mergeBreakdownResults,
   releaseShellNoticeRenderer,
   selectBreakdownHabits,
-  toggleHabitDetailField,
   type BreakdownDraftHabit,
 } from '../hooks'
 import type { AgentExecuteOperationResponse } from '../types/ai'
@@ -88,20 +85,6 @@ describe('shared React-free state decisions', () => {
     ] } as const
     expect(mergeBreakdownResults({}, drafts, { results: [...response.results] }))
       .toEqual({ 'proposal-0': 'done', 'proposal-1': 'failed' })
-  })
-
-  it('merges reminder changes and toggles the active field', () => {
-    expect(toggleHabitDetailField('time', 'time')).toBeNull()
-    expect(toggleHabitDetailField('time', 'schedule')).toBe('schedule')
-    expect(mergeHabitReminderChanges(false, [15], [], { enabled: true, offsets: [30] }))
-      .toEqual({ reminderEnabled: true, reminderTimes: [30], scheduledReminders: [] })
-  })
-
-  it('validates a reminder patch', () => {
-    const habit = makeHabitDetailScopedParent()
-    expect(getHabitReminderPatch(habit, false, [], []).patch).toEqual({
-      reminderEnabled: false, reminderTimes: [], scheduledReminders: [],
-    })
   })
 
   it('starts mutations only for an unlocked source entry', () => {

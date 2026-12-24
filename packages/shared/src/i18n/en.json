@@ -126,7 +126,6 @@
     "top": "Top",
     "backToTop": "To top",
     "skipToContent": "Skip to main content",
-    "goHome": "Go home",
     "cancel": "Cancel",
     "notNow": "Not now",
     "goBack": "Go back",
@@ -146,12 +145,10 @@
     "close": "Close",
     "help": "Help",
     "share": "Share",
-    "expandDescription": "Expand description",
     "edit": "Edit",
     "create": "Create",
     "search": "Search...",
     "error": "An error occurred",
-    "somethingWentWrong": "Something went wrong",
     "retry": "Retry",
     "selected": "{n, plural, one {# selected} other {# selected}}",
     "selectAll": "Select all",
@@ -164,9 +161,7 @@
     "all": "All",
     "select": "Select",
     "previous": "Previous",
-    "previousPage": "Previous page",
     "next": "Next",
-    "nextPage": "Next page",
     "upgrade": "Upgrade",
     "proBadge": "Pro",
     "locked": "Locked",
@@ -174,7 +169,6 @@
     "selectDate": "Select date",
     "selectedDate": "Date {date}",
     "selectTime": "Select time",
-    "selectedTime": "Selected time: {time}",
     "hours": "Hours",
     "minutes": "Minutes",
     "amPm": "AM/PM",
@@ -490,14 +484,12 @@
     "signInWithGoogle": "Continue with Google",
     "signInWithApple": "Continue with Apple",
     "googleError": "Google sign-in failed. Please try again.",
-    "callbackError": "Something went wrong during sign-in. Please try again.",
     "sessionExpiring": "{minutes, plural, one {Your session expires in # minute. Save your work.} other {Your session expires in # minutes. Save your work.}}",
     "sessionExpired": "Your session timed out.",
     "sessionSignedOut": "You were signed out. Sign in to pick up where you left off.",
     "sessionRefreshFailed": "I couldn't refresh your session. Try again.",
     "refresh": "Refresh",
     "login": "Log in",
-    "codeDigit": "Digit {n} of 6",
     "legalConsent": "By continuing, you agree to the <terms>Terms</terms> and the <privacy>Privacy policy</privacy>",
     "errors": {
       "invalidEmail": "Use a complete email, like name@example.com",
@@ -595,9 +587,7 @@
       },
       "type": {
         "question": "Is it a task or a habit?",
-        "line": "A repeat is a habit, the rest a task.",
-        "taskHint": "Happens once, on a day or with no date",
-        "habitHint": "It repeats, and you track your streak"
+        "line": "A repeat is a habit, the rest a task."
       },
       "repeat": {
         "question": "How often?",
@@ -874,7 +864,6 @@
       "emojiSuggest": "Suggest emoji",
       "emojiSuggesting": "Finding emoji…",
       "aiSuggest": "Suggest with AI",
-      "aiSuggesting": "Thinking…",
       "aiSuggestApplied": "AI suggestion applied",
       "aiSuggestError": "Couldn't generate a suggestion. Please try again.",
       "aiSuggestEmpty": "No suggestion for this one. Add the details yourself.",
@@ -947,20 +936,14 @@
       "dateInterpreting": "Orbit is interpreting the date.",
       "datePhrase": "When will you do it?",
       "recurrenceRequiresHabit": "To repeat, choose Habit.",
-      "datePhraseUnresolved": "I couldn't identify the date. Choose it on the calendar.",
-      "dateInvalid": "That date doesn't exist. Choose another.",
       "dateBudgetReached": "You've reached the AI limit of your plan. Choose the date on the calendar.",
       "dateStale": "Choose the date on the calendar.",
       "suggestEmoji": "Suggest an emoji with Orbit",
       "suggestDate": "Suggest a date with Orbit",
-      "acceptDate": "Use date",
-      "dateProposed": "Orbit suggested this date.",
-      "dateConfirmationRequired": "Use the suggested date or choose another in the calendar.",
       "noSchedule": "No date",
       "startDate": "Start",
       "description": "Description",
       "emoji": "Emoji",
-      "emojiDescription": "Choose a visual cue for this habit",
       "emojiOpenPicker": "Choose emoji",
       "emojiPickerTitle": "Choose an emoji",
       "emojiSearchPlaceholder": "Search emoji",
@@ -1051,7 +1034,6 @@
       "scheduledReminderTimePlaceholder": "HH:MM",
       "daysOnlyForDaily": "Specific days are only available for daily habits",
       "tags": "Tags",
-      "noTags": "No tags yet",
       "searchTags": "Search tags",
       "tagLimit": "Select up to 5 tags",
       "habitType": "Habit type",
@@ -1117,8 +1099,6 @@
       "goalLimit": "Link up to 10 goals to this habit.",
       "saveUncertain": "Could not confirm your changes. Try again.",
       "waitingToSync": "Waiting to sync.",
-      "unsavedHabit": "Your changes to this habit have not been saved.",
-      "unsavedTask": "Your changes to this task have not been saved.",
       "taskTitleTooLong": "Shorten the task title to 200 characters or fewer.",
       "taskDescriptionTooLong": "Shorten the task description to 10,000 characters or fewer.",
       "taskEmojiTooLong": "Shorten the task emoji to 32 characters or fewer.",
@@ -1127,7 +1107,8 @@
       "addSubTask": "Add subtask",
       "removeSubTask": "Remove subtask",
       "repeatInterval": "How often?",
-      "reminderCustomUnit": "In which unit?"
+      "reminderCustomUnit": "In which unit?",
+      "noTags": "No tags yet"
     },
     "errors": {
       "alreadyLogged": "This habit was already logged for that date",
@@ -1137,7 +1118,6 @@
     "detail": {
       "loggedAt": "{date}, logged at {time}",
       "startedOn": "Start",
-      "viewDescription": "View full description",
       "currentStreak": "Current streak",
       "longestStreak": "Longest streak",
       "monthlyRate": "Last 30 days",
@@ -1173,14 +1153,12 @@
       "linkedGoals": "Goals",
       "askAstra": "Review habit",
       "schedule": "Frequency",
-      "noValue": "Not set",
       "delete": "Delete habit",
       "proGate": "Pro",
       "slipAlert": "Warn me before a slip",
       "slipAlertDescription": "A heads-up when this habit starts to slip.",
       "rescheduleAccept": "Use plan",
       "rescheduleError": "I could not suggest a plan.",
-      "updateError": "We could not save this change. Try again.",
       "logError": "We could not update this log. Try again.",
       "logDateUnavailable": "You can't use this date. Choose today or a recent day.",
       "logDateConfirmTitle": "Check this date",
@@ -1229,15 +1207,12 @@
       "retryError": "Could not create the remaining habits. Try again.",
       "createError": "Could not create these habits. Edit the proposal and try again.",
       "addHabit": "Add habit",
-      "createCount": "{n, plural, =0 {no habits} one {Create # habit} other {Create # habits}}",
-      "createdSuccess": "{n, plural, =0 {no habits created} one {Created # habit successfully} other {Created # habits successfully}}",
       "createAsParent": "Group as parent habit",
       "groupingDenied": "Grouping these habits was not allowed. Nothing was saved. Turn off grouping to create separate habits.",
       "capacityDenied": "This proposal exceeds the habit limit. Remove a habit from the proposal and try again.",
       "removeHabit": "Remove {name}"
     },
     "clarification": {
-      "questionFallback": "What schedule should this be on?",
       "quickAction": {
         "daily": "Daily",
         "weekly": "Weekly",
@@ -1247,7 +1222,8 @@
       "successCreated": "Created ''{name}''",
       "errorExpired": "This clarification expired. Please ask again.",
       "errorAlreadyResolved": "Already handled. Please ask again.",
-      "errorGeneric": "Something went wrong. Please try again."
+      "errorGeneric": "Something went wrong. Please try again.",
+      "questionFallback": "What schedule should this be on?"
     },
     "statusDot": {
       "done": "Done",
@@ -1343,7 +1319,6 @@
       "clearEventSearch": "Clear search",
       "lastSynced": "Last synced {time}",
       "autoSync": "Sync automatically",
-      "disconnectedTitle": "Google Calendar disconnected",
       "disconnectedBody": "Reconnect to see the events you can import.",
       "noEventsToImport": "No Google Calendar events on this day."
     },
@@ -1845,12 +1820,10 @@
     "empty": {
       "title": "Start conversation"
     },
-    "attachImage": "Attach image",
     "send": "Send message",
     "imageError": "Only JPEG, PNG, and WebP images are supported.",
     "imageSizeError": "Image must be under 20MB.",
     "imagePermissionError": "Photo library access is required to attach images.",
-    "attachFile": "Attach file",
     "fileError": "Only .csv, .json, .txt, and .md files are supported.",
     "fileSizeError": "File must be under 1 MB.",
     "fileReadError": "Couldn't read that file. Please try again.",
@@ -1937,7 +1910,6 @@
     "messagesUsedWeekly": "messages used this week",
     "senderYou": "You",
     "senderOrbit": "Orbit",
-    "unknownEntity": "Unknown",
     "habitList": {
       "title": "Today's habits",
       "allTitle": "Habits",
@@ -1964,9 +1936,7 @@
       "monthlyRate": "Monthly rate",
       "empty": "No activity in this period yet.",
       "noFigure": "No figure yet",
-      "chartLabel": "Completion by day",
-      "progressLink": "See it on Progress",
-      "habitLink": "See the habit"
+      "chartLabel": "Completion by day"
     },
     "insight": {
       "title": "Period insight",
@@ -1994,8 +1964,7 @@
       "deadline": "Due {date}",
       "projected": "Projected {date} at this pace",
       "empty": "No goals yet. Start one from a habit, or ask for one right here.",
-      "ring": "Progress of {name}",
-      "progressLink": "See it on Progress"
+      "ring": "Progress of {name}"
     },
     "daySummary": {
       "title": "Today",
@@ -3843,9 +3812,9 @@
     "orbitLine": {
       "usage": "You used {used} of {limit, plural, one {# AI message} other {# AI messages}}.",
       "loading": "I am fetching the amounts.",
-      "plansError": "I could not fetch the amounts.",
       "billingError": "I could not load your plan.",
-      "offline": "I am offline right now."
+      "offline": "I am offline right now.",
+      "plansError": "I could not fetch the amounts."
     },
     "result": {
       "renews": "Pro is active and renews on {date}.",

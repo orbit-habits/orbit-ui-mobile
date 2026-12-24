@@ -1,5 +1,4 @@
 import * as habitQueries from '@/hooks/use-habit-queries'
-import { useHabits as useHabitQueryFixture } from '@/hooks/use-habits'
 import { withSpringCalls, withTimingCalls } from '@/test-mocks/react-native-reanimated'
 import { testI18n } from '@/__tests__/support/i18n'
 import { advanceAccountGeneration } from '@/lib/session-epoch'
@@ -105,10 +104,26 @@ function SkipToastHost() {
     : <Toast {...toast} />
 }
 
-vi.mock('@/hooks/use-habit-queries', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@/hooks/use-habit-queries')>()),
-  useHabitCountLoaded: () => accountHabitCount,
-}))
+const realQueries = vi.hoisted(() => ({ useHabits: undefined as unknown as typeof habitQueries.useHabits }))
+
+vi.mock('@/hooks/use-habit-queries', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/hooks/use-habit-queries')>()
+  realQueries.useHabits = actual.useHabits
+  return { ...actual, useHabitCountLoaded: () => accountHabitCount }
+})
+
+const useHabitQueryFixture = ((...args: Parameters<typeof habitQueries.useHabits>) => {
+  const [useRealHook] = React.useState(() => skipFlow.active)
+  return useRealHook ? realQueries.useHabits(...args) : ({
+    ...moveQueryResult(args[0]),
+    data: listQueryState.isError ? undefined : moveQueryResult(args[0]).data,
+    isLoading: listQueryState.isLoading,
+    showLoading: listQueryState.isLoading,
+    isError: listQueryState.isError || moveQueryResult(args[0]).isError,
+    dataUpdatedAt: mockHabitsDataUpdatedAt,
+    refetch: habitListRefetch,
+  })
+}) as typeof habitQueries.useHabits
 
 function useHabitListFixture<Result>(render: () => Result): Result {
   const [useRealHook] = React.useState(() => skipFlow.active)
@@ -388,40 +403,6 @@ vi.mock('expo-router', () => ({
   }),
   usePathname: () => '/',
 }))
-
-vi.mock('@/hooks/use-habits', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@/hooks/use-habits')>()
-  const { useState } = await import('react')
-  return ({
-    ...actual,
-    useHabits: (...args: Parameters<typeof actual.useHabits>) => {
-      const [useRealHook] = useState(() => skipFlow.active)
-      return useRealHook ? actual.useHabits(...args) : ({
-        ...moveQueryResult(args[0]),
-        data: listQueryState.isError ? undefined : moveQueryResult(args[0]).data,
-        isLoading: listQueryState.isLoading,
-        showLoading: listQueryState.isLoading,
-        isError: listQueryState.isError || moveQueryResult(args[0]).isError,
-        dataUpdatedAt: mockHabitsDataUpdatedAt,
-        refetch: habitListRefetch,
-
-      })
-    },
-    useLogHabit: () => ({ mutate: vi.fn(), mutateAsync: logMutateAsync }),
-    useSkipHabit: () => {
-      const [useRealHook] = useState(() => skipFlow.active)
-      return useRealHook ? actual.useSkipHabit() : ({ mutateAsync: skipMutateAsync })
-    },
-    useDeleteHabit: () => ({ mutateAsync: deleteMutateAsync, isPending: false }),
-    useBulkDeleteHabits: () => ({ mutateAsync: bulkDeleteMutateAsync }),
-    useBulkLogHabits: () => ({ mutateAsync: bulkLogMutateAsync }),
-    useBulkMoveHabitParent: () => ({ mutateAsync: vi.fn() }),
-  useBulkSkipHabits: () => ({ mutateAsync: bulkSkipMutateAsync }),
-    useDuplicateHabit: () => ({ mutateAsync: duplicateMutateAsync }),
-    useReorderHabits: () => ({ mutateAsync: reorderMutateAsync }),
-    useMoveHabitParent: () => ({ mutateAsync: moveHabitParentMutateAsync, isPending: false }),
-  })
-})
 
 vi.mock('@/hooks/use-habit-logging', async (importOriginal) => {
 const actual = await importOriginal<typeof import('@/hooks/use-habit-logging')>()

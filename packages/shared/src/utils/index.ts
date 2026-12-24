@@ -1,5 +1,4 @@
 export { loadModule, MODULE_LOAD_TIMEOUT_MS } from './load-module'
-export { ASTRA_BUTTON_GAP, ASTRA_STACK_CLEARANCE } from './astra-button'
 export { achievementEmoji } from './achievement-emoji'
 export { createStepUpSessionState, type StepUpSessionState } from './step-up-session'
 export { createPendingApiKeyRevoke, type PendingApiKeyRevoke, type PendingApiKeyRevokeStore } from './pending-api-key-revoke'
@@ -27,7 +26,7 @@ export {
   type AccountDateTime,
 } from './dates'
 export {
-  buildHabitHistoryMonth, appendHabitDetailChild, buildHabitDetailChildDateModel, getHabitDetailChildUnavailableReasonKey, getHabitDetailChildCompletionReason, getAvailableHabitDetailScopedChild, buildHabitDetailUpdateRequest, createHabitDetailWriteQueue, createAccountScopedHabitDetailWriteQueue, isHabitDetailCompletionDisabled, buildHabitDetailSchedulePatch, buildHabitDetailTimePatch, canInlineEditHabitSchedule, buildHabitStripModel, canNavigateHabitHistoryBack, canNavigateHabitHistoryForward, countDoneInRecentDays, getHabitHistoryLog, getHabitStartDate, habitHistoryCutoff, isHabitHistoryMonthLoaded, isHabitCompletedOnDate, isHabitSlipping, buildHabitDetailReminderRows, needsHabitDetailListFallback, hasAuthoritativeHabitRelationshipState, HABIT_DETAIL_FREQUENCY_UNITS, HABIT_DETAIL_WEEKDAYS, mergeHabitDetailWithScopedHabit, parseHabitHistoryDate, shouldResetHabitChecklist, shouldShowHabitMetrics, type HabitHistoryDay, type HabitDetailChildDateModel, type HabitStripModel,
+  buildHabitHistoryMonth, appendHabitDetailChild, buildHabitDetailChildDateModel, getHabitDetailChildUnavailableReasonKey, getHabitDetailChildCompletionReason, getAvailableHabitDetailScopedChild, buildHabitDetailUpdateRequest, isHabitDetailCompletionDisabled, buildHabitStripModel, canNavigateHabitHistoryBack, canNavigateHabitHistoryForward, countDoneInRecentDays, habitHistoryCutoff, isHabitHistoryMonthLoaded, isHabitSlipping, buildHabitDetailReminderRows, needsHabitDetailListFallback, hasAuthoritativeHabitRelationshipState, HABIT_DETAIL_WEEKDAYS, mergeHabitDetailWithScopedHabit, shouldShowHabitMetrics, type HabitHistoryDay, type HabitDetailChildDateModel, type HabitStripModel,
 } from './habit-detail-flow'
 export { buildCalendarMonthModel, deriveCalendarStats, calendarMonthForDay } from './calendar-month'
 export * from './calendar-day-page'
@@ -91,7 +90,7 @@ export {
   validateApiResponse,
   validateApiRequest,
 } from './error-utils'
-export { isFeatureEnabled, lastKnownFlagsOf, resolveFlag } from './config'
+export { lastKnownFlagsOf, resolveFlag } from './config'
 export type { LastKnownFlags } from './config'
 export { getMarkdownImageLabel } from './markdown-image-label'
 export { stripInlineMarkdown } from './markdown'
@@ -156,8 +155,6 @@ export {
   createChecklistTemplate,
   deleteChecklistTemplate,
   LEGACY_CHECKLIST_TEMPLATE_STORAGE_KEY,
-  parseChecklistTemplates,
-  resolveChecklistTemplates,
 } from './checklist-templates'
 export {
   buildCreateHabitRequest,
@@ -169,7 +166,6 @@ export type { HabitFormData } from './habit-request-builders'
 export {
   filterHabitEmojiCategories,
   HABIT_EMOJI_CATEGORIES,
-  HABIT_EMOJI_OPTIONS,
 } from './habit-emoji-options'
 export { keepOnboardingChoices, markHabitChoice, type HabitChosenField } from './suggestion-ownership'
 export { readHabitPhrase, segmentHabitPhrase, isWeeklyRecurrencePhrase } from './habit-phrase-parser'
@@ -201,7 +197,7 @@ export type {
   HabitFormStateSnapshot,
 } from './habit-form-state'
 export {
-  buildHabitDaysList, applyHabitEmojiSuggestion, buildHabitFormPatchFromSuggestion, buildHabitUnderstandingLabels, buildHabitUnderstandingSentence, clearHabitFormProposalSection, createHabitFormController, createHabitFormSuggestionRevision, createHabitSetupApplication, EMPTY_HABIT_FORM_PROPOSAL, applyHabitDayCorrection, applyHabitPhraseRead, applyHabitQuantityCorrection, formatHabitReminderLabel, buildHabitFrequencyUnits, coalesceFormText, HABIT_REMINDER_PRESETS, formatHabitTimeInput, getHabitFormFlags, isHabitDailySchedule, habitFeaturePlan, isHabitAstraLimitReached, normalizeHabitFormData, toggleHabitDaySelection, releaseHabitPhraseOwnership, requestHabitFormProposal, getHabitDisplayStartDate, validateHabitFormInput,
+  buildHabitDaysList, applyHabitEmojiSuggestion, buildHabitFormPatchFromSuggestion, buildHabitUnderstandingLabels, buildHabitUnderstandingSentence, clearHabitFormProposalSection, createHabitFormController, createHabitFormSuggestionRevision, createHabitSetupApplication, EMPTY_HABIT_FORM_PROPOSAL, applyHabitDayCorrection, applyHabitPhraseRead, applyHabitQuantityCorrection, formatHabitReminderLabel, buildHabitFrequencyUnits, coalesceFormText, HABIT_REMINDER_PRESETS, formatHabitTimeInput, getHabitFormFlags, isHabitDailySchedule, isHabitAstraLimitReached, normalizeHabitFormData, toggleHabitDaySelection, releaseHabitPhraseOwnership, requestHabitFormProposal, getHabitDisplayStartDate, validateHabitFormInput,
 } from './habit-form-helpers'
 export type {
   HabitDayOption, HabitFormSuggestionPatch, HabitFormCommonProps, HabitFormController, HabitFormControllerOptions, HabitFormProposal, HabitFormSuggestionRevision, HabitPhraseFormOwnership, HabitUnderstandingLabels, HabitUnderstandingProps, HabitRepeatIntervalProps, HabitFormTranslationAdapter, HabitFormValidationContext,
@@ -291,8 +287,8 @@ export {
 } from './subscription-pricing'
 export { resolveSubscriptionScreen, resolveUpgradeHeader, getSubscriptionBillingProvider, shouldFetchStripeBilling } from './subscription-screen'
 export { subscriptionSummary } from './subscription-summary'
-export { resolveUpgradeOrbitLine, resolvePurchaseResult, formatPurchaseResult } from './upgrade-guide'
-export type { UpgradeOrbitLine, UpgradeOrbitLineInput, PurchaseResult } from './upgrade-guide'
+export { resolvePurchaseResult, formatPurchaseResult } from './upgrade-guide'
+export type { PurchaseResult } from './upgrade-guide'
 export type {
   ResolveSubscriptionScreenInput,
   SubscriptionPortalState,
@@ -322,7 +318,7 @@ export {
 } from './time-field'
 export { buildPreferencePickerModel } from './preference-picker'
 export type { PreferencePicker, PreferencePickerModel, PreferencePickerValues } from './preference-picker'
-export { buildReferralUrl, buildRecapShareUrl, isValidReferralCode, withShareLinkOrigin, selectReferralReward, REFERRAL_REWARD_COPY_KEYS, type ReferralReward } from './referral'
+export { buildReferralUrl, isValidReferralCode, withShareLinkOrigin, selectReferralReward, REFERRAL_REWARD_COPY_KEYS, type ReferralReward } from './referral'
 export {
   canRepeatOnboardingScheduleWeeks,
   clampOnboardingRepeatWeeks,
@@ -388,17 +384,11 @@ export {
 export {
   applyLinkedGoalUpdates,
   buildChildrenIndex,
-  habitDetailToNormalized,
   normalizeHabitQueryData,
   createHabitQueryNormalizer,
   normalizeHabits,
   sortNormalizedHabits,
 } from './habit-normalization'
-export {
-  buildHabitPickerOptions,
-  filterHabitPickerOptions,
-} from './habit-picker'
-export type { HabitPickerOption } from './habit-picker'
 export {
   computeHabitDayProgress,
   computeParentSettlementDecision,
@@ -573,7 +563,6 @@ export {
 } from './habit-optimistic'
 export type { HabitTreeNode } from './habit-optimistic'
 export { restoreDeletedHabits } from './habit-delete-restore'
-export { initialsOf } from './name-initials'
 export { ABOUT_DESTINATIONS } from './about-navigation'
 export {
   buildBreakdownCreateRequest,
@@ -647,14 +636,12 @@ export {
 export type {
   WeeklyConsistencyReading,
   WrappedSlide,
-  WrappedSlideId,
 } from './wrapped'
 export {
   canAccessEntitlement,
   DEFAULT_FREE_COLOR_SCHEME,
   resolveAccessibleColorScheme,
   resolveUpgradeEntitlementDenial,
-  resolveUpgradeEntitlementFromError,
   resolveUpgradeEntitlementFromPolicyDenial,
 } from './upgrade'
 export type {
@@ -674,10 +661,9 @@ export type {
   PreferencesTranslationAdapter,
 } from './preferences-options'
 export {
-  buildAgentScopeOptions, buildMcpConfigJson, getMcpEndpointUrl, WIDGET_FEATURES, getWidgetCopy,
+  buildMcpConfigJson, getMcpEndpointUrl, WIDGET_FEATURES, getWidgetCopy,
 } from './advanced-settings'
 export type {
-  AgentScopeOption,
   McpConfigTab,
   WidgetFeatureDefinition,
   WidgetFeatureIconKey,
@@ -747,7 +733,7 @@ export type {
 } from './profile-navigation'
 export * from './step-up'
 export {
-  getNativePushStatusMessageKey, getNativePushStatusPresentation, getNativePushStatusTone, getWebPushStatusMessageKey, getWebPushStatusPresentation, getWebPushStatusTone,
+  getNativePushStatusMessageKey, getNativePushStatusPresentation, getNativePushStatusTone, getWebPushStatusMessageKey,
 } from './push-notification-settings'
 export type {
   NativePushPermissionStatus,
@@ -807,7 +793,6 @@ export { deriveBulkLogStreakTransition } from './bulk-log-streak'
 
 export { getGoalProgressCelebration, getGoalStatusCelebration, type GoalMutationInput } from './goal-mutations'
 export { HabitModeDrafts } from './habit-form-state'
-export { HabitDateEditor } from './habit-date-editor'
 export { getHabitRowTypeLabelKey, getHabitTypeLabelKey } from './habit-card-helpers'
 export { readTypedHabitPhrase } from './habit-phrase-parser'
 export { applySuggestionChecklist, applySuggestionSchedule, selectSuggestedSubHabitTitles } from './apply-suggestion'
@@ -833,7 +818,7 @@ export { SETTLE_DELAY_MS } from './engagement-prompt-timing'
 export { AuthRefreshNetworkError, isNetworkUnavailableError } from './network-error'
 export { buildBulkCompletionChunks, chunkBulkItems, createHabitsInChunks, getBulkCompletionReplay, normalizeBulkCompletionInput, isBulkGatewayFailure } from './bulk-completion'
 export type { BulkCompletionInput, BulkRetryChunk } from './bulk-completion'
-export { subscribeOrbitLoop, setOrbitMotionEnabled, isOrbitMotionEnabled, pauseOrbitLoopForOverlay, claimOrbitLiveSlot, mayOrbitRunLoop, runOrbitLoopClock, runOrbitReadClock, turnOrbitPage, getOrbitPageTurns } from './orbit-mascot-loop'
+export { subscribeOrbitLoop, setOrbitMotionEnabled, isOrbitMotionEnabled, pauseOrbitLoopForOverlay, claimOrbitLiveSlot, mayOrbitRunLoop, runOrbitLoopClock, runOrbitReadClock, turnOrbitPage } from './orbit-mascot-loop'
 export type { OrbitFrameScheduler, OrbitOverlay } from './orbit-mascot-loop'
 export {
   remainingHabitFlowSteps, proposedWhenChoice,
@@ -901,6 +886,7 @@ export { clockValue, hourMark, minutesAtRuler, minutesOfClock, rulerPart, visibl
 export { dayCirclePoints, type DayCirclePoint, type DayCircleState } from './day-circle'
 export { dialInnerPath, dialLift, dialPlaces, dialRing, dialRingPath, DIAL_INNER, nextInDial, type DialItem, type DialLayout, type DialPlace } from './day-dial'
 export { dialFrontAfterCheck, firstOpenInDial, flattenDialRows, keepDialFront, type DialRow } from './today-dial-model'
+export { deskScene } from './desk-scene'
 export { sceneObjectOf, sceneObjectOfPhrase } from './scene-object'
 export * from './sun-rays'
 export { suggestedTimeZones, timeZoneCityName, timeZoneClock, timeZoneMatchesQuery } from './time-zone-names'

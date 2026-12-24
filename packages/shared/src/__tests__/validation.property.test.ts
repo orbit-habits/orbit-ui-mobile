@@ -1,7 +1,6 @@
 import { describe, expect } from 'vitest'
 import { test, fc } from '@fast-check/vitest'
 import { habitFormSchema } from '../validation/habit-form'
-import { goalFormSchema } from '../validation/goal-form'
 
 const PROPERTY_PARAMS = { seed: 424242, numRuns: 100 } as const
 
@@ -63,13 +62,3 @@ describe('habitFormSchema (properties)', () => {
   )
 })
 
-describe('goalFormSchema (properties)', () => {
-  test.prop([goalInputArb], PROPERTY_PARAMS)(
-    're-parsing a parsed goal form is a fixed point',
-    (input) => {
-      const once = goalFormSchema.parse(input)
-      const twice = goalFormSchema.parse(once)
-      expect(twice).toEqual(once)
-    },
-  )
-})

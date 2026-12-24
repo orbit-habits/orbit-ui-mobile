@@ -32,7 +32,6 @@ const viewport = { offset: 163.5, height: 1400, visibleHeight: 500 }
 const scrollToEnd = vi.fn(() => { scroll(viewport.height - viewport.visibleHeight) })
 const scrollToOffset = vi.fn(({ offset }: { offset: number }) => { scroll(offset) })
 const mutations = vi.hoisted(() => ({ refresh: vi.fn(), revise: vi.fn(), breakdown: vi.fn(), clarification: vi.fn() }))
-vi.mock('@/hooks/use-habits', () => ({ useBulkCreateHabits: () => ({ mutateAsync: mutations.breakdown, isPending: false }) }))
 
 vi.mock('@/hooks/use-bulk-create-habits', () => {
 

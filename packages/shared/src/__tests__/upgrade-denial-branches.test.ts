@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
   resolveUpgradeEntitlementDenial,
-  resolveUpgradeEntitlementFromError,
 } from '../utils/upgrade'
 
 describe('resolveUpgradeEntitlementDenial', () => {
@@ -46,14 +45,3 @@ describe('resolveUpgradeEntitlementDenial', () => {
   })
 })
 
-describe('resolveUpgradeEntitlementFromError', () => {
-  it('reads status, code and reason off a backend error object', () => {
-    const resolution = resolveUpgradeEntitlementFromError({
-      status: 403,
-      data: { errorCode: 'PAY_GATE', error: 'Upgrade required' },
-    })
-
-    expect(resolution.shouldUpgrade).toBe(true)
-    expect(resolution.requirement).toBe('pro')
-  })
-})

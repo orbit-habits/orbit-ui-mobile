@@ -13,4 +13,3 @@ export const zLayers = {
   tooltip: 1700,
 } as const
 
-export type ZLayer = keyof typeof zLayers

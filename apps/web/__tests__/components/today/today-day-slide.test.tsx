@@ -1,7 +1,7 @@
 import { cleanup, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { enableTestFlags } from '@orbit/shared/test-support/flag-state'
-import { calendarSlideMotion, getOrbitPageTurns } from '@orbit/shared/utils'
+import { calendarSlideMotion } from '@orbit/shared/utils'
 import { TodayDaySlide } from '@/components/today/today-day-slide'
 
 const slide = vi.hoisted(() => ({ reduced: false, animate: vi.fn() }))
@@ -13,19 +13,15 @@ afterEach(() => { cleanup(); slide.reduced = false; slide.animate.mockReset() })
 const day = (dateStr: string, enabled = true) => <TodayDaySlide dateStr={dateStr} enabled={enabled}><p>list</p></TodayDaySlide>
 
 describe('web Hoje day change', () => {
-  it('slides the list of the new day with the calendar tokens and turns the ring of Orbit once', () => {
+  it('slides the list of the new day with the calendar tokens', () => {
     enableTestFlags('orbit_guided_flows')
-    const turns = getOrbitPageTurns()
     const view = render(day('2026-11-14'))
     expect(slide.animate).not.toHaveBeenCalled()
-    expect(getOrbitPageTurns()).toBe(turns)
     view.rerender(day('2026-11-15'))
     expect(slide.animate).toHaveBeenCalledOnce()
     expect(slide.animate.mock.calls[0]![2]).toEqual({ duration: calendarSlideMotion.duration / 1000, ease: calendarSlideMotion.easing })
-    expect(getOrbitPageTurns()).toBe(turns + 1)
     view.rerender(day('2026-11-13'))
     expect(slide.animate).toHaveBeenCalledTimes(2)
-    expect(getOrbitPageTurns()).toBe(turns + 2)
     expect(screen.getByText('list')).toBeInTheDocument()
   })
 
@@ -39,7 +35,6 @@ describe('web Hoje day change', () => {
   })
 
   it('adds no slide and no turn with the flag off, or outside the Today view', () => {
-    const turns = getOrbitPageTurns()
     const off = render(day('2026-11-14'))
     off.rerender(day('2026-11-15'))
     off.unmount()
@@ -47,6 +42,5 @@ describe('web Hoje day change', () => {
     const other = render(day('2026-11-14', false))
     other.rerender(day('2026-11-15', false))
     expect(slide.animate).not.toHaveBeenCalled()
-    expect(getOrbitPageTurns()).toBe(turns)
   })
 })

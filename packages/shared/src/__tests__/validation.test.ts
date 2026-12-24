@@ -8,15 +8,13 @@ import {
   validateScheduledReminders,
   validateHabitForm,
 } from '../validation/habit-form'
-import { goalFormSchema } from '../validation/goal-form'
 import { validateTagForm } from '../validation/tag-form'
 import { validateReminderSelection } from '../validation/habit-form'
+import { normalizeHabitDetailForDrill } from '../utils/drill-navigation'
 import { validateHabitFormInput } from '../utils/habit-form-helpers'
 import { buildEditHabitFormState } from '../utils/habit-form-state'
-import { habitDetailToNormalized } from '../utils/habit-normalization'
 import { habitDetailSchema } from '../types/habit'
 import wire from '../test-support/fixtures/habit-reminder-wire.json'
-
 
 describe('habitFormSchema', () => {
   it('parses a minimal valid habit form', () => {
@@ -114,77 +112,6 @@ describe('habitFormSchema', () => {
   })
 })
 
-
-describe('goalFormSchema', () => {
-  it('parses a minimal valid goal form', () => {
-    const result = goalFormSchema.safeParse({ title: 'Read 12 Books' })
-    expect(result.success).toBe(true)
-  })
-
-  it('applies defaults for optional fields', () => {
-    const result = goalFormSchema.safeParse({ title: 'Lose Weight' })
-    expect(result.success).toBe(true)
-    if (result.success) {
-      expect(result.data.description).toBe('')
-      expect(result.data.unit).toBe('')
-      expect(result.data.deadline).toBe('')
-      expect(result.data.habitIds).toEqual([])
-    }
-  })
-
-  it('rejects empty title', () => {
-    const result = goalFormSchema.safeParse({ title: '' })
-    expect(result.success).toBe(false)
-  })
-
-  it('rejects title exceeding 200 characters', () => {
-    const result = goalFormSchema.safeParse({ title: 'x'.repeat(201) })
-    expect(result.success).toBe(false)
-  })
-
-  it('accepts title at exactly 200 characters', () => {
-    const result = goalFormSchema.safeParse({ title: 'x'.repeat(200) })
-    expect(result.success).toBe(true)
-  })
-
-  it('rejects description exceeding 500 characters', () => {
-    const result = goalFormSchema.safeParse({
-      title: 'Valid',
-      description: 'x'.repeat(501),
-    })
-    expect(result.success).toBe(false)
-  })
-
-  it('accepts full goal form', () => {
-    const result = goalFormSchema.safeParse({
-      title: 'Read 12 Books',
-      description: 'One book per month',
-      targetValue: 12,
-      unit: 'books',
-      deadline: '2025-12-31',
-      habitIds: ['h-1', 'h-2'],
-    })
-    expect(result.success).toBe(true)
-  })
-
-  it('rejects negative targetValue', () => {
-    const result = goalFormSchema.safeParse({
-      title: 'Test',
-      targetValue: -5,
-    })
-    expect(result.success).toBe(false)
-  })
-
-  it('rejects zero targetValue', () => {
-    const result = goalFormSchema.safeParse({
-      title: 'Test',
-      targetValue: 0,
-    })
-    expect(result.success).toBe(false)
-  })
-})
-
-
 describe('validateEndDate', () => {
   it('returns null when both dates are empty', () => {
     expect(validateEndDate('', '')).toBeNull()
@@ -212,7 +139,6 @@ describe('validateEndDate', () => {
     )
   })
 })
-
 
 describe('validateEndTime', () => {
   it('returns null when both times are empty', () => {
@@ -243,7 +169,6 @@ describe('validateEndTime', () => {
     )
   })
 })
-
 
 describe('validateTime', () => {
   it('returns null for empty string', () => {
@@ -284,7 +209,6 @@ describe('validateTime', () => {
   })
 })
 
-
 describe('validateFrequency', () => {
   it('returns null for one-time habits (no frequency, not general, not flexible)', () => {
     expect(validateFrequency(null, null, false, false)).toBeNull()
@@ -320,7 +244,6 @@ describe('validateFrequency', () => {
     expect(validateFrequency('Week', 3, false, true)).toBeNull()
   })
 })
-
 
 describe('validateScheduledReminders', () => {
   it('returns null for empty reminders array', () => {
@@ -364,7 +287,6 @@ describe('validateScheduledReminders', () => {
   })
 })
 
-
 describe('validateTagForm', () => {
   it('returns null for valid input', () => {
     expect(validateTagForm('Work', '#FF5733')).toBeNull()
@@ -382,7 +304,6 @@ describe('validateTagForm', () => {
     expect(validateTagForm('Work', 'red')).toBe('habits.form.tagColorInvalid')
   })
 })
-
 
 describe('validateHabitForm', () => {
   it('returns null for valid minimal form', () => {
@@ -490,16 +411,19 @@ it.each([
 })
 
 describe('stored scheduled reminder time from the API read boundary', () => {
-  const stored = (time: string) => habitDetailToNormalized(habitDetailSchema.parse({
-    ...wire.HabitDetailResponse,
-    dueTime: '09:30:00',
-    dueEndTime: null,
-    reminderEnabled: true,
-    reminderTimes: [],
-    relativeReminders: [],
-    scheduledReminders: [{ when: 'DayBefore', time }],
-    children: [],
-  }))
+  const stored = (time: string) => {
+    const detail = habitDetailSchema.parse({
+      ...wire.HabitDetailResponse,
+      dueTime: '09:30:00',
+      dueEndTime: null,
+      reminderEnabled: true,
+      reminderTimes: [],
+      relativeReminders: [],
+      scheduledReminders: [{ when: 'DayBefore', time }],
+      children: [],
+    })
+    return normalizeHabitDetailForDrill(detail, detail.dueDate).parent
+  }
 
   it('passes validateReminderSelection for the HH:mm:ss value the API writes', () => {
     const habit = stored('18:00:00')

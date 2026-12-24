@@ -12,7 +12,6 @@ vi.mock('react-i18next', async (importOriginal) => ({ ...await importOriginal<ty
 vi.mock('expo-router', () => ({ useRouter: () => ({ push: vi.fn() }) }))
 vi.mock('@/lib/api-client', () => ({ apiClient: vi.fn() }))
 vi.mock('@/hooks/use-profile', () => ({ useProfile: () => ({ profile: { hasProAccess: false } }) }))
-vi.mock('@/hooks/use-habits', () => ({ useHabitMetrics: () => ({ isPending: false, isError: false, refetch: vi.fn() }) }))
 
 vi.mock('@/hooks/use-habit-queries', () => {
 

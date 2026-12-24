@@ -143,7 +143,6 @@ it('renders API streak, calendar and both record list blocks in the final messag
   TestRenderer.act(() => tree.unmount())
 })
 
-vi.mock('@/hooks/use-habits', () => ({ useHabits: () => ({ data: { habitsById: new Map() }, isPending: false, isError: false, isRefetchError: false }), useLogHabit: () => ({ mutate: vi.fn() }), useHabitMetrics: () => ({ isPending: false, isError: false, isRefetchError: false }) }))
 
 vi.mock('@/hooks/use-habit-queries', () => {
 

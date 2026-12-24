@@ -66,16 +66,6 @@ vi.mock('@/hooks/use-notification-inbox', () => ({ useNotificationInbox: () => (
 vi.mock('@/hooks/use-summary', () => ({ useSummary: vi.fn() }))
 vi.mock('@/hooks/use-offline', () => ({ useOffline: () => ({ isOnline: true }) }))
 vi.mock('@/components/ui/orbit-mascot', () => ({ OrbitMascot: () => null, useStateMascotSize: () => 96 }))
-vi.mock('@/hooks/use-habits', () => ({
-  EMPTY_HABITS_BY_ID: new Map(),
-  useHabits: () => ({
-    data: mocks.hasData ? { habitsById: mocks.noHabits ? new Map() : new Map([[mocks.habit.id, mocks.habit]]), childrenByParent: new Map() } : undefined,
-    isLoading: !mocks.hasData && mocks.isFetching,
-    isFetching: mocks.isFetching,
-    isError: mocks.isError,
-    refetch: vi.fn(),
-  }),
-}))
 
 vi.mock('@/hooks/use-habit-queries', () => {
 

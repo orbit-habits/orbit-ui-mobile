@@ -35,14 +35,6 @@ export interface NativePushStatusSnapshot {
   isRegistered: boolean
 }
 
-export function getWebPushStatusTone(status: WebPushPreferenceStatus): PushStatusTone {
-  if (status === 'sync-failed') {
-    return 'critical'
-  }
-
-  return 'muted'
-}
-
 export function getWebPushStatusMessageKey(
   status: WebPushPreferenceStatus,
   permission: WebPushPermission,
@@ -134,12 +126,3 @@ export function getNativePushStatusPresentation(
   }
 }
 
-export function getWebPushStatusPresentation(
-  status: WebPushPreferenceStatus,
-  permission: WebPushPermission,
-): PushStatusPresentation {
-  return {
-    messageKey: getWebPushStatusMessageKey(status, permission),
-    tone: getWebPushStatusTone(status),
-  }
-}

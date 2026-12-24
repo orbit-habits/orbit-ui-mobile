@@ -712,12 +712,9 @@ html[data-input="pointer"] [data-flow-screen] :focus-visible {
 
   /* Motion tokens */
   --dur-1: 160ms;
-  --dur-2: 220ms;
   --ease-in: cubic-bezier(0.4, 0, 1, 1);
-  --dur-3: 280ms;
   --dur-fast: 160ms;
   --dur-press: 150ms;
-  --dur-base: var(--dur-2);
   --dur-hover-control: 240ms;
   --dur-hover: 380ms;
   --ease-standard: cubic-bezier(0.2, 0, 0, 1);
@@ -2174,18 +2171,6 @@ html[data-desktop-window-bar] {
   }
 }
 
-.t-allowance {
-  font-family: var(--font-display);
-  font-size: 34px;
-  font-weight: 600;
-  line-height: 1.05;
-  letter-spacing: -0.045em;
-  font-variant-numeric: tabular-nums;
-  color: var(--fg-1);
-}
-@media (min-width: 40rem) {
-  .t-allowance { font-size: 44px; line-height: 1.02; }
-}
 .t-body {
   font-family: var(--font-sans);
   font-size: 1rem;

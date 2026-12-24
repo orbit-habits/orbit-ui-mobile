@@ -19,7 +19,6 @@ vi.mock('react-i18next', () => ({ useTranslation: () => ({ i18n: { language: sta
 } }) }))
 vi.mock('expo-router', () => ({ useRouter: () => ({ push: vi.fn() }) }))
 vi.mock('@/hooks/use-profile', () => ({ useProfile: () => ({ profile: { uses24HourClock: false } }) }))
-vi.mock('@/hooks/use-habits', () => ({ useBulkCreateHabits: () => ({ mutateAsync: vi.fn(), isPending: false }) }))
 
 vi.mock('@/hooks/use-bulk-create-habits', () => {
 

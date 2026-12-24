@@ -21,7 +21,6 @@ import { buildHabitRowDateModel } from './habit-row-status'
 import { matchesHabitMonthDays } from './month-days'
 
 export const HABIT_DETAIL_WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'] as const
-export const HABIT_DETAIL_FREQUENCY_UNITS = ['Day', 'Week', 'Month', 'Year'] as const
 const HISTORY_LOOKBACK_DAYS = 365
 const HABIT_SLIPPING_RATE_LIMIT = 50
 
@@ -211,17 +210,6 @@ function scheduledDayOutcome(
   return logged ? 'done' : 'missed'
 }
 
-export function isHabitCompletedOnDate(
-  habit: HabitScheduleSource,
-  logs: readonly HabitLog[],
-  dateStr: string,
-  weekStartsOn: 0 | 1,
-): boolean {
-  const logged = activeLogDates(logs).has(dateStr)
-  if (!habit.isBadHabit) return logged
-  return isScheduled(habit, parseAPIDate(dateStr), logs, weekStartsOn) && !logged
-}
-
 export function buildHabitDetailChildDateModel(
   detailChild: NormalizedHabit,
   scopedChild: NormalizedHabit | undefined,
@@ -308,10 +296,6 @@ export function shouldShowHabitMetrics(habit: Pick<HabitDetail, 'frequencyUnit' 
   return habit.frequencyUnit !== null || habit.isGeneral
 }
 
-export function shouldResetHabitChecklist(habit: Pick<HabitDetail, 'frequencyUnit' | 'isFlexible'>): boolean {
-  return habit.frequencyUnit !== null && !habit.isFlexible
-}
-
 export function habitHistoryCutoff(today: Date): Date {
   return addDays(today, -HISTORY_LOOKBACK_DAYS)
 }
@@ -369,21 +353,6 @@ export function buildHabitHistoryMonth(
       loggedAt,
     }
   })
-}
-
-export function getHabitHistoryLog(
-  logs: readonly HabitLog[],
-  dateStr: string,
-): HabitLog | null {
-  return logs.find((log) => log.date === dateStr && log.value > 0) ?? null
-}
-
-export function getHabitStartDate(createdAtUtc: string): Date {
-  return new Date(createdAtUtc)
-}
-
-export function parseHabitHistoryDate(dateStr: string): Date {
-  return parseAPIDate(dateStr)
 }
 
 export function appendHabitDetailChild(
@@ -467,58 +436,6 @@ export function buildHabitDetailUpdateRequest(
   return request
 }
 
-
-type HabitDetailUpdatePatch = Parameters<typeof buildHabitDetailUpdateRequest>[1]
-
-export function createHabitDetailWriteQueue(): {
-  save: (habit: NormalizedHabit, patch: HabitDetailUpdatePatch, write: (request: UpdateHabitRequest) => Promise<boolean>) => Promise<boolean>
-} {
-  let savedPatch: HabitDetailUpdatePatch = {}
-  let pending: Promise<boolean> | null = null
-  const snapshots = new Set<UpdateHabitRequest>()
-
-  const save = (
-    habit: NormalizedHabit,
-    patch: HabitDetailUpdatePatch,
-    write: (request: UpdateHabitRequest) => Promise<boolean>,
-  ): Promise<boolean> => {
-    const snapshot = buildHabitDetailUpdateRequest(habit, { goalIds: habit.linkedGoals?.map((goal) => goal.id) ?? [], slipAlertEnabled: habit.slipAlertEnabled })
-    snapshots.add(snapshot)
-    const execute = async () => {
-      for (const key of Object.keys(savedPatch) as (keyof HabitDetailUpdatePatch)[]) {
-        if ([...snapshots].every((queued) => JSON.stringify(queued[key]) === JSON.stringify(savedPatch[key]))) delete savedPatch[key]
-      }
-      const nextPatch = { ...savedPatch, ...patch }
-      const saved = await write(buildHabitDetailUpdateRequest(habit, nextPatch))
-      if (saved) savedPatch = nextPatch
-      return saved
-    }
-    const result = pending ? pending.then(execute) : execute()
-    pending = result
-    const settled = () => {
-      snapshots.delete(snapshot)
-      if (pending === result) pending = null
-    }
-    void result.then(settled, settled)
-    return result
-  }
-  return { save }
-}
-
-export function createAccountScopedHabitDetailWriteQueue(
-  accountGeneration: number,
-  currentGeneration: () => number,
-): ReturnType<typeof createHabitDetailWriteQueue> {
-  const queue = createHabitDetailWriteQueue()
-  return {
-    save: (habit, patch, write) => queue.save(habit, patch, async (request) => {
-      if (currentGeneration() !== accountGeneration) return false
-      const saved = await write(request)
-      return saved && currentGeneration() === accountGeneration
-    }),
-  }
-}
-
 export function isHabitDetailCompletionDisabled(
   habit: NormalizedHabit | null,
   date: string,
@@ -526,45 +443,6 @@ export function isHabitDetailCompletionDisabled(
 ): boolean {
   const boundary = getTodayBoundary(date, today)
   return boundary === 'read-only' || (boundary === 'future' && (!habit || !canLogHabitOnDate(habit, date, today)))
-}
-
-export function buildHabitDetailTimePatch(
-  value: string,
-  habit: Pick<NormalizedHabit, 'dueEndTime' | 'dueTime'>,
-): Partial<UpdateHabitRequest> | null {
-  if (value && !/^([01]\d|2[0-3]):[0-5]\d$/.test(value)) return null
-  if (!value) {
-    return {
-      dueTime: null,
-      dueEndTime: null,
-      reminderEnabled: false,
-      reminderTimes: [],
-      scheduledReminders: [],
-    }
-  }
-  return {
-    dueTime: value,
-    dueEndTime: value === habit.dueTime ? habit.dueEndTime : null,
-  }
-}
-
-export function buildHabitDetailSchedulePatch(
-  unit: (typeof HABIT_DETAIL_FREQUENCY_UNITS)[number],
-  quantity: number,
-  days: string[],
-): Partial<UpdateHabitRequest> | null {
-  if (!Number.isInteger(quantity) || quantity < 1) return null
-  return {
-    frequencyUnit: unit,
-    frequencyQuantity: quantity,
-    days: unit === 'Day' && quantity === 1 ? days : [],
-  }
-}
-
-export function canInlineEditHabitSchedule(
-  habit: Pick<NormalizedHabit, 'frequencyUnit' | 'isFlexible' | 'isGeneral'>,
-): boolean {
-  return habit.frequencyUnit !== null && !habit.isFlexible && !habit.isGeneral
 }
 
 export function buildHabitDetailReminderRows(
