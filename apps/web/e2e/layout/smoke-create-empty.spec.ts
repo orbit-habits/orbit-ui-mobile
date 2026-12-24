@@ -1,7 +1,5 @@
 import { expect } from '@playwright/test'
 import { API } from '@orbit/shared/api'
-import en from '@orbit/shared/i18n/en.json'
-import ptBR from '@orbit/shared/i18n/pt-BR.json'
 import { emptyHabitsPageFixture } from '../../test-support/hermetic/mock-api/fixtures/collections'
 import { createSmokeHabit } from '../support/smoke-adapters'
 import { setLayoutFixtureSession } from './profile-session'
@@ -19,17 +17,14 @@ for (const locale of ['en', 'pt-BR'] as const) {
         },
       })
 
-      test('creates through the real empty Today entry without a FAB', async ({ page, context }) => {
-        const messages = locale === 'en' ? en : ptBR
+      test('creates from an empty Today without a FAB', async ({ page, context }) => {
         await setLayoutFixtureSession(context, [{ path: API.habits.list, body: emptyHabitsPageFixture }])
         await page.goto('/')
-        await expect(page.getByRole('region', { name: messages.today.setupChecklist.title, exact: true })).toBeVisible()
-        await expect(page.getByRole('button', { name: messages.habits.createManually, exact: true })).toBeVisible()
         await expect(page.locator('[data-shell-fab]')).toHaveCount(0)
 
         await createSmokeHabit(page, 'Smoke first habit')
 
-        await expect(page.locator('[data-question-flow]')).toHaveCount(0)
+        await expect(page.locator('[data-flow-screen]')).toHaveCount(0)
       })
     })
   }

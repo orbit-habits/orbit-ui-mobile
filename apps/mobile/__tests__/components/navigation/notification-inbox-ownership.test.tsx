@@ -119,7 +119,7 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-it('renders clear-all actions with small ghost cancel before destructive confirm', () => {
+it('renders clear-all actions with small ink cancel before destructive confirm', () => {
   TestRenderer.act(() => { tree = TestRenderer.create(retainedStack(true)) })
   press('Alert options')
   press('Clear all')
@@ -130,12 +130,12 @@ it('renders clear-all actions with small ghost cancel before destructive confirm
     (node) => node.type === 'Pressable' && node.props.accessibilityRole === 'button',
   )
   expect.soft(actions?.map((button) => button.props.accessibilityLabel ?? button.findAll((node) => node.type === 'Text').map((node) => node.props.children).join(''))).toEqual(['Cancel', 'Delete'])
-  expect.soft(actions?.map((button) => button.props.testID)).toEqual(['button-ghost-sm', 'button-destructive-sm'])
+  expect.soft(actions?.map((button) => button.props.testID)).toEqual(['button-ink-sm', 'button-destructive-sm'])
 })
 
 it.each([
   ['mark one read', 'Mark as read', "Couldn't mark that alert read. Try again."],
-  ['mark all read', 'Mark all read', "Couldn't mark the alerts read. Try again."],
+  ['mark all read', 'Mark all as read', "Couldn't mark the alerts read. Try again."],
   ['clear all', 'Clear all', "Couldn't clear the alerts. Try again."],
 ] as const)('announces a rejected %s action and restores the unread cache', async (_name, label, message) => {
   const deferred = deferredFailure()

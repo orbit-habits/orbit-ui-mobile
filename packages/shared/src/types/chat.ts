@@ -88,8 +88,6 @@ export type AiActionType = z.infer<typeof aiActionTypeSchema>
 
 export const actionStatusSchema = z.enum(['Success', 'Failed', 'Suggestion', 'NeedsClarification'])
 
-export type ActionStatus = z.infer<typeof actionStatusSchema>
-
 const quickActionSchema = z.object({
   label: z.string(),
   value: z.string().check(utf16Length('min', 1)),
@@ -110,8 +108,6 @@ export const conflictingHabitSchema = z.object({
   habitTitle: z.string(),
   conflictDescription: z.string(),
 })
-
-export type ConflictingHabit = z.infer<typeof conflictingHabitSchema>
 
 export const conflictWarningSchema = z.object({
   hasConflict: z.boolean(),
@@ -209,8 +205,6 @@ export const readBlockMetadataSchema = z.object({
   nextAction: astraNextActionSchema.nullish().catch(null),
 })
 
-export type ReadBlockMetadata = z.infer<typeof readBlockMetadataSchema>
-
 export const readWindowSchema = z.object({ from: z.iso.date(), to: z.iso.date() })
 
 export const periodHabitMetricsSchema = z.object({
@@ -256,8 +250,6 @@ export type PeriodTotalCard = z.infer<typeof periodTotalCardSchema>
 export type PeriodComparisonCard = z.infer<typeof periodComparisonCardSchema>
 
 export const habitListCardStatusSchema = z.enum(['today', 'overdue', 'general', 'none', 'done'])
-
-export type HabitListCardStatus = z.infer<typeof habitListCardStatusSchema>
 
 export const habitListCardItemSchema = z.object({
   id: z.string(),
@@ -459,7 +451,6 @@ export const habitMonthReadBlockResponseSchema = z.object({
 
 export type HabitMonthReadBlockResponse = z.infer<typeof habitMonthReadBlockResponseSchema>
 
-
 export const recordListCardSchema = z.object({
   read: readBlockMetadataSchema.nullish(),
   kind: z.enum(['notifications', 'tags', 'templates', 'keys', 'habitHistory']),
@@ -535,6 +526,16 @@ export type ChoiceBlock = z.infer<typeof choiceBlockSchema>
 export type PickListBlock = z.infer<typeof pickListBlockSchema>
 export type BlockAnswer = z.infer<typeof blockAnswerSchema>
 
+/** A chart that the answer needs. An app that does not know it shows the table that the server writes. */
+export const chartBlockSchema = z.object({
+  kind: z.enum(['bar', 'line', 'donut']),
+  title: z.string(),
+  unit: z.string().nullish(),
+  points: z.array(z.object({ label: z.string(), value: z.number() })).min(2).max(60),
+})
+
+export type ChartBlock = z.infer<typeof chartBlockSchema>
+
 const chatBlockSchemas = {
   oneSmallStep: oneSmallStepCardSchema,
   habitSuggestions: habitSuggestionsCardSchema,
@@ -555,6 +556,7 @@ const chatBlockSchemas = {
   choice: choiceBlockSchema,
   pickList: pickListBlockSchema,
   question: questionBlockSchema,
+  chart: chartBlockSchema,
 } satisfies Record<ChatBlockKind, z.ZodType>
 
 function blockPartSchema<Kind extends ChatBlockKind>(kind: Kind) {
@@ -583,6 +585,7 @@ export const chatPartSchema = z.union([
     blockPartSchema('choice'),
     blockPartSchema('pickList'),
     blockPartSchema('question'),
+    blockPartSchema('chart'),
   ]),
 ]).nullable().catch(null)
 
@@ -605,7 +608,6 @@ export const readBlockResponseSchema = z.discriminatedUnion('kind', [
 
 export type ReadBlockResponse = z.infer<typeof readBlockResponseSchema>
 export type ReadBlockSnapshot = ReadBlockResponse | HabitMonthReadBlockResponse | GamificationReadBlockResponse
-export type ReadBlockPart = Exclude<ChatBlockPart, { kind: 'choice' | 'pickList' | 'question' | 'habitSuggestions' | 'oneSmallStep' }>
 
 export const chatFollowUpSchema = z.object({
   label: z.string().trim().check(utf16Length('min', 1)).check(utf16Length('max', 40)).regex(/^[^\r\n]+$/),
@@ -699,6 +701,7 @@ export const chatStreamEventSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('started'), ...chatTurnIdentity, replayed: z.boolean().optional() }),
   z.object({ type: z.literal('round'), iteration: z.number() }),
   z.object({ type: z.literal('delta'), text: z.string() }),
+  z.object({ type: z.literal('part'), part: chatPartSchema }),
   z.object({ type: z.literal('reset') }),
   z.object({ type: z.literal('step'), domain: z.string(), access: z.string() }),
   z.object({ type: z.literal('plan'), plan: astraPlanSchema }),

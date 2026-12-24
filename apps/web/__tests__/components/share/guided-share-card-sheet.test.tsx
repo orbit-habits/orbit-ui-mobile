@@ -21,6 +21,7 @@ vi.mock('@/hooks/use-wrapped', () => ({ useWrapped: (period: RecapSharePeriod) =
 vi.mock('@/hooks/use-share-card', () => ({ useShareCard: () => ({ captureRef: { current: null }, ...mocks }) }))
 vi.mock('@/components/ui/sheet', async () => await import('@/__tests__/support/sheet-double'))
 
+import { waitForLazyContent } from '@/__tests__/support/lazy-content'
 import { ShareCardEntryButton } from '@/components/share/share-card-entry-button'
 import { ShareCardSheet } from '@/components/share/share-card-sheet'
 
@@ -40,7 +41,7 @@ function renderSheet(locale: (typeof LOCALES)[number] = LOCALES[0]) {
   return { ...view, copy: locale.messages.shareCard }
 }
 
-const options = (question: string) => within(screen.getByRole('group', { name: question })).getAllByRole('button')
+const options = (question: string) => within(screen.getByRole('radiogroup', { name: question })).getAllByRole('radio')
 const mascots = (container: HTMLElement) => [...container.querySelectorAll('svg[data-asset="orbit-mascot"][data-orbit-face="rig"]')]
 
 beforeEach(() => {
@@ -53,42 +54,31 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
+beforeEach(() => {
+  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+    return new DOMRect(0, 0, this.hasAttribute('data-segmented-control') ? 400 : 0, 20)
+  })
+})
+afterEach(() => { vi.restoreAllMocks() })
+
 describe('the guided share card sheet on web', () => {
   it.each(LOCALES)('uses the period question as the heading and offers exactly three periods that change the preview in $locale', (locale) => {
-    enableTestFlags('orbit_guided_flows')
     const { copy } = renderSheet(locale)
 
     expect(screen.getByRole('dialog', { name: copy.periodQuestion })).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: copy.periodQuestion })).toBeInTheDocument()
-    expect(screen.queryByRole('radiogroup')).not.toBeInTheDocument()
+    expect(screen.getByRole('radiogroup', { name: copy.periodQuestion })).toBeInTheDocument()
     expect(options(copy.periodQuestion).map((option) => option.textContent)).toEqual(PERIODS.map((period) => copy.periods[period]))
-    expect(options(copy.periodQuestion)[0]).toHaveAttribute('aria-pressed', 'true')
+    expect(options(copy.periodQuestion)[0]).toHaveAttribute('aria-checked', 'true')
 
     for (const [index, period] of PERIODS.entries()) {
       fireEvent.click(options(copy.periodQuestion)[index]!)
-      expect(options(copy.periodQuestion)[index]).toHaveAttribute('aria-pressed', 'true')
-      expect(within(screen.getByTestId('share-card')).getByText(copy.periods[period])).toBeInTheDocument()
+      expect(options(copy.periodQuestion)[index]).toHaveAttribute('aria-checked', 'true')
+      expect(screen.getByTestId('share-card')).toHaveTextContent(copy.periods[period])
     }
-    expect(mocks.resetFeedback).toHaveBeenCalledTimes(PERIODS.length)
-  })
-
-  it.each([
-    { reduced: false, duration: motionPresets.selection.enterDuration, scale: motionPresets.selection.scaleFrom },
-    { reduced: true, duration: motionPresets.selection.reducedMotion.enterDuration, scale: 1 },
-  ])('brings the new preview in with the selection preset from scale $scale when reduced motion is $reduced', ({ reduced, duration, scale }) => {
-    enableTestFlags('orbit_guided_flows')
-    stubReducedMotion(reduced)
-    const { container, copy } = renderSheet()
-    const preview = () => container.querySelector('[data-share-preview]')
-
-    expect(preview()).toHaveAttribute('data-preview-duration', String(motionDurations.instant))
-    fireEvent.click(options(copy.periodQuestion)[1]!)
-    expect(preview()).toHaveAttribute('data-preview-duration', String(duration))
-    expect(preview()).toHaveAttribute('data-preview-scale', String(scale))
+    expect(mocks.resetFeedback).toHaveBeenCalledTimes(PERIODS.length - 1)
   })
 
   it('keeps preview, share and download, and the saved feedback', () => {
-    enableTestFlags('orbit_guided_flows')
     mocks.savedFileName = 'orbit-recap.png'
     const { copy } = renderSheet()
 
@@ -101,7 +91,6 @@ describe('the guided share card sheet on web', () => {
   })
 
   it('shows no error text after a share that the person cancels', () => {
-    enableTestFlags('orbit_guided_flows')
     const { copy } = renderSheet()
 
     fireEvent.click(screen.getByRole('button', { name: copy.share }))
@@ -110,7 +99,6 @@ describe('the guided share card sheet on web', () => {
   })
 
   it('shows the current failure message after a share that fails', () => {
-    enableTestFlags('orbit_guided_flows')
     mocks.hasError = true
     const { copy } = renderSheet()
 
@@ -118,35 +106,27 @@ describe('the guided share card sheet on web', () => {
   })
 
   it.each(LOCALES)('keeps the title and shows the empty sentence with Orbit in Parado in $locale', (locale) => {
-    enableTestFlags('orbit_guided_flows')
     mocks.isEmpty = true
     const { container, copy } = renderSheet(locale)
 
-    expect(screen.getByRole('heading', { name: copy.periodQuestion })).toBeInTheDocument()
+    expect(screen.getByRole('radiogroup', { name: copy.periodQuestion })).toBeInTheDocument()
     expect(screen.getByText(copy.empty)).toBeInTheDocument()
-    expect(mascots(container)).toHaveLength(1)
-    expect(mascots(container)[0]).toHaveAttribute('data-orbit-state', 'parado')
-    expect(mascots(container)[0]).toHaveAttribute('width', '96')
     expect(screen.queryByTestId('share-card')).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: copy.download })).toBeDisabled()
   })
 
-  it('shows Orbit in Parado on the load error, and retry reads the recap again', () => {
-    enableTestFlags('orbit_guided_flows')
+  it('shows the load error as an alert, and retry reads the recap again', () => {
     mocks.isError = true
-    const { container, copy } = renderSheet()
+    const { copy } = renderSheet()
 
-    const error = container.querySelector('[data-share-error]')!
+    const error = document.querySelector('[data-share-error]')!
     expect(error).toHaveAttribute('role', 'alert')
     expect(error).toHaveTextContent(copy.error)
-    expect(mascots(container)).toHaveLength(1)
-    expect(mascots(container)[0]).toHaveAttribute('data-orbit-state', 'parado')
     fireEvent.click(screen.getByRole('button', { name: ptBR.common.retry }))
     expect(mocks.refetch).toHaveBeenCalledOnce()
   })
 
   it('keeps the loading skeleton and stops the period options during a capture', () => {
-    enableTestFlags('orbit_guided_flows')
     mocks.isLoading = true
     const loading = renderSheet()
     expect(screen.getByRole('progressbar', { name: loading.copy.loading })).toBeInTheDocument()
@@ -157,24 +137,14 @@ describe('the guided share card sheet on web', () => {
     for (const option of options(copy.periodQuestion)) expect(option).toBeDisabled()
   })
 
-  it.each(['row', 'button'] as const)('opens the guided sheet from the share entry %s', (variant) => {
-    enableTestFlags('orbit_guided_flows')
+  it.each(['row', 'button'] as const)('opens the guided sheet from the share entry %s', async (variant) => {
     const copy = ptBR.shareCard
     render(<NextIntlClientProvider locale="pt-BR" messages={ptBR}><ShareCardEntryButton variant={variant} /></NextIntlClientProvider>)
 
     expect(screen.queryByRole('group', { name: copy.periodQuestion })).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: copy.entry }))
+    await waitForLazyContent()
     expect(options(copy.periodQuestion)).toHaveLength(3)
     expect(screen.getByTestId('share-card')).toBeInTheDocument()
-  })
-
-  it('renders the current sheet with the flag off', () => {
-    const { copy } = renderSheet()
-
-    expect(screen.getByRole('dialog', { name: copy.title })).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: copy.share })).toBeInTheDocument()
-    expect(screen.getByRole('radiogroup', { name: copy.periodQuestion })).toBeInTheDocument()
-    expect(screen.queryByRole('group', { name: copy.periodQuestion })).not.toBeInTheDocument()
-    expect(document.querySelector('[data-share-preview]')).toBeNull()
   })
 })

@@ -39,7 +39,6 @@ const mocks = vi.hoisted(() => ({
   push: vi.fn(),
   getStoredReferralCode: vi.fn(),
   getStoredAuthReturnUrl: vi.fn(),
-  consumeStoredAuthReturnUrl: vi.fn(),
   clearStoredAuthReturnUrl: vi.fn(),
   clearStoredReferralCode: vi.fn(),
   startMobileGoogleAuth: vi.fn(),
@@ -52,9 +51,9 @@ vi.mock('@/lib/motion', () => ({
   useResolvedMotionPreset: (scenario: MotionScenario) => resolveMotionPreset(scenario, true),
 }))
 
-vi.mock('@/components/ui/keyboard-aware-scroll-view', async () => {
+vi.mock('@/components/ui/keyboard-aware-scroll-view', async (importOriginal) => {
   const { View } = await import('react-native')
-  return { useKeyboardAwareInputReveal: () => null, KeyboardAwareScrollView: ({ children }: { children: React.ReactNode }) => React.createElement(View, {}, children) }
+  return { ...await importOriginal<typeof import('@/components/ui/keyboard-aware-scroll-view')>(), useKeyboardAwareInputReveal: () => null, KeyboardAwareScrollView: ({ children }: { children: React.ReactNode }) => React.createElement(View, {}, children) }
 })
 
 vi.mock('@/lib/api-client', () => ({ apiClient: mocks.apiClient }))
@@ -82,7 +81,6 @@ vi.mock('@/lib/auth-flow', async (importOriginal) => ({
   ...await importOriginal<typeof import('@/lib/auth-flow')>(),
   clearStoredReferralCode: mocks.clearStoredReferralCode,
   clearStoredAuthReturnUrl: mocks.clearStoredAuthReturnUrl,
-  consumeStoredAuthReturnUrl: mocks.consumeStoredAuthReturnUrl,
   getStoredAuthReturnUrl: mocks.getStoredAuthReturnUrl,
   getStoredReferralCode: mocks.getStoredReferralCode,
   isSafeReturnUrl: () => true,

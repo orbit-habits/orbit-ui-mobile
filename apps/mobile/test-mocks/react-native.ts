@@ -198,7 +198,7 @@ function createHostComponent(name: string) {
         },
         scrollTo: scrollToImpl,
         scrollToOffset: ({ offset, animated }: { offset: number; animated?: boolean }) => scrollToImpl({ y: offset, animated }),
-        scrollToEnd: () => {},
+        scrollToEnd: () => { __scrollToEndCalls.count += 1 },
       }
       if (name === 'TextInput') textInputHandles.set(nativeTag, handle)
       return name === 'ScrollView' ? { ...handle, getNativeScrollRef: () => handle } : handle
@@ -231,6 +231,9 @@ const View = createHostComponent('View')
 const Text = createHostComponent('Text')
 const TouchableOpacity = createHostComponent('TouchableOpacity')
 const Pressable = createHostComponent('Pressable')
+/** How many times a mocked scroll view was told to scroll to its end. A test reads the change. */
+export const __scrollToEndCalls = { count: 0 }
+
 const ScrollView = createHostComponent('ScrollView')
 const FlatList = createHostComponent('FlatList')
 const RefreshControl = createHostComponent('RefreshControl')
@@ -341,12 +344,17 @@ export const BackHandler = {
 
 export const AccessibilityInfo = {
   isReduceMotionEnabled: () => Promise.resolve(false),
+  isScreenReaderEnabled: () => Promise.resolve(false),
   addEventListener: (_event: string, _listener: (enabled: boolean) => void) => ({
     remove: () => {},
   }),
   announceForAccessibility: (_announcement: string) => {},
   setAccessibilityFocus: (_reactTag: number) => {},
   sendAccessibilityEvent: (_handle: unknown, _eventType: 'focus' | 'click' | 'viewHoverEnter') => {},
+}
+
+export const UIManager = {
+  measure: (_target: unknown, callback: (x: number, y: number, width: number, height: number, pageX: number, pageY: number) => void) => callback(0, 0, 100, 44, 0, 0),
 }
 
 export const Vibration = {
@@ -442,6 +450,7 @@ export default {
   Animated,
   AppState,
   AccessibilityInfo,
+  UIManager,
   BackHandler,
   Dimensions,
   Easing,

@@ -1,22 +1,23 @@
 import { describe, expect, it } from 'vitest'
 import { readHabitPhrase } from '../utils/habit-phrase-parser'
-import { describeEditDetailsError, guardHabitReadPatch, habitFlowFieldStep, habitFlowNamesAnswer, habitFlowOptionalQuestions, habitFlowSelectionAnswer, isShortWeekdayWord, readHabitPhraseDate, readHabitPhraseValues, readHabitWhenWords, resolveEditDetails, summaryValueStep } from '../utils/habit-flow-details'
+import { describeEditDetailsError, guardHabitReadPatch, habitFlowFieldStep, habitFlowNamesAnswer, habitFlowOptions, habitFlowSelectionAnswer, isShortWeekdayWord, readHabitPhraseDate, readHabitPhraseValues, readHabitWhenWords, resolveEditDetails } from '../utils/habit-flow-details'
 
-const base = { mode: 'create' as const, isGeneral: false, canSplit: true, hasParent: false, canEnd: true }
+const base = { mode: 'create' as const, isGeneral: false, canSplit: true, hasParent: false, canEnd: true, hasTime: false }
 const context = { referenceDate: '2026-11-13', locale: 'pt-BR', timeZone: 'UTC', language: 'pt-BR' as const, allowPast: false }
 
-describe('habitFlowOptionalQuestions', () => {
-  it('gives every field of the full form a row on a dated create', () => {
-    expect(habitFlowOptionalQuestions(base)).toEqual(['description', 'checklist', 'subHabits', 'avoid', 'tags', 'goals', 'endDate'])
+describe('habitFlowOptions', () => {
+  it('opens every field of the form on a dated create, and the reminder and the duration once there is a time', () => {
+    expect(habitFlowOptions(base)).toEqual(['time', 'optional:checklist', 'optional:subHabits', 'optional:tags', 'optional:goals', 'optional:description', 'emoji', 'optional:endDate', 'optional:avoid', 'type'])
+    expect(habitFlowOptions({ ...base, hasTime: true }).slice(0, 3)).toEqual(['time', 'reminder', 'duration'])
   })
 
-  it('hides the avoidance row for an undated item and the split row for a sub-item', () => {
-    expect(habitFlowOptionalQuestions({ ...base, isGeneral: true, canSplit: false, canEnd: false })).toEqual(['description', 'checklist', 'tags', 'goals'])
+  it('keeps the time, the avoidance and the parts out of an undated sub-item, which still has a reminder', () => {
+    expect(habitFlowOptions({ ...base, isGeneral: true, canSplit: false, canEnd: false })).toEqual(['reminderKind', 'optional:checklist', 'optional:tags', 'optional:goals', 'optional:description', 'emoji', 'type'])
   })
 
-  it('adds the parent row in edit only', () => {
-    expect(habitFlowOptionalQuestions({ ...base, mode: 'edit', canSplit: false, hasParent: true })).toContain('parent')
-    expect(habitFlowOptionalQuestions({ ...base, hasParent: true })).not.toContain('parent')
+  it('adds the parent in edit only', () => {
+    expect(habitFlowOptions({ ...base, mode: 'edit', canSplit: false, hasParent: true })).toContain('optional:parent')
+    expect(habitFlowOptions({ ...base, hasParent: true })).not.toContain('optional:parent')
   })
 })
 
@@ -49,7 +50,7 @@ describe('the answers of the optional list', () => {
 })
 
 describe('resolveEditDetails', () => {
-  const read = { guided: true, habitId: 'habit-1', hasDetail: false, pending: false, fetching: false, error: null as Error | null }
+  const read = { habitId: 'habit-1', hasDetail: false, pending: false, fetching: false, error: null as Error | null }
   const failure = new Error('offline')
 
   it('waits with the save off while the first read runs', () => {
@@ -79,39 +80,8 @@ describe('resolveEditDetails', () => {
     expect(resolveEditDetails({ ...read, habitId: 'offline-habit-7', pending: true })).toEqual({ loading: false, failureShown: false, shownError: null, toastError: null, blocked: false })
   })
 
-  it('holds the full form while its first read runs', () => {
-    expect(resolveEditDetails({ ...read, guided: false, pending: true, fetching: true })).toEqual({ loading: true, failureShown: false, shownError: null, toastError: null, blocked: true })
-  })
-
-  it('states a read that cannot run on the full form, and keeps its fields and its save off', () => {
-    expect(resolveEditDetails({ ...read, guided: false, pending: true })).toEqual({ loading: false, failureShown: true, shownError: null, toastError: null, blocked: true })
-  })
-
-  it('opens the full form after a failed read and leaves the error to the toast', () => {
-    const opened = { loading: false, failureShown: false, shownError: null, toastError: failure, blocked: false }
-    expect(resolveEditDetails({ ...read, guided: false, error: failure })).toEqual(opened)
-    expect(resolveEditDetails({ ...read, guided: false, error: failure, fetching: true })).toEqual(opened)
-  })
-
-  it('never blocks the full form of a habit created offline', () => {
-    expect(resolveEditDetails({ ...read, guided: false, habitId: 'offline-habit-7', pending: true })).toEqual({ loading: false, failureShown: false, shownError: null, toastError: null, blocked: false })
-  })
-
   it('leaves a closed edit as it is', () => {
     expect(resolveEditDetails({ ...read, habitId: null, pending: true })).toEqual({ loading: false, failureShown: false, shownError: null, toastError: null, blocked: false })
-  })
-})
-
-describe('summaryValueStep', () => {
-  it('opens the repeat step for a dated habit and the date question for a task', () => {
-    expect(summaryValueStep('when', { itemType: 'habit', isGeneral: false })).toBe('repeat')
-    expect(summaryValueStep('when', { itemType: 'task', isGeneral: false })).toBe('when')
-    expect(summaryValueStep('when', { itemType: 'habit', isGeneral: true })).toBe('when')
-  })
-
-  it('opens the reminder kinds from the reminder value and the time question from the time value', () => {
-    expect(summaryValueStep('reminder', { itemType: 'task', isGeneral: false })).toBe('reminderKind')
-    expect(summaryValueStep('time', { itemType: 'task', isGeneral: false })).toBe('time')
   })
 })
 

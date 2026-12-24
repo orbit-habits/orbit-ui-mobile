@@ -27,11 +27,10 @@ describe('Shell scrollbar geometry and paint', () => {
   })
   afterAll(async () => { await closeChrome(browserLaunch) }, 30_000)
 
-  it.each([1352, 1100, 600])('reserves 4px without painting at rest and reveals only hovered thumbs at %ipx', async (width) => {
+  it.each([1352, 1100])('reserves 4px without painting at rest and reveals only hovered thumbs at %ipx', async (width) => {
     const view = render(<ShellWide items={[]} activeId="hoje" navLabel="Navigation" astraRow={{ label: 'Astra', onOpen: vi.fn() }}
-      header={<button type="button">Header</button>}
       notice={<div>Notice</div>} composer={<button type="button">Composer</button>}
-      tabBar={<nav>Tabs</nav>} fab={<button type="button">Create</button>}>
+      tabBar={<nav>Tabs</nav>}>
       <div style={{ height: 1600 }}>
         <div data-scroll-probe="" style={{ overflow: 'auto', width: 200, height: 100, border: '1px solid', background: 'var(--bg)' }}>
           <div style={{ width: 400, height: 200 }} />
@@ -48,12 +47,12 @@ describe('Shell scrollbar geometry and paint', () => {
       const shell = page.locator('[data-shell-scroller]')
       const gutter = await shell.evaluate(measureScrollbarGutter)
       expect(gutter).toBe(4)
-      const scrollers = page.locator('[data-shell-scroller], [data-shell-header], [data-shell-bottom-viewport], [data-shell-notice], [data-shell-pinned-slot], [data-shell-fab-clip], [data-scroll-probe], [data-scroll-sibling]')
-      expect(await scrollers.count()).toBe(8)
+      const scrollers = page.locator('[data-shell-scroller], [data-shell-bottom-viewport], [data-shell-notice], [data-shell-pinned-slot], [data-scroll-probe], [data-scroll-sibling]')
+      expect(await scrollers.count()).toBe(5)
       for (const scroller of await scrollers.all()) {
         const visible = await scroller.evaluate((element) => element.getClientRects().length > 0)
         const scrollable = await scroller.evaluate((element) => ['auto', 'scroll'].includes(getComputedStyle(element).overflowY))
-        expect.soft(await scroller.evaluate(measureScrollbarGutter), 'vertical gutter').toBe(visible && scrollable ? gutter : 0)
+        expect.soft(await scroller.evaluate(measureScrollbarGutter), `vertical gutter of ${await scroller.evaluate((element) => [...element.attributes].map((attribute) => attribute.name).filter((name) => name.startsWith('data-')).join(' '))}`).toBe(visible && scrollable ? gutter : 0)
         const horizontal = await scroller.evaluate((element: HTMLElement) => {
           const style = getComputedStyle(element)
           return element.offsetHeight - element.clientHeight - parseFloat(style.borderTopWidth) - parseFloat(style.borderBottomWidth)
@@ -68,7 +67,8 @@ describe('Shell scrollbar geometry and paint', () => {
       await page.waitForTimeout(1500)
       for (const scroller of [shell, probe, page.locator('[data-scroll-sibling]')]) {
         const paint = await measureScrollbarPaint(scroller)
-        expect.soft(paint.backgroundPixels, 'resting trailing edge matches the canvas').toBe(paint.totalPixels)
+        const owner = await scroller.evaluate((element) => [...element.attributes].map((attribute) => attribute.name).filter((name) => name.startsWith('data-')).join(' '))
+        expect.soft(paint.backgroundPixels, `resting trailing edge of ${owner} matches the canvas`).toBe(paint.totalPixels)
       }
       const horizontalPaint = await measureScrollbarPaint(probe, 'horizontal')
       expect.soft(horizontalPaint.backgroundPixels, 'resting horizontal edge matches the canvas').toBe(horizontalPaint.totalPixels)

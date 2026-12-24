@@ -8,11 +8,11 @@ import { ThemeProvider, type ThemeContextValue } from '../../lib/theme-provider'
 import { useProfile } from '@/hooks/use-profile'
 import { performQueuedApiMutation } from '@/lib/queued-api-mutation'
 import { Animated } from 'react-native'
-import { motionDurations, motionEasings, resolveMotionPreset, type MotionScenario } from '@orbit/shared/theme'
+import { motionDurations, motionEasings, resolveMotionPreset, type MotionScenario, type PaperMode } from '@orbit/shared/theme'
 import { createTokensV2, getRuntimeTheme, setRuntimeTheme } from '@/lib/theme'
 import { toAnimatedEasing } from '@/lib/motion'
 import { useAppTheme } from '../../lib/use-app-theme'
-import { RootNotificationHeader } from '@/components/navigation/root-notification-header'
+import { ThemeToggle } from '@/components/ui/theme-toggle'
 import { Sun, Moon } from '@/components/ui/icons'
 
 const motionState = vi.hoisted(() => ({ prefersReducedMotion: false }))
@@ -59,7 +59,7 @@ async function setup(previous: ThemeMode, content?: ReactNode, storedPreference:
   client.setQueryData(profileKeys.detail(), createMockProfile({ themePreference: storedPreference }))
   const chooser: { current: ThemeContextValue | null } = { current: null }
   const destination: { profile?: Profile; theme: ThemeContextValue | null } = { theme: null }
-  const renderedThemes: (ThemeMode | undefined)[] = []
+  const renderedThemes: (PaperMode | undefined)[] = []
   let showDestination = () => {}
   function Destination() {
     destination.profile = useProfile({ enabled: false }).profile
@@ -174,8 +174,8 @@ describe('mobile theme choice across profile consumers', () => {
   })
 })
 
-it('persists header presses through the native theme provider and keeps the target glyph in sync', async () => {
-  const { root, client, flushNotifications } = await setup('dark', <RootNotificationHeader />)
+it('persists theme toggle presses through the native theme provider and keeps the target glyph in sync', async () => {
+  const { root, client, flushNotifications } = await setup('dark', <ThemeToggle />)
   const button = root.root.findByType('Pressable')
   expect(button.props.accessibilityLabel).toBe('settings.theme.switchToLight')
   expect(root.root.findAllByType(Sun)).toHaveLength(1)

@@ -1,4 +1,4 @@
-import { chatStreamEventSchema, type ChatResponse, type ChatStreamEvent } from '../types/chat'
+import { chatStreamEventSchema, type ChatPart, type ChatResponse, type ChatStreamEvent } from '../types/chat'
 import type { AstraPlan, AstraPlanStep } from '../types/astra-plan'
 
 interface ChatSseParser {
@@ -31,6 +31,7 @@ export function createChatSseParser(onUnreadable?: (fields: string) => void): Ch
 
 export interface ChatStreamCallbacks {
   onDelta: (text: string) => void
+  onPart?: (part: ChatPart) => void
   onReset: () => void
   onRound?: (iteration: number) => void
   onStep?: (step: { domain: string; access: string }) => void
@@ -62,6 +63,9 @@ export async function consumeChatSseStream(
       switch (event.type) {
         case 'delta':
           callbacks.onDelta(event.text)
+          break
+        case 'part':
+          callbacks.onPart?.(event.part)
           break
         case 'reset':
           callbacks.onReset()

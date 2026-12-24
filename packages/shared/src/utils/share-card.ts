@@ -113,13 +113,27 @@ export function buildShareCardStats(
   ]
 }
 
-export function buildProgressShareCardStats(metrics: RetrospectiveMetrics): ShareCardStat[] {
-  return [
-    { labelKey: 'shareCard.stats.completionRate', value: formatCompletionRate(metrics.completionRate) },
-    { labelKey: 'shareCard.stats.completions', value: String(metrics.totalCompletions) },
-    { labelKey: 'shareCard.stats.bestStreak', value: String(metrics.bestStreak) },
-    { labelKey: 'shareCard.stats.activeDays', value: String(metrics.activeDays) },
-  ]
+/** What the progress poster says. The large number is the streak, and a person with no streak sees the active days, which is true. */
+export interface SharePoster {
+  kind: 'streak' | 'active-days'
+  figure: number
+  completionRate: string
+  completions: number
+  bestStreak: number
+  /** Null when the large number is the active days. */
+  activeDays: number | null
+}
+
+export function buildSharePoster(metrics: RetrospectiveMetrics): SharePoster {
+  const streak = metrics.currentStreak > 0
+  return {
+    kind: streak ? 'streak' : 'active-days',
+    figure: streak ? metrics.currentStreak : metrics.activeDays,
+    completionRate: formatCompletionRate(metrics.completionRate),
+    completions: metrics.totalCompletions,
+    bestStreak: metrics.bestStreak,
+    activeDays: streak ? metrics.activeDays : null,
+  }
 }
 
 /** Finds the strongest Monday-first weekday and keeps its shared three-letter label key. */

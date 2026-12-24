@@ -1,12 +1,7 @@
 import type { ReactNode } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
-import postcss from 'postcss'
-import tailwind from '@tailwindcss/postcss'
-import { closeChrome, registerChromeLaunchHook, type Browser, type BrowserLaunch } from '@/__tests__/support/chromium'
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMockProfile } from '@orbit/shared/__tests__/factories'
 import { CHAT_DRAFT_STORAGE_KEY } from '@orbit/shared/hooks'
 import AppLayout from '@/app/(app)/layout'
@@ -80,31 +75,7 @@ const prompts = [
   { name: 'Astra', title: 'onboarding.wizard.importTitle', description: 'onboarding.wizard.importDescription', later: 'onboarding.wizard.importNotNow', import: 'onboarding.wizard.importButton' },
 ] as const
 
-function holdDismissal(dialog: HTMLElement) {
-  let finish!: () => void
-  const finished = new Promise<void>((resolve) => { finish = resolve })
-  const readAnimations = vi.fn(() => [{ finished }])
-  Object.defineProperty(dialog, 'getAnimations', { configurable: true, value: readAnimations })
-  return { readAnimations, finish }
-}
-
 describe('AppLayout import prompt dismissal', () => {
-  let browserLaunch: BrowserLaunch | undefined
-  let browser: Browser
-  let stylesheet: string
-
-  registerChromeLaunchHook(beforeAll, async (launch) => {
-    browserLaunch = launch
-    browser = await launch
-  })
-
-  beforeAll(async () => {
-    const source = resolve(process.cwd(), 'app/globals.css')
-    stylesheet = (await postcss([tailwind()]).process(readFileSync(source, 'utf8'), { from: source })).css
-  })
-
-  afterAll(async () => { await closeChrome(browserLaunch) }, 30_000)
-
   beforeEach(() => {
     vi.clearAllMocks()
     mocks.router.push.mockReset()
@@ -140,47 +111,12 @@ describe('AppLayout import prompt dismissal', () => {
       return screen.getByRole('dialog', { name: prompt.title })
     }
 
-    it('leaves the body outer inset to the sheet primitive', async () => {
-      const dialog = mountPrompt()
-      const body = dialog.querySelector('[data-slot="sheet-body"]')!
-      expect(body).toContainElement(screen.getByText(prompt.description))
-      expect(screen.getByRole('button', { name: prompt.import }).closest('[data-slot="sheet-actions"]')).not.toBeNull()
-      const page = await browser.newPage()
-      try {
-        await page.setContent(`<style>${stylesheet}</style>${body.outerHTML}`)
-        const insets = await page.locator('[data-slot="sheet-body"]').evaluate((element) => {
-          const readPadding = (target: Element) => {
-            const style = getComputedStyle(target)
-            return [style.paddingTop, style.paddingRight, style.paddingBottom, style.paddingLeft]
-          }
-          return { body: readPadding(element), caller: readPadding(element.firstElementChild!) }
-        })
-        expect(insets.caller).toEqual(['0px', '0px', '0px', '0px'])
-        expect(insets.body).toEqual(['8px', '24px', '24px', '24px'])
-      } finally {
-        await page.close()
-      }
-    })
-
-    it.each(['later', 'import', 'close'] as const)('waits for dismissal before running %s', async (action) => {
-      const dialog = mountPrompt()
-      const dismissal = holdDismissal(dialog)
+    it.each(['later', 'import', 'close'] as const)('runs %s once, after the prompt has closed', async (action) => {
+      mountPrompt()
       let pushedIntent: string | undefined
       mocks.router.push.mockImplementation(() => { pushedIntent = getCurrentRouteTransitionIntent() })
       fireEvent.click(screen.getByRole('button', { name: action === 'close' ? 'common.close' : prompt[action] }))
 
-      expect(dialog).toBeInTheDocument()
-      await waitFor(() => expect(dismissal.readAnimations).toHaveBeenCalled())
-      expect(dialog).toBeInTheDocument()
-      expect(mocks.dismissCalendarImport).not.toHaveBeenCalled()
-      expect(mocks.dismissImportPrompt).not.toHaveBeenCalled()
-      expect(mocks.patchProfile).not.toHaveBeenCalled()
-      expect(mocks.router.push).not.toHaveBeenCalled()
-      expect(screen.queryByText('Astra conversation')).toBeNull()
-      expect(localStorage.getItem(CHAT_DRAFT_STORAGE_KEY)).toBeNull()
-      expect(getCurrentRouteTransitionIntent()).toBe('neutral')
-
-      await act(async () => { dismissal.finish() })
       await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
       const dismissAction = prompt.name === 'calendar' ? mocks.dismissCalendarImport : mocks.dismissImportPrompt
       expect(dismissAction).toHaveBeenCalledOnce()
@@ -205,12 +141,8 @@ describe('AppLayout import prompt dismissal', () => {
     it.each(['later', 'import', 'close'] as const)('preserves account-change feedback after %s', async (action) => {
       const dismissAction = prompt.name === 'calendar' ? mocks.dismissCalendarImport : mocks.dismissImportPrompt
       dismissAction.mockRejectedValue({ code: ACCOUNT_CHANGED_ERROR_CODE })
-      const dismissal = holdDismissal(mountPrompt())
+      mountPrompt()
       fireEvent.click(screen.getByRole('button', { name: action === 'close' ? 'common.close' : prompt[action] }))
-      await waitFor(() => expect(dismissal.readAnimations).toHaveBeenCalled())
-      expect(mocks.showPersistentError).not.toHaveBeenCalled()
-
-      await act(async () => { dismissal.finish() })
       await waitFor(() => expect(mocks.showPersistentError).toHaveBeenCalledExactlyOnceWith('errors.api.accountChanged', 'errorScreen.reload'))
       expect(screen.queryByRole('dialog')).toBeNull()
     })

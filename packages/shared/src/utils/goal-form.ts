@@ -4,7 +4,6 @@ import {
   MAX_GOAL_UNIT_LENGTH,
 } from '../validation/constants'
 import {
-  validateGoalForm,
   validateGoalProgressValue,
 } from '../validation/goal-form'
 
@@ -39,20 +38,6 @@ export function buildGoalTitle(
     typeof targetValue === 'number' ? String(targetValue) : targetValue.trim()
 
   return `${normalizedTargetValue} ${unit.trim()}`.trim()
-}
-
-export function validateGoalDraftInput(
-  description: string,
-  targetValue: string | number | null | undefined,
-  unit: string,
-): string | null {
-  const parsedTargetValue =
-    typeof targetValue === 'number'
-      ? targetValue
-      : parseGoalTargetValue(targetValue ?? '')
-  const title = buildGoalTitle(description, targetValue ?? '', unit)
-
-  return validateGoalForm(title, parsedTargetValue, unit)
 }
 
 export function getGoalDraftFieldErrorKeys(

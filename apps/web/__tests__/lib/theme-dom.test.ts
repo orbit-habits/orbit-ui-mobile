@@ -14,14 +14,13 @@ import {
   canvasColor,
   normalizeColorScheme,
   resolveWebMotionVariables,
+  resolveWebPaperCss,
   resolveWebThemeVariables,
   resolveInitialTheme,
 } from '@/lib/theme-dom'
 import {
-  RESPONSIVE_TYPE_BREAKPOINT,
   motionDurations,
   motionEasings,
-  responsiveTypeRoles,
 } from '@orbit/shared/theme'
 
 const SCHEMES: ColorScheme[] = ['orange']
@@ -55,39 +54,6 @@ function documentedTokens(): string[] {
 }
 
 describe('web theme variables', () => {
-  it('publishes both responsive type pairs from the shared contract', () => {
-    for (const [selector, name] of [
-      ['.t-display-heading', 'displayHeading'], ['.t-allowance', 'allowance'],
-    ] as const) {
-      const role = responsiveTypeRoles[name]
-      const pairs: { media: string[]; declarations: Record<string, string> }[] = []
-      stylesheetTree.walkRules((rule) => {
-        if (!rule.selectors.includes(selector)) return
-        const declarations: Record<string, string> = {}
-        rule.walkDecls((declaration) => { declarations[declaration.prop] = declaration.value })
-        pairs.push({ media: mediaConditions(rule), declarations })
-      })
-      expect(pairs, selector).toMatchObject([
-        {
-          media: [],
-          declarations: {
-            'font-family': `var(--font-${role.family})`,
-            'font-weight': `${role.weight}`,
-            'letter-spacing': `${role.letterSpacingEm}em`,
-            color: 'var(--fg-1)',
-            'font-size': `${role.compact.size}px`,
-            'line-height': `${role.compact.lineHeight}`,
-            ...('tabularNums' in role ? { 'font-variant-numeric': 'tabular-nums' } : {}),
-          },
-        },
-        {
-          media: [`(min-width: ${RESPONSIVE_TYPE_BREAKPOINT / 16}rem)`],
-          declarations: { 'font-size': `${role.wide.size}px`, 'line-height': `${role.wide.lineHeight}` },
-        },
-      ])
-    }
-  })
-
   afterEach(() => {
     document.documentElement.className = ''
     document.documentElement.removeAttribute('style')
@@ -163,7 +129,7 @@ describe('web theme variables', () => {
     expect(root.classList.contains('light')).toBe(true)
     expect(root.style.getPropertyValue('--bg')).toBe('#FAFAFA')
     expect(root.style.getPropertyValue('--bg-hover')).toBe('rgba(9,9,11,0.11)')
-    expect(root.style.getPropertyValue('--scrim')).toBe('rgba(0,0,0,0.55)')
+    expect(root.style.getPropertyValue('--scrim')).toBe('rgba(9,9,11,0.32)')
     expect(document.querySelector('meta[name="theme-color"]')).toHaveAttribute(
       'content',
       canvasColor('rose', 'light'),
@@ -210,12 +176,6 @@ describe('web theme variables', () => {
     )
     expect(stylesheet).toContain(
       '.orbit-link-action:hover::after {\n    transform: scaleX(1);',
-    )
-    expect(stylesheet).toContain(
-      '.orbit-link-action-persistent {\n  text-decoration: underline;',
-    )
-    expect(stylesheet).toContain(
-      '.orbit-link-action-persistent::after {\n  content: none;',
     )
   })
 })
@@ -333,5 +293,20 @@ describe('theme crossfade', () => {
     expect(document.documentElement.classList.contains('theme-transitioning')).toBe(true)
     vi.advanceTimersByTime(1)
     expect(document.documentElement.classList.contains('theme-transitioning')).toBe(false)
+  })
+})
+
+describe('the paper of the menu beside a page', () => {
+  afterEach(() => { document.body.innerHTML = '' })
+  const orange = () => {
+    const rule = postcss.parse(resolveWebPaperCss()).nodes.find((node): node is Rule => node.type === 'rule' && node.selector.includes('[data-shell-sidebar]'))!
+    return document.querySelector('[data-shell-sidebar]')!.matches(rule.selector)
+  }
+
+  it('is orange beside an orange page, and takes the theme again when the conversation covers it', () => {
+    document.body.innerHTML = '<nav data-shell-sidebar></nav><div data-shell-background><section data-screen="moment" data-paper="moment"></section></div>'
+    expect(orange()).toBe(true)
+    document.querySelector('[data-shell-background]')!.setAttribute('inert', '')
+    expect(orange()).toBe(false)
   })
 })

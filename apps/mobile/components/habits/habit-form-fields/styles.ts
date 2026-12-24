@@ -298,18 +298,6 @@ export function createStyles(tokens: AppTokens) {
       alignItems: "flex-end",
       gap: 8,
     },
-    emojiWell: {
-      width: 56,
-      height: 56,
-      borderRadius: 14,
-      alignItems: "center",
-      justifyContent: "center",
-      backgroundColor: tokens.bgWell,
-    },
-    emojiWellText: {
-      fontSize: 22,
-      lineHeight: 32,
-    },
     emojiSheetContent: {
       paddingHorizontal: SPACING.s24,
       paddingBottom: SPACING.s24,
@@ -622,7 +610,7 @@ export function createStyles(tokens: AppTokens) {
       flex: 1,
     },
     moreOptionsBadge: {
-      fontFamily: "GeistMono_400Regular",
+      fontFamily: "Geist_400Regular",
       fontSize: 12,
       fontVariant: ["tabular-nums"],
       letterSpacing: 0.24,

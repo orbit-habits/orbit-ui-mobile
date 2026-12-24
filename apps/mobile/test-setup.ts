@@ -8,6 +8,12 @@ guardTestNetwork()
 
 vi.mock('@/hooks/use-flag', async () => ({ useFlag: (await import('@orbit/shared/test-support/flag-state')).readTestFlag }))
 
+// WHY: the scene draws in a native GL view, which exists only in the app. https://docs.expo.dev/versions/latest/sdk/gl-view/
+vi.mock('expo-gl', () => ({ GLView: () => null }))
+
+// WHY: the models are binary files that only the app bundler reads, through the native asset module. https://docs.expo.dev/versions/latest/sdk/asset/
+vi.mock('@/components/scene/scene-assets', () => ({ readHabitFile: () => Promise.resolve(null) }))
+
 afterEach(resetTestFlags)
 
 // WHY: react-test-renderer has no automatic unmount, so a tree left mounted keeps its timers and listeners into later tests https://testing-library.com/docs/react-testing-library/api/#cleanup
@@ -195,30 +201,23 @@ vi.mock('react-i18next', () => ({
   }),
 }))
 
-vi.mock('@/lib/use-app-theme', () => ({
-  useAppTheme: () => ({
+vi.mock('@/lib/use-app-theme', async () => {
+  const { useThemeContext } = await import('@/lib/theme-provider')
+  const base = {
     currentScheme: 'purple',
     currentTheme: 'dark',
+    savedTheme: 'dark',
     surfaces: { screen: { backgroundColor: '#000' } },
-    radius: {
-      sm: 8,
-      md: 12,
-      lg: 16,
-      xl: 20,
-      full: 999,
-    },
+    radius: { sm: 8, md: 12, lg: 16, xl: 20, full: 999 },
     shadows: {
       sm: { shadowColor: '#000', shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.4, shadowRadius: 3 },
       md: { shadowColor: '#000', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.5, shadowRadius: 12 },
       lg: { shadowColor: '#000', shadowOffset: { width: 0, height: 12 }, shadowOpacity: 0.6, shadowRadius: 40 },
     },
     applyScheme: vi.fn(),
-  }),
-}))
-
-vi.mock('@/lib/theme-provider', () => ({
-  useThemeContext: () => null,
-}))
+  }
+  return { useAppTheme: () => ({ ...base, ...useThemeContext() }) }
+})
 
 vi.mock('@/components/ui/sheet', async () => await import('@/__tests__/support/sheet-double'))
 

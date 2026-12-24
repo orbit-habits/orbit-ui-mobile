@@ -3,30 +3,30 @@ package org.useorbit.app.widget
 
 internal object WidgetColorFallbacks {
     val dark = mapOf(
-        "background" to "#131315", // WHY: --bg-card flattened over --bg.
-        "surface" to "#1D1D1F", // WHY: --bg-well flattened over --bg.
+        "background" to "#1B1B1F", // WHY: --bg-elev.
+        "surface" to "#2A2A2F", // WHY: --bg-elev-2.
         "surfaceGround" to "#09090B", // WHY: --bg.
         "textPrimary" to "#F4F4F6", // WHY: --fg-1.
-        "textSecondary" to "#C9C9CC", // WHY: --fg-2.
-        "textMuted" to "#8F8F93", // WHY: --fg-3.
-        "border" to "#2B2B2D", // WHY: --hairline-ghost flattened over --bg-card.
-        "borderMuted" to "#2B2B2D", // WHY: --hairline-ghost flattened over --bg-card.
-        "overdue" to "#FE9A00", // WHY: --status-overdue.
+        "textSecondary" to "#C2C2C7", // WHY: --fg-2.
+        "textMuted" to "#929298", // WHY: --fg-3.
+        "border" to "#3F3F43", // WHY: --hairline-strong flattened over --bg-elev.
+        "borderMuted" to "#3F3F43", // WHY: --hairline-strong flattened over --bg-elev.
+        "overdue" to "#ED773E", // WHY: --status-overdue-text.
         "streakText" to "#ED773E", // WHY: --primary-text.
-        "statusEmpty" to "#8B8B8E", // WHY: --track-empty.
+        "statusEmpty" to "#8B8B90", // WHY: --track-empty.
     )
 
     val light = mapOf(
-        "background" to "#FFFFFF", // WHY: --bg-card.
-        "surface" to "#F1F1F2", // WHY: --bg-well flattened over --bg.
+        "background" to "#EDEDF0", // WHY: --bg-elev.
+        "surface" to "#DEDEE3", // WHY: --bg-elev-2.
         "surfaceGround" to "#FAFAFA", // WHY: --bg.
         "textPrimary" to "#1A1A1D", // WHY: --fg-1.
         "textSecondary" to "#424247", // WHY: --fg-2.
-        "textMuted" to "#68686D", // WHY: --fg-3.
-        "border" to "#E6E6E8", // WHY: --hairline flattened over --bg-card.
-        "borderMuted" to "#E6E6E8", // WHY: --hairline flattened over --bg-card.
-        "overdue" to "#7D5700", // WHY: --status-overdue.
-        "streakText" to "#A63A00", // WHY: --primary-text.
-        "statusEmpty" to "#7E7E82", // WHY: --track-empty.
+        "textMuted" to "#66666C", // WHY: --fg-3.
+        "border" to "#C9C9CB", // WHY: --hairline-strong flattened over --bg-elev.
+        "borderMuted" to "#C9C9CB", // WHY: --hairline-strong flattened over --bg-elev.
+        "overdue" to "#9C3F09", // WHY: --status-overdue-text.
+        "streakText" to "#9C3F09", // WHY: --primary-text.
+        "statusEmpty" to "#7E7E84", // WHY: --track-empty.
     )
 }

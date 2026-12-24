@@ -1,6 +1,5 @@
 import { expect } from '@playwright/test'
 import { API } from '@orbit/shared/api'
-import { orbitMascotHeight } from '@orbit/shared/contracts/brand'
 import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
 import { makeHabitDetail, makeHabitScheduleItem } from '@orbit/shared/test-support/habit-detail-fixtures'
@@ -53,18 +52,18 @@ for (const [locale, words] of [['pt-BR', ptBR], ['en', en]] as const) {
           const conversation = page.locator('[data-shell-conversation="overlay"]')
           await expect(conversation).toBeVisible()
           await expect(page.locator('[data-shell-conversation="panel"]')).toHaveCount(0)
-          const header = conversation.locator('header')
-          const heading = header.getByRole('heading', { name: words.chat.title, exact: true })
-          await expect(heading).toHaveText('')
-          const mark = heading.locator('[data-asset="orbit-mascot"]')
-          await expect(mark).toHaveAttribute('aria-hidden', 'true')
-          const markBox = (await mark.boundingBox())!
+          const header = conversation.locator('[data-conversation-header] header.k-top')
+          await expect(header.getByRole('heading')).toHaveCount(0)
           const closeBox = (await header.getByRole('button', { name: words.common.closeConversation }).boundingBox())!
+          const optionsBox = (await header.getByRole('button', { name: words.common.options, exact: true }).boundingBox())!
           const headerBox = (await header.boundingBox())!
-          expect(markBox.x - headerBox.x).toBe(16)
-          expect(markBox.width).toBe(16)
-          expect(markBox.height).toBe(orbitMascotHeight(16))
-          expect(Math.abs(markBox.y + markBox.height / 2 - closeBox.y - closeBox.height / 2)).toBeLessThanOrEqual(0.5)
+          for (const target of [closeBox, optionsBox]) {
+            expect(target.width).toBeGreaterThanOrEqual(44)
+            expect(target.height).toBeGreaterThanOrEqual(44)
+            expect(target.y).toBeGreaterThanOrEqual(headerBox.y)
+            expect(target.y + target.height).toBeLessThanOrEqual(headerBox.y + headerBox.height + 0.5)
+          }
+          expect(closeBox.x).toBeLessThan(optionsBox.x)
           const feed = conversation.getByRole('feed', { name: words.chat.title, exact: true })
           if (scrolling) {
             await conversation.locator('[data-composer-input]').fill('Como posso revisar a rotina?')
@@ -73,18 +72,20 @@ for (const [locale, words] of [['pt-BR', ptBR], ['en', en]] as const) {
             await expect(feed).toHaveAttribute('aria-busy', 'false')
             expect(await feed.evaluate(element => element.scrollHeight > element.clientHeight)).toBe(true)
           } else {
-            await expect(feed.getByText(words.chat.empty.title, { exact: true })).toBeVisible()
-            await expect(feed.getByRole('button', { name: words.chat.templates.browse })).toHaveCount(1)
+            await expect(conversation.locator('.cv-ask').getByText(words.shell.composer.placeholder, { exact: true })).toBeVisible()
           }
           const box = (await conversation.boundingBox())!
           const allocation = viewport.width < 1024 ? { x: 0, width: viewport.width } : column!
           for (const edge of ['x', 'width'] as const) expect(Math.abs(box[edge] - allocation[edge])).toBeLessThanOrEqual(0.5)
-          expect(Math.abs(box.x - viewport.left)).toBeLessThanOrEqual(0.5)
+          expect(Math.abs(box.x - (viewport.width >= 1024 ? column!.x : viewport.left))).toBeLessThanOrEqual(0.5)
           expect(Math.abs(box.y - (viewport.width >= 1024 ? column!.y + topInset : 0))).toBeLessThanOrEqual(0.5)
           expect(Math.abs(box.y + box.height - viewport.height)).toBeLessThanOrEqual(0.5)
+          const desk = (await conversation.locator('[data-conversation-desk]').boundingBox())!
           const composer = (await conversation.locator('[data-composer-root]').boundingBox())!
-          expect(Math.abs(composer.y + composer.height - box.y - box.height)).toBeLessThanOrEqual(0.5)
-          await expect(conversation.getByRole('group', { name: words.shell.composer.suggestionsLabel, exact: true })).toHaveCount(scrolling ? 0 : 1)
+          expect(Math.abs(desk.y + desk.height - box.y - box.height)).toBeLessThanOrEqual(0.5)
+          expect(composer.y).toBeGreaterThanOrEqual(desk.y)
+          expect(composer.y + composer.height).toBeLessThanOrEqual(desk.y + desk.height + 0.5)
+          await expect(conversation.getByRole('group', { name: words.shell.composer.suggestionsLabel, exact: true })).toHaveCount(1)
           await expect(page.locator('[data-shell-scroller]')).toBeHidden()
           await expect(page.locator('[data-shell-destination]')).toHaveAttribute('inert')
           if (viewport.width >= 1024) await expect(page.locator('[data-shell-sidebar]')).toBeVisible()
@@ -97,7 +98,8 @@ for (const [locale, words] of [['pt-BR', ptBR], ['en', en]] as const) {
           await expect(page.locator('[data-shell-scroller]')).toBeVisible()
           await page.goto(`/habits/${habit.id}`)
           await expect(page.locator('[data-habit-detail-content]')).toBeVisible()
-          await expect(page.locator('[data-shell-pinned-slot] [data-composer-root]')).toHaveCount(1)
+          await expect(pinned).toHaveCount(viewport.width < 1024 ? 1 : 0)
+          await expect(page.locator('[data-composer-root]')).toHaveCount(1)
         })
       }
 

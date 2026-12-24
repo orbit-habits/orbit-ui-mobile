@@ -86,7 +86,7 @@ export function inspectInteractionSurface(control: Element, clearance: number) {
     let hasFill = false
   for (const owner of [element, ...element.querySelectorAll('*')]) {
     if (!visible(owner) || layer(owner) !== controlLayer) continue
-    if (owner.closest('[data-notification-count]')) continue
+    if (owner.closest('[data-notification-dot]')) continue
     if (owner !== element && owner.matches(interactive)) continue
     const style = styleFor(owner)
     const boxes = [visible(owner) && painted(style) ? expand(owner.getBoundingClientRect(), style) : null,
@@ -147,13 +147,17 @@ export function inspectInteractionSurface(control: Element, clearance: number) {
       return distance + 0.1 < clearance ? [{ neighbour: name(neighbour), distance }] : []
     })
   }) : []
+  function isHiddenByDesign(node: Element) {
+    const hidden = node.closest('[aria-hidden="true"]')
+    return Boolean(hidden) && (hidden === element || element.contains(hidden))
+  }
   function glyphCentering() {
   const glyphs = [...element.querySelectorAll('svg')].filter(visible)
   const text = document.createTreeWalker(element, NodeFilter.SHOW_TEXT)
   let hasVisibleText = false
   while (text.nextNode()) {
     const parent = text.currentNode.parentElement!
-    if (text.currentNode.textContent?.trim() && !parent.closest('svg, [aria-hidden="true"]') && visible(parent)) hasVisibleText = true
+    if (text.currentNode.textContent?.trim() && !parent.closest('svg') && !isHiddenByDesign(parent) && visible(parent)) hasVisibleText = true
   }
   return !hasVisibleText && glyphs.length === 1 && hasFill ? (() => {
     const glyph = glyphs[0]!.getBoundingClientRect()

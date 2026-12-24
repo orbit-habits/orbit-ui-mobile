@@ -1,21 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import {
-  getNativePushStatusMessageKey,
-  getNativePushStatusPresentation,
-  getNativePushStatusTone,
-  getPushStatusToneClass,
-  getWebPushStatusMessageKey,
-  getWebPushStatusPresentation,
-  getWebPushStatusTone,
+  getNativePushStatusMessageKey, getNativePushStatusPresentation, getNativePushStatusTone, getWebPushStatusMessageKey, getWebPushStatusPresentation, getWebPushStatusTone,
 } from '../utils/push-notification-settings'
 
 describe('push notification settings presenters', () => {
-  it('maps web push statuses to shared tone classes', () => {
-    expect(getPushStatusToneClass(getWebPushStatusTone('denied'))).toBe('text-[var(--fg-3)]')
-    expect(getPushStatusToneClass(getWebPushStatusTone('sync-failed'))).toBe('text-[var(--status-bad-text)]')
-    expect(getPushStatusToneClass(getWebPushStatusTone('registered'))).toBe('text-[var(--fg-3)]')
-    expect(getPushStatusToneClass(getWebPushStatusTone('not-registered'))).toBe('text-[var(--fg-3)]')
-  })
 
   it('maps web push statuses to the expected translation keys', () => {
     expect(getWebPushStatusMessageKey('denied', 'denied')).toBe('settings.notifications.denied')

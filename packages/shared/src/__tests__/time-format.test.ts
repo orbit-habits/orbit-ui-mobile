@@ -4,11 +4,11 @@ import {
   resolveHourCycle,
   createTimeDisplay,
   formatLocaleDate,
+  formatLocaleDayInSentence,
   formatLocaleDayMonth,
   formatCalendarDayTitle,
   formatCalendarAgendaHeading,
   formatWeekdayLabels,
-  formatCalendarWeekday,
   formatLocaleDateTime,
   formatLocaleTime,
   resolveSupportedLocale,
@@ -17,10 +17,6 @@ import {
 } from '../utils/locale-format'
 
 describe('locale-format utils', () => {
-  it.each([['pt-BR', 'Seg.'], ['en', 'Mon']])('formats a natural short week header in %s', (locale, label) => {
-    expect(formatCalendarWeekday('2026-10-05', locale)).toBe(label)
-  })
-
   it.each([
     ['en', 1, ['M', 'T', 'W', 'T', 'F', 'S', 'S']],
     ['en', 0, ['S', 'M', 'T', 'W', 'T', 'F', 'S']],
@@ -178,5 +174,16 @@ describe('locale-format utils', () => {
       lead: 'August',
       year: '2028',
     })
+  })
+})
+
+describe('formatLocaleDayInSentence', () => {
+  it.each([
+    ['2026-12-23', 'pt-BR', '23 de dezembro'],
+    ['2026-12-23', 'en', 'December 23'],
+    ['2027-01-04', 'pt-BR', '4 de janeiro de 2027'],
+    ['2027-01-04', 'en', 'January 4, 2027'],
+  ])('reads %s in %s as %s, with the year only when it is another year', (value, locale, text) => {
+    expect(formatLocaleDayInSentence(value, '2026-12-23', locale)).toBe(text)
   })
 })

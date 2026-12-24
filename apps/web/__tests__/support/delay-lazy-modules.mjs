@@ -20,10 +20,13 @@ export const LAZY_COMPONENT_MODULES = [
   'habits/habit-list/confirm-dialogs',
   'onboarding/onboarding-flow',
   'chat/conversation',
+  'shell/composer',
   'desktop-release-shell',
   'command/command-palette-dialog',
   'gamification/celebration-item',
   'milestone-share/milestone-share-view',
+  'share/share-card-sheet',
+  'advanced/advanced-sections',
 ]
 
 /**

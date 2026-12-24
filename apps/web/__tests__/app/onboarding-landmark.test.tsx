@@ -52,10 +52,9 @@ async function dialog() {
   return within(await screen.findByRole('dialog'))
 }
 
-async function expectDoneShell() {
-  const onboarding = await dialog()
-  await waitFor(() => expect(onboarding.getAllByRole('navigation', { name: en.nav.mainNavigation }).length).toBeGreaterThan(0))
-  expect(document.querySelector('[role="dialog"] [data-shell-scroller]')).toBeInTheDocument()
+async function expectHeading(titles: string[]) {
+  await dialog()
+  await waitFor(() => expect(titles.map((title) => title.replace('|', ' '))).toContain(document.querySelector('[role="dialog"] h1')?.textContent))
 }
 
 describe('the one main landmark of /onboarding, through the real layout, shells and flow', () => {
@@ -69,29 +68,29 @@ describe('the one main landmark of /onboarding, through the real layout, shells 
     mocks.guided = false
   })
 
-  it('holds exactly one main landmark on every step and on the done shell with the guided flag off', async () => {
+  it('holds exactly one main landmark on every step and on the done screen', async () => {
     renderOnboardingRoute()
     const onboarding = await dialog()
 
-    expect(await onboarding.findByRole('heading', { level: 1, name: copy.what.title })).toBeInTheDocument()
-    expect(document.querySelector('[role="dialog"] [data-shell-scroller]')).toContainElement(onboarding.getByRole('heading', { level: 1 }))
+    fireEvent.click(await onboarding.findByRole('button', { name: copy.guided.intro.skip }))
+    await expectHeading([copy.guided.what.question])
     expectOneMainLandmarkOutsideTheDialog('the phrase step')
 
-    fireEvent.change(onboarding.getByRole('textbox', { name: copy.what.label }), { target: { value: 'Read every day at 8am' } })
+    fireEvent.change(onboarding.getByRole('textbox'), { target: { value: 'Read every day at 8am' } })
     fireEvent.click(onboarding.getByRole('button', { name: copy.continue }))
     const create = await onboarding.findByRole('button', { name: copy.create })
-    expectOneMainLandmarkOutsideTheDialog('the schedule step')
+    expectOneMainLandmarkOutsideTheDialog('the sentence step')
 
     fireEvent.click(create)
     const withoutReminders = await onboarding.findByRole('button', { name: new RegExp(`^(${copy.remind.deny}|${copy.remind.continue})$`) })
     expectOneMainLandmarkOutsideTheDialog('the reminder step')
 
     fireEvent.click(withoutReminders)
-    await expectDoneShell()
-    expectOneMainLandmarkOutsideTheDialog('the done shell')
+    await expectHeading([copy.done.title])
+    expectOneMainLandmarkOutsideTheDialog('the done screen')
   })
 
-  it.each([false, true])('holds exactly one main landmark, on the page shell, when retained onboarding opens over a destination (guided flag %s)', async (guided) => {
+  it.each([false, true])('holds exactly one main landmark, on the page shell, when retained onboarding opens over a destination (guided flag %s, which no longer picks another flow)', async (guided) => {
     mocks.guided = guided
     renderRetainedOnboarding()
     const onboarding = await dialog()
@@ -100,19 +99,19 @@ describe('the one main landmark of /onboarding, through the real layout, shells 
     expectOneMainLandmarkOutsideTheDialog('the first step')
     expect(document.querySelector('main')).toHaveAttribute('data-shell-scroller')
 
-    fireEvent.click(await onboarding.findByRole('button', { name: guided ? copy.guided.intro.skip : copy.skip }))
-    if (guided) fireEvent.click(await onboarding.findByRole('button', { name: copy.skip }))
-    await expectDoneShell()
-    expectOneMainLandmarkOutsideTheDialog('the done shell')
+    fireEvent.click(await onboarding.findByRole('button', { name: copy.guided.intro.skip }))
+    fireEvent.click(await onboarding.findByRole('button', { name: copy.skip }))
+    await expectHeading([copy.done.skippedTitle, copy.done.skippedSignedOutTitle])
+    expectOneMainLandmarkOutsideTheDialog('the done screen')
   })
 
-  it('holds exactly one main landmark on the intro, on the first question and on the done shell with the guided flag on', async () => {
+  it('holds exactly one main landmark on the intro, on the first question and on the done screen with the guided flag on', async () => {
     mocks.guided = true
     renderOnboardingRoute()
     const onboarding = await dialog()
 
     const skipIntro = await onboarding.findByRole('button', { name: copy.guided.intro.skip })
-    expect(document.querySelector('[data-question-flow]')).toBeInTheDocument()
+    expect(document.querySelector('[data-onboarding-flow]')).toBeInTheDocument()
     expectOneMainLandmarkOutsideTheDialog('the intro')
 
     fireEvent.click(skipIntro)
@@ -120,7 +119,7 @@ describe('the one main landmark of /onboarding, through the real layout, shells 
     expectOneMainLandmarkOutsideTheDialog('the first question')
 
     fireEvent.click(leave)
-    await expectDoneShell()
-    expectOneMainLandmarkOutsideTheDialog('the done shell')
+    await expectHeading([copy.done.skippedTitle, copy.done.skippedSignedOutTitle])
+    expectOneMainLandmarkOutsideTheDialog('the done screen')
   })
 })

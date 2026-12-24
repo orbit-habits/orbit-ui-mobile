@@ -53,6 +53,11 @@ function configureSummaryState(state: string) {
   return { absent, sentence }
 }
 
+function expectBusy(slot: Element, busy: boolean) {
+  if (busy) expect(slot).toHaveAttribute('aria-busy', 'true')
+  else expect(slot).not.toHaveAttribute('aria-busy')
+}
+
 describe('Hoje single summary slot', () => {
   beforeEach(() => {
     vi.clearAllMocks()
@@ -106,7 +111,7 @@ describe('Hoje single summary slot', () => {
       else expect(action).not.toBeDisabled()
       if (state === 'error') { fireEvent.click(action); expect(mocks.refetch).toHaveBeenCalledOnce() }
       if (state === 'free') expect(action).toHaveAttribute('href', '/upgrade')
-      expect(container.querySelector('[data-today-astra-slot]')).toHaveAttribute('aria-busy', String(mocks.isLoading || mocks.isFetching))
+      expectBusy(container.querySelector('[data-today-astra-slot]')!, mocks.isLoading || mocks.isFetching)
     }
   })
 

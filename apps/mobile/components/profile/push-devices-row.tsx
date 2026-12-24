@@ -6,7 +6,6 @@ import { Text, View } from 'react-native'
 import { useTranslation } from 'react-i18next'
 import { getNativePushStatusPresentation, type NativePushRegistrationStatus } from '@orbit/shared/utils'
 import type { NotificationPermissionStatus } from '@/lib/push-notification-permissions'
-import { RowList } from '@/components/ui/row-list'
 import { PillButton } from '@/components/ui/pill-button'
 import { RotateCcw, Settings } from '@/components/ui/icons'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -16,35 +15,21 @@ function PushDevicesFeedback({
   tokens,
   error,
   full,
-  supported,
   permissionStatus,
-  registrationStatus,
-  currentDeviceRegistered,
   onOpenSettings,
   onRetry,
 }: Readonly<{
   tokens: AppTokensV2
   error: boolean
   full: boolean
-  supported: boolean
   permissionStatus: NotificationPermissionStatus | null
-  registrationStatus: NativePushRegistrationStatus
-  currentDeviceRegistered: boolean
   onOpenSettings: () => void
   onRetry: () => void
 }>) {
   const { t } = useTranslation()
-  const pushStatus = getNativePushStatusPresentation({
-    permissionStatus,
-    registrationStatus,
-    isEnabled: currentDeviceRegistered,
-    isRegistered: currentDeviceRegistered,
-  })
-  const showPushStatus = !supported || permissionStatus === 'denied'
-    || registrationStatus === 'registering' || registrationStatus === 'sync-failed' || registrationStatus === 'token-missing'
   return (
     <>
-      {error ? <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: SPACING.s16, paddingBottom: SPACING.s12 }}>
+      {error ? <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingBottom: SPACING.s12 }}>
         <Text accessibilityRole="alert" style={{ flex: 1, color: tokens.statusBadText, fontSize: 14 }}>
           {t('profile.settingsRows.devicesUnavailable')}
         </Text>
@@ -52,14 +37,9 @@ function PushDevicesFeedback({
           <RotateCcw size={16} color={tokens.fg2} strokeWidth={2} />
         </PillButton>
       </View> : null}
-      <Text accessibilityLiveRegion="polite" style={{ color: tokens.fg3, paddingHorizontal: full ? SPACING.s16 : SPACING.s0, paddingBottom: full ? SPACING.s12 : SPACING.s0, fontSize: 14 }}>
+      <Text accessibilityLiveRegion="polite" style={{ color: tokens.fg3, paddingBottom: full ? SPACING.s12 : SPACING.s0, fontSize: 14 }}>
         {full ? t('profile.settingsRows.pushDeviceLimit') : ''}
       </Text>
-      {showPushStatus ? (
-        <Text accessibilityRole={registrationStatus === 'registering' ? undefined : 'alert'} accessibilityLiveRegion="polite" style={{ color: pushStatus.tone === 'critical' ? tokens.statusBadText : tokens.fg3, paddingHorizontal: SPACING.s16, paddingBottom: SPACING.s12, fontSize: 14 }}>
-          {t(pushStatus.messageKey)}
-        </Text>
-      ) : null}
       {permissionStatus === 'denied' ? (
         <IconButton label={t('settings.notifications.openSettings')} onPress={onOpenSettings}><Settings size={20} strokeWidth={1.5} accessible={false} /></IconButton>
       ) : null}
@@ -99,30 +79,33 @@ export function PushDevicesRow({
   const { t } = useTranslation()
   const [limitReached, setLimitReached] = useState(false)
   const canEnable = count !== undefined && max !== undefined && count < max
+  const pushStatus = getNativePushStatusPresentation({
+    permissionStatus,
+    registrationStatus,
+    isEnabled: currentDeviceRegistered,
+    isRegistered: currentDeviceRegistered,
+  })
+  const explained = !supported || permissionStatus === 'denied'
+    || registrationStatus === 'registering' || registrationStatus === 'sync-failed' || registrationStatus === 'token-missing'
+  const registered = currentDeviceRegistered && registrationStatus !== 'sync-failed'
+  const description = registered ? t('settings.notifications.registered') : explained ? t(pushStatus.messageKey) : undefined
   const disabled = loading || error || !supported || count === undefined || max === undefined
   return (
     <View accessibilityState={{ busy: loading }}>
-    <RowList>
-      <View>
-      <ListRow wrapTitle title={t('profile.settingsRows.alertsOnThisDevice')} disabled={disabled} chevron={false} toggle={{ checked: currentDeviceRegistered, onChange: () => {
+      <ListRow wrapTitle textMode="label" description={description} title={t('profile.settingsRows.alertsOnThisDevice')} disabled={disabled} chevron={false} toggle={{ checked: currentDeviceRegistered, onChange: () => {
         setLimitReached(!currentDeviceRegistered)
         if (!currentDeviceRegistered && !canEnable) return
         onToggle()
       } }} />
-      {loading ? <View testID="push-devices-skeleton" style={{ paddingHorizontal: SPACING.s16, paddingBottom: SPACING.s12 }}><View style={{ width: '50%', height: 20 }}><Skeleton variant="fill" label={t('profile.loading')} /></View></View> : null}
+      {loading ? <View testID="push-devices-skeleton" style={{ paddingBottom: SPACING.s12 }}><View style={{ width: '50%', height: 20 }}><Skeleton variant="fill" label={t('profile.loading')} /></View></View> : null}
       <PushDevicesFeedback
         tokens={tokens}
         error={error}
         full={!error && !currentDeviceRegistered && (limitReached && (limitError || !canEnable))}
-        supported={supported}
         permissionStatus={permissionStatus}
-        registrationStatus={registrationStatus}
-        currentDeviceRegistered={currentDeviceRegistered}
         onOpenSettings={onOpenSettings}
         onRetry={onRetry}
       />
-      </View>
-    </RowList>
     </View>
   )
 }

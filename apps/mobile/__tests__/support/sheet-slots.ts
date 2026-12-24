@@ -32,13 +32,6 @@ export function sheetSlotButtons(root: unknown, slot: 'SheetBody' | 'SheetAction
     .map((node) => (typeof node.props.accessibilityLabel === 'string' ? node.props.accessibilityLabel : typeof node.props.label === 'string' ? node.props.label : textOf(node)))
 }
 
-/** Whether the footer groups its actions in `ActionRow`. */
-export function sheetActionsUseActionPair(root: unknown): boolean {
-  const container = (root as SlotNode).findAll((node) => node.type === 'SheetActions')[0]
-  if (!container) throw new Error('Expected the SheetActions slot')
-  return container.findAll((node) => typeof node.type === 'string' && node.props.testID === 'action-row').length > 0
-}
-
 export function expectSmallSheetActions(root: unknown): void {
   const footer = (root as SlotNode).findAll((node) => node.type === 'SheetActions')[0]!
   const buttons = footer.findAll(isButton)
@@ -54,28 +47,5 @@ export function expectSmallSheetActions(root: unknown): void {
     }
   }
   const variant = (button: SlotNode) => button.props.variant ?? String(button.props.testID).split('-')[1]
-  if (buttons.length > 1) {
-    expect(variant(buttons[0]!)).toBe('ghost')
-    expect(variant(buttons.at(-1)!)).not.toBe('ghost')
-  }
-}
-
-/** The prompt sheet footer: a filled action over ghost actions, all `sm`, each the full width of the stack. */
-export function expectStackedSheetActions(root: unknown): void {
-  const footer = (root as SlotNode).findAll((node) => node.type === 'SheetActions')[0]!
-  const buttons = footer.findAll(isButton)
-  expect(buttons.length).toBeGreaterThan(0)
-  for (const button of buttons) {
-    if (/^button-/.test(String(button.props.testID))) {
-      expect(button.props.testID).toMatch(/-sm$/)
-      expect(pressableStyle(button, false).width).toBe('100%')
-      expect(textOf(button)).not.toBe('')
-    } else {
-      expect(button.props.size).toBe('sm')
-      expect(button.props.matchedWidth).toBe(true)
-    }
-  }
-  const variant = (button: SlotNode) => button.props.variant ?? String(button.props.testID).split('-')[1]
-  expect(variant(buttons[0]!)).not.toBe('ghost')
-  for (const button of buttons.slice(1)) expect(variant(button)).toBe('ghost')
+  if (buttons.length > 1) expect(variant(buttons[0]!)).not.toBe('ghost')
 }

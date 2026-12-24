@@ -9,12 +9,10 @@ import type { HabitFormHelpers } from '@/hooks/use-habit-form'
 import { useAccountTimeZone } from '@/hooks/use-account-time-zone'
 import { useAppToast } from '@/hooks/use-app-toast'
 import { useReminderPermission } from '@/hooks/use-reminder-permission'
-import { Bell, Clock, Repeat } from '@/components/ui/icons'
-import { OptionCard } from '@/components/ui/option-card'
-import { OptionIcon } from '@/components/ui/option-icon'
-import { changeHabitRepeatReminder, HabitFixedReminderEditors } from '../habit-form-fields/habit-timing-field'
+import { Answers } from '@/components/kit/answers'
+import { changeHabitRepeatReminder, HabitFixedReminderEditors } from '../habit-form-fields/habit-reminder-editors'
 import { ReminderPermissionNotice } from '../habit-form-fields/reminder-permission-notice'
-import { RepeatReminderFields } from '../habit-form-fields/repeat-reminder-section'
+import { RepeatReminderFields } from '../habit-form-fields/repeat-reminder-fields'
 import type { GuidedFlow, GuidedHabitFields } from './guided-step-views'
 
 interface ReminderKindInput {
@@ -51,11 +49,11 @@ export function useReminderKindView({ flow, formHelpers, fields }: Readonly<Remi
   return {
     question: t('habits.flow.reminderKind.question'),
     line: null,
-    options: <>
-      {isGeneral ? null : <OptionCard label={t('habits.flow.reminderKind.scheduled')} leading={<OptionIcon icon={Clock} />} selected={enabled && !repeat} onSelect={() => choose(false)} />}
-      <OptionCard label={t('habits.flow.reminderKind.repeat')} leading={<OptionIcon icon={Repeat} />} selected={enabled && Boolean(repeat)} onSelect={() => choose(true)} />
-      <OptionCard label={t('habits.flow.reminder.no')} leading={<OptionIcon icon={Bell} />} selected={!enabled} onSelect={decline} />
-    </>,
+    options: <Answers label={t('habits.flow.reminderKind.question')} value={!enabled ? 'none' : repeat ? 'repeat' : 'scheduled'} onChange={(value) => { if (value === 'none') decline(); else choose(value === 'repeat') }} options={[
+      ...(isGeneral ? [] : [{ value: 'scheduled', label: t('habits.flow.reminderKind.scheduled') }]),
+      { value: 'repeat', label: t('habits.flow.reminderKind.repeat') },
+      { value: 'none', label: t('habits.flow.reminder.no') },
+    ]} />,
     free: enabled ? <><ReminderPermissionNotice visible={permission.showNotice} t={t} />{editor}</> : undefined,
     primary: { label: t('habits.flow.continue'), onPress: () => flow.advance() },
   }

@@ -117,19 +117,18 @@ describe.each([
       'document',
     )
     expect(container.querySelectorAll('main')).toHaveLength(1)
-    expect(layout).toHaveClass('min-w-0')
-    expect(layout!.querySelector('[data-legal-document-content]')).toHaveClass('min-w-0', 'px-4')
-    const [headerTitle, documentTitle, backLabel] = titles[locale as keyof typeof titles]
+    expect(layout, 'the wrapper adds no box: the page owns the margin and the measure').toHaveClass('contents')
+    expect(layout!.querySelector('[data-legal-document-content]')).toHaveClass('min-w-0')
+    expect(layout!.querySelector('[data-legal-document-content]')!.closest('[data-screen]'), 'the text stands inside the page with its margin').not.toBeNull()
+    const [, documentTitle, backLabel] = titles[locale as keyof typeof titles]
     expect(screen.getByRole('button', { name: backLabel })).toBeInTheDocument()
-    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(headerTitle)
-    expect(layout!.querySelector('[data-legal-document-content] header')!.firstElementChild)
-      .toHaveTextContent(documentTitle)
-    expect(screen.getAllByText(documentTitle, { exact: true })).toHaveLength(1)
+    expect(screen.getByRole('heading', { level: 1 }).textContent, 'the page title is the one title: the top line holds the back arrow alone').toBe(documentTitle)
+    expect(screen.getAllByRole('heading', { level: 1 }), 'the title shows once').toHaveLength(1)
     expect(document.title).toBe(messages.about[key])
     expect(layout).toHaveTextContent(document.lastUpdated)
     expect(closingNote).toHaveTextContent(document.contact.title)
     expect(closingNote).toHaveTextContent(document.contact.body)
-    expect(closingNote!.querySelector('p')).toHaveClass('text-base', 'text-[var(--fg-1)]')
+    expect(closingNote!.querySelector('p')).toHaveClass('text-[15px]', 'text-[var(--fg-2)]')
 
     const renderedSectionTitles = Array.from(sections!.querySelectorAll('h2')).map(
       (heading) => heading.textContent,

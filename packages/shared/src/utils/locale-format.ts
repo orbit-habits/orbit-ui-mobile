@@ -175,6 +175,12 @@ export function formatLocaleDayMonth(value: DateInput, locale?: string | null): 
   return formatLocaleDate(value, locale, { day: 'numeric', month: 'long' })
 }
 
+/** The date inside a sentence: the day and the month, and the year only when it is not the year of `today`. */
+export function formatLocaleDayInSentence(value: string, today: string, locale?: string | null): string {
+  if (value.slice(0, 4) === today.slice(0, 4)) return formatLocaleDayMonth(value, locale)
+  return formatLocaleDate(value, locale, { day: 'numeric', month: 'long', year: 'numeric' })
+}
+
 export function formatCalendarDayTitle(
   date: string,
   locale: string,
@@ -186,10 +192,6 @@ export function formatCalendarDayTitle(
   return capitalizeFirstLetter(formatLocaleDate(date, locale, {
     weekday: 'long', day: 'numeric', month: 'long',
   }))
-}
-
-export function formatCalendarWeekday(date: DateInput, locale: string): string {
-  return capitalizeFirstLetter(formatLocaleDate(date, locale, { weekday: 'short' }))
 }
 
 export function formatCalendarAgendaHeading(

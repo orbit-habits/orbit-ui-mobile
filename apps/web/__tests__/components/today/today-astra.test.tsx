@@ -16,7 +16,6 @@ import ptBr from '@orbit/shared/i18n/pt-BR.json'
 import type { ProactiveItem } from '@orbit/shared/types'
 import { TodayAstra } from '@/components/today/today-astra'
 import { useUIStore } from '@/stores/ui-store'
-import { Composer } from '@/components/shell/composer'
 import { contrastOnSurface } from '@orbit/shared/__tests__/contrast'
 
 interface TodayAstraMocks {
@@ -106,17 +105,14 @@ describe('web Today Astra', () => {
     return slot
   }
 
-  it('keeps exactly one conversation glyph target beside the proactive sentence', () => {
+  it('keeps the proactive sentence as the one conversation target, with no glyph beside it', () => {
     mocks.portuguese = true
     mocks.item = createMockProactiveItem({
       text: 'Sua rotina mudou. Vamos conversar?',
     })
     renderTodayAstra()
-    render(<Composer state="idle" value="" suggestions={[]} words={ptBr.shell.composer}
-      onChangeValue={vi.fn()} onSend={vi.fn()} onOpenConversation={vi.fn()}
-      conversationLabel={ptBr.todayAstra.openConversation} />)
-
-    expect(screen.getAllByRole('button', { name: ptBr.todayAstra.openConversation })).toHaveLength(1)
+    const targets = [...document.querySelectorAll('[aria-describedby]')].filter((element) => document.getElementById(element.getAttribute('aria-describedby')!)?.textContent === ptBr.todayAstra.openConversation)
+    expect(targets, 'the sentence is the one target that opens the conversation').toHaveLength(1)
     expect(screen.getByRole('button', { name: 'Sua rotina mudou. Vamos conversar?' })).toHaveAccessibleDescription(ptBr.todayAstra.openConversation)
   })
 
@@ -242,61 +238,34 @@ describe('web Today Astra', () => {
         const variables = Object.entries(resolveWebThemeVariables('orange', mode)).map(([name, value]) => `${name}:${value};`).join('')
         for (const fontSize of [14, 28]) {
           await page.mouse.move(0, 0)
-          await page.setContent(`<html class="${mode}" lang="pt-BR"><style>${stylesheet.css}:root{${variables}}.today-astra-line{font-size:${fontSize}px}</style><body>${container.innerHTML}</body></html>`)
+          await page.setContent(`<html class="${mode}" lang="pt-BR"><style>${stylesheet.css}:root{${variables}}.today-quiet-line{font-size:${fontSize}px}</style><body>${container.innerHTML}</body></html>`)
           await loadAppFonts(page)
           const action = page.getByRole(variant === 'proactive' ? 'button' : 'link')
           const appearance = await action.evaluate((element) => {
             const style = getComputedStyle(element)
-            const sentence = element.querySelector('.today-astra-sentence')!
+            const sentence = element.querySelector<HTMLElement>('.today-quiet-sentence')!
             const sentenceStyle = getComputedStyle(sentence)
-            const reference = document.createElement('span')
-            reference.style.background = 'var(--bg-well)'
-            document.body.append(reference)
             const target = element.getBoundingClientRect()
             const prose = sentence.getBoundingClientRect()
             return {
               height: target.height, width: target.width, left: target.left, right: target.right,
-              radius: style.borderRadius, background: style.backgroundColor,
-              textColor: sentenceStyle.color, glyphColor: getComputedStyle(element.querySelector('svg')!).color,
-              canvas: getComputedStyle(document.body).backgroundColor,
-              expectedBackground: getComputedStyle(reference).backgroundColor,
+              background: style.backgroundColor, boxShadow: style.boxShadow, glyphs: element.querySelectorAll('svg').length,
+              textColor: sentenceStyle.color, canvas: getComputedStyle(document.body).backgroundColor,
               proseHeight: prose.height, lineHeight: parseFloat(sentenceStyle.lineHeight),
-              clamp: getComputedStyle(sentence.firstElementChild!).webkitLineClamp,
-              fullText: sentence.textContent, name: element.textContent,
-              feedbackEvents: getComputedStyle(element, '::before').pointerEvents,
-              feedbackInset: getComputedStyle(element, '::before').top,
-              feedbackOpacity: getComputedStyle(element, '::before').opacity,
+              clamp: sentenceStyle.webkitLineClamp, whole: sentence.scrollHeight <= sentence.clientHeight + 1,
+              fullText: sentence.textContent, name: element.getAttribute('aria-label'),
               overflow: document.documentElement.scrollWidth > window.innerWidth,
             }
           })
-          expect(appearance).toMatchObject({
-            width: 288, left: 16, right: 304, radius: '12px',
-            background: appearance.expectedBackground, clamp: '2', feedbackEvents: 'none', feedbackInset: '0px', feedbackOpacity: '0', overflow: false,
-          })
-          expect(appearance.height).toBeGreaterThanOrEqual(48)
+          expect(appearance).toMatchObject({ width: 320, left: 0, right: 320, background: 'rgba(0, 0, 0, 0)', boxShadow: 'none', glyphs: 0, clamp: '2', overflow: false })
+          expect(appearance.height).toBeGreaterThanOrEqual(44)
           expect(appearance.proseHeight).toBeLessThanOrEqual(Math.max(appearance.lineHeight * 2, 2 * 16 * 1.4) + 0.01)
           expect(appearance.name).toBe(appearance.fullText)
-          if (fontSize === 28) expect(appearance.height).toBeGreaterThan(48)
-          expect(contrastOnSurface(appearance.textColor, [appearance.canvas, appearance.background])).toBeGreaterThanOrEqual(4.5)
-          expect(contrastOnSurface(appearance.glyphColor, [appearance.canvas, appearance.background])).toBeGreaterThanOrEqual(3)
+          if (fontSize === 28) expect(appearance.height).toBeGreaterThan(44)
+          expect(contrastOnSurface(appearance.textColor, [appearance.canvas])).toBeGreaterThanOrEqual(4.5)
           await page.keyboard.press('Tab')
           expect(await action.evaluate((element) => document.activeElement === element)).toBe(true)
           expect(await action.evaluate((element) => getComputedStyle(element).outlineStyle)).toBe('solid')
-          expect(await action.evaluate((element) => getComputedStyle(element, '::before').transitionDuration)).toBe('0.38s')
-          await action.hover()
-          await page.waitForTimeout(400)
-          const feedback = await action.evaluate((element) => ({
-            fill: getComputedStyle(element, '::before').backgroundColor,
-            opacity: getComputedStyle(element, '::before').opacity,
-          }))
-          expect(feedback.opacity).toBe('1')
-          expect(contrastOnSurface(appearance.textColor, [appearance.canvas, appearance.background, feedback.fill])).toBeGreaterThanOrEqual(4.5)
-          expect(contrastOnSurface(appearance.glyphColor, [appearance.canvas, appearance.background, feedback.fill])).toBeGreaterThanOrEqual(3)
-          expect(contrastOnSurface(feedback.fill, [appearance.canvas, appearance.background])).toBeGreaterThanOrEqual(1.25)
-          await page.emulateMedia({ reducedMotion: 'reduce' })
-          expect(await action.evaluate((element) => parseFloat(getComputedStyle(element, '::before').transitionDuration))).toBeLessThanOrEqual(0.00001)
-          expect(await action.evaluate((element) => getComputedStyle(element, '::before').opacity)).toBe('1')
-          await page.emulateMedia({ reducedMotion: 'no-preference' })
         }
       }
       unmount()

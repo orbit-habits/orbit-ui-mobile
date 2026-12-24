@@ -257,19 +257,6 @@ export interface HabitUnderstandingLabels {
   proposed: string
 }
 
-export interface HabitScheduleFieldsProps {
-  hidden?: boolean
-  proposed?: boolean
-  unit: FrequencyUnit | null
-  quantity: number | null
-  flexible: boolean
-  disabled: boolean
-  onModeChange: (flexible: boolean) => void
-  onChange: (unit: FrequencyUnit, quantity: number | null, flexible: boolean) => void
-  /** The repeat step of the guided flow asks the mode with its own quick options, so the field shows only the quantity and the unit. */
-  hideMode?: boolean
-}
-
 export interface HabitRepeatIntervalProps {
   visible: boolean
   intervalWeeks: number
@@ -359,27 +346,6 @@ export interface HabitPhraseFormOwnership {
   date?: HabitPhraseSpan | null
   /** What the person chose. No late answer of Orbit writes over it. */
   chose?: Partial<Record<HabitChosenField, true>>
-}
-
-/** The form's one ownership record. The controller reads it with no render in between, and the proposed marks subscribe to it. */
-export function createHabitPhraseOwnershipStore(): {
-  read: () => HabitPhraseFormOwnership
-  write: (next: HabitPhraseFormOwnership) => void
-  subscribe: (listener: () => void) => () => void
-} {
-  let current: HabitPhraseFormOwnership = { cadence: false, dueTime: false }
-  const listeners = new Set<() => void>()
-  return {
-    read: () => current,
-    write: (next) => {
-      current = next
-      listeners.forEach((listener) => listener())
-    },
-    subscribe: (listener) => {
-      listeners.add(listener)
-      return () => { listeners.delete(listener) }
-    },
-  }
 }
 
 export function releaseHabitPhraseOwnership(
@@ -713,23 +679,6 @@ export function buildHabitUnderstandingLabels(
   }
 }
 
-export function buildHabitAstraFallbackCopy(
-  translate: UnderstandingTranslator,
-  allowance: number,
-): {
-  limitMessage: string
-  readingLabel: string
-  askLabel: string
-  costLabel: string
-} {
-  return {
-    limitMessage: translate('habits.form.localReadLimit', { allowance }),
-    readingLabel: translate('habits.form.astraReading'),
-    askLabel: translate('habits.form.askAstra'),
-    costLabel: translate('habits.form.askAstraCost', { allowance }),
-  }
-}
-
 function getHabitRecurringIntervalUnderstandingKey(
   frequencyUnit: FrequencyUnit | null | undefined,
   quantity: number,
@@ -844,16 +793,6 @@ function buildCadenceUnderstandingSentence(
     && !key.startsWith('habits.form.understoodIntervalDays')
     ? translate('habits.form.understoodRepeatWeeks', { schedule: sentence, count: intervalWeeks })
     : sentence
-}
-
-/** A default or saved schedule keeps the control. Only a schedule the person chose by hand hides it. */
-export function shouldShowHabitAstraFallback(
-  title: string,
-  scheduleChosen: boolean,
-  action: unknown,
-  proposal: HabitFormProposal,
-): boolean {
-  return title.trim().length > 0 && !scheduleChosen && typeof action === 'function' && !hasHabitFormProposal(proposal)
 }
 
 export function isHabitAstraLimitReached(used: number, allowance: number): boolean {
@@ -1041,30 +980,4 @@ export function applyHabitEmojiSuggestion(
   if (!emoji || emoji === currentEmoji) return false
   onApply(emoji)
   return true
-}
-
-export interface HabitSaveRefusalTarget {
-  guided: boolean
-  showSaveError: (message: string) => void
-  getFieldState: (field: 'itemType' | 'datePhrase') => { invalid: boolean }
-  showError: (message: string) => void
-}
-
-export function reportRefusedHabitSave(refusal: string, target: HabitSaveRefusalTarget): void {
-  if (target.guided) {
-    target.showSaveError(refusal)
-    return
-  }
-  if (target.getFieldState('itemType').invalid || target.getFieldState('datePhrase').invalid) return
-  target.showError(refusal)
-}
-
-export function buildHabitEmojiSuggestionAvailability(
-  title: string,
-  atLimit: boolean,
-  labels: { titleRequired: string; limitReached: string },
-): { canSuggest: boolean; hint?: string } {
-  if (!title.trim()) return { canSuggest: false, hint: labels.titleRequired }
-  if (atLimit) return { canSuggest: false, hint: labels.limitReached }
-  return { canSuggest: true }
 }

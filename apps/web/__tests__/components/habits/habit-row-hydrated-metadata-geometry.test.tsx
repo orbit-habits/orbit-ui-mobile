@@ -93,8 +93,8 @@ describe('habit row standard in Chromium', () => {
         for (const selecting of [true, false]) {
           if (!selecting) await page.locator('#select-rows').click()
           for (const scale of [2, 1, 2, 1]) {
-            await setHabitTextScale(page, scale)
-            expect(await page.locator('[data-habit-row-heading]').count()).toBe(scale === 2 ? 4 : 0)
+            await setHabitTextScale(page, scale, [], [], selecting)
+            expect(await page.locator('[data-habit-row-heading]').count(), 'a selection row stays compact').toBe(scale === 2 && !selecting ? 4 : 0)
             expect(await page.locator('[data-habit-row-control="selection"]').count()).toBe(selecting ? 4 : 0)
           }
         }

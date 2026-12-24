@@ -3,21 +3,23 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { act, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer'
 import { makeHabitDetail, makeHabitScheduleItem } from '@orbit/shared/test-support/habit-detail-fixtures'
 import type { HabitScheduleItem } from '@orbit/shared/types/habit'
-import { renderedText } from '@/__tests__/support/react-test-renderer'
+import { controlName, renderedText } from '@/__tests__/support/react-test-renderer'
 import { PillButton } from '@/components/ui/pill-button'
 
 vi.mock('expo-router', () => ({ useRouter: () => ({ back: vi.fn(), push: vi.fn(), replace: vi.fn() }), useIsFocused: () => true, useFocusEffect: () => {} }))
 
-const LOG = 'habits.detail.log:{"title":"Read"}'
-const UNLOG = 'habits.detail.unlog:{"title":"Read"}'
+const LOG = 'habits.logHabit'
+const UNLOG = 'habits.detail.undoLog'
 const CONFIRM_LOG = 'habits.detail.logDateConfirmLog'
 const CONFIRM_UNLOG = 'habits.detail.logDateConfirmUnlog'
 const UNAVAILABLE = 'habits.detail.logDateUnavailable'
 
 const controls = (root: ReactTestInstance, label: string) =>
-  root.findAll((node) => typeof node.type === 'string' && typeof node.props.onPress === 'function' && String(node.props.accessibilityLabel).includes(label))
+  root.findAll((node) => typeof node.type === 'string' && typeof node.props.onPress === 'function' && controlName(node) === label)
 const childRow = (tree: ReactTestRenderer) =>
-  tree.root.findAll((node) => node.props.testID === 'detail-children')[0]!.findAll((node) => String(node.type) === 'View' && node.props.testID === 'habit-row')[0]!
+  tree.root.findAll((node) => node.props.testID === 'detail-children')[0]!.findAll((node) => String(node.type) === 'View' && node.props.testID === 'detail-child-row')[0]!
+const childCheck = (tree: ReactTestRenderer) =>
+  childRow(tree).findAll((node) => typeof node.type === 'string' && node.props.accessibilityRole === 'checkbox' && typeof node.props.onPress === 'function')[0]!
 const action = (tree: ReactTestRenderer, label: string) => tree.root.findAllByType(PillButton).filter((button) => button.props.children === label)
 const logRequest = (habitId: string, date: string) => ({ method: 'POST', path: `/api/habits/${habitId}/log`, body: { date } })
 
@@ -50,7 +52,7 @@ it('asks before logging a date before the habit existed, then logs that date', a
   await settle(client)
   expect(writeRequests()).toEqual([])
   expect(action(tree, CONFIRM_LOG)).toHaveLength(1)
-  expect(renderedText(tree.root)).toContain('habits.detail.logDateConfirmMessage:{"name":"Read","date":"August 27, 2026"}')
+  expect(renderedText(tree.root)).toContain('habits.detail.logDateQuestion:{"name":"Read","date":"August 27, 2026"}')
   await click(action(tree, CONFIRM_LOG)[0]!)
   await settle(client)
   expect(writeRequests()).toEqual([logRequest('habit-1', '2026-08-27')])
@@ -66,14 +68,13 @@ it('names the undo action when confirming an unusual unlog date', async () => {
   expect(action(tree, CONFIRM_UNLOG)).toHaveLength(1)
   expect(action(tree, CONFIRM_LOG)).toHaveLength(0)
   const text = renderedText(tree.root)
-  expect(text).toContain('habits.detail.logDateConfirmUnlogMessage')
-  expect(text).toContain('August 27, 2026')
+  expect(text).toContain('habits.detail.logDateUnlogQuestion:{"name":"Read","date":"August 27, 2026"}')
 })
 
 it('confirms a child date when its creation time is unavailable from the schedule', async () => {
   server.dated = [makeHabitScheduleItem({ createdAtUtc: '2026-08-01T12:00:00Z' })]
   const { tree, client } = await renderHabitDetail({ date: '2026-08-28' })
-  await press(controls(childRow(tree), 'habits.logHabit')[0]!)
+  await press(childCheck(tree))
   await settle(client)
   expect(writeRequests()).toEqual([])
   expect(renderedText(tree.root)).toContain('August 28, 2026')
@@ -85,7 +86,7 @@ it('confirms a child date when its creation time is unavailable from the schedul
 it('blocks a child date before its own creation despite an earlier parent and due date', async () => {
   server.dated = [scheduleWithChild({ createdAtUtc: '2026-08-29T08:00:00Z' }, { createdAtUtc: '2026-08-01T12:00:00Z' })]
   const { tree, client } = await renderHabitDetail({ date: '2026-08-28' })
-  await press(controls(childRow(tree), 'habits.logHabit')[0]!)
+  await press(childCheck(tree))
   await settle(client)
   expect(writeRequests()).toEqual([])
   expect(action(tree, CONFIRM_LOG)).toHaveLength(0)
@@ -108,7 +109,7 @@ const precreationDone = () => scheduleWithChild({ ...doneOn('2026-08-28'), creat
 it('unlogs a previously saved child date before its own creation after a permanent confirmation', async () => {
   server.dated = [precreationDone()]
   const { tree, client } = await renderHabitDetail({ date: '2026-08-28' })
-  await press(controls(childRow(tree), 'habits.actions.unlog')[0]!)
+  await press(childCheck(tree))
   await settle(client)
   expect(writeRequests()).toEqual([])
   expect(action(tree, CONFIRM_UNLOG)).toHaveLength(1)
@@ -122,13 +123,13 @@ it('unlogs a previously saved child date before its own creation after a permane
 it('keeps a precreation child log when permanent removal is canceled', async () => {
   server.dated = [precreationDone()]
   const { tree, client } = await renderHabitDetail({ date: '2026-08-28' })
-  await press(controls(childRow(tree), 'habits.actions.unlog')[0]!)
+  await press(childCheck(tree))
   await settle(client)
-  await click(action(tree, 'common.cancel')[0]!)
+  await press(tree.root.findAll((node) => node.props.accessibilityLabel === 'attempt-dismiss' && typeof node.props.onPress === 'function')[0]!)
   await settle(client)
   expect(action(tree, CONFIRM_UNLOG)).toHaveLength(0)
   expect(writeRequests()).toEqual([])
-  await press(controls(childRow(tree), 'habits.actions.unlog')[0]!)
+  await press(childCheck(tree))
   await settle(client)
   expect(action(tree, CONFIRM_UNLOG)).toHaveLength(1)
   expect(renderedText(tree.root)).toContain('habits.detail.logDateConfirmPermanentUnlogMessage')
@@ -139,7 +140,7 @@ it('logs a child date after its own creation without confirmation', async () => 
   server.dated = [scheduleWithChild({ createdAtUtc: '2026-08-27T08:00:00Z' }, { createdAtUtc: '2026-08-01T12:00:00Z' })]
   const client = newHabitDetailClient()
   const { tree } = await renderHabitDetail({ date: '2026-08-28', client })
-  await press(controls(childRow(tree), 'habits.logHabit')[0]!)
+  await press(childCheck(tree))
   await settle(client)
   expect(writeRequests()).toEqual([logRequest('child-1', '2026-08-28')])
   expect(action(tree, CONFIRM_LOG)).toHaveLength(0)

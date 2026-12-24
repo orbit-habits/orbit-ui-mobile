@@ -30,7 +30,7 @@ export function MetricsCard({ metricsCard: snapshot }: Readonly<{ metricsCard: M
     wrapMeta: true,
     label: typeof row.value === 'string' ? <HabitBlockRow title={row.value} emoji={metricsCard.topHabitEmoji} meta={t(row.labelKey)} /> : t(row.labelKey),
 
-    control: typeof row.value === 'string' ? undefined : <span className="max-w-[45%] break-words text-right text-base tabular-nums text-[var(--fg-1)]" style={{ fontFamily: 'var(--font-display)' }}>{t('chat.metrics.noFigure')}</span>,
+    control: typeof row.value === 'string' ? undefined : <span className="shrink-0 text-right text-base tabular-nums text-[var(--fg-1)]" style={{ fontFamily: 'var(--font-display)' }}>{t('chat.metrics.noFigure')}</span>,
   }))
   const figures = getMetricsRows(metricsCard).filter((row) => row.id !== 'topHabit').slice(0, 3)
 

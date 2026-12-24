@@ -62,21 +62,16 @@ afterEach(() => {
 })
 
 describe('the guided milestone share prompt on web', () => {
-  it.each(LOCALES)('opens a centred dialog named by its title, with Orbit in Feliz and the three current actions in $locale', async (locale) => {
-    enableTestFlags('orbit_guided_flows')
+  it.each(LOCALES)('opens one dialog named by its title, with the sentence and the three current actions in $locale', async (locale) => {
     const { copy } = await openPrompt(locale)
 
     const dialog = await screen.findByRole('dialog', { name: copy.title })
-    expect(dialog).toHaveAccessibleDescription(copy.body)
-    expect(dialog).toHaveAttribute('data-centred', 'true')
     expect(dialog).toHaveTextContent(copy.title)
     expect(dialog).toHaveTextContent(copy.body)
-    expect(feliz()).toHaveLength(1)
-    expect(feliz()[0]).toHaveAttribute('width', '96')
     expect(dialog.querySelector('[data-result-dialog]')).toBeNull()
 
-    expectStackedSheetActions()
-    expect(sheetSlotButtons('sheet-actions')).toEqual([copy.share, copy.download, copy.later])
+    const names = Array.from(dialog.querySelectorAll('button')).map((button) => button.textContent)
+    expect(names.filter((name) => [copy.share, copy.download, copy.later].includes(name))).toEqual([copy.share, copy.download, copy.later])
     const card = screen.getByTestId('milestone-share-card')
     expect(card).toHaveTextContent(copy.streakEyebrow)
     expect(card.querySelector('svg[data-asset="orbit-mascot"]')).toHaveAttribute('data-orbit-face', 'small')
@@ -92,21 +87,7 @@ describe('the guided milestone share prompt on web', () => {
     expect(useEngagementPromptStore.getState().promptedMilestoneKeys).toContain('share-streak-7')
   })
 
-  it.each([
-    { reduced: false, loop: 'running' },
-    { reduced: true, loop: 'still' },
-  ])('draws the Orbit loop $loop in the dialog when reduced motion is $reduced, and keeps the mark of the card still', async ({ reduced, loop }) => {
-    enableTestFlags('orbit_guided_flows')
-    vi.stubGlobal('matchMedia', (query: string) => ({ matches: reduced && query.includes('prefers-reduced-motion'), media: query, addEventListener: vi.fn(), removeEventListener: vi.fn() }))
-    await openPrompt()
-
-    expect(feliz()).toHaveLength(1)
-    expect(feliz()[0]).toHaveAttribute('data-orbit-loop', loop)
-    expect(document.querySelector('[data-testid="milestone-share-card"] svg[data-asset="orbit-mascot"]')).toHaveAttribute('data-orbit-loop', 'still')
-  })
-
   it('closes on Escape', async () => {
-    enableTestFlags('orbit_guided_flows')
     await openPrompt()
 
     await screen.findByRole('dialog')
@@ -115,7 +96,6 @@ describe('the guided milestone share prompt on web', () => {
   })
 
   it('shows the current message after a share that fails', async () => {
-    enableTestFlags('orbit_guided_flows')
     shareCard.hasError = true
     const { copy } = await openPrompt()
 
@@ -124,34 +104,20 @@ describe('the guided milestone share prompt on web', () => {
   })
 
   it('never opens while the celebration panel is open', async () => {
-    enableTestFlags('orbit_guided_flows')
     useUIStore.getState().enqueueCelebration('streak', { streak: 7 })
     await openPrompt()
 
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-    expect(feliz()).toHaveLength(0)
   })
 
   it('leaves the screen while a celebration shows over an open dialog, and returns after it', async () => {
-    enableTestFlags('orbit_guided_flows')
     const { copy } = await openPrompt()
     await screen.findByRole('dialog', { name: copy.title })
 
     act(() => { useUIStore.getState().enqueueCelebration('streak', { streak: 30 }) })
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
-    expect(feliz()).toHaveLength(0)
 
     act(() => { useUIStore.setState({ activeCelebration: null, queuedCelebrations: [] }) })
     expect(await screen.findByRole('dialog', { name: copy.title })).toBeInTheDocument()
-  })
-
-  it('renders the prompt sheet with the flag off: a bottom sheet with one Orbit in Feliz', async () => {
-    const { copy } = await openPrompt()
-
-    const dialog = await screen.findByRole('dialog', { name: copy.title })
-    expect(dialog).toHaveAttribute('data-centred', 'false')
-    expect(feliz()).toHaveLength(1)
-    expect(dialog.querySelector('[data-prompt-sheet]')).not.toBeNull()
-    expect(screen.getByRole('button', { name: copy.later })).toBeInTheDocument()
   })
 })

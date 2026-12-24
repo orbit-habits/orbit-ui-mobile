@@ -16,6 +16,22 @@ import { readExpandedControlGeometry } from '@/e2e/layout/expanded-control-geome
 import { inspectInteractionFill } from '@/e2e/layout/interaction-fill-geometry'
 import { INTERACTION_FILL_CLEARANCE } from '@orbit/shared/theme'
 
+type Locator = ReturnType<Awaited<ReturnType<Browser['newPage']>>['locator']>
+
+async function expectRowHoverUnderlinesName(control: Locator) {
+  const name = () => control.evaluate((element) => {
+    const host = (element.querySelector('[data-slot="list-row-title"]') ?? element.querySelector('[data-slot="list-row-content"]'))!
+    const owner = host.closest('b') ?? host.closest('[data-slot="list-row-content"]')!
+    return { underline: getComputedStyle(owner).textDecorationLine.includes('underline'), fill: getComputedStyle(element).backgroundColor }
+  })
+  await control.page().mouse.move(0, 0)
+  const resting = await name()
+  await control.hover()
+  await expect.poll(async () => (await name()).underline, { message: 'a row that you can press underlines its name on hover' }).toBe(true)
+  expect(resting.underline).toBe(false)
+  expect((await name()).fill).toBe(resting.fill)
+}
+
 describe('personal checkbox interaction fills in Chromium', () => {
   let browserLaunch: BrowserLaunch | undefined
   let browser: Browser
@@ -50,16 +66,16 @@ describe('personal checkbox interaction fills in Chromium', () => {
           return { left: range.getBoundingClientRect().left, height: element.getBoundingClientRect().height, lines: range.getClientRects().length, fontSize: style.fontSize, fontWeight: style.fontWeight, clipped: label.scrollHeight > label.clientHeight || label.scrollWidth > label.clientWidth, tickCenter: tick ? tick.top + tick.height / 2 : undefined, firstLineCenter: label.getBoundingClientRect().top + Number.parseFloat(style.lineHeight) / 2 }
         })
         expect(geometry.left).toBe(24)
-        expect(geometry.height).toBeGreaterThanOrEqual(52)
+        expect(geometry.height).toBeGreaterThanOrEqual(50)
         expect(geometry.clipped).toBe(false)
-        expect(geometry.fontSize).toBe(`${17 * textScale}px`)
-        expect(geometry.fontWeight).toBe('400')
+        expect(geometry.fontSize).toBe(`${16 * textScale}px`)
+        expect(geometry.fontWeight).toBe('500')
         if (textScale === 1) expect(geometry.lines).toBe(1)
         else {
-          expect(geometry.height).toBeGreaterThan(52)
+          expect(geometry.height).toBeGreaterThan(50)
           if (label === words.calendar.showRecurring) expect(geometry.tickCenter).toBeCloseTo(geometry.firstLineCenter, 0)
         }
-        await expectInteractionFill(control)
+        await expectRowHoverUnderlinesName(control)
       }
     } finally { await page.close() }
   })

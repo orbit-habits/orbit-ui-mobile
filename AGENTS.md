@@ -18,7 +18,7 @@ Orbit is a personal habit tracker with an AI. This repository holds its apps: `a
 
 - Cross-app rules, types and API paths: `packages/shared/src`. Texts: `packages/shared/src/i18n/en.json` and `pt-BR.json`.
 - The web app reads the API through its own routes in `apps/web/app/api`. The phone calls the API directly through `apps/mobile/lib/api-client.ts`.
-- Look at `DESIGN.md` before a visible change. It is long: search for the section of your screen and read that section, plus `Information architecture` and `Bans`. The drawings are in `design/canvas/`. When they disagree, those two sections win, then the drawing, then the rest of `DESIGN.md`.
+- Look at `DESIGN.md` before a visible change. It is long: search for the section of your screen and read that section, plus `Information architecture` and `Bans`. The drawings are in `design/canvas/app`: `node design/canvas/app/preview.mjs` opens them, and `design/canvas/README.md` says which drawing each route has. When they disagree, those two sections win, then the drawing, then the rest of `DESIGN.md`.
 - Read `BRAND.md` before you write text that a person sees. `FEATURES.md` lists what the product does.
 
 ## Product rules
@@ -29,7 +29,7 @@ Orbit is a personal habit tracker with an AI. This repository holds its apps: `a
 - Never remove a feature, a setting or a shortcut that the ticket does not name.
 - A URL, an anchor, a main navigation label and a form field name keep their value.
 - The smallest screen is 360 by 640. Every control stays visible there, with the keyboard open too.
-- Use the tokens of the theme. `--primary` fills shapes and `--primary-soft` colors text. No glow and no gradient.
+- Use the tokens of the theme. `--primary` fills shapes and `--primary-soft` colors text. No glow, no gradient and no card.
 - Every screen has a loading, an empty and an error state. Motion respects the reduced motion setting.
 
 ## Contracts and safety

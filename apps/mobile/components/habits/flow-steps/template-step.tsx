@@ -9,11 +9,8 @@ import { applyChecklistTemplate } from '@orbit/shared/utils'
 import { Icon } from '@/components/ui/icon'
 import { Input } from '@/components/ui/input'
 import { MotionPressable } from '@/components/ui/motion-pressable'
-import { FileText } from '@/components/ui/icons'
-import { OptionCard } from '@/components/ui/option-card'
-import { OptionIcon } from '@/components/ui/option-icon'
+import { Answers } from '@/components/kit/answers'
 import { PillButton } from '@/components/ui/pill-button'
-import { PrimaryActionSlot } from '@/components/ui/primary-action-slot'
 import { InlineLoadError } from '@/components/ui/inline-load-error'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useChecklistTemplates, useCreateChecklistTemplate, useDeleteChecklistTemplate } from '@/hooks/use-checklist-templates'
@@ -71,7 +68,7 @@ export function useTemplateQuestionView({ showing, onLoad, onWrite }: Readonly<{
     deleteTemplate.mutate(id, { onError: () => setDeleteError(t('habits.form.deleteTemplateError')) })
   }
   const empty = !isLoading && !isError && templates.length === 0
-  let free = <PrimaryActionSlot><PillButton variant="ghost" onClick={onWrite}>{t('habits.flow.templates.write')}</PillButton></PrimaryActionSlot>
+  let free = <View style={{ alignItems: 'flex-start' }}><PillButton variant="ghost" onClick={onWrite}>{t('habits.flow.templates.write')}</PillButton></View>
   if (isLoading) free = <Skeleton variant="settings" rows={2} label={t('common.loading')} />
   else if (isError) free = <><InlineLoadError message={t('habits.flow.templates.loadError')} onRetry={() => void refetch()} />{free}</>
   else if (!empty) free = <View style={staticStyles.rows}>
@@ -84,7 +81,8 @@ export function useTemplateQuestionView({ showing, onLoad, onWrite }: Readonly<{
     question: t('habits.flow.templates.question'),
     line: empty ? t('habits.flow.templates.lineEmpty') : t('habits.flow.templates.line'),
     options: templates.length > 0
-      ? <>{templates.slice(0, QUICK_TEMPLATES).map((template) => <OptionCard key={template.id} personal label={label(template)} leading={<OptionIcon icon={FileText} />} onSelect={() => load(template)} />)}</>
+      ? <Answers label={t('habits.flow.templates.question')} value={null} onChange={(id) => { const picked = templates.find((template) => template.id === id); if (picked) load(picked) }}
+          options={templates.slice(0, QUICK_TEMPLATES).map((template) => ({ value: template.id, label: template.name, hint: String(template.items.length) }))} />
       : undefined,
     free,
   }

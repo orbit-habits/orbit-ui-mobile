@@ -72,6 +72,7 @@ export interface PendingOperationCardLabels {
 }
 
 const COUNTED_ACTIONS = ['createHabits', 'logHabits', 'skipHabits', 'updateHabits', 'rescheduleHabits', 'deleteHabits', 'restoreHabits', 'updateHabitEmojis']
+const ACTIONS_THAT_NAME_THE_CARD = ['logHabits', 'skipHabits', 'rescheduleHabits', 'updateHabitEmojis']
 const COMPACT_ACTIONS = ['openBillingPortal', 'setCalendarSync', 'dismissCalendarImport', 'dismissCalendarSuggestion', 'manageCalendarSync', 'linkGoalsToHabit', 'markAllNotificationsRead', 'unsubscribePush', 'setProactiveAstra']
 
 function hasReusedSubHabit(proposal: unknown): boolean {
@@ -104,6 +105,11 @@ const DELETION_SUBJECTS: Readonly<Record<string, string>> = {
   'checklist-templates.write': 'templates',
 }
 
+function changesKnownValue(operation: PendingAgentOperation): boolean {
+  if (!['updateHabit', 'updateHabits'].includes(operation.actionKey ?? '') || operation.items?.length !== 1) return false
+  return operation.items[0]!.fields.some((field) => Boolean(field.oldValue))
+}
+
 function pendingOperationTitle(
   operation: PendingAgentOperation,
   createsHabits: boolean,
@@ -118,10 +124,18 @@ function pendingOperationTitle(
   }
   if (createsHabits) return translate(groupsExistingHabits ? 'chat.operation.newHabitsWithExisting' : 'chat.operation.newHabits', { count })
   if (['updateHabit', 'updateHabits'].includes(operation.actionKey ?? '') && operation.items?.length === 1) {
+    if (changesKnownValue(operation)) return operation.items[0]!.entityName
     return translate('chat.operation.editHabit', { name: operation.items[0]!.entityName })
   }
-  if (operation.capabilityId === 'habits.bulk.write') return translate('chat.operation.changeHabits', { count })
+  if (operation.capabilityId === 'habits.bulk.write') {
+    return translate(ACTIONS_THAT_NAME_THE_CARD.includes(operation.actionKey ?? '') ? `chat.operation.approveCount.${operation.actionKey}` : 'chat.operation.changeHabits', { count })
+  }
+  if (operation.capabilityId === 'chat.changes') return translate('chat.operation.changes', { count })
   return translate(getAgentCapabilityLabelKey(operation.capabilityId) ?? 'chat.operation.unknown')
+}
+
+function isHabitUpdate(actionKey: string | null | undefined): boolean {
+  return ['updateHabit', 'updateHabits'].includes(actionKey ?? '')
 }
 
 export function buildPendingOperationCardLabels(
@@ -161,7 +175,7 @@ export function buildPendingOperationCardLabels(
     placementChecklistNote: translate('chat.placement.checklistNote'),
     formatTime,
     approve: (count) => createsHabits ? translate('chat.operation.create')
-      : ['updateHabit', 'updateHabits'].includes(actionKey ?? '') ? translate('common.save')
+      : isHabitUpdate(actionKey) ? translate(changesKnownValue(pendingOperation) ? 'chat.operation.approve' : 'common.save')
       : hasMixedDeletion ? translate('chat.pendingOp.action.applyChanges')
       : actionKey && COUNTED_ACTIONS.includes(actionKey)
         ? translate(`chat.operation.approveCount.${actionKey}`, { count }) : actionLabel,

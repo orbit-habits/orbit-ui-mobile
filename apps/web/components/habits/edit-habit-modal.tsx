@@ -2,22 +2,17 @@
 
 import { useAstraAllowanceCopy } from '@/hooks/use-astra-allowance-copy'
 
-import { useState, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef } from 'react'
+import { useState, useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { useLocale, useTranslations } from 'next-intl'
 import { useRouter } from 'next/navigation'
 import { DiscardChangesSheet } from '@/components/ui/discard-changes-sheet'
 import { FlowScreen } from '@/components/ui/flow-screen'
 import { OfflineRefusal } from '@/components/ui/offline-refusal'
-import { InlineLoadError } from '@/components/ui/inline-load-error'
 import { GuidedHabitFlow, type GuidedHabitCompletion, type GuidedHabitFields } from '@/components/habits/guided/guided-habit-flow'
 import { HabitResultDialog } from '@/components/habits/guided/habit-result-dialog'
-import { useFlag } from '@/hooks/use-flag'
 import { captureGuidedFlowCompleted } from '@/lib/posthog'
-import { Sheet, useSheetHost } from '@/components/ui/sheet'
+import { useSheetHost } from '@/hooks/use-sheet-host'
 
-import { PillButton } from '@/components/ui/pill-button'
-import { ActionRow } from '@/components/ui/action-row'
-import { HabitFormFields } from './habit-form-fields'
 import { EditorParentField } from './editor-parent-field'
 import { useEditorParent } from '@/hooks/use-editor-parent'
 import { useReminderPermission } from '@/hooks/use-reminder-permission'
@@ -36,7 +31,6 @@ import {
   applyHabitFormMode,
   buildEditHabitFormState,
   applyHabitEmojiSuggestion,
-  reportRefusedHabitSave,
   buildHabitFormPatchFromSuggestion,
   EMPTY_HABIT_FORM_PROPOSAL,
   coalesceFormText,
@@ -50,7 +44,7 @@ import {
   resolveEditDetails,
   createHabitSetupApplication,
 } from '@orbit/shared/utils'
-import type { HabitPhraseFormOwnership } from '@orbit/shared/utils'
+import type { HabitFlowStepKey, HabitPhraseFormOwnership } from '@orbit/shared/utils'
 import type { HabitDetail, NormalizedHabit } from '@orbit/shared/types/habit'
 import { buildUpdateHabitRequest } from '@/lib/habit-request-builders'
 import { MAX_GOALS_PER_HABIT, habitFormSchema } from '@orbit/shared/validation'
@@ -72,6 +66,7 @@ interface EditHabitModalProps {
   onSaved?: () => void | Promise<void>
   relationshipFieldsLoaded?: boolean
   lockedGeneral?: boolean | null
+  startStep?: HabitFlowStepKey
 }
 
 function hasEditHabitChanges(
@@ -103,6 +98,7 @@ function EditHabitDraft({
   initialSuggestion,
   relationshipFieldsLoaded = true,
   lockedGeneral = null,
+  startStep,
 }: Readonly<EditHabitModalProps>) {
   const t = useTranslations()
   const allowanceText = useAstraAllowanceCopy()
@@ -112,7 +108,6 @@ function EditHabitDraft({
   const updateHabit = useUpdateHabit()
   const [saveError, setSaveError] = useState<string | null>(null)
   const [uncertain, setUncertain] = useState(false)
-  const guided = useFlag('orbit_guided_flows')
   const [saved, setSaved] = useState(false)
   const { waiting: saving, isRunning: isSubmitting, run: runSubmission, release: releaseSubmission } = useSubmitHold()
   const mountedRef = useRef(true)
@@ -164,8 +159,6 @@ function EditHabitDraft({
       await tags.deleteTag(...args)
     },
   }), [tags])
-  const formId = useId()
-  const titleInputRef = useRef<HTMLInputElement | null>(null)
   const [selectedGoalIds, setSelectedGoalIds] = useState<string[]>([])
   const [originalEndDate, setOriginalEndDate] = useState('')
   const [reminderTimes, setReminderTimes] = useState<number[]>([0, 15])
@@ -181,7 +174,7 @@ function EditHabitDraft({
 
   const atGoalLimit = selectedGoalIds.length >= MAX_GOALS_PER_HABIT
   const fieldsDirty = hasEditHabitChanges(
-    formHelpers.form.formState.isDirty || pendingChecklistItem.length > 0,
+    formHelpers.form.formState.isDirty || pendingChecklistItem.length > 0 || tags.newTagName.length > 0,
     tags.selectedTagIds,
     selectedGoalIds,
     reminderTimes,
@@ -198,11 +191,11 @@ function EditHabitDraft({
     retry: retryDetail,
   } = useHabitDetail(open && habit ? habit.id : null)
   const sessionHabitId = open && habit ? habit.id : null
-  const details = resolveEditDetails({ guided, habitId: sessionHabitId, hasDetail: !!habitDetail, pending: detailPending, fetching: detailFetching, error: detailError })
+  const details = resolveEditDetails({ habitId: sessionHabitId, hasDetail: !!habitDetail, pending: detailPending, fetching: detailFetching, error: detailError })
   const detailsFailure = describeEditDetailsError(details.failureShown, details.shownError, translate, () => { void retryDetail() })
   const parent = useEditorParent(habit, habitDetail, formHelpers.isGeneral, lockedGeneral, translate)
 
-  const { sheetRef, closeSheet } = useSheetHost()
+  const { closeSheet } = useSheetHost()
   const dismissGuard = useDismissGuard({
     isDirty: fieldsDirty || parent.dirty || uncertain,
     onDismiss: () => closeSheet(() => onOpenChange(false)),
@@ -340,7 +333,7 @@ function EditHabitDraft({
     })
 
     if (error) {
-      reportRefusedHabitSave(error, { guided, showSaveError: setSaveError, getFieldState: formHelpers.form.getFieldState, showError })
+      setSaveError(error)
       return null
     }
     const data = habitFormSchema.parse(formHelpers.form.getValues())
@@ -389,13 +382,8 @@ function EditHabitDraft({
       await updateHabit.mutateAsync({ habitId: habit.id, data: request })
       if (!isCurrent()) return 'stay'
       setUncertain(false)
-      if (guided) {
-        captureGuidedFlowCompleted('habit_edit', completion?.stepCount ?? 1, completion?.usedAiRead ?? false)
-        setSaved(true)
-        return 'stay'
-      }
-      closeSheet(() => { releaseSubmission(); onOpenChange(false) })
-      await onSaved?.()
+      captureGuidedFlowCompleted('habit_edit', completion?.stepCount ?? 1, completion?.usedAiRead ?? false)
+      setSaved(true)
       return 'leave'
     } catch (error: unknown) {
       if (!isCurrent()) return 'stay'
@@ -407,12 +395,6 @@ function EditHabitDraft({
       if (unknownOutcome) await refetchDetail()
       return 'stay'
     }
-  }
-
-  function handleSubmit(event: React.SubmitEvent<HTMLFormElement>) {
-    event.preventDefault()
-    if (!habit || !isOnline || details.blocked) return
-    void runSubmission(submitSave)
   }
 
   const handleSuggestEmoji = useCallback(async () => {
@@ -501,7 +483,7 @@ function EditHabitDraft({
     emojiSuggestionLimitReached: emojiFailure?.habitId === sessionHabitId && emojiFailure.title === watchedTitle && emojiFailure.atLimit,
     isSuggesting: suggestion.isPending,
     lockedGeneral: parent.lockedGeneral,
-    parentField: <EditorParentField parent={{ ...parent, select: (id) => { if (!isSubmitting()) parent.select(id) } }} disabled={saving || details.blocked} guided={guided} onRetryDetail={() => void retryDetail()} />,
+    parentField: <EditorParentField parent={{ ...parent, select: (id) => { if (!isSubmitting()) parent.select(id) } }} disabled={saving || details.blocked} onRetryDetail={() => void retryDetail()} />,
     defaultExpanded: true,
     startDate: habit && getHabitDisplayStartDate(habit),
   }
@@ -512,8 +494,9 @@ function EditHabitDraft({
       <FlowScreen label={title} onDismiss={() => { if (!isSubmitting()) dismissGuard.requestDismiss() }}>
         <GuidedHabitFlow
           mode="edit"
+          startStep={startStep}
           formHelpers={formHelpers}
-          fields={{ ...fieldProps, parentValue: parent.value, linkedGoals: habitDetail?.linkedGoals ?? habit?.linkedGoals }}
+          fields={{ ...fieldProps, parentValue: parent.selected ? parent.value : undefined, linkedGoals: habitDetail?.linkedGoals ?? habit?.linkedGoals }}
           lockedGeneral={parent.lockedGeneral}
           fromConversation={Boolean(initialSuggestion)}
           pending={saving}
@@ -530,46 +513,8 @@ function EditHabitDraft({
   }
 
   function renderEditSheet() {
-    if (!open) return null
-    if (guided) return saved ? null : renderGuidedEdit()
-    return (
-      <Sheet
-        ref={sheetRef}
-        open
-        onClose={!saving && dismissGuard.canDismiss ? () => onOpenChange(false) : undefined}
-        onAttemptDismiss={() => { if (!isSubmitting()) dismissGuard.requestDismiss() }}
-        title={t(formHelpers.isOneTime ? 'habits.editTask' : 'habits.editHabit')}
-        actions={(
-          <ActionRow>
-            <PillButton size="sm" variant="ghost" disabled={saving} onClick={dismissGuard.requestDismiss}>{t('common.cancel')}</PillButton>
-            <PillButton
-              size="sm"
-              formId={formId}
-              disabled={details.blocked || saving || !isOnline}
-              loading={saving}
-            >
-              {t('common.save')}
-            </PillButton>
-          </ActionRow>
-        )}
-      >
-        <form id={formId} onSubmit={handleSubmit}>
-        <div role="status" aria-live="polite">{saveError ? <p className="text-sm text-[var(--status-bad-text)]">{saveError}</p> : null}</div>
-
-          {detailsFailure ? <InlineLoadError message={detailsFailure.message} onRetry={detailsFailure.onRetry} /> : null}
-
-          <fieldset
-            disabled={details.blocked || saving}
-            aria-busy={details.loading || saving || undefined}
-            className={`m-0 min-w-0 border-0 p-0 transition-opacity duration-[var(--dur-base)] ${
-              details.blocked ? 'pointer-events-none opacity-60' : ''
-            }`}
-          >
-            <HabitFormFields disabled={details.blocked || saving} formHelpers={formHelpers} titleInputRef={titleInputRef} {...fieldProps} />
-          </fieldset>
-        </form>
-      </Sheet>
-    )
+    if (!open || saved) return null
+    return renderGuidedEdit()
   }
 
   return (
@@ -578,7 +523,7 @@ function EditHabitDraft({
       {saved && habit ? (
         <SavedHabitResult
           habitId={habit.id}
-          onLeave={() => { setSaved(false); onOpenChange(false); void onSaved?.() }}
+          onLeave={() => { setSaved(false); releaseSubmission(); onOpenChange(false); void onSaved?.() }}
         />
       ) : null}
       <DiscardChangesSheet

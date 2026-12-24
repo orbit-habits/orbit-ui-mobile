@@ -30,35 +30,26 @@ async function report(testID: string, width: number) {
   await act(() => onLayout({ nativeEvent: { layout: { x: 0, y: 0, width: box.width, height: box.bottom - box.top } } } as LayoutChangeEvent))
 }
 
-async function mountShell(width: number, today: boolean, notice?: React.ReactNode) {
+async function mountShell(width: number, notice?: React.ReactNode) {
   __setWindowDimensions({ width, height: HEIGHT, scale: 1, fontScale: 1 })
-  await act(() => { tree = create(<Shell412 astraButton={today} header={<View style={{ height: 48 }} />} notice={notice}
-    fab={today ? <View testID="create-fab" style={{ width: 60, height: 60 }} /> : undefined} tabBar={<View style={{ height: 80 }} />}>
+  await act(() => { tree = create(<Shell412 notice={notice}
+    tabBar={<View style={{ height: 80 }} />}>
     <View style={{ flex: 1 }} />
-  </Shell412>) as GeometryTree })
+  </Shell412>) })
   for (const testID of ['shell-notice-content', 'shell-bottom', 'shell-tab-bar', 'shell-bottom-content']) await report(testID, width)
 }
 
 const toast = <Toast kind="neutral" message="O aviso saiu da lista." actionLabel="Desfazer" onAction={vi.fn()} persistent />
 
 it.each([412, 840])('ends the toast the shared gap above the tab bar at %ipx', async width => {
-  await mountShell(width, false, toast)
+  await mountShell(width, toast)
   const boxes = measure(width)
   expect(boxes.get('shell-tab-bar')!.top - boxes.get('toast-neutral')!.bottom).toBeGreaterThanOrEqual(SHARED_GAP)
   expect(boxes.get('toast-neutral')!.top - boxes.get('shell-notice')!.top).toBe(SPACING.s12)
 })
 
-it('keeps the toast clear of the tab bar, the create button and the Astra button on Hoje', async () => {
-  await mountShell(412, true, toast)
-  const boxes = measure(412)
-  const placed = boxes.get('toast-neutral')!
-  expect(boxes.get('shell-tab-bar')!.top - placed.bottom).toBeGreaterThanOrEqual(SHARED_GAP)
-  expect(placed.top - boxes.get('create-fab')!.bottom).toBeGreaterThanOrEqual(SHARED_GAP)
-  expect(placed.top - boxes.get('astra-button')!.bottom).toBeGreaterThanOrEqual(SPACING.s16)
-})
-
 it('reserves no clearance while the notice slot is empty', async () => {
-  await mountShell(412, false, <></>)
+  await mountShell(412, <></>)
   const boxes = measure(412)
   expect(boxes.get('shell-tab-bar')!.top - boxes.get('shell-notice')!.bottom).toBe(0)
   expect(boxes.get('shell-notice')!.bottom - boxes.get('shell-notice')!.top).toBe(0)

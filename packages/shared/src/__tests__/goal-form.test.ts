@@ -16,7 +16,6 @@ import {
   isGoalDeadlinePast,
   isStreakGoal,
   parseGoalTargetValue,
-  validateGoalDraftInput,
   validateGoalProgressInput,
 } from '../utils/goal-form'
 
@@ -37,12 +36,7 @@ describe('goal form utils', () => {
     expect(isGoalDeadlinePast('2025-01-02', '2025-01-02')).toBe(false)
   })
 
-  it('validates draft input across title, target, unit, and streak helpers', () => {
-    expect(validateGoalDraftInput('', '', '')).toBe('goals.form.targetValueRequired')
-    expect(validateGoalDraftInput('', '12', '')).toBe('goals.form.unitRequired')
-    expect(validateGoalDraftInput('Read daily', '', 'pages')).toBe('goals.form.targetValueRequired')
-    expect(validateGoalDraftInput('Read daily', '10', '')).toBe('goals.form.unitRequired')
-    expect(validateGoalDraftInput('', 5, 'days')).toBeNull()
+  it('tells a streak goal from a standard one', () => {
     expect(isStreakGoal('Streak')).toBe(true)
     expect(isStreakGoal('Standard')).toBe(false)
   })

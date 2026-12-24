@@ -5,8 +5,6 @@ export const planPriceSchema = z.object({
   currency: z.string(),
 })
 
-export type PlanPrice = z.infer<typeof planPriceSchema>
-
 export const subscriptionPlansSchema = z.object({
   monthly: planPriceSchema,
   yearly: planPriceSchema,
@@ -47,7 +45,7 @@ export const billingDetailsSchema = z.object({
   amountPerPeriod: z.number(),
   currency: z.string(),
   paymentMethod: billingPaymentMethodSchema.nullable(),
-  recentInvoices: z.array(billingInvoiceSchema),
+  recentInvoices: z.array(billingInvoiceSchema).optional(),
   billedAmountPerPeriod: z.number().nullable().optional(),
 })
 

@@ -1,20 +1,6 @@
 import { format } from 'date-fns'
 import { enUS, ptBR } from 'date-fns/locale'
-import { PADDING } from '../theme/spacing'
-import { MONTH_GRID_TARGET_MIN } from '../theme/breakpoints'
 import { capitalizeFirstLetter, formatLocaleDate } from './locale-format'
-
-export const CALENDAR_MONTH_GRID_GEOMETRY = {
-  columns: 7,
-  maximumRows: 6,
-  cell: MONTH_GRID_TARGET_MIN,
-  gap: 4,
-  inlineInset: PADDING.screenGutter,
-} as const
-
-export const CALENDAR_GRID_GAP_CONTENT_BREAKPOINT =
-  CALENDAR_MONTH_GRID_GEOMETRY.columns * CALENDAR_MONTH_GRID_GEOMETRY.cell
-  + (CALENDAR_MONTH_GRID_GEOMETRY.columns - 1) * CALENDAR_MONTH_GRID_GEOMETRY.gap
 
 export type CalendarMonthDisplayState = 'loading' | 'empty' | 'future' | 'ready'
 
@@ -44,6 +30,18 @@ export function formatCalendarMonthHeading(month: Date, todayKey: string, locale
   const isCurrentYear = month.getFullYear() === Number(todayKey.slice(0, 4))
   const label = formatLocaleDate(month, locale, { month: isCurrentYear ? 'long' : 'short' })
   return { month: isCurrentYear ? capitalizeFirstLetter(label) : label, year: isCurrentYear ? undefined : String(month.getFullYear()) }
+}
+
+/** The ends of a span as a title: the day numbers when both ends are in one month, else the month and the day. */
+export function formatCalendarSpanTitle(start: Date, end: Date, locale: string): { start: string; end: string } {
+  if (start.getFullYear() !== end.getFullYear() || start.getMonth() !== end.getMonth()) return formatCalendarSpanEnds(start, end, locale)
+  return { start: format(start, 'd'), end: format(end, 'd') }
+}
+
+/** The ends of a span with the full names of the months, as the line under the range reads. */
+export function formatCalendarSpanLong(start: Date, end: Date, locale: string): { start: string; end: string } {
+  const long = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'long' })
+  return { start: long.format(start), end: long.format(end) }
 }
 
 export function formatCalendarSpanEnds(start: Date, end: Date, locale: string): { start: string; end: string } {
