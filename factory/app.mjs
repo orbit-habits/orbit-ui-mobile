@@ -349,6 +349,50 @@ async function upWeb(target) {
 
 // ---------------------------------------------------------------- the phone
 
+export const alive = (pid) => {
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch (error) {
+    return error.code === "EPERM"
+  }
+}
+
+const holderOf = (lock) => {
+  try {
+    return Number(readFileSync(join(lock, "pid"), "utf8"))
+  } catch {
+    // The holder just made the lock or just gave it back.
+    return 0
+  }
+}
+
+/**
+ * Makes `file` with `build`, one process at a time. The lock names its process, so a build that was killed never holds the next one.
+ * A lock with no name belongs to a process that just made it, or to a checkout with an older version of this file.
+ */
+export async function buildOnce(file, lock, build, wait = 5000) {
+  mkdirSync(dirname(file), { recursive: true })
+  while (!existsSync(file)) {
+    try {
+      mkdirSync(lock)
+    } catch (error) {
+      if (error.code !== "EEXIST") throw error
+      const holder = holderOf(lock)
+      if (holder && !alive(holder)) rmSync(lock, { recursive: true, force: true })
+      else await sleep(wait)
+      continue
+    }
+    try {
+      writeFileSync(join(lock, "pid"), String(process.pid))
+      cpSync(build(), `${file}.new`, { recursive: true })
+      renameSync(`${file}.new`, file)
+    } finally {
+      rmSync(lock, { recursive: true, force: true })
+    }
+  }
+}
+
 /**
  * The development app of one platform. It holds only native code, and Metro serves the code of the agent into it.
  * One build serves every agent until the native fingerprint changes.
@@ -360,25 +404,10 @@ async function phoneApp(platform, ui) {
   const { createFingerprintAsync, SourceSkips } = createRequire(join(ui, "package.json"))("@expo/fingerprint")
   const { hash: fingerprint } = await createFingerprintAsync(mobile, { platforms: [platform], silent: true, sourceSkips: SourceSkips.PackageJsonScriptsAll })
   const file = join(FACTORY, "apps", `${fingerprint}.${platform === "android" ? "apk" : "app"}`)
-  const lock = join(FACTORY, "apps", `${platform}.lock`)
-  mkdirSync(dirname(file), { recursive: true })
-  while (!existsSync(file)) {
-    try {
-      mkdirSync(lock)
-    } catch (error) {
-      if (error.code !== "EEXIST") throw error
-      await sleep(5000)
-      continue
-    }
-    try {
-      console.error(`The native code changed. The ${platform} build takes about 7 minutes.`)
-      const built = platform === "android" ? buildAndroid(mobile) : buildIos(mobile)
-      cpSync(built, `${file}.new`, { recursive: true })
-      renameSync(`${file}.new`, file)
-    } finally {
-      rmSync(lock, { recursive: true })
-    }
-  }
+  await buildOnce(file, join(FACTORY, "apps", `${platform}.lock`), () => {
+    console.error(`The native code changed. The ${platform} build takes about 7 minutes.`)
+    return platform === "android" ? buildAndroid(mobile) : buildIos(mobile)
+  })
   return file
 }
 

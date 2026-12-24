@@ -9,7 +9,7 @@ import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { get } from "node:https"
 import { join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
-import { apiEnvironment, background, context, must, psql, setFlags, stop, TEST_CODE, until, upServices } from "./app.mjs"
+import { alive, apiEnvironment, background, context, must, psql, setFlags, stop, TEST_CODE, until, upServices } from "./app.mjs"
 
 const SLOT = 9
 export const EVALUATION_KEY = "/orbit/staging/api/AI__EvalApiKey"
@@ -113,15 +113,6 @@ function prepareAccounts({ database }, ids, path) {
     psql(`INSERT INTO "AppFeatureFlagAccounts" ("FlagKey", "UserId", "CreatedAtUtc") SELECT "Key", unnest('{${ids.join(",")}}'::uuid[]), now() FROM "AppFeatureFlags" WHERE "Key" = '${flag}' ON CONFLICT DO NOTHING`, database)
   }
   setFlags({ database }, path === "change-plan" ? [] : ["ai_change_plan"])
-}
-
-const alive = (pid) => {
-  try {
-    process.kill(pid, 0)
-    return true
-  } catch (error) {
-    return error.code === "EPERM"
-  }
 }
 
 /**
