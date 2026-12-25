@@ -199,7 +199,7 @@ describe('ReferralDrawer', () => {
   })
 
   it('shows feedback when the native share operation rejects', async () => {
-    const share = vi.fn().mockRejectedValue(new DOMException('No share target', 'AbortError'))
+    const share = vi.fn().mockRejectedValue(new DOMException('Not allowed', 'NotAllowedError'))
     Object.defineProperty(navigator, 'share', {
       configurable: true,
       value: share,
@@ -214,6 +214,15 @@ describe('ReferralDrawer', () => {
       text: 'referral.share.neutral:{}',
       url: mockReferralUrl,
     })
+  })
+
+  it('says nothing when the person closes the share sheet', async () => {
+    const share = vi.fn().mockRejectedValue(new DOMException('Share canceled', 'AbortError'))
+    Object.defineProperty(navigator, 'share', { configurable: true, value: share })
+    render(<ReferralDrawer open={true} onOpenChange={vi.fn()} />)
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'referral.drawer.share' })) })
+    expect(share).toHaveBeenCalledOnce()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
   it('shows a failed share once, as an alert', async () => {

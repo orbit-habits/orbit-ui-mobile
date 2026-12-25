@@ -59,7 +59,8 @@ async function renderToday(view: 'today' | 'all') {
   watched = view === 'today' ? 'Moon' : 'HabitRow'
   useUIStore.setState({ activeView: view })
   const rendered = await renderHabitList({ view, showCompleted: true })
-  await waitFor(() => expect(rendered.container.querySelectorAll(`[data-habit-id]:not([data-habit-id^="step:"])`).length).toBeGreaterThanOrEqual(19))
+  if (view === 'today') await waitFor(() => expect(rendered.container.querySelector('[data-habit-id="habit-3"]')).toBeInTheDocument())
+  else await waitFor(() => expect(rendered.container.querySelectorAll('[data-habit-id]').length).toBeGreaterThanOrEqual(19))
   await waitForRowMotion()
   await settle(rendered.client)
   rowRenders.length = 0

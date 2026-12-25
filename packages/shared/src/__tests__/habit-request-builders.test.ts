@@ -532,6 +532,17 @@ describe('buildRescheduleUpdateRequest', () => {
     })
   })
 
+  it.each([
+    ['18:00', '19:00'],
+    ['07:15', '08:15'],
+    ['23:30', undefined],
+  ])('keeps the duration of a habit of 08:00 to 09:00 that moves to %s', (dueTime, dueEndTime) => {
+    const habit = createMockHabit({ dueTime: '08:00', dueEndTime: '09:00' })
+    const request = buildRescheduleUpdateRequest(habit, createMockRescheduleSuggestion({ dueTime }))
+    expect(request.dueTime).toBe(dueTime)
+    expect(request.dueEndTime).toBe(dueEndTime)
+  })
+
   it('keeps a one-time suggestion one-time (no cadence fields)', () => {
     const habit = createMockHabit({ title: 'Renew passport', frequencyUnit: null, frequencyQuantity: null })
     const suggestion = createMockRescheduleSuggestion({
@@ -562,14 +573,14 @@ describe('buildRescheduleUpdateRequest', () => {
     expect(request.days).toEqual(['Monday', 'Thursday'])
   })
 
-  it('overrides the due time when the suggestion provides one and drops the stale end time', () => {
+  it('overrides the due time when the suggestion provides one and moves the end time with it', () => {
     const habit = createMockHabit({ dueTime: '06:00:00', dueEndTime: '07:00:00' })
     const suggestion = createMockRescheduleSuggestion({ dueTime: '18:00:00' })
 
     const request = buildRescheduleUpdateRequest(habit, suggestion)
 
     expect(request.dueTime).toBe('18:00:00')
-    expect(request.dueEndTime).toBeUndefined()
+    expect(request.dueEndTime).toBe('19:00')
   })
 
   it('preserves the habit due time and end time when the suggestion has none', () => {

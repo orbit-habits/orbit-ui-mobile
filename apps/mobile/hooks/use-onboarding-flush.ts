@@ -1,5 +1,8 @@
 import { setOnboardingProPending } from '@/hooks/use-onboarding-pro-pending'
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { AppState } from 'react-native'
+import NetInfo from '@react-native-community/netinfo'
+import { useTranslation } from 'react-i18next'
 import { useQueryClient } from '@tanstack/react-query'
 import { habitKeys, goalKeys, profileKeys, gamificationKeys, refetchHabitLists } from '@orbit/shared/query'
 import type { Profile } from '@orbit/shared/types/profile'
@@ -8,6 +11,8 @@ import {
   useOnboardingDraftStore,
   useOnboardingDraftHydrated,
 } from '@/stores/onboarding-draft-store'
+import { onboardingSendRetryDelay } from '@orbit/shared/utils/onboarding-send-retry'
+import { useAppToast } from '@/hooks/use-app-toast'
 import { useApplyOnboarding } from '@/hooks/use-apply-onboarding'
 import { useProfile } from '@/hooks/use-profile'
 import { usePushNotifications } from '@/hooks/use-push-notifications'
@@ -15,10 +20,30 @@ import { captureError } from '@/lib/sentry'
 import { getAccountId } from '@/lib/account-scope'
 import { getAccountGeneration, getSessionEpoch } from '@/lib/session-epoch'
 
+function useSendAgain(failures: number, sendAgain: () => void) {
+  useEffect(() => {
+    if (failures === 0) return
+    const timer = setTimeout(sendAgain, onboardingSendRetryDelay(failures))
+    let wasOffline = false
+    const stopNetwork = NetInfo.addEventListener((state) => {
+      const online = state.isConnected === true && state.isInternetReachable !== false
+      if (online && wasOffline) sendAgain()
+      wasOffline = !online
+    })
+    const appState = AppState.addEventListener('change', (state) => { if (state === 'active') sendAgain() })
+    return () => {
+      clearTimeout(timer)
+      stopNetwork()
+      appState.remove()
+    }
+  }, [failures, sendAgain])
+}
+
 /**
  * After a successful auth whose account has not yet onboarded, flushes buffered onboarding
  * answers to the idempotent apply endpoint. Concurrent runs are guarded so a single flush is
- * in flight at a time.
+ * in flight at a time. A failed send is told once, and the answers go again after a wait or as
+ * soon as the app is back.
  */
 export function useOnboardingFlush(): void {
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated)
@@ -32,6 +57,14 @@ export function useOnboardingFlush(): void {
   const pushRegistrationFailed = useOnboardingDraftStore((state) => state.pushRegistrationFailed)
   const runningRef = useRef(false)
   const [retryGeneration, setRetryGeneration] = useState(0)
+  const [failures, setFailures] = useState(0)
+  const toldRef = useRef(false)
+  const failedAttemptRef = useRef<number | null>(null)
+  const { t } = useTranslation()
+  const { showError } = useAppToast()
+  const sendAgain = useCallback(() => {
+    if (!runningRef.current) setRetryGeneration((generation) => generation + 1)
+  }, [])
 
   const shouldFlush =
     isAuthenticated &&
@@ -41,8 +74,17 @@ export function useOnboardingFlush(): void {
     !!profile &&
     !profile.hasCompletedOnboarding
 
+  useSendAgain(shouldFlush ? failures : 0, sendAgain)
   useEffect(() => {
-    if (!shouldFlush || runningRef.current) return
+    if (failures === 0) toldRef.current = false
+    if (failures === 0 || toldRef.current) return
+    toldRef.current = true
+    showError(t('onboarding.flow.sendFailed'))
+  }, [failures, showError, t])
+
+  useEffect(() => {
+    if (!shouldFlush) failedAttemptRef.current = null
+    if (!shouldFlush || runningRef.current || failedAttemptRef.current === retryGeneration) return
     runningRef.current = true
     const intendedAccountId = getAccountId()
     const accountGeneration = getAccountGeneration()
@@ -67,6 +109,7 @@ export function useOnboardingFlush(): void {
         if (intendedAccountId !== null) await setOnboardingProPending(intendedAccountId, true)
         if (!stillCurrent()) return
         useOnboardingDraftStore.getState().reset()
+        setFailures(0)
         if (!stillCurrent()) return
         queryClient.setQueryData<Profile>(profileKeys.detail(), (old) =>
           old ? { ...old, hasCompletedOnboarding: true } : old,
@@ -79,13 +122,17 @@ export function useOnboardingFlush(): void {
         ])
       } catch (error) {
         if (!stillCurrent()) return
-        if (onboardingApplied && pushPermissionGranted) {
-          useOnboardingDraftStore.getState().markPushRegistrationFailed()
-        }
+        if (!onboardingApplied) {
+          failedAttemptRef.current = retryGeneration
+          setFailures((count) => count + 1)
+        } else if (pushPermissionGranted) useOnboardingDraftStore.getState().markPushRegistrationFailed()
         captureError(error)
       } finally {
         runningRef.current = false
-        if (!stillCurrent()) setRetryGeneration((generation) => generation + 1)
+        if (!stillCurrent()) {
+          setFailures(0)
+          setRetryGeneration((generation) => generation + 1)
+        }
       }
     }
 

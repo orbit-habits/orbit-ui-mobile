@@ -2,7 +2,6 @@ import { measureTextOverflow } from './text-overflow-geometry'
 import { expect, type Locator, type Page } from '@playwright/test'
 import en from '@orbit/shared/i18n/en.json'
 import ptBr from '@orbit/shared/i18n/pt-BR.json'
-import { createTranslator } from 'next-intl'
 import { formatPrice, monthlyEquivalent } from '@orbit/shared/utils/subscription-pricing'
 import { subscriptionPlansFixtures } from '../../test-support/hermetic/mock-api/fixtures/subscription-plans'
 import { test } from './upgrade-fixtures'
@@ -139,7 +138,7 @@ for (const [locale, messages] of [['en', en], ['pt-BR', ptBr]] as const) {
           const overflows = await upgradeScreen.evaluate(measureTextOverflow, 'p,h1,h2,a,button,span')
           expect(overflows, `subscription copy stays inside the layout at ${width}px`).toEqual([])
 
-          const usageLines = await lineCountsOf(page, subscriptionState === 'lifetime' || subscriptionState === 'pastDue' ? 'p.k-cap' : '[role="progressbar"] ~ small')
+          const usageLines = await lineCountsOf(page, subscriptionState === 'lifetime' || subscriptionState === 'pastDue' ? 'p.k-cap >> nth=0' : '[role="progressbar"] ~ small')
           if (subscriptionState === 'lapsed' || subscriptionState === 'loading' || subscriptionState === 'loadFailed') {
             expect(usageLines).toEqual([])
           } else {

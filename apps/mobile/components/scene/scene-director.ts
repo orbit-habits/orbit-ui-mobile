@@ -146,6 +146,7 @@ export function createDirector(view: SceneView): SceneDirector {
         if (drawn) return
         drawn = true
         view.show(true)
+        standIn.follow()
         if (standIn.on) setTimeout(() => { standIn.stop() }, SHOWN_AFTER)
         else standIn.stop()
         publishScene({ live: true, onCreate: seated })

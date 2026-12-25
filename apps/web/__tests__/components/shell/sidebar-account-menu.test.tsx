@@ -16,7 +16,7 @@ const locale = vi.hoisted(() => ({ portuguese: false }))
 const navigation = vi.hoisted(() => ({ pathname: '/profile', back: vi.fn(), push: vi.fn() }))
 vi.mock('next/navigation', () => ({ useRouter: () => navigation, usePathname: () => navigation.pathname, useParams: () => ({}) }))
 vi.mock('@/hooks/use-profile', () => ({ useProfile: () => ({ profile: { name: props.account, email: props.accountEmail } }) }))
-vi.mock('@/hooks/use-notification-inbox', () => ({ useNotificationInbox: () => ({ visibleUnreadCount: 0 }) }))
+vi.mock('@/hooks/use-notification-inbox', () => ({ useVisibleUnreadCount: () => 0 }))
 vi.mock('@/components/command/command-palette', () => ({ CommandPalette: () => null }))
 vi.mock('@/hooks/use-habit-search', () => ({ useHabitSearch: () => ({ text: '', query: '', changeText: vi.fn() }) }))
 vi.mock('next-intl', () => ({ useLocale: () => 'en', useTranslations: () => (key: string) => key === 'profile.settingsRows.signOut'
@@ -41,7 +41,7 @@ beforeEach(() => {
     addEventListener: vi.fn(), removeEventListener: vi.fn(),
   })))
 })
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => { vi.unstubAllGlobals(); sessionStorage.clear() })
 
 it.each(['shell', 'route', 'both'])('keeps the account menu open through deferred %s navigation focus', async (owner) => {
   const frames = new Map<number, FrameRequestCallback>()
@@ -86,6 +86,7 @@ it.each(['shell', 'route', 'both'])('keeps the account menu open through deferre
 
 it.each([false, true])('dismisses the account menu before leaving search with portuguese=%s', async (portuguese) => {
   locale.portuguese = portuguese
+  sessionStorage.setItem('orbit-app-navigation-history', JSON.stringify({ entries: ['/calendar', location.pathname], index: 1 }))
   const user = userEvent.setup()
   render(<ShellWide {...props}><SearchPage /></ShellWide>)
   const trigger = screen.getByRole('button', { name: accountLabel })

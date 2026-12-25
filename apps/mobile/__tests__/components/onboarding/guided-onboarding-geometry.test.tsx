@@ -72,3 +72,11 @@ describe.each(['pt-BR', 'en'])('guided onboarding screens in %s on a phone', (la
     expect(found, found.join(' | ')).toEqual([])
   })
 })
+
+it.each([['week', 'Você usou as 100 mensagens de IA da semana.'], ['day', 'Você usou as 100 mensagens de IA de hoje.']] as const)('says that the allowance of the %s is used', async (allowancePeriod, words) => {
+  mocks.language = 'pt-BR'
+  useOnboardingDraftStore.setState({ introSeen: true })
+  const summary = { ...props({ step: ONBOARDING_WHEN_STEP, phrase: 'andar todo dia às 8:00' }), atLimit: true, allowance: 100, allowancePeriod }
+  await act(() => { tree = create(<GuidedOnboardingFlow {...summary} />) as never })
+  expect(JSON.stringify(tree!.toJSON())).toContain(words)
+})

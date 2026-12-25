@@ -2,7 +2,7 @@
 
 import { Fragment, Suspense, useState } from 'react'
 import { useLocale, useTranslations } from 'next-intl'
-import type { GuidedGoalFlowNavigation } from '@orbit/shared/hooks'
+import { goalHabitsWithNew, type GuidedGoalFlowNavigation } from '@orbit/shared/hooks'
 import type { GoalType } from '@orbit/shared/types/goal'
 import { MAX_GOAL_TITLE_LENGTH, MAX_GOAL_UNIT_LENGTH, MAX_HABITS_PER_GOAL } from '@orbit/shared/validation'
 import {
@@ -15,7 +15,9 @@ import { Desk } from '@/components/kit/desk'
 import { SentenceScreen } from '@/components/kit/screens'
 import { Sentence, SentenceQuestion, SentenceWord } from '@/components/kit/sentence'
 import { NumberStepper } from '@/components/kit/number-stepper'
+import { PickList } from '@/components/kit/pick-list'
 import { FlowTop } from '@/components/kit/top-bar'
+import { Caption, ErrorText } from '@/components/kit/words'
 import { DateField } from '@/components/ui/date-field'
 import { InlineLoadError } from '@/components/ui/inline-load-error'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -79,12 +81,12 @@ function HabitsDesk({ habits, goalType }: Readonly<{ habits: NonNullable<GoalSen
   return (
     <>
       {query.isError ? <InlineLoadError message={t('goals.form.habitsError')} onRetry={() => void query.refetch()} /> : null}
-      {query.isLoading ? <Skeleton variant="settings" rows={3} label={t('goals.form.habitsLoading')} /> : <div className="-m-1 max-h-[22dvh] overflow-y-auto p-1"><Answers label={t('goals.flow.habits.question')} multiple options={items.map((habit) => ({ value: habit.id, label: habit.title, disabled: !habits.ids.includes(habit.id) && atLimit }))} value={habits.ids} onChange={(id) => habits.onChange(toggleSelectedId(habits.ids, id))} /></div>}
+      {query.isLoading ? <Skeleton variant="settings" rows={3} label={t('goals.form.habitsLoading')} /> : <PickList habits label={t('goals.flow.habits.question')} items={items} selected={new Set(habits.ids)} full={atLimit} searchLabel={t('goals.form.searchHabits')} searchMiss={t('goals.form.searchHabitsMiss')} onToggle={(id) => habits.onChange(toggleSelectedId(habits.ids, id))} />}
       <GoalHabitsSelectionNote selectedIds={habits.ids} goalType={goalType} />
-      {atLimit ? <p className="k-note">{t('goals.detail.linkedLimit', { count: MAX_HABITS_PER_GOAL })}</p> : null}
-      {habitFormState === 'error' ? <p role="alert" className="k-note">{t('goals.form.habitFormError')}</p> : null}
+      {atLimit ? <Caption>{t('goals.detail.linkedLimit', { count: MAX_HABITS_PER_GOAL })}</Caption> : null}
+      {habitFormState === 'error' ? <ErrorText>{t('goals.form.habitFormError')}</ErrorText> : null}
       <PillButton variant="ghost" loading={habitFormState === 'loading'} onClick={() => void openHabitForm()}>{t('habits.createHabit')}</PillButton>
-      {creatingHabit ? <Suspense fallback={null}><CreateHabitModal open onOpenChange={(open: boolean) => { if (!open) setCreatingHabit(false) }} /></Suspense> : null}
+      {creatingHabit ? <Suspense fallback={null}><CreateHabitModal open onHabitMade={(habitId: string) => habits.onChange(goalHabitsWithNew(habits.ids, habitId))} onOpenChange={(open: boolean) => { if (!open) setCreatingHabit(false) }} /></Suspense> : null}
     </>
   )
 }
@@ -101,6 +103,7 @@ function TrackRows({ value, onChange }: Readonly<{ value: GoalType; onChange: (t
 
 function StepDesk({ step, props }: Readonly<{ step: GoalFlowStep; props: GoalSentenceProps }>) {
   const t = useTranslations()
+  const locale = useLocale()
   const { draft, hint, submit, flow, habits } = props
   const streak = draft.goalType === 'Streak'
   if (step === 'what') {
@@ -113,8 +116,8 @@ function StepDesk({ step, props }: Readonly<{ step: GoalFlowStep; props: GoalSen
     const question = t(streak ? 'goals.form.streakTarget' : 'goals.form.targetValueQuestion')
     return (
       <>
-        <NumberStepper value={goalAmountShown(draft.targetValue)} min={1} lessLabel={t('goals.form.targetLess')} moreLabel={t('goals.form.targetMore')} onChange={(value) => draft.setTargetValue(goalAmountFromStepper(value))} typing={{ text: draft.targetValue, label: question, onText: draft.setTargetValue, onSubmit: () => submit('amount') }} />
-        {goalStepHintFor(hint, 'targetValue').error ? <p role="alert" className="k-note">{goalStepHintFor(hint, 'targetValue').error}</p> : null}
+        <NumberStepper value={goalAmountShown(draft.targetValue)} min={1} lessLabel={t('goals.form.targetLess')} moreLabel={t('goals.form.targetMore')} onChange={(value) => draft.setTargetValue(goalAmountFromStepper(value, locale))} typing={{ text: draft.targetValue, label: question, onText: draft.setTargetValue, onSubmit: () => submit('amount') }} />
+        {goalStepHintFor(hint, 'targetValue').error ? <ErrorText>{goalStepHintFor(hint, 'targetValue').error}</ErrorText> : null}
         {streak ? null : <Input label={t('goals.form.unitQuestion')} hideLabel name="goal-unit" value={draft.unit} maxLength={MAX_GOAL_UNIT_LENGTH} placeholder={t('goals.form.unitPlaceholder')} {...goalStepHintFor(hint, 'unit')} onChange={draft.setUnit} onSubmit={() => submit('amount')} />}
       </>
     )
@@ -127,7 +130,7 @@ function SentenceText({ props, step, word }: Readonly<{ props: GoalSentenceProps
   const locale = useLocale()
   const { draft, habits, mode, flow } = props
   const pieces = buildGoalSentence({
-    mode, step, returning: flow.current.trail.length > 0, goalType: draft.goalType, description: draft.description, targetValue: draft.targetValue, unit: draft.unit, deadline: draft.deadline,
+    mode, step, trail: flow.current.trail, goalType: draft.goalType, description: draft.description, targetValue: draft.targetValue, unit: draft.unit, deadline: draft.deadline,
     habitNames: habits?.names, habitsEditable: habits?.editable, locale, translate: (key, values) => t(key, values),
   })
   return (
@@ -156,9 +159,9 @@ export function GoalSentence(props: Readonly<GoalSentenceProps>) {
   }
   const sentence = <SentenceText props={props} step={step} word={word} />
   const saveWays = <><PillButton loading={save.loading} onClick={save.onPress}>{save.label}</PillButton></>
-  const next = step === 'amount' || step === 'habits' ? <PillButton onClick={() => (step === 'amount' ? props.submit('amount') : flow.advance())}>{t('habits.flow.continue')}</PillButton> : undefined
+  const next = step === 'what' || step === 'amount' || step === 'habits' ? <PillButton onClick={() => (step === 'habits' ? flow.advance() : props.submit(step))}>{t('habits.flow.continue')}</PillButton> : undefined
   const note = GOAL_SENTENCE_NOTES[step] ? t(GOAL_SENTENCE_NOTES[step] ?? '') : undefined
-  const saving = <div className="k-foot">{saveWays}{save.error ? <p role="alert" className="k-note">{save.error}</p> : null}</div>
+  const saving = <div className="k-foot">{saveWays}{save.error ? <ErrorText>{save.error}</ErrorText> : null}</div>
   const answers = <Desk note={note} ways={next}><StepDesk step={step} props={props} /></Desk>
   const byStep: Partial<Record<GoalFlowStep, React.ReactNode>> = { deadline: <DeadlineDesk draft={props.draft} advance={flow.advance} note={note} />, summary: saving }
   const desk = byStep[step] ?? answers

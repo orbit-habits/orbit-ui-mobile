@@ -54,6 +54,7 @@ export function FailureScreen({ error, retry }: Readonly<{ error: unknown; retry
   return (
     <div data-state={countdown ? 'throttle' : 'failure'} aria-busy={retrying || undefined} className="flex flex-1 flex-col">
       <MomentScreen
+        announce="alert"
         bar={false}
         title={title}
         line={t(failureBodyKey(accountChanged, countdown !== null))}

@@ -63,6 +63,21 @@ i18n.t('common.save')`,
       })
   }
 
+  const goals = (metrics) => ({ ...catalog, goals: { metrics } })
+  const passedKeys = {
+    "packages/shared/src/goal-model.ts": `export function rate(metric) { return { labelKey: 'goals.metrics.weeklyAdherence', value: metric } }`,
+    "packages/shared/src/words.ts": `export function words(options) { return options.translate.t('hideCompleted') }`,
+    "packages/shared/src/__tests__/goal-model.test.ts": `expect(rate(1).labelKey).toBe('goals.metrics.noSuchKey')`,
+  }
+  check("check-i18n-usage.mjs", "accepts a key that a model hands to a screen while both catalogs have it",
+    ["--root", repository("passed-key", passedKeys, goals({ weeklyAdherence: "Weekly rate" }))], { status: 0 })
+  check("check-i18n-usage.mjs", "rejects a key that a model hands to a screen when no catalog has it",
+    ["--root", repository("missing-passed-key", passedKeys, goals({ onTrack: "On track" }))], {
+      status: 1,
+      stderr: /^packages\/shared\/src\/goal-model\.ts:1: missing goals\.metrics\.weeklyAdherence in en\.json, pt-BR\.json$/m,
+      stdout: /; 1 misses/,
+    })
+
   const boundaryPaths = [
     "apps/mobile/app/upgrade.tsx",
     "apps/mobile/app/use-login-flow.ts",

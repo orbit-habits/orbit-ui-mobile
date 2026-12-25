@@ -175,6 +175,7 @@ it('excludes General habits only from the Skip page', async () => {
   expect(text()).toContain('Undated routine')
   await TestRenderer.act(() => { expect(dismissTopOverlay('system-back')).toBe(true) })
   await pressLabel('Skip a habit')
+  expect(text()).toContain(en.command.page.skip)
   expect(text()).not.toContain('Undated routine')
   await pressLabel('Daily walk')
   expect(mocks.skip).toHaveBeenCalledWith({ habitId: 'daily' }, expect.any(Object))
@@ -515,13 +516,22 @@ describe('mobile search', () => {
     await pressText(page === 'log' ? 'Log a habit' : 'Skip a habit')
     await type('walk')
     expect(mocks.query).toHaveBeenLastCalledWith({ search: 'walk', page: 1, pageSize: 20 })
-    const choices = tree.root.findAll((node) => String(node.type) === 'Pressable' && node.props.role === 'button' && node.props.accessibilityLabel === 'Walk to the shop in the name')
+    const name = `Walk to the shop Part of ${depth === 1 ? 'House routine' : 'Errands'} in the name`
+    const choices = tree.root.findAll((node) => String(node.type) === 'Pressable' && node.props.role === 'button' && node.props.accessibilityLabel === name)
     const onPress = choices[0]!.props.onPress as () => void
     await TestRenderer.act(() => { onPress() })
     expect(mocks[page]).toHaveBeenCalledWith(page === 'log' ? { habitId: 'child', intent: 'log' } : { habitId: 'child' }, expect.objectContaining({ onSuccess: expect.any(Function) }))
     expect(choices).toHaveLength(1)
-    expect(choices[0]!.props.accessibilityLabel).toBe('Walk to the shop in the name')
     expect(mocks.push).not.toHaveBeenCalled()
+  })
+
+  it.each([1, 2])('opens the sub-habit that matches at depth %i, not its parent', async (depth) => {
+    mocks.query.mockReturnValue(descendantResult(depth))
+    await mount()
+    await type('walk')
+    await pressLabel(`Open Walk to the shop Part of ${depth === 1 ? 'House routine' : 'Errands'} in the name`)
+    expect(mocks.push).toHaveBeenCalledWith('/habits/child')
+    expect(text()).not.toContain('Open House routine')
   })
 
   it('shows a total no match on an empty action page', async () => {

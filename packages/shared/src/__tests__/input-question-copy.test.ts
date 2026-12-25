@@ -22,7 +22,6 @@ const QUESTION_KEYS = [
   'chat.templates.searchQuestion',
   'chat.habitSuggestions.promptQuestion',
   'onboarding.flow.what.label',
-  'onboarding.flow.when.direct',
   'onboarding.flow.when.scheduleMode',
   'onboarding.flow.when.frequencyUnitLabel',
   'onboarding.flow.when.daysLabel',
@@ -39,7 +38,7 @@ const SCREEN_QUESTIONS = {
   apiKeySheet: ['orbitMcp.keyName', 'profile.apiKeys.scopeLabel'],
   support: ['profile.support.subject', 'profile.support.message'],
   onboardingWhat: ['onboarding.flow.what.title', 'onboarding.flow.what.label'],
-  onboardingWhen: ['onboarding.flow.when.direct', 'onboarding.flow.when.scheduleMode', 'onboarding.flow.when.frequencyUnitLabel', 'onboarding.flow.when.daysLabel', 'onboarding.flow.when.timeLabel'],
+  onboardingWhen: ['onboarding.flow.when.scheduleMode', 'onboarding.flow.when.frequencyUnitLabel', 'onboarding.flow.when.daysLabel', 'onboarding.flow.when.timeLabel'],
   moveParent: ['habits.moveParent.searchQuestion', 'habits.moveParent.destinations'],
   choiceBlock: ['chat.choice.freeText'],
 } as const

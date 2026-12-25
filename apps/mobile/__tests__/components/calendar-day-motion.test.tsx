@@ -108,7 +108,7 @@ function monthState(overrides: Partial<CalendarScreenState>): CalendarScreenStat
 describe('the month view with the guided flows on, on Android', () => {
   it('keeps the create action of an empty month and opens the create flow on the selected day', () => {
     const push = vi.spyOn(useRouter(), 'push')
-    const view = monthState({ monthDisplayState: 'empty', selectedDay: '2026-11-01' })
+    const view = monthState({ quietMonth: true, monthDisplayState: 'empty', selectedDay: '2026-11-01' })
     const tree = render(<CalendarViewRouter state={view} />)
     expect(tree.root.findAll((node) => node.type === 'Text' && node.props.children === 'calendar.emptyMonth').length).toBeGreaterThan(0)
     const create = byTestId(tree, 'pill').find((node) => typeof node.type === 'string')!
@@ -117,7 +117,7 @@ describe('the month view with the guided flows on, on Android', () => {
   })
 
   it('says the future month has nothing yet and offers no create action', () => {
-    const tree = render(<CalendarViewRouter state={monthState({ monthDisplayState: 'future' })} />)
+    const tree = render(<CalendarViewRouter state={monthState({ quietMonth: true, monthDisplayState: 'future' })} />)
     expect(tree.root.findAll((node) => node.type === 'Text' && node.props.children === 'calendar.futureMonth').length).toBeGreaterThan(0)
     expect(byTestId(tree, 'pill')).toHaveLength(0)
   })
@@ -125,7 +125,7 @@ describe('the month view with the guided flows on, on Android', () => {
   it('opens the create flow of an empty month the same way with the guided flows off', () => {
     state.guided = false
     const push = vi.spyOn(useRouter(), 'push')
-    const view = monthState({ monthDisplayState: 'empty', selectedDay: '2026-11-01' })
+    const view = monthState({ quietMonth: true, monthDisplayState: 'empty', selectedDay: '2026-11-01' })
     const tree = render(<CalendarViewRouter state={view} />)
     expect(tree.root.findAll((node) => node.type === 'Text' && node.props.children === 'calendar.emptyMonth').length).toBeGreaterThan(0)
     TestRenderer.act(() => (byTestId(tree, 'pill').find((node) => typeof node.type === 'string')!.props.onPress as () => void)())

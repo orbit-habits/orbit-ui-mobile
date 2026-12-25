@@ -103,6 +103,35 @@ describe.each([{ locale: 'en', messages: en }, { locale: 'pt-BR', messages: ptBR
     expect(onCreate).toHaveBeenCalledWith({ name: 'Script', scopes: ['read_habits', 'write_habits'], expiresAtUtc: '2026-11-20T14:59:59.000Z' }, expect.any(Function))
   })
 
+  it('moves between the answers with the arrow keys and answers only on a press', async () => {
+    const onCreate = vi.fn(() => Promise.resolve(createdKey))
+    mount(locale, messages, { onCreate, onClose: vi.fn() })
+    fireEvent.change(screen.getByRole('textbox', { name: messages.orbitMcp.keyName }), { target: { value: 'Script' } })
+    fireEvent.click(screen.getByRole('button', { name: messages.common.continue }))
+    const [first, second] = screen.getAllByRole('radio')
+    first!.focus()
+    fireEvent.keyDown(first!, { key: 'ArrowRight' })
+    expect(second).toHaveFocus()
+    expect(screen.getByRole('heading', { level: 1, name: messages.profile.apiKeys.accessQuestion })).toBeInTheDocument()
+    fireEvent.click(second!)
+    const never = screen.getByRole('radio', { name: messages.common.never })
+    await act(async () => { fireEvent.keyDown(never, { key: 'ArrowRight' }) })
+    expect(onCreate).not.toHaveBeenCalled()
+  })
+
+  it('says that the copy failed and keeps the key on the page', async () => {
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText: vi.fn(() => Promise.reject(new Error('refused'))) } })
+    mount(locale, messages, { onCreate: vi.fn(() => Promise.resolve(createdKey)), onClose: vi.fn() })
+    fireEvent.change(screen.getByRole('textbox', { name: messages.orbitMcp.keyName }), { target: { value: 'Script' } })
+    fireEvent.click(screen.getByRole('button', { name: messages.common.continue }))
+    fireEvent.click(screen.getByRole('radio', { name: messages.orbitMcp.permReadOnly }))
+    await act(async () => { fireEvent.click(screen.getByRole('radio', { name: messages.common.never })) })
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: messages.orbitMcp.copy })) })
+    expect(screen.getByText(messages.orbitMcp.keyCopyError)).toBeInTheDocument()
+    expect(screen.getByText('orb_secret_value')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: messages.orbitMcp.copied })).toBeNull()
+  })
+
   it('hands the flow to the code question without reporting it as left', async () => {
     vi.mocked(captureGuidedFlowEvent).mockClear()
     const onCreate = vi.fn(async (_request: unknown, onCreateGrantRequired: () => Promise<void>) => { await onCreateGrantRequired(); return null })

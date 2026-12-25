@@ -18,7 +18,7 @@ function Waiting({ habit, onOpen, onLog }: Readonly<{ habit: NormalizedHabit; on
       <button type="button" className="k-open text-start" onClick={onOpen}>
         <span className="k-txt"><b>{habit.title}</b>{habit.dueTime ? <small>{displayTime(habit.dueTime)}</small> : null}</span>
       </button>
-      {onLog ? <HabitCheck checked={false} label={`${t('habits.logHabit')}: ${habit.title}`} onPress={onLog} /> : null}
+      {onLog ? <HabitCheck checked={false} slip={habit.isBadHabit} label={`${t('habits.logHabit')}: ${habit.title}`} onPress={onLog} /> : null}
     </div>
   )
 }

@@ -63,6 +63,7 @@ vi.mock('@/hooks/use-time-format', () => ({
 }))
 
 import { CalendarDayDetail } from '@/components/calendar/calendar-day-detail'
+import { CalendarHabitRow } from '@/components/calendar/calendar-habit-row'
 import { CheckRow } from '@/components/ui/check-row'
 import { CalendarPickerSection } from '@/components/calendar-sync/calendar-picker-section'
 
@@ -180,7 +181,7 @@ describe('CalendarDayDetail', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 
-  it.each([false, true])('carries the schedule emoji and draws no tile for a habit without one with loggable=%s', (loggable) => {
+  it.each([false, true])('carries the schedule emoji, and the first letter for a habit without one, with loggable=%s', (loggable) => {
     const date = '2025-06-15'
     const entries = buildCalendarDayMap({ habits: [
       createMockHabitScheduleItem({ id: 'emoji', title: 'Read', emoji: '📚', scheduledDates: [date], instances: [] }),
@@ -188,7 +189,7 @@ describe('CalendarDayDetail', () => {
     ], logs: {} }, { from: date, to: date }).get(date)!
     renderDetail({ entries, loggable })
     expect(screen.getByText('📚')).toBeInTheDocument()
-    expect(screen.queryByText('W', { exact: true })).toBeNull()
+    expect(screen.getByText('W', { exact: true })).toHaveAttribute('aria-hidden', 'true')
   })
 
   describe.each(['UTC', 'America/Sao_Paulo', 'Pacific/Auckland'])('day card headings in %s', (timeZone) => {
@@ -339,9 +340,8 @@ describe('CalendarDayDetail', () => {
     expect(screen.getByText('08:00')).toBeInTheDocument()
     expect(screen.getByText('09:00')).toBeInTheDocument()
     expect(screen.getByText('10:00')).toBeInTheDocument()
-    expect(screen.getByRole('img', { name: 'done' })).toBeInTheDocument()
-    expect(screen.getAllByRole('img', { name: 'not logged' })).toHaveLength(1)
-    expect(screen.getAllByRole('img', { name: 'calendar.status.upcoming' })).toHaveLength(1)
+    expect(screen.getByRole('button', { name: 'Walk, not logged' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Swim, calendar.status.upcoming' })).toBeInTheDocument()
   })
 
   it('labels a missed avoid-habit row as resisted and an upcoming one as upcoming', () => {
@@ -354,9 +354,22 @@ describe('CalendarDayDetail', () => {
     })
 
     expect(screen.getAllByText('08:00')).toHaveLength(3)
-    expect(screen.getByRole('img', { name: 'indulged' })).toBeInTheDocument()
-    expect(screen.getByRole('img', { name: 'resisted' })).toBeInTheDocument()
-    expect(screen.getByRole('img', { name: 'calendar.status.upcoming' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Sweets, indulged' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Smoking, resisted' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Beer, calendar.status.upcoming' })).toBeInTheDocument()
+  })
+
+  it('opens the habit from every part of a row that cannot be logged, its mark of the day too', () => {
+    const openRow = vi.fn()
+    const { container } = render(<CalendarHabitRow title="Read" meta="" checked={false} statusLabel="not logged" onOpen={openRow} />)
+    fireEvent.click(container.querySelector('.k-dot')!)
+    expect(openRow).toHaveBeenCalledOnce()
+  })
+
+  it('mounts only the habits near the screen when a day has a thousand', () => {
+    renderDetail({ entries: Array.from({ length: 1000 }, (_, index) => makeEntry({ habitId: `many-${index}`, title: `Habit ${index}`, status: 'upcoming' })) })
+    expect(screen.getByRole('button', { name: /^Habit 0,/ })).toBeInTheDocument()
+    expect(screen.getAllByRole('button', { name: /^Habit \d+,/ }).length).toBeLessThan(60)
   })
 
   it('uses check rows on loggable days and reports the requested state', () => {
@@ -717,8 +730,8 @@ describe('CalendarDayDetail mixed-type family carry', () => {
       { from: '2026-09-01', to: '2026-09-30' }, new Date('2026-09-29T12:00:00'))
     renderDetail({ dateStr: loggedDate, entries: dayMap.get(loggedDate) ?? [] })
     expect(screen.getByText(personalText('Good child'))).toBeInTheDocument()
-    expect(screen.getByLabelText(en.calendar.status.completed)).toBeInTheDocument()
-    expect(screen.queryByLabelText(en.calendar.status.indulged)).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: `Good child, ${en.calendar.status.completed}` })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: new RegExp(en.calendar.status.indulged) })).not.toBeInTheDocument()
     expect(screen.queryByText(personalText('Bad parent'))).not.toBeInTheDocument()
   })
 })

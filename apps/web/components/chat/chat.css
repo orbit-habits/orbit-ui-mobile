@@ -21,6 +21,7 @@
 .cv-it { color: var(--fg-2); font-size: 17px; line-height: 1.5; text-wrap: pretty; overflow-wrap: anywhere; }
 .cv-it em { font-style: normal; color: var(--primary-text); font-weight: 500; }
 .cv-pic { width: 200px; max-width: 100%; height: 160px; object-fit: cover; border-radius: 14px; }
+.cv-failed { flex: none; width: 100%; max-width: 660px; margin: 0 auto; padding-inline: var(--screen-margin); }
 .cv-disclosure { width: 100%; max-width: 660px; margin: 0 auto; padding: 4px var(--screen-margin) 16px; text-align: start; color: var(--fg-3); font-size: 13px; line-height: 1.4; }
 .cv-ask { display: grid; gap: 12px; width: 100%; max-width: 660px; margin: 0 auto; padding: 0 var(--screen-margin) 18px; }
 .cv-ask > [data-page-skeleton] { height: auto; }
@@ -69,8 +70,11 @@
 .cv-bars i { align-self: end; width: 8px; height: calc(var(--v) * 1%); min-height: 3px; border-radius: 4px; background: var(--fg-1); transform-origin: bottom; animation: cv-rise .7s cubic-bezier(.2, 1.2, .4, 1) both; animation-delay: calc(var(--k) * 50ms); }
 .cv-bars .cv-hot i { background: var(--primary); }
 .cv-bars small { align-self: end; color: var(--fg-3); font-size: 12px; }
+.cv-bar { position: relative; display: block; height: 8px; }
+.cv-bar i { position: absolute; inset-block: 0; min-width: 3px; border-radius: 4px; background: var(--fg-1); }
+.cv-bar.cv-hot i { background: var(--primary); }
 @keyframes cv-rise { from { transform: scaleY(.05); } }
-.cv-wheel { position: relative; width: 190px; height: 190px; margin: 10px auto 14px; }
+.cv-wheel { --mark: 34px; --letter: 16px; position: relative; width: 190px; height: 190px; margin: 10px auto 14px; }
 .cv-wheel > span { position: absolute; left: 50%; top: 50%; display: grid; place-items: center; width: 44px; height: 44px; margin: -22px; font-size: 22px; transform: rotate(var(--a)) translateX(95px) rotate(calc(var(--a) * -1)); }
 .cv-wheel > span[data-done="true"] { filter: grayscale(1); opacity: .6; }
 .cv-wheel > b { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; font: 600 44px/1 var(--font-display); letter-spacing: -.04em; }

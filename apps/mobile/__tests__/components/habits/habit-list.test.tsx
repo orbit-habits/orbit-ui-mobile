@@ -62,7 +62,7 @@ vi.mock('react-native', async (importOriginal) => {
     }),
   }
 })
-const listQueryState = { isLoading: false, isError: false }
+const listQueryState = { isLoading: false, isError: false, isFetching: false }
 
 const PINNED_TEST_TIME = new Date('2026-09-12T09:00:00.000Z')
 vi.setSystemTime(PINNED_TEST_TIME)
@@ -76,6 +76,7 @@ afterEach(() => {
   __resetTestHostConfig()
 })
 
+const ROW_FILL_ROOM = 12
 const TODAY = formatAPIDate(new Date())
 const YESTERDAY = formatAPIDate(new Date(Date.now() - 24 * 60 * 60 * 1000))
 const TOMORROW = formatAPIDate(new Date(Date.now() + 24 * 60 * 60 * 1000))
@@ -117,6 +118,7 @@ const useHabitQueryFixture = ((...args: Parameters<typeof habitQueries.useHabits
   return useRealHook ? realQueries.useHabits(...args) : ({
     ...moveQueryResult(args[0]),
     data: listQueryState.isError ? undefined : moveQueryResult(args[0]).data,
+    isFetching: listQueryState.isFetching || moveQueryResult(args[0]).isFetching,
     isLoading: listQueryState.isLoading,
     showLoading: listQueryState.isLoading,
     isError: listQueryState.isError || moveQueryResult(args[0]).isError,
@@ -217,6 +219,7 @@ const replaySelection = vi.hoisted(() => ({
   isSelectMode: true,
   selectAllHabits: vi.fn(),
   clearSelection: vi.fn(),
+  deselectAllHabits: vi.fn(),
 }))
 const replayDelivery = vi.hoisted(() => ({ listener: null as null | ((event: {
   mutationId: string
@@ -1222,6 +1225,19 @@ describe('HabitList', () => {
     }
   })
 
+  it.each(['today', 'all', 'general'] as const)('says that nothing was found in %s only when the answer of the search is there', (view) => {
+    seedHabits([])
+    const list = <HabitList view={view} filters={{ search: 'zzzz' }} searchQuery="zzzz" showCompleted={false} onCreatePress={vi.fn()} />
+    listQueryState.isFetching = true
+    let tree!: ReturnType<typeof TestRenderer.create>
+    try {
+      TestRenderer.act(() => { tree = createTestTree(list) })
+      expect(tree.root.findAllByType(SearchEmpty)).toHaveLength(0)
+    } finally { listQueryState.isFetching = false }
+    TestRenderer.act(() => { tree = createTestTree(list) })
+    expect(tree.root.findAllByType(SearchEmpty)).toHaveLength(1)
+  })
+
   it('loads producer-shaped Todos rows with overdue logging and rescheduling available', async () => {
     skipFlow.active = true
     useActualHabitVisibility = true
@@ -1324,7 +1340,8 @@ describe('HabitList', () => {
     const list = tree.root.findAll((node: { type: unknown; props: { testID?: string } }) => typeof node.type === 'string' && node.props.testID === 'habit-list')[0]!
     expect(StyleSheet.flatten(list.props.contentContainerStyle).paddingHorizontal).toBe(isSmallScreen(width, 915) ? SCREEN_MARGIN.small : SCREEN_MARGIN.phone)
     const row = tree.root.findAll((node: { type: unknown; props: { testID?: string } }) => node.type === 'View' && node.props.testID === 'habit-row')[0]!
-    expect(StyleSheet.flatten(row.props.style).paddingHorizontal ?? 0).toBe(0)
+    const { paddingHorizontal, marginHorizontal } = StyleSheet.flatten(row.props.style)
+    expect({ paddingHorizontal, marginHorizontal }).toEqual({ paddingHorizontal: ROW_FILL_ROOM, marginHorizontal: -ROW_FILL_ROOM })
     const resolvedStyle = (style: ViewStyle | ((state: { pressed: boolean }) => ViewStyle)) => StyleSheet.flatten(typeof style === 'function' ? style({ pressed: false }) : style)
     const body = row.findAll((node: { type: unknown; props: { style?: ViewStyle | ((state: { pressed: boolean }) => ViewStyle); accessibilityRole?: string } }) => node.type === 'Pressable' && node.props.accessibilityRole === 'button'
       && resolvedStyle(node.props.style ?? {}).paddingLeft === 0)[0]!
@@ -1754,16 +1771,16 @@ describe('HabitList', () => {
     expect(rowBounds).toHaveLength(expectedDepths.length)
     expect(composition.root.findAllByType('Text').filter(isInteractiveRow).filter((node: { props: { testID?: string; children?: string } }) => node.props.testID === 'habit-row-description').map((node: { props: { children: string } }) => node.props.children)).toEqual(rows.map(() => 'Read two pages before breakfast.'))
     rowBounds.forEach((bounds, index) => {
-      const inset = margin + 16 * expectedDepths[index]! + (expectedDepths[index]! > 0 ? 20 : 0)
-      expect(bounds.width).toBe(listWidth - margin - inset)
-      expect(bounds.left).toBe(inset)
+      const inset = margin + 16 * expectedDepths[index]!
+      expect(bounds.width).toBe(listWidth - margin - inset + 2 * ROW_FILL_ROOM)
+      expect(bounds.left).toBe(inset - ROW_FILL_ROOM)
       if (index) expect(bounds.top).toBeGreaterThan(rowBounds[index - 1]!.bottom - 0.01)
-      expect(bounds.left).toBeGreaterThanOrEqual(margin)
-      expect(bounds.left + bounds.width).toBeLessThanOrEqual(listWidth - margin)
+      expect(bounds.left).toBeGreaterThan(0)
+      expect(bounds.left + bounds.width).toBeLessThan(listWidth)
       const title = geometry.find((part) => part.host.type === 'Text' && part.host.children?.includes(rows[index]!.props.habit.title) && part.style.opacity !== 0 && part.ancestors.includes(bounds.slot))!
       expect(title.host.props.numberOfLines).toBe(1)
-      expect(title.left).toBeGreaterThanOrEqual(bounds.left)
-      expect(title.left + title.width).toBeLessThanOrEqual(bounds.left + bounds.width)
+      expect(title.left).toBeGreaterThanOrEqual(inset)
+      expect(title.left + title.width).toBeLessThanOrEqual(listWidth - margin)
       expect(title.width).toBeGreaterThanOrEqual(Number((title.style as import('react-native').TextStyle).fontSize) * fontScale)
       const targets = geometry.filter((part) => part.ancestors.includes(bounds.slot) && typeof (part.host.props as { onPress?: unknown }).onPress === 'function' && ['button', 'checkbox'].includes(String((part.host.props as { accessibilityRole?: string }).accessibilityRole)))
       expect(targets.length).toBeGreaterThan(0)
@@ -1797,7 +1814,8 @@ describe('HabitList', () => {
       replayDelivery.listener?.({ mutationId: 'replayed-later', type: 'bulkSkipHabits',
         items: [{ habitId: failed.id, date: TODAY }] })
     })
-    expect(replaySelection.clearSelection).toHaveBeenCalledTimes(1)
+    expect(replaySelection.deselectAllHabits).toHaveBeenCalledTimes(1)
+    expect(replaySelection.clearSelection).not.toHaveBeenCalled()
   })
 
   it('blocks an account-old completion before it enters the offline queue', () => {
@@ -2974,7 +2992,6 @@ describe('HabitList', () => {
           searchQuery="plain"
           filters={{}}
           showCompleted
-          listHeader={React.createElement('Header')}
           onCreatePress={vi.fn()}
         />,
       )
@@ -2983,7 +3000,6 @@ describe('HabitList', () => {
     const [draggableList] = tree.root.findAllByType('DraggableFlatList')
 
     expect(draggableList).toBeTruthy()
-    expect(tree.root.findAllByType('Header')).toHaveLength(1)
     expect(tree.root.findAllByType('FlatList')).toHaveLength(0)
   })
 
@@ -3703,7 +3719,7 @@ describe('HabitList', () => {
 
     expect(draggableList.props.initialNumToRender).toBe(10)
     expect(draggableList.props.maxToRenderPerBatch).toBe(8)
-    expect(draggableList.props.windowSize).toBe(11)
+    expect(draggableList.props.windowSize).toBe(7)
     expect(draggableList.props.removeClippedSubviews).toBeFalsy()
 
     await TestRenderer.act(async () => {

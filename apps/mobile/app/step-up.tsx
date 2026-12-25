@@ -66,6 +66,9 @@ function StepUpScreenContent() {
   const [record, setRecord] = useState<StepUpTimingRecord | null>(null)
   const [hydrated, setHydrated] = useState(false)
   const returnDestination = operation ? PROFILE_STEP_UP_DESTINATIONS[operation].route : '/profile'
+  function leave() {
+    router.dismissTo(operation === 'keys' ? `${returnDestination}&at=${Date.now()}` : returnDestination)
+  }
   const [now, setNow] = useState(() => Date.now())
   const [phase, setPhase] = useState<StepUpPhase>('challenge')
   const [code, setCode] = useState('')
@@ -192,7 +195,7 @@ function StepUpScreenContent() {
         if (!isCurrentRequest(generation, initiatingAccountId)) return
         markStepUpVerified(operation)
         markStepUpFlowContinued(operation)
-        router.replace(returnDestination)
+        leave()
         return
       }
       const response = await apiClient<AccountDeactivationResponse>(
@@ -272,13 +275,13 @@ function StepUpScreenContent() {
     )
   }
   if (exhausted) {
-    return <GuidedStepUp operation={operation} state={{ kind: 'exhausted', lockSeconds, backLabel: getBackLabel(returnDestination, t), onBack: () => router.replace(returnDestination) }} />
+    return <GuidedStepUp operation={operation} state={{ kind: 'exhausted', lockSeconds, backLabel: getBackLabel(returnDestination, t), onBack: leave }} />
   }
   return (
     <GuidedStepUp operation={operation} state={{
       kind: 'challenge', checking, code, cooldownSeconds, email, expired, otpError, requestError, requesting,
       codeFocusRequest: shortSubmits > 0 ? shortSubmits : undefined,
-      onCancel: () => router.replace(returnDestination),
+      onCancel: leave,
       onCodeChange: handleCodeChange,
       onConfirm: () => void handleConfirm(),
       onResend: () => void handleResend(),

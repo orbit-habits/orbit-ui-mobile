@@ -31,7 +31,7 @@ async function fetchCalendarMonth(
   return calendarMonthResponseSchema.parse(await res.json())
 }
 
-function useCalendarRangeQuery(rangeStart: string, rangeEnd: string, enabled = true) {
+function useCalendarRangeQuery(rangeStart: string, rangeEnd: string, enabled = true, todayKey?: string) {
   'use no memo' // WHY: React Compiler would cache this clock read, so a later render would keep the old time. https://react.dev/reference/react-compiler/directives/use-no-memo
   const query = useQuery({
     queryKey: habitKeys.calendar(rangeStart, rangeEnd),
@@ -40,7 +40,7 @@ function useCalendarRangeQuery(rangeStart: string, rangeEnd: string, enabled = t
     enabled,
   })
 
-  const today = formatAPIDate(new Date())
+  const today = todayKey ?? formatAPIDate(new Date())
   const dayMap = useMemo<Map<string, CalendarDayEntry[]>>(() => {
     if (!query.data) return new Map()
     return buildCalendarDayMap(query.data, { from: rangeStart, to: rangeEnd }, parseAPIDate(today))
@@ -53,12 +53,12 @@ function useCalendarRangeQuery(rangeStart: string, rangeEnd: string, enabled = t
   })
 }
 
-export function useCalendarData(currentMonth: Date) {
+export function useCalendarData(currentMonth: Date, todayKey?: string) {
   'use no memo' // WHY: React Compiler would cache this clock read, so a later render would keep the old time. https://react.dev/reference/react-compiler/directives/use-no-memo
   const monthStart = formatAPIDate(startOfMonth(currentMonth))
   const monthEnd = formatAPIDate(endOfMonth(currentMonth))
   const queryClient = useQueryClient()
-  const query = useCalendarRangeQuery(monthStart, monthEnd)
+  const query = useCalendarRangeQuery(monthStart, monthEnd, true, todayKey)
   const loadingDayMap = useMemo(
     () => query.isLoading ? getCachedCalendarDayMap(queryClient, monthStart, monthEnd) : undefined,
     [query.isLoading, queryClient, monthStart, monthEnd],
@@ -68,10 +68,11 @@ export function useCalendarData(currentMonth: Date) {
 
 /** Calendar entries for an arbitrary contiguous date range, powering the
  *  web-only week and custom-range time-grid views. Disabled in month view. */
-export function useCalendarRange(rangeStart: Date, rangeEnd: Date, enabled = true) {
+export function useCalendarRange(rangeStart: Date, rangeEnd: Date, enabled = true, todayKey?: string) {
   return useCalendarRangeQuery(
     formatAPIDate(rangeStart),
     formatAPIDate(rangeEnd),
     enabled,
+    todayKey,
   )
 }

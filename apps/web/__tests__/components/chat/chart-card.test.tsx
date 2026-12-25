@@ -31,4 +31,19 @@ describe('chart block on web', () => {
     expect(screen.getAllByRole('listitem').map(row => row.textContent)).toEqual(['Day 11.5', 'Day 22.5', 'Day 33.5'])
     expect(screen.queryByRole('button')).not.toBeInTheDocument()
   })
+  it.each([
+    { name: 'a week', points: [['Mon', 3], ['Tue', 5], ['Wed', 1], ['Thu', 2], ['Fri', 4], ['Sat', 0], ['Sun', 6]], strokes: true },
+    { name: 'habits with one first letter and an emoji', points: [['Read', 3], ['Run', 5], ['🏃 Walk', 1], ['Rest', 2], ['Row', 4], ['Relax', 0], ['Reply', 6]], strokes: false },
+    { name: 'a value below zero', points: [['Aug', -5], ['Sep', 5]], strokes: false },
+  ])('shows each name, each value and the unit in words for $name', ({ points, strokes }) => {
+    const block: ChartBlock = { kind: 'bar', title: 'Pages', unit: 'km', points: points.map(([label, value]) => ({ label: String(label), value: Number(value) })) }
+    const { container } = render(<NextIntlClientProvider locale="en" messages={en}><ChatBlock part={{ kind: 'chart', block }} onActionChipClick={undefined} /></NextIntlClientProvider>)
+    const rows = screen.getAllByRole('listitem')
+    expect(rows.map(row => row.textContent)).toEqual(points.map(([label, value]) => `${label}${value}`))
+    expect(rows[0]!.closest('.sr-only')).toBeNull()
+    expect(screen.getByText('km').closest('.sr-only')).toBeNull()
+    expect(container.querySelector('.cv-bars') !== null).toBe(strokes)
+    const bars = [...container.querySelectorAll<HTMLElement>('.cv-bar i')]
+    if (!strokes) expect(new Set(bars.map(bar => `${bar.style.insetInlineStart} ${bar.style.width}`)).size).toBeGreaterThan(1)
+  })
 })

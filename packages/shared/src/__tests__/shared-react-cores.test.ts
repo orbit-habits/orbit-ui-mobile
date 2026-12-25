@@ -87,6 +87,17 @@ describe('shared React-free state decisions', () => {
       .toEqual({ 'proposal-0': 'done', 'proposal-1': 'failed' })
   })
 
+  it('gives a new cadence its own plain repeat, because the API takes weekdays only every day', () => {
+    const drafts = createBreakdownDrafts([{ title: 'Train', frequencyUnit: 'Day', frequencyQuantity: 1, days: ['Monday', 'Friday'] }, { title: 'Read', frequencyUnit: 'Day', frequencyQuantity: 3 }])
+    const weekly = cycleBreakdownCadence(cycleBreakdownCadence(drafts, 'proposal-0'), 'proposal-1')
+    expect(weekly.map(({ frequencyUnit, frequencyQuantity, days }) => ({ frequencyUnit, frequencyQuantity, days }))).toEqual([
+      { frequencyUnit: 'Week', frequencyQuantity: 1, days: null },
+      { frequencyUnit: 'Week', frequencyQuantity: 1, days: null },
+    ])
+    const once = cycleBreakdownCadence(createBreakdownDrafts([{ title: 'Trip', frequencyUnit: 'Year', frequencyQuantity: 2 }]), 'proposal-0')[0]
+    expect(once).toMatchObject({ frequencyUnit: null, frequencyQuantity: null, days: null })
+  })
+
   it('starts mutations only for an unlocked source entry', () => {
     const source = new Map([['entry', false]])
     expect(canStartCalendarEntryMutation(new Map(), source, 'entry')).toBe(true)
