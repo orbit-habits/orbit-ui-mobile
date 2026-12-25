@@ -1,4 +1,5 @@
 import type { ChartBlock } from '../types/chat'
+import { getNumberFormat } from '../utils/intl-format-cache'
 
 export const CHART_PLOT_HEIGHT = 120
 export const CHART_LINE_WIDTH = 2
@@ -76,7 +77,7 @@ export function getChartView(chart: ChartBlock, locale: string): ChartView {
   const trackStart = Math.min(0, lowest)
   const trackSize = Math.max(0, highest) - trackStart || 1
   const unit = chart.unit?.trim() || null
-  const format = new Intl.NumberFormat(locale, { maximumFractionDigits: 2 })
+  const format = getNumberFormat(locale, { maximumFractionDigits: 2 })
   const number = (value: number) => format.format(value) + (unit === '%' ? '%' : '')
   const spoken = (value: number) => unit && unit !== '%' ? `${number(value)} ${unit}` : number(value)
   const opacities = values.map((_, index) => kind === 'donut' ? 1 - index * (1 - FAINTEST_SLICE) / (values.length - 1) : 1)

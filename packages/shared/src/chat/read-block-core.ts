@@ -4,6 +4,7 @@ import { readWindowSchema } from '../types/chat'
 import { formatAPIDateInTimeZone } from '../utils/dates'
 import type { ReadBlockSnapshot } from '../types/chat'
 import type { BlockFrameProps, BlockFrameState } from '../contracts/blocks'
+import { getDateTimeFormat } from '../utils/intl-format-cache'
 
 export function acceptReadBlockResponse(previous: ReadBlockSnapshot, next: ReadBlockSnapshot, page: boolean): ReadBlockSnapshot {
   if (previous.kind !== next.kind || previous.read.queryId !== next.read.queryId || previous.read.queryFamily !== next.read.queryFamily) {
@@ -29,7 +30,7 @@ export function acceptReadBlockResponse(previous: ReadBlockSnapshot, next: ReadB
 }
 
 export function formatReadWindow(window: { from: string; to: string }, locale: string): string {
-  const formatter = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone: 'UTC' })
+  const formatter = getDateTimeFormat(locale, { dateStyle: 'medium', timeZone: 'UTC' })
   const from = formatter.format(new Date(`${window.from}T00:00:00Z`))
   return window.from === window.to ? from : `${from} - ${formatter.format(new Date(`${window.to}T00:00:00Z`))}`
 }

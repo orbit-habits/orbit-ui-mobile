@@ -2,7 +2,7 @@
 
 import { useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react'
 import { useLocale, useTranslations } from 'next-intl'
-import { buildAccountScopedStorageKey, TRIAL_EXPIRED_SEEN_KEY } from '@orbit/shared/utils'
+import { getDateTimeFormat, buildAccountScopedStorageKey, TRIAL_EXPIRED_SEEN_KEY } from '@orbit/shared/utils'
 import { PageSkeleton } from '@/components/kit/page-skeleton'
 import { MomentScreen } from '@/components/kit/screens'
 import { ErrorText } from '@/components/kit/words'
@@ -78,7 +78,7 @@ export function OnboardingProStep({ onFinish, onLeave, ref }: Readonly<{ onFinis
 type Translate = ReturnType<typeof useTranslations>
 
 function TrialMoment({ profile, locale, finishing, failed, onExit, t }: Readonly<{ profile: ReturnType<typeof useOnboardingPlan>['profile']; locale: string; finishing: boolean; failed: boolean; onExit: () => void; t: Translate }>) {
-  const date = profile?.trialEndsAt ? t('upgrade.billing.plan.trialHint', { date: new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(profile.trialEndsAt)) }) : null
+  const date = profile?.trialEndsAt ? t('upgrade.billing.plan.trialHint', { date: getDateTimeFormat(locale, { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(profile.trialEndsAt)) }) : null
   return (
     <div data-onboarding-step="trial" className="flex h-dvh min-h-0 flex-col">
       <MomentScreen paper="moment" max={46} title={t('onboarding.flow.trial.title')} line={<>{t('onboarding.flow.trial.body')}{date ? <> {date}</> : null}</>}

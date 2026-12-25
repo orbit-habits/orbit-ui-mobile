@@ -19,6 +19,7 @@ import { useMarkNotificationRead } from '@/hooks/use-notifications'
 import { getAccountGeneration, subscribeToAccountGeneration } from '@/lib/session-epoch'
 import { createTokensV2 } from '@/lib/theme'
 import { useAppTheme } from '@/lib/use-app-theme'
+import { getDateTimeFormat, getNumberFormat } from '@orbit/shared/utils'
 
 function recordFilterStyle(tokens: ReturnType<typeof createTokensV2>, focused: boolean) {
   return {
@@ -91,14 +92,14 @@ export function RecordListCard({ recordList }: Readonly<{ recordList: RecordList
   }
 
   const displayedItems = recordList.read ? recordList.items : items
-  const date = new Intl.DateTimeFormat(i18n.language, { dateStyle: 'medium' })
+  const date = getDateTimeFormat(i18n.language, { dateStyle: 'medium' })
   const visibleItems = filterRecordListItems(displayedItems, query, i18n.language)
   const rows: BlockFrameItem[] = visibleItems.map((item) => {
     const unread = isUnreadRecord(recordList.kind, item, readIds)
     const keyState = recordList.kind === 'keys' && item.state ? t(`chat.recordList.keyState.${item.state}`) : null
     const itemCount = recordList.kind === 'templates' && item.count != null
       ? t('chat.recordList.templateCount', { count: item.count }) : null
-    const details = [unread ? t('chat.recordList.unread') : null, item.detail, item.value == null ? null : new Intl.NumberFormat(i18n.language).format(item.value), item.date ? date.format(new Date(item.date)) : null, itemCount, keyState].filter(Boolean)
+    const details = [unread ? t('chat.recordList.unread') : null, item.detail, item.value == null ? null : getNumberFormat(i18n.language).format(item.value), item.date ? date.format(new Date(item.date)) : null, itemCount, keyState].filter(Boolean)
     return {
       id: item.id,
       label: <RecordTitle item={item} unread={unread} locale={i18n.language} />,

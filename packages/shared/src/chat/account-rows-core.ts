@@ -1,5 +1,6 @@
 import type { AccountRowsCard } from '../types/chat'
 import { selectReferralReward } from '../utils/referral'
+import { getDateTimeFormat, getNumberFormat } from '../utils/intl-format-cache'
 
 type AccountRow = AccountRowsCard['rows'][number]
 
@@ -40,20 +41,20 @@ export function formatAccountRowValue(row: AccountRow, locale: string, translate
   if (value == null || value === '') return translate('chat.account.notSet')
   if (row.key === 'timeZone') {
     try {
-      return new Intl.DateTimeFormat(locale, { timeZone: value, timeZoneName: 'longGeneric' }).formatToParts(new Date()).find(part => part.type === 'timeZoneName')?.value ?? value
+      return getDateTimeFormat(locale, { timeZone: value, timeZoneName: 'longGeneric' }).formatToParts(new Date()).find(part => part.type === 'timeZoneName')?.value ?? value
     } catch {
       return value
     }
   }
-  if (row.valueType === 'date') return new Intl.DateTimeFormat(locale, { dateStyle: 'medium' }).format(new Date(value))
+  if (row.valueType === 'date') return getDateTimeFormat(locale, { dateStyle: 'medium' }).format(new Date(value))
   if (row.valueType === 'boolean') return translate(value === 'true' ? 'chat.account.yes' : 'chat.account.no')
   if (row.valueType === 'enum') {
     const values = ENUM_VALUES[row.key as keyof typeof LABELS]
     return values?.includes(value) ? translate(`chat.account.value.${row.key}.${value}`) : translate('chat.account.unknown')
   }
   if (row.valueType === 'count') {
-    if (row.key === 'discountPercent') return new Intl.NumberFormat(locale, { style: 'percent' }).format(Number(value) / 100)
-    return value.split('/').map((part) => new Intl.NumberFormat(locale).format(Number(part))).join(' / ')
+    if (row.key === 'discountPercent') return getNumberFormat(locale, { style: 'percent' }).format(Number(value) / 100)
+    return value.split('/').map((part) => getNumberFormat(locale).format(Number(part))).join(' / ')
   }
   return value
 }

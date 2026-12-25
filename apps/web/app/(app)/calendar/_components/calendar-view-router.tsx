@@ -1,4 +1,4 @@
-import { isCalendarMonthToCome } from '@orbit/shared/utils'
+import { getDateTimeFormat, isCalendarMonthToCome } from '@orbit/shared/utils'
 import { useTranslations } from 'next-intl'
 import { resolveMotionPreset } from '@orbit/shared/theme'
 import { calendarDayLoadingLabel } from '@orbit/shared/utils/calendar-navigation'
@@ -19,7 +19,7 @@ import { PillButton } from '@/components/ui/pill-button'
 import type { CalendarScreenState } from './use-calendar-screen-state'
 
 function nowIn(timeZone: string | null, at: Date = new Date()): string {
-  return new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: timeZone ?? undefined }).format(at)
+  return getDateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: timeZone ?? undefined }).format(at)
 }
 
 const MINUTE = 60_000

@@ -2,7 +2,7 @@
 
 import { useAccountScopedState } from '@/hooks/use-session-reset'
 import { useLocale, useTranslations } from 'next-intl'
-import { parseAPIDate } from '@orbit/shared/utils'
+import { getDateTimeFormat, parseAPIDate } from '@orbit/shared/utils'
 import type { CalendarSyncEvent } from '@orbit/shared'
 import { Input } from '@/components/ui/input'
 import { ListRow } from '@/components/ui/list-row'
@@ -24,7 +24,7 @@ export function CalendarEventLine({ event, showSource, onOpen, variant = 'day' }
   const locale = useLocale()
   const { displayTime } = useTimeFormat()
   const when = event.startTime ? displayTime(event.startTime) : t('calendar.timeGrid.allDay')
-  const weekday = event.startDate ? new Intl.DateTimeFormat(locale, { weekday: 'long' }).format(parseAPIDate(event.startDate)) : null
+  const weekday = event.startDate ? getDateTimeFormat(locale, { weekday: 'long' }).format(parseAPIDate(event.startDate)) : null
   const weekNote = [[weekday, when].filter(Boolean).join(', '), showSource ? event.calendarName : null].filter(Boolean).join(', ')
   return (
     <div data-scene="row" className="k-row">
