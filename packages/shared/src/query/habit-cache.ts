@@ -14,7 +14,7 @@ import { gamificationKeys, habitKeys, profileKeys } from './keys'
 /** The mutation key of every write that changes a habit list. */
 export const habitListMutationKey = ['habits', 'list-write'] as const
 
-export type HabitListClient = Pick<QueryClient, 'invalidateQueries' | 'refetchQueries' | 'isMutating' | 'getMutationCache'>
+export type HabitListClient = Pick<QueryClient, 'cancelQueries' | 'invalidateQueries' | 'refetchQueries' | 'isMutating' | 'getMutationCache'>
 
 interface HabitListRefetchFilters {
   queryKey?: typeof habitKeys.all | ReturnType<typeof habitKeys.lists>
@@ -50,13 +50,12 @@ export function refetchFetchableQueries(
 }
 
 function refetchNow(queryClient: HabitListClient, { everyHabitQuery, replaceInFlight }: HeldListRefetch): Promise<void> {
-  if (everyHabitQuery && !replaceInFlight) return queryClient.invalidateQueries({ queryKey: habitKeys.all })
+  if (everyHabitQuery && !replaceInFlight) return invalidateHabitFamily(queryClient, habitKeys.all)
   const lists = replaceInFlight
     ? refetchFetchableQueries(queryClient, habitKeys.lists())
     : queryClient.invalidateQueries({ queryKey: habitKeys.lists() })
   if (!everyHabitQuery) return lists
-  const others = queryClient.invalidateQueries({ queryKey: habitKeys.all, predicate: ({ queryKey }) => queryKey[1] !== 'list' })
-  return Promise.all([lists, others]).then(() => undefined)
+  return Promise.all([lists, invalidateHabitsBesideLists(queryClient)]).then(() => undefined)
 }
 
 function holdOrRefetch(queryClient: HabitListClient, requested: HeldListRefetch): Promise<void> {
@@ -358,17 +357,26 @@ export type ShownQuery = NonNullable<InvalidateQueryFilters['predicate']>
 /** The query keys of each screen that stays mounted while another screen shows. */
 export const offScreenQueryKeys = new Set<readonly QueryKey[]>()
 
+const showsOnScreen: ShownQuery = ({ queryKey }) =>
+  partialMatchKey(queryKey, habitKeys.lists()) || ![...offScreenQueryKeys].flat().some((prefix) => partialMatchKey(queryKey, prefix))
+
 /** The queries that a log reads at once. The shell holds the gamification profile and shows none of it, and `applyHabitLogSuccess` reads it when a log changes it. */
 export function showsAfterHabitLog(): ShownQuery {
-  const hidden = [gamificationKeys.profile(), ...[...offScreenQueryKeys].flat()]
-  return ({ queryKey }) => !hidden.some((prefix) => partialMatchKey(queryKey, prefix))
+  return (query) => showsOnScreen(query) && !partialMatchKey(query.queryKey, gamificationKeys.profile())
 }
 
-/** Invalidates one family. With `isShown`, every query of the family goes stale and only a mounted one that the screen shows reads now: https://tanstack.com/query/v5/docs/reference/QueryClient#queryclientinvalidatequeries */
-export function invalidateHabitFamily(queryClient: Pick<QueryClient, 'invalidateQueries'>, queryKey: QueryKey, isShown?: ShownQuery): Promise<void> {
-  if (!isShown) return queryClient.invalidateQueries({ queryKey })
+/** Invalidates one family: every query of the family goes stale, and only a mounted one that the screen shows reads now. A covered tab reads its own when it comes back: https://tanstack.com/query/v5/docs/reference/QueryClient#queryclientinvalidatequeries */
+export function invalidateHabitFamily(queryClient: Pick<QueryClient, 'cancelQueries' | 'invalidateQueries'>, queryKey: QueryKey, isShown: ShownQuery = showsOnScreen): Promise<void> {
+  if (isShown === showsOnScreen && offScreenQueryKeys.size === 0) return queryClient.invalidateQueries({ queryKey })
+  // WHY: a read of a covered tab that began before the write ends after it, and its old answer would count as fresh when the tab comes back. https://tanstack.com/query/v5/docs/framework/react/guides/query-cancellation
+  void queryClient.cancelQueries({ queryKey, predicate: (query) => !showsOnScreen(query) })
   void queryClient.invalidateQueries({ queryKey, refetchType: 'none' })
   return queryClient.invalidateQueries({ queryKey, predicate: isShown })
+}
+
+/** Invalidates every habit query that is not a list, for a caller that refetches the lists on its own. */
+export function invalidateHabitsBesideLists(queryClient: Pick<QueryClient, 'cancelQueries' | 'invalidateQueries'>): Promise<void> {
+  return invalidateHabitFamily(queryClient, habitKeys.all, (query) => query.queryKey[1] !== 'list' && showsOnScreen(query))
 }
 
 export function invalidateHabitDependents(queryClient: QueryClient, habitId: string, includeLists = true, isShown?: ShownQuery): void {
