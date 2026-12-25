@@ -6,7 +6,7 @@ import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { test } from "node:test"
 import { agentEnvironment, agyQuota, codexWeek, commandOf, inputOf, isLate, isLost, readEvents, runAgent, treeOf } from "./agent.mjs"
-import { apiEnvironment, buildOnce, slotOf, startOnce, stop } from "./app.mjs"
+import { apiEnvironment, slotOf, startOnce, stop } from "./app.mjs"
 import { browserTestsOf, commandsOf, partOf, relatedTests, removeMetroTypes } from "./check.mjs"
 import { apiResults, backToBranches, flowsOf, needsFlow, oldCodeOf, scriptTestsOf, testFilter } from "./proof.mjs"
 import { evaluated, inWindow, newestGreen, nextMobile, nightOf, pace, phoneHold, productionTarget, servedCommit, stagedApp } from "./release.mjs"
@@ -233,33 +233,6 @@ test("an agent on Claude or agy stops no process by a pattern", () => {
   const { args } = commandOf({ engine: "claude", home: "~/x", model: "m", effort: "high", cwd: "/w", session: null })
   const from = args.indexOf("--disallowedTools")
   assert.deepEqual(args.slice(from + 1, from + 3), ["Bash(pkill:*)", "Bash(killall:*)"])
-})
-
-test("one process builds the phone app, the others wait for its file, and the lock of a killed build is free", async () => {
-  const root = mkdtempSync(join(tmpdir(), "build-once-"))
-  try {
-    const [file, lock, made] = [join(root, "apps", "one.apk"), join(root, "apps", "android.lock"), join(root, "made.apk")]
-    let builds = 0
-    const build = () => {
-      builds += 1
-      writeFileSync(made, "app")
-      return made
-    }
-    mkdirSync(lock, { recursive: true })
-    writeFileSync(join(lock, "pid"), String(process.pid))
-    const waiting = buildOnce(file, lock, build, 10)
-    await sleep(50)
-    assert.equal(builds, 0)
-    writeFileSync(join(lock, "pid"), "999999")
-    await waiting
-    assert.deepEqual([builds, readFileSync(file, "utf8"), existsSync(lock)], [1, "app", false])
-    await buildOnce(file, lock, build, 10)
-    assert.equal(builds, 1)
-    await assert.rejects(buildOnce(join(root, "apps", "two.apk"), lock, () => { throw new Error("no build") }, 10), /no build/)
-    assert.equal(existsSync(lock), false)
-  } finally {
-    rmSync(root, { recursive: true, force: true })
-  }
 })
 
 test("both engines resume a session", () => {

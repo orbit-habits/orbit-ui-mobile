@@ -14,12 +14,12 @@ export const home = (path) => path.replace(/^~/, homedir())
 const BLOCKED = ["pkill", "killall"]
 
 /**
- * The shell commands of an agent on Claude: the time limit of a call with no limit, and the longest limit that a call can ask for.
+ * The shell commands of an agent on Claude: the time limit of a call that names none, and the longest limit that a call can name.
  * A call over its limit goes to the background, and the agent then sleeps in fixed steps. With the defaults of 2 and 10 minutes that
- * happens to a proof and to an app start. The longest limit stays under the hour that the prompt cache lives.
+ * happens to a proof and to an app start. The longest proofs need more than one hour.
  * https://code.claude.com/docs/en/env-vars
  */
-const COMMAND_LIMITS = { BASH_DEFAULT_TIMEOUT_MS: String(10 * 60_000), BASH_MAX_TIMEOUT_MS: String(45 * 60_000) }
+const COMMAND_LIMITS = { BASH_DEFAULT_TIMEOUT_MS: String(10 * 60_000), BASH_MAX_TIMEOUT_MS: String(120 * 60_000) }
 
 /**
  * The program, the arguments and the account folder of one run. The prompt goes to stdin for each engine.
