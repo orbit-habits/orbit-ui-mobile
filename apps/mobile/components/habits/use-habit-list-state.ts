@@ -2,6 +2,7 @@ import { createHabitProgressReader,createUseHabitRecentCompletions } from '@orbi
 import { useAppToast } from '@/hooks/use-app-toast'
 import { useRetainedHabitList } from '@/hooks/use-retained-habit-list'
 import { useListScrollReservation } from '@/hooks/use-list-scroll-reservation'
+import { useKeptListOffset } from '@/hooks/use-kept-list-offset'
 import { usePrefersReducedMotion } from '@/lib/motion'
 import { createListCellMotion } from '@/lib/list-motion'
 import { getFriendlyErrorMessage,isTodayLaunchCache,getHabitInlineDepthLimit,buildHabitDateBuckets,filterHabitViewRoots,formatHabitDateBucketLabel,collectSelectableDescendantIds,collectVisibleHabitTreeIds,sameHabitIds,formatAPIDate,formatAPIDateInTimeZone,getTodayBoundary,EMPTY_HABITS_BY_ID,EMPTY_NORMALIZED_HABITS } from '@orbit/shared/utils'
@@ -83,13 +84,19 @@ export function useHabitListScroll({ isSelectMode, onScroll }: Pick<HabitListPro
     listScrollOffsets.current.set(target, offset)
     target.scrollToOffset({ offset, animated: false })
   })
+  const scrollKeptList = useCallback((offset: number) => {
+    const target = allListRef.current ?? drillListRef.current
+    target?.scrollToOffset({ offset, animated: false })
+  }, [])
+  const keptOffset = useKeptListOffset(scrollKeptList)
   const handleListScroll = useCallback(
     (e: NativeSyntheticEvent<NativeScrollEvent>) => {
       const target = allListRef.current ?? drillListRef.current
       if (target) listScrollOffsets.current.set(target, e.nativeEvent.contentOffset.y)
+      keptOffset.onScroll(e.nativeEvent.contentOffset.y)
       onScroll?.(e.nativeEvent.contentOffset.y)
     },
-    [onScroll],
+    [keptOffset, onScroll],
   )
   const handleMainListOffsetChange = useCallback(
     (offsetY: number) => {
@@ -98,7 +105,7 @@ export function useHabitListScroll({ isSelectMode, onScroll }: Pick<HabitListPro
     },
     [onScroll],
   )
-  return { reserveViewport, scrollContainerRef, allListRef, drillListRef, handleListScroll, revealListFocus, bulkBarStyle, handleMainListOffsetChange }
+  return { reserveViewport, scrollContainerRef, allListRef, drillListRef, handleListScroll, keptOffset, revealListFocus, bulkBarStyle, handleMainListOffsetChange }
 }
 
 type HabitListQueriesInputs = Pick<HabitListProps, 'filters'> & { view: NonNullable<HabitListProps['view']> } & Pick<ReturnType<typeof useHabitListAccount>, 'todayStr'>
