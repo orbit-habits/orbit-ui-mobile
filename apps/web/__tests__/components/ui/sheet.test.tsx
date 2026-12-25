@@ -154,8 +154,7 @@ describe('Sheet', () => {
       const dialog = await screen.findByRole('dialog', { name: title })
       dialog.style.width = '320px'
       dialog.style.fontSize = '200%'
-      // WHY: the title measures its clamp after the first paint, so its disclosure arrives one frame after the sheet (#3940). https://web.dev/articles/optimize-inp#avoid_layout_thrashing
-      const heading = await screen.findByRole('button', { name: title })
+      const heading = screen.getByRole('button', { name: title })
       const headingStyle = getComputedStyle(heading)
       expect(Number.parseFloat(headingStyle.minWidth)).toBe(0)
       expect(headingStyle.width).toBe('fit-content')
