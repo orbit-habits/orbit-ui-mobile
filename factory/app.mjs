@@ -309,7 +309,10 @@ async function upSentry(target) {
   await until("The local Sentry", ready, 120, background(target, "sentry", process.execPath, [join(here, "fake-sentry.mjs"), String(target.ports.sentry)], {}))
 }
 
-/** Puts both test accounts of a platform back to a person who finished the first steps and has no data. */
+/**
+ * Puts both test accounts of a platform back to a person who finished the first steps and has no data, in English and the theme of the phone.
+ * The account reset keeps the language and the theme, and a seed part can change them, so a later flow would open in Portuguese (#3103).
+ */
 async function freshAccounts({ ports }, platform) {
   forgetSignIns(ports)
   const call = async (method, path, body, token) => {
@@ -329,6 +332,8 @@ async function freshAccounts({ ports }, platform) {
       await call("POST", "profile/reset", undefined, token)
       for (const path of ["onboarding", "tour", "import-prompt/dismiss"]) await call("PUT", `profile/${path}`, undefined, token)
       await call("PUT", "profile/marketing-consent", { enabled: false }, token)
+      await call("PUT", "profile/language", { language: "en" }, token)
+      await call("PUT", "profile/theme-preference", { themePreference: null }, token)
     }),
   )
 }
