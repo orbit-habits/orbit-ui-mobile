@@ -47,7 +47,7 @@ export interface GoalSentenceProps {
 function DeadlineDesk({ draft, advance, note }: Readonly<Pick<GoalSentenceProps, 'draft'> & { advance: () => void; note?: string }>) {
   'use no memo' // WHY: React Compiler would cache this clock read, so a later render would keep the old time. https://react.dev/reference/react-compiler/directives/use-no-memo
   const { t, i18n } = useTranslation()
-  const timeZone = useProfile().profile?.timeZone ?? undefined
+  const timeZone = useProfile().profile?.timeZone
   const [words, setWords] = useState('')
   const [issue, setIssue] = useState<string | undefined>()
   const now = new Date()
