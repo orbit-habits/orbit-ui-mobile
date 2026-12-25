@@ -7,6 +7,7 @@ import { IconButton } from '@/components/ui/icon-button'
 import { ChevronLeft, ChevronRight } from '@/components/ui/icons'
 import { InlineLoadError } from '@/components/ui/inline-load-error'
 import { useFlowAnnouncement } from '@/hooks/use-flow-announcement'
+import { countSearchResults } from '@orbit/shared/utils'
 import { usePaperTokens } from '@/components/kit/paper'
 import { kitType } from '@/lib/theme'
 import { SearchEmpty, Searching, SearchResult } from './search-results'
@@ -24,7 +25,7 @@ function SearchStatus({ model }: Readonly<{ model: SearchScreenModel }>) {
   const { t } = useTranslation()
   const { search, entries, commandPage } = model
   const settled = search.text.trim().length > 0 && commandPage === null && !search.busy && !search.isError
-  const spoken = settled ? (entries.length > 0 ? t('habits.search.line.count', { count: search.data?.totalCount ?? 0 }) : t('habits.search.emptyTitle', { query: search.query }).replace(/<\/?queryText>/g, '')) : null
+  const spoken = settled ? (entries.length > 0 ? t('habits.search.line.count', { count: countSearchResults(entries, search.data) }) : t('habits.search.emptyTitle', { query: search.query }).replace(/<\/?queryText>/g, '')) : null
   const announcement = useFlowAnnouncement(spoken, 'search')
   return <Text testID="search-line-status" accessibilityLiveRegion="polite" style={styles.status}>{announcement}</Text>
 }
@@ -42,7 +43,7 @@ export function SearchList({ model }: Readonly<{ model: SearchScreenModel }>) {
     {showHabits && !search.busy && !search.isError && <>
       {sections.map((section) => <View key={section.id}>
         {section.id === 'completed' && <Text accessibilityRole="header" style={[kitType.note, styles.heading, { color: tokens.fg3 }]}>{t(section.headingKey)}</Text>}
-        {section.entries.map(({ habit }, index) => <SearchResult key={habit.id} index={index} today={search.today} habit={habit} disabled={model.actionPending} query={search.query} onOpen={() => model.selectHabit(habit.id)} actionLabel={commandPage ? habit.title : undefined} />)}
+        {section.entries.map(({ habit, parentTitle }, index) => <SearchResult key={habit.id} parentTitle={parentTitle} index={index} today={search.today} habit={habit} disabled={model.actionPending} query={search.query} onOpen={() => model.selectHabit(habit.id)} actionLabel={commandPage ? habit.title : undefined} />)}
       </View>)}
       {entries.length === 0 && (commandPage || !search.query) && model.commands.length === 0 && <Text style={[kitType.note, { color: tokens.fg3 }]}>{t('command.empty')}</Text>}
       {entries.length === 0 && search.query.length > 0 && commandPage === null && <SearchEmpty query={search.query} onCreate={() => model.createHabit(search.query)} showTitle={false} />}

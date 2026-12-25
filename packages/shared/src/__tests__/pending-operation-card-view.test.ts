@@ -834,6 +834,7 @@ describe('pending operation card view', () => {
     operation.items![0]!.fields.push({ ...operation.items![0]!.fields[0]!, field: 'emoji', oldValue: '🦷', newValue: '🪥', proposedValue: '🪥' })
     renderPendingOperationCard({ card: createCard(), labels, render, onVerifyStepUp: vi.fn(), pendingOperation: operation })
     expect(record.frame?.items[0]?.icon).toBe('🪥')
+    expect(record.frame?.items[0]?.habit, 'a line of a habit starts with its mark').toBe(true)
   })
 
   it.each([{ locale: 'en', messages: en, expected: '10/28 → 11/4/26' }, { locale: 'pt-BR', messages: ptBR, expected: '28/10 → 04/11/26' }])('retains both dates in the compact $locale change', ({ locale, messages, expected }) => {

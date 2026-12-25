@@ -22,6 +22,7 @@ beforeEach(() => {
   vi.setSystemTime(new Date(2026, 8, 4, 12))
   vi.stubGlobal('ResizeObserver', class {
     observe(element: HTMLElement) { this.callback([{ contentRect: { width: element.dataset.slot === 'bar-chart-readout' ? 240 : 320 } }]) }
+    unobserve() {}
     disconnect() {}
     constructor(private callback: (entries: { contentRect: { width: number } }[]) => void) {}
   })

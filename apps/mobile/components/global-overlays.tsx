@@ -20,11 +20,12 @@ export interface OverlayLayerProps {
   showRetainedOnboarding: boolean
   showPendingPro?: boolean
   pendingProLoaded?: boolean
+  onboardingCovered?: boolean
   onboardingActions: OnboardingActions
 }
 
-function RetainedOnboarding({ finalStepOnly }: Readonly<{ finalStepOnly: boolean }>) {
-  return <OnboardingFlow finalStepOnly={finalStepOnly} />
+function RetainedOnboarding({ finalStepOnly, covered }: Readonly<{ finalStepOnly: boolean; covered: boolean }>) {
+  return <OnboardingFlow finalStepOnly={finalStepOnly} covered={covered} />
 }
 
 export function OverlayLayer({
@@ -33,6 +34,7 @@ export function OverlayLayer({
   showRetainedOnboarding,
   showPendingPro = false,
   pendingProLoaded = true,
+  onboardingCovered = false,
   onboardingActions,
 }: Readonly<OverlayLayerProps>) {
   const onboardingOpen = signedIn && (showRetainedOnboarding || showPendingPro)
@@ -47,7 +49,7 @@ export function OverlayLayer({
           actions={onboardingActions}
           isLive
         >
-          <RetainedOnboarding finalStepOnly={showPendingPro} />
+          <RetainedOnboarding covered={onboardingCovered} finalStepOnly={showPendingPro} />
         </OnboardingActionsProvider>
       ) : null}
       <MarketingConsentPrompt suppressed={promptsSuppressed} />

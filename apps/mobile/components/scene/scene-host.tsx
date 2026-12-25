@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { AppState, Keyboard, StyleSheet, View } from 'react-native'
+import { AppState, Keyboard, StyleSheet, useWindowDimensions, View } from 'react-native'
 import { TrueSheetOverlay } from '@lodev09/react-native-true-sheet'
 import { GLView } from 'expo-gl'
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
@@ -23,7 +23,7 @@ function createLayer(view: { show: (on: boolean) => void; place: (rect: Rect | n
 
 /**
  * One window of the app and the one drawing of Orbit over it. The drawing is above the page, its bar and its native sheets, so Orbit can
- * stand on a title, on the edge of a sheet or on the create button. It takes no press. `warm` makes the surface before a screen asks for
+ * stand on a title, on the edge of a sheet or on the create button. It takes no press. A window of another size gets a new surface, because the buffer keeps the size of its start. `warm` makes the surface before a screen asks for
  * it: it is the window of the app, where the conversation lies over the page. `playing` is false while the window goes away. A window whose screen is behind another screen is gone from the view of the system, so it gives its place to the window below.
  */
 export function SceneHost({ warm = false, playing = true, children }: Readonly<{ warm?: boolean; playing?: boolean; children: ReactNode }>) {
@@ -31,6 +31,7 @@ export function SceneHost({ warm = false, playing = true, children }: Readonly<{
   const inFront = useIsScreenInFront()
   const talking = useUIStore((state) => state.astraConversationOpen)
   const layer = useRef<View>(null)
+  const { width, height } = useWindowDimensions()
   const shown = useSharedValue(0)
   const door = useSharedValue<Rect | null>(null)
   const [wanted, setWanted] = useState(warm)
@@ -70,7 +71,7 @@ export function SceneHost({ warm = false, playing = true, children }: Readonly<{
         <OrbitDoor place={door} />
         <TrueSheetOverlay>
         <View ref={layer} collapsable={false} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={StyleSheet.absoluteFill} onLayout={read}>
-          {wanted ? <Animated.View style={[StyleSheet.absoluteFill, visible]}><GLView testID="orbit-scene" style={StyleSheet.absoluteFill} msaaSamples={4} onContextCreate={director.attach} /></Animated.View> : null}
+          {wanted ? <Animated.View style={[StyleSheet.absoluteFill, visible]}><GLView key={`${width}x${height}`} testID="orbit-scene" style={StyleSheet.absoluteFill} msaaSamples={4} onContextCreate={director.attach} /></Animated.View> : null}
           {flat ? <FlatOrbit {...flat} /> : null}
         </View>
         </TrueSheetOverlay>

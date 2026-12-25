@@ -40,6 +40,6 @@ describe('hermetic build origin', () => {
   it('generates the Next route types before tsc, because the hermetic build skips the validator that uses them', () => {
     const manifest = JSON.parse(readFileSync(resolve(import.meta.dirname, '../../package.json'), 'utf8'))
 
-    expect(manifest.scripts['type-check']).toBe('next typegen && node ../../node_modules/@typescript/native/bin/tsc --noEmit')
+    expect(manifest.scripts['type-check']).toBe('next typegen && tsc --noEmit')
   })
 })

@@ -51,7 +51,7 @@ export function CalendarImportContent({ reviewMode, initialEventId, onClose, onG
 function ImportScreens(props: Readonly<ScreenProps>) {
   const { data, t } = props
   if (data.profile && !data.hasProAccess) return <ProGateScreen {...props} />
-  if (data.isProfileLoading || data.step === 'loading') return <PageSkeleton shape="settings" label={t('calendar.fetchingEvents')} />
+  if (data.isProfileLoading || data.step === 'loading') return <PageSkeleton shape="settings" label={t('calendar.fetchingEvents')} top={props.back()} />
   if (data.step !== 'select') return <ImportStatusScreen {...props} />
   if (data.pane === 'pick' && data.events.length === 0) return <NothingToReviewScreen {...props} />
   if (data.pane === 'pick') return <PickEventsScreen {...props} />
@@ -91,8 +91,8 @@ function ImportStatusScreen({ data, actions, t, back, alert, onGoToHabits, onClo
 }
 
 function NothingToReviewScreen({ actions, t, back, alert, reviewMode }: Readonly<ScreenProps>) {
-  return <MomentScreen bar={false} top={back()} title={t(reviewMode ? 'calendar.noneTitle' : 'calendar.noEventsTitle')} line={t('calendar.autoSync.automaticImportDescription')}
-    ways={<PillButton variant="ghost" onClick={() => { void actions.handleSyncNow() }}>{t('calendar.autoSync.syncNow')}</PillButton>}
+  return <MomentScreen bar={false} top={back()} title={t(reviewMode ? 'calendar.noneTitle' : 'calendar.noEventsTitle')} line={t(reviewMode ? 'calendar.autoSync.automaticImportDescription' : 'calendar.noEvents')}
+    ways={<PillButton variant="ghost" loading={actions.syncPending} onClick={() => { void actions.handleSyncNow() }}>{t('calendar.autoSync.syncNow')}</PillButton>}
     scene={{ act: 'search', options: { target: 'sky', size: 1.5 } }}>{alert}</MomentScreen>
 }
 

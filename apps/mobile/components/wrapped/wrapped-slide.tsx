@@ -3,7 +3,7 @@ import { StyleSheet, Text, View } from 'react-native'
 import { useTranslation } from 'react-i18next'
 import type { Recap } from '@orbit/shared/types/gamification'
 import { formatCompletionRate, getWrappedWeekdayValues, type RecapSharePeriod, type WrappedSlide as WrappedSlideModel } from '@orbit/shared/utils'
-import { wrappedMoment } from '@orbit/shared/utils/wrapped-moment'
+import { wrappedMoment, wrappedWaitsForProfile } from '@orbit/shared/utils/wrapped-moment'
 import { BigTitle } from '@/components/kit/big-title'
 import { MomentScreen } from '@/components/kit/screens'
 import { useSceneAnchor } from '@/components/kit/scene-slot'
@@ -26,6 +26,7 @@ interface WrappedSlideProps {
   top: ReactNode
   ways?: ReactNode
   windowLabel?: string
+  touch?: ReactNode
 }
 
 type Weekday = NonNullable<ReturnType<typeof wrappedMoment>['weekdays']>[number]
@@ -73,12 +74,12 @@ function ShareNotes({ shareError, savedFileName }: Readonly<Pick<WrappedSlidePro
 }
 
 /** One page of Wrapped. The last page holds the card that the person shares, drawn out of sight so that the share and the download keep their picture. */
-export function WrappedSlide({ slide, index, recap, period, shareRef, shareError, savedFileName, top, ways, windowLabel }: Readonly<WrappedSlideProps>) {
+export function WrappedSlide({ slide, index, recap, period, shareRef, shareError, savedFileName, top, ways, windowLabel, touch }: Readonly<WrappedSlideProps>) {
   const { t } = useTranslation()
   const { profile, isError: profileFailed, refetch: refetchProfile } = useProfile()
-  const waitingForProfile = slide.id === 'consistency' && period === 'week' && !profile
+  const waitingForProfile = wrappedWaitsForProfile(slide, period, Boolean(profile))
   const values = slide.id === 'consistency' ? getWrappedWeekdayValues(slide.weeklyConsistency, period, recap.metrics.periodDays, profile?.weekStartDay) : []
-  const moment = wrappedMoment(slide, index, { period, values, formatRate: formatCompletionRate }, t)
+  const moment = wrappedMoment(slide, index, { period, values, formatRate: formatCompletionRate, waiting: waitingForProfile }, t)
   const figure = moment.figure !== undefined
   return (
     <MomentScreen
@@ -89,6 +90,7 @@ export function WrappedSlide({ slide, index, recap, period, shareRef, shareError
       line={figure ? undefined : moment.line}
       scene={{ act: moment.scene.act, options: moment.scene.options }}
       ways={ways}
+      touch={touch}
     >
       {figure ? <><BigTitle max={30}>{moment.title}</BigTitle>{moment.line ? <Lead>{moment.line}</Lead> : null}</> : null}
       {windowLabel ? <Caption>{windowLabel}</Caption> : null}

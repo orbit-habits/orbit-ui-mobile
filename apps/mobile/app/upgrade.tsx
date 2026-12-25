@@ -153,7 +153,7 @@ function useBillingPortal({ isOnline, isApple, refetchStatus, refetchBilling, sh
 
 function UpgradeWait({ known, top, onStayFree }: Readonly<{ known: boolean; top: ReactNode; onStayFree: () => void }>) {
   const { t } = useTranslation()
-  if (known) return <PageSkeleton shape="plans" label={t('common.loading')} />
+  if (known) return <PageSkeleton shape="plans" label={t('common.loading')} top={top} />
   return <PlansWait top={top} ways={<PillButton variant="ghost" onClick={onStayFree}>{t('upgrade.convert.stayFree')}</PillButton>} t={t} />
 }
 

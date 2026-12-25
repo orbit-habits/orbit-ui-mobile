@@ -14,4 +14,14 @@ describe('the shape of a menu in a sheet', () => {
   ] as const)('is %s when %s', (layout, _reason, items) => {
     expect(menuLayout(items)).toBe(layout)
   })
+
+  const actions = (...labels: string[]) => labels.map((label) => row(label, { label, icon: 'pencil' }))
+  it.each([
+    ['grid', 'each label fits in half of the sheet', actions('Editar', 'Pular', 'Mover para depois', 'Apagar'), { width: 338 }],
+    ['rows', 'a label would break in half of the sheet', actions('Editar', 'Pular', 'Mover para outro hábito', 'Apagar'), { width: 338 }],
+    ['rows', 'the screen is small', actions('Editar', 'Pular', 'Mover para depois', 'Apagar'), { width: 316 }],
+    ['rows', 'the person made the letters larger', actions('Editar', 'Pular', 'Mover para depois', 'Apagar'), { width: 338, fontScale: 1.3 }],
+  ] as const)('is %s when %s', (layout, _reason, items, room) => {
+    expect(menuLayout(items, room)).toBe(layout)
+  })
 })
