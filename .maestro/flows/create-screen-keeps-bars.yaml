@@ -33,9 +33,9 @@ tags:
           timeout: 30000
       - waitForAnimationToEnd
       - tapOn: "Close|Fechar"
+      # The search field of All is an input-control too, so the flow waits for the Close button of the create screen to leave.
       - extendedWaitUntil:
-          notVisible:
-            id: "input-control"
+          notVisible: "Close|Fechar"
           timeout: 20000
       - waitForAnimationToEnd
       # Habit 9 is the last row. It is still on screen, above the tab bar.

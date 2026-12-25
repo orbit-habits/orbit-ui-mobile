@@ -96,10 +96,24 @@ export function oldCodeOf(changed, flows) {
 }
 
 /**
- * The shared parts of the phone flows that go back to the old code with it. With no app code in the change, the change is in those parts,
- * so the old-code run uses their old text, and keeps the new factory for the fixtures of the new flows: a part that the change fixes must fail there (#3100).
+ * The phone flows and shared parts that go back to the old code with it. With no app code in the change, the change is in those files,
+ * so the old-code run uses their old text, and keeps the new factory for the fixtures of the new flows: a flow or a part that the change fixes must fail there (#3100, #3104).
  */
-export const oldPartsOf = (changed) => (needsFlow(changed) ? [] : (changed.ui ?? []).filter((path) => /^\.maestro\/flows\/parts\//.test(path)))
+export const oldFlowTextOf = (changed) => (needsFlow(changed) ? [] : (changed.ui ?? []).filter((path) => /^\.maestro\/flows\//.test(path)))
+
+/**
+ * The results of the old code that refuse the proof: a flow that fails where it should pass, and a flow that passes where it should fail.
+ * With app code, a tag regression-<platform> names the only phones where the old code fails. A change with no app code fixes flows that were stale on one phone
+ * or on both, and their tags describe the app bug that each one guards, so each of its phone flows must fail on at least one phone.
+ */
+export function oldCodeVerdict(old, changed) {
+  if (needsFlow(changed)) {
+    return { regressions: old.filter(({ ok, passesOnOldCode }) => !ok && passesOnOldCode), empty: old.filter(({ ok, passesOnOldCode }) => ok && !passesOnOldCode) }
+  }
+  const phone = old.filter(({ flow }) => flow)
+  const redSomewhere = new Set(phone.filter(({ ok }) => !ok).map(({ flow }) => flow))
+  return { regressions: [], empty: [...old.filter(({ flow, ok }) => !flow && ok), ...phone.filter(({ flow }) => !redSomewhere.has(flow))] }
+}
 
 const git = (cwd, ...args) => {
   const result = spawnSync("git", args, { cwd, encoding: "utf8" })
@@ -138,7 +152,7 @@ async function runFlows({ web, phone, api: tests, scripts = [] }) {
   const runPhone = async (platform, { file, tags }) => {
     const regressions = tags.filter((tag) => ["regression-android", "regression-ios"].includes(tag))
     const passesOnOldCode = regressions.length > 0 && !regressions.includes(`regression-${platform}`)
-    return { file: `${file} (${platform})`, passesOnOldCode, ...(await app("flow", platform, join(ui, file))) }
+    return { file: `${file} (${platform})`, flow: file, passesOnOldCode, ...(await app("flow", platform, join(ui, file))) }
   }
   const results = await Promise.all([
     line(web, async (file) => ({ file, ...(await app("flow", "web", join(ui, file))) })),
@@ -164,7 +178,7 @@ async function start({ web, phone }) {
 /** Puts the old code in the checkouts with the new flows on top, runs `work`, and puts the change back. */
 async function onOldCode(flows, changed, work) {
   const checkouts = [
-    { name: "ui", cwd: ui, keep: [...(needsFlow(changed) || oldPartsOf(changed).length > 0 ? ["factory"] : []), "apps/web/e2e", "apps/web/playwright.flows.config.ts", ".maestro", ...(flows.scripts ?? [])] },
+    { name: "ui", cwd: ui, keep: [...(needsFlow(changed) || oldFlowTextOf(changed).length > 0 ? ["factory"] : []), "apps/web/e2e", "apps/web/playwright.flows.config.ts", ".maestro", ...(flows.scripts ?? [])] },
     { name: "api", cwd: api, keep: flows.api },
   ].filter(({ name }) => changed[name]?.length > 0)
   const heads = checkouts.map(({ cwd }) => git(cwd, "symbolic-ref", "--short", "HEAD"))
@@ -175,8 +189,8 @@ async function onOldCode(flows, changed, work) {
       git(cwd, "switch", "-q", "--detach", git(cwd, "merge-base", "origin/main", "HEAD"))
       const kept = keep.filter((path) => spawnSync("git", ["cat-file", "-e", `${heads[index]}:${path}`], { cwd }).status === 0)
       if (kept.length > 0) git(cwd, "checkout", "-q", heads[index], "--", ...kept)
-      const parts = name === "ui" ? oldPartsOf(changed).filter((path) => spawnSync("git", ["cat-file", "-e", `HEAD:${path}`], { cwd }).status === 0) : []
-      if (parts.length > 0) git(cwd, "checkout", "-q", "HEAD", "--", ...parts)
+      const oldText = name === "ui" ? oldFlowTextOf(changed).filter((path) => spawnSync("git", ["cat-file", "-e", `HEAD:${path}`], { cwd }).status === 0) : []
+      if (oldText.length > 0) git(cwd, "checkout", "-q", "HEAD", "--", ...oldText)
     })
     return await work()
   } finally {
@@ -224,9 +238,8 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     return await runFlows(before.flows)
   })
   // An API test file can hold old tests too, and a build error on the old code also counts as a failure.
-  const regressions = old.filter(({ ok, passesOnOldCode }) => !ok && passesOnOldCode)
+  const { regressions, empty } = oldCodeVerdict(old, before.changed)
   for (const { file, output } of regressions) console.log(`FAIL ${file} fails on the old code but should pass on both revisions:\n${output}`)
-  const empty = old.filter(({ ok, passesOnOldCode }) => ok && !passesOnOldCode)
   for (const { file } of empty) console.log(`FAIL ${file} also passes on the old code, so it does not prove the change. Make it check what was wrong or missing before.`)
   const passed = empty.length === 0 && regressions.length === 0
   if (passed) {

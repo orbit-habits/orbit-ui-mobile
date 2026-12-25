@@ -62,9 +62,9 @@ appId: org.useorbit.app
     id: "input-control"
 - inputText: ${EMAIL}
 # A starved Android emulator can type a key twice ("aanndroid@orbit.test"), and the code then does not match, so the email is typed again until the field holds it exactly.
+# A loaded iPhone can miss the tap on the field, so the keyboard stays closed and the email goes nowhere (#3104).
 - runFlow:
     when:
-      platform: Android
       notVisible: ${EMAIL}
     commands:
       - retry:
