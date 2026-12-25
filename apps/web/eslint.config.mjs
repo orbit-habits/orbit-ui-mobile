@@ -224,6 +224,10 @@ export default [
               name: "@tabler/icons-react-native",
               message: "Import icons from @/components/ui/icons.",
             },
+            {
+              name: "date-fns/locale",
+              message: "Import a locale from its own file, such as date-fns/locale/pt-BR. This index loads every language.",
+            },
           ],
         },
       ],

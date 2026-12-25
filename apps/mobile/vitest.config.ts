@@ -300,10 +300,6 @@ export default defineConfig({
         replacement: path.resolve(__dirname, './test-mocks/date-fns.ts'),
       },
       {
-        find: /^date-fns\/locale$/,
-        replacement: path.resolve(__dirname, './test-mocks/date-fns-locale.ts'),
-      },
-      {
         find: '@/lib/use-app-theme',
         replacement: path.resolve(__dirname, './test-mocks/use-app-theme.ts'),
       },

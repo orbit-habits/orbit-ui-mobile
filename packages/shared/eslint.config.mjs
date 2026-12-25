@@ -37,6 +37,10 @@ const LIE_2_EXCEPTIONS = [
   "src/__tests__/utils-barrel-size.test.ts",
 ]
 
+const LOCALE_INDEX = {
+  name: "date-fns/locale",
+  message: "Import a locale from its own file, such as date-fns/locale/pt-BR. This index loads every language.",
+}
 const SHARED_IMPORT_BOUNDARY =
   "packages/shared/AGENTS.md: put pure logic in a *-core module like tag-selection-core.ts and hooks in each app."
 
@@ -101,10 +105,13 @@ export default [
       "no-restricted-imports": [
         "error",
         {
-          paths: ["react", "react-dom", "react-native", "next"].map((name) => ({
-            name,
-            message: SHARED_IMPORT_BOUNDARY,
-          })),
+          paths: [
+            ...["react", "react-dom", "react-native", "next"].map((name) => ({
+              name,
+              message: SHARED_IMPORT_BOUNDARY,
+            })),
+            LOCALE_INDEX,
+          ],
           patterns: [
             {
               group: ["react/*", "react-dom/*", "next/*", "react-native/*"],
@@ -188,7 +195,7 @@ export default [
   {
     files: ["src/__tests__/**/*.ts", "**/*.test.ts", "**/*.spec.ts"],
     rules: {
-      "no-restricted-imports": "off",
+      "no-restricted-imports": ["error", { paths: [LOCALE_INDEX] }],
       "no-restricted-syntax": "off",
       "local/no-double-assertion": "off",
       "@typescript-eslint/no-explicit-any": "off",
