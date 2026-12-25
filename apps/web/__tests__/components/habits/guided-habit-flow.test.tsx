@@ -930,6 +930,24 @@ describe.each(['pt-BR', 'en'] as const)('the detail questions in %s', (locale) =
     expect(showing(flowCopy().more)).toBe(true)
   })
 
+  it('scenario 17: an arrow key moves between the answers of the avoid, slip alert and end date steps, and stays on the step', async () => {
+    state.pro = true
+    const arrowFrom = async (name: string) => { await act(async () => { fireEvent.keyDown(control(name)!, { key: 'ArrowDown' }) }) }
+    await toSummary()
+    await openOptional('avoid')
+    await arrowFrom(flowCopy().optional.no)
+    expect(helpers().form.getValues('isBadHabit')).toBe(true)
+    expect(showing(flowCopy().optional.avoid)).toBe(true)
+    await tap(flowCopy().optional.yes)
+    await arrowFrom(flowCopy().optional.no)
+    expect(helpers().form.getValues('slipAlertEnabled')).toBe(true)
+    expect(showing(flowCopy().optional.slipAlert)).toBe(true)
+    await tap(flowCopy().optional.yes)
+    await tap(moreRow('endDate'))
+    await arrowFrom(copy().habits.sentence.chooseDay)
+    expect(showing(flowCopy().optional.endDate)).toBe(true)
+  })
+
   it('scenario 17: shows the parent question in edit only', async () => {
     render(<Harness mode="edit" parentField={<p>parent-picker</p>} subHabits={false} initial={{ title: 'Correr', itemType: 'habit', frequencyUnit: 'Day', frequencyQuantity: 1, dueDate: '2026-11-13' }} />)
     await tap(flowCopy().more)
