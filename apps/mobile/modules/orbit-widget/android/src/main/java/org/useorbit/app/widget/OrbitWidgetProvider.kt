@@ -45,6 +45,8 @@ class OrbitWidgetProvider : AppWidgetProvider() {
         // win the nearest-distance tie just above it and hide the unit there.
         private const val COMPACT_IDEAL_WIDTH_DP = 110f
         internal const val CACHE_REFRESHING = "refresh_loading"
+        /** The save time of habits whose day ended. A new save has another time, so it ends the state. */
+        internal const val CACHE_DAY_OVER = "day_over_saved_at"
         internal const val CACHE_LOADING_SKELETON = "loading_skeleton"
         internal fun renderSessionKey(appWidgetId: Int, widgetHeightDp: Float): String =
             "render_session_${appWidgetId}_${widgetHeightDp}"
@@ -236,7 +238,7 @@ class OrbitWidgetProvider : AppWidgetProvider() {
                 appWidgetId,
                 bgWidth,
                 bgHeight,
-                isSignedOut(context),
+                isSignedOut(context) || isWidgetDayOver(context.getSharedPreferences("orbit_widget_cache", Context.MODE_PRIVATE)),
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                     options.getParcelableArrayList<SizeF>(AppWidgetManager.OPTION_APPWIDGET_SIZES).orEmpty()
                 } else emptyList()

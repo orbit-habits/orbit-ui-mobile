@@ -1,4 +1,4 @@
-import { prepareChatRequest, type ChatStoreState } from '../stores/chat-store'
+import { prepareChatRequest } from '../stores/chat-store'
 import { hasComposerContent, type ComposerProps } from '../contracts/composer'
 
 export function isComposerEditable(state: ComposerProps['state']): boolean {
@@ -99,10 +99,10 @@ export function findPromptSlot(prompt: string): { start: number; end: number } |
   return slot ? { start: slot.index, end: slot.index + slot[0].length } : null
 }
 
-export function preparePromptTemplate(chat: Pick<ChatStoreState, 'draft' | 'setDraft' | 'setContextualSuggestion'>, request: { id: string; label: string; prompt: string }): ReturnType<typeof findPromptSlot> {
+export function preparePromptTemplate(chat: Parameters<typeof prepareChatRequest>[0], request: { id: string; label: string; prompt: string }): ReturnType<typeof findPromptSlot> {
   const slot = findPromptSlot(request.prompt)
   if (!slot) return null
-  const hasDraft = Boolean(chat.draft)
+  const hasDraft = Boolean(chat.draft && chat.draft !== chat.preparedDraft)
   prepareChatRequest(chat, { ...request, id: `prompt-library:${request.id}` })
   return hasDraft ? null : slot
 }

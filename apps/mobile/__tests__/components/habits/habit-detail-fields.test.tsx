@@ -32,6 +32,17 @@ describe('habit read facts', () => {
     expect(onEdit).toHaveBeenCalledTimes(3)
   })
 
+  it.each([[null, 'reminderKind'], ['08:00', 'reminder']])('with the time %s opens the reminder question %s, which never names an empty hour', (dueTime, step) => {
+    const { rows, onEdit } = render(createMockHabit({ dueTime, reminderEnabled: false }))
+    void act(() => (rows.find((row) => row.props.title === 'habits.detail.reminders')!.props.onClick as () => void)())
+    expect(onEdit).toHaveBeenCalledWith(step)
+  })
+
+  it('says which day each reminder rings', () => {
+    const { rows } = render(createMockHabit({ dueTime: null, reminderEnabled: true, reminderTimes: [], scheduledReminders: [{ when: 'day_before', time: '20:00' }, { when: 'same_day', time: '08:00' }] }))
+    expect(rows.find((row) => row.props.title === 'habits.detail.reminders')!.props.description).toBe('20:00 habits.detail.reminderDayBefore · 08:00 habits.detail.reminderSameDay')
+  })
+
   it('does not fail when an older response gives the start as a full instant', () => {
     const { rows } = render(createMockHabit({ startDate: undefined, createdAtUtc: '2026-08-01T12:00:00Z' }))
     expect(rows.length).toBeGreaterThan(3)

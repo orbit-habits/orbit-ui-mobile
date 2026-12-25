@@ -41,7 +41,7 @@ export function SunChart({ rays, label, size, hole, selected = null, onSelect, o
           const line = <path className={rayClass(ray, picked)} style={{ '--k': index } as CSSProperties} pathLength={1} d={path} />
           if (off) return <g key={ray.key}>{line}</g>
           return (
-            <g key={ray.key} role="button" tabIndex={0} aria-label={ray.reading} aria-pressed={picked} data-scene="ray" className="cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--primary)]" onClick={() => onSelect?.(ray.startDate)} onKeyDown={(event) => press(event, ray.startDate)}>
+            <g key={ray.key} role="button" tabIndex={0} aria-label={ray.reading} aria-pressed={picked} data-scene="ray" className="cursor-pointer" onClick={() => onSelect?.(ray.startDate)} onKeyDown={(event) => press(event, ray.startDate)}>
               <line x1={ray.from[0]} y1={ray.from[1]} x2={ray.to[0]} y2={ray.to[1]} stroke="transparent" strokeWidth={22} strokeLinecap="round" />
               {line}
             </g>

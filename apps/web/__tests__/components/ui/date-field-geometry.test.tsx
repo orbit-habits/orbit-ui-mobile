@@ -19,7 +19,7 @@ Element.prototype.scrollIntoView = vi.fn()
 
 const BODY_INSETS_BY_WIDTH = new Map([
   [320, 4], [324, 8], [332, 12], [339, 12], [340, 16], [344, 16],
-  [352, 16], [355, 16], [356, 24], [412, 24], [640, 24], [915, 24],
+  [352, 16], [355, 16], [356, 24], [412, 24], [640, 24], [915, 40],
 ])
 
 describe('DateField sheet geometry in Chromium', () => {
@@ -200,8 +200,7 @@ describe('DateField sheet geometry in Chromium', () => {
       })
       expect(measured.targets).toHaveLength(42)
       expect(measured.scrollWidth).toBe(measured.clientWidth)
-      expect(measured.bottomPadding).toBe(24)
-      expect([24, 16, 12, 8, 4]).toContain(measured.padding)
+      expect(measured.bottomPadding).toBe(width >= 768 ? 40 : 24)
       expect(measured.padding).toBe(BODY_INSETS_BY_WIDTH.get(width))
       expect(measured.rightPadding).toBe(measured.padding)
       for (const target of measured.targets) {
@@ -211,7 +210,6 @@ describe('DateField sheet geometry in Chromium', () => {
         expect(target.right).toBeLessThanOrEqual(measured.right + 0.01)
         expect(target.reachable).toBe(true)
       }
-      if (width >= 356) expect(measured.padding).toBe(24)
     } finally { await page.close() }
   })
 

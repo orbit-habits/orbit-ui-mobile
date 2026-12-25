@@ -60,6 +60,7 @@ vi.mock('react-i18next', () => ({
 }))
 vi.mock('@/hooks/use-notifications', () => ({
   useNotifications: () => ({ ...state }),
+  useOlderNotifications: () => ({ items: state.notifications, hasMore: false, loadMore: vi.fn(), isLoadingMore: false, loadMoreFailed: false }),
   useMarkNotificationRead: () => ({ mutate: state.mark }),
   useMarkAllNotificationsRead: () => ({ mutate: state.markAll }),
   useDeleteNotification: () => ({ mutate: state.remove, mutateAsync: (id: string) => Promise.resolve(state.remove(id)) }),

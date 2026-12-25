@@ -29,11 +29,13 @@ test.describe('header bell first frame at 600px', () => {
         const control = page.getByRole(role, { name: controlName, exact: true }).filter({ visible: true })
         await expect(control).toBeVisible()
         await page.evaluate(() => document.fonts.ready)
-        const firstLeft = await control.evaluate((element) => element.getBoundingClientRect().left)
+        const left = async () => (await control.boundingBox())?.x ?? null
+        let firstLeft: number | null = null
+        await expect.poll(async () => { firstLeft = await left(); return firstLeft }).not.toBeNull()
         releaseNotifications()
         const bell = page.getByRole('button', { name: /^Avisos não lidos/ }).filter({ visible: true })
         await expect(bell.locator('[data-notification-dot]')).toBeVisible()
-        await expect.poll(() => control.evaluate((element) => element.getBoundingClientRect().left)).toBe(firstLeft)
+        await expect.poll(left).toBe(firstLeft)
       } finally { releaseNotifications() }
     })
   }

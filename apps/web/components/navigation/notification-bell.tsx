@@ -5,7 +5,7 @@ import { usePathname, useRouter } from 'next/navigation'
 import { useTranslations } from 'next-intl'
 import { Bell } from '@/components/ui/icons'
 import { IconButton } from '@/components/ui/icon-button'
-import { useNotificationInbox } from '@/hooks/use-notification-inbox'
+import { useVisibleUnreadCount } from '@/hooks/use-notification-inbox'
 import { plural } from '@/lib/plural'
 import { setRouteTransitionIntent } from '@/lib/motion/route-intent'
 import { requestHabitCreateNavigation } from '@/hooks/use-habit-create-navigation-guard'
@@ -20,7 +20,7 @@ function NotificationBellDot({ count }: Readonly<{ count: number }>) {
 export function NotificationBell({ countPlacement = 'inline' }: { countPlacement?: CountPlacement }) {
   const router = useRouter()
   const pathname = usePathname()
-  const { visibleUnreadCount: count } = useNotificationInbox()
+  const count = useVisibleUnreadCount()
   return <NotificationBellDisplay countPlacement={countPlacement} count={count} onClick={pathname === '/notifications' ? undefined : () => requestHabitCreateNavigation(() => {
     setRouteTransitionIntent('forward')
     router.push('/notifications')

@@ -71,3 +71,11 @@ if (typeof window !== 'undefined') {
     disconnect() {}
   } })
 }
+
+// WHY: jsdom has no Web Animations API. The double stands on HTMLElement, so that motion, which reads Element.prototype, keeps its own timer. https://github.com/motiondivision/motion/blob/main/packages/motion-dom/src/animation/waapi/supports/waapi.ts
+if (typeof HTMLElement !== 'undefined' && !('animate' in Element.prototype)) {
+  // WHY: jsdom has no layout, so a row of a long list would measure 0 and the list would never fill its window. https://github.com/jsdom/jsdom#unimplemented-parts-of-the-web-platform
+  const rowHeight = 56
+  Object.defineProperty(HTMLElement.prototype, 'offsetHeight', { configurable: true, get(this: HTMLElement) { return this.matches('.k-virtual-row') ? rowHeight : 0 } })
+  HTMLElement.prototype.animate = () => ({ finished: Promise.resolve(), cancel() {}, finish() {} }) as unknown as Animation
+}

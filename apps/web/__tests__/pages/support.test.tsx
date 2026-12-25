@@ -39,10 +39,11 @@ vi.mock('next/navigation', () => ({
 }))
 
 let mockProfile: Record<string, unknown> | null = null
+let mockProfileFailed = false
 let mockIsOnline = false
 
 vi.mock('@/hooks/use-profile', () => ({
-  useProfile: () => ({ profile: mockProfile }),
+  useProfile: () => ({ profile: mockProfile, isError: mockProfileFailed }),
 }))
 
 vi.mock('@/hooks/use-flag', () => ({ useFlag: () => false }))
@@ -170,7 +171,7 @@ describe('SupportPage', () => {
   it('names the support page apart from the About row label', () => {
     mockI18n.overrides.set('profile.support.title', ptBR.profile.support.title)
     render(<SupportPage />)
-    expect(screen.getByRole('dialog', { name: 'Suporte' })).toBeInTheDocument()
+    expect(screen.getByRole('region', { name: 'Suporte' })).toBeInTheDocument()
   })
 
   it('does not render an editable name field', () => {
@@ -238,7 +239,7 @@ describe('SupportPage', () => {
       .toEqual(radios)
     expect(radios.map((radio) => radio.tabIndex)).toEqual([0, -1, -1, -1])
 
-    await waitFor(() => expect(radios[0]).toHaveFocus())
+    act(() => radios[0]!.focus())
     await pressRadioKey(radios[0]!, 'ArrowDown')
     expect(radios[1]).toHaveFocus()
     expect(radios[1]).toHaveAttribute('aria-checked', 'true')
@@ -301,10 +302,20 @@ describe('SupportPage', () => {
     expect(emailField()).toHaveAccessibleDescription(`orbit@example.com ${lockedReason.textContent}`)
   })
 
+  it('leaves the reply line out when the profile did not load', () => {
+    mockProfile = null
+    mockProfileFailed = true
+    render(<SupportPage />)
+    mockProfileFailed = false
+    expect(screen.queryByText('profile.support.email')).not.toBeInTheDocument()
+    expect(screen.queryByText('profile.support.emailLockedReason')).not.toBeInTheDocument()
+  })
+
   it('keeps the reply display unavailable while the profile loads', () => {
     mockProfile = null
     render(<SupportPage />)
     expect(emailField()).toBeDisabled()
+    expect(emailField().parentElement!.querySelector('[data-variant="fill"]')).not.toBeNull()
     expect(screen.getByText('profile.support.emailLockedReason')).toBeInTheDocument()
     const reason = screen.getByText('profile.support.sendNeedsProfile')
     expect(sendButton()).toBeEnabled()

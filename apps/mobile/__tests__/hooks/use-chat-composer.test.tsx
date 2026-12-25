@@ -3848,7 +3848,7 @@ describe('mobile useChatComposer', () => {
     ['en', 'rename', 'Rename', 'Rename the habit "Ler"'],
     ['en', 'pauseThisWeek', 'Pause this week', 'Pause the habit "Ler" this week'],
     ['pt-BR', 'rename', 'Renomear', 'Renomear o hábito "Ler"'],
-    ['pt-BR', 'pauseThisWeek', 'Pausar esta semana', 'Pausar o hábito "Ler" esta semana'],
+    ['pt-BR', 'pauseThisWeek', 'Pausar a semana', 'Pausar o hábito "Ler" esta semana'],
   ] as const)('sends the named habit detail request in %s for %s', async (locale, action, label, prompt) => {
     mocks.locale = locale
     await i18n.changeLanguage(locale)

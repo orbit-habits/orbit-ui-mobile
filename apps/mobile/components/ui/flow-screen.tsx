@@ -1,12 +1,16 @@
 import { useEffect, useId, useRef, type ReactNode } from 'react'
 import { Keyboard, Modal, StyleSheet, View } from 'react-native'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { SPACING } from '@orbit/shared/theme'
 import { SceneHost } from '@/components/scene'
+import { AppToast } from '@/components/ui/app-toast'
 import { FlowWindowProvider, type FlowWindowResultClose } from '@/components/ui/flow-window'
 import { OrbitOverlayLayer } from '@/components/ui/orbit-overlay-layer'
 import { KeyboardAwareView } from '@/components/ui/keyboard-aware-scroll-view'
 import { createTokensV2 } from '@/lib/theme'
 import { usePrefersReducedMotion } from '@/lib/motion'
 import { useAppTheme } from '@/lib/use-app-theme'
+import { useAppToastStore } from '@/stores/app-toast-store'
 import { useUIStore } from '@/stores/ui-store'
 import { TopInset } from '@/components/kit/top-inset'
 
@@ -29,6 +33,14 @@ function useOpenOverlay(open: boolean) {
     register(overlayId)
     return () => unregister(overlayId)
   }, [open, overlayId, register, unregister])
+  return overlayId
+}
+
+function FlowNotice({ flowId, color }: Readonly<{ flowId: string; color: string }>) {
+  const insets = useSafeAreaInsets()
+  const showing = useAppToastStore((state) => Boolean(state.currentToast))
+  if (!showing) return null
+  return <View testID="flow-notice" style={[styles.notice, { backgroundColor: color, paddingBottom: insets.bottom + SPACING.s16 }]}><AppToast placement="slot" flowId={flowId} /></View>
 }
 
 /** The one host of a one-question flow on Android and iOS. Every flow mounts inside it, and so does its result dialog. The page inside reaches the edge of the window and keeps its own words above the system bar, so its paper has no strip of another color below it. */
@@ -36,7 +48,7 @@ export function FlowScreen({ label, onDismiss, presentation = 'overlay', open = 
   const { currentScheme, currentTheme } = useAppTheme()
   const tokens = createTokensV2(currentScheme, currentTheme)
   const reducedMotion = usePrefersReducedMotion()
-  useOpenOverlay(presentation === 'overlay' && open)
+  const flowId = useOpenOverlay(presentation === 'overlay' && open)
   const showsResult = Boolean(result)
   const resultClose: FlowWindowResultClose = useRef(null)
   useEffect(() => {
@@ -61,7 +73,7 @@ export function FlowScreen({ label, onDismiss, presentation = 'overlay', open = 
       <SceneHost playing={open}>
         <OrbitOverlayLayer>
           <FlowWindowProvider value={resultClose}>
-            <KeyboardAwareView style={styles.root} behavior="padding">{screen}</KeyboardAwareView>
+            <KeyboardAwareView style={styles.root} behavior="padding">{screen}<FlowNotice flowId={flowId} color={tokens.bg} /></KeyboardAwareView>
             {result}
           </FlowWindowProvider>
         </OrbitOverlayLayer>
@@ -72,4 +84,5 @@ export function FlowScreen({ label, onDismiss, presentation = 'overlay', open = 
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
+  notice: { paddingHorizontal: SPACING.s16, paddingTop: SPACING.s16 },
 })

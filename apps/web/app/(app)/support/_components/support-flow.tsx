@@ -19,6 +19,7 @@ import { SupportReplyEmail } from './support-reply-email'
 export interface SupportFlowProps {
   step: 'subject' | 'message'
   email: string
+  emailPending?: boolean
   subject: SupportSubjectId | null
   message: string
   appVersion: string | null
@@ -37,6 +38,7 @@ export interface SupportFlowProps {
   onMessageChange: (next: string) => void
   onMessageBlur: () => void
   onSend: () => void
+  onEdit: () => void
   onBack: () => void
   onClose: () => void
 }
@@ -51,21 +53,17 @@ export function SupportFlow(props: Readonly<SupportFlowProps>) {
     if (props.subjectFocusRequest > 0) subjectBox.current?.querySelector<HTMLElement>('[role="radio"]')?.focus()
   }, [props.subjectFocusRequest])
   useProfileFlowTracking('support_request', props.error ? 'failed' : 'sentence', 2)
-  const firstFocus = () => {
-    const screen = subjectBox.current?.closest('[data-flow-screen]')
-    return props.subject ? screen?.querySelector<HTMLElement>('textarea') : subjectBox.current?.querySelector<HTMLElement>('[role="radio"]')
-  }
   const top = <TopBar onBack={props.onClose} backLabel={t('common.back')} />
   if (props.error) {
     return (
-      <FlowScreen label={t('profile.support.title')} onDismiss={props.onClose}>
-        <MomentScreen top={top} scene={PROFILE_SCENES.helpFail} title={t('profile.help.failTitle')} line={props.validationMessage ?? t('profile.support.failureBody')} ways={<PillButton loading={props.isSending} focusableWhenLoading onClick={props.onSend}>{t('profile.support.retry')}</PillButton>} />
+      <FlowScreen presentation="route" label={t('profile.support.title')} onDismiss={props.onClose}>
+        <MomentScreen top={top} scene={PROFILE_SCENES.helpFail} title={t('profile.help.failTitle')} line={props.validationMessage ?? t('profile.support.failureBody')} ways={<><PillButton loading={props.isSending} focusableWhenLoading onClick={props.onSend}>{t('profile.support.retry')}</PillButton><PillButton variant="ghost" disabled={props.isSending} onClick={props.onEdit}>{t('profile.support.editMessage')}</PillButton></>} />
       </FlowScreen>
     )
   }
   const chosen = SUPPORT_SUBJECT_OPTIONS.find((option) => option.id === props.subject)
   return (
-    <FlowScreen label={t('profile.support.title')} onDismiss={props.onClose} initialFocus={firstFocus}>
+    <FlowScreen presentation="route" label={t('profile.support.title')} onDismiss={props.onClose}>
       <SentenceScreen
         top={top}
         scene={PROFILE_SCENES.help}
@@ -82,7 +80,7 @@ export function SupportFlow(props: Readonly<SupportFlowProps>) {
             </div>
             {props.subjectError ? <ErrorText>{props.subjectError}</ErrorText> : null}
             <Input label={t('profile.support.message')} hideLabel required name="message" value={props.message} onChange={props.onMessageChange} placeholder={t('profile.support.messagePlaceholder')} disabled={props.isSending} error={props.messageError ?? undefined} hint={props.messageError ? undefined : props.messageOverLimitHint ?? undefined} maxLength={props.messageMaxLength} autoComplete="off" multiline rows={4} focusRequest={props.messageFocusRequest} onBlur={props.onMessageBlur} />
-            <SupportReplyEmail email={props.email} />
+            {props.email || props.emailPending ? <SupportReplyEmail email={props.email} /> : null}
             {props.appVersion ? <Caption>{t('profile.support.versionIncluded', { version: props.appVersion })}</Caption> : null}
             {props.isOnline ? null : <p role="status" className="k-cap">{t('profile.support.offlineReason')}</p>}
           </Desk>
@@ -97,7 +95,7 @@ export function SupportGuided({ sent, onOpenAbout, onDismissResult, ...flow }: R
   const t = useTranslations()
   if (!sent) return <SupportFlow {...flow} />
   return (
-    <FlowScreen label={t('profile.support.title')} onDismiss={onDismissResult}>
+    <FlowScreen presentation="route" label={t('profile.support.title')} onDismiss={onDismissResult}>
       <MomentScreen announce scene={PROFILE_SCENES.helpSent} title={t('profile.support.success')} line={t('profile.support.successHint', { email: flow.email })} ways={<PillButton onClick={onOpenAbout}>{t('common.done')}</PillButton>} />
     </FlowScreen>
   )

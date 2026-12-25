@@ -54,7 +54,7 @@ function TagStepFree({ tags, actions, managing, onPressTag }: Readonly<{ tags: T
   const create = () => void actions.createNewTag()
   return (
     <>
-      {tags.atTagLimit ? <p data-tag-limit="" className="text-center text-sm text-[var(--fg-3)]">{t('habits.form.tagLimit')}</p> : null}
+      {tags.atTagLimit ? <p data-tag-limit="" className="text-sm text-[var(--fg-3)]">{t('habits.form.tagLimit')}</p> : null}
       <Input label={t('habits.form.newTag')} hideLabel name="newTag" value={tags.newTagName} maxLength={MAX_TAG_NAME_LENGTH} placeholder={t('habits.form.tagName')}
         error={actions.newTagError} focusRequest={actions.newTagFocusRequest} disabled={actions.creating || tags.atTagLimit} onChange={actions.changeNewTagName} onSubmit={create}
         trailing={<IconButton label={t('common.add')} loading={actions.creating} disabled={tags.atTagLimit} onClick={create}><Plus size={20} strokeWidth={1.5} aria-hidden="true" /></IconButton>} />

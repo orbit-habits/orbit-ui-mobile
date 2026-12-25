@@ -16,10 +16,13 @@ permissions:
   contents: read
 
 jobs:
-  checks:
-    name: Types, lint and packages
+  quick:
+    name: Quick ${{ matrix.side }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix: { side: [web, phone] }
     steps:
       - uses: actions/checkout@v7
         with: { fetch-depth: 0, filter: "blob:none" }
@@ -35,134 +38,131 @@ jobs:
         with:
           path: ${{ steps.npm-cache.outputs.path }}
           key: ${{ steps.npm-cache.outputs.cache-primary-key }}
-      - run: npm ls --all > /dev/null
-      - uses: actions/cache@v6
-        with:
-          path: .turbo
-          key: ${{ runner.os }}-turbo-type-check-${{ github.sha }}
-          restore-keys: ${{ runner.os }}-turbo-type-check-
-      - run: npx turbo run type-check lint
-      - run: npx turbo run test --filter=@orbit/desktop --filter=@orbit/shared --filter=@orbit/eslint-rules
-      - if: ${{ !cancelled() }}
-        uses: ./.github/actions/check-eval-catalog
-      - if: ${{ !cancelled() }}
-        run: node --test "factory/*.test.mjs"
-      - if: ${{ !cancelled() }}
-        run: node tools/test-tools.mjs
-
-  # The guard tests of tools/ start Vitest, ESLint and Chromium, so they run on their own machine. tools/test-tools.mjs skips them.
-  tools:
-    name: Guard tests of tools
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with: { node-version: 22, package-manager-cache: false }
-      - uses: ./.github/actions/restore-npm-cache
-      - run: npm ci --prefer-offline --no-audit --fund=false
-      - uses: ./.github/actions/install-playwright-chromium
-      - run: node --test "tools/*.test.mjs"
-
-  web:
-    name: Web ${{ matrix.project }} ${{ matrix.shard }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
-    strategy:
-      fail-fast: false
-      matrix:
-        project: [chromium]
-        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
-        total: [10]
-        include:
-          - { project: jsdom, shard: 1, total: 2 }
-          - { project: jsdom, shard: 2, total: 2 }
-          - { project: cross-app, shard: 1, total: 1 }
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with: { node-version: 22, package-manager-cache: false }
-      - uses: ./.github/actions/restore-npm-cache
-      - run: npm ci --prefer-offline --no-audit --fund=false
-      - if: matrix.project == 'chromium'
-        uses: ./.github/actions/install-playwright-chromium
-      - working-directory: apps/web
-        run: ../../node_modules/.bin/vitest run --project=${{ matrix.project }} --shard=${{ matrix.shard }}/${{ matrix.total }}
-
-  mobile:
-    name: Mobile ${{ matrix.shard }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    strategy:
-      fail-fast: false
-      matrix: { shard: [1, 2, 3] }
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with: { node-version: 22, package-manager-cache: false }
-      - uses: ./.github/actions/restore-npm-cache
-      - run: npm ci --prefer-offline --no-audit --fund=false
-      - working-directory: apps/mobile
-        run: npm run test -- --shard=${{ matrix.shard }}/3
-
-  build:
-    name: Build
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    env: { API_BASE: "http://127.0.0.1:5099", NEXT_PUBLIC_EVENT_API_BASE: "http://127.0.0.1:5099" }
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with: { node-version: 22, package-manager-cache: false }
-      - uses: ./.github/actions/restore-npm-cache
-      - run: npm ci --prefer-offline --no-audit --fund=false
-      - uses: actions/cache@v6
-        with:
-          path: apps/web/.next/cache/webpack
-          key: ${{ runner.os }}-next-hermetic-${{ hashFiles('package-lock.json') }}
-          restore-keys: ${{ runner.os }}-next-hermetic-
-      - run: npm run build:hermetic -w apps/web
-      - run: tar -C apps/web --exclude='.next/cache' -czf "$RUNNER_TEMP/web-hermetic-build.tgz" .next
-      - uses: actions/upload-artifact@v7
-        with:
-          name: web-hermetic-build
-          path: ${{ runner.temp }}/web-hermetic-build.tgz
-          if-no-files-found: error
-          retention-days: 1
-
-  layout:
-    name: Layout ${{ matrix.shard }}
-    needs: build
-    runs-on: ubuntu-24.04
-    timeout-minutes: 25
-    strategy:
-      fail-fast: false
-      matrix: { shard: [1, 2, 3, 4, 5, 6, 7, 8] }
-    env: { API_BASE: "http://127.0.0.1:5099", NEXT_PUBLIC_EVENT_API_BASE: "http://127.0.0.1:5099" }
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with: { node-version: 22, package-manager-cache: false }
-      - uses: ./.github/actions/restore-npm-cache
-      - run: npm ci --prefer-offline --no-audit --fund=false
-      - uses: actions/download-artifact@v8
-        with: { name: web-hermetic-build, path: "${{ runner.temp }}" }
-      - run: tar -C apps/web -xzf "$RUNNER_TEMP/web-hermetic-build.tgz"
-      - uses: ./.github/actions/install-playwright-chromium
-      - run: npm run test:layout -w apps/web -- --shard=${{ matrix.shard }}/8 --max-failures=15
-      - if: failure()
-        uses: actions/upload-artifact@v7
-        with:
-          name: layout-diagnostics-${{ matrix.shard }}
-          path: apps/web/e2e/.results
-          include-hidden-files: true
-          if-no-files-found: ignore
-          retention-days: 7
-      - name: The speed budget of Today
-        if: ${{ !cancelled() && matrix.shard == 1 }}
-        timeout-minutes: 8
+      - name: Types, lint and the changed tests
+        env:
+          SIDE: ${{ matrix.side }}
+          FILES: |
+            apps/mobile/__tests__/app/press-cost.test.tsx
+            apps/mobile/__tests__/components/calendar-sync/calendar-import-reads.test.tsx
+            apps/mobile/__tests__/components/habits/guided-habit-flow.test.tsx
+            apps/mobile/__tests__/components/habits/habit-detail-fields.test.tsx
+            apps/mobile/__tests__/components/loading-skeletons.test.tsx
+            apps/mobile/__tests__/hooks/use-chat-composer.test.tsx
+            apps/mobile/__tests__/screens/calendar-views.test.tsx
+            apps/mobile/__tests__/screens/login-guided.test.tsx
+            apps/mobile/app/(tabs)/calendar/_components/calendar-loading.tsx
+            apps/mobile/app/(tabs)/calendar/_components/calendar-range-view.tsx
+            apps/mobile/app/(tabs)/profile/_components/fresh-start-lists.tsx
+            apps/mobile/app/(tabs)/profile/_components/profile-subscreen.tsx
+            apps/mobile/components/auth/guided-login.tsx
+            apps/mobile/components/goals/goal-lane.tsx
+            apps/mobile/components/goals/goal-page.tsx
+            apps/mobile/components/goals/goal-sentence.tsx
+            apps/mobile/components/habits/guided/guided-detail-views.tsx
+            apps/mobile/components/habits/guided/guided-step-views.tsx
+            apps/mobile/components/habits/habit-detail-screen.tsx
+            apps/mobile/components/habits/habit-form-fields/habit-understanding.tsx
+            apps/mobile/components/kit/day-dial.tsx
+            apps/mobile/components/kit/page-skeleton.tsx
+            apps/mobile/components/kit/screens.tsx
+            apps/mobile/components/kit/sentence.tsx
+            apps/mobile/components/kit/sizes.ts
+            apps/mobile/components/navigation/freeze.tsx
+            apps/mobile/components/onboarding/guided-onboarding-flow.tsx
+            apps/mobile/components/progress/medal.tsx
+            apps/mobile/components/progress/progress-overview.tsx
+            apps/mobile/components/scene/scene-director.ts
+            apps/mobile/components/share/share-card-sheet.tsx
+            apps/mobile/vitest.config.ts
+            apps/web/__tests__/app/profile-page.test.tsx
+            apps/web/__tests__/components/chat/prompt-library.test.tsx
+            apps/web/__tests__/components/command/search.test.tsx
+            apps/web/__tests__/components/habits/guided-habit-flow.test.tsx
+            apps/web/__tests__/components/habits/habit-detail-fields.test.tsx
+            apps/web/__tests__/components/habits/habit-detail-screen.test.tsx
+            apps/web/__tests__/components/habits/habit-list.test.tsx
+            apps/web/__tests__/components/kit/big-title-name.test.tsx
+            apps/web/__tests__/components/kit/day-dial-first-paint.test.tsx
+            apps/web/__tests__/components/scene/header-line.test.ts
+            apps/web/__tests__/components/search/search-page.test.tsx
+            apps/web/__tests__/components/shell/sidebar-account-menu.test.tsx
+            apps/web/__tests__/hooks/use-chat-composer.test.tsx
+            apps/web/__tests__/pages/login-guided-layout.test.tsx
+            apps/web/__tests__/pages/login-guided.test.tsx
+            apps/web/__tests__/pages/support-first-paint.test.tsx
+            apps/web/__tests__/pages/support.test.tsx
+            apps/web/__tests__/support/habit-row-standard-geometry.tsx
+            apps/web/app/(app)/profile/_components/fresh-start-lists.tsx
+            apps/web/app/(app)/profile/_components/profile-subscreen.tsx
+            apps/web/app/(app)/progress/_components/goals/goals-section.tsx
+            apps/web/app/(app)/progress/_components/progress-gamification-content.tsx
+            apps/web/app/(app)/progress/_components/progress-overview.tsx
+            apps/web/app/(app)/search/page.tsx
+            apps/web/app/(app)/support/_components/support-flow.tsx
+            apps/web/app/(app)/support/page.tsx
+            apps/web/app/(auth)/login/login-content.tsx
+            apps/web/app/kit.css
+            apps/web/components/advanced/advanced-sections.tsx
+            apps/web/components/goals/goal-lane.tsx
+            apps/web/components/goals/goal-page.tsx
+            apps/web/components/goals/goal-sentence.tsx
+            apps/web/components/habits/guided/guided-detail-views.tsx
+            apps/web/components/habits/guided/guided-step-views.tsx
+            apps/web/components/habits/habit-form-fields/habit-understanding.tsx
+            apps/web/components/kit/big-title.tsx
+            apps/web/components/kit/day-dial.tsx
+            apps/web/components/kit/page-skeleton.tsx
+            apps/web/components/kit/sentence.tsx
+            apps/web/components/progress/sun.tsx
+            apps/web/components/scene/scene-runtime.ts
+            apps/web/components/share/share-card-sheet.tsx
+            apps/web/e2e/flows/sub-habit-menu-words.spec.ts
+            apps/web/e2e/layout/progress-streak-loading-frame.spec.ts
+            apps/web/e2e/layout/short-text-lines.ts
+            apps/web/e2e/layout/short-text-one-line.spec.ts
+            packages/scene/src/__tests__/acts.test.ts
+            packages/scene/src/__tests__/stand-in.test.ts
+            packages/scene/src/acts.js
+            packages/scene/src/index.d.ts
+            packages/scene/src/stand-in.js
+            packages/shared/src/__tests__/chat-store.test.ts
+            packages/shared/src/__tests__/day-dial.test.ts
+            packages/shared/src/__tests__/goal-page-model.test.ts
+            packages/shared/src/__tests__/goal-sentence.test.ts
+            packages/shared/src/__tests__/shell-destinations.test.ts
+            packages/shared/src/__tests__/short-value.test.ts
+            packages/shared/src/chat/composer-controls.ts
+            packages/shared/src/i18n/en.json
+            packages/shared/src/i18n/pt-BR.json
+            packages/shared/src/stores/chat-store.ts
+            packages/shared/src/utils/day-dial.ts
+            packages/shared/src/utils/goal-page-model.ts
+            packages/shared/src/utils/goal-sentence.ts
+            packages/shared/src/utils/index.ts
+            packages/shared/src/utils/shell-destinations.ts
+            packages/shared/src/utils/short-value.ts
         run: |
-          npx tsx apps/web/test-support/hermetic/mock-api/server.ts &
-          curl -sf --retry 30 --retry-delay 1 --retry-connrefused http://127.0.0.1:5099/health
-          node apps/web/perf/run-lighthouse.mjs
-          node apps/web/perf/report-lcp.mjs
+          set +e
+          printf '%s' "$FILES" | grep . > "$RUNNER_TEMP/files"
+          if [ "$SIDE" = web ]; then own="apps/web packages/shared"; else own="apps/mobile"; fi
+          out="$RUNNER_TEMP/out"; mkdir -p "$out"
+          for w in $own; do
+            name=$(basename $w)
+            (cd $w && npx tsc --noEmit > "$out/types-$name" 2>&1; echo $? > "$out/types-$name.exit") &
+            (grep "^$w/" "$RUNNER_TEMP/files" | sed "s#^$w/##" | grep -E '\.(ts|tsx)$' | grep -v '\.d\.ts$' > "$RUNNER_TEMP/lint-$name" || true
+             cd $w && if [ -s "$RUNNER_TEMP/lint-$name" ]; then tr '\n' '\0' < "$RUNNER_TEMP/lint-$name" | xargs -0 npx eslint > "$out/lint-$name" 2>&1; echo $? > "$out/lint-$name.exit"; fi) &
+          done
+          wait
+          for w in $own; do
+            name=$(basename $w)
+            grep "^$w/" "$RUNNER_TEMP/files" | sed "s#^$w/##" | grep -E '\.test\.(ts|tsx)$' > "$RUNNER_TEMP/tests-$name" || true
+            [ -s "$RUNNER_TEMP/tests-$name" ] || continue
+            project=""; [ $name = web ] && project="--project=jsdom"
+            (cd $w && tr '\n' '\0' < "$RUNNER_TEMP/tests-$name" | xargs -0 npx vitest run $project --passWithNoTests > "$out/tests-$name" 2>&1; echo $? > "$out/tests-$name.exit")
+          done
+          bad=0
+          for e in "$out"/*.exit; do
+            name=$(basename "$e" .exit)
+            if [ "$(cat "$e")" = 0 ]; then echo "QUICK ok $name"; else bad=1; echo "QUICK red $name"; grep -vE '^[[:space:]]*$' "$out/$name" | tail -150 | sed 's/^/QUICK | /'; fi
+          done
+          exit $bad

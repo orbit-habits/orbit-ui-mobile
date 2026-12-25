@@ -42,7 +42,7 @@ const BODIES: Record<string, () => unknown> = {
   [API.habits.list]: () => ({ items: [], page: 1, pageSize: 200, totalCount: 0, totalPages: 0 }),
   [API.calendar.events]: () => [],
   [API.calendar.calendars]: () => [],
-  [API.calendar.autoSyncState]: () => ({ enabled: false, status: 'Idle', lastSyncedAt: null, hasGoogleConnection: false }),
+  [API.calendar.autoSyncState]: () => ({ enabled: false, status: 'Idle', lastSyncedAt: null, hasGoogleConnection: true }),
   [API.notifications.list]: () => ({ items: [], unreadCount: 0 }),
   [API.habits.retrospective]: () => ({
     period: 'month',

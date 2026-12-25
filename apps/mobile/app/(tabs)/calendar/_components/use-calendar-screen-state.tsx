@@ -1,13 +1,14 @@
 import { createUseCalendarEventState,createUseCalendarRangeState,buildCalendarGridColumns,createCalendarDateActions,getCalendarEntryMutationKey } from '@orbit/shared/hooks'
 import type { useCalendarNavigation } from './use-calendar-navigation'
 import { useOpenHabit } from '@/hooks/use-open-habit'
+import { useOverlayBack } from '@/hooks/use-overlay-back'
 import { buildCalendarHeaderState,resolveCalendarProfileSettings,type CalendarProfile,type CalendarView } from '@orbit/shared/utils/calendar-navigation'
 import { useCalendars } from '@/hooks/use-calendars'
 import { useState,useMemo,useCallback,useEffect,useLayoutEffect,useRef,type Dispatch,type ReactNode,type SetStateAction } from "react"
 import { View } from "react-native"
 import { useTranslation } from "react-i18next"
 import { useLocalSearchParams,useRouter } from "expo-router"
-import { formatCalendarSpanEnds,formatCalendarSpanTitle,formatCalendarDayTitle,orderCalendarDayEntries,buildCalendarRangeModel,CALENDAR_MONTH_SWIPE_THRESHOLD,filterRecurringDayMap,filterRecurringEntries,filterCalendarSyncEventsByDate,isCalendarDayLoggable,buildCalendarMonthModel,formatWeekdayLabels,resolveCalendarMonthDisplayState,shouldOpenCalendarImportSheet,calendarImportRouteRequestKey } from "@orbit/shared/utils"
+import { formatCalendarSpanEnds,formatCalendarSpanTitle,formatCalendarDayTitle,orderCalendarDayEntries,buildCalendarRangeModel,calendarRangeDayKey,CALENDAR_MONTH_SWIPE_THRESHOLD,filterRecurringDayMap,filterRecurringEntries,filterCalendarSyncEventsByDate,isCalendarDayLoggable,buildCalendarMonthModel,formatWeekdayLabels,resolveCalendarMonthDisplayState,shouldOpenCalendarImportSheet,calendarImportRouteRequestKey } from "@orbit/shared/utils"
 import { useCalendarEntryMutationLock } from '@/hooks/use-calendar-entry-mutation-lock'
 import type { CalendarDayEntry } from "@orbit/shared/types/calendar"
 import type { CalendarSlideDirection } from '@orbit/shared/utils'
@@ -328,17 +329,19 @@ export function useCalendarScreenState(props: Readonly<CalendarScreenContentProp
   const [dayPageOpen, setDayPageOpen] = useState(false)
   const openDayPage = () => setDayPageOpen(true)
   const closeDayPage = () => setDayPageOpen(false)
+  useOverlayBack(dayPageOpen, closeDayPage)
   const calendarScreenSession = useCalendarScreenSession({ ...props })
   const calendarEventState = useCalendarEventState({ ...calendarScreenSession, ...props })
   const calendarRangeState = useCalendarRangeState({ ...props, ...calendarScreenSession })
   const calendarDisplayState = useCalendarDisplayState({ ...calendarRangeState, ...calendarScreenSession, ...calendarEventState })
   const calendarDateActions = useCalendarDateActions({ ...calendarScreenSession, ...props })
   const calendarViewModel = useCalendarViewModel({ ...calendarScreenSession, ...props, ...calendarDisplayState, ...calendarRangeState })
-  const calendarEntryState = useCalendarEntryState({ ...props, ...calendarViewModel, ...calendarScreenSession, ...calendarEventState })
+  const selectedDay = props.view === 'range' ? calendarRangeDayKey(calendarViewModel.rangeModel, props.selectedDay) : props.selectedDay
+  const calendarEntryState = useCalendarEntryState({ ...props, ...calendarViewModel, ...calendarScreenSession, ...calendarEventState, selectedDay })
   const calendarStatsState = useCalendarStatsState({ ...calendarViewModel, ...calendarScreenSession })
   const orbitLine = <CalendarOrbitLine {...props} {...calendarScreenSession} {...calendarRangeState} {...calendarDisplayState} {...calendarViewModel} />
   const calendarHeaderState = useCalendarHeaderState({ ...props, ...calendarScreenSession, ...calendarRangeState, ...calendarDisplayState, ...calendarViewModel, ...calendarDateActions, orbitLine, openDayPage })
-  return { dayPageOpen, closeDayPage, openDayPage, ...props, ...calendarScreenSession, ...calendarEventState, ...calendarRangeState, ...calendarDisplayState, ...calendarDateActions, ...calendarViewModel, ...calendarEntryState, ...calendarStatsState, ...calendarHeaderState }
+  return { dayPageOpen, closeDayPage, openDayPage, ...props, ...calendarScreenSession, ...calendarEventState, ...calendarRangeState, ...calendarDisplayState, ...calendarDateActions, ...calendarViewModel, ...calendarEntryState, ...calendarStatsState, ...calendarHeaderState, selectedDay }
 }
 
 export type CalendarScreenState = ReturnType<typeof useCalendarScreenState>

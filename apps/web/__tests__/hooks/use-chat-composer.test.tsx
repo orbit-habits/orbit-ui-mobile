@@ -1525,7 +1525,6 @@ describe('web useChatComposer streaming send', () => {
     useUIStore.getState().setCalendarHasError(false)
     globalThis.localStorage.clear()
     vi.stubGlobal('fetch', mocks.fetch)
-    vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
   })
 
   afterEach(() => {
@@ -1778,10 +1777,11 @@ describe('web useChatComposer streaming send', () => {
 
   it('holds the reading position when ordered final parts replace streaming text, including resize callbacks', async () => {
     vi.useFakeTimers()
-    const resized: (() => void)[] = []
+    const resized: ((entries: ResizeObserverEntry[]) => void)[] = []
     vi.stubGlobal('ResizeObserver', class {
-      constructor(callback: () => void) { resized.push(callback) }
+      constructor(callback: (entries: ResizeObserverEntry[]) => void) { resized.push(callback) }
       observe() {}
+      unobserve() {}
       disconnect() {}
     })
     const stream = controlledSseResponse()
@@ -1808,7 +1808,7 @@ describe('web useChatComposer streaming send', () => {
       await sending
     })
     view.rerender(<AstraConversation chat={result.current} />)
-    await act(async () => { resized.forEach(callback => callback()); await vi.advanceTimersByTimeAsync(100) })
+    await act(async () => { resized.forEach(callback => callback([])); await vi.advanceTimersByTimeAsync(100) })
     expect(feed.scrollTo).not.toHaveBeenCalled()
     expect(feed.scrollTop).toBe(900)
     expect(feed.getAttribute('aria-busy')).toBe('false')
@@ -3479,7 +3479,7 @@ describe('web useChatComposer streaming send', () => {
     ['en', 'rename', 'Rename', 'Rename the habit "Ler"'],
     ['en', 'pauseThisWeek', 'Pause this week', 'Pause the habit "Ler" this week'],
     ['pt-BR', 'rename', 'Renomear', 'Renomear o hábito "Ler"'],
-    ['pt-BR', 'pauseThisWeek', 'Pausar esta semana', 'Pausar o hábito "Ler" esta semana'],
+    ['pt-BR', 'pauseThisWeek', 'Pausar a semana', 'Pausar o hábito "Ler" esta semana'],
   ] as const)('sends the named habit detail request in %s for %s', async (locale, action, label, prompt) => {
     mocks.locale = locale
     mocks.translate = createTranslator({ locale, messages: locale === 'en' ? en : ptBR })

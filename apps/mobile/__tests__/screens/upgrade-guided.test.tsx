@@ -164,6 +164,13 @@ describe('the plans of the Android upgrade route', () => {
     tree.unmount()
   })
 
+  it.each([['en', 'You used 3 of 5 AI messages.'], ['pt-BR', 'Você usou 3 de 5 mensagens de IA.']] as const)('says how many AI messages the person used, in %s', (locale, line) => {
+    mocks.locale = locale
+    const tree = renderNavigation(<UpgradeScreen />)
+    expect(screenText(tree)).toContain(line)
+    tree.unmount()
+  })
+
   it('starts the Play purchase for the chosen plan only, and only once for a double press', () => {
     const tree = renderNavigation(<UpgradeScreen />)
     press(control(tree, 'Monthly')!)

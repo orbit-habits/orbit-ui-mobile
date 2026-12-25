@@ -81,10 +81,11 @@ export function usePhraseView({ flow, formHelpers }: Readonly<ViewInput>): FlowS
   const [focusRequest, setFocusRequest] = useState(0)
   const parts = usePhraseParts({ flow, formHelpers })
   const serverError = resolveBackendFormFieldMessage(formHelpers.backendFieldErrors.title, form.formState.errors.title?.message, t)
-  const submit = () => {
+  const withPhrase = (go: () => void) => () => {
     if (title.trim().length === 0) { setHint(t('habits.flow.what.hint')); setFocusRequest((request) => request + 1); return }
-    void flow.leavePhrase()
+    go()
   }
+  const submit = withPhrase(() => { void flow.leavePhrase() })
   return {
     question: t('habits.flow.what.question'),
     line: flow.offline ? t('habits.flow.orbit.offline') : t(phraseLineKey(title, parts !== null), { parts: parts ?? '' }),
@@ -97,7 +98,7 @@ export function usePhraseView({ flow, formHelpers }: Readonly<ViewInput>): FlowS
         options={ONBOARDING_STARTERS.map((key) => ({ value: key, label: t(`onboarding.flow.what.starterLabels.${key}`) }))} />
     </>,
     primary: { label: t('habits.flow.continue'), onPress: submit },
-    secondary: { label: flow.reading ? t('habits.form.emojiSuggesting') : t('habits.form.emojiSuggest'), icon: OrbitMascotIcon, onPress: () => { flow.open('emoji'); void flow.suggestEmoji() } },
+    secondary: { label: flow.reading ? t('habits.form.emojiSuggesting') : t('habits.form.emojiSuggest'), icon: OrbitMascotIcon, onPress: withPhrase(() => { flow.open('emoji'); void flow.suggestEmoji() }) },
   }
 }
 
@@ -137,7 +138,8 @@ export function useWhenView({ flow, formHelpers }: Readonly<ViewInput>): FlowSte
   const repeatWords = whenPreviewWords(preview, locale)
   const summary = useSummaryValues(formHelpers)
   const proposed = flow.proposals.schedule
-  const guess = proposed ? proposedWhenChoice({ ...form.watch(), isGeneral: formHelpers.isGeneral }, flow.today ?? undefined) : null
+  const answered = flow.answers.when || proposed || flow.mode === 'edit'
+  const guess = answered ? proposedWhenChoice({ ...form.watch(), isGeneral: formHelpers.isGeneral }, flow.today ?? undefined) : null
   const { keeping, shownText } = whenDraft({ proposed, text, guess, proposedWords: summary.when })
   const dayUnknown = flow.today === null
   const wordsWait = dayUnknown && !keeping && shownText.trim() !== ''
@@ -155,7 +157,7 @@ export function useWhenView({ flow, formHelpers }: Readonly<ViewInput>): FlowSte
   const dropWords = () => { setText(null); setIssue(undefined); setPreview(null) }
   const proposedLabel = t('habits.detail.proposed')
   const day = (offset: number) => (flow.today === null ? undefined : String(Number(shiftCalendarDate(flow.today, offset).slice(8, 10))))
-  const chosenWhen = flow.answers.when || proposed ? guess ?? scheduleChoice(form.watch()) : null
+  const chosenWhen = answered ? guess ?? scheduleChoice(form.watch()) : null
   const choose = (value: string) => {
     dropWords()
     if (value === 'fixed') flow.open('repeat')

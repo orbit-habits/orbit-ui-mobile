@@ -113,6 +113,15 @@ describe('Portuguese ICU zero plurals', () => {
     ['chat.toolResult.restoredHabits', 'Restaurei 0 de 0 hábitos. Nenhum ficou de fora.'],
     ['chat.toolResult.restoredHabitsPartial', 'Restaurei 0 de 0 hábitos. Nenhum ficou de fora.'],
     ['profile.orbit.keysWord', 'nenhuma chave de API'],
+    ['habits.detail.ring.day', 'Nenhum dia ainda'],
+    ['habits.detail.ring.scheduledDay', 'Nenhum dia programado ainda'],
+    ['habits.detail.ring.week', 'Nenhuma semana ainda'],
+    ['habits.detail.ring.month', 'Nenhum mês ainda'],
+    ['habits.detail.ring.year', 'Nenhum ano ainda'],
+    ['habits.detail.ring.dayBlock', 'Nenhum período de every dias ainda'],
+    ['habits.detail.ring.weekBlock', 'Nenhum período de every semanas ainda'],
+    ['habits.detail.ring.monthBlock', 'Nenhum período de every meses ainda'],
+    ['habits.detail.ring.yearBlock', 'Nenhum período de every anos ainda'],
   ])
 
   it('requires an explicit zero arm in every Portuguese plural, including nested arguments', () => {

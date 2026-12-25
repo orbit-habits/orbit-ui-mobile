@@ -46,8 +46,8 @@ export function SharePoster({ recap, link, ref, qrRef, onQrError, bare = false }
       <h3 data-testid="share-card-unit" style={{ ...display, flex: 1, marginTop: 12, fontSize: 22, lineHeight: 1.1, letterSpacing: '-0.03em' }}>
         {streak ? t('shareCard.daysInARow', { count: figure }) : t('shareCard.stats.activeDays')}
       </h3>
-      <p data-testid="share-card-facts" style={{ margin: '0 0 4px', fontSize: 12, lineHeight: 1.4, color: 'rgba(255,255,255,.86)' }}>{facts.join(' · ')}</p>
-      <p data-testid="share-card-weekday" style={{ margin: '0 0 16px', fontSize: 12, lineHeight: 1.4, color: 'rgba(255,255,255,.86)' }}>
+      <p data-testid="share-card-facts" style={{ margin: '0 0 4px', fontSize: 12, lineHeight: 1.4, color: '#fff' }}>{facts.join(' · ')}</p>
+      <p data-testid="share-card-weekday" style={{ margin: '0 0 16px', fontSize: 12, lineHeight: 1.4, color: '#fff' }}>
         {t('shareCard.weeklyBarLabel', { day: t(weekday.labelKey), percent: weekday.percentage })}
       </p>
       <div style={{ display: 'flex', alignItems: 'flex-end', gap: 16, fontSize: 12 }}>

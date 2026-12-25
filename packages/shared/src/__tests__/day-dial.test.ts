@@ -1,45 +1,93 @@
 import { describe, expect, it } from 'vitest'
-import { dialInnerPath, dialLift, dialPlaces, nextInDial } from '../utils/day-dial'
+import { dialEdges, dialFit, dialInnerPath, dialLift, dialPlaces, dialSeats, dialSeen, dialSpan, nextInDial } from '../utils/day-dial'
 import { fitTitle, splitTitle, titleLineRatio } from '../utils/title-fit'
 import { minutesAtRuler, visibleHourMarks, clockValue } from '../utils/hour-ruler'
 import { dayCirclePoints } from '../utils/day-circle'
 
 const none = [false, false, false, false, false]
+const partsOf = (list: readonly boolean[]) => (index: number) => list[index] ?? false
+const dialEnd = (edges: readonly [number, number]) => edges[1]
+const placesOf = (list: readonly boolean[], front: number, layout: 'phone' | 'small' | 'wide') => dialPlaces(partsOf(list), front, layout, dialSpan(list.length, front))
 
 describe('the places of the day', () => {
   it('puts the habit in front at the height of Orbit and the others above and below it', () => {
-    expect(dialPlaces(none, 1, 'phone').map((place) => place.y)).toEqual([-96, 0, 96, 162, 228])
-    expect(dialPlaces(none, 1, 'phone')[1]).toEqual({ x: 116, y: 0, hidden: false })
+    expect(placesOf(none, 1, 'phone').map((place) => place.y)).toEqual([-96, 0, 96, 162, 228])
+    expect(placesOf(none, 1, 'phone')[1]).toEqual({ x: 116, y: 0, hidden: false })
   })
 
   it('puts open sub-habits closer together', () => {
-    expect(dialPlaces([false, true, true, true, false], 0, 'phone').map((place) => place.y)).toEqual([0, 96, 150, 204, 270])
+    expect(placesOf([false, true, true, true, false], 0, 'phone').map((place) => place.y)).toEqual([0, 96, 150, 204, 270])
   })
 
   it('hides a habit that is past the side of a phone or past the ring of a window', () => {
     const many = Array.from({ length: 14 }, () => false)
-    expect(dialPlaces(many, 0, 'phone').at(-1)!.hidden).toBe(true)
-    expect(dialPlaces(many, 0, 'wide').filter((place) => !place.hidden)).toHaveLength(4)
+    expect(placesOf(many, 0, 'phone').at(-1)!.hidden).toBe(true)
+    expect(placesOf(many, 0, 'wide').filter((place) => !place.hidden)).toHaveLength(4)
+  })
+
+  it('gives each habit its own seat for the first paint, before the screen is measured', () => {
+    for (const layout of ['phone', 'small', 'wide'] as const) {
+      const seats = dialSeats(partsOf(none), () => false, 1, layout, dialSpan(none.length, 1))
+      expect(new Set(seats.map((seat) => seat.y)).size).toBe(none.length)
+      expect(seats[1]!.seen).toBe(1)
+    }
+    expect(dialSeats(partsOf(none), () => false, 1, 'wide', dialSpan(none.length, 1))[1]).toEqual({ y: 0, across: 634, seen: 1 })
+  })
+
+  it('draws only the habits near the one in front, however long the day is', () => {
+    const day = partsOf([])
+    expect(dialSpan(2000, 1000)).toEqual({ from: 991, to: 1009 })
+    expect(dialSpan(2000, 3)).toEqual({ from: 0, to: 12 })
+    expect(dialPlaces(day, 1000, 'phone', dialSpan(2000, 1000))).toHaveLength(19)
+  })
+
+  it('shows a habit by its place, so that a habit on the way is as visible as one at rest', () => {
+    const edges = dialEdges('phone', false)
+    expect(dialSeen(0, edges)).toBe(1)
+    expect(dialSeen(228, edges)).toBe(1)
+    expect(dialSeen(dialEnd(edges), edges)).toBe(0)
+    expect(dialSeen(dialEnd(edges) - 8, edges)).toBeCloseTo(0.5)
+    expect(dialSeen(-dialEnd(edges) + 8, edges)).toBeCloseTo(0.5)
+  })
+
+  it('takes a habit out of the light before the top or the bottom of a short dial cuts it', () => {
+    const edges = dialFit(dialEdges('small', false), 'small', 460, 0)
+    expect(dialSeen(-246, edges)).toBe(0)
+    expect(dialSeen(-192, edges)).toBeGreaterThan(0)
+    expect(dialSeen(-192, edges)).toBeLessThan(1)
+    expect(dialSeen(-138, edges)).toBe(1)
+    expect(dialSeen(192, edges)).toBe(1)
+    expect(dialSeen(246, edges)).toBe(0)
   })
 
   it('lifts the ring when most of the day comes after the habit in front', () => {
-    expect(dialLift(dialPlaces(none, 0, 'phone'), 'phone')).toBe(104)
-    expect(dialLift(dialPlaces(none, 4, 'phone'), 'phone')).toBe(-60)
-    expect(dialLift(dialPlaces(none, 0, 'wide'), 'wide')).toBe(0)
+    expect(dialLift(placesOf(none, 0, 'phone'), 'phone')).toBe(104)
+    expect(dialLift(placesOf(none, 4, 'phone'), 'phone')).toBe(-60)
+    expect(dialLift(placesOf(none, 0, 'wide'), 'wide')).toBe(0)
+  })
+
+  it.each([360, 380, 400, 460])('keeps the habit above the one in front in full light in a short dial of %i', (height) => {
+    const day = Array.from({ length: 20 }, () => false)
+    for (const front of [1, 2, 3, 10]) {
+      const { from } = dialSpan(day.length, front)
+      const places = placesOf(day, front, 'small')
+      const lift = dialLift(places, 'small', () => false, front, from, height)
+      expect(dialSeen(places[front - from - 1]!.y, dialFit(dialEdges('small', false), 'small', height, lift))).toBe(1)
+    }
   })
 
   it('keeps the habits where they were when the first steps come after them', () => {
-    const habits = dialPlaces([false, false], 0, 'phone')
-    const withSteps = dialPlaces([false, false, false, false, false], 0, 'phone')
-    const steps = [false, false, true, true, true]
+    const habits = placesOf([false, false], 0, 'phone')
+    const withSteps = placesOf([false, false, false, false, false], 0, 'phone')
+    const steps = (index: number) => index >= 2
     expect(dialLift(withSteps, 'phone', steps, 0)).toBe(dialLift(habits, 'phone'))
-    expect(dialLift(withSteps, 'phone', steps, 3)).toBe(dialLift(withSteps, 'phone', [], 3))
+    expect(dialLift(withSteps, 'phone', steps, 3)).toBe(dialLift(withSteps, 'phone', () => false, 3))
   })
 
   it('draws one inner orbit for each habit with open sub-habits', () => {
     const parts = [false, true, true, false, true]
-    expect(dialInnerPath(parts, dialPlaces(parts, 3, 'phone'), 3, 'phone').match(/M/g)).toHaveLength(2)
-    expect(dialInnerPath(none, dialPlaces(none, 0, 'phone'), 0, 'phone')).toBe('')
+    expect(dialInnerPath(partsOf(parts), placesOf(parts, 3, 'phone'), 3, 'phone').match(/M/g)).toHaveLength(2)
+    expect(dialInnerPath(partsOf(none), placesOf(none, 0, 'phone'), 0, 'phone')).toBe('')
   })
 })
 
