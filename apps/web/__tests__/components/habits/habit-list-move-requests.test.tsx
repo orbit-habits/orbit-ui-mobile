@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import type { QueryClient } from '@tanstack/react-query'
 import { API, habitScheduleItemSchema, type HabitScheduleChild, type HabitScheduleItem } from '@orbit/shared'
+import { resetAccountQueries } from '@orbit/shared/query'
 import { createMockHabitScheduleChild, createMockHabitScheduleItem } from '@orbit/shared/__tests__/factories'
 import { waitForLazyContent } from '@/__tests__/support/lazy-content'
 import { advanceAccountGeneration } from '@/lib/session-epoch'
@@ -22,6 +24,7 @@ const pickDestination = async (name: RegExp) => { const radio = await screen.fin
 const openMove = async (id: string) => { await clickRowMenuAction(id, 'habits.actions.moveUnder'); await waitForLazyContent() }
 const inventoryLoading = () => screen.findByRole('progressbar', { name: 'common.loading' })
 const moveStatus = () => moveDialog().querySelector('p[role="status"]')!
+const forgetPreviousAccountContent = (client: QueryClient) => { void resetAccountQueries(client, 'signed-in'); advanceAccountGeneration() }
 const closeMove = async () => { fireEvent.click(screen.getByRole('button', { name: 'common.back' })); await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument()) }
 
 function acceptWrites(onWrite?: (req: RecordedRequest) => Response | Promise<Response> | undefined) {
@@ -172,17 +175,19 @@ it('ignores a late failure of the old account write once another Move is open', 
   server.habits = ['source', 'replacement', 'target'].map((id) => makeRoot(id))
   let fail = () => {}
   acceptWrites((req) => req.method === 'PUT' && req.path.endsWith('/parent') ? new Promise<Response>((resolve) => { fail = () => resolve(fail500()) }) : undefined)
-  await renderHabitList({ filters: {} })
+  const { client } = await renderHabitList({ filters: {} })
   await openMove('source')
   await pickDestination(/^target/)
   confirmMove()
   await waitFor(() => expect(moveCalls()).toHaveLength(1))
-  act(() => { advanceAccountGeneration() })
+  await act(async () => { forgetPreviousAccountContent(client) })
+  await settle(client)
   await openMove('replacement')
-  const target = await pickDestination(/^target/)
+  await pickDestination(/^target/)
   await act(async () => { fail() })
+  await settle(client)
   expect(moveDialog()).toBeInTheDocument()
-  expect(target).toHaveAttribute('aria-checked', 'true')
+  expect(screen.getByRole('radio', { name: /^target/ })).toHaveAttribute('aria-checked', 'true')
   expect(screen.getByRole('button', { name: 'habits.moveParent.confirm' })).toBeEnabled()
   expect(moveStatus()).toBeEmptyDOMElement()
   expect(moveCalls()).toHaveLength(1)
