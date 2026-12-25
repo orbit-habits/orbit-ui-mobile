@@ -130,6 +130,16 @@ describe('Astra account rows on mobile', () => {
     await act(() => tree.unmount())
   })
 
+  it('takes the word for a copied code back after 2 seconds', async () => {
+    vi.useFakeTimers()
+    const tree = render(<AccountRowsCard accountRows={{ kind: 'referral', surfaceId: 'profile', rows: [], referralCode: 'ORBIT123' }} />)
+    await TestRenderer.act(async () => { await tree.root.findByProps({ accessibilityLabel: 'chat.account.copy' }).props.onPress() })
+    expect(renderedText(tree.toJSON())).toContain('chat.account.copied')
+    TestRenderer.act(() => { vi.advanceTimersByTime(2000) })
+    expect(renderedText(tree.toJSON())).not.toContain('chat.account.copied')
+    vi.useRealTimers()
+  })
+
   it('formats a plan date in pt-BR', () => {
     mocks.locale = 'pt-BR'
     const tree = render(<AccountRowsCard accountRows={{ kind: 'plan', surfaceId: 'profile', rows: [{ key: 'trialEnd', value: '2026-09-26T12:00:00Z', valueType: 'date' }] }} />)

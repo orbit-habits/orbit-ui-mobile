@@ -1,7 +1,7 @@
 import { appStyleSource } from '@/__tests__/support/app-style-source'
 import { createChatThreadScroll } from '@orbit/shared/hooks'
 import { createRef } from 'react'
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render } from '@testing-library/react'
 import { NextIntlClientProvider } from 'next-intl'
 import postcss from 'postcss'
@@ -11,6 +11,7 @@ import { resolve } from 'node:path'
 import { contrastOnSurface } from '@orbit/shared/__tests__/contrast'
 import en from '@orbit/shared/i18n/en.json'
 import { AstraConversation } from '@/components/chat/conversation'
+import { useChatStore } from '@/stores/chat-store'
 import { resolveWebThemeVariables } from '@/lib/theme-dom'
 import { loadAppFonts } from '@/__tests__/support/app-fonts'
 import { closeChrome, registerChromeLaunchHook, type Browser, type BrowserLaunch } from '@/__tests__/support/chromium'
@@ -37,6 +38,8 @@ describe('Astra pending reply geometry in Chromium', () => {
     const source = resolve(process.cwd(), 'app/globals.css')
     stylesheet = (await postcss([tailwind()]).process(appStyleSource(source), { from: source })).css
   })
+  // WHY: no history read starts while Orbit answers. A read has no server here, so its error would move the thread in the middle of a measure. https://github.com/orbit-habits/orbit-ui-mobile/blob/main/packages/shared/src/chat/conversation-history.ts
+  beforeEach(() => useChatStore.setState({ isTyping: true }))
   afterEach(cleanup)
   afterAll(async () => { await closeChrome(browserLaunch) }, 30_000)
 

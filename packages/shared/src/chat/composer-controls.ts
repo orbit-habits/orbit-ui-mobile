@@ -1,4 +1,5 @@
 import { prepareChatRequest, type ChatStoreState } from '../stores/chat-store'
+import type { ChatMessage } from '../types/chat'
 import { hasComposerContent, type ComposerProps } from '../contracts/composer'
 
 export function isComposerEditable(state: ComposerProps['state']): boolean {
@@ -75,6 +76,12 @@ type ConversationAvailability = { isOnline: boolean; dailyBudgetReached?: boolea
 export function conversationRestReason(state: ConversationAvailability): 'todayAstra.guided.offline' | 'conversation.restLimit' | null {
   if (!state.isOnline) return 'todayAstra.guided.offline'
   return state.dailyBudgetReached === true || state.atMessageLimit ? 'conversation.restLimit' : null
+}
+
+/** True when the message that used the last of the allowance came while this conversation was open, so its answer stays on the screen. A refusal of the daily budget has no answer to keep. */
+export function keepsThreadAtLimit(state: { dailyBudgetReached?: boolean }, messages: readonly Pick<ChatMessage, 'id' | 'restored'>[], atOpen: { ids: ReadonlySet<string>; streamingId: string | null }): boolean {
+  const last = messages.at(-1)
+  return !state.dailyBudgetReached && last !== undefined && !last.restored && (last.id === atOpen.streamingId || !atOpen.ids.has(last.id))
 }
 
 type AiAllowance = { aiMessagesUsed?: number; aiMessagesLimit?: number; hasProAccess?: boolean }

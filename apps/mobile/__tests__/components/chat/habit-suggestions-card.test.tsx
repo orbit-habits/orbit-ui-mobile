@@ -45,7 +45,8 @@ function Harness({ isOnline = true }: { isOnline?: boolean }) {
 }
 async function mount(isOnline = true) { await renderer.act(() => { tree = renderer.create(<Harness isOnline={isOnline} />) }) }
 const content = () => JSON.stringify(tree.toJSON())
-const buttons = (name: string) => tree.root.findAll(node => typeof node.type === 'string' && node.props.accessibilityRole === 'button' && (node.props.accessibilityLabel === name || controlName(node) === name))
+const named = ['Add', 'Edit', 'Tweak', 'Swap', 'Adicionar', 'Editar']
+const buttons = (name: string) => tree.root.findAll(node => typeof node.type === 'string' && node.props.accessibilityRole === 'button' && (named.includes(name) ? new RegExp(`^${name} (?!all$|todos$)`).test(controlName(node)) : node.props.accessibilityLabel === name || controlName(node) === name))
 async function press(name: string, index = 0) { await renderer.act(async () => { (buttons(name)[index]!.props.onPress as () => void)(); await Promise.resolve() }) }
 beforeEach(async () => {
   vi.clearAllMocks(); mocks.relationshipsLoaded = true; mocks.scheduleLoaded = true; mocks.scheduleError = false; useChatStore.setState({ messages: [makeHabitSuggestionMessage()] })
@@ -111,6 +112,10 @@ describe('habit suggestion actions on Android', () => {
     }
     await press('Retry')
     expect(mocks.preview.mock.lastCall?.[0][0]).toEqual({ ...draft, title: 'Read one page' })
+  })
+  it.each([['en', ['Add', 'Edit', 'Tweak', 'Swap']], ['pt-BR', ['Adicionar', 'Editar', 'Ajustar', 'Trocar']]] as const)('names the habit in each action of an idea in %s', async (locale, words) => {
+    await i18n.changeLanguage(locale); await mount()
+    for (const word of words) for (const title of ['Read', 'Stretch']) expect(buttons(`${word} ${title}`)).toHaveLength(1)
   })
   it('Edit opens the existing form with the full draft', async () => {
     await mount(); await press('Edit')

@@ -132,6 +132,74 @@ describe('the Android Avisos inbox with the guided flows off', () => {
     expect(byTestId('notification-unread-dot')).toHaveLength(2)
   })
 
+  it('holds the notices in a list inside the list of the page, so that only the rows near the screen exist', () => {
+    seed(Array.from({ length: 50 }, (_, index) => createMockNotification({ id: `notice-${index}`, title: `Notice ${index}`, isRead: false })))
+    mount()
+    const rows = hosts((node) => String(node.type) === 'FlatList' && node.props.testID === 'notification-rows')
+    expect(rows).toHaveLength(1)
+    expect(rows[0]!.props.data).toHaveLength(50)
+    const page = hosts((node) => String(node.type) === 'FlatList' && node.props.scrollEnabled !== false)
+    expect(page).toHaveLength(1)
+    expect(page[0]!.findAll((node) => node === rows[0])).toHaveLength(1)
+  })
+
+  const notices = Array.from({ length: 120 }, (_, index) => createMockNotification({ id: `notice-${index}`, title: `Notice ${index}`, isRead: false }))
+  const servePages = () => vi.mocked(apiClient).mockImplementation((url: string) => {
+    const [path, query] = url.split('?')
+    if (path !== API.notifications.list) return Promise.resolve(undefined)
+    const offset = Number(new URLSearchParams(query).get('offset') ?? 0)
+    return Promise.resolve({ items: notices.slice(offset, offset + 50), unreadCount: 120, totalCount: 120 })
+  })
+  const rowList = () => hosts((node) => String(node.type) === 'FlatList' && node.props.testID === 'notification-rows')[0]!
+  const nearEnd = async () => { await TestRenderer.act(async () => { (rowList().props.onEndReached as (() => void) | undefined)?.(); await vi.advanceTimersByTimeAsync(1) }) }
+  const seedFirstPage = () => { queryClient.setQueryData(notificationKeys.lists(), { items: notices.slice(0, 50), unreadCount: 120, totalCount: 120 }); servePages() }
+  const listReads = () => vi.mocked(apiClient).mock.calls.map(([url]) => url).filter((url) => url.startsWith(API.notifications.list) && url.includes('?'))
+
+  it('reads the next page each time a person nears the end, until the last notice', async () => {
+    seedFirstPage()
+    mount()
+    await nearEnd()
+    expect(rowList().props.data).toHaveLength(100)
+    await nearEnd()
+    expect(rowList().props.data).toHaveLength(120)
+    expect(rowList().props.onEndReached).toBeUndefined()
+    expect(listReads()).toEqual([`${API.notifications.list}?offset=50&limit=50`, `${API.notifications.list}?offset=100&limit=50`])
+  })
+
+  it('stops when the API answers with the first page again', async () => {
+    seedFirstPage()
+    vi.mocked(apiClient).mockImplementation(() => Promise.resolve({ items: notices.slice(0, 50), unreadCount: 120, totalCount: 120 }))
+    mount()
+    await nearEnd()
+    expect(rowList().props.data).toHaveLength(50)
+    expect(rowList().props.onEndReached).toBeUndefined()
+  })
+
+  it('keeps the notices when the next page fails, and reads it again on a retry', async () => {
+    seedFirstPage()
+    vi.mocked(apiClient).mockImplementationOnce(() => Promise.reject(new Error('offline')))
+    mount()
+    await nearEnd()
+    expect(rowList().props.data).toHaveLength(50)
+    expect(texts()).toContain(words.notifications.loadMoreError)
+    press(words.common.retry)
+    await advance(1)
+    expect(rowList().props.data).toHaveLength(100)
+    expect(texts()).not.toContain(words.notifications.loadMoreError)
+  })
+
+  it('marks an older notice as read on its page and in the count of the title', async () => {
+    seedFirstPage()
+    mount()
+    await nearEnd()
+    vi.mocked(apiClient).mockImplementation(() => new Promise(() => {}))
+    press(/^Notice 70\./)
+    press(words.notifications.markAsRead)
+    await advance(1)
+    expect(queryClient.getQueryData(notificationKeys.lists())).toMatchObject({ unreadCount: 119 })
+    expect((rowList().props.data as NotificationItem[])[70]!.isRead).toBe(true)
+  })
+
   it('opens one detail for a double press on a row, with view, mark as read and delete', () => {
     seed([createMockNotification({ id: 'habit', title: 'Walk', isRead: false, url: '/habits/abc', habitId: 'abc' })])
     mount()

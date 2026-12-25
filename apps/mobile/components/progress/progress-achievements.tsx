@@ -29,8 +29,8 @@ function OpenRows({ items, near }: Readonly<{ items: readonly Achievement[]; nea
           const name = t(`gamification.achievements.${item.id}.name`)
           const description = t(`gamification.achievements.${item.id}.description`)
           return near
-            ? <ListRow key={item.id} placement="column" textMode="label" readOnly title={name} description={description} value={t('progressScreen.achievements.progress', { current: item.progressCurrent ?? 0, target: item.progressTarget ?? 0 })} accessibilityLabel={t('progressScreen.achievements.progressLabel', { name, current: item.progressCurrent ?? 0, target: item.progressTarget ?? 0 })} />
-            : <ListRow key={item.id} placement="column" textMode="label" readOnly title={name} description={description} accessibilityLabel={t('progressScreen.achievements.unearnedState', { name })} />
+            ? <ListRow key={item.id} placement="column" textMode="label" readOnly title={name} description={description} value={t('progressScreen.achievements.progress', { current: item.progressCurrent ?? 0, target: item.progressTarget ?? 0 })} accessibilityLabel={`${t('progressScreen.achievements.progressLabel', { name, current: item.progressCurrent ?? 0, target: item.progressTarget ?? 0 })}. ${description}`} />
+            : <ListRow key={item.id} placement="column" textMode="label" readOnly title={name} description={description} accessibilityLabel={`${t('progressScreen.achievements.unearnedState', { name })}. ${description}`} />
         })}
       </SettingsGroup>
     </>
@@ -83,7 +83,7 @@ export function AchievementsPage({ access }: Readonly<{ access: GamificationAcce
       <OpenRows items={near} near />
       <OpenRows items={rest} near={false} />
       <Space size="small" />
-      <Caption>{`${profile.achievementsEarned} / ${profile.achievementsTotal}`}</Caption>
+      <Caption>{`${earned.length} / ${visible.length}`}</Caption>
     </PageScreen>
   )
 }

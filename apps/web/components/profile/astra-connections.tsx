@@ -3,6 +3,9 @@
 import { useAccountScopedState } from '@/hooks/use-session-reset'
 import { useTranslations } from 'next-intl'
 import { useRouter, useSearchParams } from 'next/navigation'
+import { notionConnectionLabel } from '@orbit/shared/types/notion-connection'
+import { ListRow } from '@/components/ui/list-row'
+import { SettingsGroup } from '@/components/ui/settings-group'
 import { useNotionConnectionController } from './astra-settings-controller'
 import { NotionConnectionSheet } from './notion-connection-sheet'
 
@@ -30,7 +33,8 @@ export function AstraConnections({ hasProAccess, request = 0 }: Readonly<{ hasPr
   }
   const openUrl = (url: string) => { try { window.location.assign(url) } catch { setLaunchFailed(true) } }
   const error = [callbackFailed, launchFailed, controller.connection.isError].some(Boolean)
-  return <section className="flex min-w-0 flex-col">
+  return <section className="flex min-w-0 flex-col px-[var(--screen-margin)] lg:px-0">
+    {controller.visible && hasProAccess ? <SettingsGroup><ListRow placement="column" textMode="label" titleTranslate="no" title={t('profile.connections.notion')} value={controller.connection.isLoading ? undefined : t(notionConnectionLabel(controller.connection.data))} onClick={openNotion} /></SettingsGroup> : null}
     <p role="status" className="text-sm text-[var(--status-bad-text)]">{error && controller.enabled ? t('profile.connections.error') : ''}</p>
     {open ? <NotionConnectionSheet callbackFailed={callbackFailed} controller={controller} onClose={() => { controller.authorize.reset(); setOpen(false) }} onAuthorize={connect} onOpenUrl={openUrl} /> : null}
   </section>

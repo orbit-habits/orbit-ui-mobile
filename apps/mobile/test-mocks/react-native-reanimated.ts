@@ -62,6 +62,8 @@ export function useDerivedValue<Value>(updater: () => Value) {
   return { get value() { return updater() } }
 }
 
+export function useAnimatedReaction() {}
+
 export function useAnimatedScrollHandler() {
   return () => {}
 }

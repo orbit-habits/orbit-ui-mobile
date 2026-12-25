@@ -7,6 +7,7 @@ import { plural } from '@/lib/plural'
 import { getMoveParentRowAvailability, getMoveParentPickerRows, getMoveParentScrollOffset, type MoveParentOption, type MoveParentPickerProps, type MoveParentRowProps } from '@orbit/shared/utils/move-parent'
 import { FlowScreen } from '@/components/ui/flow-screen'
 import { MomentScreen } from '@/components/kit/screens'
+import { HabitMark } from '@/components/kit/habit-mark'
 import { TopBar } from '@/components/kit/top-bar'
 import { ErrorState } from '@/components/ui/error-state'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -42,11 +43,9 @@ function MoveTargetRow({
   isCurrentParent,
   currentLabel,
   tokens,
-  styles,
   onSelect,
 }: Readonly<MoveParentRowProps & {
   tokens: AppTokensV2
-  styles: Styles
 }>) {
   const availability = getMoveParentRowAvailability(option, currentLabel)
   const saysCurrent = availability.disabled && availability.reason === currentLabel
@@ -62,7 +61,7 @@ function MoveTargetRow({
       tag={isCurrentParent && !saysCurrent ? currentLabel : undefined}
       leading={option.id === null
         ? <Home size={20} strokeWidth={1.5} color={tokens.fg2} />
-        : <Text accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={styles.wellEmoji}>{option.emoji ?? '·'}</Text>}
+        : <HabitMark emoji={option.emoji} title={option.label} />}
       onSelect={() => onSelect(option.id)}
     />
   )
@@ -174,7 +173,7 @@ export function MoveParentDialog({
               <RadioGroup accessibilityLabel={question} style={{ flexShrink: 1 }}>
                 {rootOption ? (
                   <MoveTargetRow option={rootOption} selected={rootOption.id === selectedMoveParentId} isCurrentParent={rootOption.id === movingHabitParentId}
-                    currentLabel={t('habits.moveParent.currentParent')} tokens={tokens} styles={styles} onSelect={onSelectOption} />
+                    currentLabel={t('habits.moveParent.currentParent')} tokens={tokens} onSelect={onSelectOption} />
                 ) : null}
                 <ScrollView ref={scrollRef} testID="move-destinations-scroll" style={{ maxHeight: height * 0.42 }} nestedScrollEnabled keyboardShouldPersistTaps="handled"
                   onLayout={() => { viewportLaidOutRef.current = true; positionOptions() }}
@@ -186,7 +185,7 @@ export function MoveParentDialog({
                       positionOptions()
                     }}>
                       <MoveTargetRow option={option} selected={option.id === selectedMoveParentId} isCurrentParent={option.id === movingHabitParentId}
-                        currentLabel={t('habits.moveParent.currentParent')} tokens={tokens} styles={styles} onSelect={onSelectOption} />
+                        currentLabel={t('habits.moveParent.currentParent')} tokens={tokens} onSelect={onSelectOption} />
                     </View>
                   ))}
                 </ScrollView>
@@ -214,10 +213,6 @@ function createStyles(tokens: AppTokensV2) {
     moveOptionsContent: {
       gap: INTERACTION_FILL_CLEARANCE,
       paddingTop: SPACING.s4,
-    },
-    wellEmoji: {
-      fontSize: 16,
-      lineHeight: 20,
     },
     moveDialogError: {
       fontFamily: 'Geist_400Regular',

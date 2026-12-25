@@ -141,7 +141,7 @@ function SuggestionStrip({ suggestions: all, label, layout: arrangement = 'line'
   )
 }
 
-function RecordingTimer() {
+export function RecordingTimer() {
   const [elapsed, setElapsed] = useState('00:00')
   useEffect(() => subscribeComposerRecordingTime(setElapsed), [])
   return <span role="timer" aria-live="off" className="shrink-0 text-sm font-medium tabular-nums text-[var(--fg-2)]">{elapsed}</span>
@@ -157,7 +157,7 @@ function VoiceStatus({ state, words }: Readonly<{ state: 'recording' | 'transcri
 }
 
 function handleSendKeyDown(event: import('react').KeyboardEvent<HTMLTextAreaElement>, props: ComposerProps) {
-  if (event.key !== 'Enter' || event.shiftKey) return
+  if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return
   event.preventDefault()
   submitComposerFromKeyboard(props)
 }

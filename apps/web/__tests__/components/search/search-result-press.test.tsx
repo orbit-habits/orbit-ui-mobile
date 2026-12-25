@@ -1,5 +1,5 @@
 import { NextIntlClientProvider } from 'next-intl'
-import { render } from '@testing-library/react'
+import { fireEvent, render } from '@testing-library/react'
 import { Command } from 'cmdk'
 import { describe, expect, it, vi } from 'vitest'
 import en from '@orbit/shared/i18n/en.json'
@@ -8,6 +8,19 @@ import { buildSearchSections } from '@orbit/shared/utils'
 import { SearchResults } from '@/components/search/search-results'
 
 describe('search page result row press', () => {
+  it('names the parent of a sub-habit and opens the sub-habit', () => {
+    const habit = createMockHabit({ id: 'vitamin', title: 'Vitamin D', searchMatches: [{ field: 'title', value: null }] })
+    const onOpen = vi.fn()
+    render(<NextIntlClientProvider locale="en" messages={en} timeZone="UTC">
+      <Command shouldFilter={false} disablePointerSelection><Command.List>
+        <SearchResults sections={buildSearchSections([{ habit, parentTitle: 'Post Lunch' }])} today="2026-11-13" query="vitamin" onOpen={onOpen} />
+      </Command.List></Command>
+    </NextIntlClientProvider>)
+    expect(document.querySelector('[data-command-result]')).toHaveTextContent('Part of Post Lunch')
+    fireEvent.click(document.querySelector('[data-command-result]')!)
+    expect(onOpen).toHaveBeenCalledWith('vitamin')
+  })
+
   it('is a plain kit row, so the kit draws its press on both kinds of input', () => {
     const habit = createMockHabit({ id: 'walk', title: 'Walk' })
     render(<NextIntlClientProvider locale="en" messages={en} timeZone="UTC">

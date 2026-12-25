@@ -42,6 +42,13 @@ describe('DateField', () => {
     expect(screen.getByText('06/15/2025')).toBeInTheDocument()
   })
 
+  it('writes the names of the week days as they are, not in capitals', () => {
+    render(<DateField value="2025-06-15" onChange={vi.fn()} />)
+    fireEvent.click(screen.getByRole('button'))
+    const dialog = screen.getByRole('dialog')
+    expect([...dialog.querySelectorAll('*')].filter((part) => part.classList.contains('uppercase'))).toEqual([])
+  })
+
   it('opens calendar dialog on click', async () => {
     render(<DateField value="" onChange={vi.fn()} />)
     fireEvent.click(screen.getByLabelText('common.selectDate'))

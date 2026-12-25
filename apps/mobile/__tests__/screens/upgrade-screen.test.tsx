@@ -293,7 +293,7 @@ function assertSubscriptionContent(tree: Tree, example: SubscriptionRenderCase) 
   const { locale, state } = example
   const messages = locale === 'en' ? en : ptBR
   const pitch = state === 'free' || state === 'trial'
-  const noList = state === 'lifetime' || state === 'past-due'
+  const noList = state === 'lifetime'
   const lists = tree.root.findAll((node) => node.type === 'View' && node.props.accessibilityLabel === (pitch ? messages.upgrade.outcomes.label : messages.upgrade.included))
   expect(lists).toHaveLength(noList ? 0 : 1)
   const text = JSON.stringify(tree.toJSON())
@@ -725,10 +725,12 @@ describe('UpgradeScreen', () => {
     asPro()
     mocks.lapseReason = 'payment_failed'
     mocks.subscriptionEndedAtUtc = '2026-08-01T00:00:00Z'
-    mocks.billing = { status: 'past_due', cancelAtPeriodEnd: false }
+    mocks.billing = { status: 'past_due', cancelAtPeriodEnd: false, recentInvoices: [{ id: 'invoice-1', date: '2026-12-20T00:00:00Z', amountPaid: 999, currency: 'usd', status: 'open', hostedInvoiceUrl: null, invoicePdf: null, billingReason: 'subscription_cycle' }] }
     const tree = await renderScreen()
     expect(headings(tree)).toEqual([plainTitle(splitTitle(en.pro.late.title))])
     expect(textCount(tree, testI18n.t('upgrade.billing.plan.pastDueBody'))).toBe(1)
+    expect(textCount(tree, en.upgrade.included), 'the late payment page keeps the rest of the plan').toBe(1)
+    expect(textCount(tree, en.upgrade.billing.invoices.title)).toBe(1)
     expect(control(tree, en.upgrade.billing.actions.manage)).toBeDefined()
     await unmount(tree)
   })

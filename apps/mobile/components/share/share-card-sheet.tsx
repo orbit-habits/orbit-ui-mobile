@@ -47,6 +47,8 @@ interface ShareCardSheetProps {
 
 const PERIODS = ['week', 'month', 'year'] as const satisfies readonly RecapSharePeriod[]
 
+const SMALL_WINDOW = 720
+
 /** The card that a person sends: the period, the poster with their number, and the ways to send it. */
 export function ShareCardSheet({ onClose }: Readonly<ShareCardSheetProps>) {
   const { t } = useTranslation()
@@ -67,7 +69,7 @@ export function ShareCardSheet({ onClose }: Readonly<ShareCardSheetProps>) {
     <MomentOverlay label={question} onClose={close}>
       <PageScreen
         top={<TopBar onBack={close} backLabel={t('common.close')} />}
-        scene={{ act: 'perch', options: { target: 'deal', x: 0.74, size: 1.2 } }}
+        scene={{ act: 'perch', options: { target: 'deal', x: 0.74, size: height < SMALL_WINDOW ? 0.8 : 1.2 } }}
         head={<View testID="share-period-question"><Answers<RecapSharePeriod> oneLine label={question} value={period} options={PERIODS.map((value) => ({ value, label: t(`shareCard.periods.${value}`), disabled: isSharing }))} onChange={(value) => { if (value === period) return; resetFeedback(); setPeriod(value) }} /></View>}
         dock={<ShareWays canShareFiles={canShareFiles} disabled={disabled} isSharing={isSharing} onShare={() => { if (recap) void share({ shareTitle: t('shareCard.shareTitle'), shareText: invitation, url: recap.shareDeepLink }) }} onDownload={() => void download()} />}
       >

@@ -76,7 +76,8 @@ describe.each([{ language: 'en', messages: en }, { language: 'pt-BR', messages: 
       expect(hosts(tree).filter((node) => typeof node.props.onRequestClose === 'function'), 'the result draws in the window of the flow, so iOS presents one Modal').toHaveLength(1)
       expect(texts(tree)).toContain(messages.profile.support.successHint.replace('{email}', 'ada@example.com'))
       await press(tree, messages.common.done)
-      expect(mocks.push).toHaveBeenCalledWith('/about')
+      expect(mocks.push).not.toHaveBeenCalled()
+      expect(mocks.goBack).toHaveBeenCalledWith('/profile')
     })
   })
 
@@ -90,6 +91,19 @@ describe.each([{ language: 'en', messages: en }, { language: 'pt-BR', messages: 
     expect(heading(tree)).toBe(plainTitle(messages.profile.help.failTitle))
     expect(button(tree, messages.profile.support.retry)).toBeDefined()
     expect(hosts(tree).some((node) => node.props.testID === 'result-dialog')).toBe(false)
+  })
+
+  it('goes back to the kept message from the failure page, to change it before the next send', async () => {
+    mocks.language = language
+    mocks.apiClient.mockRejectedValue(new Error('Failed'))
+    const tree = await render()
+    await press(tree, messages.profile.support.subjects.problem.option)
+    await type(tree, 'It broke.')
+    await press(tree, messages.profile.support.send)
+    await press(tree, messages.profile.support.editMessage)
+    expect(hosts(tree).find((node) => node.type === 'TextInput')!.props.value).toBe('It broke.')
+    expect(texts(tree)).not.toContain(messages.profile.support.retry)
+    expect(mocks.apiClient).toHaveBeenCalledOnce()
   })
 
   it('keeps the words offline and states the reason', async () => {

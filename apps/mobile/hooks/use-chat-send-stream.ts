@@ -6,7 +6,7 @@ import { conversationHistory } from '@/lib/conversation-history'
 import { ApiClientError, buildRecentChatHistory } from '@orbit/shared/utils'
 import { readBodyChunks } from '@orbit/shared/utils/body-reader'
 import { randomUUID } from 'expo-crypto'
-import { useCallback,useEffect,useState } from "react"
+import { useCallback,useEffect,useRef,useState } from "react"
 import * as ImagePicker from "expo-image-picker"
 import { File } from "expo-file-system"
 import AsyncStorage from "@react-native-async-storage/async-storage"
@@ -175,7 +175,7 @@ export function useChatSendQueue(threadScroll: ChatSendQueueInputs['threadScroll
       return { ok: false, status: error instanceof ApiClientError ? error.status : null }
     }
   }, t('chat.choice.closed'), t('chat.choice.alreadyAnswered')), [t])
-  const blockAnswerInteraction = { isOnline, isSending, atMessageLimit, dailyBudgetReached, allowance: aiMessagesLimit, limitReason: allowanceText('chat.choice.limit', { allowance: aiMessagesLimit }), send: sendBlockAnswer, close: closeBlockRequest }
+  const blockAnswerInteraction = { isOnline, isSending, atMessageLimit, dailyBudgetReached, allowance: aiMessagesLimit, limitReason: dailyBudgetReached ? allowanceText('chat.dailyBudgetReached') : allowanceText('chat.choice.limit', { allowance: aiMessagesLimit }), send: sendBlockAnswer, close: closeBlockRequest }
 
   const queueAttempt = useCallback((attempted: AttemptedSend, sendsComposerDraft: boolean) => {
     const accepted = enqueueChatPrompt(useChatStore.getState(), createChatMessageId(), attempted, performSend)
@@ -212,13 +212,32 @@ export function useChatSendQueue(threadScroll: ChatSendQueueInputs['threadScroll
   return { reportHistoryFailure, sendPreparedAttempt, performSend, blockAnswerInteraction }
 }
 
-type ChatSendMessageInputs = Pick<ChatComposerState, 'input' | 't' | 'setSendError' | 'addMessage' | 'allowanceText'> & Pick<ReturnType<typeof useChatComposerAttachmentState>, 'selectedTextFile' | 'selectedImage' | 'imagePreview'> & Pick<ReturnType<typeof useChatComposerAvailability>, 'attachments' | 'dailyBudgetReached' | 'atMessageLimit'> & Pick<UseChatComposerOptions, 'isOnline'> & Pick<ReturnType<typeof useChatComposerScroll>, 'scrollToBottom'> & Pick<ReturnType<typeof useChatSendQueue>, 'reportHistoryFailure' | 'sendPreparedAttempt'>
+type ChatSendMessageInputs = Pick<ChatComposerState, 't' | 'setSendError' | 'addMessage' | 'allowanceText'> & Pick<ReturnType<typeof useChatComposerAttachmentState>, 'selectedTextFile' | 'selectedImage' | 'imagePreview'> & Pick<ReturnType<typeof useChatComposerAvailability>, 'attachments' | 'dailyBudgetReached' | 'atMessageLimit'> & Pick<UseChatComposerOptions, 'isOnline'> & Pick<ReturnType<typeof useChatComposerScroll>, 'scrollToBottom'> & Pick<ReturnType<typeof useChatSendQueue>, 'reportHistoryFailure' | 'sendPreparedAttempt'>
 
-export function useChatSendMessage(input: ChatSendMessageInputs['input'], selectedTextFile: ChatSendMessageInputs['selectedTextFile'], t: ChatSendMessageInputs['t'], attachments: ChatSendMessageInputs['attachments'], isOnline: ChatSendMessageInputs['isOnline'], setSendError: ChatSendMessageInputs['setSendError'], dailyBudgetReached: ChatSendMessageInputs['dailyBudgetReached'], atMessageLimit: ChatSendMessageInputs['atMessageLimit'], addMessage: ChatSendMessageInputs['addMessage'], allowanceText: ChatSendMessageInputs['allowanceText'], scrollToBottom: ChatSendMessageInputs['scrollToBottom'], reportHistoryFailure: ChatSendMessageInputs['reportHistoryFailure'], selectedImage: ChatSendMessageInputs['selectedImage'], imagePreview: ChatSendMessageInputs['imagePreview'], sendPreparedAttempt: ChatSendMessageInputs['sendPreparedAttempt']) {
+function usePrepareSend(reportHistoryFailure: ChatSendMessageInputs['reportHistoryFailure']) {
+  const preparing = useRef(false)
+  const [isPreparing, setIsPreparing] = useState(false)
+  const prepareSend = useCallback((generation: number): boolean | Promise<boolean> => {
+    if (preparing.current) return false
+    const ready = prepareConversationSend(conversationHistory, useUIStore.getState(), () => reportHistoryFailure(generation))
+    if (ready === true) return true
+    preparing.current = true
+    setIsPreparing(true)
+    return ready.finally(() => {
+      preparing.current = false
+      setIsPreparing(false)
+    })
+  }, [reportHistoryFailure])
+  return { prepareSend, isPreparing }
+}
+
+export function useChatSendMessage(selectedTextFile: ChatSendMessageInputs['selectedTextFile'], t: ChatSendMessageInputs['t'], attachments: ChatSendMessageInputs['attachments'], isOnline: ChatSendMessageInputs['isOnline'], setSendError: ChatSendMessageInputs['setSendError'], dailyBudgetReached: ChatSendMessageInputs['dailyBudgetReached'], atMessageLimit: ChatSendMessageInputs['atMessageLimit'], addMessage: ChatSendMessageInputs['addMessage'], allowanceText: ChatSendMessageInputs['allowanceText'], scrollToBottom: ChatSendMessageInputs['scrollToBottom'], reportHistoryFailure: ChatSendMessageInputs['reportHistoryFailure'], selectedImage: ChatSendMessageInputs['selectedImage'], imagePreview: ChatSendMessageInputs['imagePreview'], sendPreparedAttempt: ChatSendMessageInputs['sendPreparedAttempt']) {
+  const { prepareSend, isPreparing } = usePrepareSend(reportHistoryFailure)
   const sendMessage = useCallback(
     async (content?: string, requestContext?: 'followUp' | Pick<ChatClientContext, 'previousStartingStep' | 'selectedOfferKey'>, contextualRequest?: NonNullable<ChatStoreState['contextualSuggestion']>) => {
       const { messageOrigin, previousStartingStep, selectedOfferKey, sendsComposerDraft } = resolveChatRequestContext(content, requestContext)
-      const typedContent = content?.trim() ?? input.trim()
+      const { draft, draftRevision } = useChatStore.getState()
+      const typedContent = content?.trim() ?? draft.trim()
       const messageContent = selectedTextFile && sendsComposerDraft
         ? buildChatMessageWithFileContent({
           message: typedContent,
@@ -245,15 +264,14 @@ export function useChatSendMessage(input: ChatSendMessageInputs['input'], select
       }
 
       const initiatingGeneration = getAccountGeneration()
-      const draftRevision = useChatStore.getState().draftRevision
-      const ready = prepareConversationSend(conversationHistory, useUIStore.getState(), () => reportHistoryFailure(initiatingGeneration))
+      const ready = prepareSend(initiatingGeneration)
       if (ready !== true && !await ready) return
       if (initiatingGeneration !== getAccountGeneration()) return
       const consumesComposerDraft = sendsComposerDraft && draftRevision === useChatStore.getState().draftRevision
 
       const attempted: AttemptedSend = {
         content: messageContent,
-        draftContent: sendsComposerDraft ? input : typedContent,
+        draftContent: sendsComposerDraft ? draft : typedContent,
         image: sendsComposerDraft ? selectedImage : null,
         preview: sendsComposerDraft ? imagePreview : null,
         textFile: sendsComposerDraft ? selectedTextFile : null,
@@ -269,13 +287,12 @@ export function useChatSendMessage(input: ChatSendMessageInputs['input'], select
       await sendPreparedAttempt(attempted, consumesComposerDraft)
     },
     [allowanceText,
-      reportHistoryFailure, sendPreparedAttempt, setSendError,
+      prepareSend, sendPreparedAttempt, setSendError,
       attachments,
       addMessage,
       atMessageLimit,
       dailyBudgetReached,
       imagePreview,
-      input,
       isOnline,
       selectedImage,
       selectedTextFile,
@@ -283,7 +300,7 @@ export function useChatSendMessage(input: ChatSendMessageInputs['input'], select
       t,
     ],
   )
-  return { sendMessage }
+  return { sendMessage, isPreparing }
 }
 
 type ChatSendRetryInputs = Pick<UseChatComposerOptions, 'isOnline' | 'offlineTitle'> & Pick<ReturnType<typeof useChatComposerAvailability>, 'atMessageLimit' | 'isSending'> & Pick<ChatComposerState, 'queryClient' | 'queuePaused' | 'queueReady' | 'queuedPrompts' | 'lastFailedSend' | 'setSendError' | 'setInput'> & Pick<ReturnType<typeof useChatSendQueue>, 'performSend'> & { retryComposer: ComposerRetryDraft }

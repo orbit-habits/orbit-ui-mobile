@@ -16,7 +16,7 @@ const locale = vi.hoisted(() => ({ portuguese: false }))
 const navigation = vi.hoisted(() => ({ pathname: '/profile', back: vi.fn(), push: vi.fn() }))
 vi.mock('next/navigation', () => ({ useRouter: () => navigation, usePathname: () => navigation.pathname, useParams: () => ({}) }))
 vi.mock('@/hooks/use-profile', () => ({ useProfile: () => ({ profile: { name: props.account, email: props.accountEmail } }) }))
-vi.mock('@/hooks/use-notification-inbox', () => ({ useNotificationInbox: () => ({ visibleUnreadCount: 0 }) }))
+vi.mock('@/hooks/use-notification-inbox', () => ({ useVisibleUnreadCount: () => 0 }))
 vi.mock('@/components/command/command-palette', () => ({ CommandPalette: () => null }))
 vi.mock('@/hooks/use-habit-search', () => ({ useHabitSearch: () => ({ text: '', query: '', changeText: vi.fn() }) }))
 vi.mock('next-intl', () => ({ useLocale: () => 'en', useTranslations: () => (key: string) => key === 'profile.settingsRows.signOut'

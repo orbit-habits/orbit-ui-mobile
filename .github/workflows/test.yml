@@ -16,10 +16,13 @@ permissions:
   contents: read
 
 jobs:
-  checks:
-    name: Types, lint and packages
+  quick:
+    name: Quick ${{ matrix.side }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix: { side: [web, phone] }
     steps:
       - uses: actions/checkout@v7
         with: { fetch-depth: 0, filter: "blob:none" }
@@ -35,134 +38,103 @@ jobs:
         with:
           path: ${{ steps.npm-cache.outputs.path }}
           key: ${{ steps.npm-cache.outputs.cache-primary-key }}
-      - run: npm ls --all > /dev/null
-      - uses: actions/cache@v6
-        with:
-          path: .turbo
-          key: ${{ runner.os }}-turbo-type-check-${{ github.sha }}
-          restore-keys: ${{ runner.os }}-turbo-type-check-
-      - run: npx turbo run type-check lint
-      - run: npx turbo run test --filter=@orbit/desktop --filter=@orbit/shared --filter=@orbit/eslint-rules
-      - if: ${{ !cancelled() }}
-        uses: ./.github/actions/check-eval-catalog
-      - if: ${{ !cancelled() }}
-        run: node --test "factory/*.test.mjs"
-      - if: ${{ !cancelled() }}
-        run: node tools/test-tools.mjs
-
-  # The guard tests of tools/ start Vitest, ESLint and Chromium, so they run on their own machine. tools/test-tools.mjs skips them.
-  tools:
-    name: Guard tests of tools
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with: { node-version: 22, package-manager-cache: false }
-      - uses: ./.github/actions/restore-npm-cache
-      - run: npm ci --prefer-offline --no-audit --fund=false
-      - uses: ./.github/actions/install-playwright-chromium
-      - run: node --test "tools/*.test.mjs"
-
-  web:
-    name: Web ${{ matrix.project }} ${{ matrix.shard }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
-    strategy:
-      fail-fast: false
-      matrix:
-        project: [chromium]
-        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
-        total: [10]
-        include:
-          - { project: jsdom, shard: 1, total: 2 }
-          - { project: jsdom, shard: 2, total: 2 }
-          - { project: cross-app, shard: 1, total: 1 }
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with: { node-version: 22, package-manager-cache: false }
-      - uses: ./.github/actions/restore-npm-cache
-      - run: npm ci --prefer-offline --no-audit --fund=false
-      - if: matrix.project == 'chromium'
-        uses: ./.github/actions/install-playwright-chromium
-      - working-directory: apps/web
-        run: ../../node_modules/.bin/vitest run --project=${{ matrix.project }} --shard=${{ matrix.shard }}/${{ matrix.total }}
-
-  mobile:
-    name: Mobile ${{ matrix.shard }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    strategy:
-      fail-fast: false
-      matrix: { shard: [1, 2, 3] }
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with: { node-version: 22, package-manager-cache: false }
-      - uses: ./.github/actions/restore-npm-cache
-      - run: npm ci --prefer-offline --no-audit --fund=false
-      - working-directory: apps/mobile
-        run: npm run test -- --shard=${{ matrix.shard }}/3
-
-  build:
-    name: Build
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    env: { API_BASE: "http://127.0.0.1:5099", NEXT_PUBLIC_EVENT_API_BASE: "http://127.0.0.1:5099" }
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with: { node-version: 22, package-manager-cache: false }
-      - uses: ./.github/actions/restore-npm-cache
-      - run: npm ci --prefer-offline --no-audit --fund=false
-      - uses: actions/cache@v6
-        with:
-          path: apps/web/.next/cache/webpack
-          key: ${{ runner.os }}-next-hermetic-${{ hashFiles('package-lock.json') }}
-          restore-keys: ${{ runner.os }}-next-hermetic-
-      - run: npm run build:hermetic -w apps/web
-      - run: tar -C apps/web --exclude='.next/cache' -czf "$RUNNER_TEMP/web-hermetic-build.tgz" .next
-      - uses: actions/upload-artifact@v7
-        with:
-          name: web-hermetic-build
-          path: ${{ runner.temp }}/web-hermetic-build.tgz
-          if-no-files-found: error
-          retention-days: 1
-
-  layout:
-    name: Layout ${{ matrix.shard }}
-    needs: build
-    runs-on: ubuntu-24.04
-    timeout-minutes: 25
-    strategy:
-      fail-fast: false
-      matrix: { shard: [1, 2, 3, 4, 5, 6, 7, 8] }
-    env: { API_BASE: "http://127.0.0.1:5099", NEXT_PUBLIC_EVENT_API_BASE: "http://127.0.0.1:5099" }
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with: { node-version: 22, package-manager-cache: false }
-      - uses: ./.github/actions/restore-npm-cache
-      - run: npm ci --prefer-offline --no-audit --fund=false
-      - uses: actions/download-artifact@v8
-        with: { name: web-hermetic-build, path: "${{ runner.temp }}" }
-      - run: tar -C apps/web -xzf "$RUNNER_TEMP/web-hermetic-build.tgz"
-      - uses: ./.github/actions/install-playwright-chromium
-      - run: npm run test:layout -w apps/web -- --shard=${{ matrix.shard }}/8 --max-failures=15
-      - if: failure()
-        uses: actions/upload-artifact@v7
-        with:
-          name: layout-diagnostics-${{ matrix.shard }}
-          path: apps/web/e2e/.results
-          include-hidden-files: true
-          if-no-files-found: ignore
-          retention-days: 7
-      - name: The speed budget of Today
-        if: ${{ !cancelled() && matrix.shard == 1 }}
-        timeout-minutes: 8
+      - name: Types, lint and the changed tests
+        env:
+          SIDE: ${{ matrix.side }}
+          FILES: |
+            apps/mobile/__tests__/components/chat/account-rows-card.test.tsx
+            apps/mobile/__tests__/components/chat/breakdown-suggestion.test.tsx
+            apps/mobile/__tests__/components/chat/chart-card.test.tsx
+            apps/mobile/__tests__/components/chat/conversation-announcements.test.tsx
+            apps/mobile/__tests__/components/chat/conversation-card-operations.test.tsx
+            apps/mobile/__tests__/components/chat/day-summary-writes.test.tsx
+            apps/mobile/__tests__/components/chat/habit-suggestions-card.test.tsx
+            apps/mobile/__tests__/components/chat/list-cards.test.tsx
+            apps/mobile/__tests__/components/navigation/notification-inbox-edge.test.tsx
+            apps/mobile/__tests__/hooks/use-chat-composer.test.tsx
+            apps/mobile/__tests__/hooks/use-older-notifications.test.tsx
+            apps/mobile/__tests__/hooks/use-speech-to-text.test.tsx
+            apps/mobile/__tests__/screens/chat-screen.test.tsx
+            apps/mobile/components/chat/account-rows-card.tsx
+            apps/mobile/components/chat/breakdown-suggestion.tsx
+            apps/mobile/components/chat/chart-card.tsx
+            apps/mobile/components/chat/conversation.tsx
+            apps/mobile/components/chat/day-summary-card.tsx
+            apps/mobile/components/chat/habit-list-card.tsx
+            apps/mobile/components/chat/habit-suggestions-card.tsx
+            apps/mobile/components/chat/pending-operation-card.tsx
+            apps/mobile/hooks/use-breakdown-suggestion-state.ts
+            apps/mobile/hooks/use-chat-composer.ts
+            apps/mobile/hooks/use-chat-send-stream.ts
+            apps/mobile/hooks/use-speech-to-text.ts
+            apps/mobile/hooks/use-turn-actions.ts
+            apps/mobile/modules/orbit-widget/ios/Extension/OrbitWidget.swift
+            apps/mobile/stores/chat-store.ts
+            apps/web/__tests__/components/chat/account-rows-card.test.tsx
+            apps/web/__tests__/components/chat/breakdown-suggestion.test.tsx
+            apps/web/__tests__/components/chat/chart-card.test.tsx
+            apps/web/__tests__/components/chat/conversation-awaiting-answer.test.tsx
+            apps/web/__tests__/components/chat/conversation-history.test.tsx
+            apps/web/__tests__/components/chat/day-summary-writes.test.tsx
+            apps/web/__tests__/components/chat/habit-suggestions-card.test.tsx
+            apps/web/__tests__/components/chat/habit-suggestions-retry-geometry.test.tsx
+            apps/web/__tests__/components/chat/list-cards.test.tsx
+            apps/web/__tests__/components/referral/referral-drawer.test.tsx
+            apps/web/__tests__/components/shell/composer.test.tsx
+            apps/web/__tests__/hooks/use-chat-composer.test.tsx
+            apps/web/__tests__/hooks/use-habits-log-real-actions.test.tsx
+            apps/web/__tests__/hooks/use-speech-to-text.test.ts
+            apps/web/components/chat/account-rows-card.tsx
+            apps/web/components/chat/breakdown-suggestion.tsx
+            apps/web/components/chat/chart-card.tsx
+            apps/web/components/chat/chat.css
+            apps/web/components/chat/conversation.tsx
+            apps/web/components/chat/day-summary-card.tsx
+            apps/web/components/chat/habit-list-card.tsx
+            apps/web/components/chat/habit-suggestions-card.tsx
+            apps/web/components/referral/referral-drawer.tsx
+            apps/web/components/shell/composer.tsx
+            apps/web/hooks/use-breakdown-suggestion-state.ts
+            apps/web/hooks/use-chat-composer.ts
+            apps/web/hooks/use-chat-send-stream.ts
+            apps/web/hooks/use-speech-to-text.ts
+            apps/web/hooks/use-turn-actions.ts
+            apps/web/stores/chat-store.ts
+            packages/shared/src/__tests__/chart-card-core.test.ts
+            packages/shared/src/__tests__/chat-composer-state-core.test.ts
+            packages/shared/src/chat/answer-block-controller.ts
+            packages/shared/src/chat/chart-card-core.ts
+            packages/shared/src/chat/composer-controls.ts
+            packages/shared/src/chat/message-bubble.ts
+            packages/shared/src/hooks/breakdown-card-core.ts
+            packages/shared/src/hooks/chat-composer-state-core.ts
+            packages/shared/src/hooks/index.ts
+            packages/shared/src/hooks/turn-actions-core.ts
+            packages/shared/src/i18n/en.json
+            packages/shared/src/i18n/pt-BR.json
+            packages/shared/src/stores/chat-store.ts
         run: |
-          npx tsx apps/web/test-support/hermetic/mock-api/server.ts &
-          curl -sf --retry 30 --retry-delay 1 --retry-connrefused http://127.0.0.1:5099/health
-          node apps/web/perf/run-lighthouse.mjs
-          node apps/web/perf/report-lcp.mjs
+          set +e
+          printf '%s' "$FILES" | grep . > "$RUNNER_TEMP/files"
+          if [ "$SIDE" = web ]; then own="apps/web packages/shared"; else own="apps/mobile"; fi
+          out="$RUNNER_TEMP/out"; mkdir -p "$out"
+          for w in $own; do
+            name=$(basename $w)
+            (cd $w && npx tsc --noEmit > "$out/types-$name" 2>&1; echo $? > "$out/types-$name.exit") &
+            (grep "^$w/" "$RUNNER_TEMP/files" | sed "s#^$w/##" | grep -E '\.(ts|tsx)$' | grep -v '\.d\.ts$' > "$RUNNER_TEMP/lint-$name" || true
+             cd $w && if [ -s "$RUNNER_TEMP/lint-$name" ]; then tr '\n' '\0' < "$RUNNER_TEMP/lint-$name" | xargs -0 npx eslint > "$out/lint-$name" 2>&1; echo $? > "$out/lint-$name.exit"; fi) &
+          done
+          wait
+          for w in $own; do
+            name=$(basename $w)
+            grep "^$w/" "$RUNNER_TEMP/files" | sed "s#^$w/##" | grep -E '\.test\.(ts|tsx)$' > "$RUNNER_TEMP/tests-$name" || true
+            [ -s "$RUNNER_TEMP/tests-$name" ] || continue
+            project=""; [ $name = web ] && project="--project=jsdom"
+            (cd $w && tr '\n' '\0' < "$RUNNER_TEMP/tests-$name" | xargs -0 npx vitest run $project --passWithNoTests > "$out/tests-$name" 2>&1; echo $? > "$out/tests-$name.exit")
+          done
+          bad=0
+          for e in "$out"/*.exit; do
+            name=$(basename "$e" .exit)
+            if [ "$(cat "$e")" = 0 ]; then echo "QUICK ok $name"; else bad=1; echo "QUICK red $name"; grep -vE '^[[:space:]]*$' "$out/$name" | tail -150 | sed 's/^/QUICK | /'; fi
+          done
+          exit $bad

@@ -6,6 +6,7 @@ import { createOnboardingDraftState, migrateOnboardingDraft, type OnboardingDraf
 import {
   buildOnboardingScheduleFromPhrase,
   describeOnboardingCadence,
+  getOnboardingScheduleMode,
   onboardingScheduleFromSaved,
   resumeOnboardingFromDraft,
   onboardingGuidedPosition,
@@ -52,6 +53,11 @@ describe('guided onboarding navigation', () => {
     expect(onboardingStepAfterAnswer('interval', 'mode', true)).toBe('interval')
     expect(onboardingStepAfterAnswer('fixed', 'mode', true)).toBe('days')
     expect(onboardingStepAfterAnswer('oneTime', 'mode', true)).toBe('summary')
+  })
+
+  it('ends the walk after an interval of one day, which reads as fixed days, and never asks for the days', () => {
+    const everyDay: OnboardingSchedule = { ...base, isGeneral: false, frequencyUnit: 'Day', frequencyQuantity: 1 }
+    expect(onboardingStepAfterAnswer(getOnboardingScheduleMode(everyDay), 'interval', true)).toBe('summary')
   })
 
   it('returns a step the summary opened by itself straight to the summary', () => {

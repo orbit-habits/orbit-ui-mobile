@@ -102,9 +102,11 @@ function advanceCluster(symbols: string[], cursor: GraphemeCursor): GraphemeCurs
   return null
 }
 
-/** First visible character of a habit title, including joined emoji and combining marks. */
+const QUIET_START = /^(?:(?!\p{Extended_Pictographic}|[\u{1f1e6}-\u{1f1ff}])[\p{P}\p{S}\p{Z}\p{Cc}\u{200b}\u{2060}\u{feff}])+/u
+
+/** The first letter, number or emoji of a habit title, with its joined and combining marks. Empty for a title that has none. */
 export function habitInitial(title: string): string {
-  const symbols = Array.from(title.trim())
+  const symbols = Array.from(title.replace(QUIET_START, ''))
   if (symbols.length === 0) return ''
   let cursor = firstCursor(symbols)
   while (cursor.end < symbols.length) {

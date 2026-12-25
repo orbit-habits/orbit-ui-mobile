@@ -59,7 +59,7 @@ function CalendarScreenBody({ state, top, side, children }: Readonly<{ state: Ca
   if (isLoading || (view !== 'month' && rangeLoading)) {
     return (
       <PageScreen name={t('nav.calendar')} top={top} head={<CalendarLoadingTurn />} scene={CALENDAR_LOADING_SCENE} talk side={side ? <CalendarLoadingSide /> : undefined} scrollKey={view}>
-        <CalendarLoadingBody label={t('calendar.loading')} />
+        <CalendarLoadingBody label={t('calendar.loading')} view={view} />
       </PageScreen>
     )
   }

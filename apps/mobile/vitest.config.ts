@@ -1,10 +1,25 @@
 import { defaultExclude, defineConfig } from 'vitest/config'
 import path from 'path'
-import { transformWithOxc } from 'vite'
+import { transformWithOxc, type Plugin } from 'vite'
+import { createRequire } from 'node:module'
 import { draggableFlatListNativeAdapter } from './scripts/draggable-flatlist-resolver.js'
 
 const focusIndicatorTest = '__tests__/components/ui/selected-focus-indicator.test.tsx'
+const pressCostTest = '__tests__/app/press-cost.test.tsx'
 const signingCertificateTest = '__tests__/scripts/android-release-certificate.test.ts'
+
+const babel = createRequire(import.meta.url)('@babel/core') as { transformSync: (code: string, options: object) => { code: string; map: string } | null }
+
+/** The app ships through React Compiler, so a test that counts renders must read the same compiled code. https://react.dev/learn/react-compiler */
+const reactCompiler: Plugin = {
+  name: 'react-compiler',
+  enforce: 'pre',
+  transform(source, id) {
+    if (!/\/(apps\/mobile\/(app|components|hooks|lib|stores)|packages\/shared\/src)\/(?!.*__tests__).*\.tsx?$/.test(id)) return
+    const syntax = id.endsWith('x') ? ['typescript', 'jsx'] : ['typescript']
+    return babel.transformSync(source, { filename: id, babelrc: false, configFile: false, sourceMaps: true, parserOpts: { plugins: syntax }, plugins: ['babel-plugin-react-compiler'] }) ?? undefined
+  },
+}
 
 export default defineConfig({
   plugins: [{
@@ -43,8 +58,18 @@ export default defineConfig({
         test: {
           name: 'mobile',
           include: ['__tests__/**/*.test.{ts,tsx}'],
-          exclude: [...defaultExclude, focusIndicatorTest, signingCertificateTest],
+          exclude: [...defaultExclude, focusIndicatorTest, pressCostTest, signingCertificateTest],
           sequence: { groupOrder: 1 },
+        },
+      },
+      {
+        extends: true,
+        plugins: [reactCompiler],
+        test: {
+          name: 'mobile-press-cost',
+          include: [pressCostTest],
+          maxWorkers: 1,
+          sequence: { groupOrder: 4 },
         },
       },
       {

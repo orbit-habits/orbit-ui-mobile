@@ -15,7 +15,7 @@
   },
   "scripts": {
     "test": "vitest run",
-    "type-check": "node ../../node_modules/@typescript/native/bin/tsc --noEmit",
+    "type-check": "tsc --noEmit",
     "plain": "node scripts/plain.mjs"
   },
   "devDependencies": {

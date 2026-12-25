@@ -5,7 +5,7 @@ import { useHabitFormInteraction } from './habit-form-fields/habit-form-interact
 import { InsetFocusPressable as Pressable } from '@/components/ui/inset-focus-pressable'
 import { MotionPressable } from '@/components/ui/motion-pressable'
 import { PressSwap } from '@/components/motion/press-toned'
-import { useState, useCallback, useMemo } from 'react'
+import { memo, useState, useCallback, useLayoutEffect, useMemo, useRef } from 'react'
 import {
   View,
   Text,
@@ -16,6 +16,7 @@ import * as Menu from '@/components/ui/dropdown-menu'
 import { ChevronUp, ChevronDown, X, Copy, MoreVertical, Plus, RotateCcw, Trash2 } from '@/components/ui/icons'
 import { useTranslation } from 'react-i18next'
 import type { ChecklistItem } from '@orbit/shared/types/habit'
+import { singleLineText } from '@orbit/shared/utils'
 import { MAX_CHECKLIST_ITEMS } from '@orbit/shared/validation'
 import { useChecklistItemKeys } from '@/hooks/use-checklist-item-keys'
 import { createTokensV2 } from '@/lib/theme'
@@ -54,8 +55,7 @@ interface EditableChecklistItemProps {
   onUpdateText: (index: number, text: string) => void
   onDuplicate: (index: number) => void
   onRemove: (index: number) => void
-  onMoveUp: () => void
-  onMoveDown: () => void
+  onMove: (fromIndex: number, toIndex: number) => void
   isFirst: boolean
   isLast: boolean
   duplicateDisabled: boolean
@@ -70,8 +70,7 @@ function EditableChecklistItem({
   onUpdateText,
   onDuplicate,
   onRemove,
-  onMoveUp,
-  onMoveDown,
+  onMove,
   isFirst,
   isLast,
   duplicateDisabled,
@@ -81,6 +80,8 @@ function EditableChecklistItem({
 }: Readonly<EditableChecklistItemProps>) {
   const { disabled, guard, isDisabled } = useHabitFormInteraction()
   const { t } = useTranslation()
+  const onMoveUp = () => onMove(index, index - 1)
+  const onMoveDown = () => onMove(index, index + 1)
   const [localText, setLocalText] = useState(text)
   const [focused, setFocused] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
@@ -124,12 +125,15 @@ function EditableChecklistItem({
         editable={!disabled}
         accessibilityState={{ disabled }}
         value={localText}
+        multiline
+        scrollEnabled={false}
+        submitBehavior="blurAndSubmit"
         style={styles.itemTextInput}
         placeholderTextColor={tokens.fg3}
         accessibilityLabel={t('habits.form.checklistItemLabel', { n: index + 1 })}
         onFocus={() => setFocused(true)}
         onBlur={guard(() => { setFocused(false); if (localText !== text) onUpdateText(index, localText) })}
-        onChangeText={guard((value) => { setLocalText(value); onUpdateText(index, value) })}
+        onChangeText={guard((value) => { const line = singleLineText(value); setLocalText(line); onUpdateText(index, line) })}
       />
       {compact ? (
         <Menu.Trigger asChild>
@@ -184,6 +188,19 @@ function EditableChecklistItem({
   )
 }
 
+type RowMotion = ReturnType<typeof useListRowMotion>
+
+const EditableChecklistRow = memo(function EditableChecklistRow({ proposed, entrance, exiting, layout, ...item }: Readonly<EditableChecklistItemProps & Pick<RowMotion, 'exiting' | 'layout'> & { proposed: boolean; entrance: ReturnType<RowMotion['entranceFor']> }>) {
+  const { t } = useTranslation()
+  return (
+    <EntranceView motion={entrance} exiting={exiting} layout={layout}>
+      <Proposed keepMounted proposed={proposed} scope="row" label={t('habits.detail.proposed')}>
+        <EditableChecklistItem {...item} />
+      </Proposed>
+    </EntranceView>
+  )
+})
+
 interface InteractiveChecklistItemProps {
   item: ChecklistItem
   index: number
@@ -196,7 +213,7 @@ interface InteractiveChecklistItemProps {
 
 const AnimatedText = Animated.createAnimatedComponent(Text)
 
-function InteractiveChecklistItem({
+const InteractiveChecklistItem = memo(function InteractiveChecklistItem({
   item,
   index,
   itemsLength,
@@ -213,6 +230,35 @@ function InteractiveChecklistItem({
     {interactive ? <Pressable onPressIn={press.onPressIn} onPressOut={press.onPressOut} accessibilityRole="button" accessibilityLabel={item.text} onPress={() => onToggle(index)} style={({ pressed }) => [styles.interactiveItem, { flex: 1, minWidth: 0, minHeight: TOUCH_TARGET_MIN, paddingHorizontal: SPACING.s8, paddingVertical: SPACING.s4, borderRadius: 12, overflow: 'hidden', backgroundColor: pressed ? tokens.bgHover : 'transparent' }]}>{content}</Pressable> : <View style={{ flex: 1, minWidth: 0 }}>{content}</View>}
     {interactive ? <Checkbox label={item.text} checked={item.isChecked} onChange={() => onToggle(index)} /> : null}
   </View>
+})
+
+function useChecklistActions({ items, onItemsChange, onToggle, guard }: Readonly<Pick<HabitChecklistProps, 'items' | 'onItemsChange' | 'onToggle'> & Pick<ReturnType<typeof useHabitFormInteraction>, 'guard'>>) {
+  const latest = useRef({ items, onItemsChange, onToggle })
+  useLayoutEffect(() => { latest.current = { items, onItemsChange, onToggle } }, [items, onItemsChange, onToggle])
+  const change = useCallback((next: (current: ChecklistItem[]) => ChecklistItem[]) => {
+    guard(() => {
+      const { items: current, onItemsChange: write } = latest.current
+      const result = next(current)
+      if (result !== current) write?.(result)
+    })()
+  }, [guard])
+  const toggle = useCallback((index: number) => latest.current.onToggle?.(index), [])
+  return useMemo(() => ({
+    toggle,
+    remove: (index: number) => change((current) => current.filter((_, i) => i !== index)),
+    updateText: (index: number, text: string) => change((current) => current.map((item, i) => (i === index ? { ...item, text } : item))),
+    duplicate: (index: number) => change((current) => {
+      const item = current[index]
+      if (!item || current.length >= MAX_CHECKLIST_ITEMS) return current
+      return [...current.slice(0, index + 1), { text: item.text, isChecked: false }, ...current.slice(index + 1)]
+    }),
+    move: (fromIndex: number, toIndex: number) => change((current) => {
+      const moved = current[fromIndex]
+      if (!moved || toIndex < 0 || toIndex >= current.length) return current
+      const rest = current.filter((_, i) => i !== fromIndex)
+      return [...rest.slice(0, toIndex), moved, ...rest.slice(toIndex)]
+    }),
+  }), [change, toggle])
 }
 
 interface ChecklistAddRowProps {
@@ -291,6 +337,7 @@ export function HabitChecklist({
   const styles = useMemo(() => createStyles(tokens), [tokens])
   const editableItemKeys = useChecklistItemKeys(items)
   const rowMotion = useListRowMotion(editableItemKeys)
+  const actions = useChecklistActions({ items, onItemsChange, onToggle, guard })
 
   const checkedCount = items.filter((i) => i.isChecked).length
   const atItemLimit = items.length >= MAX_CHECKLIST_ITEMS
@@ -303,58 +350,10 @@ export function HabitChecklist({
     changeNewItemText('')
   }, [atItemLimit, items, newItemText, onItemsChange, changeNewItemText])
 
-  const removeItem = useCallback(
-    (index: number) => {
-      const next = items.filter((_, i) => i !== index)
-      onItemsChange?.(next)
-    },
-    [items, onItemsChange],
-  )
-
-  const updateItemText = useCallback(
-    (index: number, text: string) => {
-      const next = items.map((item, i) => (i === index ? { ...item, text } : item))
-      onItemsChange?.(next)
-    },
-    [items, onItemsChange],
-  )
-
-  const duplicateItem = useCallback(
-    (index: number) => {
-      const item = items[index]
-      if (!item || atItemLimit) return
-      const clone: ChecklistItem = { text: item.text, isChecked: false }
-      const next = [...items]
-      next.splice(index + 1, 0, clone)
-      onItemsChange?.(next)
-    },
-    [atItemLimit, items, onItemsChange],
-  )
-
-  const moveItem = useCallback(
-    (fromIndex: number, toIndex: number) => {
-      if (toIndex < 0 || toIndex >= items.length) return
-      const next = [...items]
-      const spliced = next.splice(fromIndex, 1)
-      const moved = spliced[0]
-      if (!moved) return
-      next.splice(toIndex, 0, moved)
-      onItemsChange?.(next)
-    },
-    [items, onItemsChange],
-  )
-
   const clearAll = useCallback(() => {
     setConfirmClearOpen(false)
     onItemsChange?.([])
   }, [onItemsChange])
-
-  const handleToggle = useCallback(
-    (index: number) => {
-      onToggle?.(index)
-    },
-    [onToggle],
-  )
 
   if (!editable && items.length === 0) return null
 
@@ -394,29 +393,26 @@ export function HabitChecklist({
 
       {editable ? (
         <View style={styles.itemsList}>
-          {items.map((item, index) => (<EntranceView key={editableItemKeys[index]} motion={rowMotion.entranceFor(editableItemKeys[index] ?? '')} exiting={rowMotion.exiting} layout={rowMotion.layout}>
-            <Proposed
-              keepMounted
+          {items.map((item, index) => (
+            <EditableChecklistRow
+              key={editableItemKeys[index]}
+              entrance={rowMotion.entranceFor(editableItemKeys[index] ?? '')}
+              exiting={rowMotion.exiting}
+              layout={rowMotion.layout}
               proposed={index >= items.length - proposedItemCount}
-              scope="row"
-              label={t('habits.detail.proposed')}
-            >
-              <EditableChecklistItem
-                text={item.text}
-                index={index}
-                onUpdateText={guard(updateItemText)}
-                onDuplicate={guard(duplicateItem)}
-                onRemove={guard(removeItem)}
-                onMoveUp={guard(() => moveItem(index, index - 1))}
-                onMoveDown={guard(() => moveItem(index, index + 1))}
-                isFirst={index === 0}
-                isLast={index === items.length - 1}
-                duplicateDisabled={atItemLimit}
-                compact={compactRows}
-                styles={styles}
-                tokens={tokens}
-              />
-            </Proposed></EntranceView>
+              text={item.text}
+              index={index}
+              onUpdateText={actions.updateText}
+              onDuplicate={actions.duplicate}
+              onRemove={actions.remove}
+              onMove={actions.move}
+              isFirst={index === 0}
+              isLast={index === items.length - 1}
+              duplicateDisabled={atItemLimit}
+              compact={compactRows}
+              styles={styles}
+              tokens={tokens}
+            />
           ))}
         </View>
       ) : (
@@ -431,7 +427,7 @@ export function HabitChecklist({
                 itemsLength={items.length}
                 interactive={interactive}
                 tokens={tokens}
-                onToggle={handleToggle}
+                onToggle={actions.toggle}
                 styles={styles}
               />
             ))}

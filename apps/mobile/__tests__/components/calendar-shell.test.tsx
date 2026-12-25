@@ -201,12 +201,10 @@ describe("CalendarLegend (mobile)", () => {
       expect(found).toHaveLength(1);
       return StyleSheet.flatten(found[0]?.props.style);
     };
-    expect(mark("full")).toMatchObject({ width: 22, height: 22, backgroundColor: tokens.fg1 });
-    expect(mark("partial")).toMatchObject({ width: 14, height: 14, backgroundColor: tokens.fg1 });
-    expect(mark("none")).toMatchObject({ borderColor: tokens.statusEmpty, borderWidth: 1.5 });
-    expect(mark("none").backgroundColor).toBeUndefined();
-    expect(mark("loggable")).toMatchObject({ width: 22, height: 22, backgroundColor: tokens.primary });
-    const legendRows = tree!.root.findAll((node) => node.type === "View" && React.Children.toArray(node.props.children).some((child) => React.isValidElement<{ testID?: string }>(child) && String((child.props as { children?: { props?: { testID?: string } } }).children?.props?.testID ?? "").startsWith("calendar-legend-")));
+    for (const outcome of ["full", "partial", "none", "loggable"]) expect(mark(outcome)).toMatchObject({ width: 24, height: 24 });
+    for (const outcome of ["full", "partial", "none"]) expect(mark(outcome).backgroundColor).toBeUndefined();
+    expect(mark("loggable")).toMatchObject({ backgroundColor: tokens.primary });
+    const legendRows = tree!.root.findAll((node) => node.type === "View" && React.Children.toArray(node.props.children).some((child) => React.isValidElement<{ testID?: string }>(child) && String(child.props.testID ?? "").startsWith("calendar-legend-")));
     expect(legendRows).toHaveLength(4);
     for (const row of legendRows) expect(StyleSheet.flatten(row.props.style)).toMatchObject({ flexDirection: "row", gap: 8 });
   });
