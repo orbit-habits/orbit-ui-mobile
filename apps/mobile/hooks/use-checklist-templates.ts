@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { checklistTemplateKeys, QUERY_STALE_TIMES } from '@orbit/shared/query'
 import { API } from '@orbit/shared/api'
 import { createClientId } from '@orbit/shared/utils'
@@ -7,6 +7,7 @@ import type {
   CreateChecklistTemplateRequest,
   CreateChecklistTemplateResponse,
 } from '@orbit/shared/types/checklist-template'
+import { useAccountScopedMutation } from '@/hooks/use-account-scoped-mutation'
 import { apiClient } from '@/lib/api-client'
 
 export function useChecklistTemplates() {
@@ -24,7 +25,7 @@ function createOptimisticTemplateId(): string {
 export function useCreateChecklistTemplate() {
   const queryClient = useQueryClient()
 
-  return useMutation<
+  return useAccountScopedMutation<
     CreateChecklistTemplateResponse,
     Error,
     CreateChecklistTemplateRequest,
@@ -70,7 +71,7 @@ export function useCreateChecklistTemplate() {
 export function useDeleteChecklistTemplate() {
   const queryClient = useQueryClient()
 
-  return useMutation<
+  return useAccountScopedMutation<
     void,
     Error,
     string,
