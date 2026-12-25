@@ -86,7 +86,7 @@ it.each([false, true])('warms shared Chrome, saves every report and cleans up af
     expect(mocks.warm).toHaveBeenCalledWith(browser, { url: 'http://127.0.0.1:3000/' })
     expect(mocks.warm.mock.invocationCallOrder[0]).toBeLessThan(mocks.audit.mock.invocationCallOrder[0]!)
     expect(mocks.audit).toHaveBeenCalledTimes(5)
-    expect(mocks.audit).toHaveBeenCalledWith('http://127.0.0.1:3000/', { port: 9222, onlyCategories: ['performance'], output: 'html', logLevel: 'error' })
+    expect(mocks.audit).toHaveBeenCalledWith('http://127.0.0.1:3000/', { port: 9222, onlyCategories: ['performance'], maxWaitForLoad: 15_000, output: 'html', logLevel: 'error' })
     expect(readdirSync(directory)).toHaveLength(10)
     expect(readLcpValues(directory)).toEqual([9000, 9000, 9000, 9000, 9000])
     expect(browser.disconnect).toHaveBeenCalledOnce()

@@ -7,7 +7,6 @@ import { fileURLToPath } from "node:url"
 import { test } from "node:test"
 import { agentEnvironment, agyQuota, codexWeek, commandOf, inputOf, isLate, isLost, readEvents, runAgent, treeOf } from "./agent.mjs"
 import { apiEnvironment, flowRuns, slotOf, startOnce, stop } from "./app.mjs"
-import { browserTestsOf, commandsOf, partOf, relatedTests, removeMetroTypes } from "./check.mjs"
 import { apiResults, backToBranches, flowsOf, needsFlow, oldCodeOf, scriptTestsOf, testFilter } from "./proof.mjs"
 import { evaluated, inWindow, newestGreen, nextMobile, nightOf, pace, phoneHold, productionTarget, servedCommit, stagedApp } from "./release.mjs"
 import { accountFor, blockersOf, dayLine, decided, findLabels, handOver, isAlreadyDone, isRisky, modelsOf, placeFor, poolOf, loadedBy, queueOf, reasonOf, productionDue, restartsNow, verdictOf, weekOf } from "./run.mjs"
@@ -333,30 +332,6 @@ test("two phones that ask for Metro at once start one Metro", async () => {
   assert.equal(starts, 2)
 })
 
-test("the check runs only what the change reaches", () => {
-  const roots = { ui: "/ui", api: "/api", landing: "/landing" }
-  assert.deepEqual(commandsOf({ ui: ["README.md"] }, roots).map(({ name }) => name), ["product rules"])
-  assert.deepEqual(commandsOf({ ui: ["apps/web/a.tsx"] }, roots).map(({ name }) => name), ["types", "lint apps/web", "tests apps/web", "product rules"])
-  for (const path of ["package-lock.json", "apps/web/package.json", "tsconfig.base.json", "apps/mobile/tsconfig.json"]) {
-    assert.deepEqual(commandsOf({ ui: [path] }, roots).map(({ name }) => name), ["types", "product rules"], path)
-  }
-  assert.deepEqual(commandsOf({ api: ["src/A.cs"] }, roots).map(({ name }) => name), ["api"])
-})
-
-test("the web tests of the check run the jsdom and the cross-app projects, also for a change of the phone app", () => {
-  const roots = { ui: "/ui", api: "/api", landing: "/landing" }
-  for (const path of ["apps/web/a.tsx", "apps/mobile/a.tsx", "apps/desktop/a.ts"]) {
-    const web = commandsOf({ ui: [path] }, roots).find(({ name }) => name === "tests apps/web")
-    assert.ok(web, path)
-    assert.ok(web.args.includes("--project=jsdom") && web.args.includes("--project=cross-app"), path)
-  }
-})
-
-test("the main suites run the cross-app project of apps/web", () => {
-  const main = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "..", ".github", "workflows", "test.yml"), "utf8")
-  assert.match(main, /project: cross-app,/)
-})
-
 test("a stop reaches each process under the agent, also a shell in its own process group", () => {
   const table = ["  1     0", "500     1", "510   500", "520   510", "521   510", "600     1", "610   600"].join("\n")
   assert.deepEqual(treeOf(table, [500]).sort(), [510, 520, 521])
@@ -416,61 +391,6 @@ test("an agent that stops with a question takes the option that it recommends, a
   assert.deepEqual(steps, ["decide"])
   write({ status: "blocked", summary: "The store password is missing" })
   assert.deepEqual(await decided(folder, agentThatWrites(null)), { status: "blocked", summary: "The store password is missing" })
-})
-
-test("each CI machine runs one part of the check, and one shard of each test run", () => {
-  const commands = [
-    { name: "types", args: [] },
-    { name: "lint apps/web", args: ["--", "a.tsx"] },
-    { name: "tests apps/web", args: ["run"] },
-    { name: "tests apps/mobile", args: ["run"] },
-    { name: "product rules", args: [] },
-  ]
-  assert.deepEqual(partOf(commands), commands)
-  assert.deepEqual(partOf(commands, { only: "tests apps/web", shard: "2/3" }), [{ name: "tests apps/web", args: ["run", "--shard=2/3"] }])
-  assert.deepEqual(partOf([{ name: "browser tests apps/web", args: ["run"] }], { only: "browser tests", shard: "1/5" }), [{ name: "browser tests apps/web", args: ["run", "--shard=1/5"] }])
-  assert.deepEqual(partOf(commands, { only: "lint,product rules", shard: "1/3" }).map(({ name, args }) => [name, args.length]), [["lint apps/web", 2], ["product rules", 0]])
-})
-
-test("a pull request runs the browser tests that import a changed web file, and the changed tests", () => {
-  const folder = realpathSync(mkdtempSync(join(tmpdir(), "browser-tests-")))
-  const write = (file, text) => { mkdirSync(dirname(join(folder, file)), { recursive: true }); writeFileSync(join(folder, file), text) }
-  write("apps/web/__tests__/list.test.tsx", "import { List } from '@/components/list'")
-  write("apps/web/__tests__/row.test.tsx", "import { Row } from '@/components/list-row'")
-  write("apps/web/__tests__/support/list.ts", "import { List } from '@/components/list'")
-  spawnSync("git", ["init", "-q"], { cwd: folder })
-  spawnSync("git", ["add", "."], { cwd: folder })
-  assert.deepEqual(browserTestsOf(["apps/web/components/list/index.tsx", "apps/web/app/globals.css"], folder), ["__tests__/list.test.tsx"])
-  assert.deepEqual(browserTestsOf(["apps/web/__tests__/row.test.tsx"], folder), ["__tests__/row.test.tsx"])
-  assert.deepEqual(browserTestsOf(["packages/shared/src/list.ts"], folder), [])
-})
-
-test("the parts of CI together run every command of the check", () => {
-  const parts = [...readFileSync(join(dirname(fileURLToPath(import.meta.url)), "..", ".github", "workflows", "ci.yml"), "utf8").matchAll(/only: "([^"]+)"/g)].map(([, only]) => only)
-  const kinds = [...new Set(parts)]
-  const paths = { ui: ["apps/web/a.tsx", "apps/mobile/a.tsx", "packages/shared/src/a.ts", "factory/a.mjs"] }
-  const names = commandsOf(paths, { ui: "/ui", api: "/api", landing: "/landing" }, ["__tests__/a.test.tsx"]).map(({ name }) => name)
-  assert.ok(names.length >= 9)
-  for (const name of names) assert.equal(kinds.filter((only) => partOf([{ name, args: [] }], { only }).length > 0).length, 1, name)
-})
-
-test("the type check runs without the files that Metro writes, and only when git ignores them", () => {
-  const folder = realpathSync(mkdtempSync(join(tmpdir(), "metro-types-")))
-  const files = ["apps/mobile/expo-env.d.ts", "apps/mobile/.expo/types/router.d.ts"]
-  const write = () => files.forEach((file) => { mkdirSync(dirname(join(folder, file)), { recursive: true }); writeFileSync(join(folder, file), "") })
-  spawnSync("git", ["init", "-q"], { cwd: folder })
-  write()
-  assert.deepEqual(removeMetroTypes(folder), [])
-  assert.equal(existsSync(join(folder, files[0])), true)
-  writeFileSync(join(folder, ".gitignore"), "expo-env.d.ts\n.expo/\n")
-  assert.deepEqual(removeMetroTypes(folder), files)
-  assert.deepEqual(files.map((file) => existsSync(join(folder, file))), [false, false])
-  assert.deepEqual(removeMetroTypes(folder), [])
-  rmSync(folder, { recursive: true })
-})
-
-test("the slow API suite runs only the classes that carry the name of a changed file", () => {
-  assert.equal(relatedTests(["src/A/HabitService.Read.cs", "src/A/HabitService.cs", "tests/X/GoalTests.cs", "README.md"]), "FullyQualifiedName~HabitService|FullyQualifiedName~Goal")
 })
 
 test("a change to the app needs a flow, and a change to tools, texts or tests does not", () => {
@@ -679,10 +599,4 @@ test("the flow machines of ci.yml together run each flow one time", () => {
   const whole = flowsOfRun([])
   assert.ok(whole.length > 0)
   assert.deepEqual(shards.flatMap((shard) => flowRuns(`${shard}/${total}`)).flatMap(flowsOfRun).sort(), whole.sort())
-})
-
-test("a change of the flow machines or of the Playwright config runs the test that compares them", () => {
-  const roots = { ui: "/ui", api: "/api", landing: "/landing" }
-  for (const path of [".github/workflows/ci.yml", "apps/web/playwright.flows.config.ts", "factory/app.mjs"]) assert.ok(commandsOf({ ui: [path] }, roots, []).some(({ name }) => name === "factory"), path)
-  assert.equal(commandsOf({ ui: ["apps/web/playwright.config.ts"] }, roots, []).some(({ name }) => name === "factory"), false)
 })

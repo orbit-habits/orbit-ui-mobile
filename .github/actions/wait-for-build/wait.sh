@@ -3,8 +3,10 @@
 # in full, and that hides the real error from a reader of the end of the log. So the script is a file.
 set -euo pipefail
 
-for _ in $(seq 1 90); do
-  read -r job upload < <(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" --jq '.jobs[] | select(.name == env.JOB) | "\(.conclusion // "running") \([.steps[]? | select(.name == "Upload " + env.ARTIFACT) | .conclusion][0] // "waiting")"') || true
+# The limit is 15 minutes of a build that runs. The time that the build waits for a machine does not count.
+polls=0
+while [ "$polls" -lt 90 ]; do
+  read -r state job upload < <(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" --jq '.jobs[] | select(.name == env.JOB) | "\(.status) \(.conclusion // "running") \([.steps[]? | select(.name == "Upload " + env.ARTIFACT) | .conclusion][0] // "waiting")"') || true
   if [ "$upload" = success ]; then
     for try in 1 2 3; do
       if gh run download "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" -n "$ARTIFACT" -D "$RUNNER_TEMP/$ARTIFACT-$try"; then
@@ -19,6 +21,7 @@ for _ in $(seq 1 90); do
     echo "::error::The job $JOB ended with $job, so there is no build to test"
     exit 1 ;;
   esac
+  case "$state" in queued | waiting | pending | requested) ;; *) polls=$((polls + 1)) ;; esac
   sleep 10
 done
 echo "::error::The job $JOB gave no artifact $ARTIFACT in time"

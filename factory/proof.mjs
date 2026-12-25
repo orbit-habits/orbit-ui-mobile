@@ -9,13 +9,17 @@ import { tmpdir } from "node:os"
 import { dirname, join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 import { phoneFlowTags } from "./app.mjs"
-import { changedPaths } from "./check.mjs"
 import { exec, savePass } from "./shared.mjs"
 
 const here = dirname(fileURLToPath(import.meta.url))
 const ui = resolve(here, "..")
 const api = resolve(process.env.ORBIT_API ?? join(ui, "..", "api"))
 const APP_CODE = { ui: /^(apps\/(web|mobile)|packages\/shared\/src)\/(?!.*(__tests__|e2e|test-|\.test\.|\.spec\.|eslint|vitest|playwright))/, api: /^src\// }
+
+function changedPaths(cwd) {
+  const git = (...args) => spawnSync("git", args, { cwd, encoding: "utf8" }).stdout.split("\n").filter(Boolean)
+  return [...new Set([...git("diff", "--name-only", "--diff-filter=d", "origin/main...HEAD"), ...git("diff", "--name-only", "--diff-filter=d", "HEAD"), ...git("ls-files", "--others", "--exclude-standard")])]
+}
 
 /** The flows of a change, by the way that each one runs. `read` gives the text of an API file, because only its tests tell a test file from a helper. */
 export function flowsOf({ ui: uiPaths = [], api: apiPaths = [] }, read = () => "") {

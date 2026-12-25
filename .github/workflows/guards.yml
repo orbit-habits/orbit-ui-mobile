@@ -1,7 +1,8 @@
 name: Guards
 
-# The product rules that a type or a unit test cannot hold. The check job of CI (`factory/check.mjs`) runs the same script on a pull request.
+# The product rules that a type or a unit test cannot hold. A pull request runs them through ci.yml.
 on:
+  workflow_call:
   workflow_dispatch:
   push:
     branches: [main]
@@ -24,5 +25,12 @@ jobs:
         with: { node-version: 22, package-manager-cache: false }
       - uses: ./.github/actions/restore-npm-cache
       - run: npm ci --prefer-offline --no-audit --fund=false
-      - run: node tools/guards.mjs
-      - run: node --test ".github/scripts/*.test.mjs"
+      # The tests mostly wait, so the product rules run beside them.
+      - name: Product rules, and tests of the workflow scripts
+        run: |
+          node tools/guards.mjs > "$RUNNER_TEMP/rules.log" 2>&1 & rules=$!
+          status=0
+          node --test ".github/scripts/*.test.mjs" || status=1
+          wait "$rules" || status=1
+          cat "$RUNNER_TEMP/rules.log"
+          exit "$status"
