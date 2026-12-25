@@ -20,6 +20,10 @@ select[aria-hidden="true"] {
   z-index: var(--z-index-modal);
 }
 
+.orbit-veil {
+  background: var(--scrim);
+}
+
 .orbit-sheet-backdrop {
   position: fixed;
   inset: 0;
@@ -106,10 +110,6 @@ select[aria-hidden="true"] {
   transition: color var(--dur-hover) var(--ease-standard);
 }
 
-.orbit-radio-row > [aria-hidden="true"] {
-  transition: box-shadow var(--dur-hover) var(--ease-standard);
-}
-
 .orbit-radio-row:enabled:active {
   --radio-row-secondary: var(--fg-2);
   --radio-row-track: var(--fg-3);
@@ -177,6 +177,22 @@ select[aria-hidden="true"] {
 
 .orbit-sheet-header:not(:has(.orbit-sheet-close)) .orbit-sheet-title:not(:has(button)) {
   min-height: 0;
+}
+
+.orbit-sheet-panel[data-kind="question"] {
+  --sheet-header-top: var(--padding-sheet-inline);
+}
+
+.orbit-sheet-panel[data-kind="question"] .orbit-sheet-title {
+  font-size: 1.75rem;
+}
+
+.orbit-sheet-lead {
+  max-width: none;
+  color: var(--fg-2);
+  font-size: 1.0625rem;
+  line-height: 1.5;
+  text-wrap: pretty;
 }
 
 .orbit-sheet-title[data-title-mode="typed"] {
@@ -358,9 +374,9 @@ html[data-input="pointer"] [data-flow-screen] :focus-visible {
   max-height: round(down, var(--radix-dropdown-menu-content-available-height), 1px);
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 12px 8px;
+  padding: 12px;
   scroll-padding-block: var(--orbit-space-8);
-  border-radius: 22px;
+  border-radius: 28px;
   background: var(--bg);
   box-shadow: none;
   transform-origin: var(--radix-dropdown-menu-content-transform-origin);
@@ -538,33 +554,62 @@ html[data-input="pointer"] [data-flow-screen] :focus-visible {
   }
 }
 
-@media (min-width: 640px) {
+/* A card in the middle of the window, on a veil of the page paper: the page steps back and the card is the one strong thing. No blur, which costs a frame. */
+@media (min-width: 768px) {
+  .orbit-veil,
+  .orbit-sheet-backdrop {
+    background: color-mix(in srgb, var(--bg) 84%, transparent);
+  }
+
   .orbit-sheet-viewport {
     align-items: center;
-    padding: var(--orbit-space-16);
+    padding: var(--sheet-card-top) var(--orbit-space-24) var(--orbit-space-48);
+  }
+
+  .orbit-sheet-drag-frame {
+    max-height: calc(100dvh - 128px);
   }
 
   .orbit-sheet-panel {
-    max-width: 560px;
-    border-radius: 20px;
-    box-shadow: var(--shadow-3);
+    --padding-sheet-inline: var(--sheet-card-inset);
+    --padding-sheet-top: 0px;
+    --padding-sheet-bottom: var(--sheet-card-inset);
+    --padding-sheet-header-bottom: 16px;
+    --padding-sheet-footer-top: 0px;
+    --sheet-header-top: 40px;
+    max-width: 680px;
+    max-height: calc(100dvh - 128px);
+    padding-bottom: 0;
+    border-radius: 36px;
   }
-}
 
-.orbit-sheet-viewport[data-centred="true"] {
-  align-items: center;
-  padding: var(--orbit-space-16);
-}
+  .orbit-sheet-panel[data-kind="question"] {
+    --sheet-header-top: 40px;
+    max-width: 560px;
+  }
 
-.orbit-sheet-panel[data-centred="true"] {
-  max-width: 420px;
-  border-radius: 20px;
-  background: var(--bg-elev);
-  box-shadow: var(--shadow-3);
-}
+  .orbit-sheet-panel .orbit-sheet-title {
+    font-size: var(--sheet-card-title);
+    line-height: 1.1;
+  }
 
-.orbit-sheet-panel[data-centred="true"] .orbit-sheet-grabber-target {
-  display: none;
+  .orbit-sheet-panel[data-kind="question"] .orbit-sheet-title {
+    font-size: var(--sheet-card-question);
+    line-height: 1.08;
+  }
+
+  .orbit-sheet-actions :is([data-variant="primary"], [data-variant="ink"]) {
+    min-height: 52px;
+  }
+
+  .orbit-palette-card {
+    padding: var(--sheet-card-inset) var(--sheet-card-inset) var(--orbit-space-32);
+    border-radius: 36px;
+  }
+
+  .orbit-sheet-body-viewport:has(~ .orbit-sheet-actions) .orbit-sheet-body {
+    padding-bottom: var(--orbit-space-32);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -999,21 +1044,9 @@ input[type="date"]::-webkit-calendar-picker-indicator {
     box-shadow: inset 0 0 0 1px var(--border-control);
   }
 
-  .orbit-field-hover {
-    transition: box-shadow var(--dur-hover-control) var(--ease-standard);
-  }
-
-  .orbit-field-hover:is(:focus-within, :disabled, :has(:disabled), :where([data-proposed] *)) {
-    transition: none;
-  }
-
-  .orbit-field-hover[data-composer-input-row]:has(textarea:enabled):not(:focus-within) {
-    transition: box-shadow var(--dur-hover-control) var(--ease-standard);
-  }
-
   @media (hover: hover) and (pointer: fine) {
-    .orbit-field-hover[data-composer-input-row]:has(textarea:enabled:hover):not(:focus-within),
-    .orbit-field-hover:hover:is(:enabled, :has(:is(input, textarea):enabled)):not(:focus-within):not(:disabled):not([aria-invalid="true"], [data-proposed] *):not(:has(:disabled, [aria-invalid="true"], button:hover, a:hover, [role="button"]:hover)) {
+    .orbit-field-hover[data-composer-input-row]:hover:has(textarea:enabled):not(:focus-within),
+    .orbit-field-hover:hover:is(:enabled, :has(:is(input, textarea):enabled)):not(:focus-within):not(:disabled):not([aria-invalid="true"], [data-proposed] *):not(:has(:disabled, [aria-invalid="true"])) {
       box-shadow: inset 0 0 0 1px var(--border-control);
     }
   }
@@ -1073,28 +1106,8 @@ input[type="date"]::-webkit-calendar-picker-indicator {
 .icon-btn-well { background: var(--bg-elev); }
 }
 
-.habit-panel {
-  overflow: hidden;
-  border-radius: 20px;
-}
-
-/* WHY: the selection check leaves the panel by 12px to align its circle to the margin, so its ring needs that room https://developer.mozilla.org/en-US/docs/Web/CSS/overflow-clip-margin */
-@supports (overflow-clip-margin: 12px) {
-  .habit-panel {
-    overflow: clip;
-    overflow-clip-margin: 12px;
-  }
-}
-
-.habit-panel,
-.habit-row-group:not([hidden]) {
-  display: flex;
-  flex-direction: column;
-  gap: var(--orbit-space-8);
-}
-
 .orbit-focus-inset:focus-visible,
-.habit-panel :focus-visible,
+.k-rows :focus-visible,
 [data-focus-inset] :focus-visible {
   outline: 2px solid var(--fg-1);
   outline-offset: -4px;
@@ -1195,38 +1208,62 @@ button[data-habit-row-control="check"]:focus-visible {
 
 .habit-row {
   --habit-row-meta-color: var(--fg-3);
-  box-shadow: inset 0 0 0 1px var(--hairline);
-  transition-property: none;
+  isolation: isolate;
+  margin-inline: calc(var(--habit-row-indent, 0px) - var(--orbit-space-12)) calc(0px - var(--orbit-space-12));
+  padding-inline: var(--orbit-space-12);
 }
 
-@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
-  .habit-row {
-    transition: background-color var(--dur-hover) var(--ease-standard), box-shadow var(--dur-hover) var(--ease-standard);
-  }
+/* WHY: each word of a name is an inline block, and a line through the parent does not reach an inline block. https://www.w3.org/TR/css-text-decor-3/#line-decoration */
+:is(.habit-row[data-done], .k-row.k-done .k-txt) [data-personal-text],
+:is(.habit-row[data-done], .k-row.k-done .k-txt) [data-personal-text] span {
+  text-decoration: line-through;
+  text-decoration-thickness: 1.5px;
 }
 
-.habit-row:has([data-habit-row-control]:active) {
-  transition: none;
+/* In a selection the whole row is the target and carries the fill, so the fill never starts at the mark. The controls stay above it. */
+.habit-row[data-selecting] > [data-personal-text-action] {
+  position: static;
 }
 
-.habit-row-meta,
-.habit-row-description {
+.habit-row[data-selecting] [data-habit-row-control] {
+  position: relative;
+  z-index: 1;
+}
+
+/* WHY: the body draws the feedback of the whole row, so the browser never looks up from a control to its row: a hover that a `:has()` reads costs more in each longer list. https://github.blog/engineering/architecture-optimization/the-uphill-climb-of-making-diff-lines-performant/ */
+[data-habit-row-body]::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  border-radius: 20px;
+  background: var(--bg-hover);
+  opacity: 0;
+  pointer-events: none;
+}
+
+[data-habit-row-body]:active {
+  --habit-row-meta-color: var(--fg-2);
+}
+
+[data-habit-row-body]:active::before {
+  opacity: 1;
+}
+
+.habit-row [data-habit-row-body]:focus-visible {
+  outline: none;
+}
+
+[data-habit-row-body]:focus-visible::before {
+  background: none;
+  outline: 2px solid var(--fg-1);
+  outline-offset: -2px;
+  opacity: 1;
+}
+
+.habit-row-meta {
   color: var(--habit-row-meta-color);
   transition: color var(--dur-hover) var(--ease-standard);
-}
-
-.habit-row > [data-personal-text-action],
-.habit-row > [data-habit-row-controls] {
-  transition-property: none;
-}
-
-@media (hover: none), (pointer: coarse), (pointer: none) {
-  .habit-row:has([data-habit-row-body]:not(:disabled):not([aria-disabled="true"]):active):not(:has([data-habit-row-control]:active)) {
-    background: var(--bg-hover);
-    --habit-row-meta-color: var(--fg-2);
-    box-shadow: inset 0 0 0 1px var(--hairline-strong);
-    transition: none;
-  }
 }
 
 [data-habit-row-control]:not([data-habit-row-control="check"]):not(:disabled):not([aria-disabled="true"]):active {
@@ -1235,9 +1272,12 @@ button[data-habit-row-control="check"]:focus-visible {
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .habit-row:has([data-habit-row-control]:hover),
-  .habit-row:has([data-habit-row-body]:active) {
-    transition: none;
+  [data-habit-row-body]:hover {
+    --habit-row-meta-color: var(--fg-2);
+  }
+
+  [data-habit-row-body]:hover::before {
+    opacity: 1;
   }
 
   @layer components {
@@ -1259,12 +1299,6 @@ button[data-habit-row-control="check"]:focus-visible {
   button[data-variant="primary"]:enabled:hover,
   [data-fab]:hover {
     background: var(--primary-hover);
-  }
-
-  .habit-row:has([data-habit-row-body]:not(:disabled):not([aria-disabled="true"]):is(:hover,:active)):not(:has([data-habit-row-control]:is(:hover,:active))) {
-    background: var(--bg-hover);
-    --habit-row-meta-color: var(--fg-2);
-    box-shadow: inset 0 0 0 1px var(--hairline-strong);
   }
 
   @layer components {
@@ -1356,8 +1390,16 @@ button.chip:not(:disabled):active { background: var(--bg-hover); }
     scroll-behavior: auto !important;
   }
 
+  /* WHY: the text size of the root would also transition, and the code that reads it on a change would get the old size. https://developer.mozilla.org/en-US/docs/Web/CSS/transition-property */
+  :root {
+    transition-duration: 0s !important;
+  }
+
   .habit-row [data-habit-row-body],
-  .habit-row [data-personal-text-content] {
+  .habit-row > [data-personal-text-action],
+  .habit-row > [data-habit-row-controls],
+  .habit-row [data-personal-text-content],
+  .habit-row-meta * {
     transition-duration: 0s !important;
   }
 
@@ -1676,11 +1718,12 @@ button.chip:not(:disabled):active { background: var(--bg-hover); }
   color: inherit;
 }
 
-/* Theme crossfade class (toggled by applyThemeTokensToDOM). --dur-theme projects motionDurations.theme, the value its removal timer reads; the fade exists only when motion is allowed. */
+/* Theme crossfade (toggled by applyThemeTokensToDOM): the browser fades one snapshot of the old page into the new one, so the cost does not depend on the number of elements. --dur-theme projects motionDurations.theme, the value its removal timer reads. */
 @media (prefers-reduced-motion: no-preference) {
-  .theme-transitioning,
-  .theme-transitioning * {
-    transition: background-color var(--dur-theme) var(--ease-standard), color var(--dur-theme) var(--ease-standard), border-color var(--dur-theme) var(--ease-standard), box-shadow var(--dur-theme) var(--ease-standard) !important;
+  :root.theme-transitioning:active-view-transition::view-transition-old(root),
+  :root.theme-transitioning:active-view-transition::view-transition-new(root) {
+    animation-duration: var(--dur-theme);
+    animation-timing-function: var(--ease-standard);
   }
 }
 
@@ -1945,7 +1988,6 @@ button.chip:not(:disabled):active { background: var(--bg-hover); }
 }
 
 [data-shell-page-content] {
-  --shell-scroll-min-height: 100%;
   transition-property: none;
 }
 
@@ -2134,13 +2176,6 @@ button.chip:not(:disabled):active { background: var(--bg-hover); }
   .content-fade { animation: none; }
 }
 
-.habit-row-group[hidden] { display: none; }
-.habit-row-group:has(> div:empty) { display: none; }
-
-@media (prefers-reduced-motion: reduce) {
-  [data-motion-disclosure][aria-hidden="true"] { display: none !important; }
-}
-
 /* Desktop shell without a native title bar: the shell marks the root, and the fixed bar is one more top inset, so every surface that clears the top safe area, in normal flow or fixed to the viewport, clears the bar once. */
 html[data-desktop-window-bar] {
   --desktop-window-bar-height: 48px;
@@ -2170,4 +2205,12 @@ html[data-desktop-window-bar] {
   font-weight: 400;
   line-height: 1.45;
   color: var(--fg-1);
+}
+
+@keyframes flow-screen-enter {
+  from { opacity: 0; translate: var(--flow-enter-shift) 0; }
+}
+
+.flow-screen-enter {
+  animation: flow-screen-enter var(--flow-enter-ms) var(--flow-enter-ease) both;
 }

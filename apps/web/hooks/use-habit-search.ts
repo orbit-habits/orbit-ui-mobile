@@ -1,12 +1,21 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useEffectEvent, useState } from 'react'
 import { useAccountScopedState } from './use-session-reset'
 import { useSearchHabits } from './use-habit-queries'
 import { useProfile } from './use-profile'
 import { formatAPIDateInTimeZone } from '@orbit/shared/utils'
 
-export function useHabitSearch() {
+const HISTORY_KEY = 'orbitSearch'
+
+function rememberedText(): string {
+  const state = window.history.state as Record<string, unknown> | null
+  const words = state?.[HISTORY_KEY]
+  return typeof words === 'string' ? words : ''
+}
+
+/** Searches the habits. With `remember` the words stay in the browser history of this tab, never in the address, because the name of a habit is private. */
+export function useHabitSearch({ remember = false }: Readonly<{ remember?: boolean }> = {}) {
   'use no memo' // WHY: React Compiler would cache this clock read, so the day would not advance. https://react.dev/reference/react-compiler/directives/use-no-memo
   const { profile } = useProfile()
   const today = formatAPIDateInTimeZone(new Date(), profile?.timeZone)
@@ -27,7 +36,16 @@ export function useHabitSearch() {
     return () => clearTimeout(timer)
   }, [busy])
 
+  const restore = useEffectEvent(() => {
+    const words = remember ? rememberedText() : ''
+    if (!words) return
+    setText(words)
+    setQuery(words.trim())
+  })
+  useEffect(() => { restore() }, [])
+
   function changeText(value: string) {
+    if (remember) window.history.replaceState({ ...(window.history.state as Record<string, unknown> | null), [HISTORY_KEY]: value }, '')
     setText(value)
     setPage(1)
   }

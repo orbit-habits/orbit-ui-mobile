@@ -188,7 +188,7 @@ describe('CalendarGrid (mobile)', () => {
   it.each([360, 412, 840].map((width) => ({ width })))('gives each of the fourteen days of the range a target of 44 or more in two lines of seven at $width', ({ width }) => {
     const range = buildCalendarRangeModel(new Date(2026, 8, 11), new Map(), 1, '2026-09-11')
     let tree!: TestTree
-    TestRenderer.act(() => { tree = TestRenderer.create(<CalendarRangeView model={range} rangeLabel="Range" dayMap={new Map()} todayKey="2026-09-11" displayTime={(time) => time} language="en" onPick={vi.fn()} />) })
+    TestRenderer.act(() => { tree = TestRenderer.create(<CalendarRangeView model={range} rangeLabel="Range" todayKey="2026-09-11" language="en" onPick={vi.fn()} chosen={null} onChoose={vi.fn()} />) })
     try {
       const measured = measureProfileRow(tree.toJSON(), width - 52, 1)
       const days = measured.controls.filter((control) => /\d{4}|, /.test(control.accessibilityLabel ?? '') && control.width < width / 2)

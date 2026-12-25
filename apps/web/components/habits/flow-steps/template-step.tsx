@@ -28,9 +28,9 @@ function TemplateRow({ template, label, loadable, onLoad, onDelete }: Readonly<{
 }>) {
   const t = useTranslations()
   return (
-    <div data-template-row="" className="flex min-h-12 min-w-0 items-center gap-2">
+    <div data-template-row="" className="flex min-h-[50px] min-w-0 items-center gap-2">
       {loadable
-        ? <button type="button" className="press-hit-layer min-h-12 min-w-0 flex-1 rounded-[12px] px-3 text-start text-base text-[var(--fg-1)] transition-[scale] duration-[var(--dur-press)] ease-[var(--ease-out)] motion-safe:enabled:active:scale-[0.96]" onClick={onLoad}>{label}</button>
+        ? <button type="button" className="press-hit-layer min-h-[50px] min-w-0 flex-1 rounded-[12px] px-3 text-start text-base text-[var(--fg-1)] transition-[scale] duration-[var(--dur-press)] ease-[var(--ease-out)] motion-safe:enabled:active:scale-[0.96]" onClick={onLoad}>{label}</button>
         : <span className="min-w-0 flex-1 px-3 text-base text-[var(--fg-1)]">{label}</span>}
       <button type="button" aria-label={`${t('common.delete')}: ${template.name}`} className="press-hit-layer grid size-[var(--touch-min)] shrink-0 place-items-center rounded-full transition-[scale] duration-[var(--dur-press)] ease-[var(--ease-out)] motion-safe:enabled:active:scale-[0.96]" onClick={onDelete}>
         <Icon name="trash" size={20} color="var(--status-bad)" />
@@ -67,8 +67,8 @@ export function useTemplateQuestionView({ onLoad, onWrite }: Readonly<{ onLoad: 
     options: templates.length > 0
       ? <Answers label={t('habits.flow.templates.question')} value={null} onChange={(id) => { const picked = templates.find((template) => template.id === id); if (picked) load(picked) }}
           options={templates.slice(0, QUICK_TEMPLATES).map((template) => ({ value: template.id, label: template.name, hint: String(template.items.length) }))} />
-      : undefined,
-    free,
+      : empty ? <Answers label={t('habits.flow.templates.question')} value={null} onChange={onWrite} options={[{ value: 'write', label: t('habits.flow.templates.write') }]} /> : undefined,
+    free: empty ? undefined : free,
   }
 }
 

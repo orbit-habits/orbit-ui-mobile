@@ -66,7 +66,7 @@ describe('lapsed subscription notice', () => {
     expect(screen.getByText(en.upgrade.billing.lapsed.paymentFix)).toBeInTheDocument()
     show({ ...status, subscriptionEndedAtUtc: null })
     expect(screen.getByText(en.upgrade.billing.lapsed.paymentFix)).toBeInTheDocument()
-    expect(document.querySelectorAll('.k-cap')).toHaveLength(1)
+    expect(screen.getByText(en.upgrade.billing.paymentIssue.title)).toBeInTheDocument()
     for (const lapseReason of ['canceled', 'expired', null] as const) {
       show({ ...status, lapseReason })
       expect(document.querySelector('.k-cap')).toHaveTextContent(/(Jul 31|Aug 1), 2026/)

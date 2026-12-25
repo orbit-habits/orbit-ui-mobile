@@ -1,7 +1,7 @@
 'use no memo' // WHY: React Compiler would cache this clock read, so a later render would keep the old time. https://react.dev/reference/react-compiler/directives/use-no-memo
 
 import { useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react'
-import { StyleSheet, Text, View } from 'react-native'
+import { StyleSheet, View } from 'react-native'
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { useTranslation } from 'react-i18next'
 import { buildAccountScopedStorageKey, TRIAL_EXPIRED_SEEN_KEY } from '@orbit/shared/utils'
@@ -19,8 +19,6 @@ import { useOffline } from '@/hooks/use-offline'
 import { useAppToast } from '@/hooks/use-app-toast'
 import { getAccountId } from '@/lib/account-scope'
 import { getAccountGeneration } from '@/lib/session-epoch'
-import { useAppTheme } from '@/lib/use-app-theme'
-import { createTokensV2 } from '@/lib/theme'
 import { RetryWay, Ways } from '@/components/kit/ways'
 
 export interface OnboardingProExit { exit: (destination?: string) => void }
@@ -53,8 +51,6 @@ function useStepFinish(plan: ReturnType<typeof useOnboardingPlan>['plan'], onFin
 
 export function OnboardingProStep({ onFinish, ref }: Readonly<{ onFinish: (destination?: string) => Promise<void>; ref?: Ref<OnboardingProExit> }>) {
   const { t, i18n } = useTranslation()
-  const { currentScheme, currentTheme } = useAppTheme()
-  const tokens = createTokensV2(currentScheme, currentTheme)
   const { plan, profile, retry } = useOnboardingPlan()
   const { isOnline } = useOffline()
   const { showSuccess } = useAppToast()
@@ -97,13 +93,9 @@ export function OnboardingProStep({ onFinish, ref }: Readonly<{ onFinish: (desti
         checkoutLoading={checkoutLoading ?? (finishing ? 'yearly' : null)} checkoutDisabled={!isOnline || billing.isRestoring} checkoutError={billing.errorKey ? t(billing.errorKey) : ''}
         isRestoring={billing.isRestoring} onCheckout={(interval) => { void checkout(interval) }} onRestore={() => void billing.restorePurchases()} onStayFree={() => exit()}
         onRetryPlans={() => { if (isOnline) { billing.retryProducts(); void plans.refetch() } }} t={t} />
-      <FinishFailure failed={finishFailed} color={tokens.fg2} t={t} />
+      {finishFailed ? <View style={styles.failure}><ErrorText>{t('onboarding.flow.completionFailed')}</ErrorText></View> : null}
     </View>
   )
-}
-
-function FinishFailure({ failed, color, t }: Readonly<{ failed: boolean; color: string; t: (key: string) => string }>) {
-  return <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={[styles.failure, { color }]}>{failed ? t('onboarding.flow.completionFailed') : ''}</Text>
 }
 
 type Translate = (key: string, values?: Record<string, unknown>) => string
@@ -132,5 +124,5 @@ function PlanReadState({ failed, waiting, onRetry, onExit, t }: Readonly<{ faile
 const styles = StyleSheet.create({
   stack: { gap: 24 },
   moment: { flex: 1 },
-  failure: { textAlign: 'center' },
+  failure: { paddingHorizontal: 24, paddingVertical: 16 },
 })

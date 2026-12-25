@@ -30,7 +30,7 @@ export function LogDatePrompt({ pending, fallbackName, fallbackDate, language, o
   const keys = getHabitLogDateConfirmationKeys(pending?.intent, pending?.permanent)
   const values = { name: pending?.name ?? fallbackName, date: formatLocaleDate(parseAPIDate(pending?.date ?? fallbackDate), language, { dateStyle: 'long' }) }
   return (
-    <ConfirmSheet scene={HABIT_SHEET_SCENES.takenAt}
+    <ConfirmSheet
       open={pending !== null}
       quickOptions={question}
       title={question ? t(pending?.intent === 'unlog' ? 'habits.detail.logDateUnlogQuestion' : 'habits.detail.logDateQuestion', values) : t('habits.detail.logDateConfirmTitle')}

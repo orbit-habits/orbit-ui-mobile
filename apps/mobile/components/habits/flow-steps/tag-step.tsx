@@ -102,6 +102,6 @@ export function useTagStepView({ tags, title, description, onContinue }: Readonl
 }
 
 const styles = StyleSheet.create({
-  note: { fontFamily: 'Geist_400Regular', fontSize: 14, lineHeight: 21, textAlign: 'center' },
+  note: { fontFamily: 'Geist_400Regular', fontSize: 14, lineHeight: 21 },
   error: { fontFamily: 'Geist_400Regular', fontSize: 14, lineHeight: 21 },
 })

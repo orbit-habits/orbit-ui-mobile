@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useTranslation } from 'react-i18next'
@@ -43,6 +43,7 @@ import { FlowTop, TopBar } from '@/components/kit/top-bar'
 import { useScreen } from '@/components/kit/use-screen'
 import { useKeyboardOpen } from '@/lib/use-keyboard-open'
 import { Ways } from '@/components/kit/ways'
+import { ErrorText } from '@/components/kit/words'
 import { usePaperTokens } from '@/components/kit/paper'
 import { CapacityNotice } from '@/components/ui/capacity-notice'
 import { FlowScreen } from '@/components/ui/flow-screen'
@@ -111,10 +112,11 @@ const guide = (object: string | undefined, looks: readonly unknown[] = []): Scen
 function Starter({ label, index, onPress }: Readonly<{ label: string; index: number; onPress: () => void }>) {
   const tokens = usePaperTokens()
   const anchor = useSceneAnchor('thing', index)
+  const { small } = useScreen()
   return (
     <Press accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={styles.starter}>
       <View ref={anchor} collapsable={false} style={styles.object} />
-      <Text maxFontSizeMultiplier={KIT_FONT_SCALE} style={[kitType.note, { color: tokens.fg2 }]}>{label}</Text>
+      <Text maxFontSizeMultiplier={KIT_FONT_SCALE} style={[kitType.note, small && styles.smallLabel, { color: tokens.fg2 }]}>{label}</Text>
     </Press>
   )
 }
@@ -217,7 +219,7 @@ function SummaryNotes({ props, t }: Readonly<{ props: GuidedOnboardingProps; t: 
   return (
     <>
       {props.atLimit ? <CapacityNotice message={t('onboarding.flow.when.limit', { allowance: props.allowance })} /> : null}
-      {props.createFailed ? <Text accessibilityRole="alert" style={styles.failure}>{t('onboarding.flow.createFailed')}</Text> : null}
+      {props.createFailed ? <ErrorText>{t('onboarding.flow.createFailed')}</ErrorText> : null}
     </>
   )
 }
@@ -290,10 +292,12 @@ export function GuidedOnboardingFlow(props: Readonly<GuidedOnboardingProps>) {
   const close = props.onSkip ?? props.onContinueWithout
   const intro = isOnboardingIntroScreen(view)
   useGuidedRunTracking('onboarding', view, getOnboardingDisplayTotal())
-  const seedTime = view === 'time' && !editing && !props.schedule.dueTime
+  const timeSeededFor = useRef<string | null>(null)
   useEffect(() => {
-    if (seedTime) props.onTime(DEFAULT_TIME)
-  }, [seedTime]) // eslint-disable-line react-hooks/exhaustive-deps -- seeds the hour once, when the step opens
+    if (view !== 'time' || editing || timeSeededFor.current === props.sentence) return
+    timeSeededFor.current = props.sentence
+    if (!props.schedule.dueTime) props.onTime(DEFAULT_TIME)
+  }, [view, editing]) // eslint-disable-line react-hooks/exhaustive-deps -- seeds the hour once for each phrase, when the step opens
   const progress = intro ? { position: 1, total: 1 } : onboardingGuidedPosition(view, cadencePath)
   const top = <FlowTop position={1} total={1} progressLabel={t('habits.flow.progress', progress)} backLabel={t('onboarding.flow.back')} closeLabel={t('onboarding.flow.skip')} onBack={back} onClose={close} />
   const open = (step: OnboardingQuestionStep) => go(step, 1, { editing: true, walking: false })
@@ -328,7 +332,7 @@ export function GuidedOnboardingFlow(props: Readonly<GuidedOnboardingProps>) {
   const body = (
     <View testID="question-flow" accessibilityLabel={status} style={styles.flow}>
       {screen}
-      {props.leaveFailed && view !== 'remind' && !props.ended ? <BelowPage><Text accessibilityRole="alert" style={styles.failure}>{t('onboarding.flow.completionFailed')}</Text></BelowPage> : null}
+      {props.leaveFailed && view !== 'remind' && !props.ended ? <BelowPage><ErrorText>{t('onboarding.flow.completionFailed')}</ErrorText></BelowPage> : null}
       {props.notices ? <BelowPage>{props.notices}</BelowPage> : null}
     </View>
   )
@@ -343,6 +347,6 @@ const styles = StyleSheet.create({
   flow: { flex: 1 },
   starters: { flexDirection: 'row', justifyContent: 'space-between' },
   starter: { flex: 1, alignItems: 'center', justifyContent: 'flex-end', gap: 4, minHeight: 92 },
+  smallLabel: { fontSize: 12 },
   object: { width: '100%', height: 58 },
-  failure: { fontFamily: 'Geist_400Regular', fontSize: 14, textAlign: 'center', color: '#ff6b5c' },
 })

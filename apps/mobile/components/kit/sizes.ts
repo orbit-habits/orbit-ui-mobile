@@ -11,7 +11,7 @@ export const SIZES = {
   stepper: { gap: 16, unit: 6 },
   ruler: { top: 44, side: 6, height: 58, marks: 22, thumbTop: -3, thumbHalf: 13, reach: 34, hour: 6 },
   band: { gap: 10, block: 22, bottom: 24, ways: 22 },
-  facts: { row: 12, column: 22, two: 34 },
+  facts: { row: 12, column: 22, columnSmall: 12, two: 34 },
   section: { top: 34, bottom: 8 },
   views: { gap: 16, gapSmall: 14, gapTight: 10 },
   field: { line: 1.5, code: 12, codeWidth: 36, codeHeight: 56 },
@@ -19,5 +19,5 @@ export const SIZES = {
   sheet: { top: 20, close: -12 },
   toast: { height: 46, side: 20 },
   bar: { side: 12, height: 52, create: 56, dotBottom: 5, badge: 18 },
-  dial: { right: 14, seat: 29, gap: 12, gapFront: 6, actionsLeft: 34, actionsTop: 51, actionGap: 4, dot: 9, part: 10.5 },
+  dial: { hub: 38, right: 14, gap: 12, gapFront: 6, actionsLeft: 34, actionsRoom: 56, check: 48, dot: 9, part: 10.5 },
 } as const

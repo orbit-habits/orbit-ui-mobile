@@ -111,6 +111,19 @@ it('keeps the thread after a failed delete and offers another confirmed attempt'
   await screen.findByText('Empty thread')
 })
 
+it('leaves a failed read of the thread to the offline words, and offers another read when the connection is back', async () => {
+  vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+  requests.read.mockRejectedValue(new ApiClientError(503, 'Unavailable'))
+  render(<Conversation />)
+  await waitFor(() => expect(requests.read).toHaveBeenCalled())
+  await screen.findByText('Empty thread')
+  expect(screen.queryByText('common.error')).not.toBeInTheDocument()
+  vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true)
+  fireEvent(window, new Event('online'))
+  expect((await screen.findByText('common.error')).closest('.cv-failed')).not.toBeNull()
+  expect(screen.getByRole('button', { name: 'common.retry' })).toBeInTheDocument()
+})
+
 function openOptions() {
   fireEvent.click(screen.getAllByRole('button', { name: /^(options|opções|common\.options)$/i })[0]!)
 }

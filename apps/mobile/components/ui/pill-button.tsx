@@ -92,7 +92,6 @@ export function ThemedButton({
   onPress,
   minimumHeight,
   expanded,
-  elevated: _elevated,
   variant = 'primary',
   size: requestedSize = 'sm',
   onClick,

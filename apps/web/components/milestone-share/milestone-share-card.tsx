@@ -16,7 +16,6 @@ const rarityBadgeStyle: CSSProperties = {
   borderRadius: 8,
   fontSize: 12,
   fontWeight: 600,
-  textTransform: 'uppercase',
   letterSpacing: '0.05em',
   color: 'var(--fg-1)',
   background: 'var(--bg-field)',
@@ -75,7 +74,7 @@ export function MilestoneShareCard({
             </span>
           </div>
 
-          <p style={{ marginTop: SPACING.s16, fontSize: 12, fontWeight: 500, color: 'var(--fg-3)', textTransform: 'uppercase', letterSpacing: '0.08em' }}>
+          <p style={{ marginTop: SPACING.s16, fontSize: 12, fontWeight: 500, color: 'var(--fg-3)', letterSpacing: '0.08em' }}>
             {eyebrow}
           </p>
 

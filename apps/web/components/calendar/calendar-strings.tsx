@@ -3,7 +3,7 @@
 import { useLocale, useTranslations } from 'next-intl'
 import type { CalendarDayEntry } from '@orbit/shared/types/calendar'
 import type { CalendarSyncEvent } from '@orbit/shared'
-import { CALENDAR_WIRE_MARKS, calendarEntryOutcome, calendarWirePart, orderCalendarDayEntries } from '@orbit/shared/utils'
+import { CALENDAR_WIRE_MARKS, calendarEntryOutcome, calendarWireNotes, calendarWirePart, orderCalendarDayEntries } from '@orbit/shared/utils'
 
 export interface TimeGridColumn {
   date: Date
@@ -67,10 +67,7 @@ export function CalendarStrings({ columns, dayMap, events, selectedDay, nowTime,
           >
             <small>{weekday.format(column.date).replace('.', '')}<b>{column.date.getDate()}</b></small>
             <span className="k-wire">
-              {entries.map((entry) => {
-                const part = calendarWirePart(entry.dueTime)
-                return part === null ? null : <i key={entry.habitId} className={entry.status === 'completed' ? 'k-on' : undefined} style={{ left: percent(part) }} />
-              })}
+              {calendarWireNotes(entries).map((note) => <i key={note.habitId} className={note.done ? 'k-on' : undefined} style={{ left: percent(note.part) }} />)}
               {dayEvents.map((event) => {
                 const span = eventSpan(event)
                 return span ? <i key={event.id} className="k-event" data-scene="event" style={{ left: percent(span.left), width: percent(span.width), marginLeft: 0 }} /> : null

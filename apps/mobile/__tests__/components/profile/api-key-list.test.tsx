@@ -20,7 +20,31 @@ it('shows the start of each key, then three dots, in its row so that two keys ca
   expect(rows.some((text) => text.startsWith('orb_phone… '))).toBe(true)
 })
 
-it('presses a key row to revoke that key', async () => {
+it('says that a key has no scopes and no expiry date', async () => {
+  let tree!: ReturnType<typeof create>
+  await act(async () => {
+    tree = create(<QueryClientProvider client={new QueryClient()}><ApiKeyList apiKeys={[createMockApiKey({ id: 'key-a', scopes: [], expiresAtUtc: null })]} isLoading={false} loadError={null} onRevoke={vi.fn()} onRetry={vi.fn()} /></QueryClientProvider>)
+    await Promise.resolve()
+  })
+  const words = texts(tree).join(' ')
+  expect(words).toContain('orbitMcp.noScopes')
+  expect(words).toContain('orbitMcp.noExpiry')
+})
+
+it('draws each line of the note of a key, so that the expiry date is never cut', async () => {
+  let tree!: ReturnType<typeof create>
+  await act(async () => {
+    tree = create(<QueryClientProvider client={new QueryClient()}><ApiKeyList apiKeys={[createMockApiKey({ id: 'key-a', keyPrefix: 'orb_laptop' })]} isLoading={false} loadError={null} onRevoke={vi.fn()} onRetry={vi.fn()} /></QueryClientProvider>)
+    await Promise.resolve()
+  })
+  const note = tree.root.findAllByType(Text).find((node) => typeof node.props.onTextLayout === 'function' && String(node.props.children).startsWith('orb_laptop'))!
+  const words = String(note.props.children).split(' ')
+  const lines = [words.slice(0, 2), words.slice(2, 4), words.slice(4)].map((part, index) => ({ text: part.join(' ') + (index < 2 ? ' ' : '') }))
+  await act(() => { (note.props.onTextLayout as (event: unknown) => void)({ nativeEvent: { lines } }) })
+  expect(texts(tree).map((text) => text.trim())).toEqual(expect.arrayContaining(lines.map((line) => line.text.trim())))
+})
+
+it('presses the trash of a key to revoke that key', async () => {
   const onRevoke = vi.fn()
   let tree!: ReturnType<typeof create>
   await act(async () => {
