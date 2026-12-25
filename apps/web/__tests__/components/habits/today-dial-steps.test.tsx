@@ -46,3 +46,15 @@ it('marks the step that the account has done', async () => {
   expect(done).toHaveLength(1)
   expect(done[0]).toContain(nameOf('createHabit'))
 })
+
+it('gives the focus back to the More button after Escape closes its menu', async () => {
+  await import('@/components/ui/dropdown-menu-content')
+  await renderHabitList({ view: 'today' })
+  const more = await screen.findByRole('button', { name: 'habits.actions.more' })
+  more.focus()
+  await act(async () => { fireEvent.click(more) })
+  const item = (await screen.findAllByRole('menuitem', { hidden: true }))[0]!
+  await act(async () => { fireEvent.keyDown(item, { key: 'Escape' }) })
+  await waitFor(() => expect(screen.queryByRole('menu', { hidden: true })).not.toBeInTheDocument())
+  await waitFor(() => expect(more).toHaveFocus())
+})

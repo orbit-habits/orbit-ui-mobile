@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import en from '../i18n/en.json'
 import ptBR from '../i18n/pt-BR.json'
 import { parseAPIDate } from '../utils/dates'
-import { buildRescheduleProposalLabels } from '../utils/reschedule-proposal'
+import { buildRescheduleProposalLabels, rescheduleWay } from '../utils/reschedule-proposal'
 import { createMockRescheduleSuggestion } from './factories'
 
 function translatorFor(messages: Record<string, unknown>) {
@@ -51,5 +51,21 @@ describe('buildRescheduleProposalLabels', () => {
       timeLabel: null,
       scheduleLabel: null,
     })
+  })
+})
+
+describe('rescheduleWay', () => {
+  const open = { readOnly: false, done: false }
+
+  it('sends an overdue habit to the plan of Orbit and any other open habit to the when step of its edit flow', () => {
+    expect(rescheduleWay({ isGeneral: false, isOverdue: true }, open)).toBe('plan')
+    expect(rescheduleWay({ isGeneral: false, isOverdue: false }, open)).toBe('when')
+    expect(rescheduleWay({ isGeneral: false }, open)).toBe('when')
+  })
+
+  it('offers nothing for a general habit, a done habit or a read-only day', () => {
+    expect(rescheduleWay({ isGeneral: true, isOverdue: false }, open)).toBeNull()
+    expect(rescheduleWay({ isGeneral: false, isOverdue: true }, { readOnly: false, done: true })).toBeNull()
+    expect(rescheduleWay({ isGeneral: false, isOverdue: true }, { readOnly: true, done: false })).toBeNull()
   })
 })

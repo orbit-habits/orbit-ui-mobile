@@ -21,8 +21,13 @@ describe('habitInitial', () => {
     ['a\u200cb habit', 'A\u200c'],
     ['क्A habit', 'क्'],
     ['क्‌ष अभ्यास', 'क्‌'],
+    ['(new) walk', 'N'],
+    ['“Ler”', 'L'],
+    ['- 10 pages', '1'],
     ['', ''],
-  ])('returns the first grapheme of %s', (title, initial) => {
+    ['   ', ''],
+    ['?!…', ''],
+  ])('returns the first letter, number or emoji of %s', (title, initial) => {
     expect(habitInitial(title)).toBe(initial)
   })
 

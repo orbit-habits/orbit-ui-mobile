@@ -2,7 +2,6 @@ import { unmappedBackendFormError } from '@orbit/shared/hooks'
 import { extractBackendFieldErrors, getBackendFieldError } from '@orbit/shared/utils'
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { AccessibilityInfo } from 'react-native'
-import { useRouter } from 'expo-router'
 import { getAppVersion } from '@/lib/app-version'
 import { useTranslation } from 'react-i18next'
 import { API } from '@orbit/shared/api'
@@ -37,11 +36,10 @@ interface SupportDraft {
 }
 
 export default function SupportScreen() {
-  const router = useRouter()
   const goBackOrFallback = useGoBackOrFallback()
   const { t } = useTranslation()
   const { isOnline } = useOffline()
-  const { profile } = useProfile()
+  const { profile, isError: profileFailed } = useProfile()
   const appVersion = getAppVersion()
   const draftRef = useRef<SupportDraft>({ subject: null, message: '' })
   const draftChangedRef = useRef(false)
@@ -194,10 +192,11 @@ export default function SupportScreen() {
   return (
     <SupportGuided
         sent={success}
-        onOpenAbout={() => router.push('/about')}
+        onDone={() => { setSuccess(false); goBackOrFallback('/profile') }}
         onDismissResult={() => setSuccess(false)}
         step={step}
         email={resolvedEmail}
+        emailPending={!profile && !profileFailed}
         subject={subject}
         message={message}
         appVersion={appVersion}
@@ -216,6 +215,7 @@ export default function SupportScreen() {
         onMessageChange={onMessageChange}
         onMessageBlur={onMessageBlur}
         onSend={() => { void handleSend() }}
+        onEdit={() => { setError(null); setValidationMessage(null); setMessageFocusRequest((request) => request + 1) }}
         onBack={() => setStep('subject')}
         onClose={() => goBackOrFallback('/profile')}
       />

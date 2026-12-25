@@ -40,7 +40,7 @@ async function typeInShell(pathname: string, conversationOpen: boolean, chatStat
   vi.stubGlobal('fetch', async (input: string) => {
     const path = new URL(input, 'http://localhost').pathname
     if (path === API.profile.get) return Response.json(createMockProfile({ hasImportedCalendar: true, hasSeenImportPrompt: true }))
-    // WHY: a failed query tries again after 1, 3 and 7 seconds, and its error then draws the shell. https://tanstack.com/query/latest/docs/framework/react/guides/query-retries
+    // WHY: a failed query tries again after 0.5 and 1.5 seconds, and its error then draws the shell. https://tanstack.com/query/latest/docs/framework/react/guides/query-retries
     if (path === API.habits.list) return Response.json({ items: [], page: 1, pageSize: 200, totalCount: 0, totalPages: 0 })
     if (path !== API.chat.stream) return new Response(null, { status: 404 })
     if (chatStatus !== 200) return new Response(null, { status: chatStatus })

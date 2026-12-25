@@ -38,6 +38,7 @@ describe('ShareCard', () => {
     expect(facts).toHaveTextContent('shareCard.stats.activeDays 5')
     expect(facts).toHaveTextContent('shareCard.stats.bestStreak 20')
     expect(screen.getByTestId('share-card-weekday')).toHaveTextContent('dates.daysShort.tuesday')
+    for (const line of [facts, screen.getByTestId('share-card-weekday')]) expect(line, 'small words on the orange card need the full white').toHaveStyle({ color: 'rgb(255, 255, 255)' })
   })
 
   it('tells the active days, never a streak of zero, for a person with no streak', () => {

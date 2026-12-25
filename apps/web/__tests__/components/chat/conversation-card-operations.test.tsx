@@ -17,7 +17,7 @@ vi.mock('@/app/actions/chat', () => ({
 vi.mock('@/components/ui/confirm-sheet', () => ({ ConfirmSheet: ({ open, onConfirm }: { open: boolean; onConfirm: () => void }) => open ? <button onClick={onConfirm}>Confirm breakdown</button> : null }))
 vi.mock('@/components/ui/sheet', async () => await import('../../support/sheet-double'))
 
-const resizeCallbacks = new Set<() => void>()
+const resizeCallbacks = new Set<(entries: ResizeObserverEntry[]) => void>()
 const originalScrollHeight = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollHeight')
 const originalClientHeight = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientHeight')
 const mutations = vi.hoisted(() => ({ refresh: vi.fn(), revise: vi.fn(), breakdown: vi.fn(), clarification: vi.fn() }))
@@ -130,8 +130,9 @@ it.each([['refresh', 'revise'], ['breakdown', 'clarification']] as CardOperation
 function renderScrollingConversation(operations: CardOperation[] = ['clarification'], scrollOwner?: ReturnType<typeof createChatThreadScroll>) {
   let height = 1400
   vi.stubGlobal('ResizeObserver', class {
-    constructor(private callback: () => void) { resizeCallbacks.add(callback) }
+    constructor(private callback: (entries: ResizeObserverEntry[]) => void) { resizeCallbacks.add(callback) }
     observe() {}
+    unobserve() {}
     disconnect() { resizeCallbacks.delete(this.callback) }
   })
   const scrolling = vi.fn(function (this: HTMLElement, options: ScrollToOptions) {
@@ -142,7 +143,7 @@ function renderScrollingConversation(operations: CardOperation[] = ['clarificati
   Object.defineProperty(HTMLElement.prototype, 'clientHeight', { configurable: true, get: () => 500 })
   const view = render(<CardConversation operations={operations} scrollOwner={scrollOwner} />)
   const feed = screen.getByRole('feed')
-  return { view, feed, scrolling, grow: () => { height = 1800; for (const resize of resizeCallbacks) resize() } }
+  return { view, feed, scrolling, grow: () => { height = 1800; for (const resize of resizeCallbacks) resize([]) } }
 }
 
 it('keeps the empty conversation at its first line on opening and content growth', async () => {

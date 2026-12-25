@@ -1,11 +1,13 @@
 /* eslint-disable local/max-button-words -- a row label holds the name of an item, not a command */
+import { useCallback, useMemo } from 'react'
 import { addDays, eachDayOfInterval } from 'date-fns'
-import { Pressable, StyleSheet, Text, View } from 'react-native'
+import { Pressable, StyleSheet, Text, View, type ListRenderItemInfo } from 'react-native'
 import { useTranslation } from 'react-i18next'
 import { useAccountScopedState } from '@/hooks/use-session-reset'
 import type { CalendarDayEntry } from '@orbit/shared/types/calendar'
 import type { CalendarSyncEvent } from '@orbit/shared'
 import { calendarEntryOutcome, formatAPIDate, formatCalendarAgendaHeading, formatLocaleDate, orderCalendarDayEntries, parseAPIDate } from '@orbit/shared/utils'
+import { LongRows } from '@/components/kit/long-rows'
 import { usePaperTokens, useSheetTokens } from '@/components/kit/paper'
 import { useSceneAnchor } from '@/components/kit/scene-slot'
 import { PillButton } from '@/components/ui/pill-button'
@@ -28,6 +30,9 @@ interface CalendarAgendaViewProps {
 type AgendaItem =
   | { kind: 'habit'; key: string; time: string | null; entry: CalendarDayEntry }
   | { kind: 'event'; key: string; time: string | null; event: CalendarSyncEvent }
+  | { kind: 'now'; key: string; time: string }
+
+const keyOf = (item: AgendaItem) => item.key
 
 const byTime = (a: AgendaItem, b: AgendaItem) => (a.time ?? '99:99').localeCompare(b.time ?? '99:99')
 
@@ -35,6 +40,13 @@ function itemsOf(dateKey: string, dayMap: ReadonlyMap<string, CalendarDayEntry[]
   const habits: AgendaItem[] = orderCalendarDayEntries(dayMap.get(dateKey) ?? []).map((entry) => ({ kind: 'habit', key: entry.habitId, time: entry.dueTime ?? null, entry }))
   const dated: AgendaItem[] = events.filter((event) => event.startDate === dateKey).map((event) => ({ kind: 'event', key: `event-${event.id}`, time: event.startTime, event }))
   return [...habits, ...dated].sort(byTime)
+}
+
+function withNow(items: AgendaItem[], nowTime: string | null): AgendaItem[] {
+  if (!nowTime) return items
+  const next = items.findIndex((item) => (item.time ?? '99:99') > nowTime)
+  const line: AgendaItem = { kind: 'now', key: 'now', time: nowTime }
+  return next === -1 ? [...items, line] : [...items.slice(0, next), line, ...items.slice(next)]
 }
 
 function NowLine({ time }: Readonly<{ time: string }>) {
@@ -50,37 +62,35 @@ export function CalendarAgendaView({ startDate, dayMap, events, displayTime, tod
   const sheet = useSheetTokens()
   const [selectedEntry, setSelectedEntry] = useAccountScopedState<CalendarDayEntry | null>(null)
   const [selectedEvent, setSelectedEvent] = useAccountScopedState<CalendarSyncEvent | null>(null)
-  const dates = eachDayOfInterval({ start: startDate, end: addDays(startDate, 6) })
+  const days = useMemo(() => eachDayOfInterval({ start: startDate, end: addDays(startDate, 6) }).map((date) => {
+    const key = formatAPIDate(date)
+    return { key, items: itemsOf(key, dayMap, events) }
+  }), [startDate, dayMap, events])
+  const renderItem = useCallback(({ item }: ListRenderItemInfo<AgendaItem>) => {
+    if (item.kind === 'now') return <NowLine time={displayTime(item.time)} />
+    const time = item.time ? displayTime(item.time) : t(item.kind === 'event' ? 'calendar.timeGrid.allDay' : 'calendar.timeGrid.noSetTime')
+    const habit = item.kind === 'habit'
+    const title = habit ? item.entry.title : item.event.title
+    const label = habit ? t('calendar.entryLabel', { title, time, status: t(calendarEntryOutcome(item.entry).labelKey) }) : `${title}, ${time}`
+    return (
+      <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={() => (habit ? setSelectedEntry(item.entry) : setSelectedEvent(item.event))} style={styles.hour}>
+        <Text style={[styles.time, { color: tokens.fg3 }]}>{time}</Text>
+        <View style={styles.text}>
+          <Text style={[kitType.row, { color: habit ? tokens.fg1 : tokens.primaryText }]}>{title}</Text>
+          {habit ? null : <Text style={[kitType.note, { color: tokens.fg3 }]}>{[t('calendar.googleCalendar'), showEventSource ? item.event.calendarName : null].filter(Boolean).join(', ')}</Text>}
+        </View>
+      </Pressable>
+    )
+  }, [displayTime, setSelectedEntry, setSelectedEvent, showEventSource, t, tokens])
   return (
     <View testID="calendar-agenda-view">
-      {dates.map((date) => {
-        const key = formatAPIDate(date)
-        const heading = formatCalendarAgendaHeading(key, i18n.language, todayKey, (value) => t('dates.todayWithDate', { date: value }))
-        const items = itemsOf(key, dayMap, events)
-        const line = key === todayKey && nowTime ? items.findIndex((item) => (item.time ?? '99:99') > nowTime) : -2
+      {days.map(({ key, items }) => {
+        const now = key === todayKey ? nowTime : null
         return (
           <View key={key} testID="calendar-agenda-day">
-            <Where>{heading}</Where>
-            {items.length === 0 && line === -2 ? <Note>{t('calendar.agenda.empty')}</Note> : null}
-            {items.map((item, index) => {
-              const time = item.time ? displayTime(item.time) : t('calendar.timeGrid.noSetTime')
-              const habit = item.kind === 'habit'
-              const title = habit ? item.entry.title : item.event.title
-              const label = habit ? t('calendar.entryLabel', { title, time, status: t(calendarEntryOutcome(item.entry).labelKey) }) : `${title}, ${time}`
-              return (
-                <View key={item.key}>
-                  {line === index ? <NowLine time={displayTime(nowTime!)} /> : null}
-                  <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={() => (habit ? setSelectedEntry(item.entry) : setSelectedEvent(item.event))} style={styles.hour}>
-                    <Text style={[styles.time, { color: tokens.fg3 }]}>{time}</Text>
-                    <View style={styles.text}>
-                      <Text style={[kitType.row, { color: habit ? tokens.fg1 : tokens.primaryText }]}>{title}</Text>
-                      {habit ? null : <Text style={[kitType.note, { color: tokens.fg3 }]}>{[t('calendar.googleCalendar'), showEventSource ? item.event.calendarName : null].filter(Boolean).join(', ')}</Text>}
-                    </View>
-                  </Pressable>
-                </View>
-              )
-            })}
-            {line === -1 ? <NowLine time={displayTime(nowTime!)} /> : null}
+            <Where>{formatCalendarAgendaHeading(key, i18n.language, todayKey, (value) => t('dates.todayWithDate', { date: value }))}</Where>
+            {items.length === 0 && !now ? <Note>{t('calendar.agenda.empty')}</Note> : null}
+            <LongRows rows={now ? withNow(items, now) : items} keyOf={keyOf} renderRow={renderItem} />
           </View>
         )
       })}

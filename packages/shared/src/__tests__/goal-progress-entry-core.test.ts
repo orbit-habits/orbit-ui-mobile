@@ -7,8 +7,13 @@ describe('goal progress entry', () => {
     expect(getGoalProgressEntryRequest(value, 'Retain this', 12)).toEqual({ errorKey: 'goals.form.progressValueInvalid', request: null })
   })
 
-  it.each([['0', 0], ['7.5', 7.5], ['100', 12]] as const)('accepts and caps %s as an absolute value', (value, expected) => {
+  it.each([['0', 0], ['7.5', 7.5], ['7,5', 7.5], ['100', 12]] as const)('accepts and caps %s as an absolute value', (value, expected) => {
     expect(getGoalProgressEntryRequest(value, '  Note  ', 12)).toEqual({ errorKey: null, request: { currentValue: expected, note: 'Note' } })
+  })
+
+  it('starts with the decimal mark of the language', () => {
+    expect(createGoalProgressEntry(42.5, 'pt-BR')).toMatchObject({ value: '42,5', initialText: '42,5' })
+    expect(createGoalProgressEntry(42.5, 'en').value).toBe('42.5')
   })
 
   it('permits note-only changes and omits whitespace-only notes', () => {

@@ -59,6 +59,8 @@ const nextConfig: NextConfig = {
   experimental: {
     // WHY: A visited destination stays in the client router cache for the stale time of the query cache, so a revisit commits at once.
     staleTimes: { dynamic: 300 },
+    // WHY: Without it, a navigation that fails with no network loads the document, and the browser shows its own offline page. https://nextjs.org/docs/app/api-reference/config/next-config-js/useOffline
+    useOffline: true,
     serverActions: {
       bodySizeLimit: '10mb',
     },

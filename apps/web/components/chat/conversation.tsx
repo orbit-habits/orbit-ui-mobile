@@ -12,11 +12,13 @@ import { ConversationReveal } from './conversation-motion'
 import { AskOpenContext } from './ask-stage'
 import { ChatCardOperationContext } from '@/hooks/use-chat-card-operation'
 
-import { useCallback, useEffect, useLayoutEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { memo, useCallback, useEffect, useLayoutEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { defaultRangeExtractor, useVirtualizer } from '@tanstack/react-virtual'
 import { useChatNavigation } from '@/hooks/use-chat-navigation'
+import { useTurnActions } from '@/hooks/use-turn-actions'
 import { useTranslations } from 'next-intl'
 import { CHAT_GOAL_ACTION_TYPES } from '@orbit/shared/hooks'
-import { unplannedToolSteps, getChatCompletionText, chatTraceLabelKey, stripChatDirectives, findPromptSlot, preparePromptTemplate, promptDisabledReason, conversationMascotState, conversationRestReason, getChatReplyState, messageAwaitsAnswer } from '@orbit/shared/chat'
+import { unplannedToolSteps, getChatCompletionText, chatTraceLabelKey, stripChatDirectives, findPromptSlot, preparePromptTemplate, promptDisabledReason, keepsThreadAtLimit, conversationMascotState, conversationRestReason, getChatReplyState, messageAwaitsAnswer, createMessageContexts, type BlockAnswerInteraction, type MessageContext } from '@orbit/shared/chat'
 import { TopBar } from '@/components/kit/top-bar'
 import { useIsWideDesktop } from '@/hooks/use-is-desktop'
 import { BigTitle } from '@/components/kit/big-title'
@@ -33,13 +35,14 @@ import './chat.css'
 import type { useChatComposer } from '@/hooks/use-chat-composer'
 import { MessageBubble } from '@/components/chat/message-bubble'
 import { GoalPageOverlay } from '@/components/goals/goal-page-overlay'
-import { Composer } from '@/components/shell/composer'
+import { Composer, RecordingTimer } from '@/components/shell/composer'
 import { Check, MoreVertical } from '@/components/ui/icons'
 import { useAccountScopedState } from '@/hooks/use-session-reset'
 import { useChatStore } from '@/stores/chat-store'
 import { useUIStore } from '@/stores/ui-store'
 import { ListRow } from '@/components/ui/list-row'
 import { OrbitMascot } from '@/components/ui/orbit-mascot'
+import { useOffline } from '@/hooks/use-offline'
 import { ErrorState } from '@/components/ui/error-state'
 import { Sheet } from '@/components/ui/sheet'
 import { RetryWay } from '@/components/kit/ways'
@@ -128,8 +131,9 @@ function PendingPromptIdea({ hasDraft, disabledReason, onSelect }: Readonly<{
 
 function ConversationHistoryFeedback({ failed, busy, onRetry }: Readonly<{ failed: boolean; busy: boolean; onRetry: () => void }>) {
   const t = useTranslations()
+  const { isOnline } = useOffline()
   return <>
-    {failed ? <ErrorState message={t('common.error')} action={<RetryWay label={t('common.retry')} onRetry={onRetry} />} /> : null}
+    {failed && isOnline ? <div className="cv-failed"><ErrorState message={t('common.error')} action={<RetryWay label={t('common.retry')} onRetry={onRetry} />} /></div> : null}
     <span role="status" aria-live="polite" className="sr-only">{busy ? t('common.loading') : ''}</span>
   </>
 }
@@ -172,7 +176,8 @@ function VoiceView({ composerProps, onStop }: Readonly<{ composerProps: ChatCont
   const stop = t('shell.composer.voice.stop')
   return <section data-conversation-voice="" className="cv-ask" aria-label={composerProps.words.inputLabel ?? composerProps.words.placeholder}>
     <BigTitle>{twoLines(title)}</BigTitle>
-    <div className="flex h-16 items-center"><VoiceWaveform /></div>
+    <div className="flex h-16 items-center gap-3"><VoiceWaveform />{transcribing ? null : <RecordingTimer />}</div>
+    {composerProps.words.offlineReason ? <p role="status" className="cv-sub">{composerProps.words.offlineReason}</p> : null}
     <div className="cv-ways"><PillButton disabled={transcribing} onClick={onStop}>{stop}</PillButton></div>
   </section>
 }
@@ -211,32 +216,98 @@ function ConversationStart({ rest, limit, pro, onClose }: Readonly<{ rest: RestR
   return <ChatEmptyState title={twoLines(title)} line={limited ? limit.line : rest ? t('shell.composer.offline.reason') : undefined} ways={ways} />
 }
 
-function ConversationTurn({ msg, index, messages, chat, senderIdPrefix, claimAnnouncement, initialMessageIds, initialStreamingMessageId, onActionChipClick }: Readonly<{
+type TurnActions = Pick<ChatController, 'streamingMessageId' | 'isTyping' | 'isOnline' | 'sendMessage' | 'handleBreakdownConfirmed' | 'revisePendingOperationForBubble' | 'refreshPendingOperationForBubble' | 'confirmAndExecutePendingOperation' | 'prepareStepUpForBubble' | 'verifyStepUpForBubble' | 'canShowFollowUps'> & { blockAnswerInteraction: BlockAnswerInteraction | undefined }
+
+const ConversationTurn = memo(function ConversationTurn({ msg, index, count, context, last, streamingMessageId, isTyping, isOnline, blockAnswerInteraction, sendMessage, handleBreakdownConfirmed, revisePendingOperationForBubble, refreshPendingOperationForBubble, confirmAndExecutePendingOperation, prepareStepUpForBubble, verifyStepUpForBubble, canShowFollowUps, senderIdPrefix, claimAnnouncement, initialMessageIds, initialStreamingMessageId, onActionChipClick, top, measure }: Readonly<TurnActions & {
   msg: ChatMessage
   index: number
-  messages: readonly ChatMessage[]
-  chat: ChatController
+  count: number
+  context: MessageContext
+  last: boolean
   senderIdPrefix: string
   claimAnnouncement: (messageId: string) => boolean
   initialMessageIds: ReadonlySet<string>
   initialStreamingMessageId: string | null
   onActionChipClick: (entityId: string, actionType: string) => void
+  top?: number
+  measure?: (element: HTMLElement | null) => void
 }>) {
   const t = useTranslations()
-  const { streamingMessageId, isTyping, blockAnswerInteraction, sendMessage, handleBreakdownConfirmed, revisePendingOperationForBubble, refreshPendingOperationForBubble, confirmAndExecutePendingOperation, prepareStepUpForBubble, verifyStepUpForBubble, canShowFollowUps } = chat
   const ai = msg.role === 'ai'
-  const last = msg.id === messages.at(-1)?.id
-  return <article tabIndex={-1} data-id={msg.id} data-initial={initialMessageIds.has(msg.id) || msg.restored || undefined} aria-labelledby={`${senderIdPrefix}-${msg.id}`} aria-posinset={index + 1} aria-setsize={messages.length} className="cv-turn">
+  return <article ref={measure} data-index={measure ? index : undefined} style={measure ? { position: 'absolute', top: 0, left: 0, width: '100%', transform: `translateY(${top}px)` } : undefined}
+    tabIndex={-1} data-id={msg.id} data-initial={initialMessageIds.has(msg.id) || msg.restored || undefined} aria-labelledby={`${senderIdPrefix}-${msg.id}`} aria-posinset={index + 1} aria-setsize={count} className="cv-turn">
     {ai ? <TurnAnnouncement messageId={msg.id} claimAnnouncement={claimAnnouncement} content={getChatCompletionText(msg, { ready: t('chat.replyReady'), unreadable: t('chat.unreadableReply') })} complete={!msg.restored && (!initialMessageIds.has(msg.id) || msg.id === initialStreamingMessageId) && msg.id !== streamingMessageId && !isTyping} /> : null}
     {ai && msg.plan ? <PlanBlock plan={msg.plan} /> : null}
-    <MessageBubble senderLabelId={`${senderIdPrefix}-${msg.id}`} message={msg} earlierMessages={messages.slice(0, index)} laterMessages={messages.slice(index + 1)}
+    <MessageBubble senderLabelId={`${senderIdPrefix}-${msg.id}`} message={msg} context={context}
       blockAnswerInteraction={blockAnswerInteraction} onSendMessage={sendMessage} animateEntry={!msg.restored && !initialMessageIds.has(msg.id)} isStreaming={msg.id === streamingMessageId}
       onBreakdownConfirmed={handleBreakdownConfirmed} onActionChipClick={onActionChipClick} onPendingOperationRevise={revisePendingOperationForBubble} onPendingOperationRefresh={refreshPendingOperationForBubble}
       onPendingOperationConfirmExecute={confirmAndExecutePendingOperation} onPendingOperationPrepareStepUp={prepareStepUpForBubble} onPendingOperationVerifyStepUp={verifyStepUpForBubble} />
     {ai && msg.toolSteps?.length ? <ThinkingTrace steps={unplannedToolSteps(msg.plan, msg.toolSteps)} running={false} /> : null}
-    {msg.proactiveItem ? <ProactiveAction isOnline={chat.isOnline} item={msg.proactiveItem} acted={msg.proactiveActed ?? false} onSend={sendMessage} /> : null}
+    {msg.proactiveItem ? <ProactiveAction isOnline={isOnline} item={msg.proactiveItem} acted={msg.proactiveActed ?? false} onSend={sendMessage} /> : null}
     {ai && last && canShowFollowUps ? <FollowUpChips followUps={msg.followUps ?? []} followUpContext={msg.followUpContext} onSelect={(text) => void sendMessage(text, 'followUp')} /> : null}
   </article>
+})
+
+type TurnShared = Omit<React.ComponentProps<typeof ConversationTurn>, 'msg' | 'index' | 'context' | 'last' | 'top' | 'measure'>
+
+const WINDOW_AFTER = 60
+const TURN_ESTIMATE = 160
+
+function ConversationTurns({ messages, contexts, feedRef, shared }: Readonly<{ messages: readonly ChatMessage[]; contexts: readonly MessageContext[]; feedRef: { current: HTMLDivElement | null }; shared: TurnShared }>) {
+  const heights = useRef(new Map<string, number>())
+  useLayoutEffect(() => {
+    if (messages.length > WINDOW_AFTER) return
+    for (const turn of feedRef.current?.querySelectorAll<HTMLElement>('article[data-id]') ?? []) heights.current.set(turn.dataset.id!, turn.offsetHeight)
+  }, [feedRef, messages])
+  if (messages.length > WINDOW_AFTER) return <WindowedTurns messages={messages} contexts={contexts} feedRef={feedRef} heights={heights} shared={shared} />
+  return messages.map((msg, index) => <ConversationTurn key={msg.id} {...shared} msg={msg} index={index} context={contexts[index]!} last={index === messages.length - 1} />)
+}
+
+/**
+ * The turns of a long conversation: only the turns near the screen, the focused turn and the last turn are mounted, so a keystroke, a scroll or a streaming answer never costs more in a longer conversation.
+ * WHY: not `VirtualRows`: the thread scrolls in its own feed, follows its end, grows at the end while an answer streams and keeps the last turn mounted for the screen reader, so each turn stands at its own place.
+ * https://tanstack.com/virtual/latest/docs/api/virtualizer
+ */
+function WindowedTurns({ messages, contexts, feedRef, heights, shared }: Readonly<{
+  messages: readonly ChatMessage[]
+  contexts: readonly MessageContext[]
+  feedRef: { current: HTMLDivElement | null }
+  heights: { current: Map<string, number> }
+  shared: TurnShared
+}>) {
+  'use no memo'
+  const windowRef = useRef<HTMLDivElement>(null)
+  const [margin, setMargin] = useState(0)
+  const [gap, setGap] = useState(0)
+  const [focusedId, setFocusedId] = useState<string | null>(null)
+  const focusedIndex = focusedId === null ? -1 : messages.findIndex(message => message.id === focusedId)
+  const virtualizer = useVirtualizer<HTMLDivElement, HTMLElement>({
+    count: messages.length,
+    getScrollElement: () => feedRef.current,
+    estimateSize: (index) => heights.current.get(messages[index]!.id) ?? TURN_ESTIMATE,
+    getItemKey: (index) => messages[index]!.id,
+    gap,
+    scrollMargin: margin,
+    overscan: 6,
+    rangeExtractor: (range) => [...new Set([...defaultRangeExtractor(range), range.count - 1, ...(focusedIndex >= 0 ? [focusedIndex] : [])])].sort((a, b) => a - b),
+  })
+  useLayoutEffect(() => {
+    const element = windowRef.current
+    if (!element) return
+    const read = () => {
+      setMargin(element.offsetTop)
+      setGap(Number.parseFloat(getComputedStyle(element.parentElement!).rowGap) || 0)
+    }
+    read()
+    window.addEventListener('resize', read)
+    return () => window.removeEventListener('resize', read)
+  }, [])
+  const last = messages.length - 1
+  return <div ref={windowRef} data-turn-window="" style={{ position: 'relative', height: virtualizer.getTotalSize() }}
+    role="presentation" onFocus={(event) => setFocusedId(event.target.closest<HTMLElement>('article')?.dataset.id ?? null)} onBlur={() => setFocusedId(null)}>
+    {virtualizer.getVirtualItems().map((item) => <ConversationTurn key={item.key} {...shared} msg={messages[item.index]!} index={item.index} context={contexts[item.index]!} last={item.index === last}
+      top={item.start - margin} measure={virtualizer.measureElement} />)}
+  </div>
 }
 
 function ConversationStage({ recording, loading, start, rest, limit, pro, composerProps, onStop, onClose }: Readonly<{ recording: boolean; loading: boolean; start: boolean; rest: RestReason; limit: { title: string; line: string }; pro: boolean; composerProps: ChatController['composerProps']; onStop: () => void; onClose: () => void }>) {
@@ -400,6 +471,16 @@ function useRegisterChatContainer(
   }, [chatContainerRef, threadScroll])
 }
 
+function usePeek(limited: boolean, keepsThread: () => boolean) {
+  const [peek, setPeek] = useState(false)
+  const [wasLimited, setWasLimited] = useState(limited)
+  if (limited !== wasLimited) {
+    setWasLimited(limited)
+    setPeek(limited && keepsThread())
+  }
+  return [peek, setPeek] as const
+}
+
 export function AstraConversation({ chat, notice }: Readonly<{ chat: ChatController; notice?: ReactNode }>) {
   const t = useTranslations()
   const history = useConversationHistory()
@@ -422,11 +503,15 @@ export function AstraConversation({ chat, notice }: Readonly<{ chat: ChatControl
     isPendingOperationBusy = false,
     composerProps,
   } = chat
-  const prependPosition = useRef<{ height: number; offset: number } | null>(null)
+  const prependPosition = useRef<{ height: number; offset: number; firstId: string | undefined } | null>(null)
   useLayoutEffect(() => {
     const feed = chatContainerRef.current
     const position = prependPosition.current
     if (!feed || !position) return
+    if (messages[0]?.id === position.firstId) {
+      prependPosition.current = { height: feed.scrollHeight, offset: feed.scrollTop, firstId: position.firstId }
+      return
+    }
     feed.scrollTop = position.offset + feed.scrollHeight - position.height
     prependPosition.current = null
   }, [chatContainerRef, messages])
@@ -459,7 +544,7 @@ export function AstraConversation({ chat, notice }: Readonly<{ chat: ChatControl
     const feed = event.currentTarget
     if (feed.scrollTop <= 0 && beforeOrder !== null && !historyBusy && !prependPosition.current) {
       threadScroll.stopFollowing()
-      prependPosition.current = { height: feed.scrollHeight, offset: feed.scrollTop }
+      prependPosition.current = { height: feed.scrollHeight, offset: feed.scrollTop, firstId: messages[0]?.id }
       void history.loadEarlier().then(changed => { if (!changed) prependPosition.current = null })
     }
     threadScroll.recordScroll(feed.scrollTop, feed.scrollHeight - feed.clientHeight)
@@ -507,13 +592,22 @@ export function AstraConversation({ chat, notice }: Readonly<{ chat: ChatControl
 
   useConversationKeys(chatContainerRef, libraryOpen, returnToConversation, close)
 
-  const [peek, setPeek] = useState(false)
+  const [readContexts] = useState(createMessageContexts)
+  const messageContexts = useMemo(() => readContexts(messages), [readContexts, messages])
+  const turnActions = useTurnActions(chat)
+  const turnShared: TurnShared = {
+    count: messages.length, streamingMessageId, isTyping, isOnline: chat.isOnline, canShowFollowUps: chat.canShowFollowUps, blockAnswerInteraction: turnActions.blockAnswerInteraction, sendMessage: turnActions.sendMessage,
+    handleBreakdownConfirmed: turnActions.handleBreakdownConfirmed, revisePendingOperationForBubble: chat.revisePendingOperationForBubble, refreshPendingOperationForBubble: chat.refreshPendingOperationForBubble,
+    confirmAndExecutePendingOperation: chat.confirmAndExecutePendingOperation, prepareStepUpForBubble: chat.prepareStepUpForBubble, verifyStepUpForBubble: chat.verifyStepUpForBubble,
+    senderIdPrefix, claimAnnouncement, initialMessageIds, initialStreamingMessageId, onActionChipClick: handleActionChipClick,
+  }
   const [asking, setAsking] = useState(false)
   const wideWindow = useIsWideDesktop()
   const lowWindow = useShortWindow()
   const recording = composerProps.state === 'recording' || composerProps.state === 'transcribing'
   const rest = conversationRestReason(chat)
   const limited = rest === 'conversation.restLimit'
+  const [peek, setPeek] = usePeek(limited, () => keepsThreadAtLimit(chat, messages, { ids: initialMessageIds, streamingId: initialStreamingMessageId }))
   const moment = limited && !peek
   const atStart = showSuggestions || (limited && messages.length === 0)
   const scene = sceneFor(replyWorking || showPendingReply, rest, atStart, recording, wideWindow && !asking, asking || messages.length <= 2, lowWindow)
@@ -524,7 +618,7 @@ export function AstraConversation({ chat, notice }: Readonly<{ chat: ChatControl
     <ChatCardOperationContext.Provider value={trackCardOperation}>
     <div className="cv" data-screen="chat" data-paper={recording ? 'moment' : undefined}>
       <div className="isolate flex min-h-0 flex-1 flex-col" inert={libraryOpen} aria-hidden={libraryOpen}>
-      <div data-conversation-header="" className="cv-top relative z-10">
+      <div data-conversation-header="" className="cv-top relative z-6">
         <TopBar onBack={peek ? () => setPeek(false) : close} backLabel={t('common.closeConversation')} tools={<ConversationTools browseRef={browseHeaderRef} onBrowse={() => openLibrary(browseHeaderRef)} onHistory={limited && !peek && messages.length > 0 ? () => setPeek(true) : undefined} onDelete={history.requestDelete} isSending={chat.isSending} operationBusy={isPendingOperationBusy} />} />
       </div>
         <ConversationHistoryFeedback failed={history.failed !== null} busy={historyBusy} onRetry={history.retry} />
@@ -532,21 +626,19 @@ export function AstraConversation({ chat, notice }: Readonly<{ chat: ChatControl
 
       <PlanAnnouncements messages={messages} />
       <div data-scene="sky" className="cv-sky" />
-      <ConversationStage recording={recording} loading={historyBusy && messages.length === 0} start={(atStart || moment) && !historyBusy} rest={rest} limit={{ title: chat.limitTitle, line: chat.limitLine }} pro={chat.hasProAccess} composerProps={composerProps} onStop={stopVoice} onClose={close} />
+      <ConversationStage recording={recording} loading={historyBusy && messages.length === 0} start={(atStart || moment) && !historyBusy && !asking} rest={rest} limit={{ title: chat.limitTitle, line: chat.limitLine }} pro={chat.hasProAccess} composerProps={composerProps} onStop={stopVoice} onClose={close} />
       <div
         ref={registerChatContainer}
         data-filled={!showSuggestions}
         onScroll={onFeedScroll}
-        className="cv-feed relative z-10"
+        className="cv-feed relative z-6"
         hidden={recording || moment}
         role="feed"
         aria-busy={replyWorking || isPendingOperationBusy}
         aria-label={t('chat.title')}
       >
         <div ref={threadContentRef} className="cv-thread">
-        {messages.map((msg, index) => <ConversationTurn key={msg.id} msg={msg} index={index} messages={messages} chat={chat} senderIdPrefix={senderIdPrefix}
-          claimAnnouncement={claimAnnouncement} initialMessageIds={initialMessageIds} initialStreamingMessageId={initialStreamingMessageId}
-          onActionChipClick={handleActionChipClick} />)}
+        <ConversationTurns messages={messages} contexts={messageContexts} feedRef={chatContainerRef} shared={turnShared} />
         <PendingTurn show={showPendingReply} steps={traceSteps} visible={pendingVisible} />
         </div>
         {messages.length > 0 ? <p data-testid="astra-ai-disclosure" className="cv-disclosure">{t('aiDisclosure.notMedicalAdvice')}</p> : null}

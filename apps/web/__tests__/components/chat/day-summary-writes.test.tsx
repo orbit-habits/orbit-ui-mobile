@@ -55,6 +55,7 @@ it('writes the retained displayed day after account midnight while it is still d
   fireEvent.click(screen.getByRole('button', { name: 'chat.habitList.log:{"name":"Habit 1"}' }))
   await waitFor(() => expect(logHabit).toHaveBeenCalledWith('habit-1', { date }, 'account-a'))
   await waitFor(() => expect(screen.getByRole('button', { name: 'chat.habitList.unlog:{"name":"Habit 1"}' })).toBeInTheDocument())
+  expect(view.container.querySelector('.cv-wheel [data-done="true"]')).not.toBeNull()
   expect(client.getQueryData<HabitScheduleItem[]>(key)?.[0]?.isLoggedInRange).toBe(true)
   view.unmount(); client.clear()
 })

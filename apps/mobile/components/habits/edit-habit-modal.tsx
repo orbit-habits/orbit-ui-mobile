@@ -284,7 +284,7 @@ function EditHabitDraft({
     const rebasedTagIds = touched.tagIds
       ? rebaseSelectedIds(authoritativeTagIds, baseline.tagIds, tags.selectedTagIds)
       : authoritativeTagIds
-    tags.resetTags(rebasedTagIds)
+    tags.replaceSelectedTags(rebasedTagIds)
     setSelectedGoalIds((currentGoalIds) => {
       if (!touched.goalIds) return authoritativeGoalIds
       return rebaseSelectedIds(authoritativeGoalIds, baseline.goalIds, currentGoalIds)
@@ -329,7 +329,8 @@ function EditHabitDraft({
     setOriginalEndDate(prefill.originalEndDate)
     setReminderTimes(prefill.reminderTimes)
     if (!touched.tagIds) {
-      tags.resetTags(prefill.selectedTagIds)
+      if (habitChanged) tags.resetTags(prefill.selectedTagIds)
+      else tags.replaceSelectedTags(prefill.selectedTagIds)
       relationshipSelectionBaselineRef.current.tagIds = prefill.selectedTagIds
       setInitialTagIds(JSON.stringify([...prefill.selectedTagIds].sort((a, b) => a.localeCompare(b))))
     }

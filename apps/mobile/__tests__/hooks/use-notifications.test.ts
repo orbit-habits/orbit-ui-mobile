@@ -48,7 +48,8 @@ const mocks = vi.hoisted(() => {
   const queryClient = {
     cancelQueries: vi.fn(async () => {}),
     invalidateQueries: vi.fn(async () => {}),
-    getQueryData: vi.fn((_queryKey: readonly unknown[]) => state.notifications),
+    removeQueries: vi.fn(),
+    getQueryData: vi.fn((queryKey: readonly unknown[]) => (queryKey.at(-1) === 'older' ? undefined : state.notifications)),
     setQueryData: vi.fn((
       _queryKey: readonly unknown[],
       updater: NotificationsResponse | ((old: NotificationsResponse | undefined) => NotificationsResponse | undefined),
@@ -587,7 +588,7 @@ describe('mobile notification hooks', () => {
 
     const operation = bulkOperation()
     const context = await mutation.onMutate?.(operation)
-    expect(mocks.state.notifications).toEqual({ items: [], unreadCount: 0 })
+    expect(mocks.state.notifications).toEqual({ items: [], unreadCount: 0, totalCount: 0 })
 
     const result = await mutation.mutationFn(operation)
     mutation.onSettled?.(result, null, operation, context)

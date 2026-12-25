@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { CHART_PLOT_HEIGHT, getChartView } from '../chat/chart-card-core'
+import { CHART_PLOT_HEIGHT, getChartBars, getChartView } from '../chat/chart-card-core'
 import type { ChartBlock } from '../types/chat'
 
 const chart = (kind: ChartBlock['kind'], values: number[], unit?: string): ChartBlock => ({
@@ -54,5 +54,32 @@ describe('chart view', () => {
     expect(view.unit).toBe(caption)
     expect(view.summary).toMatchObject({ count: 2, highLabel: 'p0', high: spoken, lowLabel: 'p1' })
     expect(view.title).toBe('Pages')
+  })
+
+  it.each([
+    { name: 'a week as initials', labels: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], layout: 'strokes', first: 'M' },
+    { name: 'a few short names whole', labels: ['Aug', 'Sep', 'Oct'], layout: 'strokes', first: 'Aug' },
+    { name: 'days of the month whole, because their first digit says nothing', labels: Array.from({ length: 10 }, (_, day) => `${day + 10}`), layout: 'strokes', first: '10' },
+    { name: 'many habit names as rows', labels: ['Read', 'Run in the park', 'Reply', 'Review', 'Rest', 'Row', 'Relax'], layout: 'rows', first: 'Read' },
+    { name: 'long names as rows', labels: ['Read 10 pages before bed', 'Run in the park'], layout: 'rows', first: 'Read 10 pages before bed' },
+    { name: 'too many strokes for one line as rows', labels: Array.from({ length: 30 }, () => 'Mon'), layout: 'rows', first: 'Mon' },
+  ])('shows $name', ({ labels, layout, first }) => {
+    const view = getChartView({ kind: 'bar', title: 'Pages', points: labels.map((label, value) => ({ label, value })) }, 'en')
+    const bars = getChartBars(view, labels.length)
+    expect(bars.layout).toBe(layout)
+    expect(bars.bars[0]!.short).toBe(first)
+  })
+
+  it('shows a value below zero as a row, and marks the highest value and not the longest bar', () => {
+    const bars = getChartBars(getChartView(chart('bar', [12, -20, 8]), 'en'), 3)
+    expect(bars.layout).toBe('rows')
+    expect(bars.bars.map(bar => bar.hot)).toEqual([true, false, false])
+  })
+
+  it('marks each highest value of the whole chart, and no bar when the highest one is not shown yet', () => {
+    const hot = (values: number[], shown: number) => getChartBars(getChartView(chart('bar', values), 'en'), shown).bars.map(bar => bar.hot)
+    expect(hot([5, 8, 8], 3)).toEqual([false, true, true])
+    expect(hot([5, 8, 9], 2)).toEqual([false, false])
+    expect(hot([5, 8, 9], 3)).toEqual([false, false, true])
   })
 })

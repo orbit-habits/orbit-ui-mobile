@@ -7,7 +7,7 @@ import { enUS,ptBR } from 'date-fns/locale'
 import { useLocale,useTranslations } from 'next-intl'
 import { useRouter,useSearchParams } from 'next/navigation'
 import { buildHabitCreateHref } from '@orbit/shared/utils'
-import { formatWeekdayLabels,formatCalendarSpanEnds,formatCalendarSpanTitle,formatCalendarDayTitle,orderCalendarDayEntries,filterCalendarSyncEventsByDate,isCalendarDayLoggable,buildCalendarRangeModel,CALENDAR_HORIZONTAL_SWIPE_DIRECTION_RATIO,CALENDAR_MONTH_SWIPE_THRESHOLD,filterRecurringDayMap,resolveCalendarMonthDisplayState,shouldOpenCalendarImportSheet,calendarImportRouteRequestKey } from '@orbit/shared/utils'
+import { formatWeekdayLabels,formatCalendarSpanEnds,formatCalendarSpanTitle,formatCalendarDayTitle,orderCalendarDayEntries,filterCalendarSyncEventsByDate,isCalendarDayLoggable,buildCalendarRangeModel,calendarRangeDayKey,CALENDAR_HORIZONTAL_SWIPE_DIRECTION_RATIO,CALENDAR_MONTH_SWIPE_THRESHOLD,filterRecurringDayMap,resolveCalendarMonthDisplayState,shouldOpenCalendarImportSheet,calendarImportRouteRequestKey } from '@orbit/shared/utils'
 import { getCalendarEntryMutationKey } from '@orbit/shared/hooks'
 import { useCalendarEntryMutationLock } from '@/hooks/use-calendar-entry-mutation-lock'
 import { useCalendarData,useCalendarRange } from '@/hooks/use-calendar-data'
@@ -331,13 +331,14 @@ export function useCalendarScreenState(props: Readonly<CalendarPageContentProps>
   const calendarRangeState = useCalendarRangeState({ ...props, ...calendarScreenSession })
   const calendarDisplayState = useCalendarDisplayState({ ...calendarRangeState, ...calendarScreenSession, ...calendarEventState, ...props })
   const calendarDateActions = useCalendarDateActions({ ...calendarScreenSession, ...props })
-  const calendarEntryState = useCalendarEntryState({ ...props, ...calendarDisplayState, ...calendarScreenSession, ...calendarEventState })
   const calendarViewModel = useCalendarViewModel({ ...props, ...calendarScreenSession, ...calendarDisplayState, ...calendarRangeState })
+  const selectedDay = props.view === 'range' ? calendarRangeDayKey(calendarViewModel.rangeModel, props.selectedDay) : props.selectedDay
+  const calendarEntryState = useCalendarEntryState({ ...props, ...calendarDisplayState, ...calendarScreenSession, ...calendarEventState, selectedDay })
   const calendarMonthSwipe = useCalendarMonthSwipe({ ...calendarDateActions, ...calendarScreenSession })
   const orbitLine = <CalendarOrbitLine {...props} {...calendarScreenSession} {...calendarRangeState} {...calendarDisplayState} {...calendarViewModel} />
   const calendarHeaderState = useCalendarHeaderState({ ...calendarViewModel, ...props, ...calendarScreenSession, ...calendarRangeState, ...calendarDisplayState, ...calendarDateActions, orbitLine })
   const dayIsPage = !calendarScreenSession.isWideDesktop
-  return { dayPageOpen: dayPageOpen && dayIsPage, openDayPage: () => { if (dayIsPage) setDayPageOpen(true) }, closeDayPage: () => setDayPageOpen(false), pickerOpen, openPicker: () => setPickerOpen(true), closePicker: () => setPickerOpen(false), ...props, ...calendarScreenSession, ...calendarEventState, ...calendarRangeState, ...calendarDisplayState, ...calendarDateActions, ...calendarEntryState, ...calendarViewModel, ...calendarMonthSwipe, ...calendarHeaderState }
+  return { dayPageOpen: dayPageOpen && dayIsPage, openDayPage: () => { if (dayIsPage) setDayPageOpen(true) }, closeDayPage: () => setDayPageOpen(false), pickerOpen, openPicker: () => setPickerOpen(true), closePicker: () => setPickerOpen(false), ...props, ...calendarScreenSession, ...calendarEventState, ...calendarRangeState, ...calendarDisplayState, ...calendarDateActions, ...calendarEntryState, ...calendarViewModel, ...calendarMonthSwipe, ...calendarHeaderState, selectedDay }
 }
 
 export type CalendarScreenState = ReturnType<typeof useCalendarScreenState>

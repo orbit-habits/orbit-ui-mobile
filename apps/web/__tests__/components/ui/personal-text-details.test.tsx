@@ -65,6 +65,13 @@ describe('personal text font measurements', () => {
     expect(container.querySelector('[data-personal-text-expanded]')).toBeNull()
   })
 
+  it('offers no disclosure for a whole name whose words only reach below the line with their descender room', async () => {
+    vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(44)
+    render(<PersonalTextDetails>{'Read for 20 minutes'}</PersonalTextDetails>)
+    await act(() => document.fonts.ready.then(() => undefined))
+    expect(screen.queryByRole('button')).not.toBeInTheDocument()
+  })
+
   it('remeasures when the initial font set becomes ready', async () => {
     let ready!: () => void
     const fonts = document.fonts

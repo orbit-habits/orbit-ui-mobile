@@ -150,6 +150,7 @@ export function ProfileApiKeys({ profile, unlocked, top, onBack, onMcp }: Readon
             {management.createKeyError && !creationMode ? <ErrorText>{management.createKeyError}</ErrorText> : null}
             {management.revokeKeyError ? <ErrorText>{management.revokeKeyError}</ErrorText> : null}
             {stepUp.error ? <ErrorText>{stepUp.error}</ErrorText> : null}
+            <div data-scene="sky" aria-hidden="true" className="k-sky" style={{ height: 190 }} />
           </section>
         </PageScreen>
       ) : (

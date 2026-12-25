@@ -18,9 +18,13 @@ export const styles = StyleSheet.create({
     borderRadius: 999,
     overflow: 'hidden',
   },
+  selection: {
+    marginLeft: -SPACING.s12,
+  },
   bodyButton: {
     flex: 1,
     minWidth: 0,
+    minHeight: TOUCH_TARGET_MIN,
     alignSelf: 'stretch',
     flexDirection: 'row',
     alignItems: 'center',
@@ -36,11 +40,6 @@ export const styles = StyleSheet.create({
     fontFamily: 'Geist_400Regular',
     fontSize: 13,
     lineHeight: 19,
-  },
-  description: {
-    fontFamily: 'Geist_400Regular',
-    fontSize: 14,
-    lineHeight: 21.7,
   },
   trailing: {
     flexDirection: 'row',

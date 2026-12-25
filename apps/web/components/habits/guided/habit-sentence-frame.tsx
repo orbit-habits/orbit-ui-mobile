@@ -56,7 +56,7 @@ export function useHabitSentencePieces(flow: GuidedFlow, formHelpers: HabitFormH
   const input = habitSentenceInputFromForm({ ...values, title, isGeneral: formHelpers.isGeneral }, {
     translate, locale, displayTime, reminderTimes: fields.reminderTimes, tags: tagNames, goals: goalTitles,
     subHabitCount: (fields.subHabitTitles ?? []).filter((title) => title.trim() !== '').length,
-    timeFallback: step === 'time' ? HOUR_FALLBACK : undefined,
+    timeFallback: step === 'time' && !flow.answers.time ? HOUR_FALLBACK : undefined,
   })
   const answered = { when: flow.answers.when || flow.mode === 'edit', time: flow.answers.time || flow.mode === 'edit' }
   return buildHabitSentence({ ...answeredHabitSentence(input, step, answered, values), typeChosen: step === 'type' }, translate)
@@ -86,14 +86,16 @@ function frameScene(step: HabitFlowStepKey, object: unknown, daysChosen: boolean
 
 function SummaryTail({ view, ways }: Readonly<{ view: FlowStepView; ways: ReactNode }>) {
   return <>
-    {view.line ? <Caption>{view.line}</Caption> : null}
-    {view.free}
+    <div className="k-tail">
+      {view.line ? <Caption>{view.line}</Caption> : null}
+      {view.free}
+    </div>
     {ways ? <Ways>{ways}</Ways> : null}
   </>
 }
 
 function frameDesk({ doors, editSummary, view, ways, noteOff }: Readonly<{ doors?: FlowStepView; editSummary: boolean; view: FlowStepView; ways: ReactNode; noteOff: boolean }>) {
-  if (doors) return <Desk note={doors.line ?? undefined} ways={<FrameWays view={doors} />}>{doors.options}{doors.free}</Desk>
+  if (doors) return <Desk note={doors.line ?? undefined} ways={<FrameWays view={doors} />}>{doors.free}{doors.options}</Desk>
   if (editSummary) return null
   return <Desk note={noteOff ? undefined : view.line ?? undefined} ways={ways}>{view.options}{view.free}</Desk>
 }
@@ -105,7 +107,7 @@ export function HabitSentenceFrame({ flow, formHelpers, fields, view, step, onBa
   useFocusOnStepChange(step)
   const discardOpen = useDiscardSheetOpen()
   const pieces = useHabitSentencePieces(flow, formHelpers, fields, step)
-  const item = { itemType: formHelpers.form.watch('itemType'), isGeneral: formHelpers.isGeneral }
+  const item = { ...formHelpers.form.watch(), isGeneral: formHelpers.isGeneral }
   const activeId = habitSentenceWordOfStep(step)
   const hasActive = pieces.some((piece) => piece.kind === 'word' && piece.id === activeId)
   const showQuestion = !asTitle && step !== 'summary' && !hasActive && (Boolean(activeId) || step === 'emoji')
