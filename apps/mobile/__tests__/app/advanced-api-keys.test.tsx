@@ -243,6 +243,15 @@ describe('useApiKeyManagement', () => {
     expect(hook.current.createKeyError).toBe('orbitMcp.createKeyError')
   })
 
+  it('shows the reason of the server when it refuses a new key', async () => {
+    mocks.fetch.mockResolvedValue(Response.json({ error: 'Too many API keys', errorCode: 'MAX_API_KEYS' }, { status: 400 }))
+    const hook = renderApiKeys({ isOnline: true })
+
+    await TestRenderer.act(async () => { await hook.current.handleCreateKey({ name: 'CI key' }, () => Promise.resolve()) })
+
+    expect(hook.current.createKeyError).toBe('errors.api.apiKeyLimit')
+  })
+
   it('optimistically revokes a key and rolls back on error', async () => {
     queryClient.setQueryData(apiKeyKeys.lists(), [apiKey('a'), apiKey('b')])
     const hook = renderApiKeys()
