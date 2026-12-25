@@ -136,6 +136,25 @@ describe('the tool that adds an interval', () => {
     expect(tool(form.reminderAddOffset)).toHaveFocus()
   })
 
+  it('gives the focus to the reminders when the new one is the last that the habit takes', async () => {
+    openStep({}, FULL_OFFSETS.slice(1))
+    await tap(tool(form.reminderAddOffset))
+    await tap(tool(en.common.add))
+    expect(held.offsets).toHaveLength(FULL_OFFSETS.length)
+    expect(tool(form.reminderAddOffset)).toBeDisabled()
+    expect(screen.getAllByRole('checkbox', { checked: true })[0]).toHaveFocus()
+  })
+
+  it.each(['1,5', '1.5'])('takes "%s" hours as one hour and a half', async (typed) => {
+    openStep()
+    await tap(tool(form.reminderAddOffset))
+    await write(form.reminderCustomLabel, typed)
+    expect(screen.getByRole('textbox', { name: form.reminderCustomLabel })).toHaveValue(typed)
+    await tap(answer(form.reminderUnitHours))
+    await tap(tool(en.common.add))
+    expect(held.offsets).toEqual([90, 15, 0])
+  })
+
   it('adds with Enter in the number', async () => {
     openStep()
     await tap(tool(form.reminderAddOffset))

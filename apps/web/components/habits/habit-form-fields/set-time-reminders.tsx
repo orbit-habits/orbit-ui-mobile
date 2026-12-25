@@ -1,11 +1,11 @@
 'use client'
 
-import { useRef, useState } from 'react'
-import { useTranslations } from 'next-intl'
+import { useLayoutEffect, useRef, useState } from 'react'
+import { useLocale, useTranslations } from 'next-intl'
 import type { Time24 } from '@orbit/shared/contracts/forms'
-import { createUseSetTimeReminders, REMINDER_OFFSET_SIDES, REMINDER_OFFSET_UNITS, type ReminderOffsetSide, type ReminderOffsetUnit, type ReminderTool } from '@orbit/shared/hooks'
+import { createUseSetTimeReminders, reminderAmountText, REMINDER_OFFSET_SIDES, REMINDER_OFFSET_UNITS, type ReminderOffsetSide, type ReminderOffsetUnit, type ReminderTool } from '@orbit/shared/hooks'
 import type { ScheduledReminderTime, ScheduledReminderWhen } from '@orbit/shared/types/habit'
-import { agreeHourArticle, formatHabitReminderLabel } from '@orbit/shared/utils'
+import { agreeHourArticle, formatHabitReminderLabel, goalAmountFromStepper, readTypedNumber } from '@orbit/shared/utils'
 import { Answers } from '@/components/kit/answers'
 import { NumberStepper } from '@/components/kit/number-stepper'
 import { ToolPill } from '@/components/kit/tool-pill'
@@ -23,15 +23,16 @@ const FIRST_CLOCK: Time24 = '20:00'
 
 function OffsetTool({ onAdd }: Readonly<{ onAdd: (amount: number, unit: ReminderOffsetUnit, side: ReminderOffsetSide) => void }>) {
   const t = useTranslations()
+  const locale = useLocale()
   const [typed, setTyped] = useState(String(FIRST_AMOUNT))
   const [unit, setUnit] = useState<ReminderOffsetUnit>('min')
   const [side, setSide] = useState<ReminderOffsetSide>('before')
-  const amount = Number(typed)
+  const amount = readTypedNumber(typed) ?? 0
   const add = () => onAdd(amount, unit, side)
   return <>
     <Caption>{t('habits.form.reminderCustomLabel')}</Caption>
-    <NumberStepper value={amount} lessLabel={t('habits.form.reminderLess')} moreLabel={t('habits.form.reminderMore')} onChange={(next) => setTyped(String(next))}
-      typing={{ text: typed, label: t('habits.form.reminderCustomLabel'), onText: (text) => setTyped(text.replaceAll(/\D/g, '')), onSubmit: add }} />
+    <NumberStepper value={amount} lessLabel={t('habits.form.reminderLess')} moreLabel={t('habits.form.reminderMore')} onChange={(next) => setTyped(goalAmountFromStepper(next, locale))}
+      typing={{ text: typed, label: t('habits.form.reminderCustomLabel'), onText: (text) => setTyped(reminderAmountText(text)), onSubmit: add }} />
     <Answers label={t('habits.form.reminderCustomUnit')} value={unit} onChange={setUnit} options={REMINDER_OFFSET_UNITS.map((value) => ({ value, label: t(UNIT_LABELS[value]) }))} />
     <Answers label={t('habits.form.reminderDirection')} value={side} onChange={setSide} options={REMINDER_OFFSET_SIDES.map((value) => ({ value, label: t(SIDE_LABELS[value]) }))} />
     <div><ToolPill icon={Plus} onPress={add}>{t('common.add')}</ToolPill></div>
@@ -69,7 +70,16 @@ export function SetTimeReminders({ onRefuse, ...input }: Readonly<SetTimeReminde
   const list = useSetTimeReminders({ ...input, onRefuse: (key, values) => onRefuse(t(key, values)) })
   const clockLabel = ({ when, time }: ScheduledReminderTime) => agreeHourArticle(t(when === 'day_before' ? 'habits.form.scheduledReminderDayBeforeAt' : 'habits.form.scheduledReminderSameDayAt', { time: displayTime(time) }))
   const tools = useRef<HTMLDivElement>(null)
-  const returnTo = (tool: ReminderTool) => tools.current?.querySelector<HTMLButtonElement>(`[data-tool="${tool}"] button`)?.focus()
+  const closed = useRef<ReminderTool | null>(null)
+  const returnTo = (tool: ReminderTool) => { closed.current = tool }
+  useLayoutEffect(() => {
+    const row = tools.current
+    if (!closed.current || !row) return
+    const opener = row.querySelector<HTMLButtonElement>(`[data-tool="${closed.current}"] button:not(:disabled)`)
+    const reminder = row.parentElement?.querySelector<HTMLButtonElement>('[role="checkbox"][aria-checked="true"]')
+    closed.current = null
+    ;(opener ?? reminder)?.focus()
+  })
   return <>
     {list.tool || list.reminders.length === 0 ? null : <Answers multiple label={t('habits.sentence.reminderChoices')} value={list.on} onChange={list.toggle}
       options={list.reminders.map((reminder) => ({ value: reminder.id, disabled: reminder.disabled, label: reminder.kind === 'offset' ? formatHabitReminderLabel(reminder.minutes, (key) => t(key)) : clockLabel(reminder.reminder) }))} />}

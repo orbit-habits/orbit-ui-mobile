@@ -12,7 +12,7 @@ import { ConversationReveal } from './conversation-motion'
 import { AskOpenContext } from './ask-stage'
 import { ChatCardOperationContext } from '@/hooks/use-chat-card-operation'
 
-import { memo, useCallback, useEffect, useLayoutEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { memo, startTransition, useCallback, useEffect, useLayoutEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { defaultRangeExtractor, useVirtualizer } from '@tanstack/react-virtual'
 import { useChatNavigation } from '@/hooks/use-chat-navigation'
 import { useTurnActions } from '@/hooks/use-turn-actions'
@@ -252,15 +252,42 @@ type TurnShared = Omit<React.ComponentProps<typeof ConversationTurn>, 'msg' | 'i
 
 const WINDOW_AFTER = 60
 const TURN_ESTIMATE = 160
+const TURNS_IN_PIECE = 4
 
-function ConversationTurns({ messages, contexts, feedRef, shared }: Readonly<{ messages: readonly ChatMessage[]; contexts: readonly MessageContext[]; feedRef: { current: HTMLDivElement | null }; shared: TurnShared }>) {
+function useWaitingTurns(count: number): number {
+  const [waiting, setWaiting] = useState(count)
+  const [known, setKnown] = useState(count)
+  if (known !== count) {
+    setKnown(count)
+    if (known === 0 && count <= WINDOW_AFTER) setWaiting(Math.max(0, count - TURNS_IN_PIECE))
+  }
+  useEffect(() => {
+    if (waiting > 0) startTransition(() => setWaiting(count > WINDOW_AFTER ? 0 : Math.max(0, waiting - TURNS_IN_PIECE)))
+  }, [count, waiting])
+  return waiting
+}
+
+function showThreadEnd(feed: HTMLDivElement, threadScroll: ChatController['threadScroll']) {
+  feed.scrollTo({ top: feed.scrollHeight, behavior: 'auto' })
+  threadScroll.recordScroll(feed.scrollTop, feed.scrollHeight - feed.clientHeight)
+}
+
+function ConversationTurns({ messages, contexts, feedRef, threadScroll, shared }: Readonly<{ messages: readonly ChatMessage[]; contexts: readonly MessageContext[]; feedRef: { current: HTMLDivElement | null }; threadScroll: ChatController['threadScroll']; shared: TurnShared }>) {
   const heights = useRef(new Map<string, number>())
+  const waiting = useWaitingTurns(messages.length)
+  useLayoutEffect(() => {
+    if (feedRef.current?.querySelector('article') && threadScroll.isFollowing()) showThreadEnd(feedRef.current, threadScroll)
+  }, [feedRef, threadScroll, waiting])
   useLayoutEffect(() => {
     if (messages.length > WINDOW_AFTER) return
     for (const turn of feedRef.current?.querySelectorAll<HTMLElement>('article[data-id]') ?? []) heights.current.set(turn.dataset.id!, turn.offsetHeight)
-  }, [feedRef, messages])
+  }, [feedRef, messages, waiting])
+  if (messages.length > WINDOW_AFTER && waiting > 0) return null
   if (messages.length > WINDOW_AFTER) return <WindowedTurns messages={messages} contexts={contexts} feedRef={feedRef} heights={heights} shared={shared} />
-  return messages.map((msg, index) => <ConversationTurn key={msg.id} {...shared} msg={msg} index={index} context={contexts[index]!} last={index === messages.length - 1} />)
+  return messages.slice(waiting).map((msg, place) => {
+    const index = waiting + place
+    return <ConversationTurn key={msg.id} {...shared} msg={msg} index={index} context={contexts[index]!} last={index === messages.length - 1} />
+  })
 }
 
 /**
@@ -466,8 +493,7 @@ function useRegisterChatContainer(
     threadScroll.recordScroll(element.scrollTop, element.scrollHeight - element.clientHeight)
     threadScroll.followLatest(element.scrollTop)
     if (!element.querySelector('article')) return
-    element.scrollTo({ top: element.scrollHeight, behavior: 'auto' })
-    threadScroll.recordScroll(element.scrollTop, element.scrollHeight - element.clientHeight)
+    showThreadEnd(element, threadScroll)
   }, [chatContainerRef, threadScroll])
 }
 
@@ -481,6 +507,7 @@ function usePeek(limited: boolean, keepsThread: () => boolean) {
   return [peek, setPeek] as const
 }
 
+/** The press that opens the conversation draws its frame and its field, and the turns follow in short pieces, the newest first. */
 export function AstraConversation({ chat, notice }: Readonly<{ chat: ChatController; notice?: ReactNode }>) {
   const t = useTranslations()
   const history = useConversationHistory()
@@ -617,7 +644,7 @@ export function AstraConversation({ chat, notice }: Readonly<{ chat: ChatControl
     <AskOpenContext.Provider value={setAsking}>
     <ChatCardOperationContext.Provider value={trackCardOperation}>
     <div className="cv" data-screen="chat" data-paper={recording ? 'moment' : undefined}>
-      <div className="isolate flex min-h-0 flex-1 flex-col" inert={libraryOpen} aria-hidden={libraryOpen}>
+      <div className="cv-talk isolate flex min-h-0 flex-1 flex-col" inert={libraryOpen} aria-hidden={libraryOpen}>
       <div data-conversation-header="" className="cv-top relative z-6">
         <TopBar onBack={peek ? () => setPeek(false) : close} backLabel={t('common.closeConversation')} tools={<ConversationTools browseRef={browseHeaderRef} onBrowse={() => openLibrary(browseHeaderRef)} onHistory={limited && !peek && messages.length > 0 ? () => setPeek(true) : undefined} onDelete={history.requestDelete} isSending={chat.isSending} operationBusy={isPendingOperationBusy} />} />
       </div>
@@ -638,7 +665,7 @@ export function AstraConversation({ chat, notice }: Readonly<{ chat: ChatControl
         aria-label={t('chat.title')}
       >
         <div ref={threadContentRef} className="cv-thread">
-        <ConversationTurns messages={messages} contexts={messageContexts} feedRef={chatContainerRef} shared={turnShared} />
+        <ConversationTurns messages={messages} contexts={messageContexts} feedRef={chatContainerRef} threadScroll={threadScroll} shared={turnShared} />
         <PendingTurn show={showPendingReply} steps={traceSteps} visible={pendingVisible} />
         </div>
         {messages.length > 0 ? <p data-testid="astra-ai-disclosure" className="cv-disclosure">{t('aiDisclosure.notMedicalAdvice')}</p> : null}

@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslations } from 'next-intl'
 import { SPACING } from '@orbit/shared/theme'
 import { isRecapShareEmpty, type RecapSharePeriod } from '@orbit/shared/utils'
@@ -89,8 +89,12 @@ export function ShareCardSheet({ onClose }: Readonly<ShareCardSheetProps>) {
   const height = useWindowHeight()
   const close = () => { resetFeedback(); onClose() }
   const top = <TopBar onBack={close} backLabel={t('common.close')} />
-  const views = <div data-share-period-question=""><Answers<RecapSharePeriod> oneLine label={question} value={period} options={[{ value: 'week' as const, label: t('shareCard.periods.week') }, { value: 'month' as const, label: t('shareCard.periods.month') }, { value: 'year' as const, label: t('shareCard.periods.year') }].map((option) => ({ ...option, disabled: isSharing }))} onChange={(value) => { if (value === period) return; resetFeedback(); setPeriod(value) }} /></div>
+  const periods = useRef<HTMLDivElement>(null)
+  const views = <div ref={periods} data-share-period-question=""><Answers<RecapSharePeriod> oneLine label={question} value={period} options={[{ value: 'week' as const, label: t('shareCard.periods.week') }, { value: 'month' as const, label: t('shareCard.periods.month') }, { value: 'year' as const, label: t('shareCard.periods.year') }].map((option) => ({ ...option, disabled: isSharing }))} onChange={(value) => { if (value === period) return; resetFeedback(); setPeriod(value) }} /></div>
   const noCard = !isLoading && (isError || isEmpty)
+  useLayoutEffect(() => {
+    if (document.activeElement === document.body) periods.current?.querySelector<HTMLElement>('[aria-checked="true"]')?.focus({ preventScroll: true })
+  }, [noCard])
   return (
     <MomentOverlay label={question} onClose={close} dataAttributes={{ 'data-share-card-sheet': '' }}>
       <div className="mx-auto flex min-h-0 w-full max-w-[520px] flex-1 flex-col">

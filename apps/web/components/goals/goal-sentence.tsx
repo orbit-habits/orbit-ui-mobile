@@ -67,7 +67,7 @@ function DeadlineDesk({ draft, advance, note }: Readonly<Pick<GoalSentenceProps,
   }
   return (
     <Desk note={note} ways={<PillButton onClick={submitWords}>{t('habits.flow.continue')}</PillButton>}>
-      <Answers label={t('goals.form.deadlineQuestion')} value={chosen} oneLine options={GOAL_DEADLINE_CHOICES.map(({ choice, label }) => ({ value: choice, label: t(label), disabled: valueOf(choice) === null }))} onChange={(choice) => { const value = valueOf(choice); if (value !== null) choose(value) }} />
+      <Answers label={t('goals.form.deadlineQuestion')} value={chosen} oneLine options={GOAL_DEADLINE_CHOICES.map(({ choice, label }) => ({ value: choice, label: t(label), disabled: valueOf(choice) === null }))} onChange={(choice, via) => { const value = valueOf(choice); if (via !== 'arrow' && value !== null) choose(value) }} />
       <Input label={t('habits.flow.when.freeLabel')} placeholder={t('goals.form.deadlineWordsPlaceholder')} name="goal-deadline-words" value={words} error={issue} onChange={(value) => { setIssue(undefined); setWords(value) }} onSubmit={submitWords} />
       <DateField label={t('habits.flow.when.calendar')} value={draft.deadline} minDate={today} onChange={(date) => { if (date) choose(date) }} />
     </Desk>

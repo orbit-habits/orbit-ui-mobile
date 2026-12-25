@@ -5,7 +5,7 @@ import { getBodyReader, type BodySource } from '../utils/body-reader'
 import { accountEventPayloadSchema, type AccountEventPayload } from '../types/account-event'
 
 export type ParsedAccountEvent =
-  | { type: 'ready'; connectionId: string; id: null }
+  | { type: 'ready'; connectionId: string; replayed: boolean; id: null }
   | { type: 'changes' | 'resync'; payload: AccountEventPayload; id: string | null }
 
 export function createAccountEventParser(): { feed: (chunk: string) => ParsedAccountEvent[] } {
@@ -42,7 +42,7 @@ function parseBlock(block: string): ParsedAccountEvent | null {
   if (type === 'ready') {
     if (typeof payload !== 'object' || payload === null || !('connectionId' in payload)) return null
     return typeof payload.connectionId === 'string' && payload.connectionId
-      ? { type, connectionId: payload.connectionId, id: null } : null
+      ? { type, connectionId: payload.connectionId, replayed: 'replayed' in payload && payload.replayed === true, id: null } : null
   }
   const result = accountEventPayloadSchema.safeParse(payload)
   if (!result.success) return { type: 'resync', payload: { v: 1, changes: [] }, id: field('id')[0] || null }
@@ -56,12 +56,19 @@ interface StreamResponse {
   body: BodySource | null | undefined
 }
 
+/** Two times of the running app: no account read of it happened before `startedAt`, and it sent none before `firstReadAt`. */
+export interface AccountEventAppStart {
+  startedAt: number
+  firstReadAt: number
+}
+
 interface AccountEventStreamOptions {
-  open: (signal: AbortSignal, lastEventId: string | null) => Promise<StreamResponse | { sessionRejected: true }>
+  appStart: AccountEventAppStart
+  open: (signal: AbortSignal, lastEventId: string | null, readAge: () => number | null) => Promise<StreamResponse | { sessionRejected: true }>
   lastEventId?: string | null
   resumed?: boolean
   onEvent: (event: ParsedAccountEvent) => void
-  onOpen: (openedAt: number, hasReplayCursor: boolean) => void
+  onOpen: (coveredSince: number, hasReplayCursor: boolean) => void
   onFirstFailure?: (failedAt: number) => void
   onError?: (error: unknown) => void
   onReconnect: () => void
@@ -115,11 +122,21 @@ function handleStreamFailure(error: unknown, opened: boolean, options: AccountEv
   }
 }
 
+function readCoveredSince(replayed: boolean, sentAt: number, { startedAt, firstReadAt }: AccountEventAppStart): number {
+  const readyAt = Date.now()
+  return replayed && readyAt - sentAt <= firstReadAt - startedAt ? startedAt : readyAt
+}
+
 async function consumeConnectionAttempt(options: AccountEventStreamOptions, state: ConnectionState): Promise<boolean> {
-  let opened = false
+  const attempt = { opened: false, sentAt: 0 }
+  const readAge = () => {
+    attempt.sentAt = Date.now()
+    const age = Math.ceil(attempt.sentAt - options.appStart.startedAt)
+    return state.lastEventId || age < 0 ? null : age
+  }
   let retryAfter: number | null = null
   try {
-    const response = await options.open(options.signal, state.lastEventId)
+    const response = await options.open(options.signal, state.lastEventId, readAge)
     if ('sessionRejected' in response) return false
     if (response.status === 401 || response.status === 429) {
       state.retry = Math.min(state.retry + 1, 5)
@@ -127,21 +144,25 @@ async function consumeConnectionAttempt(options: AccountEventStreamOptions, stat
       return true
     }
     const body = requireStreamBody(response)
-    opened = true
-    state.failureReported = false
-    state.reportNextFailure = true
-    if (streamIsActive(options.signal)) options.onOpen(Date.now(), Boolean(state.lastEventId))
     const outcome = await readEvents(body, options.signal, (event) => {
+      if (event.type === 'ready') {
+        attempt.opened = true
+        state.failureReported = false
+        state.reportNextFailure = true
+        if (streamIsActive(options.signal)) {
+          options.onOpen(readCoveredSince(event.replayed, attempt.sentAt, options.appStart), Boolean(state.lastEventId))
+        }
+      }
       if (event.id) state.lastEventId = event.id
       options.onEvent(event)
       state.retry = 0
     })
     if (outcome === 'interrupted') state.retry = Math.min(state.retry + 1, 5)
   } catch (error: unknown) {
-    handleStreamFailure(error, opened, options, state)
+    handleStreamFailure(error, attempt.opened, options, state)
     retryAfter = errorRetryAfter(error)
   }
-  if (opened && streamIsActive(options.signal)) options.onReconnect()
+  if (attempt.opened && streamIsActive(options.signal)) options.onReconnect()
   await waitForRetry(options.signal, retryAfter ?? Math.min(1000 * 2 ** state.retry, 30000))
   return true
 }

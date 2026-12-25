@@ -435,12 +435,15 @@ describe('move picker initial positioning', () => {
     expect(scrollTo).not.toHaveBeenCalled()
     const scroll = tree.root.findAll((node) => node.type === 'ScrollView' && node.props.testID === 'move-destinations-scroll')[0]!
     expect(scroll.props.nestedScrollEnabled).toBe(true)
+    const shown = () => StyleSheet.flatten(tree.root.findAll((node) => node.type === 'ScrollView' && node.props.testID === 'move-destinations-scroll')[0]!.props.style as StyleProp<ViewStyle>).opacity
+    expect(shown()).toBe(0)
     await TestRenderer.act(() => {
       (scroll.props.onLayout as () => void)()
       expect(scrollTo).not.toHaveBeenCalled()
       ;(scroll.props.onContentSizeChange as () => void)()
     })
     expect(scrollTo).toHaveBeenCalledExactlyOnceWith({ y: 520, animated: false })
+    expect(shown()).toBe(1)
     await TestRenderer.act(() => {
       (findSearchInputs(tree)[0]!.props.onChangeText as (query: string) => void)('Parent')
     })

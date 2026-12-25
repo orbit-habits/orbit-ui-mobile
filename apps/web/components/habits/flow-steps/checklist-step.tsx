@@ -35,7 +35,7 @@ export function useChecklistStepView(props: Readonly<ChecklistStepProps>): FlowS
   return {
     question: t('habits.flow.optional.checklist'),
     line: t('habits.flow.checklist.line'),
-    options: <Answers label={t('habits.flow.optional.checklist')} value={null} onChange={(value) => { if (value === 'none') pending.leave(onContinue); else setQuestion('templates') }} options={[
+    options: <Answers label={t('habits.flow.optional.checklist')} value={null} onChange={(value, via) => { if (via === 'arrow') return; if (value === 'none') pending.leave(onContinue); else setQuestion('templates') }} options={[
       { value: 'none', label: t('habits.flow.optional.no'), hint: hasItems ? t('habits.flow.checklist.noWithItems') : undefined, disabled: hasItems },
       { value: 'template', label: t('habits.flow.checklist.useTemplate') },
     ]} />,

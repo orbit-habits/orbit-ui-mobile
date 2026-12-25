@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { createUseDelayedLoading, isReconcilingAgentQueries } from '@orbit/shared/hooks'
 import { getAccountGeneration } from '@/lib/session-epoch'
 import { CancelledError, hashKey, keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
-import { habitListQueryOptions, adjacentHabitDayFilters, dropStaleHabitDeletion, isCachedHabitDeleted, habitKeys, pickQueryFields, waitForHabitListWrites, QUERY_STALE_TIMES, type HabitListOptions } from '@orbit/shared/query'
+import { habitListQueryOptions, adjacentHabitDayFilters, dropStaleHabitDeletion, isCachedHabitDeleted, habitKeys, pickQueryFields, readHabitPage, waitForHabitListWrites, QUERY_STALE_TIMES, type HabitListOptions } from '@orbit/shared/query'
 import { API } from '@orbit/shared/api'
 import {
   buildHabitQueryString,
@@ -21,22 +21,19 @@ import type {
   PaginatedResponse,
 } from '@orbit/shared/types/habit'
 import {
-  createPaginatedSchema,
   habitDetailSchema,
   habitMetricsSchema,
-  habitScheduleItemSchema,
 } from '@orbit/shared/types/habit'
 import { habitLogSchema } from '@orbit/shared/types/calendar'
 import { fetchJson } from '@/lib/api-fetch'
 
-const habitPageSchema = createPaginatedSchema(habitScheduleItemSchema)
 
 const habitReadBehavior = () => ({ handlesError: isReconcilingAgentQueries(), handlesMissing: true })
 
 const useDelayedLoading = createUseDelayedLoading({ useState, useEffect })
 const habitListAdapters = {
   getAccountGeneration,
-  readPage: async (filters: HabitsFilter) => habitPageSchema.parse(await fetchJson<unknown>(
+  readPage: async (filters: HabitsFilter) => readHabitPage(await fetchJson<unknown>(
     buildUrlWithQuery(API.habits.list, buildHabitQueryString(filters)),
   )),
 }

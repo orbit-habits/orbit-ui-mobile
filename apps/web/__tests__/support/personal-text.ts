@@ -12,7 +12,10 @@ export function personalText(text: string | RegExp) {
 export function measureClampedPersonalText() {
   globalThis.ResizeObserver = class implements ResizeObserver {
     constructor(private readonly report: ResizeObserverCallback) {}
-    observe(target: Element) { this.report([{ target, contentRect: target.getBoundingClientRect() } as ResizeObserverEntry], this) }
+    observe(target: Element) {
+      const contentRect = target.getBoundingClientRect()
+      this.report([{ target, contentRect, borderBoxSize: [{ inlineSize: contentRect.width, blockSize: contentRect.height }] as readonly ResizeObserverSize[] } as ResizeObserverEntry], this)
+    }
     unobserve() {}
     disconnect() {}
   }

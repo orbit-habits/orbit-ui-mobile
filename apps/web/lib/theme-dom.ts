@@ -109,10 +109,11 @@ export function resolveWebThemeVariables(
 const SEEN = ':not([data-shell-background][inert] *, [hidden] *)'
 const ORANGE_PAGE = `[data-screen="moment"][data-paper="moment"]${SEEN}, [data-paper="moment"] > [data-screen="page"]${SEEN}`
 
+// WHY: each selector ends in one attribute, so the browser tries it on that part only. A list in `:is()` at the end is tried on every element. https://web.dev/articles/reduce-the-scope-and-complexity-of-style-calculations
 const PAPER_SELECTORS: Readonly<Record<PaperMode, string>> = {
   light: `.dark [data-paper="flip"], [data-paper="moment"] [data-paper="flip"], body:has(${ORANGE_PAGE}) [data-paper="flip"], .light [data-paper="page"]`,
   dark: '.light [data-paper="flip"], .dark [data-paper="page"]',
-  orange: `[data-paper="moment"], [data-shell-scroller]:has(${ORANGE_PAGE}), body:has(${ORANGE_PAGE}) :is([data-shell-bottom], [data-shell-sidebar])`,
+  orange: `[data-paper="moment"], [data-shell-scroller]:has(${ORANGE_PAGE}), body:has(${ORANGE_PAGE}) [data-shell-bottom], body:has(${ORANGE_PAGE}) [data-shell-sidebar]`,
 }
 
 /** The colors of each paper. The order matters: a flipped part on the orange paper is light. */

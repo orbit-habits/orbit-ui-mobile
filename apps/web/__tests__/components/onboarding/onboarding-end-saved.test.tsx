@@ -33,8 +33,8 @@ let client: QueryClient
 const sent = (route: string) => requests.filter((request) => request === route).length
 const press = (name: string) => act(async () => { fireEvent.click(screen.getByRole('button', { name })) })
 const pressOnceShown = async (name: string, role: 'button' | 'link' = 'button') => {
-  const target = await screen.findByRole(role, { name })
-  await act(async () => { fireEvent.click(target) })
+  await screen.findByRole(role, { name })
+  await act(async () => { fireEvent.click(screen.getByRole(role, { name })) })
 }
 const firstQuestion = () => screen.queryByLabelText(flow.guided.what.question.replace('|', ' '), { selector: 'textarea' })
 

@@ -3,6 +3,7 @@
 import { useCallback } from 'react'
 import { captureException } from '@sentry/nextjs'
 import { getHabitDeleteConfirmation } from '@orbit/shared/hooks'
+import { getFriendlyErrorMessage } from '@orbit/shared/utils'
 import { useTranslations } from 'next-intl'
 import type { NormalizedHabit } from '@orbit/shared/types/habit'
 import { useAppToast } from '@/hooks/use-app-toast'
@@ -44,7 +45,7 @@ export function useHabitListConfirmations(queries: { queries: ConfirmationQuerie
       await duplicateHabitMut.mutateAsync(habitToDuplicate.id)
     } catch (error) {
       captureException(error)
-      showError(t('common.error'))
+      showError(getFriendlyErrorMessage(error, t, 'common.error'))
     }
   }, [duplicateHabitMut, habitToDuplicate, setHabitToDuplicate, showError, t])
   const closeDelete = () => setHabitToDelete(null)

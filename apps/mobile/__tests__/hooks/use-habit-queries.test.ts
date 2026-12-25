@@ -369,6 +369,29 @@ describe('useHabits pagination + accessors', () => {
     expect(requests).toHaveLength(2)
   })
 
+  it('checks a full page in short tasks, so a press between them never waits for the whole page', async () => {
+    const items = Array.from({ length: 200 }, (_, index) => createMockHabitScheduleItem({ id: `h-${index}` }))
+    mocks.respond.mockResolvedValue({ items, page: 1, pageSize: 200, totalCount: 200, totalPages: 1 })
+    let task = 0
+    const checked = new Map<number, number>()
+    const parse = JSON.parse.bind(JSON)
+    const read = vi.spyOn(JSON, 'parse').mockImplementation((text, reviver) => {
+      const answer = parse(text, reviver) as { items?: { title: string }[] } | null
+      for (const item of answer?.items ?? []) {
+        const { title } = item
+        Object.defineProperty(item, 'title', { enumerable: true, get: () => { checked.set(task, (checked.get(task) ?? 0) + 1); return title } })
+      }
+      return answer
+    })
+    renderHookCapture(() => useHabits({}))
+    const press = setInterval(() => { task++ })
+    const list = await lastQuery().queryFn() as HabitScheduleItem[]
+    clearInterval(press)
+    read.mockRestore()
+    expect(list.map((item) => item.id)).toEqual(items.map((item) => item.id))
+    expect(Math.max(...checked.values())).toBeLessThan(items.length)
+  })
+
   it('returns an empty child list before habit data has loaded', () => {
     let api: ReturnType<typeof useHabits> | null = null
     function Probe() {

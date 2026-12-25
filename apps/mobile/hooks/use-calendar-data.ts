@@ -5,7 +5,7 @@ import { endOfMonth, startOfMonth } from 'date-fns'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { habitKeys, pickQueryFields, QUERY_STALE_TIMES, getCachedCalendarDayMap } from '@orbit/shared/query'
 import { API } from '@orbit/shared/api'
-import { buildCalendarDayMap, formatAPIDate, parseAPIDate } from '@orbit/shared/utils'
+import { calendarDayMapOf, formatAPIDate } from '@orbit/shared/utils'
 import { calendarMonthResponseSchema } from '@orbit/shared/types/habit'
 import type { CalendarDayEntry } from '@orbit/shared/types/calendar'
 import { apiClient } from '@/lib/api-client'
@@ -24,7 +24,7 @@ function useCalendarRangeQuery(rangeStart: string, rangeEnd: string, enabled = t
   const today = todayKey ?? formatAPIDate(new Date())
   const dayMap = useMemo<Map<string, CalendarDayEntry[]>>(() => {
     if (!query.data) return new Map()
-    return buildCalendarDayMap(query.data, { from: rangeStart, to: rangeEnd }, parseAPIDate(today))
+    return calendarDayMapOf(query.data, { from: rangeStart, to: rangeEnd }, today)
   }, [query.data, rangeStart, rangeEnd, today])
 
   return pickQueryFields(query, ['isLoading', 'isFetching'], {

@@ -4,11 +4,12 @@ import { API } from '@orbit/shared/api'
 import { habitKeys, tagKeys } from '@orbit/shared/query'
 import type { HabitScheduleItem } from '@orbit/shared/types/habit'
 import type { Tag } from '@orbit/shared/types/tag'
-import { installHabitHookHarness, makeHabit, setOnline } from '@/__tests__/support/habit-hook-harness'
+import { createGate, installHabitHookHarness, makeHabit, setOnline } from '@/__tests__/support/habit-hook-harness'
 import { useCreateTag, useDeleteTag } from '@/hooks/use-tags'
 import { flushQueuedMutations } from '@/lib/offline-mutations'
 import { getAll } from '@/lib/offline-queue'
 import { useAppToastStore } from '@/stores/app-toast-store'
+import { useOfflineSyncStore } from '@/stores/offline-sync-store'
 
 const harness = installHabitHookHarness()
 const health: Tag = { id: 'tag-1', name: 'Health', color: '#00ff00' }
@@ -46,4 +47,24 @@ it('keeps a saved tag and its habits when the offline delete is undone, and send
   await deleteThenUndo('tag-1')
   expect(harness.queryClient.getQueryData<HabitScheduleItem[]>(listKey)![0]!.tags).toEqual([health])
   expect(queuedTypes()).toEqual([])
+})
+
+it('keeps no offer to send the delete again after the person undid a tag delete that the server refused', async () => {
+  harness.queryClient.setQueryData<Tag[]>(tagKeys.lists(), [health])
+  setOnline(false)
+  const remove = await harness.renderHook(() => useDeleteTag())
+  await act(async () => { await remove.current.mutateAsync('tag-1') })
+  const answer = createGate()
+  harness.setRoute(`DELETE ${API.tags.delete('tag-1')}`, () => answer.promise.then(() => Response.json({ error: 'Rejected' }, { status: 400 })))
+  setOnline(true)
+  let flush!: Promise<unknown>
+  await act(() => { flush = flushQueuedMutations() })
+  await vi.waitFor(() => expect(harness.requests.filter(({ method }) => method === 'DELETE')).toHaveLength(1))
+
+  await act(() => { useAppToastStore.getState().triggerAction() })
+  await act(async () => { answer.release(); await flush })
+
+  await vi.waitFor(() => expect(tagNames()).toEqual(['Health']))
+  expect(getAll()).toEqual([])
+  expect(useOfflineSyncStore.getState().drops).toEqual([])
 })

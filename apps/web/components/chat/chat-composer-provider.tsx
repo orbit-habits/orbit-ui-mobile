@@ -7,6 +7,7 @@ import { useTranslations } from 'next-intl'
 import { CHAT_TEXT_FILE_WEB_ACCEPT } from '@orbit/shared/chat'
 import { isGoalPagePath } from '@orbit/shared/utils'
 import { PageSkeleton } from '@/components/kit/page-skeleton'
+import { loadConversation } from '@/components/chat/conversation-load'
 import { TopBar } from '@/components/kit/top-bar'
 import { focusOpenedConversation } from '@/components/shell/conversation-focus'
 import { useChatComposer } from '@/hooks/use-chat-composer'
@@ -15,7 +16,7 @@ import { useUIStore } from '@/stores/ui-store'
 import './chat.css'
 
 const AstraConversation = dynamic(
-  () => import('@/components/chat/conversation').then((module) => module.AstraConversation),
+  () => loadConversation().then((module) => module.AstraConversation),
   { ssr: false, loading: () => <ConversationOpening /> },
 )
 

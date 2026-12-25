@@ -144,9 +144,9 @@
 .cv[data-paper="moment"] .k-big { color: #fff; }
 /* WHY: on a wide window the thread starts under the top bar and Orbit stands in the free space under it, as in the drawing. */
 @media (min-width: 1024px) {
-  div:has(> .cv-feed[data-filled="true"]) > .cv-top { order: 0; }
-  div:has(> .cv-feed[data-filled="true"]) > .cv-feed { order: 1; }
-  div:has(> .cv-feed[data-filled="true"]) > .cv-sky { order: 2; }
-  div:has(> .cv-feed[data-filled="true"]) > :is(.cv-desk, .grow) { order: 3; }
+  .cv-talk:has(> .cv-feed[data-filled="true"]) > .cv-top { order: 0; }
+  .cv-talk:has(> .cv-feed[data-filled="true"]) > .cv-feed { order: 1; }
+  .cv-talk:has(> .cv-feed[data-filled="true"]) > .cv-sky { order: 2; }
+  .cv-talk:has(> .cv-feed[data-filled="true"]) > :is(.cv-desk, .grow) { order: 3; }
   .cv-thread .k-band strong { font-size: 36px; }
 }

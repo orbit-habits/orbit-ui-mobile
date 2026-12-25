@@ -2,6 +2,7 @@ import { useCallback,useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { captureException } from '@sentry/react-native'
 import { getHabitDeleteConfirmation } from '@orbit/shared/hooks'
+import { getFriendlyErrorMessage } from '@orbit/shared/utils'
 import type { NormalizedHabit } from '@orbit/shared/types/habit'
 import { useAppToast } from '@/hooks/use-app-toast'
 import type { useHabitListQueries } from './use-habit-list-state'
@@ -41,7 +42,7 @@ export function useHabitListConfirmations(queries: { queries: ConfirmationQuerie
       await duplicateMutation.mutateAsync(habitToDuplicate.id)
     } catch (error) {
       captureException(error)
-      showError(t('common.error'))
+      showError(getFriendlyErrorMessage(error, (key, values) => t(key, values), 'common.error'))
     }
   }, [duplicateMutation, habitToDuplicate, setHabitToDuplicate, showError, t])
   const closeDelete = () => setHabitToDelete(null)

@@ -1,6 +1,7 @@
 'use client'
 
 import { useLayoutEffect, type RefObject } from 'react'
+import { afterPaint } from '@/lib/after-paint'
 
 const subscriptions = new WeakMap<VisualViewport, {
   listeners: Set<() => void>
@@ -33,11 +34,53 @@ export function subscribeKeyboardViewport(viewport: VisualViewport, listener: ()
   }
 }
 
+const shortened = new WeakSet<VisualViewport>()
+const watched = new WeakSet<VisualViewport>()
+
+/**
+ * Keeps the height of the window with no keyboard, for all the time that the app is open. The size is read one time and then only
+ * when the browser tells that it changed, so a sheet or a page that opens never lays itself out to ask for it.
+ */
+export function watchKeyboardViewport(viewport: VisualViewport) {
+  if (watched.has(viewport)) return
+  watched.add(viewport)
+  viewport.addEventListener('resize', () => { isKeyboardViewportOpen(viewport) })
+  if (viewport.scale === 1) noteFullHeight(viewport)
+}
+
+function fitKeyboardViewport(viewport: VisualViewport, fit: () => void): () => void {
+  watchKeyboardViewport(viewport)
+  if (!shortened.has(viewport)) return afterPaint(fit)
+  fit()
+  return () => undefined
+}
+
+/**
+ * Fits a part to the on-screen keyboard now and at each change of the keyboard. With no keyboard on the screen the size of the window is
+ * read after the next picture, so a page that opens never lays itself out inside the press. Returns the function that ends it.
+ */
+export function followKeyboardViewport(viewport: VisualViewport, fit: () => void): () => void {
+  const stop = fitKeyboardViewport(viewport, fit)
+  const unsubscribe = subscribeKeyboardViewport(viewport, fit)
+  return () => {
+    stop()
+    unsubscribe()
+  }
+}
+
 export function needsKeyboardViewportResize(viewport: VisualViewport) {
   return viewport.scale === 1 && viewport.height < document.documentElement.clientHeight
 }
 
 const fullViewportHeights = new WeakMap<VisualViewport, { width: number, fullHeight: number }>()
+
+function noteFullHeight(viewport: VisualViewport) {
+  const { width, height } = viewport
+  const record = fullViewportHeights.get(viewport)
+  const fullHeight = record && record.width === width ? Math.max(record.fullHeight, height) : height
+  fullViewportHeights.set(viewport, { width, fullHeight })
+  return fullHeight
+}
 
 /**
  * Whether an on-screen keyboard covers part of the page at zoom 1: the visual viewport is shorter than the layout
@@ -47,11 +90,10 @@ const fullViewportHeights = new WeakMap<VisualViewport, { width: number, fullHei
  */
 export function isKeyboardViewportOpen(viewport: VisualViewport) {
   if (viewport.scale !== 1) return false
-  const { width, height } = viewport
-  const record = fullViewportHeights.get(viewport)
-  const fullHeight = record?.width === width ? Math.max(record.fullHeight, height) : height
-  fullViewportHeights.set(viewport, { width, fullHeight })
-  return height < Math.max(fullHeight, document.documentElement.clientHeight)
+  const open = viewport.height < Math.max(noteFullHeight(viewport), document.documentElement.clientHeight)
+  if (open) shortened.add(viewport)
+  else shortened.delete(viewport)
+  return open
 }
 
 function revealField(root: HTMLElement, viewport: VisualViewport) {
@@ -89,16 +131,18 @@ function attachKeyboardViewport(root: HTMLElement, viewport: VisualViewport) {
     if (isKeyboardViewportOpen(viewport)) revealField(root, viewport)
   }
   const observer = new ResizeObserver(update)
+  let stop = fitKeyboardViewport(viewport, update)
   const focus = (event: FocusEvent) => {
     observer.disconnect()
     observer.observe(root)
     if (event.target instanceof HTMLElement) observer.observe(event.target)
-    update()
+    stop()
+    stop = fitKeyboardViewport(viewport, update)
   }
-  update()
   const unsubscribe = subscribeKeyboardViewport(viewport, update)
   root.addEventListener('focusin', focus)
   return () => {
+    stop()
     unsubscribe()
     observer.disconnect()
     root.removeEventListener('focusin', focus)

@@ -2,6 +2,7 @@ import { actOf, Box, Player, Renderer, StandIn, Stage } from '@orbit/scene'
 import type { Rect } from '@orbit/scene'
 import { publishSceneControls } from './scene-controls'
 import type { SceneRun } from './scene-types'
+import { afterPaint } from '@/lib/after-paint'
 
 const FILES: Record<string, URL> = {
   shoe: new URL('../../../../packages/scene/src/things/shoe.bin', import.meta.url),
@@ -162,6 +163,11 @@ export function mountScene(host: HTMLElement, screen: Element, run: SceneRun) {
     place = scrollAreaOf(screen, typeof target === 'string' ? anchorOf(screen, target, 0) : null)
     moved()
   }
+  let stopRead = () => {}
+  const readAfterPaint = () => {
+    stopRead()
+    stopRead = afterPaint(again)
+  }
   let anchors: Element[] = []
   // WHY: words that load late (the reward line of the invite) shrink the sky inside a screen of the same size, so the scene reads its parts again when one of them changes size. https://developer.mozilla.org/en-US/docs/Web/API/ResizeObserver
   const resize = new ResizeObserver(again)
@@ -220,14 +226,15 @@ export function mountScene(host: HTMLElement, screen: Element, run: SceneRun) {
     update(next: SceneRun) {
       if (next.mode !== latest.mode || next.paper !== latest.paper) {
         stage.setMode(next.mode, next.paper)
-        again()
+        readAfterPaint()
       }
       latest = next
       share(next)
-      if (player?.still) again()
+      if (player?.still) readAfterPaint()
     },
     dispose() {
       stop.abort()
+      stopRead()
       host.style.clipPath = ''
       resize.disconnect()
       parts.disconnect()

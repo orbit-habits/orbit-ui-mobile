@@ -3,6 +3,7 @@ import type { HabitsFilter, HabitScheduleChild, HabitScheduleItem, PaginatedResp
 import { formatAPIDate, parseAPIDate } from '../utils/dates'
 import { habitListQueryFilters, shouldFetchAllHabitPages } from '../utils/habit-list-pagination-core'
 import { loadHabitListSchedule } from '../utils/habit-list-schedule'
+import { nextTask } from '../utils/next-task'
 import { fetchAllPaginatedItems } from '../utils/pagination'
 import { countHabitListWrites, deduplicateHabitList, refetchHabitLists } from './habit-cache'
 import { habitKeys } from './keys'
@@ -37,14 +38,16 @@ function hasSameData(first: unknown, second: unknown): boolean {
  */
 function shareById<T extends HabitScheduleItem | HabitScheduleChild>(previous: T[], next: T[]): T[] {
   if (previous === next) return previous
+  const shared = next.map(createShare(previous))
+  const unchanged = shared.length === previous.length && shared.every((node, index) => node === previous[index])
+  return unchanged ? previous : shared
+}
+
+function createShare<T extends HabitScheduleItem | HabitScheduleChild>(previous: T[]): (node: T, index: number) => T {
   let previousById: Map<string, T> | undefined
-  const beforeOf = (node: T, index: number) => {
-    if (previous[index]?.id === node.id) return previous[index]
-    previousById ??= new Map(previous.map((entry) => [entry.id, entry]))
-    return previousById.get(node.id)
-  }
-  const shared = next.map((node, index) => {
-    const before = beforeOf(node, index)
+  return (node, index) => {
+    if (previous[index]?.id !== node.id) previousById ??= new Map(previous.map((entry) => [entry.id, entry]))
+    const before = previous[index]?.id === node.id ? previous[index] : previousById?.get(node.id)
     if (!before) return node
     if (hasSameData(before, node)) return before
     const { children: beforeChildren, ...beforeFields } = before
@@ -52,9 +55,25 @@ function shareById<T extends HabitScheduleItem | HabitScheduleChild>(previous: T
     const fields = replaceEqualDeep<object>(beforeFields, nextFields)
     const children = shareById(beforeChildren, nextChildren)
     return fields === beforeFields && children === beforeChildren ? before : { ...fields, children } as T
-  })
-  const unchanged = shared.length === previous.length && shared.every((node, index) => node === previous[index])
-  return unchanged ? previous : shared
+  }
+}
+
+const HABITS_IN_ONE_TASK = 100
+
+/**
+ * WHY: one comparison of a long list holds the next press, so a long answer meets the list on the screen in short tasks.
+ * The query then finds each equal habit already shared. https://web.dev/articles/optimize-long-tasks
+ */
+async function shareInShortTasks(previous: unknown, next: HabitScheduleItem[], assertCurrent: () => void): Promise<HabitScheduleItem[]> {
+  if (!Array.isArray(previous) || next.length <= HABITS_IN_ONE_TASK) return next
+  const share = createShare(previous as HabitScheduleItem[])
+  const shared: HabitScheduleItem[] = []
+  while (shared.length < next.length) {
+    await nextTask()
+    assertCurrent()
+    for (const node of next.slice(shared.length, shared.length + HABITS_IN_ONE_TASK)) shared.push(share(node, shared.length))
+  }
+  return shared
 }
 
 export function habitListQueryOptions(
@@ -111,7 +130,8 @@ export function habitListQueryOptions(
         return items
       }
       try {
-        return await loadHabitListSchedule(readList(), scheduleDate, readPage)
+        const list = await loadHabitListSchedule(readList(), scheduleDate, readPage)
+        return await shareInShortTasks(query.state.data, list, assertCurrent)
       } finally {
         unsubscribe()
         signal.removeEventListener('abort', unsubscribe)

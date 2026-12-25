@@ -10,6 +10,8 @@ import { GoalLane } from '@/components/goals/goal-lane'
 import { useDragAccessibility } from '@/components/ui/drag-accessibility'
 import { PillButton } from '@/components/ui/pill-button'
 import { VirtualRows } from '@/components/ui/virtual-rows'
+import { goalLaneHeight } from '@/lib/row-heights'
+import type { RowRoom } from '@/lib/text-lines'
 import { Answers } from '@/components/kit/answers'
 import { Caption, ErrorText } from '@/components/kit/words'
 import { useReorderGoals } from '@/hooks/use-goals'
@@ -25,8 +27,7 @@ interface GoalsSectionProps {
 // WHY: the list remounts when the goal page goes back, so the goal that opened is kept for the session to give focus back. https://github.com/thomasluizon/orbit-tickets/issues/480
 const OPENED_GOAL_KEY = 'orbit-goal-opened'
 
-const LANE_HEIGHT = 118
-const laneHeight = () => LANE_HEIGHT
+const laneHeight = ({ goal, index }: { goal: Goal; index: number }, room: RowRoom) => goalLaneHeight({ title: goal.title, index, abandoned: goal.status === 'Abandoned' }, room)
 
 function useReorderAnnouncements() {
   // WHY: Repeated text must move between mounted regions so assistive technology sees a DOM change. https://github.com/thomasluizon/orbit-tickets/issues/480

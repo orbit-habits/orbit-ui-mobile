@@ -556,7 +556,7 @@ function HabitDetailSheets({ habit, logs, today, language, weekStartDay, dateStr
       {rescheduleOpen ? <RescheduleSheet open onOpenChange={onRescheduleOpenChange} habit={habit} /> : null}
       {moving ? <MoveParentHost habit={habit} onClose={onMoveClose} /> : null}
       <EditHabitModal open={editOpen} startStep={editStep ?? undefined} onClose={onEditClose} habit={habit} relationshipFieldsLoaded={relationshipFieldsLoaded} parentIsGeneral={inheritedGeneralLock(habit)} onSaved={onSaved} />
-      <CreateHabitModal open={createOpen} onClose={onCreateClose} initialDate={dateStr} parentHabit={habit} />
+      {createOpen ? <CreateHabitModal open onClose={onCreateClose} initialDate={dateStr} parentHabit={habit} /> : null}
     </>
   )
 }
@@ -678,12 +678,12 @@ function HabitDetailContent({ habitId, date, fromToday = false, parentId, profil
   const completionDisabled = !logsKnown || isHabitDetailCompletionDisabled(habit, dateStr, todayStr)
   const completionReason = completionReasonOf(boundary, t)
   const back = useCallback(() => leaveHabitDetail(router, { parentId, fromToday, dateStr }), [dateStr, fromToday, parentId, router])
-  const runWrite = useCallback(async (write: () => Promise<unknown>, errorMessage: string): Promise<boolean> => {
+  const runWrite = useCallback(async (write: () => Promise<unknown>, errorMessage: string | ((error: unknown) => string)): Promise<boolean> => {
     try {
       await write()
       return true
-    } catch {
-      showError(errorMessage)
+    } catch (error) {
+      showError(typeof errorMessage === 'string' ? errorMessage : errorMessage(error))
       return false
     }
   }, [showError])
@@ -710,7 +710,7 @@ function HabitDetailContent({ habitId, date, fromToday = false, parentId, profil
     setConfirm(null)
     await runWrite(async () => {
       if (!isQueuedResult(await duplicateHabit.mutateAsync(habitId))) showSuccess(t('habits.duplicated'))
-    }, t('common.error'))
+    }, (error) => getFriendlyErrorMessage(error, (key, values) => t(key, values), 'common.error'))
   }
   const openChild = (id: string) => router.push({ pathname: '/habits/[id]', params: { id, date: dateStr, parent: habitId, ...(fromToday ? { from: 'today' } : {}) } })
   const retryFailedQueries = () => {
@@ -732,7 +732,7 @@ function HabitDetailContent({ habitId, date, fromToday = false, parentId, profil
   const menuItems = buildHabitDetailMenuItems(t, { canSkip: !completionDisabled && !habit.isGeneral && !logged, canReschedule: overdue && !completionDisabled, canAddSubHabit: true })
   const menuActions: Record<string, () => void> = {
     edit: () => openEdit(),
-    skip: () => { void runWrite(() => skipHabit.mutateAsync({ habitId, date: dateStr }), t('common.error')) },
+    skip: () => { skipHabit.mutate({ habitId, date: dateStr }) },
     reschedule: () => setRescheduleOpen(true),
     add: () => setCreateOpen(true),
     move: () => setMoving(true),

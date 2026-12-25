@@ -142,6 +142,7 @@ const mocks = vi.hoisted(() => ({
   scopedHabitsByDate: new Map<string, Map<string, NormalizedHabit>>(),
   scopedRequests: [] as { dateFrom: string; includeOverdue: boolean }[],
   log: vi.fn(),
+  skip: vi.fn(),
   update: vi.fn(),
   updatePending: false,
   checklist: vi.fn(),
@@ -217,7 +218,7 @@ vi.mock('@/hooks/use-habit-queries', async (importOriginal) => {
 
 vi.mock('@/hooks/use-habit-logging', () => {
 
-return { useSkipHabit: () => ({ mutateAsync: vi.fn(), isPending: false }), useLogHabit: () => ({ mutate: mocks.log, mutateAsync: mocks.log }) }
+return { useSkipHabit: () => ({ mutate: mocks.skip, mutateAsync: (input: unknown) => { mocks.skip(input); return Promise.reject(new Error('refused')) }, isPending: false }), useLogHabit: () => ({ mutate: mocks.log, mutateAsync: mocks.log }) }
 })
 
 vi.mock('@/hooks/use-update-habit', () => ({
@@ -1747,6 +1748,19 @@ describe('HabitDetailScreen', () => {
     TestRenderer.act(() => { tree = TestRenderer.create(<HabitDetailScreen habitId="habit-1" date="2026-08-28" />) })
     const menu = tree.root.findAll((node: TestNode) => typeof node.props.onSelect === 'function' && Array.isArray(node.props.items))[0]!
     expect(menu.props.items.map((item: { id: string }) => item.id)).toContain('reschedule')
+  })
+
+  it('leaves the reason of a refused skip on the screen', async () => {
+    useAppToastStore.setState({ currentToast: null, queue: [] })
+    mocks.skip.mockReset().mockImplementation(() => { useAppToastStore.getState().showError('This habit has ended.') })
+    let tree!: ReturnType<typeof TestRenderer.create>
+    TestRenderer.act(() => { tree = TestRenderer.create(<HabitDetailScreen habitId="habit-1" date="2026-08-28" />) })
+    const menu = tree.root.findAll((node: TestNode) => typeof node.props.onSelect === 'function' && Array.isArray(node.props.items))[0]!
+    expect(menu.props.items.map((item: { id: string }) => item.id)).toContain('skip')
+    await TestRenderer.act(async () => { menu.props.onSelect('skip'); await Promise.resolve() })
+    expect(mocks.skip).toHaveBeenCalledExactlyOnceWith({ habitId: 'habit-1', date: '2026-08-28' })
+    expect(useAppToastStore.getState().currentToast?.toast.message).toBe('This habit has ended.')
+    TestRenderer.act(() => tree.unmount())
   })
 
   it('reports a contained log failure only through the log hook', async () => {

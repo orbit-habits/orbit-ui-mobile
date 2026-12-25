@@ -8,6 +8,8 @@ import { goalKeys, habitKeys, notificationKeys, profileKeys } from '../query/key
 import { createApiClientError } from '../utils/error-utils'
 
 const habitId = '123e4567-e89b-42d3-a456-426614174000'
+const appStart = { startedAt: 0, firstReadAt: 0 }
+const readyFrame = 'event: ready\ndata: {"connectionId":"own"}\n\n'
 const payload = { v: 1 as const, changes: [{ kind: 'habitLog' as const, op: 'create' as const, ids: [habitId], dates: ['2026-09-26'] }], origin: 'own' }
 
 describe('account events', () => {
@@ -15,7 +17,7 @@ describe('account events', () => {
     const parser = createAccountEventParser()
     expect(parser.feed(': heartbeat\n\n' + 'event: ready\ndata: {"connectionId":"own"}\r')).toEqual([])
     expect(parser.feed('\n\r\nid: epoch.1\nevent: changes\ndata: ' + JSON.stringify(payload) + '\n\n')).toEqual([
-      { type: 'ready', connectionId: 'own', id: null },
+      { type: 'ready', connectionId: 'own', replayed: false, id: null },
       { type: 'changes', payload, id: 'epoch.1' },
     ])
   })
@@ -109,9 +111,9 @@ describe('account events', () => {
     const open = vi.fn(async (_signal: AbortSignal, lastId: string | null) => {
       ids.push(lastId)
       attempt += 1
-      const frame = attempt === 1
+      const frame = readyFrame + (attempt === 1
         ? `id: epoch.1\nevent: changes\ndata: ${JSON.stringify(payload)}\n\n`
-        : 'event: resync\ndata: {"v":1,"changes":[]}\n\n'
+        : 'event: resync\ndata: {"v":1,"changes":[]}\n\n')
       return { ok: true, body: new ReadableStream<Uint8Array>({
         start(stream) { stream.enqueue(encoder.encode(frame)); stream.close() },
       }) }
@@ -119,6 +121,7 @@ describe('account events', () => {
     vi.useFakeTimers()
     try {
       const running = consumeAccountEventStream({
+        appStart,
         open,
         signal: controller.signal,
         onOpen: () => {},
@@ -131,7 +134,7 @@ describe('account events', () => {
       await vi.advanceTimersByTimeAsync(1000)
       await running
       expect(ids).toEqual([null, 'epoch.1'])
-      expect(events).toEqual(['changes', 'reconnect', 'resync'])
+      expect(events).toEqual(['ready', 'changes', 'reconnect', 'ready', 'resync'])
     } finally {
       vi.useRealTimers()
     }
@@ -150,10 +153,11 @@ describe('account events', () => {
     const stopFresh = new QueryObserver(client, { queryKey: freshKey, queryFn: fetchFresh, staleTime: Infinity }).subscribe(() => {})
     const open = vi.fn()
       .mockRejectedValueOnce(new Error('ticket unavailable'))
-      .mockResolvedValueOnce({ ok: true, body: new ReadableStream<Uint8Array>({ start(stream) { stream.close() } }) })
+      .mockResolvedValueOnce(closedStream())
     vi.useFakeTimers()
     try {
       const running = consumeAccountEventStream({
+        appStart,
         open,
         signal: controller.signal,
         onEvent: () => {},
@@ -202,7 +206,7 @@ describe('account events', () => {
       .mockRejectedValueOnce(new Error('ticket unavailable'))
       .mockResolvedValueOnce(closedStream())
       .mockResolvedValueOnce(closedStream())
-    const calls = await recordStreamCallbacks(open, {}, 11000)
+    const calls = await recordStreamCallbacks(open, {}, 8500)
     expect(open).toHaveBeenCalledTimes(5)
     expect(calls).toEqual(['open', 'reconnect', 'failure', 'open', 'reconnect', 'open', 'reconnect'])
   })
@@ -233,7 +237,7 @@ function observeHeldQuery(client: QueryClient, queryKey: readonly unknown[]) {
 function closedStream(frame = '') {
   return { ok: true, body: new ReadableStream<Uint8Array>({
     start(stream) {
-      if (frame) stream.enqueue(new TextEncoder().encode(frame))
+      stream.enqueue(new TextEncoder().encode(readyFrame + frame))
       stream.close()
     },
   }) }
@@ -249,6 +253,7 @@ async function recordStreamCallbacks(
   vi.useFakeTimers()
   try {
     const running = consumeAccountEventStream({
+      appStart,
       ...options,
       open,
       signal: controller.signal,
@@ -273,7 +278,7 @@ it.each([429, 502, 503, 504])('honours a stream %s Retry-After without a 429 fai
   const onFirstFailure = vi.fn()
   const onError = vi.fn()
   const running = consumeAccountEventStream({
-    open, resumed: true, signal: controller.signal,
+    appStart, open, resumed: true, signal: controller.signal,
     onEvent: () => {}, onOpen: () => {}, onReconnect: () => {}, onFirstFailure, onError,
   })
   try {
@@ -296,7 +301,7 @@ it('keeps a starting event connection from invalidating pending account reads', 
   const open = vi.fn().mockRejectedValue(createApiClientError(503, { errorCode: 'UPSTREAM_STARTING' }, 'Unavailable', '5'))
   const onFirstFailure = vi.fn()
   const running = consumeAccountEventStream({
-    open, resumed: true, signal: controller.signal,
+    appStart, open, resumed: true, signal: controller.signal,
     onEvent: () => {}, onOpen: () => {}, onReconnect: () => {}, onFirstFailure,
   })
   try {
@@ -315,7 +320,7 @@ it('stops an event connection on a confirmed session rejection without reporting
   const controller = new AbortController()
   const open = vi.fn().mockResolvedValue({ sessionRejected: true })
   const onError = vi.fn()
-  const options = { open, onError, signal: controller.signal, resumed: true,
+  const options = { appStart, open, onError, signal: controller.signal, resumed: true,
     onEvent: vi.fn(), onOpen: vi.fn(), onReconnect: vi.fn(), onFirstFailure: vi.fn() }
   const running = consumeAccountEventStream(options)
   try {
@@ -336,7 +341,7 @@ it.each(['returned', 'thrown'])('retries an unconfirmed %s unauthorized response
   const open = vi.fn()
   if (failure === 'returned') open.mockResolvedValue(new Response(null, { status: 401 }))
   else open.mockRejectedValue(createApiClientError(401, null, 'Unauthorized'))
-  const options = { open, signal: controller.signal, resumed: true,
+  const options = { appStart, open, signal: controller.signal, resumed: true,
     onEvent: vi.fn(), onOpen: vi.fn(), onReconnect: vi.fn(), onError: vi.fn(), onFirstFailure: vi.fn() }
   const running = consumeAccountEventStream(options)
   try {
@@ -365,7 +370,7 @@ it('retries rate limits on the server delay and reports genuine stream failures 
     .mockResolvedValueOnce(new Response(null, { status: 429, headers: { 'Retry-After': '60' } }))
     .mockRejectedValue(failure)
   const onError = vi.fn()
-  const options = { open, onError, signal: controller.signal,
+  const options = { appStart, open, onError, signal: controller.signal,
     onEvent: vi.fn(), onOpen: vi.fn(), onReconnect: vi.fn() }
   const running = consumeAccountEventStream(options)
   try {
@@ -389,14 +394,14 @@ it.each([new TypeError('network error'), new Error('connection reset')])('replay
   let interrupt!: () => void
   const open = vi.fn()
     .mockResolvedValueOnce({ ok: true, body: new ReadableStream<Uint8Array>({ start(stream) {
-      stream.enqueue(new TextEncoder().encode(`id: epoch.1\nevent: changes\ndata: ${JSON.stringify(payload)}\n\n`))
+      stream.enqueue(new TextEncoder().encode(`${readyFrame}id: epoch.1\nevent: changes\ndata: ${JSON.stringify(payload)}\n\n`))
       interrupt = () => stream.error(failure)
     } }) })
     .mockResolvedValueOnce({ ok: true, body: new ReadableStream<Uint8Array>({ start(stream) {
-      stream.enqueue(new TextEncoder().encode('id: epoch.2\nevent: resync\ndata: {"v":1,"changes":[]}\n\n'))
+      stream.enqueue(new TextEncoder().encode(readyFrame + 'id: epoch.2\nevent: resync\ndata: {"v":1,"changes":[]}\n\n'))
       controller.signal.addEventListener('abort', () => stream.close(), { once: true })
     } }) })
-  const options = { open, signal: controller.signal, onEvent: vi.fn(), onOpen: vi.fn(), onReconnect: vi.fn(), onError: vi.fn() }
+  const options = { appStart, open, signal: controller.signal, onEvent: vi.fn(), onOpen: vi.fn(), onReconnect: vi.fn(), onError: vi.fn() }
   const running = consumeAccountEventStream(options)
   try {
     await vi.advanceTimersByTimeAsync(0)
@@ -405,8 +410,8 @@ it.each([new TypeError('network error'), new Error('connection reset')])('replay
     expect(open).toHaveBeenCalledOnce()
     await vi.advanceTimersByTimeAsync(1)
     expect(open).toHaveBeenCalledTimes(2)
-    expect(open).toHaveBeenLastCalledWith(controller.signal, 'epoch.1')
-    expect(options.onEvent.mock.calls.map(([event]) => event.type)).toEqual(['changes', 'resync'])
+    expect(open).toHaveBeenLastCalledWith(controller.signal, 'epoch.1', expect.any(Function))
+    expect(options.onEvent.mock.calls.map(([event]) => event.type)).toEqual(['ready', 'changes', 'ready', 'resync'])
     expect(options.onReconnect).toHaveBeenCalledOnce()
     expect(options.onError).not.toHaveBeenCalled()
   } finally {
@@ -420,8 +425,11 @@ it('cancels a pending body read on unload without reporting or reconnecting', as
   const controller = new AbortController()
   const cancel = vi.fn()
   let close!: () => void
-  const body = new ReadableStream<Uint8Array>({ start(stream) { close = () => stream.close() }, cancel })
-  const options = { signal: controller.signal, open: vi.fn(async () => ({ ok: true, body })),
+  const body = new ReadableStream<Uint8Array>({ start(stream) {
+    stream.enqueue(new TextEncoder().encode(readyFrame))
+    close = () => stream.close()
+  }, cancel })
+  const options = { appStart, signal: controller.signal, open: vi.fn(async () => ({ ok: true, body })),
     onEvent: vi.fn(), onOpen: vi.fn(), onReconnect: vi.fn(), onError: vi.fn() }
   const running = consumeAccountEventStream(options)
   await vi.waitFor(() => expect(options.onOpen).toHaveBeenCalledOnce())
@@ -443,7 +451,7 @@ it.each([new Error('event handler failed'), new TypeError('network error')])('re
   const controller = new AbortController()
   const open = vi.fn().mockResolvedValueOnce(closedStream(`event: changes\ndata: ${JSON.stringify(payload)}\n\n`))
     .mockRejectedValue(failure)
-  const options = { signal: controller.signal, open, onEvent: () => { throw failure },
+  const options = { appStart, signal: controller.signal, open, onEvent: () => { throw failure },
     onOpen: vi.fn(), onReconnect: vi.fn(), onError: vi.fn() }
   const running = consumeAccountEventStream(options)
   try {
@@ -463,14 +471,14 @@ it('reports a malformed account event and retries without accepting its cursor',
   const failure = new Error('stream unavailable')
   const open = vi.fn().mockResolvedValueOnce(closedStream('id: invalid.1\nevent: changes\ndata: {\n\n'))
     .mockRejectedValue(failure)
-  const options = { signal: controller.signal, open, onEvent: vi.fn(), onOpen: vi.fn(), onReconnect: vi.fn(), onError: vi.fn() }
+  const options = { appStart, signal: controller.signal, open, onEvent: vi.fn(), onOpen: vi.fn(), onReconnect: vi.fn(), onError: vi.fn() }
   const running = consumeAccountEventStream(options)
   try {
     await vi.advanceTimersByTimeAsync(0)
     expect(options.onError).toHaveBeenCalledExactlyOnceWith(expect.any(SyntaxError))
     await vi.advanceTimersByTimeAsync(30_000)
     expect(options.onError).toHaveBeenCalledOnce()
-    expect(open).toHaveBeenLastCalledWith(controller.signal, null)
+    expect(open).toHaveBeenLastCalledWith(controller.signal, null, expect.any(Function))
     expect(options.onEvent).not.toHaveBeenCalled()
   } finally {
     controller.abort()
@@ -486,9 +494,9 @@ it.each([502, 503, 504])('reconnects after a %s stream outage without reporting 
   const onError = vi.fn()
   const onFirstFailure = vi.fn()
   const open = vi.fn().mockResolvedValueOnce(new Response(null, { status }))
-    .mockResolvedValueOnce(closedStream('event: ready\ndata: {"connectionId":"recovered"}\n\n'))
+    .mockResolvedValueOnce(closedStream())
   const onEvent = vi.fn(() => controller.abort())
-  const running = consumeAccountEventStream({ open, signal: controller.signal, resumed: true,
+  const running = consumeAccountEventStream({ appStart, open, signal: controller.signal, resumed: true,
     onError, onFirstFailure, onEvent, onOpen: vi.fn(), onReconnect: vi.fn() })
   try {
     await vi.advanceTimersByTimeAsync(2000)
@@ -508,7 +516,7 @@ it.each(['Failed to fetch', 'Load failed', 'Network request failed'])('reconnect
   const controller = new AbortController()
   const open = vi.fn().mockRejectedValueOnce(new TypeError(message)).mockResolvedValueOnce(closedStream())
   const onError = vi.fn()
-  const running = consumeAccountEventStream({ open, signal: controller.signal,
+  const running = consumeAccountEventStream({ appStart, open, signal: controller.signal,
     onError, onEvent: vi.fn(), onOpen: vi.fn(), onReconnect: vi.fn() })
   try {
     await vi.advanceTimersByTimeAsync(2000)
@@ -518,5 +526,129 @@ it.each(['Failed to fetch', 'Load failed', 'Network request failed'])('reconnect
     controller.abort()
     await running
     vi.useRealTimers()
+  }
+})
+
+describe('a stream that covers the start of the app', () => {
+  const now = 1_000_000
+  const start = { startedAt: now - 800, firstReadAt: now - 300 }
+
+  it.each([
+    { name: 'reads once when the server replays each change since the start', replayed: true, travel: 100, reads: { restored: 1, own: 0 } },
+    { name: 'reads again when the server promises nothing', replayed: false, travel: 100, reads: { restored: 1, own: 1 } },
+    { name: 'reads again when the request travelled longer than the time before the first read', replayed: true, travel: 501, reads: { restored: 1, own: 1 } },
+  ])('$name', async ({ replayed, travel, reads }) => {
+    await withStream({ start, replayed, travel }, async ({ client, ready }) => {
+      const restored = observeRead(client, goalKeys.list({}), start.startedAt - 1)
+      const own = observeRead(client, habitKeys.count(), start.firstReadAt + 1)
+      await ready()
+      expect({ restored: restored.mock.calls.length, own: own.mock.calls.length }).toEqual(reads)
+    })
+  })
+
+  it('reads the data of a replayed change again', async () => {
+    const change = `id: epoch.7\nevent: changes\ndata: ${JSON.stringify({ v: 1, changes: [{ kind: 'notification', op: 'create', ids: [habitId] }] })}\n\n`
+    await withStream({ start, replayed: true, travel: 100, frames: change }, async ({ client, ready }) => {
+      const changed = observeRead(client, notificationKeys.lists(), start.firstReadAt + 1)
+      const unchanged = observeRead(client, habitKeys.count(), start.firstReadAt + 1)
+      await ready()
+      expect([changed.mock.calls.length, unchanged.mock.calls.length]).toEqual([1, 0])
+    })
+  })
+
+  it('reads a profile past its stale time again, because no change event tells that its AI usage started over', async () => {
+    const early = { startedAt: now - 500_000, firstReadAt: now - 499_000 }
+    await withStream({ start: early, replayed: true, travel: 100 }, async ({ client, ready }) => {
+      const profile = observeRead(client, profileKeys.detail(), early.firstReadAt + 1)
+      const habits = observeRead(client, habitKeys.count(), early.firstReadAt + 1)
+      await ready()
+      expect([profile.mock.calls.length, habits.mock.calls.length]).toEqual([1, 0])
+    })
+  })
+
+  it('sends the age of the app until an event id replaces it', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(now)
+    const controller = new AbortController()
+    const ages: (number | null)[] = []
+    const open = vi.fn(async (_signal: AbortSignal, _lastEventId: string | null, readAge: () => number | null) => {
+      await new Promise((resolve) => setTimeout(resolve, 50))
+      ages.push(readAge())
+      return closedStream(ages.length === 2 ? `id: epoch.1\nevent: changes\ndata: ${JSON.stringify(payload)}\n\n` : '')
+    })
+    const running = consumeAccountEventStream({ appStart: start, open, signal: controller.signal,
+      onEvent: () => {}, onOpen: () => {}, onReconnect: () => {} })
+    try {
+      await vi.advanceTimersByTimeAsync(2500)
+      expect(ages).toEqual([850, 1900, null])
+    } finally {
+      controller.abort()
+      await vi.advanceTimersByTimeAsync(50)
+      await running
+      vi.useRealTimers()
+    }
+  })
+
+  it('sends no age when the clock moved back before the start', async () => {
+    const controller = new AbortController()
+    const ages: (number | null)[] = []
+    await consumeAccountEventStream({
+      appStart: { startedAt: Date.now() + 60_000, firstReadAt: Date.now() + 60_000 },
+      signal: controller.signal,
+      open: async (_signal, _lastEventId, readAge) => {
+        ages.push(readAge())
+        controller.abort()
+        return closedStream()
+      },
+      onEvent: () => {}, onOpen: () => {}, onReconnect: () => {},
+    })
+    expect(ages).toEqual([null])
+  })
+
+  function observeRead(client: QueryClient, queryKey: readonly unknown[], updatedAt: number) {
+    client.setQueryData(queryKey, 'first read', { updatedAt })
+    const queryFn = vi.fn(async () => 'second read')
+    new QueryObserver(client, { queryKey, queryFn, staleTime: Infinity }).subscribe(() => {})
+    return queryFn
+  }
+
+  async function withStream(
+    { start: streamStart, replayed, travel, frames = '' }: { start: typeof start; replayed: boolean; travel: number; frames?: string },
+    check: (stream: { client: QueryClient; ready: () => Promise<void> }) => Promise<void>,
+  ) {
+    vi.useFakeTimers()
+    vi.setSystemTime(now)
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const controller = new AbortController()
+    const stream = { running: Promise.resolve() }
+    const ready = async () => {
+      stream.running = consumeAccountEventStream({
+        appStart: streamStart,
+        signal: controller.signal,
+        open: async (_signal, _lastEventId, readAge) => {
+          readAge()
+          await new Promise((resolve) => setTimeout(resolve, travel))
+          return { ok: true, body: new ReadableStream<Uint8Array>({
+            start(stream) {
+              stream.enqueue(new TextEncoder().encode(
+                `event: ready\ndata: ${JSON.stringify({ connectionId: 'own', ...(replayed ? { replayed } : {}) })}\n\n${frames}`,
+              ))
+            },
+          }) }
+        },
+        onOpen: (coveredSince, hasReplayCursor) => invalidateAccountQueriesBefore(client, coveredSince, hasReplayCursor),
+        onEvent: (event) => { if (event.type !== 'ready') invalidateAccountEvent(client, event, 'own') },
+        onReconnect: () => {},
+      })
+      await vi.advanceTimersByTimeAsync(travel + 10)
+    }
+    try {
+      await check({ client, ready })
+    } finally {
+      controller.abort()
+      await stream.running
+      client.clear()
+      vi.useRealTimers()
+    }
   }
 })

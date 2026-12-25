@@ -340,6 +340,15 @@ describe('a bulk action changes only the marked habits', () => {
       expect(queue.render().parentPrompt).toBeNull()
     })
 
+  it('marks every logged habit of a bulk action in one call and no skipped one', () => {
+    const queue = parentPromptHarness()
+    const date = queue.inputs.selectedDateStr
+    queue.render().settleBulkHabitResolutions([{ habitId: 'a', mode: 'log' }, { habitId: 'b', mode: 'skip' }, { habitId: 'c', mode: 'log' }], date)
+    expect(queue.inputs.markRecentlyCompleted).toHaveBeenCalledExactlyOnceWith(['a', 'c'], date)
+    queue.render().settleBulkHabitResolutions([{ habitId: 'b', mode: 'skip' }], date)
+    expect(queue.inputs.markRecentlyCompleted).toHaveBeenCalledOnce()
+  })
+
   it('opens the parent prompt when a row skip resolves the last child of a bulk skip', async () => {
     const queue = parentPromptHarness()
     const date = queue.inputs.selectedDateStr

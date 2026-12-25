@@ -534,7 +534,8 @@ function useHabitListModel(parameters: HabitListModelInputs) {
   const habitRowActions = useHabitRowActions(parentPromptQueue, habitListModalState, habitListCollapse, confirmations, parameters, habitListDrill, habitListMoveActions, habitListSubHabitActions, habitListQueries, habitListRoots)
   const readRowState = useHabitRowState(habitListCollapseState, habitListSelectionState, habitListProgress)
   const habitRowRendering = useHabitRowRendering(readRowState, habitListAccount, habitListItems, parameters, habitRowActions)
-  const rows = useHabitListRows(habitListPresentation.presentation, readRowState, habitListItems, habitListQueries)
+  const rows = useHabitListRows({ motion: habitListPresentation.presentation, progress: habitListProgress, items: habitListItems,
+    queries: habitListQueries, selection: habitListSelectionState, collapse: habitListCollapseState })
   const habitListItemRendering = useHabitListItemRendering(habitListPresentation, parameters, habitListAccount, habitRowRendering, habitListItems, drag)
   const dial = {
     roots: habitListRoots.visibleHabits,
@@ -570,15 +571,17 @@ function HabitListOverlays({ state }: Readonly<{ state: HabitListScreenState }>)
   const { habitToDuplicate, showDeleteConfirm, deletePending, deleteConfirmation, confirmDuplicate, confirmDelete, closeDelete, cancelDelete, cancelDuplicate } = state.confirmations
   return (
     <>
-      <CreateHabitModal
-        open={showSubHabitModal}
-        onClose={() => {
-          setShowSubHabitModal(false)
-          setSubHabitParent(null)
-        }}
-        initialDate={selectedDate ? formatAPIDate(selectedDate) : null}
-        parentHabit={subHabitParent}
-      />
+      {showSubHabitModal ? (
+        <CreateHabitModal
+          open
+          onClose={() => {
+            setShowSubHabitModal(false)
+            setSubHabitParent(null)
+          }}
+          initialDate={selectedDate ? formatAPIDate(selectedDate) : null}
+          parentHabit={subHabitParent}
+        />
+      ) : null}
 
       <RescheduleSheet
         open={showRescheduleSheet}

@@ -11,6 +11,9 @@ import { useAuthStore } from '@/stores/auth-store'
 import { fetchWithUpgradeGuidance, sessionAwareFetch } from './api-fetch'
 import { getAccountEventOrigin, setAccountEventOrigin } from './account-event-origin'
 
+// WHY: the page starts at its navigation, and its first account read leaves after this module runs: https://developer.mozilla.org/en-US/docs/Web/API/Performance/timeOrigin
+const APP_START = { startedAt: performance.timeOrigin, firstReadAt: Date.now() }
+
 interface TicketResponse { ticket: string; apiBase: string }
 
 export function AccountEventConnection(): null {
@@ -33,16 +36,19 @@ export function AccountEventConnection(): null {
       controller = new AbortController()
       const connectionSignal = controller.signal
       void consumeAccountEventStream({
+        appStart: APP_START,
         signal: connectionSignal,
         lastEventId,
         resumed,
-        open: async (signal, lastEventId) => {
+        open: async (signal, lastEventId, readAge) => {
           const ticketResponse = await sessionAwareFetch(API.events.ticket, { method: 'POST', signal, cache: 'no-store' })
           if (ticketResponse.status === 401 && !useAuthStore.getState().isAuthenticated) return { sessionRejected: true }
           if (!ticketResponse.ok) return ticketResponse
           const { ticket, apiBase } = await ticketResponse.json() as TicketResponse
           const url = new URL(API.events.stream, apiBase)
           url.searchParams.set('ticket', ticket)
+          const age = readAge()
+          if (age !== null) url.searchParams.set('since', String(age))
           return fetchWithUpgradeGuidance(url, {
             signal,
             cache: 'no-store',
@@ -50,7 +56,7 @@ export function AccountEventConnection(): null {
           })
         },
         onError: (error) => Sentry.captureException(error),
-        onOpen: (openedAt, hasReplayCursor) => invalidateAccountQueriesBefore(queryClient, openedAt, hasReplayCursor),
+        onOpen: (coveredSince, hasReplayCursor) => invalidateAccountQueriesBefore(queryClient, coveredSince, hasReplayCursor),
         onFirstFailure: (failedAt) => invalidateAccountQueriesAtFailure(queryClient, failedAt, connectionSignal),
         onReconnect: () => setAccountEventOrigin(null),
         onEvent: (event) => {

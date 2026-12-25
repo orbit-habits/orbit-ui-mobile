@@ -5,6 +5,7 @@ import * as Primitive from '@radix-ui/react-radio-group'
 import { useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
 import * as Menu from './dropdown-menu'
 import { ChevronDown } from './icons'
+import { observeResize } from '@/lib/shared-resize-observer'
 
 const LINES = [{ fit: 'large', look: 'k-views' }, { fit: 'small', look: 'k-views k-less' }] as const
 type Fit = 'large' | 'small' | 'menu'
@@ -49,11 +50,8 @@ export function SegmentedControl<TValue extends string>({ options, value, onChan
       const room = element.getBoundingClientRect().width
       setFit(LINES.find((_line, index) => widthOf(lines[index]!) <= room)?.fit ?? 'menu')
     }
-    const observer = new ResizeObserver(measure)
-    observer.observe(element)
-    lines.forEach((line) => [...line.children].forEach((word) => observer.observe(word)))
-    measure()
-    return () => observer.disconnect()
+    const stops = [element, ...lines.flatMap((line) => [...line.children])].map((part) => observeResize(part, measure))
+    return () => { for (const stop of stops) stop() }
   }, [labels])
   const select = (next: string) => {
     const option = options.find((candidate) => candidate.value === next && !candidate.disabled)

@@ -45,6 +45,15 @@ describe('the month picker as one page with one question', () => {
     expect(handlers.onClose).toHaveBeenCalledTimes(1)
   })
 
+  it.each(['Today', 'Nov'])('keeps the page open while the arrow keys move from %s', (name) => {
+    const handlers = renderPicker()
+    const from = screen.getByRole('radio', { name })
+    from.focus()
+    fireEvent.keyDown(from, { key: 'ArrowRight' })
+    expect(screen.getByRole('radio', { name: name === 'Today' ? 'Tomorrow' : 'Dec' })).toHaveFocus()
+    for (const handler of Object.values(handlers)) expect(handler).not.toHaveBeenCalled()
+  })
+
   it('goes to tomorrow and to last month from the quick words', () => {
     const handlers = renderPicker()
     fireEvent.click(screen.getByRole('radio', { name: 'Tomorrow' }))

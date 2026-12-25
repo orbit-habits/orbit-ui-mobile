@@ -79,7 +79,7 @@ function RepeatCount({ quantity, flexible, unit, locked, labels, controller }: R
   }
   return <>
     <NumberStepper value={count} min={1} lessLabel={labels.less} moreLabel={labels.more} unit={flexible && (!unit || unit === 'Week') ? t('habits.form.timesCount', { count }) : undefined} onChange={(next) => { setTyped(null); change(next) }}
-      typing={{ text: typed?.count === count ? typed.text : String(count), label: t(flexible ? 'onboarding.flow.guided.quantity.question' : 'habits.form.frequency'), onText: typeCount }} />
+      typing={{ whole: true, text: typed?.count === count ? typed.text : String(count), label: t(flexible ? 'onboarding.flow.guided.quantity.question' : 'habits.form.frequency'), onText: typeCount }} />
     <Caption>{t('habits.form.unit')}</Caption>
     <Answers label={t('habits.form.unit')} oneLine value={unit} onChange={(next) => controller.setSchedule(next, count, flexible)} options={buildHabitFrequencyUnits({ unitDay: t('habits.form.unitDay'), unitWeek: t('habits.form.unitWeek'), unitMonth: t('habits.form.unitMonth'), unitYear: t('habits.form.unitYear') })} />
   </>

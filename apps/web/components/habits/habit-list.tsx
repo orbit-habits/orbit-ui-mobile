@@ -11,11 +11,15 @@ import { TodayDaySlide } from '@/components/today/today-day-slide'
 import { HabitListEmptyState,HabitListFrequencyEmptyState,HabitListNothingOpen,HabitListSkeleton } from './habit-list/empty-state'
 import type { HabitDrill as LoadedHabitDrill } from './habit-list/habit-drill'
 import { onDemand } from '@/lib/on-demand'
+import { IconButton } from '@/components/ui/icon-button'
+import { InlineLoadError } from '@/components/ui/inline-load-error'
+import { ArrowLeft } from '@/components/ui/icons'
 import { TodayDial, type DialRowInfo } from './habit-list/today-dial'
 import type { SceneSpec } from '@orbit/shared/contracts/kit'
 import { SearchEmpty } from '@/components/search/search-states'
 import type { HabitListRow,HabitView } from './habit-list/tree-helpers'
 import { LateRows, useEarlyRows } from '@/components/ui/late-rows'
+import { habitRowHeight } from '@/lib/row-heights'
 import type { HabitStatus } from '@orbit/shared/contracts/lists'
 import { DndContext,closestCenter } from '@dnd-kit/core'
 import { SortableContext,verticalListSortingStrategy } from '@dnd-kit/sortable'
@@ -54,8 +58,12 @@ const MoveParentController = dynamic(() =>
 const { useModule: useHabitDrillModule } = onDemand(() => import('./habit-list/habit-drill'))
 
 function HabitDrill(props: Readonly<ComponentProps<typeof LoadedHabitDrill>>) {
-  const drill = useHabitDrillModule(true)
-  return drill ? <drill.HabitDrill {...props} /> : null
+  const { module: drill, failed, retry } = useHabitDrillModule(true)
+  if (drill) return <drill.HabitDrill {...props} />
+  return <div className="flex min-w-0 flex-col items-stretch gap-6">
+    <div className="px-4 pt-2"><IconButton edge="start" label={props.t('common.back')} onClick={props.drill.drillBack}><ArrowLeft size={20} strokeWidth={2} aria-hidden="true" /></IconButton></div>
+    {failed ? <div className="px-4"><InlineLoadError message={props.t('habits.loadError')} onRetry={retry} /></div> : <HabitListSkeleton />}
+  </div>
 }
 
 function DeferredEditHabitModal(props: Readonly<ComponentProps<typeof EditHabitModal>>) {
@@ -406,8 +414,6 @@ function dialFactsOf({ selectedDateStr, todayStr, locale, displayTime, t }: Habi
   return buildDialFacts(habit, { done, hasChildren, partsLabel, selectedDate: selectedDateStr, today: todayStr, locale, displayTime, t })
 }
 
-const estimateRow = (row: HabitListRow) => row.gap + (row.item ? row.item.depth > 0 ? 52 : 68 : 20)
-
 function renderListRow(context: HabitListRenderingContext, sortable: boolean, { item, heading, gap }: HabitListRow): React.ReactNode {
   const { reorderInstructionsId, moveHabitByKeyboard } = context
   if (!item) return <h2 className="m-0 text-[13px] font-normal text-[var(--fg-3)]" style={{ paddingTop: gap }}>{heading}</h2>
@@ -420,7 +426,7 @@ function renderListRow(context: HabitListRenderingContext, sortable: boolean, { 
 function renderRows(context: HabitListRenderingContext, sortable: boolean): React.ReactNode {
   const { rows, isDragging, activeId } = context.drag
   return <Suspense fallback={<HabitListSkeleton />}>
-    <LateRows rows={rows} estimate={estimateRow} renderRow={renderListRow.bind(null, context, sortable) as (row: HabitListRow) => React.ReactNode}
+    <LateRows rows={rows} estimate={habitRowHeight} renderRow={renderListRow.bind(null, context, sortable) as (row: HabitListRow) => React.ReactNode}
       still={sortable || isDragging} keepKey={activeId} edgeControl="[data-habit-row-body]" />
   </Suspense>
 }

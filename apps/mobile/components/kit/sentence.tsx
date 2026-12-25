@@ -10,6 +10,7 @@ import { usePaperTokens } from './paper'
 import { useSceneAnchor } from './scene-slot'
 import { SIZES } from './sizes'
 import { useScreen } from './use-screen'
+import { FULL_LINES } from './words'
 
 const LONG_SENTENCE_WORDS = 3
 const SPACE = 0.22
@@ -100,7 +101,8 @@ function WordInChange({ children, label, end, disabled = false, onPress }: Reado
   const leave = useEffectEvent(() => line(null))
   useEffect(() => () => leave(), [])
   const words = keepNumbersWhole(children)
-  const { width, measure } = useLongestLine(`${type.fontSize} ${words}`)
+  const screen = useScreen()
+  const { width, measure } = useLongestLine(`${screen.width} ${screen.fontScale} ${type.fontSize} ${words}`)
   const text = { ...type, lineHeight: Math.round(type.fontSize * 1.28) }
   return (
     <View onLayout={(event) => line(event.nativeEvent.layout.y)} style={[styles.tied, { marginRight: type.fontSize * SPACE }]}>
@@ -175,7 +177,7 @@ function QuietWord({ children, label, offer = false, end, disabled = false, onPr
 export function SentenceQuestion({ children }: Readonly<SentenceQuestionProps>) {
   const tokens = usePaperTokens()
   const type = useContext(SentenceType)
-  return <Text maxFontSizeMultiplier={KIT_FONT_SCALE} accessibilityLiveRegion="polite" style={[type, styles.question, { color: tokens.title === tokens.fg1 ? tokens.primarySoft : tokens.title }]}>{children}</Text>
+  return <Text {...FULL_LINES} maxFontSizeMultiplier={KIT_FONT_SCALE} accessibilityLiveRegion="polite" style={[type, styles.question, { color: tokens.title === tokens.fg1 ? tokens.primarySoft : tokens.title }]}>{children}</Text>
 }
 
 const styles = StyleSheet.create({

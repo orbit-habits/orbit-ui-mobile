@@ -1,5 +1,6 @@
 export { loadModule, MODULE_LOAD_TIMEOUT_MS } from './load-module'
 export { achievementEmoji } from './achievement-emoji'
+export { nextTask } from './next-task'
 export { createStepUpSessionState, type StepUpSessionState } from './step-up-session'
 export { createPendingApiKeyRevoke, type PendingApiKeyRevoke, type PendingApiKeyRevokeStore } from './pending-api-key-revoke'
 export { activeApiKeys, prependCreatedApiKey, submitApiKeyCreation, openApiKeyScopeOrStartStepUp, type ApiKeyCreationAdapter } from './api-key-creation'
@@ -462,9 +463,7 @@ export {
   mergeNotificationPages,
   nextNotificationsOffset,
   NOTIFICATIONS_PAGE_SIZE,
-  restoreNotificationList,
   restoreNotificationLists,
-  snapshotNotificationList,
   snapshotNotificationLists,
   type NotificationListsSnapshot,
   type OlderNotifications,
@@ -543,6 +542,7 @@ export type {
 } from './gamification-selectors'
 export {
   buildCalendarDayMap,
+  calendarDayMapOf,
   optimisticSetCalendarHabitLog,
   optimisticSetHabitLogs,
   rollbackOptimisticCalendarHabitLog,
@@ -583,9 +583,11 @@ export {
   buildOptimisticSkipPatch,
   buildSuccessfulLogPatch,
   findHabitInList,
-  findHabitInTree,
+  findHabitsInList,
   getTomorrowDateString,
+  optimisticPatchEach,
   optimisticPatchHabit,
+  optimisticPatchHabits,
   optimisticRemoveHabits,
   optimisticSetDatedCompletion,
   mapKeepingSame,

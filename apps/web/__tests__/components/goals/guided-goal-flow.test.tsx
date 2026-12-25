@@ -83,6 +83,18 @@ describe('the goal flow on the web', () => {
     expect(screen.getByRole('button', { name: word(en.goals.flow.summary.amount, '0') })).toBeTruthy()
   })
 
+  it('keeps the deadline question open while the arrow keys move between its answers', async () => {
+    await toAmount()
+    fireEvent.change(screen.getByRole('textbox', { name: en.goals.form.unitQuestion }), { target: { value: 'books' } })
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: en.goals.form.targetMore })) })
+    press(en.habits.flow.continue)
+    const group = await screen.findByRole('radiogroup', { name: en.goals.form.deadlineQuestion })
+    const enabled = within(group).getAllByRole('radio').filter((option) => !(option as HTMLButtonElement).disabled)
+    await act(async () => { fireEvent.keyDown(enabled[0]!, { key: 'ArrowRight' }) })
+    expect(group).toBeInTheDocument()
+    expect(enabled[1 % enabled.length]).toHaveFocus()
+  })
+
   it('reaches the summary with one word for each part, and Create goal as its only way on', async () => {
     await toAmount()
     fireEvent.change(screen.getByRole('textbox', { name: en.goals.form.unitQuestion }), { target: { value: 'books' } })

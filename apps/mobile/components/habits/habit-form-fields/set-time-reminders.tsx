@@ -2,9 +2,9 @@ import { useState } from 'react'
 import { View } from 'react-native'
 import { useTranslation } from 'react-i18next'
 import type { Time24 } from '@orbit/shared/contracts/forms'
-import { createUseSetTimeReminders, REMINDER_OFFSET_SIDES, REMINDER_OFFSET_UNITS, type ReminderOffsetSide, type ReminderOffsetUnit } from '@orbit/shared/hooks'
+import { createUseSetTimeReminders, reminderAmountText, REMINDER_OFFSET_SIDES, REMINDER_OFFSET_UNITS, type ReminderOffsetSide, type ReminderOffsetUnit } from '@orbit/shared/hooks'
 import type { ScheduledReminderTime, ScheduledReminderWhen } from '@orbit/shared/types/habit'
-import { agreeHourArticle, formatHabitReminderLabel } from '@orbit/shared/utils'
+import { agreeHourArticle, formatHabitReminderLabel, goalAmountFromStepper, readTypedNumber } from '@orbit/shared/utils'
 import { Answers } from '@/components/kit/answers'
 import { NumberStepper } from '@/components/kit/number-stepper'
 import { ToolPill } from '@/components/kit/tool-pill'
@@ -22,17 +22,17 @@ const FIRST_AMOUNT = 45
 const FIRST_CLOCK: Time24 = '20:00'
 
 function OffsetTool({ onAdd }: Readonly<{ onAdd: (amount: number, unit: ReminderOffsetUnit, side: ReminderOffsetSide) => void }>) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const { guard } = useHabitFormInteraction()
   const [typed, setTyped] = useState(String(FIRST_AMOUNT))
   const [unit, setUnit] = useState<ReminderOffsetUnit>('min')
   const [side, setSide] = useState<ReminderOffsetSide>('before')
-  const amount = Number(typed)
+  const amount = readTypedNumber(typed) ?? 0
   const add = guard(() => onAdd(amount, unit, side))
   return <>
     <Caption>{t('habits.form.reminderCustomLabel')}</Caption>
-    <NumberStepper value={amount} lessLabel={t('habits.form.reminderLess')} moreLabel={t('habits.form.reminderMore')} onChange={(next) => setTyped(String(next))}
-      typing={{ text: typed, label: t('habits.form.reminderCustomLabel'), onText: (text) => setTyped(text.replaceAll(/\D/g, '')), onSubmit: add }} />
+    <NumberStepper value={amount} lessLabel={t('habits.form.reminderLess')} moreLabel={t('habits.form.reminderMore')} onChange={(next) => setTyped(goalAmountFromStepper(next, i18n.language))}
+      typing={{ text: typed, label: t('habits.form.reminderCustomLabel'), onText: (text) => setTyped(reminderAmountText(text)), onSubmit: add }} />
     <Answers label={t('habits.form.reminderCustomUnit')} value={unit} onChange={setUnit} options={REMINDER_OFFSET_UNITS.map((value) => ({ value, label: t(UNIT_LABELS[value]) }))} />
     <Answers label={t('habits.form.reminderDirection')} value={side} onChange={setSide} options={REMINDER_OFFSET_SIDES.map((value) => ({ value, label: t(SIDE_LABELS[value]) }))} />
     <View><ToolPill icon={Plus} onPress={add}>{t('common.add')}</ToolPill></View>

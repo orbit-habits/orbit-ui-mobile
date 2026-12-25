@@ -2,6 +2,7 @@ import React from 'react'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
+const ONE_PICTURE = 40
 const network = vi.hoisted(() => ({ available: true, pending: [] as (() => void)[] }))
 let feedbackImported: Promise<void>
 vi.mock('next-intl', () => ({ useTranslations: () => (key: string) => key }))
@@ -37,6 +38,7 @@ afterEach(async () => {
 
 async function waitForFeedbackImport() {
   fireEvent.pointerDown(window)
+  await act(async () => { await vi.advanceTimersByTimeAsync(ONE_PICTURE) })
   await act(async () => { await feedbackImported; await vi.dynamicImportSettled() })
   await act(async () => { await vi.advanceTimersByTimeAsync(0) })
 }

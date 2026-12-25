@@ -3,6 +3,7 @@
 import { useLayoutEffect, useRef } from 'react'
 import type { SentenceProps, SentenceQuestionProps, SentenceWordProps } from '@orbit/shared/contracts/kit'
 import { isShortValue, keepNumbersWhole } from '@orbit/shared/utils'
+import { observeResize } from '@/lib/shared-resize-observer'
 
 const LONG_SENTENCE_WORDS = 3
 const ACTIVE_WORD = '[aria-expanded="true"]'
@@ -25,19 +26,15 @@ export function Sentence({ children }: Readonly<SentenceProps>) {
   const line = useRef<HTMLParagraphElement>(null)
   useLayoutEffect(() => {
     const element = line.current!
-    const fit = new ResizeObserver(() => { fitToLongestLine(element.querySelector(ACTIVE_WORD)) })
-    fit.observe(element)
-    return () => { fit.disconnect() }
-  }, [])
-  useLayoutEffect(() => {
-    const element = line.current!
     element.classList.toggle('k-many', element.querySelectorAll('[data-sentence-word]').length >= LONG_SENTENCE_WORDS)
-    const active = element.querySelector<HTMLElement>(ACTIVE_WORD)
-    fitToLongestLine(active)
-    if (!active || element.scrollHeight <= element.clientHeight + 2) return
-    const { lineHeight, paddingTop } = getComputedStyle(element)
-    const [row, air] = [Number.parseFloat(lineHeight), Number.parseFloat(paddingTop)]
-    element.scrollTop = air + Math.floor(Math.max(0, active.offsetTop - air) / row) * row
+    return observeResize(element, () => {
+      const active = element.querySelector<HTMLElement>(ACTIVE_WORD)
+      fitToLongestLine(active)
+      if (!active || element.scrollHeight <= element.clientHeight + 2) return
+      const { lineHeight, paddingTop } = getComputedStyle(element)
+      const [row, air] = [Number.parseFloat(lineHeight), Number.parseFloat(paddingTop)]
+      element.scrollTop = air + Math.floor(Math.max(0, active.offsetTop - air) / row) * row
+    })
   })
   return (
     <p ref={line} data-scene="sentence" className="k-say">

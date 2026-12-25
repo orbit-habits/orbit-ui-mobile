@@ -60,6 +60,8 @@ async function openDay(size: number) {
     <TodayProvider><TodayPageClient initialToday={date} initialHabits={null} initialProfile={profile} /></TodayProvider>
   </QueryClientProvider></NextIntlClientProvider>)
   await waitFor(() => expect(inFront()).toBe('h-0'), { timeout: 10_000 })
+  // WHY: with no 3D the flat Orbit takes its place on its own timer, so the page is at rest only after it. https://github.com/thomasluizon/orbit-ui-mobile/blob/main/packages/scene/src/stand-in.js
+  await waitFor(() => expect(document.querySelector('.k-scene-flat')).not.toBeNull(), { timeout: 10_000 })
   await pause(600)
   renders.counts = {}
   return client

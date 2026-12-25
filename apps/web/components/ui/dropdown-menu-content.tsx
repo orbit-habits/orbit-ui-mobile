@@ -11,6 +11,7 @@ import { Check } from '@/components/ui/icons'
 import { Icon } from '@/components/ui/icon'
 import { SwitchTrack } from '@/components/ui/switch'
 import { dismissTopOverlay } from '@/lib/overlay-stack'
+import { pageWidth } from '@/lib/page-width'
 
 const Portal = Primitive.Portal
 const SHEET_SIDES = 52
@@ -76,7 +77,7 @@ export function Content({ id, items = [], onSelect, title, shortTitle, titleMode
   if (items.length === 0) return null
   if (presentation === 'sheet' || (presentation === 'auto' && !wide)) {
     if (!open) return null
-    return <MenuSheet id={id} layout={menuLayout(items, { width: document.documentElement.clientWidth - SHEET_SIDES })} onItemPress={onItemPress} onSelect={activate} onClose={onClose} title={title} shortTitle={shortTitle} titleMode={titleMode} firstItemRef={firstItemRef} onSelectStart={onSelectStart} finalFocus={focusDestination} contentRef={contentRef} onContentFocus={focusInitialItem}>{children}</MenuSheet>
+    return <MenuSheet id={id} layout={menuLayout(items, { width: pageWidth() - SHEET_SIDES })} onItemPress={onItemPress} onSelect={activate} onClose={onClose} title={title} shortTitle={shortTitle} titleMode={titleMode} firstItemRef={firstItemRef} onSelectStart={onSelectStart} finalFocus={focusDestination} contentRef={contentRef} onContentFocus={focusInitialItem}>{children}</MenuSheet>
   }
   return <MenuItemsContext.Provider value={activate}><Portal>
     <Primitive.Content ref={contentRef} {...(id ? { id } : {})} aria-label={title} aria-labelledby={undefined} align={align} sideOffset={8} collisionPadding={8} loop data-paper="flip" className="orbit-menu-panel" data-positioned="" inert={!open} aria-hidden={!open || undefined} onFocus={focusInitialItem} onEscapeKeyDown={handleAnchoredEscape} onPointerDownOutside={(event) => {
