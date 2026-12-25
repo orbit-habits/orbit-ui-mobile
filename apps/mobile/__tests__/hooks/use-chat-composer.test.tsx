@@ -206,7 +206,7 @@ vi.mock('@/lib/orbit-widget', () => ({ syncWidgetTheme: vi.fn().mockResolvedValu
 vi.mock('@/lib/back-navigation', () => ({ dismissOrFallback: vi.fn(), getAndroidBackFallbackRoute: () => null }))
 vi.mock('@/lib/overlay-stack', async (importOriginal) => ({ ...await importOriginal<typeof import('@/lib/overlay-stack')>(), dismissTopOverlay: () => false }))
 vi.mock('@/lib/upgrade-route', () => ({ buildUpgradeHref: () => '/upgrade' }))
-vi.mock('@/stores/referral-prompt-store', () => ({ useReferralPromptStore: (selector: (state: Record<string, unknown>) => unknown) => selector({ armConsentPrompt: vi.fn(), armMilestoneSharePrompt: vi.fn(), armReferralPrompt: vi.fn(), armReviewPrompt: vi.fn() }) }))
+vi.mock('@/stores/referral-prompt-store', () => ({ useEngagementPromptStore: (selector: (state: Record<string, unknown>) => unknown) => selector({ armConsentPrompt: vi.fn(), armMilestoneSharePrompt: vi.fn(), armReferralPrompt: vi.fn(), armReviewPrompt: vi.fn() }) }))
 vi.mock('@/stores/review-reminder-store', () => ({ isReviewMomentEligible: () => false, useReviewReminderStore: { getState: () => ({}) } }))
 vi.mock('@/components/onboarding/onboarding-actions-context', () => ({ useLiveOnboardingActions: () => ({}) }))
 vi.mock('@/stores/onboarding-draft-store', () => ({ useOnboardingDraftStore: (selector: (state: Record<string, unknown>) => unknown) => selector({ hasPendingAnswers: () => false, onboardingLocallyDone: true }) }))

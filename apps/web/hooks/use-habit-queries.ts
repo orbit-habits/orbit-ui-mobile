@@ -174,11 +174,6 @@ export function useHabitCountLoaded(): { count: number; isLoaded: boolean; isPen
   return { count: query.data ?? 0, isLoaded: query.isSuccess, isPending: query.isPending && query.errorUpdateCount === 0 }
 }
 
-export {
-  normalizeHabits,
-  sortNormalizedHabits as sortByPosition,
-} from '@orbit/shared/utils'
-
 export function useSearchHabits(filters: HabitsFilter) {
   'use no memo' // WHY: React Compiler would cache the query select, so it would not run again on a new day. https://react.dev/reference/react-compiler/directives/use-no-memo
   return useQuery({

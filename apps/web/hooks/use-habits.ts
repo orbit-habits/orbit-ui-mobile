@@ -4,8 +4,6 @@ export {
   EMPTY_CHILDREN_BY_PARENT,
   EMPTY_HABITS_BY_ID,
   EMPTY_NORMALIZED_HABITS,
-  normalizeHabits,
-  sortByPosition,
   type NormalizedHabitsData,
   useHabitDetail,
   useHabitLogs,

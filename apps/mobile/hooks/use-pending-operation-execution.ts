@@ -6,7 +6,6 @@ import { captureError } from '@/lib/sentry'
 import { getFriendlyErrorMessage, loadModule } from '@orbit/shared/utils'
 import { getAccountGeneration } from '@/lib/session-epoch'
 import { useChatStore } from '@/stores/chat-store'
-export type { PendingExecutionResult, PreparedStepUpExecution } from './chat-pending-operation-actions'
 
 interface UsePendingOperationExecutionOptions {
   handleExecutedOperation: (response: AgentExecuteOperationResponse) => Promise<void>

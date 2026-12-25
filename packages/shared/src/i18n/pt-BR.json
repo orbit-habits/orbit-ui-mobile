@@ -1339,7 +1339,6 @@
     "missedCount": "Sem registro",
     "emptyMonth": "Nenhum hábito estava agendado neste mês.",
     "futureMonth": "Este mês ainda não chegou.",
-    "emptyStat": "sem dados",
     "loading": "Carregando",
     "loadError": "Não foi possível carregar o calendário. Tente de novo.",
     "dayDetail": {

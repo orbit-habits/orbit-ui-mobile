@@ -26,7 +26,7 @@ describe('a loading figure draws its placeholder from the Skeleton blocks', () =
   })
 
   it('keeps each calendar figure in its place and out of the reading while the month loads', () => {
-    render(<CalendarStats stats={stats} state="loading" />)
+    render(<CalendarStats stats={stats} loading />)
     const figures = screen.getByTestId('calendar-stats')
     expect(figures).toHaveAttribute('aria-hidden', 'true')
     expect(figures).toHaveTextContent('5')
