@@ -374,9 +374,12 @@ export function invalidateHabitFamily(queryClient: Pick<QueryClient, 'cancelQuer
   return queryClient.invalidateQueries({ queryKey, predicate: isShown })
 }
 
-/** Invalidates every habit query that is not a list, for a caller that refetches the lists on its own. */
+/** Invalidates every habit query that is not a list, for a caller that refetches the lists on its own. It leaves the lists as they are, because a list that goes stale during its read is read again. */
 export function invalidateHabitsBesideLists(queryClient: Pick<QueryClient, 'cancelQueries' | 'invalidateQueries'>): Promise<void> {
-  return invalidateHabitFamily(queryClient, habitKeys.all, (query) => query.queryKey[1] !== 'list' && showsOnScreen(query))
+  const isBesideLists: ShownQuery = ({ queryKey }) => queryKey[1] !== 'list'
+  void queryClient.cancelQueries({ queryKey: habitKeys.all, predicate: (query) => !showsOnScreen(query) })
+  void queryClient.invalidateQueries({ queryKey: habitKeys.all, refetchType: 'none', predicate: isBesideLists })
+  return queryClient.invalidateQueries({ queryKey: habitKeys.all, predicate: (query) => isBesideLists(query) && showsOnScreen(query) })
 }
 
 export function invalidateHabitDependents(queryClient: QueryClient, habitId: string, includeLists = true, isShown?: ShownQuery): void {
