@@ -3,7 +3,13 @@
 import { useRouter } from 'next/navigation'
 import { useLocale, useTranslations } from 'next-intl'
 import {
-  buildProtectedDayLabels, buildStreakWeekDays, deriveStreakRepairState, formatStreakDate,   getStreakTierLabelKey, resolveStreakOrbitLine,
+  getDateTimeFormat,
+  buildProtectedDayLabels,
+  buildStreakWeekDays,
+  deriveStreakRepairState,
+  formatStreakDate,
+  getStreakTierLabelKey,
+  resolveStreakOrbitLine,
 } from '@orbit/shared/utils'
 import { STREAK_FROZEN_SCENE } from '@orbit/shared/utils/streak-scenes'
 import { BigTitle } from '@/components/kit/big-title'
@@ -48,7 +54,7 @@ function DayStrip({ streak }: Readonly<{ streak: StreakScreen }>) {
   return (
     <fieldset className="min-w-0 k-strip" aria-label={t('progressScreen.streak.stripWindow', { count: days.length })}>
       {days.map((day, index) => {
-        const date = new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric' }).format(day.date)
+        const date = getDateTimeFormat(locale, { month: 'short', day: 'numeric' }).format(day.date)
         const last = index === days.length - 1
         return <i key={day.dateStr} data-scene="strip" role="img" aria-label={`${date}, ${words[day.status]}`} className={`${STATUS_CLASS[day.status]}${last ? ' k-last' : ''}`.trim() || undefined} />
       })}

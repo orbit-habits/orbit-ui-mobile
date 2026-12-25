@@ -1,7 +1,7 @@
 import { useTranslation } from 'react-i18next'
 import { Text, View } from 'react-native'
 import type { StreakCard as StreakCardData } from '@orbit/shared/types/chat'
-import { buildProtectedDayLabels, getStreakTierLabelKey, buildStreakWeekDays, getGamificationLevelTitleKey, xpRequiredForLevel } from '@orbit/shared/utils'
+import { getDateTimeFormat, getNumberFormat, buildProtectedDayLabels, getStreakTierLabelKey, buildStreakWeekDays, getGamificationLevelTitleKey, xpRequiredForLevel } from '@orbit/shared/utils'
 import { DayStrip } from '@/components/dates/day-strip'
 import { AchievementMark } from '@/components/gamification/achievement-mark'
 import { useProfile } from '@/hooks/use-profile'
@@ -34,11 +34,11 @@ export function StreakCard({ streakCard }: Readonly<{ streakCard: StreakCardData
     missed: t('progressScreen.streak.missed'), today: window ? formatReadWindow({ from: window.to, to: window.to }, i18n.language) : t('progressScreen.streak.today'),
   }
   const discs = (streakCard.achievementDiscs ?? streakCard.recentAchievements).slice(0, 6)
-  const number = new Intl.NumberFormat(i18n.language)
+  const number = getNumberFormat(i18n.language)
   const currentLevelXp = xpRequiredForLevel(streakCard.level)
   return <View style={{ width: '100%' }}>
     <BlockFrame {...frameState} title={t('chat.streakCard.title')} count={null}
-      body={<View style={{ gap: 8 }}><CompactFigure value={number.format(liveStreak.currentStreak)} unit={t('chat.readBlock.unit.days', { count: liveStreak.currentStreak })} /><DayStrip scope="account" days={days.map((day) => day.status)} labels={days.map((day) => new Intl.DateTimeFormat(i18n.language, { month: 'short', day: 'numeric' }).format(day.date))} words={words} label={t('chat.streakCard.days')} /><FreezeBank inSheet loadingLabel={!freeze.streakInfo ? t('progressScreen.loading') : undefined}
+      body={<View style={{ gap: 8 }}><CompactFigure value={number.format(liveStreak.currentStreak)} unit={t('chat.readBlock.unit.days', { count: liveStreak.currentStreak })} /><DayStrip scope="account" days={days.map((day) => day.status)} labels={days.map((day) => getDateTimeFormat(i18n.language, { month: 'short', day: 'numeric' }).format(day.date))} words={words} label={t('chat.streakCard.days')} /><FreezeBank inSheet loadingLabel={!freeze.streakInfo ? t('progressScreen.loading') : undefined}
           banked={freeze.streakFreezesAccumulated} ceiling={freeze.maxStreakFreezesAccumulated} usedThisMonth={freeze.freezesUsedThisMonth}
           longestValue={streakCard.longestStreak} longestLabel={t('progressScreen.streak.longest')}
           tierValue={t(getStreakTierLabelKey(streakCard.currentStreak))} tierLabel={t('streakDisplay.detail.tierTileLabel')}

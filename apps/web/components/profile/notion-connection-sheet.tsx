@@ -16,6 +16,7 @@ import { FlowScreen } from '@/components/ui/flow-screen'
 import { PersonalTextDetails } from '@/components/ui/personal-text-details'
 import { PillButton } from '@/components/ui/pill-button'
 import { Skeleton } from '@/components/ui/skeleton'
+import { getDateTimeFormat } from '@orbit/shared/utils'
 
 interface NotionConnectionSheetProps {
   callbackFailed: boolean
@@ -34,7 +35,7 @@ function NotionConnectionDetails({ controller, reconnect, hasConnection }: Reado
   const current = connection.data
   return <>{connection.isLoading ? <NotionDetailsSkeleton label={t('common.loading')} /> : hasConnection ? <>
           {current?.workspaceName ? <PersonalTextDetails typography={{ role: 'body' }}>{current.workspaceName}</PersonalTextDetails> : null}
-          {current?.lastPollAtUtc ? <p className="text-sm text-[var(--fg-2)]" >{t('profile.connections.lastSync', { time: new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(current.lastPollAtUtc)) })}</p> : <p className="text-sm text-[var(--fg-2)]" >{t('profile.connections.awaitingSync')}</p>}
+          {current?.lastPollAtUtc ? <p className="text-sm text-[var(--fg-2)]" >{t('profile.connections.lastSync', { time: getDateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(current.lastPollAtUtc)) })}</p> : <p className="text-sm text-[var(--fg-2)]" >{t('profile.connections.awaitingSync')}</p>}
           {reconnect ? <p className="text-sm text-[var(--fg-2)]" >{t('profile.connections.renew')}</p> : null}
         </> : null}</>
 }

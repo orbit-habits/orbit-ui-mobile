@@ -3,7 +3,7 @@
 import { useTranslations } from 'next-intl'
 import { useState } from 'react'
 import { HABIT_SHEET_SCENES } from '@orbit/shared/utils/habit-moments'
-import { toTime24 } from '@orbit/shared/utils'
+import { getDateTimeFormat, toTime24 } from '@orbit/shared/utils'
 import { useTimeFormat } from '@/hooks/use-time-format'
 import { ActionRow } from '@/components/ui/action-row'
 import { PillButton } from '@/components/ui/pill-button'
@@ -13,7 +13,7 @@ import { Answers } from '@/components/kit/answers'
 import { HourRuler } from '@/components/kit/hour-ruler'
 
 function clockNow(timeZone?: string | null): string {
-  const parts = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: timeZone ?? 'UTC' }).format(new Date())
+  const parts = getDateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: timeZone ?? 'UTC' }).format(new Date())
   return parts.replace(/^24/, '00')
 }
 

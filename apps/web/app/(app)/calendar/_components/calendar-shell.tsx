@@ -14,7 +14,7 @@ import { Input } from '@/components/ui/input'
 import { PillButton } from '@/components/ui/pill-button'
 import { Answers } from '@/components/kit/answers'
 import { DayMark } from '@/components/calendar/day-mark'
-import { formatAPIDate, formatCalendarMonthHeading, formatLocaleDate, parseAPIDate, resolveCalendarJumpPhrase, type CalendarDayMark } from '@orbit/shared/utils'
+import { getDateTimeFormat, formatAPIDate, formatCalendarMonthHeading, formatLocaleDate, parseAPIDate, resolveCalendarJumpPhrase, type CalendarDayMark } from '@orbit/shared/utils'
 
 interface CalendarTurnProps extends CalendarHeaderNavigationProps {
   onSelectDate?: (date: string) => void
@@ -25,7 +25,7 @@ export function CalendarTurn({ currentMonth, todayKey, isTodaySelected = false, 
   const t = useTranslations()
   const locale = useLocale()
   const heading = formatCalendarMonthHeading(currentMonth, todayKey, locale)
-  const longMonth = new Intl.DateTimeFormat(locale, { month: 'long' }).format(currentMonth)
+  const longMonth = getDateTimeFormat(locale, { month: 'long' }).format(currentMonth)
   const monthTitle = longMonth.charAt(0).toUpperCase() + longMonth.slice(1)
   const monthName = [monthTitle, heading.year].filter(Boolean).join(' ')
   const returnToToday = () => { if (!isTodaySelected) (period?.onCurrent ?? onCurrentMonth)() }

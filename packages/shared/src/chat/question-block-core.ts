@@ -3,6 +3,7 @@ import { isOnQuestionStep, questionAnswerSchema } from '../types/question-block'
 import type { BlockAnswer } from '../types/chat'
 import { blockAnswerErrorKey, formatBlockAnswer, isSameBlockAnswer, type AnswerBlockProps } from './block-answer'
 import { AnswerCardStore } from './state-store'
+import { getNumberFormat } from '../utils/intl-format-cache'
 
 export type QuestionBlockProps = Omit<AnswerBlockProps, 'definition'> & { block: QuestionBlock }
 export type QuestionWords = { yes: string; no: string; answered: (options: string) => string; closed: string; alreadyAnswered: string; invalid: string; error: string; offline: string; limit: string; acting: string }
@@ -52,7 +53,7 @@ export function usesQuickOptions(question: Question): boolean {
 }
 
 export function formatQuestionNumber(value: number, locale: string): string {
-  return new Intl.NumberFormat(locale, { maximumFractionDigits: 20 }).format(value)
+  return getNumberFormat(locale, { maximumFractionDigits: 20 }).format(value)
 }
 
 export function questionAnswerLabels(block: QuestionBlock, answers: Record<string, QuestionAnswer>, words: Pick<QuestionWords, 'yes' | 'no'>, locale: string): string[] {

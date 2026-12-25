@@ -9,13 +9,14 @@ import { BlockFrame } from './block-frame'
 import { HabitBlockRow } from './habit-block-row'
 
 import { useHabitRanking } from '@/hooks/use-habit-ranking'
+import { getNumberFormat } from '@orbit/shared/utils'
 
 export function HabitRankingCard({ habitRanking, isOnline = true }: Readonly<{ habitRanking: HabitRankingDefinition; isOnline?: boolean }>) {
   const t = useTranslations('chat.ranking')
   const locale = useLocale()
   const ranking = useHabitRanking(habitRanking)
   const period = formatHabitRankingPeriod(ranking.ranking.query, locale)
-  const number = new Intl.NumberFormat(locale)
+  const number = getNumberFormat(locale)
   const blocked = ranking.pending !== null || !isOnline
   const status = !isOnline ? 'offline' : ranking.status ?? (!ranking.ranking.isComplete || !ranking.startsAtBeginning ? 'partial' : null)
   if (!ranking.active) return null

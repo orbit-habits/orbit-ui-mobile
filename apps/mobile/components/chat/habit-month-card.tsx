@@ -3,7 +3,7 @@ import { StyleSheet, Text, View } from 'react-native'
 import { useTranslation } from 'react-i18next'
 import type { HabitMonthCard as HabitMonthCardData } from '@orbit/shared/types/chat'
 import { buildHabitMonthCalendar } from '@orbit/shared/chat/habit-month'
-import { buildCalendarMonthModel, formatAPIDate, formatWeekdayLabels } from '@orbit/shared/utils'
+import { getDateTimeFormat, buildCalendarMonthModel, formatAPIDate, formatWeekdayLabels } from '@orbit/shared/utils'
 import { SPACING } from '@orbit/shared/theme'
 import { CalendarGrid } from '@/app/(tabs)/calendar/_components/calendar-grid'
 import { createTokensV2 } from '@/lib/theme'
@@ -19,8 +19,8 @@ export function HabitMonthCard({ card }: Readonly<{ card: HabitMonthCardData }>)
   const { months, dayMap, range } = useMemo(() => buildHabitMonthCalendar(card), [card])
   const weekdays = formatWeekdayLabels(i18n.language, card.weekStartDay)
   const weekdayHeaders = weekdays.map((label, index) => ({ key: String(index), label }))
-  const dayFormatter = new Intl.DateTimeFormat(i18n.language, { weekday: 'long', day: 'numeric', month: 'long' })
-  const monthFormatter = new Intl.DateTimeFormat(i18n.language, { month: 'long', year: 'numeric' })
+  const dayFormatter = getDateTimeFormat(i18n.language, { weekday: 'long', day: 'numeric', month: 'long' })
+  const monthFormatter = getDateTimeFormat(i18n.language, { month: 'long', year: 'numeric' })
   const body = <View style={styles.months}>
     {months.map(month => <View key={formatAPIDate(month)} style={styles.month}>
       <Text style={{ color: tokens.fg2, fontSize: 14 }}>{monthFormatter.format(month)}</Text>

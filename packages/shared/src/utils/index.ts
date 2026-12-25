@@ -15,7 +15,7 @@ export {
   readAccountScopedFlag,
   type AccountScopedFlagState,
 } from './account-scoped-storage'
-export { getDateTimeFormat } from './intl-format-cache'
+export { getDateTimeFormat, getNumberFormat } from './intl-format-cache'
 export {
   parseAPIDate,
   formatAPIDate,
