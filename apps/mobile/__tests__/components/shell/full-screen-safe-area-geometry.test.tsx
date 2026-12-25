@@ -62,7 +62,7 @@ vi.mock('expo-router', () => ({
   useRootNavigationState: () => undefined, useRouter: () => ({ push: vi.fn(), replace: vi.fn(), dismissTo: vi.fn() }), useLocalSearchParams: () => ({}) }))
 vi.mock('@/lib/use-app-theme', () => ({ useAppTheme: () => ({ currentScheme: 'orange', currentTheme: 'dark', surfaces: { screen: { backgroundColor: createTokensV2().bg } } }) }))
 vi.mock('@/hooks/use-profile', () => ({ useProfile: () => ({ profile: createMockProfile(), isLoading: false, refetch: vi.fn(() => Promise.resolve({ data: createMockProfile() })), patchProfile: vi.fn() }) }))
-vi.mock('@/hooks/use-notification-inbox', () => ({ useNotificationInbox: () => { const items = [createMockNotification()]; return { visibleNotifications: items, notifications: items, visibleUnreadCount: 1, pendingDeleteIds: [], isLoading: false } } }))
+vi.mock('@/hooks/use-notification-inbox', () => ({ useVisibleUnreadCount: () => 1, useNotificationInbox: () => { const items = [createMockNotification()]; return { visibleNotifications: items, notifications: items, visibleUnreadCount: 1, pendingDeleteIds: [], isLoading: false } } }))
 vi.mock('@/hooks/use-notifications', () => ({ useMarkNotificationRead: () => ({}), useMarkAllNotificationsRead: () => ({}), useDeleteNotification: () => ({}), useDeleteAllNotifications: () => ({}) }))
 vi.mock('@/hooks/use-go-back-or-fallback', () => ({ useGoBackOrFallback: () => vi.fn() }))
 vi.mock('@/hooks/use-billing', () => ({ useBilling: () => ({ isLoading: true, refetch: vi.fn() }) }))
@@ -101,7 +101,7 @@ const surfaces: { name: string; content: () => ReactElement; modal?: boolean; st
   { name: 'login', content: () => <LoginContent /> },
   { name: 'auth callback content', content: () => <LoginContent callback={{ state: 'account', onContinue: noop }} /> },
   { name: 'Perfil sub-screen', content: () => <ProfileSubscreen screen="preferences" /> },
-  { name: 'habit create screen', content: () => <HabitCreateFrame presentation="screen" leaving={false} title="Create"><MomentScreen title="Create" /></HabitCreateFrame> },
+  { name: 'habit create screen', content: () => <HabitCreateFrame presentation="screen" leaving={false} onBackPress={() => undefined} title="Create"><MomentScreen title="Create" /></HabitCreateFrame> },
   { name: 'onboarding decision screen', content: () => <OnboardingFlow /> },
   { name: 'onboarding final screen', content: () => <OnboardingFlow finalStepOnly /> },
   { name: 'throttle modal', content: () => { useThrottleStore.setState({ error: new Error('throttled') }); return <ThrottleScreen /> }, modal: true },

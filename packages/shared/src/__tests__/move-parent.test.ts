@@ -250,3 +250,30 @@ describe('complete move inventory', () => {
     }
   })
 })
+
+describe('cost of a move of many habits', () => {
+  function readsPerPlace(count: number) {
+    const habits = Array.from({ length: count }, (_, index) => createMockHabit({ id: `h-${index}`, title: `Habit ${index}` }))
+    const tree = buildTree(habits)
+    let reads = 0
+    const habitsById = new Map(tree.habitsById)
+    const get = habitsById.get.bind(habitsById)
+    habitsById.get = (id) => { reads++; return get(id) }
+    const options = buildMoveParentOptions({
+      ...tree, habitsById, getChildren: () => [], maxHabitDepth: 9, t: (key) => key, validateMoveTarget: () => ({ valid: true, reason: null }),
+    }, ['h-0', 'h-1'])
+    expect(options).toHaveLength(count + 1)
+    return reads / count
+  }
+
+  it('checks each place with the same few reads in a short and in a long list', () => {
+    expect(readsPerPlace(1000)).toBeLessThan(readsPerPlace(50) + 1)
+  })
+
+  it('sorts the same answers of the server one time', () => {
+    const query = (habits: NormalizedHabit[]) => ({ data: { habitsById: new Map(habits.map((habit) => [habit.id, habit])) }, isSuccess: true, isFetching: false, isError: false })
+    const scheduled = query([createMockHabit({ id: 'a' })])
+    const general = query([createMockHabit({ id: 'b', isGeneral: true })])
+    expect(getMoveParentInventory({ ...scheduled }, { ...general }).topLevelHabits).toBe(getMoveParentInventory(scheduled, general).topLevelHabits)
+  })
+})

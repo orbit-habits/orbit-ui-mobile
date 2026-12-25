@@ -1,4 +1,4 @@
-import { useMemo, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import { useRouter } from 'expo-router'
 import { dismissAllSheets } from '@/components/ui/sheet'
 import { useTranslation } from 'react-i18next'
@@ -11,12 +11,8 @@ import { useRootScrollReselect } from '@/components/shell/root-scroll-context'
 export function DestinationTabBar({ pathname, notFound = false, create }: Readonly<{ pathname: string; notFound?: boolean; create?: ReactNode }>) {
   const router = useRouter()
   const scrollToTop = useRootScrollReselect()
-  const lastDestination = useUIStore((s) => s.lastDestination)
-
-  const active = useMemo(
-    () => notFound ? '' : resolveShellChrome(pathname, lastDestination).activeId,
-    [pathname, lastDestination, notFound],
-  )
+  // WHY: the store saves the destination after each tab press, and only the answer decides what the bar shows, so the bar renders one time. https://zustand.docs.pmnd.rs/hooks/use-store
+  const active = useUIStore((s) => notFound ? '' : resolveShellChrome(pathname, s.lastDestination).activeId)
 
   const handleTab = (id: string) => {
     if (id === 'hoje') {

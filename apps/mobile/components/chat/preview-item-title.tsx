@@ -3,7 +3,7 @@ import { usePreviewTitle } from '@/hooks/use-preview-title'
 import { useLayoutEffect, useRef, useState } from 'react'
 import type { SharedValue } from 'react-native-reanimated'
 import { AccessibilityInfo, StyleSheet, Text, View } from 'react-native'
-import { HabitRowLeading } from '@/components/habits/habit-row-leading'
+import { HabitMark } from '@/components/kit/habit-mark'
 import { Input } from '@/components/ui/input'
 import { InsetFocusPressable } from '@/components/ui/inset-focus-pressable'
 import { PersonalText, PressTonedPersonalText } from '@/components/ui/personal-text'
@@ -34,7 +34,7 @@ export function PreviewItemTitle(props: Readonly<PreviewItemTitleProps>) {
     return props.proposed ? <PressTonedPersonalText {...drawn} press={press} downTone={titleTone(true)} /> : <PersonalText {...drawn} />
   }
   if (title.editing && props.rename) return <Input hideLabel autoFocus label={props.rename.label} value={title.draft} onChange={title.setDraft} onSubmit={() => void title.save(true)} onBlur={() => void title.save()} onCancel={title.cancel} disabled={props.rename.disabled} />
-  return <InsetFocusPressable ref={controlRef} accessibilityRole="button" accessibilityLabel={props.title} accessibilityState={{ disabled: props.rename?.disabled, ...(!props.rename ? { expanded } : {}) }} disabled={props.rename?.disabled} onPress={props.rename ? title.start : () => setExpanded(!expanded)} onFocus={() => setInteracting(true)} onBlur={() => setInteracting(false)} onHoverIn={() => setInteracting(true)} onHoverOut={() => setInteracting(false)} style={({ pressed }) => [styles.row, props.detail || props.meta ? null : styles.alone, { backgroundColor: pressed || interacting ? tokens.bgHover : 'transparent' }]}>{({ press }) => <><HabitRowLeading emoji={props.icon ?? null} child={false} /><View style={styles.words}>{titleText(press)}{props.detail ? <AppText role="meta" tone="fg2" fit="prose" slot="preview-item-detail">{props.detail}</AppText> : null}{props.meta ? <Text testID="preview-item-meta" style={{ color: tokens.fg2, fontSize: 12 }}>{formatPreviewMeta(props.meta)}</Text> : null}</View></>}</InsetFocusPressable>
+  return <InsetFocusPressable ref={controlRef} accessibilityRole="button" accessibilityLabel={props.title} accessibilityState={{ disabled: props.rename?.disabled, ...(!props.rename ? { expanded } : {}) }} disabled={props.rename?.disabled} onPress={props.rename ? title.start : () => setExpanded(!expanded)} onFocus={() => setInteracting(true)} onBlur={() => setInteracting(false)} onHoverIn={() => setInteracting(true)} onHoverOut={() => setInteracting(false)} style={({ pressed }) => [styles.row, props.detail || props.meta ? null : styles.alone, { backgroundColor: pressed || interacting ? tokens.bgHover : 'transparent' }]}>{({ press }) => <>{props.habit || props.icon ? <HabitMark emoji={props.icon} title={props.title} /> : null}<View style={styles.words}>{titleText(press)}{props.detail ? <AppText role="meta" tone="fg2" fit="prose" slot="preview-item-detail">{props.detail}</AppText> : null}{props.meta ? <Text testID="preview-item-meta" style={{ color: tokens.fg2, fontSize: 12 }}>{formatPreviewMeta(props.meta)}</Text> : null}</View></>}</InsetFocusPressable>
 }
 
 const styles = StyleSheet.create({

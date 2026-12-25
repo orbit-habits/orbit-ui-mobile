@@ -11,7 +11,7 @@ const labels = { previousLabel: 'Previous day', goToTodayLabel: 'Go to today', n
 
 function renderRow(locale: string, messages: typeof en, isTodaySelected: boolean) {
   const onGoToToday = vi.fn()
-  const nav = { isTomorrow: false, shortDayName: 'Wed', dayName: 'Wednesday', numericDate: '8 April', isTodaySelected, nextDisabled: false, onGoToPreviousDay: vi.fn(), onGoToToday, onGoToNextDay: vi.fn(), ...labels }
+  const nav = { isTomorrow: false, dayName: 'Wednesday', numericDate: '8 April', rowDate: isTodaySelected ? { weekday: '', date: '8 April' } : { weekday: 'Wed', date: '8 Apr' }, isTodaySelected, nextDisabled: false, onGoToPreviousDay: vi.fn(), onGoToToday, onGoToNextDay: vi.fn(), ...labels }
   const menu = { ...nav, moreLabel: 'List options', menuHeading: 'Options', searchLabel: 'Search', onSearch: vi.fn(), selectLabel: 'Select', collapseLabel: 'Collapse all', allCollapsed: false, refreshLabel: 'Refresh', completedLabel: 'Show completed', showCompleted: true, isFetching: false, onToggleSelect: vi.fn(), onToggleCollapse: vi.fn(), onRefresh: vi.fn(), onToggleCompleted: vi.fn() }
   render(<QueryClientProvider client={new QueryClient()}><NextIntlClientProvider locale={locale} messages={messages}><TodayDayRow nav={nav} done={1} total={3} menu={menu} /></NextIntlClientProvider></QueryClientProvider>)
   return onGoToToday
@@ -22,7 +22,7 @@ describe.each([{ locale: 'en', messages: en }, { locale: 'pt-BR', messages: ptBR
     const user = userEvent.setup()
     const onGoToToday = renderRow(locale, messages, false)
     const date = screen.getByRole('button', { name: /Wednesday, 8 April, Go to today/ })
-    expect(date).toHaveTextContent('Wed, 8 April')
+    expect(date).toHaveTextContent('Wed, 8 Apr')
     if (way === 'click') await user.click(date)
     else { date.focus(); await user.keyboard(way === 'Enter' ? '{Enter}' : ' ') }
     expect(onGoToToday).toHaveBeenCalledOnce()

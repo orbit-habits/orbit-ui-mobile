@@ -7,6 +7,7 @@ import { makeHabitScheduleItem } from '@orbit/shared/test-support/habit-detail-f
 import { newHabitDetailClient, server, settle, startHabitDetailApi, stopHabitDetailApi } from '@/__tests__/support/habit-detail-api'
 import { PushNotificationsProvider } from '@/hooks/use-push-notifications'
 import { HabitList } from '@/components/habit-list'
+import { DIAL_REACH } from '@orbit/shared/utils'
 import { HabitDetailScreen } from '@/components/habits/habit-detail-screen'
 import { DestinationTabBar } from '@/components/navigation/destination-tab-bar'
 import HabitCreateRoute from '@/app/habits/new'
@@ -74,7 +75,7 @@ async function mountPushed(screen: React.ReactElement, pushed: 'HabitDetailConte
     await act(() => new Promise<void>((resolve) => setTimeout(resolve, 0)))
     const dial = tree!.root.findAll((node) => node.props.testID === 'day-dial' && typeof node.props.onLayout === 'function')[0]
     if (dial) await act(() => { (dial.props.onLayout as (event: unknown) => void)({ nativeEvent: { layout: { width: 360, height: 640 } } }) })
-    expect(new Set(tree!.root.findAll((node) => typeof node.props.testID === 'string' && node.props.testID.startsWith('dial-habit-')).map((node) => node.props.testID as string)).size).toBe(30)
+    expect(new Set(tree!.root.findAll((node) => typeof node.props.testID === 'string' && node.props.testID.startsWith('dial-habit-')).map((node) => node.props.testID as string)).size).toBe(DIAL_REACH + 1)
     expect(back()).toBeDefined()
   })
   await settle(client)

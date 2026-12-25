@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildSearchEntries, buildSearchMatchLines, buildSearchSections, buildSearchHabitStatus } from '../utils/search-presentation'
+import { buildSearchEntries, buildSearchMatchLines, buildSearchSections, buildSearchHabitStatus, countSearchResults } from '../utils/search-presentation'
 import { createMockHabit } from './factories'
 import en from '../i18n/en.json'
 import ptBR from '../i18n/pt-BR.json'
@@ -94,8 +94,28 @@ describe('search presentation', () => {
     ])
   })
 
-  it('keeps parent search results but targets matching descendants in action pickers', () => {
-    expect(buildSearchEntries(collection, 'walk', null)).toEqual([{ habit: parent, parentTitle: null }])
+  it('returns the sub-habit that matches, with its parent as context, and the parent only when it matches too', () => {
+    expect(buildSearchEntries(collection, 'walk', null)).toEqual([{ habit: child, parentTitle: 'Routine' }])
+    const matching = createMockHabit({ ...parent, title: 'Walks', searchMatches: [{ field: 'title', value: null }, { field: 'child', value: 'Walk' }] })
+    expect(buildSearchEntries({ ...collection, topLevelHabits: [matching] }, 'walk', null)).toEqual([{ habit: matching, parentTitle: null }, { habit: child, parentTitle: 'Walks' }])
+  })
+
+  it('finds a match two levels down, and keeps a parent whose matching sub-habit is not in the answer', () => {
+    const middle = createMockHabit({ id: 'middle', title: 'Morning', parentId: 'parent', searchMatches: [{ field: 'child', value: 'Walk' }] })
+    const deep = { ...child, parentId: 'middle' }
+    const nested = { topLevelHabits: [parent], habitsById: new Map([parent, middle, deep].map((habit) => [habit.id, habit])), childrenByParent: new Map([['parent', ['middle']], ['middle', ['child']]]) }
+    expect(buildSearchEntries(nested, 'walk', null)).toEqual([{ habit: deep, parentTitle: 'Morning' }])
+    expect(buildSearchEntries({ ...collection, childrenByParent: new Map() }, 'walk', null)).toEqual([{ habit: parent, parentTitle: null }])
+  })
+
+  it('counts the rows on a single page and the total of the API over more pages', () => {
+    const two = [{ habit: child, parentTitle: 'Routine' }, { habit: { ...child, id: 'other' }, parentTitle: 'Routine' }]
+    expect(countSearchResults(two, { totalCount: 1, totalPages: 1 })).toBe(2)
+    expect(countSearchResults(two, { totalCount: 45, totalPages: 3 })).toBe(45)
+    expect(countSearchResults([], undefined)).toBe(0)
+  })
+
+  it('targets matching descendants in action pickers', () => {
     for (const page of ['log', 'skip'] as const) expect(buildSearchEntries(collection, 'walk', page)).toEqual([{ habit: child, parentTitle: 'Routine' }])
     expect(buildSearchEntries(collection, '', null).map(({ habit }) => habit.id)).toEqual(['parent', 'child'])
     expect(buildSearchEntries(undefined, 'walk', null)).toEqual([])

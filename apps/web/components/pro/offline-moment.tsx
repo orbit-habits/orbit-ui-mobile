@@ -14,6 +14,7 @@ export function OfflineMoment({ onRetry, action }: Readonly<{ onRetry?: () => vo
   return (
     <div data-state="offline" className="flex flex-1 flex-col">
       <MomentScreen
+        announce="alert"
         title={t('offline.title')}
         line={t('todayAstra.offline')}
         scene={SCENE}

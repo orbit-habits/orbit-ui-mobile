@@ -8,8 +8,8 @@ import type { HabitsFilter, NormalizedHabit } from '@orbit/shared/types/habit'
 import SearchPage from '@/app/(app)/search/page'
 import { measureClampedPersonalText } from '@/__tests__/support/personal-text'
 
-const mocks = vi.hoisted(() => ({ back: vi.fn(), push: vi.fn(), query: vi.fn(), retry: vi.fn() }))
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: mocks.push, back: mocks.back }) }))
+const mocks = vi.hoisted(() => ({ back: vi.fn(), push: vi.fn(), replace: vi.fn(), query: vi.fn(), retry: vi.fn() }))
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: mocks.push, back: mocks.back, replace: mocks.replace }) }))
 vi.mock('@/hooks/use-is-desktop', () => ({ useIsWideDesktop: () => false }))
 vi.mock('@/hooks/use-habit-queries', () => ({ useSearchHabits: (filters: HabitsFilter) => mocks.query(filters) }))
 vi.mock('@/hooks/use-profile', () => ({ useProfile: () => ({ profile: { timeZone: 'UTC' } }) }))
@@ -33,9 +33,9 @@ const type = (value: string) => fireEvent.change(screen.getByRole('combobox'), {
 const line = (locale: string, count: number) => (locale === 'en' ? `I found ${count} habit${count === 1 ? '' : 's'}.` : `Achei ${count} hábito${count === 1 ? '' : 's'}.`)
 
 beforeEach(() => {
+  window.history.replaceState(null, '')
   vi.clearAllMocks()
   Element.prototype.scrollIntoView = vi.fn()
-  vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} })
   vi.stubGlobal('matchMedia', (query: string) => ({ matches: false, media: query, addEventListener: vi.fn(), removeEventListener: vi.fn() }))
   mocks.query.mockReturnValue(result([]))
   measureClampedPersonalText()
@@ -165,7 +165,17 @@ describe('the search page', () => {
     type('walk')
     fireEvent.click(screen.getByRole('button', { name: en.common.clear }))
     expect(field()).toHaveValue('')
+    sessionStorage.setItem('orbit-app-navigation-history', JSON.stringify({ entries: ['/calendar', location.pathname], index: 1 }))
     fireEvent.click(screen.getByRole('button', { name: en.common.back }))
     expect(mocks.back).toHaveBeenCalledTimes(1)
+  })
+
+  it('goes to Hoje, and never out of Orbit, when the search was the first page', () => {
+    sessionStorage.removeItem('orbit-app-navigation-history')
+    mocks.back.mockClear()
+    mount()
+    fireEvent.click(screen.getByRole('button', { name: en.common.back }))
+    expect(mocks.back).not.toHaveBeenCalled()
+    expect(mocks.replace).toHaveBeenCalledWith('/')
   })
 })

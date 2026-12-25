@@ -50,6 +50,19 @@ describe('shared goal creation', () => {
     expect(context.render()).toMatchObject({ isDirty: false, description: '', habitIds })
   })
 
+  it('gives the typed unit back when the person tries the streak and returns to progress', async () => {
+    const context = setup()
+    context.fill()
+    context.render().handleTypeChange('Streak')
+    expect(context.render().unit).toBe('goals.form.streakUnit')
+    context.render().handleTypeChange('Standard')
+    expect(context.render().unit).toBe(' books ')
+    context.render().handleTypeChange('Standard')
+    expect(context.render().unit).toBe(' books ')
+    await context.render().onSubmit()
+    expect(context.create).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ unit: 'books', type: 'Standard' }))
+  })
+
   it('waits from the request until the sheet has left, and creates once for a second submit', async () => {
     const context = setup()
     context.fill()

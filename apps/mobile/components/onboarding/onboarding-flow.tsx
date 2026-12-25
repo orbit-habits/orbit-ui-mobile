@@ -93,7 +93,7 @@ function useSavedEnd(isLive: boolean, recordCompletion: () => Promise<void>) {
 }
 
 /** The first habit as one sentence: the intro, the sentence with its desk, the reminder, the end and the Pro step. */
-export function OnboardingFlow({ finalStepOnly = false }: Readonly<{ finalStepOnly?: boolean }>) {
+export function OnboardingFlow({ finalStepOnly = false, covered = false }: Readonly<{ finalStepOnly?: boolean; covered?: boolean }>) {
   const { i18n } = useTranslation()
   const router = useRouter()
   const astraConversationOpen = useUIStore((state) => state.astraConversationOpen)
@@ -150,7 +150,7 @@ export function OnboardingFlow({ finalStepOnly = false }: Readonly<{ finalStepOn
     dispatchSuggestion(ask)
     finishPhraseRead()
     if (revision === from.revision) return
-    if (!requested) { dispatchSuggestion({ type: 'drop' }); return }
+    if (!requested) { dispatchSuggestion({ type: 'unread' }); return }
     try {
       const result = await suggestion.mutateAsync({ title: phrase, language: locale })
       const proposal = buildOnboardingProposal(result, phrase, locale, true)
@@ -316,11 +316,11 @@ export function OnboardingFlow({ finalStepOnly = false }: Readonly<{ finalStepOn
   if (astraConversationOpen) return null
   const decisionProps: OnboardingDecisionProps = { step, sentence, locale, marks: read.consumed, isLive, emoji: emoji || '◎', schedule, dueTime, proposed, correcting, atLimit, allowance, allowancePeriod: profile?.aiMessagesPeriod, createFailed, creating, suggestionPending: suggestionState.pending, phraseReads, reminderDecision, reminderState, createdTitle, onAccount: () => { useOnboardingDraftStore.getState().markOnboardingLocallyDone(); router.replace('/login') }, onSentence: (value) => { if (value !== sentence) dropOpenRead(); setSentence(value) }, onContinueWhat: () => void continueFromWhat(sentence), onStarter: chooseStarter, onCorrect: () => dispatchSuggestion({ type: 'correct' }), onToggleDay: (day) => editChoice({ kind: 'toggleDay', day }), onTime: (value) => editChoice({ kind: 'time', dueTime: value }), onMode: (mode) => editChoice({ kind: 'mode', mode }), onFrequencyUnit: (frequencyUnit) => editChoice({ kind: 'frequencyUnit', frequencyUnit }), onQuantity: (frequencyQuantity) => editChoice({ kind: 'quantity', frequencyQuantity }), onIntervalWeeks: (intervalWeeks) => editChoice({ kind: 'intervalWeeks', intervalWeeks }), onSave: () => void saveHabit(), onAllow: () => void allowReminders(), onContinueWithout: () => void continueWithoutReminders(), onEditSchedule: () => runStepTransition(() => setStep(ONBOARDING_WHEN_STEP)) }
   const ended = step === ONBOARDING_PRO_STEP
-    ? <OnboardingProStep ref={proStepRef} onFinish={finishAndLeave} />
+    ? <OnboardingProStep ref={proStepRef} onFinish={finishAndLeave} onLeave={() => setOverlayOpen(false)} />
     : step === ONBOARDING_DONE_STEP
       ? <OnboardingComplete createdHabit={createdTitle} remindersOff={remindersOff} skipped={skipped} signedOut={!isLive} continuesToPro={isLive && getCurrentPlan(profile) !== 'Pro'} dueToday={createdDueToday} general={createdGeneral} onFinish={() => void completeAndLeave()} />
       : null
   return <GuidedOnboardingFlow {...decisionProps} habitEmoji={emoji} emojiProposed={emojiProposed} onEmoji={(value) => editChoice({ kind: 'emoji', emoji: value })} completionPending={false} offline={!isOnline}
     notices={suggestion.verification} leaveFailed={leaveFailed} onBack={resolvingDeferredPush ? undefined : goBack} onSkip={createdId === null ? skip : undefined}
-    open={overlayOpen} ended={ended} onEndedDismiss={() => void completeAndLeave()} />
+    open={overlayOpen && !covered} ended={ended} onEndedDismiss={() => void completeAndLeave()} />
 }

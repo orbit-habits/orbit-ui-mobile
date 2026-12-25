@@ -38,7 +38,7 @@ function stubApi() {
 
 function CreateFlow({ height }: Readonly<{ height: number }>) {
   const formHelpers = useHabitForm({ initialData: { title: 'send money' } })
-  const fields: GuidedHabitFields = { tags: useTagSelection(), selectedGoalIds: [], atGoalLimit: false, onToggleGoal: vi.fn(), reminderTimes: [0, 15], onReminderTimesChange: vi.fn() }
+  const fields: GuidedHabitFields = { tags: useTagSelection(), selectedGoalIds: [], atGoalLimit: false, onToggleGoal: vi.fn(), reminderTimes: [0, 15], onReminderTimesChange: vi.fn(), onUpgrade: vi.fn() }
   return (
     <div style={{ height, display: 'flex', flexDirection: 'column' }}>
       <GuidedHabitFlow mode="create" formHelpers={formHelpers} fields={fields} lockedGeneral={null} fromConversation={false} pending={false} saveError={null} createLabel="" onSubmit={vi.fn()} onClose={vi.fn()} />

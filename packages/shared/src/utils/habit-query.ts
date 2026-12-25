@@ -1,5 +1,5 @@
 import type { HabitsFilter } from '../types/habit'
-import { getAccountDateTime } from './dates'
+import { getAccountDateTime, millisecondsUntilChange, millisecondsUntilMinute } from './dates'
 
 type DailySummaryTimeBucket = 'morning' | 'afternoon' | 'evening' | 'night'
 
@@ -30,25 +30,23 @@ export function buildUrlWithQuery(base: string, queryString: string): string {
   return queryString ? `${base}?${queryString}` : base
 }
 
+const BUCKET_ENDS: readonly (readonly [endMinute: number, bucket: DailySummaryTimeBucket])[] = [
+  [11 * 60, 'morning'], [17 * 60, 'afternoon'], [21 * 60, 'evening'], [24 * 60, 'night'],
+]
+
+function bucketAt(minutes: number) {
+  return BUCKET_ENDS.find(([end]) => minutes < end) ?? BUCKET_ENDS[3]!
+}
+
 export function getDailySummaryTimeBucket(date: Date = new Date(), timeZone?: string | null): DailySummaryTimeBucket {
-  const hour = getAccountDateTime(date, timeZone).minutes / 60
-  if (hour < 11) return 'morning'
-  if (hour < 17) return 'afternoon'
-  if (hour < 21) return 'evening'
-  return 'night'
+  return bucketAt(getAccountDateTime(date, timeZone).minutes)[1]
 }
 
 export function getMsUntilNextDailySummaryTimeBucket(date: Date = new Date(), timeZone?: string | null): number {
-  const currentDay = getAccountDateTime(date, timeZone).date
-  const currentBucket = getDailySummaryTimeBucket(date, timeZone)
-  let before = 0
-  let after = 24 * 60 * 60_000
-  while (after - before > 1) {
-    const middle = Math.floor((before + after) / 2)
-    const instant = new Date(date.getTime() + middle)
-    if (getAccountDateTime(instant, timeZone).date === currentDay
-      && getDailySummaryTimeBucket(instant, timeZone) === currentBucket) before = middle
-    else after = middle
-  }
-  return Math.max(60_000, after)
+  const now = getAccountDateTime(date, timeZone)
+  const [end, bucket] = bucketAt(now.minutes)
+  return Math.max(60_000, millisecondsUntilChange(millisecondsUntilMinute(date, now.minutes, end), 24 * 60 * 60_000, (offset) => {
+    const then = getAccountDateTime(new Date(date.getTime() + offset), timeZone)
+    return then.date === now.date && bucketAt(then.minutes)[1] === bucket
+  }))
 }

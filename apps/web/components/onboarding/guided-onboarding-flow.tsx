@@ -1,11 +1,12 @@
 'use client'
 
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { useLocale, useTranslations } from 'next-intl'
 import type { SceneSpec } from '@orbit/shared/contracts/kit'
 import { MAX_HABIT_INTERVAL_WEEKS, type FrequencyUnit } from '@orbit/shared/types/habit'
 import {
+  createAstraAllowanceTranslator,
   canRepeatOnboardingScheduleWeeks,
   getHabitPhraseTitle,
   getOnboardingScheduleMode,
@@ -117,7 +118,6 @@ function WhatScreen({ props, top, t }: Readonly<{ props: GuidedOnboardingProps; 
   const ways = <>
     <PillButton onClick={submit}>{t('onboarding.flow.continue')}</PillButton>
     {props.isLive ? null : (
-      // eslint-disable-next-line local/max-button-words -- The granted onboarding drawing uses this account action label.
       <PillButton variant="ghost" onClick={props.onAccount}>{t('onboarding.flow.what.haveAccount')}</PillButton>
     )}
   </>
@@ -134,7 +134,7 @@ function WhatScreen({ props, top, t }: Readonly<{ props: GuidedOnboardingProps; 
 
 function ModeDesk({ props, t, onMode }: Readonly<{ props: GuidedOnboardingProps; t: Translate; onMode: (mode: OnboardingScheduleMode) => void }>) {
   const current = props.schedule.isGeneral ? null : getOnboardingScheduleMode(props.schedule)
-  return <Desk><Answers label={t('onboarding.flow.when.scheduleMode')} value={current} options={ONBOARDING_MODE_OPTIONS.map((mode) => ({ value: mode, label: t(`onboarding.flow.guided.mode.${mode}`) }))} onChange={onMode} /></Desk>
+  return <Desk><Answers label={t('onboarding.flow.when.scheduleMode')} value={current} options={ONBOARDING_MODE_OPTIONS.map((mode) => ({ value: mode, label: t(`onboarding.flow.guided.mode.${mode}`) }))} onChange={(mode, via) => { if (via !== 'arrow') onMode(mode) }} /></Desk>
 }
 
 function DaysDesk({ props, t, onDone }: Readonly<{ props: GuidedOnboardingProps; t: Translate; onDone: () => void }>) {
@@ -200,10 +200,12 @@ function SummaryWays({ props, t }: Readonly<{ props: GuidedOnboardingProps; t: T
 }
 
 function SummaryNotes({ props, t, status }: Readonly<{ props: GuidedOnboardingProps; t: Translate; status: string | undefined }>) {
+  const locale = useLocale()
+  const limit = createAstraAllowanceTranslator(t, { aiMessagesPeriod: props.allowancePeriod }, locale)
   return (
     <>
       {status ? <Caption>{status}</Caption> : null}
-      {props.atLimit ? <CapacityNotice message={t('onboarding.flow.when.limit', { allowance: props.allowance })} /> : null}
+      {props.atLimit ? <CapacityNotice message={limit('onboarding.flow.when.limit', { allowance: props.allowance })} /> : null}
       {props.createFailed ? <p role="alert" className="k-err">{t('onboarding.flow.createFailed')}</p> : null}
     </>
   )
@@ -248,10 +250,12 @@ export function GuidedOnboardingFlow(props: Readonly<GuidedOnboardingProps>) {
   const close = props.onSkip ?? props.onContinueWithout
   const intro = isOnboardingIntroScreen(view)
   useGuidedRunTracking('onboarding', view, getOnboardingDisplayTotal())
-  const seedTime = view === 'time' && !editing && !props.schedule.dueTime
+  const timeSeededFor = useRef<string | null>(null)
   useEffect(() => {
-    if (seedTime) props.onTime(DEFAULT_TIME)
-  }, [seedTime]) // eslint-disable-line react-hooks/exhaustive-deps -- seeds the hour once, when the step opens
+    if (view !== 'time' || editing || timeSeededFor.current === props.sentence) return
+    timeSeededFor.current = props.sentence
+    if (!props.schedule.dueTime) props.onTime(DEFAULT_TIME)
+  }, [view, editing]) // eslint-disable-line react-hooks/exhaustive-deps -- seeds the hour once for each phrase, when the step opens
   const progress = intro ? { position: 1, total: 1 } : onboardingGuidedPosition(view, cadencePath)
   const top = <FlowTop position={1} total={1} progressLabel={t('habits.flow.progress', progress)} backLabel={t('onboarding.flow.back')} closeLabel={t('onboarding.flow.skip')} onBack={back} onClose={close} />
   const open = (step: OnboardingQuestionStep) => go(step, 1, { editing: true, walking: false })
@@ -316,7 +320,6 @@ function WideIntro({ t, onContinue, onAccount, signedOut }: Readonly<{ t: Transl
   const ways = <>
     <PillButton onClick={onContinue}>{t('onboarding.flow.continue')}</PillButton>
     {signedOut ? (
-      // eslint-disable-next-line local/max-button-words -- The granted onboarding drawing uses this account action label.
       <PillButton variant="ghost" onClick={onAccount}>{t('onboarding.flow.what.haveAccount')}</PillButton>
     ) : null}
   </>
@@ -326,7 +329,6 @@ function WideIntro({ t, onContinue, onAccount, signedOut }: Readonly<{ t: Transl
 function InviteScreen({ t, onContinue, onAccount }: Readonly<{ t: Translate; onContinue: () => void; onAccount: () => void }>) {
   const ways = <>
     <PillButton onClick={onContinue}>{t('onboarding.flow.continue')}</PillButton>
-    {/* eslint-disable-next-line local/max-button-words -- The granted onboarding drawing uses this account action label. */}
     <PillButton variant="ghost" onClick={onAccount}>{t('onboarding.flow.what.haveAccount')}</PillButton>
   </>
   return <MomentScreen top={<OnboardingBrand />} paper="moment" max={46} title={t('referral.loginTitle')} line={t('referral.loginBanner')} ways={ways} scene={{ act: 'present', options: { target: 'sky' } }} />

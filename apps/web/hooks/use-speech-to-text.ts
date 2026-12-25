@@ -58,6 +58,7 @@ export function useSpeechToText() {
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null)
   const audioContextRef = useRef<AudioContext | null>(null)
   const silenceIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null)
+  const startingAccountRef = useRef<number | null>(null)
 
   const clearTimer = useCallback(() => {
     if (timerRef.current) {
@@ -175,6 +176,8 @@ export function useSpeechToText() {
     if ((getErrorSurface(useThrottleStore.getState().error).retryAt ?? 0) > Date.now()) return
     const intendedAccountId = getHeldAccountId()
     const recordingAccount = getAccountGeneration()
+    if (startingAccountRef.current === recordingAccount) return
+    startingAccountRef.current = recordingAccount
 
     setError(null)
     setTranscript('')
@@ -219,6 +222,8 @@ export function useSpeechToText() {
       const denied =
         err instanceof DOMException && (err.name === 'NotAllowedError' || err.name === 'SecurityError')
       setError(denied ? t('speech.micDenied') : t('speech.failedToStart'))
+    } finally {
+      if (startingAccountRef.current === recordingAccount) startingAccountRef.current = null
     }
   }, [
     clearTimer,

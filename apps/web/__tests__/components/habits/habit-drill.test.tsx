@@ -1,9 +1,12 @@
 import { measureClampedPersonalText } from '@/__tests__/support/personal-text'
+import { installLayoutStep } from '@/__tests__/support/layout-step'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createMockHabit } from '@orbit/shared/__tests__/factories'
 import { fireEvent, render, screen } from '@testing-library/react'
 import { HabitDrill } from '@/components/habits/habit-list/habit-drill'
 vi.mock('next-intl', () => ({ useTranslations: () => (key: string, values?: { name: string }) => key === 'common.showFullText' ? `Show full text: ${values!.name}` : key }))
+
+const layout = installLayoutStep()
 
 afterEach(() => vi.restoreAllMocks())
 
@@ -18,6 +21,7 @@ describe('typed drill heading', () => {
       refreshCurrent: vi.fn(async () => {}), getDrillChildren: () => [],
     }
     render(<HabitDrill drill={drill} t={(key) => key} renderHabitCard={() => null} onAddSubHabit={vi.fn()} />)
+    layout()
     const title = screen.getByRole('heading', { name, level: 2 }).querySelector('[data-personal-text]')!
     expect(title).toHaveAttribute('aria-label', name)
     expect(title).toHaveStyle({ whiteSpace: name.includes(' ') ? 'normal' : 'nowrap', wordBreak: 'normal' })

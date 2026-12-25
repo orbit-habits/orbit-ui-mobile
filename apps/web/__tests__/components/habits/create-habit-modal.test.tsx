@@ -49,7 +49,7 @@ const mockProfileState = vi.hoisted(() => ({ hasProAccess: true }))
 const mockLocale = vi.hoisted(() => ({ value: 'en' }))
 const mockShell = vi.hoisted(() => ({ wide: false }))
 vi.mock('@/hooks/use-is-desktop', () => ({ useIsWideDesktop: () => mockShell.wide, useIsDesktop: () => mockShell.wide }))
-vi.mock('@/hooks/use-notification-inbox', () => ({ useNotificationInbox: () => ({ visibleUnreadCount: 0 }) }))
+vi.mock('@/hooks/use-notification-inbox', () => ({ useVisibleUnreadCount: () => 0 }))
 const mockHabitFormFieldsState = vi.hoisted(() => ({
   onSuggestEmoji: undefined as undefined | (() => HabitFormProposal | null | Promise<HabitFormProposal | null>),
   onSuggestSetup: undefined as undefined | (() => HabitFormProposal | null | Promise<HabitFormProposal | null>),
@@ -188,6 +188,7 @@ vi.mock('@/hooks/use-tag-selection', () => ({
     atTagLimit: false,
     toggleTag: vi.fn(),
     resetTags: mockResetTags,
+    replaceSelectedTags: mockResetTags,
     showNewTag: false,
     setShowNewTag: vi.fn(),
     newTagName: '',

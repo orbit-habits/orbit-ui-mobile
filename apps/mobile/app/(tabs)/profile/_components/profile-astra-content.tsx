@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import { useRouter } from 'expo-router'
+import { useIsFocused, useLocalSearchParams, useRouter } from 'expo-router'
 import { useTranslation } from 'react-i18next'
 import { parseSentence } from '@orbit/shared/utils'
 import { PROFILE_SCENES } from '@orbit/shared/utils/profile-scenes'
@@ -14,6 +14,8 @@ import { ScreenReaderHeading } from '@/components/ui/screen-reader-heading'
 import { FlowScreen } from '@/components/ui/flow-screen'
 import { ProfileApiKeys } from '@/components/profile/profile-api-keys'
 import { ProfileMcp } from '@/components/profile/profile-mcp'
+import { useOverlayBack } from '@/hooks/use-overlay-back'
+import { useConfig } from '@/hooks/use-config'
 import { isStepUpVerified } from '@/lib/step-up-storage'
 import { buildUpgradeHref } from '@/lib/upgrade-route'
 
@@ -29,20 +31,25 @@ export function ProfileAstraContent({ profile, patchProfile, top }: Readonly<Pro
   const router = useRouter()
   const settings = useAstraSettingsController(profile, patchProfile)
   const [apiKeysUnlocked] = useState(() => isStepUpVerified('keys'))
-  const [view, setView] = useState<'main' | 'keys' | 'mcp'>('main')
+  const opensKeys = useLocalSearchParams<{ view?: string }>().view === 'keys'
+  const [view, setView] = useState<'main' | 'keys' | 'mcp'>(opensKeys ? 'keys' : 'main')
+  const focused = useIsFocused()
+  useOverlayBack(focused && view !== 'main', () => setView(view === 'mcp' ? 'keys' : 'main'))
   const [notionRequest, setNotionRequest] = useState(0)
+  const { config } = useConfig()
+  const sentenceKey = config.features.notion_integration?.enabled === true ? 'profile.orbit.sentence' : 'profile.orbit.sentenceNoNotion'
   const pro = Boolean(profile?.hasProAccess)
   const upgrade = () => router.push(buildUpgradeHref('/profile/ai'))
   if (view === 'mcp') return <ProfileMcp top={<TopBar onBack={() => setView('keys')} backLabel={t('common.back')} />} />
   if (view === 'keys' && !pro) {
     return (
-      <FlowScreen label={t('orbitMcp.apiKeys')} onDismiss={() => setView('main')}>
+      <FlowScreen presentation="route" label={t('orbitMcp.apiKeys')} onDismiss={() => setView('main')}>
         <MomentScreen
+          bar={false}
           top={<TopBar onBack={() => setView('main')} backLabel={t('common.back')} />}
           scene={PROFILE_SCENES.keysLock}
           title={t('profile.keys.lockTitle')}
           line={t('profile.apiKeys.description')}
-          // eslint-disable-next-line local/max-button-words -- Canvas Orbit Perfil draws this label under D42.
           ways={<PillButton onPress={upgrade}>{t('profile.apiKeys.unlock')}</PillButton>}
         />
       </FlowScreen>
@@ -56,7 +63,7 @@ export function ProfileAstraContent({ profile, patchProfile, top }: Readonly<Pro
     calendar: { text: t('profile.connections.googleCalendar'), press: () => router.push('/calendar?import=1') },
     keys: { text: t('profile.orbit.keysWord', { count: profile?.activeApiKeyCount ?? 0 }), press: () => setView('keys') },
   }
-  const message = String(i18n.getResource(i18n.language, 'translation', 'profile.orbit.sentence') ?? '')
+  const message = String(i18n.getResource(i18n.language, 'translation', sentenceKey) ?? '')
   const parts = parseSentence(message, Object.fromEntries(Object.entries(words).map(([id, word]) => [id, word.text])))
   return (
     <>

@@ -75,12 +75,12 @@ vi.mock('react-native', async (importOriginal) => {
     Platform: { ...actual.Platform, OS: 'android' },
     FlatList: React.forwardRef<unknown, {
       data: ChatMessage[]
-      renderItem: (entry: { item: ChatMessage }) => React.ReactNode
+      renderItem: (entry: { item: ChatMessage; index: number }) => React.ReactNode
       ListFooterComponent?: React.ReactNode
     }>((props, _ref) => React.createElement(
       'FlatList',
       props,
-      props.data.map((item) => React.createElement(React.Fragment, { key: item.id }, props.renderItem({ item }))),
+      props.data.map((item, index) => React.createElement(React.Fragment, { key: item.id }, props.renderItem({ item, index }))),
       props.ListFooterComponent,
     )),
   }

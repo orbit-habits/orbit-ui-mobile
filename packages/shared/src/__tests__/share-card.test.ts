@@ -14,7 +14,7 @@ import { createMockRetrospectiveMetrics } from './factories'
 
 it('uses the strongest weekday and clamps its displayed percentage', () => {
   expect(buildShareCardWeekday([0, 15, 105, 70, 0, 0, 0])).toEqual({
-    labelKey: 'dates.daysShort.wednesday', percentage: 100,
+    labelKey: 'dates.daysLong.wednesday', percentage: 100,
   })
 })
 

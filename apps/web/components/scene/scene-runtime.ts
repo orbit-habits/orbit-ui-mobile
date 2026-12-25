@@ -80,8 +80,26 @@ export function prepareScene() {
 }
 
 function anchorOf(screen: Element, name: string, index: number) {
-  const own = screen.querySelectorAll(`[data-scene="${name}"]`)[index]
-  return own ?? (name === 'plus' ? document.querySelector('[data-scene="plus"]') : null)
+  // WHY: a long day draws only the habits near the front, so the place of a habit in the day is not its place in the page. The scene asks only for the one in front. https://developer.mozilla.org/en-US/docs/Web/API/Element/querySelector
+  const own = name === 'moon' ? screen.querySelector('[data-front] [data-scene="moon"]') : screen.querySelectorAll(`[data-scene="${name}"]`)[index]
+  return own ?? (name === 'plus' || name === 'bar' ? document.querySelector(`[data-scene="${name}"]`) : null)
+}
+
+const HEADROOM = 48
+
+/** Orbit stands up to HEADROOM above its seat. The line that Orbit and its objects pass under when their seat scrolls away, as the words of the page do. Null while nothing is cut. */
+export function headerLine(areaTop: number, scrolled: number) {
+  return scrolled > 0 ? areaTop - Math.max(0, HEADROOM - scrolled) : null
+}
+
+function scrollAreaOf(screen: Element, seat: Element | null) {
+  for (let at = seat?.parentElement ?? null; at; at = at.parentElement) {
+    if (at.scrollHeight <= at.clientHeight || !/auto|scroll/.test(getComputedStyle(at).overflowY)) continue
+    const top = at.getBoundingClientRect().top
+    const header = screen.matches('[data-screen="moment"]') ? null : screen.querySelector(':scope > .k-top')
+    return { area: at, top: Math.max(top, header?.getBoundingClientRect().bottom ?? top) }
+  }
+  return null
 }
 
 function followPicture(canvas: HTMLCanvasElement, stage: Stage, all: { width: number; height: number }) {
@@ -125,12 +143,26 @@ export function mountScene(host: HTMLElement, screen: Element, run: SceneRun) {
   const calm = window.matchMedia('(prefers-reduced-motion: reduce)')
   const stop = new AbortController()
   const passive = { passive: true, signal: stop.signal }
-  const again = () => {
-    all.width = host.clientWidth
-    all.height = host.clientHeight
+  const target = run.spec.options?.target
+  let place: ReturnType<typeof scrollAreaOf> = null
+  let cut = ''
+  const keepClear = () => {
+    const line = place ? headerLine(place.top, place.area.scrollTop) : null
+    const next = line === null ? '' : `inset(${Math.max(0, line)}px 0 0 0)`
+    if (next !== cut) host.style.clipPath = cut = next
+  }
+  const moved = () => {
+    keepClear()
     player?.invalidate(0.4)
     standIn.moved()
   }
+  const again = () => {
+    all.width = host.clientWidth
+    all.height = host.clientHeight
+    place = scrollAreaOf(screen, typeof target === 'string' ? anchorOf(screen, target, 0) : null)
+    moved()
+  }
+  let anchors: Element[] = []
   // WHY: words that load late (the reward line of the invite) shrink the sky inside a screen of the same size, so the scene reads its parts again when one of them changes size. https://developer.mozilla.org/en-US/docs/Web/API/ResizeObserver
   const resize = new ResizeObserver(again)
   const watched = new WeakSet<Element>()
@@ -140,13 +172,19 @@ export function mountScene(host: HTMLElement, screen: Element, run: SceneRun) {
     resize.observe(part)
   }
   const watchParts = () => {
-    for (const part of [host, screen, ...screen.children, ...screen.querySelectorAll('[data-scene]')]) watch(part)
+    anchors = [...screen.querySelectorAll('[data-scene]')]
+    for (const part of [host, screen, ...screen.children, ...anchors]) watch(part)
   }
   watchParts()
   const parts = new MutationObserver(watchParts)
   parts.observe(screen, { childList: true, subtree: true })
+  // WHY: a scroll reads no size, and only a scroller that holds a seat of the scene moves it, so a scroll elsewhere costs the scene nothing. https://developer.mozilla.org/en-US/docs/Web/API/Document/scroll_event
   // eslint-disable-next-line local/no-scroll-listener-motion -- the scene reads the place of its seat again, and it draws in its own loop with no React render
-  window.addEventListener('scroll', again, { ...passive, capture: true })
+  window.addEventListener('scroll', (event) => {
+    const { target } = event
+    if (target instanceof Element && !anchors.some((anchor) => target.contains(anchor))) return
+    moved()
+  }, { ...passive, capture: true })
 
   const surface = spare.pop() ?? makeSurface()
   if (surface) void play(surface).catch(() => { standIn.start() })
@@ -190,6 +228,7 @@ export function mountScene(host: HTMLElement, screen: Element, run: SceneRun) {
     },
     dispose() {
       stop.abort()
+      host.style.clipPath = ''
       resize.disconnect()
       parts.disconnect()
       standIn.stop()

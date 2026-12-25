@@ -2,6 +2,7 @@
 
 import { useLayoutEffect, useRef } from 'react'
 import type { SentenceProps, SentenceQuestionProps, SentenceWordProps } from '@orbit/shared/contracts/kit'
+import { isShortValue, keepNumbersWhole } from '@orbit/shared/utils'
 
 const LONG_SENTENCE_WORDS = 3
 
@@ -25,7 +26,7 @@ export function Sentence({ children }: Readonly<SentenceProps>) {
 
 /**
  * A browser keeps a real button in one block, so a word of the sentence is an inline part with the role of a button.
- * It breaks with the text. The word in change is one block.
+ * A long one breaks with the text, and a short value stays whole. The word in change is one block.
  */
 export function SentenceWord({ children, label, active = false, offer = false, end, part, disabled = false, onPress }: Readonly<SentenceWordProps>) {
   const word = (
@@ -33,6 +34,7 @@ export function SentenceWord({ children, label, active = false, offer = false, e
       role="button"
       tabIndex={disabled ? -1 : 0}
       data-sentence-word=""
+      data-short={isShortValue(children) ? '' : undefined}
       data-part={part}
       data-scene={active ? 'word' : undefined}
       aria-label={label}
@@ -46,7 +48,7 @@ export function SentenceWord({ children, label, active = false, offer = false, e
         onPress()
       }}
     >
-      {children}
+      {keepNumbersWhole(children)}
     </a>
   )
   return end ? <span className={active ? 'k-tie' : undefined}>{word}{end}</span> : word

@@ -134,7 +134,7 @@ describe('WrappedPage cover geometry in Chromium', () => {
         const names = Object.keys(measured.boxes)
         if (state === 'ready') expect(names).toContain(messages.wrapped.start)
         if (state === 'failed') expect(names).toContain(messages.wrapped.retry)
-        expect(await page.getByRole('radio').count()).toBe(state === 'ready' || state === 'empty' ? 3 : 0)
+        expect(await page.getByRole('radio').count(), 'the three periods stay on each cover').toBe(3)
       } finally { await page.close() }
     },
   )

@@ -225,17 +225,17 @@ describe.each(authLocales)('guided sign-in in %s', (locale) => {
     expect(handlers.continueAccount).toHaveBeenCalledOnce()
   })
 
-  it.each(['google', 'apple'] as const)('shows a failed %s callback as a full-surface state with Orbit in Parado, the message and the way back to sign-in', (provider) => {
+  it.each(['google', 'apple'] as const)('shows a failed %s callback as a page with Orbit at the cut chain, the message and the way back to sign-in', (provider) => {
     const { t, container } = show('email', locale, { callback: { state: 'failed', provider, onContinue: vi.fn() } })
-    const state = container.querySelector<HTMLElement>('[data-error-state]')!
+    const state = container.querySelector<HTMLElement>('[data-callback-failure]')!
+    expect(screen.getByRole('alert')).toBe(state)
     expect(state).toHaveTextContent(t(provider === 'apple' ? 'auth.errors.appleError' : 'auth.errors.googleError'))
-    expect(state.querySelector('[data-asset="orbit-mascot"]')).toHaveAttribute('data-orbit-state', 'parado')
-    expect(state.querySelector('[data-asset="orbit-mascot"]')).toHaveAttribute('data-orbit-face', 'rig')
+    expect(state.querySelector('[data-scene-act]')).toHaveAttribute('data-scene-act', 'chain')
     expect(screen.getByRole('main')).toContainElement(state)
     expect(screen.queryByRole('textbox')).toBeNull()
     expect(screen.getAllByRole('button')).toHaveLength(1)
     fireEvent.click(screen.getByRole('button', { name: t('common.retry') }))
-    expect(container.querySelector('[data-error-state]')).toBeNull()
+    expect(container.querySelector('[data-callback-failure]')).toBeNull()
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(t('auth.email'))
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
     for (const name of [t('auth.signInWithGoogle'), t('auth.signInWithApple'), t('auth.sendCode')]) expect(screen.getByRole('button', { name })).toBeEnabled()
@@ -246,7 +246,7 @@ describe.each(authLocales)('guided sign-in in %s', (locale) => {
   it.each(['google', 'apple'] as const)('returns to the email step with Orbit in Parado and no error text after the person cancels %s', (provider) => {
     const { t, container } = show('email', locale, { callback: { state: 'cancelled', provider, onContinue: vi.fn() } })
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(t('auth.email'))
-    expect(container.querySelector('[data-error-state]')).toBeNull()
+    expect(container.querySelector('[data-callback-failure]')).toBeNull()
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
     expect(container).not.toHaveTextContent(t(provider === 'apple' ? 'auth.errors.appleError' : 'auth.errors.googleError'))
     for (const name of [t('auth.signInWithGoogle'), t('auth.signInWithApple'), t('auth.sendCode')]) expect(screen.getByRole('button', { name })).toBeEnabled()

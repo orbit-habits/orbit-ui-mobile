@@ -11,7 +11,6 @@ import { MomentScreen, SentenceScreen } from '@/components/kit/screens'
 import { FlowTop } from '@/components/kit/top-bar'
 import { Caption, ErrorText } from '@/components/kit/words'
 import { CapacityNotice } from '@/components/ui/capacity-notice'
-import { ErrorState } from '@/components/ui/error-state'
 import { FlowScreenFrame } from './login-frame'
 import { Input } from '@/components/ui/input'
 import { PillButton } from '@/components/ui/pill-button'
@@ -129,9 +128,8 @@ function CallbackFailure({ flow, provider, errorKey, onRetry }: Readonly<{ flow:
   const { t } = flow
   return (
     <View testID="guided-callback-failure" style={{ flex: 1 }}>
-      <ErrorState fullSurface message={t(errorKey ?? getAuthCallbackErrorKey(provider))} action={
-        <RetryWay label={t('common.retry')} onRetry={onRetry} />
-      } />
+      <MomentScreen announce="alert" title={t('auth.failTitle')} line={t(errorKey ?? getAuthCallbackErrorKey(provider))} scene={{ act: 'chain', options: { target: 'sky', state: 'cut' } }}
+        ways={<RetryWay label={t('common.retry')} onRetry={onRetry} />} />
     </View>
   )
 }

@@ -56,12 +56,16 @@ describe.each(['en', 'pt-BR'] as const)('bad-habit status in %s', (language) => 
     expect(body().props.accessibilityLabel).not.toContain(language === 'en' ? 'Not done' : 'Não feito')
     expect(body().props.accessibilityLabel).toContain(translate('habits.cleanDays'))
     expect(tree!.root.findAllByProps({ testID: 'habit-check-slip-open' }).length).toBeGreaterThan(0)
-    if (!parent) expect(StyleSheet.flatten(tree!.root.findByProps({ testID: 'habit-check' }).props.style).borderColor)
-      .toBe(createTokensV2('orange', 'dark').statusBad)
+    const tokens = createTokensV2('orange', 'dark')
+    const ring = () => StyleSheet.flatten(tree!.root.findByProps({ testID: 'habit-check' }).props.style).borderColor
+    const titleLine = () => StyleSheet.flatten(tree!.root.findAllByType('Text').find((node: { props: { children?: unknown } }) => node.props.children === 'Coffee')!.props.style).textDecorationLine
+    expect(ring()).toBe(parent ? tokens.trackEmpty : tokens.statusEmpty)
     TestRenderer.act(() => button(pending).props.onPress())
     expect(body().props.accessibilityLabel).toContain(language === 'en' ? 'Slipped' : 'Deslize')
     expect(body().props.accessibilityLabel).not.toContain(translate('habits.cleanDays'))
     expect(tree!.root.findAllByProps({ testID: 'habit-check-slip-logged' }).length).toBeGreaterThan(0)
+    if (!parent) expect(ring()).toBe(tokens.fg1)
+    expect(titleLine()).not.toBe('line-through')
     TestRenderer.act(() => button(slipped).props.onPress())
     expect(button(pending)).toBeDefined()
     TestRenderer.act(() => tree.unmount())

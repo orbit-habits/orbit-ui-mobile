@@ -9,7 +9,7 @@ test('a habit done today has no Skip in its menu, and a habit due today still ha
     expect(created.ok()).toBe(true)
   }
   await page.goto('/')
-  const notDone = page.getByRole('button', { name: 'Log Habit: Stretch', exact: true })
+  const notDone = page.getByRole('button', { name: 'Log habit: Stretch', exact: true })
   // WHY: a tap before the page hydrates does nothing, so the tap repeats until the habit leaves Today as done. https://playwright.dev/docs/test-assertions#expecttopass
   await expect(async () => {
     if (await notDone.isVisible()) await notDone.click()

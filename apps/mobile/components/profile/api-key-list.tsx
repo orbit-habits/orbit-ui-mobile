@@ -15,7 +15,7 @@ interface ApiKeyListProps {
   onRetry: () => void
 }
 
-/** The active keys, one plain row each. The row is the way to revoke it. */
+/** The active keys, one plain row each, with what the key can do, its dates and the way to revoke it. */
 export function ApiKeyList({ apiKeys, isLoading, loadError, onRevoke, onRetry }: Readonly<ApiKeyListProps>) {
   const { t } = useTranslation()
   const { displayDateMedium } = useDateFormat()
@@ -26,18 +26,18 @@ export function ApiKeyList({ apiKeys, isLoading, loadError, onRevoke, onRetry }:
     <SettingsGroup>
       {apiKeys.map((apiKey) => {
         const used = apiKey.lastUsedAtUtc ? displayDateMedium(apiKey.lastUsedAtUtc) : t('orbitMcp.never')
-        const ends = apiKey.expiresAtUtc ? t('orbitMcp.expiresOn', { date: displayDateMedium(apiKey.expiresAtUtc) }) : null
-        const scopes = apiKey.scopes.length > 0 ? apiKey.scopes.join(', ') : null
+        const ends = apiKey.expiresAtUtc ? t('orbitMcp.expiresOn', { date: displayDateMedium(apiKey.expiresAtUtc) }) : t('orbitMcp.noExpiry')
+        const scopes = apiKey.scopes.length > 0 ? apiKey.scopes.join(', ') : t('orbitMcp.noScopes')
         return (
           <ListRow
             key={apiKey.id}
             title={apiKey.name}
             textMode="personal"
             wrapTitle
-            description={`${apiKey.keyPrefix}… ${[apiKey.isReadOnly ? t('orbitMcp.permReadOnly') : t('orbitMcp.permReadWrite'), scopes, `${t('orbitMcp.created')}: ${displayDateMedium(apiKey.createdAtUtc)}`, `${t('orbitMcp.lastUsed')}: ${used}`, ends].filter(Boolean).join('. ')}.`}
-            accessibilityLabel={t('profile.apiKeys.revokeNamed', { name: apiKey.name })}
+            wrapDescription
+            description={`${apiKey.keyPrefix}… ${[apiKey.isReadOnly ? t('orbitMcp.permReadOnly') : t('orbitMcp.permReadWrite'), scopes, `${t('orbitMcp.created')}: ${displayDateMedium(apiKey.createdAtUtc)}`, `${t('orbitMcp.lastUsed')}: ${used}`, ends].join('. ')}.`}
             chevron={false}
-            onClick={() => onRevoke(apiKey.id)}
+            action={{ icon: 'trash', label: t('profile.apiKeys.revokeNamed', { name: apiKey.name }), danger: true, onPress: () => onRevoke(apiKey.id) }}
           />
         )
       })}

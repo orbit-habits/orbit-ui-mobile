@@ -8,7 +8,14 @@ export function personalText(text: string | RegExp) {
   }
 }
 
+/** Gives a person's text two lines in a room of one. jsdom has no layout, so each watched element reports its size at once. */
 export function measureClampedPersonalText() {
+  globalThis.ResizeObserver = class implements ResizeObserver {
+    constructor(private readonly report: ResizeObserverCallback) {}
+    observe(target: Element) { this.report([{ target, contentRect: target.getBoundingClientRect() } as ResizeObserverEntry], this) }
+    unobserve() {}
+    disconnect() {}
+  }
   const scrollHeight = vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockImplementation(function (this: HTMLElement) {
     return this.hasAttribute('data-personal-text') ? 60 : 0
   })

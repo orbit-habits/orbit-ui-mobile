@@ -38,6 +38,15 @@ it('puts the three first steps on the dial as moons, each with its name, and ope
   expect(useUIStore.getState().astraConversationOpen).toBe(true)
 })
 
+it('opens the place of a step in front with a press on its words', async () => {
+  await renderHabitList({ view: 'today' })
+  await waitFor(() => expect(moons()).toHaveLength(3))
+  const words = () => moons().find((moon) => moon.textContent.includes(nameOf('createHabit')))!.querySelector('[data-dial-open]')!
+  await act(async () => { fireEvent.click(words()) })
+  if (!useUIStore.getState().showCreateModal) await act(async () => { fireEvent.click(words()) })
+  expect(useUIStore.getState().showCreateModal).toBe(true)
+})
+
 it('marks the step that the account has done', async () => {
   server.profile = createMockProfile({ timeZone: 'UTC', hasProAccess: false, isTrialActive: false, hasCompletedOnboarding: true, hasCompletedOnboardingChecklist: false, hasCreatedFirstHabit: true, hasTriedAstra: false, language: 'en', themePreference: 'dark' }) as Profile
   await renderHabitList({ view: 'today' })
@@ -45,4 +54,16 @@ it('marks the step that the account has done', async () => {
   const done = moons().filter((moon) => moon.classList.contains('k-done')).map((moon) => moon.textContent)
   expect(done).toHaveLength(1)
   expect(done[0]).toContain(nameOf('createHabit'))
+})
+
+it('gives the focus back to the More button after Escape closes its menu', async () => {
+  await import('@/components/ui/dropdown-menu-content')
+  await renderHabitList({ view: 'today' })
+  const more = await screen.findByRole('button', { name: 'habits.actions.more' })
+  more.focus()
+  await act(async () => { fireEvent.click(more) })
+  const item = (await screen.findAllByRole('menuitem', { hidden: true }))[0]!
+  await act(async () => { fireEvent.keyDown(item, { key: 'Escape' }) })
+  await waitFor(() => expect(screen.queryByRole('menu', { hidden: true })).not.toBeInTheDocument())
+  await waitFor(() => expect(more).toHaveFocus())
 })

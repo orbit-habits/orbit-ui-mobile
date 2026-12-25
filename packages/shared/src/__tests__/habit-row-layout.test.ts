@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { SPACING, TOUCH_TARGET_MIN } from '../theme'
-import { getHabitRowSelectionSpacerWidth, HABIT_ROW_META_TOKEN_GAP, habitRowMetaNeedsSupportingLine, visibleHabitRowMetaTokens } from '../utils'
+import { getHabitRowSelectionSpacerWidth, HABIT_ROW_DESCRIPTION_MIN_WIDTH, HABIT_ROW_META_TOKEN_GAP, habitRowMetaNeedsSupportingLine, visibleHabitRowMetaTokens } from '../utils'
 
 describe('getHabitRowSelectionSpacerWidth', () => {
   const check = TOUCH_TARGET_MIN
@@ -44,18 +44,19 @@ describe('habitRowMetaNeedsSupportingLine', () => {
     expect(HABIT_ROW_META_TOKEN_GAP).toBe(SPACING.s4)
   })
 
-  it('moves the metadata when one token is wider than the title column, with or without the whole strip rule', () => {
-    expect([habitRowMetaNeedsSupportingLine([40, 121], 120, false), habitRowMetaNeedsSupportingLine([40, 121], 120, true)]).toEqual([true, true])
-  })
-
-  it('moves the metadata of a logged parent when the strip and its gaps are wider than the title column', () => {
+  it('moves the facts of any row when they and their gaps are wider than the title column, so they never wrap', () => {
     const widths = [40, 38, 38]
     const strip = 40 + 38 + 38 + 2 * HABIT_ROW_META_TOKEN_GAP
-    expect({
-      fits: habitRowMetaNeedsSupportingLine(widths, strip, true),
-      overflowsByOne: habitRowMetaNeedsSupportingLine(widths, strip - 1, true),
-      otherRowWraps: habitRowMetaNeedsSupportingLine(widths, strip - 1, false),
-    }).toEqual({ fits: false, overflowsByOne: true, otherRowWraps: false })
+    expect([habitRowMetaNeedsSupportingLine(widths, strip, false), habitRowMetaNeedsSupportingLine(widths, strip - 1, false), habitRowMetaNeedsSupportingLine([121], 120, false)]).toEqual([false, true, true])
+  })
+
+  it('keeps room for the description after the facts', () => {
+    const needed = 40 + HABIT_ROW_META_TOKEN_GAP + HABIT_ROW_DESCRIPTION_MIN_WIDTH
+    expect([habitRowMetaNeedsSupportingLine([40], needed, true), habitRowMetaNeedsSupportingLine([40], needed - 1, true)]).toEqual([false, true])
+  })
+
+  it('keeps a description with no facts on the line of the title column', () => {
+    expect(habitRowMetaNeedsSupportingLine([], 20, true)).toBe(false)
   })
 
   it('keeps the metadata inline before a measurement arrives', () => {

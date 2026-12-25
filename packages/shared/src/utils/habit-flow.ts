@@ -70,7 +70,7 @@ export function resetCoveredAnswers(answers: HabitFlowAnswers, coverage: PhraseC
 }
 
 /**
- * The quick option of the When step that matches what the AI read proposed, or null when no option matches.
+ * The quick option of the When step that matches the schedule that the form holds, proposed or answered, or null when no option matches.
  * A task has no repeat, so its guess is a date option: today, tomorrow or no date. A held repeat never counts for a task.
  * For a habit, only "every day" is a repeat option, so a plain daily repeat matches it and any other repeat goes to the free path.
  */

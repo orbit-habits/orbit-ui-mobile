@@ -57,7 +57,7 @@ it.each(['ui.tap.response', 'app.launch.to_today_content'])('sends the span %s w
     type: 'transaction',
     transaction,
     request: { url: 'orbit://login?email=person%40example.test&code=135790' },
-    breadcrumbs: [{ category: 'touch', message: 'Log Habit: Read ten pages' }],
+    breadcrumbs: [{ category: 'touch', message: 'Log habit: Read ten pages' }],
   }, {})
   expect(sent).toEqual({ type: 'transaction', transaction, request: { url: 'orbit://login' } })
 })
