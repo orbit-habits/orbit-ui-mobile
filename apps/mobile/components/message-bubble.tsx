@@ -62,19 +62,12 @@ export function MessageBubble(props: Readonly<MessageBubbleProps>) {
     [currentScheme, currentTheme],
   );
   const styles = useMemo(() => createStyles(tokens), [tokens]);
-  const [dismissedBreakdowns, setDismissedBreakdowns] = useState<Set<string>>(
-    new Set(),
-  );
-
-  const { isUser, parts, showUnreadableReply, showOperationUpdate, relatedSurfaces, nonSuggestionActions, suggestions, outcomes } = getMessageBubbleView(props, dismissedBreakdowns)
+  const { isUser, parts, showUnreadableReply, showOperationUpdate, relatedSurfaces, nonSuggestionActions, suggestions, outcomes } = getMessageBubbleView(props)
   const operations = getMessageBubbleOperations(props, useChatStore.getState().transitionMessage)
   const operationOffset = parts.length
   const operationCount = suggestions.length + operations.clarifications.length + operations.pendingOperations.length + (outcomes.length > 0 ? 1 : 0)
   const [mountedStreaming] = useState(props.isStreaming === true)
   const animateProse = animateEntry && (props.isStreaming === true || !mountedStreaming)
-  function dismissBreakdown(key: string) {
-    setDismissedBreakdowns(previous => new Set([...previous, key]))
-  }
 
   const senderLabel = isUser ? t("chat.senderYou") : t("chat.senderOrbit");
   const containerStyle = [
@@ -90,7 +83,7 @@ export function MessageBubble(props: Readonly<MessageBubbleProps>) {
         {!isUser && suggestions.length > 0 && (
           <View style={styles.breakdownContainer}>
             {suggestions.map(({ key, ...suggestion }, index) => <ConversationReveal key={key} animate={animateEntry} index={operationOffset + index}><BreakdownSuggestion {...suggestion}
-              onConfirmed={() => onBreakdownConfirmed?.()} onCancelled={() => dismissBreakdown(key)} /></ConversationReveal>)}
+              onConfirmed={() => onBreakdownConfirmed?.()} /></ConversationReveal>)}
           </View>
         )}
 

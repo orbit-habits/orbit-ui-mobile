@@ -22,7 +22,6 @@ export function useUpdateHabit() {
       await Promise.all([
         queryClient.cancelQueries({ queryKey: habitKeys.lists() }),
         queryClient.cancelQueries({ queryKey: habitKeys.details() }),
-        queryClient.cancelQueries({ queryKey: data.parentId != null || data.clearParent === true ? habitKeys.fullDetails() : habitKeys.fullDetail(habitId) }),
       ])
       if (!account.stillCurrent()) throw new Error('Account changed')
 

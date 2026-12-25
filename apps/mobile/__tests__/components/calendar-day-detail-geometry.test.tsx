@@ -1,5 +1,4 @@
 import React from 'react'
-import { createTokensV2 } from '@/lib/theme'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { CalendarDayDetail } from '@/app/(tabs)/calendar/_components/calendar-day-detail'
 import { i18n } from '@/lib/i18n'
@@ -20,10 +19,8 @@ const events: CalendarSyncEvent[] = Array.from({ length: 3 }, (_, index) => ({
   isRecurring: false, recurrenceRule: null, reminders: [], calendarName: 'Trabalho',
 }))
 
-const tokens = createTokensV2('purple', 'light')
-
 function day(options: { loggable: boolean; events?: CalendarSyncEvent[]; loading?: boolean; entries?: ReturnType<typeof makeCalendarDayCardEntries> }) {
-  return <CalendarDayDetail tokens={tokens} selectedDate={calendarDayCardDate} title="Hoje"
+  return <CalendarDayDetail selectedDate={calendarDayCardDate} title="Hoje"
     loadingLabel={options.loading ? i18n.t('calendar.loading') : undefined}
     filteredEntries={options.entries ?? makeCalendarDayCardEntries()} completedCount={2} calendarEvents={options.events ?? []} showEventSource calendarEventsState="ready"
     loggable={options.loggable} pendingEntryStates={new Map()}

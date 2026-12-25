@@ -84,7 +84,6 @@ vi.mock('@/hooks/use-retained-onboarding-guard', async (importOriginal) => ({
   useRetainedOnboardingGuard: () => false,
 }))
 vi.mock('@/hooks/use-habits', () => ({
-  useTotalHabitCount: () => 0,
   useCreateHabit: () => ({ mutateAsync: vi.fn(), isPending: false }),
   useCreateSubHabit: () => ({ mutateAsync: vi.fn(), isPending: false }),
 }))
@@ -115,7 +114,7 @@ vi.mock('@/components/habits/guided/guided-habit-flow', () => ({ GuidedHabitFlow
 vi.mock('@/components/habits/create-habit-modal/sub-habit-editor', () => ({ SubHabitEditor: () => null }))
 vi.mock('@/hooks/use-habit-queries', () => {
 
-return { useTotalHabitCount: () => 0,
+return {
   useHabitCountLoaded: () => ({ count: 0, isLoaded: false }) }
 })
 vi.mock('@/hooks/use-gamification', () => ({ useGamificationProfile: () => ({ crossedStreakMilestones: [], newAchievements: [] }) }))

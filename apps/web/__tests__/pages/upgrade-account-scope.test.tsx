@@ -56,8 +56,6 @@ vi.mock('@/hooks/use-subscription-plans', () => ({
     refetch: vi.fn(),
     discountedAmount: (amount: number) => amount,
   }),
-  formatPrice: (amount: number, currency: string) => `${currency} ${(amount / 100).toFixed(2)}`,
-  monthlyEquivalent: (amount: number) => Math.round(amount / 12),
 }))
 
 vi.mock('@/hooks/use-billing', () => ({

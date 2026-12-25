@@ -70,10 +70,10 @@ describe('API key create submission', () => {
 })
 
 describe('API key create main action', () => {
-  it('lets the options answer the access question, creates on the expiry, closes on the reveal and continues elsewhere', () => {
+  it('lets the options answer the access question, creates on the expiry, has no action on the reveal and continues elsewhere', () => {
     expect(apiKeyCreatePrimary('access')).toBeNull()
     expect(apiKeyCreatePrimary('expiry')).toEqual({ labelKey: 'profile.apiKeys.scopeAction', action: 'create' })
-    expect(apiKeyCreatePrimary('reveal')).toEqual({ labelKey: 'orbitMcp.done', action: 'close' })
+    expect(apiKeyCreatePrimary('reveal')).toBeNull()
     expect(apiKeyCreatePrimary('name')).toEqual({ labelKey: 'common.continue', action: 'continue' })
     expect(apiKeyCreatePrimary('scope')).toEqual({ labelKey: 'common.continue', action: 'continue' })
   })

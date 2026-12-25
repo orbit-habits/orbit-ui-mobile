@@ -124,10 +124,8 @@ function actions(): OnboardingActions {
   return {
     createHabit: mocks.createHabit,
     updateHabit: mocks.updateHabit,
-    createHabitsBulk: vi.fn(),
-    logHabit: vi.fn(),
-    createGoal: vi.fn(),
-    setWeekStartDay: vi.fn(),
+    
+    
     deferPushRegistration: vi.fn(),
     recordCompletion: mocks.recordCompletion,
     finishOnboarding: mocks.finishOnboarding,

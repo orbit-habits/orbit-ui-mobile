@@ -89,10 +89,9 @@ vi.mock('@/hooks/use-profile', () => ({ useProfile: () => {
 vi.mock('@/lib/actions/onboarding', () => ({ applyOnboarding: apply }))
 vi.mock('@/hooks/use-habit-queries', () => {
 
-return { useTotalHabitCount: () => state.count,
+return {
   useHabitCountLoaded: () => ({ count: state.count, isLoaded: state.countLoaded }) }
 })
-vi.mock('@/hooks/use-habits', () => ({ useTotalHabitCount: () => state.count }))
 vi.mock('@/hooks/use-gamification', () => ({
   useGamificationProfile: () => ({ leveledUp: false, newLevel: null, crossedStreakMilestones: [], newAchievements: [] }),
 }))

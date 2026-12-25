@@ -65,7 +65,6 @@ const {
   mockPerformQueuedApiMutation,
   mockAuthState,
   mockShareAsync,
-  mockShellNoticeSlot,
   mockUseGamificationProfile,
   mockPatchProfile,
   mockRefetchProfile,
@@ -111,7 +110,6 @@ const {
   mockUseGamificationProfile: vi.fn(() => ({ profile: null })),
   mockPatchProfile: vi.fn(),
   mockRefetchProfile: vi.fn(),
-  mockShellNoticeSlot: vi.fn(),
   mockRouterPush: vi.fn(),
   mockSetAstraConversationOpen: vi.fn(),
   mockSendAccessibilityEvent: vi.fn(),
@@ -329,11 +327,6 @@ vi.mock('@/lib/step-up-storage', async (importOriginal) => ({
 
 vi.mock('@/lib/queued-api-mutation', () => ({
   performQueuedApiMutation: mockPerformQueuedApiMutation,
-}))
-
-vi.mock('@/hooks/use-shell-notice-slot', async (importOriginal) => ({
-  ...(await importOriginal<Record<string, unknown>>()),
-  useShellNoticeSlot: mockShellNoticeSlot,
 }))
 
 vi.mock('@/lib/checklist-template-storage', () => ({
@@ -606,7 +599,6 @@ describe('ProfileScreen', () => {
     mockApiClient.mockReset()
     mockPerformQueuedApiMutation.mockReset()
     mockShareAsync.mockReset().mockResolvedValue(undefined)
-    mockShellNoticeSlot.mockReset()
     mockRefetchProfile.mockReset()
     mockPatchProfile.mockReset()
     mockUseGamificationProfile.mockClear()

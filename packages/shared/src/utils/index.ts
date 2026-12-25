@@ -484,7 +484,6 @@ export {
   getGoalMetricsStatusPresentation,
 } from './goal-metrics'
 export { normalizeGoalQueryData } from './goal-query'
-export type { NormalizedGoalsData } from './goal-query'
 export {
   appendTag,
   mapHabitTagReferences,
@@ -497,7 +496,6 @@ export {
   getCurrentPlan,
   getTrialDaysLeft,
   getTrialExpired,
-  getTrialUrgent,
 } from './profile-selectors'
 export {
   getAgentCapabilityLabelKey,

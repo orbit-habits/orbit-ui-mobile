@@ -18,7 +18,6 @@ import { useProfileFlowTracking } from '@/components/profile/use-profile-flow-tr
 import { SupportReplyEmail } from './support-reply-email'
 
 export interface SupportFlowProps {
-  step: 'subject' | 'message'
   email: string
   emailPending?: boolean
   subject: SupportSubjectId | null
@@ -40,7 +39,6 @@ export interface SupportFlowProps {
   onMessageBlur: () => void
   onSend: () => void
   onEdit: () => void
-  onBack: () => void
   onClose: () => void
 }
 

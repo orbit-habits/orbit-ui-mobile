@@ -23,16 +23,12 @@ export function MessageBubble(props: Readonly<MessageBubbleProps & { senderLabel
   const { message, blockAnswerInteraction, animateEntry, onBreakdownConfirmed, onActionChipClick, senderLabelId } = props
   const t = useTranslations()
   const navigate = useChatNavigation()
-  const [dismissedBreakdowns, setDismissedBreakdowns] = useState<Set<string>>(new Set())
-  const { isUser, parts, showUnreadableReply, showOperationUpdate, relatedSurfaces, nonSuggestionActions, suggestions, outcomes } = getMessageBubbleView(props, dismissedBreakdowns)
+  const { isUser, parts, showUnreadableReply, showOperationUpdate, relatedSurfaces, nonSuggestionActions, suggestions, outcomes } = getMessageBubbleView(props)
   const operations = getMessageBubbleOperations(props, useChatStore.getState().transitionMessage)
   const operationOffset = parts.length
   const operationCount = suggestions.length + operations.clarifications.length + operations.pendingOperations.length + (outcomes.length > 0 ? 1 : 0)
   const [mountedStreaming] = useState(props.isStreaming === true)
   const animateProse = animateEntry && (props.isStreaming === true || !mountedStreaming)
-  function dismissBreakdown(key: string) {
-    setDismissedBreakdowns(previous => new Set([...previous, key]))
-  }
 
 
   const operationContent = <>
@@ -43,7 +39,7 @@ export function MessageBubble(props: Readonly<MessageBubbleProps & { senderLabel
         {!isUser && suggestions.length > 0 && (
           <div className="cv-turn">
             {suggestions.map(({ key, ...suggestion }, index) => <ConversationReveal key={key} animate={animateEntry} index={operationOffset + index}><BreakdownSuggestion {...suggestion}
-              onConfirmed={() => onBreakdownConfirmed?.()} onCancelled={() => dismissBreakdown(key)} /></ConversationReveal>)}
+              onConfirmed={() => onBreakdownConfirmed?.()} /></ConversationReveal>)}
           </div>
         )}
 

@@ -202,7 +202,7 @@ function RingCentre({ cleanDays, emoji, title, hasObject, color }: Readonly<{ cl
   return hasObject ? null : <View style={styles.centre}><HabitMark emoji={emoji} title={title} size="ring" /></View>
 }
 
-function Header({ ring, emoji, hasObject, habit, cleanDays, line, logged, canUseReminderTime, tokens, wide, onLog, onUseReminderTime, onOpenHistory, completionDisabled, completionReason }: Readonly<{ ring: HabitRingModel | null; emoji?: string | null; hasObject: boolean; habit: NormalizedHabit; cleanDays: number | null; line: string; logged: boolean; canUseReminderTime: boolean; tokens: ReturnType<typeof createTokensV2>; wide: boolean; onLog: () => void; onUseReminderTime: () => void; onOpenHistory: () => void; completionDisabled: boolean; completionReason?: string }>) {
+function Header({ ring, emoji, hasObject, habit, cleanDays, line, logged, canUseReminderTime, tokens, wide, onLog, onUseReminderTime, onOpenHistory, completionDisabled }: Readonly<{ ring: HabitRingModel | null; emoji?: string | null; hasObject: boolean; habit: NormalizedHabit; cleanDays: number | null; line: string; logged: boolean; canUseReminderTime: boolean; tokens: ReturnType<typeof createTokensV2>; wide: boolean; onLog: () => void; onUseReminderTime: () => void; onOpenHistory: () => void; completionDisabled: boolean }>) {
   const { t } = useTranslation()
   const { width } = useWindowDimensions()
   const titleType = responsiveTypeStyle('habitTitle', width)
@@ -222,7 +222,6 @@ function Header({ ring, emoji, hasObject, habit, cleanDays, line, logged, canUse
         <PillButton variant={logged || habit.isBadHabit ? 'ghost' : 'primary'} disabled={completionDisabled} leadingIcon={logged || habit.isBadHabit ? undefined : <Check size={20} strokeWidth={3} color="#fff" />} onPress={onLog}>{logged ? t('habits.detail.undoLog') : t(habit.isBadHabit ? 'habits.actions.logSlip' : 'habits.logHabit')}</PillButton>
         {canUseReminderTime && !logged ? <ToolPill icon={Clock} disabled={completionDisabled} onPress={onUseReminderTime}>{t('habits.useReminderTime')}</ToolPill> : null}
       </ActionRow>
-      <Text accessibilityElementsHidden importantForAccessibility="no" style={styles.hidden}>{completionReason ?? ''}</Text>
       {habit.description ? <HabitDescription key={`${habit.id}:${habit.description}`} description={habit.description} tokens={tokens} /> : null}
     </View>
   )
@@ -759,7 +758,7 @@ function HabitDetailContent({ habitId, date, fromToday = false, parentId, profil
     <HabitDetailFrame kids={kids} object={object} header={<HabitDetailNavigation parentId={parentId} onBack={back} onEdit={() => openEdit()} editLabel={t(getHabitTypeLabelKey(habit) === 'habits.form.typeTask' ? 'habits.editTask' : 'habits.editHabit')} menu={<HabitDetailMenu items={menuItems} onSelect={selectMenu} tokens={paper} />} />}>
       <View testID="habit-detail-content" style={styles.content}>
       <View>
-        <Header emoji={habit.emoji} hasObject={Boolean(object)} ring={kids ? null : ring} habit={habit} cleanDays={cleanDays} line={kids ? progressLine : line} logged={logged} canUseReminderTime={Boolean(habit.dueTime) && !kids} tokens={tokens} wide={false} onLog={() => { void writeLog(habitId, logged ? 'unlog' : 'log') }} onUseReminderTime={() => setTakenOpen(true)} onOpenHistory={openHistory} completionDisabled={completionDisabled} completionReason={completionReason} />
+        <Header emoji={habit.emoji} hasObject={Boolean(object)} ring={kids ? null : ring} habit={habit} cleanDays={cleanDays} line={kids ? progressLine : line} logged={logged} canUseReminderTime={Boolean(habit.dueTime) && !kids} tokens={tokens} wide={false} onLog={() => { void writeLog(habitId, logged ? 'unlog' : 'log') }} onUseReminderTime={() => setTakenOpen(true)} onOpenHistory={openHistory} completionDisabled={completionDisabled} />
         <LogDateError visible={invalidLogDate?.date === dateStr && invalidLogDate.habitId === habitId} tokens={tokens} />
         <CompletionBoundaryReason disabled={completionDisabled} reason={completionReason} tokens={tokens} />
         <LogsFailure failed={logsQuery.isError} known={logsKnown} onRetry={retryLogs} />
@@ -808,7 +807,6 @@ const styles = StyleSheet.create({
   header: { gap: 16 },
   ways: { flexDirection: 'row', alignItems: 'center', gap: 24 },
   centre: { position: 'absolute', textAlign: 'center' },
-  hidden: { position: 'absolute', width: 1, height: 1, opacity: 0 },
   headerActions: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   headerSpacer: { flex: 1 },
   headerCopy: { width: '100%', minWidth: 0, gap: 8 },

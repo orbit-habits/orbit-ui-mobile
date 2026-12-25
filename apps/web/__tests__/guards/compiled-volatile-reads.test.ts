@@ -22,7 +22,7 @@ const CHANGING_MEMBERS = ['i18n.t', 'Dimensions.get', 'localStorage.getItem']
 // WHY: a default parameter reads the clock or the theme only when the caller omits it: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Functions/Default_parameters
 const ARGUMENTS_THAT_FIX_THE_ANSWER = new Map([
   ['apiKeyExpiryFirstDay', 2], ['buildCalendarDayMap', 3], ['buildSearchEntries', 4], ['createTokensV2', 2], ['deriveStreakFreezeState', 3], ['getTrialDaysLeft', 2],
-  ['getTrialUrgent', 2], ['isGoalDeadlinePast', 2], ['normalizeHabitQueryData', 4], ['validateApiKeyExpiry', 2],
+  ['isGoalDeadlinePast', 2], ['normalizeHabitQueryData', 4], ['validateApiKeyExpiry', 2],
 ])
 const RUNS_ITS_CALLBACK_IN_RENDER = new Set(['every', 'filter', 'find', 'findIndex', 'flatMap', 'from', 'map', 'reduce', 'some', 'sort', 'toSorted'])
 // WHY: Next.js runs no React Compiler on server code, and these modules render once for each request: https://github.com/vercel/next.js/blob/canary/packages/next/src/build/get-babel-loader-config.ts

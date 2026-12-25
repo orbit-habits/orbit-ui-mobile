@@ -24,8 +24,8 @@ describe('chat response contract', () => {
   it('skips a malformed sole ranking and exposes an honest nonblank answer state', () => {
     const response = chatResponseSchema.parse({ actions: [], aiMessage: '', parts: [{ type: 'block', kind: 'habitRanking', block: {} }] })
     const message = chatMessageSchema.parse({ id: 'malformed', role: 'ai', timestamp: new Date(), ...buildChatFinalMessageFields(response, []) })
-    expect(getMessageBubbleView({ message }, new Set()).showUnreadableReply).toBe(true)
-    expect(getMessageBubbleView({ message, isStreaming: true }, new Set()).showUnreadableReply).toBe(false)
+    expect(getMessageBubbleView({ message }).showUnreadableReply).toBe(true)
+    expect(getMessageBubbleView({ message, isStreaming: true }).showUnreadableReply).toBe(false)
   })
   it('keeps API status blocks through the stream boundary and final message', () => {
     expect(PostApiChatResponse.parse(apiStatusCardsFinalFixture.response)).toEqual(apiStatusCardsFinalFixture.response)

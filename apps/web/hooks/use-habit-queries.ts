@@ -22,7 +22,6 @@ import type {
 import {
   createPaginatedSchema,
   habitDetailSchema,
-  habitFullDetailSchema,
   habitMetricsSchema,
   habitScheduleItemSchema,
 } from '@orbit/shared/types/habit'
@@ -158,20 +157,6 @@ export function useHabitLogs(id: string | null) {
   })
 }
 
-export function useHabitFullDetail(id: string | null) {
-  'use no memo' // WHY: React Compiler would cache the deleted check, so a restored habit would stay disabled. https://react.dev/reference/react-compiler/directives/use-no-memo
-  const queryClient = useQueryClient()
-  return useQuery({
-    queryKey: habitKeys.fullDetail(id ?? ''),
-    queryFn: async ({ signal }) => {
-      if (id && isCachedHabitDeleted(queryClient, id)) throw new CancelledError({ silent: true })
-      return habitFullDetailSchema.parse(await fetchJson<unknown>(API.habits.detail(id ?? ''), undefined, habitReadBehavior(), signal))
-    },
-    enabled: !!id && !isCachedHabitDeleted(queryClient, id),
-    staleTime: QUERY_STALE_TIMES.habits,
-  })
-}
-
 function useHabitCountQuery() {
   return useQuery({
     queryKey: habitKeys.count(),
@@ -181,10 +166,6 @@ function useHabitCountQuery() {
     },
     staleTime: QUERY_STALE_TIMES.habits,
   })
-}
-
-export function useTotalHabitCount(): number {
-  return useHabitCountQuery().data ?? 0
 }
 
 /** Total habit count plus whether the count query has settled, for gating first-run decisions. */

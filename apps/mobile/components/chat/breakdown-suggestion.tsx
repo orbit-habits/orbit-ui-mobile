@@ -74,7 +74,7 @@ function BreakdownActions({ card, isPending, editingDisabled, warning, parentNam
   )
 }
 
-export function BreakdownSuggestion({ cardKey, parentName, subHabits, warning, onConfirmed }: Readonly<{ cardKey?: string; parentName: string; subHabits: SuggestedSubHabit[]; warning?: ConflictWarning | null; onConfirmed: () => void; onCancelled: () => void }>) {
+export function BreakdownSuggestion({ cardKey, parentName, subHabits, warning, onConfirmed }: Readonly<{ cardKey?: string; parentName: string; subHabits: SuggestedSubHabit[]; warning?: ConflictWarning | null; onConfirmed: () => void }>) {
   const { t } = useTranslation()
   const [groupingHovered, setGroupingHovered] = useState(false)
   const bulkCreate = useBulkCreateHabits()

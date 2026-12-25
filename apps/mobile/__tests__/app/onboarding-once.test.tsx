@@ -106,7 +106,7 @@ vi.mock('@/hooks/use-gamification', () => ({
 vi.mock('@/hooks/use-timezone-auto-sync', () => ({ useTimezoneAutoSync: vi.fn() }))
 vi.mock('@/hooks/use-habit-queries', () => {
 
-return { useTotalHabitCount: () => createState.count,
+return {
   useHabitCountLoaded: () => ({ count: createState.count, isLoaded: createState.countLoaded }) }
 })
 vi.mock('@/lib/use-app-theme', () => ({

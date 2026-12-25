@@ -3,7 +3,7 @@ import { formatAPIDate, parseAPIDate } from '../utils/dates'
 import type { CalendarDayEntry } from '../types/calendar'
 import type { InvalidateQueryFilters, QueryClient, QueryKey, RefetchOptions } from '@tanstack/query-core'
 import { partialMatchKey, replaceEqualDeep } from '@tanstack/query-core'
-import type { HabitDetail, HabitDetailChild, HabitFullDetail, HabitScheduleItem, HabitsFilter, NormalizedHabit } from '../types/habit'
+import type { HabitDetail, HabitDetailChild, HabitScheduleItem, HabitsFilter, NormalizedHabit } from '../types/habit'
 import { buildChildrenIndex, normalizeHabits } from '../utils/habit-normalization'
 import { removeHabitDetailChild } from '../utils/habit-detail-flow'
 import { restoreDeletedHabits } from '../utils/habit-delete-restore'
@@ -110,7 +110,6 @@ export function refetchHabitDetails(queryClient: HabitListClient, habitId: strin
   const writes = () => queryClient.isMutating({ mutationKey: habitListMutationKey, predicate: (mutation) => habitOfWrite(mutation.state.variables) === habitId })
   const refetch = () => {
     void queryClient.invalidateQueries({ queryKey: habitKeys.detail(habitId) })
-    void queryClient.invalidateQueries({ queryKey: habitKeys.fullDetail(habitId) })
   }
   if (writes() <= 1) { refetch(); return }
   const unsubscribe = queryClient.getMutationCache().subscribe(() => {
@@ -395,7 +394,6 @@ export function invalidateHabitDependents(queryClient: QueryClient, habitId: str
   if (includeLists) void refetchHabitLists(queryClient)
   void queryClient.invalidateQueries({ queryKey: habitKeys.searches() })
   void queryClient.invalidateQueries({ queryKey: habitKeys.detail(habitId) })
-  void queryClient.invalidateQueries({ queryKey: habitKeys.fullDetail(habitId) })
   void queryClient.invalidateQueries({ queryKey: habitKeys.summaryPrefix() })
   for (const queryKey of [
     habitKeys.logs(habitId),
@@ -407,7 +405,7 @@ export function invalidateHabitDependents(queryClient: QueryClient, habitId: str
 }
 
 export function invalidateDerivedHabitLogQueries(queryClient: QueryClient, isShown?: ShownQuery): void {
-  for (const queryKey of [habitKeys.details(), habitKeys.fullDetails(), profileKeys.all]) void queryClient.invalidateQueries({ queryKey })
+  for (const queryKey of [habitKeys.details(), profileKeys.all]) void queryClient.invalidateQueries({ queryKey })
   for (const queryKey of [habitKeys.logsPrefix(), habitKeys.metricsPrefix(), gamificationKeys.all]) void invalidateHabitFamily(queryClient, queryKey, isShown)
 }
 
@@ -497,8 +495,8 @@ export function rollbackCachedHabitPatch(
 
 export type HabitDetailUpdates = readonly {
   queryKey: readonly unknown[]
-  previous: HabitDetail | HabitFullDetail
-  optimistic: HabitDetail | HabitFullDetail
+  previous: HabitDetail
+  optimistic: HabitDetail
 }[]
 
 export function restoreCachedHabitDetails(queryClient: QueryClient, updates: HabitDetailUpdates): void {
@@ -525,10 +523,8 @@ function findDetailChild(habit: HabitDetailChild, id: string): HabitDetailChild 
 }
 
 export function findCachedHabitDetail(queryClient: QueryClient, id: string): HabitDetailChild | undefined {
-  const details = queryClient.getQueriesData<HabitDetail>({ queryKey: habitKeys.details() }).flatMap(([, detail]) => detail ? [detail] : [])
-  const fullDetails = queryClient.getQueriesData<HabitFullDetail>({ queryKey: habitKeys.fullDetails() }).flatMap(([, detail]) => detail ? [detail.habit] : [])
-  for (const detail of [...details, ...fullDetails]) {
-    const found = findDetailChild(detail, id)
+  for (const [, detail] of queryClient.getQueriesData<HabitDetail>({ queryKey: habitKeys.details() })) {
+    const found = detail && findDetailChild(detail, id)
     if (found) return found
   }
   for (const [, items] of queryClient.getQueriesData<HabitScheduleItem[]>({ queryKey: habitKeys.lists() })) {
@@ -553,16 +549,11 @@ export function updateCachedHabitDetails(
     return { ...habit, ...updater(habit), children }
   }
   const updates: Array<HabitDetailUpdates[number]> = []
-  const entries: Array<[readonly unknown[], HabitDetail | HabitFullDetail | undefined]> = [
-    ...queryClient.getQueriesData<HabitDetail>({ queryKey: habitKeys.details() }),
-    ...(parentChange ? queryClient.getQueriesData<HabitFullDetail>({ queryKey: habitKeys.fullDetails() }) : []),
-  ]
-  for (const [queryKey, previous] of entries) {
+  for (const [queryKey, previous] of queryClient.getQueriesData<HabitDetail>({ queryKey: habitKeys.details() })) {
     if (!previous) continue
-    const next = replaceEqualDeep(previous, 'habit' in previous
-      ? { ...previous, habit: updateBranch(previous.habit) } : updateBranch(previous))
+    const next = replaceEqualDeep(previous, updateBranch(previous))
     if (next === previous) continue
-    const optimistic = queryClient.setQueryData<HabitDetail | HabitFullDetail>(queryKey, next)
+    const optimistic = queryClient.setQueryData<HabitDetail>(queryKey, next)
     if (optimistic) updates.push({ queryKey, previous, optimistic })
   }
   return updates

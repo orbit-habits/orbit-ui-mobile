@@ -101,7 +101,7 @@ function CalendarScreenBody({ state, top }: Readonly<{ state: CalendarScreenStat
 
 function CalendarScreenContent(props: Readonly<CalendarScreenContentProps>) {
   const state = useCalendarScreenState(props)
-  const { profile, selectedDay, view, router, t, openImport, tokens, displayTime, styles, isDayDetailOpen, sheetRef, openDayDisclosure, setIsEventsOpen, openHabit, disclosedWeekDay, isEventsOpen, showImportSheet, closeImport, reviewRequested, importRequested, params, initialImportEventId, importStart, setIsImportOpen, showEventSource, calendarEventsState, refetchCalendarEvents, openOrbitPro, rangeLoadingLabel, closeDayDetail, formattedSelectedDate, selectedCalendarEvents, completedCount, selectedDayLoggable, pendingEntryStates, changeSelectedEntry, filteredEntries, goToSelectedDay, openGoogleCalendar, viewSelector, openPicker } = state
+  const { profile, selectedDay, view, router, t, openImport, displayTime, styles, isDayDetailOpen, sheetRef, openDayDisclosure, setIsEventsOpen, openHabit, disclosedWeekDay, isEventsOpen, showImportSheet, closeImport, reviewRequested, importRequested, params, initialImportEventId, importStart, setIsImportOpen, showEventSource, calendarEventsState, refetchCalendarEvents, openOrbitPro, rangeLoadingLabel, closeDayDetail, formattedSelectedDate, selectedCalendarEvents, completedCount, selectedDayLoggable, pendingEntryStates, changeSelectedEntry, filteredEntries, goToSelectedDay, openGoogleCalendar, viewSelector, openPicker } = state
 
   const top = <TopBar views={viewSelector} tools={<><CalendarOptions onGoogleCalendar={profile ? openGoogleCalendar : undefined} onPickMonth={openPicker} /><NotificationBell /></>} />
 
@@ -148,7 +148,6 @@ function CalendarScreenContent(props: Readonly<CalendarScreenContentProps>) {
             onGoToDay={goToSelectedDay}
             displayTime={displayTime}
             t={t}
-            tokens={tokens}
           />
         </LongScroll>
       </Sheet>) : null}

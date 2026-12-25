@@ -22,7 +22,7 @@ vi.mock('@/hooks/use-bulk-create-habits', () => {
 return { useBulkCreateHabits: () => ({ mutateAsync: bulkCreate, isPending: false }) }
 })
 const onConfirmed = vi.fn()
-const props = { parentName: 'House routine', subHabits: breakdownSubHabits, onConfirmed, onCancelled: vi.fn() }
+const props = { parentName: 'House routine', subHabits: breakdownSubHabits, onConfirmed }
 const grouping = () => screen.getByRole('checkbox', { name: 'habits.breakdown.createAsParent' })
 function approve() {
   fireEvent.click(screen.getByRole('button', { name: 'chat.preview.approve' }))

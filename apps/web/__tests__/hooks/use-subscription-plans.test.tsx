@@ -5,8 +5,6 @@ import React from 'react'
 import { subscriptionKeys } from '@orbit/shared/query'
 import {
   useSubscriptionPlans,
-  formatPrice,
-  monthlyEquivalent,
 } from '@/hooks/use-subscription-plans'
 import type { SubscriptionPlans } from '@orbit/shared/types/subscription'
 import { setAccountId } from '@/lib/account-scope'
@@ -54,42 +52,6 @@ function makePlans(overrides: Partial<SubscriptionPlans> = {}): SubscriptionPlan
     ...overrides,
   }
 }
-
-describe('formatPrice', () => {
-  it('formats USD price with en-US locale', () => {
-    const result = formatPrice(999, 'usd')
-    expect(result).toBe('$9.99')
-  })
-
-  it('formats BRL price with pt-BR locale', () => {
-    const result = formatPrice(4990, 'brl')
-    expect(result).toContain('49,90')
-  })
-
-  it('handles zero amount', () => {
-    const result = formatPrice(0, 'usd')
-    expect(result).toBe('$0.00')
-  })
-
-  it('handles large amounts', () => {
-    const result = formatPrice(99999, 'usd')
-    expect(result).toBe('$999.99')
-  })
-})
-
-describe('monthlyEquivalent', () => {
-  it('divides yearly amount by 12 and rounds', () => {
-    expect(monthlyEquivalent(7999)).toBe(667)
-  })
-
-  it('handles exact division', () => {
-    expect(monthlyEquivalent(12000)).toBe(1000)
-  })
-
-  it('handles zero', () => {
-    expect(monthlyEquivalent(0)).toBe(0)
-  })
-})
 
 describe('useSubscriptionPlans', () => {
   beforeEach(() => {
@@ -230,20 +192,6 @@ describe('useSubscriptionPlans', () => {
     )
 
     await waitFor(() => expect(upgrade.result.current.plans).toEqual(upgradePlans))
-  })
-
-  it('exposes formatPrice and monthlyEquivalent utilities', async () => {
-    mockFetch.mockResolvedValue({
-      ok: true,
-      json: () => Promise.resolve(makePlans()),
-    })
-
-    const { result } = renderHook(() => useSubscriptionPlans(), {
-      wrapper: createWrapper(),
-    })
-
-    expect(typeof result.current.formatPrice).toBe('function')
-    expect(typeof result.current.monthlyEquivalent).toBe('function')
   })
 
   it('computes discounted amount without coupon', async () => {

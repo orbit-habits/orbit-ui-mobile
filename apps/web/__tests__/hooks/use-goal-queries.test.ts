@@ -2,10 +2,10 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import React from 'react'
-import { useGoals, useGoalDetail, useGoalMetrics } from '@/hooks/use-goal-queries'
+import { useGoals, useGoalDetail } from '@/hooks/use-goal-queries'
 import { resetAuthStore } from '@/__tests__/support/account-change'
 import { createMockGoal } from '@orbit/shared/__tests__/factories'
-import type { Goal, GoalDetailWithMetrics, GoalMetrics, PaginatedGoalResponse } from '@orbit/shared/types/goal'
+import type { Goal, GoalDetailWithMetrics, PaginatedGoalResponse } from '@orbit/shared/types/goal'
 import './session-query-setup'
 
 const mockFetch = vi.fn()
@@ -175,41 +175,6 @@ describe('useGoalDetail', () => {
 
   it('does not fetch when id is null', () => {
     const { result } = renderHook(() => useGoalDetail(null), {
-      wrapper: createWrapper(),
-    })
-
-    expect(mockFetch).not.toHaveBeenCalled()
-    expect(result.current.data).toBeUndefined()
-  })
-})
-
-describe('useGoalMetrics', () => {
-  it('fetches goal metrics when id is provided', async () => {
-    const metrics: GoalMetrics = {
-      progressPercentage: 25,
-      velocityPerDay: 0.4,
-      projectedCompletionDate: '2025-12-31',
-      daysToDeadline: 120,
-      trackingStatus: 'OnTrack',
-      habitAdherence: [],
-    }
-    mockFetch.mockResolvedValue({
-      ok: true,
-      json: () => Promise.resolve(metrics),
-    })
-
-    const { result } = renderHook(() => useGoalMetrics('g-1'), {
-      wrapper: createWrapper(),
-    })
-
-    expect(result.current.isFetching).toBe(true)
-    await act(async () => { await result.current.refetch({ cancelRefetch: false, throwOnError: true }) })
-    await waitFor(() => expect(result.current.isSuccess).toBe(true))
-    expect(result.current.data?.trackingStatus).toBe('OnTrack')
-  })
-
-  it('does not fetch when id is null', () => {
-    const { result } = renderHook(() => useGoalMetrics(null), {
       wrapper: createWrapper(),
     })
 

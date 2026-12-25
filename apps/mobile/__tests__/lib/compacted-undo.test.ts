@@ -45,7 +45,6 @@ vi.mock('expo-sqlite', () => ({
     },
   }),
 }))
-vi.mock('react-native-url-polyfill/auto', () => ({}))
 vi.mock('expo-sqlite/localStorage/install', () => ({}))
 vi.mock('@/stores/auth-store', () => ({
   useAuthStore: { getState: () => ({ isAuthenticated: true, user: { userId: mocks.getAccountId() } }), subscribe: () => () => {} },
