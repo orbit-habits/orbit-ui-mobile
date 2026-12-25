@@ -32,12 +32,12 @@ function renderCase({ habit, hasChildren, depth, selectedDate }: LoggedParentRow
 afterEach(() => { cleanup() })
 
 describe('logged parent row decision', () => {
-  it.each(loggedParentRowCases)('dims $name and shows its next due label as the shared rule decides', (rowCase) => {
-    expect(renderCase(rowCase)).toEqual({ dimmed: rowCase.loggedParent, nextDueVisible: rowCase.nextDueVisible })
+  it.each(loggedParentRowCases)('dims $name when it is done and shows its next due label as the shared rule decides', (rowCase) => {
+    expect(renderCase(rowCase)).toEqual({ dimmed: isHabitDoneForRange(rowCase.habit), nextDueVisible: rowCase.nextDueVisible })
   })
 
-  it('reads the logged state from the habit, not from the done check that the list paints during a recent completion', () => {
+  it('dims the name with the done check that the list paints during a recent completion, and reads the next due label from the habit', () => {
     const openParent = loggedParentRowCases.find((rowCase) => rowCase.name === 'a parent with no log')!
-    expect(renderCase(openParent, 'done')).toEqual({ dimmed: false, nextDueVisible: false })
+    expect(renderCase(openParent, 'done')).toEqual({ dimmed: true, nextDueVisible: false })
   })
 })

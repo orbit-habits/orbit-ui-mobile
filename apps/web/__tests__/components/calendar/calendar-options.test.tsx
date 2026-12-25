@@ -1,4 +1,3 @@
-vi.mock('@/hooks/use-color-scheme', () => ({ useColorScheme: () => ({ currentTheme: 'dark', toggleTheme: vi.fn() }) }))
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { CalendarDayDetail } from '@/components/calendar/calendar-day-detail'
@@ -13,12 +12,14 @@ vi.mock('@/hooks/use-time-format', () => ({ useTimeFormat: () => ({ displayTime:
 vi.mock('@/components/ui/sheet', async () => await import('@/__tests__/support/sheet-double'))
 vi.mock('@/components/shell/destination-shell', () => ({ useShellHeaderSlot: () => false }))
 vi.mock('@/components/navigation/notification-bell', () => ({ NotificationBell: () => null }))
-const shell = vi.hoisted(() => ({ wide: false }))
+const shell = vi.hoisted(() => ({ wide: false, toggleTheme: vi.fn() }))
+vi.mock('@/hooks/use-color-scheme', () => ({ useColorScheme: () => ({ currentTheme: 'dark', toggleTheme: shell.toggleTheme }) }))
 vi.mock('@/hooks/use-is-desktop', () => ({ useIsWideDesktop: () => shell.wide }))
 vi.mock('next-intl', () => ({ useTranslations: () => (key: string, values?: { done: number; total: number }) => values && key === 'calendar.dayDetail.completionSummary' ? `${values.done} of ${values.total}` : key, useLocale: () => 'en' }))
 
 beforeEach(() => {
   shell.wide = false
+  shell.toggleTheme.mockReset()
   useUIStore.setState({ calendarShowRecurring: true })
   sheetTestControls.defer(false)
 })
@@ -77,6 +78,17 @@ describe('compact Calendar options', () => {
     expect(screen.queryByRole('dialog', { name: 'common.options' })).not.toBeInTheDocument()
     const legend = screen.getByRole('dialog', { name: 'calendar.legendQuestion' })
     for (const mark of ['full', 'partial', 'none', 'loggable']) expect(legend).toHaveTextContent(new RegExp(`calendar.legend.${mark}`, 'i'))
+  })
+})
+
+describe('wide Calendar options', () => {
+  it('changes the theme from the menu', async () => {
+    await import('@/components/ui/dropdown-menu-content')
+    shell.wide = true
+    render(<CalendarOptions onPickMonth={vi.fn()} />)
+    fireEvent.pointerDown(screen.getByRole('button', { name: 'calendar.options' }), { button: 0, ctrlKey: false })
+    fireEvent.click(await screen.findByText('settings.theme.switchToLight'))
+    expect(shell.toggleTheme).toHaveBeenCalledOnce()
   })
 })
 

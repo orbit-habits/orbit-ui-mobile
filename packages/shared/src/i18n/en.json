@@ -79,6 +79,7 @@
     "bellWithCount": "Alerts, {count} unread",
     "empty": "Nothing to see here",
     "loadError": "Couldn't load your alerts",
+    "loadMoreError": "Couldn't load your older alerts.",
     "markReadError": "Couldn't mark that alert read. Try again.",
     "markAllReadError": "Couldn't mark the alerts read. Try again.",
     "deleteError": "Couldn't delete that alert. Try again.",
@@ -695,6 +696,7 @@
       "matchDescription": "in the description",
       "matchTag": "in the tag",
       "matchChild": "inside",
+      "partOf": "Part of {parent}",
       "screenTitle": "Search",
       "title": "Search habits",
       "question": "What are you looking for?",
@@ -774,8 +776,7 @@
       "openSubHabits": "Open the sub-habits",
       "unlog": "Mark incomplete",
       "rescheduleAstra": "Reschedule",
-      "reschedule": "Reschedule",
-      "moreShort": "More"
+      "reschedule": "Reschedule"
     },
     "reschedule": {
       "suggestDate": "Suggest date",
@@ -1125,10 +1126,30 @@
       "reminders": "Reminders",
       "askAstraSeedDefault": "How am I doing with my habit \"{title}\"? Give me your read and one tip to improve.",
       "orbit": {
-        "lastSevenDays": "{done, plural, one {You did this on # of the last 7 days.} other {You did this on # of the last 7 days.}}",
-        "lastSevenDaysFree": "{done, plural, one {You avoided this on # of the last 7 days.} other {You avoided this on # of the last 7 days.}}",
         "loadError": "I could not load this habit.",
-        "slippingLine": "This habit has slowed down. A new date might fit it better."
+        "slippingLine": "This habit has slowed down. A new date might fit it better.",
+        "turns": {
+          "day": "{done, plural, one {You did this on # of the last 7 days.} other {You did this on # of the last 7 days.}}",
+          "scheduledDay": "{total, plural, =0 {You did this on {done} of the last # scheduled days.} one {You did this on the last scheduled day.} other {You did this on {done} of the last # scheduled days.}}",
+          "week": "{total, plural, =0 {You did this in {done} of the last # weeks.} one {You did this this week.} other {You did this in {done} of the last # weeks.}}",
+          "month": "{total, plural, =0 {You did this in {done} of the last # months.} one {You did this this month.} other {You did this in {done} of the last # months.}}",
+          "year": "{total, plural, =0 {You did this in {done} of the last # years.} one {You did this this year.} other {You did this in {done} of the last # years.}}",
+          "dayBlock": "{total, plural, =0 {You did this in {done} of the last # periods of {every} days.} one {You did this in this period of {every} days.} other {You did this in {done} of the last # periods of {every} days.}}",
+          "weekBlock": "{total, plural, =0 {You did this in {done} of the last # periods of {every} weeks.} one {You did this in this period of {every} weeks.} other {You did this in {done} of the last # periods of {every} weeks.}}",
+          "monthBlock": "{total, plural, =0 {You did this in {done} of the last # periods of {every} months.} one {You did this in this period of {every} months.} other {You did this in {done} of the last # periods of {every} months.}}",
+          "yearBlock": "{total, plural, =0 {You did this in {done} of the last # periods of {every} years.} one {You did this in this period of {every} years.} other {You did this in {done} of the last # periods of {every} years.}}"
+        },
+        "turnsFree": {
+          "day": "{done, plural, one {You avoided this on # of the last 7 days.} other {You avoided this on # of the last 7 days.}}",
+          "scheduledDay": "{total, plural, =0 {You avoided this on {done} of the last # scheduled days.} one {You avoided this on the last scheduled day.} other {You avoided this on {done} of the last # scheduled days.}}",
+          "week": "{total, plural, =0 {You avoided this in {done} of the last # weeks.} one {You avoided this this week.} other {You avoided this in {done} of the last # weeks.}}",
+          "month": "{total, plural, =0 {You avoided this in {done} of the last # months.} one {You avoided this this month.} other {You avoided this in {done} of the last # months.}}",
+          "year": "{total, plural, =0 {You avoided this in {done} of the last # years.} one {You avoided this this year.} other {You avoided this in {done} of the last # years.}}",
+          "dayBlock": "{total, plural, =0 {You avoided this in {done} of the last # periods of {every} days.} one {You avoided this in this period of {every} days.} other {You avoided this in {done} of the last # periods of {every} days.}}",
+          "weekBlock": "{total, plural, =0 {You avoided this in {done} of the last # periods of {every} weeks.} one {You avoided this in this period of {every} weeks.} other {You avoided this in {done} of the last # periods of {every} weeks.}}",
+          "monthBlock": "{total, plural, =0 {You avoided this in {done} of the last # periods of {every} months.} one {You avoided this in this period of {every} months.} other {You avoided this in {done} of the last # periods of {every} months.}}",
+          "yearBlock": "{total, plural, =0 {You avoided this in {done} of the last # periods of {every} years.} one {You avoided this in this period of {every} years.} other {You avoided this in {done} of the last # periods of {every} years.}}"
+        }
       },
       "copyDescription": "Copy description",
       "descriptionCopied": "Description copied",
@@ -1142,7 +1163,6 @@
       "rename": "Rename habit",
       "log": "Log \"{title}\"",
       "unlog": "Undo log for {title}",
-      "lastThirtyDays": "Last 30 days",
       "slippingLine": "No completions in the last {days, plural, one {# day} other {# days}}. The streak is at {streak} and the 30-day rate is below {limit}%.",
       "history": "Activity",
       "previousMonth": "Previous month",
@@ -1193,7 +1213,20 @@
       "goneTitle": "This habit|does not exist any more",
       "goneLine": "It was deleted, or the link is old.",
       "goneAction": "See today",
-      "errorTitle": "This habit|did not open"
+      "errorTitle": "This habit|did not open",
+      "ring": {
+        "day": "{count, plural, =0 {No days yet} one {# day} other {Last # days}}",
+        "scheduledDay": "{count, plural, =0 {No scheduled days yet} one {# scheduled day} other {Last # scheduled days}}",
+        "week": "{count, plural, =0 {No weeks yet} one {# week} other {Last # weeks}}",
+        "month": "{count, plural, =0 {No months yet} one {# month} other {Last # months}}",
+        "year": "{count, plural, =0 {No years yet} one {# year} other {Last # years}}",
+        "dayBlock": "{count, plural, =0 {No period of {every} days yet} one {# period of {every} days} other {Last # periods of {every} days}}",
+        "weekBlock": "{count, plural, =0 {No period of {every} weeks yet} one {# period of {every} weeks} other {Last # periods of {every} weeks}}",
+        "monthBlock": "{count, plural, =0 {No period of {every} months yet} one {# period of {every} months} other {Last # periods of {every} months}}",
+        "yearBlock": "{count, plural, =0 {No period of {every} years yet} one {# period of {every} years} other {Last # periods of {every} years}}"
+      },
+      "openWord": "still open",
+      "doneElsewhereWord": "done on another day"
     },
     "filter": {
       "daily": "Daily",
@@ -2921,6 +2954,7 @@
       "successHint": "We will reply to {email} within one working day.",
       "failureTitle": "The message was not sent",
       "failureBody": "What you wrote is still here. Try again whenever you like.",
+      "editMessage": "Edit message",
       "retry": "Try again",
       "offlineReason": "No connection. Your words stay on this device, so you can send when the connection returns.",
       "subjects": {
@@ -3032,7 +3066,8 @@
       "sentence": "My name is"
     },
     "orbit": {
-      "sentence": "When I notice something, I <proactive>{proactive}</proactive>. I <summary>{summary}</summary> a summary of your day. I am connected to <notion>Notion</notion> and to <calendar>Google Calendar</calendar>, with <keys>{keys}</keys>.",
+      "sentence": "When I notice something, I <proactive>{proactive}</proactive>. I <summary>{summary}</summary> a summary of your day. I can connect to <notion>Notion</notion> and to <calendar>Google Calendar</calendar>, with <keys>{keys}</keys>.",
+      "sentenceNoNotion": "When I notice something, I <proactive>{proactive}</proactive>. I <summary>{summary}</summary> a summary of your day. I can connect to <calendar>Google Calendar</calendar>, with <keys>{keys}</keys>.",
       "proactiveOn": "speak first",
       "proactiveOff": "wait for you",
       "summaryOn": "write",
@@ -3899,6 +3934,7 @@
         "canceledBadge": "Cancels at period end",
         "canceledHint": "Access until {date}",
         "pastDue": "Payment past due",
+        "trialBadge": "Trial",
         "trialHint": "Your trial ends {date}",
         "monthlyPrice": "Monthly plan price: {price}",
         "yearlyPrice": "Yearly plan price: {price}",
@@ -3985,7 +4021,8 @@
     "logHabit": "Failed to log habit",
     "bulkCreateHabits": "Failed to create habits",
     "createSubHabit": "Failed to create sub-habit",
-    "loadProfile": "Failed to load profile",
+    "loadProfile": "Could not load your profile. Try again.",
+    "loadProfileTitle": "Your profile|did not open",
     "loadReferral": "Failed to load referral data",
     "fetchSubHabits": "Failed to fetch sub-habits",
     "offline": "Reconnect to the internet and try again.",
@@ -4042,6 +4079,10 @@
       "title": "Create habit",
       "reason": "Creating a habit needs a connection. Try again when you are back online."
     },
+    "edit": {
+      "title": "Save changes",
+      "reason": "You need the internet to change a habit. Your changes stay here. Try again when the connection returns."
+    },
     "calendar": {
       "title": "Sync the calendar",
       "reason": "Google Calendar cannot be reached offline. Events already loaded stay in view."
@@ -4094,11 +4135,14 @@
       "unitTooLong": "Shorten the goal unit to 50 characters or fewer.",
       "habitLimit": "Link up to 20 habits to this goal.",
       "progressValueInvalid": "Enter a value of 0 or higher",
+      "progressExceedsTarget": "Value exceeds the target. It will be capped at 100%.",
       "progressNoteTooLong": "Shorten the note to 500 characters or fewer.",
       "type": "Goal type",
       "typeStandard": "Progress",
       "typeStreak": "Streak",
       "streakTarget": "How many days in a row?",
+      "searchHabits": "Search habits",
+      "searchHabitsMiss": "No habit with that name.",
       "habitsError": "Could not load habits. Try again.",
       "streakUnit": "consecutive days",
       "target": "Target",
@@ -4155,6 +4199,7 @@
     },
     "detail": {
       "increase": "Increase progress",
+      "decrease": "Decrease progress",
       "derivedStreak": "{count, plural, =0 {Streak progress is calculated automatically, so it cannot be edited here.} one {It comes from the current streak of the linked habit, so it cannot be edited here.} other {It comes from the smallest current streak among the # linked habits, so it cannot be edited here.}}",
       "derivedHabits": "Progress comes from the logs of the linked habits, so it cannot be edited here.",
       "completeWhy": "This goal reached its target but is still open. Complete it when you are ready.",
@@ -4190,8 +4235,10 @@
     "linkedHabits": "Linked habits",
     "noLinkedHabits": "No linked habits yet",
     "metrics": {
+      "weeklyAdherence": "Weekly rate: {percent}%",
       "title": "Forecast",
       "projectedCompletion": "Projected completion",
+      "weeklyAdherence": "Weekly rate: {percent}%",
       "velocity": "Daily pace",
       "daysToDeadline": "Days to deadline",
       "onTrack": "On track",
@@ -4223,8 +4270,7 @@
       "dayUnscheduled": "{weekday}, {date}: nothing was scheduled.",
       "returned": "You are back. We go on from here.",
       "empty": "Log a habit and I will show how it went.",
-      "streak": "{count, plural, one {# day in a row} other {# days in a row}}. {days, plural, one {# more day} other {# more days}} for the next freeze.",
-      "streakOnly": "{count, plural, one {# day in a row.} other {# days in a row.}}"
+      "streak": "{days, plural, one {# more day} other {# more days}} for the next freeze."
     },
     "streak": {
       "currentLabel": "{count, plural, one {day in a row} other {days in a row}}",
@@ -4255,6 +4301,7 @@
       "lockedAction": "See Pro",
       "gapBody": "{count, plural, one {One day with nothing logged.} other {# days with nothing logged.}} The habits are as they were.",
       "gapUnavailable": "A gap ended the previous streak. Today starts a new one; the habits are unchanged.",
+      "tier": "Tier",
       "repairEmpty": "The gap is still open, but no freeze is banked to cover it. This repair offer ends today.",
       "repairPartial": "The gap is still open. It needs {needed, plural, one {# freeze} other {# freezes}}, but {banked, plural, one {only # is banked} other {only # are banked}}. This repair offer ends today.",
       "repairCapped": "This gap needs {needed, plural, one {# freeze} other {# freezes}} and {banked} is the most you can bank, so it cannot be repaired.",
@@ -4575,6 +4622,8 @@
     "keyNameMaxLength": "Key name must be 50 characters or less",
     "created": "Created",
     "lastUsed": "Last used",
+    "noScopes": "No scopes",
+    "noExpiry": "No expiry date",
     "never": "Never",
     "revoke": "Revoke key",
     "cancel": "Cancel",
@@ -4664,6 +4713,7 @@
       "dismissError": "Could not dismiss the checklist. Try again."
     },
     "dial": {
+      "cleanDays": "{count, plural, =0 {0 clean days} one {# clean day} other {# clean days}}",
       "label": "The habits of the day",
       "moveEarlier": "Move earlier",
       "moveLater": "Move later",

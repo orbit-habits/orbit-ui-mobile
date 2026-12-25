@@ -45,9 +45,11 @@ export function retreatGoalFlow(navigation: GoalFlowNavigation, steps: readonly 
   return previous === undefined ? null : { step: previous, trail: [], direction: -1 }
 }
 
-/** A press on a value of the summary opens its step, and the answer returns to the summary. */
+/** A press on a value of the summary opens its step, and the answer returns to the summary. A press on the open step changes nothing, and a step that is open below returns once. */
 export function openGoalFlowStep(navigation: GoalFlowNavigation, step: GoalFlowStep): GoalFlowNavigation {
-  return { step, trail: [...navigation.trail, navigation.step], direction: 1 }
+  if (navigation.step === step) return navigation
+  const open = navigation.trail.indexOf(step)
+  return { step, trail: open < 0 ? [...navigation.trail, navigation.step] : navigation.trail.slice(0, open), direction: 1 }
 }
 
 /** Progress counts only the steps that remain. A step the summary opened shows the position of the summary. */

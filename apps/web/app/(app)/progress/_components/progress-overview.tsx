@@ -57,7 +57,11 @@ function AvoidRows() {
 function AvoidError() {
   const t = useTranslations()
   const habits = useHabits({})
-  return habits.isError ? <InlineLoadError message={t('goals.form.habitsError')} onRetry={() => void habits.refetch()} /> : null
+  return habits.isError && !habits.data ? <InlineLoadError message={t('goals.form.habitsError')} onRetry={() => void habits.refetch()} /> : null
+}
+
+function AvoidGroup() {
+  return <><div className="k-s28" /><SettingsGroup><AvoidRows /></SettingsGroup><AvoidError /></>
 }
 
 function SectionRows() {
@@ -121,6 +125,7 @@ function LockWords() {
       <div data-scene="ways" className="flex"><PillLink href="/upgrade?from=%2Fprogress">{t('progressScreen.window.lockedAction')}</PillLink></div>
       <div className="k-s28" />
       <SectionRows />
+      <AvoidGroup />
     </div>
   )
 }
@@ -137,17 +142,17 @@ export function ProgressOverviewRoute() {
   if (status === 'loading') return <ProgressLoading />
   if (status === 'empty' || status === 'quiet') {
     const key = status === 'empty' ? 'empty' : 'quiet'
-    return <MomentScreen name={name} top={<ProgressTop />} scene={QUIET_SCENE} title={t(`progressScreen.window.${key}`)} line={t(`progressScreen.orbit.${status === 'empty' ? 'empty' : 'quietWindow'}`)} ways={<PillLink href="/">{t(`progressScreen.window.${key}Action`)}</PillLink>}><div className="k-s16" /><SectionRows /></MomentScreen>
+    return <MomentScreen name={name} top={<ProgressTop />} scene={QUIET_SCENE} title={t(`progressScreen.window.${key}`)} line={t(`progressScreen.orbit.${status === 'empty' ? 'empty' : 'quietWindow'}`)} ways={<PillLink href="/">{t(`progressScreen.window.${key}Action`)}</PillLink>}><div className="k-s16" /><SectionRows /><AvoidGroup /></MomentScreen>
   }
   if (status === 'error') {
-    return <MomentScreen name={name} top={<ProgressTop share={false} />} scene={{ act: 'chain', options: { target: 'sky', state: 'cut', size: 0.95 } }} title={t('progressSun.errorTitle')} line={t('progressScreen.error')} ways={<RetryWay label={t('progressScreen.retry')} onRetry={() => void retrospective.refetch()} />}><SectionPills /></MomentScreen>
+    return <MomentScreen name={name} top={<ProgressTop share={false} />} scene={{ act: 'chain', options: { target: 'sky', state: 'cut', size: 0.95 } }} title={t('progressSun.errorTitle')} line={t('progressScreen.error')} ways={<RetryWay label={t('progressScreen.retry')} onRetry={() => void retrospective.refetch()} />}><SectionPills /><AvoidGroup /></MomentScreen>
   }
   if (status === 'locked') {
     const off = OFF_RATES.map((rate, index) => ({ key: String(index), startDate: String(index), rate: rate / 100, last: false, reading: '', ...sunRayShape(index, OFF_RATES.length, rate / 100, size, hole) }))
     return (
       <PageScreen name={name} top={<ProgressTop />} scene={sunScene(wide)} talk {...pageParts(wide,
         <SunChart rays={off} label="" size={size} hole={hole} wide={wide} off />,
-        wide ? <LockWords /> : <><Band note="Orbit Pro" title={t('progressScreen.window.lockedTitle')} ways={<PillLink href="/upgrade?from=%2Fprogress">{t('progressScreen.window.lockedAction')}</PillLink>}><p>{t('progressScreen.window.lockedBody')}</p></Band><div className="k-s28" /><SectionRows /></>)} />
+        wide ? <LockWords /> : <><Band note="Orbit Pro" title={t('progressScreen.window.lockedTitle')} ways={<PillLink href="/upgrade?from=%2Fprogress">{t('progressScreen.window.lockedAction')}</PillLink>}><p>{t('progressScreen.window.lockedBody')}</p></Band><div className="k-s28" /><SectionRows /><AvoidGroup /></>)} />
     )
   }
   const metrics = retrospective.data!.metrics

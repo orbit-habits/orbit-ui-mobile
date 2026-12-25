@@ -125,7 +125,7 @@ describe.each([{ language: 'en', messages: en }, { language: 'pt-BR', messages: 
     expect(texts(tree)).toContain(messages.result.account.freshStartQueued)
   })
 
-  it('closes on Android back while the reset runs, and steps back to the lists while none runs', async () => {
+  it('stays open on Android back while the reset runs, and steps back to the lists while none runs', async () => {
     mocks.language = language
     let finishReset!: (value: object) => void
     mocks.apiClient.mockReturnValue(new Promise<object>((resolve) => { finishReset = resolve }))
@@ -142,32 +142,11 @@ describe.each([{ language: 'en', messages: en }, { language: 'pt-BR', messages: 
     await press(tree, messages.profile.freshStart.deleteData)
     expect(mocks.apiClient).toHaveBeenCalledOnce()
     await androidBack()
-    expect(onClose).toHaveBeenCalledOnce()
-    await TestRenderer.act(async () => { finishReset({}); await Promise.resolve() })
-  })
-
-  it('opens on the lists again, with no result, when the reset lands after a close during the request', async () => {
-    mocks.language = language
-    let finishReset!: (value: object) => void
-    mocks.apiClient.mockReturnValue(new Promise<object>((resolve) => { finishReset = resolve }))
-    let reopen!: () => void
-    function Harness() {
-      const [open, setOpen] = React.useState(true)
-      reopen = () => setOpen(true)
-      return <FreshStartModal open={open}  onClose={() => setOpen(false)} />
-    }
-    const tree = await render(<Harness />)
-    await press(tree, messages.profile.freshStart.reviewDeletion)
-    await type(tree, 'ORBIT')
-    await press(tree, messages.profile.freshStart.deleteData)
-    await TestRenderer.act(async () => { (tree.root.findAll((node) => node.type === Modal)[0]!.props.onRequestClose as () => void)(); await Promise.resolve() })
+    expect(onClose).not.toHaveBeenCalled()
+    expect(headingText(tree)).toBe(plainTitle(messages.profile.freshStart.confirmHeading))
     await TestRenderer.act(async () => { finishReset({}); await Promise.resolve() })
     await settle()
-
-    await TestRenderer.act(async () => { reopen(); await Promise.resolve() })
-
-    expect(hosts(tree).some((node) => node.props.testID === 'result-dialog')).toBe(false)
-    expect(headingText(tree)).toBe(plainTitle(messages.profile.freshStart.question))
+    expect(headingText(tree)).toBe(plainTitle(messages.profile.fresh.doneTitle))
   })
 
   it('keeps the confirmation step with the failure text when the reset fails', async () => {

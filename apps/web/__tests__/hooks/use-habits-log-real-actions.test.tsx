@@ -9,7 +9,7 @@ import { gamificationKeys, goalKeys, habitKeys, profileKeys, tagKeys } from '@or
 import { createMockHabitScheduleItem, createMockRetrospectiveMetrics } from '@orbit/shared/__tests__/factories'
 import en from '@orbit/shared/i18n/en.json'
 import type { CalendarMonthResponse, HabitScheduleItem } from '@orbit/shared/types/habit'
-import { buildCalendarDayMap, buildChildrenIndex, buildHabitStripModel, formatAPIDate, getAllDoneOnDate, habitListQueryFilters, normalizeHabits } from '@orbit/shared/utils'
+import { buildCalendarDayMap, buildChildrenIndex, buildHabitRing, formatAPIDate, getAllDoneOnDate, habitListQueryFilters, normalizeHabits } from '@orbit/shared/utils'
 import { ACCOUNT_A_ACCESS_TOKEN, makeAccessToken } from '@/__tests__/helpers/auth-token'
 import { HabitListCard } from '@/components/chat/habit-list-card'
 import { useBulkLogHabits, useBulkSkipHabits, useCreateHabit, useDeleteHabit, useHabitLogs, useHabits, useLogHabit, useRestoreHabit, useSkipHabit } from '@/hooks/use-habits'
@@ -416,7 +416,7 @@ describe('useLogHabit', () => {
     const detailState = () => {
       const logs = result.current.logs.data ?? []
       return {
-        stripDay: buildHabitStripModel(habit, logs, new Date(2025, 0, 15), 'en', 1).days.at(-1),
+        stripDay: buildHabitRing(habit, logs, new Date(2025, 0, 15), 1).points.at(-1),
       }
     }
     const before = detailState()

@@ -71,7 +71,7 @@ export function AchievementsPage({ access }: Readonly<{ access: GamificationAcce
       <OpenRows items={near} near />
       <OpenRows items={rest} near={false} />
       <div className="k-s16" />
-      <Caption>{`${profile.achievementsEarned} / ${profile.achievementsTotal}`}</Caption>
+      <Caption>{`${earned.length} / ${visible.length}`}</Caption>
     </>
   )
   return (

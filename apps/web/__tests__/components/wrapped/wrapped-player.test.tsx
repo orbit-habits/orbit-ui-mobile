@@ -88,9 +88,8 @@ describe('WrappedPlayer', () => {
     useAppToastStore.setState({ currentToast: null, queue: [] })
   })
 
-  it.each([false, true])('keeps paging by the tap zones while the weekday profile is pending, error %s', (isError) => {
+  it('keeps paging by the tap zones while the weekday profile is pending', () => {
     profileState.available = false
-    profileState.isError = isError
     renderPlayer()
     for (let index = 0; index < 3; index += 1) fireEvent.click(screen.getByTestId('wrapped-next-zone'))
     expect(screen.getByTestId('wrapped-slide-consistency')).toBeInTheDocument()
@@ -98,6 +97,29 @@ describe('WrappedPlayer', () => {
     expect(screen.getByRole('button', { name: 'wrapped.next' })).toBeEnabled()
     fireEvent.click(screen.getByTestId('wrapped-next-zone'))
     expect(screen.getByTestId('wrapped-slide-streak')).toBeInTheDocument()
+  })
+
+  it('leaves the retry of the rhythm page free of the tap zones, with visible ways to the pages beside it', () => {
+    profileState.available = false
+    profileState.isError = true
+    renderPlayer()
+    for (let index = 0; index < 3; index += 1) fireEvent.click(screen.getByTestId('wrapped-next-zone'))
+    expect(screen.queryByTestId('wrapped-next-zone')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'wrapped.retry' }))
+    expect(profileState.refetch).toHaveBeenCalledOnce()
+    const header = () => within(document.querySelector<HTMLElement>('header.k-top')!)
+    expect(header().getByRole('button', { name: 'wrapped.previous' })).toBeInTheDocument()
+    fireEvent.click(header().getByRole('button', { name: 'wrapped.next' }))
+    expect(screen.getByTestId('wrapped-slide-streak')).toBeInTheDocument()
+  })
+
+  it('moves the keyboard to Close when the page button in focus goes away on the last page', () => {
+    const { slides } = renderPlayer()
+    for (let step = 0; step < slides.length - 2; step += 1) fireEvent.click(screen.getByRole('button', { name: 'wrapped.next' }))
+    const next = screen.getByRole('button', { name: 'wrapped.next' })
+    next.focus()
+    fireEvent.click(next)
+    expect(within(document.querySelector<HTMLElement>('header.k-top')!).getByRole('button', { name: 'wrapped.close' })).toHaveFocus()
   })
 
   it.each([['en', en], ['pt-BR', ptBR]] as const)('moves one slide for next and previous, and the progress label follows in %s', (locale, messages) => {
@@ -189,6 +211,15 @@ describe('WrappedPlayer', () => {
   })
 
   const ways = () => within(document.querySelector<HTMLElement>('[data-scene="ways"]')!).getAllByRole('button')
+
+  it('goes back from the last page with the control of the header', () => {
+    renderPlayer()
+    advanceToLastSlide()
+    const header = () => within(document.querySelector<HTMLElement>('header.k-top')!)
+    fireEvent.click(header().getByRole('button', { name: 'wrapped.previous' }))
+    expect(header().queryByRole('button', { name: 'wrapped.previous' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'wrapped.next' })).toBeInTheDocument()
+  })
 
   it('ends on Share, Download and Close as the ways, with no next control, and keeps the close X of the header', () => {
     renderPlayer()

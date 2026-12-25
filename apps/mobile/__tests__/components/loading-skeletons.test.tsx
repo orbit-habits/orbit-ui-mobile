@@ -8,6 +8,12 @@ import { ProactiveAction } from '@/components/chat/proactive-action'
 import { createTokensV2 } from '@/lib/theme'
 import { getPrefersReducedMotion } from '@/lib/motion'
 
+const system = vi.hoisted(() => ({ top: 0 }))
+vi.mock('react-native-safe-area-context', async (original) => ({
+  ...await original<typeof import('react-native-safe-area-context')>(),
+  useSafeAreaInsets: () => ({ top: system.top, right: 0, bottom: 0, left: 0 }),
+}))
+
 const mocks = vi.hoisted(() => ({ reason: null as string | null, waiting: true, act: vi.fn() }))
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'en' } }) }))
 vi.mock('expo-router', () => ({ useRouter: () => ({ replace: vi.fn() }), useLocalSearchParams: () => ({ code: 'c', state: 's' }) }))
@@ -89,6 +95,28 @@ describe('a wait shows a skeleton shaped like its final layout on Android, never
     expect(style.backgroundColor).toBeUndefined()
     expect(hosts(action, 'skeleton-face')).toHaveLength(0)
     expect(action.props.accessibilityHint).toBeTruthy()
+  })
+})
+
+describe('the waiting wheel', () => {
+  it('puts the habit in front where the wheel puts it, with room for Orbit', async () => {
+    const { Day } = await import('@/components/kit/page-skeleton')
+    const root = render(<Day />)
+    expect(StyleSheet.flatten(hosts(root, 'waiting-moons')[0]!.props.style).top).toBe('46%')
+    const moons = hosts(root, 'waiting-moons')[0]!.findAll((node) => node.type === 'View' && StyleSheet.flatten(node.props.style)?.height === 64)
+    expect(moons).toHaveLength(6)
+    expect(StyleSheet.flatten(moons[2]!.props.style).top).toBe(-32)
+  })
+})
+
+describe('a waiting page on Android', () => {
+  afterEach(() => { system.top = 0 })
+  it.each([[false, 44], [true, 0]] as const)('leaves the bar of the system free one time, taken=%s', async (taken, top) => {
+    const { PageSkeleton } = await import('@/components/kit/page-skeleton')
+    const { TopInset } = await import('@/components/kit/top-inset')
+    system.top = 44
+    const root = render(<TopInset taken={taken}><PageSkeleton shape="habit" label="wait" /></TopInset>)
+    expect(StyleSheet.flatten(hosts(root, 'page-skeleton-habit')[0]!.props.style).paddingTop).toBe(top)
   })
 })
 

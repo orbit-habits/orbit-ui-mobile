@@ -23,7 +23,7 @@ function ScrollerButton({ scroller }: Readonly<{ scroller: HTMLElement }>) {
   })
   if (!visible) return null
   return (
-    <IconButton label={t('common.backToTop')} elevated onClick={() => {
+    <span className="flex rounded-full bg-[var(--bg-elev)]"><IconButton label={t('common.backToTop')} onClick={() => {
         scroller.scrollTo({ top: 0, behavior: 'instant' })
         const heading = getShellHeading(document)
         const target = heading ?? scroller
@@ -31,7 +31,7 @@ function ScrollerButton({ scroller }: Readonly<{ scroller: HTMLElement }>) {
         target.focus({ preventScroll: true })
         scrollState.current = { offset: 0, visible: false }
         setVisible(false)
-      }}><ArrowUp size={20} strokeWidth={1.5} aria-hidden="true" /></IconButton>
+      }}><ArrowUp size={20} strokeWidth={1.5} aria-hidden="true" /></IconButton></span>
   )
 }
 

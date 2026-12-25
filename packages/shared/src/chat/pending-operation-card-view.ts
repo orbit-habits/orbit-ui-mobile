@@ -18,6 +18,8 @@ export interface PreviewItemTitleProps {
   detail?: string
   title: string
   icon?: string
+  /** The line is a habit, so it starts with its mark. */
+  habit?: boolean
   proposed?: boolean
   rename?: { label: string; disabled: boolean; onSave: (title: string) => Promise<boolean>; onDraftChange?: (title: string | undefined) => void }
 }
@@ -99,6 +101,7 @@ interface PendingOperationFrameBase<Node> {
     body?: Node
     control?: Node
     icon?: string
+    habit?: boolean
     rename?: NonNullable<PreviewItemTitleProps['rename']>
   }[]
   proposedLabel?: string
@@ -373,6 +376,7 @@ function previewRows<Node>(
       label: item.fields.find((field) => ['title', 'name'].includes(field.field))?.newValue || item.entityName || labels.name,
       detail: item.entityDetail || undefined,
       icon: item.fields.find((field) => field.field === 'emoji')?.newValue || item.entityEmoji || undefined,
+      habit: pendingOperation.capabilityId.startsWith('habits.') || Boolean(item.habitType),
       rename: revision?.canRevise && revision.renameItem && card.status == null && !revision.stale
         && item.fields.some((field) => field.field === 'title' && isPendingOperationEditableField(field))
         ? { label: labels.fieldLabels.title!, disabled: card.busy || revision.busy,
@@ -393,6 +397,7 @@ function previewRows<Node>(
     return [parent, ...(item.placement?.selected === 'checklist_item' ? [] : pendingOperationSubHabits(item.fields)).map((child, childIndex) => ({
       id: `${item.itemId}-child-${childIndex}`, label: child.title,
       icon: child.fields.find((field) => field.field === 'emoji')?.newValue || child.storedEmoji,
+      habit: true,
       meta: labels.summarize(child.fields, 'createHabit'), indented: true,
       status, irreversible: false, proposed: parent.proposed, wrapLabel: true, wrapMeta: true, editable: false,
       control: revision?.canRevise && revision.rejectSubHabit && card.status == null && !revision.stale

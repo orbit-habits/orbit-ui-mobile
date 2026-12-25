@@ -1,6 +1,7 @@
 import { PlanBlock, PlanAnnouncements } from './plan-block'
 import { useConversationHistory } from '@/hooks/use-conversation-history'
 import { ConfirmSheet } from '@/components/ui/confirm-sheet'
+import { useOffline } from '@/hooks/use-offline'
 import { ErrorState } from '@/components/ui/error-state'
 import { ConversationReveal } from './conversation-motion'
 import { ShellContent } from '@/components/shell/shell-content';
@@ -28,7 +29,7 @@ import { useChatNavigation } from "@/hooks/use-chat-navigation";
 import { useTranslation } from "react-i18next";
 import type { ChatMessage } from "@orbit/shared/types";
 import { CHAT_GOAL_ACTION_TYPES } from "@orbit/shared/hooks";
-import { unplannedToolSteps, getChatCompletionText, chatTraceLabelKey, stripChatDirectives, findPromptSlot, preparePromptTemplate, promptDisabledReason, conversationMascotState, conversationRestReason, getChatReplyState, messageAwaitsAnswer } from "@orbit/shared/chat";
+import { unplannedToolSteps, getChatCompletionText, chatTraceLabelKey, stripChatDirectives, findPromptSlot, preparePromptTemplate, promptDisabledReason, conversationMascotState, conversationRestReason, getChatReplyState, messageAwaitsAnswer, createMessageContexts } from "@orbit/shared/chat";
 import type { useChatComposer } from "@/hooks/use-chat-composer";
 import { MessageBubble } from "@/components/message-bubble";
 import { KeyboardAwareFlatList, KeyboardAwareSheetScrollView, KeyboardAwareView } from '@/components/ui/keyboard-aware-scroll-view';
@@ -121,8 +122,10 @@ function PendingPromptIdea({ hasDraft, disabledReason, onSelect }: Readonly<{
 
 function ConversationHistoryFeedback({ failed, busy, onRetry }: Readonly<{ failed: boolean; busy: boolean; onRetry: () => void }>) {
   const { t } = useTranslation()
+  const { margin } = useScreen()
+  const { isOnline } = useOffline()
   return <>
-    {failed ? <ErrorState message={t('common.error')} action={<RetryWay label={t('common.retry')} onRetry={onRetry} />} /> : null}
+    {failed && isOnline ? <View testID="conversation-failed" style={{ paddingHorizontal: margin }}><ErrorState message={t('common.error')} action={<RetryWay label={t('common.retry')} onRetry={onRetry} />} /></View> : null}
     <Text accessibilityLiveRegion="polite" style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden' }}>{busy ? t('common.loading') : ''}</Text>
   </>
 }
@@ -556,6 +559,8 @@ export function AstraConversation({ chat }: Readonly<{ chat: ChatController }>) 
     setGoalDrawerOpen(false);
   }, []);
 
+  const [readContexts] = useState(createMessageContexts)
+  const messageContexts = useMemo(() => readContexts(messages), [readContexts, messages])
   const renderMessage = useCallback<ListRenderItem<ChatMessage>>(
     ({ item, index }) => (
       <View style={styles.messageTurn} onLayout={(event) => {
@@ -568,8 +573,7 @@ export function AstraConversation({ chat }: Readonly<{ chat: ChatController }>) 
       {item.role === 'ai' && item.plan ? <PlanBlock plan={item.plan} /> : null}
       <MessageBubble
         message={item}
-        earlierMessages={messages.slice(0, index)}
-        laterMessages={messages.slice(index + 1)}
+        context={messageContexts[index]}
         blockAnswerInteraction={blockAnswerInteraction}
         onSendMessage={sendMessage}
         animateEntry={!item.restored && !initialMessageIds.has(item.id)}
@@ -598,6 +602,7 @@ export function AstraConversation({ chat }: Readonly<{ chat: ChatController }>) 
       holdLastTurn,
       initialStreamingMessageId,
       messages,
+      messageContexts,
       canShowFollowUps,
       sendMessage,
       blockAnswerInteraction,
