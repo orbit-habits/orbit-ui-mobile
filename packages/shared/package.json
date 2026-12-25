@@ -41,7 +41,7 @@
     "./validation": "./src/validation/index.ts"
   },
   "scripts": {
-    "type-check": "tsc --noEmit",
+    "type-check": "node ../../node_modules/@typescript/native/bin/tsc --noEmit",
     "lint": "eslint .",
     "test": "vitest run",
     "test:barrel-import": "vitest run --config vitest.barrel-import.config.ts",

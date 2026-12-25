@@ -13,7 +13,7 @@
     "dev": "expo start",
     "android:apk": "node scripts/android-release-apk.js",
     "test": "vitest run",
-    "type-check": "tsc --noEmit",
+    "type-check": "node ../../node_modules/@typescript/native/bin/tsc --noEmit",
     "lint": "eslint .",
     "generate:widget-colors": "tsx scripts/generate-widget-colors.ts",
     "clean": "rm -rf .expo",

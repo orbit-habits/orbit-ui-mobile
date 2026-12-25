@@ -337,6 +337,9 @@ test("the check runs only what the change reaches", () => {
   const roots = { ui: "/ui", api: "/api", landing: "/landing" }
   assert.deepEqual(commandsOf({ ui: ["README.md"] }, roots).map(({ name }) => name), ["product rules"])
   assert.deepEqual(commandsOf({ ui: ["apps/web/a.tsx"] }, roots).map(({ name }) => name), ["types", "lint apps/web", "tests apps/web", "product rules"])
+  for (const path of ["package-lock.json", "apps/web/package.json", "tsconfig.base.json", "apps/mobile/tsconfig.json"]) {
+    assert.deepEqual(commandsOf({ ui: [path] }, roots).map(({ name }) => name), ["types", "product rules"], path)
+  }
   assert.deepEqual(commandsOf({ api: ["src/A.cs"] }, roots).map(({ name }) => name), ["api"])
 })
 
