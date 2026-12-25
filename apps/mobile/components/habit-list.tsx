@@ -645,7 +645,7 @@ function HabitListOverlays({ state }: Readonly<{ state: HabitListScreenState }>)
 function renderHabitDrillState(state: Readonly<HabitListScreenState & { commonOverlays: ReactElement }>) {
   const { onShowCompleted, onScrollBeginDrag } = state.parameters
   const { t, styles } = state.account
-  const { drillListRef, handleListScroll, revealListFocus, bulkBarStyle } = state.scroll
+  const { drillListRef, handleListScroll, keptOffset, revealListFocus, bulkBarStyle } = state.scroll
   const { drill, commonOverlays } = state
   const { startAddSubHabit } = state.subHabits
   const { listHeaderComponent, listFooterComponent } = state.empty
@@ -664,7 +664,8 @@ function renderHabitDrillState(state: Readonly<HabitListScreenState & { commonOv
         busy={pending}
         onListScroll={handleListScroll}
         onFocus={revealListFocus}
-        onScrollBeginDrag={onScrollBeginDrag}
+        onScrollBeginDrag={() => { keptOffset.onScrollBeginDrag(); onScrollBeginDrag?.() }}
+        onListLayout={keptOffset.onLayout}
         bulkBarStyle={{ paddingBottom: bulkBarStyle.paddingBottom }}
         renderHabitCard={renderHabitCard}
         onAddSubHabit={startAddSubHabit}
@@ -699,7 +700,7 @@ function renderHabitListStatusBody(state: Readonly<HabitListScreenState>, status
 function renderHabitAllState(state: Readonly<HabitListScreenState & { commonOverlays: ReactElement }>) {
   const { onScrollBeginDrag } = state.parameters
   const { t, styles } = state.account
-  const { allListRef, handleListScroll, revealListFocus, bulkBarStyle } = state.scroll
+  const { allListRef, handleListScroll, keptOffset, revealListFocus, bulkBarStyle } = state.scroll
   const { listExtraData } = state.selection
   const { measureList } = state.items
   const { rows, renderAllItem } = state.rowItems
@@ -714,7 +715,7 @@ function renderHabitAllState(state: Readonly<HabitListScreenState & { commonOver
       accessibilityLabel={t('habits.sectionLabel')}
       onFocus={revealListFocus}
       testID="habit-list-all"
-      onLayout={measureList}
+      onLayout={(event) => { measureList(event); keptOffset.onLayout(event) }}
       data={status === 'ready' ? rows : NO_ITEMS}
       accessibilityState={{ busy: status === 'loading' || state.refresh.pending }}
       keyExtractor={keyExtractor}
@@ -728,7 +729,7 @@ function renderHabitAllState(state: Readonly<HabitListScreenState & { commonOver
       ListEmptyComponent={status === 'ready' ? renderCurrentViewEmptyState() : renderHabitListStatusBody(state, status)}
       onScroll={handleListScroll}
       scrollEventThrottle={16}
-      onScrollBeginDrag={onScrollBeginDrag}
+      onScrollBeginDrag={() => { keptOffset.onScrollBeginDrag(); onScrollBeginDrag?.() }}
       showsVerticalScrollIndicator={false}
       {...LIST_WINDOW}
     /></ContentFade>
