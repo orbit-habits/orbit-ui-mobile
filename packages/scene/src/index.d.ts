@@ -51,6 +51,8 @@ export class StandIn {
   readonly on: boolean
   start(): void
   moved(): void
+  /** Reads the places again, and shows the seat only when it is another one. */
+  follow(): void
   stop(): void
 }
 /** How many pictures the device gets: all, fewer, or one still picture. */
@@ -95,6 +97,7 @@ export class Stage {
   /** What the last frame covers, in points of the window. */
   extent(): Extent | null
   setMode(mode: Mode, paper?: Paper): void
+  /** The habit in front of the day. The ring makes one turn for each step, in the direction of the step, and a fast scroll is one motion at one speed. */
   setFront(index: number): void
   setObjects(names: readonly (HabitName | null)[]): void
   cheer(): void

@@ -79,7 +79,9 @@ export const code = (digits = "", bad = false) => `<div class="code${bad ? " bad
 
 export const check = (on, name) => `<button type="button" class="check${on ? " on" : ""}" data-check aria-pressed="${Boolean(on)}" aria-label="${name}"><i>${i("check", 15, 3.2)}</i></button>`;
 /** One habit of a list. */
-export const row = ({ emoji, name, meta = "", done = false, late = false, to = "habit", kids = "", child = false, more = "", pick = null, mark = true, cls = "" }) => `<div class="row${done ? " done" : ""}${child ? " child" : ""} ${cls}" data-row>${pick === null ? "" : `<span class="dot${pick ? " on" : ""}">${i("check", 14, 3.2)}</span>`}<button type="button" class="open"${go(to)}>${emoji ? `<span class="emo">${emoji}</span>` : ""}<span class="txt"><b>${name}</b>${meta || late ? `<small>${late ? `<em>${t("habits.overdue")}</em>${meta ? " · " : ""}` : ""}${meta}</small>` : ""}</span></button>${kids}${more}${mark ? check(done, name) : ""}</div>`;
+/** The first letter of a habit with no emoji, in a quiet circle. */
+const letter = (name) => `<span class="letter">${name[0].toUpperCase()}</span>`;
+export const row = ({ letters = false, emoji, name, meta = "", done = false, late = false, to = "habit", kids = "", child = false, more = "", pick = null, mark = true, cls = "" }) => `<div class="row${done ? " done" : ""}${child ? " child" : ""} ${cls}" data-row>${pick === null ? "" : `<span class="dot${pick ? " on" : ""}">${i("check", 14, 3.2)}</span>`}<button type="button" class="open"${go(to)}>${emoji || letters ? `<span class="emo">${emoji || letter(name)}</span>` : ""}<span class="txt"><b>${name}</b>${meta || late ? `<small>${late ? `<em>${t("habits.overdue")}</em>${meta ? " · " : ""}` : ""}${meta}</small>` : ""}</span></button>${kids}${more}${mark ? check(done, name) : ""}</div>`;
 /** One line of a list of settings. */
 export function cell(label, { icon = "", value = "", to = "", on = null, note = "", kind = "", right = "" } = {}) {
   const tail = on === null ? `${value ? `<span class="val">${value}</span>` : ""}${right}` : `<span class="switch${on ? " on" : ""}"><i></i></span>`;
@@ -92,21 +94,21 @@ export const h = (text) => `<h2 class="h">${text}</h2>`;
 export const track = (part) => `<div class="track"><i style="--go:${part}"></i></div>`;
 export const facts = (...list) => `<div class="facts">${list.map(([a, b]) => `<div><b>${a}</b><span>${b}</span></div>`).join("")}</div>`;
 export const band = (inner, to = "") => (to ? `<button type="button" class="band"${go(to)}>${inner}</button>` : `<section class="band">${inner}</section>`);
-/** Thirty days in a circle, from the top. 1 is done, 2 is frozen. The last one is today. */
-export function round30(list, { d = 230, r = 6.5, label = "" } = {}) {
+/** The last turns of a repeat in a circle, from the top. 1 is done, 2 is frozen. The last one is the turn of now. `label` says what one turn is. */
+export function round30(list, { d = 230, r = 6.5, label } = {}) {
   const R = d / 2 - r - 1;
   const point = (on, k) => {
     const a = ((k + 1) / list.length) * Math.PI * 2 - Math.PI / 2;
     const last = k === list.length - 1;
     return `<circle class="${last ? "last" : on === 2 ? "ice" : on ? "on" : ""}" cx="${Math.round(10 * (d / 2 + R * Math.cos(a))) / 10}" cy="${Math.round(10 * (d / 2 + R * Math.sin(a))) / 10}" r="${last ? r * 1.35 : on ? r : r * 0.55}"/>`;
   };
-  return `<div class="round30" style="--d:${d}px" role="img" aria-label="${label || t("habits.detail.lastThirtyDays")}"><svg viewBox="0 0 ${d} ${d}">${list.map(point).join("")}</svg><i class="hub"></i></div>`;
+  return `<div class="round30" style="--d:${d}px" role="img" aria-label="${label}"><svg viewBox="0 0 ${d} ${d}">${list.map(point).join("")}</svg><i class="hub"></i></div>`;
 }
 
 // ---------------------------------------------------------------- the day: the habits turn round Orbit
 const FAR = 420;
 /** The ring of the phone goes past its left side. The window shows the full ring. */
-const ringOf = (full) => (full ? { R: 262, x: 372, steps: [104, 66, 54] } : { R: FAR, x: 116 - FAR, steps: small() ? [84, 54, 46] : [96, 66, 54] });
+const ringOf = (full) => (full ? { R: 262, x: 372, steps: [104, 66, 54] } : { R: FAR, x: 116 - FAR, steps: small() ? [92, 54, 46] : [96, 66, 54] });
 const across = (y, { R, x }) => x + Math.sqrt(R * R - Math.min(y * y, R * R));
 /** The sub-habits stand on an inner orbit, this far inside the one of the day. */
 const INNER = 40;
@@ -128,6 +130,14 @@ const middle = (list) => {
   const seen = list.filter((p) => !p.out);
   return Math.round(Math.max(-60, Math.min(small() ? 60 : 104, (seen[0].y + seen.at(-1).y) / 2)));
 };
+/** The height of the place of the day in the drawings of the phone, of the small phone and of the window. */
+const tall = (full) => (full ? 636 : small() ? 400 : 562);
+/** A habit whose middle is this near the top or the bottom of its place is out of view, so that no habit is cut. */
+const MARGIN = 14;
+function fit(list, full) {
+  const eye = tall(full) * (full ? 0.45 : 0.46) - (full ? 0 : middle(list));
+  return list.map((p) => ({ ...p, out: p.out || eye + p.y <= MARGIN || eye + p.y >= tall(full) - MARGIN }));
+}
 /** The inner orbits: each one leaves its habit and goes through its sub-habits. */
 function inner(kids, list, front, full) {
   const { R } = ringOf(full);
@@ -145,14 +155,22 @@ function inner(kids, list, front, full) {
   }
   return paths.join("");
 }
-export function turnDial(dial, front) {
+/** `spot` is the place of the wheel, also between two habits. `held` is a finger or a wheel that moves it, so the ring follows with no delay. */
+export function turnDial(dial, spot, held = false) {
+  const front = Math.round(spot);
   const full = dial.classList.contains("full");
   const moons = [...dial.querySelectorAll(".moon")];
   const kids = moons.map((m) => m.classList.contains("child"));
-  const list = places(kids, front, full);
+  const [from, part] = [Math.floor(spot), spot % 1];
+  const start = places(kids, from, full);
+  const end = part ? places(kids, from + 1, full) : start;
+  const ring = ringOf(full);
+  const [near, next] = [fit(start, full), fit(end, full)];
+  const list = start.map((p, k) => { const y = p.y + (end[k].y - p.y) * part; return { x: across(y, ring), y, out: (part < 0.5 ? near : next)[k].out }; });
+  dial.classList.toggle("held", held);
   dial.dataset.front = front;
   dial.until = performance.now() + 700;
-  if (!full) dial.style.setProperty("--lift", `${middle(list)}px`);
+  if (!full) dial.style.setProperty("--lift", `${middle(start) + (middle(end) - middle(start)) * part}px`);
   dial.querySelector(".inner").setAttribute("d", inner(kids, list, front, full));
   moons.forEach((m, k) => {
     const p = list[k];
@@ -168,8 +186,10 @@ export const parts = (ready, all) => `<i class="parts">${Array.from({ length: al
 /** One habit on the ring. `kids`: a tap on it, when it is in front, opens and closes its sub-habits. */
 function moon(it, k, front, p) {
   const open = it.mark !== false;
-  const ways = `<div class="acts"><button type="button" data-go="today-undo" aria-label="${t("habits.actions.skip")}"><span>${i("player-skip-forward", 20)}<b>${t("habits.actions.skip")}</b></span></button><button type="button" data-go="habit-plan" aria-label="${t("habits.actions.rescheduleAstra")}"><span>${i("calendar-event", 20)}<b>${t("habits.actions.rescheduleAstra")}</b></span></button><button type="button" data-go="row-menu" aria-label="${t("habits.actions.more")}"><span>${i("dots", 20)}</span></button></div>`;
-  return `<div class="moon${k === front ? " on" : ""}${it.done ? " done" : ""}${it.child ? " child" : ""}${it.step ? " step" : ""}" data-row style="--x:${p.x + (it.child ? INNER : 0)}px;--y:${p.y}px${p.out ? ";opacity:0;visibility:hidden" : ""}"><div class="in"><button type="button" class="open" data-front-of="${k}"${it.kids ? ` data-kids aria-expanded="${it.kids === "open"}"` : go(it.to ?? "habit")}><span class="emo"${it.prop ? ` data-prop="${it.prop}"` : ""}><span>${it.emoji}</span></span><span class="txt"><b>${it.name}</b>${it.meta ? `<small>${it.meta}</small>` : ""}</span></button>${open ? check(it.done, it.name) : ""}</div>${open ? ways : ""}</div>`;
+  const waits = it.name.startsWith("<");
+  const face = it.emoji || (it.step || waits ? "" : letter(it.name));
+  const ways = it.step ? `<div class="acts"><button type="button" data-go="today" aria-label="${t("today.setupChecklist.dismiss")}"><span>${i("x", 20)}</span></button></div>` : `<div class="acts"><button type="button" data-go="today-undo" aria-label="${t("habits.actions.skip")}"><span>${i("player-skip-forward", 20)}</span></button><button type="button" data-go="${it.late ? "habit-plan" : "habit-when"}" aria-label="${t("habits.actions.rescheduleAstra")}"><span>${i("calendar-event", 20)}</span></button><button type="button" data-go="row-menu" aria-label="${t("habits.actions.more")}"><span>${i("dots", 20)}</span></button></div>`;
+  return `<div class="moon${k === front ? " on" : ""}${it.done ? " done" : ""}${it.child ? " child" : ""}${it.step ? " step" : ""}${waits ? " bare" : ""}" data-row style="--x:${p.x + (it.child ? INNER : 0)}px;--y:${p.y}px${p.out ? ";opacity:0;visibility:hidden" : ""}"><div class="in"><button type="button" class="open" data-front-of="${k}"${it.kids ? ` data-kids aria-expanded="${it.kids === "open"}"` : go(it.to ?? "habit")}><span class="emo"${it.prop ? ` data-prop="${it.prop}"` : ""}><span>${face}</span></span><span class="txt${open ? " ways" : ""}"><b>${it.name}</b>${it.meta ? `<small>${it.meta}</small>` : ""}</span></button>${open ? check(it.done, it.name) + ways : ""}</div></div>`;
 }
 /** The sub-habits come out of their habit and go back into it. The other habits make room. */
 export function turnKids(dial, k) {
@@ -192,11 +212,12 @@ export function turnKids(dial, k) {
 export function dial(list, front, full = false) {
   const ring = ringOf(full);
   const kids = list.map((it) => Boolean(it.child));
-  const spots = places(kids, front, full);
+  const all = places(kids, front, full);
+  const spots = fit(all, full);
   const line = Math.round(ring.R * 0.86);
   const x = Math.round(across(line, ring));
   const way = full ? `<circle cx="${ring.x}" cy="0" r="${ring.R}"/>` : `<path d="M${x} ${-line}A${ring.R} ${ring.R} 0 0 1 ${x} ${line}"/>`;
-  return `<div class="dial${full ? " full" : ""}" data-dial data-front="${front}" style="--lift:${full ? 0 : middle(spots)}px"><svg class="way" width="1" height="1">${way}<path class="inner" d="${inner(kids, spots, front, full)}"/></svg><i class="hub"></i>${list.map((it, k) => moon(it, k, front, spots[k])).join("")}</div>`;
+  return `<div class="dial${full ? " full" : ""}" data-dial data-front="${front}" style="--lift:${full ? 0 : middle(all)}px"><svg class="way" width="1" height="1">${way}<path class="inner" d="${inner(kids, spots, front, full)}"/></svg><i class="hub"></i>${list.map((it, k) => moon(it, k, front, spots[k])).join("")}</div>`;
 }
 
 /** A sheet over a screen, on the opposite paper. `under` is the screen behind it. */

@@ -126,7 +126,7 @@ it.each([412, 1352])('offers both inbox menu actions and small clear-all confirm
     (button) => button.closest('[data-slot="action-row"]'),
   )
   expect.soft(actions.map((button) => button.getAttribute('aria-label') ?? button.textContent)).toEqual(['Cancel', 'Delete'])
-  expect.soft(actions.map((button) => button.dataset.variant)).toEqual(['ink', 'destructive'])
+  expect.soft(actions.map((button) => button.dataset.variant)).toEqual(['primary', 'destructive'])
   expect.soft(actions.map((button) => button.dataset.size)).toEqual(['sm', 'sm'])
 })
 

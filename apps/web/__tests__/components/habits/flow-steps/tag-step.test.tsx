@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
 import { createApiClientError } from '@orbit/shared/utils'
-import { buildTags, resetTagStepState, stubMedia, tagStepState, TagStepHarness } from './tag-step-harness'
+import { buildTags, resetTagStepState, stubMedia, tagStepState, LateTagStepHarness, TagStepHarness } from './tag-step-harness'
 
 vi.mock('@sentry/nextjs', () => ({ captureException: vi.fn() }))
 
@@ -276,5 +276,30 @@ describe('tag step motion', () => {
     tagStepState.tags = buildTags(['Health', 'Mind'])
     view.rerender(<TagStepHarness onContinue={vi.fn()} />)
     expect(document.querySelectorAll('[data-tag-step-rows] [data-list-motion]')).toHaveLength(2)
+  })
+})
+
+describe('the tag step of an edit', () => {
+  it('shows first a tag of the habit that arrives after the flow opened', () => {
+    tagStepState.tags = buildTags(['One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten'])
+    render(<LateTagStepHarness arrive={['tag-9']} />)
+    expect(quickOptions()).not.toContain('Ten')
+    fireEvent.click(screen.getByRole('button', { name: 'arrive' }))
+    expect(quickOptions()[0]).toBe('Ten')
+    expect(screen.getByRole('checkbox', { name: 'Ten' })).toHaveAttribute('aria-checked', 'true')
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Ten' }))
+    expect(quickOptions()[0]).toBe('Ten')
+  })
+
+  it('reads the habits of a pressed tag once, not again on each later render', () => {
+    let reads = 0
+    tagStepState.tags = buildTags(['Health'])
+    tagStepState.habits = [{ title: 'Run', get tags() { reads += 1; return [{ id: 'tag-0' }] } }]
+    const view = render(<TagStepHarness onContinue={vi.fn()} />)
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Health' }))
+    const afterPress = reads
+    expect(afterPress).toBeGreaterThan(0)
+    for (const title of ['R', 'Ru', 'Run', 'Run f']) view.rerender(<TagStepHarness title={title} onContinue={vi.fn()} />)
+    expect(reads).toBe(afterPress)
   })
 })

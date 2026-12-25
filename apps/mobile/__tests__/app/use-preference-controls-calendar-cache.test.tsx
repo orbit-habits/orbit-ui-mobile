@@ -1,6 +1,7 @@
 import React from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { API } from '@orbit/shared/api'
 import { calendarKeys } from '@orbit/shared/query'
 import type { Profile } from '@orbit/shared/types/profile'
 
@@ -83,7 +84,7 @@ describe('mobile timezone calendar cache settlement', () => {
       mocks.profile = { ...mocks.profile, ...patch }
     })
     let resolveOptimisticRequest!: (events: ReturnType<typeof calendarEvent>[]) => void
-    mocks.apiClient
+    const readEvents = vi.fn()
       .mockResolvedValueOnce([calendarEvent('2026-09-13')])
       .mockReturnValueOnce(
         new Promise((resolve) => {
@@ -94,6 +95,8 @@ describe('mobile timezone calendar cache settlement', () => {
     const queryClient = new QueryClient({
       defaultOptions: { mutations: { retry: false }, queries: { retry: false } },
     })
+    const connection = { enabled: false, status: 'Idle', lastSyncedAt: null, hasGoogleConnection: true }
+    mocks.apiClient.mockImplementation((path: string) => (path === API.calendar.autoSyncState ? Promise.resolve(connection) : readEvents()))
     let current!: {
       controls: ReturnType<typeof usePreferenceControls>
       events: ReturnType<typeof useCalendarEvents>
@@ -129,11 +132,11 @@ describe('mobile timezone calendar cache settlement', () => {
       )
       await Promise.resolve()
     })
-    await vi.waitFor(() => expect(mocks.apiClient).toHaveBeenCalledTimes(2))
+    await vi.waitFor(() => expect(readEvents).toHaveBeenCalledTimes(2))
 
     settleTimezoneWrite()
 
-    await vi.waitFor(() => expect(mocks.apiClient).toHaveBeenCalledTimes(3))
+    await vi.waitFor(() => expect(readEvents).toHaveBeenCalledTimes(3))
     await TestRenderer.act(async () => {
       resolveOptimisticRequest([calendarEvent('2026-09-13')])
       await Promise.resolve()

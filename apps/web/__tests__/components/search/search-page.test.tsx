@@ -33,9 +33,9 @@ const type = (value: string) => fireEvent.change(screen.getByRole('combobox'), {
 const line = (locale: string, count: number) => (locale === 'en' ? `I found ${count} habit${count === 1 ? '' : 's'}.` : `Achei ${count} hábito${count === 1 ? '' : 's'}.`)
 
 beforeEach(() => {
+  window.history.replaceState(null, '')
   vi.clearAllMocks()
   Element.prototype.scrollIntoView = vi.fn()
-  vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} })
   vi.stubGlobal('matchMedia', (query: string) => ({ matches: false, media: query, addEventListener: vi.fn(), removeEventListener: vi.fn() }))
   mocks.query.mockReturnValue(result([]))
   measureClampedPersonalText()

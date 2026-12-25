@@ -61,3 +61,9 @@ export function buildCalendarRangeModel(
 export function resolveCalendarRangeEnd(anchor: Date, pageOffset: number): Date {
   return addDays(anchor, pageOffset * MAX_RANGE_DAYS)
 }
+
+/** The day that the period shows below its path: the chosen one while it is in the period, or else today, or else the first day. */
+export function calendarRangeDayKey(model: Pick<CalendarRangeModel, 'days'>, chosen: string | null): string {
+  if (chosen && model.days.some((day) => day.dateStr === chosen)) return chosen
+  return (model.days.find((day) => day.isToday) ?? model.days[0])?.dateStr ?? ''
+}

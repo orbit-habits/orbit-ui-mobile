@@ -6,8 +6,9 @@ import type { TodayView } from '@/app/(app)/use-today-page'
 import { TodayDayRow } from '@/components/today/today-top'
 
 /** The real day row of Today with its list menu, built from one bundle of props. */
-export function TodayHeader(props: Readonly<TodayDateControlProps & { done?: number; total?: number }>) {
-  return <TodayDayRow nav={{ isTomorrow: false, ...props, shortDayName: props.shortDayName ?? '' }} done={props.done ?? 0} total={props.total ?? 0} menu={props} />
+export function TodayHeader(given: Readonly<Omit<TodayDateControlProps, 'rowDate'> & { rowDate?: TodayDateControlProps['rowDate']; done?: number; total?: number }>) {
+  const props = { rowDate: { weekday: '', date: given.numericDate }, ...given }
+  return <TodayDayRow nav={{ isTomorrow: false, ...props }} done={props.done ?? 0} total={props.total ?? 0} menu={props} />
 }
 
 /** The real top line and day row of Today, built from the view of the page, as the page builds them. */

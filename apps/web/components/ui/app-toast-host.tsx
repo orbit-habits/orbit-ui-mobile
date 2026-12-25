@@ -13,7 +13,8 @@ import { useAppToastStore } from '@/stores/app-toast-store'
 import { useUIStore } from '@/stores/ui-store'
 import { loadToast } from '@/lib/load-toast'
 
-export function AppToastHost({ placement = 'slot', modalId }: Readonly<{ placement?: 'slot' | 'page' | 'modal'; modalId?: string }>) {
+/** Draws the current toast. While a flow covers the shell, only the host of the top flow draws it, because the shell is inert behind it. */
+export function AppToastHost({ placement = 'slot', modalId, flowId }: Readonly<{ placement?: 'slot' | 'page' | 'modal'; modalId?: string; flowId?: string }>) {
   const [presentation, setPresentation] = useState<typeof import('@/components/ui/toast') | null>(null)
   useEffect(() => {
     let mounted = true
@@ -31,11 +32,12 @@ export function AppToastHost({ placement = 'slot', modalId }: Readonly<{ placeme
   const toastId = currentToast?.id
   const dismiss = useCallback(() => { if (toastId !== undefined) dismissToast(toastId) }, [dismissToast, toastId])
   const activeModalId = useUIStore((state) => [...state.openOverlayIds].reverse().find((id) => id.startsWith('modal:')))
+  const activeFlowId = useUIStore((state) => [...state.openOverlayIds].reverse().find((id) => id.startsWith('flow-screen:')))
   if (placement === 'modal') {
     const error = getModalError({ currentToast, queue })
     return modalId && activeModalId === modalId && error ? <ModalErrorNotice item={error} /> : null
   }
-  if (activeModalId) return null
+  if (activeModalId || activeFlowId !== flowId) return null
   const toast = currentToast?.toast
   const hostedToast = toast && (toast.kind === 'neutral' || toast.kind === 'lost') && toast.actionLabel
     ? { ...toast, onAction: triggerAction }

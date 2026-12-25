@@ -77,6 +77,17 @@ describe('the goal flow on the phone', () => {
     expect(texts()).toContain(en.goals.form.titleRequired)
   })
 
+  it('gives a title that is opened from the sentence its Continue, which refuses an empty title', async () => {
+    await toAmount()
+    await press(word(en.goals.flow.summary.what, 'Read 12 books'))
+    await type(en.goals.form.title, '')
+    await press(en.habits.flow.continue)
+    expect(texts()).toContain(en.goals.form.titleRequired)
+    await type(en.goals.form.title, 'Read 20 books')
+    await press(en.habits.flow.continue)
+    expect(field(en.goals.form.unitQuestion)).toBeDefined()
+  })
+
   it('reads the target as 0 while no amount is typed, and as the number and the unit when they are', async () => {
     await toAmount()
     expect(named(word(en.goals.flow.summary.amount, '0'))).toBeDefined()

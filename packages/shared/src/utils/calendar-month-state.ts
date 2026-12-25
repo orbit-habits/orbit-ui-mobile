@@ -26,6 +26,19 @@ export function resolveCalendarMonthDisplayState({
   return hasEntries ? 'ready' : 'empty'
 }
 
+interface QuietCalendarMonthInput {
+  state: CalendarMonthDisplayState
+  hasEntries: boolean
+  currentMonth: Date
+  events: ReadonlyArray<{ startDate: string | null }>
+}
+
+/** An empty month or a month to come with no habit and no event has only its sentence. With one of them, it keeps its grid and its days. */
+export function isQuietCalendarMonth({ state, hasEntries, currentMonth, events }: Readonly<QuietCalendarMonthInput>): boolean {
+  if (state !== 'future' && state !== 'empty') return false
+  return !hasEntries && !events.some((event) => event.startDate?.slice(0, 7) === monthKey(currentMonth))
+}
+
 export function formatCalendarMonthHeading(month: Date, todayKey: string, locale: string): { month: string; year: string | undefined } {
   const isCurrentYear = month.getFullYear() === Number(todayKey.slice(0, 4))
   const label = formatLocaleDate(month, locale, { month: isCurrentYear ? 'long' : 'short' })

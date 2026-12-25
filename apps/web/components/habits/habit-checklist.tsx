@@ -30,6 +30,7 @@ import {
 } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import type { ChecklistItem } from '@orbit/shared/types/habit'
+import { singleLineText } from '@orbit/shared/utils'
 import { MAX_CHECKLIST_ITEMS } from '@orbit/shared/validation'
 import { useChecklistItemKeys } from '@/hooks/use-checklist-item-keys'
 import { ProgressBar } from '@/components/ui/progress-bar'
@@ -349,12 +350,13 @@ function SortableChecklistItem({
         <GripHorizontal size={16} strokeWidth={2} aria-hidden="true" />
       </button>
 
-      <input
+      <textarea
         value={item.text}
-        type="text"
+        rows={1}
         aria-label={t('habits.form.checklistItemLabel', { n: index + 1 })}
-        className="flex-1 min-w-0 min-h-[var(--touch-min)] bg-transparent text-base text-[var(--fg-1)] py-1 px-2 border-0 border-b border-transparent focus:outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--primary)]"
-        onChange={(e) => onUpdateText(index, e.target.value)}
+        className="flex-1 min-w-0 min-h-[var(--touch-min)] resize-none appearance-none [field-sizing:content] [overflow-wrap:anywhere] bg-transparent text-base text-[var(--fg-1)] py-3 px-2 border-0 border-b border-transparent focus:outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--primary)]"
+        onChange={(e) => onUpdateText(index, singleLineText(e.target.value))}
+        onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); e.currentTarget.form?.requestSubmit() } }}
       />
 
       <button
