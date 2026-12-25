@@ -3,7 +3,7 @@
 import { ContentFade } from '@/components/motion/list-motion'
 import { BulkMotionScope } from './habit-list/bulk-motion-scope'
 import { TodayLaunchContent } from '@/components/today/today-launch-content'
-import { Suspense,useEffect,useLayoutEffect,useMemo,useRef,type ComponentProps,type ReactNode,type Ref } from 'react'
+import { memo,Suspense,useDeferredValue,useEffect,useLayoutEffect,useMemo,useRef,type ComponentProps,type ReactNode,type Ref } from 'react'
 import dynamic from 'next/dynamic'
 import { buildDialFacts,buildHabitRowDateModel,canSkipHabitOnDate,computeHabitCardStatus,computeHabitRowNextDueHint,isHabitDoneForRange,rescheduleWay,type HabitFlowStepKey,type HabitResolution } from '@orbit/shared/utils'
 import { HabitRow,type HabitRowActions,type HabitRowMetaToken } from './habit-row'
@@ -14,7 +14,7 @@ import { TodayDial, type DialRowInfo } from './habit-list/today-dial'
 import type { SceneSpec } from '@orbit/shared/contracts/kit'
 import { SearchEmpty } from '@/components/search/search-states'
 import type { HabitListRow,HabitView } from './habit-list/tree-helpers'
-import { VirtualRows } from '@/components/ui/virtual-rows'
+import { LateRows, useEarlyRows } from '@/components/ui/late-rows'
 import type { HabitStatus } from '@orbit/shared/contracts/lists'
 import { DndContext,closestCenter } from '@dnd-kit/core'
 import { SortableContext,verticalListSortingStrategy } from '@dnd-kit/sortable'
@@ -70,6 +70,12 @@ function PendingMoveParent({ onClose }: Readonly<{ onClose: () => void }>) {
   }, [onClose])
   return null
 }
+
+/** The rows of the list. While another list waits, the rows on the screen stay and nothing renders here: React then builds the new list in short pieces that a press can interrupt. */
+export const HeldList = memo(function HeldList({ render }: Readonly<{ waiting: boolean; render: () => ReactNode }>) {
+  'use no memo' // WHY: `render` is the only input and reads the newest list, so a cached result would show an old one. https://react.dev/reference/react-compiler/directives/use-no-memo
+  return render()
+}, (_, next) => next.waiting)
 
 export interface HabitListProps {
   ref?: Ref<HabitListHandle>
@@ -134,8 +140,11 @@ export function HabitList({
   onDialScene,
 }: Readonly<HabitListProps>) {
   'use memo'
+  useEarlyRows()
   const state = useHabitListModel({ ref, view, requestedDate, showCompleted, onShowCompleted, isSelectMode, selectedHabitIds, onBulkMove, searchQuery, onClearSearch, filters, onToggleSelection, onEnterSelectMode, onCreate, createRefusal, footer, onAllLoadedIdsChange, onAllCollapsedChange, onSurfaceOpenChange, onDialScene })
-  const { habitsQuery, t, accountGeneration } = state.queries
+  const { habitsQuery, t, accountGeneration, selectedDateStr } = state.queries
+  const listKey = JSON.stringify([view, searchQuery, selectedDateStr, isSelectMode, filters, habitsQuery.data !== undefined, habitsQuery.isPlaceholderData])
+  const waiting = useDeferredValue(listKey) !== listKey
   const { parentPrompt, confirmParentSettlement, selectParentAncestor } = state.parentPrompts
   const { showEditModal, showSubHabitModal, showRescheduleSheet, habitToEdit, editStartStep, setShowSubHabitModal, setHabitToReschedule, setShowRescheduleSheet, editModalOnSaved, habitToReschedule, subHabitParent } = state.modals
   const { moveIntent, closeMoveParentPicker } = state.move
@@ -144,8 +153,10 @@ export function HabitList({
   const { listContainerRef } = state.drag
   const { showDeleteConfirm, deletePending, habitToDuplicate, deleteConfirmation, confirmDuplicate, confirmDelete, closeDelete, cancelDelete, cancelDuplicate } = state.confirmations
   return <>
-    {habitsQuery.showLoading ? <ContentFade><HabitListSkeleton /></ContentFade> : null}
-    {renderList()}
+    <HeldList waiting={waiting} render={() => <>
+      {habitsQuery.showLoading ? <ContentFade><HabitListSkeleton /></ContentFade> : null}
+      {renderList()}
+    </>} />
     <DeferredEditHabitModal
       open={showEditModal}
       onOpenChange={handleEditModalOpenChange}
@@ -397,8 +408,10 @@ function renderListRow(context: HabitListRenderingContext, sortable: boolean, { 
 
 function renderRows(context: HabitListRenderingContext, sortable: boolean): React.ReactNode {
   const { rows, isDragging, activeId } = context.drag
-  return <VirtualRows rows={rows} estimate={estimateRow} renderRow={renderListRow.bind(null, context, sortable) as (row: HabitListRow) => React.ReactNode}
-    still={sortable || isDragging} keepKey={activeId} edgeControl="[data-habit-row-body]" />
+  return <Suspense fallback={<HabitListSkeleton />}>
+    <LateRows rows={rows} estimate={estimateRow} renderRow={renderListRow.bind(null, context, sortable) as (row: HabitListRow) => React.ReactNode}
+      still={sortable || isDragging} keepKey={activeId} edgeControl="[data-habit-row-body]" />
+  </Suspense>
 }
 
 function renderEmptyList(context: HabitListRenderingContext): React.ReactNode {

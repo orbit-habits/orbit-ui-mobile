@@ -10,6 +10,7 @@ const PRODUCT_ROOTS = ['app', 'components', 'hooks', 'lib', 'stores']
 
 const EXEMPT_WHILE_STATICALLY_IMPORTED: Record<string, string> = {
   'components/ui/sheet.tsx': 'many components import Sheet statically, so it loads at collection time and not inside a test wait',
+  'components/ui/virtual-rows.tsx': 'the setup of each test brings it before the test starts, so it never loads inside a test wait',
 }
 
 async function componentImports() {

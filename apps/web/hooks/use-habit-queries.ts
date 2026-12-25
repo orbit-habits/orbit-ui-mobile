@@ -97,7 +97,7 @@ export function useHabits(filters: HabitsFilter, initialItems?: HabitScheduleIte
     return refetchQuery({ cancelRefetch: false, ...refetchOptions })
   }, [queryClient, refetchQuery])
 
-  return pickQueryFields(query, ['data', 'dataUpdatedAt', 'error', 'errorUpdateCount', 'isError', 'isFetching', 'isLoading', 'isPending', 'isRefetchError', 'isSuccess'], {
+  return pickQueryFields(query, ['data', 'dataUpdatedAt', 'error', 'errorUpdateCount', 'isError', 'isFetching', 'isLoading', 'isPending', 'isPlaceholderData', 'isRefetchError', 'isSuccess'], {
     refetch,
     showLoading,
     getChildren,

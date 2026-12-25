@@ -97,7 +97,7 @@ export default process.env.NODE_ENV === 'development'
       silent: isSentryBuildSilent(process.env),
       widenClientFileUpload: true,
       // WHY: The Sentry SDK drops its debug logging branches from the client bundle. The `debug` option stays off here. https://docs.sentry.io/platforms/javascript/guides/nextjs/configuration/tree-shaking/
-      bundleSizeOptimizations: { excludeDebugStatements: true },
+      webpack: { treeshake: { removeDebugLogging: true } },
       release: { name: process.env.NEXT_PUBLIC_WEB_COMMIT_SHA || undefined },
       errorHandler: (error) => handleSentryBuildError(process.env, error),
     })

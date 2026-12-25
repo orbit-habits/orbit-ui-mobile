@@ -2,9 +2,8 @@
 
 import { IconButton } from '@/components/ui/icon-button'
 
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslations } from 'next-intl'
-import { useMotionValueEvent, useScroll } from 'motion/react'
 import { updateScrollToTopState } from '@orbit/shared/utils'
 import { useShellScroller } from '@/components/shell/shell-scroller-context'
 import { getShellHeading } from '@/components/shell/shell-heading'
@@ -12,15 +11,20 @@ import { ArrowUp } from '@/components/ui/icons'
 
 function ScrollerButton({ scroller }: Readonly<{ scroller: HTMLElement }>) {
   const t = useTranslations()
-  const container = useMemo(() => ({ current: scroller }), [scroller])
-  const { scrollY } = useScroll({ container })
   const scrollState = useRef({ offset: 0, visible: false })
   const [visible, setVisible] = useState(false)
-  useMotionValueEvent(scrollY, 'change', (offset) => {
-    const next = updateScrollToTopState(scrollState.current, offset, scroller.clientHeight)
-    if (next.visible !== scrollState.current.visible) setVisible(next.visible)
-    scrollState.current = next
-  })
+  useEffect(() => {
+    const read = () => {
+      const next = updateScrollToTopState(scrollState.current, scroller.scrollTop, scroller.clientHeight)
+      if (next.visible !== scrollState.current.visible) setVisible(next.visible)
+      scrollState.current = next
+    }
+    // WHY: the capture phase runs before the list draws its new rows, so this read finds a clean layout and forces none. https://developer.mozilla.org/en-US/docs/Web/API/EventTarget/addEventListener#usecapture
+    const options = { capture: true, passive: true }
+    // eslint-disable-next-line local/no-scroll-listener-motion -- React state changes only when the button comes or goes, and the scroll reader of motion measures the whole page on each frame
+    scroller.addEventListener('scroll', read, options)
+    return () => scroller.removeEventListener('scroll', read, options)
+  }, [scroller])
   if (!visible) return null
   return (
     <span className="flex rounded-full bg-[var(--bg-elev)]"><IconButton label={t('common.backToTop')} onClick={() => {
