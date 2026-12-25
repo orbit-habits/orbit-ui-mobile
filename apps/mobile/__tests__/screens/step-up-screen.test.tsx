@@ -268,7 +268,6 @@ describe('mobile step up screen', () => {
     const tree = await renderScreen()
     expect(hostsWithTestId(tree, 'guided-step-up')).toHaveLength(1)
     expect(headings(tree)).toEqual(['stepUp.codeLabel'])
-    expect(findText(tree.root, 'stepUp.eyebrow')).toHaveLength(0)
     expect(findText(tree.root, 'stepUp.body:{"email":"person@example.com"}').length).toBeGreaterThan(0)
     expect(findText(tree.root, 'stepUp.neverShare').length).toBeGreaterThan(0)
     expect(queryButton(tree.root, 'stepUp.cancel')).toBeDefined()

@@ -114,7 +114,7 @@ describe('CalendarAgendaView', () => {
     const { container } = render(<CalendarAgendaView startDate={startDate} dayMap={new Map([[formatAPIDate(startDate), entries]])}
       displayTime={(time) => time}
       events={[]} nowTime={null} showEventSource={false} onImportEvent={() => {}} todayKey={formatAPIDate(startDate)} />)
-    const rows = [...container.querySelectorAll<HTMLButtonElement>('[data-testid="calendar-agenda-day"] button')]
+    const rows = [...container.querySelectorAll<HTMLButtonElement>('button.k-hour')]
     expect(rows.map((row) => row.querySelector('.k-txt b')?.textContent)).toEqual([entries[1]!.title, entries[0]!.title, entries[2]!.title, entries[3]!.title])
     expect(rows.map((row) => row.querySelector('time')?.textContent)).toEqual(['08:00', '21:00', ptBR.calendar.timeGrid.noSetTime, ptBR.calendar.timeGrid.noSetTime])
   })

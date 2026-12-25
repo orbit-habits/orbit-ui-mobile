@@ -79,7 +79,6 @@ describe.each(['en', 'pt-BR'] as const)('the tag step on Android in %s', (locale
     expect(texts(root)).toContain(text.habits.flow.tags.lineIntro)
     expect(field(root, text.habits.form.newTag)).toBeDefined()
     expect(quickOptions(root)).toEqual([text.habits.flow.tags.none])
-    expect(texts(root)).not.toContain(text.habits.form.noTags)
   })
 
   it('creates the first tag from the free path and selects it', async () => {

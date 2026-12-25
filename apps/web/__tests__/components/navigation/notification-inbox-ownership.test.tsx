@@ -119,21 +119,21 @@ it.each([412, 1352])('offers both inbox menu actions and small clear-all confirm
   await waitForLazyContent()
   const menu = await screen.findByRole('menu', { name: 'Alerts' })
   expect(menu).toHaveAttribute('id', trigger.getAttribute('aria-controls'))
-  expect(within(menu).getAllByRole('menuitem').map((item) => item.textContent)).toEqual(['Mark all as read', 'Clear all'])
-  fireEvent.click(within(menu).getByRole('menuitem', { name: 'Clear all' }))
+  expect(within(menu).getAllByRole('menuitem').map((item) => item.textContent)).toEqual(['Mark all as read', 'Delete all'])
+  fireEvent.click(within(menu).getByRole('menuitem', { name: 'Delete all' }))
 
   const actions = within(screen.getByRole('dialog')).getAllByRole('button').filter(
     (button) => button.closest('[data-slot="action-row"]'),
   )
   expect.soft(actions.map((button) => button.getAttribute('aria-label') ?? button.textContent)).toEqual(['Cancel', 'Delete'])
-  expect.soft(actions.map((button) => button.dataset.variant)).toEqual(['ink', 'destructive'])
+  expect.soft(actions.map((button) => button.dataset.variant)).toEqual(['primary', 'destructive'])
   expect.soft(actions.map((button) => button.dataset.size)).toEqual(['sm', 'sm'])
 })
 
 it.each([
   ['mark one read', 'markNotificationRead', "Couldn't mark that alert read. Try again."],
   ['mark all read', 'markAllNotificationsRead', "Couldn't mark the alerts read. Try again."],
-  ['clear all', 'deleteAllNotifications', "Couldn't clear the alerts. Try again."],
+  ['clear all', 'deleteAllNotifications', "Couldn't delete the alerts. Try again."],
 ] as const)('announces a rejected %s action and restores the unread cache', async (_label, actionName, message) => {
   const deferred = deferredResult()
   actionMocks[actionName].mockReturnValueOnce(deferred.promise)
@@ -141,11 +141,11 @@ it.each([
 
   if (actionName === 'markNotificationRead') {
     fireEvent.click(screen.getByRole('button', { name: /unread/ }))
-    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Mark as read' }))
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Mark read' }))
   } else if (actionName === 'markAllNotificationsRead') {
     await chooseInboxAction('Mark all as read')
   } else {
-    await chooseInboxAction('Clear all')
+    await chooseInboxAction('Delete all')
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete' }))
   }
 
@@ -230,8 +230,8 @@ it('takes the replaced account notification off the screen instead of holding it
   await act(async () => { await useAuthStore.getState().checkSession() })
 
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-  expect(screen.queryByRole('button', { name: 'Mark as read' })).not.toBeInTheDocument()
-  await chooseInboxAction('Clear all')
+  expect(screen.queryByRole('button', { name: 'Mark read' })).not.toBeInTheDocument()
+  await chooseInboxAction('Delete all')
   expect(screen.getByRole('dialog')).toBeInTheDocument()
   respondWithAccount('user-3')
   await act(async () => { await useAuthStore.getState().checkSession() })

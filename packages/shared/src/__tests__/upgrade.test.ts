@@ -73,13 +73,11 @@ describe('upgrade utils', () => {
 
   it('has matching locale entries for the allowance pitch and no matrix copy', () => {
     const copyKeys = [
-      'upgrade.convert.promise',
       'upgrade.convert.freeHeading',
       'upgrade.convert.trialEyebrow',
       'upgrade.convert.trialDaysLeft',
       'upgrade.convert.trialLastDay',
       'upgrade.convert.trialHeading',
-      'upgrade.convert.promise',
       'upgrade.convert.trustLine',
       'upgrade.convert.cancelAnytime',
       'upgrade.convert.handOff',

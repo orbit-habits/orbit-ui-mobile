@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { createUseDelayedLoading, isReconcilingAgentQueries } from '@orbit/shared/hooks'
 import { getAccountGeneration } from '@/lib/session-epoch'
-import { CancelledError, hashKey, useQuery, useQueryClient } from '@tanstack/react-query'
+import { CancelledError, hashKey, keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 import { habitListQueryOptions, adjacentHabitDayFilters, dropStaleHabitDeletion, isCachedHabitDeleted, habitKeys, pickQueryFields, waitForHabitListWrites, QUERY_STALE_TIMES, type HabitListOptions } from '@orbit/shared/query'
 import { API } from '@orbit/shared/api'
 import {
@@ -64,6 +64,8 @@ export function useHabits(filters: HabitsFilter, initialItems?: HabitScheduleIte
     enabled: options.enabled,
     select: selectNormalizedHabits,
     initialData: initialItems,
+    /** https://tanstack.com/query/v5/docs/framework/react/guides/paginated-queries#better-paginated-queries-with-placeholderdata: the list keeps its rows while the request of a typed filter runs. */
+    placeholderData: filters.search ? keepPreviousData : undefined,
     refetchOnReconnect: true,
   })
   const showLoading = useDelayedLoading(query.isLoading, hashKey(habitKeys.list(filters)))

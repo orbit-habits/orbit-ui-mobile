@@ -1,9 +1,9 @@
 'use client'
 
-import { useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import { Check, Search } from '@/components/ui/icons'
 import { plural } from '@/lib/plural'
-import { getMoveParentRowAvailability, getMoveParentPickerRows, getMoveParentScrollOffset, type MoveParentOption, type MoveParentPickerProps, type MoveParentRowProps } from '@orbit/shared/utils/move-parent'
+import { getMoveParentRowAvailability, getMoveParentPickerRows, type MoveParentOption, type MoveParentPickerProps, type MoveParentRowProps } from '@orbit/shared/utils/move-parent'
 import { ErrorState } from '@/components/ui/error-state'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Input } from '@/components/ui/input'
@@ -11,9 +11,11 @@ import { PillButton } from '@/components/ui/pill-button'
 import { RadioGroup, RadioItem } from '@/components/ui/radio-group'
 import { MomentOverlay } from '@/components/ui/moment-overlay'
 import { BigTitle } from '@/components/kit/big-title'
+import { HabitMark } from '@/components/kit/habit-mark'
 import { SceneSlot } from '@/components/kit/scene-slot'
 import { TopBar } from '@/components/kit/top-bar'
 import { RetryWay, Ways } from '@/components/kit/ways'
+import { VirtualRows } from '@/components/ui/virtual-rows'
 
 export type { MoveParentOption } from '@orbit/shared/utils/move-parent'
 
@@ -35,7 +37,7 @@ function MoveTargetRow({ option, selected, isCurrentParent, currentLabel, onSele
   const name = [option.label, ...notes].join(', ')
   const dim = blocked && !isCurrentRow ? { opacity: 0.5 } : undefined
   const content = <>
-    {option.id === null ? null : <span aria-hidden="true" className="k-ic" style={{ fontSize: 20, lineHeight: 1, ...dim }}>{option.emoji ?? '·'}</span>}
+    {option.id === null ? null : <span style={dim}><HabitMark emoji={option.emoji} title={option.label} /></span>}
     <span className="k-txt">
       <b data-text-mode={option.id === null ? undefined : 'personal'} style={dim}>{option.label}</b>
       {notes.length > 0 ? <small style={{ display: 'flex', flexWrap: 'wrap', columnGap: 8 }}>{notes.map((note) => <span key={note}>{note}</span>)}</small> : null}
@@ -91,15 +93,23 @@ function MoveBody({ t, selectionOnly, options, rootOption, showSearch, treeRows,
   </>
 }
 
+const ROOT_KEY = 'root'
+const ROW_HEIGHT = 56
+const rowHeight = () => ROW_HEIGHT
+
 function MoveDestinations({ question, rootOption, treeRows, selectedId, currentId, currentLabel, onSelect }: Readonly<{
   question: string; rootOption: MoveParentOption | null; treeRows: MoveParentOption[]; selectedId: string | null | undefined; currentId: string | null | undefined
   currentLabel: string; onSelect: (id: string | null) => void
 }>) {
-  const row = (option: MoveParentOption) => <MoveTargetRow option={option} selected={option.id === selectedId} isCurrentParent={option.id === currentId} currentLabel={currentLabel} onSelect={onSelect} />
+  const rows = useMemo(() => [...(rootOption ? [rootOption] : []), ...treeRows].map((option) => ({ key: option.id ?? ROOT_KEY, option })), [rootOption, treeRows])
+  const renderRow = useCallback(({ option }: (typeof rows)[number]) => (
+    <div data-move-parent-id={option.id ?? undefined} data-current-parent={option.id !== null && option.id === currentId}>
+      <MoveTargetRow option={option} selected={option.id === selectedId} isCurrentParent={option.id === currentId} currentLabel={currentLabel} onSelect={onSelect} />
+    </div>
+  ), [selectedId, currentId, currentLabel, onSelect])
   return (
     <RadioGroup aria-label={question} data-move-parent-destinations="" className="k-list">
-      {rootOption ? row(rootOption) : null}
-      {treeRows.map((option) => <div key={option.id} data-move-parent-id={option.id} data-current-parent={option.id === currentId}>{row(option)}</div>)}
+      <VirtualRows still rows={rows} estimate={rowHeight} renderRow={renderRow} keepKey={selectedId ?? currentId} startKey={currentId} />
     </RadioGroup>
   )
 }
@@ -125,19 +135,9 @@ export function MoveParentOverlay({
   onSelectOption,
 }: Readonly<MoveParentOverlayProps>) {
   const [searchQuery, setSearchQuery] = useState('')
-  const hasPositionedRef = useRef(false)
   const { question, subject } = useMoveParentHeading(t, selectionOnly, selectionTitle, movingHabitCount)
   const scrollRef = useRef<HTMLDivElement | null>(null)
   const ready = open && inventoryState !== 'loading' && inventoryState !== 'error'
-  useLayoutEffect(() => {
-    if (!ready) { hasPositionedRef.current = false; return }
-    const element = scrollRef.current
-    if (!element || hasPositionedRef.current) return
-    const current = element.querySelector<HTMLElement>('[data-current-parent="true"]')
-    const previous = current?.previousElementSibling as HTMLElement | null
-    element.scrollTop = getMoveParentScrollOffset(current ? { y: current.offsetTop, height: current.offsetHeight } : null, previous?.offsetHeight ?? 0)
-    hasPositionedRef.current = true
-  }, [ready])
   const { rootOption, showSearch, treeRows, isSearchEmpty } = useMemo(
     () => getMoveParentPickerRows(options, searchQuery), [options, searchQuery],
   )

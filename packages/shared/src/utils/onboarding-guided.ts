@@ -1,6 +1,7 @@
 import type { FrequencyUnit } from '../types/habit'
 import type { ApplyOnboardingHabit } from '../types/onboarding'
 import type { FlowValueFormat } from './habit-flow'
+import { agreeHourArticle } from './hour-article'
 import { formatWeekdaySchedule } from './weekday-schedule'
 import { isOnboardingHabitDueToday, ONBOARDING_REMIND_STEP, ONBOARDING_WHAT_STEP, ONBOARDING_WHEN_STEP, type OnboardingSchedule, type OnboardingScheduleMode } from './onboarding'
 
@@ -36,11 +37,13 @@ export function onboardingModeDetailSteps(mode: OnboardingScheduleMode): readonl
 
 /**
  * The step after an answer inside the repeat steps. While the flow walks the steps of a mode, it is the next
- * step of that mode, then the summary. A step the summary opened by itself returns to the summary.
+ * step of that mode, then the summary. A step the summary opened by itself returns to the summary. An answer
+ * can change the mode of the schedule: an interval of one day reads as fixed days. Its step is answered, so the walk ends.
  */
 export function onboardingStepAfterAnswer(mode: OnboardingScheduleMode, answered: OnboardingQuestionStep, walking: boolean): OnboardingQuestionStep {
   if (!walking) return 'summary'
   const steps = onboardingModeDetailSteps(mode)
+  if (answered !== 'mode' && !steps.includes(answered)) return 'summary'
   return steps[steps.indexOf(answered) + 1] ?? 'summary'
 }
 
@@ -184,6 +187,6 @@ export function onboardingRunningStatusKey(state: { suggestionPending: boolean; 
 export function formatOnboardingCadence(schedule: OnboardingSchedule, timed: boolean, { translate, locale, displayTime }: FlowValueFormat): string {
   const cadence = describeOnboardingCadence(schedule, timed && Boolean(schedule.dueTime))
   const days = formatWeekdaySchedule(schedule.days, locale, translate, schedule.days.length > 1 || schedule.intervalWeeks > 1)
-  return translate(cadence.key, { count: cadence.count, days, time: displayTime(schedule.dueTime) })
+  return agreeHourArticle(translate(cadence.key, { count: cadence.count, days, time: displayTime(schedule.dueTime) }))
 }
 

@@ -8,7 +8,7 @@ import { habitViewQueryOptions } from '@orbit/shared/utils/habit-list-pagination
 import { useMemo,useCallback,useEffect,useId,useState,useRef,useImperativeHandle } from 'react'
 import { useTranslations,useLocale } from 'next-intl'
 import { useOpenHabit } from '@/hooks/use-open-habit'
-import { filterHabitViewRoots,collectVisibleHabitTreeIds,formatAPIDate,isTodayLaunchCache } from '@orbit/shared/utils'
+import { filterHabitViewRoots,collectVisibleHabitTreeIds,formatAPIDate,isTodayLaunchCache,type HabitFlowStepKey } from '@orbit/shared/utils'
 import type { HabitView } from './habit-list/tree-helpers'
 import { EMPTY_CHILDREN_BY_PARENT, EMPTY_HABITS_BY_ID, EMPTY_NORMALIZED_HABITS, useHabits, useHabitCountLoaded } from '@/hooks/use-habit-queries'
 import { useLogHabit,useSkipHabit } from '@/hooks/use-habit-logging'
@@ -211,13 +211,14 @@ export function useHabitListModalState({ view }: Pick<HabitListModalStateInputs,
   const [showEditModal, setShowEditModal] = useAccountScopedState(false)
   const [habitToEdit, setHabitToEdit] = useAccountScopedState<NormalizedHabit | null>(null)
   const [editModalOnSaved, setEditModalOnSaved] = useAccountScopedState<(() => void | Promise<void>) | null>(null)
+  const [editStartStep, setEditStartStep] = useAccountScopedState<HabitFlowStepKey | null>(null)
   const [showSubHabitModal, setShowSubHabitModal] = useAccountScopedState(false)
   const [refusedSubHabitParentId, setRefusedSubHabitParentId] = useAccountScopedState<string | null>(null)
   useEffect(() => { if (isOnline) setRefusedSubHabitParentId(null) }, [isOnline, setRefusedSubHabitParentId])
   const [subHabitParent, setSubHabitParent] = useAccountScopedState<NormalizedHabit | null>(null)
   const [showRescheduleSheet, setShowRescheduleSheet] = useAccountScopedState(false)
   const [habitToReschedule, setHabitToReschedule] = useAccountScopedState<NormalizedHabit | null>(null)
-  return { showEditModal, showSubHabitModal, showRescheduleSheet, habitToEdit, setShowEditModal, setHabitToEdit, setEditModalOnSaved, setRefusedSubHabitParentId, setSubHabitParent, setShowSubHabitModal, cardSelectedDate, setHabitToReschedule, setShowRescheduleSheet, refusedSubHabitParentId, editModalOnSaved, habitToReschedule, subHabitParent }
+  return { showEditModal, showSubHabitModal, showRescheduleSheet, habitToEdit, editStartStep, setEditStartStep, setShowEditModal, setHabitToEdit, setEditModalOnSaved, setRefusedSubHabitParentId, setSubHabitParent, setShowSubHabitModal, cardSelectedDate, setHabitToReschedule, setShowRescheduleSheet, refusedSubHabitParentId, editModalOnSaved, habitToReschedule, subHabitParent }
 }
 
 type HabitListMoveStateInputs = Pick<ReturnType<typeof useHabitListQueries>, 'habitsById' | 'accountGeneration'> & Pick<HabitListProps, 'selectedHabitIds' | 'onBulkMove'>
@@ -292,7 +293,7 @@ export function useHabitListEditState({ habitToEdit, setShowEditModal, setHabitT
   return { openDetail, handleEditModalOpenChange, editHabitLockedGeneral }
 }
 
-export function useHabitListHandle({ ref }: Pick<HabitListHandleInputs, 'ref'>, { collapseAll, expandAll, allCollapsed }: Pick<HabitListHandleInputs, 'collapseAll' | 'expandAll' | 'allCollapsed'>, { allLoadedIds }: Pick<HabitListHandleInputs, 'allLoadedIds'>, { markRecentlyCompleted }: Pick<HabitListHandleInputs, 'markRecentlyCompleted'>, { checkAndPromptParentLog, settleBulkHabitResolutions }: Pick<HabitListHandleInputs, 'checkAndPromptParentLog' | 'settleBulkHabitResolutions'>, { openBulkMove }: Pick<HabitListHandleInputs, 'openBulkMove'>, { listContainerRef }: Pick<HabitListHandleInputs, 'listContainerRef'>) {
+export function useHabitListHandle({ ref }: Pick<HabitListHandleInputs, 'ref'>, { collapseAll, expandAll, allCollapsed }: Pick<HabitListHandleInputs, 'collapseAll' | 'expandAll' | 'allCollapsed'>, { allLoadedIds }: Pick<HabitListHandleInputs, 'allLoadedIds'>, { markRecentlyCompleted }: Pick<HabitListHandleInputs, 'markRecentlyCompleted'>, { checkAndPromptParentLog, settleBulkHabitResolutions }: Pick<HabitListHandleInputs, 'checkAndPromptParentLog' | 'settleBulkHabitResolutions'>, { openBulkMove }: Pick<HabitListHandleInputs, 'openBulkMove'>) {
   useImperativeHandle(ref, () => ({
     collapseAll,
     expandAll,
@@ -303,30 +304,6 @@ export function useHabitListHandle({ ref }: Pick<HabitListHandleInputs, 'ref'>, 
     settleBulkHabitResolutions,
     openBulkMove,
   }))
-
-  useEffect(() => {
-    const container = listContainerRef.current
-    if (!container) return
-
-    const handleHomeEndFocus = (event: KeyboardEvent) => {
-      if (event.key !== 'Home' && event.key !== 'End') return
-
-      const rows = Array.from(
-        container.querySelectorAll<HTMLElement>(':scope [data-habit-row-body]'),
-      ).filter((row) => !row.closest('[inert]'))
-      const activeElement = document.activeElement
-      if (!(activeElement instanceof HTMLElement) || !rows.includes(activeElement)) return
-
-      const target = event.key === 'Home' ? rows[0] : rows.at(-1)
-      if (!target) return
-      event.preventDefault()
-      target.focus()
-    }
-
-    container.addEventListener('keydown', handleHomeEndFocus)
-    return () => container.removeEventListener('keydown', handleHomeEndFocus)
-  }, [listContainerRef])
-
 }
 
 export const useHabitRecentCompletions = createUseHabitRecentCompletions({ useRef, useEffect, useCallback }, motionDurations.micro)

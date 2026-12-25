@@ -234,7 +234,7 @@ ruleTester.run('no-arbitrary-zindex', rule('no-arbitrary-zindex'), {
   valid: [
     '<div className="relative z-[1]" />',
     '<div className="sticky top-0 z-[3]" />',
-    '<div className="z-40" />',
+    '<div className="z-9 -z-1" />',
     '<div className="z-modal" />',
     '<div className="z-tour-spotlight" />',
     'const s = { zIndex: 2 }',
@@ -245,6 +245,8 @@ ruleTester.run('no-arbitrary-zindex', rule('no-arbitrary-zindex'), {
   ],
   invalid: [
     { code: '<div className="z-[9999]" />', errors: [{ messageId: 'arbitraryClass' }] },
+    { code: '<div className="relative z-10" />', errors: [{ messageId: 'arbitraryClass' }] },
+    { code: '<div className="absolute -z-10" />', errors: [{ messageId: 'arbitraryClass' }] },
     { code: '<div className="fixed inset-0 z-[10003]" />', errors: [{ messageId: 'arbitraryClass' }] },
     { code: '<div style={{ zIndex: 9999 }} />', errors: [{ messageId: 'rawZIndex' }] },
     { code: 'const s = StyleSheet.create({ overlay: { zIndex: 10000 } })', errors: [{ messageId: 'rawZIndex' }] },

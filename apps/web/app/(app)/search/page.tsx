@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { useTranslations } from 'next-intl'
 import { Command, CommandInput, CommandList } from 'cmdk'
-import { buildHabitCreateHref, buildSearchEntries, buildSearchSections } from '@orbit/shared/utils'
+import { buildHabitCreateHref, buildSearchEntries, buildSearchSections, countSearchResults } from '@orbit/shared/utils'
 import type { SceneSpec } from '@orbit/shared/contracts/kit'
 import { PageScreen } from '@/components/kit/screens'
 import { TopBar } from '@/components/kit/top-bar'
@@ -61,7 +61,7 @@ function SearchOutcome({ search, sections, found, miss, onOpen, onCreate, create
 export default function SearchPage() {
   const t = useTranslations()
   const router = useRouter()
-  const search = useHabitSearch()
+  const search = useHabitSearch({ remember: true })
   const [root, selected, select] = useKeyboardSelection()
   const { isOnline } = useOffline()
   const [createRefusal, setCreateRefusal] = useAccountScopedState(false)
@@ -72,7 +72,7 @@ export default function SearchPage() {
   const settled = hasQuery && !search.busy && !search.isError
   const found = settled && entries.length > 0
   const miss = settled && entries.length === 0
-  const count = t('habits.search.line.count', { count: search.data?.totalCount ?? 0 })
+  const count = t('habits.search.line.count', { count: countSearchResults(entries, search.data) })
   const spoken = found ? count : miss ? t.markup('habits.search.emptyTitle', { query: search.query, queryText: (chunks) => chunks }) : null
   const announcement = useFlowAnnouncement(spoken, 'search')
   const scene: SceneSpec = { act: found ? 'guide' : 'search', options: SKY }

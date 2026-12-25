@@ -5,6 +5,7 @@ import { PROFILE_SCENES } from '@orbit/shared/utils/profile-scenes'
 import { PageScreen } from '@/components/kit/screens'
 import { TopBar } from '@/components/kit/top-bar'
 import { Caption, SectionHeading } from '@/components/kit/words'
+import { useOverlayBack } from '@/hooks/use-overlay-back'
 import { LeadRow } from '@/components/progress/lead-row'
 import { getWidgetCopy, type WidgetCopy } from '@orbit/shared/utils/advanced-settings'
 
@@ -117,6 +118,7 @@ interface FeatureGuideDrawerProps {
 export function FeatureGuideDrawer({ open, onClose }: Readonly<FeatureGuideDrawerProps>) {
   const { t } = useTranslation()
   const [active, setActive] = useState<SectionKey | null>(null)
+  useOverlayBack(open && active !== null, () => setActive(null))
   if (!open) return null
   const close = () => { setActive(null); onClose() }
   const back = active ? () => setActive(null) : close
@@ -127,6 +129,7 @@ export function FeatureGuideDrawer({ open, onClose }: Readonly<FeatureGuideDrawe
       top={<TopBar onBack={back} backLabel={t('common.back')} />}
       title={tab ? `${t('about.featureGuide')}|${t(tab.labelKey)}` : t('onboarding.featureGuide.question')}
       scene={PROFILE_SCENES.page}
+      scrollKey={active ?? 'list'}
     >
       {tab ? (
         <View style={{ gap: 24 }}>

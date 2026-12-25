@@ -19,7 +19,7 @@ import { sheetTestControls } from '@/__tests__/support/sheet-double'
 import { expectSmallSheetActions } from '@/__tests__/support/sheet-slots'
 vi.mock('@/hooks/use-calendars', () => ({ useCalendars: () => ({ data: [] }) }))
 vi.mock('@/hooks/use-flag', () => ({ useFlag: () => false }))
-vi.mock('@/hooks/use-notification-inbox', () => ({ useNotificationInbox: () => ({ visibleUnreadCount: 0 }) }))
+vi.mock('@/hooks/use-notification-inbox', () => ({ useNotificationInbox: () => ({ visibleUnreadCount: 0 }), useVisibleUnreadCount: () => 0 }))
 vi.mock('@/components/command/command-palette', () => ({ CommandPalette: () => null }))
 vi.mock('@/hooks/use-keyboard-shortcuts', () => ({ useKeyboardShortcuts: () => {} }))
 const heldQueries = vi.hoisted((): { enabled: boolean; realDayDetail: boolean; profileRequest: Promise<Profile> | null; calendarRequest: Promise<CalendarMonthResponse> | null; calendarResponse: unknown } => ({ enabled: false, realDayDetail: false, profileRequest: null, calendarRequest: null, calendarResponse: undefined }))
@@ -1496,6 +1496,7 @@ describe('CalendarPage view switcher', () => {
       dueTime: '08:00',
       isOneTime: false,
     }]]])
+    heldQueries.realDayDetail = true
     render(<CalendarPage />)
 
     fireEvent.click(screen.getByRole('radio', { name: 'calendar.view.range' }))
@@ -1505,7 +1506,17 @@ describe('CalendarPage view switcher', () => {
     fireEvent.click(screen.getByRole('switch', { name: 'calendar.showRecurringShort' }))
 
     expect(screen.queryByText('Recurring habit')).not.toBeInTheDocument()
-    expect(screen.getByText('calendar.agenda.empty')).toBeInTheDocument()
+    expect(screen.getByText('calendar.noHabitsScheduled')).toBeInTheDocument()
+    heldQueries.realDayDetail = false
+  })
+
+  it('moves the focus to the page of a day and closes that page with Escape', () => {
+    render(<CalendarPage />)
+    fireEvent.click(screen.getByTestId('month-view'))
+    expect(screen.getByRole('button', { name: 'common.goBack' })).toHaveFocus()
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' })
+    expect(screen.queryByRole('button', { name: 'common.goBack' })).not.toBeInTheDocument()
+    expect(screen.getByTestId('month-view')).toBeInTheDocument()
   })
 
   it('matches mobile by paging a 61px by 45px drag after the 60px boundary', () => {

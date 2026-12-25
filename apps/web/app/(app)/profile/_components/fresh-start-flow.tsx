@@ -66,7 +66,6 @@ export function FreshStartFlow(props: Readonly<FreshStartFlowProps>) {
           )}
         />
       ) : (
-        // eslint-disable-next-line local/max-button-words -- Canvas Orbit Perfil draws this label under D42.
         <MomentScreen top={top} scene={PROFILE_SCENES.fresh} title={t('profile.freshStart.question')} ways={<PillButton variant="ink" onClick={props.onContinue}>{t('profile.freshStart.reviewDeletion')}</PillButton>}>
           <FreshStartLists deletedItems={props.deletedItems} preservedItems={props.preservedItems} />
         </MomentScreen>

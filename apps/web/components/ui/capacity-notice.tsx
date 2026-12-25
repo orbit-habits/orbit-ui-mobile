@@ -18,7 +18,7 @@ export function CapacityNotice({ message, body, action, mascotState }: Readonly<
   )
   return (
     <div
-      className={`flex gap-3 rounded-[var(--r-well)] bg-[var(--bg-well)] p-4 text-[var(--fg-1)] ${mascotState ? 'flex-row items-center' : 'flex-col'}`}
+      className={`flex gap-3 py-2 text-[var(--fg-1)] ${mascotState ? 'flex-row items-center' : 'flex-col'}`}
       data-capacity-notice
     >
       {mascotState ? <><OrbitMascot size={48} state={mascotState} /><div className="flex min-w-0 flex-1 flex-col gap-3">{content}</div></> : content}

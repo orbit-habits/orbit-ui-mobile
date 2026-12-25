@@ -73,7 +73,7 @@ function WrappedShareCard({ recap, ref, bare = false }: Readonly<Pick<ShareCardP
         <span style={{ flex: 1 }} />
         <span
           style={{
-            color: 'rgba(255,255,255,.78)',
+            color: '#fff',
             fontSize: 13,
           }}
         >
@@ -106,7 +106,7 @@ function WrappedShareCard({ recap, ref, bare = false }: Readonly<Pick<ShareCardP
           >
             {stats[0]!.value}
           </span>
-          <span style={{ color: 'rgba(255,255,255,.86)', fontSize: 20 }}>{t(stats[0]!.labelKey)}</span>
+          <span style={{ color: '#fff', fontSize: 20 }}>{t(stats[0]!.labelKey)}</span>
         </div>
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
@@ -125,7 +125,7 @@ function WrappedShareCard({ recap, ref, bare = false }: Readonly<Pick<ShareCardP
               >
                 {stat.value}
               </span>
-              <span style={{ color: 'rgba(255,255,255,.86)', fontSize: 16 }}>{t(stat.labelKey)}</span>
+              <span style={{ color: '#fff', fontSize: 16 }}>{t(stat.labelKey)}</span>
             </div>
           ))}
         </div>
@@ -133,7 +133,7 @@ function WrappedShareCard({ recap, ref, bare = false }: Readonly<Pick<ShareCardP
 
       <p
         data-testid="share-card-weekday"
-        style={{ color: 'rgba(255,255,255,.78)', fontSize: 16, lineHeight: 1.5, textWrap: 'pretty' }}
+        style={{ color: '#fff', fontSize: 16, lineHeight: 1.5, textWrap: 'pretty' }}
       >
         {t('shareCard.weeklyBarLabel', {
           day: t(weekday.labelKey),

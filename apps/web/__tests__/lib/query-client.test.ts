@@ -82,7 +82,7 @@ describe('createQueryClient', () => {
   })
 
   describe('retry logic', () => {
-    it('retries up to 3 times normally', () => {
+    it('retries 2 times, then shows the failure', () => {
       const client = createQueryClient()
       const retryFn = client.getDefaultOptions().queries?.retry as (
         failureCount: number,
@@ -91,8 +91,7 @@ describe('createQueryClient', () => {
 
       expect(retryFn(0, new Error('random error'))).toBe(true)
       expect(retryFn(1, new Error('random error'))).toBe(true)
-      expect(retryFn(2, new Error('random error'))).toBe(true)
-      expect(retryFn(3, new Error('random error'))).toBe(false)
+      expect(retryFn(2, new Error('random error'))).toBe(false)
     })
 
     it('does not retry on 401 errors', () => {

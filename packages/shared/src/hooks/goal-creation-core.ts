@@ -109,7 +109,7 @@ export function getGoalCreationError(draft: GoalDraft): { key: string; field: Go
 export function buildGoalCreationRequest(draft: GoalDraft): CreateGoalRequest {
   return {
     title: buildGoalTitle(draft.description, draft.targetValue, draft.unit),
-    targetValue: Number(draft.targetValue),
+    targetValue: parseGoalTargetValue(draft.targetValue) ?? 0,
     unit: draft.unit.trim(),
     type: draft.goalType,
     habitIds: draft.habitIds,

@@ -122,7 +122,7 @@ afterEach(() => {
 it('renders clear-all actions with small ink cancel before destructive confirm', () => {
   TestRenderer.act(() => { tree = TestRenderer.create(retainedStack(true)) })
   press('Alert options')
-  press('Clear all')
+  press('Delete all')
 
   const pairs = tree?.root.findAll((node) => node.type === 'View' && node.props.testID === 'action-row')
   expect(pairs!.length).toBeGreaterThan(0)
@@ -134,9 +134,9 @@ it('renders clear-all actions with small ink cancel before destructive confirm',
 })
 
 it.each([
-  ['mark one read', 'Mark as read', "Couldn't mark that alert read. Try again."],
+  ['mark one read', 'Mark read', "Couldn't mark that alert read. Try again."],
   ['mark all read', 'Mark all as read', "Couldn't mark the alerts read. Try again."],
-  ['clear all', 'Clear all', "Couldn't clear the alerts. Try again."],
+  ['clear all', 'Delete all', "Couldn't delete the alerts. Try again."],
 ] as const)('announces a rejected %s action and restores the unread cache', async (_name, label, message) => {
   const deferred = deferredFailure()
   const response = queryClient.getQueryData(notificationKeys.lists())
@@ -145,10 +145,10 @@ it.each([
   ))
   TestRenderer.act(() => { tree = TestRenderer.create(retainedStack(true)) })
 
-  if (label === 'Mark as read') {
+  if (label === 'Mark read') {
     pressStarting('Reminder.')
     press(label)
-  } else if (label === 'Clear all') {
+  } else if (label === 'Delete all') {
     press('Alert options')
     press(label)
     press('Delete')
@@ -270,7 +270,7 @@ it.each([false, true])('deletes only the selected row with Undo when read is %s'
   press('Delete: Selected')
   expect(buttons('Selected.')).toHaveLength(0)
   expect(buttons('Sibling.')).toHaveLength(1)
-  expect(buttons('Mark as read')).toHaveLength(0)
+  expect(buttons('Mark read')).toHaveLength(0)
   expect(tree?.root.findAll((node) => node.type === 'View' && node.props.accessibilityRole === 'image'
     && node.props.accessibilityLabel === 'Alerts, 1 unread')).toHaveLength(1)
   expect(apiClient).not.toHaveBeenCalled()
