@@ -17,6 +17,7 @@ import {
 import { apiClient } from '@/lib/api-client'
 import {
   buildQueuedMutation,
+  cancelQueuedDeleteForUndo,
   createQueuedAck,
   createTempEntityId,
   isQueuedResult,
@@ -349,11 +350,24 @@ export function useDeleteTag() {
       })
     },
 
-    onSuccess: (_data, tagId) => {
-      showUndoToast(t('undo.tagDeleted'), () => restoreTagMutation.mutate(tagId))
+    onSuccess: (data, tagId, context) => {
+      const queuedMutationId = isQueuedResult(data) ? data.queuedMutationId : undefined
+      showUndoToast(t('undo.tagDeleted'), () => {
+        if (!queuedMutationId) {
+          restoreTagMutation.mutate(tagId)
+          return
+        }
+        void cancelQueuedDeleteForUndo(queuedMutationId).then((outcome) => {
+          if (outcome !== 'replayed') {
+            restoreTagMutationContext(queryClient, context)
+            void invalidateTagMutationQueries(queryClient)
+          }
+          if (outcome === 'replayed' || outcome === 'uncertain') restoreTagMutation.mutate(tagId)
+        })
+      }, queuedMutationId)
     },
 
-    onMutate: async (tagId) => {
+    onMutate: async (tagId: string) => {
       await queryClient.cancelQueries({ queryKey: tagKeys.all })
       await queryClient.cancelQueries({ queryKey: habitKeys.lists() })
       await queryClient.cancelQueries({ queryKey: habitKeys.details() })

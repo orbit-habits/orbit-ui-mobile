@@ -704,7 +704,7 @@ export function getMutationScope(type: string): MutationScope | undefined {
 
 async function markQueuedMutation(mutation: QueuedMutation): Promise<string> {
   const { id: queuedMutationId, compactedCreate } = enqueueWithCompaction(mutation)
-  if (compactedCreate && (mutation.type === 'deleteHabit' || mutation.type === 'deleteGoal')) {
+  if (compactedCreate && (mutation.type === 'deleteHabit' || mutation.type === 'deleteGoal' || mutation.type === 'deleteTag')) {
     compactedCreatesByDeleteId.set(mutation.id, {
       mutation: compactedCreate,
       accountId: getAccountId(),
