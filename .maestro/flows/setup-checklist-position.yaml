@@ -24,12 +24,19 @@ appId: org.useorbit.app
 - assertVisible:
     text: "Log a habit today.*|Registre um hábito hoje.*"
     below: "Read ten pages"
-- assertVisible:
-    text: "Talk to Orbit.*|Converse com o Orbit.*"
-    below: "Log a habit today.*|Registre um hábito hoje.*"
 - assertVisible: "Create your first habit.*|Crie seu primeiro hábito.*"
-# A press on a step brings it to the front, and its check does its work: the step of Orbit opens the conversation.
-- tapOn: "Talk to Orbit.*|Converse com o Orbit.*"
+# A press on a step brings it to the front. On a short dial the last step waits past the edge of the light, and the turn brings it in.
+- tapOn:
+    id: "dial-habit-step:logHabit"
+- extendedWaitUntil:
+    visible:
+      id: "dial-habit-step:tryAstra"
+      text: "Talk to Orbit.*|Converse com o Orbit.*"
+      below: "Log a habit today.*|Registre um hábito hoje.*"
+    timeout: 10000
+# The check of a step does its work: the step of Orbit opens the conversation. Its id keeps the tap off the Orbit button, which has the same name.
+- tapOn:
+    id: "dial-habit-step:tryAstra"
 - tapOn: ".+: Talk to Orbit.*|.+: Converse com o Orbit.*"
 - extendedWaitUntil:
     visible: "What would you like to do.|O que você quer fazer."
