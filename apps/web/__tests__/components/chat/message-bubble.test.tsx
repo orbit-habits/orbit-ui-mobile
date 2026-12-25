@@ -57,7 +57,10 @@ vi.mock('@/components/chat/goal-list-card', () => ({
 import { MessageBubble } from '@/components/chat/message-bubble'
 import { useChatStore } from '@/stores/chat-store'
 import type { ChatMessage } from '@orbit/shared/types/chat'
+import { createMessageContexts } from '@orbit/shared/chat'
 import { deniedBulkCreateReplyFixture, makeActionResult, makeAgentOperationResult, makeClarificationPreviewMessage, makeHeldGoalMessage, makeHeldHabitMessage } from '@orbit/shared/test-support/chat-fixtures'
+
+const around = (messages: ChatMessage[], index: number) => createMessageContexts()(messages)[index]
 
 function makeMessage(overrides: Partial<ChatMessage> = {}): ChatMessage {
   return {
@@ -106,7 +109,7 @@ describe('MessageBubble', () => {
     message.clarificationPreviews = { [message.actions![0]!.clarificationRequest!.operationId]: operation }
     message.pendingOperations = [operation]
     const callbacks = { onPendingOperationConfirmExecute: vi.fn(), onPendingOperationPrepareStepUp: vi.fn(), onPendingOperationVerifyStepUp: vi.fn(), [missing]: undefined }
-    const { container } = render(<MessageBubble message={message} earlierMessages={earlier ? [makeHeldHabitMessage({ pendingOperations: [operation] })] : []} {...callbacks} />)
+    const { container } = render(<MessageBubble message={message} context={earlier ? around([makeHeldHabitMessage({ pendingOperations: [operation] }), message], 1) : undefined} {...callbacks} />)
     expect(container.querySelectorAll('[data-conversation-block]')).toHaveLength(1)
     expect(screen.getByText(message.actions![0]!.clarificationRequest!.question)).toBeInTheDocument()
     expect(screen.getByRole('radio', { name: 'habits.clarification.quickAction.daily' })).toBeInTheDocument()
@@ -118,7 +121,7 @@ describe('MessageBubble', () => {
     const callbacks = { onPendingOperationRevise: vi.fn(), onPendingOperationConfirmExecute: vi.fn(), onPendingOperationPrepareStepUp: vi.fn(), onPendingOperationVerifyStepUp: vi.fn() }
     const { container, rerender } = render(<MessageBubble message={message} {...callbacks} />)
     expect(container.querySelectorAll('[data-conversation-block]')).toHaveLength(1)
-    rerender(<MessageBubble message={{ ...message, id: 'later-reply' }} earlierMessages={[message]} {...callbacks} />)
+    rerender(<MessageBubble message={{ ...message, id: 'later-reply' }} context={around([message, { ...message, id: 'later-reply' }], 1)} {...callbacks} />)
     expect(container.querySelectorAll('[data-conversation-block]')).toHaveLength(0)
   })
 

@@ -321,10 +321,6 @@ describe('UpgradePage', () => {
   beforeEach(() => {
     mockLocale.value = null
     holdAccount('u1')
-    Object.defineProperty(globalThis, 'ResizeObserver', { configurable: true, value: class {
-      observe() {}
-      disconnect() {}
-    } })
     mockProfile = {
       id: 'u1',
       hasProAccess: false,

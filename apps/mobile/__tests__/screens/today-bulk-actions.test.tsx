@@ -236,7 +236,7 @@ vi.mock('@/app/(tabs)/use-today-date', () => ({
     selectedDate: new Date('2026-04-08T00:00:00'),
     dateStr: '2026-04-08',
     dayName: 'Wednesday',
-    numericDate: '08/04/2026',
+    numericDate: '08/04/2026', rowDate: { weekday: '', date: '08/04/2026' },
     nextDisabled: false,
     goToPreviousDay: vi.fn(),
     goToToday: vi.fn(),

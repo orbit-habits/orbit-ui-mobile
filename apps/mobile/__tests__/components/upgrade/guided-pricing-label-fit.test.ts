@@ -67,7 +67,7 @@ describe('the plan question labels on Android', () => {
     const copy = CATALOGS[locale].upgrade
     const column = columnAt(width)
     expect(lineCount(copy.question, column, FONTS.question), copy.question).toBeLessThanOrEqual(2)
-    for (const line of [widestUsageLine(locale), copy.orbitLine.loading, copy.orbitLine.plansError, copy.orbitLine.billingError, copy.orbitLine.offline]) {
+    for (const line of [widestUsageLine(locale), copy.orbitLine.loading, copy.orbitLine.billingError, copy.orbitLine.offline]) {
       expect(lineCount(line, column, FONTS.line), line).toBeLessThanOrEqual(2)
     }
   })

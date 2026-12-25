@@ -56,6 +56,24 @@ describe('HabitChecklist edit row at 320 px', () => {
     } finally { await page.close() }
   })
 
+  it('shows the whole text of a long item on as many lines as it needs', async () => {
+    const page = await browser.newPage({ viewport: { width: 360, height: 640 }, reducedMotion: 'reduce' })
+    try {
+      const text = 'Separar os documentos do imposto de renda e mandar para a contadora antes do fim do dia'
+      const mounted = render(<HabitChecklist editable items={[{ text, isChecked: false }]} onItemsChange={vi.fn()} />)
+      const markup = mounted.container.innerHTML
+      mounted.unmount()
+      await page.setContent(`<!doctype html><style>${stylesheet} body { margin: 0; padding: 0 16px; }</style><main>${markup}</main>`)
+      await loadAppFonts(page)
+      const field = await page.getByRole('textbox', { name: form.checklistItemLabel.replace('{n}', '1'), exact: true }).evaluate((element) => ({
+        height: element.clientHeight, content: element.scrollHeight, width: element.clientWidth, contentWidth: element.scrollWidth,
+      }))
+      expect(field.height).toBeGreaterThan(60)
+      expect(field.content).toBeLessThanOrEqual(field.height)
+      expect(field.contentWidth).toBeLessThanOrEqual(field.width)
+    } finally { await page.close() }
+  })
+
   it('keeps move up, move down, duplicate and remove reachable by pointer and keyboard in the row menu', async () => {
     const user = userEvent.setup()
     let current: ChecklistItem[] = [{ text: 'Primeiro passo', isChecked: false }, { text: NAME, isChecked: false }]

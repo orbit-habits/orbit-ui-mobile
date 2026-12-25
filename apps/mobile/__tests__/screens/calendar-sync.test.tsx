@@ -192,7 +192,7 @@ vi.mock("@/hooks/use-calendar-auto-sync", () => ({
 }));
 
 vi.mock("@/hooks/use-calendar-events", () => ({
-  useCalendarEvents: () => mocks.eventsQuery,
+  useCalendarEvents: () => ({ ...mocks.eventsQuery }),
 }));
 
 vi.mock("@/hooks/use-calendars", () => ({
@@ -468,6 +468,16 @@ describe("CalendarSyncScreen", () => {
     expect(tree.root.findAll((node) => node.type === 'Text' && node.props.accessibilityRole === 'alert' && node.props.children === 'toast.errors.conflict')).toHaveLength(1);
     await TestRenderer.act(async () => { press(); await Promise.resolve(); });
     expect(mocks.runSyncNowMutate).toHaveBeenCalledTimes(2);
+  });
+
+  it('reads the events once for each focus, and not again for each check of an event', async () => {
+    mocks.eventsQuery.data = { status: 'connected', events: buildEvents(3) };
+    const tree = await mount(<CalendarSyncScreen start="pick" />);
+    const reads = mocks.eventsQuery.refetch.mock.calls.length;
+    expect(reads).toBeLessThanOrEqual(1);
+    const check = tree.root.findAll((node) => node.props.accessibilityRole === 'checkbox' && typeof node.props.onPress === 'function')[0]!;
+    await TestRenderer.act(async () => { (check.props.onPress as () => void)(); await Promise.resolve(); });
+    expect(mocks.eventsQuery.refetch).toHaveBeenCalledTimes(reads);
   });
 
   it('owns dated sync controls and keeps sync failures on the page', async () => {

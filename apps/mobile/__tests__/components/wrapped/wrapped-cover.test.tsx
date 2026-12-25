@@ -65,6 +65,12 @@ describe('WrappedCover', () => {
     expect(read).not.toContain('wrapped.start')
   })
 
+  it.each(['loading', 'failed'] as const)('keeps the three periods while the state is %s, so another one can be chosen', (state) => {
+    const { tree, spies } = renderCover({ state, period: 'year' })
+    press(radios(tree)[0]!)
+    expect(spies.onSelectPeriod).toHaveBeenCalledExactlyOnceWith('week')
+  })
+
   it('names the failure and retries from a named button', () => {
     const { tree, spies } = renderCover({ state: 'failed' })
     expect(texts(tree).join(' | ')).toContain('wrapped.error')
@@ -79,6 +85,5 @@ describe('WrappedCover', () => {
     const busy = tree.root.findAll((node: Node) => node.props.accessibilityLabel === 'wrapped.loading')
     expect(busy.length).toBeGreaterThan(0)
     expect(texts(tree)).toContain('top')
-    expect(radios(tree)).toHaveLength(0)
   })
 })

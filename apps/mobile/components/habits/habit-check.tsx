@@ -25,8 +25,14 @@ interface HabitCheckProps {
 
 function SlipMark({ slipped, tokens }: Readonly<{ slipped: boolean; tokens: ReturnType<typeof createTokensV2> }>) {
   return <View testID={slipped ? 'habit-check-slip-logged' : 'habit-check-slip-open'}>
-    {slipped ? <X size={16} strokeWidth={2} color={tokens.statusBad} /> : <Plus size={16} strokeWidth={2} color={tokens.statusBad} />}
+    {slipped ? <X size={16} strokeWidth={2} color={tokens.fg1} /> : <Plus size={16} strokeWidth={2} color={tokens.fg2} />}
   </View>
+}
+
+function ringColor(status: HabitStatus, hasProgress: boolean, slipped: boolean | undefined, tokens: ReturnType<typeof createTokensV2>): string {
+  if (hasProgress) return tokens.trackEmpty
+  if (status === 'bad') return slipped ? tokens.fg1 : tokens.statusEmpty
+  return { empty: tokens.statusEmpty, done: tokens.fg1, overdue: tokens.statusOverdue }[status]
 }
 
 function useCompletionSettle(done: boolean, reduced: boolean) {
@@ -63,7 +69,7 @@ function useCheckFill(done: boolean, feedback: boolean, press: SharedValue<boole
   return [{ backgroundColor: rest, transition: press ? undefined : toCssTransition(['background-color'], duration) }, animated] as const
 }
 
-export function HabitCheck({ status, label, unavailable = false, feedback = false, press, pressDisabled = false, progress, slipped }: Readonly<HabitCheckProps>) {
+export function HabitCheck({ status, label, unavailable = false, feedback = false, press, pressDisabled = false, progress, slipped = status === 'bad' ? true : undefined }: Readonly<HabitCheckProps>) {
   const { currentScheme, currentTheme } = useAppTheme()
   const tokens = createTokensV2(currentScheme, currentTheme)
   const reduced = usePrefersReducedMotion()
@@ -78,9 +84,7 @@ export function HabitCheck({ status, label, unavailable = false, feedback = fals
       style={{ width: HABIT_CHECK_SIZE, height: HABIT_CHECK_SIZE, borderRadius: HABIT_CHECK_SIZE / 2, flexShrink: 0, alignItems: 'center', justifyContent: 'center',
         backgroundColor: tokens.bgWell, borderWidth: 0 }} />
   )
-  const { graphic: color } = progress ? { graphic: tokens.trackEmpty } : {
-    empty: { graphic: tokens.statusEmpty }, done: { graphic: tokens.fg1 }, overdue: { graphic: tokens.statusOverdue }, bad: { graphic: tokens.statusBad },
-  }[status]
+  const color = ringColor(status, progress !== undefined, slipped, tokens)
   return (
     <Animated.View testID="habit-check"
       accessibilityRole={accessibilityRole} accessibilityLabel={label}
@@ -90,7 +94,7 @@ export function HabitCheck({ status, label, unavailable = false, feedback = fals
       {done ? <CompletedCheck feedback={feedback} press={pressDisabled ? undefined : press} fill={tokens.bgHoverOpaque} color={tokens.bg} /> : null}
       {slipped === undefined ? null : <SlipMark slipped={slipped} tokens={tokens} />}
       {!done && ratio > 0 ? <Svg width={HABIT_CHECK_SIZE} height={HABIT_CHECK_SIZE} style={{ position: 'absolute', top: -HABIT_CHECK_STROKE, left: -HABIT_CHECK_STROKE }}>
-        <Path d={HABIT_CHECK_PATH} fill="none" stroke={status === 'bad' ? tokens.statusBad : tokens.primary}
+        <Path d={HABIT_CHECK_PATH} fill="none" stroke={tokens.primary}
           strokeWidth={HABIT_CHECK_STROKE} strokeDasharray={`${ratio * HABIT_CHECK_PERIMETER} ${HABIT_CHECK_PERIMETER}`} strokeLinecap="round" />
       </Svg> : null}
     </Animated.View>

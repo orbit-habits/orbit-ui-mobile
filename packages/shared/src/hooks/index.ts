@@ -22,8 +22,9 @@ export * from './tag-suggestions-core'
 export * from './proactive-action-core'
 export * from './proactive-item-core'
 
-export { createHabitViewSearchState, updateHabitViewSearch, type HabitViewSearchState } from './habit-view-search-core'
+export { createHabitViewSearchState, isHabitViewFiltering, updateHabitViewSearch, type HabitViewSearchState } from './habit-view-search-core'
 export { createGoalProgressEntry, reduceGoalProgressEntry, getGoalProgressEntryRequest } from './goal-progress-entry-core'
+export { createUseGoalProgressStep } from './goal-progress-step-core'
 
 export * from './bulk-actions-core'
 export * from './goal-creation-core'

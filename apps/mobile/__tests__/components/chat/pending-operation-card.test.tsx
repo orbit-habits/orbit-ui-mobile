@@ -419,7 +419,7 @@ describe('PendingOperationCard (mobile)', () => {
 
   it.each([undefined, null, ''])('keeps the initial when the stored emoji is %s', (emoji) => {
     const { tree } = renderCard(makeExistingHabitPreview(emoji))
-    expect(tree.root.findAllByType(Text).some((node: ReactTestInstance) => node.props.children === 'D')).toBe(false)
+    expect(tree.root.findAllByType(Text).some((node: ReactTestInstance) => node.props.children === 'D')).toBe(true)
     expect(tree.root.findAllByType(Text).some((node: ReactTestInstance) => typeof node.props.children === 'string' && node.props.children.startsWith('D'))).toBe(true)
   })
 
@@ -464,7 +464,7 @@ describe('PendingOperationCard (mobile)', () => {
     const { tree } = renderCard(preview())
     for (const [label, icon] of Object.entries(icons)) {
       const row = tree.root.findAll((node: ReactTestInstance) => node.props.accessibilityRole === 'button' && node.props.accessibilityLabel === label)[0]!
-      expect(row.findAllByType(Text)[0]!.props.children).toBe(icon ?? label)
+      expect(row.findAllByType(Text)[0]!.props.children).toBe(icon ?? label[0])
     }
   })
 
@@ -707,7 +707,7 @@ describe('PendingOperationCard (mobile)', () => {
       expect(handlers.onConfirmExecute).not.toHaveBeenCalled()
       expect(tree.root.findByType('ConfirmSheet').props).toMatchObject({
         title: locale === 'en' ? 'Delete habits?' : 'Apagar hábitos?',
-        message: locale === 'en' ? '3 habits and everything inside them leave your list. For 30 days, you can ask Orbit to bring them back.' : '3 hábitos e tudo o que há neles serão removidos da sua lista. Por 30 dias, você pode pedir ao Orbit para trazer de volta.',
+        message: locale === 'en' ? '3 habits and everything inside them leave your list. For 30 days, you can ask Orbit to bring them back.' : '3 hábitos e tudo o que há neles saem da sua lista. Por 30 dias, você pode pedir ao Orbit para trazer de volta.',
         confirmLabel: locale === 'en' ? 'Delete habits' : 'Apagar hábitos', destructive: true,
       })
     })

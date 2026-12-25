@@ -1,4 +1,5 @@
 import { formatAPIDate } from './dates'
+import { readTypedNumber } from './goal-amount'
 import {
   MAX_GOAL_TITLE_LENGTH,
   MAX_GOAL_UNIT_LENGTH,
@@ -19,11 +20,7 @@ export interface GoalDraftFieldError {
 }
 
 export function parseGoalTargetValue(value: string): number | null {
-  const trimmedValue = value.trim()
-  if (!trimmedValue) return null
-
-  const parsedValue = Number(trimmedValue)
-  return Number.isFinite(parsedValue) ? parsedValue : null
+  return readTypedNumber(value)
 }
 
 export function buildGoalTitle(
@@ -74,21 +71,7 @@ export function getFirstGoalDraftFieldError(
 export function validateGoalProgressInput(
   value: string | number | null | undefined,
 ): string | null {
-  if (typeof value === 'number') {
-    return validateGoalProgressValue(value)
-  }
-
-  if (typeof value === 'string') {
-    const trimmedValue = value.trim()
-    if (!trimmedValue) return validateGoalProgressValue(null)
-
-    const parsedValue = Number(trimmedValue)
-    return validateGoalProgressValue(
-      Number.isFinite(parsedValue) ? parsedValue : Number.NaN,
-    )
-  }
-
-  return validateGoalProgressValue(value)
+  return validateGoalProgressValue(typeof value === 'string' ? readTypedNumber(value) : value)
 }
 
 export function isGoalDeadlinePast(

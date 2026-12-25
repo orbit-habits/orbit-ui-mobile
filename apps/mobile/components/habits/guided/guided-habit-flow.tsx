@@ -21,7 +21,7 @@ export type { GuidedHabitCompletion, GuidedHabitFields, GuidedHabitFlowProps } f
 export function GuidedHabitFlow(props: Readonly<GuidedHabitFlowProps>) {
   const { formHelpers, fields, mode = 'create' } = props
   const { t } = useTranslation()
-  const flow = useGuidedHabitFlow({ formHelpers, lockedGeneral: props.lockedGeneral, mode, startStep: props.startStep, onReminderEnabledChange: fields.onReminderEnabledChange, onSlipAlertEnabledChange: fields.onSlipAlertEnabledChange, onPhraseOwnershipChange: fields.onPhraseOwnershipChange })
+  const flow = useGuidedHabitFlow({ formHelpers, lockedGeneral: props.lockedGeneral, mode, startStep: props.startStep, onReminderEnabledChange: fields.onReminderEnabledChange, onSlipAlertEnabledChange: fields.onSlipAlertEnabledChange, onPhraseOwnershipChange: fields.onPhraseOwnershipChange, suggestSetup: fields.onSuggestSetup })
   const input = { flow, formHelpers }
   const views: Partial<Record<string, FlowStepView>> = {
     what: usePhraseView(input),

@@ -1,4 +1,5 @@
 import type { HabitRecurrence } from './habit-recurrence-phrase'
+import { agreeHourArticle } from './hour-article'
 import { formatWeekdaySchedule } from './weekday-schedule'
 import { formatHabitMonthDaySchedule, toggleHabitMonthDay } from './month-days'
 import { MAX_HABIT_INTERVAL_WEEKS, type ChecklistItem, type FrequencyUnit, type HabitSetupSuggestion, type NormalizedHabit } from '../types/habit'
@@ -171,6 +172,15 @@ export function isHabitDailySchedule(
   frequencyQuantity: number | null,
 ): boolean {
   return days.length === 0 && !isFlexible && frequencyUnit === 'Day' && frequencyQuantity === 1
+}
+
+export type HabitRepeatMode = 'days' | 'unit' | 'times'
+
+/** The way of the repeat step that a schedule belongs to. The app stores chosen days as one repeat a day, so a daily repeat opens on the days, and `every` tells that the person asked for a count of days instead. */
+export function habitRepeatMode({ days, every = false, flexible, quantity, unit }: Readonly<{ days: readonly string[]; every?: boolean; flexible: boolean; quantity: number | null; unit: FrequencyUnit | null }>): HabitRepeatMode {
+  if (flexible) return 'times'
+  if (unit === null || days.length > 0) return 'days'
+  return every || unit !== 'Day' || (quantity ?? 1) > 1 ? 'unit' : 'days'
 }
 
 export function toggleHabitDaySelection(
@@ -402,6 +412,7 @@ export interface HabitFormController {
   resolveSetupProposal: () => void
   resolveSubHabitProposal: () => void
   releaseDueTime: () => void
+  releaseCadenceChoice: () => void
   releaseEmojiChoice: () => void
   reconcilePhraseOwnership: (read: HabitPhraseRead) => void
   readPhrase: (enabled: boolean, read: HabitPhraseRead) => void
@@ -463,6 +474,7 @@ export function createHabitFormController({
     resolveSetupProposal: (): void => resolveSection('setup'),
     resolveSubHabitProposal: (): void => resolveSection('subHabits'),
     releaseDueTime: (): void => releaseOwnership('dueTime'),
+    releaseCadenceChoice: (): void => target.setOwnership(releaseHabitChoice(target.getOwnership(), 'cadence')),
     releaseEmojiChoice: (): void => target.setOwnership(releaseHabitChoice(target.getOwnership(), 'emoji')),
     reconcilePhraseOwnership: (read): void => {
       const ownership = target.getOwnership()
@@ -741,7 +753,7 @@ export function buildHabitUnderstandingSentence(
 
 function buildMonthDayUnderstandingSentence(monthDays: readonly number[], quantity: number, dueTime: string, translate: UnderstandingTranslator): string {
   const schedule = formatHabitMonthDaySchedule(monthDays, quantity, translate)
-  return dueTime ? translate('habits.form.understoodMonthDaysAt', { schedule, time: dueTime }) : schedule
+  return dueTime ? agreeHourArticle(translate('habits.form.understoodMonthDaysAt', { schedule, time: dueTime })) : schedule
 }
 
 function buildCadenceUnderstandingSentence(
@@ -784,7 +796,7 @@ function buildCadenceUnderstandingSentence(
     values = { ...values, time: dueTime }
     key = `${key}At`
   }
-  const sentence = translate(key, values)
+  const sentence = agreeHourArticle(translate(key, values))
   return intervalWeeks > 1
     && !key.startsWith('habits.form.understoodIntervalDays')
     ? translate('habits.form.understoodRepeatWeeks', { schedule: sentence, count: intervalWeeks })

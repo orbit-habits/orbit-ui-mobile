@@ -25,5 +25,6 @@ export function useCalendarNavigation() {
   const [weekAnchor, setWeekAnchor] = useAccountScopedState<Date | null>(null)
   const [agendaOffset, setAgendaOffset] = useAccountScopedState(0)
   const [rangeOffset, setRangeOffset] = useAccountScopedState(0)
-  return { selectedDay, setSelectedDay, view, setView, weekAnchor, setWeekAnchor, agendaOffset, setAgendaOffset, rangeOffset, setRangeOffset }
+  const showMonthDay = (day: string) => { setSelectedDay(day); setView('month') }
+  return { showMonthDay, selectedDay, setSelectedDay, view, setView, weekAnchor, setWeekAnchor, agendaOffset, setAgendaOffset, rangeOffset, setRangeOffset }
 }

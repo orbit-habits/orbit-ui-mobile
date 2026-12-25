@@ -11,13 +11,14 @@ const mocks = vi.hoisted(() => ({
   push: vi.fn(), completed: vi.fn(), event: vi.fn(), suggest: vi.fn(), subscribe: vi.fn(), requestPermission: vi.fn(),
   createHabit: vi.fn(), updateHabit: vi.fn(), recordCompletion: vi.fn(), finishOnboarding: vi.fn(), deferPush: vi.fn(),
   plan: 'Pro' as 'Pro' | 'Free', online: true, suggestionAvailable: false, flag: false,
+  allowance: { aiMessagesLimit: 5, aiMessagesUsed: 0, aiMessagesPeriod: 'day' as 'day' | 'week' },
 }))
 
 vi.mock('next/navigation', async (importOriginal) => ({ ...await importOriginal<typeof import('next/navigation')>(), useRouter: () => ({ push: mocks.push, replace: mocks.push }), useSearchParams: () => new URLSearchParams() }))
 vi.mock('@/hooks/use-offline', () => ({ useOffline: () => ({ isOnline: mocks.online }) }))
 vi.mock('@/hooks/use-profile', () => ({
   useProfile: () => ({
-    profile: { timeZone: 'UTC', aiMessagesLimit: 5, aiMessagesUsed: 0, hasProAccess: mocks.plan === 'Pro', isTrialActive: false, isLifetimePro: mocks.plan === 'Pro', trialEndsAt: null, planExpiresAt: mocks.plan === 'Pro' ? '2999-01-01T00:00:00Z' : null },
+    profile: { timeZone: 'UTC', ...mocks.allowance, hasProAccess: mocks.plan === 'Pro', isTrialActive: false, isLifetimePro: mocks.plan === 'Pro', trialEndsAt: null, planExpiresAt: mocks.plan === 'Pro' ? '2999-01-01T00:00:00Z' : null },
     refetch: vi.fn(),
   }),
 }))
@@ -109,6 +110,7 @@ function skipIntro(messages: Messages) {
 beforeEach(() => {
   vi.clearAllMocks()
   mocks.plan = 'Pro'
+  mocks.allowance = { aiMessagesLimit: 5, aiMessagesUsed: 0, aiMessagesPeriod: 'day' }
   mocks.online = true
   mocks.suggestionAvailable = false
   mocks.flag = false
@@ -188,6 +190,15 @@ describe.each(locales)('guided onboarding in $locale', ({ locale, messages }) =>
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(/6:00\sPM|18:00/)
   })
 
+  it.each(['week', 'day'] as const)('says that the allowance of the %s is used, and not of the other period', async (period) => {
+    mocks.allowance = { aiMessagesLimit: 100, aiMessagesUsed: 100, aiMessagesPeriod: period }
+    useOnboardingDraftStore.setState({ introSeen: true })
+    mount(locale, messages)
+    await typePhrase(messages, locale === 'en' ? 'Walk every Monday at 18:00' : 'Caminhar toda segunda às 18:00')
+    const words = { en: { week: "This week's 100 AI messages", day: "Today's 100 AI messages" }, 'pt-BR': { week: 'mensagens de IA da semana', day: 'mensagens de IA de hoje' } }
+    expect(document.body).toHaveTextContent(words[locale][period])
+  })
+
   it('answers the phrase question with Enter, as the continue action does', async () => {
     useOnboardingDraftStore.setState({ introSeen: true })
     mount(locale, messages)
@@ -217,6 +228,22 @@ describe.each(locales)('guided onboarding in $locale', ({ locale, messages }) =>
     press(flow.back)
     press(flow.back)
     expect(screen.getByRole('radiogroup', { name: flow.when.daysLabel })).toBeInTheDocument()
+  })
+
+  it('keeps no set time on the first walk, and does not ask for the hour again after a step back', async () => {
+    useOnboardingDraftStore.setState({ introSeen: true })
+    mount(locale, messages)
+    await typePhrase(messages, locale === 'en' ? 'Meditate' : 'Meditar')
+    press(guided.mode.oneTime)
+    expect(screen.queryByRole('radio', { name: guided.time.none })).toHaveAttribute('aria-checked', 'false')
+    press(guided.time.none)
+    expect(screen.getByRole('radio', { name: guided.time.none })).toHaveAttribute('aria-checked', 'true')
+    press(flow.continue)
+    press(flow.back)
+    expect(screen.getByRole('radio', { name: guided.time.none })).toHaveAttribute('aria-checked', 'true')
+    press(flow.continue)
+    await act(async () => { press(flow.create) })
+    expect(mocks.createHabit.mock.calls[0]?.[0]).not.toMatchObject({ dueTime: '08:00' })
   })
 
   it('fills the phrase and advances in one press of a starter', async () => {

@@ -3,6 +3,7 @@ import { useCalendarScreenState, type CalendarScreenContentProps, type CalendarS
 
 import { CalendarViewRouter, calendarScene } from './calendar/_components/calendar-view-router'
 import { PageScreen } from '@/components/kit/screens'
+import { LongScroll } from '@/components/kit/long-rows'
 import { TopBar } from '@/components/kit/top-bar'
 import { CalendarLoading } from './calendar/_components/calendar-loading'
 import { useScreen } from '@/components/kit/use-screen'
@@ -31,6 +32,7 @@ import { calendarMonthForDay } from "@orbit/shared/utils"
 
 
 import { useCalendarData } from '@/hooks/use-calendar-data'
+import { useCurrentDate } from './use-today-date'
 
 import { useRefreshOnFocus } from '@/hooks/use-refresh-on-focus'
 
@@ -52,8 +54,9 @@ export default function CalendarScreen() {
   const { profile, error: profileError, refetch: refetchProfile } = useProfile()
   const navigation = useCalendarNavigation()
   const { selectedDay, setSelectedDay, view, setView } = navigation
-  const currentMonth = useMemo(() => calendarMonthForDay(selectedDay), [selectedDay])
-  const monthQuery = useCalendarData(currentMonth)
+  const monthKey = selectedDay.slice(0, 7)
+  const currentMonth = useMemo(() => calendarMonthForDay(`${monthKey}-01`), [monthKey])
+  const monthQuery = useCalendarData(currentMonth, useCurrentDate(profile?.timeZone))
 
   return (
     <CalendarScreenContent
@@ -85,14 +88,13 @@ function QuietMonth({ header, children }: Readonly<{ header: ReactNode; children
 }
 
 function CalendarScreenBody({ state, top }: Readonly<{ state: CalendarScreenState; top: ReactNode }>) {
-  const { profile, profileError, onRetryProfile, view, t, activeError, activeRefresh, calendarHeader, isLoading, rangeLoading, monthDisplayState } = state
+  const { profile, profileError, onRetryProfile, view, t, activeError, activeRefresh, calendarHeader, isLoading, rangeLoading, monthSlide, quietMonth } = state
   if (!profile && profileError) return <CalendarLoadError top={top} onRetry={onRetryProfile} error={profileError} />
-  if (profile && activeError) return <CalendarLoadError top={top} onRetry={() => void activeRefresh()} error={new Error(activeError)} />
-  if (isLoading || (view !== 'month' && rangeLoading)) return <CalendarLoading label={t('calendar.loading')} top={top} weekdays={state.weekdayHeaders.map((header) => header.label)} />
-  const quiet = view === 'month' && (monthDisplayState === 'future' || monthDisplayState === 'empty')
+  if (profile && activeError) return <CalendarLoadError top={top} head={calendarHeader} onRetry={() => void activeRefresh()} error={new Error(activeError)} />
+  if (!profile || (view === 'month' ? isLoading && !monthSlide : rangeLoading)) return <CalendarLoading view={view} label={t('calendar.loading')} top={top} head={profile ? calendarHeader : undefined} weekdays={state.weekdayHeaders.map((header) => header.label)} />
   return (
-    <PageScreen top={top} head={quiet ? undefined : calendarHeader} scene={calendarScene(state)} talk fill={quiet} scrollKey={view} rootId="calendario">
-      {quiet ? <QuietMonth header={calendarHeader}><CalendarViewRouter state={state} /></QuietMonth> : <CalendarViewRouter state={state} />}
+    <PageScreen top={top} head={quietMonth ? undefined : calendarHeader} scene={calendarScene(state)} talk fill={quietMonth} long={!quietMonth} scrollKey={view} rootId="calendario">
+      {quietMonth ? <QuietMonth header={calendarHeader}><CalendarViewRouter state={state} /></QuietMonth> : <CalendarViewRouter state={state} />}
     </PageScreen>
   )
 }
@@ -121,8 +123,9 @@ function CalendarScreenContent(props: Readonly<CalendarScreenContentProps>) {
         onClose={closeDayDetail}
         title={formattedSelectedDate}
         key={selectedDay}
+        virtualizedBody
       >
-        <View style={styles.sheetContent}>
+        <LongScroll style={styles.sheetScroll} contentContainerStyle={styles.sheetContent}>
           <CalendarDayDetail
             loadingLabel={rangeLoadingLabel}
             selectedDate={selectedDay}
@@ -147,7 +150,7 @@ function CalendarScreenContent(props: Readonly<CalendarScreenContentProps>) {
             t={t}
             tokens={tokens}
           />
-        </View>
+        </LongScroll>
       </Sheet>) : null}
       {disclosedWeekDay ? <CalendarDayEvents key={disclosedWeekDay} sheetOnly open={isEventsOpen} onClose={() => setIsEventsOpen(false)} calendarEvents={selectedCalendarEvents} showEventSource={showEventSource} onOpenImport={openImport} t={t} displayTime={displayTime} /> : null}
     </View>

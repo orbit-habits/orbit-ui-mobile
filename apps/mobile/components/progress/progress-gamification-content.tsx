@@ -31,6 +31,6 @@ export function ProgressGamificationRoute({ screen }: Readonly<{ screen: 'streak
   if (access.error) {
     return <MomentScreen top={<TopBar onBack={() => router.back()} backLabel={t('progressScreen.back')} />} scene={{ act: 'chain', options: { target: 'sky', state: 'cut' } }} title={t('progressSun.errorTitle')} line={t('progressScreen.error')} ways={<RetryWay label={t('progressScreen.retry')} onRetry={access.retry} />} />
   }
-  if (access.loading) return <PageSkeleton shape="settings" top={<TopBar onBack={() => router.back()} backLabel={t('progressScreen.back')} />} label={t('progressScreen.loading')} />
+  if (access.loading) return <PageSkeleton shape={screen === 'streak' ? 'streak' : 'medals'} top={<TopBar onBack={() => router.back()} backLabel={t('progressScreen.back')} />} label={t('progressScreen.loading')} />
   return screen === 'streak' ? <StreakPage access={access} /> : <AchievementsPage access={access} />
 }

@@ -38,7 +38,7 @@ function Harness({ send = vi.fn(), state = 'idle', recording = false }: Readonly
     threadScroll: createChatThreadScroll(), chatContainerRef: createRef<HTMLDivElement>(), scrollToBottom: vi.fn(),
     messages, isOnline: state !== 'offline', atMessageLimit: state === 'atLimit', aiMessagesLimit: 5, activeSteps: [], isTyping: false, streamingMessageId: null, showSuggestions: messages.length === 0,
     isSending: false, canShowFollowUps: false, hasProAccess: true, hasGoogleConnection: true,
-    sendMessage: send, composerProps,
+    sendMessage: send, composerProps, limitTitle: en.chat.limit.title, limitLine: en.chat.limitReachedError,
   } as unknown as Parameters<typeof AstraConversation>[0]['chat']
   return <AstraConversation chat={chat} />
 }

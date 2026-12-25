@@ -55,7 +55,7 @@ describe('mobile i18n interpolation', () => {
   it('matches web plural selection for scoped bulk and calendar copy', () => {
     expect(
       plural(i18n.t('habits.bulkDeleteMessage', { count: 1 }), 1),
-    ).toBe('This removes 1 habit and any sub-habits. You can undo it from the message that appears.')
+    ).toBe('This deletes 1 habit and any sub-habits. You can undo it from the message that appears.')
     expect(plural(i18n.t('undo.habitsDeleted', { count: 1 }), 1)).toBe('1 habit deleted')
     expect(plural(i18n.t('undo.habitsDeleted', { count: 2 }), 2)).toBe('2 habits deleted')
     expect(
@@ -101,7 +101,7 @@ const localeCases = [
       repairEmpty: 'The gap is still open, but no freeze is banked to cover it. This repair offer ends today.',
       daysLeft: '2 days left',
     },
-    named: 'Completion on Monday: 80%',
+    named: 'Monday: 80% completion',
     created: "Created 'Corrida'",
     streak: '4-day streak',
   },
@@ -117,7 +117,7 @@ const localeCases = [
       repairEmpty: 'A lacuna continua em aberto, mas não há congelamento guardado para cobri-la. Esta oferta de reparo termina hoje.',
       daysLeft: 'Faltam 2 dias',
     },
-    named: 'Conclusão em segunda-feira: 80%',
+    named: 'segunda-feira: 80% de conclusão',
     created: "'Corrida' criado",
     streak: 'Sequência de 4 dias',
   },
@@ -163,13 +163,12 @@ afterAll(async () => {
 
 describe('native plural messages', () => {
   it.each([
-    { locale: 'en', suffix: ['0 selected', '1 selected', '2 selected'], unit: ['days', 'day', 'days'], habit: ['no habits', 'one habit', '2 habits'], trial: ['0 trial days left', '1 trial day left', '2 trial days left'] },
-    { locale: 'pt-BR', suffix: ['0 selecionados', '1 selecionado', '2 selecionados'], unit: ['dias', 'dia', 'dias'], habit: ['nenhum hábito', 'um hábito', '2 hábitos'], trial: ['Faltam 0 dias de teste', 'Falta 1 dia de teste', 'Faltam 2 dias de teste'] },
-  ])('renders count, n and days selectors without a plural wrapper in $locale', async ({ locale, suffix, unit, habit, trial }) => {
+    { locale: 'en', suffix: ['0 selected', '1 selected', '2 selected'], habit: ['no habits', 'one habit', '2 habits'], trial: ['0 trial days left', '1 trial day left', '2 trial days left'] },
+    { locale: 'pt-BR', suffix: ['0 selecionados', '1 selecionado', '2 selecionados'], habit: ['nenhum hábito', 'um hábito', '2 hábitos'], trial: ['Faltam 0 dias de teste', 'Falta 1 dia de teste', 'Faltam 2 dias de teste'] },
+  ])('renders count, n and days selectors without a plural wrapper in $locale', async ({ locale, suffix, habit, trial }) => {
     await i18n.changeLanguage(locale)
     for (const count of [0, 1, 2]) {
       expect(i18n.t('common.selected', { n: count })).toBe(suffix[count])
-      expect(i18n.t('celebration.streak.unit', { count })).toBe(unit[count])
       expect(i18n.t('habits.count', { n: count })).toBe(habit[count])
       expect(i18n.t('upgrade.convert.trialDaysLeft', { days: count })).toBe(trial[count])
     }

@@ -213,7 +213,7 @@ beforeEach(() => useUIStore.setState({ calendarShowRecurring: true }))
 const textsOf = (tree: Tree) => nodes(tree, 'Text').map((node) => node.props.children)
 const openers = (tree: Tree) => nodes(tree, 'Pressable').filter((node) => node.props.accessibilityRole === 'button')
 const checks = (tree: Tree) => nodes(tree, 'Pressable').filter((node) => node.props.accessibilityRole === 'checkbox')
-const dots = (tree: Tree) => tree.root.findAll((node) => node.type === 'View' && node.props.accessibilityRole === 'image')
+const statuses = (tree: Tree) => openers(tree).map((row) => String(row.props.accessibilityLabel).split(', ').at(-1))
 const press = (node: TestNode | undefined) => TestRenderer.act(() => { (node?.props.onPress as () => void)() })
 const rowFor = (tree: Tree, label: string) => openers(tree).find((node) => node.props.accessibilityLabel === label)
 const event = (id: string, title: string, overrides: Partial<CalendarSyncEvent> = {}): CalendarSyncEvent => ({ id, title, description: null, startDate: '2025-06-15', startTime: '09:00', endTime: null, isRecurring: false, recurrenceRule: null, reminders: [], ...overrides })
@@ -339,7 +339,7 @@ describe('CalendarDayDetail (mobile)', () => {
       ],
     })
     expect(openers(tree).map((row) => row.props.accessibilityLabel)).toEqual(['Read, done', 'Walk, not logged', 'Swim, scheduled'])
-    expect(dots(tree).map((dot) => dot.props.accessibilityLabel)).toEqual(['done', 'not logged', 'scheduled'])
+    expect(statuses(tree)).toEqual(['done', 'not logged', 'scheduled'])
     expect(checks(tree)).toHaveLength(0)
     expect(textsOf(tree).filter((value) => value === '08:00')).toHaveLength(3)
   })
@@ -352,7 +352,7 @@ describe('CalendarDayDetail (mobile)', () => {
         makeEntry({ habitId: '3', title: 'Beer', isBadHabit: true, status: 'upcoming' }),
       ],
     })
-    expect(dots(tree).map((dot) => dot.props.accessibilityLabel)).toEqual(['indulged', 'resisted', 'scheduled'])
+    expect(statuses(tree)).toEqual(['indulged', 'resisted', 'scheduled'])
   })
 
   it('draws a round check on a loggable day and reports the requested state', () => {
@@ -361,7 +361,6 @@ describe('CalendarDayDetail (mobile)', () => {
     const tree = renderDetail({ entries: [entry], loggable: true, onEntryChange })
     expect(checks(tree)).toHaveLength(1)
     expect(checks(tree)[0]!.props).toMatchObject({ accessibilityLabel: 'Read', accessibilityState: { checked: true, disabled: false } })
-    expect(dots(tree)).toHaveLength(0)
     press(checks(tree)[0])
     expect(onEntryChange).toHaveBeenCalledWith(entry, false)
   })
@@ -535,7 +534,5 @@ describe('CalendarDayDetail mixed-type family carry', () => {
     const tree = renderDetail({ selectedDate: loggedDate, entries: dayMap.get(loggedDate) ?? [] })
     expect(textsOf(tree)).toContain('Good child')
     expect(openers(tree).map((row) => row.props.accessibilityLabel)).toEqual([`Good child, ${en.calendar.status.completed}`])
-    expect(dots(tree)[0]!.props.accessibilityLabel).toBe(en.calendar.status.completed)
-    expect(dots(tree)[0]!.props.accessibilityLabel).not.toBe(en.calendar.status.indulged)
   })
 })
