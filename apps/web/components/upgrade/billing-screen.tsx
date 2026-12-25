@@ -70,7 +70,7 @@ function Manage({ provider, state, onManage, t }: Readonly<{ provider: Provider;
   const blocked = ['portal-opening', 'offline'].includes(state)
   return (
     <>
-      <ListRow title={t(failed ? 'upgrade.billing.retry' : MANAGE_KEY[provider])} trailing={<Icon name={provider === 'play' ? 'brand-google-play' : 'external-link'} size={20} />} disabled={blocked} onClick={onManage} />
+      <ListRow title={t(failed ? 'upgrade.billing.retry' : MANAGE_KEY[provider])} trailing={<Icon name="external-link" size={20} />} disabled={blocked} onClick={onManage} />
       {failed ? null : <Caption>{t(provider === 'play' ? 'upgrade.billing.actions.managePlayHint' : 'upgrade.billing.actions.manageHint')}</Caption>}
       <ManageState provider={provider} state={state} t={t} />
     </>
