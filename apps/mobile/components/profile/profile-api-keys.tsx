@@ -4,7 +4,7 @@ import { useRouter } from 'expo-router'
 import { useTranslation } from 'react-i18next'
 import { useQueryClient } from '@tanstack/react-query'
 import type { ApiKeyCreateRequest, ApiKeyCreateResponse } from '@orbit/shared/types'
-import { openApiKeyScopeOrStartStepUp, submitApiKeyCreation } from '@orbit/shared/utils'
+import { getFriendlyErrorMessage, openApiKeyScopeOrStartStepUp, submitApiKeyCreation } from '@orbit/shared/utils'
 import type { Profile } from '@orbit/shared/types/profile'
 import { API_KEY_EXPIRY_DEFAULT } from '@orbit/shared/validation'
 import { API } from '@orbit/shared/api'
@@ -38,17 +38,18 @@ interface ProfileApiKeysProps {
 }
 
 function useApiKeyStepUp(isReadOnly: boolean, expiresAt: string) {
+  const { t } = useTranslation()
   const router = useRouter()
   const accountId = useAuthStore((state) => state.user?.userId ?? null)
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState(false)
+  const [error, setError] = useState<string | null>(null)
 
   async function begin(revokeKeyId: string | null) {
     if (busy) return
     const startingAccountGeneration = getAccountGeneration()
     const ownsAccount = () => getAccountGeneration() === startingAccountGeneration
     setBusy(true)
-    setError(false)
+    setError(null)
     try {
       await apiClient(
         API.apiKeys.requestCreationChallenge,
@@ -63,9 +64,9 @@ function useApiKeyStepUp(isReadOnly: boolean, expiresAt: string) {
       retainApiKeyExpiryDraft(expiresAt)
       router.push('/step-up?operation=keys')
       setBusy(false)
-    } catch {
+    } catch (caught: unknown) {
       if (!ownsAccount()) return
-      setError(true)
+      setError(getFriendlyErrorMessage(caught, t, 'stepUp.requestError'))
       setBusy(false)
     }
   }
@@ -97,7 +98,7 @@ function ApiKeysLock({ title, top, stepUp, onBack }: Readonly<{ title: string; t
         top={top}
         scene={PROFILE_SCENES.keysLock}
         title={t('profile.keys.lockTitle')}
-        line={stepUp.error ? t('stepUp.requestError') : t('profile.apiKeys.stepUpBody')}
+        line={stepUp.error ?? t('profile.apiKeys.stepUpBody')}
         ways={<PillButton loading={stepUp.busy} onPress={() => void stepUp.start()}>{t('profile.apiKeys.stepUpAction')}</PillButton>}
       />
     </FlowScreen>
@@ -174,7 +175,7 @@ export function ProfileApiKeys({ profile, unlocked, top, onBack, onMcp }: Readon
             <Caption>{t('orbitMcp.apiKeysDescription')}</Caption>
             {management.createKeyError && !creationMode ? <ErrorText>{management.createKeyError}</ErrorText> : null}
             {management.revokeKeyError ? <ErrorText>{management.revokeKeyError}</ErrorText> : null}
-            {stepUp.error ? <ErrorText>{t('stepUp.requestError')}</ErrorText> : null}
+            {stepUp.error ? <ErrorText>{stepUp.error}</ErrorText> : null}
             <Sky least={190} short={150} />
           </View>
         </PageScreen>
