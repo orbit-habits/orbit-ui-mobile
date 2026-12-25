@@ -683,6 +683,37 @@ async function withGooglePage(target, platform, runFlow) {
   }
 }
 
+/** The Metro manifest with the bundle of `deadPort`, so the development build loads a manifest and then finds no server for its bundle. */
+const withDeadBundle = (manifest, metroPort, deadPort) => manifest.replace(new RegExp(`(//(?:127\\.0\\.0\\.1|localhost)):${metroPort}/`, "g"), `$1:${deadPort}/`)
+
+// Maestro opens the development build on this loopback fixture, which serves the manifest of Metro with a bundle URL where nothing listens.
+// The iPhone then shows the red screen "Could not connect to development server." of React Native, as when Metro stalls under load (#3100).
+async function withDeadDevServer(target, platform, runFlow) {
+  if (platform !== "ios") return await runFlow(["-e", "DEAD_SERVER_LINK="])
+  const { ports } = target
+  const closed = createServer()
+  await new Promise((ready, reject) => closed.once("error", reject).listen(0, "127.0.0.1", ready))
+  const deadPort = closed.address().port
+  await new Promise((done) => closed.close(done))
+  const server = createServer(async (request, response) => {
+    try {
+      const headers = Object.fromEntries(["accept", "expo-platform", "expo-dev-client-id"].filter((name) => request.headers[name]).map((name) => [name, request.headers[name]]))
+      const manifest = await fetch(`http://127.0.0.1:${ports.metro}${request.url}`, { method: request.method, headers })
+      const kept = [...manifest.headers].filter(([name]) => !["content-length", "content-encoding", "transfer-encoding", "connection"].includes(name))
+      response.writeHead(manifest.status, Object.fromEntries(kept)).end(withDeadBundle(await manifest.text(), ports.metro, deadPort))
+    } catch (error) {
+      response.writeHead(500).end(String(error))
+    }
+  })
+  await new Promise((ready, reject) => server.once("error", reject).listen(0, "127.0.0.1", ready))
+  try {
+    const link = `exp+orbit://expo-development-client/?url=${encodeURIComponent(`http://localhost:${server.address().port}`)}&disableOnboarding=1`
+    return await runFlow(["-e", `DEAD_SERVER_LINK=${link}`])
+  } finally {
+    await new Promise((done) => server.close(done))
+  }
+}
+
 /** Runs Maestro flows on one phone of the slot. Each flow starts on a fresh app. */
 async function phoneFlow(target, platform, files) {
   const { ports, state } = target
@@ -709,7 +740,9 @@ async function phoneFlow(target, platform, files) {
       ? await withMinimumVersion(target, platform, runFlow)
       : tags.includes("google-page")
         ? await withGooglePage(target, platform, runFlow)
-        : await runFlow()
+        : tags.includes("dead-dev-server")
+          ? await withDeadDevServer(target, platform, runFlow)
+          : await runFlow()
     const steps = result.stdout.split("\n").filter((line) => /COMPLETED|FAILED|rror/.test(line))
     if (result.status !== 0) failed += 1
     console.log(`${result.status === 0 ? "pass" : "FAIL"} ${platform} ${file}\n${result.status === 0 ? "" : `${steps.slice(-8).join("\n")}\n${result.stderr.slice(-800)}\nPictures: ${output}`}`)
