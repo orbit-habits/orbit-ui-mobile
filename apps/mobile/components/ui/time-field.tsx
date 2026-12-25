@@ -20,12 +20,6 @@ import type { TimeFieldProps } from '@orbit/shared/contracts/forms'
 import {
   DAY_PERIODS,
   resolveHourCycle,
-  changeTimeFieldInput,
-  commitTimeFieldPickerDraft,
-  initialTimeFieldPickerDraft,
-  presentTimeFieldValue,
-  parseTypedTimeFieldValue,
-  reconcileTimeFieldInput,
   selectTimeFieldHour,
   selectTimeFieldMinute,
   selectTimeFieldPeriod,
@@ -36,6 +30,7 @@ import {
   to12Hour,
   type DayPeriod,
 } from '@orbit/shared/utils'
+import { createUseTimeField } from '@orbit/shared/hooks'
 import { Clock3, X } from '@/components/ui/icons'
 import { PillButton } from '@/components/ui/pill-button'
 import { Proposed } from '@/components/ui/proposed'
@@ -44,6 +39,8 @@ import { Sheet, useSheetHost } from '@/components/ui/sheet'
 import { createTokensV2 } from '@/lib/theme'
 import { useAppTheme } from '@/lib/use-app-theme'
 import { useProfile } from '@/hooks/use-profile'
+
+const useTimeField = createUseTimeField({ useState, useRef, useEffect })
 
 const ROW_HEIGHT = TOUCH_TARGET_MIN
 const COLUMN_HEIGHT = 220
@@ -329,70 +326,14 @@ export function TimeField({
   const resolvedProfileHourCycle = resolveHourCycle(profile?.uses24HourClock, i18n.language)
   const resolvedHourCycle = hourCycle ?? resolvedProfileHourCycle
   const resolvedLabel = label ?? accessibilityLabel ?? placeholder ?? t('common.selectTime')
-  const presentedValue = presentTimeFieldValue(value, resolvedHourCycle)
-  const [focused, setFocused] = useState(false)
-  const [inputDraft, setInputDraft] = useState<{ text: string; hourCycle: 'h23' | 'h12' } | null>(null)
-  const previousHourCycle = useRef(resolvedHourCycle)
-  const pendingCommit = useRef(false)
-  if (inputDraft && inputDraft.hourCycle !== resolvedHourCycle) {
-    const reconciledDraft = reconcileTimeFieldInput(inputDraft.text, inputDraft.hourCycle, resolvedHourCycle)
-    setInputDraft({ text: reconciledDraft.draft, hourCycle: resolvedHourCycle })
-  }
-  const inputValue = inputDraft?.text ?? presentedValue
-
-  useEffect(() => {
-    if (previousHourCycle.current === resolvedHourCycle) return
-    previousHourCycle.current = resolvedHourCycle
-    const parsed = parseTypedTimeFieldValue(inputValue, resolvedHourCycle)
-    if (!disabled && !commitOnBlur && parsed && parsed !== value) onChange(parsed)
-  }, [resolvedHourCycle, inputValue, value, onChange, disabled, commitOnBlur])
-  const [open, setOpen] = useState(false)
-  const [pickerDraft, setPickerDraft] = useState({ hour24: 9, minute: 0 })
   const { sheetRef, closeSheet } = useSheetHost()
+  const { inputValue, open, setOpen, pickerDraft, setPickerDraft, beginTyping, changeText, finishTyping, clearField, openPicker, applyDraft } = useTimeField({
+    value, hourCycle: resolvedHourCycle, disabled, commitOnBlur, commitTypedClearOnBlur, onChange, onClear, onTyping, closeSheet,
+  })
+  const [focused, setFocused] = useState(false)
 
   const canClear = !disabled && value.length > 0 && onClear != null
   const { hour12, period } = to12Hour(pickerDraft.hour24)
-
-  function handleChange(displayValue: string) {
-    const change = changeTimeFieldInput(displayValue, inputValue, resolvedHourCycle)
-    setInputDraft({ text: change.draft, hourCycle: resolvedHourCycle })
-    pendingCommit.current = true
-    onTyping?.()
-    if (change.clear) {
-      if (!commitTypedClearOnBlur) onClear?.()
-      return
-    }
-    if (!commitOnBlur && change.parsed) onChange(change.parsed)
-  }
-
-  function finishTyping() {
-    const parsed = parseTypedTimeFieldValue(inputValue, resolvedHourCycle)
-    if (!disabled && commitOnBlur && pendingCommit.current && parsed) onChange(parsed)
-    pendingCommit.current = false
-    if (!disabled && commitTypedClearOnBlur && inputDraft?.text === '') onClear?.()
-    setInputDraft(null)
-  }
-
-  function clearField() {
-    pendingCommit.current = false
-    if (inputDraft) setInputDraft({ text: '', hourCycle: resolvedHourCycle })
-    onClear?.()
-  }
-
-  function openPicker() {
-    const now = new Date()
-    setPickerDraft(initialTimeFieldPickerDraft(value, now))
-    setOpen(true)
-  }
-
-  function applyDraft() {
-    closeSheet(() => {
-      setOpen(false)
-      pendingCommit.current = false
-      setInputDraft(null)
-      onChange(commitTimeFieldPickerDraft(pickerDraft))
-    })
-  }
 
   return (
     <View style={[styles.root, containerStyle]} data-error={error ? '' : undefined}>
@@ -410,11 +351,11 @@ export function TimeField({
           finishTyping()
         }}
         onSubmit={commitOnBlur ? finishTyping : undefined}
-        onChange={handleChange}
+        onChange={changeText}
         onClear={clearField}
         onFocus={() => {
             setFocused(true)
-            setInputDraft({ text: presentedValue, hourCycle: resolvedHourCycle })
+            beginTyping()
         }}
         onOpenPicker={openPicker}
         placeholder={placeholder}

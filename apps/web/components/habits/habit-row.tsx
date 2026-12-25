@@ -3,12 +3,11 @@
 import { SPACING, TOUCH_TARGET_MIN } from '@orbit/shared/theme'
 
 import { memo, useId, type CSSProperties, type KeyboardEvent, type ReactNode, type RefCallback } from 'react'
-import { agreeHourArticle, getHabitRowSelectionSpacerWidth, getHabitRowTypeLabelKey, HABIT_ROW_MIN_HEIGHT, isHabitDoneForRange, isLoggedParentHabitRow, stripInlineMarkdown, visibleHabitRowMetaTokens } from '@orbit/shared/utils'
+import { agreeHourArticle, buildHabitRowMenuItems, getHabitRowSelectionSpacerWidth, getHabitRowTypeLabelKey, HABIT_ROW_MIN_HEIGHT, isHabitDoneForRange, isLoggedParentHabitRow, runHabitRowMenuAction, stripInlineMarkdown, visibleHabitRowMetaTokens } from '@orbit/shared/utils'
 import { PersonalTextAction } from '@/components/ui/personal-text-action'
 import { useTimeFormat } from '@/hooks/use-time-format'
 import { useTranslations } from 'next-intl'
 import type { HabitRowBase, HabitStatus } from '@orbit/shared/contracts/lists'
-import type { MenuItem } from '@orbit/shared/contracts/overlay'
 import type { NormalizedHabit } from '@orbit/shared/types/habit'
 import { ChevronDown } from '@/components/ui/icons'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -71,42 +70,6 @@ interface HabitRowProps {
 function shownCheckState(state: HabitStatus, done: boolean, shown: boolean): HabitStatus {
   if (state === 'bad' || shown === done) return state
   return shown ? 'done' : 'empty'
-}
-
-export function buildMenuItems(
-  t: ReturnType<typeof useTranslations>,
-  actions: HabitRowActions,
-  canDrillInto: boolean,
-  completionReadOnly: boolean,
-  isGeneral: boolean,
-  state: HabitStatus,
-): MenuItem[] {
-  const items: MenuItem[] = []
-  if (actions.onEdit) items.push({ id: 'edit', label: t('common.edit'), icon: 'pencil' })
-  if (actions.onSkip && !completionReadOnly && !isGeneral) items.push({ id: 'skip', label: t('habits.actions.skip'), icon: 'player-skip-forward' })
-  if (actions.onReschedule && state !== 'done' && !completionReadOnly) items.push({ id: 'reschedule', label: t('habits.actions.rescheduleAstra'), icon: 'calendar-event' })
-  if (actions.onAddSubHabit) items.push({ id: 'add', label: t('habits.actions.addSubHabit'), icon: 'subtask' })
-  if (actions.onMoveParent) items.push({ id: 'move', label: t('habits.actions.moveUnder'), icon: 'arrows-move' })
-  if (actions.onDuplicate) items.push({ id: 'duplicate', label: t('habits.actions.duplicate'), icon: 'copy' })
-  if (actions.onEnterSelectMode) items.push({ id: 'select', label: t('common.select'), icon: 'checkbox' })
-  if (canDrillInto) items.push({ id: 'drill', label: t('habits.actions.openSubHabits'), icon: 'list-tree' })
-  if (actions.onDelete) items.push({ id: 'delete', label: t('habits.actions.delete'), icon: 'trash', destructive: true })
-  return items
-}
-
-export function runMenuAction(actions: HabitRowActions, id: string): void {
-  const handlers: Record<string, (() => unknown) | undefined> = {
-    add: actions.onAddSubHabit,
-    move: actions.onMoveParent,
-    skip: actions.onSkip,
-    reschedule: actions.onReschedule,
-    edit: actions.onEdit,
-    duplicate: actions.onDuplicate,
-    select: actions.onEnterSelectMode,
-    drill: actions.onDrillInto,
-    delete: actions.onDelete,
-  }
-  handlers[id]?.()
 }
 
 function SelectionSpacer({ width }: Readonly<{ width: number }>) {
@@ -222,7 +185,7 @@ function HabitRowView({
   const loggedParent = isLoggedParentHabitRow(habit, hasChildren)
   const visibleMeta = visibleHabitRowMetaTokens(meta, loggedParent)
   const hiddenNextDue = loggedParent ? undefined : meta.find((token): token is Extract<HabitRowMetaToken, { kind: 'future' }> => typeof token !== 'string' && token.kind === 'future')
-  const menuItems = buildMenuItems(t, actions, canDrillInto, completionReadOnly, habit.isGeneral, graphicState)
+  const menuItems = buildHabitRowMenuItems(t, { actions, completionReadOnly, isGeneral: habit.isGeneral, isDone: graphicState === 'done', canDrillInto })
   const { rowRef, narrow } = useHabitRowMetadataFit(JSON.stringify([habit.id, meta, selectMode, selected, structuralColumn, hasChildren, menuItems.length > 0, child, depth, depthSupportingMeta]), largeText, measureRef, description !== undefined)
   const supportingMeta = !selectMode && (depthSupportingMeta || narrow)
   const isChild = child || depth > 0
@@ -252,7 +215,7 @@ function HabitRowView({
   function handleMenuSelect(id: string) {
     const { onSkip } = actions
     if (id === 'skip' && leavesAtSkip && onSkip) skipPress.write(onSkip)
-    else runMenuAction(actions, id)
+    else runHabitRowMenuAction(actions, id)
   }
 
   const { struck, titleTone } = rowTitleLook(habit.isBadHabit, check.done, loggedParent, isChild)

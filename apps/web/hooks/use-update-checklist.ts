@@ -3,7 +3,7 @@
 import { applyHabitChecklistDetails,rollbackHabitChecklistDetails } from '@orbit/shared/hooks'
 import { useQueryClient } from '@tanstack/react-query'
 import { habitKeys,profileKeys,rollbackCachedHabitPatch,refetchHabitDetails,habitListMutationKey } from '@orbit/shared/query'
-import { optimisticUpdateChecklist } from '@/lib/habit-optimistic-helpers'
+import { optimisticPatchHabit } from '@/lib/habit-optimistic-helpers'
 import type { ChecklistItem,HabitScheduleItem } from '@orbit/shared/types/habit'
 import { updateChecklist as updateChecklistAction } from '@/lib/actions/habits'
 import { useAccountScopedMutation } from '@/hooks/use-account-scoped-mutation'
@@ -37,7 +37,7 @@ export function useUpdateChecklist() {
 
       queryClient.setQueriesData<HabitScheduleItem[]>(
         { queryKey: habitKeys.lists() },
-        (old) => old ? optimisticUpdateChecklist(old, habitId, items) : old,
+        (old) => old ? optimisticPatchHabit(old, habitId, { checklistItems: items }) : old,
       )
       const { previousDetail } = applyHabitChecklistDetails(queryClient, habitId, items)
 

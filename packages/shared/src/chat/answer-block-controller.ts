@@ -1,7 +1,8 @@
 import {
-  blockAnswerErrorKey, blockAnswerOptions, blockCloseOutcome, formatBlockAnswer, hasBlockAnswer, isSameBlockAnswer,
+  blockAnswerErrorKey, blockAnswerOptions, formatBlockAnswer, hasBlockAnswer, isSameBlockAnswer,
   type AnswerBlockProps,
 } from './block-answer'
+import { AnswerCardStore } from './state-store'
 import type { BlockAnswer } from '../types/chat'
 
 type AnswerTranslationKey = 'answered' | 'closed' | 'alreadyAnswered' | 'invalid' | 'error' |
@@ -27,21 +28,9 @@ function answerSnapshot(props: AnswerBlockProps, state: AnswerBlockState): Block
   return { blockId: props.definition.block.blockId, selectedIds: [...state.selectedIds], ...(freeText ? { freeText } : {}) }
 }
 
-export class AnswerBlockController {
-  private state: AnswerBlockState = { selectedIds: [], freeText: '', expandedIds: [], acting: false, settled: null, error: null, uncertainAnswer: null }
-  private readonly listeners = new Set<() => void>()
-  /** True only after this controller's own submit settles the card while the focus did not move elsewhere, because only then did the focus sit inside it. */
-  focusWhenClosed = false
-
-  getSnapshot = (): AnswerBlockState => this.state
-  subscribe = (listener: () => void): (() => void) => {
-    this.listeners.add(listener)
-    return () => { this.listeners.delete(listener) }
-  }
-
-  private update(patch: Partial<AnswerBlockState>): void {
-    this.state = { ...this.state, ...patch }
-    for (const listener of this.listeners) listener()
+export class AnswerBlockController extends AnswerCardStore<AnswerBlockState> {
+  constructor() {
+    super({ selectedIds: [], freeText: '', expandedIds: [], acting: false, settled: null, error: null, uncertainAnswer: null })
   }
 
   setFreeText = (freeText: string): void => { this.update({ freeText }) }
@@ -54,21 +43,12 @@ export class AnswerBlockController {
     this.update({ expandedIds: this.state.expandedIds.includes(id) ? this.state.expandedIds.filter(expanded => expanded !== id) : [...this.state.expandedIds, id] })
   }
 
-  /** Closes the card at once and asks the API to keep it closed. A failure reopens the card with its answers kept. */
   async close(props: AnswerBlockProps, t: AnswerTranslator): Promise<void> {
     if (getAnswerBlockView(props, this.state, t).closeDisabled) return
-    this.update({ settled: { text: t('closed'), answered: false }, error: null })
-    const reopen = () => { this.update({ settled: null, error: t('error') }) }
-    try {
-      const outcome = blockCloseOutcome(await props.interaction!.close!(props.definition.block.blockId))
-      if (outcome === 'alreadyAnswered') this.update({ settled: { text: t('alreadyAnswered'), answered: false } })
-      else if (outcome === 'error') reopen()
-    } catch { reopen() }
-  }
-
-  private settleSubmit(text: string, answered: boolean, focusMovedAway?: () => boolean): void {
-    this.focusWhenClosed = !(focusMovedAway?.() ?? false)
-    this.update({ settled: { text, answered } })
+    await this.closeCard(
+      () => props.interaction!.close!(props.definition.block.blockId),
+      { closed: t('closed'), alreadyAnswered: t('alreadyAnswered'), error: t('error') },
+    )
   }
 
   /** `focusMovedAway` reads once, when the card settles, whether the person already took focus out of the card. */
