@@ -94,8 +94,31 @@ export interface ChoiceRowProps {
   multiple?: boolean
   /** The label is a text that a person wrote. */
   personal?: boolean
+  /** The mark of a habit, before the words. */
+  mark?: React.ReactNode
   disabled?: boolean
   onSelect: () => void
+}
+
+/** The emoji of a habit, or the first letter of its name in a quiet circle. Each app adds its own sizes. */
+export interface HabitMarkProps {
+  emoji?: string | null
+  title: string
+}
+
+export interface PickListItem { id: string; title: string; note?: string; emoji?: string | null }
+
+/** Things of the account to choose from: many can be on. `full` means that the choice holds no more. */
+export interface PickListProps {
+  label: string
+  /** The things are habits, so each row starts with its mark. */
+  habits?: boolean
+  items: readonly PickListItem[]
+  selected: ReadonlySet<string>
+  full: boolean
+  searchLabel: string
+  searchMiss: string
+  onToggle: (id: string) => void
 }
 
 /** A line that adds one more line to a list. It looks like an empty field and opens a real one. */
@@ -226,17 +249,26 @@ export interface PartDotsProps {
   total: number
 }
 
+/** One fact of the quiet line of a habit on the dial. */
+export interface DialFact {
+  kind: 'late' | 'slip' | 'clean' | 'time' | 'checklist' | 'next' | 'description'
+  text: string
+  /** The words for a screen reader, when the text alone does not say it. */
+  spoken?: string
+}
+
 export interface DialHabit {
   id: string
+  /** Empty for a habit with no emoji: the dial shows the first letter of its name. */
   emoji: string
   title: string
-  /** The line below the name: the hour, the count or the sub-habits. */
-  meta?: React.ReactNode
+  /** The one line below the name. `buildDialFacts` makes it. */
+  facts?: readonly DialFact[]
+  /** The name for a screen reader: the title with each fact. */
+  spoken?: string
   /** The object of the film that this habit shows in front, if it has one. */
   object?: SceneObject
   done: boolean
-  /** The word for a late habit, such as "Late". */
-  late?: string
   /** The sub-habits, as dots while they are closed. */
   parts?: PartDotsProps & { label: string }
   /** A sub-habit stands on the inner orbit. */
@@ -259,7 +291,7 @@ export interface DayDialProps {
   onOpen: (id: string) => void
   onToggleParts: (id: string) => void
   onCheck: (id: string) => void
-  /** The quiet actions below the habit in front. `name` is the full name for a screen reader when the word is short. */
+  /** The round icon buttons below the habit in front. `name` or `label` names each one for a screen reader and for a tooltip. */
   actions?: (id: string) => readonly DialAction[]
   checkLabel: (id: string) => string
   label: string
@@ -268,10 +300,7 @@ export interface DayDialProps {
 export interface DialAction {
   id: string
   label: string
-  name?: string
   icon: React.ComponentType<{ size?: number; strokeWidth?: number; color?: string }>
-  /** The icon stands alone, and `name` or `label` names it for a screen reader. */
-  iconOnly?: boolean
   onPress: () => void
 }
 
@@ -286,7 +315,7 @@ export interface SceneSpec {
   options?: Readonly<Record<string, unknown>>
   /** Orbit is on a part that has the opposite paper, such as the desk. */
   flip?: boolean
-  /** The habit in front of the day, by its place. A change turns the ring and starts nothing again. */
+  /** The habit in front of the day, by its place. The ring follows each change in its direction, from its angle and speed of that moment, and starts nothing again. */
   front?: number
   /** One object or null for each habit of the day. */
   objects?: readonly (SceneObject | null)[]
@@ -343,8 +372,8 @@ export interface MomentScreenProps extends ScreenBaseProps {
   max?: number
   /** `false`: the tab bar leaves while this moment is open, as it does for a flow. The drawing of the moment has no bar. */
   bar?: boolean
-  /** The screen tells a result, such as a message that was sent: a screen reader reads it when the screen opens. */
-  announce?: boolean
+  /** A screen reader reads the title and the line when the screen opens: `status` for a result, such as a message that was sent, and `alert` for a page that did not open. */
+  announce?: 'status' | 'alert'
 }
 
 /** A sentence and its desk. In a window the sentence is in the middle and the desk is at the right. */
@@ -375,13 +404,14 @@ export interface PageScreenProps extends ScreenBaseProps {
  * The page while its data loads: the same places as the ready page. Every shape of the app beats together, a line at a
  * time, from the place of Orbit. The create button and the tools belong to the page, so they come with it.
  */
-export type PageSkeletonShape = 'day' | 'list' | 'month' | 'sun' | 'habit' | 'flow' | 'settings' | 'talk' | 'words' | 'plans'
+export type PageSkeletonShape = 'day' | 'list' | 'month' | 'sun' | 'habit' | 'flow' | 'settings' | 'talk' | 'words' | 'plans' | 'sentence' | 'goals' | 'medals' | 'streak' | 'hours' | 'week' | 'range'
 
 export interface PageSkeletonProps {
   shape: PageSkeletonShape
   label: string
   /** Web: the name of a root page, as on the ready page. */
   name?: string
+  /** The number of rows, and of weeks in the month shape. */
   rows?: number
   /** The real top line of the page, so that only the content waits. Without it, a detail page has the way back and the others have an empty line. */
   top?: React.ReactNode

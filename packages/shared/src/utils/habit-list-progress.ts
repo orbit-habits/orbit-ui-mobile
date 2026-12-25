@@ -53,7 +53,7 @@ export function buildHabitDateBuckets(
     result.push({
       key: '__overdue__',
       isOverdue: true,
-      habits: [...overdue].sort((a, b) => a.dueDate.localeCompare(b.dueDate)),
+      habits: [...overdue].sort((a, b) => (a.dueDate < b.dueDate ? -1 : a.dueDate > b.dueDate ? 1 : 0)),
     })
   }
 

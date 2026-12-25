@@ -19,7 +19,9 @@ import java.io.BufferedReader
 import java.io.InputStreamReader
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.Calendar
 import java.util.Locale
+import java.util.TimeZone
 import java.text.DateFormatSymbols
 
 class OrbitWidgetService : RemoteViewsService() {
@@ -106,6 +108,18 @@ internal data class WidgetDayState(
     val totalCount: Int,
     val isTomorrow: Boolean
 )
+
+internal fun isWidgetDayOver(prefs: android.content.SharedPreferences): Boolean {
+    val endedSave = prefs.getLong(OrbitWidgetProvider.CACHE_DAY_OVER, 0L)
+    return endedSave > 0L && endedSave == prefs.getLong("habits_updated_at", 0L)
+}
+
+/** The saved habits belong to one day, so on another day the card never shows them as today. */
+internal fun isSameWidgetDay(savedAt: Long, now: Long, zone: TimeZone = TimeZone.getDefault()): Boolean {
+    val saved = Calendar.getInstance(zone).apply { timeInMillis = savedAt }
+    val current = Calendar.getInstance(zone).apply { timeInMillis = now }
+    return saved.get(Calendar.YEAR) == current.get(Calendar.YEAR) && saved.get(Calendar.DAY_OF_YEAR) == current.get(Calendar.DAY_OF_YEAR)
+}
 
 internal fun prepareWidgetDay(apiHabits: List<ApiHabit>, dayOffset: Int): WidgetDayState {
     val isTomorrow = dayOffset == 1
@@ -449,19 +463,21 @@ class OrbitWidgetFactory(
             prefs.getString("lang", null),
             prefs.getString("empty_reason", null),
             prefs.getLong("habits_updated_at", 0L) > 0L,
+            isWidgetDayOver(prefs),
             prefs.getBoolean(OrbitWidgetProvider.CACHE_REFRESHING, false),
             prefs.getBoolean(OrbitWidgetProvider.CACHE_LOADING_SKELETON, false)
         )
     }
 
     /** Clears only this factory. The provider derives its loading or signed-out card from ownership. */
-    private fun renderPlaceholder() {
+    private fun renderPlaceholder(dayOver: Boolean = false) {
         habits = emptyList()
         habitsSession = null
 
         val prefs = context.getSharedPreferences("orbit_widget_cache", Context.MODE_PRIVATE)
         prefs.edit()
             .remove(renderSessionKey)
+            .putLong(OrbitWidgetProvider.CACHE_DAY_OVER, if (dayOver) prefs.getLong("habits_updated_at", 0L) else 0L)
             .putBoolean(OrbitWidgetProvider.CACHE_REFRESHING, false)
             .apply()
     }
@@ -521,7 +537,9 @@ class OrbitWidgetFactory(
             // by another account. These returns only avoid rendering a result somebody else supersedes.
 
             if (widgetData == null) {
-                renderPlaceholder()
+                val prefs = context.getSharedPreferences("orbit_widget_cache", Context.MODE_PRIVATE)
+                renderPlaceholder(dayOver = prefs.getString("habits_session", null) == OrbitWidgetModule.sessionKey(token)
+                    && !isSameWidgetDay(prefs.getLong("habits_updated_at", 0L), System.currentTimeMillis()))
                 return
             }
 
@@ -555,6 +573,7 @@ class OrbitWidgetFactory(
                     else -> ""
                 })
                 .putString(renderSessionKey, OrbitWidgetModule.sessionKey(token))
+                .putLong(OrbitWidgetProvider.CACHE_DAY_OVER, 0L)
                 .putBoolean(OrbitWidgetProvider.CACHE_REFRESHING, false)
                 .putBoolean(OrbitWidgetProvider.CACHE_LOADING_SKELETON, false)
                 .apply()
@@ -577,18 +596,19 @@ class OrbitWidgetFactory(
 
     /**
      * Returns parsed widget data, preferring a recent app-pushed cache, then a live fetch, then
-     * the last cached payload. Only the network fetch can fail, so a blip or a blocked
+     * the last cached payload of the same day. Only the network fetch can fail, so a blip or a blocked
      * binder-thread request degrades to stale data instead of a blank list.
      */
     private fun resolveWidgetData(token: String): HabitWidgetResponse? {
         val prefs = context.getSharedPreferences("orbit_widget_cache", Context.MODE_PRIVATE)
         val session = OrbitWidgetModule.sessionKey(token)
-        val cachedData = if (prefs.getString("habits_session", null) == session) {
+        val savedAt = prefs.getLong("habits_updated_at", 0L)
+        val cachedData = if (prefs.getString("habits_session", null) == session && isSameWidgetDay(savedAt, System.currentTimeMillis())) {
             parseWidgetResponse(prefs.getString("habits_json", null))
         } else {
             null
         }
-        val cacheAge = System.currentTimeMillis() - prefs.getLong("habits_updated_at", 0L)
+        val cacheAge = System.currentTimeMillis() - savedAt
         if (cachedData != null && cacheAge in 0L..FRESH_WINDOW_MS) {
             return cachedData
         }

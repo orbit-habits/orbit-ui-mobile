@@ -81,6 +81,23 @@ function createWays(canCreate: boolean, blocked: boolean, loading: boolean, open
   )
 }
 
+function ApiKeysLock({ title, top, stepUp, onBack }: Readonly<{ title: string; top: ReactNode; stepUp: ReturnType<typeof useApiKeyStepUp>; onBack: () => void }>) {
+  const t = useTranslations()
+  return (
+    <FlowScreen label={title} onDismiss={onBack}>
+      <MomentScreen
+        announce={stepUp.error ? 'alert' : undefined}
+        top={top}
+        scene={PROFILE_SCENES.keysLock}
+        title={t('profile.keys.lockTitle')}
+        line={stepUp.error ?? t('profile.apiKeys.stepUpBody')}
+        // eslint-disable-next-line local/max-button-words -- Canvas Orbit Perfil draws this label under D42.
+        ways={<PillButton disabled={!stepUp.accountReady} loading={stepUp.busy} onClick={() => void stepUp.start()}>{t('profile.apiKeys.stepUpAction')}</PillButton>}
+      />
+    </FlowScreen>
+  )
+}
+
 export function ProfileApiKeys({ profile, unlocked, top, onBack, onMcp }: Readonly<ProfileApiKeysProps>) {
   const t = useTranslations()
   const queryClient = useQueryClient()
@@ -150,19 +167,11 @@ export function ProfileApiKeys({ profile, unlocked, top, onBack, onMcp }: Readon
             {management.createKeyError && !creationMode ? <ErrorText>{management.createKeyError}</ErrorText> : null}
             {management.revokeKeyError ? <ErrorText>{management.revokeKeyError}</ErrorText> : null}
             {stepUp.error ? <ErrorText>{stepUp.error}</ErrorText> : null}
+            <div data-scene="sky" aria-hidden="true" className="k-sky" style={{ height: 190 }} />
           </section>
         </PageScreen>
       ) : (
-        <FlowScreen label={title} onDismiss={onBack}>
-          <MomentScreen
-            top={top}
-            scene={PROFILE_SCENES.keysLock}
-            title={t('profile.keys.lockTitle')}
-            line={stepUp.error ?? t('profile.apiKeys.stepUpBody')}
-            // eslint-disable-next-line local/max-button-words -- Canvas Orbit Perfil draws this label under D42.
-            ways={<PillButton disabled={!stepUp.accountReady} loading={stepUp.busy} onClick={() => void stepUp.start()}>{t('profile.apiKeys.stepUpAction')}</PillButton>}
-          />
-        </FlowScreen>
+        <ApiKeysLock title={title} top={top} stepUp={stepUp} onBack={onBack} />
       )}
       {creationMode || createdKey ? (
         <ApiKeyCreateFlow

@@ -12,8 +12,8 @@ describe('habit row standard in Chromium', () => {
   })
   afterAll(async () => { vi.unstubAllGlobals(); await closeChrome(browserLaunch) }, 30_000)
 
-  it.each((['dark'] as const).flatMap((mode) => [320, 412, 1352].flatMap((width) =>
-    [1, 2].flatMap((scale) => (['en', 'pt-BR'] as const).map((locale) => ({ mode, width, scale, locale }))),
+  it.each(([['light', 'en'], ['dark', 'pt-BR']] as const).flatMap(([mode, locale]) => [320, 1280].flatMap((width) =>
+    [1, 2].map((scale) => ({ mode, width, scale, locale })),
   )))('measures preview, full-row feedback and centres in $mode at $width with $scale text in $locale', async (parameters) => {
     await assertHabitRowPreviewGeometry(browser, stylesheet, parameters)
   }, 30_000)

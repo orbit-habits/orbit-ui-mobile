@@ -33,12 +33,12 @@ export function WrappedCover({ top, closedMonthLabel, period, onSelectPeriod, st
     return (
       <div className="relative flex min-h-0 flex-1 flex-col">
         <PageSkeleton shape="sun" label={t('wrapped.loading')} />
-        <div className="absolute inset-x-0 top-0 z-10">{top}</div>
+        <div className="absolute inset-x-0 top-0 z-6">{top}</div>
       </div>
     )
   }
   if (state === 'failed') {
-    return <MomentScreen top={top} title={t('wrapped.failTitle')} line={t('wrapped.error')} scene={{ act: 'tumble', options: { target: 'sky' } }} ways={<RetryWay label={t('wrapped.retry')} onRetry={onRetry} />} />
+    return <MomentScreen announce="alert" top={top} title={t('wrapped.failTitle')} line={t('wrapped.error')} scene={{ act: 'tumble', options: { target: 'sky' } }} ways={<RetryWay label={t('wrapped.retry')} onRetry={onRetry} />} />
   }
   if (state === 'empty') {
     return <MomentScreen top={top} title={t('pro.wrapped.none')} line={t('wrapped.empty')} scene={{ act: 'search', options: { target: 'sky' } }}>{views}{closedMonthLabel ? <Caption>{closedMonthLabel}</Caption> : null}</MomentScreen>

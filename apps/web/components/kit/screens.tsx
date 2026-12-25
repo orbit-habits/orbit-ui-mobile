@@ -1,3 +1,4 @@
+import { PageScroll } from './page-scroll'
 import type { MomentScreenProps, PageScreenProps, SentenceScreenProps } from '@orbit/shared/contracts/kit'
 import { BigTitle, PageName } from './big-title'
 import { Lead } from './words'
@@ -12,10 +13,10 @@ export function MomentScreen({ name, top, scene, figure, figureHidden, title, li
     <div data-screen="moment" data-paper={paper} className="k-screen">
       <PageName>{name}</PageName>
       {top}
-      <div className="k-speech" role={announce ? 'status' : undefined}>
+      <div className="k-speech">
         <div className="k-told">
           {figure ? <div className="k-body"><strong className="k-huge k-figure" data-scene="huge" data-long={figure.length > 2 || undefined} aria-hidden={figureHidden || undefined}>{figure}</strong></div> : null}
-          <div className="k-ask"><BigTitle max={max} level={name ? 2 : 1}>{title}</BigTitle>{line ? <Lead>{line}</Lead> : null}</div>
+          <div className="k-ask" role={announce}><BigTitle max={max} level={name ? 2 : 1}>{title}</BigTitle>{line ? <Lead>{line}</Lead> : null}</div>
           {children ? <div className="k-body">{children}</div> : null}
         </div>
         {ways ? <Ways>{ways}</Ways> : null}
@@ -51,7 +52,7 @@ export function PageScreen({ name, top, scene, title, head, children, side, dock
       {title ? <div className="k-ask"><BigTitle level={name ? 2 : 1}>{title}</BigTitle></div> : null}
       {head}
       <div className="k-columns">
-        {fill ? children : <div key={scrollKey} className="k-scroll">{children}</div>}
+        {fill ? children : <PageScroll key={scrollKey}>{children}</PageScroll>}
         {side ? <section className="k-side">{side}</section> : null}
       </div>
       {dock ? <div className="k-page-dock">{dock}</div> : null}

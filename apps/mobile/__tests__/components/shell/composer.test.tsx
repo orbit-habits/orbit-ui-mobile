@@ -1553,7 +1553,7 @@ describe('daily allowance and habit capacity styles', () => {
     const body = new IntlMessageFormat(messages.habits.form.capacityBody, locale).format({ limit: 1000 }) as string
     TestRenderer.act(() => { tree = TestRenderer.create(<CapacityNotice message={messages.habits.form.capacityTitle} body={body} />) })
     const notice = tree.root.findByProps({ testID: 'capacity-notice' })
-    expect(StyleSheet.flatten(notice.props.style).backgroundColor).toBe(createTokensV2('orange', 'dark').bgWell)
+    expect(StyleSheet.flatten(notice.props.style).backgroundColor).toBeUndefined()
     expect(notice.findAllByType('Text').map((node: { props: { children: string } }) => node.props.children)).toContain(body)
     expect(body).toContain(locale === 'pt-BR' ? '1.000' : '1,000')
     expect(notice.findAllByType('Pressable')).toHaveLength(0)

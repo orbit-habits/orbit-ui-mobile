@@ -10,6 +10,12 @@ export function getHabitInlineDepthLimit(windowWidth: number, fontScale = 1, con
 /** The gap between the tokens of a habit row's metadata strip. Both strips render it and the fit rule counts it. */
 export const HABIT_ROW_META_TOKEN_GAP = SPACING.s4
 
+/** The smallest height of a habit row, also for a sub-habit and in a selection. */
+export const HABIT_ROW_MIN_HEIGHT = 50
+
+/** The room that the description keeps at the end of the line of facts. */
+export const HABIT_ROW_DESCRIPTION_MIN_WIDTH = 64
+
 function isNextDueToken(token: string | { kind: string }): boolean {
   return typeof token !== 'string' && token.kind === 'future'
 }
@@ -24,12 +30,13 @@ export function visibleHabitRowMetaTokens<Token extends string | { kind: string 
 }
 
 /**
- * Whether a habit row's metadata moves to the supporting line: one token is wider than the title column,
- * or, with `fitWholeStrip` (a logged parent), the whole strip and its gaps are.
+ * Whether the one line of facts of a habit row needs the full width of the row: the facts, their gaps and
+ * the room of the description are wider than the title column. A description alone always fits, because it ends in an ellipsis.
  */
-export function habitRowMetaNeedsSupportingLine(tokenWidths: readonly number[], available: number, fitWholeStrip: boolean): boolean {
-  const stripWidth = tokenWidths.reduce((total, width) => total + width, 0) + HABIT_ROW_META_TOKEN_GAP * Math.max(tokenWidths.length - 1, 0)
-  return tokenWidths.some((width) => width > available) || (fitWholeStrip && stripWidth > available)
+export function habitRowMetaNeedsSupportingLine(tokenWidths: readonly number[], available: number, hasDescription: boolean): boolean {
+  if (tokenWidths.length === 0) return false
+  const facts = tokenWidths.reduce((total, width) => total + width, 0) + HABIT_ROW_META_TOKEN_GAP * (tokenWidths.length - 1)
+  return facts + (hasDescription ? HABIT_ROW_META_TOKEN_GAP + HABIT_ROW_DESCRIPTION_MIN_WIDTH : 0) > available
 }
 
 /**

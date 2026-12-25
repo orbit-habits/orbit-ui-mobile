@@ -2,7 +2,7 @@ export type HabitWhenChoice = 'today' | 'tomorrow' | 'everyDay' | 'noDate'
 
 /** The form fields the flow writes. The platform form hook supplies the port, so the logic stays shared. */
 export interface HabitFlowFormPort {
-  setField: (field: 'dueDate' | 'dueTime' | 'dueEndTime' | 'datePhrase' | 'dateIssue' | 'frequencyUnit' | 'frequencyQuantity', value: string | number | null) => void
+  setField: (field: 'dueDate' | 'dueTime' | 'dueEndTime' | 'datePhrase' | 'dateIssue' | 'frequencyUnit' | 'frequencyQuantity' | 'days' | 'monthDays' | 'intervalWeeks', value: string | number | null | readonly string[] | readonly number[]) => void
   chooseItemType: (type: 'task' | 'habit') => void
   setOneTime: () => void
   setRecurring: (restoreDraft?: boolean) => void
@@ -36,6 +36,9 @@ export function answerHabitWhen(port: HabitFlowFormPort, choice: HabitWhenChoice
     port.setRecurring()
     port.setField('frequencyUnit', 'Day')
     port.setField('frequencyQuantity', 1)
+    port.setField('days', [])
+    port.setField('monthDays', [])
+    port.setField('intervalWeeks', 1)
     port.setField('dueDate', today)
     return
   }
