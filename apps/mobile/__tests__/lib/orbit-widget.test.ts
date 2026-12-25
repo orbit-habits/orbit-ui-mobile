@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { API } from '@orbit/shared/api'
-import { Platform } from 'react-native'
+import { AppState, Platform } from 'react-native'
 import { schemes } from '@orbit/shared/theme'
 import type { ColorScheme } from '@orbit/shared/theme'
 import type { ThemeMode } from '@orbit/shared/types/profile'
@@ -34,6 +34,7 @@ function readWidgetSource(relativePath: string) {
 describe('syncWidgetData', () => {
   beforeEach(() => {
     Platform.OS = 'android'
+    AppState.currentState = 'background'
     mocks.getToken.mockReset().mockResolvedValue('account-a-token')
     mocks.fetch.mockReset().mockRejectedValue(new Error('Unexpected widget request'))
     vi.stubGlobal('fetch', mocks.fetch)
@@ -47,6 +48,8 @@ describe('syncWidgetData', () => {
 
   afterEach(() => {
     Platform.OS = 'android'
+    AppState.currentState = 'active'
+    vi.useRealTimers()
     vi.restoreAllMocks()
     vi.unstubAllGlobals()
   })
@@ -167,6 +170,82 @@ describe('syncWidgetData', () => {
     await expect(syncWidgetData()).rejects.toThrow(failure)
 
     expect(mocks.syncWidgetData).not.toHaveBeenCalled()
+  })
+
+  describe('while the app shows', () => {
+    const leaveListeners = new Set<(state: 'active' | 'background' | 'inactive') => void>()
+    const leaveApp = () => {
+      AppState.currentState = 'background'
+      for (const listener of [...leaveListeners]) listener('background')
+    }
+
+    beforeEach(() => {
+      vi.useFakeTimers()
+      AppState.currentState = 'active'
+      leaveListeners.clear()
+      vi.spyOn(AppState, 'addEventListener').mockImplementation((_event, listener) => {
+        leaveListeners.add(listener)
+        return { remove: () => { leaveListeners.delete(listener) } }
+      })
+      let revision = 0
+      mocks.fetch.mockImplementation(() => Promise.resolve(Response.json({ revision: revision += 1 })))
+    })
+
+    it('reads the widget once for ten quick writes, after the last one', async () => {
+      const syncs = Array.from({ length: 10 }, () => syncWidgetData())
+      await vi.advanceTimersByTimeAsync(600)
+      syncs.push(syncWidgetData())
+      await vi.advanceTimersByTimeAsync(600)
+      expect(mocks.fetch).not.toHaveBeenCalled()
+
+      await vi.advanceTimersByTimeAsync(400)
+      await Promise.all(syncs)
+
+      expect(mocks.fetch).toHaveBeenCalledOnce()
+      expect(mocks.syncWidgetData).toHaveBeenCalledExactlyOnceWith(JSON.stringify({ revision: 1 }), 'account-a-token')
+      expect(leaveListeners.size).toBe(0)
+    })
+
+    it('reads at once when the person leaves the app, and reads again for a later write', async () => {
+      const sync = syncWidgetData()
+      await vi.advanceTimersByTimeAsync(100)
+      leaveApp()
+      await sync
+      expect(mocks.syncWidgetData).toHaveBeenCalledOnce()
+
+      await vi.advanceTimersByTimeAsync(5_000)
+      expect(mocks.fetch).toHaveBeenCalledOnce()
+
+      AppState.currentState = 'active'
+      const laterSync = syncWidgetData()
+      await vi.advanceTimersByTimeAsync(1_000)
+      await laterSync
+      expect(mocks.syncWidgetData).toHaveBeenLastCalledWith(JSON.stringify({ revision: 2 }), 'account-a-token')
+    })
+
+    it('reads for the account that is signed in when the wait ends, and never after a sign-out', async () => {
+      const sync = syncWidgetData()
+      mocks.getToken.mockResolvedValue('account-b-token')
+      await vi.advanceTimersByTimeAsync(1_000)
+      await sync
+      expect(mocks.syncWidgetData).toHaveBeenCalledExactlyOnceWith(JSON.stringify({ revision: 1 }), 'account-b-token')
+
+      const syncBeforeSignOut = syncWidgetData()
+      mocks.getToken.mockResolvedValue(null)
+      await vi.advanceTimersByTimeAsync(1_000)
+      await syncBeforeSignOut
+      expect(mocks.fetch).toHaveBeenCalledOnce()
+    })
+
+    it('reports one failure for joined writes', async () => {
+      const failure = new Error('Widget fetch failed')
+      mocks.fetch.mockRejectedValue(failure)
+      const outcomes = Promise.allSettled([syncWidgetData(), syncWidgetData(), syncWidgetData()])
+
+      await vi.advanceTimersByTimeAsync(1_000)
+
+      expect((await outcomes).filter(({ status }) => status === 'rejected')).toEqual([{ status: 'rejected', reason: failure }])
+    })
   })
 })
 

@@ -2,7 +2,7 @@ import reminderWire from '@orbit/shared/test-support/fixtures/habit-reminder-wir
 import { habitScheduleChildSchema } from '@orbit/shared/types/habit'
 import { afterEach, beforeEach, describe, expect, expectTypeOf, it, vi } from 'vitest'
 import { QueryClient, QueryObserver } from '@tanstack/react-query'
-import { Platform } from 'react-native'
+import { AppState, Platform } from 'react-native'
 import { API } from '@orbit/shared/api'
 import {
   gamificationKeys,
@@ -37,6 +37,7 @@ const settleWidget = () => new Promise((resolve) => setTimeout(resolve, 20))
 
 beforeEach(async () => {
   Platform.OS = 'android'
+  AppState.currentState = 'background'
   widgetSyncs.length = 0
   __setOrbitWidgetModuleForTests({
     saveToken: () => Promise.resolve(),

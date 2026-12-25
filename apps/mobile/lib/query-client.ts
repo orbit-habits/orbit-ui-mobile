@@ -1,6 +1,8 @@
 import { captureException } from '@sentry/react-native'
-import { extractBackendStatus, isNetworkUnavailableError } from '@orbit/shared/utils'
-import { configKeys, configureAccountQueryDefaults, habitKeys, shouldRetryQuery, queryRetryDelay } from '@orbit/shared/query'
+import { extractBackendStatus, getAccountDay, getTodayBoundary, isNetworkUnavailableError } from '@orbit/shared/utils'
+import { configKeys, configureAccountQueryDefaults, habitKeys, profileKeys, shouldRetryQuery, queryRetryDelay } from '@orbit/shared/query'
+import type { HabitsFilter } from '@orbit/shared/types/habit'
+import type { Profile } from '@orbit/shared/types/profile'
 import { QueryClient, QueryCache, focusManager, onlineManager } from '@tanstack/react-query'
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import Storage from 'expo-sqlite/kv-store'
@@ -87,6 +89,31 @@ export async function setQueryCacheScope(userId: string | null): Promise<void> {
   await deletePersistedCache(previousKey)
 }
 
+interface SavedEntry {
+  queryKey: readonly unknown[]
+  state: { data: unknown; dataUpdatedAt: number }
+}
+
+function getSingleListDay(queryKey: readonly unknown[]): string | null {
+  if (queryKey[0] !== habitKeys.all[0] || queryKey[1] !== habitKeys.lists()[1]) return null
+  const { dateFrom, dateTo } = (queryKey[2] ?? {}) as HabitsFilter
+  return dateFrom && dateFrom === dateTo ? dateFrom : null
+}
+
+function keepLoggableDays(entries: SavedEntry[], newestUpdate: number): SavedEntry[] {
+  const newestListDay = entries.reduce((latest, { queryKey }) => {
+    const day = getSingleListDay(queryKey)
+    return day !== null && day > latest ? day : latest
+  }, '')
+  const updateDay = getAccountDay(new Date(newestUpdate), queryClient.getQueryData<Profile>(profileKeys.detail())?.timeZone)
+  // WHY: An offline log is newer than every loaded day, so the days count from the last day that the phone loaded: https://github.com/thomasluizon/orbit-tickets/issues/2910
+  const lastDay = newestListDay < updateDay ? newestListDay : updateDay
+  return entries.filter(({ queryKey }) => {
+    const day = getSingleListDay(queryKey)
+    return day === null || getTodayBoundary(day, lastDay) !== 'read-only'
+  })
+}
+
 export async function persistQueryCache({ discardHabitSearches = false } = {}): Promise<void> {
   if (discardHabitSearches) {
     const filters = { queryKey: habitKeys.searches() }
@@ -97,10 +124,7 @@ export async function persistQueryCache({ discardHabitSearches = false } = {}): 
   if (!key) return
   try {
     const cache = queryClient.getQueryCache().getAll()
-    const serializable: {
-      queryKey: readonly unknown[]
-      state: { data: unknown; dataUpdatedAt: number }
-    }[] = []
+    const serializable: SavedEntry[] = []
     for (const query of cache) {
       if (query.state.data === undefined) continue
       if (query.queryKey[0] === configKeys.all[0]) continue
@@ -114,7 +138,7 @@ export async function persistQueryCache({ discardHabitSearches = false } = {}): 
     }
     // WHY: The age counts from the newest entry and not from today, so a device that stays offline keeps its last data: https://github.com/thomasluizon/orbit-tickets/issues/2910
     const newest = serializable.reduce((latest, entry) => Math.max(latest, entry.state.dataUpdatedAt), 0)
-    const entries = serializable.filter((entry) => newest - entry.state.dataUpdatedAt <= MAX_AGE_BEHIND_NEWEST_MS)
+    const entries = keepLoggableDays(serializable.filter((entry) => newest - entry.state.dataUpdatedAt <= MAX_AGE_BEHIND_NEWEST_MS), newest)
     await Storage.setItem(key, JSON.stringify({ version: QUERY_CACHE_VERSION, entries }))
   } catch (error) {
     captureException(error)
@@ -123,6 +147,16 @@ export async function persistQueryCache({ discardHabitSearches = false } = {}): 
 
 export async function clearPersistedQueryCache(): Promise<void> {
   await deletePersistedCache(getCacheKey())
+}
+
+/** Tells whether a start of this account has saved content to show. */
+export async function hasPersistedQueryCache(userId: string): Promise<boolean> {
+  try {
+    return (await Storage.getAllKeys()).includes(`${CACHE_KEY_PREFIX}:${userId}`)
+  } catch (error) {
+    captureException(error)
+    return false
+  }
 }
 
 function liveQueryIsAsNew(queryKey: readonly unknown[], persistedUpdatedAt: number): boolean {
@@ -154,9 +188,11 @@ async function readPersistedCache(key: string): Promise<string | null> {
 export async function restoreQueryCache(): Promise<void> {
   const key = getCacheKey()
   if (!key) return
+  const deletionsAtStart = cacheDeletionCount
   try {
     const raw = await readPersistedCache(key)
-    if (!raw) return
+    // WHY: A refused token refresh can end the session during the read, and its saved data must not come back: https://datatracker.ietf.org/doc/html/rfc6749#section-5.2
+    if (!raw || deletionsAtStart !== cacheDeletionCount) return
     const parsed = JSON.parse(raw) as {
       version?: number
       entries?: { queryKey: unknown[]; state: { data: unknown; dataUpdatedAt: number } }[]

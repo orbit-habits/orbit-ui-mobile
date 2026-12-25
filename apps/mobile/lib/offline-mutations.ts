@@ -717,6 +717,32 @@ export function getMutationScope(type: string): MutationScope | undefined {
   return MUTATION_SCOPES[parsed.data]
 }
 
+let runningCacheWrite: Promise<void> | null = null
+let waitingCacheWrite: { done: Promise<void>; discardHabitSearches: boolean } | null = null
+
+async function writeCacheNow(discardHabitSearches: boolean): Promise<void> {
+  try {
+    await persistQueryCache({ discardHabitSearches })
+  } finally {
+    runningCacheWrite = null
+  }
+}
+
+function persistQueuedChange(discardHabitSearches: boolean): Promise<void> {
+  if (!runningCacheWrite) return (runningCacheWrite = writeCacheNow(discardHabitSearches))
+  if (waitingCacheWrite) {
+    waitingCacheWrite.discardHabitSearches ||= discardHabitSearches
+    return waitingCacheWrite.done
+  }
+  const startWaitingWrite = (): Promise<void> => {
+    const discardsSearches = waitingCacheWrite?.discardHabitSearches ?? discardHabitSearches
+    waitingCacheWrite = null
+    return persistQueuedChange(discardsSearches)
+  }
+  waitingCacheWrite = { discardHabitSearches, done: runningCacheWrite.then(startWaitingWrite, startWaitingWrite) }
+  return waitingCacheWrite.done
+}
+
 async function markQueuedMutation(mutation: QueuedMutation): Promise<string> {
   const { id: queuedMutationId, compactedCreate } = enqueueWithCompaction(mutation)
   if (compactedCreate && (mutation.type === 'deleteHabit' || mutation.type === 'deleteGoal' || mutation.type === 'deleteTag')) {
@@ -742,7 +768,7 @@ async function markQueuedMutation(mutation: QueuedMutation): Promise<string> {
     await markOfflineTombstone(mutation.entityType, mutation.targetEntityId, true)
   }
 
-  await persistQueryCache({ discardHabitSearches: mutation.scope === 'habits' || mutation.scope === 'tags' })
+  await persistQueuedChange(mutation.scope === 'habits' || mutation.scope === 'tags')
   return queuedMutationId
 }
 

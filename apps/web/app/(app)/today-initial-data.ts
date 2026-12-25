@@ -10,9 +10,10 @@ import {
   createPaginatedSchema,
   habitScheduleItemSchema,
   type HabitScheduleItem,
+  type HabitsFilter,
   type PaginatedResponse,
 } from '@orbit/shared/types/habit'
-import { serverAuthFetch } from '@/lib/server-fetch'
+import { serverRenderFetch } from '@/lib/server-fetch'
 import { buildTodayFilters } from './today-model'
 
 const paginatedHabitsSchema = createPaginatedSchema(habitScheduleItemSchema)
@@ -21,6 +22,16 @@ export interface TodayInitialHabits {
   queryKey: ReturnType<typeof habitKeys.list>
   items: HabitScheduleItem[]
   totalCount: number
+}
+
+async function readHabitsPage(filters: HabitsFilter): Promise<PaginatedResponse<HabitScheduleItem>> {
+  const page = await serverRenderFetch(
+    buildUrlWithQuery(API.habits.list, buildHabitQueryString(filters)),
+    { cache: 'no-store' },
+    paginatedHabitsSchema,
+  )
+  if (!page) throw new Error('The session expired before the habits preload')
+  return page
 }
 
 export async function loadTodayInitialHabits(
@@ -39,24 +50,12 @@ export async function loadTodayInitialHabits(
     showGeneralOnToday: false,
   })
   const queryKey = habitKeys.list(habitListQueryFilters(filters, true))
-  const queryString = buildHabitQueryString(filters)
 
   try {
-    const firstPage = await serverAuthFetch(
-      buildUrlWithQuery(API.habits.list, queryString),
-      { cache: 'no-store' },
-      paginatedHabitsSchema,
+    const firstPage = await readHabitsPage(filters)
+    const items = await fetchAllPaginatedItems<HabitScheduleItem, PaginatedResponse<HabitScheduleItem>>(
+      async (page) => page === 1 ? firstPage : readHabitsPage({ ...filters, page }),
     )
-    const items = firstPage.totalPages > 1
-      ? await fetchAllPaginatedItems<HabitScheduleItem, PaginatedResponse<HabitScheduleItem>>(async (page) => {
-          if (page === 1) return firstPage
-          return serverAuthFetch(
-            buildUrlWithQuery(API.habits.list, buildHabitQueryString({ ...filters, page })),
-            { cache: 'no-store' },
-            paginatedHabitsSchema,
-          )
-        })
-      : firstPage.items
     return { queryKey, items: deduplicateHabitList(items), totalCount: firstPage.totalCount }
   } catch {
     return null

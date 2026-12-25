@@ -1,3 +1,4 @@
+import { AppState } from 'react-native'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   __setOrbitWidgetModuleForTests,
@@ -25,6 +26,7 @@ describe('syncWidgetData account ownership', () => {
 
   beforeEach(() => {
     vi.clearAllMocks()
+    AppState.currentState = 'background'
     widgetModule = {
       saveToken: vi.fn(),
       clearToken: vi.fn(),

@@ -50,6 +50,7 @@ export {
   invalidateHabitDependents,
   invalidateDerivedHabitLogQueries,
   invalidateHabitFamily,
+  invalidateHabitsBesideLists,
   showsAfterHabitLog,
   offScreenQueryKeys,
   invalidateBulkMoveParentQueries,
