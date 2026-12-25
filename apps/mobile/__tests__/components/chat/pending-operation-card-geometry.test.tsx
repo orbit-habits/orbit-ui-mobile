@@ -98,6 +98,8 @@ function expectTrailingLines(bounds: ReturnType<ReturnType<typeof Yoga.Node.crea
 
 afterEach(async () => { vi.useRealTimers(); __setWindowDimensions({ width: 412, height: 915, scale: 1, fontScale: 1 }); await i18n.changeLanguage('en'); vi.clearAllMocks() })
 
+const MARK_ROOM = 24 + 8
+
 describe('Pending preview geometry on Android', () => {
   it.each([320, 412].flatMap(width => locales.flatMap(locale => [1, 2].map(scale => ({ width, locale, scale })))))('keeps the finished task words at their pending width and breaks its summary only between words at $width in $locale with text scale $scale', async ({ width, locale, scale }) => {
     __setWindowDimensions({ width, height: 1800, scale: 1, fontScale: scale })
@@ -115,7 +117,7 @@ describe('Pending preview geometry on Android', () => {
       expect(renderedText(tree.toJSON())).toContain(i18n.t('blockFrame.status.done'))
       expect(renderedText(tree.toJSON())).toContain(i18n.t('chat.action.open'))
       const done = summaryOf()
-      expect(done.width).toBeGreaterThanOrEqual(pending.width - 0.5)
+      expect(done.width, 'the finished words stand beside the mark of the habit and lose no other room').toBeGreaterThanOrEqual(pending.width - MARK_ROOM - 0.5)
       for (const word of done.label.split(' ').filter(Boolean)) {
         expect(regularTextWidth(word, 12 * scale), word).toBeLessThanOrEqual(done.width)
       }

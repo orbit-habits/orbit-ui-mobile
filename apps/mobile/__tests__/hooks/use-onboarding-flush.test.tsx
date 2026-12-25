@@ -6,6 +6,7 @@ import type { Profile } from '@orbit/shared/types/profile'
 
 import { useOnboardingFlush } from '@/hooks/use-onboarding-flush'
 import { setAccountId } from '@/lib/account-scope'
+import { useAppToastStore } from '@/stores/app-toast-store'
 import { advanceSessionEpoch } from '@/lib/session-epoch'
 
 const TestRenderer = require('react-test-renderer')
@@ -297,6 +298,23 @@ describe('useOnboardingFlush', () => {
     expect(mocks.draftState.reset).not.toHaveBeenCalled()
     expect(mocks.queryClient.setQueryData).not.toHaveBeenCalled()
     expect(mocks.captureError).toHaveBeenCalledTimes(1)
+  })
+
+  it('says that the first habit is not saved, and sends it again after a short wait', async () => {
+    vi.useFakeTimers()
+    try {
+      mocks.applyOnboarding.mockRejectedValueOnce(new Error('network'))
+      await renderFlush()
+      expect(mocks.applyOnboarding).toHaveBeenCalledTimes(1)
+      expect(useAppToastStore.getState().currentToast?.toast.message).toBeTruthy()
+
+      await TestRenderer.act(async () => { await vi.advanceTimersByTimeAsync(5000) })
+
+      expect(mocks.applyOnboarding).toHaveBeenCalledTimes(2)
+      expect(mocks.draftState.reset).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('does nothing when the account has already completed onboarding', async () => {

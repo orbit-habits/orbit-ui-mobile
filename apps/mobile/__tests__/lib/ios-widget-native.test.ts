@@ -59,8 +59,18 @@ describe.skipIf(process.platform !== 'darwin')('compiled WidgetKit state and ses
     return JSON.parse(execFileSync(executable, ['timeline'], { input: JSON.stringify(scenario), encoding: 'utf8' })) as TimelineResult
   }
 
-  it.each([undefined, 600])('replaces an expired foreground session with the sign-in state, including midnight (%s)', (secondsBeforeMidnight) => {
-    const result = timeline([{ afterSeconds: 1200, status: 401 }, { afterSeconds: 2100 }], secondsBeforeMidnight)
+  it('keeps the habits of the day when the access token expires', () => {
+    const result = timeline([{ afterSeconds: 1200, status: 401 }, { afterSeconds: 2100, status: 401 }])
+    for (const step of result.steps) {
+      expect(step.timeline).toEqual(result.foreground)
+      expect(step.snapshot).toEqual(result.foreground)
+      expect(step.tokenPresent).toBe(true)
+      expect(step.reloadPolicy).toBe('after900')
+    }
+  })
+
+  it('asks to open Orbit when the access token expired and the day changed', () => {
+    const result = timeline([{ afterSeconds: 1200, status: 401 }, { afterSeconds: 2100 }], 600)
     expect(result.foreground).toMatchObject({ signedOut: false, rows: ['foreground'] })
     for (const step of result.steps) {
       expect(step.timeline).toEqual({ signedOut: true, completed: -1, rows: [] })
@@ -73,7 +83,7 @@ describe.skipIf(process.platform !== 'darwin')('compiled WidgetKit state and ses
   })
 
   it.each(['en', 'pt-BR'])('retains %s for the signed-out open-app state', (language) => {
-    const result = timeline([{ afterSeconds: 120, status: 401 }], undefined, language)
+    const result = timeline([{ afterSeconds: 1200, status: 401 }], 600, language)
     expect(result.steps[0]).toMatchObject({ language, snapshotLanguage: language, timeline: { signedOut: true } })
   })
 

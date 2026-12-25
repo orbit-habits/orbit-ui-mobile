@@ -56,7 +56,8 @@ describe.each([{ locale: 'en', messages: en }, { locale: 'pt-BR', messages: ptBR
       expect(screen.getByRole('heading', { level: 1, name: messages.profile.support.success.replace('|', ' ') })).toBeInTheDocument()
       expect(screen.getByText(messages.profile.support.successHint.replace('{email}', 'ada@example.com'))).toBeInTheDocument()
       fireEvent.click(screen.getByRole('button', { name: messages.common.done }))
-      expect(mocks.push).toHaveBeenCalledWith('/about')
+      expect(mocks.push).not.toHaveBeenCalled()
+      expect(mocks.back).toHaveBeenCalledWith('/profile')
     })
   })
 
@@ -73,6 +74,19 @@ describe.each([{ locale: 'en', messages: en }, { locale: 'pt-BR', messages: ptBR
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: messages.profile.support.retry })) })
     expect(mocks.send).toHaveBeenCalledTimes(2)
     expect(JSON.stringify(mocks.send.mock.lastCall)).toContain('It broke.')
+  })
+
+  it('goes back to the kept message from the failure page, to change it before the next send', async () => {
+    stubMedia(false)
+    mocks.send.mockRejectedValue(new Error('Failed'))
+    mount(locale, messages)
+    fireEvent.click(screen.getByRole('radio', { name: messages.profile.support.subjects.problem.option }))
+    fireEvent.change(screen.getByRole('textbox', { name: messages.profile.support.message }), { target: { value: 'It broke.' } })
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: messages.profile.support.send })) })
+    fireEvent.click(screen.getByRole('button', { name: messages.profile.support.editMessage }))
+    expect(screen.getByRole('textbox', { name: messages.profile.support.message })).toHaveValue('It broke.')
+    expect(screen.queryByRole('button', { name: messages.profile.support.retry })).not.toBeInTheDocument()
+    expect(mocks.send).toHaveBeenCalledOnce()
   })
 
   it('keeps the words offline and states the reason', () => {

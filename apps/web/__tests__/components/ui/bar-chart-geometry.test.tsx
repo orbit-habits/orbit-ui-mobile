@@ -170,6 +170,7 @@ describe('BarChart measured geometry', () => {
         if (element.dataset.slot === 'bar-chart-readout') measureReadout = this.callback
         else this.callback([{ contentRect: { width: width - 32 } }])
       }
+      unobserve() {}
       disconnect() {}
     })
     const { container } = render(<NextIntlClientProvider locale={locale} messages={locale === 'en' ? en : ptBR}>

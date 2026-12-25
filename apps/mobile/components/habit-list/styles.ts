@@ -80,6 +80,7 @@ export function createStyles(tokens: AppTokens, margin: number) {
 
     dateGroupHeading: { fontFamily: 'Geist_400Regular', fontSize: 13, color: tokens.fg3, paddingTop: SPACING.s24, paddingBottom: SPACING.s4 },
     sectionInset: {},
+    edgeToEdge: { marginHorizontal: -margin },
     generalCaption: { paddingBottom: SPACING.s8 },
     listContent: {
       paddingHorizontal: margin,
@@ -110,7 +111,7 @@ export function createStyles(tokens: AppTokens, margin: number) {
       gap: 12,
     },
     drillErrorWrap: {
-      alignItems: 'center',
+      alignItems: 'flex-start',
       gap: 16,
       paddingHorizontal: margin,
       paddingVertical: SPACING.s32,
@@ -128,7 +129,6 @@ export function createStyles(tokens: AppTokens, margin: number) {
       fontSize: 14,
       lineHeight: 21,
       color: tokens.fg2,
-      textAlign: 'center',
     },
     drillEmptyText: {
       fontFamily: 'Geist_400Regular',

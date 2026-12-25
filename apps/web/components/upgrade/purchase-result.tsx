@@ -8,6 +8,7 @@ import type { BillingDetails } from '@orbit/shared/types/subscription'
 import { formatPurchaseResult, resolvePurchaseResult, type PurchaseResult as PurchaseResultSentence } from '@orbit/shared/utils'
 import { MomentScreen } from '@/components/kit/screens'
 import { PillButton } from '@/components/ui/pill-button'
+import { FlowScreen } from '@/components/ui/flow-screen'
 import { IconButton } from '@/components/ui/icon-button'
 import { X } from '@/components/ui/icons'
 import { useAccountScopedState } from '@/hooks/use-session-reset'
@@ -76,7 +77,8 @@ function PurchaseResultDialog({ result, accountId, from, timeZone, knownOrigin, 
     onOpen(origin ?? '/')
   }
   return (
-    <div role="dialog" aria-modal="true" aria-label={t('pro.on.title').replace('|', ' ')} data-paper="moment" className="fixed inset-0 z-modal flex flex-col pt-[var(--safe-top)] pb-[var(--safe-bottom)] pl-[var(--safe-left)] pr-[var(--safe-right)]" data-purchase-result="">
+    <FlowScreen label={t('pro.on.title').replace('|', ' ')} onDismiss={onClose}>
+      <div data-paper="moment" data-purchase-result="" className="flex min-h-0 flex-1 flex-col">
       <MomentScreen
         paper="moment"
         title={t('pro.on.title')}
@@ -88,6 +90,7 @@ function PurchaseResultDialog({ result, accountId, from, timeZone, knownOrigin, 
           <IconButton label={t('common.close')} onClick={onClose}><X size={20} strokeWidth={2} aria-hidden="true" /></IconButton>
         </>}
       />
-    </div>
+      </div>
+    </FlowScreen>
   )
 }

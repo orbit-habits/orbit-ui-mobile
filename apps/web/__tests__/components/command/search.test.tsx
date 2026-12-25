@@ -57,7 +57,6 @@ beforeEach(() => {
   mocks.wide = false
   mocks.timeZone = 'UTC'
   Element.prototype.scrollIntoView = vi.fn()
-  vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} })
   mocks.query.mockReturnValue(result([]))
 })
 afterEach(() => { Reflect.deleteProperty(navigator, 'onLine') })
@@ -446,7 +445,8 @@ describe('habit search', () => {
     fireEvent.change(screen.getByRole('combobox'), { target: { value: 'walk' } })
     const well = (await screen.findByRole('option', { name: /^Walk/ })).querySelector('[data-slot="press-surface"]')?.firstElementChild
     expect(well).toHaveClass('size-6')
-    expect(well?.firstElementChild).toHaveClass('text-[18px]')
+    expect(well?.firstElementChild).toHaveClass('k-mark')
+    expect(well).toHaveTextContent('🚶')
   })
   it('lets the shell scroll results while the palette keeps its own list scroller', () => {
     const page = mount(true)

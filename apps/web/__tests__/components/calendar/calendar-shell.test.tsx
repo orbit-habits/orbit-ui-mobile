@@ -134,8 +134,7 @@ describe('Calendar shell helpers', () => {
     expect(screen.getByText('None logged')).toBeInTheDocument()
     const outcomes = [...document.querySelectorAll('[data-legend-outcome]')]
     expect(outcomes.map((node) => node.getAttribute('data-legend-outcome'))).toEqual(['full', 'partial', 'none', 'loggable'])
-    expect(outcomes.map((node) => (node.firstElementChild as HTMLElement).style.getPropertyValue('--s'))).toEqual(['22px', '14px', '5px', '22px'])
-    expect(document.querySelector('[data-legend-outcome="none"]')).toHaveClass('k-none')
-    expect(document.querySelector('[data-legend-outcome="loggable"]')).toHaveClass('k-now')
+    expect(outcomes.map((node) => node.firstElementChild?.getAttribute('data-mark'))).toEqual(['full', 'part', 'none', 'now'])
+    expect(outcomes.map((node) => node.querySelectorAll('svg circle').length)).toEqual([2, 2, 1, 0])
   })
 })

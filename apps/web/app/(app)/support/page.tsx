@@ -5,7 +5,6 @@ import { extractBackendFieldErrors, getBackendFieldError } from '@orbit/shared/u
 
 import { useState, useCallback, useRef } from 'react'
 import { useTranslations } from 'next-intl'
-import { useRouter } from 'next/navigation'
 import { useProfile } from '@/hooks/use-profile'
 import { useOffline } from '@/hooks/use-offline'
 import {
@@ -56,9 +55,8 @@ function readSupportDraft(): SupportDraft {
 
 export default function SupportPage() {
   const t = useTranslations()
-  const router = useRouter()
   const goBackOrFallback = useGoBackOrFallback()
-  const { profile } = useProfile()
+  const { profile, isError: profileFailed } = useProfile()
   const { isOnline } = useOffline()
 
   const [initialDraft] = useState(readSupportDraft)
@@ -181,10 +179,11 @@ export default function SupportPage() {
     <ProfileShell>
         <SupportGuided
         sent={success}
-        onOpenAbout={() => router.push('/about')}
+        onDone={() => { setSuccess(false); goBackOrFallback('/profile') }}
         onDismissResult={() => setSuccess(false)}
         step={step}
         email={resolvedEmail}
+        emailPending={!profile && !profileFailed}
         subject={subject}
         message={message}
         appVersion={appVersion}
@@ -216,6 +215,11 @@ export default function SupportPage() {
           if (!message.trim()) setMessageError(t('profile.support.messageRequired'))
         }}
         onSend={() => void handleSend()}
+        onEdit={() => {
+          setError(null)
+          setValidationMessage(null)
+          setMessageFocusRequest((request) => request + 1)
+        }}
         onBack={() => setStep('subject')}
         onClose={() => goBackOrFallback('/profile')}
             />

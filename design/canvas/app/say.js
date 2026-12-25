@@ -1,4 +1,4 @@
-// The words of the screens. Each text comes from the app, in the two languages, and new-words.json holds the ones that the redesign changes. L() holds only the example data and the captions of this page.
+// The words of the screens. Each text comes from the app, in the two languages. L() holds only the example data and the captions of this page.
 const [words, icons] = await Promise.all(["words.json", "icons.json"].map((f) => fetch(f).then((r) => r.json())));
 export const page = { lang: "pt-BR", mode: "dark" };
 export const L = (pt, en) => (page.lang === "en" ? en : pt);
