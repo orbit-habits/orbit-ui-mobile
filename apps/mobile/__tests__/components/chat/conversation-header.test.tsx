@@ -18,10 +18,11 @@ vi.mock('@/lib/api-client', () => ({
 
 vi.mock('expo-router', () => ({
   useRouter: () => ({ push: vi.fn() }),
+  Link: () => null,
 }))
 
 vi.mock('@/components/chat/chat-empty-state', () => ({
-  ChatEmptyState: () => React.createElement('ChatEmptyStateStub'),
+  ChatEmptyState: ({ title }: { title: string }) => React.createElement('ChatEmptyStateStub', { title }),
 }))
 
 vi.mock('@/components/chat/proactive-action', () => ({ ProactiveAction: () => null }))
@@ -119,6 +120,14 @@ describe('AstraConversation header (mobile)', () => {
 
     expect(useUIStore.getState().astraConversationOpen).toBe(false)
   })
+})
+
+it.each([["I'm back|at midnight", "I'm back|at midnight"], ['How can I help', 'How can|I help']])('draws the title "%s" of the message limit in two lines', (limitTitle, lines) => {
+  const chat = { ...buildChat(), isOnline: true, atMessageLimit: true, limitTitle, limitLine: '' }
+  let tree!: ReturnType<typeof TestRenderer.create>
+  void TestRenderer.act(() => { tree = TestRenderer.create(<AstraConversation chat={chat} />) })
+  expect(hosts(tree).find((node) => String(node.type) === 'ChatEmptyStateStub')!.props.title).toBe(lines)
+  void TestRenderer.act(() => tree.unmount())
 })
 
 it('opens and reopens the proactive message without following a previous streaming thread', () => {
