@@ -6,6 +6,7 @@ import { API } from '@orbit/shared/api'
 import { createMockCalendarSyncEvent, createMockProfile } from '@orbit/shared/__tests__/factories'
 import { installHabitHookHarness } from '@/__tests__/support/habit-hook-harness'
 import { CalendarImportContent } from '@/components/calendar-sync/calendar-import-content'
+import { advanceAccountGeneration } from '@/lib/session-epoch'
 
 vi.mock('expo-router', () => ({
   useIsFocused: () => true,
@@ -32,23 +33,38 @@ describe('calendar import of more than 100 events on Android', () => {
   let tree: ReactTestRenderer | undefined
   afterEach(() => { void act(() => { tree?.unmount() }) })
 
-  it('sends two bulk create requests of 100 and 1 habits and shows one result', async () => {
+  async function openImport() {
     harness.setRoute(`GET ${API.profile.get}`, () => Response.json(createMockProfile({ timeZone: 'UTC', hasProAccess: true })))
     harness.setRoute(`GET ${API.calendar.events}`, () => Response.json(events))
     harness.setRoute(`GET ${API.calendar.autoSyncState}`, () => Response.json({ enabled: false, status: 'Idle', lastSyncedAt: null, hasGoogleConnection: true }))
     harness.setRoute(`GET ${API.calendar.autoSyncSuggestions}`, () => Response.json([]))
     harness.setRoute(`GET ${API.calendar.calendars}`, () => Response.json([]))
-    harness.setRoute(`POST ${API.habits.bulk}`, (request) => Response.json({
-      results: (request.body as { habits: { title: string }[] }).habits.map((habit, index) => ({ index, status: 'Success', habitId: `id-${habit.title}`, title: habit.title, error: null, field: null })),
-    }))
+    harness.setRoute(`POST ${API.habits.bulk}`, (request) => createdAll(request.body))
     await act(async () => {
       tree = create(<QueryClientProvider client={harness.queryClient}><ImportScreen /></QueryClientProvider>)
       await new Promise((resolve) => setTimeout(resolve, 0))
     })
     await vi.waitFor(() => expect(importButton(tree!.root).length).toBeGreaterThan(0))
+  }
+  const bulkSizes = () => harness.requests.filter((request) => request.method === 'POST' && request.path === API.habits.bulk).map((request) => (request.body as { habits: unknown[] }).habits.length)
+  const createdAll = (body: unknown) => Response.json({
+    results: (body as { habits: { title: string }[] }).habits.map((habit, index) => ({ index, status: 'Success', habitId: `id-${habit.title}`, title: habit.title, error: null, field: null })),
+  })
+
+  it('sends two bulk create requests of 100 and 1 habits and shows one result', async () => {
+    await openImport()
     await act(async () => { (importButton(tree!.root)[0]!.props as { onClick: () => void }).onClick(); await new Promise((resolve) => setTimeout(resolve, 0)) })
 
     await vi.waitFor(() => expect(tree!.root.findAll((node) => node.props.accessibilityRole === 'header' && node.props.accessibilityLabel === 'calendar.doneTitle').length).toBeGreaterThan(0))
-    expect(harness.requests.filter((request) => request.method === 'POST' && request.path === API.habits.bulk).map((request) => (request.body as { habits: unknown[] }).habits.length)).toEqual([100, 1])
+    expect(bulkSizes()).toEqual([100, 1])
+  })
+
+  it('sends no event of the first account after another account signs in', async () => {
+    await openImport()
+    harness.setRoute(`POST ${API.habits.bulk}`, (request) => { advanceAccountGeneration(); return createdAll(request.body) })
+    await act(async () => { (importButton(tree!.root)[0]!.props as { onClick: () => void }).onClick(); await new Promise((resolve) => setTimeout(resolve, 50)) })
+
+    expect(bulkSizes()).toEqual([100])
+    expect(tree!.root.findAll((node) => node.props.accessibilityLabel === 'calendar.doneTitle')).toHaveLength(0)
   })
 })
