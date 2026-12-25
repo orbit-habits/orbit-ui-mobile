@@ -7,7 +7,7 @@ import type { HabitDetail, HabitDetailChild, HabitFullDetail, HabitScheduleItem,
 import { buildChildrenIndex, normalizeHabits } from '../utils/habit-normalization'
 import { removeHabitDetailChild } from '../utils/habit-detail-flow'
 import { restoreDeletedHabits } from '../utils/habit-delete-restore'
-import { buildOptimisticSkipPatch, clearOptimisticSkipMarker, findHabitInList, optimisticSkipMarker, findHabitInTree, getTomorrowDateString, optimisticPatchHabit, withChildren, type HabitTreeNode } from '../utils/habit-optimistic'
+import { buildOptimisticSkipPatch, clearOptimisticSkipMarker, findHabitInList, optimisticSkipMarker, findHabitInTree, getTomorrowDateString, isCompletedInRange, optimisticPatchHabit, withChildren, type HabitTreeNode } from '../utils/habit-optimistic'
 import type { HabitListSnapshots } from './keys'
 import { gamificationKeys, habitKeys, profileKeys } from './keys'
 
@@ -272,13 +272,13 @@ function restoreSkipBranch<T extends HabitTreeNode>(
 export function updateHabitListsForDate(
   queryClient: QueryClient,
   date: string,
-  updater: (items: HabitScheduleItem[]) => HabitScheduleItem[],
+  updater: (items: HabitScheduleItem[], filters: HabitsFilter) => HabitScheduleItem[],
   options: { includeUnfiltered?: boolean } = {},
 ): void {
   for (const [key, items] of queryClient.getQueriesData<HabitScheduleItem[]>({ queryKey: habitKeys.lists() })) {
     if (options.includeUnfiltered === false && !(key[2] as HabitsFilter).dateFrom) continue
     if (!items || !includesDate(key[2] as HabitsFilter, date)) continue
-    setCachedHabitList(queryClient, key, items, updater(items))
+    setCachedHabitList(queryClient, key, items, updater(items, key[2] as HabitsFilter))
   }
 }
 
@@ -415,10 +415,10 @@ export function rollbackDatedHabitLists(
       if (!currentItems || !currentHabit || !isDatedCompletionApplied(currentHabit, occurrenceDate, intent, optimisticLogId)) return currentItems
       const instances = currentHabit.instances.flatMap((instance) => instance.date !== occurrenceDate ? [instance] : previousOccurrence ? [previousOccurrence] : [])
       if (previousOccurrence && !instances.includes(previousOccurrence)) instances.push(previousOccurrence)
-      const completedBefore = previousHabit.instances.some((instance) => instance.status === 'Completed')
+      const completedBefore = isCompletedInRange(previousHabit.instances, filters)
       const restoredItems = optimisticPatchHabit(currentItems, habitId, {
         isCompleted: previousHabit.isCompleted,
-        isLoggedInRange: instances.some((instance) => instance.status === 'Completed') || (!completedBefore && previousHabit.isLoggedInRange === true),
+        isLoggedInRange: isCompletedInRange(instances, filters) || (!completedBefore && previousHabit.isLoggedInRange === true),
         instances,
       })
       const restoredHabit = findHabitInList(restoredItems, habitId)

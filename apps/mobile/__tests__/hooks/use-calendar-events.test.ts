@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { calendarKeys } from '@orbit/shared/query'
-import { QueryClient, QueryObserver } from '@tanstack/query-core'
+import { calendarKeys, queryRetryDelay, shouldRetryQuery } from '@orbit/shared/query'
+import { createApiClientError } from '@orbit/shared/utils'
+import { QueryClient, QueryObserver, type QueryObserverOptions } from '@tanstack/query-core'
 import { ZodError } from 'zod'
 import { createMockCalendarSyncEvent } from '@orbit/shared/__tests__/factories'
 
@@ -11,7 +12,9 @@ import {
 
 const mocks = vi.hoisted(() => ({
   useQuery: vi.fn(),
+  fetchQuery: vi.fn(() => Promise.resolve({ hasGoogleConnection: true })),
   useQueryClient: vi.fn(() => ({
+    fetchQuery: mocks.fetchQuery,
     cancelQueries: vi.fn(async () => {}),
     getQueryData: vi.fn(),
     setQueryData: vi.fn(),
@@ -97,6 +100,38 @@ describe('mobile useCalendarEvents', () => {
     expect(result.error).toBeInstanceOf(ZodError)
     expect(result.data).toBeUndefined()
     queryClient.clear()
+  })
+
+  it('asks for no events when the account has no Google connection', async () => {
+    const queryFn = useCapturedQueryFn()
+    mocks.fetchQuery.mockResolvedValueOnce({ hasGoogleConnection: false })
+
+    expect(await queryFn()).toEqual({ status: 'not-connected' })
+    expect(mocks.apiClient).not.toHaveBeenCalled()
+  })
+
+  it('shows the error after one wait when the connection read and the events meet a rate limit', async () => {
+    vi.useFakeTimers()
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: shouldRetryQuery, retryDelay: queryRetryDelay } } })
+    mocks.useQueryClient.mockReturnValueOnce(queryClient as never)
+    let options: QueryObserverOptions | undefined
+    mocks.useQuery.mockImplementation((config: QueryObserverOptions) => { options = config; return { data: undefined } })
+    mocks.apiClient.mockRejectedValue(createApiClientError(429, null, 'Unavailable'))
+    useCalendarEvents({ timeZone: 'UTC' })
+    const observer = new QueryObserver(queryClient, options!)
+    const stop = observer.subscribe(() => undefined)
+    try {
+      await vi.advanceTimersByTimeAsync(124_999)
+      expect(observer.getCurrentResult().isLoading).toBe(true)
+      await vi.advanceTimersByTimeAsync(1_000)
+      expect(observer.getCurrentResult().error).toMatchObject({ status: 429 })
+      await vi.advanceTimersByTimeAsync(600_000)
+      expect(mocks.apiClient).toHaveBeenCalledTimes(7)
+    } finally {
+      stop()
+      queryClient.clear()
+      vi.useRealTimers()
+    }
   })
 
   it('returns an empty connected list when no events are available', async () => {

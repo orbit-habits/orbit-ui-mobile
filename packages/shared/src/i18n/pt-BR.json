@@ -79,6 +79,7 @@
     "bellWithCount": "Avisos não lidos: {count}",
     "empty": "Nenhum aviso por enquanto",
     "loadError": "Não foi possível carregar os avisos",
+    "loadMoreError": "Não foi possível carregar os avisos mais antigos.",
     "markReadError": "Não foi possível marcar o aviso como lido. Tente de novo.",
     "markAllReadError": "Não foi possível marcar os avisos como lidos. Tente de novo.",
     "deleteError": "Não foi possível apagar o aviso. Tente de novo.",
@@ -695,6 +696,7 @@
       "matchDescription": "na descrição",
       "matchTag": "na tag",
       "matchChild": "dentro de",
+      "partOf": "Parte de {parent}",
       "screenTitle": "Busca",
       "title": "Buscar hábitos",
       "question": "O que você procura?",
@@ -774,8 +776,7 @@
       "openSubHabits": "Abrir os sub-hábitos",
       "unlog": "Marcar como não feito",
       "rescheduleAstra": "Reagendar",
-      "reschedule": "Reagendar",
-      "moreShort": "Mais"
+      "reschedule": "Reagendar"
     },
     "reschedule": {
       "suggestDate": "Sugerir data",
@@ -1119,16 +1120,36 @@
       "loggedAt": "{date}, registrado às {time}",
       "startedOn": "Início",
       "currentStreak": "Sequência atual",
-      "longestStreak": "Maior sequência",
+      "longestStreak": "Recorde",
       "monthlyRate": "Últimos 30 dias",
       "daysFree": "Sem deslize",
       "reminders": "Lembretes",
       "askAstraSeedDefault": "Como estou indo no hábito \"{title}\"? Me dá sua análise e uma dica para melhorar.",
       "orbit": {
-        "lastSevenDays": "{done, plural, =0 {Você fez isso em # dos últimos 7 dias.} one {Você fez isso em # dos últimos 7 dias.} other {Você fez isso em # dos últimos 7 dias.}}",
-        "lastSevenDaysFree": "{done, plural, =0 {Você evitou isso em # dos últimos 7 dias.} one {Você evitou isso em # dos últimos 7 dias.} other {Você evitou isso em # dos últimos 7 dias.}}",
         "loadError": "Não consegui carregar este hábito.",
-        "slippingLine": "Esse hábito está num ritmo mais devagar. Uma nova data pode caber melhor."
+        "slippingLine": "Esse hábito está num ritmo mais devagar. Uma nova data pode caber melhor.",
+        "turns": {
+          "day": "{done, plural, =0 {Você fez isso em # dos últimos 7 dias.} one {Você fez isso em # dos últimos 7 dias.} other {Você fez isso em # dos últimos 7 dias.}}",
+          "scheduledDay": "{total, plural, =0 {Você fez isso em {done} dos últimos # dias programados.} one {Você fez isso no último dia programado.} other {Você fez isso em {done} dos últimos # dias programados.}}",
+          "week": "{total, plural, =0 {Você fez isso em {done} das últimas # semanas.} one {Você fez isso nesta semana.} other {Você fez isso em {done} das últimas # semanas.}}",
+          "month": "{total, plural, =0 {Você fez isso em {done} dos últimos # meses.} one {Você fez isso neste mês.} other {Você fez isso em {done} dos últimos # meses.}}",
+          "year": "{total, plural, =0 {Você fez isso em {done} dos últimos # anos.} one {Você fez isso neste ano.} other {Você fez isso em {done} dos últimos # anos.}}",
+          "dayBlock": "{total, plural, =0 {Você fez isso em {done} dos últimos # períodos de {every} dias.} one {Você fez isso neste período de {every} dias.} other {Você fez isso em {done} dos últimos # períodos de {every} dias.}}",
+          "weekBlock": "{total, plural, =0 {Você fez isso em {done} dos últimos # períodos de {every} semanas.} one {Você fez isso neste período de {every} semanas.} other {Você fez isso em {done} dos últimos # períodos de {every} semanas.}}",
+          "monthBlock": "{total, plural, =0 {Você fez isso em {done} dos últimos # períodos de {every} meses.} one {Você fez isso neste período de {every} meses.} other {Você fez isso em {done} dos últimos # períodos de {every} meses.}}",
+          "yearBlock": "{total, plural, =0 {Você fez isso em {done} dos últimos # períodos de {every} anos.} one {Você fez isso neste período de {every} anos.} other {Você fez isso em {done} dos últimos # períodos de {every} anos.}}"
+        },
+        "turnsFree": {
+          "day": "{done, plural, =0 {Você evitou isso em # dos últimos 7 dias.} one {Você evitou isso em # dos últimos 7 dias.} other {Você evitou isso em # dos últimos 7 dias.}}",
+          "scheduledDay": "{total, plural, =0 {Você evitou isso em {done} dos últimos # dias programados.} one {Você evitou isso no último dia programado.} other {Você evitou isso em {done} dos últimos # dias programados.}}",
+          "week": "{total, plural, =0 {Você evitou isso em {done} das últimas # semanas.} one {Você evitou isso nesta semana.} other {Você evitou isso em {done} das últimas # semanas.}}",
+          "month": "{total, plural, =0 {Você evitou isso em {done} dos últimos # meses.} one {Você evitou isso neste mês.} other {Você evitou isso em {done} dos últimos # meses.}}",
+          "year": "{total, plural, =0 {Você evitou isso em {done} dos últimos # anos.} one {Você evitou isso neste ano.} other {Você evitou isso em {done} dos últimos # anos.}}",
+          "dayBlock": "{total, plural, =0 {Você evitou isso em {done} dos últimos # períodos de {every} dias.} one {Você evitou isso neste período de {every} dias.} other {Você evitou isso em {done} dos últimos # períodos de {every} dias.}}",
+          "weekBlock": "{total, plural, =0 {Você evitou isso em {done} dos últimos # períodos de {every} semanas.} one {Você evitou isso neste período de {every} semanas.} other {Você evitou isso em {done} dos últimos # períodos de {every} semanas.}}",
+          "monthBlock": "{total, plural, =0 {Você evitou isso em {done} dos últimos # períodos de {every} meses.} one {Você evitou isso neste período de {every} meses.} other {Você evitou isso em {done} dos últimos # períodos de {every} meses.}}",
+          "yearBlock": "{total, plural, =0 {Você evitou isso em {done} dos últimos # períodos de {every} anos.} one {Você evitou isso neste período de {every} anos.} other {Você evitou isso em {done} dos últimos # períodos de {every} anos.}}"
+        }
       },
       "copyDescription": "Copiar descrição",
       "descriptionCopied": "Descrição copiada",
@@ -1142,7 +1163,6 @@
       "rename": "Renomear hábito",
       "log": "Registrar \"{title}\"",
       "unlog": "Desfazer registro de {title}",
-      "lastThirtyDays": "Últimos 30 dias",
       "slippingLine": "Nenhum registro {days, plural, =0 {nos últimos # dias} one {no último dia} other {nos últimos # dias}}. A sequência está em {streak} e a taxa dos últimos 30 dias está abaixo de {limit}%.",
       "history": "Atividade",
       "previousMonth": "Mês anterior",
@@ -1193,7 +1213,20 @@
       "goneTitle": "Este hábito|não existe mais",
       "goneLine": "Ele foi apagado, ou o link é antigo.",
       "goneAction": "Ver hoje",
-      "errorTitle": "Este hábito|não abriu"
+      "errorTitle": "Este hábito|não abriu",
+      "ring": {
+        "day": "{count, plural, =0 {Nenhum dia ainda} one {# dia} other {Últimos # dias}}",
+        "scheduledDay": "{count, plural, =0 {Nenhum dia programado ainda} one {# dia programado} other {Últimos # dias programados}}",
+        "week": "{count, plural, =0 {Nenhuma semana ainda} one {# semana} other {Últimas # semanas}}",
+        "month": "{count, plural, =0 {Nenhum mês ainda} one {# mês} other {Últimos # meses}}",
+        "year": "{count, plural, =0 {Nenhum ano ainda} one {# ano} other {Últimos # anos}}",
+        "dayBlock": "{count, plural, =0 {Nenhum período de {every} dias ainda} one {# período de {every} dias} other {Últimos # períodos de {every} dias}}",
+        "weekBlock": "{count, plural, =0 {Nenhum período de {every} semanas ainda} one {# período de {every} semanas} other {Últimos # períodos de {every} semanas}}",
+        "monthBlock": "{count, plural, =0 {Nenhum período de {every} meses ainda} one {# período de {every} meses} other {Últimos # períodos de {every} meses}}",
+        "yearBlock": "{count, plural, =0 {Nenhum período de {every} anos ainda} one {# período de {every} anos} other {Últimos # períodos de {every} anos}}"
+      },
+      "openWord": "em aberto",
+      "doneElsewhereWord": "feito em outro dia"
     },
     "filter": {
       "daily": "Diário",
@@ -1932,7 +1965,7 @@
       "daysLogged": "Dias com registro",
       "topHabit": "Hábito mais constante",
       "currentStreak": "Sequência atual",
-      "longestStreak": "Maior sequência",
+      "longestStreak": "Recorde",
       "monthlyRate": "Taxa mensal",
       "empty": "Ainda não houve atividade neste período.",
       "noFigure": "Ainda sem dados",
@@ -1948,7 +1981,7 @@
       "completionRate": "Taxa de conclusão",
       "daysLogged": "Dias com registro",
       "currentStreak": "Sequência atual",
-      "bestStreak": "Maior sequência",
+      "bestStreak": "Recorde",
       "topHabit": "Mais constante",
       "needsAttention": "Precisa de atenção",
       "chartLabel": "Conclusão neste período",
@@ -2921,6 +2954,7 @@
       "successHint": "A gente responde para {email} em até um dia útil.",
       "failureTitle": "A mensagem não foi enviada",
       "failureBody": "O que você escreveu continua aqui. Tente de novo quando quiser.",
+      "editMessage": "Editar mensagem",
       "retry": "Tentar novamente",
       "offlineReason": "Sem conexão. O que você escreveu fica guardado neste aparelho, então você pode enviar quando a conexão voltar.",
       "subjects": {
@@ -3032,7 +3066,8 @@
       "sentence": "Meu nome é"
     },
     "orbit": {
-      "sentence": "Quando noto algo, eu <proactive>{proactive}</proactive>. Eu <summary>{summary}</summary> um resumo do seu dia. Estou conectado ao <notion>Notion</notion> e ao <calendar>Google Agenda</calendar>, com <keys>{keys}</keys>.",
+      "sentence": "Quando noto algo, eu <proactive>{proactive}</proactive>. Eu <summary>{summary}</summary> um resumo do seu dia. Posso me conectar ao <notion>Notion</notion> e ao <calendar>Google Agenda</calendar>, com <keys>{keys}</keys>.",
+      "sentenceNoNotion": "Quando noto algo, eu <proactive>{proactive}</proactive>. Eu <summary>{summary}</summary> um resumo do seu dia. Posso me conectar ao <calendar>Google Agenda</calendar>, com <keys>{keys}</keys>.",
       "proactiveOn": "falo primeiro",
       "proactiveOff": "espero você falar",
       "summaryOn": "faço",
@@ -3416,6 +3451,7 @@
   },
   "onboarding": {
     "flow": {
+      "sendFailed": "Seu primeiro hábito ainda não foi salvo. O Orbit vai tentar de novo.",
       "completionFailed": "Não foi possível concluir a configuração. Tente de novo.",
       "trial": {
         "title": "Orbit Pro|está ativo",
@@ -3899,6 +3935,7 @@
         "canceledBadge": "Cancela no fim do período",
         "canceledHint": "Acesso até {date}",
         "pastDue": "Pagamento em atraso",
+        "trialBadge": "Teste",
         "trialHint": "Seu teste termina em {date}",
         "monthlyPrice": "Preço mensal do plano: {price}",
         "yearlyPrice": "Preço anual do plano: {price}",
@@ -3985,7 +4022,8 @@
     "logHabit": "Não foi possível registrar o hábito",
     "bulkCreateHabits": "Não foi possível criar os hábitos",
     "createSubHabit": "Não foi possível criar o sub-hábito",
-    "loadProfile": "Não foi possível carregar o perfil",
+    "loadProfile": "Não foi possível carregar o perfil. Tente de novo.",
+    "loadProfileTitle": "Seu perfil|não abriu",
     "loadReferral": "Não foi possível carregar os dados de indicação",
     "fetchSubHabits": "Não foi possível carregar os sub-hábitos",
     "offline": "Reconecte-se à internet e tente de novo.",
@@ -4042,6 +4080,10 @@
       "title": "Criar hábito",
       "reason": "Para criar um hábito, você precisa de internet. Tente de novo quando a conexão voltar."
     },
+    "edit": {
+      "title": "Salvar alterações",
+      "reason": "Para alterar um hábito, você precisa de internet. O que você mudou continua aqui. Tente de novo quando a conexão voltar."
+    },
     "calendar": {
       "title": "Sincronizar calendário",
       "reason": "Sem conexão, não dá para acessar o Google Agenda. Os compromissos já carregados continuam na tela."
@@ -4094,11 +4136,14 @@
       "unitTooLong": "Encurte a unidade da meta para até 50 caracteres.",
       "habitLimit": "Vincule até 20 hábitos a esta meta.",
       "progressValueInvalid": "Informe um valor igual ou maior que 0",
+      "progressExceedsTarget": "Valor acima da meta. Vai ser limitado a 100%.",
       "progressNoteTooLong": "Encurte a nota para até 500 caracteres.",
       "type": "Tipo de meta",
       "typeStandard": "Progresso",
       "typeStreak": "Sequência",
       "streakTarget": "Quantos dias seguidos?",
+      "searchHabits": "Buscar hábitos",
+      "searchHabitsMiss": "Nenhum hábito com esse nome.",
       "habitsError": "Não foi possível carregar os hábitos. Tente de novo.",
       "streakUnit": "dias seguidos",
       "target": "Meta",
@@ -4155,6 +4200,7 @@
     },
     "detail": {
       "increase": "Aumentar progresso",
+      "decrease": "Diminuir progresso",
       "derivedStreak": "{count, plural, =0 {O progresso da sequência é calculado automaticamente, então não pode ser editado aqui.} one {Vem da sequência atual do hábito ligado a esta meta, então não pode ser editado aqui.} other {Vem da menor sequência atual entre os # hábitos ligados a esta meta, então não pode ser editado aqui.}}",
       "derivedHabits": "O progresso vem dos registros dos hábitos ligados a esta meta, então não é editável aqui.",
       "completeWhy": "Você bateu esta meta, mas ela continua ativa. Conclua quando quiser.",
@@ -4190,6 +4236,7 @@
     "linkedHabits": "Hábitos vinculados",
     "noLinkedHabits": "Nenhum hábito vinculado ainda",
     "metrics": {
+      "weeklyAdherence": "Taxa semanal: {percent}%",
       "title": "Previsão",
       "projectedCompletion": "Conclusão prevista",
       "velocity": "Ritmo diário",
@@ -4223,14 +4270,13 @@
       "dayUnscheduled": "{weekday}, {date}: nada estava agendado.",
       "returned": "Você voltou. Daqui a gente continua.",
       "empty": "Registre um hábito e eu mostro como foi.",
-      "streak": "{count, plural, =0 {# dias seguidos} one {# dia seguido} other {# dias seguidos}}. {days, plural, =0 {Faltam # dias} one {Falta # dia} other {Faltam # dias}} para o próximo congelamento.",
-      "streakOnly": "{count, plural, =0 {# dias seguidos.} one {# dia seguido.} other {# dias seguidos.}}"
+      "streak": "{days, plural, =0 {Faltam # dias} one {Falta # dia} other {Faltam # dias}} para o próximo congelamento."
     },
     "streak": {
       "currentLabel": "{count, plural, =0 {dias seguidos} one {dia seguido} other {dias seguidos}}",
       "stripWindow": "Atividade nos últimos {count, plural, =0 {# dias} one {# dia} other {# dias}}",
       "frozenToday": "Hoje está congelado. A sequência não quebra hoje.",
-      "longest": "Maior sequência",
+      "longest": "Recorde",
       "active": "dia ativo",
       "frozen": "dia congelado",
       "missed": "dia sem registro",
@@ -4255,6 +4301,7 @@
       "lockedAction": "Ver Pro",
       "gapBody": "{count, plural, =0 {# dias sem registro.} one {Um dia sem registro.} other {# dias sem registro.}} Os hábitos continuam como estavam.",
       "gapUnavailable": "Uma lacuna encerrou a sequência anterior. Hoje começa uma nova, e os hábitos não mudaram.",
+      "tier": "Nível",
       "repairEmpty": "A lacuna continua em aberto, mas não há congelamento guardado para cobri-la. Esta oferta de reparo termina hoje.",
       "repairPartial": "A lacuna continua em aberto. Ela precisa de {needed, plural, =0 {# congelamentos} one {# congelamento} other {# congelamentos}}, mas {banked, plural, =0 {só há # guardados} one {só há # guardado} other {só há # guardados}}. Esta oferta de reparo termina hoje.",
       "repairCapped": "Esta lacuna precisa de {needed, plural, =0 {# congelamentos} one {# congelamento} other {# congelamentos}} e {banked} é o máximo que dá para guardar, então ela não pode ser reparada.",
@@ -4575,9 +4622,12 @@
     "keyNameMaxLength": "O nome da chave pode ter no máximo 50 caracteres",
     "created": "Criada em",
     "lastUsed": "Último uso",
+    "noScopes": "Sem escopos",
+    "noExpiry": "Sem data de expiração",
     "never": "Nunca",
     "revoke": "Revogar chave",
     "cancel": "Cancelar",
+    "keyCopyError": "Não consegui copiar a chave. Selecione e copie manualmente.",
     "keyCreatedWarning": "Copie esta chave agora. Ela não vai aparecer de novo.",
     "copyError": "Não deu para copiar a URL. Tente de novo ou selecione o texto e copie manualmente.",
     "copied": "Copiado",
@@ -4664,6 +4714,7 @@
       "dismissError": "Não foi possível dispensar a lista. Tente de novo."
     },
     "dial": {
+      "cleanDays": "{count, plural, =0 {0 dias limpos} one {# dia limpo} other {# dias limpos}}",
       "label": "Os hábitos do dia",
       "moveEarlier": "Mover para antes",
       "moveLater": "Mover para depois",
@@ -4776,6 +4827,7 @@
   },
   "dataExport": {
     "preparing": "Preparando",
+    "ready": "O arquivo com os seus dados está pronto.",
     "done": "Os seus dados foram baixados.",
     "error": "Não foi possível preparar sua exportação. Tente de novo.",
     "shareTitle": "Exportação de dados do Orbit"

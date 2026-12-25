@@ -139,7 +139,7 @@ it('accepts a cold-load key confirmation completed before session hydration', as
 
   await waitFor(() => expect(writes).toEqual([['POST', API.apiKeys.confirmCreationChallenge, '{"code":"123456"}']]))
   await waitFor(() => expect(hasApiKeyCreationGrant()).toBe(true))
-  expect(mocks.router.replace).toHaveBeenCalledWith('/profile/ai')
+  expect(mocks.router.replace).toHaveBeenCalledWith('/profile/ai?view=keys')
 
   await act(async () => {
     pendingSession.resolve(Response.json({ expiresAt: Date.now() + 3600000, userId: 'user-1' }))
@@ -164,7 +164,7 @@ it('shows a cold-load deletion completed before session hydration', async () => 
   })
   expect(getHeldAccountId()).toBe('user-1')
   expect(screen.getByText(/successTitle/)).toBeInTheDocument()
-  expect(mocks.router.replace).not.toHaveBeenCalledWith('/profile/ai')
+  expect(mocks.router.replace).not.toHaveBeenCalledWith('/profile/ai?view=keys')
 })
 
 it('accepts a cold resend when the same account hydrates while it is pending', async () => {
@@ -199,7 +199,7 @@ it('keeps a cold key confirmation when the same account hydrates while it is pen
   await act(async () => { pendingAction.resolve(Response.json({ message: 'confirmed' })); await pendingAction.promise })
 
   expect(hasApiKeyCreationGrant()).toBe(true)
-  expect(mocks.router.replace).toHaveBeenCalledWith('/profile/ai')
+  expect(mocks.router.replace).toHaveBeenCalledWith('/profile/ai?view=keys')
 })
 
 it('shows cold deletion success when the same account hydrates while it is pending', async () => {
@@ -219,7 +219,7 @@ it('shows cold deletion success when the same account hydrates while it is pendi
   })
 
   expect(screen.getByText(/successTitle/)).toBeInTheDocument()
-  expect(mocks.router.replace).not.toHaveBeenCalledWith('/profile/ai')
+  expect(mocks.router.replace).not.toHaveBeenCalledWith('/profile/ai?view=keys')
 })
 
 it.each([

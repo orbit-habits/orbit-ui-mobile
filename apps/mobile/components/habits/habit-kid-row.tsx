@@ -2,15 +2,15 @@ import { Pressable, StyleSheet, Text, View } from 'react-native'
 import type { NormalizedHabit } from '@orbit/shared/types/habit'
 import { HabitCheck } from '@/components/kit/habit-check'
 import { usePaperTokens } from '@/components/kit/paper'
-import { RowEmoji } from '@/components/kit/row-emoji'
+import { HabitMark } from '@/components/kit/habit-mark'
 
-/** One sub-habit on the page of its parent: the emoji, the name and the round check. A tap on the name opens the sub-habit. */
+/** One sub-habit on the page of its parent: the mark, the name and the round check. A tap on the name opens the sub-habit. */
 export function HabitKidRow({ habit, done, disabled, meta, onOpen, onToggle }: Readonly<{ habit: NormalizedHabit; done: boolean; disabled: boolean; meta: string; onOpen: () => void; onToggle: () => void }>) {
   const tokens = usePaperTokens()
   return (
     <View testID="detail-child-row" style={styles.row}>
       <Pressable accessibilityRole="button" accessibilityLabel={habit.title} onPress={onOpen} style={styles.open}>
-        {habit.emoji ? <RowEmoji>{habit.emoji}</RowEmoji> : null}
+        <HabitMark emoji={habit.emoji} title={habit.title} />
         <View style={styles.text}>
           <Text numberOfLines={2} style={[styles.title, { color: done ? tokens.fg3 : tokens.fg1, textDecorationLine: done ? 'line-through' : 'none' }]}>{habit.title}</Text>
           {meta ? <Text style={[styles.meta, { color: tokens.fg3 }]}>{meta}</Text> : null}

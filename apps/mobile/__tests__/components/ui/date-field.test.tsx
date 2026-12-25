@@ -38,6 +38,15 @@ function render(element: React.ReactElement) {
   return tree
 }
 
+it('writes the names of the week days as they are, not in capitals', () => {
+  const tree = render(<DateField value="2025-06-15" onChange={vi.fn()} />)
+  TestRenderer.act(() => tree.root.findAllByType(Pressable)[0].props.onPress())
+  const texts = tree.root.findAll((node: any) => String(node.type) === 'Text')
+  expect(texts.length).toBeGreaterThan(30)
+  expect(texts.filter((text: any) => flatten(text.props.style).textTransform)).toEqual([])
+  TestRenderer.act(() => tree.unmount())
+})
+
 function pressScaleLayer(target: any) {
   const face = pressFace(target)
   if (face) return face
@@ -212,6 +221,21 @@ describe('DateField (mobile)', () => {
 
     expect(onChange).toHaveBeenCalledTimes(1)
     expect(onChange.mock.calls[0]![0]).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+  })
+
+  it('opens again on the month of the chosen date after the person browsed away', () => {
+    const tree = render(<DateField value="2025-06-15" onChange={vi.fn()} />)
+    const trigger = () => tree.root.findAllByType(Pressable)[0]
+    const chosen = () => dayTargets(tree).filter((node: any) => node.props.accessibilityState.selected)
+    TestRenderer.act(() => trigger().props.onPress())
+    expect(chosen()).toHaveLength(1)
+    const next = tree.root.findAllByType(Pressable).find((node: any) => node.props.accessibilityLabel === 'common.nextMonth')
+    TestRenderer.act(() => next.props.onPress())
+    TestRenderer.act(() => next.props.onPress())
+    expect(chosen()).toHaveLength(0)
+    TestRenderer.act(() => trigger().props.onPress())
+    expect(chosen()).toHaveLength(1)
+    TestRenderer.act(() => tree.unmount())
   })
 })
 

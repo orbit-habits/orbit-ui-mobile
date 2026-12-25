@@ -236,7 +236,7 @@ export function DateField({
                   <th
                     key={day.key}
                     scope="col"
-                    className="py-1 text-center text-xs font-normal uppercase text-[var(--fg-3)]"
+                    className="py-1 text-center text-xs font-normal text-[var(--fg-3)]"
                     style={{
                       fontFamily: 'var(--font-sans)',
                       fontVariantNumeric: 'tabular-nums',

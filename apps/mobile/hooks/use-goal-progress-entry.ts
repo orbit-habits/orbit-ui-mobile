@@ -1,9 +1,10 @@
 import { useReducer, useRef } from 'react'
 import { createGoalProgressEntry, getGoalProgressEntryRequest, reduceGoalProgressEntry } from '@orbit/shared/hooks'
+import { readTypedNumber } from '@orbit/shared/utils'
 import type { UpdateGoalProgressRequest } from '@orbit/shared/types/goal'
 
-export function useGoalProgressEntry(initialValue: number, targetValue: number, save: (request: UpdateGoalProgressRequest) => Promise<unknown>, refetchDetail: () => Promise<unknown>) {
-  const [draft, dispatch] = useReducer(reduceGoalProgressEntry, initialValue, createGoalProgressEntry)
+export function useGoalProgressEntry(initialValue: number, targetValue: number, save: (request: UpdateGoalProgressRequest) => Promise<unknown>, refetchDetail: () => Promise<unknown>, locale: string) {
+  const [draft, dispatch] = useReducer(reduceGoalProgressEntry, initialValue, (value) => createGoalProgressEntry(value, locale))
   const pending = useRef(false)
   const parsed = getGoalProgressEntryRequest(draft.value, draft.note, targetValue)
 
@@ -35,7 +36,7 @@ export function useGoalProgressEntry(initialValue: number, targetValue: number, 
     setNote: (note: string) => dispatch({ type: 'note', note }),
     errorKey: draft.submitted && !noteInvalid ? parsed.errorKey : null,
     noteErrorKey: draft.submitted && noteInvalid ? parsed.errorKey : null,
-    exceedsTarget: Number(draft.value) > targetValue,
+    exceedsTarget: (readTypedNumber(draft.value) ?? 0) > targetValue,
     isDirty: draft.value !== draft.initialText || draft.note.trim().length > 0,
   }
 }
