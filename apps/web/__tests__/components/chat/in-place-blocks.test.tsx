@@ -24,7 +24,7 @@ const state = vi.hoisted(() => ({
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: state.push }), usePathname: () => state.pathname, useParams: () => ({}) }))
 vi.mock('next-intl', () => ({ useLocale: () => 'en', useTranslations: () => (key: string, values?: Record<string, unknown>) => values ? `${key}:${JSON.stringify(values)}` : key }))
 vi.mock('@/hooks/use-profile', () => ({ useProfile: () => ({ profile: { name: 'Person', email: 'person@example.com', hasProAccess: state.pro, timeZone: 'UTC', uses24HourClock: true } }) }))
-vi.mock('@/hooks/use-notification-inbox', () => ({ useNotificationInbox: () => ({ visibleUnreadCount: 0 }) }))
+vi.mock('@/hooks/use-notification-inbox', () => ({ useVisibleUnreadCount: () => 0 }))
 vi.mock('@/components/command/command-palette', () => ({ CommandPalette: () => null }))
 vi.mock('@/hooks/use-is-desktop', () => ({ useIsWideDesktop: () => state.wide }))
 vi.mock('@/hooks/use-habits', () => ({

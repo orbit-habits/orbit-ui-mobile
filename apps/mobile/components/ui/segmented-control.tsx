@@ -14,10 +14,14 @@ import { SelectionFocusProvider, useSelectionFocusItem } from './selection-focus
 
 const NARROW_SIZE = 17
 const TIGHT_SIZE = 15
-const HALF_GAP = { left: SIZES.views.gapTight / 2, right: SIZES.views.gapTight / 2 }
 const GAPS = { large: SIZES.views.gap, small: SIZES.views.gapSmall, tight: SIZES.views.gapTight } as const
 
 type Fit = keyof typeof GAPS | 'menu'
+
+function reachOf(width: number | undefined, gap: number): number {
+  const missing = width === undefined ? 0 : (TOUCH_TARGET_MIN - width) / 2
+  return Math.max(SIZES.views.gapTight / 2, Math.min(gap, missing))
+}
 
 function fitOf(widths: readonly number[], room: number, wideSize: number): Fit {
   const wide = widths.reduce((sum, width) => sum + width, 0)
@@ -27,11 +31,12 @@ function fitOf(widths: readonly number[], room: number, wideSize: number): Fit {
   return fits(TIGHT_SIZE, GAPS.tight) ? 'tight' : 'menu'
 }
 
-function ViewWord<TValue extends string>({ option, selected, disabled, look, onChange }: Readonly<{
+function ViewWord<TValue extends string>({ option, selected, disabled, look, reach, onChange }: Readonly<{
   option: SegmentedControlOption<TValue>
   selected: boolean
   disabled: boolean
   look: TextStyle
+  reach: number
   onChange: (value: TValue) => void
 }>) {
   const tokens = usePaperTokens()
@@ -42,9 +47,9 @@ function ViewWord<TValue extends string>({ option, selected, disabled, look, onC
   })
   return (
     <Primitive.Item value={option.value} disabled={disabled} asChild>
-      <Press hitSlop={HALF_GAP} onFocus={onFocus} focusable={focusable} ref={elementRef} accessibilityRole="radio" accessibilityState={{ checked: selected, disabled }} disabled={disabled}
+      <Press hitSlop={{ left: reach, right: reach }} onFocus={onFocus} focusable={focusable} ref={elementRef} accessibilityRole="radio" accessibilityState={{ checked: selected, disabled }} disabled={disabled}
         testID={`segment-${option.value}-${selected ? 'selected' : 'unselected'}-${disabled ? 'disabled' : 'enabled'}`} style={[styles.option, disabled ? styles.disabled : null]}>
-        <Text maxFontSizeMultiplier={KIT_FONT_SCALE} style={[look, { color: selected ? tokens.fg1 : tokens.fg4 }]}>{option.label}</Text>
+        <Text maxFontSizeMultiplier={KIT_FONT_SCALE} style={[look, { color: selected ? tokens.fg1 : tokens.fg3 }]}>{option.label}</Text>
       </Press>
     </Primitive.Item>
   )
@@ -63,6 +68,7 @@ export function SegmentedControl<TValue extends string>({ options, value, onChan
   const ready = room > 0 && widths.length > 0 && widths.every((width) => width !== undefined)
   const fit = ready ? fitOf(widths, room, wide.fontSize) : 'large'
   const look = { large: wide, small: styles.narrow, tight: styles.tight, menu: styles.narrow }[fit]
+  const scale = look.fontSize / wide.fontSize
   const selected = options.find((option) => option.value === value)!
   const select = (next: string) => {
     const option = options.find((candidate) => candidate.value === next && !candidate.disabled)
@@ -90,7 +96,7 @@ export function SegmentedControl<TValue extends string>({ options, value, onChan
         <SelectionFocusProvider>
           <Primitive.Root disabled={disabled} value={value} onValueChange={select} accessibilityRole="radiogroup" accessibilityLabel={label} accessibilityState={{ disabled }}
             testID={`segmented-control-${disabled ? 'disabled' : 'enabled'}`} style={[styles.group, { columnGap: GAPS[fit] }]}>
-            {options.map((option) => <ViewWord key={option.value} option={option} selected={option.value === value} disabled={disabled || Boolean(option.disabled)} look={look} onChange={onChange} />)}
+            {options.map((option) => <ViewWord key={option.value} option={option} selected={option.value === value} disabled={disabled || Boolean(option.disabled)} look={look} reach={reachOf(ready ? measurement.widths[option.label]! * scale : undefined, GAPS[fit])} onChange={onChange} />)}
           </Primitive.Root>
         </SelectionFocusProvider>
       )}

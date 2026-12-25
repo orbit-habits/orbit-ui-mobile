@@ -36,11 +36,13 @@ export function onboardingModeDetailSteps(mode: OnboardingScheduleMode): readonl
 
 /**
  * The step after an answer inside the repeat steps. While the flow walks the steps of a mode, it is the next
- * step of that mode, then the summary. A step the summary opened by itself returns to the summary.
+ * step of that mode, then the summary. A step the summary opened by itself returns to the summary. An answer
+ * can change the mode of the schedule: an interval of one day reads as fixed days. Its step is answered, so the walk ends.
  */
 export function onboardingStepAfterAnswer(mode: OnboardingScheduleMode, answered: OnboardingQuestionStep, walking: boolean): OnboardingQuestionStep {
   if (!walking) return 'summary'
   const steps = onboardingModeDetailSteps(mode)
+  if (answered !== 'mode' && !steps.includes(answered)) return 'summary'
   return steps[steps.indexOf(answered) + 1] ?? 'summary'
 }
 

@@ -1,4 +1,5 @@
 import { formatConjunctionList } from './conjunction-list'
+import { formHoldsTimelessReminder } from './habit-flow-answers'
 import { describeHabitResult, formatHabitCadence, optimisticHabitResult } from './habit-flow'
 import type { HabitFlowOptionalId, HabitFlowStepKey } from './habit-flow-navigation'
 import { formatLocaleDate } from './locale-format'
@@ -48,6 +49,8 @@ export function startsWithGerund(title: string): boolean {
 }
 
 function lowerFirst(text: string): string {
+  const [firstWord = ''] = text.split(/[\s-]/u, 1)
+  if (/\p{Lu}/u.test(firstWord.slice(1))) return text
   return text.charAt(0).toLowerCase() + text.slice(1)
 }
 
@@ -128,18 +131,18 @@ function detailSentences(input: Readonly<HabitSentenceInput>, translate: Transla
 export function buildHabitSentence(input: Readonly<HabitSentenceInput>, translate: Translate2): HabitSentencePiece[] {
   const reach = REACH.indexOf(input.upTo ?? 'all')
   const sentences: HabitSentencePiece[][] = [mainSentence(input, translate, reach)]
-  if (reach >= 3 && (input.time || input.isGeneral) && input.reminders) sentences.push(fragment(translate, 'habits.sentence.remind', 'remind', input.reminders))
+  if (reach >= 3 && input.reminders) sentences.push(fragment(translate, 'habits.sentence.remind', 'remind', input.reminders))
   if (reach >= 4) sentences.push(...detailSentences(input, translate))
   return tie(joinSentences(sentences))
 }
 
 /** The step of the flow that a word of the sentence opens. */
-export function habitSentenceStep(id: HabitSentenceWordId, item: { itemType: 'task' | 'habit' | null | undefined; isGeneral: boolean }): HabitFlowStepKey {
+export function habitSentenceStep(id: HabitSentenceWordId, item: { itemType?: 'task' | 'habit' | null; isGeneral: boolean } & Pick<HabitSentenceFormValues, 'dueTime' | 'repeatReminder' | 'scheduledReminders'>): HabitFlowStepKey {
   switch (id) {
     case 'what': return 'what'
     case 'when': return item.itemType === 'habit' && !item.isGeneral ? 'repeat' : 'when'
     case 'time': return 'time'
-    case 'remind': return item.isGeneral ? 'reminderKind' : 'reminder'
+    case 'remind': return item.isGeneral || !item.dueTime || formHoldsTimelessReminder(item) ? 'reminderKind' : 'reminder'
     case 'type': return 'type'
     case 'duration': return 'duration'
     case 'slip': return 'slipAlert'
@@ -245,10 +248,10 @@ export function habitSentenceInputFromForm(values: Readonly<HabitSentenceFormVal
   const dated = !values.isGeneral && dueDate !== ''
   const join = (items: string[]) => formatConjunctionList(items, locale)
   let reminders = ''
-  if (values.reminderEnabled && dueTime) {
+  if (values.reminderEnabled) {
     if (values.repeatReminder) reminders = translate('habits.flow.reminderKind.repeat').toLowerCase()
-    else if ((values.scheduledReminders?.length ?? 0) > 0) reminders = translate('habits.flow.reminderKind.scheduled').toLowerCase()
-    else reminders = describeReminderTimes(context.reminderTimes, translate, join)
+    else if (!values.isGeneral && (values.scheduledReminders?.length ?? 0) > 0) reminders = translate('habits.flow.reminderKind.scheduled').toLowerCase()
+    else if (dueTime) reminders = describeReminderTimes(context.reminderTimes, translate, join)
   }
   return {
     title: values.title ?? '',

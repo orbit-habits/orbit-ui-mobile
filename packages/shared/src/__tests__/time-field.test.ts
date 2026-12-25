@@ -107,3 +107,14 @@ describe('time field input formatting', () => {
     expect(selectTimeFieldHour(initial, 9, 'h23').hour24).toBe(9)
   })
 })
+
+describe('typed time with no minutes', () => {
+  it.each([['9 pm', '21:00'], ['9pm', '21:00'], ['12 am', '00:00'], ['9:05 pm', '21:05']])('reads "%s" as %s', (typed, time) => {
+    expect(parseTypedTimeFieldValue(typed, 'h12')).toBe(time)
+  })
+
+  it('still refuses a number with no half of the day', () => {
+    expect(parseTypedTimeFieldValue('9', 'h12')).toBeNull()
+    expect(parseTypedTimeFieldValue('13 pm', 'h12')).toBeNull()
+  })
+})

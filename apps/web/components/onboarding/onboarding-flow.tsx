@@ -207,7 +207,7 @@ export function OnboardingFlow({ finalStepOnly = false, onExit }: Readonly<{ fin
     dispatchSuggestion(ask)
     finishPhraseRead()
     if (revision === from.revision) return
-    if (!requested) { dispatchSuggestion({ type: 'drop' }); return }
+    if (!requested) { dispatchSuggestion({ type: 'unread' }); return }
     try {
       const result = await suggestion.mutateAsync({ title: phrase, language: locale })
       const proposal = buildOnboardingProposal(result, phrase, locale, true)
@@ -442,7 +442,7 @@ export function OnboardingFlow({ finalStepOnly = false, onExit }: Readonly<{ fin
 
   const overlay = step >= ONBOARDING_DONE_STEP ? (
     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-      <DoneContent step={step} proContent={<OnboardingProStep ref={proStepRef} onFinish={finishAndLeave} />} doneContent={<OnboardingComplete createdHabit={createdTitle} remindersOff={remindersOff} skipped={skipped} signedOut={!isLive} continuesToPro={isLive && getCurrentPlan(profile) !== 'Pro'} dueToday={createdDueToday} general={createdGeneral} onFinish={() => completeAndLeave()} />} />
+      <DoneContent step={step} proContent={<OnboardingProStep ref={proStepRef} onFinish={finishAndLeave} onLeave={() => { setOverlayOpen(false); onExit?.() }} />} doneContent={<OnboardingComplete createdHabit={createdTitle} remindersOff={remindersOff} skipped={skipped} signedOut={!isLive} continuesToPro={isLive && getCurrentPlan(profile) !== 'Pro'} dueToday={createdDueToday} general={createdGeneral} onFinish={() => completeAndLeave()} />} />
       <UpdateAvailableBanner modalId={modalId} inset={false} /><AppToastHost placement="modal" modalId={modalId} />
     </div>
   ) : (

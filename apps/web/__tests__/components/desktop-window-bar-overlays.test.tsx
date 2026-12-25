@@ -82,7 +82,7 @@ function bundleConversation() {
       export const useParams = () => ({}); export const useRouter = () => ({ push() {} });`,
     '@/hooks/use-color-scheme': 'export const useColorScheme = () => ({ currentTheme: "dark", toggleTheme() {} });',
     '@/hooks/use-profile': "export const useProfile = () => ({ profile: { name: 'Person', email: 'person@example.test' } });",
-    '@/hooks/use-notification-inbox': 'export const useNotificationInbox = () => ({ visibleUnreadCount: 1 });',
+    '@/hooks/use-notification-inbox': 'export const useVisibleUnreadCount = () => 1;',
     '@/components/command/command-palette': 'export const CommandPalette = () => null;',
     '@/components/goals/goal-page-overlay': 'export const GoalPageOverlay = () => null;',
     '@/components/chat/message-bubble': 'export const MessageBubble = () => null;',
