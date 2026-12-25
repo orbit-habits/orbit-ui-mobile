@@ -642,6 +642,26 @@ describe('HabitDetailScreen', () => {
     expect(mocks.log).toHaveBeenCalled()
   })
 
+  it.each([true, false])('shows a done child row with its due hint when the child has sub-habits=%s', (hasSubHabits) => {
+    vi.setSystemTime(new Date(2026, 7, 28, 12))
+    mocks.realHabitRows = true
+    mocks.scopedHabits.set('child-1', { ...makeScopedChild('2026-08-28'), hasSubHabits, dueDate: '2026-08-29' })
+    let tree!: ReturnType<typeof TestRenderer.create>
+    TestRenderer.act(() => { tree = TestRenderer.create(<HabitDetailScreen habitId="habit-1" />) })
+    const row = tree.root.findAll((node: TestNode) => typeof node.type === 'string' && node.props.testID === 'detail-child-row')[0]!
+    expect(renderedText(row)).toContain(hasSubHabits ? 'habits.schedule.nextDueTomorrow' : 'habits.schedule.dueTomorrow')
+  })
+
+  it('closes the check of a sub-habit on a past day outside its schedule', () => {
+    mocks.realHabitRows = true
+    mocks.scopedHabits.set('child-1', { ...makeScopedChild('2026-08-28'), frequencyUnit: 'Week', days: ['Monday'], dueDate: '2026-08-24', scheduledDates: [], isLoggedInRange: false, instances: [] })
+    let tree!: ReturnType<typeof TestRenderer.create>
+    TestRenderer.act(() => { tree = TestRenderer.create(<HabitDetailScreen habitId="habit-1" date="2026-08-28" />) })
+    const row = tree.root.findAll((node: TestNode) => typeof node.type === 'string' && node.props.testID === 'detail-child-row')[0]!
+    const check = row.findAll((node: TestNode) => typeof node.type === 'string' && node.props.accessibilityRole === 'checkbox')[0]!
+    expect(check.props.accessibilityState).toMatchObject({ checked: false, disabled: true })
+  })
+
   it('groups the populated children and the creation row without empty status text', () => {
     let tree!: ReturnType<typeof TestRenderer.create>
     TestRenderer.act(() => { tree = TestRenderer.create(<HabitDetailScreen habitId="habit-1" />) })
