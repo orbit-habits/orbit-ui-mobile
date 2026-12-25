@@ -185,11 +185,15 @@ jobs:
           set -euo pipefail
           scheme=Orbit
           if [ "$ORBIT_APP_VARIANT" = staging ]; then scheme=OrbitStaging; fi
-          xcodebuild -workspace "ios/$scheme.xcworkspace" -scheme "$scheme" -configuration Release \
-            -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/Orbit.xcarchive" \
-            DEVELOPMENT_TEAM="$ORBIT_APPLE_TEAM_ID" CODE_SIGN_STYLE=Manual \
-            CODE_SIGN_IDENTITY='Apple Distribution' \
-            archive
+          archive() {
+            xcodebuild -workspace "ios/$scheme.xcworkspace" -scheme "$scheme" -configuration Release \
+              -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/Orbit.xcarchive" \
+              DEVELOPMENT_TEAM="$ORBIT_APPLE_TEAM_ID" CODE_SIGN_STYLE=Manual \
+              CODE_SIGN_IDENTITY='Apple Distribution' \
+              archive
+          }
+          # WHY: a build script with a fixed time limit can fail on a busy machine (https://github.com/expo/expo/issues/54576). The second attempt keeps the compiled files.
+          archive || { sleep 30; archive; }
       - name: Upload dSYMs to Sentry
         run: |
           test -d "$RUNNER_TEMP/Orbit.xcarchive/dSYMs"
