@@ -1,7 +1,8 @@
 name: Main suites
 
-# The complete suites of main: every unit test, every layout at each width, and the speed budget. A pull request runs ci.yml.
-# The release takes the newest commit that is green here and in Guards. The factory makes a red run its first ticket.
+# Proves a commit of main for the release: the release takes the newest commit that is green here and in Guards.
+# A pull request runs the complete suites before it merges, so a commit with the same files takes that result.
+# When main moved under the pull request, the files differ and the suites run here. The factory makes a red run its first ticket.
 on:
   workflow_dispatch:
   push:
@@ -16,196 +17,34 @@ permissions:
   contents: read
 
 jobs:
-  checks:
-    name: Types and lint
+  # WHY: a git tree names the content of every file, the workflows too, so one tree gives one result. https://github.com/fkirc/skip-duplicate-actions
+  proved:
+    name: Same files as a green pull request
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 3
+    permissions: { contents: read, actions: read, pull-requests: read }
+    outputs:
+      run: ${{ steps.pull.outputs.run }}
     steps:
-      - uses: actions/checkout@v7
-        with: { fetch-depth: 0, filter: "blob:none" }
-      - uses: actions/setup-node@v7
-        with: { node-version: 22, package-manager-cache: false }
-      - uses: ./.github/actions/restore-npm-cache
-        id: npm-cache
-      - name: Use the npm version of the repository, because another one reads the overrides in its own way
-        run: npm install --global "$(node -p "require('./package.json').packageManager")" --no-audit --no-fund
-      - run: npm ci --prefer-offline --no-audit --fund=false
-      - uses: actions/cache/save@v6
-        if: ${{ github.ref == 'refs/heads/main' && steps.npm-cache.outputs.cache-hit != 'true' }}
-        with:
-          path: ${{ steps.npm-cache.outputs.path }}
-          key: ${{ steps.npm-cache.outputs.cache-primary-key }}
-      - run: npm ls --all > /dev/null
-      - uses: actions/cache@v6
-        with:
-          path: .turbo
-          key: ${{ runner.os }}-turbo-type-check-${{ github.sha }}
-          restore-keys: ${{ runner.os }}-turbo-type-check-
-      - run: npx turbo run type-check lint
-
-  packages:
-    name: Packages, factory and tools
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v7
-        with: { fetch-depth: 0, filter: "blob:none" }
-      - uses: actions/setup-node@v7
-        with: { node-version: 22, package-manager-cache: false }
-      - uses: ./.github/actions/restore-npm-cache
-      - run: npm ci --prefer-offline --no-audit --fund=false
-      - uses: actions/cache@v6
-        with:
-          path: .turbo
-          key: ${{ runner.os }}-turbo-packages-${{ github.sha }}
-          restore-keys: ${{ runner.os }}-turbo-packages-
-      - run: npx turbo run test --filter=@orbit/desktop --filter=@orbit/shared --filter=@orbit/eslint-rules
-      - if: ${{ !cancelled() }}
-        uses: ./.github/actions/check-eval-catalog
-      - if: ${{ !cancelled() }}
-        run: node --test "factory/*.test.mjs"
-      - if: ${{ !cancelled() }}
-        run: node tools/test-tools.mjs
-
-  # The guard tests of tools/ start Vitest, ESLint and Chromium, so they run on their own machine. tools/test-tools.mjs skips them.
-  tools:
-    name: Guard tests of tools
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with: { node-version: 22, package-manager-cache: false }
-      - uses: ./.github/actions/restore-npm-cache
-      - run: npm ci --prefer-offline --no-audit --fund=false
-      - uses: ./.github/actions/install-playwright-chromium
-      - run: node --test "tools/*.test.mjs"
-
-  web:
-    name: Web ${{ matrix.project }} ${{ matrix.shard }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
-    strategy:
-      fail-fast: false
-      matrix:
-        project: [chromium]
-        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
-        total: [12]
-        include:
-          - { project: jsdom, shard: 1, total: 4 }
-          - { project: jsdom, shard: 2, total: 4 }
-          - { project: jsdom, shard: 3, total: 4 }
-          - { project: jsdom, shard: 4, total: 4 }
-          - { project: cross-app, shard: 1, total: 1 }
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with: { node-version: 22, package-manager-cache: false }
-      - uses: ./.github/actions/restore-npm-cache
-      - run: npm ci --prefer-offline --no-audit --fund=false
-      - if: matrix.project == 'chromium'
-        uses: ./.github/actions/install-playwright-chromium
-      - working-directory: apps/web
-        run: ../../node_modules/.bin/vitest run --project=${{ matrix.project }} --shard=${{ matrix.shard }}/${{ matrix.total }}
-
-  mobile:
-    name: Mobile ${{ matrix.shard }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    strategy:
-      fail-fast: false
-      matrix: { shard: [1, 2, 3] }
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with: { node-version: 22, package-manager-cache: false }
-      - uses: ./.github/actions/restore-npm-cache
-      - run: npm ci --prefer-offline --no-audit --fund=false
-      - working-directory: apps/mobile
-        run: npm run test -- --shard=${{ matrix.shard }}/3
-
-  build:
-    name: Build
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    env: { API_BASE: "http://127.0.0.1:5099", NEXT_PUBLIC_EVENT_API_BASE: "http://127.0.0.1:5099" }
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with: { node-version: 22, package-manager-cache: false }
-      - uses: ./.github/actions/restore-npm-cache
-      - run: npm ci --prefer-offline --no-audit --fund=false
-      - uses: ./.github/actions/restore-next-cache
-        id: next-cache
-      - run: npm run build:hermetic -w apps/web
-      - uses: actions/cache/save@v6
-        if: ${{ github.ref == 'refs/heads/main' && steps.next-cache.outputs.cache-hit != 'true' }}
-        with:
-          path: |
-            apps/web/.next/cache/webpack
-            apps/web/.next/cache/.rscinfo
-          key: ${{ steps.next-cache.outputs.cache-primary-key }}
-      - run: tar -C apps/web --exclude='.next/cache' --zstd -cf "$RUNNER_TEMP/web-hermetic-build.tar.zst" .next
-      - name: Upload web-hermetic-build
-        uses: actions/upload-artifact@v7
-        with:
-          name: web-hermetic-build
-          path: ${{ runner.temp }}/web-hermetic-build.tar.zst
-          compression-level: 0
-          if-no-files-found: error
-          overwrite: true
-          retention-days: 7
-
-  layout:
-    name: Layout ${{ matrix.shard }}
-    needs: build
-    runs-on: ubuntu-24.04
-    timeout-minutes: 25
-    strategy:
-      fail-fast: false
-      matrix: { shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] }
-    env: { API_BASE: "http://127.0.0.1:5099", NEXT_PUBLIC_EVENT_API_BASE: "http://127.0.0.1:5099" }
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with: { node-version: 22, package-manager-cache: false }
-      - uses: ./.github/actions/restore-npm-cache
-      - run: npm ci --prefer-offline --no-audit --fund=false
-      - uses: actions/download-artifact@v8
-        with: { name: web-hermetic-build, path: "${{ runner.temp }}" }
-      - run: tar -C apps/web --zstd -xf "$RUNNER_TEMP/web-hermetic-build.tar.zst"
-      - uses: ./.github/actions/install-playwright-chromium
-      - run: npm run test:layout -w apps/web -- --shard=${{ matrix.shard }}/${{ strategy.job-total }} --max-failures=15
-      - if: failure()
-        uses: actions/upload-artifact@v7
-        with:
-          name: layout-diagnostics-${{ matrix.shard }}
-          path: apps/web/e2e/.results
-          include-hidden-files: true
-          if-no-files-found: ignore
-          retention-days: 7
-
-  # The budget measures time, so no other test shares its machine. It is the longest job, so it prepares itself while the build runs.
-  speed:
-    name: The speed budget of Today
-    runs-on: ubuntu-24.04
-    timeout-minutes: 35
-    permissions:
-      contents: read
-      actions: read
-    env: { API_BASE: "http://127.0.0.1:5099", NEXT_PUBLIC_EVENT_API_BASE: "http://127.0.0.1:5099" }
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with: { node-version: 22, package-manager-cache: false }
-      - uses: ./.github/actions/restore-npm-cache
-      - run: npm ci --prefer-offline --no-audit --fund=false
-      - uses: ./.github/actions/install-playwright-chromium
-      - uses: ./.github/actions/wait-for-build
-        with: { job: Build, artifact: web-hermetic-build, directory: apps/web }
-      - timeout-minutes: 8
+      - id: pull
+        if: github.event_name == 'push'
+        env: { GH_TOKEN: "${{ github.token }}" }
         run: |
-          npx tsx apps/web/test-support/hermetic/mock-api/server.ts &
-          curl -sf --retry 30 --retry-delay 1 --retry-connrefused http://127.0.0.1:5099/health
-          node apps/web/perf/run-lighthouse.mjs
-          node apps/web/perf/report-lcp.mjs
+          tree_of() { gh api "repos/$GITHUB_REPOSITORY/git/commits/$1" --jq .tree.sha; }
+          heads=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" --jq '.[] | select(.merge_commit_sha == env.GITHUB_SHA) | .head.sha')
+          merged=$(tree_of "$GITHUB_SHA")
+          for head in $heads; do
+            if [ "$(tree_of "$head")" != "$merged" ]; then continue; fi
+            run=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$head&status=success" --jq '.workflow_runs[0].html_url // empty')
+            if [ -n "$run" ]; then
+              echo "run=$run" >> "$GITHUB_OUTPUT"
+              echo "::notice::$run passed the complete suites on the same files."
+            fi
+          done
+
+  suites:
+    name: Suites
+    needs: proved
+    if: needs.proved.outputs.run == ''
+    permissions: { contents: read, actions: read }
+    uses: ./.github/workflows/suites.yml

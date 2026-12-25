@@ -537,14 +537,23 @@ async function readPull(name, number) {
   return { ...pull, checks: pull.commits.nodes[0]?.commit.statusCheckRollup?.contexts.nodes ?? [] }
 }
 
+/** The end of the log of every red job of a run, so one push can fix every failure. The jobs share `size` characters. */
+async function redJobsText(repository, run, size) {
+  const { jobs } = await ghJson(["run", "view", run, "-R", repository, "--json", "jobs"])
+  const red = jobs.filter(({ conclusion }) => RED.includes(conclusion.toUpperCase()))
+  const texts = red.map(async ({ name, databaseId }) => {
+    const log = await gh(["run", "view", "--job", String(databaseId), "-R", repository, "--log-failed"]).catch((error) => error.message)
+    return `## ${name}\n\n${log.slice(-Math.floor(size / red.length))}`
+  })
+  return (await Promise.all(texts)).join("\n\n")
+}
+
 async function failureText(name, pull) {
-  const parts = []
-  for (const check of redChecks(pull)) {
-    const run = /actions\/runs\/(\d+)/.exec(check.detailsUrl ?? "")?.[1]
-    const text = run ? await gh(["run", "view", run, "-R", REPOSITORIES[name], "--log-failed"]).catch((error) => error.message) : (check.targetUrl ?? check.detailsUrl)
-    parts.push(`## ${check.name}\n\n${String(text).slice(-8000)}`)
-  }
-  return parts.join("\n\n")
+  const red = redChecks(pull)
+  const runOf = ({ detailsUrl }) => /actions\/runs\/(\d+)/.exec(detailsUrl ?? "")?.[1]
+  const runs = [...new Set(red.map(runOf).filter(Boolean))].map((run) => redJobsText(REPOSITORIES[name], run, 120_000).catch((error) => error.message))
+  const others = red.filter((check) => !runOf(check)).map((check) => `## ${check.name}\n\n${check.targetUrl ?? check.detailsUrl}`)
+  return [...(await Promise.all(runs)), ...others].join("\n\n")
 }
 
 /** Waits for the merge of one pull request. A red check goes back to the agent twice, and a conflict up to three times. */
@@ -566,11 +575,11 @@ async function merge({ ticket, folder, agent, branch, name, number }) {
       if (verdict === "failed") {
         if (fixes === CHECK_FIXES) return `${name}#${number} is red after ${CHECK_FIXES} fixes:\n${await failureText(name, pull)}`
         fixes += 1
-        await agent.work("ci-fix", `The checks of \`${name}\` failed. Find the cause, fix it, and run only the failed test files here before you commit. Never run \`check.mjs\`: CI runs it again after the push.\n\n${await failureText(name, pull)}`)
+        await agent.work("ci-fix", `The checks of \`${name}\` failed. Every red job is below. Find the cause of each one, fix all of them before you commit, and run only the failed test files here. CI runs the complete suites again after the push.\n\n${await failureText(name, pull)}`)
       } else {
         if (rebases === REBASES) return `${name}#${number} conflicts with main again`
         rebases += 1
-        await agent.work("rebase", `\`${name}\` conflicts with \`origin/main\`. Run \`git rebase origin/main\` there, keep both intents, and run the tests of the files that conflicted. CI runs the complete check after the push.`)
+        await agent.work("rebase", `\`${name}\` conflicts with \`origin/main\`. Run \`git rebase origin/main\` there, keep both intents, and run the tests of the files that conflicted. CI runs the complete suites after the push.`)
       }
       await changedIn(folder)
       await git(cwd, "push", "-q", "--force-with-lease", "origin", `HEAD:refs/heads/${branch}`)
@@ -613,15 +622,15 @@ async function hold(ticket, slot, reason) {
 
 // ---------------------------------------------------------------- main and the versions
 
-/** The complete suites run on `main` after each merge. A red one becomes the first ticket of the queue. */
+/** `main` runs the complete suites when a merge gave other files than its green pull request. A red run becomes the first ticket of the queue. */
 async function watchMain() {
   for (const repository of [REPOSITORIES.ui, REPOSITORIES.api]) {
     for (const workflow of ["test.yml", "guards.yml"]) {
       const { workflow_runs: runs } = await ghJson(["api", `repos/${repository}/actions/workflows/${workflow}/runs?branch=main&status=completed&per_page=1`])
       const [run] = runs
       if (!run || !["failure", "timed_out", "startup_failure"].includes(run.conclusion)) continue
-      const log = await gh(["run", "view", String(run.id), "-R", repository, "--log-failed"]).catch((error) => error.message)
-      await fileBug(`main is red: ${workflow} of ${repository.split("/")[1]}`, `${run.html_url}\n\nFind the cause and make \`main\` green.\n\n\`\`\`\n${log.slice(-6000)}\n\`\`\``, ["priority:first", repository === REPOSITORIES.ui ? "repo:ui" : "repo:api"])
+      const log = await redJobsText(repository, String(run.id), 40_000).catch((error) => error.message)
+      await fileBug(`main is red: ${workflow} of ${repository.split("/")[1]}`, `${run.html_url}\n\nFind the cause and make \`main\` green.\n\n\`\`\`\n${log}\n\`\`\``, ["priority:first", repository === REPOSITORIES.ui ? "repo:ui" : "repo:api"])
     }
   }
 }
