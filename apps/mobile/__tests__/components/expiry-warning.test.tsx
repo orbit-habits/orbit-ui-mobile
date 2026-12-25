@@ -7,7 +7,6 @@ import { I18nextProvider } from 'react-i18next'
 import { ExpiryWarning } from '@/components/ui/expiry-warning'
 import { PillButton } from '@/components/ui/pill-button'
 import { i18n } from '@/lib/i18n'
-import { shareRotation } from '@/lib/session-rotation'
 import { useAuthStore } from '@/stores/auth-store'
 import { createTokensV2, radius } from '@/lib/theme'
 import { SMALL_PILL_VISIBLE_MIN, TOUCH_TARGET_MIN } from '@orbit/shared/theme'
@@ -320,24 +319,6 @@ describe('ExpiryWarning', () => {
     await TestRenderer.act(async () => { await vi.advanceTimersByTimeAsync(1) })
     expect(mocks.refreshSession).toHaveBeenCalledTimes(2)
     expect(hostNodes(instance, 'View')).toHaveLength(0)
-    expect(mocks.logout).not.toHaveBeenCalled()
-  })
-
-  it.each([
-    ['works', { status: 'refreshed', token: 'fresh-access-token' }, false],
-    ['fails too', { status: 'network-error' }, true],
-  ] as const)('shows no warning for a failed refresh of the app start, and its own refresh then %s', async (_name, ownOutcome, warns) => {
-    let failStart!: () => void
-    const start = shareRotation(() => new Promise((resolve) => { failStart = () => resolve({ status: 'network-error' }) }))
-    mocks.refreshSession.mockImplementationOnce(() => start).mockResolvedValueOnce(ownOutcome)
-    const instance = await renderSession(Date.now() - 60_000)
-    await TestRenderer.act(async () => { await vi.advanceTimersByTimeAsync(0) })
-    expect(mocks.refreshSession).toHaveBeenCalledOnce()
-
-    await TestRenderer.act(async () => { failStart(); await vi.advanceTimersByTimeAsync(0) })
-
-    expect(mocks.refreshSession).toHaveBeenCalledTimes(2)
-    expect(renderedText(instance).includes(i18n.t('auth.sessionRefreshFailed'))).toBe(warns)
     expect(mocks.logout).not.toHaveBeenCalled()
   })
 

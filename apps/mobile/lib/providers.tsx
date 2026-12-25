@@ -25,7 +25,6 @@ import {
   SpaceGrotesk_500Medium,
   SpaceGrotesk_600SemiBold,
 } from '@expo-google-fonts/space-grotesk'
-import { saveHeldChanges } from '@/lib/held-changes'
 import { queryClient, restoreQueryCache, persistQueryCache, clearPersistedQueryCache } from './query-client'
 import { syncWidgetData } from './orbit-widget'
 import { useAuthStore } from '@/stores/auth-store'
@@ -207,7 +206,6 @@ function AuthInitializer({
     const handleAppState = (nextState: AppStateStatus) => {
       if (nextState === 'background' || nextState === 'inactive') {
         void persistQueryCache()
-        void saveHeldChanges()
       }
 
       if (nextState === 'active') {

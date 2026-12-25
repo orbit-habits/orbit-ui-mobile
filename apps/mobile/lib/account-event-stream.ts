@@ -1,6 +1,6 @@
 import { fetch as expoFetch } from 'expo/fetch'
 import { API } from '@orbit/shared/api'
-import { getRequestToken } from './session-rotation'
+import { getToken } from './secure-store'
 
 const API_BASE = process.env.EXPO_PUBLIC_API_BASE ?? 'https://api.useorbit.org'
 
@@ -18,7 +18,7 @@ export async function openAccountEventStream(
     })
   }
 
-  const response = await open(await getRequestToken())
+  const response = await open(await getToken())
   if (response.status !== 401) return response
   const { refreshSession } = await import('@/stores/auth-store')
   const outcome = await refreshSession()

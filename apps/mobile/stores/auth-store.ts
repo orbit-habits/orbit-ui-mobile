@@ -26,13 +26,8 @@ import i18n, { changeLanguage } from 'i18next'
 import {
   decodeJwtPayload,
   getAccountIdFromPayload,
-  getExpiresAt,
-  getExpiresAtFromPayload,
-  isTokenExpired,
   type JwtSessionPayload,
 } from '@/lib/jwt-session'
-import { saveHeldChanges } from '@/lib/held-changes'
-import { endRequestHold, shareRotation } from '@/lib/session-rotation'
 import { setRuntimeTheme } from '@/lib/theme'
 import { bindStepUpStateToAccount, clearStepUpState } from '@/lib/step-up-storage'
 import { clearPendingNotificationDeletes } from '@/lib/pending-notification-deletes'
@@ -49,6 +44,13 @@ const MOBILE_API_BASE = process.env.EXPO_PUBLIC_API_BASE ?? 'https://api.useorbi
 
 let credentialVersion = 0
 let credentialMutationTail = Promise.resolve()
+
+let refreshSessionInFlight: Promise<RefreshSessionOutcome> | null = null
+
+const REFRESH_WAIT_MS = 10_000
+
+/** Longest that a start with saved content waits for a new token. Past it the app shows that content and the refresh goes on. */
+export const SAVED_START_REFRESH_WAIT_MS = 2_000
 
 type SessionSnapshot = {
   epoch: number
@@ -92,8 +94,12 @@ interface AuthState {
   expiresAt: number | null
   login: (token: string, refreshToken: string | null, user: User, expectedEpoch?: number, isAttemptCurrent?: () => boolean, onSessionCommitted?: (epoch: number) => void) => Promise<(() => boolean) | null>
   logout: (observedCredential?: SessionSnapshot) => Promise<boolean>
-  checkAuth: (onRefreshDeferred?: () => void) => Promise<boolean>
+  checkAuth: (savedContentWaitMs?: number) => Promise<boolean>
   initialize: () => Promise<void>
+}
+
+function getExpiresAtFromPayload(payload: JwtSessionPayload | null): number | null {
+  return typeof payload?.exp === 'number' ? payload.exp * 1000 : null
 }
 
 function getUserFromPayload(payload: JwtSessionPayload | null, name?: string): User | null {
@@ -113,8 +119,18 @@ function getUserFromPayload(payload: JwtSessionPayload | null, name?: string): U
   }
 }
 
+function getExpiresAt(token: string): number | null {
+  return getExpiresAtFromPayload(decodeJwtPayload(token))
+}
+
 function getUserFromToken(token: string, name?: string): User | null {
   return getUserFromPayload(decodeJwtPayload(token), name)
+}
+
+function isTokenExpired(token: string): boolean {
+  const expiresAt = getExpiresAt(token)
+  if (expiresAt === null) return true
+  return expiresAt < Date.now() + 60_000
 }
 
 function isCurrentSessionEpoch(epoch: number): boolean {
@@ -265,10 +281,6 @@ async function runSessionTeardown(
 export async function clearSessionAndResetAuth(
   authority: ObservedCredentialAuthority,
 ): Promise<boolean> {
-  if (isCurrentCredentialObservation(authority)) {
-    await saveHeldChanges()
-    endRequestHold()
-  }
   return (await runSessionTeardown(authority, false)) !== null
 }
 
@@ -336,8 +348,8 @@ async function rotateSessionToken(
   const tokenUser = getUserFromToken(data.token, currentUser?.name)
   const published = await withCredentialMutationLock(async () => {
     if (!isCurrentCredentialObservation(ownership)) return false
-    await setRefreshToken(data.refreshToken)
     await setToken(data.token)
+    await setRefreshToken(data.refreshToken)
     await saveWidgetToken(data.token).catch(captureError)
     if (tokenUser) bindStepUpStateToAccount(tokenUser.userId)
     credentialVersion += 1
@@ -357,19 +369,34 @@ async function rotateSessionToken(
 
 async function runRefreshSession(): Promise<RefreshSessionOutcome> {
   const observation = getSessionGeneration()
-  const outcome = await rotateSessionToken(observation.epoch, observation.credentialVersion)
-  if (outcome.status === 'unauthorized') {
-    const cleared = await clearSessionAndResetAuth({
-      authority: 'observed-credential',
-      ...observation,
-    })
-    if (!cleared) return { status: 'superseded' }
+  try {
+    const outcome = await rotateSessionToken(observation.epoch, observation.credentialVersion)
+    if (outcome.status === 'unauthorized') {
+      const cleared = await clearSessionAndResetAuth({
+        authority: 'observed-credential',
+        ...observation,
+      })
+      if (!cleared) return { status: 'superseded' }
+    }
+    return outcome
+  } finally {
+    refreshSessionInFlight = null
   }
-  return outcome
 }
 
-export function refreshSession(): Promise<RefreshSessionOutcome> {
-  return shareRotation(runRefreshSession)
+export async function refreshSession(waitMs = REFRESH_WAIT_MS): Promise<RefreshSessionOutcome> {
+  const rotation = refreshSessionInFlight ??= runRefreshSession()
+  let timeout: ReturnType<typeof setTimeout> | undefined
+  try {
+    return await Promise.race([
+      rotation,
+      new Promise<RefreshSessionOutcome>((resolve) => {
+        timeout = setTimeout(() => resolve({ status: 'network-error' }), waitMs)
+      }),
+    ])
+  } finally {
+    clearTimeout(timeout)
+  }
 }
 
 /**
@@ -388,22 +415,9 @@ export async function refreshSessionToken(): Promise<string | null> {
   }
 }
 
-async function canShowSavedContent(token: string): Promise<boolean> {
-  const user = getUserFromToken(token)
-  return user !== null
-    && await getRefreshToken() !== null
-    && await hasPersistedQueryCache(user.userId)
-}
-
-async function refreshRestoredSession(ownership: SessionSnapshot): Promise<void> {
-  try {
-    await refreshSession()
-  } catch {
-    await clearSessionAndResetAuth({
-      authority: 'observed-credential',
-      ...ownership,
-    })
-  }
+async function getStartWaitMs(token: string, savedContentWaitMs: number): Promise<number> {
+  const accountId = getAccountIdFromPayload(decodeJwtPayload(token))
+  return accountId && await hasPersistedQueryCache(accountId) ? savedContentWaitMs : REFRESH_WAIT_MS
 }
 
 function applyProfilePresentation(profile: Profile): void {
@@ -589,7 +603,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     return true
   },
 
-  checkAuth: async (onRefreshDeferred) => {
+  checkAuth: async (savedContentWaitMs = REFRESH_WAIT_MS) => {
     const ownership = getSessionGeneration()
     const startingPhase = get().sessionPhase
     if (startingPhase === 'establishing') return true
@@ -611,13 +625,9 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       return false
     }
 
-    const expired = isTokenExpired(token)
-    const refreshDeferred = expired
-      && onRefreshDeferred !== undefined
-      && await canShowSavedContent(token)
-    if (refreshDeferred) onRefreshDeferred()
-    if (expired && !refreshDeferred) {
-      const outcome = await refreshSession()
+    let refreshMayStillEnd = false
+    if (isTokenExpired(token)) {
+      const outcome = await refreshSession(await getStartWaitMs(token, savedContentWaitMs))
       switch (outcome.status) {
         case 'unauthorized':
         case 'superseded':
@@ -626,16 +636,19 @@ export const useAuthStore = create<AuthState>((set, get) => ({
           token = outcome.token
           break
         case 'network-error':
+          refreshMayStillEnd = true
           break
       }
     }
 
-    const payload = decodeJwtPayload(token)
-    const accountId = getAccountIdFromPayload(payload)
+    const startToken = token
     const restored = await withCredentialMutationLock(async () => {
       if (!isCurrentSessionEpoch(ownership.epoch)) return false
       if (!ownsSessionEstablishment && get().sessionPhase === 'establishing') return true
-      if (!refreshDeferred) void saveWidgetToken(token).catch(captureError)
+      const sessionToken = refreshMayStillEnd ? await getToken() ?? startToken : startToken
+      const payload = decodeJwtPayload(sessionToken)
+      const accountId = getAccountIdFromPayload(payload)
+      void saveWidgetToken(sessionToken).catch(captureError)
       if (accountId) bindStepUpStateToAccount(accountId)
       await setQueryCacheScope(accountId)
       if (!isCurrentSessionEpoch(ownership.epoch)) return false
@@ -659,8 +672,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     const ownership = getSessionGeneration()
     set({ isLoading: true })
     try {
-      const start = { refreshDeferred: false }
-      const isValid = await get().checkAuth(() => { start.refreshDeferred = true })
+      const isValid = await get().checkAuth(SAVED_START_REFRESH_WAIT_MS)
       if (!isValid) {
         if (isCurrentCredentialObservation(ownership)) {
           set({
@@ -677,13 +689,9 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       set({ isLoading: false })
       useReviewReminderStore.getState().setAccountScope(get().user?.userId ?? null)
       const restoredUserId = get().user?.userId
+      if (restoredUserId) identifyPostHogUser(restoredUserId)
 
       void (async () => {
-        if (start.refreshDeferred) {
-          await refreshRestoredSession(ownership)
-          if (!isCurrentSessionEpoch(ownership.epoch)) return
-        }
-        if (restoredUserId) identifyPostHogUser(restoredUserId)
         await hydrateSessionProfile()
         if (isCurrentSessionEpoch(ownership.epoch)) {
           useReviewReminderStore.getState().setAccountScope(get().user?.userId ?? null)

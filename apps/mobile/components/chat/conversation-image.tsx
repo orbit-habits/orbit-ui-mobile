@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Image, type ImageStyle, Text, View } from 'react-native'
 import { useTranslation } from 'react-i18next'
 import { API } from '@orbit/shared/api'
-import { getRequestToken } from '@/lib/session-rotation'
+import { getToken } from '@/lib/secure-store'
 import { API_BASE } from '@/lib/api-base'
 import { getAccountGeneration } from '@/lib/session-epoch'
 import { IconButton } from '@/components/ui/icon-button'
@@ -20,7 +20,7 @@ export function ConversationImage({ conversationId, turnId, style }: Readonly<{ 
   useEffect(() => {
     let mounted = true
     const generation = getAccountGeneration()
-    void getRequestToken().then(credential => {
+    void getToken().then(credential => {
       if (!mounted || generation !== getAccountGeneration()) return
       setToken(credential)
       setFailed(!credential)

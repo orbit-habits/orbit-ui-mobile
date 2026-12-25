@@ -48,7 +48,6 @@ import {
   accountTimezoneDependency,
   ACCOUNT_TIMEZONE_DEPENDENCY,
   count,
-  currentAccountId,
   enqueue,
   enqueueWithCompaction,
   findUnfinalizedFirstWrite,
@@ -56,7 +55,6 @@ import {
   getById,
   remove,
   replaceEntityReferences,
-  subscribeQueueCount,
   update,
   updateMany,
 } from './offline-queue'
@@ -79,11 +77,9 @@ import {
 } from './offline-queue-join'
 import { clearOfflineEntity, getResolvedEntityId, markOfflineTombstone, resolveOfflineEntity, setOfflineEntityStatus, upsertOfflineEntity } from './offline-state'
 import { getCurrentConnectivity } from './offline-runtime'
-import { findEarlierChanges, holdChange, releaseHeldChange, type HeldChange } from './held-changes'
 import { setPendingIdempotencyKey } from './idempotency-key'
 import { persistQueryCache, queryClient } from './query-client'
 import { captureError } from './sentry'
-import { holdsRequests, waitForRequestHold } from './session-rotation'
 import { useOfflineSyncStore } from '@/stores/offline-sync-store'
 export { accountTimezoneDependency, ACCOUNT_TIMEZONE_DEPENDENCY } from './offline-queue'
 
@@ -596,12 +592,9 @@ export function cancelScheduledFlush(): void {
   setReplayControlState({ status: 'idle', backoffAttempt: 0 })
 }
 
-/** A good token refresh proves the session and the network, so the replay starts now and not at the end of a backoff. */
 export function resumeOfflineReplay(): void {
   if (replayControlState.status === 'stopped-for-auth') {
     setReplayControlState({ status: 'idle', backoffAttempt: 0 })
-  } else if (replayControlState.status === 'waiting-on-backoff') {
-    void flushQueuedMutations().catch(reportReplayError)
   }
 }
 
@@ -632,17 +625,13 @@ function scheduleBackoffFlush(replaceTimer?: ReturnType<typeof setTimeout>): voi
         return
       }
       await flushQueuedMutations()
-    })().catch(reportReplayError)
+    })().catch((error: unknown) => { if (!isNetworkUnavailableError(error)) captureError(error) })
   }, delay)
   setReplayControlState({
     status: 'waiting-on-backoff',
     backoffAttempt: nextBackoffAttempt,
     timer,
   })
-}
-
-function reportReplayError(error: unknown): void {
-  if (!isNetworkUnavailableError(error)) captureError(error)
 }
 
 function isTransientNetworkError(error: unknown, endpoint: string): boolean {
@@ -742,161 +731,6 @@ async function markQueuedMutation(mutation: QueuedMutation): Promise<string> {
   return queuedMutationId
 }
 
-const TURN_WAIT_MS = 10_000
-
-const bulkTargetsSchema = z.object({
-  habitIds: z.array(z.string()).catch([]),
-  items: z.array(z.object({ habitId: z.string() })).catch([]),
-})
-
-function getOrderedTargets(mutation: PersistedQueuedMutation): string[] {
-  const bulk = bulkTargetsSchema.safeParse(mutation.payload)
-  return [
-    mutation.targetEntityId,
-    mutation.clientEntityId,
-    mutation.dedupeKey,
-    mutation.method === 'PUT' ? mutation.endpoint : null,
-    ...(bulk.success ? [...bulk.data.habitIds, ...bulk.data.items.map((item) => item.habitId)] : []),
-  ].filter((target): target is string => typeof target === 'string')
-}
-
-function hasDeliverableRowAhead(targets: readonly string[]): boolean {
-  const rows = getAll()
-  return rows.some((row) =>
-    getOrderedTargets(row).some((target) => targets.includes(target)) &&
-    getPendingOfflineDependencies(row).every((id) =>
-      id.startsWith(`${ACCOUNT_TIMEZONE_DEPENDENCY}:`) || rows.some((other) => other.clientEntityId === id)))
-}
-
-function waitForReplayStep(timeoutMs: number): Promise<void> {
-  return new Promise((resolve) => {
-    let subscribed = false
-    const end = () => {
-      if (!subscribed) return
-      clearTimeout(timer)
-      unsubscribeCount()
-      unsubscribeState()
-      resolve()
-    }
-    const timer = setTimeout(end, timeoutMs)
-    const unsubscribeCount = subscribeQueueCount(end)
-    const unsubscribeState = subscribeReplayState(end)
-    subscribed = true
-  })
-}
-
-type Turn = 'send' | 'queue'
-
-async function waitForRowsAhead(targets: readonly string[], deadline: number): Promise<Turn> {
-  let replayed = false
-  while (hasDeliverableRowAhead(targets)) {
-    const { status } = replayControlState
-    if (status === 'stopped-for-auth') return 'send'
-    const timeLeft = deadline - Date.now()
-    if (timeLeft <= 0 || (replayed && status === 'waiting-on-backoff')) return 'queue'
-    const step = waitForReplayStep(timeLeft)
-    if (status !== 'flushing') void flushQueuedMutations().catch(reportReplayError)
-    replayed = true
-    await step
-  }
-  return 'send'
-}
-
-async function endsBefore(deadline: number, ends: Promise<void>[]): Promise<boolean> {
-  let timer: ReturnType<typeof setTimeout> | undefined
-  try {
-    return await Promise.race([
-      Promise.all(ends).then(() => true),
-      new Promise<boolean>((resolve) => {
-        timer = setTimeout(() => resolve(false), Math.max(0, deadline - Date.now()))
-      }),
-    ])
-  } finally {
-    clearTimeout(timer)
-  }
-}
-
-async function waitForTurn(mutation: QueuedMutation, change: HeldChange): Promise<Turn> {
-  const targets = getOrderedTargets(mutation)
-  const earlier = findEarlierChanges(targets)
-  if (earlier.length === 0 && !holdsRequests() && !hasDeliverableRowAhead(targets)) return 'send'
-
-  change.waitingFor = targets
-  await waitForRequestHold()
-  const deadline = Date.now() + TURN_WAIT_MS
-  if (earlier.length > 0 && !(await endsBefore(deadline, earlier))) return 'queue'
-  return waitForRowsAhead(targets, deadline)
-}
-
-interface ChangeOwner {
-  ownsSession: () => boolean
-  assertCurrent: () => void
-}
-
-function captureOwner(isCurrent: (() => boolean) | undefined): ChangeOwner {
-  const accountId = currentAccountId()
-  const ownsSession = () => accountId !== null && currentAccountId() === accountId
-  return {
-    ownsSession,
-    assertCurrent: () => {
-      if (isCurrent?.() === false || (accountId !== null && !ownsSession())) throw new Error('Mutation owner changed')
-    },
-  }
-}
-
-function isSaved(change: HeldChange): boolean {
-  return change.saved !== null
-}
-
-function toFailedAttempt(mutation: QueuedMutation, error: unknown): QueuedMutation {
-  return {
-    ...mutation,
-    retries: mutation.type === 'skipHabit' ? mutation.retries + 1 : mutation.retries,
-    status: 'failed',
-    lastError: getErrorMessage(error),
-  }
-}
-
-type Delivery<TOnlineResult> =
-  | { status: 'sent'; result: TOnlineResult }
-  | { status: 'queue'; mutation: QueuedMutation }
-
-async function sendInTurn<TOnlineResult>(
-  mutation: QueuedMutation,
-  change: HeldChange,
-  owner: ChangeOwner,
-  { execute, manualRetry }: { execute: (mutation: QueuedMutation) => Promise<TOnlineResult>; manualRetry: boolean },
-): Promise<Delivery<TOnlineResult>> {
-  const replayBlocked = isAutomaticReplayBlocked(mutation.type)
-  try {
-    const turn = await waitForTurn(mutation, change)
-    if (isSaved(change)) return { status: 'queue', mutation }
-    owner.assertCurrent()
-    if (turn === 'queue' && !replayBlocked) return { status: 'queue', mutation }
-
-    releaseHeldChange(change)
-    setPendingIdempotencyKey(mutation.id)
-    const result = await execute(mutation)
-    if (mutation.type === 'setTimeZone') releaseAccountTimezoneDependencies(mutation.id)
-    return { status: 'sent', result }
-  } catch (error: unknown) {
-    if (isSaved(change)) return { status: 'queue', mutation }
-    if (manualRetry || replayBlocked || !isTransientNetworkError(error, mutation.endpoint)) throw error
-    owner.assertCurrent()
-    return { status: 'queue', mutation: toFailedAttempt(mutation, error) }
-  } finally {
-    setPendingIdempotencyKey(null)
-  }
-}
-
-async function queueHeldChange(change: HeldChange, mutation: QueuedMutation): Promise<{ id: string; retained: boolean }> {
-  releaseHeldChange(change)
-  if (change.saved) return { id: await change.saved, retained: false }
-  const firstWrite = findUnfinalizedFirstWrite(mutation)
-  if (firstWrite) return { id: firstWrite.id, retained: true }
-  return { id: await markQueuedMutation(mutation), retained: false }
-}
-
 export async function queueOrExecute<TOnlineResult, TQueuedResult>({
   mutation,
   execute,
@@ -912,29 +746,51 @@ export async function queueOrExecute<TOnlineResult, TQueuedResult>({
   isCurrent?: () => boolean
   manualRetry?: boolean
 }): Promise<TOnlineResult | TQueuedResult> {
-  const owner = captureOwner(isCurrent)
-  const replayBlocked = isAutomaticReplayBlocked(mutation.type)
-  const change = holdChange(() => owner.ownsSession() && !replayBlocked ? markQueuedMutation(mutation) : null)
-  const queueChange = async (queued: QueuedMutation): Promise<TQueuedResult> => {
-    const { id, retained } = await queueHeldChange(change, queued)
-    return queuedResultFactory?.(id, retained) ?? queuedResult as TQueuedResult
+  const [resolvedMutation, online] = await Promise.all([
+    resolveMutationReferences(mutation),
+    getCurrentConnectivity(),
+  ])
+  if (isCurrent?.() === false) throw new Error('Mutation owner changed')
+  const hasPendingDependencies = hasPendingOfflineDependencies(resolvedMutation)
+  const retainedMutation = findUnfinalizedFirstWrite(resolvedMutation)
+
+  if (
+    (!online || hasPendingDependencies) &&
+    isAutomaticReplayBlocked(resolvedMutation.type)
+  ) {
+    throw new OfflineMutationPreflightError()
+  }
+
+  if (retainedMutation) {
+    return queuedResultFactory?.(retainedMutation.id, true) ?? queuedResult as TQueuedResult
+  }
+
+  if (!online || hasPendingDependencies) {
+    const queuedMutationId = await markQueuedMutation(resolvedMutation)
+    return queuedResultFactory?.(queuedMutationId, false) ?? queuedResult as TQueuedResult
   }
 
   try {
-    const [resolvedMutation, online] = await Promise.all([
-      resolveMutationReferences(mutation),
-      getCurrentConnectivity(),
-    ])
-    if (isSaved(change)) return await queueChange(resolvedMutation)
-    owner.assertCurrent()
-    const canGoOut = online && !hasPendingOfflineDependencies(resolvedMutation)
-    if (!canGoOut && replayBlocked) throw new OfflineMutationPreflightError()
-    if (!canGoOut || findUnfinalizedFirstWrite(resolvedMutation)) return await queueChange(resolvedMutation)
+    setPendingIdempotencyKey(resolvedMutation.id)
+    const result = await execute(resolvedMutation)
+    if (resolvedMutation.type === 'setTimeZone') releaseAccountTimezoneDependencies(resolvedMutation.id)
+    return result
+  } catch (error: unknown) {
+    if (manualRetry || !isTransientNetworkError(error, resolvedMutation.endpoint) || isAutomaticReplayBlocked(resolvedMutation.type)) {
+      throw error
+    }
 
-    const delivery = await sendInTurn(resolvedMutation, change, owner, { execute, manualRetry })
-    return delivery.status === 'sent' ? delivery.result : await queueChange(delivery.mutation)
+    if (isCurrent?.() === false) throw new Error('Mutation owner changed')
+    const attemptedMutation = {
+      ...resolvedMutation,
+      status: 'failed' as const,
+      lastError: getErrorMessage(error),
+    }
+    if (resolvedMutation.type === 'skipHabit') attemptedMutation.retries += 1
+    const queuedMutationId = await markQueuedMutation(attemptedMutation)
+    return queuedResultFactory?.(queuedMutationId, false) ?? queuedResult as TQueuedResult
   } finally {
-    change.end()
+    setPendingIdempotencyKey(null)
   }
 }
 

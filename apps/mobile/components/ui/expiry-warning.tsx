@@ -3,9 +3,8 @@ import { AppState, StyleSheet, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useTranslation } from 'react-i18next'
 import { SPACING, zLayers } from '@orbit/shared/theme'
-import { getSessionGeneration, refreshSession, useAuthStore, type RefreshSessionOutcome } from '@/stores/auth-store'
+import { getSessionGeneration, refreshSession, useAuthStore } from '@/stores/auth-store'
 import { useLogout } from '@/hooks/use-logout'
-import { isRotationInFlight } from '@/lib/session-rotation'
 import { createTokensV2, radius, shadowsV2, type AppTokensV2 } from '@/lib/theme'
 import { useAppTheme } from '@/lib/use-app-theme'
 import { IconButton } from '@/components/ui/icon-button'
@@ -18,19 +17,6 @@ import { useFlag } from '@/hooks/use-flag'
 const WARN_AT_MINUTES = 5
 
 type RefreshState = 'ready' | 'refreshing' | 'retrying' | 'network-error' | 'rejected'
-
-type SessionGeneration = ReturnType<typeof getSessionGeneration>
-
-function isSameGeneration(left: SessionGeneration, right: SessionGeneration): boolean {
-  return left.epoch === right.epoch && left.credentialVersion === right.credentialVersion
-}
-
-async function refreshAgainAfterJoinedFailure(generation: SessionGeneration): Promise<RefreshSessionOutcome> {
-  const joined = isRotationInFlight()
-  const outcome = await refreshSession()
-  if (!joined || outcome.status !== 'network-error' || !isSameGeneration(getSessionGeneration(), generation)) return outcome
-  return refreshSession()
-}
 
 function mixHexOver(baseHex: string, tintHex: string, alpha: number): string {
   const channels = (hex: string) => {
@@ -133,16 +119,20 @@ export function ExpiryWarning() {
     setRefreshState((state) => state === 'network-error' ? 'retrying' : 'refreshing')
     let outcome: Awaited<ReturnType<typeof refreshSession>>
     try {
-      outcome = await refreshAgainAfterJoinedFailure(attemptGeneration)
+      outcome = await refreshSession()
     } catch {
       outcome = { status: 'network-error' }
     } finally {
       refreshInFlight.current = false
     }
 
-    if (outcome.status !== 'refreshed' && !isSameGeneration(getSessionGeneration(), attemptGeneration)) {
-      setRefreshState('ready')
-      return
+    if (outcome.status !== 'refreshed') {
+      const currentGeneration = getSessionGeneration()
+      if (currentGeneration.epoch !== attemptGeneration.epoch
+        || currentGeneration.credentialVersion !== attemptGeneration.credentialVersion) {
+        setRefreshState('ready')
+        return
+      }
     }
 
     switch (outcome.status) {

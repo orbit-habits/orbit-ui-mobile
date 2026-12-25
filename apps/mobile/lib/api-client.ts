@@ -1,7 +1,6 @@
 import i18n from 'i18next'
 import { useThrottleStore } from '@/stores/throttle-store'
 import { getToken } from './secure-store'
-import { getRequestToken } from './session-rotation'
 import { AuthRefreshNetworkError } from '@orbit/shared/utils'
 import { buildClientTimeZoneHeaders, createApiClientError, validateApiResponse } from '@orbit/shared'
 import { API } from '@orbit/shared/api'
@@ -113,7 +112,7 @@ async function executeRequest(
   options: ApiRequestOptions,
   tokenOverride?: string | null,
 ): Promise<RequestExecution> {
-  const token = options.anonymous ? null : tokenOverride ?? await getRequestToken()
+  const token = options.anonymous ? null : tokenOverride ?? await getToken()
   if (options.isCurrent?.() === false) throw new Error('Account changed')
   const requestOptions = { ...options }
   delete requestOptions.anonymous

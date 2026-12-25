@@ -37,19 +37,6 @@ export function getAccountIdFromPayload(payload: JwtSessionPayload | null): stri
     ?? null
 }
 
-export function getExpiresAtFromPayload(payload: JwtSessionPayload | null): number | null {
-  return typeof payload?.exp === 'number' ? payload.exp * 1000 : null
-}
-
-export function getExpiresAt(token: string): number | null {
-  return getExpiresAtFromPayload(decodeJwtPayload(token))
-}
-
-export function isTokenExpired(token: string): boolean {
-  const expiresAt = getExpiresAt(token)
-  return expiresAt === null || expiresAt < Date.now() + 60_000
-}
-
 export function getAccountIdFromToken(token: string): string | null {
   return getAccountIdFromPayload(decodeJwtPayload(token))
 }

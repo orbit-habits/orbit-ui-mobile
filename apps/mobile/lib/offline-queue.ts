@@ -161,8 +161,7 @@ function mapRow(row: QueueRow): PersistedQueuedMutation {
   }
 }
 
-/** The account that owns a row that enters the queue now. */
-export function currentAccountId(): string | null {
+function currentAccountId(): string | null {
   const { isAuthenticated, user } = useAuthStore.getState()
   return isAuthenticated ? user?.userId ?? null : null
 }
