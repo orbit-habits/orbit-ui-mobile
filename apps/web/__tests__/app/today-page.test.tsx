@@ -5,12 +5,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { waitForLazyContent } from '@/__tests__/support/lazy-content'
 import en from '@orbit/shared/i18n/en.json'
 import ptBr from '@orbit/shared/i18n/pt-BR.json'
+import { getTodayBoundary } from '@orbit/shared/utils'
 import {
+  boundaryKey,
   buildSelectionRefreshKey,
   TodayHabitsPanel,
-  TodayHeaderRegion,
 } from '@/app/(app)/today-page-view'
-import { TodayDateControl } from '@/app/(app)/today-shell'
+import { TodayHeader, TodayHeaderRegion } from '@/__tests__/support/today-day-row'
 import { Icon } from '@/components/ui/icon'
 import type { TodayView } from '@/app/(app)/use-today-page'
 import { useHabitViewSearch } from '@/hooks/use-habit-view-search'
@@ -136,8 +137,9 @@ vi.mock('@/components/ui/capacity-notice', () => ({
 
 const baseProps = {
   dayName: 'Wednesday',
-  numericDate: '08/04/2026',
+  numericDate: '08/04/2026', rowDate: { weekday: '', date: '08/04/2026' },
   isTodaySelected: true,
+  isTomorrow: false,
   nextDisabled: false,
   onGoToPreviousDay: vi.fn(),
   onGoToToday: vi.fn(),
@@ -167,9 +169,9 @@ function createMotionView(
 ): TodayView {
   return {
     activeView: 'today',
-    search: { open: false, toggle: vi.fn(), query: '' } as unknown as ReturnType<typeof useHabitViewSearch>,
+    search: { text: '', query: '' } as unknown as ReturnType<typeof useHabitViewSearch>,
     changeView: vi.fn(),
-    data: { filters: {}, isFetching },
+    data: { filters: {}, isFetching, habitsById: new Map() },
     habitListRef: { current: null },
     isSelectMode: false,
     nav: {
@@ -190,66 +192,26 @@ function createMotionView(
 }
 
 describe('Hoje date control', () => {
-  it('announces whether inline search is open and offers its closing action', () => {
-    function SearchHeader() {
-      const search = useHabitViewSearch('all')
-      const view = { ...createMotionView('2026-04-08'), search }
-      view.nav.dateNav = { ...baseProps, shortDayName: 'Wed' }
-      view.nav.today = '2026-04-08'
-      return <TodayHeaderRegion view={view} />
-    }
-    render(<NextIntlClientProvider locale="pt-BR" messages={ptBr}><SearchHeader /></NextIntlClientProvider>)
-    const search = screen.getByRole('button', { name: ptBr.habits.search.title })
-    expect(search).toHaveAttribute('aria-expanded', 'false')
-    fireEvent.click(search)
-    const close = screen.getByRole('button', { name: ptBr.habits.closeSearch })
-    expect(close).toHaveAttribute('aria-expanded', 'true')
-    expect(screen.getByRole('textbox', { name: ptBr.habits.search.question })).toHaveFocus()
-    fireEvent.click(close)
-    expect(screen.queryByRole('textbox')).toBeNull()
-    expect(screen.getByRole('button', { name: ptBr.habits.search.title })).toHaveAttribute('aria-expanded', 'false')
-  })
-
-  it('keeps the scoped search input mounted and focused while each query replaces the list body', () => {
-    vi.useFakeTimers()
-    function SearchPage() {
-      const search = useHabitViewSearch('all')
-      const view = { ...createMotionView('2026-04-08'), activeView: 'all' as const, search }
-      view.nav.dateNav = { ...baseProps, shortDayName: 'Wed' }
-      view.nav.today = '2026-04-08'
-      return <><TodayHeaderRegion view={view} /><TodayHabitsPanel view={view} /></>
-    }
-    try {
-      render(<NextIntlClientProvider locale="pt-BR" messages={ptBr}><SearchPage /></NextIntlClientProvider>)
-      fireEvent.click(screen.getByRole('button', { name: ptBr.habits.search.title }))
-      const field = () => screen.getByRole('textbox', { name: ptBr.habits.search.question })
-      const input = field()
-      expect(input).toHaveFocus()
-      for (const text of ['r', 're', 'rex', 'rea']) {
-        const body = screen.getByTestId('today-habit-list-body')
-        fireEvent.change(field(), { target: { value: text } })
-        act(() => { vi.advanceTimersByTime(300) })
-        expect(screen.getByTestId('today-habit-list')).toHaveAttribute('data-search-query', text)
-        expect(screen.getByTestId('today-habit-list-body')).not.toBe(body)
-        expect(field()).toBe(input)
-        expect(input).toHaveFocus()
-        expect(input).toHaveValue(text)
-      }
-    } finally {
-      vi.useRealTimers()
-    }
-  })
-
-  it.each(['all', 'general'] as const)('offers the saved %s view above a hidden date pager', (activeView) => {
-    const view = { ...createMotionView('2026-04-08'), activeView, changeView: vi.fn() }
-    view.nav.dateNav = { ...baseProps, shortDayName: 'Wed' }
+  it('offers search as a link to the search page, which keeps its own field and scope', () => {
+    const view = createMotionView('2026-04-08')
+    view.nav.dateNav = { ...baseProps }
     view.nav.today = '2026-04-08'
     render(<NextIntlClientProvider locale="pt-BR" messages={ptBr}><TodayHeaderRegion view={view} /></NextIntlClientProvider>)
-    const selected = screen.getByRole('radio', { name: activeView === 'all' ? 'Todos' : 'Geral' })
-    expect(selected).toHaveAttribute('aria-checked', 'true')
+    expect(screen.getByRole('link', { name: ptBr.nav.search })).toHaveAttribute('href', '/search')
+    expect(screen.queryByRole('textbox')).toBeNull()
+  })
+
+  it.each(['all', 'general'] as const)('offers the saved %s view above a hidden date pager', async (activeView) => {
+    const view = { ...createMotionView('2026-04-08'), activeView, changeView: vi.fn() }
+    view.nav.dateNav = { ...baseProps }
+    view.nav.today = '2026-04-08'
+    render(<NextIntlClientProvider locale="pt-BR" messages={ptBr}><TodayHeaderRegion view={view} /></NextIntlClientProvider>)
+    const chosen = activeView === 'all' ? ptBr.habits.viewAll : ptBr.habits.viewGeneral
+    const views = screen.getByRole('radiogroup', { name: ptBr.habits.viewsLabel })
+    expect(within(views).getByRole('radio', { name: chosen })).toBeChecked()
     expect(screen.queryByRole('button', { name: 'Previous day' })).toBeNull()
     expect(screen.getByRole('button', { name: ptBr.habits.listOptions })).toBeVisible()
-    fireEvent.click(screen.getByRole('radio', { name: 'Hoje' }))
+    fireEvent.click(within(views).getByRole('radio', { name: ptBr.habits.viewToday }))
     expect(view.changeView).toHaveBeenCalledWith('today')
   })
 
@@ -261,11 +223,11 @@ describe('Hoje date control', () => {
   })
 
   it.each([['en', en], ['pt-BR', ptBr]] as const)('restores every frequency choice in %s', async (locale, messages) => {
-    render(<NextIntlClientProvider locale={locale} messages={messages}><TodayDateControl {...baseProps} /></NextIntlClientProvider>)
+    render(<NextIntlClientProvider locale={locale} messages={messages}><TodayHeader {...baseProps} /></NextIntlClientProvider>)
     const openFrequencies = async () => {
       fireEvent.pointerDown(screen.getByRole('button', { name: baseProps.moreLabel }), { button: 0, ctrlKey: false })
       await waitForLazyContent()
-      fireEvent.click(await screen.findByRole('menuitem', { name: messages.habits.frequencyFilter }))
+      fireEvent.click(await screen.findByRole('menuitem', { name: new RegExp('^' + messages.habits.frequencyFilter) }))
     }
     for (const [unit, label] of [
       ['Day', messages.habits.filter.daily], ['Week', messages.habits.filter.weekly],
@@ -284,10 +246,10 @@ describe('Hoje date control', () => {
   })
 
   it('keeps frequency choices usable while refresh is disabled', async () => {
-    render(<NextIntlClientProvider locale="en" messages={en}><TodayDateControl {...baseProps} isFetching /></NextIntlClientProvider>)
+    render(<NextIntlClientProvider locale="en" messages={en}><TodayHeader {...baseProps} isFetching /></NextIntlClientProvider>)
     fireEvent.pointerDown(screen.getByRole('button', { name: baseProps.moreLabel }), { button: 0, ctrlKey: false })
     expect(await screen.findByRole('menuitem', { name: baseProps.refreshLabel })).toBeDisabled()
-    fireEvent.click(screen.getByRole('menuitem', { name: en.habits.frequencyFilter }))
+    fireEvent.click(screen.getByRole('menuitem', { name: new RegExp('^' + en.habits.frequencyFilter) }))
     fireEvent.click(screen.getByRole('menuitemcheckbox', { name: en.habits.filter.weekly }))
     expect(useUIStore.getState().activeFilters.frequencyUnit).toBe('Week')
   })
@@ -313,65 +275,44 @@ describe('Hoje date control', () => {
     expect(firstKey).not.toBe(secondKey)
   })
 
-  it('shows the day name over the numeric date', () => {
-    render(<NextIntlClientProvider locale="en" messages={en}><TodayDateControl {...baseProps} /></NextIntlClientProvider>)
-    const day = screen.getByText('Wednesday')
-    const numeric = screen.getByText('08/04/2026')
+  it('names the date button by its day and date, between the two arrows, and shuts it on today', () => {
+    render(<NextIntlClientProvider locale="en" messages={en}><TodayHeader {...baseProps} /></NextIntlClientProvider>)
     const date = screen.getByRole('button', { name: 'Wednesday, 08/04/2026' })
-    const slot = date.parentElement
     expect(date).toHaveAttribute('data-today-date')
+    expect(date).toHaveAttribute('aria-disabled', 'true')
     expect(date).not.toHaveAttribute('title')
-    expect(day.parentElement).toBe(date)
-    expect(numeric.parentElement).toBe(date)
-    expect(day.nextElementSibling).toBe(numeric)
-    expect(slot?.parentElement).toHaveAttribute('data-today-date-row')
-    expect(screen.getByRole('button', { name: 'Previous day' }).nextElementSibling).toBe(slot)
-    expect(slot?.nextElementSibling).toBe(screen.getByRole('button', { name: 'Next day' }))
+    expect(screen.getByRole('button', { name: 'Previous day' }).nextElementSibling).toBe(date)
+    expect(date.nextElementSibling).toBe(screen.getByRole('button', { name: 'Next day' }))
+    expect(date.closest('[data-today-date-row]')).not.toBeNull()
   })
 
-  it('opens search from the compact header row', () => {
-    const onSearch = vi.fn()
-    render(<NextIntlClientProvider locale="en" messages={en}><TodayDateControl {...baseProps} onSearch={onSearch} /></NextIntlClientProvider>)
-    fireEvent.click(screen.getByRole('button', { name: 'Search' }))
-    expect(onSearch).toHaveBeenCalledTimes(1)
-  })
-
-  it('keeps an off-today date grouped separately from the header actions', () => {
-    render(<NextIntlClientProvider locale="en" messages={en}><TodayDateControl {...baseProps} dayName="Quarta-feira" isTodaySelected={false} /></NextIntlClientProvider>)
+  it('names an off-today date with its way back to today, and keeps the arrows and the list menu in one row', () => {
+    render(<NextIntlClientProvider locale="en" messages={en}><TodayHeader {...baseProps} dayName="Quarta-feira" isTodaySelected={false} /></NextIntlClientProvider>)
     const date = screen.getByRole('button', { name: 'Quarta-feira, 08/04/2026, Go to today' })
-    const slot = date.parentElement
-    const row = screen.getByRole('button', { name: 'Previous day' }).parentElement
-    expect(row).toHaveAttribute('data-today-date-row')
-    expect(screen.getByRole('button', { name: 'Next day' }).parentElement).toBe(row)
-    expect(date).toHaveAttribute('data-today-date')
-    expect(screen.getByText('Quarta-feira').parentElement).toBe(date)
-    expect(screen.getByText('08/04/2026').parentElement).toBe(date)
-    expect(slot?.parentElement).toBe(row)
-    expect(screen.getByRole('button', { name: 'Previous day' }).nextElementSibling).toBe(slot)
-    expect(slot?.nextElementSibling).toBe(screen.getByRole('button', { name: 'Next day' }))
-    const actions = screen.getByRole('button', { name: baseProps.searchLabel }).closest<HTMLElement>('[data-today-header-actions]')
-    expect(actions).toContainElement(screen.getByRole('button', { name: baseProps.moreLabel }))
-    expect(actions).not.toContainElement(row)
-    expect(row).not.toContainElement(actions)
+    expect(date).toHaveAttribute('aria-disabled', 'false')
+    const row = date.closest('[data-today-date-row]')!
+    expect(row).toContainElement(screen.getByRole('button', { name: 'Previous day' }))
+    expect(row).toContainElement(screen.getByRole('button', { name: 'Next day' }))
+    expect(row).toContainElement(screen.getByRole('button', { name: baseProps.moreLabel }))
+    fireEvent.click(date)
+    expect(baseProps.onGoToToday).toHaveBeenCalled()
   })
 
   it('disables the forward step at the instance horizon', () => {
-    render(<NextIntlClientProvider locale="en" messages={en}><TodayDateControl {...baseProps} nextDisabled /></NextIntlClientProvider>)
+    render(<NextIntlClientProvider locale="en" messages={en}><TodayHeader {...baseProps} nextDisabled /></NextIntlClientProvider>)
     expect(screen.getByRole('button', { name: 'Next day' })).toBeDisabled()
   })
 
-  it('keeps the date arrows on the control hover token and duration', () => {
-    render(<NextIntlClientProvider locale="en" messages={en}><TodayDateControl {...baseProps} /></NextIntlClientProvider>)
+  it('draws the date arrows as kit icon buttons, which own the hover token', () => {
+    render(<NextIntlClientProvider locale="en" messages={en}><TodayHeader {...baseProps} /></NextIntlClientProvider>)
 
     for (const name of ['Previous day', 'Next day']) {
-      const className = screen.getByRole('button', { name }).className
-      expect(className).toContain('hover:bg-[var(--bg-hover)]')
-      expect(className).toContain('var(--dur-hover-control)')
+      expect(screen.getByRole('button', { name })).toHaveClass('k-ib')
     }
   })
 
   it('connects the list options button to its menu', async () => {
-    render(<NextIntlClientProvider locale="en" messages={en}><TodayDateControl {...baseProps} /></NextIntlClientProvider>)
+    render(<NextIntlClientProvider locale="en" messages={en}><TodayHeader {...baseProps} /></NextIntlClientProvider>)
     const button = screen.getByRole('button', { name: 'List options' })
     fireEvent.pointerDown(button, { button: 0, ctrlKey: false })
     expect(await screen.findByRole('menu')).toBeInTheDocument()
@@ -383,9 +324,9 @@ describe('Hoje date control', () => {
     planTestState.plan = plan
     const view = {
       activeView: 'today',
-    search: { open: false, toggle: vi.fn(), query: '' } as unknown as ReturnType<typeof useHabitViewSearch>,
+    search: { text: '', query: '' } as unknown as ReturnType<typeof useHabitViewSearch>,
       changeView: vi.fn(),
-      data: { isFetching: false, refetch: vi.fn() },
+      data: { isFetching: false, refetch: vi.fn(), habitsById: new Map() },
       habitListAllCollapsed: false,
       habitListRef: { current: null },
       isSelectMode: false,
@@ -406,33 +347,11 @@ describe('Hoje date control', () => {
     expect(container.querySelector('[data-trial-line]')).toBeNull()
   })
 
-  it('renders the resolved read-only boundary notice', () => {
-    const view = {
-      activeView: 'today',
-    search: { open: false, toggle: vi.fn(), query: '' } as unknown as ReturnType<typeof useHabitViewSearch>,
-      changeView: vi.fn(),
-      data: { isFetching: false, refetch: vi.fn() },
-      habitListAllCollapsed: false,
-      habitListRef: { current: null },
-      isSelectMode: false,
-      nav: {
-        dateStr: '2026-03-31',
-        today: '2026-04-08',
-        dateNav: { ...baseProps, isTodaySelected: false },
-      },
-      setShowCompleted: vi.fn(),
-      showCompleted: false,
-      toggleSelectMode: vi.fn(),
-    } as unknown as TodayView
-
-    render(
-      <TestIntlProvider locale="en" messages={en}>
-        <TodayHeaderRegion view={view} />
-      </TestIntlProvider>,
-    )
-
-    expect(screen.getByText(en.habits.todayBoundary.readOnly)).toBeInTheDocument()
+  it('resolves the read-only boundary to its notice sentence', () => {
+    const key = boundaryKey(getTodayBoundary('2026-03-31', '2026-04-08'))
+    expect(key).toBe('habits.todayBoundary.readOnly')
     expect(en.habits.todayBoundary.readOnly).toBe('Logging stops 7 days back. You can still edit, move and delete here.')
+    expect(ptBr.habits.todayBoundary.readOnly).toBeTruthy()
   })
 
   it('ignores an upgraded showCompleted true payload when rendering Today', async () => {
@@ -447,7 +366,7 @@ describe('Hoje date control', () => {
 
     const view = {
       activeView: 'today',
-    search: { open: false, toggle: vi.fn(), query: '' } as unknown as ReturnType<typeof useHabitViewSearch>,
+    search: { text: '', query: '' } as unknown as ReturnType<typeof useHabitViewSearch>,
       changeView: vi.fn(),
       data: { filters: {} },
       habitListRef: { current: null },
@@ -466,7 +385,7 @@ describe('Hoje date control', () => {
       toggleSelectMode: vi.fn(),
     } as unknown as TodayView
 
-    render(<TodayHabitsPanel view={view} />)
+    render(<TodayHabitsPanel view={view} onDialScene={() => {}} />)
 
     expect(screen.getByTestId('today-habit-list')).toHaveAttribute(
       'data-show-completed',
@@ -480,7 +399,7 @@ describe('Hoje date control', () => {
     const view = createMotionView('2026-04-08')
     view.data.filters = { tagIds: ['tag-1'] }
 
-    render(<TodayHabitsPanel view={view} />)
+    render(<TodayHabitsPanel view={view} onDialScene={() => {}} />)
 
     expect(screen.getByTestId('today-habit-list')).toHaveAttribute('data-tag-ids', 'tag-1')
   })
@@ -488,7 +407,7 @@ describe('Hoje date control', () => {
   it('explains an offline empty-list create request beside the action', () => {
     Object.defineProperty(navigator, 'onLine', { configurable: true, value: false })
     const view = createMotionView('2026-04-08')
-    render(<TestIntlProvider locale="en" messages={en}><TodayHabitsPanel view={view} /></TestIntlProvider>)
+    render(<TestIntlProvider locale="en" messages={en}><TodayHabitsPanel view={view} onDialScene={() => {}} /></TestIntlProvider>)
     fireEvent.click(screen.getByRole('button', { name: 'Create manually' }))
     expect(screen.getByText(en.offline.create.reason)).toBeVisible()
     expect(view.setShowCreateModal).not.toHaveBeenCalled()
@@ -496,88 +415,29 @@ describe('Hoje date control', () => {
     expect(screen.queryByText(en.offline.create.reason)).toBeNull()
   })
 
-  it('omits the all-done upcoming action at the instance horizon', () => {
-    const goToNextDay = vi.fn()
-    const view = {
-      activeView: 'today',
-    search: { open: false, toggle: vi.fn(), query: '' } as unknown as ReturnType<typeof useHabitViewSearch>,
-      changeView: vi.fn(),
-      data: { filters: {} },
-      habitListRef: { current: null },
-      isSelectMode: false,
-      nav: {
-        selectedDate: new Date('2026-07-07T00:00:00'),
-        goToNextDay,
-        dateNav: { nextDisabled: true },
-      },
-      selectedHabitIds: new Set<string>(),
-      selection: { handleToggleSelection: vi.fn() },
-      setHabitListAllCollapsed: vi.fn(),
-      setShowCreateModal: vi.fn(),
-      setShowCompleted: vi.fn(),
-      showCompleted: false,
-      toggleSelectMode: vi.fn(),
-    } as unknown as TodayView
-
-    render(<TodayHabitsPanel view={view} />)
-
-    expect(screen.queryByRole('button', { name: 'See upcoming' })).not.toBeInTheDocument()
-    expect(goToNextDay).not.toHaveBeenCalled()
-  })
-
-  it('keeps the all-done upcoming action active below the instance horizon', () => {
-    const goToNextDay = vi.fn()
-    const view = {
-      activeView: 'today',
-    search: { open: false, toggle: vi.fn(), query: '' } as unknown as ReturnType<typeof useHabitViewSearch>,
-      changeView: vi.fn(),
-      data: { filters: {} },
-      habitListRef: { current: null },
-      isSelectMode: false,
-      nav: {
-        selectedDate: new Date('2026-07-06T00:00:00'),
-        goToNextDay,
-        dateNav: { nextDisabled: false },
-      },
-      selectedHabitIds: new Set<string>(),
-      selection: { handleToggleSelection: vi.fn() },
-      setHabitListAllCollapsed: vi.fn(),
-      setShowCreateModal: vi.fn(),
-      setShowCompleted: vi.fn(),
-      showCompleted: false,
-      toggleSelectMode: vi.fn(),
-    } as unknown as TodayView
-
-    render(<TodayHabitsPanel view={view} />)
-    fireEvent.click(screen.getByRole('button', { name: 'See upcoming' }))
-
-    expect(goToNextDay).toHaveBeenCalledOnce()
-  })
-
   it('never dims or moves the list during a background refetch', () => {
     motionTestState.completeAnimations = false
-    const { rerender } = render(<TodayHabitsPanel view={createMotionView('2026-04-08')} />)
+    const { rerender } = render(<TodayHabitsPanel view={createMotionView('2026-04-08')} onDialScene={() => {}} />)
     motionTestState.animations.length = 0
 
-    rerender(<TodayHabitsPanel view={createMotionView('2026-04-08', true)} />)
+    rerender(<TodayHabitsPanel view={createMotionView('2026-04-08', true)} onDialScene={() => {}} />)
 
     expect(screen.queryByTestId('today-refetch-motion')).toBeNull()
     expect(motionTestState.animations).toEqual([])
   })
 
   it('opens the four list actions from the header row', async () => {
-    render(<NextIntlClientProvider locale="en" messages={en}><TodayDateControl {...baseProps} /></NextIntlClientProvider>)
+    render(<NextIntlClientProvider locale="en" messages={en}><TodayHeader {...baseProps} /></NextIntlClientProvider>)
     fireEvent.pointerDown(screen.getByRole('button', { name: 'List options' }), { button: 0, ctrlKey: false })
 
-    expect(screen.getByTestId('adjustments-icon')).toBeInTheDocument()
     expect(await screen.findByRole('menu', { name: 'List options' })).toBeInTheDocument()
     expect(screen.getByRole('menuitem', { name: 'Select' })).toBeInTheDocument()
     expect(screen.getByRole('menuitem', { name: 'Collapse all' })).toBeInTheDocument()
     expect(screen.getByRole('menuitem', { name: 'Refresh' })).toBeInTheDocument()
-    expect(screen.getByRole('menuitem', { name: 'Show completed' })).toBeInTheDocument()
+    expect(screen.getByRole('menuitemcheckbox', { name: 'Show completed' })).toBeInTheDocument()
   })
 
-  it('renders the Portuguese list options labels and glyphs in both list states', async () => {
+  it('renders the Portuguese list options labels in both list states', async () => {
     const labels = ptBr.habits
     expect([labels.collapseAll, labels.expandAll]).toEqual(['Recolher tudo', 'Expandir tudo'])
     const controlProps = {
@@ -588,31 +448,26 @@ describe('Hoje date control', () => {
       refreshLabel: labels.refresh,
       completedLabel: labels.showCompleted,
     }
-    const { rerender } = render(<NextIntlClientProvider locale="en" messages={en}><TodayDateControl {...controlProps} /></NextIntlClientProvider>)
+    const { rerender } = render(<NextIntlClientProvider locale="en" messages={en}><TodayHeader {...controlProps} /></NextIntlClientProvider>)
     fireEvent.pointerDown(screen.getByRole('button', { name: labels.listOptions }), { button: 0, ctrlKey: false })
     const menu = await screen.findByRole('menu', { name: labels.listOptions })
     expect(menu).toBeInTheDocument()
-    for (const [label, glyph] of [
-      [ptBr.common.select, 'checkbox'],
-      [labels.collapseAll, 'chevrons-up'],
-      [labels.refresh, 'refresh'],
-      [labels.showCompleted, 'eye'],
-    ]) {
-      const item = screen.getByRole('menuitem', { name: label })
-      expect(item.querySelector(`[data-icon="${glyph}"] svg`)).toBeInTheDocument()
-    }
-    rerender(<NextIntlClientProvider locale="en" messages={en}><TodayDateControl {...controlProps} allCollapsed showCompleted collapseLabel={labels.expandAll} completedLabel={labels.hideCompleted} /></NextIntlClientProvider>)
-    expect(screen.getByRole('menuitem', { name: labels.expandAll }).querySelector('[data-icon="chevrons-down"] svg')).toBeInTheDocument()
-    expect(screen.getByRole('menuitem', { name: labels.hideCompleted }).querySelector('[data-icon="eye-off"] svg')).toBeInTheDocument()
+    for (const label of [ptBr.common.select, labels.collapseAll, labels.refresh]) expect(screen.getByRole('menuitem', { name: label })).toBeInTheDocument()
+    expect(screen.getByRole('menuitemcheckbox', { name: labels.showCompleted })).not.toBeChecked()
+    rerender(<NextIntlClientProvider locale="en" messages={en}><TodayHeader {...controlProps} allCollapsed showCompleted collapseLabel={labels.expandAll} completedLabel={labels.showCompleted} /></NextIntlClientProvider>)
+    expect(screen.getByRole('menuitem', { name: labels.expandAll })).toBeInTheDocument()
+    expect(screen.getByRole('menuitemcheckbox', { name: labels.showCompleted })).toBeChecked()
   })
 })
 
-vi.mock('@/hooks/use-notification-inbox', () => ({ useNotificationInbox: () => ({ visibleUnreadCount: 0 }) }))
+vi.mock('@/hooks/use-notification-inbox', () => ({ useVisibleUnreadCount: () => 0 }))
 
-it('separates the header actions from the grouped date arrows', () => {
-  render(<NextIntlClientProvider locale="en" messages={en}><TodayDateControl {...baseProps} isTodaySelected={false} /></NextIntlClientProvider>)
-  const row = screen.getByRole('button', { name: 'Previous day' }).parentElement!
-  expect(row).not.toContainElement(screen.getByRole('button', { name: 'Search' }))
-  expect(within(row).getAllByRole('button')).toHaveLength(3)
+it('keeps the search link and the alerts bell in the top bar, and the date arrows in the day row', () => {
+  const view = createMotionView('2026-04-08')
+  view.nav.dateNav = { ...baseProps, isTodaySelected: false }
+  view.nav.today = '2026-04-08'
+  render(<NextIntlClientProvider locale="en" messages={en}><TodayHeaderRegion view={view} /></NextIntlClientProvider>)
+  const row = screen.getByRole('button', { name: 'Previous day' }).closest('[data-today-date-row]')!
+  expect(row).not.toContainElement(screen.getByRole('link', { name: 'Search' }))
   expect(screen.getByRole('button', { name: 'Alerts' })).toBeInTheDocument()
 })

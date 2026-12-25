@@ -4,8 +4,9 @@ import ptBR from '@orbit/shared/i18n/pt-BR.json'
 import React from 'react'
 import type { ReactTestInstance, ReactTestRenderer } from 'react-test-renderer'
 import { Icon } from '@/components/ui/icon'
+import { SIZES } from '@/components/kit/sizes'
 import { createTokensV2 } from '@/lib/theme'
-import { AccessibilityInfo, findNodeHandle, StyleSheet, Text, type StyleProp, type TextStyle, type ViewStyle } from 'react-native'
+import { AccessibilityInfo, findNodeHandle, StyleSheet, Text, type StyleProp, type TextStyle } from 'react-native'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { TrueSheet } from '@lodev09/react-native-true-sheet'
 import { PortalHost } from '@rn-primitives/portal'
@@ -34,6 +35,7 @@ vi.unmock('@/components/ui/sheet')
 vi.mock('@/hooks/use-time-format', () => ({ useTimeFormat: () => ({ displayTime: (value: string) => value }) }))
 
 vi.mock('@lodev09/react-native-true-sheet', () => ({
+  TrueSheetOverlay: ({ children }: { children?: React.ReactNode }) => <>{children}</>,
   TrueSheet: class TrueSheet extends React.Component<{ children?: React.ReactNode; footer?: React.ReactNode }> {
     present = vi.fn(() => Promise.resolve())
     dismiss = vi.fn(() => Promise.resolve())
@@ -93,7 +95,8 @@ describe('Menu (mobile)', () => {
     },
   )
 
-  it('focuses Cancel after a destructive confirmation is presented', async () => {
+  it('puts the screen reader on Cancel after a destructive confirmation is presented, and takes no view focus from the page', async () => {
+    const readerFocus = vi.spyOn(AccessibilityInfo, 'sendAccessibilityEvent').mockImplementation(() => {})
     let tree!: ReactTestRenderer
     await TestRenderer.act(() => {
       tree = TestRenderer.create(<ConfirmSheet open destructive title="Delete" message="Clear alerts" confirmLabel="Delete" onCancel={vi.fn()} onConfirm={vi.fn()} />)
@@ -104,9 +107,13 @@ describe('Menu (mobile)', () => {
         const onDidPresent = sheet.props.onDidPresent
         if (typeof onDidPresent === 'function') onDidPresent({ nativeEvent: { index: 0, position: 400, detent: 1 } })
       })
-      const cancel = tree.root.findAll((node) => String(node.type) === 'Pressable' && node.props.testID === 'button-ghost-sm')[0]!
-      expect(__getFocusedNativeTag()).toBe(cancel.props.__nativeTag)
-    } finally { await TestRenderer.act(() => tree.update(<></>)) }
+      const cancel = tree.root.findAll((node) => String(node.type) === 'Pressable' && node.props.testID === 'button-ink-sm')[0]!
+      expect(readerFocus).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ __nativeTag: cancel.props.__nativeTag }), 'focus')
+      expect(__getFocusedNativeTag()).toBeNull()
+    } finally {
+      readerFocus.mockRestore()
+      await TestRenderer.act(() => tree.update(<></>))
+    }
   })
   it('discloses the full name from a real habit row menu without an edit action', async () => {
     __setWindowDimensions({ width: 320, height: 900, scale: 1, fontScale: 2 })
@@ -114,7 +121,7 @@ describe('Menu (mobile)', () => {
     const onDelete = vi.fn()
     let tree!: ReactTestRenderer
     let header!: ReactTestRenderer
-    await TestRenderer.act(() => { tree = TestRenderer.create(<HabitRow habit={createMockHabit({ title })} actions={{ onDelete }} />) })
+    await TestRenderer.act(() => { tree = TestRenderer.create(<HabitRow habit={createMockHabit({ title })} actions={{ onDelete, onLongPressCard: vi.fn() }} />) })
     const more = tree.root.findAll((node) => String(node.type) === 'Pressable' && node.props.accessibilityLabel === 'habits.actions.more')[0]!
     await TestRenderer.act(() => (more.props.onPress as () => void)())
     const sheet = tree.root.findAll((node) => node.type === TrueSheet)[0]!
@@ -176,12 +183,12 @@ describe('Menu (mobile)', () => {
     try {
       const rows = tree.root.findAll((node: ReactTestInstance) => typeof node.type === 'string' && node.props.testID === 'action-row')
       expect(rows).toHaveLength(1)
-      expect(StyleSheet.flatten(rows[0]!.props.style)).toMatchObject({ justifyContent: 'flex-end', gap: 12 })
+      expect(StyleSheet.flatten(rows[0]!.props.style)).toMatchObject({ flexDirection: 'row', columnGap: SIZES.ways.column })
     } finally { await TestRenderer.act(() => tree.update(<></>)) }
   })
   it.each((['dark', 'light'] as const).flatMap((mode) =>
     (['sheet', 'anchored'] as const).map((presentation) => ({ mode, presentation }))))(
-    'keeps danger colours and changes only fill when pressed in $mode $presentation',
+    'keeps danger colours and paints no other style when pressed in $mode $presentation',
     async ({ mode, presentation }) => {
       theme.mode = mode
       const tokens = createTokensV2('orange', mode)
@@ -199,11 +206,11 @@ describe('Menu (mobile)', () => {
       const rows = tree.root.findAll((node: ReactTestInstance) =>
         String(node.type) === 'Pressable' && node.props.accessibilityRole === 'menuitem')
       const remove = rows[0]!
-      expect(remove.findAll((node) => node.type === Icon)[0]!.props.color).toBe(tokens.statusBad)
+      expect(remove.findAll((node) => node.type === Icon)[0]!.props.color).toBe(tokens.statusBadText)
       expect(StyleSheet.flatten(remove.findAll((node) => node.type === Text)[0]!.props.style as StyleProp<TextStyle>).color).toBe(tokens.statusBadText)
       const resting = pressableStyle(remove, false)
       const pressed = pressableStyle(remove, true)
-      expect(pressed).toEqual({ ...resting, backgroundColor: tokens.bgHover })
+      expect(pressed).toEqual(resting)
       expect(rows[1]!.props.disabled).toBe(true)
       expect(rows[1]!.props['aria-disabled']).toBe(true)
       await TestRenderer.act(() => tree.update(<></>))
@@ -268,7 +275,7 @@ describe('Menu (mobile)', () => {
   it('opens through the root portal without a native modal', async () => {
     __setWindowDimensions({ width: 1280, height: 900, scale: 1, fontScale: 1 })
     let tree!: ReactTestRenderer
-    await TestRenderer.act(() => { tree = TestRenderer.create(<><HabitRow habit={createMockHabit({ title: 'Read' })} actions={{ onEdit: vi.fn() }} /><PortalHost /></>) })
+    await TestRenderer.act(() => { tree = TestRenderer.create(<><HabitRow habit={createMockHabit({ title: 'Read' })} actions={{ onEdit: vi.fn(), onLongPressCard: vi.fn() }} /><PortalHost /></>) })
     try {
       const more = tree.root.findAll((node) => String(node.type) === 'Pressable' && node.props.accessibilityLabel === 'habits.actions.more')[0]!
       await TestRenderer.act(() => (more.props.onPress as () => void)())
@@ -280,7 +287,7 @@ describe('Menu (mobile)', () => {
   it('keeps the active habit creation screen reachable while its overlay reservation is registered', async () => {
     let tree!: ReactTestRenderer
     await TestRenderer.act(() => {
-      tree = TestRenderer.create(<OverlayHost><HabitCreateFrame open presentation="screen" fromConversation={false} leaving={false} title="Create"><Text>Active form</Text></HabitCreateFrame></OverlayHost>)
+      tree = TestRenderer.create(<OverlayHost><HabitCreateFrame presentation="screen" leaving={false} onBackPress={() => undefined} title="Create"><Text>Active form</Text></HabitCreateFrame></OverlayHost>)
     })
     try {
       expect(useUIStore.getState().openOverlayIds).toContain(HABIT_CREATE_OVERLAY_ID)
@@ -320,7 +327,7 @@ describe('Menu (mobile)', () => {
     })
     expect(menuItemLabels(tree)).toEqual(['Edit', 'Delete'])
     const rows = tree.root.findAll((node: any) => node.type === 'Pressable' && node.props.accessibilityRole === 'menuitem')
-    expect(rows.map((row: any) => pressableStyle(row, false).minHeight)).toEqual([56, 56])
+    expect(rows.map((row: any) => pressableStyle(row, false).minHeight)).toEqual([52, 52])
     expect(rows.map((row: any) => pressableStyle(row, false).height)).toEqual([undefined, undefined])
     expect(tree.root.findAllByType('ScrollView')).toHaveLength(1)
     const sheet = tree.root.findAll((node: any) => node.type === TrueSheet)[0]
@@ -422,7 +429,7 @@ describe('Menu (mobile)', () => {
       const sendTag = send.props.__nativeTag as number
       await TestRenderer.act(() => { __focusHost(triggerTag); (trigger.props.onPress as () => void)() })
       await TestRenderer.act(() => vi.advanceTimersByTime(60))
-      expect(menuItemLabels(tree)).toEqual([en.shell.composer.attach.file])
+      expect(menuItemLabels(tree)).toEqual([en.shell.composer.clear, en.shell.composer.attach.file])
       await TestRenderer.act(() => { expect(BackHandler.emitBackPress()).toBe(true) })
       expect(menuItemLabels(tree)).toEqual([])
       await TestRenderer.act(() => __focusHost(sendTag))

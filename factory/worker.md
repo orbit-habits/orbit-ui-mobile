@@ -23,7 +23,8 @@ To drive the web app by hand, write a short Playwright script in your folder. To
 
 - Never weaken, skip or delete a test to make it pass. When the product really changed, change the test and say so in `risk`.
 - Never mock Orbit code in a test.
-- Run only the test files that your change touches (`vitest related <files>`, or `dotnet test --filter` in the API). Never run `check.mjs` or a complete suite: six agents share the memory of one computer, and CI runs the complete suites.
+- Run only the test files that your change touches (`vitest related <files>`, or `dotnet test --filter` in the API). Never run a complete suite: six agents share the memory of one computer, and CI runs the complete suites.
+- Run each long command (`app.mjs`, `proof.mjs`, a build, a test run) in the foreground, with a time limit that is longer than the command needs, at most 2 hours. The call then returns when the command ends. Never start it with `nohup` or `&`, and never wait with `sleep`: a fixed sleep goes on after the command ended.
 - A database migration only adds. Old phone apps stay in use, so never remove or rename a field that they read.
 - Stop a process only by its number (`kill <pid>`), and only one that you started. Never use `pkill`, `killall` or a list of `pgrep`: a wrong pattern stops the programs of the owner and of the other agents.
 - You have no GitHub, cloud or store login. Never push, open a pull request, comment, deploy or release: the factory does that.

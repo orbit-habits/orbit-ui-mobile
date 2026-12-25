@@ -1,8 +1,7 @@
 'use client'
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useHabitViewSearch } from '@/hooks/use-habit-view-search'
-import { useHabitCountLoaded } from '@/hooks/use-habit-queries'
 import type { ActiveView } from '@orbit/shared/stores'
 import { useAccountGeneration } from '@/hooks/use-session-reset'
 import { useUIStore } from '@/stores/ui-store'
@@ -46,7 +45,7 @@ export function useTodayPage(
   useEffect(() => { if (nav.pinnedDateStr) setActiveView('today') }, [nav.pinnedDateStr, setActiveView])
   const accountGeneration = useAccountGeneration()
   const search = useHabitViewSearch(`${accountGeneration}:${activeView}:${activeView === 'today' ? nav.dateStr : ''}`)
-  const closeSearch = search.close
+  const closeSearch = search.clear
   const clearSelection = useUIStore((state) => state.clearSelection)
   const changeView = useCallback((nextView: ActiveView) => {
     if (nextView !== 'today' && nav.pinnedDateStr) window.history.replaceState(null, '', '/')
@@ -67,31 +66,11 @@ export function useTodayPage(
   const toggleSelectMode = useUIStore((state) => state.toggleSelectMode)
   const setShowCreateModal = useUIStore((state) => state.setShowCreateModal)
   const showCreateModal = useUIStore((state) => state.showCreateModal)
-  const setTodayFabHidden = useUIStore((state) => state.setTodayFabHidden)
-  const accountHabitCount = useHabitCountLoaded()
   const habitListRef = useRef<HabitListHandle>(null)
   const [allLoadedIds, setAllLoadedIds] = useState<Set<string> | null>(null)
   const [habitListAllCollapsed, setHabitListAllCollapsed] = useState(false)
   const [showCompleted, setShowCompleted] = useState(false)
   const [listSurfaceOpen, setListSurfaceOpen] = useState(false)
-
-  useLayoutEffect(() => {
-    const emptyListCreates = !(accountHabitCount.isLoaded && accountHabitCount.count > 0) || search.query !== ''
-    const hidden = isSelectMode || showCreateModal || listSurfaceOpen ||
-      data.showLoadError || (data.hasFetched && data.habitsCount === 0 && emptyListCreates)
-    setTodayFabHidden(hidden)
-  }, [
-    accountHabitCount.count,
-    accountHabitCount.isLoaded,
-    search.query,
-    data.hasFetched,
-    data.habitsCount,
-    data.showLoadError,
-    isSelectMode,
-    listSurfaceOpen,
-    setTodayFabHidden,
-    showCreateModal,
-  ])
 
   useOverlayEscape({ open: isSelectMode, onDismiss: toggleSelectMode })
 

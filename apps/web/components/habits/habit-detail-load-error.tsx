@@ -1,26 +1,20 @@
 'use client'
 
-import { ShellCentredRegion } from '@/components/shell/shell-centred-region'
-import { ErrorState } from '@/components/ui/error-state'
-import { IconButton } from '@/components/ui/icon-button'
-import { RefreshCw } from '@/components/ui/icons'
-import { OrbitMascot, useStateMascotSize } from '@/components/ui/orbit-mascot'
-import { useFlag } from '@/hooks/use-flag'
-import { isNetworkUnavailableError } from '@orbit/shared/utils'
+import { useTranslations } from 'next-intl'
+import { MomentScreen } from '@/components/kit/screens'
+import { PillLink } from '@/components/ui/pill-button'
+import { RetryWay } from '@/components/kit/ways'
+import { isMissingResourceError, isNetworkUnavailableError } from '@orbit/shared/utils'
 
-/** The full-surface load error of habit detail. With the guided flows on, Orbit in Parado, never sad, sits above the message and the retry, centred in the free area, and a read that failed for want of a connection says so. */
-export function HabitDetailLoadError({ message, guidedMessage, offlineMessage, error: failure, retryLabel, onRetry }: Readonly<{ message: string; guidedMessage?: string; offlineMessage?: string; error?: unknown; retryLabel: string; onRetry: () => void }>) {
-  const guided = useFlag('orbit_guided_flows')
-  const size = useStateMascotSize()
-  const shown = guided ? (offlineMessage && isNetworkUnavailableError(failure) ? offlineMessage : guidedMessage ?? message) : message
-  const error = <ErrorState fullSurface={!guided} message={shown} action={<IconButton label={retryLabel} onClick={onRetry}><RefreshCw size={20} strokeWidth={1.5} aria-hidden="true" /></IconButton>} />
-  if (!guided) return error
-  return (
-    <ShellCentredRegion>
-      <div data-habit-detail-load-error="" className="flex flex-col items-center">
-        <span aria-hidden="true"><OrbitMascot size={size} state="parado" /></span>
-        {error}
-      </div>
-    </ShellCentredRegion>
-  )
+const GONE_SCENE = { act: 'search', options: { target: 'sky', size: 1.4 } } as const
+const CUT_SCENE = { act: 'chain', options: { target: 'sky', state: 'cut', size: 0.95 } } as const
+
+/** The page of a habit that did not open. A habit that the API does not know any more says so, with one way to Today. Any other failure shows the cut chain, its words (the connection words when the read had no network) and a retry. */
+export function HabitDetailLoadError({ top, error: failure, retryLabel, onRetry }: Readonly<{ top: React.ReactNode; error?: unknown; retryLabel: string; onRetry: () => void }>) {
+  const t = useTranslations()
+  if (isMissingResourceError(failure)) {
+    return <MomentScreen announce="alert" top={top} scene={GONE_SCENE} title={t('habits.detail.goneTitle')} line={t('habits.detail.goneLine')} ways={<PillLink href="/">{t('habits.detail.goneAction')}</PillLink>} />
+  }
+  return <MomentScreen announce="alert" top={top} scene={CUT_SCENE} title={t('habits.detail.errorTitle')} line={t(isNetworkUnavailableError(failure) ? 'offline.description' : 'habits.detail.loadError')}
+    ways={<RetryWay label={retryLabel} onRetry={onRetry} />} />
 }

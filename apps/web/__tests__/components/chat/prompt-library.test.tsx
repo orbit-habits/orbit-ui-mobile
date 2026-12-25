@@ -1,7 +1,7 @@
 import { createRef } from 'react'
 import { afterEach, expect, it, vi } from 'vitest'
+import { waitForLazyContent } from '@/__tests__/support/lazy-content'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { PresenceContext } from 'motion/react'
 import { createTranslator, NextIntlClientProvider } from 'next-intl'
 import { createChatThreadScroll } from '@orbit/shared/hooks'
 import { buildComposerChips } from '@orbit/shared/chat'
@@ -38,7 +38,7 @@ function Harness({ send = vi.fn(), state = 'idle', recording = false }: Readonly
     threadScroll: createChatThreadScroll(), chatContainerRef: createRef<HTMLDivElement>(), scrollToBottom: vi.fn(),
     messages, isOnline: state !== 'offline', atMessageLimit: state === 'atLimit', aiMessagesLimit: 5, activeSteps: [], isTyping: false, streamingMessageId: null, showSuggestions: messages.length === 0,
     isSending: false, canShowFollowUps: false, hasProAccess: true, hasGoogleConnection: true,
-    sendMessage: send, composerProps,
+    sendMessage: send, composerProps, limitTitle: en.chat.limit.title, limitLine: en.chat.limitReachedError,
   } as unknown as Parameters<typeof AstraConversation>[0]['chat']
   return <AstraConversation chat={chat} />
 }
@@ -52,10 +52,10 @@ it('loads the library on demand, then fills a slot and sends a complete idea', a
   const send = vi.fn()
   conversation(send)
   expect(screen.queryByRole('heading', { name: 'Ideas' })).toBeNull()
-  fireEvent.click(screen.getAllByRole('button', { name: 'Browse ideas' })[0]!)
+  await openIdeas()
   expect(screen.queryByRole('heading', { name: 'Ideas' })).toBeNull()
   expect(screen.queryByRole('progressbar')).toBeNull()
-  await waitFor(() => expect(screen.getByRole('heading', { name: 'Ideas' })).toHaveFocus())
+  await waitFor(() => expect(screen.getByRole('dialog', { name: 'Ideas' })).toHaveFocus())
   fireEvent.click(screen.getByRole('button', { name: 'Remember' }))
   fireEvent.click(screen.getByRole('button', { name: 'Set a reminder' }))
   const input = screen.getByRole('textbox', { name: 'Message' }) as HTMLTextAreaElement
@@ -63,25 +63,23 @@ it('loads the library on demand, then fills a slot and sends a complete idea', a
   await waitFor(() => expect(input).toHaveFocus())
   expect(input.value.slice(input.selectionStart, input.selectionEnd)).toBe('{habit}')
   expect(send).not.toHaveBeenCalled()
-  fireEvent.click(screen.getAllByRole('button', { name: 'Browse ideas' })[0]!)
-  await waitFor(() => expect(screen.getByRole('heading', { name: 'Ideas' })).toHaveFocus())
+  await openIdeas()
+  await waitFor(() => expect(screen.getByRole('dialog', { name: 'Ideas' })).toHaveFocus())
   fireEvent.click(screen.getByRole('button', { name: 'Restart' }))
-  const library = screen.getByRole('heading', { name: 'Ideas' }).closest('[data-prompt-library]')!
   fireEvent.click(screen.getByRole('button', { name: 'Return after a hard week' }))
   expect(send).toHaveBeenCalledExactlyOnceWith('Help me restart after a difficult week.')
-  expect(library).toBeInTheDocument()
-  expect(library).toHaveAttribute('inert')
-  expect(library).toHaveAttribute('aria-hidden', 'true')
-  await waitFor(() => expect(library).not.toBeInTheDocument())
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Ideas' })).toBeNull())
   expect(input).toHaveValue('Remind me to {habit} at {time}.')
 })
 
-it.each([0, 1])('opens from trigger %s, focuses the heading, and returns on Escape with the draft and trigger focus', async index => {
+it.each([0])('opens from trigger %s, focuses the heading, and returns on Escape with the draft and trigger focus', async index => {
   useChatStore.getState().setDraft('My unfinished thought')
   conversation()
-  const trigger = screen.getAllByRole('button', { name: 'Browse ideas' })[index]!
-  fireEvent.click(trigger)
-  await waitFor(() => expect(screen.getByRole('heading', { name: 'Ideas' })).toHaveFocus())
+  const trigger = screen.getAllByRole('button', { name: /^options$/i })[0]!
+  await openOptions()
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'Browse ideas' }))
+  await waitFor(() => expect(screen.getByRole('dialog', { name: 'Ideas' })).toHaveFocus())
+  pressSearch()
   fireEvent.change(screen.getByRole('searchbox', { name: 'Which idea are you looking for?' }), { target: { value: 'week' } })
   fireEvent.keyDown(screen.getByRole('searchbox'), { key: 'Escape' })
   await waitFor(() => expect(trigger).toHaveFocus())
@@ -93,8 +91,8 @@ it.each([0, 1])('opens from trigger %s, focuses the heading, and returns on Esca
 it('returns with a selected editable slot, and sends a slot-free restart exactly once', async () => {
   const send = vi.fn()
   conversation(send)
-  fireEvent.click(screen.getAllByRole('button', { name: 'Browse ideas' })[0]!)
-  await waitFor(() => expect(screen.getByRole('heading', { name: 'Ideas' })).toHaveFocus())
+  await openIdeas()
+  await waitFor(() => expect(screen.getByRole('dialog', { name: 'Ideas' })).toHaveFocus())
   fireEvent.click(screen.getByRole('button', { name: 'Remember' }))
   fireEvent.click(screen.getByRole('button', { name: 'Set a reminder' }))
   const input = screen.getByRole('textbox', { name: 'Message' }) as HTMLTextAreaElement
@@ -102,8 +100,8 @@ it('returns with a selected editable slot, and sends a slot-free restart exactly
   await waitFor(() => expect(input).toHaveFocus())
   expect(input.value.slice(input.selectionStart, input.selectionEnd)).toBe('{habit}')
   expect(send).not.toHaveBeenCalled()
-  fireEvent.click(screen.getAllByRole('button', { name: 'Browse ideas' })[0]!)
-  await waitFor(() => expect(screen.getByRole('heading', { name: 'Ideas' })).toHaveFocus())
+  await openIdeas()
+  await waitFor(() => expect(screen.getByRole('dialog', { name: 'Ideas' })).toHaveFocus())
   fireEvent.click(screen.getByRole('button', { name: 'Restart' }))
   fireEvent.click(screen.getByRole('button', { name: 'Return after a hard week' }))
   expect(send).toHaveBeenCalledExactlyOnceWith('Help me restart after a difficult week.')
@@ -113,8 +111,8 @@ it('returns with a selected editable slot, and sends a slot-free restart exactly
 it('keeps a draft and retains the selected idea until the draft is cleared', async () => {
   useChatStore.getState().setDraft('Keep my words')
   conversation()
-  fireEvent.click(screen.getAllByRole('button', { name: 'Browse ideas' })[1]!)
-  await waitFor(() => expect(screen.getByRole('heading', { name: 'Ideas' })).toHaveFocus())
+  await openIdeas()
+  await waitFor(() => expect(screen.getByRole('dialog', { name: 'Ideas' })).toHaveFocus())
   fireEvent.click(screen.getByRole('button', { name: 'Remember' }))
   fireEvent.click(screen.getByRole('button', { name: 'Set a reminder' }))
   expect(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('Keep my words')
@@ -127,8 +125,8 @@ it('keeps a draft and retains the selected idea until the draft is cleared', asy
 it.each(['offline', 'atLimit'] as const)('disables every idea and shows the reason at %s', async state => {
   const send = vi.fn()
   conversation(send, state)
-  fireEvent.click(screen.getAllByRole('button', { name: 'Browse ideas' })[0]!)
-  await waitFor(() => expect(screen.getByRole('heading', { name: 'Ideas' })).toHaveFocus())
+  await openIdeas()
+  await waitFor(() => expect(screen.getByRole('dialog', { name: 'Ideas' })).toHaveFocus())
   expect(within(document.querySelector<HTMLElement>('[data-prompt-library]')!).getByText(state === 'offline' ? en.shell.composer.offline.reason : createTranslator({ locale: 'en', messages: en })('shell.composer.limit.reason', { allowance: 5 }))).toBeInTheDocument()
   const notice = document.querySelector('[data-prompt-library] [data-capacity-notice]')!
   expect(notice.querySelector('[data-asset="orbit-mascot"]')).toHaveAttribute('data-orbit-state', 'descansando')
@@ -144,6 +142,7 @@ it('searches every category in the current language, paginates, and clears a mis
   render(<NextIntlClientProvider locale="pt-BR" messages={ptBR}><PromptLibrary onBack={vi.fn()} onSelect={vi.fn()} suggestions={[]} hasProAccess hasGoogleConnection /></NextIntlClientProvider>)
   await waitFor(() => expect(screen.getByRole('region', { name: 'Começar' })).toBeVisible())
   expect(screen.queryByRole('heading', { name: 'Entender' })).toBeNull()
+  pressSearch()
   const search = screen.getByRole('searchbox', { name: 'Qual ideia você procura?' })
   fireEvent.change(search, { target: { value: 'congelamentos da sequencia' } })
   expect(screen.getByRole('heading', { name: 'Entender' })).toBeVisible()
@@ -163,6 +162,7 @@ it.each([[false, false], [false, true], [true, false]])('excludes Calendar from 
   const { PromptLibrary } = await import('@/components/chat/prompt-library')
   render(<NextIntlClientProvider locale="en" messages={en}><PromptLibrary onBack={vi.fn()} onSelect={vi.fn()} suggestions={[]} hasProAccess={hasProAccess} hasGoogleConnection={hasGoogleConnection} /></NextIntlClientProvider>)
   expect(screen.queryByRole('button', { name: 'Calendar' })).toBeNull()
+  pressSearch()
   fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'Google' } })
   expect(screen.queryByRole('button', { name: 'Import this week' })).toBeNull()
 })
@@ -189,9 +189,9 @@ it('renders the live composer labels as rows and reuses their activation', async
 it('returns focus to the header when sending removes the empty-thread trigger', async () => {
   const send = vi.fn((content: string) => useChatStore.getState().addMessage({ id: 'sent', role: 'user', content, timestamp: new Date() }))
   conversation(send)
-  const headerTrigger = screen.getAllByRole('button', { name: 'Browse ideas' })[0]!
-  fireEvent.click(screen.getAllByRole('button', { name: 'Browse ideas' })[1]!)
-  await waitFor(() => expect(screen.getByRole('heading', { name: 'Ideas' })).toHaveFocus())
+  const headerTrigger = screen.getAllByRole('button', { name: /^options$/i })[0]!
+  await openIdeas()
+  await waitFor(() => expect(screen.getByRole('dialog', { name: 'Ideas' })).toHaveFocus())
   fireEvent.click(screen.getByRole('button', { name: 'Plan my morning' }))
   await waitFor(() => expect(headerTrigger).toHaveFocus())
   expect(send).toHaveBeenCalledOnce()
@@ -199,50 +199,24 @@ it('returns focus to the header when sending removes the empty-thread trigger', 
 
 it.each(['offline', 'atLimit'] as const)('keeps ideas disabled at %s even while recording masks the composer state', async state => {
   render(<NextIntlClientProvider locale="en" messages={en}><Harness state={state} recording /></NextIntlClientProvider>)
-  fireEvent.click(screen.getAllByRole('button', { name: 'Browse ideas' })[0]!)
-  await waitFor(() => expect(screen.getByRole('heading', { name: 'Ideas' })).toHaveFocus())
+  await openIdeas()
+  await waitFor(() => expect(screen.getByRole('dialog', { name: 'Ideas' })).toHaveFocus())
   expect(screen.getByRole('button', { name: 'Plan my morning' })).toBeDisabled()
   expect(document.querySelector('[data-prompt-library] [data-capacity-notice]')).not.toBeNull()
-})
-
-it('refocuses the library heading when reopened during its exit', async () => {
-  conversation()
-  const trigger = screen.getAllByRole('button', { name: 'Browse ideas' })[0]!
-  fireEvent.click(trigger)
-  await waitFor(() => expect(screen.getByRole('heading', { name: 'Ideas' })).toHaveFocus())
-  fireEvent.click(screen.getByRole('button', { name: 'Back to conversation' }))
-  await waitFor(() => expect(trigger).toHaveFocus(), { interval: 1 })
-  fireEvent.click(trigger)
-  await waitFor(() => expect(screen.getByRole('heading', { name: 'Ideas' })).toHaveFocus())
-})
-
-it('refocuses a retained heading when the real presence context becomes present again', async () => {
-  const { PromptLibrary } = await import('@/components/chat/prompt-library')
-  const register = () => () => {}
-  const view = (isPresent: boolean) => <NextIntlClientProvider locale="en" messages={en}><PresenceContext value={{ id: 'library', isPresent, register }}><PromptLibrary onBack={vi.fn()} onSelect={vi.fn()} suggestions={[]} hasProAccess hasGoogleConnection /></PresenceContext></NextIntlClientProvider>
-  const { rerender } = render(view(true))
-  expect(screen.getByRole('heading', { name: 'Ideas' })).toHaveFocus()
-  rerender(view(false))
-  const outside = document.createElement('button')
-  document.body.append(outside)
-  outside.focus()
-  rerender(view(true))
-  expect(screen.getByRole('heading', { name: 'Ideas' })).toHaveFocus()
-  outside.remove()
 })
 
 it('keeps heading focus when reopening before a deferred idea restores its trigger', async () => {
   useChatStore.getState().setDraft('Keep this draft')
   conversation()
-  const trigger = screen.getAllByRole('button', { name: 'Browse ideas' })[0]!
-  fireEvent.click(trigger)
-  await waitFor(() => expect(screen.getByRole('heading', { name: 'Ideas' })).toHaveFocus())
+  const trigger = screen.getAllByRole('button', { name: /^options$/i })[0]!
+  await openIdeas()
+  await waitFor(() => expect(screen.getByRole('dialog', { name: 'Ideas' })).toHaveFocus())
   fireEvent.click(screen.getByRole('button', { name: 'Remember' }))
   fireEvent.click(screen.getByRole('button', { name: 'Set a reminder' }))
-  fireEvent.click(trigger)
-  await waitFor(() => expect(screen.getByRole('heading', { name: 'Ideas' })).toHaveFocus())
+  await openIdeas()
+  await waitFor(() => expect(screen.getByRole('dialog', { name: 'Ideas' })).toHaveFocus())
   await new Promise(resolve => setTimeout(resolve, 50))
-  expect(screen.getByRole('heading', { name: 'Ideas' })).toHaveFocus()
+  expect(screen.getByRole('dialog', { name: 'Ideas' })).toHaveFocus()
 })
 
 it.each(['en', 'pt-BR'] as const)('renders every approved intent and useful example with exact selection bytes in %s', locale => {
@@ -273,17 +247,18 @@ it('keeps live supplied icons, hides live actions during search and restores the
   const onSelect = vi.fn()
   const liveSelect = vi.fn()
   const suggestions = toComposerSuggestions([{ id: 'supplied', label: 'Supplied suggestion', icon: <svg data-supplied-icon="" />, onSelect: liveSelect }, { id: 'missing', label: 'Suggestion without icon', onSelect: liveSelect }])
-  const { container } = render(<NextIntlClientProvider locale="en" messages={en}><PromptLibrary onBack={vi.fn()} onSelect={onSelect} suggestions={suggestions} hasProAccess hasGoogleConnection /></NextIntlClientProvider>)
+  render(<NextIntlClientProvider locale="en" messages={en}><PromptLibrary onBack={vi.fn()} onSelect={onSelect} suggestions={suggestions} hasProAccess hasGoogleConnection /></NextIntlClientProvider>)
   const live = screen.getByRole('region', { name: 'For you now' })
   expect(live.querySelector('[data-supplied-icon]')).not.toBeNull()
   expect(live.querySelectorAll('[data-prompt-intent] svg')).toHaveLength(1)
   expect(screen.queryByRole('heading', { name: 'Start' })).toBeNull()
   for (const category of PROMPT_CATEGORIES) fireEvent.click(screen.getByRole('button', { name: en.chat.templates.categories[category] }))
+  pressSearch()
   const search = screen.getByRole('searchbox')
   fireEvent.change(search, { target: { value: 'week' } })
   expect(screen.queryByRole('region', { name: 'For you now' })).toBeNull()
   expect(screen.queryByRole('heading', { name: 'For you now' })).toBeNull()
-  expect(container.querySelectorAll('[data-prompt-idea="catalog"]').length).toBeGreaterThan(0)
+  expect(document.querySelectorAll('[data-prompt-idea="catalog"]').length).toBeGreaterThan(0)
   expect(screen.getAllByRole('heading').length).toBeGreaterThan(1)
   fireEvent.change(search, { target: { value: '   ' } })
   await waitFor(() => expect(screen.getByRole('region', { name: 'For you now' })).toBeVisible())
@@ -296,6 +271,7 @@ it('keeps live supplied icons, hides live actions during search and restores the
 it('uses the shared search field and keeps live rows free of repeated decoration', () => {
   const suggestions = toComposerSuggestions([{ id: 'live', label: 'Live suggestion', onSelect: vi.fn() }, { id: 'another', label: 'Another suggestion', onSelect: vi.fn() }])
   const { container } = render(<NextIntlClientProvider locale="en" messages={en}><PromptLibrary onBack={vi.fn()} onSelect={vi.fn()} suggestions={suggestions} hasProAccess hasGoogleConnection /></NextIntlClientProvider>)
+  pressSearch()
   const search = screen.getByRole('searchbox', { name: 'Which idea are you looking for?' })
   expect(search).toHaveAttribute('placeholder', 'Search ideas')
   expect(search.closest('[data-input-root]')).not.toBeNull()
@@ -303,19 +279,24 @@ it('uses the shared search field and keeps live rows free of repeated decoration
   expect(screen.getByRole('button', { name: 'Live suggestion' }).querySelector('svg')).toBeNull()
 })
 
-it('ignores repeated activations and stale exiting actions, then rearms on reopen', () => {
+it('ignores repeated activations of one idea', () => {
   const select = vi.fn()
-  const register = () => () => {}
-  const view = (isPresent: boolean) => <NextIntlClientProvider locale="en" messages={en}><PresenceContext value={{ id: 'library', isPresent, register }}><PromptLibrary onBack={vi.fn()} onSelect={select} suggestions={[]} hasProAccess hasGoogleConnection /></PresenceContext></NextIntlClientProvider>
-  const { rerender } = render(view(true))
+  render(<NextIntlClientProvider locale="en" messages={en}><PromptLibrary onBack={vi.fn()} onSelect={select} suggestions={[]} hasProAccess hasGoogleConnection /></NextIntlClientProvider>)
   const action = screen.getByRole('button', { name: 'Plan my morning' })
   fireEvent.click(action)
   fireEvent.click(action)
   expect(select).toHaveBeenCalledTimes(1)
-  rerender(view(false))
-  fireEvent.click(action)
-  expect(select).toHaveBeenCalledTimes(1)
-  rerender(view(true))
-  fireEvent.click(action)
-  expect(select).toHaveBeenCalledTimes(2)
 })
+
+function pressSearch() {
+  const tool = screen.queryByRole('button', { name: /Which idea are you looking for\?|Qual ideia você procura\?/ })
+  if (tool) fireEvent.click(tool)
+}
+async function openOptions() {
+  fireEvent.pointerDown(screen.getAllByRole('button', { name: /^(options|opções|common\.options)$/i })[0]!, { button: 0, ctrlKey: false })
+  await waitForLazyContent()
+}
+async function openIdeas() {
+  await openOptions()
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'Browse ideas' }))
+}

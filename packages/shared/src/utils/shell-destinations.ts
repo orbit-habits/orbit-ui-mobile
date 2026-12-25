@@ -9,8 +9,6 @@ export const SHELL_DESTINATION_PATHS = {
   perfil: '/profile',
 } as const satisfies Record<ShellDestinationId, string>
 
-export type ShellDestinationPath = (typeof SHELL_DESTINATION_PATHS)[ShellDestinationId]
-
 export const SHELL_ROOT_PATHS: readonly string[] = SHELL_DESTINATION_IDS.map((id) => SHELL_DESTINATION_PATHS[id])
 
 export function resolveTabSwitchDirection(from: string, to: string): -1 | 1 | null {
@@ -62,14 +60,28 @@ export function resolveShellDestination(pathname: string): ShellDestinationId | 
 export interface ShellChrome {
   activeId: ShellDestinationId
   composer: boolean
+  /** The message field of the page: a chat with suggestions, or the one line that reviews the habit. */
+  composerKind: 'chat' | 'habit'
+  /** The four tabs and the create button. A phone shows no bar on the page of one habit. */
+  bar: boolean
   flow: boolean
+}
+
+const GOAL_PAGE_PATH = /^\/progress\/goals\/[^/]+$/
+
+/** The page of one goal: it has the message field at the bottom and no tab bar. */
+export function isGoalPagePath(pathname: string): boolean {
+  return GOAL_PAGE_PATH.test(pathname)
 }
 
 export function resolveShellChrome(pathname: string, lastDestination: ShellDestinationId = 'hoje'): ShellChrome {
   const destination = resolveShellDestination(pathname)
+  const habitPage = pathname !== '/habits/new' && /^\/habits\/[^/]+$/.test(pathname)
   return {
     activeId: pathname === '/search' ? lastDestination : destination ?? lastDestination,
-    composer: pathname !== '/habits/new' && /^\/habits\/[^/]+$/.test(pathname),
-    flow: pathname === '/wrapped' || pathname === '/upgrade' || pathname === '/habits/new',
+    composer: habitPage || isGoalPagePath(pathname),
+    composerKind: habitPage ? 'habit' : 'chat',
+    bar: !habitPage && !isGoalPagePath(pathname),
+    flow: pathname === '/wrapped' || pathname === '/upgrade' || pathname === '/habits/new' || pathname === '/support',
   }
 }

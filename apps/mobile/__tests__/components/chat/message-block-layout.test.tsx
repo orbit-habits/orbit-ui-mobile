@@ -5,12 +5,13 @@ import { createChatThreadScroll } from '@orbit/shared/hooks'
 import React from 'react'
 import { FlatList, Text, View, type FlatListProps } from 'react-native'
 import { afterEach, expect, it, vi } from 'vitest'
+import { SCREEN_MARGIN } from '@orbit/shared/theme'
 import type { ChatMessage } from '@orbit/shared/types/chat'
 import { makeHeldHabitMessage } from '@orbit/shared/test-support/chat-fixtures'
 import { makeProactiveBlockItem, proactiveBlockCases, chatBlockLayoutCases, makeChatBlockLayoutMessage, chatPartsLayoutCases, makeChatPartsLayoutMessage } from '@orbit/shared/test-support/chat-block-layout'
 import { MessageBubble } from '@/components/message-bubble'
 import { AstraConversation } from '@/components/chat/conversation'
-import { BlockFrame } from '@/components/ui/block-frame'
+import { BlockFrame } from '@/components/chat/block-frame'
 import { Markdown } from '@/components/ui/markdown'
 import { i18n } from '@/lib/i18n'
 import { __setWindowDimensions } from '@/test-mocks/react-native'
@@ -20,11 +21,6 @@ vi.unmock('react-i18next')
 vi.mock('@/lib/conversation-history', () => ({ conversationHistory: { latest: vi.fn(() => Promise.resolve(false)) } }))
 vi.mock('expo-router', () => ({ useRouter: () => ({ push: vi.fn() }) }))
 vi.mock('expo-clipboard', () => ({ }))
-vi.mock('@/hooks/use-habits', () => ({
-  useHabitMetrics: () => ({ isPending: false, isError: false, isRefetchError: false }),
-  useHabits: () => ({ data: { habitsById: new Map() } }), useLogHabit: () => ({ mutate: vi.fn() }),
-  useBulkCreateHabits: () => ({ mutateAsync: vi.fn(), isPending: false }),
-}))
 
 vi.mock('@/hooks/use-habit-queries', () => {
 
@@ -47,7 +43,7 @@ vi.mock('@/hooks/use-time-format', () => ({ useTimeFormat: () => ({ displayTime:
 vi.mock('@/hooks/use-resolve-clarification', () => ({ useResolveClarification: () => ({ mutateAsync: vi.fn(), isPending: false }) }))
 vi.mock('@/components/ui/markdown', () => ({ Markdown: ({ children }: { children: string }) => <Text style={{ fontSize: 16, lineHeight: 24 }}>{children}</Text> }))
 vi.mock('@/components/shell/composer', () => ({ Composer: () => null }))
-vi.mock('@/components/goals/goal-detail-drawer', () => ({ GoalDetailDrawer: () => null }))
+vi.mock('@/components/goals/goal-page-overlay', () => ({ GoalPageOverlay: () => null }))
 
 const renderer = require('react-test-renderer') as typeof import('react-test-renderer')
 type ChatController = Parameters<typeof AstraConversation>[0]['chat']
@@ -94,7 +90,7 @@ it.each(['en', 'pt-BR'])('renders one native plan during streaming and preserves
 it.each([412, 1352])('aligns Android first Astra avatars and continuation blocks at %s', async width => {
   __setWindowDimensions({ width, height: 915, scale: 1, fontScale: 1 })
   const contentWidth = Math.min(width, 740)
-  const contentLeft = (width - contentWidth) / 2 + 16
+  const contentLeft = (width - contentWidth) / 2 + SCREEN_MARGIN.phone
   const messages = [
     makeHeldHabitMessage({ id: 'first', content: 'First paragraph.\n\nSecond paragraph.', pendingOperations: [] }),
     makeChatBlockLayoutMessage(chatBlockLayoutCases[0]!, false),
@@ -110,7 +106,7 @@ it.each([412, 1352])('aligns Android first Astra avatars and continuation blocks
   } as unknown as ChatController
   let conversation!: GeometryTree
   let feed!: GeometryTree
-  await renderer.act(() => { conversation = renderer.create(<AstraConversation chat={chat} />) as GeometryTree })
+  await renderer.act(() => { conversation = renderer.create(<AstraConversation chat={chat} />) })
   try {
     const list = conversation.root.findAll(node => node.type === FlatList)[0]!.props as unknown as FlatListProps<ChatMessage>
     const items = Array.from(list.data!)
@@ -118,31 +114,20 @@ it.each([412, 1352])('aligns Android first Astra avatars and continuation blocks
       {items.map((item, index) => <View key={item.id} testID={`turn-${index}`}>
         {list.renderItem!({ item, index, separators: { highlight: vi.fn(), unhighlight: vi.fn(), updateProps: vi.fn() } })}
       </View>)}
-    </View></View>) as GeometryTree })
+    </View></View>) })
     const turns = items.map((_, index) => feed.root.findAll(node => typeof node.type === 'string' && node.props.testID === `turn-${index}`)[0]!)
-    expect(turns.map(turn => turn.findAll(node => typeof node.type === 'string' && node.props.testID === 'astra-avatar').length)).toEqual([1, 0, 0, 1, 0])
-    expect(turns.map(turn => turn.findAll(node => typeof node.type === 'string' && node.props.testID === 'block-frame-resting').length)).toEqual([0, 2, 0, 2, 0])
-    let avatarIndex = 0
+    expect(turns.map(turn => turn.findAll(node => typeof node.type === 'string' && node.props.testID === 'astra-avatar').length)).toEqual([0, 0, 0, 0, 0])
+    expect(turns.map(turn => turn.findAll(node => typeof node.type === 'string' && node.props.testID === 'pending-band').length)).toEqual([0, 2, 0, 2, 0])
     let proseIndex = 0
     let blockIndex = 0
     const geometry = measureSafeArea(feed.toJSON(), host => {
       if (host.props.testID?.startsWith('turn-')) return host.props.testID
-      if (host.props.testID === 'astra-avatar') return `avatar-${avatarIndex++}`
       if (host.props.testID === 'message-prose') return `prose-${proseIndex++}`
-      if (host.props.testID === 'block-frame-resting') return `block-${blockIndex++}`
+      if (host.props.testID === 'pending-band') return `block-${blockIndex++}`
     }, { width, height: 30000 })
-    for (const [avatar, turn] of [[0, 0], [1, 3]]) {
-      const mark = geometry.get(`avatar-${avatar}`)!
-      expect(mark.left).toBe(geometry.get(`turn-${turn}`)!.left)
-      expect(mark.width).toBe(24)
-      expect(mark.bottom - mark.top).toBe(24)
-    }
-    for (const key of ['prose-0', 'prose-2', 'block-0', 'block-1', 'block-2', 'block-3']) {
-      expect(geometry.get(key)!.left).toBe(contentLeft)
-    }
-    expect(geometry.get('prose-0')!.top - geometry.get('avatar-0')!.bottom).toBe(8)
-    expect(geometry.get('block-2')!.top - geometry.get('avatar-1')!.bottom).toBe(8)
-    expect(geometry.get('block-0')!.width).toBe(contentWidth - 32)
+    for (const key of ['prose-0', 'prose-2']) expect(geometry.get(key)!.left).toBe(contentLeft)
+    for (const key of ['block-0', 'block-1', 'block-2', 'block-3']) expect(geometry.get(key)!.left).toBe(contentLeft)
+    expect(geometry.get('block-0')!.width).toBe(contentWidth - SCREEN_MARGIN.phone * 2)
   } finally {
     await renderer.act(() => { feed.unmount(); conversation.unmount() })
   }
@@ -162,7 +147,7 @@ it.each([412, 1352].flatMap(width => ['empty', 'user', 'ai'].map(previous => ({ 
     } as unknown as ChatController
     let conversation!: GeometryTree
     let feed!: GeometryTree
-    await renderer.act(() => { conversation = renderer.create(<AstraConversation chat={chat} />) as GeometryTree })
+    await renderer.act(() => { conversation = renderer.create(<AstraConversation chat={chat} />) })
     const renderFeed = () => {
       const list = conversation.root.findAll(node => node.type === FlatList)[0]!.props as unknown as FlatListProps<ChatMessage>
       return <View><View style={list.contentContainerStyle}>
@@ -173,8 +158,7 @@ it.each([412, 1352].flatMap(width => ['empty', 'user', 'ai'].map(previous => ({ 
       </View></View>
     }
     try {
-      await renderer.act(() => { feed = renderer.create(renderFeed()) as GeometryTree })
-      const runningMarks = feed.root.findAll(node => typeof node.type === 'string' && node.props.testID === 'astra-avatar').length
+      await renderer.act(() => { feed = renderer.create(renderFeed()) })
       const measure = () => measureSafeArea(feed.toJSON(), host => {
         if (host.props.testID?.startsWith('thinking-trace-')) return host.props.testID
         if (host.props.testID === 'message-prose') return host.props.testID
@@ -185,11 +169,10 @@ it.each([412, 1352].flatMap(width => ['empty', 'user', 'ai'].map(previous => ({ 
       ] }} />) })
       await renderer.act(() => { feed.update(renderFeed()) })
       const completed = measure()
-      expect(running.left).toBe((width - Math.min(width, 740)) / 2 + 16)
+      expect(running.left).toBe((width - Math.min(width, 740)) / 2 + SCREEN_MARGIN.phone)
       expect(running.left).toBe(completed.get('thinking-trace-completed')!.left)
       expect(running.left).toBe(completed.get('message-prose')!.left)
-      expect(runningMarks).toBe(1)
-      expect(feed.root.findAll(node => typeof node.type === 'string' && node.props.testID === 'astra-avatar')).toHaveLength(1)
+      expect(feed.root.findAll(node => typeof node.type === 'string' && node.props.testID === 'astra-avatar')).toHaveLength(0)
     } finally { await renderer.act(() => { feed.unmount(); conversation.unmount() }) }
   },
 )
@@ -197,7 +180,7 @@ it.each([412, 1352].flatMap(width => ['empty', 'user', 'ai'].map(previous => ({ 
 it.each(cases)('spaces Android $kind at $width in $locale with prose=$prose', async ({ width, locale, scenario, prose }) => {
   __setWindowDimensions({ width, height: 915, scale: 1, fontScale: 1 })
   const contentWidth = Math.min(width, 740)
-  const contentLeft = (width - contentWidth) / 2 + 16
+  const contentLeft = (width - contentWidth) / 2 + SCREEN_MARGIN.phone
   await i18n.changeLanguage(locale)
   const chat = {
     threadScroll: createChatThreadScroll(), flatListRef: { current: null },
@@ -209,18 +192,18 @@ it.each(cases)('spaces Android $kind at $width in $locale with prose=$prose', as
   } as unknown as ChatController
   let conversation!: GeometryTree
   let feed!: GeometryTree
-  await renderer.act(() => { conversation = renderer.create(<AstraConversation chat={chat} />) as GeometryTree })
+  await renderer.act(() => { conversation = renderer.create(<AstraConversation chat={chat} />) })
   try {
     const list = conversation.root.findAll(node => node.type === FlatList)[0]!.props as unknown as FlatListProps<ChatMessage>
     await renderer.act(() => { feed = renderer.create(<View><View style={list.contentContainerStyle}>
       {Array.from(list.data!).map((item, index) => <React.Fragment key={item.id}>
         {list.renderItem!({ item, index, separators: { highlight: vi.fn(), unhighlight: vi.fn(), updateProps: vi.fn() } })}
       </React.Fragment>)}
-    </View></View>) as GeometryTree })
+    </View></View>) })
     let frameIndex = 0
     let proseIndex = 0
     const geometry = measureSafeArea(feed.toJSON(), host => {
-      if (host.props.testID && /^block-frame-(resting|preview|partiallyFailed|confirm|stale|done|executing)/.test(host.props.testID)) return `block-${frameIndex++}`
+      if (host.props.testID && /^(block-frame-(resting|preview|partiallyFailed|confirm|stale|done|executing)|pending-band$|operation-outcome-done$)/.test(host.props.testID)) return `block-${frameIndex++}`
       if (host.props.testID === 'message-prose') return `prose-${proseIndex++}`
     }, { width, height: 30000 })
     expect(frameIndex).toBe(scenario.count)
@@ -232,7 +215,7 @@ it.each(cases)('spaces Android $kind at $width in $locale with prose=$prose', as
       const block = geometry.get(`block-${index}`)!
       expect(nextProse.top - block.bottom).toBeGreaterThanOrEqual(16)
       expect(block.left).toBeCloseTo(contentLeft, 1)
-      expect(block.width).toBeCloseTo(contentWidth - 32, 1)
+      expect(block.width).toBeCloseTo(contentWidth - SCREEN_MARGIN.phone * 2, 1)
       if (index > 0) expect(block.top - geometry.get(`block-${index - 1}`)!.bottom).toBeCloseTo(16, 1)
     }
   } finally {
@@ -244,9 +227,10 @@ it.each(cases)('spaces Android $kind at $width in $locale with prose=$prose', as
 it.each(chatPartsLayoutCases)('renders $kind parts in server order on Android', async scenario => {
   const message = makeChatPartsLayoutMessage(scenario)
   let tree!: GeometryTree
-  await renderer.act(() => { tree = renderer.create(<MessageBubble message={message} isStreaming />) as GeometryTree })
+  await renderer.act(() => { tree = renderer.create(<MessageBubble message={{ ...message, parts: undefined }} isStreaming />) })
   try {
     expect(tree.root.findAll(node => node.type === BlockFrame)).toHaveLength(0)
+    expect(tree.root.findAll(node => node.type === Markdown)).toHaveLength(1)
     await renderer.act(() => { tree.update(<MessageBubble message={message} />) })
     const parts = tree.root.findAll(node => node.type === BlockFrame || (node.type === View && node.props.testID === 'message-prose'))
     expect(parts.map(part => part.type === BlockFrame ? part.props.title === i18n.t('chat.habitList.title') ? 'habitList' : 'metrics' : 'text')).toEqual(scenario.order)
@@ -270,7 +254,7 @@ it.each(proactiveBlockCases.flatMap(scenario => ['en', 'pt-BR'].map(locale => ({
     useChatStore.getState().openProactiveItem(item)
     const message = chatMessageSchema.parse(useChatStore.getState().messages[0])
     let tree!: GeometryTree
-    await renderer.act(() => { tree = renderer.create(<MessageBubble message={message} />) as GeometryTree })
+    await renderer.act(() => { tree = renderer.create(<MessageBubble message={message} />) })
     try {
       expect(tree.root.findAll(node => node.type === BlockFrame)).toHaveLength(1)
       expect(tree.root.findAll(node => node.type === View && node.props.testID === 'message-prose')).toHaveLength(0)

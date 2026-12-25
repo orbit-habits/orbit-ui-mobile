@@ -113,6 +113,7 @@ interface ComposerPropsInputs {
   t: Translate
   isOnline: boolean
   isSending: boolean
+  isPreparing: boolean
   queue: ComposerProps['queue']
   stopReply: { current: (() => void) | null }
   usageMessage: string | undefined
@@ -140,7 +141,7 @@ interface ComposerPropsInputs {
   messageLimitReason: string
 }
 
-export function buildChatComposerProps<PlatformProps extends object>({ t, isOnline, isSending, queue, stopReply, usageMessage, renewalHint, allowanceReason, input, speechError, sendError, setInput, sendMessage, composerSuggestions, openTextFilePicker, openFilePicker, attachments, removeTextFile, removeImage, canRetryLastSend, retryLastSend, isRecording, toggleRecording, isTranscribing, speechSupported, atMessageLimit, messageLimitPlaceholder, messageLimitReason }: ComposerPropsInputs, platformProps: PlatformProps): ComposerProps & PlatformProps {
+export function buildChatComposerProps<PlatformProps extends object>({ t, isOnline, isSending, isPreparing, queue, stopReply, usageMessage, renewalHint, allowanceReason, input, speechError, sendError, setInput, sendMessage, composerSuggestions, openTextFilePicker, openFilePicker, attachments, removeTextFile, removeImage, canRetryLastSend, retryLastSend, isRecording, toggleRecording, isTranscribing, speechSupported, atMessageLimit, messageLimitPlaceholder, messageLimitReason }: ComposerPropsInputs, platformProps: PlatformProps): ComposerProps & PlatformProps {
   const props = (() => {
     const { words, voiceWords } = createComposerWords(t, isOnline, isSending)
     const common = {
@@ -155,7 +156,7 @@ export function buildChatComposerProps<PlatformProps extends object>({ t, isOnli
       onChangeValue: setInput,
       onSend: () => void sendMessage(),
       ...platformProps,
-      suggestions: composerSuggestions,
+      suggestions: attachments.length > 0 ? [] : composerSuggestions,
       onAttachFile: () => { void openTextFilePicker() },
       onAttachImage: () => { void openFilePicker() },
       attachWords: {
@@ -190,7 +191,7 @@ export function buildChatComposerProps<PlatformProps extends object>({ t, isOnli
         : { ...common, words: limitWords, suggestions: [] as const, state: 'atLimit' as const, limitReason }
     }
 
-    const state: 'idle' | 'sending' = isSending ? 'sending' : 'idle'
+    const state: 'idle' | 'sending' = isSending || isPreparing ? 'sending' : 'idle'
     return speechSupported
       ? { ...common, state, onVoice: toggleRecording, voiceWords }
       : { ...common, state }
@@ -200,7 +201,8 @@ export function buildChatComposerProps<PlatformProps extends object>({ t, isOnli
 
 function createComposerWords(t: Translate, isOnline: boolean, isSending: boolean) {
   const words = {
-    placeholder: t(isOnline ? 'shell.composer.placeholder' : 'shell.composer.offline.placeholder'),
+    placeholder: t(!isOnline ? 'shell.composer.offline.placeholder' : isSending ? 'shell.composer.queue.add' : 'shell.composer.placeholder'),
+    ...(isOnline && !isSending ? { placeholderShort: t('shell.composer.placeholderShort') } : {}),
     inputLabel: t('shell.composer.inputLabel'),
     ...(!isOnline ? { offlineReason: t('shell.composer.offline.reason') } : {}),
     send: t(isSending ? 'shell.composer.queue.add' : 'shell.composer.send'),

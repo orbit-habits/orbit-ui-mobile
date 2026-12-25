@@ -5,10 +5,8 @@ import { NextIntlClientProvider } from 'next-intl'
 import en from '@orbit/shared/i18n/en.json'
 import { profileKeys } from '@orbit/shared/query'
 import { createMockProfile } from '@orbit/shared/__tests__/factories'
-import type { createHabitFormController } from '@orbit/shared/utils'
 import { useReminderKindView } from '@/components/habits/guided/reminder-kind-step'
-import { HabitTimingField } from '@/components/habits/habit-form-fields/habit-timing-field'
-import { RepeatReminderFields } from '@/components/habits/habit-form-fields/repeat-reminder-section'
+import { RepeatReminderFields } from '@/components/habits/habit-form-fields/repeat-reminder-fields'
 import { useHabitForm } from '@/hooks/use-habit-form'
 import { AccountClock } from '@/lib/account-clock'
 
@@ -32,17 +30,6 @@ function ReminderStep({ initialData }: Readonly<{ initialData: InitialData }>) {
   return <>{useReminderKindView({ flow, formHelpers, fields }).free}</>
 }
 
-function TimingField({ initialData }: Readonly<{ initialData: InitialData }>) {
-  const formHelpers = useHabitForm({ initialData })
-  const controller = { setDueTime: vi.fn(), clearDueTime: vi.fn(), setReminderEnabled: vi.fn() } as unknown as ReturnType<typeof createHabitFormController>
-  return <HabitTimingField disabled={false} formHelpers={formHelpers} controller={controller} reminderTimes={[]} onReminderTimesChange={vi.fn()} showError={vi.fn()} />
-}
-
-const surfaces = [
-  { surface: 'reminder step', Surface: ReminderStep, open: async () => {} },
-  { surface: 'timing field', Surface: TimingField, open: () => act(async () => { fireEvent.click(screen.getByRole('button', { name: new RegExp(`^${en.habits.form.timingAndReminder}`) })) }) },
-]
-
 beforeEach(() => {
   vi.useFakeTimers({ now: new Date('2026-12-31T12:00:00Z'), toFake: ['Date'] })
   vi.stubGlobal('fetch', () => new Promise(() => {}))
@@ -54,9 +41,8 @@ afterEach(() => { client.clear(); vi.unstubAllGlobals(); vi.useRealTimers() })
 describe('the repeat start field before the profile loads', () => {
   const start = () => screen.getByLabelText(en.habits.form.repeatStart)
 
-  it.each(surfaces)('is disabled on the $surface until a late zone gives the account clock time', async ({ Surface, open }) => {
-    mount(<Surface initialData={repeating} />, null)
-    await open()
+  it('is disabled on the reminder step until a late zone gives the account clock time', async () => {
+    mount(<ReminderStep initialData={repeating} />, null)
     expect(start()).toBeDisabled()
     expect(start()).toHaveValue('')
     await loadProfile('Pacific/Auckland')
@@ -64,16 +50,14 @@ describe('the repeat start field before the profile loads', () => {
     expect(start()).toHaveValue('1:00 am')
   })
 
-  it.each(surfaces)('reads the server seed on the $surface', async ({ Surface, open }) => {
-    mount(<Surface initialData={repeating} />, 'Pacific/Auckland')
-    await open()
+  it('reads the server seed on the reminder step', () => {
+    mount(<ReminderStep initialData={repeating} />, 'Pacific/Auckland')
     expect(start()).toHaveValue('1:00 am')
   })
 
-  it.each(surfaces)('reads a null profile zone as UTC on the $surface', async ({ Surface, open }) => {
+  it('reads a null profile zone as UTC on the reminder step', () => {
     client.setQueryData(profileKeys.detail(), createMockProfile({ timeZone: null }))
-    mount(<Surface initialData={repeating} />, null)
-    await open()
+    mount(<ReminderStep initialData={repeating} />, null)
     expect(start()).toHaveValue('12:00 pm')
   })
 
@@ -89,9 +73,8 @@ describe('the repeat start field before the profile loads', () => {
 describe('the day-before reminder before the profile loads', () => {
   const dayBefore = () => screen.queryByRole('radio', { name: en.habits.form.scheduledReminderDayBefore })
 
-  it.each(surfaces)('stays on the $surface until the account day is known', async ({ Surface, open }) => {
-    mount(<Surface initialData={dueToday} />, null)
-    await open()
+  it('stays on the reminder step until the account day is known', async () => {
+    mount(<ReminderStep initialData={dueToday} />, null)
     expect(dayBefore()).toBeInTheDocument()
     await loadProfile(null)
     expect(dayBefore()).not.toBeInTheDocument()

@@ -408,7 +408,7 @@ describe('RadioRow secondary text contrast', () => {
       expect(row.disabled).toBe(disabled)
       expect(row.fontSize).toBe('14px')
       expect(row.metaFontSize).toBe('12px')
-      expect(row.tagFontSize).toBe('12px')
+      expect(row.tagFontSize).toBe('13px')
       expect(row.text).toContain('Current')
       expect(row.text).toContain('3')
       expect(row.opacity).toBe(row.disabled ? '0.5' : '1')
@@ -464,7 +464,6 @@ describe('RadioRow secondary text contrast', () => {
         await page.mouse.move(0, 0)
         const releasing = await radio.evaluate((element) => ({
           background: getComputedStyle(element).backgroundColor,
-          trackShadow: getComputedStyle(element.querySelector('[aria-hidden="true"]')!).boxShadow,
           foregrounds: [...element.querySelectorAll('span')]
             .filter((span) => ['Subject details', '3', 'Current'].includes(span.textContent))
             .map((span) => getComputedStyle(span).color),
@@ -474,12 +473,6 @@ describe('RadioRow secondary text contrast', () => {
         expect(Math.min(...releasingSurfaces.flatMap((surface) => releasing.foregrounds.map((foreground) =>
           contrastOnSurface(foreground, [theme['--bg']!, ...surface, releasing.background]),
         )))).toBeGreaterThanOrEqual(4.5)
-        if (!selected) {
-          const trackColor = releasing.trackShadow.match(/rgba?\([^)]*\)/)![0]
-          expect(Math.min(...releasingSurfaces.map((surface) =>
-            contrastOnSurface(trackColor, [theme['--bg']!, ...surface, releasing.background]),
-          ))).toBeGreaterThanOrEqual(3)
-        }
       }
       expect(contrastOnSurface(row.background, [theme['--bg']!])).toBe(contrastOnSurface(
         row.selected ? `rgba(${theme['--primary-rgb']}, 0.1)` : 'rgba(0, 0, 0, 0)', [theme['--bg']!],

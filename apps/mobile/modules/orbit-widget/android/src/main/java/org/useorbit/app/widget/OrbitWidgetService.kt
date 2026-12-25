@@ -19,7 +19,9 @@ import java.io.BufferedReader
 import java.io.InputStreamReader
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.Calendar
 import java.util.Locale
+import java.util.TimeZone
 import java.text.DateFormatSymbols
 
 class OrbitWidgetService : RemoteViewsService() {
@@ -76,7 +78,6 @@ data class HabitWidgetResponse(
 )
 
 internal enum class WidgetString(val resourceId: Int) {
-    TODAY(R.string.widget_today),
     TOMORROW(R.string.widget_tomorrow),
     OF(R.string.widget_of),
     COMPLETED(R.string.widget_completed),
@@ -107,6 +108,18 @@ internal data class WidgetDayState(
     val totalCount: Int,
     val isTomorrow: Boolean
 )
+
+internal fun isWidgetDayOver(prefs: android.content.SharedPreferences): Boolean {
+    val endedSave = prefs.getLong(OrbitWidgetProvider.CACHE_DAY_OVER, 0L)
+    return endedSave > 0L && endedSave == prefs.getLong("habits_updated_at", 0L)
+}
+
+/** The saved habits belong to one day, so on another day the card never shows them as today. */
+internal fun isSameWidgetDay(savedAt: Long, now: Long, zone: TimeZone = TimeZone.getDefault()): Boolean {
+    val saved = Calendar.getInstance(zone).apply { timeInMillis = savedAt }
+    val current = Calendar.getInstance(zone).apply { timeInMillis = now }
+    return saved.get(Calendar.YEAR) == current.get(Calendar.YEAR) && saved.get(Calendar.DAY_OF_YEAR) == current.get(Calendar.DAY_OF_YEAR)
+}
 
 internal fun prepareWidgetDay(apiHabits: List<ApiHabit>, dayOffset: Int): WidgetDayState {
     val isTomorrow = dayOffset == 1
@@ -239,7 +252,6 @@ class OrbitWidgetFactory(
     private val renderSessionKey = OrbitWidgetProvider.renderSessionKey(appWidgetId, widgetHeightDp)
     private var habits: List<HabitItem> = emptyList()
     private var habitsSession: String? = null
-    private var headerLabel: String = "Today"
     private var lang: String = "en"
     private var uses24HourClock: Boolean? = null
     private var colorModes: WidgetColorModes = defaultColorModes()
@@ -441,7 +453,9 @@ class OrbitWidgetFactory(
         val prefs = context.getSharedPreferences("orbit_widget_cache", Context.MODE_PRIVATE)
         listOf(
             prefs.getString(renderSessionKey, null),
-            prefs.getString("header_label", null),
+            prefs.getString(OrbitWidgetProvider.FRONT_STATE, null),
+            prefs.getString(OrbitWidgetProvider.FRONT_TITLE, null),
+            prefs.getString(OrbitWidgetProvider.FRONT_NOTE, null),
             prefs.getInt("row_count", 0),
             prefs.getInt("habit_count", 0),
             prefs.getInt("completed_count", 0),
@@ -449,19 +463,21 @@ class OrbitWidgetFactory(
             prefs.getString("lang", null),
             prefs.getString("empty_reason", null),
             prefs.getLong("habits_updated_at", 0L) > 0L,
+            isWidgetDayOver(prefs),
             prefs.getBoolean(OrbitWidgetProvider.CACHE_REFRESHING, false),
             prefs.getBoolean(OrbitWidgetProvider.CACHE_LOADING_SKELETON, false)
         )
     }
 
     /** Clears only this factory. The provider derives its loading or signed-out card from ownership. */
-    private fun renderPlaceholder() {
+    private fun renderPlaceholder(dayOver: Boolean = false) {
         habits = emptyList()
         habitsSession = null
 
         val prefs = context.getSharedPreferences("orbit_widget_cache", Context.MODE_PRIVATE)
         prefs.edit()
             .remove(renderSessionKey)
+            .putLong(OrbitWidgetProvider.CACHE_DAY_OVER, if (dayOver) prefs.getLong("habits_updated_at", 0L) else 0L)
             .putBoolean(OrbitWidgetProvider.CACHE_REFRESHING, false)
             .apply()
     }
@@ -484,6 +500,8 @@ class OrbitWidgetFactory(
         // A publish converts the adapter again; unchanged card state must end that cycle.
         if (cardState() != previousCardState) renderWidgets()
     }
+
+    private var frontState = "none"
 
     private fun loadWidgetData() {
         colorModes = getThemeColorModes(context)
@@ -519,7 +537,9 @@ class OrbitWidgetFactory(
             // by another account. These returns only avoid rendering a result somebody else supersedes.
 
             if (widgetData == null) {
-                renderPlaceholder()
+                val prefs = context.getSharedPreferences("orbit_widget_cache", Context.MODE_PRIVATE)
+                renderPlaceholder(dayOver = prefs.getString("habits_session", null) == OrbitWidgetModule.sessionKey(token)
+                    && !isSameWidgetDay(prefs.getLong("habits_updated_at", 0L), System.currentTimeMillis()))
                 return
             }
 
@@ -527,24 +547,33 @@ class OrbitWidgetFactory(
             uses24HourClock = widgetData.uses24HourClock
             val streak = widgetData.currentStreak ?: 0
             val dayState = prepareWidgetDay(widgetData.items ?: emptyList(), widgetData.dayOffset)
-            habits = dayState.habits
-            habitsSession = OrbitWidgetModule.sessionKey(token)
-            headerLabel = if (dayState.isTomorrow) {
-                tr(context, lang, WidgetString.TOMORROW)
-            } else {
-                tr(context, lang, WidgetString.TODAY)
+            val front = if (dayState.isTomorrow) null else dayState.habits.firstOrNull { it.depth == 0 && !it.isCompleted && !it.isBadHabit }
+            habits = if (front == null) dayState.habits else dayState.habits.filterNot { it === front }
+            val frontShown = front != null || (dayState.totalCount > 0 && (dayState.completedCount >= dayState.totalCount || dayState.isTomorrow))
+            frontState = when {
+                front != null -> "habit"
+                frontShown -> "done"
+                else -> "none"
             }
-            // Cache header info for the provider to read
+            habitsSession = OrbitWidgetModule.sessionKey(token)
+            // Cache the card state for the provider to read
             val prefs = context.getSharedPreferences("orbit_widget_cache", Context.MODE_PRIVATE)
             prefs.edit()
-                .putString("header_label", headerLabel)
                 .putInt("row_count", habits.size)
                 .putInt("habit_count", dayState.totalCount)
                 .putInt("completed_count", dayState.completedCount)
                 .putInt("user_streak", streak)
                 .putString("lang", lang)
                 .putString("empty_reason", widgetData.emptyReason)
+                .putString(OrbitWidgetProvider.FRONT_STATE, frontState)
+                .putString(OrbitWidgetProvider.FRONT_TITLE, front?.title ?: "")
+                .putString(OrbitWidgetProvider.FRONT_NOTE, when {
+                    front != null -> front.dueTime?.takeIf { it.isNotEmpty() }?.let { formatWidgetTime(it, uses24HourClock, Locale.forLanguageTag(lang)) } ?: ""
+                    dayState.isTomorrow -> dayState.habits.firstOrNull { it.depth == 0 }?.let { "${tr(context, lang, WidgetString.TOMORROW)}: ${it.title}" } ?: ""
+                    else -> ""
+                })
                 .putString(renderSessionKey, OrbitWidgetModule.sessionKey(token))
+                .putLong(OrbitWidgetProvider.CACHE_DAY_OVER, 0L)
                 .putBoolean(OrbitWidgetProvider.CACHE_REFRESHING, false)
                 .putBoolean(OrbitWidgetProvider.CACHE_LOADING_SKELETON, false)
                 .apply()
@@ -567,18 +596,19 @@ class OrbitWidgetFactory(
 
     /**
      * Returns parsed widget data, preferring a recent app-pushed cache, then a live fetch, then
-     * the last cached payload. Only the network fetch can fail, so a blip or a blocked
+     * the last cached payload of the same day. Only the network fetch can fail, so a blip or a blocked
      * binder-thread request degrades to stale data instead of a blank list.
      */
     private fun resolveWidgetData(token: String): HabitWidgetResponse? {
         val prefs = context.getSharedPreferences("orbit_widget_cache", Context.MODE_PRIVATE)
         val session = OrbitWidgetModule.sessionKey(token)
-        val cachedData = if (prefs.getString("habits_session", null) == session) {
+        val savedAt = prefs.getLong("habits_updated_at", 0L)
+        val cachedData = if (prefs.getString("habits_session", null) == session && isSameWidgetDay(savedAt, System.currentTimeMillis())) {
             parseWidgetResponse(prefs.getString("habits_json", null))
         } else {
             null
         }
-        val cacheAge = System.currentTimeMillis() - prefs.getLong("habits_updated_at", 0L)
+        val cacheAge = System.currentTimeMillis() - savedAt
         if (cachedData != null && cacheAge in 0L..FRESH_WINDOW_MS) {
             return cachedData
         }
@@ -650,12 +680,11 @@ class OrbitWidgetFactory(
         if (habitsSession != OrbitWidgetModule.getToken(context)?.let { OrbitWidgetModule.sessionKey(it) }) {
             return@runCatching 0
         }
-        val geometry = calculateWidgetGeometry(
-            widgetHeightDp, habits.size,
-            headerHeightDp = widgetHeaderHeightDp(widgetWidthDp, widgetHeightDp, context.resources.configuration.fontScale)
-        )
-        geometry.visibleRowCount + if (geometry.canStateRemainder) 1 else 0
+        planWidget(widgetHeightDp, isStacked(), frontState, habits.size).geometry.visibleRowCount
     }.getOrDefault(0)
+
+    private fun isStacked(): Boolean =
+        widgetWidthDp <= OrbitWidgetProvider.STREAK_UNIT_BREAKPOINT_DP && widgetHeightDp >= OrbitWidgetProvider.TWO_BY_TWO_HEIGHT_DP
 
     override fun getViewAt(position: Int): RemoteViews {
         return try {
@@ -669,13 +698,7 @@ class OrbitWidgetFactory(
         if (habitsSession != OrbitWidgetModule.getToken(context)?.let { OrbitWidgetModule.sessionKey(it) }) {
             return RemoteViews(context.packageName, R.layout.widget_item)
         }
-        val geometry = calculateWidgetGeometry(
-            widgetHeightDp, habits.size,
-            headerHeightDp = widgetHeaderHeightDp(widgetWidthDp, widgetHeightDp, context.resources.configuration.fontScale)
-        )
-        if (geometry.canStateRemainder && position == geometry.visibleRowCount) {
-            return buildRemainderView(geometry.remainderCount)
-        }
+        val geometry = planWidget(widgetHeightDp, isStacked(), frontState, habits.size).geometry
         val views = RemoteViews(context.packageName, R.layout.widget_item)
         if (position >= geometry.visibleRowCount) return views
 
@@ -687,26 +710,6 @@ class OrbitWidgetFactory(
         applyBadges(views, habit)
 
         views.setOnClickFillInIntent(R.id.widget_item_container, Intent())
-        return views
-    }
-
-    private fun buildRemainderView(remainderCount: Int): RemoteViews {
-        val views = RemoteViews(context.packageName, R.layout.widget_remainder)
-        val remainderText = tr(context, lang, WidgetString.MORE, remainderCount)
-        val remainderDescription = tr(
-            context,
-            lang,
-            WidgetString.MORE_DESCRIPTION,
-            remainderCount
-        )
-        views.setTextViewText(R.id.widget_remainder_text, remainderText)
-        views.setContentDescription(R.id.widget_remainder, remainderDescription)
-        views.setModeAwareColor(
-            R.id.widget_remainder_text,
-            "setTextColor",
-            colorModes
-        ) { it.textMuted }
-        views.setOnClickFillInIntent(R.id.widget_remainder, Intent())
         return views
     }
 
@@ -760,7 +763,7 @@ class OrbitWidgetFactory(
                 R.id.item_children_badge,
                 "setTextColor",
                 colorModes
-            ) { it.textSecondary }
+            ) { it.textMuted }
         } else {
             views.setViewVisibility(R.id.item_children_badge, android.view.View.GONE)
         }
@@ -794,7 +797,9 @@ class OrbitWidgetFactory(
 
     private fun applyDueTime(views: RemoteViews, habit: HabitItem) {
         val dueTime = habit.dueTime
-        if (widgetWidthDp <= OrbitWidgetProvider.STREAK_UNIT_BREAKPOINT_DP || dueTime.isNullOrEmpty()) {
+        val childCountTakesPlace = habit.hasChildren &&
+            widgetRowShowsExtras(rowWidthDp, context.resources.configuration.fontScale)
+        if (widgetWidthDp <= OrbitWidgetProvider.STREAK_UNIT_BREAKPOINT_DP || dueTime.isNullOrEmpty() || childCountTakesPlace) {
             views.setViewVisibility(R.id.item_time, android.view.View.GONE)
             views.setViewVisibility(R.id.item_time_overdue, android.view.View.GONE)
             return

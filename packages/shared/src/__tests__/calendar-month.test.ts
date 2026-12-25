@@ -5,7 +5,7 @@ import { buildCalendarDayMap } from '../utils/habits'
 import { createMockHabitScheduleChild, createMockHabitScheduleItem } from './factories'
 import type { CalendarMonthResponse, HabitScheduleChild } from '../types/habit'
 import { formatAPIDate } from '../utils/dates'
-import { formatCalendarSpanEnds, resolveCalendarMonthDisplayState } from '../utils/calendar-month-state'
+import { formatCalendarSpanEnds, formatCalendarSpanLong, formatCalendarSpanTitle, resolveCalendarMonthDisplayState } from '../utils/calendar-month-state'
 import { makeMonthlyChildDaySchedule } from '../test-support/habit-detail-fixtures'
 
 function entry(status: CalendarDayEntry['status'], habitId = 'h'): CalendarDayEntry {
@@ -100,7 +100,7 @@ describe('buildCalendarMonthModel', () => {
 
     expect(buildCalendarMonthModel(august, dayMap, 1, '2026-08-17').monthStats).toEqual({
       totalLogs: 5,
-      missed: 3,
+      missed: 2,
       bestStreak: 2,
       hasEntries: true,
     })
@@ -125,6 +125,27 @@ describe('buildCalendarMonthModel', () => {
       bestStreak: 2,
       hasEntries: true,
     })
+  })
+})
+
+describe('the calendar figures of a habit to avoid and of an open day', () => {
+  const day = (date: number) => key(new Date(2026, 5, date))
+  const bad = (status: CalendarDayEntry['status']): CalendarDayEntry => ({ ...entry(status, 'bad'), isBadHabit: true })
+  const figures = (days: [number, CalendarDayEntry[]][], today: number) => buildCalendarMonthModel(june, new Map(days.map(([date, entries]) => [day(date), entries])), 1, day(today)).monthStats
+
+  it('does not count a slip as logged, and a slip ends the run of days', () => {
+    expect(figures([[1, [entry('completed')]], [2, [bad('completed')]], [3, [entry('completed')]]], 10))
+      .toEqual({ totalLogs: 2, missed: 0, bestStreak: 1, hasEntries: true })
+  })
+
+  it('does not count a resisted day as missed, and the run goes on', () => {
+    expect(figures([[1, [entry('completed')]], [2, [bad('missed')]], [3, [entry('completed'), bad('missed')]]], 10))
+      .toEqual({ totalLogs: 2, missed: 0, bestStreak: 2, hasEntries: true })
+  })
+
+  it('does not count the open habits of today as missed', () => {
+    expect(figures([[9, [entry('missed')]], [10, [entry('completed'), entry('upcoming', 'open'), bad('upcoming')]]], 10))
+      .toEqual({ totalLogs: 1, missed: 1, bestStreak: 1, hasEntries: true })
   })
 })
 
@@ -228,6 +249,28 @@ describe("buildCalendarMonthModel with sub-habit logs (shared)", () => {
     expect(loggedDay?.completedCount).toBe(2)
     expect(loggedDay?.totalCount).toBe(2)
     expect(monthStats).toEqual({ totalLogs: 2, missed: 0, bestStreak: 1, hasEntries: true })
+  })
+})
+
+describe('formatCalendarSpanTitle', () => {
+  it.each([
+    ['pt-BR', new Date(2026, 9, 5), new Date(2026, 9, 11), { start: '5', end: '11' }],
+    ['en', new Date(2026, 9, 5), new Date(2026, 9, 11), { start: '5', end: '11' }],
+    ['pt-BR', new Date(2026, 11, 28), new Date(2027, 0, 3), { start: '28 dez', end: '3 jan' }],
+    ['en', new Date(2026, 11, 28), new Date(2027, 0, 3), { start: 'Dec 28', end: 'Jan 3' }],
+  ] as const)('names the days alone in one month and both months across two in %s', (locale, start, end, labels) => {
+    expect(formatCalendarSpanTitle(start, end, locale)).toEqual(labels)
+  })
+})
+
+describe('formatCalendarSpanLong', () => {
+  it.each([
+    ['pt-BR', new Date(2026, 9, 5), new Date(2026, 9, 11), { start: '5 de outubro', end: '11 de outubro' }],
+    ['en', new Date(2026, 9, 5), new Date(2026, 9, 11), { start: 'October 5', end: 'October 11' }],
+    ['pt-BR', new Date(2026, 11, 28), new Date(2027, 0, 3), { start: '28 de dezembro', end: '3 de janeiro' }],
+    ['en', new Date(2026, 11, 28), new Date(2027, 0, 3), { start: 'December 28', end: 'January 3' }],
+  ] as const)('names both span ends with the full month in %s', (locale, start, end, labels) => {
+    expect(formatCalendarSpanLong(start, end, locale)).toEqual(labels)
   })
 })
 

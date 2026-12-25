@@ -4,14 +4,13 @@ import { Platform } from 'react-native'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
-import { buildOnboardingHabitInput, buildOnboardingScheduleFromPhrase } from '@orbit/shared/utils'
+import { buildOnboardingHabitInput, buildOnboardingScheduleFromPhrase, plainTitle } from '@orbit/shared/utils'
 import { testI18n } from '@/__tests__/support/i18n'
 import OnboardingScreen from '@/app/(onboarding)/index'
 import { OnboardingFlow } from '@/components/onboarding/onboarding-flow'
 import { useOnboardingDraftStore } from '@/stores/onboarding-draft-store'
 import { useUIStore } from '@/stores/ui-store'
 import { OverlayHost } from '@/components/ui/overlay-host'
-import { MODAL_TRANSITION_FALLBACK_MS } from '@/components/ui/native-window-host'
 import { QUESTION_FLOW_ID } from '../../../../../tools/android-boot.mjs'
 
 const mocks = vi.hoisted(() => ({
@@ -24,7 +23,7 @@ vi.mock('react-i18next', async (importOriginal) => ({
   ...(await importOriginal<typeof import('react-i18next')>()),
   useTranslation: () => ({ t: testI18n.getFixedT(mocks.language), i18n: { language: mocks.language } }),
 }))
-vi.mock('expo-router', () => ({ useRouter: () => ({ navigate: mocks.navigate, replace: mocks.replace }) }))
+vi.mock('expo-router', () => ({ useIsFocused: () => true, useRouter: () => ({ navigate: mocks.navigate, replace: mocks.replace }) }))
 vi.mock('@/lib/motion', async (importOriginal) => ({ ...(await importOriginal<typeof import('@/lib/motion')>()), usePrefersReducedMotion: () => mocks.reducedMotion }))
 vi.mock('@/hooks/use-profile', () => ({
   useProfile: () => ({
@@ -63,24 +62,29 @@ type Messages = typeof en
 async function mount(guided = true): Promise<TestTree> {
   let tree!: TestTree
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  await TestRenderer.act(async () => { tree = TestRenderer.create(<QueryClientProvider client={client}><OverlayHost><OnboardingFlow guided={guided} /></OverlayHost></QueryClientProvider>); await Promise.resolve() })
+  await TestRenderer.act(async () => { tree = TestRenderer.create(<QueryClientProvider client={client}><OverlayHost><OnboardingFlow /></OverlayHost></QueryClientProvider>); await Promise.resolve() })
   trees.push(tree)
   return tree
 }
 
 const hosts = (tree: TestTree) => tree.root.findAll((node) => typeof node.type === 'string')
 const textOf = (node: TestNode): string => node.children.map((child) => typeof child === 'string' ? child : textOf(child as TestNode)).join('')
+const visibleText = (node: TestNode) => node.findAll((inner) => inner.type === 'Text').map(textOf).join('')
 const texts = (tree: TestTree) => hosts(tree).filter((node) => node.type === 'Text').map(textOf)
-const heading = (tree: TestTree) => hosts(tree).filter((node) => node.type === 'Text' && node.props.accessibilityRole === 'header').map(textOf).at(-1)
+const heading = (tree: TestTree) => {
+  const node = hosts(tree).filter((host) => host.props.accessibilityRole === 'header' && (typeof host.props.accessibilityLabel === 'string' || host.type === 'View')).at(-1)
+  return node ? (typeof node.props.accessibilityLabel === 'string' ? node.props.accessibilityLabel : node.findAll((inner) => inner.type === 'Text' && !inner.findAll((deeper) => deeper !== inner && deeper.type === 'Text').length).map(textOf).join(' ')) : undefined
+}
+const titles = (tree: TestTree) => hosts(tree).filter((node) => node.type === 'View' && node.props.accessibilityRole === 'header' && typeof node.props.accessibilityLabel === 'string').map((node) => node.props.accessibilityLabel as string)
 
 async function press(tree: TestTree, label: string) {
-  const button = hosts(tree).find((node) => node.props.accessibilityRole === 'button' && (node.props.accessibilityLabel === label || textOf(node) === label))
+  const button = hosts(tree).find((node) => (node.props.accessibilityRole === 'button' || node.props.accessibilityRole === 'radio') && (node.props.accessibilityLabel === label || textOf(node) === label))
   if (!button) throw new Error(`no button ${label}`)
   await TestRenderer.act(async () => { (button.props.onPress as () => void)(); await Promise.resolve(); await Promise.resolve() })
 }
 
 async function typePhrase(tree: TestTree, messages: Messages, phrase: string) {
-  const field = hosts(tree).find((node) => node.type === 'TextInput' && node.props.accessibilityLabel === messages.onboarding.flow.guided.what.question)!
+  const field = hosts(tree).find((node) => node.type === 'TextInput' && node.props.accessibilityLabel === plainTitle(messages.onboarding.flow.guided.what.question))!
   await TestRenderer.act(() => { (field.props.onChangeText as (value: string) => void)(phrase) })
   await press(tree, messages.onboarding.flow.continue)
 }
@@ -119,44 +123,41 @@ describe.each([{ language: 'en', messages: en }, { language: 'pt-BR', messages: 
   it('explains Orbit on three intro screens before the first question, reaches it in three taps, and offers the header skip there', async () => {
     const tree = await mount()
     for (const [index, intro] of [guided.intro.talk, guided.intro.routine, guided.intro.restart].entries()) {
-      expect(heading(tree)).toBe(intro.title)
-      expect(hosts(tree).find((node) => node.props.testID === 'orbit-mascot')?.props['data-orbit-state'], `the pose of intro screen ${index}`).toBe('parado')
+      expect(heading(tree)).toBe(plainTitle(intro.title))
       expect(useOnboardingDraftStore.getState().introSeen, `the intro is not seen on screen ${index}`).toBe(false)
       expect(texts(tree)).toContain(intro.body)
-      expect(progress(tree)).toBe(messages.habits.flow.progress.replace('{position}', String(index + 1)).replace('{total}', '3'))
       expect(texts(tree)).toContain(guided.intro.skip)
       expect(hosts(tree).filter((node) => node.props.accessibilityLabel === flow.skip), `intro screen ${index} has one skip, and it opens the first question`).toHaveLength(0)
       await press(tree, flow.continue)
     }
-    expect(heading(tree)).toBe(guided.what.question)
+    expect(heading(tree)).toBe(plainTitle(guided.what.question))
     expect(useOnboardingDraftStore.getState().introSeen).toBe(true)
     expect(hosts(tree).filter((node) => node.props.accessibilityRole === 'button' && node.props.accessibilityLabel === flow.skip), 'the first question has one header skip').toHaveLength(1)
     await press(tree, flow.skip)
-    expect(texts(tree), 'the header skip leaves onboarding').toContain(flow.done.skippedTitle)
+    expect(titles(tree), 'the header skip leaves onboarding').toContain(plainTitle(flow.done.skippedTitle))
   })
 
   it.each([0, 1, 2])('skips the intro from screen %i straight to the first question, and never shows it again', async (screenIndex) => {
     const tree = await mount()
     for (let index = 0; index < screenIndex; index += 1) await press(tree, flow.continue)
     await press(tree, guided.intro.skip)
-    expect(heading(tree)).toBe(guided.what.question)
+    expect(heading(tree)).toBe(plainTitle(guided.what.question))
     const again = await mount()
-    expect(heading(again)).toBe(guided.what.question)
+    expect(heading(again)).toBe(plainTitle(guided.what.question))
   })
 
   it.each([0, 1, 2])('shows the intro again from its first screen to a person who quit on screen %i', async (screenIndex) => {
     const tree = await mount()
     for (let index = 0; index < screenIndex; index += 1) await press(tree, flow.continue)
     const again = await mount()
-    expect(heading(again)).toBe(guided.intro.talk.title)
+    expect(heading(again)).toBe(plainTitle(guided.intro.talk.title))
   })
 
   it('goes from a phrase with a schedule and a time straight to the summary', async () => {
     useOnboardingDraftStore.setState({ introSeen: true })
     const tree = await mount()
-    expect(texts(tree)).toContain(messages.habits.flow.what.lineEmpty)
     await typePhrase(tree, messages, language === 'en' ? 'Walk every Monday at 18:00' : 'Caminhar toda segunda às 18:00')
-    expect(heading(tree)).toBe(guided.summary.question)
+    expect(heading(tree)).toContain(flow.sentence.want)
     expect(progress(tree)).toBe(messages.habits.flow.progress.replace('{position}', '2').replace('{total}', '3'))
   })
 
@@ -164,30 +165,47 @@ describe.each([{ language: 'en', messages: en }, { language: 'pt-BR', messages: 
     useOnboardingDraftStore.setState({ introSeen: true })
     const tree = await mount()
     await typePhrase(tree, messages, language === 'en' ? 'Meditate' : 'Meditar')
-    expect(heading(tree)).toBe(flow.when.scheduleMode)
+    expect(heading(tree)).toContain(flow.sentence.modeQuestion)
     await press(tree, guided.mode.fixed)
-    expect(heading(tree)).toBe(flow.when.daysLabel)
+    expect(heading(tree)).toContain(flow.when.daysLabel)
     await press(tree, guided.days.everyDay)
-    expect(heading(tree)).toBe(guided.summary.question)
+    expect(heading(tree)).toContain(flow.sentence.want)
+  })
+
+  it('keeps no set time on the first walk, and does not ask for the hour again after a step back', async () => {
+    useOnboardingDraftStore.setState({ introSeen: true })
+    const tree = await mount()
+    const none = () => hosts(tree).find((node) => node.props.accessibilityRole === 'radio' && textOf(node) === guided.time.none)?.props.accessibilityState
+    await typePhrase(tree, messages, language === 'en' ? 'Meditate' : 'Meditar')
+    await press(tree, guided.mode.oneTime)
+    expect(none()).toMatchObject({ checked: false })
+    await press(tree, guided.time.none)
+    expect(none()).toMatchObject({ checked: true })
+    await press(tree, flow.continue)
+    await press(tree, flow.back)
+    expect(none()).toMatchObject({ checked: true })
+    await press(tree, flow.continue)
+    await press(tree, flow.create)
+    expect(mocks.createHabit.mock.calls[0]?.[0]).not.toMatchObject({ dueTime: '08:00' })
   })
 
   it('fills the phrase and advances in one press of a starter', async () => {
     useOnboardingDraftStore.setState({ introSeen: true })
     const tree = await mount()
     await press(tree, flow.what.starterLabels.walk)
-    expect(heading(tree)).toBe(guided.summary.question)
+    expect(heading(tree)).toContain(flow.sentence.want)
   })
 
   it('reaches the reminder offer from the water starter with its 8:00 time', async () => {
     useOnboardingDraftStore.setState({ introSeen: true })
     const tree = await mount()
     await press(tree, flow.what.starterLabels.water)
-    expect(heading(tree)).toBe(guided.summary.question)
-    expect(summaryRow(tree, guided.summary.what)?.props.accessibilityLabel).toBe(`${guided.summary.what}, ${language === 'en' ? 'Drink water' : 'Beber água'}`)
+    expect(heading(tree)).toContain(flow.sentence.want)
+    expect(summaryRow(tree, guided.summary.what)?.props.accessibilityLabel).toBe(changeLabel(guided.summary.what, language === 'en' ? 'Drink water' : 'Beber água'))
     expect(String(summaryRow(tree, guided.summary.time)?.props.accessibilityLabel)).toMatch(/8:00\sAM|08:00/)
     await press(tree, flow.create)
     expect(heading(tree)).toMatch(new RegExp(guided.remind.question.replace('{time}', '(7:45\\sAM|07:45)').replace('?', '\\?')))
-    expect(optionCards(tree)).toEqual([guided.remind.allow, flow.remind.deny])
+    expect(hosts(tree).filter((node) => node.props.accessibilityRole === 'button').map((node) => node.props.accessibilityLabel ?? textOf(node))).toEqual(expect.arrayContaining([guided.remind.allow, flow.remind.deny]))
     expect(texts(tree)).not.toContain(flow.remind.noTimeTitle)
   })
 
@@ -195,53 +213,56 @@ describe.each([{ language: 'en', messages: en }, { language: 'pt-BR', messages: 
     useOnboardingDraftStore.setState({ introSeen: true })
     const tree = await mount()
     await typePhrase(tree, messages, language === 'en' ? 'Walk every Monday' : 'Caminhar toda segunda')
-    const timeRow = hosts(tree).find((node) => node.props.accessibilityRole === 'button' && String(node.props.accessibilityLabel).startsWith(guided.summary.time))!
+    const timeRow = summaryRow(tree, guided.summary.time)!
     await TestRenderer.act(() => { (timeRow.props.onPress as () => void)() })
-    expect(heading(tree)).toBe(guided.time.question)
+    expect(heading(tree)).toContain(guided.time.question)
     await press(tree, guided.time.none)
-    expect(heading(tree)).toBe(guided.summary.question)
+    expect(heading(tree)).toContain(flow.sentence.want)
   })
 
-  const optionCards = (tree: TestTree) => hosts(tree).filter((node) => node.props.testID === 'option-card').map((node) => node.props.accessibilityLabel)
-  const summaryRow = (tree: TestTree, label: string) => hosts(tree).find((node) => node.props.accessibilityRole === 'button' && String(node.props.accessibilityLabel).startsWith(`${label},`))
-  const radios = (tree: TestTree) => hosts(tree).filter((node) => node.props.accessibilityRole === 'radio' || node.props.accessibilityRole === 'radiogroup')
+  const optionCards = (tree: TestTree) => hosts(tree).filter((node) => node.props.accessibilityRole === 'radio').map((node) => node.props.accessibilityLabel)
+  const changePrefix = (part: string) => flow.sentence.change.replace('{part}', part).split('{value}')[0]!
+  const summaryRow = (tree: TestTree, part: string) => hosts(tree).find((node) => node.props.accessibilityRole === 'button' && String(node.props.accessibilityLabel).startsWith(changePrefix(part)))
+  const changeLabel = (part: string, value: string) => `${changePrefix(part)}${value.charAt(0).toLowerCase()}${value.slice(1)}`
+  const radios = (tree: TestTree) => hosts(tree).filter((node) => node.props.accessibilityRole === 'radiogroup')
 
-  it('asks the period on its own step before the count, with one quick option for each period and no segmented control', async () => {
+  it('asks the period beside the count, with one quick option for each period and no segmented control', async () => {
     useOnboardingDraftStore.setState({ introSeen: true })
     const tree = await mount()
     await typePhrase(tree, messages, language === 'en' ? 'Meditate' : 'Meditar')
     await press(tree, guided.mode.flexible)
-    expect(heading(tree)).toBe(flow.when.frequencyUnitLabel)
+    expect(heading(tree)).toContain(flow.sentence.want)
     expect(progress(tree)).toBe(messages.habits.flow.progress.replace('{position}', '3').replace('{total}', '6'))
     expect(optionCards(tree)).toEqual([flow.when.units.day, flow.when.units.week, flow.when.units.month, flow.when.units.year])
-    expect(radios(tree)).toHaveLength(0)
+    expect(radios(tree), 'the periods are the one group of quick options').toHaveLength(1)
     await press(tree, flow.when.units.month)
-    expect(heading(tree)).toBe(guided.quantity.question)
-    expect(progress(tree)).toBe(messages.habits.flow.progress.replace('{position}', '4').replace('{total}', '6'))
-    expect(radios(tree)).toHaveLength(0)
+    expect(heading(tree)).toContain(flow.sentence.want)
+    expect(radios(tree), 'the periods are the one group of quick options').toHaveLength(1)
     await press(tree, flow.when.quantityMore)
     await press(tree, flow.continue)
-    expect(heading(tree)).toBe(guided.summary.question)
+    expect(progress(tree)).toBe(messages.habits.flow.progress.replace('{position}', '4').replace('{total}', '6'))
+    await press(tree, flow.continue)
+    expect(heading(tree)).toContain(flow.sentence.want)
     await press(tree, flow.back)
-    expect(heading(tree)).toBe(guided.quantity.question)
     await press(tree, flow.back)
-    expect(heading(tree)).toBe(flow.when.frequencyUnitLabel)
+    expect(radios(tree).map((node) => node.props.accessibilityLabel)).toEqual([flow.when.frequencyUnitLabel])
   })
 
-  it('shows the period as a summary value that opens its own step and returns with the answer', async () => {
+  it('opens the repeat from its sentence word, takes a new period there, and returns to the summary with the answer', async () => {
     useOnboardingDraftStore.setState({ introSeen: true })
     const tree = await mount()
     await typePhrase(tree, messages, language === 'en' ? 'Meditate' : 'Meditar')
     await press(tree, guided.mode.interval)
     await press(tree, flow.when.units.week)
-    expect(heading(tree)).toBe(guided.interval.question)
     await press(tree, flow.continue)
-    expect(summaryRow(tree, guided.summary.unit)?.props.accessibilityLabel).toBe(`${guided.summary.unit}, ${flow.when.units.week}`)
-    await TestRenderer.act(() => { (summaryRow(tree, guided.summary.unit)!.props.onPress as () => void)() })
-    expect(heading(tree)).toBe(flow.when.frequencyUnitLabel)
+    await press(tree, flow.continue)
+    expect(heading(tree)).toContain(flow.sentence.want)
+    await TestRenderer.act(() => { (summaryRow(tree, guided.summary.mode)!.props.onPress as () => void)() })
+    await press(tree, guided.mode.interval)
     await press(tree, flow.when.units.day)
-    expect(heading(tree)).toBe(guided.summary.question)
-    expect(summaryRow(tree, guided.summary.unit)?.props.accessibilityLabel).toBe(`${guided.summary.unit}, ${flow.when.units.day}`)
+    await press(tree, flow.continue)
+    await press(tree, flow.continue)
+    expect(heading(tree)).toContain(flow.sentence.want)
     await press(tree, flow.create)
     expect(mocks.createHabit).toHaveBeenCalledWith(expect.objectContaining({ frequencyUnit: 'Day', frequencyQuantity: 2 }))
   })
@@ -250,20 +271,20 @@ describe.each([{ language: 'en', messages: en }, { language: 'pt-BR', messages: 
     useOnboardingDraftStore.setState({ introSeen: true })
     const tree = await mount()
     await typePhrase(tree, messages, language === 'en' ? 'Walk every Monday' : 'Caminhar toda segunda')
-    expect(summaryRow(tree, guided.summary.unit)).toBeUndefined()
+    expect(radios(tree).map((node) => node.props.accessibilityLabel)).not.toContain(flow.when.frequencyUnitLabel)
   })
 
   it('shows the emoji as a summary value that opens the emoji picker, and saves the chosen emoji', async () => {
     useOnboardingDraftStore.setState({ introSeen: true })
     const tree = await mount()
     await typePhrase(tree, messages, language === 'en' ? 'Walk every Monday at 18:00' : 'Caminhar toda segunda às 18:00')
-    expect(summaryRow(tree, guided.summary.what)?.props.accessibilityLabel).toBe(`${guided.summary.what}, ${language === 'en' ? 'Walk' : 'Caminhar'}`)
+    expect(summaryRow(tree, guided.summary.what)?.props.accessibilityLabel).toBe(changeLabel(guided.summary.what, language === 'en' ? 'Walk' : 'Caminhar'))
     await press(tree, messages.habits.form.emojiOpenPicker)
     expect(texts(tree)).toContain(messages.habits.form.emojiPickerTitle)
     const option = hosts(tree).find((node) => node.props.accessibilityRole === 'button' && String(node.props.accessibilityLabel).startsWith(`${messages.habits.form.emoji}: `))!
     const chosen = String(option.props.accessibilityLabel).slice(`${messages.habits.form.emoji}: `.length)
     await TestRenderer.act(async () => { (option.props.onPress as () => void)(); await Promise.resolve(); await Promise.resolve() })
-    expect(heading(tree)).toBe(guided.summary.question)
+    expect(heading(tree)).toContain(flow.sentence.want)
     await press(tree, flow.create)
     expect(mocks.createHabit).toHaveBeenCalledWith(expect.objectContaining({ emoji: chosen }))
   })
@@ -275,7 +296,7 @@ describe.each([{ language: 'en', messages: en }, { language: 'pt-BR', messages: 
     const phrase = language === 'en' ? 'Walk every Monday at 18:00' : 'Caminhar toda segunda às 18:00'
     await typePhrase(tree, messages, phrase)
     await press(tree, flow.create)
-    expect(heading(tree)).toBe(guided.summary.question)
+    expect(heading(tree)).toContain(flow.sentence.want)
     expect(texts(tree)).toContain(flow.createFailed)
     expect(hosts(tree).some((node) => node.props.testID === 'result-dialog')).toBe(false)
     expect(mocks.createHabit).toHaveBeenCalledWith(buildOnboardingHabitInput({ sentence: phrase, locale: language, emoji: '', reminderEnabled: false, schedule: buildOnboardingScheduleFromPhrase(phrase, language) }))
@@ -292,17 +313,17 @@ describe.each([{ language: 'en', messages: en }, { language: 'pt-BR', messages: 
     await typePhrase(tree, messages, phrase)
     await press(tree, flow.create)
     await press(tree, flow.back)
-    expect(heading(tree)).toBe(guided.summary.question)
-    const whatRow = hosts(tree).find((node) => node.props.accessibilityRole === 'button' && String(node.props.accessibilityLabel).startsWith(`${guided.summary.what},`))!
+    expect(heading(tree)).toContain(flow.sentence.want)
+    const whatRow = summaryRow(tree, guided.summary.what)!
     await TestRenderer.act(() => { (whatRow.props.onPress as () => void)() })
-    const field = hosts(tree).find((node) => node.type === 'TextInput' && node.props.accessibilityLabel === guided.what.question)!
+    const field = hosts(tree).find((node) => node.type === 'TextInput' && node.props.accessibilityLabel === plainTitle(guided.what.question))!
     await TestRenderer.act(() => { (field.props.onChangeText as (value: string) => void)(language === 'en' ? 'Read every Friday at 07:00' : 'Ler toda sexta às 07:00') })
     mocks.updateHabit.mockRejectedValueOnce(new Error('offline'))
 
     await press(tree, flow.skip)
 
     expect(mocks.updateHabit).toHaveBeenCalledWith('habit-1', created)
-    expect(heading(tree)).toBe(guided.what.question)
+    expect(heading(tree)).toBe(plainTitle(guided.what.question))
     expect(alerts()).toContain(flow.completionFailed)
     expect(hosts(tree).some((node) => node.props.testID === 'result-dialog')).toBe(false)
 
@@ -313,11 +334,11 @@ describe.each([{ language: 'en', messages: en }, { language: 'pt-BR', messages: 
   })
 
   const openPhraseFromSummary = async (tree: TestTree) => {
-    const whatRow = hosts(tree).find((node) => node.props.accessibilityRole === 'button' && String(node.props.accessibilityLabel).startsWith(`${guided.summary.what},`))!
+    const whatRow = summaryRow(tree, guided.summary.what)!
     await TestRenderer.act(() => { (whatRow.props.onPress as () => void)() })
   }
   const editPhrase = async (tree: TestTree, phrase: string) => {
-    const field = hosts(tree).find((node) => node.type === 'TextInput' && node.props.accessibilityLabel === guided.what.question)!
+    const field = hosts(tree).find((node) => node.type === 'TextInput' && node.props.accessibilityLabel === plainTitle(guided.what.question))!
     await TestRenderer.act(() => { (field.props.onChangeText as (value: string) => void)(phrase) })
     await press(tree, flow.continue)
   }
@@ -327,10 +348,10 @@ describe.each([{ language: 'en', messages: en }, { language: 'pt-BR', messages: 
     const tree = await mount()
     await typePhrase(tree, messages, language === 'en' ? 'Walk every Monday at 18:00' : 'Caminhar toda segunda às 18:00')
     await openPhraseFromSummary(tree)
-    expect(heading(tree)).toBe(guided.what.question)
+    expect(heading(tree)).toBe(plainTitle(guided.what.question))
     await editPhrase(tree, language === 'en' ? 'Read every Friday at 07:00' : 'Ler toda sexta às 07:00')
-    expect(heading(tree)).toBe(guided.summary.question)
-    expect(summaryRow(tree, guided.summary.what)?.props.accessibilityLabel).toBe(`${guided.summary.what}, ${language === 'en' ? 'Read' : 'Ler'}`)
+    expect(heading(tree)).toContain(flow.sentence.want)
+    expect(summaryRow(tree, guided.summary.what)?.props.accessibilityLabel).toBe(changeLabel(guided.summary.what, language === 'en' ? 'Read' : 'Ler'))
   })
 
   it('asks the repeat question when the phrase edited from the summary gave no repeat', async () => {
@@ -339,7 +360,7 @@ describe.each([{ language: 'en', messages: en }, { language: 'pt-BR', messages: 
     await typePhrase(tree, messages, language === 'en' ? 'Walk every Monday at 18:00' : 'Caminhar toda segunda às 18:00')
     await openPhraseFromSummary(tree)
     await editPhrase(tree, language === 'en' ? 'Read a book' : 'Ler um livro')
-    expect(heading(tree)).toBe(flow.when.scheduleMode)
+    expect(heading(tree)).toContain(flow.sentence.modeQuestion)
   })
 
   it('goes back from a phrase edited from the summary to the summary, before Create and after Create then Back', async () => {
@@ -348,12 +369,12 @@ describe.each([{ language: 'en', messages: en }, { language: 'pt-BR', messages: 
     await typePhrase(tree, messages, language === 'en' ? 'Walk every Monday at 18:00' : 'Caminhar toda segunda às 18:00')
     await openPhraseFromSummary(tree)
     await press(tree, flow.back)
-    expect(heading(tree)).toBe(guided.summary.question)
+    expect(heading(tree)).toContain(flow.sentence.want)
     await press(tree, flow.create)
     await press(tree, flow.back)
     await openPhraseFromSummary(tree)
     await press(tree, flow.back)
-    expect(heading(tree)).toBe(guided.summary.question)
+    expect(heading(tree)).toContain(flow.sentence.want)
   })
 
   it.each([
@@ -371,9 +392,8 @@ describe.each([{ language: 'en', messages: en }, { language: 'pt-BR', messages: 
     expect(texts(tree)).toContain(guided.remind.line)
     await press(tree, guided.remind.allow)
     expect(mocks.permission).toHaveBeenCalledTimes(1)
-    expect(texts(tree)).toContain(language === 'en' ? 'Walk' : 'Caminhar')
+    expect(titles(tree)).toHaveLength(1)
     expect(hosts(tree).some((node) => node.props.testID === 'result-dialog-centre')).toBe(false)
-    expect(texts(tree)).not.toContain(messages.result.seeToday)
     expect(mocks.completed).toHaveBeenCalledWith('onboarding', 3, false)
     await press(tree, action)
     expect(tree.root.findAll((node) => node.type === 'ProStep')).toHaveLength(!pro && isLive ? 1 : 0)
@@ -402,10 +422,7 @@ describe.each([false, true])('Android guided onboarding with reduced motion %s',
   it('keeps the same intro text and shows it still under reduced motion', async () => {
     mocks.reducedMotion = reducedMotion
     const tree = await mount()
-    const sentence = hosts(tree).find((node) => node.props.testID === 'intro-sentence')!
-    expect(textOf(sentence)).toBe(en.onboarding.flow.guided.intro.talk.body)
-    const opacity = (sentence.props.style as { opacity: { value: number } }).opacity
-    expect(opacity.value).toBe(reducedMotion ? 1 : 0)
+    expect(texts(tree)).toContain(en.onboarding.flow.guided.intro.talk.body)
     expect(hosts(tree).find((node) => node.type === 'Modal')?.props.animationType).toBe(reducedMotion ? 'none' : 'fade')
   })
 })
@@ -417,9 +434,9 @@ it('sends the suggestion the same body as the current flow', async () => {
   const tree = await mount()
   await typePhrase(tree, en, 'Walk')
   expect(mocks.suggest).toHaveBeenCalledWith({ title: 'Walk', language: 'en' })
-  expect(heading(tree)).toBe(en.onboarding.flow.guided.summary.question)
+  expect(heading(tree)).toContain(en.onboarding.flow.sentence.want)
   const emojiControl = hosts(tree).find((node) => node.props.accessibilityRole === 'button' && node.props.accessibilityLabel === en.habits.form.emojiOpenPicker)!
-  expect(textOf(emojiControl)).toBe('🚶')
+  expect(visibleText(emojiControl)).toBe('🚶')
   expect(emojiControl.props.accessibilityHint).toBe(en.habits.form.proposedByAstra)
 })
 
@@ -440,35 +457,35 @@ it('keeps the phrase step when the person edits the phrase while Orbit reads', a
   const { release } = holdAnswer()
   const tree = await mount()
   await typePhrase(tree, en, 'Read')
-  expect(heading(tree)).toBe(en.onboarding.flow.when.scheduleMode)
+  expect(heading(tree)).toContain(en.onboarding.flow.sentence.modeQuestion)
   await press(tree, en.onboarding.flow.back)
-  expect(heading(tree)).toBe(en.onboarding.flow.guided.what.question)
-  const field = hosts(tree).find((node) => node.type === 'TextInput' && node.props.accessibilityLabel === en.onboarding.flow.guided.what.question)!
+  expect(heading(tree)).toBe(plainTitle(en.onboarding.flow.guided.what.question))
+  const field = hosts(tree).find((node) => node.type === 'TextInput' && node.props.accessibilityLabel === plainTitle(en.onboarding.flow.guided.what.question))!
   await TestRenderer.act(() => { (field.props.onChangeText as (value: string) => void)('Walk') })
   await release({ ...walkAnswer, emoji: '📖' })
-  expect(heading(tree)).toBe(en.onboarding.flow.guided.what.question)
+  expect(heading(tree)).toBe(plainTitle(en.onboarding.flow.guided.what.question))
 })
 
 it('moves on to the repeat question while Orbit reads and opens the summary when the answer arrives for an untouched person', async () => {
   const { release } = holdAnswer()
   const tree = await mount()
   await typePhrase(tree, en, 'Walk')
-  expect(heading(tree)).toBe(en.onboarding.flow.when.scheduleMode)
-  expect(hosts(tree).find((node) => node.props.accessibilityRole === 'button' && node.props.accessibilityLabel === en.onboarding.flow.guided.mode.flexible)).toBeDefined()
+  expect(heading(tree)).toContain(en.onboarding.flow.sentence.modeQuestion)
+  expect(hosts(tree).find((node) => node.props.accessibilityRole === 'radio' && node.props.accessibilityLabel === en.onboarding.flow.guided.mode.flexible)).toBeDefined()
   await release(walkAnswer)
-  expect(heading(tree)).toBe(en.onboarding.flow.guided.summary.question)
+  expect(heading(tree)).toContain(en.onboarding.flow.sentence.want)
 })
 
 it('stays on the repeat question without the reading status when the read fails, and takes the repeat the person chooses', async () => {
   const { reject } = holdAnswer()
   const tree = await mount()
   await typePhrase(tree, en, 'Walk')
-  expect(texts(tree)).toContain(en.habits.flow.what.reading)
+  expect(hosts(tree).find((node) => node.props.testID === 'question-flow')?.props.accessibilityLabel).toBe(en.habits.flow.what.reading)
   await reject()
-  expect(heading(tree)).toBe(en.onboarding.flow.when.scheduleMode)
+  expect(heading(tree)).toContain(en.onboarding.flow.sentence.modeQuestion)
   expect(texts(tree)).not.toContain(en.habits.flow.what.reading)
   await press(tree, en.onboarding.flow.guided.mode.oneTime)
-  expect(heading(tree)).toBe(en.onboarding.flow.guided.summary.question)
+  expect(heading(tree)).toContain(en.onboarding.flow.sentence.want)
 })
 
 it('keeps a repeat the person chose while Orbit reads, and takes the emoji of Orbit', async () => {
@@ -479,14 +496,14 @@ it('keeps a repeat the person chose while Orbit reads, and takes the emoji of Or
   await press(tree, en.onboarding.flow.when.units.week)
   await press(tree, en.onboarding.flow.when.quantityLess)
   await press(tree, en.onboarding.flow.continue)
-  expect(heading(tree)).toBe(en.onboarding.flow.guided.summary.question)
+  expect(heading(tree)).toContain(en.onboarding.flow.sentence.want)
   await release(walkAnswer)
-  expect(heading(tree)).toBe(en.onboarding.flow.guided.summary.question)
-  expect(texts(tree).some((text) => text.startsWith('2 times a week'))).toBe(true)
-  expect(texts(tree)).toContain(en.onboarding.flow.guided.mode.flexible)
-  expect(textOf(hosts(tree).find((node) => node.props.accessibilityRole === 'button' && node.props.accessibilityLabel === en.habits.form.emojiOpenPicker)!)).toBe('🚶')
+  expect(heading(tree)).toContain(en.onboarding.flow.sentence.want)
+  expect(heading(tree)).toContain('2 times a week')
+  await press(tree, en.onboarding.flow.continue)
+  expect(visibleText(hosts(tree).find((node) => node.props.accessibilityRole === 'button' && node.props.accessibilityLabel === en.habits.form.emojiOpenPicker)!)).toBe('🚶')
   await press(tree, en.onboarding.flow.create)
-  expect(heading(tree)).not.toBe(en.onboarding.flow.guided.summary.question)
+  expect(heading(tree)).not.toBe(plainTitle(en.onboarding.flow.guided.summary.question))
 })
 
 it('shows the emoji of Orbit as proposed when the person chose a repeat while it read, and goes on to the reminder', async () => {
@@ -494,23 +511,17 @@ it('shows the emoji of Orbit as proposed when the person chose a repeat while it
   const tree = await mount()
   await typePhrase(tree, en, 'Walk')
   await press(tree, en.onboarding.flow.guided.mode.oneTime)
-  expect(heading(tree)).toBe(en.onboarding.flow.guided.summary.question)
+  expect(heading(tree)).toContain(en.onboarding.flow.sentence.want)
   await release(walkAnswer)
+  await press(tree, en.onboarding.flow.continue)
   const emojiControl = hosts(tree).find((node) => node.props.accessibilityRole === 'button' && node.props.accessibilityLabel === en.habits.form.emojiOpenPicker)!
-  expect(textOf(emojiControl)).toBe('🚶')
+  expect(visibleText(emojiControl)).toBe('🚶')
   expect(emojiControl.props.accessibilityHint).toBe(en.habits.form.proposedByAstra)
   await press(tree, en.onboarding.flow.create)
-  expect(hosts(tree).some((node) => node.props.accessibilityRole === 'button' && textOf(node) === en.onboarding.flow.remind.continue)).toBe(true)
+  expect(hosts(tree).some((node) => node.props.accessibilityRole === 'button' && textOf(node) === en.onboarding.flow.guided.remind.allow)).toBe(true)
 })
 
-it('renders the current Android onboarding with the flag off', async () => {
-  const tree = await mount(false)
-  expect(texts(tree)).toContain(en.onboarding.flow.what.title)
-  expect(texts(tree)).not.toContain(en.onboarding.flow.guided.intro.talk.title)
-  expect(hosts(tree).some((node) => node.props.testID === 'question-flow')).toBe(false)
-})
-
-describe('the native window handoff of the guided onboarding', () => {
+describe('the one steps window of the guided onboarding', () => {
   const stepsWindow = (tree: TestTree) => tree.root.findAll((node) => node.type === 'Modal' && node.props.transparent !== true)
   const doneTitle = en.onboarding.flow.done.skippedTitle
 
@@ -519,66 +530,33 @@ describe('the native window handoff of the guided onboarding', () => {
     await press(tree, en.onboarding.flow.skip)
   }
 
-  it('on iOS keeps the steps window until UIKit finishes its dismissal, then presents the done shell', async () => {
+  it.each(['ios', 'android'] as const)('on %s shows the done screen inside the steps window, with no dismissal and no second window', async (os) => {
     const platform = await import('react-native')
-    platform.Platform.OS = 'ios'
+    platform.Platform.OS = os
     try {
       const tree = await mount()
       await skipFromFirstQuestion(tree)
-      const leaving = stepsWindow(tree)
-      expect(leaving, 'the steps window is still mounted and dismissing').toHaveLength(1)
-      expect(leaving[0]!.props.visible).toBe(false)
-      expect(texts(tree), 'the done shell waits, because UIKit refuses a presentation over a dismissal').not.toContain(doneTitle)
-      await TestRenderer.act(async () => { (leaving[0]!.props.onDismiss as () => void)(); await Promise.resolve() })
-      expect(texts(tree)).toContain(doneTitle)
-      expect(stepsWindow(tree)).toHaveLength(0)
+      expect(titles(tree)).toContain(plainTitle(doneTitle))
+      expect(stepsWindow(tree)).toHaveLength(1)
+      expect(stepsWindow(tree)[0]!.props.visible).toBe(true)
     } finally {
       platform.Platform.OS = 'android'
     }
   })
 
-  it('on iOS presents the done shell at the fallback when UIKit reports no dismissal', async () => {
-    vi.useFakeTimers()
-    const platform = await import('react-native')
-    platform.Platform.OS = 'ios'
-    try {
-      const tree = await mount()
-      await skipFromFirstQuestion(tree)
-      expect(texts(tree)).not.toContain(doneTitle)
-      await TestRenderer.act(async () => { await vi.advanceTimersByTimeAsync(MODAL_TRANSITION_FALLBACK_MS) })
-      expect(texts(tree)).toContain(doneTitle)
-    } finally {
-      platform.Platform.OS = 'android'
-      vi.useRealTimers()
-    }
-  })
-
-  it('on iOS keeps the steps window until UIKit finishes its dismissal, then presents the Pro dialog after a push recovery', async () => {
+  it('on iOS shows the Pro step inside the steps window after a push recovery', async () => {
     mocks.pro = false
     useOnboardingDraftStore.setState({ introSeen: true, habits: [{ title: 'Walk', dueTime: '18:00' }], pushPermissionGranted: true, pushRegistrationFailed: true })
-    const proStep = (tree: TestTree) => tree.root.findAll((node) => node.type === 'ProStep')
     const platform = await import('react-native')
     platform.Platform.OS = 'ios'
     try {
       const tree = await mount()
       await press(tree, en.onboarding.flow.remind.continue)
-      const leaving = stepsWindow(tree)
-      expect(leaving, 'the steps window is still mounted and dismissing').toHaveLength(1)
-      expect(leaving[0]!.props.visible).toBe(false)
-      expect(proStep(tree), 'the Pro dialog waits, because UIKit refuses a presentation over a dismissal').toHaveLength(0)
-      await TestRenderer.act(async () => { (leaving[0]!.props.onDismiss as () => void)(); await Promise.resolve() })
-      expect(proStep(tree)).toHaveLength(1)
-      expect(stepsWindow(tree)).toHaveLength(0)
+      expect(tree.root.findAll((node) => node.type === 'ProStep')).toHaveLength(1)
+      expect(stepsWindow(tree)).toHaveLength(1)
     } finally {
       platform.Platform.OS = 'android'
     }
-  })
-
-  it('on Android presents the done shell at once, with no window left behind', async () => {
-    const tree = await mount()
-    await skipFromFirstQuestion(tree)
-    expect(texts(tree)).toContain(doneTitle)
-    expect(stepsWindow(tree)).toHaveLength(0)
   })
 })
 
@@ -588,6 +566,7 @@ describe.each([{ language: 'en', messages: en }, { language: 'pt-BR', messages: 
   let analytics: typeof import('@/lib/posthog')
   let sent: string[]
   beforeEach(async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-24T15:00:00Z') })
     mocks.language = language
     mocks.isLive = false
     analytics = await vi.importActual<typeof import('@/lib/posthog')>('@/lib/posthog')
@@ -595,7 +574,7 @@ describe.each([{ language: 'en', messages: en }, { language: 'pt-BR', messages: 
     analytics.setPreAccountRelay({ step: (event) => sent.push(event.name), finish: () => undefined, close: () => undefined })
     mocks.completed.mockImplementation(analytics.captureGuidedFlowCompleted)
   })
-  afterEach(() => { analytics.setPreAccountRelay(null); mocks.completed.mockReset() })
+  afterEach(() => { vi.useRealTimers(); analytics.setPreAccountRelay(null); mocks.completed.mockReset() })
 
   async function closeOnReminderQuestion() {
     mocks.createHabit.mockImplementation((input: Parameters<ReturnType<typeof useOnboardingDraftStore.getState>['bufferHabit']>[0]) => Promise.resolve({ id: String(useOnboardingDraftStore.getState().bufferHabit(input)), title: input.title }))
@@ -615,13 +594,11 @@ describe.each([{ language: 'en', messages: en }, { language: 'pt-BR', messages: 
     Platform.OS = platform
     try {
       const tree = await mount(guided)
-      expect(texts(tree)).toContain(flow.done.signedOutTitle)
-      expect(texts(tree)).toContain(habit!.title)
+      expect(titles(tree)).toContain(plainTitle(flow.done.signedOutTitle))
       expect(texts(tree)).not.toContain(firstQuestion)
       expect(texts(tree)).not.toContain(flow.guided.intro.talk.title)
-      expect(useUIStore.getState().openOverlayIds).toHaveLength(1)
+      expect(useUIStore.getState().openOverlayIds, 'a signed-out start is a route of its own, with no page behind it to hold still').toHaveLength(0)
       await press(tree, flow.done.signIn)
-      expect(useUIStore.getState().openOverlayIds, 'sign in closes the introduction').toHaveLength(0)
       expect(useOnboardingDraftStore.getState().habits).toHaveLength(1)
       expect(sent, 'a resumed start runs no questions').not.toContain('guided_flow_completed')
     } finally {
@@ -639,6 +616,6 @@ it('waits for the device draft to rehydrate before it picks the first step of th
   trees.push(tree)
   expect(texts(tree)).toEqual([])
   await TestRenderer.act(() => { useOnboardingDraftStore.setState({ habits: [habit], _hasHydrated: true }) })
-  expect(texts(tree)).toContain(en.onboarding.flow.done.signedOutTitle)
+  expect(titles(tree)).toContain(plainTitle(en.onboarding.flow.done.title))
   expect(texts(tree)).not.toContain(en.onboarding.flow.what.title)
 })

@@ -1,0 +1,23 @@
+/** The places of the redesign, in points of a phone of 390. A small phone has its own value where the parts would not fit. */
+export const SIZES = {
+  top: { height: 48, heightSmall: 44, side: 14, sideSmall: 10, views: 12, step: 6 },
+  ways: { row: 8, column: 24, top: 14, topSmall: 8, bottom: 40, bottomSmall: 30, desk: 6 },
+  ask: { top: 18, topSmall: 8, gap: 12 },
+  desk: { top: 24, topSmall: 18, bottom: 38, bottomSmall: 28, gap: 14, gapSmall: 8, rise: 60 },
+  scroll: { top: 10, bottom: 28 },
+  answer: { gap: 8, height: 44, side: 16, heightLarge: 56, sideLarge: 24 },
+  tile: { gap: 8, height: 76, heightSmall: 66, least: 92, side: 4, block: 8, radius: 20, mark: 20 },
+  sentence: { reach: 5, blockTop: 5, blockSide: 11, blockBottom: 6, blockRadius: 11, line: 2 },
+  stepper: { gap: 16, unit: 6 },
+  ruler: { top: 44, side: 6, height: 58, marks: 22, thumbTop: -3, thumbHalf: 13, reach: 34, hour: 6 },
+  band: { gap: 10, block: 22, bottom: 24, ways: 22 },
+  facts: { row: 12, column: 22, columnSmall: 12, two: 34 },
+  section: { top: 34, bottom: 8 },
+  views: { gap: 16, gapSmall: 14, gapTight: 10 },
+  field: { line: 1.5, code: 12, codeWidth: 36, codeHeight: 56 },
+  cell: { height: 50, block: 5, gap: 14 },
+  sheet: { top: 20, close: -12 },
+  toast: { height: 46, side: 20 },
+  bar: { side: 12, height: 52, create: 56, dotBottom: 5, badge: 18 },
+  dial: { hub: 38, right: 14, gap: 12, gapFront: 6, actionsLeft: 34, actionsRoom: 56, check: 48, dot: 9, part: 10.5, end: 12, endSmall: 4 },
+} as const

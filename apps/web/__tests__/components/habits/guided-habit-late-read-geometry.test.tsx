@@ -38,7 +38,7 @@ function stubApi() {
 
 function CreateFlow({ height }: Readonly<{ height: number }>) {
   const formHelpers = useHabitForm({ initialData: { title: 'send money' } })
-  const fields: GuidedHabitFields = { tags: useTagSelection(), selectedGoalIds: [], atGoalLimit: false, onToggleGoal: vi.fn(), reminderTimes: [0, 15], onReminderTimesChange: vi.fn() }
+  const fields: GuidedHabitFields = { tags: useTagSelection(), selectedGoalIds: [], atGoalLimit: false, onToggleGoal: vi.fn(), reminderTimes: [0, 15], onReminderTimesChange: vi.fn(), onUpgrade: vi.fn() }
   return (
     <div style={{ height, display: 'flex', flexDirection: 'column' }}>
       <GuidedHabitFlow mode="create" formHelpers={formHelpers} fields={fields} lockedGeneral={null} fromConversation={false} pending={false} saveError={null} createLabel="" onSubmit={vi.fn()} onClose={vi.fn()} />
@@ -61,22 +61,25 @@ it.each([{ width: 360, height: 780 }, { width: 375, height: 667 }, { width: 1352
     const theme = Object.entries(resolveWebThemeVariables('orange', 'dark')).map(([key, value]) => `${key}:${value}`).join(';')
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
     const view = render(<NextIntlClientProvider locale="en" messages={en} timeZone="UTC"><QueryClientProvider client={queryClient}><CreateFlow height={height} /></QueryClientProvider></NextIntlClientProvider>)
-    const press = (name: string) => act(async () => { fireEvent.click(await screen.findByRole('button', { name })) })
+    const press = (name: string, role: 'button' | 'radio' = 'button') => act(async () => { fireEvent.click(await screen.findByRole(role, { name })) })
     const page = await browser.newPage({ reducedMotion: 'reduce', viewport: { width, height } })
     const places = async () => {
-      await page.setContent(`<!DOCTYPE html><html class="dark" style="${theme}"><style>${stylesheet}</style><body style="margin:0">${view.container.innerHTML}</body></html>`)
+      await page.setContent(`<!DOCTYPE html><html class="dark" style="${theme}"><style>${stylesheet}</style><style>*{animation:none!important;transition:none!important}</style><body style="margin:0">${view.container.innerHTML}</body></html>`)
       await loadAppFonts(page)
-      return page.evaluate(() => [...document.querySelectorAll('h1, [data-option-card], [data-flow-scroll] input, [data-flow-primary] button')]
-        .map((node) => { const box = node.getBoundingClientRect(); return [node.tagName, ...[box.left, box.top, box.width, box.height].map(Math.round)].join(' ') }))
+      return page.evaluate(() => [...document.querySelectorAll('h1, [data-screen="sentence"] [data-scene="desk"] [data-scene="answer"], [data-screen="sentence"] [data-scene="desk"] input, [data-screen="sentence"] [data-scene="ruler"], [data-screen="sentence"] [data-scene="ways"] button')]
+        .map((node) => { const box = node.getBoundingClientRect(); const way = node.closest('[data-scene="ways"]') !== null; return [node.tagName, ...[box.left, box.top, way ? 0 : box.width, box.height].map(Math.round)].join(' ') }))
     }
     try {
       await press(flow.continue)
-      await waitFor(() => expect(screen.getByRole('button', { name: flow.when.everyDay })).toBeEnabled())
-      if (step === 'time') await press(flow.when.everyDay)
+      await waitFor(() => expect(screen.getByRole('radio', { name: flow.when.everyDay })).toBeEnabled())
+      if (step === 'time') await press(flow.when.everyDay, 'radio')
       expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(flow[step].question)
+      await places()
       const before = await places()
       act(() => arrive())
-      await waitFor(() => expect(document.querySelectorAll('[data-proposed]')).toHaveLength(1))
-      expect(await places()).toEqual(before)
+      if (step === 'when') await waitFor(() => expect(document.querySelectorAll('[data-proposed]')).toHaveLength(1))
+      else await waitFor(() => expect(screen.getByRole('slider')).toHaveAttribute('aria-valuetext', expect.stringMatching(/7:30/)))
+      const after = await places()
+      expect(after, `controls moved: ${JSON.stringify({ before, after })}`).toEqual(before)
     } finally { await page.close() }
   }, 60_000)

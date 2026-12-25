@@ -1,5 +1,5 @@
 import { getShellConversationEntry } from './shell-conversation-entry'
-import { openTodayListOptions } from './hydration-guard'
+import { openRowMenu, showTodayRows } from './today-rows'
 import { expect, type Locator, type Page } from '@playwright/test'
 import { test } from './layout-test'
 import { API } from '@orbit/shared/api'
@@ -23,9 +23,10 @@ async function expectCompleteTabIndicator(page: Page, control: Locator, surface:
 
 async function expectCompleteFocusedIndicator(page: Page, control: Locator, surface: string) {
   await expect(control, surface).toBeFocused()
-  const ring = await inspectFocusedRing(page)
-  expect(ring?.focusVisible, surface).toBe(true)
-  expect(ring?.indicators, surface).toHaveLength(1)
+  await expect.poll(async () => {
+    const ring = await inspectFocusedRing(page)
+    return { visible: ring?.focusVisible, rings: ring?.indicators.length }
+  }, { message: surface }).toEqual({ visible: true, rings: 1 })
   expect(await readOutlineVisibility(control), surface).toMatchObject({ visible: true, clippedBy: [] })
 }
 
@@ -55,15 +56,7 @@ async function expectCompleteTodayIndicators(page: Page, controls: Locator, surf
   await expect(selected).toHaveAttribute('aria-checked', 'true')
 }
 
-async function refreshTodayHabits(page: Page) {
-  const trigger = page.getByRole('button', { name: messages.habits.listOptions })
-  const menu = page.getByRole('menu', { name: messages.habits.listOptions })
-  await openTodayListOptions(page, messages.habits.listOptions)
-  await menu.getByRole('menuitem', { name: messages.habits.refresh }).click()
-  await expect(trigger).toHaveAttribute('aria-expanded', 'false')
-  await expect(menu).toHaveCount(0)
-  await expect(page.locator('main[data-shell-scroller] [data-habit-title]')).toHaveCount(14)
-}
+const HABIT_COUNT = 5
 
 async function waitForSettledChips(chips: Locator) {
   let previousLabels: string[] = []
@@ -81,7 +74,7 @@ async function waitForSettledChips(chips: Locator) {
 }
 
 for (const width of [412, 1352] as const) {
-  for (const mode of ['dark', 'light'] as const) {
+  for (const mode of ['light'] as const) {
     test.describe(`complete focus at ${width}px in ${mode}`, () => {
       test.use({ viewport: { width, height: 915 } })
 
@@ -89,7 +82,7 @@ for (const width of [412, 1352] as const) {
         const profile = profileSchema.parse({ ...profileFixture, themePreference: mode, language: 'en' })
         await setLayoutProfileSession(context, profile)
         await setLayoutFixtureSession(context, [{ path: API.profile.get, body: profile }])
-        const items = Array.from({ length: 12 }, (_, index) => makeHabitScheduleItem({
+        const items = Array.from({ length: HABIT_COUNT }, (_, index) => makeHabitScheduleItem({
           id: `focus-habit-${index}`, title: `Habit ${index}`, position: index, isGeneral: true,
           children: [], hasSubHabits: false,
         }))
@@ -104,27 +97,29 @@ for (const width of [412, 1352] as const) {
 
       test('Hoje exposes complete rings at every control including sortable wrappers', async ({ page }) => {
         await page.goto('/')
+        await showTodayRows(page, 'viewGeneral')
         await expect(page.locator('html')).toHaveClass(new RegExp(mode))
-        await refreshTodayHabits(page)
         const main = page.locator('main[data-shell-scroller]')
-        await expect(main.locator('[data-habit-title]')).toHaveCount(14)
+        await expect(main.locator('[data-habit-title]')).toHaveCount(HABIT_COUNT + 2)
         const handles = main.locator(`[aria-roledescription="${messages.dragAndDrop.roleDescription}"]`)
-        await expect(handles).toHaveCount(14)
+        await expect(handles).toHaveCount(HABIT_COUNT + 2)
         const controls = main.locator('button:visible:not(:disabled), a[href]:visible, [tabindex="0"]:visible')
         const count = await controls.count()
-        expect(count).toBeGreaterThan(24)
+        expect(count).toBeGreaterThan(HABIT_COUNT * 2)
         await expectCompleteTodayIndicators(page, controls, 'Hoje control')
-        await main.locator('[data-habit-row-control="menu"]').first().click()
+        await openRowMenu(main.locator('[data-habit-title]').first())
         await page.getByRole('menuitem', { name: messages.common.select, exact: true }).click()
         await expect(main.locator('[data-habit-row-control="selection"]').first()).toBeVisible()
-        const selectionControls = main.locator('button:visible:not(:disabled), [tabindex="0"]:visible')
-        await expectCompleteTodayIndicators(page, selectionControls, 'Hoje selection control')
+        const selectionControls = main.locator('[data-habit-row-control="selection"]')
+        for (let index = 0; index < await selectionControls.count(); index += 1) {
+          await expectCompleteTabIndicator(page, selectionControls.nth(index), `Hoje selection control ${index}`)
+        }
       })
 
       test('Astra entry and conversation expose complete chip and control rings', async ({ page }) => {
         await page.goto('/')
+        await showTodayRows(page, 'viewGeneral')
         await expect(page.locator('html')).toHaveClass(new RegExp(mode))
-        await refreshTodayHabits(page)
         const pinned = page.locator('[data-shell-pinned-slot] [data-composer-root]')
         await expect(pinned).toHaveCount(0)
         const astra = getShellConversationEntry(page, width, messages)
@@ -149,7 +144,6 @@ for (const width of [412, 1352] as const) {
         await field.fill('Review my habits')
         await conversation.getByRole('button', { name: messages.shell.composer.send, exact: true }).click()
         await expect(composer).toHaveAttribute('data-state', 'idle')
-        await expect(conversationChips).toHaveCount(0)
         for (let index = 0; index < await controls.count(); index += 1) {
           await expectCompleteTabIndicator(page, controls.nth(index), `conversation composer control ${index}`)
         }

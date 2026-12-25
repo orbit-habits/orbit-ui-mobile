@@ -8,11 +8,8 @@ import { createNotionAuthorization, createNotionConnection } from '@orbit/shared
 import { AstraConnections } from '@/components/profile/astra-connections'
 import { NotionConnectionSheet } from '@/components/profile/notion-connection-sheet'
 import { useNotionConnectionController } from '@/components/profile/astra-settings-controller'
-import { ListRow } from '@/components/ui/list-row'
 import { PillButton } from '@/components/ui/pill-button'
 import { getAccountGeneration } from '@/lib/session-epoch'
-import { ConfirmSheet } from '@/components/ui/confirm-sheet'
-import { sheetTestControls } from '@/__tests__/support/sheet-double'
 
 const TestRenderer = require('react-test-renderer')
 const mocks = vi.hoisted(() => ({ enabled: true, online: true, push: vi.fn(), api: vi.fn() }))
@@ -25,15 +22,17 @@ vi.mock('react-i18next', async (original) => ({ ...await original<typeof import(
 vi.mock('@/hooks/use-config', () => ({ useConfig: () => ({ config: { features: { notion_integration: { enabled: mocks.enabled } } } }) }))
 vi.mock('@/hooks/use-offline', () => ({ useOffline: () => ({ isOnline: mocks.online }) }))
 vi.mock('@/lib/api-client', () => ({ apiClient: mocks.api }))
-vi.mock('@/components/ui/sheet', async () => await import('@/__tests__/support/sheet-double'))
 
 let tree: ReturnType<typeof TestRenderer.create>
 const clients: QueryClient[] = []
 function mount(pro = true, child?: React.ReactNode) {
+  requests = 0
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } }); clients.push(client)
   TestRenderer.act(() => { tree = TestRenderer.create(<QueryClientProvider client={client}>{child ?? <AstraConnections hasProAccess={pro} />}</QueryClientProvider>) })
 }
-function row(title: string) { return tree.root.findAllByType(ListRow).find((node: { props: { title: string } }) => node.props.title === title)! }
+let requests = 0
+const element = (pro: boolean) => <QueryClientProvider client={clients.at(-1)!}><AstraConnections hasProAccess={pro} request={requests} /></QueryClientProvider>
+function requestNotion(pro = true) { requests += 1; TestRenderer.act(() => { tree.update(element(pro)) }) }
 function action(label: string) { return tree.root.findAllByType(PillButton).find((node: { props: { children: string } }) => node.props.children === label)! }
 function text() { return tree.root.findAllByType(Text).map((node: { props: { children: React.ReactNode } }) => node.props.children).flat().join(' ') }
 async function settle() { await TestRenderer.act(async () => { await new Promise((resolve) => setTimeout(resolve, 10)) }) }
@@ -44,7 +43,7 @@ async function settleUntilIdle(pending: () => number) {
   await vi.waitFor(() => expect(pending()).toBe(0), { timeout: 5000 })
   await settle()
 }
-async function openNotion() { await settleUntilIdle(reading); TestRenderer.act(() => row('Notion').props.onClick()); await settleUntilIdle(reading) }
+async function openNotion() { await settleUntilIdle(reading); requestNotion(); await settleUntilIdle(reading) }
 beforeEach(() => {
   mocks.enabled = true; mocks.online = true; vi.clearAllMocks()
   mocks.api.mockImplementation((path: string, options?: { method?: string }) => {
@@ -53,28 +52,25 @@ beforeEach(() => {
     return Promise.resolve(createNotionConnection())
   })
 })
-afterEach(() => { sheetTestControls.defer(false); TestRenderer.act(() => tree?.unmount()); clients.splice(0).forEach((client) => client.clear()) })
-it('opens the calendar sheet route and omits Notion when disabled', () => {
-  mocks.enabled = false; mount()
-  TestRenderer.act(() => row(en.profile.connections.googleCalendar).props.onClick())
-  expect(mocks.push).toHaveBeenCalledWith('/calendar?import=1')
-  expect(row('Notion')).toBeUndefined()
+afterEach(() => { TestRenderer.act(() => tree?.unmount()); clients.splice(0).forEach((client) => client.clear()) })
+it('opens no Notion sheet and reads nothing when the feature is off', async () => {
+  mocks.enabled = false; mount(); requestNotion(); await settle()
+  expect(tree.root.findAllByType(NotionConnectionSheet)).toHaveLength(0)
   expect(mocks.api).not.toHaveBeenCalledWith(API.connections.notion, expect.anything(), expect.anything())
 })
+it('says the state of the connection on the page', async () => {
+  mount(); await settleUntilIdle(reading)
+  expect(text()).toContain(en.profile.connections.notConnected)
+})
 it('uses the Pro lock without reading Notion for free accounts', () => {
-  mount(false); TestRenderer.act(() => row('Notion').props.onClick())
+  mount(false); requestNotion(false)
   expect(mocks.push).toHaveBeenCalledWith(expect.objectContaining({ pathname: '/upgrade' }))
   expect(tree.root.findAllByType(NotionConnectionSheet)).toHaveLength(0)
   expect(mocks.api).not.toHaveBeenCalledWith(API.connections.notion, expect.anything(), expect.anything())
 })
-it('holds the Notion status and the sheet details with skeletons while the connection loads', async () => {
+it('holds the sheet details with a skeleton while the connection loads', async () => {
   mocks.api.mockImplementation(() => new Promise(() => {}))
-  mount(); await settle()
-  expect(row('Notion').props.accessibilityLabel).toBe(en.profile.connections.loadingStatus.replace('{name}', 'Notion'))
-  const value = tree.root.findAll((node: { type: unknown; props: { testID?: string } }) => typeof node.type === 'string' && node.props.testID === 'notion-status-skeleton')
-  expect(value).toHaveLength(1)
-  expect(text()).not.toContain(en.common.loading)
-  TestRenderer.act(() => row('Notion').props.onClick()); await settle()
+  mount(); await settle(); requestNotion(); await settle()
   const details = tree.root.findAll((node: { type: unknown; props: { testID?: string } }) => typeof node.type === 'string' && node.props.testID === 'notion-details-skeleton')
   expect(details).toHaveLength(1)
   expect(details[0]!.props).toMatchObject({ accessible: true, accessibilityRole: 'progressbar', accessibilityLabel: en.common.loading, accessibilityState: { busy: true } })
@@ -85,47 +81,38 @@ it('keeps Connect busy on its skeleton face while requesting authorization', asy
   mocks.api.mockImplementation((path: string) => path === API.connections.notionAuthorize ? new Promise(() => {}) : Promise.resolve(createNotionConnection()))
   mount(); await openNotion()
   expect(text()).toContain(en.profile.connections.description)
-  TestRenderer.act(() => action(en.profile.connections.connect).props.onClick()); await settle()
+  TestRenderer.act(() => action(en.profile.connections.connect).props.onPress()); await settle()
   expect(action(en.profile.connections.connect).props.loading).toBe(true)
   expect(mocks.api).toHaveBeenCalledWith(API.connections.notionAuthorize, expect.objectContaining({ method: 'POST', body: JSON.stringify({ redirectUri: 'https://app.useorbit.org/auth-callback/notion' }) }), expect.anything())
 })
-it.each(['connect', 'choosePages', 'reconnect'] as const)('opens the %s URL after native dismissal completes', async (mode) => {
-  mocks.api.mockImplementation((path: string) => Promise.resolve(path === API.connections.notionAuthorize ? createNotionAuthorization() : createNotionConnection({ connected: mode === 'choosePages', status: mode === 'reconnect' ? 'ReconnectRequired' : 'Idle' })))
+it.each(['connect', 'choosePages', 'reconnect'] as const)('closes the Notion page and opens the %s URL once authorization is given', async (mode) => {
+  mocks.api.mockImplementation((path: string) => Promise.resolve(path === API.connections.notionAuthorize ? createNotionAuthorization() : createNotionConnection({ connected: mode === 'choosePages', status: mode === 'reconnect' ? 'ReconnectRequired' : 'Connected' })))
   const opened = vi.fn(); const closed = vi.fn()
   function Harness() {
     const controller = useNotionConnectionController(true)
     return <NotionConnectionSheet callbackFailed={false} controller={controller} onClose={closed}
       onAuthorize={(ready) => controller.authorize.mutate(getAccountGeneration(), { onSuccess: (response) => ready(response.authorizeUrl) })} onOpenUrl={opened} />
   }
-  const { sheetTestControls } = await import('@/__tests__/support/sheet-double')
-  mount(true, <Harness />); await settleUntilIdle(reading); sheetTestControls.defer(true)
-  TestRenderer.act(() => action(en.profile.connections[mode]).props.onClick()); await settleUntilIdle(writing)
-  expect(sheetTestControls.isDismissPending).toBe(true); expect(opened).not.toHaveBeenCalled()
-  TestRenderer.act(() => sheetTestControls.completeDismissal())
+  mount(true, <Harness />); await settleUntilIdle(reading)
+  TestRenderer.act(() => action(en.profile.connections[mode]).props.onPress()); await settleUntilIdle(writing)
   expect(closed).toHaveBeenCalledOnce()
   expect(opened).toHaveBeenCalledExactlyOnceWith(createNotionAuthorization().authorizeUrl)
-  sheetTestControls.defer(false)
 })
-it('names the Notion sheet with its question, never the bare product noun', async () => {
+it('names the Notion page with its question, never the bare product noun', async () => {
   mount(); await openNotion()
-  const titles = tree.root.findAll((node: { props: Record<string, unknown> }) => typeof node.props.title === 'string' && 'open' in node.props).map((node: { props: { title: string } }) => node.props.title)
-  expect(titles).toContain(en.profile.connections.notionQuestion)
-  expect(titles).not.toContain(en.profile.connections.notion)
+  const names = tree.root.findAll((node: { props: Record<string, unknown> }) => typeof node.props.label === 'string' && typeof node.props.onDismiss === 'function').map((node: { props: { label: string } }) => node.props.label)
+  expect(names).toContain(en.profile.connections.notionQuestion)
+  expect(names).not.toContain(en.profile.connections.notion)
 })
 it.each([
   ['the feature flag turns off', (): void => { mocks.enabled = false }, true],
   ['Pro access ends', (): void => undefined, false],
-] as const)('closes the presented Notion sheet through its native dismissal when %s', async (_reason, change, pro) => {
+] as const)('closes the presented Notion page when %s', async (_reason, change, pro) => {
   mount(); await openNotion()
   expect(tree.root.findAllByType(NotionConnectionSheet)).toHaveLength(1)
-  sheetTestControls.defer(true)
-
   change()
-  TestRenderer.act(() => { tree.update(<QueryClientProvider client={clients.at(-1)!}><AstraConnections hasProAccess={pro} /></QueryClientProvider>) })
-
-  expect(tree.root.findAllByType(NotionConnectionSheet)).toHaveLength(1)
-  expect(sheetTestControls.isDismissPending).toBe(true)
-  TestRenderer.act(() => sheetTestControls.completeDismissal())
+  TestRenderer.act(() => { tree.update(element(pro)) })
+  await settle()
   expect(tree.root.findAllByType(NotionConnectionSheet)).toHaveLength(0)
 })
 it('shows the workspace and last sync, then deletes only after confirmation', async () => {
@@ -139,35 +126,23 @@ it('shows the workspace and last sync, then deletes only after confirmation', as
   })
   mount(); await openNotion()
   expect(text()).toContain('Shared tasks'); expect(text()).toContain('Last sync:')
-  expect(text(), 'the connected sheet answers its question too').toContain(en.profile.connections.description)
+  expect(text(), 'the connected page answers its question too').toContain(en.profile.connections.description)
   expect(action(en.profile.connections.choosePages).props.disabled).toBe(false)
-  TestRenderer.act(() => action(en.profile.connections.disconnect).props.onClick())
-  const confirmation = tree.root.findByType(ConfirmSheet)
-  expect(confirmation.props.open).toBe(true)
+  TestRenderer.act(() => action(en.profile.connections.disconnect).props.onPress())
   expect(text()).toContain(en.profile.connections.disconnectBody)
   expect(disconnected).toBe(false)
-  const confirm = confirmation.findAllByType(PillButton).find((node: { props: { children: string } }) => node.props.children === en.profile.connections.disconnect)!
-  TestRenderer.act(() => confirm.props.onClick()); await settle()
+  expect(mocks.api.mock.calls.filter((call: unknown[]) => (call[1] as { method?: string } | undefined)?.method === 'DELETE')).toHaveLength(0)
+  TestRenderer.act(() => action(en.profile.connections.disconnect).props.onPress()); await settle()
   expect(mocks.api.mock.calls.filter((call: unknown[]) => (call[1] as { method?: string } | undefined)?.method === 'DELETE')).toHaveLength(1)
   expect(action(en.profile.connections.disconnect).props.loading).toBe(true)
   expect(action(en.profile.connections.choosePages).props.disabled).toBe(true)
-  TestRenderer.act(() => tree.root.findByProps({ accessibilityLabel: 'attempt-dismiss' }).props.onPress())
-  expect(tree.root.findAllByType(NotionConnectionSheet)).toHaveLength(0)
-  await openNotion()
-  expect(action(en.profile.connections.choosePages).props.disabled).toBe(true)
-  expect(action(en.profile.connections.disconnect).props.disabled).toBe(true)
-  expect(action(en.profile.connections.disconnect).props.loading).toBe(true)
-  expect(mocks.api.mock.calls.filter((call: unknown[]) => (call[1] as { method?: string } | undefined)?.method === 'DELETE')).toHaveLength(1)
-  expect(mocks.api).not.toHaveBeenCalledWith(API.connections.notionAuthorize, expect.anything(), expect.anything())
   await TestRenderer.act(async () => { finishDisconnect(); await pendingDelete }); await settle()
-  expect(row('Notion').props.value).toBe(en.profile.connections.notConnected)
   expect(action(en.profile.connections.connect).props.disabled).toBe(false)
   expect(action(en.profile.connections.disconnect)).toBeUndefined()
 })
 it('offers Reconnect for expired authorization', async () => {
   mocks.api.mockResolvedValue(createNotionConnection({ status: 'ReconnectRequired', workspaceName: 'Shared tasks' }))
   mount(); await openNotion()
-  expect(row('Notion').props.value).toBe(en.profile.connections.renew)
   expect(action(en.profile.connections.reconnect).props.disabled).toBe(false)
 })
 it('disables offline actions and exposes the reason', async () => {
@@ -179,7 +154,7 @@ it('disables offline actions and exposes the reason', async () => {
 it('shows an authorization failure and allows another attempt', async () => {
   mocks.api.mockImplementation(async (path: string) => { await Promise.resolve(); if (path === API.connections.notionAuthorize) throw new Error('Unavailable'); return createNotionConnection() })
   mount(); await openNotion()
-  TestRenderer.act(() => action(en.profile.connections.connect).props.onClick()); await settle()
+  TestRenderer.act(() => action(en.profile.connections.connect).props.onPress()); await settle()
   expect(text()).toContain(en.profile.connections.error)
   expect(action(en.profile.connections.connect).props.disabled).toBe(false)
 })

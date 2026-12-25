@@ -54,8 +54,6 @@ const mocks = vi.hoisted(() => ({
     selectAllHabits: vi.fn(),
     clearSelection: vi.fn(),
     checkAllDoneCelebration: vi.fn(),
-    todayFabHidden: false,
-    setTodayFabHidden: vi.fn(),
     bulkMotionGeneration: 0,
     bulkMotionActive: false,
     beginBulkMotion: vi.fn(),
@@ -157,14 +155,6 @@ vi.mock('@/lib/orbit-widget', () => ({
   syncWidgetData: vi.fn(async () => {}),
 }))
 
-vi.mock('@/hooks/use-habits', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@/hooks/use-habits')>()
-  return {
-    ...actual,
-    EMPTY_HABITS_BY_ID: new Map<string, NormalizedHabit>(),
-    useHabits: () => ({ data: { habitsById: mocks.habitsById, childrenByParent: new Map() } }),
-  }
-})
 
 vi.mock('@/hooks/use-habit-queries', async (importOriginal) => {
 const actual = await importOriginal<typeof import('@/hooks/use-habit-queries')>()
@@ -246,7 +236,7 @@ vi.mock('@/app/(tabs)/use-today-date', () => ({
     selectedDate: new Date('2026-04-08T00:00:00'),
     dateStr: '2026-04-08',
     dayName: 'Wednesday',
-    numericDate: '08/04/2026',
+    numericDate: '08/04/2026', rowDate: { weekday: '', date: '08/04/2026' },
     nextDisabled: false,
     goToPreviousDay: vi.fn(),
     goToToday: vi.fn(),

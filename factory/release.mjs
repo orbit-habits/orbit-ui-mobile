@@ -15,6 +15,9 @@
  * Production takes only what staging has, because a person can test that and each release workflow refuses any other commit.
  * The order is API, web, landing, Android, iPhone. Each step starts its GitHub workflow, waits for the result and reads the
  * version that the service then serves. The first failure stops the rest. Android and iPhone carry one version and one commit.
+ *
+ * Render suspends the free staging services when the free hours of the month end: https://render.com/docs/free
+ * Then the web takes the commit that both phones have on staging, and the release records the reason. The API waits.
  */
 import { execFileSync } from "node:child_process"
 import { resolve } from "node:path"
@@ -41,18 +44,20 @@ export const SERVICES = [
 ]
 /** `production` is the Google Play track that people install from. `open` was the track before the launch. */
 const TRACKS = { staging: "internal", production: "production" }
+const SUSPENDED = "Render suspended its staging service until the free hours come back"
 const COMMIT = /"commit":"([0-9a-f]{40})"|name="orbit-build" content="([0-9a-f]{40})"/
 
 const gh = (...args) => execFileSync("gh", args, { encoding: "utf8", maxBuffer: 1 << 26 }).trim()
 const api = (path, filter) => JSON.parse(gh("api", path, "--jq", filter))
 
-/** The commit that a service serves. A free staging service sleeps, so the first answers can be errors. */
-async function servedCommit(url) {
+/** The commit that a service serves, or null when Render suspended it. A free staging service sleeps, so the first answers can be errors. */
+export async function servedCommit(url, { get = fetch, pause = () => sleep(10_000) } = {}) {
   for (let tries = 0; tries < 12; tries += 1) {
-    const text = await fetch(url, { signal: AbortSignal.timeout(30_000) }).then((answer) => answer.text(), () => "")
-    const found = COMMIT.exec(text)
+    const answer = await get(url, { signal: AbortSignal.timeout(30_000) }).catch(() => null)
+    if (answer?.headers.get("x-render-routing") === "suspend") return null
+    const found = COMMIT.exec((await answer?.text().catch(() => "")) ?? "")
     if (found) return found[1] ?? found[2]
-    await sleep(10_000)
+    await pause()
   }
   throw new Error(`${url} does not say which commit it serves`)
 }
@@ -95,6 +100,9 @@ export function stagedApp(android, ios) {
   const [play, apple] = [android, ios].map((entries) => entries.find((entry) => entry.environment === "staging")?.sha ?? null)
   return play === apple ? play : null
 }
+
+/** The commit that production takes, or null when the service waits. `staged` is null when Render suspended the staging service. */
+export const productionTarget = ({ name, staged, app }) => staged ?? (name === "web" ? app : null)
 
 /** The next shared version and the build counters, from the records of the past releases. */
 export function nextMobile(android, ios) {
@@ -212,9 +220,18 @@ export async function release(environment, { dryRun = false, say = console.log, 
     say(`release production: ${allowed.go ? "may start" : dryRun ? "may not start now, and this is a dry run" : "stops"}: ${allowed.why}`)
     if (!allowed.go && !dryRun) throw new Error(allowed.why)
   }
+  const records = (task) => api(`repos/${REPOSITORIES.ui}/deployments?task=${task}&per_page=100`, "[.[] | {sha, environment, payload}]")
+  const [android, ios] = [records("android-release"), records("ios-release")]
+  const app = environment === "production" ? stagedApp(android, ios) : greenCommit(SERVICES[1])
   for (const service of SERVICES) {
     const live = await servedCommit(service.origins[environment])
-    const target = environment === "production" ? await servedCommit(service.origins.staging) : greenCommit(service)
+    if (live === null && environment === "production") throw new Error(`Render suspended ${service.name} on production`)
+    const staged = environment === "production" ? await servedCommit(service.origins.staging) : live
+    const target = environment === "production" ? productionTarget({ name: service.name, staged, app }) : live && greenCommit(service)
+    if (target === null) {
+      tell(`${service.name} waits, because ${SUSPENDED}`)
+      continue
+    }
     if (!brings(service.repository, service.paths, live, target)) continue
     if (service.name === "api" && environment === "staging" && liveHold(stateDirectory(), Date.now())) {
       tell("api waits, because an evaluation of the AI runs on staging")
@@ -226,7 +243,8 @@ export async function release(environment, { dryRun = false, say = console.log, 
       continue
     }
     if (!dryRun) {
-      await passed(start(service.repository, "release.yml", { environment, branch: "main", sha: target }))
+      const reason = staged === null ? { force_unstaged: true, override_reason: `${SUSPENDED}. Every suite passed on this commit, and both phones have it on staging.` } : {}
+      await passed(start(service.repository, "release.yml", { environment, branch: "main", sha: target, ...reason }))
       const serves = await servedCommit(service.origins[environment])
       if (serves !== target) throw new Error(`${service.name} serves ${serves} after the release of ${target}`)
     }
@@ -240,22 +258,19 @@ export async function release(environment, { dryRun = false, say = console.log, 
       return done
     }
   }
-  const records = (task) => api(`repos/${REPOSITORIES.ui}/deployments?task=${task}&per_page=100`, "[.[] | {sha, environment, payload}]")
-  const [android, ios] = [records("android-release"), records("ios-release")]
-  const target = environment === "production" ? stagedApp(android, ios) : greenCommit(SERVICES[1])
-  if (!target) throw new Error("staging has two commits of the app, one on Android and one on the iPhone. Release staging first.")
+  if (!app) throw new Error("staging has two commits of the app, one on Android and one on the iPhone. Release staging first.")
   const live = android.find((entry) => entry.environment === environment)?.sha
-  if (live && !brings(REPOSITORIES.ui, APP, live, target)) return done
+  if (live && !brings(REPOSITORIES.ui, APP, live, app)) return done
   const { version, code, build } = nextMobile(android.map((entry) => entry.payload), ios.map((entry) => entry.payload))
   if (!dryRun) {
-    const shared = { app_version: version, source_sha: target }
+    const shared = { app_version: version, source_sha: app }
     const play = start(REPOSITORIES.ui, "android-release.yml", { ...shared, android_version_code: code, track: TRACKS[environment] })
     // The iPhone workflow looks for an Android run whose title already carries the version.
     await sleep(60_000)
     const apple = start(REPOSITORIES.ui, "ios-release.yml", { ...shared, build_number: build, variant: environment })
     await Promise.all([passed(play), passed(apple)])
   }
-  tell(`Android ${version} (${code}) and iPhone ${version} (${build}) at ${target.slice(0, 10)}`)
+  tell(`Android ${version} (${code}) and iPhone ${version} (${build}) at ${app.slice(0, 10)}`)
   return done
 }
 

@@ -56,12 +56,6 @@ vi.mock('@/stores/onboarding-draft-store', () => {
   return { useOnboardingDraftStore: store }
 })
 
-vi.mock('@/hooks/use-habits', () => ({
-  useCreateHabit: () => ({ mutateAsync: mocks.createHabitMutateAsync }),
-  useUpdateHabit: () => ({ mutateAsync: mocks.updateHabitMutateAsync }),
-  useBulkCreateHabits: () => ({ mutateAsync: mocks.bulkCreateHabitsMutateAsync }),
-  useLogHabit: () => ({ mutateAsync: mocks.logHabitMutateAsync }),
-}))
 
 vi.mock('@/hooks/use-create-habit', () => {
 

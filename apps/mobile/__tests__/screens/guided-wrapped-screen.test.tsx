@@ -3,8 +3,8 @@ import { act, create } from 'react-test-renderer'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
 import { createMockRecap } from '@orbit/shared/__tests__/factories'
-import { enableTestFlags } from '@orbit/shared/test-support/flag-state'
-import { TOUCH_TARGET_MIN } from '@orbit/shared/theme'
+import { plainTitle } from '@orbit/shared/utils'
+import { splitTitle } from '@orbit/shared/utils/split-title'
 import WrappedScreen from '@/app/wrapped'
 import { testI18n } from '@/__tests__/support/i18n'
 import { measureSafeArea, type GeometryTree } from '@/__tests__/support/safe-area-geometry'
@@ -22,7 +22,7 @@ vi.mock('react-i18next', async (original) => ({
   ...await original<typeof import('react-i18next')>(),
   useTranslation: () => ({ t: testI18n.t.bind(testI18n), i18n: testI18n }),
 }))
-vi.mock('expo-router', () => ({ useRootNavigationState: () => undefined, useLocalSearchParams: () => mocks.params }))
+vi.mock('expo-router', async (original) => ({ ...await original<typeof import('expo-router')>(), useRootNavigationState: () => undefined, useLocalSearchParams: () => mocks.params }))
 vi.mock('react-native-safe-area-context', async (original) => ({
   ...await original<typeof import('react-native-safe-area-context')>(),
   useSafeAreaInsets: () => ({ top: 24, bottom: 24, left: 0, right: 0 }),
@@ -46,21 +46,25 @@ let tree: GeometryTree
 async function mount(width = 360) {
   await testI18n.changeLanguage('pt-BR')
   __setWindowDimensions({ width, height: HEIGHT, scale: 1, fontScale: 1 })
-  await act(() => { tree = create(<WrappedScreen />) as GeometryTree })
+  await act(() => { tree = create(<WrappedScreen />) })
 }
 
 const hosts = () => tree.root.findAll((node) => typeof node.type === 'string')
-const byTestId = (testID: string) => hosts().filter((node) => node.props.testID === testID)
-function buttonTargets(width: number) {
-  const cover = tree.root.findAll((node) => typeof node.type === 'string' && typeof node.props.testID === 'string' && node.props.testID.startsWith('wrapped-cover-'))[0]!
-  const names = new Set(cover.findAll((node) => typeof node.type === 'string' && node.props.accessibilityRole === 'button').map((node) => node.props.accessibilityLabel as string | undefined))
+const headings = () => hosts().filter((node) => node.props.accessibilityRole === 'header').map((node) => node.props.accessibilityLabel as string)
+const radios = () => hosts().filter((node) => node.props.accessibilityRole === 'radio')
+const textOf = (node: ReturnType<typeof hosts>[number]) => node.findAll((child) => String(child.type) === 'Text').flatMap((child) => [child.props.children].flat()).join('')
+const primaryWays = () => hosts().filter((node) => node.props.testID === 'button-primary-sm' && typeof node.props.onPress === 'function').map(textOf)
+const named = (name: string) => hosts().filter((node) => node.props.accessibilityLabel === name && typeof node.props.onPress === 'function')
+type HitSlop = number | { top?: number; bottom?: number }
+const verticalSlop = (slop: HitSlop | undefined) => typeof slop === 'object' ? (slop.top ?? 0) + (slop.bottom ?? 0) : (slop ?? 0) * 2
+function targets(width: number) {
   const slops: number[] = []
   const boxes = measureSafeArea(tree.toJSON(), (host) => {
-    if (host.props.accessibilityRole !== 'button' || !names.has(host.props.accessibilityLabel)) return undefined
-    slops.push((host.props as { hitSlop?: number }).hitSlop ?? 0)
-    return `button-${slops.length - 1}`
+    if (host.props.accessibilityRole !== 'button' && host.props.accessibilityRole !== 'radio') return undefined
+    slops.push(verticalSlop((host.props as { hitSlop?: HitSlop }).hitSlop))
+    return `target-${slops.length - 1}`
   }, { width, height: HEIGHT })
-  return [...boxes.values()].map((box, index) => box.bottom - box.top + slops[index]! * 2)
+  return [...boxes.values()].map((box, index) => box.bottom - box.top + slops[index]!)
 }
 
 const pressNamed = async (name: string) => {
@@ -89,85 +93,36 @@ describe('the guided Wrapped screen on Android', () => {
   } satisfies Record<string, WrappedRead>
 
   it.each((['ready', 'loading', 'empty', 'failed'] as const).flatMap((state) => WIDTHS.map((width) => ({ state, width }))))(
-    'centres the $state cover block in the free area above the start action at $width px', async ({ state, width }) => {
-      enableTestFlags('orbit_guided_flows')
+    'gives the $state cover its own words and ways at $width px', async ({ state, width }) => {
       mocks.wrapped = COVER_READS[state]
       await mount(width)
 
-      const boxes = measureSafeArea(tree.toJSON(), (host) => host.props.testID, { width, height: HEIGHT })
-      expect(boxes.has(`wrapped-cover-${state}`)).toBe(true)
-      const free = boxes.get('wrapped-cover-scroll')!
-      const block = boxes.get('wrapped-cover-block')!
-      const primary = boxes.get('wrapped-cover-primary')
-      expect(free.bottom - free.top).toBeGreaterThan(block.bottom - block.top)
-      expect(Math.abs((block.top + block.bottom) / 2 - (free.top + free.bottom) / 2)).toBeLessThanOrEqual(1)
-      expect(Math.abs(block.left + block.width / 2 - width / 2)).toBeLessThanOrEqual(1)
-      if (state === 'ready' || state === 'loading') {
-        expect(primary!.top).toBeGreaterThanOrEqual(free.bottom)
-        expect(primary!.bottom).toBeLessThanOrEqual(HEIGHT - 24)
-      } else expect(primary).toBeUndefined()
+      const loading = hosts().filter((node) => (node.props.accessibilityState as { busy?: boolean } | undefined)?.busy === true && node.props.accessibilityLabel === ptBR.wrapped.loading)
+      expect(loading).toHaveLength(state === 'loading' ? 1 : 0)
+      expect(headings()).toHaveLength(state === 'loading' ? 0 : 1)
+      expect(radios().map((node) => (node.props.accessibilityState as { checked: boolean }).checked)).toEqual([true, false, false])
+      expect(primaryWays(), 'the one orange way of each cover').toEqual(state === 'ready' ? [ptBR.wrapped.start] : state === 'failed' ? [ptBR.wrapped.retry] : [])
+      for (const height of targets(width)) expect(height).toBeGreaterThanOrEqual(44)
     })
 
-  it.each(WIDTHS)('spans the pinned start action across the column at %i px', async (width) => {
-    enableTestFlags('orbit_guided_flows')
-    await mount(width)
-
-    const boxes = measureSafeArea(tree.toJSON(), (host) => host.props.testID === 'button-primary-sm' ? 'start' : host.props.testID, { width, height: HEIGHT })
-    const primary = boxes.get('wrapped-cover-primary')!
-    const start = boxes.get('start')!
-    expect(start.left - primary.left).toBe(16)
-    expect(primary.left + primary.width - (start.left + start.width)).toBe(16)
-  })
-
-  it.each(['ready', 'loading'] as const)('centres the %s cover block in the column at 1280 px and hangs the start action 24 under it, hugging its label', async (state) => {
-    enableTestFlags('orbit_guided_flows')
-    if (state === 'loading') mocks.wrapped = { recap: null, slides: [], isEmpty: false, isLoading: true, isError: false }
-    await mount(1280)
-
-    const boxes = measureSafeArea(tree.toJSON(), (host) => host.props.testID === 'button-primary-sm' ? 'start' : host.props.testID, { width: 1280, height: HEIGHT })
-    const scroll = boxes.get('wrapped-cover-scroll')!
-    const block = boxes.get('wrapped-cover-block')!
-    const start = boxes.get('start')!
-    expect(Math.abs((block.top + block.bottom) / 2 - (scroll.top + scroll.bottom) / 2)).toBeLessThanOrEqual(1)
-    expect(start.top - block.bottom).toBe(24)
-    expect(start.width).toBeLessThan(360)
-    expect(Math.abs(start.left + start.width / 2 - (block.left + block.width / 2))).toBeLessThanOrEqual(1)
-  })
-
-  it.each(WIDTHS)('gives each period option, the start action and the retry action a target of at least 48 at %i px', async (width) => {
-    enableTestFlags('orbit_guided_flows')
-    await mount(width)
-    expect(buttonTargets(width)).toHaveLength(4)
-    for (const height of buttonTargets(width)) expect(height).toBeGreaterThanOrEqual(TOUCH_TARGET_MIN)
-
-    await act(() => tree.unmount())
-    mocks.wrapped = { recap: null, slides: [], isEmpty: false, isLoading: false, isError: true }
-    await mount(width)
-    expect(buttonTargets(width)).toHaveLength(4)
-    for (const height of buttonTargets(width)) expect(height).toBeGreaterThanOrEqual(TOUCH_TARGET_MIN)
-  })
-
   it('loads the recap of the closed month from the route query, as the current screen does', async () => {
-    enableTestFlags('orbit_guided_flows')
     mocks.params = { period: 'month', year: '2026', month: '10' }
     await mount()
 
     expect(mocks.useWrapped).toHaveBeenLastCalledWith('month', { active: false, closedMonth: { year: 2026, month: 10 } })
-    expect(byTestId('wrapped-cover-block')).toHaveLength(1)
+    expect(headings()).toEqual([plainTitle(splitTitle(ptBR.wrapped.coverTitles.month.replace(/\.$/, '')))])
   })
 
   it('reads the recap again on retry after an error', async () => {
-    enableTestFlags('orbit_guided_flows')
     mocks.wrapped = { recap: null, slides: [], isEmpty: false, isLoading: false, isError: true }
     await mount()
 
-    expect(byTestId('wrapped-cover-failed')).toHaveLength(1)
+    expect(headings()).toEqual([plainTitle(splitTitle(ptBR.wrapped.failTitle))])
     await pressNamed(ptBR.wrapped.retry)
     expect(mocks.refetch).toHaveBeenCalledTimes(1)
   })
 
   it('opens the player from the start action and reads another period from a quick option', async () => {
-    enableTestFlags('orbit_guided_flows')
     await mount()
 
     await pressNamed(ptBR.wrapped.periods.year)

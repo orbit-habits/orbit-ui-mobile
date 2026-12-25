@@ -14,13 +14,12 @@ type Fields<T> = { [TKey in keyof T]: T[TKey] }
 type LabelledVariant = Extract<ButtonProps, { iconOnly?: never }>
 type IconOnlyVariant = Extract<ButtonProps, { iconOnly: true }>
 type ExpectedButtonBase = {
-  variant?: 'primary' | 'ghost' | 'secondary' | 'destructive' | 'caution'
+  variant?: 'primary' | 'ink' | 'ghost' | 'secondary' | 'destructive' | 'caution'
   size?: 'md' | 'sm'
   loading?: boolean
   loadingFace?: 'skeleton' | 'icon'
   focusableWhenLoading?: boolean
   minimumHeight?: number
-  elevated?: boolean
   disabled?: boolean
   matchedWidth?: boolean
   onClick?: () => void

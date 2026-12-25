@@ -1,40 +1,13 @@
 'use client'
 
 import { useTranslations } from 'next-intl'
-import { PADDING, SPACING } from '@orbit/shared/theme'
 import type { ApiKey } from '@orbit/shared/types'
+import { Caption } from '@/components/kit/words'
 import { InlineLoadError } from '@/components/ui/inline-load-error'
-import { Key } from '@/components/ui/icons'
 import { ListRow } from '@/components/ui/list-row'
-import { RowList } from '@/components/ui/row-list'
+import { SettingsGroup } from '@/components/ui/settings-group'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useDateFormat } from '@/hooks/use-date-format'
-
-function ApiKeyDetails({ apiKey }: Readonly<{ apiKey: ApiKey }>) {
-  const t = useTranslations()
-  const { displayDateMedium } = useDateFormat()
-  return (
-    <div className="flex min-w-0 flex-col font-mono text-[12px] leading-[1.4] tracking-[0.02em] tabular-nums text-[var(--fg-3)]" style={{ gap: 8, paddingInline: PADDING.rowInline, paddingBottom: SPACING.s16 }}>
-      <p className="[overflow-wrap:anywhere]" translate={apiKey.scopes.length > 0 ? 'no' : undefined}>{apiKey.scopes.length > 0 ? apiKey.scopes.join(', ') : t('orbitMcp.noScopes')}</p>
-      <p>{apiKey.isReadOnly ? t('orbitMcp.permReadOnly') : t('orbitMcp.permReadWrite')}</p>
-      <dl className="flex flex-col tabular-nums" style={{ gap: 4 }}>
-        <div className="flex flex-wrap" style={{ gap: 8 }}>
-          <dt>{t('orbitMcp.created')}</dt>
-          <dd><time dateTime={apiKey.createdAtUtc}>{displayDateMedium(apiKey.createdAtUtc)}</time></dd>
-        </div>
-        <div className="flex flex-wrap" style={{ gap: 8 }}>
-          <dt>{t('orbitMcp.lastUsed')}</dt>
-          <dd>{apiKey.lastUsedAtUtc
-            ? <time dateTime={apiKey.lastUsedAtUtc}>{displayDateMedium(apiKey.lastUsedAtUtc)}</time>
-            : t('orbitMcp.never')}</dd>
-        </div>
-      </dl>
-      <p>{apiKey.expiresAtUtc
-        ? t('orbitMcp.expiresOn', { date: displayDateMedium(apiKey.expiresAtUtc) })
-        : t('common.never')}</p>
-    </div>
-  )
-}
 
 interface ApiKeyListProps {
   apiKeys: ApiKey[]
@@ -44,40 +17,32 @@ interface ApiKeyListProps {
   onRetry: () => void
 }
 
+/** The active keys, one plain row each, with what the key can do, its dates and the way to revoke it. */
 export function ApiKeyList({ apiKeys, isLoading, loadError, onRevoke, onRetry }: Readonly<ApiKeyListProps>) {
   const t = useTranslations()
-  if (isLoading) {
-    return <Skeleton variant="settings" rows={2} label={t('common.loading')} />
-  }
-  if (loadError) {
-    return <InlineLoadError message={t('orbitMcp.apiKeysError')} onRetry={onRetry} />
-  }
-  if (apiKeys.length === 0) {
-    return <p className="text-sm text-[var(--fg-3)]">{t('orbitMcp.noKeys')}</p>
-  }
-
+  const { displayDateMedium } = useDateFormat()
+  if (isLoading) return <Skeleton variant="settings" rows={2} label={t('common.loading')} />
+  if (loadError) return <InlineLoadError message={t('orbitMcp.apiKeysError')} onRetry={onRetry} />
+  if (apiKeys.length === 0) return <Caption>{t('orbitMcp.noKeys')}</Caption>
   return (
-    <RowList>
-      {apiKeys.map((apiKey) => (
-        <div key={apiKey.id}>
+    <SettingsGroup>
+      {apiKeys.map((apiKey) => {
+        const used = apiKey.lastUsedAtUtc ? displayDateMedium(apiKey.lastUsedAtUtc) : t('orbitMcp.never')
+        const ends = apiKey.expiresAtUtc ? t('orbitMcp.expiresOn', { date: displayDateMedium(apiKey.expiresAtUtc) }) : t('orbitMcp.noExpiry')
+        const scopes = apiKey.scopes.length > 0 ? apiKey.scopes.join(', ') : t('orbitMcp.noScopes')
+        return (
           <ListRow
-            compact
-            icon={<Key size={24} strokeWidth={2} color="var(--fg-1)" aria-hidden="true" />}
+            key={apiKey.id}
             title={apiKey.name}
             textMode="personal"
             wrapTitle
-            value={`${apiKey.keyPrefix}…`}
+            wrapDescription
+            description={`${apiKey.keyPrefix}… ${[apiKey.isReadOnly ? t('orbitMcp.permReadOnly') : t('orbitMcp.permReadWrite'), scopes, `${t('orbitMcp.created')}: ${displayDateMedium(apiKey.createdAtUtc)}`, `${t('orbitMcp.lastUsed')}: ${used}`, ends].join('. ')}.`}
             chevron={false}
-            action={{
-              icon: 'trash',
-              label: t('profile.apiKeys.revokeNamed', { name: apiKey.name }),
-              danger: true,
-              onPress: () => onRevoke(apiKey.id),
-            }}
+            action={{ icon: 'trash', label: t('profile.apiKeys.revokeNamed', { name: apiKey.name }), danger: true, onPress: () => onRevoke(apiKey.id) }}
           />
-          <ApiKeyDetails apiKey={apiKey} />
-        </div>
-      ))}
-    </RowList>
+        )
+      })}
+    </SettingsGroup>
   )
 }

@@ -1,10 +1,11 @@
 import { useTranslations } from 'next-intl'
-import { PADDING, motionDurations, motionEasings, resolveMotionPreset } from '@orbit/shared/theme'
+import { resolveMotionPreset } from '@orbit/shared/theme'
 import { calendarDayLoadingLabel, calendarStatState } from '@orbit/shared/utils/calendar-navigation'
-import { useEffect, useRef, type ReactNode } from 'react'
+import { useEffect, useRef, useSyncExternalStore, type ReactNode } from 'react'
+import { useAccountClockSeed } from '@/lib/account-clock'
 import { useViewportMatch } from '@/hooks/use-viewport-match'
 import { format } from 'date-fns'
-import { type CalendarMonthDisplayState } from '@orbit/shared/utils'
+import type { SceneSpec } from '@orbit/shared/contracts/kit'
 import { CalendarGrid } from '@/components/calendar/calendar-grid'
 import { CalendarSlide } from '@/components/calendar/calendar-slide'
 import { CalendarDayDetail } from '@/components/calendar/calendar-day-detail'
@@ -12,201 +13,136 @@ import { CalendarStats } from '@/components/calendar/calendar-stats'
 import { CalendarWeekView } from '@/components/calendar/calendar-week-view'
 import { CalendarRangeView } from '@/components/calendar/calendar-range-view'
 import { CalendarAgendaView } from '@/components/calendar/calendar-agenda-view'
+import { Caption, Lead } from '@/components/kit/words'
 import { PillButton } from '@/components/ui/pill-button'
-import { OfflineRefusal } from '@/components/ui/offline-refusal'
-import { useFlag } from '@/hooks/use-flag'
-import { usePathname, useRouter, useSearchParams } from 'next/navigation'
-import { buildHabitCreateHref } from '@orbit/shared/utils'
 import type { CalendarScreenState } from './use-calendar-screen-state'
 
-interface CalendarMonthFeedbackProps {
-  state: CalendarMonthDisplayState
-  text: string | null
-  createLabel: string
-  createVariant: 'primary' | 'secondary'
-  onCreate: () => void
-  createRefusal?: ReactNode
+function nowIn(timeZone: string | null, at: Date = new Date()): string {
+  return new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: timeZone ?? undefined }).format(at)
 }
 
-function CalendarMonthFeedback({
-  state,
-  text,
-  createLabel,
-  createVariant,
-  onCreate,
-  createRefusal,
-}: Readonly<CalendarMonthFeedbackProps>) {
-  if (state !== 'empty' && (state !== 'future' || !text)) return null
+const MINUTE = 60_000
+const subscribeToMinutes = (onChange: () => void) => {
+  const tick = window.setInterval(onChange, MINUTE)
+  return () => window.clearInterval(tick)
+}
+
+function useNowTime(timeZone: string | null): string | null {
+  const seed = useAccountClockSeed()
+  const seeded = seed ? nowIn(timeZone, new Date(seed.now)) : null
+  return useSyncExternalStore(subscribeToMinutes, () => nowIn(timeZone), () => seeded)
+}
+
+/** The day that the person chose, with its habits and its events. */
+export function CalendarDayPanel({ state, showTitle = true, onOpenEvents, onOpenHabit }: Readonly<{ state: CalendarScreenState; showTitle?: boolean; onOpenEvents?: () => void; onOpenHabit?: (habitId: string) => void }>) {
+  const t = useTranslations()
+  const { selectedDay, todayKey, monthDayEntries, selectedCalendarEvents, showEventSource, calendarEventsState, refetchCalendarEvents, openImport, openOrbitPro, selectedDayLoggable, showRecurring, pendingEntryStates, changeSelectedEntry, monthDisplayState, openHabitCreation, showCreateRefusal, dayFailed, refresh } = state
   return (
-    <div className="flex flex-col items-start gap-3 px-4 py-4" data-testid="calendar-month-empty">
-      {text ? <p className="text-[var(--fg-2)]">{text}</p> : null}
-      {state === 'empty' ? (
-        <PillButton variant={createVariant} size="sm" onClick={onCreate}>
-          {createLabel}
-        </PillButton>
-      ) : null}
-      <div aria-live="polite" aria-atomic="true" className="w-full max-w-[560px]">{createRefusal}</div>
-    </div>
+    <CalendarDayDetail
+      loadingLabel={state.view === 'range' ? undefined : calendarDayLoadingLabel(monthDisplayState, t('calendar.loading'))}
+      onRetryDay={dayFailed && state.view !== 'range' ? () => void refresh() : undefined}
+      dateStr={selectedDay}
+      today={todayKey}
+      showTitle={showTitle}
+      entries={state.view === 'month' ? monthDayEntries : state.selectedEntries}
+      calendarEvents={selectedCalendarEvents}
+      showEventSource={showEventSource}
+      calendarEventsState={calendarEventsState}
+      onRetryCalendarEvents={() => void refetchCalendarEvents()}
+      onReconnectCalendarEvents={() => openImport(null)}
+      onOpenCalendarImport={openImport}
+      onOpenEvents={onOpenEvents}
+      onOpenHabit={onOpenHabit}
+      onViewPro={openOrbitPro}
+      onCreateHabit={() => openHabitCreation(selectedDay)}
+      createRefused={showCreateRefusal}
+      loggable={selectedDayLoggable}
+      showRecurring={showRecurring}
+      pendingEntryStates={pendingEntryStates}
+      onEntryChange={changeSelectedEntry}
+    />
   )
 }
 
-function useCalendarMotionStill(): boolean {
-  const guided = useFlag('orbit_guided_flows')
-  const reducedMotion = useViewportMatch('(prefers-reduced-motion: reduce)')
-  return !guided || reducedMotion
-}
-
-const DAY_CARD_FADE = { duration: motionDurations.base, easing: `cubic-bezier(${motionEasings.standard.join(', ')})` }
-
-function CalendarDayCardSlot({ dayKey, children }: Readonly<{ dayKey: string; children: ReactNode }>) {
-  const slotRef = useRef<HTMLDivElement>(null)
-  const still = useCalendarMotionStill()
-  const shownDay = useRef(dayKey)
-  useEffect(() => {
-    if (shownDay.current === dayKey) return undefined
-    shownDay.current = dayKey
-    const slot = slotRef.current
-    if (still || !slot || typeof slot.animate !== 'function') return undefined
-    const fade = slot.animate([{ opacity: 0 }, { opacity: 1 }], DAY_CARD_FADE)
-    return () => fade.cancel()
-  }, [dayKey, still])
-  return <div ref={slotRef} data-testid="calendar-day-card-slot" style={{ paddingInline: PADDING.screenGutter, paddingBlockStart: PADDING.sectionGap }}>{children}</div>
-}
-
-function calendarActionVariant(wide: boolean): 'primary' | 'secondary' {
-  return wide ? 'secondary' : 'primary'
-}
-function useCreateOnSelectedDay(state: CalendarScreenState, guided: boolean): () => void {
-  const router = useRouter()
-  const pathname = usePathname()
-  const searchParams = useSearchParams()
-  const { isOnline, setShowCreateRefusal, selectedDay, openHabitCreation } = state
-  if (!guided) return openHabitCreation
-  return () => {
-    if (!isOnline) { setShowCreateRefusal(true); return }
-    const query = searchParams.size ? `?${searchParams}` : ''
-    router.push(buildHabitCreateHref({ from: `${pathname}${query}`, date: selectedDay }))
-  }
-}
-
-function CalendarMonthView({ state }: Readonly<{ state: CalendarScreenState }>) {
+function MonthBody({ state }: Readonly<{ state: CalendarScreenState }>) {
   const t = useTranslations()
-  const guided = useFlag('orbit_guided_flows')
-  const createOnSelectedDay = useCreateOnSelectedDay(state, guided)
-  const { currentMonth, selectedDay, todayKey, weekStartsOn, isOnline, isWideDesktop, showCreateRefusal, openImport, showRecurring, showEventSource, calendarEventsState, refetchCalendarEvents, openOrbitPro, isLoading, displayMonthDayMap, openDay, monthDayEntries, selectedCalendarEvents, selectedDayLoggable, pendingEntryStates, changeSelectedEntry, monthDisplayState, monthStatTiles, monthSlide, handleTouchStart, handleTouchEnd } = state
+  const { currentMonth, selectedDay, todayKey, weekStartsOn, displayMonthDayMap, openDay, openDayPage, monthDisplayState, monthSlide, handleTouchStart, handleTouchEnd, openHabitCreation, showCreateRefusal, quietMonth } = state
+  if (quietMonth) {
+    return (
+      <div className="flex flex-1 flex-col" data-testid="calendar-month-empty" onTouchStart={handleTouchStart} onTouchEnd={handleTouchEnd} style={{ touchAction: 'pan-y' }}>
+        <div data-scene="sky" className="k-sky k-grow" />
+        <div className="k-body flex flex-col items-start gap-3 lg:px-0">
+          <Lead>{t(monthDisplayState === 'future' ? 'calendar.futureMonth' : 'calendar.emptyMonth')}</Lead>
+          {monthDisplayState === 'empty' ? <PillButton onClick={() => openHabitCreation(selectedDay)}>{t('habits.createHabit')}</PillButton> : null}
+          {monthDisplayState === 'empty' && showCreateRefusal ? <p role="alert" className="k-cap">{t('offline.create.reason')}</p> : null}
+        </div>
+        <footer className="k-foot k-tabbed" />
+      </div>
+    )
+  }
   const monthKey = format(currentMonth, 'yyyy-MM')
-  return (<div className="flex min-w-0 flex-col">
-    <CalendarSlide
-      direction={monthSlide}
-      stepKey={monthKey}
-      onTouchStart={handleTouchStart}
-      onTouchEnd={handleTouchEnd}
-      style={{ touchAction: 'pan-y' }}
-    >
-      <CalendarGrid
-        key={monthKey}
-        currentMonth={currentMonth}
-        dayMap={displayMonthDayMap}
-        onSelectDay={openDay}
-        selectedDateStr={selectedDay}
-        isLoading={isLoading}
-        weekStartsOn={weekStartsOn}
-        todayKey={todayKey}
-      />
+  const sentence = monthDisplayState === 'future' ? 'calendar.futureMonth' : monthDisplayState === 'empty' ? 'calendar.emptyMonth' : null
+  return (<>
+    {sentence ? <Caption>{t(sentence)}</Caption> : null}
+    <CalendarSlide direction={monthSlide} stepKey={monthKey} onTouchStart={handleTouchStart} onTouchEnd={handleTouchEnd} style={{ touchAction: 'pan-y' }}>
+      <CalendarGrid key={monthKey} currentMonth={currentMonth} dayMap={displayMonthDayMap} onSelectDay={(date) => { openDay(date); if (date !== todayKey) openDayPage() }} selectedDateStr={selectedDay} weekStartsOn={weekStartsOn} todayKey={todayKey} />
     </CalendarSlide>
+  </>)
+}
 
-    <CalendarMonthFeedback
-      state={monthDisplayState}
-      text={guided ? null : t(monthDisplayState === 'future' ? 'calendar.futureMonth' : 'calendar.emptyMonth')}
-      createLabel={t('habits.createHabit')}
-      createVariant={calendarActionVariant(isWideDesktop)}
-      onCreate={createOnSelectedDay}
-      createRefusal={monthDisplayState === 'empty' && showCreateRefusal && !isOnline ? <OfflineRefusal icon="create" title={t('offline.create.title')} reason={t('offline.create.reason')} /> : null}
-    />
-
-    <CalendarDayCardSlot dayKey={selectedDay}>
-      <CalendarDayDetail
-        loadingLabel={calendarDayLoadingLabel(monthDisplayState, t('calendar.loading'))}
-        dateStr={selectedDay}
-        today={todayKey}
-        entries={monthDayEntries}
-        calendarEvents={selectedCalendarEvents}
-        showEventSource={showEventSource}
-        calendarEventsState={calendarEventsState}
-        onRetryCalendarEvents={() => void refetchCalendarEvents()}
-        onReconnectCalendarEvents={() => openImport(null)}
-        onOpenCalendarImport={openImport}
-        onViewPro={openOrbitPro}
-        loggable={selectedDayLoggable}
-        showRecurring={showRecurring}
-        pendingEntryStates={pendingEntryStates}
-        onEntryChange={changeSelectedEntry}
-      />
-    </CalendarDayCardSlot>
-    <div style={{ paddingBlockStart: PADDING.sectionGap }}><CalendarStats
-      stats={monthStatTiles}
-      state={calendarStatState(monthDisplayState)}
-      loadingLabel={t('calendar.loading')}
-      emptyLabel={t('calendar.emptyStat')}
-    /></div>
-  </div>)
+function MonthStats({ state }: Readonly<{ state: CalendarScreenState }>) {
+  const t = useTranslations()
+  if (state.monthDisplayState === 'future' || state.monthDisplayState === 'empty') return null
+  return <CalendarStats stats={state.monthStatTiles} state={calendarStatState(state.monthDisplayState)} emptyLabel={t('calendar.emptyStat')} />
 }
 
 const VIEW_ORDER: readonly CalendarScreenState['view'][] = ['month', 'week', 'range', 'agenda']
 
 function CalendarViewSwitch({ view, children }: Readonly<{ view: CalendarScreenState['view']; children: ReactNode }>) {
   const viewRef = useRef<HTMLDivElement>(null)
-  const still = useCalendarMotionStill()
+  const reducedMotion = useViewportMatch('(prefers-reduced-motion: reduce)')
   const shownView = useRef(view)
   useEffect(() => {
     const before = shownView.current
     if (before === view) return undefined
     shownView.current = view
     const element = viewRef.current
-    if (still || !element || typeof element.animate !== 'function') return undefined
+    if (reducedMotion || !element || typeof element.animate !== 'function') return undefined
     const preset = resolveMotionPreset('tab-switch')
     const shift = (VIEW_ORDER.indexOf(view) > VIEW_ORDER.indexOf(before) ? 1 : -1) * preset.shift
     const enter = element.animate([{ opacity: 0, transform: `translateX(${shift}px)` }, { opacity: 1, transform: 'translateX(0)' }],
       { duration: preset.enterDuration, easing: `cubic-bezier(${preset.enterEasing.join(', ')})` })
     return () => enter.cancel()
-  }, [view, still])
-  return <div ref={viewRef} data-calendar-view={view} className="flex min-h-0 flex-1 flex-col">{children}</div>
+  }, [view, reducedMotion])
+  return <div ref={viewRef} data-calendar-view={view} className="flex min-h-full flex-1 flex-col">{children}</div>
 }
 
-export function CalendarViewRouter({ state }: Readonly<{ state: CalendarScreenState }>) {
-  return <CalendarViewSwitch view={state.view}><CalendarViewBody state={state} /></CalendarViewSwitch>
+/** What Orbit does on the shown view: it stands on today, on the line of now, or on the path. */
+export function calendarScene(state: CalendarScreenState): SceneSpec {
+  if (state.view === 'week') return { act: 'perch', options: { target: 'wire-now', x: 0.5, size: 0.5, dy: 0.02, jump: 0.5, looks: [['string-now', 0.5, 0.5, 0], ['event', 0.5, 0.5]] } }
+  if (state.view === 'range') return { act: 'walk', options: { target: 'snake-day', size: 0.44, step: 1, to: Math.max(0, state.rangeModel.days.findIndex((day) => day.isToday)), high: 0.6, beat: 0.7 } }
+  if (state.view === 'agenda') return { act: 'perch', options: { target: 'nowline', x: 0.8, size: 0.6, looks: [['hour', 0.3, 0.5, 0], ['hour', 0.3, 0.5, 1]] } }
+  if (state.quietMonth && state.monthDisplayState === 'future') return { act: 'search', options: { target: 'sky', size: 1.4 } }
+  if (state.quietMonth) return { act: 'beside', options: { target: 'sky', name: 'plant', thing: 1.8, tall: 1.12, size: 1.15 } }
+  return { act: 'perch', options: { target: 'day-now', x: 0.5, size: 0.26, jump: state.isWideDesktop ? 0.6 : 0.5, looks: [['day', 0.5, 0.5, 6], ['day', 0.5, 0.5, 17], ['row', 0.4, 0.5]] } }
 }
 
-function CalendarViewBody({ state }: Readonly<{ state: CalendarScreenState }>) {
-  const t = useTranslations()
-  const { view, timeZone, todayKey, weekSlide, displayTime, dateFnsLocale, agendaStart, rangeLoading, displayRangeDayMap, gridColumns, openDay, rangeLabel, rangeModel, weekdayLabels, rangeStatTiles } = state
-  if (view === 'month') return (<CalendarMonthView state={state} />)
-  if (view === 'week') return (<CalendarWeekView
-    columns={gridColumns}
-    dayMap={displayRangeDayMap}
-    slideDirection={weekSlide}
-    isLoading={rangeLoading}
-    onSelectDay={openDay}
-    displayTime={displayTime}
-    dateFnsLocale={dateFnsLocale}
-    allDayLabel={t('calendar.timeGrid.noSetTime')}
-    nowLabel={t('calendar.timeGrid.now')}
-    timeZone={timeZone}
-  />)
-  if (view === 'range') return (<CalendarRangeView
-    model={rangeModel}
-    weekdayLabels={weekdayLabels}
-    rangeLabel={rangeLabel}
-    isLoading={rangeLoading}
-    loadingLabel={t('common.loading')}
-    stats={rangeStatTiles}
-  />)
-  return (<CalendarAgendaView
-    startDate={agendaStart}
-    dayMap={displayRangeDayMap}
-    displayTime={displayTime}
-    todayKey={todayKey}
-    isLoading={rangeLoading}
-    loadingLabel={t('common.loading')}
-  />)
+/** The body of the shown view, and what stands beside it in a window. */
+export function useCalendarViewParts(state: CalendarScreenState): { main: ReactNode; side: ReactNode } {
+  const { view, timeZone, todayKey, weekSlide, displayTime, agendaStart, displayRangeDayMap, gridColumns, openDay, openImport, rangeModel, rangeLabel, rangeStatTiles, allCalendarEvents, showEventSource, selectedDay, isWideDesktop } = state
+  const nowTime = useNowTime(timeZone)
+  const day = <CalendarDayPanel state={state} showTitle />
+  if (view === 'month') return { main: <CalendarViewSwitch view={view}><MonthBody state={state} />{isWideDesktop ? null : <><div className="k-s16" /><MonthStats state={state} />{state.quietMonth ? null : day}</>}</CalendarViewSwitch>, side: <><MonthStats state={state} />{state.quietMonth && state.monthDisplayState === 'empty' ? null : day}</> }
+  if (view === 'week') return {
+    main: <CalendarViewSwitch view={view}><CalendarWeekView columns={gridColumns} dayMap={displayRangeDayMap} events={allCalendarEvents} selectedDay={selectedDay} nowTime={nowTime} slideDirection={weekSlide} onSelectDay={openDay} onOpenEvent={openImport} showEventSource={showEventSource} displayTime={displayTime} /></CalendarViewSwitch>,
+    side: day,
+  }
+  if (view === 'range') return {
+    main: <CalendarViewSwitch view={view}><CalendarRangeView model={rangeModel} rangeLabel={rangeLabel} todayKey={todayKey} onPick={state.openPicker} chosen={selectedDay} onChoose={state.setSelectedDay} />{isWideDesktop ? null : <>{day}<div className="k-s16" /><CalendarStats stats={rangeStatTiles} /></>}</CalendarViewSwitch>,
+    side: <><CalendarStats stats={rangeStatTiles} />{day}</>,
+  }
+  return {
+    main: <CalendarViewSwitch view={view}><CalendarAgendaView startDate={agendaStart} dayMap={displayRangeDayMap} events={allCalendarEvents} displayTime={displayTime} todayKey={todayKey} nowTime={nowTime} showEventSource={showEventSource} onImportEvent={openImport} /></CalendarViewSwitch>,
+    side: day,
+  }
 }

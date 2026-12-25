@@ -43,6 +43,7 @@ interface MotionPressableProps extends Omit<PressableProps, 'children' | 'style'
   children?: ReactNode | ((state: MotionRenderState) => ReactNode)
   style?: StyleProp<ViewStyle> | ((state: MotionPressState) => StyleProp<ViewStyle>)
   static?: boolean
+  pressScale?: number
   focusInset?: boolean
   focusOffset?: number
   focusColor?: ColorValue
@@ -52,7 +53,7 @@ interface MotionPressableProps extends Omit<PressableProps, 'children' | 'style'
 }
 
 function useMotionPressableElement(
-  { static: isStatic = false, focusInset = false, focusOffset = FOCUS_OFFSET, focusColor, selectionRingWidth, selectionRingColor, selectionRingRestColor,
+  { static: isStatic = false, pressScale, focusInset = false, focusOffset = FOCUS_OFFSET, focusColor, selectionRingWidth, selectionRingColor, selectionRingRestColor,
     style, children, onPressIn, onPressOut, onFocus, onBlur, ...props }: Readonly<MotionPressableProps>,
   ref: ForwardedRef<View>,
   tokens: AppTokensV2,
@@ -82,7 +83,7 @@ function useMotionPressableElement(
       onPressOut={(event) => { press.value = false; onPressOut?.(event) }}
       style={targetStyle}
     >
-      <PressScale pressed={press} disabled={disabled} scaleEnabled={!isStatic} restStyle={patches.rest} pressedStyle={patches.pressed} style={[face, styles.face]}>
+      <PressScale pressed={press} disabled={disabled} scaleEnabled={!isStatic} scale={pressScale} restStyle={patches.rest} pressedStyle={patches.pressed} style={[face, styles.face]}>
         {selectionRingWidth === undefined ? null : <SelectionRing shape={face} width={selectionRingWidth} color={selectionRingColor ?? tokens.primary} restColor={selectionRingRestColor} shown={selected}
           inset={focusShown ? focusRingInnerEdge(0, focusOffset, false) : 0} reducedMotion={reducedMotion} />}
         {typeof children === 'function' ? children({ focused, press }) : children}

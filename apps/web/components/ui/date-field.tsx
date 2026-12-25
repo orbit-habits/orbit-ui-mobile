@@ -18,11 +18,11 @@ import {
 } from 'date-fns'
 import { Calendar, ChevronLeft, ChevronRight } from '@/components/ui/icons'
 import { useTranslations, useLocale } from 'next-intl'
-import { formatLocaleDate, splitMonthYear } from '@orbit/shared/utils'
+import { formatLocaleDate, getAccountDay, splitMonthYear } from '@orbit/shared/utils'
 import { useProfile } from '@/hooks/use-profile'
 import { YearPicker } from '@/components/ui/year-picker'
-import { FIELD_TRIGGER_MUTED_CONTENT, FIELD_TRIGGER_PERIMETER, FieldTriggerFill } from '@/components/ui/field-trigger'
-import { Sheet, useSheetHost } from '@/components/ui/sheet'
+import { Sheet } from '@/components/ui/sheet'
+import { useSheetHost } from '@/hooks/use-sheet-host'
 
 interface DateFieldProps {
   value: string
@@ -35,9 +35,8 @@ interface DateFieldProps {
   minDate?: string
 }
 
-function dateValueClassName(displayValue: string, appearance: DateFieldProps['appearance']): string | undefined {
-  if (displayValue && appearance !== 'proposed') return undefined
-  return `${!displayValue ? 'text-[var(--fg-3)] ' : ''}${FIELD_TRIGGER_MUTED_CONTENT} group-focus-visible:text-[var(--fg-2)]`
+function placeholderInk(displayValue: string): string | undefined {
+  return displayValue ? undefined : 'text-[var(--fg-3)]'
 }
 
 export function DateField({
@@ -56,11 +55,13 @@ export function DateField({
   const weekStartsOn: 0 | 1 = profile?.weekStartDay ?? 0
   const [isOpen, setIsOpen] = useState(false)
   const [pickerMode, setPickerMode] = useState<'days' | 'years'>('days')
-  const [viewDate, setViewDate] = useState(() => (value ? parseISO(value) : new Date()))
-  const [lastSyncedValue, setLastSyncedValue] = useState(value)
-  if (value !== lastSyncedValue) {
-    setLastSyncedValue(value)
-    if (value) setViewDate(parseISO(value))
+  const [today, setToday] = useState(() => new Date())
+  const [viewDate, setViewDate] = useState(() => (value ? parseISO(value) : today))
+  const openPicker = () => {
+    const accountToday = parseISO(getAccountDay(new Date(), profile?.timeZone ?? undefined))
+    setToday(accountToday)
+    setViewDate(value ? parseISO(value) : accountToday)
+    setIsOpen(true)
   }
   const triggerRef = useRef<HTMLButtonElement>(null)
   useEffect(() => { if (focusRequest) triggerRef.current?.focus() }, [focusRequest])
@@ -102,10 +103,9 @@ export function DateField({
   const rovingDay = useMemo(() => {
     if (focusedDate && isSameMonth(focusedDate, viewDate)) return focusedDate
     if (selectedDate && isSameMonth(selectedDate, viewDate)) return selectedDate
-    const today = new Date()
     if (isSameMonth(today, viewDate)) return today
     return startOfMonth(viewDate)
-  }, [focusedDate, selectedDate, viewDate])
+  }, [focusedDate, selectedDate, today, viewDate])
 
   function prevMonth() {
     setViewDate((d) => subMonths(d, 1))
@@ -151,7 +151,7 @@ export function DateField({
   }
 
   function handleGridKeyDown(e: React.KeyboardEvent) {
-    const anchor = focusedDate ?? selectedDate ?? new Date()
+    const anchor = rovingDay
     let next: Date | null = null
     if (e.key === 'ArrowLeft') next = addDays(anchor, -1)
     else if (e.key === 'ArrowRight') next = addDays(anchor, 1)
@@ -177,12 +177,11 @@ export function DateField({
         aria-haspopup="dialog"
         data-appearance={appearance}
         style={{ color: appearance === 'proposed' ? 'var(--fg-3)' : 'var(--fg-1)' }}
-        className={`press-hit-layer ${FIELD_TRIGGER_PERIMETER} w-full min-h-[54px] bg-[var(--bg-field)] rounded-md py-3 px-4 text-base text-left flex items-center justify-between transition-[scale] duration-[var(--dur-press)] ease-[var(--ease-out)] motion-safe:enabled:active:scale-[0.96]`}
-        onClick={() => (isOpen ? closePicker() : setIsOpen(true))}
+        className="press-hit-layer k-press w-full min-h-[54px] border-0 border-b-[1.5px] border-solid border-[var(--hairline-strong)] bg-transparent rounded-none py-3 px-0 text-base text-left flex items-center justify-between focus-visible:border-[var(--fg-1)] focus-visible:outline-none"
+        onClick={() => (isOpen ? closePicker() : openPicker())}
       >
-        <span className={dateValueClassName(displayValue, appearance)}>{displayValue || placeholder || t('common.selectDate')}</span>
-        <Calendar size={20} strokeWidth={2} className={`text-[var(--fg-3)] ${FIELD_TRIGGER_MUTED_CONTENT}`} />
-        <FieldTriggerFill />
+        <span className={placeholderInk(displayValue)}>{displayValue || placeholder || t('common.selectDate')}</span>
+        <Calendar size={20} strokeWidth={2} className="text-[var(--fg-3)]" />
       </button>
 
       {isOpen ? <Sheet ref={sheetRef} open title={t('common.selectDate')} initialFocus={initialFocusRef} onClose={hidePicker} minimumBodyWidth={7 * MONTH_GRID_TARGET_MIN} virtualizedBody={pickerMode === 'years'}>
@@ -238,9 +237,9 @@ export function DateField({
                   <th
                     key={day.key}
                     scope="col"
-                    className="py-1 text-center text-xs font-normal uppercase text-[var(--fg-3)]"
+                    className="py-1 text-center text-xs font-normal text-[var(--fg-3)]"
                     style={{
-                      fontFamily: 'var(--font-mono)',
+                      fontFamily: 'var(--font-sans)',
                       fontVariantNumeric: 'tabular-nums',
                     }}
                   >
@@ -254,8 +253,7 @@ export function DateField({
                 <tr key={week[0]?.toISOString()}>
                   {week.map((day) => {
                     const isSelected = selectedDate && isSameDay(day, selectedDate)
-                    // react-doctor-disable-next-line rendering-hydration-mismatch-time -- this grid renders only inside the client-opened Sheet, so new Date() never runs during SSR and cannot cause a hydration mismatch https://github.com/thomasluizon/orbit-ui-mobile/issues/243
-                    const isToday = isSameDay(day, new Date())
+                    const isToday = isSameDay(day, today)
                     const isCurrentMonth = isSameMonth(day, viewDate)
 
                     const isRoving = isSameDay(day, rovingDay)

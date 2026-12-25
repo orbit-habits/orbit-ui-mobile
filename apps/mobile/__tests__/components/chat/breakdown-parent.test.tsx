@@ -8,12 +8,11 @@ import type { BulkCreateRequest, BulkCreateResponse } from '@orbit/shared/types/
 import { breakdownSubHabits, makeBulkCreateResponse } from '@orbit/shared/test-support/chat-fixtures'
 import { BreakdownSuggestion } from '@/components/chat/breakdown-suggestion'
 import { ConfirmSheet } from '@/components/ui/confirm-sheet'
-import { renderedText } from '../../support/react-test-renderer'
+import { controlName, renderedText } from '../../support/react-test-renderer'
 
 const recoveryLocale = vi.hoisted((): { current: 'en' | 'pt-BR' } => ({ current: 'en' }))
 const recoveryMessages = { en, 'pt-BR': ptBR }
 const bulkCreate = vi.fn<(request: BulkCreateRequest) => Promise<BulkCreateResponse>>()
-vi.mock('@/hooks/use-habits', () => ({ useBulkCreateHabits: () => ({ mutateAsync: bulkCreate, isPending: false }) }))
 
 vi.mock('@/hooks/use-bulk-create-habits', () => {
 
@@ -39,7 +38,7 @@ function grouping(tree: ReactTestRenderer) {
   return tree.root.findAll(node => typeof node.type === 'string' && node.props.accessibilityRole === 'checkbox' && node.props.accessibilityLabel === 'habits.breakdown.createAsParent')[0]!.props as ControlProps
 }
 function button(tree: ReactTestRenderer, label: string) {
-  return tree.root.findAll(node => typeof node.type === 'string' && (node.props.accessibilityRole === 'button' || node.props.accessibilityRole === 'menuitem') && (renderedText(node.props.children).includes(label) || node.props.accessibilityLabel === label))[0]!.props as ControlProps
+  return tree.root.findAll(node => typeof node.type === 'string' && (node.props.accessibilityRole === 'button' || node.props.accessibilityRole === 'menuitem') && (node.props.accessibilityLabel === label || (node.props.accessibilityLabel === undefined && controlName(node).includes(label))))[0]!.props as ControlProps
 }
 async function approve(tree: ReactTestRenderer) {
   await act(() => button(tree, 'chat.preview.approve').onPress())

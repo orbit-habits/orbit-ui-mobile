@@ -1,78 +1,91 @@
-import { useRouter } from 'expo-router'
-import { deriveProfileAstraFeatures } from '@orbit/shared/utils'
-import { AstraConnections } from '@/components/profile/astra-connections'
-import { ProfileApiKeys } from '@/components/profile/profile-api-keys'
-import { useFlag } from '@/hooks/use-flag'
-import { AstraAllowancePanel } from '@/components/profile/astra-allowance-panel'
-import {
-  type AstraSettingsController,
-  useAstraSettingsController,
-} from '@/components/profile/astra-settings-controller'
-import { ListRow } from '@/components/ui/list-row'
-import { RowList } from '@/components/ui/row-list'
-import { ProBadge } from '@/components/ui/pro-badge'
-import { buildUpgradeHref } from '@/lib/upgrade-route'
-import { isStepUpVerified } from '@/lib/step-up-storage'
-
-import type { Profile } from '@orbit/shared/types/profile'
+import { useState, type ReactNode } from 'react'
+import { useIsFocused, useLocalSearchParams, useRouter } from 'expo-router'
 import { useTranslation } from 'react-i18next'
-import { useState } from 'react'
-import { View } from 'react-native'
+import { parseSentence } from '@orbit/shared/utils'
+import { PROFILE_SCENES } from '@orbit/shared/utils/profile-scenes'
+import type { Profile } from '@orbit/shared/types/profile'
+import { PillButton } from '@/components/ui/pill-button'
+import { MomentScreen, SentenceScreen } from '@/components/kit/screens'
+import { Sentence, SentenceWord } from '@/components/kit/sentence'
+import { TopBar } from '@/components/kit/top-bar'
+import { AstraConnections } from '@/components/profile/astra-connections'
+import { useAstraSettingsController } from '@/components/profile/astra-settings-controller'
+import { ScreenReaderHeading } from '@/components/ui/screen-reader-heading'
+import { FlowScreen } from '@/components/ui/flow-screen'
+import { ProfileApiKeys } from '@/components/profile/profile-api-keys'
+import { ProfileMcp } from '@/components/profile/profile-mcp'
+import { useOverlayBack } from '@/hooks/use-overlay-back'
+import { useConfig } from '@/hooks/use-config'
+import { isStepUpVerified } from '@/lib/step-up-storage'
+import { buildUpgradeHref } from '@/lib/upgrade-route'
 
 interface ProfileContentProps {
   profile: Profile | undefined
   patchProfile: (patch: Partial<Profile>) => void
+  top?: ReactNode
 }
 
-type Translate = ReturnType<typeof useTranslation>['t']
-type Router = ReturnType<typeof useRouter>
-interface RowContext { profile: Profile | undefined; router: Router; t: Translate }
-
-function buildAstraRows(
-  { profile, router, t }: RowContext,
-  settings: AstraSettingsController,
-  apiKeysUnlocked: boolean,
-  guided: boolean,
-) {
-  const onUpgrade = () => router.push(buildUpgradeHref('/profile/ai'))
-  const astraFeatures = deriveProfileAstraFeatures(Boolean(profile?.hasProAccess), settings)
-  return (
-    <View style={{ gap: 32 }}>
-      <View style={{ gap: 24 }}>
-        {profile ? (
-          <AstraAllowancePanel
-            profile={profile}
-            onPlanAction={() => router.push(buildUpgradeHref('/profile/ai'))}
-          />
-        ) : null}
-        {profile ? (
-          <RowList>
-            {astraFeatures.map((feature) => !feature.locked ? (
-              <ListRow
-                key={feature.key}
-                compact
-                textMode="label"
-                title={t(feature.labelKey)}
-                toggle={{ checked: feature.checked, pending: feature.pending, onChange: feature.onToggle }}
-                chevron={false}
-              />
-            ) : (
-              <ListRow key={feature.key} compact textMode="label" title={t(feature.labelKey)} value={<ProBadge alwaysVisible />} chevron={false} onClick={onUpgrade} />
-            ))}
-          </RowList>
-        ) : null}
-      </View>
-      <AstraConnections hasProAccess={Boolean(profile?.hasProAccess)} />
-      <ProfileApiKeys profile={profile} unlocked={apiKeysUnlocked} guided={guided} />
-    </View>
-  )
-}
-
-export function ProfileAstraContent({ profile, patchProfile }: Readonly<ProfileContentProps>) {
-  const guided = useFlag('orbit_guided_flows')
-  const { t } = useTranslation()
+/** The Orbit page is one sentence in the first person. Each word that can change is a button. */
+export function ProfileAstraContent({ profile, patchProfile, top }: Readonly<ProfileContentProps>) {
+  const { t, i18n } = useTranslation()
   const router = useRouter()
+  const settings = useAstraSettingsController(profile, patchProfile)
   const [apiKeysUnlocked] = useState(() => isStepUpVerified('keys'))
-  const astraSettings = useAstraSettingsController(profile, patchProfile)
-  return buildAstraRows({ profile, router, t }, astraSettings, apiKeysUnlocked, guided)
+  const opensKeys = useLocalSearchParams<{ view?: string }>().view === 'keys'
+  const [view, setView] = useState<'main' | 'keys' | 'mcp'>(opensKeys ? 'keys' : 'main')
+  const focused = useIsFocused()
+  useOverlayBack(focused && view !== 'main', () => setView(view === 'mcp' ? 'keys' : 'main'))
+  const [notionRequest, setNotionRequest] = useState(0)
+  const { config } = useConfig()
+  const sentenceKey = config.features.notion_integration?.enabled === true ? 'profile.orbit.sentence' : 'profile.orbit.sentenceNoNotion'
+  const pro = Boolean(profile?.hasProAccess)
+  const upgrade = () => router.push(buildUpgradeHref('/profile/ai'))
+  if (view === 'mcp') return <ProfileMcp top={<TopBar onBack={() => setView('keys')} backLabel={t('common.back')} />} />
+  if (view === 'keys' && !pro) {
+    return (
+      <FlowScreen presentation="route" label={t('orbitMcp.apiKeys')} onDismiss={() => setView('main')}>
+        <MomentScreen
+          bar={false}
+          top={<TopBar onBack={() => setView('main')} backLabel={t('common.back')} />}
+          scene={PROFILE_SCENES.keysLock}
+          title={t('profile.keys.lockTitle')}
+          line={t('profile.apiKeys.description')}
+          ways={<PillButton onPress={upgrade}>{t('profile.apiKeys.unlock')}</PillButton>}
+        />
+      </FlowScreen>
+    )
+  }
+  if (view === 'keys') return <ProfileApiKeys profile={profile} unlocked={apiKeysUnlocked} top={<TopBar onBack={() => setView('main')} backLabel={t('common.back')} />} onBack={() => setView('main')} onMcp={() => setView('mcp')} />
+  const words = {
+    proactive: { text: t(settings.proactiveAstraEnabled ? 'profile.orbit.proactiveOn' : 'profile.orbit.proactiveOff'), press: pro ? settings.onToggleProactive : upgrade },
+    summary: { text: t(settings.aiSummaryEnabled ? 'profile.orbit.summaryOn' : 'profile.orbit.summaryOff'), press: pro ? settings.onToggleSummary : upgrade },
+    notion: { text: 'Notion', press: () => setNotionRequest((count) => count + 1) },
+    calendar: { text: t('profile.connections.googleCalendar'), press: () => router.push('/calendar?import=1') },
+    keys: { text: t('profile.orbit.keysWord', { count: profile?.activeApiKeyCount ?? 0 }), press: () => setView('keys') },
+  }
+  const message = String(i18n.getResource(i18n.language, 'translation', sentenceKey) ?? '')
+  const parts = parseSentence(message, Object.fromEntries(Object.entries(words).map(([id, word]) => [id, word.text])))
+  return (
+    <>
+    <ScreenReaderHeading title={t('profile.groups.astra')} />
+    <SentenceScreen
+      top={top}
+      scene={PROFILE_SCENES.orbit}
+      talk
+      desk={null}
+      sentence={(
+        <>
+          <Sentence>
+            {parts.map((part, index) => {
+              if (typeof part === 'string') return part
+              const word = words[part.id as keyof typeof words]
+              return <SentenceWord key={index} label={t('profile.orbit.change', { value: part.text })} onPress={word.press}>{part.text}</SentenceWord>
+            })}
+          </Sentence>
+          <AstraConnections hasProAccess={pro} request={notionRequest} />
+        </>
+      )}
+    />
+    </>
+  )
 }

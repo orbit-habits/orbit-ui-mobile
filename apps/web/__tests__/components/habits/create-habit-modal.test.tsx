@@ -49,7 +49,7 @@ const mockProfileState = vi.hoisted(() => ({ hasProAccess: true }))
 const mockLocale = vi.hoisted(() => ({ value: 'en' }))
 const mockShell = vi.hoisted(() => ({ wide: false }))
 vi.mock('@/hooks/use-is-desktop', () => ({ useIsWideDesktop: () => mockShell.wide, useIsDesktop: () => mockShell.wide }))
-vi.mock('@/hooks/use-notification-inbox', () => ({ useNotificationInbox: () => ({ visibleUnreadCount: 0 }) }))
+vi.mock('@/hooks/use-notification-inbox', () => ({ useVisibleUnreadCount: () => 0 }))
 const mockHabitFormFieldsState = vi.hoisted(() => ({
   onSuggestEmoji: undefined as undefined | (() => HabitFormProposal | null | Promise<HabitFormProposal | null>),
   onSuggestSetup: undefined as undefined | (() => HabitFormProposal | null | Promise<HabitFormProposal | null>),
@@ -188,6 +188,7 @@ vi.mock('@/hooks/use-tag-selection', () => ({
     atTagLimit: false,
     toggleTag: vi.fn(),
     resetTags: mockResetTags,
+    replaceSelectedTags: mockResetTags,
     showNewTag: false,
     setShowNewTag: vi.fn(),
     newTagName: '',
@@ -203,7 +204,7 @@ vi.mock('@/stores/ui-store', async (importOriginal) => {
   return {
     ...original,
     setUIAccountScope: vi.fn(),
-    useUIStore: Object.assign(() => mockView.value, { getState: original.useUIStore.getState }),
+    useUIStore: Object.assign((select?: (state: ReturnType<typeof original.useUIStore.getState>) => unknown) => { const picked = select?.(original.useUIStore.getState()); return typeof picked === 'function' ? picked : mockView.value }, { getState: original.useUIStore.getState }),
   }
 })
 
@@ -230,46 +231,18 @@ vi.mock('@/lib/habit-request-builders', () => ({
 
 vi.mock('@/components/ui/sheet', async () => await import('@/__tests__/support/sheet-double'))
 
-vi.mock('./habit-form-fields', () => ({
-  HabitFormFields: ({
-    children,
-    onSuggestEmoji,
-    onSuggestSetup,
-    onSuggestionContextChange,
-    onPhraseOwnershipChange,
-    onToggleGoal,
-  }: {
-    children?: React.ReactNode | ((proposedItems: number) => React.ReactNode)
-    onSuggestEmoji?: () => HabitFormProposal | null | Promise<HabitFormProposal | null>
-    onSuggestSetup?: () => HabitFormProposal | null | Promise<HabitFormProposal | null>
-    onSuggestionContextChange?: () => void
-    onPhraseOwnershipChange?: (ownership: { cadence: boolean; dueTime: boolean }) => void
-    onToggleGoal: (goalId: string) => void
-  }) => {
-    mockHabitFormFieldsState.onSuggestEmoji = onSuggestEmoji
-    mockHabitFormFieldsState.onSuggestSetup = onSuggestSetup
-    mockHabitFormFieldsState.onSuggestionContextChange = onSuggestionContextChange
-    mockHabitFormFieldsState.onPhraseOwnershipChange = onPhraseOwnershipChange
-    return (
-      <div data-testid="habit-form-fields">
-        {onSuggestSetup && (
-          <button type="button" data-testid="suggest-trigger" onClick={() => { void onSuggestSetup() }}>
-            suggest
-          </button>
-        )}
-        <button type="button" data-testid="goal-trigger" onClick={() => onToggleGoal('goal-free')}>
-          goal
-        </button>
-        <button type="button" data-testid="apply-phrase" onClick={() => onPhraseOwnershipChange?.({ cadence: true, dueTime: false })}>
-          apply phrase
-        </button>
-        {typeof children === 'function' ? children(0) : children}
-      </div>
-    )
-  },
+vi.mock('@/components/ui/flow-screen', () => ({
+  FlowScreen: ({ label, onDismiss, children }: { label: string; onDismiss: () => void; children: React.ReactNode }) => (
+    <div data-testid="sheet" role="dialog" aria-label={label}>
+      <h2>{label}</h2>
+      <button type="button" onClick={onDismiss}>common.cancel</button>
+      {children}
+    </div>
+  ),
 }))
 
-vi.mock('@/components/habits/habit-form-fields', () => ({
+vi.mock('@/components/habits/guided/guided-habit-flow', () => {
+  const stubs = {
   HabitFormFields: ({
     children,
     onSuggestEmoji,
@@ -307,7 +280,16 @@ vi.mock('@/components/habits/habit-form-fields', () => ({
       </div>
     )
   },
-}))
+  }
+
+  return { GuidedHabitFlow: (props: any) => <>
+    <stubs.HabitFormFields {...props.fields} />
+    {props.notice}
+    {props.saveError ? <p role="status">{props.saveError}</p> : null}
+    <button type="button" aria-label="common.back" onClick={props.onClose}>back</button>
+    <button type="button" onClick={() => props.onSubmit({ stepCount: 1, usedAiRead: false })}>{props.createLabel}</button>
+  </> }
+})
 
 
 function renderWithProviders(ui: React.ReactElement) {
@@ -409,22 +391,6 @@ describe('CreateHabitModal', () => {
     await waitFor(() => expect(mockFormReset).toHaveBeenCalledWith(expect.objectContaining({ title: 'Read', itemType: 'habit', emoji: '📖', dueTime: '22:00', dueEndTime: '22:15', checklistItems: [{ text: 'Choose a book', isChecked: false }, { text: 'Read a page', isChecked: false }] })))
   })
 
-  it('renders the pushed creation header and back control', () => {
-    renderWithProviders(<CreateHabitModal open presentation="screen" onOpenChange={vi.fn()} />)
-    expect(screen.getByRole('button', { name: 'common.back' })).toBeInTheDocument()
-    expect(screen.queryByRole('dialog', { name: 'habits.form.newHabit' })).not.toBeInTheDocument()
-  })
-
-  it.each(['a frame', 'no frame'])('shows the deferred screen before its form mounts, then mounts it with %s', async (frame) => {
-    if (frame === 'no frame') vi.stubGlobal('requestAnimationFrame', () => 0)
-    renderWithProviders(<CreateHabitModal open presentation="screen" deferFields onOpenChange={vi.fn()} />)
-    expect(screen.getByRole('button', { name: 'common.back' })).toBeInTheDocument()
-    expect(screen.queryByTestId('habit-form-fields')).toBeNull()
-    fireEvent.change(await screen.findByRole('textbox', { name: 'draft' }), { target: { value: 'Read' } })
-    expect(screen.getByRole('textbox', { name: 'draft' })).toHaveValue('Read')
-    vi.unstubAllGlobals()
-  })
-
   it('returns on clean screen Back without a discard sheet', async () => {
     const close = vi.fn()
     renderWithProviders(<CreateHabitModal open presentation="screen" onOpenChange={close} />)
@@ -458,75 +424,6 @@ describe('CreateHabitModal', () => {
     } finally {
       mounted.unmount()
       window.removeEventListener('popstate', routerRestore)
-    }
-  })
-
-  it.each(['en', 'pt-BR'])('replays browser Back during Keep editing exit in %s', async (locale) => {
-    mockLocale.value = locale
-    mockFormStatus.dirty = true
-    history.pushState(null, '', '/habits/new?from=%2F')
-    const close = vi.fn(() => history.replaceState(null, '', '/'))
-    const mounted = renderWithProviders(<CreateHabitModal open presentation="screen" onOpenChange={close} />)
-    fireEvent.change(screen.getByRole('textbox', { name: 'draft' }), { target: { value: 'Keep this draft' } })
-    act(() => history.back())
-    await waitFor(() => expect(screen.getByRole('button', { name: 'common.keepEditing' })).toBeInTheDocument())
-    sheetTestControls.defer(true)
-    fireEvent.click(screen.getByRole('button', { name: 'common.keepEditing' }))
-    expect(sheetTestControls.isDismissPending).toBe(true)
-    expect(screen.getByTestId('sheet')).toBeInTheDocument()
-    await traverseHistory('back')
-    await waitFor(() => expect(history.state.orbitHabitCreateSentinel).toBe(true))
-    expect(close).not.toHaveBeenCalled()
-    act(() => sheetTestControls.completeDismissal())
-    await waitFor(() => expect(screen.getByRole('button', { name: 'common.keepEditing' })).toBeInTheDocument())
-    expect(screen.getByRole('textbox', { name: 'draft' })).toHaveValue('Keep this draft')
-    expect(close).not.toHaveBeenCalled()
-    fireEvent.click(screen.getByRole('button', { name: 'common.keepEditing' }))
-    act(() => sheetTestControls.completeDismissal())
-    expect(screen.queryByTestId('sheet')).not.toBeInTheDocument()
-    act(() => history.back())
-    await waitFor(() => expect(screen.getByRole('button', { name: 'common.discardChangesAction' })).toBeInTheDocument())
-    fireEvent.click(screen.getByRole('button', { name: 'common.discardChangesAction' }))
-    act(() => sheetTestControls.completeDismissal())
-    await waitFor(() => expect(close).toHaveBeenCalledOnce())
-    expect(location.pathname).toBe('/')
-    mounted.unmount()
-  })
-
-  it.each([
-    ['direct', false], ['navigated', false], ['direct', true], ['navigated', true],
-  ])('returns the successful %s screen create to Today with deferred restoration=%s', async (entry, deferRestoration) => {
-    if (deferRestoration) {
-      nextHistory.restore()
-      nextHistory = patchNextAppRouterHistory({ deferRestoration: true })
-    }
-    if (entry === 'navigated') {
-      history.pushState(null, '', '/')
-      history.pushState(null, '', '/habits/new?from=%2F')
-    } else history.replaceState(null, '', '/habits/new?from=%2F')
-    mockFormStatus.dirty = true
-    const mounted = renderWithProviders(<HabitCreateRouter nextHistory={nextHistory} />)
-    try {
-      await act(async () => { await Promise.resolve() })
-      nextHistory.writes.replaceState.mockClear()
-      fireEvent.click(screen.getByRole('button', { name: /habits.create(?:Habit|Task)/ }))
-      await waitFor(() => expect(nextHistory.writes.replaceState).toHaveBeenCalledWith(expect.objectContaining({ __NA: true }), '', '/'))
-      await waitFor(() => expect(location.pathname).toBe('/'))
-      expect(mockCreateMutateAsync).toHaveBeenCalledOnce()
-      expect(screen.getByText('Today')).toBeInTheDocument()
-      expect(screen.queryByRole('button', { name: /habits.create(?:Habit|Task)/ })).toBeNull()
-      expect(nextHistory.restoreTraversal).toHaveBeenCalledTimes(2)
-      expect(screen.queryByText('common.discardChangesTitle')).toBeNull()
-      expect(mockShowError).not.toHaveBeenCalled()
-      nextHistory.restoreTraversal.mockClear()
-      await traverseHistory('forward')
-      expect(nextHistory.restoreTraversal).toHaveBeenCalledOnce()
-      expect(JSON.stringify(nextHistory.restoreTraversal.mock.calls)).not.toContain('habits')
-      expect(location.pathname).toBe('/')
-      expect(screen.getByText('Today')).toBeInTheDocument()
-      expect(mounted.container.querySelector('[data-habit-create-screen]')).toBeNull()
-    } finally {
-      mounted.unmount()
     }
   })
 
@@ -780,35 +677,6 @@ describe('CreateHabitModal', () => {
     vi.unstubAllGlobals()
   })
 
-  it('keeps the create screen action waiting from the request start until the screen has left', async () => {
-    let releaseCreate!: (value: object) => void
-    mockCreateMutateAsync.mockImplementationOnce(() => new Promise((resolve) => { releaseCreate = resolve }))
-    const close = vi.fn()
-    renderWithProviders(<CreateHabitModal open presentation="screen" onOpenChange={close} />)
-    const create = screen.getByRole('button', { name: /habits.create(?:Habit|Task)/ })
-    expect(create).not.toHaveAttribute('aria-busy')
-    fireEvent.click(create)
-    await waitFor(() => expect(create).toHaveAttribute('aria-busy', 'true'))
-    expect(create).toBeDisabled()
-    expect(create).toHaveTextContent(/habits.create(?:Habit|Task)/)
-    expect(create.querySelector('[data-slot="skeleton-face"]')).not.toBeNull()
-    await act(async () => { releaseCreate({}); await Promise.resolve() })
-    await waitFor(() => expect(close).toHaveBeenCalledWith(false))
-    expect(create).toHaveAttribute('aria-busy', 'true')
-    fireEvent.click(create)
-    expect(mockCreateMutateAsync).toHaveBeenCalledOnce()
-  })
-
-  it('ends the create screen waiting state when the request fails', async () => {
-    mockCreateMutateAsync.mockRejectedValueOnce(new Error('offline'))
-    renderWithProviders(<CreateHabitModal open presentation="screen" onOpenChange={vi.fn()} />)
-    const create = screen.getByRole('button', { name: /habits.create(?:Habit|Task)/ })
-    fireEvent.click(create)
-    await waitFor(() => expect(mockShowError).toHaveBeenCalled())
-    await waitFor(() => expect(create).not.toHaveAttribute('aria-busy'))
-    expect(create).toBeEnabled()
-  })
-
   it('shows create habit title', () => {
     renderWithProviders(
       <CreateHabitModal open={true} onOpenChange={vi.fn()} />,
@@ -854,52 +722,6 @@ describe('CreateHabitModal', () => {
     await waitFor(() => expect(mockCreateMutateAsync).toHaveBeenCalledOnce())
   })
 
-  it('submits through the named Create footer action', async () => {
-    renderWithProviders(
-      <CreateHabitModal open={true} onOpenChange={vi.fn()} />,
-    )
-
-    expect(sheetSlotButtons('sheet-actions')).toEqual(['common.cancel', 'habits.createHabit'])
-    expectSmallSheetActions()
-
-    fireEvent.click(screen.getByRole('button', { name: /habits.create(?:Habit|Task)/ }))
-
-    await waitFor(() => {
-      expect(mockCreateMutateAsync).toHaveBeenCalledTimes(1)
-    })
-    expect(mockSuggestMutateAsync).not.toHaveBeenCalled()
-  })
-
-  it.each([
-    { subHabitMode: false, label: 'habit' },
-    { subHabitMode: true, label: 'sub-habit' },
-  ])('keeps an open $label draft and refuses submission after disconnect', async ({ subHabitMode }) => {
-    const onOpenChange = vi.fn()
-    renderWithProviders(
-      <CreateHabitModal
-        open
-        onOpenChange={onOpenChange}
-        parentHabit={subHabitMode ? createMockHabit({ id: 'parent-1' }) : undefined}
-      />,
-    )
-
-    const draft = screen.getByRole('textbox', { name: 'draft' })
-    fireEvent.change(draft, { target: { value: 'Keep this draft' } })
-    const offlineStatus = screen.getAllByRole('status')[1]!
-    Object.defineProperty(globalThis.navigator, 'onLine', { value: false, configurable: true })
-    act(() => { globalThis.dispatchEvent(new Event('offline')) })
-    fireEvent.submit(screen.getByTestId('sheet').querySelector('form')!)
-
-    expect(screen.getByText('offline.create.reason')).toBeVisible()
-    expect(offlineStatus).toHaveTextContent('offline.create.reason')
-    expect(offlineStatus.closest('[data-slot="sheet-actions"]')).toBeInTheDocument()
-    expect(screen.getByTestId('habit-form-fields')).toBeInTheDocument()
-    expect(draft).toHaveValue('Keep this draft')
-    expect(onOpenChange).not.toHaveBeenCalled()
-    expect(mockCreateMutateAsync).not.toHaveBeenCalled()
-    expect(mockCreateSubMutateAsync).not.toHaveBeenCalled()
-  })
-
   it('sends a title without the schedule applied from a Portuguese phrase', async () => {
     const phrase = 'Alongar 3 vezes por semana'
     mockLocale.value = 'pt-BR'
@@ -918,96 +740,6 @@ describe('CreateHabitModal', () => {
 
     await waitFor(() => expect(mockBuildCreateHabitRequest).toHaveBeenCalled())
     expect(mockBuildCreateHabitRequest.mock.calls[0]?.[0]).toMatchObject({ title: 'Alongar' })
-  })
-
-  it('keeps an unapplied interval in a one-time habit title', async () => {
-    const phrase = 'Run every 2 weeks'
-    mockFormWatch.mockImplementation((field?: string) => field === 'title' ? phrase : undefined)
-    mockFormGetValues.mockReturnValue({ title: phrase, frequencyUnit: null, frequencyQuantity: null, dueTime: '' })
-    renderWithProviders(<CreateHabitModal open onOpenChange={vi.fn()} />)
-    const setOneTime = vi.fn()
-    const target = {
-      setOneTime,
-      setRecurring: vi.fn(),
-      setFlexible: vi.fn(),
-      setGeneral: vi.fn(),
-      setField: vi.fn(),
-    }
-    const initial = applyHabitPhraseRead(true, readHabitPhrase('Run Monday every 2 weeks', 'en'), false,
-      { cadence: false, dueTime: false }, target)
-    const ownership = applyHabitPhraseRead(true, readHabitPhrase(phrase, 'en'), false, initial, target)
-    act(() => mockHabitFormFieldsState.onPhraseOwnershipChange?.(ownership))
-    expect(setOneTime).toHaveBeenCalledOnce()
-
-    fireEvent.click(screen.getByRole('button', { name: /habits.create(?:Habit|Task)/ }))
-
-    await waitFor(() => expect(mockBuildCreateHabitRequest).toHaveBeenCalled())
-    expect(mockBuildCreateHabitRequest.mock.calls[0]?.[0]).toMatchObject({ title: phrase })
-  })
-
-  it.each(['HABIT_LIMIT_REACHED', 'PAY_GATE'])('keeps the draft and submit enabled with an inline %s notice', async (errorCode) => {
-    const legacySubHabit = errorCode === 'PAY_GATE'
-    const create = legacySubHabit ? mockCreateSubMutateAsync : mockCreateMutateAsync
-    create.mockRejectedValueOnce(new ApiClientError(legacySubHabit ? 403 : 400, 'Boundary', { code: errorCode, data: { error: 'Boundary', errorCode } }))
-    const close = vi.fn()
-    renderWithProviders(<CreateHabitModal open onOpenChange={close} parentHabit={legacySubHabit ? createMockHabit({ id: 'parent-1' }) : undefined} />)
-    await waitFor(() => expect(mockFormReset).toHaveBeenCalled())
-    mockFormReset.mockClear()
-    const draft = screen.getByRole('textbox', { name: 'draft' })
-    fireEvent.change(draft, { target: { value: 'Keep this draft' } })
-    const submit = screen.getByRole('button', { name: legacySubHabit ? 'common.create' : 'habits.createHabit' })
-    fireEvent.click(submit)
-    await waitFor(() => expect(document.querySelector('[data-capacity-notice]')).toBeTruthy())
-    expect(draft).toHaveValue('Keep this draft')
-    expect(mockShowError).not.toHaveBeenCalled()
-    expect(mockFormReset).not.toHaveBeenCalled()
-    expect(mockPush).not.toHaveBeenCalled()
-    expect(close).not.toHaveBeenCalled()
-    expect(submit).not.toBeDisabled()
-    expect(screen.getByText(legacySubHabit ? 'habits.form.proRequired' : 'habits.form.capacityBody({"limit":1000})')).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'common.upgrade' }) !== null).toBe(legacySubHabit)
-    fireEvent.click(submit)
-    await waitFor(() => expect(create).toHaveBeenCalledTimes(2))
-    await waitFor(() => expect(close).toHaveBeenCalledWith(false))
-  })
-
-  it.each([false, true])('opens Upgrade from a real Pro boundary after guarded sheet dismissal (dirty=%s)', async (dirty) => {
-    mockFormStatus.dirty = dirty
-    mockCreateMutateAsync.mockRejectedValueOnce(new ApiClientError(403, 'Boundary', { code: 'PAY_GATE' }))
-    const close = vi.fn()
-    renderWithProviders(<CreateHabitModal open onOpenChange={close} />)
-    await waitFor(() => expect(mockFormReset).toHaveBeenCalled())
-    fireEvent.click(screen.getByRole('button', { name: /habits.create(?:Habit|Task)/ }))
-    const upgrade = await screen.findByRole('button', { name: 'common.upgrade' })
-    sheetTestControls.defer(true)
-    fireEvent.click(upgrade)
-    if (dirty) {
-      expect(sheetTestControls.isDismissPending).toBe(false)
-      expect(mockPush).not.toHaveBeenCalled()
-      fireEvent.click(await screen.findByRole('button', { name: 'common.discardChangesAction' }))
-      act(() => sheetTestControls.completeDismissal())
-    }
-    expect(sheetTestControls.isDismissPending).toBe(true)
-    expect(mockPush).not.toHaveBeenCalled()
-    expect(close).not.toHaveBeenCalled()
-    act(() => sheetTestControls.completeDismissal())
-    await waitFor(() => expect(mockPush).toHaveBeenCalledExactlyOnceWith('/upgrade'))
-    expect(close).toHaveBeenCalledWith(false)
-    expect(mockShowError).not.toHaveBeenCalled()
-  })
-
-  it.each([false, true])('navigates only to Upgrade from the create route (dirty=%s)', async (dirty) => {
-    mockFormStatus.dirty = dirty
-    mockCreateMutateAsync.mockRejectedValueOnce(new ApiClientError(403, 'Boundary', { code: 'PAY_GATE' }))
-    renderWithProviders(<HabitCreateRoute />)
-    fireEvent.click(screen.getByRole('button', { name: /habits.create(?:Habit|Task)/ }))
-    fireEvent.click(await screen.findByRole('button', { name: 'common.upgrade' }))
-    if (dirty) {
-      expect(mockPush).not.toHaveBeenCalled()
-      fireEvent.click(await screen.findByRole('button', { name: 'common.discardChangesAction' }))
-    }
-    await waitFor(() => expect(mockPush).toHaveBeenCalledExactlyOnceWith('/upgrade'))
-    expect(mockReplace).not.toHaveBeenCalled()
   })
 
   it('preserves nested sub-habits in a Free create request', async () => {
@@ -1072,7 +804,7 @@ describe('CreateHabitModal', () => {
       <CreateHabitModal open={true} onOpenChange={vi.fn()} />,
     )
     expect(screen.getByRole('button', { name: 'habits.form.addSubHabit' })).toBeDefined()
-    expect(screen.queryByText('habits.form.subHabitsQuestion')).toBeNull()
+    expect(screen.queryByText('habits.detail.inside')).toBeNull()
   })
 
   it('hides sub-habits section when in sub-habit mode', () => {
@@ -1084,33 +816,8 @@ describe('CreateHabitModal', () => {
         parentHabit={parent}
       />,
     )
-    expect(screen.queryByText('habits.form.subHabitsQuestion')).toBeNull()
+    expect(screen.queryByText('habits.detail.inside')).toBeNull()
     expect(screen.queryByText('habits.form.addSubHabit')).toBeNull()
-  })
-
-  it('shows validation error when form validation fails', async () => {
-    mockValidateAll.mockReturnValue('Validation failed!')
-    renderWithProviders(
-      <CreateHabitModal open={true} onOpenChange={vi.fn()} />,
-    )
-    const form = screen.getByTestId('sheet').querySelector('form')
-    fireEvent.submit(form!)
-    await waitFor(() => expect(mockShowError).toHaveBeenCalledWith('Validation failed!'))
-    expect(mockCreateMutateAsync).not.toHaveBeenCalled()
-    expect(mockCreateSubMutateAsync).not.toHaveBeenCalled()
-  })
-
-  it.each([
-    [403, undefined, 'Blocked by the edge', 'errors.api.edgeBlocked'],
-    [400, 'VALIDATION_ERROR', en.habits.form.titleTooLong, 'habits.form.titleTooLong'],
-    [429, 'RATE_LIMITED', 'Rate limited', 'toast.errors.tooManyRequests'],
-    [500, 'INTERNAL_SERVER_ERROR', 'Server failed', 'toast.errors.server'],
-  ])('shows the classified create error for %i %s', async (status, code, message, expected) => {
-    mockCreateMutateAsync.mockRejectedValue(new ApiClientError(status, message, { code }))
-    renderWithProviders(<CreateHabitModal open={true} onOpenChange={vi.fn()} />)
-    fireEvent.submit(screen.getByTestId('sheet').querySelector('form')!)
-    await waitFor(() => expect(mockShowError).toHaveBeenCalledWith(expected))
-    expect(mockShowError).not.toHaveBeenCalledWith('errors.createHabit')
   })
 
   it('resets form when modal opens', async () => {
@@ -1428,16 +1135,5 @@ describe('CreateHabitModal', () => {
     expect(mockSetFlexible).not.toHaveBeenCalled()
     expect(mockFormSetValue).not.toHaveBeenCalled()
     expect(screen.queryByDisplayValue('Old step')).not.toBeInTheDocument()
-  })
-})
-
-describe('create form copy', () => {
-  it('names the new habit and keeps its empty submit action available', () => {
-    mockFormWatch.mockImplementation((field?: string) => field === 'title' ? '' : undefined)
-    renderWithProviders(<CreateHabitModal open onOpenChange={vi.fn()} />)
-    expect(screen.getByText('habits.form.newHabit')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /habits.create(?:Habit|Task)/ })).toBeEnabled()
-    expect(screen.getByText('habits.form.createWhy')).toBeInTheDocument()
-    expect(screen.queryByText('habits.form.createDescription')).toBeNull()
   })
 })

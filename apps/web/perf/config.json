@@ -4,6 +4,7 @@
     "total-blocking-time": "1200 ms. Warm batch medians: mean 792.1 ms, sd 131.4 ms, max 1058.2 ms, so 1200 (just above mean+3sd) fails no clean batch and still fails a regression that adds about 400 ms of main-thread blocking. Re-derive if the warm median moves by more than about 20 percent.",
     "largest-contentful-paint": "Reporting only. On this runner clean and regressed five-run batches overlap (a 500 ms server-render delay passed a 7800 ms median gate), so apps/web/perf/report-lcp.mjs prints all five values and summary statistics without failing the job. Do not restore an LCP gate without a runner whose clean and regressed distributions separate.",
     "resource-summary:script:size": "820000 bytes. Batch medians of script transferSize spanned 749508 to 770185 bytes (2.8 percent), and 820000 is 6.5 percent above the largest, tight enough to catch a real dependency or code-splitting regression.",
+    "maxWaitForLoad": "15000 ms. The page keeps its event stream open, so Lighthouse never sees an idle network and always waits for the complete limit. The page itself is idle after about one second. In seven alternating rounds, 15 s and the default 45 s gave the same script size and medians of 1080 ms and 1134 ms for total-blocking-time, a difference below one sd. A script that starts later than 15 s after the navigation is not in the budgets, and none did in the 14 measurements.",
     "aggregation": "Five runs with independent median aggregation for total-blocking-time and script size."
   },
   "startServer": {
@@ -24,7 +25,8 @@
   "settings": {
     "onlyCategories": [
       "performance"
-    ]
+    ],
+    "maxWaitForLoad": 15000
   },
   "budgets": {
     "total-blocking-time": 1200,

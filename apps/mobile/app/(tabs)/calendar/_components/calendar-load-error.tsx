@@ -1,30 +1,45 @@
-import { useMemo } from 'react'
-import { Text, View } from 'react-native'
+import type { ReactNode } from 'react'
+import { View } from 'react-native'
 import { useTranslation } from 'react-i18next'
 import { isNetworkUnavailableError } from '@orbit/shared/utils'
-import { ErrorState } from '@/components/ui/error-state'
-import { IconButton } from '@/components/ui/icon-button'
-import { RefreshCw } from '@/components/ui/icons'
-import { useFlag } from '@/hooks/use-flag'
+import { BigTitle } from '@/components/kit/big-title'
+import { MomentScreen, PageScreen, Sky } from '@/components/kit/screens'
+import { SIZES } from '@/components/kit/sizes'
+import { useScreen } from '@/components/kit/use-screen'
+import { RetryWay } from '@/components/kit/ways'
+import { Lead } from '@/components/kit/words'
+import { useShellScrollerClearance } from '@/components/shell/shell-scroller-clearance'
 import { useOffline } from '@/hooks/use-offline'
-import type { createTokensV2 } from '@/lib/theme'
-import { createStyles } from './calendar-screen-styles'
 
-/** The load failure of the calendar views. With the guided flows on it is the shared state surface: Orbit in Parado, one first person line and the retry, centred in the free area. A read that failed for want of a connection says so. With the flag off it is the kit card. */
-export function CalendarLoadError({ onRetry, tokens, error }: Readonly<{ onRetry: () => void; tokens: ReturnType<typeof createTokensV2>; error?: unknown }>) {
+const FAILED_SCENE = { act: 'chain', options: { target: 'sky', state: 'cut', size: 0.95 } } as const
+
+/** The calendar did not open. Orbit holds two loose links, and the retry is the one way on. A read that failed for want of a connection says so. */
+export function CalendarLoadError({ onRetry, error, top, head }: Readonly<{ onRetry: () => void; error?: unknown; top?: ReactNode; head?: ReactNode }>) {
   const { t } = useTranslation()
-  const guided = useFlag('orbit_guided_flows')
   const { isOnline } = useOffline()
-  const styles = useMemo(() => createStyles(), [])
-  const retry = <IconButton label={t('common.retry')} onClick={onRetry}><RefreshCw size={20} strokeWidth={1.5} accessible={false} /></IconButton>
-  if (guided) {
-    const offline = !isOnline || isNetworkUnavailableError(error)
-    return <ErrorState fullSurface message={t(offline ? 'offline.description' : 'calendar.orbit.loadError')} action={retry} />
-  }
-  return <View style={styles.errorWrap}>
-    <View style={[styles.errorCard, { backgroundColor: tokens.bgCard, outlineColor: tokens.hairline }]}>
-      <Text style={[styles.errorText, { color: tokens.fg2 }]}>{t('calendar.loadError')}</Text>
-      {retry}
-    </View>
-  </View>
+  const offline = !isOnline || isNetworkUnavailableError(error)
+  const { margin } = useScreen()
+  const clearance = useShellScrollerClearance()
+  const line = t(offline ? 'offline.description' : 'calendar.loadError')
+  const retry = <RetryWay label={t('calendar.retry')} onRetry={onRetry} />
+  if (head) return (
+    <PageScreen top={top} head={head} scene={FAILED_SCENE} fill>
+      <View style={{ flex: 1, alignItems: 'flex-start', gap: 12, paddingHorizontal: margin, paddingBottom: clearance === 0 ? SIZES.scroll.bottom : clearance }}>
+        <View style={{ flex: 1, alignSelf: 'stretch' }}><Sky /></View>
+        <BigTitle>{t('calendar.failTitle')}</BigTitle>
+        <Lead>{line}</Lead>
+        {retry}
+      </View>
+    </PageScreen>
+  )
+  return (
+    <MomentScreen
+      announce="alert"
+      top={top}
+      title={t('calendar.failTitle')}
+      line={line}
+      ways={retry}
+      scene={FAILED_SCENE}
+    />
+  )
 }

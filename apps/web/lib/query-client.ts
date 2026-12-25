@@ -26,6 +26,8 @@ export function createQueryClient(): QueryClient {
       queries: {
         staleTime: 5 * 60 * 1000,
         gcTime: getQueryGcTime(24 * 60 * 60 * 1000),
+        // WHY: The default mode pauses a query while the browser is offline, so a page with no saved data shows neither data nor an error. https://tanstack.com/query/v5/docs/framework/react/guides/network-mode
+        networkMode: 'always',
         retry: (failureCount, error) => {
           if (typeof navigator !== 'undefined' && !navigator.onLine) return false
           return shouldRetryQuery(failureCount, error)
@@ -35,6 +37,8 @@ export function createQueryClient(): QueryClient {
         refetchOnReconnect: true,
       },
       mutations: {
+        // WHY: The default mode holds a mutation while the browser is offline, so its button loads until the network is back. https://tanstack.com/query/v5/docs/framework/react/guides/network-mode
+        networkMode: 'always',
         retry: false,
       },
     },

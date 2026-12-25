@@ -7,7 +7,7 @@ import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { PersonalText } from '@/components/ui/personal-text'
 import React from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { Pressable, StyleSheet, Text, View } from 'react-native'
+import { Pressable, Text, View } from 'react-native'
 import type { BlockFrameProps } from '@orbit/shared/contracts/blocks'
 import { AccountRowsCard } from '@/components/chat/account-rows-card'
 import { controlName, renderedText } from '../../support/react-test-renderer'
@@ -32,7 +32,7 @@ vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string, para
 vi.mock('expo-clipboard', () => ({ setStringAsync: mocks.setStringAsync }))
 vi.mock('@/components/ui/settings-group', () => ({ SettingsGroup: ({ children }: { children: React.ReactNode }) => <View>{children}</View> }))
 vi.mock('@/components/ui/pill-button', async (importOriginal) => ({ ...await importOriginal<typeof import('@/components/ui/pill-button')>(), Button: ({ children, onClick }: { children: React.ReactNode; onClick: () => void }) => <Pressable accessibilityRole="button" onPress={onClick}><Text>{children}</Text></Pressable> }))
-vi.mock('@/components/ui/block-frame', () => ({ BlockFrame: ({ body, actions }: BlockFrameProps) => <View>{body}{actions}</View> }))
+vi.mock('@/components/chat/block-frame', () => ({ BlockFrame: ({ body, actions }: BlockFrameProps) => <View>{body}{actions}</View> }))
 vi.mock('@/lib/theme', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/theme')>()
   return { ...actual, createTokensV2: () => new Proxy({}, { get: () => '#111111' }) }
@@ -128,6 +128,16 @@ describe('Astra account rows on mobile', () => {
     expect(renderedText(tree.toJSON())).toContain('chat.account.copied')
     expect(renderedText(tree.toJSON())).not.toContain('chat.account.copyError')
     await act(() => tree.unmount())
+  })
+
+  it('takes the word for a copied code back after 2 seconds', async () => {
+    vi.useFakeTimers()
+    const tree = render(<AccountRowsCard accountRows={{ kind: 'referral', surfaceId: 'profile', rows: [], referralCode: 'ORBIT123' }} />)
+    await TestRenderer.act(async () => { await tree.root.findByProps({ accessibilityLabel: 'chat.account.copy' }).props.onPress() })
+    expect(renderedText(tree.toJSON())).toContain('chat.account.copied')
+    TestRenderer.act(() => { vi.advanceTimersByTime(2000) })
+    expect(renderedText(tree.toJSON())).not.toContain('chat.account.copied')
+    vi.useRealTimers()
   })
 
   it('formats a plan date in pt-BR', () => {

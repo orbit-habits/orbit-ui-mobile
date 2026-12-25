@@ -59,14 +59,16 @@ function revealField(root: HTMLElement, viewport: VisualViewport) {
   if (!(field instanceof HTMLElement) || !root.contains(field)
     || !field.matches('input, textarea, [contenteditable="true"]')) return
   for (let parent = field.parentElement; parent && root.contains(parent); parent = parent.parentElement) {
-    if (!/(auto|scroll)/.test(getComputedStyle(parent).overflowY)) continue
+    const style = getComputedStyle(parent)
+    if (!/(auto|scroll)/.test(style.overflowY)) continue
     const bounds = field.getBoundingClientRect()
     const container = parent.getBoundingClientRect()
-    const top = Math.max(container.top + parent.clientTop, viewport.offsetTop) + 24
+    // WHY: a scroller with a sticky foot (the main button of a desk) keeps its room in scroll-padding, so the field ends above that button. https://developer.mozilla.org/en-US/docs/Web/CSS/scroll-padding
+    const top = Math.max(container.top + parent.clientTop, viewport.offsetTop) + Math.max(24, Number.parseFloat(style.scrollPaddingTop) || 0)
     const bottom = Math.min(
       container.top + parent.clientTop + parent.clientHeight,
       viewport.offsetTop + viewport.height,
-    ) - 24
+    ) - Math.max(24, Number.parseFloat(style.scrollPaddingBottom) || 0)
     const delta = bounds.top < top || bounds.height > bottom - top
       ? bounds.top - top
       : Math.max(0, bounds.bottom - bottom)
@@ -74,39 +76,53 @@ function revealField(root: HTMLElement, viewport: VisualViewport) {
   }
 }
 
-export function useKeyboardViewport(rootRef: RefObject<HTMLDivElement | null>) {
+function attachKeyboardViewport(root: HTMLElement, viewport: VisualViewport) {
+  const update = () => {
+    const resize = needsKeyboardViewportResize(viewport)
+    root.style.height = resize ? `${viewport.height}px` : ''
+    root.style.minHeight = resize ? `${viewport.height}px` : ''
+    if (resize) {
+      root.style.setProperty('--keyboard-viewport-height', `${viewport.height}px`)
+    } else {
+      root.style.removeProperty('--keyboard-viewport-height')
+    }
+    if (isKeyboardViewportOpen(viewport)) revealField(root, viewport)
+  }
+  const observer = new ResizeObserver(update)
+  const focus = (event: FocusEvent) => {
+    observer.disconnect()
+    observer.observe(root)
+    if (event.target instanceof HTMLElement) observer.observe(event.target)
+    update()
+  }
+  update()
+  const unsubscribe = subscribeKeyboardViewport(viewport, update)
+  root.addEventListener('focusin', focus)
+  return () => {
+    unsubscribe()
+    observer.disconnect()
+    root.removeEventListener('focusin', focus)
+    root.style.height = ''
+    root.style.minHeight = ''
+    root.style.removeProperty('--keyboard-viewport-height')
+  }
+}
+
+/** Sizes the root to the part of the window that an on-screen keyboard leaves, and scrolls the focused field of the root into that part. */
+export function useKeyboardViewport(rootRef: RefObject<HTMLElement | null>) {
   useLayoutEffect(() => {
     const root = rootRef.current
     const viewport = window.visualViewport
     if (!root || !viewport) return
-    const update = () => {
-      const resize = needsKeyboardViewportResize(viewport)
-      root.style.height = resize ? `${viewport.height}px` : ''
-      root.style.minHeight = resize ? `${viewport.height}px` : ''
-      if (resize) {
-        root.style.setProperty('--keyboard-viewport-height', `${viewport.height}px`)
-      } else {
-        root.style.removeProperty('--keyboard-viewport-height')
-      }
-      if (isKeyboardViewportOpen(viewport)) revealField(root, viewport)
-    }
-    const observer = new ResizeObserver(update)
-    const focus = (event: FocusEvent) => {
-      observer.disconnect()
-      observer.observe(root)
-      if (event.target instanceof HTMLElement) observer.observe(event.target)
-      update()
-    }
-    update()
-    const unsubscribe = subscribeKeyboardViewport(viewport, update)
-    root.addEventListener('focusin', focus)
-    return () => {
-      unsubscribe()
-      observer.disconnect()
-      root.removeEventListener('focusin', focus)
-      root.style.height = ''
-      root.style.minHeight = ''
-      root.style.removeProperty('--keyboard-viewport-height')
-    }
+    return attachKeyboardViewport(root, viewport)
   }, [rootRef])
+}
+
+/** The same as `useKeyboardViewport`, for a root that mounts after its owner, such as the popup of a portal. */
+export function useKeyboardViewportOn(root: HTMLElement | null) {
+  useLayoutEffect(() => {
+    const viewport = window.visualViewport
+    if (!root || !viewport) return
+    return attachKeyboardViewport(root, viewport)
+  }, [root])
 }

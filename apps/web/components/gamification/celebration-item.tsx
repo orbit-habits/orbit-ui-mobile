@@ -1,78 +1,41 @@
 'use client'
 
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { celebrationMoment } from '@orbit/shared/utils/celebration-moment'
+import { MomentScreen } from '@/components/kit/screens'
+import { useIsWideDesktop } from '@/hooks/use-is-desktop'
+
+import { useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslations } from 'next-intl'
 import { animate, motion, useMotionValue } from 'motion/react'
-import { motionDurations, motionEasings, TOUCH_TARGET_MIN } from '@orbit/shared/theme'
+import { motionDurations, motionEasings } from '@orbit/shared/theme'
 import type { CelebrationQueueItem } from '@orbit/shared/stores'
-import { X } from '@/components/ui/icons'
-import { Button } from '@/components/ui/pill-button'
-import { OrbitHop } from '@/components/ui/orbit-hop'
-import { OrbitMascot } from '@/components/ui/orbit-mascot'
+import { PillButton } from '@/components/ui/pill-button'
+import { Share2 } from '@/components/ui/icons'
+import { useOverlayEscape } from '@/hooks/use-overlay-escape'
+import { useUIStore } from '@/stores/ui-store'
 import { plural } from '@/lib/plural'
-import { useFlag } from '@/hooks/use-flag'
-import type { useUIStore } from '@/stores/ui-store'
-import { DailyStreakMoment } from './daily-streak-moment'
 import { useCelebrationPresentation } from './use-celebration-presentation'
 
-function getCelebrationCopy(
-  active: NonNullable<ReturnType<typeof useUIStore.getState>['activeCelebration']>,
-): {
-  eyebrowKey: string
-  lineKey: string
-  values: Record<string, string | number>
-  pluralCount?: number
-} {
-  switch (active.kind) {
-    case 'daily-streak':
-    case 'streak':
-      return {
-        eyebrowKey: 'celebration.streak.eyebrow',
-        lineKey: 'celebration.streak.line',
-        values: { count: active.payload.streak },
-      }
-    case 'goal-completed': {
-      const unit = active.payload.unit.trim()
-      return {
-        eyebrowKey: 'celebration.goal.eyebrow',
-        lineKey: unit ? 'celebration.goal.line' : 'celebration.goal.lineWithoutUnit',
-        values: unit
-          ? { name: active.payload.name, count: active.payload.count, unit }
-          : { name: active.payload.name, count: active.payload.count },
-      }
-    }
-    case 'level-up':
-      return {
-        eyebrowKey: 'celebration.level.eyebrow',
-        lineKey: 'celebration.level.line',
-        values: { level: active.payload.level },
-      }
-    case 'all-done':
-      return {
-        eyebrowKey: 'celebration.day.eyebrow',
-        lineKey: 'celebration.day.line',
-        values: { count: active.payload.count },
-        pluralCount: active.payload.count,
-      }
-  }
-}
-
-export function CelebrationItem({ active, reduced, closeRef, complete, beforeDismiss }: {
+export function CelebrationItem({ active, reduced, closeRef, complete, beforeDismiss, onShare }: {
   active: CelebrationQueueItem
   reduced: boolean
   closeRef: React.RefObject<HTMLButtonElement | null>
   complete: () => void
   beforeDismiss: () => void
+  onShare: () => void
 }) {
   const t = useTranslations()
-  const guided = useFlag('orbit_guided_flows')
   const daily = active.kind === 'daily-streak'
-  const { eyebrowKey, lineKey, values, pluralCount } = getCelebrationCopy(active)
-  const translatedLine = t(lineKey, values)
-  const line = pluralCount === undefined ? translatedLine : plural(translatedLine, pluralCount)
-  const label = daily ? plural(t('streakDisplay.badge.tooltip', { count: active.payload.streak }), active.payload.streak) : line
+  const moment = celebrationMoment(active, t, { wide: useIsWideDesktop() })
+  const label = daily ? plural(t('streakDisplay.badge.tooltip', { count: active.payload.streak }), active.payload.streak) : moment.line
   const [announcement, setAnnouncement] = useState('')
+  const overlayId = useId()
+  useEffect(() => {
+    useUIStore.getState().registerOpenOverlay(overlayId)
+    return () => useUIStore.getState().unregisterOpenOverlay(overlayId)
+  }, [overlayId])
   const announced = useRef(false)
+  const shareRef = useRef<HTMLSpanElement>(null)
   const { presentation, snapshot } = useCelebrationPresentation(active.id, daily, reduced, complete)
   const { phase, revision, hidden } = snapshot
   const exiting = phase === 'manual-exit' || phase === 'automatic-exit'
@@ -95,29 +58,37 @@ export function CelebrationItem({ active, reduced, closeRef, complete, beforeDis
     return () => { movement.stop(); fade?.stop() }
   }, [exiting, hidden, opacity, phase, presentation, reduced, revision, y])
   const dismiss = () => { if (phase === 'manual-exit') return; beforeDismiss(); presentation.dismiss() }
+  useOverlayEscape({ open: true, onDismiss: dismiss, restoreFocus: false })
+  const hold = useEffectEvent(dismiss)
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => { if (event.key !== 'Tab' && event.key !== 'Escape' && !shareRef.current?.contains(event.target as Node)) hold() }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [])
   return (
     <motion.section aria-label={label} data-celebration-panel={daily ? undefined : ''}
       data-daily-streak-moment={daily ? '' : undefined} data-phase={phase} data-motion={reduced ? 'static' : 'animated'}
       data-entering={entering || undefined} style={{ y, opacity }}
+      onPointerDown={dismiss}
       onFocusCapture={() => presentation.pause('focus', true)}
       onBlurCapture={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) presentation.pause('focus', false) }}
       onPointerEnter={(event) => { if (event.pointerType === 'mouse') presentation.pause('hover', true) }}
       onPointerLeave={() => presentation.pause('hover', false)}
-      className={daily
-        ? 'celebration-notice flex flex-wrap items-center gap-[12px] rounded-[20px] bg-[var(--bg-elev)] p-4 shadow-[var(--sh-2),inset_0_0_0_1px_var(--hairline)]'
-        : 'celebration-notice flex flex-wrap items-center gap-4 rounded-[20px] bg-[var(--bg-elev)] p-6 shadow-[var(--sh-2),inset_0_0_0_1px_var(--hairline)]'}>
+      data-paper="moment" className="fixed inset-0 z-modal flex flex-col pt-[var(--safe-top)] pb-[var(--safe-bottom)] pl-[var(--safe-left)] pr-[var(--safe-right)]">
       <span role="status" aria-atomic="true" className="sr-only">{announcement}</span>
-      <span aria-hidden="true" data-celebration-mark="" className="flex size-[48px] shrink-0 items-center justify-center">{guided ? <OrbitHop active={!daily && !reduced} className="flex"><OrbitMascot size={48} state="feliz" still /></OrbitHop> : <OrbitMascot size={48} state="feliz" still />}</span>
-      {daily ? <DailyStreakMoment streak={active.payload.streak} entering={entering} /> : (
-        <div className="celebration-copy min-w-0 flex-1" aria-hidden="true">
-          <p className="font-mono text-xs uppercase tracking-[0.06em] text-[var(--fg-3)]">{t(eyebrowKey)}</p>
-          <p className="text-[17px] leading-[1.45] text-[var(--fg-1)]">{line}</p>
-        </div>
-      )}
-      <Button buttonRef={closeRef} variant="ghost" quiet iconOnly minimumHeight={TOUCH_TARGET_MIN}
-        label={t('celebration.close')} disabled={phase === 'manual-exit'} onClick={dismiss}>
-        <X aria-hidden="true" size={20} />
-      </Button>
+      <MomentScreen
+        paper="moment"
+        figure={moment.figure ?? undefined}
+        figureHidden
+        title={moment.title}
+        max={46}
+        line={moment.line}
+        scene={{ act: moment.scene.act, options: moment.scene.options }}
+        ways={<>
+          {moment.shares ? <span ref={shareRef} className="contents" onPointerDown={(event) => event.stopPropagation()}><PillButton leadingIcon={<Share2 size={20} strokeWidth={2} aria-hidden="true" />} onClick={() => { onShare(); dismiss() }}>{t('milestoneShare.share')}</PillButton></span> : null}
+          <PillButton ref={closeRef} variant={moment.shares ? 'ghost' : 'primary'} disabled={phase === 'manual-exit'} onClick={dismiss}>{t('celebration.close')}</PillButton>
+        </>}
+      />
     </motion.section>
   )
 }

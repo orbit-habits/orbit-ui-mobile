@@ -1,14 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
-import { enableTestFlags } from '@orbit/shared/test-support/flag-state'
 import { fireEvent, render, screen, within } from '@testing-library/react'
-import type { useTranslations } from 'next-intl'
+import { createTranslator, NextIntlClientProvider, useTranslations } from 'next-intl'
+import en from '@orbit/shared/i18n/en.json'
 import type { SubscriptionStatus } from '@orbit/shared/types/profile'
 import { SubscriptionNotice } from '@/components/upgrade/subscription-notice'
-
-const motion = vi.hoisted(() => ({ reducedMotion: false }))
-vi.mock('@/hooks/use-viewport-match', () => ({
-  useViewportMatch: (query: string) => query.includes('prefers-reduced-motion') ? motion.reducedMotion : false,
-}))
 
 const status: SubscriptionStatus = {
   plan: 'free', hasProAccess: false, isTrialActive: false, trialEndsAt: null,
@@ -16,76 +11,74 @@ const status: SubscriptionStatus = {
   subscriptionInterval: null, source: null, lapseReason: 'payment_failed',
   subscriptionEndedAtUtc: '2026-08-01T00:00:00Z',
 }
-const t = ((key: string, params?: Record<string, unknown>) =>
-  params ? `${key}:${JSON.stringify(params)}` : key) as ReturnType<typeof useTranslations>
+const tr = createTranslator({ locale: 'en', messages: en })
+
+function Notice({ onResubscribe, onStayFree = vi.fn(), value }: Readonly<{ onResubscribe?: () => void; onStayFree?: () => void; value: SubscriptionStatus | null }>) {
+  const t = useTranslations()
+  return <SubscriptionNotice top={null} status={value} locale="en" onResubscribe={onResubscribe} onStayFree={onStayFree} t={t} />
+}
+
+function renderNotice(value: SubscriptionStatus | null = status, handlers: { onResubscribe?: () => void; onStayFree?: () => void } = {}) {
+  const tree = (next: SubscriptionStatus | null) => <NextIntlClientProvider locale="en" messages={en}><Notice value={next} {...handlers} /></NextIntlClientProvider>
+  const view = render(tree(value))
+  return { ...view, show: (next: SubscriptionStatus | null) => view.rerender(tree(next)) }
+}
 
 describe('lapsed subscription notice', () => {
-  it('marks the AI allowance and Pro benefit at their existing sizes', () => {
-    const { container } = render(<SubscriptionNotice status={status} locale="en" t={t} />)
-    const allowance = screen.getByText('upgrade.billing.lapsed.lostMessages:{"limit":7}').closest('li')!
-    expect(allowance.querySelector('[data-asset="orbit-mascot"]')).toHaveAttribute('width', '16')
-    const benefit = screen.getByText('upgrade.outcomes.astra').closest('li')!
-    expect(benefit.querySelector('[data-asset="orbit-mascot"]')).toHaveAttribute('width', '20')
-    expect(container.querySelectorAll('[data-asset^="orbit-mascot"]')).toHaveLength(2)
-    expect(screen.getByRole('heading', { name: 'upgrade.included' })).toBeInTheDocument()
-    expect(container.querySelector('[data-icon="minus"]')).not.toBeInTheDocument()
+  it('lists each lost entitlement separately with the current message allowance', () => {
+    renderNotice()
+    const rows = within(screen.getByRole('list', { name: en.upgrade.included })).getAllByRole('listitem')
+    expect(rows).toHaveLength(3)
+    expect(rows[0]).toHaveTextContent(tr('upgrade.billing.lapsed.lostMessages', { limit: 7 }))
+    expect(rows[1]).toHaveTextContent(en.upgrade.billing.lapsed.lostCalendar)
+    expect(rows[2]).toHaveTextContent(en.upgrade.billing.lapsed.lostRetrospective)
   })
 
   it.each([0, 4, 5])('omits usage and capacity notices at %i of 5 messages', (aiMessagesUsed) => {
-    render(<SubscriptionNotice status={{ ...status, aiMessagesUsed, aiMessagesLimit: 5 }} locale="en" t={t} />)
-    expect(screen.getByText('upgrade.billing.lapsed.title')).toBeInTheDocument()
-    expect(screen.getByText('upgrade.billing.lapsed.lostMessages:{"limit":5}')).toBeInTheDocument()
+    renderNotice({ ...status, aiMessagesUsed, aiMessagesLimit: 5 })
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(en.upgrade.billing.lapsed.title)
+    expect(screen.getByText(tr('upgrade.billing.lapsed.lostMessages', { limit: 5 }))).toBeInTheDocument()
     expect(screen.queryByRole('progressbar')).not.toBeInTheDocument()
-    expect(screen.queryByText('upgrade.billing.usage.title')).not.toBeInTheDocument()
-    expect(screen.queryByText('upgrade.billing.usage.nearLimit')).not.toBeInTheDocument()
+    expect(screen.queryByText(en.upgrade.billing.usage.title)).not.toBeInTheDocument()
+    expect(screen.queryByText(en.upgrade.billing.usage.nearLimit)).not.toBeInTheDocument()
   })
 
-  it.each([[false, 'running'], [true, 'still']] as const)('draws Orbit with reduced motion %s as %s, with the guided flows on', (reducedMotion, loop) => {
-    enableTestFlags('orbit_guided_flows')
-    motion.reducedMotion = reducedMotion
-    try {
-      render(<SubscriptionNotice status={status} locale="en" onResubscribe={vi.fn()} t={t} />)
-      expect(document.querySelector('[data-subscription-notice] [data-orbit-face="rig"]')).toHaveAttribute('data-orbit-loop', loop)
-    } finally {
-      motion.reducedMotion = false
-    }
-  })
-
-  it.each([false, true])('keeps the notice and its action, and shows Orbit in Parado only with the guided flows on (%s)', (guided) => {
-    if (guided) enableTestFlags('orbit_guided_flows')
+  it('keeps the way to subscribe again and the way to stay free', () => {
     const onResubscribe = vi.fn()
-    render(<SubscriptionNotice status={status} locale="en" onResubscribe={onResubscribe} t={t} />)
-    const notice = document.querySelector<HTMLElement>('[data-subscription-notice]')!
-    expect(within(notice).getByRole('heading', { name: 'upgrade.billing.lapsed.title' })).toBeInTheDocument()
-    expect(within(notice).getByText('upgrade.billing.lapsed.paymentFix')).toBeInTheDocument()
-    expect(notice.querySelectorAll('[data-orbit-face="rig"][data-orbit-state="parado"]')).toHaveLength(guided ? 1 : 0)
-    expect(document.querySelector('[data-orbit-state="feliz"]')).toBeNull()
-    fireEvent.click(within(notice).getByRole('button', { name: 'upgrade.billing.lapsed.action' }))
+    const onStayFree = vi.fn()
+    renderNotice(status, { onResubscribe, onStayFree })
+    fireEvent.click(screen.getByRole('button', { name: en.upgrade.billing.lapsed.action }))
     expect(onResubscribe).toHaveBeenCalledTimes(1)
+    fireEvent.click(screen.getByRole('button', { name: en.trial.expired.continueFree }))
+    expect(onStayFree).toHaveBeenCalledTimes(1)
   })
 
-  it('lists each lost entitlement separately with the current message allowance', () => {
-    render(<SubscriptionNotice status={status} locale="en" t={t} />)
-    const rows = within(screen.getByText('upgrade.billing.lapsed.title').closest('section')!).getAllByRole('listitem')
-    expect(rows).toHaveLength(3)
-    expect(rows[0]).toHaveTextContent('upgrade.billing.lapsed.lostMessages:{"limit":7}')
-    expect(rows[1]).toHaveTextContent('upgrade.billing.lapsed.lostCalendar')
-    expect(rows[2]).toHaveTextContent('upgrade.billing.lapsed.lostRetrospective')
-    expect(screen.queryByText('upgrade.billing.lapsed.features')).not.toBeInTheDocument()
+  it('offers only the stay free way when there is nothing to subscribe to', () => {
+    renderNotice()
+    expect(screen.queryByRole('button', { name: en.upgrade.billing.lapsed.action })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: en.trial.expired.continueFree })).toBeInTheDocument()
   })
 
   it('explains a payment lapse and recovery with or without a date, withholding nonactionable reasons', () => {
-    const { rerender } = render(<SubscriptionNotice status={status} locale="en" t={t} />)
-    expect(screen.getByText(/^upgrade\.billing\.lapsed\.payment_failed:/)).toBeInTheDocument()
-    expect(screen.getByText('upgrade.billing.lapsed.paymentFix')).toBeInTheDocument()
-    rerender(<SubscriptionNotice status={{ ...status, subscriptionEndedAtUtc: null }} locale="en" t={t} />)
-    expect(screen.getByText('upgrade.billing.paymentIssue.title')).toBeInTheDocument()
-    expect(screen.getByText('upgrade.billing.lapsed.paymentFix')).toBeInTheDocument()
+    const { show } = renderNotice()
+    expect(document.querySelectorAll('.k-cap')).toHaveLength(2)
+    expect(document.querySelector('.k-cap')).toHaveTextContent(/(Jul 31|Aug 1), 2026/)
+    expect(screen.getByText(en.upgrade.billing.lapsed.paymentFix)).toBeInTheDocument()
+    show({ ...status, subscriptionEndedAtUtc: null })
+    expect(screen.getByText(en.upgrade.billing.lapsed.paymentFix)).toBeInTheDocument()
+    expect(screen.getByText(en.upgrade.billing.paymentIssue.title)).toBeInTheDocument()
     for (const lapseReason of ['canceled', 'expired', null] as const) {
-      rerender(<SubscriptionNotice status={{ ...status, lapseReason }} locale="en" t={t} />)
-      expect(screen.getByText(/^upgrade\.billing\.lapsed\.ended:/)).toBeInTheDocument()
-      expect(screen.queryByText('upgrade.billing.lapsed.paymentFix')).not.toBeInTheDocument()
-      expect(screen.queryByText('upgrade.billing.paymentIssue.title')).not.toBeInTheDocument()
+      show({ ...status, lapseReason })
+      expect(document.querySelector('.k-cap')).toHaveTextContent(/(Jul 31|Aug 1), 2026/)
+      expect(screen.queryByText(en.upgrade.billing.lapsed.paymentFix)).not.toBeInTheDocument()
+      expect(within(document.body).queryByText(en.upgrade.billing.paymentIssue.title)).not.toBeInTheDocument()
     }
+  })
+
+  it('shows nothing when Pro is active or no lapse is recorded', () => {
+    const { show, container } = renderNotice({ ...status, hasProAccess: true })
+    expect(container).toBeEmptyDOMElement()
+    show({ ...status, lapseReason: null, subscriptionEndedAtUtc: null })
+    expect(container).toBeEmptyDOMElement()
   })
 })

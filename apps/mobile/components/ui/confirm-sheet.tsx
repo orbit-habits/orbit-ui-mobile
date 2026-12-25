@@ -1,12 +1,12 @@
 import type { ReactNode } from 'react'
 import type { SheetProps } from '@orbit/shared/contracts/overlay'
-import { StyleSheet, Text, View, useWindowDimensions } from 'react-native'
+import { StyleSheet, View, useWindowDimensions } from 'react-native'
 import { useTranslation } from 'react-i18next'
+import type { SceneSpec } from '@orbit/shared/contracts/kit'
 import { PillButton } from '@/components/ui/pill-button'
 import { Sheet, useSheetHost } from '@/components/ui/sheet'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { createTokensV2 } from '@/lib/theme'
-import { useAppTheme } from '@/lib/use-app-theme'
+import { Lead } from '@/components/kit/words'
 
 const DESKTOP_WIDTH = 768
 
@@ -21,15 +21,22 @@ interface ConfirmSheetProps {
   cancelLabel?: string
   minimumActionHeight?: number
   destructive?: boolean
+  safeVariant?: 'ink' | 'primary'
   inlineActions?: boolean
   quickOptions?: boolean
   confirmImmediately?: boolean
   loading?: boolean
+  scene?: SceneSpec
   onCloseComplete?: () => void
   onCancelStart?: () => void
   onDismissDuringClose?: () => void
   onCancel: () => void
   onConfirm: () => void
+}
+
+function confirmVariant(destructive: boolean, quiet: boolean) {
+  if (destructive) return 'destructive'
+  return quiet ? 'secondary' : 'primary'
 }
 
 /** The confirmation surface for actions that cannot currently be undone. */
@@ -44,10 +51,12 @@ export function ConfirmSheet({
   cancelLabel,
   minimumActionHeight,
   destructive = false,
+  safeVariant = 'ink',
   inlineActions = false,
   quickOptions = false,
   confirmImmediately = false,
   loading = false,
+  scene,
   onCloseComplete,
   onCancelStart,
   onDismissDuringClose,
@@ -55,8 +64,6 @@ export function ConfirmSheet({
   onConfirm,
 }: Readonly<ConfirmSheetProps>) {
   const { t } = useTranslation()
-  const { currentScheme, currentTheme } = useAppTheme()
-  const tokens = createTokensV2(currentScheme, currentTheme)
   const { sheetRef, closeSheet } = useSheetHost()
   const { width } = useWindowDimensions()
   const cancelRef = useRef<View>(null)
@@ -91,6 +98,7 @@ export function ConfirmSheet({
 
   if (!lifecycle.mounted) return null
 
+  const closable = !destructive && !quickOptions
   const actionsDisabled = lifecycle.closing || !open || loading
   const cancel = () => {
     if (actionsDisabled) return
@@ -106,11 +114,11 @@ export function ConfirmSheet({
     closeSheet(() => { setLifecycle((current) => ({ ...current, mounted: false })); onConfirm() })
   }
   const cancelButton = (
-    <PillButton variant="ghost" size="sm" minimumHeight={minimumActionHeight} buttonRef={cancelRef} disabled={actionsDisabled} onClick={cancel}>{cancelLabel ?? t(quickOptions ? 'common.notNow' : 'common.cancel')}</PillButton>
+    <PillButton variant={destructive ? safeVariant : 'ghost'} size="sm" minimumHeight={minimumActionHeight} buttonRef={cancelRef} disabled={actionsDisabled} onClick={cancel}>{cancelLabel ?? t(quickOptions ? 'common.notNow' : 'common.cancel')}</PillButton>
   )
   const confirmButton = (
     <PillButton
-      variant={destructive ? 'destructive' : inlineActions && width >= DESKTOP_WIDTH ? 'secondary' : 'primary'}
+      variant={confirmVariant(destructive, inlineActions && width >= DESKTOP_WIDTH)}
       size="sm"
       minimumHeight={minimumActionHeight}
       disabled={actionsDisabled || confirmDisabled}
@@ -128,6 +136,8 @@ export function ConfirmSheet({
       initialFocus={destructive ? cancelRef : undefined}
       open
       onBackPress={!open ? onDismissDuringClose : undefined}
+      scene={scene}
+      closable={closable}
       title={title}
       titleMode={titleMode}
       onClose={() => {
@@ -140,15 +150,15 @@ export function ConfirmSheet({
       }}
       actions={(
         <>
-          {cancelButton}{confirmButton}
+          {destructive || !closable || cancelLabel ? cancelButton : null}{confirmButton}
         </>
       )}
     >
       {quickOptions ? (
-        <QuestionBody message={message} messageColor={tokens.fg2}>{children}</QuestionBody>
+        <QuestionBody message={message}>{children}</QuestionBody>
       ) : (
         <>
-          {message ? <Text style={[styles.message, { color: tokens.fg2 }]}>{message}</Text> : null}
+          {message ? <Lead>{message}</Lead> : null}
           {children}
         </>
       )}
@@ -158,21 +168,19 @@ export function ConfirmSheet({
 
 interface QuestionBodyProps {
   message: string
-  messageColor: string
   children?: ReactNode
 }
 
-function QuestionBody({ message, messageColor, children }: Readonly<QuestionBodyProps>) {
+function QuestionBody({ message, children }: Readonly<QuestionBodyProps>) {
   if (!message && !children) return null
   return (
     <View style={styles.question}>
-      {message ? <Text style={[styles.message, { color: messageColor }]}>{message}</Text> : null}
+      {message ? <Lead>{message}</Lead> : null}
       {children}
     </View>
   )
 }
 
 const styles = StyleSheet.create({
-  message: { fontFamily: 'Geist_400Regular', fontSize: 16, lineHeight: 24.8 },
   question: { gap: 24 },
 })

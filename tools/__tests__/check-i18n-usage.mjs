@@ -63,28 +63,44 @@ i18n.t('common.save')`,
       })
   }
 
+  const goals = (metrics) => ({ ...catalog, goals: { metrics } })
+  const passedKeys = {
+    "packages/shared/src/goal-model.ts": `export function rate(metric) { return { labelKey: 'goals.metrics.weeklyAdherence', value: metric } }`,
+    "packages/shared/src/words.ts": `export function words(options) { return options.translate.t('hideCompleted') }`,
+    "packages/shared/src/__tests__/goal-model.test.ts": `expect(rate(1).labelKey).toBe('goals.metrics.noSuchKey')`,
+  }
+  check("check-i18n-usage.mjs", "accepts a key that a model hands to a screen while both catalogs have it",
+    ["--root", repository("passed-key", passedKeys, goals({ weeklyAdherence: "Weekly rate" }))], { status: 0 })
+  check("check-i18n-usage.mjs", "rejects a key that a model hands to a screen when no catalog has it",
+    ["--root", repository("missing-passed-key", passedKeys, goals({ onTrack: "On track" }))], {
+      status: 1,
+      stderr: /^packages\/shared\/src\/goal-model\.ts:1: missing goals\.metrics\.weeklyAdherence in en\.json, pt-BR\.json$/m,
+      stdout: /; 1 misses/,
+    })
+
   const boundaryPaths = [
     "apps/mobile/app/upgrade.tsx",
     "apps/mobile/app/use-login-flow.ts",
     "apps/mobile/components/auth/email-step.tsx",
+    "apps/mobile/components/auth/guided-login.tsx",
     "apps/mobile/components/auth/login-content.tsx",
-    "apps/mobile/components/upgrade/billing-dashboard.tsx",
+    "apps/mobile/components/upgrade/subscription-notice.tsx",
     "apps/mobile/hooks/use-login-code-entry.ts",
     "apps/web/app/(app)/upgrade/page.tsx",
     "apps/web/app/(auth)/login/email-step.tsx",
     "apps/web/app/(auth)/login/login-content.tsx",
     "apps/web/app/(auth)/login/use-login-flow.ts",
-    "apps/web/components/upgrade/billing-dashboard.tsx",
+    "apps/web/components/upgrade/billing-screen.tsx",
     "apps/web/hooks/use-login-code-entry.ts",
   ]
   const boundaryFiles = Object.fromEntries(boundaryPaths.map((path) => [
     path, readFileSync(join(REPO_ROOT, path), "utf8"),
   ]))
   for (const [path, target, replacement] of [
-    ["apps/mobile/components/auth/email-step.tsx", "t('auth.email')", "t('ticket430.mobileEmail')"],
-    ["apps/web/app/(auth)/login/email-step.tsx", "t('auth.email')", "t('ticket430.webEmail')"],
-    ["apps/mobile/components/upgrade/billing-dashboard.tsx", "t('upgrade.billing.invoices.statusPaid')", "t('ticket430.mobileBilling')"],
-    ["apps/web/components/upgrade/billing-dashboard.tsx", "t('upgrade.billing.plan.yearlyPrice'", "t('ticket430.webBilling'"],
+    ["apps/mobile/components/auth/email-step.tsx", "t('auth.signInWithGoogle'", "t('ticket430.mobileEmail'"],
+    ["apps/web/app/(auth)/login/email-step.tsx", "t('auth.signInWithGoogle'", "t('ticket430.webEmail'"],
+    ["apps/mobile/components/upgrade/subscription-notice.tsx", "t('upgrade.billing.lapsed.title'", "t('ticket430.mobileBilling'"],
+    ["apps/web/components/upgrade/billing-screen.tsx", "t('upgrade.billing.invoices.title'", "t('ticket430.webBilling'"],
   ]) {
     T(`check-i18n-usage.mjs: ${path} production probe has exactly one target`, boundaryFiles[path].split(target).length === 2)
     boundaryFiles[path] = boundaryFiles[path].replace(target, replacement)
@@ -97,8 +113,8 @@ i18n.t('common.save')`,
   for (const [path, key] of [
     ["apps/mobile/components/auth/email-step.tsx", "ticket430.mobileEmail"],
     ["apps/web/app/(auth)/login/email-step.tsx", "ticket430.webEmail"],
-    ["apps/mobile/components/upgrade/billing-dashboard.tsx", "ticket430.mobileBilling"],
-    ["apps/web/components/upgrade/billing-dashboard.tsx", "ticket430.webBilling"],
+    ["apps/mobile/components/upgrade/subscription-notice.tsx", "ticket430.mobileBilling"],
+    ["apps/web/components/upgrade/billing-screen.tsx", "ticket430.webBilling"],
   ]) {
     T(`check-i18n-usage.mjs: rejects the ${path} production boundary probe`,
       productionBoundaryResult.stderr.includes(`${path}:`) && productionBoundaryResult.stderr.includes(`missing ${key} in en.json, pt-BR.json`))

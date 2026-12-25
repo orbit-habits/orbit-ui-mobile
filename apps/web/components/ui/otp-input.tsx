@@ -40,7 +40,7 @@ export function OtpInput({
 
   return (
     <div className="flex flex-col gap-2" data-error={error ? '' : undefined}>
-      <div className="orbit-otp-hover relative flex items-center justify-center gap-2">
+      <div className={`k-code relative${error ? ' k-bad' : ''}`}>
         <input
           ref={inputRef}
           id={id}
@@ -58,7 +58,7 @@ export function OtpInput({
           autoComplete="one-time-code"
           autoFocus={autoFocus}
           spellCheck={false}
-          className="absolute inset-0 z-10 h-full w-full cursor-text opacity-0"
+          className="absolute inset-0 z-1 h-full w-full cursor-text opacity-0"
         />
         {Array.from({ length }, (_, index) => (
           <span
@@ -67,7 +67,7 @@ export function OtpInput({
             data-otp-cell=""
             data-error={error ? '' : undefined}
             data-active={focused && !disabled && index === activeIndex ? '' : undefined}
-            className={`pointer-events-none grid h-[56px] w-[44px] shrink-0 place-items-center rounded-[12px] bg-[var(--bg-field)] font-mono text-[28px] font-medium text-[var(--fg-1)] ${focused && !disabled && index === activeIndex ? 'shadow-[inset_0_0_0_2px_var(--primary)]' : error ? 'shadow-[inset_0_0_0_2px_var(--status-bad)]' : 'shadow-[inset_0_0_0_1px_var(--border-control)]'} forced-colors:border-2 forced-colors:border-[CanvasText] forced-colors:data-[active]:border-[Highlight]`}
+            className={`k-digit${focused && !disabled && index === activeIndex ? ' k-now' : ''}`}
           >
             {digits[index] ?? ''}
           </span>
@@ -77,7 +77,7 @@ export function OtpInput({
         <span
           id={descriptionId}
           role={error ? 'alert' : undefined}
-          className={`text-xs ${error ? 'text-[var(--status-bad-text)]' : 'text-[var(--fg-3)]'}`}
+          className={error ? 'k-err' : 'k-cap'}
         >
           {error ?? hint}
         </span>

@@ -1,6 +1,6 @@
 import React from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { useGoalStatusActions } from '@/components/goals/goal-detail-drawer/use-goal-status-actions'
+import { useGoalStatusActions } from '@/components/goals/use-goal-status-actions'
 
 const TestRenderer = require('react-test-renderer')
 

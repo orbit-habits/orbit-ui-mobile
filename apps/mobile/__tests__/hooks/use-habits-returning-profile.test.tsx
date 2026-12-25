@@ -5,17 +5,15 @@ import { API } from '@orbit/shared/api'
 import { habitKeys, profileKeys } from '@orbit/shared/query'
 import type { Profile } from '@orbit/shared/types/profile'
 import { installHabitHookHarness, makeHabit } from '@/__tests__/support/habit-hook-harness'
-import {
-  useBulkCreateHabits,
-  useBulkDeleteHabits,
-  useBulkSkipHabits,
-  useCreateHabit,
-  useDeleteHabit,
-  useRestoreHabit,
-  useSkipHabit,
-  useUpdateChecklist,
-  useUpdateHabit,
-} from '@/hooks/use-habits'
+import { useBulkCreateHabits } from '@/hooks/use-bulk-create-habits'
+import { useBulkDeleteHabits } from '@/hooks/use-bulk-delete-habits'
+import { useBulkSkipHabits } from '@/hooks/use-bulk-skip-habits'
+import { useCreateHabit } from '@/hooks/use-create-habit'
+import { useDeleteHabit } from '@/hooks/use-delete-habit'
+import { useRestoreHabit } from '@/hooks/use-restore-habit'
+import { useSkipHabit } from '@/hooks/use-habit-logging'
+import { useUpdateChecklist } from '@/hooks/use-update-checklist'
+import { useUpdateHabit } from '@/hooks/use-update-habit'
 import { useProfile } from '@/hooks/use-profile'
 
 const harness = installHabitHookHarness()

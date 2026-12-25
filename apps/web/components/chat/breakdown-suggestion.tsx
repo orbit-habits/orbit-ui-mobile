@@ -14,7 +14,7 @@ import { useBreakdownSuggestionState } from '@/hooks/use-breakdown-suggestion-st
 import type { ConflictWarning, SuggestedSubHabit } from '@orbit/shared/types/chat'
 import { MAX_BULK_OPERATION_SIZE } from '@orbit/shared/api'
 import { getBreakdownCadenceKey } from '@orbit/shared/utils'
-import { BlockFrame } from '@/components/ui/block-frame'
+import { BlockFrame } from './block-frame'
 import { Checkbox } from '@/components/ui/checkbox'
 import { ConfirmSheet } from '@/components/ui/confirm-sheet'
 import { Button } from '@/components/ui/pill-button'
@@ -80,7 +80,7 @@ function BreakdownActions({ card, isPending, editingDisabled, warning, parentNam
   )
 }
 
-export function BreakdownSuggestion({ parentName, subHabits, warning, onConfirmed }: Readonly<{ parentName: string; subHabits: SuggestedSubHabit[]; warning?: ConflictWarning | null; onConfirmed: () => void; onCancelled: () => void }>) {
+export function BreakdownSuggestion({ cardKey, parentName, subHabits, warning, onConfirmed }: Readonly<{ cardKey?: string; parentName: string; subHabits: SuggestedSubHabit[]; warning?: ConflictWarning | null; onConfirmed: () => void; onCancelled: () => void }>) {
   const t = useTranslations()
   const actionsRef = useRef<HTMLButtonElement>(null)
   const bulkCreate = useBulkCreateHabits()
@@ -88,7 +88,7 @@ export function BreakdownSuggestion({ parentName, subHabits, warning, onConfirme
   const { mutateAsync } = bulkCreate
   const createHabits = useCallback((request: BulkCreateRequest) =>
     trackCardOperation(() => mutateAsync(request)), [mutateAsync, trackCardOperation])
-  const card = useBreakdownSuggestionState({
+  const card = useBreakdownSuggestionState({ cardKey,
     subHabits,
     parentName,
     onBulkCreate: createHabits,
@@ -99,7 +99,7 @@ export function BreakdownSuggestion({ parentName, subHabits, warning, onConfirme
   const isPending = bulkCreate.isPending || card.isSubmitting
   const editingDisabled = isPending || card.groupingLocked
 
-  if (card.rejected) return <p role="status" className="rounded-[12px] bg-[var(--bg-well)] p-3 text-sm text-[var(--fg-2)]">{t('chat.preview.rejected', { name: parentName })}</p>
+  if (card.rejected) return <p role="status" className="cv-note">{t('chat.preview.rejected', { name: parentName })}</p>
 
   const rows = buildBreakdownRows({ card, t, editingDisabled })
 

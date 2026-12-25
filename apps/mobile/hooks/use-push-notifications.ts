@@ -33,6 +33,7 @@ import { handleRepeatReminderAction } from '@/lib/repeat-reminder-action'
 import * as Sentry from '@sentry/react-native'
 import { useAuthStore } from '@/stores/auth-store'
 import { hasPushSubscriptionCapacity } from '@/hooks/use-push-subscriptions'
+import { useUIStore } from '@/stores/ui-store'
 import { openCurrentProactiveItem } from '@/lib/proactive-item'
 import { habitKeys, proactiveKeys, refetchHabitLists } from '@orbit/shared/query'
 import { getAccountId } from '@/lib/account-scope'
@@ -742,6 +743,7 @@ function usePushNotificationsController(): UsePushNotificationsReturn {
       if (handledNotificationResponseIdentifiers.current.has(responseIdentifier)) return
       handledNotificationResponseIdentifiers.current.add(responseIdentifier)
       activeNotificationsModule.clearLastNotificationResponse()
+      if (!destination.opensAstra) useUIStore.getState().setAstraConversationOpen(false)
       router.push(destination.url)
       if (destination.opensAstra) void openCurrentProactiveItem(queryClient)
     }

@@ -37,7 +37,7 @@ export interface ShareCardStat {
 }
 
 export interface ShareCardWeekday {
-  labelKey: `dates.daysShort.${(typeof WRAPPED_WEEKDAY_KEYS)[number]}`
+  labelKey: `dates.daysLong.${(typeof WRAPPED_WEEKDAY_KEYS)[number]}`
   percentage: number
 }
 
@@ -113,16 +113,30 @@ export function buildShareCardStats(
   ]
 }
 
-export function buildProgressShareCardStats(metrics: RetrospectiveMetrics): ShareCardStat[] {
-  return [
-    { labelKey: 'shareCard.stats.completionRate', value: formatCompletionRate(metrics.completionRate) },
-    { labelKey: 'shareCard.stats.completions', value: String(metrics.totalCompletions) },
-    { labelKey: 'shareCard.stats.bestStreak', value: String(metrics.bestStreak) },
-    { labelKey: 'shareCard.stats.activeDays', value: String(metrics.activeDays) },
-  ]
+/** What the progress poster says. The large number is the streak, and a person with no streak sees the active days, which is true. */
+export interface SharePoster {
+  kind: 'streak' | 'active-days'
+  figure: number
+  completionRate: string
+  completions: number
+  bestStreak: number
+  /** Null when the large number is the active days. */
+  activeDays: number | null
 }
 
-/** Finds the strongest Monday-first weekday and keeps its shared three-letter label key. */
+export function buildSharePoster(metrics: RetrospectiveMetrics): SharePoster {
+  const streak = metrics.currentStreak > 0
+  return {
+    kind: streak ? 'streak' : 'active-days',
+    figure: streak ? metrics.currentStreak : metrics.activeDays,
+    completionRate: formatCompletionRate(metrics.completionRate),
+    completions: metrics.totalCompletions,
+    bestStreak: metrics.bestStreak,
+    activeDays: streak ? metrics.activeDays : null,
+  }
+}
+
+/** Finds the strongest Monday-first weekday and keeps the key of its full name. */
 export function buildShareCardWeekday(weeklyConsistency: readonly number[]): ShareCardWeekday {
   let strongestIndex = 0
   for (let index = 1; index < WRAPPED_WEEKDAY_KEYS.length; index += 1) {
@@ -133,7 +147,7 @@ export function buildShareCardWeekday(weeklyConsistency: readonly number[]): Sha
 
   const key = WRAPPED_WEEKDAY_KEYS[strongestIndex]!
   const percentage = Math.max(0, Math.min(100, Math.round(weeklyConsistency[strongestIndex] ?? 0)))
-  return { labelKey: `dates.daysShort.${key}`, percentage }
+  return { labelKey: `dates.daysLong.${key}`, percentage }
 }
 
 /** True when the recap has no habit or goal completions, so sharing never produces a blank card. */

@@ -1,4 +1,5 @@
 import { SPACING } from '@orbit/shared/theme'
+import { Skeleton } from '@/components/ui/skeleton'
 import { PersonalText } from '@/components/ui/personal-text'
 import { useState } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
@@ -32,9 +33,7 @@ export function SupportReplyEmail({ email }: Readonly<{ email: string }>) {
           <Text style={[styles.label, { color: tokens.fg2 }]}>{t('profile.support.email')}</Text>
           {email ? <ChevronDown size={20} strokeWidth={1.5} color={tokens.fg2} accessible={false} style={expanded ? { transform: [{ rotate: '180deg' }] } : undefined} /> : null}
         </View>
-        <PersonalText expanded={expanded} role="body">
-          {email}
-        </PersonalText>
+        {email ? <PersonalText expanded={expanded} role="body">{email}</PersonalText> : <View style={styles.waiting}><Skeleton variant="fill" grouped /></View>}
       </InsetFocusPressable>
       <Text style={[styles.hint, { color: tokens.fg3 }]}>{t('profile.support.emailLockedReason')}</Text>
     </View>
@@ -43,8 +42,9 @@ export function SupportReplyEmail({ email }: Readonly<{ email: string }>) {
 
 const styles = StyleSheet.create({
   field: { gap: 8, minWidth: 0 },
-  control: { minHeight: 48, width: '100%', paddingHorizontal: SPACING.s16, paddingVertical: SPACING.s12, gap: 8, borderRadius: radius.md, overflow: 'hidden' },
+  control: { minHeight: 48, alignSelf: 'stretch', marginHorizontal: -SPACING.s16, paddingHorizontal: SPACING.s16, paddingVertical: SPACING.s12, gap: 8, borderRadius: radius.md, overflow: 'hidden' },
   heading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
   label: { fontFamily: 'Geist_400Regular', fontSize: 14, lineHeight: 21, flexShrink: 1 },
+  waiting: { width: 192, maxWidth: '100%', height: 24, borderRadius: radius.md, overflow: 'hidden' },
   hint: { fontFamily: 'Geist_400Regular', fontSize: 14, lineHeight: 21 },
 })

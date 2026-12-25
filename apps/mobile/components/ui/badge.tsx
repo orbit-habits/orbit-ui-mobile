@@ -35,9 +35,8 @@ const styles = StyleSheet.create({
     paddingVertical: SPACING.s4,
   },
   text: {
-    fontFamily: 'GeistMono_500Medium',
+    fontFamily: 'Geist_500Medium',
     fontSize: 12,
     includeFontPadding: false,
-    letterSpacing: 0.72,
   },
 })

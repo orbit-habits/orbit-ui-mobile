@@ -10,20 +10,6 @@ export type CalendarEventsDisplayState =
 export const CALENDAR_MONTH_SWIPE_THRESHOLD = 60
 export const CALENDAR_HORIZONTAL_SWIPE_DIRECTION_RATIO = 1.2
 
-export function resolveCalendarGridOpeningScroll(todayIndex: number, columnWidth: number, viewportWidth: number, columnCount: number): { left: number; trailingSpace: number } {
-  if (todayIndex < 0 || viewportWidth >= columnCount * columnWidth) return { left: 0, trailingSpace: 0 }
-  const todayStart = todayIndex * columnWidth
-  const centered = Math.max(0, Math.min(columnCount * columnWidth - viewportWidth, todayStart - (viewportWidth - columnWidth) / 2))
-  const firstVisibleStart = Math.max(0, Math.ceil((todayStart + columnWidth - viewportWidth) / columnWidth) * columnWidth)
-  const left = Math.min(todayStart, Math.max(firstVisibleStart, Math.round(centered / columnWidth) * columnWidth))
-  return { left, trailingSpace: Math.max(0, left + viewportWidth - columnCount * columnWidth) }
-}
-
-export function isCalendarGridScrollMovement(offset: number, openingOffset: number, maximumTravel: number): boolean {
-  const isNativeClamp = offset < openingOffset && Math.abs(maximumTravel - offset) <= 1
-  return offset !== openingOffset && !isNativeClamp
-}
-
 /**
  * Filters a day's calendar entries by the "show recurring" toggle. When the
  * toggle is off, only one-time entries remain (recurring habits are hidden).
@@ -68,7 +54,7 @@ export function resolveCalendarEventsDisplayState({
 }>): CalendarEventsDisplayState {
   if (!profileReady) return 'loading'
   if (!enabled) return 'pro-boundary'
-  if (error !== null) return 'failed'
+  if (error !== null && resultStatus === undefined) return 'failed'
   if (isPending) return 'loading'
   if (resultStatus === 'not-connected') return 'not-connected'
   return 'ready'
@@ -91,6 +77,6 @@ export function orderCalendarDayEntries(entries: readonly CalendarDayEntry[]): C
   return [...entries].sort((first, second) => {
     if (!first.dueTime) return second.dueTime ? -1 : 0
     if (!second.dueTime) return 1
-    return first.dueTime.localeCompare(second.dueTime)
+    return first.dueTime < second.dueTime ? -1 : first.dueTime > second.dueTime ? 1 : 0
   })
 }

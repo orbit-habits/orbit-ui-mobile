@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { MutationObserver, QueryClient } from '@tanstack/query-core'
+import { MutationObserver, QueryClient, QueryObserver } from '@tanstack/query-core'
 import { createMockHabit, createMockHabitScheduleItem, createMockHabitScheduleChild } from './factories'
 import { gamificationKeys, habitKeys, profileKeys, type HabitListSnapshots } from '../query/keys'
 import {
@@ -11,6 +11,7 @@ import {
   getCachedCalendarDayMap,
   getTodayHabitListAfterRefetch,
   habitListMutationKey,
+  refetchHabitDetails,
   refetchHabitLists,
   invalidateHabitDependents,
   invalidateDerivedHabitLogQueries,
@@ -26,6 +27,7 @@ import {
   updateHabitListsForDate,
 } from '../query/habit-cache'
 import { buildOptimisticSkipPatch, optimisticPatchHabit, optimisticRemoveHabits, optimisticSetDatedCompletion, optimisticSkipMarker } from '../utils/habit-optimistic'
+import { writeOptimisticHabitLog } from '../hooks/habit-logging-core'
 import type { HabitDetail, HabitScheduleItem } from '../types/habit'
 import { makeEnrichedHabitDetail } from '../test-support/habit-detail-fixtures'
 
@@ -35,6 +37,44 @@ describe('habit structure invalidation', () => {
     const invalidate = vi.spyOn(client, 'invalidateQueries')
     invalidateBulkMoveParentQueries(client)
     expect(invalidate).toHaveBeenCalledExactlyOnceWith({ queryKey: habitKeys.all })
+  })
+})
+
+describe('the page of a habit after two writes', () => {
+  function openPage() {
+    const client = new QueryClient()
+    const page = { client, reads: 0, close: () => {} }
+    const observer = new QueryObserver(client, { queryKey: habitKeys.detail('habit-1'), queryFn: () => { page.reads += 1; return Promise.resolve({ read: page.reads }) } })
+    const leave = observer.subscribe(() => {})
+    page.close = () => { leave(); client.clear() }
+    return page
+  }
+
+  it('reads the habit again one time, after the last write ends', async () => {
+    const page = openPage()
+    await vi.waitFor(() => expect(page.client.getQueryData(habitKeys.detail('habit-1'))).toEqual({ read: 1 }))
+    const ends: (() => void)[] = []
+    const write = () => new MutationObserver(page.client, { mutationKey: habitListMutationKey, mutationFn: (_: { habitId: string }) => new Promise<void>((resolve) => { ends.push(resolve) }), onSettled: () => { refetchHabitDetails(page.client, 'habit-1') } }).mutate({ habitId: 'habit-1' })
+    const first = write()
+    const second = write()
+    await vi.waitFor(() => expect(ends).toHaveLength(2))
+    ends[0]!()
+    await first
+    expect(page.reads).toBe(1)
+    ends[1]!()
+    await second
+    await vi.waitFor(() => expect(page.client.getQueryData(habitKeys.detail('habit-1'))).toEqual({ read: 2 }))
+    page.close()
+  })
+
+  it('does not wait for a write of another habit', async () => {
+    const page = openPage()
+    await vi.waitFor(() => expect(page.client.getQueryData(habitKeys.detail('habit-1'))).toEqual({ read: 1 }))
+    void new MutationObserver(page.client, { mutationKey: habitListMutationKey, mutationFn: (_: { habitId: string }) => new Promise<void>(() => {}) }).mutate({ habitId: 'habit-2' })
+    await vi.waitFor(() => expect(page.client.isMutating()).toBe(1))
+    refetchHabitDetails(page.client, 'habit-1')
+    await vi.waitFor(() => expect(page.client.getQueryData(habitKeys.detail('habit-1'))).toEqual({ read: 2 }))
+    page.close()
   })
 })
 
@@ -356,6 +396,31 @@ describe('dated completion rollback', () => {
     client.clear()
   })
 
+  const pastDay = { date: '2026-10-16', status: 'Completed' as const, logId: 'log-of-the-day-before' }
+  const todayList = habitKeys.list({ dateFrom: '2026-10-17', dateTo: '2026-10-17', includeOverdue: true })
+
+  it('shows the habit as open after an undo, when a day before the range of the list is done', () => {
+    const client = new QueryClient()
+    const date = '2026-10-17'
+    const habit = createMockHabitScheduleItem({ isCompleted: true, isLoggedInRange: true, instances: [pastDay, { date, status: 'Completed', logId: 'log-of-today' }] })
+    client.setQueryData(todayList, [habit])
+    writeOptimisticHabitLog(client, { habitId: habit.id, date, intent: 'unlog' })
+    expect(client.getQueryData<HabitScheduleItem[]>(todayList)?.[0]).toMatchObject({ isCompleted: false, isLoggedInRange: false })
+    client.clear()
+  })
+
+  it('shows the habit as open after a failed log, when a day before the range of the list is done', () => {
+    const client = new QueryClient()
+    const date = '2026-10-17'
+    const habit = createMockHabitScheduleItem({ isCompleted: false, isLoggedInRange: false, instances: [pastDay, { date, status: 'Pending', logId: null }] })
+    client.setQueryData(todayList, [habit])
+    const written = writeOptimisticHabitLog(client, { habitId: habit.id, date, intent: 'log' })
+    expect(client.getQueryData<HabitScheduleItem[]>(todayList)?.[0]).toMatchObject({ isCompleted: true, isLoggedInRange: true })
+    rollbackDatedHabitLists(client, written, { habitId: habit.id, date, intent: 'log' })
+    expect(client.getQueryData<HabitScheduleItem[]>(todayList)?.[0]).toMatchObject({ isCompleted: false, isLoggedInRange: false })
+    client.clear()
+  })
+
   it('preserves a newer server log instead of rolling it back with an older failed request', () => {
     const client = new QueryClient()
     const key = habitKeys.list({})
@@ -537,17 +602,20 @@ describe('getTodayHabitList', () => {
     expect(queryClient.getQueryData(countKey)).toBe(2)
   })
 
-  it('checks the complete Today list at once and defers otherwise', async () => {
+  it('checks the complete Today list at once, defers a partial one, and leaves a day that no screen loaded', async () => {
     const check = vi.fn()
     const queryClient = new QueryClient()
     const items = [{ ...scheduled('a'), isCompleted: true }]
 
     expect(checkTodayAllDoneOrDefer(queryClient, today, '2025-01-01', false, check)).toBe(false)
     expect(checkTodayAllDoneOrDefer(queryClient, today, undefined, true, check)).toBe(true)
-    expect(checkTodayAllDoneOrDefer(queryClient, today, today, false, check)).toBe(true)
+    expect(checkTodayAllDoneOrDefer(queryClient, today, today, false, check)).toBe(false)
     expect(check).not.toHaveBeenCalled()
 
     queryClient.setQueryData(habitKeys.list(completeFilters), items)
+    queryClient.setQueryData(habitKeys.listTotalCount(todayFilters), 2)
+    expect(checkTodayAllDoneOrDefer(queryClient, today, today, false, check)).toBe(true)
+    expect(check).not.toHaveBeenCalled()
     queryClient.setQueryData(habitKeys.listTotalCount(todayFilters), 1)
     let finishFetch: ((value: HabitScheduleItem[]) => void) | undefined
     const inFlight = queryClient.fetchQuery({

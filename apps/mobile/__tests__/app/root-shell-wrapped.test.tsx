@@ -1,8 +1,9 @@
 import { Stack } from 'expo-router'
 import React, { createContext, useContext, useSyncExternalStore, type ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { Text, TextInput } from 'react-native'
+import { Text } from 'react-native'
 import { Portal, PortalHost } from '@rn-primitives/portal'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createMockHabitScheduleItem } from '@orbit/shared/__tests__/factories'
 import { normalizeHabitQueryData } from '@orbit/shared/utils/habit-normalization'
 import { buildHabitCreateHref } from '@orbit/shared/utils'
@@ -12,6 +13,7 @@ import { __setWindowDimensions } from '../../test-mocks/react-native'
 import { useUIStore } from '@/stores/ui-store'
 import TodayScreen from '@/app/(tabs)/index'
 import RootLayout from '@/app/_layout'
+import { markFirstPageShown } from '@/lib/first-page'
 import { Shell412 } from '@/components/shell/shell-412'
 import {
   dismissNotificationDeleteNotices,
@@ -39,7 +41,6 @@ const routeState = vi.hoisted(() => ({
   hasData: false,
   hasError: false,
   habits: new Map<string, NormalizedHabit>(),
-  paints: [] as boolean[],
   pathname: '/wrapped',
   segments: ['wrapped'],
   searchParams: {},
@@ -84,7 +85,6 @@ vi.mock('expo-router', () => {
 
 vi.mock('expo-linking', () => ({ useLinkingURL: () => null }))
 vi.mock('expo-status-bar', () => ({ StatusBar: () => null }))
-vi.mock('expo-router/react-navigation', () => ({}))
 vi.mock('react-native-gesture-handler', () => ({
   GestureHandlerRootView: ({ children }: Readonly<{ children?: ReactNode }>) => children,
 }))
@@ -119,15 +119,10 @@ return { EMPTY_HABITS_BY_ID: new Map(),
   useHabits: () => ({ data: routeState.hasData ? { habitsById: routeState.habits, childrenByParent: new Map() } : undefined, isFetching: !routeState.hasData && !routeState.hasError, isError: routeState.hasError }),
   useHabitCountLoaded: () => ({ count: createState.count, isLoaded: createState.countLoaded }) }
 })
-vi.mock('@/hooks/use-habits', () => ({
-  EMPTY_HABITS_BY_ID: new Map(),
-  useTotalHabitCount: () => createState.count,
-  useHabits: () => ({ data: routeState.hasData ? { habitsById: routeState.habits, childrenByParent: new Map() } : undefined, isFetching: !routeState.hasData && !routeState.hasError, isError: routeState.hasError }),
-}))
 vi.mock('@/components/navigation/root-stack-screens', async (importOriginal) => {
   const original = await importOriginal<typeof import('@/components/navigation/root-stack-screens')>()
   return { RootStackScreens: () => <>
-    <FirstPaint />{routeState.mountToday ? <TodayScreen /> : <original.RootStackScreens />}
+    {routeState.mountToday ? <TodayScreen /> : <original.RootStackScreens />}
   </> }
 })
 vi.mock('@/components/habit-list', () => ({ HabitList: ({ onCreatePress }: Readonly<{ onCreatePress: () => void }>) => <Text testID="today-list" onPress={onCreatePress}>Today list</Text> }))
@@ -138,7 +133,7 @@ vi.mock('@/app/(tabs)/use-today-motion', () => ({ useTodayMotion: () => ({ rende
 vi.mock('@/app/(tabs)/use-today-selection', () => ({ useTodaySelection: () => ({ clearSelection: vi.fn() }) }))
 vi.mock('@/app/(tabs)/use-today-date', () => ({
   useCurrentDate: () => '2026-09-14',
-  useTodayDate: () => ({ dateStr: '2026-09-14', today: '2026-09-14' }),
+  useTodayDate: () => ({ dateStr: '2026-09-14', today: '2026-09-14', rowDate: { weekday: 'Mon', date: 'September 14' } }),
 }))
 vi.mock('@/lib/theme', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/theme')>()),
@@ -231,7 +226,7 @@ vi.mock('@/components/navigation/notification-delete-notice', () => ({
   },
 }))
 vi.mock('@/components/navigation/destination-tab-bar', () => ({
-  DestinationTabBar: () => null,
+  DestinationTabBar: ({ create }: Readonly<{ create?: ReactNode }>) => create ?? null,
 }))
 vi.mock('@/components/global-overlays', () => ({ OverlayLayer: 'OverlayLayer' }))
 vi.mock('@/hooks/use-flag', () => ({ useFlag: () => false }))
@@ -281,6 +276,11 @@ vi.mock('@/lib/capture-mode', () => ({
   shouldExposeOnboardingRoute: () => false,
 }))
 
+const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, enabled: false } } })
+function Root() {
+  return <QueryClientProvider client={queryClient}><RootLayout /></QueryClientProvider>
+}
+
 const mountedRoots: import('react-test-renderer').ReactTestRenderer[] = []
 
 const TestRenderer: typeof import('react-test-renderer') = require('react-test-renderer')
@@ -292,16 +292,11 @@ function findByTestId(tree: ReactTestRenderer, testID: string) {
   )
 }
 
-function FirstPaint() {
-  const hidden = useUIStore((state) => state.todayFabHidden)
-  React.useLayoutEffect(() => { routeState.paints.push(!hidden) })
-  return null
-}
-
 async function renderRoot() {
   let tree!: ReactTestRenderer
   await TestRenderer.act(() => {
-    tree = TestRenderer.create(React.createElement(RootLayout))
+    markFirstPageShown()
+    tree = TestRenderer.create(React.createElement(Root))
   })
   mountedRoots.push(tree)
   return tree
@@ -325,12 +320,12 @@ describe('Wrapped root shell', () => {
     const windowHostName = windowHosts[0]!.props.name as string
     expect(findByTestId(tree, 'root-portal-probe')).toHaveLength(0)
     createState.portalVisible = true
-    await TestRenderer.act(() => tree.update(React.createElement(RootLayout)))
+    await TestRenderer.act(() => tree.update(React.createElement(Root)))
     expect(findByTestId(tree, 'root-portal-probe')).toHaveLength(1)
     expect(findByTestId(tree, 'root-portal-probe')[0]?.props.children).toBe('providers/navigation')
     await TestRenderer.act(() => tree.update(React.createElement(React.Fragment)))
     createState.portalVisible = false
-    await TestRenderer.act(() => tree.update(React.createElement(RootLayout)))
+    await TestRenderer.act(() => tree.update(React.createElement(Root)))
     expect(tree.root.findAll((node) => node.type === PortalHost && node.props.name === undefined)).toHaveLength(1)
     expect(tree.root.findAll((node) => node.type === PortalHost && node.props.name !== undefined)).toHaveLength(1)
     expect(tree.root.findAll((node) => node.type === PortalHost && node.props.name === windowHostName)).toHaveLength(0)
@@ -345,7 +340,6 @@ describe('Wrapped root shell', () => {
     routeState.hasData = false
     routeState.hasError = false
     routeState.habits = new Map()
-    routeState.paints = []
     authState.isAuthenticated = true
     createState.portalVisible = false
     routeState.pathname = '/wrapped'
@@ -388,7 +382,6 @@ describe('Wrapped root shell', () => {
     routeState.segments = ['(tabs)']
     createState.count = 10
     createState.countLoaded = true
-    useUIStore.getState().setTodayFabHidden(false)
     const tree = await renderRoot()
     const [createFab] = findByTestId(tree, 'fab')
     await TestRenderer.act(() => (createFab?.props.onPress as () => void)())
@@ -396,7 +389,7 @@ describe('Wrapped root shell', () => {
     expect(createState.push).not.toHaveBeenCalledWith('/upgrade')
 
     createState.profile = { hasProAccess: true }
-    await TestRenderer.act(() => tree.update(React.createElement(RootLayout)))
+    await TestRenderer.act(() => tree.update(React.createElement(Root)))
     expect(createState.showCreate).not.toHaveBeenCalledWith(false)
   })
 
@@ -413,7 +406,7 @@ describe('Wrapped root shell', () => {
     expect(useUIStore.getState().showCreateModal).toBe(false)
 
     createState.profile = { hasProAccess: true }
-    await TestRenderer.act(() => tree.update(React.createElement(RootLayout)))
+    await TestRenderer.act(() => tree.update(React.createElement(Root)))
     expect(createState.push).toHaveBeenCalledTimes(1)
     createState.showCreate.mockReset()
   })
@@ -465,7 +458,6 @@ describe('Wrapped root shell', () => {
   it('names the Hoje create FAB for the habit action', async () => {
     routeState.pathname = '/'
     routeState.segments = ['(tabs)']
-    useUIStore.getState().setTodayFabHidden(false)
     const tree = await renderRoot()
 
     const [createFab] = findByTestId(tree, 'fab')
@@ -482,56 +474,56 @@ describe('Wrapped root shell', () => {
     expect(tree.root.findAll((node) => typeof node.type === 'string' && node.props.accessibilityLabel === 'First suggestion')).toHaveLength(0)
     routeState.pathname = '/habits/habit-1'
     routeState.segments = ['habits', '[id]']
-    await TestRenderer.act(() => tree.update(React.createElement(RootLayout)))
-    expect(tree.root.findAll((node) => typeof node.type === 'string' && node.props.accessibilityLabel === 'First suggestion')).toHaveLength(1)
+    await TestRenderer.act(() => tree.update(React.createElement(Root)))
+    expect(findByTestId(tree, 'composer-field')).toHaveLength(1)
+    expect(findByTestId(tree, 'fab')).toHaveLength(0)
+    expect(tree.root.findAll((node) => typeof node.type === 'string' && node.props.accessibilityLabel === 'First suggestion')).toHaveLength(0)
     routeState.pathname = '/'
     routeState.segments = ['(tabs)']
-    await TestRenderer.act(() => tree.update(React.createElement(RootLayout)))
+    await TestRenderer.act(() => tree.update(React.createElement(Root)))
     const open = tree.root.findAll((node) => typeof node.type === 'string' && node.props.accessibilityLabel === 'shell.astraButton.open')[0]
-    await TestRenderer.act(() => { (open?.props.onPress as () => void)(); tree.update(React.createElement(RootLayout)) })
+    await TestRenderer.act(() => { (open?.props.onPress as () => void)(); tree.update(React.createElement(Root)) })
     expect(findByTestId(tree, 'shell-conversation')).toHaveLength(1)
 
     for (const pathname of ['/calendar', '/progress', '/profile']) {
       routeState.pathname = pathname
       routeState.segments = ['(tabs)', pathname.slice(1)]
-      await TestRenderer.act(() => tree.update(React.createElement(RootLayout)))
+      await TestRenderer.act(() => tree.update(React.createElement(Root)))
       expect(findByTestId(tree, 'shell-conversation')).toHaveLength(1)
       expect(findByTestId(tree, 'conversation-content')).toHaveLength(1)
       expect(findByTestId(tree, 'shell-pinned-slot')).toHaveLength(0)
       createState.conversationOpen = false
-      await TestRenderer.act(() => tree.update(React.createElement(RootLayout)))
+      await TestRenderer.act(() => tree.update(React.createElement(Root)))
       expect(findByTestId(tree, 'composer-idle')).toHaveLength(0)
       expect(findByTestId(tree, 'composer-field')).toHaveLength(0)
       expect(tree.root.findAll((node) => typeof node.type === 'string' && node.props.accessibilityLabel === 'First suggestion')).toHaveLength(0)
       expect(findByTestId(tree, 'shell-composer-band')).toHaveLength(0)
       expect(findByTestId(tree, 'shell-tab-bar')).toHaveLength(1)
       createState.conversationOpen = true
-      await TestRenderer.act(() => tree.update(React.createElement(RootLayout)))
+      await TestRenderer.act(() => tree.update(React.createElement(Root)))
     }
     routeState.pathname = '/'
     routeState.segments = ['(tabs)']
     createState.conversationOpen = false
-    await TestRenderer.act(() => tree.update(React.createElement(RootLayout)))
+    await TestRenderer.act(() => tree.update(React.createElement(Root)))
     expect(findByTestId(tree, 'composer-idle')).toHaveLength(0)
     await TestRenderer.act(() => tree.update(React.createElement(React.Fragment)))
   })
 
-  it('draws the FAB on the first empty Today render and on its remount, then removes it once the empty list settles', async () => {
+  it('keeps the create button beside a Today that loads, has no habit, or comes back', async () => {
     routeState.pathname = '/'
     routeState.segments = ['(tabs)']
     routeState.mountToday = true
     createState.profile = { hasProAccess: true }
     const tree = await renderRoot()
-    expect(routeState.paints[0]).toBe(true)
     expect(findByTestId(tree, 'fab')).toHaveLength(1)
     routeState.hasData = true
-    await TestRenderer.act(() => tree.update(<RootLayout />))
-    expect(findByTestId(tree, 'fab')).toHaveLength(0)
+    await TestRenderer.act(() => tree.update(<Root />))
+    expect(findByTestId(tree, 'fab')).toHaveLength(1)
     await TestRenderer.act(() => tree.update(<></>))
-    routeState.paints.length = 0
     routeState.hasData = false
-    await TestRenderer.act(() => tree.update(<RootLayout />))
-    expect(routeState.paints[0]).toBe(true)
+    await TestRenderer.act(() => tree.update(<Root />))
+    expect(findByTestId(tree, 'fab')).toHaveLength(1)
     await TestRenderer.act(() => tree.update(<></>))
   })
 
@@ -542,20 +534,12 @@ describe('Wrapped root shell', () => {
     createState.profile = { hasProAccess: true }
     routeState.hasData = true
     routeState.habits = normalizeHabitQueryData([createMockHabitScheduleItem()]).habitsById
-    const visibility: boolean[] = []
-    const unsubscribe = useUIStore.subscribe((next, previous) => {
-      if (next.todayFabHidden !== previous.todayFabHidden) visibility.push(!next.todayFabHidden)
-    })
-    try {
-      const tree = await renderRoot()
-      const [fab] = findByTestId(tree, 'fab')
-      expect(fab).toBeDefined()
-      await TestRenderer.act(() => tree.update(<RootLayout />))
-      expect(findByTestId(tree, 'fab')[0]).toBe(fab)
-      expect(visibility).toEqual([])
-      unsubscribe()
-      await TestRenderer.act(() => tree.update(<></>))
-    } finally { unsubscribe() }
+    const tree = await renderRoot()
+    const [fab] = findByTestId(tree, 'fab')
+    expect(fab).toBeDefined()
+    await TestRenderer.act(() => tree.update(<Root />))
+    expect(findByTestId(tree, 'fab')[0]).toBe(fab)
+    await TestRenderer.act(() => tree.update(<></>))
   })
 
   it('draws the create FAB and the tab bar on the first frame while the profile and the habits are pending', async () => {
@@ -577,16 +561,16 @@ describe('Wrapped root shell', () => {
     const [bottomViewport] = findByTestId(tree, 'shell-bottom-viewport')
     const [fab] = findByTestId(tree, 'fab')
     expect(fab).toBeDefined()
-    expect(bottomViewport?.props.scrollEnabled).toBe(true)
+    expect(bottomViewport?.props.scrollEnabled).toBe(false)
     routeState.habits = normalizeHabitQueryData([createMockHabitScheduleItem()]).habitsById
     routeState.hasData = true
-    await TestRenderer.act(() => tree.update(<RootLayout />))
+    await TestRenderer.act(() => tree.update(<Root />))
     expect(findByTestId(tree, 'fab')[0]).toBe(fab)
     expect(findByTestId(tree, 'shell-bottom-viewport')[0]).toBe(bottomViewport)
-    expect(bottomViewport?.props.scrollEnabled).toBe(true)
+    expect(bottomViewport?.props.scrollEnabled).toBe(false)
   })
 
-  it.each([412, 1280].flatMap(width => [false, true].map(hasError => ({ width, hasError }))))('removes the FAB and floating viewport and leaves the Astra button in its place for settled Today at $width with load error=$hasError', async ({ width, hasError }) => {
+  it.each([412, 1280].flatMap(width => [false, true].map(hasError => ({ width, hasError }))))('keeps the create button and one still viewport for settled Today at $width with load error=$hasError', async ({ width, hasError }) => {
     __setWindowDimensions({ width, height: 915, scale: 1, fontScale: 1 })
     routeState.pathname = '/'
     routeState.segments = ['(tabs)']
@@ -595,26 +579,34 @@ describe('Wrapped root shell', () => {
     routeState.hasError = hasError
     createState.profile = { hasProAccess: true }
     const tree = await renderRoot()
-    expect(findByTestId(tree, 'shell-fab')).toHaveLength(0)
-    expect(findByTestId(tree, 'shell-fab-column')[0]?.findAll((node) => typeof node.type === 'string' && node.props.testID === 'astra-button')).toHaveLength(1)
+    expect(findByTestId(tree, 'fab')).toHaveLength(1)
     expect(findByTestId(tree, 'shell-bottom-viewport')[0]?.props.scrollEnabled).toBe(false)
   })
 
-  it('removes the FAB slot and floating viewport after a profile load error', async () => {
+  it('keeps the create button after a profile load error', async () => {
     routeState.pathname = '/'
     routeState.segments = ['(tabs)']
     routeState.mountToday = true
     createState.profileError = true
     const tree = await renderRoot()
-    expect(findByTestId(tree, 'shell-fab')).toHaveLength(0)
+    expect(findByTestId(tree, 'fab')).toHaveLength(1)
     expect(findByTestId(tree, 'shell-bottom-viewport')[0]?.props.scrollEnabled).toBe(false)
   })
 
-  it.each(['/calendar', '/progress', '/profile', '/habits/habit-1'])('uses its own chrome on %s while Today is pending', async (pathname) => {
+  it.each(['/calendar', '/progress', '/profile'])('uses its own chrome on %s while Today is pending', async (pathname) => {
     routeState.pathname = pathname
     routeState.segments = [pathname.slice(1)]
     const tree = await renderRoot()
-    expect(findByTestId(tree, 'shell-fab')).toHaveLength(0)
+    expect(findByTestId(tree, 'fab')).toHaveLength(1)
+    expect(findByTestId(tree, 'shell-bottom-viewport')[0]?.props.scrollEnabled).toBe(false)
+  })
+
+  it('shows the composer and no bar or create button on a habit page while Today is pending', async () => {
+    routeState.pathname = '/habits/habit-1'
+    routeState.segments = ['habits', '[id]']
+    const tree = await renderRoot()
+    expect(findByTestId(tree, 'fab')).toHaveLength(0)
+    expect(findByTestId(tree, 'composer-field')).toHaveLength(1)
     expect(findByTestId(tree, 'shell-bottom-viewport')[0]?.props.scrollEnabled).toBe(false)
   })
 
@@ -696,7 +688,7 @@ describe('Wrapped root shell', () => {
     authState.isAuthenticated = false
     routeState.pathname = '/login'
     routeState.segments = ['login']
-    await TestRenderer.act(() => { tree.update(React.createElement(RootLayout)) })
+    await TestRenderer.act(() => { tree.update(React.createElement(Root)) })
     const signedOutLayer = tree.root.findAll((node) => (node.type as unknown) === 'OverlayLayer')
     expect(signedOutLayer).toHaveLength(1)
     expect(signedOutLayer[0]).toBe(layer[0])
@@ -737,7 +729,7 @@ describe('Wrapped root shell', () => {
 
     routeState.pathname = '/chat'
     routeState.segments = ['chat']
-    await TestRenderer.act(() => { tree.update(React.createElement(RootLayout)) })
+    await TestRenderer.act(() => { tree.update(React.createElement(Root)) })
     rejectDelete(new Error('Server error'))
     await TestRenderer.act(async () => { await Promise.resolve(); await Promise.resolve() })
 

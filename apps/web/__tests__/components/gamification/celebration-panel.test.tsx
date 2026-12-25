@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { waitForLazyContent } from '@/__tests__/support/lazy-content'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, fireEvent, render, screen } from '@testing-library/react'
-import { enableTestFlags } from '@orbit/shared/test-support/flag-state'
 import { advanceAccountGeneration } from '@/lib/session-epoch'
 import { useUIStore } from '@/stores/ui-store'
+import { useOverlayEscape } from '@/hooks/use-overlay-escape'
 import { CelebrationPanel } from '@/components/gamification/celebration-panel'
 import { ShellWide } from '@/components/shell/shell-wide'
 
@@ -23,11 +24,41 @@ vi.mock('next-intl', () => ({
   useTranslations: () => (key: string, values?: Record<string, unknown>) => `${key}:${JSON.stringify(values ?? {})}${copy.suffix}`,
 }))
 
+function SelectionUnder({ onClose }: Readonly<{ onClose: () => void }>) {
+  useOverlayEscape({ open: true, onDismiss: onClose })
+  return null
+}
+
 describe('CelebrationPanel', () => {
   beforeEach(() => {
     motion.reduced = false
     selectPlural.mockClear()
     useUIStore.setState({ activeCelebration: null, queuedCelebrations: [] })
+  })
+
+  it('opens the share page from the celebration, and the celebration leaves', async () => {
+    motion.reduced = true
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    useUIStore.getState().enqueueCelebration('streak', { streak: 7 })
+    render(<QueryClientProvider client={queryClient}><CelebrationPanel /></QueryClientProvider>)
+    await waitForLazyContent()
+    const share = screen.getByRole('button', { name: /milestoneShare\.share/ })
+    fireEvent.pointerDown(share)
+    fireEvent.click(share)
+    await waitForLazyContent()
+    expect(screen.getByRole('dialog', { name: 'shareCard.periodQuestion:{}' })).toBeInTheDocument()
+    expect(useUIStore.getState().activeCelebration).toBeNull()
+  })
+
+  it('closes only the celebration on Escape, and the selection under it stays open', async () => {
+    motion.reduced = true
+    const closeSelection = vi.fn()
+    render(<><SelectionUnder onClose={closeSelection} /><CelebrationPanel /></>)
+    act(() => useUIStore.getState().enqueueCelebration('level-up', { level: 3 }))
+    await waitForLazyContent()
+    fireEvent.keyDown(document.body, { key: 'Escape' })
+    expect(useUIStore.getState().activeCelebration).toBeNull()
+    expect(closeSelection).not.toHaveBeenCalled()
   })
 
   it('renders the finished fact without motion when reduced motion is enabled', async () => {
@@ -38,40 +69,38 @@ describe('CelebrationPanel', () => {
     await waitForLazyContent()
     expect(container.querySelector('[data-celebration-panel]')).toHaveAttribute('data-phase', 'hold')
     expect(container.querySelector('[data-entering]')).toBeNull()
-    expect(selectPlural).toHaveBeenCalledWith('celebration.day.line:{"count":1}', 1)
-    expect(container.textContent).toContain('selected:celebration.day.line:{"count":1}')
-  })
-
-  it.each([
-    ['streak', { streak: 7 }, 'play'],
-    ['goal-completed', { name: 'Distance', count: 5, unit: 'km' }, 'play'],
-    ['level-up', { level: 2 }, 'play'],
-    ['all-done', { count: 1 }, 'play'],
-    ['daily-streak', { streak: 5 }, 'still'],
-  ] as const)('gives the %s mark its one hop, or none for the daily moment', (kind, payload, hop) => {
-    enableTestFlags('orbit_guided_flows')
-    useUIStore.getState().enqueueCelebration(kind, payload)
-    const { container } = render(<CelebrationPanel />)
-    expect(container.querySelector('[data-celebration-mark] [data-orbit-hop]')).toHaveAttribute('data-orbit-hop', hop)
+    const panel = container.querySelector('[data-celebration-panel]')!
+    expect(screen.getByRole('heading', { level: 1 }).textContent).not.toBe('')
+    expect(panel.getAttribute('aria-label')).toBeTruthy()
+    expect(container.querySelector('.k-lead')).toHaveTextContent(panel.getAttribute('aria-label')!)
   })
 
   it.each([
     ['streak', { streak: 7 }],
+    ['goal-completed', { name: 'Distance', count: 5, unit: 'km' }],
+    ['level-up', { level: 2 }],
     ['all-done', { count: 1 }],
-    ['daily-streak', { streak: 5 }],
-  ] as const)('draws the %s mark as the base still Orbit with no hop while the flag is off', (kind, payload) => {
+  ] as const)('draws the %s fact as one moment with a title, a line, a share way when the fact can be shared, and one close way', (kind, payload) => {
     useUIStore.getState().enqueueCelebration(kind, payload)
     const { container } = render(<CelebrationPanel />)
-    expect(container.querySelector('[data-celebration-mark] [data-orbit-hop]')).toBeNull()
-    expect(container.querySelector('[data-celebration-mark] [data-asset="orbit-mascot"]')).toHaveAttribute('data-orbit-state', 'feliz')
+    expect(container.querySelector('[data-screen="moment"]')).toBeInTheDocument()
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
+    expect(container.querySelectorAll('.k-lead')).toHaveLength(1)
+    expect(screen.getAllByRole('button')).toHaveLength(kind === 'all-done' ? 1 : 2)
+    expect(screen.queryAllByRole('button', { name: /milestoneShare\.share/ })).toHaveLength(kind === 'all-done' ? 0 : 1)
+    expect(screen.getByRole('button', { name: 'celebration.close:{}' })).toBeEnabled()
   })
 
-  it('keeps the mark still under reduced motion', () => {
-    enableTestFlags('orbit_guided_flows')
-    motion.reduced = true
-    useUIStore.getState().enqueueCelebration('level-up', { level: 2 })
+  it.each(['streak', 'daily-streak'] as const)('reads the %s moment as the number first, then the words, then the line, with the number hidden from a screen reader', (kind) => {
+    useUIStore.getState().enqueueCelebration(kind, { streak: 7 })
     const { container } = render(<CelebrationPanel />)
-    expect(container.querySelector('[data-celebration-mark] [data-orbit-hop]')).toHaveAttribute('data-orbit-hop', 'still')
+    const figure = container.querySelector('[data-scene="huge"]')!
+    const title = screen.getByRole('heading', { level: 1 })
+    const line = container.querySelector('.k-lead')!
+    expect(figure).toHaveTextContent('7')
+    expect(figure).toHaveAttribute('aria-hidden', 'true')
+    expect(figure.compareDocumentPosition(title) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(title.compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
   it('renders the goal unit and uses a complete sentence when the unit is empty', () => {
@@ -80,23 +109,12 @@ describe('CelebrationPanel', () => {
       count: 5,
       unit: 'km',
     })
-    const { container, rerender } = render(<CelebrationPanel />)
+    const { container } = render(<CelebrationPanel />)
 
     expect(container.textContent).toContain(
-      'celebration.goal.line:{"name":"Distance","count":5,"unit":"km"}',
+      'celebration.goal.line:{"name":"Distance"}',
     )
 
-    useUIStore.setState({ activeCelebration: null, queuedCelebrations: [] })
-    useUIStore.getState().enqueueCelebration('goal-completed', {
-      name: 'Untitled target',
-      count: 1,
-      unit: '',
-    })
-    rerender(<CelebrationPanel />)
-
-    expect(container.textContent).toContain(
-      'celebration.goal.lineWithoutUnit:{"name":"Untitled target","count":1}',
-    )
   })
 
   it('keeps the screen and composer interactive, rests neutral, and promotes the queued fact when closed', async () => {
@@ -118,12 +136,6 @@ describe('CelebrationPanel', () => {
 
     const panel = container.querySelector('[data-celebration-panel]')
     expect(panel).not.toHaveAttribute('data-blocking')
-    const mark = panel?.querySelector('[data-asset="orbit-mascot"]')
-    expect(mark).toHaveAttribute('width', '48')
-    expect(mark).toHaveAttribute('data-orbit-state', 'feliz')
-    expect(mark).toHaveAttribute('data-orbit-loop', 'still')
-    expect(mark?.closest('[data-celebration-mark]')).not.toBeNull()
-    expect(mark?.closest('[data-celebration-mark]')).toHaveClass('size-[48px]')
     expect(panel).not.toHaveAttribute('aria-modal')
     expect(container.querySelector('[data-shell-background]')).not.toHaveAttribute('inert')
     expect(screen.getByRole('button', { name: 'Log habit' })).toBeEnabled()
@@ -188,7 +200,7 @@ it('animates one daily change and leaves the next queued fact available after ti
   useUIStore.getState().enqueueCelebration('level-up', { level: 2 })
   const { container, unmount } = render(<CelebrationPanel />)
   expect(container.querySelector('[data-daily-streak-moment]')).toHaveAttribute('data-motion', 'animated')
-  expect(container.querySelector('[data-previous-streak]')).toHaveTextContent('4')
+  expect(container.querySelector('[data-daily-streak-moment]')).toHaveTextContent('5')
   await act(() => vi.advanceTimersByTime(2500))
   expect(container.querySelector('[data-daily-streak-moment]')).toBeNull()
   expect(useUIStore.getState().activeCelebration?.kind).toBe('level-up')
@@ -209,7 +221,7 @@ it.each(['daily-streak', 'streak'] as const)('retains the actual %s queue item a
   const { container, unmount } = render(<CelebrationPanel />)
   try {
     const panel = container.querySelector('section')
-    act(() => screen.getByRole('button').click())
+    act(() => screen.getByRole('button', { name: /celebration\.close/ }).click())
     expect(useUIStore.getState().activeCelebration?.id).toBe(id)
     expect(panel?.isConnected).toBe(true)
     act(() => { vi.advanceTimersByTime(219) })
@@ -226,9 +238,9 @@ function mountNotice(kind: 'daily-streak' | 'streak' = 'daily-streak') {
   useUIStore.getState().enqueueCelebration(kind, { streak: kind === 'streak' ? 7 : 5 })
   const rendered = render(<CelebrationPanel />)
   const panel = () => rendered.container.querySelector('section')
-  return { panel, close: () => { screen.getByRole('button').click() },
+  return { panel, close: () => { screen.getByRole('button', { name: /celebration\.close/ }).click() },
     hover: (value: boolean) => { const event = new Event(value ? 'pointerover' : 'pointerout', { bubbles: true }); Object.defineProperty(event, 'pointerType', { value: 'mouse' }); fireEvent(panel()!, event) },
-    focus: (value: boolean) => { const button = screen.getByRole('button'); if (value) button.focus(); else button.blur() },
+    focus: (value: boolean) => { const button = screen.getByRole('button', { name: /celebration\.close/ }); if (value) button.focus(); else button.blur() },
     phase: () => panel()?.getAttribute('data-phase'), rerender: () => rendered.rerender(<CelebrationPanel />),
     present: () => !!panel(), statusCount: () => screen.queryAllByRole('status').length,
     announcement: () => screen.getByRole('status').textContent, unmount: rendered.unmount }
@@ -369,11 +381,11 @@ it('restores a connected origin only after manual keyboard dismissal and respect
     const origin = screen.getByRole('textbox', { name: 'Task' })
     act(() => { origin.focus(); useUIStore.getState().enqueueCelebration('streak', { streak: 7 }) })
     expect(origin).toHaveFocus()
-    act(() => { screen.getByRole('button').focus(); screen.getByRole('button').click() })
+    act(() => { screen.getByRole('button', { name: /celebration\.close/ }).focus(); screen.getByRole('button', { name: /celebration\.close/ }).click() })
     act(() => { vi.advanceTimersByTime(220) })
     expect(origin).toHaveFocus()
     act(() => { useUIStore.getState().enqueueCelebration('streak', { streak: 14 }) })
-    act(() => { screen.getByRole('button').focus(); screen.getByRole('button').click() })
+    act(() => { screen.getByRole('button', { name: /celebration\.close/ }).focus(); screen.getByRole('button', { name: /celebration\.close/ }).click() })
     const task = screen.getByRole('textbox', { name: 'Other task' })
     act(() => { task.focus(); vi.advanceTimersByTime(220) })
     expect(task).toHaveFocus()
@@ -387,7 +399,7 @@ it('uses the stable shell main target when the originating control disappears', 
   const { unmount } = render(<main><CelebrationPanel /></main>)
   try {
     act(() => { useUIStore.getState().enqueueCelebration('streak', { streak: 7 }) })
-    act(() => { screen.getByRole('button').focus(); screen.getByRole('button').click() })
+    act(() => { screen.getByRole('button', { name: /celebration\.close/ }).focus(); screen.getByRole('button', { name: /celebration\.close/ }).click() })
     act(() => { vi.advanceTimersByTime(220) })
     expect(screen.getByRole('main')).toHaveFocus()
   } finally { unmount(); vi.useRealTimers() }

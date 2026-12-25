@@ -17,6 +17,11 @@ const TestRenderer = require('react-test-renderer')
 const translation = vi.hoisted(() => ({
   t: (key: string, _values?: Record<string, unknown>) => key,
 }))
+vi.mock('react-native', async (original) => {
+  const native = await original<typeof import('react-native')>()
+  const { renderedFlatList } = await import('@/__tests__/support/rendered-flat-list')
+  return { ...native, FlatList: renderedFlatList(native.View) }
+})
 vi.mock('react-i18next', async () => {
   const actual = await vi.importActual<typeof import('react-i18next')>('react-i18next')
   return { ...actual, useTranslation: () => ({ t: translation.t }) }
@@ -119,10 +124,10 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-it('renders clear-all actions with small ghost cancel before destructive confirm', () => {
+it('renders clear-all actions with small ink cancel before destructive confirm', () => {
   TestRenderer.act(() => { tree = TestRenderer.create(retainedStack(true)) })
   press('Alert options')
-  press('Clear all')
+  press('Delete all')
 
   const pairs = tree?.root.findAll((node) => node.type === 'View' && node.props.testID === 'action-row')
   expect(pairs!.length).toBeGreaterThan(0)
@@ -130,13 +135,13 @@ it('renders clear-all actions with small ghost cancel before destructive confirm
     (node) => node.type === 'Pressable' && node.props.accessibilityRole === 'button',
   )
   expect.soft(actions?.map((button) => button.props.accessibilityLabel ?? button.findAll((node) => node.type === 'Text').map((node) => node.props.children).join(''))).toEqual(['Cancel', 'Delete'])
-  expect.soft(actions?.map((button) => button.props.testID)).toEqual(['button-ghost-sm', 'button-destructive-sm'])
+  expect.soft(actions?.map((button) => button.props.testID)).toEqual(['button-ink-sm', 'button-destructive-sm'])
 })
 
 it.each([
-  ['mark one read', 'Mark as read', "Couldn't mark that alert read. Try again."],
-  ['mark all read', 'Mark all read', "Couldn't mark the alerts read. Try again."],
-  ['clear all', 'Clear all', "Couldn't clear the alerts. Try again."],
+  ['mark one read', 'Mark read', "Couldn't mark that alert read. Try again."],
+  ['mark all read', 'Mark all as read', "Couldn't mark the alerts read. Try again."],
+  ['clear all', 'Delete all', "Couldn't delete the alerts. Try again."],
 ] as const)('announces a rejected %s action and restores the unread cache', async (_name, label, message) => {
   const deferred = deferredFailure()
   const response = queryClient.getQueryData(notificationKeys.lists())
@@ -145,10 +150,10 @@ it.each([
   ))
   TestRenderer.act(() => { tree = TestRenderer.create(retainedStack(true)) })
 
-  if (label === 'Mark as read') {
+  if (label === 'Mark read') {
     pressStarting('Reminder.')
     press(label)
-  } else if (label === 'Clear all') {
+  } else if (label === 'Delete all') {
     press('Alert options')
     press(label)
     press('Delete')
@@ -270,7 +275,7 @@ it.each([false, true])('deletes only the selected row with Undo when read is %s'
   press('Delete: Selected')
   expect(buttons('Selected.')).toHaveLength(0)
   expect(buttons('Sibling.')).toHaveLength(1)
-  expect(buttons('Mark as read')).toHaveLength(0)
+  expect(buttons('Mark read')).toHaveLength(0)
   expect(tree?.root.findAll((node) => node.type === 'View' && node.props.accessibilityRole === 'image'
     && node.props.accessibilityLabel === 'Alerts, 1 unread')).toHaveLength(1)
   expect(apiClient).not.toHaveBeenCalled()

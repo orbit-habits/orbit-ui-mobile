@@ -1,15 +1,16 @@
-import { controlStyle , expectPressFill, pressableStyle } from '@/__tests__/support/press-feedback'
+import { controlStyle, pressableStyle, seenPaint } from '@/__tests__/support/press-feedback'
 import React from "react";
-import { RepeatReminderSection } from "@/components/habits/habit-form-fields/repeat-reminder-section";
+import { ReminderPermissionNotice } from "@/components/habits/habit-form-fields/reminder-permission-notice";
+import { useReminderPermission } from "@/hooks/use-reminder-permission";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { StyleSheet, type StyleProp, type TextStyle, type ViewStyle } from "react-native";
 import { HABIT_REMINDER_PRESETS, buildCreateHabitRequest, buildEmptyHabitFormValues } from "@orbit/shared/utils";
 import { createTokensV2, radius } from "@/lib/theme";
 import { ReminderSection as OffsetEditor } from "@/components/habits/habit-form-fields/reminder-section";
 
-function ReminderSection({ onToggleReminder, nested, ...props }: Parameters<typeof OffsetEditor>[0] & { onToggleReminder: () => void; nested?: boolean }) {
-  const editor = <OffsetEditor {...props} />
-  return nested ? editor : <RepeatReminderSection value={null} general={false} enabled={props.reminderEnabled} onToggle={onToggleReminder} onChange={vi.fn()}>{editor}</RepeatReminderSection>
+function ReminderSection(props: Parameters<typeof OffsetEditor>[0]) {
+  const permission = useReminderPermission(props.reminderEnabled, vi.fn())
+  return <><ReminderPermissionNotice visible={permission.showNotice} tokens={props.tokens} onPress={permission.openSettings} /><OffsetEditor {...props} /></>
 }
 
 const pushPermission = vi.hoisted(() => ({ status: "granted" }));
@@ -68,8 +69,6 @@ function descendantText(node: TestNode): string | undefined {
 }
 
 function renderSection(overrides: {
-  inline?: boolean;
-  toggleLabel?: string;
   reminderTimes?: number[];
   reminderEnabled?: boolean;
   onReminderTimesChange?: (times: number[]) => void;
@@ -86,7 +85,6 @@ function renderSection(overrides: {
         reminderEnabled={overrides.reminderEnabled ?? true}
         reminderTimes={overrides.reminderTimes ?? []}
         onReminderTimesChange={onReminderTimesChange}
-        onToggleReminder={vi.fn()}
         reminderLabel={(minutes) => `${minutes}m`}
         scheduledReminderCount={overrides.scheduledReminderCount}
         onValidationError={onValidationError}
@@ -114,13 +112,6 @@ function chooseOption(tree: TestTree, label: string, option: string) {
 }
 
 describe("ReminderSection", () => {
-  it("uses the form toggle label for both the visible title and switch in inline layout", () => {
-    const { tree } = renderSection({ inline: true, toggleLabel: "habits.form.reminder", reminderEnabled: false });
-    expect(tree.root.findAll((node) => node.type === "Text" && node.props.children === "habits.form.reminder")).toHaveLength(1);
-    expect(tree.root.findAll((node) => node.type === "Pressable" && node.props.accessibilityRole === "switch")[0]?.props.accessibilityLabel).toBe("habits.form.reminder");
-    expect(tree.root.findAll((node) => node.type === "Text" && node.props.children === "habits.form.reminders")).toHaveLength(0);
-  });
-
   it("makes the blocked permission sentence one padded settings control", () => {
     pushPermission.status = "denied";
     const { tree } = renderSection({ reminderEnabled: true });
@@ -272,8 +263,8 @@ describe("ReminderSection", () => {
         && bounds.alignItems === 'center' && bounds.justifyContent === 'center';
     });
     expect(hitAreaParents).toHaveLength(1);
-    const pressedAdd = StyleSheet.flatten((confirm!.props.style as (state: { pressed: boolean }) => ViewStyle[])({ pressed: true }));
-    expect(pressedAdd).toMatchObject({ minWidth: 44, minHeight: 44, borderRadius: radius.full, overflow: "hidden", backgroundColor: tokens.bgHover });
+    const pressedAdd = seenPaint(confirm as never, true);
+    expect(pressedAdd).toMatchObject({ minWidth: 44, minHeight: 44, borderRadius: radius.full, overflow: "hidden", backgroundColor: 'transparent' });
     (confirm!.props.style as (state: { pressed: boolean }) => unknown)({
       pressed: false,
     });
@@ -422,22 +413,27 @@ it('fills reminder removal, add, custom units, directions, and commit', () => {
   expect(StyleSheet.flatten(style({ pressed: true }))).toMatchObject({ backgroundColor: tokens.bgHover, borderRadius: 999, overflow: 'hidden' });
   const pressText = (text: string) => press(tree, buttons(tree).find((node) => descendantText(node) === text)!);
   const add = buttons(tree).find((node) => descendantText(node) === 'habits.form.reminderAdd')!;
+  const content = () => add.findAll((node) => node.type === 'View' && node.props['data-slot'] === 'list-row-content')[0]!;
+  const rest = StyleSheet.flatten(content().props.style as import('react-native').ViewStyle).transform;
   TestRenderer.act(() => (add.props.onPressIn as () => void)());
-  const fill = add.findAll((node) => node.type === 'View' && node.props['data-slot'] === 'list-row-body')[0]!;
-  expect(StyleSheet.flatten(fill.props.style)).toMatchObject({ backgroundColor: tokens.bgHover, borderRadius: 12 });
+  const down = StyleSheet.flatten(content().props.style as import('react-native').ViewStyle).transform;
   TestRenderer.act(() => (add.props.onPressOut as () => void)());
+  expect(rest).toEqual([{ scale: 1 }]);
+  expect(down).toEqual([{ scale: expect.any(Number) }]);
   pressText('habits.form.reminderAdd');
   pressText('habits.form.reminderCustom');
   for (const label of ['habits.form.reminderCustomUnit', 'habits.form.reminderDirection']) {
     const control = () => tree.root.findAll((node) => typeof node.type === 'string' && node.props.role === 'combobox' && node.props.accessibilityLabel === label)[0]!
-    const fill = () => StyleSheet.flatten(control().findAll((node) => node.type === 'View' && node.props['data-slot'] === 'press-fill')[0]!.props.style as StyleProp<ViewStyle>)
-    expect(controlStyle(control() as never)).toMatchObject({ backgroundColor: tokens.bgField, borderColor: tokens.borderControl, borderRadius: 12 })
+    const fill = () => StyleSheet.flatten(control().findAll((node) => node.type === 'View' && node.props['data-slot'] === 'chevron-held')[0]!.props.style as StyleProp<ViewStyle>)
+    expect(controlStyle(control() as never)).toMatchObject({ borderBottomWidth: 1.5, minHeight: 48 })
     expect(fill().opacity).toBe(0)
     TestRenderer.act(() => (control().props.onPressIn as () => void)())
     expect(fill().opacity).toBe(1)
     TestRenderer.act(() => (control().props.onPressOut as () => void)())
   }
-  expectPressFill(tree, 'common.add', tokens.bgHover, radius.full);
+  const addPill = buttons(tree).find((node) => node.props.accessibilityLabel === 'common.add')!;
+  expect(seenPaint(addPill as never, true)).toMatchObject({ backgroundColor: 'transparent', borderRadius: radius.full, overflow: 'hidden' });
+  expect(seenPaint(addPill as never, false)).toMatchObject({ backgroundColor: 'transparent', borderRadius: radius.full });
 });
 
 it('opens the unit select from the edited custom reminder on the first press', () => {

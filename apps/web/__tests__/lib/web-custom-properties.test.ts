@@ -11,6 +11,8 @@ const SOURCE_EXTENSIONS = new Set(['.css', '.ts', '.tsx'])
 const CUSTOM_PROPERTY_REFERENCE = /var\(\s*(--[a-z0-9-]+)/g
 const CSS_DECLARATION = /(--[a-z0-9-]+)\s*:/g
 const LOCAL_RUNTIME_DECLARATION = /['"](--[a-z0-9-]+)['"]\s*:/g
+const LAYOUTS = ['phone', 'small', 'wide']
+const LAYOUT_DECLARATION = /`--([a-z0-9-]+)-\$\{layout\}`/g
 const NEXT_FONT_DECLARATION = /\bvariable\s*:\s*['"](--[a-z0-9-]+)['"]/g
 const DEPENDENCY_RUNTIME_DECLARATIONS = ['--radix-dropdown-menu-content-transform-origin', '--radix-dropdown-menu-content-available-height', '--radix-select-trigger-width', '--radix-select-content-available-height', '--radix-select-content-transform-origin']
 
@@ -149,15 +151,13 @@ function declaredCustomProperties(files: ScannedSource[]): Set<string> {
     }
   }
   for (const { path, contents } of files) {
-    if (extname(path) === '.css') {
-      for (const property of matchingValues(contents, CSS_DECLARATION)) declarations.add(property)
-    }
-    for (const property of matchingValues(contents, LOCAL_RUNTIME_DECLARATION)) {
-      declarations.add(property)
-    }
-    for (const property of matchingValues(contents, NEXT_FONT_DECLARATION)) {
-      declarations.add(property)
-    }
+    const found = [
+      ...(extname(path) === '.css' ? matchingValues(contents, CSS_DECLARATION) : []),
+      ...matchingValues(contents, LOCAL_RUNTIME_DECLARATION),
+      ...matchingValues(contents, LAYOUT_DECLARATION).flatMap((name) => LAYOUTS.map((layout) => `--${name}-${layout}`)),
+      ...matchingValues(contents, NEXT_FONT_DECLARATION),
+    ]
+    for (const property of found) declarations.add(property)
   }
   return declarations
 }

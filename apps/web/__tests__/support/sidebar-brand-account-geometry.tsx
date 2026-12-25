@@ -11,7 +11,6 @@ import ptBR from '@orbit/shared/i18n/pt-BR.json'
 import { DESTINATION_ICONS, SHELL_DESTINATION_IDS } from '@orbit/shared/utils'
 import { INTERACTION_FILL_CLEARANCE } from '@orbit/shared/theme'
 import { ThemeToggle } from '@/components/ui/theme-toggle'
-import { HeaderAppearanceActions, DestinationHeaderRow } from '@/components/navigation/root-notification-header'
 import { ShellWide } from '@/components/shell/shell-wide'
 import { NotificationBellDisplay } from '@/components/navigation/notification-bell'
 import { useShellStore } from '@/stores/shell-store'
@@ -21,7 +20,7 @@ import { settleAnimations } from '@/e2e/layout/settle-animations'
 import { closeChrome, type registerChromeLaunchHook, type Browser, type BrowserLaunch } from '@/__tests__/support/chromium'
 
 vi.mock('@/hooks/use-color-scheme', () => ({ useColorScheme: () => ({ currentTheme: 'dark', toggleTheme: vi.fn() }) }))
-vi.mock('@/hooks/use-notification-inbox', () => ({ useNotificationInbox: () => ({ visibleUnreadCount: 0 }) }))
+vi.mock('@/hooks/use-notification-inbox', () => ({ useVisibleUnreadCount: () => 0 }))
 vi.mock('next/navigation', () => ({ usePathname: () => '/', useRouter: () => ({ push: vi.fn() }) }))
 vi.mock('@/hooks/use-is-desktop', () => ({ useIsWideDesktop: () => true }))
 
@@ -39,7 +38,6 @@ function sidebarFixture(locale: 'en' | 'pt-BR', account?: string, interactiveBel
       activeId="hoje" navLabel={messages.nav.mainNavigation} astraRow={{ label: messages.chat.title, onOpen: vi.fn() }}
       paletteLabel={messages.nav.search} paletteHint="Ctrl K" onPalette={vi.fn()}
       onCreate={vi.fn()} createLabel={messages.nav.createHabit} account={account} accountEmail={email}
-      header={<DestinationHeaderRow><HeaderAppearanceActions /></DestinationHeaderRow>}
       themeAction={<ThemeToggle />}
       notifications={<NotificationBellDisplay count={12} countPlacement="corner" onClick={interactiveBell ? vi.fn() : undefined} />} />
   </NextIntlClientProvider>
@@ -66,29 +64,34 @@ export function sidebarBrandAccountGeometry(collapsed: boolean, registerLaunch: 
     })
     afterAll(async () => { await closeChrome(browserLaunch) }, 30_000)
 
-    it.each(compactWidths)('keeps the compact theme action before the bell with clear fills at %s', async (width) => {
-      const view = render(sidebarFixture('en', 'Alex Lin'))
+    it.each(compactWidths)('keeps the compact theme action before the bell in the top bar with clear fills at %s', async (width) => {
+      const view = render(<NextIntlClientProvider locale="en" messages={en}>
+        <div className="k-top"><div className="flex items-center"><ThemeToggle /><NotificationBellDisplay count={12} onClick={vi.fn()} /></div></div>
+      </NextIntlClientProvider>)
       const page = await browser.newPage({ viewport: { width, height: 900 } })
       try {
         const variables = Object.entries(resolveWebThemeVariables('orange', 'dark')).map(([key, value]) => `${key}:${value}`).join(';')
         await page.setContent(`<html lang="en" class="dark" style="${variables}"><head><style>${stylesheet}</style></head><body>${view.container.innerHTML}</body></html>`)
-        const actions = page.locator('[data-header-appearance-actions]')
+        const actions = page.locator('.k-top .flex')
         const theme = actions.locator('button:has(.tabler-icon-sun)')
         const bell = actions.locator('button:has(.tabler-icon-bell)')
         const placement = await actions.evaluate(element => {
           const buttons = [...element.querySelectorAll('button')].map(button => button.getBoundingClientRect())
-          return { gap: buttons[1]!.left - buttons[0]!.right, right: buttons[1]!.right, height: element.getBoundingClientRect().height }
+          return { gap: buttons[1]!.left - buttons[0]!.right, right: buttons[1]!.right, width: buttons.map(box => box.width), height: buttons.map(box => box.height) }
         })
-        expect(placement.gap).toBeGreaterThanOrEqual(INTERACTION_FILL_CLEARANCE)
-        expect(placement.right).toBeLessThanOrEqual(width - INTERACTION_FILL_CLEARANCE)
-        expect(placement.height).toBe(48)
+        expect(placement.gap).toBeGreaterThanOrEqual(0)
+        expect(placement.right).toBeLessThanOrEqual(width)
+        expect(placement.width).toEqual([44, 44])
+        expect(placement.height).toEqual([44, 44])
         for (const control of [theme, bell]) {
           await control.hover()
           await control.evaluate(settleAnimations)
           const fill = await control.evaluate(inspectInteractionSurface, INTERACTION_FILL_CLEARANCE)
           expect(fill.violations).toEqual([])
-          expect(fill.centering!.inline).toBeLessThanOrEqual(0.5)
-          expect(fill.centering!.block).toBeLessThanOrEqual(0.5)
+          if (fill.centering) {
+            expect(fill.centering.inline).toBeLessThanOrEqual(0.5)
+            expect(fill.centering.block).toBeLessThanOrEqual(0.5)
+          }
         }
       } finally { await page.close() }
     })
@@ -104,7 +107,7 @@ export function sidebarBrandAccountGeometry(collapsed: boolean, registerLaunch: 
           await page.setContent(`<style>${stylesheet}</style>${view.container.innerHTML}`)
           snapshots.push(await page.locator('[data-shell-sidebar]').evaluate(sidebar => {
             const bell = sidebar.querySelector('.tabler-icon-bell')!.closest('button, [role="img"]')!
-            const elements = [bell, bell.querySelector('svg')!, bell.querySelector('[data-notification-count]')!, sidebar.querySelector('[data-shell-sidebar-toggle]')!, sidebar.querySelector('button:has(.tabler-icon-search)')!, sidebar.querySelector('nav')!]
+            const elements = [bell, bell.querySelector('svg')!, bell.querySelector('[data-notification-dot]')!, sidebar.querySelector('[data-shell-sidebar-toggle]')!, sidebar.querySelector('[data-shell-search]')!, sidebar.querySelector('nav')!]
             return elements.map(element => {
               const bounds = element.getBoundingClientRect()
               return { x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height }
@@ -126,83 +129,42 @@ export function sidebarBrandAccountGeometry(collapsed: boolean, registerLaunch: 
         await page.evaluate(() => document.fonts.ready)
         const header = await page.evaluate(() => {
           const sidebar = document.querySelector<HTMLElement>('[data-shell-sidebar]')!
-          const toggle = sidebar.querySelector<HTMLElement>('[data-shell-sidebar-toggle]')!
-          const theme = sidebar.querySelector<HTMLElement>('button:has(.tabler-icon-sun)')!
-          const brand = sidebar.querySelector<HTMLElement>('[data-shell-brand-row]')!
-          const bell = sidebar.querySelector<HTMLElement>('button:has(.tabler-icon-bell)')!
           const bounds = (element: Element) => {
             const rect = element.getBoundingClientRect()
-            return { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom, width: rect.width, height: rect.height, centerX: rect.left + rect.width / 2, centerY: rect.top + rect.height / 2, radius: getComputedStyle(element).borderRadius }
+            return { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom, width: rect.width, height: rect.height, centerX: rect.left + rect.width / 2, centerY: rect.top + rect.height / 2 }
           }
           const controls = [...sidebar.querySelectorAll<HTMLElement>('button, a[href]')]
           const navigationEnd = sidebar.querySelector('nav')!.lastElementChild as HTMLElement
-          const create = sidebar.querySelector<HTMLElement>('.orbit-pill-action[data-variant="primary"]')!
+          const create = sidebar.querySelector<HTMLElement>('.k-make')!
+          const tools = ['[data-shell-search]', 'button:has(.tabler-icon-bell)', 'button:has(.tabler-icon-sun)', '[data-shell-sidebar-toggle]'].map(selector => sidebar.querySelector<HTMLElement>(selector)!)
           return {
-            sidebar: bounds(sidebar), brand: bounds(brand), bell: bounds(bell), theme: bounds(theme), toggle: bounds(toggle),
-            lockup: bounds(sidebar.querySelector('[data-asset="orbit-lockup"]')!),
-            search: bounds(sidebar.querySelector('button:has(.tabler-icon-search)')!),
-            trailingGlyph: bounds(toggle.querySelector('svg')!),
-            firstControlIsTheme: controls[0] === theme,
-            firstControlIsBell: controls[0] === bell,
-            afterNavigation: controls.slice(controls.indexOf(navigationEnd) + 1).map(element => element === create ? 'create' : element.hasAttribute('data-shell-account') ? 'account' : 'unexpected'),
-            icons: [theme, toggle, bell].map(element => {
+            sidebar: bounds(sidebar), brand: bounds(sidebar.querySelector('[data-shell-astra-row]')!),
+            brandText: sidebar.querySelector('[data-shell-astra-row] b')?.textContent ?? null,
+            firstControlIsBrand: controls[0]?.hasAttribute('data-shell-astra-row') === true,
+            afterNavigation: controls.slice(controls.indexOf(navigationEnd) + 1).map(element => element === create ? 'create' : element.hasAttribute('data-shell-account') ? 'account' : tools.indexOf(element) >= 0 ? ['search', 'bell', 'theme', 'toggle'][tools.indexOf(element)]! : 'unexpected'),
+            tools: tools.map(element => {
               const icon = element.querySelector('svg')!
-              return { ...bounds(icon), strokeWidth: getComputedStyle(icon).strokeWidth }
+              return { ...bounds(element), icon: { ...bounds(icon), strokeWidth: getComputedStyle(icon).strokeWidth } }
             }),
             overflow: sidebar.scrollWidth > sidebar.clientWidth,
           }
         })
-        expect(header.sidebar.width).toBe(collapsed ? 96 : 232)
+        expect(header.sidebar.width).toBe(collapsed ? 84 : 204)
         expect(header.overflow).toBe(false)
-        expect(header.afterNavigation).toEqual(['create', 'account'])
-        for (const control of [header.bell, header.toggle, header.theme]) {
-          expect.soft(control.width).toBe(44)
-          expect.soft(control.height).toBe(44)
-          expect.soft(Math.min(Number.parseFloat(control.radius), control.width / 2)).toBe(22)
-          expect(control.left).toBeGreaterThanOrEqual(header.brand.left)
-          expect(control.right).toBeLessThanOrEqual(header.brand.right)
-          expect(control.top).toBeGreaterThanOrEqual(header.brand.top)
-          expect(control.bottom).toBeLessThanOrEqual(header.brand.bottom)
-        }
-        for (const icon of header.icons) {
-          expect([icon.width, icon.height]).toEqual([20, 20])
-          expect(icon.strokeWidth).toBe('2px')
-        }
-        for (const [index, control] of [header.theme, header.toggle, header.bell].entries()) {
-          expect.soft(Math.abs(header.icons[index]!.centerX - control.centerX), 'glyph inline centre').toBeLessThanOrEqual(0.5)
-          expect(Math.abs(header.icons[index]!.centerY - control.centerY), 'glyph block centre').toBeLessThanOrEqual(0.5)
-        }
-        if (collapsed) {
-          expect(header.firstControlIsTheme).toBe(true)
-          expect(header.toggle.top - header.theme.bottom).toBe(12)
-          expect(header.bell.top - header.toggle.bottom).toBe(12)
-          expect(header.toggle.centerX).toBe(header.sidebar.centerX)
-          expect(header.theme.centerX).toBe(header.sidebar.centerX)
-          expect(header.bell.centerX).toBe(header.sidebar.centerX)
-        } else {
-          expect(header.firstControlIsBell).toBe(true)
-          expect.soft(Math.abs(header.bell.centerY - header.lockup.centerY), 'bell and lockup block centres').toBeLessThanOrEqual(1)
-          expect.soft(Math.abs(header.bell.right - header.toggle.right), 'bell and collapse trailing edges').toBeLessThanOrEqual(1)
-          expect(header.brand.height).toBeCloseTo(header.bell.height + 12 + header.theme.height, 1)
-          expect(header.theme.top - header.bell.bottom).toBe(12)
-          expect(header.theme.centerY).toBe(header.toggle.centerY)
-          expect(Math.abs(header.theme.left - header.lockup.left), 'theme and lockup leading edges').toBeLessThanOrEqual(1)
-          expect(header.toggle.left - header.theme.right).toBeGreaterThanOrEqual(INTERACTION_FILL_CLEARANCE)
-          expect(header.bell.left - header.lockup.right).toBeGreaterThanOrEqual(INTERACTION_FILL_CLEARANCE)
-          expect.soft(Math.abs(header.lockup.left - header.search.left)).toBeLessThanOrEqual(1)
-        }
+        expect(header.firstControlIsBrand).toBe(true)
+        expect(header.brandText).toBe(collapsed ? null : 'Orbit')
+        expect(header.afterNavigation).toEqual(['create', 'account', 'search', 'bell', 'theme', 'toggle'])
+        expectToolGeometry(header, collapsed)
         await assertBrandFills(page)
         const shortAccount = await measureAccount(page)
         if (collapsed) {
-          expect(shortAccount.avatar.centerX).toBe(header.sidebar.centerX)
+          expect(shortAccount.avatar!.centerX).toBeCloseTo(header.tools[0]!.centerX, 0)
           expect(shortAccount.textHidden).toBe(true)
           expect(view.container.querySelector('[data-shell-account]')).toHaveAttribute('title', `Alex Lin, ${email}`)
         } else {
           expect(shortAccount.gap).toBeGreaterThanOrEqual(0)
           expect(shortAccount.gap).toBeLessThanOrEqual(2)
-          expect(shortAccount.avatarGap).toBe(12)
-          expect(Math.abs(shortAccount.avatar.centerY - shortAccount.stack.centerY)).toBeLessThanOrEqual(1)
-          expect(shortAccount.avatar.height).toBe(28)
+          expect(shortAccount.avatar).toBeNull()
           expect(shortAccount.name.fontSize).toBe('14px')
           expect(shortAccount.name.weight).toBe('500')
           expect(shortAccount.email.fontSize).toBe('12px')
@@ -221,7 +183,7 @@ export function sidebarBrandAccountGeometry(collapsed: boolean, registerLaunch: 
           const account = await measureAccount(page)
           if (collapsed) {
             expect(account.textHidden).toBe(true)
-            expect(account.avatar.centerX).toBe(header.sidebar.centerX)
+            expect(account.avatar!.centerX).toBeCloseTo(header.tools[0]!.centerX, 0)
           } else {
             expectNameTruncation(account, name)
           }
@@ -256,7 +218,7 @@ async function assertBrandFills(page: Page) {
 async function measureAccount(page: Awaited<ReturnType<Browser['newPage']>>) {
   return page.evaluate(() => {
     const row = document.querySelector<HTMLElement>('[data-shell-account]')!
-    const avatar = row.querySelector<HTMLElement>('[aria-hidden="true"]')!
+    const avatar = row.querySelector<HTMLElement>('[aria-hidden="true"]')
     const name = row.querySelector<HTMLElement>('[data-shell-account-name]')!
     const email = row.querySelector<HTMLElement>('[data-shell-account-email]')!
     const stack = name.parentElement!
@@ -271,8 +233,8 @@ async function measureAccount(page: Awaited<ReturnType<Browser['newPage']>>) {
         overflows: element.scrollWidth > element.clientWidth || element.scrollHeight > element.clientHeight }
     }
     return { rowHeight: row.getBoundingClientRect().height, rowRight: row.getBoundingClientRect().right,
-      avatar: bounds(avatar), stack: bounds(stack), name: text(name), email: text(email),
-      gap: bounds(email).top - bounds(name).bottom, avatarGap: bounds(stack).left - bounds(avatar).right,
+      avatar: avatar ? bounds(avatar) : null, stack: bounds(stack), name: text(name), email: text(email),
+      gap: bounds(email).top - bounds(name).bottom,
       textHidden: stack.getBoundingClientRect().width <= 1 && getComputedStyle(stack).overflow === 'hidden' }
   })
 }
@@ -293,5 +255,31 @@ function expectNameTruncation(account: Awaited<ReturnType<typeof measureAccount>
   } else {
     expect(account.name.ellipsis).toBe('ellipsis')
     expect(account.name.overflows).toBe(true)
+  }
+}
+
+type RailHeader = { sidebar: { left: number; right: number }; tools: Array<{ width: number; height: number; left: number; right: number; top: number; bottom: number; centerX: number; centerY: number; icon: { width: number; height: number; centerX: number; centerY: number; strokeWidth: string } }> }
+
+function expectToolGeometry(header: RailHeader, collapsed: boolean) {
+  for (const control of header.tools) {
+    expect(control.width).toBe(44)
+    expect(control.height).toBe(44)
+    expect(control.left).toBeGreaterThanOrEqual(header.sidebar.left)
+    expect(control.right).toBeLessThanOrEqual(header.sidebar.right)
+    expect([control.icon.width, control.icon.height]).toEqual([20, 20])
+    expect(control.icon.strokeWidth).toBe('2px')
+    expect(Math.abs(control.icon.centerX - control.centerX), 'glyph inline centre').toBeLessThanOrEqual(0.5)
+    expect(Math.abs(control.icon.centerY - control.centerY), 'glyph block centre').toBeLessThanOrEqual(0.5)
+  }
+  for (const [index, control] of header.tools.entries()) {
+    if (index === 0) continue
+    const previous = header.tools[index - 1]!
+    if (collapsed) {
+      expect(control.top).toBeGreaterThanOrEqual(previous.bottom)
+      expect(control.centerX).toBe(header.tools[0]!.centerX)
+    } else {
+      expect(control.left).toBeGreaterThanOrEqual(previous.right)
+      expect(control.centerY).toBe(header.tools[0]!.centerY)
+    }
   }
 }

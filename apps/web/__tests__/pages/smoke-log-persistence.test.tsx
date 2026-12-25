@@ -12,7 +12,8 @@ import { habitScheduleItemSchema, logHabitResponseSchema } from '@orbit/shared/t
 import { DEFAULT_CONFIG } from '@orbit/shared/types/config'
 import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
-import { TodayHeaderRegion, TodayHabitsPanel } from '@/app/(app)/today-page-view'
+import { TodayHabitsPanel } from '@/app/(app)/today-page-view'
+import { TodayHeaderRegion } from '@/__tests__/support/today-day-row'
 import { useTodayPage } from '@/app/(app)/use-today-page'
 import { holdAccount } from '@/__tests__/support/account-change'
 import { SmokeDomPage, expectSmokeDom } from '@/__tests__/support/smoke-dom'
@@ -22,7 +23,8 @@ import { useUIStore } from '@/stores/ui-store'
 
 const today = '2026-09-04'
 const title = 'Smoke persisted recurring habit'
-const rowSelector = `[data-habit-title="${title}"]`
+const rowSelector = '[role="listitem"][data-habit-id="smoke-persisted-habit"]'
+const statusOf = () => document.querySelector(rowSelector)?.querySelector('[data-habit-row-control="check"]')?.getAttribute('aria-pressed') === 'true' ? 'done' : 'empty'
 const boundary = vi.hoisted(() => ({ fetch: vi.fn(), log: vi.fn(), toast: vi.fn() }))
 
 vi.mock('@playwright/test', () => ({ expect: expectSmokeDom }))
@@ -32,7 +34,7 @@ vi.mock('next/navigation', () => ({
 }))
 vi.mock('@/app/(app)/today-provider', () => ({ useToday: () => '2026-09-04' }))
 vi.mock('@/hooks/use-profile', () => ({ useProfile: () => ({ profile: createMockProfile({ timeZone: 'UTC' }) }) }))
-vi.mock('@/hooks/use-notification-inbox', () => ({ useNotificationInbox: () => ({ visibleUnreadCount: 0 }) }))
+vi.mock('@/hooks/use-notification-inbox', () => ({ useVisibleUnreadCount: () => 0 }))
 vi.mock('@/hooks/use-offline', () => ({ useOffline: () => ({ isOnline: true }) }))
 vi.mock('@/hooks/use-config', () => ({ useConfig: () => ({ config: DEFAULT_CONFIG }) }))
 vi.mock('@/hooks/use-app-toast', () => ({ useAppToast: () => ({ showError: boundary.toast }) }))
@@ -42,7 +44,7 @@ vi.mock('@/lib/posthog', () => ({ captureHabitLogged: vi.fn(), identifyPostHogUs
 
 function TodaySurface() {
   const view = useTodayPage(today, null)
-  return <><TodayHeaderRegion view={view} /><TodayHabitsPanel view={view} /></>
+  return <><TodayHeaderRegion view={view} /><TodayHabitsPanel view={view} onDialScene={() => {}} /></>
 }
 
 function scheduleItem(done: boolean) {
@@ -58,7 +60,6 @@ function mountToday(page: SmokeDomPage, locale: 'en' | 'pt-BR', {
 }: { persisted?: boolean; responseDelay?: number; unrelatedResponse?: boolean } = {}) {
   let stored = false
   let reloads = 0
-  const hiddenAfterReload: boolean[] = []
   const clients: QueryClient[] = []
   const filters = { dateFrom: today, dateTo: today, includeOverdue: true }
   const options = habitViewQueryOptions('today', today)
@@ -103,9 +104,8 @@ function mountToday(page: SmokeDomPage, locale: 'en' | 'pt-BR', {
     for (const client of clients) client.clear()
     stored = stored && persisted
     surface = freshMount()
-    hiddenAfterReload.push(document.querySelector(rowSelector) === null)
   })
-  return { hiddenAfterReload, reloads: () => reloads, clear: () => { surface.unmount(); for (const client of clients) client.clear() } }
+  return { reloads: () => reloads, clear: () => { surface.unmount(); for (const client of clients) client.clear() } }
 }
 
 beforeEach(() => {
@@ -132,8 +132,7 @@ describe.each(['en', 'pt-BR'] as const)('smoke persisted Today completion in %s'
     try {
       await logSmokeHabit(page as unknown as Page, title)
       expect(surface.reloads()).toBe(1)
-      expect(surface.hiddenAfterReload).toEqual([true])
-      expect(document.querySelector(rowSelector)).toHaveAttribute('data-status', 'done')
+      expect(statusOf()).toBe('done')
     } finally { surface.clear() }
   })
 
@@ -143,11 +142,11 @@ describe.each(['en', 'pt-BR'] as const)('smoke persisted Today completion in %s'
     try {
       await logSmokeHabit(page as unknown as Page, title)
       expect(surface.reloads()).toBe(1)
-      expect(document.querySelector(rowSelector)).toHaveAttribute('data-status', 'done')
+      expect(statusOf()).toBe('done')
     } finally { surface.clear() }
   })
 
-  it.each([false, true])('reveals the persisted row through the real list menu, wide=%s', async (wide) => {
+  it.each([false, true])('reads the persisted check on the real Today dial, wide=%s', async (wide) => {
     vi.spyOn(window, 'matchMedia').mockImplementation((query) => ({
       matches: wide, media: query, onchange: null,
       addEventListener: vi.fn(), removeEventListener: vi.fn(),
@@ -156,12 +155,11 @@ describe.each(['en', 'pt-BR'] as const)('smoke persisted Today completion in %s'
     const page = new SmokeDomPage()
     const surface = mountToday(page, locale)
     try {
-      await waitFor(() => expect(document.querySelector(rowSelector)).toHaveAttribute('data-status', 'empty'))
+      await waitFor(() => expect(statusOf()).toBe('empty'))
       await logSmokeHabit(page as unknown as Page, title)
       expect(boundary.log).toHaveBeenCalledExactlyOnceWith('smoke-persisted-habit', { date: today }, 'smoke-unit-account')
       expect(surface.reloads()).toBe(1)
-      expect(surface.hiddenAfterReload).toEqual([true])
-      expect(document.querySelector(rowSelector)).toHaveAttribute('data-status', 'done')
+      expect(statusOf()).toBe('done')
       expect(screen.queryByRole('menu')).toBeNull()
     } finally { surface.clear() }
   })
@@ -170,10 +168,10 @@ describe.each(['en', 'pt-BR'] as const)('smoke persisted Today completion in %s'
     const page = new SmokeDomPage()
     const surface = mountToday(page, locale, { persisted: false })
     try {
-      await expect(logSmokeHabit(page as unknown as Page, title)).rejects.toThrow(/done/)
+      await expect(logSmokeHabit(page as unknown as Page, title)).rejects.toThrow(/Actual rendered DOM has 0 matches/)
       expect(boundary.log).toHaveBeenCalledTimes(1)
       expect(surface.reloads()).toBe(1)
-      expect(document.querySelector(rowSelector)).toHaveAttribute('data-status', 'empty')
+      expect(statusOf()).toBe('empty')
     } finally { surface.clear() }
   })
 }, 30_000)

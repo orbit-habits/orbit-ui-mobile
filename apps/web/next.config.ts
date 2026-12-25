@@ -24,7 +24,7 @@ const nextConfig: NextConfig = {
   outputFileTracingRoot: path.resolve(import.meta.dirname, '../..'),
   productionBrowserSourceMaps: false,
   skipTrailingSlashRedirect: true,
-  transpilePackages: ['@orbit/shared'],
+  transpilePackages: ['@orbit/shared', '@orbit/scene'],
   typescript: { ignoreBuildErrors: process.env.ORBIT_HERMETIC_BUILD === '1' },
   redirects: getLegacyRedirects,
   async headers() {
@@ -59,10 +59,21 @@ const nextConfig: NextConfig = {
   experimental: {
     // WHY: A visited destination stays in the client router cache for the stale time of the query cache, so a revisit commits at once.
     staleTimes: { dynamic: 300 },
+    // WHY: Without it, a navigation that fails with no network loads the document, and the browser shows its own offline page. https://nextjs.org/docs/app/api-reference/config/next-config-js/useOffline
+    useOffline: true,
     serverActions: {
       bodySizeLimit: '10mb',
     },
   },
+}
+
+type Webpack = NonNullable<NextConfig['webpack']>
+
+// WHY: Next lets a page ask for few scripts, so webpack writes a part that several pages share into the script of each one. These limits give the part its own script, and a person downloads it one time. https://webpack.js.org/plugins/split-chunks-plugin/#splitchunksmaxinitialrequests
+const shareParts: Webpack = (config, { isServer }) => {
+  const split = config.optimization.splitChunks
+  if (!isServer && split) Object.assign(split, { maxInitialRequests: 60, maxAsyncRequests: 60, minSize: 12000 })
+  return config
 }
 
 const intlConfig = withNextIntl(nextConfig)
@@ -80,13 +91,13 @@ export function handleSentryBuildError(env: Record<string, string | undefined>, 
 
 export default process.env.NODE_ENV === 'development'
   ? intlConfig
-  : withSentryConfig(intlConfig, {
+  : withSentryConfig({ ...intlConfig, webpack: ((config, context) => shareParts(intlConfig.webpack?.(config, context) ?? config, context)) as Webpack }, {
       org: process.env.SENTRY_ORG,
       project: process.env.SENTRY_PROJECT,
       silent: isSentryBuildSilent(process.env),
       widenClientFileUpload: true,
       // WHY: The Sentry SDK drops its debug logging branches from the client bundle. The `debug` option stays off here. https://docs.sentry.io/platforms/javascript/guides/nextjs/configuration/tree-shaking/
-      bundleSizeOptimizations: { excludeDebugStatements: true },
+      webpack: { treeshake: { removeDebugLogging: true } },
       release: { name: process.env.NEXT_PUBLIC_WEB_COMMIT_SHA || undefined },
       errorHandler: (error) => handleSentryBuildError(process.env, error),
     })

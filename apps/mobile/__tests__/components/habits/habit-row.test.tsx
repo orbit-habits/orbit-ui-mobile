@@ -96,7 +96,7 @@ describe('HabitRow neutral metadata contrast (mobile)', () => {
     expect(metadata).toBeDefined()
     const strip = body.findAllByType('View').find((node: { props: { testID?: string } }) => node.props.testID === 'habit-row-meta')!
     function assertStateWords(pressed: boolean, layers: string[]) {
-      for (const [word, color] of [['habits.overdue', tokens.statusOverdueText], ['habits.statusDot.bad', tokens.statusBadText]]) {
+      for (const [word, color] of [['habits.overdue', tokens.statusOverdueText], ['habits.statusDot.bad', tokens.fg2]]) {
         const stateWord = strip.findAllByType('Text').find(
           (node: { children: unknown[] }) => node.children.includes(word),
         )
@@ -108,14 +108,12 @@ describe('HabitRow neutral metadata contrast (mobile)', () => {
     for (const pressed of [false, true, false]) {
       TestRenderer.act(() => pressed ? body.props.onPressIn() : body.props.onPressOut())
       const card = renderer!.root.findByProps({ testID: 'habit-row' })
-      const layers = [tokens.bg, StyleSheet.flatten(card.props.style).backgroundColor]
-      const bodyFill = StyleSheet.flatten(body.props.style).backgroundColor
-      if (bodyFill) layers.push(bodyFill)
+      const layers = [tokens.bg, StyleSheet.flatten(card.props.style).backgroundColor, StyleSheet.flatten(body.props.style).backgroundColor].filter((fill): fill is string => Boolean(fill) && fill !== 'transparent')
       const foreground = StyleSheet.flatten(metadata.props.style).color
       expect(foreground).toBe(pressed ? tokens.fg2 : tokens.fg3)
       expect(contrastOnSurface(foreground, layers), `${label}, pressed=${pressed}`).toBeGreaterThanOrEqual(4.5)
       if (pressed && mode === 'dark') {
-        expect(contrastOnSurface(tokens.fg3, layers)).toBeCloseTo(4.567, 3)
+        expect(contrastOnSurface(tokens.fg3, layers)).toBeCloseTo(4.756, 3)
       }
       for (const separator of strip.findAllByType('Text').filter(
         (node: { children: unknown[] }) => node.children.includes('·'),
@@ -134,9 +132,9 @@ describe('HabitRow press timing (mobile)', () => {
   const baseHabit = createMockHabit({ title: 'Read', description: 'Ten pages', emoji: null, checklistItems: [{ text: 'Page', isChecked: true }] })
 
   it.each([
-    { name: 'resting', habit: baseHabit, props: {}, restFill: tokens.bgCard, restTitle: tokens.fg1, litTitle: tokens.fg1 },
-    { name: 'selected', habit: baseHabit, props: { isSelectMode: true, isSelected: true }, restFill: tokens.selectionBg, restTitle: tokens.fg1, litTitle: tokens.fg1 },
-    { name: 'logged parent', habit: { ...baseHabit, hasSubHabits: true, isLoggedInRange: true }, props: { hasChildren: true, childrenTotal: 2 }, restFill: tokens.bgCard, restTitle: tokens.fg3, litTitle: tokens.fg2 },
+    { name: 'resting', habit: baseHabit, props: {}, restFill: 'transparent', restTitle: tokens.fg1, litTitle: tokens.fg1 },
+    { name: 'selected', habit: baseHabit, props: { isSelectMode: true, isSelected: true }, restFill: 'transparent', restTitle: tokens.fg1, litTitle: tokens.fg1 },
+    { name: 'logged parent', habit: { ...baseHabit, hasSubHabits: true, isLoggedInRange: true }, props: { hasChildren: true, childrenTotal: 2 }, restFill: 'transparent', restTitle: tokens.fg3, litTitle: tokens.fg2 },
   ])('lights a $name row on press in and clears it on press out with no React render', ({ habit, props, restFill, restTitle, litTitle }) => {
     let renders = 0
     let tree: ReturnType<typeof TestRenderer.create>
@@ -145,14 +143,9 @@ describe('HabitRow press timing (mobile)', () => {
       tree.root.findAll((node: { type: unknown; props: Record<string, unknown> }) => typeof node.type === 'string' && match(node.props))
     const styleOf = (testID: string) => StyleSheet.flatten(hosts((hostProps) => hostProps.testID === testID)[0].props.style)
     const textColor = (content: string) => StyleSheet.flatten(hosts((hostProps) => hostProps.children === content)[0].props.style).color
-    const paint = () => [styleOf('habit-row').backgroundColor, styleOf('habit-row-outline').borderColor, textColor('Read'), textColor('R'), textColor('Ten pages'), textColor('1/1'),
-      ...tree.root.findAll((node: { type: unknown }) => node.type === 'ListChecks').map((icon: { props: { color: string }; parent: any }) => {
-        let layer = icon.parent
-        while (layer && StyleSheet.flatten(layer.props.style)?.opacity === undefined) layer = layer.parent
-        return [icon.props.color, StyleSheet.flatten(layer?.props.style)?.opacity]
-      })]
-    const rest = [restFill, tokens.hairline, restTitle, tokens.fg3, tokens.fg3, tokens.fg3, [tokens.fg3, 1], [tokens.fg2, 0]]
-    const lit = [tokens.bgHover, tokens.hairlineStrong, litTitle, tokens.fg2, tokens.fg2, tokens.fg2, [tokens.fg3, 0], [tokens.fg2, 1]]
+    const paint = () => [styleOf('habit-row').backgroundColor, textColor('Read'), textColor('Ten pages'), textColor('1/1')]
+    const rest = [restFill, restTitle, tokens.fg3, tokens.fg3]
+    const lit = [tokens.bgHover, litTitle, tokens.fg2, tokens.fg2]
     const body = hosts((hostProps) => hostProps.delayLongPress === 500)[0]
     const mounted = renders
     TestRenderer.act(() => body.props.onPressIn())
@@ -221,7 +214,7 @@ describe('HabitRow canonical content (mobile)', () => {
     const status = flags.isBadHabit && !logged ? [] : [`habits.statusDot.${state}`]
     const action = flags.isBadHabit ? (logged ? 'actions.undoSlip' : 'actions.logSlip') : (logged ? 'actions.unlog' : 'logHabit')
     expect(body.props.accessibilityLabel).toBe(
-      [label, 'habits.form.typeHabit', ...status, 'habits.rowProgress', ...supplementaryWords].join(', '),
+      [label, ...status, 'habits.rowProgress', ...supplementaryWords].join(', '),
     )
     expect(body.props.accessibilityHint).toBeUndefined()
     expect(tree!.root.findAllByType('Pressable').some(
@@ -260,20 +253,22 @@ describe('HabitRow canonical content (mobile)', () => {
     const row = renderer!.root.findByProps({ testID: 'habit-row' })
     const body = row.findAllByType('Pressable').find((node: { props: Record<string, unknown> }) => node.props.delayLongPress === 500)
     expect(body).toBeDefined()
-    expect(row.children[0].children[0].props.delayLongPress).toBe(500)
     expect(row.findAllByProps({ accessibilityLabel: 'common.expand' })).toHaveLength(0)
     TestRenderer.act(() => renderer.unmount())
   })
 
-  it('applies the child leading inset once inside the body', () => {
+  it('applies the child leading inset once, outside the row and the body', () => {
     let renderer: ReturnType<typeof TestRenderer.create>
     TestRenderer.act(() => {
       renderer = TestRenderer.create(<HabitRow habit={createMockHabit({ title: 'Child' })} depth={1} />)
     })
     const row = renderer!.root.findByProps({ testID: 'habit-row' })
-    expect(row.children[0].children[0].props.delayLongPress).toBe(500)
-    expect(StyleSheet.flatten(row.props.style).paddingLeft).toBeUndefined()
-    expect(StyleSheet.flatten(row.children[0].children[0].props.style).paddingLeft).toBe(8)
+    const body = row.findAll((node: { props: Record<string, unknown> }) => node.props.delayLongPress === 500)[0]
+    let inset: { props: { style?: unknown }; parent: unknown } | null = row.parent
+    while (inset && (StyleSheet.flatten(inset.props.style as never) as { paddingLeft?: number } | undefined)?.paddingLeft === undefined) inset = inset.parent as typeof inset
+    expect((StyleSheet.flatten(inset?.props.style as never) as { paddingLeft?: number }).paddingLeft).toBe(16)
+    expect((StyleSheet.flatten(row.props.style) as { paddingLeft?: number }).paddingLeft ?? 0).toBe(0)
+    expect((StyleSheet.flatten(body.props.style) as { paddingLeft?: number }).paddingLeft ?? 0).toBe(0)
   })
 
   it('keeps separate selection and structural columns with a neutral checkbox', () => {
@@ -286,14 +281,14 @@ describe('HabitRow canonical content (mobile)', () => {
         actions={{ onToggleExpand, onToggleSelection }} />)
     })
     const row = renderer!.root.findByProps({ testID: 'habit-row' })
-    const [body, controls] = row.children[0].children
-    const selection = controls.findByProps({ accessibilityRole: 'checkbox' })
+    const body = row.findAll((node: { props: Record<string, unknown> }) => node.props.delayLongPress === 500)[0]
+    const selection = row.findByProps({ accessibilityRole: 'checkbox' })
     expect(selection.props.accessibilityState).toMatchObject({ checked: true })
-    const disclosure = controls.findByProps({ accessibilityLabel: 'common.collapse' })
+    const disclosure = row.findByProps({ accessibilityLabel: 'common.collapse' })
     expect(disclosure.props.accessibilityState).toMatchObject({ expanded: true })
     expect(body.props.delayLongPress).toBe(500)
-    const checkbox = selection.findAll((node: { type: unknown; props: { 'data-slot'?: string } }) => typeof node.type === 'string' && node.props['data-slot'] === 'checkbox-box')[0]
-    expect(StyleSheet.flatten(checkbox.props.style).backgroundColor).toBe(createTokensV2('purple', 'dark').statusDone)
+    const box = selection.findAll((node: { type: unknown; props: { style?: unknown } }) => typeof node.type === 'string' && (StyleSheet.flatten(node.props.style as never) as { width?: number } | undefined)?.width === 24)[0]
+    expect(StyleSheet.flatten(box.props.style).backgroundColor).toBe(createTokensV2('purple', 'dark').statusDone)
     expect(createTokensV2('purple', 'dark').statusDone).toBe(createTokensV2('purple', 'dark').fg1)
     TestRenderer.act(() => disclosure.props.onPress())
     expect(onToggleExpand).toHaveBeenCalledOnce()
@@ -310,10 +305,10 @@ describe('HabitRow canonical content (mobile)', () => {
       renderer = TestRenderer.create(<HabitRow habit={createMockHabit({ title: 'Leaf' })} structuralColumn isSelectMode />)
     })
     const row = renderer!.root.findByProps({ testID: 'habit-row' })
-    const [body, controls] = row.children[0].children
-    const selection = controls.findByProps({ accessibilityRole: 'checkbox' })
+    const body = row.findAll((node: { props: Record<string, unknown> }) => node.props.delayLongPress === 500)[0]
+    const selection = row.findByProps({ accessibilityRole: 'checkbox' })
     expect(selection.props.accessibilityState).toMatchObject({ checked: false })
-    expect(controls.findAllByProps({ testID: 'habit-check' })).toHaveLength(0)
+    expect(row.findAllByProps({ testID: 'habit-check' })).toHaveLength(0)
     expect(row.findAllByProps({ accessibilityLabel: 'common.expand' })).toHaveLength(0)
     expect(body.props.delayLongPress).toBe(500)
     expect(renderer!.root.findAllByProps({ testID: 'habit-check' })).toHaveLength(0)
@@ -336,21 +331,10 @@ describe('HabitRow canonical content (mobile)', () => {
     expect(texts).not.toContain('Evening')
   })
 
-  it('uses the first uppercase letter when an emoji is missing', () => {
-    const texts = renderRowText(
-      createMockHabit({
-        title: 'read',
-        emoji: null,
-      }),
-    )
-
-    expect(texts).toContain('R')
-  })
-
   it.each([
     { depth: 0, color: createTokensV2('purple', 'dark').fg1 },
     { depth: 1, color: createTokensV2('purple', 'dark').fg2 },
-  ] as const)('keeps done and pending titles alike at depth $depth', ({ depth, color }) => {
+  ] as const)('makes a done title quiet and strikes it out at depth $depth', ({ depth, color }) => {
     const styles: Record<string, unknown>[] = []
     for (const isCompleted of [false, true]) {
       let renderer: ReturnType<typeof TestRenderer.create>
@@ -367,9 +351,19 @@ describe('HabitRow canonical content (mobile)', () => {
       TestRenderer.act(() => renderer.unmount())
     }
     expect(styles[0]).toMatchObject({ color })
-    expect(styles[1]).toMatchObject({ color })
+    expect(styles[1]).toMatchObject({ color: createTokensV2('purple', 'dark').fg3, textDecorationLine: 'line-through' })
     expect(styles[0]?.textDecorationLine).not.toBe('line-through')
-    expect(styles[1]?.textDecorationLine).not.toBe('line-through')
+  })
+
+  it.each([
+    { name: 'a sub-habit', depth: 1, isSelectMode: false },
+    { name: 'a row of a selection', depth: 0, isSelectMode: true },
+    { name: 'a sub-habit of a selection', depth: 1, isSelectMode: true },
+  ])('is at least 50 high for $name', ({ depth, isSelectMode }) => {
+    let renderer: ReturnType<typeof TestRenderer.create>
+    TestRenderer.act(() => { renderer = TestRenderer.create(<HabitRow habit={createMockHabit({ title: 'Read' })} depth={depth} isSelectMode={isSelectMode} />) })
+    expect(StyleSheet.flatten(renderer!.root.findByProps({ testID: 'habit-row' }).props.style).minHeight).toBeGreaterThanOrEqual(50)
+    TestRenderer.act(() => renderer.unmount())
   })
 })
 
@@ -384,13 +378,13 @@ describe('HabitRow status control names (mobile)', () => {
     const body = () => renderer!.root.findAllByType('Pressable').find(
       (node: { props: Record<string, unknown> }) => node.props.delayLongPress === 500,
     )
-    expect(body().props.accessibilityLabel).toBe('Evening routine, habits.form.typeHabit, habits.statusDot.bad')
+    expect(body().props.accessibilityLabel).toBe('Evening routine, habits.statusDot.bad')
     TestRenderer.act(() => {
       renderer.update(<HabitRow habit={{ ...habit, isOverdue: true }} hasChildren
         childrenDone={1} childrenTotal={2} actions={{ onDetail }} />)
     })
     expect(body().props.accessibilityLabel).toBe(
-      'Evening routine, habits.form.typeHabit, habits.statusDot.bad, habits.rowProgress, habits.overdue',
+      'Evening routine, habits.statusDot.bad, habits.rowProgress, habits.overdue',
     )
     TestRenderer.act(() => body().props.onPress())
     expect(onDetail).toHaveBeenCalledOnce()
@@ -406,7 +400,7 @@ describe('HabitRow status control names (mobile)', () => {
     const body = renderer!.root.findAllByType('Pressable').find(
       (node: { props: Record<string, unknown> }) => node.props.delayLongPress === 500,
     )
-    expect(body.props.accessibilityLabel).toBe('Read, habits.form.typeHabit, habits.statusDot.empty, 08:00 - 09:00')
+    expect(body.props.accessibilityLabel).toBe('Read, habits.statusDot.empty, 08:00 - 09:00')
     expect(body.props.accessibilityHint).toBe('habits.schedule.dueInDays')
     TestRenderer.act(() => renderer.unmount())
   })
@@ -414,7 +408,7 @@ describe('HabitRow status control names (mobile)', () => {
   it('reports the row overflow menu state through open and close', () => {
     let renderer: ReturnType<typeof TestRenderer.create>
     TestRenderer.act(() => {
-      renderer = TestRenderer.create(<HabitRow habit={createMockHabit({ title: 'Read' })} actions={{ onEdit: vi.fn() }} />)
+      renderer = TestRenderer.create(<HabitRow habit={createMockHabit({ title: 'Read' })} actions={{ onLongPressCard: vi.fn(), onEdit: vi.fn() }} />)
     })
     const button = () => renderer!.root.findAll((node: { props: { accessibilityLabel?: string } }) =>
       node.props.accessibilityLabel === 'habits.actions.more')[0]
@@ -431,7 +425,7 @@ describe('HabitRow status control names (mobile)', () => {
       renderer = TestRenderer.create(
         <HabitRow habit={createMockHabit({ title: 'Read' })} completionReadOnly completionStatusUnavailable
           completionReason="We could not load this day's habits."
-          actions={{ onDetail }} />,
+          actions={{ onLongPressCard: vi.fn(), onDetail }} />,
       )
     })
 
@@ -444,8 +438,8 @@ describe('HabitRow status control names (mobile)', () => {
     expect(ring.props.accessibilityLabel).toBe('habits.logHabit: Read')
     const unavailableDot = renderer!.root.findByProps({ testID: 'unavailable-status-dot' })
     expect(StyleSheet.flatten(unavailableDot.props.style)).toMatchObject({
-      width: 28,
-      height: 28,
+      width: 24,
+      height: 24,
       borderRadius: 12,
       backgroundColor: neutralColors.dark.bgWell,
     })
@@ -453,11 +447,11 @@ describe('HabitRow status control names (mobile)', () => {
     const body = renderer!.root.findAll(
       (node: { props: Record<string, unknown> }) => node.props.delayLongPress === 500,
     )[0]
-    expect(body.props.accessibilityLabel).toBe('Read, habits.form.typeHabit')
+    expect(body.props.accessibilityLabel).toBe('Read')
     TestRenderer.act(() => body.props.onPress())
     expect(onDetail).toHaveBeenCalledOnce()
     TestRenderer.act(() => {
-      renderer!.update(<HabitRow habit={createMockHabit({ title: 'Read' })} actions={{ onDetail }} />)
+      renderer!.update(<HabitRow habit={createMockHabit({ title: 'Read' })} actions={{ onLongPressCard: vi.fn(), onDetail }} />)
     })
     expect(renderer!.root.findAllByProps({ testID: 'habit-check' }).length).toBeGreaterThan(0)
     expect(renderer!.root.findAllByProps({ testID: 'unavailable-status-dot' })).toHaveLength(0)
@@ -473,7 +467,7 @@ describe('HabitRow status control names (mobile)', () => {
           hasChildren
           childrenDone={0}
           childrenTotal={1}
-          actions={{ onLog: vi.fn() }}
+          actions={{ onLongPressCard: vi.fn(), onLog: vi.fn() }}
         />,
       )
     })
@@ -494,8 +488,8 @@ describe('HabitRow status control names (mobile)', () => {
     expect(pressedCard.backgroundColor).toBe('rgba(250,250,250,0.13)')
     expect(pressedCard.borderWidth ?? 0).toBe(0)
     const outline = renderer!.root.findByProps({ testID: 'habit-row-outline' })
-    expect(StyleSheet.flatten(outline.props.style)).toMatchObject({ position: 'absolute', borderWidth: 1, borderColor: 'rgba(255,255,255,0.16)' })
-    expect(StyleSheet.flatten(body.props.style)).toMatchObject({ borderRadius: 20, overflow: 'hidden' })
+    expect(StyleSheet.flatten(outline.props.style)).toMatchObject({ position: 'absolute', borderWidth: 0, borderColor: 'rgba(255,255,255,0.16)' })
+    expect(StyleSheet.flatten(body.props.style)).toMatchObject({ borderRadius: 20 })
     expect(StyleSheet.flatten(body.props.style).backgroundColor).toBeUndefined()
     expect(restingRing.backgroundColor).toBeUndefined()
 
@@ -505,10 +499,10 @@ describe('HabitRow status control names (mobile)', () => {
     ) as Record<string, unknown>
     TestRenderer.act(() => ring.props.onPressIn())
     const pressedRing = StyleSheet.flatten(ring.props.style) as Record<string, unknown>
-    expect(restingCard.backgroundColor).toBe('rgba(250,250,250,0.04)')
+    expect(restingCard.backgroundColor).toBe('transparent')
     expect(pressedRing.backgroundColor).toBeUndefined()
     const fill = () => StyleSheet.flatten(renderer!.root.findByProps({ testID: 'habit-check' }).props.style)
-    expect(fill()).toMatchObject({ width: 28, height: 28, borderRadius: 12, backgroundColor: 'rgba(250,250,250,0.13)' })
+    expect(fill()).toMatchObject({ width: 24, height: 24, borderRadius: 12, backgroundColor: 'rgba(250,250,250,0.13)' })
     TestRenderer.act(() => ring.props.onPressOut())
     expect(fill().backgroundColor).toBe('transparent')
   })
@@ -521,7 +515,7 @@ describe('HabitRow status control names (mobile)', () => {
           habit={createMockHabit({ title: 'Meditate' })}
           structuralColumn
           hasChildren
-          actions={{ onToggleExpand: vi.fn() }}
+          actions={{ onLongPressCard: vi.fn(), onToggleExpand: vi.fn() }}
         />,
       )
     })
@@ -535,10 +529,10 @@ describe('HabitRow status control names (mobile)', () => {
     ) as Record<string, unknown>
 
     expect(pressedDisclosure.backgroundColor).toBe('rgba(250,250,250,0.13)')
-    expect(restingCard.backgroundColor).toBe('rgba(250,250,250,0.04)')
+    expect(restingCard.backgroundColor).toBe('transparent')
   })
 
-  it('presses the selection control without painting the card', () => {
+  it('keeps the selection control unchecked and the card unpainted', () => {
     let renderer: ReturnType<typeof TestRenderer.create>
     TestRenderer.act(() => {
       renderer = TestRenderer.create(
@@ -546,24 +540,18 @@ describe('HabitRow status control names (mobile)', () => {
           habit={createMockHabit({ title: 'Meditate' })}
           structuralColumn
           isSelectMode
-          actions={{ onToggleSelection: vi.fn() }}
+          actions={{ onLongPressCard: vi.fn(), onToggleSelection: vi.fn() }}
         />,
       )
     })
 
-    const selection = renderer!.root.findAll(
-      (node: { props: Record<string, unknown> }) =>
-        node.props.accessibilityLabel === 'Meditate, habits.form.typeHabit' && typeof node.props.style === 'function',
-    )[0]
-    const pressedSelection = StyleSheet.flatten(
-      selection.props.style({ pressed: true }),
-    ) as Record<string, unknown>
+    const selection = renderer!.root.findByProps({ accessibilityRole: 'checkbox' })
+    expect(selection.props.accessibilityState).toMatchObject({ checked: false })
     const restingCard = StyleSheet.flatten(
       renderer!.root.findByProps({ testID: 'habit-row' }).props.style,
     ) as Record<string, unknown>
 
-    expect(pressedSelection.backgroundColor).toBe('rgba(250,250,250,0.13)')
-    expect(restingCard.backgroundColor).toBe('rgba(250,250,250,0.04)')
+    expect(restingCard.backgroundColor).toBe('transparent')
   })
 
   it('uses a 500 ms still hold for selection', () => {
@@ -629,7 +617,7 @@ describe('HabitRow status control names (mobile)', () => {
           hasChildren
           childrenDone={1}
           childrenTotal={2}
-          actions={{ onLog }}
+          actions={{ onLongPressCard: vi.fn(), onLog }}
         />,
       )
     })
@@ -648,7 +636,7 @@ function renderRowWithMenu() {
     renderer = TestRenderer.create(
       <HabitRow
         habit={createMockHabit({ title: 'Read' })}
-        actions={{ onEdit: vi.fn() }}
+        actions={{ onLongPressCard: vi.fn(), onEdit: vi.fn() }}
       />,
     )
   })
@@ -674,47 +662,47 @@ describe('HabitRow menu (mobile)', () => {
     let renderer: ReturnType<typeof TestRenderer.create>
     TestRenderer.act(() => {
       renderer = TestRenderer.create(<HabitRow habit={createMockHabit({ title: 'Walk', isOverdue: true, hasSubHabits: true })}
-        hasChildren actions={{ onAddSubHabit: vi.fn(), onMoveParent: vi.fn(),
+        hasChildren actions={{ onLongPressCard: vi.fn(), onAddSubHabit: vi.fn(), onMoveParent: vi.fn(),
           onSkip: vi.fn(), onReschedule: vi.fn(), onEdit: vi.fn(), onDuplicate: vi.fn(),
           onEnterSelectMode: vi.fn(), onDrillInto: vi.fn(), onDelete: vi.fn() }} />)
     })
     const menu = renderer!.root.findByType(Menu.Content)
     expect(menu.props.title).toBe('Walk')
     expect(menu.props.items.map((item: { label: string }) => item.label)).toEqual([
-      'habits.actions.addSubHabit', 'habits.actions.moveUnder', 'habits.actions.skip',
-      'habits.actions.rescheduleAstra', 'common.edit', 'habits.actions.duplicate',
+      'common.edit', 'habits.actions.skip', 'habits.actions.rescheduleAstra',
+      'habits.actions.addSubHabit', 'habits.actions.moveUnder', 'habits.actions.duplicate',
       'common.select', 'habits.actions.openSubHabits', 'habits.actions.delete',
     ])
     expect(menu.props.items.map((item: { icon?: string }) => item.icon)).toEqual([
-      'subtask', 'arrows-move', 'player-skip-forward', 'astra', 'pencil',
+      'pencil', 'player-skip-forward', 'calendar-event', 'subtask', 'arrows-move',
       'copy', 'checkbox', 'list-tree', 'trash',
     ])
-    expect(menu.props.items[0].badge).toBeUndefined()
+    expect(menu.props.items[3].badge).toBeUndefined()
     expect(menu.props.items[8].destructive).toBe(true)
     pressMoreButton(renderer)
     const icons = renderer!.root.findAllByType(Icon)
     expect(icons.map((icon: { props: { name: string } }) => icon.props.name)).toEqual([
-      'subtask', 'arrows-move', 'player-skip-forward', 'astra', 'pencil',
+      'pencil', 'player-skip-forward', 'calendar-event', 'subtask', 'arrows-move',
       'copy', 'checkbox', 'list-tree', 'trash',
     ])
     expect(icons.every((icon: { props: { size: number; strokeWidth: number } }) =>
       icon.props.size === 20 && icon.props.strokeWidth === 2)).toBe(true)
     const items = renderer!.root.findAll((node: import('react-test-renderer').ReactTestInstance) => typeof node.type === 'string' && node.props.accessibilityRole === 'menuitem')
     expect(items).toHaveLength(9)
-    expect(items[3]!.findAll((node: import('react-test-renderer').ReactTestInstance) => String(node.type) === 'Text').map((node: import('react-test-renderer').ReactTestInstance) => node.props.children)).toEqual(['habits.actions.rescheduleAstra'])
-    expect(items[3]!.findAllByType(Icon)).toHaveLength(1)
+    expect(items[2]!.findAll((node: import('react-test-renderer').ReactTestInstance) => String(node.type) === 'Text').map((node: import('react-test-renderer').ReactTestInstance) => node.props.children)).toEqual(['habits.actions.rescheduleAstra'])
+    expect(items[2]!.findAllByType(Icon)).toHaveLength(1)
     expect(icons[8].props.color).toBe(createTokensV2('purple', 'dark').statusBad)
   })
 
-  it('omits overdue and child actions when their row conditions do not apply', () => {
+  it('omits the child actions when their row conditions do not apply, and offers Reschedule on a row that is not done', () => {
     let renderer: ReturnType<typeof TestRenderer.create>
     TestRenderer.act(() => {
       renderer = TestRenderer.create(<HabitRow habit={createMockHabit({ title: 'Read' })}
-        actions={{ onAddSubHabit: vi.fn(), onReschedule: vi.fn(), onDrillInto: vi.fn(), onEnterSelectMode: vi.fn() }} />)
+        actions={{ onLongPressCard: vi.fn(), onAddSubHabit: vi.fn(), onReschedule: vi.fn(), onDrillInto: vi.fn(), onEnterSelectMode: vi.fn() }} />)
     })
     const menu = renderer!.root.findByType(Menu.Content)
-    expect(menu.props.items.map((item: { id: string }) => item.id)).toEqual(['add', 'select'])
-    expect(menu.props.items[0].badge).toBeUndefined()
+    expect(menu.props.items.map((item: { id: string }) => item.id)).toEqual(['reschedule', 'add', 'select'])
+    expect(menu.props.items[1].badge).toBeUndefined()
     expect(menu.props.title).toBe('Read')
   })
 
@@ -724,7 +712,7 @@ describe('HabitRow menu (mobile)', () => {
     TestRenderer.act(() => {
       renderer = TestRenderer.create(
         <HabitRow habit={createMockHabit({ title: 'Morning routine', hasSubHabits: true })}
-          hasChildren={false} actions={{ onDrillInto }} />,
+          hasChildren={false} actions={{ onLongPressCard: vi.fn(), onDrillInto }} />,
       )
     })
 
@@ -738,7 +726,7 @@ describe('HabitRow menu (mobile)', () => {
     let renderer: ReturnType<typeof TestRenderer.create>
     TestRenderer.act(() => {
       renderer = TestRenderer.create(<HabitRow habit={createMockHabit({ title: 'Walk' })} isSelectMode
-        actions={{ onEnterSelectMode: vi.fn(), onEdit: vi.fn() }} />)
+        actions={{ onLongPressCard: vi.fn(), onEnterSelectMode: vi.fn(), onEdit: vi.fn() }} />)
     })
     expect(renderer!.root.findByType(Menu.Root).props.open).toBe(false)
     expect(renderer!.root.findAllByProps({ accessibilityLabel: 'habits.actions.more' })).toHaveLength(0)
@@ -748,8 +736,8 @@ describe('HabitRow menu (mobile)', () => {
     let renderer: ReturnType<typeof TestRenderer.create>
     TestRenderer.act(() => {
       renderer = TestRenderer.create(<>
-        <HabitRow habit={createMockHabit({ id: 'first', title: 'Meditate' })} actions={{ onEdit: vi.fn() }} />
-        <HabitRow habit={createMockHabit({ id: 'second', title: 'Run' })} actions={{ onDelete: vi.fn() }} />
+        <HabitRow habit={createMockHabit({ id: 'first', title: 'Meditate' })} actions={{ onLongPressCard: vi.fn(), onEdit: vi.fn() }} />
+        <HabitRow habit={createMockHabit({ id: 'second', title: 'Run' })} actions={{ onLongPressCard: vi.fn(), onDelete: vi.fn() }} />
       </>)
     })
 
@@ -792,7 +780,7 @@ describe('HabitRow menu (mobile)', () => {
         <HabitRow
           habit={createMockHabit({ title: 'Future habit', frequencyUnit: 'Day' })}
           selectedDate={tomorrow}
-          actions={{ onDetail, onLog, onSkip: vi.fn(), onEdit: vi.fn() }}
+          actions={{ onLongPressCard: vi.fn(), onDetail, onLog, onSkip: vi.fn(), onEdit: vi.fn() }}
         />,
       )
     })

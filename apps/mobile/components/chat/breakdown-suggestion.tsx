@@ -13,7 +13,7 @@ import { useBreakdownSuggestionState } from '@/hooks/use-breakdown-suggestion-st
 import type { ConflictWarning, SuggestedSubHabit } from '@orbit/shared/types/chat'
 import { MAX_BULK_OPERATION_SIZE } from '@orbit/shared/api'
 import { getBreakdownCadenceKey } from '@orbit/shared/utils'
-import { BlockFrame } from '@/components/ui/block-frame'
+import { BlockFrame } from './block-frame'
 import { Checkbox } from '@/components/ui/checkbox'
 import { InsetFocusPressable } from '@/components/ui/inset-focus-pressable'
 import { ConfirmSheet } from '@/components/ui/confirm-sheet'
@@ -74,7 +74,7 @@ function BreakdownActions({ card, isPending, editingDisabled, warning, parentNam
   )
 }
 
-export function BreakdownSuggestion({ parentName, subHabits, warning, onConfirmed }: Readonly<{ parentName: string; subHabits: SuggestedSubHabit[]; warning?: ConflictWarning | null; onConfirmed: () => void; onCancelled: () => void }>) {
+export function BreakdownSuggestion({ cardKey, parentName, subHabits, warning, onConfirmed }: Readonly<{ cardKey?: string; parentName: string; subHabits: SuggestedSubHabit[]; warning?: ConflictWarning | null; onConfirmed: () => void; onCancelled: () => void }>) {
   const { t } = useTranslation()
   const [groupingHovered, setGroupingHovered] = useState(false)
   const bulkCreate = useBulkCreateHabits()
@@ -84,7 +84,7 @@ export function BreakdownSuggestion({ parentName, subHabits, warning, onConfirme
     trackCardOperation(() => mutateAsync(request)), [mutateAsync, trackCardOperation])
   const { currentScheme, currentTheme } = useAppTheme()
   const tokens = createTokensV2(currentScheme, currentTheme)
-  const card = useBreakdownSuggestionState({ subHabits, parentName, onBulkCreate: createHabits, onConfirmed })
+  const card = useBreakdownSuggestionState({ cardKey, subHabits, parentName, onBulkCreate: createHabits, onConfirmed })
   const removalHabit = card.habits.find((habit) => habit.id === card.removalId)
   const isPending = bulkCreate.isPending || card.isSubmitting
   const editingDisabled = isPending || card.groupingLocked

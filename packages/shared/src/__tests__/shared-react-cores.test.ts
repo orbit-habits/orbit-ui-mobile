@@ -10,16 +10,12 @@ import {
   getPendingOperationExecutionStatus,
   getPendingOperationVerificationResult,
   getPreparedPendingOperationStepUp,
-  getHabitReminderPatch,
   getCalendarEntryMutationKey,
   pendingCalendarEntryStates,
   reconciledCalendarEntryMutations,
-  mergeHabitReminderChanges,
   mergeBreakdownResults,
   releaseShellNoticeRenderer,
   selectBreakdownHabits,
-  toggleHabitDetailField,
-  toggleHabitDetailGoal,
   type BreakdownDraftHabit,
 } from '../hooks'
 import type { AgentExecuteOperationResponse } from '../types/ai'
@@ -91,20 +87,15 @@ describe('shared React-free state decisions', () => {
       .toEqual({ 'proposal-0': 'done', 'proposal-1': 'failed' })
   })
 
-  it('merges reminder changes and toggles the active field', () => {
-    expect(toggleHabitDetailField('time', 'time')).toBeNull()
-    expect(toggleHabitDetailField('time', 'schedule')).toBe('schedule')
-    expect(mergeHabitReminderChanges(false, [15], [], { enabled: true, offsets: [30] }))
-      .toEqual({ reminderEnabled: true, reminderTimes: [30], scheduledReminders: [] })
-  })
-
-  it('toggles linked goals and validates a reminder patch', () => {
-    expect(toggleHabitDetailGoal(['goal-1'], 'goal-1')).toEqual([])
-    expect(toggleHabitDetailGoal([], 'goal-2')).toEqual(['goal-2'])
-    const habit = makeHabitDetailScopedParent()
-    expect(getHabitReminderPatch(habit, false, [], []).patch).toEqual({
-      reminderEnabled: false, reminderTimes: [], scheduledReminders: [],
-    })
+  it('gives a new cadence its own plain repeat, because the API takes weekdays only every day', () => {
+    const drafts = createBreakdownDrafts([{ title: 'Train', frequencyUnit: 'Day', frequencyQuantity: 1, days: ['Monday', 'Friday'] }, { title: 'Read', frequencyUnit: 'Day', frequencyQuantity: 3 }])
+    const weekly = cycleBreakdownCadence(cycleBreakdownCadence(drafts, 'proposal-0'), 'proposal-1')
+    expect(weekly.map(({ frequencyUnit, frequencyQuantity, days }) => ({ frequencyUnit, frequencyQuantity, days }))).toEqual([
+      { frequencyUnit: 'Week', frequencyQuantity: 1, days: null },
+      { frequencyUnit: 'Week', frequencyQuantity: 1, days: null },
+    ])
+    const once = cycleBreakdownCadence(createBreakdownDrafts([{ title: 'Trip', frequencyUnit: 'Year', frequencyQuantity: 2 }]), 'proposal-0')[0]
+    expect(once).toMatchObject({ frequencyUnit: null, frequencyQuantity: null, days: null })
   })
 
   it('starts mutations only for an unlocked source entry', () => {

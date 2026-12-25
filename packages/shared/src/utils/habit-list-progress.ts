@@ -28,7 +28,7 @@ export function buildHabitDateBuckets(
   const groups = new Map<string, NormalizedHabit[]>()
 
   for (const habit of habits) {
-    if (!habit.isCompleted && habit.isOverdue) {
+    if (!habit.isCompleted && !habit.isLoggedInRange && habit.isOverdue) {
       overdue.push(habit)
       continue
     }
@@ -41,7 +41,7 @@ export function buildHabitDateBuckets(
       continue
     }
 
-    const key = due < today ? today : due
+    const key = habit.isLoggedInRange || due < today ? today : due
     const group = groups.get(key) ?? []
     group.push(habit)
     groups.set(key, group)
@@ -53,7 +53,7 @@ export function buildHabitDateBuckets(
     result.push({
       key: '__overdue__',
       isOverdue: true,
-      habits: [...overdue].sort((a, b) => a.dueDate.localeCompare(b.dueDate)),
+      habits: [...overdue].sort((a, b) => (a.dueDate < b.dueDate ? -1 : a.dueDate > b.dueDate ? 1 : 0)),
     })
   }
 

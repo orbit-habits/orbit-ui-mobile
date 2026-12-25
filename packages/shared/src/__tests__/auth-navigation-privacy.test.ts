@@ -41,7 +41,7 @@ describe('scrubSpanEvent', () => {
     expect(scrubSpanEvent({
       transaction: 'ui.tap.response',
       request: { url: address, query_string: 'code=private-code', headers: { Referer: address, 'User-Agent': 'Chrome' } },
-      breadcrumbs: [{ message: 'button[aria-label="Log Habit: Read ten pages"]' }],
+      breadcrumbs: [{ message: 'button[aria-label="Log habit: Read ten pages"]' }],
     })).toEqual({ transaction: 'ui.tap.response', request: { url: path, headers: { Referer: path, 'User-Agent': 'Chrome' } } })
   })
 

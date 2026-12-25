@@ -4,6 +4,7 @@ import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
 import { createMockApiKeyCreateResponse } from '@orbit/shared/__tests__/factories'
 import type { ApiKeyCreateResponse } from '@orbit/shared/types'
+import { plainTitle } from '@orbit/shared/utils'
 import { testI18n } from '@/__tests__/support/i18n'
 import { ApiKeyCreateFlow } from '@/components/profile/api-key-create-flow'
 import { captureGuidedFlowEvent } from '@/lib/posthog'
@@ -47,9 +48,9 @@ async function render(props: Parameters<typeof Harness>[0]): Promise<TestTree> {
 const hosts = (tree: TestTree) => tree.root.findAll((node) => typeof node.type === 'string')
 const textOf = (node: TestNode): string => node.children.map((child) => typeof child === 'string' ? child : textOf(child as TestNode)).join('')
 const texts = (tree: TestTree) => hosts(tree).filter((node) => node.type === 'Text').map(textOf)
-const heading = (tree: TestTree) => textOf(hosts(tree).find((node) => node.type === 'Text' && node.props.accessibilityRole === 'header')!)
+const heading = (tree: TestTree) => hosts(tree).find((node) => node.props.accessibilityRole === 'header')!.props.accessibilityLabel as string
 function button(tree: TestTree, label: string) {
-  const found = hosts(tree).find((node) => node.props.accessibilityRole === 'button' && (node.props.accessibilityLabel === label || textOf(node) === label))
+  const found = hosts(tree).find((node) => ['button', 'radio', 'checkbox'].includes(node.props.accessibilityRole as string) && (node.props.accessibilityLabel === label || textOf(node) === label))
   if (!found) throw new Error(`No button ${label} in ${texts(tree).join(' | ')}`)
   return found
 }
@@ -76,27 +77,39 @@ describe.each([{ language: 'en', messages: en }, { language: 'pt-BR', messages: 
       const onCreate = vi.fn(() => Promise.resolve(createdKey))
       const onClose = vi.fn()
       const tree = await render({ onCreate, onClose })
-      expect(heading(tree)).toBe(messages.orbitMcp.keyName)
+      expect(heading(tree)).toBe(plainTitle(messages.orbitMcp.keyName))
       expect(hosts(tree).some((node) => node.props.testID === 'orbit-mascot')).toBe(false)
       await press(tree, messages.common.continue)
       expect(texts(tree)).toContain(messages.orbitMcp.keyNameRequired)
       await type(tree, 'Claude Desktop')
       await press(tree, messages.common.continue)
-      expect(heading(tree)).toBe(messages.profile.apiKeys.accessQuestion)
+      expect(heading(tree)).toBe(plainTitle(messages.profile.apiKeys.accessQuestion))
       await press(tree, messages.orbitMcp.permReadOnly)
-      expect(heading(tree)).toBe(messages.profile.apiKeys.expiryQuestion)
+      expect(heading(tree)).toBe(plainTitle(messages.profile.apiKeys.expiryQuestion))
       expect(hosts(tree).some((node) => node.type === 'TextInput')).toBe(false)
-      expect(texts(tree)).not.toContain(messages.orbitMcp.expiryFormatExample)
       expect(datePicker(tree).props.label).toBe(messages.profile.apiKeys.expiryDayLabel)
       await press(tree, messages.common.never)
       expect(onCreate).toHaveBeenCalledWith({ name: 'Claude Desktop', expiresAtUtc: null }, expect.any(Function))
-      expect(heading(tree)).toBe(messages.orbitMcp.revealHeading)
+      expect(heading(tree)).toBe(plainTitle(messages.profile.keys.madeTitle))
       expect(texts(tree)).toContain('orb_secret_value')
       await press(tree, messages.orbitMcp.copy)
       expect(mocks.copy).toHaveBeenCalledWith('orb_secret_value')
       await press(tree, messages.orbitMcp.done)
       expect(onClose).toHaveBeenCalledOnce()
     })
+  })
+
+  it('says that the copy failed and keeps the key on the page', async () => {
+    mocks.language = language
+    mocks.copy.mockRejectedValueOnce(new Error('refused'))
+    const tree = await render({ onCreate: vi.fn(() => Promise.resolve(createdKey)), onClose: vi.fn() })
+    await type(tree, 'Script')
+    await press(tree, messages.common.continue)
+    await press(tree, messages.orbitMcp.permReadOnly)
+    await press(tree, messages.common.never)
+    await press(tree, messages.orbitMcp.copy)
+    expect(texts(tree)).toContain(messages.orbitMcp.keyCopyError)
+    expect(texts(tree)).toContain('orb_secret_value')
   })
 
   it('asks what a scoped key can reach before the expiry, and creates it to the end of the day picked in the account zone', async () => {
@@ -108,7 +121,7 @@ describe.each([{ language: 'en', messages: en }, { language: 'pt-BR', messages: 
     await type(tree, 'Script')
     await press(tree, messages.common.continue)
     await press(tree, messages.orbitMcp.permReadWrite)
-    expect(heading(tree)).toBe(messages.profile.apiKeys.scopeLabel)
+    expect(heading(tree)).toBe(plainTitle(messages.profile.apiKeys.scopeLabel))
     expect((button(tree, messages.common.continue).props.accessibilityState as { disabled?: boolean }).disabled).toBe(true)
     await check(tree, messages.profile.apiKeys.scopes.writeHabits)
     await check(tree, messages.profile.apiKeys.scopes.readHabits)
@@ -151,11 +164,11 @@ describe.each([{ language: 'en', messages: en }, { language: 'pt-BR', messages: 
     expect(hosts(tree).some((node) => node.props.accessibilityLabel === messages.common.back)).toBe(false)
     const modal = hosts(tree).find((node) => typeof node.props.onRequestClose === 'function')!
     await TestRenderer.act(async () => { (modal.props.onRequestClose as () => void)(); await Promise.resolve() })
-    expect(heading(tree)).toBe(messages.profile.apiKeys.expiryQuestion)
+    expect(heading(tree)).toBe(plainTitle(messages.profile.apiKeys.expiryQuestion))
     expect(texts(tree)).not.toContain(messages.common.discardChangesTitle)
     expect(onClose).not.toHaveBeenCalled()
     await TestRenderer.act(async () => { resolveCreate(createdKey); await Promise.resolve() })
-    expect(heading(tree)).toBe(messages.orbitMcp.revealHeading)
+    expect(heading(tree)).toBe(plainTitle(messages.profile.keys.madeTitle))
   })
 
   it('opens the discard sheet inside the flow screen, because a sheet beside the flow modal lands under it', async () => {

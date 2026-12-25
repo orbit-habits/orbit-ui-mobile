@@ -1,0 +1,393 @@
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { StyleSheet, Text, useWindowDimensions, View, type StyleProp, type TextStyle } from 'react-native'
+import { Gesture, GestureDetector } from 'react-native-gesture-handler'
+import Animated, { cancelAnimation, useAnimatedProps, useAnimatedReaction, useAnimatedStyle, useDerivedValue, useSharedValue, withSpring, type SharedValue } from 'react-native-reanimated'
+import { scheduleOnRN } from 'react-native-worklets'
+import Svg, { Path } from 'react-native-svg'
+import type { DayDialProps, DialFact, DialHabit, DialMoon as DialEntry } from '@orbit/shared/contracts/kit'
+import { DIAL_CENTER, DIAL_INNER, DIAL_MARGIN, dialEdges, dialLift, dialPlaces, dialRing, dialRingPath, dialSpan, dialTight, type DialLayout, type DialPlace } from '@orbit/shared/utils'
+import { useScreenReader } from '@/hooks/use-screen-reader'
+import { usePrefersReducedMotion } from '@/lib/motion'
+import { KIT_FONT_SCALE, kitType, type AppTokensV2 } from '@/lib/theme'
+import { SMALL_SCREEN } from '@orbit/shared/theme'
+import { useSceneState } from '@/components/scene'
+import { ListChecks } from '@/components/ui/icons'
+import { HabitCheck, PartDots } from './habit-check'
+import { HabitMark } from './habit-mark'
+import { usePaperTokens } from './paper'
+import { Press } from './press'
+import { useSceneAnchor, useSceneMoved } from './scene-slot'
+import { SIZES } from './sizes'
+import { Day } from './page-skeleton'
+import { useScreen } from './use-screen'
+
+const AnimatedPath = Animated.createAnimatedComponent(Path)
+const DRAG_START = 8
+const DRAG_SIDE = 24
+const SETTLED_AFTER = 700
+const JUMP = 4
+const COAST = 0.22
+const SETTLE = { stiffness: 169, damping: 21, mass: 1 }
+const NO_FACTS: readonly DialFact[] = []
+const RING_WIDTH = 220
+const LIGHT_BAND = 16
+const SEAT_REACH = 8
+// WHY: a screen reader skips a view with no opacity, and each habit of the day stays in its list. https://developer.android.com/reference/android/view/View#setAlpha(float)
+const READER_ONLY = 0.01
+
+interface Seats {
+  base: number
+  lifts: readonly number[]
+  rows: readonly (readonly number[])[]
+}
+
+interface Orbit { key: number; home: number; first: number; last: number }
+
+type Moon = Readonly<{
+  habit: DialHabit
+  index: number
+  front: boolean
+  pos: SharedValue<number>
+  base: number
+  lifts: readonly number[]
+  row: readonly number[]
+  homeRow: readonly number[] | undefined
+  fresh: boolean
+  place: DialPlace
+  layout: DialLayout
+  edges: readonly [number, number]
+  room: number
+  height: number
+  tokens: AppTokensV2
+  actions: ReturnType<NonNullable<DayDialProps['actions']>>
+  checkLabel: string
+  onPress: (id: string) => void
+  onCheck: (id: string) => void
+}>
+
+function sample(list: readonly number[], at: number) {
+  'worklet'
+  const t = Math.max(0, Math.min(list.length - 1, at))
+  const low = Math.floor(t)
+  const next = Math.min(low + 1, list.length - 1)
+  return list[low]! + (list[next]! - list[low]!) * (t - low)
+}
+
+function Seat({ habit, front, tokens, index }: Readonly<Pick<Moon, 'habit' | 'front' | 'tokens' | 'index'>>) {
+  const anchor = useSceneAnchor('moon', index)
+  const { live } = useSceneState()
+  const drawn = front && live && Boolean(habit.object)
+  const point = habit.step || (habit.child && !front)
+  if (point) return <View style={[styles.partSeat, { borderColor: tokens.bg, backgroundColor: tokens.bg }]}><View style={[styles.partDot, { backgroundColor: tokens.fg4 }]} /></View>
+  return (
+    <View ref={anchor} collapsable={false} style={[front ? styles.frontSeat : styles.seat, front ? null : { backgroundColor: tokens.bg }, habit.done ? styles.doneSeat : null, drawn ? styles.drawn : null]}>
+      <HabitMark emoji={habit.emoji} title={habit.title} size={front ? 'front' : 'moon'} />
+    </View>
+  )
+}
+
+function titleType(habit: DialHabit, front: boolean) {
+  if (!front) return habit.child ? styles.partTitle : kitType.row
+  return habit.child ? kitType.frontPart : kitType.front
+}
+
+function Fact({ fact, first, type, color, tokens }: Readonly<{ fact: DialFact; first: boolean; type: StyleProp<TextStyle>; color: string; tokens: AppTokensV2 }>) {
+  const loud = fact.kind === 'late' ? tokens.primaryText : fact.kind === 'slip' ? tokens.statusBadText : null
+  return (
+    <View style={[styles.fact, fact.kind === 'description' ? styles.factOfPerson : null]}>
+      {first ? null : <Text maxFontSizeMultiplier={KIT_FONT_SCALE} style={[type, styles.point, { color }]}>·</Text>}
+      {fact.kind === 'checklist' ? <ListChecks size={16} strokeWidth={1.5} color={color} /> : null}
+      <Text numberOfLines={1} maxFontSizeMultiplier={KIT_FONT_SCALE} style={[type, styles.factWords, { color: loud ?? color }, loud ? styles.loud : null]}>{fact.text}</Text>
+    </View>
+  )
+}
+
+function MoonFacts({ habit, front, tokens }: Readonly<Pick<Moon, 'habit' | 'front' | 'tokens'>>) {
+  const { fontScale, width } = useWindowDimensions()
+  const { parts, facts = NO_FACTS } = habit
+  if (!parts && facts.length === 0) return null
+  const large = front && width >= SMALL_SCREEN.width
+  const type = [kitType.note, large ? styles.frontMeta : null]
+  const color = front ? tokens.fg2 : tokens.fg3
+  const line = (large ? styles.frontMeta : kitType.note).lineHeight * Math.min(fontScale, KIT_FONT_SCALE)
+  return (
+    <View testID="dial-facts" style={[styles.facts, { height: line }]}>
+      {parts ? <View style={styles.fact}>{habit.expanded ? null : <PartDots {...parts} />}<Text numberOfLines={1} maxFontSizeMultiplier={KIT_FONT_SCALE} style={[type, styles.factWords, { color }]}>{parts.label}</Text></View> : null}
+      {facts.map((fact, place) => <Fact key={fact.kind} fact={fact} first={place === 0 && !parts} type={type} color={color} tokens={tokens} />)}
+    </View>
+  )
+}
+
+function MoonWords({ habit, front, reserve, tokens }: Readonly<Pick<Moon, 'habit' | 'front' | 'tokens'> & { reserve: boolean }>) {
+  return (
+    <View style={[styles.words, reserve ? styles.reserve : null]}>
+      <Text maxFontSizeMultiplier={KIT_FONT_SCALE} numberOfLines={front ? 2 : 1} adjustsFontSizeToFit={Boolean(habit.step)} minimumFontScale={0.8} style={[titleType(habit, front), { color: habit.done ? tokens.fg3 : tokens.fg1 }]}>{habit.title}</Text>
+      <MoonFacts habit={habit} front={front} tokens={tokens} />
+    </View>
+  )
+}
+
+function MoonActions({ actions, tokens }: Readonly<Pick<Moon, 'actions' | 'tokens'>>) {
+  return (
+    <View style={styles.actions}>
+      {actions.map(({ id, label, icon: Drawn, onPress }) => (
+        <Press key={id} accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={styles.action}>
+          <View style={[styles.actionFace, { backgroundColor: tokens.bgElev2 }]}><Drawn size={20} strokeWidth={1.8} color={tokens.fg1} /></View>
+        </Press>
+      ))}
+    </View>
+  )
+}
+
+function MoonCheck({ habit, front, label, onCheck }: Readonly<{ habit: DialHabit; front: boolean; label: string; onCheck: (id: string) => void }>) {
+  const mark = habit.loggable === false
+  if (mark && !(habit.step && habit.done)) return null
+  return <HabitCheck checked={habit.done} label={label} front={front} small={habit.child} slip={habit.slip} onPress={mark ? undefined : () => onCheck(habit.id)} />
+}
+
+const DialMoon = memo(function DialMoon({ habit, index, front, pos, base, lifts, row, homeRow, fresh, place, layout, edges, room, height, tokens, actions, checkLabel, onPress, onCheck }: Moon) {
+  const still = usePrefersReducedMotion()
+  const reader = useScreenReader()
+  const inner = habit.child ? DIAL_INNER : 0
+  const { radius, x: ringX } = dialRing(layout)
+  const [above, below] = edges
+  const middle = DIAL_CENTER[layout] * height
+  const opening = useSharedValue(fresh && !still ? 0 : 1)
+  useEffect(() => { if (opening.value < 1) opening.value = withSpring(1, SETTLE) }, [opening])
+  const lift = useDerivedValue(() => sample(lifts, pos.value - base))
+  const y = useDerivedValue(() => {
+    const own = sample(row, pos.value - base)
+    if (!homeRow) return own
+    const home = sample(homeRow, pos.value - base)
+    return home + (own - home) * opening.value
+  })
+  const lit = useAnimatedStyle(() => {
+    const top = Math.min(above, middle - lift.value - DIAL_MARGIN)
+    const bottom = Math.min(below, height - middle + lift.value - DIAL_MARGIN)
+    const light = Math.max(0, Math.min(1, (y.value + top) / LIGHT_BAND, (bottom - y.value) / LIGHT_BAND))
+    return { opacity: reader ? Math.max(light, READER_ONLY) : light, transform: [{ translateY: middle - height / 2 - lift.value + y.value }] }
+  })
+  const across = useAnimatedStyle(() => ({ transform: [{ translateX: ringX + Math.sqrt(Math.max(0, radius * radius - y.value * y.value)) + inner }] }))
+  const { width } = useWindowDimensions()
+  const end = width < SMALL_SCREEN.width ? SIZES.dial.endSmall : SIZES.dial.end
+  const reserve = front && actions.length > 0
+  const away = place.hidden && !reader
+  return (
+    <Animated.View pointerEvents={away ? 'none' : 'box-none'} accessibilityElementsHidden={away} importantForAccessibility={away ? 'no-hide-descendants' : 'auto'}
+      style={[styles.moon, { width: room - SIZES.dial.right, zIndex: front ? 1 : 0 }, lit]}>
+      <Animated.View style={[styles.group, { width: Math.max(0, room - SIZES.dial.right - ringX - radius - SIZES.dial.check - inner) }, across]}>
+        <Press pressScale={0.98} testID={`dial-habit-${habit.id}`} accessibilityRole="button" accessibilityLabel={habit.spoken} accessibilityState={habit.expanded === undefined ? { selected: front } : { selected: front, expanded: habit.expanded }}
+          onPress={() => onPress(habit.id)} style={[styles.open, { columnGap: front ? SIZES.dial.gapFront : SIZES.dial.gap, paddingEnd: front ? end : 0 }]}>
+          <Seat habit={habit} front={front} tokens={tokens} index={index} />
+          <MoonWords habit={habit} front={front} reserve={reserve} tokens={tokens} />
+        </Press>
+        {reserve ? <MoonActions actions={actions} tokens={tokens} /> : null}
+      </Animated.View>
+      <MoonCheck habit={habit} front={front} label={checkLabel} onCheck={onCheck} />
+    </Animated.View>
+  )
+})
+
+function InnerOrbit({ orbit, seats, pos, layout, height, edges, color }: Readonly<{ orbit: Orbit; seats: Seats; pos: SharedValue<number>; layout: DialLayout; height: number; edges: readonly [number, number]; color: string }>) {
+  const { radius, x: ringX } = dialRing(layout)
+  const { base, lifts, rows } = seats
+  const [above, below] = edges
+  const middle = DIAL_CENTER[layout] * height
+  const [home, first, last] = [rows[orbit.home]!, rows[orbit.first]!, rows[orbit.last]!]
+  const homeSeat = orbit.key
+  const drawn = useAnimatedProps(() => {
+    const at = pos.value - base
+    const lift = sample(lifts, at)
+    const low = -Math.min(above, middle - lift - DIAL_MARGIN)
+    const high = Math.min(below, height - middle + lift - DIAL_MARGIN)
+    const yHome = sample(home, at)
+    const yFirst = sample(first, at)
+    const yLast = sample(last, at)
+    if (yLast < low || yFirst > high) return { d: '' }
+    const a = Math.max(yFirst, low)
+    const b = Math.min(yLast, high)
+    const xHome = ringX + Math.sqrt(Math.max(0, radius * radius - yHome * yHome))
+    const xa = ringX + Math.sqrt(Math.max(0, radius * radius - a * a)) + DIAL_INNER
+    const xb = ringX + Math.sqrt(Math.max(0, radius * radius - b * b)) + DIAL_INNER
+    const from = yHome + 18 + 16 * Math.max(0, 1 - Math.abs(homeSeat - pos.value))
+    const leaves = yHome >= low && from < a
+    const start = leaves
+      ? 'M' + (xHome + 6).toFixed(1) + ' ' + from.toFixed(1) + 'C' + (xHome + 12).toFixed(1) + ' ' + (from + (a - from) * 0.5).toFixed(1) + ' ' + xa.toFixed(1) + ' ' + (from + (a - from) * 0.3).toFixed(1) + ' ' + xa.toFixed(1) + ' ' + a.toFixed(1)
+      : 'M' + xa.toFixed(1) + ' ' + a.toFixed(1)
+    return { d: b - a < 0.5 ? start : start + 'A' + radius + ' ' + radius + ' 0 0 1 ' + xb.toFixed(1) + ' ' + b.toFixed(1) }
+  })
+  return <AnimatedPath animatedProps={drawn} fill="none" stroke={color} strokeWidth={1.5} opacity={0.9} />
+}
+
+function DialRings({ path, orbits, seats, pos, layout, height, edges, color }: Readonly<{ path: string; orbits: readonly Orbit[]; seats: Seats; pos: SharedValue<number>; layout: DialLayout; height: number; edges: readonly [number, number]; color: string }>) {
+  const { radius } = dialRing(layout)
+  const middle = DIAL_CENTER[layout] * height
+  const { base, lifts } = seats
+  const placed = useAnimatedStyle(() => ({ transform: [{ translateY: middle - sample(lifts, pos.value - base) - radius }] }))
+  const hub = useSceneAnchor('hub')
+  return (
+    <Animated.View pointerEvents="none" style={[styles.rings, { height: radius * 2 }, placed]}>
+      <Svg width={RING_WIDTH} height={radius * 2} viewBox={`0 ${-radius} ${RING_WIDTH} ${radius * 2}`}>
+        <Path d={path} fill="none" stroke={color} strokeWidth={1.5} opacity={0.55} />
+        {orbits.map((orbit) => <InnerOrbit key={orbit.key} orbit={orbit} seats={seats} pos={pos} layout={layout} height={height} edges={edges} color={color} />)}
+      </Svg>
+      <View ref={hub} collapsable={false} style={[styles.hub, { top: radius }]} />
+    </Animated.View>
+  )
+}
+
+const NO_ACTIONS: ReturnType<NonNullable<DayDialProps['actions']>> = []
+
+function seatsOf(habits: readonly DialEntry[], frontIndex: number, layout: DialLayout, span: { from: number; to: number }, height: number) {
+  const isPart = (index: number) => Boolean(habits[index]?.child)
+  const isStep = (index: number) => Boolean(habits[index]?.step)
+  const base = Math.max(0, frontIndex - SEAT_REACH)
+  const rows: number[][] = Array.from({ length: span.to - span.from + 1 }, () => [])
+  const lifts: number[] = []
+  let places: DialPlace[] = []
+  for (let seat = base; seat <= Math.min(habits.length - 1, frontIndex + SEAT_REACH); seat += 1) {
+    const here = dialPlaces(isPart, seat, layout, span)
+    here.forEach((place, k) => rows[k]!.push(place.y))
+    lifts.push(dialLift(here, layout, isStep, seat, span.from, height))
+    if (seat === frontIndex) places = here
+  }
+  return { seats: { base, lifts, rows } satisfies Seats, places }
+}
+
+function orbitsOf(habits: readonly DialEntry[], span: { from: number; to: number }): Orbit[] {
+  const orbits: Orbit[] = []
+  for (let index = Math.max(span.from, 1); index <= span.to; index += 1) {
+    if (!habits[index]?.child || (index > span.from && habits[index - 1]?.child)) continue
+    let last = index
+    while (last < span.to && habits[last + 1]?.child) last += 1
+    orbits.push({ key: index - 1, home: index - 1 - span.from, first: index - span.from, last: last - span.from })
+  }
+  return orbits
+}
+
+/** The day turns round Orbit. A drag, a flick or a tap on a habit brings it to the front. One number, `pos`, moves on the UI thread, and only the habits near the front are drawn. */
+export function DayDial({ habits, habitOf, front, onFront, onOpen, onToggleParts, onCheck, actions, checkLabel, label }: Readonly<DayDialProps>) {
+  const tokens = usePaperTokens()
+  const still = usePrefersReducedMotion()
+  const { small } = useScreen()
+  const [room, setRoom] = useState({ width: 0, height: 0 })
+  const layout: DialLayout = small ? 'small' : 'phone'
+  const frontIndex = Math.max(0, habits.findIndex((habit) => habit.id === front))
+  const span = dialSpan(habits.length, frontIndex)
+  const isPart = (index: number) => Boolean(habits[index]?.child)
+  const tight = dialTight(isPart, layout, span)
+  const edges = useMemo(() => dialEdges(layout, tight), [layout, tight])
+  const { seats, places } = useMemo(() => seatsOf(habits, frontIndex, layout, span, room.height), [habits, frontIndex, layout, span.from, span.to, room.height]) // eslint-disable-line react-hooks/exhaustive-deps -- `span` follows `habits` and `frontIndex`
+  const orbits = useMemo(() => orbitsOf(habits, span), [habits, span.from, span.to]) // eslint-disable-line react-hooks/exhaustive-deps -- `span` follows `habits` and `frontIndex`
+  const armed = useSharedValue(false)
+  useEffect(() => { armed.value = room.height > 0 }, [armed, room.height])
+
+  const pos = useSharedValue(frontIndex)
+  const turning = useSharedValue(false)
+  const mine = useRef(new Set<number>())
+  const latest = useRef({ habits, habitOf, frontIndex, onFront, onOpen, onToggleParts, onCheck })
+  useLayoutEffect(() => { latest.current = { habits, habitOf, frontIndex, onFront, onOpen, onToggleParts, onCheck } })
+  const turned = useRef((index: number) => {
+    const id = latest.current.habits[index]?.id
+    if (id === undefined) return
+    mine.current.add(index)
+    latest.current.onFront(id)
+  }).current
+  useAnimatedReaction(() => Math.round(pos.value), (now, before) => { if (turning.value && before !== null && now !== before) scheduleOnRN(turned, now) })
+  const last = Math.max(0, habits.length - 1)
+  const step = dialRing(layout).steps[1]
+  // WHY: each worklet reads its own copy of a plain object, so the start of a drag must be a shared value. https://docs.swmansion.com/react-native-worklets/docs/fundamentals/closures/
+  const from = useSharedValue(0)
+  const drag = useMemo(() => {
+    return Gesture.Pan().activeOffsetY([-DRAG_START, DRAG_START]).failOffsetX([-DRAG_SIDE, DRAG_SIDE])
+      .onStart((event) => {
+        cancelAnimation(pos)
+        turning.value = true
+        from.value = pos.value + event.translationY / step
+      })
+      .onUpdate((event) => { pos.value = Math.max(0, Math.min(last, from.value - event.translationY / step)) })
+      .onEnd((event) => {
+        const speed = -event.velocityY / step
+        const goal = Math.max(0, Math.min(last, Math.round(pos.value + speed * COAST)))
+        if (still) { pos.value = goal; turning.value = false } else pos.value = withSpring(goal, { ...SETTLE, velocity: speed }, (done) => { if (done) turning.value = false })
+      })
+  }, [pos, from, turning, step, last, still])
+  useLayoutEffect(() => {
+    const shown = Math.round(pos.value)
+    if (shown === frontIndex) { mine.current.clear(); return }
+    if (mine.current.has(frontIndex)) return
+    turning.value = false
+    cancelAnimation(pos)
+    const from = Math.abs(frontIndex - pos.value) > JUMP ? frontIndex - Math.sign(frontIndex - pos.value) * JUMP : pos.value
+    pos.value = from
+    pos.value = still ? frontIndex : withSpring(frontIndex, SETTLE)
+  }, [frontIndex, pos, turning, still])
+  const sceneMoved = useSceneMoved()
+  useEffect(() => {
+    if (room.height === 0) return
+    sceneMoved?.()
+    const settled = setTimeout(() => sceneMoved?.(), SETTLED_AFTER)
+    return () => { clearTimeout(settled) }
+  }, [room.height, frontIndex, sceneMoved])
+
+  const press = useCallback((id: string) => {
+    const now = latest.current
+    if (id !== now.habits[now.frontIndex]?.id) { mine.current.clear(); now.onFront(id) }
+    else if (now.habitOf(id)?.expanded !== undefined) now.onToggleParts(id)
+    else now.onOpen(id)
+  }, [])
+  const check = useCallback((id: string) => { latest.current.onCheck(id) }, [])
+  const home = (index: number) => {
+    let at = index
+    while (isPart(at) && at > span.from) at -= 1
+    return at - span.from
+  }
+  return (
+    <GestureDetector gesture={drag}>
+      <View testID="day-dial" accessibilityRole="list" accessibilityLabel={label} style={styles.dial}
+        onLayout={(event) => { const { width, height } = event.nativeEvent.layout; setRoom((now) => now.width === width && now.height === height ? now : { width, height }) }}>
+        {room.height > 0 ? <>
+          <DialRings path={dialRingPath(layout)} orbits={orbits} seats={seats} pos={pos} layout={layout} height={room.height} edges={edges} color={tokens.fg4} />
+          {habits.slice(span.from, span.to + 1).map(({ id }, k) => {
+            const index = span.from + k
+            const habit = habitOf(id)
+            return habit ? (
+              <DialMoon key={habit.id} habit={habit} index={index} front={index === frontIndex} pos={pos} base={seats.base} lifts={seats.lifts} row={seats.rows[k]!}
+                homeRow={habit.child ? seats.rows[home(index)] : undefined} fresh={Boolean(habit.child && armed.value)}
+                place={places[k]!} layout={layout} edges={edges} room={room.width} height={room.height} tokens={tokens}
+                actions={index === frontIndex ? actions?.(habit.id) ?? NO_ACTIONS : NO_ACTIONS} checkLabel={checkLabel(habit.id)} onPress={press} onCheck={check} />
+            ) : null
+          })}
+        </> : <Day />}
+      </View>
+    </GestureDetector>
+  )
+}
+
+const styles = StyleSheet.create({
+  dial: { flex: 1, minHeight: 0, overflow: 'hidden' },
+  rings: { position: 'absolute', left: 0, top: 0, width: RING_WIDTH },
+  hub: { position: 'absolute', left: SIZES.dial.hub, width: 1, height: 1 },
+  moon: { position: 'absolute', left: 0, top: 0, bottom: 0, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  group: { justifyContent: 'center' },
+  open: { width: '100%', minWidth: 0, flexDirection: 'row', alignItems: 'center' },
+  seat: { width: 34, height: 34, marginLeft: -16, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
+  frontSeat: { width: 64, height: 64, marginLeft: -32, alignItems: 'center', justifyContent: 'center' },
+  doneSeat: { opacity: 0.45 },
+  partSeat: { width: 21, height: 21, marginLeft: -SIZES.dial.part, borderRadius: SIZES.dial.part, alignItems: 'center', justifyContent: 'center' },
+  partDot: { width: SIZES.dial.dot, height: SIZES.dial.dot, borderRadius: SIZES.dial.dot / 2 },
+  drawn: { opacity: 0 },
+  words: { flex: 1, minWidth: 0 },
+  reserve: { paddingBottom: SIZES.dial.actionsRoom },
+  partTitle: { ...kitType.row, fontSize: 15, lineHeight: 20 },
+  facts: { flexDirection: 'row', flexWrap: 'wrap', overflow: 'hidden' },
+  fact: { flexDirection: 'row', alignItems: 'center', gap: 4, maxWidth: '100%' },
+  factOfPerson: { flexGrow: 1, flexBasis: 28 },
+  factWords: { flexShrink: 1 },
+  point: { paddingStart: 4 },
+  loud: { fontFamily: 'Geist_500Medium' },
+  frontMeta: { fontSize: 15, lineHeight: 21 },
+  actions: { position: 'absolute', left: SIZES.dial.actionsLeft, bottom: 0, flexDirection: 'row' },
+  action: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
+  actionFace: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
+})

@@ -123,14 +123,15 @@ export function createSectionStyles(tokens: AppTokens) {
       paddingVertical: SPACING.s8,
     },
     customInput: {
-      width: 72,
+      width: 80,
+      minHeight: TOUCH_TARGET_MIN,
       backgroundColor: tokens.bgField,
       color: tokens.fg1,
       borderRadius: 12,
       paddingVertical: SPACING.s8,
       paddingHorizontal: SPACING.s12,
       fontFamily: "Geist_400Regular",
-      fontSize: 14,
+      fontSize: 16,
     },
     customAddButton: {
       width: TOUCH_TARGET_MIN,
@@ -297,18 +298,6 @@ export function createStyles(tokens: AppTokens) {
       flexDirection: "row",
       alignItems: "flex-end",
       gap: 8,
-    },
-    emojiWell: {
-      width: 56,
-      height: 56,
-      borderRadius: 14,
-      alignItems: "center",
-      justifyContent: "center",
-      backgroundColor: tokens.bgWell,
-    },
-    emojiWellText: {
-      fontSize: 22,
-      lineHeight: 32,
     },
     emojiSheetContent: {
       paddingHorizontal: SPACING.s24,
@@ -622,7 +611,7 @@ export function createStyles(tokens: AppTokens) {
       flex: 1,
     },
     moreOptionsBadge: {
-      fontFamily: "GeistMono_400Regular",
+      fontFamily: "Geist_400Regular",
       fontSize: 12,
       fontVariant: ["tabular-nums"],
       letterSpacing: 0.24,

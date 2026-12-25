@@ -1,6 +1,6 @@
 import { IconButton } from '@/components/ui/icon-button'
 import { SPACING } from '@orbit/shared/theme'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useReferralInvitation } from '@/hooks/use-referral-invitation'
 import { useTranslation } from 'react-i18next'
 import { Share, Text, View } from 'react-native'
@@ -32,6 +32,11 @@ function AccountRowsContent({ accountRows, invitation }: Readonly<{ accountRows:
   const tokens = createTokensV2(currentScheme, currentTheme)
   const [copied, setCopied] = useState(false)
   const [failure, setFailure] = useState<string | null>(null)
+  useEffect(() => {
+    if (!copied) return
+    const timer = setTimeout(() => setCopied(false), 2000)
+    return () => clearTimeout(timer)
+  }, [copied])
   const rows = presentAccountRows(accountRows).flatMap((row) => {
     const labelKey = accountRowLabelKey(row.key)
     return labelKey ? [<ListRow key={row.key} title={t(labelKey)} value={formatAccountRowValue(row, i18n.language, t)} wrapValue valueTextMode={row.key === 'name' || row.key === 'email' ? 'personal' : undefined} readOnly={row.key !== 'name' && row.key !== 'email'} chevron={false} />] : []

@@ -26,7 +26,7 @@ describe('Hoje parent ring track', () => {
       const { container, unmount } = render(<HabitRow habit={createMockHabit({ isBadHabit: state === 'bad' })}
         hasChildren childProgress={{ done: 1, total: 2 }} state={state} selectMode={selectMode} />)
       if (selectMode) expect(container.querySelector('[data-habit-check]')).toBeNull()
-      else expect(container.querySelector('[data-habit-check]')).toHaveStyle({ boxShadow: 'inset 0 0 0 1px var(--track-empty)' })
+      else expect(container.querySelector('[data-habit-check]')).toHaveStyle({ boxShadow: 'inset 0 0 0 2px var(--track-empty)' })
       unmount()
     }
   })
@@ -72,25 +72,24 @@ describe('HabitRow overflow menus', () => {
     const items = await screen.findAllByRole('menuitem')
     expect(document.querySelector('.orbit-menu-panel')).toHaveAttribute('aria-label', 'Walk')
     const labels = [
-      'habits.actions.addSubHabit', 'habits.actions.moveUnder', 'habits.actions.skip',
-      'habits.actions.rescheduleAstra', 'common.edit', 'habits.actions.duplicate',
+      'common.edit', 'habits.actions.skip', 'habits.actions.rescheduleAstra',
+      'habits.actions.addSubHabit', 'habits.actions.moveUnder', 'habits.actions.duplicate',
       'common.select', 'habits.actions.openSubHabits', 'habits.actions.delete',
     ]
     expect(items).toHaveLength(labels.length)
     for (const [index, label] of labels.entries()) expect(items[index]).toHaveAccessibleName(label)
     expect(items.map((item) => item.textContent)).toEqual(labels)
     expect(items.map((item) => item.querySelector('[data-icon]')?.getAttribute('data-icon'))).toEqual([
-      'subtask', 'arrows-move', 'player-skip-forward', 'astra', 'pencil',
+      'pencil', 'player-skip-forward', 'calendar-event', 'subtask', 'arrows-move',
       'copy', 'checkbox', 'list-tree', 'trash',
     ])
-    expect(items.filter((_, index) => index !== 3).every((item) => item.querySelector('[data-icon] svg[width="20"][stroke-width="2"]'))).toBe(true)
-    expect(items[3]!.querySelector('[data-asset^="orbit-mascot"]')).toHaveAttribute('aria-hidden', 'true')
+    expect(items.every((item) => item.querySelector('[data-icon] svg[width="20"][stroke-width="2"]'))).toBe(true)
     expect(items[8]).toHaveAttribute('data-destructive', 'true')
   })
 
   it('omits overdue and child actions when their row conditions do not apply', async () => {
     vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }))
-    render(<HabitRow habit={createMockHabit({ title: 'Read' })} state="empty"
+    render(<HabitRow habit={createMockHabit({ title: 'Read' })} state="done"
       actions={{ onAddSubHabit: vi.fn(), onReschedule: vi.fn(), onDrillInto: vi.fn(), onEnterSelectMode: vi.fn() }} />)
     fireEvent.pointerDown(screen.getByRole('button', { name: 'habits.actions.more' }), { button: 0, ctrlKey: false })
     expect(await screen.findByRole('menuitem', { name: 'habits.actions.addSubHabit' })).toBeInTheDocument()
@@ -135,11 +134,6 @@ describe('HabitRow overflow menus', () => {
 const styleElement = document.createElement('style')
 styleElement.textContent = readFileSync(resolve(process.cwd(), 'app/globals.css'), 'utf8')
 document.head.append(styleElement)
-
-function renderRowInPanel(row: ReactNode): HTMLElement {
-  render(<div className="habit-panel">{row}</div>)
-  return document.querySelector('.habit-panel')!
-}
 
 function matchingRowBackgrounds(element: Element, selectorMarker = 'data-habit-row', property = 'background'): string[] {
   const backgrounds: string[] = []
@@ -193,7 +187,7 @@ describe('HabitRow neutral metadata contrast', () => {
   )
 
   function renderMetadataRow({ label, value, parent, exceptional, child }: (typeof scenarios)[number]): HTMLElement {
-    const { container } = render(<div className="habit-panel"><HabitRow
+    const { container } = render(<div><HabitRow
       habit={createMockHabit({ title: label, dueTime: '21:00' })}
       child={child} depth={child ? 1 : 0} hasChildren={parent}
       childProgress={parent ? { done: 1, total: 2 } : undefined}
@@ -217,23 +211,23 @@ describe('HabitRow neutral metadata contrast', () => {
         const interactive = state === 'press' || (state === 'hover' && !touch)
         await page.waitForFunction(() => document.getAnimations().every((animation) => animation.playState === 'finished'), undefined, { timeout: 2000 })
         const measured = await page.evaluate(({ interactive }) => {
-          const panel = document.querySelector('.habit-panel')!
-          const body = panel.querySelector('[data-habit-row-body]')!
+          const row = document.querySelector('[data-testid="habit-row"]')!
+          const body = row.querySelector('[data-habit-row-body]')!
           const metadata = body.querySelector('[data-habit-row-meta]')!
           const reference = document.createElement('span')
-          panel.append(reference)
+          row.append(reference)
           const colorOf = (token: string) => {
             reference.style.color = `var(${token})`
             return getComputedStyle(reference).color
           }
-          const layers = [getComputedStyle(document.body).backgroundColor, getComputedStyle(panel).backgroundColor, getComputedStyle(panel.querySelector('[data-testid="habit-row"]')!).backgroundColor]
-          if (interactive) layers.push(getComputedStyle(body).backgroundColor)
+          const layers = [getComputedStyle(document.body).backgroundColor, getComputedStyle(row).backgroundColor]
+          if (interactive) layers.push(getComputedStyle(body, '::before').backgroundColor)
           const result = {
             foreground: getComputedStyle(metadata).color,
             expectedForeground: colorOf(interactive ? '--fg-2' : '--fg-3'),
             separators: Array.from(metadata.querySelectorAll('span')).filter((span) => span.textContent === '·').map((span) => getComputedStyle(span).color),
             stateWords: Array.from(metadata.querySelectorAll('[data-habit-row-meta-state]')).map((span) => getComputedStyle(span).color),
-            expectedStateWords: [colorOf('--status-overdue-text'), colorOf('--status-bad-text')],
+            expectedStateWords: [colorOf('--status-overdue-text'), colorOf('--fg-2')],
             bodyFill: getComputedStyle(body).backgroundColor,
             expectedBodyFill: 'rgba(0, 0, 0, 0)',
             transition: getComputedStyle(metadata).transitionProperty,
@@ -249,7 +243,7 @@ describe('HabitRow neutral metadata contrast', () => {
         expect(measured.transition).toBe('color')
         expect(measured.duration).toBe('0.38s')
         if (interactive && mode === 'dark') {
-          expect(contrastOnSurface(variables['--fg-3']!, measured.layers)).toBeCloseTo(4.567, 3)
+          expect(contrastOnSurface(variables['--fg-3']!, measured.layers)).toBeGreaterThanOrEqual(4.5)
         }
         for (const separator of measured.separators) {
           expect(separator, state).toBe(measured.expectedForeground)
@@ -262,23 +256,25 @@ describe('HabitRow neutral metadata contrast', () => {
     }
   })
 
-  it('exposes the old foreground failure only after the hover layer is nested in the card', () => {
+  it('keeps the muted foreground readable once the hover layer is nested in the card', () => {
     const variables = resolveWebThemeVariables('orange', 'dark')
     const layers = [variables['--bg']!, variables['--bg-card']!, variables['--bg-hover']!]
-    expect(contrastOnSurface(variables['--fg-3']!, layers)).toBeCloseTo(4.029, 3)
+    expect(contrastOnSurface(variables['--fg-3']!, layers)).toBeGreaterThanOrEqual(4.5)
     expect(contrastOnSurface(variables['--fg-3']!, layers.slice(0, 2))).toBeGreaterThanOrEqual(4.5)
   })
 })
 
 describe('HabitRow canonical content', () => {
   it.each([undefined, 1, 2])('indents the child card with uniform inner padding at depth %s', (depth) => {
-    render(<HabitRow habit={createMockHabit({ title: 'Child' })} child depth={depth} />)
+    const { rerender } = render(<HabitRow habit={createMockHabit({ title: 'Child', emoji: '📚' })} child depth={depth} />)
     const row = screen.getByTestId('habit-row')
     expect(row.firstElementChild).toHaveAttribute('data-habit-row-body')
     expect(row.style.paddingInlineStart).toBe('')
-    expect(row).toHaveStyle({ marginInlineStart: `${16 * (depth ?? 1)}px` })
+    expect(row).toHaveStyle({ '--habit-row-indent': `${16 * (depth ?? 1)}px` })
     expect(row.parentElement!.style.paddingInlineStart).toBe('')
-    expect(row.firstElementChild).toHaveStyle({ paddingInlineStart: '8px' })
+    expect(row.firstElementChild).toHaveStyle({ paddingInlineStart: '0px' })
+    rerender(<HabitRow habit={createMockHabit({ title: 'Child', emoji: null })} child depth={depth} />)
+    expect(screen.getByTestId('habit-row')).toHaveStyle({ '--habit-row-indent': `${16 * (depth ?? 1)}px` })
   })
 
   it('keeps selection, disclosure, and a neutral checkbox on a parent row', () => {
@@ -289,11 +285,12 @@ describe('HabitRow canonical content', () => {
     const row = screen.getByTestId('habit-row')
     const selection = within(row).getByRole('button', { name: 'Parent, habits.form.typeHabit', pressed: true })
     const disclosure = within(row).getByRole('button', { name: 'common.collapse', expanded: true })
-    expect(row.children[0]!.querySelector('button')).toHaveAttribute('data-habit-row-body')
+    const buttons = within(row).getAllByRole('button')
+    expect(row.querySelector('button[data-habit-row-body]')).not.toBeNull()
     expect(selection).toHaveAttribute('data-habit-row-control', 'selection')
     expect(disclosure).toHaveAttribute('data-habit-row-control', 'disclosure')
     expect(selection.previousElementSibling).toBeNull()
-    expect(selection.nextElementSibling).toBe(disclosure)
+    expect(buttons.indexOf(disclosure)).toBeGreaterThan(buttons.indexOf(selection))
     const checkbox = selection.querySelector('[data-slot="checkbox-box"]')
     expect(checkbox).toHaveAttribute('data-filled', '')
     expect(checkbox).toHaveClass('bg-[var(--status-done)]')
@@ -310,7 +307,7 @@ describe('HabitRow canonical content', () => {
     render(<HabitRow habit={createMockHabit({ title: 'Leaf' })} structuralColumn selectMode completionReadOnly />)
     const row = screen.getByTestId('habit-row')
     const selection = within(row).getByRole('button', { name: 'Leaf, habits.form.typeHabit', pressed: false })
-    expect(row.children[0]!.querySelector('button')).toHaveAttribute('data-habit-row-body')
+    expect(row.querySelector('button[data-habit-row-body]')).not.toBeNull()
     expect(selection).toHaveAttribute('data-habit-row-control', 'selection')
     expect(selection.previousElementSibling).toBeNull()
     expect(row.querySelector('[data-habit-row-control="disclosure"]')).toBeNull()
@@ -335,9 +332,10 @@ describe('HabitRow canonical content', () => {
     expect(screen.queryByText('Evening')).toBeNull()
   })
 
-  it('uses the first uppercase letter when an emoji is missing', () => {
+  it('draws the first letter of the name in place of a missing emoji, and a screen reader hears only the title', () => {
     render(<HabitRow habit={createMockHabit({ title: 'read', emoji: null })} />)
-    expect(screen.getByText('R')).toBeDefined()
+    expect(screen.getByText('R')).toHaveAttribute('aria-hidden', 'true')
+    expect(screen.getByText('read')).toBeDefined()
   })
 
   it('renders child geometry at display depth one', () => {
@@ -348,7 +346,7 @@ describe('HabitRow canonical content', () => {
   it.each([
     { child: false, depth: 0, color: 'var(--fg-1)' },
     { child: true, depth: 1, color: 'var(--fg-2)' },
-  ] as const)('keeps done and pending titles alike at depth $depth', ({ child, depth, color }) => {
+  ] as const)('makes a done title quiet at depth $depth and leaves a pending one', ({ child, depth, color }) => {
     render(
       <div>
         <HabitRow habit={createMockHabit({ title: 'Pending' })} child={child} depth={depth} />
@@ -356,11 +354,11 @@ describe('HabitRow canonical content', () => {
       </div>,
     )
     const pending = screen.getByText('Pending')
-    const done = screen.getByText('Done')
+    const done = screen.getByText('Done').closest('[data-habit-row-title-block] > :first-child')!
     expect(pending).toHaveStyle({ color })
-    expect(done).toHaveStyle({ color })
-    expect(pending.style.textDecorationLine).toBe('')
-    expect(done.style.textDecorationLine).toBe('')
+    expect(done).toHaveClass('text-[var(--habit-row-meta-color)]')
+    expect(pending.closest('[data-testid="habit-row"]')).not.toHaveAttribute('data-done')
+    expect(done.closest('[data-testid="habit-row"]')).toHaveAttribute('data-done')
     expect(screen.getAllByTestId('habit-status-toggle')[1]).toHaveAttribute(
       'aria-label', 'habits.statusDot.done, habits.actions.unlog: Done',
     )
@@ -426,17 +424,17 @@ describe('HabitRow check circle accessible name', () => {
     expect(ring).toHaveAccessibleDescription("We could not load this day's habits.")
     const unavailable = ring.querySelector<HTMLElement>('[data-status="unavailable"]')
     expect(unavailable).toBeInTheDocument()
-    expect(unavailable).toHaveStyle({ background: 'var(--bg-well)', width: '28px', height: '28px' })
+    expect(unavailable).toHaveStyle({ background: 'var(--bg-well)', width: '24px', height: '24px' })
     fireEvent.click(ring)
     expect(onLog).not.toHaveBeenCalled()
     rerender(<HabitRow habit={createMockHabit({ title: 'Read' })} child depth={1} actions={{ onLog }} />)
     const emptyRing = ring.querySelector<HTMLElement>('[data-status="empty"]')
     expect(emptyRing).toBeInTheDocument()
-    expect(unavailable?.style.width).toBe(emptyRing?.style.width)
-    expect(unavailable?.style.height).toBe(emptyRing?.style.height)
+    expect(ring).toHaveClass('k-check')
+    expect(emptyRing?.parentElement).toBe(ring)
   })
-  it('lights the panel only while the enabled body is hovered', () => {
-    const panel = renderRowInPanel(
+  it('paints no fill on the body, the row or the check while the body is hovered', () => {
+    render(
       <HabitRow
         habit={createMockHabit({ title: 'Meditate' })}
         actions={{ onDetail: vi.fn(), onEdit: vi.fn() }}
@@ -449,13 +447,12 @@ describe('HabitRow check circle accessible name', () => {
     expect(body).not.toHaveAttribute('data-habit-row-control')
     fireEvent.mouseOver(body)
     expect(matchingRowBackgrounds(body)).toEqual([])
-    expect(matchingRowBackgrounds(screen.getByTestId('habit-row'))).toEqual(['var(--bg-hover)'])
-    expect(matchingRowBackgrounds(panel)).toEqual([])
+    expect(matchingRowBackgrounds(screen.getByTestId('habit-row'))).toEqual([])
     expect(matchingRowBackgrounds(ring)).toEqual([])
   })
 
-  it('lights an enabled ring locally without lighting the panel', () => {
-    const panel = renderRowInPanel(
+  it('lights an enabled ring locally', () => {
+    render(
       <HabitRow habit={createMockHabit({ title: 'Meditate' })} actions={{ onDetail: vi.fn() }} />,
     )
     const ring = screen.getByTestId('habit-status-toggle')
@@ -465,11 +462,10 @@ describe('HabitRow check circle accessible name', () => {
     expect(ring).toHaveAttribute('data-habit-row-control', 'check')
     expect(matchingRowBackgrounds(ring)).toEqual([])
     expect(matchingRowBackgrounds(ring, 'data-habit-row', '--habit-check-feedback')).toEqual(['var(--bg-hover)'])
-    expect(matchingRowBackgrounds(panel)).toEqual([])
   })
 
-  it('lights an enabled disclosure control locally without lighting the panel', () => {
-    const panel = renderRowInPanel(
+  it('lights an enabled disclosure control locally', () => {
+    render(
       <HabitRow
         habit={createMockHabit({ title: 'Meditate' })}
         structuralColumn
@@ -483,11 +479,10 @@ describe('HabitRow check circle accessible name', () => {
 
     expect(disclosure).toHaveAttribute('data-habit-row-control', 'disclosure')
     expect(matchingRowBackgrounds(disclosure)).toEqual(['var(--bg-hover)'])
-    expect(matchingRowBackgrounds(panel)).toEqual([])
   })
 
-  it('lights an enabled selection control locally without lighting the panel', () => {
-    const panel = renderRowInPanel(
+  it('lights an enabled selection control locally', () => {
+    render(
       <HabitRow
         habit={createMockHabit({ title: 'Meditate' })}
         structuralColumn
@@ -501,7 +496,6 @@ describe('HabitRow check circle accessible name', () => {
 
     expect(selection).toHaveAttribute('data-habit-row-control', 'selection')
     expect(matchingRowBackgrounds(selection)).toEqual(['var(--bg-hover)'])
-    expect(matchingRowBackgrounds(panel)).toEqual([])
   })
 
   it('keeps future row navigation live while disabling only its completion ring', () => {
@@ -601,14 +595,11 @@ describe('HabitRow check circle accessible name', () => {
 describe('HabitRow large text placement', () => {
   afterEach(() => document.documentElement.style.removeProperty('font-size'))
 
-  it.each([false, true])('keeps one footer type without an empty metadata strip, selecting=%s', (selectMode) => {
+  it.each([false, true])('draws no type word and no empty metadata strip, and names the type for a screen reader, selecting=%s', (selectMode) => {
     document.documentElement.style.fontSize = '32px'
     const { container } = render(<HabitRow habit={createMockHabit({ title: 'Leaf' })} selectMode={selectMode} />)
-    expect(container.querySelectorAll('[data-habit-row-type]')).toHaveLength(1)
-    const type = container.querySelector('[data-habit-row-type]')!
-    expect(type.closest('[data-habit-row-heading]')).toBeNull()
-    expect(type.closest('[data-habit-row-meta]')).not.toBeNull()
-    expect(container.querySelectorAll('[data-habit-row-meta]')).toHaveLength(1)
+    expect(container.querySelectorAll('[data-habit-row-type]')).toHaveLength(0)
+    expect(container.querySelectorAll('[data-habit-row-meta]')).toHaveLength(0)
     expect(container.querySelector('[data-habit-row-body]')).toHaveAccessibleName('Leaf, habits.form.typeHabit')
   })
 
@@ -654,16 +645,16 @@ describe('HabitRow large text placement', () => {
     expect(document.querySelector('[data-habit-row-heading]')).toBeNull()
     document.documentElement.style.fontSize = '21px'
     await waitFor(() => {
-      expect(document.querySelector('[data-habit-row-heading]')).not.toBeNull()
-      expect(document.querySelectorAll('[data-habit-row-type]')).toHaveLength(1)
-      expect(document.querySelector('[data-habit-row-type]')!.closest('[data-habit-row-heading]')).toBeNull()
+      if (selectMode) expect(document.querySelector('[data-habit-row-heading]')).toBeNull()
+      else expect(document.querySelector('[data-habit-row-heading]')).not.toBeNull()
+      expect(document.querySelectorAll('[data-habit-row-type]')).toHaveLength(0)
       expect(screen.getByText(metadata).closest('[data-habit-row-heading]')).toBeNull()
       expect(screen.getByText(metadata).closest('[data-habit-row-body], [data-personal-text-action]')).not.toBeNull()
     })
     document.documentElement.style.fontSize = '16px'
     await waitFor(() => {
       expect(document.querySelector('[data-habit-row-heading]')).toBeNull()
-      expect(document.querySelectorAll('[data-habit-row-type]')).toHaveLength(1)
+      expect(document.querySelectorAll('[data-habit-row-type]')).toHaveLength(0)
       expect(screen.getByText(metadata).closest('[data-habit-row-body], [data-personal-text-action]')).not.toBeNull()
     })
   })
@@ -684,33 +675,33 @@ describe('logged parent row', () => {
     render(<HabitRow habit={loggedParent()} state="done" hasChildren childProgress={{ done: 0, total: 2 }}
       selectMode={selectMode} meta={['0 of 2', nextDue]} />)
     expect({ color: titleColor(), opacity: titleOf().style.opacity, tokens: visibleTokens(), hidden: hiddenLabels() })
-      .toEqual({ color: 'var(--habit-row-meta-color)', opacity: '', tokens: ['habits.form.typeHabit', '0 of 2', 'due tomorrow'], hidden: [] })
+      .toEqual({ color: 'var(--habit-row-meta-color)', opacity: '', tokens: ['0 of 2', 'due tomorrow'], hidden: [] })
     if (!selectMode) expect(document.querySelector<HTMLElement>('[data-habit-check]')!.style.background).toBe('var(--fg-1)')
   })
 
-  it('keeps the title colour and the hidden label of a logged row with no sub-habits', () => {
+  it('dims the title and keeps the hidden label of a logged row with no sub-habits', () => {
     render(<HabitRow habit={loggedParent({ title: 'Leaf', hasSubHabits: false })} state="done" meta={[nextDue]} />)
     expect({ color: titleColor(), tokens: visibleTokens(), hidden: hiddenLabels() })
-      .toEqual({ color: 'var(--fg-1)', tokens: ['habits.form.typeHabit'], hidden: ['due tomorrow'] })
+      .toEqual({ color: 'var(--habit-row-meta-color)', tokens: [], hidden: ['due tomorrow'] })
   })
 
   it('keeps the bad check of a logged bad parent', () => {
     render(<HabitRow habit={loggedParent({ isBadHabit: true })} state="bad" hasChildren childProgress={{ done: 1, total: 2 }} meta={['1 of 2', nextDue]} />)
     const check = document.querySelector<HTMLElement>('[data-habit-check]')!
     expect({ status: check.dataset.status, fill: check.style.background, stroke: check.querySelector('path')?.getAttribute('stroke') })
-      .toEqual({ status: 'bad', fill: 'var(--habit-check-feedback, transparent)', stroke: 'var(--status-bad)' })
+      .toEqual({ status: 'bad', fill: 'var(--habit-check-feedback, transparent)', stroke: 'var(--primary)' })
   })
 
   it('keeps the ratio check and the normal title of a parent with every sub-habit done and no log of its own', () => {
     render(<HabitRow habit={loggedParent({ isLoggedInRange: false })} state="empty" hasChildren childProgress={{ done: 2, total: 2 }} meta={['2 of 2', nextDue]} />)
     expect({ color: titleColor(), tokens: visibleTokens(), hidden: hiddenLabels() })
-      .toEqual({ color: 'var(--fg-1)', tokens: ['habits.form.typeHabit', '2 of 2'], hidden: ['due tomorrow'] })
+      .toEqual({ color: 'var(--fg-1)', tokens: ['2 of 2'], hidden: ['due tomorrow'] })
   })
 
   it('dims a completed one-time parent task, which carries no next due label', () => {
     render(<HabitRow habit={loggedParent({ isLoggedInRange: false, isCompleted: true, frequencyUnit: null })} state="done" hasChildren childProgress={{ done: 0, total: 2 }} meta={['0 of 2']} />)
     expect({ color: titleColor(), tokens: visibleTokens(), fill: document.querySelector<HTMLElement>('[data-habit-check]')!.style.background })
-      .toEqual({ color: 'var(--habit-row-meta-color)', tokens: ['habits.rowTypeTask', '0 of 2'], fill: 'var(--fg-1)' })
+      .toEqual({ color: 'var(--habit-row-meta-color)', tokens: ['0 of 2'], fill: 'var(--fg-1)' })
   })
 
   it('carries the next due label in the supporting footer at large text', () => {

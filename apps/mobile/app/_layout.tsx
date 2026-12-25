@@ -17,9 +17,9 @@ import { type Theme as NavigationTheme } from 'expo-router/react-navigation'
 import { StatusBar } from 'expo-status-bar'
 import * as Linking from 'expo-linking'
 import { Providers, useCaptureReady } from '@/lib/providers'
+import { useFirstPageShown } from '@/lib/first-page'
 import { useAuthStore } from '@/stores/auth-store'
 import { RootStackScreens } from '@/components/navigation/root-stack-screens'
-import { GuidedSignInProvider } from '@/components/auth/guided-sign-in'
 import { statusBarStyleForTheme } from '@/lib/status-bar-style'
 import { useGamificationProfile } from '@/hooks/use-gamification'
 import { useHasProAccess, useProfile } from '@/hooks/use-profile'
@@ -37,6 +37,7 @@ import {
 import { dismissTopOverlay } from '@/lib/overlay-stack'
 import { buildUpgradeHref } from '@/lib/upgrade-route'
 import { useUIStore } from '@/stores/ui-store'
+import { usePageComposerSlot } from '@/stores/page-composer-slot'
 import { useReferralPromptStore } from '@/stores/referral-prompt-store'
 import {
   getReferralLevelMilestone,
@@ -58,6 +59,7 @@ import {
 } from '@/stores/review-reminder-store'
 import { useLiveOnboardingActions } from '@/components/onboarding/onboarding-actions-context'
 import { useOnboardingDraftStore } from '@/stores/onboarding-draft-store'
+import { useOnboardingHold } from '@/stores/onboarding-hold'
 import { useOnboardingProPending } from '@/hooks/use-onboarding-pro-pending'
 import { useOnboardingFlush } from '@/hooks/use-onboarding-flush'
 import { useRetainedOnboardingGuard } from '@/hooks/use-retained-onboarding-guard'
@@ -69,8 +71,8 @@ import {
 import { DestinationTabBar } from '@/components/navigation/destination-tab-bar'
 import { Shell412 } from '@/components/shell/shell-412'
 import { PushHabitCreate } from '@/components/shell/push-habit-create'
-import { Fab } from '@/components/ui/fab'
-import { Plus } from '@/components/ui/icons'
+import { SceneHost } from '@/components/scene'
+import { CreateButton } from '@/components/navigation/create-button'
 import { useTranslation } from 'react-i18next'
 import { OverlayLayer } from '@/components/global-overlays'
 import * as Sentry from '@sentry/react-native'
@@ -137,6 +139,14 @@ function hidesShellChrome(pathname: string, topSegment: string | undefined, held
   return SHELL_CHROME_FREE_SEGMENTS.includes(topSegment)
 }
 
+function ShellTabBar({ bar, pathname, notFound, onCreate }: Readonly<{ bar: boolean; pathname: string; notFound: boolean; onCreate: () => void }>) {
+  const { t } = useTranslation()
+  const selecting = useUIStore((state) => state.isSelectMode || state.barHolds > 0)
+  const pageShown = useFirstPageShown()
+  if (!bar || selecting || !pageShown) return null
+  return <DestinationTabBar pathname={pathname} notFound={notFound} create={<CreateButton label={t('nav.createHabit')} onPress={onCreate} />} />
+}
+
 function RootLayoutNav() {
   const { t } = useTranslation()
   const router = useRouter()
@@ -152,18 +162,17 @@ function RootLayoutNav() {
   const today = useCurrentDate(profile?.timeZone)
   const hasProAccess = useHasProAccess()
   const { count: totalHabitCount, isLoaded: habitCountLoaded } = useHabitCountLoaded()
-  const { currentTheme, currentScheme } = useAppTheme()
+  const { savedTheme, currentScheme } = useAppTheme()
   const setShowCreateModal = useUIStore((s) => s.setShowCreateModal)
-  const lastDestination = useUIStore((s) => s.lastDestination)
   const activeView = useUIStore((s) => s.activeView)
-  const todayFabHidden = useUIStore((state) => state.todayFabHidden)
   const setLastDestination = useUIStore((s) => s.setLastDestination)
   const astraConversationOpen = useUIStore((s) => s.astraConversationOpen)
   const offline = useOffline()
   const offlineNotice = useOfflineNoticeContent()
   const topSegment = segments[0] as string | undefined
   const isNotFound = topSegment === '+not-found'
-  const shellChrome = resolveShellChrome(pathname, lastDestination)
+  const shellChrome = resolveShellChrome(pathname)
+  const pageComposerSlot = usePageComposerSlot((state) => state.slot)
   const destination = resolveShellDestination(pathname)
   useEffect(() => {
     if (destination && !isNotFound && pathname !== '/upgrade') setLastDestination(destination)
@@ -258,26 +267,21 @@ function RootLayoutNav() {
       <StatusBar
         animated={!captureBuildEnabled}
         hidden={captureBuildEnabled}
-        style={statusBarStyleForTheme(currentTheme)}
+        style={statusBarStyleForTheme(savedTheme)}
       />
 
-      <View style={{ flex: 1 }}>
+      <SceneHost warm>
         {showBottomNav ? (
           <Shell412
             safeAreaTop={isNotFound || shellPathname === '/search' || SHELL_ROOT_PATHS.includes(shellPathname)}
             {...conversation}
-            composer={!isNotFound && shellChrome.composer ? <ShellChatComposer /> : undefined}
+            composer={!isNotFound && shellChrome.composer && pageComposerSlot === 'shell' ? <ShellChatComposer kind={shellChrome.composerKind} /> : undefined}
+            sheets={<CelebrationPanel />}
             notice={<>
-              <CelebrationPanel />
               {notificationDeleteNotice}
               {offlineNotice}
             </>}
-            tabBar={<DestinationTabBar pathname={shellPathname} notFound={isNotFound} />}
-            fab={shellPathname === '/' && !todayFabHidden && !astraConversationOpen
-              ? <AppCreateFab onCreate={handleCreate} />
-              : undefined}
-            astraButton={shellPathname === '/' && !isNotFound}
-            headerSlot={shellPathname === '/'}
+            tabBar={<ShellTabBar bar={shellChrome.bar} pathname={shellPathname} notFound={isNotFound} onCreate={handleCreate} />}
           >
             <RootStackScreens />
           </Shell412>
@@ -302,7 +306,7 @@ function RootLayoutNav() {
             captureRequestId={captureRequestId}
           />
         ) : null}
-      </View>
+      </SceneHost>
 
       {isAuthenticated ? <PushHabitCreate pathname={pathname} date={getCreateDate(activeView, pathname, date, today)} /> : null}
       {isAuthenticated ? <AccountAutomaticEffects profile={profile} /> : null}
@@ -352,6 +356,7 @@ function GlobalOverlays({
   profile: ReturnType<typeof useProfile>['profile']
   signedIn: boolean
 }>) {
+  const pathname = usePathname()
   const canViewGamification = profile?.canViewGamification ?? false
   const gamification = useGamificationProfile(canViewGamification)
   const { clearLevelUp, leveledUp, newLevel } = gamification
@@ -388,9 +393,10 @@ function GlobalOverlays({
   const pendingPro = useOnboardingProPending()
   const liveOnboardingActions = useLiveOnboardingActions()
   const draftHydrated = useOnboardingDraftStore((state) => state._hasHydrated)
+  const onboardingHeld = useOnboardingHold((state) => state.held)
   const showRetainedOnboarding = useRetainedOnboardingGuard(
     profile,
-    pendingOnboardingAnswers || !draftHydrated,
+    pendingOnboardingAnswers || !draftHydrated || onboardingHeld,
     useOnboardingDraftStore((state) => state.pushRegistrationFailed),
   )
 
@@ -436,6 +442,7 @@ function GlobalOverlays({
 
   return (
     <OverlayLayer
+      onboardingCovered={pathname === '/terms' || pathname === '/privacy'}
       signedIn={signedIn}
       hasCompletedOnboarding={profile?.hasCompletedOnboarding ?? false}
       showRetainedOnboarding={showRetainedOnboarding}
@@ -496,17 +503,6 @@ function RootLayoutContent() {
 }
 
 
-function AppCreateFab({ onCreate }: Readonly<{ onCreate: () => void }>) {
-  const { t } = useTranslation()
-  return (
-    <View pointerEvents="box-none">
-      <Fab label={t('nav.createHabit')} onClick={onCreate}>
-        <Plus size={24} strokeWidth={2} />
-      </Fab>
-    </View>
-  )
-}
-
 const styles = StyleSheet.create({
   shellRoot: {
     flex: 1,
@@ -526,7 +522,7 @@ function RootLayout() {
     <GestureHandlerRootView style={{ flex: 1 }}>
       <Providers>
         <PushNotificationsProvider>
-          <GuidedSignInProvider><RootLayoutContent /></GuidedSignInProvider>
+          <RootLayoutContent />
         </PushNotificationsProvider>
       </Providers>
     </GestureHandlerRootView>

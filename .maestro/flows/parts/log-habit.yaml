@@ -1,0 +1,24 @@
+# Logs the habit TITLE from the dial of Today and closes the celebrations that its log opens. The last habit of the day ends on the moment screen with "See today".
+# The moment screen is under the last celebration, so the part waits until no Close is left. A level can open the invitation prompt after that, so "Maybe later" closes it too.
+appId: org.useorbit.app
+---
+- tapOn: "((Not done|Não feito), )?(Log habit|Registrar hábito): ${TITLE}"
+- extendedWaitUntil:
+    visible: "Close|Fechar"
+    timeout: 20000
+    optional: true
+- repeat:
+    while:
+      visible: "Close|Fechar"
+    times: 12
+    commands:
+      - tapOn: "Close|Fechar"
+      - extendedWaitUntil:
+          visible: "Close|Fechar"
+          timeout: 3000
+          optional: true
+- runFlow:
+    when:
+      visible: "Maybe later|Agora não"
+    commands:
+      - tapOn: "Maybe later|Agora não"

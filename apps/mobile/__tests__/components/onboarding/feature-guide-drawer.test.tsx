@@ -1,137 +1,117 @@
 import React from 'react'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Platform } from 'react-native'
 import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
+import { dismissTopOverlay } from '@/lib/overlay-stack'
 import { FeatureGuideDrawer } from '@/components/onboarding/feature-guide-drawer'
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string) => key }),
 }))
 
-vi.mock('@/components/ui/sheet', async () => await import('@/__tests__/support/sheet-double'))
-
-vi.mock('@/components/ui/chip', () => ({
-  Chip: ({
-    children,
-    onPress,
-  }: {
-    children: React.ReactNode
-    onPress: () => void
-  }) => React.createElement('ChipStub', { onPress }, children),
-}))
-
-vi.mock('@/lib/use-app-theme', () => ({
-  useAppTheme: () => ({
-    currentScheme: 'purple',
-    currentTheme: 'dark',
-  }),
-}))
-
 const TestRenderer = require('react-test-renderer')
 
-type RenderedNode = {
+interface RenderedNode {
+  type: unknown
   props: Record<string, unknown>
-  type?: unknown
+  children: unknown[]
+  findAll: (predicate: (node: RenderedNode) => boolean) => RenderedNode[]
 }
+interface RenderedTree { root: RenderedNode; unmount: () => void }
 
-type RenderedTree = {
-  root: {
-    findAll: (predicate: (node: RenderedNode) => boolean) => RenderedNode[]
-  }
-  toJSON: () => unknown
+const trees: RenderedTree[] = []
+function show(): RenderedTree {
+  let tree!: RenderedTree
+  TestRenderer.act(() => { tree = TestRenderer.create(<FeatureGuideDrawer open onClose={vi.fn()} />) })
+  trees.push(tree)
+  return tree
 }
+afterEach(() => { TestRenderer.act(() => { for (const tree of trees.splice(0)) tree.unmount() }) })
+
+const hosts = (tree: RenderedTree) => tree.root.findAll((node) => typeof node.type === 'string')
+const textOf = (node: RenderedNode): string => node.children.map((child) => typeof child === 'string' ? child : textOf(child as RenderedNode)).join('')
+const rendered = (tree: RenderedTree) => hosts(tree).filter((node) => node.type === 'Text').map(textOf).join('\n')
+const headings = (tree: RenderedTree) => hosts(tree).filter((node) => node.props.accessibilityRole === 'header' && typeof node.props.accessibilityLabel === 'string').map((node) => node.props.accessibilityLabel as string)
+const rows = (tree: RenderedTree) => hosts(tree).filter((node) => typeof node.props.onPress === 'function' && textOf(node).startsWith('onboarding.featureGuide.'))
 
 function pressTab(tree: RenderedTree, label: string) {
-  const tab = tree.root.findAll(
-    (node) => node.props.children === label && typeof node.props.onPress === 'function',
-  )[0]
-  if (!tab) throw new Error(`Missing tab: ${label}`)
-  TestRenderer.act(() => {
-    ;(tab.props.onPress as () => void)()
-  })
-}
-
-function getTabLabels(tree: RenderedTree) {
-  return tree.root.findAll(
-    (node) => node.type === 'ChipStub'
-      && typeof node.props.onPress === 'function'
-      && typeof node.props.children === 'string'
-      && node.props.children.startsWith('onboarding.featureGuide.'),
-  ).map((node) => node.props.children)
+  const row = rows(tree).find((node) => textOf(node) === label)
+  if (!row) throw new Error(`Missing subject: ${label}`)
+  TestRenderer.act(() => { (row.props.onPress as () => void)() })
 }
 
 describe('FeatureGuideDrawer (mobile)', () => {
-  it('names the sheet with its question, never the bare guide noun', () => {
-    let tree: RenderedTree
-    TestRenderer.act(() => { tree = TestRenderer.create(<FeatureGuideDrawer open onClose={vi.fn()} />) })
-    const titles = tree!.root.findAll((node) => typeof node.props.title === 'string' && 'open' in node.props).map((node) => node.props.title)
-    expect([...new Set(titles)]).toEqual(['onboarding.featureGuide.question'])
+  it('opens on its question, never on the bare guide noun', () => {
+    expect(headings(show())).toEqual(['onboarding.featureGuide.question'])
   })
 
-  it('omits internal habit type entries from the habits guide', () => {
-    let tree: RenderedTree
-    TestRenderer.act(() => { tree = TestRenderer.create(<FeatureGuideDrawer open onClose={vi.fn()} />) })
-    expect(JSON.stringify(tree!.toJSON())).not.toMatch(/habitsSection\.(oneTimeTasks|flexible|general)(Title|Desc)/)
+  it('renders nothing when closed', () => {
+    let tree!: RenderedTree
+    TestRenderer.act(() => { tree = TestRenderer.create(<FeatureGuideDrawer open={false} onClose={vi.fn()} />) })
+    expect(tree.root.findAll((node) => typeof node.type === 'string')).toHaveLength(0)
+    TestRenderer.act(() => { tree.unmount() })
   })
 
-  it('renders the eight guide subjects in their product order', () => {
-    let tree: RenderedTree
-    TestRenderer.act(() => {
-      tree = TestRenderer.create(<FeatureGuideDrawer open onClose={vi.fn()} />)
-    })
-
-    expect(getTabLabels(tree!)).toEqual([
+  it('renders the eight guide subjects in the order of the drawing', () => {
+    expect(rows(show()).map(textOf)).toEqual([
       'onboarding.featureGuide.habits',
+      'onboarding.featureGuide.calendar',
       'onboarding.featureGuide.astra',
       'onboarding.featureGuide.connect',
-      'onboarding.featureGuide.progress',
-      'onboarding.featureGuide.calendar',
       'onboarding.featureGuide.rewards',
+      'onboarding.featureGuide.progress',
       'onboarding.featureGuide.reminders',
       'onboarding.featureGuide.widget',
     ])
+  })
 
-    pressTab(tree!, 'onboarding.featureGuide.progress')
-    expect(JSON.stringify(tree!.toJSON())).toContain(
-      'onboarding.featureGuide.progressSection.goalsTitle',
-    )
-    expect(JSON.stringify(tree!.toJSON())).not.toContain(
-      'onboarding.featureGuide.progressSection.metricsTitle',
-    )
+  it('omits internal habit type entries from the habits guide', () => {
+    const tree = show()
+    pressTab(tree, 'onboarding.featureGuide.habits')
+    expect(rendered(tree)).toContain('onboarding.featureGuide.habitsSection.creatingTitle')
+    expect(rendered(tree)).not.toMatch(/habitsSection\.(oneTimeTasks|flexible|general)(Title|Desc)/)
+  })
+
+  it('opens a subject with its own title, and the back control returns to the question', () => {
+    const tree = show()
+    pressTab(tree, 'onboarding.featureGuide.progress')
+    expect(headings(tree)).toEqual(['about.featureGuide onboarding.featureGuide.progress'])
+    expect(rendered(tree)).toContain('onboarding.featureGuide.progressSection.goalsTitle')
+    expect(rendered(tree)).not.toContain('onboarding.featureGuide.progressSection.metricsTitle')
+    const back = hosts(tree).find((node) => node.props.accessibilityRole === 'button' && node.props.accessibilityLabel === 'common.back')!
+    TestRenderer.act(() => { (back.props.onPress as () => void)() })
+    expect(headings(tree)).toEqual(['onboarding.featureGuide.question'])
+  })
+
+  it('returns from a subject to the question on the Android back', () => {
+    const tree = show()
+    pressTab(tree, 'onboarding.featureGuide.progress')
+    TestRenderer.act(() => { dismissTopOverlay('system-back') })
+    expect(headings(tree)).toEqual(['onboarding.featureGuide.question'])
   })
 
   it('opens the reminders and widget entry sets', () => {
-    let tree: RenderedTree
-    TestRenderer.act(() => {
-      tree = TestRenderer.create(<FeatureGuideDrawer open onClose={vi.fn()} />)
-    })
-
-    pressTab(tree!, 'onboarding.featureGuide.reminders')
-    expect(JSON.stringify(tree!.toJSON())).toContain(
-      'onboarding.featureGuide.remindersSection.configuringRemindersTitle',
-    )
-
-    pressTab(tree!, 'onboarding.featureGuide.widget')
-    expect(JSON.stringify(tree!.toJSON())).toContain(
-      'onboarding.featureGuide.widgetSection.opensTitle',
-    )
+    const tree = show()
+    pressTab(tree, 'onboarding.featureGuide.reminders')
+    expect(rendered(tree)).toContain('onboarding.featureGuide.remindersSection.configuringRemindersTitle')
+    const back = hosts(tree).find((node) => node.props.accessibilityRole === 'button' && node.props.accessibilityLabel === 'common.back')!
+    TestRenderer.act(() => { (back.props.onPress as () => void)() })
+    pressTab(tree, 'onboarding.featureGuide.widget')
+    expect(rendered(tree)).toContain('onboarding.featureGuide.widgetSection.opensTitle')
   })
 
   it('describes the iOS widget on iOS without the Android name or refresh', () => {
     const platform = Platform.OS
     Platform.OS = 'ios'
     try {
-      let tree: RenderedTree
-      TestRenderer.act(() => {
-        tree = TestRenderer.create(<FeatureGuideDrawer open onClose={vi.fn()} />)
-      })
-      pressTab(tree!, 'onboarding.featureGuide.widget')
-      const rendered = JSON.stringify(tree!.toJSON())
-      expect(rendered).toContain('onboarding.featureGuide.widgetSection.todayDescIos')
-      expect(rendered).toContain('onboarding.featureGuide.widgetSection.opensDescIos')
-      expect(rendered).not.toContain('onboarding.featureGuide.widgetSection.todayDesc"')
-      expect(rendered).not.toContain('onboarding.featureGuide.widgetSection.opensDesc"')
+      const tree = show()
+      pressTab(tree, 'onboarding.featureGuide.widget')
+      const text = rendered(tree)
+      expect(text).toContain('onboarding.featureGuide.widgetSection.todayDescIos')
+      expect(text).toContain('onboarding.featureGuide.widgetSection.opensDescIos')
+      expect(text).not.toContain('onboarding.featureGuide.widgetSection.todayDesc\n')
+      expect(text).not.toMatch(/widgetSection\.opensDesc($|\n)/)
       for (const messages of [en, ptBR]) {
         const section = messages.onboarding.featureGuide.widgetSection
         expect(`${section.todayDescIos} ${section.opensDescIos}`).not.toMatch(/android|refresh|atualizar/i)
@@ -167,21 +147,15 @@ describe('FeatureGuideDrawer (mobile)', () => {
   })
 
   it('omits entries for retired surfaces', () => {
-    let tree: RenderedTree
-    TestRenderer.act(() => {
-      tree = TestRenderer.create(<FeatureGuideDrawer open onClose={vi.fn()} />)
-    })
-
-    pressTab(tree!, 'onboarding.featureGuide.calendar')
-    expect(JSON.stringify(tree!.toJSON())).not.toContain(
-      `onboarding.featureGuide.calendarSection.${['colors', 'Title'].join('')}`,
-    )
-
-    pressTab(tree!, 'onboarding.featureGuide.rewards')
+    const tree = show()
+    pressTab(tree, 'onboarding.featureGuide.calendar')
+    expect(rendered(tree)).toContain('onboarding.featureGuide.calendarSection.dayDetailsTitle')
+    expect(rendered(tree)).not.toContain(`onboarding.featureGuide.calendarSection.${['colors', 'Title'].join('')}`)
+    const back = hosts(tree).find((node) => node.props.accessibilityRole === 'button' && node.props.accessibilityLabel === 'common.back')!
+    TestRenderer.act(() => { (back.props.onPress as () => void)() })
+    pressTab(tree, 'onboarding.featureGuide.rewards')
     for (const prefix of ['insights', 'retrospective']) {
-      expect(JSON.stringify(tree!.toJSON())).not.toContain(
-        `onboarding.featureGuide.rewardsSection.${prefix}Title`,
-      )
+      expect(rendered(tree)).not.toContain(`onboarding.featureGuide.rewardsSection.${prefix}Title`)
     }
   })
 })

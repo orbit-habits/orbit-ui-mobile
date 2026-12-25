@@ -16,8 +16,8 @@ import { AppToastHost } from '@/components/ui/app-toast-host'
 import { UpdateAvailableBanner } from '@/components/ui/update-available-banner'
 import { TrialExpiredModal } from '@/components/ui/trial-expired-modal'
 import { ExpiryWarning } from '@/components/ui/expiry-warning'
-import { useSheetHost } from '@/components/ui/sheet'
-import { PromptSheet } from '@/components/ui/prompt-sheet'
+import { useSheetHost } from '@/hooks/use-sheet-host'
+import { PromptMoment } from '@/components/pro/prompt-moment'
 import { RetainedOnboardingOverlay } from '@/components/onboarding/retained-onboarding-overlay'
 import { CelebrationPanel } from '@/components/gamification/celebration-panel'
 import { ReferralPrompt } from '@/components/referral/referral-prompt'
@@ -26,6 +26,8 @@ import { MarketingConsentPrompt } from '@/components/marketing-consent/marketing
 import { useProfile } from '@/hooks/use-profile'
 import { useOrbitMotionSync } from '@/hooks/use-mascot-motion'
 import { useOffline } from '@/hooks/use-offline'
+import { useOfflineNavigation } from '@/hooks/use-offline-navigation'
+import { OfflineMoment } from '@/components/pro/offline-moment'
 import { useTimezoneAutoSync } from '@/hooks/use-timezone-auto-sync'
 import { getHeldAccountId, useAuthStore, useHeldAccountId } from '@/stores/auth-store'
 import { useHabitCountLoaded } from '@/hooks/use-habit-queries'
@@ -44,6 +46,7 @@ import { dismissImportPrompt } from '@/lib/actions/onboarding'
 import { reportsAccountChanged } from '@/app/actions/action-result'
 import { useAppToast } from '@/hooks/use-app-toast'
 import { useOnboardingCompletionQueue } from '@/hooks/use-onboarding-completion-queue'
+import { useOnboardingHold } from '@/stores/onboarding-hold'
 import { useOnboardingProPending } from '@/hooks/use-onboarding-pro-pending'
 import { useOnboardingFlush } from '@/hooks/use-onboarding-flush'
 import { useRetainedOnboardingGuard, useRetainedOnboardingSession } from '@/hooks/use-retained-onboarding-guard'
@@ -54,6 +57,7 @@ import {
   useOnboardingDraftStore,
 } from '@/stores/onboarding-draft-store'
 import { CHAT_DRAFT_STORAGE_KEY } from '@orbit/shared/hooks'
+import { usePageComposerSlot } from '@/stores/page-composer-slot'
 import { ChatComposerProvider, ChatFileInputs, ShellChatComposer, ShellChatConversation } from '@/components/chat/chat-composer-provider'
 import { OfflineRefusal } from '@/components/ui/offline-refusal'
 import { RouteTransitionShell } from '@/components/motion/route-transition-shell'
@@ -126,16 +130,19 @@ function resolveDestinationHref(target: EventTarget | null): string | null {
 }
 
 // WHY: a touch or a hover on the plus starts the form code before the press ends, and an import() inside a component stops the compiler https://react.dev/reference/react-compiler. A load after the first screen put 200 KB of script into the speed budget of Today.
-function preloadCreateForm() {
+function preloadCreateForm(router: ReturnType<typeof useRouter>) {
   void import('@/components/habits/create-habit-modal')
+  router.prefetch('/habits/new')
 }
+
+const CREATE_CONTROL_SELECTOR = '[data-scene="plus"], .k-make'
 
 function useDestinationIntentPrefetch(router: ReturnType<typeof useRouter>) {
   useEffect(() => {
     const prefetchDestination = (event: Event) => {
       const href = resolveDestinationHref(event.target)
       if (href) router.prefetch(href, { kind: PrefetchKind.FULL })
-      else if (event.target instanceof Element && event.target.closest('[data-fab]')) preloadCreateForm()
+      else if (event.target instanceof Element && event.target.closest(CREATE_CONTROL_SELECTOR)) preloadCreateForm(router)
     }
     for (const type of DESTINATION_INTENT_EVENTS) {
       document.addEventListener(type, prefetchDestination, { capture: true, passive: true })
@@ -187,12 +194,26 @@ function useOverlayBlockingWaitingPrompt(...prompts: PromptProgress[]): boolean 
   return useUIStore((state) => waiting && hasOpenPromptBlockingOverlay(state))
 }
 
+function PageOrOffline({ children }: Readonly<{ children: React.ReactNode }>) {
+  const { waiting, retry } = useOfflineNavigation()
+  return (
+    <>
+      {waiting ? <OfflineMoment onRetry={retry} /> : null}
+      <RouteTransitionShell className={waiting ? 'hidden' : 'flex flex-1 flex-col has-[[data-page-viewport]]:h-full'}>
+        {children}
+      </RouteTransitionShell>
+    </>
+  )
+}
+
 function AppLayoutContent({ children }: Readonly<{ children: React.ReactNode }>) {
   'use memo'
   const router = useRouter()
   useResetOnAccountChange(() => router.refresh())
   const pathname = usePathname()
-  const showComposer = resolveShellChrome(pathname).composer
+  const chrome = resolveShellChrome(pathname)
+  const pageComposerSlot = usePageComposerSlot((state) => state.slot)
+  const showComposer = chrome.composer && pageComposerSlot === 'shell'
   const t = useTranslations()
   const { showPersistentError } = useAppToast()
   const { profile, patchProfile } = useProfile()
@@ -206,6 +227,7 @@ function AppLayoutContent({ children }: Readonly<{ children: React.ReactNode }>)
     setShowCreateRefusal(false)
   }, [pathname, isOnline, setShowCreateRefusal])
   const draftHydrated = useOnboardingDraftHydrated()
+  const onboardingHeld = useOnboardingHold((state) => state.held)
   const hasPendingOnboardingAnswers = useOnboardingHasPendingAnswers()
   const hasProAccess = profile?.hasProAccess ?? false
   const canViewGamification = profile?.canViewGamification ?? false
@@ -220,7 +242,6 @@ function AppLayoutContent({ children }: Readonly<{ children: React.ReactNode }>)
     for (const tabRoute of SHELL_ROOT_PATHS) router.prefetch(tabRoute)
   }), [router])
   useDestinationIntentPrefetch(router)
-  const todayFabHidden = useUIStore((s) => s.todayFabHidden)
   const setShowCreateModal = useUIStore((s) => s.setShowCreateModal)
   const astraConversationOpen = useUIStore((s) => s.astraConversationOpen)
   const toastInConversation = astraConversationOpen
@@ -366,12 +387,11 @@ function AppLayoutContent({ children }: Readonly<{ children: React.ReactNode }>)
         <PushHabitCreate />
       </Suspense>
       <DestinationShell
-        todayFabHidden={pathname === '/' && todayFabHidden}
         onCreate={handleCreate}
         createRefusal={!isOnline && showCreateRefusal ? (
           <OfflineRefusal icon="create" title={t('offline.create.title')} reason={t('offline.create.reason')} />
         ) : undefined}
-        composer={showComposer ? <ShellChatComposer /> : undefined}
+        composer={showComposer ? <ShellChatComposer kind={chrome.composerKind} /> : undefined}
         conversation={(
           <ShellChatConversation
             notice={toastInConversation ? (
@@ -393,9 +413,7 @@ function AppLayoutContent({ children }: Readonly<{ children: React.ReactNode }>)
           </>
         )}
       >
-        <RouteTransitionShell className="flex flex-1 flex-col has-[[data-page-viewport]]:h-full">
-          {children}
-        </RouteTransitionShell>
+        <PageOrOffline>{children}</PageOrOffline>
       </DestinationShell>
 
       <ChatFileInputs />
@@ -406,6 +424,7 @@ function AppLayoutContent({ children }: Readonly<{ children: React.ReactNode }>)
         suppressOnboardingOverlay={shouldSuppressOnboardingOverlay({
           draftHydrated,
           hasPendingOnboardingAnswers,
+          held: onboardingHeld,
         })}
         showCalendarPrompt={showCalendarPrompt}
         calendarSheetRef={calendarSheetRef}
@@ -541,8 +560,9 @@ function GlobalOverlays({
       {profile?.hasCompletedOnboarding && !showRetainedOnboarding && <MarketingConsentPrompt />}
       {profile?.hasCompletedOnboarding && !showRetainedOnboarding && <ReferralPrompt />}
       {profile?.hasCompletedOnboarding && !showRetainedOnboarding && <MilestoneSharePrompt />}
-      {showCalendarPrompt && !showRetainedOnboarding ? (<PromptSheet
+      {showCalendarPrompt && !showRetainedOnboarding ? (<PromptMoment
         ref={calendarSheetRef}
+        scene={{ act: 'chain', options: { target: 'sky', state: 'join', size: 0.85 } }}
         onClose={() => (onCalendarPromptOpenChange)(false)}
         title={t(guidedFlows ? 'onboarding.wizard.calendarQuestion' : 'onboarding.wizard.calendarTitle')}
         sentence={t('onboarding.wizard.calendarDescription')}
@@ -551,8 +571,9 @@ function GlobalOverlays({
         secondaryLabel={t('common.later')}
         onSecondary={onDismissCalendarPrompt}
       />) : null}
-      {showImportPrompt && !showRetainedOnboarding ? (<PromptSheet
+      {showImportPrompt && !showRetainedOnboarding ? (<PromptMoment
         ref={importSheetRef}
+        scene={{ act: 'lift', options: { target: 'sky', name: 'book', thing: 1.4, size: 0.9 } }}
         onClose={() => (onImportPromptOpenChange)(false)}
         title={t('onboarding.wizard.importTitle')}
         sentence={t('onboarding.wizard.importDescription')}

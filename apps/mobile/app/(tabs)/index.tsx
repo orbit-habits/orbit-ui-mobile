@@ -1,49 +1,51 @@
-import { IconButton } from '@/components/ui/icon-button'
-import { RefreshCw } from '@/components/ui/icons'
-import { PADDING, SPACING } from '@orbit/shared/theme'
 import { habitViewQueryOptions } from '@orbit/shared/utils/habit-list-pagination-core'
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { AccessibilityInfo, Animated, StyleSheet, View, type Text } from 'react-native'
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import type { TFunction } from 'i18next'
+import type { SceneSpec } from '@orbit/shared/contracts/kit'
+import { useSceneAnchor, useSceneMoved } from '@/components/kit/scene-slot'
+import { useScreen } from '@/components/kit/use-screen'
+import { AccessibilityInfo, Animated, StyleSheet, Text, View } from 'react-native'
 import { useFocusEffect, useRouter } from 'expo-router'
 import { useTranslation } from 'react-i18next'
 import { useShellScrollToTopSlot } from '@/components/shell/shell-scroll-to-top-slot'
 import { ScrollToTopButton } from '@/components/ui/scroll-to-top-button'
-import { getAllDoneOnDate, getTodayBoundary, updateScrollToTopState } from '@orbit/shared/utils'
+import { getAllDoneOnDate, getReturningInterval, getTodayBoundary, hasOpenHabitOnDate, isHabitDoneForRange, showsCompletedHabits, updateScrollToTopState, type HabitFlowStepKey } from '@orbit/shared/utils'
 import type { HabitsFilter, NormalizedHabit } from '@orbit/shared/types/habit'
-import { plural } from '@/lib/plural'
 import { EMPTY_HABITS_BY_ID, useHabitCountLoaded, useHabits } from '@/hooks/use-habit-queries'
 import { useUIStore } from '@/stores/ui-store'
 import { useResetOnTodayReset } from '@/hooks/use-reset-on-today-reset'
 import { HabitList, type HabitListHandle } from '@/components/habit-list'
-import { HabitListSkeleton } from '@/components/habit-list/habit-list-skeleton'
 import { useOpenHabit } from '@/hooks/use-open-habit'
 import { SelectionTray } from '@/components/habits/selection-tray'
 import { CapacityNotice } from '@/components/ui/capacity-notice'
 import type { ActiveView } from '@orbit/shared/stores'
+import { buildTodayFilters } from './today-model'
+import { MomentScreen, PageScreen } from '@/components/kit/screens'
+import { PageSkeleton } from '@/components/kit/page-skeleton'
+import { SelectTop } from '@/components/today/select-top'
+import { PillButton } from '@/components/ui/pill-button'
+import { ListFilter, ListFilterLoading, TodayDayRow, TodayDayRowLoading, TodayListMenu, TodayTop } from '@/components/today/today-top'
 import { useHabitViewSearch } from '@/hooks/use-habit-view-search'
 import { useOverlayBack } from '@/hooks/use-overlay-back'
-import { Input } from '@/components/ui/input'
-import { HabitViewSwitch } from '@/components/today/habit-view-switch'
-import { buildTodayFilters } from './today-model'
-import { TodayDateControl } from '@/components/today/today-date-control'
 import { ScreenReaderHeading } from '@/components/ui/screen-reader-heading'
 import { TodayModals } from '@/components/today/today-modals'
-import { createTokensV2 } from '@/lib/theme'
-import { useAppTheme } from '@/lib/use-app-theme'
 import { useTodayDate } from './use-today-date'
 import { useTodaySelection } from './use-today-selection'
 import { useShellComposerSlot } from '@/components/shell/shell-composer-slot'
-import { SetupChecklistCard } from '@/components/today/setup-checklist-card'
+import { FirstSteps } from '@/components/today/first-steps'
 import { TodayAstra } from '@/components/today/today-astra'
+import { TodayReturn } from '@/components/today/today-return'
 import { useTodayMotion } from './use-today-motion'
 import { useFirstUseNotifications } from '@/hooks/use-first-use-notifications'
 import { useProfile } from '@/hooks/use-profile'
 import { ErrorState } from '@/components/ui/error-state'
+import { useOffline } from '@/hooks/use-offline'
 
-import { Skeleton } from '@/components/ui/skeleton'
 import { useAccountId } from '@/lib/account-scope'
 import { useRootScrollToTop } from '@/components/shell/root-scroll-context'
 import { useShowGeneralOnToday } from '@/lib/show-general-on-today-storage'
+import { RetryWay } from '@/components/kit/ways'
+import { useAuthStore } from '@/stores/auth-store'
 
 function getBoundaryMessageKey(
   boundary: ReturnType<typeof getTodayBoundary>,
@@ -60,80 +62,49 @@ function getSeeUpcomingAction(view: ActiveView, nextDisabled: boolean, goToNextD
   return view === 'today' && !nextDisabled ? goToNextDay : undefined
 }
 
-function getSearchLabelKey(open: boolean) {
-  return open ? 'habits.closeSearch' : 'habits.search.title'
-}
-
-function TodaySearchInput({ search }: Readonly<{ search: ReturnType<typeof useHabitViewSearch> }>) {
+function TodayLoading() {
   const { t } = useTranslation()
-  if (!search.open) return null
-  return <Input label={t('habits.search.question')} hideLabel placeholder={t('habits.moveParent.searchPlaceholder')} value={search.text} onChange={search.changeText} focusRequest={1} />
+  const router = useRouter()
+  const activeView = useUIStore((state) => state.activeView)
+  const setActiveView = useUIStore((state) => state.setActiveView)
+  return <TodayWaiting view={activeView} dayRow={activeView === 'today'} label={t('profile.loading')} top={<TodayTop view={activeView} onChangeView={setActiveView} onSearch={() => router.push('/search')} />} />
 }
 
-function TodayViewHeader({ search, activeView, onChangeView, today, focused, isTodaySelected, suppressed }: Readonly<{
-  search: ReturnType<typeof useHabitViewSearch>
-  activeView: ActiveView
-  onChangeView: (view: ActiveView) => void
-  today: string
-  focused: boolean
-  isTodaySelected: boolean
-  suppressed: boolean
-}>) {
-  return <View style={styles.viewHeader}>
-    <TodaySearchInput search={search} />
-    <HabitViewSwitch value={activeView} onChange={onChangeView} />
-    {focused && activeView === 'today' ? <TodayAstra today={today} isTodaySelected={isTodaySelected} suppressed={suppressed} /> : null}
-  </View>
+function TodayWaiting({ view, dayRow, label, top }: Readonly<{ view: ActiveView; dayRow: boolean; label: string; top: ReactNode }>) {
+  const today = view === 'today'
+  return <PageSkeleton shape={today ? 'day' : 'list'} label={label} scene={today ? undefined : { act: 'home' }} top={<>{top}{dayRow ? <TodayDayRowLoading /> : null}<ListFilterLoading /></>} />
+}
+
+function TodayLoadError({ onRetry }: Readonly<{ onRetry: () => void }>) {
+  const { t } = useTranslation()
+  const router = useRouter()
+  const activeView = useUIStore((state) => state.activeView)
+  const setActiveView = useUIStore((state) => state.setActiveView)
+  const top = <TodayTop view={activeView} onChangeView={setActiveView} onSearch={() => router.push('/search')} />
+  return <MomentScreen announce="alert" top={top} title={t('today.failTitle')} line={t('today.loadError')} scene={{ act: 'chain', options: { target: 'sky', state: 'cut', size: 0.95 } }} ways={<RetryWay label={t('common.retry')} onRetry={onRetry} />} />
+}
+
+function TodayLoadFailure({ onRetry }: Readonly<{ onRetry: () => void }>) {
+  const { t } = useTranslation()
+  const { isOnline } = useOffline()
+  if (!isOnline) return <ErrorState fullSurface message={t('common.error')} action={<RetryWay label={t('common.retry')} onRetry={onRetry} />} />
+  return <TodayLoadError onRetry={onRetry} />
 }
 
 export default function TodayScreen() {
   const { t } = useTranslation()
-  const { profile, isError, refetch } = useProfile()
-  const setTodayFabHidden = useUIStore((state) => state.setTodayFabHidden)
-  useEffect(() => () => setTodayFabHidden(false), [setTodayFabHidden])
-  useEffect(() => {
-    if (!profile) setTodayFabHidden(isError)
-  }, [isError, profile, setTodayFabHidden])
+  const { profile, isError, isFetching, refetch } = useProfile()
+  const hydrating = useAuthStore((state) => state.profileHydrating)
   useFirstUseNotifications(profile)
   if (!profile) {
-    return isError
-      ? <><ScreenReaderHeading title={t('nav.today')} /><ErrorState fullSurface message={t('common.error')} action={<IconButton label={t('common.retry')} onClick={() => void refetch()}><RefreshCw size={20} strokeWidth={1.5} accessible={false} /></IconButton>} /></>
-      : <><ScreenReaderHeading title={t('nav.today')} /><View style={[styles.screen, styles.profileLoading]} accessible accessibilityRole="progressbar" accessibilityLabel={t('profile.loading')} accessibilityState={{ busy: true }}>
-          <Skeleton variant="settings" grouped />
-          <HabitListSkeleton grouped />
-        </View></>
+    return isError && !isFetching && !hydrating
+      ? <><ScreenReaderHeading title={t('nav.today')} /><TodayLoadFailure onRetry={() => void refetch()} /></>
+      : <><ScreenReaderHeading title={t('nav.today')} /><TodayLoading /></>
   }
   return <TodayScreenContent />
 }
 
-function TodayScreenContent() {
-  const { t } = useTranslation()
-  const router = useRouter()
-  const openHabit = useOpenHabit()
-  const { currentScheme, currentTheme } = useAppTheme()
-  const tokens = useMemo(
-    () => createTokensV2(currentScheme, currentTheme),
-    [currentScheme, currentTheme],
-  )
-  const date = useTodayDate()
-  const activeView = useUIStore((state) => state.activeView)
-  const setActiveView = useUIStore((state) => state.setActiveView)
-  useEffect(() => { if (date.pinnedDateStr) setActiveView('today') }, [date.pinnedDateStr, setActiveView])
-  const accountId = useAccountId()
-  const search = useHabitViewSearch(JSON.stringify([accountId, activeView, activeView === 'today' ? date.dateStr : null]))
-  const closeSearch = search.close
-  useOverlayBack(search.open, search.close)
-  const actionDate = activeView === 'today' ? date.dateStr : date.today
-  const showGeneralOnToday = useShowGeneralOnToday()
-  const [editHabit, setEditHabit] = useState<NormalizedHabit | null>(null)
-  const [editHabitOnSaved, setEditHabitOnSaved] = useState<(() => void | Promise<void>) | null>(null)
-  const [allLoadedIds, setAllLoadedIds] = useState<Set<string> | null>(null)
-  const [habitListAllCollapsed, setHabitListAllCollapsed] = useState(false)
-  const [todayFocused, setTodayFocused] = useState(false)
-  const [listSurfaceOpen, setListSurfaceOpen] = useState(false)
-  const habitListRef = useRef<HabitListHandle>(null)
-  const headingRef = useRef<Text>(null)
-  const viewportHeight = useRef(0)
+function useScrollVisibility(viewportHeight: { current: number }) {
   const scrollState = useRef({ offset: 0, visible: false })
   const scrollVisibility = useMemo(() => {
     const listeners = new Set<() => void>()
@@ -150,11 +121,173 @@ function TodayScreenContent() {
         if (next.visible !== previous.visible) listeners.forEach((listener) => listener())
       },
     }
-  }, [])
+  }, [viewportHeight])
+  return scrollVisibility
+}
+
+function useDoneSeen(completedDay: boolean) {
+  const [seen, setSeen] = useState(false)
+  if (seen && !completedDay) setSeen(false)
+  return [seen, () => setSeen(true)] as const
+}
+
+function todayStateScreen({ t, top, view, isToday, isSelectMode, topLevel, completedDay, doneSeen, empty, toNextDay, returningAllowed, profile, loading, onOpen, onProgress, onDay, onDone, onCreate, onLog }: Readonly<{
+  t: TFunction
+  top: ReactNode
+  view: ActiveView
+  isToday: boolean
+  isSelectMode: boolean
+  topLevel: NormalizedHabit[]
+  completedDay: boolean
+  doneSeen: boolean
+  empty: Readonly<{ title: string; line: string }> | null
+  toNextDay: (() => void) | undefined
+  returningAllowed: boolean
+  profile: { lastCompletionDate?: string | null; timeZone?: string | null } | undefined | null
+  loading: boolean
+  onOpen: (habitId: string) => void
+  onProgress: () => void
+  onDay: () => void
+  onDone: () => void
+  onCreate: () => void
+  onLog: () => void
+}>): ReactNode {
+  const returning = isToday && returningAllowed && !completedDay && !isSelectMode && topLevel.length > 0
+    ? getReturningInterval(profile?.lastCompletionDate, profile?.timeZone) : null
+  if (returning) {
+    const line = returningLine(t, returning)
+    return <TodayReturn top={top} line={line} habits={topLevel} onOpen={onOpen} onProgress={onProgress} onDay={onDay} />
+  }
+  if (loading) return <TodayWaiting view={view} dayRow={isToday && !isSelectMode} label={t('common.loading')} top={top} />
+  if (completedDay && !doneSeen && !isSelectMode) {
+    return <MomentScreen paper="moment" top={top} title={t('today.done.title')} max={46} line={t('habits.allDoneHint')} scene={{ act: 'system', options: { party: true, size: 1.4 } }} talk
+      ways={<>{toNextDay ? <PillButton variant="primary" onClick={toNextDay}>{t('habits.seeUpcoming')}</PillButton> : null}<PillButton variant="ghost" onClick={onDone}>{t('today.return.seeDay')}</PillButton></>} />
+  }
+  if (empty) {
+    return <MomentScreen top={top} title={t(empty.title)} line={t(empty.line)} scene={{ act: 'search', options: { size: 1.7 } }} talk
+      ways={<><PillButton variant="primary" onClick={onCreate}>{t('habits.createHabit')}</PillButton><PillButton variant="ghost" onClick={() => useUIStore.getState().setAstraConversationOpen(true)}>{t('habits.askAstra')}</PillButton></>}><FirstSteps onCreate={onCreate} onLog={onLog} /></MomentScreen>
+  }
+  return null
+}
+
+function returningLine(t: TFunction, returning: { kind: string; days?: number }) {
+  return returning.kind === 'elapsed' ? t('todayAstra.returningElapsed', { days: returning.days }) : t('todayAstra.returningBounded')
+}
+
+function isDayCompleted(view: ActiveView, frequencyUnit: unknown, date: { dateStr: string; today: string }, data: { habitsById: Map<string, NormalizedHabit>; childrenByParent: Map<string, string[]> } | undefined) {
+  if (view !== 'today' || frequencyUnit || date.dateStr !== date.today || !data) return false
+  return getAllDoneOnDate(data.habitsById, data.childrenByParent, date.dateStr).allDone
+}
+
+function emptyWords(account: Readonly<{ isLoaded: boolean; count: number }>, view: ActiveView, state: Readonly<{ select: boolean; loaded: boolean; size: number; filtered: boolean }>): Readonly<{ title: string; line: string }> | null {
+  if (state.select || !state.loaded || state.size > 0) return null
+  if (account.isLoaded && account.count === 0) return { title: 'habits.emptyState', line: 'habits.noHabitsBody' }
+  return view === 'general' && !state.filtered ? { title: 'habits.emptyGeneral', line: 'habits.emptyGeneralBody' } : null
+}
+
+const SKY_SETTLE_MS = 500
+const SKY_MIN = 120
+const SKY_MAX = 220
+const SKY_SHARE = 0.22
+const PICK_SCENE: SceneSpec = { act: 'guide', options: { target: 'sky', size: 1.6 } }
+
+function pickScene(select: boolean): SceneSpec | undefined {
+  return select ? PICK_SCENE : undefined
+}
+
+function SelectSky({ show }: Readonly<{ show: boolean }>) {
+  const anchor = useSceneAnchor('sky')
+  const moved = useSceneMoved()
+  const { height } = useScreen()
+  useEffect(() => {
+    if (!show) return
+    const timer = setTimeout(() => moved?.(), SKY_SETTLE_MS)
+    return () => clearTimeout(timer)
+  }, [moved, show])
+  if (!show) return null
+  return <View ref={anchor} collapsable={false} pointerEvents="none" onLayout={() => moved?.()} style={{ height: Math.min(SKY_MAX, Math.max(SKY_MIN, height * SKY_SHARE)) }} />
+}
+
+function TodayDock({ hidden, today, isTodaySelected, suppressed }: Readonly<{ hidden: boolean; today: string; isTodaySelected: boolean; suppressed: boolean }>) {
+  if (hidden) return null
+  return (
+    <View accessibilityRole="summary">
+      <TodayAstra today={today} isTodaySelected={isTodaySelected} suppressed={suppressed} />
+    </View>
+  )
+}
+
+function TodayNotices({ boundaryKey }: Readonly<{ boundaryKey: string | null }>) {
+  const { t } = useTranslation()
+  return boundaryKey ? <View style={styles.notice}><CapacityNotice message={t(boundaryKey)} /></View> : null
+}
+
+function toggleCollapseAll(list: HabitListHandle | null, collapsed: boolean) {
+  if (collapsed) list?.expandAll()
+  else list?.collapseAll()
+}
+
+function focusNode(node: Text | null) {
+  if (node) AccessibilityInfo.sendAccessibilityEvent(node, 'focus')
+}
+
+function parentIsGeneral(habit: NormalizedHabit | null, byId: ReadonlyMap<string, NormalizedHabit>) {
+  if (!habit?.parentId) return null
+  return byId.get(habit.parentId)?.isGeneral ?? null
+}
+
+function filterScope(accountId: string | null | undefined, view: ActiveView, dateStr: string) {
+  return `${accountId ?? ''}:${view}:${view === 'today' ? dateStr : ''}`
+}
+
+function hasNothingToSelect(isToday: boolean, data: Readonly<{ habitsById: Map<string, NormalizedHabit>; childrenByParent: Map<string, string[]> }> | undefined, dateStr: string) {
+  if (!data) return true
+  return isToday ? !hasOpenHabitOnDate(data.habitsById, data.childrenByParent, dateStr) : data.habitsById.size === 0
+}
+
+function waitsForFirstHabits(query: Readonly<{ data: unknown; errorUpdateCount: number }>, state: Readonly<{ filtering: boolean; size: number; countPending: boolean; createdFirst: boolean; select: boolean }>) {
+  if (state.filtering) return false
+  if (query.data === undefined) return query.errorUpdateCount === 0
+  return state.size === 0 && state.countPending && !state.createdFirst && !state.select
+}
+
+function ListSteps({ hidden, view, onTodayDate, onCreate, onShowToday }: Readonly<{ hidden: boolean; view: ActiveView; onTodayDate: boolean; onCreate: () => void; onShowToday: () => void }>) {
+  if (hidden || (view === 'today' && !onTodayDate)) return null
+  return <FirstSteps onCreate={onCreate} onLog={view === 'today' ? onCreate : onShowToday} />
+}
+
+function readOnlyReason(readOnly: boolean, t: TFunction) {
+  return readOnly ? t('habits.todayBoundary.readOnly') : undefined
+}
+
+function TodayScreenContent() {
+  const { t } = useTranslation()
+  const router = useRouter()
+  const openHabit = useOpenHabit()
+  const date = useTodayDate()
+  const activeView = useUIStore((state) => state.activeView)
+  const setActiveView = useUIStore((state) => state.setActiveView)
+  useEffect(() => { if (date.pinnedDateStr) setActiveView('today') }, [date.pinnedDateStr, setActiveView])
+  const accountId = useAccountId()
+  const { profile } = useProfile()
+  const [daySeen, setDaySeen] = useState(false)
+  const actionDate = activeView === 'today' ? date.dateStr : date.today
+  const showGeneralOnToday = useShowGeneralOnToday()
+  const [editHabit, setEditHabit] = useState<NormalizedHabit | null>(null)
+  const [editHabitOnSaved, setEditHabitOnSaved] = useState<(() => void | Promise<void>) | null>(null)
+  const [editHabitStep, setEditHabitStep] = useState<HabitFlowStepKey | null>(null)
+  const [allLoadedIds, setAllLoadedIds] = useState<Set<string> | null>(null)
+  const [habitListAllCollapsed, setHabitListAllCollapsed] = useState(false)
+  const [todayFocused, setTodayFocused] = useState(false)
+  const [listSurfaceOpen, setListSurfaceOpen] = useState(false)
+  const habitListRef = useRef<HabitListHandle>(null)
+  const headingRef = useRef<Text>(null)
+  const viewportHeight = useRef(0)
+  const scrollVisibility = useScrollVisibility(viewportHeight)
   const scrollToTopVisible = useSyncExternalStore(scrollVisibility.subscribe, scrollVisibility.getSnapshot)
   const scrollToTop = useCallback((focusHeading = false) => {
     habitListRef.current?.scrollToOffset(0, false)
-    if (focusHeading && headingRef.current) AccessibilityInfo.sendAccessibilityEvent(headingRef.current, 'focus')
+    if (focusHeading) focusNode(headingRef.current)
     scrollVisibility.update(0)
   }, [scrollVisibility])
   useRootScrollToTop('hoje', scrollToTop)
@@ -165,8 +298,11 @@ function TodayScreenContent() {
   const selectedHabitIds = useUIStore((state) => state.selectedHabitIds)
   const showCreateModal = useUIStore((state) => state.showCreateModal)
   const setShowCreateModal = useUIStore((state) => state.setShowCreateModal)
-  const setTodayFabHidden = useUIStore((state) => state.setTodayFabHidden)
   const accountHabitCount = useHabitCountLoaded()
+  const search = useHabitViewSearch(filterScope(accountId, activeView, date.dateStr))
+  const closeSearch = search.clear
+  const { filtering } = search
+  useOverlayBack(filtering, closeSearch)
 
   const filters = useMemo<HabitsFilter>(() => buildTodayFilters({
     view: activeView,
@@ -176,11 +312,11 @@ function TodayScreenContent() {
     selectedFrequency: frequencyUnit,
     selectedTagIds: [],
     showGeneralOnToday,
-  }), [activeView, date.dateStr, date.today, frequencyUnit, showGeneralOnToday, search.query])
+  }), [activeView, date.dateStr, date.today, frequencyUnit, search.query, showGeneralOnToday])
   const habitsQuery = useHabits(filters, habitViewQueryOptions(activeView, date.today))
   const habitsById = habitsQuery.data?.habitsById ?? EMPTY_HABITS_BY_ID
-  const completedDay = activeView === 'today' && !filters.frequencyUnit && date.dateStr === date.today &&
-    Boolean(habitsQuery.data && getAllDoneOnDate(habitsById, habitsQuery.data.childrenByParent, date.dateStr).allDone)
+  const completedDay = !filtering && isDayCompleted(activeView, filters.frequencyUnit, date, habitsQuery.data)
+  const [doneSeen, seeDone] = useDoneSeen(completedDay || filtering)
   const motion = useTodayMotion({
     filterMotionKey: date.dateStr,
   })
@@ -220,130 +356,99 @@ function TodayScreenContent() {
   )
   useEffect(() => clearSelection, [accountId, clearSelection])
 
-  useLayoutEffect(() => {
-    const emptyListCreates = !(accountHabitCount.isLoaded && accountHabitCount.count > 0) || search.query !== ''
-    const hidden = isSelectMode || showCreateModal || editHabit !== null || listSurfaceOpen ||
-      (habitsQuery.data === undefined ? habitsQuery.isError : habitsById.size === 0 && emptyListCreates)
-    setTodayFabHidden(hidden)
-  }, [
-    accountHabitCount.count,
-    accountHabitCount.isLoaded,
-    search.query,
-    editHabit,
-    habitsById.size,
-    habitsQuery.data,
-    habitsQuery.isError,
-    isSelectMode,
-    listSurfaceOpen,
-    setTodayFabHidden,
-    showCreateModal,
-  ])
-
   useShellComposerSlot(
     motion.renderBulkActionBar && todayFocused,
     (
       <Animated.View style={motion.bulkBarAnimatedStyle}>
-        <View style={styles.selectionTray}>
+        <View>
           <SelectionTray
             count={selection.selectedCount}
             skippableCount={selection.skippableCount}
-            allSelected={selection.allSelected}
-            onSelectAll={selection.handleSelectAll}
-            onDeselectAll={selection.handleDeselectAll}
             onLog={selection.handleOpenBulkLog}
             onSkip={selection.handleOpenBulkSkip}
             onMove={() => habitListRef.current?.openBulkMove()}
             onDelete={selection.handleOpenBulkDelete}
-            onClose={clearSelection}
-            countSuffixLabel={plural(t('common.selectedSuffix', { count: selection.selectedCount }), selection.selectedCount)}
-            selectAllLabel={t('common.selectAll')}
-            deselectAllLabel={t('common.deselectAll')}
-            logLabel={t('habits.bulkBar.log')}
-            skipLabel={t('habits.bulkBar.skip')}
-            moveLabel={t('habits.bulkBar.move')}
-            deleteLabel={t('habits.bulkBar.delete')}
-            closeLabel={t('common.cancel')}
+            logLabel={t('habits.bulkLogConfirm')}
+            skipLabel={t('habits.actions.skip')}
+            moveLabel={t('habits.moveParent.confirm')}
+            deleteLabel={t('common.delete')}
             completionReadOnly={selection.completionReadOnly}
-            completionReason={selection.completionReadOnly ? t('habits.todayBoundary.readOnly') : undefined}
+            completionReason={readOnlyReason(selection.completionReadOnly, t)}
           />
         </View>
       </Animated.View>
     ),
   )
 
-  const listHeader = (
-    <View testID="today-section-header" style={styles.header}>
-      <View testID="today-date-group" style={styles.viewHeader}>
-        <TodayDateControl
-          showDate={activeView === 'today'}
-          beforeDate={<TodayViewHeader search={search} activeView={activeView} onChangeView={changeView}
-            today={date.today} focused={todayFocused} isTodaySelected={date.dateStr === date.today}
-            suppressed={completedDay || isSelectMode || showCreateModal || editHabit !== null || listSurfaceOpen || !habitsQuery.data} />}
-          headerActive={todayFocused}
-          shortDayName={date.shortDayName}
-          searchLabel={t(getSearchLabelKey(search.open))}
-          searchOpen={search.open}
-          onSearch={search.toggle}
-          dayName={date.dayName}
-          numericDate={date.numericDate}
-          isTodaySelected={date.dateStr === date.today}
-          nextDisabled={date.nextDisabled}
-          previousLabel={t('dates.previousDay')}
-          goToTodayLabel={t('dates.goToToday')}
-          nextLabel={t('dates.nextDay')}
-          moreLabel={t('habits.listOptions')}
-          menuHeading={t('common.options')}
-          selectLabel={isSelectMode ? t('common.cancel') : t('common.select')}
-          collapseLabel={habitListAllCollapsed ? t('habits.expandAll') : t('habits.collapseAll')}
-          allCollapsed={habitListAllCollapsed}
-          refreshLabel={t('habits.refresh')}
-          completedLabel={showCompleted ? t('habits.hideCompletedMenu') : t('habits.showCompletedMenu')}
-          showCompleted={showCompleted}
-          isFetching={habitsQuery.isFetching}
-          onToggleSelect={selection.handleToggleSelectMode}
-          onToggleCollapse={() => {
-            if (habitListAllCollapsed) habitListRef.current?.expandAll()
-            else habitListRef.current?.collapseAll()
-          }}
-          onRefresh={() => void habitsQuery.refetch()}
-          onToggleCompleted={() => setShowCompleted(!showCompleted)}
-          onGoToPreviousDay={date.goToPreviousDay}
-          onGoToToday={date.goToToday}
-          onGoToNextDay={date.goToNextDay}
-        />
-      </View>
-      {boundaryKey ? (
-        <View style={styles.notice}>
-          <CapacityNotice message={t(boundaryKey)} />
-        </View>
-      ) : null}
+  const topLevel = useMemo(() => [...habitsById.values()].filter((habit) => !habit.parentId), [habitsById])
+  const progress = useMemo(() => ({ done: topLevel.filter((habit) => isHabitDoneForRange(habit)).length, total: topLevel.length }), [topLevel])
+  const isToday = activeView === 'today'
+  const listMenu = (
+    <TodayListMenu
+      moreLabel={t('habits.listOptions')}
+      menuHeading={t('common.options')}
+      selectLabel={isSelectMode ? t('common.cancel') : t('common.select')}
+      collapseLabel={habitListAllCollapsed ? t('habits.expandAll') : t('habits.collapseAll')}
+      allCollapsed={habitListAllCollapsed}
+      refreshLabel={t('habits.refresh')}
+      completedLabel={t('habits.showCompletedMenu')}
+      showCompleted={showCompleted}
+      isFetching={habitsQuery.isFetching}
+      nothingToSelect={hasNothingToSelect(isToday, habitsQuery.data, date.dateStr)}
+      onToggleSelect={selection.handleToggleSelectMode}
+      onToggleCollapse={() => toggleCollapseAll(habitListRef.current, habitListAllCollapsed)}
+      onRefresh={() => void habitsQuery.refetch()}
+      onToggleCompleted={() => setShowCompleted(!showCompleted)}
+    />
+  )
+  const dayHead = (
+    <View testID="today-section-header">
+      <TodayDayRow
+        date={{
+          dayName: date.dayName, numericDate: date.numericDate, rowDate: date.rowDate, isTodaySelected: date.dateStr === date.today, isTomorrow: date.isTomorrow, nextDisabled: date.nextDisabled,
+          previousLabel: t('dates.previousDay'), goToTodayLabel: t('dates.goToToday'), nextLabel: t('dates.nextDay'),
+          onGoToPreviousDay: date.goToPreviousDay, onGoToToday: date.goToToday, onGoToNextDay: date.goToNextDay,
+        }}
+        progressLabel={t('habits.rowProgress', progress)}
+        menu={listMenu}
+      />
+      <TodayNotices boundaryKey={boundaryKey} />
     </View>
   )
+  const top = isSelectMode
+    ? <SelectTop count={selection.selectedCount} allSelected={selection.allSelected} onClose={clearSelection} onSelectAll={selection.handleSelectAll} onDeselectAll={selection.handleDeselectAll} />
+    : <TodayTop view={activeView} onChangeView={changeView} onSearch={() => router.push('/search')} menu={isToday ? undefined : listMenu} />
+  const empty = emptyWords(accountHabitCount, activeView, { select: isSelectMode || filtering, loaded: habitsQuery.data !== undefined, size: habitsById.size, filtered: frequencyUnit !== null })
+  const create = () => setShowCreateModal(true)
+  const showToday = () => changeView('today')
+  const toNextDay = getSeeUpcomingAction(activeView, date.nextDisabled, date.goToNextDay)
 
-  return (
-    <View testID="today-content-column" onLayout={(event) => { viewportHeight.current = event.nativeEvent.layout.height }} style={[styles.screen, { backgroundColor: tokens.bg }]}>
+  const body = (
+    <View testID="today-content-column" onLayout={(event) => { viewportHeight.current = event.nativeEvent.layout.height }} style={styles.fill}>
       <ScreenReaderHeading ref={headingRef} title={t('nav.today')} />
+      {isToday && !isSelectMode ? dayHead : null}
+      <ListFilter field={search.field} />
+      <SelectSky show={isSelectMode} />
       <Animated.View style={[styles.listBand, motion.dayAnimatedStyle]}>
         <HabitList
           ref={habitListRef}
           view={activeView}
           searchQuery={search.query}
-          onClearSearch={search.close}
+          onClearSearch={closeSearch}
           filters={filters}
-          selectedDate={activeView === 'today' ? date.selectedDate : undefined}
-          showCompleted={showCompleted}
+          selectedDate={isToday ? date.selectedDate : undefined}
+          showCompleted={showsCompletedHabits(activeView, showCompleted, isSelectMode)}
           onShowCompleted={() => setShowCompleted(true)}
           isSelectMode={isSelectMode}
           selectedHabitIds={selectedHabitIds}
           onBulkMove={selection.confirmBulkMove}
-          listHeader={listHeader}
-          listFooter={<SetupChecklistCard />}
-          onCreatePress={() => setShowCreateModal(true)}
-          onSeeUpcoming={getSeeUpcomingAction(activeView, date.nextDisabled, date.goToNextDay)}
+          listFooter={<ListSteps hidden={isSelectMode || filtering} view={activeView} onTodayDate={date.dateStr === date.today} onCreate={create} onShowToday={showToday} />}
+          onCreatePress={create}
           onDetailHabit={(habit) => openHabit(habit.id, actionDate, true)}
-          onEditHabit={(habit, onSaved) => {
+          onEditHabit={(habit, onSaved, startStep) => {
             setEditHabit(habit)
             setEditHabitOnSaved(() => onSaved ?? null)
+            setEditHabitStep(startStep ?? null)
           }}
           onAllLoadedIdsChange={setAllLoadedIds}
           onAllCollapsedChange={setHabitListAllCollapsed}
@@ -354,12 +459,13 @@ function TodayScreenContent() {
 
       <TodayModals
         editHabit={editHabit}
-        editHabitParentIsGeneral={editHabit?.parentId ? (habitsById.get(editHabit.parentId)?.isGeneral ?? null) : null}
+        editHabitParentIsGeneral={parentIsGeneral(editHabit, habitsById)}
         onCloseEdit={() => {
           setEditHabit(null)
           setEditHabitOnSaved(null)
         }}
         editHabitOnSaved={editHabitOnSaved}
+        editHabitStartStep={editHabitStep}
         showBulkDeleteConfirm={selection.showBulkDeleteConfirm}
         onBulkDeleteOpenChange={selection.setShowBulkDeleteConfirm}
         onConfirmBulkDelete={() => void selection.confirmBulkDelete()}
@@ -369,14 +475,24 @@ function TodayScreenContent() {
       />
     </View>
   )
+
+  const stateScreen = todayStateScreen({
+    t, top, view: activeView, isToday, isSelectMode, topLevel, completedDay, doneSeen, empty, toNextDay,
+    returningAllowed: date.dateStr === date.today && !frequencyUnit && !daySeen && !filtering,
+    profile,
+    loading: waitsForFirstHabits(habitsQuery, { filtering, size: habitsById.size, countPending: accountHabitCount.isPending, createdFirst: profile?.hasCreatedFirstHabit === true, select: isSelectMode }),
+    onOpen: (id) => openHabit(id, date.dateStr, true), onProgress: () => router.navigate('/progress'), onDay: () => setDaySeen(true), onDone: () => { setShowCompleted(true); seeDone() }, onCreate: create, onLog: accountHabitCount.count > 0 ? showToday : create,
+  })
+  if (stateScreen) return stateScreen
+  const dock = (
+    <TodayDock hidden={isSelectMode || !todayFocused} today={date.today} isTodaySelected={date.dateStr === date.today}
+      suppressed={[completedDay, showCreateModal, editHabit !== null, listSurfaceOpen, !habitsQuery.data].some(Boolean)} />
+  )
+  return <PageScreen fill top={top} dock={dock} scene={pickScene(isSelectMode)}>{body}</PageScreen>
 }
 
 const styles = StyleSheet.create({
-  screen: { alignSelf: 'center', flex: 1, maxWidth: 740, width: '100%' },
-  profileLoading: { gap: 24, padding: SPACING.s16 },
+  fill: { flex: 1 },
   listBand: { flex: 1 },
-  viewHeader: { gap: PADDING.sectionGap },
-  header: { gap: PADDING.sectionGap, paddingBottom: PADDING.sectionGap },
-  notice: { paddingHorizontal: SPACING.s0 },
-  selectionTray: { paddingHorizontal: SPACING.s16, paddingVertical: SPACING.s12 },
+  notice: { paddingHorizontal: 24 },
 })

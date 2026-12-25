@@ -11,9 +11,7 @@ import en from '@orbit/shared/i18n/en.json'
 import { setApiFetchTranslate } from '@/lib/api-fetch'
 import {
   captureAccountIntent,
-  bindAccountServerAction,
   reportAccountChanged,
-  reportAccountChangedIfNeeded,
   applyServerActionFailure,
   runServerAction,
 } from '@/lib/client-action'
@@ -62,14 +60,6 @@ describe('client account intent', () => {
     })
   })
 
-  it('sends the current stream connection with a server action', async () => {
-    setAccountEventOrigin('connection-1')
-    const action = vi.fn(async (_intent: string | null) => ({ ok: true as const, data: null }))
-    await bindAccountServerAction(action)()
-    expect(JSON.parse(action.mock.calls[0]?.[0] ?? '')).toEqual({
-      accountId: 'account-a', eventOrigin: 'connection-1',
-    })
-  })
 
   it('keeps the account and generation from the action start', async () => {
     const intent = captureAccountIntent()
@@ -111,13 +101,6 @@ describe('client account intent', () => {
     expect(screen.getByText(en.errors.api.accountChanged)).toBeInTheDocument()
   })
 
-  it('reports only account refusals from fire-and-forget actions', async () => {
-    reportAccountChangedIfNeeded(new Error('network'))
-    expect(useAppToastStore.getState().currentToast).toBeNull()
-
-    reportAccountChangedIfNeeded({ code: 'ACCOUNT_CHANGED' })
-    expect(useAppToastStore.getState().currentToast?.toast.message).toBe(en.errors.api.accountChanged)
-  })
 
   it('reports and stops an account refusal before callers can apply success state', async () => {
     await expect(applyServerActionFailure({
@@ -170,7 +153,6 @@ describe('client account intent', () => {
   })
 })
 
-
 it('preserves validation fields and paired codes through the action boundary', async () => {
   const { verificationValidationResponses } = await import('@orbit/shared/test-support/validation-fixtures')
   const payload = verificationValidationResponses['pt-BR']
@@ -178,7 +160,6 @@ it('preserves validation fields and paired codes through the action boundary', a
   expect(result).toMatchObject({ ok: false, fieldErrors: payload.errors, errorDetails: payload.errorDetails })
   await expect(runServerAction(Promise.resolve(result))).rejects.toMatchObject({ fieldErrors: payload.errors, errorDetails: payload.errorDetails })
 })
-
 
 it('stops retrying an action from an obsolete desktop web build and reloads once', async () => {
   sessionStorage.clear()

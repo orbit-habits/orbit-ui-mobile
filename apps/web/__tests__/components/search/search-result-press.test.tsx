@@ -1,5 +1,5 @@
 import { NextIntlClientProvider } from 'next-intl'
-import { render } from '@testing-library/react'
+import { fireEvent, render } from '@testing-library/react'
 import { Command } from 'cmdk'
 import { describe, expect, it, vi } from 'vitest'
 import en from '@orbit/shared/i18n/en.json'
@@ -8,7 +8,20 @@ import { buildSearchSections } from '@orbit/shared/utils'
 import { SearchResults } from '@/components/search/search-results'
 
 describe('search page result row press', () => {
-  it('paints its hover fill while pressed, so a touch press shows the fill the mobile row paints', () => {
+  it('names the parent of a sub-habit and opens the sub-habit', () => {
+    const habit = createMockHabit({ id: 'vitamin', title: 'Vitamin D', searchMatches: [{ field: 'title', value: null }] })
+    const onOpen = vi.fn()
+    render(<NextIntlClientProvider locale="en" messages={en} timeZone="UTC">
+      <Command shouldFilter={false} disablePointerSelection><Command.List>
+        <SearchResults sections={buildSearchSections([{ habit, parentTitle: 'Post Lunch' }])} today="2026-11-13" query="vitamin" onOpen={onOpen} />
+      </Command.List></Command>
+    </NextIntlClientProvider>)
+    expect(document.querySelector('[data-command-result]')).toHaveTextContent('Part of Post Lunch')
+    fireEvent.click(document.querySelector('[data-command-result]')!)
+    expect(onOpen).toHaveBeenCalledWith('vitamin')
+  })
+
+  it('is a plain kit row, so the kit draws its press on both kinds of input', () => {
     const habit = createMockHabit({ id: 'walk', title: 'Walk' })
     render(<NextIntlClientProvider locale="en" messages={en} timeZone="UTC">
       <Command shouldFilter={false} disablePointerSelection><Command.List>
@@ -16,9 +29,7 @@ describe('search page result row press', () => {
       </Command.List></Command>
     </NextIntlClientProvider>)
     const row = document.querySelector('[data-command-result]')!
-    const hoverFill = [...row.classList].find((name) => /(?:^|:)hover:bg-\[/.test(name))
-    expect(hoverFill, 'the row paints the neutral hover fill').toBe('data-[selected=false]:hover:bg-[var(--bg-hover)]')
-    expect(row, 'a touch press, which never hovers, paints the same fill').toHaveClass(hoverFill!.replace(/(^|:)hover:/, '$1active:'))
-    expect([...row.classList].filter((name) => /(?:^|:)active:scale-/.test(name)), 'neither platform scales this row').toEqual([])
+    expect(row, 'a result is a plain kit row that opens, and the kit paints its press').toHaveClass('k-row', 'k-open')
+    expect([...row.classList].filter((name) => /(?:^|:)(hover|active):(bg|scale)-/.test(name)), 'the row paints no fill and no scale of its own').toEqual([])
   })
 })

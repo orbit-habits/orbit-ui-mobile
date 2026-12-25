@@ -11,14 +11,6 @@ export const validationErrorDetailsSchema = z.record(z.string(), z.array(validat
 
 export const validationErrorsSchema = z.record(z.string(), z.array(z.string()))
 
-export const validationFailureSchema = z.object({
-  type: z.literal('ValidationFailure'),
-  status: z.literal(400),
-  requestId: z.string(),
-  errors: validationErrorsSchema,
-  errorDetails: validationErrorDetailsSchema.optional(),
-})
-
 export type ValidationErrorDetails = z.infer<typeof validationErrorDetailsSchema>
 
 export const apiErrorSchema = z.object({
@@ -27,5 +19,3 @@ export const apiErrorSchema = z.object({
   errors: validationErrorsSchema.optional(),
   errorDetails: validationErrorDetailsSchema.optional(),
 })
-
-export type APIError = z.infer<typeof apiErrorSchema>

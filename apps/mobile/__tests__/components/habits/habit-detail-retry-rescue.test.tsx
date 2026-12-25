@@ -11,7 +11,6 @@ import { HabitDetailScreen } from '@/components/habits/habit-detail-screen'
 import { AppToast } from '@/components/ui/app-toast'
 import { OrbitMascot } from '@/components/ui/orbit-mascot'
 import { PillButton } from '@/components/ui/pill-button'
-import { Proposed } from '@/components/ui/proposed'
 import { useHabits } from '@/hooks/use-habit-queries'
 
 vi.mock('expo-router', () => ({ useRouter: () => ({ back: vi.fn(), push: vi.fn(), replace: vi.fn() }), useIsFocused: () => true, useFocusEffect: () => {} }))
@@ -48,7 +47,7 @@ const suggestionOk = () => Response.json({
 })
 
 const rescueProposals = (root: ReactTestInstance) =>
-  root.findAllByType(Proposed).filter((node) => node.props.label === 'habits.form.proposedByAstra')
+  root.findAll((node) => typeof node.type === 'string' && node.props.role === 'group' && node.props.accessibilityLabel === 'habits.form.proposedByAstra')
 
 const pillByText = (root: ReactTestInstance, text: string) =>
   root.findAllByType(PillButton).find((node) => node.props.children === text || node.props.label === text)
@@ -58,7 +57,7 @@ const nativeButton = (button: ReactTestInstance) =>
 
 const childToggle = (tree: ReactTestRenderer) =>
   tree.root.findAll((node) => node.props.testID === 'detail-children')[0]!
-    .findAll((node) => typeof node.type === 'string' && typeof node.props.onPress === 'function' && String(node.props.accessibilityLabel).includes('habits.logHabit'))[0]!
+    .findAll((node) => typeof node.type === 'string' && typeof node.props.onPress === 'function' && node.props.accessibilityRole === 'checkbox')[0]!
 
 const toasts = (root: ReactTestInstance) =>
   root.findAll((node) => typeof node.type === 'string' && String(node.props.testID).startsWith('toast-') && node.props.testID !== 'toast-content-frame')
@@ -177,7 +176,7 @@ it.each(['initial', 'retry'] as const)('dismisses a pending rescue proposal duri
 
   await pressPill(tree.root, 'habits.reschedule.dismiss')
   expect(rescueProposals(tree.root)).toHaveLength(0)
-  expect(renderedText(tree.root)).toContain('habits.detail.slippingLine')
+  expect(renderedText(tree.root)).toContain('habits.detail.orbit.slippingLine')
 
   pending.reply(suggestionOk())
   await settle(client)

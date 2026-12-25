@@ -1,136 +1,105 @@
-import { SPACING, TOUCH_TARGET_MIN } from '@orbit/shared/theme'
-import { MotionPressable as Pressable } from '@/components/ui/motion-pressable'
-import { StyleSheet, Text, View, useWindowDimensions, type LayoutChangeEvent } from 'react-native'
+import { TOUCH_TARGET_MIN } from '@orbit/shared/theme'
 import type { SegmentedControlOption, SegmentedControlProps } from '@orbit/shared/contracts/navigation'
 import * as Primitive from '@rn-primitives/radio-group'
-import { SelectionIndicator, type SelectionBounds } from './selection-indicator'
 import { useState } from 'react'
+import { StyleSheet, Text, View, type TextStyle } from 'react-native'
+import { usePaperTokens } from '@/components/kit/paper'
+import { Press } from '@/components/kit/press'
+import { SIZES } from '@/components/kit/sizes'
+import { useScreen } from '@/components/kit/use-screen'
+import { KIT_FONT_SCALE, kitType } from '@/lib/theme'
 import * as Menu from './dropdown-menu'
 import { ChevronDown } from './icons'
-import { getSegmentedControlLayout } from '@orbit/shared/utils'
 import { SelectionFocusProvider, useSelectionFocusItem } from './selection-focus'
-import { createTokensV2 } from '@/lib/theme'
-import { useAppTheme } from '@/lib/use-app-theme'
 
-function SegmentOption<TValue extends string>({
-  controlDisabled,
-  onChange,
-  option,
-  selected,
-  fontScale,
-  minimumWidth,
-  onLayout,
-  hasIndicator,
-  tokens,
-}: Readonly<{
-  controlDisabled: boolean
-  onChange: (value: TValue) => void
+const NARROW_SIZE = 17
+const TIGHT_SIZE = 15
+const GAPS = { large: SIZES.views.gap, small: SIZES.views.gapSmall, tight: SIZES.views.gapTight } as const
+
+type Fit = keyof typeof GAPS | 'menu'
+
+function reachOf(width: number | undefined, gap: number): number {
+  const missing = width === undefined ? 0 : (TOUCH_TARGET_MIN - width) / 2
+  return Math.max(SIZES.views.gapTight / 2, Math.min(gap, missing))
+}
+
+function fitOf(widths: readonly number[], room: number, wideSize: number): Fit {
+  const wide = widths.reduce((sum, width) => sum + width, 0)
+  const fits = (size: number, gap: number) => wide * (size / wideSize) + (widths.length - 1) * gap <= room
+  if (fits(wideSize, GAPS.large)) return 'large'
+  if (fits(NARROW_SIZE, GAPS.small)) return 'small'
+  return fits(TIGHT_SIZE, GAPS.tight) ? 'tight' : 'menu'
+}
+
+function ViewWord<TValue extends string>({ option, selected, disabled, look, reach, onChange }: Readonly<{
   option: SegmentedControlOption<TValue>
   selected: boolean
-  fontScale: number
-  minimumWidth: number
-  hasIndicator: boolean
-  onLayout: (event: LayoutChangeEvent) => void
-  tokens: ReturnType<typeof createTokensV2>
+  disabled: boolean
+  look: TextStyle
+  reach: number
+  onChange: (value: TValue) => void
 }>) {
-  const disabled = controlDisabled || Boolean(option.disabled)
-  const select = () => {
-    if (!disabled && !selected) onChange(option.value)
-  }
+  const tokens = usePaperTokens()
   const { elementRef, onFocus, focusable } = useSelectionFocusItem({
     disabled,
-    onSelect: select,
+    onSelect: () => { if (!disabled && !selected) onChange(option.value) },
     selected,
   })
   return (
-    <Primitive.Item value={option.value} disabled={disabled} asChild><Pressable focusInset selectionRingWidth={2}
-      onLayout={onLayout}
-      onFocus={onFocus} focusable={focusable}
-      ref={elementRef}
-      accessibilityRole="radio"
-      accessibilityState={{ checked: selected, disabled }}
-      disabled={disabled}
-      testID={`segment-${option.value}-${selected ? 'selected' : 'unselected'}-${disabled ? 'disabled' : 'enabled'}`}
-      style={({ pressed }) => [
-        styles.option,
-        { minWidth: minimumWidth },
-        selected && !hasIndicator ? { backgroundColor: tokens.bgHover } : null,
-        disabled ? styles.disabled : null,
-        pressed ? { backgroundColor: tokens.bgHover } : null,
-      ]}
-    >
-      <Text numberOfLines={fontScale > 1.3 ? undefined : 1} style={[styles.label, { color: selected ? tokens.fg1 : tokens.fg2 }]}>
-        {option.label}
-      </Text>
-    </Pressable></Primitive.Item>
+    <Primitive.Item value={option.value} disabled={disabled} asChild>
+      <Press hitSlop={{ left: reach, right: reach }} onFocus={onFocus} focusable={focusable} ref={elementRef} accessibilityRole="radio" accessibilityState={{ checked: selected, disabled }} disabled={disabled}
+        testID={`segment-${option.value}-${selected ? 'selected' : 'unselected'}-${disabled ? 'disabled' : 'enabled'}`} style={[styles.option, disabled ? styles.disabled : null]}>
+        <Text maxFontSizeMultiplier={KIT_FONT_SCALE} style={[look, { color: selected ? tokens.fg1 : tokens.fg3 }]}>{option.label}</Text>
+      </Press>
+    </Primitive.Item>
   )
 }
 
-export function SegmentedControl<TValue extends string>(props: Readonly<SegmentedControlProps<TValue>>) {
-  const { fontScale } = useWindowDimensions()
-  const { currentScheme, currentTheme } = useAppTheme()
-  const tokens = createTokensV2(currentScheme, currentTheme)
-  const signature = JSON.stringify([fontScale, props.options.map((option) => option.label)])
-  const [measurement, setMeasurement] = useState<{ signature: string; words: Record<string, number> }>({ signature, words: {} })
-  if (measurement.signature !== signature) setMeasurement({ signature, words: {} })
-  const [segmentBounds, setSegmentBounds] = useState<Record<string, SelectionBounds>>({})
-  const [availableWidth, setAvailableWidth] = useState(0)
-  const words = props.options.map((option) => fontScale > 1.3 ? option.label.split(/\s+/) : [option.label])
-  const measuredWords = measurement.signature === signature ? measurement.words : {}
-  const layout = getSegmentedControlLayout(words.map((labelWords) => labelWords.map((word) => measuredWords[word] ?? 0)), availableWidth, {
-    label: 2 * styles.option.paddingHorizontal, track: 2 * styles.group.paddingHorizontal, gap: styles.group.gap,
-  })
-  const { minimumWidths } = layout
-  const ready = words.flat().every((word) => measuredWords[word] !== undefined)
-  const folded = ready && layout.folded
-  const selected = props.options.find((option) => option.value === props.value)!
-  const changeSelection = (value: string) => {
-    const option = props.options.find((candidate) => candidate.value === value && !candidate.disabled)
-    if (option && !props.disabled && option.value !== props.value) props.onChange(option.value)
+/** The views of a place, as words in one line. They get smaller, and then fold into a menu, when the line has no room. */
+export function SegmentedControl<TValue extends string>({ options, value, onChange, label, disabled = false }: Readonly<SegmentedControlProps<TValue>>) {
+  const tokens = usePaperTokens()
+  const { small, fontScale } = useScreen()
+  const signature = JSON.stringify([Math.min(fontScale, KIT_FONT_SCALE), small, options.map((option) => option.label)])
+  const [measurement, setMeasurement] = useState<{ signature: string; widths: Record<string, number> }>({ signature, widths: {} })
+  if (measurement.signature !== signature) setMeasurement({ signature, widths: {} })
+  const [room, setRoom] = useState(0)
+  const wide = small ? styles.wideSmall : kitType.view
+  const widths = measurement.signature === signature ? options.map((option) => measurement.widths[option.label]) : []
+  const ready = room > 0 && widths.length > 0 && widths.every((width) => width !== undefined)
+  const fit = ready ? fitOf(widths, room, wide.fontSize) : 'large'
+  const look = { large: wide, small: styles.narrow, tight: styles.tight, menu: styles.narrow }[fit]
+  const scale = look.fontSize / wide.fontSize
+  const selected = options.find((option) => option.value === value)!
+  const select = (next: string) => {
+    const option = options.find((candidate) => candidate.value === next && !candidate.disabled)
+    if (option && !disabled && option.value !== value) onChange(option.value)
   }
-
   return (
-    <View testID="segment-frame" onLayout={(event) => setAvailableWidth(event.nativeEvent.layout.width)} style={styles.frame}>
+    <View testID="segment-frame" onLayout={(event) => setRoom(event.nativeEvent.layout.width)} style={styles.frame}>
       <View testID="segment-measurements" key={signature} pointerEvents="none" accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={styles.measure}>
-        {[...new Set(words.flat())].map((word) => <Text key={word} testID="segment-measure" style={[styles.label, styles.measureWord]}
+        {options.map((option) => <Text key={option.value} testID="segment-measure" maxFontSizeMultiplier={KIT_FONT_SCALE} style={[wide, styles.measureWord]}
           onTextLayout={(event) => {
             const width = Math.ceil(Math.max(...event.nativeEvent.lines.map((line) => line.width)))
-            setMeasurement((previous) => previous.signature !== signature || previous.words[word] === width ? previous : { signature, words: { ...previous.words, [word]: width } })
-          }}>{word}</Text>)}
+            setMeasurement((previous) => previous.signature !== signature || previous.widths[option.label] === width ? previous : { signature, widths: { ...previous.widths, [option.label]: width } })
+          }}>{option.label}</Text>)}
       </View>
-      {folded ? <Menu.Root>
-        <Menu.Trigger asChild disabled={props.disabled}><Pressable accessibilityRole="button" accessibilityLabel={`${props.label}: ${selected.label}`} disabled={props.disabled} testID="segmented-trigger"
-          style={[styles.trigger, { backgroundColor: tokens.bgWell }, props.disabled ? styles.disabled : null]}>
-          <Text style={[styles.label, { color: tokens.fg1 }]}>{selected.label}</Text><ChevronDown size={20} color={tokens.fg1} accessible={false} />
-        </Pressable></Menu.Trigger>
-        <Menu.Content title={props.label} items={props.options.map((option) => ({ id: option.value, label: option.label, checked: option.value === props.value, disabled: props.disabled || option.disabled }))} onSelect={changeSelection} />
-      </Menu.Root> : <SelectionFocusProvider><Primitive.Root disabled={props.disabled} value={props.value} onValueChange={changeSelection}
-      accessibilityRole="radiogroup"
-      accessibilityLabel={props.label}
-      accessibilityState={{ disabled: props.disabled }}
-      testID={`segmented-control-${props.disabled ? 'disabled' : 'enabled'}`}
-      style={[
-        styles.group,
-        props.fullWidth ? styles.fullWidth : null,
-        { backgroundColor: tokens.bgWell },
-      ]}
-    >
-      <SelectionIndicator bounds={segmentBounds[props.value]} color={tokens.bgHover} />
-      {props.options.map((option, index) => (
-        <SegmentOption
-          key={option.value}
-          controlDisabled={Boolean(props.disabled)}
-          onChange={props.onChange}
-          option={option}
-          selected={option.value === props.value}
-          fontScale={fontScale}
-          minimumWidth={minimumWidths[index]!}
-          onLayout={(event) => { const bounds = event.nativeEvent.layout; setSegmentBounds((previous) => JSON.stringify(previous[option.value]) === JSON.stringify(bounds) ? previous : { ...previous, [option.value]: bounds }) }}
-          tokens={tokens}
-          hasIndicator={Boolean(segmentBounds[props.value])}
-        />
-      ))}
-    </Primitive.Root></SelectionFocusProvider>}
+      {fit === 'menu' ? (
+        <Menu.Root>
+          <Menu.Trigger asChild disabled={disabled}>
+            <Press accessibilityRole="button" accessibilityLabel={`${label}: ${selected.label}`} disabled={disabled} testID="segmented-trigger" style={[styles.trigger, disabled ? styles.disabled : null]}>
+              <Text maxFontSizeMultiplier={KIT_FONT_SCALE} style={[styles.narrow, { color: tokens.fg1 }]}>{selected.label}</Text><ChevronDown size={20} color={tokens.fg1} accessible={false} />
+            </Press>
+          </Menu.Trigger>
+          <Menu.Content title={label} align="start" items={options.map((option) => ({ id: option.value, label: option.label, checked: option.value === value, disabled: disabled || option.disabled }))} onSelect={select} />
+        </Menu.Root>
+      ) : (
+        <SelectionFocusProvider>
+          <Primitive.Root disabled={disabled} value={value} onValueChange={select} accessibilityRole="radiogroup" accessibilityLabel={label} accessibilityState={{ disabled }}
+            testID={`segmented-control-${disabled ? 'disabled' : 'enabled'}`} style={[styles.group, { columnGap: GAPS[fit] }]}>
+            {options.map((option) => <ViewWord key={option.value} option={option} selected={option.value === value} disabled={disabled || Boolean(option.disabled)} look={look} reach={reachOf(ready ? measurement.widths[option.label]! * scale : undefined, GAPS[fit])} onChange={onChange} />)}
+          </Primitive.Root>
+        </SelectionFocusProvider>
+      )}
     </View>
   )
 }
@@ -138,41 +107,12 @@ export function SegmentedControl<TValue extends string>(props: Readonly<Segmente
 const styles = StyleSheet.create({
   frame: { alignSelf: 'stretch', width: '100%', maxWidth: '100%' },
   measure: { position: 'absolute', left: 0, top: 0, flexDirection: 'row', opacity: 0, height: 0, overflow: 'hidden' },
-  measureWord: { flexShrink: 0, maxWidth: undefined },
-  trigger: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: SPACING.s8, minHeight: TOUCH_TARGET_MIN, paddingHorizontal: SPACING.s12, paddingVertical: SPACING.s8, borderRadius: 12 },
-  group: {
-    alignSelf: 'flex-start',
-    borderRadius: 12,
-    flexDirection: 'row',
-    flexWrap: 'nowrap',
-    gap: SPACING.s8,
-    maxWidth: '100%',
-    paddingHorizontal: SPACING.s0,
-    paddingVertical: SPACING.s4,
-  },
-  fullWidth: { alignSelf: 'stretch', width: '100%' },
-  disabled: {
-    opacity: 0.4,
-  },
-  option: {
-    alignItems: 'center',
-    borderRadius: 8,
-    overflow: 'hidden',
-    justifyContent: 'center',
-    minHeight: TOUCH_TARGET_MIN,
-    minWidth: TOUCH_TARGET_MIN,
-    flexBasis: 'auto',
-    flexGrow: 1,
-    flexShrink: 1,
-    maxWidth: '100%',
-    paddingHorizontal: SPACING.s8,
-    paddingVertical: SPACING.s4,
-  },
-  label: {
-    fontFamily: 'Geist_500Medium',
-    fontSize: 14,
-    lineHeight: 20,
-    flexShrink: 1,
-    maxWidth: '100%',
-  },
+  measureWord: { flexShrink: 0 },
+  trigger: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: 8, minHeight: TOUCH_TARGET_MIN },
+  group: { flexDirection: 'row', flexWrap: 'nowrap', maxWidth: '100%' },
+  option: { minHeight: TOUCH_TARGET_MIN, justifyContent: 'center', flexShrink: 0 },
+  disabled: { opacity: 0.4 },
+  wideSmall: { ...kitType.view, fontSize: 20, lineHeight: 26, letterSpacing: -0.7 },
+  narrow: { ...kitType.view, fontSize: NARROW_SIZE, lineHeight: 22, letterSpacing: -0.42 },
+  tight: { ...kitType.view, fontSize: TIGHT_SIZE, lineHeight: 20, letterSpacing: -0.52 },
 })

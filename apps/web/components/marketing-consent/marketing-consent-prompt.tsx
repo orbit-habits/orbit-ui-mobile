@@ -3,8 +3,8 @@
 import { useEffect, useId, useRef } from 'react'
 import { useTranslations } from 'next-intl'
 import { MARKETING_CONSENT_MILESTONE_KEY, hasOpenPromptBlockingOverlay } from '@orbit/shared/stores'
-import { useSheetHost } from '@/components/ui/sheet'
-import { PromptSheet } from '@/components/ui/prompt-sheet'
+import { useSheetHost } from '@/hooks/use-sheet-host'
+import { PromptMoment } from '@/components/pro/prompt-moment'
 import { useUIStore } from '@/stores/ui-store'
 import { useReferralPromptStore } from '@/stores/referral-prompt-store'
 import { useAccountScopedState, useResetOnAccountChange } from '@/hooks/use-session-reset'
@@ -100,8 +100,9 @@ export function MarketingConsentPrompt() {
   }
 
   return (
-    visible ? (<PromptSheet
+    visible ? (<PromptMoment
       ref={sheetRef}
+      scene={{ act: 'mail', options: { target: 'sky', way: 'in', size: 1 } }}
       onClose={() => setVisible(false)}
       title={t('marketingConsent.prompt.title')}
       sentence={t('marketingConsent.prompt.body')}

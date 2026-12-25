@@ -1,3 +1,4 @@
+import { useSheetTokens } from '@/components/kit/paper'
 import { MotionPressable } from '@/components/ui/motion-pressable'
 import { PressFill } from '@/components/ui/press-fill'
 import { PressSwap, PressTonedText } from '@/components/motion/press-toned'
@@ -25,7 +26,7 @@ import {
 } from 'date-fns'
 import { Calendar, ChevronLeft, ChevronRight } from '@/components/ui/icons'
 import { useTranslation } from 'react-i18next'
-import { formatLocaleDate, splitMonthYear } from '@orbit/shared/utils'
+import { formatLocaleDate, getAccountDay, splitMonthYear } from '@orbit/shared/utils'
 import { useProfile } from '@/hooks/use-profile'
 import { createTokensV2, radius } from '@/lib/theme'
 import { usePrefersReducedMotion } from '@/lib/motion'
@@ -183,6 +184,7 @@ interface DatePickerBodyProps {
   locale: string
   onSelectYear: (year: number) => void
   onSelectDay: (day: Date) => void
+  today: Date
   minDate?: string
   tokens: AppTokens
   styles: ReturnType<typeof createStyles>
@@ -197,11 +199,11 @@ function DatePickerBody({
   locale,
   onSelectYear,
   onSelectDay,
+  today,
   minDate,
   tokens,
   styles,
 }: Readonly<DatePickerBodyProps>) {
-  'use no memo' // WHY: React Compiler would cache this clock read, so a later render would keep the old time. https://react.dev/reference/react-compiler/directives/use-no-memo
   if (pickerMode === 'years') {
     return (
       <YearPicker
@@ -227,7 +229,7 @@ function DatePickerBody({
           {week.map((day) => {
             const isSelected =
               selectedDate != null && isSameDay(day, selectedDate)
-            const isToday = isSameDay(day, new Date())
+            const isToday = isSameDay(day, today)
             const isCurrentMonth = isSameMonth(day, viewDate)
 
             return (
@@ -275,22 +277,19 @@ export function DateField({
     () => createTokensV2(currentScheme, currentTheme),
     [currentScheme, currentTheme],
   )
+  const sheetTokens = useSheetTokens()
   const weekStartsOn = profile?.weekStartDay ?? 0
   const locale = i18n.language
   const [isOpen, setIsOpen] = useState(false)
   const [pickerMode, setPickerMode] = useState<'days' | 'years'>('days')
-  const [viewDate, setViewDate] = useState(() => (value ? parseISO(value) : new Date()))
+  const [today, setToday] = useState(() => new Date())
+  const [viewDate, setViewDate] = useState(() => (value ? parseISO(value) : today))
 
   const selectedDate = value ? parseISO(value) : null
 
-  const [previousValue, setPreviousValue] = useState(value)
-  if (value !== previousValue) {
-    setPreviousValue(value)
-    if (value) setViewDate(parseISO(value))
-  }
-
   const { lead: monthLead, year: yearLabel } = splitMonthYear(viewDate, locale)
   const styles = useMemo(() => createStyles(tokens), [tokens])
+  const sheetStyles = useMemo(() => createStyles(sheetTokens), [sheetTokens])
 
   const weekDays = useMemo(() => {
     const sundayFirst = [
@@ -346,10 +345,13 @@ export function DateField({
     setIsOpen(false)
   }, [])
 
-  const openPicker = useCallback(() => {
+  const openPicker = () => {
+    const accountToday = parseISO(getAccountDay(new Date(), profile?.timeZone ?? undefined))
+    setToday(accountToday)
+    setViewDate(value ? parseISO(value) : accountToday)
     setPickerMode('days')
     setIsOpen(true)
-  }, [])
+  }
 
   function selectDay(day: Date) {
     closeSheet(() => {
@@ -399,8 +401,8 @@ export function DateField({
               onToggleMode={() =>
                 setPickerMode((mode) => (mode === 'years' ? 'days' : 'years'))
               }
-              tokens={tokens}
-              styles={styles}
+              tokens={sheetTokens}
+              styles={sheetStyles}
             />
 
             <DatePickerBody
@@ -412,9 +414,10 @@ export function DateField({
               locale={locale}
               onSelectYear={selectYear}
               onSelectDay={selectDay}
+              today={today}
               minDate={minDate}
-              tokens={tokens}
-              styles={styles}
+              tokens={sheetTokens}
+              styles={sheetStyles}
             />
         </Sheet>
       ) : null}
@@ -428,17 +431,15 @@ const DAY_TARGET_SIZE = MONTH_GRID_TARGET_MIN
 function createStyles(tokens: AppTokens) {
   return StyleSheet.create({
     trigger: {
-      overflow: 'hidden',
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'space-between',
       minHeight: 56,
-      backgroundColor: tokens.bgField,
-      borderWidth: 1,
-      borderColor: tokens.borderControl,
-      borderRadius: radius.md,
+      overflow: 'hidden',
+      borderRadius: 0,
+      borderBottomWidth: 1.5,
+      borderBottomColor: tokens.hairlineStrong,
       paddingVertical: SPACING.s8,
-      paddingHorizontal: SPACING.s16,
     },
     triggerText: {
       flex: 1,
@@ -482,7 +483,7 @@ function createStyles(tokens: AppTokens) {
     },
     yearLabel: {
       color: tokens.fg1,
-      fontFamily: 'GeistMono_500Medium',
+      fontFamily: 'Geist_500Medium',
       fontSize: 12,
       fontVariant: ['tabular-nums'],
       paddingHorizontal: SPACING.s4,
@@ -497,9 +498,8 @@ function createStyles(tokens: AppTokens) {
     },
     weekDayText: {
       color: tokens.fg3,
-      fontFamily: 'GeistMono_400Regular',
+      fontFamily: 'Geist_400Regular',
       fontSize: 12,
-      textTransform: 'uppercase',
       fontVariant: ['tabular-nums'],
       textAlign: 'center',
     },
@@ -525,12 +525,12 @@ function createStyles(tokens: AppTokens) {
     },
     dayText: {
       color: tokens.fg1,
-      fontFamily: 'GeistMono_400Regular',
+      fontFamily: 'Geist_400Regular',
       fontSize: 12,
     },
     dayTextSelected: {
       color: tokens.fgOnPrimary,
-      fontFamily: 'GeistMono_500Medium',
+      fontFamily: 'Geist_500Medium',
     },
   })
 }

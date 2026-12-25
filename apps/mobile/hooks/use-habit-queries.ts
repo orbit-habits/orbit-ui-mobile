@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { createUseDelayedLoading } from '@orbit/shared/hooks'
 import { getAccountGeneration } from '@/lib/session-epoch'
-import { CancelledError, hashKey, useQuery, useQueryClient } from '@tanstack/react-query'
+import { CancelledError, hashKey, keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 import { habitListQueryOptions, adjacentHabitDayFilters, dropStaleHabitDeletion, isCachedHabitDeleted, habitKeys, pickQueryFields, waitForHabitListWrites, QUERY_STALE_TIMES, type HabitListOptions } from '@orbit/shared/query'
 import { API } from '@orbit/shared/api'
 import {
@@ -60,6 +60,8 @@ export function useHabits(filters: HabitsFilter, options: HabitListOptions = {})
     ...habitListQueryOptions(filters, queryOptions, queryClient, habitListAdapters),
     enabled: options.enabled,
     select: selectNormalizedHabits,
+    /** https://tanstack.com/query/v5/docs/framework/react/guides/paginated-queries#better-paginated-queries-with-placeholderdata: the list keeps its rows while the request of a typed filter runs. */
+    placeholderData: filters.search ? keepPreviousData : undefined,
     refetchOnReconnect: true,
   })
   const showLoading = useDelayedLoading(query.isLoading, hashKey(habitKeys.list(filters)))
@@ -91,7 +93,7 @@ export function useHabits(filters: HabitsFilter, options: HabitListOptions = {})
     return refetchQuery({ cancelRefetch: false, ...refetchOptions })
   }, [queryClient, refetchQuery])
 
-  return pickQueryFields(query, ['data', 'dataUpdatedAt', 'error', 'isError', 'isFetching', 'isLoading', 'isPending', 'isRefetchError', 'isSuccess'], {
+  return pickQueryFields(query, ['data', 'dataUpdatedAt', 'error', 'errorUpdateCount', 'isError', 'isFetching', 'isLoading', 'isPending', 'isRefetchError', 'isSuccess'], {
     refetch,
     showLoading,
     getChildren,
@@ -184,9 +186,9 @@ export function useTotalHabitCount(): number {
 }
 
 /** Total habit count plus whether the count query has settled, for gating first-run decisions. */
-export function useHabitCountLoaded(): { count: number; isLoaded: boolean } {
+export function useHabitCountLoaded(): { count: number; isLoaded: boolean; isPending: boolean } {
   const query = useHabitCountQuery()
-  return { count: query.data ?? 0, isLoaded: query.isSuccess }
+  return { count: query.data ?? 0, isLoaded: query.isSuccess, isPending: query.isPending && query.errorUpdateCount === 0 }
 }
 
 export {

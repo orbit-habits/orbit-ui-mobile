@@ -1,4 +1,3 @@
-import { AstraButton } from '@/components/shell/astra-button'
 import { useChatComposerAttachments } from '@/hooks/use-chat-composer-attachments'
 import { makeApprovalPlan, makeAstraPlan } from '@orbit/shared/test-support/astra-plan-fixtures'
 import { getAccountGeneration } from '@/lib/session-epoch'
@@ -101,12 +100,11 @@ vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(mocks.searchParams),
 }))
 
-vi.mock('next/dynamic', () => ({ default: () => (props: { chat?: ReturnType<typeof useChatComposer> }) => props.chat ? <AstraConversation chat={props.chat} /> : null }))
 vi.mock('@/lib/providers', () => ({ Providers: ({ children }: { children: React.ReactNode }) => children }))
 vi.mock('@/lib/account-event-connection', () => ({ AccountEventConnection: () => null }))
 vi.mock('@/app/(app)/today-provider', () => ({ TodayProvider: ({ children }: { children: React.ReactNode }) => children, useToday: () => '2026-09-12' }))
 vi.mock('@/components/shell/destination-shell', () => ({
-  DestinationShell: ({ composer, conversation, conversationOpen }: { composer?: React.ReactNode; conversation: React.ReactNode; conversationOpen: boolean }) => <main>{conversationOpen ? conversation : <>{composer}<div data-shell-page=""><div data-shell-page-content="" /></div>{mocks.pathname === '/' ? <AstraButton /> : null}</>}</main>,
+  DestinationShell: ({ composer, conversation, conversationOpen }: { composer?: React.ReactNode; conversation: React.ReactNode; conversationOpen: boolean }) => <main>{conversationOpen ? conversation : <>{composer}<div data-shell-page=""><div data-shell-page-content="" /></div></>}</main>,
 }))
 vi.mock('@/components/command/command-palette', () => ({ CommandPaletteBackground: ({ children }: { children: React.ReactNode }) => children }))
 vi.mock('@/components/motion/route-transition-shell', () => ({ RouteTransitionShell: ({ children }: { children: React.ReactNode }) => children }))
@@ -216,6 +214,7 @@ import { Composer } from '@/components/shell/composer'
 import AppLayout from '@/app/(app)/layout'
 import { ShellWide } from '@/components/shell/shell-wide'
 import { AstraConversation } from '@/components/chat/conversation'
+import { waitForLazyContent } from '@/__tests__/support/lazy-content'
 import { setApiFetchTranslate,translateApiFetchMessage } from '@/lib/api-fetch'
 import { confirmPendingOperation,executePendingOperation } from '@/app/actions/chat'
 
@@ -309,11 +308,11 @@ function textFile(name: string, content: string, size = content.length) {
 function ComposerConversationHarness({ conversationReady = true }: { conversationReady?: boolean }) {
   const chat = useChatComposer({ pathname: '/profile' })
   const open = useUIStore((state) => state.astraConversationOpen)
-  return <ShellWide astraRow={{ label: 'Astra', onOpen: () => {} }}
+  return <ShellWide astraRow={{ label: 'Talk to Orbit', onOpen: () => {} }}
     items={[]}
     activeId="perfil"
     navLabel="Navigation"
-    composer={<Composer {...chat.composerProps} onOpenConversation={() => useUIStore.getState().setAstraConversationOpen(true)} conversationLabel="Talk to Orbit" />}
+    composer={<Composer {...chat.composerProps} onOpenConversation={() => useUIStore.getState().setAstraConversationOpen(true)} />}
     conversation={conversationReady ? <AstraConversation chat={chat} /> : null}
     conversationOpen={open}
     conversationLabel="Astra"
@@ -424,6 +423,27 @@ describe('web useChatComposer streaming send', () => {
     } else {
       expect((mocks.fetch.mock.calls[0]![1]!.body as FormData).get('message')).toBe('First request')
     }
+  })
+
+  it('sends one request when the person presses twice while the history prepares', async () => {
+    let finish!: (ready: boolean) => void
+    vi.mocked(conversationHistory.isReady).mockReturnValueOnce(false).mockReturnValueOnce(false)
+    vi.mocked(conversationHistory.prepareSend).mockImplementation(() => new Promise(resolve => { finish = resolve }))
+    mocks.fetch.mockImplementation(() => Promise.resolve(sseResponse(finalFrame(makeChatResponse()))))
+    const { result } = renderHook(() => useChatComposer())
+    act(() => result.current.setInput('One request'))
+    const presses: Promise<void>[] = []
+    const finishes: ((ready: boolean) => void)[] = []
+    act(() => { presses.push(result.current.sendMessage()); finishes.push(finish) })
+    expect(result.current.composerProps.state).toBe('sending')
+    act(() => { presses.push(result.current.sendMessage()); finishes.push(finish) })
+    await act(async () => { finishes.forEach(end => end(true)); await Promise.all(presses) })
+    vi.mocked(conversationHistory.prepareSend).mockImplementation(() => Promise.resolve(true))
+    vi.mocked(conversationHistory.isReady).mockReset().mockReturnValue(true)
+    expect(mocks.fetch).toHaveBeenCalledOnce()
+    expect(useChatStore.getState().messages.filter(message => message.role === 'user')).toHaveLength(1)
+    expect(useChatStore.getState().queuedPrompts).toEqual([])
+    expect(result.current.composerProps.state).toBe('idle')
   })
 
   it('retains the returned conversation id on every later turn with legacy history', async () => {
@@ -620,17 +640,17 @@ describe('web useChatComposer streaming send', () => {
     mocks.fetch.mockResolvedValue(transport === 'http' ? new Response(JSON.stringify(refusal), { status: 400 }) : sseResponse(frame('{"type":"delta","text":"Unfinished reply"}'), frame('{"type":"error","status":400,"error":"Daily budget reached","code":"AI_DAILY_BUDGET_EXCEEDED"}')))
     render(<ComposerConversationHarness />)
     const draft = '  Plan my morning\n  '
-    fireEvent.change(screen.getByRole('textbox'), { target: { value: draft } })
+    fireEvent.change(screen.getByRole('textbox', { hidden: true }), { target: { value: draft } })
     fireEvent.click(screen.getByRole('button', { name: words.shell.composer.send }))
     await waitFor(() => expect(screen.getAllByText(words.chat.dailyBudgetReached).filter(node => !node.closest('[inert]'))).toHaveLength(1))
-    expect(screen.getByRole('textbox')).toHaveValue(draft)
+    expect(useChatStore.getState().draft).toBe(draft)
     expect(screen.queryByText(words.chat.sendError)).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: words.shell.composer.retry })).not.toBeInTheDocument()
-    fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter' })
+    fireEvent.keyDown(screen.getByRole('textbox', { hidden: true }), { key: 'Enter' })
     expect(mocks.fetch).toHaveBeenCalledTimes(1)
     fireEvent.click(screen.getByRole('button', { name: words.common.closeConversation }))
     expect(screen.getAllByText(words.chat.dailyBudgetReached).filter(node => !node.closest('[inert]'))).toHaveLength(1)
-    expect(screen.getByRole('textbox')).toHaveValue(draft)
+    expect(useChatStore.getState().draft).toBe(draft)
   })
 
   it.each(['http', 'sse'] as const)('blocks choice retries after a daily ceiling over %s', async transport => {
@@ -646,7 +666,7 @@ describe('web useChatComposer streaming send', () => {
     await waitFor(() => expect(screen.getAllByText('chat.dailyBudgetReached').filter(node => !node.closest('[inert]'))).toHaveLength(1))
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
     expect(screen.queryByText('Preparing')).not.toBeInTheDocument()
-    expect(screen.getByRole('textbox', { name: 'shell.composer.inputLabel' })).toHaveValue('Keep this draft')
+    expect(useChatStore.getState().draft).toBe('Keep this draft')
     fireEvent.click(screen.getByRole('button', { name: 'submit' }))
     expect(mocks.fetch).toHaveBeenCalledTimes(1)
   })
@@ -996,7 +1016,7 @@ describe('web useChatComposer streaming send', () => {
       }
     })
     await waitFor(() => expect(container.querySelector('[data-astra-pending]') === null).toBe(arrival !== 'text'))
-    if (arrival === 'text') expect(screen.queryByText('Start with water')).not.toBeInTheDocument()
+    if (arrival === 'text') expect(screen.getByText('Start with water')).toBeVisible()
     if (arrival === 'tool') expect(screen.getByText('chat.trace.habits.read')).toBeVisible()
     if (arrival === 'error' || arrival === 'drop' || arrival === 'incomplete') {
       await waitFor(() => expect(screen.getAllByText('chat.sendError').some(element => !element.hidden)).toBe(true))
@@ -1024,7 +1044,7 @@ describe('web useChatComposer streaming send', () => {
     expect(screen.getAllByRole('textbox')).toHaveLength(1)
     expect(screen.getByRole('textbox')).toHaveFocus()
     await act(async () => { stream.enqueue(frame('{"type":"delta","text":"Start with water"}')) })
-    expect(screen.queryByText('Start with water')).not.toBeInTheDocument()
+    expect(await screen.findByText('Start with water')).toBeInTheDocument()
     await act(async () => { stream.enqueue(finalFrame(makeChatResponse({ aiMessage: 'Start with water' }))); stream.close() })
     fireEvent.click(screen.getByRole('button', { name: 'common.closeConversation' }))
     expect(screen.getByRole('button', { name: 'Talk to Orbit' })).toHaveFocus()
@@ -1054,34 +1074,6 @@ describe('web useChatComposer streaming send', () => {
     expect(primary).toBe(send)
     expect(mocks.fetch).toHaveBeenCalledOnce()
     expect(useChatStore.getState().queuedPrompts.map(prompt => prompt.content)).toEqual(queued ? ['Next message'] : [])
-  })
-
-  it.each(['', 'Existing draft'])('keeps voice reachable at the limit through transcription with draft=%j', async (draft) => {
-    mocks.state.profile = createMockProfile({ aiMessagesUsed: 5, aiMessagesLimit: 5 })
-    useChatStore.setState({ draft, draftHydrated: true })
-    useUIStore.getState().setAstraConversationOpen(true)
-    mocks.toggleRecording.mockImplementation(() => { mocks.state.isRecording = !mocks.state.isRecording })
-    const view = render(<ComposerConversationHarness />)
-    fireEvent.click(screen.getByRole('button', { name: 'shell.composer.voice.start' }))
-    view.rerender(<ComposerConversationHarness />)
-    fireEvent.click(screen.getByRole('button', { name: 'shell.composer.voice.stop' }))
-    view.rerender(<ComposerConversationHarness />)
-    expect(screen.queryByRole('button', { name: 'shell.composer.voice.stop' })).not.toBeInTheDocument()
-    mocks.state.isTranscribing = true
-    view.rerender(<ComposerConversationHarness />)
-    expect(screen.getByRole('button', { name: 'shell.composer.voice.stop' })).toBeDisabled()
-    mocks.state.isTranscribing = false
-    mocks.state.transcript = 'Recorded message'
-    view.rerender(<ComposerConversationHarness />)
-    await waitFor(() => expect(screen.getByRole('textbox')).toHaveValue(draft ? `${draft} Recorded message` : 'Recorded message'))
-    expect(screen.getByRole('textbox')).toBeDisabled()
-    const microphone = screen.getByRole('button', { name: 'shell.composer.voice.start' })
-    expect(microphone).toBeEnabled()
-    expect(screen.queryByRole('button', { name: 'shell.composer.send' })).not.toBeInTheDocument()
-    fireEvent.click(microphone)
-    view.rerender(<ComposerConversationHarness />)
-    expect(screen.getByRole('button', { name: 'shell.composer.voice.stop' })).toBeInTheDocument()
-    expect(mocks.fetch).not.toHaveBeenCalled()
   })
 
   it.each([412, 1440])('preserves close button focus when a streamed send finishes at %s', async (width) => {
@@ -1554,7 +1546,6 @@ describe('web useChatComposer streaming send', () => {
     useUIStore.getState().setCalendarHasError(false)
     globalThis.localStorage.clear()
     vi.stubGlobal('fetch', mocks.fetch)
-    vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
   })
 
   afterEach(() => {
@@ -1636,6 +1627,7 @@ describe('web useChatComposer streaming send', () => {
     function Harness() { const chat = useChatComposer(); return <AstraConversation chat={chat} /> }
     render(<Harness />)
     fireEvent.click(screen.getAllByRole('radio')[2]!)
+    fireEvent.click(screen.getByRole('button', { name: 'freeText' }))
     fireEvent.change(screen.getByLabelText('freeText'), { target: { value: 'After work' } })
     fireEvent.click(screen.getByRole('button', { name: 'submit' }))
     await waitFor(() => expect(useChatStore.getState().messages.some(message => message.role === 'user')).toBe(true))
@@ -1806,10 +1798,11 @@ describe('web useChatComposer streaming send', () => {
 
   it('holds the reading position when ordered final parts replace streaming text, including resize callbacks', async () => {
     vi.useFakeTimers()
-    const resized: (() => void)[] = []
+    const resized: ((entries: ResizeObserverEntry[]) => void)[] = []
     vi.stubGlobal('ResizeObserver', class {
-      constructor(callback: () => void) { resized.push(callback) }
+      constructor(callback: (entries: ResizeObserverEntry[]) => void) { resized.push(callback) }
       observe() {}
+      unobserve() {}
       disconnect() {}
     })
     const stream = controlledSseResponse()
@@ -1836,7 +1829,7 @@ describe('web useChatComposer streaming send', () => {
       await sending
     })
     view.rerender(<AstraConversation chat={result.current} />)
-    await act(async () => { resized.forEach(callback => callback()); await vi.advanceTimersByTimeAsync(100) })
+    await act(async () => { resized.forEach(callback => callback([])); await vi.advanceTimersByTimeAsync(100) })
     expect(feed.scrollTo).not.toHaveBeenCalled()
     expect(feed.scrollTop).toBe(900)
     expect(feed.getAttribute('aria-busy')).toBe('false')
@@ -2069,7 +2062,8 @@ describe('web useChatComposer streaming send', () => {
     render(<AppLayout><p>Support</p></AppLayout>)
     await waitFor(() => expect(useAuthStore.getState().isAuthenticated).toBe(true))
 
-    fireEvent.click(screen.getByRole('button', { name: 'shell.astraButton.open' }))
+    act(() => { useUIStore.getState().setAstraConversationOpen(true) })
+    await waitForLazyContent()
     fireEvent.change(screen.getByRole('textbox'), { target: { value: 'my streak reset' } })
     fireEvent.click(screen.getByRole('button', { name: 'shell.composer.send' }))
 
@@ -2845,13 +2839,13 @@ describe('web useChatComposer streaming send', () => {
 
     expect(result.current.messages).toEqual([])
     if (aiMessagesUsed < 5) {
-      expect(screen.getByText('chat.empty.title')).toBeInTheDocument()
+      expect(screen.getAllByText('shell.composer.placeholder')[0]).toBeInTheDocument()
       expect(screen.getByText('aiDisclosure.notMedicalAdvice')).toBeInTheDocument()
       expect(screen.getByRole('group', { name: 'shell.composer.suggestionsLabel' })).toBeInTheDocument()
     } else {
-      expect(screen.queryByText('chat.empty.title')).toBeNull()
+      expect(screen.queryByText('shell.composer.placeholder')).toBeNull()
       expect(screen.queryByRole('group', { name: 'shell.composer.suggestionsLabel' })).toBeNull()
-      expect(screen.getAllByText('shell.composer.limit.reason:{"allowance":5}')).toHaveLength(1)
+      expect(screen.getAllByText('chat.limitReachedError')).toHaveLength(1)
     }
   })
 
@@ -3179,18 +3173,18 @@ describe('web useChatComposer streaming send', () => {
     expect(mocks.state.habitFilters.at(-1)?.dateFrom).toBe('2026-09-11')
   })
 
-  it.each(['/', '/habits/reading'])('places dock suggestions according to the owning route %s', (pathname) => {
+  it.each(['/', '/habits/reading'])('draws no dock suggestions on the owning route %s: the habit page asks through its own line', async (pathname) => {
     mocks.pathname = pathname
     mocks.state.profile = createMockProfile({ hasImportedCalendar: true, hasSeenImportPrompt: true })
     mocks.state.detail = makeHabitDetail()
     answerSessionWith({ expiresAt: Date.now() + 3600000, userId: 'user-1' })
     render(<AppLayout><div>Content</div></AppLayout>)
+    await waitForLazyContent()
     const group = screen.queryByRole('group', { name: 'shell.composer.suggestionsLabel' })
     if (pathname === '/') {
       expect(screen.queryByRole('textbox')).toBeNull()
-      expect(screen.getByRole('button', { name: 'shell.astraButton.open' })).toBeVisible()
       expect(group).not.toBeInTheDocument()
-    } else { expect(screen.getByRole('textbox')).toBeVisible(); expect(group).toBeVisible() }
+    } else { expect(screen.getByRole('textbox')).toBeVisible(); expect(group).not.toBeInTheDocument() }
   })
 
   it('keeps the habit composer off the habit creation route', () => {
@@ -3229,7 +3223,7 @@ describe('web useChatComposer streaming send', () => {
 
     function TodayComposer() {
       const chat = useChatComposer({ pathname: '/', totalHabitCount: 1 })
-      return <ShellWide astraRow={{ label: 'Astra', onOpen: () => {} }} items={[]} activeId="hoje" navLabel="Navigation" composer={<Composer {...chat.composerProps} />} />
+      return <ShellWide astraRow={{ label: 'Talk to Orbit', onOpen: () => {} }} items={[]} activeId="hoje" navLabel="Navigation" composer={<Composer {...chat.composerProps} />} />
     }
 
     const view = render(<TodayComposer />)
@@ -3506,7 +3500,7 @@ describe('web useChatComposer streaming send', () => {
     ['en', 'rename', 'Rename', 'Rename the habit "Ler"'],
     ['en', 'pauseThisWeek', 'Pause this week', 'Pause the habit "Ler" this week'],
     ['pt-BR', 'rename', 'Renomear', 'Renomear o hábito "Ler"'],
-    ['pt-BR', 'pauseThisWeek', 'Pausar esta semana', 'Pausar o hábito "Ler" esta semana'],
+    ['pt-BR', 'pauseThisWeek', 'Pausar a semana', 'Pausar o hábito "Ler" esta semana'],
   ] as const)('sends the named habit detail request in %s for %s', async (locale, action, label, prompt) => {
     mocks.locale = locale
     mocks.translate = createTranslator({ locale, messages: locale === 'en' ? en : ptBR })

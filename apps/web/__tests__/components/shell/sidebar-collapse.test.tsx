@@ -15,7 +15,7 @@ vi.mock('next/navigation', () => ({
 }))
 vi.mock('@/hooks/use-color-scheme', () => ({ useColorScheme: () => ({ currentTheme: 'dark', toggleTheme: vi.fn() }) }))
 vi.mock('@/hooks/use-profile', () => ({ useProfile: () => ({ profile: { name: 'Person', email: 'person@example.test' } }) }))
-vi.mock('@/hooks/use-notification-inbox', () => ({ useNotificationInbox: () => ({ visibleUnreadCount: 0 }) }))
+vi.mock('@/hooks/use-notification-inbox', () => ({ useVisibleUnreadCount: () => 0 }))
 vi.mock('@/hooks/use-keyboard-shortcuts', () => ({ useKeyboardShortcuts: () => {} }))
 vi.mock('@/components/command/command-palette', () => ({ CommandPalette: () => null }))
 vi.mock('@sentry/nextjs', () => ({ captureException: vi.fn() }))
@@ -31,30 +31,24 @@ describe('sidebar collapse', () => {
     vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() })))
   })
 
-  it('puts the bell on the brand row and the theme action before the toggle in both sidebar states', () => {
+  it('keeps the brand first, the destinations and the create action next, and the tools last in both sidebar states', () => {
     const { container } = render(shell())
     const sidebar = container.querySelector<HTMLElement>('[data-shell-sidebar]')!
-    const brand = sidebar.querySelector('[data-shell-brand-row]')
     const toggle = screen.getByRole('button', { name: 'shell.collapseSidebar' })
-    const bell = screen.getByRole('button', { name: 'notifications.bell' })
-    expect(brand).toContainElement(toggle)
-    expect(brand).toContainElement(bell)
+    const tools = () => within(sidebar.querySelector('footer')!).getAllByRole('button').map(tool => tool.getAttribute('aria-label'))
+    const order = () => [...sidebar.querySelectorAll('button, a[href]')].map(control => control.getAttribute('aria-label') ?? control.textContent)
+    const rail = ['shell.astraButton.open', 'nav.today', 'nav.calendar', 'nav.progress', 'nav.profile', 'nav.createHabit', 'Person, person@example.test']
     expect(toggle).toHaveAttribute('title', 'shell.collapseSidebar')
     expect(document.getElementById(toggle.getAttribute('aria-controls')!)).toBe(sidebar.querySelector('nav'))
-    const theme = screen.getByRole('button', { name: 'settings.theme.switchToLight' })
-    expect(within(sidebar).getAllByRole('button').slice(0, 3)).toEqual([bell, theme, toggle])
+    expect(tools()).toEqual([expect.stringMatching(/^nav.search, /), 'notifications.bell', 'settings.theme.switchToLight', 'shell.collapseSidebar'])
+    expect(order().slice(0, rail.length)).toEqual(rail)
     toggle.focus()
     fireEvent.click(toggle)
-    expect(within(sidebar).getAllByRole('button').slice(0, 3)).toEqual([theme, toggle, screen.getByRole('button', { name: 'notifications.bell' })])
+    expect(tools()).toEqual([expect.stringMatching(/^nav.search, /), 'notifications.bell', 'settings.theme.switchToLight', 'shell.expandSidebar'])
+    expect(order().slice(0, rail.length)).toEqual(rail)
     expect(toggle).toHaveFocus()
     expect(toggle).toHaveAttribute('title', 'shell.expandSidebar')
     expect(sidebar.querySelector('[data-shell-account]')).toHaveAttribute('title', 'Person, person@example.test')
-    const navigation = sidebar.querySelector('nav')!
-    const create = within(sidebar).getByRole('button', { name: 'nav.createHabit' })
-    const controls = [...sidebar.querySelectorAll('button, a[href]')]
-    expect(controls.slice(controls.indexOf(navigation.lastElementChild as HTMLElement) + 1)).toEqual([
-      create, sidebar.querySelector('[data-shell-account]'),
-    ])
   })
 
   it('collapses and expands with Enter and Space while preserving the destination and draft', async () => {
@@ -82,7 +76,7 @@ describe('sidebar collapse', () => {
     expect(sidebar.getAllByRole('link').map(link => link.getAttribute('href'))).toEqual(['/', '/calendar', '/progress', '/profile'])
     fireEvent.click(sidebar.getByRole('button', { name: 'nav.createHabit' }))
     expect(onCreate).toHaveBeenCalledOnce()
-    fireEvent.click(sidebar.getByRole('button', { name: 'nav.search' }))
+    fireEvent.click(sidebar.getByRole('button', { name: /^nav.search, / }))
     expect(useShellStore.getState().paletteOpen).toBe(true)
     expect(sidebar.getByRole('button', { name: 'shell.astraButton.open' })).toBeEnabled()
     expect(sidebar.getByRole('button', { name: 'notifications.bell' })).toBeEnabled()
@@ -116,8 +110,8 @@ describe('sidebar collapse', () => {
       return <DestinationShell onCreate={vi.fn()} conversationOpen={open} conversationLabel="Astra"
         conversation={<textarea aria-label="Astra draft" defaultValue="Keep this draft" />}><h1>Today</h1></DestinationShell>
     }
-    render(<ConversationShell />)
-    fireEvent.click(screen.getByRole('button', { name: 'shell.astraButton.open' }))
+    const view = render(<ConversationShell />)
+    fireEvent.click(within(view.container.querySelector<HTMLElement>('[data-shell-sidebar]')!).getByRole('button', { name: 'shell.astraButton.open' }))
     fireEvent.click(screen.getByRole('button', { name: 'shell.collapseSidebar' }))
     expect(screen.getByRole('dialog', { name: 'Astra' })).toBeVisible()
     expect(screen.getByRole('textbox', { name: 'Astra draft' })).toHaveValue('Keep this draft')
@@ -152,7 +146,7 @@ describe('sidebar collapse', () => {
     container.innerHTML = renderToString(<SidebarPreferenceProvider initialCollapsed>{shell()}</SidebarPreferenceProvider>)
     const sidebar = container.querySelector<HTMLElement>('[data-shell-sidebar]')!
     expect(sidebar).toHaveAttribute('data-collapsed', 'true')
-    expect(sidebar).toHaveClass('w-[96px]')
+    expect(within(sidebar).queryByText('Orbit')).toBeNull()
     expect(within(sidebar).getByRole('button', { name: 'nav.createHabit' })).toBeTruthy()
     expect(within(container).getByRole('button', { name: 'shell.expandSidebar' })).toBeDisabled()
   })

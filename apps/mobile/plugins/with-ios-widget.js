@@ -9,6 +9,9 @@ const SOURCES = ['WidgetState.swift', 'WidgetStore.swift', 'WidgetTimeline.swift
 // The same families as the app: Space Grotesk titles the card and Geist sets the rows. The file names match the app's font packages.
 const FONTS = ['SpaceGrotesk_600SemiBold.ttf', 'Geist_400Regular.ttf']
 
+// Orbit as a still picture: one for each theme, one asleep for each theme and one for the orange card, at two and three times.
+const ORBIT_PICTURES = ['orbit-light', 'orbit-dark', 'orbit-asleep-light', 'orbit-asleep-dark', 'orbit-orange'].flatMap((name) => [`${name}@2x.png`, `${name}@3x.png`])
+
 function widgetIdentifiers(config) {
   const bundleIdentifier = config.ios.bundleIdentifier
   return { bundleIdentifier: `${bundleIdentifier}.widget`, group: `group.${bundleIdentifier}.widget` }
@@ -23,6 +26,7 @@ function writeWidgetFiles(config, directory) {
     copyFileSync(path.join(nativeRoot, source === 'OrbitWidget.swift' ? 'Extension' : 'Shared', source), path.join(targetRoot, source))
   }
   for (const font of FONTS) copyFileSync(path.join(nativeRoot, 'Extension/Fonts', font), path.join(targetRoot, font))
+  for (const picture of ORBIT_PICTURES) copyFileSync(path.join(nativeRoot, 'Extension/Images', picture), path.join(targetRoot, picture))
   for (const locale of ['en', 'pt-BR']) {
     mkdirSync(path.join(targetRoot, `${locale}.lproj`), { recursive: true })
     copyFileSync(path.join(nativeRoot, `Extension/${locale}.lproj/Localizable.strings`), path.join(targetRoot, `${locale}.lproj/Localizable.strings`))
@@ -58,7 +62,7 @@ function addWidgetTarget(config, project) {
   const target = existing ? { pbxNativeTarget: existing } : project.addTarget(TARGET, 'app_extension', TARGET, widgetIdentifiers(config).bundleIdentifier)
   if (!existing) {
     const sources = SOURCES.map((source) => `${TARGET}/${source}`)
-    const resources = [...FONTS.map((font) => `${TARGET}/${font}`), ...['en', 'pt-BR'].map((locale) => `${TARGET}/${locale}.lproj/Localizable.strings`)]
+    const resources = [...FONTS.map((font) => `${TARGET}/${font}`), ...ORBIT_PICTURES.map((picture) => `${TARGET}/${picture}`), ...['en', 'pt-BR'].map((locale) => `${TARGET}/${locale}.lproj/Localizable.strings`)]
     project.addBuildPhase(sources, 'PBXSourcesBuildPhase', 'Sources', target.uuid)
     project.addBuildPhase(resources, 'PBXResourcesBuildPhase', 'Resources', target.uuid)
     project.addBuildPhase([], 'PBXFrameworksBuildPhase', 'Frameworks', target.uuid)

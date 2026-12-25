@@ -4,7 +4,7 @@ import { EntranceView } from '@/components/ui/entrance'
 import { useTranslation } from 'react-i18next'
 import type { HabitTag } from '@orbit/shared/types/habit'
 import { TagEditorRow } from '@/components/habits/habit-form-fields/tag-editor-row'
-import { TagPickerRow } from '@/components/habits/habit-form-fields/tag-picker-field'
+import { TagPickerRow } from '@/components/habits/habit-form-fields/tag-picker-row'
 import { createStyles as createFormStyles } from '@/components/habits/habit-form-fields/styles'
 import { useThemeTokens } from '@/hooks/use-theme-tokens'
 import type { TagSelectionState } from '@/hooks/use-tag-selection'
@@ -94,5 +94,5 @@ export function TagStepRows({ tags, actions, query, managing, onPressTag }: Read
 
 const styles = StyleSheet.create({
   rows: { gap: 4 },
-  miss: { fontFamily: 'Geist_400Regular', fontSize: 14, lineHeight: 21, textAlign: 'center' },
+  miss: { fontFamily: 'Geist_400Regular', fontSize: 14, lineHeight: 21 },
 })

@@ -10,6 +10,7 @@ const PRODUCT_ROOTS = ['app', 'components', 'hooks', 'lib', 'stores']
 
 const EXEMPT_WHILE_STATICALLY_IMPORTED: Record<string, string> = {
   'components/ui/sheet.tsx': 'many components import Sheet statically, so it loads at collection time and not inside a test wait',
+  'components/ui/virtual-rows.tsx': 'the setup of each test brings it before the test starts, so it never loads inside a test wait',
 }
 
 async function componentImports() {
@@ -35,7 +36,7 @@ async function componentImports() {
   for (const { path, kind } of Object.values(metafile.inputs).flatMap((input) => input.imports)) {
     // WHY: an `@/` specifier that esbuild cannot resolve counts as a package, so it stays raw with no error. https://esbuild.github.io/api/#packages
     const target = path.replace(/^@\//, '')
-    if (!target.startsWith('components/') && !target.endsWith('.tsx')) continue
+    if (!target.startsWith('components/') || !target.endsWith('.tsx')) continue
     if (kind === 'dynamic-import') lazy.add(target)
     else eager.add(target)
   }

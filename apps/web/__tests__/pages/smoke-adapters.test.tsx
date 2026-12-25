@@ -16,13 +16,11 @@ import { waitForLazyContent } from '@/__tests__/support/lazy-content'
 import AppLayout from '@/app/(app)/layout'
 import { DestinationShell } from '@/components/shell/destination-shell'
 import { CreateHabitModal } from '@/components/habits/create-habit-modal'
-import { HabitRow } from '@/components/habits/habit-row'
+import { DayDial } from '@/components/kit/day-dial'
 import { HabitList } from '@/components/habits/habit-list'
-import { SetupChecklistCard } from '@/components/today/setup-checklist-card'
-import { PlanSelection } from '@/components/upgrade/plan-selection'
-import { BillingDashboard } from '@/components/upgrade/billing-dashboard'
+import { BillingScreen } from '@/components/upgrade/billing-screen'
 import { subscriptionStatusSchema } from '@orbit/shared/types/profile'
-import { GuidedPricingSection } from '@/components/upgrade/guided-pricing-section'
+import { PlansScreen } from '@/components/upgrade/plans-screen'
 import { Sheet } from '@/components/ui/sheet'
 import { OnboardingFlow } from '@/components/onboarding/onboarding-flow'
 import { OnboardingActionsProvider } from '@/components/onboarding/onboarding-actions-context'
@@ -191,15 +189,15 @@ vi.mock('@/hooks/use-subscription-plans', async (importOriginal) => ({
 
 function Checkout({ disabled = false }: { disabled?: boolean }) {
   const t = useTranslations()
-  return <PlanSelection plans={subscriptionPlansFixture} isLoading={false} isError={false}
-    isOnline checkoutDisabled={disabled} discountedAmount={(amount) => amount}
-    checkoutLoading={null} onCheckout={mocks.checkout} onRetry={vi.fn()} t={t} />
+  return <PlansScreen top={null} profile={{ isTrialActive: false, aiMessagesPeriod: 'day' }}
+    plans={subscriptionPlansFixture} isLoadingPlans={false} isPlansError={false} isOnline={!disabled} trialDaysLeft={null}
+    checkoutLoading={null} checkoutError="" discountedAmount={(amount) => amount} onCheckout={mocks.checkout}
+    onStayFree={vi.fn()} onRetryPlans={vi.fn()} t={t} />
 }
 
 function HabitCreation({ empty = false }: { empty?: boolean }) {
   const [creating, setCreating] = useState(false)
   const openCreation = () => { mocks.pathname = '/habits/new'; setCreating(true) }
-  const todayFabHidden = useUIStore((state) => state.todayFabHidden)
   useEffect(() => {
     let commitReplace: ReturnType<typeof setTimeout> | undefined
     mocks.router.replace.mockImplementation((path: string) => {
@@ -207,30 +205,32 @@ function HabitCreation({ empty = false }: { empty?: boolean }) {
     })
     return () => clearTimeout(commitReplace)
   }, [])
-  return <DestinationShell todayFabHidden={todayFabHidden} onCreate={openCreation}>
+  return <DestinationShell onCreate={openCreation}>
     {creating ? <CreateHabitModal open presentation="screen" onOpenChange={() => { mocks.pathname = '/'; setCreating(false) }} />
-      : <>{empty ? <SetupChecklistCard /> : null}<HabitList view="today" filters={{}} onCreate={openCreation} /></>}
+      : <><HabitList view="today" filters={{}} onCreate={openCreation} /></>}
   </DestinationShell>
 }
 
-function Logging({ page, success = true, completed = false, initiallyOpen = false, onOptionsPress = () => true }: {
-  page: SmokeDomPage; success?: boolean; completed?: boolean; initiallyOpen?: boolean; onOptionsPress?: () => boolean
+function Logging({ page, success = true, completed = false, loggable = true }: {
+  page: SmokeDomPage; success?: boolean; completed?: boolean; loggable?: boolean
 }) {
   const [done, setDone] = useState(completed)
+  const [front, setFront] = useState('habit-1')
+  const [daySeen, setDaySeen] = useState(false)
   const t = useTranslations()
-  const [optionsOpen, setOptionsOpen] = useState(initiallyOpen)
-  const [showCompleted, setShowCompleted] = useState(false)
+  if (done && !daySeen) return <button type="button" onClick={() => setDaySeen(true)}>{t('today.return.seeDay')}</button>
   return <>
-    <button onClick={() => { if (onOptionsPress()) setOptionsOpen((open) => !open) }}>{t('habits.listOptions')}</button>
-    {optionsOpen ? <button role="menuitem" onClick={() => { setShowCompleted(true); setOptionsOpen(false) }}>{t('habits.showCompletedMenu')}</button> : null}
-    {!done || showCompleted ? <HabitRow habit={createMockHabit({ title: 'Smoke log' })} state={done ? 'done' : 'empty'}
-    actions={{ onLog: () => {
-      setDone(true)
-      page.respond?.({
-        request: () => ({ method: () => 'POST', headers: () => ({ 'next-action': '<action-id>' }), postData: () => JSON.stringify(['habit-1', { date: '2026-09-04' }, 'smoke-unit-account']) }),
-        ok: () => success,
-      } as unknown as Response)
-    } }} /> : null}
+    <DayDial habits={[{ id: 'habit-1' }]} habitOf={(id) => ({ id, emoji: '', title: 'Smoke log', done, loggable })} front={front} label={t('today.dial.label')}
+      onFront={setFront} onOpen={() => {}} onToggleParts={() => {}}
+      checkLabel={() => `${done ? t('habits.actions.unlog') : t('habits.logHabit')}: Smoke log`}
+      onCheck={() => {
+        setDone(true)
+        page.respond?.({
+          request: () => ({ method: () => 'POST', headers: () => ({ 'next-action': '<action-id>' }), postData: () => JSON.stringify(['habit-1', { date: '2026-09-04' }, 'smoke-unit-account']) }),
+          ok: () => success,
+        } as unknown as Response)
+      }} />
+    <ul aria-label={t('habits.sectionLabel')}><li><button type="button" onClick={() => setFront('habit-1')}>Smoke log</button></li></ul>
   </>
 }
 
@@ -370,18 +370,24 @@ describe.each(['en', 'pt-BR'] as const)('production smoke adapters in %s', (loca
       mocks.guided = true
       mocks.create.mockResolvedValue({ id: 'habit-9' })
     }
-    const page = new SmokeDomPage()
+    const page = new SmokeDomPage(() => mocks.pathname)
     const content = entry === 'create' ? <HabitList view="today" filters={{}} onCreate={() => useUIStore.getState().setShowCreateModal(true)} />
       : entry === 'log' ? <Logging page={page} /> : <Checkout />
     vi.useFakeTimers()
     const view = mount(<AppLayout>{content}</AppLayout>, locale)
-    if (entry === 'create') mocks.router.push.mockImplementation(() => {
-      mocks.pathname = '/habits/new'
-      view.rerender(<AppLayout><CreateHabitModal open presentation="screen" onOpenChange={() => {
-        mocks.pathname = '/'
+    if (entry === 'create') {
+      mocks.router.push.mockImplementation(() => {
+        mocks.pathname = '/habits/new'
+        view.rerender(<AppLayout><CreateHabitModal open presentation="screen" onOpenChange={() => {
+          mocks.pathname = '/'
+          view.rerender(<AppLayout>{content}</AppLayout>)
+        }} /></AppLayout>)
+      })
+      mocks.router.replace.mockImplementation((path: string) => {
+        mocks.pathname = path
         view.rerender(<AppLayout>{content}</AppLayout>)
-      }} /></AppLayout>)
-    })
+      })
+    }
     await act(async () => { await vi.advanceTimersByTimeAsync(500) })
     vi.useRealTimers()
     const messages = locale === 'en' ? en : ptBR
@@ -400,7 +406,7 @@ describe.each(['en', 'pt-BR'] as const)('production smoke adapters in %s', (loca
   })
 
   it('declines marketing consent that appears after navigation', async () => {
-    const page = new SmokeDomPage()
+    const page = new SmokeDomPage(() => mocks.pathname)
     mocks.profile!.marketingEmailConsent = false
     const view = mount(<AppLayout><Checkout /></AppLayout>, locale)
     await expectAppNavigation(page as unknown as Page)
@@ -418,7 +424,7 @@ describe.each(['en', 'pt-BR'] as const)('production smoke adapters in %s', (loca
     mocks.profile!.hasSeenImportPrompt = false
     mount(<AppLayout><Checkout /></AppLayout>, locale)
     await screen.findByRole('dialog', { name: (locale === 'en' ? en : ptBR).onboarding.wizard.importTitle })
-    await expectCheckout(new SmokeDomPage() as unknown as Page)
+    await expectCheckout(new SmokeDomPage(() => mocks.pathname) as unknown as Page)
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(mocks.dismissImportPrompt).toHaveBeenCalledTimes(1)
     expect(mocks.router.push).not.toHaveBeenCalled()
@@ -435,7 +441,7 @@ describe.each(['en', 'pt-BR'] as const)('production smoke adapters in %s', (loca
     await waitForLazyContent()
     vi.useRealTimers()
     expect(screen.getByRole('dialog')).toBeVisible()
-    await expectCheckout(new SmokeDomPage() as unknown as Page)
+    await expectCheckout(new SmokeDomPage(() => mocks.pathname) as unknown as Page)
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(mocks.checkout).not.toHaveBeenCalled()
     expect(mocks.router.push).not.toHaveBeenCalled()
@@ -444,7 +450,7 @@ describe.each(['en', 'pt-BR'] as const)('production smoke adapters in %s', (loca
   it.each([false, true])('requires real navigation with the current shell, wide=%s', async (wide) => {
     mocks.wide = wide
     mount(<DestinationShell onCreate={() => {}}><h1>Today</h1></DestinationShell>, locale)
-    await expectAppNavigation(new SmokeDomPage() as unknown as Page)
+    await expectAppNavigation(new SmokeDomPage(() => mocks.pathname) as unknown as Page)
   })
 
   it.each([false, true])('creates from the real zero-habit Today state without a FAB, wide=%s', async (wide) => {
@@ -457,14 +463,12 @@ describe.each(['en', 'pt-BR'] as const)('production smoke adapters in %s', (loca
       hasTriedAstra: false, hasCompletedOnboardingChecklist: false,
     })
     mocks.emptyToday = true
-    useUIStore.setState({ todayFabHidden: true })
     mount(<HabitCreation empty />, locale)
     const messages = locale === 'en' ? en : ptBR
     expect(document.querySelector('[data-shell-fab] button')).toBeNull()
-    expect(screen.getByRole('region', { name: messages.today.setupChecklist.title })).toBeVisible()
     expect(screen.getByRole('button', { name: messages.habits.createManually })).toBeVisible()
 
-    await createSmokeHabit(new SmokeDomPage() as unknown as Page, 'Smoke first habit')
+    await createSmokeHabit(new SmokeDomPage(() => mocks.pathname) as unknown as Page, 'Smoke first habit')
 
     expect(mocks.create).toHaveBeenCalledTimes(1)
     expect(mocks.create.mock.calls[0]?.[0]).toMatchObject({ title: 'Smoke first habit' })
@@ -472,38 +476,12 @@ describe.each(['en', 'pt-BR'] as const)('production smoke adapters in %s', (loca
     expect(mocks.suggestion).not.toHaveBeenCalled()
   })
 
-  it('waits for settled Today when the initial create button disappears before the click', async () => {
-    mocks.guided = true
-    mocks.create.mockResolvedValue({ id: 'habit-9' })
-    mocks.loadingToday = true
-    mocks.emptyToday = true
-    useUIStore.getState().setTodayFabHidden(false)
-    const view = mount(<HabitCreation empty />, locale)
-    let settled = false
-    class LoadingTodayPage extends SmokeDomPage {
-      override async checkpoint(target: SmokeDomLocator) {
-        if (!settled && (target.description === 'button Create habit or button Criar hábito' || target.description.includes('[data-habit-list]'))) {
-          settled = true
-          mocks.loadingToday = false
-          await act(async () => {
-            useUIStore.getState().setTodayFabHidden(true)
-            view.rerender(<HabitCreation empty />)
-          })
-        }
-        await super.checkpoint(target)
-      }
-    }
-    await createSmokeHabit(new LoadingTodayPage() as unknown as Page, 'Smoke settled creation')
-    expect(settled).toBe(true)
-    expect(mocks.create).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ title: 'Smoke settled creation' }))
-  })
-
   it('dismisses the real trial and subsequent calendar prompt before navigation', async () => {
     mocks.expired = true
     mocks.profile = createMockProfile({ hasCompletedOnboarding: true, hasImportedCalendar: false, hasSeenImportPrompt: true })
     mount(<AppLayout><h1>Today</h1></AppLayout>, locale)
     await screen.findByRole('dialog')
-    await expectAppNavigation(new SmokeDomPage() as unknown as Page)
+    await expectAppNavigation(new SmokeDomPage(() => mocks.pathname) as unknown as Page)
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(localStorage.getItem('orbit_trial_expired_seen:smoke-unit-account')).toBe('1')
     expect(mocks.dismissCalendarImport).toHaveBeenCalledTimes(1)
@@ -515,14 +493,14 @@ describe.each(['en', 'pt-BR'] as const)('production smoke adapters in %s', (loca
     mocks.profile = createMockProfile({ hasCompletedOnboarding: true, hasImportedCalendar: false, hasSeenImportPrompt: true })
     mount(<AppLayout><Checkout /></AppLayout>, locale)
     await screen.findByRole('dialog')
-    await expectCheckout(new SmokeDomPage() as unknown as Page)
+    await expectCheckout(new SmokeDomPage(() => mocks.pathname) as unknown as Page)
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(mocks.dismissCalendarImport).toHaveBeenCalledTimes(1)
     expect(mocks.checkout).not.toHaveBeenCalled()
   })
 
   it('handles known prompts that arrive after the initial navigation assertion', async () => {
-    const page = new SmokeDomPage()
+    const page = new SmokeDomPage(() => mocks.pathname)
     const view = mount(<AppLayout><h1>Today</h1></AppLayout>, locale)
     await expectAppNavigation(page as unknown as Page)
     mocks.expired = true
@@ -537,7 +515,7 @@ describe.each(['en', 'pt-BR'] as const)('production smoke adapters in %s', (loca
   it('leaves an unknown dialog blocking the flow', async () => {
     mount(<><DestinationShell onCreate={() => {}}><h1>Today</h1></DestinationShell>
       <Sheet open title="Unknown required decision"><p>Decision required</p></Sheet></>, locale)
-    await expect(expectAppNavigation(new SmokeDomPage() as unknown as Page)).rejects.toThrow('undismissed dialog')
+    await expect(expectAppNavigation(new SmokeDomPage(() => mocks.pathname) as unknown as Page)).rejects.toThrow('undismissed dialog')
     expect(screen.getByRole('dialog', { name: 'Unknown required decision' })).toBeInTheDocument()
   })
 
@@ -548,7 +526,7 @@ describe.each(['en', 'pt-BR'] as const)('production smoke adapters in %s', (loca
       <Sheet open title="Unknown required decision">
         <button data-testid="inside-action" onClick={inside}>Inside</button>
       </Sheet></>, locale)
-    const page = new SmokeDomPage()
+    const page = new SmokeDomPage(() => mocks.pathname)
     await page.getByTestId('inside-action').click()
     expect(inside).toHaveBeenCalledTimes(1)
     await expect(page.getByTestId('outside-action').click()).rejects.toThrow('undismissed dialog')
@@ -558,7 +536,7 @@ describe.each(['en', 'pt-BR'] as const)('production smoke adapters in %s', (loca
 
   it('rejects disabled checkout', async () => {
     mount(<Checkout disabled />, locale)
-    await expect(expectCheckout(new SmokeDomPage() as unknown as Page)).rejects.toThrow(/enabled/)
+    await expect(expectCheckout(new SmokeDomPage(() => mocks.pathname) as unknown as Page)).rejects.toThrow(/enabled/)
     expect(mocks.checkout).not.toHaveBeenCalled()
   })
 
@@ -567,26 +545,25 @@ describe.each(['en', 'pt-BR'] as const)('production smoke adapters in %s', (loca
     function LifetimePlan() {
       const t = useTranslations()
       const status = subscriptionStatusSchema.parse({ ...createMockProfile({ plan: 'pro', hasProAccess: true, isLifetimePro: true }), source: 'stripe' })
-      return <BillingDashboard state="stripe" billing={null} status={status} locale={locale} usagePercent={0}
-        onOpenPortal={vi.fn()} onRetryPortal={vi.fn()} t={t} />
+      return <BillingScreen top={null} provider="stripe" state="stripe" billing={null} status={status} locale={locale} usagePercent={0}
+        onManage={vi.fn()} onDone={vi.fn()} t={t} />
     }
     mount(<LifetimePlan />, locale)
-    expect(screen.getByRole('heading', { name: messages.upgrade.billing.plan.lifetime })).toBeVisible()
-    await expectCheckout(new SmokeDomPage() as unknown as Page)
+    expect(screen.getByRole('heading', { name: messages.pro.life.title.replace('|', ' ') })).toBeVisible()
+    await expectCheckout(new SmokeDomPage(() => mocks.pathname) as unknown as Page)
     expect(mocks.checkout).not.toHaveBeenCalled()
   })
 
   it('rejects a Lifetime Pro plan that renders beside a checkout', async () => {
-    mount(<><h2>{(locale === 'en' ? en : ptBR).upgrade.billing.plan.lifetime}</h2><Checkout /></>, locale)
-    await expect(expectCheckout(new SmokeDomPage() as unknown as Page)).rejects.toThrow()
+    mount(<><h2>{(locale === 'en' ? en : ptBR).pro.life.title.replace('|', ' ')}</h2><Checkout /></>, locale)
+    await expect(expectCheckout(new SmokeDomPage(() => mocks.pathname) as unknown as Page)).rejects.toThrow()
   })
 
   it('drives the guided create flow the page shows and saves one task', async () => {
     mocks.guided = true
     mocks.create.mockResolvedValue({ id: 'habit-9' })
-    useUIStore.getState().setTodayFabHidden(false)
     mount(<HabitCreation />, locale)
-    await createSmokeHabit(new SmokeDomPage() as unknown as Page, 'Smoke guided task')
+    await createSmokeHabit(new SmokeDomPage(() => mocks.pathname) as unknown as Page, 'Smoke guided task')
     expect(mocks.create).toHaveBeenCalledTimes(1)
     expect(mocks.create.mock.calls[0]?.[0]).toMatchObject({ title: 'Smoke guided task' })
     expect(mocks.create.mock.calls[0]?.[0]).toHaveProperty('dueDate')
@@ -603,7 +580,6 @@ describe.each(['en', 'pt-BR'] as const)('production smoke adapters in %s', (loca
       mocks.saved = { ...saved, dueDate: input.dueDate }
       return { id: 'habit-9' }
     })
-    useUIStore.getState().setTodayFabHidden(false)
     mount(<HabitCreation />, locale)
     try {
       await createSmokeHabit(new SmokeDomPage(() => mocks.pathname) as unknown as Page, 'Smoke account day')
@@ -619,9 +595,8 @@ describe.each(['en', 'pt-BR'] as const)('production smoke adapters in %s', (loca
     mocks.guided = true
     mocks.create.mockResolvedValue({ id: 'habit-9' })
     mocks.saved = { ...mocks.saved, frequencyUnit: 'Day', frequencyQuantity: 1 }
-    useUIStore.getState().setTodayFabHidden(false)
     mount(<HabitCreation />, locale)
-    await createSmokeHabit(new SmokeDomPage() as unknown as Page, 'Smoke guided habit', 'habit')
+    await createSmokeHabit(new SmokeDomPage(() => mocks.pathname) as unknown as Page, 'Smoke guided habit', 'habit')
     expect(mocks.create).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
       title: 'Smoke guided habit', frequencyUnit: 'Day', frequencyQuantity: 1,
     }))
@@ -642,10 +617,9 @@ describe.each(['en', 'pt-BR'] as const)('production smoke adapters in %s', (loca
     mocks.guided = true
     mocks.create.mockResolvedValue({ id: 'habit-9' })
     mocks.phraseRead.mockResolvedValue(phraseRead(patch))
-    useUIStore.getState().setTodayFabHidden(false)
     mount(<HabitCreation />, locale)
     const title = smokeLabel('create')
-    await createSmokeHabit(new SmokeDomPage() as unknown as Page, title, itemType)
+    await createSmokeHabit(new SmokeDomPage(() => mocks.pathname) as unknown as Page, title, itemType)
     expect(mocks.phraseRead).toHaveBeenCalledTimes(1)
     expect(mocks.create).toHaveBeenCalledTimes(1)
     expect(mocks.create.mock.calls[0]?.[0]).toMatchObject({ title })
@@ -659,70 +633,38 @@ describe.each(['en', 'pt-BR'] as const)('production smoke adapters in %s', (loca
     const messages = locale === 'en' ? en : ptBR
     function GuidedCheckout() {
       const t = useTranslations()
-      return <GuidedPricingSection profile={{ isTrialActive: false, aiMessagesPeriod: 'day' }} usage={null}
+      return <PlansScreen top={null} profile={{ isTrialActive: false, aiMessagesPeriod: 'day' }}
         plans={subscriptionPlansFixture} isLoadingPlans={false} isPlansError={false} isOnline trialDaysLeft={null}
         checkoutLoading={null} checkoutError="" discountedAmount={(amount) => amount} onCheckout={mocks.checkout}
         onStayFree={vi.fn()} onRetryPlans={vi.fn()} t={t} />
     }
     mount(<GuidedCheckout />, locale)
-    const button = screen.getByRole('button', { name: messages.upgrade.plans.checkoutLabelRecommended.replace('{interval}', messages.upgrade.plans.yearly.name) })
+    const button = screen.getByRole('button', { name: messages.upgrade.plans.checkoutLabelRecommended.replace('{interval}', messages.upgrade.plans.interval.annual) })
     expect(document.querySelector('[data-tier="yearly"]')?.contains(button)).toBe(false)
-    await expectCheckout(new SmokeDomPage() as unknown as Page)
+    await expectCheckout(new SmokeDomPage(() => mocks.pathname) as unknown as Page)
     expect(mocks.checkout).not.toHaveBeenCalled()
   })
 
   it('rejects a failed logging response despite the optimistic check', async () => {
-    const page = new SmokeDomPage()
+    const page = new SmokeDomPage(() => mocks.pathname)
     mount(<Logging page={page} success={false} />, locale)
     await expect(logSmokeHabit(page as unknown as Page, 'Smoke log')).rejects.toThrow(/truthy/)
   })
 
-  it.each(['initial', 'reload', 'both'] as const)('recovers a lost list options click on %s', async (lostAt) => {
-    const page = new SmokeDomPage()
-    const presses = { initial: 0, reload: 0 }
-    let phase: 'initial' | 'reload' = 'initial'
-    const onOptionsPress = () => {
-      presses[phase] += 1
-      return (lostAt !== phase && lostAt !== 'both') || presses[phase] > 1
-    }
-    const view = mount(<Logging page={page} onOptionsPress={onOptionsPress} />, locale)
-    const reloaded = vi.fn(async () => {
-      phase = 'reload'
-      view.rerender(<Logging key="reload" page={page} completed onOptionsPress={onOptionsPress} />)
-      expect(document.querySelector('[data-habit-title="Smoke log"]')).toBeNull()
-    })
+  it('logs through the check of the dial and reads the done check after the reload', async () => {
+    const page = new SmokeDomPage(() => mocks.pathname)
+    const view = mount(<Logging page={page} />, locale)
+    const reloaded = vi.fn(async () => { view.rerender(<Logging key="reload" page={page} completed />) })
     page.setReload(reloaded)
 
     await logSmokeHabit(page as unknown as Page, 'Smoke log')
 
     expect(reloaded).toHaveBeenCalledTimes(1)
-    expect(presses).toEqual({ initial: lostAt === 'reload' ? 1 : 2, reload: lostAt === 'initial' ? 1 : 2 })
-    expect(document.querySelector('[data-habit-title="Smoke log"]')).toHaveAttribute('data-status', 'done')
-    expect(screen.queryByRole('menuitem')).toBeNull()
-  })
-
-  it('keeps an already open list options menu open until Show done is chosen', async () => {
-    const page = new SmokeDomPage()
-    const onOptionsPress = vi.fn(() => true)
-    const view = mount(<Logging page={page} initiallyOpen onOptionsPress={onOptionsPress} />, locale)
-    page.setReload(async () => {
-      view.rerender(<Logging key="reload" page={page} completed initiallyOpen onOptionsPress={onOptionsPress} />)
-    })
-
-    await logSmokeHabit(page as unknown as Page, 'Smoke log')
-
-    expect(onOptionsPress).not.toHaveBeenCalled()
-    expect(document.querySelector('[data-habit-title="Smoke log"]')).toHaveAttribute('data-status', 'done')
+    expect(screen.getByRole('button', { name: `${(locale === 'en' ? en : ptBR).habits.actions.unlog}: Smoke log` })).toHaveAttribute('aria-pressed', 'true')
   })
 
   it('respects the real logging control disabled reason', async () => {
-    const messages = locale === 'en' ? en : ptBR
-    mount(<>
-      <button>{messages.habits.listOptions}</button>
-      <button role="menuitem">{messages.habits.showCompletedMenu}</button>
-      <HabitRow habit={createMockHabit({ title: 'Smoke log' })}
-        completionReadOnly completionReason="Logging unavailable" />
-    </>, locale)
-    await expect(logSmokeHabit(new SmokeDomPage() as unknown as Page, 'Smoke log')).rejects.toThrow(/aria-disabled/)
+    mount(<Logging page={new SmokeDomPage(() => mocks.pathname)} loggable={false} />, locale)
+    await expect(logSmokeHabit(new SmokeDomPage(() => mocks.pathname) as unknown as Page, 'Smoke log')).rejects.toThrow(/0 matches/)
   })
 })

@@ -1,0 +1,50 @@
+'use client'
+
+import { useLocale, useTranslations } from 'next-intl'
+import type { Goal } from '@orbit/shared/types/goal'
+import { getFriendlyErrorMessage, goalAmountFromStepper, goalNumber, readTypedNumber } from '@orbit/shared/utils'
+import { NumberStepper } from '@/components/kit/number-stepper'
+import { Desk } from '@/components/kit/desk'
+import { SentenceScreen } from '@/components/kit/screens'
+import { Sentence, SentenceWord } from '@/components/kit/sentence'
+import { FlowTop } from '@/components/kit/top-bar'
+import { Caption, ErrorText } from '@/components/kit/words'
+import { DiscardChangesSheet } from '@/components/ui/discard-changes-sheet'
+import { FlowScreen } from '@/components/ui/flow-screen'
+import { Input } from '@/components/ui/input'
+import { PillButton } from '@/components/ui/pill-button'
+import { useDismissGuard } from '@/hooks/use-dismiss-guard'
+import { useGoalProgressEntry } from '@/hooks/use-goal-progress-entry'
+import { useUpdateGoalProgress } from '@/hooks/use-goals'
+
+/** Update the progress as one sentence: the number is the word in change, and the note is on the desk. */
+export function GoalProgressSentence({ goal, refetch, onClose }: Readonly<{ goal: Goal; refetch: () => Promise<unknown>; onClose: () => void }>) {
+  const t = useTranslations()
+  const locale = useLocale()
+  const update = useUpdateGoalProgress()
+  const entry = useGoalProgressEntry(goal.currentValue, goal.targetValue, (request) => update.mutateAsync({ goalId: goal.id, data: request, goalName: goal.title, goalCount: goal.targetValue, goalUnit: goal.unit }), refetch, locale)
+  const error = entry.failure ? getFriendlyErrorMessage(entry.failure, t, 'goals.errors.progress', 'goalProgress') : ''
+  const discard = useDismissGuard({ isDirty: entry.isDirty, onDismiss: onClose })
+  const requestClose = () => { if (!entry.busy) discard.requestDismiss() }
+  const save = async () => { if (!entry.busy && await entry.submit()) onClose() }
+  const value = entry.value || '0'
+  return (
+    <FlowScreen label={t('goals.updateProgress')} onDismiss={requestClose}>
+    <SentenceScreen
+      top={<FlowTop position={1} total={1} progressLabel={t('habits.flow.progress', { position: 1, total: 1 })} backLabel={t('habits.flow.back')} closeLabel={t('habits.flow.close')} onBack={requestClose} onClose={requestClose} />}
+      scene={{ act: 'guide', options: { target: 'sky', name: 'book', looks: [[0, 0.05]] } }}
+      sentence={<Sentence>{t('goalSentence.done')} <SentenceWord active label={t('goals.form.progressQuestion')} onPress={() => undefined}>{value}</SentenceWord> {t('goalSentence.of', { target: goalNumber(goal.targetValue, locale), unit: goal.unit })}</Sentence>}
+      desk={(
+        <Desk ways={<PillButton loading={entry.busy} onClick={() => void save()}>{t('common.save')}</PillButton>}>
+          <NumberStepper value={readTypedNumber(entry.value) ?? 0} min={0} unit={t('goalSentence.ofTarget', { target: goalNumber(goal.targetValue, locale) })} lessLabel={t('goals.form.targetLess')} moreLabel={t('goals.form.targetMore')} onChange={(next) => entry.setValue(goalAmountFromStepper(next, locale))} typing={{ text: entry.value, label: t('goals.form.progressQuestion'), onText: entry.setValue, onSubmit: () => void save() }} />
+          {entry.errorKey ? <ErrorText>{t(entry.errorKey)}</ErrorText> : null}
+          {entry.exceedsTarget ? <Caption>{t('goals.form.progressExceedsTarget')}</Caption> : null}
+          <Input label={t('goals.progressNote')} hideLabel placeholder={t('goals.progressNote')} name="progressNote" value={entry.note} onChange={entry.setNote} autoComplete="off" disabled={entry.busy} error={entry.noteErrorKey ? t(entry.noteErrorKey) : undefined} focusRequest={entry.noteFocusRequest} />
+          {error ? <ErrorText>{error}</ErrorText> : null}
+        </Desk>
+      )}
+    />
+    <DiscardChangesSheet open={discard.showDiscardDialog} onKeepEditing={discard.cancelDismiss} onDiscard={discard.confirmDismiss} />
+    </FlowScreen>
+  )
+}

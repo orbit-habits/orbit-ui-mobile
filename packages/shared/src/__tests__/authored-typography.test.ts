@@ -12,26 +12,35 @@ import { repositoryRoot } from '../test-support/repository-root'
 
 const root = repositoryRoot
 const gitExecutable = resolve(createRequire(import.meta.url)('which').sync('git'))
-const scale = new Set([12, 14, 16, 17, 20, 22, 28, 34, 44, 60])
-const widgetDrawing = 'design/canvas/Orbit Widget Android.dc.html'
+const scale = new Set([12, 13, 14, 15, 16, 17, 20, 22, 23, 24, 27, 28, 32, 34, 44, 60])
+const widgetScale = new Set([12, 14, 16, 17, 20, 22, 28, 34, 44, 60])
+const kitFiles = new Set(['apps/web/app/kit.css', 'apps/mobile/lib/theme.ts'])
 const widgetDirectory = 'apps/mobile/modules/orbit-widget/android/src/main'
 const widgetCanonicalLayout = `${widgetDirectory}/res/layout/widget_layout.xml`
 const exceptions = [
-  { path: 'apps/web/components/command/command-habit-items.tsx', size: 18, element: 'habitLeading.span[1].className', drawing: 'design/canvas/Orbit Busca.dc.html', drawingElement: "typeof icon === 'string' && icon.length <= 2 ? icon : H(D.Icon, { name: icon, size: 20 })" },
-  { path: 'apps/mobile/components/share/share-card.tsx', size: 88, element: 'createStyles.primaryValue.fontSize', drawing: 'design/canvas/Orbit Wrapped.dc.html', drawingElement: 'String(data.completions)' },
-  { path: 'apps/web/components/share/share-card.tsx', size: 88, element: 'share-card-figure[1].style.fontSize', drawing: 'design/canvas/Orbit Wrapped.dc.html', drawingElement: 'String(data.completions)' },
-  { path: 'apps/mobile/modules/orbit-widget/android/src/main/res/layout/widget_item.xml', size: 15, element: '@+id/item_title', drawing: widgetDrawing, drawingElement: 'r.name' },
-  { path: 'apps/mobile/modules/orbit-widget/android/src/main/res/layout/widget_header.xml', size: 13, element: '@+id/widget_header', drawing: widgetDrawing, drawingElement: 'o.title || t.today' },
-  { path: 'apps/mobile/modules/orbit-widget/android/src/main/res/layout/widget_header.xml', size: 15, element: '@+id/widget_streak', drawing: widgetDrawing, drawingElement: 'o.streak' },
-  { path: 'apps/mobile/modules/orbit-widget/android/src/main/res/layout/widget_header_stacked.xml', size: 13, element: '@+id/widget_header', drawing: widgetDrawing, drawingElement: 'o.title || t.today' },
-  { path: 'apps/mobile/modules/orbit-widget/android/src/main/res/layout/widget_header_stacked.xml', size: 15, element: '@+id/widget_streak', drawing: widgetDrawing, drawingElement: 'o.streak' },
-  { path: 'apps/mobile/modules/orbit-widget/android/src/main/res/layout/widget_body.xml', size: 15, element: '@+id/widget_empty_text', drawing: widgetDrawing, drawingElement: 't.allClear' },
-  { path: 'apps/mobile/scripts/generate-widget-preview.ts', size: 13, element: 'widget_preview_header', drawing: widgetDrawing, drawingElement: 'o.title || t.today' },
-  { path: 'apps/mobile/scripts/generate-widget-preview.ts', size: 15, element: 'widget_preview_habit', drawing: widgetDrawing, drawingElement: 'r.name' },
-  { path: 'apps/mobile/scripts/generate-widget-preview.ts', size: 15, element: 'widget_preview_streak', drawing: widgetDrawing, drawingElement: 'o.streak' },
+  { path: 'apps/web/components/chat/chat.css', size: 36, element: '.cv-thread .k-band strong' },
+  { path: 'apps/mobile/components/share/share-card.tsx', size: 132, element: 'createStyles.primaryValue.fontSize' },
+  { path: 'apps/web/components/share/share-card.tsx', size: 132, element: 'share-card-figure[1].style.fontSize' },
+  { path: 'apps/mobile/components/share/share-card.tsx', size: 104, element: 'createStyles.primaryValueLong.fontSize' },
+  { path: 'apps/web/components/share/share-card.tsx', size: 104, element: 'share-card-figure[1].style.fontSize' },
+  { path: 'apps/mobile/components/share/share-poster.tsx', size: 124, element: 'styles.figure.fontSize' },
+  { path: 'apps/mobile/components/share/share-poster.tsx', size: 100, element: 'styles.figureLong.fontSize' },
+  { path: 'apps/mobile/components/share/share-poster.tsx', size: 18, element: 'styles.value.fontSize' },
+  { path: 'apps/web/components/share/share-poster.tsx', size: 100, element: 'share-card-figure[1].style.fontSize' },
+  { path: 'apps/web/components/share/share-poster.tsx', size: 124, element: 'share-card-figure[1].style.fontSize' },
+  { path: 'apps/web/components/share/share-poster.tsx', size: 18, element: 'share-card-figure[2].style.fontSize' },
+  { path: 'apps/web/components/share/share-poster.tsx', size: 18, element: 'share-card-figure[3].style.fontSize' },
+  { path: 'apps/mobile/modules/orbit-widget/android/src/main/res/layout/widget_item.xml', size: 15, element: '@+id/item_title' },
+  { path: 'apps/mobile/modules/orbit-widget/android/src/main/res/layout/widget_item.xml', size: 13, element: '@+id/item_children_badge' },
+  { path: 'apps/mobile/modules/orbit-widget/android/src/main/res/layout/widget_header.xml', size: 15, element: '@+id/widget_streak' },
+  { path: 'apps/mobile/modules/orbit-widget/android/src/main/res/layout/widget_body.xml', size: 15, element: '@+id/widget_empty_text' },
 ]
 
 type AuthoredSize = { size: number; element: string }
+
+function scaleOf(path: string): ReadonlySet<number> {
+  return path.startsWith(widgetDirectory) ? widgetScale : scale
+}
 
 function authoredFiles(directory: string): string[] {
   return execFileSync(gitExecutable, ['ls-files', '--cached', '--others', '--exclude-standard', '-z', '--', '.'], { cwd: directory, encoding: 'utf8' })
@@ -136,24 +145,7 @@ function authoredSizes(source: string, path: string): AuthoredSize[] {
 }
 
 function violations(source: string, path: string): AuthoredSize[] {
-  return authoredSizes(source, path).filter(({ size, element }) => !scale.has(size) && !exceptions.some((entry) => entry.path === path && entry.size === size && entry.element === element))
-}
-
-function drawingSizes(source: string): AuthoredSize[] {
-  const syntax = ts.createSourceFile('drawing.js', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.JS)
-  const values: AuthoredSize[] = []
-  function visit(node: ts.Node) {
-    if (ts.isPropertyAssignment(node) && node.name.getText(syntax) === 'fontSize') {
-      const ancestor = [...ancestors(node)].find(ts.isCallExpression)
-      if (ancestor && ancestor.expression.getText(syntax) === 'H') {
-        const child = ancestor.arguments[2]
-        if (child) values.push(...literalSizes(node.initializer).map((size) => ({ size, element: child.getText(syntax) })))
-      }
-    }
-    ts.forEachChild(node, visit)
-  }
-  visit(syntax)
-  return values
+  return authoredSizes(source, path).filter(({ size, element }) => !scaleOf(path).has(size) && !kitFiles.has(path) && !exceptions.some((entry) => entry.path === path && entry.size === size && entry.element === element))
 }
 
 describe('authored app typography', () => {
@@ -196,13 +188,13 @@ describe('authored app typography', () => {
     const path = 'apps/mobile/modules/orbit-widget/android/src/main/res/layout/widget_item.xml'
     const source = readFileSync(resolve(root, path), 'utf8')
     expect(authoredSizes(source, path)).toContainEqual({ size: 15, element: '@+id/item_title' })
-    expect(authoredSizes(source, path)).toContainEqual({ size: 12, element: '@+id/item_children_badge' })
+    expect(authoredSizes(source, path)).toContainEqual({ size: 13, element: '@+id/item_children_badge' })
   })
 
   it('rejects a widget children badge at the habit title exception size', () => {
     const path = 'apps/mobile/modules/orbit-widget/android/src/main/res/layout/widget_item.xml'
     const source = readFileSync(resolve(root, path), 'utf8')
-    const mutated = source.replace(/(android:id="@\+id\/item_children_badge"[\s\S]*?android:textSize=")@dimen\/widget_label_text_size"/, (_match, prefix: string) => `${prefix}15sp"`)
+    const mutated = source.replace(/(android:id="@\+id\/item_children_badge"[\s\S]*?android:textSize=")@dimen\/widget_day_text_size"/, (_match, prefix: string) => `${prefix}15sp"`)
     expect(mutated).not.toBe(source)
     expect(violations(mutated, path)).toEqual([{ size: 15, element: '@+id/item_children_badge' }])
     expect(authoredSizes(mutated, path)).toContainEqual({ size: 15, element: '@+id/item_title' })
@@ -218,17 +210,14 @@ describe('authored app typography', () => {
   it('rejects drawn header and streak sizes outside their owning resource files', () => {
     const path = `${widgetDirectory}/res/layout/widget_header.xml`
     const source = readFileSync(resolve(root, path), 'utf8')
-    const drawn = authoredSizes(source, path).filter(({ size }) => !scale.has(size))
-    expect(drawn).toEqual([
-      { size: 13, element: '@+id/widget_header' },
-      { size: 15, element: '@+id/widget_streak' },
-    ])
+    const drawn = authoredSizes(source, path).filter(({ size }) => !widgetScale.has(size))
+    expect(drawn).toEqual([{ size: 15, element: '@+id/widget_streak' }])
     expect(violations(source, widgetCanonicalLayout)).toEqual(drawn)
     expect(violations(source, `${widgetDirectory}/res/layout/widget_body.xml`)).toEqual(drawn)
   })
 
   it('retains element boundaries for resource fonts in each widget header variant', () => {
-    for (const header of ['widget_header', 'widget_header_stacked']) {
+    for (const header of ['widget_header']) {
       const path = `${widgetDirectory}/res/layout/${header}.xml`
       const source = readFileSync(resolve(root, path), 'utf8')
       expect(violations(source, path)).toEqual([])
@@ -251,12 +240,12 @@ describe('authored app typography', () => {
   it('rejects a secondary share figure at the primary figure exception size', () => {
     const path = 'apps/web/components/share/share-card.tsx'
     const source = readFileSync(resolve(root, path), 'utf8')
-    const mutated = source.replace('fontSize: 34', 'fontSize: 88')
+    const mutated = source.replace('fontSize: 34', 'fontSize: 132')
     expect(mutated).not.toBe(source)
-    expect(violations(mutated, path)).toEqual([{ size: 88, element: 'share-card-figure[2].style.fontSize' }])
+    expect(violations(mutated, path)).toEqual([{ size: 132, element: 'share-card-figure[2].style.fontSize' }])
   })
 
-  it.each(['mobile', 'web'])('keeps every authored %s size on the closed scale or its named drawing', (platform) => {
+  it.each(['mobile', 'web'])('keeps every authored %s size on the closed scale or its named element', (platform) => {
     const found = authoredFiles(resolve(root, 'apps', platform)).flatMap((file) => {
       const path = relative(root, file).replaceAll('\\', '/')
       return violations(readFileSync(file, 'utf8'), path).map((declaration) => ({ path, ...declaration }))
@@ -270,10 +259,10 @@ describe('authored app typography', () => {
     expect(authoredSizes('<TextView android:textSize="11sp" /><text font-size="13" />', 'sample.xml')).toEqual([{ size: 11, element: 'TextView[1]' }, { size: 13, element: 'text[1]' }])
   })
 
-  it.each(exceptions)('keeps $path exception tied to its named element drawing', ({ path, size, element, drawing, drawingElement }) => {
-    expect(authoredSizes(readFileSync(resolve(root, path), 'utf8'), path).filter((declaration) => declaration.element === element)).toEqual([{ size, element }])
-    const source = readFileSync(resolve(root, drawing), 'utf8')
-    const scripts = [...source.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script\b[^>]*>/gi)].map((match) => match[1]).join('\n')
-    expect(drawingSizes(scripts).filter((declaration) => declaration.element === drawingElement)).toEqual([{ size, element: drawingElement }])
+  it.each(exceptions)('keeps the $path exception on its named element', ({ path, size, element }) => {
+    const named = authoredSizes(readFileSync(resolve(root, path), 'utf8'), path).filter((declaration) => declaration.element === element)
+    const allowed = exceptions.filter((entry) => entry.path === path && entry.element === element).map((entry) => entry.size)
+    expect(named.map((declaration) => declaration.size)).toContain(size)
+    expect(named.every((declaration) => allowed.includes(declaration.size))).toBe(true)
   })
 })

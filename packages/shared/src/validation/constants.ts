@@ -10,7 +10,6 @@ export const MAX_TAGS_PER_HABIT = 5
 export const MAX_GOALS_PER_HABIT = 10
 export const MAX_HABITS_PER_GOAL = 20
 export const MAX_GOAL_TITLE_LENGTH = 200
-export const MAX_GOAL_DESCRIPTION_LENGTH = 500
 export const MAX_GOAL_UNIT_LENGTH = 50
 export const MAX_GOAL_PROGRESS_NOTE_LENGTH = 500
 export const MAX_SCHEDULED_REMINDERS = 5

@@ -64,6 +64,27 @@ function props(overrides: Record<string, unknown> = {}): ComposerProps {
   } as ComposerProps
 }
 
+async function openMenu(actions: string) {
+  fireEvent.pointerDown(screen.getByRole('button', { name: actions }), { button: 0, ctrlKey: false })
+  await waitForLazyContent()
+  return screen.findByRole('menu')
+}
+
+async function choose(name: string, actions: string = words.actions) {
+  const menu = await openMenu(actions)
+  fireEvent.click(within(menu).getByRole('menuitem', { name }))
+}
+
+async function menuHas(name: string, actions: string = words.actions) {
+  const trigger = screen.queryByRole('button', { name: actions })
+  if (!trigger) return false
+  const menu = await openMenu(actions)
+  const found = within(menu).queryByRole('menuitem', { name }) !== null
+  fireEvent.keyDown(menu, { key: 'Escape' })
+  await waitFor(() => expect(screen.queryByRole('menu')).not.toBeInTheDocument())
+  return found
+}
+
 describe('clipboard composer control', () => {
   beforeEach(() => { authSession.isAuthenticated = true; authSession.user = { userId: 'account-a' } })
   afterEach(() => { vi.unstubAllGlobals(); useAppToastStore.getState().dismissAllToasts() })
@@ -85,20 +106,22 @@ describe('clipboard composer control', () => {
     }
     render(<ControlledComposer />)
     expect(readText).not.toHaveBeenCalled()
-    const paste = screen.getByRole('button', { name: messages.shell.composer.paste })
-    expect(paste.parentElement?.firstElementChild).toBe(paste)
-    expect(screen.queryByRole('button', { name: messages.shell.composer.clear })).not.toBeInTheDocument()
-    fireEvent.click(paste)
+    const first = await openMenu(messages.shell.composer.actions)
+    expect(within(first).getAllByRole('menuitem')[0]).toHaveAccessibleName(messages.shell.composer.paste)
+    expect(within(first).queryByRole('menuitem', { name: messages.shell.composer.clear })).not.toBeInTheDocument()
+    fireEvent.click(within(first).getAllByRole('menuitem')[0]!)
     const input = screen.getByRole('textbox') as HTMLTextAreaElement
     await waitFor(() => expect(input).toHaveValue('Pasted\nmessage'))
     expect(onChangeValue).toHaveBeenCalledExactlyOnceWith('Pasted\nmessage')
     await waitFor(() => expect(input).toHaveFocus())
     expect(input.selectionStart).toBe(input.value.length)
     expect(input.selectionEnd).toBe(input.value.length)
-    expect(screen.queryByRole('button', { name: messages.shell.composer.paste })).not.toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: messages.shell.composer.clear }))
-    expect(screen.getByRole('button', { name: messages.shell.composer.paste })).toBeInTheDocument()
-    expect(input).toHaveValue('')
+    const second = await openMenu(messages.shell.composer.actions)
+    expect(within(second).getAllByRole('menuitem')[0]).toHaveAccessibleName(messages.shell.composer.clear)
+    expect(within(second).queryByRole('menuitem', { name: messages.shell.composer.paste })).not.toBeInTheDocument()
+    fireEvent.click(within(second).getAllByRole('menuitem')[0]!)
+    await waitFor(() => expect(input).toHaveValue(''))
+    expect(await menuHas(messages.shell.composer.paste, messages.shell.composer.actions)).toBe(true)
     expect(onAttachRemove).not.toHaveBeenCalled()
     expect(screen.getByText('walk.png')).toBeInTheDocument()
   })
@@ -107,7 +130,7 @@ describe('clipboard composer control', () => {
     clipboard(vi.fn().mockResolvedValue(''))
     const onChangeValue = vi.fn()
     render(<Composer {...props({ words: messages.shell.composer, onChangeValue })} />)
-    fireEvent.click(screen.getByRole('button', { name: messages.shell.composer.paste }))
+    await choose(messages.shell.composer.paste, messages.shell.composer.actions)
     await waitFor(() => expect(useAppToastStore.getState().currentToast?.toast).toMatchObject({ kind: 'neutral', message: messages.shell.composer.nothingToPaste }))
     expect(onChangeValue).not.toHaveBeenCalled()
   })
@@ -116,7 +139,7 @@ describe('clipboard composer control', () => {
     const readText = clipboard(vi.fn().mockRejectedValue(new Error('Permission denied')))
     const onChangeValue = vi.fn()
     render(<Composer {...props({ onChangeValue })} />)
-    await act(async () => fireEvent.click(screen.getByRole('button', { name: words.paste })))
+    await choose(words.paste)
     expect(readText).toHaveBeenCalledOnce()
     expect(onChangeValue).not.toHaveBeenCalled()
     expect(useAppToastStore.getState().currentToast).toBeNull()
@@ -130,27 +153,28 @@ describe('clipboard composer control', () => {
       return <Composer {...props({ value, onChangeValue: setValue })} />
     }
     render(<ControlledComposer />)
-    fireEvent.click(screen.getByRole('button', { name: words.paste }))
+    await choose(words.paste)
     const input = screen.getByRole('textbox')
     fireEvent.change(input, { target: { value: 'New draft' } })
-    fireEvent.click(screen.getByRole('button', { name: words.clear }))
-    fireEvent.click(screen.getByRole('button', { name: words.paste }))
+    await choose(words.clear)
+    await choose(words.paste)
     await waitFor(() => expect(input).toHaveValue('New clipboard'))
     expect(readText).toHaveBeenCalledTimes(2)
     await act(async () => { resolveFirst('Old clipboard'); await Promise.resolve() })
     expect(input).toHaveValue('New clipboard')
   })
 
-  it.each([{}, { clipboard: {} }])('omits paste when clipboard reading is unavailable', navigator => {
+  it.each([{}, { clipboard: {} }])('omits paste when clipboard reading is unavailable', async navigator => {
     vi.stubGlobal('navigator', navigator)
-    render(<Composer {...props()} />)
-    expect(screen.queryByRole('button', { name: words.paste })).not.toBeInTheDocument()
+    render(<Composer {...props({ onAttachFile: vi.fn(), attachWords })} />)
+    expect(await menuHas(words.paste)).toBe(false)
   })
 
-  it.each(['recording', 'transcribing', 'sending', 'offline', 'atLimit'])('omits paste while %s', state => {
+  it.each(['recording', 'transcribing', 'sending', 'offline', 'atLimit'])('omits paste while %s', async state => {
     clipboard()
     render(<Composer {...props({ state, limitReason: 'reason', onVoice: vi.fn(), voiceWords })} />)
-    expect(screen.queryByRole('button', { name: words.paste })).not.toBeInTheDocument()
+    expect(screen.queryByRole('menuitem', { name: words.paste })).not.toBeInTheDocument()
+    expect(await menuHas(words.paste)).toBe(false)
   })
 
   it.each(['text', 'empty'])('discards a pending %s read across account transitions and permits a fresh paste', async result => {
@@ -158,12 +182,12 @@ describe('clipboard composer control', () => {
     const readText = clipboard(vi.fn().mockImplementationOnce(() => new Promise<string>(complete => { resolve = complete })).mockResolvedValue('New account text'))
     const onChangeValue = vi.fn()
     render(<Composer {...props({ onChangeValue })} />)
-    fireEvent.click(screen.getByRole('button', { name: words.paste }))
+    await choose(words.paste)
     act(() => { advanceAccountGeneration(); advanceAccountGeneration() })
     await act(async () => resolve(result === 'text' ? 'Previous account text' : ''))
     expect(onChangeValue).not.toHaveBeenCalled()
     expect(useAppToastStore.getState().currentToast).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: words.paste }))
+    await choose(words.paste)
     await waitFor(() => expect(onChangeValue).toHaveBeenCalledExactlyOnceWith('New account text'))
     expect(readText).toHaveBeenCalledTimes(2)
   })
@@ -174,7 +198,7 @@ describe('clipboard composer control', () => {
       clipboard(vi.fn(() => new Promise<string>(complete => { resolve = complete })))
       const onChangeValue = vi.fn()
       render(<Composer {...props({ onChangeValue })} />)
-      fireEvent.click(screen.getByRole('button', { name: words.paste }))
+      await choose(words.paste)
       authSession.isAuthenticated = account !== 'signed-out'
       authSession.user = { userId: account === 'signed-out' ? 'account-a' : account }
       await act(async () => resolve(result === 'text' ? 'Previous account text' : ''))
@@ -188,7 +212,7 @@ describe('clipboard composer control', () => {
     clipboard(vi.fn(() => new Promise<string>(complete => { resolve = complete })))
     const onChangeValue = vi.fn()
     render(<Composer {...props({ onChangeValue })} />)
-    fireEvent.click(screen.getByRole('button', { name: words.paste }))
+    await choose(words.paste)
     act(() => advanceSessionEpoch())
     await act(async () => resolve('Same account text'))
     expect(onChangeValue).toHaveBeenCalledExactlyOnceWith('Same account text')
@@ -199,7 +223,7 @@ describe('clipboard composer control', () => {
     clipboard(vi.fn(() => new Promise<string>(complete => { resolve = complete })))
     const onChangeValue = vi.fn()
     const view = render(<Composer {...props({ onChangeValue })} />)
-    fireEvent.click(screen.getByRole('button', { name: words.paste }))
+    await choose(words.paste)
     view.rerender(<Composer {...props({ value: 'new draft', onChangeValue })} />)
     await act(async () => resolve('old clipboard'))
     expect(onChangeValue).not.toHaveBeenCalled()
@@ -209,7 +233,7 @@ describe('clipboard composer control', () => {
 
 describe('Composer', () => {
   it.each([false, true].flatMap(withOpener => ['idle', 'sending'].map(state => ({ withOpener, state }))))('uses one send icon with opener=$withOpener in $state', ({ withOpener, state }) => {
-    render(<Composer {...props({ state, value: 'Draft', suggestions: [], ...(withOpener ? { onOpenConversation: vi.fn(), conversationLabel: 'Open conversation' } : {}) })} />)
+    render(<Composer {...props({ state, value: 'Draft', suggestions: [], ...(withOpener ? { onOpenConversation: vi.fn() } : {}) })} />)
     const send = screen.getByRole('button', { name: words.send })
     expect(send.textContent).toBe('')
     expect(send.querySelector('[data-asset^="orbit-mascot"]')).toBeNull()
@@ -218,7 +242,7 @@ describe('Composer', () => {
   })
 
   it.each([en, ptBR].flatMap(messages => (['idle', 'atLimit', 'offline', 'sending'] as const).map(state => ({ messages, state }))))(
-    'owns the persistent input minimum and inert action reservation before effects while $state', ({ messages, state }) => {
+    'owns the persistent input minimum before effects while $state', ({ messages, state }) => {
       const configuration = props({ suggestions: [], words: { ...messages.shell.composer,
         placeholder: state === 'atLimit' ? messages.shell.composer.limit.placeholder : messages.shell.composer.placeholder },
         state, limitReason: 'reason', onAttachFile: vi.fn(), attachWords })
@@ -229,25 +253,23 @@ describe('Composer', () => {
       expect(minimum).toHaveTextContent(messages.shell.composer.inputLabel)
       expect(minimum).toHaveAttribute('aria-hidden', 'true')
       expect(minimum).not.toHaveAttribute('tabindex')
-      expect(initial.querySelector('[data-composer-text-action-slot]')).toBeEmptyDOMElement()
       const view = render(<Composer {...configuration} />)
       try {
         const mounted = view.container.querySelector('[data-composer-input-minimum]')!
         expect(mounted.outerHTML).toBe(minimum.outerHTML)
         expect(screen.getAllByRole('textbox')).toHaveLength(1)
         expect(screen.getByRole('textbox')).toHaveAttribute('aria-label', messages.shell.composer.inputLabel)
-        expect(view.container.querySelectorAll('[data-composer-text-action-slot]')).toHaveLength(1)
       } finally { view.unmount() }
     },
   )
 
-  it.each([en, ptBR].flatMap(messages => (['idle', 'atLimit'] as const).map(initialState => ({ messages, initialState }))))('measures the prompt and reserved actions from $initialState through mounted allowance changes', async ({ messages, initialState }) => {
+  it.each([en, ptBR].flatMap(messages => (['idle', 'atLimit'] as const).map(initialState => ({ messages, initialState }))))('measures the prompt from $initialState through mounted allowance changes', async ({ messages, initialState }) => {
     const readText = vi.fn().mockResolvedValue('Pasted message')
     vi.stubGlobal('navigator', { clipboard: { readText } })
     const onSend = vi.fn()
     const onChangeValue = vi.fn()
     const configuration = props({ suggestions: [], words: messages.shell.composer, onSend, onChangeValue, state: initialState, limitReason: 'reason',
-      onOpenConversation: vi.fn(), conversationLabel: messages.todayAstra.openConversation,
+      onOpenConversation: vi.fn(),
       onAttachFile: vi.fn(), attachWords, attachments: [{ id: 'image', kind: 'image', name: 'walk.png' }], onAttachRemove: vi.fn() })
     function Mounted({ configuration }: Readonly<{ configuration: ComposerProps }>) {
       const [value, setValue] = useState('')
@@ -281,23 +303,14 @@ describe('Composer', () => {
     try {
       const measure = () => act(() => document.fonts.dispatchEvent(new Event('loadingdone')))
       await measure()
-      const reservedSlot = textControls.querySelector('[data-composer-text-action-slot]')!
-      expect(reservedSlot).not.toBeNull()
-      expect(reservedSlot).toBeEmptyDOMElement()
       expect(row.querySelector('[data-composer-input-minimum]')).toHaveTextContent(messages.shell.composer.inputLabel)
-      expect(screen.queryByRole('button', { name: messages.shell.composer.paste })).not.toBeInTheDocument()
       for (const state of ['atLimit', 'idle', 'sending', 'idle'] as const) {
         view.rerender(<Mounted configuration={props({ ...configuration, state, limitReason: 'reason',
           words: { ...messages.shell.composer, placeholder: state === 'atLimit' ? messages.shell.composer.limit.placeholder : messages.shell.composer.placeholder } })} />)
         await measure()
-        expect(textControls.querySelector('[data-composer-text-action-slot]')).toBe(reservedSlot)
-        expect(reservedSlot).toBeEmptyDOMElement()
-        expect(screen.queryByRole('button', { name: messages.shell.composer.paste })).not.toBeInTheDocument()
       }
       width = 568
       await measure()
-      expect(textControls.querySelector('[data-composer-text-action-slot]')).toBe(reservedSlot)
-      expect(screen.getAllByRole('button', { name: messages.shell.composer.paste })).toHaveLength(1)
       width = 380
       await measure()
       fireEvent.pointerDown(screen.getByRole('button', { name: messages.shell.composer.actions }), { button: 0, ctrlKey: false })
@@ -328,7 +341,7 @@ describe('Composer', () => {
     }
   })
 
-  it.each([en, ptBR])('shows each suggestion action with only the decorative mark', messages => {
+  it.each([en, ptBR])('shows each suggestion action as its words with no mark', messages => {
     astraCopy.name = messages.nav.astra
     const chips = suggestions(3)
     const view = render(<Composer {...props({ suggestions: chips })} />)
@@ -337,10 +350,7 @@ describe('Composer', () => {
       for (const [index, control] of controls.entries()) {
         expect(control).toHaveAccessibleName(chips[index]!.label)
         expect(within(control).queryByText(messages.nav.astra, { exact: true })).not.toBeInTheDocument()
-        expect(control.querySelectorAll('svg')).toHaveLength(1)
-        expect(control.querySelector('svg')).toHaveAttribute('data-asset', 'orbit-mascot')
-        expect(control.querySelector('svg')).toHaveAttribute('aria-hidden', 'true')
-        expect(control.querySelector('svg')).toHaveAttribute('color', 'var(--fg-1)')
+        expect(control.querySelectorAll('svg')).toHaveLength(0)
       }
       fireEvent.click(controls[1]!)
       expect(chips[1]!.onSelect).toHaveBeenCalledOnce()
@@ -368,24 +378,23 @@ describe('Composer', () => {
     expect(screen.getAllByRole('button', { name: /chip sentinel/ })).toHaveLength(3)
   })
 
-  it.each([{ messages: en, label: 'Clear message' }, { messages: ptBR, label: 'Limpar mensagem' }])('localizes the clear name to $label', ({ messages, label }) => {
+  it.each([{ messages: en, label: 'Clear message' }, { messages: ptBR, label: 'Limpar mensagem' }])('localizes the clear name to $label', async ({ messages, label }) => {
     render(<Composer {...props({ value: 'draft', words: messages.shell.composer })} />)
-    expect(screen.getByRole('button', { name: label })).toBeInTheDocument()
+    expect(await menuHas(label, messages.shell.composer.actions)).toBe(true)
   })
 
-  it.each(['oi', '   ', '\n'])('shows clear as the first trailing control for typed text %j', value => {
+  it.each(['oi', '   ', '\n'])('shows clear as the first item of the plus menu for typed text %j', async value => {
     render(<Composer {...props({ value, onVoice: vi.fn(), voiceWords })} />)
-    const clear = screen.getByRole('button', { name: words.clear })
-    expect(clear.closest('[data-composer-trailing-controls]')).not.toBeNull()
-    expect(clear.parentElement?.firstElementChild).toBe(clear)
+    const menu = await openMenu(words.actions)
+    expect(within(menu).getAllByRole('menuitem')[0]).toHaveAccessibleName(words.clear)
   })
 
-  it.each(['idle', 'recording', 'transcribing', 'sending', 'offline', 'atLimit'])('hides clear when empty or unavailable in %s', state => {
+  it.each(['idle', 'recording', 'transcribing', 'sending', 'offline', 'atLimit'])('hides clear when empty or unavailable in %s', async state => {
     render(<Composer {...props({ state, value: state === 'idle' ? '' : 'draft', onVoice: vi.fn(), voiceWords })} />)
-    expect(screen.queryByRole('button', { name: words.clear })).not.toBeInTheDocument()
+    expect(await menuHas(words.clear)).toBe(false)
   })
 
-  it.each([false, true])('clears through value changes and restores focus with an attachment: %s', attached => {
+  it.each([false, true])('clears through value changes and restores focus with an attachment: %s', async attached => {
     const onChangeValue = vi.fn()
     const onAttachRemove = vi.fn()
     function ControlledComposer() {
@@ -397,14 +406,12 @@ describe('Composer', () => {
     const input = screen.getByRole('textbox')
     fireEvent.change(input, { target: { value: 'First\nSecond' } })
     expect(screen.getByRole('button', { name: words.send })).toBeEnabled()
-    const clear = screen.getByRole('button', { name: words.clear })
-    clear.focus()
-    fireEvent.click(clear)
+    await choose(words.clear)
     expect(onChangeValue).toHaveBeenLastCalledWith('')
-    expect(input).toHaveValue('')
-    expect(input).toHaveFocus()
+    await waitFor(() => expect(input).toHaveValue(''))
+    await waitFor(() => expect(input).toHaveFocus())
     expect(screen.getByRole('button', { name: words.send })).toBeDisabled()
-    expect(screen.queryByRole('button', { name: words.clear })).not.toBeInTheDocument()
+    expect(await menuHas(words.clear)).toBe(false)
     expect(onAttachRemove).not.toHaveBeenCalled()
     if (attached) expect(screen.getByText('walk.png')).toBeInTheDocument()
   })
@@ -428,7 +435,7 @@ describe('Composer', () => {
     expect(trigger).toHaveAttribute('aria-expanded', 'true')
     expect(input).toHaveValue('Keep this draft')
     const rows = within(menu).getAllByRole('menuitem')
-    expect(rows.map(row => row.textContent)).toEqual([attachWords.image, attachWords.file])
+    expect(rows.map(row => row.textContent)).toEqual([words.clear, attachWords.image, attachWords.file])
     await waitFor(() => expect(rows[0]).toHaveFocus())
     for (const row of rows.slice(1)) {
       await user.keyboard('{ArrowDown}')
@@ -496,6 +503,16 @@ describe('Composer', () => {
     expect(screen.getByRole('button', { name: voiceWords.stop })).toHaveFocus()
   })
 
+  it('keeps the message when Enter accepts a word of an input method', () => {
+    const onSend = vi.fn()
+    render(<Composer {...props({ value: 'nihon', onSend })} />)
+    const field = screen.getByRole('textbox')
+    fireEvent.keyDown(field, { key: 'Enter', isComposing: true })
+    expect(onSend).not.toHaveBeenCalled()
+    fireEvent.keyDown(field, { key: 'Enter' })
+    expect(onSend).toHaveBeenCalledOnce()
+  })
+
   it('keeps the focused microphone mounted as recording starts', async () => {
     const capability = { onVoice: vi.fn(), voiceWords }
     const view = render(<Composer {...props(capability)} />)
@@ -534,21 +551,13 @@ describe('Composer', () => {
     }
   })
 
-  it('eases the open conversation glyph press over the shared press duration on the ease-out curve, as mobile does', () => {
-    render(<Composer {...props({ onOpenConversation: vi.fn(), conversationLabel: en.todayAstra.openConversation })} />)
-    expect(screen.getByRole('button', { name: en.todayAstra.openConversation })).toHaveClass(
-      'motion-safe:active:[&_svg]:scale-[0.96]',
-      'motion-safe:[&_svg]:transition-transform',
-      'motion-safe:[&_svg]:duration-[var(--dur-press)]',
-      'motion-safe:[&_svg]:ease-[var(--ease-out)]',
-    )
-  })
-
-  it('draws the open conversation glyph with the foreground planet and the moon as its only accent', () => {
-    render(<Composer {...props({ onOpenConversation: vi.fn(), conversationLabel: en.todayAstra.openConversation })} />)
-    const face = screen.getByRole('button', { name: en.todayAstra.openConversation }).querySelector('svg')!
-    expect(face).toHaveAttribute('color', 'var(--fg-1)')
-    expect([...face.querySelectorAll('[fill="var(--primary)"]')].map((part) => part.getAttribute('data-part'))).toEqual(['moon'])
+  it('draws no Orbit button in the composer of a page: the line is over the field and the last control ends at the margin', () => {
+    render(<Composer {...props({ onOpenConversation: vi.fn() })} />)
+    expect(screen.queryByRole('button', { name: en.todayAstra.openConversation })).toBeNull()
+    const row = document.querySelector('[data-composer-input-row]')!
+    expect(row.className).toContain('border-t-[1.5px]')
+    expect(row.className).not.toContain('border-b-[1.5px]')
+    expect(document.querySelector('[data-composer-trailing-controls]')!.className).toContain('-me-3')
   })
 
   it('renders three suggestions in their named group', () => {
@@ -557,12 +566,13 @@ describe('Composer', () => {
     expect(within(group).getAllByRole('button')).toHaveLength(3)
   })
 
-  it('remeasures content-hugging suggestions and preserves an evident cut through resize', () => {
-    const observers = new Set<() => void>()
-    const notifyResize = () => observers.forEach(callback => callback())
+  it('remeasures content-hugging suggestions and shows only the whole ways that fit through resize', () => {
+    const observers = new Set<(entries: ResizeObserverEntry[]) => void>()
+    const notifyResize = () => observers.forEach(callback => callback([]))
     vi.stubGlobal('ResizeObserver', class {
-      constructor(private readonly callback: () => void) { observers.add(callback) }
+      constructor(private readonly callback: (entries: ResizeObserverEntry[]) => void) { observers.add(callback) }
       observe() {}
+      unobserve() {}
       disconnect() { observers.delete(this.callback) }
     })
     const view = render(<Composer {...props()} />)
@@ -581,16 +591,17 @@ describe('Composer', () => {
       for (const width of [288, 288, 427, 288]) {
         available = width
         act(() => notifyResize())
-        expect(group.style.gap).toBe(width === 288 ? '48px' : '8px')
+        expect(group.style.gap).toBe('8px')
+        expect(buttons.filter(button => button.getAttribute('aria-hidden') !== 'true')).toHaveLength(width === 288 ? 2 : 3)
         for (const button of buttons) {
-          expect(button.style.maxWidth).toBe(`${width - 32}px`)
+          expect(button.style.maxWidth).toBe(`${width}px`)
           expect(button.style.minWidth).toBe('')
         }
       }
       widths = [180, 200, 160]
       act(() => notifyResize())
-      expect(group.style.gap).toBe('8px')
-      fireEvent.click(buttons[1]!)
+      expect(buttons.filter(button => button.getAttribute('aria-hidden') !== 'true')).toHaveLength(1)
+      fireEvent.click(buttons[0]!)
       expect(screen.getByRole('textbox').closest('[data-composer-root]')).toHaveFocus()
     } finally {
       view.unmount()
@@ -639,7 +650,7 @@ describe('Composer', () => {
     field.focus()
 
     expect(field).toHaveFocus()
-    expect(field.closest('[data-composer-input-row]')?.className.split(' ')).toContain('has-[textarea:focus-visible]:shadow-[inset_0_0_0_2px_var(--primary)]')
+    expect(field.closest('[data-composer-input-row]')?.className.split(' ')).toContain('has-[textarea:focus-visible]:border-[var(--primary-text)]')
     expect(field.closest('[data-composer-input-row]')?.className.split(' ')).not.toContain('focus-within:outline-2')
     expect(field).toHaveClass('focus-visible:outline-0')
     expect(field.className.split(' ')).not.toContain('focus-visible:outline-2')
@@ -877,7 +888,7 @@ describe('Composer', () => {
 
   describe('waveform', () => {
     function measureWaveform(width: number) {
-      vi.stubGlobal('ResizeObserver', class { constructor(private readonly callback: () => void) {} observe() { this.callback() } unobserve() {} disconnect() {} })
+      vi.stubGlobal('ResizeObserver', class { constructor(private readonly callback: (entries: ResizeObserverEntry[]) => void) {} observe() { this.callback([]) } unobserve() {} disconnect() {} })
       vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
         return { width: this.hasAttribute('data-composer-waveform') ? width : 0 } as DOMRect
       })
@@ -1153,3 +1164,12 @@ describe('Composer', () => {
     expect(onQueuedSend).toHaveBeenCalledWith('first')
     expect(onStop).toHaveBeenCalledOnce()
   })
+
+it('watches the width of the field one time, not one time for each letter', () => {
+  const observe = vi.spyOn(ResizeObserver.prototype, 'observe')
+  const { rerender } = render(<Composer {...props({ value: '' })} />)
+  const watched = observe.mock.calls.length
+  for (const value of ['v', 'vi', 'vit']) rerender(<Composer {...props({ value, words: { ...words } })} />)
+  expect(observe).toHaveBeenCalledTimes(watched)
+  observe.mockRestore()
+})

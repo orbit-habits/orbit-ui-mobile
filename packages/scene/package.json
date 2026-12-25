@@ -1,0 +1,26 @@
+{
+  "name": "@orbit/scene",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "sideEffects": false,
+  "main": "./src/index.js",
+  "types": "./src/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./src/index.d.ts",
+      "default": "./src/index.js"
+    },
+    "./things/*": "./src/things/*"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "type-check": "node ../../node_modules/@typescript/native/bin/tsc --noEmit",
+    "plain": "node scripts/plain.mjs"
+  },
+  "devDependencies": {
+    "three": "0.187.0",
+    "typescript": "^6.0.2",
+    "vitest": "^4.1.12"
+  }
+}

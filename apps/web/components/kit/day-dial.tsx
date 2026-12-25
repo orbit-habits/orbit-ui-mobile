@@ -1,0 +1,170 @@
+'use client'
+
+import { useEffect, useLayoutEffect, useState, type CSSProperties, type RefObject } from 'react'
+import type { DayDialProps, DialHabit } from '@orbit/shared/contracts/kit'
+import { dialInnerPath, dialMiddle, dialPlaces, dialRing, dialRingPath, dialSeats, dialSpan, type DialLayout } from '@orbit/shared/utils'
+import { useViewportMatch } from '@/hooks/use-viewport-match'
+import { useDialMotion } from './dial-motion'
+import { HabitCheck, PartDots } from './habit-check'
+import { HabitMark } from './habit-mark'
+import { ListChecks } from '@/components/ui/icons'
+
+function useDialLayout(): DialLayout {
+  const wide = useViewportMatch('(min-width: 1024px)')
+  const small = useViewportMatch('(max-width: 374px), (max-height: 700px)')
+  if (wide) return 'wide'
+  return small ? 'small' : 'phone'
+}
+
+function useRingRoom(root: RefObject<HTMLElement | null>, layout: DialLayout, setRoom: (height: number) => void) {
+  useLayoutEffect(() => {
+    const element = root.current
+    if (!element || layout !== 'wide') { setRoom(0); return }
+    const measure = () => setRoom(element.offsetHeight)
+    measure()
+    const watch = new ResizeObserver(measure)
+    watch.observe(element)
+    return () => watch.disconnect()
+  }, [root, layout, setRoom])
+}
+
+const LAYOUTS = ['phone', 'small', 'wide'] as const satisfies readonly DialLayout[]
+
+function firstSeats(habits: DayDialProps['habits'], index: number): ReadonlyMap<string, CSSProperties> {
+  const span = dialSpan(habits.length, index)
+  const seats = LAYOUTS.map((layout) => dialSeats((at) => habits[at]?.child === true, (at) => Boolean(habits[at]?.step), index, layout, span))
+  return new Map(habits.slice(span.from, span.to + 1).map((habit, k) => [
+    habit.id,
+    Object.fromEntries(LAYOUTS.flatMap((layout, at) => {
+      const { y, across, seen } = seats[at]![k]!
+      return [[`--dial-y-${layout}`, `${y}px`], [`--dial-x-${layout}`, `${across}px`], [`--dial-seen-${layout}`, seen]]
+    })) as CSSProperties,
+  ]))
+}
+
+/**
+ * The day turns round Orbit. The habit in front is large, and the others are smaller as they go away.
+ * Only the habits near the front are drawn, and a frame of the turn writes their transform and opacity, nothing else.
+ */
+export function DayDial({ habits, habitOf, front, onFront, onOpen, onToggleParts, onCheck, actions, checkLabel, label, onRadius }: Readonly<DayDialProps & { onRadius?: (radius: number) => void }>) {
+  const layout = useDialLayout()
+  const index = Math.max(0, habits.findIndex((habit) => habit.id === front))
+  const span = dialSpan(habits.length, index)
+  const isPart = (at: number) => habits[at]?.child === true
+  const [room, setRoom] = useState(0)
+  const ring = dialRing(layout, room)
+  const places = dialPlaces(isPart, index, layout, span, ring)
+  const [seats] = useState(() => firstSeats(habits, index))
+  const { root, dragged, aim, handlers } = useDialMotion({
+    count: habits.length, index, layout, ring, span, isPart, isStep: (at) => Boolean(habits[at]?.step),
+    onTurn: (next) => onFront(habits[next]!.id),
+  })
+  useRingRoom(root, layout, setRoom)
+  useEffect(() => { onRadius?.(ring.radius) }, [onRadius, ring.radius])
+
+  return (
+    <div
+      ref={root}
+      role="list"
+      aria-label={label}
+      data-scene="dial"
+      data-layout={layout}
+      className="k-dial"
+      style={room > 0 ? { '--front': `${ring.x + ring.radius}px`, '--middle': `${dialMiddle(layout, room)}px` } as CSSProperties : undefined}
+      {...handlers}
+      onTouchMove={(event) => event.stopPropagation()}
+    >
+      <svg className="k-way" width="1" height="1" aria-hidden="true">
+        {LAYOUTS.map((each) => (
+          <g key={each} data-for={each}>
+            <path d={dialRingPath(each, each === layout ? ring : undefined)} />
+            {each === layout ? <path className="k-inner" d={dialInnerPath(isPart, places, index, layout, span.from, ring)} /> : null}
+          </g>
+        ))}
+      </svg>
+      <i className="k-hub" data-scene="hub" />
+      <div className="k-moons">
+        {habits.slice(span.from, span.to + 1).map(({ id }, k) => {
+          const place = span.from + k
+          const habit = habitOf(id)
+          return habit ? (
+            <Moon
+              key={habit.id}
+              habit={habit}
+              seat={seats.get(habit.id)}
+              front={place === index}
+              hidden={places[k]!.hidden}
+              actions={place === index ? actions?.(habit.id) : undefined}
+              checkLabel={checkLabel(habit.id)}
+              onOpen={() => {
+                if (dragged()) return
+                if (place !== index) aim(place)
+                else if (habit.expanded === undefined) onOpen(habit.id)
+                else onToggleParts(habit.id)
+              }}
+              onCheck={() => onCheck(habit.id)}
+            />
+          ) : null
+        })}
+      </div>
+    </div>
+  )
+}
+
+const isPoint = (habit: DialHabit, front: boolean) => Boolean(habit.step || (habit.child && !front))
+
+function moonClass(habit: DialHabit, front: boolean) {
+  return ['k-moon', front && 'k-on', habit.done && 'k-done', habit.child && 'k-child', habit.step && 'k-step', isPoint(habit, front) && 'k-point'].filter(Boolean).join(' ')
+}
+
+function MoonFacts({ habit }: Readonly<{ habit: DialHabit }>) {
+  if (!habit.parts && !habit.facts?.length) return null
+  return (
+    <small className="k-moon-line">
+      {habit.parts ? <span>{habit.expanded ? null : <PartDots {...habit.parts} />}{habit.parts.label}</span> : null}
+      {habit.facts?.map(({ kind, text, spoken }) => (
+        <span key={kind} data-fact={kind}>
+          {kind === 'checklist' ? <ListChecks size={16} strokeWidth={1.5} aria-hidden="true" /> : null}
+          <span aria-hidden={spoken ? true : undefined}>{text}</span>
+          {spoken ? <span className="sr-only">{spoken}</span> : null}
+        </span>
+      ))}
+    </small>
+  )
+}
+
+function MoonCheck({ habit, front, label, onCheck }: Readonly<{ habit: DialHabit; front: boolean; label: string; onCheck: () => void }>) {
+  const mark = habit.loggable === false
+  if (mark && !(habit.step && habit.done)) return null
+  return <HabitCheck checked={habit.done} label={label} front={front} small={habit.child} slip={habit.slip} onPress={mark ? undefined : onCheck} />
+}
+
+function Moon({ habit, seat, front, hidden, actions, checkLabel, onOpen, onCheck }: Readonly<{
+  habit: DialHabit
+  seat: CSSProperties | undefined
+  front: boolean
+  hidden: boolean
+  actions?: ReturnType<NonNullable<DayDialProps['actions']>>
+  checkLabel: string
+  onOpen: () => void
+  onCheck: () => void
+}>) {
+  return (
+    <div role="listitem" data-habit-id={habit.id} data-front={front || undefined} data-away={hidden || undefined} data-acts={actions?.length ? '' : undefined} inert={hidden || undefined} className={moonClass(habit, front)} style={seat}>
+      <div className="k-in">
+        <button type="button" data-dial-open="" className="k-open" aria-current={front || undefined} aria-expanded={habit.expanded} onClick={onOpen}>
+          <span className="k-emo" data-scene="moon" data-prop={habit.object}>{isPoint(habit, front) ? null : <HabitMark emoji={habit.emoji} title={habit.title} size="place" />}</span>
+          <span className="k-txt"><b>{habit.title}</b><MoonFacts habit={habit} /></span>
+        </button>
+        {actions?.length ? (
+          <div className="k-acts">
+            {actions.map(({ id, label, icon: Drawn, onPress }) => (
+              <button key={id} type="button" aria-label={label} title={label} onClick={onPress}><span><Drawn size={20} strokeWidth={1.8} /></span></button>
+            ))}
+          </div>
+        ) : null}
+      </div>
+      <MoonCheck habit={habit} front={front} label={checkLabel} onCheck={onCheck} />
+    </div>
+  )
+}

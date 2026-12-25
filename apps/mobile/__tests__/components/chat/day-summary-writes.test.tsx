@@ -1,5 +1,5 @@
 import { act, create } from 'react-test-renderer'
-import { Pressable, StyleSheet } from 'react-native'
+import { Pressable, StyleSheet, type ViewStyle } from 'react-native'
 import type { GeometryTree } from '../../support/safe-area-geometry'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -35,7 +35,7 @@ async function mountDay(habit: HabitScheduleItem, date = inPlaceDayFixture.date,
   client.setQueryData(key, [habit])
   const snapshot = summary ?? { ...inPlaceDayFixture, date, due: 1, rows: [{ ...inPlaceDayFixture.rows![0]!, isBadHabit: habit.isBadHabit }] }
   let view!: GeometryTree
-  await act(() => { view = create(<QueryClientProvider client={client}><DaySummaryCard daySummary={snapshot} /></QueryClientProvider>) as GeometryTree })
+  await act(() => { view = create(<QueryClientProvider client={client}><DaySummaryCard daySummary={snapshot} /></QueryClientProvider>) })
   return { client, key, view }
 }
 
@@ -59,11 +59,13 @@ it('writes the retained displayed day after account midnight while it is still d
   const date = formatAPIDate(new Date())
   const { client, key, view } = await mountDay(createMockHabitScheduleItem({ id: 'habit-1', title: 'Habit 1', dueDate: date }), date)
   const check = view.root.findAll(node => String(node.type) === 'AnimatedView' && node.props.accessibilityRole === 'image' && node.props.accessibilityLabel === 'chat.habitList.pending')[0]!
-  expect(StyleSheet.flatten(check.props.style)).toMatchObject({ width: 28, height: 28, borderRadius: 12, borderWidth: 1 })
+  expect(StyleSheet.flatten(check.props.style)).toMatchObject({ width: 24, height: 24, borderRadius: 12, borderWidth: 2 })
   const control = view.root.findAll(node => node.type === Pressable && node.props.accessibilityLabel === 'chat.habitList.log:{"name":"Habit 1"}')[0]!
   await act(async () => { (control.props.onPress as () => void)(); await new Promise(resolve => setTimeout(resolve, 10)) })
   expect(performQueuedApiMutation).toHaveBeenCalledWith(expect.objectContaining({ endpoint: API.habits.log('habit-1'), method: 'POST', payload: { date } }))
   expect(view.root.findAll(node => node.props.accessibilityLabel === 'chat.habitList.unlog:{"name":"Habit 1"}').length).toBeGreaterThan(0)
+  const wheel = view.root.findAll(node => typeof node.type === 'string' && node.props.accessibilityRole === 'progressbar')[0]!
+  expect(wheel.findAll(node => typeof node.type === 'string' && JSON.stringify([StyleSheet.flatten(node.props.style as ViewStyle)]).includes('"opacity":0.6'))).toHaveLength(1)
   expect(client.getQueryData<HabitScheduleItem[]>(key)?.[0]?.isLoggedInRange).toBe(true)
   await act(() => view.unmount()); client.clear()
 })

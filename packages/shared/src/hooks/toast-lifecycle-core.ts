@@ -42,6 +42,11 @@ export function subscribeToastNavigation(listener: () => void): () => void {
   return () => { navigationListeners.delete(listener) }
 }
 
+/** Runs `run` once, right after the next navigation has dismissed the toasts: a toast shown there outlives the page that it speaks of. */
+export function afterToastNavigation(run: () => void): void {
+  const stop = subscribeToastNavigation(() => { stop(); run() })
+}
+
 export function notifyToastNavigation(): void {
   for (const listener of [...navigationListeners]) listener()
 }

@@ -5,7 +5,7 @@ import { motionDurations, motionLayerTiming } from '@orbit/shared/theme'
 import type { DayCellWords } from '@orbit/shared/contracts/dates'
 import { DayCell } from '@/components/dates/day-cell'
 import { CheckRow } from '@/components/ui/check-row'
-import { CalendarViewRouter } from '@/app/(app)/calendar/_components/calendar-view-router'
+import { useCalendarViewParts } from '@/app/(app)/calendar/_components/calendar-view-router'
 import type { CalendarScreenState } from '@/app/(app)/calendar/_components/use-calendar-screen-state'
 
 const state = vi.hoisted(() => ({ reducedMotion: false, guided: true, push: vi.fn() }))
@@ -17,6 +17,10 @@ vi.mock('@/components/calendar/calendar-slide', () => ({ CalendarSlide: ({ child
 vi.mock('@/components/calendar/calendar-day-detail', () => ({ CalendarDayDetail: ({ dateStr }: { dateStr: string }) => <section data-testid="day-card">{dateStr}</section> }))
 vi.mock('@/components/calendar/calendar-stats', () => ({ CalendarStats: () => <div data-testid="stats" /> }))
 vi.mock('@/components/calendar/calendar-week-view', () => ({ CalendarWeekView: () => <div data-testid="week" /> }))
+
+function CalendarViewRouter({ state: screen }: Readonly<{ state: CalendarScreenState }>) {
+  return <>{useCalendarViewParts(screen).main}</>
+}
 
 const words: DayCellWords = { none: 'none', partial: 'partial', full: 'full', notScheduled: 'rest', of: 'of', today: 'today', readOnly: 'read only' }
 
@@ -97,14 +101,7 @@ function monthState(overrides: Partial<CalendarScreenState>): CalendarScreenStat
   } as unknown as CalendarScreenState
 }
 
-describe('the month view with the guided flows on', () => {
-  it('cross-fades the day card on the base duration when the person selects a day', () => {
-    const { rerender } = render(<CalendarViewRouter state={monthState({})} />)
-    expect(animate).not.toHaveBeenCalled()
-    rerender(<CalendarViewRouter state={monthState({ selectedDay: '2026-11-12' })} />)
-    expect(animate).toHaveBeenCalledWith([{ opacity: 0 }, { opacity: 1 }], expect.objectContaining({ duration: motionDurations.base }))
-  })
-
+describe('the month view', () => {
   it('shows the day card at once under reduced motion', () => {
     state.reducedMotion = true
     stubMatchMedia()
@@ -113,36 +110,23 @@ describe('the month view with the guided flows on', () => {
     expect(animate).not.toHaveBeenCalled()
   })
 
-  it('keeps the create action of an empty month under the line and opens the create flow on the selected day', () => {
-    render(<CalendarViewRouter state={monthState({ monthDisplayState: 'empty', selectedDay: '2026-11-01' })} />)
-    expect(screen.queryByText('calendar.emptyMonth')).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: 'habits.createHabit' }))
-    expect(state.push).toHaveBeenCalledWith('/habits/new?date=2026-11-01&from=%2Fcalendar%3Fview%3Dmonth')
-  })
-
-  it('refuses the offline create under the action', () => {
-    const setShowCreateRefusal = vi.fn()
-    const { rerender } = render(<CalendarViewRouter state={monthState({ monthDisplayState: 'empty', isOnline: false, setShowCreateRefusal })} />)
-    fireEvent.click(screen.getByRole('button', { name: 'habits.createHabit' }))
-    expect(setShowCreateRefusal).toHaveBeenCalledWith(true)
-    expect(state.push).not.toHaveBeenCalled()
-    rerender(<CalendarViewRouter state={monthState({ monthDisplayState: 'empty', isOnline: false, showCreateRefusal: true })} />)
-    expect(screen.getByText('offline.create.reason')).toBeInTheDocument()
-  })
-
-  it('moves the future month sentence into the line and offers no create action', () => {
-    render(<CalendarViewRouter state={monthState({ monthDisplayState: 'future' })} />)
-    expect(screen.queryByTestId('calendar-month-empty')).toBeNull()
-    expect(screen.queryByRole('button', { name: 'habits.createHabit' })).toBeNull()
-  })
-
-  it('keeps the current month feedback with the guided flows off', () => {
-    state.guided = false
+  it('states an empty month in its sentence and opens the create flow on the selected day', () => {
     const openHabitCreation = vi.fn()
-    render(<CalendarViewRouter state={monthState({ monthDisplayState: 'empty', openHabitCreation })} />)
+    render(<CalendarViewRouter state={monthState({ quietMonth: true, monthDisplayState: 'empty', selectedDay: '2026-11-01', openHabitCreation })} />)
     expect(screen.getByText('calendar.emptyMonth')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'habits.createHabit' }))
-    expect(openHabitCreation).toHaveBeenCalledTimes(1)
+    expect(openHabitCreation).toHaveBeenCalledWith('2026-11-01')
+  })
+
+  it('says why a habit cannot be created offline, under the create pill', () => {
+    render(<CalendarViewRouter state={monthState({ quietMonth: true, monthDisplayState: 'empty', isOnline: false, showCreateRefusal: true })} />)
+    expect(screen.getByRole('alert')).toHaveTextContent('offline.create.reason')
+  })
+
+  it('states a future month in its sentence and offers no create action', () => {
+    render(<CalendarViewRouter state={monthState({ quietMonth: true, monthDisplayState: 'future' })} />)
+    expect(screen.getByText('calendar.futureMonth')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'habits.createHabit' })).toBeNull()
   })
 })
 
@@ -183,13 +167,5 @@ describe('the Calendário motion with the guided flows off', () => {
     rerender(row(true))
     expect(container.querySelector('[data-check-settle]')).toBeNull()
     expect(screen.getByRole('checkbox', { name: 'Read' })).toHaveAttribute('aria-checked', 'true')
-  })
-
-  it('shows a new day card and a switched view at once', () => {
-    const { rerender } = render(<CalendarViewRouter state={monthState({})} />)
-    rerender(<CalendarViewRouter state={monthState({ selectedDay: '2026-11-12' })} />)
-    rerender(<CalendarViewRouter state={monthState({ selectedDay: '2026-11-12', view: 'week' })} />)
-    expect(animate).not.toHaveBeenCalled()
-    expect(screen.getByTestId('week')).toBeInTheDocument()
   })
 })

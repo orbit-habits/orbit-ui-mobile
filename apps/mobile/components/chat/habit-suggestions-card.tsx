@@ -11,18 +11,23 @@ import { useHabitDetail } from '@/hooks/use-habit-queries'
 import { useAppTheme } from '@/lib/use-app-theme'
 import { createTokensV2 } from '@/lib/theme'
 import { createAnimatedTimingConfig, usePrefersReducedMotion } from '@/lib/motion'
-import { BlockFrame } from '@/components/ui/block-frame'
+import { BlockFrame } from './block-frame'
 import { IconButton } from '@/components/ui/icon-button'
-import { PillButton } from '@/components/ui/pill-button'
+import { InsetFocusPressable } from '@/components/ui/inset-focus-pressable'
 import { Input } from '@/components/ui/input'
-import { Proposed } from '@/components/ui/proposed'
 import { Skeleton } from '@/components/ui/skeleton'
-import { Plus, Pencil, AdjustmentsHorizontal, RefreshCw, ArrowUp } from '@/components/ui/icons'
+import { Plus, Pencil, RefreshCw, ArrowUp } from '@/components/ui/icons'
 import { HabitBlockRow } from './habit-block-row'
 
 const HabitSuggestionEditor = lazy(async () => ({ default: (await import('./habit-suggestion-editor')).HabitSuggestionEditor }))
 
 const useHabitSuggestionView = createUseHabitSuggestionView({ useState, useSyncExternalStore })
+
+function QuietWord({ label, name, disabled, expanded, onPress, color }: Readonly<{ label: string; name: string; disabled: boolean; expanded?: boolean; onPress: () => void; color: string }>) {
+  return <InsetFocusPressable accessibilityRole="button" accessibilityLabel={name} disabled={disabled} accessibilityState={{ disabled, expanded }} onPress={onPress} style={{ minHeight: 44, justifyContent: 'center', opacity: disabled ? 0.5 : 1 }}>
+    <Text style={{ color, fontFamily: 'Geist_500Medium', fontSize: 15 }}>{label}</Text>
+  </InsetFocusPressable>
+}
 
 function SuggestionRow({ draft, view, isOnline }: Readonly<{ draft: HabitSuggestionDraft; view: HabitSuggestionView; isOnline: boolean }>) {
   const { t, i18n } = useTranslation()
@@ -46,10 +51,12 @@ function SuggestionRow({ draft, view, isOnline }: Readonly<{ draft: HabitSuggest
     return () => { animation.stop(); opacity.setValue(1) }
   }, [opacity, revision, reducedMotion])
   return <View testID={`suggestion-${draft.id}`} style={{ minWidth: 0, gap: 8 }} accessibilityState={{ busy: view.state.busy === draft.id }}>
-    <Animated.View style={{ opacity }}>
-      <Proposed proposed scope="block" inset label={t('chat.habitSuggestions.proposed')}>
+    <Animated.View style={{ opacity, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+      <View accessibilityLabel={t('chat.habitSuggestions.proposed')} style={{ flex: 1, minWidth: 0 }}>
         <HabitBlockRow proposed title={draft.title} emoji={draft.emoji} meta={habitSuggestionSchedule(draft, i18n.language, t, displayTime)} reason={draft.reason} />
-      </Proposed>
+      </View>
+      <InsetFocusPressable accessibilityRole="button" accessibilityLabel={t('chat.habitSuggestions.addNamed', { name: draft.title })} disabled={disabled || view.state.busy === draft.id} accessibilityState={{ disabled: disabled || view.state.busy === draft.id, busy: view.state.busy === draft.id }} onPress={() => void view.add(draft.id)}
+        style={({ pressed }) => ({ width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', overflow: 'hidden', backgroundColor: pressed ? tokens.primaryPressed : tokens.primary, opacity: disabled ? 0.5 : 1 })}><Plus size={20} strokeWidth={2.5} color={tokens.fgOnPrimary} /></InsetFocusPressable>
     </Animated.View>
     {draft.existingHabitId ? <View style={{ gap: 8 }}>
       <Text style={{ fontSize: 12, color: tokens.fg3 }}>{t('chat.habitSuggestions.existing')}</Text>
@@ -59,12 +66,11 @@ function SuggestionRow({ draft, view, isOnline }: Readonly<{ draft: HabitSuggest
       </View>
       {current.isError ? <IconButton edge="start" label={t('common.retry')} disabled={!isOnline} onPress={() => void current.refetch()}><RefreshCw size={20} color={tokens.fg2} /></IconButton> : null}
     </View> : null}
-    <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
-      <IconButton label={t('chat.habitSuggestions.add')} disabled={disabled} loading={view.state.busy === draft.id && view.state.phase === 'preview'} onPress={() => void view.add(draft.id)}><Plus size={20} color={tokens.fg2} /></IconButton>
-      <IconButton label={t('chat.habitSuggestions.edit')} disabled={disabled || Boolean(draft.existingHabitId && !current.data)} onPress={() => view.edit(draft.id)}><Pencil size={20} color={tokens.fg2} /></IconButton>
-      <IconButton label={t('chat.habitSuggestions.tweak')} disabled={disabled} accessibilityState={{ expanded: view.state.tweaking === draft.id }} onPress={() => view.controller.tweak(draft.id)}><AdjustmentsHorizontal size={20} color={tokens.fg2} /></IconButton>
-      <IconButton label={t('chat.habitSuggestions.swap')} loading={view.state.busy === draft.id && view.state.phase === 'refine' && view.state.tweaking !== draft.id} disabled={disabled} onPress={() => void view.refine(draft.id, t('chat.habitSuggestions.swapInstruction'))}><RefreshCw size={20} color={tokens.fg2} /></IconButton>
-      {!view.available(draft.id) ? <Text style={{ fontSize: 12, color: tokens.fg3 }}>{t('chat.habitSuggestions.review')}</Text> : null}
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 24 }}>
+      <IconButton label={t('chat.habitSuggestions.editNamed', { name: draft.title })} disabled={disabled || Boolean(draft.existingHabitId && !current.data)} onPress={() => view.edit(draft.id)}><Pencil size={20} color={tokens.fg2} /></IconButton>
+      <QuietWord label={t('chat.habitSuggestions.tweak')} name={t('chat.habitSuggestions.tweakNamed', { name: draft.title })} disabled={disabled} expanded={view.state.tweaking === draft.id} onPress={() => view.controller.tweak(draft.id)} color={tokens.fg2} />
+      <QuietWord label={t('chat.habitSuggestions.swap')} name={t('chat.habitSuggestions.swapNamed', { name: draft.title })} disabled={disabled || (view.state.busy === draft.id && view.state.phase === 'refine' && view.state.tweaking !== draft.id)} onPress={() => void view.refine(draft.id, t('chat.habitSuggestions.swapInstruction'))} color={tokens.fg2} />
+      {!view.available(draft.id) ? <Text style={{ fontSize: 13, color: tokens.fg3 }}>{t('chat.habitSuggestions.review')}</Text> : null}
     </View>
     {view.state.tweaking === draft.id ? <Input autoFocus hideLabel label={t('chat.habitSuggestions.promptQuestion')} placeholder={t('chat.habitSuggestions.prompt')} value={view.state.instruction} onChange={view.controller.setInstruction} disabled={disabled} onCancel={() => view.controller.tweak(draft.id)} onSubmit={() => void view.refine(draft.id, view.state.instruction)} trailing={<IconButton label={t('chat.habitSuggestions.apply')} loading={view.state.busy === draft.id && view.state.phase === 'refine'} disabled={disabled || !view.state.instruction.trim()} onPress={() => void view.refine(draft.id, view.state.instruction)}><ArrowUp size={20} color={tokens.fg2} /></IconButton>} /> : null}
     <View accessibilityLiveRegion="polite">{error ? <><Text style={{ fontSize: 14, color: tokens.statusBadText }}>{t(error)}</Text><IconButton edge="start" label={t('common.retry')} disabled={view.disabled} onPress={() => void view.retry(draft.id)}><RefreshCw size={20} color={tokens.fg2} /></IconButton></> : null}</View>
@@ -81,7 +87,7 @@ export function HabitSuggestionsCard({ card, message, isOnline = true }: Readonl
   const error = view.state.errors.all
   return <>
     <BlockFrame title={t('chat.habitSuggestions.title')} count={null} state={view.state.busy ? 'acting' : 'resting'} items={[]} body={<View style={{ minWidth: 0, gap: 16 }}>{view.drafts.map(draft => <SuggestionRow key={draft.id} draft={draft} view={view} isOnline={isOnline} />)}{!view.drafts.length ? <Text style={{ fontSize: 14, color: tokens.fg3 }}>{t('chat.habitSuggestions.added')}</Text> : null}</View>} actions={<View style={{ alignItems: 'flex-start', gap: 8 }}>
-      {view.drafts.some(draft => view.available(draft.id)) ? <PillButton disabled={view.disabled} loading={view.state.busy === 'all'} onPress={() => void view.addAll()}>{t('chat.habitSuggestions.addAll')}</PillButton> : null}
+      {view.drafts.some(draft => view.available(draft.id)) ? <InsetFocusPressable accessibilityRole="button" accessibilityLabel={t('chat.habitSuggestions.addAll')} disabled={view.disabled} accessibilityState={{ disabled: view.disabled, busy: view.state.busy === 'all' }} onPress={() => void view.addAll()} style={{ minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start' }}><Text style={{ color: tokens.primaryText, fontFamily: 'Geist_500Medium', fontSize: 15 }}>{t('chat.habitSuggestions.addAll')}</Text></InsetFocusPressable> : null}
       <View accessibilityLiveRegion="polite">{error ? <><Text style={{ fontSize: 14, color: tokens.statusBadText }}>{t(error)}</Text><IconButton edge="start" label={t('common.retry')} disabled={view.disabled} onPress={() => void view.retry('all')}><RefreshCw size={20} color={tokens.fg2} /></IconButton></> : null}</View>
       {!isOnline ? <Text style={{ fontSize: 14, color: tokens.fg3 }}>{t('chat.habitSuggestions.offline')}</Text> : null}
     </View>} />

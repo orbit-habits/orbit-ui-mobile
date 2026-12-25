@@ -1,15 +1,15 @@
-import { computeHabitChildrenProgress,createUseHabitRecentCompletions } from '@orbit/shared/hooks'
+import { createHabitProgressReader,createUseHabitRecentCompletions } from '@orbit/shared/hooks'
 import { useAppToast } from '@/hooks/use-app-toast'
 import { useRetainedHabitList } from '@/hooks/use-retained-habit-list'
 import { useListScrollReservation } from '@/hooks/use-list-scroll-reservation'
 import { usePrefersReducedMotion } from '@/lib/motion'
 import { createListCellMotion } from '@/lib/list-motion'
-import { getFriendlyErrorMessage,isTodayLaunchCache,getHabitInlineDepthLimit,buildHabitDateBuckets,filterHabitViewRoots,formatHabitDateBucketLabel,collectSelectableDescendantIds,collectVisibleHabitTreeIds,formatAPIDate,formatAPIDateInTimeZone,getTodayBoundary } from '@orbit/shared/utils'
+import { getFriendlyErrorMessage,isTodayLaunchCache,getHabitInlineDepthLimit,buildHabitDateBuckets,filterHabitViewRoots,formatHabitDateBucketLabel,collectSelectableDescendantIds,collectVisibleHabitTreeIds,sameHabitIds,formatAPIDate,formatAPIDateInTimeZone,getTodayBoundary } from '@orbit/shared/utils'
 import { getMoveParentInventory } from '@orbit/shared/utils/move-parent'
 import { createMoveParentActions,createMoveParentState } from '@orbit/shared/hooks/move-parent-core'
 import { useAccountGeneration,useAccountScopedState } from '@/hooks/use-session-reset'
 import { getAccountGeneration } from '@/lib/session-epoch'
-import { motionDurations,PADDING,SPACING } from '@orbit/shared/theme'
+import { motionDurations,SPACING } from '@orbit/shared/theme'
 import { habitViewQueryOptions } from '@orbit/shared/utils/habit-list-pagination-core'
 import { replaceEqualDeep } from '@tanstack/react-query'
 import { useCallback,useEffect,useImperativeHandle,useLayoutEffect,useMemo,useRef,useState } from 'react'
@@ -39,6 +39,7 @@ import { useAppTheme } from '@/lib/use-app-theme'
 import { useUIStore } from '@/stores/ui-store'
 
 import { buildFlatHabitItems,getMoveParentSelection,validateMoveTarget as computeMoveTargetValidation,type DragItem } from '../habit-list/tree-helpers'
+import { useScreen } from '../kit/use-screen'
 import { createStyles } from '../habit-list/styles'
 import type { HabitListProps,HabitListHandleInputs } from '../habit-list'
 import type { useHabitListDrag } from './use-habit-list-drag'
@@ -63,7 +64,8 @@ export function useHabitListAccount({ view, requestedDate }: Pick<HabitListAccou
     () => createTokensV2(currentScheme, currentTheme),
     [currentScheme, currentTheme],
   )
-  const styles = useMemo(() => createStyles(tokens), [tokens])
+  const { margin } = useScreen()
+  const styles = useMemo(() => createStyles(tokens, margin), [tokens, margin])
   return { accountGeneration, selectedDateStr, todayStr, i18n, t, settlementDateIsReadOnly, profile, accountTimeZone, selectedDate, rowDate, styles, tokens, accountHabitCount }
 }
 
@@ -306,7 +308,10 @@ export function useHabitListCollapse({ getVisibleChildren, visibleHabits, allLoa
     onAllCollapsedChange?.(allCollapsed)
   }, [allCollapsed, onAllCollapsedChange])
 
+  const sentIds = useRef<Set<string> | null>(null)
   useEffect(() => {
+    if (sentIds.current && sameHabitIds(sentIds.current, allLoadedIds)) return
+    sentIds.current = allLoadedIds
     // react-doctor-disable-next-line no-pass-data-to-parent, no-pass-live-state-to-parent, no-prop-callback-in-effect -- documented parent-mirror callback: HabitList computes allLoadedIds internally and notifies the parent so it can mirror it in render-time state (refs cannot be read during render, see the prop JSDoc) https://github.com/thomasluizon/orbit-ui-mobile/issues/243
     onAllLoadedIdsChange?.(allLoadedIds)
   }, [allLoadedIds, onAllLoadedIdsChange])
@@ -339,11 +344,12 @@ export function useHabitListItems({ view, isSelectMode }: Pick<HabitListItemsInp
   const dateGroups = useMemo(() => view === 'all' ? buildHabitDateBuckets(visibleHabits, todayStr) : [], [view, visibleHabits, todayStr])
   const groupHeadings = useMemo(() => new Map(dateGroups.map((bucket) => [bucket.habits[0]!.id, formatHabitDateBucketLabel(bucket.key, todayStr, i18n.language, t)])), [dateGroups, todayStr, i18n.language, t])
   const { width: windowWidth, fontScale } = useWindowDimensions()
+  const { margin } = useScreen()
   const [contentWidth, setContentWidth] = useState<number>()
   const measureList = useCallback((event: LayoutChangeEvent) => {
-    setContentWidth(event.nativeEvent.layout.width - 2 * PADDING.screenGutter)
+    setContentWidth(event.nativeEvent.layout.width - 2 * margin)
     reserveViewport(event)
-  }, [reserveViewport])
+  }, [margin, reserveViewport])
   const maxInlineDepth = getHabitInlineDepthLimit(windowWidth, fontScale, contentWidth)
   const flatItems = useMemo<DragItem[]>(
     () => buildFlatHabitItems(view === 'all' ? dateGroups.flatMap((bucket) => bucket.habits) : visibleHabits, collapsedIds, getVisibleChildren, maxInlineDepth),
@@ -369,17 +375,10 @@ export function useHabitListPresentation(drag: HabitListPresentationInputs['drag
   return { presentation, cellMotion, scope }
 }
 
-type HabitListProgressInputs = Pick<ReturnType<typeof useHabitListVisibility>, 'visibility'> & { view: NonNullable<HabitListProps['view']> } & Pick<ReturnType<typeof useHabitListQueries>, 'getChildren' | 'habitsById'>
+type HabitListProgressInputs = Pick<ReturnType<typeof useHabitListVisibility>, 'visibility'> & { view: NonNullable<HabitListProps['view']> } & Pick<ReturnType<typeof useHabitListQueries>, 'getChildren'>
 
-export function useHabitListProgress({ visibility }: Pick<HabitListProgressInputs, 'visibility'>, { view }: Pick<HabitListProgressInputs, 'view'>, { getChildren, habitsById }: Pick<HabitListProgressInputs, 'getChildren' | 'habitsById'>) {
-  const childrenProgressMap = useMemo(() => computeHabitChildrenProgress(habitsById, getChildren, visibility, view), [habitsById, getChildren, visibility, view])
-
-  const getChildrenProgress = useCallback(
-    (habitId: string) => {
-      return childrenProgressMap.get(habitId) ?? { done: 0, total: 0 }
-    },
-    [childrenProgressMap],
-  )
+export function useHabitListProgress({ visibility }: Pick<HabitListProgressInputs, 'visibility'>, { view }: Pick<HabitListProgressInputs, 'view'>, { getChildren }: Pick<HabitListProgressInputs, 'getChildren'>) {
+  const getChildrenProgress = useMemo(() => createHabitProgressReader(getChildren, visibility, view), [getChildren, visibility, view])
   return { getChildrenProgress }
 }
 
@@ -392,11 +391,17 @@ export interface HabitRowState {
 
 export interface HabitListRow extends DragItem, HabitRowState {
   phase: 'present' | 'enter' | 'exit'
-  offset: number | null
+  shift: number
+  turn: number
   panelEnd: boolean
   isFirst: boolean
   fromCache: boolean
   heading?: string
+}
+
+function sameParts(kept: HabitListRow, row: HabitListRow): boolean {
+  const names = Object.keys(row) as (keyof HabitListRow)[]
+  return names.length === Object.keys(kept).length && names.every((name) => Object.is(kept[name], row[name]))
 }
 
 /** Keeps each equal row object by its id, and the array when each row stays.
@@ -405,7 +410,11 @@ function createHabitListRowKeeper() {
   let kept: HabitListRow[] = []
   return (next: HabitListRow[]): HabitListRow[] => {
     const keptById = new Map(kept.map((row) => [row.id, row]))
-    const rows = next.map((row) => replaceEqualDeep<HabitListRow>(keptById.get(row.id), row))
+    const rows = next.map((row) => {
+      const before = keptById.get(row.id)
+      if (!before) return row
+      return sameParts(before, row) ? before : replaceEqualDeep<HabitListRow>(before, row)
+    })
     if (rows.length !== kept.length || rows.some((row, index) => row !== kept[index])) kept = rows
     return kept
   }
@@ -420,11 +429,11 @@ export function useHabitRowState({ collapsedIds }: Pick<ReturnType<typeof useHab
 
 export function useHabitListRows({ rows }: Pick<ReturnType<typeof useRetainedHabitList<DragItem>>, 'rows'>, readRowState: ReturnType<typeof useHabitRowState>, { groupHeadings }: Pick<ReturnType<typeof useHabitListItems>, 'groupHeadings'>, { launchFromCache }: Pick<ReturnType<typeof useHabitListQueries>, 'launchFromCache'>) {
   const [keepRows] = useState(createHabitListRowKeeper)
-  return keepRows(rows.map(({ item, phase, offset }, index): HabitListRow => {
+  return useMemo(() => keepRows(rows.map(({ item, phase, shift, turn }, index): HabitListRow => {
     const next = rows[index + 1]?.item
-    return { ...item, ...readRowState(item.id, item.hasChildren), phase, offset, panelEnd: !next || next.depth === 0,
+    return { ...item, ...readRowState(item.id, item.hasChildren), phase, shift, turn, panelEnd: !next || next.depth === 0,
       isFirst: index === 0, fromCache: index === 0 && launchFromCache, heading: groupHeadings.get(item.id) }
-  }))
+  })), [groupHeadings, keepRows, launchFromCache, readRowState, rows])
 }
 
 type HabitMoveParentSelectionInputs = Pick<ReturnType<typeof useHabitListMoveState>, 'moveInventory' | 'bulkMovingIds' | 'movingHabitId' | 'selectedMoveParentId' | 'moveState' | 'isMovingParent'> & Pick<ReturnType<typeof useHabitListQueries>, 'maxHabitDepth' | 'moveParentMutation'> & Pick<ReturnType<typeof useHabitListAccount>, 't'>

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { SubscriptionStatus } from '../types/profile'
 import type { BillingDetails } from '../types/subscription'
-import { formatPurchaseResult, resolvePurchaseResult, resolveUpgradeOrbitLine } from '../utils/upgrade-guide'
+import { formatPurchaseResult, resolvePurchaseResult } from '../utils/upgrade-guide'
 
 const status: SubscriptionStatus = {
   plan: 'pro', hasProAccess: true, isTrialActive: false, trialEndsAt: null,
@@ -15,24 +15,6 @@ const billing: BillingDetails = {
 }
 const usage = { aiMessagesUsed: 3, aiMessagesLimit: 5 }
 const ready = { isOnline: true, isLoadingPlans: false, isPlansError: false, usage }
-
-describe('resolveUpgradeOrbitLine', () => {
-  it('states the usage fact with the values of the read', () => {
-    expect(resolveUpgradeOrbitLine(ready)).toEqual({ key: 'upgrade.orbitLine.usage', used: 3, limit: 5 })
-    expect(resolveUpgradeOrbitLine({ ...ready, usage: { aiMessagesUsed: 40, aiMessagesLimit: 250 } }))
-      .toEqual({ key: 'upgrade.orbitLine.usage', used: 40, limit: 250 })
-  })
-
-  it('names a state before the usage fact: offline, then plans loading, then plans error', () => {
-    expect(resolveUpgradeOrbitLine({ ...ready, isOnline: false, isLoadingPlans: true, isPlansError: true })).toEqual({ key: 'upgrade.orbitLine.offline' })
-    expect(resolveUpgradeOrbitLine({ ...ready, isLoadingPlans: true, isPlansError: true })).toEqual({ key: 'upgrade.orbitLine.loading' })
-    expect(resolveUpgradeOrbitLine({ ...ready, isPlansError: true })).toEqual({ key: 'upgrade.orbitLine.plansError' })
-  })
-
-  it('has no line when no state applies and no usage read exists', () => {
-    expect(resolveUpgradeOrbitLine({ ...ready, usage: null })).toBeNull()
-  })
-})
 
 describe('resolvePurchaseResult', () => {
   it('states the renewal date of the subscription record', () => {

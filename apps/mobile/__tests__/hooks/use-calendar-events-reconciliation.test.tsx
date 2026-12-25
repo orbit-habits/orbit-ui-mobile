@@ -4,14 +4,13 @@ import TestRenderer from 'react-test-renderer'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { API } from '@orbit/shared/api'
 import { calendarKeys } from '@orbit/shared/query'
-import { createApiClientError, isCalendarSyncConnectionActive, runCalendarSyncNowWithFeedback } from '@orbit/shared/utils'
+import { createApiClientError, isCalendarSyncConnectionActive } from '@orbit/shared/utils'
 import type { CalendarAutoSyncState } from '@orbit/shared/types/calendar'
 import { queryClient as productionClient } from '@/lib/query-client'
 import { createMockCalendarSyncEvent } from '@orbit/shared/__tests__/factories'
 import { useCalendarEvents } from '@/hooks/use-calendar-events'
 import { useCalendarAutoSyncState, useRunCalendarSyncNow } from '@/hooks/use-calendar-auto-sync'
 import { CalendarSyncBoundary } from '@/app/(tabs)/calendar/_components/calendar-sync-boundary'
-import { createTokensV2 } from '@/lib/theme'
 import { advanceAccountGeneration, getAccountGeneration } from '@/lib/session-epoch'
 
 const mocks = vi.hoisted(() => ({
@@ -53,6 +52,13 @@ interface TestNode {
   findAll: (predicate: (node: TestNode) => boolean) => TestNode[]
 }
 
+const connectedState: CalendarAutoSyncState = {
+  enabled: true,
+  status: 'Idle',
+  lastSyncedAt: '2026-09-12T09:12:00Z',
+  hasGoogleConnection: true,
+}
+
 describe('mobile calendar events reconciliation', () => {
   beforeEach(() => {
     mocks.apiClient.mockReset()
@@ -62,6 +68,7 @@ describe('mobile calendar events reconciliation', () => {
     productionClient.clear()
     vi.useFakeTimers()
     const events = [createMockCalendarSyncEvent()]
+    productionClient.setQueryData(calendarKeys.autoSyncState(), connectedState, { updatedAt: Date.now() + 120_000 })
     mocks.apiClient.mockRejectedValueOnce(createApiClientError(429, null, 'Unavailable', '60'))
       .mockResolvedValue(events)
     let state: ReturnType<typeof useCalendarEvents> | undefined
@@ -98,12 +105,7 @@ describe('mobile calendar events reconciliation', () => {
     const queryClient = new QueryClient({
       defaultOptions: { queries: { retry: false } },
     })
-    const connectedState: CalendarAutoSyncState = {
-      enabled: true,
-      status: 'Idle',
-      lastSyncedAt: '2026-09-12T09:12:00Z',
-      hasGoogleConnection: true,
-    }
+    queryClient.setQueryData(calendarKeys.autoSyncState(), connectedState)
     let rejectEvents!: (error: unknown) => void
     let resolveAutoSyncState!: () => void
     mocks.apiClient.mockImplementation((path: string) => {
@@ -129,7 +131,7 @@ describe('mobile calendar events reconciliation', () => {
           autoSyncState={autoSyncState}
           onAutoSyncChange={async () => {}}
           onSyncNow={async () => {}}
-          t={((key: string) => key) as never} locale="en" tokens={createTokensV2('purple', 'dark')}
+          t={((key: string) => key) as never} locale="en" render={({ tool, rows, notes }) => <>{tool}{rows}{notes}</>}
         />
       )
     }
@@ -148,6 +150,8 @@ describe('mobile calendar events reconciliation', () => {
       (node) => node.type === 'Pressable' && node.props.accessibilityRole === 'switch',
     )
     await TestRenderer.act(async () => {
+      await vi.waitFor(() => expect(mocks.apiClient).toHaveBeenCalledOnce())
+      void queryClient.refetchQueries({ queryKey: calendarKeys.autoSyncState() })
       await vi.waitFor(() => expect(mocks.apiClient).toHaveBeenCalledTimes(2))
     })
 
@@ -182,6 +186,7 @@ describe('mobile calendar events reconciliation', () => {
 
     expect(queryClient.getQueryData(calendarKeys.autoSyncState()))
       .not.toMatchObject({ hasGoogleConnection: true })
+    await TestRenderer.act(async () => { await vi.waitFor(() => expect(queryClient.isFetching()).toBe(0)); await new Promise((resolve) => setTimeout(resolve, 0)) })
     expect(findSwitches()).toHaveLength(0)
     },
   )
@@ -212,12 +217,11 @@ describe('mobile Calendar Sync now control', () => {
         isConnected={isCalendarSyncConnectionActive(autoSyncState.hasGoogleConnection, autoSyncState.status)}
         autoSyncState={autoSyncState}
         onAutoSyncChange={() => Promise.resolve()}
-        onSyncNow={() => runCalendarSyncNowWithFeedback(
-          () => mutation.mutateAsync(),
-          (error) => { reportedErrors.push((error as Error).message) },
-          getAccountGeneration,
-        )}
-        t={((key: string) => key) as never} locale="en" tokens={createTokensV2('purple', 'dark')}
+        onSyncNow={async () => {
+          const generation = getAccountGeneration()
+          try { await mutation.mutateAsync() } catch (error: unknown) { if (getAccountGeneration() === generation) reportedErrors.push((error as Error).message) }
+        }}
+        t={((key: string) => key) as never} locale="en" render={({ tool, rows, notes }) => <>{tool}{rows}{notes}</>}
       />
     }
 
@@ -231,12 +235,12 @@ describe('mobile Calendar Sync now control', () => {
     await TestRenderer.act(async () => { (button().props.onPress as () => void)(); await Promise.resolve() })
     await vi.waitFor(() => expect(mocks.apiClient).toHaveBeenCalledWith(API.calendar.autoSyncRun, { method: 'POST' }))
     await vi.waitFor(() => expect(reportedErrors).toEqual(['Sync failed']))
-    expect((button().props.accessibilityState as { busy: boolean }).busy).toBe(false)
+    expect((tree.root as unknown as TestNode).findAll((node) => node.props.children === 'calendar.autoSync.syncing')).toHaveLength(0)
 
     await TestRenderer.act(async () => { (button().props.onPress as () => void)(); await Promise.resolve() })
-    await vi.waitFor(() => expect((button().props.accessibilityState as { busy: boolean }).busy).toBe(true))
+    await vi.waitFor(() => expect((tree.root as unknown as TestNode).findAll((node) => node.props.children === 'calendar.autoSync.syncing').length).toBeGreaterThan(0))
     await TestRenderer.act(async () => { advanceAccountGeneration(); await Promise.resolve() })
-    expect((button().props.accessibilityState as { busy: boolean }).busy).toBe(false)
+    expect((tree.root as unknown as TestNode).findAll((node) => node.props.children === 'calendar.autoSync.syncing')).toHaveLength(0)
 
     await TestRenderer.act(async () => { (button().props.onPress as () => void)(); await Promise.resolve() })
     await vi.waitFor(() => expect(mocks.apiClient).toHaveBeenCalledTimes(3))
@@ -244,7 +248,7 @@ describe('mobile Calendar Sync now control', () => {
       failOld(new Error('Old account failure'))
       await Promise.resolve()
     })
-    expect((button().props.accessibilityState as { busy: boolean }).busy).toBe(false)
+    expect((tree.root as unknown as TestNode).findAll((node) => node.props.children === 'calendar.autoSync.syncing')).toHaveLength(0)
     expect(reportedErrors).toEqual(['Sync failed'])
     await TestRenderer.act(async () => {
       (tree as unknown as { unmount: () => void }).unmount()

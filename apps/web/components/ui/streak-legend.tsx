@@ -5,7 +5,8 @@ import { useTranslations } from 'next-intl'
 import type { FreezeBankProps } from '@orbit/shared/contracts/display'
 import { Info, Snowflake } from '@/components/ui/icons'
 import { PillButton } from '@/components/ui/pill-button'
-import { Sheet, useSheetHost } from '@/components/ui/sheet'
+import { Sheet } from '@/components/ui/sheet'
+import { useSheetHost } from '@/hooks/use-sheet-host'
 
 export function StreakLegend({ words, inSheet }: Readonly<Pick<FreezeBankProps, 'words' | 'inSheet'>>) {
   const t = useTranslations()
@@ -15,7 +16,7 @@ export function StreakLegend({ words, inSheet }: Readonly<Pick<FreezeBankProps, 
   const legend = (
     <fieldset aria-label={words.legendLabel} className="flex flex-col gap-4 min-w-0">
       {(['active', 'frozen', 'missed'] as const).map((state) => (
-        <div key={state} className="flex min-h-[48px] items-center gap-3 text-[14px] text-[var(--fg-2)]">
+        <div key={state} className="flex min-h-[50px] items-center gap-3 text-[14px] text-[var(--fg-2)]">
           {state === 'frozen' ? <Snowflake size={16} strokeWidth={1.5} color="var(--status-frozen)" aria-hidden="true" />
             : <span aria-hidden="true" className="size-3 shrink-0 rounded-[8px]" style={state === 'active' ? { backgroundColor: 'var(--fg-1)' } : { boxShadow: 'inset 0 0 0 1px var(--status-empty)' }} />}
           <span>{words[state]}</span>

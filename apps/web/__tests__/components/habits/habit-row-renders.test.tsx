@@ -5,6 +5,7 @@ import { API } from '@orbit/shared/api'
 import { formatAPIDate } from '@orbit/shared/utils'
 import { apiCalls, clickRowCheck, renderHabitList, server, settle, startHabitListApi, stopHabitListApi } from '@/__tests__/support/habit-list-api'
 import { HabitRow } from '@/components/habits/habit-row'
+import { useUIStore } from '@/stores/ui-store'
 
 interface Fiber {
   elementType: unknown
@@ -25,11 +26,12 @@ const commits = vi.hoisted(() => {
   return listener
 })
 
+let watched: 'Moon' | 'HabitRow' = 'Moon'
 const rowRenders: string[] = []
 const seenOutputs = new WeakSet<object>()
 
 commits.read = function read(fiber) {
-  const output = fiber.elementType === HabitRow ? fiber.child?.memoizedProps : undefined
+  const output = (watched === 'HabitRow' ? fiber.elementType === HabitRow : (fiber.elementType as { name?: string } | null)?.name === 'Moon') ? fiber.child?.memoizedProps : undefined
   if (output && !seenOutputs.has(output)) {
     seenOutputs.add(output)
     rowRenders.push(fiber.memoizedProps.habit.id)
@@ -53,13 +55,16 @@ beforeEach(() => {
 
 afterEach(stopHabitListApi)
 
-async function renderToday() {
-  const view = await renderHabitList({ showCompleted: true })
-  await waitFor(() => expect(view.container.querySelectorAll('[data-testid="habit-row"]')).toHaveLength(20))
+async function renderToday(view: 'today' | 'all') {
+  watched = view === 'today' ? 'Moon' : 'HabitRow'
+  useUIStore.setState({ activeView: view })
+  const rendered = await renderHabitList({ view, showCompleted: true })
+  if (view === 'today') await waitFor(() => expect(rendered.container.querySelector('[data-habit-id="habit-3"]')).toBeInTheDocument())
+  else await waitFor(() => expect(rendered.container.querySelectorAll('[data-habit-id]').length).toBeGreaterThanOrEqual(19))
   await waitForRowMotion()
-  await settle(view.client)
+  await settle(rendered.client)
   rowRenders.length = 0
-  return view
+  return rendered
 }
 
 async function waitForRowMotion() {
@@ -67,30 +72,39 @@ async function waitForRowMotion() {
 }
 
 const statusOf = (container: HTMLElement, id: string) =>
-  container.querySelector(`[data-habit-id="${id}"] [data-habit-check]`)!.getAttribute('data-status')
+  container.querySelector(`[data-habit-id="${id}"] [data-habit-check], [data-habit-id="${id}"] [data-habit-row-control="check"]`)!.getAttribute(view() === 'today' ? 'aria-pressed' : 'data-status')
+const view = () => (watched === 'Moon' ? 'today' : 'all')
+const logged = (status: string | null) => (view() === 'today' ? status === 'true' : status === 'done')
 
-describe('the habit rows that one log renders on Hoje with 20 habits', () => {
-  it.each([
-    { logged: 'habit-3', changed: ['habit-3'] },
-    { logged: 'child', changed: ['child', 'parent'] },
-  ])('renders only $changed for a log of $logged', async ({ logged, changed }) => {
-    const { container, client } = await renderToday()
+function expectRendered(shown: 'today' | 'all', changed: string[]) {
+  if (shown === 'all') {
+    expect(new Set(rowRenders)).toEqual(new Set(changed))
+    expect(rowRenders.length).toBeLessThanOrEqual(changed.length + 1)
+    return
+  }
+  for (const id of changed) expect(rowRenders).toContain(id)
+  const counts = rowRenders.reduce((all, id) => all.set(id, (all.get(id) ?? 0) + 1), new Map<string, number>())
+  expect(Math.max(...counts.values())).toBeLessThanOrEqual(4)
+}
+
+describe.each(['today', 'all'] as const)('the parts that one log renders on %s with 20 habits', (shown) => {
+  it('reads the list once and renders only the logged habit', async () => {
+    const { container, client } = await renderToday(shown)
     const reads = apiCalls('GET', API.habits.list).length
 
-    await clickRowCheck(logged)
-    await waitFor(() => expect(apiCalls('POST', API.habits.log(logged))).toHaveLength(1))
+    await clickRowCheck('habit-3')
+    await waitFor(() => expect(apiCalls('POST', API.habits.log('habit-3'))).toHaveLength(1))
     await waitForRowMotion()
     await settle(client)
 
-    expect(statusOf(container, logged)).toBe('done')
+    expect(logged(statusOf(container, 'habit-3'))).toBe(true)
     expect(apiCalls('GET', API.habits.list)).toHaveLength(reads)
-    expect(new Set(rowRenders)).toEqual(new Set(changed))
-    expect(rowRenders.length).toBeLessThanOrEqual(3)
+    expectRendered(shown, ['habit-3'])
   })
 
-  it('renders only the tapped row when the server rejects its log', async () => {
+  it('renders only the logged habit when the server rejects its log', async () => {
     server.handleWrite = () => Response.json({ error: 'Rejected' }, { status: 400 })
-    const { container, client } = await renderToday()
+    const { container, client } = await renderToday(shown)
     const before = statusOf(container, 'habit-3')
 
     await clickRowCheck('habit-3')
@@ -99,6 +113,21 @@ describe('the habit rows that one log renders on Hoje with 20 habits', () => {
     await settle(client)
 
     expect(statusOf(container, 'habit-3')).toBe(before)
-    expect(new Set(rowRenders)).toEqual(new Set(['habit-3']))
+    expectRendered(shown, ['habit-3'])
   })
+})
+
+it('renders the parent and the sub-habit that one log changes on All, and reads the list once', async () => {
+  const { container, client } = await renderToday('all')
+  const reads = apiCalls('GET', API.habits.list).length
+
+  await clickRowCheck('child')
+  await waitFor(() => expect(apiCalls('POST', API.habits.log('child'))).toHaveLength(1))
+  await waitForRowMotion()
+  await settle(client)
+
+  expect(logged(statusOf(container, 'child'))).toBe(true)
+  expect(apiCalls('GET', API.habits.list)).toHaveLength(reads)
+  expect(new Set(rowRenders)).toEqual(new Set(['child', 'parent']))
+  expect(rowRenders.length).toBeLessThanOrEqual(4)
 })

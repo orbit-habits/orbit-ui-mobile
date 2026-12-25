@@ -1,47 +1,82 @@
 'use client'
 
-import type { ReactNode } from 'react'
+import type { CSSProperties } from 'react'
+import { useRouter } from 'next/navigation'
 import { useTranslations } from 'next-intl'
-import { visibleProgressAchievements } from '@orbit/shared/utils'
-import { AchievementTile } from '@/components/gamification/achievement-tile'
-import { LevelSummary } from '@/components/gamification/level-summary'
-import { EmptyState } from '@/components/ui/empty-state'
+import { getGamificationLevelTitleKey, visibleProgressAchievements } from '@orbit/shared/utils'
+import type { Achievement } from '@orbit/shared/types/gamification'
+import { BigTitle } from '@/components/kit/big-title'
+import { MomentScreen, PageScreen } from '@/components/kit/screens'
+import { TopBar } from '@/components/kit/top-bar'
+import { Caption, SectionHeading } from '@/components/kit/words'
+import { Medal } from '@/components/progress/medal'
+import { useWide } from '@/components/progress/split'
+import { ListRow } from '@/components/ui/list-row'
 import { PillLink } from '@/components/ui/pill-button'
-import type { useGamificationProfile } from '@/hooks/use-gamification'
-import { LockedCard } from './locked-card'
+import { SettingsGroup } from '@/components/ui/settings-group'
+import type { GamificationAccess } from './progress-gamification-content'
 
-function Section({ title, children }: Readonly<{ title: string; children: ReactNode }>) {
-  return <section className="flex flex-col gap-4" aria-label={title}>{children}</section>
-}
-
-export function AchievementsSection({ gamificationAvailable, profile, xpProgress }: Readonly<{
-  gamificationAvailable: boolean
-  profile: ReturnType<typeof useGamificationProfile>['profile']
-  xpProgress: number
-}>) {
+function OpenRows({ items, near }: Readonly<{ items: readonly Achievement[]; near: boolean }>) {
   const t = useTranslations()
-  if (!gamificationAvailable) {
-    return (
-      <Section title={t('progressScreen.sections.achievements')}>
-        <div className="w-full">
-          <LockedCard
-            title={t('progressScreen.achievements.lockedTitle')}
-            body={t('progressScreen.achievements.lockedBody')}
-            action={t('progressScreen.achievements.lockedAction')}
-          />
-        </div>
-      </Section>
-    )
-  }
-  if (!profile) return null
-  const achievements = visibleProgressAchievements(profile.achievements)
-  const categories = Array.from(new Set(achievements.map((achievement) => achievement.category)))
+  if (items.length === 0) return null
   return (
     <>
-      <LevelSummary profile={profile} xpProgress={xpProgress} />
-      <Section title={t('progressScreen.sections.achievements')}>
-        {achievements.length === 0 ? <EmptyState title={t('progressScreen.achievements.empty')} action={<PillLink href="/" variant="primary" size="sm">{t('progressScreen.achievements.emptyAction')}</PillLink>} /> : categories.map((category) => <div key={category} className="flex flex-col gap-section-title-gap"><h2 className="pt-1 text-[14px] font-medium leading-5 text-[var(--fg-2)]">{t(`gamification.categories.${category}`)}</h2><div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,260px),1fr))] gap-3 lg:gap-4">{achievements.filter((achievement) => achievement.category === category).map((achievement) => <AchievementTile key={achievement.id} achievement={achievement} />)}</div></div>)}
-      </Section>
+      <SectionHeading>{t(near ? 'progressSun.almost' : 'progressSun.notYet')}</SectionHeading>
+      <SettingsGroup>
+        {items.map((item) => {
+          const name = t(`gamification.achievements.${item.id}.name`)
+          return near
+            ? <ListRow key={item.id} placement="column" textMode="label" readOnly title={name} description={t(`gamification.achievements.${item.id}.description`)} value={t('progressScreen.achievements.progress', { current: item.progressCurrent ?? 0, target: item.progressTarget ?? 0 })} accessibilityLabel={t('progressScreen.achievements.progressLabel', { name, current: item.progressCurrent ?? 0, target: item.progressTarget ?? 0 })} />
+            : <ListRow key={item.id} placement="column" textMode="label" readOnly title={name} description={t(`gamification.achievements.${item.id}.description`)} accessibilityLabel={t('progressScreen.achievements.unearnedState', { name })} />
+        })}
+      </SettingsGroup>
     </>
+  )
+}
+
+/** The achievements: the level as a line to its flag, the earned medals and what is almost there. */
+export function AchievementsPage({ access }: Readonly<{ access: GamificationAccess }>) {
+  const t = useTranslations()
+  const router = useRouter()
+  const wide = useWide()
+  const { gamification, available } = access
+  const back = <TopBar onBack={() => router.replace('/progress')} backLabel={t('progressScreen.back')} />
+  if (!available) {
+    return <MomentScreen bar={false} top={back} scene={{ act: 'cup', options: { target: 'sky', party: false } }} title={t('progressSun.awardsTitle')} line={t('progressScreen.achievements.lockedBody')} ways={<PillLink href="/upgrade?from=%2Fprogress">{t('progressScreen.achievements.lockedAction')}</PillLink>} />
+  }
+  const profile = gamification.profile
+  if (!profile) return null
+  const visible = visibleProgressAchievements(profile.achievements)
+  const earned = visible.filter((item) => item.isEarned)
+  const open = visible.filter((item) => !item.isEarned)
+  const near = open.filter((item) => item.progressCurrent != null && item.progressTarget != null)
+  const rest = open.filter((item) => !near.includes(item))
+  const main = (
+    <>
+      <BigTitle level={2}>{`${t('progressSun.levelWord', { level: profile.level })}|${t(getGamificationLevelTitleKey(profile.level))}`}</BigTitle>
+      <div className="k-s44" />
+      <div className="k-s16" />
+      <div className="k-goal" role="progressbar" aria-label={t('progressScreen.achievements.xpProgress')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(gamification.xpProgress)}>
+        <span className="k-lane" data-scene="lane"><i style={{ '--go': gamification.xpProgress / 100 } as CSSProperties} /><em /></span>
+        <small>{t('progressScreen.achievements.xp', { current: profile.totalXp, next: profile.xpForNextLevel })}<span>{t('progressSun.levelWord', { level: profile.level + 1 })}</span></small>
+      </div>
+      <div className="k-s44" />
+      {earned.length === 0
+        ? <><Caption>{t('progressScreen.achievements.empty')}</Caption><div className="k-s16" /><PillLink href="/">{t('progressScreen.achievements.emptyAction')}</PillLink></>
+        : <div className="k-medals">{earned.map((item) => <Medal key={item.id} achievement={item} name={t(`gamification.achievements.${item.id}.name`)} description={t(`gamification.achievements.${item.id}.description`)} />)}</div>}
+    </>
+  )
+  const list = (
+    <>
+      <OpenRows items={near} near />
+      <OpenRows items={rest} near={false} />
+      <div className="k-s16" />
+      <Caption>{`${earned.length} / ${visible.length}`}</Caption>
+    </>
+  )
+  return (
+    <div data-page-viewport={wide ? '' : undefined} className="contents lg:[&_.k-columns]:min-h-0 lg:[&_.k-columns]:flex-1 lg:[&_.k-columns]:grid-rows-[minmax(0,1fr)]">
+      <PageScreen top={back} talk scene={{ act: 'perch', options: { target: 'lane', x: Math.max(0.06, Math.min(1, gamification.xpProgress / 100)), size: 0.5, looks: [['lane', 0.5, 0.5], ['medal', 0.5, 0.5, 0], ['medal', 0.5, 0.5, 2]] } }} side={wide ? list : undefined}>{main}{wide ? null : list}</PageScreen>
+    </div>
   )
 }

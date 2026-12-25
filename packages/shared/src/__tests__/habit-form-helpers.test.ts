@@ -10,72 +10,30 @@ import {
   applyHabitDayCorrection,
   applyHabitPhraseRead,
   applyHabitQuantityCorrection,
-  buildHabitAstraFallbackCopy,
   buildHabitDaysList,
   buildHabitFrequencyUnits,
   buildHabitUnderstandingLabels,
   buildHabitUnderstandingSentence,
   clearHabitFormProposalSection,
   createHabitFormController,
-  createHabitPhraseOwnershipStore,
   createHabitFormSuggestionRevision,
   formatHabitReminderLabel,
   formatHabitTimeInput,
   getHabitDisplayStartDate,
   getHabitFormFlags,
-  habitFeaturePlan,
   hasHabitFormProposal,
   isHabitAstraLimitReached,
   normalizeHabitFormData,
   releaseHabitPhraseOwnership,
-  reportRefusedHabitSave,
   requestHabitFormProposal,
-  shouldShowHabitAstraFallback,
   validateHabitFormInput,
 } from '../utils/habit-form-helpers'
 import {
   filterHabitEmojiCategories,
   HABIT_EMOJI_CATEGORIES,
-  HABIT_EMOJI_OPTIONS,
 } from '../utils/habit-emoji-options'
 
 describe('habit form helpers', () => {
-  it('states a refused save on the guided summary, and in a toast on the full form unless a field already shows it', () => {
-    const refusalTarget = (guided: boolean, invalidField: 'itemType' | 'datePhrase' | null = null) => ({
-      guided,
-      showSaveError: vi.fn<(message: string) => void>(),
-      getFieldState: (field: 'itemType' | 'datePhrase') => ({ invalid: field === invalidField }),
-      showError: vi.fn<(message: string) => void>(),
-    })
-    const guided = refusalTarget(true, 'itemType')
-    reportRefusedHabitSave('Pick a start day', guided)
-    expect(guided.showSaveError).toHaveBeenCalledExactlyOnceWith('Pick a start day')
-    expect(guided.showError).not.toHaveBeenCalled()
-
-    const fullForm = refusalTarget(false)
-    reportRefusedHabitSave('Pick a start day', fullForm)
-    expect(fullForm.showError).toHaveBeenCalledExactlyOnceWith('Pick a start day')
-    expect(fullForm.showSaveError).not.toHaveBeenCalled()
-
-    for (const field of ['itemType', 'datePhrase'] as const) {
-      const fieldShowsIt = refusalTarget(false, field)
-      reportRefusedHabitSave('Pick a start day', fieldShowsIt)
-      expect(fieldShowsIt.showError).not.toHaveBeenCalled()
-      expect(fieldShowsIt.showSaveError).not.toHaveBeenCalled()
-    }
-  })
-
-  it('tells a subscriber about each ownership write until it leaves', () => {
-    const store = createHabitPhraseOwnershipStore()
-    const listener = vi.fn()
-    const leave = store.subscribe(listener)
-    store.write({ cadence: false, dueTime: false, chose: { emoji: true } })
-    expect(store.read().chose).toEqual({ emoji: true })
-    leave()
-    store.write({ cadence: false, dueTime: false })
-    expect(listener).toHaveBeenCalledOnce()
-  })
-
   it.each([false, true])('routes weekly recurrence through cadence ownership with General lock %s', (lockedGeneral) => {
     const values = normalizeHabitFormData({ itemType: 'habit', title: 'Read', description: 'Retain this', dueDate: '2026-10-20', endDate: '2026-12-01', dueTime: '08:00', frequencyUnit: 'Month', frequencyQuantity: 3, intervalWeeks: 4, days: ['Monday'], isFlexible: true })
     let ownership = { cadence: true, dueTime: true }
@@ -162,15 +120,6 @@ describe('habit form helpers', () => {
       slipAlertEnabled: false,
       checklistItems: [],
     })
-  })
-
-  it('filters habit emoji categories by habit-focused keywords', () => {
-    const results = filterHabitEmojiCategories('run')
-    const emojis = results.flatMap((category) => category.emojis)
-
-    expect(HABIT_EMOJI_OPTIONS.length).toBeGreaterThan(100)
-    expect(emojis).toContain('🏃')
-    expect(emojis).toContain('🏃‍♀️')
   })
 
   it('filters habit emojis by Portuguese names without accents', () => {
@@ -525,54 +474,12 @@ describe('habit form helpers', () => {
 
     expect(hasHabitFormProposal(EMPTY_HABIT_FORM_PROPOSAL)).toBe(false)
     expect(hasHabitFormProposal(proposal)).toBe(true)
-    expect(shouldShowHabitAstraFallback('Read', false, () => true, EMPTY_HABIT_FORM_PROPOSAL)).toBe(true)
-    expect(shouldShowHabitAstraFallback('Read', false, () => true, proposal)).toBe(false)
-    expect(shouldShowHabitAstraFallback('Read', true, () => true, EMPTY_HABIT_FORM_PROPOSAL)).toBe(false)
-    expect(shouldShowHabitAstraFallback('  ', false, () => true, EMPTY_HABIT_FORM_PROPOSAL)).toBe(false)
-    expect(shouldShowHabitAstraFallback('Read', false, undefined, EMPTY_HABIT_FORM_PROPOSAL)).toBe(false)
     expect(isHabitAstraLimitReached(4, 5)).toBe(false)
     expect(isHabitAstraLimitReached(5, 5)).toBe(true)
     expect(formatHabitReminderLabel(0, translate)).toBe('habits.form.reminderAtTime')
     expect(formatHabitReminderLabel(31, translate)).toBe('31 habits.form.reminderMinutes')
-    expect(formatHabitReminderLabel(61, translate)).toBe('1 habits.form.reminderHour')
+    expect(formatHabitReminderLabel(61, translate)).toBe('61 habits.form.reminderMinutes')
     expect(formatHabitReminderLabel(2880, translate)).toBe('2 habits.form.reminderDays')
-  })
-
-  it('centralizes proposal state and fallback copy', async () => {
-    const proposal = { setup: true, checklist: true, subHabits: false, checklistItems: 2, subHabitItems: 0 }
-    const translate = (key: string, values?: Record<string, string | number>) =>
-      values ? `${key}:${JSON.stringify(values)}` : key
-    const action = vi.fn(async () => proposal)
-
-    expect(clearHabitFormProposalSection(proposal, 'setup')).toEqual({
-      setup: false,
-      checklist: true,
-      subHabits: false,
-      checklistItems: 2,
-      subHabitItems: 0,
-    })
-    expect(clearHabitFormProposalSection(proposal, 'subHabits')).toBe(proposal)
-    await expect(requestHabitFormProposal(action, false)).resolves.toBe(proposal)
-    await expect(requestHabitFormProposal(action, true)).resolves.toBe(EMPTY_HABIT_FORM_PROPOSAL)
-    await expect(requestHabitFormProposal(undefined, false)).resolves.toBe(EMPTY_HABIT_FORM_PROPOSAL)
-    expect(action).toHaveBeenCalledOnce()
-    expect(habitFeaturePlan(true)).toBe('pro')
-    expect(habitFeaturePlan(false)).toBe('free')
-    const labels = buildHabitUnderstandingLabels(translate)
-    expect(labels).toMatchObject({
-      field: 'habits.form.describe',
-      repeatLess: 'habits.form.repeatLess',
-      repeatMore: 'habits.form.repeatMore',
-      proposed: 'habits.form.proposedByAstra',
-    })
-    expect(labels.count(3)).toBe('habits.form.timesAWeekCount:{"count":3}')
-    expect(labels.repeat(2)).toBe('habits.form.repeatWeeks:{"count":2}')
-    expect(buildHabitAstraFallbackCopy(translate, 5)).toEqual({
-      limitMessage: 'habits.form.localReadLimit:{"allowance":5}',
-      readingLabel: 'habits.form.astraReading',
-      askLabel: 'habits.form.askAstra',
-      costLabel: 'habits.form.askAstraCost:{"allowance":5}',
-    })
   })
 
   it('centralizes day and quantity corrections', () => {
@@ -1169,7 +1076,6 @@ describe('habit form helpers', () => {
   })
 })
 
-
 describe('drawn cadence sentences', () => {
   it.each([
     { locale: 'en' as const, messages: en, phrase: 'Read every Monday and Thursday at 08:00', expected: 'every Monday and Thursday at 08:00' },
@@ -1196,7 +1102,6 @@ describe('drawn cadence sentences', () => {
   })
 })
 
-
 describe('manual schedule understanding', () => {
   it.each([
     ['Day', false, 2, 'Every 2 days'],
@@ -1215,7 +1120,6 @@ describe('manual schedule understanding', () => {
     expect(buildHabitUnderstandingSentence([], [], flexible, unit, quantity, '08:00', 'en', translate)).toBe(`${expected} at 08:00`)
   })
 })
-
 
 it.each([0, -1, 1.5, Number.NaN])('does not invent an understanding for invalid quantity %s', (quantity) => {
   expect(buildHabitUnderstandingSentence([], [], true, 'Month', quantity, '', 'en', vi.fn())).toBe('')

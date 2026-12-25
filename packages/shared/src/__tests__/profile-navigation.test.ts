@@ -3,7 +3,6 @@ import en from '../i18n/en.json'
 import ptBR from '../i18n/pt-BR.json'
 import {
   PROFILE_NAV_ITEMS,
-  PROFILE_SETTINGS_GROUPS,
   PROFILE_SUBMENUS,
   getProfileNavItemTitleKey,
   getProfileProEntry,
@@ -13,12 +12,7 @@ import { getWidgetCopy } from '../utils/advanced-settings'
 import { createMockProfile } from './factories'
 
 describe('profile-navigation', () => {
-  it('keeps navigation before More of Orbit and sign out', () => {
-    expect(PROFILE_SETTINGS_GROUPS).toEqual([
-      { id: 'you', labelKey: null },
-      { id: 'more', labelKey: 'profile.groups.more' },
-      { id: 'ending', labelKey: null },
-    ])
+  it('keeps the four profile pages in order', () => {
     expect(PROFILE_SUBMENUS.map((submenu) => 'iconKey' in submenu ? submenu.iconKey : undefined)).toEqual(['account', 'preferences', 'astra', 'notifications'])
     expect(PROFILE_SUBMENUS.map(({ route }) => route)).toEqual([
       '/profile/account', '/profile/preferences', '/profile/ai', '/profile/notifications',
@@ -73,7 +67,6 @@ describe('profile-navigation', () => {
     const wrapped = PROFILE_NAV_ITEMS.find((item) => item.id === 'wrapped')
     expect(wrapped?.section).toBe('features')
     expect(wrapped?.route).toBe('/wrapped')
-    expect(wrapped?.iconKey).toBe('wrapped')
     expect(wrapped?.proBadge).toBe(false)
     expect(wrapped?.entitlementRequirement).toBeNull()
     expect(wrapped?.entitlementMode).toBeNull()

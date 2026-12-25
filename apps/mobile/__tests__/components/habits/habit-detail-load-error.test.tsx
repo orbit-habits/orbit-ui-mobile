@@ -1,54 +1,72 @@
 import React from 'react'
 import { describe, expect, it, vi } from 'vitest'
-import { enableTestFlags, resetTestFlags } from '@orbit/shared/test-support/flag-state'
+import { createApiClientError } from '@orbit/shared/utils'
+import { testI18n } from '@/__tests__/support/i18n'
 import { HabitDetailLoadError } from '@/components/habits/habit-detail-load-error'
 import { press, renderNavigation } from '../ui/navigation-render'
 
+const mocks = vi.hoisted(() => ({ replace: vi.fn() }))
+vi.mock('react-i18next', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('react-i18next')>()),
+  useTranslation: () => ({ t: testI18n.getFixedT('en'), i18n: { language: 'en' } }),
+}))
+vi.mock('expo-router', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('expo-router')>()),
+  useRouter: () => ({ replace: mocks.replace, push: vi.fn(), back: vi.fn() }),
+}))
+
+const failure = (status: number) => Object.assign(new Error('Request failed'), { status })
+const show = (error: unknown, onRetry = vi.fn()) => renderNavigation(<HabitDetailLoadError top={null} error={error} retryLabel="Try again" onRetry={onRetry} />)
 const texts = (tree: ReturnType<typeof renderNavigation>) => tree.hosts().flatMap((node) => (typeof node.props.children === 'string' ? [node.props.children] : []))
-const mascots = (tree: ReturnType<typeof renderNavigation>) => tree.hosts().filter((node) => (node.props as Record<string, unknown>)['data-orbit-state'] !== undefined)
+const buttons = (tree: ReturnType<typeof renderNavigation>) => tree.hosts().filter((node) => node.props.accessibilityRole === 'button')
 
 describe('Android habit detail load error', () => {
-  it('shows Orbit in Parado above the message and the retry, in the centred region', () => {
-    enableTestFlags('orbit_guided_flows')
+  it('says the same for the empty id (all zeros) that the API refuses with a 400', () => {
+    const tree = show(createApiClientError(400, { type: 'ValidationFailure', status: 400, errorDetails: { HabitId: [{ code: 'NotEmptyValidator', message: 'Enter Habit Id.' }] } }, 'x'))
+    expect(texts(tree).join(' ')).toContain('It was deleted, or the link is old.')
+    expect(texts(tree)).not.toContain('Try again')
+    tree.unmount()
+  })
+
+  it('says that a habit the API does not know any more does not exist, with one way to Today and no retry', () => {
+    const tree = show(failure(404))
+    expect(texts(tree).join(' ')).toContain('It was deleted, or the link is old.')
+    expect(texts(tree)).not.toContain('Try again')
+    expect(buttons(tree)).toHaveLength(1)
+    expect(texts(tree)).toContain('See today')
+    press(buttons(tree)[0]!)
+    expect(mocks.replace).toHaveBeenCalledWith('/(tabs)')
+    tree.unmount()
+  })
+
+  it('shows the words of the failure and the retry for a server failure', () => {
     const onRetry = vi.fn()
-    const tree = renderNavigation(<HabitDetailLoadError message="Could not load" retryLabel="Retry" onRetry={onRetry} />)
-    expect(mascots(tree)).toHaveLength(1)
-    expect((mascots(tree)[0]!.props as Record<string, unknown>)['data-orbit-state']).toBe('parado')
-    expect(tree.hosts().some((node) => node.props.testID === 'shell-centred-region')).toBe(true)
-    expect(tree.hosts().some((node) => node.props.testID === 'habit-detail-load-error')).toBe(true)
-    press(tree.hosts().find((node) => node.props.accessibilityLabel === 'Retry')!)
+    const tree = show(failure(500), onRetry)
+    expect(texts(tree)).toContain('We could not load this habit.')
+    expect(texts(tree)).toContain('Try again')
+    expect(buttons(tree)).toHaveLength(1)
+    press(buttons(tree)[0]!)
     expect(onRetry).toHaveBeenCalledOnce()
+    expect(texts(tree).join(' ')).not.toContain('See today')
     tree.unmount()
   })
 
-  it('says the read needs a connection, with Orbit in Parado and the retry, when the read failed offline', () => {
-    enableTestFlags('orbit_guided_flows')
-    const tree = renderNavigation(<HabitDetailLoadError message="Could not load" offlineMessage="Check your connection" error={new TypeError('Network request failed')} retryLabel="Retry" onRetry={vi.fn()} />)
-    expect(texts(tree)).toContain('Check your connection')
-    expect(texts(tree)).not.toContain('Could not load')
-    expect((mascots(tree)[0]!.props as Record<string, unknown>)['data-orbit-state']).toBe('parado')
-    expect(tree.hosts().some((node) => node.props.accessibilityLabel === 'Retry')).toBe(true)
+  it.each([[404, 'It was deleted, or the link is old.'], [500, 'We could not load this habit.']] as const)('reads the failure of a %i to a screen reader when the page is replaced, without its buttons', (status, words) => {
+    const tree = show(failure(status))
+    const alerts = tree.hosts().filter((node) => node.props.accessibilityRole === 'alert')
+    expect(alerts).toHaveLength(1)
+    expect(alerts[0]!.props).toMatchObject({ accessibilityLiveRegion: 'polite' })
+    const inside = alerts[0]!.findAll((node) => typeof node.type === 'string')
+    expect(inside.map((node) => node.props.children)).toContain(words)
+    expect(inside.filter((node) => node.props.accessibilityRole === 'header')).toHaveLength(1)
+    expect(inside.filter((node) => node.props.accessibilityRole === 'button')).toHaveLength(0)
     tree.unmount()
   })
 
-  it('keeps the load message for a server failure and for the flag off, even offline', () => {
-    enableTestFlags('orbit_guided_flows')
-    const server = Object.assign(new Error('Server error'), { status: 500 })
-    const guided = renderNavigation(<HabitDetailLoadError message="Could not load" offlineMessage="Check your connection" error={server} retryLabel="Retry" onRetry={vi.fn()} />)
-    expect(texts(guided)).toContain('Could not load')
-    guided.unmount()
-    resetTestFlags()
-    const current = renderNavigation(<HabitDetailLoadError message="Could not load" offlineMessage="Check your connection" error={new TypeError('Network request failed')} retryLabel="Retry" onRetry={vi.fn()} />)
-    expect(texts(current)).toContain('Could not load')
-    current.unmount()
-  })
-
-  it('renders the current full-surface error, with its Orbit in Parado, with the flag off', () => {
-    const tree = renderNavigation(<HabitDetailLoadError message="Could not load" retryLabel="Retry" onRetry={vi.fn()} />)
-    expect(mascots(tree).map((node) => (node.props as Record<string, unknown>)['data-orbit-state'])).toEqual(['parado'])
-    expect(tree.hosts().some((node) => node.props.testID === 'shell-centred-region')).toBe(true)
-    expect(tree.hosts().some((node) => node.props.testID === 'habit-detail-load-error')).toBe(false)
-    expect(tree.hosts().some((node) => node.props.accessibilityLabel === 'Retry')).toBe(true)
+  it('says that the read needs a connection when the read failed for want of a network', () => {
+    const tree = show(new TypeError('Network request failed'))
+    expect(texts(tree)).not.toContain('We could not load this habit.')
+    expect(texts(tree)).toContain('Try again')
     tree.unmount()
   })
 })

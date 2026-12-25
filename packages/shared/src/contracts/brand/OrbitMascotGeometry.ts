@@ -58,8 +58,6 @@ export const ORBIT_MASCOT_FACES = {
   },
 } as const satisfies Record<string, OrbitFace>
 
-export type OrbitMascotState = keyof typeof ORBIT_MASCOT_FACES
-
 /** The tier of the mascot that fits a slot of `size` px: the largest tier that does not overflow it. */
 export function orbitMascotSizeFor(size: number): OrbitMascotSize {
   const tiers: readonly OrbitMascotSize[] = [128, 96, 48, 24, 20, 16]
@@ -395,16 +393,4 @@ export function orbitEyeOffset(
   return { x: clamp(lookAt.x) * ORBIT_EYE_TRAVEL.x, y: clamp(lookAt.y) * ORBIT_EYE_TRAVEL.y }
 }
 
-const ORBIT_LOOK_REACH = 160
 
-/** The look vector from the mascot centre to a control centre, each axis from -1 to 1. */
-export function orbitLookVector(
-  mascotCentre: { readonly x: number; readonly y: number },
-  targetCentre: { readonly x: number; readonly y: number },
-): { readonly x: number; readonly y: number } {
-  const clamp = (value: number) => Math.max(-1, Math.min(1, value))
-  return {
-    x: clamp((targetCentre.x - mascotCentre.x) / ORBIT_LOOK_REACH),
-    y: clamp((targetCentre.y - mascotCentre.y) / ORBIT_LOOK_REACH),
-  }
-}

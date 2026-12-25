@@ -3,7 +3,7 @@
 import { SPACING, TOUCH_TARGET_MIN } from '@orbit/shared/theme'
 
 import { memo, useId, type CSSProperties, type KeyboardEvent, type ReactNode, type RefCallback } from 'react'
-import { getHabitRowSelectionSpacerWidth, getHabitRowTypeLabelKey, isHabitDoneForRange, isLoggedParentHabitRow, stripInlineMarkdown, visibleHabitRowMetaTokens } from '@orbit/shared/utils'
+import { agreeHourArticle, getHabitRowSelectionSpacerWidth, getHabitRowTypeLabelKey, HABIT_ROW_MIN_HEIGHT, isHabitDoneForRange, isLoggedParentHabitRow, stripInlineMarkdown, visibleHabitRowMetaTokens } from '@orbit/shared/utils'
 import { PersonalTextAction } from '@/components/ui/personal-text-action'
 import { useTimeFormat } from '@/hooks/use-time-format'
 import { useTranslations } from 'next-intl'
@@ -12,8 +12,8 @@ import type { MenuItem } from '@orbit/shared/contracts/overlay'
 import type { NormalizedHabit } from '@orbit/shared/types/habit'
 import { ChevronDown } from '@/components/ui/icons'
 import { Checkbox } from '@/components/ui/checkbox'
-import { buildHabitRowMetaTokens, HabitRowContent, MetaStrip, type HabitRowMetaToken } from './habit-row-content'
-import { HabitRowLeading } from './habit-row-leading'
+import { buildHabitRowMetaTokens, HabitRowContent, MetaStrip, type HabitRowDescription, type HabitRowMetaToken } from './habit-row-content'
+import { HabitMark } from '@/components/kit/habit-mark'
 import { HabitRowTrailing } from './habit-row-trailing'
 import { useHabitRowSupportingMeta, useHabitRowMetadataFit } from './use-habit-row-large-text'
 import { useHabitRowActivation } from './use-habit-row-activation'
@@ -63,7 +63,6 @@ interface HabitRowProps {
   hasChildren?: boolean
   hasSubHabits?: boolean
   expanded?: boolean
-  childPanelId?: string
   childProgress?: { done: number; total: number }
   reorderInstructionsId?: string
   actions?: HabitRowActions
@@ -74,7 +73,7 @@ function shownCheckState(state: HabitStatus, done: boolean, shown: boolean): Hab
   return shown ? 'done' : 'empty'
 }
 
-function buildMenuItems(
+export function buildMenuItems(
   t: ReturnType<typeof useTranslations>,
   actions: HabitRowActions,
   canDrillInto: boolean,
@@ -83,11 +82,11 @@ function buildMenuItems(
   state: HabitStatus,
 ): MenuItem[] {
   const items: MenuItem[] = []
+  if (actions.onEdit) items.push({ id: 'edit', label: t('common.edit'), icon: 'pencil' })
+  if (actions.onSkip && !completionReadOnly && !isGeneral) items.push({ id: 'skip', label: t('habits.actions.skip'), icon: 'player-skip-forward' })
+  if (actions.onReschedule && state !== 'done' && !completionReadOnly) items.push({ id: 'reschedule', label: t('habits.actions.rescheduleAstra'), icon: 'calendar-event' })
   if (actions.onAddSubHabit) items.push({ id: 'add', label: t('habits.actions.addSubHabit'), icon: 'subtask' })
   if (actions.onMoveParent) items.push({ id: 'move', label: t('habits.actions.moveUnder'), icon: 'arrows-move' })
-  if (actions.onSkip && !completionReadOnly && !isGeneral) items.push({ id: 'skip', label: t('habits.actions.skip'), icon: 'player-skip-forward' })
-  if (actions.onReschedule && state === 'overdue' && !completionReadOnly) items.push({ id: 'reschedule', label: t('habits.actions.rescheduleAstra'), icon: 'astra' })
-  if (actions.onEdit) items.push({ id: 'edit', label: t('common.edit'), icon: 'pencil' })
   if (actions.onDuplicate) items.push({ id: 'duplicate', label: t('habits.actions.duplicate'), icon: 'copy' })
   if (actions.onEnterSelectMode) items.push({ id: 'select', label: t('common.select'), icon: 'checkbox' })
   if (canDrillInto) items.push({ id: 'drill', label: t('habits.actions.openSubHabits'), icon: 'list-tree' })
@@ -95,7 +94,7 @@ function buildMenuItems(
   return items
 }
 
-function runMenuAction(actions: HabitRowActions, id: string): void {
+export function runMenuAction(actions: HabitRowActions, id: string): void {
   const handlers: Record<string, (() => unknown) | undefined> = {
     add: actions.onAddSubHabit,
     move: actions.onMoveParent,
@@ -115,11 +114,23 @@ function SelectionSpacer({ width }: Readonly<{ width: number }>) {
   return <span aria-hidden="true" data-habit-row-trailing-slot="" className="shrink-0" style={{ width, minHeight: TOUCH_TARGET_MIN, pointerEvents: 'none' }} />
 }
 
+function supportingControlsClass(leading: boolean) {
+  return `pointer-events-none *:pointer-events-auto relative ${leading ? 'col-start-3' : 'col-start-2'} row-start-1 flex items-start`
+}
+
+function HabitRowSelection({ label, selected, onToggle }: Readonly<{ label: string; selected: boolean; onToggle?: () => void }>) {
+  return (
+    <button type="button" data-habit-row-control="selection" aria-label={label} aria-pressed={selected} onClick={() => onToggle?.()}
+      className="press-hit-layer col-start-1 row-start-1 -ms-3 flex min-h-[48px] w-[48px] shrink-0 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent p-0 transition-[background-color,scale] [transition-duration:var(--dur-hover-control),var(--dur-press)] [transition-timing-function:var(--ease-standard),var(--ease-out)] motion-safe:active:scale-[0.96]">
+      <Checkbox checked={selected} onChange={() => onToggle?.()} as="span" />
+    </button>
+  )
+}
+
 function HabitRowStructuralColumn({
   hasChildren,
   drillInsteadOfExpand,
   expanded,
-  childPanelId,
   onToggleExpand,
   collapseLabel,
   expandLabel,
@@ -128,7 +139,6 @@ function HabitRowStructuralColumn({
   hasChildren: boolean
   drillInsteadOfExpand: boolean
   expanded: boolean
-  childPanelId?: string
   onToggleExpand?: () => void
   collapseLabel: string
   expandLabel: string
@@ -142,7 +152,6 @@ function HabitRowStructuralColumn({
       data-habit-row-control="disclosure"
       aria-label={drillInsteadOfExpand ? drillLabel : expanded ? collapseLabel : expandLabel}
       aria-expanded={drillInsteadOfExpand ? undefined : expanded}
-      aria-controls={drillInsteadOfExpand ? undefined : childPanelId}
       className="press-hit-layer flex min-h-[48px] w-[48px] shrink-0 appearance-none items-center justify-center rounded-full border-0 bg-transparent text-[var(--fg-3)] transition-[background-color,scale] [transition-duration:var(--dur-hover-control),var(--dur-press)] [transition-timing-function:var(--ease-standard),var(--ease-out)] cursor-pointer motion-safe:active:scale-[0.96]"
     >
       <ChevronDown
@@ -164,7 +173,13 @@ function RepeatHabitRow(props: Readonly<HabitRowProps>) {
   const t = useTranslations()
   const { displayReminderClock: displayClock } = useTimeFormat()
   const next = props.habit.nextReminderAtUtc
-  return <HabitRowView {...props} meta={[...(props.meta ?? EMPTY_META), ...(next ? [t('habits.nextReminder', { time: displayClock(next) })] : [])]} />
+  return <HabitRowView {...props} meta={[...(props.meta ?? EMPTY_META), ...(next ? [agreeHourArticle(t('habits.nextReminder', { time: displayClock(next) }))] : [])]} />
+}
+
+function rowTitleLook(isBadHabit: boolean, done: boolean, loggedParent: boolean, isChild: boolean): { struck: boolean; titleTone: 'fg1' | 'fg2' | 'meta' } {
+  const struck = done && !isBadHabit
+  if (struck || (loggedParent && isBadHabit)) return { struck, titleTone: 'meta' }
+  return { struck, titleTone: isChild ? 'fg2' : 'fg1' }
 }
 
 function HabitRowView({
@@ -186,7 +201,6 @@ function HabitRowView({
   hasChildren = false,
   hasSubHabits = false,
   expanded = false,
-  childPanelId,
   childProgress,
   reorderInstructionsId,
   actions = EMPTY_ACTIONS,
@@ -195,7 +209,7 @@ function HabitRowView({
   const t = useTranslations()
   const meta = buildHabitRowMetaTokens(habit, supplementalMeta, t)
   const { supportingMeta: depthSupportingMeta, measureRef, largeText } = useHabitRowSupportingMeta(depth)
-  const descriptionId = useDescriptionId(habit.description)
+  const description = useRowDescription(habit.description)
   const {
     onDetail,
     onToggleSelection,
@@ -209,16 +223,13 @@ function HabitRowView({
   const visibleMeta = visibleHabitRowMetaTokens(meta, loggedParent)
   const hiddenNextDue = loggedParent ? undefined : meta.find((token): token is Extract<HabitRowMetaToken, { kind: 'future' }> => typeof token !== 'string' && token.kind === 'future')
   const menuItems = buildMenuItems(t, actions, canDrillInto, completionReadOnly, habit.isGeneral, graphicState)
-  const { rowRef, narrow } = useHabitRowMetadataFit(JSON.stringify([habit.id, meta, selectMode, selected, structuralColumn, hasChildren, menuItems.length > 0, child, depth, depthSupportingMeta]), largeText, measureRef, loggedParent)
-  const supportingMeta = depthSupportingMeta || narrow
+  const { rowRef, narrow } = useHabitRowMetadataFit(JSON.stringify([habit.id, meta, selectMode, selected, structuralColumn, hasChildren, menuItems.length > 0, child, depth, depthSupportingMeta]), largeText, measureRef, description !== undefined)
+  const supportingMeta = !selectMode && (depthSupportingMeta || narrow)
   const isChild = child || depth > 0
   const titleSize = isChild ? 'sm' : 'md'
   const fullTitle = structuralColumn && hasChildren && !largeText
-  const emojiSize = isChild ? 16 : 22
-  const wellSize = isChild ? 32 : 46
-  const wellRadius = 12
 
-  const rowPadding = habitRowPadding(isChild, supportingMeta, largeText)
+  const rowPadding = habitRowPadding(supportingMeta, largeText)
   const rowPrimaryAction = selectMode ? onToggleSelection : onDetail
 
   function handleRowClick() {
@@ -244,29 +255,20 @@ function HabitRowView({
     else runMenuAction(actions, id)
   }
 
-  function getTitleTone() {
-    if (loggedParent) return 'meta'
-    return isChild ? 'fg2' : 'fg1'
-  }
+  const { struck, titleTone } = rowTitleLook(habit.isBadHabit, check.done, loggedParent, isChild)
 
   const primaryContent = (
     <>
-      <HabitRowLeading
-        title={habit.title}
-        emoji={habit.emoji}
-        emojiSize={emojiSize}
-        wellSize={wellSize}
-        wellRadius={wellRadius}
-      />
+      <HabitMark emoji={habit.emoji} title={habit.title} size={isChild ? 'small' : 'row'} />
 
       <HabitRowContent expanded={selectMode && selected}
         fullTitle={fullTitle}
-        descriptionId={descriptionId}
+        description={description}
         typeOnSupportingLine={supportingMeta}
         largeText={largeText}
         habit={habit}
         titleSize={titleSize}
-        titleTone={getTitleTone()}
+        titleTone={titleTone}
         visibleMeta={visibleMeta}
         hiddenNextDueLabel={hiddenNextDue?.label}
       />
@@ -274,27 +276,19 @@ function HabitRowView({
   )
   const controls = (
     <>
-      {structuralColumn && selectMode ? (
-        <button type="button" data-habit-row-control="selection" aria-label={`${habit.title}, ${meta.filter((token) => typeof token !== 'string' && (token.kind === 'type' || token.kind === 'checklist')).map((token) => typeof token === 'string' ? token : token.label).join(' ')}`}
-          aria-pressed={selected} onClick={() => onToggleSelection?.()}
-          className="press-hit-layer flex min-h-[48px] w-[48px] shrink-0 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent p-0 transition-[background-color,scale] [transition-duration:var(--dur-hover-control),var(--dur-press)] [transition-timing-function:var(--ease-standard),var(--ease-out)] motion-safe:active:scale-[0.96]">
-          <Checkbox checked={selected} onChange={() => onToggleSelection?.()} as="span" />
-        </button>
-      ) : null}
       {structuralColumn ? (
         <HabitRowStructuralColumn
           hasChildren={hasChildren}
           drillInsteadOfExpand={drillInsteadOfExpand}
           drillLabel={t('habits.actions.openSubHabits')}
           expanded={expanded}
-          childPanelId={childPanelId}
           onToggleExpand={onToggleExpand}
           collapseLabel={t('common.collapse')}
           expandLabel={t('common.expand')}
         />
       ) : null}
 
-      {selectMode ? <SelectionSpacer width={getHabitRowSelectionSpacerWidth(menuItems.length > 0, structuralColumn)} /> : (
+      {selectMode ? <SelectionSpacer width={getHabitRowSelectionSpacerWidth(false, structuralColumn)} /> : (
         <HabitRowTrailing
           habit={habit}
           hasChildren={hasChildren}
@@ -315,36 +309,46 @@ function HabitRowView({
       )}
     </>
   )
+  const selectionLabel = [`${habit.title}, ${t(getHabitRowTypeLabelKey(habit))}`, ...meta.flatMap((token) => typeof token !== 'string' && token.kind === 'checklist' ? [token.label] : [])].join(' ')
+  const leadControl = structuralColumn && selectMode ? <HabitRowSelection label={selectionLabel} selected={selected} onToggle={onToggleSelection} /> : null
   const rowContents = (
     <>
+      {leadControl}
       <HabitRowPrimaryButton onClick={handleRowClick} supportingMeta={supportingMeta}
-        descriptionId={descriptionId}
-        largeText={largeText} isChild={isChild} rowPadding={rowPadding} meta={meta} visibleMeta={visibleMeta} independentText={selectMode} label={`${habit.title}, ${t(getHabitRowTypeLabelKey(habit))}`}
+        description={description}
+        largeText={largeText} isChild={isChild} rowPadding={rowPadding} meta={meta} visibleMeta={visibleMeta} independentText={selectMode} leading={Boolean(leadControl)} label={`${habit.title}, ${t(getHabitRowTypeLabelKey(habit))}`}
         onReorder={actions.onReorder} reorderInstructionsId={reorderInstructionsId}>
         {primaryContent}
       </HabitRowPrimaryButton>
-      {supportingMeta ? <div data-habit-row-controls="" className="pointer-events-none *:pointer-events-auto relative col-start-2 row-start-1 flex items-start" style={{ gap: SPACING.s4, paddingBlockStart: isChild ? SPACING.s4 : SPACING.s8 }}>{controls}</div> : <div data-habit-row-controls="" className="flex shrink-0 items-center" style={{ gap: SPACING.s4 }}>{controls}</div>}
+      {supportingMeta ? <div data-habit-row-controls="" className={supportingControlsClass(Boolean(leadControl))} style={{ gap: SPACING.s4, paddingBlockStart: isChild ? SPACING.s4 : SPACING.s8 }}>{controls}</div> : <div data-habit-row-controls="" className="flex shrink-0 items-center" style={{ gap: SPACING.s4 }}>{controls}</div>}
     </>
   )
 
   return (
-    <HabitRowLayout measureRef={rowRef} habitId={habit.id} habitTitle={habit.title} depth={depth} state={graphicState} selected={selected}
-      isChild={isChild} supportingMeta={supportingMeta} leaving={skipPress.leaving}>
+    <HabitRowLayout measureRef={rowRef} habitId={habit.id} habitTitle={habit.title} depth={depth} state={graphicState}
+      isChild={isChild} done={struck} compact={selectMode} supportingMeta={supportingMeta} leading={Boolean(leadControl)} leaving={skipPress.leaving}>
       {rowContents}
     </HabitRowLayout>
   )
 }
 
-function useDescriptionId(description: NormalizedHabit['description']) {
+function useRowDescription(description: NormalizedHabit['description']): HabitRowDescription | undefined {
   const id = useId()
-  return stripInlineMarkdown(description ?? '') ? id : undefined
+  const text = stripInlineMarkdown(description ?? '')
+  return text ? { id, text } : undefined
 }
 
-function HabitRowPrimaryButton({ onClick, supportingMeta, largeText, isChild, rowPadding, meta, visibleMeta, onReorder, reorderInstructionsId, children, independentText, label, descriptionId }: Readonly<{
+function selectTextClass(supportingMeta: boolean, leading: boolean) {
+  if (!supportingMeta) return 'grid flex-1 self-stretch'
+  return `${leading ? 'col-start-2 col-end-[-1]' : 'col-start-1 col-span-full'} row-start-1 row-span-2 grid grid-cols-subgrid grid-rows-subgrid`
+}
+
+function HabitRowPrimaryButton({ onClick, supportingMeta, largeText, isChild, rowPadding, meta, visibleMeta, onReorder, reorderInstructionsId, children, independentText, leading, label, description }: Readonly<{
   onClick: () => void
+  leading: boolean
   independentText: boolean
   label: string
-  descriptionId?: string
+  description?: HabitRowDescription
   supportingMeta: boolean
   largeText: boolean
   isChild: boolean
@@ -373,54 +377,56 @@ function HabitRowPrimaryButton({ onClick, supportingMeta, largeText, isChild, ro
         data-habit-row-body=""
         aria-label={accessibleLabel}
         aria-roledescription={onReorder ? t('dragAndDrop.roleDescription') : undefined}
-        aria-describedby={[descriptionId, reorderInstructionsId].filter(Boolean).join(' ')}
-        className={`${layoutClass} col-start-1 col-span-full row-start-1 row-span-2 min-w-0 flex-1 items-center self-stretch overflow-hidden rounded-[20px] appearance-none border-0 bg-transparent text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--primary)]`}
+        aria-describedby={[description?.id, reorderInstructionsId].filter(Boolean).join(' ')}
+        className={`${layoutClass} col-start-1 col-span-full row-start-1 row-span-2 min-w-0 flex-1 items-center self-stretch overflow-hidden rounded-[20px] appearance-none border-0 bg-transparent text-left`}
         style={rowPadding}
       >
         {supportingMeta ? (
-          <div data-habit-row-heading="" className="col-start-1 row-start-1 flex min-w-0 items-start" style={{ gap: 12, minHeight: isChild ? 52 : 68, paddingBlockStart: isChild ? SPACING.s4 : SPACING.s8, paddingBlockEnd: descriptionId ? SPACING.s4 : undefined }}>
+          <div data-habit-row-heading="" className="col-start-1 row-start-1 flex min-w-0 items-start" style={{ gap: 12, minHeight: `var(--habit-row-heading, ${isChild ? 52 : 68}px)`, paddingBlockStart: isChild ? SPACING.s4 : SPACING.s8 }}>
             {children}
           </div>
         ) : children}
-        {supportingMeta ? <HabitRowSupportingFooter visibleMeta={visibleMeta} largeText={largeText} descriptionPresent={Boolean(descriptionId)} /> : null}
+        {supportingMeta ? <HabitRowSupportingFooter visibleMeta={visibleMeta} largeText={largeText} description={description} /> : null}
       </button>
   )
-  return independentText ? <PersonalTextAction label={accessibleLabel} contentId={contentId} className={supportingMeta ? 'col-start-1 col-span-full row-start-1 row-span-2 grid grid-cols-subgrid grid-rows-subgrid' : 'flex-1 self-stretch'} contentClassName={`${layoutClass} col-start-1 col-span-full row-start-1 row-span-2 min-w-0 items-center self-stretch rounded-[20px] text-left`} contentStyle={rowPadding} control={control} /> : control
+  return independentText ? <PersonalTextAction label={accessibleLabel} contentId={contentId} className={selectTextClass(supportingMeta, leading)} contentClassName={`${layoutClass} col-start-1 col-span-full row-start-1 row-span-2 min-w-0 items-center self-stretch rounded-[20px] text-left`} contentStyle={rowPadding} control={control} /> : control
 }
 
-function HabitRowSupportingFooter({ visibleMeta, largeText, descriptionPresent }: Readonly<{
+function HabitRowSupportingFooter({ visibleMeta, largeText, description }: Readonly<{
   largeText: boolean
   visibleMeta: HabitRowMetaToken[]
-  descriptionPresent: boolean
+  description?: HabitRowDescription
 }>) {
   return (
-    <div className="col-span-full row-start-2 flex min-w-0" style={{ gap: 12, paddingInlineEnd: SPACING.s8, paddingBlockStart: descriptionPresent ? SPACING.s0 : SPACING.s4, paddingBlockEnd: SPACING.s8 }}>
-      <span className="w-[48px] shrink-0" aria-hidden="true" />
-      <div className="min-w-0 flex-1"><MetaStrip tokens={visibleMeta} largeText={largeText} supportingLine /></div>
+    <div className="col-span-full row-start-2 flex min-w-0" style={{ gap: 12, paddingInlineEnd: SPACING.s8, paddingBlockStart: SPACING.s4, paddingBlockEnd: SPACING.s8 }}>
+      <span className="w-6 shrink-0" aria-hidden="true" />
+      <div className="min-w-0 flex-1"><MetaStrip tokens={visibleMeta} description={description} largeText={largeText} supportingLine /></div>
     </div>
   )
 }
 
-function HabitRowLayout({ measureRef, habitId, habitTitle, depth, state, selected, isChild, supportingMeta, leaving, children }: Readonly<{
+function HabitRowLayout({ measureRef, habitId, habitTitle, depth, state, isChild, done, compact, supportingMeta, leading, leaving, children }: Readonly<{
+  compact: boolean
+  done: boolean
   measureRef: RefCallback<HTMLDivElement>
   habitId: string
   habitTitle: string
   depth: number
   state: HabitStatus
-  selected: boolean
   isChild: boolean
   supportingMeta: boolean
+  leading: boolean
   leaving: boolean
   children: ReactNode
 }>) {
-  const minHeight = isChild ? 52 : 68
-  const contentLayoutClass = supportingMeta ? 'grid-cols-[minmax(0,1fr)_auto] gap-x-[4px]' : 'items-center gap-0'
+  const minHeight = compact || isChild ? HABIT_ROW_MIN_HEIGHT : 56
+  const contentLayoutClass = supportingMeta ? `${leading ? 'grid-cols-[auto_minmax(0,1fr)_auto]' : 'grid-cols-[minmax(0,1fr)_auto]'} gap-x-[4px]` : 'items-center gap-0'
   return (
     <div ref={measureRef} data-leaving={leaving || undefined} className={leaving ? 'pointer-events-none opacity-0 transition-[opacity,translate] duration-[var(--dur-fast)] ease-[var(--motion-ease-exit)] motion-safe:translate-y-[10px]' : undefined}>
-      <div data-testid="habit-row" data-habit-id={habitId} data-habit-title={habitTitle} data-depth={depth} data-status={state} tabIndex={-1}
+      <div data-testid="habit-row" data-habit-id={habitId} data-habit-title={habitTitle} data-depth={depth} data-status={state} data-done={done || undefined} data-selecting={compact || undefined} tabIndex={-1}
         role="group" aria-label={habitTitle}
-        className={`habit-row relative rounded-[20px] ${selected ? 'bg-[var(--selection-bg)]' : 'bg-[var(--bg-card)]'} ${supportingMeta ? 'grid' : 'flex'} ${contentLayoutClass}`}
-        style={{ minHeight, marginInlineStart: depth * SPACING.s16 }}>
+        className={`habit-row relative rounded-[20px] ${supportingMeta ? 'grid' : 'flex'} ${contentLayoutClass}`}
+        style={{ minHeight, '--habit-row-heading': compact ? `${HABIT_ROW_MIN_HEIGHT}px` : undefined, '--habit-row-indent': `${depth * SPACING.s16}px` } as CSSProperties}>
         {children}
       </div>
     </div>
@@ -439,11 +445,10 @@ function habitRowReorderProps(onReorder: ((direction: -1 | 1) => void) | undefin
   }
 }
 
-function habitRowPadding(isChild: boolean, supportingMeta: boolean, largeText: boolean): CSSProperties {
-  const defaultPaddingBlock = isChild ? SPACING.s4 : SPACING.s8
+function habitRowPadding(supportingMeta: boolean, largeText: boolean): CSSProperties {
   return {
-    paddingBlock: supportingMeta ? SPACING.s0 : defaultPaddingBlock,
-    paddingInlineStart: SPACING.s8,
+    paddingBlock: supportingMeta ? SPACING.s0 : SPACING.s4,
+    paddingInlineStart: SPACING.s0,
     paddingInlineEnd: supportingMeta ? SPACING.s0 : SPACING.s4,
     gap: supportingMeta ? undefined : 12,
     rowGap: supportingMeta ? 0 : undefined,

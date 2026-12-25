@@ -6,10 +6,10 @@ import { NextIntlClientProvider } from 'next-intl'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { API } from '@orbit/shared/api'
 import { gamificationKeys, goalKeys, habitKeys, profileKeys, tagKeys } from '@orbit/shared/query'
-import { createMockHabitScheduleItem, createMockRetrospectiveMetrics } from '@orbit/shared/__tests__/factories'
+import { createMockHabitScheduleItem, createMockProfile, createMockRetrospectiveMetrics } from '@orbit/shared/__tests__/factories'
 import en from '@orbit/shared/i18n/en.json'
 import type { CalendarMonthResponse, HabitScheduleItem } from '@orbit/shared/types/habit'
-import { buildCalendarDayMap, buildChildrenIndex, buildHabitStripModel, formatAPIDate, getAllDoneOnDate, habitListQueryFilters, isHabitCompletedOnDate, normalizeHabits } from '@orbit/shared/utils'
+import { buildCalendarDayMap, buildChildrenIndex, buildHabitRing, formatAPIDate, getAllDoneOnDate, habitListQueryFilters, normalizeHabits } from '@orbit/shared/utils'
 import { ACCOUNT_A_ACCESS_TOKEN, makeAccessToken } from '@/__tests__/helpers/auth-token'
 import { HabitListCard } from '@/components/chat/habit-list-card'
 import { useBulkLogHabits, useBulkSkipHabits, useCreateHabit, useDeleteHabit, useHabitLogs, useHabits, useLogHabit, useRestoreHabit, useSkipHabit } from '@/hooks/use-habits'
@@ -173,8 +173,8 @@ describe('useLogHabit', () => {
 
     await logHabit()
 
-    await waitFor(() => expect(readList).toHaveBeenCalledTimes(2))
-    expect(staleKeys()).toEqual(stale)
+    await waitFor(() => expect(staleKeys()).toEqual([...stale, habitKeys.list({})]))
+    expect(readList).toHaveBeenCalledTimes(1)
     expect(reads.map((read) => read.mock.calls.length)).toEqual([1, 1, 1, 0])
   })
 
@@ -416,8 +416,7 @@ describe('useLogHabit', () => {
     const detailState = () => {
       const logs = result.current.logs.data ?? []
       return {
-        completed: isHabitCompletedOnDate(habit, logs, date, 1),
-        stripDay: buildHabitStripModel(habit, logs, new Date(2025, 0, 15), 'en', 1).days.at(-1),
+        stripDay: buildHabitRing(habit, logs, new Date(2025, 0, 15), 1).points.at(-1),
       }
     }
     const before = detailState()
@@ -425,8 +424,7 @@ describe('useLogHabit', () => {
     act(() => { pending = result.current.log.mutateAsync({ habitId: 'h-1', date, intent }) })
 
     await waitFor(() => expect(requests()).toEqual([['POST', API.habits.log('h-1'), JSON.stringify({ date })]]))
-    await waitFor(() => expect(detailState().completed).toBe(intent === 'log'))
-    expect(detailState().stripDay).not.toBe(before.stripDay)
+    await waitFor(() => expect(detailState().stripDay).not.toBe(before.stripDay))
     expect(result.current.log.isPending).toBe(true)
 
     await act(async () => {
@@ -515,6 +513,7 @@ describe('useLogHabit', () => {
     const date = formatAPIDate(new Date())
     const filters = { dateFrom: date, dateTo: date, includeGeneral: true, includeOverdue: true }
     seed([habitKeys.list(habitListQueryFilters(filters, false))], [dueToday('h-1', { title: 'Exercise' })])
+    seed([profileKeys.detail()], createMockProfile({ themePreference: 'dark', timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone }))
     const view = render(<AppRouterContext.Provider value={appRouter}><HabitListCard habitList={{
       scope: 'date', date, items: [{ id: 'h-1', title: 'Exercise', emoji: null, depth: 0, status: 'today', isBadHabit: false }],
     }} /></AppRouterContext.Provider>, { wrapper })

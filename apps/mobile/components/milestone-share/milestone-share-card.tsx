@@ -115,7 +115,7 @@ function createStyles(tokens: ReturnType<typeof createTokensV2>) {
     },
     eyebrow: {
       marginTop: SPACING.s16,
-      fontFamily: 'GeistMono_500Medium',
+      fontFamily: 'Geist_500Medium',
       fontSize: 12,
       letterSpacing: 0.96,
       color: tokens.fg3,
@@ -162,7 +162,7 @@ function createStyles(tokens: ReturnType<typeof createTokensV2>) {
       backgroundColor: tokens.bgField,
     },
     rarityText: {
-      fontFamily: 'GeistMono_500Medium',
+      fontFamily: 'Geist_500Medium',
       fontSize: 12,
       letterSpacing: 0.6,
       color: tokens.fg1,
@@ -191,7 +191,7 @@ function createStyles(tokens: ReturnType<typeof createTokensV2>) {
     },
     shortLink: {
       marginTop: SPACING.s4,
-      fontFamily: 'GeistMono_400Regular',
+      fontFamily: 'Geist_400Regular',
       fontSize: 12,
       letterSpacing: 0.24,
       color: tokens.fg3,

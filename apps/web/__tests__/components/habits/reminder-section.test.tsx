@@ -1,7 +1,6 @@
 import { describe, it, expect, vi } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/react'
-import { ReminderSection as OffsetEditor } from '@/components/habits/habit-form-fields/reminder-section'
-import { RepeatReminderSection } from '@/components/habits/habit-form-fields/repeat-reminder-section'
+import { ReminderSection } from '@/components/habits/habit-form-fields/reminder-section'
 import { buildCreateHabitRequest, buildEmptyHabitFormValues } from '@orbit/shared/utils'
 
 vi.mock('@/hooks/use-push-subscriptions', () => ({
@@ -31,10 +30,6 @@ vi.mock('@/components/ui/select', () => ({
 }))
 
 vi.mock('next-intl', () => ({ useTranslations: () => (key: string) => key }))
-function ReminderSection({ onToggleReminder, ...props }: Parameters<typeof OffsetEditor>[0] & { onToggleReminder: () => void }) {
-  return <RepeatReminderSection value={null} general={false} enabled={props.reminderEnabled} onToggle={onToggleReminder} onChange={vi.fn()}><OffsetEditor {...props} /></RepeatReminderSection>
-}
-
 const translate = (key: string, params?: Record<string, unknown>) =>
   params && key !== 'habits.form.relativeReminderMax' ? `${key}(${JSON.stringify(params)})` : key
 const t = translate as unknown as Parameters<typeof ReminderSection>[0]['t']
@@ -46,7 +41,6 @@ function renderSection(overrides?: Partial<Props>) {
     reminderEnabled: true,
     reminderTimes: [15, 30],
     onReminderTimesChange: vi.fn(),
-    onToggleReminder: vi.fn(),
     reminderLabel: (minutes: number) => `label-${minutes}`,
     t,
     ...overrides,
@@ -70,7 +64,6 @@ describe('ReminderSection', () => {
     renderSection({ reminderEnabled: false })
     expect(screen.queryByRole('button', { name: 'habits.form.reminderAdd' })).toBeNull()
     expect(screen.queryByText('label-15')).toBeNull()
-    expect(screen.getByRole('switch', { name: 'habits.form.reminder' })).toBeInTheDocument()
   })
 
   it('renders a chip per reminder time using the label formatter', () => {
@@ -89,12 +82,6 @@ describe('ReminderSection', () => {
     renderSection({ reminderTimes: [15] })
     expect(screen.getByLabelText('habits.form.removeReminder')).toBeDisabled()
     expect(screen.getByText('habits.form.reminderLastRequired')).toBeDefined()
-  })
-
-  it('toggles reminders through the switch', () => {
-    const props = renderSection({ reminderEnabled: false })
-    fireEvent.click(screen.getByRole('switch', { name: 'habits.form.reminder' }))
-    expect(props.onToggleReminder).toHaveBeenCalledTimes(1)
   })
 
   it('adds a preset reminder sorted descending and hides already-selected presets', () => {

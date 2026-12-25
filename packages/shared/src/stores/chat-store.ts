@@ -1,5 +1,7 @@
+import { appendLiveText } from '../chat/final-message'
 import type { ProactiveItem } from '../types/proactive'
 import type { ChatMessage } from '../types/chat'
+import type { BreakdownDraftHabit, BreakdownItemResult } from '../hooks/breakdown-suggestion-core'
 
 type ChatStoreSet = {
   (partial: Partial<ChatStoreState> | ((state: ChatStoreState) => Partial<ChatStoreState>), replace?: false): void
@@ -12,7 +14,17 @@ export interface QueuedPrompt {
   send: () => Promise<boolean>
 }
 
+export interface BreakdownCard {
+  habits: BreakdownDraftHabit[]
+  results: Record<string, BreakdownItemResult>
+  rejected: boolean
+  createAsParent: boolean
+  isSubmitting: boolean
+}
+
 export interface ChatStoreState {
+  breakdownCards: Record<string, BreakdownCard>
+  changeBreakdownCard: (key: string, change: (card: BreakdownCard | undefined) => BreakdownCard) => void
   conversationId: string | null
   serverConversationId: string | null
   conversationBeforeOrder: number | string | null
@@ -42,6 +54,8 @@ export interface ChatStoreState {
   isTyping: boolean
   streamingMessageId: string | null
   draft: string
+  /** The last request that a menu put in the composer. */
+  preparedDraft: string | null
   draftRevision: number
   draftHydrated: boolean
   contextualSuggestion: { id: string; label: string; prompt: string } | null
@@ -52,18 +66,20 @@ export interface ChatStoreState {
   setIsTyping: (value: boolean) => void
   setStreamingMessageId: (value: string | null) => void
   setDraft: (value: string | ((current: string) => string)) => void
+  prepareDraft: (prompt: string) => void
   hydrateDraft: (storedDraft: string | null, preHydrationText?: string) => void
   setContextualSuggestion: (suggestion: ChatStoreState['contextualSuggestion']) => void
 }
 
 type ContextualSuggestion = NonNullable<ChatStoreState['contextualSuggestion']>
 
+/** Puts a request of a menu in the composer. A text that the person wrote stays, and the request then waits as a suggestion. A request that nobody changed gives its place to the next one. */
 export function prepareChatRequest(
-  chat: Pick<ChatStoreState, 'draft' | 'setDraft' | 'setContextualSuggestion'>,
+  chat: Pick<ChatStoreState, 'draft' | 'preparedDraft' | 'prepareDraft' | 'setContextualSuggestion'>,
   request: ContextualSuggestion,
 ): void {
-  if (chat.draft) chat.setContextualSuggestion(request)
-  else chat.setDraft(request.prompt)
+  if (chat.draft && chat.draft !== chat.preparedDraft) chat.setContextualSuggestion(request)
+  else chat.prepareDraft(request.prompt)
 }
 
 // WHY: the composer controller reads only these fields. Read them with `useShallow`, so another field renders nothing. https://zustand.docs.pmnd.rs/reference/hooks/use-shallow
@@ -73,6 +89,8 @@ export function selectComposerChat({ messages, isTyping, queuedPrompts, queuePau
 
 export function createChatStoreState(set: ChatStoreSet): ChatStoreState {
   return {
+    breakdownCards: {},
+    changeBreakdownCard: (key, change) => set(state => ({ breakdownCards: { ...state.breakdownCards, [key]: change(state.breakdownCards[key]) } })),
     conversationId: null,
     serverConversationId: null,
     conversationBeforeOrder: null,
@@ -173,6 +191,7 @@ export function createChatStoreState(set: ChatStoreSet): ChatStoreState {
     draftRevision: 0,
     draftHydrated: false,
     contextualSuggestion: null,
+    preparedDraft: null,
 
     addMessage: (message) =>
       set((state) => ({
@@ -194,7 +213,7 @@ export function createChatStoreState(set: ChatStoreSet): ChatStoreState {
     appendToMessageContent: (id, text) =>
       set((state) => ({
         messages: state.messages.map((message) =>
-          message.id === id ? { ...message, content: message.content + text } : message,
+          message.id === id ? appendLiveText(message, text) : message,
         ),
       })),
 
@@ -204,6 +223,7 @@ export function createChatStoreState(set: ChatStoreSet): ChatStoreState {
       draft: typeof value === 'function' ? value(state.draft) : value,
       draftRevision: state.draftRevision + 1,
     })),
+    prepareDraft: (prompt) => set((state) => ({ draft: prompt, preparedDraft: prompt, draftRevision: state.draftRevision + 1 })),
     hydrateDraft: (storedDraft, preHydrationText) => set((state) => ({
       draft: preHydrationText || state.draft || storedDraft || '',
       draftHydrated: true,

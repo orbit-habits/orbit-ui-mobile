@@ -119,7 +119,7 @@ async function renderTodayList(items: HabitScheduleItem[], locale: 'en' | 'pt-BR
   client.setQueryData(habitKeys.count(), 3)
   render(<NextIntlClientProvider locale={locale} messages={locale === 'en' ? en : ptBR} timeZone="UTC">
     <QueryClientProvider client={client}><TodayProvider>
-      <HabitList view="today" filters={{ dateFrom: TODAY, dateTo: TODAY, includeOverdue: true }} />
+      <HabitList view="all" filters={{ dateFrom: TODAY, dateTo: TODAY, includeOverdue: true }} />
     </TodayProvider></QueryClientProvider>
   </NextIntlClientProvider>)
   await waitFor(() => expect(document.querySelectorAll('[data-testid="habit-row"]').length).toBe(3))
@@ -162,7 +162,7 @@ afterEach(() => {
 it('logs only the parent: the control is enabled and one log goes to the API', async () => {
   const { before } = await logParentFromTodayList()
   expect({ disabled: before.parentControlDisabled, label: before.parentControlLabel })
-    .toEqual({ disabled: false, label: 'Not done, Log Habit: Parent, 0/2' })
+    .toEqual({ disabled: false, label: 'Not done, Log habit: Parent, 0/2' })
   expect(api.writes).toEqual([`POST ${API.habits.log('parent')}`])
   expect({ status: row('parent').dataset.status, label: checkControl('parent').getAttribute('aria-label') })
     .toEqual({ status: 'done', label: 'Done, Mark incomplete: Parent, 0/2' })

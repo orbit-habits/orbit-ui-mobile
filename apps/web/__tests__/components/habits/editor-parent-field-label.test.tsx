@@ -22,13 +22,11 @@ function parent(value: string): ReturnType<typeof useEditorParent> {
 
 describe('the parent row of the habit editor', () => {
   it.each([
-    ['pt-BR', true, 'Item principal, Rotina da manhã'],
-    ['pt-BR', false, 'Hábito principal, Rotina da manhã'],
-    ['en', true, 'Parent item, Rotina da manhã'],
-    ['en', false, 'Parent habit, Rotina da manhã'],
-  ] as const)('in %s with guided %s names the row in the words of its surface', (locale, guided, name) => {
+    ['pt-BR', 'Parte de, Rotina da manhã'],
+    ['en', 'Parent habit, Rotina da manhã'],
+  ] as const)('in %s names the row in the words of the one editor', (locale, name) => {
     state.locale = locale
-    render(<EditorParentField parent={parent('Rotina da manhã')} disabled={false} guided={guided} onRetryDetail={() => {}} />)
+    render(<EditorParentField parent={parent('Rotina da manhã')} disabled={false} onRetryDetail={() => {}} />)
     expect(screen.getByRole('button', { name })).toBeInTheDocument()
   })
 })

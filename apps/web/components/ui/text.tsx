@@ -3,6 +3,7 @@
 import { useLayoutEffect, useRef, useState, type ComponentProps, type CSSProperties, type ReactNode, type RefObject } from 'react'
 import { emphasisWeight, typeRoles, type TypeRole, type TypeRoleColor, type TypeRoleName } from '@orbit/shared/theme'
 import { OrbitNameText } from '@/components/ui/orbit-name-text'
+import { observeResize } from '@/lib/shared-resize-observer'
 
 /** How a text holds its line. `label` is app copy: one line at its natural width, never shrunk and never cut. It wraps between words only when large root text leaves no room. `prose` wraps. `user` is text that a person typed: it ends in an ellipsis after `lines` lines. */
 export type TextFit = 'label' | 'prose' | 'user'
@@ -22,7 +23,7 @@ export type TextLeading = 'readable' | 'row'
 
 const SIZE: Record<TextSize, string> = { xs: '0.75rem', sm: '0.875rem', base: '1rem', md: '1.0625rem', xl: '1.375rem', '2xl': '1.75rem' }
 const READABLE_LEADING = 1.4
-const ROW_LEADING = 'var(--orbit-row-text-line, 1.4875rem)'
+const ROW_LEADING = '1.4875rem'
 
 interface Typography { role?: TypeRoleName; size?: TextSize; weight?: TypeRole['weight']; leading?: TextLeading; emphasis?: boolean }
 
@@ -33,7 +34,7 @@ function typeStyle({ role, size, weight, leading, emphasis }: Typography): CSSPr
     fontFamily: declared ? FAMILY[declared.family] : undefined, fontWeight: emphasis && drawnWeight ? emphasisWeight(drawnWeight) : drawnWeight,
     fontSize: size ? SIZE[size] : declared?.size ? `${declared.size / 16}rem` : undefined, lineHeight: leading === 'row' ? ROW_LEADING : leading ? READABLE_LEADING : declared?.lineHeight,
     letterSpacing: declared?.letterSpacingEm ? `${declared.letterSpacingEm}em` : undefined,
-    textTransform: declared?.uppercase ? 'uppercase' : undefined, fontVariantNumeric: declared?.tabularNums ? 'tabular-nums' : undefined,
+    fontVariantNumeric: declared?.tabularNums ? 'tabular-nums' : undefined,
   }
 }
 
@@ -48,10 +49,7 @@ export function useReadableLineHeight(ref: RefObject<HTMLSpanElement | null>, te
       const height = element.getBoundingClientRect().height - parseFloat(computed.paddingTop) - parseFloat(computed.paddingBottom)
       setLong(height > parseFloat(computed.lineHeight) + 0.5)
     }
-    measure()
-    const observer = new ResizeObserver(measure)
-    observer.observe(element)
-    return () => observer.disconnect()
+    return observeResize(element, measure)
   }, [text, enabled, ref])
   return enabled && long ? 'max(1.4em, ' + (typeof style?.lineHeight === 'number' ? `${style.lineHeight}em` : style?.lineHeight ?? '1.4em') + ')' : style?.lineHeight
 }

@@ -41,6 +41,7 @@ const spacingScale = require("../../eslint-rules/spacing-scale.cjs")
 const noUnjustifiedDisable = require("../../eslint-rules/no-unjustified-disable.cjs")
 const storeSelectorRequired = require("../../eslint-rules/store-selector-required.cjs")
 const noQuerySpread = require("../../eslint-rules/no-query-spread.cjs")
+const { typeSource } = require("../../eslint-rules/type-source.cjs")
 
 const LIE_1_EXCEPTIONS = [
   "__tests__/components/calendar-slide-motion.test.tsx",
@@ -80,7 +81,6 @@ const maxButtonWordControls = [
   { name: "BottomTabBar", collectionProps: ["items"] },
   { name: "ListRow", labelProps: ["title", "action.label"], iconAction: true },
   // Ruling 7 of #2121: a quick option is an answer of at most 4 words, and the destination action of a result dialog takes 4.
-  { name: "OptionCard", labelProps: ["label"], maxWords: 4 },
   { name: "ResultDialog", labelProps: ["primaryLabel"], maxWords: 4 },
 ]
 
@@ -112,10 +112,7 @@ module.exports = defineConfig([
   ...tseslint.configs.recommendedTypeChecked,
   {
     languageOptions: {
-      parserOptions: {
-        projectService: true,
-        tsconfigRootDir: __dirname,
-      },
+      parserOptions: typeSource(__dirname, ["**/*.d.ts", ".expo/types/**/*.d.ts"]),
     },
   },
   {

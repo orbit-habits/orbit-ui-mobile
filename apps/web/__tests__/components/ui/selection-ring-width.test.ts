@@ -19,7 +19,6 @@ describe('selection ring width on web', () => {
     stylesheet.walkDecls('--selection-ring-width', (declaration) => { declared.push({ selector: (declaration.parent as Rule).selector, value: declaration.value }) })
     expect(declared).toEqual([
       { selector: '.chip-active', value: '1px' },
-      { selector: '.chip-period.chip-active', value: '1.5px' },
       { selector: '.orbit-selection-ring-thin', value: '1.5px' },
     ])
     expect(resolveWebThemeVariables('orange', 'dark')).not.toHaveProperty('--selection-ring-width')

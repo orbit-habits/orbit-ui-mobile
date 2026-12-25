@@ -1,14 +1,18 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, within } from '@testing-library/react'
-import { createTranslator } from 'next-intl'
+import { createTranslator, NextIntlClientProvider } from 'next-intl'
 import { authLocales, authScreenStates, createLoginScreenFixture, type AuthScreenState } from '@orbit/shared/__tests__/auth-screen-fixtures'
 import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
 import { motionDurations } from '@orbit/shared/theme'
 import { LoginContent, type LoginCallback } from '@/app/(auth)/login/login-content'
 import { AuthPageFrame } from '@/components/auth/auth-page-frame'
-import { GuidedSignInContext } from '@/components/auth/guided-sign-in'
 import { applyPostHogGate } from '@/lib/posthog'
+
+vi.mock('next/navigation', async (importOriginal) => ({
+  ...await importOriginal<object>(),
+  useRouter: () => ({ back: vi.fn(), replace: vi.fn(), push: vi.fn(), prefetch: vi.fn() }),
+}))
 
 type Locale = typeof authLocales[number]
 const mocks = vi.hoisted(() => {
@@ -46,7 +50,7 @@ function setFixture(state: AuthScreenState, locale: Locale, overrides: Record<st
 
 function show(state: AuthScreenState, locale: Locale, options: { guided?: boolean; callback?: LoginCallback; overrides?: Record<string, unknown> } = {}) {
   const fixture = setFixture(state, locale, options.overrides)
-  const view = render(<GuidedSignInContext value={options.guided ?? true}><AuthPageFrame><LoginContent callback={options.callback} /></AuthPageFrame></GuidedSignInContext>)
+  const view = render(<NextIntlClientProvider locale={locale} messages={locale === 'en' ? en : ptBR}><AuthPageFrame><LoginContent callback={options.callback} /></AuthPageFrame></NextIntlClientProvider>)
   return { ...view, t: fixture.t }
 }
 
@@ -72,7 +76,7 @@ describe.each(authLocales)('guided sign-in in %s', (locale) => {
     expect(screen.getAllByRole('heading')).toHaveLength(1)
     const field = screen.getByRole<HTMLInputElement>('textbox', { name: question })
     expect([...field.labels!].map((label) => label.textContent)).toEqual([question])
-    expect(container).not.toHaveTextContent(t('auth.emailTitle'))
+    expect(container).not.toHaveTextContent(t('auth.signIn'))
     expect(container.querySelector('[data-asset="orbit-lockup"]')).toBeNull()
   })
 
@@ -149,8 +153,7 @@ describe.each(authLocales)('guided sign-in in %s', (locale) => {
     const heading = screen.getByRole('heading', { level: 1 })
     expect(heading).toHaveTextContent(t('auth.verificationCode'))
     expect(screen.getByRole('textbox', { name: t('auth.verificationCode') })).toBeInTheDocument()
-    expect(heading).toHaveAccessibleDescription(t('auth.line.codeSent', { email: 'person@example.com' }))
-    expect(container.querySelector('[data-question-flow]')).toHaveAttribute('data-step', 'code')
+    expect(screen.getByText(t('auth.line.codeSent', { email: 'person@example.com' }))).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: t('auth.changeEmail') }))
     expect(handlers.backToEmail).toHaveBeenCalledOnce()
   })
@@ -166,21 +169,29 @@ describe.each(authLocales)('guided sign-in in %s', (locale) => {
 
   it('names the expired code in the Orbit line and offers the resend action, not a retype', () => {
     const { t } = show('code expired', locale)
-    expect(screen.getByRole('heading', { level: 1 })).toHaveAccessibleDescription(t('auth.line.codeExpired'))
+    expect(screen.getByText(t('auth.line.codeExpired'))).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: t('auth.verify') })).not.toBeInTheDocument()
     expect(screen.getByRole('textbox')).toBeDisabled()
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(screen.getByRole('alert')).toHaveTextContent(t('auth.line.codeExpired'))
     fireEvent.click(screen.getByRole('button', { name: t('auth.resendCode') }))
     expect(handlers.resendCode).toHaveBeenCalledOnce()
   })
 
   it('names the lock with its countdown and offers no action the server refuses', () => {
     const { t, container } = show('locked out', locale)
-    expect(screen.getByRole('heading', { level: 1 })).toHaveAccessibleDescription(t('auth.line.codeLocked', { time: '15:00' }))
+    expect(screen.getByText(t('auth.line.codeLocked', { time: '15:00' }))).toBeInTheDocument()
     expect(container.querySelector('[data-capacity-notice]')).toHaveTextContent(t('auth.errors.tooManyAttempts'))
     expect(screen.queryByRole('button', { name: t('auth.verify') })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: t('auth.resendCode') })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: t('auth.changeEmail') })).toBeEnabled()
+  })
+
+  it('keeps the countdown for another code under the error of a wrong code', () => {
+    const { t, container } = show('code wrong', locale)
+    const countdown = t('auth.resendIn', { time: '0:42' })
+    expect(screen.getByRole('alert')).toHaveTextContent(t('auth.errors.invalidCode'))
+    expect(screen.getByText(countdown)).toHaveClass('k-cap')
+    expect(container).not.toHaveTextContent(t('auth.codeHint'))
   })
 
   it('shows the resend countdown, then the resend action', () => {
@@ -196,7 +207,7 @@ describe.each(authLocales)('guided sign-in in %s', (locale) => {
     const { t } = show('from onboarding', locale, { overrides: { pendingHabitCount: count } })
     const line = t('auth.line.plan', { count })
     expect(line).toContain(String(count))
-    expect(screen.getByRole('heading', { level: 1 })).toHaveAccessibleDescription(line)
+    expect(screen.getByText(line)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: t('auth.onboarding.continue') })).toBeEnabled()
   })
 
@@ -209,24 +220,22 @@ describe.each(authLocales)('guided sign-in in %s', (locale) => {
   it('shows the account that came back as one centred block with its one action', () => {
     const { t, container } = show('account back', locale)
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(t('auth.accountBack.title'))
-    expect(container.querySelector('[data-account-back] [data-orbit-state]')).toHaveAttribute('data-orbit-state', 'parado')
     expect(screen.getAllByRole('button')).toHaveLength(1)
     fireEvent.click(screen.getByRole('button', { name: t('auth.accountBack.action') }))
     expect(handlers.continueAccount).toHaveBeenCalledOnce()
   })
 
-  it.each(['google', 'apple'] as const)('shows a failed %s callback as a full-surface state with Orbit in Parado, the message and the way back to sign-in', (provider) => {
+  it.each(['google', 'apple'] as const)('shows a failed %s callback as a page with Orbit at the cut chain, the message and the way back to sign-in', (provider) => {
     const { t, container } = show('email', locale, { callback: { state: 'failed', provider, onContinue: vi.fn() } })
-    const state = container.querySelector<HTMLElement>('[data-error-state]')!
+    const state = container.querySelector<HTMLElement>('[data-callback-failure]')!
+    expect(screen.getByRole('alert')).toBe(state)
     expect(state).toHaveTextContent(t(provider === 'apple' ? 'auth.errors.appleError' : 'auth.errors.googleError'))
-    expect(state.querySelector('[data-asset="orbit-mascot"]')).toHaveAttribute('data-orbit-state', 'parado')
-    expect(state.querySelector('[data-asset="orbit-mascot"]')).toHaveAttribute('data-orbit-face', 'rig')
+    expect(state.querySelector('[data-scene-act]')).toHaveAttribute('data-scene-act', 'chain')
     expect(screen.getByRole('main')).toContainElement(state)
-    expect(container.querySelector('[data-question-flow]')).toBeNull()
     expect(screen.queryByRole('textbox')).toBeNull()
     expect(screen.getAllByRole('button')).toHaveLength(1)
     fireEvent.click(screen.getByRole('button', { name: t('common.retry') }))
-    expect(container.querySelector('[data-error-state]')).toBeNull()
+    expect(container.querySelector('[data-callback-failure]')).toBeNull()
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(t('auth.email'))
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
     for (const name of [t('auth.signInWithGoogle'), t('auth.signInWithApple'), t('auth.sendCode')]) expect(screen.getByRole('button', { name })).toBeEnabled()
@@ -237,58 +246,28 @@ describe.each(authLocales)('guided sign-in in %s', (locale) => {
   it.each(['google', 'apple'] as const)('returns to the email step with Orbit in Parado and no error text after the person cancels %s', (provider) => {
     const { t, container } = show('email', locale, { callback: { state: 'cancelled', provider, onContinue: vi.fn() } })
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(t('auth.email'))
-    expect(container.querySelector('[data-question-flow]')).toHaveAttribute('data-orbit-state', 'parado')
-    expect(container.querySelector('[data-error-state]')).toBeNull()
+    expect(container.querySelector('[data-callback-failure]')).toBeNull()
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
     expect(container).not.toHaveTextContent(t(provider === 'apple' ? 'auth.errors.appleError' : 'auth.errors.googleError'))
     for (const name of [t('auth.signInWithGoogle'), t('auth.signInWithApple'), t('auth.sendCode')]) expect(screen.getByRole('button', { name })).toBeEnabled()
   })
 
-  it.each(['failed', 'cancelled'] as const)('keeps the provider line of the current surface with the flag off after a %s callback', (state) => {
-    const { t, container } = show('email', locale, { guided: false, callback: { state, provider: 'google', onContinue: vi.fn() } })
-    expect(container.querySelector('[data-error-state]')).toBeNull()
-    expect(container).toHaveTextContent(t('auth.errors.googleError'))
-  })
-
-  it('keeps the provider action busy while the callback waits', () => {
+  it('shows the wait of the provider while the callback is pending', () => {
     const { t } = show('email', locale, { callback: { state: 'pending', provider: 'google', onContinue: vi.fn() } })
-    expect(screen.getByRole('button', { name: t('auth.signInWithGoogle') })).toHaveAttribute('aria-busy', 'true')
-    expect(screen.getByRole('textbox')).toBeDisabled()
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(t('auth.signingIn').replace('|', ' '))
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
   })
 
-  it.each(authScreenStates)('holds one main landmark in %s on the guided surface and on the current surface', (state) => {
-    const guided = show(state, locale)
-    expect(guided.container.querySelectorAll('main')).toHaveLength(1)
-    guided.unmount()
-    const current = show(state, locale, { guided: false })
-    expect(current.container.querySelectorAll('main')).toHaveLength(1)
-    expect(current.container.querySelector('main')).toHaveAttribute('data-auth-page-frame')
-  })
-
-  it.each(authScreenStates)('keeps every control of the current surface in %s, with Orbit never resting and no old name', (state) => {
-    const current = show(state, locale, { guided: false })
-    const currentControls = reachableControls(current.container)
-    const currentFields = current.container.querySelectorAll('input').length
-    current.unmount()
-    const { container } = show(state, locale)
-    const guidedControls = reachableControls(container)
-    for (const control of currentControls) expect(guidedControls, `${state}: ${control}`).toContain(control)
-    expect(container.querySelectorAll('input')).toHaveLength(currentFields)
-    expect(container.querySelector('[data-orbit-state="descansando"]')).toBeNull()
-    expect(container.querySelector('[data-orbit-state]')).toHaveAttribute('data-orbit-state', 'parado')
-    expect(container.textContent).not.toMatch(/astra/i)
-    expect(container.querySelector('.animate-spin')).toBeNull()
-  })
 })
 
 describe('guided sign-in field contract', () => {
-  it.each([true, false])('keeps the name, the autocomplete value and the order of every field, guided %s', (guided) => {
-    const email = show('email', 'en', { guided })
+  it('keeps the name, the autocomplete value and the order of every field', () => {
+    const email = show('email', 'en')
     const emailFields = [...email.container.querySelectorAll('form input')]
     expect(emailFields.map((field) => [field.getAttribute('name'), field.getAttribute('autocomplete'), field.getAttribute('type')])).toEqual([['email', 'email', 'email']])
     expect(email.container.querySelector('form')!.querySelector('input, button, select, textarea')).toBe(emailFields[0])
     email.unmount()
-    const code = show('code', 'en', { guided })
+    const code = show('code', 'en')
     const codeFields = [...code.container.querySelectorAll('form input')]
     expect(codeFields.map((field) => [field.getAttribute('name'), field.getAttribute('autocomplete'), field.getAttribute('inputmode')])).toEqual([['verificationCode', 'one-time-code', 'numeric']])
     expect(code.container.querySelector('form')!.querySelector('input, button, select, textarea')).toBe(codeFields[0])
@@ -296,14 +275,6 @@ describe('guided sign-in field contract', () => {
 })
 
 describe('guided sign-in motion and flag', () => {
-  it.each([[false, motionDurations.slow], [true, 0]])('changes step with reduced motion %s in %i ms and keeps the wrong code still under reduced motion', (reduced, duration) => {
-    stubMedia(reduced ? ['prefers-reduced-motion'] : [])
-    mocks.reduced = reduced
-    const { container } = show('code wrong', 'pt-BR')
-    expect(container.querySelector('[data-step-duration]')).toHaveAttribute('data-step-duration', String(duration))
-    expect(container.querySelector('[data-code-shake]') !== null).toBe(!reduced)
-  })
-
   it('reports the flow as sign_in with two steps and sends no typed text', () => {
     mocks.sdk.capture.mockClear()
     show('code', 'en')
@@ -324,16 +295,5 @@ describe('guided sign-in motion and flag', () => {
     mocks.sdk.capture.mockClear()
     show('code', 'en', { overrides: { signedIn: true } })
     expect(captured('guided_flow_completed')).toEqual([{ flow: 'sign_in', step_count: 2, used_ai_read: false }])
-    mocks.sdk.capture.mockClear()
-    show('account back', 'en', { guided: false })
-    expect(captured('guided_flow_completed')).toEqual([])
-  })
-
-  it('renders the current surface with the flag off', () => {
-    const { t, container } = show('email', 'en', { guided: false })
-    expect(container.querySelector('[data-question-flow]')).toBeNull()
-    expect(container.querySelector('[data-asset="orbit-lockup"]')).toBeInTheDocument()
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(t('auth.emailTitle'))
-    expect(screen.getByRole('button', { name: t('auth.sendCode') })).toBeDisabled()
   })
 })

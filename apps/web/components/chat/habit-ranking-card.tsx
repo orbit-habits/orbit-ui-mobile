@@ -5,7 +5,7 @@ import { ChevronDown, RefreshCw } from '@/components/ui/icons'
 import { useLocale, useTranslations } from 'next-intl'
 import type { HabitRankingCard as HabitRankingDefinition } from '@orbit/shared/types/chat'
 import { formatHabitRankingPeriod } from '@orbit/shared/chat'
-import { BlockFrame } from '@/components/ui/block-frame'
+import { BlockFrame } from './block-frame'
 import { HabitBlockRow } from './habit-block-row'
 
 import { useHabitRanking } from '@/hooks/use-habit-ranking'

@@ -18,7 +18,7 @@ import { goalSchema, paginatedGoalResponseSchema } from '../types/goal'
 import { profileSchema, setNameRequestSchema } from '../types/profile'
 import { notificationItemSchema, notificationsResponseSchema, unsubscribePushInputSchema } from '../types/notification'
 import { achievementSchema, gamificationProfileSchema } from '../types/gamification'
-import { appConfigSchema, DEFAULT_CONFIG, upgradeRequiredSchema } from '../types/config'
+import { appConfigSchema, DEFAULT_CONFIG } from '../types/config'
 
 import {
   userSchema,
@@ -27,7 +27,6 @@ import {
   refreshResponseSchema,
   sendCodeRequestSchema,
   verifyCodeRequestSchema,
-  googleAuthRequestSchema,
   googleCodeAuthRequestSchema,
   googleCodeAuthResponseSchema,
 } from '../types/auth'
@@ -43,12 +42,7 @@ import {
   chatResponseSchema,
 } from '../types/chat'
 import {
-  agentCapabilitySchema,
-  agentExecuteOperationResponseSchema,
-  appSurfaceSchema,
-  pendingAgentOperationConfirmationSchema,
-  pendingAgentOperationSchema,
-  userDataCatalogEntrySchema,
+  agentExecuteOperationResponseSchema, pendingAgentOperationConfirmationSchema, pendingAgentOperationSchema,
 } from '../types/ai'
 
 import {
@@ -68,10 +62,7 @@ import {
 } from '../types/subscription'
 
 import {
-  referralCodeSchema,
-  referralStatsSchema,
-  referralDashboardSchema,
-  referralDashboardPresentationSchema,
+  referralStatsSchema, referralDashboardSchema, referralDashboardPresentationSchema,
 } from '../types/referral'
 
 import {
@@ -308,7 +299,6 @@ describe('habit schemas', () => {
   })
 })
 
-
 describe('goal schemas', () => {
   describe('goalSchema', () => {
     it('parses a valid Goal', () => {
@@ -382,7 +372,6 @@ describe('goal schemas', () => {
     })
   })
 })
-
 
 describe('profile schema', () => {
   it.each([0, 1, 3])('preserves an active API key count of %i', (count) => {
@@ -512,7 +501,6 @@ describe('setNameRequestSchema', () => {
   })
 })
 
-
 describe('notification schemas', () => {
   it('keeps foreign-account release optional and accepts only a boolean opt-in', () => {
     const ordinary = { endpoint: 'https://push.example.com/browser', p256dh: 'device-key', auth: 'device-auth' }
@@ -542,7 +530,6 @@ describe('notification schemas', () => {
     expect(result.success).toBe(true)
   })
 })
-
 
 describe('gamification schemas', () => {
   describe('achievementSchema', () => {
@@ -582,7 +569,6 @@ describe('gamification schemas', () => {
     })
   })
 })
-
 
 describe('config schema', () => {
   it('parses a valid AppConfig', () => {
@@ -639,25 +625,6 @@ describe('config schema', () => {
     expect(DEFAULT_CONFIG.limits).not.toHaveProperty(legacyLimit)
   })
 })
-
-describe('upgradeRequiredSchema', () => {
-  it('parses a valid upgrade-required response', () => {
-    const result = upgradeRequiredSchema.safeParse({
-      upgradeRequired: true,
-      minVersion: '1.0.0',
-    })
-    expect(result.success).toBe(true)
-  })
-
-  it('rejects when upgradeRequired is not literally true', () => {
-    const result = upgradeRequiredSchema.safeParse({
-      upgradeRequired: false,
-      minVersion: '1.0.0',
-    })
-    expect(result.success).toBe(false)
-  })
-})
-
 
 describe('auth schemas', () => {
   describe('userSchema', () => {
@@ -813,32 +780,6 @@ describe('auth schemas', () => {
     })
   })
 
-  describe('googleAuthRequestSchema', () => {
-    it('parses valid google auth request', () => {
-      const result = googleAuthRequestSchema.safeParse({
-        accessToken: 'google-access-token',
-        language: 'en',
-      })
-      expect(result.success).toBe(true)
-    })
-
-    it('accepts optional google tokens and referralCode', () => {
-      const result = googleAuthRequestSchema.safeParse({
-        accessToken: 'token',
-        language: 'en',
-        googleAccessToken: 'g-access',
-        googleRefreshToken: 'g-refresh',
-        referralCode: 'REF123',
-      })
-      expect(result.success).toBe(true)
-    })
-
-    it('rejects missing accessToken', () => {
-      const result = googleAuthRequestSchema.safeParse({ language: 'en' })
-      expect(result.success).toBe(false)
-    })
-  })
-
   describe('Google authorization code contract', () => {
     it('requires the code, verifier, and exact redirect URI', () => {
       const request = {
@@ -863,7 +804,6 @@ describe('auth schemas', () => {
     })
   })
 })
-
 
 describe('chat schemas', () => {
   describe('aiActionTypeSchema', () => {
@@ -1273,64 +1213,7 @@ describe('chat schemas', () => {
   })
 })
 
-
 describe('ai schemas', () => {
-  it('parses a valid capability entry', () => {
-    const result = agentCapabilitySchema.safeParse({
-      id: 'habit.read',
-      displayName: 'Read habits',
-      description: 'Lists habit data',
-      domain: 'habits',
-      scope: 'habits.read',
-      riskClass: 'Low',
-      isMutation: false,
-      isPhaseOneReadOnly: false,
-      confirmationRequirement: 'None',
-      planRequirement: null,
-      featureFlagKeys: ['ai.reliable'],
-      chatToolNames: ['read_habits'],
-      mcpToolNames: ['execute_agent_operation_v2'],
-      controllerActionKeys: ['HabitsController.List'],
-    })
-
-    expect(result.success).toBe(true)
-  })
-
-  it('parses a valid app surface', () => {
-    const result = appSurfaceSchema.safeParse({
-      id: 'chat',
-      displayName: 'Chat',
-      description: 'AI chat surface',
-      howToSteps: ['Open chat', 'Ask Orbit to do something'],
-      notes: ['Mobile and web supported'],
-      relatedCapabilityIds: ['habit.read'],
-      relatedControllerActionKeys: ['ChatController.Post'],
-    })
-
-    expect(result.success).toBe(true)
-  })
-
-  it('parses a valid user data catalog entry', () => {
-    const result = userDataCatalogEntrySchema.safeParse({
-      id: 'profile',
-      displayName: 'Profile',
-      description: 'User profile data',
-      sensitivity: 'moderate',
-      retentionNotes: 'Retained until account deletion',
-      aiReadable: true,
-      aiMutableInPhaseOne: true,
-      fields: [
-        {
-          name: 'timeZone',
-          meaning: 'User timezone',
-          aiReadable: true,
-          aiMutableInPhaseOne: true,
-        },
-      ],
-    })
-
-    expect(result.success).toBe(true)
-  })
 
   it('parses pending-operation confirmation and execution payloads', () => {
     const pendingResult = pendingAgentOperationSchema.safeParse({
@@ -1386,7 +1269,6 @@ describe('ai schemas', () => {
     expect(parsed.items?.[0]?.fields[0]).toMatchObject({ proposedValue, isEditable: true })
   })
 })
-
 
 describe('sync schemas', () => {
   describe('mutationTypeSchema', () => {
@@ -1653,7 +1535,6 @@ describe('sync schemas', () => {
   })
 })
 
-
 describe('subscription schemas', () => {
   describe('planPriceSchema', () => {
     it('parses valid plan price', () => {
@@ -1829,7 +1710,6 @@ describe('subscription schemas', () => {
   })
 })
 
-
 describe('referral schemas', () => {
   const stats = { referralCode: 'REF123', referralLink: 'https://app.useorbit.org/r/REF123', successfulReferrals: 8, pendingReferrals: 2, maxReferrals: 10, rewardType: 'discount', discountPercent: 23 }
 
@@ -1850,20 +1730,6 @@ describe('referral schemas', () => {
 
   it('still rejects malformed dashboard facts', () => {
     expect(referralDashboardPresentationSchema.safeParse({ code: 'REF123', link: stats.referralLink, stats: { ...stats, successfulReferrals: '8' } }).success).toBe(false)
-  })
-  describe('referralCodeSchema', () => {
-    it('parses valid referral code', () => {
-      const result = referralCodeSchema.safeParse({
-        code: 'REF123',
-        link: 'https://app.useorbit.org/ref/REF123',
-      })
-      expect(result.success).toBe(true)
-    })
-
-    it('rejects missing link', () => {
-      const result = referralCodeSchema.safeParse({ code: 'REF123' })
-      expect(result.success).toBe(false)
-    })
   })
 
   describe('referralStatsSchema', () => {
@@ -1933,7 +1799,6 @@ describe('referral schemas', () => {
     })
   })
 })
-
 
 describe('api key schemas', () => {
   describe('apiKeySchema', () => {
@@ -2031,7 +1896,6 @@ describe('api key schemas', () => {
   })
 })
 
-
 describe('checklist template schema', () => {
   it('parses valid checklist template', () => {
     const result = checklistTemplateSchema.safeParse({
@@ -2069,7 +1933,6 @@ describe('checklist template schema', () => {
   })
 })
 
-
 describe('api error schema', () => {
   it('parses valid API error', () => {
     const result = apiErrorSchema.safeParse({ error: 'Not found' })
@@ -2087,7 +1950,6 @@ describe('api error schema', () => {
   })
 })
 
-
 describe('barrel re-exports', () => {
   it('types/index re-exports all type modules', () => {
     const barrel = typesBarrel
@@ -2095,13 +1957,11 @@ describe('barrel re-exports', () => {
     expect(barrel.loginResponseSchema).toBeDefined()
     expect(barrel.chatMessageSchema).toBeDefined()
     expect(barrel.chatResponseSchema).toBeDefined()
-    expect(barrel.agentCapabilitySchema).toBeDefined()
     expect(barrel.pendingAgentOperationSchema).toBeDefined()
     expect(barrel.mutationTypeSchema).toBeDefined()
     expect(barrel.syncChangesV2ResponseSchema).toBeDefined()
     expect(barrel.planPriceSchema).toBeDefined()
     expect(barrel.billingDetailsSchema).toBeDefined()
-    expect(barrel.referralCodeSchema).toBeDefined()
     expect(barrel.referralDashboardSchema).toBeDefined()
     expect(barrel.apiKeySchema).toBeDefined()
     expect(barrel.apiKeyCreateRequestSchema).toBeDefined()
@@ -2146,13 +2006,4 @@ describe('barrel re-exports', () => {
     expect(barrel.QUERY_STALE_TIMES).toBeDefined()
   })
 
-  it('validation/index re-exports form schemas', () => {
-    const barrel = validationBarrel
-    expect(barrel.habitFormSchema).toBeDefined()
-    expect(barrel.goalFormSchema).toBeDefined()
-    expect(barrel.validateEndTime).toBeDefined()
-    expect(barrel.validateTime).toBeDefined()
-    expect(barrel.validateScheduledReminders).toBeDefined()
-    expect(barrel.validateHabitForm).toBeDefined()
-  })
 })

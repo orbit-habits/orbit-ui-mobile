@@ -6,7 +6,7 @@ import { RootStackScreens } from '@/components/navigation/root-stack-screens'
 
 const state = vi.hoisted((): { theme: 'dark' | 'light'; options: Record<string, unknown> } => ({ theme: 'dark', options: {} }))
 vi.mock('@/lib/motion', async (original) => ({ ...await original<typeof import('@/lib/motion')>(), usePrefersReducedMotion: () => false }))
-vi.mock('@/lib/use-app-theme', () => ({ useAppTheme: () => ({ currentTheme: state.theme, surfaces: { screen: { backgroundColor: state.theme === 'dark' ? 'black' : 'white' } } }) }))
+vi.mock('@/lib/use-app-theme', () => ({ useAppTheme: () => ({ currentTheme: state.theme, savedTheme: state.theme, surfaces: { screen: { backgroundColor: state.theme === 'dark' ? 'black' : 'white' } } }) }))
 vi.mock('@/lib/capture-mode', () => ({ captureBuildEnabled: false, shouldExposeOnboardingRoute: () => false }))
 vi.mock('@/stores/auth-store', () => ({ useAuthStore: (select: (value: { isAuthenticated: boolean }) => unknown) => select({ isAuthenticated: true }) }))
 vi.mock('@/stores/onboarding-draft-store', () => ({ useOnboardingDraftStore: (select: (value: { onboardingLocallyDone: boolean }) => unknown) => select({ onboardingLocallyDone: true }) }))

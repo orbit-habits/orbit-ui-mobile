@@ -7,3 +7,8 @@ export function getHabitChecklistProgress({ checklistItems }: Pick<NormalizedHab
     total: checklistItems.length,
   }
 }
+
+/** The text of one checklist item. The field wraps a long text, but the item stays one line of text. */
+export function singleLineText(text: string): string {
+  return text.replace(/\s*[\r\n]+\s*/g, ' ')
+}

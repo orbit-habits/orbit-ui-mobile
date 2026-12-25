@@ -23,16 +23,16 @@ const overlays: OverlayGuard[] = [
     firstLine: 'title={sheetTitle}',
   },
   {
-    name: 'move parent sheet',
+    name: 'move parent screen',
     sourcePath: 'components/habit-list/move-parent-dialog.tsx',
-    mount: /<Sheet\b/,
-    firstLine: "title={title}",
+    mount: /<FlowScreen\b/,
+    firstLine: "<FlowScreen label={subject} onDismiss={leave}>",
   },
   {
     name: 'reschedule sheet',
     sourcePath: 'components/habits/reschedule-sheet.tsx',
     mount: /<Sheet\b/,
-    firstLine: "accessibleTitle={t('habits.reschedule.title')}",
+    firstLine: "title={t('habits.reschedule.title')}",
   },
   {
     name: 'delete confirmation',
@@ -62,8 +62,8 @@ describe('habit list overlay caller guards', () => {
       .map(source).join('\n')
     expect(caller).toMatch(overlay.mount)
     expect(caller).toContain(overlay.firstLine)
-    if (overlay.name === 'move parent sheet') {
-      expect(caller).toContain('virtualizedBody')
+    if (overlay.name === 'move parent screen') {
+      expect(caller).toContain('nestedScrollEnabled')
       expect(caller).toContain("selectionOnly ? selectionTitle ?? t('habits.form.parentHabit')")
     }
     else expect(caller).not.toMatch(/<ScrollView\b|<FlatList\b/)

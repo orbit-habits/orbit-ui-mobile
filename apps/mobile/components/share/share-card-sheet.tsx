@@ -1,154 +1,86 @@
-import { IconButton } from '@/components/ui/icon-button'
-import { useEffect, useState, type ReactNode } from 'react'
-import { Animated, Easing, StyleSheet, Text, View } from 'react-native'
+import { useState } from 'react'
+import { useSceneAnchor } from '@/components/kit/scene-slot'
+import { MomentOverlay } from '@/components/ui/moment-overlay'
+import { useWindowDimensions, View } from 'react-native'
 import { useTranslation } from 'react-i18next'
-import { PADDING, SPACING, resolveMotionPreset } from '@orbit/shared/theme'
-import { isRecapShareEmpty, RECAP_SHARE_PERIODS, type RecapSharePeriod } from '@orbit/shared/utils'
-import { useFlag } from '@/hooks/use-flag'
-import { usePrefersReducedMotion } from '@/lib/motion'
+import { SPACING } from '@orbit/shared/theme'
+import { isRecapShareEmpty, type RecapSharePeriod } from '@orbit/shared/utils'
 import { useWrapped } from '@/hooks/use-wrapped'
 import { useShareCard } from '@/hooks/use-share-card'
 import { useReferralInvitation } from '@/hooks/use-referral-invitation'
-import { Sheet } from '@/components/ui/sheet'
-import { SegmentedControl } from '@/components/ui/segmented-control'
-
-import { Download, Share2, RefreshCw } from '@/components/ui/icons'
-import { EmptyState } from '@/components/ui/empty-state'
-import { ErrorState } from '@/components/ui/error-state'
-import { OptionCard, useOptionGridStyle } from '@/components/ui/option-card'
-import { OrbitMascot, useStateMascotSize } from '@/components/ui/orbit-mascot'
-import { Skeleton } from '@/components/ui/skeleton'
-import { createTokensV2 } from '@/lib/theme'
-import { useAppTheme } from '@/lib/use-app-theme'
+import { useReferral } from '@/hooks/use-referral'
+import { APP_LINK_ORIGIN } from '@/lib/app-link-origin'
+import { PageScreen } from '@/components/kit/screens'
+import { TopBar } from '@/components/kit/top-bar'
+import { Caption, ErrorText } from '@/components/kit/words'
+import { IconButton } from '@/components/ui/icon-button'
+import { ActionRow } from '@/components/ui/action-row'
+import { PillButton } from '@/components/ui/pill-button'
+import { Answers } from '@/components/kit/answers'
+import { RefreshCw, Share2 } from '@/components/ui/icons'
+import { MilestoneCardPreview } from '@/components/milestone-share/milestone-card-preview'
 import { ShareCard } from './share-card'
+
+const POSTER_ROOM_LOST = 328
+
+interface ShareWaysProps {
+  canShareFiles: boolean
+  disabled: boolean
+  isSharing: boolean
+  onShare: () => void
+  onDownload: () => void
+}
+
+function ShareWays({ canShareFiles, disabled, isSharing, onShare, onDownload }: Readonly<ShareWaysProps>) {
+  const { t } = useTranslation()
+  return (
+    <ActionRow>
+      {canShareFiles ? <PillButton disabled={disabled} loading={isSharing} leadingIcon={<Share2 size={20} strokeWidth={1.5} accessible={false} />} onClick={onShare}>{t('shareCard.share')}</PillButton> : null}
+      <PillButton variant={canShareFiles ? 'ghost' : 'primary'} disabled={disabled} loading={isSharing && !canShareFiles} onClick={onDownload}>{t('shareCard.download')}</PillButton>
+    </ActionRow>
+  )
+}
 
 interface ShareCardSheetProps {
   onClose: () => void
 }
 
-function ShareCardFeedback({ hasError, savedFileName, tokens }: Readonly<{
-  hasError: boolean
-  savedFileName: string | null
-  tokens: ReturnType<typeof createTokensV2>
-}>) {
-  const { t } = useTranslation()
-  return (
-    <View style={hasError || savedFileName ? styles.feedbackGroup : undefined}>
-      <View accessible accessibilityRole="alert" accessibilityLiveRegion="polite">
-        {hasError ? <Text style={[styles.feedback, { color: tokens.statusBadText }]}>{t('shareCard.shareError')}</Text> : null}
-      </View>
-      <View accessible accessibilityLiveRegion="polite">
-        {!hasError && savedFileName ? <Text style={[styles.feedback, { color: tokens.fg2 }]}>{t('shareCard.saved', { file: savedFileName })}</Text> : null}
-      </View>
-    </View>
-  )
-}
+const PERIODS = ['week', 'month', 'year'] as const satisfies readonly RecapSharePeriod[]
 
-interface SharePeriodControlProps {
-  guided: boolean
-  period: RecapSharePeriod
-  disabled: boolean
-  tokens: ReturnType<typeof createTokensV2>
-  onSelect: (period: RecapSharePeriod) => void
-}
+const SMALL_WINDOW = 720
 
-function SharePeriodControl({ guided, period, disabled, tokens, onSelect }: Readonly<SharePeriodControlProps>) {
-  const { t } = useTranslation()
-  const question = t('shareCard.periodQuestion')
-  const optionGrid = useOptionGridStyle()
-  if (!guided) {
-    return <View testID="share-period-question" style={styles.question}><Text accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[styles.questionLabel, { color: tokens.fg2 }]}>{question}</Text><SegmentedControl label={question} value={period} options={[{ value: 'week', label: t('shareCard.periods.week') }, { value: 'month', label: t('shareCard.periods.month') }, { value: 'year', label: t('shareCard.periods.year') }]} disabled={disabled} onChange={onSelect} fullWidth /></View>
-  }
-  return (
-    <View role="group" accessibilityLabel={question} testID="share-period-options" style={optionGrid}>
-      {RECAP_SHARE_PERIODS.map((value) => (
-        <OptionCard key={value} label={t(`shareCard.periods.${value}`)} selected={period === value} disabled={disabled} onSelect={() => onSelect(value)} />
-      ))}
-    </View>
-  )
-}
-
-function SharePreviewChange({ changed, children }: Readonly<{ changed: boolean; children: ReactNode }>) {
-  const reducedMotion = usePrefersReducedMotion()
-  const { enterDuration, enterEasing, scaleFrom, scaleTo } = resolveMotionPreset('selection', reducedMotion)
-  const [progress] = useState(() => new Animated.Value(changed ? 0 : 1))
-  useEffect(() => {
-    if (!changed) return undefined
-    const enter = Animated.timing(progress, { toValue: 1, duration: enterDuration, useNativeDriver: true, easing: Easing.bezier(...enterEasing) })
-    enter.start()
-    return () => enter.stop()
-  }, [changed, progress, enterDuration, enterEasing])
-  const scale = progress.interpolate({ inputRange: [0, 1], outputRange: [scaleFrom, scaleTo] })
-  return <Animated.View testID="share-preview" style={{ opacity: progress, transform: [{ scale }] }}>{children}</Animated.View>
-}
-
-function ShareLoadError({ guided, tokens, onRetry }: Readonly<{ guided: boolean; tokens: ReturnType<typeof createTokensV2>; onRetry: () => void }>) {
-  const { t } = useTranslation()
-  const mascotSize = useStateMascotSize()
-  const message = t('shareCard.error')
-  const retry = <IconButton label={t('common.retry')} onClick={onRetry}><RefreshCw size={20} strokeWidth={1.5} accessible={false} /></IconButton>
-  if (!guided) return <ErrorState message={message} action={retry} />
-  return (
-    <View testID="share-error" style={styles.error}>
-      <View importantForAccessibility="no-hide-descendants" accessibilityElementsHidden><OrbitMascot size={mascotSize} state="parado" /></View>
-      <Text accessible accessibilityLabel={message} accessibilityLiveRegion="polite" accessibilityRole="alert" style={[styles.errorMessage, { color: tokens.fg1 }]}>{message}</Text>
-      {retry}
-    </View>
-  )
-}
-
+/** The card that a person sends: the period, the poster with their number, and the ways to send it. */
 export function ShareCardSheet({ onClose }: Readonly<ShareCardSheetProps>) {
   const { t } = useTranslation()
-  const guided = useFlag('orbit_guided_flows')
-  const [periodChanged, setPeriodChanged] = useState(false)
   const invitation = useReferralInvitation()
-  const { currentScheme, currentTheme } = useAppTheme()
-  const tokens = createTokensV2(currentScheme, currentTheme)
   const [period, setPeriod] = useState<RecapSharePeriod>('week')
   const { recap, isLoading, isError, refetch } = useWrapped(period, { enabled: true })
+  const { referralUrl } = useReferral()
+  const link = referralUrl || APP_LINK_ORIGIN
   const { shareRef, isSharing, hasError, savedFileName, canShareFiles, share, download, resetFeedback } = useShareCard()
   const isEmpty = recap ? isRecapShareEmpty(recap.metrics, 0) : false
   const ready = Boolean(recap && !isLoading && !isError && !isEmpty)
   const disabled = !ready || isSharing
-  const actions = <>
-    <IconButton label={t('shareCard.download')} disabled={disabled} loading={isSharing} onClick={() => void download()}><Download size={20} strokeWidth={1.5} accessible={false} /></IconButton>
-    {canShareFiles ? <IconButton label={t('shareCard.share')} disabled={disabled} loading={isSharing} onClick={() => {
-      if (recap) void share({ shareTitle: t('shareCard.shareTitle'), shareText: invitation, url: recap.shareDeepLink })
-    }}><Share2 size={20} strokeWidth={1.5} accessible={false} /></IconButton> : null}
-  </>
-
-  const selectPeriod = (value: RecapSharePeriod) => {
-    resetFeedback()
-    setPeriodChanged(true)
-    setPeriod(value)
-  }
-  const card = ready && recap ? <ShareCard ref={shareRef} recap={recap} variant="progress" /> : null
-
+  const question = t('shareCard.periodQuestion')
+  const posterAnchor = useSceneAnchor('deal', 0)
+  const skyAnchor = useSceneAnchor('sky')
+  const { height } = useWindowDimensions()
+  const close = () => { resetFeedback(); onClose() }
   return (
-    <Sheet title={guided ? t('shareCard.periodQuestion') : t('shareCard.share')} accessibleTitle={guided ? undefined : t('shareCard.title')} onClose={onClose} actions={actions}>
-      <View>
-        <View style={styles.content}>
-          <SharePeriodControl guided={guided} period={period} disabled={isSharing} tokens={tokens} onSelect={selectPeriod} />
-          {isLoading || (!recap && !isError) ? <View accessible accessibilityRole="progressbar" accessibilityState={{ busy: true }} accessibilityLabel={t('shareCard.loading')} style={styles.loading}>
-            {Array.from({ length: 4 }, (_, index) => <Skeleton key={index} variant="stat-tile" grouped />)}
-          </View> : null}
-          {isError ? <ShareLoadError guided={guided} tokens={tokens} onRetry={() => void refetch()} /> : null}
-          {!isLoading && !isError && isEmpty ? <EmptyState title={t('shareCard.empty')} /> : null}
-          {card && guided ? <SharePreviewChange key={period} changed={periodChanged}>{card}</SharePreviewChange> : card}
-        </View>
-        <ShareCardFeedback hasError={hasError} savedFileName={savedFileName} tokens={tokens} />
-      </View>
-    </Sheet>
+    <MomentOverlay label={question} onClose={close}>
+      <PageScreen
+        top={<TopBar onBack={close} backLabel={t('common.close')} />}
+        scene={{ act: 'perch', options: { target: 'deal', x: 0.74, size: height < SMALL_WINDOW ? 0.8 : 1.2, room: 'sky' } }}
+        head={<View testID="share-period-question"><Answers<RecapSharePeriod> oneLine label={question} value={period} options={PERIODS.map((value) => ({ value, label: t(`shareCard.periods.${value}`), disabled: isSharing }))} onChange={(value) => { if (value === period) return; resetFeedback(); setPeriod(value) }} /></View>}
+        dock={<ShareWays canShareFiles={canShareFiles} disabled={disabled} isSharing={isSharing} onShare={() => { if (recap) void share({ shareTitle: t('shareCard.shareTitle'), shareText: invitation, url: recap.shareDeepLink }) }} onDownload={() => void download()} />}
+      >
+        {isLoading || (!recap && !isError) ? <View accessible accessibilityRole="progressbar" accessibilityState={{ busy: true }} accessibilityLabel={t('shareCard.loading')}><Caption>{t('shareCard.loading')}</Caption></View> : null}
+        {isError ? <View testID="share-error" accessibilityRole="alert"><ErrorText>{t('shareCard.error')}</ErrorText><IconButton label={t('common.retry')} onClick={() => void refetch()}><RefreshCw size={20} strokeWidth={1.5} accessible={false} /></IconButton></View> : null}
+        {!isLoading && !isError && isEmpty ? <Caption>{t('shareCard.empty')}</Caption> : null}
+        {ready && recap ? <><View ref={skyAnchor} collapsable={false} pointerEvents="none" style={{ height: SPACING.s64 }} /><View ref={posterAnchor} testID="share-preview"><MilestoneCardPreview room={Math.max(200, height - POSTER_ROOM_LOST)}><ShareCard ref={shareRef} recap={recap} variant="progress" link={link} /></MilestoneCardPreview></View></> : null}
+        <View accessibilityRole="alert" accessibilityLiveRegion="polite">{hasError ? <ErrorText>{t('shareCard.shareError')}</ErrorText> : null}</View>
+        <View accessibilityLiveRegion="polite">{!hasError && savedFileName ? <Caption>{t('shareCard.saved', { file: savedFileName })}</Caption> : null}</View>
+      </PageScreen>
+    </MomentOverlay>
   )
 }
-
-const styles = StyleSheet.create({
-  content: { gap: PADDING.sectionGap, minWidth: 0 },
-  question: { gap: 8 },
-  questionLabel: { fontFamily: 'Geist_500Medium', fontSize: 14 },
-  error: { alignItems: 'center', gap: SPACING.s24, paddingVertical: SPACING.s48, paddingHorizontal: SPACING.s24 },
-  errorMessage: { fontFamily: 'Geist_400Regular', fontSize: 16, lineHeight: 24, textAlign: 'center' },
-  loading: { minHeight: 640, gap: PADDING.sectionGap, justifyContent: 'center' },
-  feedbackGroup: { paddingTop: PADDING.sectionGap },
-  feedback: { fontFamily: 'Geist_400Regular', fontSize: 16, lineHeight: 24 },
-})

@@ -234,7 +234,7 @@ ruleTester.run('no-arbitrary-zindex', rule('no-arbitrary-zindex'), {
   valid: [
     '<div className="relative z-[1]" />',
     '<div className="sticky top-0 z-[3]" />',
-    '<div className="z-40" />',
+    '<div className="z-9 -z-1" />',
     '<div className="z-modal" />',
     '<div className="z-tour-spotlight" />',
     'const s = { zIndex: 2 }',
@@ -245,6 +245,8 @@ ruleTester.run('no-arbitrary-zindex', rule('no-arbitrary-zindex'), {
   ],
   invalid: [
     { code: '<div className="z-[9999]" />', errors: [{ messageId: 'arbitraryClass' }] },
+    { code: '<div className="relative z-10" />', errors: [{ messageId: 'arbitraryClass' }] },
+    { code: '<div className="absolute -z-10" />', errors: [{ messageId: 'arbitraryClass' }] },
     { code: '<div className="fixed inset-0 z-[10003]" />', errors: [{ messageId: 'arbitraryClass' }] },
     { code: '<div style={{ zIndex: 9999 }} />', errors: [{ messageId: 'rawZIndex' }] },
     { code: 'const s = StyleSheet.create({ overlay: { zIndex: 10000 } })', errors: [{ messageId: 'rawZIndex' }] },
@@ -1097,8 +1099,6 @@ ruleTester.run('max-button-words', rule('max-button-words'), {
     { code: '<button aria-label="Open menu" />', options: maxButtonWordsOptions },
     { code: '<Pressable accessibilityRole="button" accessibilityLabel="Open menu" />', options: maxButtonWordsOptions },
     { code: '<PillButton label="Open navigation menu" iconOnly />', options: webMaxButtonWordsOptions },
-    { code: '<OptionCard label="Yes, remind me" onSelect={select} />', options: webMaxButtonWordsOptions },
-    { code: '<OptionCard label="Sim, me lembre agora" onSelect={select} />', options: mobileMaxButtonWordsOptions },
     { code: '<ResultDialog title="Done!" sentence="The task is set." primaryLabel="View in Calendar" onPrimary={open} onClose={close} />', options: webMaxButtonWordsOptions },
     { code: '<ResultDialog title="Done!" sentence="The task is set." primaryLabel="View all my habits" onPrimary={open} onClose={close} />', options: mobileMaxButtonWordsOptions },
     { code: '<Button label="Open navigation menu" iconOnly={true} />', options: mobileMaxButtonWordsOptions },
@@ -1150,11 +1150,6 @@ ruleTester.run('max-button-words', rule('max-button-words'), {
     },
   ],
   invalid: [
-    {
-      code: '<OptionCard label="Yes please remind me later" onSelect={select} />',
-      options: webMaxButtonWordsOptions,
-      errors: [maxWordsError('OptionCard', 'Yes please remind me later', 'source', 5, 4)],
-    },
     {
       code: '<ResultDialog title="Done!" sentence="Saved." primaryLabel="View it now in Calendar" onPrimary={open} onClose={close} />',
       options: mobileMaxButtonWordsOptions,

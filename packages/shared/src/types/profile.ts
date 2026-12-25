@@ -6,8 +6,6 @@ export type ColorScheme = 'purple' | 'blue' | 'green' | 'rose' | 'orange' | 'cya
 
 export const planTypeSchema = z.enum(['free', 'pro'])
 
-export type PlanType = z.infer<typeof planTypeSchema>
-
 export const subscriptionIntervalSchema = z.enum(['monthly', 'yearly'])
 
 export type SubscriptionInterval = z.infer<typeof subscriptionIntervalSchema>
@@ -18,15 +16,11 @@ export const billingProviderSchema = z.enum(['stripe', 'play', 'app_store'])
 
 export type BillingProvider = z.infer<typeof billingProviderSchema>
 
-export type SubscriptionSource = z.infer<typeof subscriptionSourceSchema>
-
 export const subscriptionLapseReasonSchema = z.enum([
   'canceled',
   'payment_failed',
   'expired',
 ])
-
-export type SubscriptionLapseReason = z.infer<typeof subscriptionLapseReasonSchema>
 
 export const subscriptionStatusSchema = z.object({
   plan: planTypeSchema,

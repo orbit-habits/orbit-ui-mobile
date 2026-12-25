@@ -22,14 +22,12 @@ function mount(error: unknown, retry = vi.fn(), locale = 'en') {
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); useThrottleStore.getState().clear() })
 
 describe('FailureScreen', () => {
-  it('draws one decorative Orbit in the default state above the title', () => {
+  it('draws the title as the heading of a moment, with the place of Orbit above it and no flat picture of him', () => {
     mount({ status: 500, data: { requestId: 'real-reference' } })
-    const mascots = document.querySelectorAll('[data-asset="orbit-mascot"]')
-    expect(mascots).toHaveLength(1)
-    expect(mascots[0]).toHaveAttribute('data-orbit-state', 'parado')
-    expect(mascots[0]).toHaveAttribute('aria-hidden', 'true')
-    expect(mascots[0]).toHaveAttribute('width', '96')
-    expect(mascots[0]?.nextElementSibling?.tagName).toBe('H1')
+    expect(document.querySelectorAll('[data-asset="orbit-mascot"]')).toHaveLength(0)
+    const screenRoot = document.querySelector('[data-screen="moment"]')!
+    expect(screenRoot.querySelector('[data-scene="sky"]')).not.toBeNull()
+    expect(screen.getByRole('heading', { level: 1 })).toBeInTheDocument()
   })
 
   it.each(['dark', 'light'] as const)('keeps the rendered reference above the text contrast floor in %s', async (theme) => {
@@ -91,7 +89,8 @@ describe('FailureScreen', () => {
     vi.useFakeTimers(); vi.setSystemTime(new Date('2026-09-06T00:00:00.000Z'))
     const { retry, messages } = mount({ status: 429, data: payload }, vi.fn(), locale)
     expect(screen.getByRole('timer')).toHaveTextContent('0:42')
-    expect(screen.getByText(messages.errorScreen.throttleBody)).toBeInTheDocument()
+    expect(screen.getByRole('alert')).toHaveTextContent(messages.errorScreen.throttleBody)
+    expect(screen.getByRole('alert')).not.toContainElement(screen.getByRole('timer'))
     fireEvent.click(screen.getByRole('button'))
     expect(retry).not.toHaveBeenCalled()
     vi.setSystemTime(new Date('2026-09-06T00:02:00.000Z'))

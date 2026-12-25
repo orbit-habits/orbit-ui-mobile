@@ -21,7 +21,7 @@ const ROWS = Array.from({ length: 50 }, (_, index) => `habit-${index}`)
 
 function Rows({ done, exiting = false }: Readonly<{ done: boolean; exiting?: boolean }>) {
   return <BulkMotionScope scope="2026-11-13">{ROWS.map((id) => (
-    <HabitListMotionRow key={id} id={id} phase={exiting ? 'exit' : 'present'} offset={null} itemIds={ROWS} measure={() => {}}>
+    <HabitListMotionRow key={id} id={id} phase={exiting ? 'exit' : 'present'} shift={0} turn={0} measure={() => {}}>
       <HabitCheck status={done ? 'done' : 'empty'} label={id} />
     </HabitListMotionRow>
   ))}</BulkMotionScope>
@@ -98,14 +98,12 @@ describe('one animation for an Android bulk action of the selection tray', () =>
     await tree.unmount()
   })
 
-  it('keeps the current motion of each row with the flag off', async () => {
+  it('keeps the own motion of each row when no bulk action runs', async () => {
     const tree = await mount(<Rows done={false} />)
     clearRuns()
-    await tree.store(() => useUIStore.getState().beginBulkMotion())
     await tree.update(<Rows done />)
-    await tree.store(() => useUIStore.getState().endBulkMotion())
     expect(checkPops()).toBe(50)
-    expect(tree.hosts().some((node) => node.props.testID === 'list-bulk-settle')).toBe(false)
+    expect(groupRuns()).toHaveLength(0)
     await tree.unmount()
   })
 })

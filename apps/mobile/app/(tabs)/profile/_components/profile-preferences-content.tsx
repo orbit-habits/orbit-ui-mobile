@@ -1,88 +1,66 @@
-import { buildProfilePickerLabels, buildClockFormatOptions, resolveHourCycle, deriveProfilePreferenceValues } from '@orbit/shared/utils'
-import { ListRow } from '@/components/ui/list-row'
+import { Fragment, type ReactNode } from 'react'
+import { View } from 'react-native'
+import { useTranslation } from 'react-i18next'
+import { buildPreferenceSentence, deriveProfilePreferenceValues, type PreferencePicker, type PreferenceWordId } from '@orbit/shared/utils'
+import { Sentence, SentenceWord } from '@/components/kit/sentence'
+import { SentenceScreen } from '@/components/kit/screens'
+import { ScreenReaderHeading } from '@/components/ui/screen-reader-heading'
 import { usePreferenceControls } from '@/app/use-preference-controls'
-import { PreferencePickerSheet } from '@/components/profile/preferences-sections'
-import { useSheetHost } from '@/components/ui/sheet'
+import { PreferenceDesk } from '@/components/profile/preference-desk'
+import { useOverlayBack } from '@/hooks/use-overlay-back'
+import { useAppTheme } from '@/lib/use-app-theme'
 
 import type { Profile } from '@orbit/shared/types/profile'
-import { useTranslation } from 'react-i18next'
-import { RowList } from '@/components/ui/row-list'
-import { useMemo } from 'react'
-import { createTokensV2 } from '@/lib/theme'
 
 interface ProfileContentProps {
   profile: Profile | undefined
   patchProfile: (patch: Partial<Profile>) => void
+  top?: ReactNode
 }
 
-type Translate = ReturnType<typeof useTranslation>['t']
-type Tokens = ReturnType<typeof createTokensV2>
-interface RowContext { profile: Profile | undefined; t: Translate }
-
-function buildPreferenceRows(
-  { profile, t }: RowContext,
-  onOpenTimeZone: () => void,
-  controls: ReturnType<typeof usePreferenceControls>,
-) {
-  const { timeZone, languageLabel, weekStartLabel } = deriveProfilePreferenceValues({
+export function ProfilePreferencesContent({ profile, top }: Readonly<ProfileContentProps>) {
+  const { t, i18n } = useTranslation()
+  const controls = usePreferenceControls()
+  const { toggleTheme } = useAppTheme()
+  const { languageLabel } = deriveProfilePreferenceValues({ profile, selectedLanguage: controls.selectedLanguage, translate: t })
+  const parts = buildPreferenceSentence({
+    message: String(i18n.getResource(i18n.language, 'translation', 'profile.sentence.text') ?? ''),
+    translate: t,
     profile,
     selectedLanguage: controls.selectedLanguage,
-    translate: t,
+    languageLabel,
+    dark: controls.currentTheme === 'dark',
+    showGeneral: controls.showGeneralOnToday,
+    motion: controls.mascotMotion.enabled,
   })
-  const timeZoneLabel = timeZone
-    ? t('profile.settingsRows.timezoneValue', { timeZone })
-    : t('profile.settingsRows.timezone')
-
-  return [
-    <ListRow key="timezone" compact textMode="label" title={t('profile.settingsRows.timezone')} accessibilityLabel={timeZoneLabel} value={profile?.timeZone ?? undefined} onClick={onOpenTimeZone} />,
-    /* eslint-disable-next-line local/max-button-words -- Canvas Orbit Perfil week controls this label under D42. */
-    <ListRow key="week-start" compact textMode="label" title={t('profile.settingsRows.weekStart')} value={weekStartLabel} onClick={() => controls.setActivePicker('weekStart')} />,
-    <ListRow key="clock" compact textMode="label" title={t('settings.clock.title')} value={profile ? buildClockFormatOptions(t).find((option) => option.value === (resolveHourCycle(profile.uses24HourClock, controls.selectedLanguage) === 'h23' ? '24h' : '12h'))?.label : undefined} onClick={() => controls.setActivePicker('clock')} />,
-    <ListRow key="language" compact textMode="label" title={t('profile.language.title')} value={controls.selectedLanguage === 'pt-BR' ? t('profile.language.brazilianPortuguese') : languageLabel} onClick={() => controls.setActivePicker('language')} />,
-    /* eslint-disable-next-line local/max-button-words -- Orbit Perfil draws the general-habits switch label. */
-    <ListRow key="show-general" title={t('settings.homeScreen.showGeneral')} description={t('settings.homeScreen.showGeneralDesc')} toggle={{ checked: controls.showGeneralOnToday, onChange: (next) => void controls.handleShowGeneralToggle(next) }} />,
-    /* eslint-disable-next-line local/max-button-words -- Ticket #2120 names this switch Orbit em movimento / Animate Orbit. https://github.com/thomasluizon/orbit-tickets/issues/2120 */
-    <ListRow key="orbit-motion" title={t('settings.orbitMotion.title')} toggle={{ checked: controls.mascotMotion.enabled, onChange: controls.mascotMotion.toggle }} />,
-  ]
-}
-
-interface TimeZonePickerProps {
-  controls: ReturnType<typeof usePreferenceControls>
-  profile: Profile | undefined
-  t: Translate
-  tokens: Tokens
-}
-
-function TimeZonePicker({ controls, profile, t, tokens }: Readonly<TimeZonePickerProps>) {
-  const { sheetRef, closeSheet } = useSheetHost()
-  const pickerLabels = buildProfilePickerLabels(t)
-
+  const { activePicker: picker, setActivePicker } = controls
+  const toggle = (next: PreferencePicker) => () => setActivePicker(picker === next ? null : next)
+  useOverlayBack(picker !== null, () => setActivePicker(null))
+  const press: Record<PreferenceWordId, () => void> = {
+    language: toggle('language'),
+    theme: toggleTheme,
+    clock: toggle('clock'),
+    zone: toggle('timeZone'),
+    week: toggle('weekStart'),
+    general: () => void controls.handleShowGeneralToggle(!controls.showGeneralOnToday),
+    motion: controls.mascotMotion.toggle,
+  }
+  const active: Partial<Record<PreferenceWordId, string>> = { language: 'language', clock: 'clock', zone: 'timeZone', week: 'weekStart' }
   return (
-    <PreferencePickerSheet
-      tokens={tokens}
-      activePicker={controls.activePicker}
-      {...pickerLabels}
-      selectedLanguage={controls.selectedLanguage}
-      timeZone={profile?.timeZone}
-      weekStartDay={profile?.weekStartDay}
-      uses24HourClock={profile?.uses24HourClock}
-      sheetRef={sheetRef}
-      closePicker={closeSheet}
-      onHidden={() => controls.setActivePicker(null)}
-      onLanguageChange={(locale) => void controls.handleLanguageChange(locale)}
-      onTimeZoneChange={(timeZone) => controls.timeZoneMutation.mutate(timeZone)}
-      onWeekStartChange={(day) => controls.weekStartMutation.mutate(day)}
-      onClockFormatChange={(uses24HourClock) => controls.clockFormatMutation.mutate(uses24HourClock)}
-    />
+    <View testID="profile-settings-group-preferences" style={{ flex: 1 }}>
+      <ScreenReaderHeading title={t('profile.submenus.preferences')} />
+      <SentenceScreen
+        top={top}
+        scene={{ act: 'beside', options: { target: 'sky', name: 'clock', thing: 1.7, size: 1.1 } }}
+        talk
+        bar={!picker}
+        desk={picker ? <PreferenceDesk picker={picker} selectedLanguage={controls.selectedLanguage} timeZone={profile?.timeZone} weekStartDay={profile?.weekStartDay} uses24HourClock={profile?.uses24HourClock} onClose={() => setActivePicker(null)} onLanguageChange={(locale) => void controls.handleLanguageChange(locale)} onTimeZoneChange={(timeZone) => controls.timeZoneMutation.mutate(timeZone)} onWeekStartChange={(day) => controls.weekStartMutation.mutate(day)} onClockFormatChange={(value) => controls.clockFormatMutation.mutate(value)} /> : null}
+        sentence={<Sentence>
+          {parts.map((part, index) => typeof part === 'string' ? <Fragment key={index}>{part}</Fragment> : (
+            <SentenceWord key={index} label={t('profile.sentence.change', { value: part.text })} active={picker !== null && picker === active[part.id as PreferenceWordId]} onPress={press[part.id as PreferenceWordId]}>{part.text}</SentenceWord>
+          ))}
+        </Sentence>}
+      />
+    </View>
   )
-}
-
-export function ProfilePreferencesContent({ profile }: Readonly<ProfileContentProps>) {
-  const { t } = useTranslation()
-  const controls = usePreferenceControls()
-  const tokens = useMemo(() => createTokensV2(controls.currentScheme, controls.currentTheme), [controls.currentScheme, controls.currentTheme])
-  return <>
-    <RowList>{buildPreferenceRows({ profile, t }, () => controls.setActivePicker('timeZone'), controls)}</RowList>
-    <TimeZonePicker controls={controls} profile={profile} t={t} tokens={tokens} />
-  </>
 }

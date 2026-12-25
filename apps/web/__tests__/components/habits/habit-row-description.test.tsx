@@ -23,15 +23,21 @@ const descriptions = [
 ]
 
 describe('stored habit row descriptions', () => {
-  it.each(descriptions)('renders inert preview between title and metadata: %s', (description, preview) => {
+  it.each(descriptions)('ends the one line of facts with an inert preview: %s', (description, preview) => {
     const habit = createMockHabit({ title: 'Read ten minutes', description })
     const { container } = render(<HabitRow habit={habit} meta={['08:00']} />)
     const line = screen.getByText(preview, { exact: true })
     expect(line).toHaveAttribute('data-habit-row-description')
-    expect(line.previousElementSibling).toHaveAttribute('data-personal-text')
-    const meta = line.nextElementSibling!
+    const meta = line.parentElement!
     expect(meta).toHaveAttribute('data-habit-row-meta')
-    expect(meta.querySelector('[data-habit-row-type]')).toHaveTextContent('habits.form.typeHabit')
+    expect(meta).toHaveClass('whitespace-nowrap', 'overflow-hidden')
+    expect(meta.lastElementChild).toBe(line)
+    expect(line).toHaveClass('truncate')
+    expect(line.previousElementSibling).toHaveTextContent('08:00·')
+    expect(meta.previousElementSibling).toHaveAttribute('data-personal-text')
+    expect(container.querySelector('[data-habit-row-title-block]')!.children).toHaveLength(2)
+    expect(meta.querySelector('[data-habit-row-type]')).toBeNull()
+    expect(container.querySelector('[data-habit-row-body]')).toHaveAccessibleName(expect.stringContaining('habits.form.typeHabit'))
     expect(container.querySelectorAll('a,img,iframe')).toHaveLength(0)
     expect(line.querySelectorAll('*')).toHaveLength(0)
     expect(habit.description).toBe(description)
@@ -42,7 +48,7 @@ describe('stored habit row descriptions', () => {
     expect(container.querySelector('[data-habit-row-description]')).toBeNull()
     const title = container.querySelector('[data-personal-text]')!
     expect(title.nextElementSibling).toHaveAttribute('data-habit-row-meta')
-    expect(title.nextElementSibling!.querySelector('[data-habit-row-type]')).not.toBeNull()
+    expect(title.nextElementSibling!.querySelector('[data-habit-row-type]')).toBeNull()
     expect(title.parentElement!.children).toHaveLength(2)
   })
 
@@ -75,11 +81,10 @@ describe('stored habit row descriptions', () => {
   ] as const)('keeps description and complete type for cadence %s, flexible=%s, general=%s', (frequencyUnit, isFlexible, isGeneral, expectedType) => {
     const habit = createMockHabit({ title: 'Read ten minutes', description: 'Read two pages.', frequencyUnit, isFlexible, isGeneral })
     const { container } = render(<HabitRow habit={habit} meta={['08:00']} />)
-    const type = container.querySelector('[data-habit-row-type]')!
-    expect(type.textContent).toBe(expectedType)
-    const meta = type.closest('[data-habit-row-meta]')!
-    expect(meta.previousElementSibling).toHaveAttribute('data-habit-row-description')
-    expect(meta.previousElementSibling!.previousElementSibling).toHaveTextContent(habit.title)
+    expect(container.querySelector('[data-habit-row-type]')).toBeNull()
+    const meta = container.querySelector('[data-habit-row-meta]')!
+    expect(meta.lastElementChild).toHaveAttribute('data-habit-row-description')
+    expect(meta.previousElementSibling).toHaveTextContent(habit.title)
     expect(container.querySelector('[data-habit-row-body]')).toHaveAccessibleName(`${habit.title}, ${expectedType} 08:00`)
   })
 
@@ -92,11 +97,7 @@ describe('stored habit row descriptions', () => {
       document.documentElement.style.fontSize = `${16 * textScale}px`
       const habit = createMockHabit({ title: 'Read ten minutes', frequencyUnit: null, isFlexible: false, isGeneral: false })
       const { container } = render(<HabitRow habit={habit} depth={1} hasChildren structuralColumn selectMode />)
-      const types = container.querySelectorAll('[data-habit-row-type]')
-      expect(types).toHaveLength(1)
-      const type = types[0]!
-      expect(type.closest('[aria-hidden="true"]')).not.toBeNull()
-      expect(type.textContent).toBe(caption)
+      expect(container.querySelector('[data-habit-row-type]')).toBeNull()
       expect(container.querySelector('[data-habit-row-body]')).toHaveAccessibleName(`${habit.title}, ${caption}`)
       expect(container.querySelector('[data-habit-row-control="selection"]')).toHaveAccessibleName(`${habit.title}, ${caption}`)
       expect(container.querySelector('[aria-hidden="true"] button, [aria-hidden="true"] [tabindex]')).toBeNull()

@@ -77,8 +77,9 @@ describe('mobile query client', () => {
     expect(defaults.mutations?.retry).toBe(false)
     expect(defaults.queries?.refetchOnWindowFocus).toBe(true)
     expect(defaults.queries?.refetchOnReconnect).toBe(true)
-    expect(retry(2, new Error('network'))).toBe(true)
-    expect(retry(3, new Error('network'))).toBe(false)
+    expect(defaults.queries?.networkMode).toBe('always')
+    expect(retry(1, new Error('network'))).toBe(true)
+    expect(retry(2, new Error('network'))).toBe(false)
   })
 
   it('persists and restores the unread count before notification consumers mount', async () => {
@@ -174,6 +175,20 @@ describe('mobile query client', () => {
         ],
       }),
     )
+  })
+
+  it('keeps the saved data of a query whose later read failed, and drops a query that never had data', async () => {
+    await setQueryCacheScope('user-1')
+    queryClient.setQueryData(['kept'], { ok: true }, { updatedAt: 123 })
+    await expect(queryClient.fetchQuery({ queryKey: ['kept'], queryFn: () => Promise.reject(new Error('offline')), staleTime: 0, retry: false })).rejects.toThrow('offline')
+    await expect(queryClient.fetchQuery({ queryKey: ['never'], queryFn: () => Promise.reject(new Error('offline')), retry: false })).rejects.toThrow('offline')
+    expect(queryClient.getQueryState(['kept'])?.status).toBe('error')
+
+    await persistQueryCache()
+
+    const saved = JSON.parse(setItemMock.mock.calls.at(-1)![1] as string) as { entries: { queryKey: unknown[]; state: { data: unknown } }[] }
+    expect(saved.entries.map((entry) => entry.queryKey)).toEqual([['kept']])
+    expect(saved.entries[0]!.state.data).toEqual({ ok: true })
   })
 
   it('restores cached query results for the active account scope', async () => {

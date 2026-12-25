@@ -1,195 +1,89 @@
-import { pressableStyle } from '@/__tests__/support/press-feedback'
 import React from 'react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { RECAP_SHARE_PERIODS } from '@orbit/shared/utils'
-import { StyleSheet } from 'react-native'
-import { createTokensV2 } from '@/lib/theme'
-import { typeRoles } from '@orbit/shared/theme'
-import ptBR from '@orbit/shared/i18n/pt-BR.json'
+import { describe, expect, it, vi } from 'vitest'
+import { StyleSheet, Text } from 'react-native'
 import { WrappedCover } from '@/components/wrapped/wrapped-cover'
 
-const themeState = vi.hoisted<{ mode: 'dark' | 'light' }>(() => ({ mode: 'dark' }))
-vi.mock('@/lib/use-app-theme', () => ({
-  useAppTheme: () => ({ currentScheme: 'orange', currentTheme: themeState.mode }),
-}))
-
-const coverCopyState = vi.hoisted(() => ({ localized: false }))
-vi.mock('react-i18next', () => ({
-  useTranslation: () => ({
-    t: (key: string) => {
-      if (coverCopyState.localized && key === 'wrapped.coverSubtitle') return ptBR.wrapped.coverSubtitle
-      if (coverCopyState.localized && key === 'wrapped.empty') return ptBR.wrapped.empty
-      return key
-    },
-  }),
-}))
+vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'en' } }) }))
 
 const TestRenderer = require('react-test-renderer')
 
-type TestNode = {
-  type: unknown
-  props: Record<string, unknown>
-  findAll: (predicate: (node: TestNode) => boolean) => TestNode[]
-}
+type Tree = ReturnType<typeof TestRenderer.create>
+type Node = { type: unknown; props: Record<string, any>; findAll: (test: (node: Node) => boolean) => Node[] }
 
-vi.mock('@/components/ui/pill-button', () => ({
-  Button: ({ disabled, onClick, children, size = 'md', variant = 'primary' }: {
-    disabled?: boolean
-    onClick?: () => void
-    children: React.ReactNode
-    size?: string
-    variant?: string
-  }) => React.createElement('Button', { disabled, onPress: onClick, size, variant }, children),
-  PillButton: ({ disabled, onClick, children, label, size }: {
-    disabled?: boolean
-    onClick?: () => void
-    children: React.ReactNode
-    label?: string
-    size?: string
-  }) => React.createElement('Button', { disabled, onPress: onClick, label, accessibilityLabel: label, size }, children),
-}))
-vi.mock('@/components/ui/orbit-mascot', () => ({
-  OrbitMascot: () => React.createElement('OrbitMascot'),
-}))
-vi.mock('@/components/ui/icon', () => ({
-  Icon: ({ name }: { name: string }) => React.createElement('Icon', { name }),
-}))
-vi.mock('@/components/ui/skeleton', () => ({
-  Skeleton: ({ variant, rows, label }: { variant: string; rows: number; label: string }) =>
-    React.createElement('Skeleton', { variant, rows, label }),
-}))
-vi.mock('@/components/ui/error-state', () => ({
-  ErrorState: ({ message, action }: { message: string; action: React.ReactNode }) =>
-    React.createElement('ErrorState', { message }, action),
-}))
-
-const tokens = new Proxy({}, { get: () => '#111111' }) as Parameters<typeof WrappedCover>[0]['tokens']
-
-type CoverProps = Parameters<typeof WrappedCover>[0]
-
-const baseProps: CoverProps = {
-  tokens,
-  period: RECAP_SHARE_PERIODS[0],
-  onSelectPeriod: vi.fn(),
-  state: 'ready',
-  onStart: vi.fn(),
-  onRetry: vi.fn(),
-}
-
-function renderCover(overrides: Partial<CoverProps> = {}) {
-  let tree!: { root: TestNode; unmount: () => void }
+function renderCover(props: Partial<React.ComponentProps<typeof WrappedCover>> = {}) {
+  const spies = { onSelectPeriod: vi.fn(), onStart: vi.fn(), onRetry: vi.fn() }
+  let tree!: Tree
   TestRenderer.act(() => {
-    tree = TestRenderer.create(<WrappedCover {...baseProps} {...overrides} />)
+    tree = TestRenderer.create(<WrappedCover top={<Text>top</Text>} period="week" state="ready" {...spies} {...props} />)
   })
-  return tree
+  return { tree, spies }
 }
+const texts = (tree: Tree) => (tree.root.findAll((node: Node) => String(node.type) === 'Text') as Node[]).map((node) => [node.props.children].flat().join(''))
+const radios = (tree: Tree) => tree.root.findAll((node: Node) => typeof node.type === 'string' && node.props.accessibilityRole === 'radio') as Node[]
+const press = (node: Node) => TestRenderer.act(() => { (node.props.onPress as () => void)() })
+const button = (tree: Tree, label: string) => (tree.root.findAll((node: Node) => typeof node.type === 'string' && node.props.accessibilityLabel === label && typeof node.props.onPress === 'function') as Node[])[0]
 
-function nodesByType(root: TestNode, type: string) {
-  return root.findAll((node) => node.type === type)
-}
-
-function nodeWithChild(root: TestNode, type: string, child: string) {
-  return nodesByType(root, type).find((node) => (node.props.accessibilityLabel ?? node.props.children) === child)
-}
-
-describe('mobile WrappedCover', () => {
-  beforeEach(() => {
-    vi.clearAllMocks()
-    coverCopyState.localized = false
-    themeState.mode = 'dark'
+describe('WrappedCover', () => {
+  it('asks the period as three words, one of them checked, and sends the chosen one', () => {
+    const { tree, spies } = renderCover({ period: 'month' })
+    const words = radios(tree)
+    expect(words).toHaveLength(3)
+    expect(words.map((node) => node.props.accessibilityState.checked)).toEqual([false, true, false])
+    expect(texts(tree)).toEqual(expect.arrayContaining(['wrapped.periods.week', 'wrapped.periods.month', 'wrapped.periods.year']))
+    press(words[2]!)
+    expect(spies.onSelectPeriod).toHaveBeenCalledExactlyOnceWith('year')
   })
 
-  it('shows the drawn Portuguese subtitle and empty way out with period choices', () => {
-    coverCopyState.localized = true
-    const tree = renderCover({ state: 'empty' })
-    expect(nodeWithChild(tree.root, 'Text', 'Os registros do período, uma página de cada vez.')).toBeTruthy()
-    expect(nodeWithChild(tree.root, 'Text', 'Nada registrado nesse período. Escolha outro período para ver um fechamento.')).toBeTruthy()
-    expect(nodesByType(tree.root, 'Pressable')).toHaveLength(3)
-  })
-
-  it('renders the ready cover and starts the player', () => {
-    const onSelectPeriod = vi.fn()
-    const onStart = vi.fn()
-    const tree = renderCover({ onSelectPeriod, onStart })
-
-    expect(nodeWithChild(tree.root, 'Text', 'wrapped.coverTitles.week')).toBeTruthy()
-    expect(nodesByType(tree.root, 'Pressable')).toHaveLength(RECAP_SHARE_PERIODS.length)
-    TestRenderer.act(() => {
-      ;(nodesByType(tree.root, 'Pressable')[1]!.props.onPress as () => void)()
+  it.each(['ready', 'empty'] as const)('marks only the chosen period on the %s page', (state) => {
+    const { tree } = renderCover({ period: 'month', state })
+    const looks = radios(tree).map((node) => {
+      const word = node.findAll((child) => String(child.type) === 'Text')[0]!
+      const dots = node.findAll((child) => String(child.type) === 'View' && child.props.testID === 'chosen-dot').length
+      return JSON.stringify([StyleSheet.flatten(word.props.style).color, dots])
     })
-    expect(onSelectPeriod).toHaveBeenCalledWith(RECAP_SHARE_PERIODS[1])
-    const start = nodeWithChild(tree.root, 'Button', 'wrapped.start')!
-    expect(start.props.disabled).toBeFalsy()
-    TestRenderer.act(() => {
-      ;(start.props.onPress as () => void)()
-    })
-    expect(onStart).toHaveBeenCalledTimes(1)
+    expect(looks[0]).toBe(looks[2])
+    expect(looks[1]).not.toBe(looks[0])
   })
 
-  it.each(['dark', 'light'] as const)('uses the drawn period chip tokens in %s mode', (mode) => {
-    themeState.mode = mode
-    const palette = createTokensV2('orange', mode)
-    for (const period of RECAP_SHARE_PERIODS) {
-      const onSelectPeriod = vi.fn()
-      const tree = renderCover({ tokens: palette, period, onSelectPeriod })
-      const chips = nodesByType(tree.root, 'Pressable')
-      expect(chips).toHaveLength(3)
-      for (const [index, chip] of chips.entries()) {
-        const selected = RECAP_SHARE_PERIODS[index] === period
-        const resolveStyle = (state: { pressed: boolean }) => pressableStyle(chip, state.pressed)
-        expect(resolveStyle({ pressed: false })).toMatchObject({
-          minHeight: 48,
-          backgroundColor: selected ? palette.primaryDim : palette.bgWell,
-        })
-        const ring = StyleSheet.flatten(chip.findAll((node: { props: { testID?: string } }) => node.props.testID === 'selection-ring')[0]!.props.style as never) as { borderColor: string; borderWidth: number }
-        expect(ring).toMatchObject({ borderColor: selected ? palette.primary : palette.hairline, borderWidth: selected ? 1.5 : 1 })
-        expect(chip.props.accessibilityState).toEqual({ selected })
-        const label = nodesByType(chip, 'Text')[0]!
-        expect(StyleSheet.flatten(label.props.style)).toMatchObject({
-          fontFamily: 'Geist_500Medium',
-          fontSize: typeRoles.secondary.size,
-          color: selected ? palette.fg1 : palette.fg2,
-        })
-        expect(resolveStyle({ pressed: true })).toMatchObject({
-          backgroundColor: palette.bgHover,
-        })
-        TestRenderer.act(() => { (chip.props.onPress as () => void)() })
-        expect(onSelectPeriod).toHaveBeenLastCalledWith(RECAP_SHARE_PERIODS[index])
-      }
-      TestRenderer.act(() => { tree.unmount() })
-    }
+  it('titles the ready cover with the period, adds the subtitle and the closed month, and starts the player', () => {
+    const { tree, spies } = renderCover({ period: 'year', closedMonthLabel: 'August 2026' })
+    const read = texts(tree).join(' | ')
+    expect(read).toContain('wrapped.coverSubtitle')
+    expect(read).toContain('August 2026')
+    expect(tree.root.findAll((node: Node) => node.props.accessibilityRole === 'header').length).toBeGreaterThan(0)
+    const start = tree.root.findAll((node: Node) => typeof node.props.onClick === 'function' && node.props.children === 'wrapped.start')[0] as Node
+    TestRenderer.act(() => { (start.props.onClick as () => void)() })
+    expect(spies.onStart).toHaveBeenCalledOnce()
   })
 
-  it('renders the loading treatment without a Start action', () => {
-    const tree = renderCover({ state: 'loading' })
-
-    expect(nodesByType(tree.root, 'Skeleton')[0]?.props).toMatchObject({
-      variant: 'settings',
-      rows: 3,
-      label: 'wrapped.loading',
-    })
-    expect(nodeWithChild(tree.root, 'Button', 'wrapped.start')).toBeUndefined()
+  it('tells that no data exists, keeps the three periods, and has no start way', () => {
+    const { tree } = renderCover({ state: 'empty' })
+    const read = texts(tree).join(' | ')
+    expect(read).toContain('pro.wrapped.none')
+    expect(read).toContain('wrapped.empty')
+    expect(radios(tree)).toHaveLength(3)
+    expect(read).not.toContain('wrapped.start')
   })
 
-  it('renders the failed treatment and retries without showing Start', () => {
-    const onRetry = vi.fn()
-    const tree = renderCover({ state: 'failed', onRetry })
-
-    expect(nodesByType(tree.root, 'ErrorState')[0]?.props.message).toBe('wrapped.error')
-    const retry = nodeWithChild(tree.root, 'Button', 'wrapped.retry')!
-    expect(retry.props.size).toBe('sm')
-    TestRenderer.act(() => {
-      ;(retry.props.onPress as () => void)()
-    })
-    expect(onRetry).toHaveBeenCalledTimes(1)
-    expect(nodeWithChild(tree.root, 'Button', 'wrapped.start')).toBeUndefined()
+  it.each(['loading', 'failed'] as const)('keeps the three periods while the state is %s, so another one can be chosen', (state) => {
+    const { tree, spies } = renderCover({ state, period: 'year' })
+    press(radios(tree)[0]!)
+    expect(spies.onSelectPeriod).toHaveBeenCalledExactlyOnceWith('week')
   })
 
-  it('renders the empty reason with a satellite and a visible disabled Start action', () => {
-    const tree = renderCover({ state: 'empty' })
+  it('names the failure and retries from a named button', () => {
+    const { tree, spies } = renderCover({ state: 'failed' })
+    expect(texts(tree).join(' | ')).toContain('wrapped.error')
+    const retry = tree.root.findAll((node: Node) => typeof node.props.onClick === 'function' && node.props.children === 'wrapped.retry')[0] as Node
+    expect(retry).toBeDefined()
+    TestRenderer.act(() => { (retry.props.onClick as () => void)() })
+    expect(spies.onRetry).toHaveBeenCalledOnce()
+  })
 
-    expect(nodeWithChild(tree.root, 'Text', 'wrapped.empty')).toBeTruthy()
-    expect(nodesByType(tree.root, 'Icon')[0]?.props.name).toBe('satellite')
-    expect(nodeWithChild(tree.root, 'Button', 'wrapped.start')?.props.disabled).toBe(true)
+  it('shows a busy skeleton with its name and keeps the way back while it loads', () => {
+    const { tree } = renderCover({ state: 'loading' })
+    const busy = tree.root.findAll((node: Node) => node.props.accessibilityLabel === 'wrapped.loading')
+    expect(busy.length).toBeGreaterThan(0)
+    expect(texts(tree)).toContain('top')
   })
 })

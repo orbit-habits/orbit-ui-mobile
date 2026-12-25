@@ -49,7 +49,7 @@ export function PersonalTextAction({ control, label, className = '', contentClas
   controlDecoration?: ReactNode
 }>) {
   const contentRef = usePersonalTextContentRef(label)
-  return <span data-personal-text-action="" className={`group block relative min-w-0 hover:has-[>:is(button,a):not(:disabled)]:[--orbit-list-row-secondary:var(--fg-2)] hover:has-[>:is(button,a):not(:disabled)]:[--fg-3:var(--fg-2)] has-[>:is(button,a):not(:disabled):active]:[--fg-3:var(--fg-2)] ${className}`}>
+  return <span data-personal-text-action="" className={`group block relative min-w-0 hover:has-[>:is(button,a):not(:disabled)]:[--fg-3:var(--fg-2)] active:has-[>:is(button,a):not(:disabled)]:[--fg-3:var(--fg-2)] ${className}`}>
     {cloneElement(control, { 'aria-label': label, className: `${control.props.className ?? ''} absolute inset-0`, children: controlDecoration ?? null })}
     <span ref={contentRef} id={contentId} data-personal-text-content="" className={`block pointer-events-none [&_:is(button,a,input,select,textarea,[tabindex])]:pointer-events-auto relative min-w-0 ${contentClassName}`} style={contentStyle}>{control.props.children}</span>
   </span>

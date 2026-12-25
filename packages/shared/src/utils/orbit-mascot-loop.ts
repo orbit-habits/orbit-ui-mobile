@@ -24,7 +24,6 @@ const listeners = new Set<() => void>()
 const liveClaims: LiveClaim[] = []
 const openOverlays: OpenOverlay[] = []
 let motionEnabled = true
-let pageTurns = 0
 
 function notify() {
   for (const listener of listeners) listener()
@@ -161,10 +160,6 @@ export function runOrbitReadClock(scheduler: OrbitFrameScheduler, draw: (time: n
 
 /** The person changed a page: a day, a week or a month. The live Orbit of the view turns its ring once for each change. */
 export function turnOrbitPage(): void {
-  pageTurns += 1
   notify()
 }
 
-export function getOrbitPageTurns(): number {
-  return pageTurns
-}

@@ -359,8 +359,8 @@ it('never submits an oversized incoming proposal until it is reduced', async () 
   })
   const { container } = render(<BreakdownSuggestion {...defaultProps} subHabits={Array.from({ length: 101 }, (_, index) => ({ title: `Habit ${index}` }))} />)
   phase('render')
-  const firstRow = within(screen.getByText(personalText('Habit 0'), { selector: '[data-personal-text]' }).closest<HTMLElement>('[data-proposed]')!)
-  const lastRow = within(screen.getByText(personalText('Habit 100'), { selector: '[data-personal-text]' }).closest<HTMLElement>('[data-proposed]')!)
+  const firstRow = within(screen.getByText(personalText('Habit 0'), { selector: '[data-personal-text]' }).closest<HTMLElement>('.cv-row')!)
+  const lastRow = within(screen.getByText(personalText('Habit 100'), { selector: '[data-personal-text]' }).closest<HTMLElement>('.cv-row')!)
   const unrelatedRowControl = lastRow.getByRole('button', { name: 'habits.breakdown.removeHabit({"name":"Habit 100"})' })
   const removeFirst = firstRow.getByRole('button', { name: 'habits.breakdown.removeHabit({"name":"Habit 0"})' })
   const computedStyle = vi.spyOn(window, 'getComputedStyle')
@@ -476,4 +476,22 @@ it('limits the preview footer to three visible actions', () => {
   const { container } = render(<BreakdownSuggestion {...defaultProps} />)
   const footer = container.querySelector('[data-slot="action-row"]')!
   expect(within(footer as HTMLElement).getAllByRole('button')).toHaveLength(3)
+})
+
+it.each(['approved', 'rejected'] as const)('keeps an %s list of steps closed when the conversation opens again', async (answer) => {
+  bulkCreate.mockResolvedValue(makeBulkCreateResponse(['Success', 'Success']))
+  const card = <BreakdownSuggestion {...defaultProps} cardKey={`answer-${answer}`} />
+  const first = render(card)
+  if (answer === 'approved') {
+    fireEvent.click(screen.getByRole('button', { name: 'chat.preview.approve' }))
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'confirm-breakdown' }))
+    await waitFor(() => expect(defaultProps.onConfirmed).toHaveBeenCalledOnce())
+  } else {
+    fireEvent.pointerDown(screen.getByRole('button', { name: 'habits.actions.more' }), { button: 0, ctrlKey: false })
+    fireEvent.click(screen.getByRole('menuitem', { name: 'chat.preview.reject' }))
+  }
+  first.unmount()
+  render(card)
+  expect(screen.queryByRole('button', { name: 'chat.preview.approve' })).not.toBeInTheDocument()
+  expect(bulkCreate).toHaveBeenCalledTimes(answer === 'approved' ? 1 : 0)
 })

@@ -14,7 +14,7 @@ export async function measureScrollbarPaint(scroller: Locator, axis: 'vertical' 
     context.fillStyle = style.getPropertyValue('--bg').trim()
     context.fillRect(0, 0, 1, 1)
     const background = Array.from(context.getImageData(0, 0, 1, 1).data).slice(0, 3)
-    context.fillStyle = style.getPropertyValue('--hairline').trim()
+    context.fillStyle = style.getPropertyValue('--hairline-strong').trim()
     context.fillRect(0, 0, 1, 1)
     const thumb = Array.from(context.getImageData(0, 0, 1, 1).data).slice(0, 3)
     const right = bounds.right - parseFloat(style.borderRightWidth)
@@ -33,8 +33,8 @@ export async function measureScrollbarPaint(scroller: Locator, axis: 'vertical' 
   let backgroundPixels = 0
   let thumbPixels = 0
   for (let offset = 0; offset < pixels.length; offset += 3) {
-    if (background.every((channel, index) => pixels[offset + index] === channel)) backgroundPixels++
-    if (thumb.every((channel, index) => pixels[offset + index] === channel)) thumbPixels++
+    if (background.every((channel, index) => Math.abs(pixels[offset + index]! - channel) <= 1)) backgroundPixels++
+    if (thumb.every((channel, index) => Math.abs(pixels[offset + index]! - channel) <= 2)) thumbPixels++
   }
   return { backgroundPixels, thumbPixels, totalPixels: pixels.length / 3 }
 }

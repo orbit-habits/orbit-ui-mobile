@@ -1,5 +1,4 @@
 import { OnboardingFlow } from '@/components/onboarding/onboarding-flow'
-import { useFlag } from '@/hooks/use-flag'
 import {
   OnboardingActionsProvider,
   type OnboardingActions,
@@ -12,6 +11,7 @@ import { MarketingConsentPrompt } from '@/components/marketing-consent/marketing
 import { ReviewMomentSheet } from '@/components/review-moment/review-moment-sheet'
 import { ExpiryWarning } from '@/components/ui/expiry-warning'
 import { TrialExpiredModal } from '@/components/ui/trial-expired-modal'
+import { SavedOffMoment } from '@/components/pro/saved-off-moment'
 import { VersionUpdateDrawer } from '@/components/version-update-drawer'
 
 export interface OverlayLayerProps {
@@ -20,12 +20,12 @@ export interface OverlayLayerProps {
   showRetainedOnboarding: boolean
   showPendingPro?: boolean
   pendingProLoaded?: boolean
+  onboardingCovered?: boolean
   onboardingActions: OnboardingActions
 }
 
-function RetainedOnboarding({ finalStepOnly }: Readonly<{ finalStepOnly: boolean }>) {
-  const guided = useFlag('orbit_guided_flows')
-  return <OnboardingFlow finalStepOnly={finalStepOnly} guided={guided} />
+function RetainedOnboarding({ finalStepOnly, covered }: Readonly<{ finalStepOnly: boolean; covered: boolean }>) {
+  return <OnboardingFlow finalStepOnly={finalStepOnly} covered={covered} />
 }
 
 export function OverlayLayer({
@@ -34,6 +34,7 @@ export function OverlayLayer({
   showRetainedOnboarding,
   showPendingPro = false,
   pendingProLoaded = true,
+  onboardingCovered = false,
   onboardingActions,
 }: Readonly<OverlayLayerProps>) {
   const onboardingOpen = signedIn && (showRetainedOnboarding || showPendingPro)
@@ -48,7 +49,7 @@ export function OverlayLayer({
           actions={onboardingActions}
           isLive
         >
-          <RetainedOnboarding finalStepOnly={showPendingPro} />
+          <RetainedOnboarding covered={onboardingCovered} finalStepOnly={showPendingPro} />
         </OnboardingActionsProvider>
       ) : null}
       <MarketingConsentPrompt suppressed={promptsSuppressed} />
@@ -58,6 +59,7 @@ export function OverlayLayer({
       <CalendarImportPrompt suppressed={promptsSuppressed} />
       <AstraImportPrompt suppressed={promptsSuppressed} />
       <VersionUpdateDrawer suppressed={!signedIn} />
+      {signedIn ? <SavedOffMoment /> : null}
     </>
   )
 }

@@ -143,11 +143,17 @@ describe('OverlayLayer gates', () => {
     expect(isMounted(withRetention, 'OnboardingActionsProvider')).toBe(true)
   })
 
+  it('takes the window of the first run away while a page stands over it, and keeps the flow mounted', async () => {
+    const covered = await renderLayer({ showRetainedOnboarding: true, onboardingCovered: true })
+    const clear = await renderLayer({ showRetainedOnboarding: true })
+    expect(covered.root.findAll((node) => node.type === 'OnboardingFlow')[0]!.props.covered).toBe(true)
+    expect(clear.root.findAll((node) => node.type === 'OnboardingFlow')[0]!.props.covered).toBe(false)
+  })
+
   it('shows only the pending final step after a signed-out flush', async () => {
     const instance = await renderLayer({ hasCompletedOnboarding: true, showPendingPro: true })
     expect(instance.root.findAll((node) => node.type === 'OnboardingFlow')).toHaveLength(1)
     expect(instance.root.findAll((node) => node.type === 'OnboardingFlow')[0]!.props.finalStepOnly).toBe(true)
-    expect(instance.root.findAll((node) => node.type === 'OnboardingFlow')[0]!.props.guided).toBe(true)
     for (const overlay of [...POST_ONBOARDING_PROMPTS, ...GAMIFICATION_OVERLAYS, 'TrialExpiredModal']) {
       expect(suppression(instance, overlay)).toBe(true)
     }

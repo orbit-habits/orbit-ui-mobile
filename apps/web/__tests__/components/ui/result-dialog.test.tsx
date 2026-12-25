@@ -50,25 +50,20 @@ describe('ResultDialog', () => {
     await waitFor(() => expect(props.onClose).toHaveBeenCalledTimes(1))
   })
 
-  it('shows Orbit in Feliz by default and in Parado after a destructive flow', async () => {
+  it('tells Orbit the state of the flow: Feliz by default and Parado after a destructive flow', async () => {
     const { unmount } = render(<ResultDialog {...props} />)
-    await screen.findByRole('dialog')
-    expect(document.querySelector('svg[data-asset="orbit-mascot"]')).toHaveAttribute('data-orbit-state', 'feliz')
+    expect(await screen.findByRole('dialog')).toHaveAttribute('data-orbit-state', 'feliz')
     unmount()
     render(<ResultDialog {...props} orbitState="parado" />)
-    await screen.findByRole('dialog')
-    expect(document.querySelector('svg[data-asset="orbit-mascot"]')).toHaveAttribute('data-orbit-state', 'parado')
+    expect(await screen.findByRole('dialog')).toHaveAttribute('data-orbit-state', 'parado')
   })
 
-  it('is centred at every width and has no grabber', async () => {
+  it('covers the whole window on the orange paper, with no grabber', async () => {
     render(<ResultDialog {...props} />)
     const dialog = await screen.findByRole('dialog')
-    expect(dialog).toHaveAttribute('data-centred', 'true')
-  })
-
-  it('draws the mascot at 128', async () => {
-    render(<ResultDialog {...props} />)
-    await screen.findByRole('dialog')
-    expect(document.querySelector('svg[data-asset="orbit-mascot"]')).toHaveAttribute('width', '128')
+    expect(dialog).toHaveAttribute('data-paper', 'moment')
+    expect(dialog).toHaveAttribute('aria-modal', 'true')
+    expect(dialog.className).toContain('inset-0')
+    expect(dialog.querySelector('[data-slot="sheet-grabber"], .orbit-sheet-grabber-target')).toBeNull()
   })
 })

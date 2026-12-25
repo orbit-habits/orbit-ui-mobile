@@ -17,7 +17,7 @@ function Fixtures() {
   return <>
     <Select label="Units" value="a" options={[{ value: 'a', label: 'Alpha' }, { value: 'b', label: 'Beta' }]} onChange={vi.fn()} />
     <ShellWide astraRow={{ label: 'Astra', onOpen: vi.fn() }} items={items} activeId="hoje" navLabel="Navigation"
-      onPalette={vi.fn()} paletteLabel="Search" paletteHint="Ctrl K" account="Ada Lovelace" accountEmail="ada@example.com" />
+      onPalette={vi.fn()} paletteLabel="Search" paletteHint="Ctrl K" onCreate={vi.fn()} createLabel="Create" account="Ada Lovelace" accountEmail="ada@example.com" />
     <input aria-label="Search options" className="form-input orbit-field-hover" />
   </>
 }
@@ -26,13 +26,6 @@ const UNITS = { label: 'Units', value: 'a', options: [{ value: 'a', label: 'Alph
 
 const FIELD_TRIGGERS = [
   { name: 'select trigger', find: () => screen.getByRole('combobox', { name: 'Units' }), press: ':enabled:active' },
-  { name: 'sidebar search', find: () => screen.getByRole('button', { name: 'Search' }), press: ':active' },
-] as const
-
-const SIDEBAR_ROWS = [
-  { name: 'destination link', find: () => screen.getByRole('link', { name: 'Hoje' }), pressMedia: [MOTION_SAFE] },
-  { name: 'Astra row', find: () => screen.getByRole('button', { name: 'Astra' }), pressMedia: [MOTION_SAFE] },
-  { name: 'account row', find: () => screen.getByRole('button', { name: 'Ada Lovelace, ada@example.com' }), pressMedia: [MOTION_SAFE] },
 ] as const
 
 describe('field triggers and sidebar rows compiled from app/globals.css', () => {
@@ -105,26 +98,32 @@ describe('field triggers and sidebar rows compiled from app/globals.css', () => 
     for (const { state } of promotions) expect(chevron.matches(state.replace(/:hover|:active/, ''))).toBe(enabled)
   })
 
-  it('promotes the sidebar search label on hover and on press, so the pressed fill keeps it legible', () => {
-    render(<Fixtures />)
-    const search = screen.getByRole('button', { name: 'Search' })
-    const declared = (state: string, media: readonly string[], property: string) => rules.declarationsIn(search, state, media).get(property)
-    expect(declared(':hover', [FINE_POINTER_HOVER], 'color')).toBe('var(--fg-1)')
-    expect(declared(':active', [], 'color')).toBe('var(--fg-1)')
-    expect(declared(':hover', [FINE_POINTER_HOVER], '--fg-3')).toBe('var(--fg-2)')
-    expect(declared(':active', [], '--fg-3')).toBe('var(--fg-2)')
-    expect(rules.declarationsIn(search).get('transition-property')).toBe('color,scale')
-  })
-
-  it.each(SIDEBAR_ROWS)('eases the $name press scale on the press token instead of snapping on a transform transition', ({ find, pressMedia }) => {
+  it.each([
+    { name: 'destination link', find: () => screen.getByRole('link', { name: 'Hoje' }) },
+    { name: 'Astra row', find: () => screen.getByRole('button', { name: 'Astra' }) },
+    { name: 'create button', find: () => screen.getByRole('button', { name: 'Create' }) },
+  ])('dims the sidebar $name on every press at once, with no fill and no motion before the feedback', ({ find }) => {
     render(<Fixtures />)
     const row = find()
+    expect(row).toHaveClass('k-press')
+    const press = rules.rulesFor(row).filter((rule) => rule.state.includes(':active') && rule.declarations.has('opacity'))
+    expect(press).toHaveLength(1)
+    expect(press[0]!.declarations.get('opacity')).toBe('.6')
+    expect(press[0]!.media).toEqual([])
+    expect(row.matches(press[0]!.state.replace(':active', ''))).toBe(true)
+    expect(rules.rulesFor(row).filter((rule) => /:hover|:active/.test(rule.state) && rule.declarations.has('background-color'))).toEqual([])
+  })
+
+  it('eases the sidebar account row press scale on the press token instead of snapping on a transform transition', () => {
+    render(<Fixtures />)
+    const row = screen.getByRole('button', { name: 'Ada Lovelace, ada@example.com' })
     const rest = rules.declarationsIn(row)
-    expect(rest.get('transition-property')).toBe('background-color,color,scale')
-    expect(rest.get('transition-duration')).toBe('var(--dur-hover-control),var(--dur-hover-control),var(--dur-press)')
-    expect(rest.get('transition-timing-function')).toBe('var(--ease-standard),var(--ease-standard),var(--ease-out)')
-    expect(rules.declarationsIn(row, ':active', pressMedia).get('scale')).toBe('0.96')
-    expectHoverAndPress(rules, row, 'var(--bg-hover)')
+    expect(rest.get('transition-property')).toBe('color,scale')
+    expect(rest.get('transition-duration')).toBe('var(--dur-hover-control),var(--dur-press)')
+    expect(rest.get('transition-timing-function')).toBe('var(--ease-standard),var(--ease-out)')
+    expect(rules.declarationsIn(row, ':active', [MOTION_SAFE]).get('scale')).toBe('0.96')
+    const hover = rules.declarationsIn(row, ':hover', [FINE_POINTER_HOVER])
+    expect(hover.get('color')).toBe('var(--fg-1)')
   })
 })
 
@@ -136,8 +135,7 @@ describe('shared form input compiled from app/globals.css', () => {
     const formInput = rules.rulesFor(input).filter((rule) => rule.state === '' && rule.declarations.has('min-height'))
     expect(formInput).toHaveLength(1)
     expect(formInput[0]!.declarations.get('box-shadow')).toBe('inset 0 0 0 1px var(--border-control)')
-    expect([...formInput[0]!.declarations.keys()].filter((property) => property.startsWith('transition'))).toEqual([])
+    expect(rules.rulesFor(input).flatMap((rule) => [...rule.declarations.keys()]).filter((property) => property.startsWith('transition'))).toEqual([])
     expect(rules.declarationsIn(input, ':focus').get('box-shadow')).toBe('inset 0 0 0 2px var(--primary)')
-    expect(rules.rulesFor(input).filter((rule) => rule.state.startsWith(':is(:focus-within') && rule.declarations.get('transition') === 'none')).toHaveLength(1)
   }, 60_000)
 })

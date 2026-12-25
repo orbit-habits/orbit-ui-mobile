@@ -16,11 +16,6 @@ const state = vi.hoisted(() => ({ theme: 'dark' }))
 vi.mock('@/lib/use-app-theme', () => ({ useAppTheme: () => ({ currentScheme: 'purple', currentTheme: state.theme }) }))
 vi.unmock('react-i18next')
 vi.mock('expo-router', () => ({ useRouter: () => ({ push: vi.fn() }) }))
-vi.mock('@/hooks/use-habits', () => ({
-  useHabits: () => ({ isPending: false, isError: false, isRefetchError: false, data: { habitsById: new Map((inPlaceDayFixture.rows ?? []).map(item => [item.id, createMockHabit({ id: item.id, title: item.title })])) } }),
-  useLogHabit: () => ({ mutate: vi.fn() }),
-  useHabitMetrics: () => ({ isPending: false, isError: false, isRefetchError: false }),
-}))
 
 vi.mock('@/hooks/use-habit-queries', () => {
 
@@ -63,7 +58,7 @@ it.each([320, 360, 384, 412, 1352].flatMap(width => ['en', 'pt-BR'].flatMap(loca
   ]
   for (const element of elements) {
     let tree!: Tree
-    await act(() => { tree = create(element) as Tree })
+    await act(() => { tree = create(element) })
     try {
       const available = Math.min(width - 32, 740)
       const geometry = measureProfileRow(tree.toJSON(), available, scale)

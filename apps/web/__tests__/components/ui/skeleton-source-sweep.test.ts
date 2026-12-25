@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest'
 
 const repositoryRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../../../../..')
 const SOURCE_ROOTS = ['apps/web/app', 'apps/web/components', 'apps/web/lib', 'apps/mobile/app', 'apps/mobile/components']
-const SKELETON_FILES = new Set(['apps/web/components/ui/skeleton.tsx', 'apps/mobile/components/ui/skeleton.tsx'])
+const SKELETON_FILES = new Set(['apps/web/components/ui/skeleton.tsx', 'apps/mobile/components/ui/skeleton.tsx', 'apps/web/components/kit/page-skeleton.tsx', 'apps/mobile/components/kit/page-skeleton.tsx'])
 const SKELETON_EXPORTS = new Set(['Skeleton', 'SkeletonFace'])
 const SKELETON_MARKER = /skeleton/i
 
@@ -53,11 +53,15 @@ function marksSkeleton(opening: ts.JsxOpeningElement | ts.JsxSelfClosingElement,
   })
 }
 
+const SHARED_BONE = /(?:^|["'`\s])k-bone(?:["'`\s]|$)/
+
 function drawsAny(node: ts.Node, names: Set<string>, syntax: ts.SourceFile) {
   let found = false
   walk(node, (child) => {
     const opening = openingOf(child)
-    if (opening && names.has(opening.tagName.getText(syntax))) found = true
+    if (!opening) return
+    if (names.has(opening.tagName.getText(syntax))) found = true
+    if (opening.attributes.properties.some((property) => ts.isJsxAttribute(property) && property.name.getText(syntax) === 'className' && SHARED_BONE.test(property.initializer?.getText(syntax) ?? ''))) found = true
   })
   return found
 }

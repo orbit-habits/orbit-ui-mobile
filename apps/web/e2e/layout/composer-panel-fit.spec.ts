@@ -1,4 +1,3 @@
-import { getShellConversationEntry } from './shell-conversation-entry'
 import { expect } from '@playwright/test'
 import { test } from './layout-test'
 import { API } from '@orbit/shared/api'

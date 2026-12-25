@@ -8,6 +8,12 @@ import { ProactiveAction } from '@/components/chat/proactive-action'
 import { createTokensV2 } from '@/lib/theme'
 import { getPrefersReducedMotion } from '@/lib/motion'
 
+const system = vi.hoisted(() => ({ top: 0 }))
+vi.mock('react-native-safe-area-context', async (original) => ({
+  ...await original<typeof import('react-native-safe-area-context')>(),
+  useSafeAreaInsets: () => ({ top: system.top, right: 0, bottom: 0, left: 0 }),
+}))
+
 const mocks = vi.hoisted(() => ({ reason: null as string | null, waiting: true, act: vi.fn() }))
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'en' } }) }))
 vi.mock('expo-router', () => ({ useRouter: () => ({ replace: vi.fn() }), useLocalSearchParams: () => ({ code: 'c', state: 's' }) }))
@@ -50,7 +56,7 @@ describe('a wait shows a skeleton shaped like its final layout on Android, never
       permissionStatus="granted" registrationStatus="idle" onToggle={vi.fn()} onOpenSettings={vi.fn()} onRetry={vi.fn()} />)
     const slot = hosts(root, 'push-devices-skeleton')
     expect(slot).toHaveLength(1)
-    expect(StyleSheet.flatten(slot[0]!.props.style)).toMatchObject({ paddingHorizontal: 16, paddingBottom: 12 })
+    expect(StyleSheet.flatten(slot[0]!.props.style)).toMatchObject({ paddingBottom: 12 })
     expect(hosts(slot[0]!, 'skeleton-unit-fill')[0]!.props).toMatchObject({ accessibilityRole: 'progressbar', accessibilityLabel: 'profile.loading', accessibilityState: { busy: true } })
     expect(texts(root)).not.toContain('profile.loading')
     expectNoSpinner(root)
@@ -66,13 +72,14 @@ describe('a wait shows a skeleton shaped like its final layout on Android, never
     expectNoSpinner(root)
   })
 
-  it('keeps the proactive action label on its well with its Orbit reading and no skeleton face while its status loads, with no Loading line', () => {
+  it('draws the skeleton face behind the proactive action text link while its status loads, as on web, with no Loading line', () => {
     const root = render(<ProactiveAction item={createMockProactiveItem()} acted={false} isOnline onSend={vi.fn()} />)
     const action = root.findAll((node) => typeof node.type === 'string' && node.props.accessibilityRole === 'button')[0]!
     expect(action.props).toMatchObject({ disabled: true, accessibilityState: { disabled: true, busy: true }, accessibilityHint: undefined })
     const style = StyleSheet.flatten(typeof action.props.style === 'function' ? action.props.style({ pressed: false }) : action.props.style)
-    expect(style).toMatchObject({ backgroundColor: tokens.bgWell, opacity: 1 })
-    expect(hosts(action, 'skeleton-face')).toHaveLength(0)
+    expect(style).toMatchObject({ opacity: 1 })
+    expect(style.backgroundColor).toBeUndefined()
+    expect(hosts(action, 'skeleton-face')).toHaveLength(1)
     expect(texts(root)).not.toContain('common.loading')
     expectNoSpinner(root)
   })
@@ -84,8 +91,45 @@ describe('a wait shows a skeleton shaped like its final layout on Android, never
     const action = root.findAll((node) => typeof node.type === 'string' && node.props.accessibilityRole === 'button')[0]!
     expect(action.props.accessibilityState).toEqual({ disabled: true, busy: false })
     const style = StyleSheet.flatten(typeof action.props.style === 'function' ? action.props.style({ pressed: false }) : action.props.style)
-    expect(style).toMatchObject({ backgroundColor: tokens.bgWell, opacity: 0.5 })
+    expect(style).toMatchObject({ opacity: 0.5 })
+    expect(style.backgroundColor).toBeUndefined()
     expect(hosts(action, 'skeleton-face')).toHaveLength(0)
     expect(action.props.accessibilityHint).toBeTruthy()
+  })
+})
+
+describe('the waiting wheel', () => {
+  it('puts the habit in front where the wheel puts it, with room for Orbit', async () => {
+    const { Day } = await import('@/components/kit/page-skeleton')
+    const root = render(<Day />)
+    expect(StyleSheet.flatten(hosts(root, 'waiting-moons')[0]!.props.style).top).toBe('46%')
+    const moons = hosts(root, 'waiting-moons')[0]!.findAll((node) => node.type === 'View' && StyleSheet.flatten(node.props.style)?.height === 64)
+    expect(moons).toHaveLength(6)
+    expect(StyleSheet.flatten(moons[2]!.props.style).top).toBe(-32)
+  })
+})
+
+describe('a waiting page on Android', () => {
+  afterEach(() => { system.top = 0 })
+  it.each([[false, 44], [true, 0]] as const)('leaves the bar of the system free one time, taken=%s', async (taken, top) => {
+    const { PageSkeleton } = await import('@/components/kit/page-skeleton')
+    const { TopInset } = await import('@/components/kit/top-inset')
+    system.top = 44
+    const root = render(<TopInset taken={taken}><PageSkeleton shape="habit" label="wait" /></TopInset>)
+    expect(StyleSheet.flatten(hosts(root, 'page-skeleton-habit')[0]!.props.style).paddingTop).toBe(top)
+  })
+})
+
+describe('the page of a new habit on Android while its parts load', () => {
+  it('shows the dots of the flow, the place of Orbit, two title lines and the panel', async () => {
+    const { HabitFlowWaiting } = await import('@/components/habits/guided/habit-flow-waiting')
+    const { HABIT_CREATE_DOTS } = await import('@orbit/shared/utils')
+    const root = render(<HabitFlowWaiting onClose={() => {}} />)
+    expect(hosts(root, 'page-skeleton-flow')).toHaveLength(1)
+    const dots = root.findAll((node) => typeof node.type === 'string' && node.props.accessibilityLabel === `habits.flow.progress`)
+    expect(dots.length).toBeGreaterThan(0)
+    expect(root.findAll((node) => typeof node.type === 'string' && node.props.accessibilityLabel === 'habits.flow.close').length).toBeGreaterThan(0)
+    expect(dots[0]!.props.children, 'one dot for each step of the create flow, from the first picture').toHaveLength(HABIT_CREATE_DOTS)
+    expectNoSpinner(root)
   })
 })

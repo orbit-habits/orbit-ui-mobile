@@ -10,6 +10,7 @@ import { __emitKeyboardEvent } from '../../../test-mocks/react-native'
 import { Composer } from '@/components/shell/composer'
 import { usePendingOperationExecution } from '@/hooks/use-pending-operation-execution'
 import { AstraConversation } from '@/components/chat/conversation'
+import { useChatStore } from '@/stores/chat-store'
 import { breakdownSubHabits, makeActionResult, makeAgentOperationResult, makeBulkCreateResponse, makeClarificationPreviewMessage, makeHeldHabitMessage } from '@orbit/shared/test-support/chat-fixtures'
 vi.mock('expo-crypto', () => ({ randomUUID: () => '11111111-1111-4111-8111-111111111111' }))
 
@@ -32,7 +33,6 @@ const viewport = { offset: 163.5, height: 1400, visibleHeight: 500 }
 const scrollToEnd = vi.fn(() => { scroll(viewport.height - viewport.visibleHeight) })
 const scrollToOffset = vi.fn(({ offset }: { offset: number }) => { scroll(offset) })
 const mutations = vi.hoisted(() => ({ refresh: vi.fn(), revise: vi.fn(), breakdown: vi.fn(), clarification: vi.fn() }))
-vi.mock('@/hooks/use-habits', () => ({ useBulkCreateHabits: () => ({ mutateAsync: mutations.breakdown, isPending: false }) }))
 
 vi.mock('@/hooks/use-bulk-create-habits', () => {
 
@@ -41,7 +41,7 @@ return { useBulkCreateHabits: () => ({ mutateAsync: mutations.breakdown, isPendi
 vi.mock('@/hooks/use-resolve-clarification', () => ({ useResolveClarification: () => ({ mutateAsync: mutations.clarification, isPending: false }) }))
 vi.mock('@/hooks/use-profile', () => ({ useProfile: () => ({ profile: { uses24HourClock: false } }) }))
 vi.mock('@/components/shell/composer', () => ({ Composer: () => null }))
-vi.mock('@/components/goals/goal-detail-drawer', () => ({ GoalDetailDrawer: () => null }))
+vi.mock('@/components/goals/goal-page-overlay', () => ({ GoalPageOverlay: () => null }))
 
 
 type ChatController = Parameters<typeof AstraConversation>[0]['chat']
@@ -111,7 +111,7 @@ async function start(operation: CardOperation) {
   await act(async () => { await vi.waitFor(() => expect(mutations[operation]).toHaveBeenCalled()) })
 }
 function expectBusy(busy: boolean) { expect(tree.root.findAll(node => node.type === FlatList)[0]!.props.accessibilityState).toEqual({ busy }) }
-beforeEach(() => { vi.clearAllMocks(); viewport.offset = 163.5; viewport.height = 1400; viewport.visibleHeight = 500 })
+beforeEach(() => { vi.clearAllMocks(); useChatStore.setState({ breakdownCards: {} }); viewport.offset = 163.5; viewport.height = 1400; viewport.visibleHeight = 500 })
 afterEach(() => { void act(() => tree.unmount()); vi.unstubAllGlobals() })
 
 it.each(cardOperations.flatMap(operation => [false, true].map(failure => ({ operation, failure }))))('reports $operation busy until settlement (failure=$failure)', async ({ operation, failure }) => {
@@ -212,7 +212,7 @@ it.each(['following', 'before keyboard', 'while queued'])('keeps following reply
 
 it('keeps the completed trace after its own reply blocks and request', async () => {
   await act(() => { tree = create(<CardConversation operations={['revise']} />) })
-  const nodes = tree.root.findAll(node => (typeof node.type === 'string' && ['thinking-trace-completed', 'block-frame-resting'].includes(String(node.props.testID)))
-    || ((node.type as unknown) === 'Markdown' && node.props.children === 'My request'))
-  expect(nodes.map(node => node.props.testID ?? 'request')).toEqual(['request', 'block-frame-resting', 'thinking-trace-completed'])
+  const nodes = tree.root.findAll(node => (typeof node.type === 'string' && ['thinking-trace-completed', 'pending-band', 'block-frame-resting'].includes(String(node.props.testID)))
+    || (['Markdown', 'Text'].includes(String(node.type)) && node.props.children === 'My request'))
+  expect(nodes.map(node => node.props.testID ?? 'request')).toEqual(['request', 'pending-band', 'thinking-trace-completed'])
 })

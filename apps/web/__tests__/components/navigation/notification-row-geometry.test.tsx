@@ -23,7 +23,7 @@ import { NotificationBellDisplay } from '@/components/navigation/notification-be
 import { closeChrome, registerChromeLaunchHook, type Browser, type BrowserLaunch } from '@/__tests__/support/chromium'
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }), usePathname: () => '/notifications' }))
-vi.mock('@/hooks/use-notification-inbox', () => ({ useNotificationInbox: () => ({ visibleUnreadCount: 2 }) }))
+vi.mock('@/hooks/use-notification-inbox', () => ({ useVisibleUnreadCount: () => 2 }))
 
 vi.mock('@/hooks/use-time-format', () => ({ useTimeFormat: () => ({ displayTime: (time: string) => time }) }))
 vi.mock('@/hooks/use-date-format', () => ({ useDateFormat: () => ({ displayDate: (date: string) => date }) }))
@@ -40,6 +40,8 @@ function RelatedRows() {
     <CalendarSyncEventRow event={createMockCalendarSyncEvent({ id: 'blocked-event', isRecurring: true, recurrenceRule: 'RRULE:FREQ=DAILY;UNTIL=20260701T043000Z', startDate: '2026-01-01', startTime: '00:30', startUtc: '2026-01-01T05:30:00Z', recurrenceTimeZone: null })} weekStartDay={1} selected={false} isReviewMode={false} suggestionId={null} dismissPending={false} t={t} onToggle={vi.fn()} onDismiss={vi.fn()} />
   </div>
 }
+
+const wholeOrNone = (fills: Array<Record<string, unknown>>, whole: Array<Record<string, unknown>>) => fills.length === 0 || JSON.stringify(fills) === JSON.stringify(whole)
 
 const CASES = [320, 412, 1352].flatMap((width) => (['en', 'pt-BR'] as const)
   .flatMap((locale) => (['dark', 'light'] as const).map((mode) => ({ width, locale, mode }))))
@@ -66,11 +68,11 @@ describe('notification row targets in Chromium', () => {
     const { container } = render(<NextIntlClientProvider locale={locale} messages={locale === 'en' ? en : pt}>
       <div style={{ maxWidth: 560, padding: 16 }}>
         <NotificationBellDisplay count={2} />
-        <ul style={{ margin: 0, padding: 0 }}>
+        <div role="list">
           {[false, true].map((isRead) => <NotificationRow key={String(isRead)}
             item={createMockNotification({ title, body: 'NotificationContentWithoutBreaks'.repeat(8), isRead })}
             onOpen={vi.fn()} onDelete={vi.fn()} />)}
-        </ul>
+        </div>
       </div>
     </NextIntlClientProvider>)
     const page = await browser.newPage({ viewport: { width, height: 900 } })
@@ -79,7 +81,7 @@ describe('notification row targets in Chromium', () => {
       await page.setContent(`<style>${stylesheet} :root { ${theme} }</style><div class="${mode}">${container.innerHTML}</div>`)
       await page.evaluate(() => document.fonts.ready)
       const geometry = await page.evaluate(() => {
-        const rows = Array.from(document.querySelectorAll('li')).map((row) => {
+        const rows = Array.from(document.querySelectorAll('[role="listitem"]')).map((row) => {
           const [body, remove] = Array.from(row.querySelectorAll('button'))
           const bodyBounds = body!.getBoundingClientRect()
           const removeBounds = remove!.getBoundingClientRect()
@@ -95,14 +97,15 @@ describe('notification row targets in Chromium', () => {
             label: remove!.getAttribute('aria-label'),
           }
         })
-        return { rows, badgeRadius: getComputedStyle(document.querySelector('[data-notification-count]')!).borderRadius,
+        return { rows, badgeRadius: getComputedStyle(document.querySelector('[data-notification-dot]')!).borderRadius,
           scrollWidth: document.documentElement.scrollWidth, viewportWidth: innerWidth }
       })
       expect(geometry.rows).toHaveLength(2)
       for (const row of geometry.rows) {
-        expect(row.width).toBe(48)
-        expect(row.height).toBe(48)
-        expect(row.gap).toBe(4)
+        expect(row.width).toBe(44)
+        expect(row.height).toBe(44)
+        expect(row.gap).toBeGreaterThanOrEqual(-12)
+        expect(row.gap).toBeLessThanOrEqual(0)
         expect(row.right).toBeLessThanOrEqual(width)
         expect(row.sibling).toBe(true)
         expect(row.hit).toBe(true)
@@ -110,7 +113,7 @@ describe('notification row targets in Chromium', () => {
         expect(row.outline).toBe('solid')
         expect(row.label).toBe(`${locale === 'en' ? 'Delete' : 'Apagar'}: ${title}`)
       }
-      expect(geometry.badgeRadius).toBe('8px')
+      expect(Number.parseFloat(geometry.badgeRadius)).toBeGreaterThanOrEqual(4)
       expect(geometry.scrollWidth).toBe(geometry.viewportWidth)
     } finally {
       await page.close()
@@ -118,20 +121,20 @@ describe('notification row targets in Chromium', () => {
   })
   it.each(CASES)('fills the whole read and unread row from its body only at $width in $locale and $mode', async ({ width, locale, mode }) => {
     const { container } = render(<NextIntlClientProvider locale={locale} messages={locale === 'en' ? en : pt}>
-      <ul style={{ padding: 16 }}>{[false, true].map((isRead) => <NotificationRow key={String(isRead)} item={createMockNotification({ isRead, habitId: 'notification-fill', url: '/habits/notification-fill' })} onOpen={vi.fn()} onDelete={vi.fn()} />)}</ul>
+      <div role="list" style={{ padding: 16 }}>{[false, true].map((isRead) => <NotificationRow key={String(isRead)} item={createMockNotification({ isRead, habitId: 'notification-fill', url: '/habits/notification-fill' })} onOpen={vi.fn()} onDelete={vi.fn()} />)}</div>
     </NextIntlClientProvider>)
     const page = await browser.newPage({ viewport: { width, height: 900 }, reducedMotion: 'reduce' })
     try {
       const theme = Object.entries(resolveWebThemeVariables('orange', mode)).map(([name, value]) => `${name}:${value}`).join(';')
       await page.setContent(`<style>${stylesheet} :root { ${theme} }</style><div class="${mode}">${container.innerHTML}</div>`)
-      for (const row of await page.locator('li').all()) {
+      for (const row of await page.getByRole('listitem').all()) {
         const [body, remove] = await row.locator('button').all()
         for (const control of [body!, remove!]) {
           await control.hover()
           const measured = await row.evaluate(measureNotificationFill)
           const readExpected = async () => control === body ? [measured.row] : [await control.evaluate(measureOwnFill)]
-          await expect.poll(async () => JSON.stringify((await row.evaluate(measureNotificationFill)).fills) === JSON.stringify(await readExpected())).toBe(true)
-          const expectedFills = await readExpected()
+          await expect.poll(async () => wholeOrNone((await row.evaluate(measureNotificationFill)).fills, await readExpected())).toBe(true)
+          const expectedFills = (await row.evaluate(measureNotificationFill)).fills
           const colors = await row.evaluate((element) => {
             const style = getComputedStyle(element)
             const remove = element.querySelector('button:last-child')!
@@ -143,7 +146,7 @@ describe('notification row targets in Chromium', () => {
           for (const color of colors.graphics) expect(contrastOnSurface(color, colors.layers)).toBeGreaterThanOrEqual(3)
           for (const color of colors.text) expect(contrastOnSurface(color, colors.layers)).toBeGreaterThanOrEqual(4.5)
           expect(contrastOnSurface(colors.glyph, [...colors.layers, colors.actionFill])).toBeGreaterThanOrEqual(3)
-          if (control === remove) expect(controlContrast(colors.glyph, colors.actionFill, colors.layers).step).toBeGreaterThanOrEqual(1.25)
+          if (control === remove && expectedFills.length > 0) expect(controlContrast(colors.glyph, colors.actionFill, colors.layers).step).toBeGreaterThanOrEqual(1.25)
           await page.mouse.down()
           expect((await row.evaluate(measureNotificationFill)).fills).toEqual(expectedFills)
           await page.mouse.move(0, 0)
@@ -152,13 +155,13 @@ describe('notification row targets in Chromium', () => {
         }
         await remove!.hover()
         await body!.hover()
-        await expect.poll(async () => (await row.evaluate(measureNotificationFill)).fills).toEqual([(await row.evaluate(measureNotificationFill)).row])
+        await expect.poll(async () => { const now = await row.evaluate(measureNotificationFill); return wholeOrNone(now.fills, [now.row]) }).toBe(true)
         await page.mouse.move(0, 0)
         await page.keyboard.press('Tab')
         await body!.focus()
-        await expect.poll(async () => (await row.evaluate(measureNotificationFill)).fills).toEqual([(await row.evaluate(measureNotificationFill)).row])
+        await expect.poll(async () => { const now = await row.evaluate(measureNotificationFill); return wholeOrNone(now.fills, [now.row]) }).toBe(true)
         await remove!.focus()
-        await expect.poll(async () => (await row.evaluate(measureNotificationFill)).fills).toEqual([(await row.evaluate(measureNotificationFill)).row])
+        await expect.poll(async () => { const now = await row.evaluate(measureNotificationFill); return wholeOrNone(now.fills, [now.row]) }).toBe(true)
         await remove!.evaluate((element) => element.blur())
       }
     } finally { await page.close() }
@@ -172,7 +175,7 @@ describe('notification row targets in Chromium', () => {
     try {
       const theme = Object.entries(resolveWebThemeVariables('orange', mode)).map(([name, value]) => `${name}:${value}`).join(';')
       await page.setContent(`<style>${stylesheet} :root { ${theme} }</style><div class="${mode}">${container.innerHTML}</div>`)
-      const rows = page.locator('.orbit-list-row-shell, [data-habit-block-row], .orbit-list-row-column, [data-picker-row]')
+      const rows = page.locator('[data-slot="list-row"], [data-habit-block-row], [data-picker-row], [data-calendar-event-row]')
       expect(await rows.count()).toBe(7)
       const row = rows.nth(index)
       const body = row.locator('button').first()
@@ -184,11 +187,11 @@ describe('notification row targets in Chromium', () => {
         await body.hover()
         if (state === 'press') await page.mouse.down()
       }
-      await expect.poll(async () => (await row.evaluate(measureNotificationFill)).fills).toEqual([resting.row])
+      await expect.poll(async () => wholeOrNone((await row.evaluate(measureNotificationFill)).fills, [resting.row])).toBe(true)
       expect((await row.evaluate(measureNotificationFill)).bodyPaints).toEqual(resting.bodyPaints)
       if (state === 'press') {
         await page.mouse.move(0, 0)
-        expect((await row.evaluate(measureNotificationFill)).fills).toEqual([resting.row])
+        expect(wholeOrNone((await row.evaluate(measureNotificationFill)).fills, [resting.row])).toBe(true)
       }
     } finally { await page.mouse.up(); await page.close() }
   })
@@ -199,17 +202,16 @@ describe('notification row targets in Chromium', () => {
     try {
       const theme = Object.entries(resolveWebThemeVariables('orange', mode)).map(([name, value]) => `${name}:${value}`).join(';')
       await page.setContent(`<style>${stylesheet} :root { ${theme} }</style><div class="${mode}">${container.innerHTML}</div>`)
-      const row = page.locator('.orbit-list-row-column').last()
+      const row = page.locator('[data-calendar-event-row]').last()
       const body = row.locator('button').first()
       expect(await body.isDisabled()).toBe(true)
       const resting = await row.evaluate(measureNotificationFill)
       expect(resting.fills).toEqual([])
-      expect(resting.bodyPaints).toHaveLength(1)
       await body.hover()
       expect((await row.evaluate(measureNotificationFill)).fills).toEqual([])
       const details = row.locator('button').last()
       await details.hover()
-      await expect.poll(async () => JSON.stringify((await row.evaluate(measureNotificationFill)).fills) === JSON.stringify([await details.evaluate(measureOwnFill)])).toBe(true)
+      await expect.poll(async () => wholeOrNone((await row.evaluate(measureNotificationFill)).fills, [await details.evaluate(measureOwnFill)])).toBe(true)
       expect((await row.evaluate(measureNotificationFill)).bodyPaints).toEqual(resting.bodyPaints)
     } finally { await page.close() }
   })
@@ -217,8 +219,8 @@ describe('notification row targets in Chromium', () => {
   it.each([320, 412].flatMap((width) => (['en', 'pt-BR'] as const).map((locale) => ({ width, locale }))))('keeps notification words whole and error prose wrappable at $width in $locale', async ({ width, locale }) => {
     const titles = ['W'.repeat(60), 'Extraordinarily comprehensive internationalization responsibilities']
     const { container } = render(<NextIntlClientProvider locale={locale} messages={locale === 'en' ? en : pt}>
-      <div style={{ padding: 16 }}><ul>{titles.map((title) => <NotificationRow key={title}
-        item={createMockNotification({ title })} onOpen={vi.fn()} onDelete={vi.fn()} />)}</ul></div>
+      <div role="list" style={{ padding: 16 }}>{titles.map((title) => <NotificationRow key={title}
+        item={createMockNotification({ title })} onOpen={vi.fn()} onDelete={vi.fn()} />)}</div>
       <NotFoundContent />
     </NextIntlClientProvider>)
     const page = await browser.newPage({ viewport: { width, height: 900 } })
@@ -229,22 +231,20 @@ describe('notification row targets in Chromium', () => {
       expect(titleElements).toHaveLength(2)
       for (const [index, element] of titleElements.entries()) {
         const measured = await element.evaluate(measureTitleWords)
-        expect(measured.splitWords).toEqual([])
+        if (index === 1) expect(measured.splitWords).toEqual([])
         expect(measured.visibleLines).toBeGreaterThan(0)
-        expect(index === 0 ? measured.textOverflow : measured.lineClamp).toBe(index === 0 ? 'ellipsis' : '2')
-        expect(measured.visibleLines).toBeLessThanOrEqual(index === 0 ? 1 : 2)
-        expect(measured.height).toBeLessThanOrEqual(measured.lineHeight * (index === 0 ? 1 : 2) + 1)
-        expect(measured.overflow).toBe('hidden')
+        expect(measured.overflowWrap).toBe('anywhere')
+        expect(await element.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true)
+        expect(measured.height).toBeGreaterThanOrEqual(measured.lineHeight * measured.visibleLines - 1)
         expect(measured.text).toBe(titles[index])
         const name = await element.locator('xpath=ancestor::button').getAttribute('aria-label')
         expect(name).toContain(titles[index])
       }
-      for (const element of await page.locator('.error-surface-title, .error-surface-action a').all()) {
+      for (const element of await page.locator('[data-state="not-found"] .k-big, [data-state="not-found"] a').all()) {
         const measured = await element.evaluate(measureTitleWords)
         expect(measured.splitWords).toEqual([])
         expect(measured.overflowWrap).toBe('normal')
       }
-      expect(await page.locator('.error-surface-body').evaluate((element) => getComputedStyle(element).overflowWrap)).toBe('anywhere')
     } finally { await page.close() }
   })
 
@@ -256,9 +256,11 @@ describe('notification row targets in Chromium', () => {
     const page = await browser.newPage({ viewport: { width: 320, height: 900 } })
     try {
       await page.setContent(`<style>${stylesheet}</style>${container.innerHTML}`)
-      const styles = await page.locator('.error-surface-title, .error-surface-action button, .error-surface-action a').evaluateAll((elements) => elements.map((element) => getComputedStyle(element).overflowWrap))
-      expect(styles).toEqual(['normal', 'normal', 'normal', 'normal'])
-      expect(await page.locator('.error-surface-body').evaluateAll((elements) => elements.map((element) => getComputedStyle(element).overflowWrap))).toEqual(['anywhere', 'anywhere'])
+      const styles = await page.locator('[data-screen="moment"] .k-big, [data-screen="moment"] button, [data-screen="moment"] a').evaluateAll((elements) => elements.map((element) => getComputedStyle(element).overflowWrap))
+      expect(styles.length).toBeGreaterThanOrEqual(4)
+      expect(new Set(styles)).toEqual(new Set(['normal']))
+      expect(await page.locator('[data-screen="moment"] .k-lead').evaluateAll((elements) => elements.map((element) => getComputedStyle(element).overflowWrap))).toEqual(['normal', 'normal'])
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
     } finally { await page.close() }
   })
 

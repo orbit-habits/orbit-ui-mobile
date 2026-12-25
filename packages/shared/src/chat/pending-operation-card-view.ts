@@ -18,6 +18,8 @@ export interface PreviewItemTitleProps {
   detail?: string
   title: string
   icon?: string
+  /** The line is a habit, so it starts with its mark. */
+  habit?: boolean
   proposed?: boolean
   rename?: { label: string; disabled: boolean; onSave: (title: string) => Promise<boolean>; onDraftChange?: (title: string | undefined) => void }
 }
@@ -99,6 +101,7 @@ interface PendingOperationFrameBase<Node> {
     body?: Node
     control?: Node
     icon?: string
+    habit?: boolean
     rename?: NonNullable<PreviewItemTitleProps['rename']>
   }[]
   proposedLabel?: string
@@ -266,13 +269,6 @@ function pendingActions<Node>(
     variant: 'primary',
     onClick: () => (destructive ? card.setConfirmOpen(true) : void card.execute()),
   }))
-  const reject = render.button({
-    label: labels.reject,
-    icon: 'close',
-    disabled: card.busy || revision?.busy === true,
-    variant: 'ghost',
-    onClick: revision?.canRevise ? () => void revision.rejectAll() : card.dismiss,
-  })
   const approve = render.button({
     label: labels.approve(count),
     accessibleName: labels.approveName?.(count),
@@ -283,10 +279,17 @@ function pendingActions<Node>(
     disabled: card.busy || revision?.busy === true || revision?.hasTitleDrafts === true || card.hasRequiredChoices === true || (revision?.canRevise === true && revision.items.length === 0),
     onClick: () => (destructive ? card.setConfirmOpen(true) : void card.execute()),
   })
-  if (!revision?.canRevise) return render.fragment(reject, approve)
+  const reject = render.button({
+    label: labels.reject,
+    disabled: card.busy || revision?.busy === true,
+    variant: 'ghost',
+    onClick: revision?.canRevise ? () => void revision.rejectAll() : card.dismiss,
+  })
+  if (!revision?.canRevise) return render.fragment(approve, reject)
   const firstEditableItem = revision.items.find((item) => item.fields.some(isPendingOperationEditableField))
-  if (!firstEditableItem) return render.fragment(reject, approve)
+  if (!firstEditableItem) return render.fragment(approve, reject)
   return render.fragment(
+    approve,
     reject,
     render.button({
       label: labels.edit,
@@ -295,7 +298,6 @@ function pendingActions<Node>(
       variant: 'ghost',
       onClick: () => revision.startEdit(firstEditableItem.itemId),
     }),
-    approve,
   )
 }
 
@@ -374,6 +376,7 @@ function previewRows<Node>(
       label: item.fields.find((field) => ['title', 'name'].includes(field.field))?.newValue || item.entityName || labels.name,
       detail: item.entityDetail || undefined,
       icon: item.fields.find((field) => field.field === 'emoji')?.newValue || item.entityEmoji || undefined,
+      habit: pendingOperation.capabilityId.startsWith('habits.') || Boolean(item.habitType),
       rename: revision?.canRevise && revision.renameItem && card.status == null && !revision.stale
         && item.fields.some((field) => field.field === 'title' && isPendingOperationEditableField(field))
         ? { label: labels.fieldLabels.title!, disabled: card.busy || revision.busy,
@@ -394,6 +397,7 @@ function previewRows<Node>(
     return [parent, ...(item.placement?.selected === 'checklist_item' ? [] : pendingOperationSubHabits(item.fields)).map((child, childIndex) => ({
       id: `${item.itemId}-child-${childIndex}`, label: child.title,
       icon: child.fields.find((field) => field.field === 'emoji')?.newValue || child.storedEmoji,
+      habit: true,
       meta: labels.summarize(child.fields, 'createHabit'), indented: true,
       status, irreversible: false, proposed: parent.proposed, wrapLabel: true, wrapMeta: true, editable: false,
       control: revision?.canRevise && revision.rejectSubHabit && card.status == null && !revision.stale

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildRecapShareUrl, buildReferralUrl, isValidReferralCode, withShareLinkOrigin, selectReferralReward } from '../utils/referral'
+import { buildReferralUrl, isValidReferralCode, withShareLinkOrigin, selectReferralReward } from '../utils/referral'
 
 describe('referral reward selection', () => {
   it.each([1, 7, 11])('uses the actual %i Pro days without borrowing the discount', (proDaysPerReferral) => {
@@ -61,23 +61,6 @@ describe('buildReferralUrl', () => {
   it('returns an empty string when the code is missing', () => {
     expect(buildReferralUrl(null)).toBe('')
     expect(buildReferralUrl(undefined)).toBe('')
-  })
-})
-
-describe('buildRecapShareUrl', () => {
-  it('embeds the referral code and recap period', () => {
-    expect(buildRecapShareUrl('XYZ789', 'week')).toBe('https://app.useorbit.org/r/XYZ789?recap=week')
-    expect(buildRecapShareUrl('XYZ789', 'year')).toBe('https://app.useorbit.org/r/XYZ789?recap=year')
-  })
-
-  it('builds a staging recap url from the selected origin', () => {
-    expect(buildRecapShareUrl('XYZ789', 'week', 'https://app-staging.useorbit.org'))
-      .toBe('https://app-staging.useorbit.org/r/XYZ789?recap=week')
-  })
-
-  it('returns an empty string when the code is missing', () => {
-    expect(buildRecapShareUrl(null, 'week')).toBe('')
-    expect(buildRecapShareUrl(undefined, 'month')).toBe('')
   })
 })
 

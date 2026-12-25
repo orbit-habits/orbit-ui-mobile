@@ -63,6 +63,7 @@ vi.mock('@/hooks/use-time-format', () => ({
 }))
 
 import { CalendarDayDetail } from '@/components/calendar/calendar-day-detail'
+import { CalendarHabitRow } from '@/components/calendar/calendar-habit-row'
 import { CheckRow } from '@/components/ui/check-row'
 import { CalendarPickerSection } from '@/components/calendar-sync/calendar-picker-section'
 
@@ -175,12 +176,12 @@ describe('CalendarDayDetail', () => {
   it.each([false, true])('opens the selected dated habit without a title sheet with loggable=%s', (loggable) => {
     navigation.push.mockClear()
     renderDetail({ dateStr: '2025-06-14', entries: [makeEntry({ title: 'Read' })], loggable })
-    fireEvent.click(screen.getByRole('button', { name: loggable ? 'Read' : 'Read, done' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Read, done' }))
     expect(navigation.push).toHaveBeenCalledExactlyOnceWith('/habits/1?date=2025-06-14')
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 
-  it.each([false, true])('carries schedule emoji and the Hoje fallback with loggable=%s', (loggable) => {
+  it.each([false, true])('carries the schedule emoji, and the first letter for a habit without one, with loggable=%s', (loggable) => {
     const date = '2025-06-15'
     const entries = buildCalendarDayMap({ habits: [
       createMockHabitScheduleItem({ id: 'emoji', title: 'Read', emoji: '📚', scheduledDates: [date], instances: [] }),
@@ -188,12 +189,7 @@ describe('CalendarDayDetail', () => {
     ], logs: {} }, { from: date, to: date }).get(date)!
     renderDetail({ entries, loggable })
     expect(screen.getByText('📚')).toBeInTheDocument()
-    expect(screen.getByText('W', { exact: true })).toBeInTheDocument()
-  })
-
-  it('shows the recurring switch inside the day card', () => {
-    renderDetail()
-    expect(screen.getByRole('switch')).toBeInTheDocument()
+    expect(screen.getByText('W', { exact: true })).toHaveAttribute('aria-hidden', 'true')
   })
 
   describe.each(['UTC', 'America/Sao_Paulo', 'Pacific/Auckland'])('day card headings in %s', (timeZone) => {
@@ -230,14 +226,11 @@ describe('CalendarDayDetail', () => {
     expect(screen.getByText(personalText('No habit was scheduled on this day.'))).toBeInTheDocument()
   })
 
-  it('uses the selected-day card surface from the calendar canvas', () => {
+  it('is a region named by its date, with no card surface', () => {
     const { container } = renderDetail()
     const panel = container.querySelector('section')
-    expect(panel).toHaveClass(
-      'rounded-[var(--r-card)]',
-      'bg-[var(--bg-card)]',
-      'shadow-[inset_0_0_0_1px_var(--hairline-ghost)]',
-    )
+    expect(panel).toBe(screen.getByRole('region', { name: 'Today, June 15' }))
+    expect(panel?.className).not.toMatch(/\b(border|bg-|rounded|shadow|ring|p-|px-|py-)/)
   })
 
   it('opens timed and all-day events without an import pill', () => {
@@ -246,9 +239,10 @@ describe('CalendarDayDetail', () => {
       { id: 'event-1', title: 'Team meeting', description: null, startDate: '2025-06-15', startTime: '09:00', endTime: null, isRecurring: false, recurrenceRule: null, reminders: [], calendarName: 'Work' },
       { id: 'event-2', title: 'Holiday', description: null, startDate: '2025-06-15', startTime: null, endTime: null, isRecurring: false, recurrenceRule: null, reminders: [], calendarName: 'Work' },
     ] })
-    fireEvent.click(screen.getByRole('button', { name: '09:00, Team meeting' }))
+    fireEvent.click(screen.getByText('Team meeting').closest('button')!)
+    expect(screen.getByText('Team meeting').closest('button')).toHaveTextContent('09:00')
     expect(onOpenCalendarImport).toHaveBeenCalledWith('event-1')
-    fireEvent.click(screen.getByRole('button', { name: 'calendar.timeGrid.allDay, Holiday' }))
+    fireEvent.click(screen.getByText('Holiday').closest('button')!)
     expect(onOpenCalendarImport).toHaveBeenCalledWith('event-2')
     expect(screen.queryByText('calendar.dayDetail.importEvents')).not.toBeInTheDocument()
   })
@@ -278,17 +272,18 @@ describe('CalendarDayDetail', () => {
   it('renders the events loading treatment alone', () => {
     renderDetail({ entries: [makeEntry()], calendarEventsState: 'loading' })
 
-    expect(screen.getByRole('progressbar', { name: 'calendar.fetchingEvents' })).toBeInTheDocument()
+    expect(screen.getByRole('status')).toHaveTextContent('calendar.fetchingEvents')
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
     expect(screen.queryByText('calendar.noEvents')).not.toBeInTheDocument()
   })
 
-  it('opens Calendars from the disconnected row', () => {
+  it('shows no Calendars row when Google is not connected, because the options menu holds the way in', () => {
     const onReconnectCalendarEvents = vi.fn()
     renderDetail({ calendarEventsState: 'not-connected', onReconnectCalendarEvents })
-    fireEvent.click(screen.getByRole('button', { name: /calendar.calendars.title/ }))
-    expect(onReconnectCalendarEvents).toHaveBeenCalledOnce()
-    expect(document.querySelector('[data-calendar-sync-line]')).toBeNull()
+    expect(screen.queryByRole('button', { name: /calendar.calendars.title/ })).toBeNull()
+    expect(screen.queryByText('calendar.calendars.title')).toBeNull()
+    expect(screen.queryByText('calendar.dayDetail.eventsTitle')).toBeNull()
+    expect(onReconnectCalendarEvents).not.toHaveBeenCalled()
   })
 
   it.each(['en', 'pt-BR'])('shows the drawn free account notice in %s after Open in Today', (locale) => {
@@ -298,20 +293,13 @@ describe('CalendarDayDetail', () => {
       const onViewPro = vi.fn()
       renderDetail({ entries: [makeEntry()], calendarEventsState: 'pro-boundary', onViewPro })
       expect(screen.getByText('Meditate')).toBeInTheDocument()
-      const notice = document.querySelector('[data-capacity-notice]') as HTMLElement
-      expect(notice).not.toBeNull()
-      expect(within(notice).getByText(copy.title)).toBeInTheDocument()
-      expect(within(notice).getByText(copy.body)).toBeInTheDocument()
-      expect(within(notice).getAllByRole('button')).toHaveLength(1)
-      const action = within(notice).getByRole('button', { name: copy.action })
-      expect(action).toHaveAttribute('data-size', 'sm')
-      expect(action).toHaveAttribute('data-variant', 'primary')
-      expect(screen.getByRole('link', { name: en.calendar.goToDay }).closest('.orbit-list-row-shell')?.nextElementSibling).toBe(notice)
+      expect(screen.getByText(`${copy.title} ${copy.body}`)).toBeInTheDocument()
+      expect(screen.getAllByRole('button', { name: copy.action })).toHaveLength(1)
+      const action = screen.getByRole('button', { name: copy.action })
       fireEvent.click(action)
       expect(onViewPro).toHaveBeenCalledOnce()
       expect(screen.queryByText('common.proBadge')).not.toBeInTheDocument()
       expect(screen.queryByText('calendar.calendars.title')).not.toBeInTheDocument()
-      expect(screen.getByRole('switch')).toBeInTheDocument()
     } finally {
       detailLocale.language = 'en'
     }
@@ -325,7 +313,7 @@ describe('CalendarDayDetail', () => {
       expect(screen.getByText('calendar.dayDetail.eventsTitle')).toBeInTheDocument()
       expect(screen.getByText('No Google Calendar events on this day.')).toBeInTheDocument()
     } else {
-      expect(screen.getByRole('button', { name: /calendar.calendars.title/ })).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: /calendar.calendars.title/ })).toBeNull()
     }
   })
 
@@ -338,7 +326,7 @@ describe('CalendarDayDetail', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
-  it('labels an unlogged ordinary row like a missed row', () => {
+  it('labels a missed ordinary row as not logged and an upcoming one as upcoming', () => {
     renderDetail({
       entries: [
         makeEntry({ title: 'Read' }),
@@ -352,12 +340,11 @@ describe('CalendarDayDetail', () => {
     expect(screen.getByText('08:00')).toBeInTheDocument()
     expect(screen.getByText('09:00')).toBeInTheDocument()
     expect(screen.getByText('10:00')).toBeInTheDocument()
-    expect(screen.getByRole('img', { name: 'done' })).toHaveAttribute('data-status', 'done')
-    expect(screen.getAllByRole('img', { name: 'not logged' })).toHaveLength(2)
-    expect(screen.getAllByRole('img', { name: 'not logged' }).every((ring) => ring.getAttribute('data-status') === 'empty')).toBe(true)
+    expect(screen.getByRole('button', { name: 'Walk, not logged' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Swim, calendar.status.upcoming' })).toBeInTheDocument()
   })
 
-  it('labels an unlogged avoid-habit row like a resisted row', () => {
+  it('labels a missed avoid-habit row as resisted and an upcoming one as upcoming', () => {
     renderDetail({
       entries: [
         makeEntry({ title: 'Sweets', isBadHabit: true }),
@@ -367,9 +354,22 @@ describe('CalendarDayDetail', () => {
     })
 
     expect(screen.getAllByText('08:00')).toHaveLength(3)
-    expect(screen.getByRole('img', { name: 'indulged' })).toHaveAttribute('data-status', 'bad')
-    expect(screen.getByRole('img', { name: 'resisted' })).toHaveAttribute('data-status', 'done')
-    expect(screen.getByRole('img', { name: 'not logged' })).toHaveAttribute('data-status', 'empty')
+    expect(screen.getByRole('button', { name: 'Sweets, indulged' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Smoking, resisted' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Beer, calendar.status.upcoming' })).toBeInTheDocument()
+  })
+
+  it('opens the habit from every part of a row that cannot be logged, its mark of the day too', () => {
+    const openRow = vi.fn()
+    const { container } = render(<CalendarHabitRow title="Read" meta="" checked={false} statusLabel="not logged" onOpen={openRow} />)
+    fireEvent.click(container.querySelector('.k-dot')!)
+    expect(openRow).toHaveBeenCalledOnce()
+  })
+
+  it('mounts only the habits near the screen when a day has a thousand', () => {
+    renderDetail({ entries: Array.from({ length: 1000 }, (_, index) => makeEntry({ habitId: `many-${index}`, title: `Habit ${index}`, status: 'upcoming' })) })
+    expect(screen.getByRole('button', { name: /^Habit 0,/ })).toBeInTheDocument()
+    expect(screen.getAllByRole('button', { name: /^Habit \d+,/ }).length).toBeLessThan(60)
   })
 
   it('uses check rows on loggable days and reports the requested state', () => {
@@ -377,28 +377,23 @@ describe('CalendarDayDetail', () => {
     const onEntryChange = vi.fn(async () => {})
     renderDetail({ entries: [entry], loggable: true, onEntryChange })
 
-    const row = screen.getByRole('checkbox', { name: 'Read' })
+    const row = screen.getByRole('button', { name: 'Read' })
     expect(screen.getByText('08:00')).toBeInTheDocument()
     fireEvent.click(row)
     expect(onEntryChange).toHaveBeenCalledWith(entry, false)
   })
 
-  it.each(['upcoming', 'completed'] as const)('draws a circle with the matching check state for %s day rows', (status) => {
+  it.each(['upcoming', 'completed'] as const)('draws the round check with the matching state for %s day rows', (status) => {
     renderDetail({ entries: [makeEntry({ title: 'Read', status })], loggable: true })
-    const control = screen.getByRole('checkbox', { name: 'Read' })
-    const circle = control.querySelector('[data-slot="calendar-day-circle"]')
-    expect(circle).not.toBeNull()
-    expect(circle).toHaveAttribute('width', '24')
-    expect(circle).toHaveAttribute('height', '24')
-    expect(circle?.querySelectorAll('path')).toHaveLength(status === 'completed' ? 2 : 1)
+    const control = screen.getByRole('button', { name: 'Read' })
+    expect(control.querySelector('svg')).not.toBeNull()
     expect(control.querySelector('[data-slot="checkbox-box"]')).toBeNull()
-    expect(control).toHaveAttribute('aria-checked', String(status === 'completed'))
+    expect(control).toHaveAttribute('aria-pressed', String(status === 'completed'))
   })
 
   it('keeps the calendar picker completion control square', () => {
     render(<CalendarPickerSection enabled />)
-    const control = screen.getByRole('checkbox', { name: 'Family calendar' })
-    expect(control.querySelector('[data-slot="checkbox-box"]')).not.toBeNull()
+    const control = screen.getByRole('switch', { name: 'Family calendar' })
     expect(control.querySelector('[data-slot="calendar-day-circle"]')).toBeNull()
   })
 
@@ -424,11 +419,11 @@ describe('CalendarDayDetail', () => {
         onEntryChange: () => pendingChange,
       })
 
-      fireEvent.click(screen.getByRole('checkbox', { name: 'Read' }))
-      fireEvent.click(screen.getByRole('checkbox', { name: 'Sweets' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Read' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Sweets' }))
 
-      expect(screen.getByRole('checkbox', { name: 'Read' })).toHaveAttribute('aria-checked', 'false')
-      expect(screen.getByRole('checkbox', { name: 'Sweets' })).toHaveAttribute('aria-checked', 'false')
+      expect(screen.getByRole('button', { name: 'Read' })).toHaveAttribute('aria-pressed', 'false')
+      expect(screen.getByRole('button', { name: 'Sweets' })).toHaveAttribute('aria-pressed', 'false')
     } finally {
       vi.useRealTimers()
     }
@@ -440,7 +435,7 @@ describe('CalendarDayDetail', () => {
     const onEntryChange = vi.fn(() => pendingChange)
     const rendered = renderDetail({ entries: [entry], loggable: true, onEntryChange })
 
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Read' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Read' }))
     rendered.rerender(
       <CalendarDayDetailHarness
         dateStr="2025-06-15"
@@ -450,7 +445,7 @@ describe('CalendarDayDetail', () => {
         onEntryChange={onEntryChange}
       />,
     )
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Read' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Read' }))
 
     expect(onEntryChange).toHaveBeenCalledTimes(1)
   })
@@ -462,7 +457,7 @@ describe('CalendarDayDetail', () => {
     const onEntryChange = vi.fn(() => pendingChange)
     const rendered = renderDetail({ entries: [dayAEntry], loggable: true, onEntryChange })
 
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Read' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Read' }))
     rendered.rerender(
       <CalendarDayDetailHarness
         dateStr="2025-06-16"
@@ -473,8 +468,8 @@ describe('CalendarDayDetail', () => {
       />,
     )
 
-    const dayBRow = screen.getByRole('checkbox', { name: 'Read' })
-    expect(dayBRow).toHaveAttribute('aria-checked', 'false')
+    const dayBRow = screen.getByRole('button', { name: 'Read' })
+    expect(dayBRow).toHaveAttribute('aria-pressed', 'false')
     expect(dayBRow).toBeEnabled()
     fireEvent.click(dayBRow)
     expect(onEntryChange).toHaveBeenCalledTimes(2)
@@ -490,7 +485,7 @@ describe('CalendarDayDetail', () => {
     const onEntryChange = vi.fn(() => pendingChange)
     const rendered = renderDetail({ entries: [entry], loggable: true, onEntryChange })
 
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Read' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Read' }))
     rendered.rerender(
       <CalendarDayDetailHarness
         dateStr="2025-06-16"
@@ -510,9 +505,8 @@ describe('CalendarDayDetail', () => {
       />,
     )
 
-    const returnedRow = screen.getByRole('checkbox', { name: 'Read' })
-    expect(returnedRow).not.toBeDisabled()
-    expect(returnedRow).toHaveAttribute('aria-disabled', 'true')
+    const returnedRow = screen.getByRole('button', { name: 'Read' })
+    expect(returnedRow).toBeDisabled()
     fireEvent.click(returnedRow)
     expect(onEntryChange).toHaveBeenCalledTimes(1)
 
@@ -521,9 +515,8 @@ describe('CalendarDayDetail', () => {
       await pendingChange
     })
 
-    const settledReturnedRow = screen.getByRole('checkbox', { name: 'Read' })
-    expect(settledReturnedRow).not.toBeDisabled()
-    expect(settledReturnedRow).toHaveAttribute('aria-disabled', 'true')
+    const settledReturnedRow = screen.getByRole('button', { name: 'Read' })
+    expect(settledReturnedRow).toBeDisabled()
     fireEvent.click(settledReturnedRow)
     expect(onEntryChange).toHaveBeenCalledTimes(1)
 
@@ -537,7 +530,7 @@ describe('CalendarDayDetail', () => {
       />,
     )
 
-    expect(screen.getByRole('checkbox', { name: 'Read' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Read' })).toBeEnabled()
   })
 
   it('restores and enables a returned day when rejected source data changes identity', async () => {
@@ -549,7 +542,7 @@ describe('CalendarDayDetail', () => {
     const onEntryChange = vi.fn(() => pendingChange)
     const rendered = renderDetail({ entries: [entry], loggable: true, onEntryChange })
 
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Read' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Read' }))
     rendered.rerender(
       <CalendarDayDetailHarness
         dateStr="2025-06-16"
@@ -574,8 +567,8 @@ describe('CalendarDayDetail', () => {
       await expect(pendingChange).rejects.toThrow('write failed')
     })
 
-    const rejectedRow = screen.getByRole('checkbox', { name: 'Read' })
-    expect(rejectedRow).toHaveAttribute('aria-checked', 'false')
+    const rejectedRow = screen.getByRole('button', { name: 'Read' })
+    expect(rejectedRow).toHaveAttribute('aria-pressed', 'false')
     expect(rejectedRow).toBeEnabled()
 
     rendered.rerender(
@@ -588,7 +581,7 @@ describe('CalendarDayDetail', () => {
       />,
     )
 
-    expect(screen.getByRole('checkbox', { name: 'Read' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Read' })).toBeEnabled()
   })
 
   it('restores and enables a returned day after rejection with identical source data', async () => {
@@ -600,7 +593,7 @@ describe('CalendarDayDetail', () => {
     const onEntryChange = vi.fn(() => pendingChange)
     const rendered = renderDetail({ entries: [entry], loggable: true, onEntryChange })
 
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Read' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Read' }))
     rendered.rerender(
       <CalendarDayDetailHarness
         dateStr="2025-06-16"
@@ -625,8 +618,8 @@ describe('CalendarDayDetail', () => {
       await expect(pendingChange).rejects.toThrow('write failed')
     })
 
-    const rejectedRow = screen.getByRole('checkbox', { name: 'Read' })
-    expect(rejectedRow).toHaveAttribute('aria-checked', 'false')
+    const rejectedRow = screen.getByRole('button', { name: 'Read' })
+    expect(rejectedRow).toHaveAttribute('aria-pressed', 'false')
     expect(rejectedRow).toBeEnabled()
   })
 
@@ -639,14 +632,12 @@ describe('CalendarDayDetail', () => {
     const onEntryChange = vi.fn(() => pendingChange)
     const rendered = renderDetail({ entries: [entry], loggable: true, onEntryChange })
 
-    const row = screen.getByRole('checkbox', { name: 'Read' })
+    const row = screen.getByRole('button', { name: 'Read' })
     fireEvent.click(row)
 
-    expect(row).toHaveAttribute('aria-checked', 'true')
-    expect(row).toHaveAttribute('aria-busy', 'true')
-    expect(row.querySelector('[data-slot="calendar-day-circle"]')?.querySelectorAll('path')).toHaveLength(2)
-    expect(row).not.toBeDisabled()
-    expect(row).toHaveAttribute('aria-disabled', 'true')
+    expect(row).toHaveAttribute('aria-pressed', 'true')
+    expect(row.closest('[data-scene="row"]')).toHaveAttribute('aria-busy', 'true')
+    expect(row).toBeDisabled()
     expect(screen.getByText('08:00')).toBeInTheDocument()
     fireEvent.click(row)
     expect(onEntryChange).toHaveBeenCalledTimes(1)
@@ -656,7 +647,7 @@ describe('CalendarDayDetail', () => {
       await expect(pendingChange).rejects.toThrow('write failed')
     })
 
-    expect(row).toHaveAttribute('aria-checked', 'false')
+    expect(row).toHaveAttribute('aria-pressed', 'false')
     expect(row).toBeEnabled()
     expect(screen.getByText('08:00')).toBeInTheDocument()
 
@@ -670,7 +661,7 @@ describe('CalendarDayDetail', () => {
       />,
     )
 
-    expect(screen.getByRole('checkbox', { name: 'Read' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Read' })).toBeEnabled()
   })
 
   it('summarizes the filtered rows and keeps the no-habits line when recurring rows are hidden', () => {
@@ -690,20 +681,14 @@ describe('CalendarDayDetail', () => {
       'href',
       '/?date=2025-06-15',
     )
-    expect(link).toHaveClass('orbit-list-row-body')
-    expect(link).toHaveStyle({ paddingInline: '16px', paddingBlock: '12px' })
   })
 
-  it('keeps the title, summary and route within a 24px inset card', () => {
-    const { container } = renderDetail({ entries: [makeEntry()] })
-    const card = container.querySelector('section') as HTMLElement
-    expect(card).toHaveStyle({ padding: '24px' })
-    expect(card).toContainElement(screen.getByRole('heading', { level: 2 }))
-    expect(card).toContainElement(screen.getByText(personalText('1 of 1 logged')))
-    expect(card).toContainElement(screen.getByRole('link', { name: 'Open in Today' }))
-    expect(screen.getByRole('heading', { level: 2 }).parentElement).toHaveStyle({ gap: '4px' })
+  it('keeps the title, summary and route inside one region named by the date', () => {
+    renderDetail({ entries: [makeEntry()] })
+    const region = screen.getByRole('region', { name: 'Today, June 15' })
+    expect(region).toContainElement(screen.getByText(personalText('1 of 1 logged')))
+    expect(region).toContainElement(screen.getByRole('link', { name: 'Open in Today' }))
     expect(screen.getByRole('button', { name: 'Meditate, done' })).toBeInTheDocument()
-    expect(screen.getByRole('switch', { name: 'calendar.showRecurringShort' })).toBeInTheDocument()
   })
 
 })
@@ -745,8 +730,8 @@ describe('CalendarDayDetail mixed-type family carry', () => {
       { from: '2026-09-01', to: '2026-09-30' }, new Date('2026-09-29T12:00:00'))
     renderDetail({ dateStr: loggedDate, entries: dayMap.get(loggedDate) ?? [] })
     expect(screen.getByText(personalText('Good child'))).toBeInTheDocument()
-    expect(screen.getByLabelText(en.calendar.status.completed)).toBeInTheDocument()
-    expect(screen.queryByLabelText(en.calendar.status.indulged)).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: `Good child, ${en.calendar.status.completed}` })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: new RegExp(en.calendar.status.indulged) })).not.toBeInTheDocument()
     expect(screen.queryByText(personalText('Bad parent'))).not.toBeInTheDocument()
   })
 })
@@ -760,7 +745,6 @@ describe('day card disclosure regression', () => {
       isRecurring: false, recurrenceRule: null, reminders: [],
     })) })
     expect(screen.queryByText(personalText('Preview 3'))).not.toBeInTheDocument()
-    expect(screen.getByRole('switch')).toBeInTheDocument()
     expect(screen.queryByText('calendar.dayDetail.importEvents')).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: /1:1 FutureProofing Engineering/ }))
     expect(onOpenCalendarImport).toHaveBeenCalledWith('preview-0')

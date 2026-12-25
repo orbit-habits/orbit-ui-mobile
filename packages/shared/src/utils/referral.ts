@@ -44,18 +44,6 @@ export function buildReferralUrl(
   return `${origin}/r/${code}`
 }
 
-export function buildRecapShareUrl(
-  code: string | null | undefined,
-  period: string,
-  origin = 'https://app.useorbit.org',
-): string {
-  if (!code) {
-    return ''
-  }
-
-  return `${origin}/r/${code}?recap=${period}`
-}
-
 export function withShareLinkOrigin(link: string, origin: string): string {
   if (!link) return link
   const url = new URL(link)

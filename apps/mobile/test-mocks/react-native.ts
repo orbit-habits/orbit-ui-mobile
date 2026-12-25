@@ -198,7 +198,7 @@ function createHostComponent(name: string) {
         },
         scrollTo: scrollToImpl,
         scrollToOffset: ({ offset, animated }: { offset: number; animated?: boolean }) => scrollToImpl({ y: offset, animated }),
-        scrollToEnd: () => {},
+        scrollToEnd: () => { __scrollToEndCalls.count += 1 },
       }
       if (name === 'TextInput') textInputHandles.set(nativeTag, handle)
       return name === 'ScrollView' ? { ...handle, getNativeScrollRef: () => handle } : handle
@@ -231,8 +231,33 @@ const View = createHostComponent('View')
 const Text = createHostComponent('Text')
 const TouchableOpacity = createHostComponent('TouchableOpacity')
 const Pressable = createHostComponent('Pressable')
+/** How many times a mocked scroll view was told to scroll to its end. A test reads the change. */
+export const __scrollToEndCalls = { count: 0 }
+
 const ScrollView = createHostComponent('ScrollView')
-const FlatList = createHostComponent('FlatList')
+const FlatListHost = createHostComponent('FlatList')
+
+type ListPart = React.ComponentType | React.ReactElement | null | undefined
+const listPart = (part: ListPart) => (!part || React.isValidElement(part) ? part : React.createElement(part))
+
+/** The list draws its header, its rows or the empty part, and its footer, as the native list does. Children from a test replace them. */
+const FlatList = React.forwardRef<unknown, HostProps>(function FlatList({ children, ...props }, ref) {
+  const { data, renderItem, keyExtractor, ListHeaderComponent, ListEmptyComponent, ListFooterComponent } = props as {
+    data?: ArrayLike<unknown> | null
+    renderItem?: (entry: { item: unknown; index: number }) => React.ReactNode
+    keyExtractor?: (item: unknown, index: number) => string
+    ListHeaderComponent?: ListPart
+    ListEmptyComponent?: ListPart
+    ListFooterComponent?: ListPart
+  }
+  const items = Array.from(data ?? [])
+  return React.createElement(FlatListHost, { ...props, ref }, (children as React.ReactNode) ?? React.createElement(React.Fragment, null,
+    listPart(ListHeaderComponent),
+    items.length === 0 ? listPart(ListEmptyComponent) : items.map((item, index) =>
+      React.createElement(React.Fragment, { key: keyExtractor?.(item, index) ?? String(index) }, renderItem?.({ item, index }))),
+    listPart(ListFooterComponent)))
+})
+FlatList.displayName = 'FlatListRows'
 const RefreshControl = createHostComponent('RefreshControl')
 const TextInput = Object.assign(createHostComponent('TextInput'), {
   State: { currentlyFocusedInput: () => (focusedNativeTag === null ? null : textInputHandles.get(focusedNativeTag) ?? null) },
@@ -341,12 +366,17 @@ export const BackHandler = {
 
 export const AccessibilityInfo = {
   isReduceMotionEnabled: () => Promise.resolve(false),
+  isScreenReaderEnabled: () => Promise.resolve(false),
   addEventListener: (_event: string, _listener: (enabled: boolean) => void) => ({
     remove: () => {},
   }),
   announceForAccessibility: (_announcement: string) => {},
   setAccessibilityFocus: (_reactTag: number) => {},
   sendAccessibilityEvent: (_handle: unknown, _eventType: 'focus' | 'click' | 'viewHoverEnter') => {},
+}
+
+export const UIManager = {
+  measure: (_target: unknown, callback: (x: number, y: number, width: number, height: number, pageX: number, pageY: number) => void) => callback(0, 0, 100, 44, 0, 0),
 }
 
 export const Vibration = {
@@ -442,6 +472,7 @@ export default {
   Animated,
   AppState,
   AccessibilityInfo,
+  UIManager,
   BackHandler,
   Dimensions,
   Easing,

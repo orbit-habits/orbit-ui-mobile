@@ -1,37 +1,23 @@
 import { testI18n } from '@/__tests__/support/i18n'
-import { SettingsGroup } from '@/components/ui/settings-group';
 import { PersonalText } from '@/components/ui/personal-text'
 import React from "react";
-import { Resvg } from "@resvg/resvg-js";
 import * as ReactNative from 'react-native';
 import { StyleSheet, type ViewStyle } from 'react-native';
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createMockProfile } from "@orbit/shared/__tests__/factories";
 import { ApiClientError } from "@orbit/shared";
-import { calendarImportTitleKey, type CalendarSyncEvent } from "@orbit/shared/utils";
+import { type CalendarSyncEvent } from "@orbit/shared/utils";
 import en from "@orbit/shared/i18n/en.json";
 import ptBR from "@orbit/shared/i18n/pt-BR.json";
-import { Sheet } from "@/components/ui/sheet";
 import { calendarKeys } from '@orbit/shared/query';
-import { Link as LinkIcon } from '@/components/ui/icons';
 import { advanceAccountGeneration } from '@/lib/session-epoch';
-import { expectMotionPress, expectPressPaint, pressableStyle } from '@/__tests__/support/press-feedback';
+import { expectMotionPress } from '@/__tests__/support/press-feedback';
 
-import { CalendarImportContent, type CalendarImportActionHandle, type CalendarImportActionState } from "@/components/calendar-sync/calendar-import-content";
+import { CalendarImportContent } from "@/components/calendar-sync/calendar-import-content";
 import AuthCallbackScreen from '@/app/auth-callback';
 import { clearPendingGoogleAuthSession } from '@/lib/google-auth-callback';
-import { PillButton } from '@/components/ui/pill-button';
-import { useTranslation } from 'react-i18next';
-const importHandoff = vi.hoisted((): { onImported: ((count: number) => void) | undefined } => ({ onImported: undefined }));
-function CalendarSyncScreen({ inSheet = false }: Readonly<{ inSheet?: boolean }>) {
-  const [action, setAction] = React.useState<CalendarImportActionState | null>(null);
-  const actionRef = React.useRef<CalendarImportActionHandle>(null);
-  const { t } = useTranslation();
-  const content = <>
-    <CalendarImportContent reviewMode={'mode' in mocks.searchParams && mocks.searchParams.mode === "review"} initialEventId={mocks.initialEventId} onClose={(afterClose) => afterClose?.()} onGoToHabits={mocks.goToHabits} actionRef={actionRef} onActionStateChange={setAction} onImported={importHandoff.onImported} />
-    {action ? <PillButton disabled={action.disabled} onClick={() => actionRef.current?.importSelected()}>{t('calendar.importButton', { count: action.count })}</PillButton> : null}
-  </>;
-  return inSheet ? <Sheet title={t(calendarImportTitleKey(false))} onClose={() => {}}>{content}</Sheet> : content;
+function CalendarSyncScreen({ start = 'pick' }: Readonly<{ start?: 'list' | 'pick' }>) {
+  return <CalendarImportContent start={start} reviewMode={'mode' in mocks.searchParams && mocks.searchParams.mode === "review"} initialEventId={mocks.initialEventId} onClose={(afterClose) => afterClose?.()} onGoToHabits={mocks.goToHabits} />;
 }
 
 vi.unmock('@/components/ui/sheet')
@@ -45,6 +31,18 @@ vi.mock('@lodev09/react-native-true-sheet', () => ({
 }));
 
 const TestRenderer = require("react-test-renderer");
+
+const textOf = (node: { props: Record<string, unknown> }) => [node.props.children].flat().join('');
+const textNodes = (root: { findAll: (predicate: (node: any) => boolean) => any[] }, value: string) => root.findAll((node) => node.type === 'Text' && node.props.importantForAccessibility !== 'no-hide-descendants' && textOf(node) === value);
+const headings = (root: { findAll: (predicate: (node: any) => boolean) => any[] }, value: string) => root.findAll((node) => node.type === 'View' && node.props.accessibilityRole === 'header' && node.props.accessibilityLabel === value);
+const byLabel = (root: { findAll: (predicate: (node: any) => boolean) => any[] }, label: string) => root.findAll((node) => node.type === 'Pressable' && node.props.accessibilityLabel === label);
+const pillWith = (root: { findAll: (predicate: (node: any) => boolean) => any[] }, text: string) => root.findAll((node) => typeof node.props.onClick === 'function' && typeof node.props.children === 'string' && node.props.children.includes(text) && node.parent?.props.onClick !== node.props.onClick);
+async function mount(element: React.ReactElement): Promise<CalendarSyncTree> {
+  let tree!: CalendarSyncTree;
+  await TestRenderer.act(async () => { tree = TestRenderer.create(element); await Promise.resolve(); await Promise.resolve(); });
+  return tree;
+}
+
 
 type TestNode = {
   props: Record<string, unknown>;
@@ -153,11 +151,6 @@ vi.mock("@/hooks/use-profile", () => ({
   }),
 }));
 
-vi.mock("@/hooks/use-habits", () => ({
-  useBulkCreateHabits: () => ({
-    mutateAsync: mocks.bulkMutateAsync,
-  }),
-}))
 
 vi.mock('@/hooks/use-bulk-create-habits', () => {
 
@@ -199,7 +192,7 @@ vi.mock("@/hooks/use-calendar-auto-sync", () => ({
 }));
 
 vi.mock("@/hooks/use-calendar-events", () => ({
-  useCalendarEvents: () => mocks.eventsQuery,
+  useCalendarEvents: () => ({ ...mocks.eventsQuery }),
 }));
 
 vi.mock("@/hooks/use-calendars", () => ({
@@ -285,9 +278,6 @@ vi.mock("@/components/ui/offline-unavailable-state", () => ({
   OfflineUnavailableState: () => null,
 }));
 
-vi.mock("@/components/ui/app-bar", () => ({
-  AppBar: () => null,
-}));
 
 
 
@@ -347,68 +337,19 @@ describe("CalendarSyncScreen", () => {
   });
 
 
-  it('shows one Calendários heading in the connected import sheet', async () => {
-    mocks.language = 'pt-BR';
-    mocks.eventsQuery.data = { status: 'connected', events: buildEvents(2) };
-    let tree!: CalendarSyncTree;
-    await TestRenderer.act(async () => { tree = TestRenderer.create(<CalendarSyncScreen inSheet />); await Promise.resolve(); });
-    expect(tree.root.findAll((node) => node.type === 'Text' && node.props.importantForAccessibility !== 'no-hide-descendants' && node.props.children === ptBR.calendar.calendars.title)).toHaveLength(1);
-    expect(tree.root.findAll((node) => node.type === 'Text' && node.props.importantForAccessibility !== 'no-hide-descendants' && node.props.accessibilityRole === 'header' && node.props.children === ptBR.calendar.calendars.title)).toHaveLength(1);
-  });
-
-  it.each([{ fontScale: 1, height: 24, y: 0 }, { fontScale: 2, height: 36, y: 0 }, { fontScale: 2, height: 60, y: 3 }])('keeps select all centred on the measured first line: %j', async ({ fontScale, height, y }) => {
-    const dimensions = vi.spyOn(ReactNative, 'useWindowDimensions').mockReturnValue({ width: 320, height: 915, scale: 1, fontScale });
-    mocks.eventsQuery.data = { status: 'connected', events: buildEvents(2) };
-    let tree!: CalendarSyncTree;
-    await TestRenderer.act(async () => { tree = TestRenderer.create(<CalendarSyncScreen inSheet />); await Promise.resolve(); });
-    const row = tree.root.find((node) => node.type === 'View' && node.props.testID === 'section-heading-row');
-    expect(StyleSheet.flatten(row.props.style as ViewStyle)).toMatchObject({ flexDirection: 'row', alignItems: 'flex-start' });
-    const heading = row.findAll((node) => node.type === 'Text' && node.props.accessibilityRole === 'header')[0]!;
-    const toggle = row.findAll((node) => node.type === 'Pressable' && typeof node.props.onPress === 'function')[0]!;
-    const content = row.findAll((node) => node.type === 'Text' || node.type === 'Pressable');
-    expect(content.indexOf(heading)).toBeLessThan(content.indexOf(toggle));
-    expect(toggle.props.disabled).toBeUndefined();
-    expect(toggle.props.accessibilityState).toEqual({ selected: true });
-    const headingContainer = row.findAll((node) => node.type === 'View' && node.findAll((child) => child === heading).length > 0).at(-1)!;
-    const toggleContainer = row.findAll((node) => node.type === 'View' && node.findAll((child) => child === toggle).length > 0).at(-1)!;
-    expect(heading.props.allowFontScaling).not.toBe(false);
-    expect(heading.props.numberOfLines).toBeUndefined();
-    const onTextLayout = heading.props.onTextLayout as (event: { nativeEvent: { lines: unknown[] } }) => void;
-    expect(onTextLayout).toBeTypeOf('function');
-    await TestRenderer.act(() => onTextLayout({ nativeEvent: { lines: [
-      { x: 0, y, width: 180, height, text: '100', ascender: 28, descender: 8, capHeight: 26, xHeight: 20 },
-      { x: 0, y: y + height, width: 180, height, text: 'events', ascender: 28, descender: 8, capHeight: 26, xHeight: 20 },
-    ] } }));
-    const headingContainerStyle = StyleSheet.flatten(headingContainer.props.style as ViewStyle);
-    const toggleContainerStyle = StyleSheet.flatten(toggleContainer.props.style as ViewStyle);
-    expect(toggleContainerStyle.height).toBeGreaterThanOrEqual(48);
-    expect((headingContainerStyle.paddingTop as number) + y + height / 2).toBe((toggleContainerStyle.height as number) / 2);
-    dimensions.mockRestore();
-  });
-
-  it.each([['pt-BR', '100 eventos'], ['en', '100 events']])('fits the three-digit count beside select all in %s', async (language, expected) => {
+  it.each([['pt-BR'], ['en']])('names the calendars page once in its title in %s', async (language) => {
     mocks.language = language;
-    mocks.eventsQuery.data = { status: 'connected', events: buildEvents(100) };
-    let tree!: CalendarSyncTree;
-    await TestRenderer.act(async () => { tree = TestRenderer.create(<CalendarSyncScreen inSheet />); await Promise.resolve(); });
-    const heading = tree.root.find((node) => node.type === 'Text' && node.props.accessibilityRole === 'header' && typeof node.props.children === 'string' && node.props.children.startsWith('100'));
-    expect(heading.props.children).toBe(expected);
-    const style = StyleSheet.flatten(heading.props.style as ReactNative.TextStyle);
-    const font = require.resolve('@expo-google-fonts/geist/500Medium/Geist_500Medium.ttf');
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="288" height="100"><text y="50" font-family="Geist" font-size="${style.fontSize}" letter-spacing="${style.letterSpacing}">${expected}</text></svg>`;
-    const bounds = new Resvg(svg, { font: { fontFiles: [font], loadSystemFonts: false } }).getBBox()!;
-    const textWidth = bounds.x + bounds.width;
-    const body = tree.root.findAll((node) => node.props.testID === 'sheet-body-scroll' && node.props.contentContainerStyle != null)[0]!;
-    const bodyStyle = StyleSheet.flatten(body.props.contentContainerStyle as ViewStyle);
-    const row = tree.root.find((node) => node.type === 'View' && node.props.testID === 'section-heading-row');
-    const toggle = row.findAll((node) => node.type === 'Pressable')[0]!;
-    const toggleStyle = pressableStyle(toggle, false);
-    const contentMeasure = 320 - 2 * Number(bodyStyle.paddingHorizontal);
-    const headingMeasure = contentMeasure - Number(StyleSheet.flatten(toggleStyle).width) - Number(StyleSheet.flatten(row.props.style as ViewStyle).gap);
-    process.stdout.write(`${JSON.stringify({ platform: 'Android font proxy', language, text: expected, textWidth, headingMeasure, contentMeasure, measurementCanvasWidth: 288 })}\n`);
-    expect(contentMeasure).toBe(272);
-    expect(headingMeasure).toBe(216);
-    expect(textWidth).toBeLessThanOrEqual(headingMeasure);
+    mocks.eventsQuery.data = { status: 'connected', events: buildEvents(2) };
+    const tree = await mount(<CalendarSyncScreen start="list" />);
+    expect(headings(tree.root, 'calendar.listTitle')).toHaveLength(1);
+  });
+
+  it.each([['pt-BR', 2], ['pt-BR', 100], ['en', 2], ['en', 100]])('names the %s events in the title of the pick page and keeps select all in the top line: %s', async (language, count) => {
+    mocks.language = language;
+    mocks.eventsQuery.data = { status: 'connected', events: buildEvents(count) };
+    const tree = await mount(<CalendarSyncScreen />);
+    expect(headings(tree.root, `calendar.pickTitle({"count":${count}})`)).toHaveLength(1);
+    expect(pillWith(tree.root, 'calendar.deselectAll')).toHaveLength(1);
   });
 
   it.each([false, true])('omits select all when every event has an import issue, review: %s', async (review) => {
@@ -418,11 +359,10 @@ describe("CalendarSyncScreen", () => {
       mocks.searchParams = { mode: 'review' };
       mocks.suggestions = events.map((event) => ({ id: `suggestion-${event.id}`, event }));
     }
-    let tree!: CalendarSyncTree;
-    await TestRenderer.act(async () => { tree = TestRenderer.create(<CalendarSyncScreen inSheet />); await Promise.resolve(); });
-    const row = tree.root.find((node) => node.type === 'View' && node.props.testID === 'section-heading-row');
-    expect(row.findAll((node) => node.type === 'Pressable' && node.props.accessibilityRole === 'button')).toHaveLength(0);
-    expect(tree.root.findAll((node) => node.type === 'Text' && node.props.children === 'calendar.importIssue.utcUntilOffsetShift')).toHaveLength(2);
+    const tree = await mount(<CalendarSyncScreen />);
+    expect(pillWith(tree.root, 'calendar.selectAll')).toHaveLength(0);
+    expect(pillWith(tree.root, 'calendar.deselectAll')).toHaveLength(0);
+    expect(textNodes(tree.root, 'calendar.importIssue.utcUntilOffsetShift')).toHaveLength(2);
   });
 
   it.each([['pt-BR', 'sex., 16 de out.'], ['en', 'Fri, Oct 16']])('localizes calendar dates in %s west of UTC', async (language, expected) => {
@@ -430,10 +370,9 @@ describe("CalendarSyncScreen", () => {
     expect(new Date(2026, 9, 16).getTimezoneOffset()).toBeGreaterThan(0);
     mocks.language = language;
     mocks.eventsQuery.data = { status: 'connected', events: [{ ...buildEvents(1)[0]!, startDate: '2026-10-16' }] };
-    let tree!: CalendarSyncTree;
-    await TestRenderer.act(async () => { tree = TestRenderer.create(<CalendarSyncScreen inSheet />); await Promise.resolve(); });
-    expect(tree.root.findAll((node) => node.type === 'Text' && node.props.importantForAccessibility !== 'no-hide-descendants' && node.props.children === expected)).toHaveLength(1);
-    expect(tree.root.findAll((node) => node.type === 'Text' && node.props.importantForAccessibility !== 'no-hide-descendants' && node.props.children === '2026-10-16')).toHaveLength(0);
+    const tree = await mount(<CalendarSyncScreen />);
+    expect(textNodes(tree.root, `${expected}, Work`)).toHaveLength(1);
+    expect(tree.root.findAll((node) => node.type === 'Text' && textOf(node).includes('2026-10-16'))).toHaveLength(0);
     vi.unstubAllEnvs();
   });
 
@@ -486,23 +425,19 @@ describe("CalendarSyncScreen", () => {
     mocks.reducedMotion = reducedMotion;
     mocks.searchParams = { mode: 'review' };
     mocks.suggestions = buildEvents(2).map((event) => ({ id: `suggestion-${event.id}`, event }));
-    let tree!: CalendarSyncTree;
-    await TestRenderer.act(async () => { tree = TestRenderer.create(<CalendarSyncScreen />); await Promise.resolve(); });
-    const row = tree.root.find((node) => node.type === 'View' && node.props.testID === 'section-heading-row');
-    const controls = [
-      tree.root.find((node) => node.type === 'Pressable' && node.props.accessibilityLabel === 'calendar.autoSync.syncNow'),
-      row.findAll((node) => node.type === 'Pressable' && node.props.accessibilityRole === 'button')[0]!,
-      tree.root.findAll((node) => node.type === 'Pressable' && node.props.accessibilityLabel === 'contextMenu.viewDetails')[0]!,
-      tree.root.findAll((node) => node.type === 'Pressable' && node.props.accessibilityLabel === 'calendar.autoSync.dismissSuggestion')[0]!,
+    const pick = await mount(<CalendarSyncScreen />);
+    const controls: [ReturnType<typeof byLabel>[number], number][] = [
+      [byLabel(pick.root, 'contextMenu.viewDetails')[0]!, 0.95],
+      [byLabel(pick.root, 'calendar.autoSync.dismissSuggestion')[0]!, 0.95],
     ];
-    for (const control of controls) expectMotionPress(control, reducedMotion);
+    for (const [control, scale] of controls) expectMotionPress(control, reducedMotion, scale);
   });
 
-  it('shows the automatic sync Pro gate before attempting any mutation', async () => {
+  it('shows the Pro gate before attempting any mutation when the account has no Pro', async () => {
     mocks.profile = createMockProfile({ hasProAccess: false });
-    let tree!: CalendarSyncTree;
-    await TestRenderer.act(async () => { tree = TestRenderer.create(<CalendarSyncScreen />); await Promise.resolve(); });
-    expect(tree.root.findAll((node) => node.type === 'Text' && node.props.children === 'calendar.autoSync.proRequired')).toHaveLength(1);
+    const tree = await mount(<CalendarSyncScreen start="list" />);
+    expect(headings(tree.root, 'calendar.proTitle')).toHaveLength(1);
+    expect(byLabel(tree.root, 'calendar.autoSync.syncNow')).toHaveLength(0);
     expect(mocks.runSyncNowMutate).not.toHaveBeenCalled();
     expect(mocks.setAutoSyncMutate).not.toHaveBeenCalled();
   });
@@ -510,11 +445,9 @@ describe("CalendarSyncScreen", () => {
   it('shows a Pro gate if access expires during sync', async () => {
     mocks.eventsQuery.data = { status: 'connected', events: buildEvents(1) };
     mocks.runSyncNowMutate.mockRejectedValueOnce(new ApiClientError(403, 'Calendar integration is a Pro feature.', { code: 'PAY_GATE' }));
-    let tree!: CalendarSyncTree;
-    await TestRenderer.act(async () => { tree = TestRenderer.create(<CalendarSyncScreen />); await Promise.resolve(); });
-    const refresh = tree.root.find((node) => (node.type === 'Pressable' && node.props.accessibilityLabel === 'calendar.autoSync.syncNow') || (node.props.children === 'calendar.autoSync.syncNow' && typeof node.props.onClick === 'function'));
-    await TestRenderer.act(async () => { ((refresh.props.onPress ?? refresh.props.onClick) as () => void)(); await Promise.resolve(); });
-    expect(tree.root.findAll((node) => node.type === 'Text' && node.props.children === 'calendar.autoSync.proRequired')).toHaveLength(1);
+    const tree = await mount(<CalendarSyncScreen start="list" />);
+    await TestRenderer.act(async () => { (byLabel(tree.root, 'calendar.autoSync.syncNow')[0]!.props.onPress as () => void)(); await Promise.resolve(); });
+    expect(textNodes(tree.root, 'calendar.autoSync.proRequired')).toHaveLength(1);
     expect(tree.root.findAll((node) => node.type === 'ListRow' && node.props.accessibilityRole === 'switch')).toHaveLength(0);
     expect(tree.root.findAll((node) => node.type === 'Text' && node.props.accessibilityRole === 'alert' && node.props.children !== '')).toHaveLength(0);
   });
@@ -524,38 +457,67 @@ describe("CalendarSyncScreen", () => {
     mocks.eventsQuery.data = { status: 'connected', events: buildEvents(1) };
     let rejectSync!: (failure: Error) => void;
     mocks.runSyncNowMutate.mockImplementationOnce(() => new Promise((_resolve, reject) => { rejectSync = reject; }));
-    let tree!: CalendarSyncTree;
-    await TestRenderer.act(async () => { tree = TestRenderer.create(<CalendarSyncScreen />); await Promise.resolve(); });
-    expect(tree.root.findAll((node) => node.type === 'Text' && node.props.children === 'calendar.autoSync.lastSyncedNever')).toHaveLength(1);
-    const refresh = () => tree.root.find((node) => node.type === 'Pressable' && node.props.accessibilityLabel === 'calendar.autoSync.syncNow');
-    await TestRenderer.act(async () => { (refresh().props.onPress as () => void)(); await Promise.resolve(); });
-    expect(refresh().props.disabled).toBe(false);
-    expect(refresh().props.accessibilityState).toMatchObject({ disabled: true, busy: true });
-    expect(refresh().props.onPress).toBeUndefined();
+    const tree = await mount(<CalendarSyncScreen start="list" />);
+    expect(textNodes(tree.root, 'calendar.autoSync.lastSyncedNever')).toHaveLength(1);
+    const press = () => (byLabel(tree.root, 'calendar.autoSync.syncNow')[0]!.props.onPress as () => void)();
+    await TestRenderer.act(async () => { press(); await Promise.resolve(); });
+    expect(textNodes(tree.root, 'calendar.autoSync.syncing')).toHaveLength(1);
+    await TestRenderer.act(async () => { press(); await Promise.resolve(); });
     expect(mocks.runSyncNowMutate).toHaveBeenCalledTimes(1);
     await TestRenderer.act(async () => { rejectSync(new ApiClientError(409, 'Concurrent update', { code: 'CONCURRENT_UPDATE_CONFLICT' })); await Promise.resolve(); });
     expect(tree.root.findAll((node) => node.type === 'Text' && node.props.accessibilityRole === 'alert' && node.props.children === 'toast.errors.conflict')).toHaveLength(1);
-    await TestRenderer.act(async () => { (refresh().props.onPress as () => void)(); await Promise.resolve(); });
+    await TestRenderer.act(async () => { press(); await Promise.resolve(); });
     expect(mocks.runSyncNowMutate).toHaveBeenCalledTimes(2);
   });
 
-  it('owns dated sync controls and keeps sync failures in the sheet', async () => {
+  it('shows that a sync runs from the empty import, starts no second one, and says that there are no events', async () => {
+    mocks.isRunPending = true;
+    mocks.eventsQuery.data = { status: 'connected', events: [] };
+    const tree = await mount(<CalendarSyncScreen />);
+    const sync = tree.root.findAll((node) => node.type === 'Pressable' && (node.props.accessibilityState as { busy?: boolean } | undefined)?.busy === true)[0]!;
+    expect(sync, 'the button that runs').toBeDefined();
+    await TestRenderer.act(async () => { (sync.props.onPress as (() => void) | undefined)?.(); await Promise.resolve(); });
+    expect(mocks.runSyncNowMutate).not.toHaveBeenCalled();
+    expect(textNodes(tree.root, 'calendar.noEvents')).toHaveLength(1);
+    expect(textNodes(tree.root, 'calendar.autoSync.automaticImportDescription')).toHaveLength(0);
+  });
+
+  it('keeps the way back while the events load', async () => {
+    mocks.eventsQuery.isLoading = true;
+    const onClose = vi.fn();
+    const tree = await mount(<CalendarImportContent start="pick" reviewMode={false} initialEventId={null} onClose={onClose} onGoToHabits={mocks.goToHabits} />);
+    expect(tree.root.findAll((node) => node.props.accessibilityLabel === 'calendar.fetchingEvents')).not.toHaveLength(0);
+    const back = byLabel(tree.root, 'common.goBack').concat(byLabel(tree.root, 'common.back'), byLabel(tree.root, 'common.close')).find((node) => typeof node.props.onPress === 'function')!;
+    await TestRenderer.act(async () => { (back.props.onPress as () => void)(); await Promise.resolve(); });
+    expect(onClose).toHaveBeenCalledOnce();
+    expect(mocks.router.push).not.toHaveBeenCalled();
+  });
+
+  it('reads the events once for each focus, and not again for each check of an event', async () => {
+    mocks.eventsQuery.data = { status: 'connected', events: buildEvents(3) };
+    const tree = await mount(<CalendarSyncScreen start="pick" />);
+    const reads = mocks.eventsQuery.refetch.mock.calls.length;
+    expect(reads).toBeLessThanOrEqual(1);
+    const check = tree.root.findAll((node) => node.props.accessibilityRole === 'checkbox' && typeof node.props.onPress === 'function')[0]!;
+    await TestRenderer.act(async () => { (check.props.onPress as () => void)(); await Promise.resolve(); });
+    expect(mocks.eventsQuery.refetch).toHaveBeenCalledTimes(reads);
+  });
+
+  it('owns dated sync controls and keeps sync failures on the page', async () => {
     mocks.eventsQuery.data = { status: 'connected', events: buildEvents(1) };
     mocks.runSyncNowMutate.mockRejectedValueOnce(new ApiClientError(403, 'Forbidden'));
-    let tree!: CalendarSyncTree;
-    await TestRenderer.act(async () => { tree = TestRenderer.create(<CalendarSyncScreen />); await Promise.resolve(); });
-    expect(tree.root.findAll((node) => node.type === 'Text' && node.props.importantForAccessibility !== 'no-hide-descendants' && node.props.children === 'calendar.dayDetail.googleConnected')).toHaveLength(1);
-    expect(tree.root.findAll((node) => node.type === 'Text' && node.props.importantForAccessibility !== 'no-hide-descendants' && typeof node.props.children === 'string' && /2026,/.test(node.props.children))).toHaveLength(1);
+    const tree = await mount(<CalendarSyncScreen start="list" />);
+    expect(tree.root.findAll((node) => node.type === 'Text' && /^calendar\.dayDetail\.lastSynced/.test(textOf(node)) && /2026|Sep|set/.test(textOf(node)))).toHaveLength(1);
     const toggle = tree.root.find((node) => node.type === 'ListRow' && node.props.accessibilityRole === 'switch' && typeof node.props.onPress === 'function');
     await TestRenderer.act(async () => { (toggle.props.onPress as () => void)(); await Promise.resolve(); });
     expect(mocks.setAutoSyncMutate).toHaveBeenCalledWith({ enabled: true });
-    const sync = () => tree.root.find((node) => node.type === 'Pressable' && node.props.accessibilityLabel === 'calendar.autoSync.syncNow' && typeof node.props.onPress === 'function');
+    const sync = () => byLabel(tree.root, 'calendar.autoSync.syncNow')[0]!;
     await TestRenderer.act(async () => { (sync().props.onPress as () => void)(); await Promise.resolve(); });
-    expect(tree.root.findAll((node) => node.type === 'Text' && node.props.importantForAccessibility !== 'no-hide-descendants' && node.props.accessibilityRole === 'alert' && node.props.children === 'errors.api.edgeBlockedRetry')).toHaveLength(1);
+    expect(tree.root.findAll((node) => node.type === 'Text' && node.props.accessibilityRole === 'alert' && node.props.children === 'errors.api.edgeBlockedRetry')).toHaveLength(1);
     expect(mocks.showError).not.toHaveBeenCalled();
     await TestRenderer.act(async () => { (sync().props.onPress as () => void)(); await Promise.resolve(); });
     expect(mocks.runSyncNowMutate).toHaveBeenCalledTimes(2);
-    expect(tree.root.findAll((node) => node.type === 'Text' && node.props.importantForAccessibility !== 'no-hide-descendants' && node.props.accessibilityRole === 'alert' && node.props.children !== '')).toHaveLength(0);
+    expect(tree.root.findAll((node) => node.type === 'Text' && node.props.accessibilityRole === 'alert' && node.props.children !== '')).toHaveLength(0);
   });
 
   it.each([[false, false], [true, false], [true, true]])('exposes all long event text before import, review: %s, blocked: %s', async (review, blocked) => {
@@ -573,28 +535,20 @@ describe("CalendarSyncScreen", () => {
     } else {
       mocks.eventsQuery.data = { status: 'connected', events };
     }
-    let tree!: CalendarSyncTree;
-    await TestRenderer.act(async () => {
-      tree = TestRenderer.create(<CalendarSyncScreen />) as CalendarSyncTree;
-      await Promise.resolve();
-    });
-    for (const value of [event.title, event.calendarName]) {
-      const text = tree.root.find((node) => node.type === 'Text' && node.props.importantForAccessibility !== 'no-hide-descendants' && node.props.children === value);
-      expect(text.props.numberOfLines ?? 0, value).toBe(1);
-    }
+    const tree = await mount(<CalendarSyncScreen />);
+    const titleOf = () => tree.root.findAll((node) => node.type === PersonalText && node.props.children === event.title);
+    expect(titleOf()).toHaveLength(1);
+    expect(titleOf()[0]!.props.expanded).toBe(false);
     expect(tree.root.findAll((node) => node.type === 'Text' && node.props.children === event.description)).toHaveLength(0);
     const row = tree.root.findAll((node) => node.type === 'Pressable' && node.props.accessibilityRole === 'checkbox')[0]!;
     expect(row.props.accessibilityState).toEqual({ checked: !blocked, disabled: blocked });
-    const disclosure = tree.root.findAll((node) => node.type === 'Pressable' && node.props.accessibilityLabel === 'contextMenu.viewDetails')[0]!;
+    expect(String(row.props.accessibilityLabel)).toContain(event.title);
+    expect(String(row.props.accessibilityLabel)).toContain(event.calendarName);
+    const disclosure = byLabel(tree.root, 'contextMenu.viewDetails')[0]!;
     TestRenderer.act(() => { (disclosure.props.onPress as () => void)(); });
     expect(disclosure.props.accessibilityState).toEqual({ expanded: true });
-    for (const value of [event.title, event.calendarName]) {
-      expect(tree.root.findAll((node) => node.type === PersonalText && node.props.children === value && node.props.expanded === true)).toHaveLength(1);
-    }
-    for (const value of [event.title, event.calendarName]) {
-      expect(row.findAll((node) => node.type === 'Text' && node.props.importantForAccessibility !== 'no-hide-descendants' && node.props.children === value)).toHaveLength(0);
-      expect(tree.root.findAll((node) => node.type === 'Text' && node.props.importantForAccessibility !== 'no-hide-descendants' && node.props.children === value)).toHaveLength(1);
-    }
+    expect(titleOf()[0]!.props.expanded).toBe(true);
+    expect(tree.root.findAll((node) => node.type === 'Text' && textOf(node).includes(event.calendarName))).not.toHaveLength(0);
     if (blocked) {
       expect(row.props.disabled).toBe(true);
       expect(row.props.accessibilityHint).toBe('calendar.importIssue.utcUntilOffsetShift');
@@ -605,7 +559,7 @@ describe("CalendarSyncScreen", () => {
       expect(row.props.accessibilityState).toEqual({ checked: true, disabled: false });
     }
     if (review) {
-      const dismiss = tree.root.findAll((node) => node.type === 'Pressable' && node.props.accessibilityLabel === 'calendar.autoSync.dismissSuggestion')[0]!;
+      const dismiss = byLabel(tree.root, 'calendar.autoSync.dismissSuggestion')[0]!;
       await TestRenderer.act(async () => { await (dismiss.props.onPress as () => Promise<void>)(); });
       expect(mocks.dismissMutateAsync).toHaveBeenCalledWith({ id: 'suggestion-ev-0' });
       expect(row.props.accessibilityState).toEqual({ checked: !blocked, disabled: blocked });
@@ -641,7 +595,7 @@ describe("CalendarSyncScreen", () => {
       await Promise.resolve();
     });
     const connect = tree!.root.find((node: TestNode) =>
-      node.props.children === "auth.signInWithGoogle" && typeof node.props.onClick === "function");
+      node.props.children === "calendar.notConnectedTitle" && typeof node.props.onClick === "function");
     await TestRenderer.act(async () => {
       (connect.props.onClick as () => void)();
       await Promise.resolve();
@@ -657,8 +611,6 @@ describe("CalendarSyncScreen", () => {
 
     expect(mocks.startGoogleAuth).toHaveBeenCalledWith({ returnUrl: "/calendar?import=1", forceConsent: true });
     expect(tree.root.findAll((node) => node.type === 'Switch')).toHaveLength(0);
-    const linkGlyph = tree.root.find((node) => node.type === LinkIcon);
-    expect(linkGlyph.props.color).toBe('#111111');
     expect(mocks.router.replace).not.toHaveBeenCalled();
     expect(mocks.router.replace).not.toHaveBeenCalledWith("/login?googleError=1");
   });
@@ -674,7 +626,7 @@ describe("CalendarSyncScreen", () => {
 
     expect(tree!.root.findAll((node) => node.props.children === "calendar.errorTitle")).not.toHaveLength(0);
     expect(tree!.root.findAll((node) => node.props.children === "calendar.notConnectedTitle")).toHaveLength(0);
-    const retry = tree!.root.find((node) => node.props.label === "calendar.retry" && typeof node.props.onClick === "function");
+    const retry = tree!.root.find((node) => node.props.children === "calendar.retry" && typeof node.props.onClick === "function");
     await TestRenderer.act(async () => {
       (retry.props.onClick as () => void)();
       await Promise.resolve();
@@ -786,7 +738,7 @@ describe("CalendarSyncScreen", () => {
       await Promise.resolve();
     });
     const reconnect = tree!.root.find((node: TestNode) =>
-      node.props.children === "auth.signInWithGoogle" && typeof node.props.onClick === "function");
+      node.props.children === "calendar.autoSync.reconnectCta" && typeof node.props.onClick === "function");
     await TestRenderer.act(async () => {
       (reconnect.props.onClick as () => void)();
       await Promise.resolve();
@@ -808,7 +760,7 @@ describe("CalendarSyncScreen", () => {
     });
 
     expect(mocks.router.replace).not.toHaveBeenCalled();
-    expect(tree.root.findAll((node: TestNode) => node.type === 'Text' && node.props.children === 'calendar.autoSync.proRequired')).toHaveLength(1);
+    expect(headings(tree.root, 'calendar.proTitle')).toHaveLength(1);
     expect(mocks.router.push).not.toHaveBeenCalledWith("/upgrade");
     expect(mocks.eventsQuery.refetch).not.toHaveBeenCalled();
   });
@@ -841,7 +793,7 @@ describe("CalendarSyncScreen", () => {
       await Promise.resolve();
       await Promise.resolve();
     });
-    expect(tree.root.findAll((node: TestNode) => node.props.children === expected).length).toBeGreaterThan(0);
+    expect(tree.root.findAll((node: TestNode) => typeof node.props.children === 'string' && node.props.children.includes(expected)).length).toBeGreaterThan(0);
   });
 
   function countEventTitles(root: {
@@ -855,19 +807,9 @@ describe("CalendarSyncScreen", () => {
     ).length;
   }
 
-  function findShowMore(root: {
-    findAll: (predicate: (node: { props: Record<string, unknown> }) => boolean) => {
-      props: Record<string, unknown>;
-    }[];
-  }) {
-    return root.findAll((node) => node.props.accessibilityLabel === "calendar.showMore");
-  }
-
-  it.each([false, true])("paints the pager and reveals the next page (reduced motion: %s)", async (reducedMotion) => {
+  it.each([false, true])("shows the pager and reveals the next page (reduced motion: %s)", async (reducedMotion) => {
     mocks.reducedMotion = reducedMotion;
     mocks.realPressTokens = true;
-    const { createTokensV2 } = await vi.importActual<typeof import('@/lib/theme')>('@/lib/theme');
-    const tokens = createTokensV2('purple', 'dark');
     mocks.eventsQuery.data = { status: "connected", events: buildEvents(45) };
 
     let tree: any;
@@ -879,19 +821,11 @@ describe("CalendarSyncScreen", () => {
 
     expect(countEventTitles(tree.root)).toBe(20);
 
-    const showMore = findShowMore(tree.root);
-    expect(showMore.length).toBeGreaterThan(0);
-
-    const pressable = tree.root.find(
-      (node: TestNode) =>
-        node.props.accessibilityRole === "button" &&
-        typeof node.props.onPress === "function" &&
-        node.props.accessibilityLabel === "calendar.showMore",
-    );
-
-    expectPressPaint(pressable, { fill: tokens.bgHover, borderRadius: 9999, scale: reducedMotion ? null : 0.96 });
+    const showMore = pillWith(tree.root, 'calendar.showMore');
+    expect(showMore).not.toHaveLength(0);
+    expect(textNodes(tree.root, 'calendar.showingCount({"shown":20,"total":45})')).toHaveLength(1);
     await TestRenderer.act(async () => {
-      (pressable.props.onPress as () => void)();
+      (showMore[0]!.props.onClick as () => void)();
       await Promise.resolve();
     });
 
@@ -914,32 +848,14 @@ describe("CalendarSyncScreen", () => {
 
     expect(countEventTitles(tree.root)).toBe(7);
     expect(tree.root.findAll((node: TestNode) => node.props.children === 'Event 0')).toHaveLength(0);
-    expect(findShowMore(tree.root)).toHaveLength(0);
+    expect(pillWith(tree.root, 'calendar.showMore')).toHaveLength(0);
 
-    const deselect = tree.root.find(
-      (node: TestNode) =>
-        node.props.accessibilityLabel === "calendar.deselectAll" &&
-        typeof node.props.onPress === "function",
-    );
-    TestRenderer.act(() => {
-      (deselect.props.onPress as () => void)();
-    });
-    const select = tree.root.find(
-      (node: TestNode) =>
-        node.props.accessibilityLabel === "calendar.selectAll" &&
-        typeof node.props.onPress === "function",
-    );
-    expect(select.props.accessibilityState).toEqual({ selected: false });
-    TestRenderer.act(() => {
-      (select.props.onPress as () => void)();
-    });
-    expect(
-      tree.root.find(
-        (node: TestNode) =>
-          node.props.accessibilityLabel === "calendar.deselectAll" &&
-          typeof node.props.onPress === "function",
-      ).props.accessibilityState,
-    ).toEqual({ selected: true });
+    const toggleAll = (label: string) => TestRenderer.act(() => { (pillWith(tree.root, label)[0]!.props.onClick as () => void)(); });
+    toggleAll('calendar.deselectAll');
+    expect(pillWith(tree.root, 'calendar.selectAll')).toHaveLength(1);
+    expect(pillWith(tree.root, 'calendar.deselectAll')).toHaveLength(0);
+    toggleAll('calendar.selectAll');
+    expect(pillWith(tree.root, 'calendar.deselectAll')).toHaveLength(1);
   });
 
   it("shows the source calendar name in each event's meta", async () => {
@@ -1073,12 +989,12 @@ describe("CalendarSyncScreen", () => {
 
     expect(
       tree.root.findAll(
-        (node: TestNode) => node.props.children === "offline.title",
+        (node: TestNode) => node.props.children === "offline.calendar.title",
       ).length,
     ).toBeGreaterThan(0);
     expect(
       tree.root.findAll(
-        (node: TestNode) => node.props.children === "offline.description",
+        (node: TestNode) => node.props.children === "offline.calendar.reason",
       ).length,
     ).toBeGreaterThan(0);
     expect(
@@ -1222,7 +1138,7 @@ describe("CalendarSyncScreen", () => {
     const row = tree.root.find((node) => node.type === 'Pressable' && node.props.accessibilityRole === 'checkbox');
     expect(row.props.accessibilityState).toEqual({ checked: true, disabled: false });
     expect(row.props.accessibilityHint).toBeUndefined();
-    expect(tree.root.findAll((node) => node.type === 'Text' && node.props.children === 'calendar.recurrenceMonthly')).toHaveLength(1);
+    expect(tree.root.findAll((node) => node.type === 'Text' && textOf(node).includes('calendar.recurrenceMonthly'))).toHaveLength(1);
     const importPill = tree.root.find((node) => typeof node.props.onClick === 'function' && typeof node.props.children === 'string' && node.props.children.includes('calendar.importButton'));
     expect(importPill.props.disabled).toBe(false);
     await TestRenderer.act(async () => { (importPill.props.onClick as () => void)(); await Promise.resolve(); });
@@ -1232,26 +1148,16 @@ describe("CalendarSyncScreen", () => {
   });
 
   it.each([
-    ["hands a full success to the result dialog with the server count", [{ status: "Success", habitId: "h1", title: "Event 0", error: null }, { status: "Success", habitId: "h2", title: "Event 1", error: null }], 2],
-    ["keeps a partial failure in the sheet", [{ status: "Success", habitId: "h1", title: "Event 0", error: null }, { status: "Failed", habitId: null, title: "Event 1", error: "boom" }], null],
-  ] as const)("%s when the guided flows are on", async (_case, results, handedCount) => {
-    const onImported = vi.fn();
-    importHandoff.onImported = onImported;
+    ["shows the done moment after a full success", [{ status: "Success", habitId: "h1", title: "Event 0", error: null }, { status: "Success", habitId: "h2", title: "Event 1", error: null }]],
+    ["keeps a partial failure on the done moment", [{ status: "Success", habitId: "h1", title: "Event 0", error: null }, { status: "Failed", habitId: null, title: "Event 1", error: "boom" }]],
+  ] as const)("%s", async (_case, results) => {
     mocks.eventsQuery.data = { status: "connected", events: buildEvents(2) };
     mocks.bulkMutateAsync.mockResolvedValue({ results });
     let tree!: CalendarSyncTree;
     await TestRenderer.act(async () => { tree = TestRenderer.create(<CalendarSyncScreen />); await Promise.resolve(); await Promise.resolve(); });
     const importPill = tree.root.find((node) => typeof node.props.onClick === "function" && typeof node.props.children === "string" && node.props.children.includes("calendar.importButton"));
     await TestRenderer.act(async () => { (importPill.props.onClick as () => void)(); await Promise.resolve(); await Promise.resolve(); });
-    const done = tree.root.findAll((node) => node.props.children === "calendar.importDone").length;
-    if (handedCount === null) {
-      expect(onImported).not.toHaveBeenCalled();
-      expect(done).toBeGreaterThan(0);
-    } else {
-      expect(onImported).toHaveBeenCalledWith(handedCount);
-      expect(done).toBe(0);
-    }
-    importHandoff.onImported = undefined;
+    expect(headings(tree.root, 'calendar.doneTitle').length).toBeGreaterThan(0);
   });
 
   it("lists imported habits and keeps partial failures visible", async () => {
@@ -1290,19 +1196,12 @@ describe("CalendarSyncScreen", () => {
     expect(mocks.queryClient.invalidateQueries).toHaveBeenCalledWith({
       queryKey: [...calendarKeys.all, 'manual-fetch'],
     });
-    expect(
-      tree.root.findAll(
-        (node: TestNode) => node.props.children === "calendar.importDone",
-      ).length,
-    ).toBeGreaterThan(0);
+    expect(headings(tree.root, 'calendar.doneTitle')).toHaveLength(1);
     const doneRows = tree.root.findAll(
       (node: TestNode & { type?: unknown }) =>
         node.type === "ListRow" && node.props.children === habitName,
     );
     expect(doneRows).toHaveLength(1);
-    const group = tree.root.findAllByType(SettingsGroup).find((node: TestNode) => React.Children.count(node.props.children) === 2);
-    expect(group).toBeDefined();
-    expect(group.findAll((node: TestNode & { type?: unknown }) => node.type === "View" && (StyleSheet.flatten(node.props.style) as ViewStyle | undefined)?.height === StyleSheet.hairlineWidth)).toHaveLength(1);
     expect(doneRows[0]!.props.chevron).toBe(false);
     expect(doneRows[0]!.props.textMode).toBe("personal");
     const goToHabits = tree.root.find(

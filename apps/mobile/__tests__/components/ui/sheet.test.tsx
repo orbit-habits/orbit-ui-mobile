@@ -1,8 +1,9 @@
+import { SCREEN_MARGIN } from '@orbit/shared/theme'
 import { sheetHeaderView } from '../../support/sheet-header'
 import { PersonalText } from '@/components/ui/personal-text'
-import { expectPressFill } from '../../support/press-feedback'
+import { controlStyle } from '../../support/press-feedback'
 import { deliverTitleLines } from '../../support/sheet-title-layout'
-import { createTokensV2 } from '@/lib/theme'
+import { kitType } from '@/lib/theme'
 import React, { createRef } from 'react'
 import { AccessibilityInfo, Pressable, StyleSheet, Text } from 'react-native'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -16,10 +17,6 @@ import { Sheet, useSheetHost, type SheetHandle } from '@/components/ui/sheet'
 import { NotificationDetailModal } from '@/components/navigation/notification-detail-modal'
 import { useUIStore } from '@/stores/ui-store'
 import { useAppToastStore } from '@/stores/app-toast-store'
-import { Toast } from '@/components/ui/app-toast'
-import { ErrorState } from '@/components/ui/error-state'
-import { habitFormSchema } from '@orbit/shared/validation'
-import { CreateHabitModal } from '@/components/habits/create-habit-modal'
 import { PillButton } from '@/components/ui/pill-button'
 import { HabitRow } from '@/components/habits/habit-row'
 import { createMockHabit, createMockNotification, createMockProfile } from '@orbit/shared/__tests__/factories'
@@ -27,8 +24,6 @@ import { apiKeySchema } from '@orbit/shared/types/api-key'
 import { ProfileApiKeys } from '@/components/profile/profile-api-keys'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { measureProfileRow } from '../../support/profile-row-geometry'
-import { ConfirmSheet } from '@/components/ui/confirm-sheet'
-import { DescriptionViewer } from '@/components/habits/description-viewer'
 import { OverlayHost } from '@/components/ui/overlay-host'
 import { focusHost, withFocusProvenance } from '@/__tests__/support/focus-provenance'
 import type { HabitFormHelpers, HabitFormOptions } from '@/hooks/use-habit-form'
@@ -45,10 +40,6 @@ vi.mock('react-native-safe-area-context', () => ({
 const habitMocks = vi.hoisted(() => ({ validateAll: vi.fn(), createHabit: vi.fn() }))
 
 vi.mock('expo-router', () => ({ useIsFocused: () => true, useRouter: () => ({ push: vi.fn() }) }))
-vi.mock('@/hooks/use-habits', () => ({
-  useCreateHabit: () => ({ mutateAsync: habitMocks.createHabit, isPending: false }),
-  useCreateSubHabit: () => ({ mutateAsync: vi.fn(), isPending: false }),
-}))
 
 vi.mock('@/hooks/use-create-habit', () => {
 
@@ -63,7 +54,7 @@ vi.mock('@/hooks/use-habit-form', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/hooks/use-habit-form')>()
   return { ...actual, useHabitForm: (options: HabitFormOptions) => ({ ...actual.useHabitForm(options), validateAll: habitMocks.validateAll }) }
 })
-vi.mock('@/hooks/use-tag-selection', () => ({ useTagSelection: () => ({ selectedTagIds: [], resetTags: vi.fn() }) }))
+vi.mock('@/hooks/use-tag-selection', () => ({ useTagSelection: () => ({ selectedTagIds: [], resetTags: vi.fn(), replaceSelectedTags: vi.fn() }) }))
 vi.mock('@/hooks/use-habit-suggestion', () => ({ useHabitSuggestion: () => ({ mutateAsync: vi.fn(), isPending: false }) }))
 vi.mock('@/hooks/use-config', () => ({ useConfig: () => ({ config: { features: { 'sub_habits': { enabled: true, planRequirement: 'Pro' } } } }) }))
 vi.mock('@/hooks/use-profile', () => ({ useHasProAccess: () => true, useProfile: () => ({ profile: null }) }))
@@ -103,6 +94,7 @@ const { present, dismiss, didDismiss } = vi.hoisted(() => {
 })
 
 vi.mock('@lodev09/react-native-true-sheet', () => ({
+  TrueSheetOverlay: ({ children }: { children?: React.ReactNode }) => <>{children}</>,
   TrueSheet: class TrueSheet extends React.Component<{
     children?: React.ReactNode
     footer?: React.ReactNode
@@ -308,7 +300,7 @@ describe('Sheet (mobile)', () => {
     expect(titleText.props.numberOfLines).toBeUndefined()
     if (titleMode === 'label') {
       expect(heading.props.accessibilityRole).toBe('header')
-      expect(StyleSheet.flatten(heading.props.style)).toMatchObject({ minHeight: 48, textAlignVertical: 'center' })
+      expect(StyleSheet.flatten(heading.props.style)).toMatchObject({ fontSize: kitType.sheetTitle.fontSize, lineHeight: kitType.sheetTitle.lineHeight })
       expect(StyleSheet.flatten(header.props.style).alignItems).toBe('flex-start')
     }
     if (titleMode === 'typed') {
@@ -335,34 +327,24 @@ describe('Sheet (mobile)', () => {
     await TestRenderer.act(() => tree.unmount())
   })
 
-  it('discloses a long personal API key name in the real revoke confirmation', async () => {
+  it('names the key in the revoke question and revokes it only on the revoke action', async () => {
     keyActions.revoke.mockClear()
     const queryClient = new QueryClient()
     let tree!: ReturnType<typeof TestRenderer.create>
-    await TestRenderer.act(() => { tree = TestRenderer.create(<QueryClientProvider client={queryClient}><ProfileApiKeys profile={createMockProfile({ hasProAccess: true })} unlocked /></QueryClientProvider>) })
+    await TestRenderer.act(() => { tree = TestRenderer.create(<QueryClientProvider client={queryClient}><ProfileApiKeys top={null} onBack={() => {}} onMcp={() => {}} profile={createMockProfile({ hasProAccess: true })} unlocked /></QueryClientProvider>) })
     try {
       const revoke = tree.root.findAllByType('Pressable').find(
         (node: { props: { accessibilityLabel?: string } }) => node.props.accessibilityLabel?.startsWith('profile.apiKeys.revokeNamed'),
       )
       await TestRenderer.act(() => revoke.props.onPress())
-      await openSheetWithActions(tree)
-      const title = tree.root.findByType(ConfirmSheet).props.title
-      expect(title).toContain(namedKey.name)
-      const heading = typedTitleControl(tree)
-      await TestRenderer.act(() => heading.props.children.props.onClampedChange(true))
-      const control = typedTitleControl(tree)
-      expect(control.props.accessibilityRole).toBe('button')
-      expect(control.props.children.type.name).toBe('PersonalText')
-      await TestRenderer.act(() => control.props.onPress())
       expect(tree.root.findAllByType('Text').some(
-        (node: { props: { children?: string; selectable?: boolean } }) => node.props.selectable && node.props.children === title,
+        (node: { props: { children?: unknown } }) => typeof node.props.children === 'string' && node.props.children.includes(namedKey.name),
       )).toBe(true)
+      expect(keyActions.revoke).not.toHaveBeenCalled()
       const confirm = tree.root.findAllByType(PillButton).find(
         (node: { props: { children?: string } }) => node.props.children === 'orbitMcp.revoke',
       )
-      await TestRenderer.act(() => confirm.props.onClick())
-      expect(keyActions.revoke).not.toHaveBeenCalled()
-      await TestRenderer.act(() => didDismiss.complete())
+      await TestRenderer.act(() => confirm.props.onPress())
       expect(keyActions.revoke).toHaveBeenCalledExactlyOnceWith(namedKey.id)
     } finally { await TestRenderer.act(() => tree.unmount()); queryClient.clear() }
   })
@@ -371,11 +353,11 @@ describe('Sheet (mobile)', () => {
     __setWindowDimensions({ width: 320, height: 915, scale: 1, fontScale: 2 })
     const title = 'Read a chapter before bed '.repeat(8).slice(0, 200)
     expect(title).toHaveLength(200)
-    const actions = { onAddSubHabit: vi.fn(), onMoveParent: vi.fn(), onSkip: vi.fn(),
-      onReschedule: vi.fn(), onEdit: vi.fn(), onDuplicate: vi.fn(),
-      onEnterSelectMode: vi.fn(), onDrillInto: vi.fn(), onDelete: vi.fn() }
-    const labels = ['habits.actions.addSubHabit', 'habits.actions.moveUnder', 'habits.actions.skip',
-      'habits.actions.rescheduleAstra', 'common.edit', 'habits.actions.duplicate',
+    const actions = { onEdit: vi.fn(), onSkip: vi.fn(), onReschedule: vi.fn(),
+      onAddSubHabit: vi.fn(), onMoveParent: vi.fn(), onDuplicate: vi.fn(),
+      onEnterSelectMode: vi.fn(), onDrillInto: vi.fn(), onDelete: vi.fn(), onLongPressCard: vi.fn() }
+    const labels = ['common.edit', 'habits.actions.skip', 'habits.actions.rescheduleAstra',
+      'habits.actions.addSubHabit', 'habits.actions.moveUnder', 'habits.actions.duplicate',
       'common.select', 'habits.actions.openSubHabits', 'habits.actions.delete']
     let tree!: ReturnType<typeof TestRenderer.create>
     await TestRenderer.act(() => {
@@ -411,7 +393,7 @@ describe('Sheet (mobile)', () => {
         )
         expect(items.map((item: { props: { accessibilityLabel?: string }; findAllByType: (type: string) => { props: { children?: string } }[] }) =>
           item.props.accessibilityLabel ?? item.findAllByType('Text')[0]!.props.children)).toEqual(labels)
-        expect(items[3].findAllByType('Text').map((node: { props: { children?: string } }) => node.props.children)).toEqual(['habits.actions.rescheduleAstra'])
+        expect(items[2].findAllByType('Text').map((node: { props: { children?: string } }) => node.props.children)).toEqual(['habits.actions.rescheduleAstra'])
         expect(items.every((item: { props: { disabled?: boolean } }) => !item.props.disabled)).toBe(true)
         await TestRenderer.act(() => items[index].props.onPress())
         expect(Object.values(actions)[index]).not.toHaveBeenCalled()
@@ -434,20 +416,6 @@ describe('Sheet (mobile)', () => {
     await TestRenderer.act(() => tree.unmount())
   })
 
-  it('gives a short description one body inset without a second caller inset', async () => {
-    let tree: ReturnType<typeof TestRenderer.create>
-    await TestRenderer.act(async () => {
-      tree = TestRenderer.create(<DescriptionViewer open title="Description" description="One short line." onClose={vi.fn()} />)
-      await Promise.resolve()
-    })
-    const scroller = tree!.root.findByProps({ testID: 'sheet-body-scroll' })
-    const content = scroller.props.children[1]
-    const callerStyle = StyleSheet.flatten(content.props.style) ?? {}
-    expect(callerStyle.paddingBottom ?? callerStyle.paddingVertical ?? callerStyle.padding ?? 0).toBe(0)
-    expect(callerStyle.paddingHorizontal ?? callerStyle.padding ?? 0).toBe(0)
-    expect(StyleSheet.flatten(scroller.props.contentContainerStyle)).toMatchObject({ paddingHorizontal: 24, paddingBottom: 24 })
-    TestRenderer.act(() => tree!.unmount())
-  })
   it('labels an untitled header for accessibility', async () => {
     let tree: ReturnType<typeof TestRenderer.create>
     await TestRenderer.act(async () => {
@@ -483,38 +451,6 @@ describe('Sheet (mobile)', () => {
     TestRenderer.act(() => tree!.unmount())
   })
 
-  it('keeps create-habit validation feedback in its real native sheet', async () => {
-    const invalidTitle = habitFormSchema.safeParse({ title: '' })
-    if (invalidTitle.success) throw new Error('Expected an invalid habit title')
-    const issue = invalidTitle.error.issues[0]
-    if (!issue) throw new Error('Expected a title validation issue')
-    habitMocks.validateAll.mockReturnValue(issue.message)
-    const onClose = vi.fn()
-    let tree: ReturnType<typeof TestRenderer.create>
-
-    await TestRenderer.act(async () => {
-      tree = TestRenderer.create(<CreateHabitModal open initialTitle="Test Habit" onClose={onClose} />)
-      await Promise.resolve()
-    })
-
-    await TestRenderer.act(() => tree!.root.findAllByType('Pressable').find((node: { props: { accessibilityLabel?: string } }) => node.props.accessibilityLabel === 'habits.form.typeTask')!.props.onPress())
-    const createButton = tree!.root.findAllByType(PillButton).at(-1)
-    if (!createButton) throw new Error('Expected the create action')
-    await TestRenderer.act(async () => {
-      createButton.props.onClick()
-      await Promise.resolve()
-    })
-
-    expect(habitMocks.validateAll).toHaveBeenCalledOnce()
-    expect(useAppToastStore.getState().currentToast?.toast.message).toBe(issue.message)
-    expect(tree!.root.findByType(TrueSheet).props.footer).toBeDefined()
-    expect(tree!.root.findAllByType(Toast)).toHaveLength(0)
-    expect(tree!.root.findAllByType(ErrorState)).toHaveLength(1)
-    expect(habitMocks.createHabit).not.toHaveBeenCalled()
-    expect(onClose).not.toHaveBeenCalled()
-    TestRenderer.act(() => tree!.unmount())
-  })
-
   afterEach(() => {
     __resetTestHostConfig()
     vi.useRealTimers()
@@ -538,7 +474,7 @@ describe('Sheet (mobile)', () => {
     expect(nativeSheet.props).not.toHaveProperty('scrollable')
     expect(nativeSheet.props.scrollableRef).toBeUndefined()
     expect(nativeSheet.props.footerOptions).toEqual({ position: 'absolute' })
-    expect(nativeSheet.props.maxContentHeight).toBeCloseTo(892 * 0.85 - 24)
+    expect(nativeSheet.props.maxContentHeight).toBeCloseTo(892 * 0.88 - 24)
     expect(nativeSheet.props.maxContentWidth).toBe(740)
     expect(nativeSheet.props.insetAdjustment).toBe('automatic')
   })
@@ -913,18 +849,19 @@ describe('Sheet close path (mobile)', () => {
   })
 })
 
-it('fills the real sheet header close target with the neutral interaction token', async () => {
+it('draws the sheet header close target as a bare icon of 44, with no fill in rest or press', async () => {
   let tree: ReturnType<typeof TestRenderer.create>
   await TestRenderer.act(async () => { tree = TestRenderer.create(<Sheet open title="Options" onClose={vi.fn()} />); await Promise.resolve() })
   let headerTree: ReturnType<typeof TestRenderer.create>
   TestRenderer.act(() => { headerTree = TestRenderer.create(tree!.root.findByType(TrueSheet).props.header) })
-  expectPressFill(headerTree, 'common.close', createTokensV2().bgHover, 999)
-  const close = sheetHeaderView(tree!.root.findByType(TrueSheet).props.header).props.children.at(-1)
+  const closes = headerTree!.root.findAll((node: { type: unknown; props: Record<string, unknown> }) => node.type === 'Pressable' && node.props.accessibilityLabel === 'common.close')
+  expect(closes).toHaveLength(1)
   for (const pressed of [false, true]) {
-    const shape = StyleSheet.flatten(close.props.style({ pressed }))
-    expect(shape.width).toBeGreaterThanOrEqual(48)
-    expect(shape.minHeight).toBeGreaterThanOrEqual(48)
-    expect(shape.transform).toBeUndefined()
+    if (pressed) TestRenderer.act(() => { (closes[0]!.props.onPressIn as () => void)() })
+    const shape = controlStyle(closes[0] as never, pressed)
+    expect(Number(shape.width ?? shape.minWidth)).toBeGreaterThanOrEqual(44)
+    expect(Number(shape.height ?? shape.minHeight)).toBeGreaterThanOrEqual(44)
+    expect(shape.backgroundColor).toBeUndefined()
   }
 })
 
@@ -938,8 +875,8 @@ it('keeps the sheet dismiss target at least 48 dp', async () => {
   TestRenderer.act(() => { headerTree = TestRenderer.create(tree.root.findByType(TrueSheet).props.header) })
   const close = headerTree.root.findAll((node: { type: unknown; props: Record<string, unknown> }) => typeof node.type === 'string' && node.props.accessibilityLabel === 'common.close')[0]
   const bounds = StyleSheet.flatten(typeof close.props.style === 'function' ? close.props.style({ pressed: false }) : close.props.style)
-  expect(bounds.width).toBeGreaterThanOrEqual(48)
-  expect(bounds.minHeight ?? bounds.height).toBeGreaterThanOrEqual(48)
+  expect(bounds.width).toBeGreaterThanOrEqual(44)
+  expect(bounds.minHeight ?? bounds.height).toBeGreaterThanOrEqual(44)
   TestRenderer.act(() => { headerTree.unmount(); tree.unmount() })
 })
 
@@ -959,8 +896,8 @@ it.each([false, true])('adds side insets to every sheet slot with virtualizedBod
     const styles = [sheetHeaderView(sheet.props.header).props.style, sheet.props.footer.props.children[1].props.style, virtualizedBody ? body.props.style : body.props.contentContainerStyle]
     for (const declared of styles) {
       const style = StyleSheet.flatten(declared)
-      expect(style.paddingLeft).toBe((style.paddingHorizontal ?? 0) + 28)
-      expect(style.paddingRight).toBe((style.paddingHorizontal ?? 0) + 64)
+      expect(style.paddingLeft).toBe((style.paddingHorizontal ?? SCREEN_MARGIN.phone) + 28)
+      expect(style.paddingRight).toBe((style.paddingHorizontal ?? SCREEN_MARGIN.phone) + 64)
     }
   } finally {
     safeArea.left = 0

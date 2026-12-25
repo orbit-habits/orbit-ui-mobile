@@ -47,6 +47,7 @@ import noTextIconAction from "../../eslint-rules/no-text-icon-action.cjs"
 import noMutatingServerAuthFetch from "../../eslint-rules/no-mutating-server-auth-fetch.cjs"
 import storeSelectorRequired from "../../eslint-rules/store-selector-required.cjs"
 import noQuerySpread from "../../eslint-rules/no-query-spread.cjs"
+import { typeSource } from "../../eslint-rules/type-source.cjs"
 
 const maxButtonWordControls = [
   { name: "button", labelProps: ["children"] },
@@ -58,7 +59,6 @@ const maxButtonWordControls = [
   { name: "BottomTabBar", collectionProps: ["items"] },
   { name: "ListRow", labelProps: ["title", "action.label"], iconAction: true },
   // Ruling 7 of #2121: a quick option is an answer of at most 4 words, and the destination action of a result dialog takes 4.
-  { name: "OptionCard", labelProps: ["label"], maxWords: 4 },
   { name: "ResultDialog", labelProps: ["primaryLabel"], maxWords: 4 },
 ]
 
@@ -72,6 +72,7 @@ const LIE_1_EXCEPTIONS = [
   "__tests__/support/chromium.test.ts",
 ]
 const LIE_2_EXCEPTIONS = [
+  "__tests__/support/app-style-source.ts",
   "__tests__/app/fonts.test.ts",
   "__tests__/app/unused-motion-css.test.ts",
   "__tests__/components/calendar/calendar-grid-tokens.test.ts",
@@ -117,10 +118,7 @@ export default [
   ...tseslint.configs.recommendedTypeChecked,
   {
     languageOptions: {
-      parserOptions: {
-        projectService: true,
-        tsconfigRootDir: import.meta.dirname,
-      },
+      parserOptions: typeSource(import.meta.dirname, ["**/*.d.ts"]),
     },
   },
   {

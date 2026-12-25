@@ -12,7 +12,6 @@ vi.mock('react-i18next', async (importOriginal) => ({ ...await importOriginal<ty
 vi.mock('expo-router', () => ({ useRouter: () => ({ push: vi.fn() }) }))
 vi.mock('@/lib/api-client', () => ({ apiClient: vi.fn() }))
 vi.mock('@/hooks/use-profile', () => ({ useProfile: () => ({ profile: { hasProAccess: false } }) }))
-vi.mock('@/hooks/use-habits', () => ({ useHabitMetrics: () => ({ isPending: false, isError: false, refetch: vi.fn() }) }))
 
 vi.mock('@/hooks/use-habit-queries', () => {
 
@@ -30,7 +29,7 @@ it.each([3, 0])('preserves the saved window when the live recap has %s scheduled
   })
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   let view!: GeometryTree
-  await act(() => { view = create(<QueryClientProvider client={client}><MetricsCard metricsCard={{ period: 'week', completionRate: 50, activeDays: 3, totalCompletions: 3, totalScheduled: 6, currentStreak: 3, bestStreak: 9, hasData: true, surfaceId: 'progress' }} /></QueryClientProvider>) as GeometryTree })
+  await act(() => { view = create(<QueryClientProvider client={client}><MetricsCard metricsCard={{ period: 'week', completionRate: 50, activeDays: 3, totalCompletions: 3, totalScheduled: 6, currentStreak: 3, bestStreak: 9, hasData: true, surfaceId: 'progress' }} /></QueryClientProvider>) })
   await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)) })
   expect(apiClient).not.toHaveBeenCalled()
   expect(view.root.findAll(node => typeof node.type === 'string' && node.props.testID === 'block-frame-resting')).toHaveLength(1)

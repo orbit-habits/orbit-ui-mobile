@@ -1,5 +1,4 @@
 import React from 'react'
-import { StyleSheet } from 'react-native'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMockHabit, createMockRescheduleSuggestion } from '@orbit/shared/__tests__/factories'
 import type { RescheduleSuggestion } from '@orbit/shared/types/habit'
@@ -35,9 +34,6 @@ vi.mock('@/hooks/use-time-format', () => ({
   useTimeFormat: () => ({ displayTime: (value: string) => value }),
 }))
 vi.mock('@/hooks/use-app-toast', () => ({ useAppToast: () => ({ showError: mockShowError }) }))
-vi.mock('@/hooks/use-habits', () => ({
-  useUpdateHabit: () => ({ mutateAsync: mockUpdateMutateAsync, isPending: mockUpdateIsPending }),
-}))
 
 vi.mock('@/hooks/use-update-habit', () => {
 
@@ -90,9 +86,9 @@ describe('RescheduleSheet (mobile)', () => {
     const actions = tree.root.findAll((node) => node.type === 'SheetActions')[0]!
     expect(actions).toBeDefined()
     expect(actions.findAll((node) => node.type === 'View' && node.props.testID === 'action-row')).toHaveLength(1)
-    expect(actions.findAll((node) => node.type === 'Pressable' && typeof node.props.testID === 'string').map((node) => node.props.testID)).toEqual(['button-ghost-sm', 'button-primary-sm'])
+    expect(actions.findAll((node) => node.type === 'Pressable' && typeof node.props.testID === 'string').map((node) => node.props.testID)).toEqual(['button-primary-sm', 'button-ghost-sm'])
     const terminalAction = state === 'free' ? 'upgrade' : state === 'error' ? 'askDate' : 'accept'
-    expect(sheetSlotButtons(tree.root, 'SheetActions')).toEqual(['habits.reschedule.dismiss', terminalAction === 'askDate' ? 'habits.reschedule.suggestDate' : `habits.reschedule.${terminalAction}`])
+    expect(sheetSlotButtons(tree.root, 'SheetActions')).toEqual([terminalAction === 'askDate' ? 'habits.reschedule.suggestDate' : `habits.reschedule.${terminalAction}`, 'habits.reschedule.dismiss'])
     expect(sheetSlotButtons(tree.root, 'SheetBody')).toEqual([])
     if (state === 'error') {
       const action = tree.root.findAll(node => node.type === 'Pressable' && node.findAll(child => child.type === 'Text' && child.props.children === 'habits.reschedule.suggestDate').length > 0)[0]!
@@ -252,12 +248,16 @@ describe('RescheduleSheet (mobile)', () => {
     expect(mockRefetch).toHaveBeenCalled()
   })
 
-  it('rests Orbit with the offline reason while the suggestion request waits offline', () => {
+  it('says that there is no plan instead of an empty window', () => {
+    const tree = render(<RescheduleSheet open onOpenChange={vi.fn()} habit={overdueHabit} />)
+    expect(hasText(tree.root, 'habits.reschedule.error')).toBe(true)
+  })
+
+  it('shows the offline reason while the suggestion request waits offline', () => {
     mockReschedule.isPaused = true
 
     const tree = render(<RescheduleSheet open onOpenChange={vi.fn()} habit={overdueHabit} />)
 
-    expect(tree.root.findAll((node) => node.type === 'Svg' && node.props.testID === 'orbit-mascot')[0]!.props['data-orbit-state']).toBe('descansando')
     expect(hasText(tree.root, 'shell.composer.offline.reason')).toBe(true)
     expect(tree.root.findAll((node) => node.type === 'View' && node.props.testID === 'skeleton-unit-habit-row')).toHaveLength(0)
   })
@@ -272,27 +272,20 @@ describe('RescheduleSheet (mobile)', () => {
     expect(skeletons.length).toBeGreaterThanOrEqual(1)
     expect(tree.root.findAll((node) => node.type === 'View' && node.props.testID === 'skeleton-unit-habit-row')).toHaveLength(2)
     expect(tree.root.findAll((node) => node.type === 'View' && node.props.testID === 'skeleton-unit-habit-row' && node.props.accessibilityRole === 'progressbar')).toHaveLength(1)
-    expect(tree.root.findAll((node) => node.type === 'Svg' && node.props.testID === 'orbit-mascot')[0]!.props['data-orbit-state']).toBe('pensando')
     const actions = tree.root.findAll((node) => node.type === 'SheetActions')[0]!
     expect(actions.findAll((node) => node.type === 'Pressable' && typeof node.props.testID === 'string' && String(node.props.testID).startsWith('button-'))).toHaveLength(0)
   })
 
-  it('keeps the title accessible without showing it and labels the proposal with Astra', () => {
+  it('shows its title, one Orbit on the edge and the label of the proposal', () => {
     mockProfile = { hasProAccess: true, language: 'pt-BR' }
     mockReschedule.suggestion = createMockRescheduleSuggestion({ dueDate: '2026-08-20', dueTime: '07:30:00' })
     const tree = render(<RescheduleSheet open onOpenChange={vi.fn()} habit={overdueHabit} />)
     const sheet = tree.root.findAll((node) => node.type === 'Sheet')[0]!
-    expect(sheet.props.accessibleTitle).toBe('habits.reschedule.title')
-    expect(sheet.props.title).toBeUndefined()
-    expect(hasText(tree.root, 'habits.reschedule.title')).toBe(false)
+    expect(sheet.props.title).toBe('habits.reschedule.title')
     expect(hasText(tree.root, 'habits.form.proposedByAstra')).toBe(true)
     const date = tree.root.findAll((node) => node.type === 'Text' && node.props.testID === 'reschedule-proposed-schedule')[0]!
     expect(date.props.children).toEqual(['qui., 20 de ago.', ' · 07:30:00'])
-    const mascots = tree.root.findAll((node) => node.type === 'Svg' && node.props.testID === 'orbit-mascot')
-    expect(mascots).toHaveLength(1)
-    expect(mascots[0]!.props).toMatchObject({ width: 48, accessible: false, 'data-orbit-state': 'parado' })
-    const name = tree.root.findAll((node) => node.type === 'Text' && node.props.children === 'Orbit')[0]!
-    expect(JSON.stringify(name.props.style)).not.toContain('uppercase')
+    expect(tree.root.findAll((node) => node.type === 'Svg' && node.props.testID === 'orbit-mascot')).toHaveLength(0)
   })
 
   it('adds the year to a proposed date outside the account year', () => {

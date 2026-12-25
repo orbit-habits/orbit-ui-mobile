@@ -55,6 +55,7 @@ async function chooseInboxAction(label: string) {
     fireEvent.pointerDown(screen.getByRole('button', { name: 'Alert options' }), { button: 0, ctrlKey: false })
     await vi.dynamicImportSettled()
   })
+  await advance(400)
   fireEvent.click(screen.getByRole('menuitem', { name: label }))
 }
 
@@ -116,23 +117,23 @@ it.each([412, 1352])('offers both inbox menu actions and small clear-all confirm
   const trigger = screen.getByRole('button', { name: 'Alert options' })
   fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false })
   await waitForLazyContent()
-  const menu = await screen.findByRole('menu', { name: 'Alert options' })
+  const menu = await screen.findByRole('menu', { name: 'Alerts' })
   expect(menu).toHaveAttribute('id', trigger.getAttribute('aria-controls'))
-  expect(within(menu).getAllByRole('menuitem').map((item) => item.textContent)).toEqual(['Mark all read', 'Clear all'])
-  fireEvent.click(within(menu).getByRole('menuitem', { name: 'Clear all' }))
+  expect(within(menu).getAllByRole('menuitem').map((item) => item.textContent)).toEqual(['Mark all as read', 'Delete all'])
+  fireEvent.click(within(menu).getByRole('menuitem', { name: 'Delete all' }))
 
   const actions = within(screen.getByRole('dialog')).getAllByRole('button').filter(
     (button) => button.closest('[data-slot="action-row"]'),
   )
   expect.soft(actions.map((button) => button.getAttribute('aria-label') ?? button.textContent)).toEqual(['Cancel', 'Delete'])
-  expect.soft(actions.map((button) => button.dataset.variant)).toEqual(['ghost', 'destructive'])
+  expect.soft(actions.map((button) => button.dataset.variant)).toEqual(['primary', 'destructive'])
   expect.soft(actions.map((button) => button.dataset.size)).toEqual(['sm', 'sm'])
 })
 
 it.each([
   ['mark one read', 'markNotificationRead', "Couldn't mark that alert read. Try again."],
   ['mark all read', 'markAllNotificationsRead', "Couldn't mark the alerts read. Try again."],
-  ['clear all', 'deleteAllNotifications', "Couldn't clear the alerts. Try again."],
+  ['clear all', 'deleteAllNotifications', "Couldn't delete the alerts. Try again."],
 ] as const)('announces a rejected %s action and restores the unread cache', async (_label, actionName, message) => {
   const deferred = deferredResult()
   actionMocks[actionName].mockReturnValueOnce(deferred.promise)
@@ -140,11 +141,11 @@ it.each([
 
   if (actionName === 'markNotificationRead') {
     fireEvent.click(screen.getByRole('button', { name: /unread/ }))
-    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Mark as read' }))
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Mark read' }))
   } else if (actionName === 'markAllNotificationsRead') {
-    await chooseInboxAction('Mark all read')
+    await chooseInboxAction('Mark all as read')
   } else {
-    await chooseInboxAction('Clear all')
+    await chooseInboxAction('Delete all')
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete' }))
   }
 
@@ -186,7 +187,9 @@ it('runs out the delayed delete failure and holds it while the pointer rests on 
 
   fireEvent.click(screen.getByRole('button', { name: /Reminder\. unread/ }))
   fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete' }))
-  await advance(5000)
+  await advance(400)
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  await advance(4600)
   deferred.reject()
   await flushPromises()
   await act(async () => { await vi.dynamicImportSettled() })
@@ -227,8 +230,8 @@ it('takes the replaced account notification off the screen instead of holding it
   await act(async () => { await useAuthStore.getState().checkSession() })
 
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-  expect(screen.queryByRole('button', { name: 'Mark as read' })).not.toBeInTheDocument()
-  await chooseInboxAction('Clear all')
+  expect(screen.queryByRole('button', { name: 'Mark read' })).not.toBeInTheDocument()
+  await chooseInboxAction('Delete all')
   expect(screen.getByRole('dialog')).toBeInTheDocument()
   respondWithAccount('user-3')
   await act(async () => { await useAuthStore.getState().checkSession() })
@@ -339,6 +342,5 @@ it('keeps focus on the list when its last row is deleted', () => {
   render(shell(true))
   screen.getByRole('button', { name: 'Delete: Reminder' }).focus()
   fireEvent.click(screen.getByRole('button', { name: 'Delete: Reminder' }))
-  expect(screen.getByRole('list', { name: 'Alerts' })).toHaveFocus()
-  expect(screen.getByText('Nothing to see here')).toBeInTheDocument()
+  expect(screen.getByRole('heading', { name: 'Nothing to see here' })).toHaveFocus()
 })

@@ -18,20 +18,18 @@ export const styles = StyleSheet.create({
     borderRadius: 999,
     overflow: 'hidden',
   },
+  selection: {
+    marginLeft: -SPACING.s12,
+  },
   bodyButton: {
     flex: 1,
     minWidth: 0,
+    minHeight: TOUCH_TARGET_MIN,
     alignSelf: 'stretch',
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
     borderRadius: 20,
-    overflow: 'hidden',
-  },
-  emojiWell: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    flexShrink: 0,
   },
   titleBlock: {
     flex: 1,
@@ -39,15 +37,9 @@ export const styles = StyleSheet.create({
     gap: 4,
   },
   meta: {
-    fontFamily: 'GeistMono_400Regular',
-    fontSize: 12,
-    lineHeight: 16.8,
-    fontVariant: ['tabular-nums'],
-  },
-  description: {
     fontFamily: 'Geist_400Regular',
-    fontSize: 14,
-    lineHeight: 21.7,
+    fontSize: 13,
+    lineHeight: 19,
   },
   trailing: {
     flexDirection: 'row',

@@ -34,12 +34,12 @@ afterEach(async () => {
 
 describe('HabitChecklist edit row at 320 dp', () => {
   it.each([
-    { flow: false, inset: SPACING.s24 + SPACING.s16 },
-    { flow: true, inset: SPACING.s16 },
-  ])('shows 12 characters of the item name with flow=$flow', async ({ flow, inset }) => {
+    { inset: SPACING.s24 + SPACING.s16 },
+    { inset: SPACING.s16 },
+  ])('shows 12 characters of the item name with a margin of $inset', async ({ inset }) => {
     __setWindowDimensions({ width: 320, height: 915, scale: 3.375, fontScale: 1 })
     await act(() => {
-      tree = create(<View style={{ width: 320, paddingHorizontal: inset }}><HabitChecklist editable flow={flow} items={[{ text: NAME, isChecked: false }]} onItemsChange={vi.fn()} /></View>) as GeometryTree
+      tree = create(<View style={{ width: 320, paddingHorizontal: inset }}><HabitChecklist editable items={[{ text: NAME, isChecked: false }]} onItemsChange={vi.fn()} /></View>)
     })
     const label = t('habits.form.checklistItemLabel', { n: 1 })
     const field = measureSafeArea(tree!.toJSON(), (host) => host.type === 'TextInput' && host.props.accessibilityLabel === label ? 'field' : undefined, { width: 320, height: 915 }, 3.375).get('field')!
@@ -56,7 +56,7 @@ describe('HabitChecklist edit row at 320 dp', () => {
       current = items
       return <View><PortalHost /><HabitChecklist editable items={items} onItemsChange={setItems} /></View>
     }
-    await act(() => { tree = create(<Harness />) as GeometryTree })
+    await act(() => { tree = create(<Harness />) })
     const pressables = () => tree!.root.findAll((node) => String(node.type) === 'Pressable')
     const named = (label: string): ReactTestInstance => pressables().find((node) => node.props.accessibilityLabel === label
       || node.findAll((child) => String(child.type) === 'Text' && child.props.children === label).length > 0)!
@@ -78,9 +78,37 @@ describe('HabitChecklist edit row at 320 dp', () => {
 
   it('keeps the inline row actions at 411 dp', async () => {
     __setWindowDimensions({ width: 411, height: 915, scale: 2.625, fontScale: 1 })
-    await act(() => { tree = create(<HabitChecklist editable items={[{ text: NAME, isChecked: false }]} onItemsChange={vi.fn()} />) as GeometryTree })
+    await act(() => { tree = create(<HabitChecklist editable items={[{ text: NAME, isChecked: false }]} onItemsChange={vi.fn()} />) })
     const labels = tree!.root.findAll((node) => String(node.type) === 'Pressable').map((node) => node.props.accessibilityLabel as string)
     expect(labels).toEqual(expect.arrayContaining(['moveChecklistItemUp', 'moveChecklistItemDown', 'duplicateChecklistItem', 'removeChecklistItem'].map((key) => t(`habits.form.${key}`))))
     expect(labels).not.toContain(t('habits.actions.more'))
+  })
+})
+
+describe('HabitChecklist with many steps', () => {
+  const steps = Array.from({ length: 50 }, (_, index) => ({ text: `Passo ${index + 1}`, isChecked: false }))
+  function Harness({ editable }: Readonly<{ editable: boolean }>) {
+    const [items, setItems] = useState<ChecklistItem[]>(steps)
+    return <View><PortalHost /><HabitChecklist editable={editable} interactive={!editable} items={items} onItemsChange={setItems}
+      onToggle={(index) => setItems(items.map((item, i) => (i === index ? { ...item, isChecked: !item.isChecked } : item)))} /></View>
+  }
+  const hosts = (type: string, label: string) => tree!.root.findAll((node) => String(node.type) === type && node.props.accessibilityLabel === label)
+
+  it('draws only the step that a person writes in', async () => {
+    await act(() => { tree = create(<Harness editable />) })
+    const field = (n: number) => hosts('TextInput', t('habits.form.checklistItemLabel', { n }))[0]!
+    const others = [1, 2, 4, 50].map((n) => ({ n, handler: field(n).props.onChangeText }))
+    await act(() => { (field(3).props.onChangeText as (value: string) => void)('Passo novo') })
+    expect(field(3).props.value).toBe('Passo novo')
+    for (const { n, handler } of others) expect(field(n).props.onChangeText).toBe(handler)
+  })
+
+  it('draws only the step that a person checks', async () => {
+    await act(() => { tree = create(<Harness editable={false} />) })
+    const row = (n: number) => hosts('Pressable', `Passo ${n}`)
+    const before = row(7)[0]!.props.onPress
+    await act(() => { (row(3)[0]!.props.onPress as () => void)() })
+    expect(row(3).some((node) => (node.props.accessibilityState as { checked?: boolean } | undefined)?.checked === true)).toBe(true)
+    expect(row(7)[0]!.props.onPress).toBe(before)
   })
 })

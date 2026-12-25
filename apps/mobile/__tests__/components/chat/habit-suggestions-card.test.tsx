@@ -15,7 +15,6 @@ import en from '@orbit/shared/i18n/en.json'
 
 vi.unmock('react-i18next')
 vi.mock('expo-router', () => ({ useRouter: () => ({ push: vi.fn() }) }))
-vi.mock('@/hooks/use-habits', () => ({ useHabits: vi.fn(), useLogHabit: vi.fn(), useHabitMetrics: vi.fn() }))
 
 vi.mock('@/hooks/use-habit-logging', () => {
 
@@ -44,9 +43,10 @@ function Harness({ isOnline = true }: { isOnline?: boolean }) {
   const operations = getMessageBubbleOperations({ message, onPendingOperationConfirmExecute: mocks.confirm, onPendingOperationRevise: mocks.revise, onPendingOperationPrepareStepUp: () => Promise.resolve({ ok: false as const }), onPendingOperationVerifyStepUp: () => Promise.resolve({ ok: false as const }) }, useChatStore.getState().transitionMessage)
   return part?.type === 'block' && part.kind === 'habitSuggestions' ? <>{operations.pendingOperations.map(({ key, ...operation }) => <PendingOperationCard key={key} {...operation} />)}<ChatBlock part={part} message={message} interaction={{ isOnline, isSending: false, atMessageLimit: false, allowance: 10, send: () => Promise.resolve({ ok: true }) }} onActionChipClick={undefined} /></> : null
 }
-async function mount(isOnline = true) { await renderer.act(() => { tree = renderer.create(<Harness isOnline={isOnline} />) as typeof tree }) }
+async function mount(isOnline = true) { await renderer.act(() => { tree = renderer.create(<Harness isOnline={isOnline} />) }) }
 const content = () => JSON.stringify(tree.toJSON())
-const buttons = (name: string) => tree.root.findAll(node => typeof node.type === 'string' && node.props.accessibilityRole === 'button' && (node.props.accessibilityLabel === name || controlName(node) === name))
+const named = ['Add', 'Edit', 'Tweak', 'Swap', 'Adicionar', 'Editar']
+const buttons = (name: string) => tree.root.findAll(node => typeof node.type === 'string' && node.props.accessibilityRole === 'button' && (named.includes(name) ? new RegExp(`^${name} (?!all$|todos$)`).test(controlName(node)) : node.props.accessibilityLabel === name || controlName(node) === name))
 async function press(name: string, index = 0) { await renderer.act(async () => { (buttons(name)[index]!.props.onPress as () => void)(); await Promise.resolve() }) }
 beforeEach(async () => {
   vi.clearAllMocks(); mocks.relationshipsLoaded = true; mocks.scheduleLoaded = true; mocks.scheduleError = false; useChatStore.setState({ messages: [makeHabitSuggestionMessage()] })
@@ -113,6 +113,10 @@ describe('habit suggestion actions on Android', () => {
     await press('Retry')
     expect(mocks.preview.mock.lastCall?.[0][0]).toEqual({ ...draft, title: 'Read one page' })
   })
+  it.each([['en', ['Add', 'Edit', 'Tweak', 'Swap']], ['pt-BR', ['Adicionar', 'Editar', 'Ajustar', 'Trocar']]] as const)('names the habit in each action of an idea in %s', async (locale, words) => {
+    await i18n.changeLanguage(locale); await mount()
+    for (const word of words) for (const title of ['Read', 'Stretch']) expect(buttons(`${word} ${title}`)).toHaveLength(1)
+  })
   it('Edit opens the existing form with the full draft', async () => {
     await mount(); await press('Edit')
     await renderer.act(async () => { await import('@/components/chat/habit-suggestion-editor') })
@@ -137,7 +141,7 @@ describe('habit suggestion actions on Android', () => {
   it('omits suggestions when their owning message is absent', async () => {
     const part = makeHabitSuggestionMessage().parts![0]!
     if (part.type !== 'block' || part.kind !== 'habitSuggestions') throw new Error('Expected suggestions')
-    await renderer.act(() => { tree = renderer.create(<ChatBlock part={part} onActionChipClick={undefined} />) as typeof tree })
+    await renderer.act(() => { tree = renderer.create(<ChatBlock part={part} onActionChipClick={undefined} />) })
     expect(tree.toJSON()).toBeNull()
   })
   it.each([false, true])('shows the existing schedule loading or failure state with isError=%s', async isError => {

@@ -1,21 +1,22 @@
-import { IconButton } from '@/components/ui/icon-button'
+import { useSheetTokens } from '@/components/kit/paper'
 import { INTERACTION_FILL_CLEARANCE, SPACING } from '@orbit/shared/theme'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ScrollView, StyleSheet, Text, View } from 'react-native'
-import { Home, Search, RefreshCw } from '@/components/ui/icons'
+import { ScrollView, StyleSheet, Text, View, useWindowDimensions, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native'
+import { Home, Search } from '@/components/ui/icons'
 import { plural } from '@/lib/plural'
 import { getMoveParentRowAvailability, getMoveParentPickerRows, getMoveParentScrollOffset, type MoveParentOption, type MoveParentPickerProps, type MoveParentRowProps } from '@orbit/shared/utils/move-parent'
-import { Sheet, useSheetHost } from '@/components/ui/sheet'
+import { FlowScreen } from '@/components/ui/flow-screen'
+import { MomentScreen } from '@/components/kit/screens'
+import { HabitMark } from '@/components/kit/habit-mark'
+import { TopBar } from '@/components/kit/top-bar'
 import { ErrorState } from '@/components/ui/error-state'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Input } from '@/components/ui/input'
 import { PillButton } from '@/components/ui/pill-button'
-import { ActionRow } from '@/components/ui/action-row'
 import { RadioGroup } from '@/components/ui/radio-group'
 import { RadioRow } from '@/components/ui/select-check'
-import { createTokensV2, type AppTokensV2 } from '@/lib/theme'
-import { useAppTheme } from '@/lib/use-app-theme'
-import { useFlag } from '@/hooks/use-flag'
+import { type AppTokensV2 } from '@/lib/theme'
+import { RetryWay } from '@/components/kit/ways'
 
 export type { MoveParentOption } from '@orbit/shared/utils/move-parent'
 
@@ -27,28 +28,17 @@ interface MoveParentDialogProps extends MoveParentPickerProps {
 
 type Styles = ReturnType<typeof createStyles>
 
-function MoveDialogDescription({
-  t, name, count, styles,
-}: Readonly<{ t: MoveParentDialogProps['t']; name: string | null; count?: number; styles: Styles }>) {
-  if (count !== undefined || !name) return null
-  return <Text style={styles.moveDialogDescription}>{t('habits.moveParent.description', { name })}</Text>
-}
-
 function useMoveParentHeading(t: MoveParentDialogProps['t'], selectionOnly: boolean, selectionTitle: string | undefined, movingHabitCount?: number) {
-  const asksOneQuestion = useFlag('orbit_guided_flows') && !selectionOnly
   const question = t('habits.moveParent.destinations', { count: movingHabitCount ?? 1 })
   const moveSubject = movingHabitCount === undefined ? t('habits.moveParent.title') : plural(t('habits.moveParent.titleMany', { count: movingHabitCount }), movingHabitCount)
   const subject = selectionOnly ? selectionTitle ?? t('habits.form.parentHabit') : moveSubject
-  return { asksOneQuestion, question, subject, title: asksOneQuestion ? question : subject }
+  return { question, subject }
 }
 
-function MoveSubjectLine({ visible, subject, styles }: Readonly<{ visible: boolean; subject: string; styles: Styles }>) {
-  return visible ? <Text testID="move-parent-subject" style={styles.moveDialogDescription}>{subject}</Text> : null
-}
+const PAGE = 20
+const NEAR_END_SCREENS = 3
 
-function MoveQuestionLabel({ visible, question, styles }: Readonly<{ visible: boolean; question: string; styles: Styles }>) {
-  return visible ? <Text accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={styles.destinationQuestion}>{question}</Text> : null
-}
+const MOVE_SCENE = { act: 'guide', options: { target: 'sky', name: 'shoe' } } as const
 
 function MoveTargetRow({
   option,
@@ -56,26 +46,25 @@ function MoveTargetRow({
   isCurrentParent,
   currentLabel,
   tokens,
-  styles,
   onSelect,
 }: Readonly<MoveParentRowProps & {
   tokens: AppTokensV2
-  styles: Styles
 }>) {
   const availability = getMoveParentRowAvailability(option, currentLabel)
+  const saysCurrent = availability.disabled && availability.reason === currentLabel
 
   return (
     <RadioRow
       label={option.label}
       textMode={option.id === null ? undefined : 'personal'}
-      selected={!option.disabled && selected}
+      selected={saysCurrent || (!option.disabled && selected)}
       {...availability}
       depth={option.depth}
       meta={option.childCount > 0 ? String(option.childCount) : undefined}
-      tag={isCurrentParent ? currentLabel : undefined}
+      tag={isCurrentParent && !saysCurrent ? currentLabel : undefined}
       leading={option.id === null
         ? <Home size={20} strokeWidth={1.5} color={tokens.fg2} />
-        : <Text accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={styles.wellEmoji}>{option.emoji ?? '·'}</Text>}
+        : <HabitMark emoji={option.emoji} title={option.label} />}
       onSelect={() => onSelect(option.id)}
     />
   )
@@ -88,7 +77,7 @@ function MoveInventoryStatus({ state, onRetry, t, selectionOnly }: Readonly<{
   if (state === 'loading') return <Skeleton variant="habit-row" label={t('common.loading')} />
   return <>
     {state ? <ErrorState message={t(selectionOnly ? 'habits.loadError' : 'errors.fetchHabits')}
-      action={<IconButton label={t('common.retry')} onClick={onRetry}><RefreshCw size={20} strokeWidth={1.5} accessible={false} /></IconButton>} /> : null}
+      action={<RetryWay label={t('common.retry')} onRetry={onRetry} />} /> : null}
   </>
 }
 
@@ -100,7 +89,6 @@ export function MoveParentDialog({
   t,
   visible,
   isPending,
-  movingHabitTitle,
   movingHabitParentId,
   movingHabitCount,
   error,
@@ -113,9 +101,8 @@ export function MoveParentDialog({
   onConfirm,
   onSelectOption,
 }: Readonly<MoveParentDialogProps>) {
-  const { sheetRef, closeSheet } = useSheetHost()
-  const { currentScheme, currentTheme } = useAppTheme()
-  const tokens = createTokensV2(currentScheme, currentTheme)
+  const { height } = useWindowDimensions()
+  const tokens = useSheetTokens()
   const styles = createStyles(tokens)
 
   const scrollRef = useRef<ScrollView>(null)
@@ -131,6 +118,7 @@ export function MoveParentDialog({
     hasPositionedRef.current = true
   }
   const [searchQuery, setSearchQuery] = useState('')
+  const [grown, setGrown] = useState(0)
   const hasPositionedRef = useRef(false)
   useEffect(() => {
     if (!visible || inventoryState) {
@@ -140,10 +128,10 @@ export function MoveParentDialog({
       contentLaidOutRef.current = false
     }
   }, [visible, inventoryState])
-  const { asksOneQuestion, question, subject, title } = useMoveParentHeading(t, selectionOnly, selectionTitle, movingHabitCount)
+  const { question, subject } = useMoveParentHeading(t, selectionOnly, selectionTitle, movingHabitCount)
   async function confirmMove() {
     if (await onConfirm() === true) {
-      closeSheet(hideDialog, hideDialog)
+      hideDialog()
     }
   }
 
@@ -151,116 +139,81 @@ export function MoveParentDialog({
     () => getMoveParentPickerRows(options, searchQuery), [options, searchQuery],
   )
 
+  const currentPlace = useMemo(() => treeRows.findIndex((option) => option.id === movingHabitParentId), [treeRows, movingHabitParentId])
+  const drawn = Math.max(0, currentPlace) + PAGE + grown
+  const growNearEnd = ({ nativeEvent: { contentOffset, contentSize, layoutMeasurement } }: NativeSyntheticEvent<NativeScrollEvent>) => {
+    if (drawn < treeRows.length && contentSize.height - contentOffset.y < layoutMeasurement.height * NEAR_END_SCREENS) setGrown(grown + PAGE)
+  }
+
   const hideDialog = () => {
     setSearchQuery('')
+    setGrown(0)
     onClose()
   }
 
   if (!visible) return null
+  const leave = () => { if (!isPending) hideDialog() }
 
   return (
-    <Sheet
-      ref={sheetRef}
-      virtualizedBody
-      boundedBody
-      open
-      onClose={isPending ? undefined : hideDialog}
-      title={title}
-      actions={selectionOnly ? undefined :
-        <ActionRow>
-          <PillButton size="sm" variant="ghost" disabled={isPending} onClick={() => closeSheet()}>{t('common.cancel')}</PillButton>
-          <PillButton size="sm" disabled={!canSubmit} loading={isPending} onClick={() => void confirmMove()}>
-            {t('habits.moveParent.confirm')}
-          </PillButton>
-        </ActionRow>
-      }
-    >
-      <View testID="move-parent-questions" style={{ flexShrink: 1, gap: 16 }}>
-        <MoveInventoryStatus selectionOnly={selectionOnly} state={inventoryState} onRetry={onRetryInventory} t={t} />
-        {inventoryState !== 'loading' && inventoryState !== 'error' ? <>
-
-        <MoveDialogDescription
-          t={t}
-          name={selectionOnly || asksOneQuestion ? null : movingHabitTitle}
-          count={movingHabitCount}
-          styles={styles}
-        />
-        <MoveSubjectLine visible={asksOneQuestion && movingHabitCount !== undefined} subject={subject} styles={styles} />
-
-        {showSearch ? (
-          <View style={styles.searchWrap}>
-            <Input
-              label={t('habits.moveParent.searchQuestion')}
-              value={searchQuery}
-              onChange={(query) => {
-                setSearchQuery(query)
-                hasPositionedRef.current = true
-                scrollRef.current?.scrollTo({ y: 0, animated: false })
-              }}
-              placeholder={t('habits.moveParent.searchPlaceholder')}
-              trailing={<Search size={20} strokeWidth={1.5} color={tokens.fg3} />}
-            />
-          </View>
-        ) : null}
-
-        <View testID="move-parent-destinations" style={styles.destinations}>
-        <MoveQuestionLabel visible={treeRows.length > 0 && !asksOneQuestion} question={question} styles={styles} />
-
-        <RadioGroup accessibilityLabel={question} style={{ flexShrink: 1 }}>
-          {rootOption ? (
-            <MoveTargetRow
-              option={rootOption}
-              selected={rootOption.id === selectedMoveParentId}
-              isCurrentParent={rootOption.id === movingHabitParentId}
-              currentLabel={t('habits.moveParent.currentParent')}
-              tokens={tokens}
-              styles={styles}
-              onSelect={onSelectOption}
-            />
-          ) : null}
-
-          <ScrollView ref={scrollRef} testID="move-destinations-scroll" style={{ flexShrink: 1 }}
-            nestedScrollEnabled
-            keyboardShouldPersistTaps="handled"
-            onLayout={() => { viewportLaidOutRef.current = true; positionOptions() }}
-            onContentSizeChange={() => { contentLaidOutRef.current = true; positionOptions() }}
-            contentContainerStyle={styles.moveOptionsContent}>
-            {treeRows.map((option) => (
-              <View key={option.id} testID={`move-target-${option.id}`} onLayout={({ nativeEvent }) => {
-                rowLayouts.current.set(option.id!, nativeEvent.layout)
-                positionOptions()
-              }}>
-                <MoveTargetRow
-                  option={option}
-                  selected={option.id === selectedMoveParentId}
-                  isCurrentParent={option.id === movingHabitParentId}
-                  currentLabel={t('habits.moveParent.currentParent')}
-                  tokens={tokens}
-                  styles={styles}
-                  onSelect={onSelectOption}
+    <FlowScreen label={subject} onDismiss={leave}>
+      <MomentScreen
+        top={<TopBar onBack={leave} backLabel={t('common.back')} />}
+        scene={MOVE_SCENE}
+        title={question}
+        ways={selectionOnly ? undefined : <PillButton disabled={!canSubmit} loading={isPending} onClick={() => void confirmMove()}>{t('habits.moveParent.confirm')}</PillButton>}
+      >
+        <View testID="move-parent-questions" style={{ flexShrink: 1, gap: 16 }}>
+          <MoveInventoryStatus selectionOnly={selectionOnly} state={inventoryState} onRetry={onRetryInventory} t={t} />
+          {inventoryState !== 'loading' && inventoryState !== 'error' ? <>
+            {showSearch ? (
+              <View style={styles.searchWrap}>
+                <Input
+                  label={t('habits.moveParent.searchQuestion')}
+                  value={searchQuery}
+                  onChange={(query) => {
+                    setSearchQuery(query)
+                    setGrown(0)
+                    hasPositionedRef.current = true
+                    scrollRef.current?.scrollTo({ y: 0, animated: false })
+                  }}
+                  placeholder={t('habits.moveParent.searchPlaceholder')}
+                  trailing={<Search size={20} strokeWidth={1.5} color={tokens.fg3} />}
                 />
+              </View>
+            ) : null}
+            <View testID="move-parent-destinations" style={styles.destinations}>
+              <RadioGroup accessibilityLabel={question} style={{ flexShrink: 1 }}>
+                {rootOption ? (
+                  <MoveTargetRow option={rootOption} selected={rootOption.id === selectedMoveParentId} isCurrentParent={rootOption.id === movingHabitParentId}
+                    currentLabel={t('habits.moveParent.currentParent')} tokens={tokens} onSelect={onSelectOption} />
+                ) : null}
+                <ScrollView ref={scrollRef} testID="move-destinations-scroll" style={{ maxHeight: height * 0.42 }} nestedScrollEnabled keyboardShouldPersistTaps="handled" scrollEventThrottle={100} onScroll={growNearEnd}
+                  onLayout={() => { viewportLaidOutRef.current = true; positionOptions() }}
+                  onContentSizeChange={() => { contentLaidOutRef.current = true; positionOptions() }}
+                  contentContainerStyle={styles.moveOptionsContent}>
+                  {treeRows.slice(0, drawn).map((option) => (
+                    <View key={option.id} testID={`move-target-${option.id}`} onLayout={({ nativeEvent }) => {
+                      rowLayouts.current.set(option.id!, nativeEvent.layout)
+                      positionOptions()
+                    }}>
+                      <MoveTargetRow option={option} selected={option.id === selectedMoveParentId} isCurrentParent={option.id === movingHabitParentId}
+                        currentLabel={t('habits.moveParent.currentParent')} tokens={tokens} onSelect={onSelectOption} />
+                    </View>
+                  ))}
+                </ScrollView>
+              </RadioGroup>
             </View>
-            ))}
-          </ScrollView>
-        </RadioGroup>
+            <Text accessibilityLiveRegion="polite" style={[styles.moveDialogError, !error && styles.emptyError]}>{error}</Text>
+            <MoveEmptyState t={t} options={options} isSearchEmpty={isSearchEmpty} styles={styles} />
+          </> : null}
         </View>
-
-        <Text accessibilityLiveRegion="polite" style={[styles.moveDialogError, !error && styles.emptyError]}>{error}</Text>
-        <MoveEmptyState t={t} options={options} isSearchEmpty={isSearchEmpty} styles={styles} />
-        </> : null}
-      </View>
-    </Sheet>
+      </MomentScreen>
+    </FlowScreen>
   )
 }
 
 function createStyles(tokens: AppTokensV2) {
   return StyleSheet.create({
-    moveDialogDescription: {
-      fontFamily: 'Geist_400Regular',
-      fontSize: 16,
-      lineHeight: 24.8,
-      color: tokens.fg2,
-    },
     searchWrap: {
       position: 'relative',
       justifyContent: 'center',
@@ -269,18 +222,9 @@ function createStyles(tokens: AppTokensV2) {
       flexShrink: 1,
       gap: 8,
     },
-    destinationQuestion: {
-      fontFamily: 'Geist_500Medium',
-      fontSize: 14,
-      color: tokens.fg2,
-    },
     moveOptionsContent: {
       gap: INTERACTION_FILL_CLEARANCE,
       paddingTop: SPACING.s4,
-    },
-    wellEmoji: {
-      fontSize: 16,
-      lineHeight: 20,
     },
     moveDialogError: {
       fontFamily: 'Geist_400Regular',

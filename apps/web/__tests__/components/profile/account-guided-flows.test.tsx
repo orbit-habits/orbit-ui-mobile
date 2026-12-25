@@ -7,6 +7,7 @@ import ptBR from '@orbit/shared/i18n/pt-BR.json'
 import type { Profile } from '@orbit/shared/types/profile'
 import { motionPresets } from '@orbit/shared/theme'
 import { holdAccount } from '@/__tests__/support/account-change'
+import { useOnboardingHold } from '@/stores/onboarding-hold'
 
 const mocks = vi.hoisted(() => ({
   push: vi.fn(), refresh: vi.fn(), resetAccount: vi.fn(), requestDeletion: vi.fn(), online: true,
@@ -24,6 +25,7 @@ vi.mock('@/components/ui/sheet', async () => await import('@/__tests__/support/s
 import { DeleteAccountModal } from '@/app/(app)/profile/_components/delete-account-modal'
 import { FreshStartModal } from '@/app/(app)/profile/_components/fresh-start-modal'
 
+const plain = (text: string) => text.replace('|', ' ')
 const locales = [{ locale: 'en', messages: en }, { locale: 'pt-BR', messages: ptBR }] as const
 const reducedMotionCases = [false, true] as const
 
@@ -55,16 +57,15 @@ describe.each(locales)('fresh start flow in $locale', ({ locale, messages }) => 
 
     it('asks what goes and what stays, then takes the typed confirmation and closes with the Parado result dialog', async () => {
       const onOpenChange = vi.fn()
-      render(withIntl(locale, messages, <FreshStartModal open guided onOpenChange={onOpenChange} />))
-      expect(screen.getByRole('heading', { level: 1, name: messages.profile.freshStart.question })).toBeInTheDocument()
-      expect(document.querySelector('[data-fresh-start-lists]')).not.toBeNull()
+      render(withIntl(locale, messages, <FreshStartModal open onOpenChange={onOpenChange} />))
+      expect(screen.getByRole('heading', { level: 1, name: plain(messages.profile.freshStart.question) })).toBeInTheDocument()
       expect(screen.getByText(messages.profile.freshStart.deleteHabits)).toBeInTheDocument()
       expect(screen.getByText(messages.profile.freshStart.preserveAccount)).toBeInTheDocument()
       expect(document.querySelector('[data-orbit-state]')).toBeNull()
       expect(document.querySelector('[data-flow-screen-motion]')?.getAttribute('data-enter-duration')).toBe(String(reducedMotion ? motionPresets['route-push'].reducedMotion.enterDuration : motionPresets['route-push'].enterDuration))
       fireEvent.click(screen.getByRole('button', { name: messages.profile.freshStart.reviewDeletion }))
 
-      expect(screen.getByRole('heading', { level: 1, name: messages.profile.freshStart.confirmLabel })).toBeInTheDocument()
+      expect(screen.getByRole('heading', { level: 1, name: plain(messages.profile.freshStart.confirmHeading) })).toBeInTheDocument()
       const field = screen.getByLabelText(messages.profile.freshStart.confirmInstruction)
       fireEvent.click(screen.getByRole('button', { name: messages.profile.freshStart.deleteData }))
       expect(mocks.resetAccount).not.toHaveBeenCalled()
@@ -73,10 +74,11 @@ describe.each(locales)('fresh start flow in $locale', ({ locale, messages }) => 
 
       expect(mocks.resetAccount).toHaveBeenCalledOnce()
       expect(mocks.completed).toHaveBeenCalledWith('fresh_start', 2, false)
-      const dialog = document.querySelector('[data-result-dialog]')
-      expect(dialog?.getAttribute('data-orbit-state')).toBe('parado')
+      expect(screen.getByRole('heading', { level: 1, name: plain(messages.profile.fresh.doneTitle) })).toBeInTheDocument()
       expect(screen.getByText(messages.result.account.freshStart)).toBeInTheDocument()
+      expect(useOnboardingHold.getState().held, 'the API turned the first start back on, and it stays closed behind the clean page').toBe(true)
       fireEvent.click(screen.getByRole('button', { name: messages.result.account.openToday }))
+      expect(useOnboardingHold.getState().held, 'the first start opens when the person leaves the clean page').toBe(false)
       expect(mocks.push).toHaveBeenCalledWith('/')
       expect(onOpenChange).toHaveBeenCalledWith(false)
     })
@@ -85,7 +87,7 @@ describe.each(locales)('fresh start flow in $locale', ({ locale, messages }) => 
   it('keeps the confirmation step open with the failure text when the reset fails', async () => {
     stubMedia(false)
     mocks.resetAccount.mockRejectedValue(new Error('Failed'))
-    render(withIntl(locale, messages, <FreshStartModal open guided onOpenChange={vi.fn()} />))
+    render(withIntl(locale, messages, <FreshStartModal open onOpenChange={vi.fn()} />))
     fireEvent.click(screen.getByRole('button', { name: messages.profile.freshStart.reviewDeletion }))
     fireEvent.change(screen.getByLabelText(messages.profile.freshStart.confirmInstruction), { target: { value: 'ORBIT' } })
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: messages.profile.freshStart.deleteData })) })
@@ -96,7 +98,7 @@ describe.each(locales)('fresh start flow in $locale', ({ locale, messages }) => 
   it('blocks the reset offline with the reason', () => {
     stubMedia(false)
     mocks.online = false
-    render(withIntl(locale, messages, <FreshStartModal open guided onOpenChange={vi.fn()} />))
+    render(withIntl(locale, messages, <FreshStartModal open onOpenChange={vi.fn()} />))
     fireEvent.click(screen.getByRole('button', { name: messages.profile.freshStart.reviewDeletion }))
     fireEvent.change(screen.getByLabelText(messages.profile.freshStart.confirmInstruction), { target: { value: 'ORBIT' } })
     fireEvent.click(screen.getByRole('button', { name: messages.profile.freshStart.deleteData }))
@@ -104,72 +106,47 @@ describe.each(locales)('fresh start flow in $locale', ({ locale, messages }) => 
     expect(mocks.resetAccount).not.toHaveBeenCalled()
   })
 
-  it('closes on Escape while the reset runs, and never steps back to the lists in the middle of the deletion', async () => {
+  it('stays open while the reset runs, with no way out of the page, and then says that the account is clean', async () => {
     stubMedia(false)
     let finishReset!: () => void
     mocks.resetAccount.mockReturnValue(new Promise<void>((resolve) => { finishReset = resolve }))
     const onOpenChange = vi.fn()
     function Harness() {
       const [open, setOpen] = useState(true)
-      return <FreshStartModal open={open} guided onOpenChange={(next) => { onOpenChange(next); setOpen(next) }} />
+      return <FreshStartModal open={open} onOpenChange={(next) => { onOpenChange(next); setOpen(next) }} />
     }
     render(withIntl(locale, messages, <Harness />))
     fireEvent.click(screen.getByRole('button', { name: messages.profile.freshStart.reviewDeletion }))
     fireEvent.change(screen.getByLabelText(messages.profile.freshStart.confirmInstruction), { target: { value: 'ORBIT' } })
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: messages.profile.freshStart.deleteData })) })
     expect(mocks.resetAccount).toHaveBeenCalledOnce()
-    expect(screen.queryByRole('button', { name: messages.common.back })).not.toBeInTheDocument()
 
     await act(async () => { fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' }) })
 
-    expect(screen.queryByRole('heading', { level: 1, name: messages.profile.freshStart.question })).not.toBeInTheDocument()
-    expect(onOpenChange).toHaveBeenCalledWith(false)
+    expect(onOpenChange).not.toHaveBeenCalled()
+    expect(screen.queryByRole('button', { name: messages.common.back })).toBeNull()
+    expect(screen.getByRole('heading', { level: 1, name: plain(messages.profile.freshStart.confirmHeading) })).toBeInTheDocument()
     await act(async () => { finishReset() })
-  })
-
-  it('opens on the lists again, with no result, when the reset lands after a close during the request', async () => {
-    stubMedia(false)
-    let finishReset!: () => void
-    mocks.resetAccount.mockReturnValue(new Promise<void>((resolve) => { finishReset = resolve }))
-    function Harness() {
-      const [open, setOpen] = useState(true)
-      return (
-        <>
-          <button type="button" onClick={() => setOpen(true)}>reopen</button>
-          <FreshStartModal open={open} guided onOpenChange={setOpen} />
-        </>
-      )
-    }
-    render(withIntl(locale, messages, <Harness />))
-    fireEvent.click(screen.getByRole('button', { name: messages.profile.freshStart.reviewDeletion }))
-    fireEvent.change(screen.getByLabelText(messages.profile.freshStart.confirmInstruction), { target: { value: 'ORBIT' } })
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: messages.profile.freshStart.deleteData })) })
-    await act(async () => { fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' }) })
-    await act(async () => { finishReset() })
-
-    fireEvent.click(screen.getByRole('button', { name: 'reopen' }))
-
-    expect(document.querySelector('[data-result-dialog]')).toBeNull()
-    expect(screen.getByRole('heading', { level: 1, name: messages.profile.freshStart.question })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1, name: plain(messages.profile.fresh.doneTitle) })).toBeInTheDocument()
   })
 
   it('steps back to the lists on Escape from the confirmation while no reset runs', async () => {
     stubMedia(false)
     const onOpenChange = vi.fn()
-    render(withIntl(locale, messages, <FreshStartModal open guided onOpenChange={onOpenChange} />))
+    render(withIntl(locale, messages, <FreshStartModal open onOpenChange={onOpenChange} />))
     fireEvent.click(screen.getByRole('button', { name: messages.profile.freshStart.reviewDeletion }))
     await act(async () => { fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' }) })
-    expect(screen.getByRole('heading', { level: 1, name: messages.profile.freshStart.question })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1, name: plain(messages.profile.freshStart.question) })).toBeInTheDocument()
     expect(onOpenChange).not.toHaveBeenCalled()
   })
 
   it('goes back to the lists from the confirmation and keeps the typed text', () => {
     stubMedia(false)
-    render(withIntl(locale, messages, <FreshStartModal open guided onOpenChange={vi.fn()} />))
+    render(withIntl(locale, messages, <FreshStartModal open onOpenChange={vi.fn()} />))
     fireEvent.click(screen.getByRole('button', { name: messages.profile.freshStart.reviewDeletion }))
     fireEvent.change(screen.getByLabelText(messages.profile.freshStart.confirmInstruction), { target: { value: 'ORB' } })
     fireEvent.click(screen.getByRole('button', { name: messages.common.back }))
-    expect(screen.getByRole('heading', { level: 1, name: messages.profile.freshStart.question })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1, name: plain(messages.profile.freshStart.question) })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: messages.profile.freshStart.reviewDeletion }))
     expect(screen.getByLabelText(messages.profile.freshStart.confirmInstruction)).toHaveValue('ORB')
   })
@@ -178,14 +155,11 @@ describe.each(locales)('fresh start flow in $locale', ({ locale, messages }) => 
 describe.each(locales)('delete account flow in $locale', ({ locale, messages }) => {
   beforeEach(() => stubMedia(false))
 
-  it('states the warning for the plan, then sends the code and opens the code entry', async () => {
-    render(withIntl(locale, messages, <DeleteAccountModal open guided profile={proProfile} onOpenChange={vi.fn()} />))
-    expect(screen.getByRole('heading', { level: 1, name: messages.profile.deleteAccount.headingAreYouSure })).toBeInTheDocument()
-    expect(screen.getByText(`${messages.profile.deleteAccount.warningPro} ${messages.profile.deleteAccount.warningAppStore}`)).toBeInTheDocument()
-    expect(document.querySelector('[data-orbit-state]')).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: messages.common.continue }))
-    expect(screen.getByRole('heading', { level: 1, name: messages.profile.deleteAccount.sendQuestion })).toBeInTheDocument()
-    expect(screen.getByText(messages.profile.deleteAccount.sendLine.replace('{email}', 'ada@example.com'))).toBeInTheDocument()
+  it('states the warning for the plan on one page, then sends the code and opens the code entry', async () => {
+    render(withIntl(locale, messages, <DeleteAccountModal open profile={proProfile} onOpenChange={vi.fn()} />))
+    expect(screen.getByRole('heading', { level: 1, name: plain(messages.profile.deleteAccount.headingAreYouSure) })).toBeInTheDocument()
+    expect(screen.getByText((text) => text.includes(messages.profile.deleteAccount.warningPro) && text.includes(messages.profile.deleteAccount.warningAppStore) && text.includes(messages.profile.deleteAccount.warningDetail))).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: messages.common.cancel })).toBeInTheDocument()
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: messages.profile.deleteAccount.sendCode })) })
     expect(mocks.requestDeletion).toHaveBeenCalledOnce()
     expect(mocks.push).toHaveBeenCalledWith('/step-up?operation=delete')
@@ -194,10 +168,9 @@ describe.each(locales)('delete account flow in $locale', ({ locale, messages }) 
   it('hands the flow to the code question without reporting it as left', async () => {
     function Harness() {
       const [open, setOpen] = useState(true)
-      return <DeleteAccountModal open={open} guided profile={proProfile} onOpenChange={setOpen} />
+      return <DeleteAccountModal open={open} profile={proProfile} onOpenChange={setOpen} />
     }
     render(withIntl(locale, messages, <Harness />))
-    fireEvent.click(screen.getByRole('button', { name: messages.common.continue }))
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: messages.profile.deleteAccount.sendCode })) })
     expect(mocks.push).toHaveBeenCalledWith('/step-up?operation=delete')
     expect(screen.queryByRole('heading', { level: 1 })).toBeNull()
@@ -207,33 +180,34 @@ describe.each(locales)('delete account flow in $locale', ({ locale, messages }) 
   })
 
   it('states the free warning for a free plan', () => {
-    render(withIntl(locale, messages, <DeleteAccountModal open guided profile={{ ...proProfile, hasProAccess: false, billingProvider: null } as Profile} onOpenChange={vi.fn()} />))
-    expect(screen.getByText(messages.profile.deleteAccount.warningFree)).toBeInTheDocument()
+    render(withIntl(locale, messages, <DeleteAccountModal open profile={{ ...proProfile, hasProAccess: false, billingProvider: null } as Profile} onOpenChange={vi.fn()} />))
+    expect(screen.getByText((text) => text.includes(messages.profile.deleteAccount.warningFree))).toBeInTheDocument()
   })
 
   it('keeps the code request step with the failure text when the request fails', async () => {
     mocks.requestDeletion.mockRejectedValue(new Error('Failed'))
-    render(withIntl(locale, messages, <DeleteAccountModal open guided profile={proProfile} onOpenChange={vi.fn()} />))
-    fireEvent.click(screen.getByRole('button', { name: messages.common.continue }))
+    render(withIntl(locale, messages, <DeleteAccountModal open profile={proProfile} onOpenChange={vi.fn()} />))
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: messages.profile.deleteAccount.sendCode })) })
     expect(screen.getByRole('alert')).toHaveTextContent(messages.profile.deleteAccount.errorGeneric)
     expect(mocks.push).not.toHaveBeenCalled()
   })
 
+  it('stays open while the code is on its way, so the person lands on the code entry', async () => {
+    let sendCode!: () => void
+    mocks.requestDeletion.mockReturnValue(new Promise<void>((resolve) => { sendCode = resolve }))
+    const onOpenChange = vi.fn()
+    render(withIntl(locale, messages, <DeleteAccountModal open profile={proProfile} onOpenChange={onOpenChange} />))
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: messages.profile.deleteAccount.sendCode })) })
+    await act(async () => { fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' }) })
+    expect(onOpenChange).not.toHaveBeenCalled()
+    await act(async () => { sendCode() })
+    expect(mocks.push).toHaveBeenCalledWith('/step-up?operation=delete')
+  })
+
   it('blocks the flow offline with the reason and no action', () => {
     mocks.online = false
-    render(withIntl(locale, messages, <DeleteAccountModal open guided profile={proProfile} onOpenChange={vi.fn()} />))
+    render(withIntl(locale, messages, <DeleteAccountModal open profile={proProfile} onOpenChange={vi.fn()} />))
     expect(screen.getByText(messages.profile.deleteAccount.offlineDescription)).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: messages.common.continue })).toBeNull()
-  })
-})
-
-describe('flag off', () => {
-  it('keeps the current sheets', () => {
-    stubMedia(false)
-    render(withIntl('en', en, <><FreshStartModal open onOpenChange={vi.fn()} /><DeleteAccountModal open profile={proProfile} onOpenChange={vi.fn()} /></>))
-    expect(document.querySelector('[data-question-flow]')).toBeNull()
-    expect(screen.getByText(en.profile.freshStart.heading)).toBeInTheDocument()
-    expect(screen.getByText(en.profile.deleteAccount.headingAreYouSure)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: messages.profile.deleteAccount.sendCode })).toBeDisabled()
   })
 })

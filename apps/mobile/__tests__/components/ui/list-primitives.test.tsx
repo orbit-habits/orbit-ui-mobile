@@ -1,13 +1,12 @@
 import { createRef, type ReactElement } from 'react'
+import { SIZES } from '@/components/kit/sizes'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 import type { StyleProp, ViewStyle } from 'react-native'
 import { act, create } from 'react-test-renderer'
 import { describe, expect, it, vi } from 'vitest'
 import { ListRow } from '@/components/ui/list-row'
 import { User, UserX } from '@/components/ui/icons'
-import { ProfileNavIcon } from '@/components/profile/profile-nav-icon'
 import { RadioRow } from '@/components/ui/select-check'
-import { RowList } from '@/components/ui/row-list'
 import { SettingsGroup } from '@/components/ui/settings-group'
 import { createTokensV2 } from '@/lib/theme'
 import { controlStyle } from '@/__tests__/support/press-feedback'
@@ -17,6 +16,7 @@ vi.mock('@/lib/use-app-theme', () => ({
 }))
 
 interface TestNode {
+  readonly type: unknown
   readonly props: Readonly<Record<string, unknown>>
   find(predicate: (node: TestNode) => boolean): TestNode
   findAll(predicate: (node: TestNode) => boolean): TestNode[]
@@ -104,20 +104,24 @@ describe('list primitives on mobile', () => {
     const icon = tree.root.find((node) => node.props.testID === 'icon-template')
     expect(icon.props.children).toBeTruthy()
     const row = tree.root.findByType(View)
-    expect(StyleSheet.flatten(row.props.style)).toMatchObject({ minHeight: 52 })
+    expect(StyleSheet.flatten(row.props.style)).toMatchObject({ minHeight: SIZES.cell.height })
     const body = tree.root.findByType(Pressable)
-    expect(StyleSheet.flatten(resolvePressedStyle(body))).toMatchObject({ minHeight: 52, paddingHorizontal: 16, borderRadius: 12, overflow: 'hidden' })
+    expect(StyleSheet.flatten(resolvePressedStyle(body))).toMatchObject({ minHeight: SIZES.cell.height, paddingVertical: SIZES.cell.block })
+    const content = () => tree.root.findAll((node) => typeof node.type === 'string' && node.props['data-slot'] === 'list-row-content')[0]!
+    const scale = () => (StyleSheet.flatten(content().props.style) as { transform?: { scale: number }[] }).transform?.[0]?.scale
+    expect(scale()).toBe(1)
     void act(() => { (body.props.onPressIn as () => void)() })
-    expect(StyleSheet.flatten(rowFill(body).props.style)).toMatchObject({ borderRadius: 12, backgroundColor: createTokensV2('purple', 'dark').bgHover })
-    expect(StyleSheet.flatten(resolvePressedStyle(body))).toMatchObject({ borderRadius: 12, overflow: 'hidden' })
+    expect(scale(), 'a pressed row shrinks its content, with no fill').toBeLessThan(1)
+    void act(() => { (body.props.onPressOut as () => void)() })
+    expect(scale()).toBe(1)
   })
 
   it('sets the rendered leading glyph from the row danger state', () => {
     const tokens = createTokensV2('purple', 'dark')
     const ordinary = render(<ListRow title="Sign out" icon={<User size={24} />} />)
     const danger = render(<ListRow title="Delete account" icon={<UserX size={24} />} danger />)
-    expect(ordinary.root.findByType(User).props.color).toBe(tokens.fg1)
-    expect(danger.root.findByType(UserX).props.color).toBe(tokens.statusBad)
+    expect(ordinary.root.findByType(User).props.color).toBe(tokens.fg3)
+    expect(danger.root.findByType(UserX).props.color).toBe(tokens.statusBadText)
   })
 
   it('preserves an intentionally muted leading glyph', () => {
@@ -126,10 +130,6 @@ describe('list primitives on mobile', () => {
     expect(tree.root.findByType(User).props.color).toBe(tokens.fg2)
   })
 
-  it('passes an ordinary row color through ProfileNavIcon to its glyph', () => {
-    const tree = render(<ListRow title="Wrapped" icon={<ProfileNavIcon iconKey="wrapped" />} />)
-    expect(tree.root.findByType(ProfileNavIcon).props.color).toBe(createTokensV2('purple', 'dark').fg1)
-  })
 
   it('exposes the Support action as an accessibility focus target', () => {
     const supportRef = createRef<View>()
@@ -149,7 +149,7 @@ describe('list primitives on mobile', () => {
     expect(action.props.accessibilityLabel).toBe('Download invoice')
     expect(StyleSheet.flatten(row.props.style)).toMatchObject({ alignItems: 'stretch' })
     expect(StyleSheet.flatten(row.props.style)).not.toHaveProperty('padding')
-    expect(StyleSheet.flatten(resolvePressedStyle(action))).toMatchObject({ width: 48, height: 48, marginVertical: 8, marginEnd: 16, marginStart: 0, borderRadius: 999, overflow: 'hidden', flexShrink: 0 })
+    expect(StyleSheet.flatten(resolvePressedStyle(action))).toMatchObject({ width: 48, height: 48, marginEnd: 8, alignSelf: 'center', borderRadius: 999, flexShrink: 0 })
     expect(StyleSheet.flatten(actionContent(action).props.style)).toMatchObject({ width: 48, height: 48, flexShrink: 0 })
     press(action)
     expect(onDownload).toHaveBeenCalledOnce()
@@ -157,25 +157,22 @@ describe('list primitives on mobile', () => {
     void act(() => { tree.update(<ListRow title="Account" onClick={vi.fn()} />) })
     const navigation = tree.root.findByType(Pressable)
     expect(StyleSheet.flatten(tree.root.findByType(View).props.style)).not.toHaveProperty('padding')
-    expect(StyleSheet.flatten(resolvePressedStyle(navigation))).toMatchObject({ minHeight: 52, paddingVertical: 12, paddingHorizontal: 16 })
-    const chevron = navigation.findAllByType(View).find((node) =>
-      StyleSheet.flatten(node.props.style as StyleProp<ViewStyle>).width === 24,
-    )
-    expect(StyleSheet.flatten(chevron?.props.style)).toMatchObject({ width: 24, minHeight: 24, flexShrink: 0 })
+    expect(StyleSheet.flatten(resolvePressedStyle(navigation))).toMatchObject({ minHeight: SIZES.cell.height, paddingVertical: SIZES.cell.block })
+    expect(navigation.findAllByType(View).some((node) => node.props['data-slot'] === 'list-row-chevron')).toBe(false)
 
     void act(() => { tree.update(<ListRow title="Read only" readOnly />) })
     expect(tree.root.findAllByType(View).some((node) =>
       StyleSheet.flatten(node.props.style as StyleProp<ViewStyle>).paddingHorizontal === 16,
-    )).toBe(true)
+    )).toBe(false)
     expect(tree.root.findAllByType(Pressable)).toHaveLength(0)
   })
 
   it('renders bare compact and regular rows with their drawn inline padding', () => {
     const tree = render(<ListRow title="Tags" placement="column" onClick={vi.fn()} />)
     const bodyStyle = StyleSheet.flatten(resolvePressedStyle(tree.root.findByType(Pressable)))
-    expect(bodyStyle).toMatchObject({ minHeight: 52, paddingVertical: 12, position: 'relative' })
+    expect(bodyStyle).toMatchObject({ minHeight: SIZES.cell.height, paddingVertical: SIZES.cell.block, position: 'relative' })
     const ordinary = render(<ListRow title="Tags" onClick={vi.fn()} />)
-    expect(StyleSheet.flatten(resolvePressedStyle(ordinary.root.findByType(Pressable)))).toMatchObject({ minHeight: 52, paddingVertical: 12, paddingHorizontal: 16 })
+    expect(StyleSheet.flatten(resolvePressedStyle(ordinary.root.findByType(Pressable)))).toMatchObject({ minHeight: SIZES.cell.height, paddingVertical: SIZES.cell.block })
   })
 
   it('owns the entire padded perimeter in adjacent body and action targets', () => {
@@ -186,12 +183,12 @@ describe('list primitives on mobile', () => {
         action={{ icon: 'trash', label: 'Remove template', onPress: onRemove }} />,
     )
     const rowStyle = StyleSheet.flatten(tree.root.findByType(View).props.style)
-    expect(rowStyle).toMatchObject({ minHeight: 52, alignItems: 'stretch' })
+    expect(rowStyle).toMatchObject({ minHeight: SIZES.cell.height, alignItems: 'stretch' })
     expect(rowStyle).not.toHaveProperty('padding')
     const [body, action] = tree.root.findAllByType(Pressable)
     if (!body || !action) throw new Error('ListRow controls did not render')
-    expect(StyleSheet.flatten(resolvePressedStyle(body))).toMatchObject({ minHeight: 52, paddingVertical: 12, paddingHorizontal: 16 })
-    expect(StyleSheet.flatten(resolvePressedStyle(action))).toMatchObject({ width: 48, height: 48, marginVertical: 4, marginEnd: 16, marginStart: 0, borderRadius: 999, overflow: 'hidden' })
+    expect(StyleSheet.flatten(resolvePressedStyle(body))).toMatchObject({ minHeight: SIZES.cell.height, paddingVertical: SIZES.cell.block })
+    expect(StyleSheet.flatten(resolvePressedStyle(action))).toMatchObject({ width: 48, height: 48, marginEnd: 8, alignSelf: 'center', borderRadius: 999 })
     void act(() => { (body.props.onPressIn as () => void)() })
     expect(StyleSheet.flatten(resolvePressedStyle(body))).not.toHaveProperty('transform')
     expect(StyleSheet.flatten(rowContent(body).props.style)).toMatchObject({ transform: [{ scale: 0.96 }] })
@@ -232,7 +229,7 @@ describe('list primitives on mobile', () => {
     const valueText = bodyTexts.find((node) => node.props.children === 'Ready for a deliberately long reminder summary')
     expect(valueText?.props.numberOfLines).toBe(1)
     expect(StyleSheet.flatten(valueText?.props.style)).toMatchObject({ flexShrink: 1 })
-    expect(bodyControl.findAll((node) => node.props.maxWidth === undefined && (StyleSheet.flatten(node.props.style) as { maxWidth?: string } | undefined)?.maxWidth === '50%').length).toBeGreaterThan(0)
+    expect(bodyControl.findAll((node) => node.props.maxWidth === undefined && (StyleSheet.flatten(node.props.style) as { maxWidth?: string } | undefined)?.maxWidth === '60%').length).toBeGreaterThan(0)
     press(bodyControl)
     press(actionControl)
     void act(() => { (bodyControl.props.onPressIn as () => void)(); (actionControl.props.onPressIn as () => void)() })
@@ -244,12 +241,11 @@ describe('list primitives on mobile', () => {
     expect(actionPressedStyle).toMatchObject({
       transform: [{ scale: 0.96 }],
     })
-    expect(StyleSheet.flatten(rowFill(tree.root).props.style)).toMatchObject({ backgroundColor: 'transparent', borderRadius: 12 })
-    expect(StyleSheet.flatten(resolvePressedStyle(bodyControl))).toMatchObject({ borderRadius: 12, overflow: 'hidden' })
-    expect(StyleSheet.flatten(resolvePressedStyle(actionControl))).toMatchObject({ borderRadius: 999, overflow: 'hidden' })
-    expect(StyleSheet.flatten(actionControl.findAll((view) => view.props.testID === 'list-row-action-feedback')[0]!.props.style)).toMatchObject({ backgroundColor: createTokensV2('purple', 'dark').bgHover })
-    void act(() => { (actionControl.props.onPressOut as () => void)() })
-    expect(StyleSheet.flatten(rowFill(tree.root).props.style)).toMatchObject({ backgroundColor: createTokensV2('purple', 'dark').bgHover, borderRadius: 12 })
+    expect(StyleSheet.flatten(resolvePressedStyle(bodyControl))).not.toHaveProperty('backgroundColor')
+    expect(StyleSheet.flatten(resolvePressedStyle(actionControl))).not.toHaveProperty('backgroundColor')
+    void act(() => { (actionControl.props.onPressOut as () => void)(); (bodyControl.props.onPressOut as () => void)() })
+    expect(StyleSheet.flatten(rowContent(bodyControl).props.style)).toMatchObject({ transform: [{ scale: 1 }] })
+    expect(StyleSheet.flatten(actionContent(actionControl).props.style)).toMatchObject({ transform: [{ scale: 1 }] })
     expect(onClick).toHaveBeenCalledOnce()
     expect(onAction).toHaveBeenCalledOnce()
 
@@ -324,48 +320,7 @@ describe('list primitives on mobile', () => {
     }
   })
 
-  it('ignores a style, a className and any other prop that an untyped caller passes to RowList', () => {
-    const escape = { style: { borderRadius: 8, padding: 24 }, className: 'caller-class', testID: 'caller-id' }
-    const tree = render(
-      <RowList {...(escape as object)}>
-        <Text>First</Text>
-      </RowList>,
-    )
-    const panel = tree.root.findAllByType(View)[0]
-    if (!panel) throw new Error('RowList structure did not render')
-    const flat = StyleSheet.flatten(panel.props.style) as { borderRadius?: number; padding?: number }
-    expect(flat.borderRadius).toBe(20)
-    expect(flat.padding).toBeUndefined()
-    expect(panel.props.className).toBeUndefined()
-    expect(panel.props.testID).toBeUndefined()
-  })
 
-  it('filters non-row children and divides valid RowList entries', () => {
-    const tree = render(
-      <RowList>
-        ignored
-        <Text>First</Text>
-        {null}
-        <Text>Second</Text>
-      </RowList>,
-    )
-    const [panel, firstRow, secondRow] = tree.root.findAllByType(View)
-    if (!panel || !firstRow || !secondRow) throw new Error('RowList structure did not render')
-    expect(tree.root.findAllByType(View)).toHaveLength(3)
-    expect(panel.props.children).toHaveLength(2)
-    expect(panel.props.style).toEqual(
-      expect.arrayContaining([expect.objectContaining({ borderRadius: 20 })]),
-    )
-    expect(firstRow.props.style).toBeUndefined()
-    expect(secondRow.props.style).toEqual({
-      borderTopColor: createTokensV2('purple', 'dark').hairline,
-      borderTopWidth: StyleSheet.hairlineWidth,
-    })
-    expect(tree.root.findAllByType(Text).map((node) => node.props.children)).toEqual([
-      'First',
-      'Second',
-    ])
-  })
 
   it('renders static and actionable SettingsGroup entries with optional content', () => {
     const openProfile = vi.fn()

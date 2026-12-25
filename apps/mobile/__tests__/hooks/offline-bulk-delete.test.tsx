@@ -7,10 +7,11 @@ import { habitKeys } from '@orbit/shared/query'
 import { API } from '@orbit/shared/api'
 import { createMockHabitScheduleChild, createMockHabitScheduleItem } from '@orbit/shared/__tests__/factories'
 import { habitDetailSchema, type HabitScheduleItem } from '@orbit/shared/types/habit'
-import { OfflineNotice } from '@/components/offline-notice'
+import { useOfflineNoticeContent } from '@/components/offline-notice'
 import { Toast } from '@/components/ui/app-toast'
 import { ConfirmSheet } from '@/components/ui/confirm-sheet'
-import { useBulkDeleteHabits, useDeleteHabit } from '@/hooks/use-habits'
+import { useBulkDeleteHabits } from '@/hooks/use-bulk-delete-habits'
+import { useDeleteHabit } from '@/hooks/use-delete-habit'
 import { useHabitDetail, useHabitFullDetail, useHabitLogs, useHabitMetrics } from '@/hooks/use-habit-queries'
 import { cancelScheduledFlush, flushQueuedMutations, getReplayState } from '@/lib/offline-mutations'
 import { clear, getAll, update } from '@/lib/offline-queue'
@@ -80,6 +81,10 @@ vi.mock('react-i18next', () => ({
 let mutation: ReturnType<typeof useBulkDeleteHabits>
 let renderer: ReactTestRenderer
 const habitIds = ['habit-1', 'habit-2']
+
+function OfflineNotice() {
+  return <>{useOfflineNoticeContent()}</>
+}
 
 function BulkDeleteOwner() {
   mutation = useBulkDeleteHabits()

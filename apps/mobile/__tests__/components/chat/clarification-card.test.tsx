@@ -2,11 +2,10 @@ import { describe, expect, it, vi, beforeEach } from 'vitest'
 import type { ClarificationRequest } from '@orbit/shared/types'
 
 import { ClarificationCard } from '@/components/chat/clarification-card'
-import { enableTestFlags } from '@orbit/shared/test-support/flag-state'
 import { makeHeldHabitMessage } from '@orbit/shared/test-support/chat-fixtures'
-import { AccessibilityInfo } from 'react-native'
+import { AccessibilityInfo, StyleSheet, type ViewStyle } from 'react-native'
+import { SIZES } from '@/components/kit/sizes'
 import { renderedText } from '../../support/react-test-renderer'
-import { expectOptionColumn, expectOptionTwoColumns } from '../../support/option-grid'
 import { __setWindowDimensions } from '../../../test-mocks/react-native'
 
 interface TestNode {
@@ -70,7 +69,8 @@ vi.mock('@/lib/use-app-theme', () => ({
   }),
 }))
 
-vi.mock('@/lib/theme', () => ({
+vi.mock('@/lib/theme', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/theme')>()),
   radius: { xl: 20, full: 9999 },
   shadows: { sm: {} },
   createTokensV2: () => new Proxy({}, {
@@ -130,49 +130,45 @@ describe('ClarificationCard quick options (mobile)', () => {
     isPendingRef.current = false
   })
 
-  it('answers with OptionCard quick options and sends the value the button sends', async () => {
-    enableTestFlags('orbit_guided_flows')
+  it('answers with one pill for each quick option and sends its value', async () => {
     mutateAsync.mockResolvedValueOnce({ operation: { status: 'Succeeded' } })
     let tree!: TestInstance
     await TestRenderer.act(() => {
       tree = TestRenderer.create(<ClarificationCard clarificationRequest={baseClarification} />)
     })
-    const cards = tree.root.findAll((node) => typeof node.type === 'string' && node.props.testID === 'option-card')
-    expect(cards.map((card) => card.props.accessibilityLabel)).toEqual(baseClarification.quickActions.map((action) => action.label))
-    await TestRenderer.act(async () => { await cards[1]!.props.onPress!() })
+    const answers = findPressables(tree.root)
+    expect(answers.map((answer) => [answer.props.accessibilityRole, answer.props.accessibilityLabel])).toEqual(baseClarification.quickActions.map((action) => ['radio', action.label]))
+    await TestRenderer.act(async () => { await answers[1]!.props.onPress!() })
     expect(mutateAsync).toHaveBeenCalledWith({ operationId: baseClarification.operationId, value: baseClarification.quickActions[1]!.value })
   })
 
-  it.each([[412, expectOptionColumn], [1024, expectOptionTwoColumns]] as const)('lays the quick options out for a %i dp window', async (width, expectGrid) => {
-    enableTestFlags('orbit_guided_flows')
+  it.each([412, 1024])('keeps each quick option 44 high in one group named by the question at %i dp', async (width) => {
     __setWindowDimensions({ width: width, height: 900, scale: 1, fontScale: 1 })
     let tree!: TestInstance
     await TestRenderer.act(() => {
       tree = TestRenderer.create(<ClarificationCard clarificationRequest={baseClarification} />)
     })
-    expectGrid(tree.root)
+    expect(tree.root.findAll((node) => node.type === 'View' && node.props.accessibilityRole === 'radiogroup').map((group) => group.props.accessibilityLabel)).toEqual([baseClarification.question])
+    for (const answer of findPressables(tree.root)) expect(StyleSheet.flatten(answer.props.style as ViewStyle).minHeight).toBe(SIZES.answer.height)
   })
 
-  it('keeps the button row for more than four answers', async () => {
-    enableTestFlags('orbit_guided_flows')
+  it('shows every answer of a question with more than four', async () => {
     const five = { ...baseClarification, quickActions: [...baseClarification.quickActions, { label: 'habits.clarification.quickAction.daily', value: 'extra', description: null }] }
     let tree!: TestInstance
     await TestRenderer.act(() => {
       tree = TestRenderer.create(<ClarificationCard clarificationRequest={five} />)
     })
-    expect(tree.root.findAll((node) => node.props.testID === 'option-card')).toHaveLength(0)
     expect(findPressables(tree.root)).toHaveLength(5)
   })
 
-  it('keeps the button row when one answer holds more than four words', async () => {
-    enableTestFlags('orbit_guided_flows')
+  it('shows an answer of more than four words whole', async () => {
     const long = { ...baseClarification, quickActions: [baseClarification.quickActions[0]!, { label: 'Three times every single week', value: 'long', description: null }] }
     let tree!: TestInstance
     await TestRenderer.act(() => {
       tree = TestRenderer.create(<ClarificationCard clarificationRequest={long} />)
     })
-    expect(tree.root.findAll((node) => node.props.testID === 'option-card')).toHaveLength(0)
     expect(findPressables(tree.root)).toHaveLength(2)
+    expect(renderedText(tree.root)).toContain('Three times every single week')
   })
 })
 
@@ -257,7 +253,7 @@ describe('ClarificationCard (mobile)', () => {
     expect(output).toContain('Beber água')
     expect(output).toContain('chat.operation.approve')
     expect(tree.root.findAll((node) => node.props.accessibilityLabel === 'chat.operation.edit').length).toBeGreaterThan(0)
-    expect(tree.root.findAll((node) => node.props.accessibilityLabel === 'chat.operation.reject').length).toBeGreaterThan(0)
+    expect(output).toContain('chat.operation.reject')
     expect(announce).toHaveBeenCalledWith('chat.operation.pendingTitle')
     expect(output).not.toContain('habits.clarification.errorGeneric')
     expect(onPreview).toHaveBeenCalledWith(pendingOperation)

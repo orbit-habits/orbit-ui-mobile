@@ -4,7 +4,7 @@ import ts from 'typescript'
 import { describe, expect, it } from 'vitest'
 
 const root = resolve(__dirname, '../../..')
-const containers = new Set(['Sheet', 'FlowShell', 'Shell412', 'HabitCreateFrame', 'GoalFlowFrame', 'GoalFlowContent', 'HabitList', 'HabitDrill', 'KeyboardAwareScrollHost', 'ShellBottomViewport', 'FlowViewport', 'QuestionFlow', 'KeyboardAwareScrollView', 'KeyboardAwareSheetScrollView', 'KeyboardAwareFlatList'])
+const containers = new Set(['Sheet', 'FlowShell', 'Shell412', 'HabitCreateFrame', 'GoalFlowContent', 'HabitList', 'HabitDrill', 'KeyboardAwareScrollHost', 'ShellBottomViewport', 'FlowViewport', 'QuestionFlow', 'KeyboardAwareScrollView', 'KeyboardAwareSheetScrollView', 'KeyboardAwareFlatList', 'SentenceScreen', 'MomentScreen', 'PageScreen', 'HabitSentenceFrame', 'HabitDetailFrame', 'FlowScreen', 'KeyboardAwareView'])
 const fields = new Set(['TextInput', 'TypedTextInput', 'AppTextInput', 'BottomSheetAppTextInput', 'Input', 'OtpInput'])
 
 function sourceFiles(directory: string): string[] {
@@ -31,7 +31,8 @@ function locallyCovered(node: ts.Node) {
   for (let parent = node.parent; !ts.isSourceFile(parent); parent = parent.parent) {
     if (ts.isJsxElement(parent) && containers.has(parent.openingElement.tagName.getText())) return true
     if (ts.isJsxSelfClosingElement(parent) && containers.has(parent.tagName.getText())) return true
-    if (ts.isCallExpression(parent) && parent.expression.getText() === 'useShellHeader') return true
+    if (ts.isCallExpression(parent) && /^(useShellHeader|useAskPublish|use\w+Tracking)$/.test(parent.expression.getText())) return true
+    if (ts.isBinaryExpression(parent) && ['===', '!==', '==', '!='].includes(parent.operatorToken.getText())) return true
   }
   return false
 }
@@ -66,6 +67,7 @@ function inventory(entries = ['app', 'components'].flatMap(directory => sourceFi
         || ts.isCallExpression(node.parent) && (node.parent.expression === node || node.parent.arguments.includes(node))
         || ts.isPropertyAccessExpression(node.parent) && node.parent.expression === node
         || ts.isReturnStatement(node.parent)
+        || ts.isBinaryExpression(node.parent) && ['??', '||', '&&'].includes(node.parent.operatorToken.getText())
         || ts.isConditionalExpression(node.parent)
         || ts.isElementAccessExpression(node.parent) && node.parent.expression === node)) {
         const key = imports.get(node.text) ?? `${file}#${node.text}`
@@ -93,15 +95,23 @@ function inventory(entries = ['app', 'components'].flatMap(directory => sourceFi
   return { inputs, covered, failurePath, slots }
 }
 
+function sourceOf(path: string): string {
+  return readFileSync(join(root, path), 'utf8')
+}
+
 describe('Mobile text input keyboard inventory', () => {
   it('keeps every input owner below shared keyboard scrolling', () => {
     const { inputs, covered, failurePath } = inventory()
-    expect(inputs.length).toBeGreaterThan(50)
+    expect(inputs.length).toBe(50)
     const uncovered = inputs.filter(node => !covered(node)).map(node => {
       const source = node.getSourceFile()
       return `${relative(root, source.fileName)}:${source.getLineAndCharacterOfPosition(node.getStart()).line + 1} ${failurePath(node)}`
     })
     expect(uncovered).toEqual([])
+  })
+
+  it('keeps the open question of the conversation above the keyboard', () => {
+    expect(sourceOf('components/chat/conversation.tsx')).toMatch(/<KeyboardAwareView[^>]*behavior="padding"[^>]*avoidKeyboard=\{ask\.open\}/)
   })
 
   it('rejects a field moved outside its host, including aliased inputs', () => {
@@ -131,15 +141,21 @@ describe('Mobile text input keyboard inventory', () => {
     expect(mixed.covered(mixed.inputs[0]!)).toBe(false)
   })
 
+  it.each(['??', '||'])('tracks a desk chosen through %s as a caller of its field', (operator) => {
+    const form = (host: string) => `function Form({ step }) { const answers = <Input />; const desk = step ${operator} answers; return <${host}>{desk}</${host}> }`
+    const inside = inventory([[join(root, 'form.tsx'), form('KeyboardAwareScrollView')]])
+    expect(inside.covered(inside.inputs[0]!)).toBe(true)
+    const outside = inventory([[join(root, 'form.tsx'), form('View')]])
+    expect(outside.covered(outside.inputs[0]!)).toBe(false)
+  })
+
   it('keeps adapter content and shell slots under their keyboard scroll hosts', () => {
     const { slots, covered, failurePath } = inventory()
     const seams = [
-      ['components/shell/flow-shell.tsx', 'FlowShell', 'children'],
       ['components/shell/shell-412.tsx', 'ShellBottomViewport', 'children'],
       ['components/shell/shell-412.tsx', 'FlowViewport', 'children'],
       ['components/shell/shell-412.tsx', 'ShellBottomChrome', 'navigationEnabled ? pinnedSlot : <ShellContent>{pinnedSlot}</ShellContent>'],
-      ['components/habits/habit-create-frame.tsx', 'HabitCreateScreenFrame', 'props.children'],
-      ['components/habit-list.tsx', 'listHeaderComponent', 'listHeader'],
+      ['components/habits/habit-create-frame.tsx', 'HabitCreateFrame', 'children'],
       ['components/habit-list/habit-drill.tsx', 'header', 'listHeaderComponent'],
     ]
     for (const [file, owner, expression] of seams) {

@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
   push: vi.fn(),
   mutate: vi.fn(),
   pending: false,
+  timeZone: undefined as string | undefined,
   locale: 'en-US',
   occurrencesById: new Map<string, { isCompleted: boolean; isLoggedInRange: boolean }>(),
 }))
@@ -38,9 +39,8 @@ vi.mock('@/hooks/use-habit-logging', () => {
 
 return { useLogHabit: () => ({ mutate: mocks.mutate, mutateAsync: mocks.mutate, isPending: mocks.pending }) }
 })
-vi.mock('@/components/ui/status-ring', () => ({ StatusRing: ({ status, label }: { status: string; label: string }) => <span data-ring-status={status}>{label}</span> }))
-vi.mock('@/components/ui/progress-ring', () => ({ ProgressRing: () => <span /> }))
-vi.mock('@/components/ui/block-frame', () => ({
+vi.mock('@/hooks/use-profile', () => ({ useProfile: () => ({ profile: { timeZone: mocks.timeZone } }) }))
+vi.mock('@/components/chat/block-frame', () => ({
   BlockFrame: ({ title, count, items, body, actions }: BlockFrameProps) => <section>
     <h2>{title}</h2>
     <p>{count}</p>
@@ -67,6 +67,19 @@ describe('Astra list cards on web', () => {
     expect(screen.getByText('W')).toBeInTheDocument()
     expect(screen.queryByText('chat.habitList.logged')).not.toBeInTheDocument()
     expect(screen.getByRole('img', { name: 'chat.habitList.pending' })).toHaveAttribute('data-status', 'empty')
+  })
+
+  it.each([
+    { timeZone: 'Pacific/Kiritimati', day: '2026-03-11' },
+    { timeZone: 'Pacific/Pago_Pago', day: '2026-03-10' },
+  ])('checks a habit on the day of the account in $timeZone when the list has no day', ({ timeZone, day }) => {
+    vi.useFakeTimers({ now: new Date('2026-03-10T12:30:00Z') })
+    mocks.timeZone = timeZone
+    render(<HabitListCard habitList={{ ...habits, date: undefined }} />)
+    fireEvent.click(screen.getByRole('button', { name: /chat\.habitList\.log.*Water/ }))
+    expect(mocks.mutate).toHaveBeenCalledWith(expect.objectContaining({ date: day }))
+    mocks.timeZone = undefined
+    vi.useRealTimers()
   })
 
   it('logs from authoritative occurrence state, opens the habit, and pages the count', () => {

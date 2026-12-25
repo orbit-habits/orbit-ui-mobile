@@ -59,7 +59,7 @@ describe('Badge', () => {
   it('uses the specified badge typography', () => {
     render(<Badge>typography</Badge>)
     expect(screen.getByText('typography')).toHaveStyle({
-      fontFamily: 'var(--font-mono)',
+      fontFamily: 'var(--font-sans)',
       fontSize: '12px',
       fontWeight: '500',
       letterSpacing: '0.06em',

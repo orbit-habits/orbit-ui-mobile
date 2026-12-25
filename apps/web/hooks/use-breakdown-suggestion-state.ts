@@ -3,7 +3,7 @@
 import { useCallback, useState, type Dispatch, type SetStateAction } from 'react'
 import { MAX_BULK_OPERATION_SIZE } from '@orbit/shared/api'
 import type { SuggestedSubHabit } from '@orbit/shared/types/chat'
-import { createBreakdownDraft, createBreakdownDrafts, editBreakdownTitle, cycleBreakdownCadence, mergeBreakdownResults, getFailedBreakdownIds, selectBreakdownHabits, failBreakdownResults, type BreakdownDraftHabit, type BreakdownItemResult } from '@orbit/shared/hooks'
+import { createBreakdownDraft, createUseBreakdownCard, editBreakdownTitle, cycleBreakdownCadence, mergeBreakdownResults, getFailedBreakdownIds, selectBreakdownHabits, failBreakdownResults, type BreakdownDraftHabit, type BreakdownItemResult } from '@orbit/shared/hooks'
 import type { BulkCreateRequest, BulkCreateResponse } from '@orbit/shared/types/habit'
 import {
   buildBreakdownCreateRequest,
@@ -12,6 +12,9 @@ import {
   isPayGateError,
   isBreakdownNoWriteRejection,
 } from '@orbit/shared/utils'
+import { useChatStore } from '@/stores/chat-store'
+
+const useBreakdownCard = createUseBreakdownCard({ useCallback, useState, useChatStore })
 
 interface BreakdownSuggestionState {
   capacityDenied: boolean
@@ -44,29 +47,25 @@ interface BreakdownSuggestionState {
 }
 
 export function useBreakdownSuggestionState({
+  cardKey,
   subHabits,
   parentName,
   onBulkCreate,
   onConfirmed,
 }: Readonly<{
+  cardKey?: string
   subHabits: readonly SuggestedSubHabit[]
   parentName: string
   onBulkCreate: (request: BulkCreateRequest) => Promise<BulkCreateResponse>
   onConfirmed: () => void
 }>): BreakdownSuggestionState {
-  const [habits, setHabits] = useState<BreakdownDraftHabit[]>(() =>
-    createBreakdownDrafts(subHabits),
-  )
+  const [{ habits, results, rejected, createAsParent, isSubmitting }, changeCard] = useBreakdownCard(subHabits, cardKey)
   const [removalId, setRemovalId] = useState<string | null>(null)
   const [capacityDenied, setCapacityDenied] = useState(false)
   const [createError, setCreateError] = useState(false)
-  const [createAsParent, setCreateAsParent] = useState(false)
   const [groupingDenied, setGroupingDenied] = useState(false)
-  const [isSubmitting, setIsSubmitting] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
-  const [rejected, setRejected] = useState(false)
   const [confirmOpen, setConfirmOpen] = useState(false)
-  const [results, setResults] = useState<Record<string, BreakdownItemResult>>({})
   const failedIds = getFailedBreakdownIds(habits, results)
   const groupingLocked = isSubmitting || Object.keys(results).length > 0
   const validHabits = filterValidBreakdownHabits(habits)
@@ -77,24 +76,24 @@ export function useBreakdownSuggestionState({
   const addHabit = () => {
     if (habits.length >= MAX_BULK_OPERATION_SIZE || groupingLocked) return
     const habit = createBreakdownDraft(createClientId('breakdown'))
-    setHabits((current) => current.length >= MAX_BULK_OPERATION_SIZE ? current : [...current, habit])
+    changeCard((card) => card.habits.length >= MAX_BULK_OPERATION_SIZE ? {} : { habits: [...card.habits, habit] })
     setEditingId(habit.id)
   }
 
   const removeHabit = () => {
     if (groupingLocked || removalId == null) return
-    setHabits((current) => current.filter((habit) => habit.id !== removalId))
+    changeCard((card) => ({ habits: card.habits.filter((habit) => habit.id !== removalId) }))
     if (editingId === removalId) setEditingId(null)
     setRemovalId(null)
   }
 
   const editTitle = useCallback((id: string, title: string) => {
-    setHabits((current) => editBreakdownTitle(current, id, title))
-  }, [])
+    changeCard((card) => ({ habits: editBreakdownTitle(card.habits, id, title) }))
+  }, [changeCard])
 
   const cycleCadence = useCallback((id: string) => {
-    setHabits((current) => cycleBreakdownCadence(current, id))
-  }, [])
+    changeCard((card) => ({ habits: cycleBreakdownCadence(card.habits, id) }))
+  }, [changeCard])
 
   const submit = useCallback(async (onlyIds?: readonly string[]) => {
     if (isSubmitting || rejected) return
@@ -104,19 +103,17 @@ export function useBreakdownSuggestionState({
     setCreateError(false)
     setCapacityDenied(false)
     setEditingId(null)
-    setHabits((current) => filterValidBreakdownHabits(current))
-
     setGroupingDenied(false)
-    setIsSubmitting(true)
+    changeCard((card) => ({ habits: filterValidBreakdownHabits(card.habits), isSubmitting: true }))
     try {
       const response = await onBulkCreate(buildBreakdownCreateRequest(valid, parentName, createAsParent))
       const nextResults = mergeBreakdownResults(results, valid, response, createAsParent)
       if (!createAsParent && !hasSubmitted && !Object.values(nextResults).includes('done')) {
-        setResults({})
+        changeCard(() => ({ results: {} }))
         setCreateError(true)
         return
       }
-      setResults(nextResults)
+      changeCard(() => ({ results: nextResults }))
       if (valid.every((habit) => nextResults[habit.id] === 'done')) onConfirmed()
     } catch (error) {
       setCreateError(true)
@@ -127,12 +124,12 @@ export function useBreakdownSuggestionState({
         setCapacityDenied(capacityRejection)
         setCreateError(!groupingRejection && !capacityRejection)
       } else {
-        setResults((current) => failBreakdownResults(current, valid))
+        changeCard((card) => ({ results: failBreakdownResults(card.results, valid) }))
       }
     } finally {
-      setIsSubmitting(false)
+      changeCard(() => ({ isSubmitting: false }))
     }
-  }, [createAsParent, habits, hasSubmitted, isSubmitting, onBulkCreate, onConfirmed, parentName, rejected, results])
+  }, [changeCard, createAsParent, habits, hasSubmitted, isSubmitting, onBulkCreate, onConfirmed, parentName, rejected, results])
 
   return {
     removalId,
@@ -157,8 +154,8 @@ export function useBreakdownSuggestionState({
     results,
     cycleCadence,
     editTitle,
-    reject: () => setRejected(true),
-    setCreateAsParent: (checked) => { if (!groupingLocked) setCreateAsParent(checked) },
+    reject: () => changeCard(() => ({ rejected: true })),
+    setCreateAsParent: (checked) => { if (!groupingLocked) changeCard(() => ({ createAsParent: checked })) },
     setConfirmOpen,
     setEditingId,
     submit,

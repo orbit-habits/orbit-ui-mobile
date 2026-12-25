@@ -2,10 +2,11 @@ import type { CreateHabitRequest, FrequencyUnit, HabitSetupSuggestion } from '..
 import type { SupportedLocale } from '../types/profile'
 import type { Profile } from '../types/profile'
 import { getCurrentPlan } from './profile-selectors'
-import { formatAPIDateInTimeZone } from './dates'
+import { formatAPIDateInTimeZone, parseAPIDate } from './dates'
 import { guardHabitReadPatch, readHabitPhraseValues } from './habit-flow-details'
 import { buildHabitFormPatchFromSuggestion } from './habit-form-helpers'
 import { readHabitPhrase } from './habit-phrase-parser'
+import { matchesHabitMonthDays } from './month-days'
 import { getHabitPhraseTitle } from './habit-phrase-title'
 
 export const ONBOARDING_TOTAL_STEPS = 3
@@ -32,15 +33,13 @@ export function getOnboardingDisplayTotal(): number {
   return ONBOARDING_TOTAL_STEPS
 }
 
-export function getOnboardingDisplayStep(currentStep: number): number {
-  return Math.min(Math.max(currentStep + 1, 1), ONBOARDING_TOTAL_STEPS)
-}
-
 export interface OnboardingSchedule {
   frequencyUnit: FrequencyUnit | null
   frequencyQuantity: number | null
   intervalWeeks: number
   days: string[]
+  /** The days of the month of a monthly repeat. Absent when the repeat names none. */
+  monthDays?: number[]
   isGeneral: boolean
   isFlexible: boolean
   dueTime: string
@@ -97,6 +96,7 @@ export function toggleOnboardingScheduleDay(
   return pinRepeatInterval({
     ...schedule,
     days,
+    monthDays: undefined,
     frequencyUnit: days.length > 0 ? 'Day' : null,
     frequencyQuantity: days.length > 0 ? 1 : null,
     isGeneral: days.length === 0,
@@ -109,17 +109,17 @@ export function changeOnboardingScheduleMode(
   mode: OnboardingScheduleMode,
 ): OnboardingSchedule {
   if (mode === 'oneTime') {
-    return { ...schedule, frequencyUnit: null, frequencyQuantity: null, intervalWeeks: 1, days: [], isGeneral: false, isFlexible: false }
+    return { ...schedule, monthDays: undefined, frequencyUnit: null, frequencyQuantity: null, intervalWeeks: 1, days: [], isGeneral: false, isFlexible: false }
   }
   if (mode === 'flexible') {
-    return { ...schedule, frequencyUnit: 'Week', frequencyQuantity: schedule.isFlexible ? schedule.frequencyQuantity ?? 3 : 3, intervalWeeks: 1, days: [], isGeneral: false, isFlexible: true }
+    return { ...schedule, monthDays: undefined, frequencyUnit: 'Week', frequencyQuantity: schedule.isFlexible ? schedule.frequencyQuantity ?? 3 : 3, intervalWeeks: 1, days: [], isGeneral: false, isFlexible: true }
   }
   if (mode === 'interval') {
     const alreadyInterval = schedule.frequencyUnit !== null && schedule.days.length === 0 && !schedule.isFlexible && !(schedule.frequencyUnit === 'Day' && schedule.frequencyQuantity === 1)
     return { ...schedule, frequencyUnit: alreadyInterval ? schedule.frequencyUnit : 'Week', frequencyQuantity: alreadyInterval ? schedule.frequencyQuantity ?? 1 : 2, intervalWeeks: 1, days: [], isGeneral: false, isFlexible: false }
   }
   const isGeneral = schedule.days.length === 0
-  return pinRepeatInterval({ ...schedule, frequencyUnit: isGeneral ? null : 'Day', frequencyQuantity: isGeneral ? null : 1, isGeneral, isFlexible: false })
+  return pinRepeatInterval({ ...schedule, monthDays: undefined, frequencyUnit: isGeneral ? null : 'Day', frequencyQuantity: isGeneral ? null : 1, isGeneral, isFlexible: false })
 }
 
 const EVERY_DAY = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
@@ -132,8 +132,9 @@ const WEEKDAY_BY_INDEX = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday'
  */
 export function isOnboardingHabitDueToday(schedule: OnboardingSchedule, today: Date, timeZone: string | null): boolean {
   if (schedule.isGeneral) return false
-  if (schedule.days.length === 0) return true
   const accountDate = formatAPIDateInTimeZone(today, timeZone)
+  if (schedule.monthDays?.length) return matchesHabitMonthDays(schedule.monthDays, parseAPIDate(accountDate))
+  if (schedule.days.length === 0) return true
   return schedule.days.includes(WEEKDAY_BY_INDEX[new Date(`${accountDate}T00:00:00Z`).getUTCDay()]!)
 }
 
@@ -171,7 +172,7 @@ export function buildOnboardingScheduleFromPhrase(
   if (guided && read.cadence === 'monthly') {
     return {
       frequencyUnit: 'Month', frequencyQuantity: 1, intervalWeeks: 1,
-      days: [], isGeneral: false, isFlexible: false, dueTime: read.dueTime ?? '',
+      days: [], ...(read.monthDays.length > 0 ? { monthDays: read.monthDays } : {}), isGeneral: false, isFlexible: false, dueTime: read.dueTime ?? '',
     }
   }
   return {
@@ -231,6 +232,7 @@ export function buildOnboardingHabitInput(input: {
     ...(!schedule.isGeneral && schedule.frequencyQuantity ? { frequencyQuantity: schedule.frequencyQuantity } : {}),
     intervalWeeks: schedule.intervalWeeks,
     ...(schedule.days.length > 0 ? { days: schedule.days } : {}),
+    ...(schedule.monthDays?.length ? { monthDays: schedule.monthDays } : {}),
     ...(schedule.isGeneral ? { isGeneral: true } : {}),
     ...(schedule.isFlexible ? { isFlexible: true } : {}),
     ...(schedule.dueTime ? { dueTime: schedule.dueTime } : {}),
@@ -315,7 +317,7 @@ export interface OnboardingCompleteCopy {
 
 function getOnboardingCompleteBodyKey(state: OnboardingCompleteState): string {
   if (state.skipped) return state.signedOut ? 'skippedSignedOutBody' : 'skippedBody'
-  if (state.signedOut) return 'signedOutBody'
+  if (state.signedOut && !(state.dueToday && !state.general)) return 'signedOutBody'
   if (state.general) return 'generalBody'
   if (!state.dueToday) return state.remindersOff ? 'notTodayRemindersOffBody' : 'notTodayBody'
   return state.remindersOff ? 'remindersOffBody' : 'body'
@@ -323,7 +325,7 @@ function getOnboardingCompleteBodyKey(state: OnboardingCompleteState): string {
 
 function getOnboardingCompleteTitleKey(state: OnboardingCompleteState): string {
   if (state.skipped) return state.signedOut ? 'skippedSignedOutTitle' : 'skippedTitle'
-  if (state.signedOut) return 'signedOutTitle'
+  if (state.signedOut && !(state.dueToday && !state.general)) return 'signedOutTitle'
   if (state.general) return 'generalTitle'
   return state.dueToday ? 'title' : 'notTodayTitle'
 }

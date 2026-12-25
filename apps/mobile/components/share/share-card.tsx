@@ -1,11 +1,10 @@
-import { PADDING, SPACING } from '@orbit/shared/theme'
+import { SPACING } from '@orbit/shared/theme'
 import { forwardRef, useMemo } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
 import { useTranslation } from 'react-i18next'
 import type { Recap } from '@orbit/shared/types/gamification'
 import {
   buildShareCardStats,
-  buildProgressShareCardStats,
   buildShareCardWeekday,
   recapPeriodLabelKey,
   SHARE_CARD_HEIGHT,
@@ -13,29 +12,31 @@ import {
 } from '@orbit/shared/utils'
 import { createTokensV2, radius } from '@/lib/theme'
 import { useAppTheme } from '@/lib/use-app-theme'
-import { insetHairlineRing } from '@/components/ui/inset-hairline-ring'
 import { OrbitMascot } from '@/components/ui/orbit-mascot'
+import { SharePoster } from './share-poster'
 
 interface ShareCardProps {
   recap: Recap
   variant?: 'progress' | 'wrapped'
+  link?: string
 }
 
-/** The 9 by 16 composed Wrapped image captured by react-native-view-shot. */
-export const ShareCard = forwardRef<View, ShareCardProps>(function ShareCard({ recap, variant = 'wrapped' }, ref) {
+/** The progress poster, or the 9 by 16 composed Wrapped image. React Native view shot captures both. */
+export const ShareCard = forwardRef<View, ShareCardProps>(function ShareCard({ recap, variant = 'wrapped', link = '' }, ref) {
+  if (variant === 'progress') return <SharePoster ref={ref} recap={recap} link={link} />
+  return <WrappedShareCard ref={ref} recap={recap} />
+})
+
+const WrappedShareCard = forwardRef<View, Pick<ShareCardProps, 'recap'>>(function WrappedShareCard({ recap }, ref) {
   const { t } = useTranslation()
   const { currentScheme, currentTheme } = useAppTheme()
   const tokens = createTokensV2(currentScheme, currentTheme)
   const styles = useMemo(() => createStyles(tokens), [tokens])
-  const stats = variant === 'progress' ? buildProgressShareCardStats(recap.metrics) : buildShareCardStats(recap.metrics, recap.goalCompletions)
+  const stats = buildShareCardStats(recap.metrics, recap.goalCompletions)
   const weekday = buildShareCardWeekday(recap.metrics.weeklyConsistency)
 
   return (
-    <View
-      ref={ref}
-      testID="share-card"
-      style={[styles.card, variant === 'progress' ? styles.progressCard : null]}
-    >
+    <View ref={ref} testID="share-card" style={styles.card}>
       <View style={styles.brandRow}>
         <OrbitMascot size={24} />
         <Text style={styles.wordmark}>Orbit</Text>
@@ -45,7 +46,7 @@ export const ShareCard = forwardRef<View, ShareCardProps>(function ShareCard({ r
 
       <View style={styles.body}>
         <View style={styles.primaryFigure}>
-          <Text testID="share-card-figure" style={styles.primaryValue}>
+          <Text testID="share-card-figure" style={stats[0]!.value.length > 3 ? [styles.primaryValue, styles.primaryValueLong] : styles.primaryValue}>
             {stats[0]!.value}
           </Text>
           <Text style={styles.primaryLabel}>{t(stats[0]!.labelKey)}</Text>
@@ -83,11 +84,8 @@ function createStyles(tokens: ReturnType<typeof createTokensV2>) {
       overflow: 'hidden',
       padding: SPACING.s32,
       borderRadius: radius.xl,
-      backgroundColor: tokens.bgCard,
-      ...insetHairlineRing,
-      outlineColor: tokens.hairline,
+      backgroundColor: tokens.primary,
     },
-    progressCard: { width: '100%', maxWidth: SHARE_CARD_WIDTH, height: 'auto', minHeight: SHARE_CARD_HEIGHT, padding: PADDING.cardInset, backgroundColor: tokens.bg },
     brandRow: {
       flexDirection: 'row',
       alignItems: 'center',
@@ -97,15 +95,15 @@ function createStyles(tokens: ReturnType<typeof createTokensV2>) {
       fontFamily: 'SpaceGrotesk_600SemiBold',
       fontSize: 20,
       letterSpacing: -0.4,
-      color: tokens.fg1,
+      color: '#ffffff',
     },
     brandSpacer: {
       flex: 1,
     },
     period: {
-      fontFamily: 'GeistMono_400Regular',
+      fontFamily: 'Geist_400Regular',
       fontSize: 12,
-      color: tokens.fg3,
+      color: '#fff',
     },
     body: {
       flex: 1,
@@ -119,16 +117,21 @@ function createStyles(tokens: ReturnType<typeof createTokensV2>) {
     },
     primaryValue: {
       fontFamily: 'SpaceGrotesk_600SemiBold',
-      fontSize: 88,
-      lineHeight: 81,
-      letterSpacing: -3.52,
+      fontSize: 132,
+      lineHeight: 121,
+      letterSpacing: -5.28,
       fontVariant: ['tabular-nums'],
-      color: tokens.fg1,
+      color: '#ffffff',
+    },
+    primaryValueLong: {
+      fontSize: 104,
+      lineHeight: 96,
+      letterSpacing: -4.16,
     },
     primaryLabel: {
       fontFamily: 'Geist_400Regular',
       fontSize: 20,
-      color: tokens.fg2,
+      color: '#fff',
     },
     supportingFigures: {
       gap: 12,
@@ -145,18 +148,18 @@ function createStyles(tokens: ReturnType<typeof createTokensV2>) {
       lineHeight: 34,
       letterSpacing: -0.68,
       fontVariant: ['tabular-nums'],
-      color: tokens.fg1,
+      color: '#ffffff',
     },
     supportingLabel: {
       fontFamily: 'Geist_400Regular',
       fontSize: 16,
-      color: tokens.fg2,
+      color: '#fff',
     },
     weekday: {
       fontFamily: 'Geist_400Regular',
       fontSize: 16,
       lineHeight: 24,
-      color: tokens.fg3,
+      color: '#fff',
     },
   })
 }

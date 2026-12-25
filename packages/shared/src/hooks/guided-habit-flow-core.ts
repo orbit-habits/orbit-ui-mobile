@@ -23,9 +23,11 @@ import {
   createHabitFormController,
   releaseHabitPhraseOwnership,
   type HabitFormController,
+  type HabitFormControllerOptions,
   type HabitFormSuggestionPatch,
   type HabitPhraseFormOwnership,
 } from '../utils/habit-form-helpers'
+import { extractBackendErrorCode } from '../utils/error-utils'
 import { getHabitPhraseTitle } from '../utils/habit-phrase-title'
 import { habitPhraseRepeats, readTypedHabitPhrase, type HabitPhraseRead, type HabitPhraseSpan } from '../utils/habit-phrase-parser'
 import { resolveSupportedLocale } from '../utils/locale-format'
@@ -73,6 +75,7 @@ type GuidedHabitModeSwitches = Pick<GuidedHabitFlowHelpers, 'chooseItemType' | '
 
 export interface GuidedHabitFlowOptions {
   mode: 'create' | 'edit'
+  startStep?: FlowTarget
   lockedGeneral: boolean | null
   onReminderEnabledChange?: (enabled: boolean) => void
   onSlipAlertEnabledChange?: (enabled: boolean) => void
@@ -89,6 +92,8 @@ export interface GuidedHabitFlowOptions {
   interpretDate: (request: { phrase: string; language: string }) => Promise<DateInterpretation>
   /** The allowance has no message left, so Orbit does not read the date. */
   atOrbitLimit: boolean
+  /** Asks Orbit for the repeat, the checklist and the sub-habits of the title, and writes them into the form of the modal. */
+  suggestSetup?: HabitFormControllerOptions['action']
   /** Writes the proposal into the form. The ownership holds what the person chose, which the write skips. */
   applySchedule: (patch: HabitFormSuggestionPatch, ownership: HabitPhraseFormOwnership) => boolean
 }
@@ -142,10 +147,15 @@ export interface GuidedHabitFlowState {
   replace: (target: HabitFlowDetailStep) => void
   steps: HabitFlowStepId[]
   suggestEmoji: () => Promise<void>
+  suggestSetup: () => Promise<void>
+  /** Why the last emoji suggestion for this phrase gave no emoji. Null while there is nothing to tell. */
+  emojiMiss: EmojiMiss | null
   /** The account day. Null while the account time zone is unknown: the flow writes no day and waits. */
   today: string | null
   usedAiRead: boolean
 }
+
+export type EmojiMiss = 'limit' | 'failed' | 'empty'
 
 /** Why the words of the date step did not answer it. A repeat on a task the person chose keeps the task. */
 export type WhenRefusal = 'past' | 'unresolved' | 'taskRepeat'
@@ -218,7 +228,7 @@ function clearTypedProposals(proposals: GuidedHabitProposals, read: HabitPhraseR
  * until a step sets the When. When the phrase loses the date, the date the flow opened with comes back.
  */
 export function createUseGuidedHabitFlow({ useState, useEffect, useMemo, useCallback, useRef }: GuidedHabitFlowAdapters) {
-  function useFormController({ form, helpers, watched, lockedGeneral, onReminderEnabledChange, onSlipAlertEnabledChange, onPhraseOwnershipChange }: Readonly<GuidedHabitFlowOptions>, switches: GuidedHabitModeSwitches, deliberateType: DeliberateType, readAnswers: () => HabitFlowAnswers) {
+  function useFormController({ form, helpers, watched, lockedGeneral, atOrbitLimit, suggestSetup, onReminderEnabledChange, onSlipAlertEnabledChange, onPhraseOwnershipChange }: Readonly<GuidedHabitFlowOptions>, switches: GuidedHabitModeSwitches, deliberateType: DeliberateType, readAnswers: () => HabitFlowAnswers) {
     const ownership = useRef<HabitPhraseFormOwnership>({ cadence: false, dueTime: false })
     const frequencyUnit = watched.frequencyUnit
     const isFlexible = watched.isFlexible ?? false
@@ -228,9 +238,11 @@ export function createUseGuidedHabitFlow({ useState, useEffect, useMemo, useCall
       ownership.current = { ...ownership.current, date: span }
       onPhraseOwnershipChange?.(ownership.current)
     }, [onPhraseOwnershipChange])
+    const setup = useRef(suggestSetup)
+    useEffect(() => { setup.current = suggestSetup }, [suggestSetup])
     const controller = useMemo(() => createHabitFormController({
-      action: undefined,
-      atLimit: false,
+      action: () => setup.current?.() ?? null,
+      atLimit: atOrbitLimit,
       lockedGeneral,
       onReminderEnabledChange,
       onSlipAlertEnabledChange,
@@ -254,7 +266,7 @@ export function createUseGuidedHabitFlow({ useState, useEffect, useMemo, useCall
         setField: (field, value) => form.setField(field, value),
         toggleDay: helpers.toggleDay,
       },
-    }), [deliberateType, form, helpers, readAnswers, switches, frequencyUnit, isFlexible, lockedGeneral, onPhraseOwnershipChange, onReminderEnabledChange, onSlipAlertEnabledChange])
+    }), [deliberateType, form, helpers, readAnswers, switches, frequencyUnit, isFlexible, lockedGeneral, atOrbitLimit, onPhraseOwnershipChange, onReminderEnabledChange, onSlipAlertEnabledChange])
     const choose = useCallback((field: 'cadence' | 'dueTime') => {
       ownership.current = markHabitChoice(releaseHabitPhraseOwnership(ownership.current, field), field)
       onPhraseOwnershipChange?.(ownership.current)
@@ -328,24 +340,27 @@ export function createUseGuidedHabitFlow({ useState, useEffect, useMemo, useCall
     return { holdPhraseDate, releasePhraseDate }
   }
 
-  function useAnsweredScheduleController(controller: HabitFormController, setProposals: StateSetter<GuidedHabitProposals>, setAnswers: StateSetter<HabitFlowAnswers>, releasePhraseDate: () => void): HabitFormController {
+  function useAnsweredScheduleController(controller: HabitFormController, setProposals: StateSetter<GuidedHabitProposals>, setAnswers: StateSetter<HabitFlowAnswers>, releasePhraseDate: () => void, makeHabit: () => void, startRepeat: () => void): HabitFormController {
     return useMemo(() => {
-      const answered = () => {
+      const answered = (write: () => void) => {
         releasePhraseDate()
+        makeHabit()
+        write()
+        startRepeat()
         setProposals((value) => (value.schedule ? { ...value, schedule: false } : value))
         setAnswers((value) => (value.when ? value : { ...value, when: true }))
       }
       return {
         ...controller,
-        setScheduleMode: (flexible) => { answered(); controller.setScheduleMode(flexible) },
-        setSchedule: (unit, quantity, flexible) => { answered(); controller.setSchedule(unit, quantity, flexible) },
-        setRecurrence: (schedule) => { answered(); controller.setRecurrence(schedule) },
-        toggleDay: (day, daily, selectedDays) => { answered(); controller.toggleDay(day, daily, selectedDays) },
-        toggleMonthDay: (day, anchorDay, selectedMonthDays) => { answered(); controller.toggleMonthDay(day, anchorDay, selectedMonthDays) },
-        setQuantity: (quantity) => { answered(); controller.setQuantity(quantity) },
-        setIntervalWeeks: (intervalWeeks) => { answered(); controller.setIntervalWeeks(intervalWeeks) },
+        setScheduleMode: (flexible) => answered(() => controller.setScheduleMode(flexible)),
+        setSchedule: (unit, quantity, flexible) => answered(() => controller.setSchedule(unit, quantity, flexible)),
+        setRecurrence: (schedule) => answered(() => controller.setRecurrence(schedule)),
+        toggleDay: (day, daily, selectedDays) => answered(() => controller.toggleDay(day, daily, selectedDays)),
+        toggleMonthDay: (day, anchorDay, selectedMonthDays) => answered(() => controller.toggleMonthDay(day, anchorDay, selectedMonthDays)),
+        setQuantity: (quantity) => answered(() => controller.setQuantity(quantity)),
+        setIntervalWeeks: (intervalWeeks) => answered(() => controller.setIntervalWeeks(intervalWeeks)),
       }
-    }, [controller, releasePhraseDate, setAnswers, setProposals])
+    }, [controller, makeHabit, releasePhraseDate, setAnswers, setProposals, startRepeat])
   }
 
   function usePhraseOwnershipSync(controller: HabitFormController, title: string, itemType: HabitFormInput['itemType'], isGeneral: boolean, locale: SupportedLocale) {
@@ -368,18 +383,20 @@ export function createUseGuidedHabitFlow({ useState, useEffect, useMemo, useCall
     }, [applyRead, localRead, mode, typedDate])
   }
 
-  function useNavigation(mode: 'create' | 'edit', steps: readonly HabitFlowStepId[], answers: HabitFlowAnswers) {
-    const [navigation, setNavigation] = useState<HabitFlowNavigation>(() => startHabitFlow(mode))
+  function useNavigation(mode: 'create' | 'edit', steps: readonly HabitFlowStepId[], answers: HabitFlowAnswers, startStep?: FlowTarget) {
+    const [navigation, setNavigation] = useState<HabitFlowNavigation>(() => (mode === 'edit' && startStep ? openHabitFlowStep(startHabitFlow(mode), startStep) : startHabitFlow(mode)))
     const current = settleHabitFlow(navigation, steps)
     const step = current.step
     const advance = useCallback((nextSteps: readonly HabitFlowStepKey[] = steps, nextAnswers: HabitFlowAnswers = answers) => setNavigation((value) => {
       const settled = settleHabitFlow(value, steps)
       if (settled.step !== step) return settled
-      if (settled.trail.length > 0) return advanceHabitFlow(settled, steps)
+      const answersWhen = step === 'repeat' && settled.trail.at(-1) === 'when' && (nextAnswers.when || mode === 'edit')
+      const from = answersWhen ? advanceHabitFlow(settled, steps) : settled
+      if (from.trail.length > 0) return advanceHabitFlow(from, steps)
       const holds = (candidate: HabitFlowStepKey) => (candidate === 'when' || candidate === 'time') && nextAnswers[candidate]
-      const after = CORE_ORDER.slice(CORE_ORDER.indexOf(step) + 1).find((candidate) => nextSteps.includes(candidate) && !holds(candidate))
+      const after = CORE_ORDER.slice(CORE_ORDER.indexOf(from.step) + 1).find((candidate) => nextSteps.includes(candidate) && !holds(candidate))
       return after ? { step: after, trail: [], direction: 1 } : settled
-    }), [answers, steps, step])
+    }), [answers, mode, steps, step])
     const back = useCallback(() => {
       const previous = retreatHabitFlow(settleHabitFlow(navigation, steps), steps)
       if (previous) setNavigation(previous)
@@ -499,6 +516,7 @@ export function createUseGuidedHabitFlow({ useState, useEffect, useMemo, useCall
     const { form, mode, lockedGeneral, isOnline, locale, readPhrase, applySchedule, watched } = options
     const [readingPhrase, setReadingPhrase] = useState(false)
     const [readingEmoji, setReadingEmoji] = useState(false)
+    const [emojiMiss, setEmojiMiss] = useState<{ phrase: string; why: EmojiMiss } | null>(null)
     const [usedAiRead, setUsedAiRead] = useState(false)
     const lastReadPhrase = useRef<string | null>(null)
     const phraseRead = useRef(0)
@@ -558,14 +576,20 @@ export function createUseGuidedHabitFlow({ useState, useEffect, useMemo, useCall
       if (!phrase || !isOnline) return
       const picks = emojiPicks.current
       setReadingEmoji(true)
-      const response = await readPhrase({ phrase, language: locale }).catch(missedRead)
+      setEmojiMiss(null)
+      let why: EmojiMiss = 'empty'
+      const response = await readPhrase({ phrase, language: locale }).catch((error: unknown) => {
+        why = extractBackendErrorCode(error) === 'PAY_GATE' ? 'limit' : 'failed'
+        return null
+      })
       setReadingEmoji(false)
       if (emojiPicks.current !== picks || form.getValues().title.trim() !== phrase) return
       const applied = applyHabitEmojiSuggestion(response?.emoji ?? null, form.getValues().emoji, (emoji) => form.setField('emoji', emoji))
       if (applied) setProposals((value) => ({ ...value, emoji: true }))
+      else if (!response?.emoji) setEmojiMiss({ phrase, why })
     }, [emojiPicks, form, isOnline, locale, readPhrase, setProposals, title])
 
-    return { leavePhrase, suggestEmoji, readingPhrase, reading: readingPhrase || readingEmoji, usedAiRead }
+    return { leavePhrase, suggestEmoji, emojiMiss: emojiMiss?.phrase === title.trim() ? emojiMiss.why : null, readingPhrase, reading: readingPhrase || readingEmoji, usedAiRead }
   }
 
   function useAwaitsProposal(step: HabitFlowStepKey, readingPhrase: boolean): boolean {
@@ -662,7 +686,7 @@ export function createUseGuidedHabitFlow({ useState, useEffect, useMemo, useCall
         answers: nextAnswers,
       })
     }, [deliberateType, form, lockedGeneral, mode, readDate, readProposals, supportedLocale])
-    const { current, position, advance, back, open, replace } = useNavigation(mode, steps, answers)
+    const { current, position, advance, back, open, replace } = useNavigation(mode, steps, answers, options.startStep)
     const live = useLiveFlow(current.step, answers, deliberateType)
 
     const touched = useRef<HabitFlowAnswers>({ when: false, time: false })
@@ -692,10 +716,21 @@ export function createUseGuidedHabitFlow({ useState, useEffect, useMemo, useCall
       setProposals((value) => ({ ...value, emoji: false }))
     }, [controller])
 
-    const { leavePhrase, suggestEmoji, reading, readingPhrase, usedAiRead } = usePhraseReads({ options, switches, live, localRead, typedDate, setProposals, ownership, emojiPicks, touched, advance, stepsAfter, startRepeat })
+    const { leavePhrase, suggestEmoji, emojiMiss, reading, readingPhrase, usedAiRead } = usePhraseReads({ options, switches, live, localRead, typedDate, setProposals, ownership, emojiPicks, touched, advance, stepsAfter, startRepeat })
+    const suggestSetup = useCallback(async () => {
+      if (form.getValues().itemType !== 'habit') switches.chooseItemType('habit')
+      controller.releaseCadenceChoice()
+      const before = readSchedule(form)
+      await controller.askAstra()
+      startRepeat()
+      if (readSchedule(form) !== before) setAnswers((value) => ({ ...value, when: true }))
+    }, [controller, form, setAnswers, startRepeat, switches])
     const awaitsProposal = useAwaitsProposal(current.step, readingPhrase)
     useFieldErrorSteps(helpers, open)
-    const answeredController = useAnsweredScheduleController(controller, setProposals, setAnswers, releasePhraseDate)
+    const makeHabit = useCallback(() => {
+      if (lockedGeneral !== true && form.getValues().itemType !== 'habit') switches.chooseItemType('habit')
+    }, [form, lockedGeneral, switches])
+    const answeredController = useAnsweredScheduleController(controller, setProposals, setAnswers, releasePhraseDate, makeHabit, startRepeat)
     const savedTitle = useCallback((title: string, general: boolean) => (
       mode === 'edit' ? title : general ? title.trim() : getHabitPhraseTitle(title, supportedLocale, ownership.current, true)
     ), [mode, ownership, supportedLocale])
@@ -703,7 +738,7 @@ export function createUseGuidedHabitFlow({ useState, useEffect, useMemo, useCall
 
     return {
       answers, answerReminder, keepProposedWhen, chooseDate, chooseEmoji, chooseItemType: switches.chooseItemType, changeTitle, controller: answeredController, markTypeDeliberate, readWhenWords, interpretWhenWords, interpretingDate, previewWhenWords, answerTime, answerWhen, advance, back, current, leavePhrase,
-      localRead, mode, offline: !isOnline, open, position, proposals: shownProposals, reading, awaitsProposal, replace, savedTitle, steps, suggestEmoji, today, touchTime, usedAiRead,
+      localRead, mode, offline: !isOnline, open, position, proposals: shownProposals, reading, awaitsProposal, replace, savedTitle, steps, suggestEmoji, suggestSetup, emojiMiss, today, touchTime, usedAiRead,
     }
   }
 }

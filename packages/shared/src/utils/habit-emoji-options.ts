@@ -503,11 +503,6 @@ export const HABIT_EMOJI_CATEGORIES: readonly HabitEmojiCategory[] = HABIT_EMOJI
   }),
 )
 
-export const HABIT_EMOJI_OPTIONS: readonly string[] = Array.from(
-  new Set(HABIT_EMOJI_CATEGORIES.flatMap((category) => category.emojis)),
-)
-
-
 const HABIT_EMOJI_SEARCH_TERMS = new Map(
   HABIT_EMOJI_CATEGORY_DEFINITIONS.flatMap((category) => (
     category.options.map((option) => [option.emoji, option.keywords] as const)

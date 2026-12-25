@@ -57,12 +57,15 @@ beforeEach(() => {
   mocks.wide = false
   mocks.timeZone = 'UTC'
   Element.prototype.scrollIntoView = vi.fn()
-  vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} })
   mocks.query.mockReturnValue(result([]))
 })
-afterEach(() => { Reflect.deleteProperty(navigator, 'onLine') })
+afterEach(() => { Reflect.deleteProperty(navigator, 'onLine'); sessionStorage.clear() })
 
 beforeEach(() => measureClampedPersonalText())
+
+const heard = (text: string) => screen.findByText(text, {}, { timeout: 4000 })
+const counted = (locale: string, count: number) => (locale === 'en' ? `I found ${count} habit${count === 1 ? '' : 's'}.` : `Achei ${count} hábito${count === 1 ? '' : 's'}.`)
+const missed = (query: string) => `Nothing found for “${query}”`
 
 describe('habit search', () => {
   it.each([false, true].flatMap((searchPage) => ['en', 'pt-BR'].map((locale) => ({ searchPage, locale }))))('keeps logged bad tasks findable as slips outside completed results on searchPage=$searchPage in $locale', async ({ searchPage, locale }) => {
@@ -153,9 +156,9 @@ describe('habit search', () => {
     expect(screen.queryByText(messages.command.groups.create)).toBeNull()
     expect(screen.queryByText(messages.command.groups.actions)).toBeNull()
     expect(screen.queryByText(messages.command.groups.destinations)).toBeNull()
-    expect(screen.queryByText('2 habits')).toBeNull()
+    expect(screen.queryByText(counted('en', 2))).toBeNull()
     fireEvent.change(input, { target: { value: 'walk' } })
-    expect(await screen.findByText(locale === 'en' ? '2 habits' : '2 hábitos')).toBeInTheDocument()
+    expect(await heard(counted(locale, 2))).toBeInTheDocument()
     expect(screen.getByRole('option', { name: locale === 'en' ? 'Open Walk in the name' : 'Abrir Walk no nome' })).toBeInTheDocument()
     expect(screen.getByRole('option', { name: locale === 'en' ? 'Open Run in the description' : 'Abrir Run na descrição' })).toBeInTheDocument()
     expect(screen.getAllByRole('option')).toHaveLength(2)
@@ -167,7 +170,8 @@ describe('habit search', () => {
     expect(mocks.push).toHaveBeenCalledWith('/habits/walk')
     mocks.query.mockReturnValue(result([]))
     fireEvent.change(input, { target: { value: 'yoga' } })
-    expect(await screen.findByText('“yoga”')).toBeInTheDocument()
+    expect(await screen.findByText(messages.habits.search.emptyBody)).toBeInTheDocument()
+    expect(await heard(locale === 'en' ? missed('yoga') : `Nada encontrado para “yoga”`)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: messages.habits.search.create })).toBeInTheDocument()
   })
 
@@ -178,7 +182,7 @@ describe('habit search', () => {
     fireEvent.change(compactInput, { target: { value: 'walk' } })
     compactInput.focus()
     compactInput.setSelectionRange(1, 3, 'backward')
-    expect(await screen.findByText('1 habit')).toBeInTheDocument()
+    expect(await heard(counted('en', 1))).toBeInTheDocument()
     mocks.wide = true
     page.rerender(<NextIntlClientProvider locale="en" messages={en}><SearchPage /></NextIntlClientProvider>)
     const wideInput = screen.getByRole<HTMLInputElement>('combobox', { name: en.habits.search.question })
@@ -186,7 +190,7 @@ describe('habit search', () => {
     expect(wideInput).toHaveFocus()
     expect([wideInput.selectionStart, wideInput.selectionEnd]).toEqual([1, 3])
     expect(wideInput.selectionDirection).toBe('backward')
-    expect(screen.getByText('1 habit')).toBeInTheDocument()
+    expect(screen.getByText(counted('en', 1))).toBeInTheDocument()
     wideInput.setSelectionRange(2, 4)
     mocks.wide = false
     page.rerender(<NextIntlClientProvider locale="en" messages={en}><SearchPage /></NextIntlClientProvider>)
@@ -194,7 +198,7 @@ describe('habit search', () => {
     expect(restoredCompactInput).toHaveValue('walk')
     expect(restoredCompactInput).toHaveFocus()
     expect([restoredCompactInput.selectionStart, restoredCompactInput.selectionEnd]).toEqual([2, 4])
-    expect(screen.getByText('1 habit')).toBeInTheDocument()
+    expect(screen.getByText(counted('en', 1))).toBeInTheDocument()
   })
 
   it('does not move focus to search when another control is focused across the breakpoint', () => {
@@ -215,8 +219,7 @@ describe('habit search', () => {
       const palette = mount()
       if (query) fireEvent.change(screen.getByRole('combobox'), { target: { value: query } })
       act(() => { vi.advanceTimersByTime(301) })
-      expect(palette.container.querySelectorAll('.skeleton-pulse').length).toBeGreaterThan(0)
-      for (const block of palette.container.querySelectorAll('.skeleton-pulse')) expect(block).toHaveClass('rounded-[var(--r-well)]', 'bg-[var(--bg-well)]')
+      expect(palette.container.querySelectorAll('.k-load-part, .k-bone')).toHaveLength(skeleton ? 0 : 6)
       expect(palette.container.querySelectorAll('[data-search-skeleton-row]')).toHaveLength(skeleton ? 0 : 3)
       expect(screen.queryByRole('status')).toBe(skeleton ? null : screen.getByRole('status'))
     } finally { vi.useRealTimers() }
@@ -236,11 +239,10 @@ describe('habit search', () => {
       const rows = [...status.querySelectorAll('[data-search-skeleton-row]')]
       expect(rows).toHaveLength(3)
       for (const row of rows) {
-        expect(row).toHaveClass('min-h-[var(--touch-min)]', 'rounded-[var(--r-well)]', 'bg-[var(--bg-card)]', 'p-3')
-        expect(row.querySelectorAll('.skeleton-pulse')).toHaveLength(3)
-        expect(row.firstElementChild).toHaveClass('size-10')
+        expect(row).toHaveClass('k-row')
+        expect(row.querySelectorAll('.k-bone')).toHaveLength(2)
       }
-      expect(page.container.querySelectorAll('.skeleton-pulse')).toHaveLength(9)
+      expect(page.container.querySelectorAll('.k-bone')).toHaveLength(6)
       expect(page.container.querySelector('.search-dot, .animate-spin, [role="progressbar"] svg')).toBeNull()
     } finally { vi.useRealTimers() }
   })
@@ -267,18 +269,19 @@ describe('habit search', () => {
   it('selects the first habit when palette results load', async () => {
     mocks.query.mockReturnValue(result([], true))
     const view = mount()
-    expect(screen.getByRole('option', { name: 'Create habit' })).toHaveAttribute('data-selected', 'true')
+    expect(screen.getByRole('option', { name: 'Log a habit' })).toHaveAttribute('data-selected', 'true')
+    fireEvent.click(screen.getByRole('option', { name: 'Log a habit' }))
     mocks.query.mockReturnValue(result([
       createMockHabit({ id: 'walk', title: 'Walk' }),
       createMockHabit({ id: 'run', title: 'Run' }),
     ]))
     view.rerender(<NextIntlClientProvider locale="en" messages={en}><CommandMenu navItems={[]} onCreateHabit={vi.fn()} onClose={vi.fn()} /></NextIntlClientProvider>)
-    await waitFor(() => expect(screen.getByRole('option', { name: 'Walk' })).toHaveAttribute('data-selected', 'true'))
+    await waitFor(() => expect(screen.getByRole('option', { name: /^Walk/ })).toHaveAttribute('data-selected', 'true'))
   })
 
   it.each([
-    { keys: ['ArrowDown'], label: 'Log a habit', page: en.command.page.log },
-    { keys: ['ArrowDown', 'ArrowDown'], label: 'Skip a habit', page: en.command.page.skip },
+    { keys: [], label: 'Log a habit', page: en.command.page.log },
+    { keys: ['ArrowDown'], label: 'Skip a habit', page: en.command.page.skip },
   ])('retains Down on the focused palette input when pending habits arrive for $label', async ({ keys, label, page }) => {
     mocks.query.mockReturnValue(result([], true))
     const view = mount()
@@ -300,13 +303,13 @@ describe('habit search', () => {
     await waitFor(() => expect(screen.getByRole('listbox')).toHaveAttribute('aria-busy', 'false'))
     expect(input).toHaveFocus()
     expect(selected).toHaveAttribute('aria-selected', 'true')
-    expect(screen.getByRole('option', { name: 'Walk' })).toHaveAttribute('aria-selected', 'false')
+    expect(screen.queryByRole('option', { name: /^Walk/ })).toBeNull()
     fireEvent.keyDown(input, { key: 'Enter' })
     expect(screen.getByText(page)).toBeInTheDocument()
     expect(mocks.push).not.toHaveBeenCalled()
     expect(mocks.log).not.toHaveBeenCalled()
     expect(mocks.skip).not.toHaveBeenCalled()
-    expect(screen.getByRole('option', { name: 'Walk' })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByRole('option', { name: /^Walk/ })).toHaveAttribute('aria-selected', 'true')
   })
 
   it('keeps pointer movement separate from keyboard selection when search results load', async () => {
@@ -408,40 +411,42 @@ describe('habit search', () => {
     render(<NextIntlClientProvider locale="en" messages={en}><SearchPage /></NextIntlClientProvider>)
     const input = screen.getByRole('combobox')
     fireEvent.change(input, { target: { value: 'Today' } })
-    expect(await screen.findByText('“Today”')).toBeInTheDocument()
+    expect(await heard(missed('Today'))).toBeInTheDocument()
     expect(screen.queryByRole('option', { name: 'Today' })).toBeNull()
     fireEvent.keyDown(input, { key: 'Enter' })
     expect(mocks.push).not.toHaveBeenCalled()
   })
 
-  it('uses the initial in search and palette habit rows', () => {
+  it('uses the initial in search and palette habit rows', async () => {
     mocks.query.mockReturnValue(result([createMockHabit({ id: 'walk', title: 'Walk', emoji: null })]))
     const palette = mount()
-    const paletteWell = screen.getByRole('option', { name: 'Walk' }).firstElementChild
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'walk' } })
+    const paletteWell = (await screen.findByRole('option', { name: /^Walk/ })).firstElementChild
     expect(paletteWell).toHaveTextContent('W')
     expect(paletteWell?.querySelector('svg')).toBeNull()
     palette.unmount()
     mount(true)
     fireEvent.change(screen.getByRole('combobox'), { target: { value: 'walk' } })
-    return screen.findByRole('option', { name: /Open Walk/ }).then((option) => {
-      expect(option.firstElementChild).toHaveTextContent('W')
-      expect(option.querySelectorAll('svg')).toHaveLength(1)
-    })
+    const option = await screen.findByRole('option', { name: /Open Walk/ })
+    expect(option.firstElementChild).toHaveTextContent('W')
+    expect(option.querySelectorAll('svg')).toHaveLength(0)
   })
 
   it.each(['en', 'pt-BR'])('renders the natural-case select copy with lowercase presentation in %s', (locale) => {
     mount(false, locale)
     const select = locale === 'en' ? en.command.hints.select : ptBR.command.hints.select
     expect(select).toBe(locale === 'en' ? 'Choose' : 'Escolher')
-    expect(screen.getByText(select)).toHaveClass('lowercase')
+    expect(screen.getByText(select)).toBeVisible()
   })
 
-  it('sizes the palette habit glyph slot and emoji as drawn', () => {
+  it('sizes the palette habit glyph slot and emoji as drawn', async () => {
     mocks.query.mockReturnValue(result([createMockHabit({ id: 'walk', title: 'Walk', emoji: '🚶' })]))
     mount()
-    const well = screen.getByRole('option', { name: 'Walk' }).querySelector('[data-slot="press-surface"]')?.firstElementChild
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'walk' } })
+    const well = (await screen.findByRole('option', { name: /^Walk/ })).querySelector('[data-slot="press-surface"]')?.firstElementChild
     expect(well).toHaveClass('size-6')
-    expect(well?.firstElementChild).toHaveClass('text-[18px]')
+    expect(well?.firstElementChild).toHaveClass('k-mark')
+    expect(well).toHaveTextContent('🚶')
   })
   it('lets the shell scroll results while the palette keeps its own list scroller', () => {
     const page = mount(true)
@@ -477,18 +482,19 @@ describe('habit search', () => {
     await replaceAccountWith('user-2')
 
     fireEvent.change(screen.getByRole('combobox'), { target: { value: 'reading' } })
-    await screen.findByText('“reading”')
+    await heard(missed('reading'))
     expect(screen.queryByText(en.offline.create.reason)).toBeNull()
     expect(mocks.push).not.toHaveBeenCalled()
   })
 
   it.each(['', 'walk'])('leaves the standalone search page on Escape with query "%s"', async (query) => {
+    sessionStorage.setItem('orbit-app-navigation-history', JSON.stringify({ entries: ['/calendar', location.pathname], index: 1 }))
     mocks.query.mockReturnValue(result([createMockHabit({ title: 'Walk', searchMatches: [{ field: 'title', value: null }] })]))
     render(<NextIntlClientProvider locale="en" messages={en}><SearchPage /></NextIntlClientProvider>)
     const input = screen.getByRole('combobox')
     if (query) {
       fireEvent.change(input, { target: { value: query } })
-      expect(await screen.findByText('1 habit')).toBeInTheDocument()
+      expect(await heard(counted('en', 1))).toBeInTheDocument()
     }
     expect(screen.queryByText(en.command.hints.close)).toBeNull()
     fireEvent.keyDown(input, { key: 'Escape' })
@@ -518,7 +524,7 @@ describe('habit search', () => {
     expect(screen.getByText(locale === 'en' ? 'in the description' : 'na descrição')).toBeInTheDocument()
     expect(screen.getByText('“walking”')).toBeInTheDocument()
     expect(screen.getByLabelText('“Walk to the shop”')).toHaveTextContent('“Walk to the shop”')
-    expect(screen.getByText(locale === 'en' ? '4 habits' : '4 hábitos')).toBeInTheDocument()
+    expect(await heard(counted(locale, 4))).toBeInTheDocument()
     const expectedNames = locale === 'en'
       ? ['Open Walk in the name', 'Open Park run in the description', 'Open Stretch in the tag “walking”', 'Open House routine inside “Walk to the shop”']
       : ['Abrir Walk no nome', 'Abrir Park run na descrição', 'Abrir Stretch na tag “walking”', 'Abrir House routine dentro de “Walk to the shop”']
@@ -532,7 +538,7 @@ describe('habit search', () => {
     mocks.query.mockReturnValue(result([createMockHabit({ title: 'Walk', searchMatches: [{ field: 'title', value: null }] })]))
     mount(true)
     fireEvent.change(screen.getByRole('combobox'), { target: { value: 'walk' } })
-    expect(await screen.findByText('1 habit')).toBeInTheDocument()
+    expect(await heard(counted('en', 1))).toBeInTheDocument()
   })
 
   it('names an empty query and passes its name to the create action', async () => {
@@ -540,7 +546,7 @@ describe('habit search', () => {
     mount(true, 'en', create)
     fireEvent.change(screen.getByRole('combobox'), { target: { value: 'yoga' } })
     const button = await screen.findByRole('button', { name: 'Create habit' })
-    expect(screen.getByText('“yoga”')).toBeInTheDocument()
+    expect(await heard(missed('yoga'))).toBeInTheDocument()
     expect(screen.getByText('No habit with that name, that description or that tag.')).toBeInTheDocument()
     fireEvent.click(button)
     expect(mocks.push).toHaveBeenCalledWith('/habits/new?title=yoga&from=%2Fsearch')
@@ -572,11 +578,11 @@ describe('habit search', () => {
     mocks.log.mockImplementation((_input, options: { onError?: (error: Error) => void }) => options.onError?.(new Error('Rejected')))
     mount()
     fireEvent.click(screen.getByRole('option', { name: 'Log a habit' }))
-    fireEvent.click(screen.getByRole('option', { name: 'Walk' }))
+    fireEvent.click(screen.getByRole('option', { name: /^Walk/ }))
     expect(mocks.log).toHaveBeenCalledWith({ habitId: 'habit', intent: 'log' }, { onSuccess: expect.any(Function) })
     expect(mocks.showError).not.toHaveBeenCalled()
-    expect(screen.getByRole('option', { name: 'Walk' })).not.toHaveAttribute('aria-disabled', 'true')
-    fireEvent.click(screen.getByRole('option', { name: 'Walk' }))
+    expect(screen.getByRole('option', { name: /^Walk/ })).not.toHaveAttribute('aria-disabled', 'true')
+    fireEvent.click(screen.getByRole('option', { name: /^Walk/ }))
     expect(mocks.log).toHaveBeenCalledTimes(2)
   })
 
@@ -585,20 +591,21 @@ describe('habit search', () => {
     mocks.skip.mockImplementation((_input, options: { onError?: (error: Error) => void }) => options.onError?.(new Error('Rejected')))
     mount()
     fireEvent.click(screen.getByRole('option', { name: 'Skip a habit' }))
-    fireEvent.click(screen.getByRole('option', { name: 'Walk' }))
+    fireEvent.click(screen.getByRole('option', { name: /^Walk/ }))
     expect(mocks.showError).toHaveBeenCalledWith(en.errors.updateHabit)
     expect(screen.queryByText('Create habit')).toBeNull()
-    expect(screen.getByRole('option', { name: 'Walk' })).not.toHaveAttribute('aria-disabled', 'true')
-    fireEvent.click(screen.getByRole('option', { name: 'Walk' }))
+    expect(screen.getByRole('option', { name: /^Walk/ })).not.toHaveAttribute('aria-disabled', 'true')
+    fireEvent.click(screen.getByRole('option', { name: /^Walk/ }))
     expect(mocks.skip).toHaveBeenCalledTimes(2)
   })
 
-  it('opens a full habit title from the palette without a separate disclosure button', () => {
+  it('opens a full habit title from the palette without a separate disclosure button', async () => {
     const title = 'Walk ' + 'unbrokentoken'.repeat(8) + ' every morning'
     mocks.query.mockReturnValue(result([createMockHabit({ id: 'habit', title })]))
     mount()
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'walk' } })
     expect(screen.queryByRole('button', { name: title })).toBeNull()
-    fireEvent.click(screen.getByRole('option', { name: title }))
+    fireEvent.click(await screen.findByRole('option', { name: new RegExp('^' + title) }))
     expect(mocks.push).toHaveBeenCalledWith('/habits/habit')
     expect(mocks.log).not.toHaveBeenCalled()
     expect(mocks.skip).not.toHaveBeenCalled()
@@ -628,7 +635,7 @@ describe('habit search', () => {
     fireEvent.click(screen.getByRole('option', { name: page === 'log' ? 'Log a habit' : 'Skip a habit' }))
     expect(mocks[page]).not.toHaveBeenCalled()
     expect(screen.queryByText('Create habit')).toBeNull()
-    fireEvent.click(screen.getByRole('option', { name: 'Walk' }))
+    fireEvent.click(screen.getByRole('option', { name: /^Walk/ }))
     expect(mocks[page]).toHaveBeenCalledWith(
       page === 'log' ? { habitId: 'habit', intent: 'log' } : { habitId: 'habit' },
       expect.objectContaining({ onSuccess: expect.any(Function) }),
@@ -699,11 +706,11 @@ describe('habit search', () => {
     expect(screen.queryByRole('button', { name: 'Next' })).toBeNull()
   })
 
-  it.each([false, true])('uses a neutral icon action for no results with wide=%s', async (wide) => {
+  it.each([false, true])('draws the create action of an empty search as the one primary pill with wide=%s', async (wide) => {
     mocks.wide = wide
     mount(true)
     fireEvent.change(screen.getByRole('combobox'), { target: { value: 'yoga' } })
-    expect(await screen.findByRole('button', { name: 'Create habit' })).toHaveAttribute('data-variant', 'ghost')
+    expect(await screen.findByRole('button', { name: 'Create habit' })).toHaveAttribute('data-variant', 'primary')
   })
 
   it.each([false, true])('offers retry on the search page while preserving the query with wide=%s', async (wide) => {

@@ -313,6 +313,7 @@ export const habitDetailSchema = baseHabitFieldsSchema.extend({
   relativeReminders: z.array(relativeReminderTimeSchema).nullable().optional(),
   children: z.array(habitDetailChildSchema),
   scheduledStartDate: z.iso.date().nullish(),
+  movedOccurrenceDate: z.iso.date().nullish(),
 })
 
 export type HabitDetail = z.infer<typeof habitDetailSchema>
@@ -341,6 +342,7 @@ export const normalizedHabitSchema = baseHabitFieldsSchema.extend({
   instances: z.array(habitInstanceSchema),
   searchMatches: z.array(searchMatchFieldSchema).nullable().optional(),
   scheduledStartDate: z.iso.date().nullish(),
+  movedOccurrenceDate: z.iso.date().nullish(),
 })
 
 export type NormalizedHabit = z.infer<typeof normalizedHabitSchema>
@@ -528,6 +530,7 @@ export const habitMetricsSchema = z.object({
   monthlyCompletionRate: z.number(),
   totalCompletions: z.number(),
   lastCompletedDate: z.string().nullable(),
+  hasRate: z.boolean().optional(),
 })
 
 export type HabitMetrics = z.infer<typeof habitMetricsSchema>
@@ -628,12 +631,6 @@ export const bulkDeleteResponseSchema = z.object({
 })
 
 export type BulkDeleteResponse = z.infer<typeof bulkDeleteResponseSchema>
-
-export const bulkRestoreRequestSchema = z.object({
-  habitIds: z.array(z.string().uuid()).min(1).max(MAX_BULK_OPERATION_SIZE),
-})
-
-export type BulkRestoreRequest = z.infer<typeof bulkRestoreRequestSchema>
 
 const bulkRestoreItemResultSchema = z.object({
   index: z.number(),

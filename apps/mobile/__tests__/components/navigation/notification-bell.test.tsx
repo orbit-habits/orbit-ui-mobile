@@ -1,7 +1,8 @@
+import { SIZES } from '@/components/kit/sizes'
+import { PageSkeleton } from '@/components/kit/page-skeleton'
 import React from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { API } from '@orbit/shared/api'
-import { SMALL_PILL_VISIBLE_MIN } from '@orbit/shared/theme'
 import { Resvg } from '@resvg/resvg-js'
 import { ConfirmSheet } from '@/components/ui/confirm-sheet'
 import { contrastOnSurface } from '@orbit/shared/__tests__/contrast'
@@ -15,7 +16,7 @@ import en from '@orbit/shared/i18n/en.json'
 import pt from '@orbit/shared/i18n/pt-BR.json'
 import * as Menu from '@/components/ui/dropdown-menu'
 import { NotificationBell } from '@/components/navigation/notification-bell'
-import { RootNotificationHeader } from '@/components/navigation/root-notification-header'
+import { ThemeToggle } from '@/components/ui/theme-toggle'
 import { Bell, Sun } from '@/components/ui/icons'
 import { NotificationInbox } from '@/components/navigation/notification-inbox'
 import { NotificationDeleteNotice } from '@/components/navigation/notification-delete-notice'
@@ -43,6 +44,11 @@ const state = vi.hoisted(() => ({
   locale: 'en', mode: 'dark', pathname: '/', push: vi.fn(), replace: vi.fn(), back: vi.fn(), refetch: vi.fn(), mark: vi.fn(), markAll: vi.fn(),
   remove: vi.fn(), clear: vi.fn(),
 }))
+vi.mock('react-native', async (original) => {
+  const native = await original<typeof import('react-native')>()
+  const { renderedFlatList } = await import('@/__tests__/support/rendered-flat-list')
+  return { ...native, FlatList: renderedFlatList(native.View) }
+})
 vi.mock('expo-router', () => ({ useRouter: () => ({ push: state.push, replace: state.replace }), usePathname: () => state.pathname }))
 vi.mock('@/hooks/use-go-back-or-fallback', () => ({ useGoBackOrFallback: () => state.back }))
 vi.mock('react-native-safe-area-context', async (original) => {
@@ -59,6 +65,7 @@ vi.mock('react-i18next', () => ({
 }))
 vi.mock('@/hooks/use-notifications', () => ({
   useNotifications: () => ({ ...state }),
+  useOlderNotifications: () => ({ items: state.notifications, hasMore: false, loadMore: vi.fn(), isLoadingMore: false, loadMoreFailed: false }),
   useMarkNotificationRead: () => ({ mutate: state.mark }),
   useMarkAllNotificationsRead: () => ({ mutate: state.markAll }),
   useDeleteNotification: () => ({ mutate: state.remove, mutateAsync: (id: string) => Promise.resolve(state.remove(id)) }),
@@ -110,6 +117,15 @@ function press(tree: Tree, label: string) {
 }
 function text(tree: Tree, value: string) {
   return hosts(tree, 'Text').filter((node) => node.props.children === value)
+}
+function words(node: Node) {
+  return React.Children.toArray(node.props.children as React.ReactNode).filter((child): child is string | number => typeof child === 'string' || typeof child === 'number').join('').replaceAll('\u00a0', ' ')
+}
+function heading(tree: Tree, value: string) {
+  return hosts(tree, 'View').filter((node) => node.props.accessibilityRole === 'header' && node.props.accessibilityLabel === value)
+}
+function noteText(tree: Tree, part: string) {
+  return hosts(tree, 'Text').filter((node) => words(node).includes(part))
 }
 function testId(tree: Tree, id: string) {
   return tree.root.findAll((node) => typeof node.type === 'string' && node.props.testID === id)
@@ -182,115 +198,50 @@ describe('mobile alerts', () => {
     state.unreadCount = 3
     const tree = render(<><NotificationBell /><NotificationInbox /></>)
     expect(hosts(tree, 'Pressable', 'Alerts')).toHaveLength(1)
-    expect(testId(tree, 'notification-count')).toHaveLength(0)
-    expect(text(tree, en.notifications.empty)).toHaveLength(1)
+    expect(testId(tree, 'notification-dot')).toHaveLength(0)
+    expect(heading(tree, en.notifications.empty)).toHaveLength(1)
     expect(hosts(tree, 'Pressable', en.notifications.options)).toHaveLength(0)
   })
 
-  it.each(['dark', 'light'] as const)('keeps the bell transparent until hover, press or focus in %s', (mode) => {
+  it.each(['dark', 'light'] as const)('draws the bell as a 44 target with one dot, and the count in its label, in %s', (mode) => {
     state.mode = mode
     state.unreadCount = 25
     const tree = render(<NotificationBell />)
-    const button = () => hosts(tree, 'Pressable', 'Alerts, 25 unread')[0]!
-    const surface = (pressed = false) => pressableStyle(button(), pressed)
-    const tokens = createTokensV2('purple', mode)
-    expect(surface()).toMatchObject({ backgroundColor: 'transparent', minWidth: 44, minHeight: 44, borderRadius: 9999 })
-    expect(surface(true).backgroundColor).toBe(tokens.bgHover)
-    TestRenderer.act(() => button().props.onHoverIn?.())
-    expect(surface().backgroundColor).toBe(tokens.bgHover)
-    TestRenderer.act(() => button().props.onFocus?.())
-    TestRenderer.act(() => button().props.onHoverOut?.())
-    expect(surface()).toMatchObject({ backgroundColor: 'transparent', outlineWidth: 2, outlineOffset: -2, outlineColor: tokens.fg1 })
-    expect(surface(true).backgroundColor).toBe(tokens.bgHover)
-    TestRenderer.act(() => button().props.onBlur?.())
-    expect(surface().backgroundColor).toBe('transparent')
-    expect(testId(tree, 'notification-count')[0]!.props.children).toBe('9+')
+    const button = hosts(tree, 'Pressable', 'Alerts, 25 unread')[0]!
+    expect(pressableStyle(button, false)).toMatchObject({ minWidth: 44, minHeight: 44 })
+    expect(testId(tree, 'notification-dot')).toHaveLength(1)
+    state.unreadCount = 0
+    TestRenderer.act(() => tree.update(<QueryClientProvider client={queryClient}><NotificationBell /></QueryClientProvider>))
+    expect(testId(tree, 'notification-dot')).toHaveLength(0)
   })
-  it.each(['dark', 'light'].flatMap((mode) =>
-    ['row body', 'row timestamp', 'row target', 'detail body', 'detail metadata'].map((field) => ({ mode, field })),
-  ))('resolves rendered $field to fg2 in $mode', ({ mode, field }) => {
+  it.each(['dark', 'light'] as const)('keeps the words of a row and of its detail readable in %s', (mode) => {
     state.mode = mode
     vi.setSystemTime(new Date('2026-09-06T12:00:00Z'))
     state.notifications = [createMockNotification({ title: 'Reminder', body: 'Time for a walk',
       url: '/calendar', isRead: false, createdAtUtc: '2026-09-06T11:55:00Z' })]
     const tree = render()
-    const labels = { 'row body': 'Time for a walk', 'row timestamp': '5 min ago', 'row target': 'Calendar',
-      'detail body': 'Time for a walk', 'detail metadata': '5 min ago · Calendar' }
-    if (field.startsWith('detail')) press(tree, 'Reminder. unread. Calendar')
-    const matches = hosts(tree, 'Text').filter((node) =>
-      React.Children.toArray(node.props.children as React.ReactNode)
-        .filter((child) => typeof child === 'string' || typeof child === 'number').join('') === labels[field as keyof typeof labels],
-    )
-    const element = field.startsWith('detail') ? matches.at(-1)! : matches[0]!
-    const foreground = (StyleSheet.flatten(element.props.style) as { color: string }).color
-    const tokens = createTokensV2('purple', mode as 'dark' | 'light')
-    expect(foreground, field).toBe(tokens.fg2)
-    const surfaces = field.startsWith('detail') ? [[tokens.bgSheet]]
-      : [[tokens.bg], [tokens.bg, tokens.bgCard], [tokens.bg, tokens.bgCard, tokens.bgHover]]
-    for (const layers of surfaces) expect(contrastOnSurface(foreground, layers)).toBeGreaterThanOrEqual(4.5)
-  })
-
-  it.each(['dark', 'light'] as const)('shows retry press feedback and restores its resting surface on release in %s', (mode) => {
-    state.mode = mode
-    state.isError = true
-    const tree = render()
-    expect(text(tree, en.notifications.loadError)).toHaveLength(1)
-    const retry = hosts(tree, 'Pressable', en.common.retry)[0]!
-    const surface = (pressed: boolean) => pressableStyle(retry, pressed).backgroundColor
-    const resting = surface(false)
-    const pressed = surface(true)
-    expect(pressed, 'Retry must visibly change its surface while pressed').not.toBe(resting)
+    const colorOf = (node: Node) => (StyleSheet.flatten(node.props.style) as { color: string }).color
+    const note = noteText(tree, 'Time for a walk · 5 min ago · Calendar')[0]!
     const tokens = createTokensV2('purple', mode)
-    const glyph = retry.findAll((node) => node.type === 'RefreshCw')[0]!
-    const foreground = glyph.props.color as string
-    expect(contrastOnSurface(foreground, [tokens.bg, pressed])).toBeGreaterThanOrEqual(4.5)
-    expect(surface(false), 'Retry must restore its resting surface after release').toBe(resting)
-  })
-
-  it.each(['dark', 'light'] as const)('shows an inset focus indicator until the row loses focus in %s', (mode) => {
-    state.mode = mode
-    seed(1)
-    const tree = render()
-    const row = () => hosts(tree, 'Pressable', 'Alert 0. unread. Progress')[0]!
-    const fillStyle = () => StyleSheet.flatten(testId(tree, 'notification-row-feedback')[0]!.props.style as StyleProp<ViewStyle>)
-    const restingStyle = fillStyle()
-    expect(restingStyle.outlineWidth).toBeUndefined()
-    TestRenderer.act(() => row().props.onFocus?.())
-    const tokens = createTokensV2('purple', mode)
-    expect(fillStyle()).toMatchObject({
-      position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, borderRadius: 12,
-      outlineWidth: 2, outlineOffset: -3, outlineStyle: 'solid', outlineColor: tokens.primary,
-      borderWidth: 4, borderStyle: 'solid', borderColor: tokens.fg1,
-    })
-    expect(fillStyle().boxShadow).toBeUndefined()
-    expect(StyleSheet.flatten(row().props.style as StyleProp<ViewStyle>)).toMatchObject({ padding: 16 })
-    expect(contrastOnSurface(tokens.primary, [tokens.fg1])).toBeGreaterThanOrEqual(3)
-    for (const pressed of [false, true]) {
-      TestRenderer.act(() => { if (pressed) row().props.onPressIn?.(); else row().props.onPressOut?.() })
-      const focusedStyle = fillStyle()
-      expect(focusedStyle.borderColor).toBe(tokens.fg1)
-      expect(focusedStyle.boxShadow).toBeUndefined()
-      for (const layers of [[tokens.bg], [tokens.bg, tokens.bgCard]]) {
-        layers.push(tokens.bgHover)
-        expect.soft(contrastOnSurface(tokens.fg1, layers)).toBeGreaterThanOrEqual(3)
-      }
+    expect(contrastOnSurface(colorOf(note), [tokens.bg])).toBeGreaterThanOrEqual(4.5)
+    press(tree, 'Reminder. unread. Calendar')
+    const sheet = createTokensV2('purple', mode === 'dark' ? 'light' : 'dark')
+    for (const part of ['Time for a walk', '5 min ago · Calendar']) {
+      const matches = hosts(tree, 'Text').filter((node) => words(node) === part)
+      expect(colorOf(matches.at(-1)!), part).toBe(sheet.fg2)
+      expect(contrastOnSurface(sheet.fg2, [sheet.bgSheet])).toBeGreaterThanOrEqual(4.5)
     }
-    TestRenderer.act(() => { row().props.onPressOut?.(); row().props.onBlur?.() })
-    expect(fillStyle()).toEqual(restingStyle)
   })
-
   it.each([
-    ['/', null, 'Home'], ['/calendar-sync', null, 'CalendarDays'], ['/streak', null, 'LayoutDashboard'],
-    ['/profile', null, 'User'], ['/', 'a12b34cd-1234-4567-89ab-123456789abc', 'CircleDot'],
-  ] as const)('shows the destination glyph at 16px for %s with habit %s', (url, habitId, glyph) => {
-    state.notifications = [createMockNotification({ title: 'Reminder', url, habitId, isRead: false })]
+    ['/', null, en.nav.today], ['/calendar-sync', null, en.nav.calendar], ['/streak', null, en.nav.progress],
+    ['/profile', null, en.nav.profile], ['/', 'a12b34cd-1234-4567-89ab-123456789abc', en.notifications.habit],
+  ] as const)('names the destination %s with habit %s in the note of the row', (url, habitId, target) => {
+    state.notifications = [createMockNotification({ title: 'Reminder', body: 'Body', url, habitId, isRead: false })]
     const tree = render()
     const row = hosts(tree, 'Pressable').find((node) => node.props.accessibilityLabel?.startsWith('Reminder. unread.'))!
-    const icons = row.findAll((node) => node.type === glyph)
-    expect(icons).toHaveLength(1)
-    expect(icons[0]!.props).toMatchObject({ size: 16, color: createTokensV2('purple', 'dark').fg3 })
+    expect(row.props.accessibilityLabel).toBe(`Reminder. unread. ${target}`)
+    expect(row.findAll((node) => node.type === 'Text').some((node) => words(node).endsWith(` · ${target}`))).toBe(true)
   })
-
   it('uses canonical ghost list and read actions and a destructive detail delete', () => {
     seed(1)
     const tree = render()
@@ -321,7 +272,7 @@ describe('mobile alerts', () => {
 
     expect(body.findAll((node) => node.type === 'Text' && node.props.children === longBody)).toHaveLength(1)
     expect(body.findAll((node) => node.type === 'Pressable')).toHaveLength(0)
-    for (const label of ['Open in Progress', en.notifications.markAsRead, en.notifications.delete]) {
+    for (const label of ['Open', en.notifications.markAsRead, en.notifications.delete]) {
       expect(actions.findAll((node) => node.type === 'Pressable' && (node.props.accessibilityLabel === label || node.findAll((child) => child.type === 'Text' && child.props.children === label).length > 0))).toHaveLength(1)
     }
   })
@@ -337,12 +288,12 @@ describe('mobile alerts', () => {
     const actionLabels = testId(tree, 'sheet-actions-slot')[0]!.findAll((node) => node.type === 'Pressable')
       .map((node) => node.props.accessibilityLabel ?? node.findAll((child) => child.type === 'Text')[0]?.props.children)
 
-    expect(actionLabels).toEqual([en.notifications.markAsRead, en.notifications.delete])
+    expect(actionLabels).toEqual([en.notifications.delete, en.notifications.markAsRead])
   })
 
   it.each([
-    ['en', 'Mark all read', 'Mark as read'],
-    ['pt-BR', 'Marcar lidos', 'Marcar como lido'],
+    ['en', en.notifications.markAllReadMenu, 'Mark read'],
+    ['pt-BR', pt.notifications.markAllReadMenu, 'Marcar lido'],
   ] as const)('keeps bulk and single read actions distinct in %s', (locale, bulkLabel, singleLabel) => {
     state.locale = locale
     seed(1)
@@ -350,7 +301,7 @@ describe('mobile alerts', () => {
     const messages = locale === 'en' ? en : pt
 
     press(tree, messages.notifications.options)
-    expect(tree.root.findAll((node) => node.type === Menu.Content)[0]!.props.title).toBe(messages.notifications.options)
+    expect(tree.root.findAll((node) => node.type === Menu.Content)[0]!.props.title).toBe(messages.notifications.title)
     expect(text(tree, bulkLabel)).toHaveLength(1)
     press(tree, 'attempt-dismiss')
     press(tree, `Alert 0. ${messages.notifications.unread}. ${messages.nav.progress}`)
@@ -378,7 +329,7 @@ describe('mobile alerts', () => {
     state.pathname = '/notifications'
     seed(2)
     const tree = render()
-    expect(testId(tree, 'notification-count')).toHaveLength(0)
+    expect(testId(tree, 'notification-dot')).toHaveLength(0)
     press(tree, locale === 'en' ? en.notifications.options : pt.notifications.options)
     expect(text(tree, locale === 'en' ? en.notifications.markAllReadMenu : pt.notifications.markAllReadMenu)).toHaveLength(1)
   })
@@ -389,7 +340,7 @@ describe('mobile alerts', () => {
     expect(hosts(tree, 'View', 'Alerts')[0]!.props.accessibilityRole).toBe('image')
   })
   it('draws the bell with a stroke from the set and the stroke of the theme icon beside it', () => {
-    const tree = render(<RootNotificationHeader />)
+    const tree = render(<><NotificationBell /><ThemeToggle /></>)
     const strokeOf = (type: unknown) => (tree.root.findAll((node) => node.type === type)[0]!.props as { strokeWidth?: number }).strokeWidth
     const bell = strokeOf(Bell)
     expect([1.5, 2, 2.5]).toContain(bell)
@@ -399,7 +350,7 @@ describe('mobile alerts', () => {
     const tree = render(<NotificationBell />)
     press(tree, 'Alerts')
     expect(state.push).toHaveBeenCalledWith('/notifications')
-    expect(testId(tree, 'notification-count')).toHaveLength(0)
+    expect(testId(tree, 'notification-dot')).toHaveLength(0)
   })
   it('closes Astra before the header bell opens the inbox', () => {
     useUIStore.getState().setAstraConversationOpen(true)
@@ -427,106 +378,25 @@ describe('mobile alerts', () => {
       expect(state.replace).toHaveBeenCalledExactlyOnceWith('/notifications')
     }
   })
-  it.each(['dark', 'light'] as const)('keeps a neutral capped count while loading in %s', (mode) => {
-    state.mode = mode
-    state.unreadCount = 25
-    state.isLoading = true
-    const tree = render(<NotificationBell />)
-    const badge = testId(tree, 'notification-count')[0]!
-    expect(badge.props.children).toBe('9+')
-    const tokens = createTokensV2('purple', mode)
-    expect(StyleSheet.flatten(badge.props.style)).toMatchObject({ backgroundColor: tokens.fg1, color: tokens.bg, minWidth: 20, minHeight: 20, borderRadius: 8 })
-    const buttons = hosts(tree, 'Pressable', 'Alerts, 25 unread')
-    expect(buttons).toHaveLength(1)
-    let actionOwner = buttons[0]!.parent
-    while (actionOwner && actionOwner.type !== 'View') actionOwner = actionOwner.parent
-    expect(actionOwner!.findAll((node) => node.type === 'Text' && node.props.testID === 'notification-count')).toHaveLength(1)
-    let markerParent = badge.parent
-    while (markerParent && markerParent.type !== 'View') markerParent = markerParent.parent
-    expect(markerParent?.props).toMatchObject({ pointerEvents: 'none', accessible: false, importantForAccessibility: 'no-hide-descendants' })
-    expect(StyleSheet.flatten(markerParent?.props.style as StyleProp<ViewStyle>).overflow).not.toBe('hidden')
-  })
-  it.each([1, 2].flatMap((scale) => [1, 25].map((count) => ({ scale, count }))))(
-    'keeps the rounded badge paint outside clipping ancestors at scale $scale with $count unread', ({ scale, count }) => {
-      __setWindowDimensions({ width: 320, height: 900, scale: 1, fontScale: scale })
-      state.unreadCount = count
-      const tree = render(<NotificationBell />)
-      const button = () => hosts(tree, 'Pressable')[0]!
-      for (const interaction of ['rest', 'hover', 'press', 'focus'] as const) {
-        if (interaction === 'hover') TestRenderer.act(() => button().props.onHoverIn?.())
-        if (interaction === 'focus') TestRenderer.act(() => { button().props.onHoverOut?.(); button().props.onFocus?.() })
-        const parts = measureInteractionFills(tree.toJSON(), SMALL_PILL_VISIBLE_MIN, interaction === 'press', scale)
-        const badge = parts.find((part) => part.host.props.testID === 'notification-count')!
-        const action = parts.find((part) => part.host.type === 'Pressable')!
-        expect(badge.top).toBe(action.top)
-        expect(badge.right).toBe(action.right)
-        expect(badge.width).toBeGreaterThanOrEqual(20)
-        expect(badge.height).toBe(20)
-        const inset = Math.min(Number(badge.style.borderRadius), badge.width / 2, badge.height / 2) * (1 - Math.SQRT1_2)
-        const corners = [badge.left + inset, badge.right - inset].flatMap((x) =>
-          [badge.top + inset, badge.bottom - inset].map((y) => ({ x, y })))
-        for (const ancestor of parts.filter((part) => badge.ancestors.includes(part.slot) && part.style.overflow && part.style.overflow !== 'visible')) {
-          const radius = Math.min(Number(ancestor.style.borderRadius ?? 0), ancestor.width / 2, ancestor.height / 2)
-          for (const { x, y } of corners) {
-            const nearestX = Math.max(ancestor.left + radius, Math.min(x, ancestor.right - radius))
-            const nearestY = Math.max(ancestor.top + radius, Math.min(y, ancestor.bottom - radius))
-            expect(Math.hypot(x - nearestX, y - nearestY), `${interaction}: badge paint clipped by ${ancestor.host.type}`).toBeLessThanOrEqual(radius + 0.01)
-          }
-        }
-      }
-      expect(hosts(tree, 'Pressable')).toHaveLength(1)
-    },
-  )
-  it.each([1, 25])('keeps the %s unread marker at its resting size and corner at double text size', (count) => {
-    state.unreadCount = count
-    const measure = (fontScale: number) => {
-      __setWindowDimensions({ width: 320, height: 900, scale: 1, fontScale })
-      const tree = render(<NotificationBell />)
-      expect(testId(tree, 'notification-count')[0]!.props).toMatchObject({ maxFontSizeMultiplier: 1 })
-      const parts = measureInteractionFills(tree.toJSON(), SMALL_PILL_VISIBLE_MIN, false, fontScale)
-      const badge = parts.find((part) => part.host.props.testID === 'notification-count')!
-      const action = parts.find((part) => part.host.type === 'Pressable')!
-      return { badge: { width: badge.width, height: badge.height }, offset: { top: badge.top - action.top, right: action.right - badge.right } }
-    }
-    const resting = measure(1)
-    const large = measure(2)
-    expect(resting.badge.height).toBe(20)
-    expect(large).toEqual(resting)
-  })
-  it.each([1, 9])('shows the count %s below the cap', (count) => {
-    state.unreadCount = count
-    expect(testId(render(<NotificationBell />), 'notification-count')[0]!.props.children).toBe(count)
-  })
   it('renders an empty inbox without an action and a visible back affordance', () => {
     const tree = render()
-    expect(text(tree, 'Nothing to see here')).toHaveLength(1)
-    expect(hosts(tree, 'Pressable', 'Clear all')).toHaveLength(0)
+    expect(heading(tree, 'Nothing to see here')).toHaveLength(1)
+    expect(hosts(tree, 'Pressable', 'Delete all')).toHaveLength(0)
     expect(hosts(tree, 'Pressable', en.notifications.markAllReadMenu)).toHaveLength(0)
     press(tree, en.common.back)
     expect(state.back).toHaveBeenCalledWith('/')
   })
-  it('reserves three skeleton lines per row and exposes busy state', () => {
+  it('draws one list skeleton while the inbox loads, with no empty sentence', () => {
     state.isLoading = true
     const tree = render()
-    const lines = testId(tree, 'notification-skeleton-line')
-    expect(lines).toHaveLength(15)
-    const tokens = createTokensV2('purple', state.mode as 'dark' | 'light')
-    const flat = (node: Node): ViewStyle => StyleSheet.flatten(node.props.style as StyleProp<ViewStyle>)
-    for (const line of lines) {
-      expect(flat(line).borderRadius).toBeUndefined()
-      const unit = line.findAll((child) => child.props.testID === 'skeleton-unit-fill')[0]!
-      expect(unit.props).toMatchObject({ accessibilityElementsHidden: true, importantForAccessibility: 'no-hide-descendants' })
-      const blocks = unit.findAll((child) => typeof child.type === 'string' && flat(child).backgroundColor !== undefined)
-      expect(blocks.map((block) => flat(block).backgroundColor)).toEqual([tokens.bgWell])
-    }
-    const list = hosts(tree, 'View', 'Alerts').find((node) => node.findAll((child) => child.props.testID === 'notification-skeleton-line').length > 0)
-    expect(list!.props.accessibilityState).toEqual({ busy: true })
-    expect(text(tree, 'Nothing to see here')).toHaveLength(0)
+    expect(tree.root.findAll((node) => node.type === PageSkeleton)).toHaveLength(1)
+    expect(tree.root.findAll((node) => node.props.accessibilityRole === 'progressbar' && node.props.accessibilityLabel === en.common.loading)).not.toHaveLength(0)
+    expect(heading(tree, 'Nothing to see here')).toHaveLength(0)
   })
   it('offers retry on a load failure', () => {
     state.isError = true
     const tree = render()
-    expect(text(tree, en.notifications.loadError)).toHaveLength(1)
+    expect(heading(tree, en.notifications.loadError)).toHaveLength(1)
     press(tree, en.common.retry)
     expect(state.refetch).toHaveBeenCalledOnce()
   })
@@ -544,7 +414,6 @@ describe('mobile alerts', () => {
     press(tree, en.notifications.markAsRead)
     refresh(tree)
     expect(testId(tree, 'notification-unread-dot')).toHaveLength(0)
-    expect(testId(tree, 'notification-dot-column')).toHaveLength(1)
     expect(StyleSheet.flatten(testId(tree, 'notification-title').find((node) => node.type === 'Text')!.props.style)).toMatchObject({ fontFamily: 'Geist_400Regular' })
     expect(hosts(tree, 'Pressable', en.notifications.markAsRead)).toHaveLength(0)
   })
@@ -568,7 +437,7 @@ describe('mobile alerts', () => {
     expect(hosts(tree, 'Pressable', en.notifications.markAllReadMenu)).toHaveLength(0)
     expect(testId(tree, 'notification-read')).toHaveLength(2)
     press(tree, en.notifications.options)
-    expect(text(tree, 'Clear all')).toHaveLength(1)
+    expect(text(tree, 'Delete all')).toHaveLength(1)
   })
   it.each(['en', 'pt-BR'])('deletes through the sibling row action with Undo in %s', (locale) => {
     state.locale = locale
@@ -582,10 +451,12 @@ describe('mobile alerts', () => {
     const body = hosts(tree, 'Pressable', bodyLabel)[0]!
     expect(body.findAll((node) => node.props.accessibilityLabel === deleteLabel)).toHaveLength(0)
     const remove = hosts(tree, 'Pressable', deleteLabel)[0]!
-    expect(remove.parent?.parent).toBe(body.parent?.parent)
+    const rowOf = (node: Node) => { let owner = node.parent; while (owner && owner.props.testID !== 'notification-unread') owner = owner.parent; return owner }
+    expect(rowOf(remove)).toBeDefined()
+    expect(rowOf(remove)).toBe(rowOf(body))
     const style = remove.props.style
     expect(StyleSheet.flatten(typeof style === 'function' ? style({ pressed: false }) : style))
-      .toMatchObject({ width: 48, height: 48, flexShrink: 0 })
+      .toMatchObject({ width: 44, height: 44, flexShrink: 0 })
     press(tree, deleteLabel)
     expect(text(tree, messages.notifications.markAsRead)).toHaveLength(0)
     expect(hosts(tree, 'Pressable', siblingLabel)).toHaveLength(1)
@@ -632,7 +503,7 @@ describe('mobile alerts', () => {
     press(tree, messages.notifications.deleteAll)
     press(tree, messages.notifications.deleteAllAction)
     refresh(tree)
-    expect(text(tree, messages.notifications.empty)).toHaveLength(1)
+    expect(heading(tree, messages.notifications.empty)).toHaveLength(1)
     expect(hosts(tree, 'Pressable', messages.notifications.deleteUndo)).toHaveLength(0)
     TestRenderer.act(() => vi.advanceTimersByTime(5000))
     expect(state.remove).not.toHaveBeenCalled()
@@ -649,7 +520,7 @@ describe('mobile alerts', () => {
     expect(text(tree, confirmBody)).toHaveLength(1)
   })
 
-  it('groups the small intrinsic detail actions at the trailing edge', () => {
+  it('groups the small intrinsic detail actions from the leading edge, the main one first and the quiet ones after it', () => {
     const tree = render(<NotificationDetailModal open
       notification={createMockNotification({ url: '/progress', isRead: false })}
       onClose={vi.fn()} onMarkAsRead={vi.fn()} onDelete={vi.fn()} />)
@@ -657,11 +528,11 @@ describe('mobile alerts', () => {
     const row = slot.findAll((node) => node.type === 'View' && node.props.testID === 'action-row')[0]
     expect(row).toBeDefined()
     expect(StyleSheet.flatten(row!.props.style as StyleProp<ViewStyle>)).toMatchObject({
-      flexDirection: 'row', justifyContent: 'flex-end', gap: 12,
+      flexDirection: 'row', flexWrap: 'wrap', columnGap: SIZES.ways.column,
     })
     expect(slot.findAll((node) => node.type === 'Pressable')
       .map((node) => node.props.accessibilityLabel ?? node.findAll((child) => child.type === 'Text')[0]?.props.children))
-      .toEqual([en.notifications.markAsRead, 'Open in Progress', en.notifications.delete])
+      .toEqual(['Open', en.notifications.delete, en.notifications.markAsRead])
     expect(slot.findAll((node) => node.type === 'View' && StyleSheet.flatten(node.props.style as StyleProp<ViewStyle>).flex === 1)).toHaveLength(0)
   })
 
@@ -678,10 +549,9 @@ describe('mobile alerts', () => {
     const tree = render()
     const rows = hosts(tree, 'Pressable', `${title}. unread. Progress`)
     expect(rows).toHaveLength(1)
-    expect(rows[0]!.findAll((node) => node.type === 'LayoutDashboard')).toHaveLength(1)
-    expect(rows[0]!.findAll((node) => node.type === 'Text' && node.props.children === en.nav.progress)).toHaveLength(1)
+    expect(rows[0]!.findAll((node) => node.type === 'Text').some((node) => words(node).endsWith(` · ${en.nav.progress}`))).toBe(true)
     press(tree, `${title}. unread. Progress`)
-    press(tree, 'Open in Progress')
+    press(tree, 'Open')
     expect(state.push).toHaveBeenCalledWith('/progress')
   })
 
@@ -741,29 +611,4 @@ describe('mobile alerts', () => {
     )
     expect(renderedText).toContain(metadata)
   })
-})
-
-it.each(['dark', 'light'] as const)('keeps the row delete focus and pressed feedback distinct in %s', (mode) => {
-  state.mode = mode
-  seed(2)
-  const tree = render()
-  const button = () => hosts(tree, 'Pressable', 'Delete: Alert 0')[0]!
-  const fillStyle = () => StyleSheet.flatten(testId(tree, 'notification-delete-feedback')[0]!.props.style as StyleProp<ViewStyle>)
-  const rowFill = () => StyleSheet.flatten(testId(tree, 'notification-row-feedback')[0]!.props.style as StyleProp<ViewStyle>)
-  const tokens = createTokensV2('purple', mode)
-  expect(fillStyle().outlineWidth).toBeUndefined()
-  TestRenderer.act(() => button().props.onFocus?.())
-  expect(fillStyle()).toMatchObject({ outlineWidth: 2, outlineColor: tokens.primary, borderColor: tokens.fg1, width: 44, height: 44 })
-  expect(rowFill().backgroundColor).toBe(tokens.bgHover)
-  expect(fillStyle().backgroundColor).toBe(tokens.bgRowAction)
-  TestRenderer.act(() => button().props.onPressIn?.())
-  expect(fillStyle().backgroundColor).toBe(tokens.bgHover)
-  expect(rowFill().backgroundColor).toBe('transparent')
-  expect(contrastOnSurface(tokens.primary, [tokens.fg1])).toBeGreaterThanOrEqual(3)
-  expect(contrastOnSurface(tokens.statusBad, [tokens.bg, tokens.bgCard, tokens.bgHover, tokens.bgRowAction])).toBeGreaterThanOrEqual(3)
-  for (const restingRow of [[tokens.bg], [tokens.bg, tokens.bgCard]]) expect(contrastOnSurface(tokens.statusBad, [...restingRow, tokens.bgHover])).toBeGreaterThanOrEqual(3)
-  TestRenderer.act(() => { button().props.onPressOut?.(); button().props.onBlur?.() })
-  expect(fillStyle().outlineWidth).toBeUndefined()
-  expect(fillStyle().backgroundColor).toBe('transparent')
-  expect(rowFill().backgroundColor).toBe('transparent')
 })

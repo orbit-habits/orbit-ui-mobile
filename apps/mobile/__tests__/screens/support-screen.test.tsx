@@ -8,15 +8,16 @@ import { Pressable, StyleSheet, Text, View, type ViewStyle } from 'react-native'
 
 import SupportScreen from '@/app/support'
 import { getAppVersion } from '@/lib/app-version'
-import { ShellScrollerClearanceContext } from '@/components/shell/shell-scroller-clearance'
 import { i18n } from '@/lib/i18n'
 import { __resetTestHostConfig, __setFocusImpl, __setTouchMode, __setWindowDimensions } from '../../test-mocks/react-native'
 import { focusHost, withFocusProvenance } from '../support/focus-provenance'
+import { findAnswers, pressAnswer } from '../support/kit-answers'
 
 const TestRenderer = require('react-test-renderer')
 
 type TestNode = {
   type: unknown
+  parent: TestNode | null
   props: Record<string, unknown>
   findAll: (predicate: (node: TestNode) => boolean) => TestNode[]
 }
@@ -28,6 +29,7 @@ const mocks = vi.hoisted(() => ({
   removeItem: vi.fn(),
   isOnline: true,
   profile: null as ReturnType<typeof createMockProfile> | null,
+  profileFailed: false,
   goBack: vi.fn(),
   routerPush: vi.fn(),
   focusInput: vi.fn(),
@@ -90,7 +92,7 @@ vi.mock('@react-native-async-storage/async-storage', () => ({
 vi.mock('@/lib/api-client', () => ({ apiClient: mocks.apiClient }))
 vi.mock('@/hooks/use-offline', () => ({ useOffline: () => ({ isOnline: mocks.isOnline }) }))
 vi.mock('@/hooks/use-flag', () => ({ useFlag: () => false }))
-vi.mock('@/hooks/use-profile', () => ({ useProfile: () => ({ profile: mocks.profile }) }))
+vi.mock('@/hooks/use-profile', () => ({ useProfile: () => ({ profile: mocks.profile, isError: mocks.profileFailed }) }))
 vi.mock('@/hooks/use-go-back-or-fallback', () => ({ useGoBackOrFallback: () => mocks.goBack }))
 vi.mock('expo-router', () => ({
   useRootNavigationState: () => undefined,
@@ -105,7 +107,6 @@ vi.mock('@/lib/theme', async (importOriginal) => {
   return { ...actual, createTokensV2: () => tokensProxy, tintFromPrimary: () => '#222222' }
 })
 
-vi.mock('@/components/ui/app-bar', () => ({ AppBar: () => null }))
 vi.mock('react-native-safe-area-context', () => ({
   SafeAreaView: (props: React.PropsWithChildren<{ edges?: readonly string[] }>) =>
     React.createElement('SafeAreaView', props, props.children),
@@ -138,21 +139,16 @@ function findReplyEmail(root: TestNode) {
 
 function findSendButton(root: TestNode) {
   return root.findAll(
-    (node) => node.props.testID === 'button-primary-md',
+    (node) => node.type === Pressable && node.props.accessibilityRole === 'button' && node.findAll((child) => child.props.children === 'profile.support.send').length > 0,
   )[0]
 }
 
 function findSubjectChoices(root: TestNode) {
-  return root.findAll(
-    (node) => node.type === Pressable && node.props.accessibilityRole === 'radio',
-  )
+  return findAnswers(root)
 }
 
 async function selectSubject(root: TestNode, index = 0) {
-  await TestRenderer.act(async () => {
-    ;(findSubjectChoices(root)[index]!.props.onPress as () => void)()
-    await Promise.resolve()
-  })
+  await pressAnswer(root, index)
 }
 
 function sentRequestBody() {
@@ -163,26 +159,21 @@ function sentRequestBody() {
 
 describe('SupportScreen', () => {
   for (const messages of [ptBR, en]) {
-    it.each([320, 360, 384, 412])('keeps localized subject rows unclamped at %ipx', async (width) => {
+    it.each([320, 360, 384, 412])('keeps localized subject answers whole at %ipx', async (width) => {
       __setWindowDimensions({ width, height: 900, scale: 1, fontScale: 1 })
       for (const [subject, words] of Object.entries(messages.profile.support.subjects)) {
-        mocks.translations.set(`profile.support.subjects.${subject}.label`, words.label)
+        mocks.translations.set(`profile.support.subjects.${subject}.option`, (words as { option: string }).option)
       }
       const tree = await renderScreen()
-      const rows = findSubjectChoices(tree.root)
-      expect(rows).toHaveLength(4)
+      const answers = findSubjectChoices(tree.root)
+      expect(answers).toHaveLength(4)
       for (const [index, words] of Object.values(messages.profile.support.subjects).entries()) {
-        const label = rows[index]!.findAll((node) => node.type === Text && node.props.importantForAccessibility !== 'no-hide-descendants' && node.props.children === words.label)[0]!
-        expect(label.props.numberOfLines).toBeUndefined()
-        expect(label.props.ellipsizeMode).toBeUndefined()
-        expect(label.props.allowFontScaling).not.toBe(false)
-        const style = controlStyle(rows[index]!) as ViewStyle
-        expect(style.minHeight).toBe(52)
-        expect(style.height).toBeUndefined()
-        expect(style.paddingVertical).toBe(8)
-        expect(style.paddingRight).toBe(16)
-        expect(style.gap).toBe(12)
-        expect(rows[index]!.findAll((node) => node.type === Text && node.props.importantForAccessibility !== 'no-hide-descendants')).toHaveLength(1)
+        const option = (words as { option: string }).option
+        expect(answers[index]!.props.accessibilityLabel).toBe(option)
+        const text = answers[index]!.findAll((node) => node.type === Text && node.props.children === option)[0]!
+        expect(text.props.numberOfLines).toBeUndefined()
+        expect(text.props.ellipsizeMode).toBeUndefined()
+        expect(text.props.allowFontScaling).not.toBe(false)
       }
     })
   }
@@ -204,7 +195,7 @@ describe('SupportScreen', () => {
     expect(text().props.ellipsizeMode).toBe('tail')
     const style = controlStyle(reply())
     expect(style.minHeight).toBeGreaterThanOrEqual(48)
-    expect(style.width).toBe('100%')
+    expect(style.alignSelf).toBe('stretch')
     expect(style.paddingHorizontal).toBe(16)
     expect(style.paddingVertical).toBe(12)
     await TestRenderer.act(async () => {
@@ -252,40 +243,31 @@ describe('SupportScreen', () => {
     for (const key of ['profile.support.subjectRequired', 'profile.support.messageRequired']) {
       expect(tree.root.findAll((node) => node.props.children === key)).not.toHaveLength(0)
     }
-    expect(mocks.focusSubject).toHaveBeenCalledWith(expect.stringContaining('profile.support.subjects.problem.label'))
     expect(mocks.focusInput).not.toHaveBeenCalled()
     expect(findSubjectChoices(tree.root).every((choice) => !(choice.props.accessibilityState as { checked: boolean }).checked)).toBe(true)
     expect(mocks.apiClient).not.toHaveBeenCalled()
   })
 
-  it('keeps the support page heading distinct from the About row label', async () => {
+  it('names the page Support, apart from the About row label', async () => {
     mocks.translations.set('profile.support.title', en.profile.support.title)
     const tree = await renderScreen()
-    expect(tree.root.findAll((node) => node.props.accessibilityRole === 'header')
-      .map((node) => node.props.children)).toContain('Support')
+    expect(tree.root.findAll((node) => node.props.accessibilityLabel === 'Support')).not.toHaveLength(0)
   })
 
-  it.each([en, ptBR])('announces required fields before validation with localized wording', async (messages) => {
+  it.each([en, ptBR])('shows each required error only after Send, with localized wording', async (messages) => {
     mocks.translations.set('common.required', messages.common.required)
-    mocks.translations.set('profile.support.subject', messages.profile.support.subject)
-    const requiredSubjectHint = `${messages.profile.support.subject} ${messages.common.required}`
     const tree = await renderScreen()
-    const group = tree.root.findAll((node) => node.type === View && node.props.accessibilityRole === 'radiogroup')[0]!
-    expect(group.props.accessibilityHint).toBe(requiredSubjectHint)
-    const choices = findSubjectChoices(tree.root)
-    expect(choices).toHaveLength(4)
-    expect(choices.every((choice) => choice.props.accessibilityHint === requiredSubjectHint)).toBe(true)
-    expect(findInputByLabel(tree.root, 'profile.support.message')).toBeUndefined()
+    expect(findSubjectChoices(tree.root)).toHaveLength(4)
     expect(findReplyEmail(tree.root)!.props.accessibilityHint).toContain('profile.support.emailLockedReason')
     expect(tree.root.findAll((node) => node.props.children === 'profile.support.subjectRequired')).toHaveLength(0)
     expect(tree.root.findAll((node) => node.props.children === 'profile.support.messageRequired')).toHaveLength(0)
-
     await TestRenderer.act(async () => {
       ;(findSendButton(tree.root)!.props.onPress as () => void)()
       await Promise.resolve()
     })
-    expect(findSubjectChoices(tree.root).every((choice) => choice.props.accessibilityHint === `${requiredSubjectHint} profile.support.subjectRequired`)).toBe(true)
-    expect(findInputByLabel(tree.root, 'profile.support.message')!.props.accessibilityHint).toBe(`${messages.common.required} profile.support.messageRequired`)
+    expect(tree.root.findAll((node) => node.props.children === 'profile.support.subjectRequired')).not.toHaveLength(0)
+    expect(tree.root.findAll((node) => node.props.children === 'profile.support.messageRequired')).not.toHaveLength(0)
+    expect(String(findInputByLabel(tree.root, 'profile.support.message')!.props.accessibilityHint)).toContain(messages.common.required)
     expect(mocks.apiClient).not.toHaveBeenCalled()
   })
 
@@ -312,37 +294,29 @@ describe('SupportScreen', () => {
     expect(findReplyEmail(tree.root)!.props.disabled).toBe(false)
   })
 
-  it('shows each field error when its empty control loses focus', async () => {
+  it('shows the message error when the empty message loses focus', async () => {
     const tree = await renderScreen()
-    await TestRenderer.act(async () => {
-      const group = tree.root.findAll((node) => node.props.accessibilityRole === 'radiogroup')[0]!
-      ;(group.props.onBlur as () => void)()
-      await Promise.resolve()
-    })
-    expect(tree.root.findAll((node) => node.props.children === 'profile.support.subjectRequired'))
-      .not.toHaveLength(0)
     await selectSubject(tree.root)
     await TestRenderer.act(async () => {
       ;(findInputByLabel(tree.root, 'profile.support.message')!.props.onBlur as () => void)()
       await Promise.resolve()
     })
-    expect(tree.root.findAll((node) => node.props.children === 'profile.support.messageRequired'))
-      .not.toHaveLength(0)
+    expect(tree.root.findAll((node) => node.props.children === 'profile.support.messageRequired')).not.toHaveLength(0)
   })
 
-  it('asks what happened only after the subject is answered', async () => {
+  it('shows the message field from the start and keeps it after the subject is answered', async () => {
     const tree = await renderScreen()
-    expect(findInputByLabel(tree.root, 'profile.support.message')).toBeUndefined()
+    expect(findInputByLabel(tree.root, 'profile.support.message')).toBeDefined()
     await selectSubject(tree.root, 2)
     expect(findInputByLabel(tree.root, 'profile.support.message')).toBeDefined()
   })
 
-  it('keeps the message field and the send action in one group the keyboard reveals together', async () => {
+  it('keeps the message field and the send action together on the desk', async () => {
     const tree = await renderScreen()
     await selectSubject(tree.root, 2)
-    const group = tree.root.findAll((node) => node.type === View && node.props.testID === 'support-field-action')[0]!
-    expect(findInputByLabel(group, 'profile.support.message')).toBeDefined()
-    expect(group.findAll((node) => node.props.children === 'profile.support.send')).not.toHaveLength(0)
+    const desk = tree.root.findAll((node) => node.props.testID === 'desk')[0]!
+    expect(findInputByLabel(desk, 'profile.support.message')).toBeDefined()
+    expect(findSendButton(desk)).toBeDefined()
   })
 
   it('keeps a restored message visible when its draft has no subject', async () => {
@@ -351,21 +325,18 @@ describe('SupportScreen', () => {
     expect(findInputByLabel(tree.root, 'profile.support.message')!.props.value).toBe('Saved message')
   })
 
-  it('keeps the restored message field mounted and focused after its text is cleared', async () => {
+  it('keeps the restored message field mounted after its text is cleared', async () => {
     mocks.getItem.mockResolvedValue(JSON.stringify({ subject: null, message: 'X' }))
     const tree = await renderScreen()
-    const controlBorder = () => StyleSheet.flatten(tree.root.findAll((node) => node.props.testID === 'input-control' && node.type === View)[0]!.props.style as ViewStyle).borderWidth
     await TestRenderer.act(async () => {
       ;(findInputByLabel(tree.root, 'profile.support.message')!.props.onFocus as () => void)()
       await Promise.resolve()
     })
-    expect(controlBorder()).toBe(2)
     await TestRenderer.act(async () => {
       ;(findInputByLabel(tree.root, 'profile.support.message')!.props.onChangeText as (value: string) => void)('')
       await Promise.resolve()
     })
     expect(findInputByLabel(tree.root, 'profile.support.message')!.props.value).toBe('')
-    expect(controlBorder()).toBe(2)
     await TestRenderer.act(async () => {
       ;(findInputByLabel(tree.root, 'profile.support.message')!.props.onBlur as () => void)()
       await Promise.resolve()
@@ -397,14 +368,11 @@ describe('SupportScreen', () => {
     expect(separators).toHaveLength(0)
   })
 
-  it('uses a six-row message and a read-only account email display', async () => {
+  it('uses a three-row message and a read-only account email display', async () => {
     const tree = await renderScreen()
     await selectSubject(tree.root)
 
-    expect(
-      tree.root.findAll((node) => node.props['data-multiline'] === '').length,
-    ).toBeGreaterThan(0)
-    expect(findInputByLabel(tree.root, 'profile.support.message')!.props.numberOfLines).toBe(6)
+    expect(findInputByLabel(tree.root, 'profile.support.message')!.props.numberOfLines).toBe(3)
     expect(tree.root.findAll((node) => node.type === Text && node.props.importantForAccessibility !== 'no-hide-descendants' && node.props.children === 'alex@example.com')).not.toHaveLength(0)
     expect(findReplyEmail(tree.root)!.props.disabled).toBe(false)
     expect(
@@ -450,36 +418,21 @@ describe('SupportScreen', () => {
     })
   })
 
-  it('uses Android focus traversal and press selection for subject choices', async () => {
+  it('uses press selection for subject answers', async () => {
     const tree = await renderScreen()
     let choices = findSubjectChoices(tree.root)
     expect(choices).toHaveLength(4)
-    expect(choices.map((choice) => choice.findAll(
-      (node) => typeof node.props.children === 'string',
-    )[0]?.props.children)).toEqual([
-      'profile.support.subjects.problem.label',
-      'profile.support.subjects.billing.label',
-      'profile.support.subjects.account.label',
-      'profile.support.subjects.other.label',
+    expect(choices.map((choice) => choice.props.accessibilityLabel)).toEqual([
+      'profile.support.subjects.problem.option',
+      'profile.support.subjects.billing.option',
+      'profile.support.subjects.account.option',
+      'profile.support.subjects.other.option',
     ])
-    expect(choices.map((choice) => choice.props.accessibilityRole)).toEqual([
-      'radio',
-      'radio',
-      'radio',
-      'radio',
-    ])
-    expect(choices.map((choice) => choice.props.focusable)).toEqual([true, true, true, true])
-    expect(choices.every((choice) => choice.props.onKeyDown === undefined)).toBe(true)
-    expect(choices.map((choice) => (
-      choice.props.accessibilityState as { checked: boolean }
-    ).checked)).toEqual([false, false, false, false])
-
-    await TestRenderer.act(async () => {
-      ;(choices[1]!.props.onPress as () => void)()
-      await Promise.resolve()
-    })
+    expect(choices.map((choice) => choice.props.accessibilityRole)).toEqual(['radio', 'radio', 'radio', 'radio'])
+    expect(choices.map((choice) => (choice.props.accessibilityState as { checked: boolean }).checked)).toEqual([false, false, false, false])
+    await pressAnswer(tree.root, 'profile.support.subjects.billing.option')
     choices = findSubjectChoices(tree.root)
-    expect((choices[1]!.props.accessibilityState as { checked: boolean }).checked).toBe(true)
+    expect(choices.map((choice) => (choice.props.accessibilityState as { checked: boolean }).checked)).toEqual([false, true, false, false])
   })
 
   it('keeps subject entry on the receiving row without changing the value', async () => {
@@ -495,29 +448,22 @@ describe('SupportScreen', () => {
     expect(findSubjectChoices(tree.root).map((choice) => (
       choice.props.accessibilityState as { checked: boolean }
     ).checked)).toEqual([false, true, false, false])
-    expect(mocks.setItem).not.toHaveBeenCalled()
+    expect(mocks.setItem.mock.calls.filter(([key]) => key !== 'orbit-ui-store')).toEqual([])
   })
 
-  it('selects a subject when focus moves within the group', async () => {
-    mocks.getItem.mockResolvedValue(JSON.stringify({ subject: 'billing', message: '' }))
+  it('leaves the reply line out when the profile did not load', async () => {
+    mocks.profile = null
+    mocks.profileFailed = true
     const tree = await renderScreen()
-    const choices = findSubjectChoices(tree.root)
-
-    await TestRenderer.act(async () => {
-      focusHost(tree, choices[1]!)
-      focusHost(tree, choices[2]!)
-      await Promise.resolve()
-    })
-
-    expect((findSubjectChoices(tree.root)[2]!.props.accessibilityState as {
-      checked: boolean
-    }).checked).toBe(true)
+    mocks.profileFailed = false
+    expect(findReplyEmail(tree.root)).toBeUndefined()
   })
 
   it('keeps the reply field locked while the profile loads', async () => {
     mocks.profile = null
     const tree = await renderScreen()
     expect(findReplyEmail(tree.root)!.props.disabled).toBe(true)
+    expect(findReplyEmail(tree.root)!.findAll((node) => node.props.testID === 'skeleton-unit-fill').length).toBeGreaterThan(0)
     expect(findReplyEmail(tree.root)!.props.accessibilityHint)
       .toBe('profile.support.emailLockedReason')
     expect(findSendButton(tree.root)!.props.disabled).toBe(false)
@@ -753,9 +699,6 @@ describe('SupportScreen', () => {
   it('sends the request, shows success, and clears the draft', async () => {
     const tree = await renderScreen()
     expect(mocks.announceForAccessibility).not.toHaveBeenCalled()
-    expect(
-      tree.root.findAll((node) => node.props.accessibilityLiveRegion != null),
-    ).toHaveLength(0)
     await selectSubject(tree.root)
     await TestRenderer.act(async () => {
       ;(findInputByLabel(tree.root, 'profile.support.message')!.props.onChangeText as (v: string) => void)('Message body')
@@ -773,9 +716,7 @@ describe('SupportScreen', () => {
     ).toBeGreaterThan(0)
     expect(
       tree.root.findAll(
-        (node) => node.type === Text && node.props.importantForAccessibility !== 'no-hide-descendants'
-          && node.props.accessibilityRole === 'header'
-          && node.props.children === 'profile.support.success',
+        (node) => node.props.accessibilityRole === 'header' && node.props.accessibilityLabel === 'profile.support.success' && typeof node.type === 'string',
       ),
     ).toHaveLength(1)
     expect(
@@ -784,26 +725,19 @@ describe('SupportScreen', () => {
           && node.props.children === 'profile.support.successHint({"email":"alex@example.com"})',
       ),
     ).toHaveLength(1)
-    expect(
-      tree.root.findAll(
-        (node) => node.type === Text && node.props.importantForAccessibility !== 'no-hide-descendants'
-          && node.props.children === 'profile.support.backToAbout',
-      ),
-    ).toHaveLength(1)
-    const backButton = tree.root.findAll(
-      (node) => node.props.testID === 'button-ghost-md',
-    )[0]!
+    const done = tree.root.findAll((node) => node.type === Pressable && node.props.accessibilityRole === 'button' && node.findAll((child) => child.props.children === 'common.done').length > 0)[0]!
     await TestRenderer.act(async () => {
-      ;(backButton.props.onPress as () => void)()
+      ;(done.props.onPress as () => void)()
       await Promise.resolve()
     })
-    expect(mocks.routerPush).toHaveBeenCalledWith('/about')
+    expect(mocks.routerPush).not.toHaveBeenCalled()
+    expect(mocks.goBack).toHaveBeenCalledWith('/profile')
     expect(mocks.announceForAccessibility).toHaveBeenCalledWith(
       'profile.support.success',
     )
   })
 
-  it('keeps mixed field and general server validation visible without losing the draft', async () => {
+  it('shows the general server validation on the failure page without losing the draft', async () => {
     mocks.apiClient.mockRejectedValue({ errors: { Message: ['Message exceeds 123 characters'], Email: ['Server email failure'] } })
     const tree = await renderScreen()
     await selectSubject(tree.root)
@@ -816,8 +750,24 @@ describe('SupportScreen', () => {
       await Promise.resolve()
       await Promise.resolve()
     })
+    expect(tree.root.findAll((node) => node.type === Text && String(node.props.children).includes('Server email failure'))).not.toHaveLength(0)
+    expect(mocks.setItem).toHaveBeenLastCalledWith('orbit-support-draft', JSON.stringify({ subject: 'problem', message: 'Message body' }))
+  })
+
+  it('keeps a field-only server validation on the message field', async () => {
+    mocks.apiClient.mockRejectedValue({ errors: { Message: ['Message exceeds 123 characters'] } })
+    const tree = await renderScreen()
+    await selectSubject(tree.root)
+    await TestRenderer.act(async () => {
+      ;(findInputByLabel(tree.root, 'profile.support.message')!.props.onChangeText as (v: string) => void)('Message body')
+      await Promise.resolve()
+    })
+    await TestRenderer.act(async () => {
+      ;(findSendButton(tree.root)!.props.onPress as () => void)()
+      await Promise.resolve()
+      await Promise.resolve()
+    })
     expect(findInputByLabel(tree.root, 'profile.support.message')!.props.accessibilityHint).toContain('Message exceeds 123 characters')
-    expect(tree.root.findAll((node) => node.props.children === 'Server email failure')).not.toHaveLength(0)
     expect(findInputByLabel(tree.root, 'profile.support.message')!.props.value).toBe('Message body')
   })
 
@@ -842,7 +792,7 @@ describe('SupportScreen', () => {
     )
     expect(mocks.apiClient).toHaveBeenCalledTimes(1)
     expect(
-      tree.root.findAll((node) => node.props.children === 'profile.support.failureTitle'),
+      tree.root.findAll((node) => node.props.children === 'profile.help.failTitle'),
     ).not.toHaveLength(0)
     expect(
       tree.root.findAll(
@@ -874,19 +824,13 @@ describe('SupportScreen', () => {
     expect(
       (findSendButton(tree.root)!.props.accessibilityState as { busy?: boolean }).busy,
     ).toBe(true)
-    const choices = tree.root.findAll(
-      (node) => node.type === Pressable && node.props.accessibilityRole === 'radio',
-    )
+    const choices = findSubjectChoices(tree.root)
     expect(choices).toHaveLength(4)
     expect(
       choices.every((choice) =>
         (choice.props.accessibilityState as { disabled?: boolean }).disabled === true),
     ).toBe(true)
-    const beforeBlockedPress = mocks.apiClient.mock.calls.length
-    TestRenderer.act(() => { for (const choice of choices) (choice.props.onPress as () => void)() })
-    expect(mocks.apiClient).toHaveBeenCalledTimes(beforeBlockedPress)
-    expect(choices.every((choice) => choice.props.focusable === true)).toBe(true)
-    expect(choices.every((choice) => choice.props.accessibilityHint === 'profile.support.subject common.required')).toBe(true)
+    expect(choices.every((choice) => choice.props.disabled === true)).toBe(true)
     expect(
       (choices[0]!.props.accessibilityState as { checked: boolean }).checked,
     ).toBe(true)
@@ -901,22 +845,9 @@ describe('SupportScreen', () => {
     })
   })
 
-  it.each([
-    [0, 24, ['top', 'bottom']],
-    [96, 96, ['top']],
-  ] as const)('ends clear of the system bar or the pinned chrome at shell clearance %i', async (clearance, paddingBottom, edges) => {
-    let tree!: { root: TestNode }
-    await TestRenderer.act(async () => {
-      tree = TestRenderer.create(withFocusProvenance(
-        <ShellScrollerClearanceContext.Provider value={clearance}>
-          <SupportScreen />
-        </ShellScrollerClearanceContext.Provider>,
-      ))
-      await Promise.resolve()
-    })
-
-    expect(tree.root.findAll((node) => node.type === 'SafeAreaView')[0]!.props.edges).toEqual(edges)
-    const scroll = tree.root.findAll((node) => node.props.contentContainerStyle !== undefined)[0]!
-    expect(StyleSheet.flatten(scroll.props.contentContainerStyle)).toMatchObject({ paddingBottom })
+  it('keeps the desk clear of the bottom edge', async () => {
+    const tree = await renderScreen()
+    const desk = tree.root.findAll((node) => node.props.testID === 'desk')[0]!
+    expect(StyleSheet.flatten(desk.props.style as ViewStyle).paddingBottom).toBeGreaterThanOrEqual(28)
   })
 })

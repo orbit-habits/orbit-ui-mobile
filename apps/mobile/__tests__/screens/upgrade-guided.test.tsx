@@ -1,9 +1,9 @@
 import React from 'react'
-import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native'
+import { View } from 'react-native'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { enableTestFlags, resetTestFlags } from '@orbit/shared/test-support/flag-state'
 import type { SubscriptionStatus } from '@orbit/shared/types/profile'
 import type { BillingDetails, SubscriptionPlans } from '@orbit/shared/types/subscription'
+import { testI18n } from '@/__tests__/support/i18n'
 import { renderedText } from '@/__tests__/support/react-test-renderer'
 import UpgradeScreen from '@/app/upgrade'
 import { press, renderNavigation } from '../components/ui/navigation-render'
@@ -114,7 +114,6 @@ type Host = ReturnType<Tree['hosts']>[number]
 const byTestId = (tree: Tree, testID: string) => tree.hosts().find((node) => node.props.testID === testID)
 const byLabel = (tree: Tree, label: string) => tree.hosts().find((node) => node.props.accessibilityLabel === label && node.props.onPress !== undefined)
 const headers = (tree: Tree) => tree.hosts().filter((node) => node.props.accessibilityRole === 'header')
-const orbitStates = (tree: Tree) => tree.hosts().map((node) => node.props as Record<string, unknown>).filter((props) => props['data-orbit-face'] === 'rig').map((props) => props['data-orbit-state'])
 const screenText = (tree: Tree) => tree.hosts().filter((node) => node.type === 'Text').map((node) => renderedText(node)).join('\n')
 const scrollers = (tree: Tree) => tree.hosts().filter((node) => node.type === 'ScrollView')
 const holds = (container: Host, testID: string) => container.findAll((node) => node.props.testID === testID).length > 0
@@ -129,170 +128,102 @@ beforeEach(() => {
   vi.clearAllMocks()
   Object.assign(mocks, { statusError: false, locale: 'en', from: undefined, status: freeStatus, timeZone: 'America/Sao_Paulo', plans, billing: undefined, plansLoading: false, plansError: false, online: true, reducedMotion: false })
   Object.assign(mocks.playBilling, { isProcessing: false, isRestoring: false, errorKey: '', isLoadingProducts: false, isProductsError: false })
-  enableTestFlags('orbit_guided_flows')
   __setWindowDimensions({ width: 412, height: 915, scale: 1, fontScale: 1 })
 })
 
-describe('the plan question of the Android upgrade route', () => {
-  it.each([
-    ['en', 'Which plan?', 'You used 3 of 5 AI messages.'],
-    ['pt-BR', 'Qual plano?', 'Você usou 3 de 5 mensagens de IA.'],
-  ] as const)('shows Orbit in Parado, the usage line, the question as the one header of the block and two plan options in %s', (locale, question, line) => {
+const control = (tree: Tree, start: string) => tree.hosts().find((node) => node.props.onPress !== undefined && typeof node.type === 'string' && String(node.props.accessibilityLabel ?? renderedText(node)).startsWith(start))
+const pressText = (tree: Tree, text: string) => press(tree.hosts().find((node) => node.props.onPress !== undefined && typeof node.type === 'string' && (node.props.accessibilityLabel === text || renderedText(node) === text))!)
+
+describe('the plans of the Android upgrade route', () => {
+  it.each([['en', 'Almost 3x more AI messages'], ['pt-BR', null]] as const)('shows one header, the two plans with the yearly one chosen and the way to stay free in %s', (locale, title) => {
     mocks.locale = locale
     const tree = renderNavigation(<UpgradeScreen />)
-    const block = byTestId(tree, 'upgrade-block')!
-    expect(block).toBeDefined()
-    const questionHeader = headers(tree).find((node) => renderedText(node) === question)!
-    expect(hint(questionHeader)).toBe(line)
-    expect(renderedText(byTestId(tree, 'upgrade-orbit-line'))).toBe(line)
-    expect(headers(tree).some((node) => renderedText(node) === 'Orbit Pro')).toBe(false)
-    expect(orbitStates(tree)).toEqual(['parado'])
-    expect(byTestId(tree, 'upgrade-plan-option-yearly')!.props.accessibilityState).toMatchObject({ selected: true })
-    expect(byTestId(tree, 'upgrade-plan-option-monthly')!.props.accessibilityState).toMatchObject({ selected: false })
+    expect(headers(tree)).toHaveLength(1)
+    if (title) expect(renderedText(headers(tree)[0]!)).toBe(title)
+    expect(control(tree, locale === 'en' ? 'Annual' : 'Anual')!.props.accessibilityState).toMatchObject({ checked: true })
+    expect(control(tree, locale === 'en' ? 'Monthly' : 'Mensal')!.props.accessibilityState).toMatchObject({ checked: false })
+    expect(screenText(tree)).toContain(testI18n.getFixedT(locale)('upgrade.convert.stayFree'))
     tree.unmount()
   })
 
-  it.each([[412, 96], [1024, 128]] as const)('draws Orbit at the size of the shell (%i wide: %i)', (width, size) => {
-    __setWindowDimensions({ width, height: 915, scale: 1, fontScale: 1 })
+  it('shows the price of each plan from the store offer and the saving from the plans read', () => {
     const tree = renderNavigation(<UpgradeScreen />)
-    const rigs = tree.hosts().map((node) => node.props as Record<string, unknown>).filter((props) => props['data-orbit-face'] === 'rig')
-    expect(rigs.map((props) => props.width)).toEqual([size])
+    const text = screenText(tree)
+    expect(text).toContain('R$99')
+    expect(text).toContain('R$12')
+    expect(text).toContain('42% less than monthly')
     tree.unmount()
   })
 
-  it.each([['en', 'You used 1 of 1 AI message.'], ['pt-BR', 'Você usou 1 de 1 mensagem de IA.']] as const)('writes a limit of one message in the singular in %s', (locale, line) => {
-    mocks.locale = locale
-    mocks.status = { ...freeStatus, aiMessagesUsed: 1, aiMessagesLimit: 1 }
-    const tree = renderNavigation(<UpgradeScreen />)
-    expect(renderedText(byTestId(tree, 'upgrade-orbit-line'))).toBe(line)
-    tree.unmount()
-  })
-
-  it('pins the primary action under the scroller in the compact shell at 375 x 667, so it never covers a plan card', () => {
-    __setWindowDimensions({ width: 375, height: 667, scale: 2, fontScale: 1 })
-    const tree = renderNavigation(<UpgradeScreen />)
-    const footer = byTestId(tree, 'upgrade-plan-footer')!
-    expect(scrollers(tree).some((scroller) => holds(scroller, 'upgrade-block'))).toBe(true)
-    expect(scrollers(tree).some((scroller) => holds(scroller, 'upgrade-plan-footer'))).toBe(false)
-    expect(primaryIn(byTestId(tree, 'upgrade-block')!, 'Subscribe Annual, recommended')).toHaveLength(0)
-    const [primary] = primaryIn(footer, 'Subscribe Annual, recommended')
-    press(byTestId(tree, 'upgrade-plan-option-monthly')!)
-    press(primaryIn(footer, 'Subscribe Monthly')[0]!)
-    expect(primary).toBeDefined()
-    expect(mocks.playBilling.purchase).toHaveBeenCalledExactlyOnceWith('monthly')
-    tree.unmount()
-  })
-
-  it.each([[375, 'upgrade-plan-footer'], [1024, 'upgrade-block']] as const)('keeps the purchase error and the offline reason beside the primary action at %i wide', (width, owner) => {
-    __setWindowDimensions({ width, height: 667, scale: 2, fontScale: 1 })
-    mocks.playBilling.errorKey = 'upgrade.appStore.error.unavailable'
-    mocks.online = false
-    const tree = renderNavigation(<UpgradeScreen />)
-    const container = byTestId(tree, owner)!
-    expect(primaryIn(container, 'Subscribe Annual, recommended')).toHaveLength(1)
-    expect(renderedText(container)).toContain('App Store purchases are unavailable. Please try again.')
-    expect(holds(container, 'upgrade-offline-reason')).toBe(true)
-    expect(tree.hosts().filter((node) => node.props.testID === 'upgrade-offline-reason')).toHaveLength(1)
-    expect(tree.hosts().filter((node) => node.props.accessibilityRole === 'alert' && renderedText(node) !== '')).toHaveLength(1)
-    tree.unmount()
-  })
-
-  it.each([[1024, false], [412, true]] as const)('keeps the primary action in the block at %i wide (guided flows off: %s), with no footer', (width, flagOff) => {
-    if (flagOff) resetTestFlags()
-    __setWindowDimensions({ width, height: 915, scale: 1, fontScale: 1 })
-    const tree = renderNavigation(<UpgradeScreen />)
-    expect(byTestId(tree, 'upgrade-plan-footer')).toBeUndefined()
-    expect(scrollers(tree).some((scroller) => primaryIn(scroller, 'Subscribe Annual, recommended').length === 1)).toBe(true)
-    tree.unmount()
-  })
-
-  it('hugs the label of the primary in the wide shell, at most 360 wide', () => {
-    __setWindowDimensions({ width: 1024, height: 915, scale: 1, fontScale: 1 })
-    const tree = renderNavigation(<UpgradeScreen />)
-    const block = byTestId(tree, 'upgrade-block')!
-    const holder = block.findAll((node) => typeof node.type === 'string' && primaryIn(node, 'Subscribe Annual, recommended').length === 1 && node.props.style !== undefined)
-      .map((node) => StyleSheet.flatten(node.props.style as StyleProp<ViewStyle>))
-      .find((style) => style.maxWidth === 360)
-    expect(holder).toMatchObject({ maxWidth: 360, alignItems: 'center' })
-    tree.unmount()
-  })
-
-  it('follows the usage read when it changes', () => {
-    const tree = renderNavigation(<UpgradeScreen />)
-    mocks.status = { ...freeStatus, aiMessagesUsed: 5 }
-    tree.update(<UpgradeScreen />)
-    expect(renderedText(byTestId(tree, 'upgrade-orbit-line'))).toBe('You used 5 of 5 AI messages.')
-    expect(orbitStates(tree)).toEqual(['parado'])
-    tree.unmount()
-  })
-
-  it('selects the pressed plan and starts the Play purchase for that plan only', () => {
-    const tree = renderNavigation(<UpgradeScreen />)
-    press(byTestId(tree, 'upgrade-plan-option-monthly')!)
-    expect(byTestId(tree, 'upgrade-plan-option-monthly')!.props.accessibilityState).toMatchObject({ selected: true })
-    expect(byTestId(tree, 'upgrade-plan-option-yearly')!.props.accessibilityState).toMatchObject({ selected: false })
-    press(byLabel(tree, 'Subscribe Monthly')!)
-    expect(mocks.playBilling.purchase).toHaveBeenCalledTimes(1)
-    expect(mocks.playBilling.purchase).toHaveBeenCalledWith('monthly')
-    tree.unmount()
-  })
-
-  it('shows the price of each plan from the store offer and the equivalent from the plans read', () => {
-    const tree = renderNavigation(<UpgradeScreen />)
-    expect(renderedText(byTestId(tree, 'upgrade-plan-option-yearly'))).toContain('R$99')
-    expect(renderedText(byTestId(tree, 'upgrade-plan-option-yearly'))).toContain('42% less than monthly')
-    expect(renderedText(byTestId(tree, 'upgrade-plan-option-monthly'))).toContain('R$12')
-    tree.unmount()
-  })
-
-  it('shows the coupon line on the plan card that the store offer marks', () => {
+  it('shows the coupon line once, on the yearly plan that the store offer marks', () => {
     mocks.plans = { ...plans, couponPercentOff: 20 }
     mocks.playBilling.yearlyOffer = { displayPrice: 'R$79', isReferral: true }
     const tree = renderNavigation(<UpgradeScreen />)
-    expect(renderedText(byTestId(tree, 'upgrade-plan-option-yearly'))).toContain('With your coupon, 20% off the first charge.')
-    expect(renderedText(byTestId(tree, 'upgrade-plan-option-monthly'))).not.toContain('coupon')
+    expect(screenText(tree).split('With your coupon, 20% off the first charge.')).toHaveLength(2)
     mocks.playBilling.yearlyOffer = { displayPrice: 'R$99', isReferral: false }
     tree.unmount()
   })
 
-  it('keeps the allowance comparison, the plan fact, the Pro list, restore, the notes and the stay free action', () => {
+  it.each([['en', 'You used 3 of 5 AI messages.'], ['pt-BR', 'Você usou 3 de 5 mensagens de IA.']] as const)('says how many AI messages the person used, in %s', (locale, line) => {
+    mocks.locale = locale
     const tree = renderNavigation(<UpgradeScreen />)
-    const support = renderedText(byTestId(tree, 'upgrade-support'))
-    for (const text of ['You are on the free plan', 'No lock-in, and no card is ever stored in Orbit.', '5', 'messages/day', '250', 'messages/week',
-      'Included with Pro', 'Restore purchase', 'Cancel whenever you like.']) expect(support).toContain(text)
-    press(tree.hosts().find((node) => node.props.accessibilityRole === 'link' && renderedText(node) === 'Stay on the free plan')!)
+    expect(screenText(tree)).toContain(line)
+    tree.unmount()
+  })
+
+  it('starts the Play purchase for the chosen plan only, and only once for a double press', () => {
+    const tree = renderNavigation(<UpgradeScreen />)
+    press(control(tree, 'Monthly')!)
+    expect(control(tree, 'Monthly')!.props.accessibilityState).toMatchObject({ checked: true })
+    const primary = control(tree, 'Subscribe Monthly')!
+    press(primary)
+    press(tree.hosts().find((node) => (node.props.accessibilityState as { busy?: boolean } | undefined)?.busy === true && node.props.onPress !== undefined) ?? primary)
+    expect(mocks.playBilling.purchase).toHaveBeenCalledExactlyOnceWith('monthly')
+    tree.unmount()
+  })
+
+  it('starts the yearly purchase with no choice', () => {
+    const tree = renderNavigation(<UpgradeScreen />)
+    press(control(tree, 'Subscribe Annual, recommended')!)
+    expect(mocks.playBilling.purchase).toHaveBeenCalledExactlyOnceWith('yearly')
+    tree.unmount()
+  })
+
+  it('keeps the allowance comparison, the notes, restore and the way to stay free', () => {
+    const tree = renderNavigation(<UpgradeScreen />)
+    const text = screenText(tree)
+    for (const part of ['5', 'Free · messages/day', '100', 'Pro · messages/week', 'No lock-in, and no card is ever stored in Orbit.', 'Cancel whenever you like.', 'Restore purchase']) expect(text).toContain(part)
+    pressText(tree, 'Stay free')
     expect(mocks.goBack).toHaveBeenCalledWith('/profile')
     tree.unmount()
   })
 
-  it('shows the trial line with the days left, and the last day variant on the last day', () => {
+  it('shows the days left of a trial in the title, and the trial end date', () => {
     mocks.status = { ...freeStatus, plan: 'pro', hasProAccess: true, isTrialActive: true, trialEndsAt: '2026-09-15T12:00:00Z' }
     vi.setSystemTime(new Date('2026-09-12T09:00:00Z'))
     const tree = renderNavigation(<UpgradeScreen />)
-    expect(renderedText(byTestId(tree, 'upgrade-support'))).toMatch(/trial days left/)
+    expect(renderedText(headers(tree)[0]!)).toMatch(/trial days left/)
     tree.unmount()
     vi.setSystemTime(new Date('2026-09-15T09:00:00Z'))
     const lastDay = renderNavigation(<UpgradeScreen />)
-    expect(renderedText(byTestId(lastDay, 'upgrade-support'))).toContain('Last day of the trial')
+    expect(renderedText(headers(lastDay)[0]!)).not.toMatch(/trial days left/)
     lastDay.unmount()
     vi.useRealTimers()
   })
 
-  it('keeps the weekly renewal line of a person on a weekly allowance under the block', () => {
+  it('keeps the weekly renewal line of a person on a weekly allowance', () => {
     mocks.status = { ...freeStatus, plan: 'pro', hasProAccess: true, isTrialActive: true, trialEndsAt: '2026-09-20T12:00:00Z', aiMessagesLimit: 250, aiMessagesPeriod: 'week', aiMessagesResetsAt: '2026-09-16T15:00:00Z' }
     const tree = renderNavigation(<UpgradeScreen />)
-    expect(renderedText(byTestId(tree, 'upgrade-support'))).toContain('Resets Wednesday.')
+    expect(screenText(tree)).toContain('Resets Wednesday.')
     tree.unmount()
   })
 
-  it('names the loading state and shows a skeleton, with no plan to start', () => {
+  it('names the loading state, with no plan to start', () => {
     mocks.plans = null
     mocks.plansLoading = true
     const tree = renderNavigation(<UpgradeScreen />)
-    expect(renderedText(byTestId(tree, 'upgrade-orbit-line'))).toBe('I am fetching the amounts.')
-    expect(byTestId(tree, 'upgrade-plan-options-loading')).toBeDefined()
-    press(byLabel(tree, 'Subscribe Annual, recommended')!)
-    expect(mocks.playBilling.purchase).not.toHaveBeenCalled()
+    expect(renderedText(headers(tree)[0]!)).toBe('Fetching the amounts')
+    expect(control(tree, 'Subscribe')).toBeUndefined()
     tree.unmount()
   })
 
@@ -300,8 +231,9 @@ describe('the plan question of the Android upgrade route', () => {
     mocks.plans = null
     mocks.plansError = true
     const tree = renderNavigation(<UpgradeScreen />)
-    expect(renderedText(byTestId(tree, 'upgrade-orbit-line'))).toBe('I could not fetch the amounts.')
-    press(byLabel(tree, 'Try again')!)
+    expect(screenText(tree)).toContain('We could not fetch the amounts just now.')
+    expect(control(tree, 'Subscribe')).toBeUndefined()
+    pressText(tree, 'Try again')
     expect(mocks.refetchPlans).toHaveBeenCalledTimes(1)
     tree.unmount()
   })
@@ -309,90 +241,61 @@ describe('the plan question of the Android upgrade route', () => {
   it('refuses the purchase offline with a visible reason', () => {
     mocks.online = false
     const tree = renderNavigation(<UpgradeScreen />)
-    expect(renderedText(byTestId(tree, 'upgrade-orbit-line'))).toBe('I am offline right now.')
-    expect(renderedText(byTestId(tree, 'upgrade-offline-reason'))).not.toBe('')
-    press(byLabel(tree, 'Subscribe Annual, recommended')!)
+    expect(screenText(tree)).toContain('You are offline. Reconnect to manage billing.')
+    press(control(tree, 'Subscribe Annual, recommended')!)
     expect(mocks.playBilling.purchase).not.toHaveBeenCalled()
     tree.unmount()
   })
 
-  it('starts one purchase for a double press', () => {
+  it('keeps the plans and shows the error of a purchase that fails, with no dialog', () => {
+    mocks.playBilling.errorKey = 'upgrade.appStore.error.unavailable'
     const tree = renderNavigation(<UpgradeScreen />)
-    press(byLabel(tree, 'Subscribe Annual, recommended')!)
-    const waiting = tree.hosts().find((node) => node.props.accessibilityLabel === 'Subscribe Annual, recommended')!
-    expect(waiting.props.accessibilityState).toMatchObject({ busy: true })
-    press(waiting)
-    expect(mocks.playBilling.purchase).toHaveBeenCalledTimes(1)
-    expect(mocks.playBilling.purchase).toHaveBeenCalledWith('yearly')
-    tree.unmount()
-  })
-
-  it.each([false, true])('settles the selection ring with reduced motion %s', (reducedMotion) => {
-    mocks.reducedMotion = reducedMotion
-    const tree = renderNavigation(<UpgradeScreen />)
-    const ring = byTestId(tree, 'upgrade-plan-option-monthly')!.findAll((node) => typeof node.type === 'string' && node.props.testID === 'selection-ring')[0]!
-    const style = JSON.stringify(ring.props.style)
-    expect(style.includes('"transition":"none"')).toBe(reducedMotion)
+    expect(screenText(tree)).toContain('App Store purchases are unavailable. Please try again.')
+    expect(control(tree, 'Subscribe Annual, recommended')).toBeDefined()
+    expect(byTestId(tree, 'result-dialog')).toBeUndefined()
     tree.unmount()
   })
 })
 
 describe('the billing error of the Android upgrade route', () => {
-  it.each([
-    ['en', 'I could not load your plan.'],
-    ['pt-BR', 'Não consegui carregar seu plano.'],
-  ] as const)('names the billing error with Orbit in Parado and reads the subscription again on retry in %s', (locale, line) => {
+  it.each([['en', 'I could not load your plan.', 'Try again'], ['pt-BR', 'Não consegui carregar seu plano.', 'Tentar de novo']] as const)('names the billing error and reads the subscription again on retry in %s', (locale, line, retry) => {
     mocks.locale = locale
     mocks.statusError = true
     mocks.status = null
     const tree = renderNavigation(<UpgradeScreen />)
-    expect(byTestId(tree, 'upgrade-load-failed')).toBeDefined()
-    expect(orbitStates(tree)).toEqual(['parado'])
-    expect(screenText(tree)).toContain(line)
-    expect(byTestId(tree, 'upgrade-block')).toBeUndefined()
-    press(byLabel(tree, locale === 'en' ? 'Try again' : 'Tentar novamente')!)
+    expect(renderedText(headers(tree)[0]!)).toBe(line)
+    expect(control(tree, 'Subscribe')).toBeUndefined()
+    pressText(tree, retry)
     expect(mocks.refetchStatus).toHaveBeenCalledTimes(1)
     tree.unmount()
   })
 })
 
 describe('the result of an Android purchase', () => {
-  it('opens no dialog before the store confirms, and no dialog for a confirmation that the subscription read does not report', () => {
+  const confirmed = (tree: Tree) => { confirmPurchase(); mocks.status = proStatus; tree.update(<UpgradeScreen />) }
+
+  it('shows no result before the store confirms, and none for a confirmation that the subscription read does not report', () => {
     const tree = renderNavigation(<UpgradeScreen />)
-    expect(byTestId(tree, 'result-dialog')).toBeUndefined()
     confirmPurchase()
-    expect(byTestId(tree, 'result-dialog')).toBeUndefined()
+    expect(headers(tree).some((node) => renderedText(node) === 'Orbit Pro is active')).toBe(false)
     expect(mocks.showSuccess).not.toHaveBeenCalled()
     tree.unmount()
   })
 
-  it('keeps the plan question and the error of a purchase that fails, with no dialog', () => {
-    mocks.playBilling.errorKey = 'upgrade.appStore.error.unavailable'
+  it('shows no result when the read reports Pro and no purchase was confirmed', () => {
+    mocks.status = proStatus
     const tree = renderNavigation(<UpgradeScreen />)
-    expect(screenText(tree)).toContain('App Store purchases are unavailable. Please try again.')
-    expect(byTestId(tree, 'upgrade-block')).toBeDefined()
-    expect(byTestId(tree, 'result-dialog')).toBeUndefined()
+    expect(headers(tree).some((node) => renderedText(node) === 'Orbit Pro is active')).toBe(false)
+    expect(screenText(tree)).toContain('Open Google Play')
     tree.unmount()
   })
 
-  it('opens no dialog when the read reports Pro and no purchase was confirmed', () => {
-    mocks.status = proStatus
+  it('states the renewal date of the record in the account time zone and opens Today', () => {
     const tree = renderNavigation(<UpgradeScreen />)
-    expect(byTestId(tree, 'result-dialog')).toBeUndefined()
-    tree.unmount()
-  })
-
-  it('states the renewal date of the record in the account time zone and opens Hoje', () => {
-    const tree = renderNavigation(<UpgradeScreen />)
-    confirmPurchase()
-    mocks.status = proStatus
-    tree.update(<UpgradeScreen />)
-    const dialog = byTestId(tree, 'result-dialog')!
-    expect(dialog.props.accessibilityLabel).toBe('Done!')
-    expect(hint(dialog)).toBe('Pro is active and renews on September 30, 2026.')
-    press(byLabel(tree, 'Open Today') ?? tree.hosts().find((node) => node.props.onPress !== undefined && renderedText(node) === 'Open Today')!)
+    confirmed(tree)
+    expect(screenText(tree)).toContain('Pro is active and renews on September 30, 2026.')
+    pressText(tree, 'Start')
     expect(mocks.router.replace).toHaveBeenCalledWith('/(tabs)')
-    expect(byTestId(tree, 'result-dialog')).toBeUndefined()
     tree.unmount()
   })
 
@@ -402,35 +305,41 @@ describe('the result of an Android purchase', () => {
     confirmPurchase()
     mocks.status = { ...proStatus, lapseReason: 'canceled' }
     tree.update(<UpgradeScreen />)
-    expect(hint(byTestId(tree, 'result-dialog')!)).toBe('O Pro está ativo até 30 de setembro de 2026.')
+    expect(screenText(tree)).toContain('O Pro está ativo até 30 de setembro de 2026.')
     tree.unmount()
   })
 
   it('returns the person to the place that the from of the visit names', () => {
     mocks.from = '/profile/ai'
     const tree = renderNavigation(<UpgradeScreen />)
-    confirmPurchase()
-    mocks.status = proStatus
-    tree.update(<UpgradeScreen />)
-    press(tree.hosts().find((node) => node.props.onPress !== undefined && renderedText(node) === 'Go back' && node.props.testID?.startsWith('button-'))!)
-    expect(mocks.goBack).toHaveBeenCalledWith('/profile/ai')
+    confirmed(tree)
+    const backs = tree.hosts().filter((node) => node.props.onPress !== undefined && typeof node.type === 'string' && (node.props.accessibilityLabel === 'Back' || renderedText(node) === 'Back'))
+    press(backs.at(-1)!)
+    expect(mocks.goBack).toHaveBeenLastCalledWith('/profile/ai')
     expect(mocks.router.replace).not.toHaveBeenCalled()
     tree.unmount()
   })
 
-  it('closes on a scrim press and stays on the subscription route', () => {
+  it('closes the result and stays on the subscription route', () => {
     const tree = renderNavigation(<UpgradeScreen />)
-    confirmPurchase()
-    mocks.status = proStatus
-    tree.update(<UpgradeScreen />)
-    press(byTestId(tree, 'result-dialog-scrim')!)
-    expect(byTestId(tree, 'result-dialog')).toBeUndefined()
+    confirmed(tree)
+    pressText(tree, 'Close')
+    expect(headers(tree).some((node) => renderedText(node) === 'Orbit Pro is active')).toBe(false)
     expect(mocks.router.replace).not.toHaveBeenCalled()
+    tree.unmount()
+  })
+
+  it('opens the plans from the action of the lapsed notice', () => {
+    mocks.status = { ...freeStatus, lapseReason: 'payment_failed', subscriptionEndedAtUtc: '2026-09-01T12:00:00Z' }
+    const tree = renderNavigation(<UpgradeScreen />)
+    expect(renderedText(headers(tree)[0]!)).toBe('Your Pro has ended')
+    pressText(tree, 'Subscribe again')
+    expect(renderedText(headers(tree)[0]!)).toBe('Almost 3x more AI messages')
     tree.unmount()
   })
 })
 
-describe('the dashboards and the notices of the Android route with the guided flows on', () => {
+describe('the dashboards and the notices of the Android route', () => {
   const billing: BillingDetails = {
     interval: 'yearly', cancelAtPeriodEnd: false, status: 'active', currentPeriodEnd: '2026-10-01T01:30:00Z', amountPerPeriod: 11880, currency: 'brl',
     paymentMethod: { brand: 'visa', last4: '4242', expMonth: 12, expYear: 2028 },
@@ -449,7 +358,6 @@ describe('the dashboards and the notices of the Android route with the guided fl
     expect(text).toContain('Open the Stripe portal')
     expect(tree.hosts().some((node) => typeof node.props.accessibilityLabel === 'string' && node.props.accessibilityLabel.startsWith('Download the invoice from') && node.props.onPress !== undefined)).toBe(true)
     expect(byTestId(tree, 'upgrade-block')).toBeUndefined()
-    expect(orbitStates(tree)).not.toContain('feliz')
     tree.unmount()
   })
 
@@ -474,41 +382,4 @@ describe('the dashboards and the notices of the Android route with the guided fl
     tree.unmount()
   })
 
-  it('opens the plan question from the action of the lapsed notice', () => {
-    mocks.status = { ...freeStatus, lapseReason: 'payment_failed', subscriptionEndedAtUtc: '2026-09-01T12:00:00Z' }
-    const tree = renderNavigation(<UpgradeScreen />)
-    expect(byTestId(tree, 'subscription-notice')).toBeDefined()
-    expect(screenText(tree)).toContain('Your Pro has ended')
-    expect(screenText(tree)).toContain('Update your payment method with the provider.')
-    expect(orbitStates(tree)).toEqual(['parado'])
-    press(tree.hosts().find((node) => node.props.onPress !== undefined && renderedText(node) === 'Subscribe again')!)
-    expect(byTestId(tree, 'subscription-notice')).toBeUndefined()
-    expect(headers(tree).some((node) => renderedText(node) === 'Which plan?')).toBe(true)
-    tree.unmount()
-  })
-})
-
-describe('the Android upgrade route with the guided flows off', () => {
-  it('keeps the current full-surface billing error, with its Orbit in Parado', () => {
-    resetTestFlags()
-    mocks.statusError = true
-    mocks.status = null
-    const tree = renderNavigation(<UpgradeScreen />)
-    expect(screenText(tree)).toContain("Couldn't load billing details")
-    expect(byTestId(tree, 'upgrade-load-failed')).toBeUndefined()
-    expect(orbitStates(tree)).toEqual(['parado'])
-    tree.unmount()
-  })
-
-  it('keeps the current pitch, the title of the header as a header and the done toast of a verified purchase', () => {
-    resetTestFlags()
-    const tree = renderNavigation(<UpgradeScreen />)
-    expect(headers(tree).some((node) => renderedText(node) === 'Orbit Pro')).toBe(true)
-    expect(byTestId(tree, 'upgrade-block')).toBeUndefined()
-    expect(byTestId(tree, 'upgrade-orbit-line')).toBeUndefined()
-    confirmPurchase()
-    expect(mocks.showSuccess).toHaveBeenCalledTimes(1)
-    expect(byTestId(tree, 'result-dialog')).toBeUndefined()
-    tree.unmount()
-  })
 })

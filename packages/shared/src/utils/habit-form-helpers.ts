@@ -1,4 +1,5 @@
 import type { HabitRecurrence } from './habit-recurrence-phrase'
+import { agreeHourArticle } from './hour-article'
 import { formatWeekdaySchedule } from './weekday-schedule'
 import { formatHabitMonthDaySchedule, toggleHabitMonthDay } from './month-days'
 import { MAX_HABIT_INTERVAL_WEEKS, type ChecklistItem, type FrequencyUnit, type HabitSetupSuggestion, type NormalizedHabit } from '../types/habit'
@@ -173,6 +174,15 @@ export function isHabitDailySchedule(
   return days.length === 0 && !isFlexible && frequencyUnit === 'Day' && frequencyQuantity === 1
 }
 
+export type HabitRepeatMode = 'days' | 'unit' | 'times'
+
+/** The way of the repeat step that a schedule belongs to. The app stores chosen days as one repeat a day, so a daily repeat opens on the days, and `every` tells that the person asked for a count of days instead. */
+export function habitRepeatMode({ days, every = false, flexible, quantity, unit }: Readonly<{ days: readonly string[]; every?: boolean; flexible: boolean; quantity: number | null; unit: FrequencyUnit | null }>): HabitRepeatMode {
+  if (flexible) return 'times'
+  if (unit === null || days.length > 0) return 'days'
+  return every || unit !== 'Day' || (quantity ?? 1) > 1 ? 'unit' : 'days'
+}
+
 export function toggleHabitDaySelection(
   days: readonly string[],
   day: string,
@@ -257,19 +267,6 @@ export interface HabitUnderstandingLabels {
   proposed: string
 }
 
-export interface HabitScheduleFieldsProps {
-  hidden?: boolean
-  proposed?: boolean
-  unit: FrequencyUnit | null
-  quantity: number | null
-  flexible: boolean
-  disabled: boolean
-  onModeChange: (flexible: boolean) => void
-  onChange: (unit: FrequencyUnit, quantity: number | null, flexible: boolean) => void
-  /** The repeat step of the guided flow asks the mode with its own quick options, so the field shows only the quantity and the unit. */
-  hideMode?: boolean
-}
-
 export interface HabitRepeatIntervalProps {
   visible: boolean
   intervalWeeks: number
@@ -330,10 +327,6 @@ export function clearHabitFormProposalSection(
   return { ...proposal, setup: false }
 }
 
-export function habitFeaturePlan(hasProAccess: boolean): 'pro' | 'free' {
-  return hasProAccess ? 'pro' : 'free'
-}
-
 export async function requestHabitFormProposal(
   action: HabitFormCommonProps<unknown, unknown, unknown>['onSuggestSetup'],
   atLimit: boolean,
@@ -359,27 +352,6 @@ export interface HabitPhraseFormOwnership {
   date?: HabitPhraseSpan | null
   /** What the person chose. No late answer of Orbit writes over it. */
   chose?: Partial<Record<HabitChosenField, true>>
-}
-
-/** The form's one ownership record. The controller reads it with no render in between, and the proposed marks subscribe to it. */
-export function createHabitPhraseOwnershipStore(): {
-  read: () => HabitPhraseFormOwnership
-  write: (next: HabitPhraseFormOwnership) => void
-  subscribe: (listener: () => void) => () => void
-} {
-  let current: HabitPhraseFormOwnership = { cadence: false, dueTime: false }
-  const listeners = new Set<() => void>()
-  return {
-    read: () => current,
-    write: (next) => {
-      current = next
-      listeners.forEach((listener) => listener())
-    },
-    subscribe: (listener) => {
-      listeners.add(listener)
-      return () => { listeners.delete(listener) }
-    },
-  }
 }
 
 export function releaseHabitPhraseOwnership(
@@ -440,6 +412,7 @@ export interface HabitFormController {
   resolveSetupProposal: () => void
   resolveSubHabitProposal: () => void
   releaseDueTime: () => void
+  releaseCadenceChoice: () => void
   releaseEmojiChoice: () => void
   reconcilePhraseOwnership: (read: HabitPhraseRead) => void
   readPhrase: (enabled: boolean, read: HabitPhraseRead) => void
@@ -501,6 +474,7 @@ export function createHabitFormController({
     resolveSetupProposal: (): void => resolveSection('setup'),
     resolveSubHabitProposal: (): void => resolveSection('subHabits'),
     releaseDueTime: (): void => releaseOwnership('dueTime'),
+    releaseCadenceChoice: (): void => target.setOwnership(releaseHabitChoice(target.getOwnership(), 'cadence')),
     releaseEmojiChoice: (): void => target.setOwnership(releaseHabitChoice(target.getOwnership(), 'emoji')),
     reconcilePhraseOwnership: (read): void => {
       const ownership = target.getOwnership()
@@ -713,23 +687,6 @@ export function buildHabitUnderstandingLabels(
   }
 }
 
-export function buildHabitAstraFallbackCopy(
-  translate: UnderstandingTranslator,
-  allowance: number,
-): {
-  limitMessage: string
-  readingLabel: string
-  askLabel: string
-  costLabel: string
-} {
-  return {
-    limitMessage: translate('habits.form.localReadLimit', { allowance }),
-    readingLabel: translate('habits.form.astraReading'),
-    askLabel: translate('habits.form.askAstra'),
-    costLabel: translate('habits.form.askAstraCost', { allowance }),
-  }
-}
-
 function getHabitRecurringIntervalUnderstandingKey(
   frequencyUnit: FrequencyUnit | null | undefined,
   quantity: number,
@@ -796,7 +753,7 @@ export function buildHabitUnderstandingSentence(
 
 function buildMonthDayUnderstandingSentence(monthDays: readonly number[], quantity: number, dueTime: string, translate: UnderstandingTranslator): string {
   const schedule = formatHabitMonthDaySchedule(monthDays, quantity, translate)
-  return dueTime ? translate('habits.form.understoodMonthDaysAt', { schedule, time: dueTime }) : schedule
+  return dueTime ? agreeHourArticle(translate('habits.form.understoodMonthDaysAt', { schedule, time: dueTime })) : schedule
 }
 
 function buildCadenceUnderstandingSentence(
@@ -830,7 +787,7 @@ function buildCadenceUnderstandingSentence(
     key = 'habits.form.understoodCount'
     values.count = quantity
   } else if (dueTime) {
-    return translate('habits.form.understoodTime', { time: dueTime })
+    return agreeHourArticle(translate('habits.form.understoodTime', { time: dueTime }))
   } else {
     return null
   }
@@ -839,21 +796,11 @@ function buildCadenceUnderstandingSentence(
     values = { ...values, time: dueTime }
     key = `${key}At`
   }
-  const sentence = translate(key, values)
+  const sentence = agreeHourArticle(translate(key, values))
   return intervalWeeks > 1
     && !key.startsWith('habits.form.understoodIntervalDays')
     ? translate('habits.form.understoodRepeatWeeks', { schedule: sentence, count: intervalWeeks })
     : sentence
-}
-
-/** A default or saved schedule keeps the control. Only a schedule the person chose by hand hides it. */
-export function shouldShowHabitAstraFallback(
-  title: string,
-  scheduleChosen: boolean,
-  action: unknown,
-  proposal: HabitFormProposal,
-): boolean {
-  return title.trim().length > 0 && !scheduleChosen && typeof action === 'function' && !hasHabitFormProposal(proposal)
 }
 
 export function isHabitAstraLimitReached(used: number, allowance: number): boolean {
@@ -871,13 +818,11 @@ export function formatHabitReminderLabel(
 ): string {
   const preset = HABIT_REMINDER_PRESETS.find((item) => item.value === minutes)
   if (preset) return translate(preset.key)
-  if (minutes < 60) return `${minutes} ${translate('habits.form.reminderMinutes')}`
-  if (minutes < 1440) {
-    const hours = Math.floor(minutes / 60)
-    return `${hours} ${translate(hours === 1 ? 'habits.form.reminderHour' : 'habits.form.reminderHours')}`
-  }
-  const days = Math.floor(minutes / 1440)
-  return `${days} ${translate(days === 1 ? 'habits.form.reminderDay' : 'habits.form.reminderDays')}`
+  const side = minutes < 0 ? 'After' : ''
+  const distance = Math.abs(minutes)
+  if (distance % 60 !== 0) return `${distance} ${translate(`habits.form.reminderMinutes${side}`)}`
+  const [amount, unit] = distance % 1440 === 0 ? [distance / 1440, 'Day'] : [distance / 60, 'Hour']
+  return `${amount} ${translate(`habits.form.reminder${unit}${amount === 1 ? '' : 's'}${side}`)}`
 }
 
 /**
@@ -1041,30 +986,4 @@ export function applyHabitEmojiSuggestion(
   if (!emoji || emoji === currentEmoji) return false
   onApply(emoji)
   return true
-}
-
-export interface HabitSaveRefusalTarget {
-  guided: boolean
-  showSaveError: (message: string) => void
-  getFieldState: (field: 'itemType' | 'datePhrase') => { invalid: boolean }
-  showError: (message: string) => void
-}
-
-export function reportRefusedHabitSave(refusal: string, target: HabitSaveRefusalTarget): void {
-  if (target.guided) {
-    target.showSaveError(refusal)
-    return
-  }
-  if (target.getFieldState('itemType').invalid || target.getFieldState('datePhrase').invalid) return
-  target.showError(refusal)
-}
-
-export function buildHabitEmojiSuggestionAvailability(
-  title: string,
-  atLimit: boolean,
-  labels: { titleRequired: string; limitReached: string },
-): { canSuggest: boolean; hint?: string } {
-  if (!title.trim()) return { canSuggest: false, hint: labels.titleRequired }
-  if (atLimit) return { canSuggest: false, hint: labels.limitReached }
-  return { canSuggest: true }
 }

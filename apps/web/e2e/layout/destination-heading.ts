@@ -15,7 +15,7 @@ export async function inspectDestinationHeading(
   const onPageError = (error: Error) => rejectRouteError(new Error(`Route ${route} raised an error: ${error.message}`, { cause: error }))
   page.on('pageerror', onPageError)
   const assertNoErrorSurface = async () => {
-    if (await page.locator('.error-surface').count() > 0) throw new Error(`Route ${route} rendered .error-surface`)
+    if (await page.locator('[data-state="failure"], [data-state="throttle"]').count() > 0) throw new Error(`Route ${route} rendered a failure screen`)
     if (await page.locator('[role="alert"][aria-live="polite"][aria-atomic="true"]').count() > 0) {
       throw new Error(`Route ${route} rendered an error state`)
     }

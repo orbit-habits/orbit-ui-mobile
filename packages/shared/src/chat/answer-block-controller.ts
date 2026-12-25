@@ -3,7 +3,6 @@ import {
   type AnswerBlockProps,
 } from './block-answer'
 import type { BlockAnswer } from '../types/chat'
-import { fitsQuickOptions } from './question-block-core'
 
 type AnswerTranslationKey = 'answered' | 'closed' | 'alreadyAnswered' | 'invalid' | 'error' |
   'acting' | 'reviewing' | 'offline' | 'limit' | 'position' | 'proposed' | 'freeText' | 'submit' | 'review'
@@ -101,7 +100,7 @@ export class AnswerBlockController {
 
 function getAnswerStatus(props: AnswerBlockProps, state: AnswerBlockState, t: AnswerTranslator) {
   const { definition, interaction } = props
-  if (interaction?.dailyBudgetReached) return { text: '', error: false, blocked: true }
+  if (interaction?.dailyBudgetReached) return { text: (definition.kind === 'choice' && interaction.limitReason) || '', error: false, blocked: true }
   if (state.acting) return { text: t(definition.kind === 'choice' ? 'acting' : 'reviewing'), error: false, blocked: true }
   if (interaction && !interaction.isOnline) return { text: t('offline'), error: false, blocked: true }
   if (definition.kind === 'choice' && interaction?.atMessageLimit && !isSameBlockAnswer(answerSnapshot(props, state), state.uncertainAnswer)) return { text: interaction.limitReason ?? t('limit', { allowance: interaction.allowance }), error: false, blocked: true }
@@ -162,8 +161,3 @@ export function getAnswerBlockView(props: AnswerBlockProps, state: AnswerBlockSt
   }
 }
 
-
-/** A choice or a pick list whose options fit the quick option grid answers with quick options. Each other set keeps the list presentation. */
-export function answerUsesQuickOptions(view: Pick<AnswerBlockView, 'options'>): boolean {
-  return fitsQuickOptions(view.options)
-}

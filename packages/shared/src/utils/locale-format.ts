@@ -175,6 +175,21 @@ export function formatLocaleDayMonth(value: DateInput, locale?: string | null): 
   return formatLocaleDate(value, locale, { day: 'numeric', month: 'long' })
 }
 
+/**
+ * The date of the day row, in two parts. Today and tomorrow show the full month and no weekday. Another day shows the short month,
+ * and its short weekday goes in front only where the screen has room. `tight` is a small screen with large letters: each day shows the short month. So the row stays on one line on a screen 360 wide.
+ */
+export function formatDayRowDate(value: DateInput, locale: string | null | undefined, day: Readonly<{ isToday: boolean; isTomorrow: boolean; tight?: boolean }>): Readonly<{ weekday: string; date: string }> {
+  if (!day.tight && (day.isToday || day.isTomorrow)) return { weekday: '', date: formatLocaleDayMonth(value, locale) }
+  return { weekday: formatLocaleDate(value, locale, { weekday: 'short' }), date: formatLocaleDate(value, locale, { day: 'numeric', month: 'short' }) }
+}
+
+/** The date inside a sentence: the day and the month, and the year only when it is not the year of `today`. */
+export function formatLocaleDayInSentence(value: string, today: string, locale?: string | null): string {
+  if (value.slice(0, 4) === today.slice(0, 4)) return formatLocaleDayMonth(value, locale)
+  return formatLocaleDate(value, locale, { day: 'numeric', month: 'long', year: 'numeric' })
+}
+
 export function formatCalendarDayTitle(
   date: string,
   locale: string,
@@ -186,10 +201,6 @@ export function formatCalendarDayTitle(
   return capitalizeFirstLetter(formatLocaleDate(date, locale, {
     weekday: 'long', day: 'numeric', month: 'long',
   }))
-}
-
-export function formatCalendarWeekday(date: DateInput, locale: string): string {
-  return capitalizeFirstLetter(formatLocaleDate(date, locale, { weekday: 'short' }))
 }
 
 export function formatCalendarAgendaHeading(

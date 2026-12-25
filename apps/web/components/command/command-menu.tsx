@@ -14,7 +14,7 @@ import { Command, CommandEmpty, CommandGroup, CommandList } from 'cmdk'
 import { buildSearchEntries, buildSearchSections, searchCommands, type SearchCommandId, type SearchCommandPage } from '@orbit/shared/utils'
 import { useHabitSearch } from '@/hooks/use-habit-search'
 import { useAccountScopedState } from '@/hooks/use-session-reset'
-import { Searching } from '@/components/search/search-results'
+import { Searching } from '@/components/search/search-states'
 
 import { useAppToast } from '@/hooks/use-app-toast'
 import { useOffline } from '@/hooks/use-offline'
@@ -60,8 +60,10 @@ export function CommandMenu({ navItems, onCreateHabit, onClose }: Readonly<Comma
   const entries = buildSearchEntries(search.data, search.query, page, search.today)
   const sections = buildSearchSections(entries)
   const pageLabel = page === 'log' ? t('command.page.log') : t('command.page.skip')
-  const visibleEntries = !search.busy && !search.isError ? entries : []
-  const commands = page === null ? searchCommands(search.text, null, t).filter((command) => command.group !== 'destinations') : []
+  const showHabits = page !== null || search.text.trim() !== ''
+  const visibleEntries = showHabits && !search.busy && !search.isError ? entries : []
+  const found = page === null ? searchCommands(search.text, null, t) : []
+  const commands = [...found.filter((command) => command.group === 'actions'), ...found.filter((command) => command.group === 'create')]
   const destinations = page === null ? navItems.filter((item) => item.label.toLocaleLowerCase().includes(search.text.trim().toLocaleLowerCase())) : []
   const values = [...visibleEntries.map(commandHabitValue), ...commands.map((command) => command.id), ...destinations.map((item) => item.id)]
   const [selection, setSelection] = useAccountScopedState({ text: search.text, page, resultPage: search.page, value: '' })
@@ -90,18 +92,18 @@ export function CommandMenu({ navItems, onCreateHabit, onClose }: Readonly<Comma
   }
   return <Command shouldFilter={false} value={selectedValue} onValueChange={(value) => setSelection({ text: search.text, page, resultPage: search.page, value })} label={t('command.placeholder')} role="group" aria-label={t('command.title')} className="flex min-h-0 flex-1 flex-col overflow-hidden" onKeyDown={handleKeyDown}>
     <CommandSearchField search={search.text} setSearch={search.changeText} activePageLabel={page === null ? null : pageLabel} onBack={back} />
-    <CommandList label={t('command.title')} aria-busy={search.busy} className="h-[min(60vh,400px)] min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain p-2">
-      {search.isSuccess && !search.busy && <CommandEmpty className="p-3 text-[length:var(--fs-sm)] text-[var(--fg-3)]">{t('command.empty')}</CommandEmpty>}
-      {search.isError && <div className="p-3"><InlineLoadError message={t('habits.search.loadError')} onRetry={() => void search.refetch()} /></div>}
-      <HabitSearchLoading show={search.showLoading} text={search.text} heading={t('command.groups.search')} />
-      {!search.busy && !search.isError && sections.map((section) => <CommandGroup key={section.id} heading={t(section.headingKey)} className={GROUP_CLASS} data-command-group={section.id}><CommandHabitItems today={search.today} disclose={page !== null} disabled={logHabit.isPending || skipHabit.isPending} entries={section.entries} query={search.query} onSelectHabit={(habit) => chooseHabit(habit.id)} /></CommandGroup>)}
+    <CommandList label={t('command.title')} aria-busy={search.busy} className="max-h-[min(60vh,400px)] min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain py-2 lg:[&_[cmdk-list-sizer]]:grid lg:[&_[cmdk-list-sizer]]:grid-cols-2 lg:[&_[cmdk-list-sizer]]:items-start lg:[&_[cmdk-list-sizer]]:gap-x-8">
+      {showHabits && search.isSuccess && !search.busy && <CommandEmpty className="py-3 text-[13px] text-[var(--fg-3)] lg:col-span-2">{t('command.empty')}</CommandEmpty>}
+      {showHabits && search.isError && <div className="px-4 py-3"><InlineLoadError message={t('habits.search.loadError')} onRetry={() => void search.refetch()} /></div>}
+      <HabitSearchLoading show={showHabits && search.showLoading} text={search.text} heading={t('command.groups.search')} />
+      {showHabits && !search.busy && !search.isError && sections.map((section) => <CommandGroup key={section.id} heading={t(section.headingKey)} className={GROUP_CLASS} data-command-group={section.id}><CommandHabitItems today={search.today} disclose={page !== null} disabled={logHabit.isPending || skipHabit.isPending} entries={section.entries} query={search.query} onSelectHabit={(habit) => chooseHabit(habit.id)} /></CommandGroup>)}
       {page === null && <CommandGroups query={search.text} navItems={navItems} onSelect={chooseCommand} onNavigate={run} createRefusal={createRefusal} />}
-      <div className="flex gap-3"><ActionRow>
+      {showHabits && <div className="flex gap-3"><ActionRow>
         {search.page > 1 && <IconButton label={t('habits.search.previous')} disabled={search.busy} onClick={() => search.setPage(search.page - 1)}><ChevronLeft size={20} strokeWidth={1.5} aria-hidden="true" /></IconButton>}
         {(search.data?.totalPages ?? 0) > search.page && <IconButton label={t('habits.search.next')} disabled={search.busy} onClick={() => search.setPage(search.page + 1)}><ChevronRight size={20} strokeWidth={1.5} aria-hidden="true" /></IconButton>}
-      </ActionRow></div>
+      </ActionRow></div>}
     </CommandList>
-    <div className="flex flex-wrap items-center gap-4 px-4 py-3 shadow-[inset_0_1px_0_var(--hairline)]">
+    <div className="flex flex-wrap items-center gap-6 pt-4">
       <CommandKeyHint keys={['↑↓']} label={t('command.hints.navigate')} />
       <CommandKeyHint keys={['↵']} label={t('command.hints.select')} />
       <CommandKeyHint keys={['esc']} label={t(page ? 'command.hints.back' : 'command.hints.close')} />

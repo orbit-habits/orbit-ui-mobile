@@ -4,34 +4,6 @@ import type { ChecklistTemplate } from '../types/checklist-template'
 export const CHECKLIST_TEMPLATE_STORAGE_KEY = 'orbit-checklist-templates'
 export const LEGACY_CHECKLIST_TEMPLATE_STORAGE_KEY = 'orbit:checklist-templates'
 
-export function parseChecklistTemplates(raw: string | null): ChecklistTemplate[] {
-  if (!raw) return []
-
-  try {
-    const parsed = JSON.parse(raw) as unknown
-    return Array.isArray(parsed) ? (parsed as ChecklistTemplate[]) : []
-  } catch {
-    return []
-  }
-}
-
-export function resolveChecklistTemplates(
-  currentRaw: string | null,
-  legacyRaw: string | null,
-): {
-  templates: ChecklistTemplate[]
-  shouldMigrateLegacy: boolean
-} {
-  const currentTemplates = parseChecklistTemplates(currentRaw)
-  const legacyTemplates = parseChecklistTemplates(legacyRaw)
-  const templates = currentTemplates.length > 0 ? currentTemplates : legacyTemplates
-
-  return {
-    templates,
-    shouldMigrateLegacy: !currentRaw && templates.length > 0,
-  }
-}
-
 export function createChecklistTemplate(
   name: string,
   items: ChecklistItem[],

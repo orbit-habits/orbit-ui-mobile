@@ -1,5 +1,5 @@
 # A person asks Orbit for a new title and edits it on the card at 360 by 640, so the keyboard opens.
-# The whole row with Save stays above the composer. The first press keeps the typed title on the card, and the next one saves it.
+# The whole row of answers with the main one (Update habit) stays above the composer while the title is typed. The first press keeps the typed title on the card, and Approve saves it.
 # https://github.com/thomasluizon/orbit-tickets/issues/2985
 appId: org.useorbit.app
 tags:
@@ -11,8 +11,7 @@ tags:
       COUNT: 1
 - runFlow: parts/sign-in.yaml
 - assertVisible: "Habit 1"
-- tapOn:
-    id: "astra-button"
+- tapOn: "Talk to Orbit|Falar com o Orbit"
 - extendedWaitUntil:
     visible: "What would you like to do.|O que você quer fazer."
     timeout: 60000
@@ -22,27 +21,27 @@ tags:
     focused: true
 - inputText: Rename Habit 1 to Morning walk
 - tapOn: "Send|Enviar"
+# The new card opens at its first line and the composer keeps the keyboard open. The title takes the focus from the composer with no hideKeyboard,
+# which sends Back and leaves the page. The row with Save must then stand above the keyboard.
 - extendedWaitUntil:
-    visible:
-      id: "block-frame-action-row"
+    visible: "Morning walk"
     timeout: 120000
-- hideKeyboard
 - tapOn: "Morning walk"
 - assertVisible:
     text: "Morning walk"
     focused: true
 - eraseText
 - inputText: Evening walk
-# The row is 46 dp high, so 138 pixels at the 480 dpi of the test phone. A covered row is shorter.
+# The row of answers (Update habit, Reject, Edit) is 44 dp high, so 132 pixels at the 480 dpi of the test phone. A row behind the composer is shorter.
 - assertVisible:
     id: "block-frame-action-row"
-    height: 138
+    height: 132
     tolerance: 3
-- tapOn: "Save|Salvar"
+- tapOn: "Update habit|Atualizar hábito"
 - extendedWaitUntil:
     visible: ".*(Edited|Editado).*"
     timeout: 60000
-- tapOn: "Save|Salvar"
+- tapOn: "Approve|Aprovar"
 - extendedWaitUntil:
     visible: "Done|Concluído|Feito"
     timeout: 60000

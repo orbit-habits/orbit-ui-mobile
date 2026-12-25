@@ -1,186 +1,82 @@
 'use client'
 
 import * as SwitchPrimitive from '@radix-ui/react-switch'
-
-import { PADDING, SPACING, TOUCH_TARGET_MIN } from '@orbit/shared/theme'
-
 import { useId, useState, type MouseEventHandler, type ReactNode } from 'react'
 import Link from 'next/link'
-import { PersonalText } from '@/components/ui/personal-text'
-import { Text } from '@/components/ui/text'
-import { PersonalTextAction } from '@/components/ui/personal-text-action'
 import type { ListRowProps } from '@orbit/shared/contracts/lists'
-import { ChevronDown, ChevronRight } from '@/components/ui/icons'
-import { SwitchTrack } from '@/components/ui/switch'
+import { ChevronDown } from '@/components/ui/icons'
 import { Icon } from '@/components/ui/icon'
-
-const ROW_TOGGLE_HEIGHT = 28
-const ROW_TEXT_LINE = '1.4875rem'
+import { IconButton } from '@/components/ui/icon-button'
+import { OrbitNameText } from '@/components/ui/orbit-name-text'
+import { PersonalText } from '@/components/ui/personal-text'
+import { SwitchTrack } from '@/components/ui/switch'
 
 type WebListRowProps = Omit<ListRowProps, 'onClick'> & {
   onClick?: MouseEventHandler<HTMLElement>
   titleTranslate?: 'no'
   personalTextInsetStart?: boolean
+  personalWrap?: boolean
 }
 
-function RowChevron({ Chevron, disabled, textMode }: Readonly<Pick<WebListRowProps, 'disabled' | 'textMode'> & { Chevron: typeof ChevronRight }>) {
-  return <span data-slot="list-row-chevron" className="flex shrink-0 items-center justify-center" style={{ width: 24, minHeight: textMode === 'label' ? 'max(24px, 1.4875rem)' : 24 }}><Chevron aria-hidden="true" focusable="false" size={24} color={disabled ? 'var(--fg-1)' : 'var(--fg-3)'} strokeWidth={1.5} /></span>
-}
-
-function hasSupportingLine({ description, textMode, value }: Readonly<Pick<WebListRowProps, 'description' | 'textMode' | 'value'>>) {
-  return !!description || (textMode === 'personal' && !!value)
-}
-
-function alignsFirstLine({ textMode, description, value, toggle, trailing, readOnly }: Readonly<Pick<WebListRowProps, 'textMode' | 'description' | 'value' | 'toggle' | 'trailing' | 'readOnly'>>) {
-  return !!toggle || (textMode === 'label' && !!(description || value || (trailing && !readOnly)))
-}
-
-function getBodyStyle(hasDescription: boolean, column: boolean, field: boolean) {
-  return { '--orbit-row-toggle-height': `${ROW_TOGGLE_HEIGHT}px`, '--orbit-row-text-line': ROW_TEXT_LINE, minHeight: hasDescription ? 'var(--row-h)' : 'var(--row-h-compact)', paddingBlock: PADDING.rowBlock, ...(column ? { position: 'relative' as const, paddingInline: field ? SPACING.s8 : undefined } : { paddingInline: PADDING.rowInline }) }
-}
-
-function getActionStyle(hasDescription: boolean) {
-  return { marginBlock: hasDescription ? SPACING.s8 : SPACING.s4, marginInlineEnd: SPACING.s16, marginInlineStart: SPACING.s0, alignSelf: 'center' as const }
-}
-
-function textBlockStyle(textMode: WebListRowProps['textMode'], wrapValue: WebListRowProps['wrapValue'], inlineControl: boolean, switchRow: boolean) {
-  return { gap: 4, ...(wrapValue ? { flexBasis: 'auto', flexShrink: 0, maxWidth: '100%' } : textMode === 'label' ? { flexBasis: 'var(--orbit-list-row-text-basis, auto)', flexShrink: inlineControl ? 1 : 'var(--orbit-list-row-text-shrink, 0)', maxWidth: '100%', minHeight: switchRow ? ROW_TOGGLE_HEIGHT : 24, paddingBlockStart: switchRow ? 'max(0px, (var(--orbit-row-toggle-height) - var(--orbit-row-text-line)) / 2)' : undefined, justifyContent: switchRow ? undefined : 'center' } : {}) }
-}
-
-function RowTitle({ textMode, title, translate, wrapTitle, hasDescription, hasValue, expanded, flush, danger }: Readonly<{ textMode: WebListRowProps['textMode']; title: string; translate: WebListRowProps['titleTranslate']; wrapTitle: WebListRowProps['wrapTitle']; hasDescription: boolean; hasValue: boolean; expanded: boolean | undefined; flush: boolean; danger: boolean | undefined }>) {
-  if (textMode === 'personal') return <PersonalText expanded={expanded} data-slot="list-row-title" translate={translate} flush={flush} role="row" tone={danger ? 'statusBadText' : 'fg1'} leading={!hasDescription && (wrapTitle || hasValue) ? 'readable' : undefined}>{title}</PersonalText>
-  return <Text data-slot="list-row-title" translate={translate} fit={wrapTitle ? 'prose' : 'label'} size="md" weight={400} tone={danger ? 'statusBadText' : 'fg1'} leading={textMode === 'label' || (wrapTitle && !hasDescription) ? 'readable' : undefined}>{title}</Text>
-}
-
-function RowDescription({ textMode, description, expanded, flush }: Readonly<{ textMode: WebListRowProps['textMode']; description: string; expanded: boolean | undefined; flush: boolean }>) {
-  if (textMode === 'personal') return <span className="block min-w-0 text-[var(--orbit-list-row-secondary,var(--fg-3))]" style={{ lineHeight: 1.25 }}><PersonalText expanded={expanded} data-slot="list-row-description" flush={flush} size="sm" weight={400}>{description}</PersonalText></span>
-  return <span className="flex min-w-0 flex-col text-[var(--orbit-list-row-secondary,var(--fg-3))]" style={{ lineHeight: 1.25 }}><Text data-slot="list-row-description" fit="prose" size="sm" weight={400} tone="inherit" leading={textMode === 'label' ? 'readable' : undefined}>{description}</Text></span>
-}
-
-function RowText({ title, textMode, titleTranslate, wrapTitle, description, wrapValue, danger, trailing, value, readOnly, toggle, personalExpanded, personalTextInsetStart }: Readonly<Pick<WebListRowProps, 'title' | 'textMode' | 'titleTranslate' | 'wrapTitle' | 'description' | 'wrapValue' | 'danger' | 'trailing' | 'compact' | 'value' | 'readOnly' | 'toggle' | 'personalExpanded' | 'personalTextInsetStart'>>) {
-  const titleColor = danger ? 'var(--status-bad-text)' : 'var(--fg-1)'
+function RowText({ title, textMode, titleTranslate, description, wrapDescription, personalExpanded, personalTextInsetStart, personalWrap }: Readonly<Pick<WebListRowProps, 'title' | 'textMode' | 'titleTranslate' | 'description' | 'wrapDescription' | 'personalExpanded' | 'personalTextInsetStart' | 'personalWrap'>>) {
+  const personal = textMode === 'personal'
   const flush = personalTextInsetStart === false
-  const titleLine = <RowTitle textMode={textMode} title={title} translate={titleTranslate} wrapTitle={wrapTitle} hasDescription={!!description} hasValue={!!value} expanded={personalExpanded} flush={flush} danger={danger} />
-  return <span className={`flex min-w-0 flex-1 flex-col ${textMode === 'label' || wrapTitle ? 'break-words' : ''}`} style={{ color: titleColor, lineHeight: 1.25, ...textBlockStyle(textMode, wrapValue, !!toggle || (readOnly === true && !!trailing && !value), !!toggle), minWidth: readOnly && trailing && !value ? 'min-content' : undefined }}>
-    {titleLine}
-    {description ? <RowDescription textMode={textMode} description={description} expanded={personalExpanded} flush={flush} /> : null}
-  </span>
-}
-
-function RowValue({ value, valueHidden, textMode, wrapValue, valueTextMode, personalExpanded }: Readonly<Pick<WebListRowProps, 'value' | 'valueHidden' | 'textMode' | 'wrapValue' | 'valueTextMode' | 'personalExpanded'>>) {
-  if (!value) return null
-  const visibility = valueHidden ? 'hidden' : undefined
-  if (typeof value !== 'string') return <span aria-hidden={valueHidden || undefined} style={{ visibility }} className="orbit-list-row-value-line flex min-w-0 max-w-full items-center" data-slot="list-row-value">{value}</span>
-  if (valueTextMode === 'personal') return <span className="t-meta block min-w-0" style={{ visibility, color: 'var(--orbit-list-row-secondary, var(--fg-3))' }}><PersonalText aria-hidden={valueHidden || undefined} expanded={personalExpanded} data-slot="list-row-value" size="xs" weight={400} leading="readable">{value}</PersonalText></span>
-  const label = textMode === 'label' || wrapValue
-  const text = <span className={label ? 'block min-w-0 max-w-full break-words' : 'block min-w-0 shrink-0'} style={{ visibility, color: 'var(--orbit-list-row-secondary, var(--fg-3))', maxWidth: label ? undefined : '50%' }}><Text aria-hidden={valueHidden || undefined} data-slot="list-row-value" fit={label ? 'label' : 'user'} role="meta" tone="inherit" leading={textMode === 'label' ? 'row' : 'readable'}>{value}</Text></span>
-  return textMode === 'label' ? <span className="orbit-list-row-value-line flex min-w-0 max-w-full items-center">{text}</span> : text
-}
-
-function getContentStyle(textMode: WebListRowProps['textMode'], hasWrappedControl: boolean, firstLine: boolean) {
-  return firstLine || (textMode !== 'label' && hasWrappedControl)
-    ? { minHeight: 24, gap: 12, alignItems: 'flex-start' }
-    : { minHeight: 24, gap: 12 }
-}
-
-function iconLineHeight(props: WebListRowProps) {
-  if (props.toggle) return `max(${ROW_TOGGLE_HEIGHT}px, ${ROW_TEXT_LINE})`
-  return props.textMode === 'label' ? 'max(24px, 1.4875rem)' : undefined
-}
-
-function trailingLineStyle(props: WebListRowProps) {
-  if (props.textMode !== 'label') return undefined
-  return { minHeight: props.toggle ? `max(${ROW_TOGGLE_HEIGHT}px, ${ROW_TEXT_LINE})` : ROW_TEXT_LINE, height: props.description && !props.toggle ? 'max(24px, 1.4875rem)' : undefined }
-}
-
-function RowBody(props: Readonly<WebListRowProps>) {
-  const { textMode, icon, danger } = props
-  const trailing = props.toggle ? <SwitchTrack checked={props.toggle.checked} pending={props.toggle.pending} /> : props.trailing
-  const rowColors = { iconColor: danger ? 'var(--status-bad)' : 'var(--fg-1)' }
-  const rowValue = <RowValue {...props} />
-  const rowTrailing = trailing ? <span data-slot="list-row-trailing" className="flex shrink-0 items-center" style={{ ...trailingLineStyle(props), ...(props.readOnly && textMode === 'label' ? { flexShrink: 1, minWidth: 0 } : undefined) }}>{trailing}</span> : null
   return (
-    <>
-      {icon ? (
-        <span data-slot="list-row-icon" aria-hidden="true" style={{ width: 28, minHeight: iconLineHeight(props), display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, color: rowColors.iconColor }}>
-          {typeof icon === 'string' ? <Icon name={icon} size={24} color={rowColors.iconColor} /> : icon}
-        </span>
-      ) : null}
-      <RowTextAndValue {...props} trailing={trailing} rowValue={rowValue} rowTrailing={rowTrailing} />
-      {textMode !== 'label' ? rowTrailing : null}
-    </>
+    <span className="k-txt">
+      <b data-slot={personal ? undefined : 'list-row-title'} translate={titleTranslate}>{personal ? <PersonalText data-slot="list-row-title" expanded={personalExpanded} wrapLongWords={personalWrap} flush={flush}>{title}</PersonalText> : titleTranslate ? title : <OrbitNameText text={title} />}</b>
+      {description ? <small data-slot={personal && typeof description === 'string' ? undefined : 'list-row-description'}>{personal && typeof description === 'string' ? <PersonalText data-slot="list-row-description" expanded={personalExpanded} unclamped={wrapDescription} wrapLongWords={personalWrap} flush={flush}>{description}</PersonalText> : typeof description !== 'string' ? description : <OrbitNameText text={description} />}</small> : null}
+    </span>
   )
 }
 
-function labelContentStyle(props: WebListRowProps) {
-  return alignsFirstLine(props) ? { alignItems: 'flex-start' } : {}
+function RowEnd(props: Readonly<WebListRowProps>) {
+  return <>
+    {props.value ? <span data-slot="list-row-value" aria-hidden={props.valueHidden || undefined} style={{ visibility: props.valueHidden ? 'hidden' : undefined }} className="k-val min-w-0">{props.valueTextMode === 'personal' && typeof props.value === 'string' ? <PersonalText expanded={props.personalExpanded} wrapLongWords={props.personalWrap} flush>{props.value}</PersonalText> : props.value}</span> : null}
+    {props.toggle ? <SwitchTrack checked={props.toggle.checked} pending={props.toggle.pending} /> : null}
+    {props.trailing && !props.toggle ? <span data-slot="list-row-trailing" className="flex shrink-0 items-center">{props.trailing}</span> : null}
+    {props.expanded !== undefined && props.chevron !== false ? <ChevronDown data-slot="list-row-chevron" className={`k-i${props.expanded ? ' rotate-180' : ''}`} aria-hidden="true" focusable="false" size={16} strokeWidth={2} /> : null}
+  </>
 }
 
-function RowTextAndValue(props: Readonly<WebListRowProps & { rowValue: ReactNode; rowTrailing: ReactNode }>) {
-  const { textMode, wrapValue, trailing, rowValue, rowTrailing } = props
-  if (textMode === 'personal') return <span className="flex min-w-0 flex-1 flex-col gap-1"><RowText {...props} />{rowValue}</span>
-  if (!wrapValue && textMode !== 'label') return <><RowText {...props} />{rowValue}</>
-  const keepsControlInline = (props.toggle || props.readOnly) && textMode === 'label' && trailing && !props.value
-  return <span className={`orbit-list-row-label-content flex min-w-0 flex-1 items-center ${keepsControlInline ? '' : 'flex-wrap'}`} style={{ gap: 12, ...labelContentStyle(props) }}><RowText {...props} />{rowValue}{textMode === 'label' ? rowTrailing : null}</span>
+function RowControl({ props, children }: Readonly<{ props: WebListRowProps; children: ReactNode }>) {
+  const { readOnly, href, onClick, disabled, accessibilityLabel, expanded, controls, toggle } = props
+  const interactive = Boolean(toggle || href || onClick) && !readOnly
+  const className = `k-cell${interactive ? ' k-press' : ''}${props.danger ? ' k-red' : ''}`
+  if (toggle) {
+    return (
+      <SwitchPrimitive.Root data-slot="list-row-body" checked={toggle.checked} onCheckedChange={(checked) => { if (!toggle.pending) toggle.onChange(checked) }} aria-label={accessibilityLabel ?? props.title} aria-busy={toggle.pending || undefined} disabled={disabled} aria-disabled={!disabled && toggle.pending || undefined} className={className}>{children}</SwitchPrimitive.Root>
+    )
+  }
+  if (readOnly || (!href && !onClick)) {
+    const Body = accessibilityLabel ? 'fieldset' : 'div'
+    return <Body data-slot="list-row-body" aria-label={accessibilityLabel} className={accessibilityLabel ? `min-w-0 ${className}` : className}>{children}</Body>
+  }
+  if (href && !disabled) return <Link data-slot="list-row-body" href={href} aria-label={accessibilityLabel} aria-expanded={expanded} aria-controls={controls} onClick={onClick} className={className}>{children}</Link>
+  return <button data-slot="list-row-body" type="button" aria-label={accessibilityLabel} aria-expanded={expanded} aria-controls={controls} onClick={onClick} disabled={disabled} className={className}>{children}</button>
 }
 
-function rowAccessibleText(props: Pick<WebListRowProps, 'title' | 'description' | 'value'>) {
-  return [props.title, props.description, typeof props.value === 'string' ? props.value : undefined].filter(Boolean).join(', ')
-}
-
-function ownsPersonalDisclosure(original: Readonly<WebListRowProps>) {
-  return (original.textMode === 'personal' || original.valueTextMode === 'personal') && !original.href && !original.onClick && !original.readOnly
-}
-
-function useRowDisclosure(original: Readonly<WebListRowProps>) {
+function useRowDisclosure(original: Readonly<WebListRowProps>): Readonly<WebListRowProps> {
   const [disclosed, setDisclosed] = useState(false)
   const contentId = useId()
-  const ownsDisclosure = ownsPersonalDisclosure(original)
-  const props = ownsDisclosure ? { ...original, accessibilityLabel: original.accessibilityLabel ?? rowAccessibleText(original), expanded: disclosed, personalExpanded: disclosed, controls: contentId, chevron: original.chevron ?? true, onClick: () => setDisclosed(!disclosed) } : original
-  const Chevron = ownsDisclosure ? ChevronDown : ChevronRight
-  return { props, Chevron, contentId }
+  const personal = original.textMode === 'personal' || original.valueTextMode === 'personal'
+  if (!personal) return original
+  if (original.href || original.onClick || original.readOnly || original.toggle) return { ...original, personalWrap: true }
+  const value = typeof original.value === 'string' ? original.value : undefined
+  return { ...original, accessibilityLabel: original.accessibilityLabel ?? [original.title, value].filter(Boolean).join(', '), expanded: disclosed, personalExpanded: disclosed, controls: contentId, onClick: () => setDisclosed(open => !open) }
 }
 
-function switchAccessibility(props: WebListRowProps) {
-  return props.toggle ? { role: 'switch', 'aria-checked': props.toggle.checked, 'aria-busy': props.toggle.pending || undefined, 'aria-label': props.accessibilityLabel ?? props.title } : { 'aria-label': props.accessibilityLabel }
-}
-
-function rowControl(props: WebListRowProps, children: ReactNode, bodyStyle: ReturnType<typeof getBodyStyle>) {
-  const { readOnly, href, onClick, disabled, accessibilityLabel, expanded, controls, toggle } = props
-  const fill = props.placement !== undefined ? <span aria-hidden="true" data-press-fill="" data-slot="list-row-body" className="orbit-list-row-outset" style={{ minHeight: bodyStyle.minHeight, paddingBlock: PADDING.rowBlock }} /> : null
-  const slot = props.placement !== undefined ? undefined : 'list-row-body'
-  const content = <>{fill}{children}</>
-  return (readOnly || (!href && !onClick && !toggle) ? (
-        <div data-slot={slot} className="flex min-w-0 flex-1 items-center" style={bodyStyle}>{content}</div>
-      ) : href && !disabled ? (
-        <Link data-slot={slot} href={href} aria-label={accessibilityLabel} aria-expanded={expanded} aria-controls={controls} onClick={onClick} className="orbit-list-row-body flex min-w-0 flex-1 cursor-pointer items-center rounded-[12px] text-left no-underline" style={bodyStyle}>{content}</Link>
-      ) : toggle ? (
-        <SwitchPrimitive.Root data-slot={slot} checked={toggle.checked} onCheckedChange={(checked) => { if (!toggle.pending) toggle.onChange(checked) }} aria-label={accessibilityLabel ?? props.title} aria-busy={toggle.pending || undefined} disabled={disabled} aria-disabled={!disabled && toggle.pending || undefined} className="orbit-list-row-body flex min-w-0 flex-1 cursor-pointer items-center rounded-[12px] border-0 bg-transparent text-left disabled:cursor-default disabled:opacity-50" style={bodyStyle}>{content}</SwitchPrimitive.Root>
-      ) : (
-        <button data-slot={slot} type="button" {...switchAccessibility(props)} aria-expanded={expanded} aria-controls={controls} onClick={onClick} disabled={disabled} className="orbit-list-row-body flex min-w-0 flex-1 cursor-pointer items-center rounded-[12px] border-0 bg-transparent text-left disabled:cursor-default disabled:opacity-50" style={bodyStyle}>{content}</button>
-      ))
-}
-
+/** One line of a list of settings: words on open paper, with its value or its switch at the right. */
 export function ListRow(original: Readonly<WebListRowProps>) {
-  const { props: disclosedProps, Chevron, contentId } = useRowDisclosure(original)
-  const props = disclosedProps.toggle ? { ...disclosedProps, textMode: 'label' as const } : disclosedProps
-  const { accessibilityLabel, action, chevron = true, href, onClick, readOnly = false } = props
-  const body: ReactNode = <RowBody {...props} />
-  const content = <span data-slot="list-row-content" id={contentId} className="flex min-w-0 flex-1 items-center" style={getContentStyle(props.textMode, !!props.wrapTitle && !!props.trailing, alignsFirstLine(props))}>{body}{!readOnly && !props.toggle && chevron ? <RowChevron Chevron={Chevron} disabled={props.disabled} textMode={props.textMode} /> : null}</span>
-  const bodyStyle = getBodyStyle(hasSupportingLine(props), props.placement !== undefined, props.placement === 'field')
-
-  const actionBody = rowControl(props, content, bodyStyle)
-
+  const props = useRowDisclosure(original)
+  const { icon, action } = props
   return (
-    <div data-text-mode={props.textMode} className={`orbit-list-row-shell ${action ? 'orbit-list-action-surface' : ''} flex items-stretch ${props.placement !== undefined ? 'orbit-list-row-column' : ''} ${props.placement === 'field' ? 'orbit-list-row-field' : ''}`} style={{ minHeight: 52, marginBlock: action ? SPACING.s4 : undefined }}>
-      {(props.textMode === 'personal' || props.valueTextMode === 'personal') && props.personalExpanded !== undefined && !readOnly && (href || onClick) ? <PersonalTextAction className="flex-1" label={accessibilityLabel ?? rowAccessibleText(props)} contentClassName="flex min-w-0 flex-1 items-center" contentStyle={{ ...bodyStyle, opacity: props.disabled ? 0.5 : undefined }} control={actionBody} /> : actionBody}
-      {action ? (
-        <button type="button" aria-label={action.label} onClick={action.onPress} className="press-hit-layer orbit-list-row-action flex size-[var(--touch-min)] shrink-0 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent motion-safe:active:scale-[0.96]" style={getActionStyle(!!props.description)}>
-          <span className="flex shrink-0 items-center justify-center" style={{ width: TOUCH_TARGET_MIN, height: TOUCH_TARGET_MIN }}>
-            <Icon name={action.icon} size={20} color={action.danger ? 'var(--status-bad)' : 'var(--fg-2)'} />
-          </span>
-        </button>
-      ) : null}
+    <div data-slot="list-row" data-text-mode={props.textMode} className="k-cell-line">
+      <RowControl props={props}>
+        {icon ? <span data-slot="list-row-icon" aria-hidden="true" className="k-ic flex shrink-0 items-center">{typeof icon === 'string' ? <Icon name={icon} size={20} color="currentColor" /> : icon}</span> : null}
+        <RowText {...props} />
+        <RowEnd {...props} />
+      </RowControl>
+      {action ? <IconButton label={action.label} onClick={action.onPress}><Icon name={action.icon} size={20} color={action.danger ? 'var(--status-bad-text)' : 'var(--fg-3)'} /></IconButton> : null}
     </div>
   )
 }

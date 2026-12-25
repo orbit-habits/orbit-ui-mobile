@@ -3,49 +3,53 @@ export const widgetColorPalette = {
   dark: {
     /** WHY: --bg. */
     bg: '#09090B',
-    /** WHY: --bg-card flattened over --bg. */
-    card: '#131315',
-    /** WHY: --bg-well flattened over --bg. */
-    well: '#1D1D1F',
-    /** WHY: --hairline-ghost flattened over --bg-card. */
-    hairline: '#2B2B2D',
+    /** WHY: --bg-elev. */
+    card: '#1B1B1F',
+    /** WHY: --bg-elev-2. */
+    well: '#2A2A2F',
+    /** WHY: --hairline-strong flattened over --bg-elev. */
+    hairline: '#3F3F43',
     /** WHY: --fg-1. */
     fg1: '#F4F4F6',
     /** WHY: --fg-2. */
-    fg2: '#C9C9CC',
+    fg2: '#C2C2C7',
     /** WHY: --fg-3. */
-    fg3: '#8F8F93',
+    fg3: '#929298',
     /** WHY: --fg-4. */
-    fg4: '#5D5D60',
+    fg4: '#77777D',
     /** WHY: --track-empty. */
-    trackEmpty: '#8B8B8E',
+    trackEmpty: '#8B8B90',
+    /** WHY: --primary. */
+    primary: '#C4530F',
     /** WHY: --primary-text. */
     primaryText: '#ED773E',
-    /** WHY: --status-overdue. */
-    overdue: '#FE9A00',
+    /** WHY: --status-overdue-text. */
+    overdue: '#ED773E',
   },
   light: {
     /** WHY: --bg. */
     bg: '#FAFAFA',
-    /** WHY: --bg-card. */
-    card: '#FFFFFF',
-    /** WHY: --bg-well flattened over --bg. */
-    well: '#F1F1F2',
-    /** WHY: --hairline flattened over --bg-card. */
-    hairline: '#E6E6E8',
+    /** WHY: --bg-elev. */
+    card: '#EDEDF0',
+    /** WHY: --bg-elev-2. */
+    well: '#DEDEE3',
+    /** WHY: --hairline-strong flattened over --bg-elev. */
+    hairline: '#C9C9CB',
     /** WHY: --fg-1. */
     fg1: '#1A1A1D',
     /** WHY: --fg-2. */
     fg2: '#424247',
     /** WHY: --fg-3. */
-    fg3: '#68686D',
+    fg3: '#66666C',
     /** WHY: --fg-4. */
-    fg4: '#89898D',
+    fg4: '#85858B',
     /** WHY: --track-empty. */
-    trackEmpty: '#7E7E82',
+    trackEmpty: '#7E7E84',
+    /** WHY: --primary. */
+    primary: '#C4530F',
     /** WHY: --primary-text. */
-    primaryText: '#A63A00',
-    /** WHY: --status-overdue. */
-    overdue: '#7D5700',
+    primaryText: '#9C3F09',
+    /** WHY: --status-overdue-text. */
+    overdue: '#9C3F09',
   },
 } as const

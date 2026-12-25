@@ -9,7 +9,7 @@ import { i18n } from '@/lib/i18n'
 import { createTokensV2, radius } from '@/lib/theme'
 import { contrastOnSurface } from '@orbit/shared/__tests__/contrast'
 import { MAX_CHECKLIST_ITEMS } from '@orbit/shared/validation'
-import { pressableStyle, shownIconColor } from '@/__tests__/support/press-feedback'
+import { pressableStyle, seenPaint, shownIconColor } from '@/__tests__/support/press-feedback'
 import { expectInsetHairlineRing } from '@/__tests__/support/inset-hairline-ring'
 import { measureProfileRow } from '@/__tests__/support/profile-row-geometry'
 import { __focusHost, __getFocusedNativeTag, __getNativeHost, __setTouchMode } from '@/test-mocks/react-native'
@@ -139,7 +139,7 @@ function pressMoveUp(tree: RenderedTree) {
 }
 
 function pressPaint(node: RenderedNode, pressed: boolean) {
-  return pressableStyle(node, pressed)
+  return seenPaint(node, pressed)
 }
 
 describe('HabitChecklist press paint', () => {
@@ -185,7 +185,8 @@ describe('HabitChecklist press paint', () => {
     }
     const clear = tree.root.findAll((node) => node.type === 'Pressable' && node.props.accessibilityLabel === i18n.t('habits.form.clearChecklist'))[0]!
     expect(pressPaint(clear, false).backgroundColor).toBe('transparent')
-    expect(pressPaint(clear, true)).toMatchObject({ backgroundColor: tokens.bgHover, overflow: 'hidden', borderRadius: radius.full, height: 44, width: 44 })
+    expect(pressPaint(clear, true)).toMatchObject({ backgroundColor: 'transparent', overflow: 'hidden', borderRadius: radius.full, height: 44, width: 44 })
+    expect(pressPaint(clear, true).transform[0].scale).toBeLessThan(1)
     expect(Number(pressPaint(clear, true).height) + 2 * Number(clear.props.hitSlop)).toBeGreaterThanOrEqual(48)
     expect(Number(pressPaint(clear, true).width) + 2 * Number(clear.props.hitSlop)).toBeGreaterThanOrEqual(48)
     themeState.mode = 'dark'
@@ -263,17 +264,22 @@ describe('HabitChecklist checked rows', () => {
 })
 
 describe('HabitChecklist editable rows', () => {
-  it('separates the shared field focus perimeter from the add pill by eight', () => {
+  it('keeps the add plus in the row of the field, under one bottom line', () => {
     const tree = renderChecklist()
     const input = tree.root.findAllByType('TextInput').find((node) => node.props.value === '')
     if (!input) throw new Error('Expected checklist add input')
     expect(input.props.accessibilityLabel).toBe(i18n.t('habits.form.checklistPlaceholder'))
-    let row = input.parent
-    while (row && (row.type !== 'View' || StyleSheet.flatten(row.props.style as ViewStyle).minHeight !== 48)) row = row.parent
-    if (!row) throw new Error('Expected checklist add row')
-    expect(StyleSheet.flatten(row.props.style as object)).toMatchObject({ gap: 8, alignItems: 'center' })
+    expect(tree.root.findAll((node) => node.props.accessibilityLabel === i18n.t('common.add') && typeof node.props.onPress === 'function').length, 'the plus stands in the row of the field').toBeGreaterThan(0)
     const control = tree.root.findAll((node) => node.type === 'View' && node.props.testID === 'input-control')[0]!
-    expect(StyleSheet.flatten(control.props.style as ViewStyle)).toMatchObject({ borderRadius: 12 })
+    expect(StyleSheet.flatten(control.props.style as ViewStyle)).toMatchObject({ borderBottomWidth: 1.5, position: 'relative' })
+  })
+
+  it('shows the whole text of a long item on more lines, and keeps it one logical line', () => {
+    const tree = renderChecklist()
+    const field = itemInputs(tree)[0]!
+    expect(field.props).toMatchObject({ multiline: true, scrollEnabled: false, submitBehavior: 'blurAndSubmit' })
+    TestRenderer.act(() => field.props.onChangeText('Pack\nthe bag'))
+    expect(itemInputs(tree)[0]!.props.value).toBe('Pack the bag')
   })
 
   it.each(['dark', 'light'] as const)('uses a disabled ghost small pill and adds trimmed text by press and keyboard in %s', (mode) => {
@@ -291,7 +297,7 @@ describe('HabitChecklist editable rows', () => {
     expect(add.props.disabled).toBe(true)
     TestRenderer.act(() => input.props.onChangeText('  Prepare coffee  '))
     expect(add.props.disabled).toBe(false)
-    expect(pressPaint(add, true).backgroundColor).toBe(createTokensV2('purple', mode).bgHover)
+    expect(pressPaint(add, true).transform[0].scale).toBeLessThan(1)
     TestRenderer.act(() => (add.props.onPress as () => void)())
     expect(itemInputs(tree).map((node) => node.props.value)).toEqual(['First item', 'Second item', 'Prepare coffee'])
     expect(input.props.value).toBe('')

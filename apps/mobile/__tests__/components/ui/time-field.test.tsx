@@ -1,6 +1,6 @@
 import React, { Profiler, useState } from 'react'
 import type { Time24 } from '@orbit/shared/contracts/forms'
-import { Pressable, StyleSheet, TextInput, View, type ViewStyle } from 'react-native'
+import { Pressable, StyleSheet, View, type ViewStyle } from 'react-native'
 import Yoga, { type Node as YogaNode } from 'yoga-layout'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { formatLocaleTime } from '@orbit/shared/utils'
@@ -214,7 +214,7 @@ describe('TimeField', () => {
       ...(uses24HourClock ? [] : [radioOption(tree, 'common.amPm', 'PM')]),
     ]
     const unselected = radioOption(tree, 'common.hours', '07')
-    const tokens = createTokensV2('purple', 'dark')
+    const tokens = createTokensV2('purple', 'light')
 
     for (const option of [...selectedOptions, unselected]) {
       const resting = pressableStyle(option.findByType(Pressable), false)
@@ -243,7 +243,7 @@ describe('TimeField', () => {
     })
     TestRenderer.act(() => tree.root.findByType('TextInput').props.onFocus())
     const row = tree.root.findAllByType('View').find((node: any) =>
-      Array.isArray(node.props.style) && node.props.style[1]?.borderWidth === 2,
+      Array.isArray(node.props.style) && node.props.style[1]?.borderBottomColor !== undefined,
     )
     expect(row).toBeDefined()
     expect(row.props.style[1].outlineWidth ?? 0).toBe(0)
@@ -256,13 +256,13 @@ describe('TimeField', () => {
       await Promise.resolve()
     })
     const row = () => tree.root.findAllByType('View').find((node: any) =>
-      Array.isArray(node.props.style) && node.props.style[1]?.borderWidth === 2,
+      Array.isArray(node.props.style) && node.props.style[1]?.borderBottomColor !== undefined,
     )
-    const errorColor = row().props.style[1].borderColor
+    const errorColor = row().props.style[1].borderBottomColor
     TestRenderer.act(() => tree.root.findByType('TextInput').props.onFocus())
-    expect(row().props.style[1].borderColor).not.toBe(errorColor)
+    expect(row().props.style[1].borderBottomColor).not.toBe(errorColor)
     TestRenderer.act(() => tree.root.findByType('TextInput').props.onBlur())
-    expect(row().props.style[1].borderColor).toBe(errorColor)
+    expect(row().props.style[1].borderBottomColor).toBe(errorColor)
   })
 
   beforeEach(() => {
@@ -385,6 +385,23 @@ await Promise.resolve()
       expect(selectedTop - offset).toBeGreaterThanOrEqual(0)
       expect(selectedTop - offset + TOUCH_TARGET_MIN).toBeLessThanOrEqual(220)
     }
+  })
+
+  it('empties the typed text on clear while the field keeps the focus', async () => {
+    function Owner() {
+      const [value, setValue] = useState<Time24 | ''>('')
+      return <TimeField value={value} onChange={setValue} onClear={() => setValue('')} />
+    }
+    let tree: any
+    await TestRenderer.act(async () => { await Promise.resolve(); tree = TestRenderer.create(withFocusProvenance(<Owner />)) })
+    const entry = () => tree.root.findAll((node: any) => node.type === 'TextInput')[0]
+    TestRenderer.act(() => { entry().props.onFocus?.({}) })
+    TestRenderer.act(() => { entry().props.onChangeText('18:30') })
+    expect(entry().props.value).toBe('18:30')
+    const clear = tree.root.findAllByType(Pressable).find((node: any) => node.props.accessibilityLabel === 'common.clear')
+    TestRenderer.act(() => { clear.props.onPress() })
+    expect(entry().props.value).toBe('')
+    TestRenderer.act(() => tree.unmount())
   })
 
   it('renders a clear button when value is set and onClear is provided', async () => {
@@ -597,7 +614,7 @@ describe('TimeField option press', () => {
       scale: StyleSheet.flatten(host().find((node: any) => typeof node.type === 'string' && node.props['data-slot'] === 'press-scale').props.style).transform,
     })
     const rest = { fill: 'transparent', scale: [{ scale: 1 }] }
-    const held = { fill: createTokensV2('purple', 'dark').bgHover, scale: [{ scale: 0.96 }] }
+    const held = { fill: createTokensV2('purple', 'light').bgHover, scale: [{ scale: 0.96 }] }
     expect(paint()).toEqual(rest)
     const before = renders
     TestRenderer.act(() => { if (source === 'touch') gesture().onBegin(); else host().props.onPressIn() })
@@ -619,7 +636,7 @@ describe('TimeField option press', () => {
       detector.props.gesture.config.onBegin && detector.findAll((node: any) => node.type === 'Pressable' && node.props.accessibilityLabel === '07').length > 0
     ).props.gesture.config
     TestRenderer.act(() => { gesture.onBegin(); host().props.onPressIn(); host().props.onPressOut() })
-    expect(StyleSheet.flatten(host().props.style).backgroundColor).toBe(createTokensV2('purple', 'dark').bgHover)
+    expect(StyleSheet.flatten(host().props.style).backgroundColor).toBe(createTokensV2('purple', 'light').bgHover)
     TestRenderer.act(() => gesture.onFinalize())
     expect(StyleSheet.flatten(host().props.style).backgroundColor).toBe('transparent')
     await TestRenderer.act(async () => { await Promise.resolve(); tree.unmount() })

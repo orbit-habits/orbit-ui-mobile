@@ -4,15 +4,12 @@ import userEvent from '@testing-library/user-event'
 import { NextIntlClientProvider } from 'next-intl'
 import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { waitForLazyContent } from '@/__tests__/support/lazy-content'
 import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
-import { createMockHabitScheduleItem, createMockProfile } from '@orbit/shared/__tests__/factories'
-import { enableTestFlags } from '@orbit/shared/test-support/flag-state'
+import { createMockProfile } from '@orbit/shared/__tests__/factories'
 import { makeHabitDetail } from '@orbit/shared/test-support/habit-detail-fixtures'
 import type { HabitDetail } from '@orbit/shared/types/habit'
-import { formatAPIDate, normalizeHabitQueryData } from '@orbit/shared/utils'
-import { HabitList } from '@/components/habits/habit-list'
+import { formatAPIDate } from '@orbit/shared/utils'
 import { HabitDetailScreen } from '@/components/habits/habit-detail-screen'
 
 const state = vi.hoisted(() => ({
@@ -31,19 +28,12 @@ vi.mock('@/hooks/use-profile', () => ({ useProfile: () => ({ profile: state.prof
 vi.mock('@/hooks/use-offline', () => ({ useOffline: () => ({ isOnline: state.online }) }))
 vi.mock('@/hooks/use-is-desktop', () => ({ useIsWideDesktop: () => false, useIsDesktop: () => false }))
 vi.mock('@/hooks/use-app-toast', () => ({ useAppToast: () => ({ showPersistentError: vi.fn(), showError: vi.fn(), showSuccess: vi.fn(), showInfo: vi.fn() }) }))
-vi.mock('@/hooks/use-habit-queries', async (importOriginal) => {
-  const { normalizeHabitQueryData: normalize } = await import('@orbit/shared/utils')
-  const { createMockHabitScheduleItem: item } = await import('@orbit/shared/__tests__/factories')
-  const data = normalize([item({ id: 'habit-1', title: 'Correr', frequencyUnit: 'Day', frequencyQuantity: 1, dueDate: '2026-11-13', scheduledDates: ['2026-11-13'] })])
-  return {
-    ...await importOriginal<typeof import('@/hooks/use-habit-queries')>(),
-    useHabits: () => ({ data, isLoading: false, isError: false, error: null, dataUpdatedAt: 1, refetch: vi.fn(), getChildren: () => [] }),
-    useHabitCountLoaded: () => ({ count: 1, isLoaded: true }),
-    useHabitDetail: () => ({ data: state.detail, isLoading: false, isPending: false, isError: false, error: null, refetch: vi.fn().mockResolvedValue(undefined) }),
-    useHabitLogs: () => ({ data: [] }),
-    useHabitMetrics: () => ({ data: undefined, isLoading: false, isError: false }),
-  }
-})
+vi.mock('@/hooks/use-habit-queries', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@/hooks/use-habit-queries')>(),
+  useHabitDetail: () => ({ data: state.detail, isLoading: false, isPending: false, isError: false, error: null, refetch: vi.fn().mockResolvedValue(undefined) }),
+  useHabitLogs: () => ({ data: [] }),
+  useHabitMetrics: () => ({ data: undefined, isLoading: false, isError: false }),
+}))
 vi.mock('@/hooks/use-habit-logging', async (importOriginal) => ({
   ...await importOriginal<typeof import('@/hooks/use-habit-logging')>(),
   useLogHabit: () => ({ mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false }),
@@ -68,8 +58,7 @@ vi.mock('@/hooks/use-tags', () => ({
   useCreateTag: () => ({ mutateAsync: vi.fn(), isPending: false }), useUpdateTag: () => ({ mutateAsync: vi.fn(), isPending: false }),
   useDeleteTag: () => ({ mutateAsync: vi.fn(), isPending: false }), useAssignTags: () => ({ mutateAsync: vi.fn(), isPending: false }),
 }))
-vi.mock('@/components/habits/checklist-templates', () => ({ ChecklistTemplates: () => null }))
-vi.mock('@/components/habits/goal-linking-field', () => ({ GoalLinkingField: () => null, useLinkableGoals: () => ({ data: [], isSuccess: true, isLoading: false, isError: false, refetch: vi.fn() }) }))
+vi.mock('@/components/habits/use-linkable-goals', () => ({ useLinkableGoals: () => ({ data: [], isSuccess: true, isLoading: false, isError: false, refetch: vi.fn() }) }))
 vi.mock('@/hooks/use-checklist-templates', () => ({
   useChecklistTemplates: () => ({ data: [], isLoading: false, isError: false, refetch: vi.fn() }),
   useCreateChecklistTemplate: () => ({ mutate: vi.fn(), isPending: false }),
@@ -85,17 +74,8 @@ function mount(children: ReactNode, locale: Locale) {
   return render(<NextIntlClientProvider locale={locale} messages={messagesOf(locale)} timeZone="UTC"><QueryClientProvider client={client}>{children}</QueryClientProvider></NextIntlClientProvider>)
 }
 
-const flow = () => document.querySelector('[data-flow-screen] [data-question-flow]')
-const question = () => screen.getByRole('heading', { level: 1 })
-
-async function openRowMenuItem(locale: Locale, item: string) {
-  const user = userEvent.setup()
-  const row = screen.getAllByTestId('habit-row')[0]!
-  await user.click(within(row).getByRole('button', { name: messagesOf(locale).habits.actions.more }))
-  await waitForLazyContent()
-  await user.click(await screen.findByRole('menuitem', { name: item }))
-  await act(async () => { await vi.dynamicImportSettled() })
-}
+const flow = () => document.querySelector('[data-flow-screen]')
+const sentenceWords = () => document.querySelectorAll('[data-flow-screen] [data-sentence-word]')
 
 beforeEach(() => {
   state.online = true
@@ -106,53 +86,22 @@ beforeEach(() => {
 })
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers() })
 
-describe.each(['pt-BR', 'en'] as const)('every edit entry of Hoje and habit detail opens the guided flow in %s', (locale) => {
+describe.each(['pt-BR', 'en'] as const)('the entries of habit detail open the guided flow in %s', (locale) => {
   const messages = messagesOf(locale)
 
-  it('opens the guided edit flow on its summary from the Edit item of the row menu', async () => {
-    enableTestFlags('orbit_guided_flows')
-    mount(<HabitList view="today" filters={{}} />, locale)
-    await openRowMenuItem(locale, messages.common.edit)
-    await waitFor(() => expect(flow()).not.toBeNull())
-    expect(question()).toHaveTextContent(messages.habits.flow.confirm.question)
-  })
-
-  it('opens the guided create flow from the Add sub-habit item of the row menu', async () => {
-    enableTestFlags('orbit_guided_flows')
-    mount(<HabitList view="today" filters={{}} />, locale)
-    await openRowMenuItem(locale, messages.habits.actions.addSubHabit)
-    await waitFor(() => expect(flow()).not.toBeNull())
-    expect(question()).toHaveTextContent(messages.habits.flow.what.question)
-  })
-
-  it('opens the guided edit flow on its summary from the pencil of habit detail', async () => {
-    enableTestFlags('orbit_guided_flows')
+  it('opens the edit flow on the sentence of the habit from the pencil', async () => {
     mount(<HabitDetailScreen habitId="habit-1" />, locale)
+    expect(flow()).toBeNull()
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: messages.habits.editHabit })) })
     await waitFor(() => expect(flow()).not.toBeNull())
-    expect(question()).toHaveTextContent(messages.habits.flow.confirm.question)
+    expect(sentenceWords().length).toBeGreaterThan(0)
   })
 
-  it('opens the guided create flow from Add sub-habit on habit detail', async () => {
-    enableTestFlags('orbit_guided_flows')
+  it('opens the create flow on the question of the name from Add sub-habit', async () => {
     mount(<HabitDetailScreen habitId="habit-1" />, locale)
+    expect(flow()).toBeNull()
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: messages.habits.detail.addSubHabit })) })
     await waitFor(() => expect(flow()).not.toBeNull())
-    expect(question()).toHaveTextContent(messages.habits.flow.what.question)
-  })
-})
-
-describe('the edit entries with orbit_guided_flows off', () => {
-  it('keep the current edit form from the row menu and the pencil', async () => {
-    const list = mount(<HabitList view="today" filters={{}} />, 'pt-BR')
-    await openRowMenuItem('pt-BR', ptBR.common.edit)
-    await waitFor(() => expect(screen.getByRole('dialog')).toBeInTheDocument())
-    expect(flow()).toBeNull()
-    expect(screen.getByRole('button', { name: ptBR.common.save })).toBeInTheDocument()
-    list.unmount()
-    mount(<HabitDetailScreen habitId="habit-1" />, 'pt-BR')
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: ptBR.habits.editHabit })) })
-    await waitFor(() => expect(screen.getByRole('button', { name: ptBR.common.save })).toBeInTheDocument())
-    expect(flow()).toBeNull()
+    expect(screen.getByLabelText(messages.habits.flow.what.label)).toBeInTheDocument()
   })
 })

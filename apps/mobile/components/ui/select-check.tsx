@@ -5,7 +5,7 @@ import { ChevronDown } from '@/components/ui/icons'
 import { PersonalText } from '@/components/ui/personal-text'
 import { StyleSheet, View, useWindowDimensions, type TextStyle } from 'react-native'
 import type { RadioRowProps } from '@orbit/shared/contracts/lists'
-import { createTokensV2, type AppTokensV2 } from '@/lib/theme'
+import { createTokensV2, kitType, type AppTokensV2 } from '@/lib/theme'
 import { useAppTheme } from '@/lib/use-app-theme'
 import { MotionPressable } from '@/components/ui/motion-pressable'
 import { RadioItem } from '@/components/ui/radio-group'
@@ -95,7 +95,7 @@ export function RadioRow({ label, selection, hideMeta, wrapLabel, textMode, desc
       alignItems: 'center' as const,
       paddingLeft: ROW_INDENTS[Math.min(5, Math.max(0, Math.trunc(depth)))],
       backgroundColor: selected ? tokens.selectionBg : 'transparent',
-      opacity: blocked ? 0.5 : 1,
+      opacity: rowOpacity(blocked, disabled && selected),
     },
   ]
   const accessibilityLabel = [label, description, meta, tag, blocked ? reason : null]
@@ -121,6 +121,10 @@ export function RadioRow({ label, selection, hideMeta, wrapLabel, textMode, desc
   )
 }
 
+function rowOpacity(blocked: boolean, answerInForce: boolean) {
+  return blocked && !answerInForce ? 0.5 : 1
+}
+
 function RadioRowMetadata({ meta, hideMeta, tag, press, secondaryColor, downColor, supportingReason }: Readonly<Pick<RadioRowProps, 'meta' | 'hideMeta' | 'tag'> & { press: SharedValue<boolean> | undefined; secondaryColor: string; downColor: string; supportingReason: boolean }>) {
   if ((!meta || hideMeta) && !tag) return null
   const metadata = <>
@@ -144,8 +148,8 @@ const styles = StyleSheet.create({
   label: { fontFamily: 'Geist_400Regular', fontSize: 16, lineHeight: 20.8 },
   description: { fontFamily: 'Geist_400Regular', fontSize: 14, lineHeight: 19.6 },
   reason: { fontFamily: 'Geist_400Regular', fontSize: 12, lineHeight: 16.8 },
-  meta: { fontFamily: 'GeistMono_400Regular', fontSize: 12, fontVariant: ['tabular-nums'], flexShrink: 0 },
-  tag: { fontFamily: 'Geist_600SemiBold', fontSize: 12, letterSpacing: 0.96, textTransform: 'uppercase', flexShrink: 0 },
+  meta: { fontFamily: 'Geist_400Regular', fontSize: 12, fontVariant: ['tabular-nums'], flexShrink: 0 },
+  tag: { ...kitType.note, flexShrink: 0 },
 })
 
 function radioTextBlockStyle(wrapLabel: boolean | undefined) {

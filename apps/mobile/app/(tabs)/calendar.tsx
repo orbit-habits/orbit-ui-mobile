@@ -1,61 +1,52 @@
 import { useCalendarNavigation } from './calendar/_components/use-calendar-navigation'
-import { useCalendarScreenState, type CalendarScreenContentProps } from './calendar/_components/use-calendar-screen-state'
+import { useCalendarScreenState, type CalendarScreenContentProps, type CalendarScreenState } from './calendar/_components/use-calendar-screen-state'
 
-import { CalendarViewRouter, CalendarMonthFooter } from './calendar/_components/calendar-view-router'
+import { CalendarViewRouter, calendarScene } from './calendar/_components/calendar-view-router'
+import { PageScreen } from '@/components/kit/screens'
+import { LongScroll } from '@/components/kit/long-rows'
+import { TopBar } from '@/components/kit/top-bar'
+import { CalendarLoading } from './calendar/_components/calendar-loading'
+import { useScreen } from '@/components/kit/use-screen'
+import { useShellScrollerClearance } from '@/components/shell/shell-scroller-clearance'
+import { SIZES } from '@/components/kit/sizes'
+import { NotificationBell } from '@/components/navigation/notification-bell'
+import { CalendarLoadError } from './calendar/_components/calendar-load-error'
 
 import { calendarImportInitialEventId } from '@orbit/shared/utils/calendar-sync'
 
 import { CalendarOptions } from './calendar/_components/calendar-options'
 
-import { CalendarBody } from './calendar/_components/calendar-body'
 
-import { CalendarImportResult } from './calendar/_components/calendar-import-result'
+import { CalendarDayPage } from './calendar/_components/calendar-day-page'
 
-import { useMemo, useState } from "react"
+import { useMemo, type ReactNode } from "react"
 
-import { View, FlatList, type StyleProp, type ViewStyle } from "react-native"
+import { View } from "react-native"
 
 import { ScreenReaderHeading } from '@/components/ui/screen-reader-heading'
 
-import { useTranslation } from "react-i18next"
 
 import { calendarKeys, habitKeys, pickQueryFields, profileKeys } from '@orbit/shared/query'
 
-import { calendarMonthForDay, calendarImportTitleKey } from "@orbit/shared/utils"
+import { calendarMonthForDay } from "@orbit/shared/utils"
 
-import type { CalendarDayEntry } from "@orbit/shared/types/calendar"
 
 import { useCalendarData } from '@/hooks/use-calendar-data'
+import { useCurrentDate } from './use-today-date'
 
 import { useRefreshOnFocus } from '@/hooks/use-refresh-on-focus'
 
 import { useProfile } from "@/hooks/use-profile"
 
-import { useFlag } from '@/hooks/use-flag'
 
 import { Sheet } from '@/components/ui/sheet'
-
-import { PillButton } from "@/components/ui/pill-button"
 
 import { CalendarDayDetail } from "./calendar/_components/calendar-day-detail"
 
 import { CalendarDayEvents } from './calendar/_components/calendar-day-events'
 
-import { CalendarImportContent, type CalendarImportActionState } from '@/components/calendar-sync/calendar-import-content'
+import { CalendarImportContent } from '@/components/calendar-sync/calendar-import-content'
 
-import { plural } from '@/lib/plural'
-
-function CalendarImportActions({ state, onImport, t }: {
-  state: CalendarImportActionState
-  onImport: () => void
-  t: ReturnType<typeof useTranslation>['t']
-}) {
-  return <PillButton size="sm" disabled={state.disabled} onClick={onImport}>
-    {plural(t('calendar.importButton', { count: state.count }), state.count)}
-  </PillButton>
-}
-
-const EMPTY_LIST: readonly CalendarDayEntry[] = []
 const SHOWN_QUERY_KEYS = [profileKeys.all, habitKeys.calendarPrefix(), calendarKeys.all]
 
 export default function CalendarScreen() {
@@ -63,8 +54,9 @@ export default function CalendarScreen() {
   const { profile, error: profileError, refetch: refetchProfile } = useProfile()
   const navigation = useCalendarNavigation()
   const { selectedDay, setSelectedDay, view, setView } = navigation
-  const currentMonth = useMemo(() => calendarMonthForDay(selectedDay), [selectedDay])
-  const monthQuery = useCalendarData(currentMonth)
+  const monthKey = selectedDay.slice(0, 7)
+  const currentMonth = useMemo(() => calendarMonthForDay(`${monthKey}-01`), [monthKey])
+  const monthQuery = useCalendarData(currentMonth, useCurrentDate(profile?.timeZone))
 
   return (
     <CalendarScreenContent
@@ -84,46 +76,46 @@ export default function CalendarScreen() {
   )
 }
 
-function calendarListLayout(view: string, guidedLoadError: boolean, clearance: number, container: StyleProp<ViewStyle>) {
-  const fills = view === 'week' || guidedLoadError
-  let grow = {}
-  if (view === 'week') grow = { flex: 1 }
-  else if (guidedLoadError) grow = { flexGrow: 1 }
-  return { headerStyle: fills ? container : undefined, contentStyle: { paddingBottom: clearance, ...grow } }
+function QuietMonth({ header, children }: Readonly<{ header: ReactNode; children: ReactNode }>) {
+  const { margin } = useScreen()
+  const clearance = useShellScrollerClearance()
+  return (
+    <View style={{ flex: 1, paddingHorizontal: margin, paddingTop: SIZES.scroll.top, paddingBottom: clearance === 0 ? SIZES.scroll.bottom : clearance }}>
+      {header}
+      {children}
+    </View>
+  )
+}
+
+function CalendarScreenBody({ state, top }: Readonly<{ state: CalendarScreenState; top: ReactNode }>) {
+  const { profile, profileError, onRetryProfile, view, t, activeError, activeRefresh, calendarHeader, isLoading, rangeLoading, monthSlide, quietMonth } = state
+  if (!profile && profileError) return <CalendarLoadError top={top} onRetry={onRetryProfile} error={profileError} />
+  if (profile && activeError) return <CalendarLoadError top={top} head={calendarHeader} onRetry={() => void activeRefresh()} error={new Error(activeError)} />
+  if (!profile || (view === 'month' ? isLoading && !monthSlide : rangeLoading)) return <CalendarLoading view={view} label={t('calendar.loading')} top={top} head={profile ? calendarHeader : undefined} weekdays={state.weekdayHeaders.map((header) => header.label)} />
+  return (
+    <PageScreen top={top} head={quietMonth ? undefined : calendarHeader} scene={calendarScene(state)} talk fill={quietMonth} long={!quietMonth} scrollKey={view} rootId="calendario">
+      {quietMonth ? <QuietMonth header={calendarHeader}><CalendarViewRouter state={state} /></QuietMonth> : <CalendarViewRouter state={state} />}
+    </PageScreen>
+  )
 }
 
 function CalendarScreenContent(props: Readonly<CalendarScreenContentProps>) {
   const state = useCalendarScreenState(props)
-  const guided = useFlag('orbit_guided_flows')
-  const [importedCount, setImportedCount] = useState<number | null>(null)
-  const finishImport = (count: number) => closeImportSheet(() => { closeImport(); setImportedCount(count) })
-  const { profile, profileError, onRetryProfile, selectedDay, view, router, t, openImport, tokens, listRef, displayTime, styles, clearance, isDayDetailOpen, sheetRef, openDayDisclosure, setIsEventsOpen, openHabit, disclosedWeekDay, isEventsOpen, showImportSheet, importSheetRef, closeImport, reviewRequested, importActionState, commitCalendarImport, importRequested, params, initialImportEventId, importActionRef, setImportActionState, closeImportSheet, setIsImportOpen, showEventSource, calendarEventsState, refetchCalendarEvents, openOrbitPro, rangeLoadingLabel, closeDayDetail, activeError, activeRefresh, formattedSelectedDate, selectedCalendarEvents, completedCount, selectedDayLoggable, pendingEntryStates, changeSelectedEntry, filteredEntries, goToSelectedDay, openGoogleCalendar, calendarHeader } = state
+  const { profile, selectedDay, view, router, t, openImport, tokens, displayTime, styles, isDayDetailOpen, sheetRef, openDayDisclosure, setIsEventsOpen, openHabit, disclosedWeekDay, isEventsOpen, showImportSheet, closeImport, reviewRequested, importRequested, params, initialImportEventId, importStart, setIsImportOpen, showEventSource, calendarEventsState, refetchCalendarEvents, openOrbitPro, rangeLoadingLabel, closeDayDetail, formattedSelectedDate, selectedCalendarEvents, completedCount, selectedDayLoggable, pendingEntryStates, changeSelectedEntry, filteredEntries, goToSelectedDay, openGoogleCalendar, viewSelector, openPicker } = state
 
-  const listLayout = calendarListLayout(view, guided && Boolean(profile ? activeError : profileError), clearance, styles.container)
+  const top = <TopBar views={viewSelector} tools={<><CalendarOptions onGoogleCalendar={profile ? openGoogleCalendar : undefined} onPickMonth={openPicker} /><NotificationBell /></>} />
 
   return (
-    <View style={[styles.safeArea, { backgroundColor: tokens.bg }]}>
+    <View style={{ flex: 1 }}>
       <ScreenReaderHeading title={t('nav.calendar')} />
-      <CalendarOptions tokens={tokens} onGoogleCalendar={profile ? openGoogleCalendar : undefined} guided={guided} />
-
-      <FlatList
-        ref={listRef}
-        style={styles.container}
-        data={EMPTY_LIST}
-        keyExtractor={(_item, index) => String(index)}
-        renderItem={null}
-        ListHeaderComponent={<>
-          {calendarHeader}
-          <CalendarBody profileReady={Boolean(profile)} profileError={profileError} onRetryProfile={onRetryProfile} error={activeError} onRetry={() => void activeRefresh()} tokens={tokens}>
-            <CalendarViewRouter state={state} />
-          </CalendarBody>
-        </>}
-        ListHeaderComponentStyle={listLayout.headerStyle}
-        ListFooterComponent={view === 'month' && !(profile ? activeError : profileError) ? <CalendarMonthFooter state={state} /> : undefined}
-        contentContainerStyle={listLayout.contentStyle}
-        scrollEnabled={view !== 'week'}
-        showsVerticalScrollIndicator={false}
-      />
+      {state.calendarPicker ?? (showImportSheet ? <CalendarImportContent
+        reviewMode={reviewRequested}
+        initialEventId={calendarImportInitialEventId(importRequested, params.event ?? null, initialImportEventId)}
+        start={importStart}
+        onClose={(afterClose) => { closeImport(); afterClose?.() }}
+        onGoToHabits={() => { setIsImportOpen(false); router.push('/(tabs)') }}
+        onViewPro={openOrbitPro}
+      /> : state.dayPageOpen ? <CalendarDayPage state={state} /> : <CalendarScreenBody state={state} top={top} />)}
 
       {isDayDetailOpen && view === 'week' && selectedDay ? (<Sheet
         ref={sheetRef}
@@ -131,8 +123,9 @@ function CalendarScreenContent(props: Readonly<CalendarScreenContentProps>) {
         onClose={closeDayDetail}
         title={formattedSelectedDate}
         key={selectedDay}
+        virtualizedBody
       >
-        <View style={styles.sheetContent}>
+        <LongScroll style={styles.sheetScroll} contentContainerStyle={styles.sheetContent}>
           <CalendarDayDetail
             loadingLabel={rangeLoadingLabel}
             selectedDate={selectedDay}
@@ -157,29 +150,9 @@ function CalendarScreenContent(props: Readonly<CalendarScreenContentProps>) {
             t={t}
             tokens={tokens}
           />
-        </View>
+        </LongScroll>
       </Sheet>) : null}
       {disclosedWeekDay ? <CalendarDayEvents key={disclosedWeekDay} sheetOnly open={isEventsOpen} onClose={() => setIsEventsOpen(false)} calendarEvents={selectedCalendarEvents} showEventSource={showEventSource} onOpenImport={openImport} t={t} displayTime={displayTime} /> : null}
-      {showImportSheet ? (<Sheet
-        ref={importSheetRef}
-        onClose={closeImport}
-        title={t(calendarImportTitleKey(reviewRequested))}
-        actions={importActionState ? <CalendarImportActions state={importActionState} onImport={commitCalendarImport} t={t} /> : undefined}
-      >
-        <CalendarImportContent
-          reviewMode={reviewRequested}
-          initialEventId={calendarImportInitialEventId(importRequested, params.event ?? null, initialImportEventId)}
-          actionRef={importActionRef}
-          onActionStateChange={setImportActionState}
-          onClose={(afterClose) => closeImportSheet(afterClose, afterClose)}
-          onGoToHabits={() => closeImportSheet(() => {
-            setIsImportOpen(false)
-            router.push('/(tabs)')
-          })}
-          onImported={guided ? finishImport : undefined}
-        />
-      </Sheet>) : null}
-      <CalendarImportResult count={importedCount} onClose={() => setImportedCount(null)} />
     </View>
   )
 }

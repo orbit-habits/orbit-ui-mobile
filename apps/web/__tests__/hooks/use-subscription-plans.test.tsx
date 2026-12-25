@@ -14,9 +14,6 @@ import { RenderedAccountSeed } from '@/app/(app)/rendered-account-seed'
 import { retireHeldAccount } from '@/__tests__/support/account-change'
 
 const mockFetch = vi.fn()
-const { mockReportApiError } = vi.hoisted(() => ({
-  mockReportApiError: vi.fn(),
-}))
 vi.stubGlobal('fetch', mockFetch)
 
 vi.mock('@/lib/api-fetch', () => ({
@@ -26,7 +23,6 @@ vi.mock('@/lib/api-fetch', () => ({
       return res.json()
     }),
   ),
-  reportApiError: mockReportApiError,
 }))
 
 function createWrapper() {
@@ -99,7 +95,6 @@ describe('useSubscriptionPlans', () => {
   beforeEach(() => {
     setAccountId('subscription-test-account')
     mockFetch.mockReset()
-    mockReportApiError.mockReset()
     vi.unstubAllGlobals()
     vi.stubGlobal('fetch', mockFetch)
   })
@@ -156,7 +151,7 @@ describe('useSubscriptionPlans', () => {
     expect(result.current.plans).toBeNull()
   })
 
-  it('leaves a caller owned plans failure to that observer', async () => {
+  it('gives a failed load to the screen that shows the plans', async () => {
     const queryClient = createQueryClient()
     mockFetch.mockResolvedValue({
       ok: false,
@@ -168,17 +163,16 @@ describe('useSubscriptionPlans', () => {
     })
 
     const { result } = renderHook(
-      () => useSubscriptionPlans({ handlesError: true }),
+      () => useSubscriptionPlans(),
       { wrapper: createWrapperWithClient(queryClient) },
     )
 
     await waitFor(() => expect(result.current.isError).toBe(true))
     expect(queryClient.getQueryCache().find({ queryKey: subscriptionKeys.plans() }))
       .toBeDefined()
-    expect(mockReportApiError).not.toHaveBeenCalled()
   })
 
-  it('reports a shared pending failure for a later upgrade observer', async () => {
+  it('gives one failed load to each screen that waits for it', async () => {
     const queryClient = createQueryClient()
     let resolveModalRequest: ((response: unknown) => void) | undefined
 
@@ -187,14 +181,14 @@ describe('useSubscriptionPlans', () => {
     }))
 
     const modal = renderHook(
-      () => useSubscriptionPlans({ handlesError: true }),
+      () => useSubscriptionPlans(),
       { wrapper: createWrapperWithClient(queryClient) },
     )
 
     await waitFor(() => expect(mockFetch).toHaveBeenCalledTimes(1))
 
     const upgrade = renderHook(
-      () => ({ ...useSubscriptionPlans(), error: queryClient.getQueryState(subscriptionKeys.plans())?.error }),
+      () => useSubscriptionPlans(),
       { wrapper: createWrapperWithClient(queryClient) },
     )
 
@@ -206,11 +200,9 @@ describe('useSubscriptionPlans', () => {
     })
     await waitFor(() => expect(modal.result.current.isError).toBe(true))
     await waitFor(() => expect(upgrade.result.current.isError).toBe(true))
-    expect(mockReportApiError).toHaveBeenCalledTimes(1)
-    expect(mockReportApiError).toHaveBeenCalledWith(upgrade.result.current.error)
   })
 
-  it('does not replay a settled modal failure while upgrade refetches', async () => {
+  it('shows the new plans after a failed load of an earlier screen', async () => {
     const queryClient = createQueryClient()
     queryClient.setQueryData(subscriptionKeys.plans(), makePlans({ currency: 'brl' }))
     const upgradePlans = makePlans({ currency: 'usd' })
@@ -226,7 +218,7 @@ describe('useSubscriptionPlans', () => {
       })
 
     const modal = renderHook(
-      () => useSubscriptionPlans({ handlesError: true }),
+      () => useSubscriptionPlans(),
       { wrapper: createWrapperWithClient(queryClient) },
     )
 
@@ -238,7 +230,6 @@ describe('useSubscriptionPlans', () => {
     )
 
     await waitFor(() => expect(upgrade.result.current.plans).toEqual(upgradePlans))
-    expect(mockReportApiError).not.toHaveBeenCalled()
   })
 
   it('exposes formatPrice and monthlyEquivalent utilities', async () => {

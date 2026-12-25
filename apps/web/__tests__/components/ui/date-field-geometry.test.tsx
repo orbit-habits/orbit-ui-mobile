@@ -19,7 +19,7 @@ Element.prototype.scrollIntoView = vi.fn()
 
 const BODY_INSETS_BY_WIDTH = new Map([
   [320, 4], [324, 8], [332, 12], [339, 12], [340, 16], [344, 16],
-  [352, 16], [355, 16], [356, 24], [412, 24], [640, 24], [915, 24],
+  [352, 16], [355, 16], [356, 24], [412, 24], [640, 24], [915, 40],
 ])
 
 describe('DateField sheet geometry in Chromium', () => {
@@ -60,7 +60,7 @@ describe('DateField sheet geometry in Chromium', () => {
       expect(measured.triggers.map((trigger) => trigger.color)).toEqual([
         measured.placeholderColor, measured.placeholderColor, measured.valueColor,
       ])
-      expect(measured.triggers.map((trigger) => trigger.radius)).toEqual(['12px', '12px', '12px'])
+      expect(measured.triggers.map((trigger) => trigger.radius), 'a line on open paper, not a box').toEqual(['0px', '0px', '0px'])
     } finally { await page.close() }
   })
 
@@ -82,80 +82,32 @@ describe('DateField sheet geometry in Chromium', () => {
     return { page, tokens }
   }
 
+
   function readTriggerPaint(button: Element) {
-    const fill = button.querySelector('[data-press-fill]')!
-    const fillStyle = getComputedStyle(fill)
     const style = getComputedStyle(button)
-    const perimeter = getComputedStyle(button, '::after')
-    const rings = [...perimeter.boxShadow.matchAll(/(rgba?\([^)]+\)) 0px 0px 0px ([\d.]+)px inset/g)]
-      .filter((match) => Number(match[2]) > 0 && !/rgba\([^)]*, 0\)$/.test(match[1]!))
-      .map((match) => ({ color: match[1]!, width: Number(match[2]) }))
-    return {
-      field: style.backgroundColor,
-      fill: fillStyle.display === 'none' ? 'none' : fillStyle.backgroundColor,
-      fillDuration: Number.parseFloat(fillStyle.transitionDuration),
-      fillDelay: Number.parseFloat(fillStyle.transitionDelay),
-      rings,
-      outline: { style: style.outlineStyle, width: style.outlineWidth, offset: style.outlineOffset, color: style.outlineColor },
-      layers: { isolation: style.isolation, position: style.position, fillPosition: fillStyle.position, fillZ: fillStyle.zIndex, ringPosition: perimeter.position, ringZ: perimeter.zIndex },
-    }
+    return { field: style.backgroundColor, opacity: style.opacity, line: { color: style.borderBottomColor, width: Number.parseFloat(style.borderBottomWidth) }, sides: [style.borderTopWidth, style.borderLeftWidth, style.borderRightWidth], outline: style.outlineStyle }
   }
 
-  it.each(['dark', 'light'] as const)('layers the opaque hover fill under the control border on a fine pointer hover and press in %s mode', async (mode) => {
+  it.each(['dark', 'light'] as const)('draws the trigger as one line with no fill, and dims it while it is pressed, in %s mode', async (mode) => {
     const { container } = render(<DateField value="2025-06-15" onChange={vi.fn()} />)
-    const { page, tokens } = await openPaintPage(container.innerHTML, mode)
+    const { page } = await openPaintPage(container.innerHTML, mode)
     try {
       const trigger = page.getByRole('button')
       const rest = await trigger.evaluate(readTriggerPaint)
-      expect(rest.layers).toEqual({ isolation: 'isolate', position: 'relative', fillPosition: 'absolute', fillZ: '-10', ringPosition: 'absolute', ringZ: 'auto' })
-      expect(rest.field).toBe(tokens.field)
-      expect(rest.fill).toBe('rgba(0, 0, 0, 0)')
-      expect(rest.rings).toEqual([{ color: tokens.border, width: 1 }])
+      expect(rest.field).toBe('rgba(0, 0, 0, 0)')
+      expect(rest.sides, 'only the line under the field').toEqual(['0px', '0px', '0px'])
+      expect(rest.line.width).toBeGreaterThanOrEqual(1)
+      expect(rest.opacity).toBe('1')
       await trigger.hover()
-      await trigger.evaluate(settleAnimations)
-      const hovered = await trigger.evaluate(readTriggerPaint)
-      expect(hovered.fill).toBe(tokens.opaqueHover)
-      expect(hovered.field).toBe(rest.field)
-      expect(hovered.rings).toEqual(rest.rings)
-      expect(rest.fillDuration).toBeCloseTo(0.24)
-      expect(controlContrast(tokens.border, hovered.fill, [tokens.canvas, rest.field]).step).toBeGreaterThanOrEqual(1.25)
+      expect((await trigger.evaluate(readTriggerPaint)).field, 'no fill on hover').toBe('rgba(0, 0, 0, 0)')
       await page.mouse.down()
-      await trigger.evaluate(settleAnimations)
-      const pressed = await trigger.evaluate(readTriggerPaint)
-      expect(pressed.fill).toBe(tokens.opaqueHover)
-      expect(pressed.rings).toEqual(rest.rings)
-      await page.mouse.move(0, 0)
+      expect((await trigger.evaluate(readTriggerPaint)).opacity).toBe('0.6')
       await page.mouse.up()
-      await trigger.evaluate(settleAnimations)
-      expect((await trigger.evaluate(readTriggerPaint)).fill).toBe('rgba(0, 0, 0, 0)')
-      await trigger.blur()
-      await page.keyboard.press('Shift')
-      await trigger.focus()
-      expect(await trigger.evaluate((button) => button.matches(':focus-visible'))).toBe(true)
-      const focused = await trigger.evaluate(readTriggerPaint)
-      expect(focused.outline).toEqual({ style: 'solid', width: '2px', offset: '-2px', color: tokens.primary })
-      expect(focused.rings).toEqual([])
     } finally { await page.close() }
   })
 
-  it.each(['dark', 'light'] as const)('paints every date picker press fill on a touch pointer without latching hover in %s mode', async (mode) => {
-    const { container } = render(<DateField value="2025-06-15" onChange={vi.fn()} />)
-    const triggerPage = await openPaintPage(container.innerHTML, mode, { hasTouch: true })
-    try {
-      const { page, tokens } = triggerPage
-      expect(await page.evaluate(() => matchMedia('(hover: hover) and (pointer: fine)').matches)).toBe(false)
-      const trigger = page.getByRole('button')
-      await trigger.hover()
-      expect((await trigger.evaluate(readTriggerPaint)).fill).toBe('rgba(0, 0, 0, 0)')
-      await page.mouse.down()
-      await trigger.evaluate(settleAnimations)
-      const pressed = await trigger.evaluate(readTriggerPaint)
-      expect(pressed.fill).toBe(tokens.opaqueHover)
-      expect(pressed.rings).toEqual([{ color: tokens.border, width: 1 }])
-      await page.mouse.move(0, 0)
-      await page.mouse.up()
-    } finally { await triggerPage.page.close() }
-
+  it.each(['dark', 'light'] as const)('paints the press fill of each control of the date sheet on a touch pointer, and no hover in %s mode', async (mode) => {
+    render(<DateField value="2025-06-15" onChange={vi.fn()} />)
     fireEvent.click(screen.getByRole('button'))
     const dialog = await screen.findByRole('dialog')
     const { page, tokens } = await openPaintPage(dialog.outerHTML, mode, { hasTouch: true })
@@ -176,34 +128,6 @@ describe('DateField sheet geometry in Chromium', () => {
         await control.evaluate(settleAnimations)
         expect(await control.evaluate((button) => getComputedStyle(button).backgroundColor)).toBe(resting)
       }
-    } finally { await page.close() }
-  })
-
-  it('keeps the trigger fill off a disabled trigger and shows it without delay under reduced motion', async () => {
-    const { container } = render(<>
-      <DateField value="2025-06-15" disabled onChange={vi.fn()} />
-      <fieldset disabled><DateField value="2025-06-15" onChange={vi.fn()} /></fieldset>
-      <DateField value="2025-06-15" onChange={vi.fn()} />
-    </>)
-    const { page, tokens } = await openPaintPage(container.innerHTML, 'dark', { reducedMotion: 'reduce' })
-    try {
-      const triggers = page.locator('button[aria-haspopup="dialog"]')
-      for (const index of [0, 1]) {
-        const trigger = triggers.nth(index)
-        expect(await trigger.isDisabled()).toBe(true)
-        await trigger.hover({ force: true })
-        await page.mouse.down()
-        expect((await trigger.evaluate(readTriggerPaint)).fill).toBe('none')
-        await page.mouse.move(0, 0)
-        await page.mouse.up()
-      }
-      const enabled = triggers.nth(2)
-      await enabled.hover()
-      await enabled.evaluate(settleAnimations)
-      const hovered = await enabled.evaluate(readTriggerPaint)
-      expect(hovered.fillDuration).toBeLessThanOrEqual(0.001)
-      expect(hovered.fillDelay).toBe(0)
-      expect(hovered.fill).toBe(tokens.opaqueHover)
     } finally { await page.close() }
   })
 
@@ -276,8 +200,7 @@ describe('DateField sheet geometry in Chromium', () => {
       })
       expect(measured.targets).toHaveLength(42)
       expect(measured.scrollWidth).toBe(measured.clientWidth)
-      expect(measured.bottomPadding).toBe(24)
-      expect([24, 16, 12, 8, 4]).toContain(measured.padding)
+      expect(measured.bottomPadding).toBe(width >= 768 ? 40 : 24)
       expect(measured.padding).toBe(BODY_INSETS_BY_WIDTH.get(width))
       expect(measured.rightPadding).toBe(measured.padding)
       for (const target of measured.targets) {
@@ -287,7 +210,6 @@ describe('DateField sheet geometry in Chromium', () => {
         expect(target.right).toBeLessThanOrEqual(measured.right + 0.01)
         expect(target.reachable).toBe(true)
       }
-      if (width >= 356) expect(measured.padding).toBe(24)
     } finally { await page.close() }
   })
 
@@ -336,15 +258,15 @@ describe('DateField sheet geometry in Chromium', () => {
     } finally { await page.close() }
   })
 
-  it('keeps ordinary sheet content on the canonical 24px inset in a narrow window', async () => {
+  it.each([{ width: 320, inset: '22px' }, { width: 412, inset: '26px' }])('keeps ordinary sheet content on the side margin of the screen, $inset at $width', async ({ width, inset }) => {
     render(<Sheet title="Title"><p>Short content</p></Sheet>)
     const dialog = await screen.findByRole('dialog')
-    const page = await browser.newPage({ viewport: { width: 320, height: 915 } })
+    const page = await browser.newPage({ viewport: { width, height: 915 } })
     try {
       await page.setContent(`<style>${stylesheet}</style>${dialog.outerHTML}`)
       await loadAppFonts(page)
       await page.locator('.orbit-sheet-panel').evaluate(settleAnimations)
-      expect(await page.evaluate(() => getComputedStyle(document.querySelector('[data-slot="sheet-body"]')!).paddingLeft)).toBe('24px')
+      expect(await page.evaluate(() => getComputedStyle(document.querySelector('[data-slot="sheet-body"]')!).paddingLeft)).toBe(inset)
     } finally { await page.close() }
   })
 })

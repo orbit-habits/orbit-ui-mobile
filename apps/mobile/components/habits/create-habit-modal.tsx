@@ -1,7 +1,6 @@
 import { useAstraAllowanceCopy } from '@/hooks/use-astra-allowance-copy'
-import { SPACING, TOUCH_TARGET_MIN } from '@orbit/shared/theme'
-import { type ComponentType, useState, useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
-import { StyleSheet, Text, View } from 'react-native'
+import { type ComponentType, useState, useCallback, useEffect, useLayoutEffect, useRef } from 'react'
+import { Text } from 'react-native'
 import { useIsFocused, useRouter } from 'expo-router'
 import { useWatch } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
@@ -9,16 +8,13 @@ import { useSheetHost } from '@/components/ui/sheet'
 import { ActionRow } from '@/components/ui/action-row'
 import { PillButton } from '@/components/ui/pill-button'
 import { CapacityNotice } from '@/components/ui/capacity-notice'
-import { HabitCreateActions } from './habit-create-actions'
 import { HabitCreateFrame } from './habit-create-frame'
 import { DiscardChangesSheet } from '@/components/ui/discard-changes-sheet'
-import { useFlag } from '@/hooks/use-flag'
 import { captureGuidedFlowCompleted } from '@/lib/posthog'
 import { GuidedHabitFlow, type GuidedHabitCompletion, type GuidedHabitFields } from './guided/guided-habit-flow'
 import { HabitResultDialog } from './guided/habit-result-dialog'
-import { QuestionFlowPlaceholder } from '@/components/ui/question-flow'
+import { HabitFlowWaiting } from '@/components/habits/guided/habit-flow-waiting'
 
-import { HabitFormFields } from './habit-form-fields'
 import { SubHabitEditor, type SubHabitEntry } from './create-habit-modal/sub-habit-editor'
 import { useAppToast } from '@/hooks/use-app-toast'
 import { useOverlayBack } from '@/hooks/use-overlay-back'
@@ -27,6 +23,7 @@ import type { SubmitOutcome } from '@orbit/shared/hooks'
 import { useDismissGuard } from '@/hooks/use-dismiss-guard'
 import { useHabitCreateNavigationGuard } from '@/hooks/use-habit-create-navigation-guard'
 import { useHabitForm } from '@/hooks/use-habit-form'
+import { useProfile } from '@/hooks/use-profile'
 import { useTagSelection } from '@/hooks/use-tag-selection'
 import { useCreateHabit } from '@/hooks/use-create-habit'
 import { useCreateSubHabit } from '@/hooks/use-create-sub-habit'
@@ -35,7 +32,6 @@ import {
   applyHabitFormMode,
   buildEmptyHabitFormValues,
   applyHabitEmojiSuggestion,
-  reportRefusedHabitSave,
   buildHabitFormPatchFromSuggestion,
   EMPTY_HABIT_FORM_PROPOSAL,
   buildParentHabitFormState,
@@ -136,6 +132,7 @@ interface CreateHabitModalProps {
   initialSuggestion?: HabitSuggestionDraft
   initialTitle?: string
   onCreated?: () => void
+  onHabitMade?: (habitId: string) => void
   initialDate?: string | null
   parentHabit?: NormalizedHabit | null
   recoveryMessage?: string
@@ -154,6 +151,7 @@ export function CreateHabitModal({
   open,
   onClose,
   onCreated,
+  onHabitMade,
   initialDate,
   initialTitle = '',
   initialSuggestion,
@@ -171,7 +169,6 @@ export function CreateHabitModal({
   const translate = allowanceText
   const { currentScheme, currentTheme } = useAppTheme()
   const tokens = createTokensV2(currentScheme, currentTheme)
-  const styles = useMemo(() => createStyles(tokens), [tokens])
   const createHabit = useCreateHabit()
   const createSubHabit = useCreateSubHabit()
   const suggestion = useHabitSuggestion()
@@ -180,18 +177,24 @@ export function CreateHabitModal({
   const [emojiFailure, setEmojiFailure] = useState<{ title: string; message: string; atLimit: boolean } | null>(null)
   const { showError, showSuccess, showInfo } = useAppToast()
   const isSubHabitMode = !!parentHabit
-  const guided = useFlag('orbit_guided_flows')
   const [saved, setSaved] = useState<{ id: string; optimistic: HabitResultItem } | null>(null)
   const [flowRun, setFlowRun] = useState(0)
+  const [previousOpen, setPreviousOpen] = useState(open)
+  if (previousOpen !== open) {
+    setPreviousOpen(open)
+    setFlowRun(0)
+  }
   const fieldsMounted = useMountedAfterFrame(deferFields)
   const [saveError, setSaveError] = useState<string | null>(null)
   const activeView = useUIStore((s) => s.activeView)
 
   const [pendingChecklistItem, setPendingChecklistItem] = useState('')
+  const { profile } = useProfile()
   const formHelpers = useHabitForm({
     initialData: {
       dueDate: initialDate ?? '',
     },
+    weekStartDay: profile?.weekStartDay,
   })
   const [suggestionRevision] = useState(createHabitFormSuggestionRevision)
   const [suggestionRequests] = useState(createSuggestionRequestCoordinator)
@@ -218,7 +221,6 @@ export function CreateHabitModal({
   }, [])
   const [reminderWasManuallyToggled, setReminderWasManuallyToggled] = useState(false)
   const [expandAdvancedSignal, setExpandAdvancedSignal] = useState(0)
-  const flushBufferedInputsRef = useRef<() => void>(() => {})
   const resolveSubHabitProposalRef = useRef<() => void>(() => {})
   const [initialTagIdsSnapshot, setInitialTagIdsSnapshot] = useState('[]')
   const [initialGoalIdsSnapshot, setInitialGoalIdsSnapshot] = useState('[]')
@@ -256,7 +258,7 @@ export function CreateHabitModal({
   const atGoalLimit = selectedGoalIds.length >= MAX_GOALS_PER_HABIT
   const isDirty = hasCreateHabitChanges({
     saved: saved !== null,
-    formDirty: formHelpers.form.formState.isDirty || pendingChecklistItem.length > 0,
+    formDirty: formHelpers.form.formState.isDirty || pendingChecklistItem.length > 0 || tags.newTagName.length > 0,
     selectedTagIds: tags.selectedTagIds,
     selectedGoalIds,
     subHabits,
@@ -266,11 +268,11 @@ export function CreateHabitModal({
     initialSubHabits: initialSubHabitsSnapshot,
     initialReminderTimes: initialReminderTimesSnapshot,
   })
-  const { sheetRef, closeSheet } = useSheetHost()
+  const { closeSheet } = useSheetHost()
   const [leaveAction, setLeaveAction] = useState<(() => void) | null>(null)
   const pendingNavigation = useRef<(() => void) | null>(null)
   useEffect(() => { leaveAction?.() }, [leaveAction])
-  const { waiting: submissionWaiting, run: runSubmission, release: releaseSubmission } = useSubmitHold()
+  const { waiting: submissionWaiting, isRunning: isSubmitting, run: runSubmission, release: releaseSubmission } = useSubmitHold()
   const finishClose = useCallback((action: () => void, automatic = false) => {
     if (presentation === 'screen') {
       setLeaveAction(() => action)
@@ -289,11 +291,19 @@ export function CreateHabitModal({
     active: open && presentation === 'screen' && isFocused,
     leaving: leaveAction !== null,
     onNavigate: (action) => {
+      if (isSubmitting()) return
       pendingNavigation.current = action
       dismissGuard.requestDismiss()
     },
   })
-  useOverlayBack(open && presentation === 'screen' && isFocused, dismissGuard.requestDismiss)
+  const requestClose = () => { if (!isSubmitting()) dismissGuard.requestDismiss() }
+  const stepBack = useRef<(() => void) | null>(null)
+  const pressBack = () => {
+    if (isSubmitting()) return
+    if (saved || !stepBack.current) dismissGuard.requestDismiss()
+    else stepBack.current()
+  }
+  useOverlayBack(open && presentation === 'screen' && isFocused, pressBack)
   const navigateToUpgrade = useCallback(() => {
     if (presentation === 'screen') {
       pendingNavigation.current = () => {
@@ -325,7 +335,9 @@ export function CreateHabitModal({
     if (!open) return
 
     void Promise.resolve().then(() => {
-      const { initialDate, initialTitle, initialSuggestion, parentHabit, activeView, formHelpers, tags } = resetOnOpenRef.current
+      const { initialDate, parentHabit, activeView, formHelpers, tags, ...opening } = resetOnOpenRef.current
+      const initialTitle = flowRun === 0 ? opening.initialTitle : ''
+      const initialSuggestion = flowRun === 0 ? opening.initialSuggestion : undefined
       const fallbackDate = initialDate ?? ''
 
       setPendingChecklistItem('')
@@ -362,6 +374,7 @@ export function CreateHabitModal({
       } else if (activeView === 'general') {
         formHelpers.setGeneral()
       }
+      formHelpers.form.reset(formHelpers.form.getValues())
 
       setInitialTagIdsSnapshot(
         JSON.stringify(
@@ -424,9 +437,6 @@ export function CreateHabitModal({
     [formHelpers.form],
   )
 
-  const handleBufferedInputsReady = useCallback((flush: () => void) => {
-    flushBufferedInputsRef.current = flush
-  }, [])
 
   const reportCreateFailure = useCallback((error: unknown) => {
     const code = extractBackendErrorCode(error)
@@ -441,15 +451,17 @@ export function CreateHabitModal({
       isSubHabitMode ? 'errors.createSubHabit' : 'errors.createHabit',
       isSubHabitMode ? 'subHabit' : 'habit',
     )
-    if (guided) setSaveError(message)
-    else showError(message)
-  }, [formHelpers, guided, isSubHabitMode, showError, translate])
+    setSaveError(message)
+  }, [formHelpers, isSubHabitMode, translate])
 
   const submitCreate = useCallback(async (startRequest: () => void, completion?: GuidedHabitCompletion): Promise<SubmitOutcome> => {
-    flushBufferedInputsRef.current()
+    if (saved) return 'stay'
 
     const subHabitValues = subHabits.map((entry) => entry.value)
-    if (!await formHelpers.form.trigger(undefined, { shouldFocus: true })) return 'stay'
+    if (!await formHelpers.form.trigger(undefined, { shouldFocus: true })) {
+      if (!formHelpers.openInvalidText()) setSaveError(formHelpers.validateAll())
+      return 'stay'
+    }
 
     const error = formHelpers.validateAll({
       reminderTimes,
@@ -458,7 +470,7 @@ export function CreateHabitModal({
       subHabits: subHabitValues,
     })
     if (error) {
-      reportRefusedHabitSave(error, { guided, showSaveError: setSaveError, getFieldState: formHelpers.form.getFieldState, showError })
+      setSaveError(error)
       return 'stay'
     }
     setSaveError(null)
@@ -468,7 +480,7 @@ export function CreateHabitModal({
     try {
       const title = data.isGeneral
         ? data.title.trim()
-        : getHabitPhraseTitle(data.title, resolveSupportedLocale(i18n.language), phraseOwnershipRef.current, guided)
+        : getHabitPhraseTitle(data.title, resolveSupportedLocale(i18n.language), phraseOwnershipRef.current, true)
       if (isSubHabitMode) {
         const subRequest = buildSubHabitRequest(
           { ...data, title },
@@ -488,11 +500,10 @@ export function CreateHabitModal({
           subHabitValues,
         )
         const created = await createHabit.mutateAsync(request)
-        if (guided) {
-          captureGuidedFlowCompleted('habit_create', completion?.stepCount ?? 0, completion?.usedAiRead ?? false)
-          setSaved({ id: created.id, optimistic: optimisticHabitResult(data) })
-          return 'stay'
-        }
+        captureGuidedFlowCompleted('habit_create', completion?.stepCount ?? 0, completion?.usedAiRead ?? false)
+        setSaved({ id: created.id, optimistic: optimisticHabitResult(data) })
+        onHabitMade?.(created.id)
+        return 'stay'
       }
       finishClose(() => { onClose(); onCreated?.() }, true)
       return 'leave'
@@ -501,6 +512,7 @@ export function CreateHabitModal({
       return 'stay'
     }
   }, [
+    saved,
     formHelpers,
     i18n.language,
     isSubHabitMode,
@@ -511,16 +523,14 @@ export function CreateHabitModal({
     reminderTimes,
     createHabit,
     createSubHabit,
-    guided,
     finishClose,
     onClose,
     onCreated,
+    onHabitMade,
     reportCreateFailure,
-    showError,
   ])
 
   const handleSuggestEmoji = useCallback(async () => {
-    flushBufferedInputsRef.current()
     const currentTitle = coalesceFormText(formHelpers.form.getValues('title'))
     const title = currentTitle.trim()
     if (!title) return EMPTY_HABIT_FORM_PROPOSAL
@@ -557,7 +567,6 @@ export function CreateHabitModal({
   }, [allowanceText, formHelpers, i18n.language, suggestionSessionId, showError, showInfo, showSuccess, suggestion, suggestionRequests, suggestionRevision, t])
 
   const handleSuggest = useCallback(async () => {
-    flushBufferedInputsRef.current()
     const currentTitle = coalesceFormText(formHelpers.form.getValues('title'))
     const title = currentTitle.trim()
     if (title.length === 0) return EMPTY_HABIT_FORM_PROPOSAL
@@ -645,37 +654,13 @@ export function CreateHabitModal({
         onRemoveSubHabit={removeSubHabit}
         onAddSubHabit={addSubHabit}
         tokens={tokens}
-        styles={styles}
       />
     ),
     }
   }
 
   function renderBody() {
-    if (fieldsMounted) return guided ? renderGuidedFlow() : renderFormFields()
-    return guided ? <QuestionFlowPlaceholder closeLabel={t('habits.flow.close')} onClose={dismissGuard.requestDismiss} /> : null
-  }
-
-  function renderFormFields() {
-    return (
-      <View style={styles.scrollContent}>
-        {recoveryMessage ? <Text style={{ color: tokens.fg2 }}>{recoveryMessage} {t('common.syncOrphanedDetail')}</Text> : null}
-        <HabitFormFields formHelpers={formHelpers} onFlushBufferedInputsReady={handleBufferedInputsReady} {...buildFieldProps()} />
-      </View>
-    )
-  }
-
-  function renderCreateActions() {
-    return (
-      <>
-          <View accessibilityLiveRegion="polite" style={createBoundary ? { paddingBottom: 12 } : undefined}>
-            <CreateBoundaryNotice boundary={createBoundary} onUpgrade={navigateToUpgrade} />
-          </View>
-          <HabitCreateActions task={formHelpers.form.watch('itemType') === 'task'} presentation={presentation} pending={isPending}
-            empty={watchedTitle.trim().length === 0} subHabit={isSubHabitMode}
-            onCancel={dismissGuard.requestDismiss} onSubmit={() => void runSubmission(submitCreate)} />
-      </>
-    )
+    return fieldsMounted ? renderGuidedFlow() : <HabitFlowWaiting onClose={requestClose} />
   }
 
   function renderGuidedFlow() {
@@ -693,7 +678,8 @@ export function CreateHabitModal({
         notice={<><RecoveryNotice message={recoveryMessage} /><CreateBoundaryNotice boundary={createBoundary} onUpgrade={navigateToUpgrade} /></>}
         createLabel={createLabel}
         onSubmit={(completion) => void runSubmission((startRequest) => submitCreate(startRequest, completion))}
-        onClose={dismissGuard.requestDismiss}
+        onClose={requestClose}
+        stepBack={stepBack}
       />
     )
   }
@@ -734,96 +720,18 @@ export function CreateHabitModal({
   return (
     <>
       {open ? (<HabitCreateFrame
-        guided={guided}
-        discardSheet={guided ? discardSheet : undefined}
+        discardSheet={discardSheet}
         result={result}
         presentation={presentation}
-        fromConversation={fromConversation}
         leaving={leaveAction !== null}
         leaveGuard={leaveGuard}
-        ref={sheetRef}
-        open
-        onClose={dismissGuard.canDismiss ? onClose : undefined}
-        onAttemptDismiss={dismissGuard.requestDismiss}
+        onAttemptDismiss={requestClose}
+        onBackPress={pressBack}
         title={sheetTitle}
-        actions={guided ? undefined : renderCreateActions()}
-
       >
         {renderBody()}
       </HabitCreateFrame>) : null}
       {open ? null : result}
-      {guided ? null : discardSheet}
     </>
   )
-}
-
-function createStyles(tokens: ReturnType<typeof createTokensV2>) {
-  return StyleSheet.create({
-    scrollContent: {
-      gap: 24,
-    },
-    subHabitsSection: {
-      gap: 8,
-    },
-    subHabitsList: {
-      gap: 8,
-    },
-    subHabitRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 8,
-      minHeight: 54,
-      borderRadius: 14,
-      backgroundColor: tokens.bgField,
-      borderWidth: 1,
-      borderColor: tokens.borderControl,
-      paddingLeft: SPACING.s12,
-      paddingRight: SPACING.s4,
-    },
-    subHabitIndex: {
-      width: 16,
-      textAlign: 'right',
-      fontFamily: 'GeistMono_400Regular',
-      fontSize: 12,
-      fontVariant: ['tabular-nums'],
-      letterSpacing: 0.24,
-      color: tokens.fg3,
-    },
-    subHabitInput: {
-      flex: 1,
-      minHeight: TOUCH_TARGET_MIN,
-      backgroundColor: 'transparent',
-      color: tokens.fg1,
-      fontFamily: 'Geist_400Regular',
-      fontSize: 14,
-      borderWidth: 0,
-      borderRadius: 0,
-      paddingVertical: SPACING.s8,
-      paddingHorizontal: SPACING.s0,
-    },
-    subHabitRemoveButton: {
-      width: TOUCH_TARGET_MIN,
-      height: TOUCH_TARGET_MIN,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    addSubHabitButton: {
-      minHeight: TOUCH_TARGET_MIN,
-      flexDirection: 'row',
-      alignItems: 'center',
-      alignSelf: 'flex-start',
-      gap: 8,
-      paddingHorizontal: SPACING.s12,
-      paddingVertical: SPACING.s8,
-      borderRadius: 999,
-      borderWidth: 1,
-      borderColor: tokens.hairline,
-      backgroundColor: tokens.bgElev,
-    },
-    addSubHabitText: {
-      fontFamily: 'Geist_500Medium',
-      fontSize: 14,
-      color: tokens.fg2,
-    },
-  })
 }

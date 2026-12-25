@@ -8,23 +8,6 @@ import { plural } from '@/lib/plural'
 
 describe('mobile i18n interpolation', () => {
   it.each([
-    { locale: 'en', count: 0, expected: 'No keys yet' },
-    { locale: 'en', count: 1, expected: '1 active key' },
-    { locale: 'en', count: 3, expected: '3 active keys' },
-    { locale: 'pt-BR', count: 0, expected: 'Nenhuma chave ainda' },
-    { locale: 'pt-BR', count: 1, expected: '1 chave ativa' },
-    { locale: 'pt-BR', count: 3, expected: '3 chaves ativas' },
-  ])('renders the active key count in $locale for $count keys', async ({ locale, count, expected }) => {
-    await i18n.changeLanguage(locale)
-
-    expect(count === 0
-      ? i18n.t('profile.apiKeys.noKeys')
-      : i18n.t('profile.apiKeys.activeCount', { count })).toBe(expected)
-
-    await i18n.changeLanguage('en')
-  })
-
-  it.each([
     { locale: 'en', one: '1 step', other: '2 steps', diff: 'Date: from Not set to Monday', more: 'and 30 more' },
     { locale: 'pt-BR', one: '1 etapa', other: '2 etapas', diff: 'Data: de Não definido para segunda-feira', more: 'e mais 30' },
   ])('renders preview and trace copy in $locale', async ({ locale, one, other, diff, more }) => {
@@ -46,18 +29,15 @@ describe('mobile i18n interpolation', () => {
   it.each([
     {
       locale: 'en',
-      manual: 'Update progress. Reaching the target completes the goal.',
       open: 'This goal reached its target but is still open. Complete it when you are ready.',
     },
     {
       locale: 'pt-BR',
-      manual: 'Atualize o progresso. Ao bater a meta, ela é concluída.',
       open: 'Você bateu esta meta, mas ela continua ativa. Conclua quando quiser.',
     },
-  ])('renders truthful goal completion copy through the app i18n instance in $locale', async ({ locale, manual, open }) => {
+  ])('renders truthful goal completion copy through the app i18n instance in $locale', async ({ locale, open }) => {
     await i18n.changeLanguage(locale)
 
-    expect(i18n.t('goals.detail.manualProgress')).toBe(manual)
     expect(i18n.t('goals.detail.completeWhy')).toBe(open)
   })
 
@@ -75,7 +55,7 @@ describe('mobile i18n interpolation', () => {
   it('matches web plural selection for scoped bulk and calendar copy', () => {
     expect(
       plural(i18n.t('habits.bulkDeleteMessage', { count: 1 }), 1),
-    ).toBe('This removes 1 habit and any sub-habits. You can undo it from the message that appears.')
+    ).toBe('This deletes 1 habit and any sub-habits. You can undo it from the message that appears.')
     expect(plural(i18n.t('undo.habitsDeleted', { count: 1 }), 1)).toBe('1 habit deleted')
     expect(plural(i18n.t('undo.habitsDeleted', { count: 2 }), 2)).toBe('2 habits deleted')
     expect(
@@ -90,7 +70,6 @@ describe('mobile i18n interpolation', () => {
     expect(plural(i18n.t('goals.deadline.daysLeft', { n: 1 }), 1)).toBe('1 day left')
     expect(plural(i18n.t('goals.deadline.daysLeft', { n: 3 }), 3)).toBe('3 days left')
     expect(plural(i18n.t('habits.frequency.everyNWeeks', { n: 2 }), 2)).toBe('Every 2 weeks')
-    expect(plural(i18n.t('habits.breakdown.createdSuccess', { n: 2 }), 2)).toBe('Created 2 habits successfully')
   })
 
   it.each([
@@ -122,7 +101,7 @@ const localeCases = [
       repairEmpty: 'The gap is still open, but no freeze is banked to cover it. This repair offer ends today.',
       daysLeft: '2 days left',
     },
-    named: 'Completion on Monday: 80%',
+    named: 'Monday: 80% completion',
     created: "Created 'Corrida'",
     streak: '4-day streak',
   },
@@ -138,7 +117,7 @@ const localeCases = [
       repairEmpty: 'A lacuna continua em aberto, mas não há congelamento guardado para cobri-la. Esta oferta de reparo termina hoje.',
       daysLeft: 'Faltam 2 dias',
     },
-    named: 'Conclusão em segunda-feira: 80%',
+    named: 'segunda-feira: 80% de conclusão',
     created: "'Corrida' criado",
     streak: 'Sequência de 4 dias',
   },
@@ -163,13 +142,13 @@ describe.each(localeCases)('mobile i18n in $locale', ({ locale, one, other, name
 it.each([
   {
     locale: 'en',
-    one: 'You closed one goal this period.',
-    other: 'You closed 4 goals this period.',
+    one: 'You completed one goal in this period.',
+    other: 'You completed 4 goals in this period.',
   },
   {
     locale: 'pt-BR',
-    one: 'Você fechou uma meta neste período.',
-    other: 'Você fechou 4 metas neste período.',
+    one: 'Você concluiu uma meta neste período.',
+    other: 'Você concluiu 4 metas neste período.',
   },
 ])('renders exact Wrapped goal captions in $locale', async ({ locale, one, other }) => {
   await i18n.changeLanguage(locale)
@@ -184,15 +163,14 @@ afterAll(async () => {
 
 describe('native plural messages', () => {
   it.each([
-    { locale: 'en', suffix: ['selected', 'selected', 'selected'], unit: ['days', 'day', 'days'], habit: ['no habits', 'one habit', '2 habits'], trial: ['0 days remaining', '1 day remaining', '2 days remaining'] },
-    { locale: 'pt-BR', suffix: ['selecionados', 'selecionado', 'selecionados'], unit: ['dias', 'dia', 'dias'], habit: ['nenhum hábito', 'um hábito', '2 hábitos'], trial: ['faltam 0 dias', 'falta 1 dia', 'faltam 2 dias'] },
-  ])('renders count, n and days selectors without a plural wrapper in $locale', async ({ locale, suffix, unit, habit, trial }) => {
+    { locale: 'en', suffix: ['0 selected', '1 selected', '2 selected'], habit: ['no habits', 'one habit', '2 habits'], trial: ['0 trial days left', '1 trial day left', '2 trial days left'] },
+    { locale: 'pt-BR', suffix: ['0 selecionados', '1 selecionado', '2 selecionados'], habit: ['nenhum hábito', 'um hábito', '2 hábitos'], trial: ['Faltam 0 dias de teste', 'Falta 1 dia de teste', 'Faltam 2 dias de teste'] },
+  ])('renders count, n and days selectors without a plural wrapper in $locale', async ({ locale, suffix, habit, trial }) => {
     await i18n.changeLanguage(locale)
     for (const count of [0, 1, 2]) {
-      expect(i18n.t('common.selectedSuffix', { count })).toBe(suffix[count])
-      expect(i18n.t('celebration.streak.unit', { count })).toBe(unit[count])
+      expect(i18n.t('common.selected', { n: count })).toBe(suffix[count])
       expect(i18n.t('habits.count', { n: count })).toBe(habit[count])
-      expect(i18n.t('profile.subscription.trialDaysLeft', { days: count })).toBe(trial[count])
+      expect(i18n.t('upgrade.convert.trialDaysLeft', { days: count })).toBe(trial[count])
     }
   })
 })

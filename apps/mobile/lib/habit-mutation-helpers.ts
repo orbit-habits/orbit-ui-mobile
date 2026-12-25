@@ -1,18 +1,19 @@
-import type { HabitListKey, HabitListSnapshots } from '@orbit/shared/query'
-import type { QueryClient } from '@tanstack/react-query'
 import {
   gamificationKeys,
   goalKeys,
   habitKeys,
   invalidateHabitFamily,
   profileKeys,
-  refetchHabitLists,
+  refetchHabitLists, refetchHabitDetails,
   restoreCachedHabitLists,
   tagKeys,
   updateCachedHabitLists,
   updateHabitListsForDate as updateCachedHabitListsForDate,
+  type HabitListKey,
+  type HabitListSnapshots,
   type ShownQuery,
 } from '@orbit/shared/query'
+import type { QueryClient } from '@tanstack/react-query'
 import {
   extractBackendStatus,
   findHabitInList,
@@ -443,9 +444,8 @@ export function invalidateHabitMutationQueries(
   }
 
   if (options?.habitId) {
+    refetchHabitDetails(queryClient, options.habitId)
     invalidations.push(
-      queryClient.invalidateQueries({ queryKey: habitKeys.detail(options.habitId) }),
-      queryClient.invalidateQueries({ queryKey: habitKeys.fullDetail(options.habitId) }),
       invalidateFamily(habitKeys.logs(options.habitId)),
       invalidateFamily(habitKeys.metrics(options.habitId)),
     )

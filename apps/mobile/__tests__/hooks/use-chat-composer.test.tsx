@@ -7,14 +7,13 @@ import { captureException } from '@sentry/react-native'
 import { makeOneSmallStepCard,questionBlockFixture,questionAnswersFixture,choiceBlockFixture,pickListBlockFixture,makeHeldHabitMessage,makeAgentOperationResult } from '@orbit/shared/test-support/chat-fixtures'
 import React from 'react'
 import type { ReactTestInstance } from 'react-test-renderer'
-import { AstraButton } from '@/components/shell/astra-button'
+import { OrbitDoor } from '@/components/scene/orbit-door'
 import { useChatComposerAttachments } from '@/hooks/use-chat-composer-attachments'
 import Animated from 'react-native-reanimated'
 import { afterEach,beforeEach,describe,expect,it,onTestFinished,vi } from 'vitest'
 import { installFormDataPatch } from 'expo/src/winter/FormData'
 import { convertFormDataAsync } from 'expo/src/winter/fetch/convertFormData'
 import { API } from '@orbit/shared/api'
-import { createApiClientError } from '@orbit/shared/utils'
 import { buildChatClientContext,buildComposerChips,CHAT_STREAM_IDLE_TIMEOUT_MS,createConversationHistory } from '@orbit/shared/chat'
 import { createMockHabit,createMockProfile,createMockProactiveItem } from '@orbit/shared/__tests__/factories'
 import { apiKeyKeys,calendarKeys,gamificationKeys,goalKeys,habitKeys,notificationKeys,profileKeys,referralKeys,subscriptionKeys,tagKeys } from '@orbit/shared/query'
@@ -145,6 +144,7 @@ vi.mock('expo/fetch', () => ({
 }))
 
 vi.mock('expo-router', () => ({
+  Link: ({ children }: { children?: React.ReactNode }) => children,
   DarkTheme: { colors: {} },
   DefaultTheme: { colors: {} },
   Stack: Object.assign(({ children }: { children?: React.ReactNode }) => children, {
@@ -190,7 +190,7 @@ vi.mock('react-native-svg', () => ({
   Circle: () => null,
 }))
 vi.mock('expo-status-bar', () => ({ StatusBar: () => null }))
-vi.mock('expo-router/react-navigation', () => ({}))
+vi.mock('expo-router/react-navigation', async () => ({ NavigationContext: (await import('react')).createContext(undefined) }))
 vi.mock('react-native-gesture-handler', () => ({ GestureHandlerRootView: ({ children }: { children?: React.ReactNode }) => children }))
 vi.mock('@sentry/react-native', () => ({ captureException: vi.fn(), wrap: (component: unknown) => component }))
 vi.mock('@/lib/providers', () => ({ Providers: ({ children }: { children?: React.ReactNode }) => children, useCaptureReady: () => false }))
@@ -201,7 +201,6 @@ vi.mock('@/hooks/use-gamification', () => ({
   useStreakInfo: () => ({ data: { currentStreak: 0, isFrozenToday: false } }),
 }))
 vi.mock('@/hooks/use-timezone-auto-sync', () => ({ useTimezoneAutoSync: vi.fn() }))
-vi.mock('@/hooks/use-habits', () => ({ useTotalHabitCount: () => 0 }))
 vi.mock('@/lib/use-app-theme', () => ({ useAppTheme: () => ({ currentScheme: 'orange', currentTheme: 'dark', surfaces: { elevated: { backgroundColor: '#18181b' }, screen: { backgroundColor: '#111111' } } }) }))
 vi.mock('@/lib/orbit-widget', () => ({ syncWidgetTheme: vi.fn().mockResolvedValue(undefined) }))
 vi.mock('@/lib/back-navigation', () => ({ dismissOrFallback: vi.fn(), getAndroidBackFallbackRoute: () => null }))
@@ -227,13 +226,13 @@ vi.mock('@/components/message-bubble', async importOriginal => {
     ? <actual.MessageBubble {...props} /> : React.createElement('Text', null, props.message.content) }
 })
 vi.mock('@/components/ui/markdown', () => ({ Markdown: () => null }))
-vi.mock('@/components/goals/goal-detail-drawer', () => ({ GoalDetailDrawer: () => null }))
+vi.mock('@/components/goals/goal-page-overlay', () => ({ GoalPageOverlay: () => null }))
 vi.mock('@/components/chat/conversation', () => ({ AstraConversation: ({ chat }: { chat: ReturnType<typeof useChatComposer> }) => { mocks.composerProps = chat.composerProps; return <ShellComposer {...chat.composerProps} /> } }))
 vi.mock('@/components/shell/composer', async (importOriginal) => {
   const original = await importOriginal<typeof import('@/components/shell/composer')>()
   return { Composer: (props: React.ComponentProps<typeof original.Composer>) => { mocks.composerProps = props; return <original.Composer {...props} /> } }
 })
-vi.mock('@/components/shell/shell-412', () => ({ Shell412: ({ composer, astraButton, conversationOpen, conversation }: { composer?: React.ReactNode; astraButton?: boolean; conversationOpen?: boolean; conversation?: React.ReactNode }) => conversationOpen ? conversation : <>{composer}{astraButton ? <AstraButton /> : null}</> }))
+vi.mock('@/components/shell/shell-412', () => ({ Shell412: ({ composer, tabBar, conversationOpen, conversation }: { composer?: React.ReactNode; tabBar?: React.ReactNode; conversationOpen?: boolean; conversation?: React.ReactNode }) => conversationOpen ? conversation : <>{composer}{tabBar ? <OrbitDoor place={{ value: { left: 0, top: 0, width: 64, height: 64 } } as never} /> : null}</> }))
 vi.mock('@/components/throttle-screen', () => ({ ThrottleScreen: () => null }))
 vi.mock('@/components/upgrade-required-screen', () => ({ UpgradeRequiredScreen: () => null }))
 vi.mock('@/lib/capture-mode', () => ({ captureBuildEnabled: false, captureRequestProbeIdFromUrl: () => null, captureRouteProbeId: () => 'capture-probe', shouldExposeOnboardingRoute: () => false }))
@@ -466,7 +465,7 @@ function ComposerConversationHarness() {
   const open = useUIStore((state) => state.astraConversationOpen)
   return <ConversationShell
     tabBar={null}
-    composer={<ShellComposer {...chat.composerProps} onOpenConversation={() => useUIStore.getState().setAstraConversationOpen(true)} conversationLabel="Talk to Orbit" />}
+    composer={<ShellComposer {...chat.composerProps} onOpenConversation={() => useUIStore.getState().setAstraConversationOpen(true)} />}
     conversation={<Conversation chat={chat} />}
     conversationOpen={open}
     conversationLabel="Astra"
@@ -612,6 +611,27 @@ describe('mobile useChatComposer', () => {
     }
   })
 
+  it('sends one request when the person presses twice while the history prepares', async () => {
+    let finish!: (ready: boolean) => void
+    vi.mocked(conversationHistory.isReady).mockReturnValueOnce(false).mockReturnValueOnce(false)
+    vi.mocked(conversationHistory.prepareSend).mockImplementation(() => new Promise(resolve => { finish = resolve }))
+    mocks.openChatStream.mockImplementation(() => Promise.resolve(sseStreamResponse(finalFrame(makeChatResponse()))))
+    const composer = await renderComposer()
+    TestRenderer.act(() => composer.current.setInput('One request'))
+    const presses: Promise<void>[] = []
+    const finishes: ((ready: boolean) => void)[] = []
+    TestRenderer.act(() => { presses.push(composer.current.sendMessage()); finishes.push(finish) })
+    expect(composer.current.composerProps.state).toBe('sending')
+    TestRenderer.act(() => { presses.push(composer.current.sendMessage()); finishes.push(finish) })
+    await TestRenderer.act(async () => { finishes.forEach(end => end(true)); await Promise.all(presses) })
+    vi.mocked(conversationHistory.prepareSend).mockImplementation(() => Promise.resolve(true))
+    vi.mocked(conversationHistory.isReady).mockReset().mockReturnValue(true)
+    expect(mocks.openChatStream).toHaveBeenCalledOnce()
+    expect(useChatStore.getState().messages.filter(message => message.role === 'user')).toHaveLength(1)
+    expect(useChatStore.getState().queuedPrompts).toEqual([])
+    expect(composer.current.composerProps.state).toBe('idle')
+  })
+
   it('retains the returned conversation id on every later turn with legacy history', async () => {
     const conversationId = '00000000-0000-4000-8000-000000000010'
     mocks.openChatStream.mockImplementation(() => Promise.resolve(sseStreamResponse(finalFrame(makeChatResponse({ conversationId })))))
@@ -702,15 +722,16 @@ describe('mobile useChatComposer', () => {
     TestRenderer.act(() => inputHosts(tree)[0].props.onChangeText(draft))
     await TestRenderer.act(async () => { inputHosts(tree)[0].props.onSubmitEditing(); await Promise.resolve() })
     const notice = i18n.t('chat.dailyBudgetReached')
-    expect(visibleComposerRoot(tree).findAllByType('Text').filter((node: { props: { children?: unknown } }) => node.props.children === notice)).toHaveLength(1)
-    expect(inputHosts(tree)[0].props.value).toBe(draft)
+    const noticeCount = () => visibleComposerRoot(tree).findAllByType('Text').filter((node: { props: { children?: unknown } }) => node.props.children === notice).length
+    expect(noticeCount()).toBe(1)
+    expect(inputHosts(tree)).toHaveLength(0)
+    expect(useChatStore.getState().draft).toBe(draft)
     expect(visibleMessageTexts(tree)).not.toContain(i18n.t('chat.sendError'))
-    expect(visibleComposerRoot(tree).findAll((node: { type: unknown; props: { accessibilityLabel?: string } }) => node.type === 'Pressable' && node.props.accessibilityLabel === i18n.t('shell.composer.retry'))).toHaveLength(0)
-    await TestRenderer.act(async () => { inputHosts(tree)[0].props.onSubmitEditing(); await Promise.resolve() })
+    expect(visibleComposerRoot(tree).findAll((node: { type: unknown; props: { accessibilityLabel?: string } }) => node.type === 'Pressable' && [i18n.t('shell.composer.retry'), i18n.t('shell.composer.send')].includes(node.props.accessibilityLabel ?? ''))).toHaveLength(0)
     expect(mocks.openChatStream).toHaveBeenCalledTimes(1)
     await TestRenderer.act(async () => { useUIStore.getState().setAstraConversationOpen(false); await Promise.resolve() })
-    expect(visibleComposerRoot(tree).findAllByType('Text').filter((node: { props: { children?: unknown } }) => node.props.children === notice)).toHaveLength(1)
-    expect(inputHosts(tree)[0].props.value).toBe(draft)
+    expect(noticeCount()).toBe(1)
+    expect(useChatStore.getState().draft).toBe(draft)
   })
 
   it.each(['http', 'sse'] as const)('blocks choice retries after a daily ceiling over %s', async transport => {
@@ -721,17 +742,23 @@ describe('mobile useChatComposer', () => {
     const tree = await renderConversationHarness()
     await TestRenderer.act(async () => { useUIStore.getState().setAstraConversationOpen(true); await Promise.resolve() })
     const radios = () => visibleComposerRoot(tree).findAll((node: { type: unknown; props: { accessibilityRole?: string } }) => typeof node.type === 'string' && node.props.accessibilityRole === 'radio')
-    const { IconButton: AnswerButton } = await import('@/components/ui/icon-button')
-    const submit = () => tree.root.findAllByType(AnswerButton).find((node: { props: { label?: string } }) => node.props.label === 'chat.choice.submit')!
+    const { PillButton: AnswerButton } = await import('@/components/ui/pill-button')
+    const submit = () => tree.root.findAllByType(AnswerButton).find((node: { props: { children?: unknown } }) => node.props.children === 'chat.choice.submit')!
     await TestRenderer.act(async () => { radios()[2]!.props.onPress(); await Promise.resolve() })
-    await TestRenderer.act(async () => { await submit().props.onClick() })
-    expect(submit().props.disabled).toBe(true)
+    await TestRenderer.act(async () => { await submit().props.onPress() })
     expect(visibleComposerRoot(tree).findAllByType('Text').filter((node: { props: { children?: unknown } }) => node.props.children === 'chat.dailyBudgetReached')).toHaveLength(1)
+    expect(radios()).toHaveLength(0)
+    const optionsButton = () => tree.root.findAll((node: { type: unknown; props: { accessibilityLabel?: string } }) => node.type === 'Pressable' && node.props.accessibilityLabel === 'common.options')[0]!
+    TestRenderer.act(() => optionsButton().props.onPress())
+    const history = tree.root.findAll((node: { type: unknown; props: { accessibilityRole?: string } }) => node.type === 'Pressable' && node.props.accessibilityRole === 'menuitem')
+      .find((node: { findAllByType: (type: string) => { props: { children: string } }[] }) => node.findAllByType('Text')[0]!.props.children === 'chat.conversation.history')!
+    await TestRenderer.act(async () => { history.props.onPress(); await Promise.resolve() })
+    expect(submit().props.disabled).toBe(true)
     expect(visibleMessageTexts(tree)).not.toContain('chat.choice.invalid')
     expect(visibleMessageTexts(tree)).not.toContain('chat.choice.error')
     expect(visibleMessageTexts(tree)).not.toContain('Preparing')
     expect(useChatStore.getState().draft).toBe('Keep this draft')
-    await TestRenderer.act(async () => { await submit().props.onClick() })
+    await TestRenderer.act(async () => { await submit().props.onPress() })
     expect(mocks.openChatStream).toHaveBeenCalledTimes(1)
   })
 
@@ -1263,33 +1290,22 @@ describe('mobile useChatComposer', () => {
     expect(useChatStore.getState().queuedPrompts.map(prompt => prompt.content)).toEqual(queued ? ['Next message'] : [])
   })
 
-  it.each(['', 'Existing draft'])('keeps voice reachable at the limit through transcription with draft=%j', async (draft) => {
-    mocks.state.profile = createMockProfile({ aiMessagesUsed: 5, aiMessagesLimit: 5 })
+  it.each(['', 'Existing draft'])('draws a moment page with no field and no voice control at the limit, and keeps the draft %j', async (draft) => {
+    mocks.state.profile = createMockProfile({ hasProAccess: false, aiMessagesUsed: 5, aiMessagesLimit: 5 })
     useChatStore.setState({ draft, draftHydrated: true })
     useUIStore.getState().setAstraConversationOpen(true)
     const tree = await renderConversationHarness()
-    const voiceControl = (label: string) => visibleComposerRoot(tree).findAll((node: { type: unknown; props: { accessibilityLabel?: string } }) =>
-      node.type === 'Pressable' && node.props.accessibilityLabel === label)[0]
-    expect(voiceControl('shell.composer.voice.start')?.props.disabled).toBe(false)
-    mocks.toggleRecording.mockImplementation(() => { mocks.state.isRecording = !mocks.state.isRecording })
-    TestRenderer.act(() => voiceControl('shell.composer.voice.start').props.onPress())
+    const controls = (...labels: string[]) => visibleComposerRoot(tree).findAll((node: { type: unknown; props: { accessibilityLabel?: string } }) =>
+      node.type === 'Pressable' && labels.includes(node.props.accessibilityLabel ?? ''))
+    const links = () => visibleComposerRoot(tree).findAll((node: { props: { href?: string } }) => typeof node.props.href === 'string').map((node: { props: { href: string } }) => node.props.href)
+    expect(inputHosts(tree)).toHaveLength(0)
+    expect(controls('shell.composer.voice.start', 'shell.composer.voice.stop', 'shell.composer.send', 'shell.composer.actions')).toHaveLength(0)
+    expect(visibleMessageTexts(tree)).toContain('chat.limit.title')
+    expect(links()).toEqual(['/upgrade', '/'])
+    TestRenderer.act(() => { mocks.state.isRecording = true })
     await TestRenderer.act(() => tree.update(<ComposerConversationHarness />))
-    TestRenderer.act(() => voiceControl('shell.composer.voice.stop').props.onPress())
-    await TestRenderer.act(() => tree.update(<ComposerConversationHarness />))
-    expect(voiceControl('shell.composer.voice.stop')).toBeUndefined()
-    mocks.state.isTranscribing = true
-    await TestRenderer.act(() => tree.update(<ComposerConversationHarness />))
-    expect(voiceControl('shell.composer.voice.stop').props.disabled).toBe(true)
-    mocks.state.isTranscribing = false
-    mocks.state.transcript = 'Recorded message'
-    await TestRenderer.act(() => tree.update(<ComposerConversationHarness />))
-    expect(inputHosts(tree)[0].props.value).toBe(draft ? `${draft} Recorded message` : 'Recorded message')
-    expect(inputHosts(tree)[0].props.editable).toBe(false)
-    expect(voiceControl('shell.composer.voice.start')?.props.disabled).toBe(false)
-    expect(voiceControl('shell.composer.send')).toBeUndefined()
-    TestRenderer.act(() => voiceControl('shell.composer.voice.start').props.onPress())
-    await TestRenderer.act(() => tree.update(<ComposerConversationHarness />))
-    expect(voiceControl('shell.composer.voice.stop')).toBeDefined()
+    expect(controls('shell.composer.voice.stop')).toHaveLength(0)
+    expect(useChatStore.getState().draft).toBe(draft)
     expect(mocks.openChatStream).not.toHaveBeenCalled()
   })
 
@@ -1920,10 +1936,13 @@ describe('mobile useChatComposer', () => {
     let thread!: ReturnType<typeof TestRenderer.create>
     await TestRenderer.act(() => { thread = TestRenderer.create(<Harness />); mountedTrees.push(thread) })
     const radios = () => thread.root.findAll((node: { type: unknown; props: { accessibilityRole?: string } }) => typeof node.type === 'string' && node.props.accessibilityRole === 'radio')
-    const { IconButton: AnswerButton } = await import('@/components/ui/icon-button')
-    const submit = () => thread.root.findAllByType(AnswerButton).find((node: { props: { label?: string } }) => node.props.label === 'chat.choice.submit')!.props.onClick()
+    const { PillButton: AnswerButton } = await import('@/components/ui/pill-button')
+    const submit = () => thread.root.findAllByType(AnswerButton).find((node: { props: { children?: unknown } }) => node.props.children === 'chat.choice.submit')!.props.onPress()
     await TestRenderer.act(() => {
       radios()[2]!.props.onPress()
+      thread.root.findAllByType(AnswerButton).find((node: { props: { children?: unknown } }) => node.props.children === 'chat.choice.freeText')!.props.onPress()
+    })
+    await TestRenderer.act(() => {
       thread.root.findAllByType('TextInput').find((node: { props: { maxLength?: number } }) => node.props.maxLength === 500)!.props.onChangeText('After work')
     })
     await TestRenderer.act(async () => { submit(); await Promise.resolve() })
@@ -3355,7 +3374,7 @@ describe('mobile useChatComposer', () => {
   })
 
   it.each([4, 5, 6])('shows the empty invitation only below the daily limit with %s messages used', async (aiMessagesUsed) => {
-    mocks.state.profile = createMockProfile({ aiMessagesUsed, aiMessagesLimit: 5 })
+    mocks.state.profile = createMockProfile({ hasProAccess: false, aiMessagesUsed, aiMessagesLimit: 5 })
     function Harness() {
       const chat = useChatComposer({ isOnline: true, offlineTitle: 'Offline' })
       return <Conversation chat={chat} />
@@ -3369,16 +3388,22 @@ describe('mobile useChatComposer', () => {
     const texts = visibleMessageTexts(tree)
     const suggestionGroups = tree.root.findAll((node: { type: unknown; props: { accessibilityLabel?: string } }) =>
       typeof node.type === 'string' && node.props.accessibilityLabel === 'shell.composer.suggestionsLabel')
+    const links = tree.root.findAll((node: { props: { href?: string } }) => typeof node.props.href === 'string').map((node: { props: { href: string } }) => node.props.href)
 
     expect(useChatStore.getState().messages).toEqual([])
     if (aiMessagesUsed < 5) {
-      expect(texts).toContain('chat.empty.title')
+      expect(texts).toContain('shell.composer.placeholder')
       expect(texts).toContain('aiDisclosure.notMedicalAdvice')
       expect(suggestionGroups).toHaveLength(1)
+      expect(inputHosts(tree)).toHaveLength(1)
+      expect(links).toEqual([])
     } else {
-      expect(texts).not.toContain('chat.empty.title')
+      expect(texts).toContain('chat.limit.title')
+      expect(texts.filter(text => text === 'chat.limitReachedError')).toHaveLength(1)
+      expect(texts).not.toContain('shell.composer.placeholder')
       expect(suggestionGroups).toHaveLength(0)
-      expect(texts.filter(text => text === 'shell.composer.limit.reason:{"allowance":5}')).toHaveLength(1)
+      expect(inputHosts(tree)).toHaveLength(0)
+      expect(links).toEqual(['/upgrade', '/'])
     }
   })
 
@@ -3844,7 +3869,7 @@ describe('mobile useChatComposer', () => {
     ['en', 'rename', 'Rename', 'Rename the habit "Ler"'],
     ['en', 'pauseThisWeek', 'Pause this week', 'Pause the habit "Ler" this week'],
     ['pt-BR', 'rename', 'Renomear', 'Renomear o hábito "Ler"'],
-    ['pt-BR', 'pauseThisWeek', 'Pausar esta semana', 'Pausar o hábito "Ler" esta semana'],
+    ['pt-BR', 'pauseThisWeek', 'Pausar a semana', 'Pausar o hábito "Ler" esta semana'],
   ] as const)('sends the named habit detail request in %s for %s', async (locale, action, label, prompt) => {
     mocks.locale = locale
     await i18n.changeLanguage(locale)

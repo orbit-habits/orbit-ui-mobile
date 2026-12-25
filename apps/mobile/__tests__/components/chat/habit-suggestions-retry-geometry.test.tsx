@@ -13,7 +13,6 @@ vi.unmock('react-i18next')
 vi.mock('@/lib/use-app-theme', () => ({ useAppTheme: () => ({ currentScheme: 'orange', currentTheme: 'dark' }) }))
 vi.mock('@/lib/motion', async (importOriginal) => ({ ...await importOriginal<typeof import('@/lib/motion')>(), usePrefersReducedMotion: () => true }))
 vi.mock('expo-router', () => ({ useRouter: () => ({ push: vi.fn() }) }))
-vi.mock('@/hooks/use-habits', () => ({ useHabits: vi.fn(), useLogHabit: vi.fn(), useHabitMetrics: vi.fn() }))
 vi.mock('@/hooks/use-habit-logging', () => ({ useLogHabit: vi.fn() }))
 vi.mock('@/hooks/use-profile', () => ({ useProfile: () => ({ profile: { timeZone: 'UTC' } }) }))
 const mocks = vi.hoisted(() => ({ refine: vi.fn(), preview: vi.fn(), scheduleError: false }))
@@ -58,7 +57,7 @@ async function mount(existing: boolean) {
   const part = message.parts![0]!
   if (part.type !== 'block' || part.kind !== 'habitSuggestions') throw new Error('The fixture carries no habit suggestions block')
   let tree!: Tree
-  await act(() => { tree = create(<View style={{ paddingHorizontal: PADDING.screenGutter }}><HabitSuggestionsCard card={part.block} message={message} /></View>) as Tree })
+  await act(() => { tree = create(<View style={{ paddingHorizontal: PADDING.screenGutter }}><HabitSuggestionsCard card={part.block} message={message} /></View>) })
   return tree
 }
 

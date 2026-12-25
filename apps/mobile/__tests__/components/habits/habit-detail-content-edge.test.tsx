@@ -1,3 +1,4 @@
+import { isSmallScreen, SCREEN_MARGIN } from '@orbit/shared/theme'
 import React from 'react'
 import { act, create } from 'react-test-renderer'
 import { ScrollView, StyleSheet, View, type ViewStyle } from 'react-native'
@@ -12,6 +13,7 @@ import { applyBorderWidths } from '@/__tests__/support/yoga-borders'
 
 const state = vi.hoisted(() => ({ loading: false, profileLoading: false }))
 
+vi.mock('@/hooks/use-duplicate-habit', () => ({ useDuplicateHabit: () => ({ mutateAsync: vi.fn(), isPending: false }) }))
 vi.mock('expo-clipboard', () => ({ setStringAsync: vi.fn().mockResolvedValue(true), getStringAsync: vi.fn().mockResolvedValue('') }))
 vi.mock('expo-router', () => ({ useIsFocused: () => true, useRouter: () => ({ back: vi.fn(), replace: vi.fn(), push: vi.fn() }) }))
 vi.mock('@/hooks/use-profile', () => ({ useProfile: () => ({ profile: state.profileLoading ? undefined : createMockProfile() }) }))
@@ -21,16 +23,10 @@ vi.mock('@/hooks/use-habit-queries', () => ({
   useHabitMetrics: () => ({ data: undefined, isLoading: false, isError: false }),
   useHabits: () => ({ data: { habitsById: new Map([['habit-1', makeHabitDetailScopedParent()]]) }, isLoading: false, isError: false }),
 }))
-vi.mock('@/hooks/use-habits', () => ({
-  useLogHabit: () => ({ mutateAsync: vi.fn() }),
-  useUpdateHabit: () => ({ mutateAsync: vi.fn(), isPending: false }),
-  useUpdateChecklist: () => ({ mutateAsync: vi.fn() }),
-  useDeleteHabit: () => ({ mutateAsync: vi.fn() }),
-}))
 
 vi.mock('@/hooks/use-habit-logging', () => {
 
-return { useLogHabit: () => ({ mutateAsync: vi.fn() }) }
+return { useSkipHabit: () => ({ mutateAsync: vi.fn(), isPending: false }), useLogHabit: () => ({ mutateAsync: vi.fn() }) }
 })
 
 vi.mock('@/hooks/use-update-habit', () => {
@@ -60,6 +56,8 @@ function applyColumnStyle(node: YogaNode, style: ViewStyle) {
   if (typeof style.flex === 'number') node.setFlex(style.flex)
   if (typeof style.flexGrow === 'number') node.setFlexGrow(style.flexGrow)
   if (typeof style.paddingHorizontal === 'number') node.setPadding(Yoga.EDGE_HORIZONTAL, style.paddingHorizontal)
+  if (typeof style.paddingLeft === 'number') node.setPadding(Yoga.EDGE_LEFT, style.paddingLeft)
+  if (typeof style.paddingRight === 'number') node.setPadding(Yoga.EDGE_RIGHT, style.paddingRight)
   applyBorderWidths(node, style)
   if (style.alignSelf) node.setAlignSelf({
     auto: Yoga.ALIGN_AUTO, 'flex-start': Yoga.ALIGN_FLEX_START, center: Yoga.ALIGN_CENTER,
@@ -87,7 +85,11 @@ describe('habit detail content edge', () => {
       column.insertChild(content, 0)
       viewport.calculateLayout(width, 915, Yoga.DIRECTION_LTR)
       expect(content.getComputedLeft() + content.getComputedWidth() / 2).toBe(column.getComputedWidth() / 2)
-      expect(content.getComputedWidth()).toBe(Math.min(column.getComputedWidth() - 32, 620))
+      const padding = StyleSheet.flatten(scrollView.props.contentContainerStyle as ViewStyle)
+      const margin = padding.paddingLeft as number
+      expect(padding.paddingRight).toBe(margin)
+      expect(margin).toBe(isSmallScreen(width, 915) ? SCREEN_MARGIN.small : SCREEN_MARGIN.phone)
+      expect(content.getComputedWidth()).toBe(Math.min(column.getComputedWidth() - 2 * margin, 620))
       expect(scroller.getComputedLeft() + column.getComputedLeft()).toBe((width - column.getComputedWidth()) / 2)
     } finally {
       viewport.freeRecursive()
@@ -97,18 +99,18 @@ describe('habit detail content edge', () => {
   })
 })
 
-it.each([412, 1200, 1600].flatMap((width) => [false, true].map((profileLoading) => ({ width, profileLoading }))))('fills the loading calendar at $width with profile loading $profileLoading', async ({ width, profileLoading }) => {
+it.each([412, 1200, 1600].flatMap((width) => [false, true].map((profileLoading) => ({ width, profileLoading }))))('fills the screen with the waiting shape of the habit page at $width with profile loading $profileLoading', async ({ width, profileLoading }) => {
   __setWindowDimensions({ width, height: 915, scale: 1, fontScale: 1 })
   state.profileLoading = profileLoading
   state.loading = true
   let tree!: GeometryTree
-  await act(() => { tree = create(<View style={{ flex: 1 }}><HabitDetailScreen habitId="habit-1" /></View>) as GeometryTree })
+  await act(() => { tree = create(<View style={{ flex: 1 }}><HabitDetailScreen habitId="habit-1" /></View>) })
   try {
     const boxes = measureSafeArea(tree.toJSON(), (host) => host.props.testID, { width, height: 915 })
-    const grid = boxes.get('month-grid-7-columns')!
-    expect(grid).toBeDefined()
-    expect(grid.width).toBe(Math.min(width - 32, 620))
-    expect(grid.left + grid.width / 2).toBe(width / 2)
-    for (let row = 0; row < 6; row++) expect(boxes.get(`month-grid-row-${row}`)!.width).toBe(grid.width)
+    const page = boxes.get('page-skeleton-habit')!
+    expect(page).toBeDefined()
+    expect(page.width).toBe(width)
+    expect(page.bottom - page.top).toBe(915)
+    expect(page.left).toBe(0)
   } finally { state.loading = false; state.profileLoading = false; await act(() => tree.unmount()) }
 })

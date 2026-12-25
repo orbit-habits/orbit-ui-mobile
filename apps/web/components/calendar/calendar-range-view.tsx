@@ -1,91 +1,44 @@
 'use client'
 
-import { SPACING, MONTH_GRID_TARGET_MIN } from '@orbit/shared/theme'
-
-import { useTranslations } from 'next-intl'
-import type { CalendarRangeModel } from '@orbit/shared/utils'
-import { DayCell } from '@/components/dates/day-cell'
-import { MonthGrid } from '@/components/dates/month-grid'
-import { DayColumnContent } from '@/components/dates/day-column-content'
-import { Skeleton } from '@/components/ui/skeleton'
-import { useDateFormat } from '@/hooks/use-date-format'
-import { CalendarStats, type CalendarStat } from './calendar-stats'
+import { useLocale, useTranslations } from 'next-intl'
+import { calendarDayShare, calendarRangeDayKey, calendarSnakePlace, formatCalendarSpanLong, type CalendarRangeModel } from '@orbit/shared/utils'
+import { Calendar } from '@/components/ui/icons'
+import { ListRow } from '@/components/ui/list-row'
 
 interface CalendarRangeViewProps {
   model: CalendarRangeModel
-  weekdayLabels: readonly string[]
   rangeLabel: string
-  isLoading: boolean
-  loadingLabel: string
-  stats: readonly [CalendarStat, CalendarStat, CalendarStat]
+  todayKey: string
+  onPick: () => void
+  chosen: string | null
+  onChoose: (dateStr: string) => void
 }
 
-/** A fixed fourteen-day, read-only orientation view with span-level figures. */
-export function CalendarRangeView({
-  model,
-  weekdayLabels,
-  rangeLabel,
-  isLoading,
-  loadingLabel,
-  stats,
-}: Readonly<CalendarRangeViewProps>) {
+/** Fourteen days as one path: seven days to the right and seven back. Orbit walks along it, day by day. */
+export function CalendarRangeView({ model, rangeLabel, todayKey, onPick, chosen, onChoose }: Readonly<CalendarRangeViewProps>) {
   const t = useTranslations()
-  const { displayWeekdayDate } = useDateFormat()
-  const words = {
-    none: t('calendar.dayCell.none'),
-    partial: t('calendar.dayCell.partial'),
-    full: t('calendar.dayCell.full'),
-    notScheduled: t('calendar.dayCell.notScheduled'),
-    of: t('calendar.dayCell.of'),
-    today: t('calendar.dayCell.today'),
-    readOnly: t('calendar.dayCell.readOnly'),
-  }
-  const gridCellCount = model.leadingEmptyDays + model.days.length
-
+  const locale = useLocale()
+  const long = new Intl.DateTimeFormat(locale, { weekday: 'long', day: 'numeric', month: 'long' })
+  const dayKey = calendarRangeDayKey(model, chosen)
   return (
-    <section
-      aria-label={rangeLabel}
-      aria-busy={isLoading}
-      className="flex flex-col"
-      style={{ gap: 16, padding: "var(--orbit-space-0) var(--orbit-space-0) var(--orbit-space-24)" }}
-    >
-      {isLoading ? (
-        <>
-          <div className="orbit-calendar-grid-frame" style={{ paddingInlineStart: SPACING.s16, paddingInlineEnd: 'var(--calendar-grid-end-inset, 16px)' }}><div className="orbit-calendar-grid-card"><MonthGrid weekdayLabels={[...weekdayLabels]} gap="var(--calendar-grid-gap)" label={rangeLabel}>
-            {Array.from({ length: gridCellCount }, (_, index) => (
-              <span key={index} className="flex justify-center" style={{ width: '100%', minHeight: MONTH_GRID_TARGET_MIN }}><DayColumnContent><span style={{ width: 34, flexShrink: 0 }}>
-                {index === 0 ? (
-                  <Skeleton variant="grid" circular rows={1} cols={1} cell={34} gap={0} label={loadingLabel} />
-                ) : (
-                  <Skeleton variant="grid" circular rows={1} cols={1} cell={34} gap={0} grouped />
-                )}
-              </span></DayColumnContent></span>
-            ))}
-          </MonthGrid></div></div>
-          <CalendarStats stats={stats} state="loading" loadingLabel={loadingLabel} />
-        </>
-      ) : (
-        <>
-          <div className="orbit-calendar-grid-frame" style={{ paddingInlineStart: SPACING.s16, paddingInlineEnd: 'var(--calendar-grid-end-inset, 16px)' }}><div className="orbit-calendar-grid-card"><MonthGrid weekdayLabels={[...weekdayLabels]} gap="var(--calendar-grid-gap)" label={rangeLabel}>
-            {Array.from({ length: model.leadingEmptyDays }, (_, index) => (
-              <span key={`leading-${index}`} aria-hidden="true" style={{ width: '100%', minHeight: MONTH_GRID_TARGET_MIN }} />
-            ))}
-            {model.days.map((day) => (
-              <DayCell
-                key={day.dateStr}
-                day={day.day}
-                done={day.completedCount}
-                scheduled={day.totalCount}
-                today={day.isToday}
-                label={displayWeekdayDate(day.date, true)}
-                words={words}
-              />
-            ))}
-          </MonthGrid></div></div>
-
-          <CalendarStats stats={stats} />
-        </>
-      )}
+    <section aria-label={rangeLabel} data-testid="calendar-range-view">
+      <div className="k-snake" style={{ marginTop: 48 }}>
+        {model.days.map((day, index) => {
+          const place = calendarSnakePlace(index)
+          const share = calendarDayShare(day.completedCount, day.totalCount)
+          const past = day.dateStr < todayKey
+          const state = day.isToday ? 'k-now' : past && share !== null && share > 0 ? (share < 1 ? 'k-on k-part' : 'k-on') : ''
+          return (
+            <button key={day.dateStr} type="button" aria-pressed={day.dateStr === dayKey} aria-label={`${long.format(day.date)}, ${day.totalCount > 0 ? t('calendar.dayDetail.completionSummary', { done: day.completedCount, total: day.totalCount }) : t('calendar.dayDetail.nothingDue')}`}
+              onClick={() => onChoose(day.dateStr)} style={{ '--c': place.column, '--r': place.row } as React.CSSProperties}>
+              <i data-scene="snake-day" className={state} style={state === 'k-on k-part' ? { '--dot': 0.6 } as React.CSSProperties : undefined}><b>{day.day}</b></i>
+            </button>
+          )
+        })}
+      </div>
+      <div style={{ height: 28 }} />
+      {/* eslint-disable-next-line local/max-button-words -- the label is a date range, not an action */}
+      <ListRow title={t('calendar.range.label', formatCalendarSpanLong(model.start, model.end, locale))} icon={<Calendar size={20} aria-hidden="true" />} textMode="label" chevron={false} onClick={onPick} />
     </section>
   )
 }

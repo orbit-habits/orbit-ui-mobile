@@ -11,8 +11,8 @@ import {
 
 describe('goal flow', () => {
   it('asks every question for a new goal and skips the habits for a goal that starts from a habit', () => {
-    expect(goalFlowSteps({ mode: 'create', fromHabit: false })).toEqual(['what', 'track', 'amount', 'deadline', 'habits', 'summary'])
-    expect(goalFlowSteps({ mode: 'create', fromHabit: true })).toEqual(['what', 'track', 'amount', 'deadline', 'summary'])
+    expect(goalFlowSteps({ mode: 'create', fromHabit: false })).toEqual(['what', 'amount', 'deadline', 'track', 'habits', 'summary'])
+    expect(goalFlowSteps({ mode: 'create', fromHabit: true })).toEqual(['what', 'amount', 'deadline', 'track', 'summary'])
   })
 
   it('opens edit on the summary', () => {
@@ -24,7 +24,7 @@ describe('goal flow', () => {
     const steps = goalFlowSteps({ mode: 'create', fromHabit: false })
     let navigation = startGoalFlow('create')
     navigation = advanceGoalFlow(navigation, steps)
-    expect(navigation).toEqual({ step: 'track', trail: [], direction: 1 })
+    expect(navigation).toEqual({ step: 'amount', trail: [], direction: 1 })
     expect(retreatGoalFlow(navigation, steps)).toEqual({ step: 'what', trail: [], direction: -1 })
     expect(retreatGoalFlow(startGoalFlow('create'), steps)).toBeNull()
     const summary = { step: 'summary' as const, trail: [], direction: 1 as const }
@@ -40,9 +40,15 @@ describe('goal flow', () => {
     expect(retreatGoalFlow(opened, steps)).toEqual({ step: 'summary', trail: [], direction: -1 })
   })
 
+  it('stays in place when the open word is pressed again, and returns once to a word that is open below it', () => {
+    const amount = openGoalFlowStep(startGoalFlow('edit'), 'amount')
+    expect(openGoalFlowStep(amount, 'amount')).toEqual(amount)
+    expect(openGoalFlowStep(openGoalFlowStep(amount, 'deadline'), 'amount')).toEqual({ step: 'amount', trail: ['summary'], direction: 1 })
+  })
+
   it('counts only the steps that remain', () => {
     const steps = goalFlowSteps({ mode: 'create', fromHabit: true })
-    expect(goalFlowPosition({ step: 'amount', trail: [], direction: 1 }, steps)).toEqual({ position: 3, total: 5 })
+    expect(goalFlowPosition({ step: 'amount', trail: [], direction: 1 }, steps)).toEqual({ position: 2, total: 5 })
   })
 
   it('gives the hint of the current form for an empty or invalid step', () => {
@@ -50,7 +56,8 @@ describe('goal flow', () => {
     expect(getGoalFlowStepError('what', empty)).toEqual({ field: 'description', key: 'goals.form.titleRequired' })
     expect(getGoalFlowStepError('what', { ...empty, description: 'x'.repeat(201) })).toEqual({ field: 'description', key: 'goals.form.titleTooLong' })
     expect(getGoalFlowStepError('amount', { description: 'Read', targetValue: '0', unit: 'books' })).toEqual({ field: 'targetValue', key: 'goals.form.targetValueRequired' })
-    expect(getGoalFlowStepError('amount', { description: 'Read', targetValue: '12', unit: '' })).toEqual({ field: 'unit', key: 'goals.form.unitRequired' })
+    expect(getGoalFlowStepError('amount', { description: 'Read', targetValue: '12', unit: '' })).toBeNull()
+    expect(getGoalFlowStepError('amount', { description: 'Read', targetValue: '12', unit: '' }, 'create', true)).toEqual({ field: 'unit', key: 'goals.form.unitRequired' })
     expect(getGoalFlowStepError('amount', { description: 'Read', targetValue: '12', unit: 'books' })).toBeNull()
     expect(getGoalFlowStepError('deadline', empty)).toBeNull()
   })

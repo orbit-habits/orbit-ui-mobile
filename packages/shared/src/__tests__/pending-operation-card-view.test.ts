@@ -352,6 +352,16 @@ describe.each([{ locale: 'en', messages: en }, { locale: 'pt-BR', messages: ptBR
     expect(update.summarize([...base, description('By the river')])).toBe(`${before} · ${at} · By the river → ${messages.habits.frequency.everyDay} · ${at} · Around the park`)
   })
 
+  it('names the old place of a habit that moves, and none for a habit that was at the top level', () => {
+    const update = buildPendingOperationCardLabels({ ...operation, actionKey: 'updateHabit' }, (key, values) => translateMessages(messages, key, values), (value) => `clock:${value}`, locale)
+    const out = (oldValue: string | null) => ({ ...fields[0]!, field: 'clear_parent', oldValue, newValue: 'true', proposedValue: true })
+    const into = (oldValue: string | null) => ({ ...fields[0]!, field: 'parent_habit_id', oldValue, newValue: 'Evening', proposedValue: 'a7f0c0de-0000-4000-8000-000000000001' })
+    expect(update.summarize([out('Morning')])).toBe(`Morning → ${messages.habits.moveParent.toRoot}`)
+    expect(update.summarize([out(null)])).toBe(messages.habits.moveParent.toRoot)
+    expect(update.summarize([into('Morning')])).toBe('Morning → Evening')
+    expect(update.summarize([into(null)])).toBe('Evening')
+  })
+
   it('does not show a time or an end date that the habit never had on the before side', () => {
     const at = messages.chat.preview.atTime.replace('{time}', 'clock:21:30')
     const update = buildPendingOperationCardLabels({ ...operation, actionKey: 'updateHabit' }, (key, values) => translateMessages(messages, key, values), (value) => `clock:${value}`, locale)
@@ -414,7 +424,7 @@ describe.each([{ locale: 'en', messages: en }, { locale: 'pt-BR', messages: ptBR
 
   describe.each([
     { actionKey: 'setProactiveAstra', capabilityId: 'profile.proactive-astra.write', english: 'Orbit notifications', portuguese: 'notificações do Orbit', title: messages.profile.proactiveAstra.title },
-    { actionKey: 'setAiSummary', capabilityId: 'profile.ai-summary.write', english: 'the daily recap', portuguese: 'o resumo diário', title: messages.chat.pendingOp.capability['profile-ai-summary-write'] },
+    { actionKey: 'setAiSummary', capabilityId: 'profile.ai-summary.write', english: 'the daily summary', portuguese: 'o resumo diário', title: messages.chat.pendingOp.capability['profile-ai-summary-write'] },
     { actionKey: 'setAiMemory', capabilityId: 'profile.ai-memory.write', english: 'Orbit memory', portuguese: 'a memória do Orbit', title: messages.chat.pendingOp.capability['profile-ai-memory-write'] },
   ])('$actionKey toggle preview', ({ actionKey, capabilityId, english, portuguese, title }) => {
     it.each([
@@ -824,6 +834,7 @@ describe('pending operation card view', () => {
     operation.items![0]!.fields.push({ ...operation.items![0]!.fields[0]!, field: 'emoji', oldValue: '🦷', newValue: '🪥', proposedValue: '🪥' })
     renderPendingOperationCard({ card: createCard(), labels, render, onVerifyStepUp: vi.fn(), pendingOperation: operation })
     expect(record.frame?.items[0]?.icon).toBe('🪥')
+    expect(record.frame?.items[0]?.habit, 'a line of a habit starts with its mark').toBe(true)
   })
 
   it.each([{ locale: 'en', messages: en, expected: '10/28 → 11/4/26' }, { locale: 'pt-BR', messages: ptBR, expected: '28/10 → 04/11/26' }])('retains both dates in the compact $locale change', ({ locale, messages, expected }) => {
@@ -1047,7 +1058,7 @@ describe('pending operation card view', () => {
     expect(record.frame?.count).toBe(operation.changeTargetCount)
     expect(record.frame?.items.every((item) => item.label !== '')).toBe(true)
     expect(record.frame?.items[0]).toMatchObject({ proposed: true, wrapLabel: true, wrapMeta: true, meta: 'Sep 26, 2026 · Send reminders' })
-    expect(record.frame?.actions).toBe('Reject|Edit item|Approve')
+    expect(record.frame?.actions).toBe('Approve|Reject|Edit item')
     expect(record.buttons.map(({ label }) => label)).toContain('Reject')
     record.buttons.find(({ label }) => label === 'Remove Run')?.onClick()
     expect(card.revision.rejectItem).toHaveBeenCalledWith('habit-1')
@@ -1073,10 +1084,10 @@ describe('pending operation card view', () => {
     expect(output).toBe('frame|confirm')
     expect(record.frame).toMatchObject({
       state: 'resting', items: [{ irreversible: true, status: undefined }],
-      actions: 'Reject|Approve',
+      actions: 'Approve|Reject',
     })
-    expect(record.buttons.map(({ label }) => label)).toEqual(['Reject', 'Approve'])
-    record.buttons[1]?.onClick()
+    expect(record.buttons.map(({ label }) => label)).toEqual(['Approve', 'Reject'])
+    record.buttons.find(({ label }) => label === 'Approve')?.onClick()
     expect(card.setConfirmOpen).toHaveBeenCalledWith(true)
     record.confirm?.onConfirm()
     expect(card.setConfirmOpen).toHaveBeenCalledWith(false)
@@ -1107,8 +1118,8 @@ describe('pending operation card view', () => {
     const { record, render } = createRenderers()
     const operation = makePendingAgentOperation({ riskClass: 'High', confirmationRequirement: 'None' })
     renderPendingOperationCard({ card, labels, onVerifyStepUp: vi.fn(), pendingOperation: operation, render })
-    expect(record.buttons[1]?.variant).toBe('primary')
-    record.buttons[1]?.onClick()
+    expect(record.buttons[0]?.variant).toBe('primary')
+    record.buttons[0]?.onClick()
     expect(card.execute).toHaveBeenCalledOnce()
 
     const failed = createRenderers()
@@ -1125,22 +1136,22 @@ describe.each([{ locale: 'en', messages: en }, { locale: 'pt-BR', messages: ptBR
   const deletionSubjects = [
     ['habits', 'habits.delete', 'habit', 'habits', 'hábito', 'hábitos',
       ['The habit and everything inside it leave your list.', '# habits and everything inside them leave your list.'],
-      ['O hábito e tudo o que há nele serão removidos da sua lista.', '# hábitos e tudo o que há neles serão removidos da sua lista.']],
+      ['O hábito e tudo o que há nele saem da sua lista.', '# hábitos e tudo o que há neles saem da sua lista.']],
     ['goals', 'goals.delete', 'goal', 'goals', 'meta', 'metas',
       ['The goal leaves your list.', '# goals leave your list.'],
-      ['A meta será removida da sua lista.', '# metas serão removidas da sua lista.']],
+      ['A meta sai da sua lista.', '# metas saem da sua lista.']],
     ['tags', 'tags.delete', 'tag', 'tags', 'tag', 'tags',
       ['The tag leaves your list.', '# tags leave your list.'],
-      ['A tag será removida da sua lista.', '# tags serão removidas da sua lista.']],
+      ['A tag sai da sua lista.', '# tags saem da sua lista.']],
     ['alerts', 'notifications.delete', 'alert', 'alerts', 'aviso', 'avisos',
       ['The alert leaves your list.', '# alerts leave your list.'],
-      ['O aviso será removido da sua lista.', '# avisos serão removidos da sua lista.']],
+      ['O aviso sai da sua lista.', '# avisos saem da sua lista.']],
     ['memories', 'user-facts.delete', 'memory', 'memories', 'memória', 'memórias',
       ['The memory leaves your list.', '# memories leave your list.'],
-      ['A memória será removida da sua lista.', '# memórias serão removidas da sua lista.']],
+      ['A memória sai da sua lista.', '# memórias saem da sua lista.']],
     ['templates', 'checklist-templates.write', 'template', 'templates', 'modelo', 'modelos',
       ['The template leaves your list.', '# templates leave your list.'],
-      ['O modelo será removido da sua lista.', '# modelos serão removidos da sua lista.']],
+      ['O modelo sai da sua lista.', '# modelos saem da sua lista.']],
   ] as const
 
   it('covers every deletion title and body subject', () => {
@@ -1160,8 +1171,7 @@ describe.each([{ locale: 'en', messages: en }, { locale: 'pt-BR', messages: ptBR
       expect(record.confirm).toMatchObject({ open: true, destructive: true,
         title: `${locale === 'en' ? 'Delete' : 'Apagar'} ${subject}?` })
       const consequence = (locale === 'en' ? englishBody : portugueseBody)[Number(count !== 1)]!.replace('#', String(count))
-      expect(record.confirm?.message).toBe(`${consequence} ${locale === 'en' ? 'There is no way to restore this here.' : 'Não há como restaurar por aqui.'}`)
-      expect(record.confirm?.message).toContain(locale === 'en' ? 'here.' : 'por aqui.')
+      expect(record.confirm?.message).toBe(`${consequence} ${capabilityId === 'habits.delete' ? (locale === 'en' ? 'For 30 days, you can ask Orbit to bring them back.' : 'Por 30 dias, você pode pedir ao Orbit para trazer de volta.') : locale === 'en' ? 'There is no way to restore this here.' : 'Não há como restaurar por aqui.'}`)
       expect(localized.confirm.split(/\s+/)).toHaveLength(2)
     }
   })
@@ -1335,8 +1345,8 @@ it.each(['en', 'pt-BR'])('includes one enabled reminder token in create summarie
 })
 
 
-it.each([{ locale: 'en', messages: en, expected: ['Today', 'Today', '10/26 → Today', '10/27 → 10/29/26', 'Today → 11/4/26'] },
-  { locale: 'pt-BR', messages: ptBR, expected: ['Hoje', 'Hoje', '26/10 → Hoje', '27/10 → 29/10/26', 'Hoje → 04/11/26'] }])('shows every restart plan date in $locale from item fields', ({ locale, messages, expected }) => {
+it.each([{ locale: 'en', messages: en, expected: ['Today', 'Today', '10/26 → Today', '10/27 → Tomorrow', 'Today → 11/4/26'] },
+  { locale: 'pt-BR', messages: ptBR, expected: ['Hoje', 'Hoje', '26/10 → Hoje', '27/10 → Amanhã', 'Hoje → 04/11/26'] }])('shows every restart plan date in $locale from item fields', ({ locale, messages, expected }) => {
   const operation = makeRestartPlanPreview()
   expect(operation.changes).toHaveLength(3)
   const localized = buildPendingOperationCardLabels(operation, (key, values) => translateMessages(messages, key, values), value => value, locale, '2026-10-28')
@@ -1659,4 +1669,16 @@ it('reveals a created API key secret once on the live done card and omits it fro
   renderPendingOperationCard({ card: { ...createCard(), ...savedPatch }, labels: localized, render: restored.render, pendingOperation: pending, onVerifyStepUp: vi.fn() })
   expect(restored.record.frame?.items[0]?.status).toBe('done')
   expect(restored.record.frame?.items[0]?.body).toBeUndefined()
+})
+
+
+it.each([{ locale: 'en', messages: en, expected: { name: '3 changes', items: ['Done today', 'Done on Oct 26, 2026', 'Tomorrow'] } },
+  { locale: 'pt-BR', messages: ptBR, expected: { name: '3 mudanças', items: ['Feito hoje', 'Feito em 26 de out. de 2026', 'Amanhã'] } }])('says which habits of a mixed change are done and which ones move in $locale', ({ locale, messages, expected }) => {
+  const plan = makeRestartPlanPreview()
+  const of = (index: number, field: string, newValue: string) => ({ ...plan.items![index]!, fields: [{ ...plan.items![index]!.fields[0]!, field, oldValue: null, newValue, proposedValue: newValue }] })
+  const operation = { ...plan, capabilityId: 'chat.changes', actionKey: 'applyAccountChanges', changeTargetCount: 3,
+    items: [of(0, 'date', '2026-10-28'), of(1, 'date', '2026-10-26'), of(2, 'due_date', '2026-10-29')] }
+  const labels = buildPendingOperationCardLabels(operation, (key, values) => translateMessages(messages, key, values), value => value, locale, '2026-10-28')
+  expect(labels.name).toBe(expected.name)
+  expect(operation.items.map(item => labels.summarize(item.fields).replaceAll('\u00a0', ' '))).toEqual(expected.items)
 })

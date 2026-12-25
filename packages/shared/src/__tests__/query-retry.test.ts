@@ -6,6 +6,7 @@ describe('shouldRetryQuery', () => {
   it.each([
     ...[424, 429, 500].map((status) => createApiClientError(status, { error: 'Try again later', errorCode: 'AI_PROVIDER_QUOTA_EXHAUSTED' }, 'Unavailable')),
     createApiClientError(401, { error: 'Unauthorized' }, 'Unauthorized'),
+    createApiClientError(404, { error: 'Habit not found.', errorCode: 'HABIT_NOT_FOUND' }, 'Not found'),
     createApiClientError(403, { error: 'Pro access required', errorCode: 'PAY_GATE' }, 'Forbidden'),
     createApiClientError(400, { errorCode: 'NO_HABITS_FOR_PERIOD' }, 'Empty'),
   ])('never retries a final response with status $status', (error) => {
@@ -21,12 +22,12 @@ describe('shouldRetryQuery', () => {
     createApiClientError(403, { error: 'Forbidden', errorCode: 'FORBIDDEN' }, 'Forbidden'),
     createApiClientError(500, { errorCode: 'PAY_GATE' }, 'Server error'),
     undefined,
-  ])('keeps three retries for other errors: %s', (error) => {
-    expect(shouldRetryQuery(0, error)).toBe(true)
-    expect(shouldRetryQuery(1, error)).toBe(true)
-    expect(shouldRetryQuery(2, error)).toBe(true)
-    expect(shouldRetryQuery(3, error)).toBe(false)
-    expect(shouldRetryQuery(4, error)).toBe(false)
+  ])('gives up in less than two seconds of waiting for other errors, so the error state comes fast: %s', (error) => {
+    let waited = 0
+    let failures = 0
+    for (; shouldRetryQuery(failures, error); failures++) waited += queryRetryDelay(failures, error)
+    expect(failures).toBe(2)
+    expect(waited).toBeLessThan(2000)
   })
 })
 
@@ -102,4 +103,11 @@ it('never retries an action that requires a different web build', () => {
 
 it('does not infer provider quota exhaustion from message text or status alone', () => {
   expect(shouldRetryQuery(0, createApiClientError(424, { error: 'AI_PROVIDER_QUOTA_EXHAUSTED' }, 'Unavailable'))).toBe(true)
+})
+
+describe('shouldRetryQuery on a thing that is gone', () => {
+  it('does not retry the empty id that the API refuses with a 400', () => {
+    const emptyId = createApiClientError(400, { type: 'ValidationFailure', status: 400, errorDetails: { HabitId: [{ code: 'NotEmptyValidator', message: 'Enter Habit Id.' }] } }, 'x')
+    expect(shouldRetryQuery(0, emptyId)).toBe(false)
+  })
 })

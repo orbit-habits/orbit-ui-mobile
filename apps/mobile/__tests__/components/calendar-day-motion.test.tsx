@@ -1,5 +1,6 @@
 import type { ReactElement, ReactNode } from 'react'
 import { Animated, Pressable, View } from 'react-native'
+import { useRouter } from 'expo-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { motionDurations, motionSprings } from '@orbit/shared/theme'
 import type { DayCellWords } from '@orbit/shared/contracts/dates'
@@ -99,48 +100,36 @@ function monthState(overrides: Partial<CalendarScreenState>): CalendarScreenStat
   return {
     view: 'month', currentMonth: new Date(2026, 10, 1), selectedDay: '2026-11-13', todayKey: '2026-11-13', router: { push }, openImport: vi.fn(), tokens: createTokensV2('purple', 'dark'),
     selectedDayRef: { current: null }, calendarGridRef: { current: null }, displayTime: (time: string) => time, showEventSource: false, calendarEventsState: 'idle', refetchCalendarEvents: vi.fn(),
-    isLoading: false, swipeGesture: undefined, selectMonthDay: vi.fn(), gridDays: [], weekdayHeaders: [], monthDisplayState: 'ready', formattedSelectedDate: '', monthDayEntries: [],
+    isLoading: false, swipeGesture: undefined, selectMonthDay: vi.fn(), gridDays: [], weekdayHeaders: [], monthStatTiles: [], monthDisplayState: 'ready', formattedSelectedDate: '', monthDayEntries: [],
     selectedCalendarEvents: [], completedCount: 0, selectedDayLoggable: true, pendingEntryStates: new Map(), changeSelectedEntry: vi.fn(), monthSlide: null, openHabitCreation: vi.fn(), ...overrides,
   } as unknown as CalendarScreenState
 }
 
 describe('the month view with the guided flows on, on Android', () => {
-  it('cross-fades the day card on the base duration when the person selects a day', () => {
-    const tree = render(<CalendarViewRouter state={monthState({})} />)
-    expect(withTimingCalls).toHaveLength(0)
-    TestRenderer.act(() => tree.update(<CalendarViewRouter state={monthState({ selectedDay: '2026-11-12' })} />))
-    expect(withTimingCalls).toEqual([expect.objectContaining({ value: 1, config: expect.objectContaining({ duration: motionDurations.base }) })])
-  })
-
-  it('shows the day card at once under reduced motion', () => {
-    state.reducedMotion = true
-    const tree = render(<CalendarViewRouter state={monthState({})} />)
-    TestRenderer.act(() => tree.update(<CalendarViewRouter state={monthState({ selectedDay: '2026-11-12' })} />))
-    expect(withTimingCalls).toHaveLength(0)
-  })
-
   it('keeps the create action of an empty month and opens the create flow on the selected day', () => {
-    const view = monthState({ monthDisplayState: 'empty', selectedDay: '2026-11-01' })
+    const push = vi.spyOn(useRouter(), 'push')
+    const view = monthState({ quietMonth: true, monthDisplayState: 'empty', selectedDay: '2026-11-01' })
     const tree = render(<CalendarViewRouter state={view} />)
-    expect(tree.root.findAll((node) => node.type === 'Text' && node.props.children === 'calendar.emptyMonth')).toHaveLength(0)
+    expect(tree.root.findAll((node) => node.type === 'Text' && node.props.children === 'calendar.emptyMonth').length).toBeGreaterThan(0)
     const create = byTestId(tree, 'pill').find((node) => typeof node.type === 'string')!
     TestRenderer.act(() => (create.props.onPress as () => void)())
-    expect((view.router.push as ReturnType<typeof vi.fn>)).toHaveBeenCalledWith('/habits/new?date=2026-11-01&from=%2Fcalendar')
+    expect(push).toHaveBeenCalledWith('/habits/new?date=2026-11-01&from=%2Fcalendar')
   })
 
-  it('moves the future month sentence into the line and offers no create action', () => {
-    const tree = render(<CalendarViewRouter state={monthState({ monthDisplayState: 'future' })} />)
-    expect(byTestId(tree, 'calendar-month-empty')).toHaveLength(0)
+  it('says the future month has nothing yet and offers no create action', () => {
+    const tree = render(<CalendarViewRouter state={monthState({ quietMonth: true, monthDisplayState: 'future' })} />)
+    expect(tree.root.findAll((node) => node.type === 'Text' && node.props.children === 'calendar.futureMonth').length).toBeGreaterThan(0)
     expect(byTestId(tree, 'pill')).toHaveLength(0)
   })
 
-  it('keeps the current month feedback with the guided flows off', () => {
+  it('opens the create flow of an empty month the same way with the guided flows off', () => {
     state.guided = false
-    const view = monthState({ monthDisplayState: 'empty' })
+    const push = vi.spyOn(useRouter(), 'push')
+    const view = monthState({ quietMonth: true, monthDisplayState: 'empty', selectedDay: '2026-11-01' })
     const tree = render(<CalendarViewRouter state={view} />)
     expect(tree.root.findAll((node) => node.type === 'Text' && node.props.children === 'calendar.emptyMonth').length).toBeGreaterThan(0)
     TestRenderer.act(() => (byTestId(tree, 'pill').find((node) => typeof node.type === 'string')!.props.onPress as () => void)())
-    expect(view.openHabitCreation).toHaveBeenCalledTimes(1)
+    expect(push).toHaveBeenCalledWith('/habits/new?date=2026-11-01&from=%2Fcalendar')
   })
 })
 
@@ -178,11 +167,10 @@ describe('the Calendário motion with the guided flows off, on Android', () => {
     expect(withSpringCalls).toHaveLength(0)
   })
 
-  it('shows a new day card and a switched view at once', () => {
+  it('still enters the chosen view on the tab-switch preset with the guided flows off', () => {
     const tree = render(<CalendarViewRouter state={monthState({})} />)
-    TestRenderer.act(() => tree.update(<CalendarViewRouter state={monthState({ selectedDay: '2026-11-12' })} />))
     TestRenderer.act(() => tree.update(<CalendarViewRouter state={monthState({ selectedDay: '2026-11-12', view: 'week' })} />))
-    expect(withTimingCalls).toHaveLength(0)
+    expect(withTimingCalls).toEqual([expect.objectContaining({ value: 1, config: expect.objectContaining({ duration: motionDurations.fast }) })])
     expect(byTestId(tree, 'week').length).toBeGreaterThan(0)
   })
 })

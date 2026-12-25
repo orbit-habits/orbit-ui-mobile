@@ -1,3 +1,4 @@
+import { useSheetTokens } from '@/components/kit/paper'
 import { SPACING } from '@orbit/shared/theme'
 import { useMemo } from 'react'
 import { StyleSheet, Text, View, useWindowDimensions } from 'react-native'
@@ -15,7 +16,6 @@ import { useQueryClient } from '@tanstack/react-query'
 import { openCurrentProactiveItem } from '@/lib/proactive-item'
 import { Sheet, useSheetHost } from '@/components/ui/sheet'
 import { createTokensV2 } from '@/lib/theme'
-import { useAppTheme } from '@/lib/use-app-theme'
 
 interface NotificationDetailModalProps {
   open: boolean
@@ -37,11 +37,7 @@ export function NotificationDetailModal({
   const targetKey = getNotificationTargetKey(notification.url, notification.habitId)
   const router = useRouter()
   const queryClient = useQueryClient()
-  const { currentScheme, currentTheme } = useAppTheme()
-  const tokens = useMemo(
-    () => createTokensV2(currentScheme, currentTheme),
-    [currentScheme, currentTheme],
-  )
+  const tokens = useSheetTokens()
   const styles = useMemo(() => createStyles(tokens), [tokens])
   const { sheetRef, closeSheet } = useSheetHost()
   const { canView, canMarkAsRead } = getNotificationDetailActionVisibility(
@@ -59,8 +55,10 @@ export function NotificationDetailModal({
   }
 
   function handleDelete() {
-    onDelete(notification.id)
-    closeSheet()
+    closeSheet(() => {
+      onClose()
+      onDelete(notification.id)
+    })
   }
 
   return (
@@ -73,15 +71,13 @@ export function NotificationDetailModal({
       actions={
         <>
           {canMarkAsRead ? (
-            /* eslint-disable-next-line local/max-button-words -- granted canvas label, Orbit Avisos.dc.html markRead (D42) */
             <Button variant="ghost" size="sm" onClick={() => onMarkAsRead(notification.id)}>
               {t('notifications.markAsRead')}
             </Button>
           ) : null}
           {canView ? (
-            /* eslint-disable-next-line local/max-button-words -- granted canvas label, Orbit Avisos.dc.html openIn (D42) */
             <Button variant={width >= 1024 ? 'secondary' : 'primary'} size="sm" onClick={handleView}>
-              {targetKey ? t('notifications.openIn', { target: t(targetKey) }) : t('notifications.view')}
+              {targetKey ? t('notifications.openIn') : t('notifications.view')}
             </Button>
           ) : null}
           <Button variant="destructive" size="sm" onClick={handleDelete}>{t('notifications.delete')}</Button>
@@ -109,7 +105,7 @@ function createStyles(tokens: ReturnType<typeof createTokensV2>) {
       gap: 12,
     },
     timestamp: {
-      fontFamily: 'GeistMono_400Regular',
+      fontFamily: 'Geist_400Regular',
       fontSize: 12,
       color: tokens.fg2,
       fontVariant: ['tabular-nums'],

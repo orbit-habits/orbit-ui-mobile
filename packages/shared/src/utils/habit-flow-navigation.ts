@@ -57,9 +57,11 @@ export function retreatHabitFlow(navigation: HabitFlowNavigation, steps: readonl
   return previous === undefined ? null : { step: previous, trail: [], direction: -1 }
 }
 
-/** The summary, or the optional list, opens a step and the answer returns to it. */
+/** The summary, or the optional list, opens a step and the answer returns to it. A press on the open step changes nothing, and a step that is open below returns once. */
 export function openHabitFlowStep(navigation: HabitFlowNavigation, step: HabitFlowDetailStep | HabitFlowStepId): HabitFlowNavigation {
-  return { step, trail: [...navigation.trail, navigation.step], direction: 1 }
+  if (navigation.step === step) return navigation
+  const open = navigation.trail.indexOf(step)
+  return { step, trail: open < 0 ? [...navigation.trail, navigation.step] : navigation.trail.slice(0, open), direction: 1 }
 }
 
 const CORE_STEPS: readonly HabitFlowStepKey[] = ['what', 'when', 'time', 'reminder', 'summary']
@@ -77,9 +79,18 @@ export interface HabitFlowPosition {
   total: number
 }
 
-/** Progress counts only the steps that remain. A detail step shows the position of the summary. */
+const CREATE_STEPS: readonly HabitFlowStepKey[] = ['what', 'when', 'time', 'reminder', 'summary']
+
+/** The number of dots of a create flow, from its first picture. */
+export const HABIT_CREATE_DOTS = CREATE_STEPS.length
+
+/**
+ * The dots of a create flow are the same from the first step to the summary: a step that the phrase answered keeps its dot.
+ * A detail step, opened from the summary, shows the position of the summary and adds no dot. Edit opens on the summary alone.
+ */
 export function habitFlowPosition(navigation: HabitFlowNavigation, steps: readonly HabitFlowStepId[]): HabitFlowPosition {
-  const total = steps.length
-  if (isCoreStep(navigation.step, steps)) return { position: steps.indexOf(navigation.step) + 1, total }
+  if (steps.length <= 1) return { position: steps.length, total: steps.length }
+  const total = HABIT_CREATE_DOTS
+  if (isCoreStep(navigation.step, steps)) return { position: CREATE_STEPS.indexOf(navigation.step) + 1, total }
   return { position: total, total }
 }

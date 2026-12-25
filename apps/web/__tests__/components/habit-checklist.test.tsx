@@ -33,10 +33,10 @@ describe('HabitChecklist edit row at 320 px', () => {
   })
   afterAll(async () => { await closeChrome(launch) }, 30_000)
 
-  it.each([{ flow: false, inset: 40 }, { flow: true, inset: 16 }])('shows 12 characters of the item name with flow=$flow', async ({ flow, inset }) => {
+  it.each([40, 16])('shows 12 characters of the item name with %i px beside the list', async (inset) => {
     const page = await browser.newPage({ viewport: { width: 320, height: 915 }, reducedMotion: 'reduce' })
     try {
-      const mounted = render(<HabitChecklist editable flow={flow} items={[{ text: NAME, isChecked: false }]} onItemsChange={vi.fn()} />)
+      const mounted = render(<HabitChecklist editable items={[{ text: NAME, isChecked: false }]} onItemsChange={vi.fn()} />)
       const markup = mounted.container.innerHTML
       mounted.unmount()
       const variables = Object.entries(resolveWebThemeVariables('orange', 'dark')).map(([key, value]) => `${key}: ${value};`).join(' ')
@@ -53,6 +53,24 @@ describe('HabitChecklist edit row at 320 px', () => {
       expect(field.inner).toBeGreaterThanOrEqual(field.twelve)
       expect(await page.getByRole('button', { name: ptBR.habits.actions.more, exact: true }).isVisible()).toBe(true)
       expect(await page.getByRole('button', { name: form.duplicateChecklistItem, exact: true }).isVisible()).toBe(false)
+    } finally { await page.close() }
+  })
+
+  it('shows the whole text of a long item on as many lines as it needs', async () => {
+    const page = await browser.newPage({ viewport: { width: 360, height: 640 }, reducedMotion: 'reduce' })
+    try {
+      const text = 'Separar os documentos do imposto de renda e mandar para a contadora antes do fim do dia'
+      const mounted = render(<HabitChecklist editable items={[{ text, isChecked: false }]} onItemsChange={vi.fn()} />)
+      const markup = mounted.container.innerHTML
+      mounted.unmount()
+      await page.setContent(`<!doctype html><style>${stylesheet} body { margin: 0; padding: 0 16px; }</style><main>${markup}</main>`)
+      await loadAppFonts(page)
+      const field = await page.getByRole('textbox', { name: form.checklistItemLabel.replace('{n}', '1'), exact: true }).evaluate((element) => ({
+        height: element.clientHeight, content: element.scrollHeight, width: element.clientWidth, contentWidth: element.scrollWidth,
+      }))
+      expect(field.height).toBeGreaterThan(60)
+      expect(field.content).toBeLessThanOrEqual(field.height)
+      expect(field.contentWidth).toBeLessThanOrEqual(field.width)
     } finally { await page.close() }
   })
 

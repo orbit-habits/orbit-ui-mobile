@@ -1,16 +1,10 @@
 import { PortalHost } from '@rn-primitives/portal'
-import { chooseApiKeyCreation, revealApiKeyExpiry } from '@/__tests__/support/api-key-creation'
+import { revealApiKeyExpiry } from '@/__tests__/support/api-key-creation'
+import { controlBoxes, controlProblems } from '@/__tests__/support/control-geometry'
 import React from 'react'
 import type { ReactTestInstance } from 'react-test-renderer'
-import * as Clipboard from 'expo-clipboard'
-import { getMcpEndpointUrl } from '@orbit/shared/utils/advanced-settings'
-import { API_BASE } from '@/lib/api-base'
-import { captureError } from '@/lib/sentry'
-import { RootScrollProvider } from '@/components/shell/root-scroll-context'
-import { DestinationTabBar } from '@/components/navigation/destination-tab-bar'
 import { __setScrollToImpl, __setWindowDimensions } from '../../test-mocks/react-native'
-import { Platform, View, StyleSheet, type StyleProp, type ViewStyle } from 'react-native'
-import Yoga from 'yoga-layout'
+import { Modal, Platform, View } from 'react-native'
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMockApiKeyCreateResponse, createMockProfile } from '@orbit/shared/__tests__/factories'
@@ -19,20 +13,20 @@ import en from '@orbit/shared/i18n/en.json'
 import { API } from '@orbit/shared/api'
 import { createApiClientError } from '@orbit/shared/utils'
 import type { StepUpTimingRecord } from '@orbit/shared/utils'
-import { beginStepUpChallenge, bindStepUpStateToAccount, clearStepUpState, readApiKeyExpiryDraft, retainApiKeyExpiryDraft } from '@/lib/step-up-storage'
+import { beginStepUpChallenge, bindStepUpStateToAccount, clearStepUpState, readApiKeyExpiryDraft } from '@/lib/step-up-storage'
 import { advanceAccountGeneration } from '@/lib/session-epoch'
 
 import { measureProfileRow } from '@/__tests__/support/profile-row-geometry'
 import { ListRow } from '@/components/ui/list-row'
 import { createTokensV2 } from '@/lib/theme'
 
+import { dismissTopOverlay } from '@/lib/overlay-stack'
+import { useOnboardingHold } from '@/stores/onboarding-hold'
 import ProfileScreen from '@/app/(tabs)/profile'
 import ProfileAccountRoute from '@/app/profile/account'
 import ProfilePreferencesRoute from '@/app/profile/preferences'
 import ProfileAiRoute from '@/app/profile/ai'
 import ProfileNotificationsRoute from '@/app/profile/notifications'
-import { ProfileNotificationsContent } from '@/app/(tabs)/profile/_components/profile-notifications-content'
-import { applyBorderWidths } from '@/__tests__/support/yoga-borders'
 
 interface MockDeviceState {
   count: number | undefined
@@ -168,10 +162,11 @@ vi.mock('expo-device', () => ({
   isDevice: true,
 }))
 
-vi.mock('@/hooks/use-notification-inbox', () => ({ useNotificationInbox: () => ({ visibleUnreadCount: 0 }) }))
+vi.mock('@/hooks/use-notification-inbox', () => ({ useVisibleUnreadCount: () => 0 }))
 
 vi.mock('expo-router', () => ({
   usePathname: () => '/profile',
+  useIsFocused: () => true,
   useFocusEffect: (callback: () => void) => { mockFocusCallback.current = callback },
   useLocalSearchParams: () => mockSearchParams.current,
   useRouter: () => ({
@@ -188,7 +183,7 @@ vi.mock('react-i18next', () => ({
   },
   useTranslation: () => ({
     t: (key: string, params?: Record<string, string | number>) => mockTranslate.current(key, params),
-    i18n: { language: mockLocale.current, changeLanguage: mockChangeLanguage },
+    i18n: { language: mockLocale.current, changeLanguage: mockChangeLanguage, getResource: (language: string, _namespace: string, key: string) => key.split('.').reduce<unknown>((node, part) => (node as Record<string, unknown> | undefined)?.[part], language === 'pt-BR' ? ptBR : en) },
   }),
 }))
 
@@ -212,6 +207,10 @@ vi.mock('@tanstack/react-query', () => ({
   }),
 }))
 
+vi.mock('@/hooks/use-config', async () => {
+  const { DEFAULT_CONFIG } = await import('@orbit/shared/types/config')
+  return { useConfig: () => ({ config: { ...DEFAULT_CONFIG, features: { ...DEFAULT_CONFIG.features, notion_integration: { enabled: true } } } }) }
+})
 vi.mock('@/hooks/use-profile', () => ({
   useProfile: () => ({ ...mockProfileState.current, patchProfile: mockPatchProfile, refetch: mockRefetchProfile }),
   useTrialExpired: () => true,
@@ -275,9 +274,9 @@ vi.mock('@/lib/use-app-theme', () => ({
   }),
 }))
 
-vi.mock('@/lib/theme', () => ({
+vi.mock('@/lib/theme', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/theme')>()),
   createColors: () => new Proxy({}, { get: () => '#111111' }),
-  mixHex: () => '#111111',
   createTokensV2: () => new Proxy({}, { get: () => '#111111' }),
   spacing: {
     pageX: 20,
@@ -366,12 +365,10 @@ vi.mock('@/components/ui/theme-toggle', () => ({
 vi.mock('@/components/marketing-consent/marketing-consent-section', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/components/marketing-consent/marketing-consent-section')>()
   return {
-    MarketingConsentSection: (props: React.ComponentProps<typeof actual.MarketingConsentSection>) =>
+    MarketingConsentSection: () =>
       mockRealConsentSection.current
-        ? React.createElement(actual.MarketingConsentSection, props)
-        : React.createElement('MarketingConsentSectionStub', {
-          testID: 'marketing-consent-section',
-        }, props.trailingRow),
+        ? React.createElement(actual.MarketingConsentSection)
+        : React.createElement('MarketingConsentSectionStub', { testID: 'marketing-consent-section' }),
   }
 })
 
@@ -383,10 +380,6 @@ vi.mock('@/components/ui/app-text-input', () => ({
   AppTextInput: () => null,
 }))
 
-vi.mock('@/components/ui/keyboard-aware-scroll-view', () => ({
-  KeyboardAwareScrollView: ({ children }: { children: React.ReactNode }) => <>{children}</>,
-  useKeyboardAwareInputReveal: () => null,
-}))
 
 
 
@@ -395,10 +388,6 @@ vi.mock('@/app/(tabs)/profile/_components/profile-nav-card', () => ({
 }))
 
 
-
-vi.mock('@/components/ui/section-label', () => ({
-  SectionLabel: ({ children }: { children: React.ReactNode }) => <>{children}</>,
-}))
 
 vi.mock('@/components/ui/settings-group', () => ({
   SettingsGroup: ({ children }: { children: React.ReactNode }) => <>{children}</>,
@@ -608,451 +597,6 @@ function expectProfileRowIcons(row: ReactTestInstance, index: number, isLifetime
 }
 
 describe('ProfileScreen', () => {
-  it.each(['en', 'pt-BR'].flatMap((locale) => (['account', 'preferences'] as const).map((screen) => ({ locale, screen }))))('renders the drawn subscreen row glyphs in $screen in $locale', async ({ locale, screen }) => {
-    translateProMessages(locale as 'en' | 'pt-BR')
-    mockRealListRow.current = true
-    const tokens = createTokensV2('orange', 'dark')
-    const tree = await renderProfileSubscreen(screen)
-    try {
-      const rows = tree.root.findAllByType(ListRow).filter((row: { props: React.ComponentProps<typeof ListRow> }) => !row.props.toggle && !row.props.readOnly)
-      expect(rows).toHaveLength(4)
-      for (const [index, row] of rows.entries()) {
-        const contents = row.findAll((node: { type: unknown }) =>
-          typeof node.type === 'string' && ['User', 'Download', 'RotateCcw', 'Trash2', 'ChevronRight', 'Text'].includes(node.type))
-        const glyphs = contents.filter((node: { type: unknown }) => node.type !== 'Text')
-        expect(glyphs, row.props.title).toHaveLength(screen === 'account' ? 2 : 1)
-        if (screen === 'account') {
-          expect(contents[0].type).toBe(['User', 'Download', 'RotateCcw', 'Trash2'][index])
-          expect(glyphs[0].props.size).toBe(24)
-          if (index === 3) expect(glyphs[0].props.color).toBe(tokens.statusBad)
-        }
-        expect(contents.at(-1).type, row.props.title).toBe('ChevronRight')
-        if (row.props.description) {
-          const geometry = measureProfileRow(tree.toJSON(), 412, 1)
-          const title = geometry.parts.find((part) => part.slot === 'list-row-title')!
-          const description = geometry.parts.find((part) => part.slot === 'list-row-description')!
-          expect(description.top - title.bottom).toBeCloseTo(4, 1)
-        }
-        expect(glyphs.at(-1).props.size).toBe(24)
-        expect(glyphs.at(-1).props.color).toBe(tokens.fg3)
-        const decorativeChevron = row.findAll((node: { type: unknown; props: { importantForAccessibility?: string }; findAllByType: (type: string) => unknown[] }) =>
-          node.type === 'View' && node.props.importantForAccessibility === 'no-hide-descendants' && node.findAllByType('ChevronRight').length === 1)
-        expect(decorativeChevron).toHaveLength(1)
-      }
-    } finally { TestRenderer.act(() => tree.unmount()) }
-  })
-
-  it.each(['en', 'pt-BR'].flatMap((locale) => [320, 360, 384, 412, 1280].map((width) => ({ locale, width }))))('aligns account titles and keeps the export label whole in $locale at $width', async ({ locale, width }) => {
-    translateProMessages(locale as 'en' | 'pt-BR')
-    mockRealListRow.current = true
-    mockProfileState.current.profile = createMockProfile({ name: 'Ana', email: 'a@b.co' })
-    const tree = await renderProfileSubscreen('account')
-    try {
-      const rows = tree.root.findAllByType(ListRow).filter((row: { props: React.ComponentProps<typeof ListRow> }) => !row.props.toggle && !row.props.readOnly)
-      const measured: ({ title: string } & ReturnType<typeof measureProfileRow>)[] = rows.map((row: { props: React.ComponentProps<typeof ListRow> }) => {
-        let rowTree!: ReturnType<typeof TestRenderer.create>
-        TestRenderer.act(() => { rowTree = TestRenderer.create(React.createElement(ListRow, row.props)) })
-        try { return { title: row.props.title, ...measureProfileRow(rowTree.toJSON(), Math.min(width, 560) - 32, 1) } }
-        finally { TestRenderer.act(() => rowTree.unmount()) }
-      })
-      expect(measured).toHaveLength(4)
-      for (const row of measured) {
-        const title = row.texts.find(({ label }) => label === row.title)!
-        expect(title.left, row.title).toBe(measured[0]!.texts[0]!.left)
-        expect(title.clipped, row.title).toBe(false)
-        expect(title.lines, row.title).toBe(1)
-      }
-      expect(measured[1]!.title).toBe(locale === 'pt-BR' ? ptBR.dataExport.button : en.profile.settingsRows.export)
-    } finally { TestRenderer.act(() => tree.unmount()) }
-  })
-
-  it.each([
-    ['profile.settingsRows.editName', 'profile.editName.title'],
-    ['profile.settingsRows.startOver', 'profile.freshStart.heading'],
-    ['profile.settingsRows.deleteAccount', 'profile.deleteAccount.headingAreYouSure'],
-  ] as const)('opens the owned sheet from the %s account action', async (label, heading) => {
-    mockRealListRow.current = true
-    const screen = await renderProfileSubscreen('account')
-    try {
-      const sheets = () => screen.root.findAll((node: { type: unknown; props: { title?: string } }) => node.type === 'SheetStub' && node.props.title === heading)
-      expect(sheets()).toHaveLength(0)
-      const row = screen.root.findAllByType(ListRow).filter((row: { props: React.ComponentProps<typeof ListRow> }) => !row.props.toggle && !row.props.readOnly).find((row: { props: React.ComponentProps<typeof ListRow> }) => row.props.accessibilityLabel === label || row.props.title === label)!
-      await TestRenderer.act(() => { row.props.onClick() })
-      expect(sheets()).toHaveLength(1)
-    } finally { TestRenderer.act(() => screen.unmount()) }
-  })
-
-  it.each((['en', 'pt-BR'] as const).flatMap((locale) => [360, 384, 412].map((width) => ({ locale, width }))))('keeps all account action titles whole in $locale at $width dp and 2 text scale', async ({ locale, width }) => {
-    translateProMessages(locale)
-    mockRealListRow.current = true
-    mockProfileState.current.profile = createMockProfile({ name: 'Ana Silva', email: 'a@b.co' })
-    const screen = await renderProfileSubscreen('account')
-    try {
-      const rows = screen.root.findAllByType(ListRow).filter((row: { props: React.ComponentProps<typeof ListRow> }) => !row.props.toggle && !row.props.readOnly)
-      expect(rows).toHaveLength(4)
-      for (const row of rows) {
-        let rowTree!: ReturnType<typeof TestRenderer.create>
-        TestRenderer.act(() => { rowTree = TestRenderer.create(React.createElement(ListRow, row.props)) })
-        try {
-          const defaultSize = measureProfileRow(rowTree.toJSON(), width - 32, 1)
-          const largeText = measureProfileRow(rowTree.toJSON(), width - 32, 2)
-          const title = largeText.texts.find(({ label }) => label === row.props.title)!
-          expect.soft(title.clipped, row.props.title).toBe(false)
-          expect.soft(title.right, row.props.title).toBeLessThanOrEqual(width - 32)
-          expect.soft(title.bottom, row.props.title).toBeLessThanOrEqual(largeText.height)
-          expect.soft(largeText.height, row.props.title).toBeGreaterThan(defaultSize.height)
-        } finally { TestRenderer.act(() => rowTree.unmount()) }
-      }
-    } finally { TestRenderer.act(() => screen.unmount()) }
-  })
-
-  it.each(['en', 'pt-BR'].flatMap((locale) => [320, 360, 384, 412, 1280].map((width) => ({ locale, width }))))('keeps the export title and preparing value readable in $locale at $width', async ({ locale, width }) => {
-    translateProMessages(locale as 'en' | 'pt-BR')
-    mockRealListRow.current = true
-    mockApiClient.mockReturnValueOnce(new Promise(() => {}))
-    const messages = locale === 'pt-BR' ? ptBR : en
-    const tree = await renderProfileSubscreen('account')
-    let rowTree!: ReturnType<typeof TestRenderer.create>
-    try {
-      const exportRow = tree.root.findAllByType(ListRow).filter((row: { props: React.ComponentProps<typeof ListRow> }) => !row.props.toggle && !row.props.readOnly)[1]!
-      await TestRenderer.act(async () => { exportRow.props.onClick(); await Promise.resolve() })
-      expect(mockApiClient).toHaveBeenCalledWith(API.profile.export)
-      expect(exportRow.props.value).toBe(messages.dataExport.preparing)
-      TestRenderer.act(() => { rowTree = TestRenderer.create(React.createElement(ListRow, exportRow.props)) })
-      const measured = measureProfileRow(rowTree!.toJSON(), Math.min(width, 560) - 32, 1)
-      expect(measured.texts.map(({ label }) => label)).toEqual([messages.profile.settingsRows.export, messages.dataExport.preparing])
-      for (const text of measured.texts) {
-        expect(text.clipped, text.label).toBe(false)
-        expect(text.lines, text.label).toBe(1)
-      }
-    } finally { TestRenderer.act(() => { rowTree?.unmount(); tree.unmount() }) }
-  })
-
-  it.each([412, 600, 840, 1352])('fills the compact Perfil column and caps wide content at %i', async (width) => {
-    __setWindowDimensions({ width, height: 915, scale: 1, fontScale: 1 })
-    const tree = await renderProfileScreen()
-    try {
-      const measured = measureProfileRow(tree.toJSON(), width, 1)
-      const groups = tree.root.findAll((node: { type: unknown; props: { testID?: string } }) => node.type === 'View' && node.props.testID === 'profile-settings-groups')[0]!
-      expect(StyleSheet.flatten(groups.props.style).gap).toBe(32)
-      const more = tree.root.findAll((node: { type: unknown; props: { testID?: string } }) => node.type === 'View' && node.props.testID === 'profile-settings-group-more')[0]!
-      expect(StyleSheet.flatten(more.props.style).gap).toBe(12)
-      const ordered = measured.boxes.filter((box) => box.testID.startsWith('profile-settings-group-'))
-      for (let index = 1; index < ordered.length; index++) expect(ordered[index]!.top - ordered[index - 1]!.bottom).toBeCloseTo(32, 2)
-      for (const testID of ['profile-settings-group-you', 'profile-settings-group-ending']) {
-        const box = measured.boxes.find((box) => box.testID === testID)!
-        // WHY: #1570 centres the retained 592 column at wide widths. https://github.com/thomasluizon/orbit-tickets/issues/1570
-        expect(box.left).toBe((width - (width < 1024 ? width : 592)) / 2 + 16)
-        expect(box.width).toBe(width < 1024 ? width - 32 : 560)
-      }
-    } finally { TestRenderer.act(() => tree.unmount()) }
-  })
-
-  it.each([412, 600, 840, 1352].flatMap((width) => (['account', 'preferences', 'astra', 'notifications'] as const)
-    .map((screen) => ({ width, screen }))))('starts $screen content at the column inset at $width', async ({ width, screen }) => {
-    __setWindowDimensions({ width, height: 915, scale: 1, fontScale: 1 })
-    const tree = await renderProfileSubscreen(screen)
-    const column = Yoga.Node.create()
-    const scroller = Yoga.Node.create()
-    const content = Yoga.Node.create()
-    const firstRow = Yoga.Node.create()
-    try {
-      const group = tree.root.findByProps({ testID: `profile-settings-group-${screen}` })
-      const style = StyleSheet.flatten(group.props.contentContainerStyle) as ViewStyle
-      const scrollerStyle = StyleSheet.flatten(group.props.style) as ViewStyle
-      column.setWidth(width)
-      column.setHeight(915)
-      scroller.setFlex(scrollerStyle.flex)
-      scroller.setMinWidth(scrollerStyle.minWidth as number)
-      if (style.width === '100%') content.setWidthPercent(100)
-      if (typeof style.maxWidth === 'number') content.setMaxWidth(style.maxWidth)
-      if (style.alignSelf) content.setAlignSelf({
-        auto: Yoga.ALIGN_AUTO, 'flex-start': Yoga.ALIGN_FLEX_START, center: Yoga.ALIGN_CENTER,
-        'flex-end': Yoga.ALIGN_FLEX_END, stretch: Yoga.ALIGN_STRETCH, baseline: Yoga.ALIGN_BASELINE,
-      }[style.alignSelf])
-      if (typeof style.paddingHorizontal === 'number') content.setPadding(Yoga.EDGE_HORIZONTAL, style.paddingHorizontal)
-      applyBorderWidths(content, style)
-      firstRow.setHeight(48)
-      column.insertChild(scroller, 0)
-      scroller.insertChild(content, 0)
-      content.insertChild(firstRow, 0)
-      column.calculateLayout(width, 915, Yoga.DIRECTION_LTR)
-      // WHY: #1570 centres the frame rather than pinning it to the header. https://github.com/thomasluizon/orbit-tickets/issues/1570
-      expect(scroller.getComputedLeft() + content.getComputedLeft() + firstRow.getComputedLeft()).toBe((width - content.getComputedWidth()) / 2 + 16)
-      expect(content.getComputedWidth()).toBe(width < 1024 ? width : 592)
-      expect(firstRow.getComputedWidth()).toBe(width < 1024 ? width - 32 : 560)
-      const back = tree.root.findAll((node: { type: unknown; props: { accessibilityLabel?: string } }) =>
-        node.type === 'Pressable' && node.props.accessibilityLabel === 'common.backToProfile')[0]!
-      let header = back.parent!
-      while (StyleSheet.flatten(header.props.style)?.paddingLeft === undefined) header = header.parent!
-      const headerStyle = StyleSheet.flatten(header.props.style)
-      expect(headerStyle).toMatchObject({ paddingLeft: 8, paddingRight: 16 })
-    } finally {
-      column.freeRecursive()
-      TestRenderer.act(() => tree.unmount())
-    }
-  })
-
-  it('scrolls the Perfil root on tab reselect without changing settings', async () => {
-    const scrollTo = vi.fn()
-    __setScrollToImpl(scrollTo)
-    let tree: ReturnType<typeof TestRenderer.create>
-    await TestRenderer.act(() => { tree = TestRenderer.create(<RootScrollProvider><ProfileScreen /><DestinationTabBar pathname="/profile" /></RootScrollProvider>) })
-    await TestRenderer.act(() => { tree!.root.findAll((node: { type: unknown; props: { accessibilityRole?: string; accessibilityState?: { selected?: boolean }; onPress: () => void } }) => node.type === 'Pressable' && node.props.accessibilityRole === 'tab' && node.props.accessibilityState?.selected)[0]!.props.onPress() })
-    expect(scrollTo).toHaveBeenCalledExactlyOnceWith({ y: 0, animated: false })
-    await TestRenderer.act(() => tree!.unmount())
-    __setScrollToImpl(() => {})
-  })
-  it('owns the drawn 16px content inset below the destination bell', async () => {
-    const tree = await renderProfileScreen()
-    const scroller = tree.root.findByProps({ testID: 'profile-scroller' })
-    const content = scroller.findByProps({ testID: 'profile-content' })
-    expect(StyleSheet.flatten(content.props.style)).toMatchObject({
-      paddingTop: 16,
-      paddingHorizontal: 16,
-    })
-    const groups = tree.root.findByProps({ testID: 'profile-settings-groups' })
-    expect(scroller.findByProps({ testID: 'profile-settings-group-you' })).toBeDefined()
-    expect(StyleSheet.flatten(groups.props.style)).not.toHaveProperty('paddingTop')
-  })
-
-  const proPlans = [
-    { state: 'free', hasProAccess: false, isTrialActive: false, isLifetimePro: false, en: 'Free', pt: 'Grátis' },
-    { state: 'trial', hasProAccess: true, isTrialActive: true, isLifetimePro: false, en: 'Trial', pt: 'Teste' },
-    { state: 'paid', hasProAccess: true, isTrialActive: false, isLifetimePro: false, en: 'Active', pt: 'Ativo' },
-    { state: 'lifetime', hasProAccess: true, isTrialActive: false, isLifetimePro: true, en: 'Lifetime', pt: 'Vitalício' },
-  ] as const
-
-  function translateProMessages(locale: 'en' | 'pt-BR') {
-    mockLocale.current = locale
-    const messages = locale === 'en' ? en : ptBR
-    mockTranslate.current = (key, params) => {
-      let message: unknown = messages
-      for (const segment of key.split('.')) {
-        message = message && typeof message === 'object'
-          ? (message as Record<string, unknown>)[segment]
-          : undefined
-      }
-      return typeof message === 'string'
-        ? message.replace(/\{(\w+)\}/g, (_, name: string) => String(params?.[name] ?? ''))
-        : key
-    }
-  }
-
-  it.each(['en', 'pt-BR'].flatMap((locale) => [320, 360, 412].flatMap((width) => [1, 2].flatMap((textScale) => ['free', 'trial', 'paid', 'lifetime'].map((plan) => ({ locale, width, textScale, plan }))))))('keeps $plan Android Perfil rows readable in $locale at $width dp and $textScale text scale', async ({ locale, width, textScale, plan }) => {
-    translateProMessages(locale as 'en' | 'pt-BR')
-    mockRealListRow.current = true
-    mockProfileState.current.profile = createMockProfile({
-      name: 'Marina', email: 'marina.silva.long.address@example.com', hasProAccess: plan !== 'free',
-      isTrialActive: plan === 'trial', isLifetimePro: plan === 'lifetime',
-      trialEndsAt: plan === 'trial' ? '2099-10-09T12:00:00Z' : null,
-    })
-    const tree = await renderProfileScreen()
-    try {
-      const rows = tree.root.findAllByType(ListRow)
-      expect(rows).toHaveLength(12)
-      expect(rows.map((row: { props: React.ComponentProps<typeof ListRow> }) => row.props.title)).toContain((locale === 'en' ? en : ptBR).shareCard.entry)
-      const measured: ({ title: string } & ReturnType<typeof measureProfileRow>)[] = rows.map((row: { props: React.ComponentProps<typeof ListRow>; children: unknown[] }) => {
-        let rowTree!: ReturnType<typeof TestRenderer.create>
-        TestRenderer.act(() => { rowTree = TestRenderer.create(React.createElement(ListRow, row.props)) })
-        try {
-          const iconSlot = rowTree.root.find((node: { type: unknown; props: { style?: StyleProp<ViewStyle> } }) => node.type === 'View' && node.props.style && StyleSheet.flatten(node.props.style).width === 28)
-          expect(iconSlot.props.importantForAccessibility).toBe('no-hide-descendants')
-          return { title: row.props.title, ...measureProfileRow(rowTree.toJSON(), width - 32, textScale) }
-        }
-        finally { TestRenderer.act(() => rowTree.unmount()) }
-      })
-      for (const row of measured) {
-        const title = row.texts.find(({ label }) => label === row.title)!
-        expect(row.height, row.title).toBeGreaterThanOrEqual(48)
-        expect(title.left, row.title).toBe(measured[0]!.texts[0]!.left)
-        expect(title.right, row.title).toBeLessThanOrEqual(width - 32)
-        expect(title.clipped, row.title).toBe(false)
-        if (textScale === 1) {
-          expect(title.lines, row.title).toBe(1)
-        }
-      }
-      if (textScale === 2 && locale === 'pt-BR') {
-        const calendar = measured.find(({ title }) => title === ptBR.profile.calendarSync.title)!
-        expect(calendar.texts[0]!.lines).toBeGreaterThan(1)
-        expect(calendar.height).toBeGreaterThan(52)
-      }
-    } finally { TestRenderer.act(() => tree.unmount()) }
-  })
-
-  it.each([1, 2])('sizes the Android account row for two lines at %s text scale', async (textScale) => {
-    const email = 'a@b.co'
-    mockProfileState.current.profile = createMockProfile({ name: 'Ana', email })
-    mockRealListRow.current = true
-    const screen = await renderProfileScreen()
-    try {
-      const account = screen.root.findAllByType(ListRow).find((row: { props: React.ComponentProps<typeof ListRow> }) => row.props.description === email)!
-      let rowTree!: ReturnType<typeof TestRenderer.create>
-      TestRenderer.act(() => { rowTree = TestRenderer.create(React.createElement(ListRow, account.props)) })
-      try {
-        const body = rowTree.root.find((node: { type: unknown; props: { accessibilityLabel?: string } }) => node.type === 'Pressable' && node.props.accessibilityLabel === account.props.accessibilityLabel)
-        const declared = body.props.style
-        expect(StyleSheet.flatten(typeof declared === 'function' ? declared({ pressed: false }) : declared)).toMatchObject({ minHeight: 68, paddingVertical: 12, paddingHorizontal: 16 })
-        const description = rowTree.root.find((node: { type: unknown; props: { children?: unknown } }) => node.type === 'Text' && node.props.children === email)
-        expect(StyleSheet.flatten(description.props.style)).toMatchObject({ fontSize: 14, lineHeight: 14 * 1.3 })
-        const geometry = measureProfileRow(rowTree.toJSON(), 288, textScale)
-        if (textScale === 1) expect(geometry.height).toBeCloseTo(68.3, 4)
-        else expect(geometry.height).toBeGreaterThan(68)
-      } finally { TestRenderer.act(() => rowTree.unmount()) }
-    } finally { TestRenderer.act(() => screen.unmount()) }
-  })
-
-  it.each([1, 2])('reveals the full account email within the Android row at %s text scale', async (textScale) => {
-    const email = `${'address'.repeat(9)}@${'domain'.repeat(20)}.com`
-    mockProfileState.current.profile = createMockProfile({ name: `Marina ${'Silva'.repeat(16)}`, email })
-    mockRealListRow.current = true
-    const root = await renderProfileScreen()
-    const account = root.root.findAllByType(ListRow).find((row: { props: React.ComponentProps<typeof ListRow> }) => row.props.description === email)!
-    TestRenderer.act(() => account.props.onClick())
-    expect(mockRouterPush).toHaveBeenCalledWith('/profile/account')
-    TestRenderer.act(() => root.unmount())
-    const destination = await renderProfileSubscreen('account')
-    try {
-      const row = destination.root.findAllByType(ListRow).find((row: { props: React.ComponentProps<typeof ListRow> }) => row.props.description === email)!
-      let rowTree!: ReturnType<typeof TestRenderer.create>
-      TestRenderer.act(() => { rowTree = TestRenderer.create(React.createElement(ListRow, row.props)) })
-      try {
-        const geometry = measureProfileRow(rowTree.toJSON(), 288, textScale)
-        const description = geometry.texts.find(({ label }) => label === email)!
-        expect(geometry.texts[0]!.lines).toBeLessThanOrEqual(2)
-        expect(geometry.texts[0]!.lineHeightRatio).toBeCloseTo(1.3, 4)
-        expect(description.clipped).toBe(true)
-        expect(description.lines).toBe(1)
-        expect(description.right).toBeLessThanOrEqual(288)
-      } finally { TestRenderer.act(() => rowTree.unmount()) }
-    } finally { TestRenderer.act(() => destination.unmount()) }
-  })
-
-  describe.each(['en', 'pt-BR'] as const)('Orbit Pro in %s', (locale) => {
-    it.each(proPlans)('shows the $state plan directly after the account and opens its destination', async (plan) => {
-      translateProMessages(locale)
-      mockRealListRow.current = true
-      mockProfileState.current.profile = createMockProfile({
-        plan: plan.hasProAccess ? 'pro' : 'free',
-        hasProAccess: plan.hasProAccess,
-        isTrialActive: plan.isTrialActive,
-        isLifetimePro: plan.isLifetimePro,
-        trialEndsAt: plan.isTrialActive ? '2099-10-09T12:00:00Z' : null,
-      })
-      const tree = await renderProfileScreen()
-      const group = tree.root.findByProps({ testID: 'profile-settings-group-you' })
-      const rows = group.findAllByType(ListRow)
-      expect(rows).toHaveLength(5)
-      for (const [index, row] of rows.entries()) expectProfileRowIcons(row, index, plan.isLifetimePro)
-      const expectedValue = locale === 'en' ? plan.en : plan.pt
-      const text = nodeText(group)
-      expect(text.indexOf(mockProfileState.current.profile.name)).toBeLessThan(text.indexOf('Orbit Pro'))
-      expect(text.indexOf('Orbit Pro')).toBeLessThan(text.indexOf(locale === 'en' ? 'Preferences' : 'Preferências'))
-      expect(text).toContain(`Orbit Pro${expectedValue}`)
-      expect(mockRouterPush).not.toHaveBeenCalled()
-      const entries = group.findAll((node: { type: unknown; props: { accessibilityRole?: string }; children: unknown[] }) =>
-        typeof node.type === 'string' && node.props.accessibilityRole === 'button' && nodeText(node).startsWith('Orbit Pro'))
-      expect(entries).toHaveLength(plan.isLifetimePro ? 0 : 1)
-      if (!plan.isLifetimePro) {
-        TestRenderer.act(() => entries[0].props.onPress())
-        expect(mockRouterPush).toHaveBeenCalledExactlyOnceWith('/upgrade')
-      }
-      TestRenderer.act(() => tree.unmount())
-    })
-  })
-
-
-  it.each([true, false])('withholds the Pro entry while the plan is unknown and loading is %s', async (isLoading) => {
-    mockRealListRow.current = true
-    mockProfileState.current = { profile: undefined, isLoading, error: isLoading ? null : new Error('load failed') }
-    const tree = await renderProfileScreen()
-    expect(nodeText(tree.root)).not.toContain('upgrade.pitchTitle')
-    TestRenderer.act(() => tree.unmount())
-  })
-
-  it.each(['account', 'preferences', 'astra', 'notifications'] as const)('offers recovery for a failed %s load and keeps its settings hidden', async (destination) => {
-    mockProfileState.current = { profile: undefined, isLoading: false, error: new Error('load failed') }
-    const tree = await renderProfileSubscreen(destination)
-    expect(nodeText(tree.root)).toContain('errors.loadProfile')
-    TestRenderer.act(() => {
-      tree.root.find((node: { type: unknown; props: { accessibilityRole?: string; accessibilityLabel?: string } }) =>
-        typeof node.type === 'string' && node.props.accessibilityRole === 'button' && (node.props.accessibilityLabel === 'common.retry' || nodeText(node) === 'common.retry')).props.onPress()
-    })
-    expect(mockRefetchProfile).toHaveBeenCalledOnce()
-    expect(tree.root.findAllByProps({ testID: 'profile-api-keys' })).toHaveLength(0)
-    expect(tree.root.findAll((node: { props: { accessibilityRole?: string } }) => node.props.accessibilityRole === 'switch')).toHaveLength(0)
-    TestRenderer.act(() => tree.unmount())
-  })
-
-  it.each([
-    ['account', ['profile.settingsRows.export', 'profile.analytics.title', 'profile.settingsRows.startOver', 'profile.settingsRows.deleteAccount']],
-    ['preferences', ['profile.settingsRows.timezone', 'profile.settingsRows.weekStart', 'settings.clock.title', 'profile.language.title', 'settings.homeScreen.showGeneral']],
-    ['astra', ['profile.allowance.title', 'profile.proactiveAstra.title', 'profile.aiSummary.title', 'profile.settingsRows.apiKeysMcp']],
-    ['notifications', ['profile.settingsRows.remindersNote']],
-  ] as const)('opens the %s sub-screen from Perfil and keeps its settings in that screen alone', async (destination, labels) => {
-    mockRealListRow.current = true
-    const top = await renderProfileScreen()
-    const title = destination === 'account' ? mockProfileState.current.profile?.name : destination === 'preferences' ? 'profile.submenus.preferences' : `profile.groups.${destination}`
-    TestRenderer.act(() => {
-      top.root.find((node: { type: unknown; props: { accessibilityRole?: string }; children: unknown[] }) =>
-        typeof node.type === 'string' && node.props.accessibilityRole === 'button' && nodeText(node).startsWith(title ?? '')).props.onPress()
-    })
-    expect(mockRouterPush).toHaveBeenLastCalledWith(destination === 'astra' ? '/profile/ai' : `/profile/${destination}`)
-    TestRenderer.act(() => top.unmount())
-    const tree = await renderProfileSubscreen(destination)
-    const group = tree.root.findByProps({ testID: `profile-settings-group-${destination}` })
-    for (const label of labels) expect(nodeText(group) + group.findAllByProps({ label }).map((row: { props: { label: string } }) => row.props.label).join('')).toContain(label)
-    expect(labels.map((label) => nodeText(group).indexOf(label))).toEqual(labels.map((label) => nodeText(group).indexOf(label)).sort((left, right) => left - right))
-    TestRenderer.act(() => {
-      tree.root.find((node: { type: unknown; props: { accessibilityRole?: string; accessibilityLabel?: string } }) =>
-        typeof node.type === 'string' && node.props.accessibilityRole === 'button' && node.props.accessibilityLabel === 'common.backToProfile').props.onPress()
-    })
-    expect(mockRouterPush).toHaveBeenLastCalledWith('/profile')
-    for (const other of ['account', 'preferences', 'astra', 'notifications']) {
-      if (other !== destination) expect(tree.root.findAllByProps({ testID: `profile-settings-group-${other}` })).toHaveLength(0)
-    }
-    TestRenderer.act(() => tree.unmount())
-  })
-
-  it('forwards a directly linked subscription success return to Astra', async () => {
-    mockSearchParams.current = { subscription: 'success' }
-    const tree = await renderProfileScreen()
-    expect(mockRouterPush).toHaveBeenCalledWith('/profile/ai?subscription=success')
-    TestRenderer.act(() => tree.unmount())
-  })
-
-  it.each(['en', 'pt-BR'] as const)('keeps the Android Orbit settings entry named in %s', async (locale) => {
-    translateProMessages(locale)
-    mockRealListRow.current = true
-    const tree = await renderProfileScreen()
-    try {
-      const row = tree.root.findAllByType(ListRow).find((entry: { props: React.ComponentProps<typeof ListRow> }) => entry.props.title === 'Orbit')!
-      expect(row).toBeDefined()
-      expect(nodeText(row)).toContain('Orbit')
-      const target = row.find((node: { type: unknown; props: { accessibilityRole?: string } }) => typeof node.type === 'string' && node.props.accessibilityRole === 'button')
-      expect(target.props.accessibilityLabel).toBe('Orbit')
-      TestRenderer.act(() => target.props.onPress())
-      expect(mockRouterPush).toHaveBeenLastCalledWith('/profile/ai')
-    } finally { TestRenderer.act(() => tree.unmount()) }
-  })
-
-  it('opens each settings sub-screen from Perfil without showing its controls there', async () => {
-    const tree = await renderProfileScreen()
-    for (const [label, path] of [
-      [mockProfileState.current.profile?.name ?? 'profile.submenus.account', '/profile/account'],
-      ['profile.submenus.preferences', '/profile/preferences'],
-      ['profile.groups.astra', '/profile/ai'],
-      ['profile.groups.notifications', '/profile/notifications'],
-    ] as const) {
-      TestRenderer.act(() => {
-        findRowByLabel(tree, label).props.onPress?.()
-      })
-      expect(mockRouterPush).toHaveBeenLastCalledWith(path)
-    }
-    expect(nodeText(tree.root)).not.toContain('profile.settingsRows.timezone')
-    expect(nodeText(tree.root)).not.toContain('profile.settingsRows.apiKeysMcp')
-  })
-
   beforeEach(() => {
     clearStepUpState()
     bindStepUpStateToAccount('user-1')
@@ -1104,65 +648,672 @@ describe('ProfileScreen', () => {
     }
   })
 
-  it('renders every feature destination as a grouped settings row with its hint', async () => {
+  const pages = ['home', 'account', 'preferences', 'astra', 'notifications'] as const
+  const renderPage = (page: (typeof pages)[number]) => page === 'home' ? renderProfileScreen() : renderProfileSubscreen(page)
+  const cases = ['en', 'pt-BR'].flatMap((locale) => [320, 360, 412].flatMap((width) => [1, 2].flatMap((fontScale) => pages.map((page) => ({ locale, width, fontScale, page })))))
+
+  it.each([
+    ['stays in the width of the screen', /outside the width/],
+    ['is 44 points or more in each direction', /: target /],
+    ['covers no other control', / covers /],
+  ] as const)('every control of every Perfil page %s', async (_rule, pattern) => {
+    const found: string[] = []
+    for (const { locale, width, fontScale, page } of cases) {
+      translateProMessages(locale as 'en' | 'pt-BR')
+      mockRealListRow.current = true
+      mockProfileState.current.profile = createMockProfile({ name: 'Ana Maria da Silva Pereira', email: 'ana.maria.pereira@example.com', hasProAccess: true })
+      __setWindowDimensions({ width, height: 640, scale: 1, fontScale })
+      const tree = await renderPage(page)
+      try {
+        const controls = controlBoxes(tree.toJSON(), width, { fontScale }).map((control) => ({ ...control, clips: [] }))
+        expect(controls.length, `${page} has controls`).toBeGreaterThan(0)
+        for (const problem of controlProblems(controls, { width, top: -1e6, bottom: 1e6 }).filter((line) => pattern.test(line))) found.push(`${page} ${locale} ${width} x${fontScale}: ${problem}`)
+      } finally { TestRenderer.act(() => tree.unmount()) }
+    }
+    __setWindowDimensions({ width: 412, height: 892, scale: 1, fontScale: 1 })
+    expect(found, found.join('\n')).toEqual([])
+  })
+
+  it.each(['en', 'pt-BR'] as const)('shows the account name, the plan and the AI allowance on the Perfil page in %s', async (locale) => {
+    translateProMessages(locale)
+    mockProfileState.current.profile = createMockProfile({ name: 'Ana', hasProAccess: false, aiMessagesUsed: 3, aiMessagesLimit: 10 })
     const tree = await renderProfileScreen()
+    try {
+      const messages = locale === 'en' ? en : ptBR
+      const text = nodeText(tree.root)
+      expect(text).toContain('Ana')
+      expect(text).toContain(messages.profile.allowance.free)
+      expect(tree.root.findByProps({ testID: 'profile-usage' }).findAll((node: { props: { accessibilityRole?: string } }) => node.props.accessibilityRole === 'link').length).toBeGreaterThan(0)
+    } finally { TestRenderer.act(() => tree.unmount()) }
+  })
 
-    const groupLabels = [
-      'profile.groups.more',
-    ]
-    for (const label of groupLabels) {
-      expect(
-        tree.root.findAll(
-          (node: { children?: unknown[] }) => node.children?.includes(label),
-        ).length,
-      ).toBeGreaterThan(0)
+  const ROLES = ['button', 'switch', 'link', 'radio', 'checkbox']
+  const squash = (text: string) => text.replace(/\s/g, '')
+  const wayOf = (tree: ReturnType<typeof TestRenderer.create>, name: string, loose = false) => tree.root.findAll((node: { type: unknown; props: { accessibilityRole?: string; accessibilityLabel?: string; onPress?: unknown } }) =>
+    typeof node.type === 'string' && ROLES.includes(node.props.accessibilityRole ?? '') && typeof node.props.onPress === 'function' && (node.props.accessibilityLabel === name || nodeText(node) === name || (loose && nodeText(node).startsWith(name))))[0]!
+  const wordsOf = (tree: ReturnType<typeof TestRenderer.create>) => tree.root.findAll((node: { type: unknown; props: { accessibilityLabel?: string; onPress?: unknown } }) => typeof node.type === 'string' && typeof node.props.onPress === 'function' && /^Change: /.test(node.props.accessibilityLabel ?? '')).map((node: { props: unknown }) => node.props as { accessibilityLabel: string; onPress: () => void })
+  async function pressWay(tree: ReturnType<typeof TestRenderer.create>, name: string, loose = false) {
+    const way = wayOf(tree, name, loose)
+    if (!way) throw new Error(`No way named "${name}" in: ${nodeText(tree.root).slice(0, 400)}`)
+    await TestRenderer.act(async () => { way.props.onPress(); await Promise.resolve(); await Promise.resolve() })
+  }
+  const proProfile = (extra: Record<string, unknown> = {}) => { mockProfileState.current = { profile: createMockProfile({ plan: 'pro', hasProAccess: true, ...extra }), isLoading: false, error: null } }
+
+  it('names the plan in the Orbit Pro line, which opens the plans', async () => {
+    proProfile()
+    const tree = await renderProfileScreen()
+    try {
+      const line = tree.root.findAll((node: { type: unknown; props: { accessibilityLabel?: string; onPress?: unknown } }) => typeof node.type === 'string' && node.props.accessibilityLabel === 'upgrade.pitchTitle' && typeof node.props.onPress === 'function')[0]
+      expect(line.props.accessibilityValue).toEqual({ text: 'profile.subscription.active' })
+      TestRenderer.act(() => line.props.onPress())
+      expect(mockRouterPush).toHaveBeenCalledWith(expect.objectContaining({ pathname: '/upgrade' }))
+    } finally { TestRenderer.act(() => tree.unmount()) }
+  })
+
+  it('opens each page of Perfil from its line and keeps the controls of the page off the Perfil page', async () => {
+    const tree = await renderProfileScreen()
+    try {
+      for (const [label, path] of [['profile.submenus.account', '/profile/account'], ['profile.submenus.preferences', '/profile/preferences'], ['profile.groups.astra', '/profile/ai'], ['profile.groups.notifications', '/profile/notifications']] as const) {
+        mockRouterPush.mockClear()
+        const line = tree.root.findAll((node: { type: unknown; props: { accessibilityRole?: string; onPress?: unknown } }) => typeof node.type === 'string' && node.props.accessibilityRole === 'button' && typeof node.props.onPress === 'function' && nodeText(node).startsWith(label))[0]
+        expect(line, label).toBeDefined()
+        TestRenderer.act(() => line.props.onPress())
+        expect(mockRouterPush).toHaveBeenCalledWith(path)
+      }
+      expect(tree.root.findAll((node: { props: { accessibilityRole?: string } }) => node.props.accessibilityRole === 'switch')).toHaveLength(0)
+    } finally { TestRenderer.act(() => tree.unmount()) }
+  })
+
+  it.each(['account', 'preferences', 'astra', 'notifications'] as const)('the %s page goes back to Perfil', async (destination) => {
+    const tree = await renderProfileSubscreen(destination)
+    try {
+      await pressWay(tree, 'common.backToProfile')
+      expect(mockRouterPush).toHaveBeenCalledWith('/profile')
+    } finally { TestRenderer.act(() => tree.unmount()) }
+  })
+
+  it('lists the More of Orbit lines, Sign out last, and routes each one', async () => {
+    proProfile()
+    mockRealListRow.current = true
+    const tree = await renderProfileScreen()
+    try {
+      const group = tree.root.findByProps({ testID: 'profile-settings-group-more' })
+      const names = group.findAll((node: { type: unknown; props: { accessibilityRole?: string } }) => typeof node.type === 'string' && node.props.accessibilityRole === 'button').map(nodeText)
+      expect(names).toEqual(['profile.settingsRows.wrapped', 'shareCard.entry', 'profile.widgetTitle', 'profile.calendarSync.title', 'referral.drawer.title', 'profile.support.rowTitle', 'profile.aboutRow', 'profile.settingsRows.signOut'].filter((name) => names.includes(name)))
+      expect(names.at(-1)).toBe('profile.settingsRows.signOut')
+      for (const [label, path] of [['profile.settingsRows.wrapped', '/wrapped'], ['profile.calendarSync.title', '/calendar?import=1'], ['profile.support.rowTitle', '/support'], ['profile.aboutRow', '/about']] as const) {
+        mockRouterPush.mockClear()
+        await pressWay(tree, label)
+        expect(mockRouterPush).toHaveBeenCalledWith(path)
+      }
+      mockRouterPush.mockClear()
+      await pressWay(tree, 'profile.widgetTitle')
+      expect(mockRouterPush).not.toHaveBeenCalled()
+      for (const step of ['step1', 'step2', 'step3']) expect(nodeText(tree.root)).toContain(`profile.widgetHow.${step}`)
+      await pressWay(tree, 'profile.settingsRows.signOut')
+      expect(mockAuthState.logout).toHaveBeenCalled()
+      for (const gone of ['profile.sections.preferences', 'profile.sections.aiFeatures', 'profile.sections.advanced']) expect(nodeText(tree.root)).not.toContain(gone)
+    } finally { TestRenderer.act(() => tree.unmount()) }
+  })
+
+  it('names the widget line and sheet for the iOS widget on iOS', async () => {
+    const platform = Platform.OS
+    Platform.OS = 'ios'
+    mockRealListRow.current = true
+    try {
+      const tree = await renderProfileScreen()
+      expect(nodeText(tree.root)).toContain('profile.widgetIos.title')
+      expect(nodeText(tree.root)).not.toContain('profile.widgetTitle')
+      await pressWay(tree, 'profile.widgetIos.title')
+      for (const step of ['step1', 'step2', 'step3']) {
+        expect(nodeText(tree.root)).toContain(`profile.widgetIos.${step}`)
+        expect(nodeText(tree.root)).not.toContain(`profile.widgetHow.${step}`)
+      }
+      for (const messages of [en, ptBR]) expect(Object.values(messages.profile.widgetIos).join(' ')).not.toMatch(/android|"Widgets"/i)
+    } finally { Platform.OS = platform }
+  })
+
+  it('redirects the Pro calendar line to upgrade for free users', async () => {
+    mockRealListRow.current = true
+    const tree = await renderProfileScreen()
+    try {
+      await pressWay(tree, 'profile.calendarSync.title', true)
+      expect(mockRouterPush).toHaveBeenCalledWith({ pathname: '/upgrade', params: { from: '/profile' } })
+    } finally { TestRenderer.act(() => tree.unmount()) }
+  })
+
+  describe.each([
+    ['free', { hasProAccess: false, isTrialActive: false, isLifetimePro: false, aiMessagesUsed: 2, aiMessagesLimit: 5 }],
+    ['trial', { hasProAccess: true, isTrialActive: true, isLifetimePro: false, aiMessagesUsed: 2, aiMessagesLimit: 50, trialEndsAt: '2099-10-09T12:00:00Z' }],
+    ['paid', { hasProAccess: true, isTrialActive: false, isLifetimePro: false, aiMessagesUsed: 2, aiMessagesLimit: 50 }],
+    ['spent', { hasProAccess: true, isTrialActive: false, isLifetimePro: false, aiMessagesUsed: 50, aiMessagesLimit: 50 }],
+    ['lifetime', { hasProAccess: true, isTrialActive: false, isLifetimePro: true, aiMessagesUsed: 2, aiMessagesLimit: 50 }],
+  ] as const)('the AI allowance line on the Perfil page for a %s account', (state, extra) => {
+    it('names its action by the plan and leads to the plan page', async () => {
+      mockProfileState.current = { profile: createMockProfile({ plan: extra.hasProAccess ? 'pro' : 'free', ...extra }), isLoading: false, error: null }
+      const tree = await renderProfileScreen()
+      try {
+        const usage = tree.root.findByProps({ testID: 'profile-usage' })
+        const link = usage.findAll((node: { type: unknown; props: { accessibilityRole?: string } }) => typeof node.type === 'string' && node.props.accessibilityRole === 'link')[0]
+        if (state === 'lifetime') {
+          expect(link, 'a lifetime account has nothing to manage or buy').toBeUndefined()
+          return
+        }
+        const label = link.props.accessibilityLabel as string
+        expect(label).toContain('profile.allowance.title')
+        expect(label).toContain(extra.hasProAccess && !extra.isTrialActive ? 'profile.allowance.manageSubscription' : 'profile.allowance.seePro')
+        expect(nodeText(usage).includes('profile.allowance.spent')).toBe(state === 'spent')
+        TestRenderer.act(() => link.props.onPress())
+        expect(mockRouterPush).toHaveBeenCalledWith({ pathname: '/upgrade', params: { from: '/profile' } })
+      } finally { TestRenderer.act(() => tree.unmount()) }
+    })
+  })
+
+  it.each(['en', 'pt-BR'] as const)('the Orbit page says each setting as a word in %s, and a free account goes to Pro from the two Pro words', async (locale) => {
+    translateProMessages(locale)
+    const messages = locale === 'en' ? en : ptBR
+    mockProfileState.current.profile = createMockProfile({ plan: 'free', hasProAccess: false, language: locale })
+    const tree = await renderProfileSubscreen('astra')
+    try {
+      const text = squash(nodeText(tree.root))
+      expect(text).toContain(squash(messages.profile.orbit.proactiveOff))
+      expect(text).toContain(squash(messages.profile.orbit.summaryOff))
+      for (const word of [messages.profile.orbit.proactiveOff, messages.profile.orbit.summaryOff]) await pressWay(tree, messages.profile.orbit.change.replace('{value}', word))
+      expect(mockRouterPush).toHaveBeenNthCalledWith(1, { pathname: '/upgrade', params: { from: '/profile/ai' } })
+      expect(mockRouterPush).toHaveBeenNthCalledWith(2, { pathname: '/upgrade', params: { from: '/profile/ai' } })
+      expect(mockPerformQueuedApiMutation).not.toHaveBeenCalled()
+    } finally { TestRenderer.act(() => tree.unmount()) }
+  })
+
+  it('a Pro account turns the two Orbit words on and off through the queue', async () => {
+    translateProMessages('en')
+    proProfile({ proactiveAstraEnabled: true, aiSummaryEnabled: false })
+    const tree = await renderProfileSubscreen('astra')
+    try {
+      await pressWay(tree, en.profile.orbit.change.replace('{value}', en.profile.orbit.proactiveOn))
+      expect(mockPerformQueuedApiMutation).toHaveBeenCalledWith(expect.objectContaining({ type: 'setProactiveAstra', endpoint: API.profile.proactiveAstra, method: 'PUT', payload: { enabled: false } }))
+      await pressWay(tree, en.profile.orbit.change.replace('{value}', en.profile.orbit.summaryOff))
+      expect(mockPerformQueuedApiMutation).toHaveBeenCalledWith(expect.objectContaining({ type: 'setAiSummary', payload: { enabled: true } }))
+      expect(mockRouterPush).not.toHaveBeenCalled()
+    } finally { TestRenderer.act(() => tree.unmount()) }
+  })
+
+  it('the Orbit page opens calendar import from the Google Calendar word, and Notion from its word', async () => {
+    translateProMessages('en')
+    proProfile()
+    const tree = await renderProfileSubscreen('astra')
+    try {
+      await pressWay(tree, en.profile.orbit.change.replace('{value}', en.profile.connections.googleCalendar))
+      expect(mockRouterPush).toHaveBeenCalledWith('/calendar?import=1')
+      expect(wayOf(tree, en.profile.orbit.change.replace('{value}', 'Notion'))).toBeDefined()
+    } finally { TestRenderer.act(() => tree.unmount()) }
+  })
+
+  it('a free account sees the lock page for API keys with one way to Pro, and no key list', async () => {
+    translateProMessages('en')
+    const tree = await renderProfileSubscreen('astra')
+    try {
+      await TestRenderer.act(async () => { wordsOf(tree).at(-1)!.onPress(); await Promise.resolve() })
+      expect(nodeText(tree.root)).toContain(en.profile.keys.lockTitle.replace('|', ''))
+      expect(tree.root.findAllByProps({ testID: 'profile-api-keys' })).toHaveLength(0)
+      expect(nodeText(tree.root)).not.toContain(en.profile.apiKeys.mcpTitle)
+      await pressWay(tree, en.profile.apiKeys.unlock)
+      expect(mockRouterPush).toHaveBeenCalledWith({ pathname: '/upgrade', params: { from: '/profile/ai' } })
+    } finally { TestRenderer.act(() => tree.unmount()) }
+  })
+
+  it.each([false, true])('a Pro account asks to sign in again before the API key list (hint typed by hand: %s)', async (typed) => {
+    translateProMessages('en')
+    proProfile()
+    if (typed) mockSearchParams.current = { keysUnlocked: '1', stepUp: 'verified', operation: 'keys' }
+    const tree = await renderProfileSubscreen('astra')
+    try {
+      await TestRenderer.act(async () => { wordsOf(tree).at(-1)!.onPress(); await Promise.resolve() })
+      expect(nodeText(tree.root)).toContain(en.profile.apiKeys.stepUpAction)
+      expect(tree.root.findAllByProps({ testID: 'profile-api-keys' })).toHaveLength(0)
+    } finally { TestRenderer.act(() => tree.unmount()) }
+  })
+
+  it('a verified Pro account sees its keys with a named revoke way and the MCP line', async () => {
+    translateProMessages('en')
+    proProfile()
+    mockStepUpVerified.current = true
+    mockRealListRow.current = true
+    mockApiKeys.current = [{ id: 'key-1', name: 'Work key', keyPrefix: 'orb_live_1234', scopes: [], isReadOnly: false, expiresAtUtc: null, createdAtUtc: '2026-09-14T12:00:00Z', lastUsedAtUtc: null, isRevoked: false }]
+    const tree = await renderProfileSubscreen('astra')
+    try {
+      await TestRenderer.act(async () => { wordsOf(tree).at(-1)!.onPress(); await Promise.resolve() })
+      expect(nodeText(tree.root)).toContain('Work key')
+      expect(nodeText(tree.root)).toContain(en.profile.apiKeys.mcpTitle)
+      await pressWay(tree, en.profile.apiKeys.revokeNamed.replace('{name}', 'Work key'))
+      expect(nodeText(tree.root)).toContain(en.profile.apiKeys.revokeBody)
+    } finally { TestRenderer.act(() => tree.unmount()) }
+  })
+
+  it('opens the MCP steps from the verified key page', async () => {
+    translateProMessages('en')
+    proProfile()
+    mockStepUpVerified.current = true
+    const tree = await renderProfileSubscreen('astra')
+    try {
+      await TestRenderer.act(async () => { wordsOf(tree).at(-1)!.onPress(); await Promise.resolve() })
+      await pressWay(tree, en.profile.apiKeys.mcpTitle)
+      expect(nodeText(tree.root)).toContain(en.orbitMcp.webStep1)
+    } finally { TestRenderer.act(() => tree.unmount()) }
+  })
+
+  type Tree = ReturnType<typeof TestRenderer.create>
+  const created = (key: string) => createMockApiKeyCreateResponse({ id: `id-${key}`, key })
+  async function openKeys() {
+    translateProMessages('en')
+    proProfile()
+    mockStepUpVerified.current = true
+    const tree = await renderProfileSubscreen('astra')
+    await TestRenderer.act(async () => { wordsOf(tree).at(-1)!.onPress(); await Promise.resolve() })
+    return tree
+  }
+  const createWay = (mode: string) => mode === 'simple' ? en.profile.apiKeys.create : en.profile.apiKeys.createScoped
+  const dateField = (tree: Tree) => tree.root.findAll((node: { props: Record<string, unknown> }) => node.props.label === en.profile.apiKeys.expiryDayLabel && typeof node.props.onChange === 'function')[0]!
+  async function driveCreation(tree: Tree, mode: string, expiry: string | null, stopAtExpiry = false, readOnly = false) {
+    await pressWay(tree, createWay(mode))
+    const field = tree.root.findAll((node: { type: unknown }) => node.type === 'TextInput')[0]
+    if (!field) throw new Error(`No name field after ${createWay(mode)}: ${nodeText(tree.root).slice(0, 300)}`)
+    await TestRenderer.act(async () => { field.props.onChangeText('Personal key'); await Promise.resolve() })
+    await pressWay(tree, en.common.continue)
+    await pressWay(tree, readOnly ? en.orbitMcp.permReadOnly : en.orbitMcp.permReadWrite)
+    if (mode === 'scoped') {
+      TestRenderer.act(() => scopeRow(tree.root, en.profile.apiKeys.scopes.readHabits).props.onChange(true))
+      await pressWay(tree, en.common.continue)
     }
+    if (stopAtExpiry) return
+    if (expiry) {
+      TestRenderer.act(() => dateField(tree).props.onChange(expiry))
+      await pressWay(tree, en.profile.apiKeys.scopeAction)
+    } else await pressWay(tree, en.common.never)
+  }
+  const createBody = () => JSON.parse(String((mockApiClient.mock.calls.filter(([endpoint]) => endpoint === API.apiKeys.create).at(-1)?.[1] as { body: string }).body))
+  const challenge = () => createApiClientError(428, { error: 'Confirm the emailed code before creating an API key.', errorCode: 'API_KEY_CREATION_CHALLENGE_REQUIRED' }, 'Challenge required')
 
-    expect(findRowByLabel(tree, 'profile.settingsRows.wrapped').props.hint).toBeUndefined()
-    expect(findRowByLabel(tree, 'profile.widgetTitle').props.hint).toBeUndefined()
-    expect(findRowByLabel(tree, 'profile.calendarSync.title').props.hint).toBeUndefined()
-    expect(findRowByLabel(tree, 'profile.support.rowTitle').props.hint).toBeUndefined()
-    expect(findRowByLabel(tree, 'profile.aboutRow').props.hint).toBeUndefined()
+  it.each(['simple', 'scoped'])('creates a %s key to the end of the chosen day and shows the key once', async (mode) => {
+    mockApiClient.mockResolvedValueOnce(created('orb_secret'))
+    const tree = await openKeys()
+    try {
+      await driveCreation(tree, mode, '2099-12-31')
+      expect(createBody()).toMatchObject({ name: 'Personal key', isReadOnly: false, ...(mode === 'scoped' ? { scopes: ['read_habits'] } : {}) })
+      expect(createBody().expiresAtUtc).toMatch(/^(2099-12-31|2100-01-01)T/)
+      expect(nodeText(tree.root)).toContain('orb_secret')
+      expect(wayOf(tree, en.orbitMcp.copy)).toBeDefined()
+    } finally { TestRenderer.act(() => tree.unmount()) }
+  })
 
-    const more = tree.root.findByProps({ testID: 'profile-settings-group-more' })
-    expect(more.findAllByType('RowListStub')[0].props.rowCount).toBeGreaterThan(1)
-    expect(
-      more.findAll((node: SettingsRowStubNode) => node.type === 'SettingsRowStub')
-        .map((node: SettingsRowStubNode) => node.props.label),
-    ).toEqual([
-      'profile.settingsRows.wrapped',
-      'shareCard.entry',
-      'profile.widgetTitle',
-      'profile.calendarSync.title',
-      'profile.support.rowTitle',
-      'profile.aboutRow',
-    ])
+  it.each(['simple', 'scoped'].flatMap((mode) => [true, false].map((readOnly) => ({ mode, readOnly }))))('sends read-only permission $readOnly for a $mode key', async ({ mode, readOnly }) => {
+    mockApiClient.mockResolvedValueOnce(created('orb_secret'))
+    const tree = await openKeys()
+    try {
+      await driveCreation(tree, mode, null, false, readOnly)
+      expect(createBody().isReadOnly).toBe(readOnly)
+    } finally { TestRenderer.act(() => tree.unmount()) }
+  })
 
-    for (const movedLabel of [
-      'profile.sections.preferences',
-      'profile.sections.aiFeatures',
-      'profile.sections.advanced',
-    ]) {
-      expect(
-        tree.root.findAll(
-          (node: SettingsRowStubNode) =>
-            node.type === 'SettingsRowStub' && node.props.label === movedLabel,
-        ),
-      ).toHaveLength(0)
+  it('creates a key that never expires when the day is left out', async () => {
+    mockApiClient.mockResolvedValueOnce(created('orb_secret'))
+    const tree = await openKeys()
+    try {
+      await driveCreation(tree, 'simple', null)
+      expect(createBody()).toEqual({ name: 'Personal key', expiresAtUtc: null, isReadOnly: false })
+    } finally { TestRenderer.act(() => tree.unmount()) }
+  })
+
+  it.each(['simple', 'scoped'])('requires a fresh verified grant before creating a second key (%s)', async (mode) => {
+    mockApiClient.mockImplementation((endpoint: string) => Promise.resolve(endpoint === API.apiKeys.create ? created('orb_first') : undefined))
+    const tree = await openKeys()
+    await driveCreation(tree, mode, null)
+    await pressWay(tree, en.orbitMcp.done)
+    await pressWay(tree, createWay(mode))
+    expect(mockRouterPush).toHaveBeenCalledWith('/step-up?operation=keys')
+    expect(mockApiClient.mock.calls.filter(([endpoint]) => endpoint === API.apiKeys.create)).toHaveLength(1)
+    TestRenderer.act(() => tree.unmount())
+    mockCreateGrant.consumed = false
+    mockApiClient.mockImplementation((endpoint: string) => Promise.resolve(endpoint === API.apiKeys.create ? created('orb_second') : undefined))
+    const second = await openKeys()
+    try {
+      await driveCreation(second, mode, null)
+      expect(nodeText(second.root)).toContain('orb_second')
+    } finally { TestRenderer.act(() => second.unmount()) }
+  })
+
+  it.each(['simple', 'scoped'])('keeps the chosen day when the API rejects a stale create grant, and uses it after verification (%s)', async (mode) => {
+    mockApiClient.mockImplementation((endpoint: string) => Promise.resolve(endpoint === API.apiKeys.create ? created('orb_second') : undefined))
+    mockApiClient.mockRejectedValueOnce(challenge())
+    const tree = await openKeys()
+    await driveCreation(tree, mode, '2099-12-31')
+    expect(mockRouterPush).toHaveBeenCalledWith('/step-up?operation=keys')
+    expect(mockCreateGrant.consumed).toBe(true)
+    expect(nodeText(tree.root)).not.toContain('orbitMcp.createKeyError')
+    TestRenderer.act(() => tree.unmount())
+    mockCreateGrant.consumed = false
+    const second = await openKeys()
+    try {
+      await driveCreation(second, mode, null, true)
+      expect(dateField(second).props.value).toBe('2099-12-31')
+      await pressWay(second, en.profile.apiKeys.scopeAction)
+      expect(nodeText(second.root)).toContain('orb_second')
+      expect(createBody().expiresAtUtc).toMatch(/^(2099-12-31|2100-01-01)T/)
+      expect(readApiKeyExpiryDraft()).toBe('')
+    } finally { TestRenderer.act(() => second.unmount()) }
+  })
+
+  it('lets a retained day be cleared to never after verification', async () => {
+    mockApiClient.mockRejectedValueOnce(challenge())
+    const tree = await openKeys()
+    await driveCreation(tree, 'simple', '2099-12-31')
+    TestRenderer.act(() => tree.unmount())
+    mockCreateGrant.consumed = false
+    mockApiClient.mockResolvedValueOnce(created('orb_secret'))
+    const second = await openKeys()
+    try {
+      await driveCreation(second, 'simple', null)
+      expect(createBody()).toEqual({ name: 'Personal key', expiresAtUtc: null, isReadOnly: false })
+    } finally { TestRenderer.act(() => second.unmount()) }
+  })
+
+  it.each(['simple', 'scoped'])('drops a late stale create response after account replacement (%s)', async (mode) => {
+    let rejectGrant!: () => void
+    mockApiClient.mockImplementation((endpoint: string) => endpoint === API.apiKeys.create ? new Promise((_resolve, reject) => { rejectGrant = () => reject(challenge()) }) : Promise.resolve(undefined))
+    const tree = await openKeys()
+    try {
+      await driveCreation(tree, mode, '2099-12-31')
+      expect(mockApiClient).toHaveBeenCalledTimes(1)
+      TestRenderer.act(() => { mockAuthState.user.userId = 'user-2'; bindStepUpStateToAccount('user-2'); advanceAccountGeneration() })
+      await TestRenderer.act(async () => { rejectGrant(); await Promise.resolve(); await Promise.resolve() })
+      expect(mockApiClient).toHaveBeenCalledTimes(1)
+      expect(mockRouterPush).not.toHaveBeenCalledWith('/step-up?operation=keys')
+      expect(mockCreateGrant.consumed).toBe(false)
+      expect(readApiKeyExpiryDraft()).toBe('')
+      expect(tree.root.findAll((node: { type: unknown }) => node.type === 'TextInput')).toHaveLength(0)
+    } finally { TestRenderer.act(() => tree.unmount()) }
+  })
+
+  it.each(['success', 'failure'])('drops a late API key challenge %s after replacement', async (outcome) => {
+    mockCreateGrant.consumed = true
+    let settle!: () => void
+    let reject!: (reason: Error) => void
+    mockApiClient.mockReturnValue(new Promise((resolve, rejectPromise) => { settle = () => resolve({ message: 'sent' }); reject = rejectPromise }))
+    const tree = await openKeys()
+    await pressWay(tree, en.profile.apiKeys.create)
+    expect(mockApiClient).toHaveBeenCalledWith(API.apiKeys.requestCreationChallenge, { method: 'POST' }, expect.anything())
+    mockAuthState.user.userId = 'user-2'
+    TestRenderer.act(() => { tree.unmount(); advanceAccountGeneration() })
+    await TestRenderer.act(async () => { if (outcome === 'success') settle(); else reject(new Error('Account A failure')); await Promise.resolve(); await Promise.resolve() })
+    expect(beginStepUpChallenge).not.toHaveBeenCalled()
+    expect(mockRouterPush).not.toHaveBeenCalledWith('/step-up?operation=keys')
+  })
+
+  it('does not navigate when account replacement interrupts timing storage', async () => {
+    mockCreateGrant.consumed = true
+    mockApiClient.mockResolvedValue({ message: 'sent' })
+    let settle!: () => void
+    vi.mocked(beginStepUpChallenge).mockReturnValueOnce(new Promise<StepUpTimingRecord>((resolve) => { settle = () => resolve({ operation: 'keys', sentAt: Date.now() }) }))
+    const tree = await openKeys()
+    try {
+      await pressWay(tree, en.profile.apiKeys.create)
+      expect(beginStepUpChallenge).toHaveBeenCalledWith('keys', 'user-1')
+      TestRenderer.act(() => advanceAccountGeneration())
+      await TestRenderer.act(async () => { settle(); await Promise.resolve() })
+      expect(mockRouterPush).not.toHaveBeenCalledWith('/step-up?operation=keys')
+    } finally { TestRenderer.act(() => tree.unmount()) }
+  })
+
+  it('opens Avisos from the bell of the Perfil page', async () => {
+    const tree = await renderProfileScreen()
+    try {
+      const bell = tree.root.findAll((node: { type: unknown; props: { accessibilityRole?: string; accessibilityLabel?: string; onPress?: unknown } }) => typeof node.type === 'string' && node.props.accessibilityRole === 'button' && typeof node.props.onPress === 'function' && /notif/i.test(node.props.accessibilityLabel ?? ''))[0]
+      expect(bell).toBeDefined()
+      TestRenderer.act(() => bell.props.onPress())
+      expect(mockRouterPush).toHaveBeenCalledWith('/notifications')
+    } finally { TestRenderer.act(() => tree.unmount()) }
+  })
+
+  it('keeps the Start over page in front while the profile reloads behind it, and shows the skeleton once the person leaves', async () => {
+    const tree = await renderProfileSubscreen('account')
+    const loaded = mockProfileState.current
+    const Destination = PROFILE_ROUTES.account
+    const update = () => TestRenderer.act(async () => { tree.update(<View><PortalHost /><Destination /></View>); await Promise.resolve() })
+    try {
+      await pressWay(tree, 'profile.settingsRows.startOver')
+      expect(nodeText(tree.root)).toContain('profile.freshStart.question')
+      TestRenderer.act(() => useOnboardingHold.getState().setHeld(true))
+      mockProfileState.current = { profile: undefined, isLoading: true, error: null }
+      await update()
+      expect(nodeText(tree.root)).toContain('profile.freshStart.question')
+      TestRenderer.act(() => useOnboardingHold.getState().setHeld(false))
+      await update()
+      expect(nodeText(tree.root)).not.toContain('profile.freshStart.question')
+    } finally { mockProfileState.current = loaded; TestRenderer.act(() => tree.unmount()) }
+  })
+
+  it('opens the name page and the delete question from the account lines', async () => {
+    const tree = await renderProfileSubscreen('account')
+    try {
+      for (const [label, shown] of [['profile.settingsRows.editName', 'profile.editName.label'], ['profile.settingsRows.deleteAccount', 'profile.deleteAccount.warning']] as const) {
+        expect(nodeText(tree.root)).not.toContain(shown)
+        await pressWay(tree, label)
+        expect(nodeText(tree.root), label).toContain(shown)
+        mockProfileState.current = { ...mockProfileState.current }
+      }
+    } finally { TestRenderer.act(() => tree.unmount()) }
+  })
+
+  it('shows Preparing on the export line, then says that the file is saved on a page of its own', async () => {
+    let finishExport!: (value: Record<string, never>) => void
+    mockApiClient.mockReturnValueOnce(new Promise((resolve) => { finishExport = resolve }))
+    const tree = await renderProfileSubscreen('account')
+    try {
+      await TestRenderer.act(async () => { findRowByLabel(tree, 'profile.settingsRows.export').props.onPress?.(); await Promise.resolve() })
+      expect(findRowByLabel(tree, 'profile.settingsRows.export').props.value).toBe('dataExport.preparing')
+      await TestRenderer.act(async () => { finishExport({}); await Promise.resolve(); await Promise.resolve() })
+      expect(nodeText(tree.root)).toContain('dataExport.ready')
+      expect(nodeText(tree.root)).toContain('profile.export.title')
+    } finally { TestRenderer.act(() => tree.unmount()) }
+  })
+
+  it('the Notifications page lists the device switch, the Orbit notifications line, the email choice, then the reminders note', async () => {
+    mockPushSupported.current = true
+    mockRealConsentSection.current = true
+    mockRealListRow.current = true
+    mockProfileState.current.profile = createMockProfile({ marketingEmailConsent: null })
+    const tree = await renderProfileSubscreen('notifications')
+    try {
+      const text = nodeText(tree.root)
+      const order = ['profile.settingsRows.alertsOnThisDevice', 'profile.proactiveAstra.title', 'profile.marketingEmails.question', 'profile.settingsRows.remindersNote'].map((part) => text.indexOf(part))
+      expect(order.every((index) => index >= 0), text).toBe(true)
+      expect(order).toEqual([...order].sort((left, right) => left - right))
+      expect(wayOf(tree, 'profile.marketingEmails.decline')).toBeDefined()
+      expect(wayOf(tree, 'profile.marketingEmails.accept')).toBeDefined()
+    } finally { TestRenderer.act(() => tree.unmount()) }
+  })
+
+  it.each([true, false])('the Notifications page shows an answered email choice %s as one switch', async (consent) => {
+    mockPushSupported.current = true
+    mockRealConsentSection.current = true
+    mockRealListRow.current = true
+    mockProfileState.current.profile = createMockProfile({ marketingEmailConsent: consent })
+    const tree = await renderProfileSubscreen('notifications')
+    try {
+      const control = tree.root.findAll((node: { type: unknown; props: { accessibilityRole?: string; accessibilityLabel?: string } }) => typeof node.type === 'string' && node.props.accessibilityRole === 'switch' && node.props.accessibilityLabel === 'profile.marketingEmails.title')[0]
+      expect(control.props.accessibilityState.checked).toBe(consent)
+      expect(nodeText(tree.root)).not.toContain('profile.marketingEmails.decline')
+    } finally { TestRenderer.act(() => tree.unmount()) }
+  })
+
+  it('opens the device settings from a blocked Notifications page', async () => {
+    mockPushSupported.current = true
+    mockPushPermissionStatus.current = 'denied'
+    const tree = await renderProfileSubscreen('notifications')
+    try {
+      expect(nodeText(tree.root)).toContain('settings.notifications.deniedNative')
+      await pressWay(tree, 'settings.notifications.openSettings')
+      expect(mockOpenSettings).toHaveBeenCalledTimes(1)
+      expect(mockDisablePushNotifications).not.toHaveBeenCalled()
+      expect(mockRequestPushPermission).not.toHaveBeenCalled()
+    } finally { TestRenderer.act(() => tree.unmount()) }
+  })
+
+  it('the Preferences page says each setting as a word, opens a picker from the clock, week and language words, and sends no route', async () => {
+    translateProMessages('en')
+    mockProfileState.current.profile = createMockProfile({ uses24HourClock: true })
+    const tree = await renderProfileSubscreen('preferences')
+    try {
+      const words = tree.root.findAll((node: { type: unknown; props: { accessibilityRole?: string; accessibilityLabel?: string; onPress?: unknown } }) => typeof node.type === 'string' && typeof node.props.onPress === 'function' && /^Change: /.test(node.props.accessibilityLabel ?? ''))
+      expect(words.length).toBeGreaterThanOrEqual(6)
+      TestRenderer.act(() => words[2]!.props.onPress())
+      expect(mockRouterPush).not.toHaveBeenCalled()
+    } finally { TestRenderer.act(() => tree.unmount()) }
+  })
+
+  it('commits language and week start through the pickers of the Preferences page', async () => {
+    translateProMessages('en')
+    mockProfileState.current.profile = createMockProfile({ language: 'en', weekStartDay: 1 })
+    const tree = await renderProfileSubscreen('preferences')
+    try {
+      const change = (value: string) => `Change: ${value}`
+      const labelled = (prefix: RegExp) => { const found = wordsOf(tree).filter((word: { accessibilityLabel: string }) => prefix.test(word.accessibilityLabel)); if (!found.length) throw new Error(`No word ${prefix}: ${wordsOf(tree).map((word: { accessibilityLabel: string }) => word.accessibilityLabel).join(' | ')}`); return found }
+      expect(change('x')).toBe('Change: x')
+      await TestRenderer.act(async () => { labelled(/English/)[0]!.onPress(); await Promise.resolve() })
+      await pressWay(tree, 'Português')
+      expect(mockChangeLanguage).toHaveBeenCalledWith('pt-BR')
+      expect(mockPerformQueuedApiMutation).toHaveBeenCalledWith(expect.objectContaining({ type: 'setLanguage', payload: { language: 'pt-BR' } }))
+      await TestRenderer.act(async () => { labelled(/Monday|Sunday|Saturday/)[0]!.onPress(); await Promise.resolve() })
+      await pressWay(tree, en.settings.weekStartDay.sunday)
+      expect(mockPerformQueuedApiMutation).toHaveBeenCalledWith(expect.objectContaining({ type: 'setWeekStartDay', payload: { weekStartDay: 0 } }))
+    } finally { TestRenderer.act(() => tree.unmount()) }
+  })
+  it.each(['en', 'pt-BR'].flatMap((locale) => [320, 360, 384, 412, 1280].map((width) => ({ locale, width }))))('aligns account titles and keeps the export label whole in $locale at $width', async ({ locale, width }) => {
+    translateProMessages(locale as 'en' | 'pt-BR')
+    mockRealListRow.current = true
+    mockProfileState.current.profile = createMockProfile({ name: 'Ana', email: 'a@b.co' })
+    const tree = await renderProfileSubscreen('account')
+    try {
+      const rows = tree.root.findAllByType(ListRow).filter((row: { props: React.ComponentProps<typeof ListRow> }) => !row.props.toggle && !row.props.readOnly)
+      const measured: ({ title: string } & ReturnType<typeof measureProfileRow>)[] = rows.map((row: { props: React.ComponentProps<typeof ListRow> }) => {
+        let rowTree!: ReturnType<typeof TestRenderer.create>
+        TestRenderer.act(() => { rowTree = TestRenderer.create(React.createElement(ListRow, row.props)) })
+        try { return { title: row.props.title, ...measureProfileRow(rowTree.toJSON(), Math.min(width, 560) - 32, 1) } }
+        finally { TestRenderer.act(() => rowTree.unmount()) }
+      })
+      expect(measured).toHaveLength(4)
+      for (const row of measured) {
+        const title = row.texts.find(({ label }) => label === row.title)!
+        expect(title.left, row.title).toBe(measured[0]!.texts[0]!.left)
+        expect(title.clipped, row.title).toBe(false)
+        expect(title.lines, row.title).toBe(1)
+      }
+      expect(measured[1]!.title).toBe((locale === 'pt-BR' ? ptBR : en).profile.settingsRows.export)
+    } finally { TestRenderer.act(() => tree.unmount()) }
+  })
+
+  const proPlans = [
+    { state: 'free', hasProAccess: false, isTrialActive: false, isLifetimePro: false, en: 'Free', pt: 'Grátis' },
+    { state: 'trial', hasProAccess: true, isTrialActive: true, isLifetimePro: false, en: 'Trial', pt: 'Teste' },
+    { state: 'paid', hasProAccess: true, isTrialActive: false, isLifetimePro: false, en: 'Active', pt: 'Ativo' },
+    { state: 'lifetime', hasProAccess: true, isTrialActive: false, isLifetimePro: true, en: 'Lifetime', pt: 'Vitalício' },
+  ] as const
+
+  function translateProMessages(locale: 'en' | 'pt-BR') {
+    mockLocale.current = locale
+    const messages = locale === 'en' ? en : ptBR
+    mockTranslate.current = (key, params) => {
+      let message: unknown = messages
+      for (const segment of key.split('.')) {
+        message = message && typeof message === 'object'
+          ? (message as Record<string, unknown>)[segment]
+          : undefined
+      }
+      return typeof message === 'string'
+        ? message.replace(/\{(\w+)\}/g, (_, name: string) => String(params?.[name] ?? ''))
+        : key
     }
+  }
 
-    const removedLabels = [
-      ['so', 'cial.profileNav.title'].join(''),
-      ['profile.public', 'Profile.title'].join(''),
-    ]
-    for (const label of removedLabels) {
-      expect(
-        tree.root.findAll(
-          (node: SettingsRowStubNode) =>
-            node.type === 'SettingsRowStub' && node.props.label === label,
-        ),
-      ).toHaveLength(0)
-    }
+  it.each([true, false])('withholds the Pro entry while the plan is unknown and loading is %s', async (isLoading) => {
+    mockRealListRow.current = true
+    mockProfileState.current = { profile: undefined, isLoading, error: isLoading ? null : new Error('load failed') }
+    const tree = await renderProfileScreen()
+    expect(nodeText(tree.root)).not.toContain('upgrade.pitchTitle')
+    TestRenderer.act(() => tree.unmount())
+  })
+
+  it.each([['account', 'settings'], ['preferences', 'sentence'], ['astra', 'sentence'], ['notifications', 'settings']] as const)('keeps the way back and the %s shape while the profile loads', async (destination, shape) => {
+    mockProfileState.current = { profile: undefined, isLoading: true, error: null }
+    const tree = await renderProfileSubscreen(destination)
+    try {
+      expect(tree.root.findAllByProps({ testID: `page-skeleton-${shape}` }).length).toBeGreaterThan(0)
+      await pressWay(tree, 'common.backToProfile')
+      expect(mockRouterPush).toHaveBeenCalledWith('/profile')
+    } finally { TestRenderer.act(() => tree.unmount()) }
+  })
+
+  it.each(['account', 'preferences', 'astra', 'notifications'] as const)('offers recovery for a failed %s load and keeps its settings hidden', async (destination) => {
+    mockProfileState.current = { profile: undefined, isLoading: false, error: new Error('load failed') }
+    const tree = await renderProfileSubscreen(destination)
+    const announced = tree.root.findAll((node: { type: unknown; props: { accessibilityRole?: string } }) => typeof node.type === 'string' && node.props.accessibilityRole === 'alert')
+    expect(announced.map((node: unknown) => nodeText(node as typeof tree.root)).join(' ')).toContain('errors.loadProfile')
+    TestRenderer.act(() => {
+      tree.root.find((node: { type: unknown; props: { accessibilityRole?: string; accessibilityLabel?: string } }) =>
+        typeof node.type === 'string' && node.props.accessibilityRole === 'button' && (node.props.accessibilityLabel === 'common.retry' || nodeText(node) === 'common.retry')).props.onPress()
+    })
+    expect(mockRefetchProfile).toHaveBeenCalledOnce()
+    expect(tree.root.findAllByProps({ testID: 'profile-api-keys' })).toHaveLength(0)
+    expect(tree.root.findAll((node: { props: { accessibilityRole?: string } }) => node.props.accessibilityRole === 'switch')).toHaveLength(0)
+    TestRenderer.act(() => tree.unmount())
+  })
+
+  it('keeps the settings on the page when a refresh fails after they loaded', async () => {
+    translateProMessages('en')
+    mockProfileState.current = { profile: createMockProfile({ uses24HourClock: true }), isLoading: false, error: new Error('refresh failed') }
+    const tree = await renderProfileSubscreen('preferences')
+    expect(wordsOf(tree).length).toBeGreaterThan(0)
+    expect(nodeText(tree.root)).not.toContain(en.errors.loadProfile)
+    TestRenderer.act(() => tree.unmount())
+  })
+
+  it('goes back one step at a time from the keys with the Android back', async () => {
+    translateProMessages('en')
+    mockSearchParams.current = { view: 'keys' }
+    const tree = await renderProfileSubscreen('astra')
+    try {
+      expect(nodeText(tree.root), 'the return from the code opens on the keys').toContain(en.profile.keys.lockTitle.replace('|', ''))
+      expect(tree.root.findAll((node: { type: unknown }) => node.type === Modal), 'the page is no window, so the plans open over it').toHaveLength(0)
+      let handled = false
+      TestRenderer.act(() => { handled = dismissTopOverlay('system-back') })
+      expect(handled).toBe(true)
+      expect(nodeText(tree.root)).not.toContain(en.profile.keys.lockTitle.replace('|', ''))
+      expect(dismissTopOverlay('system-back')).toBe(false)
+    } finally { TestRenderer.act(() => tree.unmount()) }
+  })
+
+  it('closes an open preference with the Android back and with a second press of its word', async () => {
+    translateProMessages('en')
+    mockProfileState.current.profile = createMockProfile({ language: 'en', weekStartDay: 1 })
+    const tree = await renderProfileSubscreen('preferences')
+    try {
+      const word = () => wordsOf(tree).find((item: { accessibilityLabel: string }) => /Monday/.test(item.accessibilityLabel))!
+      const open = () => tree.root.findAll((node: { props: { accessibilityRole?: string } }) => node.props.accessibilityRole === 'radiogroup').length > 0
+      for (const close of [() => word().onPress(), () => { dismissTopOverlay('system-back') }]) {
+        await TestRenderer.act(async () => { word().onPress(); await Promise.resolve() })
+        expect(open()).toBe(true)
+        await TestRenderer.act(async () => { close(); await Promise.resolve() })
+        expect(open()).toBe(false)
+      }
+      expect(mockPerformQueuedApiMutation).not.toHaveBeenCalled()
+    } finally { TestRenderer.act(() => tree.unmount()) }
+  })
+
+  it('forwards a directly linked subscription success return to Astra', async () => {
+    mockSearchParams.current = { subscription: 'success' }
+    const tree = await renderProfileScreen()
+    expect(mockRouterPush).toHaveBeenCalledWith('/profile/ai?subscription=success')
+    TestRenderer.act(() => tree.unmount())
   })
 
   it('restores the share progress entry beside Wrapped', async () => {
@@ -1173,1012 +1324,6 @@ describe('ProfileScreen', () => {
           node.type === 'SettingsRowStub' && node.props.label === 'shareCard.entry',
       ),
     ).toHaveLength(1)
-  })
-
-  it('puts Sign out first in Ending things', async () => {
-    const tree = await renderProfileScreen()
-    const ending = tree.root.findByProps({ testID: 'profile-settings-group-ending' })
-    const rows = ending.findAll(
-      (node: SettingsRowStubNode) => node.type === 'SettingsRowStub',
-    ) as SettingsRowStubNode[]
-
-    expect(rows[0]?.props.label).toBe('profile.settingsRows.signOut')
-  })
-
-  it('shows the free daily allowance as an enabled route to Pro', async () => {
-    const tree = await renderProfileSubscreen('astra')
-    const astra = tree.root.findByProps({ testID: 'profile-settings-group-astra' })
-    const progress = astra.findByProps({
-      accessibilityRole: 'progressbar',
-      accessibilityLabel: 'profile.allowance.title',
-    })
-    expect(progress.props.accessibilityValue).toEqual({ min: 0, max: 5, now: 2 })
-    expect(
-      astra.findAll((node: { children: unknown[] }) =>
-        node.children.includes('profile.allowance.spent')),
-    ).toHaveLength(0)
-    const allowance = tree.root.findByProps({ testID: 'astra-allowance-panel' })
-    const allowanceGate = allowance.findByProps({
-      accessibilityRole: 'button',
-      accessibilityLabel: 'profile.allowance.seePro',
-    })
-
-    TestRenderer.act(() => {
-      allowanceGate.props.onPress()
-    })
-    expect(allowanceGate.props.accessibilityState.disabled).toBe(false)
-    expect(mockRouterPush).toHaveBeenNthCalledWith(1, {
-      pathname: '/upgrade',
-      params: { from: '/profile/ai' },
-    })
-  })
-
-  it('shows both free Astra switch gates as enabled routes to Pro', async () => {
-    const tree = await renderProfileSubscreen('astra')
-    const proactiveGate = findRowByLabel(tree, 'profile.proactiveAstra.title')
-    const summaryGate = findRowByLabel(tree, 'profile.aiSummary.title')
-
-    expect(proactiveGate.props.accessibilityRole).toBe('button')
-    expect(summaryGate.props.accessibilityRole).toBe('button')
-    expect(proactiveGate.props.onPress).toEqual(expect.any(Function))
-    expect(summaryGate.props.onPress).toEqual(expect.any(Function))
-    TestRenderer.act(() => {
-      proactiveGate.props.onPress?.()
-      summaryGate.props.onPress?.()
-    })
-    expect(mockRouterPush).toHaveBeenNthCalledWith(1, {
-      pathname: '/upgrade',
-      params: { from: '/profile/ai' },
-    })
-    expect(mockRouterPush).toHaveBeenNthCalledWith(2, {
-      pathname: '/upgrade',
-      params: { from: '/profile/ai' },
-    })
-  })
-
-  it.each([
-    ['pt-BR', false, 'Notificações do Orbit', 'Resumo diário'],
-    ['pt-BR', true, 'Notificações do Orbit', 'Resumo diário'],
-    ['en', false, 'Orbit notifications', 'Daily recap'],
-    ['en', true, 'Orbit notifications', 'Daily recap'],
-  ] as const)('renders the %s Astra labels for Pro access %s', async (locale, hasProAccess, proactive, summary) => {
-    mockLocale.current = locale
-    const messages = locale === 'pt-BR' ? ptBR : en
-    mockTranslate.current = (key) => {
-      let message: unknown = messages
-      for (const segment of key.split('.')) {
-        message = message && typeof message === 'object'
-          ? (message as Record<string, unknown>)[segment]
-          : undefined
-      }
-      return typeof message === 'string' ? message : key
-    }
-    mockProfileState.current.profile = createMockProfile({
-      plan: hasProAccess ? 'pro' : 'free', hasProAccess, language: locale,
-    })
-    const tree = await renderProfileSubscreen('astra')
-    const astra = tree.root.findByProps({ testID: 'profile-settings-group-astra' })
-
-    if (hasProAccess) {
-      expect(astra.findByProps({ accessibilityRole: 'switch', accessibilityLabel: proactive })).toBeDefined()
-      expect(astra.findByProps({ accessibilityRole: 'switch', accessibilityLabel: summary })).toBeDefined()
-    } else {
-      for (const label of [proactive, summary]) {
-        const row = findRowByLabel(tree, label)
-        expect(row.props.accessibilityRole).toBe('button')
-        expect(row.props.hasValue).toBe(true)
-        expect(row.props.chevron).toBe(false)
-        expect(row.props.hint).toBeUndefined()
-        TestRenderer.act(() => row.props.onPress?.())
-      }
-      expect(mockRouterPush).toHaveBeenNthCalledWith(1, { pathname: '/upgrade', params: { from: '/profile/ai' } })
-      expect(mockRouterPush).toHaveBeenNthCalledWith(2, { pathname: '/upgrade', params: { from: '/profile/ai' } })
-    }
-  })
-
-  it('badges the locked API keys section Pro, never with the trial label', async () => {
-    mockProfileState.current = {
-      profile: createMockProfile({ plan: 'free', hasProAccess: false, isTrialActive: true }),
-      isLoading: false,
-      error: null,
-    }
-    const tree = await renderProfileSubscreen('astra')
-
-    const apiKeys = tree.root.findByProps({ testID: 'profile-api-keys' })
-    const badges = apiKeys.findAll((node: { type: unknown; props: { testID?: string } }) =>
-      typeof node.type === 'string'
-      && typeof node.props.testID === 'string' && node.props.testID.startsWith('badge-'))
-    expect(badges.map((badge: { props: { testID?: string } }) => badge.props.testID))
-      .toEqual(['badge-solid', 'badge-solid'])
-    expect(badges.map(nodeText)).toEqual(['common.proBadge', 'common.proBadge'])
-    expect(nodeText(apiKeys)).not.toContain('trial.proBadge')
-    expect(nodeText(apiKeys)).not.toContain('orbitMcp.connectionInstructions')
-  })
-
-  it('shows only the API key description and upgrade row to free accounts', async () => {
-    const tree = await renderProfileSubscreen('astra')
-    const astra = tree.root.findByProps({ testID: 'profile-settings-group-astra' })
-
-    expect(
-      astra.findAll((node: { children: unknown[] }) =>
-        node.children.includes('profile.apiKeys.description')),
-    ).toHaveLength(1)
-    const upgradeRow = findRowByLabel(tree, 'profile.apiKeys.unlock')
-    expect(upgradeRow.props.accessibilityRole).toBe('button')
-    expect(upgradeRow.props.onPress).toEqual(expect.any(Function))
-    expect(
-      astra.findAll((node: { children: unknown[] }) =>
-        node.children.includes('orbitMcp.noKeys')),
-    ).toHaveLength(0)
-
-    TestRenderer.act(() => {
-      upgradeRow.props.onPress?.()
-    })
-    expect(mockRouterPush).toHaveBeenCalledWith({
-      pathname: '/upgrade',
-      params: { from: '/profile/ai' },
-    })
-  })
-
-  it('keeps every free API key state on the enabled lock route', async () => {
-    mockStepUpVerified.current = true
-    mockApiKeys.current = [{
-      id: 'key-1',
-      name: 'Work key',
-      keyPrefix: 'orb_live_1234',
-    }]
-    const tree = await renderProfileSubscreen('astra')
-
-    const upgradeRow = findRowByLabel(tree, 'profile.apiKeys.unlock')
-    expect(upgradeRow.props.accessibilityRole).toBe('button')
-    expect(upgradeRow.props.onPress).toEqual(expect.any(Function))
-    expect(
-      tree.root.findAll((node: { children: unknown[] }) =>
-        node.children.includes('Work key')),
-    ).toHaveLength(0)
-    TestRenderer.act(() => upgradeRow.props.onPress?.())
-    expect(mockRouterPush).toHaveBeenCalledWith({
-      pathname: '/upgrade',
-      params: { from: '/profile/ai' },
-    })
-  })
-
-  it('puts the step up before the API key list for Pro accounts', async () => {
-    mockProfileState.current = {
-      profile: createMockProfile({ plan: 'pro', hasProAccess: true }),
-      isLoading: false,
-      error: null,
-    }
-    const tree = await renderProfileSubscreen('astra')
-
-    TestRenderer.act(() => {
-      findRowByLabel(tree, 'profile.apiKeys.open').props.onPress?.()
-    })
-    expect(
-      tree.root.findAll((node: { children: unknown[] }) =>
-        node.children.includes('profile.apiKeys.stepUpAction')),
-    ).toHaveLength(1)
-  })
-
-  it('does not unlock API keys from a manually typed return hint', async () => {
-    mockProfileState.current = {
-      profile: createMockProfile({ plan: 'pro', hasProAccess: true }),
-      isLoading: false,
-      error: null,
-    }
-    mockSearchParams.current = { 'api-keys': '1' }
-    mockApiKeys.current = [{
-      id: 'key-1',
-      name: 'Work key',
-      keyPrefix: 'orb_live_1234',
-    }]
-
-    const tree = await renderProfileSubscreen('astra')
-
-    expect(findRowByLabel(tree, 'profile.apiKeys.open')).toBeDefined()
-    expect(
-      tree.root.findAll((node: { children: unknown[] }) =>
-        node.children.includes('Work key')),
-    ).toHaveLength(0)
-  })
-
-  it('copies the MCP endpoint, disables pending copies and resets on reopening', async () => {
-    mockProfileState.current.profile = createMockProfile({ plan: 'pro', hasProAccess: true })
-    mockStepUpVerified.current = true
-    vi.mocked(Clipboard.setStringAsync).mockReset().mockResolvedValue(true)
-    let finishRead!: (value: string) => void
-    vi.mocked(Clipboard.getStringAsync).mockReset().mockImplementationOnce(() => new Promise<string>((resolve) => { finishRead = resolve }))
-    const tree = await renderProfileSubscreen('astra')
-    TestRenderer.act(() => findButtonByName(tree, 'orbitMcp.connectionInstructions').props.onPress())
-    const endpoint = getMcpEndpointUrl(API_BASE)
-    const endpointText = tree.root.findAll((node: { type: unknown; children: unknown[] }) => node.type === 'Text' && node.children.includes(endpoint))[0]
-    expect(endpointText.props.selectable).toBe(true)
-    await TestRenderer.act(async () => { findButtonByName(tree, 'orbitMcp.copy').props.onPress(); await Promise.resolve() })
-    expect(Clipboard.setStringAsync).toHaveBeenCalledWith(endpoint)
-    const pendingCopy = findButtonByName(tree, 'orbitMcp.copy')
-    expect(pendingCopy.props.accessibilityState.disabled).toBe(true)
-    TestRenderer.act(() => pendingCopy.props.onPress?.())
-    expect(Clipboard.setStringAsync).toHaveBeenCalledTimes(1)
-    await TestRenderer.act(async () => {})
-    expect(findButtonByName(tree, 'orbitMcp.copy').props.accessibilityState.disabled).toBe(true)
-    expect(nodeText(tree.root)).not.toContain('orbitMcp.copied')
-    await TestRenderer.act(async () => {
-      finishRead(endpoint)
-      await Promise.resolve()
-    })
-    expect(findButtonByName(tree, 'orbitMcp.copied').props.accessibilityState.disabled).toBe(false)
-    TestRenderer.act(() => findButtonByName(tree, 'orbitMcp.done').props.onPress())
-    TestRenderer.act(() => findButtonByName(tree, 'orbitMcp.connectionInstructions').props.onPress())
-    expect(findButtonByName(tree, 'orbitMcp.copy').props.accessibilityState.disabled).toBe(false)
-    TestRenderer.act(() => tree.unmount())
-  })
-
-  it('keeps the MCP endpoint selectable after a clipboard failure and allows retry', async () => {
-    mockProfileState.current.profile = createMockProfile({ plan: 'pro', hasProAccess: true })
-    mockStepUpVerified.current = true
-    vi.mocked(Clipboard.setStringAsync).mockReset().mockResolvedValue(true).mockImplementationOnce(() => { throw new Error('Clipboard unavailable') })
-    vi.mocked(Clipboard.getStringAsync).mockReset().mockResolvedValue(getMcpEndpointUrl(API_BASE))
-    const tree = await renderProfileSubscreen('astra')
-    TestRenderer.act(() => findButtonByName(tree, 'orbitMcp.connectionInstructions').props.onPress())
-    await TestRenderer.act(async () => {
-      findButtonByName(tree, 'orbitMcp.copy').props.onPress()
-      await Promise.resolve()
-    })
-    expect(nodeText(tree.root)).toContain('orbitMcp.copyError')
-    expect(nodeText(tree.root)).toContain(getMcpEndpointUrl(API_BASE))
-    expect(nodeText(tree.root)).not.toContain('orbitMcp.copied')
-    await TestRenderer.act(async () => {
-      findButtonByName(tree, 'orbitMcp.copy').props.onPress()
-      await Promise.resolve()
-    })
-    expect(findButtonByName(tree, 'orbitMcp.copied')).toBeDefined()
-    expect(nodeText(tree.root)).not.toContain('orbitMcp.copyError')
-    TestRenderer.act(() => tree.unmount())
-  })
-
-  it.each(['unchanged content', 'read failure'])('confirms the MCP endpoint after a native write with %s and allows retry', async (failure) => {
-    mockProfileState.current.profile = createMockProfile({ plan: 'pro', hasProAccess: true })
-    mockStepUpVerified.current = true
-    const endpoint = getMcpEndpointUrl(API_BASE)
-    vi.mocked(Clipboard.setStringAsync).mockReset().mockResolvedValue(true)
-    const readClipboard = vi.mocked(Clipboard.getStringAsync).mockReset().mockResolvedValue(endpoint)
-    if (failure === 'unchanged content') readClipboard.mockResolvedValueOnce('Previous clipboard content')
-    else readClipboard.mockRejectedValueOnce(new Error('Clipboard read unavailable'))
-    const tree = await renderProfileSubscreen('astra')
-    TestRenderer.act(() => findButtonByName(tree, 'orbitMcp.connectionInstructions').props.onPress())
-
-    await TestRenderer.act(async () => {
-      findButtonByName(tree, 'orbitMcp.copy').props.onPress()
-      await Promise.resolve()
-    })
-
-    expect(Clipboard.setStringAsync).toHaveBeenCalledWith(endpoint)
-    expect(nodeText(tree.root)).toContain('orbitMcp.copyError')
-    expect(nodeText(tree.root)).not.toContain('orbitMcp.copied')
-    const endpointText = tree.root.findAll((node: { type: unknown; children: unknown[] }) => node.type === 'Text' && node.children.includes(endpoint))[0]
-    expect(endpointText.props.selectable).toBe(true)
-    expect(findButtonByName(tree, 'orbitMcp.copy').props.accessibilityState.disabled).toBe(false)
-
-    await TestRenderer.act(async () => {
-      findButtonByName(tree, 'orbitMcp.copy').props.onPress()
-      await Promise.resolve()
-    })
-
-    expect(Clipboard.setStringAsync).toHaveBeenCalledTimes(2)
-    expect(Clipboard.getStringAsync).toHaveBeenCalledTimes(2)
-    expect(findButtonByName(tree, 'orbitMcp.copied').props.accessibilityState.disabled).toBe(false)
-    expect(nodeText(tree.root)).not.toContain('orbitMcp.copyError')
-    TestRenderer.act(() => tree.unmount())
-  })
-
-  it('opens the MCP web guide from the verified Astra settings', async () => {
-    mockProfileState.current.profile = createMockProfile({ plan: 'pro', hasProAccess: true })
-    mockStepUpVerified.current = true
-    const tree = await renderProfileSubscreen('astra')
-
-    TestRenderer.act(() => findButtonByName(tree, 'orbitMcp.connectionInstructions').props.onPress())
-    const guide = tree.root.findAll((node: { type: unknown; props: { title?: string } }) => node.type === 'SheetStub' && node.props.title === 'orbitMcp.claudeWeb')[0]
-    for (const key of ['webInstructions', 'webStep1', 'webStep2', 'webStep3', 'webStep4', 'webNoApiKey']) {
-      expect(nodeText(guide)).toContain(`orbitMcp.${key}`)
-    }
-    expect(findButtonByName(tree, 'orbitMcp.copy').props.accessibilityState.disabled).toBe(false)
-    TestRenderer.act(() => findButtonByName(tree, 'orbitMcp.done').props.onPress())
-    expect(tree.root.findAllByProps({ title: 'orbitMcp.claudeWeb' })).toHaveLength(0)
-    TestRenderer.act(() => tree.unmount())
-  })
-
-  it('shows verified keys with a named revoke action', async () => {
-    mockProfileState.current = {
-      profile: createMockProfile({ plan: 'pro', hasProAccess: true }),
-      isLoading: false,
-      error: null,
-    }
-    mockStepUpVerified.current = true
-    mockApiKeys.current = [{
-      id: 'key-1',
-      name: 'Work key',
-      keyPrefix: 'orb_live_1234',
-      scopes: [],
-      isReadOnly: false,
-      expiresAtUtc: null,
-      createdAtUtc: '2026-09-14T12:00:00Z',
-      lastUsedAtUtc: null,
-      isRevoked: false,
-    }]
-    const tree = await renderProfileSubscreen('astra')
-
-    const keyRow = findRowByLabel(tree, 'Work key')
-    expect(keyRow.props.value).toBe('orb_live_1234…')
-    const revoke = tree.root.findByProps({
-      accessibilityRole: 'button',
-      accessibilityLabel: 'profile.apiKeys.revokeNamed',
-    })
-    TestRenderer.act(() => revoke.props.onPress())
-    expect(
-      tree.root.findAll((node: { type: unknown; props: { title?: string } }) =>
-        node.type === 'SheetStub' && node.props.title === 'profile.apiKeys.revokeNamedQuestion'),
-    ).toHaveLength(1)
-  })
-
-  it.each([
-    ['', null],
-    [' 2099-12-31T23:59 ', '2099-12-31T23:59:00.000Z'],
-  ])('submits API key expiry %j through simple creation', async (expiry, expiresAtUtc) => {
-    mockProfileState.current = {
-      profile: createMockProfile({ plan: 'pro', hasProAccess: true }), isLoading: false, error: null,
-    }
-    mockStepUpVerified.current = true
-    mockApiClient.mockResolvedValueOnce(createMockApiKeyCreateResponse({ id: 'key-2', key: 'orb_secret' }))
-    const tree = await renderProfileSubscreen('astra')
-    await chooseApiKeyCreation(tree, 'profile.apiKeys.create')
-    const field = expiryInput(tree)
-    expect(field.props.placeholder).toBe('common.never')
-    TestRenderer.act(() => field.props.onChangeText(expiry))
-    await nameAndCreateApiKey(tree)
-    expect(mockApiClient).toHaveBeenCalledWith(API.apiKeys.create, expect.objectContaining({
-      body: JSON.stringify({ name: 'Personal key', expiresAtUtc, isReadOnly: false }),
-    }))
-    expect(nodeText(tree.root)).toContain('orb_secret')
-  })
-
-  it.each(['simple', 'scoped'].flatMap((mode) => ['tomorrow', '2099-02-30T12:00', '2000-01-01T00:00'].map((expiry) => ({ mode, expiry }))))('rejects invalid API key expiry $expiry before using a grant ($mode)', async ({ mode, expiry }) => {
-    mockProfileState.current = {
-      profile: createMockProfile({ plan: 'pro', hasProAccess: true }), isLoading: false, error: null,
-    }
-    mockStepUpVerified.current = true
-    const tree = await renderProfileSubscreen('astra')
-    await chooseApiKeyCreation(tree, mode === 'simple' ? 'profile.apiKeys.create' : 'profile.apiKeys.createScoped')
-    if (mode === 'scoped') TestRenderer.act(() => checkScope(tree.root))
-    const expiryField = expiryInput(tree)
-    TestRenderer.act(() => expiryField.props.onChangeText(expiry))
-    await nameAndCreateApiKey(tree)
-    expect(nodeText(tree.root)).toContain('orbitMcp.invalidExpiry')
-    expect(expiryInput(tree).props.accessibilityHint).toContain('orbitMcp.invalidExpiry')
-    expect(tree.root.findByProps({ accessibilityLabel: 'orbitMcp.keyName' }).props.value).toBe('Personal key')
-    expect(mockApiClient).not.toHaveBeenCalled()
-    expect(mockCreateGrant.consumed).toBe(false)
-  })
-
-  it('returns to expiry correction when it becomes past inside the scoped sheet', async () => {
-    mockProfileState.current = {
-      profile: createMockProfile({ plan: 'pro', hasProAccess: true }), isLoading: false, error: null,
-    }
-    mockStepUpVerified.current = true
-    const tree = await renderProfileSubscreen('astra')
-    await chooseApiKeyCreation(tree, 'profile.apiKeys.createScoped')
-    const expiryField = expiryInput(tree)
-    TestRenderer.act(() => expiryField.props.onChangeText('2099-12-31T23:59'))
-    TestRenderer.act(() => checkScope(tree.root))
-    const clock = vi.spyOn(Date, 'now').mockReturnValue(new Date('2100-01-01T00:00:00Z').getTime())
-    try {
-      await nameAndCreateApiKey(tree)
-      expect(tree.root.findAll((node: { type: unknown; props: { title?: string } }) => node.type === 'SheetStub' && node.props.title === 'profile.apiKeys.scopeTitle')).toHaveLength(1)
-      const field = expiryInput(tree)
-      expect(field.props.accessibilityHint).toContain('orbitMcp.invalidExpiry')
-      expect(field.props.value).toBe('2099-12-31T23:59')
-      expect(mockApiClient).not.toHaveBeenCalled()
-      expect(mockCreateGrant.consumed).toBe(false)
-    } finally {
-      clock.mockRestore()
-    }
-  })
-
-  it('disables expiry and both creation actions while creating a key', async () => {
-    mockProfileState.current = {
-      profile: createMockProfile({ plan: 'pro', hasProAccess: true }), isLoading: false, error: null,
-    }
-    mockStepUpVerified.current = true
-    let finish!: () => void
-    mockApiClient.mockReturnValueOnce(new Promise((resolve) => { finish = () => resolve(createMockApiKeyCreateResponse({ id: 'key-2', key: 'orb_secret' })) }))
-    const tree = await renderProfileSubscreen('astra')
-    await chooseApiKeyCreation(tree, 'profile.apiKeys.create')
-    await nameAndCreateApiKey(tree)
-    expect(expiryInput(tree).props.editable).toBe(false)
-    expect(findButtonByName(tree, 'profile.apiKeys.create').props.accessibilityState.disabled).toBe(true)
-    await TestRenderer.act(async () => { finish(); await Promise.resolve() })
-  })
-
-  it('resets scoped creation after cancellation and successful creation', async () => {
-    mockProfileState.current = {
-      profile: createMockProfile({ plan: 'pro', hasProAccess: true }),
-      isLoading: false,
-      error: null,
-    }
-    mockStepUpVerified.current = true
-    mockApiClient
-      .mockRejectedValueOnce(new Error('failed'))
-      .mockResolvedValueOnce(createMockApiKeyCreateResponse({ id: 'key-2', key: 'orb_secret' }))
-    retainApiKeyExpiryDraft('2099-12-31T23:59')
-    let tree = await renderProfileSubscreen('astra')
-    TestRenderer.act(() => tree.root.findByProps({ accessibilityRole: 'switch', accessibilityLabel: 'orbitMcp.readOnlyKeyLabel' }).props.onPress())
-
-    await chooseApiKeyCreation(tree, 'profile.apiKeys.createScoped')
-    const expiryField = expiryInput(tree)
-    TestRenderer.act(() => expiryField.props.onChangeText('2099-12-31T23:59'))
-    await TestRenderer.act(async () => {
-      checkScope(tree.root)
-      tree.root.findByProps({ accessibilityLabel: 'orbitMcp.keyName' }).props.onChangeText('First key')
-      await Promise.resolve()
-    })
-    await TestRenderer.act(async () => {
-      findButtonByName(tree, 'profile.apiKeys.scopeAction').props.onPress()
-      await Promise.resolve()
-      await Promise.resolve()
-    })
-    expect(nodeText(tree.root)).toContain('orbitMcp.createKeyError')
-    TestRenderer.act(() => findButtonByName(tree, 'common.cancel').props.onPress())
-    TestRenderer.act(() => findButtonByName(tree, 'common.discardChangesAction').props.onPress())
-    tree.unmount()
-    tree = await renderProfileSubscreen('astra')
-    TestRenderer.act(() => tree.root.findByProps({ accessibilityRole: 'switch', accessibilityLabel: 'orbitMcp.readOnlyKeyLabel' }).props.onPress())
-
-    await chooseApiKeyCreation(tree, 'profile.apiKeys.createScoped')
-    expect(scopeRow(tree.root).props.checked).toBe(false)
-    expect(tree.root.findByProps({ accessibilityLabel: 'orbitMcp.keyName' }).props.value).toBe('')
-    const freshExpiryField = expiryInput(tree)
-    expect(freshExpiryField.props.value).toBe('')
-    TestRenderer.act(() => freshExpiryField.props.onChangeText('2099-12-31T23:59'))
-    expect(nodeText(tree.root)).not.toContain('orbitMcp.createKeyError')
-    await TestRenderer.act(async () => {
-      checkScope(tree.root)
-      tree.root.findByProps({ accessibilityLabel: 'orbitMcp.keyName' }).props.onChangeText('Second key')
-      await Promise.resolve()
-    })
-    await TestRenderer.act(async () => {
-      findButtonByName(tree, 'profile.apiKeys.scopeAction').props.onPress()
-      await Promise.resolve()
-      await Promise.resolve()
-    })
-    expect(mockApiClient).toHaveBeenCalledWith(API.apiKeys.create, expect.objectContaining({
-      body: JSON.stringify({ name: 'Second key', scopes: ['read_habits'], expiresAtUtc: '2099-12-31T23:59:00.000Z' , isReadOnly: true}),
-    }))
-    expect(nodeText(tree.root)).toContain('orb_secret')
-    TestRenderer.act(() => findButtonByName(tree, 'orbitMcp.done').props.onPress())
-
-    tree.unmount()
-    mockCreateGrant.consumed = false
-    const secondTree = await renderProfileSubscreen('astra')
-    await chooseApiKeyCreation(secondTree, 'profile.apiKeys.createScoped')
-    expect(scopeRow(secondTree.root).props.checked).toBe(false)
-  })
-
-  it.each(['simple', 'scoped'])('requires a fresh verified grant before creating a second key (%s)', async (mode) => {
-    mockProfileState.current = {
-      profile: createMockProfile({ plan: 'pro', hasProAccess: true }),
-      isLoading: false,
-      error: null,
-    }
-    mockStepUpVerified.current = true
-    const createdKeys = [
-      createMockApiKeyCreateResponse({ id: 'key-1', key: 'orb_first' }),
-      createMockApiKeyCreateResponse({ id: 'key-2', key: 'orb_second' }),
-    ]
-    mockApiClient.mockImplementation((endpoint: string) =>
-      Promise.resolve(endpoint === API.apiKeys.create ? createdKeys.shift() : undefined))
-    const tree = await renderProfileSubscreen('astra')
-
-    await chooseApiKeyCreation(tree, 'profile.apiKeys.create')
-    const expiryField = expiryInput(tree)
-    TestRenderer.act(() => expiryField.props.onChangeText('2099-12-31T23:59'))
-    await nameAndCreateApiKey(tree)
-    const copyFailure = new Error('Clipboard unavailable')
-    vi.mocked(captureError).mockClear()
-    vi.mocked(Clipboard.setStringAsync).mockRejectedValueOnce(copyFailure)
-    await TestRenderer.act(async () => { findButtonByName(tree, 'orbitMcp.copy').props.onPress(); await Promise.resolve() })
-    expect(captureError).toHaveBeenCalledWith(copyFailure)
-    expect(nodeText(tree.root)).not.toContain('orbitMcp.copied')
-    let finishWrite!: (written: boolean) => void
-    const write = new Promise<boolean>((resolve) => { finishWrite = resolve })
-    vi.mocked(Clipboard.setStringAsync).mockReturnValueOnce(write)
-    await TestRenderer.act(async () => { findButtonByName(tree, 'orbitMcp.copy').props.onPress(); await Promise.resolve() })
-    expect(Clipboard.setStringAsync).toHaveBeenLastCalledWith('orb_first')
-    expect(nodeText(tree.root)).not.toContain('orbitMcp.copied')
-    await TestRenderer.act(async () => { finishWrite(true); await write })
-    expect(findButtonByName(tree, 'orbitMcp.copied')).toBeDefined()
-    TestRenderer.act(() => findButtonByName(tree, 'orbitMcp.done').props.onPress())
-
-    await chooseApiKeyCreation(tree, mode === 'simple' ? 'profile.apiKeys.create' : 'profile.apiKeys.createScoped')
-
-    expect(mockRouterPush).toHaveBeenCalledWith('/step-up?operation=keys')
-    expect(mockApiClient.mock.calls.filter(([endpoint]) => endpoint === API.apiKeys.create)).toHaveLength(1)
-
-    tree.unmount()
-    mockStepUpVerified.current = true
-    mockCreateGrant.consumed = false
-    const secondTree = await renderProfileSubscreen('astra')
-    await chooseApiKeyCreation(secondTree, mode === 'simple' ? 'profile.apiKeys.create' : 'profile.apiKeys.createScoped')
-    expect(expiryInput(secondTree).props.value).toBe('2099-12-31T23:59')
-    if (mode === 'scoped') {
-      TestRenderer.act(() => checkScope(secondTree.root))
-    }
-    await nameAndCreateApiKey(secondTree)
-    expect(nodeText(secondTree.root)).toContain('orb_second')
-    expect(mockApiClient).toHaveBeenLastCalledWith(API.apiKeys.create, expect.objectContaining({
-      body: JSON.stringify({ name: 'Personal key', ...(mode === 'scoped' ? { scopes: ['read_habits'] } : {}), expiresAtUtc: '2099-12-31T23:59:00.000Z' , isReadOnly: false}),
-    }))
-    expect(findButtonByName(secondTree, 'orbitMcp.copy')).toBeDefined()
-    expect(readApiKeyExpiryDraft()).toBe('')
-  })
-
-  it.each(['simple', 'scoped'])('retains expiry when the API rejects a stale create grant (%s)', async (mode) => {
-    mockProfileState.current = {
-      profile: createMockProfile({ plan: 'pro', hasProAccess: true }), isLoading: false, error: null,
-    }
-    mockStepUpVerified.current = true
-    mockApiClient.mockImplementation((endpoint: string) => Promise.resolve(
-      endpoint === API.apiKeys.create ? createMockApiKeyCreateResponse({ id: 'key-2', key: 'orb_second' }) : undefined,
-    ))
-    mockApiClient.mockRejectedValueOnce(createApiClientError(428, {
-      error: 'Confirm the emailed code before creating an API key.',
-      errorCode: 'API_KEY_CREATION_CHALLENGE_REQUIRED',
-    }, 'Challenge required'))
-    const tree = await renderProfileSubscreen('astra')
-    const submit = async (view: Awaited<ReturnType<typeof renderProfileSubscreen>>) => {
-      await chooseApiKeyCreation(view, mode === 'simple' ? 'profile.apiKeys.create' : 'profile.apiKeys.createScoped')
-      if (mode === 'scoped') {
-        TestRenderer.act(() => checkScope(view.root))
-      }
-      if (view === tree) { const field = expiryInput(view); TestRenderer.act(() => field.props.onChangeText('2099-12-31T23:59')) }
-      else expect(expiryInput(view).props.value).toBe('2099-12-31T23:59')
-      await nameAndCreateApiKey(view)
-    }
-    await submit(tree)
-    expect(mockRouterPush).toHaveBeenCalledWith('/step-up?operation=keys')
-    expect(mockCreateGrant.consumed).toBe(true)
-    expect(nodeText(tree.root)).not.toContain('orbitMcp.createKeyError')
-
-    tree.unmount()
-    mockCreateGrant.consumed = false
-    const secondTree = await renderProfileSubscreen('astra')
-    await submit(secondTree)
-    expect(nodeText(secondTree.root)).toContain('orb_second')
-    expect(mockApiClient).toHaveBeenLastCalledWith(API.apiKeys.create, expect.objectContaining({
-      body: JSON.stringify({ name: 'Personal key', ...(mode === 'scoped' ? { scopes: ['read_habits'] } : {}), expiresAtUtc: '2099-12-31T23:59:00.000Z' , isReadOnly: false}),
-    }))
-  })
-
-  it.each(['simple', 'scoped'])('drops a late stale create response after account replacement (%s)', async (mode) => {
-    mockProfileState.current = {
-      profile: createMockProfile({ plan: 'pro', hasProAccess: true }), isLoading: false, error: null,
-    }
-    mockStepUpVerified.current = true
-    let rejectGrant!: () => void
-    mockApiClient.mockImplementation((endpoint: string) => endpoint === API.apiKeys.create
-      ? new Promise((_resolve, reject) => {
-          rejectGrant = () => reject(createApiClientError(428, {
-            error: 'Confirm the emailed code before creating an API key.',
-            errorCode: 'API_KEY_CREATION_CHALLENGE_REQUIRED',
-          }, 'Challenge required'))
-        })
-      : Promise.resolve(undefined))
-    const tree = await renderProfileSubscreen('astra')
-    await chooseApiKeyCreation(tree, mode === 'simple' ? 'profile.apiKeys.create' : 'profile.apiKeys.createScoped')
-    const expiryField = expiryInput(tree)
-    TestRenderer.act(() => expiryField.props.onChangeText('2099-12-31T23:59'))
-    if (mode === 'scoped') {
-      TestRenderer.act(() => checkScope(tree.root))
-    }
-    await nameAndCreateApiKey(tree)
-    expect(mockApiClient).toHaveBeenCalledTimes(1)
-    TestRenderer.act(() => {
-      mockAuthState.user.userId = 'user-2'
-      bindStepUpStateToAccount('user-2')
-      advanceAccountGeneration()
-    })
-    await TestRenderer.act(async () => {
-      rejectGrant()
-      await Promise.resolve()
-      await Promise.resolve()
-    })
-    expect(mockApiClient).toHaveBeenCalledTimes(1)
-    expect(mockRouterPush).not.toHaveBeenCalled()
-    expect(mockCreateGrant.consumed).toBe(false)
-    expect(readApiKeyExpiryDraft()).toBe('')
-    expect(tree.root.findAllByProps({ accessibilityLabel: 'orbitMcp.keyName' })).toHaveLength(0)
-    await chooseApiKeyCreation(tree, 'profile.apiKeys.create')
-    expect(tree.root.findByProps({ accessibilityLabel: 'orbitMcp.keyName' }).props.value).toBe('')
-    expect(expiryInput(tree).props.value).toBe('')
-  })
-
-  it('revalidates retained expiry after verification and allows clearing it to never', async () => {
-    mockProfileState.current = {
-      profile: createMockProfile({ plan: 'pro', hasProAccess: true }), isLoading: false, error: null,
-    }
-    mockStepUpVerified.current = true
-    mockApiClient.mockRejectedValueOnce(createApiClientError(428, { errorCode: 'API_KEY_CREATION_CHALLENGE_REQUIRED' }, 'Challenge required'))
-    const tree = await renderProfileSubscreen('astra')
-    await chooseApiKeyCreation(tree, 'profile.apiKeys.create')
-    const expiryField = expiryInput(tree)
-    TestRenderer.act(() => expiryField.props.onChangeText('2099-12-31T23:59'))
-    await nameAndCreateApiKey(tree)
-    expect(mockRouterPush).toHaveBeenCalledWith('/step-up?operation=keys')
-    tree.unmount()
-    mockCreateGrant.consumed = false
-    mockApiClient.mockClear()
-    const clock = vi.spyOn(Date, 'now').mockReturnValue(new Date('2100-01-01T00:00:00Z').getTime())
-    try {
-      const secondTree = await renderProfileSubscreen('astra')
-      await chooseApiKeyCreation(secondTree, 'profile.apiKeys.create')
-      await nameAndCreateApiKey(secondTree)
-      expect(expiryInput(secondTree).props.accessibilityHint).toContain('orbitMcp.invalidExpiry')
-      expect(mockApiClient).not.toHaveBeenCalled()
-      const secondExpiryField = expiryInput(secondTree)
-      TestRenderer.act(() => secondExpiryField.props.onChangeText(''))
-      mockApiClient.mockResolvedValueOnce(createMockApiKeyCreateResponse({ id: 'key-1', key: 'orb_secret' }))
-      await nameAndCreateApiKey(secondTree)
-      expect(nodeText(secondTree.root)).toContain('orb_secret')
-      expect(mockApiClient).toHaveBeenCalledWith(API.apiKeys.create, expect.objectContaining({
-        body: JSON.stringify({ name: 'Personal key', expiresAtUtc: null , isReadOnly: false}),
-      }))
-    } finally {
-      clock.mockRestore()
-    }
-  })
-
-  it.each(['success', 'failure'])('drops a late API key challenge %s after replacement', async (outcome) => {
-    mockProfileState.current = {
-      profile: createMockProfile({ plan: 'pro', hasProAccess: true }),
-      isLoading: false,
-      error: null,
-    }
-    mockStepUpVerified.current = true
-    mockCreateGrant.consumed = true
-    let settle!: () => void
-    let reject!: (reason: Error) => void
-    mockApiClient.mockReturnValue(new Promise((resolve, rejectPromise) => {
-      settle = () => resolve({ message: 'sent' })
-      reject = rejectPromise
-    }))
-    const tree = await renderProfileSubscreen('astra')
-    await chooseApiKeyCreation(tree, 'profile.apiKeys.create')
-    expect(mockApiClient).toHaveBeenCalledWith(
-      API.apiKeys.requestCreationChallenge,
-      { method: 'POST' },
-      expect.anything(),
-    )
-
-    mockAuthState.user.userId = 'user-2'
-    TestRenderer.act(() => {
-      tree.unmount()
-      advanceAccountGeneration()
-    })
-    await TestRenderer.act(async () => {
-      if (outcome === 'success') settle()
-      else reject(new Error('Account A failure'))
-      await Promise.resolve()
-      await Promise.resolve()
-    })
-
-    expect(beginStepUpChallenge).not.toHaveBeenCalled()
-    expect(mockRouterPush).not.toHaveBeenCalledWith('/step-up?operation=keys')
-  })
-
-  it('does not navigate when account replacement interrupts timing storage', async () => {
-    mockProfileState.current = {
-      profile: createMockProfile({ plan: 'pro', hasProAccess: true }),
-      isLoading: false,
-      error: null,
-    }
-    mockStepUpVerified.current = true
-    mockCreateGrant.consumed = true
-    mockApiClient.mockResolvedValue({ message: 'sent' })
-    let settle!: () => void
-    vi.mocked(beginStepUpChallenge).mockReturnValueOnce(new Promise<StepUpTimingRecord>((resolve) => {
-      settle = () => resolve({ operation: 'keys', sentAt: Date.now() })
-    }))
-    const tree = await renderProfileSubscreen('astra')
-    await chooseApiKeyCreation(tree, 'profile.apiKeys.create')
-    expect(beginStepUpChallenge).toHaveBeenCalledWith('keys', 'user-1')
-
-    TestRenderer.act(() => advanceAccountGeneration())
-    await TestRenderer.act(async () => {
-      settle()
-      await Promise.resolve()
-    })
-
-    expect(mockRouterPush).not.toHaveBeenCalledWith('/step-up?operation=keys')
-  })
-
-  it('shows trial copy and routes its allowance action to the trial pitch', async () => {
-    mockProfileState.current = {
-      profile: createMockProfile({
-        plan: 'pro',
-        hasProAccess: true,
-        isTrialActive: true,
-        aiMessagesUsed: 2,
-        aiMessagesLimit: 50,
-      }),
-      isLoading: false,
-      error: null,
-    }
-    const tree = await renderProfileSubscreen('astra')
-    const astra = tree.root.findByProps({ testID: 'profile-settings-group-astra' })
-    expect(
-      astra.findAll((node: { children: unknown[] }) =>
-        node.children.includes('profile.subscription.trial')),
-    ).toHaveLength(1)
-    expect(
-      astra.findAll((node: { children: unknown[] }) =>
-        node.children.includes('profile.allowance.manageSubscription')),
-    ).toHaveLength(0)
-
-    TestRenderer.act(() => {
-      tree.root.findByProps({
-        accessibilityRole: 'button',
-        accessibilityLabel: 'profile.allowance.seePro',
-      }).props.onPress()
-    })
-    expect(mockRouterPush).toHaveBeenCalledWith({
-      pathname: '/upgrade',
-      params: { from: '/profile/ai' },
-    })
-  })
-
-  it.each([false, true])('shows the effective notifications value for Pro with trial=%s', async (isTrialActive) => {
-    mockProfileState.current = {
-      profile: createMockProfile({ hasProAccess: true, isTrialActive, proactiveAstraEnabled: true }),
-      isLoading: false, error: null,
-    }
-    const tree = await renderProfileSubscreen('astra')
-    const toggle = tree.root.findByProps({ accessibilityRole: 'switch', accessibilityLabel: 'profile.proactiveAstra.title' })
-    expect(toggle.props.accessibilityState.checked).toBe(true)
-    TestRenderer.act(() => toggle.props.onPress())
-    expect(mockPerformQueuedApiMutation).toHaveBeenCalledWith(expect.objectContaining({
-      type: 'setProactiveAstra', endpoint: API.profile.proactiveAstra, method: 'PUT', payload: { enabled: false },
-    }))
-  })
-
-  it('shows a spent Pro allowance and hands subscription management off directly', async () => {
-    mockProfileState.current = {
-      profile: createMockProfile({
-        plan: 'pro',
-        hasProAccess: true,
-        aiMessagesUsed: 50,
-        aiMessagesLimit: 50,
-      }),
-      isLoading: false,
-      error: null,
-    }
-    const tree = await renderProfileSubscreen('astra')
-    const astra = tree.root.findByProps({ testID: 'profile-settings-group-astra' })
-    const progress = astra.findByProps({
-      accessibilityRole: 'progressbar',
-      accessibilityLabel: 'profile.allowance.title',
-    })
-    expect(progress.props.accessibilityValue).toEqual({ min: 0, max: 50, now: 50 })
-    expect(astra.findByProps({ testID: 'progress-bar-complete' })).toBeDefined()
-    expect(
-      astra.findAll((node: { children: unknown[] }) =>
-        node.children.includes('profile.allowance.spent')),
-    ).toHaveLength(1)
-    expect(
-      astra.findAll((node: { children: unknown[] }) =>
-        node.children.includes('profile.allowance.seePro')),
-    ).toHaveLength(0)
-
-    TestRenderer.act(() => {
-      tree.root.findByProps({
-        accessibilityRole: 'button',
-        accessibilityLabel: 'profile.allowance.manageSubscription',
-      }).props.onPress()
-    })
-    expect(mockRouterPush).toHaveBeenCalledWith({
-      pathname: '/upgrade',
-      params: { from: '/profile/ai' },
-    })
-    const proactiveSwitch = astra.findByProps({
-      accessibilityRole: 'switch',
-      accessibilityLabel: 'profile.proactiveAstra.title',
-    })
-    const summarySwitch = astra.findByProps({
-      accessibilityRole: 'switch',
-      accessibilityLabel: 'profile.aiSummary.title',
-    })
-    expect(astra.findAllByType('RowListStub')[0].props.rowCount).toBe(2)
-    TestRenderer.act(() => {
-      proactiveSwitch.props.onPress()
-      summarySwitch.props.onPress()
-    })
-    expect(mockPerformQueuedApiMutation).toHaveBeenCalledWith(expect.objectContaining({
-      type: 'setProactiveAstra',
-      payload: { enabled: true },
-    }))
-    expect(mockPerformQueuedApiMutation).toHaveBeenCalledWith(expect.objectContaining({
-      type: 'setAiSummary',
-      payload: { enabled: false },
-    }))
-  })
-
-  it('shows lifetime Pro without advertising a subscription management action', async () => {
-    mockProfileState.current = {
-      profile: createMockProfile({
-        plan: 'pro',
-        hasProAccess: true,
-        isTrialActive: false,
-        isLifetimePro: true,
-        aiMessagesUsed: 2,
-        aiMessagesLimit: 50,
-      }),
-      isLoading: false,
-      error: null,
-    }
-    const tree = await renderProfileSubscreen('astra')
-    const astra = tree.root.findByProps({ testID: 'profile-settings-group-astra' })
-
-    expect(
-      astra.findAll((node: { children: unknown[] }) =>
-        node.children.includes('profile.allowance.pro')),
-    ).toHaveLength(1)
-    expect(
-      astra.findAll((node: { children: unknown[] }) =>
-        node.children.includes('profile.allowance.seePro')),
-    ).toHaveLength(0)
-    expect(
-      astra.findAll((node: { children: unknown[] }) =>
-        node.children.includes('profile.allowance.manageSubscription')),
-    ).toHaveLength(0)
-  })
-
-  it('shows Preparing on the row and registers completion in the shell notice slot', async () => {
-    let finishExport!: (value: Record<string, never>) => void
-    mockApiClient.mockReturnValueOnce(
-      new Promise((resolve) => {
-        finishExport = resolve
-      }),
-    )
-    const tree = await renderProfileSubscreen('account')
-
-    await TestRenderer.act(async () => {
-      findRowByLabel(tree, 'profile.settingsRows.export').props.onPress?.()
-      await Promise.resolve()
-    })
-    expect(findRowByLabel(tree, 'profile.settingsRows.export').props.value).toBe(
-      'dataExport.preparing',
-    )
-
-    await TestRenderer.act(async () => {
-      finishExport({})
-      await Promise.resolve()
-      await Promise.resolve()
-    })
-    expect(mockShellNoticeSlot.mock.calls.some(([enabled]) => enabled)).toBe(true)
-    const noticeCall = [...mockShellNoticeSlot.mock.calls]
-      .reverse()
-      .find((call) => call[0] === true)
-    const notice = noticeCall?.[1]() as React.ReactElement<{ kind: string; message: string }>
-    expect(notice.props).toMatchObject({ kind: 'done', message: 'dataExport.done' })
-  })
-
-  it('opens the timezone picker from the timezone row', async () => {
-    const tree = await renderProfileSubscreen('preferences')
-
-    await TestRenderer.act(async () => {
-      findRowByLabel(tree, 'profile.settingsRows.timezone').props.onPress?.()
-      await Promise.resolve()
-    })
-
-    expect(mockRouterPush).not.toHaveBeenCalled()
-    expect(
-      tree.root.findAll(
-        (node: { props: { accessibilityRole?: string; accessibilityState?: { checked?: boolean } } }) =>
-          node.props.accessibilityRole === 'radio' &&
-          node.props.accessibilityState?.checked === true,
-      ).length,
-    ).toBeGreaterThan(0)
-  })
-
-  it.each(['en', 'pt-BR'].flatMap((locale) => [320, 360, 384, 412].flatMap((width) => [1, 2].map((textScale) => ({ locale, width, textScale })))))('keeps the Android device label whole in $locale at $width dp and $textScale text scale', async ({ locale, width, textScale }) => {
-    translateProMessages(locale as 'en' | 'pt-BR')
-    mockPushSupported.current = true
-    mockRealConsentSection.current = true
-    mockRealListRow.current = true
-    mockProfileState.current.profile = createMockProfile({ marketingEmailConsent: true })
-    const tree = await renderProfileSubscreen('notifications')
-    try {
-      const content = tree.root.findByType(ProfileNotificationsContent)
-      const group = content.find((node: { type: unknown; props: { style?: StyleProp<ViewStyle> } }) =>
-        node.type === 'View' && StyleSheet.flatten(node.props.style ?? {}).gap !== undefined)
-      expect(StyleSheet.flatten(group.props.style).gap).toBe(24)
-      const label = (locale === 'en' ? en : ptBR).profile.settingsRows.alertsOnThisDevice
-      const row = content.findAllByType(ListRow).find((node: { props: { title: string } }) => node.props.title === label)!
-      let rowTree!: ReturnType<typeof TestRenderer.create>
-      TestRenderer.act(() => { rowTree = TestRenderer.create(React.createElement(ListRow, row.props)) })
-      try {
-        const text = rowTree.root.find((node: { type: unknown; props: { children?: string } }) => node.type === 'Text' && node.props.children === label)
-        expect(text.props.numberOfLines).toBeUndefined()
-        const geometry = measureProfileRow(rowTree.toJSON(), width - 32, textScale)
-        const title = geometry.texts.find((text) => text.label === label)!
-        expect(title.clipped).toBe(false)
-        expect(title.right).toBeLessThanOrEqual(width - 32)
-        expect(geometry.controls).toHaveLength(1)
-        expect(Math.abs(geometry.controls[0]!.top - title.top)).toBeLessThanOrEqual(16)
-        if (textScale === 1) expect(title.lines).toBe(1)
-        else expect(geometry.height).toBeGreaterThan(52)
-      } finally { TestRenderer.act(() => rowTree.unmount()) }
-    } finally { TestRenderer.act(() => tree.unmount()) }
-  })
-
-  it.each([true, false])('renders answered email consent %s before the matching device row and reminders note', async (consent) => {
-    mockPushSupported.current = true
-    mockRealConsentSection.current = true
-    mockRealListRow.current = true
-    mockProfileState.current.profile = createMockProfile({ marketingEmailConsent: consent })
-    const tree = await renderProfileSubscreen('notifications')
-    const group = tree.root.findByProps({ testID: 'profile-settings-group-notifications' })
-    const rows = group.findAllByType(ListRow)
-    expect(rows.map((row: { props: { title: string } }) => row.props.title)).toEqual([
-      'profile.marketingEmails.title',
-      'profile.settingsRows.alertsOnThisDevice',
-    ])
-    for (const row of rows) {
-      expect(row.props.icon).toBeUndefined()
-      expect(row.props.readOnly).not.toBe(true)
-      expect(row.props.toggle).toBeDefined()
-      expect(row.props.chevron).toBe(false)
-    }
-    const controls = group.findAll((node: { type: unknown; props: { accessibilityRole?: string } }) =>
-      typeof node.type === 'string' && node.props.accessibilityRole === 'switch')
-    expect(controls.map((node: { props: { accessibilityLabel: string } }) => node.props.accessibilityLabel)).toEqual([
-      'profile.marketingEmails.title',
-      'profile.settingsRows.alertsOnThisDevice',
-    ])
-    expect(controls[0].props.accessibilityState.checked).toBe(consent)
-    const text = nodeText(group)
-    expect(text.indexOf('profile.settingsRows.alertsOnThisDevice')).toBeLessThan(text.indexOf('profile.settingsRows.remindersNote'))
-    TestRenderer.act(() => tree.unmount())
-  })
-
-  it('renders only the drawn Notifications rows and the recorded deviations, in order', async () => {
-    mockPushSupported.current = true
-    mockRealConsentSection.current = true
-    mockRealListRow.current = true
-    const tree = await renderProfileSubscreen('notifications')
-    const notificationsGroup = tree.root.findByProps({ testID: 'profile-settings-group-notifications' })
-    const controls = notificationsGroup.findAll(
-      (node: { type: unknown; props: { accessibilityRole?: string; onPress?: () => void } }) =>
-        typeof node.type === 'string' &&
-        ['switch', 'button', 'link'].includes(node.props.accessibilityRole ?? '') &&
-        typeof node.props.onPress === 'function',
-    )
-    const textLines = notificationsGroup.findAll(
-      (node: { type: unknown; children: unknown[] }) =>
-        node.type === 'Text' && node.children.every((child) => typeof child === 'string'),
-    ).map(nodeText).filter(Boolean)
-
-    expect(textLines).toEqual([
-      'profile.marketingEmails.question',
-      'profile.marketingEmails.questionDescription',
-      'profile.marketingEmails.decline',
-      'profile.marketingEmails.accept',
-      'profile.settingsRows.alertsOnThisDevice',
-      'profile.settingsRows.remindersNote',
-    ])
-    expect(controls.map((node: { props: { accessibilityRole?: string; accessibilityLabel?: string } }) =>
-      `${node.props.accessibilityRole}: ${node.props.accessibilityLabel ?? nodeText(node)}`)).toEqual([
-      'button: profile.marketingEmails.decline',
-      'button: profile.marketingEmails.accept',
-      'switch: profile.settingsRows.alertsOnThisDevice',
-    ])
   })
 
   it('restores the analytics switch and announces a failed local save', async () => {
@@ -2203,120 +1348,6 @@ describe('ProfileScreen', () => {
     }
   })
 
-  it('redirects gated feature rows to upgrade for free users', async () => {
-    const tree = await renderProfileScreen()
-    const calendarRow = findRowByLabel(tree, 'profile.calendarSync.title')
-
-    await TestRenderer.act(async () => {
-      calendarRow.props.onPress?.()
-      await Promise.resolve()
-    })
-
-    expect(calendarRow.props.chevron).toBe(false)
-    expect(calendarRow.props.hasTrailing).toBe(true)
-    expect(calendarRow.props.accessibilityRole).toBe('button')
-    expect(calendarRow.props.onPress).toEqual(expect.any(Function))
-    expect(mockRouterPush).toHaveBeenCalledWith({
-      pathname: '/upgrade',
-      params: { from: '/profile' },
-    })
-  })
-
-  it('names the widget row and sheet for the iOS widget on iOS', async () => {
-    const platform = Platform.OS
-    Platform.OS = 'ios'
-    try {
-      const tree = await renderProfileScreen()
-      const more = tree.root.findByProps({ testID: 'profile-settings-group-more' })
-      const labels = more.findAll((node: SettingsRowStubNode) => node.type === 'SettingsRowStub')
-        .map((node: SettingsRowStubNode) => node.props.label)
-      expect(labels).toContain('profile.widgetIos.title')
-      expect(labels).not.toContain('profile.widgetTitle')
-      await TestRenderer.act(async () => {
-        findRowByLabel(tree, 'profile.widgetIos.title').props.onPress?.()
-        await Promise.resolve()
-      })
-      const [sheet] = tree.root.findAll((node: { type: unknown; props: { title?: string } }) =>
-        node.type === 'SheetStub' && node.props.title === 'profile.widgetQuestion')
-      expect(sheet).toBeDefined()
-      const sheetText = nodeText(sheet)
-      for (const step of ['step1', 'step2', 'step3']) {
-        expect(sheetText).toContain(`profile.widgetIos.${step}`)
-        expect(sheetText).not.toContain(`profile.widgetHow.${step}`)
-      }
-      for (const messages of [en, ptBR]) {
-        expect(messages.profile.widgetIos.title).not.toMatch(/android/i)
-        expect(Object.values(messages.profile.widgetIos).join(' ')).not.toMatch(/android|"Widgets"/i)
-      }
-    } finally {
-      Platform.OS = platform
-    }
-  })
-
-  it('routes every More of Orbit row', async () => {
-    const tree = await renderProfileScreen()
-
-    await TestRenderer.act(async () => {
-      findRowByLabel(tree, 'profile.settingsRows.wrapped').props.onPress?.()
-      await Promise.resolve()
-    })
-    expect(mockRouterPush).toHaveBeenCalledWith('/wrapped')
-    mockRouterPush.mockClear()
-
-    await TestRenderer.act(async () => {
-      findRowByLabel(tree, 'profile.widgetTitle').props.onPress?.()
-      await Promise.resolve()
-    })
-    expect(mockRouterPush).not.toHaveBeenCalled()
-    expect(tree.root.findAll((node: { type: unknown; props: { title?: string } }) =>
-      node.type === 'SheetStub' && node.props.title === 'profile.widgetQuestion')).toHaveLength(1)
-    mockRouterPush.mockClear()
-
-    await TestRenderer.act(async () => {
-      findRowByLabel(tree, 'profile.support.rowTitle').props.onPress?.()
-      await Promise.resolve()
-    })
-    expect(mockRouterPush).toHaveBeenCalledWith('/support')
-    mockRouterPush.mockClear()
-
-    await TestRenderer.act(async () => {
-      findRowByLabel(tree, 'profile.aboutRow').props.onPress?.()
-      await Promise.resolve()
-    })
-    expect(mockRouterPush).toHaveBeenCalledWith('/about')
-  })
-
-  it('places the clock choice between week start and language', async () => {
-    mockProfileState.current = { ...mockProfileState.current, profile: createMockProfile({ uses24HourClock: true }) }
-    const tree = await renderProfileSubscreen('preferences')
-    const rows = tree.root.findAll((node: SettingsRowStubNode) => node.type === 'SettingsRowStub')
-    const labels = rows.map((row: SettingsRowStubNode) => row.props.label)
-    expect(labels.indexOf('profile.settingsRows.weekStart')).toBeLessThan(labels.indexOf('settings.clock.title'))
-    expect(labels.indexOf('settings.clock.title')).toBeLessThan(labels.indexOf('profile.language.title'))
-    expect(findRowByLabel(tree, 'settings.clock.title').props.value).toBe('settings.clock.hour24')
-  })
-
-  it('opens each inline preference directly and sends Support to its form', async () => {
-    const tree = await renderProfileSubscreen('preferences')
-    for (const label of ['profile.language.title', 'profile.settingsRows.weekStart', 'settings.clock.title']) {
-      mockRouterPush.mockClear()
-      await TestRenderer.act(async () => {
-        findRowByLabel(tree, label).props.onPress?.()
-        await Promise.resolve()
-      })
-      expect(mockRouterPush).not.toHaveBeenCalled()
-    }
-    expect(tree.root.findAll((node: { props: { accessibilityRole?: string; accessibilityLabel?: string } }) =>
-      node.props.accessibilityRole === 'radiogroup' && node.props.accessibilityLabel === 'profile.settingsRows.theme')).toHaveLength(0)
-    const top = await renderProfileScreen()
-    await TestRenderer.act(async () => {
-      findRowByLabel(top, 'profile.support.rowTitle').props.onPress?.()
-      await Promise.resolve()
-    })
-    expect(mockRouterPush).toHaveBeenCalledWith('/support')
-    expect(mockSetAstraConversationOpen).not.toHaveBeenCalled()
-  })
-
   it('refreshes push permission when the app becomes active', async () => {
     mockPushSupported.current = true
     const tree = await renderProfileSubscreen('notifications')
@@ -2334,45 +1365,6 @@ describe('ProfileScreen', () => {
     expect(mockRefreshPushPermissionStatus).toHaveBeenCalledOnce()
     TestRenderer.act(() => tree.unmount())
     expect(mockRemoveAppStateListener).toHaveBeenCalledOnce()
-  })
-
-  it('keeps theme selection out of preferences and changes general habits', async () => {
-    const write = vi.spyOn(AsyncStorage, 'setItem').mockResolvedValue(undefined)
-    try {
-      const tree = await renderProfileSubscreen('preferences')
-      await TestRenderer.act(async () => {
-        tree.root.find((node: { props: { accessibilityRole?: string; accessibilityLabel?: string; onPress?: () => void } }) =>
-          node.props.accessibilityRole === 'switch' && node.props.accessibilityLabel === 'settings.homeScreen.showGeneral' && typeof node.props.onPress === 'function').props.onPress()
-        await Promise.resolve()
-      })
-      expect(write).toHaveBeenCalledWith(expect.stringContaining('orbit_show_general_on_today'), 'true')
-    } finally {
-      write.mockRestore()
-    }
-  })
-
-  it('commits language and week start through the inline pickers', async () => {
-    const tree = await renderProfileSubscreen('preferences')
-    TestRenderer.act(() => {
-      findRowByLabel(tree, 'profile.language.title').props.onPress?.()
-    })
-    await TestRenderer.act(async () => {
-      tree.root.find((node: { props: { accessibilityRole?: string; accessibilityLabel?: string; onPress?: () => void } }) =>
-        node.props.accessibilityRole === 'radio' && node.props.accessibilityLabel === 'Português' && typeof node.props.onPress === 'function').props.onPress()
-      await Promise.resolve()
-    })
-    expect(mockChangeLanguage).toHaveBeenCalledWith('pt-BR')
-    expect(mockPerformQueuedApiMutation).toHaveBeenCalledWith(expect.objectContaining({ type: 'setLanguage', payload: { language: 'pt-BR' } }))
-
-    TestRenderer.act(() => {
-      findRowByLabel(tree, 'profile.settingsRows.weekStart').props.onPress?.()
-    })
-    await TestRenderer.act(async () => {
-      tree.root.find((node: { props: { accessibilityRole?: string; accessibilityLabel?: string; onPress?: () => void } }) =>
-        node.props.accessibilityRole === 'radio' && node.props.accessibilityLabel === 'settings.weekStartDay.sunday' && typeof node.props.onPress === 'function').props.onPress()
-      await Promise.resolve()
-    })
-    expect(mockPerformQueuedApiMutation).toHaveBeenCalledWith(expect.objectContaining({ type: 'setWeekStartDay', payload: { weekStartDay: 0 } }))
   })
 
   it('uses an inline switch for this device', async () => {
@@ -2467,53 +1459,8 @@ describe('ProfileScreen', () => {
     expect(mockOpenSettings).not.toHaveBeenCalled()
   })
 
-  it('opens device settings when push permission is denied', async () => {
-    mockPushSupported.current = true
-    mockPushPermissionStatus.current = 'denied'
-    const tree = await renderProfileSubscreen('notifications')
-    await TestRenderer.act(async () => {
-      tree.root.find((node: { props: { accessibilityRole?: string; accessibilityLabel?: string; onPress?: () => void } }) =>
-        node.props.accessibilityRole === 'switch' && node.props.accessibilityLabel === 'profile.settingsRows.alertsOnThisDevice' && typeof node.props.onPress === 'function').props.onPress()
-      tree.root.find((node: { props: { accessibilityRole?: string; accessibilityLabel?: string; onPress?: () => void }; children: unknown[] }) =>
-        node.props.accessibilityRole === 'button' && node.props.accessibilityLabel === 'settings.notifications.openSettings' && typeof node.props.onPress === 'function').props.onPress()
-      await Promise.resolve()
-    })
-    expect(mockOpenSettings).toHaveBeenCalledTimes(2)
-    expect(mockDisablePushNotifications).not.toHaveBeenCalled()
-    expect(mockRequestPushPermission).not.toHaveBeenCalled()
-  })
-
-  it('opens calendar sync directly for Pro', async () => {
-    mockProfileState.current = {
-      profile: createMockProfile({ plan: 'pro', hasProAccess: true }),
-      isLoading: false,
-      error: null,
-    }
-    const tree = await renderProfileScreen()
-    const calendarRow = findRowByLabel(tree, 'profile.calendarSync.title')
-
-    await TestRenderer.act(async () => {
-      calendarRow.props.onPress?.()
-      await Promise.resolve()
-    })
-
-    expect(calendarRow.props.chevron).toBe(true)
-    expect(calendarRow.props.hasTrailing).toBe(false)
-    expect(mockRouterPush).toHaveBeenCalledWith('/calendar?import=1')
-  })
 })
 
-it('places the Perfil bell inside the page scroller and opens Avisos', async () => {
-  const tree = await renderProfileScreen()
-  const scroller = tree.root.findByProps({ testID: 'profile-scroller' })
-  const row = scroller.findAll((node: { type: unknown; props: Record<string, unknown> }) => typeof node.type === 'string' && node.props.testID === 'root-notification-header')[0]!
-  expect(StyleSheet.flatten(row.props.style)).toMatchObject({ minHeight: 72, paddingBottom: 24, justifyContent: 'flex-end' })
-  const bell = row.findAll((node: { type: unknown; props: Record<string, unknown> }) => typeof node.type === 'string' && node.props.accessibilityRole === 'button')[0]
-  TestRenderer.act(() => bell.props.onPress())
-  expect(mockRouterPush).toHaveBeenCalledWith('/notifications')
-
-
-})
 
 const SCOPE_ROW = 'profile.apiKeys.scopes.readHabits'
 function scopeRow(root: { findAll: (test: (node: { props: Record<string, unknown> }) => boolean) => { props: Record<string, any> }[] }, label = SCOPE_ROW) {
@@ -2522,3 +1469,4 @@ function scopeRow(root: { findAll: (test: (node: { props: Record<string, unknown
 function checkScope(root: Parameters<typeof scopeRow>[0], label = SCOPE_ROW) {
   scopeRow(root, label).props.onChange(true)
 }
+

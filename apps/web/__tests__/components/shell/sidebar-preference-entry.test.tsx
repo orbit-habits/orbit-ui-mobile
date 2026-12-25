@@ -11,7 +11,7 @@ vi.mock('next/navigation', () => ({
   usePathname: () => route.pathname, useParams: () => ({}), useRouter: () => ({ push: vi.fn() }),
 }))
 vi.mock('@/hooks/use-profile', () => ({ useProfile: () => ({ profile: { name: 'Person', email: 'person@example.test' } }) }))
-vi.mock('@/hooks/use-notification-inbox', () => ({ useNotificationInbox: () => ({ visibleUnreadCount: 0 }) }))
+vi.mock('@/hooks/use-notification-inbox', () => ({ useVisibleUnreadCount: () => 0 }))
 vi.mock('@/hooks/use-keyboard-shortcuts', () => ({ useKeyboardShortcuts: () => {} }))
 vi.mock('@/components/command/command-palette', () => ({ CommandPalette: () => null }))
 vi.mock('@sentry/nextjs', () => ({ captureException: vi.fn() }))
@@ -45,7 +45,7 @@ describe('cold shell entry with a saved sidebar preference', () => {
     route.pathname = pathname
     const view = render(<DestinationShell onCreate={vi.fn()}><h1>Entry</h1></DestinationShell>)
     expect(useShellStore.getState().lastDestination).toBe('progresso')
-    if (pathname === '/wrapped') expect(view.container.querySelector('[data-shell-sidebar]')).toBeNull()
+    expect(view.container.querySelector('[data-shell-sidebar]')).toHaveAttribute('data-collapsed', 'true')
 
     route.pathname = '/'
     view.rerender(<DestinationShell onCreate={vi.fn()}><h1>Today</h1></DestinationShell>)

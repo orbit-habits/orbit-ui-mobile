@@ -59,7 +59,7 @@ export function PeriodInsightCard({ periodInsight }: Readonly<{ periodInsight: P
           {expanded ? pages.slice(1).map(page => <View key={page.titleKey} style={{ gap: 8 }}><Text style={{ color: tokens.fg1, fontSize: 14 }}>{t(page.titleKey)}</Text><Text style={{ color: tokens.fg2, fontSize: 14 }}>{page.text}</Text></View>) : null}
         </View>}
         actions={<>
-          <IconButton label={t(expanded ? 'chat.readBlock.less' : 'chat.habitList.more')} expanded={expanded} onClick={() => setExpanded(!expanded)}>{expanded ? <ChevronsUp size={20} accessible={false} /> : <ChevronDown size={20} accessible={false} />}</IconButton>
+          <IconButton edge="start" label={t(expanded ? 'chat.readBlock.less' : 'chat.habitList.more')} expanded={expanded} onClick={() => setExpanded(!expanded)}>{expanded ? <ChevronsUp size={20} accessible={false} /> : <ChevronDown size={20} accessible={false} />}</IconButton>
         </>}
       />
     </View>

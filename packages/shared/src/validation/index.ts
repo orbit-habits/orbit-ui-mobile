@@ -4,7 +4,6 @@ export {
   MAX_CHECKLIST_ITEM_LENGTH,
   MAX_CHECKLIST_ITEMS,
   MAX_GOALS_PER_HABIT,
-  MAX_GOAL_DESCRIPTION_LENGTH,
   MAX_GOAL_PROGRESS_NOTE_LENGTH,
   MAX_GOAL_TITLE_LENGTH,
   MAX_GOAL_UNIT_LENGTH,
@@ -37,8 +36,6 @@ export {
 } from './habit-form'
 
 export {
-  goalFormSchema,
-  type GoalFormData,
   validateGoalForm,
   validateGoalProgressValue,
 } from './goal-form'

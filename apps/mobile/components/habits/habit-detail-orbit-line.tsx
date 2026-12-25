@@ -1,45 +1,35 @@
 import { useTranslation } from 'react-i18next'
-import type { HabitDayValue } from '@orbit/shared/contracts/dates'
+import { View } from 'react-native'
 import { prepareChatRequest } from '@orbit/shared/stores'
 import type { NormalizedHabit } from '@orbit/shared/types/habit'
-import { countDoneInRecentDays } from '@orbit/shared/utils'
-import { ListRow } from '@/components/ui/list-row'
-import { OrbitMascot } from '@/components/ui/orbit-mascot'
-import { TodayAstraLine } from '@/components/today/today-astra-line'
-import { useFlag } from '@/hooks/use-flag'
+import type { HabitRecentTurns } from '@orbit/shared/utils'
+import { Lead } from '@/components/kit/words'
 import { useChatStore } from '@/stores/chat-store'
 import { useUIStore } from '@/stores/ui-store'
 
-const RECENT_DAYS = 7
+export type HabitAsk = 'review' | 'pause' | 'rename'
 
-function useOpenHabitReview(habit: NormalizedHabit) {
+/** Opens the conversation with one request about this habit: its review, a pause for the week, or a new name. */
+export function useHabitAsk(habit: NormalizedHabit) {
   const { t } = useTranslation()
-  return () => {
-    prepareChatRequest(useChatStore.getState(), {
-      id: `habit-detail:${habit.id}`,
-      label: t('habits.detail.askAstra'),
-      prompt: t('habits.detail.askAstraSeedDefault', { title: habit.title }),
-    })
+  return (kind: HabitAsk) => {
+    const request = {
+      review: { label: t('habits.detail.askAstra'), prompt: t('habits.detail.askAstraSeedDefault', { title: habit.title }) },
+      pause: { label: t('shell.composer.chips.habitDetail.pauseThisWeek'), prompt: t('shell.composer.prompts.habitDetail.pauseThisWeek', { title: habit.title }) },
+      rename: { label: t('shell.composer.chips.habitDetail.rename'), prompt: t('shell.composer.prompts.habitDetail.rename', { title: habit.title }) },
+    }[kind]
+    prepareChatRequest(useChatStore.getState(), { id: `habit-detail:${kind}:${habit.id}`, ...request })
     useUIStore.getState().setAstraConversationOpen(true)
   }
 }
 
-/** The Orbit line under the header: one fact from the strip. Orbit is Pensando while the reschedule suggestion loads. It opens the conversation with the review of this habit. A habit with no day done in the window shows the review label, because a count of zero reads as a miss. A day of a habit to avoid counts as done when it has no slip, so its line says that the person avoided it. */
-export function HabitDetailOrbitLine({ habit, days, thinking = false }: Readonly<{ habit: NormalizedHabit; days: readonly HabitDayValue[] | undefined; thinking?: boolean }>) {
+/** One fact of the last turns, as a line of text. A habit with no turn done shows nothing, because a count of zero reads as a miss. A turn of a habit to avoid counts as done when it has no slip, so its line says that the person avoided it. */
+export function HabitDetailOrbitLine({ habit, recent }: Readonly<{ habit: Pick<NormalizedHabit, 'isBadHabit'>; recent: HabitRecentTurns | null }>) {
   const { t } = useTranslation()
-  const guided = useFlag('orbit_guided_flows')
-  const openReview = useOpenHabitReview(habit)
-  if (!guided) return null
-  const done = days ? countDoneInRecentDays(days, RECENT_DAYS) : 0
-  const fact = habit.isBadHabit ? 'habits.detail.orbit.lastSevenDaysFree' : 'habits.detail.orbit.lastSevenDays'
-  return <TodayAstraLine text={done > 0 ? t(fact, { done }) : t('habits.detail.askAstra')} destination={t('habits.detail.askAstra')} mascotState={thinking ? 'pensando' : 'parado'} onPress={openReview} />
-}
-
-/** The review row of the current surface, kept while the flag is off. */
-export function HabitDetailReviewRow({ habit }: Readonly<{ habit: NormalizedHabit }>) {
-  const { t } = useTranslation()
-  const guided = useFlag('orbit_guided_flows')
-  const openReview = useOpenHabitReview(habit)
-  if (guided) return null
-  return <ListRow placement="column" wrapTitle icon={<OrbitMascot size={24} />} title={t('habits.detail.askAstra')} accessibilityLabel={t('habits.detail.askAstra')} onClick={openReview} />
+  const facts = habit.isBadHabit ? 'habits.detail.orbit.turnsFree' : 'habits.detail.orbit.turns'
+  return (
+    <View testID="habit-detail-orbit-line" style={{ alignItems: 'flex-start', gap: 4 }}>
+      {recent ? <Lead>{t(`${facts}.${recent.unit}`, { done: recent.done, total: recent.total, every: recent.every })}</Lead> : null}
+    </View>
+  )
 }

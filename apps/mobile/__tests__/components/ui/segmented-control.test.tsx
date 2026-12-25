@@ -1,5 +1,3 @@
-import { StyleSheet, type StyleProp, type ViewStyle } from 'react-native'
-import { createTokensV2 } from '@/lib/theme'
 import { useState } from 'react'
 import { act } from 'react-test-renderer'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -79,13 +77,14 @@ describe('SegmentedControl', () => {
   })
 })
 
-it('fills an unselected segment without selecting it until activation', () => {
+it('presses an unselected view word without selecting it until activation', () => {
   const onChange = vi.fn()
   const tree = renderNavigation(<SegmentedControl options={options} value="all" onChange={onChange} label="Views" />)
   const host = () => tree.hosts().find((node) => node.props.testID === 'segment-active-unselected-enabled')!
   const resting = controlStyle(host())
   void act(() => (host().props as { onPressIn: () => void }).onPressIn())
-  expect(controlStyle(host() as never)).toMatchObject({ backgroundColor: createTokensV2('purple', 'dark').bgHover, borderRadius: 8, overflow: 'hidden' })
+  expect(controlStyle(host() as never).backgroundColor ?? 'transparent').toBe('transparent')
+  expect((host().props as { accessibilityState: { checked: boolean } }).accessibilityState.checked).toBe(false)
   expect(onChange).not.toHaveBeenCalled()
   void act(() => (host().props as { onPressOut: () => void }).onPressOut())
   expect(controlStyle(host() as never)).toEqual(resting)

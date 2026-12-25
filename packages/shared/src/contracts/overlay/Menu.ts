@@ -1,13 +1,28 @@
+import { labelRatio } from '../../utils/title-fit'
 
 export interface MenuItem {
   id: string
   label: string
   icon?: string
   destructive?: boolean
-  /** Present for a toggle item; exposes its selected state without changing selection on dismissal. */
+  /** Whether the item is on. In a menu where each item has it, the items are the values of one choice. In another menu, the item is a switch. */
   checked?: boolean
   disabled?: boolean
   badge?: string
+}
+
+export type MenuLayout = 'words' | 'grid' | 'rows'
+
+const GRID = { gap: 16, mark: 32, size: 15 }
+
+/**
+ * The shape of a menu in a sheet: a choice of one value is a line of words, actions with icons stand in two columns, and the rest is a list.
+ * `room` is the width of the items and the scale of the letters. Where one label does not fit in half of it, the actions are a list, so that no label breaks.
+ */
+export function menuLayout(items: readonly MenuItem[], room: Readonly<{ width: number; fontScale?: number }> = { width: Infinity }): MenuLayout {
+  if (items.length > 0 && items.every((item) => item.checked !== undefined)) return 'words'
+  const cell = (room.width - GRID.gap) / 2 - GRID.mark
+  return items.length > 3 && items.every((item) => item.icon && labelRatio(item.label) * GRID.size * (room.fontScale ?? 1) <= cell) ? 'grid' : 'rows'
 }
 
 interface MenuBaseProps {

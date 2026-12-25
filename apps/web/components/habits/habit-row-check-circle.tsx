@@ -2,7 +2,8 @@
 
 import { useId } from 'react'
 import type { HabitStatus } from '@orbit/shared/contracts/lists'
-import { HabitCheck } from './habit-check'
+import { Check } from '@/components/ui/icons'
+import { HabitCheck, SlipMark } from './habit-check'
 
 interface CheckCircleProps {
   state: HabitStatus
@@ -14,6 +15,11 @@ interface CheckCircleProps {
   slipped?: boolean
 }
 
+function CheckSign({ state, unavailable, slipped }: Readonly<Pick<CheckCircleProps, 'state' | 'unavailable' | 'slipped'>>) {
+  if (unavailable) return <HabitCheck status={state} unavailable />
+  return slipped === undefined ? <Check size={16} strokeWidth={3.2} /> : <SlipMark slipped={slipped} />
+}
+
 export function CheckCircle({ state, unavailable = false, onToggle, disabled, ariaLabel, disabledReason, slipped }: Readonly<CheckCircleProps>) {
   const reasonId = useId()
 
@@ -22,6 +28,7 @@ export function CheckCircle({ state, unavailable = false, onToggle, disabled, ar
       type="button"
       data-testid="habit-status-toggle"
       data-habit-row-control="check"
+      data-status={state}
       onClick={(event) => {
         event.stopPropagation()
         if (disabled) return
@@ -32,14 +39,10 @@ export function CheckCircle({ state, unavailable = false, onToggle, disabled, ar
       aria-label={ariaLabel}
       aria-describedby={disabled && disabledReason ? reasonId : undefined}
       title={disabled ? disabledReason : undefined}
-      className={`appearance-none border-0 bg-transparent shrink-0 flex min-h-[48px] w-[48px] items-center justify-center rounded-[20px] transition-transform duration-[var(--dur-press)] ease-[var(--ease-out)] ${disabled ? 'cursor-default' : 'press-hit-layer cursor-pointer motion-safe:active:scale-[0.96]'}`}
+      className={`k-check${state === 'done' ? ' k-on' : ''}${disabled ? ' cursor-default' : ''}`}
       style={{ opacity: disabled ? 0.4 : 1 }}
     >
-      <span aria-hidden="true" className="flex">
-        {unavailable
-          ? <HabitCheck status={state} unavailable />
-          : <HabitCheck status={state} label={ariaLabel} slipped={slipped} />}
-      </span>
+      <i aria-hidden="true" data-habit-check="" data-status={state} style={slipped ? { boxShadow: 'inset 0 0 0 2px var(--fg-1)' } : undefined}><CheckSign state={state} unavailable={unavailable} slipped={slipped} /></i>
       {disabled && disabledReason ? <span id={reasonId} className="sr-only">{disabledReason}</span> : null}
     </button>
   )

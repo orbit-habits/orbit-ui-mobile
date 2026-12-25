@@ -87,7 +87,6 @@ describe('Astra metrics card on mobile', () => {
   })
 })
 
-vi.mock('@/hooks/use-habits', () => ({ useHabits: () => ({ data: { habitsById: new Map() }, isPending: false, isError: false, isRefetchError: false }), useLogHabit: () => ({ mutate: vi.fn() }), useHabitMetrics: () => ({ isPending: false, isError: false, isRefetchError: false }) }))
 
 vi.mock('@/hooks/use-habit-queries', () => {
 

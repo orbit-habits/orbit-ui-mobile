@@ -1,30 +1,27 @@
-import { ShellContent } from '@/components/shell/shell-content'
-import { useState } from 'react'
-import { ScrollView, StyleSheet } from 'react-native'
-import { SafeAreaView } from 'react-native-safe-area-context'
+import { useCallback, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { NotificationItem } from '@orbit/shared/types/notification'
 import { useNotificationInbox } from '@/hooks/use-notification-inbox'
 import { useMarkNotificationRead, useMarkAllNotificationsRead, useDeleteNotification, useDeleteAllNotifications } from '@/hooks/use-notifications'
 import { useGoBackOrFallback } from '@/hooks/use-go-back-or-fallback'
 import { cancelPendingNotificationDelete, clearFailedNotificationDeletes, queuePendingNotificationDelete } from '@/lib/pending-notification-deletes'
-import { createTokensV2 } from '@/lib/theme'
-import { useAppTheme } from '@/lib/use-app-theme'
-import { useShellScrollerClearance } from '@/components/shell/shell-scroller-clearance'
-import { PageHeader } from '@/components/ui/page-header'
-import { MotionPressable } from '@/components/ui/motion-pressable'
+import { Press } from '@/components/kit/press'
+import { usePaperTokens } from '@/components/kit/paper'
+import { PageScreen, MomentScreen } from '@/components/kit/screens'
+import { TopBar } from '@/components/kit/top-bar'
+import { PageSkeleton } from '@/components/kit/page-skeleton'
+import { StyleSheet } from 'react-native'
 import { ConfirmSheet } from '@/components/ui/confirm-sheet'
 import { MoreVertical } from '@/components/ui/icons'
 import * as Menu from '@/components/ui/dropdown-menu'
+import { RetryWay } from '@/components/kit/ways'
 import { NotificationDetailModal } from './notification-detail-modal'
 import { NotificationList } from './notification-list'
 
 export function NotificationInbox() {
   const { t } = useTranslation()
-  const clearance = useShellScrollerClearance()
   const goBack = useGoBackOrFallback()
-  const { currentScheme, currentTheme } = useAppTheme()
-  const tokens = createTokensV2(currentScheme, currentTheme)
+  const tokens = usePaperTokens()
   const inbox = useNotificationInbox()
   const markAsRead = useMarkNotificationRead()
   const markAllAsRead = useMarkAllNotificationsRead()
@@ -35,40 +32,50 @@ export function NotificationInbox() {
   const [confirmOpen, setConfirmOpen] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
 
-  function requestDeleteNotification(item: NotificationItem) {
-    queuePendingNotificationDelete(item.id, () => deleteNotification.mutateAsync(item.id))
+  const deleteMutate = deleteNotification.mutateAsync
+  const requestDeleteNotification = useCallback((item: NotificationItem) => {
+    queuePendingNotificationDelete(item.id, () => deleteMutate(item.id))
+  }, [deleteMutate])
+  const openNotification = useCallback((item: NotificationItem) => { setSelected(item); setDetailOpen(true) }, [])
+
+  const back = <TopBar onBack={() => goBack('/')} backLabel={t('common.back')} />
+  // WHY: A read that fails and starts again sets the query back to pending, so the skeleton would return in a loop and the error would never stay. https://tanstack.com/query/v5/docs/framework/react/guides/query-retries
+  const failedBefore = !inbox.data && inbox.errorUpdateCount > 0
+  if (inbox.isLoading && !failedBefore) return <PageSkeleton shape="list" label={t('common.loading')} top={back} />
+  if (inbox.visibleNotifications.length === 0) {
+    const failed = inbox.isError || failedBefore
+    return <MomentScreen announce={failed ? 'alert' : undefined} top={back} scene={{ act: 'line', options: { target: 'sky', props: ['bottle', 'glass'], gap: 3 } }}
+      title={t(failed ? 'notifications.loadError' : 'notifications.empty')}
+      ways={failed ? <RetryWay label={t('common.retry')} onRetry={() => void inbox.refetch()} /> : undefined} />
   }
+  const unreadCount = inbox.visibleUnreadCount
+  const title = unreadCount > 0 ? `${t('notifications.title')}|${t('notifications.newCount', { count: unreadCount })}` : t('notifications.title')
+  const menu = <Menu.Trigger asChild>
+    <Press accessibilityRole="button" accessibilityLabel={t('notifications.options')} accessibilityState={{ expanded: menuOpen }} style={styles.options}>
+      <MoreVertical size={20} color={tokens.fg2} />
+    </Press>
+  </Menu.Trigger>
 
   return (
-    <Menu.Root open={menuOpen} onOpenChange={setMenuOpen}><SafeAreaView edges={['top']} style={[styles.screen, { backgroundColor: tokens.bg }]}>
-      <PageHeader title={t('notifications.title')} backLabel={t('common.back')}
-        onBack={() => goBack('/')} action={inbox.visibleNotifications.length > 0 ? <Menu.Trigger asChild>
-          <MotionPressable static accessibilityRole="button" accessibilityLabel={t('notifications.options')}
-            accessibilityState={{ expanded: menuOpen }}
-            style={({ pressed }) => [styles.options, pressed && { backgroundColor: tokens.bgHover }]}>
-            <MoreVertical size={20} color={tokens.fg2} />
-          </MotionPressable>
-        </Menu.Trigger> : undefined} />
-      <Menu.Content title={t('notifications.options')} shortTitle={t('common.options')}
+    <Menu.Root open={menuOpen} onOpenChange={setMenuOpen}>
+      <PageScreen long title={title} scene={{ act: 'home' }} top={<TopBar onBack={() => goBack('/')} backLabel={t('common.back')} tools={menu} />}>
+        <NotificationList items={inbox.visibleNotifications} hasMore={inbox.hasMore} isLoadingMore={inbox.isLoadingMore} loadMoreFailed={inbox.loadMoreFailed} onLoadMore={inbox.loadMore} onDelete={requestDeleteNotification} onOpen={openNotification} />
+      </PageScreen>
+      <Menu.Content title={t('notifications.title')} shortTitle={t('notifications.title')}
         items={[
-          ...(inbox.visibleUnreadCount > 0 ? [{ id: 'read', label: t('notifications.markAllReadMenu'), icon: 'check' }] : []),
-          ...(inbox.visibleNotifications.length > 0 ? [{ id: 'clear', label: t('notifications.deleteAll'), icon: 'trash', destructive: true }] : []),
+          ...(unreadCount > 0 ? [{ id: 'read', label: t('notifications.markAllReadMenu') }] : []),
+          { id: 'clear', label: t('notifications.deleteAll'), destructive: true },
         ]}
         onSelect={(id) => {
           if (id === 'read') markAllAsRead.mutate()
           else if (id === 'clear') setConfirmOpen(true)
         }} />
-      <ShellContent style={{ flex: 1, maxWidth: undefined }}><ScrollView testID="notification-scroller" style={styles.scroller} contentContainerStyle={{ flexGrow: 1, paddingBottom: clearance }}>
-        <NotificationList items={inbox.visibleNotifications} scope={inbox.notifications.map((item) => item.id).join(' ')} isLoading={inbox.isLoading} isError={inbox.isError}
-          onRetry={() => void inbox.refetch()} onDelete={requestDeleteNotification}
-          onOpen={(item) => { setSelected(item); setDetailOpen(true) }} />
-      </ScrollView></ShellContent>
       {selected ? <NotificationDetailModal open={detailOpen} onClose={() => setDetailOpen(false)}
         notification={inbox.notifications.find((item) => item.id === selected.id) ?? selected}
         onMarkAsRead={(id) => markAsRead.mutate(id)}
         onDelete={() => requestDeleteNotification(selected)} /> : null}
       <ConfirmSheet open={confirmOpen} title={t('notifications.deleteAllAction')}
-        message={t('notifications.deleteAllConfirmDescription', { count: inbox.visibleNotifications.length })}
+        message={t('notifications.deleteAllConfirmDescription', { count: Math.max(inbox.visibleNotifications.length, (inbox.data?.totalCount ?? 0) - inbox.pendingDeleteIds.length) })}
         confirmLabel={t('notifications.deleteAllAction')} minimumActionHeight={48} destructive inlineActions
         onCancel={() => setConfirmOpen(false)}
         onConfirm={() => {
@@ -77,12 +84,10 @@ export function NotificationInbox() {
           clearFailedNotificationDeletes()
           deleteAll.mutate()
         }} />
-    </SafeAreaView></Menu.Root>
+    </Menu.Root>
   )
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, width: '100%' },
-  options: { width: 48, minHeight: 48, alignItems: 'center', justifyContent: 'center', borderRadius: 999, overflow: 'hidden' },
-  scroller: { flex: 1 },
+  options: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
 })

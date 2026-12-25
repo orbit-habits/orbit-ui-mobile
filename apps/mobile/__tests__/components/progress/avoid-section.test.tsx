@@ -19,11 +19,11 @@ vi.mock('react-i18next', async (original) => ({
   ...await original<typeof import('react-i18next')>(),
   useTranslation: () => ({ t: testI18n.t.bind(testI18n), i18n: testI18n }),
 }))
-vi.mock('expo-router', () => ({ usePathname: () => '/progress', useRouter: () => ({ push: view.push }) }))
+vi.mock('expo-router', async (original) => ({ ...await original<typeof import('expo-router')>(), usePathname: () => '/progress', useRouter: () => ({ push: view.push }) }))
 
 const catalogs = { en, 'pt-BR': ptBR } as const
 const sugar = createMockHabitScheduleItem({ id: 'sugar', title: 'Sugar', isBadHabit: true, cleanDays: 10 })
-const api = { items: [sugar], status: 200, requests: [] as string[] }
+const api = { items: [sugar], status: 200, window: 200, requests: [] as string[] }
 const BODIES: Record<string, () => unknown> = {
   [API.profile.get]: () => createMockProfile(),
   [API.notifications.list]: () => ({ items: [], unreadCount: 0 }),
@@ -34,11 +34,12 @@ let tree: ReactTestRenderer
 
 beforeEach(() => {
   view.push.mockReset()
-  Object.assign(api, { items: [sugar], status: 200, requests: [] })
+  Object.assign(api, { items: [sugar], status: 200, window: 200, requests: [] })
   queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   vi.stubGlobal('fetch', (input: RequestInfo | URL) => {
     const url = new URL(typeof input === 'string' || input instanceof URL ? String(input) : input.url)
     const body = BODIES[url.pathname]
+    if (url.pathname === API.habits.retrospective && api.window !== 200) return Promise.resolve(Response.json({ error: 'Pro', errorCode: 'PAY_GATE' }, { status: api.window }))
     if (url.pathname !== API.habits.list) return Promise.resolve(body ? Response.json(body()) : Response.json({ error: 'Not stubbed' }, { status: 404 }))
     api.requests.push(url.pathname + url.search)
     return Promise.resolve(api.status === 200
@@ -63,6 +64,7 @@ async function renderIn(locale: keyof typeof catalogs) {
     expect(api.requests.length).toBeGreaterThan(0)
     expect(queryClient.isFetching()).toBe(0)
   })
+  await settle()
 }
 
 const hosts = () => tree.root.findAll((node) => typeof node.type === 'string')
@@ -75,24 +77,30 @@ describe('Progresso root habits to avoid (Android)', () => {
     if (guided) enableTestFlags('orbit_guided_flows')
     await renderIn(locale)
     expect(texts()).toContain(catalogs[locale].progressScreen.sections.avoid)
-    expect([...new Set(hosts().map((node) => node.props.testID).filter((id) => id === 'progress-top-habit' || id === 'progress-avoid'))]).toEqual(['progress-top-habit', 'progress-avoid'])
     await press(`Sugar, ${value}`)
-    expect(view.push).toHaveBeenCalledWith({ pathname: '/habits/[id]', params: { id: 'sugar' } })
+    expect(view.push).toHaveBeenCalledWith('/habits/sugar')
     expect(api.requests).toEqual(['/api/habits?pageSize=200'])
   })
 
-  it('shows no heading with no habit to avoid', async () => {
+  it.each([[403, 'en', '10 days without a slip'], [500, 'pt-BR', '10 dias sem deslize']] as const)('keeps the clean days when the window answers %s, in %s', async (status, locale, value) => {
+    api.window = status
+    await renderIn(locale)
+    await press(`Sugar, ${value}`)
+    expect(view.push).toHaveBeenCalledWith('/habits/sugar')
+  })
+
+  it('shows no avoid row with no habit to avoid', async () => {
     api.items = [createMockHabitScheduleItem()]
     await renderIn('en')
     expect(texts()).not.toContain(en.progressScreen.sections.avoid)
   })
 
-  it('keeps the heading with a retry when the read fails, and the retry reads again', async () => {
+  it('says that the read failed with a retry, and the retry reads again', async () => {
     api.status = 500
     await renderIn('en')
-    expect(texts()).toContain(en.progressScreen.sections.avoid)
+    expect(texts()).toContain(en.goals.form.habitsError)
     api.status = 200
-    await press(en.progressScreen.retry)
+    await press(en.common.retry)
     await vi.waitFor(async () => {
       await settle()
       expect(pressable('Sugar, 10 days without a slip')).toBeDefined()

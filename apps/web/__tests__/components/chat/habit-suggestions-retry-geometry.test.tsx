@@ -1,4 +1,5 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { appStyleSource } from '@/__tests__/support/app-style-source'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { NextIntlClientProvider } from 'next-intl'
 import postcss from 'postcss'
@@ -27,7 +28,7 @@ type Failure = { name: string; existing?: boolean; trigger?: (messages: typeof e
 const press = async (name: string) => { await act(async () => { fireEvent.click(screen.getAllByRole('button', { name })[0]!) }) }
 
 const failures: Failure[] = [
-  { name: 'row refine error', trigger: async (messages) => { mocks.refine.mockRejectedValueOnce(new Error('Unavailable')); await press(messages.chat.habitSuggestions.swap) } },
+  { name: 'row refine error', trigger: async (messages) => { mocks.refine.mockRejectedValueOnce(new Error('Unavailable')); await press(messages.chat.habitSuggestions.swapNamed.replace('{name}', draft.title)) } },
   { name: 'card preview error', trigger: async (messages) => { mocks.preview.mockRejectedValueOnce(new Error('Unavailable')); await press(messages.chat.habitSuggestions.addAll) } },
   { name: 'current schedule error', existing: true },
 ]
@@ -47,7 +48,7 @@ describe('habit suggestion retries below error text in Chromium', () => {
   registerChromeLaunchHook(beforeAll, async (launch) => { browserLaunch = launch; browser = await launch })
   beforeAll(async () => {
     const source = resolve(process.cwd(), 'app/globals.css')
-    stylesheet = (await postcss([tailwind()]).process(readFileSync(source, 'utf8'), { from: source })).css
+    stylesheet = (await postcss([tailwind()]).process(appStyleSource(source), { from: source })).css
   })
   beforeEach(() => {
     mocks.refine.mockReset()

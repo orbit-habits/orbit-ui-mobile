@@ -1,16 +1,17 @@
-import { skeletonPulseIterations } from '@orbit/shared/theme'
+import { appStyleSource } from '@/__tests__/support/app-style-source'
 import { createChatThreadScroll } from '@orbit/shared/hooks'
 import { createRef } from 'react'
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render } from '@testing-library/react'
 import { NextIntlClientProvider } from 'next-intl'
 import postcss from 'postcss'
 import tailwind from '@tailwindcss/postcss'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { contrastOnSurface, withAlpha } from '@orbit/shared/__tests__/contrast'
+import { contrastOnSurface } from '@orbit/shared/__tests__/contrast'
 import en from '@orbit/shared/i18n/en.json'
 import { AstraConversation } from '@/components/chat/conversation'
+import { useChatStore } from '@/stores/chat-store'
 import { resolveWebThemeVariables } from '@/lib/theme-dom'
 import { loadAppFonts } from '@/__tests__/support/app-fonts'
 import { closeChrome, registerChromeLaunchHook, type Browser, type BrowserLaunch } from '@/__tests__/support/chromium'
@@ -35,12 +36,14 @@ describe('Astra pending reply geometry in Chromium', () => {
   registerChromeLaunchHook(beforeAll, async launch => { browserLaunch = launch; browser = await launch })
   beforeAll(async () => {
     const source = resolve(process.cwd(), 'app/globals.css')
-    stylesheet = (await postcss([tailwind()]).process(readFileSync(source, 'utf8'), { from: source })).css
+    stylesheet = (await postcss([tailwind()]).process(appStyleSource(source), { from: source })).css
   })
+  // WHY: no history read starts while Orbit answers. A read has no server here, so its error would move the thread in the middle of a measure. https://github.com/orbit-habits/orbit-ui-mobile/blob/main/packages/shared/src/chat/conversation-history.ts
+  beforeEach(() => useChatStore.setState({ isTyping: true }))
   afterEach(cleanup)
   afterAll(async () => { await closeChrome(browserLaunch) }, 30_000)
 
-  it.each([412, 1352].flatMap(width => [false, true].map(reduced => ({ width, reduced }))))('keeps paused dots visible after a layout-only reveal at $width, reduced motion $reduced', async ({ width, reduced }) => {
+  it.each([412, 1352].flatMap(width => [false, true].map(reduced => ({ width, reduced }))))('keeps the paused working line visible after a layout-only reveal at $width, reduced motion $reduced', async ({ width, reduced }) => {
     const chat = createChat()
     const { container, getByRole } = render(<NextIntlClientProvider locale="en" messages={en}><AstraConversation chat={chat} /></NextIntlClientProvider>)
     const feed = getByRole('feed')
@@ -52,7 +55,7 @@ describe('Astra pending reply geometry in Chromium', () => {
       }
     })
     expect(chat.threadScroll.isFollowing()).toBe(false)
-    expect(container.querySelector<HTMLElement>('.astra-pending-pulse')!.style.animationPlayState).toBe('paused')
+    expect(container.querySelector<HTMLElement>('[data-astra-pending]')!.style.animationPlayState).toBe('paused')
     const page = await browser.newPage({ viewport: { width, height: 1000 }, reducedMotion: reduced ? 'reduce' : 'no-preference' })
     try {
       await page.setContent(`<style>${stylesheet}</style><div class="dark" style="height:1000px;max-width:740px;margin-inline:auto">${container.innerHTML}</div>`)
@@ -64,20 +67,22 @@ describe('Astra pending reply geometry in Chromium', () => {
         feed.style.overflowAnchor = 'none'
         const content = feed.firstElementChild as HTMLElement
         content.style.minHeight = '1368px'
-        content.style.justifyContent = 'flex-end'
+        content.style.alignContent = 'end'
         feed.scrollTop = 600
       })
-      const before = await page.locator('[data-working-mark]').boundingBox()
+      const before = await page.locator('[data-astra-pending] p').boundingBox()
       const collapsed = await page.locator('[role="feed"]').boundingBox()
       expect(before!.y).toBeGreaterThan(collapsed!.y + collapsed!.height)
       const revealed = await page.locator('[role="feed"]').evaluate(element => {
         const feed = element as HTMLElement
+        feed.style.maxHeight = 'none'
         feed.style.height = '780px'
-        const dots = feed.querySelector<HTMLElement>('[data-working-mark]')!
+        const dots = feed.querySelector<HTMLElement>('[data-astra-pending] p')!
         const mark = dots.parentElement!
+        for (const animation of dots.getAnimations()) animation.finish()
         const line = dots.getBoundingClientRect()
         const viewport = feed.getBoundingClientRect()
-        return { scrollTop: feed.scrollTop, inside: line.top >= viewport.top && line.bottom <= viewport.bottom, opacity: getComputedStyle(mark).opacity, playState: mark.style.animationPlayState }
+        return { scrollTop: feed.scrollTop, inside: line.top >= viewport.top && line.bottom <= viewport.bottom, opacity: getComputedStyle(dots).opacity, playState: mark.style.animationPlayState }
       })
       expect(revealed).toEqual({ scrollTop: 600, inside: true, opacity: '1', playState: 'paused' })
       expect(chat.threadScroll.isFollowing()).toBe(false)
@@ -98,33 +103,24 @@ describe('Astra pending reply geometry in Chromium', () => {
       await page.setContent(`<style>${stylesheet}
         .${theme} { ${variables} }</style><div class="${theme}" style="background:var(--bg)">${container.innerHTML}</div>`)
       await loadAppFonts(page)
-      await page.evaluate(iterations => document.documentElement.style.setProperty('--skeleton-pulse-iterations', String(iterations)), skeletonPulseIterations)
       const pending = page.locator('[data-astra-pending]')
       const position = await pending.boundingBox()
       expect(position).not.toBeNull()
-      const avatar = page.locator('[data-astra-avatar]')
-      expect(await avatar.count()).toBe(1)
-      expect(await avatar.getAttribute('aria-hidden')).toBe('true')
-      const markPosition = (await avatar.boundingBox())!
-      expect(markPosition.width).toBe(24)
-      expect(markPosition.height).toBe(24)
-      expect(markPosition.x).toBeCloseTo(position!.x, 1)
-      expect(position!.y - markPosition.y - markPosition.height).toBeCloseTo(8, 1)
-      expect(await pending.locator('[data-working-mark] > span').count()).toBe(3)
+      expect(await pending.getAttribute('aria-hidden')).toBe('true')
+      expect(await page.locator('[data-astra-pending]').count()).toBe(1)
+      expect(position!.height).toBeGreaterThan(0)
       const animation = await pending.evaluate(element => {
-        const mark = element.querySelector('.astra-pending-pulse')!
-        return { name: getComputedStyle(mark).animationName, opacity: getComputedStyle(mark).opacity, height: element.getBoundingClientRect().height, duration: getComputedStyle(mark).animationDuration, iterations: getComputedStyle(mark).animationIterationCount, foreground: getComputedStyle(mark.querySelector('[data-working-mark]')!).color, background: getComputedStyle(element.closest('.light, .dark')!).backgroundColor }
+        const line = element.querySelector('p')!
+        return { name: getComputedStyle(line).animationName, duration: getComputedStyle(line).animationDuration, iterations: getComputedStyle(line).animationIterationCount, opacity: getComputedStyle(line).opacity, foreground: getComputedStyle(line).color, background: getComputedStyle(element.closest('.light, .dark')!).backgroundColor, clipped: line.scrollWidth > line.clientWidth + 1 }
       })
-      expect(animation.height).toBe(24)
-      const contrast = contrastOnSurface(withAlpha(animation.foreground, 0.6), [animation.background])
-      expect(contrast).toBeGreaterThanOrEqual(3)
+      expect(animation.clipped).toBe(false)
+      expect(contrastOnSurface(animation.foreground, [animation.background])).toBeGreaterThanOrEqual(3)
       if (reduced) {
-        expect(animation.name).toBe('none')
-        expect(animation.opacity).toBe('1')
+        expect(parseFloat(animation.duration)).toBeLessThanOrEqual(0.01)
       } else {
         expect(animation.name).not.toBe('none')
-        expect(Number(animation.iterations)).toBe(skeletonPulseIterations)
-        expect(parseFloat(animation.duration) * Number(animation.iterations)).toBeLessThanOrEqual(5)
+        expect(Number(animation.iterations)).toBe(1)
+        expect(parseFloat(animation.duration)).toBeLessThanOrEqual(5)
       }
       chat.isTyping = false
       chat.streamingMessageId = null
@@ -136,8 +132,6 @@ describe('Astra pending reply geometry in Chromium', () => {
       expect(reply).not.toBeNull()
       expect(reply!.x).toBeCloseTo(position!.x, 1)
       expect(reply!.y).toBeCloseTo(position!.y, 1)
-      expect(await avatar.count()).toBe(1)
-      expect(await avatar.boundingBox()).toEqual(markPosition)
     } finally { await page.close() }
   })
 })

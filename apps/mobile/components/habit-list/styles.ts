@@ -34,7 +34,7 @@ function alpha(color: string, opacity: number): string {
 }
 
 /** Builds the habit-list StyleSheet from the active semantic token bag. */
-export function createStyles(tokens: AppTokens) {
+export function createStyles(tokens: AppTokens, margin: number) {
   const skeletonBone = alpha(tokens.fg1, 0.08)
 
   return StyleSheet.create({
@@ -78,11 +78,11 @@ export function createStyles(tokens: AppTokens) {
       backgroundColor: skeletonBone,
     },
 
-    dateGroupHeading: { fontFamily: 'GeistMono_500Medium', fontSize: 12, color: tokens.fg3, paddingTop: SPACING.s12, paddingBottom: SPACING.s12 },
+    dateGroupHeading: { fontFamily: 'Geist_400Regular', fontSize: 13, color: tokens.fg3, paddingTop: SPACING.s24, paddingBottom: SPACING.s4 },
     sectionInset: {},
-    allDoneHeader: { paddingBottom: PADDING.sectionGap },
+    generalCaption: { paddingBottom: SPACING.s8 },
     listContent: {
-      paddingHorizontal: PADDING.screenGutter,
+      paddingHorizontal: margin,
     },
     drillControls: { gap: 8, paddingBottom: PADDING.sectionGap },
     drillHeader: {
@@ -110,13 +110,13 @@ export function createStyles(tokens: AppTokens) {
       gap: 12,
     },
     drillErrorWrap: {
-      alignItems: 'center',
+      alignItems: 'flex-start',
       gap: 16,
-      paddingHorizontal: PADDING.screenGutter,
+      paddingHorizontal: margin,
       paddingVertical: SPACING.s32,
     },
     drillProgress: {
-      fontFamily: 'GeistMono_400Regular',
+      fontFamily: 'Geist_400Regular',
       fontSize: 12,
       letterSpacing: 0.24,
       fontVariant: ['tabular-nums'],
@@ -128,7 +128,6 @@ export function createStyles(tokens: AppTokens) {
       fontSize: 14,
       lineHeight: 21,
       color: tokens.fg2,
-      textAlign: 'center',
     },
     drillEmptyText: {
       fontFamily: 'Geist_400Regular',

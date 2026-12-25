@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { API } from '@orbit/shared/api'
-import { getTodayHabitList, habitKeys } from '@orbit/shared/query'
+import { habitKeys } from '@orbit/shared/query'
 import type { HabitScheduleItem } from '@orbit/shared/types/habit'
 import { createMockHabit, createMockHabitScheduleItem } from '@orbit/shared/__tests__/factories'
 import { apiCalls, clickRowMenuAction, holdSheetExit, renderHabitList, server, startHabitListApi, stopHabitListApi } from '@/__tests__/support/habit-list-api'
@@ -91,16 +91,20 @@ describe('the first frame of a press on Skip of the habit list', () => {
   beforeEach(() => startHabitListApi())
   afterEach(stopHabitListApi)
 
-  const shown = (ids: string[]) => ids.filter((id) => {
-    const row = document.querySelector(`[data-habit-id="${id}"]`)
-    return row !== null && !row.closest('[data-leaving], [data-list-motion][inert]')
-  })
+  const rowsUnder = (heading: string) => {
+    let current = ''
+    return [...document.querySelectorAll<HTMLElement>('[data-row-key]')].sort((a, b) => Number(a.dataset.index) - Number(b.dataset.index)).flatMap((row) => {
+      current = row.querySelector('h2')?.textContent ?? current
+      return current === heading ? [...row.querySelectorAll<HTMLElement>('[data-habit-id]')].filter((card) => !card.closest('[data-leaving]')).map((card) => card.dataset.habitId!) : []
+    })
+  }
+  const shown = (ids: string[]) => { const today = rowsUnder('dates.today'); return ids.filter((id) => today.includes(id)) }
   const sentSkips = (ids: string[]) => ids.map((id) => apiCalls('POST', API.habits.skip(id)).length)
 
   async function mountList(ids: string[]) {
     server.habits = ids.map((id, position) => createMockHabitScheduleItem({ id, title: id, position, dueDate: '2026-09-12', scheduledDates: ['2026-09-12'] }))
     const { client } = await renderHabitList()
-    return () => (getTodayHabitList(client, '2026-09-12') ?? []).filter((habit) => habit.scheduledDates.includes('2026-09-12')).map((habit) => habit.id)
+    return () => [...new Set(client.getQueryCache().findAll({ queryKey: habitKeys.lists(), type: 'active' }).flatMap((query) => (query.state.data as HabitScheduleItem[] | undefined) ?? []).filter((habit) => habit.scheduledDates.includes('2026-09-12')).map((habit) => habit.id))]
   }
 
   it('hides the row before the menu closes and before the request leaves, and keeps it hidden while the answer is held', async () => {
@@ -136,6 +140,7 @@ describe('the first frame of a press on Skip of the habit list', () => {
 
     await waitFor(() => expect(sentSkips(['a', 'b'])).toEqual([1, 1]))
     await waitFor(() => expect(dueInListData()).toEqual(['c']))
+    await waitFor(() => expect(rowsUnder('dates.tomorrow')).toHaveLength(2))
     expect(shown(['a', 'b', 'c'])).toEqual(['c'])
   })
 

@@ -9,7 +9,7 @@ export function EventRow(props: Readonly<EventRowProps>) {
     <PersonalText size="base" leading="readable" tone="fg1">{props.title}</PersonalText>
     <div className="flex min-w-0 items-start gap-3">
       <div className="flex min-w-0 flex-1 flex-col gap-1">
-        <span style={{ color: props.onClick ? 'var(--fg-2)' : 'var(--fg-3)', fontFamily: 'var(--font-mono)', fontSize: '0.75rem', lineHeight: 1.4, fontVariantNumeric: 'tabular-nums' }}>{timeLabel}</span>
+        <span style={{ color: props.onClick ? 'var(--fg-2)' : 'var(--fg-3)', fontFamily: 'var(--font-sans)', fontSize: '0.75rem', lineHeight: 1.4, fontVariantNumeric: 'tabular-nums' }}>{timeLabel}</span>
         {props.source ? <PersonalText role="meta" leading="readable" tone={props.onClick ? 'fg2' : 'fg3'}>{props.source}</PersonalText> : null}
       </div>
       {props.action}

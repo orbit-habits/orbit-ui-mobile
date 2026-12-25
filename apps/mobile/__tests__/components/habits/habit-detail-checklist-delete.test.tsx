@@ -19,7 +19,7 @@ const writes = { checklistStatus: 204, deleteStatus: 204, heldLog: null as Promi
 const controls = (root: ReactTestInstance, label: string) =>
   root.findAll((node) => typeof node.type === 'string' && typeof node.props.onPress === 'function' && controlName(node) === label)
 const deleteRow = (tree: ReactTestRenderer) =>
-  tree.root.findAll((node) => typeof node.type === 'string' && typeof node.props.onPress === 'function' && renderedText(node).includes('habits.detail.delete'))[0]
+  tree.root.findAll((node) => typeof node.type === 'string' && typeof node.props.onPress === 'function' && renderedText(node).includes('habits.deleteHabit'))[0]
 const childRows = (tree: ReactTestRenderer) =>
   tree.root.findAll((node) => node.props.testID === 'detail-children')[0]?.findAll((node) => String(node.type) === 'View' && node.props.testID === 'habit-row') ?? []
 const sheetOpen = (tree: ReactTestRenderer, title: string) =>
@@ -107,7 +107,7 @@ it('replaces the checklist prompt with the unusual-date prompt and sends no log'
   await confirm(tree, 'habits.checklistCompleteConfirm')
   await settle(client)
   expect(sheetOpen(tree, CHECKLIST_PROMPT)).toBe(false)
-  expect(sheetOpen(tree, 'habits.detail.logDateConfirmTitle')).toBe(true)
+  expect(tree.root.findAllByType(ConfirmSheet).some((sheet) => String(sheet.props.title).startsWith('habits.detail.logDateQuestion') && sheet.props.open === true)).toBe(true)
   expect(writeRequests()).toEqual([CHECKLIST_PUT])
 })
 
@@ -144,21 +144,6 @@ it('sends no log when the checklist prompt is confirmed after account midnight',
   expect(writeRequests()).toEqual([CHECKLIST_PUT])
 })
 
-it('deletes a sub habit and stays on the parent detail', async () => {
-  const { tree, client } = await renderHabitDetail({ date: '2026-08-28' })
-  expect(childRows(tree)).toHaveLength(1)
-  await press(controls(childRows(tree)[0]!, 'habits.actions.more')[0])
-  await press(tree.root.findAll((node) => node.props.accessibilityRole === 'menuitem' && typeof node.props.onPress === 'function' && renderedText(node).includes('habits.actions.delete'))[0])
-  expect(sheetOpen(tree, DELETE_PROMPT)).toBe(true)
-
-  await confirm(tree, 'habits.deleteHabit')
-  await settle(client)
-  expect(writeRequests()).toEqual([deleteRequest('child-1')])
-  expect(sheetOpen(tree, DELETE_PROMPT)).toBe(false)
-  expect(childRows(tree)).toHaveLength(0)
-  expect(router.replace).not.toHaveBeenCalled()
-})
-
 it('deletes the habit and returns to Today on the selected day', async () => {
   const { tree, client } = await renderHabitDetail({ date: '2026-08-28' })
   await press(deleteRow(tree))
@@ -168,7 +153,7 @@ it('deletes the habit and returns to Today on the selected day', async () => {
   expect(router.replace).toHaveBeenCalledWith({ pathname: '/(tabs)', params: { date: '2026-08-28' } })
 })
 
-it('shows the delete error toast and stays on the detail after a failed delete', async () => {
+it('shows the delete error toast after a failed delete, stays on the detail and asks again on the next press', async () => {
   writes.deleteStatus = 500
   const { tree, client } = await renderHabitDetail({ date: '2026-08-28' })
   await press(deleteRow(tree))
@@ -176,6 +161,8 @@ it('shows the delete error toast and stays on the detail after a failed delete',
   await settle(client)
   expect(writeRequests()).toEqual([deleteRequest('habit-1')])
   expect(renderedText(tree.root)).toContain('habits.detail.deleteError')
+  expect(sheetOpen(tree, DELETE_PROMPT)).toBe(false)
+  await press(deleteRow(tree))
   expect(sheetOpen(tree, DELETE_PROMPT)).toBe(true)
   expect(router.replace).not.toHaveBeenCalled()
 })

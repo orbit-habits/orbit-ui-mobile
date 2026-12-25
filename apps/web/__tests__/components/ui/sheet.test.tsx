@@ -19,8 +19,8 @@ import { apiKeySchema } from '@orbit/shared/types/api-key'
 import { ProfileApiKeys } from '@/components/profile/profile-api-keys'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import en from '@orbit/shared/i18n/en.json'
-import { MoveParentOverlay } from '@/components/habits/habit-list/move-parent-overlay'
-import { Sheet, useSheetHost } from '@/components/ui/sheet'
+import { Sheet } from '@/components/ui/sheet'
+import { useSheetHost } from '@/hooks/use-sheet-host'
 import { NotificationDetailModal } from '@/components/navigation/notification-detail-modal'
 import { createMockNotification } from '@orbit/shared/__tests__/factories'
 import { measureClampedPersonalText } from '@/__tests__/support/personal-text'
@@ -28,7 +28,6 @@ import { ConfirmSheet } from '@/components/ui/confirm-sheet'
 import { useUIStore } from '@/stores/ui-store'
 import { useAppToastStore } from '@/stores/app-toast-store'
 import { AppToastHost } from '@/components/ui/app-toast-host'
-import { WidgetInfoOverlay } from '@/components/advanced/advanced-sections'
 
 vi.mock('next/navigation', async (importOriginal) => ({
   ...await importOriginal<typeof import('next/navigation')>(),
@@ -67,11 +66,11 @@ vi.mock('@/hooks/use-api-key-management', () => ({
 }))
 
 const habitMenuActionCases = [
-  ['habits.actions.addSubHabit', 'onAddSubHabit'],
-  ['habits.actions.moveUnder', 'onMoveParent'],
+  ['common.edit', 'onEdit'],
   ['habits.actions.skip', 'onSkip'],
   ['habits.actions.rescheduleAstra', 'onReschedule'],
-  ['common.edit', 'onEdit'],
+  ['habits.actions.addSubHabit', 'onAddSubHabit'],
+  ['habits.actions.moveUnder', 'onMoveParent'],
   ['habits.actions.duplicate', 'onDuplicate'],
   ['common.select', 'onEnterSelectMode'],
   ['habits.actions.openSubHabits', 'onDrillInto'],
@@ -91,33 +90,12 @@ describe('Sheet', () => {
     expect(document.querySelector('.orbit-sheet-full-title')).toBeNull()
   })
 
-  it('keeps focus inside the real move dialog without undoing the current-parent scroll', async () => {
-    const top = vi.spyOn(HTMLElement.prototype, 'offsetTop', 'get').mockImplementation(function (this: HTMLElement) {
-      return this.dataset.currentParent === 'true' ? 640 : 0
-    })
-    const height = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(64)
-    try {
-      render(<MoveParentOverlay t={(key) => key} open isMoving={false} movingHabitTitle="Nested habit"
-        movingHabitParentId="p9" selectedMoveParentId="p9" canSubmit={false}
-        onClose={vi.fn()} onConfirm={vi.fn()} onSelectOption={vi.fn()}
-        options={[{ id: null, label: 'Top level', emoji: null, depth: 0, childCount: 0, disabled: false, reason: null },
-          ...Array.from({ length: 12 }, (_, index) => ({ id: `p${index}`, label: `Parent ${index}`, emoji: null,
-            depth: 0, childCount: 0, disabled: index === 9, reason: index === 9 ? 'Already here' : null }))]} />)
-      const dialog = await screen.findByRole('dialog', { name: 'habits.moveParent.title' })
-      await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true))
-      const scroll = dialog.querySelector<HTMLElement>('[data-slot="move-destinations-scroll"]')!
-      expect(scroll.scrollTop).toBe(576)
-      expect(screen.getByRole('radio', { name: /Parent 9/ })).not.toHaveFocus()
-      expect(scroll.style.scrollBehavior).not.toBe('smooth')
-    } finally { top.mockRestore(); height.mockRestore() }
-  })
-
   it('opens the complete typed title with one press and preserves the underlying sheet', async () => {
     measureClampedPersonalText()
     const title = 'Ler um capítulo inteiro do livro de história antes de dormir e anotar as ideias para conversar com meus amigos amanhã cedo.'
     const onClose = vi.fn()
     render(<Sheet title={title} titleMode="typed" onClose={onClose}><input aria-label="Draft" defaultValue="Keep this" /></Sheet>)
-    const trigger = screen.getByRole('button', { name: title })
+    const trigger = await screen.findByRole('button', { name: title })
     expect(trigger).toHaveAttribute('aria-expanded', 'false')
     await userEvent.type(screen.getByRole('textbox', { name: 'Draft' }), ' edited')
     const body = screen.getByRole('dialog', { name: title }).querySelector<HTMLElement>('[data-slot="sheet-body"]')!
@@ -144,16 +122,13 @@ describe('Sheet', () => {
   it('discloses a long personal API key name in the real revoke confirmation', async () => {
     measureClampedPersonalText()
     keyActions.revoke.mockClear()
-    render(<QueryClientProvider client={new QueryClient()}><ProfileApiKeys profile={createMockProfile({ hasProAccess: true })} unlocked /></QueryClientProvider>)
+    render(<QueryClientProvider client={new QueryClient()}><ProfileApiKeys profile={createMockProfile({ hasProAccess: true })} unlocked top={null} onBack={() => {}} onMcp={() => {}} /></QueryClientProvider>)
     fireEvent.click(screen.getByRole('button', { name: 'profile.apiKeys.revokeNamed' }))
     const title = en.profile.apiKeys.revokeNamedQuestion.replace('{name}', namedKey.name)
     await waitForLazyContent()
     const dialog = await screen.findByRole('dialog', { name: title })
-    const heading = screen.getByRole('button', { name: title })
-    expect(heading).toHaveAttribute('aria-expanded', 'false')
-    await userEvent.click(heading)
-    expect(dialog.querySelector('[data-slot="sheet-body"]')).toHaveTextContent(title)
-    expect(heading).toHaveAttribute('aria-expanded', 'true')
+    expect(dialog, 'the whole name stands in the title of the confirmation').toHaveTextContent(title)
+    expect(screen.queryByRole('button', { name: title }), 'a title with the whole name needs no disclosure').toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'orbitMcp.revoke' }))
     await waitFor(() => expect(keyActions.revoke).toHaveBeenCalledExactlyOnceWith(namedKey.id))
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
@@ -188,7 +163,7 @@ describe('Sheet', () => {
       expect(items).toHaveLength(labels.length)
       for (const [index, label] of labels.entries()) expect(items[index]).toHaveAccessibleName(label)
       expect(items.map((item) => item.textContent)).toEqual(labels)
-      expect(items[3]!.querySelectorAll('[data-asset^="orbit-mascot"]')).toHaveLength(1)
+      expect(items[2]!.querySelectorAll('svg'), 'the reschedule row has its icon, the label has no mention of Orbit now').toHaveLength(1)
       for (const item of items) {
         expect(item).toBeEnabled()
         expect(item.closest('[data-slot="sheet-body"]')).not.toBeNull()
@@ -229,13 +204,6 @@ describe('Sheet', () => {
     await waitFor(() => expect(trigger).toHaveFocus())
   })
 
-  it('leaves the short widget sheet bottom inset to the primitive', () => {
-    render(<WidgetInfoOverlay open onOpenChange={vi.fn()} t={(key) => key} />)
-    expect(screen.getByRole('dialog', { name: 'profile.widgetQuestion' })).toBeInTheDocument()
-    const body = screen.getByRole('dialog').querySelector('[data-slot="sheet-body"]')!
-    const caller = body.firstElementChild!
-    expect(Number.parseFloat(getComputedStyle(caller).paddingBottom) || 0).toBe(0)
-  })
   it('announces a stale action once inside the active dialog', async () => {
     useVersionGateStore.setState(useVersionGateStore.getInitialState())
     setApiFetchTranslate((key) => key)
@@ -310,7 +278,11 @@ describe('Sheet', () => {
     registerChromeLaunchHook(beforeAll, async (launch) => { browserLaunch = launch; browser = await launch })
     afterAll(async () => { await closeChrome(browserLaunch) })
 
-    it.each([1, 14])('separates footer actions from a %i-row body with space only', async (rowCount) => {
+    it.each([
+      { width: 412, rowCount: 1, bodyBottom: '24px', footerTop: '16px' },
+      { width: 412, rowCount: 14, bodyBottom: '24px', footerTop: '16px' },
+      { width: 1280, rowCount: 14, bodyBottom: '32px', footerTop: '0px' },
+    ])('separates footer actions from a $rowCount-row body with space only at $width px', async ({ width, rowCount, bodyBottom, footerTop }) => {
       render(
         <Sheet open title="Options" actions={<button type="button">Save</button>}>
           {Array.from({ length: rowCount }, (_, index) => <p key={index}>Row {index + 1}</p>)}
@@ -320,15 +292,15 @@ describe('Sheet', () => {
       const body = dialog.querySelector('[data-slot="sheet-body"]')!
       const footer = screen.getByRole('button', { name: 'Save' }).closest<HTMLElement>('[data-slot="sheet-actions"]')!
       expect(body).not.toContainElement(footer)
-      const page = await browser.newPage()
+      const page = await browser.newPage({ viewport: { width, height: 800 } })
       try {
         await page.setContent(`<style>${stylesheet}</style>${dialog.outerHTML}`)
-        expect(await page.locator('[data-slot="sheet-body"]').evaluate((element) => getComputedStyle(element).paddingBottom)).toBe('24px')
+        expect(await page.locator('[data-slot="sheet-body"]').evaluate((element) => getComputedStyle(element).paddingBottom)).toBe(bodyBottom)
         const footerStyle = await page.locator('[data-slot="sheet-actions"]').evaluate((element) => {
           const style = getComputedStyle(element)
           return { top: style.paddingTop, border: Number.parseFloat(style.borderTopWidth) || 0, shadow: style.boxShadow }
         })
-        expect(footerStyle).toEqual({ top: '16px', border: 0, shadow: 'none' })
+        expect(footerStyle).toEqual({ top: footerTop, border: 0, shadow: 'none' })
       } finally { await page.close() }
     })
 

@@ -1,3 +1,4 @@
+import { getDateTimeFormat } from './intl-format-cache'
 import { MAX_HABIT_INTERVAL_WEEKS, type BulkCreateRequest, type FrequencyUnit } from '../types/habit'
 import type {
   CalendarAutoSyncState,
@@ -5,7 +6,7 @@ import type {
   CalendarSyncEvent,
   CalendarSyncSuggestion,
 } from '../types/calendar'
-import { plural } from './plural'
+import { formatConjunctionList } from './conjunction-list'
 import { formatLocaleDateTime, resolveHourCycle } from './locale-format'
 
 export const CALENDAR_RECONNECT_REQUIRED_ERROR_CODE = 'CALENDAR_RECONNECT_REQUIRED'
@@ -54,19 +55,6 @@ export function resolveCalendarImportSelection(
     return new Set(importableEvents.filter((event) => previousSelection.has(event.id)).map((event) => event.id))
   }
   return new Set(importableEvents.map((event) => event.id))
-}
-
-export async function runCalendarSyncNowWithFeedback(
-  run: () => Promise<unknown>,
-  reportFailure: (error: unknown) => void,
-  getAccountGeneration: () => number,
-): Promise<void> {
-  const requestGeneration = getAccountGeneration()
-  try {
-    await run()
-  } catch (error: unknown) {
-    if (getAccountGeneration() === requestGeneration) reportFailure(error)
-  }
 }
 
 export interface CalendarSyncParsedRecurrence {
@@ -352,7 +340,7 @@ interface UtcUntilContext {
 }
 
 function formatZonedDateTimeAsUtc(instant: Date, timeZone: string): Date {
-  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-US', {
+  const parts = Object.fromEntries(getDateTimeFormat('en-US', {
     timeZone,
     hourCycle: 'h23',
     year: 'numeric',
@@ -430,26 +418,6 @@ function resolveUtcUntilDate(
   const boundSeconds = localBound.getUTCHours() * 3600 + localBound.getUTCMinutes() * 60 + localBound.getUTCSeconds()
   if (occurrenceSeconds > boundSeconds) localBound.setUTCDate(localBound.getUTCDate() - 1)
   return formatUtcDate(localBound)
-}
-
-export function resolveCalendarSyncEndDate(
-  rule: string | null,
-  startDate: string | null,
-  startTime: string | null = null,
-  startUtc?: string | null,
-  recurrenceTimeZone?: string | null,
-  weekStartDay: 0 | 1 = 1,
-): string | null {
-  if (!rule) return null
-
-  return resolveCalendarSyncEndDateFromResolution(
-    resolveCalendarSyncRule(rule),
-    startDate,
-    startTime,
-    startUtc,
-    recurrenceTimeZone,
-    weekStartDay,
-  )
 }
 
 function resolveCalendarSyncEndDateFromResolution(
@@ -567,8 +535,7 @@ export function formatCalendarSyncRecurrenceLabel(
   const interval = recurrence.intervalWeeks ?? recurrence.frequencyQuantity ?? 1
   const { translate, pluralize } = translations
   if (recurrence.days) {
-    const days = recurrence.days.map((day) => Object.keys(WEEKDAY_DEFINITION)
-      .find((token) => WEEKDAY_DEFINITION[token]?.name === day)).join(',')
+    const days = recurrence.days.map((day) => translate(`dates.daysAbbreviated.${day.toLowerCase()}`)).join(', ')
     if (interval > 1) {
       return `${pluralize(translate('calendar.recurrenceEveryNWeeks', { n: interval }), interval)} (${days})`
     }
@@ -582,6 +549,24 @@ export function formatCalendarSyncRecurrenceLabel(
   }
   if (!recurrence.frequencyUnit) return ''
   return formatIntervalRecurrence(interval, ...keys[recurrence.frequencyUnit], translate, pluralize)
+}
+
+/**
+ * The rule of an event in words, as the calendar says it: "Every Monday", "Tuesday and Thursday".
+ * A rule with no weekday, or with an interval above one, keeps the label of `formatCalendarSyncRecurrenceLabel`.
+ */
+export function formatCalendarSyncRecurrenceWords(
+  rule: string | null,
+  translations: CalendarSyncTranslationAdapter & { locale: string },
+): string {
+  if (!rule) return ''
+  const recurrence = parseCalendarSyncRecurrence(rule.toUpperCase())
+  const interval = recurrence.intervalWeeks ?? recurrence.frequencyQuantity ?? 1
+  if (!recurrence.days || recurrence.days.length === 0 || interval > 1) return formatCalendarSyncRecurrenceLabel(rule, translations)
+  const names = recurrence.days.map((day) => translations.translate(`dates.daysValue.${day.toLowerCase()}`))
+  if (names.length > 1) return formatConjunctionList(names, translations.locale)
+  const weekend = recurrence.days[0] === 'Saturday' || recurrence.days[0] === 'Sunday'
+  return translations.translate('calendar.recurrenceEveryOn', { day: names[0], masculine: weekend ? 'yes' : 'no' })
 }
 
 export function isCalendarSyncNotConnectedMessage(message: string): boolean {
@@ -654,12 +639,6 @@ export function buildCalendarAutoSyncImportRequest(
   return buildCalendarSyncImportRequest(suggestions.map((s) => s.event), weekStartDay)
 }
 
-export function isCalendarAutoSyncStatusReconnectRequired(
-  status: CalendarAutoSyncStatus | null | undefined,
-): boolean {
-  return status === 'ReconnectRequired'
-}
-
 export function reconcileCalendarAutoSyncGrantRevocation(
   current: CalendarAutoSyncState | undefined,
 ): CalendarAutoSyncState {
@@ -703,45 +682,28 @@ export function formatCalendarSyncTimestamp(
   })
 }
 
-/**
- * Formats a "last synced at" timestamp into a human-readable label.
- * The translate function must handle the 'calendar.autoSync.lastSyncedNever'
- * and relative-time keys.
- */
-export function formatCalendarAutoSyncLastSynced(
-  isoTimestamp: string | null,
-  translate: (key: string, values?: Record<string, string | number>) => string,
-  now: Date = new Date(),
-): string {
-  if (!isoTimestamp) return translate('calendar.autoSync.lastSyncedNever')
+const MINUTE_MS = 60_000
+const HOUR_MS = 60 * MINUTE_MS
+const DAY_MS = 24 * HOUR_MS
 
-  const then = new Date(isoTimestamp)
-  if (Number.isNaN(then.getTime())) return translate('calendar.autoSync.lastSyncedNever')
-
-  const deltaMs = now.getTime() - then.getTime()
-  const deltaMinutes = Math.floor(deltaMs / 60_000)
-
-  if (deltaMinutes < 1) return translate('calendar.autoSync.lastSyncedJustNow')
-  if (deltaMinutes < 60)
-    return plural(
-      translate('calendar.autoSync.lastSyncedMinutesAgo', { n: deltaMinutes }),
-      deltaMinutes,
-    )
-
-  const deltaHours = Math.floor(deltaMinutes / 60)
-  if (deltaHours < 24)
-    return plural(
-      translate('calendar.autoSync.lastSyncedHoursAgo', { n: deltaHours }),
-      deltaHours,
-    )
-
-  const deltaDays = Math.floor(deltaHours / 24)
-  if (deltaDays === 1) return translate('calendar.autoSync.lastSyncedYesterday')
-  return plural(
-    translate('calendar.autoSync.lastSyncedDaysAgo', { n: deltaDays }),
-    deltaDays,
-  )
+/** The last sync as a time that has passed ("5 minutes ago"). A sync of a week or more ago shows its date. */
+export function formatCalendarSyncAge(
+  timestamp: string | null,
+  locale: string,
+  timeZone: string | null | undefined,
+  uses24HourClock: boolean | undefined,
+  translate: (key: string, values?: { n: number }) => string,
+  nowMs: number = Date.now(),
+): string | null {
+  if (!timestamp || Number.isNaN(new Date(timestamp).getTime())) return null
+  const age = Math.max(0, nowMs - new Date(timestamp).getTime())
+  if (age < MINUTE_MS) return translate('calendar.autoSync.lastSyncedNow')
+  if (age < HOUR_MS) return translate('calendar.autoSync.lastSyncedMinutesAgo', { n: Math.floor(age / MINUTE_MS) })
+  if (age < DAY_MS) return translate('calendar.autoSync.lastSyncedHoursAgo', { n: Math.floor(age / HOUR_MS) })
+  if (age < 7 * DAY_MS) return translate('calendar.autoSync.lastSyncedDaysAgo', { n: Math.floor(age / DAY_MS) })
+  return formatCalendarSyncTimestamp(timestamp, locale, timeZone, uses24HourClock)
 }
+
 export function shouldPromptForCalendarConnection(
   stateLoading: boolean,
   connected: boolean,
@@ -787,10 +749,6 @@ export function calendarImportVisibleCount(events: readonly CalendarSyncEvent[],
 export function calendarImportRouteRequestKey(reviewRequested: boolean, importRequested: boolean): '' | 'review' | 'import' {
   if (reviewRequested) return 'review'
   return importRequested ? 'import' : ''
-}
-
-export function calendarImportTitleKey(reviewMode: boolean): 'calendar.autoSync.reviewModeTitle' | 'calendar.calendars.title' {
-  return reviewMode ? 'calendar.autoSync.reviewModeTitle' : 'calendar.calendars.title'
 }
 
 export function selectInitialCalendarImportEvent(

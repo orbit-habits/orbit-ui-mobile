@@ -1,84 +1,75 @@
 'use client'
 
-import { buildProfilePickerLabels, buildClockFormatOptions, resolveHourCycle, deriveProfilePreferenceValues } from '@orbit/shared/utils'
-import { ListRow } from '@/components/ui/list-row'
-import { useIsClient } from '@/hooks/use-is-client'
-import { PreferencePickerSheet } from '@/app/(app)/preferences/_components/preference-picker-sheet'
+import { Fragment, useEffect, type ReactNode } from 'react'
+import { buildPreferenceSentence, deriveProfilePreferenceValues, type PreferencePicker, type PreferenceWordId } from '@orbit/shared/utils'
+import { Sentence, SentenceWord } from '@/components/kit/sentence'
+import { SentenceScreen } from '@/components/kit/screens'
+import { useColorScheme } from '@/hooks/use-color-scheme'
+import { PreferenceDesk } from '@/components/profile/preference-desk'
 import { usePreferenceControls } from '@/app/(app)/preferences/_components/use-preference-controls'
 
 import type { Profile } from '@orbit/shared/types/profile'
 import { useTranslations } from 'next-intl'
-import { RowList } from '@/components/ui/row-list'
 
 interface ProfileContentProps {
   profile: Profile | undefined
   patchProfile: (patch: Partial<Profile>) => void
+  top?: ReactNode
 }
 
-type Translate = ReturnType<typeof useTranslations>
-interface RowContext { profile: Profile | undefined; t: Translate }
+const TIED = /^[,.;:]/
 
-function buildPreferenceRows(
-  { profile, t }: RowContext,
-  onOpenTimeZone: () => void,
-  controls: ReturnType<typeof usePreferenceControls>,
-) {
-  const { timeZone, languageLabel, weekStartLabel } = deriveProfilePreferenceValues({
-    profile,
-    selectedLanguage: controls.selectedLanguage,
-    translate: t,
-  })
-  const timeZoneLabel = timeZone
-    ? t('profile.settingsRows.timezoneValue', { timeZone })
-    : t('profile.settingsRows.timezone')
-
-  return [
-    <ListRow key="timezone" compact textMode="label" title={t('profile.settingsRows.timezone')} accessibilityLabel={timeZoneLabel} value={profile?.timeZone ?? undefined} onClick={onOpenTimeZone} />,
-    /* eslint-disable-next-line local/max-button-words -- Canvas Orbit Perfil week controls this label under D42. */
-    <ListRow key="week-start" compact textMode="label" title={t('profile.settingsRows.weekStart')} value={weekStartLabel} onClick={() => controls.setActivePicker('weekStart')} />,
-    <ListRow key="clock" compact textMode="label" title={t('settings.clock.title')} value={profile ? buildClockFormatOptions(t).find((option) => option.value === (resolveHourCycle(profile.uses24HourClock, controls.selectedLanguage) === 'h23' ? '24h' : '12h'))?.label : undefined} onClick={() => controls.setActivePicker('clock')} />,
-    <ListRow key="language" compact textMode="label" title={t('profile.language.title')} value={controls.selectedLanguage === 'pt-BR' ? t('profile.language.brazilianPortuguese') : languageLabel} onClick={() => controls.setActivePicker('language')} />,
-    /* eslint-disable-next-line local/max-button-words -- Canvas Orbit Perfil showGeneral controls this label under D42. */
-    <ListRow key="show-general" title={t('settings.homeScreen.showGeneral')} description={t('settings.homeScreen.showGeneralDesc')} toggle={{ checked: controls.showGeneralOnToday, onChange: controls.toggleShowGeneral }} />,
-    /* eslint-disable-next-line local/max-button-words -- Ticket #2120 names this switch Orbit em movimento / Animate Orbit. https://github.com/thomasluizon/orbit-tickets/issues/2120 */
-    <ListRow key="orbit-motion" title={t('settings.orbitMotion.title')} toggle={{ checked: controls.mascotMotion.enabled, onChange: controls.mascotMotion.toggle }} />,
-  ]
+function tiedMark(parts: readonly unknown[], index: number) {
+  const next = parts[index + 1]
+  return typeof next === 'string' && TIED.test(next) ? next[0] : undefined
 }
 
-interface TimeZonePickerProps {
-  controls: ReturnType<typeof usePreferenceControls>
-  mounted: boolean
-  profile: Profile | undefined
-  t: Translate
-}
-
-function TimeZonePicker({ controls, mounted, profile, t }: Readonly<TimeZonePickerProps>) {
-  const pickerLabels = buildProfilePickerLabels(t)
-
-  return (
-    <PreferencePickerSheet
-      activePicker={controls.activePicker}
-      mounted={mounted}
-      selectedLanguage={controls.selectedLanguage}
-      timeZone={profile?.timeZone}
-      weekStartDay={profile?.weekStartDay}
-      uses24HourClock={profile?.uses24HourClock}
-      {...pickerLabels}
-      onClose={() => controls.setActivePicker(null)}
-      onLanguageChange={(locale) => void controls.handleLanguageChange(locale)}
-      onTimeZoneChange={(timeZone) => controls.timeZoneMutation.mutate(timeZone)}
-      onWeekStartChange={(day) => controls.weekStartMutation.mutate(day)}
-      onClockFormatChange={(uses24HourClock) => controls.clockFormatMutation.mutate(uses24HourClock)}
-    />
-  )
-}
-
-export function ProfilePreferencesContent({ profile }: Readonly<ProfileContentProps>) {
+export function ProfilePreferencesContent({ profile, top }: Readonly<ProfileContentProps>) {
   const t = useTranslations()
   const controls = usePreferenceControls()
-  const mounted = useIsClient()
-  return <>
-    <RowList>{buildPreferenceRows({ profile, t }, () => controls.setActivePicker('timeZone'), controls)}</RowList>
-    <TimeZonePicker controls={controls} profile={profile} t={t} mounted={mounted} />
-  </>
+  const { currentTheme, toggleTheme } = useColorScheme()
+  const { languageLabel } = deriveProfilePreferenceValues({ profile, selectedLanguage: controls.selectedLanguage, translate: t })
+  const parts = buildPreferenceSentence({
+    message: t.raw('profile.sentence.text') as string,
+    translate: t,
+    profile,
+    selectedLanguage: controls.selectedLanguage,
+    languageLabel,
+    dark: currentTheme === 'dark',
+    showGeneral: controls.showGeneralOnToday,
+    motion: controls.mascotMotion.enabled,
+  })
+  const { activePicker: picker, setActivePicker } = controls
+  const toggle = (next: PreferencePicker) => () => setActivePicker(picker === next ? null : next)
+  useEffect(() => {
+    if (!picker) return
+    const closeOnEscape = (event: KeyboardEvent) => { if (event.key === 'Escape' && !event.defaultPrevented) setActivePicker(null) }
+    document.addEventListener('keydown', closeOnEscape)
+    return () => document.removeEventListener('keydown', closeOnEscape)
+  }, [picker, setActivePicker])
+  const press: Record<PreferenceWordId, () => void> = {
+    language: toggle('language'),
+    theme: toggleTheme,
+    clock: toggle('clock'),
+    zone: toggle('timeZone'),
+    week: toggle('weekStart'),
+    general: controls.toggleShowGeneral,
+    motion: controls.mascotMotion.toggle,
+  }
+  const active: Partial<Record<PreferenceWordId, string>> = { language: 'language', clock: 'clock', zone: 'timeZone', week: 'weekStart' }
+  return <div data-testid="profile-settings-group-preferences" className="contents">
+    <h1 tabIndex={-1} className="sr-only">{t('profile.submenus.preferences')}</h1>
+    <SentenceScreen
+      top={top}
+      scene={{ act: 'beside', options: { target: 'sky', name: 'clock', thing: 1.7, size: 1.1 } }}
+      talk
+      bar={!picker}
+      desk={picker ? <PreferenceDesk picker={picker} selectedLanguage={controls.selectedLanguage} timeZone={profile?.timeZone} weekStartDay={profile?.weekStartDay} uses24HourClock={profile?.uses24HourClock} onClose={() => setActivePicker(null)} onLanguageChange={(locale) => void controls.handleLanguageChange(locale)} onTimeZoneChange={(timeZone) => controls.timeZoneMutation.mutate(timeZone)} onWeekStartChange={(day) => controls.weekStartMutation.mutate(day)} onClockFormatChange={(value) => controls.clockFormatMutation.mutate(value)} /> : null}
+      sentence={<Sentence>
+      {parts.map((part, index) => {
+        if (typeof part === 'string') return <Fragment key={index}>{typeof parts[index - 1] === 'object' && TIED.test(part) ? part.slice(1) : part}</Fragment>
+        return <SentenceWord key={index} label={t('profile.sentence.change', { value: part.text })} active={picker !== null && picker === active[part.id as PreferenceWordId]} end={tiedMark(parts, index)} onPress={press[part.id as PreferenceWordId]}>{part.text}</SentenceWord>
+      })}
+    </Sentence>} />
+  </div>
 }

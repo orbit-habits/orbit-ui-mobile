@@ -1,5 +1,6 @@
 import type { NormalizedHabit } from '../types/habit'
 import { formatAPIDate } from './dates'
+import { sortNormalizedHabits } from './habit-normalization'
 import { hasHabitScheduleOnDate } from './habits'
 import { isHabitLoggedOnDate, isHabitSkippedOnDate } from './all-done'
 
@@ -9,6 +10,16 @@ export function isHabitDoneForRange(
   habit: Pick<NormalizedHabit, 'isCompleted' | 'isLoggedInRange'>,
 ): boolean {
   return habit.isCompleted || habit.isLoggedInRange
+}
+
+type ReturnHabit = Pick<NormalizedHabit, 'isCompleted' | 'isLoggedInRange' | 'isBadHabit' | 'hasSubHabits' | 'checklistItems'>
+
+/** The habit that a person who comes back sees: the first open one that one press finishes, or else the first open one. */
+export function pickReturnHabit<T extends ReturnHabit>(habits: readonly T[]): { habit: T; onePress: boolean } | null {
+  const open = habits.filter((habit) => !isHabitDoneForRange(habit) && !habit.isBadHabit)
+  const quick = open.find((habit) => !habit.hasSubHabits && habit.checklistItems.length === 0)
+  const habit = quick ?? open[0]
+  return habit ? { habit, onePress: quick !== undefined } : null
 }
 
 export interface HabitVisibilityOptions {
@@ -28,6 +39,26 @@ export interface HabitVisibilityHelpers {
   hasSearchMatch: (habit: NormalizedHabit) => boolean
   getVisibleChildren: (parentId: string, view: HabitVisibilityView) => NormalizedHabit[]
 }
+
+/** A selection on Today lists only the habits that are still open on that day: a habit that is logged or skipped has no log and no skip left. All and General keep every habit, for a move or a delete. */
+export function showsCompletedHabits(view: HabitVisibilityView, showCompleted: boolean, isSelectMode: boolean): boolean {
+  return showCompleted && !(isSelectMode && view === 'today')
+}
+
+/** After an action on the selection: true when a listed habit is not part of it, so the selection stays open for the next action. */
+export function selectionHasMore(listedIds: Iterable<string>, selectedIds: ReadonlySet<string>): boolean {
+  for (const id of listedIds) if (!selectedIds.has(id)) return true
+  return false
+}
+
+/** True when the day has a habit that a selection on Today can list. */
+export function hasOpenHabitOnDate(habitsById: Map<string, NormalizedHabit>, childrenByParent: Map<string, string[]>, selectedDate: string): boolean {
+  const visibility = createHabitVisibilityHelpers({ habitsById, childrenByParent, selectedDate, searchQuery: '', showCompleted: false, recentlyCompletedIds: NO_RECENT_IDS })
+  for (const habit of habitsById.values()) if (!habit.parentId && visibility.hasVisibleContent(habit)) return true
+  return false
+}
+
+const NO_RECENT_IDS: Set<string> = new Set()
 
 export function filterHabitViewRoots(
   habits: NormalizedHabit[],
@@ -122,19 +153,12 @@ export function getChildrenFromIndex(
   habitsById: Map<string, NormalizedHabit>,
   childrenByParent: Map<string, string[]>,
 ): NormalizedHabit[] {
-  const ids = childrenByParent.get(parentId) ?? []
+  const ids = childrenByParent.get(parentId)
+  if (!ids) return []
   return ids
     .map((id) => habitsById.get(id))
     .filter((habit): habit is NormalizedHabit => habit !== undefined)
-    .sort((a, b) => {
-      if (a.position !== null && b.position !== null) {
-        const diff = a.position - b.position
-        if (diff !== 0) return diff
-      }
-      if (a.position !== null && b.position === null) return -1
-      if (a.position === null && b.position !== null) return 1
-      return a.createdAtUtc.localeCompare(b.createdAtUtc)
-    })
+    .sort(sortNormalizedHabits)
 }
 
 export function createHabitVisibilityHelpers({

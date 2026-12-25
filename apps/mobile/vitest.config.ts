@@ -1,10 +1,25 @@
 import { defaultExclude, defineConfig } from 'vitest/config'
 import path from 'path'
-import { transformWithOxc } from 'vite'
+import { transformWithOxc, type Plugin } from 'vite'
+import { createRequire } from 'node:module'
 import { draggableFlatListNativeAdapter } from './scripts/draggable-flatlist-resolver.js'
 
 const focusIndicatorTest = '__tests__/components/ui/selected-focus-indicator.test.tsx'
+const pressCostTest = '__tests__/app/press-cost.test.tsx'
 const signingCertificateTest = '__tests__/scripts/android-release-certificate.test.ts'
+
+const babel = createRequire(import.meta.url)('@babel/core') as { transformSync: (code: string, options: object) => { code: string; map: string } | null }
+
+/** The app ships through React Compiler, so a test that counts renders must read the same compiled code. https://react.dev/learn/react-compiler */
+const reactCompiler: Plugin = {
+  name: 'react-compiler',
+  enforce: 'pre',
+  transform(source, id) {
+    if (!/\/(apps\/mobile\/(app|components|hooks|lib|stores)|packages\/shared\/src)\/(?!.*__tests__).*\.tsx?$/.test(id)) return
+    const syntax = id.endsWith('x') ? ['typescript', 'jsx'] : ['typescript']
+    return babel.transformSync(source, { filename: id, babelrc: false, configFile: false, sourceMaps: true, parserOpts: { plugins: syntax }, plugins: ['babel-plugin-react-compiler'] }) ?? undefined
+  },
+}
 
 export default defineConfig({
   plugins: [{
@@ -43,8 +58,18 @@ export default defineConfig({
         test: {
           name: 'mobile',
           include: ['__tests__/**/*.test.{ts,tsx}'],
-          exclude: [...defaultExclude, focusIndicatorTest, signingCertificateTest],
+          exclude: [...defaultExclude, focusIndicatorTest, pressCostTest, signingCertificateTest],
           sequence: { groupOrder: 1 },
+        },
+      },
+      {
+        extends: true,
+        plugins: [reactCompiler],
+        test: {
+          name: 'mobile-press-cost',
+          include: [pressCostTest],
+          maxWorkers: 1,
+          sequence: { groupOrder: 4 },
         },
       },
       {
@@ -105,14 +130,8 @@ export default defineConfig({
         'components/wrapped/wrapped-slide.tsx',
         'app/wrapped.tsx',
         'components/chat/conflict-warning.tsx',
-        'components/goals/edit-goal-modal.tsx',
-        'components/goals/edit-goal-modal/edit-goal-deadline-field.tsx',
-        'components/goals/edit-goal-modal/edit-goal-target-fields.tsx',
-        'components/habits/checklist-templates.tsx',
-        'components/habits/description-viewer.tsx',
-        'components/habits/goal-linking-field.tsx',
+        'components/habits/use-linkable-goals.ts',
         'components/habits/habit-checklist.tsx',
-        'components/habits/habit-form-fields/slip-alert-section.tsx',
         'components/habits/habit-form-fields/tag-editor-row.tsx',
         'components/navigation/bottom-tab-bar.tsx',
         'components/navigation/notification-detail-modal.tsx',
@@ -120,7 +139,6 @@ export default defineConfig({
         'components/onboarding/onboarding-complete.tsx',
         'components/onboarding/onboarding-create-habit.tsx',
         'components/onboarding/onboarding-welcome.tsx',
-        'components/profile/profile-nav-icon.tsx',
         'components/referral/referral-drawer.tsx',
         'components/ui/app-date-picker.tsx',
         'components/ui/app-toast.tsx',
@@ -161,6 +179,22 @@ export default defineConfig({
   },
   resolve: {
     alias: [
+      {
+        find: /^expo-router$/,
+        replacement: path.resolve(__dirname, './test-mocks/expo-router.ts'),
+      },
+      {
+        find: 'expo-router/react-navigation',
+        replacement: path.resolve(__dirname, './test-mocks/expo-router-react-navigation.ts'),
+      },
+      {
+        find: '@lodev09/react-native-true-sheet',
+        replacement: path.resolve(__dirname, './__tests__/support/native-sheet-double.tsx'),
+      },
+      {
+        find: 'expo-asset',
+        replacement: path.resolve(__dirname, './test-mocks/expo-asset.ts'),
+      },
       {
         find: 'react-native/Libraries/Animated/NativeAnimatedHelper',
         replacement: path.resolve(__dirname, './test-mocks/native-animated-helper.ts'),
@@ -236,6 +270,10 @@ export default defineConfig({
       {
         find: 'react-native-view-shot',
         replacement: path.resolve(__dirname, './test-mocks/react-native-view-shot.ts'),
+      },
+      {
+        find: 'expo-crypto',
+        replacement: path.resolve(__dirname, './test-mocks/expo-crypto.ts'),
       },
       {
         find: 'expo-sharing',

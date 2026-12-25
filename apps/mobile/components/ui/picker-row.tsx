@@ -1,4 +1,4 @@
-import { FeedbackView, useRowPressFeedback, useSlotPressFeedback, useSurfaceFill, useSurfaceTint } from '@/hooks/use-row-feedback'
+import { FeedbackView, useRowPressFeedback, useSlotPressFeedback, useSurfaceTint } from '@/hooks/use-row-feedback'
 import { SPACING } from '@orbit/shared/theme'
 import { useState, type ReactNode } from 'react'
 import { StyleSheet, View } from 'react-native'
@@ -25,11 +25,10 @@ export function PickerRow({ name, selected, proposed = false, disabled, onToggle
   const tokens = useThemeTokens()
   const feedback = useRowPressFeedback(disabled)
   const slot = useSlotPressFeedback()
-  const fill = useSurfaceFill(feedback.state, [slot.state], tokens.bgHover)
   const tint = useSurfaceTint(feedback.state, [slot.state], tokens)
   return (
     <View style={styles.row}>
-      <FeedbackView pointerEvents="none" accessible={false} testID="picker-row-feedback" style={[StyleSheet.absoluteFill, { borderRadius: 12, outlineWidth: feedback.state.focused ? 2 : 0, outlineColor: tokens.fg1, outlineStyle: 'solid', outlineOffset: -2 }, fill]} />
+      <FeedbackView pointerEvents="none" accessible={false} testID="picker-row-feedback" style={[StyleSheet.absoluteFill, { borderRadius: 12, outlineWidth: feedback.state.focused ? 2 : 0, outlineColor: tokens.fg1, outlineStyle: 'solid', outlineOffset: -2 }]} />
       <Primitive.Root {...feedback.handlers} focusable={!disabled} pressed={selected} onPressedChange={onToggle} role={undefined} aria-checked={undefined} accessibilityRole="button" accessibilityLabel={name} accessibilityState={{ selected, disabled }} disabled={disabled} style={[styles.rowMain, disabled ? styles.disabled : null]}>
         <PressScale pressed={feedback.state.pressed} disabled={disabled}>
           <PersonalText onClampedChange={setClamped} size="base" weight={400} tone={proposed ? 'fg3' : 'fg1'} pressTint={proposed ? tint : undefined}>{name}</PersonalText>
@@ -53,6 +52,6 @@ const styles = StyleSheet.create({
   rowActions: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, minHeight: 48 },
   rowControls: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   rowValue: { flex: 1, minWidth: 0 },
-  rowMain: { overflow: 'hidden', borderRadius: 12, minHeight: 48, minWidth: 0, paddingHorizontal: SPACING.s8, paddingVertical: SPACING.s4, justifyContent: 'center' },
+  rowMain: { overflow: 'hidden', borderRadius: 12, minHeight: 50, minWidth: 0, paddingHorizontal: SPACING.s8, paddingVertical: SPACING.s4, justifyContent: 'center' },
   disabled: { opacity: 0.4 },
 })

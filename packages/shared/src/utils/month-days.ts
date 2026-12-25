@@ -51,6 +51,7 @@ export function formatHabitMonthDaySchedule(
   translate: MonthDayTranslator,
 ): string {
   const days = formatHabitMonthDays(monthDays, translate)
+  if (quantity === 1 && monthDays.length > 0 && monthDays.every((day) => day === MAX_HABIT_MONTH_DAY)) return translate('habits.frequency.onLastMonthDay')
   return quantity === 1
     ? translate('habits.frequency.onMonthDays', { days })
     : translate('habits.frequency.everyNMonthsOnDays', { days, n: quantity, count: normalizeHabitMonthDays(monthDays).length })

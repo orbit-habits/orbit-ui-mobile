@@ -3,8 +3,10 @@
 import type { ReactNode } from 'react'
 import type { SheetProps } from '@orbit/shared/contracts/overlay'
 import { useTranslations } from 'next-intl'
+import type { SceneSpec } from '@orbit/shared/contracts/kit'
 import { PillButton } from '@/components/ui/pill-button'
-import { Sheet, useSheetHost } from '@/components/ui/sheet'
+import { Sheet } from '@/components/ui/sheet'
+import { useSheetHost } from '@/hooks/use-sheet-host'
 import { useIsDesktop } from '@/hooks/use-is-desktop'
 import { useCallback, useEffect, useRef, useState } from 'react'
 
@@ -23,6 +25,7 @@ interface ConfirmSheetProps {
   quickOptions?: boolean
   confirmImmediately?: boolean
   loading?: boolean
+  scene?: SceneSpec
   onCloseComplete?: () => void
   onCancelStart?: () => void
   onCancel: () => void
@@ -45,6 +48,7 @@ export function ConfirmSheet({
   quickOptions = false,
   confirmImmediately = false,
   loading = false,
+  scene,
   onCloseComplete,
   onCancelStart,
   onCancel,
@@ -84,6 +88,7 @@ export function ConfirmSheet({
 
   if (!lifecycle.mounted) return null
 
+  const closable = !destructive && !quickOptions
   const actionsDisabled = lifecycle.closing || !open || loading
   const cancel = () => {
     if (actionsDisabled) return
@@ -99,7 +104,7 @@ export function ConfirmSheet({
     closeSheet(() => { setLifecycle((current) => ({ ...current, mounted: false })); onConfirm() })
   }
   const cancelButton = (
-    <PillButton variant="ghost" size="sm" minimumHeight={minimumActionHeight} buttonRef={cancelRef} disabled={actionsDisabled} onClick={cancel}>{cancelLabel ?? t(quickOptions ? 'common.notNow' : 'common.cancel')}</PillButton>
+    <PillButton variant={destructive ? 'primary' : 'ghost'} size="sm" minimumHeight={minimumActionHeight} buttonRef={cancelRef} disabled={actionsDisabled} onClick={cancel}>{cancelLabel ?? t(quickOptions ? 'common.notNow' : 'common.cancel')}</PillButton>
   )
   const confirmButton = (
     <PillButton
@@ -120,6 +125,9 @@ export function ConfirmSheet({
       ref={sheetRef}
       initialFocus={destructive ? cancelRef : undefined}
       open
+      scene={scene}
+      kind={sheetKind(children)}
+      closable={closable}
       title={title}
       titleMode={titleMode}
       onClose={() => {
@@ -132,7 +140,7 @@ export function ConfirmSheet({
       }}
       actions={(
         <>
-          {cancelButton}{confirmButton}
+          {destructive || !closable || cancelLabel ? cancelButton : null}{confirmButton}
         </>
       )}
     >
@@ -140,12 +148,16 @@ export function ConfirmSheet({
         <QuestionBody message={message}>{children}</QuestionBody>
       ) : (
         <>
-          {message ? <p className="break-words text-sm text-[var(--fg-2)]">{message}</p> : null}
+          {message ? <p className="orbit-sheet-lead break-words">{message}</p> : null}
           {children}
         </>
       )}
     </Sheet>
   )
+}
+
+function sheetKind(children: ReactNode) {
+  return children == null ? 'question' : undefined
 }
 
 interface QuestionBodyProps {
@@ -157,7 +169,7 @@ function QuestionBody({ message, children }: Readonly<QuestionBodyProps>) {
   if (!message && !children) return null
   return (
     <div className="flex flex-col gap-6">
-      {message ? <p className="break-words text-sm text-[var(--fg-2)]">{message}</p> : null}
+      {message ? <p className="orbit-sheet-lead break-words">{message}</p> : null}
       {children}
     </div>
   )

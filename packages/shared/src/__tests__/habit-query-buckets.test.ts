@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import {
   buildHabitQueryString,
   getDailySummaryTimeBucket,
@@ -34,6 +34,13 @@ describe('getMsUntilNextDailySummaryTimeBucket boundaries', () => {
     expect(getDailySummaryTimeBucket(date, timeZone)).toBe(bucket)
     expect(getMsUntilNextDailySummaryTimeBucket(date, timeZone)).toBe(delay)
     expect(getDailySummaryTimeBucket(new Date(date.getTime() + delay), timeZone)).not.toBe(bucket)
+  })
+
+  it('reads the clock of the account a few times, and not one time for each step of a search', () => {
+    const reads = vi.spyOn(Intl.DateTimeFormat.prototype, 'formatToParts')
+    getMsUntilNextDailySummaryTimeBucket(new Date('2026-08-29T13:57:30.250Z'), 'America/Sao_Paulo')
+    expect(reads.mock.calls.length).toBeLessThanOrEqual(3)
+    reads.mockRestore()
   })
 
   it('keeps the exact boundary with nonzero seconds and milliseconds', () => {

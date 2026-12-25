@@ -133,6 +133,10 @@ export interface UIStoreState {
     timeZone?: string | null,
   ) => void;
 
+  /** How many open moments ask the tab bar to leave. The bar shows again at zero. */
+  barHolds: number;
+  holdBarOff: () => void;
+  releaseBar: () => void;
   isSelectMode: boolean;
   selectedHabitIds: Set<string>;
   manuallySelectedIds: Set<string>;
@@ -144,6 +148,7 @@ export interface UIStoreState {
     getDescendantIds: (id: string) => string[],
   ) => void;
   selectAllHabits: (allIds: string[]) => void;
+  deselectAllHabits: () => void;
   clearSelection: () => void;
   setLastCreatedHabitId: (id: string | null) => void;
 
@@ -157,8 +162,6 @@ export interface UIStoreState {
   tryReservePromptOverlay: (id: string) => boolean;
 
   /** Transient shell state. These values are deliberately excluded from persistence. */
-  todayFabHidden: boolean;
-  setTodayFabHidden: (hidden: boolean) => void;
   calendarHasError: boolean;
   setCalendarHasError: (hasError: boolean) => void;
   astraConversationOpen: boolean;
@@ -387,6 +390,9 @@ export function createUIStoreState(
       });
     },
 
+    barHolds: 0,
+    holdBarOff: () => set((state) => ({ barHolds: state.barHolds + 1 })),
+    releaseBar: () => set((state) => ({ barHolds: Math.max(0, state.barHolds - 1) })),
     isSelectMode: false,
     selectedHabitIds: new Set<string>(),
     manuallySelectedIds: new Set<string>(),
@@ -441,6 +447,12 @@ export function createUIStoreState(
         manuallySelectedIds: new Set(allIds),
       }),
 
+    deselectAllHabits: () =>
+      set((state) => state.selectedHabitIds.size === 0 && state.manuallySelectedIds.size === 0 ? state : {
+        selectedHabitIds: new Set<string>(),
+        manuallySelectedIds: new Set<string>(),
+      }),
+
     clearSelection: () =>
       set({
         isSelectMode: false,
@@ -488,8 +500,6 @@ export function createUIStoreState(
       get().registerOpenOverlay(id);
       return true;
     },
-    todayFabHidden: false,
-    setTodayFabHidden: (hidden) => set({ todayFabHidden: hidden }),
     calendarHasError: false,
     setCalendarHasError: (calendarHasError) => set({ calendarHasError }),
     astraConversationOpen: false,

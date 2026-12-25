@@ -1,6 +1,5 @@
 import { testI18n } from '@/__tests__/support/i18n'
-import { Resvg } from '@resvg/resvg-js'
-import { ScrollView, StyleSheet, Text, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native'
+import { ScrollView } from 'react-native'
 import { __setWindowDimensions, __resetTestHostConfig } from '../../../test-mocks/react-native'
 import { OnboardingFlow } from '@/components/onboarding/onboarding-flow'
 import React from 'react'
@@ -10,12 +9,8 @@ import { OverlayHost } from '@/components/ui/overlay-host'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { createMockProfile } from '@orbit/shared/__tests__/factories'
-import { enableTestFlags } from '@orbit/shared/test-support/flag-state'
 import type { SubscriptionPlans } from '@orbit/shared/types/subscription'
 import en from '@orbit/shared/i18n/en.json'
-import ptBr from '@orbit/shared/i18n/pt-BR.json'
-import { getTrialDaysLeft } from '@orbit/shared/utils'
-import { plural } from '@/lib/plural'
 import { setAccountId } from '@/lib/account-scope'
 import { OnboardingProStep, type OnboardingProExit } from '@/components/onboarding/onboarding-pro-step'
 
@@ -68,9 +63,7 @@ vi.mock('@/components/onboarding/onboarding-actions-context', () => ({
 }))
 vi.mock('@/lib/queued-api-mutation', () => ({ performQueuedApiMutation: vi.fn() }))
 vi.mock('@/components/onboarding/onboarding-welcome', () => ({ OnboardingWelcome: () => null }))
-vi.mock('@/components/onboarding/onboarding-create-habit', () => ({ OnboardingCreateHabit: () => null }))
 vi.mock('@/components/onboarding/onboarding-remind', () => ({ OnboardingRemind: () => null }))
-vi.mock('expo-router', () => ({ useRouter: () => ({ navigate: vi.fn(), replace: vi.fn() }) }))
 vi.mock('@/hooks/use-habit-suggestion', () => ({ useHabitSuggestion: () => ({ mutateAsync: vi.fn(), isPending: false }) }))
 vi.mock('@/hooks/use-push-notifications', () => ({ usePushNotifications: () => ({ isSupported: false }) }))
 
@@ -93,6 +86,7 @@ beforeEach(async () => {
 })
 function all(root: ReactTestInstance, type: string) { return root.findAll((node) => node.type === type) }
 function text(root: ReactTestInstance): unknown[] { return all(root, 'Text').map((node) => node.props.children) }
+function checkout(root: ReactTestInstance): ReactTestInstance { return all(root, 'PillButton').find((node) => String(node.props.accessibleName).startsWith(translate('upgrade.plans.checkoutLabel', { interval: '' }).trim()))! }
 function callback(node: ReactTestInstance, name: string): () => void | Promise<void> { return Reflect.get(node.props, name) as () => void | Promise<void> }
 function action(root: ReactTestInstance, label: string): ReactTestInstance {
   const element = root.findAll((node) => ((node.props.label ?? node.props.accessibilityLabel ?? node.props.children) === label || text(node).includes(label)) && (String(node.type) === 'PillButton' || node.props.accessibilityRole === 'link'))[0]
@@ -128,22 +122,47 @@ describe('Android final Pro step', () => {
     expect(finish).not.toHaveBeenCalled()
     await act(() => tree.update(<></>))
   })
-  it.each(['en', 'pt-BR'])('keeps both loaded paywall card hooks and outcomes in %s', async (locale) => {
+  it.each(['en', 'pt-BR'])('keeps both loaded plans, the Pro outcomes and the three ways in %s', async (locale) => {
     mocks.locale = locale
     const { tree } = await mount()
     const step = tree.root.findAll((node) => String(node.type) === 'View' && node.props.testID === 'onboarding-step-paywall')[0]!
-    const cards = step.findAll((node) => String(node.type) === 'View' && /^upgrade-tier-(yearly|monthly)$/.test(String(node.props.testID)))
-    expect(cards.map((card) => card.props.testID)).toEqual(['upgrade-tier-yearly', 'upgrade-tier-monthly'])
+    const deals = step.findAll((node) => String(node.type) === 'Pressable' && node.props.accessibilityRole === 'radio')
+    expect(deals).toHaveLength(2)
+    expect(deals.filter((deal) => (deal.props.accessibilityState as { checked: boolean }).checked)).toHaveLength(1)
     const outcomes = step.findAll((node) => String(node.type) === 'View' && node.props.accessibilityLabel === translate('upgrade.outcomes.label'))
-    expect(outcomes).toHaveLength(2)
-    for (const card of cards) {
-      expect(all(card, 'PillButton')).toHaveLength(1)
-      expect(all(card, 'PillButton')[0]!.props.disabled).toBe(false)
-      const list = card.findAll((node) => String(node.type) === 'View' && node.props.accessibilityLabel === translate('upgrade.outcomes.label'))[0]!
-      for (const key of ['astra', 'calendar', 'retrospective', 'noticing']) {
-        expect(text(list).filter((value) => value === translate(`upgrade.outcomes.${key}`))).toHaveLength(1)
-      }
+    expect(outcomes).toHaveLength(1)
+    for (const key of ['astra', 'calendar', 'retrospective', 'noticing']) {
+      expect(text(outcomes[0]!).filter((value) => value === translate(`upgrade.outcomes.${key}`))).toHaveLength(1)
     }
+    expect(all(step, 'PillButton'), 'subscribe, stay free and restore').toHaveLength(3)
+    expect(checkout(step).props.disabled).toBe(false)
+  })
+
+  it('says that the save failed for a paid account, and gives another try and a way to the day', async () => {
+    mocks.profile = createMockProfile({ isTrialActive: false, hasProAccess: true, plan: 'pro', trialEndsAt: null })
+    mocks.refetch.mockResolvedValue({ data: mocks.profile, isError: false })
+    const finish = vi.fn(() => Promise.resolve()).mockRejectedValueOnce(new Error('unavailable'))
+    const leave = vi.fn()
+    let tree!: ReturnType<typeof TestRenderer.create>
+    await act(async () => { tree = TestRenderer.create(<OnboardingProStep onFinish={finish} onLeave={leave} />); await Promise.resolve() })
+    await act(async () => { await Promise.resolve() })
+    expect(text(tree.root)).toContain(translate('onboarding.flow.completionFailed'))
+    await act(() => callback(action(tree.root, translate('onboarding.flow.done.seeDay')), 'onClick')())
+    expect(leave).toHaveBeenCalledOnce()
+    await act(async () => { await callback(action(tree.root, translate('upgrade.billing.retry')), 'onClick')() })
+    expect(finish).toHaveBeenCalledTimes(2)
+  })
+
+  it('takes its window away while a page stands over it, and brings it back at the same step', async () => {
+    let tree!: ReturnType<typeof TestRenderer.create>
+    const flow = (covered: boolean) => <OverlayHost><OnboardingFlow finalStepOnly covered={covered} /></OverlayHost>
+    const shown = () => tree.root.findAll((node) => typeof node.type !== 'string' && typeof node.props.onRequestClose === 'function')[0]!.props.visible as boolean
+    await act(async () => { tree = TestRenderer.create(flow(false)); await Promise.resolve() })
+    expect(shown()).toBe(true)
+    await act(async () => { tree.update(flow(true)); await Promise.resolve() })
+    expect(shown()).toBe(false)
+    await act(async () => { tree.update(flow(false)); await Promise.resolve() })
+    expect(shown()).toBe(true)
   })
 
   it.each(['en', 'pt-BR'])('shows the running trial and one action in %s', async (locale) => {
@@ -153,10 +172,9 @@ describe('Android final Pro step', () => {
     const { tree, finish } = await mount()
     expect(text(tree.root).join(' ')).not.toContain(', plural,')
     expect(tree.root.findAll((node) => typeof node.type === 'string' && node.props.testID === 'onboarding-step-trial')).toHaveLength(1)
-    expect(text(tree.root)).toContain(plural(translate('upgrade.convert.trialDaysLeft', { days: getTrialDaysLeft(mocks.profile) }), getTrialDaysLeft(mocks.profile)!))
+    expect(tree.root.findAll((node) => typeof node.type === 'string' && node.props.accessibilityRole === 'header').map((node) => node.props.accessibilityLabel)).toContain(translate('onboarding.flow.trial.title').replaceAll('|', ' '))
     const date = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(mocks.profile.trialEndsAt!))
-    expect(text(tree.root)).toContain(translate('upgrade.billing.plan.trialHint', { date }))
-    expect(text(tree.root)).toContain('5'); expect(text(tree.root)).toContain('250')
+    expect(text(tree.root).some((line) => typeof line === 'string' && line.endsWith(translate('upgrade.billing.plan.trialHint', { date })))).toBe(true)
     expect(all(tree.root, 'PillButton')).toHaveLength(1)
     await act(() => callback(action(tree.root, translate('onboarding.flow.done.seeDay')), 'onClick')())
     expect(finish).toHaveBeenCalledOnce()
@@ -164,22 +182,23 @@ describe('Android final Pro step', () => {
 
   it.each(['loading', 'error', 'offline', 'loaded'])('leaves the free plan step while plans are %s', async (state) => {
     mocks.plansState = state === 'offline' ? 'loaded' : state; mocks.online = state !== 'offline'
-    const { tree, finish } = await mount()
+    const { tree, finish, exit } = await mount()
     expect(tree.root.findAll((node) => typeof node.type === 'string' && node.props.testID === 'onboarding-step-paywall')).toHaveLength(1)
+    if (state === 'loading' || state === 'error') {
+      await act(() => exit.current?.exit())
+      expect(finish).toHaveBeenCalledOnce()
+      expect(AsyncStorage.setItem).toHaveBeenCalledWith('orbit_trial_expired_seen:account-1', '1')
+      return
+    }
     if (state === 'loaded') {
       const outcomes = tree.root.findAll((node) => String(node.type) === 'View' && node.props.accessibilityLabel === translate('upgrade.outcomes.label'))
-      expect(outcomes).toHaveLength(2)
-      for (const interval of ['yearly', 'monthly']) {
-        const tier = tree.root.findAll((node) => String(node.type) === 'View' && node.props.testID === `upgrade-tier-${interval}`)[0]!
-        for (const key of ['astra', 'calendar', 'retrospective', 'noticing']) {
-          expect(text(tier)).toContain(translate(`upgrade.outcomes.${key}`))
-        }
-      }
+      expect(outcomes).toHaveLength(1)
+      for (const key of ['astra', 'calendar', 'retrospective', 'noticing']) expect(text(outcomes[0]!)).toContain(translate(`upgrade.outcomes.${key}`))
     }
     const decline = action(tree.root, en.upgrade.convert.stayFree)
     expect(decline.props.disabled).toBe(false)
-    if (state === 'offline') expect(all(tree.root, 'PillButton').every((button) => button.props.disabled)).toBe(true)
-    await act(() => callback(decline, 'onPress')())
+    if (state === 'offline') expect(checkout(tree.root).props.disabled).toBe(true)
+    await act(() => callback(decline, 'onClick')())
     expect(finish).toHaveBeenCalledOnce()
     expect(AsyncStorage.setItem).toHaveBeenCalledWith('orbit_trial_expired_seen:account-1', '1')
   })
@@ -189,17 +208,16 @@ describe('Android final Pro step', () => {
     const { tree, finish } = await mount()
     expect(finish).toHaveBeenCalledOnce()
     expect(tree.root.findAll((node) => String(node.props.testID).startsWith('onboarding-step-'))).toHaveLength(0)
-    const skeleton = tree.root.findAll((node) => typeof node.type === 'string' && node.props.testID === 'pro-skeleton')
-    expect(skeleton).toHaveLength(1)
-    expect(skeleton[0]!.findAll((node) => typeof node.type === 'string' && node.props.testID === 'skeleton-unit-fill')).toHaveLength(7)
+    expect(tree.root.findAll((node) => typeof node.type === 'string' && node.props.accessibilityLabel === translate('common.loading')).length, 'the plan screen waits behind a loading shape').toBeGreaterThan(0)
   })
 
   it('keeps a missing profile on the error surface with exit', async () => {
     mocks.profile = undefined; mocks.refetch.mockResolvedValue({ data: undefined, isError: true })
-    const { tree, finish } = await mount()
+    const { tree, finish, exit } = await mount()
     expect(tree.root.findAll((node) => typeof node.type === 'string' && node.props.testID === 'onboarding-step-paywall')).toHaveLength(0)
-    expect(text(tree.root)).toContain(en.upgrade.billing.error)
-    await act(() => callback(action(tree.root, en.onboarding.flow.done.seeDay), 'onClick')())
+    expect(text(tree.root)).toContain(en.upgrade.orbitLine.billingError)
+    expect(action(tree.root, en.upgrade.billing.retry), 'the retry stays').toBeDefined()
+    await act(() => exit.current?.exit())
     expect(finish).toHaveBeenCalledOnce()
   })
 
@@ -211,7 +229,7 @@ describe('Android final Pro step', () => {
 
   it('leaves a cancelled purchase open without an error', async () => {
     const { tree, finish } = await mount()
-    await act(async () => callback(all(tree.root, 'PillButton').find((node) => node.props.children === en.upgrade.plans.cta && !node.props.disabled)!, 'onClick')())
+    await act(async () => callback(checkout(tree.root), 'onClick')())
     expect(mocks.purchase).toHaveBeenCalledOnce()
     expect(finish).not.toHaveBeenCalled()
     expect(mocks.showSuccess).not.toHaveBeenCalled()
@@ -247,7 +265,7 @@ describe('Android final Pro step', () => {
     mocks.refetch.mockResolvedValue({ data: mocks.profile, isError: false })
     const { tree, finish } = await mount()
     finish.mockRejectedValueOnce(new Error('unavailable'))
-    const footer = tree.root.findAll((node) => String(node.type) === 'View' && node.props.testID === 'onboarding-exit-footer')[0]!
+    const footer = tree.root
     await act(async () => { await callback(action(footer, en.onboarding.flow.done.seeDay), 'onClick')() })
     expect(text(footer)).toContain(en.onboarding.flow.completionFailed)
     await act(async () => { await callback(action(footer, en.onboarding.flow.done.seeDay), 'onClick')() })
@@ -256,30 +274,7 @@ describe('Android final Pro step', () => {
   })
 })
 
-describe('the onboarding host of the Android Pro step', () => {
-  it.each([[true, 1], [false, 0]] as const)('draws the plan footer under its scroller at 375 x 667 with the guided flows %s', async (guided, footers) => {
-    if (guided) enableTestFlags('orbit_guided_flows')
-    __setWindowDimensions({ width: 375, height: 667, scale: 2, fontScale: 1 })
-    let tree!: ReturnType<typeof TestRenderer.create>
-    await act(async () => { tree = TestRenderer.create(<OverlayHost><OnboardingFlow finalStepOnly /></OverlayHost>); await Promise.resolve() })
-    try {
-      const footer = tree.root.findAll((node) => String(node.type) === 'View' && node.props.testID === 'upgrade-plan-footer')
-      expect(footer).toHaveLength(footers)
-      const scroller = tree.root.findAll((node) => node.type === ScrollView && node.findAll((inner) => inner.props.testID === 'onboarding-step-paywall').length > 0).at(-1)!
-      expect(scroller).toBeDefined()
-      expect(scroller.findAll((node) => node.props.testID === 'upgrade-plan-footer')).toHaveLength(0)
-      const frame = Reflect.get(Reflect.get(scroller, 'parent') as object, 'parent') as ReactTestInstance
-      expect(frame.findAll((node) => String(node.type) === 'View' && node.props.testID === 'upgrade-plan-footer')).toHaveLength(footers)
-      for (const pinned of footer) {
-        expect(all(pinned, 'PillButton').map((button) => button.props.children)).toEqual([translate('upgrade.plans.cta')])
-      }
-    } finally {
-      await act(() => tree.unmount())
-    }
-  })
-})
-
-it.each(['en', 'pt-BR'])('pins the exit of the trial step under its scroller at 375 x 667 in %s', async (locale) => {
+it.each(['en', 'pt-BR'])('keeps the exit of the trial step under its scroller at 375 x 667 in %s', async (locale) => {
   __setWindowDimensions({ width: 375, height: 667, scale: 2, fontScale: 1 })
   mocks.locale = locale
   mocks.profile = createMockProfile({ isTrialActive: true, hasProAccess: true, plan: 'pro', trialEndsAt: new Date(Date.now() + 7 * 86400000).toISOString() })
@@ -287,50 +282,12 @@ it.each(['en', 'pt-BR'])('pins the exit of the trial step under its scroller at 
   let tree!: ReturnType<typeof TestRenderer.create>
   await act(async () => { tree = TestRenderer.create(<OverlayHost><OnboardingFlow finalStepOnly /></OverlayHost>); await Promise.resolve() })
   try {
-    const scroller = tree.root.findAll((node) => node.type === ScrollView && node.findAll((inner) => inner.props.testID === 'onboarding-step-trial').length > 0).at(-1)!
-    expect(all(scroller, 'PillButton')).toHaveLength(0)
-    const footer = tree.root.findAll((node) => String(node.type) === 'View' && node.props.testID === 'onboarding-exit-footer')
-    expect(footer).toHaveLength(1)
-    expect(all(footer[0]!, 'PillButton').map((button) => button.props.children)).toEqual([translate('onboarding.flow.done.seeDay')])
+    const scrollers = tree.root.findAll((node) => node.type === ScrollView)
+    expect(scrollers.length, 'the words scroll').toBeGreaterThan(0)
+    expect(scrollers.flatMap((scroller) => all(scroller, 'PillButton'))).toHaveLength(0)
+    const ways = all(tree.root, 'PillButton')
+    expect(ways.map((button) => button.props.children)).toEqual([translate('onboarding.flow.done.seeDay')])
   } finally {
     await act(() => tree.unmount())
   }
-})
-
-const font = require.resolve('@expo-google-fonts/space-grotesk/500Medium/SpaceGrotesk_500Medium.ttf')
-const geometryCases = [320, 360, 384, 412, 640, 1440].flatMap((width) => ['pt-BR', 'en']
-  .flatMap((locale) => [false, true].map((trial) => ({ width, locale, trial }))))
-it.each(geometryCases)('fits the owning Android final-step heading at $width in $locale, trial=$trial', async ({ width, locale, trial }) => {
-  __setWindowDimensions({ width, height: 1400, scale: 1, fontScale: 1 })
-  mocks.locale = locale
-  mocks.profile = createMockProfile({ hasProAccess: trial, isTrialActive: trial, plan: trial ? 'pro' : 'free', trialEndsAt: trial ? new Date(Date.now() + 7 * 86400000).toISOString() : null })
-  mocks.refetch.mockResolvedValue({ data: mocks.profile, isError: false })
-  let tree!: ReturnType<typeof TestRenderer.create>
-  await act(() => { tree = TestRenderer.create(<OverlayHost><OnboardingFlow finalStepOnly /></OverlayHost>) })
-  try {
-    const text = translate(trial ? 'onboarding.flow.trial.title' : 'upgrade.convert.freeHeading')
-    const heading = tree.root.findAll((node) => node.type === Text && node.props.accessibilityRole === 'header' && node.props.children === text)[0]!
-    expect(heading).toBeDefined()
-    const style = StyleSheet.flatten(heading.props.style as StyleProp<TextStyle>)
-    let measure = width
-    for (let ancestor: ReactTestInstance | null = Reflect.get(heading, 'parent'); ancestor; ancestor = Reflect.get(ancestor, 'parent')) {
-      if (ancestor.type !== View && ancestor.type !== ScrollView) continue
-      const ancestorStyle = StyleSheet.flatten((ancestor.type === ScrollView ? ancestor.props.contentContainerStyle : ancestor.props.style) as StyleProp<ViewStyle>)
-      measure = Math.min(measure, Number(ancestorStyle.maxWidth ?? measure)) - Number(ancestorStyle.paddingHorizontal ?? 0) * 2
-    }
-    expect(heading.props.numberOfLines).toBeUndefined()
-    expect(heading.props.ellipsizeMode).toBeUndefined()
-    expect(heading.props.adjustsFontSizeToFit).not.toBe(true)
-    expect(heading.props.allowFontScaling).not.toBe(false)
-    expect(style.fontSize).toBe(width < 640 ? 28 : 34)
-    expect(style.fontFamily).toBe('SpaceGrotesk_500Medium')
-    expect(style.letterSpacing).toBeCloseTo(-0.02 * style.fontSize!)
-    const escaped = text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="2000" height="100"><text y="50" font-family="Space Grotesk" font-size="${style.fontSize}" letter-spacing="${style.letterSpacing}">${escaped}</text></svg>`
-    const bounds = new Resvg(svg, { font: { fontFiles: [font], loadSystemFonts: false } }).getBBox()!
-    process.stdout.write(`${JSON.stringify({ width, locale, trial, measure, textWidth: bounds.x + bounds.width })}\n`)
-    expect(bounds.x + bounds.width).toBeLessThanOrEqual(measure)
-    if (width === 320 && trial) expect(bounds.x + bounds.width).toBeLessThanOrEqual(272)
-    expect(measure).toBe(Math.min(width, width >= 1024 ? 560 : 440) - 32)
-  } finally { await act(() => tree.update(<></>)) }
 })

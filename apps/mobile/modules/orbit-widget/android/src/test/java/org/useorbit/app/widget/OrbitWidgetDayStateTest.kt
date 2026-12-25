@@ -6,6 +6,15 @@ import java.util.Locale
 
 class OrbitWidgetDayStateTest {
     @Test
+    fun `keeps the saved habits only on their own day in the zone of the phone`() {
+        val zone = java.util.TimeZone.getTimeZone("America/Sao_Paulo")
+        val evening = java.time.Instant.parse("2026-03-10T02:30:00Z").toEpochMilli()
+        assertEquals(true, isSameWidgetDay(evening, evening + 20 * 60_000L, zone))
+        assertEquals(false, isSameWidgetDay(evening, evening + 40 * 60_000L, zone))
+        assertEquals(false, isSameWidgetDay(0L, evening, zone))
+    }
+
+    @Test
     fun `formats the profile clock while keeping the legacy widget default`() {
         assertEquals("09:05", formatWidgetTime("09:05:00", true, Locale.ENGLISH))
         assertEquals("09:05", formatWidgetTime("09:05:00", null, Locale.ENGLISH))
@@ -21,18 +30,19 @@ class OrbitWidgetDayStateTest {
     }
 
     @Test
-    fun `all sizes share a header with progress below the day and streak beside it`() {
+    fun `all sizes share a footer with the count, what the list leaves out, the streak and the refresh`() {
         val views = listOf("widget_layout", "widget_header", "widget_body").flatMap { layout ->
             val document = javax.xml.parsers.DocumentBuilderFactory.newInstance()
                 .newDocumentBuilder().parse(java.io.File("src/main/res/layout/$layout.xml"))
             val elements = document.getElementsByTagName("*")
             (0 until elements.length).map { elements.item(it) as org.w3c.dom.Element }
         }.associateBy { it.getAttribute("android:id") }
-        val day = views.getValue("@+id/widget_header")
         val count = views.getValue("@+id/widget_subtitle")
+        val more = views.getValue("@+id/widget_more")
         val streak = views.getValue("@+id/widget_streak_group")
-        assertEquals(day.parentNode, count.parentNode)
+        assertEquals(count.parentNode, more.parentNode)
         assertEquals(views.getValue("@+id/widget_header_right"), streak.parentNode)
+        assertEquals(false, views.containsKey("@+id/widget_remainder"))
         for (child in listOf("widget_list", "widget_empty", "widget_loading")) {
             for (edge in listOf("android:layout_alignTop", "android:layout_alignBottom")) {
                 assertEquals("@id/widget_content_height", views.getValue("@+id/$child").getAttribute(edge))
@@ -43,41 +53,30 @@ class OrbitWidgetDayStateTest {
     }
 
     @Test
-    fun `stacked header and list reserve the same space at larger font scales`() {
-        for (scale in listOf(1f, 1.3f, 1.5f, 2f)) {
-            val header = widgetHeaderHeightDp(160f, 192f, scale)
-            check(header == if (scale == 1f) 48f else 72f * scale)
+    fun `the footer and the rows reserve the same space at larger font scales`() {
+        for (height in listOf(96f, 143f, 144f, 192f, 288f)) {
+            val footer = widgetFooterHeightDp(height)
+            check(footer == if (height < 144f) 36f else 48f)
             for (count in listOf(0, 1, 3, 20)) {
-                val geometry = calculateWidgetGeometry(192f, count, headerHeightDp = header)
-                val rendered = geometry.visibleRowCount + if (geometry.canStateRemainder) 1 else 0
-                check(rendered * 48f <= geometry.contentHeightDp)
-                check(geometry.cardHeightDp == 192f)
-                check(geometry.contentHeightDp == 192f - header)
+                val plan = planWidget(height, false, "habit", count)
+                val geometry = plan.geometry
+                check(geometry.visibleRowCount * WIDGET_ROW_HEIGHT_DP <= geometry.contentHeightDp)
+                check(geometry.cardHeightDp == maxOf(height, plan.frontDp + footer))
+                check(geometry.visibleRowCount + geometry.remainderCount == count)
             }
-            check(widgetHeaderHeightDp(336f, 192f, scale) == 48f)
-            check(widgetHeaderHeightDp(200f, 96f, scale) == 48f)
         }
     }
 
     @Test
     fun `every supported height fits complete rows and keeps a body before sync`() {
-        for ((height, fit) in listOf(96f to 1, 192f to 3, 288f to 5)) {
-            for (count in listOf(0, 1, fit, fit + 1, 20)) {
-                val geometry = calculateWidgetGeometry(height, count)
-                val remainder = count > fit && fit >= 2
-                assertEquals(if (remainder) fit - 1 else minOf(fit, count), geometry.visibleRowCount)
-                assertEquals(count - geometry.visibleRowCount, geometry.remainderCount)
-                assertEquals(remainder, geometry.canStateRemainder)
-                assertEquals(height - 48f, geometry.contentHeightDp)
-                assertEquals(height, geometry.cardHeightDp)
-            }
-        }
         for (height in 96..400) {
-            val geometry = calculateWidgetGeometry(height.toFloat(), 20)
-            val rows = geometry.visibleRowCount + if (geometry.canStateRemainder) 1 else 0
-            assertEquals(true, rows * 48f <= geometry.contentHeightDp)
-            assertEquals(true, geometry.contentHeightDp >= 48f)
-            assertEquals(height.toFloat(), geometry.cardHeightDp)
+            for (count in listOf(0, 1, 5, 20)) {
+                val geometry = planWidget(height.toFloat(), false, "none", count).geometry
+                assertEquals(minOf(count, kotlin.math.floor((height - widgetFooterHeightDp(height.toFloat())) / WIDGET_ROW_HEIGHT_DP).toInt().coerceAtLeast(0)), geometry.visibleRowCount)
+                assertEquals(count - geometry.visibleRowCount, geometry.remainderCount)
+                assertEquals(true, geometry.visibleRowCount * WIDGET_ROW_HEIGHT_DP <= geometry.contentHeightDp)
+                assertEquals(true, geometry.cardHeightDp >= height.toFloat())
+            }
         }
     }
 

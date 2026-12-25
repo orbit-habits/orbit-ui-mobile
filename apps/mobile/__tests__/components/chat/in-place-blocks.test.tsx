@@ -25,11 +25,6 @@ const state = vi.hoisted(() => ({
 vi.mock('expo-router', () => ({ useRouter: () => ({ push: state.push }) }))
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ i18n: { language: 'en' }, t: (key: string, values?: Record<string, unknown>) => values ? `${key}:${JSON.stringify(values)}` : key }) }))
 vi.mock('@/hooks/use-profile', () => ({ useProfile: () => ({ profile: { hasProAccess: state.pro, timeZone: 'UTC', uses24HourClock: true } }) }))
-vi.mock('@/hooks/use-habits', () => ({
-  useHabits: () => ({ ...state.query, data: { habitsById: state.habits }, refetch: state.refetch }),
-  useLogHabit: () => ({ mutate: state.mutate, mutateAsync: state.mutate }),
-  useHabitMetrics: () => ({ ...state.query, refetch: state.refetch }),
-}))
 
 vi.mock('@/hooks/use-habit-queries', () => {
 
@@ -52,7 +47,7 @@ vi.mock('@/hooks/use-gamification', () => ({ useStreakFreeze: () => ({
 }) }))
 function render(element: React.ReactElement) {
   let tree!: GeometryTree
-  void act(() => { tree = create(element) as GeometryTree })
+  void act(() => { tree = create(element) })
   return tree
 }
 function press(tree: GeometryTree, name: string) {

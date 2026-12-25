@@ -3,6 +3,7 @@ import { API } from '@orbit/shared/api'
 import type { Profile } from '@orbit/shared/types/profile'
 import { setOrbitMotionEnabled } from '@orbit/shared/utils'
 import { useAccountScopedMutation } from '@/hooks/use-account-scoped-mutation'
+import { useSaveFailure } from '@/hooks/use-save-failure'
 import { performQueuedApiMutation } from '@/lib/queued-api-mutation'
 
 /** Feeds the profile value into the idle loop. An account that never set it has the loop on. */
@@ -19,6 +20,7 @@ export function useMascotMotionSwitch(
   patchProfile: (patch: Partial<Profile>) => void,
 ) {
   const enabled = profile?.mascotMotionEnabled ?? true
+  const reportSaveFailure = useSaveFailure()
   // react-doctor-disable-next-line query-mutation-missing-invalidation -- The optimistic profile cache update mirrors the stored boolean and rolls back on error, as the other profile switches do. https://github.com/thomasluizon/orbit-ui-mobile/issues/243
   const mutation = useAccountScopedMutation({
     mutationFn: (next: boolean) => performQueuedApiMutation({
@@ -34,7 +36,8 @@ export function useMascotMotionSwitch(
       patchProfile({ mascotMotionEnabled: next })
       return { previous }
     },
-    onError: (_error, _next, context) => {
+    onError: (error, _next, context) => {
+      reportSaveFailure(error)
       patchProfile({ mascotMotionEnabled: context?.previous })
     },
   })

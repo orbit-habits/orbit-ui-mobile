@@ -13,7 +13,7 @@ import { persistQueryCache, queryClient } from '@/lib/query-client'
 import { getRefreshToken, getToken, setRefreshToken, setToken } from '@/lib/secure-store'
 import { startAccountScopedSession } from '@/lib/account-scoped-state'
 import { isStepUpVerified, markStepUpVerified } from '@/lib/step-up-storage'
-import { refreshSession, useAuthStore, whenProfileHydrated } from '@/stores/auth-store'
+import { refreshSession, useAuthStore } from '@/stores/auth-store'
 import { useUIStore } from '@/stores/ui-store'
 
 const TestRenderer = require('react-test-renderer')
@@ -375,9 +375,8 @@ describe('mobile auth store refresh transport and initialize paths', () => {
     } finally {
       finishWidget()
       await initialization
-      await whenProfileHydrated()
     }
     expect(widgetState.token).toBe(await getToken())
-    expect(queryClient.getQueryData(profileKeys.detail())).toMatchObject({ email: 'user@example.com' })
+    await vi.waitFor(() => expect(queryClient.getQueryData(profileKeys.detail())).toMatchObject({ email: 'user@example.com' }))
   })
 })

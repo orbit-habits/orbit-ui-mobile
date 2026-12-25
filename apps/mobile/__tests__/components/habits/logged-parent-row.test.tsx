@@ -97,12 +97,12 @@ let client: QueryClient
 
 function renderList() {
   return <I18nextProvider i18n={i18n}><QueryClientProvider client={client}>
-    <HabitList view="today" filters={{ dateFrom: TODAY, dateTo: TODAY, includeOverdue: true }} showCompleted onCreatePress={vi.fn()} />
+    <HabitList view="all" filters={{ dateFrom: TODAY, dateTo: TODAY, includeOverdue: true }} showCompleted onCreatePress={vi.fn()} />
   </QueryClientProvider></I18nextProvider>
 }
 
 async function renderRows(): Promise<ReactTestInstance> {
-  const list = tree!.root.findAll((node) => node.props.testID === 'habit-list')[0]!
+  const list = tree!.root.findAll((node) => node.props.testID === 'habit-list-all')[0]!
   const items = list.props.data as unknown[]
   const renderItem = list.props.renderItem as (params: { item: unknown; index: number; drag: () => void; isActive: boolean; getIndex: () => number }) => React.ReactNode
   const element = <I18nextProvider i18n={i18n}><QueryClientProvider client={client}>
@@ -201,7 +201,7 @@ afterEach(async () => {
 it('logs only the parent: the control is enabled and one log goes to the API', async () => {
   const { beforeState, after } = await logParentFromTodayList()
   expect({ disabled: beforeState.controlDisabled, label: beforeState.controlLabel })
-    .toEqual({ disabled: false, label: 'Not done, Log Habit: Parent, 0/2' })
+    .toEqual({ disabled: false, label: 'Not done, Log habit: Parent, 0/2' })
   expect(api.writes).toEqual([`POST ${API.habits.log('parent')}`])
   expect(checkControl(row(after, 'Parent')).props.accessibilityLabel).toBe('Done, Mark incomplete: Parent, 0/2')
 })
@@ -216,14 +216,14 @@ it('shows the next due label once, as the last visible metadata token of the log
   const { after } = await logParentFromTodayList()
   const nextDueLabel = i18n.t('habits.schedule.nextDueTomorrow')
   expect({ nextDueLabel, meta: visibleMeta(row(after, 'Parent')) })
-    .toEqual({ nextDueLabel: 'due tomorrow', meta: ['Habit', '0 of 2', 'due tomorrow'] })
+    .toEqual({ nextDueLabel: 'due tomorrow', meta: ['0 of 2', 'due tomorrow'] })
   const body = row(after, 'Parent').findAll((node) => node.props.delayLongPress === 500 && typeof node.type === 'string')[0]!
   expect(`${String(body.props.accessibilityLabel)} ${String(body.props.accessibilityHint)}`.split('due tomorrow')).toHaveLength(2)
 })
 
 it('shows the done disc and the dimmed title on the logged parent, and keeps the child count', async () => {
   const { beforeState, after } = await logParentFromTodayList()
-  expect(beforeState).toMatchObject({ meta: ['Habit', '0 of 2'], titleColor: tokens.fg1, check: { fill: 'transparent', border: 1 } })
+  expect(beforeState).toMatchObject({ meta: ['0 of 2'], titleColor: tokens.fg1, check: { fill: 'transparent', border: 2 } })
   expect({ titleColor: titleColor(row(after, 'Parent'), 'Parent'), check: checkPaint(row(after, 'Parent')) })
     .toEqual({ titleColor: tokens.fg3, check: { fill: tokens.fg1, border: 0, sweep: 0 } })
   expect(['Child A', 'Child B'].map((title) => titleColor(row(after, title), title))).toEqual([tokens.fg2, tokens.fg2])

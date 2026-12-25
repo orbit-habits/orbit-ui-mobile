@@ -30,7 +30,8 @@ function Harness({ isOnline = true }: { isOnline?: boolean }) {
   return part?.type === 'block' && part.kind === 'habitSuggestions' ? <>{operations.pendingOperations.map(({ key, ...operation }) => <PendingOperationCard key={key} {...operation} />)}<ChatBlock part={part} message={message} interaction={{ isOnline, isSending: false, atMessageLimit: false, allowance: 10, send: () => Promise.resolve({ ok: true }) }} onActionChipClick={undefined} /></> : null
 }
 function mount(locale = 'en', isOnline = true) { return render(<NextIntlClientProvider locale={locale} messages={locale === 'en' ? en : pt}><Harness isOnline={isOnline} /></NextIntlClientProvider>) }
-const click = async (name: string, index = 0) => { await act(async () => { fireEvent.click(screen.getAllByRole('button', { name })[index]!) }) }
+const action = (name: string) => ['Add', 'Edit', 'Tweak', 'Swap', 'Adicionar', 'Editar'].includes(name) ? new RegExp(`^${name} (?!all$|todos$)`) : name
+const click = async (name: string, index = 0) => { await act(async () => { fireEvent.click(screen.getAllByRole('button', { name: action(name) })[index]!) }) }
 beforeEach(() => {
   vi.clearAllMocks(); mocks.relationshipsLoaded = true; mocks.scheduleLoaded = true; mocks.scheduleError = false; useChatStore.setState({ messages: [makeHabitSuggestionMessage()] })
   mocks.refine.mockReset().mockResolvedValue({ ...draft, title: 'Read one page' })
@@ -44,14 +45,18 @@ describe('habit suggestion actions on web', () => {
     mount(locale)
     expect(screen.getByRole('button', { name: 'Read' })).toBeInTheDocument()
     expect(screen.getAllByText(draft.reason)).toHaveLength(2)
-    expect(screen.getAllByRole('button', { name: locale === 'en' ? 'Add' : 'Adicionar' })).toHaveLength(2)
+    expect(screen.getAllByRole('button', { name: action(locale === 'en' ? 'Add' : 'Adicionar') })).toHaveLength(2)
     expect(screen.getByRole('button', { name: locale === 'en' ? 'Add all' : 'Adicionar todos' })).toBeInTheDocument()
+  })
+  it.each([['en', ['Add', 'Edit', 'Tweak', 'Swap']], ['pt-BR', ['Adicionar', 'Editar', 'Ajustar', 'Trocar']]] as const)('names the habit in each action of an idea in %s', (locale, words) => {
+    mount(locale)
+    for (const word of words) for (const title of ['Read', 'Stretch']) expect(screen.getByRole('button', { name: `${word} ${title}` })).toBeInTheDocument()
   })
   it('Add requests one approved preview and Add all requests one preview of the remaining drafts', async () => {
     mount(); await click('Add')
     expect(mocks.preview).toHaveBeenNthCalledWith(1, [draft], false)
     expect(useChatStore.getState().messages[0]?.pendingOperations).toHaveLength(1)
-    expect(screen.getAllByRole('button', { name: 'Add' })[0]).toBeDisabled()
+    expect(screen.getAllByRole('button', { name: action('Add') })[0]).toBeDisabled()
     await click('Add all')
     expect(mocks.preview).toHaveBeenCalledTimes(2)
     expect(mocks.preview.mock.calls[1]![0]).toEqual([expect.objectContaining({ title: 'Stretch' })])
@@ -73,8 +78,8 @@ describe('habit suggestion actions on web', () => {
       items: [{ ...response.pendingOperation!.items![1]!, itemId: '0/0' }],
     } } })
     const mounted = mount(); await click('Add all'); await click('Remove Read')
-    expect(screen.getAllByRole('button', { name: 'Add' })[0]).toBeEnabled()
-    expect(screen.getAllByRole('button', { name: 'Add' })[1]).toBeDisabled()
+    expect(screen.getAllByRole('button', { name: action('Add') })[0]).toBeEnabled()
+    expect(screen.getAllByRole('button', { name: action('Add') })[1]).toBeDisabled()
     const saved = JSON.stringify(useChatStore.getState().messages[0])
     mounted.unmount()
     useChatStore.setState({ messages: [chatMessageSchema.parse({ ...JSON.parse(saved), timestamp: new Date(JSON.parse(saved).timestamp) })] })
@@ -82,7 +87,7 @@ describe('habit suggestion actions on web', () => {
     expect(mocks.confirm).toHaveBeenCalledExactlyOnceWith(response.pendingOperation!.id)
     expect(screen.getByRole('button', { name: 'Read' })).toBeInTheDocument()
     expect(document.querySelectorAll('[data-suggestion-id]')).toHaveLength(1)
-    expect(screen.getByRole('button', { name: 'Add' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: action('Add') })).toBeEnabled()
   })
   it.each(['Tweak', 'Swap'])('retries Add all with the current card after %s', async action => {
     mocks.preview.mockRejectedValueOnce(new Error('Unavailable'))
@@ -112,7 +117,7 @@ describe('habit suggestion actions on web', () => {
   it('disables suggestion actions and explains offline state through the block registry', () => {
     mount('en', false)
     for (const name of ['Add', 'Edit', 'Tweak', 'Swap', 'Add all']) {
-      for (const button of screen.getAllByRole('button', { name })) expect(button).toBeDisabled()
+      for (const button of screen.getAllByRole('button', { name: action(name) })) expect(button).toBeDisabled()
     }
     expect(screen.getByText(en.chat.habitSuggestions.offline)).toBeVisible()
   })
@@ -130,10 +135,10 @@ describe('habit suggestion actions on web', () => {
     if (isError) expect(screen.getByText(en.chat.habitSuggestions.scheduleError)).toBeVisible()
     else {
       expect(screen.getByRole('progressbar', { name: en.common.loading })).toHaveAttribute('aria-busy', 'true')
-      expect(document.querySelector('[data-current-schedule-skeleton] .skeleton-pulse')).toHaveClass('bg-[var(--bg-well)]')
+      expect(document.querySelector('[data-current-schedule-skeleton] [data-variant="fill"]')).toBeInTheDocument()
       expect(screen.queryByText(en.common.loading)).toBeNull()
     }
-    expect(screen.getByRole('button', { name: 'Edit' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: action('Edit') })).toBeDisabled()
     if (isError) { await click('Retry'); expect(mocks.refetch).toHaveBeenCalledOnce() }
   })
   it('Tweak sends the draft and inline instruction and replaces only that card', async () => {

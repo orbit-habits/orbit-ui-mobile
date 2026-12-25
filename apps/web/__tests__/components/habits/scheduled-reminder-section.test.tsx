@@ -1,9 +1,8 @@
 import { describe, it, expect, vi } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/react'
 import type { ScheduledReminderWhen } from '@orbit/shared/types/habit'
-import { ScheduledReminderSection as ClockEditor } from '@/components/habits/habit-form-fields/scheduled-reminder-section'
+import { ScheduledReminderSection } from '@/components/habits/habit-form-fields/scheduled-reminder-section'
 import { buildCreateHabitRequest, buildEmptyHabitFormValues } from '@orbit/shared/utils'
-import { RepeatReminderSection } from '@/components/habits/habit-form-fields/repeat-reminder-section'
 import { pressRadioKey } from '@/__tests__/support/radio-key'
 
 vi.mock('@/hooks/use-push-subscriptions', () => ({
@@ -29,11 +28,6 @@ vi.mock('@/components/ui/time-field', () => ({
   ),
 }))
 
-function ScheduledReminderSection({ onToggleReminder, nested, ...props }: Parameters<typeof ClockEditor>[0] & { onToggleReminder: () => void; nested?: boolean }) {
-  const editor = <ClockEditor {...props} />
-  return nested ? editor : <RepeatReminderSection value={null} general={false} enabled={props.reminderEnabled} onToggle={onToggleReminder} onChange={vi.fn()}>{editor}</RepeatReminderSection>
-}
-
 const translate = (key: string, params?: Record<string, unknown>) =>
   params ? `${key}(${JSON.stringify(params)})` : key
 const t = translate as unknown as Parameters<typeof ScheduledReminderSection>[0]['t']
@@ -44,7 +38,6 @@ function renderSection(overrides?: Partial<Props>) {
   const props: Props = {
     reminderEnabled: true,
     scheduledReminders: [],
-    onToggleReminder: vi.fn(),
     onSetScheduledReminders: vi.fn(),
     onValidationError: vi.fn(),
     t,
@@ -60,11 +53,6 @@ describe('ScheduledReminderSection', () => {
   it('collapses the body when disabled', () => {
     renderSection({ reminderEnabled: false })
     expect(screen.queryByRole('button', { name: 'habits.form.scheduledReminderAdd' })).toBeNull()
-  })
-
-  it('drops its own switch when nested beside the offset-reminder card', () => {
-    renderSection({ nested: true })
-    expect(screen.queryByRole('switch')).toBeNull()
   })
 
   it.each([
@@ -176,11 +164,5 @@ describe('ScheduledReminderSection', () => {
     expect(props.onSetScheduledReminders).toHaveBeenCalledWith([{ when: 'day_before', time: '20:00' }, { when: 'same_day', time: '09:30' }])
     fireEvent.click(screen.getByLabelText('habits.form.removeScheduledReminder'))
     expect(props.onSetScheduledReminders).toHaveBeenLastCalledWith([])
-  })
-
-  it('toggles scheduled reminders through the switch', () => {
-    const props = renderSection({ reminderEnabled: false })
-    fireEvent.click(screen.getByRole('switch', { name: 'habits.form.reminder' }))
-    expect(props.onToggleReminder).toHaveBeenCalledTimes(1)
   })
 })

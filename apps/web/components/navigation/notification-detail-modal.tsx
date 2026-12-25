@@ -12,8 +12,8 @@ import type { NotificationItem } from '@orbit/shared/types/notification'
 import { Button } from '@/components/ui/pill-button'
 import { useQueryClient } from '@tanstack/react-query'
 import { openCurrentProactiveItem } from '@/lib/proactive-item'
-import { useIsWideDesktop } from '@/hooks/use-is-desktop'
-import { Sheet, useSheetHost } from '@/components/ui/sheet'
+import { Sheet } from '@/components/ui/sheet'
+import { useSheetHost } from '@/hooks/use-sheet-host'
 
 interface NotificationDetailModalProps {
   open: boolean
@@ -31,7 +31,6 @@ export function NotificationDetailModal({
   onDelete,
 }: Readonly<NotificationDetailModalProps>) {
   const t = useTranslations()
-  const wide = useIsWideDesktop()
   const targetKey = getNotificationTargetKey(notification.url, notification.habitId)
   const router = useRouter()
   const queryClient = useQueryClient()
@@ -49,8 +48,10 @@ export function NotificationDetailModal({
   }
 
   function handleDelete() {
-    onDelete(notification.id)
-    closeSheet()
+    closeSheet(() => {
+      onOpenChange(false)
+      onDelete(notification.id)
+    })
   }
 
   return (
@@ -63,15 +64,13 @@ export function NotificationDetailModal({
       actions={
         <>
           {canMarkAsRead && (
-            /* eslint-disable-next-line local/max-button-words -- granted canvas label, Orbit Avisos.dc.html markRead (D42) */
             <Button variant="ghost" size="sm" onClick={() => onMarkAsRead(notification.id)}>
               {t('notifications.markAsRead')}
             </Button>
           )}
           {canView && (
-            /* eslint-disable-next-line local/max-button-words -- granted canvas label, Orbit Avisos.dc.html openIn (D42) */
-            <Button variant={wide ? 'secondary' : 'primary'} size="sm" onClick={handleView}>
-              {targetKey ? t('notifications.openIn', { target: t(targetKey) }) : t('notifications.view')}
+            <Button size="sm" onClick={handleView}>
+              {targetKey ? t('notifications.openIn') : t('notifications.view')}
             </Button>
           )}
           <Button variant="destructive" size="sm" onClick={handleDelete}>{t('notifications.delete')}</Button>
@@ -82,8 +81,8 @@ export function NotificationDetailModal({
         <div>
           <p
             style={{
-              fontFamily: 'var(--font-mono)',
-              fontSize: 12,
+              fontFamily: 'var(--font-sans)',
+              fontSize: 14,
               color: 'var(--fg-2)',
               fontVariantNumeric: 'tabular-nums',
             }}

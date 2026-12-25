@@ -10,12 +10,13 @@ import { useChatNavigation } from '@/hooks/use-chat-navigation'
 import { useTranslations } from 'next-intl'
 import type { HabitListCard as HabitListCardData } from '@orbit/shared/types/chat'
 import { habitListOccurrenceFilters, habitListReadControl, habitListRowState } from '@orbit/shared/chat/habit-list-core'
-import { formatAPIDate } from '@orbit/shared/utils'
+import { getAccountDay } from '@orbit/shared/utils'
 import { BlockFrame, useReadActionScope } from './read-block-frame'
 import { HabitCheck } from '@/components/habits/habit-check'
 
 import { useHabits } from '@/hooks/use-habit-queries'
 import { useLogHabit } from '@/hooks/use-habit-logging'
+import { useProfile } from '@/hooks/use-profile'
 
 const PAGE_SIZE = 20
 const useHabitBlockLog = createUseHabitBlockLog({ useState, useRef })
@@ -27,8 +28,8 @@ export function HabitListCard({ habitList }: Readonly<{ habitList: HabitListCard
   const logHabit = useLogHabit()
   const { pendingIds, failedIds, log } = useHabitBlockLog(logHabit.mutateAsync)
   const readScope = useReadActionScope()
-  const [today] = useState(() => formatAPIDate(new Date()))
-  const occurrenceDate = habitList.date ?? today
+  const { profile } = useProfile()
+  const occurrenceDate = habitList.date ?? getAccountDay(new Date(), profile?.timeZone)
   const occurrences = useHabits(habitListOccurrenceFilters(occurrenceDate))
   const [shownCount, setShownCount] = useState(PAGE_SIZE)
   const visibleItems = habitList.items.slice(0, shownCount)
@@ -55,7 +56,7 @@ export function HabitListCard({ habitList }: Readonly<{ habitList: HabitListCard
       <BlockFrame state="resting" title={t(habitList.read ? 'nav.habits' : habitList.scope === 'all' ? 'chat.habitList.allTitle' : 'chat.habitList.title')} count={habitList.items.length === 0 ? null : t('chat.habitList.count', { shown: visibleItems.length, total: habitList.totalCount ?? habitList.items.length })} items={[]} body={habitList.items.length === 0 ? (
         <p className="text-sm text-[var(--fg-3)]">{t(habitList.read || habitList.scope === 'all' ? 'chat.habitList.allEmpty' : 'chat.habitList.todayEmpty')}</p>
       ) : <div className="flex flex-col gap-2">{rows}</div>} actions={visibleItems.length < habitList.items.length ? (
-        <IconButton label={t('chat.habitList.more')} onClick={() => setShownCount((count) => count + PAGE_SIZE)}><ChevronDown size={20} strokeWidth={1.5} aria-hidden="true" /></IconButton>
+        <IconButton edge="start" label={t('chat.habitList.more')} onClick={() => setShownCount((count) => count + PAGE_SIZE)}><ChevronDown size={20} strokeWidth={1.5} aria-hidden="true" /></IconButton>
       ) : undefined} />
     </div>
   )

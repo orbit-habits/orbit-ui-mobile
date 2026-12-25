@@ -76,7 +76,7 @@ export type PreAccountSignInMethod = (typeof PRE_ACCOUNT_SIGN_IN_METHODS)[number
 
 /** The three events of the count before the account. No property holds typed text, an id of a person or an email. */
 export type PreAccountEvent =
-  | { readonly name: 'pre_account_opened'; readonly properties: Record<string, never> }
+  | { readonly name: 'pre_account_opened'; readonly properties: { first?: boolean } }
   | { readonly name: 'pre_account_step_viewed'; readonly properties: { flow: PreAccountFlow; step: string } }
   | { readonly name: 'pre_account_finished'; readonly properties: { method: PreAccountSignInMethod } }
 
@@ -98,6 +98,8 @@ export interface PreAccountTransport {
 export interface PreAccountSessionDeps {
   /** Reads the saved analytics choice of the device. It runs before the client exists. */
   isOptedOut: () => boolean | Promise<boolean>
+  /** Tells if this is the first opening since the install. An app that cannot be installed leaves it out. */
+  isFirstOpening?: () => Promise<boolean>
   /** Makes the client with a new random name. It gives null when no client can start. */
   connect: () => Promise<PreAccountTransport | null>
 }
@@ -145,10 +147,13 @@ export function createPreAccountSession(deps: PreAccountSessionDeps): PreAccount
       if (active) return
       active = true
       const mine = ++generation
-      if (options?.announce !== false) queue.push({ event: { name: 'pre_account_opened', properties: {} }, instant: false })
+      const opened: PreAccountEvent = { name: 'pre_account_opened', properties: {} }
+      if (options?.announce !== false) queue.push({ event: opened, instant: false })
       void (async () => {
         const optedOut = await Promise.resolve(deps.isOptedOut()).catch(() => true)
         if (optedOut || mine !== generation) { if (mine === generation) stop(); return }
+        const first = await deps.isFirstOpening?.().catch(() => null)
+        if (typeof first === 'boolean') opened.properties.first = first
         const connected = await deps.connect().catch(() => null)
         if (mine !== generation) { connected?.stop(); return }
         if (!connected) { stop(); return }

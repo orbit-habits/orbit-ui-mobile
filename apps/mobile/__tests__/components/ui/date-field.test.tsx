@@ -38,6 +38,15 @@ function render(element: React.ReactElement) {
   return tree
 }
 
+it('writes the names of the week days as they are, not in capitals', () => {
+  const tree = render(<DateField value="2025-06-15" onChange={vi.fn()} />)
+  TestRenderer.act(() => tree.root.findAllByType(Pressable)[0].props.onPress())
+  const texts = tree.root.findAll((node: any) => String(node.type) === 'Text')
+  expect(texts.length).toBeGreaterThan(30)
+  expect(texts.filter((text: any) => flatten(text.props.style).textTransform)).toEqual([])
+  TestRenderer.act(() => tree.unmount())
+})
+
 function pressScaleLayer(target: any) {
   const face = pressFace(target)
   if (face) return face
@@ -69,7 +78,7 @@ describe('DateField (mobile)', () => {
     const tokens = createTokensV2('purple', mode)
     const tree = render(<DateField value={value} onChange={vi.fn()} />)
     const trigger = tree.root.findByType('Pressable')
-    expectPressPaint(trigger, { fill: tokens.bgHoverOpaque, restFill: tokens.bgField, overlay: true, borderRadius: radius.md, scale: reducedMotion ? 1 : 0.96 })
+    expectPressPaint(trigger, { fill: tokens.bgHoverOpaque, overlay: true, borderRadius: 0, scale: reducedMotion ? 1 : 0.96 })
     expectPressScale(trigger, reducedMotion ? 1 : 0.96)
     const icon = () => shownIconColor(trigger)
     expect(icon()).toBe(tokens.fg3)
@@ -91,11 +100,12 @@ describe('DateField (mobile)', () => {
     for (const day of days) {
       const text = day.findAllByType('Text')[0]
       const restingText = flatten(text.props.style)
-      expectPressPaint(day, { fill: tokens.bgHover, borderRadius: radius.full, scale: reducedMotion ? 1 : 0.96 })
+      expectPressPaint(day, { fill: createTokensV2('purple', mode === 'dark' ? 'light' : 'dark').bgHover, borderRadius: radius.full, scale: reducedMotion ? 1 : 0.96 })
       expectPressScale(day, reducedMotion ? 1 : 0.96)
       expect(flatten(day.props.style).minHeight).toBe(44)
       TestRenderer.act(() => day.props.onPressIn())
-      expect(flatten(text.props.style).color).toBe(restingText.color === tokens.fg3 ? tokens.fg2 : restingText.color)
+      const sheet = createTokensV2('purple', mode === 'dark' ? 'light' : 'dark')
+      expect(flatten(text.props.style).color).toBe(restingText.color === sheet.fg3 ? sheet.fg2 : restingText.color)
       TestRenderer.act(() => day.props.onPressOut())
       expect(flatten(text.props.style)).toEqual(restingText)
     }
@@ -113,8 +123,8 @@ describe('DateField (mobile)', () => {
     for (const control of navigation) {
       expect(flatten(control.props.style({ pressed: false })).backgroundColor).toBeUndefined()
       expect(flatten(control.props.style({ pressed: true }))).toMatchObject({
-        backgroundColor: tokens.bgHover,
         overflow: 'hidden',
+        borderRadius: radius.sm,
       })
     }
     const [previous, year, next] = navigation
@@ -128,18 +138,19 @@ describe('DateField (mobile)', () => {
       expect(control.props.disabled).toBe(true)
       expect(flatten(control.props.style({ pressed: true })).backgroundColor).toBeUndefined()
     }
-    expect(flatten(year.props.style({ pressed: true })).backgroundColor).toBe(tokens.bgHover)
+    expect(flatten(year.props.style({ pressed: true }))).toMatchObject({ overflow: 'hidden', borderRadius: radius.sm })
     TestRenderer.act(() => tree.unmount())
     themeState.mode = 'dark'
   })
 
-  it('uses the approved graphic role on its field trigger', () => {
+  it('draws its field trigger as one line under the words, with no fill', () => {
     const tree = render(<DateField value="2025-06-15" onChange={vi.fn()} />)
     const tokens = createTokensV2('purple', 'dark')
     const trigger = tree.root.findByType(Pressable)
     const triggerStyle = controlStyle(trigger)
 
-    expect(triggerStyle.backgroundColor).toBe(tokens.bgField)
+    expect(triggerStyle.backgroundColor).toBeUndefined()
+    expect(triggerStyle).toMatchObject({ borderBottomWidth: 1.5, borderBottomColor: tokens.hairlineStrong })
     expect(shownIconColor(trigger)).toBe(tokens.fg3)
   })
 
@@ -184,10 +195,10 @@ describe('DateField (mobile)', () => {
       const resting = flatten(target.props.style({ pressed: false }))
       const pressed = flatten(target.props.style({ pressed: true }))
       expect(target.props.hitSlop).toBeUndefined()
-      expect(resting.minHeight ?? resting.height).toBe(48)
-      expect(resting.minWidth ?? resting.width).toBe(48)
-      expect(pressed).toMatchObject({ borderRadius: 8, overflow: 'hidden' })
-      expect(pressed.backgroundColor).toBe(target.props.disabled ? undefined : tokens.bgHover)
+      expect(resting.minHeight ?? resting.height).toBeGreaterThanOrEqual(44)
+      expect(resting.minWidth ?? resting.width).toBeGreaterThanOrEqual(44)
+      expect(pressed).toMatchObject({ borderRadius: radius.sm, overflow: 'hidden' })
+      expect(pressed.backgroundColor).toBe(target.props.disabled ? undefined : createTokensV2('purple', 'light').bgHover)
       expect(resting.backgroundColor).toBeUndefined()
       if (label !== 'common.selectYear') expect(target.props.disabled).toBe(mode === 'years')
     }
@@ -210,6 +221,21 @@ describe('DateField (mobile)', () => {
 
     expect(onChange).toHaveBeenCalledTimes(1)
     expect(onChange.mock.calls[0]![0]).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+  })
+
+  it('opens again on the month of the chosen date after the person browsed away', () => {
+    const tree = render(<DateField value="2025-06-15" onChange={vi.fn()} />)
+    const trigger = () => tree.root.findAllByType(Pressable)[0]
+    const chosen = () => dayTargets(tree).filter((node: any) => node.props.accessibilityState.selected)
+    TestRenderer.act(() => trigger().props.onPress())
+    expect(chosen()).toHaveLength(1)
+    const next = tree.root.findAllByType(Pressable).find((node: any) => node.props.accessibilityLabel === 'common.nextMonth')
+    TestRenderer.act(() => next.props.onPress())
+    TestRenderer.act(() => next.props.onPress())
+    expect(chosen()).toHaveLength(0)
+    TestRenderer.act(() => trigger().props.onPress())
+    expect(chosen()).toHaveLength(1)
+    TestRenderer.act(() => tree.unmount())
   })
 })
 

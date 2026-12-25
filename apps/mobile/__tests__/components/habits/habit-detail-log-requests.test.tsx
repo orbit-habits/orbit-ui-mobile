@@ -3,20 +3,22 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { act, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer'
 import { makeHabitDetail, makeHabitScheduleItem, makeMonthlyChildDaySchedule } from '@orbit/shared/test-support/habit-detail-fixtures'
 import type { HabitScheduleItem } from '@orbit/shared/types/habit'
-import { renderedText } from '@/__tests__/support/react-test-renderer'
+import { controlName, renderedText } from '@/__tests__/support/react-test-renderer'
 import { PillButton } from '@/components/ui/pill-button'
 import { flushQueuedMutations } from '@/lib/offline-mutations'
 import { getAll as getQueuedMutations } from '@/lib/offline-queue'
 
 vi.mock('expo-router', () => ({ useRouter: () => ({ back: vi.fn(), push: vi.fn(), replace: vi.fn() }), useIsFocused: () => true, useFocusEffect: () => {} }))
 
-const LOG = 'habits.detail.log:{"title":"Read"}'
-const UNLOG = 'habits.detail.unlog:{"title":"Read"}'
+const LOG = 'habits.logHabit'
+const UNLOG = 'habits.detail.undoLog'
 
 const controls = (root: ReactTestInstance, label: string) =>
-  root.findAll((node) => typeof node.type === 'string' && typeof node.props.onPress === 'function' && String(node.props.accessibilityLabel).includes(label))
+  root.findAll((node) => typeof node.type === 'string' && typeof node.props.onPress === 'function' && controlName(node) === label)
 const childRow = (tree: ReactTestRenderer) =>
-  tree.root.findAll((node) => node.props.testID === 'detail-children')[0]!.findAll((node) => String(node.type) === 'View' && node.props.testID === 'habit-row')[0]!
+  tree.root.findAll((node) => node.props.testID === 'detail-children')[0]!.findAll((node) => String(node.type) === 'View' && node.props.testID === 'detail-child-row')[0]!
+const childCheck = (tree: ReactTestRenderer) =>
+  childRow(tree).findAll((node) => typeof node.type === 'string' && node.props.accessibilityRole === 'checkbox' && typeof node.props.onPress === 'function')[0]!
 const logRequest = (habitId: string, date: string) => ({ method: 'POST', path: `/api/habits/${habitId}/log`, body: { date } })
 
 async function press(control: ReactTestInstance) {
@@ -45,7 +47,7 @@ it.each([true, false])('sends no log for an unavailable monthly child with skipp
   server.dated = [schedule]
   const { tree, client } = await renderHabitDetail({ date: '2026-08-28' })
   expect(renderedText(childRow(tree))).toContain(skipped ? 'habits.statusDot.skip' : 'calendar.dayCell.notScheduled')
-  const toggle = controls(childRow(tree), 'habits.logHabit')[0]!
+  const toggle = childCheck(tree)
   expect(toggle.props.accessibilityState).toMatchObject({ disabled: true })
   await press(toggle)
   await settle(client)
@@ -81,7 +83,7 @@ it.each([
 ])('unlogs a done $kind child on the selected date $date', async ({ child, date, asks }) => {
   server.dated = [scheduleWithChild(child)]
   const { tree, client } = await renderHabitDetail({ date })
-  await press(controls(childRow(tree), 'habits.actions.unlog')[0]!)
+  await press(childCheck(tree))
   if (asks) {
     expect(writeRequests()).toEqual([])
     const confirm = tree.root.findAllByType(PillButton).find((button) => button.props.children === 'habits.detail.logDateConfirmUnlog')!
@@ -117,7 +119,7 @@ it.each(['log', 'unlog'] as const)('refuses a stale detail and child %s right af
   server.dated = [scheduleWithChild(intent === 'unlog' ? doneOn('2026-08-23') : { scheduledDates: ['2026-08-23'] })]
   const { tree, client } = await renderHabitDetail({ date: '2026-08-23' })
   const header = controls(tree.root, intent === 'log' ? LOG : UNLOG)[0]!
-  const child = controls(childRow(tree), intent === 'log' ? 'habits.logHabit' : 'habits.actions.unlog')[0]!
+  const child = childCheck(tree)
   vi.setSystemTime(new Date('2026-08-30T10:00:01Z'))
   for (const stale of [header, child]) {
     await press(stale)

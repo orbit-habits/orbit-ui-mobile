@@ -1,14 +1,18 @@
 import { SPACING, TOUCH_TARGET_MIN } from '@orbit/shared/theme'
 import { useMenuState } from '@/hooks/use-menu-state'
 import { createContext, useContext, useEffect, useId, useMemo, useRef, type ReactNode, type ComponentProps } from 'react'
-import type { MenuItem, MenuProps } from '@orbit/shared/contracts/overlay'
+import { menuLayout, type MenuItem, type MenuLayout, type MenuProps } from '@orbit/shared/contracts/overlay'
 import * as Primitive from '@rn-primitives/dropdown-menu'
 import { useComposedRefs } from '@rn-primitives/hooks'
 import { Dimensions, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native'
 import { Check } from '@/components/ui/icons'
 import { Icon } from '@/components/ui/icon'
 import { Sheet, useSheetHost } from '@/components/ui/sheet'
-import { createTokensV2, shadowsV2 } from '@/lib/theme'
+import { SwitchTrack } from '@/components/ui/switch'
+import { SIZES } from '@/components/kit/sizes'
+import { useScreen } from '@/components/kit/use-screen'
+import { PaperScope } from '@/components/kit/paper'
+import { createTokensV2, KIT_FONT_SCALE, kitType } from '@/lib/theme'
 import { useAppTheme } from '@/lib/use-app-theme'
 import { Easing, Keyframe, ReduceMotion } from 'react-native-reanimated'
 import { EntranceView } from '@/components/ui/entrance'
@@ -69,7 +73,7 @@ export function Content({ items = [], onSelect, title, shortTitle, titleMode, pr
   const sheet = presentation === 'sheet' || (presentation === 'auto' && width < wideFrom)
   if (!open || items.length === 0) return null
   if (sheet) return <MenuSheet items={orderedItems} onClose={onClose} onItemPress={onItemPress} onSelect={onSelect} title={title} shortTitle={shortTitle} titleMode={titleMode} />
-  return <AnchoredContent items={orderedItems} title={title} align={align} onSelect={(id) => { onClose(); onSelect?.(id) }} />
+  return <PaperScope tone="flip"><AnchoredContent items={orderedItems} title={title} align={align} onSelect={(id) => { onClose(); onSelect?.(id) }} /></PaperScope>
 }
 
 function AnchoredContent({ items, title, align, onSelect }: Readonly<{ items: readonly MenuItem[]; title?: string; align: 'start' | 'end'; onSelect: (id: string) => void }>) {
@@ -91,7 +95,7 @@ function AnchoredContent({ items, title, align, onSelect }: Readonly<{ items: re
   return <Portal><View key={overlayId} collapsable={false} style={StyleSheet.absoluteFill} pointerEvents="box-none" accessibilityViewIsModal>
     <Primitive.Overlay accessibilityElementsHidden importantForAccessibility="no" style={[StyleSheet.absoluteFill, styles.catcher]} />
     <Primitive.Content accessibilityLabel={title} accessibilityRole="menu" align={align} sideOffset={8} insets={{ top: 8, bottom: Math.max(0, screen.height - height) + 8, left: 8, right: Math.max(0, screen.width - width) + 8 }} style={{ width: Math.min(PANEL_WIDTH, width - 16) }}>
-      <EntranceView motion={entrance} exiting={exiting} style={[styles.panel, { backgroundColor: tokens.bgSheet }]}>
+      <EntranceView motion={entrance} exiting={exiting} style={[styles.panel, { backgroundColor: tokens.bg }]}>
         <ScrollView style={{ maxHeight: Math.max(0, height - 32), flexGrow: 0 }} keyboardShouldPersistTaps="handled">
           <MenuItems items={items} sheetPresentation={false} onActivate={onSelect} />
         </ScrollView>
@@ -112,53 +116,70 @@ function MenuSheet({ items, onItemPress, onSelect, onClose, title, shortTitle, t
 interface MenuItemsProps { items: readonly MenuItem[]; sheetPresentation: boolean; onActivate: (id: string) => void }
 
 function MenuItems({ items, sheetPresentation, onActivate }: Readonly<MenuItemsProps>) {
-  return items.map((item) => <Item key={item.id} item={item} sheetPresentation={sheetPresentation} onActivate={onActivate} />)
+  const { width, left, right, fontScale } = useScreen()
+  const layout = menuLayout(items, { width: width - left - right, fontScale })
+  const rows = items.map((item) => <Item key={item.id} item={item} layout={layout} sheetPresentation={sheetPresentation} onActivate={onActivate} />)
+  if (!sheetPresentation || layout === 'rows') return rows
+  return <View style={layout === 'grid' ? styles.grid : styles.words}>{rows}</View>
 }
 
-export function Item({ item, sheetPresentation, onActivate }: Readonly<{ item: MenuItem; sheetPresentation: boolean; onActivate: (id: string) => void }>) {
+function ItemMark({ checked, choice }: Readonly<{ checked?: boolean; choice: boolean }>) {
+  const tokens = useMenuTokens()
+  const { fontScale } = useWindowDimensions()
+  if (checked === undefined) return null
+  if (!choice) return <SwitchTrack checked={checked} />
+  return checked ? <View style={{ height: 20 * fontScale, justifyContent: 'center' }}><Check size={20} color={tokens.fg1} strokeWidth={2} /></View> : null
+}
+
+function useMenuTokens() {
   const { currentScheme, currentTheme } = useAppTheme()
-  const tokens = createTokensV2(currentScheme, currentTheme)
+  return createTokensV2(currentScheme, currentTheme)
+}
+
+function ItemFace({ item, layout, sheetPresentation }: Readonly<{ item: MenuItem; layout: MenuLayout; sheetPresentation: boolean }>) {
+  const tokens = useMenuTokens()
+  const { fontScale } = useWindowDimensions()
+  const cell = sheetPresentation && layout === 'grid'
+  const color = item.destructive ? tokens.statusBadText : tokens.fg1
+  if (sheetPresentation && layout === 'words') {
+    return <Text style={[kitType.pill, { color: item.checked ? tokens.bg : color }]}>{item.label}</Text>
+  }
+  return <>
+    {item.icon ? <Icon color={item.destructive ? tokens.statusBadText : tokens.fg2} name={item.icon} size={20} strokeWidth={2} /> : null}
+    <Text numberOfLines={fontScale > KIT_FONT_SCALE || cell ? undefined : 1} style={[styles.label, cell ? styles.cellLabel : null, { color }]}>{item.label}</Text>
+    <ItemMark checked={item.checked} choice={layout === 'words'} />
+    {item.badge ? <Text style={[kitType.note, { color: tokens.fg3 }]}>{item.badge}</Text> : null}
+  </>
+}
+
+const SHEET_ITEM_STYLES = { rows: 'sheetItem', grid: 'cell', words: 'word' } as const
+
+export function Item({ item, layout, sheetPresentation, onActivate }: Readonly<{ item: MenuItem; layout: MenuLayout; sheetPresentation: boolean; onActivate: (id: string) => void }>) {
   const { fontScale } = useWindowDimensions()
   const press = usePressValue()
-    const disabled = item.disabled === true && !item.badge
-    const content = (
-      <MotionPressable
-        static
-        onPressIn={press.onPressIn}
-        onPressOut={press.onPressOut}
-        accessibilityRole={item.checked === undefined ? "menuitem" : "checkbox"}
-        accessibilityState={{ disabled, checked: item.checked }}
-        disabled={disabled}
-        style={({ pressed }) => [
-          styles.item,
-          fontScale > 1.3 ? { alignItems: 'flex-start' } : null,
-          sheetPresentation ? styles.sheetItem : null,
-          item.destructive ? { borderTopColor: tokens.hairline, borderTopWidth: 1 } : null,
-          pressed ? { backgroundColor: tokens.bgHover } : null,
-          disabled ? styles.disabled : null,
-        ]}
-      >
-        <PressScale pressed={press.pressed} disabled={disabled} style={[styles.itemContent, fontScale > 1.3 ? { alignItems: 'flex-start' } : null]}>
-          {item.icon ? <Icon color={item.destructive ? tokens.statusBad : tokens.fg2} name={item.icon} size={20} strokeWidth={2} /> : null}
-          <Text
-            numberOfLines={fontScale > 1.3 ? undefined : 1}
-            style={[styles.label, { color: item.destructive ? tokens.statusBadText : tokens.fg1 }]}
-          >
-            {item.label}
-          </Text>
-          {item.checked ? <View style={{ height: 20 * fontScale, justifyContent: 'center' }}><Check size={20} color={tokens.fg1} strokeWidth={2} /></View> : null}
-          {item.badge ? (
-            <View style={[styles.badge, { backgroundColor: tokens.bgElev }]}>
-              <Text style={[styles.badgeText, { color: tokens.fg2 }]}>{item.badge}</Text>
-            </View>
-          ) : null}
-        </PressScale>
-      </MotionPressable>
-    )
+  const tokens = useMenuTokens()
+  const disabled = item.disabled === true && !item.badge
+  const pill = sheetPresentation && layout === 'words' ? { backgroundColor: item.checked ? tokens.fg1 : tokens.bgElev2 } : null
+  const large = fontScale > KIT_FONT_SCALE ? styles.large : null
+  const content = (
+    <MotionPressable
+      static
+      onPressIn={press.onPressIn}
+      onPressOut={press.onPressOut}
+      accessibilityRole={item.checked === undefined ? 'menuitem' : 'checkbox'}
+      accessibilityState={{ disabled, checked: item.checked }}
+      disabled={disabled}
+      style={[styles.item, large, sheetPresentation ? styles[SHEET_ITEM_STYLES[layout]] : null, pill, disabled ? styles.disabled : null]}
+    >
+      <PressScale pressed={press.pressed} disabled={disabled} style={[styles.itemContent, large]}>
+        <ItemFace item={item} layout={layout} sheetPresentation={sheetPresentation} />
+      </PressScale>
+    </MotionPressable>
+  )
 
-    return item.checked === undefined
-      ? <Primitive.Item asChild disabled={disabled} textValue={item.label} closeOnPress={false} onPress={() => onActivate(item.id)}>{content}</Primitive.Item>
-      : <Primitive.CheckboxItem asChild disabled={disabled} textValue={item.label} closeOnPress={false} checked={item.checked} onCheckedChange={() => onActivate(item.id)}>{content}</Primitive.CheckboxItem>
+  return item.checked === undefined
+    ? <Primitive.Item asChild disabled={disabled} textValue={item.label} closeOnPress={false} onPress={() => onActivate(item.id)}>{content}</Primitive.Item>
+    : <Primitive.CheckboxItem asChild disabled={disabled} textValue={item.label} closeOnPress={false} checked={item.checked} onCheckedChange={() => onActivate(item.id)}>{content}</Primitive.CheckboxItem>
 }
 
 const styles = StyleSheet.create({
@@ -169,45 +190,23 @@ const styles = StyleSheet.create({
   catcher: {
     backgroundColor: 'transparent',
   },
-  panel: {
-    ...shadowsV2.shadow2,
-    borderRadius: 20,
-    padding: SPACING.s8,
-  },
-  item: {
-    alignItems: 'center',
-    borderRadius: 12,
-    overflow: 'hidden',
-    flexDirection: 'row',
-    gap: 12,
-    minHeight: TOUCH_TARGET_MIN,
-    paddingHorizontal: SPACING.s12,
-    paddingVertical: SPACING.s8,
-  },
-  sheetItem: {
-    minHeight: 56,
-  },
+  panel: { borderRadius: 22, padding: SPACING.s8 },
+  item: { alignItems: 'center', flexDirection: 'row', minHeight: TOUCH_TARGET_MIN, paddingHorizontal: SPACING.s12, paddingVertical: SPACING.s8 },
+  sheetItem: { minHeight: 52, paddingHorizontal: SPACING.s0 },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', columnGap: SPACING.s16 },
+  cell: { width: '47%', minHeight: 52, paddingHorizontal: SPACING.s0 },
+  cellLabel: { fontSize: 15, lineHeight: 18 },
+  words: { flexDirection: 'row', flexWrap: 'wrap', gap: SIZES.answer.gap },
+  word: { minWidth: TOUCH_TARGET_MIN, minHeight: SIZES.answer.height, paddingVertical: SPACING.s4, paddingHorizontal: SIZES.answer.side, borderRadius: SIZES.answer.height / 2 },
+  large: { alignItems: 'flex-start' },
   itemContent: {
     alignItems: 'center',
-    flex: 1,
+    flexGrow: 1,
+    flexShrink: 1,
     flexDirection: 'row',
     gap: 12,
   },
-  label: {
-    flex: 1,
-    fontFamily: 'Geist_500Medium',
-    fontSize: 14,
-    lineHeight: 20,
-  },
-  badge: {
-    borderRadius: 8,
-    paddingHorizontal: SPACING.s8,
-    paddingVertical: SPACING.s4,
-  },
-  badgeText: {
-    fontFamily: 'Geist_500Medium',
-    fontSize: 12,
-  },
+  label: { ...kitType.row, flex: 1 },
   disabled: {
     opacity: 0.4,
   },
