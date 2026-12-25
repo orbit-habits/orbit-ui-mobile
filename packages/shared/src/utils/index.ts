@@ -813,9 +813,9 @@ export { getHabitCheckLabelKeys, getHabitRowCleanDays, getHabitsToAvoid, resolve
 export { proactiveActionLabelKey, getProactiveActionReason, getTodayAstraLine, getTodayAstraSlot } from './proactive'
 export { buildHabitViewFilters, type HabitViewFiltersInput } from './habit-view-filters'
 
-export { buildHabitDateBuckets, formatHabitDateBucketLabel, type HabitDateBucket } from './habit-list-progress'
+export { asNextOccurrence, buildHabitDateBuckets, createAllViewNextDateReader, formatHabitDateBucketLabel, type HabitDateBucket } from './habit-list-progress'
 
-export { filterHabitViewRoots, hasOpenHabitOnDate, selectionHasMore, showsCompletedHabits } from './habit-visibility'
+export { filterHabitViewRoots, hasOpenHabitOnDate, selectionHasMore, showsCompletedHabits, showsCompletedOnView } from './habit-visibility'
 
 export { loadHabitListSchedule, mergeHabitListSchedule } from './habit-list-schedule'
 

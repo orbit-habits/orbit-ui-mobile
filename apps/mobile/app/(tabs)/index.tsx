@@ -9,7 +9,7 @@ import { useFocusEffect, useRouter } from 'expo-router'
 import { useTranslation } from 'react-i18next'
 import { useShellScrollToTopSlot } from '@/components/shell/shell-scroll-to-top-slot'
 import { ScrollToTopButton } from '@/components/ui/scroll-to-top-button'
-import { getAllDoneOnDate, getReturningInterval, getTodayBoundary, hasOpenHabitOnDate, isHabitDoneForRange, showsCompletedHabits, updateScrollToTopState, EMPTY_HABITS_BY_ID, type HabitFlowStepKey } from '@orbit/shared/utils'
+import { getAllDoneOnDate, getReturningInterval, getTodayBoundary, hasOpenHabitOnDate, isHabitDoneForRange, showsCompletedHabits, showsCompletedOnView, updateScrollToTopState, EMPTY_HABITS_BY_ID, type HabitFlowStepKey } from '@orbit/shared/utils'
 import type { HabitsFilter, NormalizedHabit } from '@orbit/shared/types/habit'
 import { useHabitCountLoaded, useHabits } from '@/hooks/use-habit-queries'
 import { useUIStore } from '@/stores/ui-store'
@@ -285,7 +285,13 @@ function TodayScreenContent() {
   }, [scrollVisibility])
   useRootScrollToTop('hoje', scrollToTop)
   useShellScrollToTopSlot(todayFocused && scrollToTopVisible, <ScrollToTopButton onPress={() => scrollToTop(true)} />)
-  const [showCompleted, setShowCompleted] = useState(false)
+  const [chosenShowCompleted, setChosenShowCompleted] = useState(false)
+  const [completedDaySeen, setCompletedDaySeen] = useState(false)
+  const showCompleted = showsCompletedOnView(activeView, chosenShowCompleted, completedDaySeen)
+  const setShowCompleted = useCallback((value: boolean) => {
+    setChosenShowCompleted(value)
+    if (!value) setCompletedDaySeen(false)
+  }, [])
   const isSelectMode = useUIStore((state) => state.isSelectMode)
   const frequencyUnit = useUIStore((state) => state.activeFilters.frequencyUnit ?? null)
   const selectedHabitIds = useUIStore((state) => state.selectedHabitIds)
@@ -474,7 +480,7 @@ function TodayScreenContent() {
     returningAllowed: date.dateStr === date.today && !frequencyUnit && !daySeen && !filtering,
     profile,
     loading: waitsForFirstHabits(habitsQuery, { filtering, size: habitsById.size, countPending: accountHabitCount.isPending, createdFirst: profile?.hasCreatedFirstHabit === true, select: isSelectMode }),
-    onOpen: (id) => openHabit(id, date.dateStr, true), onProgress: () => router.navigate('/progress'), onDay: () => setDaySeen(true), onDone: () => { setShowCompleted(true); seeDone() }, onCreate: create, onLog: accountHabitCount.count > 0 ? showToday : create,
+    onOpen: (id) => openHabit(id, date.dateStr, true), onProgress: () => router.navigate('/progress'), onDay: () => setDaySeen(true), onDone: () => { setCompletedDaySeen(true); seeDone() }, onCreate: create, onLog: accountHabitCount.count > 0 ? showToday : create,
   })
   if (stateScreen) return stateScreen
   const dock = (

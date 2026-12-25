@@ -334,8 +334,8 @@ export function useHabitListCollapse({ getVisibleChildren, visibleHabits, allLoa
 
 type HabitListItemsInputs = { view: NonNullable<HabitListProps['view']> } & Pick<ReturnType<typeof useHabitListRoots>, 'visibleHabits' | 'getVisibleChildren'> & Pick<ReturnType<typeof useHabitListAccount>, 'todayStr' | 'i18n' | 't' | 'accountGeneration' | 'selectedDateStr'> & Pick<ReturnType<typeof useHabitListScroll>, 'reserveViewport'> & Pick<ReturnType<typeof useHabitListCollapseState>, 'collapsedIds'> & Pick<HabitListProps, 'searchQuery' | 'filters' | 'isSelectMode'>
 
-export function useHabitListItems({ view, isSelectMode }: Pick<HabitListItemsInputs, 'view' | 'isSelectMode'>, { visibleHabits, getVisibleChildren }: Pick<HabitListItemsInputs, 'visibleHabits' | 'getVisibleChildren'>, { todayStr, i18n, t }: Pick<HabitListItemsInputs, 'todayStr' | 'i18n' | 't'>, { reserveViewport }: Pick<HabitListItemsInputs, 'reserveViewport'>, { collapsedIds }: Pick<HabitListItemsInputs, 'collapsedIds'>) {
-  const dateGroups = useMemo(() => view === 'all' ? buildHabitDateBuckets(visibleHabits, todayStr) : [], [view, visibleHabits, todayStr])
+export function useHabitListItems({ view, isSelectMode }: Pick<HabitListItemsInputs, 'view' | 'isSelectMode'>, { visibleHabits, getVisibleChildren }: Pick<HabitListItemsInputs, 'visibleHabits' | 'getVisibleChildren'>, { todayStr, i18n, t }: Pick<HabitListItemsInputs, 'todayStr' | 'i18n' | 't'>, { reserveViewport }: Pick<HabitListItemsInputs, 'reserveViewport'>, { collapsedIds }: Pick<HabitListItemsInputs, 'collapsedIds'>, waitsForNextDate: (habit: NormalizedHabit) => boolean) {
+  const dateGroups = useMemo(() => view === 'all' ? buildHabitDateBuckets(visibleHabits, todayStr, waitsForNextDate) : [], [view, visibleHabits, todayStr, waitsForNextDate])
   const groupHeadings = useMemo(() => new Map(dateGroups.map((bucket) => [bucket.habits[0]!.id, formatHabitDateBucketLabel(bucket.key, todayStr, i18n.language, t)])), [dateGroups, todayStr, i18n.language, t])
   const { width: windowWidth, fontScale } = useWindowDimensions()
   const { margin } = useScreen()
@@ -381,6 +381,7 @@ export interface HabitRowState {
   isCollapsed: boolean
   childrenDone: number
   childrenTotal: number
+  waitsForNextDate: boolean
 }
 
 export interface HabitListRow extends DragItem, HabitRowState {
@@ -434,11 +435,12 @@ function createRowMarker() {
   }
 }
 
-export function useHabitRowState({ collapsedIds }: Pick<ReturnType<typeof useHabitListCollapseState>, 'collapsedIds'>, { selectedIds }: Pick<ReturnType<typeof useHabitListSelectionState>, 'selectedIds'>, { getChildrenProgress }: Pick<ReturnType<typeof useHabitListProgress>, 'getChildrenProgress'>) {
-  return useCallback((habitId: string, hasChildren: boolean): HabitRowState => {
-    const progress = hasChildren ? getChildrenProgress(habitId) : { done: 0, total: 0 }
-    return { isSelected: selectedIds.has(habitId), isCollapsed: collapsedIds.has(habitId), childrenDone: progress.done, childrenTotal: progress.total }
-  }, [collapsedIds, selectedIds, getChildrenProgress])
+export function useHabitRowState({ collapsedIds }: Pick<ReturnType<typeof useHabitListCollapseState>, 'collapsedIds'>, { selectedIds }: Pick<ReturnType<typeof useHabitListSelectionState>, 'selectedIds'>, { getChildrenProgress }: Pick<ReturnType<typeof useHabitListProgress>, 'getChildrenProgress'>, waitsForNextDate: (habit: NormalizedHabit) => boolean) {
+  return useCallback((habit: NormalizedHabit, hasChildren: boolean): HabitRowState => {
+    const progress = hasChildren ? getChildrenProgress(habit.id) : { done: 0, total: 0 }
+    return { isSelected: selectedIds.has(habit.id), isCollapsed: collapsedIds.has(habit.id), childrenDone: progress.done, childrenTotal: progress.total,
+      waitsForNextDate: waitsForNextDate(habit) }
+  }, [collapsedIds, selectedIds, getChildrenProgress, waitsForNextDate])
 }
 
 type HabitListRowsInputs = {
@@ -448,9 +450,12 @@ type HabitListRowsInputs = {
   queries: Pick<ReturnType<typeof useHabitListQueries>, 'launchFromCache'>
   selection: Pick<ReturnType<typeof useHabitListSelectionState>, 'selectedIds'>
   collapse: Pick<ReturnType<typeof useHabitListCollapseState>, 'collapsedIds'>
+  waitsForNextDate?: (habit: NormalizedHabit) => boolean
 }
 
-export function useHabitListRows({ motion, progress, items, queries, selection, collapse }: HabitListRowsInputs) {
+const WAITS_FOR_NO_DATE = () => false
+
+export function useHabitListRows({ motion, progress, items, queries, selection, collapse, waitsForNextDate = WAITS_FOR_NO_DATE }: HabitListRowsInputs) {
   const { rows } = motion
   const { getChildrenProgress } = progress
   const { groupHeadings } = items
@@ -462,9 +467,9 @@ export function useHabitListRows({ motion, progress, items, queries, selection, 
   const still = useMemo(() => keepRows(rows.map(({ item, phase, shift, turn }, index): StillRow => {
     const next = rows[index + 1]?.item
     const { done, total } = item.hasChildren ? getChildrenProgress(item.id) : { done: 0, total: 0 }
-    return { ...item, childrenDone: done, childrenTotal: total, phase, shift, turn, panelEnd: !next || next.depth === 0,
+    return { ...item, childrenDone: done, childrenTotal: total, waitsForNextDate: waitsForNextDate(item.habit), phase, shift, turn, panelEnd: !next || next.depth === 0,
       isFirst: index === 0, fromCache: index === 0 && launchFromCache, heading: groupHeadings.get(item.id) }
-  })), [getChildrenProgress, groupHeadings, keepRows, launchFromCache, rows])
+  })), [getChildrenProgress, groupHeadings, keepRows, launchFromCache, rows, waitsForNextDate])
   return useMemo(() => markRows(still, selectedIds, collapsedIds), [collapsedIds, markRows, selectedIds, still])
 }
 
