@@ -156,11 +156,7 @@ export default [
       "local/no-raw-gradient": "error",
       "local/no-oklch-outside-web-tokens": "error",
 
-      // Staged at `warn`: 6 exported functions lack an explicit return type (query/keys.ts,
-      // tour/tour-mock-data.ts, types/habit.ts, utils/{google-calendar-auth,
-      // habit-form-helpers,notification-actions}.ts). This hardens the contract surface old
-      // mobile clients read, so the annotations are worth adding deliberately rather than
-      // inferring in bulk; flips to `error` once they land.
+      // WHY: `warn` until each exported function has an explicit return type.
       // https://github.com/thomasluizon/orbit-ui-mobile/issues/539
       "@typescript-eslint/explicit-module-boundary-types": "warn",
     },
