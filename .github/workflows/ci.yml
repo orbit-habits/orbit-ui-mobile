@@ -5,7 +5,6 @@ name: CI
 on:
   pull_request:
     branches: [main]
-  workflow_dispatch:
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -99,13 +98,14 @@ jobs:
       - id: api
         env: { BRANCH: "${{ github.head_ref }}", API: "https://github.com/orbit-habits/orbit-api.git" }
         run: |
-          refs=$(git ls-remote "$API" "refs/heads/$BRANCH" refs/heads/main)
+          for _ in 1 2 3; do refs=$(git ls-remote "$API" "refs/heads/$BRANCH" refs/heads/main) && break; sleep 5; done
           commit_of() { awk -v ref="refs/heads/$1" '$2 == ref { print $1 }' <<< "$refs"; }
           branch=$BRANCH
           sha=$(commit_of "$branch")
           if [ -z "$sha" ]; then branch=main; sha=$(commit_of main); fi
           test -n "$sha"
-          printf 'branch=%s\nsha=%s\n' "$branch" "$sha" | tee -a "$GITHUB_OUTPUT"
+          printf 'branch=%s\nsha=%s\n' "$branch" "$sha" >> "$GITHUB_OUTPUT"
+          echo "::notice::The flows test orbit-api $branch at $sha. To test a newer commit of it, run all the jobs again."
 
   # Each machine has its own API and database. It starts them while the web build runs, so it does not wait for that job with `needs`.
   flows:
