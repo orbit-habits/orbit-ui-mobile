@@ -209,7 +209,7 @@ function HabitLine({ line, big }: Readonly<{ line: string; big: boolean }>) {
   return big ? <div className="@container"><p style={{ fontSize: `clamp(32px, calc(100cqi / ${titleLineRatio(line)}), var(--size-name))` }} className="font-display font-semibold leading-[1.08] tracking-[-0.045em] text-[var(--primary-soft)]">{line}</p></div> : <Lead>{line}</Lead>
 }
 
-function HabitWords({ habit, wide, cleanDays, line, logged, canUseReminderTime, onLog, onUseReminderTime, completionDisabled }: Readonly<{
+function HabitWords({ habit, wide, cleanDays, line, logged, canUseReminderTime, onLog, onUseReminderTime, completionDisabled, completionReason }: Readonly<{
   habit: NormalizedHabit
   wide: boolean
   cleanDays: number | null
@@ -219,6 +219,7 @@ function HabitWords({ habit, wide, cleanDays, line, logged, canUseReminderTime, 
   onLog: () => void
   onUseReminderTime: () => void
   completionDisabled: boolean
+  completionReason?: string
 }>) {
   const t = useTranslations()
   const headingRef = useRef<HTMLHeadingElement>(null)
@@ -240,6 +241,7 @@ function HabitWords({ habit, wide, cleanDays, line, logged, canUseReminderTime, 
         <PillButton variant={logged || habit.isBadHabit ? 'ghost' : 'primary'} disabled={completionDisabled} leadingIcon={logged || habit.isBadHabit ? undefined : <Check size={20} strokeWidth={3} aria-hidden="true" />} onClick={onLog}>{logged ? t('habits.detail.undoLog') : t(habit.isBadHabit ? 'habits.actions.logSlip' : 'habits.logHabit')}</PillButton>
         {canUseReminderTime && !logged ? <ToolPill icon={Clock} disabled={completionDisabled} onPress={onUseReminderTime}>{t('habits.useReminderTime')}</ToolPill> : null}
       </ActionRow>
+      <span hidden data-completed={logged} data-reason={completionReason} />
       {habit.description ? <HabitDescription key={`${habit.id}:${habit.description}`} description={habit.description} /> : null}
     </header>
   )
@@ -821,7 +823,7 @@ function HabitDetailContent({ habitId, date, fromToday = false, parentId, profil
         </div>
         <div className="flex min-w-0 flex-col gap-6">
           <div>
-            <HabitWords habit={habit} wide={wideDesktop} cleanDays={cleanDays} line={kids ? progressLine : line} logged={logged} canUseReminderTime={Boolean(habit.dueTime) && !kids} onLog={() => { void writeLog(habitId, logged ? 'unlog' : 'log') }} onUseReminderTime={() => setTakenOpen(true)} completionDisabled={completionDisabled} />
+            <HabitWords habit={habit} wide={wideDesktop} cleanDays={cleanDays} line={kids ? progressLine : line} logged={logged} canUseReminderTime={Boolean(habit.dueTime) && !kids} onLog={() => { void writeLog(habitId, logged ? 'unlog' : 'log') }} onUseReminderTime={() => setTakenOpen(true)} completionDisabled={completionDisabled} completionReason={completionReason} />
             <LogDateError visible={invalidLogDate?.date === dateStr && invalidLogDate.habitId === habitId} />
             <CompletionBoundaryReason disabled={completionDisabled} reason={completionReason} />
             <LogsFailure failed={logsQuery.isError} known={logsKnown} onRetry={retryLogs} />

@@ -8,12 +8,11 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useHabitMutation } from './use-habit-mutation'
 import { profileKeys,habitKeys,habitListMutationKey,getTodayHabitList,invalidateDerivedHabitLogQueries,countHabitListWrites,waitForHabitListWrites } from '@orbit/shared/query'
 import { API } from '@orbit/shared/api'
-import { getAccountDay,deriveBulkLogStreakTransition,findHabitInList,buildSuccessfulLogPatch,normalizeHabits,buildChildrenIndex } from '@orbit/shared/utils'
+import { getAccountDay,deriveBulkLogStreakTransition,optimisticPatchEach,optimisticPatchHabits,buildSuccessfulLogPatch,normalizeHabits,buildChildrenIndex } from '@orbit/shared/utils'
 import type { BulkLogResult,BulkLogItemRequest } from '@orbit/shared/types/habit'
 import type { Profile } from '@orbit/shared/types/profile'
 import { type QueuedMarker,isQueuedResult,OfflineMutationPreflightError } from '@/lib/offline-mutations'
 import { performQueuedApiMutation } from '@/lib/queued-api-mutation'
-import { optimisticPatchHabit } from '@/lib/habit-optimistic-helpers'
 import { snapshotHabitLists,updateHabitLists,restoreHabitLists,restoreHabitCompletionForIds,updateHabitListsForDate,finalizeHabitMutation } from '@/lib/habit-mutation-helpers'
 import { useReviewReminderStore } from '@/stores/review-reminder-store'
 import { captureError } from '@/lib/sentry'
@@ -77,14 +76,9 @@ export function useBulkLogHabits(options: { manualRetry?: boolean } = {}) {
 
         account.assertCurrent()
         const previousLists = snapshotHabitLists(queryClient)
-        const completedIds = items.map((item) => item.habitId)
+        const completed = new Map(items.map((item) => [item.habitId, { isCompleted: true }]))
 
-        updateHabitLists(queryClient, (currentItems) =>
-          completedIds.reduce(
-            (nextItems, habitId) => optimisticPatchHabit(nextItems, habitId, { isCompleted: true }),
-            currentItems,
-          ),
-        )
+        updateHabitLists(queryClient, (currentItems) => optimisticPatchHabits(currentItems, completed))
 
         return { previousLists, account, occurrenceDate }
 
@@ -215,11 +209,7 @@ function createBulkLogHabitsOnSuccess(context: ReturnType<typeof useBulkLogHabit
     })
     const successfulIds = successfulEntries.map((entry) => entry.habitId)
     if (successfulIds.length === 0) return
-    updateHabitListsForDate(queryClient, today, (habits) =>
-      successfulIds.reduce((current, id) => {
-        const habit = findHabitInList(current, id)
-        return habit ? optimisticPatchHabit(current, id, buildSuccessfulLogPatch(habit)) : current
-      }, habits))
+    updateHabitListsForDate(queryClient, today, (habits) => optimisticPatchEach(habits, successfulIds, buildSuccessfulLogPatch))
     void profileRefresh?.then(() => {
       const profile = queryClient.getQueryData<Profile>(profileKeys.detail())
       if (!profile || !context.account.stillCurrent() || today !== getAccountDay(new Date(), profile.timeZone)) return

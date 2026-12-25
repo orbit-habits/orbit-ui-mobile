@@ -8,6 +8,7 @@ import { Composer } from '@/components/shell/composer'
 import { SHELL_SCROLLER_CLEARANCE, useShellScrollerClearance } from '@/components/shell/shell-scroller-clearance'
 import { useShellScrollToTopSlot } from '@/components/shell/shell-scroll-to-top-slot'
 import { useShellComposerSlot } from '@/components/shell/shell-composer-slot'
+import { useShellNoticeSlot } from '@/hooks/use-shell-notice-slot'
 import ProgressScreen from '@/app/(tabs)/progress'
 import { Toast } from '@/components/ui/app-toast'
 import { NotificationDeleteNotice } from '@/components/navigation/notification-delete-notice'
@@ -474,6 +475,33 @@ describe('Shell412 mobile', () => {
 
     expect(tree.root.findAll((node) => String(node.type) === 'SelectionTray')).toHaveLength(1)
     expect(tree.root.findAll((node) => String(node.type) === 'AstraComposer')).toHaveLength(0)
+  })
+
+  it('mounts Profile feedback above the tab bar without a composer', async () => {
+    function ProfileExportNotice() {
+      useShellNoticeSlot(
+        true,
+        () => React.createElement('ExportDone'),
+        'export-done',
+      )
+      return React.createElement('ProfileScreen')
+    }
+    let tree!: ReactTestRenderer
+    await TestRenderer.act(async () => {
+      tree = TestRenderer.create(
+        <Shell412
+          tabBar={React.createElement('TabBar')}
+        >
+          <ProfileExportNotice />
+        </Shell412>,
+      )
+      await Promise.resolve()
+    })
+
+    const notice = findByTestId(tree, 'shell-notice')[0]
+    expect(notice?.findAll((node) => String(node.type) === 'ExportDone')).toHaveLength(1)
+    expect(findByTestId(tree, 'shell-pinned-slot')).toHaveLength(0)
+    expect(findByTestId(tree, 'shell-tab-bar')).toHaveLength(1)
   })
 
   it('refreshes the Today composer tray when an image is selected and removed', async () => {

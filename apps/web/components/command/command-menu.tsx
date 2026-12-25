@@ -5,12 +5,12 @@ import { InlineLoadError } from '@/components/ui/inline-load-error'
 import { ChevronLeft, ChevronRight } from '@/components/ui/icons'
 import { ActionRow } from '@/components/ui/action-row'
 
-import { type KeyboardEvent, useEffect } from 'react'
+import { type KeyboardEvent, useEffect, useMemo } from 'react'
 import { requestHabitCreateNavigation } from '@/hooks/use-habit-create-navigation-guard'
 import { useRouter } from 'next/navigation'
 import { setRouteTransitionIntent } from '@/lib/motion/route-intent'
 import { useTranslations } from 'next-intl'
-import { Command, CommandEmpty, CommandGroup, CommandList } from 'cmdk'
+import { Command, CommandEmpty, CommandList } from 'cmdk'
 import { buildSearchEntries, buildSearchSections, searchCommands, type SearchCommandId, type SearchCommandPage } from '@orbit/shared/utils'
 import { useHabitSearch } from '@/hooks/use-habit-search'
 import { useAccountScopedState } from '@/hooks/use-session-reset'
@@ -19,9 +19,9 @@ import { Searching } from '@/components/search/search-states'
 import { useAppToast } from '@/hooks/use-app-toast'
 import { useOffline } from '@/hooks/use-offline'
 import { useLogHabit, useSkipHabit } from '@/hooks/use-habit-logging'
-import { CommandHabitItems, commandHabitValue } from './command-habit-items'
+import { CommandHabitSections, commandHabitValue } from './command-habit-items'
 import { CommandGroups } from './command-groups'
-import { CommandHabitSkeleton, CommandKeyHint, CommandSearchField, GROUP_CLASS } from './command-menu-chrome'
+import { CommandHabitSkeleton, CommandKeyHint, CommandSearchField } from './command-menu-chrome'
 import type { CommandNavigationItem } from './command-palette'
 
 interface CommandMenuProps {
@@ -57,8 +57,9 @@ export function CommandMenu({ navItems, onCreateHabit, onClose }: Readonly<Comma
   const onActionError = () => showError(t('errors.updateHabit'))
   const logHabit = useLogHabit()
   const skipHabit = useSkipHabit()
-  const entries = buildSearchEntries(search.data, search.query, page, search.today)
-  const sections = buildSearchSections(entries)
+  const { data, query, today } = search
+  const entries = useMemo(() => buildSearchEntries(data, query, page, today), [data, query, page, today])
+  const sections = useMemo(() => buildSearchSections(entries), [entries])
   const pageLabel = page === 'log' ? t('command.page.log') : t('command.page.skip')
   const showHabits = page !== null || search.text.trim() !== ''
   const visibleEntries = showHabits && !search.busy && !search.isError ? entries : []
@@ -96,7 +97,7 @@ export function CommandMenu({ navItems, onCreateHabit, onClose }: Readonly<Comma
       {showHabits && search.isSuccess && !search.busy && <CommandEmpty className="py-3 text-[13px] text-[var(--fg-3)] lg:col-span-2">{t('command.empty')}</CommandEmpty>}
       {showHabits && search.isError && <div className="px-4 py-3"><InlineLoadError message={t('habits.search.loadError')} onRetry={() => void search.refetch()} /></div>}
       <HabitSearchLoading show={showHabits && search.showLoading} text={search.text} heading={t('command.groups.search')} />
-      {showHabits && !search.busy && !search.isError && sections.map((section) => <CommandGroup key={section.id} heading={t(section.headingKey)} className={GROUP_CLASS} data-command-group={section.id}><CommandHabitItems today={search.today} disclose={page !== null} disabled={logHabit.isPending || skipHabit.isPending} entries={section.entries} query={search.query} onSelectHabit={(habit) => chooseHabit(habit.id)} /></CommandGroup>)}
+      {showHabits && !search.busy && !search.isError && <CommandHabitSections key={`${page} ${search.page} ${query}`} sections={sections} today={today} disclose={page !== null} disabled={logHabit.isPending || skipHabit.isPending} query={query} onSelectHabit={(habit) => chooseHabit(habit.id)} />}
       {page === null && <CommandGroups query={search.text} navItems={navItems} onSelect={chooseCommand} onNavigate={run} createRefusal={createRefusal} />}
       {showHabits && <div className="flex gap-3"><ActionRow>
         {search.page > 1 && <IconButton label={t('habits.search.previous')} disabled={search.busy} onClick={() => search.setPage(search.page - 1)}><ChevronLeft size={20} strokeWidth={1.5} aria-hidden="true" /></IconButton>}

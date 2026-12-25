@@ -43,7 +43,6 @@ module.exports = {
     const isSetter = (node) => {
       if (node?.type !== 'Identifier' || TIMERS.has(node.name)) return false
       const def = variableOf(node)?.defs[0]
-      if (def?.type === 'ImportBinding') return false
       if (def?.type === 'Variable' && def.node.id.type === 'ArrayPattern') {
         const init = def.node.init
         const hook = init?.type === 'CallExpression' ? calleeName(init.callee) : null

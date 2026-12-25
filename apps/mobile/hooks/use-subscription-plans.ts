@@ -3,7 +3,12 @@ import { useCallback } from 'react'
 import { pickQueryFields, subscriptionKeys, QUERY_STALE_TIMES } from '@orbit/shared/query'
 import { API } from '@orbit/shared/api'
 import type { SubscriptionPlans } from '@orbit/shared/types/subscription'
-import { applySubscriptionDiscount, getClientTimeZone } from '@orbit/shared/utils'
+import {
+  applySubscriptionDiscount,
+  formatPrice,
+  getClientTimeZone,
+  monthlyEquivalent,
+} from '@orbit/shared/utils'
 import { apiClient } from '@/lib/api-client'
 import { useAccountId } from '@/lib/account-scope'
 
@@ -41,6 +46,9 @@ export function useSubscriptionPlans(options: SubscriptionPlansQueryOptions = {}
   return pickQueryFields(query, ['isError', 'refetch'], {
     isLoading: accountId === null || query.isLoading,
     plans,
+    formatPrice,
     discountedAmount,
+    monthlyEquivalent,
   })
 }
+export { formatPrice, monthlyEquivalent } from '@orbit/shared/utils'

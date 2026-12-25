@@ -81,6 +81,10 @@ function headerLog(root: TestNode) {
   return { props: { logged: button.props.children === 'habits.detail.undoLog', onPress: (button.props.onClick ?? button.props.onPress) as () => void, disabled: Boolean(button.props.disabled) } }
 }
 
+function headerLogReason(root: TestNode): string {
+  return (root.findAll((node) => node.type === 'Text' && node.props.importantForAccessibility === 'no').at(0)?.props.children as string | undefined) ?? ''
+}
+
 function pressPillButton(root: TestNode, label: string) {
   const action = findPillButton(root, label)
   const onClick = action?.props.onClick ?? action?.props.onPress
@@ -1672,7 +1676,7 @@ describe('HabitDetailScreen', () => {
     let tree: ReturnType<typeof TestRenderer.create>
     TestRenderer.act(() => { tree = TestRenderer.create(<HabitDetailScreen habitId="habit-1" />) })
     const header = tree!.root.findByProps({ testID: 'habit-detail-header-row' }).parent
-    expect(header.findAllByType('Text').some((node: { props: { children?: string } }) => node.props.children === '')).toBe(false)
+    expect(header.findAllByType('Text').some((node: { props: { children?: string; importantForAccessibility?: string } }) => node.props.children === '' && node.props.importantForAccessibility !== 'no')).toBe(false)
   })
 
   it('omits the empty read-only schedule row for a habit without a frequency', () => {
@@ -1979,7 +1983,7 @@ describe('HabitDetailScreen', () => {
     TestRenderer.act(() => {
       tree = TestRenderer.create(<HabitDetailScreen habitId="habit-1" date="2026-08-19" />)
     })
-    expect(tree!.root.findAllByType('Text').filter((node: { props: { children?: string } }) => node.props.children === 'habits.todayBoundary.readOnly')).toHaveLength(1)
+    expect(tree!.root.findAllByType('Text').filter((node: { props: { children?: string; importantForAccessibility?: string } }) => node.props.children === 'habits.todayBoundary.readOnly' && node.props.importantForAccessibility !== 'no')).toHaveLength(1)
 
     await TestRenderer.act(async () => {
       tree!.root.findByProps({ testID: 'habit-checklist' }).props.onToggle(0)
@@ -2002,6 +2006,7 @@ describe('HabitDetailScreen', () => {
       vi.advanceTimersByTime(2_000)
     })
     expect(headerLog(tree!.root).props.disabled).toBe(true)
+    expect(headerLogReason(tree!.root)).toBe('habits.todayBoundary.readOnly')
     expect(tree!.root.findByProps({ testID: 'child-child-1' }).props.completionReadOnly).toBe(true)
     expect(textsOf(tree!.root)).toContain('habits.todayBoundary.readOnly')
   })

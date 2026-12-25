@@ -7,7 +7,7 @@ import { MARKETING_CONSENT_MILESTONE_KEY } from '@orbit/shared/stores'
 import { filterCalendarSyncEventsByDate } from '@orbit/shared/utils'
 import { CalendarDayDetail } from '@/components/calendar/calendar-day-detail'
 import { MarketingConsentPrompt } from '@/components/marketing-consent/marketing-consent-prompt'
-import { useEngagementPromptStore } from '@/stores/referral-prompt-store'
+import { useReferralPromptStore } from '@/stores/referral-prompt-store'
 import { useUIStore } from '@/stores/ui-store'
 import { holdAccount } from '@/__tests__/support/account-change'
 
@@ -31,7 +31,7 @@ const events = [
 
 beforeEach(() => {
   holdAccount('calendar-action-rows')
-  useEngagementPromptStore.setState(useEngagementPromptStore.getInitialState())
+  useReferralPromptStore.setState(useReferralPromptStore.getInitialState())
   useUIStore.setState(useUIStore.getInitialState())
   vi.useFakeTimers()
   vi.setSystemTime(new Date(`${day}T12:00:00Z`))
@@ -57,7 +57,7 @@ describe('calendar action rows with delayed marketing consent', () => {
     const card = screen.getByRole('region')
     expect(within(card).getByRole('button', { name: /Team meeting/ })).toBeVisible()
     await act(async () => {
-      useEngagementPromptStore.getState().armConsentPrompt(MARKETING_CONSENT_MILESTONE_KEY)
+      useReferralPromptStore.getState().armConsentPrompt(MARKETING_CONSENT_MILESTONE_KEY)
     })
     await act(async () => { await vi.advanceTimersByTimeAsync(500) })
     vi.useRealTimers()

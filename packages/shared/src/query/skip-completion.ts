@@ -3,7 +3,7 @@ import type { BulkSkipItemRequest } from '../types/habit'
 import type { UIStoreState } from '../stores/ui-store'
 import { buildChildrenIndex, normalizeHabits } from '../utils/habit-normalization'
 import { getAccountDay } from '../utils/dates'
-import { clearCachedOptimisticSkip, countHabitListWrites, getTodayHabitList, restoreCachedHabitSkip, waitForHabitListWrites } from './habit-cache'
+import { clearCachedOptimisticSkips, countHabitListWrites, getTodayHabitList, restoreCachedHabitSkip, waitForHabitListWrites } from './habit-cache'
 import { findHabitInList } from '../utils/habit-optimistic'
 import type { HabitListSnapshots } from './keys'
 
@@ -42,16 +42,16 @@ export function settleBulkSkippedHabits(
   rejectedIds: ReadonlySet<string>,
   occurrenceDate: string,
 ): BulkSkipItemRequest[] {
-  const confirmed: BulkSkipItemRequest[] = []
+  const confirmed: { habitId: string; date: string }[] = []
   for (const item of items) {
     const date = item.date ?? occurrenceDate
     if (rejectedIds.has(item.habitId)) {
       const previous = snapshots.flatMap(([, habits]) => habits ? [findHabitInList(habits, item.habitId)] : []).find((habit) => habit !== null)
       restoreCachedHabitSkip(queryClient, snapshots, item.habitId, { date, postponed: previous?.frequencyUnit === null })
     } else {
-      clearCachedOptimisticSkip(queryClient, item.habitId, date)
       confirmed.push({ habitId: item.habitId, date })
     }
   }
+  clearCachedOptimisticSkips(queryClient, confirmed)
   return confirmed
 }

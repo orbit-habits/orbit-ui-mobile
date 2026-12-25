@@ -14,6 +14,7 @@ import {
   getCalendarEntryMutationKey,
 } from '@orbit/shared/hooks'
 import { useCalendarEntryMutationLock } from '@/hooks/use-calendar-entry-mutation-lock'
+import { createTokensV2 } from '@/lib/theme'
 import { CalendarDayDetail } from '@/app/(tabs)/calendar/_components/calendar-day-detail'
 
 const navigation = vi.hoisted(() => ({ push: vi.fn() }))
@@ -141,7 +142,8 @@ function CalendarDayDetailHarness({
 }: RenderDetailProps): React.ReactElement {
   const showRecurring = useUIStore(state => state.calendarShowRecurring)
   const filteredEntries = filterRecurringEntries(entries, showRecurring)
-    const sourceEntryStates = React.useMemo(
+  const tokens = createTokensV2('purple', 'dark')
+  const sourceEntryStates = React.useMemo(
     () => new Map(entries.map((entry) => [
       getCalendarEntryMutationKey(selectedDate, entry.habitId),
       entry.status === 'completed',
@@ -183,6 +185,7 @@ function CalendarDayDetailHarness({
       onOpenEvents={onOpenEvents}
       displayTime={(time) => time}
       t={translate}
+      tokens={tokens}
     />
     </>
   )

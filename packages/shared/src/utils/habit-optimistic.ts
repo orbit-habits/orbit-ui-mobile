@@ -10,22 +10,23 @@ export type HabitTreeNode = HabitScheduleItem | HabitScheduleChild
 
 export const optimisticSkipMarker = '__optimisticSkip' as const
 
-function clearSkipMarkerFromNode<T extends HabitTreeNode>(node: T, habitId: string, date: string): T {
-  if (node.id === habitId &&
-    (node as T & { [optimisticSkipMarker]?: string })[optimisticSkipMarker] === date) {
-    const settled = { ...node }
-    delete (settled as T & { [optimisticSkipMarker]?: string })[optimisticSkipMarker]
-    return settled
-  }
-  const children = node.children.map((child) => clearSkipMarkerFromNode(child, habitId, date))
-  return children.some((child, index) => child !== node.children[index])
-    ? { ...node, children }
-    : node
+/** One skip of a habit on one day. */
+export interface HabitSkip { habitId: string; date: string }
+
+function clearSkipMarkersFromNode<T extends HabitTreeNode>(node: T, skips: ReadonlySet<string>): T {
+  const children = mapKeepingSame(node.children, (child) => clearSkipMarkersFromNode(child, skips))
+  const marker = (node as T & { [optimisticSkipMarker]?: string })[optimisticSkipMarker]
+  const marked = marker !== undefined && skips.has(`${node.id} ${marker}`)
+  if (!marked && children === node.children) return node
+  const settled = { ...node, children }
+  if (marked) delete (settled as T & { [optimisticSkipMarker]?: string })[optimisticSkipMarker]
+  return settled
 }
 
-export function clearOptimisticSkipMarker(items: HabitScheduleItem[], habitId: string, date: string): HabitScheduleItem[] {
-  const settled = items.map((item) => clearSkipMarkerFromNode(item, habitId, date))
-  return settled.some((item, index) => item !== items[index]) ? settled : items
+/** Clears the markers of all the skips in one walk of the list. */
+export function clearOptimisticSkipMarkers(items: HabitScheduleItem[], skips: readonly HabitSkip[]): HabitScheduleItem[] {
+  const wanted = new Set(skips.map(({ habitId, date }) => `${habitId} ${date}`))
+  return mapKeepingSame(items, (item) => clearSkipMarkersFromNode(item, wanted))
 }
 
 export function buildSuccessfulLogPatch(habit: HabitTreeNode): Partial<HabitScheduleItem> {
@@ -69,6 +70,21 @@ export function findHabitInList(
   }
 
   return null
+}
+
+/** Finds many habits in one walk of the list, so the cost does not grow with the number of habits that a person selects. */
+export function findHabitsInList(items: readonly HabitTreeNode[], habitIds: Iterable<string>): Map<string, HabitTreeNode> {
+  const wanted = new Set(habitIds)
+  const found = new Map<string, HabitTreeNode>()
+  const visit = (nodes: readonly HabitTreeNode[]) => {
+    for (const node of nodes) {
+      if (found.size === wanted.size) return
+      if (wanted.has(node.id) && !found.has(node.id)) found.set(node.id, node)
+      visit(node.children)
+    }
+  }
+  visit(items)
+  return found
 }
 
 /**
@@ -167,6 +183,28 @@ export function optimisticPatchHabit(
       ),
     )
   })
+}
+
+function patchNodes<T extends HabitTreeNode>(nodes: T[], patches: ReadonlyMap<string, Partial<HabitScheduleItem>>): T[] {
+  return mapKeepingSame(nodes, (node) => {
+    const next = withChildren(node, patchNodes(node.children, patches))
+    const patch = patches.get(node.id)
+    return patch ? { ...next, ...patch } : next
+  })
+}
+
+/** Patches many habits in one walk of the list. A habit that no patch touches keeps its object. */
+export function optimisticPatchHabits(items: HabitScheduleItem[], patches: ReadonlyMap<string, Partial<HabitScheduleItem>>): HabitScheduleItem[] {
+  return patches.size === 0 ? items : patchNodes(items, patches)
+}
+
+/** Patches each of the habits that the list holds with a patch made from its own state. */
+export function optimisticPatchEach(
+  items: HabitScheduleItem[],
+  habitIds: Iterable<string>,
+  patchOf: (habit: HabitTreeNode) => Partial<HabitScheduleItem>,
+): HabitScheduleItem[] {
+  return optimisticPatchHabits(items, new Map([...findHabitsInList(items, habitIds)].map(([id, habit]) => [id, patchOf(habit)])))
 }
 
 /** The days that a habit list asks for. */

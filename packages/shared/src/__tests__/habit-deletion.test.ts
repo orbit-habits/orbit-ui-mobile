@@ -21,8 +21,10 @@ describe('habit deletion cache lifecycle', () => {
     client.setQueryData(searchKey, { items: [habit, kept], page: 1, pageSize: 20, totalCount: 2, totalPages: 1 })
     client.setQueryData(calendarKey, { habits: [habit, kept], logs: { deleted: [], child: [], kept: [] } })
     client.setQueryData(habitKeys.detail('parent'), habitDetailSchema.parse({ ...kept, id: 'parent', children: [child] }))
+    client.setQueryData(habitKeys.fullDetail('parent'), { habit: habitDetailSchema.parse({ ...kept, id: 'parent', children: [child] }), metrics, logs: [] })
     for (const id of ['deleted', 'child', 'kept']) {
       client.setQueryData(habitKeys.detail(id), { ...detail, id })
+      client.setQueryData(habitKeys.fullDetail(id), { habit: { ...detail, id }, metrics, logs: [] })
       client.setQueryData(habitKeys.metrics(id), metrics)
       client.setQueryData(habitKeys.logs(id), [])
       client.setQueryData(habitKeys.rescheduleSuggestion(id), { date: null })
@@ -32,9 +34,10 @@ describe('habit deletion cache lifecycle', () => {
     expect(client.getQueryData(searchKey)).toMatchObject({ items: [kept], totalCount: 1 })
     expect(client.getQueryData(calendarKey)).toEqual({ habits: [kept], logs: { kept: [] } })
     expect(client.getQueryData(habitKeys.detail('parent'))).toMatchObject({ children: [] })
+    expect(client.getQueryData(habitKeys.fullDetail('parent'))).toMatchObject({ habit: { children: [] } })
     for (const id of ['deleted', 'child']) {
       expect(isCachedHabitDeleted(client, id)).toBe(true)
-      for (const key of [habitKeys.detail(id), habitKeys.logs(id), habitKeys.metrics(id), habitKeys.rescheduleSuggestion(id)]) {
+      for (const key of [habitKeys.detail(id), habitKeys.fullDetail(id), habitKeys.logs(id), habitKeys.metrics(id), habitKeys.rescheduleSuggestion(id)]) {
         expect(client.getQueryData(key)).toBeUndefined()
       }
     }

@@ -202,7 +202,7 @@ function RingCentre({ cleanDays, emoji, title, hasObject, color }: Readonly<{ cl
   return hasObject ? null : <View style={styles.centre}><HabitMark emoji={emoji} title={title} size="ring" /></View>
 }
 
-function Header({ ring, emoji, hasObject, habit, cleanDays, line, logged, canUseReminderTime, tokens, wide, onLog, onUseReminderTime, onOpenHistory, completionDisabled }: Readonly<{ ring: HabitRingModel | null; emoji?: string | null; hasObject: boolean; habit: NormalizedHabit; cleanDays: number | null; line: string; logged: boolean; canUseReminderTime: boolean; tokens: ReturnType<typeof createTokensV2>; wide: boolean; onLog: () => void; onUseReminderTime: () => void; onOpenHistory: () => void; completionDisabled: boolean }>) {
+function Header({ ring, emoji, hasObject, habit, cleanDays, line, logged, canUseReminderTime, tokens, wide, onLog, onUseReminderTime, onOpenHistory, completionDisabled, completionReason }: Readonly<{ ring: HabitRingModel | null; emoji?: string | null; hasObject: boolean; habit: NormalizedHabit; cleanDays: number | null; line: string; logged: boolean; canUseReminderTime: boolean; tokens: ReturnType<typeof createTokensV2>; wide: boolean; onLog: () => void; onUseReminderTime: () => void; onOpenHistory: () => void; completionDisabled: boolean; completionReason?: string }>) {
   const { t } = useTranslation()
   const { width } = useWindowDimensions()
   const titleType = responsiveTypeStyle('habitTitle', width)
@@ -222,6 +222,7 @@ function Header({ ring, emoji, hasObject, habit, cleanDays, line, logged, canUse
         <PillButton variant={logged || habit.isBadHabit ? 'ghost' : 'primary'} disabled={completionDisabled} leadingIcon={logged || habit.isBadHabit ? undefined : <Check size={20} strokeWidth={3} color="#fff" />} onPress={onLog}>{logged ? t('habits.detail.undoLog') : t(habit.isBadHabit ? 'habits.actions.logSlip' : 'habits.logHabit')}</PillButton>
         {canUseReminderTime && !logged ? <ToolPill icon={Clock} disabled={completionDisabled} onPress={onUseReminderTime}>{t('habits.useReminderTime')}</ToolPill> : null}
       </ActionRow>
+      <Text accessibilityElementsHidden importantForAccessibility="no" style={styles.hidden}>{completionReason ?? ''}</Text>
       {habit.description ? <HabitDescription key={`${habit.id}:${habit.description}`} description={habit.description} tokens={tokens} /> : null}
     </View>
   )
@@ -758,7 +759,7 @@ function HabitDetailContent({ habitId, date, fromToday = false, parentId, profil
     <HabitDetailFrame kids={kids} object={object} header={<HabitDetailNavigation parentId={parentId} onBack={back} onEdit={() => openEdit()} editLabel={t(getHabitTypeLabelKey(habit) === 'habits.form.typeTask' ? 'habits.editTask' : 'habits.editHabit')} menu={<HabitDetailMenu items={menuItems} onSelect={selectMenu} tokens={paper} />} />}>
       <View testID="habit-detail-content" style={styles.content}>
       <View>
-        <Header emoji={habit.emoji} hasObject={Boolean(object)} ring={kids ? null : ring} habit={habit} cleanDays={cleanDays} line={kids ? progressLine : line} logged={logged} canUseReminderTime={Boolean(habit.dueTime) && !kids} tokens={tokens} wide={false} onLog={() => { void writeLog(habitId, logged ? 'unlog' : 'log') }} onUseReminderTime={() => setTakenOpen(true)} onOpenHistory={openHistory} completionDisabled={completionDisabled} />
+        <Header emoji={habit.emoji} hasObject={Boolean(object)} ring={kids ? null : ring} habit={habit} cleanDays={cleanDays} line={kids ? progressLine : line} logged={logged} canUseReminderTime={Boolean(habit.dueTime) && !kids} tokens={tokens} wide={false} onLog={() => { void writeLog(habitId, logged ? 'unlog' : 'log') }} onUseReminderTime={() => setTakenOpen(true)} onOpenHistory={openHistory} completionDisabled={completionDisabled} completionReason={completionReason} />
         <LogDateError visible={invalidLogDate?.date === dateStr && invalidLogDate.habitId === habitId} tokens={tokens} />
         <CompletionBoundaryReason disabled={completionDisabled} reason={completionReason} tokens={tokens} />
         <LogsFailure failed={logsQuery.isError} known={logsKnown} onRetry={retryLogs} />
@@ -794,12 +795,22 @@ function HabitDetailContent({ habitId, date, fromToday = false, parentId, profil
 
 const styles = StyleSheet.create({
   retry: { alignItems: 'flex-start' },
+  reminders: { gap: 4 },
+  reminderHeading: { fontFamily: 'Geist_500Medium', fontSize: 14 },
+  reminderRow: { flexDirection: 'row', alignItems: 'center', minHeight: 32, gap: 8 },
+  reminderTime: { fontFamily: 'Geist_400Regular', fontSize: 14, fontVariant: ['tabular-nums'] },
   stripSection: { gap: 8 },
+  stripLabel: { fontFamily: 'Geist_400Regular', fontSize: 12, lineHeight: 16 },
+  navigation: { alignSelf: 'center', width: '100%', maxWidth: 652 },
   content: { alignSelf: 'center', width: '100%', maxWidth: 620, gap: 24 },
   summary: { fontFamily: 'Geist_400Regular', fontSize: 12, lineHeight: 16, fontVariant: ['tabular-nums'] },
   surface: { gap: 8 },
   header: { gap: 16 },
+  ways: { flexDirection: 'row', alignItems: 'center', gap: 24 },
   centre: { position: 'absolute', textAlign: 'center' },
+  hidden: { position: 'absolute', width: 1, height: 1, opacity: 0 },
+  headerActions: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  headerSpacer: { flex: 1 },
   headerCopy: { width: '100%', minWidth: 0, gap: 8 },
   muted: { fontFamily: 'Geist_400Regular', fontSize: 14, lineHeight: 20 },
   sectionTitle: { fontFamily: 'Geist_500Medium', fontSize: 14, lineHeight: 24 },
@@ -809,10 +820,23 @@ const styles = StyleSheet.create({
   childReason: { alignSelf: 'flex-end', paddingTop: SPACING.s4 + INTERACTION_FILL_CLEARANCE, paddingRight: SPACING.s12, paddingBottom: SPACING.s8 },
   historyActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   historyArrows: { width: TOUCH_TARGET_MIN * 2 + SIZES.ways.column },
+  statCard: { padding: SPACING.s24, borderRadius: 20 },
+  statRing: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, borderRadius: 20, borderWidth: 1 },
+  statRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', gap: 8, minHeight: 48, paddingVertical: SPACING.s8 },
+  statLabel: { flexGrow: 1, flexShrink: 1, fontFamily: 'Geist_400Regular', fontSize: 14, lineHeight: 20 },
+  statValueSlot: { marginStart: 'auto', flexShrink: 0, maxWidth: '100%', alignItems: 'flex-end' },
+  statValueLine: { flexDirection: 'row', alignItems: 'baseline' },
+  statValueStrut: { width: 0, opacity: 0 },
+  statValueSizer: { height: 0, opacity: 0 },
+  statValue: { minWidth: 0, textAlign: 'right', fontFamily: 'SpaceGrotesk_600SemiBold', fontSize: 22, lineHeight: 28.6, fontVariant: ['tabular-nums'] },
+  statValueSkeleton: { width: 48, height: 22, alignSelf: 'center' },
   headerMetadata: { paddingTop: SPACING.s12 },
+  tags: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  tag: { minWidth: 0, maxWidth: '100%', borderWidth: 1, borderRadius: 8 },
   rescueCard: { gap: 12 },
   rescueContent: { gap: 12 },
   rescueWait: { gap: 12 },
+  rescueWaitMascot: { alignSelf: 'flex-start' },
   rescueWaitRows: { gap: 8 },
   rescueValues: { gap: 4 },
   rescueDate: { fontFamily: 'SpaceGrotesk_500Medium', fontSize: 20, lineHeight: 26, fontVariant: ['tabular-nums'] },

@@ -508,6 +508,14 @@ export const logHabitResponseSchema = z.object({
 
 export type LogHabitResponse = z.infer<typeof logHabitResponseSchema>
 
+export const habitFullDetailSchema = z.object({
+  habit: habitDetailSchema,
+  metrics: z.lazy(() => habitMetricsSchema),
+  logs: z.array(habitLogSchema),
+})
+
+export type HabitFullDetail = z.infer<typeof habitFullDetailSchema>
+
 export const calendarMonthResponseSchema = z.object({
   habits: z.array(habitScheduleItemSchema),
   logs: z.record(z.string(), z.array(habitLogSchema)),

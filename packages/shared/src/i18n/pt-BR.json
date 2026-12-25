@@ -1339,6 +1339,7 @@
     "missedCount": "Sem registro",
     "emptyMonth": "Nenhum hábito estava agendado neste mês.",
     "futureMonth": "Este mês ainda não chegou.",
+    "emptyStat": "sem dados",
     "loading": "Carregando",
     "loadError": "Não foi possível carregar o calendário. Tente de novo.",
     "dayDetail": {
@@ -4581,6 +4582,7 @@
     "apiKeys": "Chaves de API",
     "apiKeysDescription": "As chaves de API deixam ferramentas externas acessarem seus dados do Orbit",
     "createKey": "Criar chave",
+    "revealHeading": "Chave de API criada",
     "noKeys": "Nenhuma chave de API ainda",
     "keyName": "Onde você vai usar a chave?",
     "keyNamePlaceholder": "ex: Claude Desktop",

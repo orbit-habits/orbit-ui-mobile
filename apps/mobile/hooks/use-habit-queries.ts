@@ -20,6 +20,7 @@ import type {
 import {
   createPaginatedSchema,
   habitDetailSchema,
+  habitFullDetailSchema,
   habitMetricsSchema,
   habitScheduleItemSchema,
 } from '@orbit/shared/types/habit'
@@ -153,6 +154,20 @@ export function useHabitLogs(id: string | null) {
   })
 }
 
+export function useHabitFullDetail(id: string | null) {
+  'use no memo' // WHY: React Compiler would cache the deleted check, so a restored habit would stay disabled. https://react.dev/reference/react-compiler/directives/use-no-memo
+  const queryClient = useQueryClient()
+  return useQuery({
+    queryKey: habitKeys.fullDetail(id ?? ''),
+    queryFn: async ({ signal }) => {
+      if (id && isCachedHabitDeleted(queryClient, id)) throw new CancelledError({ silent: true })
+      return habitFullDetailSchema.parse(await apiClient<unknown>(API.habits.detail(id ?? ''), { signal }))
+    },
+    enabled: !!id && !isCachedHabitDeleted(queryClient, id),
+    staleTime: QUERY_STALE_TIMES.habits,
+  })
+}
+
 function useHabitCountQuery() {
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated)
   return useQuery({
@@ -166,11 +181,20 @@ function useHabitCountQuery() {
   })
 }
 
+export function useTotalHabitCount(): number {
+  return useHabitCountQuery().data ?? 0
+}
+
 /** Total habit count plus whether the count query has settled, for gating first-run decisions. */
 export function useHabitCountLoaded(): { count: number; isLoaded: boolean; isPending: boolean } {
   const query = useHabitCountQuery()
   return { count: query.data ?? 0, isLoaded: query.isSuccess, isPending: query.isPending && query.errorUpdateCount === 0 }
 }
+
+export {
+  normalizeHabits,
+  sortNormalizedHabits as sortByPosition,
+} from '@orbit/shared/utils'
 
 export function useSearchHabits(filters: HabitsFilter) {
   'use no memo' // WHY: React Compiler would cache the query select, so it would not run again on a new day. https://react.dev/reference/react-compiler/directives/use-no-memo

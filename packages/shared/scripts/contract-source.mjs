@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url'
 
 export const sharedRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 export const generatedDirectory = 'src/types/__generated__'
+export const contractFiles = ['api.generated.ts', 'api.spec.commit', 'api.spec.selection.json']
 const identityKeys = ['id', 'httpVersion', 'revision', 'documentName', 'path']
 const catalogKeys = [...identityKeys, 'deprecated', 'replacement']
 

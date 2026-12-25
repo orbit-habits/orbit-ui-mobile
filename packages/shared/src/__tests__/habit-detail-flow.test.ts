@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { HabitLog } from '../types/calendar'
-import { habitDetailSchema, normalizedHabitSchema, updateHabitRequestSchema, type HabitMetrics, type UpdateHabitRequest } from '../types/habit'
+import { habitDetailSchema, habitFullDetailSchema, normalizedHabitSchema, updateHabitRequestSchema, type HabitMetrics, type UpdateHabitRequest } from '../types/habit'
 import { normalizeHabitDetailForDrill } from '../utils/drill-navigation'
 import {
   appendHabitDetailChild, buildHabitDetailUpdateRequest, buildHabitDetailChildDateModel, buildHabitHistoryMonth, buildHabitRing, habitRecentTurns, canNavigateHabitHistoryBack, canNavigateHabitHistoryForward, buildHabitDetailReminderRows, isHabitDetailCompletionDisabled, hasAuthoritativeHabitRelationshipState, isHabitHistoryMonthLoaded, isHabitSlipping, mergeHabitDetailWithScopedHabit, removeHabitDetailChild, shouldShowHabitMetrics,
@@ -787,9 +787,10 @@ describe('habit detail flow model', () => {
     expect(ring.points.slice(-3)).toEqual(['done', 'open', 'done'])
   })
 
-  it('accepts nullable origins in the detail contract and rejects malformed origins', () => {
+  it('accepts nullable origins in both detail contracts and rejects malformed origins', () => {
     const detail = { ...makeHabitDetail(), scheduledStartDate: '2026-01-31' }
     expect(habitDetailSchema.parse(detail)).toMatchObject(detail)
+    expect(habitFullDetailSchema.parse({ habit: detail, metrics: { currentStreak: 0, longestStreak: 0, weeklyCompletionRate: 0, monthlyCompletionRate: 0, totalCompletions: 0, lastCompletedDate: null }, logs: [] }).habit).toMatchObject(detail)
     expect(habitDetailSchema.parse({ ...detail, scheduledStartDate: null })).toMatchObject({ scheduledStartDate: null })
     for (const origin of [{ scheduledStartDate: '2026-02-30' }, { scheduledStartDate: '2026-01-31T00:00:00Z' }]) {
       expect(habitDetailSchema.safeParse({ ...detail, ...origin }).success).toBe(false)

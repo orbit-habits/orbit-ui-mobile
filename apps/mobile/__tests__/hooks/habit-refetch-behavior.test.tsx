@@ -5,7 +5,7 @@ import { habitKeys } from '@orbit/shared/query'
 import { createMockHabitScheduleItem } from '@orbit/shared/__tests__/factories'
 import { formatAPIDate } from '@orbit/shared/utils'
 import { finalizeHabitMutation } from '@/lib/habit-mutation-helpers'
-import { useHabits, useHabitCountLoaded } from '@/hooks/use-habit-queries'
+import { useHabits, useTotalHabitCount } from '@/hooks/use-habit-queries'
 
 const TestRenderer = require('react-test-renderer')
 const mocks = vi.hoisted(() => ({ apiClient: vi.fn(), syncWidgetData: vi.fn(async () => {}) }))
@@ -61,7 +61,7 @@ describe('habit request budget on mobile', () => {
     const filters = { dateFrom: date, dateTo: date, includeOverdue: true }
     function Today() {
       useHabits(filters, { completeDay: true })
-      useHabitCountLoaded()
+      useTotalHabitCount()
       return null
     }
 
