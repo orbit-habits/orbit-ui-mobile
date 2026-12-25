@@ -22,7 +22,6 @@ import { createTokensV2 } from '@/lib/theme'
 import { useChatStore } from '@/stores/chat-store'
 import { useUIStore } from '@/stores/ui-store'
 
-vi.mock('@/hooks/use-flag', () => ({ useFlag: () => false }))
 vi.mock('@/components/ui/sheet', async () => await import('@/__tests__/support/sheet-double'))
 
 const habitsById = vi.hoisted(() => new Map<string, unknown>())
