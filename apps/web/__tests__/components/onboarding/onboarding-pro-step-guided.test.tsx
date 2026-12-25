@@ -23,8 +23,6 @@ vi.mock('@/hooks/use-subscription-plans', () => ({
     plans: { monthly: { unitAmount: 1990 }, yearly: { unitAmount: 11880 }, currency: 'brl', savingsPercent: 50, couponPercentOff: null },
     isLoading: false, isError: false, refetch: vi.fn(), discountedAmount: (amount: number) => amount,
   }),
-  formatPrice: (amount: number, currency: string) => `${currency} ${(amount / 100).toFixed(2)}`,
-  monthlyEquivalent: (amount: number) => Math.round(amount / 12),
 }))
 vi.mock('@/hooks/use-stripe-checkout', () => ({ useStripeCheckout: () => ({ checkout: mocks.checkout, checkoutLoading: null, checkoutError: '' }) }))
 vi.mock('next/navigation', () => ({ useRouter: () => ({ back: vi.fn() }) }))

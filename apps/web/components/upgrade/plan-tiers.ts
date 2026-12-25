@@ -1,5 +1,6 @@
+import { formatPrice, monthlyEquivalent } from '@orbit/shared/utils'
 import type { useTranslations } from 'next-intl'
-import { formatPrice, monthlyEquivalent, type useSubscriptionPlans } from '@/hooks/use-subscription-plans'
+import type { useSubscriptionPlans } from '@/hooks/use-subscription-plans'
 
 type SubscriptionInterval = 'monthly' | 'yearly'
 

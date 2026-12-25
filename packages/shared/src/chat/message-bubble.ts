@@ -56,7 +56,7 @@ export interface MessageBubbleView {
   outcomes: ReturnType<typeof selectMessageOperationBlocks>['outcomes']
 }
 
-export function getMessageBubbleView(props: MessageBubbleProps, dismissedBreakdowns: ReadonlySet<string>): MessageBubbleView {
+export function getMessageBubbleView(props: MessageBubbleProps): MessageBubbleView {
   const { message, isStreaming = false, context } = props
   const isUser = message.role === 'user'
   const operationBlocks = selectMessageOperationBlocks(message)
@@ -84,17 +84,17 @@ export function getMessageBubbleView(props: MessageBubbleProps, dismissedBreakdo
     relatedSurfaces: getRelatedSurfaces([...(message.relatedSurfaces ?? []),
       ...(parts.some(part => part.type === 'block' && part.part.kind === 'gamification') ? ['gamification'] : [])]),
     nonSuggestionActions: actions.nonSuggestionActions,
-    suggestions: actions.suggestionActions.flatMap(action => {
+    suggestions: actions.suggestionActions.map(action => {
       const key = action.entityId ?? action.entityName ?? 'suggestion'
-      return dismissedBreakdowns.has(key) ? [] : [{ key, cardKey: `${message.correlationId ?? message.id}:${key}`, parentName: action.entityName || 'Habit',
-        subHabits: action.suggestedSubHabits ?? [], warning: action.conflictWarning }]
+      return { key, cardKey: `${message.correlationId ?? message.id}:${key}`, parentName: action.entityName || 'Habit',
+        subHabits: action.suggestedSubHabits ?? [], warning: action.conflictWarning }
     }),
     outcomes,
   }
 }
 
 export function getChatCompletionText(message: ChatMessage, words: { ready: string; unreadable: string }): string {
-  const view = getMessageBubbleView({ message }, new Set())
+  const view = getMessageBubbleView({ message })
   if (view.showUnreadableReply) return words.unreadable
   return view.parts.flatMap(part => part.type === 'text' ? [part.text] : []).join('\n').trim() || words.ready
 }

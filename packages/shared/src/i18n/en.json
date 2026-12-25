@@ -4582,7 +4582,6 @@
     "apiKeys": "API Keys",
     "apiKeysDescription": "API keys let external tools access your Orbit data on your behalf",
     "createKey": "Create key",
-    "revealHeading": "API Key Created",
     "noKeys": "No API keys yet",
     "keyName": "Where will you use it?",
     "keyNamePlaceholder": "e.g. Claude Desktop",

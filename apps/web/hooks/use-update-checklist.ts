@@ -29,7 +29,6 @@ export function useUpdateChecklist() {
       await Promise.all([
         queryClient.cancelQueries({ queryKey: habitKeys.lists() }),
         queryClient.cancelQueries({ queryKey: habitKeys.detail(habitId) }),
-        queryClient.cancelQueries({ queryKey: habitKeys.fullDetail(habitId) }),
       ])
       if (!account.stillCurrent()) throw new Error('Account changed')
 
@@ -40,9 +39,9 @@ export function useUpdateChecklist() {
         { queryKey: habitKeys.lists() },
         (old) => old ? optimisticUpdateChecklist(old, habitId, items) : old,
       )
-      const { previousDetail, previousFullDetail } = applyHabitChecklistDetails(queryClient, habitId, items)
+      const { previousDetail } = applyHabitChecklistDetails(queryClient, habitId, items)
 
-      return { previousLists, previousDetail, previousFullDetail }
+      return { previousLists, previousDetail }
     },
 
     onError: (_err, { habitId, items }, context) => {

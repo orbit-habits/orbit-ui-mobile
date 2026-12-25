@@ -357,7 +357,7 @@ beforeEach(() => measureClampedPersonalText())
 const TWO_FAKE_ANIMATION_FRAMES_WITH_SLACK_MS = 100
 const openHistory = () => fireEvent.click(screen.getAllByRole('button', { name: 'history' })[0]!)
 const dateQuestion = /^confirm-habits\.detail\.logDate(Unlog)?Question/
-const completedState = () => document.querySelector('[data-completed]')
+const isLogged = () => screen.queryByRole('button', { name: 'habits.detail.undoLog' }) !== null
 
 describe('HabitDetailScreen', () => {
   beforeEach(() => {
@@ -458,7 +458,7 @@ describe('HabitDetailScreen', () => {
     ])
     render(<HabitDetailScreen habitId="habit-1" date="2026-08-28" />)
     expect(screen.getByText('habits.drillProgress:1/1')).toBeVisible()
-    expect(completedState()).toHaveAttribute('data-completed', 'false')
+    expect(isLogged()).toBe(false)
   })
 
   it('shows empty, overdue and done status in the leaf header', () => {
@@ -467,17 +467,17 @@ describe('HabitDetailScreen', () => {
     const view = render(<HabitDetailScreen habitId="habit-1" date="2026-08-28" />)
     expect(screen.queryByText(/habits\.drillProgress/)).toBeNull()
     expect(screen.getByRole('button', { name: 'habits.logHabit' })).toBeEnabled()
-    expect(completedState()).toHaveAttribute('data-completed', 'false')
+    expect(isLogged()).toBe(false)
 
     mocks.scopedHabits.set('habit-1', { ...makeScopedParent(), isOverdue: true })
     view.rerender(<HabitDetailScreen habitId="habit-1" date="2026-08-28" />)
     expect(screen.getByRole('button', { name: 'habits.logHabit' })).toBeEnabled()
-    expect(completedState()).toHaveAttribute('data-completed', 'false')
+    expect(isLogged()).toBe(false)
 
     mocks.logs = [{ id: 'selected', date: '2026-08-28', value: 1, createdAtUtc: '2026-08-28T12:00:00Z' }]
     view.rerender(<HabitDetailScreen habitId="habit-1" date="2026-08-28" />)
     expect(screen.getByRole('button', { name: 'habits.detail.undoLog' })).toBeVisible()
-    expect(completedState()).toHaveAttribute('data-completed', 'true')
+    expect(isLogged()).toBe(true)
   })
 
   it.each(['absent', 'irrelevant'])('excludes a %s not-scheduled child from the header fraction', (state) => {
@@ -499,7 +499,7 @@ describe('HabitDetailScreen', () => {
     mocks.scopedHabits = new Map([['child-1', makeScopedChild('2026-08-28')]])
     render(<HabitDetailScreen habitId="habit-1" date="2026-08-28" />)
     expect(screen.queryByText(/habits\.drillProgress/)).toBeNull()
-    expect(completedState()).toHaveAttribute('data-completed', 'false')
+    expect(isLogged()).toBe(false)
   })
 
   it.each(['absent', 'irrelevant'])('shows no fraction when all selected day children are %s', (state) => {
@@ -510,7 +510,7 @@ describe('HabitDetailScreen', () => {
     })
     render(<HabitDetailScreen habitId="habit-1" date="2026-08-28" />)
     expect(screen.queryByText(/habits\.drillProgress/)).toBeNull()
-    expect(completedState()).toHaveAttribute('data-completed', 'false')
+    expect(isLogged()).toBe(false)
   })
 
   it.each([0, 1, 2])('shows the selected day fraction for an unlogged parent with %i children done', (done) => {
@@ -524,11 +524,11 @@ describe('HabitDetailScreen', () => {
     }]))
     const view = render(<HabitDetailScreen habitId="habit-1" date="2026-08-28" />)
     expect(screen.getByText(`habits.drillProgress:${done}/2`)).toBeVisible()
-    expect(completedState()).toHaveAttribute('data-completed', 'false')
+    expect(isLogged()).toBe(false)
 
     mocks.logs = [{ id: 'selected', date: '2026-08-28', value: 1, createdAtUtc: '2026-08-28T12:00:00Z' }]
     view.rerender(<HabitDetailScreen habitId="habit-1" date="2026-08-28" />)
-    expect(completedState()).toHaveAttribute('data-completed', 'true')
+    expect(isLogged()).toBe(true)
   })
 
   it.each(['ready', 'loading', 'error'])('keeps a leaf creation row without an empty inside section when day habits are %s', (state) => {
@@ -1259,7 +1259,6 @@ describe('HabitDetailScreen', () => {
     render(<HabitDetailScreen habitId="habit-1" date="2026-08-19" />)
 
     expect(screen.getByRole('button', { name: 'habits.logHabit' })).toBeDisabled()
-    expect(completedState()).toHaveAttribute('data-reason', 'habits.todayBoundary.readOnly')
     expect(screen.getByTestId('child-child-1')).toBeDisabled()
     expect(screen.getByText('habits.todayBoundary.readOnly')).toBeVisible()
   })
@@ -1272,7 +1271,7 @@ describe('HabitDetailScreen', () => {
     vi.setSystemTime(new Date('2026-08-30T12:00:00Z'))
     view.rerender(<HabitDetailScreen habitId="habit-1" date="2026-08-23" />)
     expect(screen.getByRole('button', { name: 'habits.logHabit' })).toBeDisabled()
-    expect(completedState()).toHaveAttribute('data-reason', 'habits.todayBoundary.readOnly')
+    expect(screen.getByText('habits.todayBoundary.readOnly')).toBeVisible()
     expect(screen.getByTestId('child-child-1')).toHaveAttribute('data-completion-read-only', 'true')
   })
 

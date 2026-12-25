@@ -36,7 +36,7 @@ function useNowTime(timeZone: string | null): string {
 export function CalendarDayPanel({ state, showTitle = true }: Readonly<{ state: CalendarScreenState; showTitle?: boolean }>) {
   const { t } = useTranslation()
   const { create, refused } = useCalendarCreateHabit()
-  const { selectedDay, formattedSelectedDate, monthDayEntries, filteredEntries, selectedCalendarEvents, showEventSource, calendarEventsState, refetchCalendarEvents, openImport, router, completedCount, selectedDayLoggable, pendingEntryStates, changeSelectedEntry, displayTime, tokens, monthDisplayState, view, dayFailed, refresh } = state
+  const { selectedDay, formattedSelectedDate, monthDayEntries, filteredEntries, selectedCalendarEvents, showEventSource, calendarEventsState, refetchCalendarEvents, openImport, router, completedCount, selectedDayLoggable, pendingEntryStates, changeSelectedEntry, displayTime, monthDisplayState, view, dayFailed, refresh } = state
   return (
     <CalendarDayDetail
       loadingLabel={view === 'range' ? undefined : calendarDayLoadingLabel(monthDisplayState, t('calendar.loading'))}
@@ -61,7 +61,6 @@ export function CalendarDayPanel({ state, showTitle = true }: Readonly<{ state: 
       onGoToDay={() => router.push(`/?date=${selectedDay}`)}
       displayTime={displayTime}
       t={t}
-      tokens={tokens}
     />
   )
 }

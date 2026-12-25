@@ -32,8 +32,8 @@ describe('chat final message fields', () => {
 
   it('announces visible recovery for a missing sole answer and shows the words while they arrive', () => {
     const message = makeHeldHabitMessage({ content: '', pendingOperations: [], actions: [], operations: [] })
-    expect(getMessageBubbleView({ message }, new Set()).showUnreadableReply).toBe(true)
-    expect(getMessageBubbleView({ message: { ...message, content: 'Provisional introduction' }, isStreaming: true }, new Set()).parts).toMatchObject([{ type: 'text', text: 'Provisional introduction' }])
+    expect(getMessageBubbleView({ message }).showUnreadableReply).toBe(true)
+    expect(getMessageBubbleView({ message: { ...message, content: 'Provisional introduction' }, isStreaming: true }).parts).toMatchObject([{ type: 'text', text: 'Provisional introduction' }])
   })
 })
 
@@ -55,7 +55,7 @@ it.each([
   const fields = buildChatFinalMessageFields(response, [])
   expect(fields.parts).toEqual(parts)
   const message = makeHeldHabitMessage({ ...fields, pendingOperations: [] })
-  expect(getMessageBubbleView({ message }, new Set()).parts).toMatchObject([{ type: 'block', part: parts[0] }, { type: 'text', text }])
+  expect(getMessageBubbleView({ message }).parts).toMatchObject([{ type: 'block', part: parts[0] }, { type: 'text', text }])
   expect(getChatCompletionText(message, { ready: 'Ready', unreadable: 'Retry' })).toContain(text)
 })
 

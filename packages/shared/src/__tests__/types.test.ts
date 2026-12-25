@@ -10,7 +10,6 @@ import {
   createHabitRequestSchema,
   habitDetailSchema,
   habitDetailChildSchema,
-  habitFullDetailSchema,
   habitScheduleChildSchema,
   habitScheduleItemSchema,
 } from '../types/habit'
@@ -135,22 +134,11 @@ describe('habit schemas', () => {
   it.each([
     { startDate: '2026-08-28', schedule: 'Recurring' },
     {},
-  ])('preserves creation fields in full detail and its nested children: %j', (fields) => {
+  ])('preserves creation fields in the detail and its nested children: %j', (fields) => {
     const child = { ...createMockHabitScheduleChild(), ...fields }
-    const parsed = habitFullDetailSchema.parse({
-      habit: { ...createMockHabit(), ...fields, children: [{ ...child, children: [child] }] },
-      metrics: {
-        currentStreak: 0,
-        longestStreak: 0,
-        weeklyCompletionRate: 0,
-        monthlyCompletionRate: 0,
-        totalCompletions: 0,
-        lastCompletedDate: null,
-      },
-      logs: [],
-    })
+    const parsed = habitDetailSchema.parse({ ...createMockHabit(), ...fields, children: [{ ...child, children: [child] }] })
 
-    for (const habit of [parsed.habit, parsed.habit.children[0], parsed.habit.children[0]?.children[0]]) {
+    for (const habit of [parsed, parsed.children[0], parsed.children[0]?.children[0]]) {
       expect(habit).toBeDefined()
       expect(habit?.startDate).toBe('startDate' in fields ? fields.startDate : undefined)
       expect(habit?.schedule).toBe('schedule' in fields ? fields.schedule : undefined)

@@ -36,7 +36,3 @@ export function getAccountIdFromPayload(payload: JwtSessionPayload | null): stri
     ?? payload.sub
     ?? null
 }
-
-export function getAccountIdFromToken(token: string): string | null {
-  return getAccountIdFromPayload(decodeJwtPayload(token))
-}

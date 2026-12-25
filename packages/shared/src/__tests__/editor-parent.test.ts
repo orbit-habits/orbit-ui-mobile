@@ -110,18 +110,14 @@ it('moves old/new parent detail and full-detail membership in the same reversibl
   client.setQueryData(habitKeys.detail(moving.id), moving)
   client.setQueryData(habitKeys.detail(parentId), oldParent)
   client.setQueryData(habitKeys.detail(nextParent.id), nextParent)
-  const full = { habit: oldParent, metrics: {}, logs: [] }
-  client.setQueryData(habitKeys.fullDetail(parentId), full)
   const updates = updateCachedHabitDetails(client, (habit) => habit.id === moving.id ? { title: 'Together', parentId: nextParent.id, checklistItems: [{ text: 'Same', isChecked: true }, { text: 'Same', isChecked: false }] } : {}, { habitId: moving.id, parentId: nextParent.id })
   expect(client.getQueryData(habitKeys.detail(parentId))).toMatchObject({ children: [] })
   expect(client.getQueryData(habitKeys.detail(nextParent.id))).toMatchObject({ children: [{ id: moving.id, title: 'Together' }] })
   expect(client.getQueryData(habitKeys.detail(moving.id))).toMatchObject({ parentId: 'next', title: 'Together' })
-  expect(client.getQueryData(habitKeys.fullDetail(parentId))).toMatchObject({ habit: { children: [] } })
   restoreCachedHabitDetails(client, updates)
   expect(client.getQueryData(habitKeys.detail(parentId))).toEqual(oldParent)
   expect(client.getQueryData(habitKeys.detail(nextParent.id))).toEqual(nextParent)
   expect(client.getQueryData(habitKeys.detail(moving.id))).toEqual(moving)
-  expect(client.getQueryData(habitKeys.fullDetail(parentId))).toEqual(full)
   client.clear()
 })
 
@@ -176,7 +172,7 @@ it('finds parent names through cached detail branches, full detail and filtered 
   const parent = { ...makeHabitDetail(), id: 'parent', children: [nested] }
   const other = { ...makeHabitDetail(), id: 'other', children: [] }
   client.setQueryData(habitKeys.detail(parent.id), parent)
-  client.setQueryData(habitKeys.fullDetail(other.id), { habit: other, metrics: {}, logs: [] })
+  client.setQueryData(habitKeys.detail(other.id), other)
   client.setQueryData(habitKeys.list({ search: 'filtered' }), [makeHabitScheduleItem({ id: 'filtered', children: [] })])
   expect(findCachedHabitDetail(client, nested.id)).toEqual(nested)
   expect(findCachedHabitDetail(client, other.id)).toEqual(other)
@@ -185,7 +181,7 @@ it('finds parent names through cached detail branches, full detail and filtered 
   const updates = updateCachedHabitDetails(client, () => ({}), { habitId: nested.id, parentId: other.id })
   invalidateHabitParentDetails(client, updates, nested.id)
   expect(client.getQueryState(habitKeys.detail(parent.id))?.isInvalidated).toBe(true)
-  expect(client.getQueryState(habitKeys.fullDetail(other.id))?.isInvalidated).toBe(true)
+  expect(client.getQueryState(habitKeys.detail(other.id))?.isInvalidated).toBe(true)
   invalidateHabitParentDetails(client, undefined, nested.id)
   client.clear()
 })

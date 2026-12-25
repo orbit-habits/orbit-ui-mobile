@@ -41,9 +41,7 @@ import { useUndoToast } from '@/hooks/use-undo-toast'
 
 const pendingCreateGoalIds = new WeakMap<CreateGoalRequest, string>()
 export {
-  type NormalizedGoalsData,
   useGoalDetail,
-  useGoalMetrics,
   useGoals,
 } from './use-goal-queries'
 

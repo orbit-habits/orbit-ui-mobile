@@ -98,7 +98,7 @@ function useCreateFlowState(props: ApiKeyCreateFlowProps) {
   const go = (target: ApiKeyQuestionStep, towards: 1 | -1) => { setDirection(towards); setStep(target) }
   const advance = () => { if (next) go(next, 1) }
   const back = previous ? () => go(previous, -1) : undefined
-  return { step: current, steps, index, direction, name, setName, scopes, setScopes, nameFocus, setNameFocus, expiryFocus, setExpiryFocus, advance, back, go }
+  return { step: current, question: step, steps, index, direction, name, setName, scopes, setScopes, nameFocus, setNameFocus, expiryFocus, setExpiryFocus, advance, back, go }
 }
 
 /** API key creation as a one-question flow: the place, the access, the scope of a scoped key, the expiry, then the key shown once. No mascot. The step-up stays. */
@@ -169,7 +169,7 @@ export function ApiKeyCreateFlow(props: Readonly<ApiKeyCreateFlowProps>) {
         <SentenceScreen
           top={top}
           scene={PROFILE_SCENES.keyNew}
-          title={t(API_KEY_CREATE_QUESTION_KEYS[flow.step])}
+          title={t(API_KEY_CREATE_QUESTION_KEYS[flow.question])}
           desk={(
             <Desk ways={primary ? <PillButton disabled={primary.disabled} loading={primary.loading} onPress={primary.onPress}>{primary.label}</PillButton> : null}>
               {describeOptions(flow, props, t, (expiresAt) => { void submit(expiresAt) })}
@@ -190,7 +190,7 @@ type FlowState = ReturnType<typeof useCreateFlowState>
 function describePrimary(flow: FlowState, props: ApiKeyCreateFlowProps, t: TFunction, onContinue: () => void, onCreate: () => void) {
   const primary = apiKeyCreatePrimary(flow.step)
   if (!primary) return undefined
-  const onPress = { continue: onContinue, create: onCreate, close: props.onClose }[primary.action]
+  const onPress = { continue: onContinue, create: onCreate }[primary.action]
   return { label: t(primary.labelKey), onPress, disabled: flow.step === 'scope' && flow.scopes.length === 0, ...(primary.action === 'create' ? { loading: props.busy } : {}) }
 }
 

@@ -139,8 +139,7 @@ interface MoveParentOptionsDeps {
   t: (key: string, params?: Record<string, number>) => string
 }
 
-/** Depth of a habit in the tree (0 = top level), by walking parent links. */
-export function getHabitDepth(
+function getHabitDepth(
   habitsById: ReadonlyMap<string, NormalizedHabit>,
   habitId: string,
 ): number {
@@ -153,8 +152,7 @@ export function getHabitDepth(
   return depth
 }
 
-/** Deepest depth reachable below (and including) a habit, given a base depth. */
-export function getSubtreeMaxDepth(
+function getSubtreeMaxDepth(
   getChildren: (habitId: string) => NormalizedHabit[],
   habitId: string,
   baseDepth: number,
@@ -168,8 +166,7 @@ export function getSubtreeMaxDepth(
   return max
 }
 
-/** Whether candidateId sits anywhere below ancestorId in the tree. */
-export function isHabitDescendant(
+function isHabitDescendant(
   habitsById: ReadonlyMap<string, NormalizedHabit>,
   candidateId: string,
   ancestorId: string,

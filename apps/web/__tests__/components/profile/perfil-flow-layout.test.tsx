@@ -18,13 +18,13 @@ vi.mock('@/components/ui/flow-screen', () => ({ FlowScreen: ({ children }: { chi
 vi.mock('@/components/ui/sheet', async () => await import('@/__tests__/support/sheet-double'))
 
 const noop = () => {}
-const support = { email: 'ada@example.com', subject: null, message: '', appVersion: '1.3.154', messageMaxLength: 4000, messageOverLimitHint: null, validationMessage: null, error: null, subjectError: null, messageError: null, isSending: false, isOnline: true, disabledReason: null, messageFocusRequest: 0, subjectFocusRequest: 0, onSubjectSelect: noop, onMessageChange: noop, onMessageBlur: noop, onSend: noop, onEdit: noop, onBack: noop, onClose: noop } as const
+const support = { email: 'ada@example.com', subject: null, message: '', appVersion: '1.3.154', messageMaxLength: 4000, messageOverLimitHint: null, validationMessage: null, error: null, subjectError: null, messageError: null, isSending: false, isOnline: true, disabledReason: null, messageFocusRequest: 0, subjectFocusRequest: 0, onSubjectSelect: noop, onMessageChange: noop, onMessageBlur: noop, onSend: noop, onEdit: noop, onClose: noop } as const
 const flows: Record<string, (copy: typeof ptBR) => ReactElement> = {
   'start over, lists': (copy) => <FreshStartFlow step="info" deletedItems={[copy.profile.freshStart.deleteHabits]} preservedItems={[copy.profile.freshStart.deleteHabits]} confirmText="" onConfirmTextChange={noop} loading={false} error="" offline={false} onContinue={noop} onBack={noop} onClose={noop} onReset={noop} />,
   'start over, confirmation': () => <FreshStartFlow step="confirm" deletedItems={[]} preservedItems={[]} confirmText="" onConfirmTextChange={noop} loading={false} error="" offline={false} onContinue={noop} onBack={noop} onClose={noop} onReset={noop} />,
   'delete account': (copy) => <DeleteAccountFlow warnings={[copy.profile.deleteAccount.warningFree, copy.profile.deleteAccount.warningFree, copy.profile.deleteAccount.warningFree]} offline={false} loading={false} error="" canSend onClose={noop} onSend={noop} />,
-  'support, subject': () => <SupportFlow {...support} step="subject" />,
-  'support, message': () => <SupportFlow {...support} step="message" subject="problem" />,
+  'support, subject': () => <SupportFlow {...support} />,
+  'support, message': () => <SupportFlow {...support} subject="problem" />,
   'API key, name': () => <ApiKeyCreateFlow scoped={false} busy={false} error={null} isReadOnly={false} onReadOnlyChange={noop} expiresAt="" onExpiryChange={noop} createdKey={null} onCreate={() => Promise.resolve(null)} onCreateGrantRequired={noop} onCreated={noop} onClose={noop} />,
   'API key, access': () => <ApiKeyCreateFlow scoped={false} busy={false} error={null} isReadOnly={false} onReadOnlyChange={noop} expiresAt="" onExpiryChange={noop} createdKey={null} onCreate={() => Promise.resolve(null)} onCreateGrantRequired={noop} onCreated={noop} onClose={noop} />,
   'API key, expiry': () => <ApiKeyCreateFlow scoped={false} busy={false} error={null} isReadOnly={false} onReadOnlyChange={noop} expiresAt="" onExpiryChange={noop} createdKey={null} onCreate={() => Promise.resolve(null)} onCreateGrantRequired={noop} onCreated={noop} onClose={noop} />,

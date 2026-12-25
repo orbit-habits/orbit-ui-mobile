@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   bulkCreateRequestSchema, bulkHabitItemSchema, calendarMonthResponseSchema,
   createHabitRequestSchema, createPaginatedSchema, createSubHabitRequestSchema,
-  habitDetailChildSchema, habitDetailSchema, habitFullDetailSchema,
+  habitDetailChildSchema, habitDetailSchema,
   habitScheduleChildSchema, habitScheduleItemSchema, relativeReminderTimeSchema,
   scheduledReminderTimeSchema, updateHabitRequestSchema,
 } from '../types/habit'
@@ -35,15 +35,12 @@ describe('serialized reminder response boundaries', () => {
     expect(schema.parse({ ...response, ...clocks })).toMatchObject(clocks)
   })
 
-  it('normalizes paginated, calendar and full detail with recursive children', () => {
+  it('normalizes paginated, calendar and detail with recursive children', () => {
     const child = { ...wire.HabitChildResponse, children: [wire.HabitChildResponse] }
-    const detail = habitFullDetailSchema.parse({
-      ...wire.HabitFullDetailResponse,
-      habit: { ...wire.HabitDetailResponse, children: [child] },
-    })
-    expect(detail.habit).toMatchObject(clocks)
-    expect(detail.habit.children[0]).toMatchObject(clocks)
-    expect(detail.habit.children[0]?.children[0]).toMatchObject(clocks)
+    const detail = habitDetailSchema.parse({ ...wire.HabitDetailResponse, children: [child] })
+    expect(detail).toMatchObject(clocks)
+    expect(detail.children[0]).toMatchObject(clocks)
+    expect(detail.children[0]?.children[0]).toMatchObject(clocks)
     const list = createPaginatedSchema(habitScheduleItemSchema).parse(wire['PaginatedResponse`1'])
     expect(list.items[0]).toMatchObject(clocks)
     expect(calendarMonthResponseSchema.parse(wire.CalendarMonthResponse).habits[0]).toMatchObject(clocks)

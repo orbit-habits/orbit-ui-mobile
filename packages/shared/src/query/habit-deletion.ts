@@ -1,5 +1,5 @@
 import type { QueryClient } from '@tanstack/query-core'
-import type { CalendarMonthResponse, HabitDetail, HabitFullDetail, HabitScheduleItem, PaginatedResponse } from '../types/habit'
+import type { CalendarMonthResponse, HabitDetail, HabitScheduleItem, PaginatedResponse } from '../types/habit'
 import { optimisticRemoveHabits } from '../utils/habit-optimistic'
 import { removeHabitDetailChild } from '../utils/habit-detail-children'
 import { habitKeys } from './keys'
@@ -18,7 +18,6 @@ export function cachedHabitDeletionIds(queryClient: QueryClient, habitIds: reado
   for (const [, page] of queryClient.getQueriesData<PaginatedResponse<HabitScheduleItem>>({ queryKey: habitKeys.searches() })) trees.push(...page?.items ?? [])
   for (const [, month] of queryClient.getQueriesData<CalendarMonthResponse>({ queryKey: habitKeys.calendarPrefix() })) trees.push(...month?.habits ?? [])
   for (const [, detail] of queryClient.getQueriesData<HabitDetail>({ queryKey: habitKeys.details() })) if (detail) trees.push(detail)
-  for (const [, detail] of queryClient.getQueriesData<HabitFullDetail>({ queryKey: habitKeys.fullDetails() })) if (detail) trees.push(detail.habit)
   function visit(node: HabitBranch, ancestorDeleted: boolean): void {
     const removed = ancestorDeleted || deleted.has(node.id)
     if (removed) deleted.add(node.id)
@@ -36,7 +35,7 @@ export async function removeDeletedHabitQueries(queryClient: QueryClient, habitI
   if (!isCurrent()) return
   const deleted = new Set(deletedIds)
   for (const id of deletedIds) {
-    for (const queryKey of [habitKeys.detail(id), habitKeys.fullDetail(id), habitKeys.logs(id), habitKeys.metrics(id), habitKeys.rescheduleSuggestion(id)]) {
+    for (const queryKey of [habitKeys.detail(id), habitKeys.logs(id), habitKeys.metrics(id), habitKeys.rescheduleSuggestion(id)]) {
       queryClient.removeQueries({ queryKey })
     }
   }
@@ -52,7 +51,6 @@ export async function removeDeletedHabitQueries(queryClient: QueryClient, habitI
   } : month)
   const removeChildren = (detail: HabitDetail) => deletedIds.reduce((current, id) => removeHabitDetailChild(current, id), detail)
   queryClient.setQueriesData<HabitDetail>({ queryKey: habitKeys.details() }, (detail) => detail ? removeChildren(detail) : detail)
-  queryClient.setQueriesData<HabitFullDetail>({ queryKey: habitKeys.fullDetails() }, (detail) => detail ? { ...detail, habit: removeChildren(detail.habit) } : detail)
 }
 
 export function restoreDeletedHabitQueries(queryClient: QueryClient, habitId: string): void {

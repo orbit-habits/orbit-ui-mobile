@@ -317,7 +317,6 @@ async function encodeImagePart(payload: unknown): Promise<string | undefined> {
 vi.mock('@/hooks/use-habit-queries', async (importOriginal) => {
 
 return { ...await importOriginal<typeof import('@/hooks/use-habit-queries')>(),
-  useTotalHabitCount: () => 0,
   useHabits: (filters: HabitsFilter) => { mocks.state.habitFilters.push(filters); return { data: mocks.state.habitData, isError: mocks.state.habitsError } },
   useHabitDetail: () => ({ data: mocks.state.detail, isError: false }) }
 })

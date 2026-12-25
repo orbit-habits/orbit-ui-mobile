@@ -8,11 +8,9 @@ export {
   sortByPosition,
   type NormalizedHabitsData,
   useHabitDetail,
-  useHabitFullDetail,
   useHabitLogs,
   useHabitMetrics,
   useHabits,
-  useTotalHabitCount,
 } from './use-habit-queries'
 export { useLogHabit, useSkipHabit } from './use-habit-logging'
 export { useCreateHabit, useUpdateHabit, useDeleteHabit, useRestoreHabit, useReorderHabits, useDuplicateHabit, useUpdateChecklist, useCreateSubHabit, useMoveHabitParent } from './use-habit-structure'

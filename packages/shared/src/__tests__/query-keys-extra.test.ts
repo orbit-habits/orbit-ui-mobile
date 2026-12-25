@@ -12,9 +12,7 @@ import {
 } from '../query/keys'
 
 describe('habit query keys', () => {
-  it('builds full-detail and suggestion keys', () => {
-    expect(habitKeys.fullDetails()).toEqual(['habits', 'fullDetail'])
-    expect(habitKeys.fullDetail('h-1')).toEqual(['habits', 'fullDetail', 'h-1'])
+  it('builds summary, suggestion and trend keys', () => {
     expect(habitKeys.summaryPrefix()).toEqual(['habits', 'summary'])
     expect(habitKeys.rescheduleSuggestion('h-1')).toEqual(['habits', 'reschedule-suggestion', 'h-1'])
     expect(habitKeys.trends('30d')).toEqual(['habits', 'trends', '30d'])
@@ -24,11 +22,6 @@ describe('habit query keys', () => {
     const count = habitKeys.listTotalCount({ dateFrom: '2025-01-02' })
     expect(count).toEqual(['habits', 'listTotalCount', { dateFrom: '2025-01-02' }])
     expect(count.slice(0, habitKeys.lists().length)).not.toEqual(habitKeys.lists())
-  })
-
-  it('nests full-detail under the fullDetails prefix', () => {
-    const detail = habitKeys.fullDetail('h-9')
-    expect(detail.slice(0, habitKeys.fullDetails().length)).toEqual(habitKeys.fullDetails())
   })
 })
 

@@ -4,7 +4,6 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Keyboard, ScrollView, StyleSheet, View, type HostInstance } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import type { Shell412Props } from '@orbit/shared/contracts/shell'
-import { ShellNoticeSlotProvider, useShellNoticeHost } from '@/hooks/use-shell-notice-slot'
 import { SPACING, TOUCH_TARGET_MIN, BUTTON_SIZES, zLayers, SHELL_CONTENT_MAX_WIDTH, resolvePaper } from '@orbit/shared/theme'
 import { createTokensV2 } from '@/lib/theme'
 import { useHasMomentPage } from '@/stores/moment-page'
@@ -146,14 +145,10 @@ export function Shell412(props: Readonly<Shell412Props & { safeAreaTop?: boolean
   const focusCapture = { onFocusCapture: (event: { nativeEvent: { target: number }; target?: HostInstance }) => { focusTarget.current = event.nativeEvent.target; focusElement.current = event.target ?? null } }
   const registeredScrollToTop = useShellScrollToTopHost()
   const registeredComposer = useShellComposerHost()
-  const registeredNotice = useShellNoticeHost()
   const navigationEnabled = props.nav !== false
   const pinnedSlot = navigationEnabled ? (registeredComposer.content ?? props.composer) : props.action
-  const notice = registeredNotice.content === undefined
-    ? props.notice
-    : <>{props.notice}{registeredNotice.content}</>
   const hasBottomChrome = navigationEnabled
-    || notice !== undefined
+    || props.notice !== undefined
     || pinnedSlot !== undefined
   const conversationOpen = props.conversation !== undefined && props.conversationOpen !== false
   function revealListFocus(target: HostInstance, scrollBy: (offset: number) => void) {
@@ -217,7 +212,7 @@ export function Shell412(props: Readonly<Shell412Props & { safeAreaTop?: boolean
               navigationEnabled={navigationEnabled}
               pinnedSlot={pinnedSlot}
               desk={navigationEnabled && registeredComposer.content !== null}
-              notice={notice}
+              notice={props.notice}
               tabBar={props.tabBar}
               typing={keyboardVisible}
               safeAreaBottom={safeBottom}
@@ -244,19 +239,17 @@ export function Shell412(props: Readonly<Shell412Props & { safeAreaTop?: boolean
 
   return (
     <ConversationComposerMotionProvider><ShellFocusTargetContext.Provider value={focusHost}>
-    <ShellNoticeSlotProvider value={registeredNotice.value}>
-      <ShellComposerSlotProvider value={registeredComposer.value}>
-        <KeyboardAwareView style={styles.keyboardOwner} avoidKeyboard={navigationEnabled}>
-          <ShellScrollerClearanceContext.Provider value={hasBottomChrome ? SHELL_SCROLLER_CLEARANCE : 0}>
-            <RootScrollProvider>
-              <ShellScrollToTopSlotProvider value={registeredScrollToTop.value}>
-                {shell}
-              </ShellScrollToTopSlotProvider>
-            </RootScrollProvider>
-          </ShellScrollerClearanceContext.Provider>
-        </KeyboardAwareView>
-      </ShellComposerSlotProvider>
-    </ShellNoticeSlotProvider>
+    <ShellComposerSlotProvider value={registeredComposer.value}>
+      <KeyboardAwareView style={styles.keyboardOwner} avoidKeyboard={navigationEnabled}>
+        <ShellScrollerClearanceContext.Provider value={hasBottomChrome ? SHELL_SCROLLER_CLEARANCE : 0}>
+          <RootScrollProvider>
+            <ShellScrollToTopSlotProvider value={registeredScrollToTop.value}>
+              {shell}
+            </ShellScrollToTopSlotProvider>
+          </RootScrollProvider>
+        </ShellScrollerClearanceContext.Provider>
+      </KeyboardAwareView>
+    </ShellComposerSlotProvider>
     </ShellFocusTargetContext.Provider></ConversationComposerMotionProvider>
   )
 }

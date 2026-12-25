@@ -23,7 +23,7 @@ vi.mock('@/components/ui/confirm-sheet', () => ({
 }))
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key === 'habits.breakdown.groupingDenied' ? recoveryMessages[recoveryLocale.current].habits.breakdown.groupingDenied : key }) }))
 const onConfirmed = vi.fn()
-const props = { parentName: 'House routine', subHabits: breakdownSubHabits, onConfirmed, onCancelled: vi.fn() }
+const props = { parentName: 'House routine', subHabits: breakdownSubHabits, onConfirmed }
 async function renderBreakdown(subHabits = breakdownSubHabits) {
   let tree!: ReactTestRenderer
   await act(() => { tree = create(<BreakdownSuggestion {...props} subHabits={subHabits} />) })

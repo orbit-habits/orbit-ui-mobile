@@ -25,16 +25,18 @@ describe('onboarding draft store', () => {
 
   it('reports pending answers once anything is buffered', () => {
     expect(useOnboardingDraftStore.getState().hasPendingAnswers()).toBe(false)
-    useOnboardingDraftStore.getState().bufferWeekStartDay(0)
+    useOnboardingDraftStore.setState({ weekStartDay: 0 })
     expect(useOnboardingDraftStore.getState().hasPendingAnswers()).toBe(true)
   })
 
   it('builds an apply payload from every buffered answer', () => {
     const store = useOnboardingDraftStore.getState()
     const index = store.bufferHabit(habit('Meditate'))
-    store.bufferFirstLog(index, '2026-07-05')
-    store.bufferGoal({ title: 'Run 100km', targetValue: 100, unit: 'km' })
-    store.bufferWeekStartDay(1)
+    useOnboardingDraftStore.setState({
+      firstLog: { habitIndex: index, date: '2026-07-05' },
+      goal: { title: 'Run 100km', targetValue: 100, unit: 'km' },
+      weekStartDay: 1,
+    })
 
     const payload = useOnboardingDraftStore.getState().buildApplyPayload()
     expect(payload.habits).toHaveLength(1)

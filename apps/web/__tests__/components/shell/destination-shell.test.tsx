@@ -151,7 +151,6 @@ import {
   useShellComposerSlot,
 } from '@/components/shell/destination-shell'
 import { HabitCreateFrame } from '@/components/habits/habit-create-frame'
-import { useShellNoticeSlot } from '@/hooks/use-shell-notice-slot'
 import { useRouteFocus } from '@/hooks/use-route-focus'
 import { PageScreen } from '@/components/kit/screens'
 import { TopBar } from '@/components/kit/top-bar'
@@ -401,32 +400,6 @@ describe('DestinationShell', () => {
     )
 
     expect(screen.getByTestId('selection-composer')).toBeInTheDocument()
-  })
-
-  it.each([false, true])('mounts destination feedback in the shell notice slot at wide=%s', async (wide) => {
-    mocks.wide = wide
-    mocks.pathname = '/profile'
-
-    function ProfileExportNotice() {
-      const [done, setDone] = useState(false)
-      useShellNoticeSlot(
-        done,
-        () => <div data-testid="export-done">Export done</div>,
-        done ? 'export-done' : 'export-idle',
-      )
-      return <button type="button" onClick={() => setDone(true)}>Export</button>
-    }
-
-    render(
-      <DestinationShell onCreate={() => {}} composer={<div>Composer</div>}>
-        <ProfileExportNotice />
-      </DestinationShell>,
-    )
-    fireEvent.click(screen.getByRole('button', { name: 'Export' }))
-
-    const notice = await screen.findByTestId('export-done')
-    expect(notice.parentElement).toHaveAttribute('data-shell-notice')
-    expect(document.querySelector('[data-shell-pinned-slot]')).toBeNull()
   })
 
   it.each([

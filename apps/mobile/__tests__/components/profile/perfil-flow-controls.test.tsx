@@ -39,7 +39,7 @@ const flows: Record<string, React.ReactElement> = {
   'start over, lists': fresh('info'),
   'start over, confirmation': fresh('confirm'),
   'delete account': <DeleteAccountFlow warnings={['a', 'b', 'c']} offline={false} loading={false} error="" canSend onClose={noop} onSend={noop} />,
-  'support, subject': <SupportFlow subjectFocusRequest={0} step="subject" email="ada@example.com" subject={null} message="" appVersion="1.3.154" messageMaxLength={4000} messageOverLimitHint={null} validationMessage={null} error={null} subjectError={null} messageError={null} isSending={false} isOnline disabledReason={null} messageFocusRequest={0} onSubjectSelect={noop} onMessageChange={noop} onMessageBlur={noop} onSend={noop} onEdit={noop} onBack={noop} onClose={noop} />,
+  'support, subject': <SupportFlow subjectFocusRequest={0} email="ada@example.com" subject={null} message="" appVersion="1.3.154" messageMaxLength={4000} messageOverLimitHint={null} validationMessage={null} error={null} subjectError={null} messageError={null} isSending={false} isOnline disabledReason={null} messageFocusRequest={0} onSubjectSelect={noop} onMessageChange={noop} onMessageBlur={noop} onSend={noop} onEdit={noop} onClose={noop} />,
   'API key, name': <ApiKeyCreateFlow scoped={false} busy={false} error={null} isReadOnly={false} onReadOnlyChange={noop} expiresAt="" onExpiryChange={noop} createdKey={null} onCreate={() => Promise.resolve(null)} onCreateGrantRequired={noop} onCreated={noop} onClose={noop} />,
 }
 
