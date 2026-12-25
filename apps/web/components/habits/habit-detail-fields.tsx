@@ -24,12 +24,12 @@ export function HabitDetailFields({ habit, onEdit, schedule }: Readonly<{ habit:
   const locale = useLocale()
   const { displayTime } = useTimeFormat()
   const [goalId, setGoalId] = useAccountScopedState<string | null>(null)
-  const reminders = buildHabitDetailReminderRows(habit, t).map((row) => displayTime(row.time)).join(', ')
+  const reminders = buildHabitDetailReminderRows(habit, t).map((row) => `${displayTime(row.time)} ${row.label}`).join(' · ')
   const goals = habit.linkedGoals ?? []
   const date = (value: Date) => formatLocaleDate(value, locale, { day: 'numeric', month: 'long' })
   return <div data-habit-detail-fields="" className="flex flex-col">
     {schedule ? <ListRow title={t('habits.detail.schedule')} value={schedule} onClick={() => onEdit('repeat')} /> : null}
-    <ListRow title={t('habits.detail.reminders')} value={reminders || t('habits.detail.noneReminders')} onClick={() => onEdit('reminder')} />
+    <ListRow title={t('habits.detail.reminders')} description={reminders || undefined} value={reminders ? undefined : t('habits.detail.noneReminders')} onClick={() => onEdit(habit.dueTime ? 'reminder' : 'reminderKind')} />
     {goals.length > 0
       ? goals.map((goal) => <ListRow key={goal.id} title={t('habits.detail.linkedGoals')} value={goal.title} onClick={() => setGoalId(goal.id)} />)
       : <ListRow title={t('habits.detail.linkedGoals')} value={t('habits.detail.noneGoals')} onClick={() => onEdit('optional:goals')} />}

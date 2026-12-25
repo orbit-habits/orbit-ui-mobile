@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useRef } from 'react'
-import { collectSelectableDescendantIds, getTodayBoundary } from '@orbit/shared/utils'
+import { collectSelectableDescendantIds, getTodayBoundary, selectionHasMore } from '@orbit/shared/utils'
 import type { NormalizedHabit } from '@orbit/shared/types/habit'
 import { useUIStore } from '@/stores/ui-store'
 import { useBulkActions } from '@/hooks/use-bulk-actions'
@@ -39,6 +39,7 @@ export function useTodaySelection({
   const toggleSelectionCascade = useUIStore((s) => s.toggleSelectionCascade)
   const selectAllHabits = useUIStore((s) => s.selectAllHabits)
   const clearSelection = useUIStore((s) => s.clearSelection)
+  const deselectAllHabits = useUIStore((s) => s.deselectAllHabits)
   const completionReadOnly = getTodayBoundary(selectedDateStr, today) === 'read-only'
   const previousScopeRef = useRef({ selectedDateStr, frequencyUnit, activeView })
 
@@ -68,8 +69,14 @@ export function useTodaySelection({
   }, [habitsById, selectAllHabits, habitListRef])
 
   const deselectAll = useCallback(() => {
-    clearSelection()
-  }, [clearSelection])
+    deselectAllHabits()
+  }, [deselectAllHabits])
+
+  const settleSelection = useCallback(() => {
+    const listed = habitListRef.current?.allLoadedIds ?? habitsById.keys()
+    if (selectionHasMore(listed, useUIStore.getState().selectedHabitIds)) deselectAllHabits()
+    else clearSelection()
+  }, [clearSelection, deselectAllHabits, habitListRef, habitsById])
 
   const bulkActions = useBulkActions({
     selectedHabitIds,
@@ -78,7 +85,7 @@ export function useTodaySelection({
     accountTimeZone: profile?.timeZone,
     habitsById,
     habitListRef,
-    onSuccess: clearSelection,
+    onSuccess: settleSelection,
     onPartialFailure: selectAllHabits,
   })
   const { setShowBulkDeleteConfirm } = bulkActions

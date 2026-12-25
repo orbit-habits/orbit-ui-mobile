@@ -1,3 +1,4 @@
+import { PageScroll } from './page-scroll'
 import type { MomentScreenProps, PageScreenProps, SentenceScreenProps } from '@orbit/shared/contracts/kit'
 import { BigTitle, PageName } from './big-title'
 import { Lead } from './words'
@@ -51,7 +52,7 @@ export function PageScreen({ name, top, scene, title, head, children, side, dock
       {title ? <div className="k-ask"><BigTitle level={name ? 2 : 1}>{title}</BigTitle></div> : null}
       {head}
       <div className="k-columns">
-        {fill ? children : <div key={scrollKey} className="k-scroll">{children}</div>}
+        {fill ? children : <PageScroll key={scrollKey}>{children}</PageScroll>}
         {side ? <section className="k-side">{side}</section> : null}
       </div>
       {dock ? <div className="k-page-dock">{dock}</div> : null}

@@ -30,6 +30,7 @@ import { habitDetailSchema } from '@orbit/shared/types/habit'
 import { DayCircle } from '@/components/kit/day-circle'
 import { Press } from '@/components/kit/press'
 import { HabitDetailScreen } from '@/components/habits/habit-detail-screen'
+import { LogTimeSheet } from '@/components/habits/log-time-sheet'
 import { performQueuedApiMutation } from '@/lib/queued-api-mutation'
 import { flushQueuedMutations } from '@/lib/offline-mutations'
 import { clear as clearOfflineQueue, getAll as getQueuedMutations } from '@/lib/offline-queue'
@@ -434,8 +435,8 @@ vi.mock('@/components/dates/day-cell', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/components/dates/day-cell')>()
   return { DayCell: (props: React.ComponentProps<typeof actual.DayCell>) => {
     if (mocks.realHistory) return <actual.DayCell {...props} />
-    const { day, done, scheduled, outsideMonth, label } = props
-    const outcome = scheduled === 0 ? 'not-scheduled' : done !== undefined && scheduled !== undefined && done >= scheduled ? 'full' : 'none'
+    const { day, done, scheduled, outsideMonth, label, future } = props
+    const outcome = future ? 'open' : scheduled === 0 ? 'not-scheduled' : done !== undefined && scheduled !== undefined && done >= scheduled ? 'full' : 'none'
     return React.createElement('DayCell', { testID: `history-day-${day}-${outsideMonth ? 'outside' : 'inside'}`, outcome, accessibilityLabel: label })
   } }
 })
@@ -842,7 +843,7 @@ describe('HabitDetailScreen', () => {
     mocks.metrics = { ...mocks.metrics, totalCompletions: 1, lastCompletedDate: '2026-08-29' }
     mocks.scopedHabits = normalizeHabitQueryData([makeHabitScheduleItem({ isBadHabit: true, isOverdue })]).habitsById
     mocks.hasProAccess = hasProAccess
-    expect(isHabitSlipping(mocks.detail, mocks.metrics, mocks.logs, new Date(2026, 7, 29), 'UTC')).toBe(true)
+    expect(isHabitSlipping(mocks.detail, mocks.metrics, mocks.logs, new Date(2026, 7, 29), 'UTC', 1)).toBe(true)
     let tree!: ReturnType<typeof TestRenderer.create>
     TestRenderer.act(() => { tree = TestRenderer.create(<HabitDetailScreen habitId="habit-1" />) })
     expect(textsOf(tree.root).some((text) => text.startsWith('habits.detail.orbit.slippingLine'))).toBe(false)
@@ -1268,12 +1269,12 @@ describe('HabitDetailScreen', () => {
     let tree: ReturnType<typeof TestRenderer.create>
     TestRenderer.act(() => { tree = TestRenderer.create(<HabitDetailScreen habitId="habit-1" date={example.origin} />) })
     openHistory(tree)
-    expect(tree!.root.findByProps({ testID: `history-day-${example.originalDay}-inside` }).props.outcome).toBe('none')
+    expect(tree!.root.findByProps({ testID: `history-day-${example.originalDay}-inside` }).props.outcome).toBe('open')
     expect(tree!.root.findByProps({ testID: `history-day-${example.rejectedDay}-inside` }).props.outcome).toBe('not-scheduled')
     expect(ringDays(tree).at(-1)).toBe('open')
     mocks.detail = { ...mocks.detail, dueDate: example.advanced }
     TestRenderer.act(() => { tree!.update(<HabitDetailScreen habitId="habit-1" date={example.origin} />) })
-    expect(tree!.root.findByProps({ testID: `history-day-${example.originalDay}-inside` }).props.outcome).toBe('none')
+    expect(tree!.root.findByProps({ testID: `history-day-${example.originalDay}-inside` }).props.outcome).toBe('open')
     expect(tree!.root.findByProps({ testID: `history-day-${example.rejectedDay}-inside` }).props.outcome).toBe('not-scheduled')
     expect(ringDays(tree).at(-1)).toBe('open')
   })
@@ -1297,7 +1298,7 @@ describe('HabitDetailScreen', () => {
     openHistory(tree)
       const day = Number(example.date.slice(-2))
       expect(tree.root.findByProps({ testID: `history-day-${day}-inside` }).props.outcome)
-        .toBe(example.scheduled ? 'none' : 'not-scheduled')
+        .toBe(example.scheduled ? 'open' : 'not-scheduled')
       expect(ringDays(tree).at(-1)).toBe('open')
       TestRenderer.act(() => tree.unmount())
     }
@@ -1321,7 +1322,7 @@ describe('HabitDetailScreen', () => {
 
     expect(tree.root.findByProps({ testID: 'history-day-1-inside' }).props.outcome)
       .toBe(scheduled ? 'full' : 'not-scheduled')
-    expect(ringDays(tree).at(-1)).toBe(scheduled ? 'done' : 'open')
+    expect(ringDays(tree).at(-1)).toBe('done')
   })
 
   it('reconciles an explicit-date log and unlog across the mounted detail', async () => {
@@ -1703,7 +1704,7 @@ describe('HabitDetailScreen', () => {
     const older = measureDaySurface(tree.toJSON(), width)
     const row = older.find(box => box.testID === 'month-grid-row-0')!
     const unavailable = older.filter(box => box.testID === 'day-history-numeral')
-    expect(unavailable).toHaveLength(42)
+    expect(unavailable).toHaveLength(35)
     for (const mark of unavailable) {
       const column = Math.round((mark.column.left - row.left) / (mark.column.width + 4))
       const allocation = Math.min(44, mark.column.width)
@@ -2108,7 +2109,7 @@ describe('HabitDetailScreen', () => {
     expect(prompt.left, 'the prompt starts at the left edge of the block').toBe(frame.left)
   })
 
-  it('keeps delete confirmation open and reports a delete failure', async () => {
+  it('asks again on the next press after a delete fails', async () => {
     mocks.deleteHabit.mockRejectedValueOnce(new Error('delete failed'))
     let tree: ReturnType<typeof TestRenderer.create>
     TestRenderer.act(() => {
@@ -2123,7 +2124,26 @@ describe('HabitDetailScreen', () => {
       await Promise.resolve()
     })
 
+    expect(tree!.root.findAllByProps({ testID: 'confirm-habits.deleteConfirmTitle' })).toHaveLength(0)
+    TestRenderer.act(() => { tree!.root.findByProps({ title: 'habits.deleteHabit' }).props.onClick() })
     expect(tree!.root.findByProps({ testID: 'confirm-habits.deleteConfirmTitle' })).toBeDefined()
+  })
+
+  it('keeps the hour that the person picked through the question of an unusual date', async () => {
+    mocks.detail = { ...makeDetail(), children: [], dueTime: '08:00:00', createdAtUtc: '2026-08-28T12:00:00Z' }
+    mocks.logs = []
+    let tree: ReturnType<typeof TestRenderer.create>
+    TestRenderer.act(() => { tree = TestRenderer.create(<HabitDetailScreen habitId="habit-1" date="2026-08-27" />) })
+    const sheet = () => tree!.root.findByType(LogTimeSheet).props as React.ComponentProps<typeof LogTimeSheet>
+    let answer: unknown
+    await TestRenderer.act(async () => { answer = await sheet().onSave('07:30') })
+    expect(answer).not.toBe(false)
+    expect(mocks.log).not.toHaveBeenCalled()
+    await TestRenderer.act(async () => {
+      tree!.root.findByProps({ testID: 'confirm-habits.detail.logDateQuestion' }).props.onConfirm()
+      await Promise.resolve()
+    })
+    expect(mocks.log).toHaveBeenCalledWith({ habitId: 'habit-1', date: '2026-08-27', intent: 'log', takenAtUtc: expect.any(String) })
   })
 
   it('contains and reports a reschedule failure', async () => {

@@ -103,7 +103,7 @@ function createStyles(tokens: ReturnType<typeof createTokensV2>) {
     period: {
       fontFamily: 'Geist_400Regular',
       fontSize: 12,
-      color: 'rgba(255,255,255,0.78)',
+      color: '#fff',
     },
     body: {
       flex: 1,
@@ -131,7 +131,7 @@ function createStyles(tokens: ReturnType<typeof createTokensV2>) {
     primaryLabel: {
       fontFamily: 'Geist_400Regular',
       fontSize: 20,
-      color: 'rgba(255,255,255,0.86)',
+      color: '#fff',
     },
     supportingFigures: {
       gap: 12,
@@ -153,13 +153,13 @@ function createStyles(tokens: ReturnType<typeof createTokensV2>) {
     supportingLabel: {
       fontFamily: 'Geist_400Regular',
       fontSize: 16,
-      color: 'rgba(255,255,255,0.86)',
+      color: '#fff',
     },
     weekday: {
       fontFamily: 'Geist_400Regular',
       fontSize: 16,
       lineHeight: 24,
-      color: 'rgba(255,255,255,0.78)',
+      color: '#fff',
     },
   })
 }

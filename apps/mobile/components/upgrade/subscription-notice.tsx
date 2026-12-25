@@ -34,6 +34,7 @@ export function SubscriptionNotice({ top, status, locale, onResubscribe, onStayF
     >
       <View style={{ gap: SPACING.s4 }}>
         {endedAt ? <Caption>{t(paymentFailed ? 'upgrade.billing.lapsed.payment_failed' : 'upgrade.billing.lapsed.ended', { date: endedAt })}</Caption> : null}
+        {paymentFailed && !endedAt ? <Caption>{t('upgrade.billing.paymentIssue.title')}</Caption> : null}
         {paymentFailed ? <Caption>{t('upgrade.billing.lapsed.paymentFix')}</Caption> : null}
       </View>
       <View style={{ height: 16 }} />

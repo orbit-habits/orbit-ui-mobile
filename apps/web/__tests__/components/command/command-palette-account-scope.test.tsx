@@ -67,11 +67,6 @@ function openTheLogPage() {
 
 beforeEach(() => {
   vi.stubGlobal('fetch', vi.fn())
-  vi.stubGlobal('ResizeObserver', class {
-    observe() {}
-    unobserve() {}
-    disconnect() {}
-  })
   useShellStore.setState({ paletteOpen: true })
   habitsQuery = {
     data: buildQueryData([createMockHabit({ id: 'h1', title: 'Run', emoji: '\u{1F3C3}' })]),

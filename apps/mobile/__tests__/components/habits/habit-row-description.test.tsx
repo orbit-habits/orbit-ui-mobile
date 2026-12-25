@@ -25,7 +25,7 @@ const descriptions = [
 ]
 
 describe('stored native habit row descriptions', () => {
-  it.each(descriptions)('renders inert preview between title and metadata: %s', (description, preview) => {
+  it.each(descriptions)('ends the one line of facts with an inert preview: %s', (description, preview) => {
     const habit = createMockHabit({ title: 'Read ten minutes', description, dueTime: '08:00' })
     let tree: ReturnType<typeof TestRenderer.create>
     TestRenderer.act(() => { tree = TestRenderer.create(<HabitRow habit={habit} />) })
@@ -35,9 +35,13 @@ describe('stored native habit row descriptions', () => {
     expect(line.props.children).toBe(preview)
     expect(line.props.accessibilityRole).toBeUndefined()
     expect(line.props.onPress).toBeUndefined()
-    expect(texts.indexOf(line)).toBeGreaterThan(texts.findIndex((node: { props: { children: unknown } }) => node.props.children === habit.title))
+    const strip = tree!.root.findByProps({ testID: 'habit-row-meta' })
+    expect(strip.findAllByProps({ testID: 'habit-row-description' }).length).toBeGreaterThan(0)
+    expect(StyleSheet.flatten(strip.props.style)).toMatchObject({ flexWrap: 'nowrap', overflow: 'hidden' })
+    expect(line.props).toMatchObject({ numberOfLines: 1, ellipsizeMode: 'tail' })
+    expect(texts.indexOf(line)).toBe(texts.length - 1)
     expect(texts.filter((node: { props: { testID?: string } }) => node.props.testID === 'habit-row-type')).toHaveLength(0)
-    expect(StyleSheet.flatten(line.props.style)).toMatchObject({ fontFamily: 'Geist_400Regular', fontSize: 14, lineHeight: 21.7 })
+    expect(StyleSheet.flatten(line.props.style)).toMatchObject({ fontFamily: 'Geist_400Regular', fontSize: 13, lineHeight: 19 })
     expect(habit.description).toBe(description)
     TestRenderer.act(() => tree.unmount())
   })
@@ -49,14 +53,14 @@ describe('stored native habit row descriptions', () => {
     TestRenderer.act(() => tree.unmount())
   })
 
-  it.each([1, 2])('uses the text-scale excerpt and accessible hint at %s text', (fontScale) => {
+  it.each([1, 2])('cuts the description on one line and gives it whole as the accessible hint at %s text', (fontScale) => {
     __setWindowDimensions({ width: 320, height: 892, scale: 1, fontScale })
     const onDetail = vi.fn(), onLog = vi.fn()
     const description = 'Read two pages before breakfast.'
     let tree: ReturnType<typeof TestRenderer.create>
     TestRenderer.act(() => { tree = TestRenderer.create(<HabitRow habit={createMockHabit({ title: 'Read', description })} actions={{ onDetail, onLog }} />) })
     const line = tree!.root.findByProps({ testID: 'habit-row-description' })
-    expect(line.props.numberOfLines).toBe(fontScale > 1.3 ? 2 : 1)
+    expect(line.props.numberOfLines).toBe(1)
     const body = tree!.root.findAllByType('Pressable').find((node: { props: { delayLongPress?: number } }) => node.props.delayLongPress === 500)!
     expect(body.props.accessibilityHint).toContain(description)
     expect(body.props.accessibilityLabel).not.toContain(description)

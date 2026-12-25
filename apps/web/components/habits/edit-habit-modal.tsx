@@ -255,7 +255,7 @@ function EditHabitDraft({
     const baseline = relationshipSelectionBaselineRef.current
     const authoritativeTagIds = prefill.selectedTagIds
     const authoritativeGoalIds = prefill.selectedGoalIds
-    tags.resetTags(touched.tagIds
+    tags.replaceSelectedTags(touched.tagIds
       ? rebaseSelectedIds(authoritativeTagIds, baseline.tagIds, tags.selectedTagIds)
       : authoritativeTagIds)
     setSelectedGoalIds((currentGoalIds) => touched.goalIds
@@ -305,7 +305,8 @@ function EditHabitDraft({
     setOriginalEndDate(prefill.originalEndDate)
     setReminderTimes(prefill.reminderTimes)
     if (!touched.tagIds) {
-      tags.resetTags(prefill.selectedTagIds)
+      if (habitChanged) tags.resetTags(prefill.selectedTagIds)
+      else tags.replaceSelectedTags(prefill.selectedTagIds)
       relationshipSelectionBaselineRef.current.tagIds = prefill.selectedTagIds
       setInitialTagIds(
         JSON.stringify([...prefill.selectedTagIds].sort((left, right) => left.localeCompare(right))),
@@ -503,7 +504,7 @@ function EditHabitDraft({
           detailsLoading={details.loading}
           detailsError={detailsFailure}
           saveError={saveError}
-          notice={isOnline ? null : <div role="status"><OfflineRefusal icon="create" title={t('offline.create.title')} reason={t('offline.create.reason')} /></div>}
+          notice={isOnline ? null : <div role="status"><OfflineRefusal icon="edit" title={t('offline.edit.title')} reason={t('offline.edit.reason')} /></div>}
           createLabel={t('common.save')}
           onSubmit={(completion) => { if (habit && isOnline && !details.blocked) void runSubmission((startRequest) => submitSave(startRequest, completion)) }}
           onClose={() => { if (!isSubmitting()) dismissGuard.requestDismiss() }}

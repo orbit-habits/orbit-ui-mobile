@@ -24,6 +24,7 @@ const overview: MetricsCardData = {
 beforeEach(() => {
   vi.stubGlobal('ResizeObserver', class {
     observe() { this.callback([{ contentRect: { width: 320 } }]) }
+    unobserve() {}
     disconnect() {}
     constructor(private callback: (entries: { contentRect: { width: number } }[]) => void) {}
   })

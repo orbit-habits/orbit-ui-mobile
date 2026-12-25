@@ -121,10 +121,6 @@ function checkoutButton(): HTMLElement {
 
 describe('UpgradePage across an account change', () => {
   beforeEach(() => {
-    vi.stubGlobal('ResizeObserver', class {
-      observe() {}
-      disconnect() {}
-    })
     vi.stubEnv('NEXT_PUBLIC_PLAY_PACKAGE_NAME', 'org.useorbit.app')
     vi.stubGlobal('fetch', vi.fn())
     status = LAPSED_STATUS
