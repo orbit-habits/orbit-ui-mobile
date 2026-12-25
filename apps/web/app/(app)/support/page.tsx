@@ -58,7 +58,7 @@ export default function SupportPage() {
   const t = useTranslations()
   const router = useRouter()
   const goBackOrFallback = useGoBackOrFallback()
-  const { profile } = useProfile()
+  const { profile, isError: profileFailed } = useProfile()
   const { isOnline } = useOffline()
 
   const [initialDraft] = useState(readSupportDraft)
@@ -185,6 +185,7 @@ export default function SupportPage() {
         onDismissResult={() => setSuccess(false)}
         step={step}
         email={resolvedEmail}
+        emailPending={!profile && !profileFailed}
         subject={subject}
         message={message}
         appVersion={appVersion}
@@ -216,6 +217,11 @@ export default function SupportPage() {
           if (!message.trim()) setMessageError(t('profile.support.messageRequired'))
         }}
         onSend={() => void handleSend()}
+        onEdit={() => {
+          setError(null)
+          setValidationMessage(null)
+          setMessageFocusRequest((request) => request + 1)
+        }}
         onBack={() => setStep('subject')}
         onClose={() => goBackOrFallback('/profile')}
             />

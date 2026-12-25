@@ -1,46 +1,42 @@
-import { useState } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { useTranslation } from 'react-i18next'
 import type { CalendarDayEntry } from '@orbit/shared/types/calendar'
-import { calendarDayShare, calendarEntryOutcome, formatCalendarDayTitle, formatCalendarSpanLong, orderCalendarDayEntries, type CalendarMonthDay, type CalendarRangeModel } from '@orbit/shared/utils'
-import { useRouter } from 'expo-router'
+import { calendarDayShare, calendarRangeDayKey, formatCalendarSpanLong, type CalendarMonthDay, type CalendarRangeModel } from '@orbit/shared/utils'
 import { usePaperTokens } from '@/components/kit/paper'
 import { useSceneAnchor } from '@/components/kit/scene-slot'
 import { Calendar } from '@/components/ui/icons'
 import { kitType } from '@/lib/theme'
-import { HabitLine, Where } from './calendar-parts'
 
 interface CalendarRangeViewProps {
   model: CalendarRangeModel
   rangeLabel: string
-  dayMap: Map<string, CalendarDayEntry[]>
   todayKey: string
-  displayTime: (time: string) => string
   language: string
   onPick: () => void
+  chosen: string | null
+  onChoose: (dateStr: string) => void
 }
+
+const entryKey = (entry: CalendarDayEntry) => entry.habitId
 
 function RangeDay({ day, index, state, share, selected, label, onPress }: Readonly<{ day: CalendarMonthDay; index: number; state: 'now' | 'done' | 'rest'; share: number | null; selected: boolean; label: string; onPress: () => void }>) {
   const tokens = usePaperTokens()
   const anchor = useSceneAnchor('snake-day', index)
   const full = state === 'done' && share === 1
-  const paint = state === 'now' ? { backgroundColor: tokens.primary } : state === 'done' ? { backgroundColor: tokens.fg1, transform: [{ scale: full ? 1 : 0.6 }] } : { borderWidth: 2, borderColor: tokens.fg4 }
+  const paint = state === 'now' ? { backgroundColor: tokens.primary } : state === 'done' ? { backgroundColor: tokens.fg1, transform: [{ scale: full ? 1 : 0.6 }] } : { borderWidth: 2, borderColor: tokens.trackEmpty }
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ selected }} onPress={onPress} style={styles.cell}>
-      <View ref={state === 'now' ? anchor : undefined} collapsable={false} style={[styles.circle, paint]} />
+      <View ref={anchor} collapsable={false} style={[styles.circle, paint]} />
       <Text style={[styles.number, { color: selected ? tokens.fg1 : tokens.fg3 }]}>{day.day}</Text>
     </Pressable>
   )
 }
 
 /** Fourteen days as one path: seven days to the right and seven back. Orbit walks along it, day by day. */
-export function CalendarRangeView({ model, rangeLabel, dayMap, todayKey, displayTime, language, onPick }: Readonly<CalendarRangeViewProps>) {
+export function CalendarRangeView({ model, rangeLabel, todayKey, language, onPick, chosen, onChoose }: Readonly<CalendarRangeViewProps>) {
   const { t } = useTranslation()
   const tokens = usePaperTokens()
-  const router = useRouter()
-  const [chosen, setChosen] = useState<string | null>(null)
-  const dayKey = chosen && model.days.some((day) => day.dateStr === chosen) ? chosen : (model.days.find((day) => day.isToday)?.dateStr ?? model.days[0]?.dateStr ?? '')
-  const entries = orderCalendarDayEntries(dayMap.get(dayKey) ?? [])
+  const dayKey = calendarRangeDayKey(model, chosen)
   const long = new Intl.DateTimeFormat(language, { weekday: 'long', day: 'numeric', month: 'long' })
   const rows = [model.days.slice(0, 7), model.days.slice(7).reverse()]
   const dayOrder = model.days.map((day) => day.dateStr)
@@ -52,7 +48,7 @@ export function CalendarRangeView({ model, rangeLabel, dayMap, todayKey, display
             {row.map((day) => {
               const share = calendarDayShare(day.completedCount, day.totalCount)
               const state = day.isToday ? 'now' : day.dateStr < todayKey && share !== null && share > 0 ? 'done' : 'rest'
-              return <RangeDay key={day.dateStr} day={day} index={dayOrder.indexOf(day.dateStr)} state={state} share={share} selected={day.dateStr === dayKey} label={long.format(day.date)} onPress={() => setChosen(day.dateStr)} />
+              return <RangeDay key={day.dateStr} day={day} index={dayOrder.indexOf(day.dateStr)} state={state} share={share} selected={day.dateStr === dayKey} label={[long.format(day.date), ...(day.totalCount > 0 ? [t('calendar.dayDetail.completionSummary', { done: day.completedCount, total: day.totalCount })] : [])].join(', ')} onPress={() => onChoose(day.dateStr)} />
             })}
           </View>
         ))}
@@ -62,18 +58,12 @@ export function CalendarRangeView({ model, rangeLabel, dayMap, todayKey, display
         <Calendar size={20} color={tokens.fg3} strokeWidth={2} />
         <Text style={[kitType.row, { color: tokens.fg1 }]}>{t('calendar.range.label', formatCalendarSpanLong(model.start, model.end, language))}</Text>
       </Pressable>
-      <Where>{formatCalendarDayTitle(dayKey, language, todayKey, (date) => t('dates.todayWithDate', { date }))}</Where>
-      {entries.map((entry) => {
-        const outcome = calendarEntryOutcome(entry)
-        return <HabitLine key={entry.habitId} title={entry.title} emoji={entry.emoji} meta={entry.dueTime ? displayTime(entry.dueTime) : ''} checked={entry.status === 'completed'} bad={outcome.status === 'bad'} statusLabel={t(outcome.labelKey)} onOpen={() => router.push({ pathname: '/habits/[id]', params: { id: entry.habitId, date: dayKey } })} />
-      })}
-      {entries.length === 0 ? <Text style={[kitType.note, { color: tokens.fg3 }]}>{t('calendar.agenda.empty')}</Text> : null}
     </View>
   )
 }
 
 const styles = StyleSheet.create({
-  snake: { marginTop: 32, gap: 32 },
+  snake: { marginTop: 32, gap: 48 },
   line: { flexDirection: 'row' },
   cell: { flex: 1, alignItems: 'center', gap: 4 },
   circle: { width: 24, height: 24, borderRadius: 12 },

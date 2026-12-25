@@ -24,7 +24,7 @@ export default function ProfileScreen() {
   useEffect(() => {
     if (subscription === 'success') router.replace('/profile/ai?subscription=success')
   }, [router, subscription])
-  const { profile, isLoading, isError, refetch } = useProfile()
+  const { profile, isLoading, refetch } = useProfile()
   // WHY: A failed read starts again when a row mounts its own observer, which sets the query back to pending. The skeleton shows only before the first end of a read, so the rows stay mounted. https://tanstack.com/query/v5/docs/framework/react/guides/query-retries
   const [read, setRead] = useState(false)
   if (!isLoading && !read) setRead(true)
@@ -40,7 +40,7 @@ export default function ProfileScreen() {
       talk
     >
       <View testID="profile-content" style={styles.content}>
-        {isError && !profile ? <InlineLoadError message={t('errors.loadProfile')} onRetry={() => void refetch()} /> : null}
+        {!profile ? <InlineLoadError message={t('errors.loadProfile')} onRetry={() => void refetch()} /> : null}
         {profile ? <ProfileUsage profile={profile} /> : null}
         <ProfileRows />
       </View>

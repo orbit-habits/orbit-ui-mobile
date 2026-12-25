@@ -11,7 +11,7 @@ const today = '2026-09-04'
 
 for (const width of [320, 360, 412, 600, 1352]) {
   for (const [locale, words] of [['en', en], ['pt-BR', ptBR]] as const) {
-    test.describe(`${locale} calendar dots at ${width}px`, () => {
+    test.describe(`${locale} calendar month at ${width}px`, () => {
       test.use({ appLocale: locale, viewport: { width, height: 915 }, layoutProfile: { timeZone: 'UTC', weekStartDay: 1 } })
       test.beforeEach(async ({ context, page }) => {
         await context.route((url) => url.origin === LAYOUT_ORIGIN && url.pathname === API.habits.calendarMonth, (route) => route.fulfill({ json: calendarDotsMonth }))
@@ -21,7 +21,7 @@ for (const width of [320, 360, 412, 600, 1352]) {
         await page.evaluate(async () => { await document.fonts.ready })
       })
 
-      test('keeps seven equal columns, the dots of a week on one line, whole numbers and 44 high targets', async ({ page }) => {
+      test('keeps seven equal columns, the circles of a week on one line, whole numbers and 44 high targets', async ({ page }) => {
         const grid = page.getByTestId('calendar-grid')
         await expect(async () => {
           const month = await grid.evaluate((grid) => {
@@ -56,7 +56,7 @@ for (const width of [320, 360, 412, 600, 1352]) {
           for (const label of month.labels) { expect(label.lines).toBe(1); expect(label.whole).toBe(true); expect(label.size).toBeGreaterThanOrEqual(12) }
           expect(month.days.length).toBeGreaterThanOrEqual(28)
           for (const week of lineGroups(month.days, (day) => day.top)) {
-            for (const day of week) expect(Math.abs(day.dotY - week[0]!.dotY), `${day.date} dot line`).toBeLessThanOrEqual(0.5)
+            for (const day of week) expect(Math.abs(day.dotY - week[0]!.dotY), `${day.date} circle line`).toBeLessThanOrEqual(0.5)
             for (const day of week) expect(Math.abs(day.width - month.columns[0]!), `${day.date} column`).toBeLessThanOrEqual(0.5)
           }
           const columnOf = (day: { left: number }) => Math.round((day.left - month.left) / month.columns[0]!)
@@ -72,7 +72,7 @@ for (const width of [320, 360, 412, 600, 1352]) {
         }).toPass({ timeout: 5_000 })
       })
 
-      test('marks today with the primary dot and the strong number, and keeps the weeks stacked from the weekday labels', async ({ page }) => {
+      test('fills the circle of today with the accent, and draws a ring only for a day that had habits, as long as the part that is done', async ({ page }) => {
         const grid = page.getByTestId('calendar-grid')
         await expect(grid.locator('[aria-current="date"]')).toHaveCount(1)
         const current = grid.getByTestId(`calendar-day-select-${today}`)
@@ -82,7 +82,7 @@ for (const width of [320, 360, 412, 600, 1352]) {
           probe.style.transition = 'none'
           grid.append(probe)
           const color = (token: string) => { probe.style.color = `var(${token})`; probe.style.backgroundColor = `var(${token})`; return getComputedStyle(probe).backgroundColor }
-          const tokens = { primary: color('--primary'), strong: color('--fg-1'), quiet: color('--fg-3') }
+          const tokens = { primary: color('--primary'), onPrimary: color('--fg-on-primary'), strong: color('--fg-1'), quiet: color('--fg-3') }
           probe.remove()
           const read = (date: string) => {
             const button = grid.querySelector(`[data-calendar-date="${date}"]`)!
@@ -92,14 +92,20 @@ for (const width of [320, 360, 412, 600, 1352]) {
           return { tokens, today: read(today), other: read('2026-09-05') }
         }, today)
         await expect.poll(() => grid.evaluate((grid, today) => { const dot = grid.querySelector(`[data-calendar-date="${today}"]`)!; return `${getComputedStyle(dot.querySelector('i')!).backgroundColor} in ${dot.className}` }, today)).toContain(paint.tokens.primary)
-        expect(paint.today.number).toBe(paint.tokens.strong)
+        expect(paint.today.number).toBe(paint.tokens.onPrimary)
         expect(paint.today.weight).toBeGreaterThanOrEqual(600)
         expect(paint.other.dot).not.toBe(paint.tokens.primary)
         expect(paint.other.weight).toBeLessThan(600)
+        expect(paint.other.number).toBe(paint.tokens.quiet)
+        const rings = await grid.evaluate((grid, dates) => dates.map((date) => {
+          const circles = [...grid.querySelectorAll(`[data-calendar-date="${date}"] svg circle`)]
+          return circles.length === 0 ? 'no ring' : circles.length === 1 ? 'a track' : `${circles[1]!.getAttribute('stroke-dasharray')!.split(' ')[0]} of 100`
+        }), ['2026-09-01', '2026-09-02', '2026-09-03', today, '2026-09-05', '2026-09-08'])
+        expect(rings).toEqual(['no ring', '100 of 100', '50 of 100', 'no ring', 'no ring', 'no ring'])
         await expect(current).toHaveAccessibleName(new RegExp(words.calendar.dayCell.today.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i'))
       })
 
-      test('lets Orbit stand on the dot of today and cover no number of another day', async ({ page }) => {
+      test('lets Orbit stand on the circle of today and cover no number of another day', async ({ page }) => {
         const entry = page.getByRole('button', { name: words.shell.astraButton.open, exact: true }).filter({ visible: true }).first()
         test.skip(width >= 1024, 'On a wide window the conversation opens from the menu row, and Orbit has no touch target of its own.')
         await expect(entry).toBeVisible()

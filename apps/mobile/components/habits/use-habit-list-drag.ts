@@ -17,6 +17,7 @@ export function useHabitListDrag(collapse: HabitListDragInputs['collapse'], item
     DragItem[] | null
   >(null)
   const autoCollapsedOnDragRef = useRef<string | null>(null)
+  const orderAtDropRef = useRef<DragItem[] | null>(null)
 
   const restoreCollapsedStateAfterDrag = useCallback(() => {
     setIsDraggingList(false)
@@ -32,7 +33,15 @@ export function useHabitListDrag(collapse: HabitListDragInputs['collapse'], item
     })
     autoCollapsedOnDragRef.current = null
   }, [setCollapsedIds, setIsDraggingList])
-  const activeDragItems = dragOverrideItems ?? items.flatItems
+  const flatItems = items.flatItems
+  const flatItemsRef = useRef(flatItems)
+  useEffect(() => {
+    flatItemsRef.current = flatItems
+    if (!orderAtDropRef.current || orderAtDropRef.current === flatItems) return
+    orderAtDropRef.current = null
+    restoreCollapsedStateAfterDrag()
+  }, [flatItems, restoreCollapsedStateAfterDrag])
+  const activeDragItems = dragOverrideItems ?? flatItems
   const activeDragItemsRef = useRef(activeDragItems)
   useEffect(() => { activeDragItemsRef.current = activeDragItems }, [activeDragItems])
   const prepareDrag = useCallback(
@@ -72,26 +81,24 @@ export function useHabitListDrag(collapse: HabitListDragInputs['collapse'], item
   )
   const handleDragEnd = useCallback(
     async ({ from, to }: { from: number; to: number }) => {
-      const items = activeDragItemsRef.current
+      const dragged = activeDragItemsRef.current
+      const positions = from === to ? [] : computeHabitReorderPositions(dragged, from, to, habitsById, getChildren)
+      if (positions.length === 0) { restoreCollapsedStateAfterDrag(); return }
 
+      const dropped = [...dragged]
+      dropped.splice(to, 0, ...dropped.splice(from, 1))
+      const orderAtDrop = flatItemsRef.current
+      setDragOverrideItems(dropped)
+      orderAtDropRef.current = orderAtDrop
       try {
-        if (from === to) return
-
-        const positions = computeHabitReorderPositions(
-          items,
-          from,
-          to,
-          habitsById,
-          getChildren,
-        )
-
-        if (positions.length > 0) {
-          await reorderHabitsMutation.mutateAsync({ positions })
-        }
+        await reorderHabitsMutation.mutateAsync({ positions })
       } catch {
         // WHY: The reorder mutation puts the old order back on failure, which shows it to the user: https://github.com/thomasluizon/orbit-tickets/issues/2704
       } finally {
-        restoreCollapsedStateAfterDrag()
+        if (orderAtDropRef.current === orderAtDrop) {
+          orderAtDropRef.current = null
+          restoreCollapsedStateAfterDrag()
+        }
       }
     },
     // react-doctor-disable-next-line exhaustive-deps -- getChildren/habitsById are extracted habitsQuery members already listed; the analyzer wants the qualified paths but the aliases track them https://github.com/thomasluizon/orbit-ui-mobile/issues/243

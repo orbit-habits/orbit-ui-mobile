@@ -373,6 +373,12 @@ export function TimeField({
     setInputDraft(null)
   }
 
+  function clearField() {
+    pendingCommit.current = false
+    if (inputDraft) setInputDraft({ text: '', hourCycle: resolvedHourCycle })
+    onClear?.()
+  }
+
   function openPicker() {
     const now = new Date()
     setPickerDraft(initialTimeFieldPickerDraft(value, now))
@@ -405,7 +411,7 @@ export function TimeField({
         }}
         onSubmit={commitOnBlur ? finishTyping : undefined}
         onChange={handleChange}
-        onClear={onClear}
+        onClear={clearField}
         onFocus={() => {
             setFocused(true)
             setInputDraft({ text: presentedValue, hourCycle: resolvedHourCycle })

@@ -557,11 +557,12 @@ describe('Composer', () => {
   })
 
   it('remeasures content-hugging suggestions and shows only the whole ways that fit through resize', () => {
-    const observers = new Set<() => void>()
-    const notifyResize = () => observers.forEach(callback => callback())
+    const observers = new Set<(entries: ResizeObserverEntry[]) => void>()
+    const notifyResize = () => observers.forEach(callback => callback([]))
     vi.stubGlobal('ResizeObserver', class {
-      constructor(private readonly callback: () => void) { observers.add(callback) }
+      constructor(private readonly callback: (entries: ResizeObserverEntry[]) => void) { observers.add(callback) }
       observe() {}
+      unobserve() {}
       disconnect() { observers.delete(this.callback) }
     })
     const view = render(<Composer {...props()} />)
@@ -877,7 +878,7 @@ describe('Composer', () => {
 
   describe('waveform', () => {
     function measureWaveform(width: number) {
-      vi.stubGlobal('ResizeObserver', class { constructor(private readonly callback: () => void) {} observe() { this.callback() } unobserve() {} disconnect() {} })
+      vi.stubGlobal('ResizeObserver', class { constructor(private readonly callback: (entries: ResizeObserverEntry[]) => void) {} observe() { this.callback([]) } unobserve() {} disconnect() {} })
       vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
         return { width: this.hasAttribute('data-composer-waveform') ? width : 0 } as DOMRect
       })
@@ -1153,3 +1154,12 @@ describe('Composer', () => {
     expect(onQueuedSend).toHaveBeenCalledWith('first')
     expect(onStop).toHaveBeenCalledOnce()
   })
+
+it('watches the width of the field one time, not one time for each letter', () => {
+  const observe = vi.spyOn(ResizeObserver.prototype, 'observe')
+  const { rerender } = render(<Composer {...props({ value: '' })} />)
+  const watched = observe.mock.calls.length
+  for (const value of ['v', 'vi', 'vit']) rerender(<Composer {...props({ value, words: { ...words } })} />)
+  expect(observe).toHaveBeenCalledTimes(watched)
+  observe.mockRestore()
+})

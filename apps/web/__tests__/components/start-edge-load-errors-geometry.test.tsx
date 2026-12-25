@@ -73,7 +73,6 @@ describe('start-edge retry actions below load error text in Chromium', () => {
   })
   beforeEach(() => {
     Element.prototype.scrollIntoView = vi.fn()
-    vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} })
   })
   afterEach(() => {
     cleanup()

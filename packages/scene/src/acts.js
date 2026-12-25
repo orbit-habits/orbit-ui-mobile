@@ -13,6 +13,23 @@ const breathe = (t, k = 0.018) => 1 + k * Math.sin(t * 2.1);
 const add = ([x, y, z = 0], dx = 0, dy = 0, dz = 0) => [x + dx, y + dy, z + dz];
 /** Orbit goes to each look for `every` seconds. The springs of the stage make the way soft. */
 const around = (s, from, looks, t, every) => { if (!looks.length) return [0.55 * Math.sin(t * 0.55), -0.12 + 0.2 * Math.sin(t * 0.37)]; const l = looks[Math.floor(Math.max(0, t) / every) % looks.length]; return typeof l[0] === "number" ? l : toward(from, s.at(...l)); };
+/**
+ * Orbit leaves its seat for the bar when the seat leaves the top of the screen, and it comes back with the seat. The way is one jump.
+ * `low` says that the seat is gone, and `target` is where Orbit stands then. It gives the place of Orbit on the way.
+ */
+const toBar = (s) => {
+  let base = false, told = null, leap = null, last = null;
+  return (t, low, target) => {
+    if (last && low !== base) leap = { from: last, t };
+    base = low;
+    if (base !== told) s.emit("home", (told = base));
+    const air = leap ? span(t, leap.t, leap.t + 0.55) : 1;
+    last = air < 1 ? [mix(leap.from[0], target[0], air), mix(leap.from[1], target[1], ease.soft(air)) + 6 * air * (1 - air), 0] : target;
+    return last;
+  };
+};
+/** True when the point `y` of a seat is under the top line of a screen that has a bar. A sheet covers the bar, and a seat that is not on the screen yet has no place, so Orbit stays. */
+const gone = (s, seat, n, y, room) => Boolean(s.has(seat, n) && s.has("bar") && !s.has("sheet") && s.h / 2 - y < room);
 const loopOf = (t, length) => ((t % length) + length) % length;
 
 // ---------------------------------------------------------------- quiet screens: Orbit stands on the paper and reads it
@@ -21,24 +38,14 @@ const perch = (seat, { x = 0.82, size = 1, looks = [], every = 2.7, n = 0, dy = 
   const o = s.orbit();
   const shadow = s.ground(size * 1.7);
   const wide = size;
-  let base = false;
-  let told = null;
-  let leap = null;
-  let last = null;
+  const way = toBar(s);
   return (t) => {
     const most = room ? clamp((s.at(room, 0.5, 0)[1] - s.at(room, 0.5, 1)[1]) / 2.6, 0.55, wide * 1.3) : wide;
-    // When its seat leaves the top of the screen, Orbit jumps to the bar, and it comes back with the seat.
     const seated = add(s.at(seat, x, 0, n), 0, dy);
-    const low = Boolean(s.has("bar") && !s.has("sheet") && s.h / 2 - seated[1] < 3.4);
-    if (last && low !== base) leap = { from: last, t };
-    base = low;
-    if (base !== told) s.emit("home", (told = base));
+    const base = gone(s, seat, n, seated[1], 3.4);
     size = base ? 0.42 : most;
     const side = Math.max(0, s.w / 2 - size * 1.72 - 0.05);
-    const target = base ? add(s.at("plus"), 0, -0.4) : [clamp(seated[0], -side, side), seated[1], 0];
-    const air = leap ? span(t, leap.t, leap.t + 0.55) : 1;
-    const place = air < 1 ? [mix(leap.from[0], target[0], air), mix(leap.from[1], target[1], ease.soft(air)) + 6 * air * (1 - air), 0] : target;
-    last = place;
+    const place = way(t, base, base ? add(s.at("plus"), 0, -0.4) : [clamp(seated[0], -side, side), seated[1], 0]);
     const round = Math.max(3, looks.length || 3) * every;
     const m = loopOf(t, round);
     const p = tour(m, [{ t: 0, at: place }, { t: round - 0.9, at: place, high: jump, air: 0.36 }]);
@@ -108,6 +115,30 @@ const walk = (query, { from = 0, to = -1, size = 0.7, beat = 0.86, rest = 2.4, h
   };
 };
 
+/** How fast the ring takes up a step, how many turns of the way pull it at most, and how many turns it keeps in front of it. */
+const RING = { pace: 10, pull: 0.8, ahead: 2 };
+/**
+ * The turns of the ring of Orbit, as one motion that goes on from its angle and its speed of now. Each step of the day adds one turn in
+ * its direction, also when a busy phone tells many steps at once. The pull has a limit, so a fast scroll holds one speed that the eye
+ * can follow. The turns that would come too late after the scroll fall away, and only whole turns do, so the ring always stops at its
+ * own angle.
+ */
+function turnsOfDay(s) {
+  let was = s.frontIndex;
+  let goal = 0;
+  let now = null;
+  return () => {
+    const from = now?.at[0] ?? 0;
+    if (s.frontIndex !== was) {
+      goal += s.frontIndex - was;
+      goal -= Math.sign(goal - from) * Math.ceil(Math.max(0, Math.abs(goal - from) - RING.ahead));
+      was = s.frontIndex;
+    }
+    const aim = s.step ? from + clamp(goal - from, -RING.pull, RING.pull) : goal;
+    now = s.travel(now, [aim, 0], RING.pace);
+    return now.at[0];
+  };
+}
 /**
  * The day: Orbit is the center, and a habit that has an object shows it when it comes to the front. The screen gives `hub` and one `moon`
  * for each place. `setObjects` holds one name or null for each place, and `setFront(k)` turns the ring.
@@ -116,14 +147,9 @@ const dial = ({ size = 0.72, thing = 1.1, props = [] } = {}) => (s) => {
   const o = s.orbit();
   if (props.length) s.setObjects(props);
   const kept = new Map();
-  let spin = 0;
-  let was = s.frontIndex;
+  const ringTurns = turnsOfDay(s);
   return (t) => {
     const front = s.frontIndex;
-    if (front !== was) {
-      spin = t;
-      was = front;
-    }
     const c = s.at("hub");
     const now = s.objects[front] ?? null;
     if (now && !kept.has(now)) {
@@ -137,7 +163,7 @@ const dial = ({ size = 0.72, thing = 1.1, props = [] } = {}) => (s) => {
       it.g.visible = it.near > 0.04;
       if (it.g.visible) s.put(it.g, { at: add(it.at, 0, 0.04 * Math.sin(t * 1.7)), scale: thing * it.near, yaw: -0.3 + 0.22 * Math.sin(t * 0.9), roll: 0.05 * Math.sin(t * 1.3) });
     }
-    const turn = spin ? ease.inOut(span(t, spin, spin + 0.7)) : 0;
+    const turn = ringTurns();
     const shy = loopOf(t, 9) > 7;
     s.act(o, { at: add(c, 0, 0.05 * Math.sin(t * 1.4)), size, tilt: 0.05 * Math.sin(t * 0.8), turn, squash: breathe(t), glance: shy ? [0, 0.05] : toward(c, s.at("moon", 0.5, 0.5, Math.max(front, 0))), blink: idle(t, 3.9) });
   };
@@ -145,7 +171,13 @@ const dial = ({ size = 0.72, thing = 1.1, props = [] } = {}) => (s) => {
 /** Orbit in the center of a circle of days. */
 const center = ({ query = "hub", size = 1.1, happy = 0, looks = [] } = {}) => (s) => {
   const o = s.orbit();
-  return (t) => { const c = s.at(query); s.act(o, { at: add(c, 0, 0.07 * Math.sin(t * 1.3)), size, happy, tilt: 0.05 * Math.sin(t * 0.8), turn: ease.inOut(span(loopOf(t, 8), 6.6, 7.6)), squash: breathe(t), glance: around(s, c, looks, t, 2.4), blink: idle(t, 3.7) }); };
+  const way = toBar(s);
+  return (t) => {
+    const c = s.at(query);
+    const base = gone(s, query, 0, c[1] + size, 2.5);
+    const at = way(t, base, base ? s.at("plus") : c);
+    s.act(o, { at: add(at, 0, 0.07 * Math.sin(t * 1.3)), size: base ? 0.42 : size, happy, tilt: 0.05 * Math.sin(t * 0.8), turn: ease.inOut(span(loopOf(t, 8), 6.6, 7.6)), squash: breathe(t), glance: around(s, at, looks, t, 2.4), blink: idle(t, 3.7) });
+  };
 };
 
 /** On a page with a list, the live Orbit is the one in the middle of the bar. */

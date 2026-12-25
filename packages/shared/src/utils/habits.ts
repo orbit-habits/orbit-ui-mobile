@@ -42,19 +42,15 @@ export function buildCalendarDayMap(
     new Set(habitLogs.filter((log) => log.value > 0).map((log) => log.date)),
   ]))
 
+  const openStatusOf = createOpenStatusReader(now)
+
   for (const habit of calendarMonth.habits) {
     if (habit.isGeneral) continue
-    const instanceDates =
-      Array.isArray(habit.instances) && habit.instances.length > 0
-        ? habit.instances.map((instance) => instance.date)
-        : null
-
-    const dates = (instanceDates ?? habit.scheduledDates).filter(isInRange)
+    const dates = plannedDatesOf(habit).filter(isInRange)
 
     for (const dateStr of dates) {
-      const date = parseAPIDate(dateStr)
       const wasLogged = logsByHabit.get(habit.id)?.has(dateStr) ?? false
-      appendCalendarEntry(map, dateStr, habit, determineHabitDayStatus(date, wasLogged, now))
+      appendCalendarEntry(map, dateStr, habit, wasLogged ? 'completed' : openStatusOf(dateStr))
     }
 
     const ownDates = new Set(dates)
@@ -66,6 +62,21 @@ export function buildCalendarDayMap(
   }
 
   return map
+}
+
+function plannedDatesOf(habit: HabitScheduleItem): string[] {
+  return Array.isArray(habit.instances) && habit.instances.length > 0
+    ? habit.instances.map((instance) => instance.date)
+    : habit.scheduledDates
+}
+
+function createOpenStatusReader(now: Date): (dateStr: string) => HabitDayStatus {
+  const known = new Map<string, HabitDayStatus>()
+  return (dateStr) => {
+    const status = known.get(dateStr) ?? determineHabitDayStatus(parseAPIDate(dateStr), false, now)
+    known.set(dateStr, status)
+    return status
+  }
 }
 
 function appendCalendarEntry(
@@ -246,6 +257,13 @@ export function collectSelectableDescendantIds(
   }
 
   return descendantIds
+}
+
+/** True when two sets hold the same habits, so a new set of the same day tells nobody anything. */
+export function sameHabitIds(left: ReadonlySet<string>, right: ReadonlySet<string>): boolean {
+  if (left.size !== right.size) return false
+  for (const id of left) if (!right.has(id)) return false
+  return true
 }
 
 export function collectVisibleHabitTreeIds<T extends { id: string }>(

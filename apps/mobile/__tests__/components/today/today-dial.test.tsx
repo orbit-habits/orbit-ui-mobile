@@ -1,5 +1,5 @@
 import React from 'react'
-import { Text } from 'react-native'
+import { StyleSheet, Text, View, type TextStyle, type ViewStyle } from 'react-native'
 import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer'
 import { I18nextProvider } from 'react-i18next'
 import { QueryClientProvider } from '@tanstack/react-query'
@@ -15,7 +15,9 @@ import { HabitList } from '@/components/habit-list'
 import { HabitCheck } from '@/components/kit/habit-check'
 import { flushQueuedMutations } from '@/lib/offline-mutations'
 import { getAll as getQueuedMutations } from '@/lib/offline-queue'
+import { publishCheer } from '@/components/scene/scene-controls'
 import { startTodayLaunch } from '@/lib/today-launch'
+import { __setWindowDimensions } from '../../../test-mocks/react-native'
 
 vi.unmock('react-i18next')
 vi.unmock('@/components/ui/sheet')
@@ -55,7 +57,11 @@ const layoutDial = () => {
 }
 const moon = (id: string) => tree!.root.findAll((node) => node.props.testID === `dial-habit-${id}`)[0]
 const dialIds = () => [...new Set(tree!.root.findAll((node) => String(node.props.testID).startsWith('dial-habit-')).map((node) => String(node.props.testID).slice('dial-habit-'.length)))]
-const checkOf = (id: string) => moon(id)!.parent!.findAllByType(HabitCheck)[0]!
+const checkOf = (id: string) => {
+  let place = moon(id)!.parent!
+  while (place.findAllByType(HabitCheck).length === 0) place = place.parent!
+  return place.findAllByType(HabitCheck)[0]!
+}
 const isDone = (id: string) => Boolean(checkOf(id).props.checked)
 const isFront = (id: string) => (moon(id)!.props.accessibilityState as { selected?: boolean } | undefined)?.selected === true
 const pressCheck = (id: string) => { void act(() => { (checkOf(id).props.onPress as () => void)() }) }
@@ -73,8 +79,7 @@ async function mountToday(source: Source, props: Partial<React.ComponentProps<ty
   harness.setRoute(`GET ${API.habits.list}`, () => Response.json(makeHabitPage(source.items())))
   await act(() => {
     tree = create(<I18nextProvider i18n={testI18n}><QueryClientProvider client={harness.queryClient}>
-      <HabitList view="today" filters={{ dateFrom: today, dateTo: today, includeOverdue: true }} showCompleted onCreatePress={() => {}}
-        dayHead={(progress) => <Text>{`day ${progress.done} of ${progress.total}`}</Text>} listHeader={null} {...props} />
+      <HabitList view="today" filters={{ dateFrom: today, dateTo: today, includeOverdue: true }} showCompleted onCreatePress={() => {}} listHeader={null} {...props} />
     </QueryClientProvider></I18nextProvider>)
   })
 }
@@ -95,7 +100,6 @@ describe('a press on a habit of the Today dial', () => {
     expect(isFront('b')).toBe(true)
     await settle(() => expect(writes().map((request) => request.path)).toEqual([API.habits.log('a')]))
     expect(writes()[0]!.body).toMatchObject({ date: today })
-    await settle(() => expect(texts()).toContain('day 1 of 3'))
   })
 
   it('unlogs a done habit with the same press, for the day on screen', async () => {
@@ -105,14 +109,73 @@ describe('a press on a habit of the Today dial', () => {
     await mountToday({ items: () => ['a', 'b'].map(open) })
     await settle(() => { layoutDial(); expect(dialIds()).toEqual(['a', 'b']) })
     expect(isDone('a')).toBe(true)
-    expect(texts()).toContain('day 1 of 2')
 
     pressCheck('a')
 
     await settle(() => expect(isDone('a')).toBe(false))
     await settle(() => expect(writes().map((request) => `${request.method} ${request.path}`)).toEqual([`POST ${API.habits.log('a')}`]))
     expect(writes()[0]!.body).toMatchObject({ date: today })
-    await settle(() => expect(texts()).toContain('day 0 of 2'))
+  })
+})
+
+describe('what a check and a skip do on the Today dial', () => {
+  it('cheers for a check, and not for the slip of a habit to avoid', async () => {
+    const cheer = vi.fn()
+    publishCheer(cheer)
+    for (const id of ['a', 'b']) harness.setRoute(`POST ${API.habits.log(id)}`, () => Response.json(makeLogResponse(`log-${id}`)))
+    await mountToday({ items: () => [due('a', { isBadHabit: true }), due('b'), due('c')] })
+    await settle(() => { layoutDial(); expect(dialIds()).toEqual(['a', 'b', 'c']) })
+    pressCheck('a')
+    expect(cheer).not.toHaveBeenCalled()
+    pressCheck('b')
+    expect(cheer).toHaveBeenCalledOnce()
+    publishCheer(null)
+  })
+
+  it('puts the next open habit in front after a skip, not a done one', async () => {
+    let skipped = false
+    harness.setRoute(`POST ${API.habits.skip('b')}`, () => { skipped = true; return new Response(null, { status: 204 }) })
+    await mountToday({ items: () => [due('a', { isLoggedInRange: true, isCompleted: true }), ...(skipped ? [] : [due('b')]), due('c')] })
+    await settle(() => { layoutDial(); expect(dialIds()).toEqual(['a', 'b', 'c']) })
+    expect(isFront('b')).toBe(true)
+    const skip = tree!.root.findAll((node) => node.props.accessibilityLabel === testI18n.t('habits.actions.skip') && typeof node.props.onPress === 'function')[0]!
+    await act(async () => { (skip.props.onPress as () => void)(); await Promise.resolve() })
+    await settle(() => expect(dialIds()).toEqual(['a', 'c']))
+    expect(isFront('c')).toBe(true)
+  })
+})
+
+describe('the quiet line of a habit on the Today dial', () => {
+  const factsOf = (id: string) => moon(id)!.findAll((node) => node.props.testID === 'dial-facts')[0]?.findAllByType(Text).map((node) => [node.props.children].flat().join('')).filter((text) => text !== '·')
+
+  it('shows the count of the checklist and the description, in front and away, and speaks them', async () => {
+    const extra = { description: '**Round** the park', checklistItems: [{ text: 'Shoes', isChecked: true }, { text: 'Keys', isChecked: false }] }
+    await mountToday({ items: () => [due('a', extra), due('b', extra)] })
+    await settle(() => { layoutDial(); expect(dialIds()).toEqual(['a', 'b']) })
+    for (const id of ['a', 'b']) expect(factsOf(id)).toEqual(['1/2', 'Round the park'])
+    expect(moon('a')!.props.accessibilityLabel).toBe(`Habit a, ${testI18n.t('habits.form.checklist')}, 1 of 2, Round the park`)
+  })
+
+  it.each([[360, 13], [390, 15]])('keeps the description on the line with a time and a checklist at %i, and it is the part that gives way', async (width, size) => {
+    __setWindowDimensions({ width, height: 844, scale: 1, fontScale: 1 })
+    await mountToday({ items: () => [due('a', { dueTime: '07:30', description: 'Calm, near the window', checklistItems: [{ text: 'Shoes', isChecked: true }] })] })
+    await settle(() => { layoutDial(); expect(factsOf('a')).toHaveLength(3) })
+    const line = moon('a')!.findAll((node) => node.props.testID === 'dial-facts')[0]!
+    const words = line.findAllByType(Text).find((node) => node.props.children === 'Calm, near the window')!
+    expect(words.props.numberOfLines).toBe(1)
+    expect(StyleSheet.flatten(words.props.style as TextStyle).fontSize).toBe(size)
+    const room = line.findAllByType(View).map((node) => StyleSheet.flatten(node.props.style as ViewStyle)).find((style) => style.flexBasis !== undefined)
+    expect(room!.flexBasis).toBeLessThanOrEqual(28)
+    __setWindowDimensions({ width: 412, height: 915, scale: 1, fontScale: 1 })
+  })
+
+  it('shows the clean days of a habit to avoid, and the slip in their place at the press', async () => {
+    harness.setRoute(`POST ${API.habits.log('a')}`, () => Response.json(makeLogResponse('log-a')))
+    await mountToday({ items: () => [due('a', { isBadHabit: true, cleanDays: 12 }), due('b')] })
+    await settle(() => { layoutDial(); expect(factsOf('a')).toEqual(['12 clean days']) })
+    pressCheck('a')
+    expect(factsOf('a')![0]).toBe(testI18n.t('habits.statusDot.bad'))
+    await settle(() => expect(writes()).toHaveLength(1))
   })
 })
 
@@ -154,12 +217,11 @@ describe('the day with nothing left on the Today dial', () => {
     expect(dialIds()).toEqual([])
   })
 
-  it('keeps every done habit on the dial, with the count of the day, when the person shows them', async () => {
+  it('keeps every done habit on the dial when the person shows them', async () => {
     await mountToday({ items: finished('a', 'b') })
 
     await settle(() => { layoutDial(); expect(dialIds()).toEqual(['a', 'b']) })
     expect(isDone('a') && isDone('b')).toBe(true)
-    expect(texts()).toContain('day 2 of 2')
   })
 
   it('does not call the day empty when only a monthly habit is done', async () => {

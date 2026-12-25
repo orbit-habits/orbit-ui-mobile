@@ -26,6 +26,8 @@ import { MarketingConsentPrompt } from '@/components/marketing-consent/marketing
 import { useProfile } from '@/hooks/use-profile'
 import { useOrbitMotionSync } from '@/hooks/use-mascot-motion'
 import { useOffline } from '@/hooks/use-offline'
+import { useOfflineNavigation } from '@/hooks/use-offline-navigation'
+import { OfflineMoment } from '@/components/pro/offline-moment'
 import { useTimezoneAutoSync } from '@/hooks/use-timezone-auto-sync'
 import { getHeldAccountId, useAuthStore, useHeldAccountId } from '@/stores/auth-store'
 import { useHabitCountLoaded } from '@/hooks/use-habit-queries'
@@ -190,6 +192,18 @@ type PromptProgress = readonly [criteriaMet: boolean, offered: boolean]
 function useOverlayBlockingWaitingPrompt(...prompts: PromptProgress[]): boolean {
   const waiting = prompts.some(([criteriaMet, offered]) => criteriaMet && !offered)
   return useUIStore((state) => waiting && hasOpenPromptBlockingOverlay(state))
+}
+
+function PageOrOffline({ children }: Readonly<{ children: React.ReactNode }>) {
+  const { waiting, retry } = useOfflineNavigation()
+  return (
+    <>
+      {waiting ? <OfflineMoment onRetry={retry} /> : null}
+      <RouteTransitionShell className={waiting ? 'hidden' : 'flex flex-1 flex-col has-[[data-page-viewport]]:h-full'}>
+        {children}
+      </RouteTransitionShell>
+    </>
+  )
 }
 
 function AppLayoutContent({ children }: Readonly<{ children: React.ReactNode }>) {
@@ -399,9 +413,7 @@ function AppLayoutContent({ children }: Readonly<{ children: React.ReactNode }>)
           </>
         )}
       >
-        <RouteTransitionShell className="flex flex-1 flex-col has-[[data-page-viewport]]:h-full">
-          {children}
-        </RouteTransitionShell>
+        <PageOrOffline>{children}</PageOrOffline>
       </DestinationShell>
 
       <ChatFileInputs />

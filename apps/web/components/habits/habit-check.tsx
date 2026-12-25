@@ -15,15 +15,22 @@ interface HabitCheckProps {
   slipped?: boolean
 }
 
-function SlipMark({ slipped }: Readonly<{ slipped: boolean }>) {
+/** The sign of a habit to avoid: a plus while it is open, an X after a slip. It has no red, because a slip is not an error. */
+export function SlipMark({ slipped }: Readonly<{ slipped: boolean }>) {
   return slipped
-    ? <X aria-hidden="true" data-habit-check-slip="logged" className="relative" size={16} strokeWidth={2} color="var(--status-bad)" />
-    : <Plus aria-hidden="true" data-habit-check-slip="open" className="relative" size={16} strokeWidth={2} color="var(--status-bad)" />
+    ? <X aria-hidden="true" data-habit-check-slip="logged" className="relative" size={16} strokeWidth={2} color="var(--fg-1)" />
+    : <Plus aria-hidden="true" data-habit-check-slip="open" className="relative" size={16} strokeWidth={2} color="var(--fg-2)" />
 }
 
-function CheckProgressStroke({ ratio, bad }: Readonly<{ ratio: number; bad: boolean }>) {
+function ringColor(status: HabitStatus, hasProgress: boolean, slipped: boolean | undefined): string {
+  if (hasProgress) return 'var(--track-empty)'
+  if (status === 'bad') return slipped ? 'var(--fg-1)' : 'var(--status-empty)'
+  return { empty: 'var(--status-empty)', done: 'var(--fg-1)', overdue: 'var(--status-overdue)' }[status]
+}
+
+function CheckProgressStroke({ ratio }: Readonly<{ ratio: number }>) {
   return <svg aria-hidden="true" width={HABIT_CHECK_SIZE} height={HABIT_CHECK_SIZE} className="absolute inset-0">
-    <path d={HABIT_CHECK_PATH} fill="none" stroke={bad ? 'var(--status-bad)' : 'var(--primary)'}
+    <path d={HABIT_CHECK_PATH} fill="none" stroke="var(--primary)"
       strokeWidth={HABIT_CHECK_STROKE} strokeDasharray={`${ratio * HABIT_CHECK_PERIMETER} ${HABIT_CHECK_PERIMETER}`} strokeLinecap="round" />
   </svg>
 }
@@ -41,7 +48,7 @@ function useCompletionSettle(done: boolean): number | null {
   return logged && !reduced ? resolveMotionPreset('success-feedback').scaleFrom : null
 }
 
-export function HabitCheck({ status, label, unavailable = false, progress, slipped }: Readonly<HabitCheckProps>) {
+export function HabitCheck({ status, label, unavailable = false, progress, slipped = status === 'bad' ? true : undefined }: Readonly<HabitCheckProps>) {
   const ratio = habitCheckProgress(progress)
   const done = status === 'done' || (status !== 'bad' && progress !== undefined && ratio === 1)
   const settleFrom = useCompletionSettle(done)
@@ -65,9 +72,7 @@ export function HabitCheck({ status, label, unavailable = false, progress, slipp
       className="habit-check-motion relative inline-flex shrink-0 items-center justify-center rounded-full"
       style={{ width: HABIT_CHECK_SIZE, height: HABIT_CHECK_SIZE, background: 'var(--bg-well)', boxShadow: 'none' }} />
   )
-  const { graphic: color } = progress ? { graphic: 'var(--track-empty)' } : {
-    empty: { graphic: 'var(--status-empty)' }, done: { graphic: 'var(--fg-1)' }, overdue: { graphic: 'var(--status-overdue)' }, bad: { graphic: 'var(--status-bad)' },
-  }[status]
+  const color = ringColor(status, progress !== undefined, slipped)
   return (
     <span ref={checkRef} data-habit-check="" data-focus-ring-owner="" data-status={status}
       data-habit-check-settle={settleFrom === null ? undefined : ''}
@@ -78,7 +83,7 @@ export function HabitCheck({ status, label, unavailable = false, progress, slipp
         transition: done ? 'none' : undefined }}>
       {done ? <span data-habit-check-feedback="" aria-hidden="true" className="pointer-events-none absolute inset-0 rounded-[inherit]" /> : null}
       {done ? <Check aria-hidden="true" className="relative" size={16} strokeWidth={2.5} color="var(--bg)" /> : null}
-      {!done && ratio > 0 ? <CheckProgressStroke ratio={ratio} bad={status === 'bad'} /> : null}
+      {!done && ratio > 0 ? <CheckProgressStroke ratio={ratio} /> : null}
       {slipped === undefined ? null : <SlipMark slipped={slipped} />}
     </span>
   )

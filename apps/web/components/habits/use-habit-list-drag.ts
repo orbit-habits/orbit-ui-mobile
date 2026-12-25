@@ -1,20 +1,13 @@
 'use client'
 
 import { useMemo,useCallback,useEffect,useRef } from 'react'
-import { buildHabitDateBuckets,computeHabitReorderPositions,sortNormalizedHabits } from '@orbit/shared/utils'
+import { buildHabitDateBuckets,computeHabitReorderPositions,formatHabitDateBucketLabel,sortNormalizedHabits } from '@orbit/shared/utils'
 import { useHabitInlineDepthLimit } from './use-habit-row-large-text'
-import { buildDragItemsFlat,groupDragItemsByPanel,type DragItem,type HabitView } from './habit-list/tree-helpers'
+import { buildDragItemsFlat,buildHabitListRows,type DragItem,type HabitView } from './habit-list/tree-helpers'
 import { PointerSensor,TouchSensor,useSensor,useSensors,type DragStartEvent,type DragEndEvent } from '@dnd-kit/core'
 import type { NormalizedHabit } from '@orbit/shared/types/habit'
 import { useAccountScopedState,useResetOnAccountChange } from '@/hooks/use-session-reset'
-import { useHabitListScrollAnchor } from '@/hooks/use-habit-list-scroll-anchor'
 import type { useHabitListVisibility,useHabitListRoots,useHabitListQueries,useHabitListCollapse } from './use-habit-list-state'
-
-function getListViewPanelStyle(view: HabitView, rootCount: number, isDragging: boolean) {
-  return view !== 'today' && rootCount >= 21 && !isDragging
-    ? { contentVisibility: 'auto', containIntrinsicSize: 'auto 96px' } as const
-    : undefined
-}
 
 function withoutDraggedDescendants(items: DragItem[], draggedItem: DragItem): DragItem[] {
   const filtered: DragItem[] = []
@@ -29,34 +22,33 @@ function withoutDraggedDescendants(items: DragItem[], draggedItem: DragItem): Dr
 }
 
 type HabitListDragInputs = {
-  visibilityState: Pick<ReturnType<typeof useHabitListVisibility>, 'drill' | 'visibility'>
+  visibilityState: Pick<ReturnType<typeof useHabitListVisibility>, 'visibility'>
   view: HabitView
   roots: Pick<ReturnType<typeof useHabitListRoots>, 'habits'>
-  queries: Pick<ReturnType<typeof useHabitListQueries>, 'todayStr' | 'habitsById' | 'getChildren' | 'reorderHabitsMut'>
+  queries: Pick<ReturnType<typeof useHabitListQueries>, 'todayStr' | 'habitsById' | 'getChildren' | 'reorderHabitsMut' | 'locale' | 't'>
   collapse: Pick<ReturnType<typeof useHabitListCollapse>, 'collapsedIds' | 'setCollapsedIds'>
   isSelectMode: boolean
 }
 
 export function useHabitListDrag(visibilityState: HabitListDragInputs['visibilityState'], view: HabitListDragInputs['view'], roots: HabitListDragInputs['roots'], queries: HabitListDragInputs['queries'], collapse: HabitListDragInputs['collapse'], isSelectMode: HabitListDragInputs['isSelectMode']) {
-  const { drill, visibility } = visibilityState
+  const { visibility } = visibilityState
   const { habits } = roots
-  const { todayStr, habitsById, getChildren, reorderHabitsMut } = queries
+  const { todayStr, habitsById, getChildren, reorderHabitsMut, locale, t } = queries
   const { collapsedIds, setCollapsedIds } = collapse
   const listContainerRef = useRef<HTMLFieldSetElement>(null)
-  const anchorList = useHabitListScrollAnchor(drill.currentParentId)
   const { maxInlineDepth, measureRef } = useHabitInlineDepthLimit()
   const setListContainerRef = useCallback((element: HTMLFieldSetElement | null) => {
     listContainerRef.current = element
-    const releaseMeasurement = measureRef(element)
-    const releaseAnchor = anchorList(element)
-    return () => { releaseMeasurement?.(); releaseAnchor?.() }
-  }, [anchorList, measureRef])
+    return measureRef(element)
+  }, [measureRef])
+  const buckets = useMemo(() => view === 'all' ? buildHabitDateBuckets(habits, todayStr) : null, [habits, todayStr, view])
   const dragItems = useMemo<DragItem[]>(() => {
-    const ordered = view === 'all' ? buildHabitDateBuckets(habits, todayStr).flatMap((bucket) => bucket.habits) : habits
+    const ordered = buckets?.flatMap((bucket) => bucket.habits) ?? habits
     return buildDragItemsFlat(ordered, collapsedIds, visibility.getVisibleChildren, view, maxInlineDepth)
-  }, [habits, collapsedIds, visibility, view, todayStr, maxInlineDepth])
+  }, [habits, buckets, collapsedIds, visibility, view, maxInlineDepth])
+  const headings = useMemo(() => new Map(buckets?.flatMap((bucket) => bucket.habits[0] ? [[bucket.habits[0].id, formatHabitDateBucketLabel(bucket.key, todayStr, locale, t)] as const] : [])), [buckets, todayStr, locale, t])
 
-  const [isDragging, setIsDragging] = useAccountScopedState(false)
+  const [activeId, setActiveId] = useAccountScopedState<string | null>(null)
   const autoCollapsedOnDragRef = useRef<string | null>(null)
   useResetOnAccountChange(() => { autoCollapsedOnDragRef.current = null })
 
@@ -67,11 +59,7 @@ export function useHabitListDrag(visibilityState: HabitListDragInputs['visibilit
 
   const [dragOverrideItems, setDragOverrideItems] = useAccountScopedState<DragItem[] | null>(null)
   const activeDragItems = dragOverrideItems ?? dragItems
-  const dragPanels = useMemo(() => groupDragItemsByPanel(dragItems), [dragItems])
-  const activeDragPanels = useMemo(
-    () => groupDragItemsByPanel(activeDragItems),
-    [activeDragItems],
-  )
+  const rows = useMemo(() => buildHabitListRows(activeDragItems, headings), [activeDragItems, headings])
 
   const pointerSensor = useSensor(PointerSensor, {
     activationConstraint: { distance: 5 },
@@ -82,12 +70,11 @@ export function useHabitListDrag(visibilityState: HabitListDragInputs['visibilit
   const sensors = useSensors(pointerSensor, touchSensor)
 
   const isDndEnabled = view !== 'all' && !isSelectMode
-  const listViewPanelStyle = getListViewPanelStyle(view, habits.length, isDragging)
   function handleDragStart(event: DragStartEvent) {
-    setIsDragging(true)
     autoCollapsedOnDragRef.current = null
 
     const draggedId = String(event.active.id)
+    setActiveId(draggedId)
 
     const currentItems = dragItemsRef.current
     const draggedItem = currentItems.find((item) => item.id === draggedId)
@@ -123,7 +110,7 @@ export function useHabitListDrag(visibilityState: HabitListDragInputs['visibilit
   }
 
   function restoreAfterDrag() {
-    setIsDragging(false)
+    setActiveId(null)
     setDragOverrideItems(null)
 
     const autoCollapsedId = autoCollapsedOnDragRef.current
@@ -136,22 +123,28 @@ export function useHabitListDrag(visibilityState: HabitListDragInputs['visibilit
       autoCollapsedOnDragRef.current = null
     }
   }
-  return { isDragging, dragItems, listContainerRef, maxInlineDepth, dragPanels, listViewPanelStyle,
-    sensors, activeDragItems, isDndEnabled, activeDragPanels, setListContainerRef, handleDragStart, handleDragEnd, restoreAfterDrag }
+  return { isDragging: activeId !== null, activeId, dragItems, rows, listContainerRef, maxInlineDepth,
+    sensors, activeDragItems, isDndEnabled, setListContainerRef, handleDragStart, handleDragEnd, restoreAfterDrag }
 }
 
-type HabitListKeyboardReorderInputs = Pick<ReturnType<typeof useHabitListQueries>, 'dndContextId' | 'reorderHabitsMut' | 't' | 'habitsById' | 'getChildren'> & Pick<ReturnType<typeof useHabitListDrag>, 'isDragging' | 'dragItems'>
+type HabitListKeyboardReorderInputs = { siblingsOf: (habit: NormalizedHabit) => readonly NormalizedHabit[] } & Pick<ReturnType<typeof useHabitListQueries>, 'dndContextId' | 'reorderHabitsMut' | 't' | 'habitsById' | 'getChildren'> & Pick<ReturnType<typeof useHabitListDrag>, 'isDragging'>
 
-export function useHabitListKeyboardReorder({ dndContextId, reorderHabitsMut, t, habitsById, getChildren }: Pick<HabitListKeyboardReorderInputs, 'dndContextId' | 'reorderHabitsMut' | 't' | 'habitsById' | 'getChildren'>, { isDragging, dragItems }: Pick<HabitListKeyboardReorderInputs, 'isDragging' | 'dragItems'>) {
+export function useHabitListKeyboardReorder({ dndContextId, reorderHabitsMut, t, habitsById, getChildren }: Pick<HabitListKeyboardReorderInputs, 'dndContextId' | 'reorderHabitsMut' | 't' | 'habitsById' | 'getChildren'>, { isDragging }: Pick<HabitListKeyboardReorderInputs, 'isDragging'>, siblingsOf: HabitListKeyboardReorderInputs['siblingsOf']) {
   const reorderInstructionsId = `${dndContextId}-habit-reorder-instructions`
   const [reorderAnnouncements, setReorderAnnouncements] = useAccountScopedState<readonly [string, string]>(['', ''])
   function announceReorder(message: string) {
     setReorderAnnouncements(([first]) => first === '' ? [message, ''] : ['', message])
   }
 
+  function canMoveHabit(habit: NormalizedHabit, direction: -1 | 1) {
+    const siblings = siblingsOf(habit)
+    const place = siblings.findIndex((sibling) => sibling.id === habit.id)
+    return place >= 0 && siblings[place + direction] !== undefined
+  }
+
   function moveHabitByKeyboard(habit: NormalizedHabit, direction: -1 | 1) {
     if (reorderHabitsMut.isPending || isDragging) return
-    const siblings = dragItems.filter((sibling) => sibling.parentId === (habit.parentId ?? null))
+    const siblings = siblingsOf(habit)
     const currentIndex = siblings.findIndex((sibling) => sibling.id === habit.id)
     const targetIndex = currentIndex + direction
     if (targetIndex < 0 || targetIndex >= siblings.length) {
@@ -169,5 +162,5 @@ export function useHabitListKeyboardReorder({ dndContextId, reorderHabitsMut, t,
       onSuccess: () => announceReorder(t('habits.reorderMoved', { title: habit.title, position: targetIndex + 1, total: siblings.length })),
     })
   }
-  return { reorderInstructionsId, moveHabitByKeyboard, reorderAnnouncements }
+  return { reorderInstructionsId, moveHabitByKeyboard, canMoveHabit, reorderAnnouncements }
 }

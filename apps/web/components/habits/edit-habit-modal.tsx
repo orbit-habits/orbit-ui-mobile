@@ -20,6 +20,7 @@ import { useHabitForm } from '@/hooks/use-habit-form'
 import { useOffline } from '@/hooks/use-offline'
 import { useSubmitHold } from '@/hooks/use-submit-hold'
 import { useAppToast } from '@/hooks/use-app-toast'
+import { useHabitEditNavigationGuard } from '@/hooks/use-habit-create-navigation-guard'
 import { useDismissGuard } from '@/hooks/use-dismiss-guard'
 import { useHabitSuggestion } from '@/hooks/use-habit-suggestion'
 import { useTagSelection } from '@/hooks/use-tag-selection'
@@ -196,9 +197,15 @@ function EditHabitDraft({
   const parent = useEditorParent(habit, habitDetail, formHelpers.isGeneral, lockedGeneral, translate)
 
   const { closeSheet } = useSheetHost()
+  const pendingNavigation = useRef<(() => void) | null>(null)
   const dismissGuard = useDismissGuard({
     isDirty: fieldsDirty || parent.dirty || uncertain,
-    onDismiss: () => closeSheet(() => onOpenChange(false)),
+    onDismiss: () => closeSheet(() => { onOpenChange(false); pendingNavigation.current?.() }),
+  })
+  useHabitEditNavigationGuard((action) => {
+    if (isSubmitting()) return
+    pendingNavigation.current = action
+    dismissGuard.requestDismiss()
   })
 
   const { toggleGoal, selectCreatedGoal } = useHabitGoalSelection(setSelectedGoalIds, relationshipFieldsTouchedRef)
@@ -255,7 +262,7 @@ function EditHabitDraft({
     const baseline = relationshipSelectionBaselineRef.current
     const authoritativeTagIds = prefill.selectedTagIds
     const authoritativeGoalIds = prefill.selectedGoalIds
-    tags.resetTags(touched.tagIds
+    tags.replaceSelectedTags(touched.tagIds
       ? rebaseSelectedIds(authoritativeTagIds, baseline.tagIds, tags.selectedTagIds)
       : authoritativeTagIds)
     setSelectedGoalIds((currentGoalIds) => touched.goalIds
@@ -305,7 +312,8 @@ function EditHabitDraft({
     setOriginalEndDate(prefill.originalEndDate)
     setReminderTimes(prefill.reminderTimes)
     if (!touched.tagIds) {
-      tags.resetTags(prefill.selectedTagIds)
+      if (habitChanged) tags.resetTags(prefill.selectedTagIds)
+      else tags.replaceSelectedTags(prefill.selectedTagIds)
       relationshipSelectionBaselineRef.current.tagIds = prefill.selectedTagIds
       setInitialTagIds(
         JSON.stringify([...prefill.selectedTagIds].sort((left, right) => left.localeCompare(right))),
@@ -503,7 +511,7 @@ function EditHabitDraft({
           detailsLoading={details.loading}
           detailsError={detailsFailure}
           saveError={saveError}
-          notice={isOnline ? null : <div role="status"><OfflineRefusal icon="create" title={t('offline.create.title')} reason={t('offline.create.reason')} /></div>}
+          notice={isOnline ? null : <div role="status"><OfflineRefusal icon="edit" title={t('offline.edit.title')} reason={t('offline.edit.reason')} /></div>}
           createLabel={t('common.save')}
           onSubmit={(completion) => { if (habit && isOnline && !details.blocked) void runSubmission((startRequest) => submitSave(startRequest, completion)) }}
           onClose={() => { if (!isSubmitting()) dismissGuard.requestDismiss() }}
@@ -529,7 +537,7 @@ function EditHabitDraft({
       <DiscardChangesSheet
         open={dismissGuard.showDiscardDialog}
         message={uncertain ? t('habits.form.saveUncertain') : undefined}
-        onKeepEditing={dismissGuard.cancelDismiss}
+        onKeepEditing={() => { pendingNavigation.current = null; dismissGuard.cancelDismiss() }}
         onDiscard={dismissGuard.confirmDismiss}
       />
     </>

@@ -77,6 +77,6 @@ export function orderCalendarDayEntries(entries: readonly CalendarDayEntry[]): C
   return [...entries].sort((first, second) => {
     if (!first.dueTime) return second.dueTime ? -1 : 0
     if (!second.dueTime) return 1
-    return first.dueTime.localeCompare(second.dueTime)
+    return first.dueTime < second.dueTime ? -1 : first.dueTime > second.dueTime ? 1 : 0
   })
 }
