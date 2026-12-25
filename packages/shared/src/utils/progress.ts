@@ -1,3 +1,4 @@
+import { getDateTimeFormat } from './intl-format-cache'
 import { formatConjunctionList } from './conjunction-list'
 import {
   format,
@@ -217,7 +218,7 @@ export function buildProtectedDayLabels(
     if (!isValid(parsed)) return []
     return [{
       id: date,
-      dateLabel: locale ? new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric' }).format(parsed) : format(parsed, 'yyyy-MM-dd'),
+      dateLabel: locale ? getDateTimeFormat(locale, { month: 'short', day: 'numeric' }).format(parsed) : format(parsed, 'yyyy-MM-dd'),
     }]
   })
   return protectedDays.map((day) => ({ ...day, isToday: isFrozenToday && day.id === accountToday }))

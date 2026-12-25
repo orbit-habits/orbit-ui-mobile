@@ -11,13 +11,14 @@ import { useTranslation } from 'react-i18next'
 import type { HabitListCard as HabitListCardData } from '@orbit/shared/types/chat'
 import type { HabitStatus } from '@orbit/shared/contracts/lists'
 import { habitListOccurrenceFilters, habitListReadControl, habitListRowState } from '@orbit/shared/chat/habit-list-core'
-import { formatAPIDate } from '@orbit/shared/utils'
+import { getAccountDay } from '@orbit/shared/utils'
 import { BlockFrame, useReadActionScope } from './read-block-frame'
 import { HabitCheck } from '@/components/habits/habit-check'
 import { usePressValue } from '@/components/motion/press-value'
 
 import { useHabits } from '@/hooks/use-habit-queries'
 import { useLogHabit } from '@/hooks/use-habit-logging'
+import { useProfile } from '@/hooks/use-profile'
 import { createTokensV2 } from '@/lib/theme'
 import { useAppTheme } from '@/lib/use-app-theme'
 
@@ -41,8 +42,8 @@ export function HabitListCard({ habitList }: Readonly<{ habitList: HabitListCard
   const logHabit = useLogHabit()
   const { pendingIds, failedIds, log } = useHabitBlockLog(logHabit.mutateAsync)
   const readScope = useReadActionScope()
-  const [today] = useState(() => formatAPIDate(new Date()))
-  const occurrenceDate = habitList.date ?? today
+  const { profile } = useProfile()
+  const occurrenceDate = habitList.date ?? getAccountDay(new Date(), profile?.timeZone)
   const occurrences = useHabits(habitListOccurrenceFilters(occurrenceDate))
   const { currentScheme, currentTheme } = useAppTheme()
   const tokens = createTokensV2(currentScheme, currentTheme)

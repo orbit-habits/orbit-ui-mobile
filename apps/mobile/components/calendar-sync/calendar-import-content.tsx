@@ -3,6 +3,7 @@ import { SPACING } from '@orbit/shared/theme'
 import { BackHandler, Text, View } from 'react-native'
 import { useTranslation } from 'react-i18next'
 import { MomentScreen, PageScreen } from '@/components/kit/screens'
+import { RetryWay } from '@/components/kit/ways'
 import { TopBar } from '@/components/kit/top-bar'
 import { PageSkeleton } from '@/components/kit/page-skeleton'
 import { Caption, ErrorText } from '@/components/kit/words'
@@ -51,7 +52,7 @@ export function CalendarImportContent({ reviewMode, initialEventId, onClose, onG
 function ImportScreens(props: Readonly<ScreenProps>) {
   const { data, t } = props
   if (data.profile && !data.hasProAccess) return <ProGateScreen {...props} />
-  if (data.isProfileLoading || data.step === 'loading') return <PageSkeleton shape="settings" label={t('calendar.fetchingEvents')} />
+  if (data.isProfileLoading || data.step === 'loading') return <PageSkeleton shape="settings" label={t('calendar.fetchingEvents')} top={props.back()} />
   if (data.step !== 'select') return <ImportStatusScreen {...props} />
   if (data.pane === 'pick' && data.events.length === 0) return <NothingToReviewScreen {...props} />
   if (data.pane === 'pick') return <PickEventsScreen {...props} />
@@ -66,7 +67,7 @@ function ProGateScreen({ back, t, onViewPro }: Readonly<ScreenProps>) {
 function ImportStatusScreen({ data, actions, t, back, alert, onGoToHabits, onClose }: Readonly<ScreenProps>) {
   const { step } = data
   const importedCount = actions.importResult?.imported ?? 0
-  if (step === 'offline') return <MomentScreen top={back()} title={t('offline.calendar.title')} line={t('offline.calendar.reason')} scene={sky('cut')} />
+  if (step === 'offline') return <MomentScreen announce="alert" top={back()} title={t('offline.calendar.title')} line={t('offline.calendar.reason')} scene={sky('cut')} />
   if (step === 'not-connected') {
     const cut = data.autoSyncStateQuery.data?.status === 'ReconnectRequired'
     return <MomentScreen top={back()} title={t(cut ? 'calendar.cutTitle' : 'calendar.joinTitle')} line={t(cut ? 'calendar.dayDetail.disconnectedBody' : 'calendar.notConnectedDesc')}
@@ -85,14 +86,13 @@ function ImportStatusScreen({ data, actions, t, back, alert, onGoToHabits, onClo
       {habits.length > 0 ? <SettingsGroup>{habits.map((habit) => <ListRow key={habit.id} title={habit.title} textMode="personal" chevron={false} />)}</SettingsGroup> : null}
     </MomentScreen>
   }
-  return <MomentScreen top={back()} title={t('calendar.errorTitle')} line={data.autoSyncStateQuery.isError ? t('calendar.fetchError') : actions.displayedErrorMessage}
-    // eslint-disable-next-line local/no-text-icon-action -- the retry is the one way on from a failed import
-    ways={<PillButton onClick={actions.handleRetry}>{t('calendar.retry')}</PillButton>} scene={sky('cut')} />
+  return <MomentScreen announce="alert" top={back()} title={t('calendar.errorTitle')} line={data.autoSyncStateQuery.isError ? t('calendar.fetchError') : actions.displayedErrorMessage}
+    ways={<RetryWay label={t('calendar.retry')} onRetry={actions.handleRetry} />} scene={sky('cut')} />
 }
 
 function NothingToReviewScreen({ actions, t, back, alert, reviewMode }: Readonly<ScreenProps>) {
-  return <MomentScreen bar={false} top={back()} title={t(reviewMode ? 'calendar.noneTitle' : 'calendar.noEventsTitle')} line={t('calendar.autoSync.automaticImportDescription')}
-    ways={<PillButton variant="ghost" onClick={() => { void actions.handleSyncNow() }}>{t('calendar.autoSync.syncNow')}</PillButton>}
+  return <MomentScreen bar={false} top={back()} title={t(reviewMode ? 'calendar.noneTitle' : 'calendar.noEventsTitle')} line={t(reviewMode ? 'calendar.autoSync.automaticImportDescription' : 'calendar.noEvents')}
+    ways={<PillButton variant="ghost" loading={actions.syncPending} onClick={() => { void actions.handleSyncNow() }}>{t('calendar.autoSync.syncNow')}</PillButton>}
     scene={{ act: 'search', options: { target: 'sky', size: 1.5 } }}>{alert}</MomentScreen>
 }
 

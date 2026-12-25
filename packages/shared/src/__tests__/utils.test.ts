@@ -270,6 +270,18 @@ describe('buildClientTimeZoneHeaders', () => {
     })
   })
 
+  it('reads the zone one time for the requests of one minute, and again after it', () => {
+    vi.useFakeTimers()
+    const DateTimeFormat = vi.fn(() => ({ resolvedOptions: () => ({ timeZone: 'America/Sao_Paulo' }) }))
+    vi.stubGlobal('Intl', { DateTimeFormat })
+    for (let request = 0; request < 20; request++) buildClientTimeZoneHeaders()
+    expect(DateTimeFormat).toHaveBeenCalledTimes(1)
+    vi.advanceTimersByTime(60_000)
+    buildClientTimeZoneHeaders()
+    expect(DateTimeFormat).toHaveBeenCalledTimes(2)
+    vi.useRealTimers()
+  })
+
   it('returns an empty object when timezone detection is unavailable', () => {
     vi.stubGlobal('Intl', {
       DateTimeFormat: () => ({

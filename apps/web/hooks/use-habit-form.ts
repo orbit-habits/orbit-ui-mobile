@@ -19,6 +19,7 @@ import {
   buildHabitFrequencyUnits,
   formatHabitTimeInput,
   getHabitFormFlags,
+  invalidHabitText,
   toggleHabitDaySelection,
   normalizeHabitFormData,
   translateErrorKey,
@@ -60,6 +61,7 @@ export interface HabitFormHelpers {
   backendFocusField: 'title' | 'description' | undefined
   clearBackendErrors: () => void
   reportBackendErrors: (error: unknown) => boolean
+  openInvalidText: () => boolean
   validateAll: (context?: HabitFormValidationContext) => string | null
 }
 
@@ -132,6 +134,13 @@ export function useHabitForm(options: HabitFormOptions = {}): HabitFormHelpers {
       setBackendFocusRequest((request) => request + 1)
     }
     return handled
+  }
+  function openInvalidText(): boolean {
+    const invalid = invalidHabitText(form.getValues())
+    if (!invalid) return false
+    setBackendFocusField(invalid.field)
+    setBackendFocusRequest((request) => request + 1)
+    return true
   }
   const { isOneTime, isGeneral, isFlexible, isRecurring, showDayPicker, showEndDate } =
     getHabitFormFlags(watchedValues)
@@ -289,6 +298,7 @@ export function useHabitForm(options: HabitFormOptions = {}): HabitFormHelpers {
     backendFocusField,
     backendFocusRequest,
     reportBackendErrors,
+    openInvalidText,
     clearBackendErrors,
     form,
     isOneTime,

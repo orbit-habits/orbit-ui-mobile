@@ -611,6 +611,27 @@ describe('mobile useChatComposer', () => {
     }
   })
 
+  it('sends one request when the person presses twice while the history prepares', async () => {
+    let finish!: (ready: boolean) => void
+    vi.mocked(conversationHistory.isReady).mockReturnValueOnce(false).mockReturnValueOnce(false)
+    vi.mocked(conversationHistory.prepareSend).mockImplementation(() => new Promise(resolve => { finish = resolve }))
+    mocks.openChatStream.mockImplementation(() => Promise.resolve(sseStreamResponse(finalFrame(makeChatResponse()))))
+    const composer = await renderComposer()
+    TestRenderer.act(() => composer.current.setInput('One request'))
+    const presses: Promise<void>[] = []
+    const finishes: ((ready: boolean) => void)[] = []
+    TestRenderer.act(() => { presses.push(composer.current.sendMessage()); finishes.push(finish) })
+    expect(composer.current.composerProps.state).toBe('sending')
+    TestRenderer.act(() => { presses.push(composer.current.sendMessage()); finishes.push(finish) })
+    await TestRenderer.act(async () => { finishes.forEach(end => end(true)); await Promise.all(presses) })
+    vi.mocked(conversationHistory.prepareSend).mockImplementation(() => Promise.resolve(true))
+    vi.mocked(conversationHistory.isReady).mockReset().mockReturnValue(true)
+    expect(mocks.openChatStream).toHaveBeenCalledOnce()
+    expect(useChatStore.getState().messages.filter(message => message.role === 'user')).toHaveLength(1)
+    expect(useChatStore.getState().queuedPrompts).toEqual([])
+    expect(composer.current.composerProps.state).toBe('idle')
+  })
+
   it('retains the returned conversation id on every later turn with legacy history', async () => {
     const conversationId = '00000000-0000-4000-8000-000000000010'
     mocks.openChatStream.mockImplementation(() => Promise.resolve(sseStreamResponse(finalFrame(makeChatResponse({ conversationId })))))
@@ -3848,7 +3869,7 @@ describe('mobile useChatComposer', () => {
     ['en', 'rename', 'Rename', 'Rename the habit "Ler"'],
     ['en', 'pauseThisWeek', 'Pause this week', 'Pause the habit "Ler" this week'],
     ['pt-BR', 'rename', 'Renomear', 'Renomear o hábito "Ler"'],
-    ['pt-BR', 'pauseThisWeek', 'Pausar esta semana', 'Pausar o hábito "Ler" esta semana'],
+    ['pt-BR', 'pauseThisWeek', 'Pausar a semana', 'Pausar o hábito "Ler" esta semana'],
   ] as const)('sends the named habit detail request in %s for %s', async (locale, action, label, prompt) => {
     mocks.locale = locale
     await i18n.changeLanguage(locale)

@@ -23,6 +23,7 @@ export const useChatStore = create<WebChatStoreState>((set) => ({
   resetAccountScopedChat: () => {
     forgetStoredDraft()
     set({
+      breakdownCards: {},
       queuedPrompts: [],
       queuePaused: false,
       queueReady: false,

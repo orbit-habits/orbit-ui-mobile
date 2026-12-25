@@ -51,7 +51,6 @@ for (const [language, text] of [['en', en], ['pt-BR', ptBR]] as const) {
       await page.getByPlaceholder(text.auth.emailPlaceholder).fill(email)
       await page.getByRole('button', { name: text.auth.onboarding.continue, exact: true }).click()
       await page.getByRole('textbox', { name: text.auth.verificationCode }).fill('424242')
-      await page.getByRole('button', { name: text.auth.verify, exact: true }).click()
 
       const { createStep, logStep, doneCount } = firstSteps(page, text)
       await expect(async () => {
@@ -120,7 +119,6 @@ for (const [language, text] of [['en', en], ['pt-BR', ptBR]] as const) {
       await page.getByPlaceholder(text.auth.emailPlaceholder).fill(email)
       await page.getByRole('button', { name: text.auth.onboarding.continue, exact: true }).click()
       await page.getByRole('textbox', { name: text.auth.verificationCode }).fill('424242')
-      await page.getByRole('button', { name: text.auth.verify, exact: true }).click()
 
       const { createStep, logStep, doneCount } = firstSteps(page, text)
       await expect(async () => {

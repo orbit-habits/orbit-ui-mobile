@@ -46,6 +46,16 @@ describe('standalone global error screen', () => {
     expect(screen.getByRole('button', { name: messages.errorScreen.reload })).toBeEnabled()
   })
 
+  it.each(['en', 'pt-BR'])('says in words that there is no connection in %s', locale => {
+    document.cookie = `i18n_locale=${locale};path=/`
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+    const messages = locale === 'en' ? en : pt
+    mountAsDocumentRoot(<GlobalError error={new Error('chunk')} reset={vi.fn()} />)
+    expect(screen.getByRole('heading')).toHaveTextContent(messages.offline.title.replace('|', ' '))
+    expect(screen.getByText(messages.todayAstra.offline)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: messages.common.retry })).toBeEnabled()
+  })
+
   it.each(['en', 'pt-BR'])('retains the throttle countdown and retry deadline in %s', async locale => {
     vi.useFakeTimers()
     document.cookie = `i18n_locale=${locale};path=/`

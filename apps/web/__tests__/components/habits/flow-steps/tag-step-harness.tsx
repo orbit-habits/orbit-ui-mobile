@@ -37,12 +37,14 @@ vi.mock('@/hooks/use-tags', () => ({
   useDeleteTag: () => ({ isPending: false, mutateAsync: tagStepState.remove }),
   useSuggestTags: () => ({ isPending: false, mutateAsync: tagStepState.suggest }),
 }))
+const loadedHabits = vi.hoisted(() => new WeakMap<object, { habitsById: Map<string, unknown> }>())
 vi.mock('@/hooks/use-habit-queries', () => ({
   useHabits: (filters: unknown, _initialItems?: unknown, options?: unknown) => {
     tagStepState.habitFilters.push(filters)
     tagStepState.habitOptions.push(options)
     const habits = tagStepState.habits
-    return { data: habits ? { habitsById: new Map(habits.map((habit, index) => [`habit-${index}`, habit])) } : undefined }
+    if (habits && !loadedHabits.has(habits)) loadedHabits.set(habits, { habitsById: new Map(habits.map((habit, index) => [`habit-${index}`, habit])) })
+    return { data: habits ? loadedHabits.get(habits) : undefined }
   },
 }))
 
@@ -71,13 +73,20 @@ export function stubMedia(matching: readonly string[]) {
 /** The habit flow host: the sentence screen of the real frame, with the desk of the tag step. */
 export function TagStepHarness({ initialIds = [], title = 'Run', onContinue }: Readonly<{ initialIds?: string[]; title?: string; onContinue: () => void }>) {
   const tags = useTagSelection(initialIds)
-  const view = useTagStepView({ tags, title, description: '', onContinue })
+  const view = useTagStepView({ tags, title, description: '', open: true, onContinue })
   return (
     <>
       <output aria-label="Selected tags">{tags.selectedTagIds.join(',')}</output>
       <DeskStep view={view} />
     </>
   )
+}
+
+/** The tag step of an edit: the tags of the habit arrive after the flow opened. */
+export function LateTagStepHarness({ arrive, title = 'Run' }: Readonly<{ arrive: string[]; title?: string }>) {
+  const tags = useTagSelection([])
+  const view = useTagStepView({ tags, title, description: '', open: true, onContinue: () => {} })
+  return <><button type="button" onClick={() => tags.resetTags(arrive)}>arrive</button><DeskStep view={view} /></>
 }
 
 export { tagStepState }

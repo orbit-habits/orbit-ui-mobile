@@ -83,7 +83,7 @@ describe('sign-in screens in Chromium', () => {
 
   it.each(VIEWPORTS.flatMap((viewport) => LOCALES.flatMap((locale) => (['google', 'apple'] as const).map((provider) => ({ ...viewport, locale, provider })))))('keeps the failed $provider callback state inside the window at $width by $height in $locale', async ({ width, height, locale, provider }) => {
     const markup = captureState('email', locale, width, {}, { state: 'failed', provider, onContinue: vi.fn() })
-    expect(markup).toContain('data-error-state=""')
+    expect(markup).toContain('data-callback-failure=""')
     expectScreenRules(`failed ${provider}`, await measure(markup, width, height))
   }, 60_000)
 

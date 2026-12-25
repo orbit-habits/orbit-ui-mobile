@@ -17,7 +17,7 @@ vi.mock('@/hooks/use-profile', async (importOriginal) => ({
 }))
 vi.mock('@/app/(app)/use-today-page', () => ({ useTodayPage: (_today: string, initialHabits: TodayInitialHabits | null) => {
   boundary.seed(initialHabits)
-  return { activeView: 'today', isSelectMode: false, showCreateModal: false, listSurfaceOpen: false, showCompleted: true, habitListAllCollapsed: false, nav: { today: '2026-09-12', dateStr: '2026-09-12', dateNav: { isTodaySelected: true, nextDisabled: false } }, data: { hasFetched: true, showLoadError: false, isFetching: false, filters: {}, habitsById: new Map(), childrenByParent: new Map() } }
+  return { activeView: 'today', isSelectMode: false, showCreateModal: false, listSurfaceOpen: false, showCompleted: true, habitListAllCollapsed: false, search: { view: 'today', text: '', query: '', clear: () => {}, changeText: () => {} }, nav: { today: '2026-09-12', dateStr: '2026-09-12', dateNav: { isTodaySelected: true, nextDisabled: false, rowDate: { weekday: '', date: '12 September' } } }, data: { hasFetched: true, showLoadError: false, isFetching: false, filters: {}, habitsById: new Map(), childrenByParent: new Map() } }
 } }))
 vi.mock('@/app/(app)/today-page-view', async (importOriginal) => ({ ...await importOriginal<typeof import('@/app/(app)/today-page-view')>(), TodayHabitsPanel: () => null, TodayOverlays: () => null }))
 vi.mock('@/components/today/today-astra', () => ({ TodayAstra: () => null }))

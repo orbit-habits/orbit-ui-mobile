@@ -201,7 +201,7 @@ afterEach(async () => {
 it('logs only the parent: the control is enabled and one log goes to the API', async () => {
   const { beforeState, after } = await logParentFromTodayList()
   expect({ disabled: beforeState.controlDisabled, label: beforeState.controlLabel })
-    .toEqual({ disabled: false, label: 'Not done, Log Habit: Parent, 0/2' })
+    .toEqual({ disabled: false, label: 'Not done, Log habit: Parent, 0/2' })
   expect(api.writes).toEqual([`POST ${API.habits.log('parent')}`])
   expect(checkControl(row(after, 'Parent')).props.accessibilityLabel).toBe('Done, Mark incomplete: Parent, 0/2')
 })

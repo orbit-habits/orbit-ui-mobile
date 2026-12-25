@@ -23,7 +23,7 @@ export type { GuidedHabitCompletion, GuidedHabitFields, GuidedHabitFlowProps } f
 export function GuidedHabitFlow(props: Readonly<GuidedHabitFlowProps>) {
   const { formHelpers, fields, mode = 'create' } = props
   const t = useTranslations()
-  const flow = useGuidedHabitFlow({ formHelpers, lockedGeneral: props.lockedGeneral, mode, startStep: props.startStep, onReminderEnabledChange: fields.onReminderEnabledChange, onSlipAlertEnabledChange: fields.onSlipAlertEnabledChange, onPhraseOwnershipChange: fields.onPhraseOwnershipChange })
+  const flow = useGuidedHabitFlow({ formHelpers, lockedGeneral: props.lockedGeneral, mode, startStep: props.startStep, onReminderEnabledChange: fields.onReminderEnabledChange, onSlipAlertEnabledChange: fields.onSlipAlertEnabledChange, onPhraseOwnershipChange: fields.onPhraseOwnershipChange, suggestSetup: fields.onSuggestSetup })
   const input = { flow, formHelpers }
   const views: Partial<Record<string, FlowStepView>> = {
     what: usePhraseView(input),
@@ -39,10 +39,11 @@ export function GuidedHabitFlow(props: Readonly<GuidedHabitFlowProps>) {
   const view = views[step] ?? views.summary!
   useHabitFlowTracking(mode === 'create' ? 'habit_create' : 'habit_edit', view.stepKey ?? step, flow.position.total)
   const firstStep = mode === 'create' ? 'what' : 'summary'
-  const hostBack = step === firstStep ? undefined : () => { flow.back() }
+  const leave = view.leave ?? ((then: () => void) => then())
+  const hostBack = step === firstStep ? undefined : () => leave(() => { flow.back() })
   if (props.pending && mode === 'create' && step === 'summary') return <MomentScreen scene={{ act: 'busy', options: { target: 'sky', fy: 0.66, size: 1.6 } }} title={t('habits.flow.saved')} />
   return (
-    <HabitSentenceFrame flow={flow} formHelpers={formHelpers} fields={fields} view={view} step={step} asTitle={mode === 'create' && step === 'what'} lockedGeneral={props.lockedGeneral} moreView={mode === 'edit' ? views.more : undefined}
+    <HabitSentenceFrame flow={{ ...flow, open: (target) => leave(() => flow.open(target)) }} formHelpers={formHelpers} fields={fields} view={view} step={step} asTitle={mode === 'create' && step === 'what'} lockedGeneral={props.lockedGeneral} moreView={mode === 'edit' ? views.more : undefined}
       onBack={view.onBack ?? hostBack} onClose={props.onClose} />
   )
 }

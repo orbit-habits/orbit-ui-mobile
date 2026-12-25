@@ -15,7 +15,7 @@ import { useTagSelection } from '@/hooks/use-tag-selection'
 
 const state = vi.hoisted(() => ({
   locale: 'pt-BR' as 'en' | 'pt-BR', read: vi.fn(), interpret: vi.fn(), helpers: null as unknown, online: true, pro: true, reducedMotion: false,
-  goalToggle: vi.fn(), messagesUsed: 0, timeZone: 'UTC' as string | undefined, reminderTimes: [] as number[],
+  goalToggle: vi.fn(), messagesUsed: 0, upgrade: vi.fn(), timeZone: 'UTC' as string | undefined, reminderTimes: [] as number[],
   templates: [{ id: 'template-1', name: 'Manhã', items: ['Separar roupa'] }],
 }))
 
@@ -50,7 +50,6 @@ vi.mock('@/hooks/use-tags', () => ({
   useSuggestTags: () => ({ isPending: false, mutateAsync: vi.fn() }),
 }))
 vi.mock('@/hooks/use-habit-queries', () => ({ useHabits: () => ({ data: undefined }) }))
-vi.mock('@/hooks/use-astra-allowance-copy', () => ({ useAstraAllowanceCopy: () => (key: string) => key }))
 
 const submit = vi.fn()
 const close = vi.fn()
@@ -59,17 +58,18 @@ let queryClient: QueryClient
 
 interface HarnessProps {
   mode?: 'create' | 'edit'; saveError?: string | null; lockedGeneral?: boolean | null; initial?: Record<string, unknown>; parentField?: ReactNode; subHabits?: boolean
-  goalIds?: string[]; subHabitTitles?: string[]; parentValue?: string; linkedGoals?: { id: string; title: string }[]
+  goalIds?: string[]; subHabitTitles?: string[]; parentValue?: string; linkedGoals?: { id: string; title: string }[]; onSuggestSetup?: GuidedHabitFields['onSuggestSetup']
 }
 
-function HarnessBody({ mode = 'create', saveError = null, lockedGeneral = null, initial = {}, parentField, subHabits = true, goalIds = [], subHabitTitles, parentValue, linkedGoals }: Readonly<HarnessProps>) {
+function HarnessBody({ mode = 'create', saveError = null, lockedGeneral = null, initial = {}, parentField, subHabits = true, goalIds = [], subHabitTitles, parentValue, linkedGoals, onSuggestSetup }: Readonly<HarnessProps>) {
   const formHelpers = useHabitForm({ initialData: { dueDate: '', ...initial } })
   const tags = useTagSelection()
   const [reminderTimes, setReminderTimes] = useState([0, 15])
+  const [pendingChecklistItem, setPendingChecklistItem] = useState('')
   useEffect(() => { state.helpers = formHelpers; state.reminderTimes = reminderTimes })
   const fields: GuidedHabitFields = {
-    tags, selectedGoalIds: goalIds, atGoalLimit: false, onToggleGoal: state.goalToggle, reminderTimes, onReminderTimesChange: setReminderTimes,
-    parentField, children: subHabits ? () => <p>sub-habit-editor</p> : undefined, subHabitTitles, parentValue, linkedGoals,
+    tags, selectedGoalIds: goalIds, atGoalLimit: false, onToggleGoal: state.goalToggle, reminderTimes, onReminderTimesChange: setReminderTimes, onUpgrade: state.upgrade, pendingChecklistItem, onPendingChecklistItemChange: setPendingChecklistItem,
+    parentField, children: subHabits ? () => <p>sub-habit-editor</p> : undefined, subHabitTitles, parentValue, linkedGoals, onSuggestSetup,
   }
   return (
     <GuidedHabitFlow mode={mode} formHelpers={formHelpers} fields={fields} lockedGeneral={lockedGeneral} fromConversation={false} pending={false}
@@ -192,6 +192,7 @@ beforeEach(() => {
   state.messagesUsed = 0
   state.timeZone = 'UTC'
   state.goalToggle.mockReset()
+  state.upgrade.mockReset()
   state.templates = [{ id: 'template-1', name: 'Manhã', items: ['Separar roupa'] }]
   submit.mockReset()
   close.mockReset()
@@ -253,6 +254,93 @@ describe.each([
     const before = helpers().form.getValues('frequencyQuantity') ?? 0
     await tap(formCopy().moreOften)
     expect(helpers().form.getValues('frequencyQuantity')).toBe(before + 1)
+  })
+
+  it('scenario 4b: opens a daily habit on its days, picks a day and repeats it every two weeks', async () => {
+    render(<Harness mode="edit" initial={STORED} />)
+    await tapPart('when')
+    expect(checked(flowCopy().repeat.everyN)).toBe(true)
+    expect(screen.getByText(formCopy().habitStartDate)).toBeInTheDocument()
+    await tap(state.locale === 'en' ? 'Sunday' : 'Domingo')
+    expect(helpers().form.getValues('days')).toHaveLength(6)
+    await tap(formCopy().repeatMore)
+    expect(helpers().form.getValues()).toMatchObject({ frequencyUnit: 'Day', frequencyQuantity: 1, isFlexible: false, intervalWeeks: 2 })
+  })
+
+  it('scenario 4c: counts days between repeats, then goes back to the days', async () => {
+    render(<Harness mode="edit" initial={{ ...STORED, days: ['Monday'], intervalWeeks: 2 }} />)
+    await tapPart('when')
+    expect(checked(flowCopy().repeat.everyN)).toBe(true)
+    await tap(formCopy().every)
+    await tap(formCopy().moreOften)
+    expect(helpers().form.getValues()).toMatchObject({ frequencyUnit: 'Day', frequencyQuantity: 2, isFlexible: false, days: [], intervalWeeks: 1 })
+    await tap(flowCopy().repeat.everyN)
+    expect(checked(flowCopy().repeat.everyN)).toBe(true)
+    expect(helpers().form.getValues()).toMatchObject({ frequencyUnit: 'Day', frequencyQuantity: 1, isFlexible: false })
+    await tap(flowCopy().repeat.timesIn)
+    expect(helpers().form.getValues()).toMatchObject({ frequencyUnit: 'Week', frequencyQuantity: 3, isFlexible: true })
+  })
+
+  it('scenario 4d: keeps the month of a count habit when the person raises the count', async () => {
+    render(<Harness mode="edit" initial={{ ...STORED, isFlexible: true, frequencyUnit: 'Month', frequencyQuantity: 3 }} />)
+    await tapPart('when')
+    await tap(formCopy().moreOften)
+    expect(helpers().form.getValues()).toMatchObject({ frequencyUnit: 'Month', frequencyQuantity: 4, isFlexible: true })
+  })
+
+  it('scenario 4e: types the count of a repeat', async () => {
+    render(<Harness mode="edit" initial={{ ...STORED, frequencyQuantity: 2 }} />)
+    await tapPart('when')
+    await type(formCopy().frequency, '90')
+    expect(helpers().form.getValues()).toMatchObject({ frequencyUnit: 'Day', frequencyQuantity: 90, isFlexible: false })
+    await type(formCopy().frequency, '')
+    expect(helpers().form.getValues('frequencyQuantity')).toBe(90)
+  })
+
+  it('scenario 4e2: shows the count that is saved after the kind of repeat changes', async () => {
+    render(<Harness mode="edit" initial={{ ...STORED, isFlexible: true, frequencyUnit: 'Week', frequencyQuantity: 3 }} />)
+    await tapPart('when')
+    await type(copy().onboarding.flow.guided.quantity.question, '5')
+    await tap(formCopy().every)
+    expect(helpers().form.getValues()).toMatchObject({ frequencyQuantity: 1, isFlexible: false })
+    expect(screen.getByLabelText(formCopy().frequency)).toHaveValue('1')
+  })
+
+  it('scenario 4f: Orbit fills the repeat, over the days the person chose before, and the line states the cost', async () => {
+    const suggest = vi.fn(async () => {
+      expect(helpers().form.getValues('itemType')).toBe('habit')
+      for (const [field, value] of [['frequencyUnit', 'Week'], ['frequencyQuantity', 3], ['isFlexible', true]] as const) helpers().form.setValue(field, value)
+      return { setup: true, checklist: false, subHabits: false, checklistItems: 0, subHabitItems: 0 }
+    })
+    render(<Harness mode="edit" initial={{ ...STORED, days: ['Monday'] }} onSuggestSetup={suggest} />)
+    await tapPart('when')
+    expect(screen.getByText(state.locale === 'en' ? "Uses 1 of today's 5 messages." : 'Usa 1 das 5 mensagens de hoje.')).toBeInTheDocument()
+    await tap(formCopy().askAstra)
+    expect(suggest).toHaveBeenCalledOnce()
+    await vi.waitFor(() => expect(checked(flowCopy().repeat.timesIn)).toBe(true))
+  })
+
+  it('scenario 4g: offers no suggestion of the repeat with no message left', async () => {
+    state.messagesUsed = 5
+    render(<Harness mode="edit" initial={STORED} onSuggestSetup={vi.fn()} />)
+    await tapPart('when')
+    expect(control(formCopy().askAstra)).toBeUndefined()
+    expect(screen.getByText(state.locale === 'en' ? /Today's 5 AI messages are used/ : /As 5 mensagens de IA de hoje foram usadas/)).toBeInTheDocument()
+  })
+
+  it('asks for the habit before it suggests an emoji', async () => {
+    render(<Harness />)
+    await tap(formCopy().emojiSuggest)
+    expect(screen.getByText(flowCopy().what.hint)).toBeInTheDocument()
+    expect(state.read).not.toHaveBeenCalled()
+  })
+
+  it.each(['failed', 'empty'] as const)('tells the person when Orbit gives no emoji, %s', async (why) => {
+    if (why === 'failed') state.read.mockRejectedValue(new Error('The server is not available.'))
+    render(<Harness />)
+    await type(flowCopy().what.label, word('gym', 'academia'))
+    await tap(formCopy().emojiSuggest)
+    expect(await screen.findByText(why === 'failed' ? formCopy().aiSuggestError : formCopy().aiSuggestEmpty)).toBeInTheDocument()
   })
 
   it('scenario 6: keeps unreadable words open, refuses a past day and reads a day in words', async () => {
@@ -596,6 +684,69 @@ describe.each([
     expect(helpers().form.getValues('dueTime')).toBe('07:30')
   })
 
+  it.each(['today', 'tomorrow', 'everyDay', 'noDate'] as const)('marks the pressed answer "%s", and no other, when the person goes back to the When', async (choice) => {
+    render(<Harness />)
+    await phrase(word('send money to the bank', 'mandar dinheiro do nubank'))
+    await tap(flowCopy().when[choice])
+    await tap(flowCopy().back)
+    expect(asks('when', flowCopy().when.question)).toBe(true)
+    expect(answers().filter((node) => node.getAttribute('aria-checked') === 'true').map(labelOf)).toEqual([flowCopy().when[choice]])
+  })
+
+  it('marks the stored answer when the person opens the When of an edit', async () => {
+    render(<Harness mode="edit" initial={{ title: 'Correr', itemType: 'task', isGeneral: true }} />)
+    await tapPart('when')
+    expect(selectedWhenOptions()).toEqual([flowCopy().when.noDate])
+  })
+
+  it('holds each weekday that the person chooses on the repeat step, and then asks the time', async () => {
+    render(<Harness />)
+    await phrase(word('send money to the bank', 'mandar dinheiro do nubank'))
+    await tap(copy().onboarding.flow.guided.mode.fixed)
+    await tap(flowCopy().repeat.everyN)
+    await tap(copy().dates.daysLong.monday)
+    await tap(copy().dates.daysLong.wednesday)
+    expect(checked(flowCopy().repeat.everyN)).toBe(true)
+    expect(helpers().form.getValues()).toMatchObject({ itemType: 'habit', isFlexible: false, frequencyUnit: 'Day', frequencyQuantity: 1, days: ['Monday', 'Wednesday'] })
+    await primary()
+    expect(helpers().form.getValues('dueDate')).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+    expect(asks('time', flowCopy().time.question)).toBe(true)
+  })
+
+  it('counts the days of "every N days" with the stepper and keeps that mode', async () => {
+    render(<Harness />)
+    await phrase(word('send money to the bank', 'mandar dinheiro do nubank'))
+    await tap(copy().onboarding.flow.guided.mode.fixed)
+    await tap(formCopy().every)
+    await tap(formCopy().moreOften)
+    expect(checked(formCopy().every)).toBe(true)
+    expect(helpers().form.getValues()).toMatchObject({ itemType: 'habit', isFlexible: false, frequencyUnit: 'Day', frequencyQuantity: 2 })
+    await primary()
+    expect(asks('time', flowCopy().time.question)).toBe(true)
+  })
+
+  it('leaves the repeat step after a count in a week, and comes back to it with one press', async () => {
+    render(<Harness />)
+    await phrase(word('send money to the bank', 'mandar dinheiro do nubank'))
+    await tap(copy().onboarding.flow.guided.mode.fixed)
+    await tap(flowCopy().repeat.timesIn)
+    await primary()
+    expect(asks('time', flowCopy().time.question)).toBe(true)
+    expect(helpers().form.getValues()).toMatchObject({ itemType: 'habit', isFlexible: true, frequencyUnit: 'Week', frequencyQuantity: 3 })
+    await tap(flowCopy().back)
+    expect(asks('when', flowCopy().when.question)).toBe(true)
+  })
+
+  it('opens the weekdays of a stored habit on the days it holds', async () => {
+    render(<Harness mode="edit" initial={{ ...STORED, days: ['Monday', 'Wednesday'] }} />)
+    await tapPart('when')
+    expect(checked(flowCopy().repeat.everyN)).toBe(true)
+    await tap(copy().dates.daysLong.friday)
+    expect(helpers().form.getValues('days')).toEqual(['Monday', 'Wednesday', 'Friday'])
+    await primary()
+    expect(atSummary()).toBe(true)
+  })
+
   it('scenario 14: asks the When with nothing selected when the free read gives nothing', async () => {
     render(<Harness />)
     await phrase(word('send money to the bank', 'mandar dinheiro do nubank'))
@@ -829,7 +980,7 @@ describe.each(['pt-BR', 'en'] as const)('the detail questions in %s', (locale) =
     state.templates = []
     await tap(flowCopy().checklist.useTemplate)
     expect(control(flowCopy().templates.write)).toBeDefined()
-    expect(answers().filter((node) => node.getAttribute('role') === 'radio')).toHaveLength(0)
+    expect(answers().filter((node) => node.getAttribute('role') === 'radio').map(labelOf)).toEqual([flowCopy().templates.write])
   })
 
   it('scenario 18: asks the reminder kind with one quick option for each kind and no switch or second heading', async () => {
@@ -962,7 +1113,7 @@ function ConversationBody() {
   const formHelpers = useHabitForm({ initialData: { title: 'Ler 10 páginas', itemType: 'habit', frequencyUnit: 'Day', frequencyQuantity: 1, dueDate: '2026-11-13' } })
   const tags = useTagSelection()
   return <GuidedHabitFlow mode="edit" formHelpers={formHelpers} lockedGeneral={null} fromConversation pending={false} saveError={null} createLabel="Salvar" onSubmit={submit} onClose={close}
-      fields={{ tags, selectedGoalIds: [], atGoalLimit: false, onToggleGoal: vi.fn(), reminderTimes: [], onReminderTimesChange: vi.fn() }} />
+      fields={{ tags, selectedGoalIds: [], atGoalLimit: false, onToggleGoal: vi.fn(), reminderTimes: [], onReminderTimesChange: vi.fn(), onUpgrade: vi.fn() }} />
 }
 const GuidedFromConversation = () => <Providers><ConversationBody /></Providers>
 
@@ -1042,5 +1193,99 @@ describe('the guided When question before the account time zone is known', () =>
     expect(busy(flowCopy().when.today)).toBe(false)
     await submitField(flowCopy().when.freeLabel)
     expect(helpers().form.getValues('dueDate')).toBe('2026-11-15')
+  })
+})
+
+describe('the answers of the habit flow keep what the person chose', () => {
+  beforeEach(() => { state.locale = 'en'; state.reducedMotion = false })
+  const REPEAT_REMINDER = { intervalMinutes: 30, activeStart: '09:00', activeEnd: '18:00' }
+
+  it('takes any minute in the time step', async () => {
+    render(<Harness mode="edit" subHabits={false} initial={STORED} />)
+    await tapPart('time')
+    await tap(flowCopy().time.freeLabel)
+    await type(flowCopy().time.freeLabel, '07:20')
+    expect(helpers().form.getValues('dueTime')).toBe('07:20')
+    await primary()
+    expect(helpers().form.getValues('dueTime')).toBe('07:20')
+  })
+
+  it('keeps "No set time" when the person comes back to the step and continues', async () => {
+    render(<Harness />)
+    await phrase('call John')
+    await tap(flowCopy().when.tomorrow)
+    await tap(flowCopy().time.none)
+    expect(atSummary()).toBe(true)
+    await tap(flowCopy().back)
+    await primary()
+    expect(helpers().form.getValues('dueTime')).toBe('')
+  })
+
+  it('replaces a repeat reminder with the quick reminder that the person presses', async () => {
+    render(<Harness mode="edit" subHabits={false} initial={STORED} />)
+    await openReminderDoor()
+    await act(async () => { helpers().form.setValue('reminderEnabled', true); helpers().form.setValue('repeatReminder', REPEAT_REMINDER) })
+    await tap(copy().habits.sentence.atTime)
+    expect(helpers().form.getValues('repeatReminder') ?? null).toBeNull()
+    expect(helpers().form.getValues('reminderEnabled')).toBe(true)
+  })
+
+  it('keeps the clock reminder on when the last quick reminder goes away', async () => {
+    render(<Harness mode="edit" subHabits={false} initial={STORED} />)
+    await openReminderDoor()
+    await act(async () => { helpers().form.setValue('reminderEnabled', true); helpers().form.setValue('scheduledReminders', [{ when: 'same_day', time: '09:00' }]) })
+    await tap(copy().habits.sentence.atTime)
+    await tap(/^15\b/)
+    expect(state.reminderTimes).toEqual([])
+    expect(helpers().form.getValues('reminderEnabled')).toBe(true)
+  })
+
+  it('offers no length that passes midnight', async () => {
+    render(<Harness mode="edit" subHabits={false} initial={{ ...STORED, dueTime: '23:30', dueEndTime: '23:45' }} />)
+    await tapPart('duration')
+    expect(control('1 h')?.hasAttribute('disabled')).toBe(true)
+    expect(control('15 min')?.hasAttribute('disabled')).toBe(false)
+  })
+
+  it('counts "In 1 month" from the start of a habit that starts later', async () => {
+    render(<Harness mode="edit" subHabits={false} initial={{ ...STORED, dueDate: '2027-01-13' }} />)
+    await tap(flowCopy().more)
+    await tap(moreRow('endDate'))
+    await tap(copy().habits.sentence.inOneMonth)
+    expect(helpers().form.getValues('endDate')).toBe('2027-02-13')
+  })
+
+  it('sends a free account that wants the slip alert through the upgrade way of the editor', async () => {
+    state.pro = false
+    render(<Harness mode="edit" subHabits={false} initial={STORED} />)
+    await tap(flowCopy().more)
+    await tap(moreRow('avoid'))
+    await tap(flowCopy().optional.yes)
+    await tap(new RegExp(`^${flowCopy().optional.yes}`))
+    expect(state.upgrade).toHaveBeenCalledOnce()
+  })
+
+  it('asks before a typed checklist item goes away with Back', async () => {
+    render(<Harness mode="edit" subHabits={false} initial={STORED} />)
+    await tap(flowCopy().more)
+    await tap(moreRow('checklist'))
+    const field = copy().habits.form.checklistPlaceholder
+    await act(async () => { fireEvent.change(screen.getByPlaceholderText(field), { target: { value: 'Water' } }) })
+    await tap(flowCopy().back)
+    expect(control(copy().common.keepEditing)).toBeDefined()
+    expect(showing(flowCopy().optional.checklist)).toBe(true)
+  })
+
+  it('says that a day is needed when the person continues with none', async () => {
+    render(<Harness />)
+    await phrase('call John')
+    await tap(copy().onboarding.flow.guided.mode.fixed)
+    expect(asks('when', flowCopy().repeat.question)).toBe(true)
+    await primary()
+    expect(screen.queryByText(flowCopy().repeat.needsDay) !== null).toBe(true)
+    await tap('Monday')
+    await primary()
+    expect(helpers().form.getValues('days')).toEqual(['Monday'])
+    expect(screen.queryByText(flowCopy().repeat.needsDay) !== null).toBe(false)
   })
 })

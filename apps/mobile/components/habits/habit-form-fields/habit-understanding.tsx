@@ -16,6 +16,7 @@ type AppTokens = ReturnType<typeof createTokensV2>
 
 function createStyles(tokens: AppTokens) {
   return StyleSheet.create({
+    week: { paddingTop: 24 },
     meta: { color: tokens.fg3, fontFamily: 'Geist_400Regular', fontSize: 12 },
     stepper: { alignItems: 'center', flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
     stepButton: {
@@ -54,7 +55,7 @@ function ScheduleCorrections({ hidden = false, proposed = false, days, daily = f
   if (hidden) return null
   return (
     <>
-      <WeekdayPicker label={labels.days} days={days} daily={daily} dayOptions={dayOptions} proposed={proposed} scheduleLocked={scheduleLocked} onToggleDay={onToggleDay} />
+      <View style={styles.week}><WeekdayPicker label={labels.days} days={days} daily={daily} dayOptions={dayOptions} proposed={proposed} scheduleLocked={scheduleLocked} onToggleDay={onToggleDay} /></View>
       {showCount ? (
         <View style={styles.stepper}>
           <Pressable accessibilityRole="button" accessibilityLabel={labels.less} disabled={scheduleLocked} style={[styles.stepButton, scheduleLocked ? styles.disabled : null]} onPress={() => onQuantityChange(Math.max(1, quantity - 1))}>

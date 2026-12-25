@@ -5,6 +5,7 @@
     "outDir": "dist",
     "types": [
       "node",
+      "react",
       "vitest/globals"
     ]
   },

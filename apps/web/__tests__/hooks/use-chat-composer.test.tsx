@@ -425,6 +425,27 @@ describe('web useChatComposer streaming send', () => {
     }
   })
 
+  it('sends one request when the person presses twice while the history prepares', async () => {
+    let finish!: (ready: boolean) => void
+    vi.mocked(conversationHistory.isReady).mockReturnValueOnce(false).mockReturnValueOnce(false)
+    vi.mocked(conversationHistory.prepareSend).mockImplementation(() => new Promise(resolve => { finish = resolve }))
+    mocks.fetch.mockImplementation(() => Promise.resolve(sseResponse(finalFrame(makeChatResponse()))))
+    const { result } = renderHook(() => useChatComposer())
+    act(() => result.current.setInput('One request'))
+    const presses: Promise<void>[] = []
+    const finishes: ((ready: boolean) => void)[] = []
+    act(() => { presses.push(result.current.sendMessage()); finishes.push(finish) })
+    expect(result.current.composerProps.state).toBe('sending')
+    act(() => { presses.push(result.current.sendMessage()); finishes.push(finish) })
+    await act(async () => { finishes.forEach(end => end(true)); await Promise.all(presses) })
+    vi.mocked(conversationHistory.prepareSend).mockImplementation(() => Promise.resolve(true))
+    vi.mocked(conversationHistory.isReady).mockReset().mockReturnValue(true)
+    expect(mocks.fetch).toHaveBeenCalledOnce()
+    expect(useChatStore.getState().messages.filter(message => message.role === 'user')).toHaveLength(1)
+    expect(useChatStore.getState().queuedPrompts).toEqual([])
+    expect(result.current.composerProps.state).toBe('idle')
+  })
+
   it('retains the returned conversation id on every later turn with legacy history', async () => {
     const conversationId = '00000000-0000-4000-8000-000000000010'
     mocks.fetch.mockImplementation(() => Promise.resolve(sseResponse(finalFrame(makeChatResponse({ conversationId })))))
@@ -1525,7 +1546,6 @@ describe('web useChatComposer streaming send', () => {
     useUIStore.getState().setCalendarHasError(false)
     globalThis.localStorage.clear()
     vi.stubGlobal('fetch', mocks.fetch)
-    vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
   })
 
   afterEach(() => {
@@ -1778,10 +1798,11 @@ describe('web useChatComposer streaming send', () => {
 
   it('holds the reading position when ordered final parts replace streaming text, including resize callbacks', async () => {
     vi.useFakeTimers()
-    const resized: (() => void)[] = []
+    const resized: ((entries: ResizeObserverEntry[]) => void)[] = []
     vi.stubGlobal('ResizeObserver', class {
-      constructor(callback: () => void) { resized.push(callback) }
+      constructor(callback: (entries: ResizeObserverEntry[]) => void) { resized.push(callback) }
       observe() {}
+      unobserve() {}
       disconnect() {}
     })
     const stream = controlledSseResponse()
@@ -1808,7 +1829,7 @@ describe('web useChatComposer streaming send', () => {
       await sending
     })
     view.rerender(<AstraConversation chat={result.current} />)
-    await act(async () => { resized.forEach(callback => callback()); await vi.advanceTimersByTimeAsync(100) })
+    await act(async () => { resized.forEach(callback => callback([])); await vi.advanceTimersByTimeAsync(100) })
     expect(feed.scrollTo).not.toHaveBeenCalled()
     expect(feed.scrollTop).toBe(900)
     expect(feed.getAttribute('aria-busy')).toBe('false')
@@ -3479,7 +3500,7 @@ describe('web useChatComposer streaming send', () => {
     ['en', 'rename', 'Rename', 'Rename the habit "Ler"'],
     ['en', 'pauseThisWeek', 'Pause this week', 'Pause the habit "Ler" this week'],
     ['pt-BR', 'rename', 'Renomear', 'Renomear o hábito "Ler"'],
-    ['pt-BR', 'pauseThisWeek', 'Pausar esta semana', 'Pausar o hábito "Ler" esta semana'],
+    ['pt-BR', 'pauseThisWeek', 'Pausar a semana', 'Pausar o hábito "Ler" esta semana'],
   ] as const)('sends the named habit detail request in %s for %s', async (locale, action, label, prompt) => {
     mocks.locale = locale
     mocks.translate = createTranslator({ locale, messages: locale === 'en' ? en : ptBR })
