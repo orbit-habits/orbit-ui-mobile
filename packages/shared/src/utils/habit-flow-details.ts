@@ -22,10 +22,11 @@ export interface HabitFlowOptionalInput {
 /** One door of the options of a habit. */
 export type HabitFlowOptionId = 'time' | 'reminder' | 'reminderKind' | 'duration' | 'type' | 'emoji' | `optional:${HabitFlowOptionalId}`
 
-/** The options of a habit in one order, for the create and the edit. Every field of the form that the sentence does not ask has a door here. */
-export function habitFlowOptions(input: HabitFlowOptionalInput & { hasTime: boolean }): HabitFlowOptionId[] {
+/** The options of a habit in one order, for the create and the edit. Every field of the form that the sentence does not ask has a door here. The quick reminders hold only times before the hour, so an item with no hour, or with a clock or repeat reminder, opens the reminder kinds. */
+export function habitFlowOptions(input: HabitFlowOptionalInput & { hasTime: boolean; timelessReminder?: boolean }): HabitFlowOptionId[] {
   const doors: HabitFlowOptionId[] = input.isGeneral ? ['reminderKind'] : ['time']
-  if (!input.isGeneral && input.hasTime) doors.push('reminder', 'duration')
+  if (!input.isGeneral) doors.push(input.hasTime && !input.timelessReminder ? 'reminder' : 'reminderKind')
+  if (!input.isGeneral && input.hasTime) doors.push('duration')
   doors.push('optional:checklist')
   if (input.canSplit) doors.push('optional:subHabits')
   doors.push('optional:tags', 'optional:goals', 'optional:description', 'emoji')

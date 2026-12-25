@@ -48,6 +48,7 @@ describe('RescheduleSheet', () => {
   it.each(['free', 'error', 'accept'] as const)('renders trailing small actions in the %s footer', (state) => {
     if (state === 'free') h.profile = { hasProAccess: false, language: 'en' }
     if (state === 'error') h.reschedule.error = new Error('unavailable')
+    if (state === 'accept') h.reschedule.suggestion = createMockRescheduleSuggestion()
     render(<RescheduleSheet open onOpenChange={vi.fn()} habit={overdueHabit} />)
     const primary = state === 'free' ? 'habits.reschedule.upgrade' : state === 'error' ? 'habits.reschedule.suggestDate' : 'habits.reschedule.accept'
     const footer = screen.getByTestId('sheet').querySelector('[data-slot="sheet-actions"]')!
@@ -128,7 +129,7 @@ describe('RescheduleSheet', () => {
 
     render(<RescheduleSheet open onOpenChange={vi.fn()} habit={overdueHabit} />)
 
-    expect(screen.getByTestId('reschedule-free-prompt')).toBeInTheDocument()
+    expect(screen.getByText('habits.reschedule.freePrompt')).toBeInTheDocument()
     fireEvent.click(screen.getByText('habits.reschedule.upgrade'))
     expect(h.push).toHaveBeenCalledWith('/upgrade')
   })
@@ -138,7 +139,7 @@ describe('RescheduleSheet', () => {
 
     render(<RescheduleSheet open onOpenChange={vi.fn()} habit={overdueHabit} />)
 
-    expect(screen.getByTestId('reschedule-error')).toBeInTheDocument()
+    expect(screen.getByText('habits.reschedule.error')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'habits.reschedule.suggestDate' }))
     expect(h.reschedule.refetch).toHaveBeenCalled()
   })
@@ -153,35 +154,36 @@ describe('RescheduleSheet', () => {
     expect(screen.getAllByRole('progressbar')).toHaveLength(1)
     expect(screen.getByTestId('reschedule-loading-skeleton').querySelectorAll('[data-variant="habit-row"]')).toHaveLength(2)
     expect(screen.queryByRole('button', { name: 'habits.reschedule.accept' })).not.toBeInTheDocument()
-    expect(screen.getByTestId('sheet').querySelector('[data-asset="orbit-mascot"]')).toHaveAttribute('data-orbit-state', 'pensando')
   })
 
-  it('rests Orbit with the offline reason while the suggestion request waits offline', () => {
+  it('says that there is no plan and offers another try instead of a dead button', () => {
+    render(<RescheduleSheet open onOpenChange={vi.fn()} habit={overdueHabit} />)
+
+    expect(screen.getByText('habits.reschedule.error')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'habits.reschedule.accept' })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'habits.reschedule.suggestDate' }))
+    expect(h.reschedule.refetch).toHaveBeenCalled()
+  })
+
+  it('shows the offline reason while the suggestion request waits offline', () => {
     h.reschedule.isPaused = true
 
     render(<RescheduleSheet open onOpenChange={vi.fn()} habit={overdueHabit} />)
 
-    expect(screen.getByTestId('sheet').querySelector('[data-asset="orbit-mascot"]')).toHaveAttribute('data-orbit-state', 'descansando')
     expect(screen.getByText('shell.composer.offline.reason')).toBeInTheDocument()
     expect(screen.queryByTestId('reschedule-loading-skeleton')).not.toBeInTheDocument()
   })
 
-  it('uses an accessible dialog title and the proposed Astra label', () => {
+  it('shows its title, one Orbit on the edge and the label of the proposal', () => {
     h.profile = { hasProAccess: true, language: 'pt-BR' }
     h.reschedule.suggestion = createMockRescheduleSuggestion({ dueDate: '2026-08-20', dueTime: '07:30:00' })
     render(<RescheduleSheet open onOpenChange={vi.fn()} habit={overdueHabit} />)
     expect(screen.getByRole('dialog', { name: 'habits.reschedule.title' })).toBeInTheDocument()
-    expect(screen.queryByRole('heading', { name: 'habits.reschedule.title' })).not.toBeInTheDocument()
+    expect(screen.getByTestId('sheet')).toHaveTextContent('habits.reschedule.title')
     expect(screen.getByText('habits.form.proposedByAstra')).toBeInTheDocument()
     expect(screen.queryByText('habits.reschedule.proposedScheduleLabel')).not.toBeInTheDocument()
     expect(screen.getByTestId('reschedule-proposed-schedule')).toHaveTextContent(/^qui\., 20 de ago\. · 07:30:00$/)
-    expect(screen.getByText('Orbit')).toHaveAttribute('translate', 'no')
-    expect(screen.getByText('Orbit')).not.toHaveStyle({ textTransform: 'uppercase' })
-    const mascots = screen.getByTestId('sheet').querySelectorAll('[data-asset="orbit-mascot"]')
-    expect(mascots).toHaveLength(1)
-    expect(mascots[0]).toHaveAttribute('data-orbit-state', 'parado')
-    expect(mascots[0]).toHaveAttribute('width', '48')
-    expect(mascots[0]).toHaveAttribute('aria-hidden', 'true')
+    expect(screen.getByTestId('sheet').querySelector('[data-asset="orbit-mascot"]')).toBeNull()
   })
 
   it('adds the year to a proposed date outside the account year', () => {

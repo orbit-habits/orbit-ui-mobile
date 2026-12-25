@@ -3,8 +3,11 @@ import { act, renderHook } from '@testing-library/react'
 import { createMockHabit } from '@orbit/shared/__tests__/factories'
 import { createHabitListSubHabitActions, useHabitListConfirmations } from '@/components/habits/use-habit-list-confirmations'
 
+import { useAppToastStore } from '@/stores/app-toast-store'
+
 const captureException = vi.hoisted(() => vi.fn())
 
+vi.mock('next-intl', () => ({ useTranslations: () => (key: string) => key }))
 vi.mock('@sentry/nextjs', () => ({ captureException }))
 
 function buildQueries(overrides: { deleteResult?: Promise<unknown>; duplicateResult?: Promise<unknown>; habits?: ReturnType<typeof createMockHabit>[] } = {}) {
@@ -31,6 +34,22 @@ describe('useHabitListConfirmations', () => {
 
     expect(captureException).toHaveBeenCalledWith(failure)
     expect(result.current.habitToDuplicate).toBeNull()
+  })
+
+  it('says that the copy failed, and keeps the question of a second habit open while the first copy runs', async () => {
+    let fail!: (error: Error) => void
+    const { queries } = buildQueries({ duplicateResult: new Promise((_, reject) => { fail = reject }) })
+    const { result } = renderHook(() => useHabitListConfirmations(queries))
+    const second = createMockHabit({ id: 'second' })
+
+    act(() => result.current.promptDuplicate(createMockHabit({ id: 'first' })))
+    let done!: Promise<void>
+    act(() => { done = result.current.confirmDuplicate() })
+    act(() => result.current.promptDuplicate(second))
+    await act(async () => { fail(new Error('duplicate failed')); await done })
+
+    expect(result.current.habitToDuplicate).toBe(second)
+    expect(JSON.stringify(useAppToastStore.getState())).toContain('common.error')
   })
 
   it('duplicates the chosen habit and closes the confirmation with no report', async () => {

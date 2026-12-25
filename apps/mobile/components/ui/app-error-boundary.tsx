@@ -53,6 +53,7 @@ function FailureMoment({ countdown, waiting, retrying, requestId, onRetry }: Rea
   const paper = usePaperTokens()
   return (
     <MomentScreen
+      announce="alert"
       bar={false}
       title={countdown ? i18n.t('pro.slow.title') : i18n.t('errorScreen.title').replace(/ (?=\S+$)/, '|')}
       line={i18n.t(countdown ? 'errorScreen.throttleBody' : 'errorScreen.body')}

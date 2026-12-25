@@ -8,6 +8,7 @@ import {
   startOfWeek,
 } from 'date-fns'
 import type { CalendarDayEntry } from '../types/calendar'
+import { calendarEntryOutcome } from './calendar-entries'
 import { formatAPIDate, parseAPIDate } from './dates'
 
 export function calendarMonthForDay(dayKey: string): Date {
@@ -51,26 +52,27 @@ export function buildCalendarMonthModel(
   return { gridDays, monthStats }
 }
 
+/** A slip is not a win, a resisted day is not a miss, and an entry that is not over yet counts for nothing. */
 export function deriveCalendarStats(
   days: ReadonlyArray<CalendarMonthDay>,
   todayKey: string,
 ): CalendarMonthStats {
   const countedDays = days.filter((day) => day.dateStr <= todayKey && day.totalCount > 0)
-  const totalLogs = countedDays.reduce((total, day) => total + day.completedCount, 0)
-  const missed = countedDays.reduce(
-    (total, day) => total + day.totalCount - day.completedCount,
-    0,
-  )
+  let totalLogs = 0
+  let missed = 0
   let bestStreak = 0
   let currentStreak = 0
 
   for (const day of countedDays) {
-    if (day.completedCount > 0) {
-      currentStreak += 1
-      bestStreak = Math.max(bestStreak, currentStreak)
-    } else {
-      currentStreak = 0
-    }
+    const outcomes = day.entries.map((entry) => calendarEntryOutcome(entry).labelKey)
+    const count = (labelKey: (typeof outcomes)[number]) => outcomes.filter((outcome) => outcome === labelKey).length
+    const logged = count('calendar.status.completed')
+    const missedToday = count('calendar.status.missed')
+    totalLogs += logged
+    missed += missedToday
+    if (logged > 0) currentStreak += 1
+    else if (missedToday > 0 || count('calendar.status.indulged') > 0) currentStreak = 0
+    bestStreak = Math.max(bestStreak, currentStreak)
   }
 
   return {

@@ -105,6 +105,18 @@ it('keeps the four Portuguese views as words, with 8 or more to spare, in a 288 
   } finally { await view.unmount() }
 })
 
+it.each([['Today', 'All', 'General'], ['Hoje', 'Todos', 'Geral'], labelsOf(ptBR)])('gives each short word, such as %s and %s, a press area of 44 with no larger reach than the gap', async (...labels) => {
+  const view = await render({ width: 360, fontScale: 1, labels })
+  try {
+    for (const [index, word] of view.words().entries()) {
+      const look = StyleSheet.flatten(word.findAll((node) => String(node.type) === 'Text')[0]!.props.style as StyleProp<TextStyle>)
+      const { left, right } = word.props.hitSlop as { left: number; right: number }
+      expect(textWidth(labels[index]!, look.fontSize!, look.letterSpacing ?? 0) + left + right, labels[index]).toBeGreaterThanOrEqual(TOUCH_TARGET_MIN - 1)
+      expect(left).toBeLessThanOrEqual(gapOf(look.fontSize!))
+    }
+  } finally { await view.unmount() }
+})
+
 it('marks one word as chosen and reports a press on another word once, and none on the chosen word', async () => {
   const onChange = vi.fn()
   const labels = labelsOf(en)

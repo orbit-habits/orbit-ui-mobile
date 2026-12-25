@@ -442,13 +442,12 @@ describe.each([320, 360, 384, 412])('guided sign-in layout at %i px', (width) =>
     } else expect(desk).toBeUndefined()
   })
 
-  it.each(authLocales.flatMap((locale) => (['google', 'apple'] as const).map((provider) => ({ locale, provider }))))('centres the failed $provider callback state in the screen in $locale', ({ locale, provider }) => {
+  it.each(authLocales.flatMap((locale) => (['google', 'apple'] as const).map((provider) => ({ locale, provider }))))('keeps the failed $provider callback whole inside the screen in $locale', ({ locale, provider }) => {
     show('email', locale, { width, callback: { state: 'failed', provider, onContinue: vi.fn() } })
-    const boxes = measureSafeArea(tree!.toJSON(), (host) => host.props.testID === 'guided-callback-failure' ? 'free-area' : host.props.testID === 'error-state' ? 'block' : undefined, { width, height: HEIGHT })
-    const free = boxes.get('free-area')!
-    const block = boxes.get('block')!
-    expect(free.bottom - free.top).toBeGreaterThan(block.bottom - block.top)
-    expect(Math.abs((block.top + block.bottom) / 2 - (free.top + free.bottom) / 2)).toBeLessThanOrEqual(1)
+    const words = measureSafeArea(tree!.toJSON(), (host) => host.type === 'ScrollView' ? 'words' : undefined, { width, height: HEIGHT }).get('words')!
+    expect(words.top).toBeGreaterThanOrEqual(0)
+    expect(words.bottom).toBeLessThanOrEqual(HEIGHT)
+    expect(lastScene()?.act).toBe('chain')
   })
 
   it.each(authLocales)('keeps the one action of the account that came back inside the screen in %s', (locale) => {

@@ -235,7 +235,29 @@ const Pressable = createHostComponent('Pressable')
 export const __scrollToEndCalls = { count: 0 }
 
 const ScrollView = createHostComponent('ScrollView')
-const FlatList = createHostComponent('FlatList')
+const FlatListHost = createHostComponent('FlatList')
+
+type ListPart = React.ComponentType | React.ReactElement | null | undefined
+const listPart = (part: ListPart) => (!part || React.isValidElement(part) ? part : React.createElement(part))
+
+/** The list draws its header, its rows or the empty part, and its footer, as the native list does. Children from a test replace them. */
+const FlatList = React.forwardRef<unknown, HostProps>(function FlatList({ children, ...props }, ref) {
+  const { data, renderItem, keyExtractor, ListHeaderComponent, ListEmptyComponent, ListFooterComponent } = props as {
+    data?: ArrayLike<unknown> | null
+    renderItem?: (entry: { item: unknown; index: number }) => React.ReactNode
+    keyExtractor?: (item: unknown, index: number) => string
+    ListHeaderComponent?: ListPart
+    ListEmptyComponent?: ListPart
+    ListFooterComponent?: ListPart
+  }
+  const items = Array.from(data ?? [])
+  return React.createElement(FlatListHost, { ...props, ref }, (children as React.ReactNode) ?? React.createElement(React.Fragment, null,
+    listPart(ListHeaderComponent),
+    items.length === 0 ? listPart(ListEmptyComponent) : items.map((item, index) =>
+      React.createElement(React.Fragment, { key: keyExtractor?.(item, index) ?? String(index) }, renderItem?.({ item, index }))),
+    listPart(ListFooterComponent)))
+})
+FlatList.displayName = 'FlatListRows'
 const RefreshControl = createHostComponent('RefreshControl')
 const TextInput = Object.assign(createHostComponent('TextInput'), {
   State: { currentlyFocusedInput: () => (focusedNativeTag === null ? null : textInputHandles.get(focusedNativeTag) ?? null) },

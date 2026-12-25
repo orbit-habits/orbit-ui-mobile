@@ -5,6 +5,7 @@ import type { Profile } from '@orbit/shared/types/profile'
 import { setOrbitMotionEnabled } from '@orbit/shared/utils'
 import { updateMascotMotion } from '@/lib/actions/profile'
 import { useAccountScopedMutation } from '@/hooks/use-account-scoped-mutation'
+import { useSaveFailure } from '@/hooks/use-save-failure'
 
 /** Feeds the profile value into the idle loop. An account that never set it has the loop on. */
 export function useOrbitMotionSync(profile: Profile | undefined): void {
@@ -20,6 +21,7 @@ export function useMascotMotionSwitch(
   patchProfile: (patch: Partial<Profile>) => void,
 ) {
   const enabled = profile?.mascotMotionEnabled ?? true
+  const reportSaveFailure = useSaveFailure()
   const mutation = useAccountScopedMutation({
     mutationFn: (next: boolean, intendedAccountId) => updateMascotMotion({ enabled: next }, intendedAccountId),
     onMutate: (next) => {
@@ -27,9 +29,10 @@ export function useMascotMotionSwitch(
       patchProfile({ mascotMotionEnabled: next })
       return { previous }
     },
-    onError: (_error, _next, context) => {
+    onError: (error, _next, context) => {
+      reportSaveFailure(error)
       patchProfile({ mascotMotionEnabled: context?.previous })
     },
   })
-  return { enabled, toggle: () => mutation.mutate(!enabled) }
+  return { enabled, toggle: () => { if (!mutation.isPending) mutation.mutate(!enabled) } }
 }

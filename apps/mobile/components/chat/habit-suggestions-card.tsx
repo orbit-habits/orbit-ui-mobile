@@ -23,8 +23,8 @@ const HabitSuggestionEditor = lazy(async () => ({ default: (await import('./habi
 
 const useHabitSuggestionView = createUseHabitSuggestionView({ useState, useSyncExternalStore })
 
-function QuietWord({ label, disabled, expanded, onPress, color }: Readonly<{ label: string; disabled: boolean; expanded?: boolean; onPress: () => void; color: string }>) {
-  return <InsetFocusPressable accessibilityRole="button" accessibilityLabel={label} disabled={disabled} accessibilityState={{ disabled, expanded }} onPress={onPress} style={{ minHeight: 44, justifyContent: 'center', opacity: disabled ? 0.5 : 1 }}>
+function QuietWord({ label, name, disabled, expanded, onPress, color }: Readonly<{ label: string; name: string; disabled: boolean; expanded?: boolean; onPress: () => void; color: string }>) {
+  return <InsetFocusPressable accessibilityRole="button" accessibilityLabel={name} disabled={disabled} accessibilityState={{ disabled, expanded }} onPress={onPress} style={{ minHeight: 44, justifyContent: 'center', opacity: disabled ? 0.5 : 1 }}>
     <Text style={{ color, fontFamily: 'Geist_500Medium', fontSize: 15 }}>{label}</Text>
   </InsetFocusPressable>
 }
@@ -55,7 +55,7 @@ function SuggestionRow({ draft, view, isOnline }: Readonly<{ draft: HabitSuggest
       <View accessibilityLabel={t('chat.habitSuggestions.proposed')} style={{ flex: 1, minWidth: 0 }}>
         <HabitBlockRow proposed title={draft.title} emoji={draft.emoji} meta={habitSuggestionSchedule(draft, i18n.language, t, displayTime)} reason={draft.reason} />
       </View>
-      <InsetFocusPressable accessibilityRole="button" accessibilityLabel={t('chat.habitSuggestions.add')} disabled={disabled || view.state.busy === draft.id} accessibilityState={{ disabled: disabled || view.state.busy === draft.id, busy: view.state.busy === draft.id }} onPress={() => void view.add(draft.id)}
+      <InsetFocusPressable accessibilityRole="button" accessibilityLabel={t('chat.habitSuggestions.addNamed', { name: draft.title })} disabled={disabled || view.state.busy === draft.id} accessibilityState={{ disabled: disabled || view.state.busy === draft.id, busy: view.state.busy === draft.id }} onPress={() => void view.add(draft.id)}
         style={({ pressed }) => ({ width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', overflow: 'hidden', backgroundColor: pressed ? tokens.primaryPressed : tokens.primary, opacity: disabled ? 0.5 : 1 })}><Plus size={20} strokeWidth={2.5} color={tokens.fgOnPrimary} /></InsetFocusPressable>
     </Animated.View>
     {draft.existingHabitId ? <View style={{ gap: 8 }}>
@@ -67,9 +67,9 @@ function SuggestionRow({ draft, view, isOnline }: Readonly<{ draft: HabitSuggest
       {current.isError ? <IconButton edge="start" label={t('common.retry')} disabled={!isOnline} onPress={() => void current.refetch()}><RefreshCw size={20} color={tokens.fg2} /></IconButton> : null}
     </View> : null}
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 24 }}>
-      <IconButton label={t('chat.habitSuggestions.edit')} disabled={disabled || Boolean(draft.existingHabitId && !current.data)} onPress={() => view.edit(draft.id)}><Pencil size={20} color={tokens.fg2} /></IconButton>
-      <QuietWord label={t('chat.habitSuggestions.tweak')} disabled={disabled} expanded={view.state.tweaking === draft.id} onPress={() => view.controller.tweak(draft.id)} color={tokens.fg2} />
-      <QuietWord label={t('chat.habitSuggestions.swap')} disabled={disabled || (view.state.busy === draft.id && view.state.phase === 'refine' && view.state.tweaking !== draft.id)} onPress={() => void view.refine(draft.id, t('chat.habitSuggestions.swapInstruction'))} color={tokens.fg2} />
+      <IconButton label={t('chat.habitSuggestions.editNamed', { name: draft.title })} disabled={disabled || Boolean(draft.existingHabitId && !current.data)} onPress={() => view.edit(draft.id)}><Pencil size={20} color={tokens.fg2} /></IconButton>
+      <QuietWord label={t('chat.habitSuggestions.tweak')} name={t('chat.habitSuggestions.tweakNamed', { name: draft.title })} disabled={disabled} expanded={view.state.tweaking === draft.id} onPress={() => view.controller.tweak(draft.id)} color={tokens.fg2} />
+      <QuietWord label={t('chat.habitSuggestions.swap')} name={t('chat.habitSuggestions.swapNamed', { name: draft.title })} disabled={disabled || (view.state.busy === draft.id && view.state.phase === 'refine' && view.state.tweaking !== draft.id)} onPress={() => void view.refine(draft.id, t('chat.habitSuggestions.swapInstruction'))} color={tokens.fg2} />
       {!view.available(draft.id) ? <Text style={{ fontSize: 13, color: tokens.fg3 }}>{t('chat.habitSuggestions.review')}</Text> : null}
     </View>
     {view.state.tweaking === draft.id ? <Input autoFocus hideLabel label={t('chat.habitSuggestions.promptQuestion')} placeholder={t('chat.habitSuggestions.prompt')} value={view.state.instruction} onChange={view.controller.setInstruction} disabled={disabled} onCancel={() => view.controller.tweak(draft.id)} onSubmit={() => void view.refine(draft.id, view.state.instruction)} trailing={<IconButton label={t('chat.habitSuggestions.apply')} loading={view.state.busy === draft.id && view.state.phase === 'refine'} disabled={disabled || !view.state.instruction.trim()} onPress={() => void view.refine(draft.id, view.state.instruction)}><ArrowUp size={20} color={tokens.fg2} /></IconButton>} /> : null}

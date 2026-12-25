@@ -96,7 +96,7 @@ describe('HabitRow neutral metadata contrast (mobile)', () => {
     expect(metadata).toBeDefined()
     const strip = body.findAllByType('View').find((node: { props: { testID?: string } }) => node.props.testID === 'habit-row-meta')!
     function assertStateWords(pressed: boolean, layers: string[]) {
-      for (const [word, color] of [['habits.overdue', tokens.statusOverdueText], ['habits.statusDot.bad', tokens.statusBadText]]) {
+      for (const [word, color] of [['habits.overdue', tokens.statusOverdueText], ['habits.statusDot.bad', tokens.fg2]]) {
         const stateWord = strip.findAllByType('Text').find(
           (node: { children: unknown[] }) => node.children.includes(word),
         )
@@ -266,7 +266,7 @@ describe('HabitRow canonical content (mobile)', () => {
     const body = row.findAll((node: { props: Record<string, unknown> }) => node.props.delayLongPress === 500)[0]
     let inset: { props: { style?: unknown }; parent: unknown } | null = row.parent
     while (inset && (StyleSheet.flatten(inset.props.style as never) as { paddingLeft?: number } | undefined)?.paddingLeft === undefined) inset = inset.parent as typeof inset
-    expect((StyleSheet.flatten(inset?.props.style as never) as { paddingLeft?: number }).paddingLeft).toBe(36)
+    expect((StyleSheet.flatten(inset?.props.style as never) as { paddingLeft?: number }).paddingLeft).toBe(16)
     expect((StyleSheet.flatten(row.props.style) as { paddingLeft?: number }).paddingLeft ?? 0).toBe(0)
     expect((StyleSheet.flatten(body.props.style) as { paddingLeft?: number }).paddingLeft ?? 0).toBe(0)
   })
@@ -334,7 +334,7 @@ describe('HabitRow canonical content (mobile)', () => {
   it.each([
     { depth: 0, color: createTokensV2('purple', 'dark').fg1 },
     { depth: 1, color: createTokensV2('purple', 'dark').fg2 },
-  ] as const)('keeps done and pending titles alike at depth $depth', ({ depth, color }) => {
+  ] as const)('makes a done title quiet and strikes it out at depth $depth', ({ depth, color }) => {
     const styles: Record<string, unknown>[] = []
     for (const isCompleted of [false, true]) {
       let renderer: ReturnType<typeof TestRenderer.create>
@@ -351,9 +351,19 @@ describe('HabitRow canonical content (mobile)', () => {
       TestRenderer.act(() => renderer.unmount())
     }
     expect(styles[0]).toMatchObject({ color })
-    expect(styles[1]).toMatchObject({ color })
+    expect(styles[1]).toMatchObject({ color: createTokensV2('purple', 'dark').fg3, textDecorationLine: 'line-through' })
     expect(styles[0]?.textDecorationLine).not.toBe('line-through')
-    expect(styles[1]?.textDecorationLine).not.toBe('line-through')
+  })
+
+  it.each([
+    { name: 'a sub-habit', depth: 1, isSelectMode: false },
+    { name: 'a row of a selection', depth: 0, isSelectMode: true },
+    { name: 'a sub-habit of a selection', depth: 1, isSelectMode: true },
+  ])('is at least 50 high for $name', ({ depth, isSelectMode }) => {
+    let renderer: ReturnType<typeof TestRenderer.create>
+    TestRenderer.act(() => { renderer = TestRenderer.create(<HabitRow habit={createMockHabit({ title: 'Read' })} depth={depth} isSelectMode={isSelectMode} />) })
+    expect(StyleSheet.flatten(renderer!.root.findByProps({ testID: 'habit-row' }).props.style).minHeight).toBeGreaterThanOrEqual(50)
+    TestRenderer.act(() => renderer.unmount())
   })
 })
 

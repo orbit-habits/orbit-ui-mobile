@@ -29,6 +29,7 @@ import type { SheetHandle } from '@/hooks/use-sheet-host'
 
 interface WebSheetProps extends SheetProps {
   virtualizedBody?: boolean
+  kind?: 'question'
   initialFocus?: RefObject<HTMLElement | null>
   finalFocus?: Dialog.Popup.Props['finalFocus']
   ref?: Ref<SheetHandle>
@@ -50,7 +51,7 @@ function SheetClose({ closable, onClose, onAttemptDismiss }: Readonly<Pick<Sheet
 }
 
 /** The sole modal surface. Callers mount it to open and unmount it to close. */
-export function Sheet({ title, centred = false, titleMode = 'label', accessibleTitle, accessibleDescription, headerAccessory, actions, minimumBodyWidth, boundedBody, virtualizedBody, initialFocus, finalFocus, onClose, onAttemptDismiss, children, ref,
+export function Sheet({ title, kind, titleMode = 'label', accessibleTitle, accessibleDescription, headerAccessory, actions, minimumBodyWidth, boundedBody, virtualizedBody, initialFocus, finalFocus, onClose, onAttemptDismiss, children, ref,
   scene = SHEET_SCENE,
   closable = true,
 }: Readonly<WebSheetProps>) {
@@ -75,7 +76,7 @@ export function Sheet({ title, centred = false, titleMode = 'label', accessibleT
     setPresented(false)
   }, [])
 
-  const drag = useSheetDrag({ onClose, requestClose, onAttemptDismiss, centred })
+  const drag = useSheetDrag({ onClose, requestClose, onAttemptDismiss })
 
   const handle = useMemo<SheetHandle>(() => ({ requestClose }), [requestClose])
 
@@ -136,9 +137,9 @@ export function Sheet({ title, centred = false, titleMode = 'label', accessibleT
     >
       <Dialog.Portal className="orbit-sheet-portal">
         <Dialog.Backdrop className="orbit-sheet-backdrop" {...pointerDismissalHandlers} />
-        <Dialog.Viewport ref={viewportRef} className="orbit-sheet-viewport" data-centred={String(centred)} {...pointerDismissalHandlers}>
+        <Dialog.Viewport ref={viewportRef} className="orbit-sheet-viewport" {...pointerDismissalHandlers}>
           <motion.div className="orbit-sheet-drag-frame" {...drag.frameProps}>
-          <Dialog.Popup ref={panelRef} data-paper="flip" data-screen="" className="orbit-sheet-panel" data-centred={String(centred)} initialFocus={initialFocus ?? panelRef} finalFocus={finalFocus}>
+          <Dialog.Popup ref={panelRef} data-paper="flip" data-screen="" className="orbit-sheet-panel" data-kind={kind} initialFocus={initialFocus ?? panelRef} finalFocus={finalFocus}>
             <SheetScene scene={scene} />
             <div className="orbit-sheet-grabber-target" aria-hidden="true" onPointerDown={drag.start} />
             <header className="orbit-sheet-header">
@@ -161,6 +162,9 @@ export function Sheet({ title, centred = false, titleMode = 'label', accessibleT
                       [data-sheet-body-id="${overlayId}"] { --sheet-body-inline: ${inset}px; }
                     }
                   `).join('')}
+                  @media (min-width: 768px) {
+                    [data-sheet-body-id="${overlayId}"] { --sheet-body-inline: var(--sheet-card-inset); }
+                  }
                 `}</style>}
                 <div ref={bodyRef} onFocusCapture={onBodyFocus} className="orbit-sheet-body" data-slot="sheet-body" data-sheet-body-id={overlayId} style={{
                   ...(boundedBody ? { display: 'flex', flexDirection: 'column', minHeight: 0 } as const : {}),
@@ -311,8 +315,8 @@ function SheetDescription({ text }: Readonly<{ text: string | undefined }>) {
   return <Dialog.Description className="sr-only">{text}</Dialog.Description>
 }
 
-function useSheetDrag({ onClose, requestClose, onAttemptDismiss, centred }: Pick<WebSheetProps, 'onClose' | 'onAttemptDismiss' | 'centred'> & { requestClose: () => void }) {
-  const dismiss = centred ? undefined : onClose ? requestClose : onAttemptDismiss
+function useSheetDrag({ onClose, requestClose, onAttemptDismiss }: Pick<WebSheetProps, 'onClose' | 'onAttemptDismiss'> & { requestClose: () => void }) {
+  const dismiss = onClose ? requestClose : onAttemptDismiss
   const reducedMotion = useViewportMatch('(prefers-reduced-motion: reduce)')
   const y = useMotionValue(0)
   const controls = useDragControls()

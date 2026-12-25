@@ -26,7 +26,7 @@ it.each([412, 480, 740, 840, 841, 1100, 1101])('places the create column on whol
   const viewport = { width, height: 915 }
   __setWindowDimensions({ ...viewport, scale: 1, fontScale: 1 })
   let tree!: GeometryTree
-  await act(() => { tree = create(<HabitCreateFrame presentation="screen" leaving={false}>
+  await act(() => { tree = create(<HabitCreateFrame presentation="screen" leaving={false} onBackPress={() => undefined}>
     <View testID="form" style={{ height: 100 }} />
   </HabitCreateFrame>) })
   try {

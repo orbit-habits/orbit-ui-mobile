@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createMockProfile } from '@orbit/shared/__tests__/factories'
 import { API } from '@orbit/shared/api'
 import { habitKeys } from '@orbit/shared/query'
+import { useAppToastStore } from '@/stores/app-toast-store'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { useAstraSettingsController } from '@/components/profile/astra-settings-controller'
@@ -59,6 +60,8 @@ describe('useAstraSettingsController', () => {
     await vi.waitFor(() => {
       expect(controller?.summaryPending).toBe(true)
     })
+    TestRenderer.act(() => controller?.onToggleSummary())
+    expect(mocks.performQueuedApiMutation, 'a second press waits for the first save').toHaveBeenCalledTimes(1)
 
     expect(mocks.performQueuedApiMutation).toHaveBeenCalledWith({
       type: 'setAiSummary',
@@ -74,6 +77,7 @@ describe('useAstraSettingsController', () => {
     await vi.waitFor(() => {
       expect(patchProfile).toHaveBeenLastCalledWith({ aiSummaryEnabled: false })
     })
+    await vi.waitFor(() => expect(useAppToastStore.getState().currentToast?.toast.message, 'the switch says why it went back').toBeTruthy())
 
     expect(invalidateQueries).toHaveBeenCalledWith({
       queryKey: habitKeys.summaryPrefix(),

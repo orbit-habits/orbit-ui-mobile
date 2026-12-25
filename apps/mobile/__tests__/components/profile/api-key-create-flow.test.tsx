@@ -99,6 +99,19 @@ describe.each([{ language: 'en', messages: en }, { language: 'pt-BR', messages: 
     })
   })
 
+  it('says that the copy failed and keeps the key on the page', async () => {
+    mocks.language = language
+    mocks.copy.mockRejectedValueOnce(new Error('refused'))
+    const tree = await render({ onCreate: vi.fn(() => Promise.resolve(createdKey)), onClose: vi.fn() })
+    await type(tree, 'Script')
+    await press(tree, messages.common.continue)
+    await press(tree, messages.orbitMcp.permReadOnly)
+    await press(tree, messages.common.never)
+    await press(tree, messages.orbitMcp.copy)
+    expect(texts(tree)).toContain(messages.orbitMcp.keyCopyError)
+    expect(texts(tree)).toContain('orb_secret_value')
+  })
+
   it('asks what a scoped key can reach before the expiry, and creates it to the end of the day picked in the account zone', async () => {
     mocks.language = language
     vi.useFakeTimers({ toFake: ['Date'] })

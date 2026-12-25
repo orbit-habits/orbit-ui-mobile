@@ -34,17 +34,24 @@ interface CalendarAutoSyncQueryOptions extends CalendarQueryOptions {
   initialData?: CalendarAutoSyncState
 }
 
+/** One read of the connection for each part that asks: the sync controls, and the events that need a connection first. */
+export const calendarAutoSyncStateQuery = {
+  queryKey: calendarKeys.autoSyncState(),
+  queryFn: async () => {
+    const raw = await fetchJson<unknown>(API.calendar.autoSyncState)
+    return calendarAutoSyncStateSchema.parse(raw)
+  },
+  staleTime: 30 * 1000,
+}
+
 export function useCalendarAutoSyncState(options?: CalendarAutoSyncQueryOptions) {
   return useQuery<CalendarAutoSyncState>({
-    queryKey: calendarKeys.autoSyncState(),
-    queryFn: async () => {
-      const raw = await fetchJson<unknown>(API.calendar.autoSyncState)
-      return calendarAutoSyncStateSchema.parse(raw)
-    },
+    queryKey: calendarAutoSyncStateQuery.queryKey,
+    queryFn: calendarAutoSyncStateQuery.queryFn,
+    staleTime: calendarAutoSyncStateQuery.staleTime,
     enabled: options?.enabled ?? true,
     initialData: options?.initialData,
     initialDataUpdatedAt: options?.initialData ? 0 : undefined,
-    staleTime: 30 * 1000,
     gcTime: getQueryGcTime(5 * 60 * 1000),
     refetchOnWindowFocus: true,
   })

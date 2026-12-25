@@ -23,7 +23,7 @@ vi.mock('expo-router', async (original) => ({ ...await original<typeof import('e
 
 const catalogs = { en, 'pt-BR': ptBR } as const
 const sugar = createMockHabitScheduleItem({ id: 'sugar', title: 'Sugar', isBadHabit: true, cleanDays: 10 })
-const api = { items: [sugar], status: 200, requests: [] as string[] }
+const api = { items: [sugar], status: 200, window: 200, requests: [] as string[] }
 const BODIES: Record<string, () => unknown> = {
   [API.profile.get]: () => createMockProfile(),
   [API.notifications.list]: () => ({ items: [], unreadCount: 0 }),
@@ -34,11 +34,12 @@ let tree: ReactTestRenderer
 
 beforeEach(() => {
   view.push.mockReset()
-  Object.assign(api, { items: [sugar], status: 200, requests: [] })
+  Object.assign(api, { items: [sugar], status: 200, window: 200, requests: [] })
   queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   vi.stubGlobal('fetch', (input: RequestInfo | URL) => {
     const url = new URL(typeof input === 'string' || input instanceof URL ? String(input) : input.url)
     const body = BODIES[url.pathname]
+    if (url.pathname === API.habits.retrospective && api.window !== 200) return Promise.resolve(Response.json({ error: 'Pro', errorCode: 'PAY_GATE' }, { status: api.window }))
     if (url.pathname !== API.habits.list) return Promise.resolve(body ? Response.json(body()) : Response.json({ error: 'Not stubbed' }, { status: 404 }))
     api.requests.push(url.pathname + url.search)
     return Promise.resolve(api.status === 200
@@ -79,6 +80,13 @@ describe('Progresso root habits to avoid (Android)', () => {
     await press(`Sugar, ${value}`)
     expect(view.push).toHaveBeenCalledWith('/habits/sugar')
     expect(api.requests).toEqual(['/api/habits?pageSize=200'])
+  })
+
+  it.each([[403, 'en', '10 days without a slip'], [500, 'pt-BR', '10 dias sem deslize']] as const)('keeps the clean days when the window answers %s, in %s', async (status, locale, value) => {
+    api.window = status
+    await renderIn(locale)
+    await press(`Sugar, ${value}`)
+    expect(view.push).toHaveBeenCalledWith('/habits/sugar')
   })
 
   it('shows no avoid row with no habit to avoid', async () => {

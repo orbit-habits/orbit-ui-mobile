@@ -17,7 +17,7 @@ import { __nextTask } from '@/__tests__/support/focus-event'
 import { press, renderNavigation } from '../ui/navigation-render'
 
 const state = vi.hoisted(() => ({
-  helpers: null as ReturnType<typeof useHabitForm> | null, read: vi.fn(), interpret: vi.fn(), online: true, pro: true, goalToggle: vi.fn(), messagesUsed: 0, timeZone: 'UTC', profileLoaded: true, reducedMotion: false, reminderTimes: [] as number[],
+  helpers: null as ReturnType<typeof useHabitForm> | null, read: vi.fn(), interpret: vi.fn(), online: true, pro: true, goalToggle: vi.fn(), upgrade: vi.fn(), messagesUsed: 0, timeZone: 'UTC', profileLoaded: true, reducedMotion: false, reminderTimes: [] as number[],
   templates: [{ id: 'template-1', name: 'Manhã', items: ['Separar roupa'] }],
 }))
 
@@ -62,18 +62,19 @@ let queryClient: QueryClient
 
 interface HarnessProps {
   mode?: 'create' | 'edit'; saveError?: string | null; lockedGeneral?: boolean | null; initial?: Record<string, unknown>; parentField?: ReactNode; subHabits?: boolean
-  goalIds?: string[]; subHabitTitles?: string[]; parentValue?: string; linkedGoals?: { id: string; title: string }[]
+  goalIds?: string[]; subHabitTitles?: string[]; parentValue?: string; linkedGoals?: { id: string; title: string }[]; onSuggestSetup?: GuidedHabitFields['onSuggestSetup']
 }
 
-function Harness({ mode = 'create', saveError = null, lockedGeneral = null, initial = {}, parentField, subHabits = true, goalIds = [], subHabitTitles, parentValue, linkedGoals }: Readonly<HarnessProps>) {
+function Harness({ mode = 'create', saveError = null, lockedGeneral = null, initial = {}, parentField, subHabits = true, goalIds = [], subHabitTitles, parentValue, linkedGoals, onSuggestSetup }: Readonly<HarnessProps>) {
   const formHelpers = useHabitForm({ initialData: { dueDate: '', ...initial } })
   const tags = useTagSelection()
   const [reminderTimes, setReminderTimes] = useState([0, 15])
+  const [pendingChecklistItem, setPendingChecklistItem] = useState('')
   state.helpers = formHelpers
   state.reminderTimes = reminderTimes
   const fields: GuidedHabitFields = {
-    tags, selectedGoalIds: goalIds, atGoalLimit: false, onToggleGoal: state.goalToggle, reminderTimes, onReminderTimesChange: setReminderTimes, onUpgrade: vi.fn(),
-    parentField, children: subHabits ? () => <Text>sub-habit-editor</Text> : undefined, subHabitTitles, parentValue, linkedGoals,
+    tags, selectedGoalIds: goalIds, atGoalLimit: false, onToggleGoal: state.goalToggle, reminderTimes, onReminderTimesChange: setReminderTimes, onUpgrade: state.upgrade, pendingChecklistItem, onPendingChecklistItemChange: setPendingChecklistItem,
+    parentField, children: subHabits ? () => <Text>sub-habit-editor</Text> : undefined, subHabitTitles, parentValue, linkedGoals, onSuggestSetup,
   }
   return (
     <QueryClientProvider client={queryClient}>
@@ -192,6 +193,7 @@ beforeEach(() => {
   state.timeZone = 'UTC'
   state.profileLoaded = true
   state.goalToggle.mockReset()
+  state.upgrade.mockReset()
   state.templates = [{ id: 'template-1', name: 'Manhã', items: ['Separar roupa'] }]
   submit.mockReset()
   close.mockReset()
@@ -253,6 +255,99 @@ describe.each([
     const before = helpers().form.getValues('frequencyQuantity') ?? 0
     await tap(tree, copy().habits.form.moreOften)
     expect(helpers().form.getValues('frequencyQuantity')).toBe(before + 1)
+    tree.unmount()
+  })
+
+  it('scenario 4b: opens a daily habit on its days, picks a day and repeats it every two weeks', async () => {
+    const tree = renderNavigation(<Harness mode="edit" initial={STORED} />)
+    await tapPart(tree, 'when')
+    expect(hasText(tree, copy().habits.form.habitStartDate)).toBe(true)
+    await tap(tree, i18n.language === 'en' ? 'Sunday' : 'Domingo')
+    expect(helpers().form.getValues('days')).toHaveLength(6)
+    await tap(tree, copy().habits.form.repeatMore)
+    expect(helpers().form.getValues()).toMatchObject({ frequencyUnit: 'Day', frequencyQuantity: 1, isFlexible: false, intervalWeeks: 2 })
+    tree.unmount()
+  })
+
+  it('scenario 4c: counts days between repeats, then goes back to the days', async () => {
+    const tree = renderNavigation(<Harness mode="edit" initial={{ ...STORED, days: ['Monday'], intervalWeeks: 2 }} />)
+    await tapPart(tree, 'when')
+    await tap(tree, copy().habits.form.every)
+    await tap(tree, copy().habits.form.moreOften)
+    expect(helpers().form.getValues()).toMatchObject({ frequencyUnit: 'Day', frequencyQuantity: 2, isFlexible: false, days: [], intervalWeeks: 1 })
+    await tap(tree, flowCopy().repeat.everyN)
+    expect(helpers().form.getValues()).toMatchObject({ frequencyUnit: 'Day', frequencyQuantity: 1, isFlexible: false })
+    await tap(tree, flowCopy().repeat.timesIn)
+    expect(helpers().form.getValues()).toMatchObject({ frequencyUnit: 'Week', frequencyQuantity: 3, isFlexible: true })
+    tree.unmount()
+  })
+
+  it('scenario 4d: keeps the month of a count habit when the person raises the count', async () => {
+    const tree = renderNavigation(<Harness mode="edit" initial={{ ...STORED, isFlexible: true, frequencyUnit: 'Month', frequencyQuantity: 3 }} />)
+    await tapPart(tree, 'when')
+    await tap(tree, copy().habits.form.moreOften)
+    expect(helpers().form.getValues()).toMatchObject({ frequencyUnit: 'Month', frequencyQuantity: 4, isFlexible: true })
+    tree.unmount()
+  })
+
+  it('scenario 4e: types the count of a repeat', async () => {
+    const tree = renderNavigation(<Harness mode="edit" initial={{ ...STORED, frequencyQuantity: 2 }} />)
+    await tapPart(tree, 'when')
+    await type(tree, copy().habits.form.frequency, '90')
+    expect(helpers().form.getValues()).toMatchObject({ frequencyUnit: 'Day', frequencyQuantity: 90, isFlexible: false })
+    await type(tree, copy().habits.form.frequency, '')
+    expect(helpers().form.getValues('frequencyQuantity')).toBe(90)
+    tree.unmount()
+  })
+
+  it('scenario 4e2: shows the count that is saved after the kind of repeat changes', async () => {
+    const tree = renderNavigation(<Harness mode="edit" initial={{ ...STORED, isFlexible: true, frequencyUnit: 'Week', frequencyQuantity: 3 }} />)
+    await tapPart(tree, 'when')
+    await type(tree, copy().onboarding.flow.guided.quantity.question, '5')
+    await tap(tree, copy().habits.form.every)
+    expect(helpers().form.getValues()).toMatchObject({ frequencyQuantity: 1, isFlexible: false })
+    expect(tree.hosts().map((node) => node.props as { onChangeText?: unknown; value?: string }).find((props) => props.onChangeText)?.value).toBe('1')
+    tree.unmount()
+  })
+
+  it('scenario 4f: Orbit fills the repeat, over the days the person chose before, and the line states the cost', async () => {
+    const suggest = vi.fn(() => {
+      for (const [field, value] of [['frequencyUnit', 'Week'], ['frequencyQuantity', 3], ['isFlexible', true]] as const) helpers().form.setValue(field, value)
+      return { setup: true, checklist: false, subHabits: false, checklistItems: 0, subHabitItems: 0 }
+    })
+    const tree = renderNavigation(<Harness mode="edit" initial={{ ...STORED, days: ['Monday'] }} onSuggestSetup={suggest} />)
+    await tapPart(tree, 'when')
+    expect(hasText(tree, 'habits.form.askAstraCost')).toBe(true)
+    await tap(tree, copy().habits.form.askAstra)
+    expect(suggest).toHaveBeenCalledOnce()
+    await vi.waitFor(() => expect(hasText(tree, copy().onboarding.flow.guided.quantity.question) || control(tree, copy().habits.form.moreOften) !== undefined).toBe(true))
+    expect(helpers().form.getValues()).toMatchObject({ frequencyUnit: 'Week', frequencyQuantity: 3, isFlexible: true })
+    tree.unmount()
+  })
+
+  it('scenario 4g: offers no suggestion of the repeat with no message left', async () => {
+    state.messagesUsed = 5
+    const tree = renderNavigation(<Harness mode="edit" initial={STORED} onSuggestSetup={vi.fn()} />)
+    await tapPart(tree, 'when')
+    expect(control(tree, copy().habits.form.askAstra)).toBeUndefined()
+    expect(hasText(tree, 'habits.form.localReadLimit')).toBe(true)
+    tree.unmount()
+  })
+
+  it('asks for the habit before it suggests an emoji', async () => {
+    const tree = renderNavigation(<Harness />)
+    await tap(tree, copy().habits.form.emojiSuggest)
+    expect(tree.hosts().some((node) => String((node.props as { accessibilityHint?: string }).accessibilityHint ?? '').includes(flowCopy().what.hint))).toBe(true)
+    expect(state.read).not.toHaveBeenCalled()
+    tree.unmount()
+  })
+
+  it.each(['failed', 'empty'] as const)('tells the person when Orbit gives no emoji, %s', async (why) => {
+    if (why === 'failed') state.read.mockRejectedValue(new Error('The server is not available.'))
+    const tree = renderNavigation(<Harness />)
+    await type(tree, flowCopy().what.label, 'gym')
+    await tap(tree, copy().habits.form.emojiSuggest)
+    await vi.waitFor(() => expect(hasText(tree, why === 'failed' ? copy().habits.form.aiSuggestError : copy().habits.form.aiSuggestEmpty)).toBe(true))
     tree.unmount()
   })
 
@@ -644,6 +739,76 @@ describe.each([
       tree.unmount()
       __setTouchMode(true)
     }
+  })
+
+  it.each(['today', 'tomorrow', 'everyDay', 'noDate'] as const)('marks the pressed answer "%s", and no other, when the person goes back to the When', async (choice) => {
+    const tree = renderNavigation(<Harness />)
+    await phrase(tree, locale === 'en' ? 'send money to the bank' : 'mandar dinheiro do nubank')
+    await tap(tree, flowCopy().when[choice])
+    await tap(tree, flowCopy().back)
+    expect(asks(tree, 'when', flowCopy().when.question)).toBe(true)
+    const marked = answersOf(tree).filter((node) => node.props.accessibilityState?.checked === true)
+    expect(marked).toEqual([control(tree, flowCopy().when[choice])])
+    tree.unmount()
+  })
+
+  it('marks the stored answer when the person opens the When of an edit', async () => {
+    const tree = renderNavigation(<Harness mode="edit" initial={{ title: 'Correr', itemType: 'task', isGeneral: true }} />)
+    await tapPart(tree, 'when')
+    expect(selectedWhenOptions(tree)).toEqual([flowCopy().when.noDate])
+    tree.unmount()
+  })
+
+  it('holds each weekday that the person chooses on the repeat step, and then asks the time', async () => {
+    const tree = renderNavigation(<Harness />)
+    await phrase(tree, locale === 'en' ? 'send money to the bank' : 'mandar dinheiro do nubank')
+    await tap(tree, copy().onboarding.flow.guided.mode.fixed)
+    await tap(tree, flowCopy().repeat.everyN)
+    await tap(tree, copy().dates.daysLong.monday)
+    await tap(tree, copy().dates.daysLong.wednesday)
+    expect(control(tree, flowCopy().repeat.everyN)?.props.accessibilityState?.checked).toBe(true)
+    expect(helpers().form.getValues()).toMatchObject({ itemType: 'habit', isFlexible: false, frequencyUnit: 'Day', frequencyQuantity: 1, days: ['Monday', 'Wednesday'] })
+    await primary(tree)
+    expect(helpers().form.getValues('dueDate')).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+    expect(asks(tree, 'time', flowCopy().time.question)).toBe(true)
+    tree.unmount()
+  })
+
+  it('counts the days of "every N days" with the stepper and keeps that mode', async () => {
+    const tree = renderNavigation(<Harness />)
+    await phrase(tree, locale === 'en' ? 'send money to the bank' : 'mandar dinheiro do nubank')
+    await tap(tree, copy().onboarding.flow.guided.mode.fixed)
+    await tap(tree, copy().habits.form.every)
+    await tap(tree, copy().habits.form.moreOften)
+    expect(control(tree, copy().habits.form.every)?.props.accessibilityState?.checked).toBe(true)
+    expect(helpers().form.getValues()).toMatchObject({ itemType: 'habit', isFlexible: false, frequencyUnit: 'Day', frequencyQuantity: 2 })
+    await primary(tree)
+    expect(asks(tree, 'time', flowCopy().time.question)).toBe(true)
+    tree.unmount()
+  })
+
+  it('leaves the repeat step after a count in a week, and comes back to it with one press', async () => {
+    const tree = renderNavigation(<Harness />)
+    await phrase(tree, locale === 'en' ? 'send money to the bank' : 'mandar dinheiro do nubank')
+    await tap(tree, copy().onboarding.flow.guided.mode.fixed)
+    await tap(tree, flowCopy().repeat.timesIn)
+    await primary(tree)
+    expect(asks(tree, 'time', flowCopy().time.question)).toBe(true)
+    expect(helpers().form.getValues()).toMatchObject({ itemType: 'habit', isFlexible: true, frequencyUnit: 'Week', frequencyQuantity: 3 })
+    await tap(tree, flowCopy().back)
+    expect(asks(tree, 'when', flowCopy().when.question)).toBe(true)
+    tree.unmount()
+  })
+
+  it('opens the weekdays of a stored habit on the days it holds', async () => {
+    const tree = renderNavigation(<Harness mode="edit" initial={{ ...STORED, days: ['Monday', 'Wednesday'] }} />)
+    await tapPart(tree, 'when')
+    expect(control(tree, flowCopy().repeat.everyN)?.props.accessibilityState?.checked).toBe(true)
+    await tap(tree, copy().dates.daysLong.friday)
+    expect(helpers().form.getValues('days')).toEqual(['Monday', 'Wednesday', 'Friday'])
+    await primary(tree)
+    expect(atSummary(tree)).toBe(true)
+    tree.unmount()
   })
 
   it('scenario 14: asks the When with nothing selected when the free read gives nothing', async () => {
@@ -1183,6 +1348,110 @@ describe('the guided When question on Android before the account time zone is kn
     expect(busy(tree, flowCopy().when.today)).toMatchObject({ busy: false })
     await submitField(tree, flowCopy().when.freeLabel)
     expect(helpers().form.getValues('dueDate')).toBe('2026-11-15')
+    tree.unmount()
+  })
+})
+
+describe('the answers of the habit flow keep what the person chose', () => {
+  beforeEach(async () => { await i18n.changeLanguage('en'); state.reducedMotion = false })
+  const REPEAT_REMINDER = { intervalMinutes: 30, activeStart: '09:00', activeEnd: '18:00' }
+
+  it('takes any minute in the time step', async () => {
+    const tree = renderNavigation(<Harness mode="edit" subHabits={false} initial={STORED} />)
+    await tapPart(tree, 'time')
+    await tap(tree, flowCopy().time.freeLabel)
+    await type(tree, flowCopy().time.freeLabel, '07:20')
+    expect(helpers().form.getValues('dueTime')).toBe('07:20')
+    await primary(tree)
+    expect(helpers().form.getValues('dueTime')).toBe('07:20')
+    tree.unmount()
+  })
+
+  it('keeps "No set time" when the person comes back to the step and continues', async () => {
+    const tree = renderNavigation(<Harness />)
+    await phrase(tree, 'call John')
+    await tap(tree, flowCopy().when.tomorrow)
+    await tap(tree, flowCopy().time.none)
+    expect(atSummary(tree)).toBe(true)
+    await tap(tree, flowCopy().back)
+    await primary(tree)
+    expect(helpers().form.getValues('dueTime')).toBe('')
+    tree.unmount()
+  })
+
+  it('replaces a repeat reminder with the quick reminder that the person presses', async () => {
+    const tree = renderNavigation(<Harness mode="edit" subHabits={false} initial={STORED} />)
+    await openReminder(tree)
+    await act(async () => { await Promise.resolve(); helpers().form.setValue('reminderEnabled', true); helpers().form.setValue('repeatReminder', REPEAT_REMINDER) })
+    await tap(tree, copy().habits.sentence.atTime)
+    expect(helpers().form.getValues('repeatReminder') ?? null).toBeNull()
+    expect(helpers().form.getValues('reminderEnabled')).toBe(true)
+    tree.unmount()
+  })
+
+  it('keeps the clock reminder on when the last quick reminder goes away', async () => {
+    const tree = renderNavigation(<Harness mode="edit" subHabits={false} initial={STORED} />)
+    await openReminder(tree)
+    await act(async () => { await Promise.resolve(); helpers().form.setValue('reminderEnabled', true); helpers().form.setValue('scheduledReminders', [{ when: 'same_day', time: '09:00' }]) })
+    await tap(tree, copy().habits.sentence.atTime)
+    await tap(tree, /^15\b/)
+    expect(state.reminderTimes).toEqual([])
+    expect(helpers().form.getValues('reminderEnabled')).toBe(true)
+    tree.unmount()
+  })
+
+  it('offers no length that passes midnight', async () => {
+    const tree = renderNavigation(<Harness mode="edit" subHabits={false} initial={{ ...STORED, dueTime: '23:30', dueEndTime: '23:45' }} />)
+    await tapPart(tree, 'duration')
+    expect(answersOf(tree).find((node) => node.props.accessibilityLabel === '1 h')?.props.accessibilityState?.disabled).toBe(true)
+    expect(answersOf(tree).find((node) => node.props.accessibilityLabel === '15 min')?.props.accessibilityState?.disabled).toBe(false)
+    tree.unmount()
+  })
+
+  it('counts "In 1 month" from the start of a habit that starts later', async () => {
+    const tree = renderNavigation(<Harness mode="edit" subHabits={false} initial={{ ...STORED, dueDate: '2027-01-13' }} />)
+    await tap(tree, flowCopy().more)
+    await tap(tree, moreRow('endDate'))
+    await tap(tree, copy().habits.sentence.inOneMonth)
+    expect(helpers().form.getValues('endDate')).toBe('2027-02-13')
+    tree.unmount()
+  })
+
+  it('sends a free account that wants the slip alert through the upgrade way of the editor', async () => {
+    state.pro = false
+    const tree = renderNavigation(<Harness mode="edit" subHabits={false} initial={STORED} />)
+    await tap(tree, flowCopy().more)
+    await tap(tree, moreRow('avoid'))
+    await tap(tree, flowCopy().optional.yes)
+    await tap(tree, new RegExp(`^${flowCopy().optional.yes}`))
+    expect(state.upgrade).toHaveBeenCalledOnce()
+    tree.unmount()
+  })
+
+  it('asks before a typed checklist item goes away with Back', async () => {
+    const tree = renderNavigation(<Harness mode="edit" subHabits={false} initial={STORED} />)
+    await tap(tree, flowCopy().more)
+    await tap(tree, moreRow('checklist'))
+    const field = copy().habits.form.checklistPlaceholder
+    const input = tree.hosts().find((node) => (node.props as { placeholder?: string }).placeholder === field && typeof (node.props as { onChangeText?: unknown }).onChangeText === 'function')!
+    await act(async () => { (input.props as unknown as { onChangeText: (value: string) => void }).onChangeText('Water'); await Promise.resolve() })
+    await tap(tree, flowCopy().back)
+    expect(control(tree, copy().common.keepEditing)).toBeDefined()
+    expect(showing(tree, flowCopy().optional.checklist)).toBe(true)
+    tree.unmount()
+  })
+
+  it('says that a day is needed when the person continues with none', async () => {
+    const tree = renderNavigation(<Harness />)
+    await phrase(tree, 'call John')
+    await tap(tree, copy().onboarding.flow.guided.mode.fixed)
+    expect(asks(tree, 'when', flowCopy().repeat.question)).toBe(true)
+    await primary(tree)
+    expect(hasText(tree, flowCopy().repeat.needsDay)).toBe(true)
+    await tap(tree, 'Monday')
+    await primary(tree)
+    expect(helpers().form.getValues('days')).toEqual(['Monday'])
+    expect(hasText(tree, flowCopy().repeat.needsDay)).toBe(false)
     tree.unmount()
   })
 })

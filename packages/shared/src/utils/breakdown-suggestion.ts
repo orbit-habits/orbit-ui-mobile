@@ -63,7 +63,8 @@ function resolveBreakdownFrequencyQuantity(
  * Builds the bulk-create request for a chat breakdown suggestion. With
  * `createAsParent` the rows become sub-habits of a parent named after the
  * suggestion, using a recurring parent only when every child recurs so API
- * inheritance preserves one-time children, and the earliest due date.
+ * inheritance preserves one-time children, and the earliest due date. With no
+ * due date the API starts the parent on the today of the account.
  */
 export function buildBreakdownCreateRequest(
   validHabits: readonly BreakdownEditableHabit[],
@@ -92,7 +93,7 @@ export function buildBreakdownCreateRequest(
     validHabits
       .map((habit) => habit.dueDate)
       .filter((dueDate): dueDate is string => !!dueDate)
-      .sort((a, b) => a.localeCompare(b))[0] ?? new Date().toISOString().slice(0, 10)
+      .sort((a, b) => a.localeCompare(b))[0]
 
   return {
     habits: [

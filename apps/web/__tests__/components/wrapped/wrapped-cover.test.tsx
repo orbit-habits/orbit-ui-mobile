@@ -64,6 +64,12 @@ describe('WrappedCover', () => {
     expect(screen.queryByRole('button', { name: ptBR.wrapped.start })).not.toBeInTheDocument()
   })
 
+  it.each(['loading', 'failed'] as const)('keeps the three periods while the state is %s, so another one can be chosen', (state) => {
+    const { handlers } = renderCover(LOCALES[1], state, 'year')
+    fireEvent.click(screen.getByRole('radio', { name: en.wrapped.periods.week }))
+    expect(handlers.onSelectPeriod).toHaveBeenCalledExactlyOnceWith('week')
+  })
+
   it('shows the loading skeleton with its name and no action while the recap loads', () => {
     renderCover(LOCALES[0], 'loading')
 

@@ -1,0 +1,24 @@
+name: Wait for a build of this run
+description: Download the build artifact of another job of this run and unpack it, so the job prepares its machine while the build runs. The job needs the permission actions read.
+inputs:
+  job:
+    description: Name of the job that uploads the artifact
+    required: true
+  artifact:
+    description: Name of the artifact. It holds one file, <artifact>.tar.zst, and the step `Upload <artifact>` of the job uploads it
+    required: true
+  directory:
+    description: Folder that receives the content
+    required: true
+runs:
+  using: composite
+  steps:
+    # WHY: `needs` starts a job only after the build, and then its install and its start add about 90 seconds to the run.
+    - name: Wait for the build and unpack it
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        JOB: ${{ inputs.job }}
+        ARTIFACT: ${{ inputs.artifact }}
+        DIRECTORY: ${{ inputs.directory }}
+      run: bash "$GITHUB_ACTION_PATH/wait.sh"

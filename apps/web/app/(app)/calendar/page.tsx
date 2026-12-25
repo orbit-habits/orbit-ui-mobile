@@ -8,6 +8,7 @@ import { pickQueryFields } from '@orbit/shared/query'
 import { calendarMonthForDay } from '@orbit/shared/utils'
 import { useCalendarData } from '@/hooks/use-calendar-data'
 import { useProfile } from '@/hooks/use-profile'
+import { useToday } from '../today-provider'
 import { CalendarDayEvents } from '@/components/calendar/calendar-day-events'
 import { CalendarImportContent } from '@/components/calendar-sync/calendar-import-content'
 import { Sheet } from '@/components/ui/sheet'
@@ -31,8 +32,9 @@ function CalendarPageState() {
   const { profile, error: profileError, refetch: refetchProfile } = useProfile()
   const navigation = useCalendarNavigation()
   const { selectedDay, setSelectedDay, view, setView } = navigation
-  const currentMonth = useMemo(() => calendarMonthForDay(selectedDay), [selectedDay])
-  const monthQuery = useCalendarData(currentMonth)
+  const monthKey = selectedDay.slice(0, 7)
+  const currentMonth = useMemo(() => calendarMonthForDay(`${monthKey}-01`), [monthKey])
+  const monthQuery = useCalendarData(currentMonth, useToday(profile?.timeZone))
 
   return (
     <CalendarPageContent
@@ -53,19 +55,18 @@ function CalendarPageState() {
 }
 
 function CalendarScreenBody({ state, top, side, children }: Readonly<{ state: CalendarScreenState; top: ReactNode; side: ReactNode; children: ReactNode }>) {
-  const { profile, profileError, onRetryProfile, view, t, activeError, activeRefresh, turn, orbitLine, isLoading, rangeLoading } = state
+  const { profile, profileError, onRetryProfile, view, t, activeError, activeRefresh, turn, orbitLine, isLoading, rangeLoading, monthSlide, quietMonth } = state
   if (!profile && profileError) return <CalendarLoadError top={top} onRetry={onRetryProfile} error={profileError} />
-  if (profile && activeError) return <CalendarLoadError top={top} onRetry={() => void activeRefresh()} error={new Error(activeError)} />
-  if (isLoading || (view !== 'month' && rangeLoading)) {
+  if (profile && activeError) return <CalendarLoadError top={top} head={<CalendarTurn {...turn} />} onRetry={() => void activeRefresh()} error={new Error(activeError)} />
+  if (!profile || (view === 'month' ? isLoading && !monthSlide : rangeLoading)) {
     return (
-      <PageScreen name={t('nav.calendar')} top={top} head={<CalendarLoadingTurn />} scene={CALENDAR_LOADING_SCENE} talk side={side ? <CalendarLoadingSide /> : undefined} scrollKey={view}>
-        <CalendarLoadingBody label={t('calendar.loading')} />
+      <PageScreen name={t('nav.calendar')} top={top} head={profile ? <CalendarTurn {...turn} /> : <CalendarLoadingTurn />} scene={CALENDAR_LOADING_SCENE} talk side={side ? <CalendarLoadingSide /> : undefined} scrollKey={view}>
+        <CalendarLoadingBody label={t('calendar.loading')} view={view} />
       </PageScreen>
     )
   }
-  const emptyMonth = view === 'month' && (state.monthDisplayState === 'future' || state.monthDisplayState === 'empty')
   return (
-    <PageScreen name={t('nav.calendar')} top={top} head={<><CalendarTurn {...turn} />{emptyMonth ? null : orbitLine}</>} scene={calendarScene(state)} talk side={side} scrollKey={view} fill={emptyMonth}>
+    <PageScreen name={t('nav.calendar')} top={top} head={<><CalendarTurn {...turn} />{quietMonth ? null : orbitLine}</>} scene={calendarScene(state)} talk side={side} scrollKey={view} fill={quietMonth}>
       {children}
     </PageScreen>
   )

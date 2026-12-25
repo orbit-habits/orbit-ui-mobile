@@ -7,12 +7,17 @@ const context = { referenceDate: '2026-11-13', locale: 'pt-BR', timeZone: 'UTC',
 
 describe('habitFlowOptions', () => {
   it('opens every field of the form on a dated create, and the reminder and the duration once there is a time', () => {
-    expect(habitFlowOptions(base)).toEqual(['time', 'optional:checklist', 'optional:subHabits', 'optional:tags', 'optional:goals', 'optional:description', 'emoji', 'optional:endDate', 'optional:avoid', 'type'])
+    expect(habitFlowOptions(base)).toEqual(['time', 'reminderKind', 'optional:checklist', 'optional:subHabits', 'optional:tags', 'optional:goals', 'optional:description', 'emoji', 'optional:endDate', 'optional:avoid', 'type'])
     expect(habitFlowOptions({ ...base, hasTime: true }).slice(0, 3)).toEqual(['time', 'reminder', 'duration'])
   })
 
   it('keeps the time, the avoidance and the parts out of an undated sub-item, which still has a reminder', () => {
     expect(habitFlowOptions({ ...base, isGeneral: true, canSplit: false, canEnd: false })).toEqual(['reminderKind', 'optional:checklist', 'optional:tags', 'optional:goals', 'optional:description', 'emoji', 'type'])
+  })
+
+  it('opens the reminder kinds for a dated item with no hour, and for a clock or repeat reminder', () => {
+    expect(habitFlowOptions(base).slice(0, 2)).toEqual(['time', 'reminderKind'])
+    expect(habitFlowOptions({ ...base, hasTime: true, timelessReminder: true }).slice(0, 3)).toEqual(['time', 'reminderKind', 'duration'])
   })
 
   it('adds the parent in edit only', () => {

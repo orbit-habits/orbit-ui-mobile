@@ -4,6 +4,7 @@ import { computeHabitFrequencyLabel } from '../utils/habit-card-helpers'
 import { formatHabitReminderLabel } from '../utils/habit-form-helpers'
 import { shiftCalendarDate } from '../utils/habit-flow-answers'
 import { parseAPIDate } from '../utils/dates'
+import { agreeHourArticle } from '../utils/hour-article'
 import { formatLocaleDate } from '../utils/locale-format'
 import { formatHabitMonthDays, isHabitMonthDay } from '../utils/month-days'
 
@@ -45,7 +46,7 @@ export function summarizePendingOperationItem(
   const date = value('due_date') ?? value('date')
   const dateLabel = date && /^\d{4}-\d{2}-\d{2}$/.test(date) ? dayLabel(date, translate, locale, today, { dateStyle: 'medium' }) : null
   const time = value('due_time')
-  const summary = [cadence.label, intervalLabel, dateLabel, time ? translate('chat.preview.atTime', { time: formatTime(time) }) : null, ...additionalChanges(fields, translate, formatTime, locale, cadence.complete, creating), creating ? createReminderSummary(fields, translate, formatTime) : null].filter(Boolean).join(' · ')
+  const summary = [cadence.label, intervalLabel, dateLabel, time ? agreeHourArticle(translate('chat.preview.atTime', { time: formatTime(time) })) : null, ...additionalChanges(fields, translate, formatTime, locale, cadence.complete, creating), creating ? createReminderSummary(fields, translate, formatTime) : null].filter(Boolean).join(' · ')
   const namesAction = actionKey != null && PREVIEW_ACTION_KEYS.includes(actionKey) && (creating || !HABIT_CREATE_ACTION_KEYS.includes(actionKey))
   return summary || (namesAction ? translate(`chat.operation.source.${actionKey}`) : '')
 }
@@ -232,7 +233,7 @@ function listSummary(field: PendingOperationChange, translate: PreviewTranslatio
     if (field.field === 'reminder_times' && typeof row === 'number') return [translate('chat.preview.summary.remindWhen', { when: formatHabitReminderLabel(row, translate) })]
     if (typeof row !== 'object' || row === null) return typeof row === 'string' && field.field === 'checklist_items' ? [row] : []
     if (field.field === 'checklist_items' && 'text' in row && typeof row.text === 'string') return [row.text + ('is_checked' in row && row.is_checked === true ? ` (${translate('blockFrame.status.done')})` : '')]
-    if (field.field === 'scheduled_reminders' && 'when' in row && 'time' in row && typeof row.time === 'string' && (row.when === 'same_day' || row.when === 'day_before')) return [translate(`chat.preview.summary.${row.when === 'same_day' ? 'remindSameDay' : 'remindDayBefore'}`, { time: formatTime(row.time) })]
+    if (field.field === 'scheduled_reminders' && 'when' in row && 'time' in row && typeof row.time === 'string' && (row.when === 'same_day' || row.when === 'day_before')) return [agreeHourArticle(translate(`chat.preview.summary.${row.when === 'same_day' ? 'remindSameDay' : 'remindDayBefore'}`, { time: formatTime(row.time) }))]
     return []
   }).join(', ')
 }

@@ -387,6 +387,23 @@ await Promise.resolve()
     }
   })
 
+  it('empties the typed text on clear while the field keeps the focus', async () => {
+    function Owner() {
+      const [value, setValue] = useState<Time24 | ''>('')
+      return <TimeField value={value} onChange={setValue} onClear={() => setValue('')} />
+    }
+    let tree: any
+    await TestRenderer.act(async () => { await Promise.resolve(); tree = TestRenderer.create(withFocusProvenance(<Owner />)) })
+    const entry = () => tree.root.findAll((node: any) => node.type === 'TextInput')[0]
+    TestRenderer.act(() => { entry().props.onFocus?.({}) })
+    TestRenderer.act(() => { entry().props.onChangeText('18:30') })
+    expect(entry().props.value).toBe('18:30')
+    const clear = tree.root.findAllByType(Pressable).find((node: any) => node.props.accessibilityLabel === 'common.clear')
+    TestRenderer.act(() => { clear.props.onPress() })
+    expect(entry().props.value).toBe('')
+    TestRenderer.act(() => tree.unmount())
+  })
+
   it('renders a clear button when value is set and onClear is provided', async () => {
     const onClear = vi.fn()
     let tree: any

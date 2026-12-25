@@ -1,7 +1,7 @@
 const { getClassText, getPropertyKeyName } = require('./_jsx-strings.cjs')
 
 const ARMS_RACE_FLOOR = 10
-const ARBITRARY_Z_RE = /(?:^|\s|:)z-\[(\d+)\]/g
+const RAW_Z_RE = /(?:^|\s|:)-?z-(?:\[-?(\d+)\]|(\d+)(?=\s|$))/g
 
 module.exports = {
   meta: {
@@ -13,7 +13,7 @@ module.exports = {
     schema: [],
     messages: {
       arbitraryClass:
-        'Arbitrary `z-[{{value}}]` restarts the stacking arms race (DESIGN.md "### Stacking"). Overlays use the semantic scale (`z-modal`, `z-toast`, … from `--z-index-*`); a small `z-[1..9]` or a standard `z-{n}` utility is fine for local sibling stacking.',
+        'The raw layer {{value}} restarts the stacking arms race (DESIGN.md "### Stacking"). Overlays use the semantic scale (`z-modal`, `z-toast`, … from `--z-index-*`); `z-1` to `z-9` are for local sibling stacking.',
       rawZIndex:
         'Raw `zIndex: {{value}}` restarts the stacking arms race (DESIGN.md "### Stacking"). Use `zLayers.<tier>` (mobile) / a `z-<tier>` utility (web) for overlays; a small `zIndex` (1–9) is fine for local sibling stacking.',
     },
@@ -23,11 +23,12 @@ module.exports = {
       JSXOpeningElement(node) {
         const text = getClassText(node)
         if (!text) return
-        ARBITRARY_Z_RE.lastIndex = 0
+        RAW_Z_RE.lastIndex = 0
         let match
-        while ((match = ARBITRARY_Z_RE.exec(text)) !== null) {
-          if (Number(match[1]) >= ARMS_RACE_FLOOR) {
-            context.report({ node, messageId: 'arbitraryClass', data: { value: match[1] } })
+        while ((match = RAW_Z_RE.exec(text)) !== null) {
+          const value = match[1] ?? match[2]
+          if (Number(value) >= ARMS_RACE_FLOOR) {
+            context.report({ node, messageId: 'arbitraryClass', data: { value } })
           }
         }
       },

@@ -337,6 +337,45 @@ describe('catch-all API proxy route', () => {
     )
   })
 
+  it('sends the same body again after a 401 and a new session', async () => {
+    const session = { expiresAt: null, refreshed: false, refreshFailed: false }
+    for (const kind of ['json', 'form'] as const) {
+      mockFetch.mockReset()
+      vi.mocked(resolveServerSession).mockReset()
+        .mockResolvedValueOnce({ ...session, token: 'initial-token' })
+        .mockResolvedValueOnce({ ...session, token: 'refreshed-token', refreshed: true })
+      mockFetch
+        .mockResolvedValueOnce(Response.json({ error: 'Unauthorized' }, { status: 401 }))
+        .mockResolvedValueOnce(Response.json({ ok: true }))
+      const form = new FormData()
+      form.append('message', 'Hello')
+      const request = new NextRequest('http://localhost:3000/api/habits', { method: 'POST', body: kind === 'json' ? JSON.stringify({ title: 'Read' }) : form })
+
+      const response = await POST(request, { params: Promise.resolve({ path: ['habits'] }) })
+
+      expect(response.status, kind).toBe(200)
+      const bodies = mockFetch.mock.calls.map(([, init]) => (init as RequestInit).body)
+      expect(bodies, kind).toHaveLength(2)
+      for (const body of bodies) {
+        if (kind === 'json') expect(body).toBe(JSON.stringify({ title: 'Read' }))
+        else expect((body as FormData).get('message')).toBe('Hello')
+      }
+    }
+  })
+
+  it('lets the Notion connection through, and no other path of the connections', async () => {
+    vi.mocked(resolveServerSession).mockResolvedValue({ token: 'session-token', expiresAt: null, refreshed: false, refreshFailed: false })
+    mockFetch.mockResolvedValue(Response.json({ connected: false }))
+    const allowed = await GET(createRequest('connections/notion'), { params: Promise.resolve({ path: ['connections', 'notion'] }) })
+    expect(allowed.status).toBe(200)
+    expect(mockFetch).toHaveBeenCalledTimes(1)
+    for (const path of [['connections'], ['connections', 'other'], ['connections', 'notion', 'token']]) {
+      const refused = await GET(createRequest(path.join('/')), { params: Promise.resolve({ path }) })
+      expect(refused.status, path.join('/')).toBeGreaterThanOrEqual(400)
+    }
+    expect(mockFetch).toHaveBeenCalledTimes(1)
+  })
+
   it('does not report refresh failure when the refreshed endpoint still returns 401', async () => {
     vi.mocked(resolveServerSession)
       .mockResolvedValueOnce({

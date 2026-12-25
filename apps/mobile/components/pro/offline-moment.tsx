@@ -13,6 +13,7 @@ export function OfflineMoment({ onRetry, action }: Readonly<{ onRetry?: () => vo
   return (
     <View style={{ flex: 1 }} testID="offline-moment">
       <MomentScreen
+        announce="alert"
         title={t('offline.title')}
         line={t('todayAstra.offline')}
         scene={SCENE}

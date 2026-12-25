@@ -1,6 +1,7 @@
 import React from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { useOverlayBack } from '@/hooks/use-overlay-back'
+import { OrbitScreenFocus } from '@/components/ui/orbit-screen-focus'
 import { dismissTopOverlay } from '@/lib/overlay-stack'
 
 const TestRenderer = require('react-test-renderer')
@@ -69,6 +70,14 @@ describe('mobile useOverlayBack', () => {
 
     expect(dismissTopOverlay('system-back')).toBe(false)
     expect(onDismiss).not.toHaveBeenCalled()
+  })
+
+  it('leaves the back of the screen in front to that screen', async () => {
+    const hidden = vi.fn()
+    await renderTree(<OrbitScreenFocus focused={false}><Layer active onDismiss={hidden} /></OrbitScreenFocus>)
+
+    expect(dismissTopOverlay('system-back')).toBe(false)
+    expect(hidden).not.toHaveBeenCalled()
   })
 
   it('does not register while inactive', async () => {

@@ -4,15 +4,15 @@ import { useCallback, useMemo, useSyncExternalStore } from 'react'
 import { addDays, subDays } from 'date-fns'
 import { useTranslations, useLocale } from 'next-intl'
 import { useSearchParams } from 'next/navigation'
-import { canNavigateToNextDay, formatAPIDate, formatLocaleDate, formatLocaleDayMonth } from '@orbit/shared/utils'
+import { canNavigateToNextDay, formatAPIDate, formatDayRowDate, formatLocaleDate, formatLocaleDayMonth, resolveHabitDetailRouteDate } from '@orbit/shared/utils'
 import { useUIStore } from '@/stores/ui-store'
 import { useProfile } from '@/hooks/use-profile'
 import { useToday } from './today-provider'
 
 export interface TodayDateNavBundle {
-  shortDayName: string
   dayName: string
   numericDate: string
+  rowDate: Readonly<{ weekday: string; date: string }>
   isTodaySelected: boolean
   isTomorrow: boolean
   nextDisabled: boolean
@@ -40,7 +40,7 @@ function subscribeToHydrationToday() {
 
 function moveSelectedDay(offset: number, today: string) {
   const dateParam = new URLSearchParams(window.location.search).get('date')
-  const selectedDay = dateParam && /^\d{4}-\d{2}-\d{2}$/.test(dateParam) ? dateParam : today
+  const selectedDay = resolveHabitDetailRouteDate(dateParam) ?? today
   if (offset > 0 && !canNavigateToNextDay(selectedDay, today)) return
   const destination = addDays(new Date(`${selectedDay}T00:00:00`), offset)
   window.history.pushState(null, '', `/?date=${formatAPIDate(destination)}`)
@@ -60,10 +60,7 @@ export function useTodayNavigation(initialToday: string): TodayNavigation {
   const { profile } = useProfile()
 
   const dateParam = searchParams.get('date')
-  const pinnedDateStr = useMemo(() => {
-    if (dateParam && /^\d{4}-\d{2}-\d{2}$/.test(dateParam)) return dateParam
-    return null
-  }, [dateParam])
+  const pinnedDateStr = resolveHabitDetailRouteDate(dateParam)
 
   const localToday = useToday(profile?.timeZone)
   const today = useSyncExternalStore(
@@ -107,11 +104,13 @@ export function useTodayNavigation(initialToday: string): TodayNavigation {
   const isTodaySelected = selectedDateStr === today
   const isTomorrow = selectedDateStr === formatAPIDate(addDays(new Date(`${today}T00:00:00`), 1))
 
+  const rowDate = useMemo(() => formatDayRowDate(selectedDate, locale, { isToday: isTodaySelected, isTomorrow }), [selectedDate, locale, isTodaySelected, isTomorrow])
+
   const dateNav = useMemo<TodayDateNavBundle>(
     () => ({
-      shortDayName: formatLocaleDate(selectedDate, locale, { weekday: 'short' }),
       dayName,
       numericDate,
+      rowDate,
       isTodaySelected,
       isTomorrow,
       nextDisabled: !canNavigateToNextDay(formatAPIDate(selectedDate), today),
@@ -125,6 +124,7 @@ export function useTodayNavigation(initialToday: string): TodayNavigation {
     [
       dayName,
       numericDate,
+      rowDate,
       isTodaySelected,
       isTomorrow,
       goToPreviousDay,
@@ -133,7 +133,6 @@ export function useTodayNavigation(initialToday: string): TodayNavigation {
       t,
       selectedDate,
       today,
-      locale,
     ],
   )
 

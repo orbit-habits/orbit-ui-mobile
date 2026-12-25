@@ -5,7 +5,6 @@ name: CI
 on:
   pull_request:
     branches: [main]
-  workflow_dispatch:
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -26,9 +25,10 @@ jobs:
         include:
           - { part: types, only: "types" }
           - { part: "lint, rules and shared", only: "lint,product rules,factory,tests packages/shared" }
-          - { part: web 1, only: "tests apps/web", shard: 1/3 }
-          - { part: web 2, only: "tests apps/web", shard: 2/3 }
-          - { part: web 3, only: "tests apps/web", shard: 3/3 }
+          - { part: web 1, only: "tests apps/web", shard: 1/4 }
+          - { part: web 2, only: "tests apps/web", shard: 2/4 }
+          - { part: web 3, only: "tests apps/web", shard: 3/4 }
+          - { part: web 4, only: "tests apps/web", shard: 4/4 }
           - { part: browser 1, only: "browser tests", shard: 1/5, chromium: true }
           - { part: browser 2, only: "browser tests", shard: 2/5, chromium: true }
           - { part: browser 3, only: "browser tests", shard: 3/5, chromium: true }
@@ -55,61 +55,112 @@ jobs:
       - env: { ONLY: "${{ matrix.only }}", SHARD: "${{ matrix.shard }}" }
         run: node factory/check.mjs --only "$ONLY" ${SHARD:+--shard "$SHARD"}
 
-  flows:
-    name: Build and flows
+  web-build:
+    name: Web build
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
-      # A ticket that changes the API and the app uses one branch name in both repositories. Its flows need that API before it is on main.
-      - name: Find the API of this change
-        id: api
-        env: { BRANCH: "${{ github.head_ref }}" }
+      - uses: actions/setup-node@v7
+        with: { node-version: 22, package-manager-cache: false }
+      - uses: ./.github/actions/restore-npm-cache
+      - run: npm ci --prefer-offline --no-audit --fund=false
+      # This flag only skips the type check of the build. The last step runs it, so the flows do not wait for it.
+      - env: { ORBIT_HERMETIC_BUILD: "1" }
+        run: node factory/app.mjs build
+      - run: tar -C apps/web --exclude='.next/cache' --exclude='.next/standalone' --zstd -cf "$RUNNER_TEMP/web-build.tar.zst" .next
+      - name: Upload web-build
+        uses: actions/upload-artifact@v7
+        with:
+          name: web-build
+          path: ${{ runner.temp }}/web-build.tar.zst
+          compression-level: 0
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 7
+      # The build writes a type file for each page and route. `next typegen` in the part `types` writes less, so only this check sees a wrong page export.
+      - name: Type check of the build
+        working-directory: apps/web
         run: |
-          ref=main
-          if [ -n "$BRANCH" ] && git ls-remote --exit-code https://github.com/orbit-habits/orbit-api.git "refs/heads/$BRANCH" > /dev/null; then ref=$BRANCH; fi
-          echo "ref=$ref" >> "$GITHUB_OUTPUT"
+          test -d .next/types/app
+          ../../node_modules/.bin/tsc --noEmit
+
+  # A ticket that changes the API and the app uses one branch name in both repositories. Its flows need that API before it is on main.
+  # All the flow machines and each rerun of one of them read the commit from here, so they never test two versions of the API.
+  api:
+    name: API of this change
+    runs-on: ubuntu-slim
+    timeout-minutes: 2
+    outputs:
+      branch: ${{ steps.api.outputs.branch }}
+      sha: ${{ steps.api.outputs.sha }}
+    steps:
+      - id: api
+        env: { BRANCH: "${{ github.head_ref }}", API: "https://github.com/orbit-habits/orbit-api.git" }
+        run: |
+          for _ in 1 2 3; do refs=$(git ls-remote "$API" "refs/heads/$BRANCH" refs/heads/main) && break; sleep 5; done
+          commit_of() { awk -v ref="refs/heads/$1" '$2 == ref { print $1 }' <<< "$refs"; }
+          branch=$BRANCH
+          sha=$(commit_of "$branch")
+          if [ -z "$sha" ]; then branch=main; sha=$(commit_of main); fi
+          test -n "$sha"
+          printf 'branch=%s\nsha=%s\n' "$branch" "$sha" >> "$GITHUB_OUTPUT"
+          echo "::notice::The flows test orbit-api $branch at $sha. To test a newer commit of it, run all the jobs again."
+
+  # Each machine has its own API and database. It starts them while the web build runs, so it does not wait for that job with `needs`.
+  flows:
+    name: Flows ${{ matrix.shard }}
+    needs: api
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: read
+    strategy:
+      fail-fast: false
+      matrix: { shard: [1, 2, 3] }
+    env:
+      ORBIT_API: "${{ github.workspace }}/api"
+      # MSBuild reads this as a property. The code on main of the API passed the analyzers in its own CI, and a branch did not yet.
+      RunAnalyzers: ${{ needs.api.outputs.branch != 'main' }}
+    steps:
       - uses: actions/checkout@v7
-        with: { repository: orbit-habits/orbit-api, path: api, ref: "${{ steps.api.outputs.ref }}" }
+      - uses: actions/checkout@v7
+        with: { repository: orbit-habits/orbit-api, path: api, ref: "${{ needs.api.outputs.sha }}" }
       - uses: actions/setup-node@v7
         with: { node-version: 22, package-manager-cache: false }
       - uses: ./.github/actions/restore-npm-cache
       - uses: actions/setup-dotnet@v6
         with: { dotnet-version: "10.0.x" }
-      # The build on main saves this cache, with the same path and the same folder of the checkout.
-      - uses: actions/cache/restore@v6
-        with:
-          path: apps/web/.next/cache/webpack
-          key: ${{ runner.os }}-next-hermetic-${{ hashFiles('package-lock.json') }}
-          restore-keys: ${{ runner.os }}-next-hermetic-
-      - name: Install, and build the API and the web app at the same time
-        env: { ORBIT_API: "${{ github.workspace }}/api" }
+      - name: Install, and build the API at the same time
         run: |
           dotnet build api/src/Orbit.Api --nologo -v q > api.log 2>&1 & api=$!
           docker pull -q postgres:17 & docker pull -q adobe/s3mock:latest &
           npm ci --prefer-offline --no-audit --fund=false
-          npx playwright install chromium & browser=$!
-          node factory/app.mjs build
-          wait $browser
           wait $api || { cat api.log; exit 1; }
-      - name: Start the app
-        env: { ORBIT_API: "${{ github.workspace }}/api", ORBIT_WEB: production }
+      - uses: ./.github/actions/install-playwright-chromium
+      - name: Start the API
+        run: node factory/app.mjs up api
+      - uses: ./.github/actions/wait-for-build
+        with: { job: Web build, artifact: web-build, directory: apps/web }
+      - name: Start the web app
+        env: { ORBIT_WEB: production }
         run: node factory/app.mjs up web
-      - name: Run every flow
-        env: { ORBIT_API: "${{ github.workspace }}/api" }
+      - name: Run the flows of this machine
+        env: { FLOW_SHARD: "${{ matrix.shard }}/${{ strategy.job-total }}" }
         run: node factory/app.mjs flow web
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
-          name: flows
+          name: flows-${{ matrix.shard }}
           path: ~/Developer/orbit-factory/state
           retention-days: 3
 
   ci:
     name: CI
     if: always()
-    needs: [check, flows]
+    needs: [check, web-build, flows]
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
-      - run: test "${{ needs.check.result }} ${{ needs.flows.result }}" = "success success"
+      - run: test "${{ needs.check.result }} ${{ needs.web-build.result }} ${{ needs.flows.result }}" = "success success success"

@@ -7,7 +7,7 @@ it('keeps Turnstile states readable in both auth locales', () => {
     expect(translate('auth.turnstileFailed').length).toBeGreaterThan(0)
     expect(translate('auth.turnstileExpired').length).toBeGreaterThan(0)
     expect(translate('auth.turnstileRetry').length).toBeGreaterThan(0)
-    expect(translate('notifications.openIn', { target: 'Orbit' })).toContain('Orbit')
+    expect(translate('chat.habitList.open', { name: 'Orbit' })).toContain('Orbit')
   }
 })
 

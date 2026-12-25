@@ -37,7 +37,7 @@ export interface ShareCardStat {
 }
 
 export interface ShareCardWeekday {
-  labelKey: `dates.daysShort.${(typeof WRAPPED_WEEKDAY_KEYS)[number]}`
+  labelKey: `dates.daysLong.${(typeof WRAPPED_WEEKDAY_KEYS)[number]}`
   percentage: number
 }
 
@@ -136,7 +136,7 @@ export function buildSharePoster(metrics: RetrospectiveMetrics): SharePoster {
   }
 }
 
-/** Finds the strongest Monday-first weekday and keeps its shared three-letter label key. */
+/** Finds the strongest Monday-first weekday and keeps the key of its full name. */
 export function buildShareCardWeekday(weeklyConsistency: readonly number[]): ShareCardWeekday {
   let strongestIndex = 0
   for (let index = 1; index < WRAPPED_WEEKDAY_KEYS.length; index += 1) {
@@ -147,7 +147,7 @@ export function buildShareCardWeekday(weeklyConsistency: readonly number[]): Sha
 
   const key = WRAPPED_WEEKDAY_KEYS[strongestIndex]!
   const percentage = Math.max(0, Math.min(100, Math.round(weeklyConsistency[strongestIndex] ?? 0)))
-  return { labelKey: `dates.daysShort.${key}`, percentage }
+  return { labelKey: `dates.daysLong.${key}`, percentage }
 }
 
 /** True when the recap has no habit or goal completions, so sharing never produces a blank card. */

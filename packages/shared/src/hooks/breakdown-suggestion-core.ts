@@ -29,9 +29,11 @@ export function editBreakdownTitle(habits: BreakdownDraftHabit[], id: string, ti
 }
 
 export function cycleBreakdownCadence(habits: BreakdownDraftHabit[], id: string): BreakdownDraftHabit[] {
-  return habits.map((habit) => habit.id === id
-    ? { ...habit, frequencyUnit: nextBreakdownCadence(habit.frequencyUnit) }
-    : habit)
+  return habits.map((habit) => {
+    if (habit.id !== id) return habit
+    const frequencyUnit = nextBreakdownCadence(habit.frequencyUnit)
+    return { ...habit, frequencyUnit, frequencyQuantity: frequencyUnit ? 1 : null, days: null }
+  })
 }
 
 export function mergeBreakdownResults(

@@ -54,7 +54,7 @@ beforeEach(async () => {
   commits.length = 0
   render(<Profiler id="today" onRender={(_id, phase) => commits.push(phase)}><AppLayout><TodayPageClient initialToday={today} initialHabits={null} /></AppLayout></Profiler>)
   await waitForLazyContent()
-  await waitFor(() => expect(document.querySelectorAll('[data-habit-id]:not([data-habit-id^="step:"])')).toHaveLength(30))
+  await waitFor(() => expect(document.querySelectorAll('[data-habit-id]:not([data-habit-id^="step:"])')).toHaveLength(shown === 'today' ? 10 : 30))
   await act(async () => { await new Promise((resolve) => setTimeout(resolve, 300)) })
   expect(renders.counts).toMatchObject({ ShellWide: expect.any(Number), BottomTabBar: expect.any(Number), HabitList: expect.any(Number) })
   commits.length = 0
@@ -71,12 +71,12 @@ describe('the first commit of a press, with 30 habits on Today', () => {
     expect(renders.counts).toEqual({})
   })
 
-  it('commits at most once, renders the list and the dial once and no row when Hoje is pressed on Today', () => {
+  it('commits at most once and renders nothing again when Hoje is pressed on a Today that is at its start', () => {
     act(() => { fireEvent.click(screen.getAllByRole('link', { name: 'nav.today' })[0]!) })
 
     expect(next.router.replace).not.toHaveBeenCalled()
     expect(commits.length).toBeLessThanOrEqual(1)
-    expect(renders.counts).toEqual({ HabitList: 1, TodayDial: 1, DayDial: 1 })
+    expect(renders.counts).toEqual({})
   })
 
   it('brings a habit to the front in one commit, and the press on the habit in front opens its detail with no render', () => {
@@ -86,7 +86,7 @@ describe('the first commit of a press, with 30 habits on Today', () => {
     expect(next.router.push).not.toHaveBeenCalled()
     expect(document.querySelector('[data-habit-id="habit-3"]')!.hasAttribute('data-front')).toBe(true)
     expect(commits.length).toBeLessThanOrEqual(2)
-    expect(renders.counts).toEqual({ HabitList: 1, TodayDial: 2, DayDial: 2 })
+    expect(renders.counts).toEqual({ TodayDial: 1, DayDial: 1 })
     commits.length = 0
     renders.reset()
 
