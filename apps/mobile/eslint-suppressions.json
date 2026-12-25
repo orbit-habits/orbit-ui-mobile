@@ -15,7 +15,6 @@
   "__tests__/hooks/use-tags.test.ts": { "local/no-cache-or-translator-spy": { "count": 7 } },
   "__tests__/hooks/use-timezone-auto-sync.test.tsx": { "local/no-cache-or-translator-spy": { "count": 6 } },
   "__tests__/lib/account-event-connection.test.tsx": { "local/no-cache-or-translator-spy": { "count": 2 } },
-  "__tests__/lib/notification-cache-helpers.test.ts": { "local/no-cache-or-translator-spy": { "count": 3 } },
   "__tests__/lib/offline-mutations.test.ts": { "local/no-cache-or-translator-spy": { "count": 14 } },
   "__tests__/lib/offline-queue.test.ts": { "local/no-cache-or-translator-spy": { "count": 3 } },
   "__tests__/screens/calendar-sync.test.tsx": { "local/no-cache-or-translator-spy": { "count": 1 } },

@@ -75,6 +75,8 @@ export { createConfigCache } from './config-cache'
 export type { ConfigCache, ConfigSnapshot, FlagStorage, LastKnownFlags } from './config-cache'
 
 export * from './goal-cache'
+export * from './checklist-template-cache'
+export * from './notification-mutations'
 
 export type { HabitDetailUpdates, ShownQuery } from './habit-cache'
 

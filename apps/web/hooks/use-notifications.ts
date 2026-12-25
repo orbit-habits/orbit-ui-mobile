@@ -7,11 +7,11 @@ import {
   useQuery,
   useMutation,
   useQueryClient,
-  type QueryClient,
 } from '@tanstack/react-query'
 import {
   notificationKeys,
   attachNotificationPolling,
+  createNotificationMutationHandlers,
   QUERY_STALE_TIMES,
   pickQueryFields,
 } from '@orbit/shared/query'
@@ -24,14 +24,11 @@ import {
   changeNotificationLists,
   createEmptyNotificationsResponse,
   deleteNotificationFromList,
-  invalidateNotificationList,
   markAllNotificationsReadInList,
   markNotificationReadInList,
   mergeNotificationPages,
   nextNotificationsOffset,
   NOTIFICATIONS_PAGE_SIZE,
-  restoreNotificationLists,
-  snapshotNotificationLists,
 } from '@orbit/shared/utils'
 import {
   markNotificationRead,
@@ -56,16 +53,6 @@ interface NotificationWriteIntent {
 
 function captureNotificationWriteIntent(): NotificationWriteIntent {
   return { sessionEpoch: getSessionEpoch(), intendedAccountId: getHeldAccountId() }
-}
-
-async function cancelNotificationListForSession(
-  queryClient: QueryClient,
-  sessionEpoch: number,
-): Promise<void> {
-  await runForNotificationSession(
-    sessionEpoch,
-    () => queryClient.cancelQueries({ queryKey: notificationKeys.lists() }),
-  )
 }
 
 export function useNotifications() {
@@ -130,32 +117,12 @@ export function useMarkNotificationRead() {
       ) ?? Promise.resolve(undefined)
     },
 
-    onMutate: async ({ notificationId, sessionEpoch }) => {
-      await cancelNotificationListForSession(queryClient, sessionEpoch)
-
-      const previous = runForNotificationSession(sessionEpoch, () => {
-        const snapshot = snapshotNotificationLists(queryClient)
-        changeNotificationLists(queryClient, (old) => markNotificationReadInList(old, notificationId))
-        return snapshot
-      })
-
-      return { previous, sessionEpoch }
-    },
-
-    onError: (_err, _operation, context) => {
-      if (!context) return
-      runForNotificationSession(context.sessionEpoch, () => {
-        restoreNotificationLists(queryClient, context.previous)
-        showError(t('notifications.markReadError'))
-      })
-    },
-
-    onSettled: (_data, _error, _operation, context) => {
-      if (!context) return
-      runForNotificationSession(context.sessionEpoch, () => {
-        void invalidateNotificationList(queryClient)
-      })
-    },
+    ...createNotificationMutationHandlers({
+      queryClient,
+      runForSession: runForNotificationSession,
+      change: ({ notificationId }: { notificationId: string; sessionEpoch: number }) => changeNotificationLists(queryClient, (page) => markNotificationReadInList(page, notificationId)),
+      onFailure: () => showError(t('notifications.markReadError')),
+    }),
   })
 
   return {
@@ -184,32 +151,12 @@ export function useMarkAllNotificationsRead() {
       ) ?? Promise.resolve(undefined)
     },
 
-    onMutate: async ({ sessionEpoch }) => {
-      await cancelNotificationListForSession(queryClient, sessionEpoch)
-
-      const previous = runForNotificationSession(sessionEpoch, () => {
-        const snapshot = snapshotNotificationLists(queryClient)
-        changeNotificationLists(queryClient, markAllNotificationsReadInList)
-        return snapshot
-      })
-
-      return { previous, sessionEpoch }
-    },
-
-    onError: (_err, _operation, context) => {
-      if (!context) return
-      runForNotificationSession(context.sessionEpoch, () => {
-        restoreNotificationLists(queryClient, context.previous)
-        showError(t('notifications.markAllReadError'))
-      })
-    },
-
-    onSettled: (_data, _error, _operation, context) => {
-      if (!context) return
-      runForNotificationSession(context.sessionEpoch, () => {
-        void invalidateNotificationList(queryClient)
-      })
-    },
+    ...createNotificationMutationHandlers({
+      queryClient,
+      runForSession: runForNotificationSession,
+      change: () => changeNotificationLists(queryClient, markAllNotificationsReadInList),
+      onFailure: () => showError(t('notifications.markAllReadError')),
+    }),
   })
 
   return {
@@ -232,31 +179,11 @@ export function useDeleteNotification() {
       ) ?? Promise.resolve(undefined)
     },
 
-    onMutate: async ({ notificationId, sessionEpoch }) => {
-      await cancelNotificationListForSession(queryClient, sessionEpoch)
-
-      const previous = runForNotificationSession(sessionEpoch, () => {
-        const snapshot = snapshotNotificationLists(queryClient)
-        changeNotificationLists(queryClient, (old) => deleteNotificationFromList(old, notificationId))
-        return snapshot
-      })
-
-      return { previous, sessionEpoch }
-    },
-
-    onError: (_err, _operation, context) => {
-      if (!context) return
-      runForNotificationSession(context.sessionEpoch, () => {
-        restoreNotificationLists(queryClient, context.previous)
-      })
-    },
-
-    onSettled: (_data, _error, _operation, context) => {
-      if (!context) return
-      runForNotificationSession(context.sessionEpoch, () => {
-        void invalidateNotificationList(queryClient)
-      })
-    },
+    ...createNotificationMutationHandlers({
+      queryClient,
+      runForSession: runForNotificationSession,
+      change: ({ notificationId }: { notificationId: string; sessionEpoch: number }) => changeNotificationLists(queryClient, (page) => deleteNotificationFromList(page, notificationId)),
+    }),
   })
 
   return {
@@ -285,32 +212,12 @@ export function useDeleteAllNotifications() {
       ) ?? Promise.resolve(undefined)
     },
 
-    onMutate: async ({ sessionEpoch }) => {
-      await cancelNotificationListForSession(queryClient, sessionEpoch)
-
-      const previous = runForNotificationSession(sessionEpoch, () => {
-        const snapshot = snapshotNotificationLists(queryClient)
-        changeNotificationLists(queryClient, createEmptyNotificationsResponse)
-        return snapshot
-      })
-
-      return { previous, sessionEpoch }
-    },
-
-    onError: (_err, _operation, context) => {
-      if (!context) return
-      runForNotificationSession(context.sessionEpoch, () => {
-        restoreNotificationLists(queryClient, context.previous)
-        showError(t('notifications.deleteAllError'))
-      })
-    },
-
-    onSettled: (_data, _error, _operation, context) => {
-      if (!context) return
-      runForNotificationSession(context.sessionEpoch, () => {
-        void invalidateNotificationList(queryClient)
-      })
-    },
+    ...createNotificationMutationHandlers({
+      queryClient,
+      runForSession: runForNotificationSession,
+      change: () => changeNotificationLists(queryClient, createEmptyNotificationsResponse),
+      onFailure: () => showError(t('notifications.deleteAllError')),
+    }),
   })
 
   return {

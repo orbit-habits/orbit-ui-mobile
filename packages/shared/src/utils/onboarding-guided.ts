@@ -12,6 +12,9 @@ import { isOnboardingHabitDueToday, ONBOARDING_DONE_STEP, ONBOARDING_PRO_STEP, O
 export const ONBOARDING_INTRO_SCREENS = ['talk', 'routine', 'restart'] as const
 export type OnboardingIntroScreen = (typeof ONBOARDING_INTRO_SCREENS)[number]
 
+/** The hour that the time question starts with. */
+export const ONBOARDING_DEFAULT_TIME = '08:00'
+
 /** The question steps of the guided onboarding, after the intro. */
 export type OnboardingQuestionStep = 'what' | 'mode' | 'days' | 'quantity' | 'interval' | 'time' | 'summary' | 'remind'
 

@@ -26,6 +26,7 @@ import {
   type KeyboardEvent,
   type FlatListProps,
   type KeyboardAvoidingViewProps,
+  type LayoutChangeEvent,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
   type StyleProp,
@@ -424,6 +425,45 @@ export function KeyboardAwareView({
   )
 }
 
+type KeyboardScrollEvents = Pick<ComponentProps<typeof ScrollView>, 'onScroll' | 'scrollEventThrottle' | 'contentContainerStyle' | 'onLayout' | 'onContentSizeChange'>
+
+function useKeyboardScrollProps<Node>(
+  nodeRef: RefObject<Node | null>,
+  ref: Ref<Node> | undefined,
+  keyboardAwareContext: ReturnType<typeof useKeyboardAwareContextValue>,
+  props: KeyboardScrollEvents,
+) {
+  const assignRef = useCallback((node: Node | null) => {
+    nodeRef.current = node
+    if (typeof ref === 'function') {
+      ref(node)
+    } else if (ref) {
+      ref.current = node
+    }
+  }, [nodeRef, ref])
+  const handleScroll = useCallback(
+    (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+      keyboardAwareContext.handleScroll(event)
+      props.onScroll?.(event)
+    },
+    [keyboardAwareContext, props],
+  )
+  return {
+    ref: assignRef,
+    onScroll: handleScroll,
+    scrollEventThrottle: props.scrollEventThrottle ?? 16,
+    contentContainerStyle: keyboardContentStyle(props.contentContainerStyle, keyboardAwareContext.keyboardSpace),
+    onLayout: (event: LayoutChangeEvent) => {
+      keyboardAwareContext.refresh()
+      props.onLayout?.(event)
+    },
+    onContentSizeChange: (width: number, height: number) => {
+      keyboardAwareContext.refresh()
+      props.onContentSizeChange?.(width, height)
+    },
+  }
+}
+
 export function KeyboardAwareScrollView({
   children,
   ref,
@@ -442,39 +482,14 @@ export function KeyboardAwareScrollView({
     keyboardVerticalOffset,
     revealMargin,
   )
-  const assignRef = useCallback((node: ScrollView | null) => {
-    scrollRef.current = node
-    if (typeof ref === 'function') {
-      ref(node)
-    } else if (ref) {
-      ref.current = node
-    }
-  }, [ref])
-  const handleScroll = useCallback(
-    (event: NativeSyntheticEvent<NativeScrollEvent>) => {
-      keyboardAwareContext.handleScroll(event)
-      props.onScroll?.(event)
-    },
-    [keyboardAwareContext, props],
-  )
+  const keyboardScrollProps = useKeyboardScrollProps(scrollRef, ref, keyboardAwareContext, props)
 
   const scrollContent = (
     <ScrollView
       {...props}
-      ref={assignRef}
+      {...keyboardScrollProps}
       keyboardShouldPersistTaps={keyboardShouldPersistTaps}
       contentInsetAdjustmentBehavior={contentInsetAdjustmentBehavior}
-      onScroll={handleScroll}
-      scrollEventThrottle={props.scrollEventThrottle ?? 16}
-      contentContainerStyle={keyboardContentStyle(props.contentContainerStyle, keyboardAwareContext.keyboardSpace)}
-      onLayout={(event) => {
-        keyboardAwareContext.refresh()
-        props.onLayout?.(event)
-      }}
-      onContentSizeChange={(width, height) => {
-        keyboardAwareContext.refresh()
-        props.onContentSizeChange?.(width, height)
-      }}
     >
       {children}
     </ScrollView>
@@ -511,40 +526,15 @@ export function KeyboardAwareSheetScrollView({
     keyboardVerticalOffset,
     revealMargin,
   )
-  const assignRef = useCallback((node: ScrollView | null) => {
-    scrollRef.current = node
-    if (typeof ref === 'function') {
-      ref(node)
-    } else if (ref) {
-      ref.current = node
-    }
-  }, [ref])
-  const handleScroll = useCallback(
-    (event: NativeSyntheticEvent<NativeScrollEvent>) => {
-      keyboardAwareContext.handleScroll(event)
-      props.onScroll?.(event)
-    },
-    [keyboardAwareContext, props],
-  )
+  const keyboardScrollProps = useKeyboardScrollProps(scrollRef, ref, keyboardAwareContext, props)
   return (
     <KeyboardAwareContext.Provider value={keyboardAwareContext}>
       <ScrollView
         {...props}
-        ref={assignRef}
+        {...keyboardScrollProps}
         style={props.style}
         keyboardShouldPersistTaps={keyboardShouldPersistTaps}
         nestedScrollEnabled
-        onScroll={handleScroll}
-        scrollEventThrottle={props.scrollEventThrottle ?? 16}
-        contentContainerStyle={keyboardContentStyle(props.contentContainerStyle, keyboardAwareContext.keyboardSpace)}
-        onLayout={(event) => {
-          keyboardAwareContext.refresh()
-          props.onLayout?.(event)
-        }}
-        onContentSizeChange={(width, height) => {
-          keyboardAwareContext.refresh()
-          props.onContentSizeChange?.(width, height)
-        }}
       >
         {children}
       </ScrollView>
@@ -566,46 +556,14 @@ function KeyboardAwareFlatListInner<ItemT>(
     keyboardVerticalOffset,
   )
 
-  const assignRef = useCallback(
-    (node: FlatList<ItemT> | null) => {
-      listRef.current = node
-
-      if (typeof ref === 'function') {
-        ref(node)
-        return
-      }
-
-      if (ref) {
-        ref.current = node
-      }
-    },
-    [ref],
-  )
-  const handleScroll = useCallback(
-    (event: NativeSyntheticEvent<NativeScrollEvent>) => {
-      keyboardAwareContext.handleScroll(event)
-      props.onScroll?.(event)
-    },
-    [keyboardAwareContext, props],
-  )
+  const keyboardScrollProps = useKeyboardScrollProps(listRef, ref, keyboardAwareContext, props)
 
   return (
     <KeyboardAwareContext.Provider value={keyboardAwareContext}>
       <FlatList
         {...props}
+        {...keyboardScrollProps}
         keyboardShouldPersistTaps={keyboardShouldPersistTaps}
-        ref={assignRef}
-        onScroll={handleScroll}
-        scrollEventThrottle={props.scrollEventThrottle ?? 16}
-        contentContainerStyle={keyboardContentStyle(props.contentContainerStyle, keyboardAwareContext.keyboardSpace)}
-        onLayout={(event) => {
-          keyboardAwareContext.refresh()
-          props.onLayout?.(event)
-        }}
-        onContentSizeChange={(width, height) => {
-          keyboardAwareContext.refresh()
-          props.onContentSizeChange?.(width, height)
-        }}
       />
     </KeyboardAwareContext.Provider>
   )

@@ -79,18 +79,10 @@ function endSessionLocally(): void {
   useOnboardingDraftStore.getState().reset()
 }
 
-function adoptSessionAccount(userId: string | null): boolean {
-  if (userId === null) return false
-  if (lastObservedAccountId === userId) return false
-  if (lastObservedAccountId === null) {
-    bindStepUpStateToAccount(userId)
-    startAccountScopedSession(userId)
-    return true
-  }
-
+function adoptSessionAccount(userId: string | null): void {
+  if (userId === null || lastObservedAccountId === userId) return
   bindStepUpStateToAccount(userId)
   startAccountScopedSession(userId)
-  return true
 }
 
 /**
@@ -185,6 +177,27 @@ function getActiveSessionUser(accountId: string | null, user: User | null): User
   return sessionRecoveryUser && sessionRecoveryUser.userId === accountId ? sessionRecoveryUser : null
 }
 
+const SIGNED_OUT_STATE = {
+  isAuthenticated: false,
+  sessionInactive: true,
+  user: null,
+  expiresAt: null,
+  sessionRefreshFailed: false,
+}
+
+function adoptActiveSession(session: Extract<SessionSnapshot, { kind: 'active' }>, readUser: () => User | null) {
+  adoptSessionAccount(session.userId)
+  const user = getActiveSessionUser(session.userId ?? getHeldAccountId(), readUser())
+  sessionRecoveryUser = null
+  return {
+    isAuthenticated: true,
+    sessionInactive: false,
+    user,
+    expiresAt: session.expiresAt,
+    sessionRefreshFailed: false,
+  }
+}
+
 export const useAuthStore = create<AuthState>((set, get) => ({
   isAuthenticated: false,
   sessionInactive: false,
@@ -227,27 +240,12 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     const session = await readCurrentSession()
     if (sessionReadVersion !== requestVersion) return
     if (session.kind === 'active') {
-      adoptSessionAccount(session.userId)
-      const user = getActiveSessionUser(session.userId ?? getHeldAccountId(), get().user)
-      sessionRecoveryUser = null
-      set({
-        isAuthenticated: true,
-        sessionInactive: false,
-        user,
-        expiresAt: session.expiresAt,
-        sessionRefreshFailed: false,
-      })
+      set(adoptActiveSession(session, () => get().user))
       return
     }
     if (session.kind === 'inactive') {
       endSessionLocally()
-      set({
-        isAuthenticated: false,
-        sessionInactive: true,
-        user: null,
-        expiresAt: null,
-        sessionRefreshFailed: false,
-      })
+      set(SIGNED_OUT_STATE)
       return
     }
     if (session.kind === 'rejected') {
@@ -270,25 +268,10 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     const session = await readCurrentSession()
     if (sessionReadVersion !== requestVersion) return
     if (session.kind === 'active') {
-      adoptSessionAccount(session.userId)
-      const user = getActiveSessionUser(session.userId ?? getHeldAccountId(), get().user)
-      sessionRecoveryUser = null
-      set({
-        isAuthenticated: true,
-        sessionInactive: false,
-        user,
-        expiresAt: session.expiresAt,
-        sessionRefreshFailed: false,
-      })
+      set(adoptActiveSession(session, () => get().user))
     } else if (session.kind === 'inactive') {
       endSessionLocally()
-      set({
-        isAuthenticated: false,
-        sessionInactive: true,
-        user: null,
-        expiresAt: null,
-        sessionRefreshFailed: false,
-      })
+      set(SIGNED_OUT_STATE)
     }
   }),
 
@@ -301,26 +284,11 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       return
     }
     if (session.kind === 'active') {
-      adoptSessionAccount(session.userId)
-      const user = getActiveSessionUser(session.userId ?? getHeldAccountId(), get().user)
-      sessionRecoveryUser = null
-      set({
-        isAuthenticated: true,
-        sessionInactive: false,
-        user,
-        expiresAt: session.expiresAt,
-        sessionRefreshFailed: false,
-      })
+      set(adoptActiveSession(session, () => get().user))
     } else if (session.kind === 'inactive') {
       if (get().sessionInactive) return
       endSessionLocally()
-      set({
-        isAuthenticated: false,
-        sessionInactive: true,
-        user: null,
-        expiresAt: null,
-        sessionRefreshFailed: false,
-      })
+      set(SIGNED_OUT_STATE)
     }
   },
 
@@ -377,13 +345,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         }
         endSessionLocally()
         const currentTeardownEpoch = getSessionEpoch()
-        set({
-          isAuthenticated: false,
-          sessionInactive: true,
-          user: null,
-          expiresAt: null,
-          sessionRefreshFailed: false,
-        })
+        set(SIGNED_OUT_STATE)
         announceAccountToOtherTabs(null)
         return currentTeardownEpoch
       })

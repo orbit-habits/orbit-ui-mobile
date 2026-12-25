@@ -30,7 +30,7 @@ import {
 } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import type { ChecklistItem } from '@orbit/shared/types/habit'
-import { singleLineText } from '@orbit/shared/utils'
+import { addChecklistItem, duplicateChecklistItem, removeChecklistItem, singleLineText, updateChecklistItemText } from '@orbit/shared/utils'
 import { MAX_CHECKLIST_ITEMS } from '@orbit/shared/validation'
 import { useChecklistItemKeys } from '@/hooks/use-checklist-item-keys'
 import { ProgressBar } from '@/components/ui/progress-bar'
@@ -97,39 +97,32 @@ export function HabitChecklist({
   )
 
   const addItem = useCallback(() => {
-    const text = newItemText.trim()
-    if (!text || atItemLimit) return
-    const next = [...items, { text, isChecked: false }]
+    const next = addChecklistItem(items, newItemText)
+    if (!next) return
     onItemsChange?.(next)
     changeNewItemText('')
-  }, [atItemLimit, items, newItemText, onItemsChange, changeNewItemText])
+  }, [items, newItemText, onItemsChange, changeNewItemText])
 
   const removeItem = useCallback(
     (index: number) => {
-      const next = items.filter((_, i) => i !== index)
-      onItemsChange?.(next)
+      onItemsChange?.(removeChecklistItem(items, index))
     },
     [items, onItemsChange],
   )
 
   const updateItemText = useCallback(
     (index: number, text: string) => {
-      const next = items.map((item, i) => (i === index ? { ...item, text } : item))
-      onItemsChange?.(next)
+      onItemsChange?.(updateChecklistItemText(items, index, text))
     },
     [items, onItemsChange],
   )
 
   const duplicateItem = useCallback(
     (index: number) => {
-      const item = items[index]
-      if (!item || atItemLimit) return
-      const clone: ChecklistItem = { text: item.text, isChecked: false }
-      const next = [...items]
-      next.splice(index + 1, 0, clone)
-      onItemsChange?.(next)
+      const next = duplicateChecklistItem(items, index)
+      if (next) onItemsChange?.(next)
     },
-    [atItemLimit, items, onItemsChange],
+    [items, onItemsChange],
   )
 
   const clearAll = useCallback(() => {

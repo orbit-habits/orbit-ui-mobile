@@ -1,5 +1,4 @@
 import type {
-  ChecklistItem,
   HabitScheduleChild,
   HabitScheduleItem,
 } from '@orbit/shared/types/habit'
@@ -9,14 +8,7 @@ export { optimisticPatchHabit }
 
 export { optimisticRemoveHabits } from '@orbit/shared/utils'
 
-/** Optimistically update checklist items for a habit in a list */
-export function optimisticUpdateChecklist(
-  items: HabitScheduleItem[],
-  habitId: string,
-  newItems: ChecklistItem[],
-): HabitScheduleItem[] {
-  return optimisticPatchHabit(items, habitId, { checklistItems: newItems })
-}
+export { optimisticSetDatedCompletion } from '@orbit/shared/utils'
 
 /** Insert a new top-level habit into the cached list */
 export function optimisticInsertHabit(

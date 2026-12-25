@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next'
 import {
   agreeHourArticle,
   buildHabitRowDateModel,
+  buildHabitRowMenuItems,
   computeHabitCardStatus,
   formatAPIDate,
   isHabitDoneForRange,
@@ -15,12 +16,12 @@ import {
   getHabitRowSelectionSpacerWidth,
   HABIT_ROW_MIN_HEIGHT,
   habitRowMetaNeedsSupportingLine,
+  runHabitRowMenuAction,
   stripInlineMarkdown,
   visibleHabitRowMetaTokens,
 } from '@orbit/shared/utils'
 import type { NormalizedHabit } from '@orbit/shared/types/habit'
 import type { HabitRowBase } from '@orbit/shared/contracts/lists'
-import type { MenuItem } from '@orbit/shared/contracts/overlay'
 import { useTimeFormat } from '@/hooks/use-time-format'
 import { toCssTransition, usePrefersReducedMotion } from '@/lib/motion'
 import { createTokensV2 } from '@/lib/theme'
@@ -66,46 +67,11 @@ export interface HabitRowActions {
 const AnimatedView = Animated.createAnimatedComponent(View)
 
 const EMPTY_HABIT_ROW_ACTIONS: HabitRowActions = {}
-function buildMenuItems(
-  actions: HabitRowActions,
-  completionReadOnly: boolean,
-  isGeneral: boolean,
-  isDone: boolean,
-  hasSubHabits: boolean,
-  t: (key: string) => string,
-): MenuItem[] {
-  const items: MenuItem[] = []
-  if (actions.onEdit) items.push({ id: 'edit', label: t('common.edit'), icon: 'pencil' })
-  if (actions.onSkip && !completionReadOnly && !isGeneral) items.push({ id: 'skip', label: t('habits.actions.skip'), icon: 'player-skip-forward' })
-  if (actions.onReschedule && !isDone && !completionReadOnly) items.push({ id: 'reschedule', label: t('habits.actions.rescheduleAstra'), icon: 'calendar-event' })
-  if (actions.onAddSubHabit) items.push({ id: 'add', label: t('habits.actions.addSubHabit'), icon: 'subtask' })
-  if (actions.onMoveParent) items.push({ id: 'move', label: t('habits.actions.moveUnder'), icon: 'arrows-move' })
-  if (actions.onDuplicate) items.push({ id: 'duplicate', label: t('habits.actions.duplicate'), icon: 'copy' })
-  if (actions.onEnterSelectMode) items.push({ id: 'select', label: t('common.select'), icon: 'checkbox' })
-  if (actions.onDrillInto && hasSubHabits) items.push({ id: 'drill', label: t('habits.actions.openSubHabits'), icon: 'list-tree' })
-  if (actions.onDelete) items.push({ id: 'delete', label: t('habits.actions.delete'), icon: 'trash', destructive: true })
-  return items
-}
 
 function SelectionSpacer({ width }: Readonly<{ width: number }>) {
   if (width <= 0) return null
   return <View testID="habit-row-trailing-slot" accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
     pointerEvents="none" style={[styles.trailingSlot, { width }]} />
-}
-
-function runMenuAction(actions: HabitRowActions, id: string): void {
-  const handlers: Record<string, (() => unknown) | undefined> = {
-    add: actions.onAddSubHabit,
-    move: actions.onMoveParent,
-    skip: actions.onSkip,
-    reschedule: actions.onReschedule,
-    edit: actions.onEdit,
-    duplicate: actions.onDuplicate,
-    select: actions.onEnterSelectMode,
-    drill: actions.onDrillInto,
-    delete: actions.onDelete,
-  }
-  handlers[id]?.()
 }
 
 export interface HabitRowProps {
@@ -352,7 +318,7 @@ function useHabitRowMenu({ habit, actions, completionReadOnly, isSelectMode, lea
 }>) {
   const { t } = useTranslation()
   const [menuVisible, setMenuVisible] = useState(false)
-  const menuItems = buildMenuItems(actions, completionReadOnly, habit.isGeneral, isHabitDoneForRange(habit), habit.hasSubHabits, t)
+  const menuItems = buildHabitRowMenuItems(t, { actions, completionReadOnly, isGeneral: habit.isGeneral, isDone: isHabitDoneForRange(habit), canDrillInto: Boolean(actions.onDrillInto) && habit.hasSubHabits })
   const hasMenuActions = menuItems.length > 0
 
   const activation = useHabitRowActivation(handlePress, isSelectMode ? undefined : actions.onLongPressCard ?? (hasMenuActions ? () => setMenuVisible(true) : undefined))
@@ -368,7 +334,7 @@ function useHabitRowMenu({ habit, actions, completionReadOnly, isSelectMode, lea
   const handleMenuSelect = (id: string) => {
     const { onSkip } = actions
     if (id === 'skip' && leavesAtSkip && onSkip) skipPress.write(onSkip)
-    else runMenuAction(actions, id)
+    else runHabitRowMenuAction(actions, id)
   }
 
   const menuByLongPress = !isSelectMode && hasMenuActions && !actions.onLongPressCard
