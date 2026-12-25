@@ -14,7 +14,15 @@
       "dependsOn": ["^build"]
     },
     "type-check": {
-      "dependsOn": ["^build"]
+      "dependsOn": ["^build"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/tsconfig.base.json",
+        "$TURBO_ROOT$/tools/{android-boot,lib/store-capture-devices}.d.mts",
+        "$TURBO_ROOT$/apps/desktop/locales/*.json",
+        "$TURBO_ROOT$/apps/desktop/src-tauri/src/palette.js",
+        "$TURBO_ROOT$/apps/web/web-compatibility.json"
+      ]
     },
     "test": {
       "dependsOn": ["^build"],
