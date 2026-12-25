@@ -3,7 +3,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage'
 import { useTranslation } from 'react-i18next'
 import { useQueryClient } from '@tanstack/react-query'
 import { API } from '@orbit/shared/api'
-import { calendarKeys, gamificationKeys, habitKeys, refetchHabitLists } from '@orbit/shared/query'
+import { calendarKeys, gamificationKeys, habitKeys, refetchHabitLists, invalidateHabitFamily } from '@orbit/shared/query'
 import { resolveSystemLocale } from '@orbit/shared/utils'
 import { useAccountScopedMutation } from '@/hooks/use-account-scoped-mutation'
 import { useProfile } from '@/hooks/use-profile'
@@ -88,7 +88,7 @@ export function usePreferenceControls() {
       }
     },
     onSettled: () => {
-      void queryClient.invalidateQueries({ queryKey: habitKeys.calendarPrefix() })
+      void invalidateHabitFamily(queryClient, habitKeys.calendarPrefix())
       void refetchHabitLists(queryClient)
       void queryClient.invalidateQueries({ queryKey: habitKeys.summaryPrefix() })
     },
