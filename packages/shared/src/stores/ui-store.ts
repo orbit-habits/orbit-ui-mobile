@@ -148,6 +148,7 @@ export interface UIStoreState {
     getDescendantIds: (id: string) => string[],
   ) => void;
   selectAllHabits: (allIds: string[]) => void;
+  deselectAllHabits: () => void;
   clearSelection: () => void;
   setLastCreatedHabitId: (id: string | null) => void;
 
@@ -444,6 +445,12 @@ export function createUIStoreState(
       set({
         selectedHabitIds: new Set(allIds),
         manuallySelectedIds: new Set(allIds),
+      }),
+
+    deselectAllHabits: () =>
+      set((state) => state.selectedHabitIds.size === 0 && state.manuallySelectedIds.size === 0 ? state : {
+        selectedHabitIds: new Set<string>(),
+        manuallySelectedIds: new Set<string>(),
       }),
 
     clearSelection: () =>

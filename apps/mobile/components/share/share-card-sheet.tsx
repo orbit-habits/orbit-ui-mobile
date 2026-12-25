@@ -47,6 +47,8 @@ interface ShareCardSheetProps {
 
 const PERIODS = ['week', 'month', 'year'] as const satisfies readonly RecapSharePeriod[]
 
+const SMALL_WINDOW = 720
+
 /** The card that a person sends: the period, the poster with their number, and the ways to send it. */
 export function ShareCardSheet({ onClose }: Readonly<ShareCardSheetProps>) {
   const { t } = useTranslation()
@@ -61,20 +63,21 @@ export function ShareCardSheet({ onClose }: Readonly<ShareCardSheetProps>) {
   const disabled = !ready || isSharing
   const question = t('shareCard.periodQuestion')
   const posterAnchor = useSceneAnchor('deal', 0)
+  const skyAnchor = useSceneAnchor('sky')
   const { height } = useWindowDimensions()
   const close = () => { resetFeedback(); onClose() }
   return (
     <MomentOverlay label={question} onClose={close}>
       <PageScreen
         top={<TopBar onBack={close} backLabel={t('common.close')} />}
-        scene={{ act: 'perch', options: { target: 'deal', x: 0.74, size: 1.2 } }}
+        scene={{ act: 'perch', options: { target: 'deal', x: 0.74, size: height < SMALL_WINDOW ? 0.8 : 1.2, room: 'sky' } }}
         head={<View testID="share-period-question"><Answers<RecapSharePeriod> oneLine label={question} value={period} options={PERIODS.map((value) => ({ value, label: t(`shareCard.periods.${value}`), disabled: isSharing }))} onChange={(value) => { if (value === period) return; resetFeedback(); setPeriod(value) }} /></View>}
         dock={<ShareWays canShareFiles={canShareFiles} disabled={disabled} isSharing={isSharing} onShare={() => { if (recap) void share({ shareTitle: t('shareCard.shareTitle'), shareText: invitation, url: recap.shareDeepLink }) }} onDownload={() => void download()} />}
       >
         {isLoading || (!recap && !isError) ? <View accessible accessibilityRole="progressbar" accessibilityState={{ busy: true }} accessibilityLabel={t('shareCard.loading')}><Caption>{t('shareCard.loading')}</Caption></View> : null}
         {isError ? <View testID="share-error" accessibilityRole="alert"><ErrorText>{t('shareCard.error')}</ErrorText><IconButton label={t('common.retry')} onClick={() => void refetch()}><RefreshCw size={20} strokeWidth={1.5} accessible={false} /></IconButton></View> : null}
         {!isLoading && !isError && isEmpty ? <Caption>{t('shareCard.empty')}</Caption> : null}
-        {ready && recap ? <View ref={posterAnchor} testID="share-preview" style={{ marginTop: SPACING.s64 }}><MilestoneCardPreview room={Math.max(200, height - POSTER_ROOM_LOST)}><ShareCard ref={shareRef} recap={recap} variant="progress" link={link} /></MilestoneCardPreview></View> : null}
+        {ready && recap ? <><View ref={skyAnchor} collapsable={false} pointerEvents="none" style={{ height: SPACING.s64 }} /><View ref={posterAnchor} testID="share-preview"><MilestoneCardPreview room={Math.max(200, height - POSTER_ROOM_LOST)}><ShareCard ref={shareRef} recap={recap} variant="progress" link={link} /></MilestoneCardPreview></View></> : null}
         <View accessibilityRole="alert" accessibilityLiveRegion="polite">{hasError ? <ErrorText>{t('shareCard.shareError')}</ErrorText> : null}</View>
         <View accessibilityLiveRegion="polite">{!hasError && savedFileName ? <Caption>{t('shareCard.saved', { file: savedFileName })}</Caption> : null}</View>
       </PageScreen>

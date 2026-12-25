@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactElement, type ReactNode } from 'react'
 import { usePathname } from 'expo-router'
-import { Freeze } from 'react-freeze'
+import { Freeze } from '@/components/navigation/freeze'
 import { SHELL_ROOT_PATHS } from '@orbit/shared/utils'
 import { orbitScreenLayout } from '@/components/navigation/orbit-screen-layout'
 import { useRootScrollReselect } from '@/components/shell/root-scroll-context'
@@ -12,7 +12,6 @@ import { TAB_SWITCH_DURATION, getTabRoutePath } from '@/lib/tab-scene-motion'
  * passive effects and query subscriptions, so the tab draws its latest data when it returns. A route above the tabs
  * leaves the selected tab live, because a transition or a transparent route can still show it.
  * Expo Router ignores `freezeOnBlur`, and its `activityEnabled` hides a tab before the fade.
- * https://github.com/software-mansion/react-freeze
  * https://docs.expo.dev/router/migrate/sdk-57-to-58/
  */
 function FreezeWhileAnotherTabShows({ path, children }: Readonly<{ path: string; children: ReactNode }>) {

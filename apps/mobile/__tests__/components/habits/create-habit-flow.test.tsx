@@ -29,7 +29,7 @@ vi.mock('react-i18next', () => ({
 }))
 
 const requests: { method: string; path: string; body?: unknown }[] = []
-const behaviour: { createStatus: number; createError: string; createBody?: unknown; createNetworkDown?: boolean; readEmoji?: string | null; profileGate?: Promise<void> | null; language?: string } = { createStatus: 200, createError: 'The server is not available.' }
+const behaviour: { createStatus: number; createError: string; createBody?: unknown; createNetworkDown?: boolean; createGate?: Promise<void> | null; readEmoji?: string | null; profileGate?: Promise<void> | null; language?: string } = { createStatus: 200, createError: 'The server is not available.' }
 const close = vi.fn()
 let queryClient: QueryClient
 
@@ -62,6 +62,7 @@ beforeEach(async () => {
   behaviour.createStatus = 200
   behaviour.createBody = undefined
   behaviour.createNetworkDown = false
+  behaviour.createGate = null
   behaviour.readEmoji = null
   behaviour.profileGate = null
   behaviour.language = 'en'
@@ -77,6 +78,7 @@ beforeEach(async () => {
     const body: unknown = typeof init?.body === 'string' ? JSON.parse(init.body) : undefined
     requests.push({ method, path, body })
     if (method === 'POST' && path === API.habits.create) {
+      await behaviour.createGate
       if (behaviour.createNetworkDown) throw new TypeError('Network request failed')
       return behaviour.createStatus === 200 ? Response.json({ id: 'habit-new' }) : Response.json(behaviour.createBody ?? { error: behaviour.createError }, { status: behaviour.createStatus })
     }
@@ -214,6 +216,34 @@ describe('the create flow keeps its guards', () => {
     await act(async () => { press(discardButton(tree)!); await settle() })
     expect(close).toHaveBeenCalledTimes(1)
     expect(posts()).toHaveLength(0)
+    tree.unmount()
+  })
+
+  it('goes back one question with Android Back', async () => {
+    const tree = await open()
+    await type(tree, flow.what.label, 'tidy the garage')
+    await primary(tree)
+    expect(control(tree, flow.when.noDate)).toBeDefined()
+    await act(async () => { dismissTopOverlay('system-back'); await settle() })
+    expect(discardButton(tree)).toBeUndefined()
+    expect(close).not.toHaveBeenCalled()
+    expect(control(tree, flow.when.noDate)).toBeUndefined()
+    tree.unmount()
+  })
+
+  it('keeps the flow with no question when Android Back comes while the habit saves', async () => {
+    let release = () => {}
+    behaviour.createGate = new Promise<void>((resolve) => { release = resolve })
+    const tree = await open()
+    await type(tree, flow.what.label, 'tidy the garage')
+    await primary(tree)
+    await tap(tree, flow.when.noDate)
+    await primary(tree)
+    await act(async () => { dismissTopOverlay('system-back'); await settle() })
+    expect(discardButton(tree)).toBeUndefined()
+    expect(close).not.toHaveBeenCalled()
+    await act(async () => { release(); await settle() })
+    expect(tree.hosts().some((node) => node.props.children === en.result.title)).toBe(true)
     tree.unmount()
   })
 

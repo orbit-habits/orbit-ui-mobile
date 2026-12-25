@@ -52,7 +52,6 @@ beforeEach(() => {
   mocks.profile = createMockProfile({ hasProAccess: false, isTrialActive: false, isLifetimePro: false, plan: 'free', trialEndsAt: null })
   mocks.refetch.mockResolvedValue({ data: mocks.profile, isError: false })
   mocks.online = true; mocks.locale = 'en'; mocks.plansState = 'loaded'; mocks.checkoutLoading = null
-  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
 })
 
 async function mount(profile = mocks.profile) {
@@ -151,6 +150,18 @@ describe('Onboarding final Pro step', () => {
     const { container } = render(<OnboardingProStep onFinish={finish} />)
     await waitFor(() => expect(finish).toHaveBeenCalledOnce())
     expect(container.querySelector('[data-onboarding-step]')).toBeNull()
+  })
+
+  it('says that the save failed for a paid account, and gives another try and a way to the day', async () => {
+    mocks.refetch.mockResolvedValue({ data: createMockProfile({ hasProAccess: true, isTrialActive: false }), isError: false })
+    const finish = vi.fn(async () => {}).mockRejectedValueOnce(new Error('unavailable'))
+    const leave = vi.fn()
+    render(<OnboardingProStep onFinish={finish} onLeave={leave} />)
+    await waitFor(() => expect(screen.getByText(en.onboarding.flow.completionFailed)).toBeInTheDocument())
+    fireEvent.click(screen.getByRole('button', { name: en.onboarding.flow.done.seeDay }))
+    expect(leave).toHaveBeenCalledOnce()
+    fireEvent.click(screen.getByRole('button', { name: en.upgrade.billing.retry }))
+    await waitFor(() => expect(finish).toHaveBeenCalledTimes(2))
   })
 
   it('uses the refreshed free plan after a trial expires', async () => {

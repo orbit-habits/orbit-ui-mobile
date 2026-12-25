@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { useTranslations } from 'next-intl'
 import { Command, CommandInput, CommandList } from 'cmdk'
-import { buildHabitCreateHref, buildSearchEntries, buildSearchSections } from '@orbit/shared/utils'
+import { buildHabitCreateHref, buildSearchEntries, buildSearchSections, countSearchResults } from '@orbit/shared/utils'
 import type { SceneSpec } from '@orbit/shared/contracts/kit'
 import { PageScreen } from '@/components/kit/screens'
 import { TopBar } from '@/components/kit/top-bar'
@@ -14,6 +14,7 @@ import { ChevronLeft, ChevronRight, X } from '@/components/ui/icons'
 import { SearchResults } from '@/components/search/search-results'
 import { SearchEmpty, Searching } from '@/components/search/search-states'
 import { useFlowAnnouncement } from '@/hooks/use-flow-announcement'
+import { useGoBackOrFallback } from '@/hooks/use-go-back-or-fallback'
 import { useHabitSearch } from '@/hooks/use-habit-search'
 import { useOffline } from '@/hooks/use-offline'
 import { useOverlayEscape } from '@/hooks/use-overlay-escape'
@@ -61,18 +62,19 @@ function SearchOutcome({ search, sections, found, miss, onOpen, onCreate, create
 export default function SearchPage() {
   const t = useTranslations()
   const router = useRouter()
-  const search = useHabitSearch()
+  const goBack = useGoBackOrFallback()
+  const search = useHabitSearch({ remember: true })
   const [root, selected, select] = useKeyboardSelection()
   const { isOnline } = useOffline()
   const [createRefusal, setCreateRefusal] = useAccountScopedState(false)
-  useOverlayEscape({ open: true, onDismiss: () => router.back(), restoreFocus: false })
+  useOverlayEscape({ open: true, onDismiss: () => goBack('/', { dismissFirst: false }), restoreFocus: false })
   const entries = buildSearchEntries(search.data, search.query, null, search.today)
   const sections = useMemo(() => buildSearchSections(entries), [entries])
   const hasQuery = search.text.trim().length > 0
   const settled = hasQuery && !search.busy && !search.isError
   const found = settled && entries.length > 0
   const miss = settled && entries.length === 0
-  const count = t('habits.search.line.count', { count: search.data?.totalCount ?? 0 })
+  const count = t('habits.search.line.count', { count: countSearchResults(entries, search.data) })
   const spoken = found ? count : miss ? t.markup('habits.search.emptyTitle', { query: search.query, queryText: (chunks) => chunks }) : null
   const announcement = useFlowAnnouncement(spoken, 'search')
   const scene: SceneSpec = { act: found ? 'guide' : 'search', options: SKY }
@@ -85,7 +87,7 @@ export default function SearchPage() {
     : undefined
 
   return (
-    <PageScreen fill scene={scene} top={<TopBar onBack={() => router.back()} backLabel={t('common.back')} tools={clear} />}>
+    <PageScreen fill scene={scene} top={<TopBar onBack={() => goBack('/', { dismissFirst: false })} backLabel={t('common.back')} tools={clear} />}>
       <Command shouldFilter={false} disablePointerSelection ref={root} value={selected} onValueChange={select} label={t('habits.search.question')} data-search-page className="flex min-h-0 flex-1 flex-col">
         <h1 className="sr-only" tabIndex={-1}>{t('habits.search.title')}</h1>
         <div data-scene="sky" className="k-sky k-search-sky" />

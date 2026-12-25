@@ -11,10 +11,16 @@ import { getCalendarEntryMutationKey } from '@orbit/shared/hooks'
 import { PillButton } from '@/components/ui/pill-button'
 import { CalendarDayEvents } from '@/components/calendar/calendar-day-events'
 import { CalendarHabitRow } from '@/components/calendar/calendar-habit-row'
+import { RetryWay } from '@/components/kit/ways'
 import { ListRow } from '@/components/ui/list-row'
+import { VirtualRows } from '@/components/ui/virtual-rows'
+
+const ROW_HEIGHT = 58
+const rowHeight = () => ROW_HEIGHT
 
 interface CalendarDayDetailProps {
   loadingLabel?: string
+  onRetryDay?: () => void
   dateStr: string | null
   today: string
   entries: CalendarDayEntry[]
@@ -54,7 +60,7 @@ function CalendarEventsSection({ calendarEvents, showEventSource, state, onRetry
   return <div>
     <p className="k-where">{t('calendar.dayDetail.eventsTitle')}</p>
     {state === 'loading' ? <p role="status" className="k-cap">{t('calendar.fetchingEvents')}</p> : null}
-    {state === 'failed' ? <><p role="alert" className="k-err">{t('calendar.fetchError')}</p><ListRow textMode="label" title={t('common.retry')} onClick={onRetry} /></> : null}
+    {state === 'failed' ? <><p role="alert" className="k-err">{t('calendar.fetchError')}</p><RetryWay label={t('common.retry')} onRetry={onRetry} /></> : null}
     {state === 'ready' && calendarEvents.length === 0 ? <p className="k-cap">{t('calendar.dayDetail.noEventsToImport')}</p> : null}
     {state === 'ready' && calendarEvents.length > 0 ? <CalendarDayEvents calendarEvents={calendarEvents} showEventSource={showEventSource} onOpenImport={onOpenImport} onOpenEvents={onOpenEvents} /> : null}
   </div>
@@ -62,7 +68,7 @@ function CalendarEventsSection({ calendarEvents, showEventSource, state, onRetry
 
 /** The day that the person chose: its habits with the round check, then what is on the calendar of Google. */
 export function CalendarDayDetail({
-  loadingLabel, dateStr, today, entries, calendarEvents, showEventSource = false, calendarEventsState, onRetryCalendarEvents,
+  loadingLabel, onRetryDay, dateStr, today, entries, calendarEvents, showEventSource = false, calendarEventsState, onRetryCalendarEvents,
   onOpenCalendarImport, onViewPro, onCreateHabit, createRefused = false, onOpenEvents, onOpenHabit, loggable, showRecurring, pendingEntryStates, onEntryChange, showTitle = true,
 }: Readonly<CalendarDayDetailProps>) {
   const openHabit = useOpenHabit()
@@ -71,31 +77,30 @@ export function CalendarDayDetail({
   const locale = useLocale()
   const formattedDate = useMemo(() => (dateStr ? formatCalendarDayTitle(dateStr, locale, today, (date) => t('dates.todayWithDate', { date })) : ''), [dateStr, locale, today, t])
   const filteredEntries = useMemo(() => filterRecurringEntries(entries, showRecurring), [entries, showRecurring])
+  const rows = useMemo(() => filteredEntries.map((entry) => ({ key: `${dateStr}:${entry.habitId}`, entry })), [filteredEntries, dateStr])
   if (!dateStr) return null
   const completedCount = filteredEntries.filter((entry) => entry.status === 'completed').length
   const summary = filteredEntries.length > 0 ? t('calendar.dayDetail.completionSummary', { done: completedCount, total: filteredEntries.length }) : t('calendar.dayDetail.nothingDue')
+  const waiting = Boolean(loadingLabel || onRetryDay)
   const open = onOpenHabit ?? ((id: string) => openHabit(id, dateStr))
   return (
     <section aria-label={formattedDate} aria-busy={loadingLabel ? true : undefined} data-testid="calendar-day-detail" className="lg:flex lg:flex-col">
       {showTitle ? <p className="k-where">{formattedDate}</p> : null}
-      {loadingLabel ? <p role="status" className="k-cap">{loadingLabel}</p> : <p className="sr-only">{summary}</p>}
-      {!loadingLabel && filteredEntries.length === 0 ? <p className="k-cap">{t('calendar.noHabitsScheduled')}</p> : null}
-      {!loadingLabel && filteredEntries.length === 0 && onCreateHabit ? <PillButton variant="ghost" onClick={onCreateHabit}>{t('habits.createHabit')}</PillButton> : null}
-      {!loadingLabel && filteredEntries.length === 0 && createRefused ? <p role="alert" className="k-cap">{t('offline.create.reason')}</p> : null}
+      {loadingLabel ? <p role="status" className="k-cap">{loadingLabel}</p> : onRetryDay ? null : <p className="sr-only">{summary}</p>}
+      {onRetryDay && !loadingLabel ? <><p role="alert" className="k-err">{t('calendar.loadError')}</p><RetryWay label={t('common.retry')} onRetry={onRetryDay} /></> : null}
+      {!waiting && filteredEntries.length === 0 ? <p className="k-cap">{t('calendar.noHabitsScheduled')}</p> : null}
+      {!waiting && filteredEntries.length === 0 && onCreateHabit ? <PillButton variant="ghost" onClick={onCreateHabit}>{t('habits.createHabit')}</PillButton> : null}
+      {!waiting && filteredEntries.length === 0 && createRefused ? <p role="alert" className="k-cap">{t('offline.create.reason')}</p> : null}
       <div className="k-list">
-        {filteredEntries.map((entry) => {
+        <VirtualRows still rows={rows} estimate={rowHeight} renderRow={({ entry }) => {
           const key = getCalendarEntryMutationKey(dateStr, entry.habitId)
           const outcome = calendarEntryOutcome(entry)
-          const pending = pendingEntryStates.get(key)
-          const checked = pending ?? entry.status === 'completed'
-          const meta = entry.dueTime ? displayTime(entry.dueTime) : ''
           return (
             <CalendarHabitRow
-              key={`${dateStr}:${entry.habitId}`}
               title={entry.title}
               emoji={entry.emoji}
-              meta={meta}
-              checked={checked}
+              meta={entry.dueTime ? displayTime(entry.dueTime) : ''}
+              checked={pendingEntryStates.get(key) ?? entry.status === 'completed'}
               bad={outcome.status === 'bad'}
               statusLabel={t(outcome.labelKey)}
               loading={pendingEntryStates.has(key)}
@@ -104,7 +109,7 @@ export function CalendarDayDetail({
               onOpen={() => open(entry.habitId)}
             />
           )
-        })}
+        }} />
       </div>
       {/* eslint-disable-next-line local/max-button-words -- #927 follows the granted calendar drawing. */}
       <ListRow compact href={`/?date=${dateStr}`} accessibilityLabel={t('calendar.goToDay')} icon="external-link" title={t('calendar.goToDay')} textMode="label" chevron={false} />

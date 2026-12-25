@@ -7,6 +7,7 @@ import { calendarKeys, gamificationKeys, habitKeys, refetchHabitLists, invalidat
 import { resolveSystemLocale } from '@orbit/shared/utils'
 import { useAccountScopedMutation } from '@/hooks/use-account-scoped-mutation'
 import { useProfile } from '@/hooks/use-profile'
+import { useSaveFailure } from '@/hooks/use-save-failure'
 import { useMascotMotionSwitch } from '@/hooks/use-mascot-motion'
 import { performQueuedApiMutation } from '@/lib/queued-api-mutation'
 import { useAppTheme } from '@/lib/use-app-theme'
@@ -18,6 +19,7 @@ import { readShowGeneralOnToday, writeShowGeneralOnToday } from '@/lib/show-gene
 export function usePreferenceControls() {
   const accountId = useAccountId()
   const { i18n } = useTranslation()
+  const reportSaveFailure = useSaveFailure()
   const queryClient = useQueryClient()
   const { profile, patchProfile } = useProfile()
   const mascotMotion = useMascotMotionSwitch(profile, patchProfile)
@@ -56,10 +58,11 @@ export function usePreferenceControls() {
       })
       if (!isCurrent()) return
       patchProfile({ language: locale })
-    } catch {
+    } catch (error) {
       if (!isCurrent()) return
       setSelectedLanguage(previousLanguage)
       void i18n.changeLanguage(previousLanguage)
+      reportSaveFailure(error)
     }
   }
 
@@ -78,7 +81,8 @@ export function usePreferenceControls() {
       patchProfile({ weekStartDay: day })
       return { previous }
     },
-    onError: (_err, _day, context) => {
+    onError: (error, _day, context) => {
+      reportSaveFailure(error)
       if (context?.previous !== undefined) {
         patchProfile({ weekStartDay: context.previous })
       }
@@ -104,7 +108,8 @@ export function usePreferenceControls() {
       patchProfile({ uses24HourClock })
       return { previous }
     },
-    onError: (_error, _value, context) => {
+    onError: (error, _value, context) => {
+      reportSaveFailure(error)
       patchProfile({ uses24HourClock: context?.previous })
     },
   })
@@ -124,7 +129,8 @@ export function usePreferenceControls() {
       patchProfile({ timeZone })
       return { previous }
     },
-    onError: (_error, _timeZone, context) => {
+    onError: (error, _timeZone, context) => {
+      reportSaveFailure(error)
       patchProfile({ timeZone: context?.previous ?? null })
     },
     onSettled: async () => {

@@ -7,7 +7,7 @@ import type { HabitDetail, HabitDetailChild, HabitFullDetail, HabitScheduleItem,
 import { buildChildrenIndex, normalizeHabits } from '../utils/habit-normalization'
 import { removeHabitDetailChild } from '../utils/habit-detail-flow'
 import { restoreDeletedHabits } from '../utils/habit-delete-restore'
-import { buildOptimisticSkipPatch, clearOptimisticSkipMarker, findHabitInList, optimisticSkipMarker, findHabitInTree, getTomorrowDateString, optimisticPatchHabit, withChildren, type HabitTreeNode } from '../utils/habit-optimistic'
+import { buildOptimisticSkipPatch, clearOptimisticSkipMarker, findHabitInList, optimisticSkipMarker, findHabitInTree, getTomorrowDateString, isCompletedInRange, optimisticPatchHabit, withChildren, type HabitTreeNode } from '../utils/habit-optimistic'
 import type { HabitListSnapshots } from './keys'
 import { gamificationKeys, habitKeys, profileKeys } from './keys'
 
@@ -97,6 +97,26 @@ export function waitForHabitListWrites(queryClient: HabitListClient): Promise<vo
  */
 export function refetchHabitLists(queryClient: HabitListClient, filters: HabitListRefetchFilters = {}): Promise<void> {
   return holdOrRefetch(queryClient, toHeld(filters))
+}
+
+function habitOfWrite(variables: unknown): unknown {
+  const { habitId, input } = (variables ?? {}) as { habitId?: unknown; input?: { habitId?: unknown } }
+  return habitId ?? input?.habitId
+}
+
+/** Refetches the page of a habit after the last write of that habit ends, because an earlier answer does not have the later writes. */
+export function refetchHabitDetails(queryClient: HabitListClient, habitId: string): void {
+  const writes = () => queryClient.isMutating({ mutationKey: habitListMutationKey, predicate: (mutation) => habitOfWrite(mutation.state.variables) === habitId })
+  const refetch = () => {
+    void queryClient.invalidateQueries({ queryKey: habitKeys.detail(habitId) })
+    void queryClient.invalidateQueries({ queryKey: habitKeys.fullDetail(habitId) })
+  }
+  if (writes() <= 1) { refetch(); return }
+  const unsubscribe = queryClient.getMutationCache().subscribe(() => {
+    if (writes() > 0) return
+    unsubscribe()
+    refetch()
+  })
 }
 
 function includesDate(filters: HabitsFilter, date: string): boolean {
@@ -271,13 +291,13 @@ function restoreSkipBranch<T extends HabitTreeNode>(
 export function updateHabitListsForDate(
   queryClient: QueryClient,
   date: string,
-  updater: (items: HabitScheduleItem[]) => HabitScheduleItem[],
+  updater: (items: HabitScheduleItem[], filters: HabitsFilter) => HabitScheduleItem[],
   options: { includeUnfiltered?: boolean } = {},
 ): void {
   for (const [key, items] of queryClient.getQueriesData<HabitScheduleItem[]>({ queryKey: habitKeys.lists() })) {
     if (options.includeUnfiltered === false && !(key[2] as HabitsFilter).dateFrom) continue
     if (!items || !includesDate(key[2] as HabitsFilter, date)) continue
-    setCachedHabitList(queryClient, key, items, updater(items))
+    setCachedHabitList(queryClient, key, items, updater(items, key[2] as HabitsFilter))
   }
 }
 
@@ -426,10 +446,10 @@ export function rollbackDatedHabitLists(
       if (!currentItems || !currentHabit || !isDatedCompletionApplied(currentHabit, occurrenceDate, intent, optimisticLogId)) return currentItems
       const instances = currentHabit.instances.flatMap((instance) => instance.date !== occurrenceDate ? [instance] : previousOccurrence ? [previousOccurrence] : [])
       if (previousOccurrence && !instances.includes(previousOccurrence)) instances.push(previousOccurrence)
-      const completedBefore = previousHabit.instances.some((instance) => instance.status === 'Completed')
+      const completedBefore = isCompletedInRange(previousHabit.instances, filters)
       const restoredItems = optimisticPatchHabit(currentItems, habitId, {
         isCompleted: previousHabit.isCompleted,
-        isLoggedInRange: instances.some((instance) => instance.status === 'Completed') || (!completedBefore && previousHabit.isLoggedInRange === true),
+        isLoggedInRange: isCompletedInRange(instances, filters) || (!completedBefore && previousHabit.isLoggedInRange === true),
         instances,
       })
       const restoredHabit = findHabitInList(restoredItems, habitId)

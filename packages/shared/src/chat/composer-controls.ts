@@ -1,4 +1,5 @@
-import { prepareChatRequest, type ChatStoreState } from '../stores/chat-store'
+import { prepareChatRequest } from '../stores/chat-store'
+import type { ChatMessage } from '../types/chat'
 import { hasComposerContent, type ComposerProps } from '../contracts/composer'
 
 export function isComposerEditable(state: ComposerProps['state']): boolean {
@@ -77,6 +78,12 @@ export function conversationRestReason(state: ConversationAvailability): 'todayA
   return state.dailyBudgetReached === true || state.atMessageLimit ? 'conversation.restLimit' : null
 }
 
+/** True when the message that used the last of the allowance came while this conversation was open, so its answer stays on the screen. A refusal of the daily budget has no answer to keep. */
+export function keepsThreadAtLimit(state: { dailyBudgetReached?: boolean }, messages: readonly Pick<ChatMessage, 'id' | 'restored'>[], atOpen: { ids: ReadonlySet<string>; streamingId: string | null }): boolean {
+  const last = messages.at(-1)
+  return !state.dailyBudgetReached && last !== undefined && !last.restored && (last.id === atOpen.streamingId || !atOpen.ids.has(last.id))
+}
+
 type AiAllowance = { aiMessagesUsed?: number; aiMessagesLimit?: number; hasProAccess?: boolean }
 
 /** The AI messages a person may use in the period. A profile that does not name the limit gets the limit of its plan. */
@@ -99,10 +106,10 @@ export function findPromptSlot(prompt: string): { start: number; end: number } |
   return slot ? { start: slot.index, end: slot.index + slot[0].length } : null
 }
 
-export function preparePromptTemplate(chat: Pick<ChatStoreState, 'draft' | 'setDraft' | 'setContextualSuggestion'>, request: { id: string; label: string; prompt: string }): ReturnType<typeof findPromptSlot> {
+export function preparePromptTemplate(chat: Parameters<typeof prepareChatRequest>[0], request: { id: string; label: string; prompt: string }): ReturnType<typeof findPromptSlot> {
   const slot = findPromptSlot(request.prompt)
   if (!slot) return null
-  const hasDraft = Boolean(chat.draft)
+  const hasDraft = Boolean(chat.draft && chat.draft !== chat.preparedDraft)
   prepareChatRequest(chat, { ...request, id: `prompt-library:${request.id}` })
   return hasDraft ? null : slot
 }

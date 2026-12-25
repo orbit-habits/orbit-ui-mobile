@@ -44,6 +44,11 @@ const state = vi.hoisted(() => ({
   locale: 'en', mode: 'dark', pathname: '/', push: vi.fn(), replace: vi.fn(), back: vi.fn(), refetch: vi.fn(), mark: vi.fn(), markAll: vi.fn(),
   remove: vi.fn(), clear: vi.fn(),
 }))
+vi.mock('react-native', async (original) => {
+  const native = await original<typeof import('react-native')>()
+  const { renderedFlatList } = await import('@/__tests__/support/rendered-flat-list')
+  return { ...native, FlatList: renderedFlatList(native.View) }
+})
 vi.mock('expo-router', () => ({ useRouter: () => ({ push: state.push, replace: state.replace }), usePathname: () => state.pathname }))
 vi.mock('@/hooks/use-go-back-or-fallback', () => ({ useGoBackOrFallback: () => state.back }))
 vi.mock('react-native-safe-area-context', async (original) => {
@@ -60,6 +65,7 @@ vi.mock('react-i18next', () => ({
 }))
 vi.mock('@/hooks/use-notifications', () => ({
   useNotifications: () => ({ ...state }),
+  useOlderNotifications: () => ({ items: state.notifications, hasMore: false, loadMore: vi.fn(), isLoadingMore: false, loadMoreFailed: false }),
   useMarkNotificationRead: () => ({ mutate: state.mark }),
   useMarkAllNotificationsRead: () => ({ mutate: state.markAll }),
   useDeleteNotification: () => ({ mutate: state.remove, mutateAsync: (id: string) => Promise.resolve(state.remove(id)) }),
@@ -113,7 +119,7 @@ function text(tree: Tree, value: string) {
   return hosts(tree, 'Text').filter((node) => node.props.children === value)
 }
 function words(node: Node) {
-  return React.Children.toArray(node.props.children as React.ReactNode).filter((child): child is string | number => typeof child === 'string' || typeof child === 'number').join('')
+  return React.Children.toArray(node.props.children as React.ReactNode).filter((child): child is string | number => typeof child === 'string' || typeof child === 'number').join('').replaceAll('\u00a0', ' ')
 }
 function heading(tree: Tree, value: string) {
   return hosts(tree, 'View').filter((node) => node.props.accessibilityRole === 'header' && node.props.accessibilityLabel === value)
@@ -266,7 +272,7 @@ describe('mobile alerts', () => {
 
     expect(body.findAll((node) => node.type === 'Text' && node.props.children === longBody)).toHaveLength(1)
     expect(body.findAll((node) => node.type === 'Pressable')).toHaveLength(0)
-    for (const label of ['Open in Progress', en.notifications.markAsRead, en.notifications.delete]) {
+    for (const label of ['Open', en.notifications.markAsRead, en.notifications.delete]) {
       expect(actions.findAll((node) => node.type === 'Pressable' && (node.props.accessibilityLabel === label || node.findAll((child) => child.type === 'Text' && child.props.children === label).length > 0))).toHaveLength(1)
     }
   })
@@ -286,8 +292,8 @@ describe('mobile alerts', () => {
   })
 
   it.each([
-    ['en', en.notifications.markAllReadMenu, 'Mark as read'],
-    ['pt-BR', pt.notifications.markAllReadMenu, 'Marcar como lido'],
+    ['en', en.notifications.markAllReadMenu, 'Mark read'],
+    ['pt-BR', pt.notifications.markAllReadMenu, 'Marcar lido'],
   ] as const)('keeps bulk and single read actions distinct in %s', (locale, bulkLabel, singleLabel) => {
     state.locale = locale
     seed(1)
@@ -375,7 +381,7 @@ describe('mobile alerts', () => {
   it('renders an empty inbox without an action and a visible back affordance', () => {
     const tree = render()
     expect(heading(tree, 'Nothing to see here')).toHaveLength(1)
-    expect(hosts(tree, 'Pressable', 'Clear all')).toHaveLength(0)
+    expect(hosts(tree, 'Pressable', 'Delete all')).toHaveLength(0)
     expect(hosts(tree, 'Pressable', en.notifications.markAllReadMenu)).toHaveLength(0)
     press(tree, en.common.back)
     expect(state.back).toHaveBeenCalledWith('/')
@@ -431,7 +437,7 @@ describe('mobile alerts', () => {
     expect(hosts(tree, 'Pressable', en.notifications.markAllReadMenu)).toHaveLength(0)
     expect(testId(tree, 'notification-read')).toHaveLength(2)
     press(tree, en.notifications.options)
-    expect(text(tree, 'Clear all')).toHaveLength(1)
+    expect(text(tree, 'Delete all')).toHaveLength(1)
   })
   it.each(['en', 'pt-BR'])('deletes through the sibling row action with Undo in %s', (locale) => {
     state.locale = locale
@@ -526,7 +532,7 @@ describe('mobile alerts', () => {
     })
     expect(slot.findAll((node) => node.type === 'Pressable')
       .map((node) => node.props.accessibilityLabel ?? node.findAll((child) => child.type === 'Text')[0]?.props.children))
-      .toEqual(['Open in Progress', en.notifications.delete, en.notifications.markAsRead])
+      .toEqual(['Open', en.notifications.delete, en.notifications.markAsRead])
     expect(slot.findAll((node) => node.type === 'View' && StyleSheet.flatten(node.props.style as StyleProp<ViewStyle>).flex === 1)).toHaveLength(0)
   })
 
@@ -545,7 +551,7 @@ describe('mobile alerts', () => {
     expect(rows).toHaveLength(1)
     expect(rows[0]!.findAll((node) => node.type === 'Text').some((node) => words(node).endsWith(` · ${en.nav.progress}`))).toBe(true)
     press(tree, `${title}. unread. Progress`)
-    press(tree, 'Open in Progress')
+    press(tree, 'Open')
     expect(state.push).toHaveBeenCalledWith('/progress')
   })
 

@@ -4,7 +4,7 @@ import { controlBoxes, controlProblems } from '@/__tests__/support/control-geome
 import React from 'react'
 import type { ReactTestInstance } from 'react-test-renderer'
 import { __setScrollToImpl, __setWindowDimensions } from '../../test-mocks/react-native'
-import { Platform, View } from 'react-native'
+import { Modal, Platform, View } from 'react-native'
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMockApiKeyCreateResponse, createMockProfile } from '@orbit/shared/__tests__/factories'
@@ -20,6 +20,7 @@ import { measureProfileRow } from '@/__tests__/support/profile-row-geometry'
 import { ListRow } from '@/components/ui/list-row'
 import { createTokensV2 } from '@/lib/theme'
 
+import { dismissTopOverlay } from '@/lib/overlay-stack'
 import { useOnboardingHold } from '@/stores/onboarding-hold'
 import ProfileScreen from '@/app/(tabs)/profile'
 import ProfileAccountRoute from '@/app/profile/account'
@@ -161,10 +162,11 @@ vi.mock('expo-device', () => ({
   isDevice: true,
 }))
 
-vi.mock('@/hooks/use-notification-inbox', () => ({ useNotificationInbox: () => ({ visibleUnreadCount: 0 }) }))
+vi.mock('@/hooks/use-notification-inbox', () => ({ useVisibleUnreadCount: () => 0 }))
 
 vi.mock('expo-router', () => ({
   usePathname: () => '/profile',
+  useIsFocused: () => true,
   useFocusEffect: (callback: () => void) => { mockFocusCallback.current = callback },
   useLocalSearchParams: () => mockSearchParams.current,
   useRouter: () => ({
@@ -205,6 +207,10 @@ vi.mock('@tanstack/react-query', () => ({
   }),
 }))
 
+vi.mock('@/hooks/use-config', async () => {
+  const { DEFAULT_CONFIG } = await import('@orbit/shared/types/config')
+  return { useConfig: () => ({ config: { ...DEFAULT_CONFIG, features: { ...DEFAULT_CONFIG.features, notion_integration: { enabled: true } } } }) }
+})
 vi.mock('@/hooks/use-profile', () => ({
   useProfile: () => ({ ...mockProfileState.current, patchProfile: mockPatchProfile, refetch: mockRefetchProfile }),
   useTrialExpired: () => true,
@@ -693,6 +699,17 @@ describe('ProfileScreen', () => {
   }
   const proProfile = (extra: Record<string, unknown> = {}) => { mockProfileState.current = { profile: createMockProfile({ plan: 'pro', hasProAccess: true, ...extra }), isLoading: false, error: null } }
 
+  it('names the plan in the Orbit Pro line, which opens the plans', async () => {
+    proProfile()
+    const tree = await renderProfileScreen()
+    try {
+      const line = tree.root.findAll((node: { type: unknown; props: { accessibilityLabel?: string; onPress?: unknown } }) => typeof node.type === 'string' && node.props.accessibilityLabel === 'upgrade.pitchTitle' && typeof node.props.onPress === 'function')[0]
+      expect(line.props.accessibilityValue).toEqual({ text: 'profile.subscription.active' })
+      TestRenderer.act(() => line.props.onPress())
+      expect(mockRouterPush).toHaveBeenCalledWith(expect.objectContaining({ pathname: '/upgrade' }))
+    } finally { TestRenderer.act(() => tree.unmount()) }
+  })
+
   it('opens each page of Perfil from its line and keeps the controls of the page off the Perfil page', async () => {
     const tree = await renderProfileScreen()
     try {
@@ -722,7 +739,7 @@ describe('ProfileScreen', () => {
     try {
       const group = tree.root.findByProps({ testID: 'profile-settings-group-more' })
       const names = group.findAll((node: { type: unknown; props: { accessibilityRole?: string } }) => typeof node.type === 'string' && node.props.accessibilityRole === 'button').map(nodeText)
-      expect(names).toEqual(['profile.settingsRows.wrapped', 'shareCard.entry', 'referral.drawer.title', 'profile.widgetTitle', 'profile.calendarSync.title', 'profile.support.rowTitle', 'profile.aboutRow', 'profile.settingsRows.signOut'].filter((name) => names.includes(name)))
+      expect(names).toEqual(['profile.settingsRows.wrapped', 'shareCard.entry', 'profile.widgetTitle', 'profile.calendarSync.title', 'referral.drawer.title', 'profile.support.rowTitle', 'profile.aboutRow', 'profile.settingsRows.signOut'].filter((name) => names.includes(name)))
       expect(names.at(-1)).toBe('profile.settingsRows.signOut')
       for (const [label, path] of [['profile.settingsRows.wrapped', '/wrapped'], ['profile.calendarSync.title', '/calendar?import=1'], ['profile.support.rowTitle', '/support'], ['profile.aboutRow', '/about']] as const) {
         mockRouterPush.mockClear()
@@ -1095,7 +1112,7 @@ describe('ProfileScreen', () => {
       await TestRenderer.act(async () => { findRowByLabel(tree, 'profile.settingsRows.export').props.onPress?.(); await Promise.resolve() })
       expect(findRowByLabel(tree, 'profile.settingsRows.export').props.value).toBe('dataExport.preparing')
       await TestRenderer.act(async () => { finishExport({}); await Promise.resolve(); await Promise.resolve() })
-      expect(nodeText(tree.root)).toContain('dataExport.done')
+      expect(nodeText(tree.root)).toContain('dataExport.ready')
       expect(nodeText(tree.root)).toContain('profile.export.title')
     } finally { TestRenderer.act(() => tree.unmount()) }
   })
@@ -1226,10 +1243,21 @@ describe('ProfileScreen', () => {
     TestRenderer.act(() => tree.unmount())
   })
 
+  it.each([['account', 'settings'], ['preferences', 'sentence'], ['astra', 'sentence'], ['notifications', 'settings']] as const)('keeps the way back and the %s shape while the profile loads', async (destination, shape) => {
+    mockProfileState.current = { profile: undefined, isLoading: true, error: null }
+    const tree = await renderProfileSubscreen(destination)
+    try {
+      expect(tree.root.findAllByProps({ testID: `page-skeleton-${shape}` }).length).toBeGreaterThan(0)
+      await pressWay(tree, 'common.backToProfile')
+      expect(mockRouterPush).toHaveBeenCalledWith('/profile')
+    } finally { TestRenderer.act(() => tree.unmount()) }
+  })
+
   it.each(['account', 'preferences', 'astra', 'notifications'] as const)('offers recovery for a failed %s load and keeps its settings hidden', async (destination) => {
     mockProfileState.current = { profile: undefined, isLoading: false, error: new Error('load failed') }
     const tree = await renderProfileSubscreen(destination)
-    expect(nodeText(tree.root)).toContain('errors.loadProfile')
+    const announced = tree.root.findAll((node: { type: unknown; props: { accessibilityRole?: string } }) => typeof node.type === 'string' && node.props.accessibilityRole === 'alert')
+    expect(announced.map((node: unknown) => nodeText(node as typeof tree.root)).join(' ')).toContain('errors.loadProfile')
     TestRenderer.act(() => {
       tree.root.find((node: { type: unknown; props: { accessibilityRole?: string; accessibilityLabel?: string } }) =>
         typeof node.type === 'string' && node.props.accessibilityRole === 'button' && (node.props.accessibilityLabel === 'common.retry' || nodeText(node) === 'common.retry')).props.onPress()
@@ -1238,6 +1266,47 @@ describe('ProfileScreen', () => {
     expect(tree.root.findAllByProps({ testID: 'profile-api-keys' })).toHaveLength(0)
     expect(tree.root.findAll((node: { props: { accessibilityRole?: string } }) => node.props.accessibilityRole === 'switch')).toHaveLength(0)
     TestRenderer.act(() => tree.unmount())
+  })
+
+  it('keeps the settings on the page when a refresh fails after they loaded', async () => {
+    translateProMessages('en')
+    mockProfileState.current = { profile: createMockProfile({ uses24HourClock: true }), isLoading: false, error: new Error('refresh failed') }
+    const tree = await renderProfileSubscreen('preferences')
+    expect(wordsOf(tree).length).toBeGreaterThan(0)
+    expect(nodeText(tree.root)).not.toContain(en.errors.loadProfile)
+    TestRenderer.act(() => tree.unmount())
+  })
+
+  it('goes back one step at a time from the keys with the Android back', async () => {
+    translateProMessages('en')
+    mockSearchParams.current = { view: 'keys' }
+    const tree = await renderProfileSubscreen('astra')
+    try {
+      expect(nodeText(tree.root), 'the return from the code opens on the keys').toContain(en.profile.keys.lockTitle.replace('|', ''))
+      expect(tree.root.findAll((node: { type: unknown }) => node.type === Modal), 'the page is no window, so the plans open over it').toHaveLength(0)
+      let handled = false
+      TestRenderer.act(() => { handled = dismissTopOverlay('system-back') })
+      expect(handled).toBe(true)
+      expect(nodeText(tree.root)).not.toContain(en.profile.keys.lockTitle.replace('|', ''))
+      expect(dismissTopOverlay('system-back')).toBe(false)
+    } finally { TestRenderer.act(() => tree.unmount()) }
+  })
+
+  it('closes an open preference with the Android back and with a second press of its word', async () => {
+    translateProMessages('en')
+    mockProfileState.current.profile = createMockProfile({ language: 'en', weekStartDay: 1 })
+    const tree = await renderProfileSubscreen('preferences')
+    try {
+      const word = () => wordsOf(tree).find((item: { accessibilityLabel: string }) => /Monday/.test(item.accessibilityLabel))!
+      const open = () => tree.root.findAll((node: { props: { accessibilityRole?: string } }) => node.props.accessibilityRole === 'radiogroup').length > 0
+      for (const close of [() => word().onPress(), () => { dismissTopOverlay('system-back') }]) {
+        await TestRenderer.act(async () => { word().onPress(); await Promise.resolve() })
+        expect(open()).toBe(true)
+        await TestRenderer.act(async () => { close(); await Promise.resolve() })
+        expect(open()).toBe(false)
+      }
+      expect(mockPerformQueuedApiMutation).not.toHaveBeenCalled()
+    } finally { TestRenderer.act(() => tree.unmount()) }
   })
 
   it('forwards a directly linked subscription success return to Astra', async () => {

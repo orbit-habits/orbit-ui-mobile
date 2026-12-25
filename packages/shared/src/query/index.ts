@@ -57,6 +57,7 @@ export {
   habitListMutationKey,
   countHabitListWrites,
   waitForHabitListWrites,
+  refetchHabitDetails,
   refetchHabitLists,
 } from './habit-cache'
 
@@ -66,7 +67,8 @@ export {
 export { consumeAccountEventStream, createAccountEventParser } from './account-event-stream'
 export type { ParsedAccountEvent } from './account-event-stream'
 export { resetAccountQueries } from './reset-account-queries'
-export { shouldRetryQuery, queryRetryDelay, parseRetryAfter, errorRetryAfter, isUpstreamStarting } from './retry'
+export { shouldRetryQuery, queryRetryDelay, parseRetryAfter, errorRetryAfter, isServerBusy, isUpstreamStarting } from './retry'
+export { isCalendarConnectionError, readCalendarConnection } from './calendar-connection'
 
 export { dailySummaryQueryOptions } from './daily-summary'
 export type { DailySummaryOptions } from './daily-summary'

@@ -12,13 +12,14 @@ const INKS: Record<AchievementInk, CSSProperties> = {
   purple: { '--a': '#8164D8', '--b': '#6A4FBE' } as CSSProperties,
 }
 
-/** An earned achievement: a round mark in two flat tones with its name below. */
+/** An earned achievement: a round mark in two flat tones with its name and what it was for below. */
 export function Medal({ achievement, name, description }: Readonly<{ achievement: Pick<Achievement, 'iconKey'>; name: string; description: string }>) {
   const t = useTranslations()
   return (
-    <fieldset className="min-w-0 k-medal" aria-label={t('progressScreen.achievements.earnedState', { name })} style={INKS[achievementArt(achievement.iconKey).ink]} data-scene="medal" title={description}>
+    <fieldset className="min-w-0 k-medal" aria-label={t('progressScreen.achievements.earnedState', { name })} style={INKS[achievementArt(achievement.iconKey).ink]} data-scene="medal">
       <i aria-hidden="true"><AchievementGlyph iconKey={achievement.iconKey} size={24} color="currentColor" /></i>
       <b>{name}</b>
+      <small>{description}</small>
     </fieldset>
   )
 }

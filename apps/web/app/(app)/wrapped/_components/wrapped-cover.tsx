@@ -30,15 +30,10 @@ export function WrappedCover({ top, closedMonthLabel, period, onSelectPeriod, st
     <Answers oneLine label={t('wrapped.periodGroup')} value={period} onChange={onSelectPeriod} options={PERIODS.map((value) => ({ value, label: t(`wrapped.periods.${value}`) }))} />
   )
   if (state === 'loading') {
-    return (
-      <div className="relative flex min-h-0 flex-1 flex-col">
-        <PageSkeleton shape="sun" label={t('wrapped.loading')} />
-        <div className="absolute inset-x-0 top-0 z-10">{top}</div>
-      </div>
-    )
+    return <PageSkeleton shape="sun" label={t('wrapped.loading')} top={<>{top}<div className="k-body">{views}</div></>} />
   }
   if (state === 'failed') {
-    return <MomentScreen top={top} title={t('wrapped.failTitle')} line={t('wrapped.error')} scene={{ act: 'tumble', options: { target: 'sky' } }} ways={<RetryWay label={t('wrapped.retry')} onRetry={onRetry} />} />
+    return <MomentScreen announce="alert" top={top} title={t('wrapped.failTitle')} line={t('wrapped.error')} scene={{ act: 'tumble', options: { target: 'sky' } }} ways={<RetryWay label={t('wrapped.retry')} onRetry={onRetry} />}>{views}</MomentScreen>
   }
   if (state === 'empty') {
     return <MomentScreen top={top} title={t('pro.wrapped.none')} line={t('wrapped.empty')} scene={{ act: 'search', options: { target: 'sky' } }}>{views}{closedMonthLabel ? <Caption>{closedMonthLabel}</Caption> : null}</MomentScreen>

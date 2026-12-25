@@ -1,6 +1,9 @@
 import type { GoalType } from '../types/goal'
-import { formatLocaleDate } from './locale-format'
+import { formatAPIDate } from './dates'
+import { formatLocaleDayInSentence } from './locale-format'
 import type { GoalFlowStep } from './goal-flow'
+import { goalAmountText, parseGoalAmount, readTypedNumber } from './goal-amount'
+import { formatGoalHistoryNumber } from './goal-metrics'
 
 type Translate = (key: string, values?: Record<string, string | number>) => string
 
@@ -23,8 +26,8 @@ export type GoalSentencePiece =
 export interface GoalSentenceInput {
   mode: 'create' | 'edit'
   step: GoalFlowStep
-  /** The person came back from the summary to change one word. */
-  returning: boolean
+  /** The steps that opened this one, as the flow holds them. */
+  trail: readonly GoalFlowStep[]
   goalType: GoalType
   description: string
   targetValue: string
@@ -37,15 +40,21 @@ export interface GoalSentenceInput {
   translate: Translate
 }
 
-/** How many words of the sentence the step has reached. The summary and the edit show them all. */
-export function goalSentenceReach({ step, mode, returning }: Pick<GoalSentenceInput, 'step' | 'mode' | 'returning'>): number {
-  return step === 'summary' || returning || mode === 'edit' ? GOAL_SENTENCE_ORDER.length : GOAL_SENTENCE_ORDER.indexOf(step) + 1
+/** How many words of the sentence the person reached. A step that a word opened keeps the reach of the step it came from. The summary and the edit show them all. */
+export function goalSentenceReach({ step, mode, trail }: Pick<GoalSentenceInput, 'step' | 'mode' | 'trail'>): number {
+  const reached = [step, ...trail]
+  return mode === 'edit' || reached.includes('summary') ? GOAL_SENTENCE_ORDER.length : Math.max(...reached.map((item) => GOAL_SENTENCE_ORDER.indexOf(item))) + 1
 }
 
 function deadlinePieces(input: GoalSentenceInput, word: WordMaker, text: (value: string) => GoalSentencePiece): GoalSentencePiece[] {
   const { translate: t } = input
-  if (input.deadline) return [text(t('goalSentence.by')), word('deadline', formatLocaleDate(input.deadline, input.locale, { month: 'long', day: 'numeric' }))]
+  if (input.deadline) return [text(t('goalSentence.by')), word('deadline', formatLocaleDayInSentence(input.deadline, formatAPIDate(new Date()), input.locale))]
   return [text(t('goalSentence.has')), word('deadline', t('goalSentence.none'))]
+}
+
+function shownAmount({ targetValue, locale }: Pick<GoalSentenceInput, 'targetValue' | 'locale'>): string {
+  const amount = parseGoalAmount(targetValue)
+  return amount === null ? goalAmountText(targetValue.trim() || '0', locale) : formatGoalHistoryNumber(amount, locale)
 }
 
 type WordMaker = (id: GoalFlowStep, text: string, disabled?: boolean) => GoalSentencePiece
@@ -57,7 +66,7 @@ export function buildGoalSentence(input: GoalSentenceInput): GoalSentencePiece[]
   const streak = goalType === 'Streak'
   const word: WordMaker = (id, text, disabled = false) => ({ kind: 'word', id, text, end: '.', disabled })
   const text = (value: string): GoalSentencePiece => ({ kind: 'text', text: value })
-  const amount = streak ? t('goalSentence.streakTarget', { count: Number(input.targetValue) || 0 }) : `${input.targetValue.trim() || '0'} ${input.unit}`.trim()
+  const amount = streak ? t('goalSentence.streakTarget', { count: readTypedNumber(input.targetValue) ?? 0 }) : `${shownAmount(input)} ${input.unit}`.trim()
   const names = input.habitNames?.length ? input.habitNames.join(', ') : t('goalSentence.noHabits')
   const question = step === 'summary' ? undefined : QUESTIONS[step]
   return [

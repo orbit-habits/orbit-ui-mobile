@@ -1,5 +1,5 @@
 import type { HabitScheduleItem, HabitScheduleChild, MoveHabitParentRequest } from '../types/habit'
-import { findHabitInList as findHabitNode } from './habit-optimistic'
+import { findHabitInList as findHabitNode, mapKeepingSame, withChildren } from './habit-optimistic'
 
 type HabitTreeNode = HabitScheduleItem | HabitScheduleChild
 
@@ -118,130 +118,22 @@ function containsHabitId(node: HabitTreeNode, habitId: string): boolean {
   return node.children.some((child) => containsHabitId(child, habitId))
 }
 
-function reindexChildHabits(children: HabitScheduleChild[]): HabitScheduleChild[] {
-  return children.map((child, index) => {
-    const nextChildren = reindexChildHabits(child.children)
-
-    return {
-      ...child,
-      position: index,
-      children: nextChildren,
-      hasSubHabits: nextChildren.length > 0,
-    }
+function reindexHabits<T extends HabitTreeNode>(items: T[]): T[] {
+  return mapKeepingSame(items, (item, index) => {
+    const next = withChildren(item, reindexHabits(item.children))
+    return next.position === index ? next : { ...next, position: index }
   })
 }
 
-function reindexTopLevelHabits(items: HabitScheduleItem[]): HabitScheduleItem[] {
-  return items.map((item, index) => {
-    const nextChildren = reindexChildHabits(item.children)
-
-    return {
-      ...item,
-      position: index,
-      children: nextChildren,
-      hasSubHabits: nextChildren.length > 0,
-    }
-  })
+function removeHabitNode<T extends HabitTreeNode>(items: T[], habitId: string): T[] {
+  const remaining = items.filter((item) => item.id !== habitId)
+  return mapKeepingSame(remaining, (item) => withChildren(item, removeHabitNode(item.children, habitId)))
 }
 
-function extractHabitFromChildren(
-  children: HabitScheduleChild[],
-  habitId: string,
-): { children: HabitScheduleChild[]; removed: HabitTreeNode | null } {
-  let removed: HabitTreeNode | null = null
-
-  const nextChildren = children.flatMap((child) => {
-    if (child.id === habitId) {
-      removed = child
-      return []
-    }
-
-    const nested = extractHabitFromChildren(child.children, habitId)
-    if (nested.removed) {
-      removed = nested.removed
-    }
-
-    return [{
-      ...child,
-      children: nested.children,
-      hasSubHabits: nested.children.length > 0,
-    }]
-  })
-
-  return { children: nextChildren, removed }
-}
-
-function extractHabitFromItems(
-  items: HabitScheduleItem[],
-  habitId: string,
-): { items: HabitScheduleItem[]; removed: HabitTreeNode | null } {
-  let removed: HabitTreeNode | null = null
-
-  const nextItems = items.flatMap((item) => {
-    if (item.id === habitId) {
-      removed = item
-      return []
-    }
-
-    const nested = extractHabitFromChildren(item.children, habitId)
-    if (nested.removed) {
-      removed = nested.removed
-    }
-
-    return [{
-      ...item,
-      children: nested.children,
-      hasSubHabits: nested.children.length > 0,
-    }]
-  })
-
-  return { items: nextItems, removed }
-}
-
-function insertHabitIntoChildren(
-  children: HabitScheduleChild[],
-  parentId: string,
-  habit: HabitScheduleChild,
-): HabitScheduleChild[] {
-  return children.map((child) => {
-    if (child.id === parentId) {
-      return {
-        ...child,
-        children: [...child.children, habit],
-        hasSubHabits: true,
-      }
-    }
-
-    const nextChildren = insertHabitIntoChildren(child.children, parentId, habit)
-    return {
-      ...child,
-      children: nextChildren,
-      hasSubHabits: nextChildren.length > 0,
-    }
-  })
-}
-
-function insertHabitIntoItems(
-  items: HabitScheduleItem[],
-  parentId: string,
-  habit: HabitScheduleChild,
-): HabitScheduleItem[] {
-  return items.map((item) => {
-    if (item.id === parentId) {
-      return {
-        ...item,
-        children: [...item.children, habit],
-        hasSubHabits: true,
-      }
-    }
-
-    const nextChildren = insertHabitIntoChildren(item.children, parentId, habit)
-    return {
-      ...item,
-      children: nextChildren,
-      hasSubHabits: nextChildren.length > 0,
-    }
-  })
+function insertHabitIntoParent<T extends HabitTreeNode>(items: T[], parentId: string, habit: HabitScheduleChild): T[] {
+  return mapKeepingSame(items, (item) => withChildren(item, item.id === parentId
+    ? [...item.children, habit]
+    : insertHabitIntoParent(item.children, parentId, habit)))
 }
 
 export function optimisticMoveHabitParent(
@@ -265,21 +157,8 @@ export function optimisticMoveHabitParent(
     }
   }
 
-  const extracted = extractHabitFromItems(items, habitId)
-  if (!extracted.removed) return items
-
-  if (parentId === null) {
-    return reindexTopLevelHabits([
-      ...extracted.items,
-      cloneTopLevelHabit(extracted.removed),
-    ])
-  }
-
-  const nextItems = insertHabitIntoItems(
-    extracted.items,
-    parentId,
-    cloneChildHabit(extracted.removed),
-  )
-
-  return reindexTopLevelHabits(nextItems)
+  const remaining = removeHabitNode(items, habitId)
+  return reindexHabits(parentId === null
+    ? [...remaining, cloneTopLevelHabit(sourceNode)]
+    : insertHabitIntoParent(remaining, parentId, cloneChildHabit(sourceNode)))
 }

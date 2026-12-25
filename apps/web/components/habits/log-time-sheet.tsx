@@ -46,8 +46,7 @@ function LogTimeSheetOpen({ reminderTime, timeZone, onSave, onClose }: Readonly<
     if (saving) return
     setSaving(true)
     try {
-      await onSave(time)
-      closeSheet(onClose)
+      if (await onSave(time) !== false) closeSheet(onClose)
     } finally { setSaving(false) }
   }
   return <Sheet ref={sheetRef} open title={t('habits.takenAtQuestion')} scene={HABIT_SHEET_SCENES.takenAt} onClose={saving ? undefined : onClose} actions={<ActionRow>

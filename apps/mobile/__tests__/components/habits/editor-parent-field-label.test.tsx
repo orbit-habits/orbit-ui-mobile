@@ -22,7 +22,7 @@ describe('the parent row of the habit editor', () => {
   afterEach(async () => { await act(() => tree?.unmount()); tree = undefined })
 
   it.each([
-    ['pt-BR', 'Hábito principal, Rotina da manhã'],
+    ['pt-BR', 'Faz parte de, Rotina da manhã'],
     ['en', 'Parent habit, Rotina da manhã'],
   ] as const)('in %s names the row in the words of the one editor', async (locale, name) => {
     await i18n.changeLanguage(locale)

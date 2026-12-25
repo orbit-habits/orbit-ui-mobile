@@ -1,9 +1,10 @@
 'use client'
 
-import { useEffect, useId, useRef, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import type { PaperTone } from '@orbit/shared/theme'
 import { Paper } from '@/components/kit/paper'
+import { readOverlayOpener } from '@/lib/overlay-opener'
 
 interface MomentOverlayProps {
   label: string
@@ -24,11 +25,11 @@ const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), [tabin
 export function MomentOverlay({ label, description, paper = 'page', initialFocus, onClose, children, dataAttributes }: Readonly<MomentOverlayProps>) {
   const root = useRef<HTMLDivElement>(null)
   const descriptionId = useId()
+  const [opener] = useState(readOverlayOpener)
   useEffect(() => {
-    const origin = document.activeElement as HTMLElement | null
     ;(initialFocus?.current ?? root.current?.querySelector<HTMLElement>(FOCUSABLE))?.focus()
-    return () => origin?.focus()
-  }, [initialFocus])
+    return () => opener?.focus()
+  }, [initialFocus, opener])
   if (typeof document === 'undefined') return null
   const hold = (event: KeyboardEvent) => {
     if (event.key === 'Escape') { event.stopPropagation(); onClose(); return }

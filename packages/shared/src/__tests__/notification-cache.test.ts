@@ -43,6 +43,7 @@ describe('notification cache helpers', () => {
     expect(createEmptyNotificationsResponse()).toEqual({
       items: [],
       unreadCount: 0,
+      totalCount: 0,
     })
   })
 

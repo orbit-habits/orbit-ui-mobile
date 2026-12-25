@@ -14,7 +14,7 @@ import { ApiKeyList } from '@/components/profile/api-key-list'
 import { ApiKeyCreateFlow } from '@/components/profile/api-key-create-flow'
 import { useApiKeyManagement } from '@/app/advanced-api-keys'
 import { Caption, ErrorText } from '@/components/kit/words'
-import { MomentScreen, PageScreen } from '@/components/kit/screens'
+import { MomentScreen, PageScreen, Sky } from '@/components/kit/screens'
 import { TopBar } from '@/components/kit/top-bar'
 import { FlowScreen } from '@/components/ui/flow-screen'
 import { ActionRow } from '@/components/ui/action-row'
@@ -85,6 +85,23 @@ function createWays(canCreate: boolean, blocked: boolean, loading: boolean, open
 
 function shownKeyCount(loaded: boolean, listed: number, known: number | undefined) {
   return loaded ? listed : known ?? 0
+}
+
+function ApiKeysLock({ title, top, stepUp, onBack }: Readonly<{ title: string; top: ReactNode; stepUp: ReturnType<typeof useApiKeyStepUp>; onBack: () => void }>) {
+  const { t } = useTranslation()
+  return (
+    <FlowScreen presentation="route" label={title} onDismiss={onBack}>
+      <MomentScreen
+        bar={false}
+        announce={stepUp.error ? 'alert' : undefined}
+        top={top}
+        scene={PROFILE_SCENES.keysLock}
+        title={t('profile.keys.lockTitle')}
+        line={stepUp.error ? t('stepUp.requestError') : t('profile.apiKeys.stepUpBody')}
+        ways={<PillButton loading={stepUp.busy} onPress={() => void stepUp.start()}>{t('profile.apiKeys.stepUpAction')}</PillButton>}
+      />
+    </FlowScreen>
+  )
 }
 
 export function ProfileApiKeys({ profile, unlocked, top, onBack, onMcp }: Readonly<ProfileApiKeysProps>) {
@@ -158,19 +175,11 @@ export function ProfileApiKeys({ profile, unlocked, top, onBack, onMcp }: Readon
             {management.createKeyError && !creationMode ? <ErrorText>{management.createKeyError}</ErrorText> : null}
             {management.revokeKeyError ? <ErrorText>{management.revokeKeyError}</ErrorText> : null}
             {stepUp.error ? <ErrorText>{t('stepUp.requestError')}</ErrorText> : null}
+            <Sky least={190} short={150} />
           </View>
         </PageScreen>
       ) : (
-        <FlowScreen label={title} onDismiss={onBack}>
-          <MomentScreen
-            top={top}
-            scene={PROFILE_SCENES.keysLock}
-            title={t('profile.keys.lockTitle')}
-            line={stepUp.error ? t('stepUp.requestError') : t('profile.apiKeys.stepUpBody')}
-            // eslint-disable-next-line local/max-button-words -- Canvas Orbit Perfil draws this label under D42.
-            ways={<PillButton loading={stepUp.busy} onPress={() => void stepUp.start()}>{t('profile.apiKeys.stepUpAction')}</PillButton>}
-          />
-        </FlowScreen>
+        <ApiKeysLock title={title} top={top} stepUp={stepUp} onBack={onBack} />
       )}
       {creationMode || createdKey ? (
         <ApiKeyCreateFlow

@@ -26,6 +26,7 @@
     "./utils/body-reader": "./src/utils/body-reader.ts",
     "./utils/store-name": "./src/utils/store-name.ts",
     "./utils/today-launch": "./src/utils/today-launch.ts",
+    "./utils/onboarding-send-retry": "./src/utils/onboarding-send-retry.ts",
     "./utils/tap-response": "./src/utils/tap-response.ts",
     "./utils/move-parent": "./src/utils/move-parent.ts",
     "./utils/repeat-reminders": "./src/utils/repeat-reminders.ts",
@@ -41,7 +42,7 @@
     "./validation": "./src/validation/index.ts"
   },
   "scripts": {
-    "type-check": "tsc --noEmit",
+    "type-check": "node ../../node_modules/@typescript/native/bin/tsc --noEmit",
     "lint": "eslint .",
     "test": "vitest run",
     "test:barrel-import": "vitest run --config vitest.barrel-import.config.ts",

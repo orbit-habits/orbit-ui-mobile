@@ -2,13 +2,14 @@
 
 import { SPACING } from '@orbit/shared/theme'
 import { getHabitCheckLabelKeys } from '@orbit/shared/utils'
-import { useEffect, useId, useRef, useState } from 'react'
+import { useCallback, useId, useRef, useState } from 'react'
 import { useTranslations } from 'next-intl'
 import type { NormalizedHabit } from '@orbit/shared/types/habit'
 import { HabitCheck } from './habit-check'
 import * as Menu from '@/components/ui/dropdown-menu'
 import { CheckCircle } from './habit-row-check-circle'
 import type { HabitRowActions } from './habit-row'
+import { useRowMenuGesture } from './use-row-menu-gesture'
 import type { MenuItem } from '@orbit/shared/contracts/overlay'
 import type { HabitStatus } from '@orbit/shared/contracts/lists'
 
@@ -109,16 +110,8 @@ export function HabitRowTrailing(props: Readonly<HabitRowTrailingProps>) {
   const menuAnchorRef = useRef<HTMLButtonElement>(null)
   const menuId = useId()
   const hasMenu = menuItems.length > 0
-  useEffect(() => {
-    const row = menuAnchorRef.current?.closest('[data-testid="habit-row"]')
-    if (!row || !hasMenu) return
-    function openFromPointer(event: Event) {
-      event.preventDefault()
-      setMenuOpen(true)
-    }
-    row.addEventListener('contextmenu', openFromPointer)
-    return () => row.removeEventListener('contextmenu', openFromPointer)
-  }, [hasMenu])
+  const openMenu = useCallback(() => setMenuOpen(true), [])
+  useRowMenuGesture(menuAnchorRef, hasMenu, openMenu)
 
   return (
     <Menu.Root open={menuOpen} onOpenChange={(open) => { setMenuOpen(open); if (!open && menuOpen) onMenuClose?.() }}>
