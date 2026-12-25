@@ -6,30 +6,22 @@ import { geist, geistMono, spaceGrotesk } from './fonts'
 import { NextIntlClientProvider } from 'next-intl'
 import enCatalog from '@orbit/shared/i18n/en.json'
 import ptCatalog from '@orbit/shared/i18n/pt-BR.json'
-import { resolveSystemLocale } from '@orbit/shared/utils'
 import { FailureScreen } from '@/components/ui/failure-screen'
 import { mediaQueryMatches } from '@/lib/media-query'
 import { getSavedTheme } from '@/stores/theme-store'
 import { resolveWebThemeVariables } from '@/lib/theme-dom'
 import './globals.css'
 
-// WHY: webpack drops the texts that no line names, so each text is named on its import. A function that takes the whole catalog puts every text into the scripts of each page. https://webpack.js.org/blog/2020-10-10-webpack-5-release/#json-modules
-const enMessages = {
-  common: { retry: enCatalog.common.retry },
-  errorScreen: enCatalog.errorScreen,
-  errors: { api: { accountChanged: enCatalog.errors.api.accountChanged } },
-  offline: { title: enCatalog.offline.title },
-  pro: { slow: enCatalog.pro.slow },
-  todayAstra: { offline: enCatalog.todayAstra.offline },
-}
-const ptMessages = {
-  common: { retry: ptCatalog.common.retry },
-  errorScreen: ptCatalog.errorScreen,
-  errors: { api: { accountChanged: ptCatalog.errors.api.accountChanged } },
-  offline: { title: ptCatalog.offline.title },
-  pro: { slow: ptCatalog.pro.slow },
-  todayAstra: { offline: ptCatalog.todayAstra.offline },
-}
+const failureMessages = (catalog: typeof enCatalog | typeof ptCatalog) => ({
+  common: { retry: catalog.common.retry },
+  errorScreen: catalog.errorScreen,
+  errors: { api: { accountChanged: catalog.errors.api.accountChanged } },
+  offline: { title: catalog.offline.title },
+  pro: { slow: catalog.pro.slow },
+  todayAstra: { offline: catalog.todayAstra.offline },
+})
+const enMessages = failureMessages(enCatalog)
+const ptMessages = failureMessages(ptCatalog)
 
 function readCookie(name: string): string | null {
   const match = new RegExp('(?:^|; )' + name + '=([^;]+)').exec(document.cookie)
@@ -42,8 +34,7 @@ const DEFAULT_CLIENT_PREFS = 'en|dark'
 const emptySubscribe = () => () => {}
 
 function readClientPrefs(): string {
-  const cookieLocale = readCookie('i18n_locale')
-  const locale = cookieLocale === 'en' || cookieLocale === 'pt-BR' ? cookieLocale : resolveSystemLocale(navigator.language)
+  const locale = readCookie('i18n_locale') === 'pt-BR' ? 'pt-BR' : 'en'
   const theme = getSavedTheme()
     ?? (mediaQueryMatches('(prefers-color-scheme: light)') ? 'light' : 'dark')
   return `${locale}|${theme}`
