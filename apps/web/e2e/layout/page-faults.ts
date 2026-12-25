@@ -1,4 +1,4 @@
-/** Reads the faults that a person sees on a page: a page wider than the window, words cut or outside the window, and a control that something covers. */
+/** Reads the faults that a person sees on a page: a page wider than the window, words cut or outside the window, a control that something covers, and a sentence that fits but scrolls. */
 export function readPageFaults(): string[] {
   const windowWidth = document.documentElement.clientWidth
   const styleOf = (element: Element) => getComputedStyle(element)
@@ -52,11 +52,17 @@ export function readPageFaults(): string[] {
       hit === null ? `the control "${name(control)}" cannot come into the window` : '',
     ]
   }
+  const sentenceFaults = (sentence: Element) => {
+    const end = sentence.getBoundingClientRect().bottom - sentence.scrollTop + 1
+    const fits = [...sentence.children].every((part) => part.getBoundingClientRect().bottom <= end)
+    return [fits && scrolls(sentence) && sentence.scrollHeight > sentence.clientHeight ? `"${name(sentence)}" fits but scrolls` : '']
+  }
   const width = document.documentElement.scrollWidth
   const faults = [
     width > windowWidth ? `the page is ${width} wide in a window of ${windowWidth}` : '',
     ...[...document.body.querySelectorAll('*')].flatMap(wordFaults),
     ...[...document.body.querySelectorAll('button, a[href], input, textarea, [role="radio"], [role="switch"]')].flatMap(controlFaults),
+    ...[...document.body.querySelectorAll('.k-mid')].flatMap(sentenceFaults),
   ]
   return [...new Set(faults.filter(Boolean))]
 }
