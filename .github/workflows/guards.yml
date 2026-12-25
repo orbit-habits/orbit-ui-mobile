@@ -1,7 +1,8 @@
 name: Guards
 
-# The product rules that a type or a unit test cannot hold. The check job of CI (`factory/check.mjs`) runs the same script on a pull request.
+# The product rules that a type or a unit test cannot hold. A pull request runs them through ci.yml.
 on:
+  workflow_call:
   workflow_dispatch:
   push:
     branches: [main]

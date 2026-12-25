@@ -1,7 +1,7 @@
 name: CI
 
-# The only test run of a pull request. `CI` is the required check: types, lint, the unit tests that the change reaches,
-# the production build, and every flow of a person on the real API and database. The complete suites run on main.
+# The only test run of a pull request. `CI` is the required check: the complete suites, the product rules, the production build,
+# and every flow of a person on the real API and database. A green pull request is ready for the release, so main never finds a new failure.
 on:
   pull_request:
     branches: [main]
@@ -14,46 +14,14 @@ permissions:
   contents: read
 
 jobs:
-  # Each part of the check runs on its own machine, as the complete suites on main do.
-  check:
-    name: Check ${{ matrix.part }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { part: types, only: "types" }
-          - { part: "lint, rules and shared", only: "lint,product rules,factory,tests packages/shared" }
-          - { part: web 1, only: "tests apps/web", shard: 1/4 }
-          - { part: web 2, only: "tests apps/web", shard: 2/4 }
-          - { part: web 3, only: "tests apps/web", shard: 3/4 }
-          - { part: web 4, only: "tests apps/web", shard: 4/4 }
-          - { part: browser 1, only: "browser tests", shard: 1/5, chromium: true }
-          - { part: browser 2, only: "browser tests", shard: 2/5, chromium: true }
-          - { part: browser 3, only: "browser tests", shard: 3/5, chromium: true }
-          - { part: browser 4, only: "browser tests", shard: 4/5, chromium: true }
-          - { part: browser 5, only: "browser tests", shard: 5/5, chromium: true }
-          - { part: tools, only: "tools,github scripts", chromium: true }
-          - { part: mobile 1, only: "tests apps/mobile", shard: 1/2 }
-          - { part: mobile 2, only: "tests apps/mobile", shard: 2/2 }
-    steps:
-      - uses: actions/checkout@v7
-        with: { fetch-depth: 0, filter: "blob:none" }
-      - uses: actions/setup-node@v7
-        with: { node-version: 22, package-manager-cache: false }
-      - uses: ./.github/actions/restore-npm-cache
-      - run: npm ci --prefer-offline --no-audit --fund=false
-      - if: matrix.part == 'types'
-        uses: actions/cache/restore@v6
-        with:
-          path: .turbo
-          key: ${{ runner.os }}-turbo-type-check-${{ github.sha }}
-          restore-keys: ${{ runner.os }}-turbo-type-check-
-      - if: matrix.chromium
-        uses: ./.github/actions/install-playwright-chromium
-      - env: { ONLY: "${{ matrix.only }}", SHARD: "${{ matrix.shard }}" }
-        run: node factory/check.mjs --only "$ONLY" ${SHARD:+--shard "$SHARD"}
+  suites:
+    name: Suites
+    permissions: { contents: read, actions: read }
+    uses: ./.github/workflows/suites.yml
+
+  guards:
+    name: Rules
+    uses: ./.github/workflows/guards.yml
 
   web-build:
     name: Web build
@@ -78,7 +46,7 @@ jobs:
           if-no-files-found: error
           overwrite: true
           retention-days: 7
-      # The build writes a type file for each page and route. `next typegen` in the part `types` writes less, so only this check sees a wrong page export.
+      # The build writes a type file for each page and route. `next typegen` in the job `type-check` writes less, so only this check sees a wrong page export.
       - name: Type check of the build
         working-directory: apps/web
         run: |
@@ -159,8 +127,8 @@ jobs:
   ci:
     name: CI
     if: always()
-    needs: [check, web-build, flows]
+    needs: [suites, guards, web-build, flows]
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
-      - run: test "${{ needs.check.result }} ${{ needs.web-build.result }} ${{ needs.flows.result }}" = "success success success"
+      - run: test "${{ needs.suites.result }} ${{ needs.guards.result }} ${{ needs.web-build.result }} ${{ needs.flows.result }}" = "success success success success"
