@@ -654,8 +654,8 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     const ownership = getSessionGeneration()
     set({ isLoading: true })
     try {
-      let refreshDeferred = false
-      const isValid = await get().checkAuth(() => { refreshDeferred = true })
+      const start = { refreshDeferred: false }
+      const isValid = await get().checkAuth(() => { start.refreshDeferred = true })
       if (!isValid) {
         if (isCurrentCredentialObservation(ownership)) {
           set({
@@ -674,7 +674,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       const restoredUserId = get().user?.userId
 
       void (async () => {
-        if (refreshDeferred) {
+        if (start.refreshDeferred) {
           await refreshRestoredSession(ownership)
           if (!isCurrentSessionEpoch(ownership.epoch)) return
         }

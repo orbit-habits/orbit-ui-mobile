@@ -1,7 +1,7 @@
 import { fetchMock, installAuthSessionHarness, navigation, posthogSdk, queryCacheEntries, secureStoreEntries, streamFetch } from '@/__tests__/support/auth-session-harness'
 import React from 'react'
 import Storage from 'expo-sqlite/kv-store'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import * as SecureStore from 'expo-secure-store'
 import { API } from '@orbit/shared/api'
 import { createMockHabitScheduleItem, createMockProfile } from '@orbit/shared/__tests__/factories'
@@ -21,6 +21,7 @@ import { useAuthStore } from '@/stores/auth-store'
 const TestRenderer = require('react-test-renderer')
 
 installAuthSessionHarness()
+afterEach(finishBackgroundHydration)
 
 const TODAY = habitKeys.list({ dateFrom: '2026-09-12', dateTo: '2026-09-12', includeOverdue: true, completeDay: true })
 const savedList = (account: string) => [createMockHabitScheduleItem({ id: `habit-of-${account}` })]
@@ -53,7 +54,6 @@ function seedStart({ secondsLeft = -60, cache = true, refreshToken = true } = {}
 
 type SentRequest = { path: string; bearer: string | null }
 
-/** Refuses each expired bearer with a 401, as the API does, and answers the refresh only on demand. */
 function serveApi() {
   const sent: SentRequest[] = []
   const pending: ((answer: Response | Error) => void)[] = []
@@ -90,10 +90,13 @@ function serveApi() {
   }
 }
 
-/** The steps of `boot` in `lib/providers.tsx` that run before the first render of the app. */
 async function startApp(): Promise<void> {
   await useAuthStore.getState().initialize()
   if (useAuthStore.getState().isAuthenticated) await restoreQueryCache()
+}
+
+async function finishBackgroundHydration(): Promise<void> {
+  await vi.waitFor(() => expect(useAuthStore.getState().profileHydrating).toBe(false), { timeout: 5_000 })
 }
 
 async function expectStarted(start: Promise<void>): Promise<void> {
@@ -102,7 +105,6 @@ async function expectStarted(start: Promise<void>): Promise<void> {
   await vi.waitFor(() => expect(started).toBe(true), { timeout: 5_000 })
 }
 
-/** Runs `send` and returns when each of its requests has read the stored token, which is where it waits. */
 async function sendUntilHeld<T>(count: number, send: () => T): Promise<T> {
   const reads = () => vi.mocked(SecureStore.getItemAsync).mock.calls.filter(([key]) => key === 'auth_token').length
   const before = reads()
