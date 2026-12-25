@@ -230,6 +230,8 @@ describe.each([{ language: 'en', messages: en }, { language: 'pt-BR', messages: 
     expect(heading(tree)).toContain(guided.time.question)
     await press(tree, guided.time.none)
     expect(heading(tree)).toContain(flow.sentence.want)
+    await press(tree, flow.continue)
+    expect(heading(tree)!.replaceAll(/\s/g, '')).toContain(`,${flow.when.anyTime.replaceAll(/\s/g, '')}`)
   })
 
   const optionCards = (tree: TestTree) => hosts(tree).filter((node) => node.props.accessibilityRole === 'radio').map((node) => node.props.accessibilityLabel)
