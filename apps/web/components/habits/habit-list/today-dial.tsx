@@ -3,9 +3,10 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslations } from 'next-intl'
 import type { DialAction, DialHabit, DialMoon, SceneSpec } from '@orbit/shared/contracts/kit'
+import type { HabitStatus } from '@orbit/shared/contracts/lists'
 import type { MenuItem } from '@orbit/shared/contracts/overlay'
 import type { NormalizedHabit } from '@orbit/shared/types/habit'
-import { dialFrontAfterCheck, flattenDialRows, getHabitCheckLabelKeys, keepById, keepDialFront, nextInDial, sceneObjectOf, type buildDialFacts, type DialItem } from '@orbit/shared/utils'
+import { buildHabitRowMenuItems, dialFrontAfterCheck, flattenDialRows, getHabitCheckLabelKeys, keepById, keepDialFront, nextInDial, runHabitRowMenuAction, sceneObjectOf, type buildDialFacts, type DialItem } from '@orbit/shared/utils'
 import { DayDial } from '@/components/kit/day-dial'
 import { cheerOrbit } from '@/components/scene'
 import { OfflineRefusal } from '@/components/ui/offline-refusal'
@@ -14,7 +15,6 @@ import { useDialSize } from '@/hooks/use-dial-size'
 import { useSetupSteps } from '@/components/today/use-setup-steps'
 import { useUIStore } from '@/stores/ui-store'
 import type { HabitRowActions } from '../habit-row'
-import { buildMenuItems, runMenuAction } from '../habit-row'
 import { CalendarEvent, MoreHorizontal, SkipForward, X } from '@/components/ui/icons'
 
 /** What the dial needs to know about one habit of the day. The list builds it with the same rules as its rows. */
@@ -25,7 +25,7 @@ export interface DialRowInfo {
   progress?: { done: number; total: number }
   loggable: boolean
   readOnly: boolean
-  state: Parameters<typeof buildMenuItems>[5]
+  state: HabitStatus
   canDrill: boolean
   actions: HabitRowActions
 }
@@ -179,7 +179,7 @@ export function TodayDial({ roots, getVisibleChildren, open, onToggleOpen, doneO
 
   const menuRow = menuFor ? infoOf(menuFor) : undefined
   const menuItems: MenuItem[] = menuRow
-    ? beforeDelete(buildMenuItems(t, menuRow.actions, menuRow.canDrill, menuRow.readOnly, menuRow.habit.isGeneral, menuRow.state), [
+    ? beforeDelete(buildHabitRowMenuItems(t, { actions: menuRow.actions, completionReadOnly: menuRow.readOnly, isGeneral: menuRow.habit.isGeneral, isDone: menuRow.state === 'done', canDrillInto: menuRow.canDrill }), [
         ...(menuRow.actions.onDetail ? [{ id: EXTRA_MENU.open, label: t('today.dial.openHabit'), icon: 'eye' } as MenuItem] : []),
         ...(menuRow.actions.onReorder ? [{ id: EXTRA_MENU.earlier, label: t('today.dial.moveEarlier'), icon: 'chevrons-up', disabled: !canMove(menuRow.habit, -1) } as MenuItem, { id: EXTRA_MENU.later, label: t('today.dial.moveLater'), icon: 'chevrons-down', disabled: !canMove(menuRow.habit, 1) } as MenuItem] : []),
       ])
@@ -189,7 +189,7 @@ export function TodayDial({ roots, getVisibleChildren, open, onToggleOpen, doneO
     if (id === EXTRA_MENU.open) menuRow.actions.onDetail?.()
     else if (id === EXTRA_MENU.earlier) menuRow.actions.onReorder?.(-1)
     else if (id === EXTRA_MENU.later) menuRow.actions.onReorder?.(1)
-    else runMenuAction(menuRow.actions, id)
+    else runHabitRowMenuAction(menuRow.actions, id)
   }
 
   const [reached, setReached] = useState<{ place: number; front: string | null } | null>(null)

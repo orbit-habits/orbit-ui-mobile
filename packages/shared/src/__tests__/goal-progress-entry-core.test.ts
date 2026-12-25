@@ -1,6 +1,8 @@
-import { describe, expect, it } from 'vitest'
+import { createElement, useReducer, useRef } from 'react'
+import { act, create } from 'react-test-renderer'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MAX_GOAL_PROGRESS_NOTE_LENGTH } from '../validation/constants'
-import { createGoalProgressEntry, getGoalProgressEntryRequest, reduceGoalProgressEntry } from '../hooks/goal-progress-entry-core'
+import { createGoalProgressEntry, createUseGoalProgressEntry, getGoalProgressEntryRequest, reduceGoalProgressEntry, type GoalProgressEntry } from '../hooks/goal-progress-entry-core'
 
 describe('goal progress entry', () => {
   it.each(['', '  ', '-1', 'abc', 'Infinity'])('rejects invalid input %j before constructing a request', value => {
@@ -52,5 +54,44 @@ describe('goal progress entry', () => {
     expect(draft).toMatchObject({ value: '7.5', note: 'Draft', initialText: '3', busy: false, failure })
     draft = reduceGoalProgressEntry(draft, { type: 'begin' })
     expect(draft).toMatchObject({ busy: true, failure: null, value: '7.5', note: 'Draft' })
+  })
+})
+
+describe('goal progress entry hook', () => {
+  const useGoalProgressEntry = createUseGoalProgressEntry({ useReducer, useRef })
+  const save = vi.fn<(request: unknown) => Promise<unknown>>()
+  const refetchDetail = vi.fn(() => Promise.resolve())
+
+  function mountEntry(initialValue: number, locale: string) {
+    let entry!: GoalProgressEntry
+    function EntryProbe() {
+      entry = useGoalProgressEntry(initialValue, 42, save, refetchDetail, locale)
+      return null
+    }
+    void act(() => { create(createElement(EntryProbe)) })
+    return { get entry() { return entry }, type: (value: string) => { void act(() => entry.setValue(value)) }, submit: () => act(() => entry.submit().then(() => undefined)) }
+  }
+
+  beforeEach(() => { vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true); vi.clearAllMocks(); save.mockResolvedValue(undefined) })
+  afterEach(() => vi.unstubAllGlobals())
+
+  it.each([['pt-BR', '7,5', '42,5'], ['en', '7.5', '42.5']])('shows and reads the decimals of %s', async (locale, shown, above) => {
+    const mounted = mountEntry(7.5, locale)
+    expect(mounted.entry).toMatchObject({ value: shown, isDirty: false, exceedsTarget: false })
+    mounted.type(above)
+    expect(mounted.entry).toMatchObject({ value: above, isDirty: true, exceedsTarget: true })
+    await mounted.submit()
+    expect(save).toHaveBeenCalledWith({ currentValue: 42, note: undefined })
+    expect(refetchDetail).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps the words and shows the failure when the save fails', async () => {
+    const failure = new Error('offline')
+    save.mockRejectedValue(failure)
+    const mounted = mountEntry(3, 'en')
+    mounted.type('5')
+    await mounted.submit()
+    expect(mounted.entry).toMatchObject({ value: '5', busy: false, failure })
+    expect(refetchDetail).not.toHaveBeenCalled()
   })
 })

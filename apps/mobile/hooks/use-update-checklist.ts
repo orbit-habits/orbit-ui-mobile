@@ -7,7 +7,7 @@ import { API } from '@orbit/shared/api'
 import type { ChecklistItem,HabitDetail } from '@orbit/shared/types/habit'
 import { type QueuedMarker } from '@/lib/offline-mutations'
 import { performQueuedApiMutation } from '@/lib/queued-api-mutation'
-import { optimisticUpdateChecklist } from '@/lib/habit-optimistic-helpers'
+import { optimisticPatchHabit } from '@/lib/habit-optimistic-helpers'
 import { snapshotHabitLists,finalizeHabitMutation } from '@/lib/habit-mutation-helpers'
 
 export function useUpdateChecklist() {
@@ -45,7 +45,7 @@ export function useUpdateChecklist() {
 
 
       updateCachedHabitLists(queryClient, (oldItems) =>
-        optimisticUpdateChecklist(oldItems, habitId, items),
+        optimisticPatchHabit(oldItems, habitId, { checklistItems: items }),
       )
       const { previousDetail } = applyHabitChecklistDetails(queryClient, habitId, items)
 

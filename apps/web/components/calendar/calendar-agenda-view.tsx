@@ -6,7 +6,7 @@ import { useLocale, useTranslations } from 'next-intl'
 import { useAccountScopedState } from '@/hooks/use-session-reset'
 import type { CalendarDayEntry } from '@orbit/shared/types/calendar'
 import type { CalendarSyncEvent } from '@orbit/shared'
-import { calendarEntryOutcome, formatCalendarAgendaHeading, formatAPIDate, formatLocaleDate, orderCalendarDayEntries, parseAPIDate } from '@orbit/shared/utils'
+import { calendarAgendaItems, calendarEntryOutcome, formatCalendarAgendaHeading, formatAPIDate, formatLocaleDate, parseAPIDate, type CalendarAgendaItem } from '@orbit/shared/utils'
 import { Sheet } from '@/components/ui/sheet'
 import { PillButton } from '@/components/ui/pill-button'
 import { PersonalText } from '@/components/ui/personal-text'
@@ -24,21 +24,9 @@ interface CalendarAgendaViewProps {
   onImportEvent: (eventId: string) => void
 }
 
-type AgendaItem =
-  | { kind: 'habit'; key: string; time: string | null; entry: CalendarDayEntry }
-  | { kind: 'event'; key: string; time: string | null; event: CalendarSyncEvent }
-
-const byTime = (a: AgendaItem, b: AgendaItem) => (a.time ?? '99:99').localeCompare(b.time ?? '99:99')
-
-function itemsOf(dateKey: string, dayMap: ReadonlyMap<string, CalendarDayEntry[]>, events: readonly CalendarSyncEvent[]): AgendaItem[] {
-  const habits: AgendaItem[] = orderCalendarDayEntries(dayMap.get(dateKey) ?? []).map((entry) => ({ kind: 'habit', key: entry.habitId, time: entry.dueTime ?? null, entry }))
-  const dated: AgendaItem[] = events.filter((event) => event.startDate === dateKey).map((event) => ({ kind: 'event', key: `event-${event.id}`, time: event.startTime, event }))
-  return [...habits, ...dated].sort(byTime)
-}
-
 type AgendaRow =
   | { key: string; heading: string; empty: boolean }
-  | { key: string; heading?: undefined; item: AgendaItem | null }
+  | { key: string; heading?: undefined; item: CalendarAgendaItem | null }
 
 const DAYS = 7
 const HOUR_HEIGHT = 58
@@ -50,7 +38,7 @@ function rowHeight(row: AgendaRow) {
   return row.item ? HOUR_HEIGHT : NOW_HEIGHT
 }
 
-function rowsOf(dateKey: string, heading: string, items: AgendaItem[], nowTime: string | null): AgendaRow[] {
+function rowsOf(dateKey: string, heading: string, items: CalendarAgendaItem[], nowTime: string | null): AgendaRow[] {
   const hours: AgendaRow[] = items.map((item) => ({ key: `${dateKey}:${item.key}`, item }))
   if (nowTime) {
     const next = items.findIndex((item) => (item.time ?? '99:99') > nowTime)
@@ -69,7 +57,7 @@ export function CalendarAgendaView({ startDate, dayMap, events, displayTime, tod
   const rows = useMemo(() => eachDayOfInterval({ start, end: addDays(start, DAYS - 1) }).flatMap((date) => {
     const key = formatAPIDate(date)
     const heading = formatCalendarAgendaHeading(key, locale, todayKey, (value) => t('dates.todayWithDate', { date: value }))
-    return rowsOf(key, heading, itemsOf(key, dayMap, events), key === todayKey ? nowTime : null)
+    return rowsOf(key, heading, calendarAgendaItems(key, dayMap, events), key === todayKey ? nowTime : null)
   }), [start, dayMap, events, locale, todayKey, nowTime, t])
   const renderRow = useCallback((row: AgendaRow) => {
     if (row.heading !== undefined) return <div data-testid="calendar-agenda-day">

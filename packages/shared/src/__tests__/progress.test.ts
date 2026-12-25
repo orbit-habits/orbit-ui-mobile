@@ -10,7 +10,7 @@ import {
   filterProgressGoals,
   getGamificationLevelTitleKey,
   getStreakRepairErrorMessageKey,
-  visibleProgressAchievements,
+  splitProgressAchievements,
   getProgressGoalLabelKey,
   formatStreakDate,
   formatStreakRepairDates,
@@ -149,14 +149,26 @@ describe('progress surface models', () => {
   })
 
   it('hides the retired social achievement categories', () => {
-    expect(
-      visibleProgressAchievements([
-        achievement('start', 'GettingStarted'),
-        achievement('friends', 'Social'),
-        achievement('share', 'Sharing'),
-        achievement('together', 'Together'),
-      ]).map((item) => item.id),
-    ).toEqual(['start'])
+    const { earned, near, rest, total } = splitProgressAchievements([
+      achievement('start', 'GettingStarted'),
+      achievement('friends', 'Social'),
+      achievement('share', 'Sharing'),
+      achievement('together', 'Together'),
+    ])
+    expect([...earned, ...near, ...rest].map((item) => item.id)).toEqual(['start'])
+    expect(total).toBe(1)
+  })
+
+  it('splits the achievements in earned, counted and open, in their own order', () => {
+    const base = achievement('base', 'GettingStarted')
+    const { earned, near, rest, total } = splitProgressAchievements([
+      { ...base, id: 'open', isEarned: false, progressCurrent: null, progressTarget: null },
+      { ...base, id: 'counted', isEarned: false, progressCurrent: 0, progressTarget: 5 },
+      { ...base, id: 'earned', isEarned: true, progressCurrent: 5, progressTarget: 5 },
+      { ...base, id: 'no-target', isEarned: false, progressCurrent: 2, progressTarget: null },
+    ])
+    expect([earned, near, rest].map((group) => group.map((item) => item.id))).toEqual([['earned'], ['counted'], ['open', 'no-target']])
+    expect(total).toBe(4)
   })
 
   it('gives each achievement its own icon, as the drawing has it', () => {

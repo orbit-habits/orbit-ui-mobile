@@ -4,7 +4,8 @@ export {
   selectComposerChat,
   type ChatStoreState,
 } from './chat-store'
-export { createOnboardingHoldState, type OnboardingHoldState } from './onboarding-hold'
+export { createOnboardingHoldHooks, createOnboardingHoldState, type OnboardingHoldState } from './onboarding-hold'
+export { createUIPersistScope, type UIPersistScope } from './ui-persist-scope'
 export {
   createVersionGateStoreState,
   type VersionGateStoreState,
