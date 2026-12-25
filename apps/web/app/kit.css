@@ -639,7 +639,7 @@ button.k-views { min-height: 44px; align-items: center; gap: 6px; color: var(--f
   .k-screen > .k-desk { margin-top: 14px; }
   /* A desk with a list ends above the tab bar: the screen takes the height of the room, the desk shrinks, and its list takes what is left and scrolls. */
   #orbit-main:has([data-screen="sentence"] > .k-desk > [data-desk-list]) { height: 100%; }
-  #orbit-main:has([data-screen="sentence"] > .k-desk > [data-desk-list]) > * { min-height: 0; }
+  #orbit-main:has([data-screen="sentence"] > .k-desk > [data-desk-list]) > [data-route-motion] { min-height: 0; }
   .k-screen:is([data-screen="sentence"], [data-page-skeleton="flow"]) > .k-desk { flex: 0 1 auto; min-height: 0; overflow: hidden auto; scrollbar-width: none; overscroll-behavior: contain; }
   .k-screen:is([data-screen="sentence"], [data-page-skeleton="flow"]) > .k-desk:has(> [data-desk-list]) { grid-template-rows: auto minmax(64px, 1fr); }
 }
@@ -703,7 +703,7 @@ button.k-views { min-height: 44px; align-items: center; gap: 6px; color: var(--f
   [data-beside] .k-screen:is([data-screen="sentence"], [data-page-skeleton="flow"]) > .k-sky { flex: 0 1 240px; min-height: 110px; }
   /* WHY: a long list of answers scrolls inside its desk. The page keeps its height, so the rows at the right never move. https://developer.mozilla.org/docs/Web/CSS/min-height */
   #orbit-main:has([data-beside] .k-desk) { height: 100%; }
-  #orbit-main:has([data-beside] .k-desk) > * { min-height: 0; }
+  #orbit-main:has([data-beside] .k-desk) > [data-route-motion] { min-height: 0; }
   [data-beside] .k-screen[data-screen="sentence"] > .k-desk { flex: 0 1 auto; min-height: 180px; }
   [data-beside] .k-screen:is([data-screen="sentence"], [data-page-skeleton="flow"]) > .k-mid { flex: none; max-width: none; padding: 0 24px 0 var(--screen-margin); }
   [data-beside] .k-screen:is([data-screen="sentence"], [data-page-skeleton="flow"]) > .k-mid > .k-say { overflow: visible; font-size: 23px; line-height: 38px; }
@@ -832,7 +832,9 @@ button.k-views { min-height: 44px; align-items: center; gap: 6px; color: var(--f
 }
 /* The first open of the app: the bar and the create button come with the page, never before it. */
 :root:not([data-booted]) [data-shell]:has([data-page-skeleton]) :is(.k-bar, .k-rail) :is(a, button) { color: transparent; pointer-events: none; }
-:root:not([data-booted]) [data-shell]:has([data-page-skeleton]) :is(.k-bar, .k-rail) :is(a, button) > * { visibility: hidden; }
+/* WHY: a rule that joins :has() with a bare star restyles the whole page each time that a menu opens, so the shell only hands a value down. https://developer.mozilla.org/docs/Web/CSS/:has#performance_considerations */
+:root:not([data-booted]) [data-shell]:has([data-page-skeleton]) { --way-face: hidden; }
+:root:not([data-booted]) :is(.k-bar, .k-rail) :is(a, button) > * { visibility: var(--way-face, inherit); }
 :root:not([data-booted]) [data-shell]:has([data-page-skeleton]) :is(.k-tab, .k-way)::after { content: ""; position: absolute; inset: 50% auto auto 50%; translate: -50% -50%; width: 44px; height: 10px; margin: 0; border-radius: 5px; background: var(--bg-elev-2); animation: k-wave-in var(--skeleton-beat) ease-in-out var(--skeleton-pulse-iterations); }
 :root:not([data-booted]) [data-shell]:has([data-page-skeleton]) .k-way::after { inset-inline-start: 0; width: 96px; translate: 0 -50%; }
 :root:not([data-booted]) [data-shell]:has([data-page-skeleton]) .k-slim .k-way::after { width: 24px; }

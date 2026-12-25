@@ -183,7 +183,7 @@ it('keeps failed form feedback and its action reachable on the creation screen',
   await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Habit name is required'))
 
   act(() => { useAppToastStore.getState().showQueued('Retry save', 'Retry', action) })
-  fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Retry' }))
   expect(action).toHaveBeenCalledOnce()
   expect(screen.getByRole('textbox', { name: 'Habit title' })).toBeInTheDocument()
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument()

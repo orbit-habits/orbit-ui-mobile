@@ -4,8 +4,8 @@ import { IconButton } from '@/components/ui/icon-button'
 
 import { SPACING, TOUCH_TARGET_MIN } from '@orbit/shared/theme'
 
-import { VirtualRows } from '@/components/ui/virtual-rows'
-import { useMemo, useState, type ReactNode } from 'react'
+import { LateRows } from '@/components/ui/late-rows'
+import { Suspense, useMemo, useState, type ReactNode } from 'react'
 import type { NormalizedHabit } from '@orbit/shared/types/habit'
 import type { useDrillNavigation } from '@/hooks/use-drill-navigation'
 import { PersonalText } from '@/components/ui/personal-text'
@@ -150,10 +150,12 @@ export function HabitDrill({
             </>
           ) : (
             <div className="flex min-w-0 flex-col gap-3">
-              <VirtualRows rows={rows} estimate={() => 80} renderRow={({ habit, gap }) => {
-                const nestedChildren = drill.getDrillChildren(habit.id)
-                return <div style={{ paddingTop: gap }}>{renderHabitCard(habit, 0, nestedChildren.length > 0, habit.hasSubHabits || nestedChildren.length > 0, { isDrillCard: true })}</div>
-              }} edgeControl="[data-habit-row-body]" />
+              <Suspense fallback={<HabitListSkeleton />}>
+                <LateRows rows={rows} estimate={() => 80} renderRow={({ habit, gap }) => {
+                  const nestedChildren = drill.getDrillChildren(habit.id)
+                  return <div style={{ paddingTop: gap }}>{renderHabitCard(habit, 0, nestedChildren.length > 0, habit.hasSubHabits || nestedChildren.length > 0, { isDrillCard: true })}</div>
+                }} edgeControl="[data-habit-row-body]" />
+              </Suspense>
               {addRow}
             </div>
           )}

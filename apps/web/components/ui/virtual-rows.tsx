@@ -6,17 +6,18 @@ import { resolveMotionPreset } from '@orbit/shared/theme'
 import { useListBulk, useListScope } from '@/components/motion/list-motion'
 import { observeResize } from '@/lib/shared-resize-observer'
 import { useViewportMatch } from '@/hooks/use-viewport-match'
+import { rowsEngine } from './rows-engine'
 
 const WHOLE_LIST_LENGTH = 40
 const OVERSCAN = 8
 const NEAR_END = 12
 
-interface VirtualRow {
+export interface VirtualRow {
   key: string
   heading?: string
 }
 
-interface VirtualRowsProps<Row extends VirtualRow> {
+export interface VirtualRowsProps<Row extends VirtualRow> {
   rows: readonly Row[]
   estimate: (row: Row) => number
   renderRow: (row: Row) => ReactNode
@@ -150,6 +151,8 @@ export function VirtualRows<Row extends VirtualRow>({ rows, estimate, renderRow,
     </div>
   )
 }
+
+rowsEngine.current = VirtualRows
 
 interface ShownRows {
   rows: readonly VirtualRow[]
