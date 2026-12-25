@@ -41,6 +41,7 @@ export interface TodayHabitsData {
   childrenByParent: Map<string, string[]>
   habitsCount: number
   hasFetched: boolean
+  isSavedDay: boolean
   isFetching: boolean
   showLoadError: boolean
   refetch: () => void
@@ -115,6 +116,7 @@ export function useTodayHabitsData({
     childrenByParent,
     habitsCount,
     hasFetched,
+    isSavedDay: habitsQuery.isSavedDay,
     isFetching: habitsQuery.isFetching,
     showLoadError,
     refetch: () => void habitsQuery.refetch(),

@@ -456,15 +456,16 @@ function useHabitListRefresh({ isFetching, isLoading, refetch }: HabitListRefres
 }
 
 function renderCurrentViewEmptyState(context: HabitListRenderingContext) {
-  const { searchQuery, renderEmptyState, filters, view, accountHabitCount, styles } = context
+  const { searchQuery, renderEmptyState, filters, view, accountHabitCount, styles, habitsQuery } = context
 
   if (searchQuery?.trim()) return renderEmptyState()
+  if (habitsQuery.isSavedDay) return null
   if (filters.frequencyUnit) return <HabitListFrequencyEmptyState frequencyUnit={filters.frequencyUnit} />
   if (view !== 'today') return renderEmptyState()
   return renderDayListEmptyState(accountHabitCount.isLoaded, accountHabitCount.count, renderEmptyState, styles.sectionInset, filters.frequencyUnit)
 }
 
-type HabitListRenderingContext = Pick<HabitListProps, 'searchQuery' | 'filters'> & Pick<ReturnType<typeof useHabitListEmptyRendering>, 'renderEmptyState'> & { view: NonNullable<HabitListProps['view']> } & Pick<ReturnType<typeof useHabitListAccount>, 'accountHabitCount' | 'styles'>
+type HabitListRenderingContext = Pick<HabitListProps, 'searchQuery' | 'filters'> & Pick<ReturnType<typeof useHabitListEmptyRendering>, 'renderEmptyState'> & { view: NonNullable<HabitListProps['view']> } & Pick<ReturnType<typeof useHabitListAccount>, 'accountHabitCount' | 'styles'> & Pick<ReturnType<typeof useHabitListQueries>, 'habitsQuery'>
 
 function createHabitListRendering(context: HabitListRenderingContext) {
   return { renderCurrentViewEmptyState: renderCurrentViewEmptyState.bind(null, context) }
@@ -497,7 +498,7 @@ function useHabitListModel(parameters: HabitListModelInputs) {
   const habitListSubHabitActions = useHabitListSubHabitActions(habitListCollapseState, habitListCollapse, habitListModalState)
   const habitListEmptyRendering = useHabitListEmptyRendering(habitListAccount, parameters)
   const habitListRefresh = useHabitListRefresh(habitListQueries)
-  const habitListRendering = createHabitListRendering({ ...parameters, ...habitListEmptyRendering, ...habitListAccount })
+  const habitListRendering = createHabitListRendering({ ...parameters, ...habitListEmptyRendering, ...habitListAccount, habitsQuery: habitListQueries.habitsQuery })
   const parentPromptQueue = useParentPromptQueue({ additionalHabitsById: habitListDrill.drill.settlementHabitsById, additionalHabitsUpdatedAtById: habitListDrill.drill.settlementUpdatedAtById, ...habitListAccount, ...habitListQueries, ...habitListVisibility, ...parameters, ...habitRecentCompletions })
   const dialExpandable = useMemo(() => [...habitListRoots.allLoadedIds].filter((id) => habitListRoots.getVisibleChildren(id).length > 0), [habitListRoots])
   const dialCollapse = useMemo(() => ({

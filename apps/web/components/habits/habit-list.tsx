@@ -420,9 +420,10 @@ function renderAllHabitGroups(context: HabitListRenderingContext): React.ReactNo
 }
 
 function renderEmptyList(context: HabitListRenderingContext): React.ReactNode {
-  const { searchQuery, onClearSearch, onCreate, filters, view, t, createRefusal, accountHabitCount } = context
+  const { searchQuery, onClearSearch, onCreate, filters, view, t, createRefusal, accountHabitCount, habitsQuery } = context
 
   if (searchQuery.trim()) return <SearchEmpty query={searchQuery.trim()} onClearSearch={onClearSearch} onCreate={onCreate} />
+  if (habitsQuery.isSavedDay) return null
   if (filters.frequencyUnit) return <HabitListFrequencyEmptyState frequencyUnit={filters.frequencyUnit} />
   if (view !== 'today') return <HabitListEmptyState title={t(view === 'general' ? 'habits.emptyGeneral' : 'habits.emptyState')} description="" askAstraLabel={t('habits.askAstra')} onAskAstra={() => useUIStore.getState().setAstraConversationOpen(true)} actionLabel={t('habits.createManually')} onAction={onCreate} createRefusal={createRefusal} />
   return accountHabitCount.isLoaded && accountHabitCount.count === 0 ? (

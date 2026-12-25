@@ -280,7 +280,7 @@ function TodayScreenContent() {
   }), [activeView, date.dateStr, date.today, frequencyUnit, showGeneralOnToday])
   const habitsQuery = useHabits(filters, habitViewQueryOptions(activeView, date.today))
   const habitsById = habitsQuery.data?.habitsById ?? EMPTY_HABITS_BY_ID
-  const completedDay = isDayCompleted(activeView, filters.frequencyUnit, date, habitsQuery.data)
+  const completedDay = !habitsQuery.isSavedDay && isDayCompleted(activeView, filters.frequencyUnit, date, habitsQuery.data)
   const [doneSeen, seeDone] = useDoneSeen(completedDay)
   const motion = useTodayMotion({
     filterMotionKey: date.dateStr,
@@ -372,7 +372,7 @@ function TodayScreenContent() {
           previousLabel: t('dates.previousDay'), goToTodayLabel: t('dates.goToToday'), nextLabel: t('dates.nextDay'),
           onGoToPreviousDay: date.goToPreviousDay, onGoToToday: date.goToToday, onGoToNextDay: date.goToNextDay,
         }}
-        progressLabel={t('habits.rowProgress', shown)}
+        progressLabel={habitsQuery.isSavedDay ? '' : t('habits.rowProgress', shown)}
         menu={listMenu}
       />
       <TodayNotices boundaryKey={boundaryKey} />

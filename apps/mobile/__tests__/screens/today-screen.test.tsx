@@ -56,6 +56,7 @@ it('opens the search page from the search button of the top line', async () => {
 
 const mocks = vi.hoisted(() => ({
   dayDone: false,
+  savedDay: false,
   scrollToOffset: vi.fn(),
   logHabitMutateAsync: vi.fn(),
   routerPush: vi.fn(),
@@ -189,6 +190,7 @@ return { EMPTY_HABITS_BY_ID: new Map<string, NormalizedHabit>(),
       data: mocks.habitsFailed ? undefined : { habitsById: new Map([[loadedHabit().id, loadedHabit()]]), childrenByParent: new Map() },
       isFetching: mocks.habitsFetching,
       isError: mocks.habitsFailed,
+      isSavedDay: mocks.savedDay,
     }
   } }
 })
@@ -377,6 +379,7 @@ describe('Hoje date boundaries', () => {
     mocks.checklistProfile = null
     mocks.habitsFailed = false
     mocks.dayDone = false
+    mocks.savedDay = false
     mocks.date.today = '2026-04-08'
     mocks.habitsFetching = false
     mocks.onboardingComplete = true
@@ -759,6 +762,22 @@ describe('Hoje date boundaries', () => {
 
   const buttonOf = (tree: import('react-test-renderer').ReactTestRenderer, label: string) => tree.root.findAll((node) => typeof node.props.onClick === 'function' && node.props.children === label)[0]
   const momentShown = (tree: import('react-test-renderer').ReactTestRenderer) => tree.root.findAll((node) => String(node.type) === 'HabitListProps').length === 0
+
+  it('neither finishes nor counts the saved day before the list with the overdue habits is there', async () => {
+    mocks.dayDone = true
+    mocks.savedDay = true
+    let tree!: import('react-test-renderer').ReactTestRenderer
+    await TestRenderer.act(async () => { tree = createTestTree(<TodayScreen />); await Promise.resolve() })
+    expect(momentShown(tree)).toBe(false)
+    expect(flattenText(tree.toJSON())).not.toContain(en.habits.rowProgress)
+    mocks.savedDay = false
+    mocks.dayDone = false
+    await TestRenderer.act(() => { tree.update(<TodayScreen />) })
+    expect(flattenText(tree.toJSON())).toContain(en.habits.rowProgress)
+    mocks.dayDone = true
+    await TestRenderer.act(() => { tree.update(<TodayScreen />) })
+    expect(momentShown(tree)).toBe(true)
+  })
 
   it('omits the way to the next day on the moment of the finished day at the instance horizon', async () => {
     mocks.dayDone = true

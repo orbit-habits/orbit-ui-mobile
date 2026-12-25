@@ -1,4 +1,4 @@
-import { CancelledError, replaceEqualDeep, type QueryClient, type FetchQueryOptions } from '@tanstack/query-core'
+import { CancelledError, replaceEqualDeep, skipToken, type QueryClient, type FetchQueryOptions } from '@tanstack/query-core'
 import type { HabitsFilter, HabitScheduleChild, HabitScheduleItem, PaginatedResponse } from '../types/habit'
 import { formatAPIDate, parseAPIDate } from '../utils/dates'
 import { habitListQueryFilters, shouldFetchAllHabitPages } from '../utils/habit-list-pagination-core'
@@ -111,4 +111,20 @@ export function adjacentHabitDayFilters(filters: HabitsFilter, today: string): H
     const date = formatAPIDate(day)
     return { ...filters, dateFrom: date, dateTo: date, includeOverdue: date === today }
   })
+}
+
+const NO_SAVED_DAY_KEY = [...habitKeys.all, 'no-saved-day'] as const
+
+/**
+ * Reads Today from the list that `adjacentHabitDayFilters` loaded while Today was still the next day. That list has no overdue
+ * habits, so it has a key of its own, and Today has no list yet on the first open of a day. Every other list gets an empty key.
+ * A screen shows only a saved day with rows, and makes no count, no question and no "all done" of it: an overdue habit can still come.
+ */
+export function savedHabitDayQueryOptions(filters: HabitsFilter, { completeDay = false, prefetchAroundToday }: HabitListOptions) {
+  const isToday = prefetchAroundToday !== undefined && filters.dateFrom === prefetchAroundToday && filters.dateTo === prefetchAroundToday
+  return {
+    queryKey: isToday ? habitKeys.list(habitListQueryFilters({ ...filters, includeOverdue: false }, completeDay)) : NO_SAVED_DAY_KEY,
+    queryFn: skipToken,
+    structuralSharing: false,
+  } as const
 }

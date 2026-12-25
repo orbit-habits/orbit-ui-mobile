@@ -196,7 +196,7 @@ function TodayPageContent({ initialToday, initialHabits, preloadedProfile }: Rea
   const accountCount = useHabitCountLoaded()
   const [daySeen, setDaySeen] = useState(false)
   const [dialScene, setDialScene] = useState<SceneSpec | null>(null)
-  const completedDay = view.activeView === 'today' && !view.data.filters.frequencyUnit && view.nav.dateStr === view.nav.today &&
+  const completedDay = !view.data.isSavedDay && view.activeView === 'today' && !view.data.filters.frequencyUnit && view.nav.dateStr === view.nav.today &&
     getAllDoneOnDate(view.data.habitsById, view.data.childrenByParent, view.nav.dateStr).allDone
   const [doneSeen, seeDone] = useDoneSeen(completedDay)
   const roots = Array.from(view.data.habitsById.values()).filter((habit) => !habit.parentId)
@@ -225,7 +225,7 @@ function TodayPageContent({ initialToday, initialHabits, preloadedProfile }: Rea
     <PageScreen name={t('nav.today')} fill top={top} talk scene={pageScene(view.isSelectMode, dialScene)}
       dock={<TodayDock view={view} completedDay={completedDay} preloadedProfile={preloadedProfile} />}
       head={<>
-        {showsDayRow(view) ? <TodayDayRow nav={view.nav.dateNav} done={done} total={roots.length} menu={menu} /> : null}
+        {showsDayRow(view) ? <TodayDayRow nav={view.nav.dateNav} done={done} total={view.data.isSavedDay ? null : roots.length} menu={menu} /> : null}
         {key ? <p className="k-where k-note">{t(key)}</p> : null}
       </>}>
       {view.isSelectMode ? <SelectBody>{body}</SelectBody> : body}

@@ -13,7 +13,7 @@ type ParentPromptQueueInputs = Pick<ParentPromptInputs, 'additionalHabitsById' |
 
 export function useParentPromptQueue(inputs: ParentPromptQueueInputs) {
   const { habitsById, additionalHabitsById, selectedDateStr } = inputs
-  const queue = useSharedParentPromptQueue({ ...inputs, updatedAt: inputs.habitsQuery.dataUpdatedAt,
+  const queue = useSharedParentPromptQueue({ ...inputs, updatedAt: inputs.habitsQuery.dataUpdatedAt, isSavedDay: inputs.habitsQuery.isSavedDay,
     logHabit: inputs.logMutateAsync, skipHabit: inputs.skipMutation.mutateAsync,
     bulkLog: (items, parentPromptContinuation) => inputs.bulkLog.mutateAsync(parentPromptContinuation.length > 0 ? { items, parentPromptContinuation } : items),
     bulkSkip: (items, parentPromptContinuation) => inputs.bulkSkip.mutateAsync(parentPromptContinuation.length > 0 ? { items, parentPromptContinuation } : items),

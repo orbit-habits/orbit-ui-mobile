@@ -189,10 +189,10 @@ export function useHabitListRoots({ topLevelHabits }: Pick<HabitListRootsInputs,
   return { habits, allLoadedIds }
 }
 
-type HabitListProgressInputs = Pick<ReturnType<typeof useHabitListVisibility>, 'visibility'> & { view: HabitView } & Pick<ReturnType<typeof useHabitListQueries>, 'getChildren' | 'habitsById'>
+type HabitListProgressInputs = Pick<ReturnType<typeof useHabitListVisibility>, 'visibility'> & { view: HabitView } & Pick<ReturnType<typeof useHabitListQueries>, 'getChildren' | 'habitsById' | 'habitsQuery'>
 
-export function useHabitListProgress({ visibility }: Pick<HabitListProgressInputs, 'visibility'>, { view }: Pick<HabitListProgressInputs, 'view'>, { getChildren, habitsById }: Pick<HabitListProgressInputs, 'getChildren' | 'habitsById'>) {
-  const childrenProgressMap = useMemo(() => computeHabitChildrenProgress(habitsById, getChildren, visibility, view), [habitsById, getChildren, visibility, view])
+export function useHabitListProgress({ visibility }: Pick<HabitListProgressInputs, 'visibility'>, { view }: Pick<HabitListProgressInputs, 'view'>, { getChildren, habitsById, habitsQuery: { isSavedDay } }: Pick<HabitListProgressInputs, 'getChildren' | 'habitsById' | 'habitsQuery'>) {
+  const childrenProgressMap = useMemo(() => computeHabitChildrenProgress(isSavedDay ? EMPTY_HABITS_BY_ID : habitsById, getChildren, visibility, view), [isSavedDay, habitsById, getChildren, visibility, view])
 
   const getChildrenProgress = useCallback(
     (habitId: string) => {

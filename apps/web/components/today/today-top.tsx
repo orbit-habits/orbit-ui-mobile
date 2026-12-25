@@ -78,18 +78,19 @@ export function TodayDayRowLoading() {
 export function TodayDayRow({ nav, done, total, menu }: Readonly<{
   nav: Readonly<TodayDateNavBundle>
   done: number
-  total: number
+  total: number | null
   menu: Readonly<TodayDateControlProps>
 }>) {
   const t = useTranslations()
   const label = nav.isTodaySelected || nav.isTomorrow || !nav.shortDayName ? nav.numericDate : `${nav.shortDayName}, ${nav.numericDate}`
+  const count = total === null ? null : t('habits.rowProgress', { done, total })
   return (
     <div className="k-daytop lg:pointer-events-none lg:relative lg:z-[6] lg:-mt-12 lg:flex lg:h-12 lg:items-center lg:justify-end lg:pe-12 lg:ps-0" data-today-date-row="">
       <div className="k-when lg:pointer-events-auto lg:m-0 lg:gap-3 lg:[&>b]:ml-6">
         <button type="button" className="k-ib" aria-label={nav.previousLabel} onClick={nav.onGoToPreviousDay}><ChevronLeft size={16} strokeWidth={2} aria-hidden="true" /></button>
         <button type="button" data-today-date="" className="min-h-[44px] whitespace-nowrap px-1" aria-label={`${nav.dayName}, ${nav.numericDate}${nav.isTodaySelected ? '' : `, ${nav.goToTodayLabel}`}`} aria-disabled={nav.isTodaySelected} onClick={() => { if (!nav.isTodaySelected) nav.onGoToToday() }}>{label}</button>
         <button type="button" className="k-ib" aria-label={nav.nextLabel} disabled={nav.nextDisabled} onClick={nav.onGoToNextDay}><ChevronRight size={16} strokeWidth={2} aria-hidden="true" /></button>
-        <b>{nav.isTomorrow ? nav.dayName : t('habits.rowProgress', { done, total })}</b>
+        <b>{nav.isTomorrow ? nav.dayName : count}</b>
         <ListMenu {...menu} />
       </div>
     </div>

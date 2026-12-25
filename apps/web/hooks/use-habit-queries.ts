@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { createUseDelayedLoading, isReconcilingAgentQueries } from '@orbit/shared/hooks'
 import { getAccountGeneration } from '@/lib/session-epoch'
 import { CancelledError, hashKey, useQuery, useQueryClient } from '@tanstack/react-query'
-import { habitListQueryOptions, adjacentHabitDayFilters, dropStaleHabitDeletion, isCachedHabitDeleted, habitKeys, pickQueryFields, waitForHabitListWrites, QUERY_STALE_TIMES, type HabitListOptions } from '@orbit/shared/query'
+import { habitListQueryOptions, adjacentHabitDayFilters, savedHabitDayQueryOptions, dropStaleHabitDeletion, isCachedHabitDeleted, habitKeys, pickQueryFields, waitForHabitListWrites, QUERY_STALE_TIMES, type HabitListOptions } from '@orbit/shared/query'
 import { API } from '@orbit/shared/api'
 import {
   buildHabitQueryString,
@@ -66,7 +66,13 @@ export function useHabits(filters: HabitsFilter, initialItems?: HabitScheduleIte
     initialData: initialItems,
     refetchOnReconnect: true,
   })
-  const showLoading = useDelayedLoading(query.isLoading, hashKey(habitKeys.list(filters)))
+  const savedDay = useQuery<HabitScheduleItem[], Error, NormalizedHabitsData>({
+    ...savedHabitDayQueryOptions(filters, query.data === undefined ? options : {}),
+    select: selectNormalizedHabits,
+  })
+  const isSavedDay = (savedDay.data?.topLevelHabits.length ?? 0) > 0
+  const shown = isSavedDay ? savedDay : query
+  const showLoading = useDelayedLoading(shown.isLoading, hashKey(habitKeys.list(filters)))
   const { completeDay, prefetchAroundToday, enabled } = options
   const prefetchStamp = prefetchAroundToday && enabled !== false && query.isSuccess && !query.isFetching ? query.dataUpdatedAt : null
   useEffect(() => {
@@ -78,7 +84,7 @@ export function useHabits(filters: HabitsFilter, initialItems?: HabitScheduleIte
 
   const getChildren = useCallback(
     (parentId: string): NormalizedHabit[] => {
-      const data = query.data
+      const data = shown.data
       if (!data) return []
       const ids = data.childrenByParent.get(parentId) ?? []
       return ids
@@ -86,7 +92,7 @@ export function useHabits(filters: HabitsFilter, initialItems?: HabitScheduleIte
         .filter((habit): habit is NormalizedHabit => habit !== undefined)
         .sort(sortNormalizedHabits)
     },
-    [query.data],
+    [shown.data],
   )
 
   const { refetch: refetchQuery } = query
@@ -95,11 +101,8 @@ export function useHabits(filters: HabitsFilter, initialItems?: HabitScheduleIte
     return refetchQuery({ cancelRefetch: false, ...refetchOptions })
   }, [queryClient, refetchQuery])
 
-  return pickQueryFields(query, ['data', 'dataUpdatedAt', 'error', 'errorUpdateCount', 'isError', 'isFetching', 'isLoading', 'isPending', 'isRefetchError', 'isSuccess'], {
-    refetch,
-    showLoading,
-    getChildren,
-  })
+  return pickQueryFields(query, ['error', 'errorUpdateCount', 'isError', 'isFetching', 'isRefetchError', 'isSuccess'],
+    pickQueryFields(shown, ['data', 'dataUpdatedAt', 'isLoading', 'isPending'], { refetch, showLoading, getChildren, isSavedDay }))
 }
 
 /** The detail read of one habit. The retry drops a stale deleted marker of that habit first: an edit opens for a habit the list shows, the marker disables the read, and a silent cancel would leave a forced read in flight forever. */

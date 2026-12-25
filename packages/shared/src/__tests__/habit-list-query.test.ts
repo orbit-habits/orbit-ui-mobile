@@ -1,7 +1,7 @@
 import { CancelledError, QueryClient, QueryObserver } from '@tanstack/query-core'
 import { afterEach, describe, expect, it } from 'vitest'
 import { habitListMutationKey } from '../query/habit-cache'
-import { habitListQueryOptions } from '../query/habit-list'
+import { adjacentHabitDayFilters, habitListQueryOptions, savedHabitDayQueryOptions } from '../query/habit-list'
 import { habitKeys } from '../query/keys'
 import type { HabitsFilter, HabitScheduleItem, PaginatedResponse } from '../types/habit'
 import { createMockHabitScheduleItem } from './factories'
@@ -171,5 +171,26 @@ describe('habit list requests', () => {
     await pending
     expect(client.getQueryData(habitKeys.listTotalCount(day))).toBeUndefined()
     expect(client.getQueryData(habitKeys.list(day))).toBeUndefined()
+  })
+})
+
+describe('the saved day', () => {
+  const adapters = { getAccountGeneration: () => 0, readPage: async () => page([]) }
+  const todayFilters = { ...day, includeOverdue: true, includeGeneral: true }
+
+  it('has the key that the prefetch of the day before filled, across a month end', () => {
+    const before = { ...todayFilters, dateFrom: '2026-08-31', dateTo: '2026-08-31' }
+    const next = adjacentHabitDayFilters(before, '2026-08-31')[1]!
+    const firstOfMonth = { ...todayFilters, dateFrom: '2026-09-01', dateTo: '2026-09-01' }
+    expect(savedHabitDayQueryOptions(firstOfMonth, { completeDay: true, prefetchAroundToday: '2026-09-01' }).queryKey)
+      .toEqual(habitListQueryOptions(next, { completeDay: true }, createClient(), adapters).queryKey)
+  })
+
+  it.each([
+    ['another day than Today', todayFilters, '2026-09-13'],
+    ['a list with no prefetch', todayFilters, undefined],
+    ['a list with no date', {}, day.dateFrom],
+  ])('has an empty key for %s', (_name, filters, prefetchAroundToday) => {
+    expect(savedHabitDayQueryOptions(filters, { completeDay: true, prefetchAroundToday }).queryKey).not.toContain('list')
   })
 })

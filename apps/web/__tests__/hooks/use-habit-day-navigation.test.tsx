@@ -4,7 +4,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMockHabitScheduleItem } from '@orbit/shared/__tests__/factories'
 import { buildHabitViewFilters, habitViewQueryOptions } from '@orbit/shared/utils'
-import { habitKeys, invalidateAccountEvent, resetAccountQueries } from '@orbit/shared/query'
+import { habitKeys, invalidateAccountEvent, resetAccountQueries, rollbackDatedHabitLists } from '@orbit/shared/query'
+import { settleHabitLogLists, writeOptimisticHabitLog } from '@orbit/shared/hooks'
 import type { HabitScheduleItem } from '@orbit/shared/types/habit'
 import { advanceAccountGeneration } from '@/lib/session-epoch'
 import { useHabits } from '@/hooks/use-habit-queries'
@@ -18,16 +19,16 @@ let client: QueryClient
 let tree: ReactTestRenderer | undefined
 let current: ReturnType<typeof useHabits>
 
-function Day({ date, enabled = true }: { date: string; enabled?: boolean }) {
-  const filters = buildHabitViewFilters({ dateStr: date, isTodayDate: date === today,
+function Day({ date, enabled = true, accountToday = today }: { date: string; enabled?: boolean; accountToday?: string }) {
+  const filters = buildHabitViewFilters({ dateStr: date, isTodayDate: date === accountToday,
     searchQuery: '', selectedFrequency: null, selectedTagIds: [], showGeneralOnToday: false })
-  const query = useHabits(filters, undefined, { ...habitViewQueryOptions('today', today), enabled })
+  const query = useHabits(filters, undefined, { ...habitViewQueryOptions('today', accountToday), enabled })
   React.useEffect(() => { current = query })
   return React.createElement('output', null, query.data?.topLevelHabits.map(habit => habit.title).join(','))
 }
 
-function renderDay(date: string, enabled = true) {
-  const content = <QueryClientProvider client={client}><Day date={date} enabled={enabled} /></QueryClientProvider>
+function renderDay(date: string, enabled = true, accountToday = today) {
+  const content = <QueryClientProvider client={client}><Day date={date} enabled={enabled} accountToday={accountToday} /></QueryClientProvider>
   void act(() => { if (tree) tree.update(content); else tree = create(content) })
 }
 
@@ -214,5 +215,91 @@ describe('Today day cache', () => {
     renderDay('2026-09-13')
     await advance(3_010)
     expect(tree?.root.findAllByType('output')[0]!.props.children).toContain('2026-09-13 habit 0')
+  })
+})
+
+describe('the first open of a day', () => {
+  const tomorrow = '2026-09-13'
+  const readsOfTomorrow = () => requests.read.mock.calls.map(([url]) => new URL(String(url), 'https://fixture.invalid').searchParams)
+    .filter(query => query.get('dateFrom') === tomorrow).map(query => query.get('includeOverdue') === 'true')
+  const shownIds = () => current.data?.topLevelHabits.map(habit => habit.id)
+
+  function answer(itemsOf: (date: string, includeOverdue: boolean) => ReturnType<typeof createMockHabitScheduleItem>[]) {
+    requests.read.mockImplementation(async (url: string) => {
+      const query = new URL(url, 'https://fixture.invalid').searchParams
+      const items = itemsOf(query.get('dateFrom')!, query.get('includeOverdue') === 'true')
+      await new Promise(resolve => setTimeout(resolve, 3_000))
+      return { items, page: 1, pageSize: 50, totalCount: items.length, totalPages: 1 }
+    })
+  }
+  const planned = (date: string) => createMockHabitScheduleItem({ id: 'planned', title: 'Planned', dueDate: date, scheduledDates: [date] })
+  const overdue = createMockHabitScheduleItem({ id: 'late', title: 'Late', isOverdue: true })
+
+  async function settleTheDayBefore() {
+    renderDay(today)
+    await advance(3_010)
+    await advance(3_010)
+    expect(readsOfTomorrow()).toEqual([false])
+  }
+
+  it('shows the day that was loaded ahead on the first frame, then the list with the overdue habits', async () => {
+    answer((date, includeOverdue) => includeOverdue ? [planned(date), overdue] : [planned(date)])
+    await settleTheDayBefore()
+    renderDay(tomorrow, true, tomorrow)
+    expect(tree?.root.findAllByType('output')[0]!.props.children).toBe('Planned')
+    expect(current).toMatchObject({ isSavedDay: true, isLoading: false, showLoading: false, isPending: false, isFetching: true })
+    expect(current.dataUpdatedAt).toBeGreaterThan(0)
+    await advance(3_010)
+    expect(shownIds()).toEqual(expect.arrayContaining(['planned', 'late']))
+    expect(current).toMatchObject({ isSavedDay: false, isSuccess: true })
+    expect(readsOfTomorrow()).toEqual([false, true])
+  })
+
+  it('waits for the list when the saved day is empty, because an overdue habit can still come', async () => {
+    answer((_date, includeOverdue) => includeOverdue ? [overdue] : [])
+    await settleTheDayBefore()
+    renderDay(tomorrow, true, tomorrow)
+    expect(current).toMatchObject({ isSavedDay: false, isLoading: true })
+    expect(current.data).toBeUndefined()
+    await advance(3_010)
+    expect(shownIds()).toEqual(['late'])
+  })
+
+  it('never shows the saved day of another date', async () => {
+    await settleTheDayBefore()
+    renderDay('2026-09-14', true, '2026-09-14')
+    expect(current).toMatchObject({ isSavedDay: false, isLoading: true })
+    expect(current.data).toBeUndefined()
+  })
+
+  it('keeps the saved day when the first read of the day fails', async () => {
+    answer(date => [planned(date)])
+    await settleTheDayBefore()
+    requests.read.mockRejectedValue(new Error('no connection'))
+    renderDay(tomorrow, true, tomorrow)
+    await advance(10)
+    expect(shownIds()).toEqual(['planned'])
+    expect(current).toMatchObject({ isSavedDay: true, isError: true, isLoading: false, isPending: false })
+  })
+
+  it('shows a log on the saved day, takes a refused one back, and reads the list again after it', async () => {
+    answer((date, includeOverdue) => includeOverdue ? [planned(date), overdue] : [planned(date)])
+    await settleTheDayBefore()
+    renderDay(tomorrow, true, tomorrow)
+    const log = { habitId: 'planned', date: tomorrow, intent: 'log' as const }
+    const isDone = () => current.data?.habitsById.get('planned')?.isLoggedInRange
+    let write!: ReturnType<typeof writeOptimisticHabitLog>
+    act(() => { write = writeOptimisticHabitLog(client, log) })
+    await advance()
+    expect(isDone()).toBe(true)
+    act(() => { rollbackDatedHabitLists(client, write, log) })
+    await advance()
+    expect(isDone()).toBe(false)
+    act(() => { settleHabitLogLists(client, 'planned', write.previousLists) })
+    await advance()
+    expect(shownIds()).toEqual(['planned'])
+    await advance(3_010)
+    expect(shownIds()).toEqual(expect.arrayContaining(['planned', 'late']))
+    expect(readsOfTomorrow()).toEqual([false, true, true])
   })
 })

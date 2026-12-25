@@ -21,6 +21,8 @@ export interface ParentPromptInputs {
   visibility: ParentSettlementData['visibility']
   view: 'today' | 'all' | 'general'
   updatedAt: number
+  /** The list is the saved day, which has no overdue sub-habits yet, so a parent waits for the list of Today. */
+  isSavedDay: boolean
   logHabit: (input: ToggleInput) => Promise<unknown>
   /** Writes the state of an intent to the caches at once, with no request. */
   showToggle: (input: ToggleInput) => void
@@ -54,15 +56,15 @@ export interface ParentSettlementData {
 
 function createParentSettlementData(inputs: ParentPromptInputs): ParentSettlementData {
   const { habitsById, getChildren, visibility, selectedDateStr, view, additionalHabitsById, additionalHabitsUpdatedAtById } = inputs
-  if (!additionalHabitsById?.size) return { habitsById, getChildren, visibility, selectedDateStr, isListView: view !== 'today', updatedAt: inputs.updatedAt, isFresh: true }
+  if (!additionalHabitsById?.size) return { habitsById, getChildren, visibility, selectedDateStr, isListView: view !== 'today', updatedAt: inputs.updatedAt, isFresh: !inputs.isSavedDay }
   const knownHabits = new Map([...additionalHabitsById, ...habitsById])
   const childrenByParent = buildChildrenIndex(knownHabits)
   return {
     habitsById: knownHabits,
     getChildren: id => getChildrenFromIndex(id, knownHabits, childrenByParent),
     visibility, selectedDateStr, isListView: view !== 'today', updatedAt: inputs.updatedAt,
-    isFresh: !additionalHabitsUpdatedAtById || [...additionalHabitsById.keys()].every(id =>
-      habitsById.has(id) || additionalHabitsUpdatedAtById.get(id) === inputs.updatedAt),
+    isFresh: !inputs.isSavedDay && (!additionalHabitsUpdatedAtById || [...additionalHabitsById.keys()].every(id =>
+      habitsById.has(id) || additionalHabitsUpdatedAtById.get(id) === inputs.updatedAt)),
   }
 }
 
@@ -521,7 +523,7 @@ interface ParentPromptAdapters {
 
 export function createUseParentPromptQueue({ useState, useRef, useEffect, useLayoutEffect, useResetOnAccountChange }: ParentPromptAdapters) {
   return function useParentPromptQueue(inputs: ParentPromptInputs) {
-    const { selectedDateStr, getChildren, visibility, habitsById, additionalHabitsById, additionalHabitsUpdatedAtById, view, updatedAt } = inputs
+    const { selectedDateStr, getChildren, visibility, habitsById, additionalHabitsById, additionalHabitsUpdatedAtById, view, updatedAt, isSavedDay } = inputs
     const toggleIntentsRef = useRef(new Map<string, ToggleInput['intent']>())
     const promptedParentIdsRef = useRef(new Set<string>())
     const confirmedResolutionsRef = useRef(createConfirmedResolutionRecord(selectedDateStr))
@@ -541,7 +543,7 @@ export function createUseParentPromptQueue({ useState, useRef, useEffect, useLay
     }, [selectedDateStr])
     useLayoutEffect(() => {
       promptDataRef.current = createParentSettlementData(inputs)
-    }, [getChildren, visibility, habitsById, additionalHabitsById, additionalHabitsUpdatedAtById, selectedDateStr, view, updatedAt])
+    }, [getChildren, visibility, habitsById, additionalHabitsById, additionalHabitsUpdatedAtById, selectedDateStr, view, updatedAt, isSavedDay])
     useLayoutEffect(() => {
       const record = confirmedResolutionsRef.current
       refreshConfirmedResolutions(record, promptDataRef.current?.habitsById ?? habitsById)

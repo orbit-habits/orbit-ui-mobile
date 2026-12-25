@@ -27,7 +27,7 @@ function parentPromptHarness() {
   const bulkLog = vi.fn<ParentPromptInputs['bulkLog']>(async items => ({ results: items.map(({ habitId }) => ({ habitId, status: 'Success' })) }))
   const inputs: ParentPromptInputs = { selectedDateStr: '2026-09-12', selectedDate: new Date(2026, 8, 12),
     profile: createMockProfile({ timeZone: 'UTC' }), habitsById: new Map(habits.map(habit => [habit.id, habit])),
-    getChildren: id => habits.filter(habit => habit.parentId === id), view: 'today', updatedAt: 1,
+    getChildren: id => habits.filter(habit => habit.parentId === id), view: 'today', updatedAt: 1, isSavedDay: false,
     visibility: { isRelevantToday: () => true, isDueOnSelectedDate: () => true }, logHabit, skipHabit,
     bulkLog, bulkSkip: bulkLog, markRecentlyCompleted: vi.fn(), clearRecentlyCompleted: vi.fn(),
     showError: vi.fn(), t: key => key, showToggle: vi.fn<ParentPromptInputs['showToggle']>() }
@@ -322,6 +322,19 @@ it('keeps current schedule facts ahead of a stale drill child', async () => {
   queue.inputs.additionalHabitsById = new Map([[sibling.id, { ...sibling, isCompleted: true }]])
   await queue.render().handleDirectToggle(queue.child, 'log')
   expect(queue.render().parentPrompt).toBeNull()
+})
+
+it.each([false, true])('asks about a parent only after the list of Today replaces the saved day, with an overdue sub-habit: %s', async hasOverdue => {
+  const queue = parentPromptHarness()
+  queue.inputs.isSavedDay = true
+  await queue.render().handleDirectToggle(queue.child, 'log')
+  expect(queue.render().parentPrompt).toBeNull()
+  const late = createMockHabit({ id: 'late', parentId: queue.parent.id, isOverdue: true })
+  const children = hasOverdue ? [queue.child, late] : [queue.child]
+  Object.assign(queue.inputs, { isSavedDay: false, updatedAt: 2, getChildren: (id: string) => id === queue.parent.id ? children : [],
+    habitsById: new Map([queue.parent, ...children].map(habit => [habit.id, habit])) })
+  queue.render()
+  expect(queue.render().parentPrompt?.habit.id).toBe(hasOverdue ? undefined : queue.parent.id)
 })
 
 describe('a bulk action changes only the marked habits', () => {

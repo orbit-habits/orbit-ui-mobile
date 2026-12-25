@@ -8,6 +8,7 @@ import { API } from '@orbit/shared/api'
 import { createMockProfile } from '@orbit/shared/__tests__/factories'
 import { habitKeys, profileKeys } from '@orbit/shared/query'
 import { DEFAULT_CONFIG } from '@orbit/shared/types/config'
+import { habitListQueryFilters } from '@orbit/shared/utils'
 import type { HabitScheduleItem } from '@orbit/shared/types/habit'
 import { installHabitHookHarness, makeHabit, makeHabitPage, makeLogResponse, setOnline, PINNED_TEST_TIME } from '@/__tests__/support/habit-hook-harness'
 import { testI18n } from '@/__tests__/support/i18n'
@@ -62,7 +63,7 @@ const pressCheck = (id: string) => { void act(() => { (checkOf(id).props.onPress
 const texts = () => tree!.root.findAllByType(Text).map((node) => [node.props.children].flat().join(''))
 const writes = () => harness.requests.filter((request) => request.method !== 'GET')
 
-interface Source { items: () => HabitScheduleItem[] }
+interface Source { items: () => HabitScheduleItem[]; answered?: Promise<void> }
 
 async function mountToday(source: Source, props: Partial<React.ComponentProps<typeof HabitList>> = {}) {
   const profile = createMockProfile({ timeZone: 'UTC' })
@@ -70,7 +71,7 @@ async function mountToday(source: Source, props: Partial<React.ComponentProps<ty
   harness.setRoute(`GET ${API.profile.get}`, () => Response.json(profile))
   harness.setRoute(`GET ${API.config.get}`, () => Response.json(DEFAULT_CONFIG))
   harness.setRoute(`GET ${API.habits.count}`, () => Response.json({ count: source.items().length }))
-  harness.setRoute(`GET ${API.habits.list}`, () => Response.json(makeHabitPage(source.items())))
+  harness.setRoute(`GET ${API.habits.list}`, async () => { await source.answered; return Response.json(makeHabitPage(source.items())) })
   await act(() => {
     tree = create(<I18nextProvider i18n={testI18n}><QueryClientProvider client={harness.queryClient}>
       <HabitList view="today" filters={{ dateFrom: today, dateTo: today, includeOverdue: true }} showCompleted onCreatePress={() => {}}
@@ -145,6 +146,21 @@ describe('the day with nothing left on the Today dial', () => {
 
     await settle(() => expect(texts()).toContain(testI18n.t('habits.nothingOpen')))
     expect(dialIds()).toEqual([])
+  })
+
+  it('says that nothing is open only from the list of Today, never from the day that was loaded ahead', async () => {
+    const savedDay = habitKeys.list(habitListQueryFilters({ dateFrom: today, dateTo: today, includeOverdue: false }, true))
+    harness.queryClient.setQueryData(savedDay, [due('a')])
+    let answer!: () => void
+    await mountToday({ items: finished('a'), answered: new Promise((resolve) => { answer = resolve }) }, { showCompleted: false })
+    await settle(() => { layoutDial(); expect(dialIds()).toEqual(['a']) })
+
+    void act(() => { harness.queryClient.setQueryData(savedDay, finished('a')()) })
+
+    await settle(() => expect(dialIds()).toEqual([]))
+    expect(texts()).not.toContain(testI18n.t('habits.nothingOpen'))
+    answer()
+    await settle(() => expect(texts()).toContain(testI18n.t('habits.nothingOpen')))
   })
 
   it('counts a due habit that is completed with no log in the range as done', async () => {
