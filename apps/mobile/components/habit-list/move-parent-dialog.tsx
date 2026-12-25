@@ -116,9 +116,7 @@ export function MoveParentDialog({
     const previous = Array.from(rowLayouts.current.values()).find((row) => current && row.y + row.height <= current.y && row.y + row.height >= current.y - 4)
     scrollRef.current.scrollTo({ y: getMoveParentScrollOffset(current ?? null, previous?.height), animated: false })
     hasPositionedRef.current = true
-    setPlaced(true)
   }
-  const [placed, setPlaced] = useState(false)
   const [searchQuery, setSearchQuery] = useState('')
   const [grown, setGrown] = useState(0)
   const hasPositionedRef = useRef(false)
@@ -142,8 +140,6 @@ export function MoveParentDialog({
   )
 
   const currentPlace = useMemo(() => treeRows.findIndex((option) => option.id === movingHabitParentId), [treeRows, movingHabitParentId])
-  // WHY: the place of the current parent is known only after the native layout, so the list shows once it stands there and never jumps. https://reactnative.dev/docs/view#onlayout
-  const waitsForPlace = currentPlace >= 0 && !placed
   const drawn = Math.max(0, currentPlace) + PAGE + grown
   const growNearEnd = ({ nativeEvent: { contentOffset, contentSize, layoutMeasurement } }: NativeSyntheticEvent<NativeScrollEvent>) => {
     if (drawn < treeRows.length && contentSize.height - contentOffset.y < layoutMeasurement.height * NEAR_END_SCREENS) setGrown(grown + PAGE)
@@ -152,7 +148,6 @@ export function MoveParentDialog({
   const hideDialog = () => {
     setSearchQuery('')
     setGrown(0)
-    setPlaced(false)
     onClose()
   }
 
@@ -179,7 +174,6 @@ export function MoveParentDialog({
                     setSearchQuery(query)
                     setGrown(0)
                     hasPositionedRef.current = true
-                    setPlaced(true)
                     scrollRef.current?.scrollTo({ y: 0, animated: false })
                   }}
                   placeholder={t('habits.moveParent.searchPlaceholder')}
@@ -193,7 +187,7 @@ export function MoveParentDialog({
                   <MoveTargetRow option={rootOption} selected={rootOption.id === selectedMoveParentId} isCurrentParent={rootOption.id === movingHabitParentId}
                     currentLabel={t('habits.moveParent.currentParent')} tokens={tokens} onSelect={onSelectOption} />
                 ) : null}
-                <ScrollView ref={scrollRef} testID="move-destinations-scroll" style={{ maxHeight: height * 0.42, opacity: waitsForPlace ? 0 : 1 }} nestedScrollEnabled keyboardShouldPersistTaps="handled" scrollEventThrottle={100} onScroll={growNearEnd}
+                <ScrollView ref={scrollRef} testID="move-destinations-scroll" style={{ maxHeight: height * 0.42 }} nestedScrollEnabled keyboardShouldPersistTaps="handled" scrollEventThrottle={100} onScroll={growNearEnd}
                   onLayout={() => { viewportLaidOutRef.current = true; positionOptions() }}
                   onContentSizeChange={() => { contentLaidOutRef.current = true; positionOptions() }}
                   contentContainerStyle={styles.moveOptionsContent}>

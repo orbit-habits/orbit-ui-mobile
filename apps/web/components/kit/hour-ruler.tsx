@@ -3,7 +3,6 @@
 import { useRef, type PointerEvent } from 'react'
 import type { HourRulerProps } from '@orbit/shared/contracts/kit'
 import { clockValue, hourMark, minutesAtRuler, minutesOfClock, rulerPart, visibleHourMarks } from '@orbit/shared/utils'
-import { useTrackTouch } from '@/hooks/use-track-touch'
 
 const HALF_HOUR = 30
 const LAST = 24 * 60 - HALF_HOUR
@@ -17,10 +16,10 @@ export function HourRuler({ value, label, uses12HourClock, formatTime, onChange 
     const rounded = clockValue(Math.max(0, Math.min(LAST, next)))
     if (rounded !== value) onChange(rounded)
   }
-  const touch = useTrackTouch((event: PointerEvent) => {
+  const follow = (event: PointerEvent) => {
     const box = line.current!.getBoundingClientRect()
     change(minutesAtRuler((event.clientX - box.left) / box.width))
-  })
+  }
   return (
     <div
       ref={line}
@@ -33,7 +32,8 @@ export function HourRuler({ value, label, uses12HourClock, formatTime, onChange 
       aria-valuetext={formatTime(value)}
       data-scene="ruler"
       className="k-ruler"
-      {...touch}
+      onPointerDown={(event) => { event.currentTarget.setPointerCapture(event.pointerId); follow(event) }}
+      onPointerMove={(event) => { if (event.currentTarget.hasPointerCapture(event.pointerId)) follow(event) }}
       onKeyDown={(event) => {
         const step = event.key === 'Home' ? -LAST : event.key === 'End' ? LAST : KEY_STEP[event.key]
         if (step === undefined) return

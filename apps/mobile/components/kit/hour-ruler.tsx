@@ -1,12 +1,11 @@
 import { useState } from 'react'
-import { StyleSheet, Text, View, type AccessibilityActionEvent } from 'react-native'
+import { StyleSheet, Text, View, type AccessibilityActionEvent, type GestureResponderEvent } from 'react-native'
 import type { HourRulerProps } from '@orbit/shared/contracts/kit'
 import { clockValue, hourMark, minutesAtRuler, minutesOfClock, rulerPart, visibleHourMarks } from '@orbit/shared/utils'
 import { KIT_FONT_SCALE, kitType } from '@/lib/theme'
 import { usePaperTokens } from './paper'
 import { useSceneAnchor } from './scene-slot'
 import { SIZES } from './sizes'
-import { TrackTouch } from './track-touch'
 
 const HALF_HOUR = 30
 const LAST = 24 * 60 - HALF_HOUR
@@ -25,29 +24,32 @@ export function HourRuler({ value, label, uses12HourClock, formatTime, onChange 
     const rounded = clockValue(Math.max(0, Math.min(LAST, next)))
     if (rounded !== value) onChange(rounded)
   }
-  const place = (x: number) => { if (width > 0) change(minutesAtRuler((x - SIZES.ruler.side) / width)) }
+  const follow = (event: GestureResponderEvent) => { if (width > 0) change(minutesAtRuler((event.nativeEvent.locationX - SIZES.ruler.side) / width)) }
   const step = (event: AccessibilityActionEvent) => change(minutes + (event.nativeEvent.actionName === 'increment' ? HALF_HOUR : -HALF_HOUR))
   return (
-    <TrackTouch onPlace={place}>
-      <View
-        ref={ruler}
-        collapsable={false}
-        accessible
-        accessibilityRole="adjustable"
-        accessibilityLabel={label}
-        accessibilityValue={{ text: formatTime(value) }}
-        accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
-        onAccessibilityAction={step}
-        style={styles.ruler}
-      >
-        <View pointerEvents="none" style={styles.line} onLayout={(event) => setWidth(event.nativeEvent.layout.width)}>
-          <View style={styles.ticks}>{HOURS.map((hour) => <View key={hour} style={[styles.tick, { backgroundColor: hour % 6 ? tokens.trackEmpty : tokens.fg1 }, hour % 6 ? null : styles.six]} />)}</View>
-          {visibleHourMarks(minutes, uses12HourClock).map((hour) => <View key={hour} style={[styles.place, { left: percent(hour / 24) }]}><Text maxFontSizeMultiplier={KIT_FONT_SCALE} style={[kitType.note, styles.mark, { color: tokens.fg3 }]}>{hourMark(hour, uses12HourClock)}</Text></View>)}
-          <View ref={now} collapsable={false} style={[styles.now, { left: percent(rulerPart(minutes)), backgroundColor: tokens.primary }]} />
-          <View style={[styles.place, { left: percent(rulerPart(minutes)) }]}><Text maxFontSizeMultiplier={KIT_FONT_SCALE} style={[kitType.value, styles.hour, { color: tokens.fg1 }]}>{formatTime(value)}</Text></View>
-        </View>
+    <View
+      ref={ruler}
+      collapsable={false}
+      accessible
+      accessibilityRole="adjustable"
+      accessibilityLabel={label}
+      accessibilityValue={{ text: formatTime(value) }}
+      accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
+      onAccessibilityAction={step}
+      onStartShouldSetResponder={() => true}
+      onMoveShouldSetResponder={() => true}
+      onResponderTerminationRequest={() => false}
+      onResponderGrant={follow}
+      onResponderMove={follow}
+      style={styles.ruler}
+    >
+      <View pointerEvents="none" style={styles.line} onLayout={(event) => setWidth(event.nativeEvent.layout.width)}>
+        <View style={styles.ticks}>{HOURS.map((hour) => <View key={hour} style={[styles.tick, { backgroundColor: hour % 6 ? tokens.trackEmpty : tokens.fg1 }, hour % 6 ? null : styles.six]} />)}</View>
+        {visibleHourMarks(minutes, uses12HourClock).map((hour) => <View key={hour} style={[styles.place, { left: percent(hour / 24) }]}><Text maxFontSizeMultiplier={KIT_FONT_SCALE} style={[kitType.note, styles.mark, { color: tokens.fg3 }]}>{hourMark(hour, uses12HourClock)}</Text></View>)}
+        <View ref={now} collapsable={false} style={[styles.now, { left: percent(rulerPart(minutes)), backgroundColor: tokens.primary }]} />
+        <View style={[styles.place, { left: percent(rulerPart(minutes)) }]}><Text maxFontSizeMultiplier={KIT_FONT_SCALE} style={[kitType.value, styles.hour, { color: tokens.fg1 }]}>{formatTime(value)}</Text></View>
       </View>
-    </TrackTouch>
+    </View>
   )
 }
 

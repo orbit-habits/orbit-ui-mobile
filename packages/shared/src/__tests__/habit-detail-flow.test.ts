@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { HabitLog } from '../types/calendar'
-import { habitDetailSchema, normalizedHabitSchema, updateHabitRequestSchema, type HabitMetrics, type UpdateHabitRequest } from '../types/habit'
+import { habitDetailSchema, habitFullDetailSchema, normalizedHabitSchema, updateHabitRequestSchema, type HabitMetrics, type UpdateHabitRequest } from '../types/habit'
 import { normalizeHabitDetailForDrill } from '../utils/drill-navigation'
 import {
   appendHabitDetailChild, buildHabitDetailUpdateRequest, buildHabitDetailChildDateModel, buildHabitHistoryMonth, buildHabitRing, habitRecentTurns, canNavigateHabitHistoryBack, canNavigateHabitHistoryForward, buildHabitDetailReminderRows, isHabitDetailCompletionDisabled, hasAuthoritativeHabitRelationshipState, isHabitHistoryMonthLoaded, isHabitSlipping, mergeHabitDetailWithScopedHabit, removeHabitDetailChild, shouldShowHabitMetrics,
@@ -177,14 +177,14 @@ describe('habit detail flow model', () => {
     })
   })
 
-  it('lists reminder clocks and offsets in the order in which they ring', () => {
+  it('lists reminder clocks with their offsets and calendar days', () => {
     const habit = createMockHabit({ dueTime: '09:00', reminderEnabled: true, reminderTimes: [0, 30], scheduledReminders: [{ when: 'same_day', time: '08:00' }, { when: 'day_before', time: '20:00' }] })
     const translate = (key: string) => key
     expect(buildHabitDetailReminderRows(habit, translate)).toEqual([
-      { key: 'day_before:20:00', time: '20:00', label: 'habits.detail.reminderDayBefore' },
-      { key: 'same_day:08:00', time: '08:00', label: 'habits.detail.reminderSameDay' },
-      { key: 'offset:30', time: '08:30', label: 'habits.form.reminder30min' },
       { key: 'offset:0', time: '09:00', label: 'habits.detail.reminderHabitTime' },
+      { key: 'offset:30', time: '08:30', label: 'habits.form.reminder30min' },
+      { key: 'same_day:08:00', time: '08:00', label: 'habits.detail.reminderSameDay' },
+      { key: 'day_before:20:00', time: '20:00', label: 'habits.detail.reminderDayBefore' },
     ])
     expect(buildHabitDetailReminderRows({ ...habit, reminderEnabled: false }, translate)).toEqual([])
     expect(buildHabitDetailReminderRows({ ...habit, dueTime: null }, translate)).toHaveLength(2)
@@ -194,9 +194,9 @@ describe('habit detail flow model', () => {
   it('lists the reminders that the create flow saves as relative reminders', () => {
     const habit = createMockHabit({ dueTime: '18:00', reminderEnabled: true, reminderTimes: [], scheduledReminders: [], relativeReminders: [{ minutesBefore: 0, when: null, time: null }, { minutesBefore: 15, when: null, time: null }, { minutesBefore: null, when: 'day_before', time: '20:00' }] })
     expect(buildHabitDetailReminderRows(habit, (key: string) => key)).toEqual([
-      { key: 'day_before:20:00', time: '20:00', label: 'habits.detail.reminderDayBefore' },
-      { key: 'offset:15', time: '17:45', label: 'habits.form.reminder15min' },
       { key: 'offset:0', time: '18:00', label: 'habits.detail.reminderHabitTime' },
+      { key: 'offset:15', time: '17:45', label: 'habits.form.reminder15min' },
+      { key: 'day_before:20:00', time: '20:00', label: 'habits.detail.reminderDayBefore' },
     ])
   })
 
@@ -787,9 +787,10 @@ describe('habit detail flow model', () => {
     expect(ring.points.slice(-3)).toEqual(['done', 'open', 'done'])
   })
 
-  it('accepts nullable origins in the detail contract and rejects malformed origins', () => {
+  it('accepts nullable origins in both detail contracts and rejects malformed origins', () => {
     const detail = { ...makeHabitDetail(), scheduledStartDate: '2026-01-31' }
     expect(habitDetailSchema.parse(detail)).toMatchObject(detail)
+    expect(habitFullDetailSchema.parse({ habit: detail, metrics: { currentStreak: 0, longestStreak: 0, weeklyCompletionRate: 0, monthlyCompletionRate: 0, totalCompletions: 0, lastCompletedDate: null }, logs: [] }).habit).toMatchObject(detail)
     expect(habitDetailSchema.parse({ ...detail, scheduledStartDate: null })).toMatchObject({ scheduledStartDate: null })
     for (const origin of [{ scheduledStartDate: '2026-02-30' }, { scheduledStartDate: '2026-01-31T00:00:00Z' }]) {
       expect(habitDetailSchema.safeParse({ ...detail, ...origin }).success).toBe(false)

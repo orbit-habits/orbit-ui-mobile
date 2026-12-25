@@ -146,7 +146,7 @@ describe('bulk delete cache effects', () => {
     const detail = { ...createMockHabitScheduleItem({ id: habitId }), children: [] }
     const metrics = { currentStreak: 0, longestStreak: 0, weeklyCompletionRate: 0, monthlyCompletionRate: 0, totalCompletions: 0, lastCompletedDate: null }
     const cached = [
-      [habitKeys.detail(habitId), detail],
+      [habitKeys.detail(habitId), detail], [habitKeys.fullDetail(habitId), { habit: detail, metrics, logs: [] }],
       [habitKeys.logs(habitId), []], [habitKeys.metrics(habitId), metrics],
     ] as const
     client = createQueryClient()

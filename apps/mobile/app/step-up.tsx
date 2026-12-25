@@ -7,7 +7,6 @@ import {
   extractBackendError,
   extractBackendErrorCode,
   extractStepUpAttemptsRemaining,
-  getFriendlyErrorMessage,
   getStepUpCooldownSeconds,
   getStepUpLockSeconds,
   getStepUpPhaseFromTiming,
@@ -165,8 +164,8 @@ function StepUpScreenContent() {
       setFieldError(null)
       setPhase(getStepUpPhaseFromTiming(next, Date.now()))
       setNow(Date.now())
-    } catch (caught: unknown) {
-      if (isCurrentRequest(generation, initiatingAccountId)) setRequestError(getFriendlyErrorMessage(caught, t, 'stepUp.requestError'))
+    } catch {
+      if (isCurrentRequest(generation, initiatingAccountId)) setRequestError(t('stepUp.requestError'))
     } finally {
       if (isCurrentRequest(generation, initiatingAccountId)) setRequesting(false)
     }
@@ -227,7 +226,7 @@ function StepUpScreenContent() {
       return
     }
     if (errorCode !== 'INVALID_VERIFICATION_CODE') {
-      setFieldError(getFriendlyErrorMessage(caught, t, 'stepUp.genericError'))
+      setFieldError(t('stepUp.genericError'))
       setPhase('challenge')
       return
     }

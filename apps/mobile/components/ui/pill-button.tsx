@@ -173,6 +173,11 @@ export function ThemedButton({
   )
 }
 
+/** Native navigation with the same visual contract as PillButton. */
+export function PillLink({ onPress, children }: Readonly<{ onPress: () => void; children: string }>) {
+  return <Button accessibilityRole="link" onClick={onPress}>{children}</Button>
+}
+
 function iconOnlyStyle(side: number, edge: 'start' | undefined): ViewStyle {
   return { height: side, width: side, paddingHorizontal: SPACING.s0, gap: 0, marginStart: edge === 'start' ? ICON_ACTION_START_HANG : undefined }
 }

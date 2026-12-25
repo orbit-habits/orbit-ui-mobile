@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next'
 import { useAccountScopedState } from '@/hooks/use-session-reset'
 import type { CalendarDayEntry } from '@orbit/shared/types/calendar'
 import type { CalendarSyncEvent } from '@orbit/shared'
-import { calendarAgendaItems, calendarEntryOutcome, formatAPIDate, formatCalendarAgendaHeading, formatLocaleDate, parseAPIDate, type CalendarAgendaItem } from '@orbit/shared/utils'
+import { calendarEntryOutcome, formatAPIDate, formatCalendarAgendaHeading, formatLocaleDate, orderCalendarDayEntries, parseAPIDate } from '@orbit/shared/utils'
 import { LongRows } from '@/components/kit/long-rows'
 import { usePaperTokens, useSheetTokens } from '@/components/kit/paper'
 import { useSceneAnchor } from '@/components/kit/scene-slot'
@@ -26,9 +26,20 @@ interface CalendarAgendaViewProps {
   onImportEvent: (eventId: string) => void
 }
 
-type AgendaItem = CalendarAgendaItem | { kind: 'now'; key: string; time: string }
+type AgendaItem =
+  | { kind: 'habit'; key: string; time: string | null; entry: CalendarDayEntry }
+  | { kind: 'event'; key: string; time: string | null; event: CalendarSyncEvent }
+  | { kind: 'now'; key: string; time: string }
 
 const keyOf = (item: AgendaItem) => item.key
+
+const byTime = (a: AgendaItem, b: AgendaItem) => (a.time ?? '99:99').localeCompare(b.time ?? '99:99')
+
+function itemsOf(dateKey: string, dayMap: ReadonlyMap<string, CalendarDayEntry[]>, events: readonly CalendarSyncEvent[]): AgendaItem[] {
+  const habits: AgendaItem[] = orderCalendarDayEntries(dayMap.get(dateKey) ?? []).map((entry) => ({ kind: 'habit', key: entry.habitId, time: entry.dueTime ?? null, entry }))
+  const dated: AgendaItem[] = events.filter((event) => event.startDate === dateKey).map((event) => ({ kind: 'event', key: `event-${event.id}`, time: event.startTime, event }))
+  return [...habits, ...dated].sort(byTime)
+}
 
 function withNow(items: AgendaItem[], nowTime: string | null): AgendaItem[] {
   if (!nowTime) return items
@@ -52,7 +63,7 @@ export function CalendarAgendaView({ startDate, dayMap, events, displayTime, tod
   const [selectedEvent, setSelectedEvent] = useAccountScopedState<CalendarSyncEvent | null>(null)
   const days = useMemo(() => eachDayOfInterval({ start: startDate, end: addDays(startDate, 6) }).map((date) => {
     const key = formatAPIDate(date)
-    return { key, items: calendarAgendaItems(key, dayMap, events) }
+    return { key, items: itemsOf(key, dayMap, events) }
   }), [startDate, dayMap, events])
   const renderItem = useCallback(({ item }: ListRenderItemInfo<AgendaItem>) => {
     if (item.kind === 'now') return <NowLine time={displayTime(item.time)} />

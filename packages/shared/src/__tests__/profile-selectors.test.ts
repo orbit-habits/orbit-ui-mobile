@@ -3,6 +3,7 @@ import {
   getCurrentPlan,
   getTrialDaysLeft,
   getTrialExpired,
+  getTrialUrgent,
 } from '../utils/profile-selectors'
 
 describe('profile-selectors', () => {
@@ -24,6 +25,15 @@ describe('profile-selectors', () => {
       getTrialExpired({ trialEndsAt: '2025-01-01T00:00:00Z', isTrialActive: false, plan: 'free' }),
     ).toBe(true)
     expect(getTrialExpired({ trialEndsAt: null, isTrialActive: false, plan: 'free' })).toBe(false)
+  })
+
+  it('detects urgent trials', () => {
+    expect(
+      getTrialUrgent({ trialEndsAt: '2025-01-09T00:00:00Z' }, new Date('2025-01-08T00:00:00Z')),
+    ).toBe(true)
+    expect(
+      getTrialUrgent({ trialEndsAt: '2025-01-15T00:00:00Z' }, new Date('2025-01-08T00:00:00Z')),
+    ).toBe(false)
   })
 
 })

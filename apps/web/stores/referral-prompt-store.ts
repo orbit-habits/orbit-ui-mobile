@@ -39,6 +39,8 @@ export const useEngagementPromptStore = create<EngagementPromptStoreState>()(
 
 initialEngagementPromptState.current = useEngagementPromptStore.getInitialState()
 
+export const useReferralPromptStore = useEngagementPromptStore
+
 export function setEngagementPromptAccountScope(accountId: string | null): void {
   useEngagementPromptStore.persist.setOptions({
     name: `orbit-referral-prompt-store:${accountId ?? 'signed-out'}`,

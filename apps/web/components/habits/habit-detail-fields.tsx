@@ -36,7 +36,7 @@ export function HabitDetailFields({ habit, onEdit, schedule }: Readonly<{ habit:
   const { profile } = useProfile()
   const today = getAccountDay(new Date(), profile?.timeZone)
   const [goalId, setGoalId] = useAccountScopedState<string | null>(null)
-  const reminders = buildHabitDetailReminderRows(habit, t).map((row) => `${displayTime(row.time)}, ${row.label}`).join(' · ')
+  const reminders = buildHabitDetailReminderRows(habit, t).map((row) => `${displayTime(row.time)} ${row.label}`).join(' · ')
   const goals = habit.linkedGoals ?? []
   const date = (day: string) => formatLocaleDayInSentence(day.slice(0, 10), today, locale)
   return <div data-habit-detail-fields="" className="flex flex-col">

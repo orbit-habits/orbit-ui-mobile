@@ -27,7 +27,7 @@ export function useNotificationInbox() {
   const query = useNotifications()
   const older = useOlderNotifications(query.data)
   const pendingDeleteIds = usePendingDeleteIds()
-  return pickQueryFields(query, ['data', 'error', 'errorUpdateCount', 'isError', 'isFetching', 'isLoading', 'isPending', 'isSuccess', 'refetch', 'unreadCount'], {
+  return pickQueryFields(query, ['data', 'error', 'isError', 'isFetching', 'isLoading', 'isPending', 'isSuccess', 'refetch', 'unreadCount'], {
     notifications: older.items,
     ...getNotificationInboxState(older.items, query.unreadCount, pendingDeleteIds),
     hasMore: older.hasMore,

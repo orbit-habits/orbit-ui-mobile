@@ -20,16 +20,21 @@ import {
 } from '@orbit/shared/types/gamification'
 import {
   deriveGamificationProfileState,
+  detectCrossedStreakMilestones,
+  detectGamificationMilestones,
   deriveStreakFreezeState,
   extractBackendStatus,
 } from '@orbit/shared/utils'
-import { createUseGamificationMilestones } from '@orbit/shared/hooks'
+import { STREAK_CROSSING_MILESTONES } from '@orbit/shared/stores'
 import { apiClient } from '@/lib/api-client'
-
-const useGamificationMilestones = createUseGamificationMilestones({ useState, useRef, useEffect, useCallback, useAcknowledgedLevel: useState })
 
 export function useGamificationProfile(enabled = true) {
   const queryClient = useQueryClient()
+  const previousLevelRef = useRef<number | null>(null)
+  const previousStreakRef = useRef<number | null>(null)
+  const previousAchievementIdsRef = useRef<Set<string>>(new Set())
+  const [acknowledgedLevel, setAcknowledgedLevel] = useState<number | null>(null)
+
   const query = useQuery({
     queryKey: gamificationKeys.profile(),
     queryFn: () => apiClient<GamificationProfile>(API.gamification.profile, undefined, gamificationProfileSchema),
@@ -45,7 +50,35 @@ export function useGamificationProfile(enabled = true) {
     achievementsByCategory,
   } = useMemo(() => deriveGamificationProfileState(query.data ?? null), [query.data])
 
-  const { leveledUp, newLevel, newAchievements, crossedStreakMilestones, clearLevelUp } = useGamificationMilestones(profile)
+  const [milestones, setMilestones] = useState(() => ({
+    ...detectGamificationMilestones(profile, null, new Set<string>(), acknowledgedLevel),
+    crossedStreakMilestones: [] as number[],
+  }))
+
+  useEffect(() => {
+    const currentProfile = query.data ?? null
+    const next = detectGamificationMilestones(
+      currentProfile,
+      previousLevelRef.current,
+      previousAchievementIdsRef.current,
+      acknowledgedLevel,
+    )
+    const crossedStreakMilestones = detectCrossedStreakMilestones(
+      previousStreakRef.current,
+      currentProfile?.currentStreak ?? null,
+      STREAK_CROSSING_MILESTONES,
+    )
+    previousLevelRef.current = currentProfile?.level ?? null
+    previousStreakRef.current = currentProfile?.currentStreak ?? null
+    previousAchievementIdsRef.current = next.currentEarnedAchievementIds
+    setMilestones({ ...next, crossedStreakMilestones })
+  }, [query.data, acknowledgedLevel])
+
+  const { leveledUp, newLevel, newAchievements, crossedStreakMilestones } = milestones
+
+  const clearLevelUp = useCallback(() => {
+    setAcknowledgedLevel(profile?.level ?? null)
+  }, [profile?.level])
 
   const invalidate = useCallback(() => {
     void queryClient.invalidateQueries({ queryKey: gamificationKeys.all })

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { hashKey, QueryClient } from '@tanstack/query-core'
+import { QueryClient } from '@tanstack/query-core'
 import { createMockHabitScheduleChild, createMockHabitScheduleItem } from './factories'
 import { buildSuccessfulLogPatch, createHabitQueryNormalizer, optimisticPatchEach, optimisticPatchHabit } from '../utils'
 import { applyCachedHabitSkips, habitKeys, habitListQueryOptions } from '../query'
@@ -97,28 +97,6 @@ describe('the cost of one action on many habits', () => {
     expect(reads.count).toBe(0)
     client.clear()
   })
-})
-
-it.each([false, true])('gives 20 refused skips back with two writes of the list at most, in their old order, after a new answer took them away=%s', (removed) => {
-  const client = new QueryClient()
-  const day = '2026-12-25'
-  const key = habitKeys.list({ dateFrom: day, dateTo: day })
-  const child = createMockHabitScheduleChild({ id: 'child', dueDate: day, scheduledDates: [day] })
-  const items = listOf(200).map((item) => ({ ...item, dueDate: day, scheduledDates: [day], ...(item.id === 'h-7' ? { hasSubHabits: true, children: [child] } : {}) }))
-  client.setQueryData(key, items)
-  const skips = ['child', ...Array.from({ length: 20 }, (_, index) => `h-${199 - index * 8}`)].map((habitId) => ({ habitId, date: day }))
-  const refused = new Set(skips.map(({ habitId }) => habitId))
-  applyCachedHabitSkips(client, skips)
-  if (removed) client.setQueryData(key, items.filter((item) => !refused.has(item.id)))
-  let writes = 0
-  client.getQueryCache().subscribe((event) => { if (event.type === 'updated' && event.action.type === 'success' && event.query.queryHash === hashKey(key)) writes++ })
-  expect(settleBulkSkippedHabits(client, skips, [[key, items]], refused, day)).toEqual([])
-  const settled = client.getQueryData<HabitScheduleItem[]>(key)!
-  expect(settled.map((item) => item.id)).toEqual(items.map((item) => item.id))
-  expect(settled.every((item) => item.scheduledDates.includes(day))).toBe(true)
-  expect(settled[7]!.children[0]!.scheduledDates).toEqual([day])
-  expect(writes).toBeLessThanOrEqual(2)
-  client.clear()
 })
 
 it('makes one clock for a time zone, for each date that it reads', () => {

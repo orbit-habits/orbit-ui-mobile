@@ -846,6 +846,11 @@ describe('MessageBubble interactive blocks (mobile)', () => {
       confirmBreakdown()
     })
     expect(onBreakdownConfirmed).toHaveBeenCalledOnce()
+    await TestRenderer.act(() => {
+      const cancelBreakdown = breakdown?.props.onCancelled as (() => void)
+      cancelBreakdown()
+    })
+    expect(tree.root.findAll((node) => node.type === 'BreakdownSuggestion')).toHaveLength(0)
   })
 })
 

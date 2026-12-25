@@ -47,7 +47,7 @@ vi.mock('@/lib/actions/profile', () => ({
 
 import { MarketingConsentPrompt } from '@/components/marketing-consent/marketing-consent-prompt'
 import { useUIStore } from '@/stores/ui-store'
-import { useEngagementPromptStore } from '@/stores/referral-prompt-store'
+import { useReferralPromptStore } from '@/stores/referral-prompt-store'
 import { MARKETING_CONSENT_MILESTONE_KEY } from '@orbit/shared/stores'
 import { holdAccount, replaceAccountWith } from '@/__tests__/support/account-change'
 import { expectStackedSheetActions, sheetActionsUseActionPair, sheetSlotButtons } from '@/__tests__/support/sheet-slots'
@@ -64,7 +64,7 @@ function renderPrompt() {
 }
 
 function resetStores() {
-  useEngagementPromptStore.setState({
+  useReferralPromptStore.setState({
     promptedMilestoneKeys: [],
     lastPromptedAtIso: null,
     homeEntryDismissed: false,
@@ -75,7 +75,7 @@ function resetStores() {
 
 async function armConsent() {
   await act(async () => {
-    useEngagementPromptStore
+    useReferralPromptStore
       .getState()
       .armConsentPrompt(MARKETING_CONSENT_MILESTONE_KEY)
     await Promise.resolve()
@@ -119,7 +119,7 @@ describe('MarketingConsentPrompt', () => {
   it('does not render when a different kind is armed', async () => {
     renderPrompt()
     await act(async () => {
-      useEngagementPromptStore.getState().armReferralPrompt('level-3')
+      useReferralPromptStore.getState().armReferralPrompt('level-3')
       await Promise.resolve()
     })
     await settle()
@@ -163,7 +163,7 @@ describe('MarketingConsentPrompt', () => {
     await settle()
 
     expect(screen.getByRole('dialog')).toBeInTheDocument()
-    expect(useEngagementPromptStore.getState().promptedMilestoneKeys).toContain(
+    expect(useReferralPromptStore.getState().promptedMilestoneKeys).toContain(
       MARKETING_CONSENT_MILESTONE_KEY,
     )
   })
@@ -185,10 +185,10 @@ describe('MarketingConsentPrompt', () => {
     renderPrompt()
     await armConsent()
     expect(useUIStore.getState().openOverlayIds).toContain('already-open')
-    expect(useEngagementPromptStore.getState().promptedMilestoneKeys).not.toContain(MARKETING_CONSENT_MILESTONE_KEY)
+    expect(useReferralPromptStore.getState().promptedMilestoneKeys).not.toContain(MARKETING_CONSENT_MILESTONE_KEY)
     await settle()
     expect(screen.queryByRole('dialog')).toBeNull()
-    expect(useEngagementPromptStore.getState().promptedMilestoneKeys).not.toContain(MARKETING_CONSENT_MILESTONE_KEY)
+    expect(useReferralPromptStore.getState().promptedMilestoneKeys).not.toContain(MARKETING_CONSENT_MILESTONE_KEY)
 
     await act(async () => useUIStore.getState().unregisterOpenOverlay('already-open'))
     await settle()

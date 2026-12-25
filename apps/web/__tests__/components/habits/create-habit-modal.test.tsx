@@ -221,10 +221,13 @@ vi.mock('@orbit/shared/utils', async (importOriginal) => {
   return {
     ...actual,
     formatAPIDate: () => '2025-01-01',
-    buildCreateHabitRequest: mockBuildCreateHabitRequest,
-    buildSubHabitRequest: vi.fn(() => ({})),
   }
 })
+
+vi.mock('@/lib/habit-request-builders', () => ({
+  buildCreateHabitRequest: mockBuildCreateHabitRequest,
+  buildSubHabitRequest: vi.fn(() => ({})),
+}))
 
 vi.mock('@/components/ui/sheet', async () => await import('@/__tests__/support/sheet-double'))
 

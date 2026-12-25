@@ -8,7 +8,7 @@ import { MARKETING_CONSENT_MILESTONE_KEY } from '@orbit/shared/stores'
 import { SETTLE_DELAY_MS } from '@orbit/shared/utils'
 import { MarketingConsentPrompt } from '@/components/marketing-consent/marketing-consent-prompt'
 import { useAuthStore } from '@/stores/auth-store'
-import { useEngagementPromptStore } from '@/stores/referral-prompt-store'
+import { useReferralPromptStore } from '@/stores/referral-prompt-store'
 import { press, renderNavigation } from '../ui/navigation-render'
 
 vi.unmock('@/components/ui/sheet')
@@ -32,7 +32,7 @@ async function openPrompt() {
     </QueryClientProvider>,
   )
   await act(async () => {
-    useEngagementPromptStore.getState().armConsentPrompt(MARKETING_CONSENT_MILESTONE_KEY)
+    useReferralPromptStore.getState().armConsentPrompt(MARKETING_CONSENT_MILESTONE_KEY)
     await Promise.resolve()
   })
   await wait(SETTLE_DELAY_MS)
@@ -62,7 +62,7 @@ beforeEach(() => {
     return Promise.resolve(Response.json(createMockProfile({ marketingEmailConsent: null })))
   })
   useAuthStore.setState({ sessionPhase: 'signed-in', isAuthenticated: true })
-  useEngagementPromptStore.setState({ promptedMilestoneKeys: [], lastPromptedAtIso: null, armedPrompt: null })
+  useReferralPromptStore.setState({ promptedMilestoneKeys: [], lastPromptedAtIso: null, armedPrompt: null })
 })
 
 afterEach(() => {

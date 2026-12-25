@@ -42,7 +42,6 @@ import {
   formatAPIDateInTimeZone,
   extractBackendErrorCode,
   getAvailableHabitDetailScopedChild,
-  getFriendlyErrorMessage,
   getHabitDetailChildCompletionReason,
   getHabitDetailChildUnavailableReasonKey,
   getHabitLogDateDecision,
@@ -210,7 +209,7 @@ function HabitLine({ line, big }: Readonly<{ line: string; big: boolean }>) {
   return big ? <div className="@container"><p style={{ fontSize: `clamp(32px, calc(100cqi / ${titleLineRatio(line)}), var(--size-name))` }} className="font-display font-semibold leading-[1.08] tracking-[-0.045em] text-[var(--primary-soft)]">{line}</p></div> : <Lead>{line}</Lead>
 }
 
-function HabitWords({ habit, wide, cleanDays, line, logged, canUseReminderTime, onLog, onUseReminderTime, completionDisabled }: Readonly<{
+function HabitWords({ habit, wide, cleanDays, line, logged, canUseReminderTime, onLog, onUseReminderTime, completionDisabled, completionReason }: Readonly<{
   habit: NormalizedHabit
   wide: boolean
   cleanDays: number | null
@@ -220,6 +219,7 @@ function HabitWords({ habit, wide, cleanDays, line, logged, canUseReminderTime, 
   onLog: () => void
   onUseReminderTime: () => void
   completionDisabled: boolean
+  completionReason?: string
 }>) {
   const t = useTranslations()
   const headingRef = useRef<HTMLHeadingElement>(null)
@@ -241,6 +241,7 @@ function HabitWords({ habit, wide, cleanDays, line, logged, canUseReminderTime, 
         <PillButton variant={logged || habit.isBadHabit ? 'ghost' : 'primary'} disabled={completionDisabled} leadingIcon={logged || habit.isBadHabit ? undefined : <Check size={20} strokeWidth={3} aria-hidden="true" />} onClick={onLog}>{logged ? t('habits.detail.undoLog') : t(habit.isBadHabit ? 'habits.actions.logSlip' : 'habits.logHabit')}</PillButton>
         {canUseReminderTime && !logged ? <ToolPill icon={Clock} disabled={completionDisabled} onPress={onUseReminderTime}>{t('habits.useReminderTime')}</ToolPill> : null}
       </ActionRow>
+      <span hidden data-completed={logged} data-reason={completionReason} />
       {habit.description ? <HabitDescription key={`${habit.id}:${habit.description}`} description={habit.description} /> : null}
     </header>
   )
@@ -531,13 +532,13 @@ function leaveHabitDetail(router: ReturnType<typeof useRouter>, { parentId, from
 }
 
 function useRunWrite(showError: (message: string) => void) {
-  return useCallback(async (write: () => Promise<unknown>, errorMessage: string | ((error: unknown) => string), reportError = true): Promise<boolean> => {
+  return useCallback(async (write: () => Promise<unknown>, errorMessage: string, reportError = true): Promise<boolean> => {
     const accountGeneration = getAccountGeneration()
     try {
       await write()
       return getAccountGeneration() === accountGeneration
-    } catch (error) {
-      if (reportError && getAccountGeneration() === accountGeneration) showError(typeof errorMessage === 'string' ? errorMessage : errorMessage(error))
+    } catch {
+      if (reportError && getAccountGeneration() === accountGeneration) showError(errorMessage)
       return false
     }
   }, [showError])
@@ -763,7 +764,7 @@ function HabitDetailContent({ habitId, date, fromToday = false, parentId, profil
   }
   const confirmDuplicate = async () => {
     setConfirm(null)
-    if (!await runWrite(() => duplicateHabit.mutateAsync(habitId), (error) => getFriendlyErrorMessage(error, t, 'common.error'))) return
+    if (!await runWrite(() => duplicateHabit.mutateAsync(habitId), t('common.error'))) return
     showSuccess(t('habits.duplicated'))
   }
   const openChild = (childId: string) => router.push(`/habits/${childId}?date=${dateStr}&parent=${habitId}${fromToday ? '&from=today' : ''}`)
@@ -793,7 +794,7 @@ function HabitDetailContent({ habitId, date, fromToday = false, parentId, profil
   const menuItems = buildHabitDetailMenuItems(t, { canSkip: !completionDisabled && !habit.isGeneral && !logged, canReschedule: overdue && !completionDisabled, canAddSubHabit: true })
   const menuActions: Record<string, () => void> = {
     edit: () => openEdit(),
-    skip: () => { skipHabit.mutate({ habitId, date: dateStr }) },
+    skip: () => { void runWrite(() => skipHabit.mutateAsync({ habitId, date: dateStr }), t('common.error')) },
     reschedule: () => setRescheduleOpen(true),
     add: openSubHabitCreation,
     move: () => setMoveIntent({ key: Date.now(), accountGeneration: getAccountGeneration(), habitId, bulkIds: null, sourceHabits: new Map([[habit.id, habit]]) }),
@@ -822,7 +823,7 @@ function HabitDetailContent({ habitId, date, fromToday = false, parentId, profil
         </div>
         <div className="flex min-w-0 flex-col gap-6">
           <div>
-            <HabitWords habit={habit} wide={wideDesktop} cleanDays={cleanDays} line={kids ? progressLine : line} logged={logged} canUseReminderTime={Boolean(habit.dueTime) && !kids} onLog={() => { void writeLog(habitId, logged ? 'unlog' : 'log') }} onUseReminderTime={() => setTakenOpen(true)} completionDisabled={completionDisabled} />
+            <HabitWords habit={habit} wide={wideDesktop} cleanDays={cleanDays} line={kids ? progressLine : line} logged={logged} canUseReminderTime={Boolean(habit.dueTime) && !kids} onLog={() => { void writeLog(habitId, logged ? 'unlog' : 'log') }} onUseReminderTime={() => setTakenOpen(true)} completionDisabled={completionDisabled} completionReason={completionReason} />
             <LogDateError visible={invalidLogDate?.date === dateStr && invalidLogDate.habitId === habitId} />
             <CompletionBoundaryReason disabled={completionDisabled} reason={completionReason} />
             <LogsFailure failed={logsQuery.isError} known={logsKnown} onRetry={retryLogs} />

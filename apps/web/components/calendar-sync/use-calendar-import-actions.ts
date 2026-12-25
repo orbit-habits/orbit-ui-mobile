@@ -110,15 +110,14 @@ export function useCalendarImportActions(data: CalendarImportData, reviewMode: b
   function importSelected() {
     if (!isProUser || !isOnline || selectedIds.size === 0) return
     const importAccount = getAccountGeneration()
-    const isCurrent = () => getAccountGeneration() === importAccount
     setActionError(null)
     setWizardStage('importing')
     const habits = reviewMode
       ? buildCalendarAutoSyncImportRequest(suggestions.filter((suggestion) => selectedIds.has(suggestion.event.id)), weekStartDay).habits
       : buildCalendarSyncImportRequest(events.filter((event) => selectedIds.has(event.id)), weekStartDay).habits
-    void createHabitsInChunks(habits, (chunk) => bulkCreateHabits.mutateAsync({ habits: chunk }), isCurrent).then(
-      (result) => { if (isCurrent()) finishImport(result.results) },
-      (error: unknown) => { if (isCurrent()) fail(error) },
+    void createHabitsInChunks(habits, (chunk) => bulkCreateHabits.mutateAsync({ habits: chunk })).then(
+      (result) => { if (getAccountGeneration() === importAccount) finishImport(result.results) },
+      (error: unknown) => { if (getAccountGeneration() === importAccount) fail(error) },
     )
   }
 

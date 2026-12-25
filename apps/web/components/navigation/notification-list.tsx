@@ -6,8 +6,6 @@ import { useTranslations } from 'next-intl'
 import { ListScope } from '@/components/motion/list-motion'
 import { InlineLoadError } from '@/components/ui/inline-load-error'
 import { VirtualRows } from '@/components/ui/virtual-rows'
-import { noticeRowHeight } from '@/lib/row-heights'
-import type { RowRoom } from '@/lib/text-lines'
 import { NotificationRow } from './notification-row'
 
 interface NotificationListProps {
@@ -21,7 +19,8 @@ interface NotificationListProps {
   onLoadMore: () => void
 }
 
-const rowHeight = ({ item }: { item: NotificationItem }, room: RowRoom) => noticeRowHeight(item, room)
+const ROW_HEIGHT = 72
+const rowHeight = () => ROW_HEIGHT
 
 /** The notices as one plain column. The empty, loading and error states are whole screens of the inbox. */
 export function NotificationList({ items, scope, onOpen, onDelete, hasMore, isLoadingMore, loadMoreFailed, onLoadMore }: Readonly<NotificationListProps>) {

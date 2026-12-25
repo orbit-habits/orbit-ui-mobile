@@ -2,21 +2,11 @@ import React, { type ComponentType } from 'react'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { API } from '@orbit/shared/api'
-import { habitDetailSchema } from '@orbit/shared/types/habit'
 import { createMockGamificationProfile, createMockHabitScheduleItem, createMockProfile, createMockRetrospectiveMetrics } from '@orbit/shared/__tests__/factories'
-import { habitKeys } from '@orbit/shared/query'
-import type { CalendarMonthResponse } from '@orbit/shared/types/habit'
 import CalendarScreen from '@/app/(tabs)/calendar'
 import ProgressScreen from '@/app/(tabs)/progress'
-import { useCreateHabit } from '@/hooks/use-create-habit'
-import { useDeleteHabit } from '@/hooks/use-delete-habit'
 import { useGamificationProfile } from '@/hooks/use-gamification'
-import { useLogHabit, useSkipHabit } from '@/hooks/use-habit-logging'
-import { useHabitDetail, useHabitLogs, useHabits } from '@/hooks/use-habit-queries'
-import { useReorderHabits } from '@/hooks/use-reorder-habits'
-import { useRestoreHabit } from '@/hooks/use-restore-habit'
-import { useUpdateChecklist } from '@/hooks/use-update-checklist'
-import { useUpdateHabit } from '@/hooks/use-update-habit'
+import { useLogHabit } from '@/hooks/use-habit-logging'
 import { queryClient } from '@/lib/query-client'
 import { useAuthStore } from '@/stores/auth-store'
 
@@ -53,17 +43,14 @@ vi.mock('expo-crypto', () => ({ randomUUID: () => crypto.randomUUID() }))
 vi.mock('expo-web-browser', () => ({ openBrowserAsync: vi.fn(), openAuthSessionAsync: vi.fn(), maybeCompleteAuthSession: vi.fn() }))
 
 const HABIT = '11111111-1111-4111-8111-111111111111'
-const TODAY = { dateFrom: '2026-09-12', dateTo: '2026-09-12' }
 const habit = createMockHabitScheduleItem({ id: HABIT })
-let monthTitle = 'Before'
 
 const BODIES: Record<string, () => unknown> = {
   [API.profile.get]: () => createMockProfile({ hasProAccess: true }),
   [API.gamification.profile]: () => createMockGamificationProfile(),
-  [API.habits.logs(HABIT)]: () => [],
-  [API.habits.get(HABIT)]: () => habitDetailSchema.parse({ ...habit, children: [] }),
+  [API.habits.log(HABIT)]: () => ({ logId: 'log-1', isFirstCompletionToday: false, currentStreak: 1 }),
   [API.habits.widget]: () => [],
-  [API.habits.calendarMonth]: () => ({ habits: [{ ...habit, title: monthTitle }], logs: {} }),
+  [API.habits.calendarMonth]: () => ({ habits: [], logs: {} }),
   [API.habits.list]: () => ({ items: [habit], page: 1, pageSize: 200, totalCount: 1, totalPages: 1 }),
   [API.calendar.events]: () => [],
   [API.calendar.calendars]: () => [],
@@ -77,34 +64,23 @@ const BODIES: Record<string, () => unknown> = {
   }),
 }
 
-const WRITE_ANSWERS: Record<string, unknown> = {
-  [API.habits.log(HABIT)]: { logId: 'log-1', isFirstCompletionToday: false, currentStreak: 1 },
-  [API.habits.create]: { id: '22222222-2222-4222-8222-222222222222' },
-}
+let requests: string[] = []
+let log: ReturnType<typeof useLogHabit>
 
-let reads: URL[] = []
-let heldMonth: Promise<void> | null = null
-let writes: ReturnType<typeof useHabitWrites>
-
-const count = (endpoint: string) => reads.filter(({ pathname }) => pathname === endpoint).length
-const countToday = () => reads.filter(({ pathname, searchParams }) => pathname === API.habits.list && searchParams.get('dateFrom') === TODAY.dateFrom).length
+const count = (endpoint: string) => requests.filter((path) => path === endpoint).length
 const settle = () => TestRenderer.act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)) })
 
 async function settleReads() {
   await vi.waitFor(async () => {
     await settle()
     expect(queryClient.isFetching()).toBe(0)
-  }, { timeout: 4_000 })
-}
-
-function open(tab: TabName) {
-  TestRenderer.act(() => {
-    for (const effect of tabs.effects) if (effect.tab === tab) effect.cleanup = effect.run()
   })
 }
 
 async function focus(tab: TabName) {
-  open(tab)
+  TestRenderer.act(() => {
+    for (const effect of tabs.effects) if (effect.tab === tab) effect.cleanup = effect.run()
+  })
   await settleReads()
 }
 
@@ -114,23 +90,9 @@ function blur(tab: TabName) {
   })
 }
 
-function useHabitWrites() {
-  return {
-    log: useLogHabit(), skip: useSkipHabit(), edit: useUpdateHabit(), tick: useUpdateChecklist(),
-    create: useCreateHabit(), reorder: useReorderHabits(), remove: useDeleteHabit(), restore: useRestoreHabit(),
-  }
-}
-
 function TodayProbe() {
   useGamificationProfile()
-  useHabits(TODAY)
-  writes = useHabitWrites()
-  return null
-}
-
-function OpenHabitProbe() {
-  useHabitDetail(HABIT)
-  useHabitLogs(HABIT)
+  log = useLogHabit()
   return null
 }
 
@@ -144,11 +106,8 @@ async function mount(Screen: ComponentType, tab: TabName = 'calendar') {
   await settleReads()
 }
 
-const logHabit = () => writes.log.mutateAsync({ habitId: HABIT, intent: 'log' })
-const editTitle = () => writes.edit.mutateAsync({ habitId: HABIT, data: { title: 'After', isBadHabit: false } })
-
-async function write(send: () => Promise<unknown>) {
-  await TestRenderer.act(async () => { await send() })
+async function logOnce() {
+  await TestRenderer.act(async () => { await log.mutateAsync({ habitId: HABIT, intent: 'log' }) })
   await settleReads()
 }
 
@@ -158,24 +117,14 @@ const readCounts = () => ({
   gamification: count(API.gamification.profile),
 })
 
-const monthTitles = () => queryClient.getQueriesData<CalendarMonthResponse>({ queryKey: habitKeys.calendarPrefix() })
-  .flatMap(([, month]) => month?.habits.map(({ title }) => title) ?? [])
-
-describe('the reads of one write with Calendário and Progresso visited', () => {
+describe('the reads of one log with Calendário and Progresso visited', () => {
   beforeEach(async () => {
-    reads = []
-    heldMonth = null
-    monthTitle = 'Before'
-    vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
-      const url = new URL(typeof input === 'string' || input instanceof URL ? String(input) : input.url)
-      if (init?.method && init.method !== 'GET') {
-        const answer = WRITE_ANSWERS[url.pathname]
-        return answer ? Response.json(answer) : new Response(null, { status: 204 })
-      }
-      reads.push(url)
-      const body = BODIES[url.pathname]?.()
-      if (url.pathname === API.habits.calendarMonth) await heldMonth
-      return body ? Response.json(body) : Response.json({ error: 'Not stubbed' }, { status: 404 })
+    requests = []
+    vi.stubGlobal('fetch', (input: RequestInfo | URL) => {
+      const path = new URL(typeof input === 'string' || input instanceof URL ? String(input) : input.url).pathname
+      requests.push(path)
+      const body = BODIES[path]
+      return Promise.resolve(body ? Response.json(body()) : Response.json({ error: 'Not stubbed' }, { status: 404 }))
     })
     useAuthStore.setState({ user: { userId: 'user-1', name: 'Ada', email: 'ada@example.com' }, sessionPhase: 'signed-in', isAuthenticated: true })
     await mount(CalendarScreen, 'calendar')
@@ -195,7 +144,7 @@ describe('the reads of one write with Calendário and Progresso visited', () => 
   it('reads no hidden figure on a log on Hoje, then reads each one when its tab gets focus', async () => {
     const before = readCounts()
 
-    await write(logHabit)
+    await logOnce()
 
     expect(readCounts()).toEqual(before)
     expect(count(API.profile.get)).toBeGreaterThan(1)
@@ -211,72 +160,8 @@ describe('the reads of one write with Calendário and Progresso visited', () => 
     await focus('calendar')
     const before = readCounts()
 
-    await write(logHabit)
+    await logOnce()
 
     expect(readCounts()).toEqual({ ...before, calendar: before.calendar + 1 })
-  })
-
-  it.each<[string, number, () => Promise<unknown>]>([
-    ['a skip', 1, () => writes.skip.mutateAsync({ habitId: HABIT, date: TODAY.dateFrom })],
-    ['a title edit', 0, editTitle],
-    ['a checklist tick', 0, () => writes.tick.mutateAsync({ habitId: HABIT, items: [{ text: 'Water', isChecked: true }] })],
-    ['a new habit', 1, () => writes.create.mutateAsync({ title: 'After' })],
-    ['a new order', 0, () => writes.reorder.mutateAsync({ positions: [{ habitId: HABIT, position: 1 }] })],
-    ['a delete', 0, () => writes.remove.mutateAsync(HABIT)],
-    ['a restore', 0, () => writes.restore.mutateAsync(HABIT)],
-  ])('reads Hoje and no hidden figure after %s, then the new month when Calendário gets focus', async (_name, rewardReads, send) => {
-    const before = readCounts()
-    const todayBefore = countToday()
-
-    monthTitle = 'After'
-    await write(send)
-
-    expect(readCounts()).toEqual({ ...before, gamification: before.gamification + rewardReads })
-    expect(countToday()).toBeGreaterThan(todayBefore)
-
-    await focus('calendar')
-    expect(count(API.habits.calendarMonth)).toBe(before.calendar + 1)
-    expect(monthTitles()).toEqual(['After'])
-
-    await focus('progress')
-    expect(count(API.habits.retrospective)).toBe(before.retrospective + 1)
-  })
-
-  it('reads the calendar at once on an edit while Calendário shows', async () => {
-    await focus('calendar')
-    const before = readCounts()
-
-    await write(editTitle)
-
-    expect(readCounts()).toEqual({ ...before, calendar: before.calendar + 1 })
-  })
-
-  it('reads the open habit again after an edit on it', async () => {
-    await mount(OpenHabitProbe)
-    const before = { detail: count(API.habits.get(HABIT)), logs: count(API.habits.logs(HABIT)) }
-
-    await write(editTitle)
-
-    expect(count(API.habits.get(HABIT))).toBe(before.detail + 1)
-    expect(count(API.habits.logs(HABIT))).toBe(before.logs + 1)
-  })
-
-  it('shows the new month when an edit overtakes a month read that the person left', async () => {
-    await queryClient.invalidateQueries({ queryKey: habitKeys.calendarPrefix(), refetchType: 'none' })
-    let answerOldMonth = () => {}
-    heldMonth = new Promise((resolve) => { answerOldMonth = resolve })
-    const monthReads = count(API.habits.calendarMonth)
-    open('calendar')
-    await vi.waitFor(() => { expect(count(API.habits.calendarMonth)).toBe(monthReads + 1) })
-    blur('calendar')
-    heldMonth = null
-
-    monthTitle = 'After'
-    await TestRenderer.act(editTitle)
-    answerOldMonth()
-    await settleReads()
-    await focus('calendar')
-
-    expect(monthTitles()).toEqual(['After'])
   })
 })

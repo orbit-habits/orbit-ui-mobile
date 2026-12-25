@@ -8,8 +8,7 @@ import { useConversationComposerId } from './conversation-composer-motion'
 import { TypedTextarea } from '@/components/ui/typed-textarea'
 import { PersonalText } from '@/components/ui/personal-text'
 
-import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type ClipboardEventHandler } from 'react'
-import { flushSync } from 'react-dom'
+import { useEffect, useId, useRef, useState, useSyncExternalStore, type ClipboardEventHandler } from 'react'
 import {
   type ComposerAttachWords,
   type ComposerAttachment,
@@ -93,7 +92,7 @@ function SuggestionStrip({ suggestions: all, label, layout: arrangement = 'line'
   const drawnChips = suggestions.map(({ id, label: words }) => `${id} ${words}`).join('\n')
   const layoutRef = useRef<HTMLDivElement>(null)
   const [layout, setLayout] = useState({ availableWidth: 0, shown: Number.MAX_SAFE_INTEGER })
-  useLayoutEffect(() => {
+  useEffect(() => {
     const host = layoutRef.current!
     const observer = new ResizeObserver(() => {
       const availableWidth = host.getBoundingClientRect().width
@@ -103,8 +102,7 @@ function SuggestionStrip({ suggestions: all, label, layout: arrangement = 'line'
       })
       const shown = fittingWays(chipWidths, availableWidth > 0 ? availableWidth : Number.POSITIVE_INFINITY, SUGGESTION_GAP)
       const next = { availableWidth, shown }
-      // WHY: the size comes before the paint, so the first picture holds only the suggestions that fit. https://react.dev/reference/react-dom/flushSync
-      flushSync(() => setLayout(previous => previous.availableWidth === next.availableWidth && previous.shown === next.shown ? previous : next))
+      setLayout(previous => previous.availableWidth === next.availableWidth && previous.shown === next.shown ? previous : next)
     })
     observer.observe(host)
     host.querySelectorAll('[data-suggestion-content]').forEach(content => observer.observe(content))

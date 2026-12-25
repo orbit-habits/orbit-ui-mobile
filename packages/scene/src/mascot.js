@@ -17,8 +17,6 @@ const RING = {
 const MOON = { radius: 0.17, rest: 2.6 };
 const EYE = { x: 0.35, top: 0.47, bottom: 0.13, radius: 0.11, middle: 0.3 };
 const HAPPY = { half: 0.22, foot: 0.22, peak: 0.6, radius: 0.085, x: 0.36 };
-/** How far the shade of the ring goes out from it, so that it passes the lowest point of a tall planet. */
-const SHADE_REACH = 11;
 const SIDE = 16;
 const CAP = 10;
 const RINGS = 7;
@@ -73,7 +71,7 @@ export class Orbit {
     // The shade of the planet starts where the tone of the ring ends, so the two are one shape.
     this.bodyInk = paint(world.body, { edge: 0.04 });
     this.ringInk = paint(world.body, { edge: -0.75 });
-    this.shadeInk = { program: "ringShade", planet: [0, 0, 0, 1], shade: rgb(world.body[1]), squash: 1, lean: [1, 0], reach: [RING.radius, 0], twoSided: false, clear: false };
+    this.shadeInk = { program: "ringShade", planet: [0, 0, 0, 1], shade: rgb(world.body[1]), twoSided: false, clear: false };
     this.moonInk = paint(world.moon, { edge: -0.1 });
     this.eyes = [-1, 1].map((side) => ({ side, ink: eyeInk(rgb(world.eyes)) }));
     this.head = new Thing().add(new Solid(PLANET, this.bodyInk), ...this.eyes.map(({ ink }) => new Solid(eyeGeometry, ink)));
@@ -102,7 +100,6 @@ export class Orbit {
   /**
    * look: [x, y] from -1 to 1, where the face points. glance: the same for the eyes alone, which lead the head.
    * blink: 0 open, 1 closed. happy: 0 to 1. wide: the eye height, 1 at rest. squash: 1 at rest, below 1 flat.
-   * lean: the body alone, in radians. roll: the body with its ring, so half a turn stands it on its head.
    * tilt: an extra ring tilt in radians. turn: ring turns. moon: the moon angle from its rest place.
    */
   pose({
@@ -115,18 +112,14 @@ export class Orbit {
     wide = 1,
     squash = 1,
     lean = 0,
-    roll = 0,
     tilt = 0,
     turn = 0,
     moon = 0,
   }) {
     this.group.position.set(...at);
     this.group.scale.setScalar(size);
-    this.group.rotation.set(0, 0, roll);
-    this.shadeInk.planet = [...at, size];
-    this.shadeInk.squash = squash;
-    this.shadeInk.lean = [Math.cos(lean + roll), Math.sin(lean + roll)];
-    this.shadeInk.reach[1] = SHADE_REACH * Math.max(0, Math.cos(roll));
+    this.group.rotation.set(0, 0, 0);
+    this.shadeInk.planet = [...at, size * Math.min(1, squash)];
     this.body.scale.set(1 / Math.sqrt(squash), squash, 1 / Math.sqrt(squash));
     this.body.rotation.z = lean;
     this.head.rotation.set(-look[1] * 0.62, look[0] * 0.78, 0, "YXZ");

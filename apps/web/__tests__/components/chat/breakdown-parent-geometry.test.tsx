@@ -40,7 +40,7 @@ afterAll(async () => { await closeChrome(browserLaunch) }, 30_000)
 it.each([320, 412, 1352].flatMap(width => ['en', 'pt-BR'].flatMap(locale => ['light', 'dark'].flatMap(theme => [1, 2].map(textScale => ({ width, locale, theme, textScale }))))))('keeps the grouping choice readable and focusable at $width in $locale, $theme, text scale $textScale', async ({ width, locale, theme, textScale }) => {
   const messages = locale === 'en' ? en : pt
   const { container } = render(<NextIntlClientProvider locale={locale} messages={messages} timeZone="UTC">
-    <div style={{ width: Math.min(width, 740), padding: 16 }}><BreakdownSuggestion parentName="House routine" subHabits={breakdownSubHabits} onConfirmed={vi.fn()} /></div>
+    <div style={{ width: Math.min(width, 740), padding: 16 }}><BreakdownSuggestion parentName="House routine" subHabits={breakdownSubHabits} onConfirmed={vi.fn()} onCancelled={vi.fn()} /></div>
   </NextIntlClientProvider>)
   const variables = Object.entries(resolveWebThemeVariables('orange', theme as 'light' | 'dark')).map(([key, value]) => `${key}:${value}`).join(';')
   const page = await browser.newPage({ viewport: { width, height: 915 } })

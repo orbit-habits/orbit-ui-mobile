@@ -22,8 +22,7 @@ import {
   dismissPendingGoogleAuthSession,
   getPendingGoogleAuthVerifier,
   markPendingGoogleAuthSession,
-  recoverPendingGoogleAuthCallbackUrl,
-  releasePendingGoogleAuthSession,
+  setPendingGoogleAuthCallbackUrl,
 } from './google-auth-callback'
 
 export type MobileGoogleAuthResult =
@@ -72,8 +71,7 @@ async function openGoogleAuthSession(authorizeUrl: string, returnUrlAttemptId: s
     await clearPendingGoogleAuthSession(returnUrlAttemptId)
     return { type: result.type }
   } else {
-    if (!await recoverPendingGoogleAuthCallbackUrl(result.url)) {
-      releasePendingGoogleAuthSession()
+    if (!setPendingGoogleAuthCallbackUrl(result.url, returnUrlAttemptId)) {
       throw new Error('Invalid OAuth state')
     }
     callbackUrl = result.url

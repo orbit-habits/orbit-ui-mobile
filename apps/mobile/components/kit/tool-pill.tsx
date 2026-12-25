@@ -7,12 +7,12 @@ import { Press } from './press'
 import { SIZES } from './sizes'
 
 /** An action of a screen that is not its main one: a 44 high pill with an icon and a word. */
-export function ToolPill({ icon: Drawn, onPress, disabled, name, expanded, proposed, hint, children }: Readonly<ToolPillProps & { children: ReactNode }>) {
+export function ToolPill({ icon: Drawn, onPress, disabled, name, proposed, hint, children }: Readonly<ToolPillProps & { children: ReactNode }>) {
   const tokens = usePaperTokens()
   return (
-    <Press accessibilityRole="button" accessibilityLabel={name ?? (typeof children === 'string' ? children : undefined)} accessibilityHint={hint} accessibilityState={disabled || expanded !== undefined ? { ...(disabled ? { disabled: true } : {}), ...(expanded === undefined ? {} : { expanded }) } : undefined} disabled={disabled} onPress={onPress} style={[styles.tool, { backgroundColor: expanded ? tokens.fg1 : tokens.bgElev2 }, disabled ? styles.disabled : null]}>
-      {Drawn ? <Drawn size={20} strokeWidth={1.8} color={expanded ? tokens.bg : tokens.fg1} /> : null}
-      <Text maxFontSizeMultiplier={KIT_FONT_SCALE} style={[kitType.pill, { color: expanded ? tokens.bg : proposed ? tokens.fg3 : tokens.fg1 }]}>{children}</Text>
+    <Press accessibilityRole="button" accessibilityLabel={name ?? (typeof children === 'string' ? children : undefined)} accessibilityHint={hint} accessibilityState={disabled ? { disabled: true } : undefined} disabled={disabled} onPress={onPress} style={[styles.tool, { backgroundColor: tokens.bgElev2 }, disabled ? styles.disabled : null]}>
+      {Drawn ? <Drawn size={20} strokeWidth={1.8} color={tokens.fg1} /> : null}
+      <Text maxFontSizeMultiplier={KIT_FONT_SCALE} style={[kitType.pill, { color: proposed ? tokens.fg3 : tokens.fg1 }]}>{children}</Text>
     </Press>
   )
 }

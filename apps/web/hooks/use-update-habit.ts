@@ -2,8 +2,8 @@
 
 import { applyHabitStructurePatch } from '@orbit/shared/hooks'
 import { useQueryClient } from '@tanstack/react-query'
-import { habitKeys,rollbackCachedHabitPatch,restoreCachedHabitDetails,invalidateHabitParentDetails,invalidateHabitDependents,profileKeys,habitListMutationKey,restoreCachedHabitLists } from '@orbit/shared/query'
-import { snapshotHabitLists,buildOptimisticHabitPatch } from '@/lib/habit-mutation-helpers'
+import { habitKeys,rollbackCachedHabitPatch,restoreCachedHabitDetails,invalidateHabitParentDetails,invalidateHabitDependents,profileKeys,habitListMutationKey } from '@orbit/shared/query'
+import { snapshotHabitLists,buildOptimisticHabitPatch,restoreHabitLists } from '@/lib/habit-mutation-helpers'
 import type { UpdateHabitRequest } from '@orbit/shared/types/habit'
 import { updateHabit as updateHabitAction } from '@/lib/actions/habits'
 import { useAccountScopedMutation } from '@/hooks/use-account-scoped-mutation'
@@ -22,6 +22,7 @@ export function useUpdateHabit() {
       await Promise.all([
         queryClient.cancelQueries({ queryKey: habitKeys.lists() }),
         queryClient.cancelQueries({ queryKey: habitKeys.details() }),
+        queryClient.cancelQueries({ queryKey: data.parentId != null || data.clearParent === true ? habitKeys.fullDetails() : habitKeys.fullDetail(habitId) }),
       ])
       if (!account.stillCurrent()) throw new Error('Account changed')
 
@@ -34,7 +35,7 @@ export function useUpdateHabit() {
 
     onError: (_err, { habitId }, context) => {
       if (context?.movesParent) {
-        restoreCachedHabitLists(queryClient, context.previousLists)
+        restoreHabitLists(queryClient, context.previousLists)
         void queryClient.invalidateQueries({ queryKey: habitKeys.lists() })
       } else if (context) rollbackCachedHabitPatch(queryClient, context.previousLists, habitId, context.patch)
       if (context?.previousDetails) restoreCachedHabitDetails(queryClient, context.previousDetails)

@@ -2,7 +2,7 @@ import reminderWire from '@orbit/shared/test-support/fixtures/habit-reminder-wir
 import { habitScheduleChildSchema } from '@orbit/shared/types/habit'
 import { afterEach, beforeEach, describe, expect, expectTypeOf, it, vi } from 'vitest'
 import { QueryClient, QueryObserver } from '@tanstack/react-query'
-import { AppState, Platform } from 'react-native'
+import { Platform } from 'react-native'
 import { API } from '@orbit/shared/api'
 import {
   gamificationKeys,
@@ -10,7 +10,6 @@ import {
   habitKeys,
   profileKeys,
   tagKeys,
-  updateCachedHabitLists,
 } from '@orbit/shared/query'
 import { formatAPIDate } from '@orbit/shared/utils'
 import { __setOrbitWidgetModuleForTests } from '@/lib/orbit-widget'
@@ -23,6 +22,7 @@ import {
   finalizeHabitMutation,
   optimisticMoveHabitParent,
   snapshotHabitLists,
+  updateHabitLists,
 } from '@/lib/habit-mutation-helpers'
 import type { Goal } from '@orbit/shared/types/goal'
 import type {
@@ -37,7 +37,6 @@ const settleWidget = () => new Promise((resolve) => setTimeout(resolve, 20))
 
 beforeEach(async () => {
   Platform.OS = 'android'
-  AppState.currentState = 'background'
   widgetSyncs.length = 0
   __setOrbitWidgetModuleForTests({
     saveToken: () => Promise.resolve(),
@@ -81,7 +80,7 @@ it('invalidates all search pages at settlement while isolating them from optimis
   for (const key of keys) queryClient.setQueryData(key, response)
   queryClient.setQueryData(habitKeys.list({}), response.items)
   expect(snapshotHabitLists(queryClient)).toHaveLength(1)
-  updateCachedHabitLists(queryClient, () => [])
+  updateHabitLists(queryClient, () => [])
   expect(queryClient.getQueryData(habitKeys.list({}))).toEqual([])
   for (const key of keys) expect(queryClient.getQueryData(key)).toEqual(response)
   finalizeHabitMutation(queryClient, undefined, null)
@@ -178,7 +177,7 @@ describe('finalizeHabitMutation', () => {
 
   it('invalidates habit-related caches and refreshes the widget on success', async () => {
     const keys = [
-      habitKeys.lists(), habitKeys.calendarPrefix(), habitKeys.summaryPrefix(), habitKeys.detail('habit-1'),
+      habitKeys.lists(), habitKeys.calendarPrefix(), habitKeys.summaryPrefix(), habitKeys.detail('habit-1'), habitKeys.fullDetail('habit-1'),
       habitKeys.logs('habit-1'), habitKeys.metrics('habit-1'), habitKeys.count(), goalKeys.lists(), profileKeys.all, gamificationKeys.all,
     ]
     seed(keys)

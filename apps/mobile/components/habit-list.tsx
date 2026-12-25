@@ -534,8 +534,7 @@ function useHabitListModel(parameters: HabitListModelInputs) {
   const habitRowActions = useHabitRowActions(parentPromptQueue, habitListModalState, habitListCollapse, confirmations, parameters, habitListDrill, habitListMoveActions, habitListSubHabitActions, habitListQueries, habitListRoots)
   const readRowState = useHabitRowState(habitListCollapseState, habitListSelectionState, habitListProgress)
   const habitRowRendering = useHabitRowRendering(readRowState, habitListAccount, habitListItems, parameters, habitRowActions)
-  const rows = useHabitListRows({ motion: habitListPresentation.presentation, progress: habitListProgress, items: habitListItems,
-    queries: habitListQueries, selection: habitListSelectionState, collapse: habitListCollapseState })
+  const rows = useHabitListRows(habitListPresentation.presentation, readRowState, habitListItems, habitListQueries)
   const habitListItemRendering = useHabitListItemRendering(habitListPresentation, parameters, habitListAccount, habitRowRendering, habitListItems, drag)
   const dial = {
     roots: habitListRoots.visibleHabits,

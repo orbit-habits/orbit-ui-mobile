@@ -5,7 +5,10 @@ import {
   invalidateHabitFamily,
   profileKeys,
   refetchHabitLists, refetchHabitDetails,
+  restoreCachedHabitLists,
   tagKeys,
+  updateCachedHabitLists,
+  updateHabitListsForDate as updateCachedHabitListsForDate,
   type HabitListKey,
   type HabitListSnapshots,
   type ShownQuery,
@@ -42,12 +45,18 @@ export function snapshotHabitLists(queryClient: QueryClient): HabitListSnapshots
   }).filter((entry): entry is [HabitListKey, HabitScheduleItem[] | undefined] => entry[0][0] === 'habits' && entry[0][1] === 'list')
 }
 
+export function restoreHabitLists(
+  queryClient: QueryClient,
+  snapshots: HabitListSnapshots,
+): void {
+  restoreCachedHabitLists(queryClient, snapshots)
+}
+
 export function restoreHabitCompletionForIds(
   queryClient: QueryClient,
   snapshots: HabitListSnapshots,
   habitIds: ReadonlySet<string>,
 ): void {
-  if (habitIds.size === 0) return
   for (const [key, snapshot] of snapshots) {
     if (!snapshot) continue
     queryClient.setQueryData<HabitScheduleItem[]>(key, (current) => {
@@ -57,6 +66,17 @@ export function restoreHabitCompletionForIds(
       ))
     })
   }
+}
+
+export function updateHabitLists(
+  queryClient: QueryClient,
+  updater: (items: HabitScheduleItem[]) => HabitScheduleItem[],
+): void {
+  updateCachedHabitLists(queryClient, updater)
+}
+
+export function updateHabitListsForDate(...parameters: Parameters<typeof updateCachedHabitListsForDate>): void {
+  updateCachedHabitListsForDate(...parameters)
 }
 
 export function adjustHabitCount(queryClient: QueryClient, delta: number): void {

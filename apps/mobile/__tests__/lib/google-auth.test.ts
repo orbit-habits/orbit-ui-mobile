@@ -2,8 +2,7 @@ import { createHash } from 'node:crypto'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { Platform } from 'react-native'
 import { googleCodeAuthResponseSchema } from '@orbit/shared/types/auth'
-import { clearPendingGoogleAuthSession, clearPendingGoogleAuthSessionForLogin, hasPendingGoogleAuthSession,
-  recoverPendingGoogleAuthCallbackUrl, releasePendingGoogleAuthSession, setPendingGoogleAuthCallbackUrl } from '@/lib/google-auth-callback'
+import { clearPendingGoogleAuthSession, hasPendingGoogleAuthSession, setPendingGoogleAuthCallbackUrl } from '@/lib/google-auth-callback'
 import { completeGoogleAuthFromUrl, startMobileGoogleAuth } from '@/lib/google-auth'
 
 const mocks = vi.hoisted(() => ({
@@ -30,33 +29,16 @@ vi.mock('expo-crypto', () => ({
 const callback = 'https://app.useorbit.org/auth-callback'
 const loginResponse = { token: 'jwt', refreshToken: 'refresh', userId: 'user-1', name: 'Alex', email: 'alex@example.com' }
 
-const saved = new Map<string, string>()
-
 function authorizeUrl() {
   return new URL(mocks.open.mock.calls.at(-1)![0] as string)
-}
-
-async function leavePageOpen(fill: number, code: string) {
-  mocks.random.mockReset().mockResolvedValueOnce(new Uint8Array(32).fill(fill)).mockResolvedValueOnce(new Uint8Array(32).fill(fill + 1))
-  mocks.open.mockResolvedValueOnce({ type: 'dismiss' })
-  await startMobileGoogleAuth({})
-  return {
-    url: `${callback}?code=${code}&state=${authorizeUrl().searchParams.get('state')}`,
-    verifier: fill.toString(16).padStart(2, '0').repeat(32),
-  }
-}
-
-function exchanged() {
-  return JSON.parse((mocks.apiClient.mock.calls.at(-1)![1] as { body: string }).body) as { code: string; codeVerifier: string }
 }
 
 describe('mobile Google authorization code flow', () => {
   beforeEach(async () => {
     Platform.OS = 'android'
-    saved.clear()
-    mocks.saveAttempt.mockReset().mockImplementation((key: string, value: string) => { saved.set(key, value); return Promise.resolve() })
-    mocks.deleteAttempt.mockReset().mockImplementation((key: string) => { saved.delete(key); return Promise.resolve() })
-    mocks.readAttempt.mockReset().mockImplementation((key: string) => Promise.resolve(saved.get(key) ?? null))
+    mocks.saveAttempt.mockReset().mockResolvedValue(undefined)
+    mocks.deleteAttempt.mockReset().mockResolvedValue(undefined)
+    mocks.readAttempt.mockReset().mockResolvedValue(null)
     await clearPendingGoogleAuthSession()
     vi.stubEnv('EXPO_PUBLIC_GOOGLE_CLIENT_ID', 'web-client-id')
     mocks.random.mockReset()
@@ -202,71 +184,16 @@ describe('mobile Google authorization code flow', () => {
     expect(mocks.apiClient).not.toHaveBeenCalled()
   })
 
-  it.each(['first', 'second'])('signs in on the %s of two open Google pages', async (page) => {
-    const pages = { first: await leavePageOpen(10, 'first-code'), second: await leavePageOpen(20, 'second-code') }
-    const { url, verifier } = pages[page as keyof typeof pages]
-    await expect(recoverPendingGoogleAuthCallbackUrl(url)).resolves.toBe(true)
-    await expect(completeGoogleAuthFromUrl(url, 'en')).resolves.toEqual(loginResponse)
-    expect(exchanged()).toMatchObject({ code: `${page}-code`, codeVerifier: verifier })
-  })
-
-  it('signs in when the first page answers while the second page is in front', async () => {
-    const first = await leavePageOpen(10, 'first-code')
-    mocks.random.mockReset().mockResolvedValue(new Uint8Array(32).fill(20))
-    mocks.open.mockResolvedValueOnce({ type: 'success', url: first.url })
-    await expect(startMobileGoogleAuth({})).resolves.toEqual({ type: 'success', url: first.url })
-    await completeGoogleAuthFromUrl(first.url, 'en')
-    expect(exchanged()).toMatchObject({ code: 'first-code', codeVerifier: first.verifier })
-  })
-
-  it('signs in when the person started an email code while the Google page was open', async () => {
-    const page = await leavePageOpen(10, 'late-code')
-    releasePendingGoogleAuthSession()
-    await expect(recoverPendingGoogleAuthCallbackUrl(page.url)).resolves.toBe(true)
-    await completeGoogleAuthFromUrl(page.url, 'en')
-    expect(exchanged()).toMatchObject({ code: 'late-code', codeVerifier: page.verifier })
-  })
-
-  it('refuses a callback that this device did not start, and the open page still signs in', async () => {
-    mocks.open.mockResolvedValueOnce({ type: 'success', url: `${callback}?code=foreign&state=foreign` })
-    await expect(startMobileGoogleAuth({})).rejects.toThrow('Invalid OAuth state')
-    const url = `${callback}?code=own-code&state=${authorizeUrl().searchParams.get('state')}`
-    await expect(recoverPendingGoogleAuthCallbackUrl(`${callback}?code=foreign&state=foreign`)).resolves.toBe(false)
-    await expect(recoverPendingGoogleAuthCallbackUrl(url)).resolves.toBe(true)
-    await completeGoogleAuthFromUrl(url, 'en')
-    expect(exchanged().code).toBe('own-code')
-  })
-
-  it('refuses the address of another site and a page of more than ten minutes', async () => {
-    const page = await leavePageOpen(10, 'old-code')
-    releasePendingGoogleAuthSession()
-    await expect(recoverPendingGoogleAuthCallbackUrl(page.url.replace('app.useorbit.org', 'other.example'))).resolves.toBe(false)
-    vi.useFakeTimers({ now: Date.now() + 10 * 60 * 1000, toFake: ['Date'] })
-    await expect(recoverPendingGoogleAuthCallbackUrl(page.url)).resolves.toBe(false)
-    vi.useRealTimers()
-  })
-
-  it('refuses every open page after another sign-in opens the session', async () => {
-    const first = await leavePageOpen(10, 'first-code')
-    const second = await leavePageOpen(20, 'second-code')
-    await clearPendingGoogleAuthSessionForLogin()
-    await expect(recoverPendingGoogleAuthCallbackUrl(first.url)).resolves.toBe(false)
-    await expect(recoverPendingGoogleAuthCallbackUrl(second.url)).resolves.toBe(false)
-  })
-
-  it('starts a sign-in when the phone cannot read the saved attempts', async () => {
-    mocks.readAttempt.mockRejectedValueOnce(new Error('keystore'))
-    await expect(startMobileGoogleAuth({})).resolves.toMatchObject({ type: 'success' })
-  })
-
-  it('keeps the page of an earlier press when a later press does not open', async () => {
-    const first = await leavePageOpen(10, 'first-code')
-    mocks.random.mockReset().mockResolvedValue(new Uint8Array(32).fill(20))
-    mocks.open.mockResolvedValueOnce({ type: 'cancel' })
-    await expect(startMobileGoogleAuth({})).resolves.toEqual({ type: 'cancel' })
-    await expect(recoverPendingGoogleAuthCallbackUrl(`${callback}?code=x&state=${authorizeUrl().searchParams.get('state')}`)).resolves.toBe(false)
-    await expect(recoverPendingGoogleAuthCallbackUrl(first.url)).resolves.toBe(true)
-    await completeGoogleAuthFromUrl(first.url, 'en')
-    expect(exchanged()).toMatchObject({ code: 'first-code', codeVerifier: first.verifier })
+  it('rejects a dismissed attempt callback after a replacement browser attempt starts', async () => {
+    mocks.open.mockResolvedValue({ type: 'dismiss' })
+    await startMobileGoogleAuth({})
+    const oldCallback = `${callback}?code=old-code&state=${authorizeUrl().searchParams.get('state')}`
+    mocks.random.mockResolvedValue(new Uint8Array(32).fill(3))
+    await startMobileGoogleAuth({})
+    const newCallback = `${callback}?code=new-code&state=${authorizeUrl().searchParams.get('state')}`
+    expect(setPendingGoogleAuthCallbackUrl(oldCallback)).toBe(false)
+    expect(setPendingGoogleAuthCallbackUrl(newCallback)).toBe(true)
+    await expect(completeGoogleAuthFromUrl(oldCallback, 'en')).rejects.toMatchObject({ reason: 'state_mismatch' })
+    await expect(completeGoogleAuthFromUrl(newCallback, 'en')).resolves.toEqual(loginResponse)
   })
 })

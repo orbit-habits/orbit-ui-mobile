@@ -1,6 +1,6 @@
 import type { ChatResponse } from '../types/chat'
 import type { Profile } from '../types/profile'
-import { isCancelledError, type QueryClient } from '@tanstack/query-core'
+import type { QueryClient } from '@tanstack/query-core'
 import {
   apiKeyKeys,
   calendarKeys,
@@ -116,7 +116,7 @@ async function refetchAgentQueries(queryClient: QueryClient): Promise<void> {
   const results = await Promise.allSettled(
     queries.map((query) => queryClient.refetchQueries({ queryKey: query.queryKey, exact: true }, { throwOnError: true })),
   )
-  const failed = results.find((result): result is PromiseRejectedResult => result.status === 'rejected' && !isCancelledError(result.reason) && extractBackendStatus(result.reason) !== 404)
+  const failed = results.find((result): result is PromiseRejectedResult => result.status === 'rejected' && extractBackendStatus(result.reason) !== 404)
   if (failed) throw failed.reason instanceof Error ? failed.reason : new Error(String(failed.reason))
 }
 

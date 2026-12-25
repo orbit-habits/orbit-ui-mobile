@@ -35,11 +35,9 @@ describe('native sign-in in the auth composition', () => {
     vi.stubGlobal('__ORBIT_DESKTOP_LAUNCH__', undefined)
     useOnboardingDraftStore.setState(useOnboardingDraftStore.getInitialState())
     useOnboardingDraftStore.getState().bufferHabit({ title: 'Read', frequencyUnit: 'Day', frequencyQuantity: 1 })
-    useOnboardingDraftStore.setState({
-      firstLog: { habitIndex: 0, date: '2026-07-05' },
-      weekStartDay: 1,
-      goal: { title: 'Read books', targetValue: 10, unit: 'books' },
-    })
+    useOnboardingDraftStore.getState().bufferFirstLog(0, '2026-07-05')
+    useOnboardingDraftStore.getState().bufferWeekStartDay(1)
+    useOnboardingDraftStore.getState().bufferGoal({ title: 'Read books', targetValue: 10, unit: 'books' })
     useOnboardingDraftStore.getState().markOnboardingLocallyDone()
     await useOnboardingDraftStore.persist.rehydrate()
     replace.mockClear()

@@ -28,7 +28,7 @@ function Marks({ props, tokens }: Readonly<{ props: InputProps; tokens: Tokens }
 function multilineControl(props: InputProps) {
   if (!props.multiline) return { inputProps: { textAlignVertical: 'center' as const }, style: null }
   const compact = props.rows === 1
-  return { inputProps: { multiline: true, submitBehavior: props.onSubmit ? 'submit' as const : undefined, numberOfLines: compact ? undefined : props.rows, scrollEnabled: compact ? false : undefined, textAlignVertical: 'top' as const }, style: compact ? null : styles.multiline }
+  return { inputProps: { multiline: true, numberOfLines: compact ? undefined : props.rows, scrollEnabled: compact ? false : undefined, textAlignVertical: 'top' as const }, style: compact ? null : styles.multiline }
 }
 
 function restingHeightStyle(minimumHeight: number | undefined) {

@@ -79,7 +79,7 @@ function RepeatCount({ quantity, flexible, unit, locked, labels, controller }: R
   }
   return <>
     <NumberStepper value={count} min={1} lessLabel={labels.less} moreLabel={labels.more} unit={flexible && (!unit || unit === 'Week') ? t('habits.form.timesCount', { count }) : undefined} onChange={(next) => { setTyped(null); change(next) }}
-      typing={{ whole: true, text: typed?.count === count ? typed.text : String(count), label: t(flexible ? 'onboarding.flow.guided.quantity.question' : 'habits.form.frequency'), onText: typeCount }} />
+      typing={{ text: typed?.count === count ? typed.text : String(count), label: t(flexible ? 'onboarding.flow.guided.quantity.question' : 'habits.form.frequency'), onText: typeCount }} />
     <Caption>{t('habits.form.unit')}</Caption>
     <Answers label={t('habits.form.unit')} oneLine value={unit} onChange={(next) => controller.setSchedule(next, count, flexible)} options={buildHabitFrequencyUnits({ unitDay: t('habits.form.unitDay'), unitWeek: t('habits.form.unitWeek'), unitMonth: t('habits.form.unitMonth'), unitYear: t('habits.form.unitYear') })} />
   </>
@@ -273,9 +273,8 @@ function useAvoidView({ flow, formHelpers }: Readonly<DetailInput>): FlowStepVie
   return {
     question: t('habits.flow.optional.avoid'),
     line: null,
-    options: <Answers large label={t('habits.flow.optional.avoid')} value={avoid ? 'yes' : 'no'} onChange={(value, via) => {
+    options: <Answers large label={t('habits.flow.optional.avoid')} value={avoid ? 'yes' : 'no'} onChange={(value) => {
       form.setValue('isBadHabit', value === 'yes', { shouldDirty: true })
-      if (via === 'arrow') return
       if (value === 'yes') flow.replace('slipAlert')
       else flow.advance()
     }} options={[{ value: 'yes', label: t('habits.flow.optional.yes') }, { value: 'no', label: t('habits.flow.optional.no') }]} />,
@@ -295,7 +294,7 @@ function useSlipAlertView({ flow, formHelpers, fields }: Readonly<DetailInput>):
     question: t('habits.flow.optional.slipAlert'),
     line: null,
     options: <>
-      <Answers large label={t('habits.flow.optional.slipAlert')} value={enabled ? 'yes' : 'no'} onChange={(value, via) => { if (via !== 'arrow') answer(value); else if (hasProAccess) flow.controller.setSlipAlertEnabled(value === 'yes') }}
+      <Answers large label={t('habits.flow.optional.slipAlert')} value={enabled ? 'yes' : 'no'} onChange={answer}
         options={[{ value: 'yes', label: t('habits.flow.optional.yes'), hint: hasProAccess ? undefined : t('common.proBadge') }, { value: 'no', label: t('habits.flow.optional.no') }]} />
       <Caption>{t('habits.form.slipAlertDescription')}</Caption>
     </>,
@@ -310,9 +309,9 @@ function useEndDateView({ flow, formHelpers }: Readonly<DetailInput>): FlowStepV
   const setEnd = (value: string) => form.setValue('endDate', value, { shouldDirty: true })
   const base = endDateBase(flow.today, form.watch('dueDate') ?? '')
   const chosen = habitEndDateChoice(endDate, base, choosingDay)
-  const choose = (value: string, via?: 'arrow') => {
+  const choose = (value: string) => {
     setChoosingDay(value === 'day')
-    if (value === 'none') { setEnd(''); if (via !== 'arrow') flow.advance() } else if (value !== 'day' && base) setEnd(endDateAfterMonths(base, Number(value)))
+    if (value === 'none') { setEnd(''); flow.advance() } else if (value !== 'day' && base) setEnd(endDateAfterMonths(base, Number(value)))
   }
   return {
     question: t('habits.flow.optional.endDate'),

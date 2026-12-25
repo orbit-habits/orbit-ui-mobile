@@ -2,8 +2,8 @@ import { useCallback, useEffect, useId, useState } from 'react'
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { usePathname, useRouter } from 'expo-router'
 import { useTranslation } from 'react-i18next'
-import { buildAccountScopedStorageKey, readAccountScopedFlag, TRIAL_EXPIRED_SEEN_KEY, TRIAL_PAUSED_FEATURE_KEYS } from '@orbit/shared/utils'
-import { createUsePromptOverlayReservation } from '@orbit/shared/hooks'
+import { buildAccountScopedStorageKey, readAccountScopedFlag, TRIAL_EXPIRED_SEEN_KEY } from '@orbit/shared/utils'
+import { hasOpenPromptBlockingOverlay } from '@orbit/shared/stores'
 import { useTrialExpired } from '@/hooks/use-profile'
 import { useAuthStore } from '@/stores/auth-store'
 import { useUIStore } from '@/stores/ui-store'
@@ -17,7 +17,12 @@ import { useSubscriptionPlans } from '@/hooks/use-subscription-plans'
 
 const STORAGE_KEY = TRIAL_EXPIRED_SEEN_KEY
 
-const usePromptOverlayReservation = createUsePromptOverlayReservation({ useId, useEffect, useUIStore })
+const PAUSED_FEATURES = [
+  'trial.expired.astraCeiling',
+  'trial.expired.calendarSync',
+  'trial.expired.retrospective',
+  'trial.expired.proactiveAstra',
+] as const
 
 /** `suppressed` holds the notice back while the person is signed out, onboarding owns the screen or the pending Pro flag is not loaded; the notice stays mounted so a presented sheet closes through its dismissal. */
 export function TrialExpiredModal({ suppressed = false }: Readonly<{ suppressed?: boolean }>) {
@@ -37,6 +42,11 @@ export function TrialExpiredModal({ suppressed = false }: Readonly<{ suppressed?
     : { accountId, dismissed: false, alreadySeen: true }
   if (noticeState.accountId !== accountId) setNoticeState(currentNoticeState)
   const scopedKey = accountId === null ? null : buildAccountScopedStorageKey(STORAGE_KEY, accountId)
+  const promptId = useId()
+  const anotherOverlayOpen = useUIStore(hasOpenPromptBlockingOverlay)
+  const openOverlayIds = useUIStore((state) => state.openOverlayIds)
+  const unregisterOpenOverlay = useUIStore((state) => state.unregisterOpenOverlay)
+  const reservationId = `${promptId}:${scopedKey ?? ''}`
 
   useEffect(() => {
     if (scopedKey === null) return
@@ -60,8 +70,19 @@ export function TrialExpiredModal({ suppressed = false }: Readonly<{ suppressed?
   const isOpen =
     !suppressed && pathname !== '/upgrade' && !currentNoticeState.dismissed && trialExpired &&
     !currentNoticeState.alreadySeen
-  const presented = usePromptOverlayReservation(scopedKey, isOpen)
+  const reserved = openOverlayIds.includes(reservationId)
+  const presented = isOpen && reserved
   const { plans } = useSubscriptionPlans({ enabled: presented })
+  useEffect(() => {
+    if (!isOpen) {
+      if (reserved) unregisterOpenOverlay(reservationId)
+      return
+    }
+    if (!reserved && !anotherOverlayOpen) useUIStore.getState().tryReservePromptOverlay(reservationId)
+  }, [anotherOverlayOpen, isOpen, reservationId, reserved, unregisterOpenOverlay])
+  useEffect(() => {
+    return () => unregisterOpenOverlay(reservationId)
+  }, [reservationId, unregisterOpenOverlay])
 
   const hide = useCallback(() => {
     if (getAccountGeneration() !== accountGeneration) return
@@ -90,7 +111,7 @@ export function TrialExpiredModal({ suppressed = false }: Readonly<{ suppressed?
       secondaryLabel={t('trial.expired.continueFree')}
       onSecondary={hide}
     >
-      <HasList off label={t('trial.expired.heading')} items={TRIAL_PAUSED_FEATURE_KEYS.map((key) => `${t(key)} · ${t('trial.expired.paused')}`)} />
+      <HasList off label={t('trial.expired.heading')} items={PAUSED_FEATURES.map((key) => `${t(key)} · ${t('trial.expired.paused')}`)} />
       {plans ? <Caption>{t('trial.expired.savings', { percent: plans.savingsPercent })}</Caption> : null}
     </PromptMoment>
   )

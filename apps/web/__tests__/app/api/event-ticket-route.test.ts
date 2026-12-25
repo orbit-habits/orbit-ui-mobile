@@ -72,7 +72,7 @@ it.each([502, 504])('recovers from ticket route %s responses without reporting a
   const onEvent = vi.fn(() => controller.abort())
   vi.useFakeTimers()
   const running = consumeAccountEventStream({
-    appStart: { startedAt: 0, firstReadAt: 0 }, open, signal: controller.signal, onError, onOpen, onEvent, onReconnect: vi.fn(),
+    open, signal: controller.signal, onError, onOpen, onEvent, onReconnect: vi.fn(),
   })
   try {
     await vi.advanceTimersByTimeAsync(1999)
@@ -85,7 +85,7 @@ it.each([502, 504])('recovers from ticket route %s responses without reporting a
     await vi.advanceTimersByTimeAsync(1)
     expect(open).toHaveBeenCalledTimes(3)
     expect(onOpen).toHaveBeenCalledOnce()
-    expect(onEvent).toHaveBeenCalledExactlyOnceWith({ type: 'ready', connectionId: 'recovered', id: null, replayed: false })
+    expect(onEvent).toHaveBeenCalledExactlyOnceWith({ type: 'ready', connectionId: 'recovered', id: null })
     expect(onError).not.toHaveBeenCalled()
   } finally {
     controller.abort()
