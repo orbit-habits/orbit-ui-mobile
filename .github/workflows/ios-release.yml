@@ -193,7 +193,9 @@ jobs:
       - name: Upload dSYMs to Sentry
         run: |
           test -d "$RUNNER_TEMP/Orbit.xcarchive/dSYMs"
-          node_modules/.bin/sentry-cli debug-files upload --type dsym "$RUNNER_TEMP/Orbit.xcarchive/dSYMs"
+          upload() { node_modules/.bin/sentry-cli debug-files upload --type dsym "$RUNNER_TEMP/Orbit.xcarchive/dSYMs"; }
+          # WHY: sentry-cli does not repeat a request after a DNS failure, so the upload gets a second attempt.
+          upload || { sleep 30; upload; }
       - name: Export the App Store package
         working-directory: apps/mobile
         run: |

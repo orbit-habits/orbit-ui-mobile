@@ -40,9 +40,10 @@ ENV NEXT_PUBLIC_GOOGLE_CLIENT_ID=$NEXT_PUBLIC_GOOGLE_CLIENT_ID \
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates && rm -rf /var/lib/apt/lists/*
 
 # WHY: The token is a build secret, so it never enters an image layer. Without it the build uploads no source map.
+# WHY: The build sends its source maps to Sentry, and one network failure there stopped a release. The second attempt repeats only the web build.
 RUN --mount=type=secret,id=sentry_auth_token \
-    SENTRY_AUTH_TOKEN="$(cat /run/secrets/sentry_auth_token 2>/dev/null || true)" \
-    npx turbo run build --filter=@orbit/web
+    export SENTRY_AUTH_TOKEN="$(cat /run/secrets/sentry_auth_token 2>/dev/null || true)"; \
+    npx turbo run build --filter=@orbit/web || { sleep 20; npx turbo run build --filter=@orbit/web; }
 
 FROM ${NODE_IMAGE} AS runner
 WORKDIR /app

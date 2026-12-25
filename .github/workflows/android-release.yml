@@ -385,7 +385,9 @@ jobs:
           fi
 
           chmod +x gradlew
-          ./gradlew --no-daemon --build-cache -PreactNativeArchitectures=armeabi-v7a,arm64-v8a,x86_64 bundleRelease
+          bundle() { ./gradlew --no-daemon --build-cache -PreactNativeArchitectures=armeabi-v7a,arm64-v8a,x86_64 bundleRelease; }
+          # WHY: the bundle task sends the source maps to Sentry, and one network failure there must not stop a release. The second attempt keeps the finished tasks.
+          bundle || { sleep 30; bundle; }
 
       # WHY: a failure of the compiler cache must not stop a release that is built.
       - name: Report compiler cache statistics, and drop the objects that this build did not use
