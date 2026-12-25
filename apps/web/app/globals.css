@@ -1408,6 +1408,12 @@ button.chip:not(:disabled):active { background: var(--bg-hover); }
   [data-fit], [data-fit] * {
     transition-duration: 0s !important;
   }
+
+  /* WHY: a row that mounts paints once at the top of the list, and the place that the virtualizer then writes would
+     transition from there, so each row lies on the first one for a frame and a press lands on the wrong habit. */
+  .k-rows, .k-virtual-row {
+    transition-duration: 0s !important;
+  }
 }
 
 .orbit-bar-chart-column:focus-visible {
