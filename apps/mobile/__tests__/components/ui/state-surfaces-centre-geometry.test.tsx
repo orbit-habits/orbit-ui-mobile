@@ -1,5 +1,5 @@
 import React, { type ComponentProps, type ReactElement } from 'react'
-import { ScrollView, StyleSheet, View } from 'react-native'
+import { StyleSheet, View } from 'react-native'
 import { act, create } from 'react-test-renderer'
 import { afterEach, expect, it, vi } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -7,10 +7,8 @@ import NotFoundScreen from '@/app/+not-found'
 import { ChatEmptyState } from '@/components/chat/chat-empty-state'
 import { createStyles as createChatStyles } from '@/components/chat/conversation.styles'
 import { Shell412 } from '@/components/shell/shell-412'
-import { useShellScrollerClearance } from '@/components/shell/shell-scroller-clearance'
 import { ThrottleScreen } from '@/components/throttle-screen'
 import { AppErrorScreen } from '@/components/ui/app-error-boundary'
-import { ErrorState } from '@/components/ui/error-state'
 import { OverlayHost } from '@/components/ui/overlay-host'
 import { PillButton } from '@/components/ui/pill-button'
 import { createTokensV2 } from '@/lib/theme'
@@ -38,17 +36,11 @@ afterEach(async () => {
 
 const noop = () => {}
 const chatStyles = createChatStyles(createTokensV2('orange', 'dark'))
-function DestinationScroller({ children }: Readonly<{ children: ReactElement }>) {
-  return <ScrollView testID="destination-scroller" contentContainerStyle={{ flexGrow: 1, paddingBottom: useShellScrollerClearance() }}>{children}</ScrollView>
-}
 const inShell = (children: ReactElement) => <Shell412 safeAreaTop={false} notice={<></>} tabBar={<View testID="tab-bar" style={{ height: 80 }} />}>{children}</Shell412>
 
-type Free = 'destination' | 'shell' | 'safe-area'
-
-const surfaces: { name: string; free: Free; element: () => ReactElement }[] = [
-  { name: 'error', free: 'safe-area', element: () => <AppErrorScreen error={new Error('boom')} retry={noop} standalone /> },
-  { name: 'failure', free: 'safe-area', element: () => <AppErrorScreen error={{ status: 500, data: { requestId: 'req-42' } }} retry={noop} standalone /> },
-  { name: 'full-surface error', free: 'destination', element: () => inShell(<DestinationScroller><ErrorState fullSurface message="Não foi possível carregar o progresso." action={<PillButton variant="ghost">Tentar de novo</PillButton>} /></DestinationScroller>) },
+const surfaces: { name: string; element: () => ReactElement }[] = [
+  { name: 'error', element: () => <AppErrorScreen error={new Error('boom')} retry={noop} standalone /> },
+  { name: 'failure', element: () => <AppErrorScreen error={{ status: 500, data: { requestId: 'req-42' } }} retry={noop} standalone /> },
 ]
 
 const resting: { name: string; element: () => ReactElement }[] = [
@@ -77,13 +69,12 @@ async function measureBlock(element: ReactElement, width: number) {
   const parts = new Map(blockParts(root).map((host, index) => [host, `part-${index}`]))
   const boxes = measureSafeArea(root, host => parts.get(host) ?? host.props.testID, { width, height: HEIGHT })
   const blocks = [...parts.values()].map(key => boxes.get(key)!)
-  return { boxes, block: { top: Math.min(...blocks.map(box => box.top)), bottom: Math.max(...blocks.map(box => box.bottom)) } }
+  return { top: Math.min(...blocks.map(box => box.top)), bottom: Math.max(...blocks.map(box => box.bottom)) }
 }
 
-it.each(cases)('centres the $name block within 1px of its free area at $width px', async ({ free, element, width }) => {
-  const { boxes, block } = await measureBlock(element(), width)
-  const area = free === 'safe-area' ? { top: INSET, bottom: HEIGHT - INSET }
-    : { top: boxes.get(free === 'shell' ? 'shell-scroller' : 'destination-scroller')!.top, bottom: boxes.get('tab-bar')!.top }
+it.each(cases)('centres the $name block within 1px of its free area at $width px', async ({ element, width }) => {
+  const block = await measureBlock(element(), width)
+  const area = { top: INSET, bottom: HEIGHT - INSET }
   expect(area.bottom - area.top).toBeGreaterThan(block.bottom - block.top)
   expect(Math.abs((block.top + block.bottom) / 2 - (area.top + area.bottom) / 2), JSON.stringify({ area, block })).toBeLessThanOrEqual(1)
 })

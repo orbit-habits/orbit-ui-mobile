@@ -7,6 +7,7 @@ import { DayStrip } from '@/components/dates/day-strip'
 import { AchievementMark } from '@/components/gamification/achievement-mark'
 import { useProfile } from '@/hooks/use-profile'
 import { BlockFrame } from './read-block-frame'
+import { ReadBlockError } from './read-block-error'
 import { CompactFigure } from './compact-figure'
 import { FreezeBank } from '@/components/ui/freeze-bank'
 import { useStreakFreeze } from '@/hooks/use-gamification'
@@ -52,7 +53,7 @@ export function StreakCard({ streakCard }: Readonly<{ streakCard: StreakCardData
       ]}
       actions={(
         <>
-        {freeze.streakQuery.isError ? <p role="alert" className="text-sm text-[var(--status-bad-text)]">{t('chat.liveBlock.error')}</p> : null}
+        <ReadBlockError query={freeze.streakQuery} state={frameState.state} />
         </>
       )} />
   </div>

@@ -7,6 +7,7 @@ import type { PageSkeletonProps, PageSkeletonShape, SceneSpec } from '@orbit/sha
 import { DIAL_CENTER, dialLift, dialPlaces, dialSpan } from '@orbit/shared/utils'
 import { Bone } from '@/components/ui/bone'
 import { kitType } from '@/lib/theme'
+import { LongWait } from './long-wait'
 import { PaperScope, usePaperTokens } from './paper'
 import { SceneSlot, SceneStage, useSceneAnchor } from './scene-slot'
 import { SIZES } from './sizes'
@@ -262,6 +263,7 @@ export function PageSkeleton({ shape, label, rows, top, weekdays, scene }: Reado
       {shape === 'flow' ? <PaperScope tone="flip"><FlowDesk /></PaperScope> : null}
       <SceneSlot scene={waitingScene(shape, scene)} />
     </View>
+    {shape === 'flow' ? null : <LongWait left={left} right={right} />}
     </TopInset>
     </SceneStage>
   )

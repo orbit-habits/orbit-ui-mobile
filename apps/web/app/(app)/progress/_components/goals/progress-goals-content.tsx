@@ -32,7 +32,7 @@ export function ProgressGoalsContent({ goalId }: Readonly<{ goalId?: string }>) 
   const back = <TopBar onBack={() => router.replace('/progress')} backLabel={t('progressScreen.back')} />
   if (goals.isLoading) return <PageSkeleton shape="goals" top={back} label={t('progressScreen.loading')} />
   if (goals.isError && !goals.data) {
-    return <MomentScreen announce="alert" top={back} scene={{ act: 'chain', options: { target: 'sky', state: 'cut' } }} title={t('progressSun.goalsErrorTitle')} line={t('progressScreen.error')} ways={<RetryWay label={t('progressScreen.retry')} onRetry={() => void goals.refetch()} />} />
+    return <MomentScreen announce="alert" top={back} scene={{ act: 'chain', options: { target: 'sky', state: 'cut' } }} title={t('progressSun.goalsErrorTitle')} line={t('progressScreen.goalsError')} ways={<RetryWay label={t('progressScreen.retry')} onRetry={() => void goals.refetch()} />} />
   }
   if (all.length === 0) {
     return <><MomentScreen top={back} scene={{ act: 'goalFlag', options: { target: 'sky', size: 1.15 } }} title={t('progressScreen.goals.empty')} ways={<PillButton onClick={() => setCreating(true)}>{t('progressScreen.goals.createAction')}</PillButton>} />{create}</>

@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslations } from 'next-intl'
 import type { NotificationItem } from '@orbit/shared/types/notification'
 import { useNotificationInbox } from '@/hooks/use-notification-inbox'
@@ -17,6 +17,13 @@ import * as Menu from '@/components/ui/dropdown-menu'
 import { RetryWay } from '@/components/kit/ways'
 import { NotificationDetailModal } from './notification-detail-modal'
 import { NotificationList } from './notification-list'
+
+function NoAlerts({ top, failed, retrying, onRetry }: Readonly<{ top: ReactNode; failed: boolean; retrying: boolean; onRetry: () => void }>) {
+  const t = useTranslations()
+  const scene = { act: 'line', options: { target: 'sky', props: ['bottle', 'glass'], gap: 3 } } as const
+  if (!failed) return <MomentScreen top={top} scene={scene} title={t('notifications.empty')} />
+  return <MomentScreen announce="alert" top={top} scene={scene} title={t('notifications.loadError')} line={t('notifications.loadErrorNext')} ways={<RetryWay label={t('common.retry')} loading={retrying} focusableWhenLoading onRetry={onRetry} />} />
+}
 
 export function NotificationInbox() {
   const t = useTranslations()
@@ -56,11 +63,7 @@ export function NotificationInbox() {
   // WHY: A read that fails and starts again sets the query back to pending, so the skeleton would return in a loop and the error would never stay. https://tanstack.com/query/v5/docs/framework/react/guides/query-retries
   const failedBefore = !inbox.data && inbox.errorUpdateCount > 0
   if (inbox.isLoading && !failedBefore) return <PageSkeleton shape="list" label={t('common.loading')} top={back} />
-  if (inbox.visibleNotifications.length === 0) {
-    const failed = inbox.isError || failedBefore
-    return <MomentScreen announce={failed ? 'alert' : undefined} top={back} scene={{ act: 'line', options: { target: 'sky', props: ['bottle', 'glass'], gap: 3 } }}
-      title={t(failed ? 'notifications.loadError' : 'notifications.empty')} ways={failed ? <RetryWay label={t('common.retry')} loading={inbox.isFetching} focusableWhenLoading onRetry={() => void inbox.refetch()} /> : undefined} />
-  }
+  if (inbox.visibleNotifications.length === 0) return <NoAlerts top={back} failed={inbox.isError || failedBefore} retrying={inbox.isFetching} onRetry={() => void inbox.refetch()} />
   const unreadCount = inbox.visibleUnreadCount
   const title = unreadCount > 0 ? `${t('notifications.title')}|${t('notifications.newCount', { count: unreadCount })}` : t('notifications.title')
   const menu = <Menu.Trigger asChild><button ref={menuAnchorRef} type="button" className="k-ib" aria-label={t('notifications.options')} aria-expanded={menuOpen} aria-controls={menuId}>

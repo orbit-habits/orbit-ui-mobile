@@ -4,12 +4,10 @@ import { API_VERSION_HEADERS } from '@/lib/api-version'
 
 import { resolveRequestLanguage } from './resolve-request-language'
 
-import { useAppToastStore } from '@/stores/app-toast-store'
 import { useThrottleStore } from '@/stores/throttle-store'
 import {
   buildClientTimeZoneHeaders,
   extractBackendError,
-  isMissingResourceError,
   isPayGateError,
   validateApiResponse,
 } from '@orbit/shared/utils'
@@ -22,17 +20,14 @@ import { wakeUpstream } from './wake-upstream'
 type TranslateFn = (key: string) => string
 
 export interface ApiFetchBehavior {
-  handlesError?: boolean
-  /** The caller shows its own state for a missing entity, so a 404 raises no toast. Other failures still do. */
-  handlesMissing?: boolean
   handlesPayGate?: boolean
 }
 
 let _translate: TranslateFn | null = null
 
 /**
- * Register the app's translation function so apiFetch can produce
- * localised toast titles. Called once by ApiFetchI18nProvider.
+ * Register the app's translation function for the messages that a refused
+ * server action raises. Called once by ApiFetchI18nProvider.
  */
 export function setApiFetchTranslate(t: TranslateFn) {
   _translate = t
@@ -40,20 +35,6 @@ export function setApiFetchTranslate(t: TranslateFn) {
 
 export function translateApiFetchMessage(key: string): string | null {
   return _translate?.(key) ?? null
-}
-
-const TOAST_TITLES: Record<number, { fallback: string; key: string }> = {
-  400: { fallback: 'Validation error', key: 'toast.errors.validation' },
-  404: { fallback: 'Not found', key: 'toast.errors.notFound' },
-  409: { fallback: 'Conflict', key: 'toast.errors.conflict' },
-  429: { fallback: 'Too many requests', key: 'toast.errors.tooManyRequests' },
-}
-
-function getToastTitle(status: number): string {
-  const title = status >= 500
-    ? { fallback: 'Server error', key: 'toast.errors.server' }
-    : TOAST_TITLES[status] ?? { fallback: 'Something went wrong', key: 'toast.errors.unknown' }
-  return _translate ? _translate(title.key) : title.fallback
 }
 
 export class ApiError extends Error {
@@ -65,20 +46,6 @@ export class ApiError extends Error {
     this.status = status
     this.data = data
   }
-}
-
-const reportedApiErrors = new WeakSet<ApiError>()
-
-export function reportApiError(error: unknown): void {
-  if (!(error instanceof ApiError) || reportedApiErrors.has(error)) return
-  if (error.status === 401 || error.status === 426) return
-  if (isPayGateError(error)) {
-    return
-  }
-
-  reportedApiErrors.add(error)
-  const message = extractBackendError({ data: error.data })?.trim()
-  useAppToastStore.getState().showError(message || getToastTitle(error.status))
 }
 
 export async function applySessionRefreshFailure(response: Response): Promise<void> {
@@ -164,7 +131,7 @@ function extractMinVersion(body: unknown): string | null {
 }
 
 /**
- * Client-side API fetch with error categorization. When a Zod `schema` is supplied the
+ * Client-side API fetch with error categorization. A failure only throws: the screen that asked shows it. When a Zod `schema` is supplied the
  * successful response body is validated at the trust boundary and a typed `ApiClientError`
  * (502, `INVALID_RESPONSE_SCHEMA`) is thrown on mismatch; without one the body is returned
  * as-is (opt-in), so existing callers are unchanged.
@@ -197,13 +164,9 @@ export async function apiFetch<T>(
     }
 
     const backendMsg = extractBackendError({ data: body })
-    const error = new ApiError(status, backendMsg || getToastTitle(status), body, res.headers.get('retry-after'))
+    const error = new ApiError(status, backendMsg || `Request failed: ${status}`, body, res.headers.get('retry-after'))
 
-    if (status === 429 && ['GET', 'HEAD'].includes((options?.method ?? 'GET').toUpperCase())) throw error
-
-    const throttled = useThrottleStore.getState().show(status, body)
-    if (!throttled && !behavior?.handlesError && !(behavior?.handlesMissing && isMissingResourceError(error))) reportApiError(error)
-
+    if (!['GET', 'HEAD'].includes((options?.method ?? 'GET').toUpperCase())) useThrottleStore.getState().show(status, body)
     throw error
   }
 

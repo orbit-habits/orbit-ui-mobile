@@ -22,7 +22,7 @@ export function useReferral() {
   // react-doctor-disable-next-line exhaustive-deps -- code aliases query.data.code and is already in deps; react-doctor does not resolve the alias; https://github.com/thomasluizon/orbit-ui-mobile/issues/243
   const referralUrl = useMemo(() => buildReferralUrl(code, getPublicOrigin()), [code])
 
-  return pickQueryFields(query, ['error', 'isError', 'isLoading'], {
+  return pickQueryFields(query, ['isError', 'isFetching', 'isLoading', 'refetch'], {
     code,
     stats,
     referralUrl,

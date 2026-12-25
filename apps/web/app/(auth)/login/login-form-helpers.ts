@@ -2,6 +2,7 @@ import { isRecord } from '@orbit/shared/utils'
 
 import { fetchWithThrottle } from '@/lib/throttle-fetch'
 import { applySessionRefreshFailure, fetchWithUpgradeGuidance } from '@/lib/api-fetch'
+import { isPageAnswer } from '@/lib/auth-proxy'
 import { getAccountEventOrigin } from '@/lib/account-event-origin'
 import { useThrottleStore } from '@/stores/throttle-store'
 import type { useRouter } from 'next/navigation'
@@ -115,7 +116,7 @@ export async function fetchAuthEndpoint(
       : await fetchWithThrottle(url, init)
     const payload: unknown = await response.json().catch(() => null)
     if (attempt && (!attempt.isCurrent() || attempt.signal.aborted)) throw new Error('Authentication attempt changed')
-    if (!response.ok) throw new AuthFetchError(response.status, mergeRequestIdIntoBody(payload, response.headers.get('x-orbit-request-id')))
+    if (!response.ok || isPageAnswer(response)) throw new AuthFetchError(response.ok ? 502 : response.status, mergeRequestIdIntoBody(payload, response.headers.get('x-orbit-request-id')))
     if (attempt) await attempt.onSuccess(payload)
     return payload
   }

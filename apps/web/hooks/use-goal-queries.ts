@@ -12,8 +12,6 @@ import type {
 } from '@orbit/shared/types/goal'
 import { fetchJson } from '@/lib/api-fetch'
 
-const goalReadBehavior = { handlesMissing: true }
-
 export function useGoals(status?: GoalStatus | null) {
   const filters: Record<string, unknown> = {}
   if (status) filters.status = status
@@ -39,7 +37,7 @@ export function useGoals(status?: GoalStatus | null) {
 export function useGoalDetail(id: string | null) {
   return useQuery({
     queryKey: goalKeys.detail(id ?? ''),
-    queryFn: () => fetchJson<GoalDetailWithMetrics>(API.goals.detail(id ?? ''), undefined, goalReadBehavior),
+    queryFn: () => fetchJson<GoalDetailWithMetrics>(API.goals.detail(id ?? '')),
     enabled: !!id,
     staleTime: QUERY_STALE_TIMES.goals,
   })

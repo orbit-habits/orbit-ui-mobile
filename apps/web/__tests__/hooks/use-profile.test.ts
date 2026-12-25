@@ -203,7 +203,7 @@ describe('useProfile', () => {
     expect(boundaryMocks.toastError).not.toHaveBeenCalled()
   })
 
-  it('surfaces a 404 as an ApiError and shows only the backend sentence', async () => {
+  it('surfaces a 404 as an ApiError, and leaves the words to the page', async () => {
     mockErrorResponse(404, { error: 'Profile not found' })
 
     const { result } = renderHook(() => useProfile(), {
@@ -216,13 +216,11 @@ describe('useProfile', () => {
 
     expect(result.current.profile).toBeUndefined()
     expect(apiErrorFrom(result.current.error).status).toBe(404)
-    expect(boundaryMocks.toastError).toHaveBeenCalledWith(
-      'Profile not found',
-    )
+    expect(boundaryMocks.toastError).not.toHaveBeenCalled()
     expect(boundaryMocks.logout).not.toHaveBeenCalled()
   })
 
-  it('surfaces a 500 as an ApiError and shows only the backend sentence', async () => {
+  it('surfaces a 500 as an ApiError, and leaves the words to the page', async () => {
     mockErrorResponse(500, { error: 'Internal error' })
 
     const { result } = renderHook(() => useProfile(), {
@@ -235,12 +233,10 @@ describe('useProfile', () => {
 
     expect(result.current.profile).toBeUndefined()
     expect(apiErrorFrom(result.current.error).status).toBe(500)
-    expect(boundaryMocks.toastError).toHaveBeenCalledWith(
-      'Internal error',
-    )
+    expect(boundaryMocks.toastError).not.toHaveBeenCalled()
   })
 
-  it('surfaces a 503 gateway failure as a server error', async () => {
+  it('surfaces a 503 gateway failure as an ApiError, and leaves the words to the page', async () => {
     mockErrorResponse(503)
 
     const { result } = renderHook(() => useProfile(), {
@@ -252,7 +248,7 @@ describe('useProfile', () => {
     await waitFor(() => expect(result.current.isError).toBe(true))
 
     expect(apiErrorFrom(result.current.error).status).toBe(503)
-    expect(boundaryMocks.toastError).toHaveBeenCalledWith('Server error')
+    expect(boundaryMocks.toastError).not.toHaveBeenCalled()
   })
 
   it('exposes invalidate helper', async () => {

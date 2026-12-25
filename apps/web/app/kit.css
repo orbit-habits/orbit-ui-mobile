@@ -562,6 +562,7 @@ button.k-band { width: calc(100% + var(--screen-margin) * 2); text-align: start;
 .k-top-title.k-pick-title { font-family: inherit; font-size: 15px; font-weight: 600; line-height: 21px; letter-spacing: 0; padding-inline-start: 0; }
 .k-top-views { flex: 1; min-width: 0; padding-inline: 12px 4px; }
 .k-views-frame { position: relative; min-width: 0; width: 100%; }
+@media (max-width: 767px) { .k-views-frame:not([data-fitted]) { opacity: 0; } }
 .k-views-frame > [data-view-measure] { position: absolute; inset: 0 auto auto 0; height: 0; overflow: hidden; visibility: hidden; pointer-events: none; }
 .k-views [data-view-measure] span, .k-views > span { white-space: nowrap; }
 .k-views button { white-space: nowrap; text-align: start; }
@@ -788,7 +789,7 @@ p.k-note, .k-note > .k-note-words { padding-block: 12px; }
 .k-load path { stroke: var(--bg-elev-2); stroke-width: 7; stroke-linecap: round; fill: none; }
 .k-load .k-way path { stroke: var(--track-empty); stroke-width: 1.5; opacity: .55; animation: none; }
 .k-columns { display: flex; flex-direction: column; flex: 1; min-height: 0; }
-@media (max-width: 1023px) { .k-columns { margin-top: 0; } .k-ask + .k-columns { margin-top: 10px; } }
+@media (max-width: 1023px) { [data-calendar-page] .k-side { display: none; } .k-columns { margin-top: 0; } .k-ask + .k-columns { margin-top: 10px; } }
 .k-load-part { width: 100%; }
 .k-load-part i { display: block; flex: none; height: 12px; width: var(--w, 100%); border-radius: 6px; background: var(--bg-elev-2); animation: k-wave-in var(--skeleton-beat) ease-in-out calc(var(--k, 0) * 90ms) var(--skeleton-pulse-iterations); }
 .k-load-part i[data-round] { height: var(--w); border-radius: 50%; }
@@ -904,6 +905,7 @@ p.k-note, .k-note > .k-note-words { padding-block: 12px; }
 
 /* A list of any length: only the rows near the screen are mounted, each at its own place. */
 .k-rows { position: relative; }
-/* WHY: the page of the server has no measured places, so its rows follow each other until the script places them. https://tanstack.com/virtual/latest/docs/introduction */
-.k-rows:not([style]) > .k-virtual-row { position: static; }
+/* WHY: the page of the server and the first picture of the script do not know the width of the list, so the rows follow each other until the list knows their places. https://tanstack.com/virtual/latest/docs/introduction */
+.k-rows:not([data-placed]) { height: auto !important; }
+.k-rows:not([data-placed]) > .k-virtual-row { position: static; transform: none !important; }
 .k-virtual-row { position: absolute; inset: 0 0 auto; contain: layout style; }

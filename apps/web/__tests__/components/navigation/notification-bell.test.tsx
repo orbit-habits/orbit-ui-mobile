@@ -305,6 +305,7 @@ describe('alerts', () => {
     state.isError = true
     showInbox()
     expect(screen.getByRole('heading', { name: en.notifications.loadError })).toBeInTheDocument()
+    expect(screen.getByText(en.notifications.loadErrorNext)).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: en.common.retry }))
     expect(state.refetch).toHaveBeenCalledOnce()
   })

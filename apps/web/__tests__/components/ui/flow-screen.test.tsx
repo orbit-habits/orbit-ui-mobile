@@ -51,6 +51,19 @@ describe('the window of a flow', () => {
     await waitFor(() => { expect(screen.getByRole('button', { name: 'More' })).toHaveFocus() })
   })
 
+  it('takes the first control that a person can reach, and reads the style of none of the other controls for it', async () => {
+    const read = new Set<Element>()
+    const style = window.getComputedStyle.bind(window)
+    vi.spyOn(window, 'getComputedStyle').mockImplementation((element, pseudo) => { read.add(element); return style(element, pseudo) })
+    render(<FlowScreen label="New" onDismiss={() => undefined}>
+      <button type="button" disabled>Off</button><div hidden><button type="button">Away</button></div><span tabIndex={-1}>Title</span>
+      {Array.from({ length: 30 }, (_, index) => <button key={index} type="button">{`Pick ${index}`}</button>)}
+    </FlowScreen>)
+    await waitFor(() => { expect(document.activeElement).toHaveTextContent('Pick 0') })
+    expect([...read].filter((element) => element.textContent.startsWith('Pick') && element !== document.activeElement)).toHaveLength(0)
+    vi.restoreAllMocks()
+  })
+
   it('takes the focus into a moment at once, and asks for no scroll that would lay the page out', () => {
     const focus = vi.spyOn(HTMLElement.prototype, 'focus')
     render(<MomentOverlay label="New" onClose={() => undefined}><button type="button">Pick</button></MomentOverlay>)

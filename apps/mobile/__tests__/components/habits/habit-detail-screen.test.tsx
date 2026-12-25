@@ -1585,11 +1585,11 @@ describe('HabitDetailScreen', () => {
     const link = section.findAllByType('Text').find((node: TestNode) => node.props.accessibilityLabel === 'http://example.org/second')!
     await TestRenderer.act(async () => { await link.props.onPress() })
     expect(externalLinks.openURL).toHaveBeenCalledExactlyOnceWith('http://example.org/second')
-    expect(textsOf(section)).toContain('common.error')
+    expect(textsOf(section)).toContain('habits.detail.linkError')
     await TestRenderer.act(async () => { pressPillButton(section, 'common.retry'); await Promise.resolve() })
     expect(externalLinks.openURL).toHaveBeenLastCalledWith('http://example.org/second')
     expect(externalLinks.openURL).toHaveBeenCalledTimes(2)
-    expect(textsOf(section)).not.toContain('common.error')
+    expect(textsOf(section)).not.toContain('habits.detail.linkError')
     expect(textsOf(section)).toContain('http://example.org/second')
   })
 
@@ -1601,7 +1601,7 @@ describe('HabitDetailScreen', () => {
     TestRenderer.act(() => { tree = TestRenderer.create(<HabitDetailScreen habitId="habit-1" />) })
     const link = tree.root.findByProps({ testID: 'habit-detail-description' }).findAllByType('Text').find((node: TestNode) => node.props.accessibilityLabel === 'https://example.com/first')!
     await TestRenderer.act(async () => { await link.props.onPress() })
-    const geometry = measureStartEdgeIconAction(tree, width, 'common.retry', 'common.error')
+    const geometry = measureStartEdgeIconAction(tree, width, 'common.retry', 'habits.detail.linkError')
     const detail = JSON.stringify(geometry)
     expect(geometry.texts, detail).toHaveLength(1)
     expect(geometry.paint.width, detail).toBe(44)

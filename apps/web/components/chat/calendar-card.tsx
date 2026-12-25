@@ -1,5 +1,6 @@
 'use client'
 
+import type { ComponentProps } from 'react'
 import { useTranslations } from 'next-intl'
 import { useChatNavigation } from '@/hooks/use-chat-navigation'
 import { liveBlockState, calendarBlockErrorKey } from '@orbit/shared/chat/live-block-state'
@@ -7,12 +8,20 @@ import type { CalendarCard as CalendarCardData } from '@orbit/shared/types/chat'
 import type { BlockFrameItem } from '@orbit/shared/contracts/blocks'
 import { EventRow } from '@/components/dates/event-row'
 import { BlockFrame } from './read-block-frame'
+import { ReadBlockError } from './read-block-error'
 import { IconButton } from '@/components/ui/icon-button'
 import { Plus, RefreshCw } from '@/components/ui/icons'
 import { useTimeFormat } from '@/hooks/use-time-format'
 import { useProfile } from '@/hooks/use-profile'
 import { useCalendars } from '@/hooks/use-calendars'
 import { useCalendarEvents } from '@/hooks/use-calendar-events'
+
+function CalendarBlockError({ errorKey, ...read }: Readonly<{ errorKey: string | null }> & ComponentProps<typeof ReadBlockError>) {
+  const t = useTranslations()
+  if (errorKey === null) return null
+  if (errorKey === 'chat.liveBlock.error') return <ReadBlockError {...read} />
+  return <p role="alert" className="text-sm text-[var(--status-bad-text)]">{t(errorKey)}</p>
+}
 
 export function CalendarCard({ calendarCard }: Readonly<{ calendarCard: CalendarCardData }>) {
   const t = useTranslations()
@@ -49,6 +58,6 @@ export function CalendarCard({ calendarCard }: Readonly<{ calendarCard: Calendar
   return <div className="w-full">
     <BlockFrame {...frameState} title={t('chat.calendarCard.title')} count={calendarCard.events.length} items={items}
       body={calendarCard.events.length === 0 ? <p className="text-sm text-[var(--fg-3)]">{t('chat.calendarCard.empty')}</p> : undefined}
-      actions={<>{reconnectRequired ? <IconButton label={t('chat.calendarCard.open')} onClick={() => navigate('/calendar?import=1')}><RefreshCw size={20} aria-hidden="true" /></IconButton> : null}{errorKey ? <p role="alert" className="text-sm text-[var(--status-bad-text)]">{t(errorKey)}</p> : null}</>} />
+      actions={<>{reconnectRequired ? <IconButton label={t('chat.calendarCard.open')} onClick={() => navigate('/calendar?import=1')}><RefreshCw size={20} aria-hidden="true" /></IconButton> : null}<CalendarBlockError errorKey={errorKey} query={eventsQuery} state={frameState.state} /></>} />
   </div>
 }

@@ -10,6 +10,7 @@ import en from '@orbit/shared/i18n/en.json'
 import { testI18n } from '@/__tests__/support/i18n'
 import { renderedText } from '@/__tests__/support/react-test-renderer'
 import { GoalPage } from '@/components/goals/goal-page'
+import { usePageComposerSlot } from '@/stores/page-composer-slot'
 import { sharedValues } from '@/test-mocks/react-native-reanimated'
 
 const renderer = require('react-test-renderer') as typeof import('react-test-renderer')
@@ -69,6 +70,7 @@ describe('the goal page on the phone', () => {
     await renderer.act(() => { tree = renderer.create(<QueryClientProvider client={queryClient}><GoalPage goalId="goal-1" onBack={vi.fn()} /></QueryClientProvider>) })
     expect(hosts().some((node) => node.props.accessibilityLabel === en.progressScreen.loading)).toBe(true)
     expect(texts().join(' ')).not.toContain('Read 12 books')
+    expect(usePageComposerSlot.getState().slot, 'the message field comes with the goal, so a failure moves nothing').toBe('none')
   })
 
   it('names the goal, offers to update its progress and opens the menu of the goal', async () => {
@@ -122,6 +124,7 @@ describe('the goal page on the phone', () => {
     api.status = 500
     await open()
     expect(texts().join(' ')).not.toContain('Read 12 books')
+    expect(texts()).toContain(en.progressScreen.goalError)
     const requests = api.detailRequests
     api.status = 200
     await renderer.act(() => { (named(en.progressScreen.retry)!.props.onPress as () => void)() })
@@ -151,7 +154,7 @@ describe('the goal page on the phone', () => {
     api.refuse = true
     await open()
     await renderer.act(() => { (named(en.goals.detail.increase)!.props.onPress as () => void)() })
-    await vi.waitFor(async () => { await settle(); expect(api.sent).toHaveLength(1); expect(texts().join(' ')).toContain('Something went wrong. Please try again later.') })
+    await vi.waitFor(async () => { await settle(); expect(api.sent).toHaveLength(1); expect(texts().join(' ')).toContain(en.toast.errors.server) })
     expect(texts()).toContain('11')
   })
 

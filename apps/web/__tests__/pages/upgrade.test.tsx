@@ -500,6 +500,7 @@ describe('UpgradePage', () => {
     const view = renderComponent(<QueryClientProvider client={client}><ActiveProfile /></QueryClientProvider>)
     await waitFor(() => expect(client.getQueryState(profileKeys.detail())?.status).toBe('error'))
     await waitFor(() => expect(screen.getByText('upgrade.billing.error')).toBeInTheDocument())
+    expect(screen.getByText('upgrade.billing.errorNext')).toBeInTheDocument()
     expect(mockShowSuccess).not.toHaveBeenCalled()
     expect(location.search).toBe('?subscription=success&keep=1')
     fetchProfile.mockResolvedValue(pro)

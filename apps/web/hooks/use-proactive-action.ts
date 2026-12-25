@@ -14,6 +14,6 @@ import { getHeldAccountId } from '@/stores/auth-store'
 
 export const useProactiveAction = createUseProactiveAction({
   useEffect, useRef, useMutation, useQuery, useQueryClient, useProfile, useChatStore, getSessionEpoch,
-  requestStatus: (id, signal) => fetchJson(API.proactive.status(id), proactiveItemStatusSchema, { handlesError: true, handlesPayGate: true }, signal),
+  requestStatus: (id, signal) => fetchJson(API.proactive.status(id), proactiveItemStatusSchema, { handlesPayGate: true }, signal),
   reportActed: (id) => reportProactiveActed(id, getHeldAccountId()),
 })

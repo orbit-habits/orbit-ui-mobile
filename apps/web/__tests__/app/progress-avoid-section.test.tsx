@@ -14,7 +14,7 @@ vi.mock('next/navigation', () => ({ usePathname: () => '/progress', useRouter: (
 
 const catalogs = { en, 'pt-BR': ptBR } as const
 const sugar = createMockHabitScheduleItem({ id: 'sugar', title: 'Sugar', isBadHabit: true, cleanDays: 10 })
-const api = { items: [sugar], status: 200, requests: [] as string[] }
+const api = { items: [sugar], status: 200, window: 200, requests: [] as string[] }
 const BODIES: Record<string, () => unknown> = {
   [API.profile.get]: () => createMockProfile(),
   [API.notifications.list]: () => ({ items: [], unreadCount: 0 }),
@@ -23,12 +23,13 @@ const BODIES: Record<string, () => unknown> = {
 let queryClient: QueryClient
 
 beforeEach(() => {
-  Object.assign(api, { items: [sugar], status: 200, requests: [] })
+  Object.assign(api, { items: [sugar], status: 200, window: 200, requests: [] })
   queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   vi.stubGlobal('matchMedia', (query: string) => ({ matches: false, media: query, addEventListener: () => {}, removeEventListener: () => {} }))
   vi.stubGlobal('fetch', (input: RequestInfo | URL) => {
     const url = new URL(typeof input === 'string' || input instanceof URL ? String(input) : input.url, 'http://localhost')
     const body = BODIES[url.pathname]
+    if (url.pathname === API.habits.retrospective && api.window !== 200) return Promise.resolve(Response.json({ error: 'Server' }, { status: api.window }))
     if (url.pathname !== API.habits.list) return Promise.resolve(body ? Response.json(body()) : Response.json({ error: 'Not stubbed' }, { status: 404 }))
     api.requests.push(url.pathname + url.search)
     return Promise.resolve(api.status === 200
@@ -67,6 +68,19 @@ describe('Progresso root habits to avoid', () => {
     api.status = 200
     fireEvent.click(screen.getByRole('button', { name: en.common.retry }))
     expect(await screen.findByRole('link', { name: 'Sugar, 10 days without a slip' })).toBeInTheDocument()
+  })
+
+  it('says one failure with one retry when the window and the habits both fail, and the retry reads both again', async () => {
+    api.status = 500
+    api.window = 500
+    renderIn('pt-BR')
+    expect(await screen.findByRole('button', { name: ptBR.progressScreen.retry })).toBeInTheDocument()
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0))
+    expect(screen.getAllByRole('alert')).toHaveLength(1)
+    expect(screen.queryByText(ptBR.goals.form.habitsError)).toBeNull()
+    api.status = 200
+    fireEvent.click(screen.getByRole('button', { name: ptBR.progressScreen.retry }))
+    expect(await screen.findByRole('link', { name: 'Sugar, 10 dias sem deslize' })).toBeInTheDocument()
   })
 
   it('keeps the rows with no error beside them when a later read fails', async () => {

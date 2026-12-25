@@ -116,7 +116,7 @@ describe('tag step requests', () => {
     const inUse = failure(409)
     const refused = setup({ deleteTag: vi.fn(async () => { throw inUse }) })
     await refused.requests.deleteExistingTag('tag-1')
-    expect(refused.input.setDeleteError).toHaveBeenLastCalledWith('t:toast.errors.unknown')
+    expect(refused.input.setDeleteError).toHaveBeenLastCalledWith('t:habits.form.deleteTagError')
     expect(refused.input.reportError, 'a tag in use is an expected answer').not.toHaveBeenCalled()
 
     const broken = failure(500)

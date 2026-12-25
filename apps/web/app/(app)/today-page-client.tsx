@@ -10,7 +10,6 @@ import type { TodayDateControlProps } from '@orbit/shared/utils/today-header-men
 import type { NormalizedHabit } from '@orbit/shared/types/habit'
 import type { Profile } from '@orbit/shared/types/profile'
 import { profileKeys } from '@orbit/shared/query'
-import { ErrorState } from '@/components/ui/error-state'
 import { PillButton } from '@/components/ui/pill-button'
 import { MomentScreen, PageScreen } from '@/components/kit/screens'
 import { useHabitCountLoaded } from '@/hooks/use-habit-queries'
@@ -50,8 +49,7 @@ function TodayLoadFailure({ onRetry }: Readonly<{ onRetry: () => void }>) {
   const { isOnline } = useOffline()
   const activeView = useUIStore((state) => state.activeView)
   const setActiveView = useUIStore((state) => state.setActiveView)
-  if (!isOnline) return <ErrorState fullSurface message={t('common.error')} action={<RetryWay label={t('common.retry')} onRetry={onRetry} />} />
-  return <MomentScreen announce="alert" name={t('nav.today')} top={<TodayTop value={activeView} onChange={setActiveView} />} title={t('today.failTitle')} line={t('today.loadError')} scene={{ act: 'chain', options: { target: 'sky', state: 'cut', size: 0.95 } }} ways={<RetryWay label={t('common.retry')} onRetry={onRetry} />} />
+  return <MomentScreen announce="alert" name={t('nav.today')} top={<TodayTop value={activeView} onChange={setActiveView} />} title={t('today.failTitle')} line={t(isOnline ? 'today.loadError' : 'offline.description')} scene={{ act: 'chain', options: { target: 'sky', state: 'cut', size: 0.95 } }} ways={<RetryWay label={t('common.retry')} onRetry={onRetry} />} />
 }
 
 function TodayWaiting({ view, dayRow, top }: Readonly<{ view: ActiveView; dayRow: boolean; top: ReactNode }>) {

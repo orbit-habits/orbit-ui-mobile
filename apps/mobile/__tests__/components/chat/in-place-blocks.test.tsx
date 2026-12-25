@@ -158,8 +158,8 @@ it('offers calendar reconnection and disables import after disconnection', () =>
 it('puts a payload sync error in the calendar actions area', () => {
   const tree = render(<CalendarCard calendarCard={{ ...inPlaceCalendarFixture, sync: { enabled: true, status: 'TransientError', lastSyncedAt: null } }} />)
   const actions = tree.root.findAll(node => node.type === View && node.props.testID === 'block-frame-action-row')[0]!
-  expect(actions.findAll(node => node.props.accessibilityRole === 'alert').length).toBeGreaterThan(0)
-  expect(renderedText(actions.props.children)).toContain('chat.calendarCard.syncState.TransientError')
+  const alert = actions.findAll(node => node.props.accessibilityRole === 'alert')[0]!
+  expect(renderedText(alert.props.children)).toContain('chat.calendarCard.syncState.TransientError')
   void act(() => tree.unmount())
 })
 

@@ -397,6 +397,7 @@ describe('mobile alerts', () => {
     state.isError = true
     const tree = render()
     expect(heading(tree, en.notifications.loadError)).toHaveLength(1)
+    expect(tree.root.findAll((node: { type: unknown; props: { children?: unknown } }) => node.type === 'Text' && node.props.children === en.notifications.loadErrorNext)).toHaveLength(1)
     press(tree, en.common.retry)
     expect(state.refetch).toHaveBeenCalledOnce()
   })
