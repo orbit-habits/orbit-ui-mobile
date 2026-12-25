@@ -1,0 +1,32 @@
+name: Restore the Next build cache
+description: Restore the webpack cache of the web build that main saves one time each day
+outputs:
+  cache-hit:
+    description: The string true when the entry of today was restored
+    value: ${{ steps.restore.outputs.cache-hit }}
+  cache-primary-key:
+    description: Key of the entry of today, for the save step of a main run
+    value: ${{ steps.restore.outputs.cache-primary-key }}
+runs:
+  using: composite
+  steps:
+    - name: Read the day
+      id: day
+      shell: bash
+      run: echo "day=$(date -u +%Y-%m-%d)" >> "$GITHUB_OUTPUT"
+    # A changed file of this list starts with no cache, because webpack does not see a change in it.
+    - name: Hash the settings of the build
+      id: inputs
+      shell: bash
+      run: echo "hash=${{ hashFiles('package-lock.json', 'patches/**', 'tsconfig.base.json', 'apps/web/tsconfig.json', 'apps/web/*.config.*', 'apps/web/tailwind-hover-variant.mjs') }}" >> "$GITHUB_OUTPUT"
+    # WHY: Next puts the key of .rscinfo in the version of the webpack cache. Without that file, each build makes a new key and reads nothing from the cache.
+    # https://github.com/vercel/next.js/blob/v16.4.5/packages/next/src/server/app-render/encryption-utils-server.ts
+    - name: Restore the Next build cache
+      id: restore
+      uses: actions/cache/restore@v6
+      with:
+        path: |
+          apps/web/.next/cache/webpack
+          apps/web/.next/cache/.rscinfo
+        key: ${{ runner.os }}-next-build-${{ steps.inputs.outputs.hash }}-${{ steps.day.outputs.day }}
+        restore-keys: ${{ runner.os }}-next-build-${{ steps.inputs.outputs.hash }}-
