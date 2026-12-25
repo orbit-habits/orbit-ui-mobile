@@ -1,10 +1,13 @@
 import '@testing-library/jest-dom/vitest'
 import { AsyncLocalStorage } from 'node:async_hooks'
-import { afterEach, vi } from 'vitest'
+import { afterEach, beforeAll, vi } from 'vitest'
 import { resetTestFlags } from '@orbit/shared/test-support/flag-state'
 
 vi.mock('server-only', () => ({}))
 vi.mock('@/hooks/use-flag', async () => ({ useFlag: (await import('@orbit/shared/test-support/flag-state')).readTestFlag }))
+
+// WHY: the habit list brings the engine of the long lists with the first input of a person, and a test starts after that input. https://react.dev/reference/react/use
+if (typeof window !== 'undefined') beforeAll(async () => { await import('@/components/ui/virtual-rows') })
 
 afterEach(async () => {
   resetTestFlags()

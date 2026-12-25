@@ -131,7 +131,7 @@ export function useDialMotion(view: DialView) {
     const m = motion.current
     m.seats.clear()
     m.edges = dialEdges(view.layout, dialTight(view.isPart, view.layout, view.span), view.ring)
-    m.height = root.current?.offsetHeight ?? 0
+    if (m.height === 0) m.height = root.current?.offsetHeight ?? 0
     m.moons = root.current?.querySelector<HTMLElement>('.k-moons') ?? null
     m.rings = Array.from(root.current?.querySelectorAll<HTMLElement>('.k-way, .k-hub') ?? [])
     draw()
