@@ -24,6 +24,7 @@ on:
       - "apps/mobile/scripts/fix-hoisting.js"
       - ".github/workflows/mobile-build.yml"
       - ".github/scripts/install-android-sdk-package.sh"
+      - ".github/actions/restore-ccache/**"
   workflow_dispatch:
 
 concurrency:
@@ -49,7 +50,7 @@ jobs:
       # workflow. A pass recorded for the same native inputs skips the compile.
       - name: Hash the native inputs
         id: key
-        run: echo "value=android-compile-pass-v1-${{ hashFiles('package.json', 'package-lock.json', 'patches/**', 'apps/mobile/package.json', 'apps/mobile/app.json', 'apps/mobile/app.config.js', 'apps/mobile/babel.config.js', 'apps/mobile/metro.config.js', 'apps/mobile/assets/**', 'apps/mobile/locales/**', 'apps/mobile/plugins/**', 'apps/mobile/modules/**', 'apps/mobile/scripts/android-release-apk.js', 'apps/mobile/scripts/fix-hoisting.js', '.github/workflows/mobile-build.yml', '.github/scripts/install-android-sdk-package.sh') }}" >> "$GITHUB_OUTPUT"
+        run: echo "value=android-compile-pass-v1-${{ hashFiles('package.json', 'package-lock.json', 'patches/**', 'apps/mobile/package.json', 'apps/mobile/app.json', 'apps/mobile/app.config.js', 'apps/mobile/babel.config.js', 'apps/mobile/metro.config.js', 'apps/mobile/assets/**', 'apps/mobile/locales/**', 'apps/mobile/plugins/**', 'apps/mobile/modules/**', 'apps/mobile/scripts/android-release-apk.js', 'apps/mobile/scripts/fix-hoisting.js', '.github/workflows/mobile-build.yml', '.github/scripts/install-android-sdk-package.sh', '.github/actions/restore-ccache/**') }}" >> "$GITHUB_OUTPUT"
       - name: Look up a pass for these native inputs
         id: pass
         uses: actions/cache/restore@v6
@@ -135,33 +136,9 @@ jobs:
           fi
           echo "Verified Android NDK $NDK_VERSION before Gradle."
 
-      # The Gradle build cache does not cover the CMake tasks of the native modules. CMake reads the compiler
-      # launcher from these variables.
-      - name: Set up ccache for the native C++ builds
-        shell: bash
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq ccache
-          ccache --set-config=max_size=2G
-          ccache --set-config=compiler_check=content
-          ccache --zero-stats
-          {
-            echo "CMAKE_C_COMPILER_LAUNCHER=ccache"
-            echo "CMAKE_CXX_COMPILER_LAUNCHER=ccache"
-          } >> "$GITHUB_ENV"
-
-      # Keyed on the lockfile, which pins the native modules whose C and C++ sources this compile reads: main saves one
-      # entry per lockfile and a pull request only reads. The prefix is not the android-release.yml prefix: this compile
-      # and the release compile do not hit the objects of each other, and a restore takes the newest entry of its prefix.
-      - name: Restore the ccache directory
+      - uses: ./.github/actions/restore-ccache
         id: compiler-cache
-        uses: actions/cache/restore@v6
-        with:
-          path: ~/.cache/ccache
-          key: ccache-android-apk-${{ hashFiles('package-lock.json') }}-compile
-          restore-keys: |
-            ccache-android-apk-${{ hashFiles('package-lock.json') }}-
-            ccache-android-apk-
+        with: { build: android-apk }
 
       # Runs the Expo prebuild and the Gradle release assemble across the whole
       # native module graph, which is where a broken native dependency or a
@@ -170,15 +147,18 @@ jobs:
       - name: Build the release APK
         run: npm run android:apk -w @orbit/mobile
 
-      - name: Report compiler cache statistics
-        run: ccache --show-stats
+      - name: Report compiler cache statistics, and drop the objects that this build did not use
+        if: env.CMAKE_CXX_COMPILER_LAUNCHER == 'ccache'
+        run: |
+          ccache --evict-older-than "$(( $(date +%s) - CCACHE_BUILD_START ))s"
+          ccache --show-stats
 
       - name: Save the ccache directory
-        if: ${{ github.ref == 'refs/heads/main' && steps.compiler-cache.outputs.cache-hit != 'true' }}
+        if: ${{ github.ref == 'refs/heads/main' && steps.compiler-cache.outputs.save-key != '' }}
         uses: actions/cache/save@v6
         with:
           path: ~/.cache/ccache
-          key: ${{ steps.compiler-cache.outputs.cache-primary-key }}
+          key: ${{ steps.compiler-cache.outputs.save-key }}
 
       - name: Record the pass for these native inputs
         run: mkdir -p .ci-pass && echo "$GITHUB_SHA" > .ci-pass/android-compile
