@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import { afterAll, expect, it, vi } from 'vitest'
 import { Sheet } from '@/components/ui/sheet'
 
@@ -18,4 +18,5 @@ afterAll(() => {
 it('settles the real Sheet toast prefetch before suite teardown without a consumer await', () => {
   render(<Sheet title="Options" onClose={vi.fn()}><input aria-label="Sheet field" /></Sheet>)
   expect(screen.getByRole('dialog', { name: 'Options' })).toBeInTheDocument()
+  fireEvent.pointerDown(window)
 })

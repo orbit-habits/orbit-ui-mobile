@@ -5,6 +5,7 @@ import { useShallow } from 'zustand/react/shallow'
 import { useDesktopUpdateStore } from '@/stores/desktop-update-store'
 import { ActionRow } from '@/components/ui/action-row'
 import { PillButton } from '@/components/ui/pill-button'
+import { RetryWay } from '@/components/kit/ways'
 
 export function DesktopUpdateNotice() {
   const t = useTranslations()
@@ -20,9 +21,9 @@ export function DesktopUpdateNotice() {
         <p className="min-w-0 flex-1 text-sm font-medium leading-[1.4]">{message}</p>
       </div>
       {!busy && <PillButton size="sm" variant="ghost" onClick={() => later?.()}>{t('versionUpdate.laterCta')}</PillButton>}
-      <PillButton size="sm" variant="ghost" disabled={busy} onClick={() => restart?.()}>
-        {notice.phase === 'failed' ? t('common.retry') : t('versionUpdate.restartCta')}
-      </PillButton>
+      {notice.phase === 'failed'
+        ? <RetryWay label={t('common.retry')} onRetry={() => restart?.()} />
+        : <PillButton size="sm" variant="ghost" disabled={busy} onClick={() => restart?.()}>{t('versionUpdate.restartCta')}</PillButton>}
     </ActionRow>
   </div>
 }

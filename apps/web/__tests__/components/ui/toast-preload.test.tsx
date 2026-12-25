@@ -1,4 +1,4 @@
-import { act, cleanup, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { NotificationDeleteNotice } from '@/components/navigation/notification-delete-notice'
 
@@ -16,6 +16,7 @@ it.each(['application', 'notification'])('reports a failed %s preload through br
       ? (await import('@/components/ui/app-toast-host')).AppToastHost
       : NotificationDeleteNotice
     render(<ToastHost />)
+    fireEvent.pointerDown(window)
     await act(async () => { await vi.dynamicImportSettled() })
     expect(reported).toHaveLength(1)
     expect(reported[0]?.error).toBeInstanceOf(Error)
