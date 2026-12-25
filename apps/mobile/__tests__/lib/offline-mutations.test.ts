@@ -229,10 +229,12 @@ vi.mock('@/lib/offline-queue', () => ({
   getById: mocks.getById,
   findUnfinalizedFirstWrite: mocks.findUnfinalizedFirstWrite,
   count: mocks.count,
+  currentAccountId: mocks.getAccountId,
   remove: mocks.remove,
   update: mocks.update,
   replaceEntityReferences: mocks.replaceEntityReferences,
   subscribeQueueClear: () => () => {},
+  subscribeQueueCount: () => () => {},
 }))
 
 vi.mock('@/lib/offline-state', () => ({

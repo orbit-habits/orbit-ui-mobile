@@ -2064,12 +2064,12 @@ describe('mobile auth store security paths', () => {
     })
     clearAllTokensMock.mockResolvedValue(undefined)
     const first = request('/secure').catch((error: unknown) => error)
+    await Promise.race([deletionStarted, first.then((error) => { throw error })])
     const callers = Array.from({ length: 30 }, (_, index) => {
       const signal = new AbortController().signal
       if (index % 3 === 0) return request('/secure').catch((error: unknown) => error)
       return index % 3 === 1 ? openAccountEventStream(signal, null) : openChatStream(new FormData(), signal)
     })
-    await Promise.race([deletionStarted, first.then((error) => { throw error })])
     try {
       await vi.waitFor(() => expect(streamFetch).toHaveBeenCalledTimes(20))
     } finally {

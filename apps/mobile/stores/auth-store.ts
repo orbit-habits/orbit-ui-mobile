@@ -31,7 +31,8 @@ import {
   isTokenExpired,
   type JwtSessionPayload,
 } from '@/lib/jwt-session'
-import { shareRotation } from '@/lib/session-rotation'
+import { saveHeldChanges } from '@/lib/held-changes'
+import { endRequestHold, shareRotation } from '@/lib/session-rotation'
 import { setRuntimeTheme } from '@/lib/theme'
 import { bindStepUpStateToAccount, clearStepUpState } from '@/lib/step-up-storage'
 import { clearPendingNotificationDeletes } from '@/lib/pending-notification-deletes'
@@ -264,6 +265,10 @@ async function runSessionTeardown(
 export async function clearSessionAndResetAuth(
   authority: ObservedCredentialAuthority,
 ): Promise<boolean> {
+  if (isCurrentCredentialObservation(authority)) {
+    await saveHeldChanges()
+    endRequestHold()
+  }
   return (await runSessionTeardown(authority, false)) !== null
 }
 
@@ -331,8 +336,8 @@ async function rotateSessionToken(
   const tokenUser = getUserFromToken(data.token, currentUser?.name)
   const published = await withCredentialMutationLock(async () => {
     if (!isCurrentCredentialObservation(ownership)) return false
-    await setToken(data.token)
     await setRefreshToken(data.refreshToken)
+    await setToken(data.token)
     await saveWidgetToken(data.token).catch(captureError)
     if (tokenUser) bindStepUpStateToAccount(tokenUser.userId)
     credentialVersion += 1

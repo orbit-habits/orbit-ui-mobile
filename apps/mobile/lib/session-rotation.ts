@@ -6,7 +6,13 @@ import { getToken } from './secure-store'
 
 const ROTATION_WAIT_MS = 10_000
 
-let rotationInFlight: Promise<RefreshSessionOutcome> | null = null
+interface Rotation {
+  outcome: Promise<RefreshSessionOutcome>
+  outcomeOrTimeout: Promise<RefreshSessionOutcome>
+  holdsRequests: boolean
+}
+
+let rotationInFlight: Rotation | null = null
 
 async function waitForRotation(
   rotation: Promise<RefreshSessionOutcome>,
@@ -28,31 +34,77 @@ async function waitForRotation(
 export function shareRotation(
   rotate: () => Promise<RefreshSessionOutcome>,
 ): Promise<RefreshSessionOutcome> {
-  rotationInFlight ??= rotate().finally(() => {
+  if (rotationInFlight) return waitForRotation(rotationInFlight.outcome)
+  const outcome = rotate().finally(() => {
     rotationInFlight = null
   })
-  return waitForRotation(rotationInFlight)
+  const rotation: Rotation = { outcome, outcomeOrTimeout: waitForRotation(outcome), holdsRequests: true }
+  const endHold = () => {
+    rotation.holdsRequests = false
+  }
+  void rotation.outcomeOrTimeout.then(endHold, endHold)
+  rotationInFlight = rotation
+  return rotation.outcomeOrTimeout
+}
+
+export function isRotationInFlight(): boolean {
+  return rotationInFlight !== null
+}
+
+export function holdsRequests(): boolean {
+  return rotationInFlight?.holdsRequests === true
+}
+
+/** The refresh is refused, so a new request has nothing to wait for. Its stored token goes out and gets the 401. */
+export function endRequestHold(): void {
+  if (rotationInFlight) rotationInFlight.holdsRequests = false
+}
+
+function getHoldingRotation(): Rotation | null {
+  return rotationInFlight?.holdsRequests ? rotationInFlight : null
+}
+
+function createRefusedSessionError(): Error {
+  return createApiClientError(401, { error: 'Unauthorized' }, 'Unauthorized')
+}
+
+/**
+ * Waits while the rotation in flight holds the requests. It throws when the refresh is refused, and when the
+ * wait runs out before the rotation ends. After a change of the session the caller checks its owner.
+ */
+export async function waitForRequestHold(): Promise<void> {
+  const rotation = getHoldingRotation()
+  if (!rotation) return
+  const token = await getToken()
+  if (token && !isTokenExpired(token)) return
+
+  const { status } = await rotation.outcomeOrTimeout
+  if (status === 'unauthorized') throw createRefusedSessionError()
+  if (status === 'network-error' && rotationInFlight === rotation) throw new AuthRefreshNetworkError()
 }
 
 /**
  * The token that a request may carry. An expired token waits for the rotation in flight, so the
- * API never refuses it with a 401. With no rotation in flight the stored token goes out, because
- * a wrong device clock makes a good token look expired.
+ * API never refuses it with a 401. The stored token goes out when no rotation holds the requests or
+ * the rotation failed on the network, because a wrong device clock makes a good token look expired.
+ * After a wait it goes out only while it is still the stored one, so a request of a session that
+ * ended never goes out.
  */
 export async function getRequestToken(): Promise<string | null> {
-  const rotationBeforeRead = rotationInFlight
+  const rotationBeforeRead = getHoldingRotation()
   const token = await getToken()
-  const rotation = rotationInFlight ?? rotationBeforeRead
+  const rotation = getHoldingRotation() ?? rotationBeforeRead
   if (!rotation || !token || !isTokenExpired(token)) return token
 
-  const outcome = await waitForRotation(rotation)
+  const outcome = await rotation.outcomeOrTimeout
   switch (outcome.status) {
     case 'refreshed':
       return outcome.token
     case 'network-error':
+      if (await getToken() === token) return token
       throw new AuthRefreshNetworkError()
     case 'unauthorized':
     case 'superseded':
-      throw createApiClientError(401, { error: 'Unauthorized' }, 'Unauthorized')
+      throw createRefusedSessionError()
   }
 }

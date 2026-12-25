@@ -1,4 +1,4 @@
-import { fetchMock, installAuthSessionHarness, navigation, posthogSdk, queryCacheEntries, secureStoreEntries, streamFetch } from '@/__tests__/support/auth-session-harness'
+import { fetchMock, holdSecureStoreWrite, installAuthSessionHarness, navigation, posthogSdk, queryCacheEntries, secureStoreEntries, streamFetch } from '@/__tests__/support/auth-session-harness'
 import React from 'react'
 import Storage from 'expo-sqlite/kv-store'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -10,18 +10,25 @@ import { RootStackScreens } from '@/components/navigation/root-stack-screens'
 import { openAccountEventStream } from '@/lib/account-event-stream'
 import { getAccountId } from '@/lib/account-scope'
 import { apiClient } from '@/lib/api-client'
+import { getAccountIdFromToken } from '@/lib/jwt-session'
 import { openChatStream } from '@/lib/chat-stream'
-import { flushQueuedMutations } from '@/lib/offline-mutations'
+import { saveHeldChanges } from '@/lib/held-changes'
+import { flushQueuedMutations, getReplayState } from '@/lib/offline-mutations'
 import * as offlineQueue from '@/lib/offline-queue'
 import { __setOrbitWidgetModuleForTests, syncWidgetData } from '@/lib/orbit-widget'
 import { persistQueryCache, QUERY_CACHE_VERSION, queryClient, restoreQueryCache } from '@/lib/query-client'
+import { performQueuedApiMutation } from '@/lib/queued-api-mutation'
 import { isStepUpVerified, markStepUpVerified } from '@/lib/step-up-storage'
 import { useAuthStore } from '@/stores/auth-store'
 
 const TestRenderer = require('react-test-renderer')
 
 installAuthSessionHarness()
-afterEach(finishBackgroundHydration)
+let endOpenRefreshes = () => {}
+afterEach(async () => {
+  endOpenRefreshes()
+  await finishBackgroundHydration()
+})
 
 const TODAY = habitKeys.list({ dateFrom: '2026-09-12', dateTo: '2026-09-12', includeOverdue: true, completeDay: true })
 const savedList = (account: string) => [createMockHabitScheduleItem({ id: `habit-of-${account}` })]
@@ -54,8 +61,12 @@ function seedStart({ secondsLeft = -60, cache = true, refreshToken = true } = {}
 
 type SentRequest = { path: string; bearer: string | null }
 
-function serveApi() {
+type Write = { path: string; account: string; body: unknown }
+
+function serveApi({ phoneClockAheadMs = 0 } = {}) {
   const sent: SentRequest[] = []
+  const writes: Write[] = []
+  const gates = new Map<string, Promise<void>>()
   const pending: ((answer: Response | Error) => void)[] = []
   const fresh = jwt(900, 'user-1', 'fresh')
   let refreshes = 0
@@ -74,15 +85,35 @@ function serveApi() {
     }
     sent.push({ path, bearer })
     const expiry = bearer ? (JSON.parse(Buffer.from(bearer.split('.')[1]!, 'base64url').toString()) as { exp: number }).exp : 0
-    if (expiry * 1000 <= Date.now()) return Promise.resolve(Response.json({ error: 'Unauthorized' }, { status: 401 }))
+    if (expiry * 1000 <= Date.now() - phoneClockAheadMs) return Promise.resolve(Response.json({ error: 'Unauthorized' }, { status: 401 }))
     if (path === API.profile.get) return Promise.resolve(Response.json(createMockProfile({ email: 'user-1@example.com' })))
-    return Promise.resolve(new Response(null, { status: path === API.events.stream ? 200 : 204 }))
+    const gate = gates.get(path) ?? Promise.resolve()
+    gates.delete(path)
+    return gate.then(() => {
+      if (path.startsWith('/api/habits') && (init.method ?? 'GET') !== 'GET') {
+        writes.push({ path, account: getAccountIdFromToken(bearer!)!, body: typeof init.body === 'string' ? JSON.parse(init.body) as unknown : null })
+      }
+      return new Response(null, { status: path === API.events.stream ? 200 : 204 })
+    })
   }
   fetchMock.mockImplementation(answer)
   streamFetch.mockImplementation(answer)
   const settleAll = (result: () => Response | Error) => { for (const settle of pending.splice(0)) settle(result()) }
+  endOpenRefreshes = () => {
+    onRefresh = unavailable
+    settleAll(unavailable)
+  }
+  const holdNextAnswer = (path: string) => {
+    let release!: () => void
+    let fail!: () => void
+    gates.set(path, new Promise((resolve, reject) => {
+      release = resolve
+      fail = () => reject(new TypeError('Network request failed'))
+    }))
+    return { release, fail }
+  }
   return {
-    sent, fresh,
+    sent, writes, fresh, holdNextAnswer,
     refreshes: () => refreshes,
     rotated: () => Response.json({ token: fresh, refreshToken: 'refresh-2' }),
     settleAll,
@@ -127,14 +158,39 @@ function trackWidget() {
   return { saved, tagged, token: () => token }
 }
 
-function queueDelete(id: string): void {
-  offlineQueue.enqueue({ id, timestamp: Date.now(), type: 'deleteHabit', endpoint: API.habits.delete(id), method: 'DELETE', payload: null })
+const userOf = (userId: string) => ({ userId, email: `${userId}@example.com`, name: userId })
+
+function queueInTheLastRun(...rows: Parameters<typeof offlineQueue.enqueue>[0][]): void {
+  useAuthStore.setState({ sessionPhase: 'signed-in', isAuthenticated: true, user: userOf('user-1') })
+  for (const row of rows) offlineQueue.enqueue(row)
+  useAuthStore.setState({ sessionPhase: 'signed-out', isAuthenticated: false, user: null })
 }
 
 function queueOfflineWork(id: string): void {
-  useAuthStore.setState({ sessionPhase: 'signed-in', isAuthenticated: true, user: { userId: 'user-1', email: 'user-1@example.com', name: 'user-1' } })
-  queueDelete(id)
-  useAuthStore.setState({ sessionPhase: 'signed-out', isAuthenticated: false, user: null })
+  queueInTheLastRun({ id, timestamp: Date.now(), type: 'deleteHabit', endpoint: API.habits.delete(id), method: 'DELETE', payload: null })
+}
+
+const checklistPath = (habitId: string) => API.habits.checklist(habitId)
+const checklistOf = (...done: string[]) => ({ checklistItems: ['water', 'bread'].map((text) => ({ text, isChecked: done.includes(text) })) })
+const checklistChange = (habitId: string, ...done: string[]) => ({
+  type: 'updateChecklist' as const, scope: 'habits' as const, endpoint: checklistPath(habitId), method: 'PUT' as const,
+  payload: checklistOf(...done), entityType: 'habit' as const, targetEntityId: habitId,
+})
+const logChange = () => ({
+  type: 'logHabit' as const, scope: 'habits' as const, endpoint: API.habits.log('habit-1'), method: 'POST' as const,
+  payload: { date: '2026-09-12' }, entityType: 'habit' as const, targetEntityId: 'habit-1',
+  dedupeKey: 'habit-toggle:habit-1:2026-09-12', intent: 'log' as const,
+})
+const createChange = () => ({
+  type: 'createHabit' as const, scope: 'habits' as const, endpoint: API.habits.create, method: 'POST' as const,
+  payload: { title: 'Walk' }, entityType: 'habit' as const, clientEntityId: 'offline-habit-1',
+})
+const refused = () => new Response(null, { status: 401 })
+const unavailable = () => new Response(null, { status: 503 })
+
+function trackQueueCounts(): { seen: number[]; stop: () => void } {
+  const seen: number[] = []
+  return { seen, stop: offlineQueue.subscribeQueueCount((count) => { seen.push(count) }) }
 }
 
 async function mountRoutes(): Promise<{ unmount: () => void }> {
@@ -275,6 +331,10 @@ describe('a start with an old access token', () => {
 
     const waiting = apiClient('/api/habits').catch((error: unknown) => error)
     const flush = flushQueuedMutations()
+    await vi.advanceTimersByTimeAsync(9_999)
+    expect(api.sent).toEqual([])
+    await vi.advanceTimersByTimeAsync(1)
+    expect(new Set(api.sent.map((request) => request.bearer))).toEqual(new Set([old]))
     await vi.advanceTimersByTimeAsync(10_000)
     expect(await waiting).toMatchObject({ name: 'AuthRefreshNetworkError' })
     await flush
@@ -283,7 +343,7 @@ describe('a start with an old access token', () => {
     expect(queryClient.getQueryData(TODAY)).toEqual(savedList('user-1'))
     expect(secureStoreEntries.get('auth_token')).toBe(old)
     expect(api.refreshes()).toBe(1)
-    expect(api.sent).toEqual([])
+    expect(api.writes).toEqual([])
 
     api.answerNextRefreshes(api.rotated)
     await vi.advanceTimersByTimeAsync(50_000)
@@ -439,6 +499,262 @@ describe('a start with an old access token', () => {
     expect(signedIn).not.toHaveBeenCalled()
     expect(useAuthStore.getState()).toMatchObject({ sessionPhase: 'signed-out', isLoading: false, user: null })
     expect(secureStoreEntries.has('auth_token')).toBe(false)
+  })
+})
+
+describe('a change during the refresh of the start', () => {
+  it.each([
+    ['sends it one time after the same account signs in', 'user-1', [{ path: API.habits.log('habit-1'), account: 'user-1', body: { date: '2026-09-12' } }]],
+    ['never gives it to another account', 'user-2', []],
+  ])('keeps the change when the refresh is refused, and %s', async (_name, nextAccount, writes) => {
+    seedStart()
+    const api = serveApi()
+    await expectStarted(startApp())
+    const [change] = await sendUntilHeld(1, () => [performQueuedApiMutation(logChange())] as const)
+
+    api.settleAll(refused)
+
+    expect(await change).toMatchObject({ queued: true })
+    expect(useAuthStore.getState()).toMatchObject({ sessionPhase: 'signed-out', user: null })
+    expect(api.sent).toEqual([])
+    await useAuthStore.getState().login(jwt(900, nextAccount), 'refresh-3', userOf(nextAccount))
+    await flushQueuedMutations()
+    expect(api.writes).toEqual(writes)
+    expect(offlineQueue.count()).toBe(0)
+  })
+
+  it('gives a change that can never replay the 401 of the refused refresh', async () => {
+    seedStart()
+    const api = serveApi()
+    await expectStarted(startApp())
+    const [change] = await sendUntilHeld(1, () => [performQueuedApiMutation({
+      type: 'bulkMoveHabitParent', scope: 'habits', endpoint: '/api/habits/bulk/parent', method: 'PUT', payload: { habitIds: ['habit-1'], parentId: 'habit-2' },
+    }).catch((error: unknown) => error)] as const)
+
+    api.settleAll(refused)
+
+    expect(await change).toMatchObject({ status: 401 })
+    await useAuthStore.getState().login(jwt(900), 'refresh-3', userOf('user-1'))
+    expect(offlineQueue.count()).toBe(0)
+  })
+
+  it('sends the change after the older change of the same habit, and no notice counts it as waiting', async () => {
+    seedStart()
+    queueInTheLastRun(
+      { id: 'offline-1', timestamp: 1, ...checklistChange('gym', 'water') },
+      { id: 'offline-2', timestamp: 2, ...checklistChange('shop', 'water') },
+    )
+    const api = serveApi()
+    await expectStarted(startApp())
+    const counts = trackQueueCounts()
+    const [flush, change] = await sendUntilHeld(2, () => [
+      flushQueuedMutations(), performQueuedApiMutation(checklistChange('shop', 'water', 'bread')),
+    ] as const)
+
+    api.settleAll(api.rotated)
+
+    await flush
+    expect(await change).toBeUndefined()
+    counts.stop()
+    expect(api.writes.map(({ path, body }) => ({ path, body }))).toEqual([
+      { path: checklistPath('gym'), body: checklistOf('water') },
+      { path: checklistPath('shop'), body: checklistOf('water') },
+      { path: checklistPath('shop'), body: checklistOf('water', 'bread') },
+    ])
+    expect(Math.max(...counts.seen)).toBe(2)
+    expect(offlineQueue.count()).toBe(0)
+  })
+
+  it('keeps the order of two changes of one habit when the API is slow with the first', async () => {
+    seedStart()
+    const api = serveApi()
+    await expectStarted(startApp())
+    const counts = trackQueueCounts()
+    const first = api.holdNextAnswer(checklistPath('shop'))
+    const [changes] = await sendUntilHeld(2, () => [Promise.all([
+      performQueuedApiMutation(checklistChange('shop', 'water')), performQueuedApiMutation(checklistChange('shop', 'water', 'bread')),
+    ])] as const)
+
+    api.settleAll(api.rotated)
+    await vi.waitFor(() => expect(api.sent.some((request) => request.path === checklistPath('shop'))).toBe(true))
+    await new Promise((resolve) => { setTimeout(resolve, 20) })
+    first.release()
+    await changes
+    counts.stop()
+
+    expect(api.writes.map((write) => write.body)).toEqual([checklistOf('water'), checklistOf('water', 'bread')])
+    expect(new Set(counts.seen)).toEqual(new Set([0]))
+  })
+
+  it('goes on without a queued result when one refresh fails and the next works', async () => {
+    seedStart()
+    const api = serveApi()
+    await expectStarted(startApp())
+    const counts = trackQueueCounts()
+    const [change] = await sendUntilHeld(1, () => [performQueuedApiMutation(logChange())] as const)
+
+    api.settleAll(unavailable)
+    api.answerNextRefreshes(api.rotated)
+
+    expect(await change).toBeUndefined()
+    counts.stop()
+    expect(api.writes).toHaveLength(1)
+    expect(new Set(counts.seen)).toEqual(new Set([0]))
+  })
+
+  it('sends the change one time when the app goes to the background and the queue takes it', async () => {
+    seedStart()
+    const api = serveApi()
+    await expectStarted(startApp())
+    const [change] = await sendUntilHeld(1, () => [performQueuedApiMutation(logChange())] as const)
+
+    await saveHeldChanges()
+    expect(offlineQueue.getAll()).toMatchObject([{ type: 'logHabit', status: 'pending', retries: 0 }])
+    const flush = flushQueuedMutations()
+    api.settleAll(api.rotated)
+
+    expect(await change).toMatchObject({ queued: true })
+    await flush
+    expect(api.writes).toHaveLength(1)
+    expect(offlineQueue.count()).toBe(0)
+  })
+
+  it('queues the change after 10 s of a slow refresh, and the good refresh ends the backoff of the replay', async () => {
+    seedStart()
+    const api = serveApi()
+    vi.useFakeTimers()
+    void startApp()
+    await vi.advanceTimersByTimeAsync(0)
+    const change = performQueuedApiMutation(logChange())
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(await change).toMatchObject({ queued: true })
+    expect(offlineQueue.count()).toBe(1)
+    void flushQueuedMutations()
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(getReplayState()).toBe('waiting-on-backoff')
+
+    api.settleAll(api.rotated)
+    await vi.advanceTimersByTimeAsync(0)
+
+    expect(api.writes).toHaveLength(1)
+    expect(offlineQueue.count()).toBe(0)
+    expect(getReplayState()).toBe('idle')
+  })
+
+  it('never gives the change to the next account after a sign out during a hanging refresh', async () => {
+    seedStart()
+    const api = serveApi()
+    vi.useFakeTimers()
+    void startApp()
+    await vi.advanceTimersByTimeAsync(0)
+    const change = performQueuedApiMutation(createChange()).catch((error: unknown) => error)
+    await vi.advanceTimersByTimeAsync(100)
+    await Promise.all([useAuthStore.getState().logout(), vi.advanceTimersByTimeAsync(1_000)])
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(await change).toMatchObject({ message: 'Mutation owner changed' })
+
+    await Promise.all([useAuthStore.getState().login(jwt(900, 'user-2'), 'refresh-of-2', userOf('user-2')), vi.advanceTimersByTimeAsync(0)])
+    await Promise.all([flushQueuedMutations(), vi.advanceTimersByTimeAsync(0)])
+    expect(offlineQueue.count()).toBe(0)
+    expect(api.writes).toEqual([])
+  })
+
+  it('sends the stored token after a network failure of the refresh, because the phone clock can be wrong', async () => {
+    const stored = seedStart()
+    const api = serveApi({ phoneClockAheadMs: 3_600_000 })
+    await expectStarted(startApp())
+    const [request] = await sendUntilHeld(1, () => [apiClient('/api/habits')] as const)
+    expect(api.sent).toEqual([])
+
+    api.settleAll(unavailable)
+
+    await expect(request).resolves.toBeUndefined()
+    expect(api.sent).toContainEqual({ path: '/api/habits', bearer: stored })
+    expect(api.refreshes()).toBe(1)
+  })
+
+  it('waits one time for a hanging refresh, and a later request goes out at once', async () => {
+    const stored = seedStart()
+    const api = serveApi({ phoneClockAheadMs: 3_600_000 })
+    vi.useFakeTimers()
+    void startApp()
+    await vi.advanceTimersByTimeAsync(10_000)
+
+    const [answer] = await Promise.all([apiClient('/api/habits').then(() => 'answered'), vi.advanceTimersByTimeAsync(0)])
+
+    expect(answer).toBe('answered')
+    expect(api.sent).toContainEqual({ path: '/api/habits', bearer: stored })
+    expect(api.refreshes()).toBe(1)
+  })
+
+  it('sends nothing for a request whose session ends while it waits', async () => {
+    seedStart()
+    const api = serveApi()
+    vi.useFakeTimers()
+    void startApp()
+    await vi.advanceTimersByTimeAsync(0)
+    const request = apiClient('/api/habits').catch((error: unknown) => error)
+    await Promise.all([useAuthStore.getState().logout(), vi.advanceTimersByTimeAsync(1_000)])
+    await vi.advanceTimersByTimeAsync(10_000)
+
+    expect(await request).toBeInstanceOf(Error)
+    expect(api.sent.filter((sent) => sent.path === '/api/habits')).toEqual([])
+  })
+
+  it('saves the new refresh token before the new access token', async () => {
+    const old = seedStart()
+    const api = serveApi()
+    await expectStarted(startApp())
+    const write = holdSecureStoreWrite('auth_token')
+
+    api.settleAll(api.rotated)
+    await write.entered
+
+    expect(secureStoreEntries.get('auth_token')).toBe(old)
+    expect(secureStoreEntries.get('refresh_token')).toBe('refresh-2')
+    write.release()
+    await vi.waitFor(() => expect(secureStoreEntries.get('auth_token')).toBe(api.fresh))
+  })
+})
+
+describe('a change with a good token', () => {
+  it('goes behind the older change of the same habit while the replay still runs', async () => {
+    seedStart({ secondsLeft: 900 })
+    queueInTheLastRun(
+      { id: 'offline-1', timestamp: 1, ...checklistChange('gym', 'water') },
+      { id: 'offline-2', timestamp: 2, ...checklistChange('shop', 'water') },
+    )
+    const api = serveApi()
+    await startApp()
+    const gym = api.holdNextAnswer(checklistPath('gym'))
+    const flush = flushQueuedMutations()
+    await vi.waitFor(() => expect(api.sent.some((request) => request.path === checklistPath('gym'))).toBe(true))
+    const change = performQueuedApiMutation(checklistChange('shop', 'water', 'bread'))
+    await new Promise((resolve) => { setTimeout(resolve, 20) })
+    gym.release()
+    await Promise.all([flush, change])
+
+    expect(api.writes.filter((write) => write.path === checklistPath('shop')).map((write) => write.body))
+      .toEqual([checklistOf('water'), checklistOf('water', 'bread')])
+    expect(offlineQueue.count()).toBe(0)
+  })
+
+  it('never goes to the next account when its request fails after a sign out', async () => {
+    seedStart({ secondsLeft: 900 })
+    const api = serveApi()
+    await startApp()
+    const create = api.holdNextAnswer(API.habits.create)
+    const change = performQueuedApiMutation(createChange()).catch((error: unknown) => error)
+    await vi.waitFor(() => expect(api.sent.some((request) => request.path === API.habits.create)).toBe(true))
+    await useAuthStore.getState().logout()
+
+    create.fail()
+
+    expect(await change).toMatchObject({ message: 'Mutation owner changed' })
+    await useAuthStore.getState().login(jwt(900, 'user-2'), 'refresh-of-2', userOf('user-2'))
+    await flushQueuedMutations()
+    expect(offlineQueue.count()).toBe(0)
+    expect(api.writes).toEqual([])
   })
 })
 

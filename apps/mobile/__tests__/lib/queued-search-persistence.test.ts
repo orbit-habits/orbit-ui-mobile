@@ -14,6 +14,7 @@ vi.mock('expo-sqlite/kv-store', () => ({
 vi.mock('@/lib/offline-queue', () => ({
   enqueue: (mutation: QueuedMutation) => mutation.id,
   enqueueWithCompaction: (mutation: QueuedMutation) => ({ id: mutation.id, compactedCreate: null }),
+  currentAccountId: () => null,
   getAll: () => [],
   findUnfinalizedFirstWrite: () => null,
   subscribeQueueClear: () => () => {},
