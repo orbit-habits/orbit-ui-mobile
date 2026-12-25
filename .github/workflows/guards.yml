@@ -27,10 +27,6 @@ jobs:
       - run: npm ci --prefer-offline --no-audit --fund=false
       # The tests mostly wait, so the product rules run beside them.
       - name: Product rules, and tests of the workflow scripts
-        # The API check reads the pinned API from api.github.com when raw.githubusercontent.com is down, and this read-only
-        # token keeps that read off the limit of 60 anonymous requests an hour.
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
         run: |
           node tools/guards.mjs > "$RUNNER_TEMP/rules.log" 2>&1 & rules=$!
           status=0

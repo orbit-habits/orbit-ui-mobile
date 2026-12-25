@@ -17,6 +17,14 @@ vi.mock('@/app/fonts', () => ({
   geist: { variable: 'font-geist', className: 'font-geist' },
 }))
 
+vi.mock('@/components/ui/icons', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/components/ui/icons')>()
+  return {
+    ...actual,
+    TriangleAlert: (props: Record<string, unknown>) => <svg data-testid="triangle-alert" {...props} />,
+  }
+})
+
 import AppError from '@/app/(app)/error'
 import AuthError from '@/app/(auth)/error'
 import GlobalError from '@/app/global-error'

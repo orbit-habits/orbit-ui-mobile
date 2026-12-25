@@ -5,7 +5,7 @@ import { API } from '@orbit/shared/api'
 import { habitKeys } from '@orbit/shared/query'
 import { makeEnrichedHabitDetail } from '@orbit/shared/test-support/habit-detail-fixtures'
 import type { SwitchProps } from '@orbit/shared/contracts/forms'
-import type { ChecklistItem, HabitDetail, HabitScheduleItem, UpdateHabitRequest } from '@orbit/shared/types/habit'
+import type { ChecklistItem, HabitDetail, HabitFullDetail, HabitScheduleItem, UpdateHabitRequest } from '@orbit/shared/types/habit'
 import { createGate, installHabitHookHarness, makeHabit, setOnline } from '@/__tests__/support/habit-hook-harness'
 import { useCreateHabit } from '@/hooks/use-create-habit'
 import { useCreateSubHabit } from '@/hooks/use-create-sub-habit'
@@ -18,6 +18,7 @@ const harness = installHabitHookHarness()
 const listKey = habitKeys.list({})
 
 const makeDetail = (overrides: Partial<HabitDetail> = {}): HabitDetail => ({ ...makeHabit(), children: [], ...overrides })
+const makeMetrics = () => ({ currentStreak: 0, longestStreak: 0, weeklyCompletionRate: 0, monthlyCompletionRate: 0, totalCompletions: 0, lastCompletedDate: null })
 const readList = () => harness.queryClient.getQueryData<HabitScheduleItem[]>(listKey) ?? []
 
 describe('mobile habit hooks update, sub-habit, checklist and detail caches', () => {
@@ -81,12 +82,14 @@ describe('mobile habit hooks update, sub-habit, checklist and detail caches', ()
     expect(readList()[0]?.checklistItems).toEqual(originalItems)
   })
 
-  it('optimistically updates the detail cache when present', async () => {
+  it('optimistically updates the detail and fullDetail caches when present', async () => {
     const originalItems: ChecklistItem[] = [{ text: 'Step 1', isChecked: false }]
     const newItems: ChecklistItem[] = [{ text: 'Step 1', isChecked: true }]
     const detailKey = habitKeys.detail('habit-1')
+    const fullKey = habitKeys.fullDetail('habit-1')
     harness.queryClient.setQueryData(listKey, [makeHabit({ id: 'habit-1', checklistItems: originalItems })])
     harness.queryClient.setQueryData(detailKey, makeDetail({ id: 'habit-1', title: 'Test', checklistItems: originalItems }))
+    harness.queryClient.setQueryData(fullKey, { habit: makeDetail({ id: 'habit-1', title: 'Test', checklistItems: originalItems }), metrics: makeMetrics(), logs: [] } satisfies HabitFullDetail)
     const gate = createGate()
     harness.setRoute(`PUT ${API.habits.checklist('habit-1')}`, () => gate.promise.then(() => Response.json({ error: 'boom' }, { status: 500 })))
     const hook = await harness.renderHook(() => useUpdateChecklist())
@@ -94,33 +97,40 @@ describe('mobile habit hooks update, sub-habit, checklist and detail caches', ()
     let pending!: Promise<unknown>
     await act(() => { pending = hook.current.mutateAsync({ habitId: 'habit-1', items: newItems }) })
     await vi.waitFor(() => expect(harness.queryClient.getQueryData<HabitDetail>(detailKey)?.checklistItems).toEqual(newItems))
+    expect(harness.queryClient.getQueryData<HabitFullDetail>(fullKey)?.habit.checklistItems).toEqual(newItems)
 
     await act(async () => { gate.release(); await expect(pending).rejects.toThrow() })
     expect(harness.queryClient.getQueryData<HabitDetail>(detailKey)?.checklistItems).toEqual(originalItems)
+    expect(harness.queryClient.getQueryData<HabitFullDetail>(fullKey)?.habit.checklistItems).toEqual(originalItems)
   })
 
-  it('cancels the detail queries before optimistically editing a habit', async () => {
+  it('cancels both detail queries before optimistically editing a habit', async () => {
     const detailKey = habitKeys.detail('habit-1')
+    const fullKey = habitKeys.fullDetail('habit-1')
     harness.queryClient.setQueryData(listKey, [makeHabit({ id: 'habit-1' })])
     harness.queryClient.setQueryData(detailKey, makeDetail({ id: 'habit-1', title: 'Cached' }))
+    harness.queryClient.setQueryData(fullKey, { habit: makeDetail({ id: 'habit-1', title: 'Cached' }), metrics: makeMetrics(), logs: [] } satisfies HabitFullDetail)
     const parentKey = habitKeys.detail('parent-1')
     harness.queryClient.setQueryData(parentKey, makeDetail({ id: 'parent-1', title: 'Parent', children: [makeDetail({ id: 'habit-1', title: 'Cached' })] }))
     const staleRead = createGate()
-    const staleReads = [detailKey, parentKey].map((queryKey) => harness.queryClient.fetchQuery({ queryKey, staleTime: 0, queryFn: () => staleRead.promise.then(() => ({ title: 'Stale read' })) }).catch((error: unknown) => error))
+    const staleReads = [detailKey, fullKey, parentKey].map((queryKey) => harness.queryClient.fetchQuery({ queryKey, staleTime: 0, queryFn: () => staleRead.promise.then(() => ({ title: 'Stale read' })) }).catch((error: unknown) => error))
     expect(harness.queryClient.getQueryState(detailKey)?.fetchStatus).toBe('fetching')
-    const otherKey = habitKeys.logs('habit-2')
+    expect(harness.queryClient.getQueryState(fullKey)?.fetchStatus).toBe('fetching')
+    const otherKey = habitKeys.fullDetail('habit-2')
     const otherRead = harness.queryClient.fetchQuery({ queryKey: otherKey, queryFn: () => staleRead.promise.then(() => ({ title: 'Other read' })) })
     harness.setRoute(`PUT ${API.habits.update('habit-1')}`, () => new Response(null, { status: 204 }))
     const hook = await harness.renderHook(() => useUpdateHabit())
 
     await act(async () => { await hook.current.mutateAsync({ habitId: 'habit-1', data: { title: 'Habit', isBadHabit: false, dueTime: '10:15' } }) })
     expect(harness.queryClient.getQueryState(detailKey)?.fetchStatus).toBe('idle')
+    expect(harness.queryClient.getQueryState(fullKey)?.fetchStatus).toBe('idle')
     expect(harness.queryClient.getQueryState(parentKey)?.fetchStatus).toBe('idle')
     expect(harness.queryClient.getQueryState(otherKey)?.fetchStatus).toBe('fetching')
 
     await act(async () => { staleRead.release(); await Promise.all([...staleReads, otherRead]) })
     expect(harness.queryClient.getQueryData(otherKey)).toEqual({ title: 'Other read' })
     expect(harness.queryClient.getQueryData<HabitDetail>(detailKey)?.title).toBe('Habit')
+    expect(harness.queryClient.getQueryData<HabitFullDetail>(fullKey)?.habit.title).toBe('Cached')
     expect(harness.queryClient.getQueryData<HabitDetail>(detailKey)?.dueTime).toBe('10:15')
     expect(harness.queryClient.getQueryData<HabitDetail>(parentKey)?.children[0]?.title).toBe('Habit')
   })

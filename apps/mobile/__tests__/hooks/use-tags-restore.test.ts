@@ -91,7 +91,7 @@ describe('mobile tag undo + restore', () => {
 
     mutation.onSuccess?.(undefined, 'tag-1', undefined)
 
-    expect(mocks.showUndoToast).toHaveBeenCalledWith('undo.tagDeleted', expect.any(Function), undefined)
+    expect(mocks.showUndoToast).toHaveBeenCalledWith('undo.tagDeleted', expect.any(Function))
   })
 
   it('restores a tag through the queued path, hits the restore endpoint, and invalidates', async () => {

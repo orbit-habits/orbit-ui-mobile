@@ -1,6 +1,6 @@
 import { useTranslations } from 'next-intl'
 import { resolveMotionPreset } from '@orbit/shared/theme'
-import { calendarDayLoadingLabel } from '@orbit/shared/utils/calendar-navigation'
+import { calendarDayLoadingLabel, calendarStatState } from '@orbit/shared/utils/calendar-navigation'
 import { useEffect, useRef, useSyncExternalStore, type ReactNode } from 'react'
 import { useAccountClockSeed } from '@/lib/account-clock'
 import { useViewportMatch } from '@/hooks/use-viewport-match'
@@ -49,6 +49,7 @@ export function CalendarDayPanel({ state, showTitle = true, onOpenEvents, onOpen
       showEventSource={showEventSource}
       calendarEventsState={calendarEventsState}
       onRetryCalendarEvents={() => void refetchCalendarEvents()}
+      onReconnectCalendarEvents={() => openImport(null)}
       onOpenCalendarImport={openImport}
       onOpenEvents={onOpenEvents}
       onOpenHabit={onOpenHabit}
@@ -90,8 +91,9 @@ function MonthBody({ state }: Readonly<{ state: CalendarScreenState }>) {
 }
 
 function MonthStats({ state }: Readonly<{ state: CalendarScreenState }>) {
+  const t = useTranslations()
   if (state.monthDisplayState === 'future' || state.monthDisplayState === 'empty') return null
-  return <CalendarStats stats={state.monthStatTiles} loading={state.monthDisplayState === 'loading'} />
+  return <CalendarStats stats={state.monthStatTiles} state={calendarStatState(state.monthDisplayState)} emptyLabel={t('calendar.emptyStat')} />
 }
 
 const VIEW_ORDER: readonly CalendarScreenState['view'][] = ['month', 'week', 'range', 'agenda']

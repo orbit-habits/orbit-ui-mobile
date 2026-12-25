@@ -1,7 +1,6 @@
 import type { ChatMessage } from '../types/chat'
 import type { HabitSuggestionDraft, HabitSuggestionPreviewResult } from '../types/habit-suggestions'
 import { attachHabitSuggestionPreview, habitSuggestionStatus, replaceHabitSuggestion } from './habit-suggestions'
-import { StateStore } from './state-store'
 
 export interface HabitSuggestionActions {
   refine: (draft: HabitSuggestionDraft, instruction: string) => Promise<HabitSuggestionDraft>
@@ -19,10 +18,15 @@ export interface HabitSuggestionState {
   revisions: Record<string, number>
 }
 
-export class HabitSuggestionController extends StateStore<HabitSuggestionState> {
+export class HabitSuggestionController {
+  private state: HabitSuggestionState = { phase: null, busy: null, tweaking: null, instruction: '', errors: {}, revisions: {} }
+  private readonly listeners = new Set<() => void>()
   private readonly retries = new Map<string, (message: ChatMessage, actions: HabitSuggestionActions) => Promise<void>>()
-  constructor() {
-    super({ phase: null, busy: null, tweaking: null, instruction: '', errors: {}, revisions: {} })
+  getSnapshot = (): HabitSuggestionState => this.state
+  subscribe = (listener: () => void): (() => void) => { this.listeners.add(listener); return () => { this.listeners.delete(listener) } }
+  private update(patch: Partial<HabitSuggestionState>): void {
+    this.state = { ...this.state, ...patch }
+    for (const listener of this.listeners) listener()
   }
   tweak = (id: string): void => { this.update({ tweaking: this.state.tweaking === id ? null : id, instruction: '' }) }
   setInstruction = (instruction: string): void => { this.update({ instruction }) }

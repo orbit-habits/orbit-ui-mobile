@@ -3,9 +3,9 @@
 import { captureException } from '@sentry/nextjs'
 import { getAccountGeneration } from '@/lib/session-epoch'
 import { useQueryClient } from '@tanstack/react-query'
-import { profileKeys,habitKeys,updateHabitListsForDate,getTodayHabitList,invalidateDerivedHabitLogQueries,goalKeys,gamificationKeys,habitListMutationKey,countHabitListWrites,waitForHabitListWrites,updateCachedHabitLists,restoreCachedHabitLists } from '@orbit/shared/query'
+import { profileKeys,habitKeys,updateHabitListsForDate,getTodayHabitList,invalidateDerivedHabitLogQueries,goalKeys,gamificationKeys,habitListMutationKey,countHabitListWrites,waitForHabitListWrites } from '@orbit/shared/query'
 import { ApiClientError,buildUnresolvedBulkFailures,getBulkCompletionReplay,normalizeBulkCompletionInput,isBulkGatewayFailure,type BulkCompletionInput,type BulkRetryChunk,getAccountDay,findHabitsInList,optimisticPatchEach,optimisticPatchHabits,buildSuccessfulLogPatch,deriveBulkLogStreakTransition,normalizeHabits,buildChildrenIndex } from '@orbit/shared/utils'
-import { snapshotHabitLists,type HabitListSnapshots } from '@/lib/habit-mutation-helpers'
+import { snapshotHabitLists,updateHabitLists,restoreHabitLists,type HabitListSnapshots } from '@/lib/habit-mutation-helpers'
 import type { BulkLogItemRequest,BulkLogResult,HabitScheduleItem } from '@orbit/shared/types/habit'
 import type { Profile } from '@orbit/shared/types/profile'
 import { bulkLogHabits as bulkLogHabitsAction } from '@/lib/actions/habits'
@@ -102,12 +102,12 @@ export function useBulkLogHabits() {
       if (!account.stillCurrent()) throw new Error('Account changed')
       const previousLists = snapshotHabitLists(queryClient)
       const completed = new Map(items.map((item) => [item.habitId, { isCompleted: true }]))
-      updateCachedHabitLists(queryClient, (currentItems) => optimisticPatchHabits(currentItems, completed))
+      updateHabitLists(queryClient, (currentItems) => optimisticPatchHabits(currentItems, completed))
       return { previousLists, account, occurrenceDate }
     },
 
     onError: (_error, _items, context) => {
-      if (context?.previousLists) restoreCachedHabitLists(queryClient, context.previousLists)
+      if (context?.previousLists) restoreHabitLists(queryClient, context.previousLists)
     },
 
     onSuccess: (result, input, context) => {

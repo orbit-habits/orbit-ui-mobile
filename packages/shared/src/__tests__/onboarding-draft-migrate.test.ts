@@ -30,7 +30,7 @@ describe('onboarding draft snapshot', () => {
   it('clones the buffered first log into the snapshot', () => {
     const store = makeStore()
 
-    store.setState({ firstLog: { habitIndex: 1, date: '2026-07-05' } })
+    store.getState().bufferFirstLog(1, '2026-07-05')
 
     const snapshot = getPersistedOnboardingDraft(store.getState())
 

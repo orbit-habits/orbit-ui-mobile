@@ -59,7 +59,7 @@ export function visibleAnswer(composition, clientContext, accountDate, accountTi
   const props = { message: { ...composition, role: 'ai', content: composition.aiMessage ?? '' },
     onPendingOperationConfirmExecute: projectionCannotWrite, onPendingOperationPrepareStepUp: projectionCannotWrite,
     onPendingOperationVerifyStepUp: projectionCannotWrite }
-  const view = getMessageBubbleView(props)
+  const view = getMessageBubbleView(props, new Set())
   const operations = getMessageBubbleOperations(props, projectionCannotWrite)
   const parts = view.parts.map((part) => part.type === 'text' ? { type: 'text', text: part.text }
     : { type: 'block', kind: part.part.kind, block: { ...visibleBlock(part.part, options),

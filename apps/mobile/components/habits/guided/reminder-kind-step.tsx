@@ -9,6 +9,8 @@ import { useAppToast } from '@/hooks/use-app-toast'
 import { useProfile } from '@/hooks/use-profile'
 import { useReminderPermission } from '@/hooks/use-reminder-permission'
 import { Answers } from '@/components/kit/answers'
+import { createTokensV2 } from '@/lib/theme'
+import { useAppTheme } from '@/lib/use-app-theme'
 import { changeHabitRepeatReminder, HabitFixedReminderEditors } from '../habit-form-fields/habit-reminder-editors'
 import { ReminderPermissionNotice } from '../habit-form-fields/reminder-permission-notice'
 import { RepeatReminderFields } from '../habit-form-fields/repeat-reminder-fields'
@@ -28,6 +30,8 @@ export function useReminderKindView({ flow, formHelpers, fields }: Readonly<Remi
   const { t } = useTranslation()
   const { showError } = useAppToast()
   const { profile } = useProfile()
+  const { currentScheme, currentTheme } = useAppTheme()
+  const tokens = createTokensV2(currentScheme, currentTheme)
   const { form, isGeneral } = formHelpers
   const enabled = form.watch('reminderEnabled') ?? false
   const repeat = form.watch('repeatReminder') ?? null
@@ -44,7 +48,7 @@ export function useReminderKindView({ flow, formHelpers, fields }: Readonly<Remi
   }
   const editor = repeat
     ? <RepeatReminderFields value={repeat} timeZone={profile?.timeZone} onChange={changeRepeat} />
-    : <HabitFixedReminderEditors formHelpers={formHelpers} reminderTimes={fields.reminderTimes} onReminderTimesChange={fields.onReminderTimesChange} showError={showError} />
+    : <HabitFixedReminderEditors tokens={tokens} formHelpers={formHelpers} reminderTimes={fields.reminderTimes} onReminderTimesChange={fields.onReminderTimesChange} showError={showError} />
   return {
     question: t('habits.flow.reminderKind.question'),
     line: null,
@@ -53,7 +57,7 @@ export function useReminderKindView({ flow, formHelpers, fields }: Readonly<Remi
       { value: 'repeat', label: t('habits.flow.reminderKind.repeat') },
       { value: 'none', label: t('habits.flow.reminder.no') },
     ]} />,
-    free: enabled ? <><ReminderPermissionNotice visible={permission.showNotice} onPress={permission.openSettings} />{editor}</> : undefined,
+    free: enabled ? <><ReminderPermissionNotice visible={permission.showNotice} tokens={tokens} onPress={permission.openSettings} />{editor}</> : undefined,
     primary: { label: t('habits.flow.continue'), onPress: () => flow.advance() },
   }
 }

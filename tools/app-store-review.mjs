@@ -44,7 +44,7 @@ export async function prepare({ client, appId, version }) {
   return { id: data.id, waits: false }
 }
 
-/** Gives the version its build and sends it to review. It goes on from a submission that an earlier attempt left open. */
+/** Gives the version its build and sends it to review. */
 export async function submit({ client, appId, version, buildNumber }) {
   const target = await prepare({ client, appId, version })
   if (target.waits) return { id: target.id, submitted: false }
@@ -54,16 +54,13 @@ export async function submit({ client, appId, version, buildNumber }) {
   })
   if (build?.attributes?.processingState !== "VALID") throw new Error(`Build ${version} (${buildNumber}) is not VALID, so it cannot go to review`)
   await client.patch(`/v1/appStoreVersions/${target.id}/relationships/build`, { data: { type: "builds", id: build.id } })
-  const [open] = await client.getAll("/v1/reviewSubmissions", { "filter[app]": appId, "filter[platform]": "IOS", "filter[state]": "READY_FOR_REVIEW", limit: "1" })
-  const submission = open ?? (await client.post("/v1/reviewSubmissions", { data: {
+  const { data: submission } = await client.post("/v1/reviewSubmissions", { data: {
     type: "reviewSubmissions", attributes: { platform: "IOS" }, relationships: { app: { data: { type: "apps", id: appId } } },
-  } })).data
-  if (!open || (await client.getAll(`/v1/reviewSubmissions/${submission.id}/items`)).length === 0) {
-    await client.post("/v1/reviewSubmissionItems", { data: {
-      type: "reviewSubmissionItems",
-      relationships: { reviewSubmission: { data: { type: "reviewSubmissions", id: submission.id } }, appStoreVersion: { data: { type: "appStoreVersions", id: target.id } } },
-    } })
-  }
+  } })
+  await client.post("/v1/reviewSubmissionItems", { data: {
+    type: "reviewSubmissionItems",
+    relationships: { reviewSubmission: { data: { type: "reviewSubmissions", id: submission.id } }, appStoreVersion: { data: { type: "appStoreVersions", id: target.id } } },
+  } })
   await client.patch(`/v1/reviewSubmissions/${submission.id}`, { data: { type: "reviewSubmissions", id: submission.id, attributes: { submitted: true } } })
   return { id: target.id, submitted: true }
 }

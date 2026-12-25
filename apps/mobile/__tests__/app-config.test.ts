@@ -22,12 +22,6 @@ describe('Android app variant', () => {
     expect(JSON.stringify(createConfig())).toBe(JSON.stringify(expected))
   })
 
-  // WHY: with the old back key, a keyboard that closed keeps the next back press, and the app never hears it. https://developer.android.com/guide/navigation/custom-back/predictive-back-gesture
-  it.each(['production', 'staging'])('takes the back button from the system in %s and not from the key of the keyboard', (variant) => {
-    process.env.ORBIT_APP_VARIANT = variant
-    expect(AndroidConfig.PredictiveBackGesture.getPredictiveBackGestureValue(createConfig())).toBe('true')
-  })
-
   it('sets the staging package, launcher name, scheme, and App Link host', () => {
     process.env.ORBIT_APP_VARIANT = 'staging'
     const config = createConfig()

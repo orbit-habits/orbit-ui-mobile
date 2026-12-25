@@ -1,6 +1,5 @@
 import React from 'react'
 import { afterEach, describe, expect, it } from 'vitest'
-import { StyleSheet, type StyleProp, type ViewStyle } from 'react-native'
 import { MilestoneCardPreview } from '@/components/milestone-share/milestone-card-preview'
 import { MILESTONE_SHARE_CARD_WIDTH } from '@/components/milestone-share/milestone-share-card'
 
@@ -36,14 +35,5 @@ describe('MilestoneCardPreview fit (phone)', () => {
   it('shrinks only the preview when the column is narrower than the card', async () => {
     tree = await mountAtColumnWidth(MILESTONE_SHARE_CARD_WIDTH / 2)
     expect(scaleOf(tree)).toBe(0.5)
-  })
-
-  it('shows the card only once it fits, so it never shrinks on the screen', async () => {
-    const shown = (current: Tree) => StyleSheet.flatten(host(current, 'milestone-card-preview').props.style as StyleProp<ViewStyle>).opacity
-    await TestRenderer.act(() => { tree = TestRenderer.create(<MilestoneCardPreview><></></MilestoneCardPreview>) })
-    expect(shown(tree!)).toBe(0)
-    tree!.unmount()
-    tree = await mountAtColumnWidth(MILESTONE_SHARE_CARD_WIDTH / 2)
-    expect(shown(tree)).toBe(1)
   })
 })

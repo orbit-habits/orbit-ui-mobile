@@ -19,7 +19,7 @@ export function lineParts(text: string): string[] {
   return text.split(/[ \n\t]+/).filter(Boolean)
 }
 
-/** The two lines under a notice: its words, then its age and where it leads. */
+/** The line under a notice: its words, then its age and where it leads. The age and the place never part. */
 export function noticeNote(body: string, age: string, place: string | null): string {
-  return `${body}\n${[age, place].filter(Boolean).join(' · ')}`
+  return `${body} · ${[age, place].filter(Boolean).join(' · ').replaceAll(' ', TIE)}`
 }

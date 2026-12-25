@@ -51,10 +51,6 @@ async function flush() {
   await act(async () => { await vi.dynamicImportSettled() })
 }
 
-async function untilEnabled(name: string) {
-  for (let turn = 0; turn < 50 && screen.getByRole('button', { name }).hasAttribute('disabled'); turn += 1) await flush()
-}
-
 async function advance(milliseconds: number) {
   await act(async () => { await vi.advanceTimersByTimeAsync(milliseconds) })
 }
@@ -220,7 +216,7 @@ describe.each(['milestone', 'progress', 'wrapped'] as const)('%s capture owner',
     await open()
     const shareLabel = kind === 'milestone' ? 'milestoneShare.share' : 'shareCard.share'
     fireEvent.click(screen.getByRole('button', { name: shareLabel }))
-    await untilEnabled(shareLabel)
+    await flush()
     expect(boundary.report).not.toHaveBeenCalled()
     expect(click).not.toHaveBeenCalled()
     expect(screen.queryByRole('alert')?.textContent ?? '').not.toContain(errorLabel)

@@ -181,7 +181,7 @@ vi.mock('react-i18next', async () => {
 
 vi.mock('@/hooks/use-habit-queries', () => {
 
-return {
+return { EMPTY_HABITS_BY_ID: new Map<string, NormalizedHabit>(),
   useHabitCountLoaded: () => ({ count: 1, isLoaded: true }),
   useHabits: (filters: HabitsFilter) => {
     mocks.habitFilters.push(filters)

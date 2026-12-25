@@ -30,12 +30,12 @@ vi.mock('@/components/referral/referral-drawer', () => ({
 
 import { ReferralPrompt } from '@/components/referral/referral-prompt'
 import { useUIStore } from '@/stores/ui-store'
-import { useEngagementPromptStore } from '@/stores/referral-prompt-store'
+import { useReferralPromptStore } from '@/stores/referral-prompt-store'
 import { holdAccount, replaceAccountWith } from '@/__tests__/support/account-change'
 import { expectStackedSheetActions, sheetActionsUseActionPair, sheetSlotButtons } from '@/__tests__/support/sheet-slots'
 
 function resetStores() {
-  useEngagementPromptStore.setState({
+  useReferralPromptStore.setState({
     promptedMilestoneKeys: [],
     lastPromptedAtIso: null,
     homeEntryDismissed: false,
@@ -46,7 +46,7 @@ function resetStores() {
 
 async function arm(milestoneKey: string) {
   await act(async () => {
-    useEngagementPromptStore.getState().armReferralPrompt(milestoneKey)
+    useReferralPromptStore.getState().armReferralPrompt(milestoneKey)
     await Promise.resolve()
   })
 }
@@ -91,7 +91,7 @@ describe('ReferralPrompt', () => {
     await settle()
 
     expect(screen.getByRole('dialog')).toBeInTheDocument()
-    expect(useEngagementPromptStore.getState().promptedMilestoneKeys).toContain(
+    expect(useReferralPromptStore.getState().promptedMilestoneKeys).toContain(
       'streak-7',
     )
   })
@@ -140,7 +140,7 @@ describe('ReferralPrompt', () => {
   })
 
   it('stays hidden and clears the arm when the milestone was already prompted', async () => {
-    useEngagementPromptStore.setState({ promptedMilestoneKeys: ['streak-7'] })
+    useReferralPromptStore.setState({ promptedMilestoneKeys: ['streak-7'] })
     render(<ReferralPrompt />)
     await arm('streak-7')
 
@@ -149,13 +149,13 @@ describe('ReferralPrompt', () => {
     })
 
     expect(screen.queryByRole('dialog')).toBeNull()
-    expect(useEngagementPromptStore.getState().armedPrompt).toBeNull()
+    expect(useReferralPromptStore.getState().armedPrompt).toBeNull()
   })
 
   it('does not render when a milestone-share prompt is armed', async () => {
     render(<ReferralPrompt />)
     await act(async () => {
-      useEngagementPromptStore.getState().armMilestoneSharePrompt('share-streak-7')
+      useReferralPromptStore.getState().armMilestoneSharePrompt('share-streak-7')
       await Promise.resolve()
     })
 

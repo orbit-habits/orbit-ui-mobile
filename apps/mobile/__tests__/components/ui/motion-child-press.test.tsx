@@ -10,6 +10,7 @@ import { RadioRow } from '@/components/ui/select-check'
 import { pickListBlockFixture } from '@orbit/shared/test-support/chat-fixtures'
 import { AnswerBlock } from '@/components/chat/answer-block'
 import { HabitChecklist } from '@/components/habits/habit-checklist'
+import { ScheduledReminderSection } from '@/components/habits/habit-form-fields/scheduled-reminder-section'
 import { controlStyle, shownIconColor } from '@/__tests__/support/press-feedback'
 import { createTokensV2 } from '@/lib/theme'
 
@@ -64,10 +65,13 @@ describe('MotionPressable function child press paint', () => {
   })
 })
 
+const textIn = (host: ReactTestInstance, text: string) => styleOf(hostsOf(host, 'Text').find((node) => node.props.children === text)!).color
 
 const controls: readonly Readonly<{ name: string; element: ReactElement; control: (props: Record<string, unknown>) => boolean; painted: (host: ReactTestInstance) => unknown; rest: string; down: string }>[] = [
   { name: 'checklist reset glyph', element: <HabitChecklist items={[{ text: 'Read', isChecked: true }]} interactive onReset={vi.fn()} />,
     control: (props) => props.accessibilityLabel === 'habits.form.resetChecklist', painted: shownIconColor, rest: tokens.primary, down: tokens.fg2 },
+  { name: 'reminder day option', element: <ScheduledReminderSection tokens={tokens} reminderEnabled scheduledReminders={[]} onSetScheduledReminders={vi.fn()} onValidationError={vi.fn()} />,
+    control: (props) => props.accessibilityLabel === 'habits.form.scheduledReminderDayBefore', painted: (host) => textIn(host, 'habits.form.scheduledReminderDayBefore'), rest: tokens.fg3, down: tokens.fg2 },
   { name: 'answer block habit check', element: <AnswerBlock definition={{ kind: 'pickList', block: pickListBlockFixture }} />,
     control: (props) => props.accessibilityRole === 'checkbox',
     painted: (host) => controlStyle(host).transform?.[0]?.scale, rest: '1', down: '0.95' },

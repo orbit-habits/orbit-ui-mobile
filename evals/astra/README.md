@@ -1220,10 +1220,10 @@ rendered consumers; this harness change does not unblock broad rollout by itself
    (`water`, `walk`, `first`, `second`) and never by its id. A `changes` case holds no rubric. A case that reads
    an answer holds a final-answer rubric.
    Composition cases also declare `metadata.family`, `metadata.locale`, `vars.clientContext` and
-   `vars.composition`. Add every family in both `en` and `pt-BR`. The table of the request families with
-   code of their own in orbit-api, and the old code paths of each one, is `evals/astra/families.mjs`;
-   `__tests__/families.test.mjs` fails for a family with no English case or no pt-BR case, and it states the number of
-   cases of each family. Change that number when you add or delete a case of the family.
+   `vars.composition`. Add every family in both `en` and `pt-BR`. A case of a request family with code of its own in
+   orbit-api names the old code path of each family that it covers in `metadata.legacyPaths`. The table of the families and
+   their paths is `evals/astra/families.mjs`; `__tests__/families.test.mjs` fails for a family with no English case, no
+   pt-BR case, or a case with no path.
    `{habitId}`, `{secondHabitId}`, `{overdueDate}`, rolling analytics date tokens and their localized variants are substituted in inputs and expected
    arguments after the fixture reset. Date offsets use the same account-local `accountDate`:
    `{accountDate+3}` is an ISO date, `{accountDateEn+3}` is `MM/DD`, and

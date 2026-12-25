@@ -20,7 +20,7 @@ export function ProfileUsage({ profile }: Readonly<{ profile: Profile }>) {
   const manage = profile.hasProAccess && !profile.isTrialActive && !profile.isLifetimePro
   const usage = t('profile.allowance.usage', { used, limit })
   const trialHint = getProfileTrialEndHint(profile, locale, t)
-  const renewal = profile.aiMessagesPeriod === 'week' ? `${translate('shell.composer.limit.renewal')} ` : ''
+  const renewal = profile.aiMessagesPeriod === 'week' ? `${translate('shell.composer.limit.renewal')}. ` : ''
   const lane = (
     <>
       <span className="k-lane k-plain" aria-hidden="true"><i data-scene="lane" style={{ '--go': limit > 0 ? Math.min(1, used / limit) : 0, minWidth: 12 } as CSSProperties} /></span>

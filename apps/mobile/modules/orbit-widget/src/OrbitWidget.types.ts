@@ -1,3 +1,5 @@
+import type { StyleProp, ViewStyle } from 'react-native'
+
 /**
  * Resolved hex/rgba color tokens the Android widget reads from SharedPreferences.
  * Keys match the native `WidgetColors` fields one-to-one; values are CSS color
@@ -29,4 +31,14 @@ export interface OrbitWidgetModuleType {
   clearToken(): Promise<void>
   syncTheme(colors: WidgetThemeColors | WidgetThemePreferences): Promise<void>
   syncWidgetData(json: string, token?: string): Promise<void>
+}
+
+export type OnLoadEventPayload = {
+  url: string
+}
+
+export type OrbitWidgetViewProps = {
+  url: string
+  onLoad: (event: { nativeEvent: OnLoadEventPayload }) => void
+  style?: StyleProp<ViewStyle>
 }

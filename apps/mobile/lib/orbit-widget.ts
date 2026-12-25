@@ -1,4 +1,4 @@
-import { AppState, Platform } from 'react-native'
+import { Platform } from 'react-native'
 import { API } from '@orbit/shared/api'
 import type { ColorScheme } from '@orbit/shared/theme'
 import type { ThemeMode } from '@orbit/shared/types/profile'
@@ -90,41 +90,14 @@ export async function syncWidgetTheme(colorScheme: ColorScheme): Promise<void> {
   await getOrbitWidgetModule()?.syncTheme(toWidgetThemePreferences(colorScheme))
 }
 
-const QUIET_MS = 1_000
-let waitingSync: { start: () => void; timer: ReturnType<typeof setTimeout> } | null = null
-
-function waitForQuiet(): Promise<void> {
-  if (AppState.currentState !== 'active') return Promise.resolve()
-  return new Promise((resolve) => {
-    const start = () => {
-      clearTimeout(waitingSync?.timer)
-      waitingSync = null
-      appState.remove()
-      resolve()
-    }
-    const appState = AppState.addEventListener('change', start)
-    waitingSync = { start, timer: setTimeout(start, QUIET_MS) }
-  })
-}
-
 /**
  * Fetches today's widget habits through the authenticated API client and pushes them into
  * the native widget cache, so the home-screen widget renders from app-fed data instead of
  * relying on its own background network fetch. No-ops when signed out or off native.
- * Calls that come close together share one read, and the first call reports its result. The read starts
- * after `QUIET_MS` with no new call, or when the person leaves the app, because the widget shows then and
- * a covered app can stop its timers.
  */
 export async function syncWidgetData(): Promise<void> {
   const widgetModule = getOrbitWidgetModule()
   if (!widgetModule) return
-
-  if (waitingSync) {
-    clearTimeout(waitingSync.timer)
-    waitingSync.timer = setTimeout(waitingSync.start, QUIET_MS)
-    return
-  }
-  await waitForQuiet()
 
   const { getToken } = await import('./secure-store')
   const token = await getToken()

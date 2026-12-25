@@ -8,7 +8,7 @@ import { MARKETING_CONSENT_MILESTONE_KEY } from '@orbit/shared/stores'
 import { SETTLE_DELAY_MS } from '@orbit/shared/utils'
 import { MarketingConsentPrompt } from '@/components/marketing-consent/marketing-consent-prompt'
 import { useAuthStore } from '@/stores/auth-store'
-import { useEngagementPromptStore } from '@/stores/referral-prompt-store'
+import { useReferralPromptStore } from '@/stores/referral-prompt-store'
 import { holdAccount } from '@/__tests__/support/account-change'
 
 vi.mock('next-intl', () => ({ useLocale: () => 'en', useTranslations: () => (key: string) => key }))
@@ -39,7 +39,7 @@ async function openPrompt() {
       <MarketingConsentPrompt />
     </QueryClientProvider>,
   )
-  await act(async () => useEngagementPromptStore.getState().armConsentPrompt(MARKETING_CONSENT_MILESTONE_KEY))
+  await act(async () => useReferralPromptStore.getState().armConsentPrompt(MARKETING_CONSENT_MILESTONE_KEY))
   await wait(SETTLE_DELAY_MS)
   expect(screen.getByRole('dialog', { name: 'marketingConsent.prompt.title' })).toBeInTheDocument()
   expect(cachedConsent()).toBeNull()
@@ -64,7 +64,7 @@ beforeEach(() => {
     return Response.json(createMockProfile({ marketingEmailConsent: null, themePreference: 'dark' }))
   })
   holdAccount('user-1')
-  useEngagementPromptStore.setState({ promptedMilestoneKeys: [], lastPromptedAtIso: null, armedPrompt: null })
+  useReferralPromptStore.setState({ promptedMilestoneKeys: [], lastPromptedAtIso: null, armedPrompt: null })
 })
 
 afterEach(() => {

@@ -3,9 +3,11 @@ import { beforeEach, describe, expect, it, vi, afterEach } from 'vitest'
 import { createMockProfile } from '@orbit/shared/__tests__/factories'
 
 import {
+  useCurrentPlan,
   useHasProAccess,
   useProfile,
   useTrialExpired,
+  useTrialUrgent,
 } from '@/hooks/use-profile'
 
 const PINNED_TEST_TIME = new Date('2026-09-12T09:00:00.000Z')
@@ -116,10 +118,12 @@ describe('mobile useProfile selectors', () => {
     })
 
     expect(await renderHookValue(() => useHasProAccess())).toBe(true)
+    expect(await renderHookValue(() => useCurrentPlan())).toBe('Pro')
     expect(await renderHookValue(() => useTrialExpired())).toBe(false)
+    expect(await renderHookValue(() => useTrialUrgent())).toBe(false)
   })
 
-  it('reports no expiry for an active trial from the cached profile', async () => {
+  it('reports trial urgency and expiry from the cached profile', async () => {
     const soon = new Date()
     soon.setDate(soon.getDate() + 1)
     mocks.state.profile = createMockProfile({
@@ -127,6 +131,8 @@ describe('mobile useProfile selectors', () => {
       trialEndsAt: soon.toISOString(),
     })
 
+    expect(await renderHookValue(() => useCurrentPlan())).toBe('Trial')
+    expect(await renderHookValue(() => useTrialUrgent())).toBe(true)
     expect(await renderHookValue(() => useTrialExpired())).toBe(false)
   })
 })

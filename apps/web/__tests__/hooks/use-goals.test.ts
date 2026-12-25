@@ -9,6 +9,7 @@ import React from 'react'
 import {
   useGoals,
   useGoalDetail,
+  useGoalMetrics,
   useCreateGoal,
   useUpdateGoal,
   useDeleteGoal,
@@ -490,6 +491,38 @@ describe('useGoalDetail', () => {
 
   it('does not fetch when id is null', () => {
     const { result } = renderHook(() => useGoalDetail(null), {
+      wrapper: createWrapper(),
+    })
+
+    expect(result.current.fetchStatus).toBe('idle')
+    expect(mockFetch).not.toHaveBeenCalled()
+  })
+})
+
+describe('useGoalMetrics', () => {
+  beforeEach(() => {
+    mockFetch.mockReset()
+  })
+
+  it('fetches goal metrics when id is provided', async () => {
+    const metrics = { completionRate: 0.75, daysRemaining: 15 }
+    mockFetch.mockResolvedValue({
+      ok: true,
+      json: () => Promise.resolve(metrics),
+    })
+
+    const { result } = renderHook(() => useGoalMetrics('g-1'), {
+      wrapper: createWrapper(),
+    })
+
+    expect(result.current.isFetching).toBe(true)
+    await act(async () => { await result.current.refetch({ cancelRefetch: false, throwOnError: true }) })
+    await waitFor(() => expect(result.current.isSuccess).toBe(true))
+    expect(result.current.data).toBeDefined()
+  })
+
+  it('does not fetch when id is null', () => {
+    const { result } = renderHook(() => useGoalMetrics(null), {
       wrapper: createWrapper(),
     })
 

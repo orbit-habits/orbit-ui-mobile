@@ -138,6 +138,8 @@ export const prize = (sky, name, { most = 4.4 } = {}) => (s) => {
     if (g.visible) s.put(g, { at: add(s.at(sky, 0.5, 0.52), 0, 0.09 * Math.sin(t * 1.5)), scale: Math.min(most, (room * 0.72) / (TALL[name] ?? 1)), yaw: -0.3 + 0.35 * Math.sin(t * 0.7), roll: 0.05 * Math.sin(t * 1.1), pitch: 0.1 });
   };
 };
+/** On a page with one question, Orbit stands on the words of the title and looks at the answers. */
+export const onTitle = (looks, { x = 0.7, size = 1.75 } = {}) => perch(".big>span", { x, size, dy: -0.14, looks, room: ".sky" });
 /** Orbit walks over a row of elements: bars, days or steps. */
 export const walk = (query, { from = 0, to = -1, size = 0.7, beat = 0.86, rest = 2.4, high = 0.7, step = 1, happy = true, x = 0.5, last = 0 } = {}) => (s) => {
   const o = s.orbit();
@@ -214,6 +216,8 @@ export const home = ({ size = 0.42 } = {}) => (s) => {
   s.root.classList.add("live");
   return (t) => { const c = s.at(".plus"); s.act(o, { at: add(c, 0, 0.05 * Math.sin(t * 1.4)), size, tilt: 0.05 * Math.sin(t * 0.8), turn: ease.inOut(span(loopOf(t, 9), 7.6, 8.6)), squash: breathe(t), glance: around(s, c, [[0, 0.05], [-0.7, 0.75], [0, 0.95], [0.7, 0.7]], t, 2.2), blink: idle(t, 3.6) }); };
 };
+/** One object for each answer, in its own place. Orbit stands on `stand` and looks at one after the other. */
+export const things = (query, names, { size = 1.15, stand = ".desk", x = 0.85 } = {}) => both(...names.map((name, n) => thing(query, name, { size, n, yaw: -0.3 })), perch(stand, { x, size: 0.62, looks: names.map((_, n) => [query, 0.5, 0.5, n]) }));
 
 // ---------------------------------------------------------------- moments
 /** Orbit with the six habits in orbit round it. */
@@ -529,6 +533,19 @@ export const split = (sky, { fy = 0.94, size = 0.75, scale = 1.35 } = {}) => (s)
     shadow.lay(c[0], c[1], 0);
   };
 };
+/** The flag of a goal. Orbit stands at the end of the way. */
+export const flag = (seat, { x = 0.9, size = 0.95, n = 0, high = 1.3, side = -1.35 } = {}) => (s) => {
+  const o = s.orbit();
+  const g = pennant(); s.scene.add(g);
+  return (t) => {
+    const place = s.at(seat, x, 0, n);
+    const m = loopOf(t, 6);
+    s.put(g, { at: place, scale: high * spring(t - 0.3, { hertz: 1.7, damping: 0.42 }), yaw: 0.1, pitch: 0 }); g.wave(t);
+    const home = add(place, side, 0);
+    const p = tour(m, [{ t: -1, at: home }, { t: 2.6, at: home, high: 0.7, air: 0.4 }]);
+    s.act(o, { at: p.at, size, seat: true, squash: p.squash * breathe(t), tilt: p.tilt, glance: m < 3.8 ? toward(add(home, 0, size), add(place, 0.5, 1.9 * high)) : [-0.5, -0.3], happy: ease.inOut(span(m, 2.2, 2.4)) * (1 - ease.inOut(span(m, 3.6, 3.8))), blink: idle(t, 3.5) });
+  };
+};
 /** A goal as a staircase: Orbit stands on the step of today, and the flag is at the top. */
 export const stairs = (query, { now = 0, size = 0.5, high = 0.62 } = {}) => (s) => {
   const o = s.orbit();
@@ -560,6 +577,23 @@ export const done = (sky, { fy = 0.9, size = 1.5, inks = INKS.green } = {}) => (
     s.act(o, { at: p.at, size, seat: true, squash: p.squash * breathe(t), tilt: p.tilt, glance: m < 1 ? [0.5, 0.4] : [0.1, 0.1], happy: ease.inOut(span(m, 0.95, 1.1)) * (1 - ease.inOut(span(m, 4, 4.2))), blink: idle(t, 3.3), turn: ease.inOut(span(m, 0.9, 1.4)) });
     paper.position.set(...s.far([c[0], c[1] + size * 1.6, 1.4])); paper.set(m - 0.95);
     shadow.lay(home[0], c[1], p.at[1] - c[1]);
+  };
+};
+/** The things of the tiles: each tile of a question holds one habit, and Orbit jumps from tile to tile. */
+export const tiles = (query, names, { size = 0.62, thing = 1.35, fy = 0.44, half = 0.5 } = {}) => (s) => {
+  const list = names.map((n) => s.prop(n));
+  const o = s.orbit();
+  const FACE = { house: -0.35, shoe: -0.5, clock: 0.12, bottle: -0.1, book: 0.35, glass: 0.1, plant: 0.4 };
+  return (t) => {
+    const beat = 1.9;
+    const L = names.length * beat;
+    const m = loopOf(t, L);
+    const now = Math.floor(m / beat);
+    list.forEach((g, i) => { const c = s.at(query, 0.5, fy, i); const d = m - i * beat; const on = d > 0 && d < 1.2 ? d : -1; s.put(g, { at: s.shy(add(c, 0, 0.3 * hop(on, 0.05, 0.4)), 1, 0.25), scale: thing * (1 + 0.07 * ring(on, 2.6, 4)), yaw: FACE[names[i]] + 0.12 * Math.sin(t * 0.9 + i), roll: 0.05 * Math.sin(t * 1.1 + i * 1.7), pitch: 0.1 }); if (names[i] === "clock") g.ring(on > 0 && on < 0.8 ? 0.4 * Math.sin(t * 46) : 0); });
+    const seat = (i) => s.at(query, 0.8, 0, i % names.length);
+    const stops = [{ t: 0, at: seat(0) }, ...names.map((_, i) => ({ t: (i + 1) * beat, at: seat(i + 1), high: 0.9, air: 0.5 }))];
+    const p = tour(m, stops);
+    s.act(o, { at: p.at, size, seat: true, squash: p.squash * breathe(t, 0.012), tilt: p.tilt, glance: p.since > 0.3 && m < (now + 1) * beat - 0.8 ? toward(add(p.at, 0, size), s.at(query, 0.5, fy, now)) : p.glance, blink: idle(t, 3.1), pace: 9 });
   };
 };
 /** Devices: the app of the computer or of the phone. */

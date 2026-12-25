@@ -13,6 +13,7 @@ export type TimeFieldProps = {
   /** Reports each typed change, before the text is a complete time. */
   onTyping?: () => void
   commitTypedClearOnBlur?: boolean
+  commitOnBlur?: boolean
   hourCycle?: 'h23' | 'h12'
   id?: string
   placeholder?: string

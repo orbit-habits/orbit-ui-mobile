@@ -27,7 +27,9 @@ import { useUIStore } from '@/stores/ui-store'
 import { useAppToast } from '@/hooks/use-app-toast'
 import { useUndoToast } from '@/hooks/use-undo-toast'
 export {
+  type NormalizedGoalsData,
   useGoalDetail,
+  useGoalMetrics,
   useGoals,
 } from './use-goal-queries'
 

@@ -14,7 +14,7 @@ import { Paper } from '@/components/kit/paper'
 import { TopBar } from '@/components/kit/top-bar'
 import { Caption, Lead } from '@/components/kit/words'
 import { pageParts, useWide } from '@/components/progress/split'
-import { ShareCardButton } from '@/components/share/share-card-button'
+import { ShareCardEntryButton } from '@/components/share/share-card-entry-button'
 import { ListRow } from '@/components/ui/list-row'
 import { PillButton, PillLink } from '@/components/ui/pill-button'
 import { Sheet } from '@/components/ui/sheet'
@@ -164,7 +164,7 @@ export function StreakPage({ access }: Readonly<{ access: GamificationAccess }>)
   const [later, setLater] = useAccountScopedState(false)
   const [repaired, setRepaired] = useAccountScopedState<number | null>(null)
   const { freeze, current } = streak
-  const back = <TopBar onBack={() => router.replace('/progress')} backLabel={t('progressScreen.back')} tools={<ShareCardButton />} />
+  const back = <TopBar onBack={() => router.replace('/progress')} backLabel={t('progressScreen.back')} tools={<ShareCardEntryButton variant="button" />} />
   const plain = <TopBar onBack={() => router.replace('/progress')} backLabel={t('progressScreen.back')} />
   if (streak.loading) return <PageSkeleton shape="streak" top={plain} label={t('progressScreen.loading')} />
   const state = deriveStreakRepairState({ streak: freeze.streakInfo, freezesAvailable: freeze.freezesAvailable, banked: freeze.streakFreezesAccumulated, ceiling: freeze.maxStreakFreezesAccumulated, now: new Date(), accountTimeZone: streak.timeZone })

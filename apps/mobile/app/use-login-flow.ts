@@ -20,7 +20,7 @@ import { clearStoredAuthReturnUrl, clearStoredReferralCode, createAuthReturnUrlA
   storeAuthReturnUrl, storeReferralCode } from '@/lib/auth-flow'
 import { startAppleAuthentication } from '@/lib/apple-auth'
 import { startMobileGoogleAuth } from '@/lib/google-auth'
-import { releasePendingGoogleAuthSession, usePendingGoogleAuthSession } from '@/lib/google-auth-callback'
+import { clearPendingGoogleAuthSession, usePendingGoogleAuthSession } from '@/lib/google-auth-callback'
 import { useOffline } from '@/hooks/use-offline'
 import { useTurnstileToken } from '@/hooks/use-turnstile-token'
 import type { TurnstileWidgetState } from '@orbit/shared/hooks/turnstile-token-core'
@@ -39,8 +39,9 @@ function getOrCreateReturnUrlAttempt(
   if (!attemptRef.current || attemptRef.current.returnUrl !== returnUrl ||
     !isAuthReturnUrlAttemptCurrent(attemptRef.current.id)) {
     const id = createAuthReturnUrlAttempt()
-    releasePendingGoogleAuthSession()
-    const ready = returnUrl && isSafeReturnUrl(returnUrl) ? storeAuthReturnUrl(returnUrl, id) : clearStoredAuthReturnUrl(id)
+    const ready = clearPendingGoogleAuthSession().then(() => returnUrl && isSafeReturnUrl(returnUrl)
+      ? storeAuthReturnUrl(returnUrl, id)
+      : clearStoredAuthReturnUrl(id))
     attemptRef.current = { returnUrl, id, ready }
   }
   return attemptRef.current

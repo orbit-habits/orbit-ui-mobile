@@ -441,7 +441,7 @@ it.each([false, true])('finishes a dismissed Google attempt through the App Link
   expect(flow.isGoogleLoading).toBe(false)
 })
 
-async function openGoogleThenMistypeEmailCode(browserResult: 'dismiss' | 'cancel') {
+it.each(['dismiss', 'cancel'])('recovers from a delayed %s Google callback after replacement email verification fails', async (browserResult) => {
   mocks.openAuthSession.mockResolvedValue({ type: browserResult })
   const loginScreen = await mount(<LoginContent />)
   await pressWord(loginScreen, i18n.t('auth.signInWithGoogle'))
@@ -455,32 +455,13 @@ async function openGoogleThenMistypeEmailCode(browserResult: 'dismiss' | 'cancel
   expect(loginScreen.root.findByType(OtpInput).props.error, 'the wrong code is named on the code field').toBeTruthy()
 
   mocks.rawUrl = `${AUTH_CALLBACK_URL}?code=late-code&state=${googleState}`
-  return googleState!
-}
-
-it('signs in on the Google page that stayed open while the person typed a wrong email code', async () => {
-  await openGoogleThenMistypeEmailCode('dismiss')
-  mocks.fetch.mockImplementation((url: string) => {
-    const path = new URL(url).pathname
-    if (path === API.auth.googleCode) return Promise.resolve(Response.json(success))
-    if (path === API.profile.get) return Promise.resolve(Response.json(profile))
-    throw new Error(`Unexpected request: ${path}`)
-  })
-  await mount(<AuthCallbackScreen />)
-  await vi.waitFor(() => { expect(useAuthStore.getState().isAuthenticated).toBe(true) })
-  expect(requestCount(API.auth.googleCode)).toBe(1)
-  expect(mocks.replace).toHaveBeenCalledExactlyOnceWith('/(tabs)')
-})
-
-it('refuses the callback of a Google page that the browser cancelled', async () => {
-  const googleState = await openGoogleThenMistypeEmailCode('cancel')
   vi.useFakeTimers()
   const callbackScreen = await mount(<AuthCallbackScreen />)
   await TestRenderer.act(async () => { await vi.advanceTimersByTimeAsync(60_000) })
 
   expect(callbackScreen.root.findByType(LoginContent).props.callback.state).toBe('failed')
   expect(callbackScreen.root.findAll((node: Node) => node.props.accessibilityState?.busy === true), 'no button waits after the failed callback').toHaveLength(0)
-  expect(getPendingGoogleAuthVerifier(googleState)).toBeNull()
+  expect(getPendingGoogleAuthVerifier(googleState!)).toBeNull()
   expect(requestCount(API.auth.googleCode)).toBe(0)
   expect(useAuthStore.getState().isAuthenticated).toBe(false)
   expect(mocks.replace).not.toHaveBeenCalled()

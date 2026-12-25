@@ -1,10 +1,15 @@
 import { StyleSheet, Text, View } from 'react-native'
-import { legalTitle, type LegalDocumentSection } from '@orbit/shared/utils'
 import { PageScreen } from '@/components/kit/screens'
 import { TopBar } from '@/components/kit/top-bar'
 import { Caption } from '@/components/kit/words'
 import { createTokensV2 } from '@/lib/theme'
 import { useAppTheme } from '@/lib/use-app-theme'
+
+export type LegalDocumentSection = Readonly<{
+  id: string
+  title: string
+  paragraphs: readonly string[]
+}>
 
 type LegalDocumentLayoutProps = Readonly<{
   title: string
@@ -14,6 +19,11 @@ type LegalDocumentLayoutProps = Readonly<{
   backLabel: string
   onBack: () => void
 }>
+
+/** The title breaks after its first word, so the second line has the accent. */
+export function legalTitle(title: string) {
+  return title.includes('|') ? title : title.replace(' ', '|')
+}
 
 function Section({ section }: Readonly<{ section: LegalDocumentSection }>) {
   const { currentScheme, currentTheme } = useAppTheme()

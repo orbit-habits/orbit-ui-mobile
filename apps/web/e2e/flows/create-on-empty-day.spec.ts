@@ -22,6 +22,7 @@ for (const [language, words] of [['en', en], ['pt-BR', ptBR]] as const) {
 
       await page.goto('/')
       await expect(page.getByText(words.habits.nothingOpen)).toBeVisible()
+      await page.waitForLoadState('networkidle')
       const create = page.getByRole('button', { name: words.nav.createHabit, exact: true })
       await expect(create).toBeVisible()
       await page.screenshot({ path: `test-results/create-on-empty-day-${language}.png` })

@@ -48,24 +48,15 @@ export function watchKeyboardViewport(viewport: VisualViewport) {
   if (viewport.scale === 1) noteFullHeight(viewport)
 }
 
-function fitKeyboardViewport(viewport: VisualViewport, fit: () => void): () => void {
+/**
+ * Fits a part to the on-screen keyboard. With no keyboard on the screen the size of the window is read after the next picture,
+ * so a page that opens never lays itself out inside the press. Returns the function that stops a waiting call.
+ */
+export function fitKeyboardViewport(viewport: VisualViewport, fit: () => void): () => void {
   watchKeyboardViewport(viewport)
   if (!shortened.has(viewport)) return afterPaint(fit)
   fit()
   return () => undefined
-}
-
-/**
- * Fits a part to the on-screen keyboard now and at each change of the keyboard. With no keyboard on the screen the size of the window is
- * read after the next picture, so a page that opens never lays itself out inside the press. Returns the function that ends it.
- */
-export function followKeyboardViewport(viewport: VisualViewport, fit: () => void): () => void {
-  const stop = fitKeyboardViewport(viewport, fit)
-  const unsubscribe = subscribeKeyboardViewport(viewport, fit)
-  return () => {
-    stop()
-    unsubscribe()
-  }
 }
 
 export function needsKeyboardViewportResize(viewport: VisualViewport) {

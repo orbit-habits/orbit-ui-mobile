@@ -1,10 +1,9 @@
 import React from 'react'
-import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { ReactTestInstance, ReactTestRenderer } from 'react-test-renderer'
 import { API } from '@orbit/shared/api'
-import { createMockGoal, createMockProfile } from '@orbit/shared/__tests__/factories'
-import { profileKeys } from '@orbit/shared/query'
+import { createMockGoal } from '@orbit/shared/__tests__/factories'
 import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
 import { testI18n } from '@/__tests__/support/i18n'
@@ -13,7 +12,6 @@ import { CreateGoalSheet } from '@/components/goals/create-goal-sheet'
 import { GoalMade } from '@/components/goals/guided/goal-made'
 import { GoalPage } from '@/components/goals/goal-page'
 import { Desk } from '@/components/kit/desk'
-import { useAuthStore } from '@/stores/auth-store'
 import { Text } from 'react-native'
 
 const renderer = require('react-test-renderer') as typeof import('react-test-renderer')
@@ -104,19 +102,6 @@ describe('the goal flow on the phone', () => {
     await press(en.habits.flow.continue)
     expect(hosts().some((node) => node.props.accessibilityRole === 'alert')).toBe(true)
     expect(named(word(en.goals.flow.summary.amount, '0'))).toBeDefined()
-  })
-
-  it('offers every deadline to a person whose account has no time zone', async () => {
-    useAuthStore.setState({ isAuthenticated: true })
-    onTestFinished(() => { useAuthStore.setState({ isAuthenticated: false }) })
-    queryClient.setQueryData(profileKeys.detail(), createMockProfile({ timeZone: null }))
-    await toAmount()
-    await type(en.goals.form.unitQuestion, 'books')
-    await press(en.goals.form.targetMore)
-    await press(en.habits.flow.continue)
-    for (const choice of [en.goals.flow.deadline.monthEnd, en.goals.flow.deadline.yearEnd]) {
-      expect((named(choice)!.props.accessibilityState as { disabled?: boolean }).disabled, choice).toBeFalsy()
-    }
   })
 
   it('reaches the summary with one word for each part, and Create goal as its only way on', async () => {

@@ -766,9 +766,9 @@ describe('HabitList', () => {
     expect(screen.queryByRole('radio')).not.toBeInTheDocument()
     await act(async () => { releaseGeneral(); await heldGeneral })
     await screen.findByRole('radio', { name: /^Future page two/ })
-    await waitFor(() => expect(screen.getAllByRole('radio')).toHaveLength(fixture.optionIds.length))
-    const renderedIds = [null, ...Array.from(document.querySelectorAll<HTMLElement>('[data-move-parent-id]'), (row) => row.dataset.moveParentId)]
-    expect(new Set(renderedIds)).toEqual(new Set(fixture.optionIds))
+    const renderedIds = () => new Set([null, ...Array.from(document.querySelectorAll<HTMLElement>('[data-move-parent-id]'), (row) => row.dataset.moveParentId)])
+    await waitFor(() => expect(renderedIds()).toEqual(new Set(fixture.optionIds)))
+    expect(screen.getAllByRole('radio')).toHaveLength(fixture.optionIds.length)
     for (const name of ['Past destination', 'Future page two', 'Finished container', 'Completed recurring', 'Ação futura'])
       expect(screen.getByRole('radio', { name: new RegExp('^' + name) })).toBeInTheDocument()
     expect(screen.queryByRole('radio', { name: /^Finished 1/ })).not.toBeInTheDocument()
@@ -784,7 +784,7 @@ describe('HabitList', () => {
     expect(screen.getByRole('radio', { name: /^General two/ })).toBeInTheDocument()
     expect(screen.getByRole('radio', { name: /^Ação futura/ })).toBeInTheDocument()
     fireEvent.change(search, { target: { value: '' } })
-    await waitFor(() => expect(screen.getAllByRole('radio')).toHaveLength(fixture.optionIds.length))
+    expect(screen.getAllByRole('radio')).toHaveLength(fixture.optionIds.length)
     expect(requests.filter((url) => !url.includes('dateFrom='))).toEqual(expect.arrayContaining([
       '/api/habits?pageSize=200', '/api/habits?page=2&pageSize=200',
       '/api/habits?isGeneral=true&pageSize=200', '/api/habits?isGeneral=true&page=2&pageSize=200',

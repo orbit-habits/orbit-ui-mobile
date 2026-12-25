@@ -333,8 +333,7 @@ async function freshAccounts({ ports }, platform) {
   )
 }
 
-// The production settings of the web app name the real API for live events, so a production build needs the local address here.
-export const webEnvironment = (ports) => ({ ...process.env, API_BASE: `http://localhost:${ports.api}`, NEXT_PUBLIC_EVENT_API_BASE: `http://localhost:${ports.api}`, NEXT_PUBLIC_SITE_URL: `http://localhost:${ports.web}`, NEXT_PUBLIC_SENTRY_DSN: sentryDsn(ports), NEXT_TELEMETRY_DISABLED: "1" })
+const webEnvironment = (ports) => ({ ...process.env, API_BASE: `http://localhost:${ports.api}`, NEXT_PUBLIC_SITE_URL: `http://localhost:${ports.web}`, NEXT_PUBLIC_SENTRY_DSN: sentryDsn(ports), NEXT_TELEMETRY_DISABLED: "1" })
 
 const buildWeb = ({ ports, ui }) => must(join(ui, "node_modules", ".bin", "turbo"), ["run", "build", "--filter=@orbit/web", "--env-mode=loose"], { cwd: ui, env: webEnvironment(ports) })
 
@@ -457,8 +456,6 @@ async function startMetro(target) {
       ORBIT_IOS_APP_STORE_ID: IOS_APP_STORE_ID,
       EXPO_PUBLIC_API_BASE: `http://localhost:${ports.api}`,
       EXPO_PUBLIC_SENTRY_DSN: sentryDsn(ports),
-      // The local API has the same filler Google client, so the Google button opens its page and a flow can finish it (#3098).
-      EXPO_PUBLIC_GOOGLE_CLIENT_ID: "local",
     },
   })
   // A Mac that runs the phones of several agents can take over two minutes to start Metro.
@@ -640,77 +637,100 @@ async function withMinimumVersion(target, platform, runFlow) {
   }
 }
 
-/** The code that the Google page of a flow gives back. The local API has a filler Google client, so its exchange refuses this code. */
-export const LOCAL_GOOGLE_CODE = "local-google-code"
+const BUSY_ANDROID_FLAG = "/data/local/tmp/orbit-busy-flag"
+const BUSY_ANDROID_FILE = "/data/local/tmp/orbit-busy-layout.sh"
+const BUSY_ANDROID_SCRIPT = [
+  'pids=""',
+  'tids=""',
+  "unpin() {",
+  `  for pid in $(pidof ${PHONE_APP} 2>/dev/null); do`,
+  '    taskset -p f "$pid" >/dev/null 2>&1',
+  "    for c in /proc/$pid/task/*/comm; do",
+  '      case $(cat "$c" 2>/dev/null) in',
+  '        mqt_v_js*) t=${c%/comm}; taskset -p f "${t##*/}" >/dev/null 2>&1 ;;',
+  "      esac",
+  "    done",
+  "  done",
+  '  for t in $tids; do taskset -p f "$t" >/dev/null 2>&1; done',
+  "}",
+  "cleanup() {",
+  `  rm -f ${BUSY_ANDROID_FLAG}`,
+  '  for p in $pids; do kill -9 "$p" 2>/dev/null; done',
+  "  unpin",
+  "}",
+  "trap cleanup EXIT INT TERM",
+  `touch ${BUSY_ANDROID_FLAG}`,
+  "pin() {",
+  `  for pid in $(pidof ${PHONE_APP} 2>/dev/null); do`,
+  '    taskset -p 1 "$pid" >/dev/null 2>&1',
+  '    tids="$tids $pid"',
+  "    for c in /proc/$pid/task/*/comm; do",
+  '      case $(cat "$c" 2>/dev/null) in',
+  '        mqt_v_js*) t=${c%/comm}; t=${t##*/}; taskset -p 1 "$t" >/dev/null 2>&1; tids="$tids $t" ;;',
+  "      esac",
+  "    done",
+  "  done",
+  "}",
+  "pin",
+  "i=0",
+  "while [ $i -lt 4 ]; do",
+  `  taskset 1 nice -n -20 sh -c 'while [ -e ${BUSY_ANDROID_FLAG} ]; do j=0; while [ $j -lt 5000 ]; do j=$((j + 1)); done; done' &`,
+  '  pids="$pids $!"',
+  "  i=$((i + 1))",
+  "done",
+  "echo READY",
+  "step=0",
+  `while [ -e ${BUSY_ANDROID_FLAG} ] && [ $step -lt 240 ]; do`,
+  "  pin",
+  '  for p in $pids; do kill -CONT "$p" 2>/dev/null; done',
+  "  sleep 0.75",
+  '  for p in $pids; do kill -STOP "$p" 2>/dev/null; done',
+  "  sleep 0.02",
+  "  step=$((step + 1))",
+  "done",
+].join("\n") + "\n"
 
-/**
- * The callback that Google sends to the app for the sign-in page on top of the screen: the `state` of the authorize URL that Chrome opened,
- * with a code. `dumpsys` prints each activity intent in full, and the topmost task comes first. Null when no Google page is open.
- */
-export function googleCallbackOf(activities) {
-  const page = /https:\/\/accounts\.google\.com\/o\/oauth2\/v2\/auth\?[^\s}]+/.exec(activities)
-  if (!page) return null
-  const authorize = new URL(page[0])
-  const state = authorize.searchParams.get("state")
-  const redirect = authorize.searchParams.get("redirect_uri")
-  if (!state || !redirect) return null
-  const callback = new URL(redirect)
-  callback.search = new URLSearchParams({ state, code: LOCAL_GOOGLE_CODE, scope: "openid email profile" }).toString()
-  return { state, url: callback.toString() }
-}
-
-// Maestro asks this loopback fixture to finish the Google page that Chrome shows: Google sends a person who chose an account to the
-// redirect URI, and Android gives that app link to Orbit. The local client is a filler, so Google itself only shows an error page.
-async function withGooglePage(target, platform, runFlow) {
-  if (platform !== "android") return await runFlow(["-e", "GOOGLE_PAGE_FIXTURE="])
-  const adb = (...args) => must(ADB, ["-s", `emulator-${target.ports.emulatorPort}`, ...args])
-  const server = createServer((request, response) => {
-    try {
-      if (request.method !== "POST" || request.url !== "/finish") return response.writeHead(404).end()
-      const callback = googleCallbackOf(adb("shell", "dumpsys", "activity", "activities"))
-      if (!callback) return response.writeHead(409).end("No Google page is open")
-      adb("shell", "am", "start", "-a", "android.intent.action.VIEW", "-d", `'${callback.url}'`, PHONE_APP)
-      response.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({ state: callback.state }))
-    } catch (error) {
-      response.writeHead(500).end(String(error))
-    }
-  })
-  await new Promise((ready, reject) => server.once("error", reject).listen(0, "127.0.0.1", ready))
-  try {
-    return await runFlow(["-e", `GOOGLE_PAGE_FIXTURE=http://127.0.0.1:${server.address().port}`])
-  } finally {
-    await new Promise((closed) => server.close(closed))
+// Maestro asks this loopback fixture to stall Android UI and JS layout bursts past 500 ms while a sheet opens, for at most about 3 minutes, the longest wait of a busy flow.
+async function withBusyAndroid(target, platform, runFlow) {
+  if (platform !== "android") return await runFlow(["-e", "BUSY_ANDROID_FIXTURE="])
+  const serial = `emulator-${target.ports.emulatorPort}`
+  let load
+  const stopLoad = async () => {
+    run(ADB, ["-s", serial, "shell", `rm -f ${BUSY_ANDROID_FLAG} ${BUSY_ANDROID_FILE}`])
+    if (!load) return
+    const child = load
+    load = undefined
+    const closed = new Promise((done) => child.once("close", done))
+    await Promise.race([closed, sleep(3000)])
+    if (child.exitCode === null) child.kill("SIGKILL")
   }
-}
-
-/** The Metro manifest with the bundle of `deadPort`, so the development build loads a manifest and then finds no server for its bundle. */
-const withDeadBundle = (manifest, metroPort, deadPort) => manifest.replace(new RegExp(`(//(?:127\\.0\\.0\\.1|localhost)):${metroPort}/`, "g"), `$1:${deadPort}/`)
-
-// Maestro opens the development build on this loopback fixture, which serves the manifest of Metro with a bundle URL where nothing listens.
-// The iPhone then shows the red screen "Could not connect to development server." of React Native, as when Metro stalls under load (#3100).
-async function withDeadDevServer(target, platform, runFlow) {
-  if (platform !== "ios") return await runFlow(["-e", "DEAD_SERVER_LINK="])
-  const { ports } = target
-  const closed = createServer()
-  await new Promise((ready, reject) => closed.once("error", reject).listen(0, "127.0.0.1", ready))
-  const deadPort = closed.address().port
-  await new Promise((done) => closed.close(done))
   const server = createServer(async (request, response) => {
     try {
-      const headers = Object.fromEntries(["accept", "expo-platform", "expo-dev-client-id"].filter((name) => request.headers[name]).map((name) => [name, request.headers[name]]))
-      const manifest = await fetch(`http://127.0.0.1:${ports.metro}${request.url}`, { method: request.method, headers })
-      const kept = [...manifest.headers].filter(([name]) => !["content-length", "content-encoding", "transfer-encoding", "connection"].includes(name))
-      response.writeHead(manifest.status, Object.fromEntries(kept)).end(withDeadBundle(await manifest.text(), ports.metro, deadPort))
+      if (request.method === "POST" && request.url === "/busy-layout" && !load) {
+        spawnSync(ADB, ["-s", serial, "shell", `cat > ${BUSY_ANDROID_FILE}`], { input: BUSY_ANDROID_SCRIPT })
+        const child = spawn(ADB, ["-s", serial, "shell", `su 0 taskset 4 sh ${BUSY_ANDROID_FILE}`], { stdio: ["ignore", "pipe", "ignore"] })
+        load = child
+        await new Promise((ready, reject) => {
+          child.once("error", reject)
+          child.stdout.once("data", ready)
+        })
+        response.writeHead(204).end()
+      } else if (request.method === "POST" && request.url === "/normal-layout") {
+        await stopLoad()
+        response.writeHead(204).end()
+      } else {
+        response.writeHead(404).end()
+      }
     } catch (error) {
       response.writeHead(500).end(String(error))
     }
   })
   await new Promise((ready, reject) => server.once("error", reject).listen(0, "127.0.0.1", ready))
   try {
-    const link = `exp+orbit://expo-development-client/?url=${encodeURIComponent(`http://localhost:${server.address().port}`)}&disableOnboarding=1`
-    return await runFlow(["-e", `DEAD_SERVER_LINK=${link}`])
+    return await runFlow(["-e", `BUSY_ANDROID_FIXTURE=http://127.0.0.1:${server.address().port}`])
   } finally {
-    await new Promise((done) => server.close(done))
+    await new Promise((closed) => server.close(closed))
+    await stopLoad()
   }
 }
 
@@ -738,11 +758,9 @@ async function phoneFlow(target, platform, files) {
     const tags = phoneFlowTags(file)
     const result = tags.includes("minimum-version")
       ? await withMinimumVersion(target, platform, runFlow)
-      : tags.includes("google-page")
-        ? await withGooglePage(target, platform, runFlow)
-        : tags.includes("dead-dev-server")
-          ? await withDeadDevServer(target, platform, runFlow)
-          : await runFlow()
+      : tags.includes("busy-android")
+        ? await withBusyAndroid(target, platform, runFlow)
+        : await runFlow()
     const steps = result.stdout.split("\n").filter((line) => /COMPLETED|FAILED|rror/.test(line))
     if (result.status !== 0) failed += 1
     console.log(`${result.status === 0 ? "pass" : "FAIL"} ${platform} ${file}\n${result.status === 0 ? "" : `${steps.slice(-8).join("\n")}\n${result.stderr.slice(-800)}\nPictures: ${output}`}`)

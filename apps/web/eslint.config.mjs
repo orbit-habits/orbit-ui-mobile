@@ -43,12 +43,24 @@ import noPillRadiusOnStatic from "../../eslint-rules/no-pill-radius-on-static.cj
 import hoverTransition from "../../eslint-rules/hover-transition.cjs"
 import willChangeDiscipline from "../../eslint-rules/will-change-discipline.cjs"
 import maxButtonWords from "../../eslint-rules/max-button-words.cjs"
-import maxButtonWordControls from "../../eslint-rules/_max-button-word-controls.cjs"
 import noTextIconAction from "../../eslint-rules/no-text-icon-action.cjs"
 import noMutatingServerAuthFetch from "../../eslint-rules/no-mutating-server-auth-fetch.cjs"
 import storeSelectorRequired from "../../eslint-rules/store-selector-required.cjs"
 import noQuerySpread from "../../eslint-rules/no-query-spread.cjs"
 import { typeSource } from "../../eslint-rules/type-source.cjs"
+
+const maxButtonWordControls = [
+  { name: "button", labelProps: ["children"] },
+  { name: "PillButton", labelProps: ["children", "label"], iconOnly: true },
+  { name: "Button", labelProps: ["children", "label"], iconOnly: true },
+  { name: "Chip", labelProps: ["children"] },
+  { name: "Pressable", labelProps: ["children"], roles: ["button", "tab", "menuitem"] },
+  { name: "SegmentedControl", collectionProps: ["options"] },
+  { name: "BottomTabBar", collectionProps: ["items"] },
+  { name: "ListRow", labelProps: ["title", "action.label"], iconAction: true },
+  // Ruling 7 of #2121: a quick option is an answer of at most 4 words, and the destination action of a result dialog takes 4.
+  { name: "ResultDialog", labelProps: ["primaryLabel"], maxWords: 4 },
+]
 
 const LIE_1_EXCEPTIONS = [
   "__tests__/components/auth/turnstile-widget.test.tsx",

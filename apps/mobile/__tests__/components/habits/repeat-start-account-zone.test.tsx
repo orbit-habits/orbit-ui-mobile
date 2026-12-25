@@ -26,7 +26,7 @@ type Tree = ReturnType<typeof renderNavigation>
 type InitialData = NonNullable<Parameters<typeof useHabitForm>[0]>['initialData']
 interface FieldProps { value: string; accessibilityState?: { disabled?: boolean }; onChangeText: (value: string) => void }
 
-const repeating: InitialData = { title: 'Stretch', itemType: 'habit', isGeneral: true, reminderEnabled: true, repeatReminder: { intervalMinutes: 30, startAtUtc: '2026-11-13T12:10:00.000Z' } }
+const repeating: InitialData = { title: 'Stretch', itemType: 'habit', isGeneral: true, reminderEnabled: true, repeatReminder: { intervalMinutes: 30, startAtUtc: '2026-11-13T12:00:00.000Z' } }
 const dueToday: InitialData = { title: 'Call', itemType: 'task', isGeneral: false, dueDate: '2026-12-31', reminderEnabled: true }
 
 let client: QueryClient
@@ -60,14 +60,14 @@ describe('the repeat start field on Android before the profile loads', () => {
     expect(start(tree).value).toBe('')
     await loadProfile('Pacific/Auckland')
     expect(start(tree).accessibilityState).toMatchObject({ disabled: false })
-    expect(start(tree).value).toBe('1:10 am')
+    expect(start(tree).value).toBe('1:00 am')
     tree.unmount()
   })
 
   it('reads a null profile zone as UTC on the reminder step', () => {
     client.setQueryData(profileKeys.detail(), createMockProfile({ timeZone: null }))
     const tree = mount(<ReminderStep initialData={repeating} />)
-    expect(start(tree).value).toBe('12:10 pm')
+    expect(start(tree).value).toBe('12:00 pm')
     tree.unmount()
   })
 

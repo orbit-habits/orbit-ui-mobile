@@ -366,6 +366,7 @@ describe('habit mutation settlement', () => {
     for (const queryKey of [
       habitKeys.lists(),
       habitKeys.detail('habit-1'),
+      habitKeys.fullDetail('habit-1'),
       habitKeys.logs('habit-1'),
       habitKeys.metrics('habit-1'),
       habitKeys.calendarPrefix(),
@@ -795,7 +796,7 @@ describe('derived parent slip reads', () => {
   it('invalidates every ancestor reader without requiring a cached child tree', () => {
     const client = new QueryClient()
     const parentKeys = ['parent', 'grandparent'].flatMap((id) => [
-      habitKeys.detail(id), habitKeys.logs(id), habitKeys.metrics(id),
+      habitKeys.detail(id), habitKeys.fullDetail(id), habitKeys.logs(id), habitKeys.metrics(id),
     ])
     const keys = [...parentKeys, profileKeys.detail(), gamificationKeys.profile(), gamificationKeys.streak('UTC')]
     for (const key of keys) client.setQueryData(key, {})

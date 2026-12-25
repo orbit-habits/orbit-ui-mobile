@@ -133,7 +133,8 @@ describe('the share card sheet on the phone', () => {
     mocks.isError = true
     const root = await renderSheet()
 
-    expect(hosts(root).some((node) => node.props.accessibilityRole === 'alert' && renderedText(node.props.children).includes(ptBR.shareCard.error))).toBe(true)
+    const error = byTestId(root, 'share-error')[0]!
+    expect(error.findAll((node) => node.props.accessibilityRole === 'alert' && renderedText(node.props.children) === ptBR.shareCard.error).length).toBeGreaterThan(0)
     await press(control(root, ptBR.common.retry))
     expect(mocks.refetch).toHaveBeenCalledOnce()
   })

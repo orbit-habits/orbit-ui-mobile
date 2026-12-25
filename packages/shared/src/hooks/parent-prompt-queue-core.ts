@@ -27,8 +27,7 @@ export interface ParentPromptInputs {
   skipHabit: (input: { habitId: string; date?: string; onUndo?: () => void }) => Promise<unknown>
   bulkLog: Parameters<typeof settleParentPromptChain>[1]['log']
   bulkSkip: Parameters<typeof settleParentPromptChain>[1]['skip']
-  /** Marks one habit or a group. A group is one change of the list, and its marks end together. */
-  markRecentlyCompleted: (habitIds: string | readonly string[], date?: string) => void
+  markRecentlyCompleted: (habitId: string, date?: string) => void
   clearRecentlyCompleted: (habitId: string, date?: string) => void
   showError: (message: string) => void
   t: (key: string, values?: Record<string, string | number | Date>) => string
@@ -271,8 +270,9 @@ function settleBulkHabitResolutions(context: ParentPromptContext, resolutions: r
 
   const settlementData = promptDataRef.current
   if (!settlementData) return
-  const loggedIds = resolutions.filter(({ mode }) => mode === 'log').map(({ habitId }) => habitId)
-  if (loggedIds.length > 0) markRecentlyCompleted(loggedIds, date)
+  for (const resolution of resolutions) {
+    if (resolution.mode === 'log') markRecentlyCompleted(resolution.habitId, date)
+  }
   if (selectedDateStr !== date || settlementData.selectedDateStr !== date) return
   const confirmedResolutions = confirmedResolutionsRef.current
   for (const resolution of resolutions) {

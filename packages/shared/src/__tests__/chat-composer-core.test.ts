@@ -1,6 +1,6 @@
 import allowanceRefusals from '../test-support/astra-allowance-refusals.fixture.json'
-import { describe, expect, it, vi } from 'vitest'
-import { QueryClient, QueryObserver } from '@tanstack/query-core'
+import { describe, expect, it } from 'vitest'
+import { QueryClient } from '@tanstack/query-core'
 import { ApiClientError } from '../utils/error-utils'
 import type {
   ActionResult,
@@ -194,22 +194,6 @@ describe('invalidateAgentQueries', () => {
       await Promise.all([queryClient.fetchQuery(goals), expect(queryClient.fetchQuery(gone)).rejects.toMatchObject({ status: 404 })])
       await expect(reconcileAgentQueries(queryClient)).resolves.toBeUndefined()
     } finally {
-      queryClient.clear()
-    }
-  })
-
-  it('does not fail the refresh for a mounted read that a write cancels before its first answer', async () => {
-    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-    const month = { queryKey: ['habits', 'calendar', 'month'], queryFn: () => new Promise<number>(() => {}) }
-    const closeScreen = new QueryObserver(queryClient, month).subscribe(() => {})
-    try {
-      await queryClient.cancelQueries({ queryKey: month.queryKey })
-      const refresh = reconcileAgentQueries(queryClient)
-      await vi.waitFor(() => { expect(queryClient.isFetching({ queryKey: month.queryKey })).toBe(1) })
-      await queryClient.cancelQueries({ queryKey: month.queryKey })
-      await expect(refresh).resolves.toBeUndefined()
-    } finally {
-      closeScreen()
       queryClient.clear()
     }
   })

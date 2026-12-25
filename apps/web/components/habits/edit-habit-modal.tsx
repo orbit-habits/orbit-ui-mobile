@@ -45,10 +45,10 @@ import {
   describeEditDetailsError,
   resolveEditDetails,
   createHabitSetupApplication,
-  buildUpdateHabitRequest,
 } from '@orbit/shared/utils'
 import type { HabitFlowStepKey, HabitPhraseFormOwnership } from '@orbit/shared/utils'
 import type { HabitDetail, NormalizedHabit } from '@orbit/shared/types/habit'
+import { buildUpdateHabitRequest } from '@/lib/habit-request-builders'
 import { MAX_GOALS_PER_HABIT, habitFormSchema } from '@orbit/shared/validation'
 import { useHabitGoalSelection, createSuggestionRequestCoordinator, type SubmitOutcome } from '@orbit/shared/hooks'
 

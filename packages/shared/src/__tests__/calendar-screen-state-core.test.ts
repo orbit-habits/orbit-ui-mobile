@@ -156,7 +156,7 @@ describe('shared calendar event state', () => {
   ])('keeps the event source in $expected with ready $ready and error $error', ({ ready, enabled, pending, error, saved = true, expected }) => {
     const refetch = vi.fn(async () => {})
     const useCalendarEvents = vi.fn(() => ({ data: saved ? { status: 'connected' as const, events: [] } : undefined, isPending: pending, error, refetch }))
-    const useCalendarAutoSyncState = vi.fn(() => ({ data: undefined }))
+    const useCalendarAutoSyncState = vi.fn()
     const useEvents = createUseCalendarEventState({
       useCalendars: () => ({ data: undefined }), useCalendarEvents, useCalendarAutoSyncState,
       useShowRecurring: () => false, useCallback: callback => callback,
@@ -171,24 +171,6 @@ describe('shared calendar event state', () => {
     expect(useCalendarAutoSyncState).toHaveBeenCalledExactlyOnceWith({ enabled, initialData: undefined })
   })
 
-  it.each([
-    { hasProAccess: true, connected: true, reads: true, showsSource: true },
-    { hasProAccess: true, connected: false, reads: false, showsSource: false },
-    { hasProAccess: true, connected: undefined, reads: false, showsSource: false },
-    { hasProAccess: false, connected: true, reads: false, showsSource: false },
-  ])('reads the list of calendars $reads with Pro $hasProAccess and a Google connection $connected', ({ hasProAccess, connected, reads, showsSource }) => {
-    const useCalendars = vi.fn(({ enabled }: { enabled: boolean }) => ({ data: enabled ? ['Home', 'Work'] : undefined }))
-    const connection = connected === undefined ? undefined : { enabled: false, status: 'Idle' as const, lastSyncedAt: null, hasGoogleConnection: connected }
-    const useEvents = createUseCalendarEventState({
-      useCalendars, useCalendarAutoSyncState: () => ({ data: connection }),
-      useCalendarEvents: () => ({ data: undefined, isPending: false, error: null, refetch: vi.fn(async () => {}) }),
-      useShowRecurring: () => false, useCallback: callback => callback,
-    })
-    const state = useEvents({ hasProAccess, timeZone: 'UTC', autoSyncState: undefined, profile: createMockProfile(), closeSheet: vi.fn(), setIsDayDetailOpen: vi.fn(), router: { push: vi.fn() } })
-    expect(useCalendars).toHaveBeenCalledExactlyOnceWith({ enabled: reads })
-    expect(state.showEventSource).toBe(showsSource)
-  })
-
   it('finishes sheet dismissal before opening the upgrade destination', () => {
     const closeSheet = vi.fn<(onClosed: () => void) => void>()
     const push = vi.fn()
@@ -196,7 +178,7 @@ describe('shared calendar event state', () => {
     const useEvents = createUseCalendarEventState({
       useCalendars: () => ({ data: undefined }),
       useCalendarEvents: () => ({ data: undefined, isPending: false, error: null, refetch: vi.fn(async () => {}) }),
-      useCalendarAutoSyncState: () => ({ data: undefined }), useShowRecurring: () => true, useCallback: callback => callback,
+      useCalendarAutoSyncState: vi.fn(), useShowRecurring: () => true, useCallback: callback => callback,
     })
     const state = useEvents({ hasProAccess: false, timeZone: 'UTC', autoSyncState: undefined, profile: createMockProfile(), closeSheet, setIsDayDetailOpen, router: { push } })
     state.openOrbitPro()

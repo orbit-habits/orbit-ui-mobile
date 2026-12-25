@@ -2,9 +2,9 @@
 
 import { useQueryClient } from '@tanstack/react-query'
 import { useTranslations } from 'next-intl'
-import { habitKeys, habitListMutationKey, updateCachedHabitLists, restoreCachedHabitLists } from '@orbit/shared/query'
+import { habitKeys, habitListMutationKey } from '@orbit/shared/query'
 import { getFriendlyErrorMessage } from '@orbit/shared/utils'
-import { snapshotHabitLists,applyReorderPositions } from '@/lib/habit-mutation-helpers'
+import { snapshotHabitLists,updateHabitLists,applyReorderPositions,restoreHabitLists } from '@/lib/habit-mutation-helpers'
 import type { ReorderHabitsRequest } from '@orbit/shared/types/habit'
 import { reorderHabits as reorderHabitsAction } from '@/lib/actions/habits'
 import { useAccountScopedMutation } from '@/hooks/use-account-scoped-mutation'
@@ -28,7 +28,7 @@ export function useReorderHabits() {
       if (!account.stillCurrent()) throw new Error('Account changed')
 
       const previousLists = snapshotHabitLists(queryClient)
-      updateCachedHabitLists(queryClient, (items) =>
+      updateHabitLists(queryClient, (items) =>
         applyReorderPositions(items, data.positions),
       )
 
@@ -37,7 +37,7 @@ export function useReorderHabits() {
 
     onError: (error, _vars, context) => {
       if (context?.previousLists) {
-        restoreCachedHabitLists(queryClient, context.previousLists)
+        restoreHabitLists(queryClient, context.previousLists)
       }
       showError(getFriendlyErrorMessage(error, t, 'habits.reorderFailed'))
     },

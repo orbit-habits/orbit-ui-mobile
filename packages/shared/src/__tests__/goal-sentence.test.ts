@@ -31,11 +31,6 @@ describe('the sentence of a goal', () => {
     expect(amount('1.5', 'pt-BR')).toEqual(['1,5 km'])
   })
 
-  it('writes a typed decimal in the way of the language', () => {
-    const amount = (targetValue: string, locale: string) => buildGoalSentence({ ...base, step: 'amount', targetValue, unit: 'km', locale }).flatMap((piece) => (piece.kind === 'word' && piece.id === 'amount' ? [piece.text] : []))
-    expect(amount('1.5', 'pt-BR')).toEqual(['1,5 km'])
-  })
-
   it('says the target and the deadline before how it counts, as the drawing does', () => {
     const pieces = buildGoalSentence({ ...base, step: 'summary', habitNames: ['Read'] })
     expect(pieces.flatMap((piece) => (piece.kind === 'word' ? [piece.id] : []))).toEqual(['what', 'amount', 'deadline', 'track', 'habits'])

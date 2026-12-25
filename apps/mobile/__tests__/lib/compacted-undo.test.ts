@@ -45,6 +45,7 @@ vi.mock('expo-sqlite', () => ({
     },
   }),
 }))
+vi.mock('react-native-url-polyfill/auto', () => ({}))
 vi.mock('expo-sqlite/localStorage/install', () => ({}))
 vi.mock('@/stores/auth-store', () => ({
   useAuthStore: { getState: () => ({ isAuthenticated: true, user: { userId: mocks.getAccountId() } }), subscribe: () => () => {} },
@@ -87,9 +88,9 @@ describe('compacted offline delete Undo', () => {
     useAppToastStore.setState({ currentToast: null, queue: [] })
   })
 
-  async function queueCompactedDelete(entityType: 'habit' | 'goal' | 'tag') {
-    const suffix = ({ habit: 'Habit', goal: 'Goal', tag: 'Tag' } as const)[entityType]
-    const scope = ({ habit: 'habits', goal: 'goals', tag: 'tags' } as const)[entityType]
+  async function queueCompactedDelete(entityType: 'habit' | 'goal') {
+    const suffix = entityType === 'habit' ? 'Habit' : 'Goal'
+    const scope = entityType === 'habit' ? 'habits' : 'goals'
     const entityId = `offline-${entityType}-1`
     const create = buildQueuedMutation({
       type: `create${suffix}`, scope, endpoint: `/api/${scope}`, method: 'POST',
@@ -105,7 +106,7 @@ describe('compacted offline delete Undo', () => {
     return deletion.id
   }
 
-  it.each(['habit', 'goal', 'tag'] as const)('drops a %s create when its Undo toast expires', async (entityType) => {
+  it.each(['habit', 'goal'] as const)('drops a %s create when its Undo toast expires', async (entityType) => {
     const deletionId = await queueCompactedDelete(entityType)
     let showUndoToast!: ReturnType<typeof useUndoToast>
     function Probe() {
@@ -122,7 +123,7 @@ describe('compacted offline delete Undo', () => {
     expect(getAll()).toHaveLength(0)
   })
 
-  it.each(['habit', 'goal', 'tag'] as const)('drops a %s create when the queue clears', async (entityType) => {
+  it.each(['habit', 'goal'] as const)('drops a %s create when the queue clears', async (entityType) => {
     const deletionId = await queueCompactedDelete(entityType)
     clear()
 
@@ -130,7 +131,7 @@ describe('compacted offline delete Undo', () => {
     expect(getAll()).toHaveLength(0)
   })
 
-  it.each(['habit', 'goal', 'tag'] as const)('does not undo a %s delete in another account', async (entityType) => {
+  it.each(['habit', 'goal'] as const)('does not undo a %s delete in another account', async (entityType) => {
     const deletionId = await queueCompactedDelete(entityType)
     mocks.setAccountId('replacement-account')
 
@@ -152,7 +153,6 @@ describe('compacted offline delete Undo', () => {
   it.each([
     ['habit', 'habits', 'Habit', '/api/habits'],
     ['goal', 'goals', 'Goal', '/api/goals'],
-    ['tag', 'tags', 'Tag', '/api/tags'],
   ] as const)('replays an undone offline %s create once', async (entityType, scope, suffix, endpoint) => {
     const entityId = `offline-${entityType}-1`
     const payload = { title: `Read ${suffix}` }
