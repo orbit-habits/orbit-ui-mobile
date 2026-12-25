@@ -5,7 +5,6 @@ import { extractBackendFieldErrors, getBackendFieldError } from '@orbit/shared/u
 
 import { useState, useCallback, useRef } from 'react'
 import { useTranslations } from 'next-intl'
-import { useRouter } from 'next/navigation'
 import { useProfile } from '@/hooks/use-profile'
 import { useOffline } from '@/hooks/use-offline'
 import {
@@ -27,7 +26,7 @@ import {
   readStoredSupportDraft,
   writeStoredSupportDraft,
 } from '@/lib/support-draft-storage'
-import { ProfileShell } from '@/components/profile/profile-shell'
+import { useIsClient } from '@/hooks/use-is-client'
 import { useGoBackOrFallback } from '@/hooks/use-go-back-or-fallback'
 import { useResetOnAccountChange } from '@/hooks/use-session-reset'
 import { getAppVersion } from '@/lib/app-version'
@@ -54,14 +53,19 @@ function readSupportDraft(): SupportDraft {
   }
 }
 
+/** The server never sees the stored draft, so the first paint is the empty form and the draft arrives with the browser. */
 export default function SupportPage() {
+  const isClient = useIsClient()
+  return <SupportForm key={isClient ? 'browser' : 'server'} startsWithDraft={isClient} />
+}
+
+function SupportForm({ startsWithDraft }: Readonly<{ startsWithDraft: boolean }>) {
   const t = useTranslations()
-  const router = useRouter()
   const goBackOrFallback = useGoBackOrFallback()
-  const { profile } = useProfile()
+  const { profile, isError: profileFailed } = useProfile()
   const { isOnline } = useOffline()
 
-  const [initialDraft] = useState(readSupportDraft)
+  const [initialDraft] = useState<SupportDraft>(() => startsWithDraft ? readSupportDraft() : { subject: null, message: '' })
   const draftRef = useRef(initialDraft)
   const [subject, setSubject] = useState(initialDraft.subject)
   const [message, setMessage] = useState(initialDraft.message)
@@ -176,15 +180,15 @@ export default function SupportPage() {
     }
   }, [appVersion, isOnline, isSending, message, profile, subject, t, validateFields])
 
-
   return (
-    <ProfileShell>
-        <SupportGuided
+    <div data-page-viewport="" className="flex min-h-0 w-full flex-1 flex-col">
+      <SupportGuided
         sent={success}
-        onOpenAbout={() => router.push('/about')}
+        onDone={() => { setSuccess(false); goBackOrFallback('/profile') }}
         onDismissResult={() => setSuccess(false)}
         step={step}
         email={resolvedEmail}
+        emailPending={!profile && !profileFailed}
         subject={subject}
         message={message}
         appVersion={appVersion}
@@ -216,9 +220,14 @@ export default function SupportPage() {
           if (!message.trim()) setMessageError(t('profile.support.messageRequired'))
         }}
         onSend={() => void handleSend()}
+        onEdit={() => {
+          setError(null)
+          setValidationMessage(null)
+          setMessageFocusRequest((request) => request + 1)
+        }}
         onBack={() => setStep('subject')}
         onClose={() => goBackOrFallback('/profile')}
-            />
-    </ProfileShell>
+      />
+    </div>
   )
 }

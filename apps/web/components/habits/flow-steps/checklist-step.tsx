@@ -42,8 +42,8 @@ export function useChecklistStepView(props: Readonly<ChecklistStepProps>): FlowS
   const templates = useTemplateQuestionView({ onLoad: (loaded) => { onItemsChange(loaded); toItems() }, onWrite: toItems })
   const save = useSaveTemplateView({ items, onSaved: toItems })
   const pending = usePendingItemGuard(props.pendingItemText ?? '', () => props.onPendingItemChange?.(''))
-  if (question === 'templates') return { ...templates, stepKey: 'templates', onBack: toItems }
-  if (question === 'save') return { ...save, stepKey: 'save', onBack: toItems }
+  if (question === 'templates') return { ...templates, stepKey: 'templates', onBack: toItems, leave: pending.leave, free: <>{templates.free}{pending.sheet}</> }
+  if (question === 'save') return { ...save, stepKey: 'save', onBack: toItems, leave: pending.leave, free: <>{save.free}{pending.sheet}</> }
   const hasItems = items.length > 0
   return {
     question: t('habits.flow.optional.checklist'),
@@ -59,6 +59,7 @@ export function useChecklistStepView(props: Readonly<ChecklistStepProps>): FlowS
         {pending.sheet}
       </>
     ),
+    leave: pending.leave,
     primary: { label: t('habits.flow.continue'), onPress: () => pending.leave(onContinue) },
     secondary: hasItems ? { label: t('habits.form.saveAsTemplate'), icon: ListChecks, onPress: () => setQuestion('save') } : undefined,
   }

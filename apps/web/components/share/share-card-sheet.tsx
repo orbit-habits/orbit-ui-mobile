@@ -24,6 +24,7 @@ import { MilestoneCardPreview } from '@/components/milestone-share/milestone-car
 import { ShareCard } from './share-card'
 
 const POSTER_ROOM_LOST = 328
+const SMALL_WINDOW = 720
 
 function useWindowHeight() {
   const [height, setHeight] = useState(() => (typeof window === 'undefined' ? 800 : window.innerHeight))
@@ -78,14 +79,14 @@ export function ShareCardSheet({ onClose }: Readonly<ShareCardSheetProps>) {
       <div className="mx-auto flex min-h-0 w-full max-w-[520px] flex-1 flex-col">
       <PageScreen
         top={<TopBar onBack={close} backLabel={t('common.close')} />}
-        scene={{ act: 'perch', options: { target: 'deal', x: 0.74, size: 1.2 } }}
+        scene={{ act: 'perch', options: { target: 'deal', x: 0.74, size: height < SMALL_WINDOW ? 0.8 : 1.2, room: 'sky' } }}
         head={<div data-share-period-question="" className="px-[var(--screen-margin)]"><Answers<RecapSharePeriod> oneLine label={question} value={period} options={[{ value: 'week' as const, label: t('shareCard.periods.week') }, { value: 'month' as const, label: t('shareCard.periods.month') }, { value: 'year' as const, label: t('shareCard.periods.year') }].map((option) => ({ ...option, disabled: isSharing }))} onChange={(value) => { if (value === period) return; resetFeedback(); setPeriod(value) }} /></div>}
         dock={<ShareWays canShareFiles={canShareFiles} disabled={disabled} isSharing={isSharing} onShare={() => { if (recap) void share({ shareTitle: t('shareCard.shareTitle'), shareText: invitation, url: recap.shareDeepLink }) }} onDownload={() => void download()} />}
       >
         {isLoading || (!recap && !isError) ? <div role="progressbar" aria-busy="true" aria-label={t('shareCard.loading')}><Caption>{t('shareCard.loading')}</Caption></div> : null}
         {isError ? <div role="alert" data-share-error=""><ErrorText>{t('shareCard.error')}</ErrorText><IconButton label={t('common.retry')} onClick={() => void refetch()}><RefreshCw size={20} strokeWidth={1.5} aria-hidden="true" /></IconButton></div> : null}
         {!isLoading && !isError && isEmpty ? <Caption>{t('shareCard.empty')}</Caption> : null}
-        {ready && recap ? <div data-share-preview="" data-scene="deal" style={{ marginTop: SPACING.s64, maxWidth: MILESTONE_SHARE_CARD_WIDTH }}><MilestoneCardPreview start room={Math.max(200, height - POSTER_ROOM_LOST)}><ShareCard recap={recap} variant="progress" link={link} bare /></MilestoneCardPreview></div> : null}
+        {ready && recap ? <><div data-scene="sky" aria-hidden="true" style={{ height: SPACING.s64 }} /><div data-share-preview="" data-scene="deal" style={{ maxWidth: MILESTONE_SHARE_CARD_WIDTH }}><MilestoneCardPreview start room={Math.max(200, height - POSTER_ROOM_LOST)}><ShareCard recap={recap} variant="progress" link={link} bare /></MilestoneCardPreview></div></> : null}
         {ready && recap ? <div aria-hidden="true" style={{ position: 'absolute', left: '-200vw', top: 0 }}><ShareCard ref={captureRef} qrRef={qrRef} onQrError={reportCaptureError} recap={recap} variant="progress" link={link} /></div> : null}
         <p role="alert" className="k-err">{hasError ? t('shareCard.shareError') : ''}</p>
         <p role="status" className="k-cap">{!hasError && savedFileName ? t('shareCard.saved', { file: savedFileName }) : ''}</p>

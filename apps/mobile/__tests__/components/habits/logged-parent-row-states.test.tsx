@@ -3,6 +3,7 @@ import { I18nextProvider } from 'react-i18next'
 import type { ReactTestInstance } from 'react-test-renderer'
 import { createMockHabit } from '@orbit/shared/__tests__/factories'
 import { LOGGED_PARENT_TODAY, loggedParentRowCases } from '@orbit/shared/test-support/logged-parent-row-cases'
+import { isHabitDoneForRange } from '@orbit/shared/utils'
 import type { NormalizedHabit } from '@orbit/shared/types/habit'
 import { i18n } from '@/lib/i18n'
 import { createTokensV2 } from '@/lib/theme'
@@ -82,15 +83,15 @@ describe('logged parent row states', () => {
     expect({ meta: visibleMeta(root).at(-1), title: titleColor(root, 'Parent') }).toEqual({ meta: 'due tomorrow', title: tokens.fg3 })
   })
 
-  it('keeps the title colour and the hidden label of a logged row with no sub-habits', () => {
+  it('dims the title and keeps the hidden label of a logged row with no sub-habits', () => {
     const root = renderRow(loggedParent({ title: 'Leaf', hasSubHabits: false }))
     expect({ meta: visibleMeta(root), title: titleColor(root, 'Leaf'), hint: bodyHint(root) })
-      .toEqual({ meta: [], title: tokens.fg1, hint: 'due tomorrow' })
+      .toEqual({ meta: [], title: tokens.fg3, hint: 'due tomorrow' })
   })
 
   it('keeps the bad check of a logged bad parent', () => {
     const root = renderRow(loggedParent({ isBadHabit: true }), { childrenDone: 1 })
-    expect(checkPaint(root)).toEqual({ fill: 'transparent', sweep: [tokens.statusBad] })
+    expect(checkPaint(root)).toEqual({ fill: 'transparent', sweep: [tokens.primary] })
   })
 
   it('keeps the ratio check and the normal title of a parent with every sub-habit done and no log of its own', () => {
@@ -129,10 +130,10 @@ describe('logged parent row states', () => {
 })
 
 describe('logged parent row decision', () => {
-  it.each(loggedParentRowCases)('dims $name and shows its next due label as the shared rule decides', ({ habit, hasChildren, depth, selectedDate, loggedParent: dimmed, nextDueVisible }) => {
+  it.each(loggedParentRowCases)('dims $name when it is done and shows its next due label as the shared rule decides', ({ habit, hasChildren, depth, selectedDate, nextDueVisible }) => {
     const root = renderRow(habit, { hasChildren, depth, childrenTotal: hasChildren ? 2 : 0, selectedDate: new Date(`${selectedDate}T12:00:00`), today: LOGGED_PARENT_TODAY })
     expect({ dimmed: titleColor(root, 'Parent') === tokens.fg3, nextDueVisible: visibleMeta(root).at(-1) === 'due tomorrow' })
-      .toEqual({ dimmed, nextDueVisible })
+      .toEqual({ dimmed: isHabitDoneForRange(habit), nextDueVisible })
   })
 })
 

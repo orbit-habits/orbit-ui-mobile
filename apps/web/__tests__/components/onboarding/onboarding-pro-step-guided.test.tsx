@@ -33,7 +33,6 @@ vi.mock('@/stores/auth-store', () => ({ getHeldAccountId: () => 'account-1' }))
 beforeEach(() => {
   vi.clearAllMocks()
   localStorage.clear()
-  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
   mocks.plan = 'Free'
   mocks.online = true
   mocks.profile = createMockProfile({ plan: 'free', hasProAccess: false, isTrialActive: false, aiMessagesUsed: 2, aiMessagesLimit: 5 })

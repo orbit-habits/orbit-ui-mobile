@@ -5,7 +5,7 @@ import { useRef, useState } from 'react'
 import type { HabitLog } from '@orbit/shared/types/calendar'
 import type { NormalizedHabit } from '@orbit/shared/types/habit'
 import { repeatReminderClock, repeatReminderInstant } from '@orbit/shared/utils/repeat-reminders'
-import { getAccountDateTime, toTime24 } from '@orbit/shared/utils'
+import { agreeHourArticle, getAccountDateTime, toTime24 } from '@orbit/shared/utils'
 import { useTimeFormat } from '@/hooks/use-time-format'
 import { useProfile } from '@/hooks/use-profile'
 import { useCorrectHabitDose } from '@/hooks/use-correct-habit-dose'
@@ -24,9 +24,9 @@ export function RepeatReminderDetail({ habit, logs }: Readonly<{ habit: Normaliz
   const { displayReminderClock: displayClock } = useTimeFormat()
   const [editing, setEditing] = useState<HabitLog | null>(null)
   return <div className="flex min-w-0 flex-col gap-3">
-    {habit.nextReminderAtUtc ? <p className="text-xs tabular-nums text-[var(--fg-3)]">{t('habits.nextReminder', { time: displayClock(habit.nextReminderAtUtc) })}</p> : null}
+    {habit.nextReminderAtUtc ? <p className="text-xs tabular-nums text-[var(--fg-3)]">{agreeHourArticle(t('habits.nextReminder', { time: displayClock(habit.nextReminderAtUtc) }))}</p> : null}
     {habit.repeatReminder ? logs.filter((log) => log.value > 0).map((log) => <div key={log.id} className="flex flex-wrap items-center gap-2">
-      <p className="text-xs tabular-nums text-[var(--fg-3)]">{t('habits.takenAt', { time: displayClock(log.takenAtUtc ?? log.createdAtUtc) })}</p>
+      <p className="text-xs tabular-nums text-[var(--fg-3)]">{agreeHourArticle(t('habits.takenAt', { time: displayClock(log.takenAtUtc ?? log.createdAtUtc) }))}</p>
       <IconButton label={t('habits.changeTakenAt')} onClick={() => setEditing(log)}><Pencil size={20} strokeWidth={1.5} aria-hidden="true" /></IconButton>
     </div>) : null}
     {editing ? <DoseTimeEditor key={editing.id} habitId={habit.id} log={editing} onClose={() => setEditing(null)} /> : null}

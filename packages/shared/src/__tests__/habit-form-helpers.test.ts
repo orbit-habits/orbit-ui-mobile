@@ -478,7 +478,7 @@ describe('habit form helpers', () => {
     expect(isHabitAstraLimitReached(5, 5)).toBe(true)
     expect(formatHabitReminderLabel(0, translate)).toBe('habits.form.reminderAtTime')
     expect(formatHabitReminderLabel(31, translate)).toBe('31 habits.form.reminderMinutes')
-    expect(formatHabitReminderLabel(61, translate)).toBe('1 habits.form.reminderHour')
+    expect(formatHabitReminderLabel(61, translate)).toBe('61 habits.form.reminderMinutes')
     expect(formatHabitReminderLabel(2880, translate)).toBe('2 habits.form.reminderDays')
   })
 

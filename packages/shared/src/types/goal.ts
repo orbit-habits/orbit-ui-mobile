@@ -21,6 +21,7 @@ const linkedHabitAdherenceSchema = z.object({
   weeklyCompletionRate: z.number(),
   monthlyCompletionRate: z.number(),
   currentStreak: z.number(),
+  hasRate: z.boolean().optional(),
 })
 
 export const goalMetricsSchema = z.object({

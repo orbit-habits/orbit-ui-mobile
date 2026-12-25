@@ -50,12 +50,15 @@ export interface AccountDateTime {
   minutes: number
 }
 
-/** Resolve an instant to the account calendar values used by the API. */
-export function getAccountDateTime(date: Date, timeZone?: string | null): AccountDateTime {
-  let parts: Intl.DateTimeFormatPart[]
+const accountFormats = new Map<string, Intl.DateTimeFormat>()
+
+function accountFormat(timeZone: string): Intl.DateTimeFormat {
+  const kept = accountFormats.get(timeZone)
+  if (kept) return kept
+  let made: Intl.DateTimeFormat
   try {
-    parts = new Intl.DateTimeFormat('en-CA', {
-      timeZone: timeZone || 'UTC',
+    made = new Intl.DateTimeFormat('en-CA', {
+      timeZone,
       calendar: 'iso8601',
       numberingSystem: 'latn',
       year: 'numeric',
@@ -64,17 +67,45 @@ export function getAccountDateTime(date: Date, timeZone?: string | null): Accoun
       hour: '2-digit',
       minute: '2-digit',
       hourCycle: 'h23',
-    }).formatToParts(date)
+    })
   } catch (error) {
-    if (!(error instanceof RangeError)) throw error
-    return getAccountDateTime(date, 'UTC')
+    if (!(error instanceof RangeError) || timeZone === 'UTC') throw error
+    made = accountFormat('UTC')
   }
+  accountFormats.set(timeZone, made)
+  return made
+}
+
+/** Resolve an instant to the account calendar values used by the API. */
+export function getAccountDateTime(date: Date, timeZone?: string | null): AccountDateTime {
+  const parts = accountFormat(timeZone || 'UTC').formatToParts(date)
   const part = (type: Intl.DateTimeFormatPartTypes) =>
     parts.find((candidate) => candidate.type === type)?.value
   return {
     date: `${part('year')}-${part('month')}-${part('day')}`,
     minutes: Number(part('hour')) * 60 + Number(part('minute')),
   }
+}
+
+/**
+ * The milliseconds until `same` stops to be true, at most `limit`. A right `guess` costs two reads,
+ * and a wrong one, as on the day of a daylight saving change, falls back to a binary search.
+ */
+export function millisecondsUntilChange(guess: number, limit: number, same: (offset: number) => boolean): number {
+  if (guess > 0 && guess <= limit && same(guess - 1) && !same(guess)) return guess
+  let before = 0
+  let after = limit
+  while (after - before > 1) {
+    const middle = Math.floor((before + after) / 2)
+    if (same(middle)) before = middle
+    else after = middle
+  }
+  return after
+}
+
+/** The milliseconds from an instant to a later minute of its account day, on a day with no clock change. */
+export function millisecondsUntilMinute(date: Date, minutes: number, target: number): number {
+  return (target - minutes) * 60_000 - (((date.getTime() % 60_000) + 60_000) % 60_000)
 }
 
 /** Format an instant as the calendar date used by an account's API timezone. */
@@ -88,15 +119,9 @@ export function getAccountDay(date: Date, timeZone?: string | null): string {
 
 export function millisecondsUntilNextDay(now: Date, timeZone?: string | null): number {
   const currentDay = getAccountDay(now, timeZone)
-  const dayAt = (offset: number) => getAccountDay(new Date(now.getTime() + offset), timeZone)
-  let before = 0
-  let after = 48 * 60 * 60 * 1000
-  while (after - before > 1) {
-    const middle = Math.floor((before + after) / 2)
-    if (dayAt(middle) === currentDay) before = middle
-    else after = middle
-  }
-  return after
+  const minutes = timeZone === undefined ? now.getHours() * 60 + now.getMinutes() : getAccountDateTime(now, timeZone).minutes
+  return millisecondsUntilChange(millisecondsUntilMinute(now, minutes, 24 * 60), 48 * 60 * 60 * 1000,
+    (offset) => getAccountDay(new Date(now.getTime() + offset), timeZone) === currentDay)
 }
 
 export function resolveHabitDetailRouteDate(

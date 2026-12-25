@@ -31,7 +31,7 @@ describe('profile section routes', () => {
     expect(getProfileSectionDestination(search, '#unknown')).toBeNull()
   })
 
-  it('names the AI settings page at its new slug for the step-up return', () => {
-    expect(PROFILE_STEP_UP_DESTINATIONS).toEqual({ keys: { route: '/profile/ai' }, delete: { route: '/profile/account' } })
+  it('returns from the code for the API keys to the keys, and from the code for the deletion to the account', () => {
+    expect(PROFILE_STEP_UP_DESTINATIONS).toEqual({ keys: { route: '/profile/ai?view=keys' }, delete: { route: '/profile/account' } })
   })
 })

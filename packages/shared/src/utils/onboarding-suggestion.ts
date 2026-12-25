@@ -39,6 +39,7 @@ export type OnboardingSuggestionEvent =
   | { type: 'answer'; revision: number; proposal: OnboardingProposal }
   | { type: 'fail'; revision: number }
   | { type: 'drop' }
+  | { type: 'unread' }
   | { type: 'correct' }
 
 export function createOnboardingSuggestionState(schedule: OnboardingSchedule): OnboardingSuggestionState {
@@ -72,7 +73,7 @@ function editSchedule(
     case 'mode':
       return changeOnboardingScheduleMode(schedule, edit.mode)
     case 'frequencyUnit':
-      return { ...schedule, frequencyUnit: edit.frequencyUnit, days: [], isGeneral: false }
+      return { ...schedule, frequencyUnit: edit.frequencyUnit, days: [], monthDays: undefined, isGeneral: false }
     case 'quantity':
       return { ...schedule, frequencyQuantity: edit.frequencyQuantity }
     case 'intervalWeeks':
@@ -99,7 +100,7 @@ function applyAnswer(state: OnboardingSuggestionState, proposal: OnboardingPropo
   }
 }
 
-/** The state of the onboarding suggestion read. A choice of the person always wins over a late answer. */
+/** The state of the onboarding suggestion read. A choice of the person always wins over a late answer. `drop` closes an open read, and `unread` says that no read runs: the phrase stays known, so the same phrase keeps each answer. */
 export function onboardingSuggestionReducer(
   state: OnboardingSuggestionState,
   event: OnboardingSuggestionEvent,
@@ -122,6 +123,8 @@ export function onboardingSuggestionReducer(
       return { ...state, correcting: true, pending: false, readFailed: true }
     case 'drop':
       return { ...state, revision: state.revision + 1, pending: false, readPhrase: null }
+    case 'unread':
+      return { ...state, pending: false }
     case 'correct':
       return { ...state, correcting: true }
   }

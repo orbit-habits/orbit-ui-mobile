@@ -12,6 +12,7 @@ import {
   createInitialTagSelectionState,
   deleteTagFlow,
   isTagSelectionAtLimit,
+  replaceSelectedTags as replaceSelection,
   saveEditTagFlow,
   setEditTagColorDraft,
   setEditTagNameDraft,
@@ -27,6 +28,7 @@ export interface TagSelectionState {
   tagValidationErrorKey: string | null
   toggleTag: (tagId: string) => void
   resetTags: (tagIds?: string[]) => void
+  replaceSelectedTags: (tagIds: string[]) => void
   showNewTag: boolean
   setShowNewTag: (show: boolean) => void
   newTagName: string
@@ -81,6 +83,10 @@ export function useTagSelection(
 
   const resetTags = useCallback((tagIds: string[] = []) => {
     setState(createInitialTagSelectionState(tagIds))
+  }, [])
+
+  const replaceSelectedTags = useCallback((tagIds: string[]) => {
+    setState((previous) => replaceSelection(previous, tagIds))
   }, [])
 
   const setShowNewTag = useCallback((show: boolean) => {
@@ -143,6 +149,7 @@ export function useTagSelection(
     tagValidationErrorKey: state.tagValidationErrorKey,
     toggleTag,
     resetTags,
+    replaceSelectedTags,
     showNewTag: state.showNewTag,
     setShowNewTag,
     newTagName: state.newTagName,

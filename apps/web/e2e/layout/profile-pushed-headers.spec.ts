@@ -97,7 +97,7 @@ for (const width of [320, 412, 600, 1280, 1352]) {
         await openProfile(page)
         await shownRows(page).getByRole('link', { name: messages.profile.support.rowTitle, exact: true }).click()
         await expect(page).toHaveURL(/\/support$/)
-        const flow = page.getByRole('dialog', { name: messages.profile.support.title, exact: true })
+        const flow = page.getByRole('region', { name: messages.profile.support.title, exact: true })
         await expect(flow.getByRole('radiogroup', { name: messages.profile.support.subject, exact: true })).toBeVisible()
         await expect(page.locator('html')).toHaveAttribute('data-navigation-session', 'profile')
         await flow.getByRole('button', { name: messages.common.back, exact: true }).click()

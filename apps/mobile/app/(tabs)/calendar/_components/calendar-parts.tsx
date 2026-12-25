@@ -1,13 +1,15 @@
+import { memo } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
-import { calendarDayDot } from '@orbit/shared/utils'
+import Svg, { Circle } from 'react-native-svg'
+import { calendarDayMark, type CalendarDayMark } from '@orbit/shared/utils'
 import { HabitCheck } from '@/components/kit/habit-check'
 import { PressScale } from '@/components/motion/press-scale'
 import { usePressValue } from '@/components/motion/press-value'
 import { usePaperTokens } from '@/components/kit/paper'
 import { useSceneAnchor } from '@/components/kit/scene-slot'
 import { Check, X } from '@/components/ui/icons'
-import { kitType } from '@/lib/theme'
-import { RowEmoji } from '@/components/kit/row-emoji'
+import { kitType, type AppTokensV2 } from '@/lib/theme'
+import { HabitMark } from '@/components/kit/habit-mark'
 
 /** The name of a day or of a part of a page, in a note of 13 points. */
 export function Where({ children }: Readonly<{ children: string }>) {
@@ -33,26 +35,27 @@ interface HabitLineProps {
   onOpen: () => void
 }
 
-/** One habit of one day: its name and its hour, and the round check when the day can still be logged. */
+/** One habit of one day: its mark, its name and its hour, and the round check when the day can still be logged. */
 export function HabitLine({ title, emoji, meta, checked, statusLabel, onCheck, bad = false, loading = false, disabled = false, onOpen }: Readonly<HabitLineProps>) {
   const tokens = usePaperTokens()
   const anchor = useSceneAnchor('row')
   return (
     <View ref={anchor} collapsable={false} style={styles.row}>
       <Pressable accessibilityRole="button" accessibilityLabel={`${title}, ${statusLabel}`} disabled={disabled} onPress={onOpen} style={styles.open}>
-        {emoji ? <RowEmoji>{emoji}</RowEmoji> : null}
+        <HabitMark emoji={emoji} title={title} />
         <View style={styles.text}>
-          <Text numberOfLines={2} style={[kitType.row, { color: checked ? tokens.fg3 : tokens.fg1, textDecorationLine: checked ? 'line-through' : 'none' }]}>{title}</Text>
+          <Text numberOfLines={2} style={[kitType.row, { color: checked && !bad ? tokens.fg3 : tokens.fg1, textDecorationLine: checked && !bad ? 'line-through' : 'none' }]}>{title}</Text>
           {meta ? <Text style={[kitType.note, { color: tokens.fg3 }]}>{meta}</Text> : null}
         </View>
+        {onCheck ? null : (
+          <View style={[styles.dot, checked ? { backgroundColor: tokens.fg1 } : { borderWidth: 2, borderColor: tokens.trackEmpty }]}>
+            {checked ? (bad ? <X size={16} color={tokens.bg} strokeWidth={3} /> : <Check size={16} color={tokens.bg} strokeWidth={3.2} />) : null}
+          </View>
+        )}
       </Pressable>
       {onCheck ? (
-        <HabitCheck checked={checked} small label={title} disabled={disabled || loading} onPress={() => onCheck(!checked)} />
-      ) : (
-        <View accessible accessibilityRole="image" accessibilityLabel={statusLabel} style={[styles.dot, checked ? { backgroundColor: tokens.fg1 } : { borderWidth: 2, borderColor: tokens.fg4 }]}>
-          {checked ? (bad ? <X size={16} color={tokens.bg} strokeWidth={3} /> : <Check size={16} color={tokens.bg} strokeWidth={3.2} />) : null}
-        </View>
-      )}
+        <HabitCheck checked={checked} small slip={bad} label={title} disabled={disabled || loading} onPress={() => onCheck(!checked)} />
+      ) : null}
     </View>
   )
 }
@@ -74,32 +77,52 @@ export function EventLine({ title, value, note, dash = false, onOpen }: Readonly
 
 interface DayPointProps {
   day: number
+  date: string
   label: string
   completed: number
   total: number
   today: boolean
   future: boolean
   selected: boolean
-  onPress: () => void
+  small: boolean
+  onSelect: (date: string) => void
 }
 
-/** One point of the month. The more of the day is done, the larger it is. */
-export function DayPoint({ day, label, completed, total, today, future, selected, onPress }: Readonly<DayPointProps>) {
+const RING = 18.5
+const RING_LENGTH = 2 * Math.PI * RING
+
+/** The ring of a day: a thin track, and over it the part that is done. */
+export function DayRing({ size, mark, tokens }: Readonly<{ size: number; mark: CalendarDayMark; tokens: AppTokensV2 }>) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 40 40" style={StyleSheet.absoluteFill}>
+      <Circle cx={20} cy={20} r={RING} fill="none" stroke={tokens.statusEmpty} strokeWidth={1.5} />
+      {mark.kind === 'none' ? null : <Circle cx={20} cy={20} r={RING} fill="none" stroke={tokens.fg1} strokeWidth={3} strokeLinecap="round" strokeDasharray={`${mark.share * RING_LENGTH} ${RING_LENGTH}`} rotation={-90} origin="20, 20" />}
+    </Svg>
+  )
+}
+
+/** One circle of the month, with the number of the day inside it. The part of the day that is done fills its ring. */
+export const DayPoint = memo(function DayPoint({ day, date, label, completed, total, today, future, selected, small, onSelect }: Readonly<DayPointProps>) {
   const tokens = usePaperTokens()
   const press = usePressValue()
   const anchor = useSceneAnchor(today ? 'day-now' : 'day')
-  const dot = calendarDayDot({ completed, total, today, future })
-  const paint = dot.kind === 'now' ? { backgroundColor: tokens.primary } : dot.kind === 'done' ? { backgroundColor: tokens.fg1 } : dot.kind === 'none' ? { borderWidth: 1.5, borderColor: tokens.fg4 } : { backgroundColor: tokens.fg4, opacity: 0.6 }
-  const size = dot.kind === 'none' ? 9 : dot.size
+  const mark = calendarDayMark({ completed, total, today, future })
+  const size = small ? 36 : 40
+  const ring = mark.kind === 'part' || mark.kind === 'none' || mark.kind === 'full'
+  const color = { now: tokens.fgOnPrimary, full: tokens.fg1, part: tokens.fg1, none: tokens.fg2, quiet: tokens.fg3 }[mark.kind]
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ selected }} onPress={onPress} onPressIn={press.onPressIn} onPressOut={press.onPressOut} style={styles.day}>
+    <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ selected }} onPress={() => onSelect(date)} onPressIn={press.onPressIn} onPressOut={press.onPressOut} style={[styles.day, small && styles.daySmall]}>
       <PressScale pressed={press.pressed} disabled={false} style={styles.face}>
-      <View style={styles.pointBox}><View ref={today ? undefined : anchor} collapsable={false} style={[{ width: size, height: size, borderRadius: size / 2 }, paint]}>{today ? <View ref={anchor} collapsable={false} pointerEvents="none" style={styles.seat} /> : null}</View></View>
-      <Text style={[styles.dayNumber, { color: today || selected ? tokens.fg1 : tokens.fg3, fontFamily: today || selected ? 'Geist_600SemiBold' : 'Geist_400Regular' }]}>{day}</Text>
+        <View ref={today ? undefined : anchor} collapsable={false} style={[styles.circle, { width: size, height: size, borderRadius: size / 2 }, mark.kind === 'now' && { backgroundColor: tokens.primary }]}>
+          {ring ? <DayRing size={size} mark={mark} tokens={tokens} /> : null}
+          {selected ? <View pointerEvents="none" style={[styles.selected, { width: size + 8, height: size + 8, borderRadius: (size + 8) / 2, borderColor: tokens.fg1 }]} /> : null}
+          {today ? <View ref={anchor} collapsable={false} pointerEvents="none" style={styles.seat} /> : null}
+          <Text maxFontSizeMultiplier={1.3} style={[styles.number, { color, fontFamily: mark.kind === 'full' || mark.kind === 'now' || selected ? 'Geist_600SemiBold' : 'Geist_500Medium' }]}>{day}</Text>
+        </View>
       </PressScale>
     </Pressable>
   )
-}
+})
 
 const styles = StyleSheet.create({
   where: { marginTop: 24, marginBottom: 4 },
@@ -110,8 +133,10 @@ const styles = StyleSheet.create({
   value: { maxWidth: '40%', textAlign: 'right' },
   dot: { width: 24, height: 24, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   day: { width: '14.2857%', height: 56, alignItems: 'center' },
-  face: { width: '100%', height: '100%', alignItems: 'center' },
-  pointBox: { height: 32, alignItems: 'center', justifyContent: 'center' },
-  dayNumber: { fontSize: 12, lineHeight: 18 },
+  daySmall: { height: 50 },
+  face: { width: '100%', height: '100%', alignItems: 'center', justifyContent: 'center' },
+  circle: { alignItems: 'center', justifyContent: 'center' },
+  selected: { position: 'absolute', borderWidth: 2 },
+  number: { fontSize: 15, lineHeight: 20, fontVariant: ['tabular-nums'] },
   seat: { position: 'absolute', left: 0, right: 0, top: 0, height: 0 },
 })

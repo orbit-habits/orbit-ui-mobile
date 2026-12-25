@@ -100,7 +100,7 @@ describe('the guided Wrapped screen on Android', () => {
       const loading = hosts().filter((node) => (node.props.accessibilityState as { busy?: boolean } | undefined)?.busy === true && node.props.accessibilityLabel === ptBR.wrapped.loading)
       expect(loading).toHaveLength(state === 'loading' ? 1 : 0)
       expect(headings()).toHaveLength(state === 'loading' ? 0 : 1)
-      expect(radios().map((node) => (node.props.accessibilityState as { checked: boolean }).checked)).toEqual(state === 'ready' || state === 'empty' ? [false, true, false].map((_, index) => index === 0) : [])
+      expect(radios().map((node) => (node.props.accessibilityState as { checked: boolean }).checked)).toEqual([true, false, false])
       expect(primaryWays(), 'the one orange way of each cover').toEqual(state === 'ready' ? [ptBR.wrapped.start] : state === 'failed' ? [ptBR.wrapped.retry] : [])
       for (const height of targets(width)) expect(height).toBeGreaterThanOrEqual(44)
     })

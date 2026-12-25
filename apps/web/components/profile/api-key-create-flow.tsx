@@ -38,23 +38,29 @@ export interface ApiKeyCreateFlowProps {
   onClose: () => void
 }
 
+function useKeyCopy(key: string) {
+  const [state, setState] = useAccountScopedState<'idle' | 'copied' | 'failed'>('idle')
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(key)
+      setState('copied')
+    } catch {
+      setState('failed')
+    }
+  }
+  return { copy, copied: state === 'copied', failed: state === 'failed' }
+}
+
 /** The key, shown once, with its copy control. The chat card of a pending key holds it too. */
 export function ApiKeyReveal({ createdKey }: Readonly<{ createdKey: Pick<ApiKeyCreateResponse, 'key'> }>) {
   const t = useTranslations()
-  const [copied, setCopied] = useAccountScopedState(false)
-  async function copyKey() {
-    try {
-      await navigator.clipboard.writeText(createdKey.key)
-      setCopied(true)
-    } catch {
-      setCopied(false)
-    }
-  }
+  const { copy, copied, failed } = useKeyCopy(createdKey.key)
   return (
     <div className="flex flex-col items-start gap-3">
       <p className="m-0 text-[13px] text-[var(--fg-3)]">{t('orbitMcp.keyCreatedWarning')}</p>
       <code className="block break-all font-mono text-[15px] leading-[22px] text-[var(--fg-1)]">{createdKey.key}</code>
-      <PillButton variant="ghost" onClick={() => void copyKey()}>{copied ? t('orbitMcp.copied') : t('orbitMcp.copy')}</PillButton>
+      <PillButton variant="ghost" onClick={() => void copy()}>{copied ? t('orbitMcp.copied') : t('orbitMcp.copy')}</PillButton>
+      {failed ? <ErrorText>{t('orbitMcp.keyCopyError')}</ErrorText> : null}
     </div>
   )
 }
@@ -124,7 +130,7 @@ export function ApiKeyCreateFlow(props: Readonly<ApiKeyCreateFlowProps>) {
   }
 
   const primary = describePrimary(flow, props, t, continueFromText, () => void submit(props.expiresAt))
-  const [copied, setCopied] = useState(false)
+  const { copy, copied, failed: copyFailed } = useKeyCopy(props.createdKey?.key ?? '')
   useProfileFlowTracking('api_key_create', flow.step, flow.steps.length)
   const top = (
     <FlowTop
@@ -137,14 +143,6 @@ export function ApiKeyCreateFlow(props: Readonly<ApiKeyCreateFlowProps>) {
       closeLabel={t('common.close')}
     />
   )
-  const copyKey = async () => {
-    try {
-      await navigator.clipboard.writeText(props.createdKey?.key ?? '')
-      setCopied(true)
-    } catch {
-      setCopied(false)
-    }
-  }
   return (
     <>
       <FlowScreen label={t(props.scoped ? 'profile.apiKeys.createScoped' : 'profile.apiKeys.create')} onDismiss={dismiss}>
@@ -157,12 +155,13 @@ export function ApiKeyCreateFlow(props: Readonly<ApiKeyCreateFlowProps>) {
             line={t('orbitMcp.keyCreatedWarning')}
             ways={(
               <>
-                <PillButton onClick={() => void copyKey()}>{copied ? t('orbitMcp.copied') : t('orbitMcp.copy')}</PillButton>
+                <PillButton onClick={() => void copy()}>{copied ? t('orbitMcp.copied') : t('orbitMcp.copy')}</PillButton>
                 <PillButton variant="ghost" onClick={props.onClose}>{t('orbitMcp.done')}</PillButton>
               </>
             )}
           >
             <code className="block break-all font-mono text-[15px] leading-[22px] text-[var(--fg-1)]">{props.createdKey.key}</code>
+            {copyFailed ? <ErrorText>{t('orbitMcp.keyCopyError')}</ErrorText> : null}
           </MomentScreen>
         ) : (
           <SentenceScreen
@@ -197,11 +196,11 @@ function describePrimary(flow: FlowState, props: ApiKeyCreateFlowProps, t: Trans
 
 function describeOptions(flow: FlowState, props: ApiKeyCreateFlowProps, t: Translate, onNever: (expiresAt: string) => void) {
   if (flow.step === 'access') {
-    const choose = (value: string) => { props.onReadOnlyChange(value === 'read'); flow.advance() }
+    const choose = (value: string, via?: 'arrow') => { if (via === 'arrow') return; props.onReadOnlyChange(value === 'read'); flow.advance() }
     return <Answers label={t(API_KEY_CREATE_QUESTION_KEYS.access)} value={props.isReadOnly ? 'read' : 'write'} options={[{ value: 'read', label: t('orbitMcp.permReadOnly') }, { value: 'write', label: t('orbitMcp.permReadWrite') }]} onChange={choose} />
   }
   if (flow.step !== 'expiry') return undefined
-  return <Answers label={t(API_KEY_CREATE_QUESTION_KEYS.expiry)} value={props.expiresAt === '' ? 'never' : null} options={[{ value: 'never', label: t('common.never'), disabled: props.busy }]} onChange={() => { props.onExpiryChange(''); onNever('') }} />
+  return <Answers label={t(API_KEY_CREATE_QUESTION_KEYS.expiry)} value={props.expiresAt === '' ? 'never' : null} options={[{ value: 'never', label: t('common.never'), disabled: props.busy }]} onChange={(_value, via) => { if (via === 'arrow') return; props.onExpiryChange(''); onNever('') }} />
 }
 
 function StepField({ flow, props, onContinue }: Readonly<{ flow: FlowState; props: ApiKeyCreateFlowProps; onContinue: () => void }>) {

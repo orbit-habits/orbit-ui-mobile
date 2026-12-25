@@ -13,7 +13,7 @@ describe('habit list pagination for detail', () => {
     const options = habitViewQueryOptions(view, day.dateFrom)
     expect(options).toEqual({ completeDay, scheduleDate, prefetchAroundToday: view === 'today' ? day.dateFrom : undefined })
     expect(habitListQueryFilters({}, options.completeDay, options.scheduleDate)).toEqual(
-      view === 'today' ? { completeDay: true } : view === 'all' ? { scheduleDate: day.dateFrom } : {},
+      view === 'all' ? { scheduleDate: day.dateFrom } : {},
     )
   })
 

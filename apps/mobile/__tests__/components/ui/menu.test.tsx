@@ -287,7 +287,7 @@ describe('Menu (mobile)', () => {
   it('keeps the active habit creation screen reachable while its overlay reservation is registered', async () => {
     let tree!: ReactTestRenderer
     await TestRenderer.act(() => {
-      tree = TestRenderer.create(<OverlayHost><HabitCreateFrame presentation="screen" leaving={false} title="Create"><Text>Active form</Text></HabitCreateFrame></OverlayHost>)
+      tree = TestRenderer.create(<OverlayHost><HabitCreateFrame presentation="screen" leaving={false} onBackPress={() => undefined} title="Create"><Text>Active form</Text></HabitCreateFrame></OverlayHost>)
     })
     try {
       expect(useUIStore.getState().openOverlayIds).toContain(HABIT_CREATE_OVERLAY_ID)

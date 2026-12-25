@@ -21,7 +21,7 @@ describe('calendar screen state', () => {
     const setSelectedDay = vi.fn()
     const setMonthSlide = vi.fn()
     const actions = createCalendarDateActions({ currentMonth: new Date(2026, 8, 1), todayKey: '2026-09-16', view: 'week',
-      setSelectedDay, setMonthSlide, setWeekSlide: vi.fn(), setWeekAnchor: vi.fn(), setIsDayDetailOpen: vi.fn(),
+      setSelectedDay, showMonthDay: setSelectedDay, setMonthSlide, setWeekSlide: vi.fn(), setWeekAnchor: vi.fn(), setIsDayDetailOpen: vi.fn(),
       setRangeOffset: update => { range = typeof update === 'function' ? update(range) : update },
     })
     actions.nextMonth()
@@ -39,7 +39,7 @@ describe('calendar screen state', () => {
     const setSelectedDay = vi.fn()
     const setMonthSlide = vi.fn()
     const actions = createCalendarDateActions({ currentMonth: new Date(2026, 0, 1), todayKey: '2026-09-16',
-      setSelectedDay, setMonthSlide, setWeekSlide: vi.fn(), setWeekAnchor: vi.fn(),
+      setSelectedDay, showMonthDay: setSelectedDay, setMonthSlide, setWeekSlide: vi.fn(), setWeekAnchor: vi.fn(),
       setIsDayDetailOpen: vi.fn(), setRangeOffset: vi.fn() })
     actions.prevMonth()
     expect(setSelectedDay).toHaveBeenLastCalledWith('2025-12-01')
@@ -53,11 +53,23 @@ describe('calendar screen state', () => {
     expect(setMonthSlide).toHaveBeenLastCalledWith(null)
   })
 
+  it('shows each choice of the picker in the month view, where every day has its data', () => {
+    const setSelectedDay = vi.fn()
+    const showMonthDay = vi.fn()
+    const actions = createCalendarDateActions({ currentMonth: new Date(2026, 8, 1), todayKey: '2026-09-16', view: 'range',
+      setSelectedDay, showMonthDay, setMonthSlide: vi.fn(), setWeekSlide: vi.fn(), setWeekAnchor: vi.fn(), setIsDayDetailOpen: vi.fn(), setRangeOffset: vi.fn() })
+    actions.selectMonth(0, 2026)
+    actions.selectDate('2026-12-20')
+    actions.goToCurrentMonth()
+    expect(showMonthDay.mock.calls).toEqual([['2026-01-01'], ['2026-12-20'], ['2026-09-16']])
+    expect(setSelectedDay).not.toHaveBeenCalled()
+  })
+
   it('navigates from today or the selected week and returns to the current week', () => {
     let anchor: Date | null = null
     const setWeekSlide = vi.fn()
     const actions = createCalendarDateActions({ currentMonth: new Date(2026, 8, 1), todayKey: '2026-09-16',
-      setSelectedDay: vi.fn(), setMonthSlide: vi.fn(), setWeekSlide,
+      setSelectedDay: vi.fn(), showMonthDay: vi.fn(), setMonthSlide: vi.fn(), setWeekSlide,
       setWeekAnchor: update => { anchor = typeof update === 'function' ? update(anchor) : update },
       setIsDayDetailOpen: vi.fn(), setRangeOffset: vi.fn() })
     actions.prevWeek()
@@ -84,7 +96,7 @@ describe('calendar screen state', () => {
     const setSelectedDay = vi.fn()
     const setIsDayDetailOpen = vi.fn()
     const actions = createCalendarDateActions({ currentMonth: new Date(2026, 8, 1), todayKey: '2026-09-16', view, openEveryDay,
-      setSelectedDay, setIsDayDetailOpen, setMonthSlide: vi.fn(), setWeekSlide: vi.fn(), setWeekAnchor: vi.fn(), setRangeOffset: vi.fn() })
+      setSelectedDay, showMonthDay: vi.fn(), setIsDayDetailOpen, setMonthSlide: vi.fn(), setWeekSlide: vi.fn(), setWeekAnchor: vi.fn(), setRangeOffset: vi.fn() })
     actions.openDay('2026-09-20')
     expect(setSelectedDay).toHaveBeenCalledExactlyOnceWith('2026-09-20')
     expect(setIsDayDetailOpen.mock.calls).toEqual(opens ? [[true]] : [])
@@ -94,7 +106,7 @@ describe('calendar screen state', () => {
 function calendarRangeHarness() {
   const monthQuery = { dayMap: new Map<string, CalendarDayEntry[]>(), isLoading: false, error: null, refresh: vi.fn(async () => {}) }
   const rangeQuery = { ...monthQuery, dayMap: new Map<string, CalendarDayEntry[]>(), refresh: vi.fn(async () => {}), error: 'Unavailable' }
-  const useCalendarRange = vi.fn<(start: Date, end: Date, enabled: boolean) => typeof rangeQuery>(() => rangeQuery)
+  const useCalendarRange = vi.fn<(start: Date, end: Date, enabled: boolean, todayKey: string) => typeof rangeQuery>(() => rangeQuery)
   const useRange = createUseCalendarRangeState({ useCalendarRange, useMemo: calculate => calculate() })
   const inputs = { monthQuery, weekAnchor: null, todayKey: '2026-09-16', weekStartsOn: 1 as const, rangeOffset: -1, agendaOffset: 2,
     profile: createMockProfile(), t: (key: string) => key }
@@ -106,7 +118,7 @@ describe('shared calendar range query', () => {
     const { inputs, rangeQuery, useCalendarRange, useRange } = calendarRangeHarness()
     const state = useRange({ ...inputs, view })
     const bounds = buildCalendarRangeBounds(inputs.todayKey, inputs.weekAnchor, inputs.weekStartsOn, inputs.rangeOffset, inputs.agendaOffset, view)
-    expect(useCalendarRange).toHaveBeenCalledExactlyOnceWith(bounds.queryBounds.lo, bounds.queryBounds.hi, view !== 'month')
+    expect(useCalendarRange).toHaveBeenCalledExactlyOnceWith(bounds.queryBounds.lo, bounds.queryBounds.hi, view !== 'month', inputs.todayKey)
     expect(state.dayMap).toBe(inputs.monthQuery.dayMap)
     expect(state.refresh).toBe(inputs.monthQuery.refresh)
     expect(state.rangeDayMap).toBe(rangeQuery.dayMap)
@@ -138,11 +150,12 @@ describe('shared calendar event state', () => {
     { ready: false, enabled: false, pending: false, error: null, expected: 'loading' },
     { ready: true, enabled: false, pending: false, error: null, expected: 'pro-boundary' },
     { ready: true, enabled: true, pending: true, error: null, expected: 'loading' },
-    { ready: true, enabled: true, pending: false, error: new Error('Unavailable'), expected: 'failed' },
+    { ready: true, enabled: true, pending: false, error: new Error('Unavailable'), saved: false, expected: 'failed' },
+    { ready: true, enabled: true, pending: false, error: new Error('Unavailable'), expected: 'ready' },
     { ready: true, enabled: true, pending: false, error: null, expected: 'ready' },
-  ])('keeps the event source in $expected', ({ ready, enabled, pending, error, expected }) => {
+  ])('keeps the event source in $expected with ready $ready and error $error', ({ ready, enabled, pending, error, saved = true, expected }) => {
     const refetch = vi.fn(async () => {})
-    const useCalendarEvents = vi.fn(() => ({ data: { status: 'connected' as const, events: [] }, isPending: pending, error, refetch }))
+    const useCalendarEvents = vi.fn(() => ({ data: saved ? { status: 'connected' as const, events: [] } : undefined, isPending: pending, error, refetch }))
     const useCalendarAutoSyncState = vi.fn()
     const useEvents = createUseCalendarEventState({
       useCalendars: () => ({ data: undefined }), useCalendarEvents, useCalendarAutoSyncState,

@@ -40,6 +40,7 @@ export function useCalendarImportData({ start, reviewMode, initialEventId }: Rea
   const suggestionsQuery = useCalendarSyncSuggestions({ enabled: hasProAccess && reviewMode })
   const suggestions = useMemo(() => suggestionsQuery.data ?? [], [suggestionsQuery.data])
   const eventsQuery = useCalendarEvents({ enabled: hasProAccess && !reviewMode && isOnline, timeZone: profile?.timeZone ?? null })
+  const { refetch: refetchEvents } = eventsQuery
 
   const [wizardStage, setWizardStage] = useAccountScopedState<WizardStage>('browse')
   const [events, setEvents] = useAccountScopedState<CalendarSyncEvent[]>([])
@@ -63,11 +64,11 @@ export function useCalendarImportData({ start, reviewMode, initialEventId }: Rea
 
   useFocusEffect(
     useCallback(() => {
-      if (!profile || !profile.hasProAccess || !isOnline) return
+      if (!hasProAccess || !isOnline) return
       void queryClient.invalidateQueries({ queryKey: calendarKeys.autoSyncState() })
       if (reviewMode) void queryClient.invalidateQueries({ queryKey: calendarKeys.syncSuggestions() })
-      else void eventsQuery.refetch()
-    }, [eventsQuery, isOnline, reviewMode, profile, queryClient]),
+      else void refetchEvents()
+    }, [hasProAccess, isOnline, queryClient, refetchEvents, reviewMode]),
   )
 
   const activeQuery = reviewMode ? suggestionsQuery : eventsQuery

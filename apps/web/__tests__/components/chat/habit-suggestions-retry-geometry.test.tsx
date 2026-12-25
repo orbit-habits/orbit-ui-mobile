@@ -28,7 +28,7 @@ type Failure = { name: string; existing?: boolean; trigger?: (messages: typeof e
 const press = async (name: string) => { await act(async () => { fireEvent.click(screen.getAllByRole('button', { name })[0]!) }) }
 
 const failures: Failure[] = [
-  { name: 'row refine error', trigger: async (messages) => { mocks.refine.mockRejectedValueOnce(new Error('Unavailable')); await press(messages.chat.habitSuggestions.swap) } },
+  { name: 'row refine error', trigger: async (messages) => { mocks.refine.mockRejectedValueOnce(new Error('Unavailable')); await press(messages.chat.habitSuggestions.swapNamed.replace('{name}', draft.title)) } },
   { name: 'card preview error', trigger: async (messages) => { mocks.preview.mockRejectedValueOnce(new Error('Unavailable')); await press(messages.chat.habitSuggestions.addAll) } },
   { name: 'current schedule error', existing: true },
 ]

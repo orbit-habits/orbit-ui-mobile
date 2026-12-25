@@ -22,7 +22,7 @@ function parent(value: string): ReturnType<typeof useEditorParent> {
 
 describe('the parent row of the habit editor', () => {
   it.each([
-    ['pt-BR', 'Hábito principal, Rotina da manhã'],
+    ['pt-BR', 'Faz parte de, Rotina da manhã'],
     ['en', 'Parent habit, Rotina da manhã'],
   ] as const)('in %s names the row in the words of the one editor', (locale, name) => {
     state.locale = locale

@@ -95,7 +95,7 @@ for (const width of [412, 1280] as const) {
       test(`${surface} has one ring at each Tab stop`, async ({ page }) => {
         await page.goto(path)
         const landmark = surface === 'Suporte'
-          ? page.getByRole('dialog', { name: messages.profile.support.title, exact: true })
+          ? page.getByRole('region', { name: messages.profile.support.title, exact: true })
           : page.getByRole('navigation', { name: messages.nav.mainNavigation })
         await expect(landmark).toBeVisible()
         await inspectTabStops(page, `${surface} ${width}px`)

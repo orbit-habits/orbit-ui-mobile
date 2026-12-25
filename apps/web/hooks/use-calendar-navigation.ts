@@ -110,8 +110,16 @@ export function useCalendarNavigation() {
     }
   }
 
+  function showMonthDay(selectedDay: string) {
+    if (getAccountGeneration() !== accountGeneration) return
+    const nextDates = { ...dates, selectedDay }
+    setDates(nextDates)
+    setLocalView('month')
+    router.replace(calendarHref(search, 'month', nextDates), { scroll: false })
+  }
+
   return {
-    ...dates, view, setView, importReturnHref,
+    showMonthDay, ...dates, view, setView, importReturnHref,
     setSelectedDay: dateSetter('selectedDay'),
     setWeekAnchor: dateSetter('weekAnchor'),
     setAgendaOffset: dateSetter('agendaOffset'),

@@ -44,14 +44,14 @@ afterEach(async () => {
   vi.useRealTimers()
 })
 
-it('opens the search page from the search button of the top line', async () => {
+it('opens the search page from the search button of the top line, and leaves the filter field of the list empty', async () => {
   let tree!: ReturnType<typeof TestRenderer.create>
   await TestRenderer.act(() => { tree = createTestTree(<TodayScreen />) })
-  const searchButton = tree.root.findAll((node) => String(node.type) === 'Pressable' && node.props.accessibilityLabel === en.habits.search.title)[0]!
+  const searchButton = tree.root.findAll((node) => String(node.type) === 'Pressable' && node.props.accessibilityLabel === en.nav.search)[0]!
   expect(searchButton.props.accessibilityRole).toBe('button')
   await TestRenderer.act(() => { (searchButton.props.onPress as () => void)() })
   expect(mocks.routerPush).toHaveBeenCalledWith('/search')
-  expect(tree.root.findAll((node) => String(node.type) === 'TextInput')).toHaveLength(0)
+  expect(tree.root.findAll((node) => String(node.type) === 'TextInput').map((field) => field.props.value)).toEqual([''])
 })
 
 const mocks = vi.hoisted(() => ({
@@ -83,7 +83,7 @@ const mocks = vi.hoisted(() => ({
     selectedDate: new Date('2026-04-08T00:00:00'),
     dateStr: '2026-04-08',
     dayName: 'Wednesday',
-    numericDate: '08/04/2026',
+    numericDate: '08/04/2026', rowDate: { weekday: '', date: '08/04/2026' },
     nextDisabled: false,
     goToPreviousDay: vi.fn(),
     goToToday: vi.fn(),
@@ -117,7 +117,7 @@ vi.mock('@/hooks/use-profile', () => ({
   useProfile: () => ({ profile: mocks.profileReady ? mocks.checklistProfile ?? { hasCompletedOnboarding: mocks.onboardingComplete, timeZone: mocks.timeZone, plan: mocks.plan, hasProAccess: mocks.plan !== 'free', isTrialActive: mocks.plan === 'trial' } : undefined }),
 }))
 
-vi.mock('@/hooks/use-notification-inbox', () => ({ useNotificationInbox: () => ({ visibleUnreadCount: 0 }) }))
+vi.mock('@/hooks/use-notification-inbox', () => ({ useVisibleUnreadCount: () => 0 }))
 
 vi.mock('expo-router', () => ({
   usePathname: () => '/',
@@ -162,13 +162,13 @@ vi.mock('react-native-safe-area-context', () => ({
 
 vi.mock('react-i18next', async () => {
   const messages = (await import('@orbit/shared/i18n/en.json')).default
-  const translate = (key: string) => {
+  const translate = (key: string, values: Record<string, string | number> = {}) => {
     let value: unknown = messages
     for (const segment of key.split('.')) {
       if (typeof value !== 'object' || value === null || !(segment in value)) return key
       value = (value as Record<string, unknown>)[segment]
     }
-    return typeof value === 'string' ? value : key
+    return typeof value === 'string' ? value.replace(/\{(\w+)\}/g, (slot, name: string) => String(values[name] ?? slot)) : key
   }
 
   return {
@@ -223,7 +223,6 @@ vi.mock('@/components/habit-list', () => ({
     return React.createElement(
       React.Fragment,
       null,
-      props.listHeader as React.ReactNode,
       React.createElement('HabitListProps', { view: props.view, selectedDate: props.selectedDate, searchQuery: props.searchQuery, showCompleted: props.showCompleted, onScroll: props.onScroll }),
       React.createElement('PendingRing', { onPress: pressPendingRing }),
       props.onSeeUpcoming
@@ -281,7 +280,7 @@ vi.mock('@/lib/use-app-theme', () => ({
 
 vi.mock('@/app/(tabs)/use-today-date', async (importOriginal) => {
   const original = await importOriginal<typeof import('@/app/(tabs)/use-today-date')>()
-  return { useTodayDate: () => mocks.realDate ? original.useTodayDate() : mocks.date }
+  return { ...original, useTodayDate: () => mocks.realDate ? original.useTodayDate() : mocks.date }
 })
 
 vi.mock('@/app/(tabs)/use-today-selection', () => ({
@@ -423,11 +422,14 @@ describe('Hoje date boundaries', () => {
           const pressable = (label: string) => tree.root.findAll((node) => String(node.type) === 'Pressable' && node.props.accessibilityLabel === label)[0]!
           await openTodayMenu(tree)
           await selectTodayMenuItem(tree, 'completed')
+          const list = () => tree.root.findAll((node) => String(node.type) === 'HabitListProps')[0]!
+          expect(list().props.showCompleted).toBe(true)
           await openTodayMenu(tree)
           await TestRenderer.act(() => { useUIStore.setState({ activeFilters: { frequencyUnit: 'Week' }, isSelectMode: true,
             selectedHabitIds: new Set(['habit']), manuallySelectedIds: new Set(['habit']) }) })
-          const list = () => tree.root.findAll((node) => String(node.type) === 'HabitListProps')[0]!
-          expect(list().props.showCompleted).toBe(false)
+          const filter = () => tree.root.findAll((node) => String(node.type) === 'TextInput')
+          await TestRenderer.act(() => { (filter()[0]!.props.onChangeText as (text: string) => void)('walk') })
+          expect(filter().map((field) => field.props.value)).toEqual(['walk'])
           const tab = tree.root.findAll((node) => String(node.type) === 'Pressable' && node.props.accessibilityRole === 'tab' && node.props.accessibilityLabel === en.nav.today)[0]!
           await TestRenderer.act(() => { (tab.props.onPress as () => void)() })
           pathname = '/'
@@ -437,15 +439,15 @@ describe('Hoje date boundaries', () => {
           const selectedDate = list().props.selectedDate as Date | undefined
           expect.soft(selectedDate && formatAPIDate(selectedDate)).toBe(expectedDate)
           expect.soft(list().props.searchQuery).toBe('')
-          expect.soft(list().props.showCompleted).toBe(true)
-          expect.soft(tree.root.findAll((node) => String(node.type) === 'TextInput')).toHaveLength(0)
+          expect.soft(list().props.showCompleted).toBe(false)
+          expect.soft(filter().map((field) => field.props.value)).toEqual([''])
           expect.soft(pressable(en.habits.listOptions).props.accessibilityState).toMatchObject({ expanded: false })
           expect.soft(useUIStore.getState().activeFilters).toEqual({})
           expect.soft(useUIStore.getState().isSelectMode).toBe(false)
           expect.soft(useUIStore.getState().selectedHabitIds.size).toBe(0)
           expect.soft(useUIStore.getState().manuallySelectedIds.size).toBe(0)
           expect.soft(mocks.scrollToOffset).toHaveBeenCalledWith(0, false)
-          if (list().props.searchQuery !== '' || list().props.showCompleted !== true) break
+          if (list().props.searchQuery !== '' || list().props.showCompleted !== false) break
         }
       } finally {
         await TestRenderer.act(() => tree.unmount())
@@ -715,7 +717,7 @@ describe('Hoje date boundaries', () => {
     asyncStorageState.values.set(
       'orbit-ui-store',
       JSON.stringify({
-        state: { activeFilters: {}, activeView: 'today', showCompleted: false },
+        state: { activeFilters: {}, activeView: 'today', showCompleted: true },
         version: 4,
       }),
     )
@@ -730,7 +732,7 @@ describe('Hoje date boundaries', () => {
     const habitListProps = tree!.root.findAll(
       (node) => String(node.type) === 'HabitListProps',
     )[0]
-    expect(habitListProps?.props.showCompleted).toBe(true)
+    expect(habitListProps?.props.showCompleted).toBe(false)
     expect(useUIStore.getState()).not.toHaveProperty('showCompleted')
   })
 
@@ -826,6 +828,8 @@ describe('Hoje date boundaries', () => {
     expect(momentShown(tree)).toBe(true)
     await TestRenderer.act(() => { (buttonOf(tree, en.today.return.seeDay)!.props.onClick as () => void)() })
     expect(momentShown(tree)).toBe(false)
+    expect(tree.root.findAll((node) => String(node.type) === 'HabitListProps')[0]!.props.showCompleted, 'the day that the person asks to see holds its done habits').toBe(true)
+    expect(tree.root.findAll((node) => node.props.children === '1 of 1').length, 'the count of the day').toBeGreaterThan(0)
     mocks.dayDone = false
     await TestRenderer.act(() => { tree.update(<TodayScreen />) })
     expect(momentShown(tree)).toBe(false)

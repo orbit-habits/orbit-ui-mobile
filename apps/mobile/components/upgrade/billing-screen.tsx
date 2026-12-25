@@ -72,15 +72,15 @@ function LifetimeMoment({ top, body, usageLine, onDone, t }: ScreenPart) {
   return <MomentScreen paper="moment" top={top} title={t('pro.life.title')} max={44} line={body} scene={{ act: 'system', options: { target: 'sky', size: 1.25 } }} ways={<PillButton onClick={onDone}>{t('common.done')}</PillButton>}><Caption>{usageLine}</Caption></MomentScreen>
 }
 
-function LateMoment({ top, provider, state, body, usageLine, onManage, t }: ScreenPart) {
+function LateMoment(part: ScreenPart) {
+  const { top, provider, state, body, usageLine, onManage, t } = part
   const blocked = state === 'portal-opening' || state === 'offline'
-  const way = manageWay(provider)
   return (
     <MomentScreen top={top} title={t('pro.late.title')} line={body} scene={{ act: 'tumble', options: { target: 'sky' } }}
-      ways={way === 'row' ? <PillButton disabled={blocked} loading={state === 'portal-opening'} leadingIcon={<Icon name="external-link" size={20} color="currentColor" />} onClick={onManage}>{t(MANAGE_KEY[provider])}</PillButton> : undefined}>
+      ways={manageWay(provider) === 'row' ? <PillButton disabled={blocked} loading={state === 'portal-opening'} leadingIcon={<Icon name="external-link" size={20} color="currentColor" />} onClick={onManage}>{t(MANAGE_KEY[provider])}</PillButton> : undefined}>
       <Caption>{usageLine}</Caption>
-      {way === 'iphone' ? <Caption>{t('upgrade.appStore.manageOnIphone')}</Caption> : null}
-      {state === 'portal-failed' ? <ErrorText>{t('upgrade.billing.portalFailed')}</ErrorText> : null}
+      <PaymentRows {...part} managed />
+      <PlanDetails {...part} />
     </MomentScreen>
   )
 }
@@ -100,7 +100,7 @@ function manageHintKey(provider: Provider): string {
   return provider === 'app_store' ? 'upgrade.appStore.manageHint' : 'upgrade.billing.actions.manageHint'
 }
 
-function PaymentRows({ provider, billing, summary, locale, state, onManage, t, displayPrice }: Pick<ScreenPart, 'provider' | 'billing' | 'summary' | 'locale' | 'state' | 'onManage' | 't' | 'displayPrice'>) {
+function PaymentRows({ provider, billing, summary, locale, state, onManage, t, displayPrice, managed = false }: Pick<ScreenPart, 'provider' | 'billing' | 'summary' | 'locale' | 'state' | 'onManage' | 't' | 'displayPrice'> & Readonly<{ managed?: boolean }>) {
   const blocked = state === 'portal-opening' || state === 'offline'
   const failed = state === 'portal-failed'
   const way = manageWay(provider)
@@ -111,8 +111,8 @@ function PaymentRows({ provider, billing, summary, locale, state, onManage, t, d
       {summary.renewal ? <ListRow title={t(summary.renewalKey, { date: formatBillingDate(summary.renewal, locale) })} value={price ?? undefined} wrapValue readOnly /> : null}
       {method ? <ListRow title={t('upgrade.billing.payment.title')} description={t('upgrade.billing.payment.expires', { month: String(method.expMonth).padStart(2, '0'), year: method.expYear })} value={t('upgrade.billing.payment.card', { brand: method.brand.charAt(0).toUpperCase() + method.brand.slice(1), last4: method.last4 })} onClick={onManage} disabled={blocked || failed} accessibilityLabel={`${t('upgrade.billing.payment.title')}: ${t('upgrade.billing.payment.change')}`} /> : null}
       {way === 'iphone' ? <Caption>{t('upgrade.appStore.manageOnIphone')}</Caption> : null}
-      {way === 'row' ? <ListRow title={t(failed ? 'upgrade.billing.retry' : MANAGE_KEY[provider])} trailing={<Icon name={provider === 'play' ? 'brand-google-play' : 'external-link'} size={20} />} disabled={blocked} onClick={onManage} /> : null}
-      {way === 'row' ? <ManageNote provider={provider} failed={failed} t={t} /> : null}
+      {way === 'row' && !managed ? <ListRow title={t(failed ? 'upgrade.billing.retry' : MANAGE_KEY[provider])} trailing={<Icon name={provider === 'play' ? 'brand-google-play' : 'external-link'} size={20} />} disabled={blocked} onClick={onManage} /> : null}
+      {way === 'row' && (failed || !managed) ? <ManageNote provider={provider} failed={failed} t={t} /> : null}
       {state === 'offline' ? <Caption>{t('upgrade.billing.offline')}</Caption> : null}
     </View>
   )
@@ -121,6 +121,21 @@ function PaymentRows({ provider, billing, summary, locale, state, onManage, t, d
 function ManageNote({ provider, failed, t }: Readonly<{ provider: Provider; failed: boolean; t: UpgradeTextFn }>) {
   if (!failed) return <Caption>{t(manageHintKey(provider))}</Caption>
   return <><ErrorText>{t(provider === 'stripe' ? 'upgrade.billing.portalFailed' : 'upgrade.billing.storeFailed')}</ErrorText><Caption>{t('upgrade.billing.portalFix')}</Caption></>
+}
+
+function PlanDetails({ provider, billing, locale, state, t }: ScreenPart) {
+  return (
+    <>
+      <SectionHeading>{t('upgrade.included')}</SectionHeading>
+      <HasList label={t('upgrade.included')} items={OUTCOMES.map((key) => t(`upgrade.outcomes.${key}`))} />
+      {!!billing?.recentInvoices?.length && provider === 'stripe' ? <>
+        <SectionHeading>{t('upgrade.billing.invoices.title')}</SectionHeading>
+        <View>{billing.recentInvoices.map((invoice) => <InvoiceRow key={invoice.id} invoice={invoice} locale={locale} state={state} t={t} />)}</View>
+      </> : null}
+      <View style={{ height: 16 }} />
+      <Caption>{t('upgrade.billing.actions.providerNote')}</Caption>
+    </>
+  )
 }
 
 function PlanPage(part: ScreenPart) {
@@ -136,14 +151,7 @@ function PlanPage(part: ScreenPart) {
         <Lead>{summary.badgeKey ? `${t(summary.badgeKey)}. ${part.body}` : part.body}</Lead>
         <PaymentRows provider={provider} billing={billing} summary={summary} locale={locale} state={state} onManage={part.onManage} t={t} displayPrice={part.displayPrice} />
       </View>
-      <SectionHeading>{t('upgrade.included')}</SectionHeading>
-      <HasList label={t('upgrade.included')} items={OUTCOMES.map((key) => t(`upgrade.outcomes.${key}`))} />
-      {!!billing?.recentInvoices?.length && provider === 'stripe' ? <>
-        <SectionHeading>{t('upgrade.billing.invoices.title')}</SectionHeading>
-        <View>{billing.recentInvoices.map((invoice) => <InvoiceRow key={invoice.id} invoice={invoice} locale={locale} state={state} t={t} />)}</View>
-      </> : null}
-      <View style={{ height: 16 }} />
-      <Caption>{t('upgrade.billing.actions.providerNote')}</Caption>
+      <PlanDetails {...part} />
     </PageScreen>
   )
 }

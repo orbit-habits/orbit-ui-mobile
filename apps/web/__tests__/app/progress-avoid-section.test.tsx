@@ -1,8 +1,9 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { NextIntlClientProvider } from 'next-intl'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { API } from '@orbit/shared/api'
+import { habitKeys } from '@orbit/shared/query'
 import { createMockHabitScheduleItem, createMockProfile, createMockRetrospectiveMetrics } from '@orbit/shared/__tests__/factories'
 import { enableTestFlags } from '@orbit/shared/test-support/flag-state'
 import en from '@orbit/shared/i18n/en.json'
@@ -66,5 +67,15 @@ describe('Progresso root habits to avoid', () => {
     api.status = 200
     fireEvent.click(screen.getByRole('button', { name: en.common.retry }))
     expect(await screen.findByRole('link', { name: 'Sugar, 10 days without a slip' })).toBeInTheDocument()
+  })
+
+  it('keeps the rows with no error beside them when a later read fails', async () => {
+    renderIn('en')
+    await screen.findByRole('link', { name: 'Sugar, 10 days without a slip' })
+    api.status = 500
+    await act(async () => { await queryClient.refetchQueries({ queryKey: habitKeys.all }) })
+    expect(api.requests).toHaveLength(2)
+    expect(screen.getByRole('link', { name: 'Sugar, 10 days without a slip' })).toBeInTheDocument()
+    expect(screen.queryByText(en.goals.form.habitsError)).toBeNull()
   })
 })
