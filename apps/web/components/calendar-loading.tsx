@@ -6,7 +6,6 @@ import { useSearchParams } from 'next/navigation'
 import { formatWeekdayLabels } from '@orbit/shared/utils'
 import { resolveCalendarProfileSettings, type CalendarView } from '@orbit/shared/utils/calendar-navigation'
 import { useProfile } from '@/hooks/use-profile'
-import { LongWait } from '@/components/kit/long-wait'
 import { CalendarViewLoading, MonthLoading, SideLoading, TurnLoading } from '@/components/kit/page-skeleton'
 import { PageScreen } from '@/components/kit/screens'
 import { TopBar } from '@/components/kit/top-bar'
@@ -25,7 +24,6 @@ export function CalendarLoadingBody({ label, view }: Readonly<{ label: string; v
     <>
       {view === 'month' ? <MonthLoading label={label} weekdays={formatWeekdayLabels(locale, weekStartsOn)} /> : <CalendarViewLoading shape={VIEW_SHAPE[view]} label={label} />}
       <span aria-hidden="true" data-scene="title" className="pointer-events-none fixed inset-x-0 top-16 h-20" style={{ left: '55%' }} />
-      <LongWait />
     </>
   )
 }
@@ -38,10 +36,8 @@ export function CalendarLoading({ label, top }: Readonly<{ label: string; top?: 
   const asked = useSearchParams().get('view')
   const view = asked === 'week' || asked === 'range' || asked === 'agenda' ? asked : 'month'
   return (
-    <div data-calendar-page="" className="contents">
-      <PageScreen name={t('nav.calendar')} top={top ?? <TopBar views={<CalendarViewSelector view={view} onChange={noop} />} />} head={<TurnLoading />} scene={CALENDAR_LOADING_SCENE} side={<SideLoading />} scrollKey={view}>
-        <CalendarLoadingBody label={label} view={view} />
-      </PageScreen>
-    </div>
+    <PageScreen name={t('nav.calendar')} top={top ?? <TopBar views={<CalendarViewSelector view={view} onChange={noop} />} />} head={<TurnLoading />} scene={CALENDAR_LOADING_SCENE} scrollKey={view}>
+      <CalendarLoadingBody label={label} view={view} />
+    </PageScreen>
   )
 }

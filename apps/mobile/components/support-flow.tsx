@@ -14,13 +14,12 @@ import { Caption, ErrorText } from '@/components/kit/words'
 import { useProfileFlowTracking } from '@/components/profile/use-profile-flow-tracking'
 import { FlowScreen } from '@/components/ui/flow-screen'
 import { Input } from '@/components/ui/input'
-import { InlineLoadError } from '@/components/ui/inline-load-error'
 import { PillButton } from '@/components/ui/pill-button'
 
 export interface SupportFlowProps {
+  step: 'subject' | 'message'
   email: string
   emailPending?: boolean
-  onEmailRetry?: () => void
   subject: SupportSubjectId | null
   message: string
   appVersion: string | null
@@ -40,6 +39,7 @@ export interface SupportFlowProps {
   onMessageBlur: () => void
   onSend: () => void
   onEdit: () => void
+  onBack: () => void
   onClose: () => void
 }
 
@@ -82,7 +82,6 @@ export function SupportFlow(props: Readonly<SupportFlowProps>) {
             {props.subjectError ? <ErrorText>{props.subjectError}</ErrorText> : null}
             <Input label={t('profile.support.message')} hideLabel required value={props.message} onChange={props.onMessageChange} placeholder={t('profile.support.messagePlaceholder')} disabled={props.isSending} error={props.messageError ?? undefined} hint={props.messageError ? undefined : props.messageOverLimitHint ?? undefined} maxLength={props.messageMaxLength} multiline rows={3} autoComplete="off" focusRequest={props.messageFocusRequest} onBlur={props.onMessageBlur} />
             {props.email || props.emailPending ? <SupportReplyEmail email={props.email} /> : null}
-            {props.onEmailRetry ? <InlineLoadError message={t('profile.support.accountError')} onRetry={props.onEmailRetry} /> : null}
             {props.appVersion ? <Caption>{t('profile.support.versionIncluded', { version: props.appVersion })}</Caption> : null}
             {props.isOnline ? null : <Caption>{t('profile.support.offlineReason')}</Caption>}
           </Desk>

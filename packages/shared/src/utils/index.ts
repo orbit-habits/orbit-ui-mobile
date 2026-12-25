@@ -38,7 +38,6 @@ export {
   formatCalendarSpanEnds,
   formatCalendarSpanLong,
   formatCalendarSpanTitle,
-  isCalendarMonthToCome,
   isQuietCalendarMonth,
   resolveCalendarMonthDisplayState,
   type CalendarMonthDisplayState,
@@ -205,7 +204,7 @@ export {
 } from './habit-form-helpers'
 export type {
   HabitRepeatMode,
-  GuidedHabitCompletion, GuidedHabitFlowProps, HabitDayOption, HabitFormSuggestionPatch, HabitFormCommonProps, HabitFormController, HabitFormControllerOptions, HabitFormProposal, HabitFormSuggestionRevision, HabitPhraseFormOwnership, HabitUnderstandingLabels, HabitUnderstandingProps, HabitRepeatIntervalProps, HabitFormTranslationAdapter, HabitFormValidationContext,
+  HabitDayOption, HabitFormSuggestionPatch, HabitFormCommonProps, HabitFormController, HabitFormControllerOptions, HabitFormProposal, HabitFormSuggestionRevision, HabitPhraseFormOwnership, HabitUnderstandingLabels, HabitUnderstandingProps, HabitRepeatIntervalProps, HabitFormTranslationAdapter, HabitFormValidationContext,
 } from './habit-form-helpers'
 export {
   canLogHabitOnDate,
@@ -263,8 +262,6 @@ export {
   filterRecurringDayMap,
   filterRecurringEntries,
   resolveCalendarEventsDisplayState,
-  calendarAgendaItems,
-  type CalendarAgendaItem,
   calendarEntryOutcome,
   orderCalendarDayEntries,
 } from './calendar-entries'
@@ -327,10 +324,7 @@ export {
   toTime24,
 } from './time-field'
 export { buildPreferencePickerModel } from './preference-picker'
-export { buildHabitRowMenuItems, runHabitRowMenuAction } from './habit-row-menu'
-export { addChecklistItem, duplicateChecklistItem, removeChecklistItem, updateChecklistItemText } from './checklist-edits'
-export { getTermsSections, legalTitle, type LegalDocumentSection } from './legal-document'
-export type { PreferenceDeskValues, PreferencePicker, PreferencePickerModel, PreferencePickerValues } from './preference-picker'
+export type { PreferencePicker, PreferencePickerModel, PreferencePickerValues } from './preference-picker'
 export { buildReferralUrl, isValidReferralCode, withShareLinkOrigin, selectReferralReward, REFERRAL_REWARD_COPY_KEYS, type ReferralReward } from './referral'
 export {
   canRepeatOnboardingScheduleWeeks,
@@ -341,9 +335,6 @@ export {
   buildOnboardingProposal,
   changeOnboardingScheduleMode,
   toggleOnboardingScheduleDay,
-  EVERY_DAY,
-  onboardingDaysChoice,
-  onboardingDayToggles,
   getOnboardingCompleteCopy,
   getOnboardingScheduleMode,
   getOnboardingReminderPreviewTime,
@@ -353,7 +344,6 @@ export {
   ONBOARDING_PRO_STEP,
   ONBOARDING_PRO_PENDING_KEY,
   TRIAL_EXPIRED_SEEN_KEY,
-  TRIAL_PAUSED_FEATURE_KEYS,
   resolveOnboardingPlan,
   ONBOARDING_REMIND_STEP,
   ONBOARDING_STARTERS,
@@ -370,7 +360,6 @@ export {
   describeOnboardingCadence,
   formatOnboardingCadence,
   isOnboardingIntroScreen,
-  ONBOARDING_DEFAULT_TIME,
   ONBOARDING_INTRO_SCREENS,
   ONBOARDING_MODE_OPTIONS,
   onboardingBackTarget,
@@ -385,10 +374,8 @@ export {
   ONBOARDING_UNIT_OPTIONS,
   onboardingNeedsCadence,
   phraseLineKey,
-  initialOnboardingStep,
 } from './onboarding-guided'
-export { ONBOARDING_INTRO_SCENES, ONBOARDING_WHAT_SCENE, onboardingStepScene } from './onboarding-scenes'
-export type { GuidedOnboardingCommonProps, OnboardingDecisionProps, ReminderDecision, SavedOnboardingHabit, OnboardingBackTarget, OnboardingCadenceText, OnboardingFlowView, OnboardingGuidedNavigation, OnboardingIntroScreen, OnboardingQuestionStep } from './onboarding-guided'
+export type { OnboardingBackTarget, OnboardingCadenceText, OnboardingFlowView, OnboardingGuidedNavigation, OnboardingIntroScreen, OnboardingQuestionStep } from './onboarding-guided'
 export {
   isMissingBillingError,
   isMissingBillingStatus,
@@ -408,10 +395,6 @@ export {
   createHabitQueryNormalizer,
   normalizeHabits,
   sortNormalizedHabits,
-  EMPTY_CHILDREN_BY_PARENT,
-  EMPTY_HABITS_BY_ID,
-  EMPTY_NORMALIZED_HABITS,
-  type NormalizedHabitQueryData,
 } from './habit-normalization'
 export {
   computeHabitDayProgress,
@@ -464,7 +447,9 @@ export {
   mergeNotificationPages,
   nextNotificationsOffset,
   NOTIFICATIONS_PAGE_SIZE,
+  restoreNotificationList,
   restoreNotificationLists,
+  snapshotNotificationList,
   snapshotNotificationLists,
   type NotificationListsSnapshot,
   type OlderNotifications,
@@ -500,6 +485,7 @@ export {
   getGoalMetricsStatusPresentation,
 } from './goal-metrics'
 export { normalizeGoalQueryData } from './goal-query'
+export type { NormalizedGoalsData } from './goal-query'
 export {
   appendTag,
   mapHabitTagReferences,
@@ -512,6 +498,7 @@ export {
   getCurrentPlan,
   getTrialDaysLeft,
   getTrialExpired,
+  getTrialUrgent,
 } from './profile-selectors'
 export {
   getAgentCapabilityLabelKey,
@@ -584,6 +571,7 @@ export {
   buildOptimisticSkipPatch,
   buildSuccessfulLogPatch,
   findHabitInList,
+  findHabitInTree,
   findHabitsInList,
   getTomorrowDateString,
   optimisticPatchEach,
@@ -739,7 +727,7 @@ export {
   getStreakRepairErrorMessageKey,
   getGamificationLevelTitleKey,
   PROGRESS_GOAL_FILTERS,
-  splitProgressAchievements,
+  visibleProgressAchievements,
 } from './progress'
 export { mergeViewGoalOrder } from './progress'
 export type {
@@ -813,9 +801,9 @@ export { getHabitCheckLabelKeys, getHabitRowCleanDays, getHabitsToAvoid, resolve
 export { proactiveActionLabelKey, getProactiveActionReason, getTodayAstraLine, getTodayAstraSlot } from './proactive'
 export { buildHabitViewFilters, type HabitViewFiltersInput } from './habit-view-filters'
 
-export { asNextOccurrence, buildHabitDateBuckets, createAllViewNextDateReader, formatHabitDateBucketLabel, type HabitDateBucket } from './habit-list-progress'
+export { buildHabitDateBuckets, formatHabitDateBucketLabel, type HabitDateBucket } from './habit-list-progress'
 
-export { filterHabitViewRoots, hasOpenHabitOnDate, selectionHasMore, showsCompletedHabits, showsCompletedOnView } from './habit-visibility'
+export { filterHabitViewRoots, hasOpenHabitOnDate, selectionHasMore, showsCompletedHabits } from './habit-visibility'
 
 export { loadHabitListSchedule, mergeHabitListSchedule } from './habit-list-schedule'
 
@@ -931,7 +919,6 @@ export { suggestedTimeZones, timeZoneCityName, timeZoneClock, timeZoneMatchesQue
 export { parseSentence, timeZoneCity, type SentencePart } from './sentence-parts'
 export { buildPreferenceSentence, type PreferenceSentenceInput, type PreferenceWordId } from './profile-sentence'
 export { buildGoalSentence, goalSentenceReach, GOAL_SENTENCE_NOTES, GOAL_SENTENCE_ORDER, GOAL_SENTENCE_PARTS, type GoalSentenceInput, type GoalSentencePiece } from './goal-sentence'
-export { createGoalStatusActions, type GoalStatusActionsInput } from './goal-status-actions'
 export { goalAmountFromStepper, goalAmountShown, goalAmountText, parseGoalAmount, readTypedNumber } from './goal-amount'
 export { GOAL_HISTORY_PREVIEW, goalAmounts, goalClimb, goalDeadlineWords, goalFigures, goalHabitWords, goalHistoryRows, goalListDeadlineWords, goalNumber, goalPaceKey } from './goal-page-model'
 export { buildHabitDetailMenuItems, type HabitDetailMenuInput } from './habit-detail-menu'

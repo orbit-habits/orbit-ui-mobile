@@ -65,9 +65,5 @@ test('a person logs a habit, the check is full on the first frame that shows it 
 
   await page.reload()
   await page.getByRole('radio', { name: 'All', exact: true }).click()
-  await expect(page.getByRole('heading', { name: today.words.dates.tomorrow, exact: true })).toBeVisible()
-  await expect(today.unlog('Read ten pages')).toHaveCount(0)
-  await page.getByRole('button', { name: today.words.habits.listOptions, exact: true }).click()
-  await page.getByRole('menuitemcheckbox', { name: today.words.habits.showCompletedMenu, exact: true }).click()
   await expect(today.unlog('Read ten pages')).toBeVisible()
 })

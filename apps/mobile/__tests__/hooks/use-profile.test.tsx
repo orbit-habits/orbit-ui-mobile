@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMockProfile } from '@orbit/shared/__tests__/factories'
 import type { Profile } from '@orbit/shared/types/profile'
 
-import { useProfile } from '@/hooks/use-profile'
+import { useCanViewGamification, useProfile } from '@/hooks/use-profile'
 
 const TestRenderer = require('react-test-renderer')
 
@@ -163,5 +163,21 @@ describe('mobile useProfile', () => {
     })
 
     expect(mocks.state.profile).toBeNull()
+  })
+
+  it('derives gamification visibility from the profile flag', () => {
+    mocks.state.profile = createMockProfile({ canViewGamification: true })
+    const holder: { current: boolean } = { current: false }
+
+    function Harness() {
+      holder.current = useCanViewGamification()
+      return null
+    }
+
+    TestRenderer.act(() => {
+      TestRenderer.create(<Harness />)
+    })
+
+    expect(holder.current).toBe(true)
   })
 })

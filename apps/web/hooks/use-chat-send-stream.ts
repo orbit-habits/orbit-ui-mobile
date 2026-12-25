@@ -181,7 +181,7 @@ export function useChatSendQueue(threadScroll: ChatSendQueueInputs['threadScroll
   }, [performSend, setInput, setSendError, t, clearImage, removeTextFile])
 
   const reportHistoryFailure = useCallback((generation: number) => {
-    if (generation === getAccountGeneration()) setSendError(t('chat.historyError'))
+    if (generation === getAccountGeneration()) setSendError(t('common.error'))
   }, [setSendError, t])
 
   const sendPreparedAttempt = useCallback(async (attempted: AttemptedSend, consumesComposerDraft: boolean) => {

@@ -221,7 +221,7 @@ describe('mobile alerts', () => {
       url: '/calendar', isRead: false, createdAtUtc: '2026-09-06T11:55:00Z' })]
     const tree = render()
     const colorOf = (node: Node) => (StyleSheet.flatten(node.props.style) as { color: string }).color
-    const note = noteText(tree, 'Time for a walk\n5 min ago · Calendar')[0]!
+    const note = noteText(tree, 'Time for a walk · 5 min ago · Calendar')[0]!
     const tokens = createTokensV2('purple', mode)
     expect(contrastOnSurface(colorOf(note), [tokens.bg])).toBeGreaterThanOrEqual(4.5)
     press(tree, 'Reminder. unread. Calendar')
@@ -397,7 +397,6 @@ describe('mobile alerts', () => {
     state.isError = true
     const tree = render()
     expect(heading(tree, en.notifications.loadError)).toHaveLength(1)
-    expect(tree.root.findAll((node: { type: unknown; props: { children?: unknown } }) => node.type === 'Text' && node.props.children === en.notifications.loadErrorNext)).toHaveLength(1)
     press(tree, en.common.retry)
     expect(state.refetch).toHaveBeenCalledOnce()
   })

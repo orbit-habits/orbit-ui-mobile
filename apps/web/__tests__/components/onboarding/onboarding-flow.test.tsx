@@ -107,7 +107,7 @@ vi.mock('@/hooks/use-push-notification-preferences', async (importOriginal) => {
 vi.mock('@/components/ui/pill-button', () => ({
   PillButton: ({ children, label, accessibleName, 'data-proposed': dataProposed, onClick, disabled, loading, variant = 'primary', size = 'md', descriptionId }: { children: React.ReactNode; label?: string; accessibleName?: string; 'data-proposed'?: string; onClick: () => void; disabled?: boolean; loading?: boolean; variant?: string; size?: string; descriptionId?: string }) => <button type="button" aria-label={accessibleName ?? label} disabled={disabled || loading} onClick={onClick} data-variant={variant} data-size={size} data-proposed={dataProposed} aria-describedby={descriptionId}>{children}</button>,
 }))
-vi.mock('@/components/ui/toast', () => ({ Toast: ({ message, actionLabel, onAction }: { message: string; actionLabel?: string; onAction?: () => void }) => <div role="status">{message}{actionLabel ? <button type="button" onClick={() => onAction?.()}>{actionLabel}</button> : null}</div> }))
+vi.mock('@/components/ui/toast', () => ({ Toast: ({ message, actionLabel, onAction }: { message: string; actionLabel?: string; onAction?: () => void }) => <div role="status">{message}{actionLabel ? <button type="button" onClick={onAction}>{actionLabel}</button> : null}</div> }))
 vi.mock('@/components/onboarding/onboarding-pro-step', () => ({ OnboardingProStep: ({ onFinish, ref }: { onFinish: (destination?: string) => Promise<void>; ref?: React.Ref<{ exit: (destination?: string) => void }> }) => {
   mocks.finalFinish = onFinish
   React.useImperativeHandle(ref, () => ({ exit: (destination?: string) => { void onFinish(destination) } }))
@@ -124,8 +124,10 @@ function actions(): OnboardingActions {
   return {
     createHabit: mocks.createHabit,
     updateHabit: mocks.updateHabit,
-    
-    
+    createHabitsBulk: vi.fn(),
+    logHabit: vi.fn(),
+    createGoal: vi.fn(),
+    setWeekStartDay: vi.fn(),
     deferPushRegistration: vi.fn(),
     recordCompletion: mocks.recordCompletion,
     finishOnboarding: mocks.finishOnboarding,
@@ -345,11 +347,11 @@ describe('OnboardingFlow state model', () => {
     fireEvent.click(screen.getByRole('button', { name: 'finish' }))
 
     const dialog = screen.getByRole('dialog')
-    const action = await within(dialog).findByRole('button', { name: 'Reload' })
-    expect(within(dialog).getByText('Account changed')).toContainElement(action)
+    await waitFor(() => expect(dialog.querySelector('[role="alert"]')).toHaveTextContent('Account changed'))
+    const action = screen.getByRole('button', { name: 'Reload' })
     act(() => { fireEvent.click(action) })
     expect(reload).toHaveBeenCalledOnce()
-    await waitFor(() => expect(within(dialog).queryByText('Account changed')).toBeNull())
+    expect(dialog.querySelector('[role="alert"]')).toBeNull()
     expect(dialog).toBeInTheDocument()
   })
 

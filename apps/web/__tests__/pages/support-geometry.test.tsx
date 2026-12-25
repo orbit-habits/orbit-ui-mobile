@@ -24,12 +24,12 @@ function supportMarkup(locale: 'en' | 'pt-BR', email: string) {
   return renderToStaticMarkup(
     <NextIntlClientProvider locale={locale} messages={locale === 'pt-BR' ? ptBR : en}>
       <SupportFlow
-        email={email} subject="problem" message="" appVersion={null}
+        step="message" email={email} subject="problem" message="" appVersion={null}
         messageMaxLength={5000} messageOverLimitHint={null} validationMessage={null} error={null}
         subjectError={null} messageError={null} isSending={false} isOnline
         disabledReason={null} subjectFocusRequest={0} messageFocusRequest={0}
         onSubjectSelect={doNothing} onMessageChange={doNothing} onMessageBlur={doNothing}
-        onSend={doNothing} onEdit={doNothing} onClose={doNothing}
+        onSend={doNothing} onEdit={doNothing} onBack={doNothing} onClose={doNothing}
       />
     </NextIntlClientProvider>,
   )

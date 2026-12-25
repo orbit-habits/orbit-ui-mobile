@@ -3,14 +3,14 @@ import { type HabitAccount,withAccountGuard } from './use-habit-mutation-shared'
 import type { HabitListSnapshots,HabitDetailUpdates } from '@orbit/shared/query'
 import { useQueryClient } from '@tanstack/react-query'
 import { useHabitMutation } from './use-habit-mutation'
-import { habitKeys,rollbackCachedHabitPatch,restoreCachedHabitDetails,invalidateHabitParentDetails,habitListMutationKey,restoreCachedHabitLists } from '@orbit/shared/query'
+import { habitKeys,rollbackCachedHabitPatch,restoreCachedHabitDetails,invalidateHabitParentDetails,habitListMutationKey } from '@orbit/shared/query'
 import { API } from '@orbit/shared/api'
 import { validateApiRequest } from '@orbit/shared'
 import type { HabitScheduleItem,UpdateHabitRequest } from '@orbit/shared/types/habit'
 import { type QueuedMarker,isQueuedResult } from '@/lib/offline-mutations'
 import { queuedHabitUpdateRequestSchema } from '@/lib/habit-update-request'
 import { performQueuedApiMutation } from '@/lib/queued-api-mutation'
-import { snapshotHabitLists,buildOptimisticHabitPatch,finalizeHabitMutation } from '@/lib/habit-mutation-helpers'
+import { snapshotHabitLists,buildOptimisticHabitPatch,restoreHabitLists,finalizeHabitMutation } from '@/lib/habit-mutation-helpers'
 
 export function useUpdateHabit() {
   const queryClient = useQueryClient()
@@ -50,6 +50,7 @@ export function useUpdateHabit() {
         await Promise.all([
           queryClient.cancelQueries({ queryKey: habitKeys.lists() }),
           queryClient.cancelQueries({ queryKey: habitKeys.details() }),
+          queryClient.cancelQueries({ queryKey: data.parentId != null || data.clearParent === true ? habitKeys.fullDetails() : habitKeys.fullDetail(habitId) }),
         ])
 
         account.assertCurrent()
@@ -64,7 +65,7 @@ export function useUpdateHabit() {
 
     onError: (_err, { habitId }, context) => {
       if (context && !context.account.stillCurrent()) return
-      if (context?.movesParent) restoreCachedHabitLists(queryClient, context.previousLists)
+      if (context?.movesParent) restoreHabitLists(queryClient, context.previousLists)
       else if (context) rollbackCachedHabitPatch(queryClient, context.previousLists, habitId, context.patch)
       if (context?.previousDetails) restoreCachedHabitDetails(queryClient, context.previousDetails)
     },

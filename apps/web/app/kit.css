@@ -29,7 +29,7 @@
 .k-big>span+span { color:var(--primary-soft); }
 .k-big i { font-style:normal; }
 .k-lead { color:var(--fg-2); font-size:16px; line-height:1.45; max-width:20em; text-wrap:pretty; }
-.k-cap { color:var(--fg-3); font-size:13px; line-height:1.45; text-wrap:pretty; }
+.k-cap { color:var(--fg-3); font-size:13px; line-height:1.45; }
 .k-err { color:var(--status-bad-text); font-size:14px; }
 .k-h { font:600 17px/1.25 var(--font-display); letter-spacing:-.02em; margin:34px 0 8px; }
 .k-ask { padding:18px var(--screen-margin) 0; display:grid; gap:12px; flex:none; }
@@ -83,7 +83,6 @@ button.k-views { width:fit-content; min-height:44px; align-items:center; }
 .k-words.k-line button { flex:none; max-width:100%; }
 .k-tool { display:inline-flex; align-items:center; justify-content:center; gap:8px; min-width:44px; max-width:100%; min-height:44px; padding:4px 16px; border-radius:24px; background:var(--bg-elev-2); color:var(--fg-1); font-size:16px; font-weight:500; white-space:nowrap; transition:background .16s,opacity .16s; }
 .k-tool[data-proposed] { color:var(--fg-3); }
-.k-tool[aria-expanded="true"] { background:var(--fg-1); color:var(--bg); }
 .k-tool:disabled { opacity:.4; cursor:not-allowed; }
 .k-tool:focus-visible { outline:2px solid var(--fg-1); outline-offset:2px; }
 .k-tiles { min-width:0; display:grid; grid-template-columns:repeat(auto-fill,minmax(92px,1fr)); gap:8px; }
@@ -96,7 +95,7 @@ button.k-views { width:fit-content; min-height:44px; align-items:center; }
 .k-say { padding:18px var(--screen-margin) 0; font:500 27px/44px var(--font-display); letter-spacing:-.035em; color:var(--fg-1); text-wrap:pretty; }
 .k-say a { cursor:pointer; touch-action:manipulation; -webkit-box-decoration-break:clone; box-decoration-break:clone; padding:max(calc((1lh - 1.28em) / 2),calc((44px - 1.28em) / 2 + .6px)) 5px; margin:0 -5px; color:var(--primary-soft); text-decoration:underline 2px; text-underline-offset:6px; text-decoration-color:color-mix(in srgb,var(--primary-soft) 38%,transparent); transition:color .16s; }
 @media (min-width: 340px) { .k-say a[data-short] { white-space:nowrap; } }
-.k-say .k-on { display:inline-block; text-wrap:balance; max-width:calc(100% - 14px); line-height:1.28; padding:5px 11px 6px; margin:3px -2px; border-radius:11px; background:var(--primary); color:#fff; text-decoration:none; }
+.k-say .k-on { display:inline-block; max-width:calc(100% - 14px); line-height:1.28; padding:5px 11px 6px; margin:3px -2px; border-radius:11px; background:var(--primary); color:#fff; text-decoration:none; }
 .k-say .k-q { display:block; color:var(--primary-soft); }
 [data-paper="moment"] .k-say .k-q { color:#33150A; }
 .k-say .k-add { color:var(--fg-3); text-decoration-color:var(--hairline-strong); }
@@ -261,7 +260,7 @@ to { stroke-dashoffset:0; }
 .k-bone { border-radius:8px; background:var(--bg-elev); animation: k-bone var(--skeleton-beat) ease-in-out var(--skeleton-pulse-iterations); }
 @keyframes k-bone { 50% { opacity:.45; }
 }
-@media (hover: hover) and (pointer: fine) { .k-tool:hover:not(:disabled, [aria-expanded="true"]) { background:var(--bg-hover); }
+@media (hover: hover) and (pointer: fine) { .k-tool:hover:not(:disabled) { background:var(--bg-hover); }
 .k-hour:hover time { color:var(--fg-2); }
 .k-words button:not(.k-on):hover, .k-tiles button:hover { background:var(--bg-hover); }
 .k-quiet:hover, .k-tab:hover, .k-when .k-ib:hover { color:var(--fg-1); }
@@ -449,7 +448,7 @@ to { stroke-dashoffset:0; }
 .k-enter > .k-ways-in { margin-top:20px; }
 .k-ways-in { display:grid; gap:22px; width:100%; }
 .k-columns { display:grid; grid-template-columns:1fr 1fr; gap:40px; margin-top:22px; }
-.k-ruler { touch-action:pan-y; cursor:ew-resize; }
+.k-ruler { touch-action:none; cursor:ew-resize; }
 .k-ruler::before { content:""; position:absolute; inset:-34px -6px 0; }
 .k-say .k-on s { opacity:.7; color:inherit; }
 .k-sky.k-grow { min-height:60px; }
@@ -562,7 +561,6 @@ button.k-band { width: calc(100% + var(--screen-margin) * 2); text-align: start;
 .k-top-title.k-pick-title { font-family: inherit; font-size: 15px; font-weight: 600; line-height: 21px; letter-spacing: 0; padding-inline-start: 0; }
 .k-top-views { flex: 1; min-width: 0; padding-inline: 12px 4px; }
 .k-views-frame { position: relative; min-width: 0; width: 100%; }
-@media (max-width: 767px) { .k-views-frame:not([data-fitted]) { opacity: 0; } }
 .k-views-frame > [data-view-measure] { position: absolute; inset: 0 auto auto 0; height: 0; overflow: hidden; visibility: hidden; pointer-events: none; }
 .k-views [data-view-measure] span, .k-views > span { white-space: nowrap; }
 .k-views button { white-space: nowrap; text-align: start; }
@@ -666,7 +664,7 @@ p.k-note, .k-note > .k-note-words { padding-block: 12px; }
 }
 /* The desk scrolls when the window or the keyboard leaves it too little room: the main button then stays at its foot, whole, and the answers scroll beneath it. */
 .k-screen:is([data-screen="sentence"], [data-page-skeleton="flow"]) > .k-desk { scroll-padding-bottom: 72px; }
-.k-screen:is([data-screen="sentence"], [data-page-skeleton="flow"]) > .k-desk > .k-foot { position: sticky; bottom: 0; z-index: 1; background: var(--bg); box-shadow: -10px 0 0 var(--bg), 10px 0 0 var(--bg), 0 40px 0 10px var(--bg); padding-bottom: 2px; }
+.k-screen:is([data-screen="sentence"], [data-page-skeleton="flow"]) > .k-desk > .k-foot { position: sticky; bottom: 0; z-index: 1; background: var(--bg); box-shadow: 0 40px 0 var(--bg); padding-bottom: 2px; }
 @media (max-width: 1023px) { [data-screen="moment"] > .k-grow { min-height: 52px; } }
 .k-s80 { height: 80px; flex: none; }
 /* WHY: only a frame that places its parts in a column asks what it holds. With a bare tag here, each change of the page finds the style of every block above it again. https://developer.mozilla.org/docs/Web/CSS/:has#performance_considerations */
@@ -789,7 +787,7 @@ p.k-note, .k-note > .k-note-words { padding-block: 12px; }
 .k-load path { stroke: var(--bg-elev-2); stroke-width: 7; stroke-linecap: round; fill: none; }
 .k-load .k-way path { stroke: var(--track-empty); stroke-width: 1.5; opacity: .55; animation: none; }
 .k-columns { display: flex; flex-direction: column; flex: 1; min-height: 0; }
-@media (max-width: 1023px) { [data-calendar-page] .k-side { display: none; } .k-columns { margin-top: 0; } .k-ask + .k-columns { margin-top: 10px; } }
+@media (max-width: 1023px) { .k-columns { margin-top: 0; } .k-ask + .k-columns { margin-top: 10px; } }
 .k-load-part { width: 100%; }
 .k-load-part i { display: block; flex: none; height: 12px; width: var(--w, 100%); border-radius: 6px; background: var(--bg-elev-2); animation: k-wave-in var(--skeleton-beat) ease-in-out calc(var(--k, 0) * 90ms) var(--skeleton-pulse-iterations); }
 .k-load-part i[data-round] { height: var(--w); border-radius: 50%; }
@@ -905,7 +903,6 @@ p.k-note, .k-note > .k-note-words { padding-block: 12px; }
 
 /* A list of any length: only the rows near the screen are mounted, each at its own place. */
 .k-rows { position: relative; }
-/* WHY: the page of the server and the first picture of the script do not know the width of the list, so the rows follow each other until the list knows their places. https://tanstack.com/virtual/latest/docs/introduction */
-.k-rows:not([data-placed]) { height: auto !important; }
-.k-rows:not([data-placed]) > .k-virtual-row { position: static; transform: none !important; }
+/* WHY: the page of the server has no measured places, so its rows follow each other until the script places them. https://tanstack.com/virtual/latest/docs/introduction */
+.k-rows:not([style]) > .k-virtual-row { position: static; }
 .k-virtual-row { position: absolute; inset: 0 0 auto; contain: layout style; }

@@ -24,11 +24,6 @@ export function resolveResponseRequestId(response: Response, fallbackRequestId: 
   return resolveRequestId(response.headers.get(ORBIT_REQUEST_ID_HEADER) ?? fallbackRequestId)
 }
 
-/** A page in place of the JSON comes from a proxy in front of the server, so the server did not do the work, whatever the status says. */
-export function isPageAnswer(response: Response): boolean {
-  return response.headers.get('content-type')?.toLowerCase().startsWith('text/html') ?? false
-}
-
 export function buildAuthErrorPayload(
   data: unknown,
   requestId: string,

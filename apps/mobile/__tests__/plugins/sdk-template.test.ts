@@ -23,9 +23,6 @@ it('applies the Android build and focus adapters to the installed SDK template',
     const properties = readFileSync(join(projectRoot, 'android/gradle.properties'), 'utf8')
     expect(properties).toContain('-Xmx6144m')
     expect(properties).toContain('-XX:MaxMetaspaceSize=2048m')
-    const theme = readFileSync(join(projectRoot, 'android/app/src/main/res/values/styles.xml'), 'utf8').split('</style>')[0]
-    expect(theme).toContain('<style name="AppTheme"')
-    expect(theme).toContain('<item name="android:useBoundsForWidth">false</item>')
   } finally {
     rmSync(directory, { recursive: true, force: true })
   }

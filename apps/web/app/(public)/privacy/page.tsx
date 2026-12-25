@@ -1,9 +1,8 @@
 'use client'
 
 import { useTranslations } from 'next-intl'
-import type { LegalDocumentSection } from '@orbit/shared/utils'
 import { getStoreName } from '@orbit/shared/utils/store-name'
-import { LegalDocumentLayout } from '@/components/legal-document-layout'
+import { LegalDocumentLayout, type LegalDocumentSection } from '@/components/legal-document-layout'
 import { useGoBackOrFallback } from '@/hooks/use-go-back-or-fallback'
 import { useAuthStore } from '@/stores/auth-store'
 
@@ -70,6 +69,7 @@ export default function PrivacyPage() {
   return (
     <LegalDocumentLayout
       title={t('privacy.title')}
+      headerTitle={t('privacy.headerTitle')}
       lastUpdated={t('privacy.lastUpdated')}
       sections={usePrivacySections()}
       closingNote={{ id: 'contact', title: t('privacy.contact.title'), paragraphs: [t('privacy.contact.body')] }}

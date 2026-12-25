@@ -95,12 +95,6 @@ export function oldCodeOf(changed, flows) {
   return testsOnly ? { changed: { ...changed, api: [] }, flows: { ...flows, api: [] } } : { changed, flows }
 }
 
-/**
- * The shared parts of the phone flows that go back to the old code with it. With no app code in the change, the change is in those parts,
- * so the old-code run uses their old text, and keeps the new factory for the fixtures of the new flows: a part that the change fixes must fail there (#3100).
- */
-export const oldPartsOf = (changed) => (needsFlow(changed) ? [] : (changed.ui ?? []).filter((path) => /^\.maestro\/flows\/parts\//.test(path)))
-
 const git = (cwd, ...args) => {
   const result = spawnSync("git", args, { cwd, encoding: "utf8" })
   if (result.status !== 0) throw new Error(`git ${args.join(" ")}: ${result.stderr}`)
@@ -164,19 +158,17 @@ async function start({ web, phone }) {
 /** Puts the old code in the checkouts with the new flows on top, runs `work`, and puts the change back. */
 async function onOldCode(flows, changed, work) {
   const checkouts = [
-    { name: "ui", cwd: ui, keep: [...(needsFlow(changed) || oldPartsOf(changed).length > 0 ? ["factory"] : []), "apps/web/e2e", "apps/web/playwright.flows.config.ts", ".maestro", ...(flows.scripts ?? [])] },
+    { name: "ui", cwd: ui, keep: [...(needsFlow(changed) ? ["factory"] : []), "apps/web/e2e", "apps/web/playwright.flows.config.ts", ".maestro", ...(flows.scripts ?? [])] },
     { name: "api", cwd: api, keep: flows.api },
   ].filter(({ name }) => changed[name]?.length > 0)
   const heads = checkouts.map(({ cwd }) => git(cwd, "symbolic-ref", "--short", "HEAD"))
   if (changed.api?.length > 0) await app("stop", "api")
   writeFileSync(OLD_CODE, JSON.stringify(checkouts.map(({ cwd }, index) => ({ cwd, head: heads[index] }))))
   try {
-    checkouts.forEach(({ name, cwd, keep }, index) => {
+    checkouts.forEach(({ cwd, keep }, index) => {
       git(cwd, "switch", "-q", "--detach", git(cwd, "merge-base", "origin/main", "HEAD"))
       const kept = keep.filter((path) => spawnSync("git", ["cat-file", "-e", `${heads[index]}:${path}`], { cwd }).status === 0)
       if (kept.length > 0) git(cwd, "checkout", "-q", heads[index], "--", ...kept)
-      const parts = name === "ui" ? oldPartsOf(changed).filter((path) => spawnSync("git", ["cat-file", "-e", `HEAD:${path}`], { cwd }).status === 0) : []
-      if (parts.length > 0) git(cwd, "checkout", "-q", "HEAD", "--", ...parts)
     })
     return await work()
   } finally {

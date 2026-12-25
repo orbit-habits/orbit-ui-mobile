@@ -17,8 +17,7 @@ import {
 } from './guided-step-views'
 import { useGuidedHabitFlow } from './use-guided-habit-flow'
 
-export type { GuidedHabitCompletion } from '@orbit/shared/utils'
-export type { GuidedHabitFields, GuidedHabitFlowProps } from './guided-step-views'
+export type { GuidedHabitCompletion, GuidedHabitFields, GuidedHabitFlowProps } from './guided-step-views'
 
 /** The guided create and edit flow. It renders one question at a time over the form state the modal owns. */
 export function GuidedHabitFlow(props: Readonly<GuidedHabitFlowProps>) {

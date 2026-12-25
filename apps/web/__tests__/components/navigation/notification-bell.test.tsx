@@ -148,7 +148,7 @@ describe('alerts', () => {
     document.head.append(stylesheet)
     try {
       const row = screen.getByRole('button', { name: 'Reminder. unread. Calendar' })
-      const rowLabels = { 'row words': 'Time for a walk 5 min ago · Calendar' }
+      const rowLabels = { 'row words': 'Time for a walk · 5 min ago · Calendar' }
       let element: HTMLElement
       if (field === 'detail body' || field === 'detail metadata') {
         fireEvent.click(row)
@@ -305,7 +305,6 @@ describe('alerts', () => {
     state.isError = true
     showInbox()
     expect(screen.getByRole('heading', { name: en.notifications.loadError })).toBeInTheDocument()
-    expect(screen.getByText(en.notifications.loadErrorNext)).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: en.common.retry }))
     expect(state.refetch).toHaveBeenCalledOnce()
   })

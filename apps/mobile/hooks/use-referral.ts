@@ -22,7 +22,7 @@ export function useReferral() {
     [query.data?.code],
   )
 
-  return pickQueryFields(query, ['isError', 'isFetching', 'isLoading', 'refetch'], {
+  return pickQueryFields(query, ['error', 'isError', 'isLoading'], {
     code,
     stats,
     referralUrl,

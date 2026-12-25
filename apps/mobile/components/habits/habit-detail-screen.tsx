@@ -130,7 +130,7 @@ function RetryLine({ words, onRetry, tokens }: Readonly<{ words: string; onRetry
 function DayHabitsStatus({ reasonKey, onRetry, tokens }: Readonly<{ reasonKey: ReturnType<typeof getHabitDetailChildUnavailableReasonKey>; onRetry: () => void; tokens: ReturnType<typeof createTokensV2> }>) {
   const { t } = useTranslation()
   if (reasonKey === 'calendar.dayCell.notScheduled') return null
-  if (reasonKey === 'habits.detail.dayHabitsLoading') return <View testID="day-habits-skeleton" style={styles.dayHabitsWait}><Skeleton variant="fill" label={t(reasonKey)} /></View>
+  if (reasonKey === 'habits.detail.dayHabitsLoading') return <View testID="day-habits-skeleton" style={styles.dayHabitsStatus}><View style={styles.dayHabitsSkeleton}><Skeleton variant="fill" label={t(reasonKey)} /></View></View>
   return <RetryLine words={t(reasonKey)} onRetry={onRetry} tokens={tokens} />
 }
 
@@ -182,7 +182,7 @@ function HabitDescription({ description, tokens }: Readonly<{ description: strin
   return <View testID="habit-detail-description" style={[styles.headerMetadata, { gap: 8 }]}>
     <Text style={[styles.sectionTitle, { color: tokens.fg2 }]}>{t('habits.form.description')}</Text>
     <Text testID="habit-description" selectable style={[styles.muted, { fontSize: 16, lineHeight: 24.8, color: tokens.fg2 }]}>{parts.some(({ href }) => href) ? parts.map(({ text, href, offset }) => href ? <Text key={offset} selectable accessibilityRole="link" accessibilityLabel={text} onPress={() => { void openLink(href) }} style={{ color: tokens.fg1, textDecorationLine: 'underline' }}>{text}</Text> : text) : description}</Text>
-    <Text accessibilityLiveRegion="polite" style={failedLink ? [styles.muted, { color: tokens.statusBadText }] : { position: 'absolute', width: 1, height: 1, overflow: 'hidden' }}>{failedLink ? t('habits.detail.linkError') : ''}</Text>
+    <Text accessibilityLiveRegion="polite" style={failedLink ? [styles.muted, { color: tokens.statusBadText }] : { position: 'absolute', width: 1, height: 1, overflow: 'hidden' }}>{failedLink ? t('common.error') : ''}</Text>
     {failedLink ? <View style={{ alignItems: 'flex-start' }}><IconButton edge="start" label={t('common.retry')} onClick={() => { void openLink(failedLink) }}><RefreshCw size={20} strokeWidth={1.5} accessible={false} /></IconButton></View> : null}
     <DescriptionCopyButton key={description} description={description} />
   </View>
@@ -202,13 +202,14 @@ function RingCentre({ cleanDays, emoji, title, hasObject, color }: Readonly<{ cl
   return hasObject ? null : <View style={styles.centre}><HabitMark emoji={emoji} title={title} size="ring" /></View>
 }
 
-function Header({ ring, emoji, hasObject, habit, cleanDays, line, logged, canUseReminderTime, tokens, onLog, onUseReminderTime, onOpenHistory, completionDisabled }: Readonly<{ ring: HabitRingModel | null; emoji?: string | null; hasObject: boolean; habit: NormalizedHabit; cleanDays: number | null; line: string; logged: boolean; canUseReminderTime: boolean; tokens: ReturnType<typeof createTokensV2>; onLog: () => void; onUseReminderTime: () => void; onOpenHistory: () => void; completionDisabled: boolean }>) {
+function Header({ ring, emoji, hasObject, habit, cleanDays, line, logged, canUseReminderTime, tokens, wide, onLog, onUseReminderTime, onOpenHistory, completionDisabled, completionReason }: Readonly<{ ring: HabitRingModel | null; emoji?: string | null; hasObject: boolean; habit: NormalizedHabit; cleanDays: number | null; line: string; logged: boolean; canUseReminderTime: boolean; tokens: ReturnType<typeof createTokensV2>; wide: boolean; onLog: () => void; onUseReminderTime: () => void; onOpenHistory: () => void; completionDisabled: boolean; completionReason?: string }>) {
   const { t } = useTranslation()
   const { width } = useWindowDimensions()
   const titleType = responsiveTypeStyle('habitTitle', width)
   const titleLineHeight = resolveResponsiveTypeRole('habitTitle', width).size * 1.4
   const size = ringSize(width)
   const ringLabel = ring ? t(`habits.detail.ring.${ring.unit}`, { count: ring.count, every: ring.every }) : ''
+  void wide
   return (
     <View testID="habit-detail-header-row" style={styles.header}>
       {ring ? <Pressable accessibilityRole="button" accessibilityLabel={`${t('habits.detail.history')}, ${ringLabel}`} onPress={onOpenHistory}><DayCircle days={ring.points} size={size} label={ringLabel}><RingCentre cleanDays={cleanDays} emoji={emoji} title={habit.title} hasObject={hasObject} color={tokens.fg1} /></DayCircle></Pressable> : <KidsSky size={size} />}
@@ -221,6 +222,7 @@ function Header({ ring, emoji, hasObject, habit, cleanDays, line, logged, canUse
         <PillButton variant={logged || habit.isBadHabit ? 'ghost' : 'primary'} disabled={completionDisabled} leadingIcon={logged || habit.isBadHabit ? undefined : <Check size={20} strokeWidth={3} color="#fff" />} onPress={onLog}>{logged ? t('habits.detail.undoLog') : t(habit.isBadHabit ? 'habits.actions.logSlip' : 'habits.logHabit')}</PillButton>
         {canUseReminderTime && !logged ? <ToolPill icon={Clock} disabled={completionDisabled} onPress={onUseReminderTime}>{t('habits.useReminderTime')}</ToolPill> : null}
       </ActionRow>
+      <Text accessibilityElementsHidden importantForAccessibility="no" style={styles.hidden}>{completionReason ?? ''}</Text>
       {habit.description ? <HabitDescription key={`${habit.id}:${habit.description}`} description={habit.description} tokens={tokens} /> : null}
     </View>
   )
@@ -678,12 +680,12 @@ function HabitDetailContent({ habitId, date, fromToday = false, parentId, profil
   const completionDisabled = !logsKnown || isHabitDetailCompletionDisabled(habit, dateStr, todayStr)
   const completionReason = completionReasonOf(boundary, t)
   const back = useCallback(() => leaveHabitDetail(router, { parentId, fromToday, dateStr }), [dateStr, fromToday, parentId, router])
-  const runWrite = useCallback(async (write: () => Promise<unknown>, errorMessage: string | ((error: unknown) => string)): Promise<boolean> => {
+  const runWrite = useCallback(async (write: () => Promise<unknown>, errorMessage: string): Promise<boolean> => {
     try {
       await write()
       return true
-    } catch (error) {
-      showError(typeof errorMessage === 'string' ? errorMessage : errorMessage(error))
+    } catch {
+      showError(errorMessage)
       return false
     }
   }, [showError])
@@ -710,7 +712,7 @@ function HabitDetailContent({ habitId, date, fromToday = false, parentId, profil
     setConfirm(null)
     await runWrite(async () => {
       if (!isQueuedResult(await duplicateHabit.mutateAsync(habitId))) showSuccess(t('habits.duplicated'))
-    }, (error) => getFriendlyErrorMessage(error, (key, values) => t(key, values), 'common.error'))
+    }, t('common.error'))
   }
   const openChild = (id: string) => router.push({ pathname: '/habits/[id]', params: { id, date: dateStr, parent: habitId, ...(fromToday ? { from: 'today' } : {}) } })
   const retryFailedQueries = () => {
@@ -729,10 +731,10 @@ function HabitDetailContent({ habitId, date, fromToday = false, parentId, profil
 
   const object = habit.emoji ? sceneObjectOf(habit.emoji) : undefined
   const kids = children.length > 0
-  const menuItems = buildHabitDetailMenuItems(t, { canSkip: !completionDisabled && !habit.isGeneral && !logged, canReschedule: overdue && !completionDisabled, canAddSubHabit: true })
+  const menuItems = buildHabitDetailMenuItems(t, { canSkip: !completionDisabled && !habit.isGeneral && !logged, canReschedule: (habitsQuery.data?.habitsById.get(habitId)?.isOverdue ?? habit.isOverdue) && !completionDisabled, canAddSubHabit: true })
   const menuActions: Record<string, () => void> = {
     edit: () => openEdit(),
-    skip: () => { skipHabit.mutate({ habitId, date: dateStr }) },
+    skip: () => { void runWrite(() => skipHabit.mutateAsync({ habitId, date: dateStr }), t('common.error')) },
     reschedule: () => setRescheduleOpen(true),
     add: () => setCreateOpen(true),
     move: () => setMoving(true),
@@ -757,19 +759,19 @@ function HabitDetailContent({ habitId, date, fromToday = false, parentId, profil
     <HabitDetailFrame kids={kids} object={object} header={<HabitDetailNavigation parentId={parentId} onBack={back} onEdit={() => openEdit()} editLabel={t(getHabitTypeLabelKey(habit) === 'habits.form.typeTask' ? 'habits.editTask' : 'habits.editHabit')} menu={<HabitDetailMenu items={menuItems} onSelect={selectMenu} tokens={paper} />} />}>
       <View testID="habit-detail-content" style={styles.content}>
       <View>
-        <Header emoji={habit.emoji} hasObject={Boolean(object)} ring={kids ? null : ring} habit={habit} cleanDays={cleanDays} line={kids ? progressLine : line} logged={logged} canUseReminderTime={Boolean(habit.dueTime) && !kids} tokens={tokens} onLog={() => { void writeLog(habitId, logged ? 'unlog' : 'log') }} onUseReminderTime={() => setTakenOpen(true)} onOpenHistory={openHistory} completionDisabled={completionDisabled} />
+        <Header emoji={habit.emoji} hasObject={Boolean(object)} ring={kids ? null : ring} habit={habit} cleanDays={cleanDays} line={kids ? progressLine : line} logged={logged} canUseReminderTime={Boolean(habit.dueTime) && !kids} tokens={tokens} wide={false} onLog={() => { void writeLog(habitId, logged ? 'unlog' : 'log') }} onUseReminderTime={() => setTakenOpen(true)} onOpenHistory={openHistory} completionDisabled={completionDisabled} completionReason={completionReason} />
         <LogDateError visible={invalidLogDate?.date === dateStr && invalidLogDate.habitId === habitId} tokens={tokens} />
         <CompletionBoundaryReason disabled={completionDisabled} reason={completionReason} tokens={tokens} />
         <LogsFailure failed={logsQuery.isError} known={logsKnown} onRetry={retryLogs} />
         <HabitDueDate habit={habit} language={language} />
       </View>
       <Metrics onOpen={openHistory} onRetry={() => { void metricsQuery.refetch() }} visible={!kids && shouldShowHabitMetrics(habit)} loading={metricsQuery.isLoading} error={metricsQuery.isError} metrics={metricsQuery.data} isBadHabit={habit.isBadHabit} cleanDays={cleanDays} />
-      <HabitDetailOrbitLine habit={habit} recent={recent} keepsRoom={shouldShowHabitMetrics(habit)} />
+      <HabitDetailOrbitLine habit={habit} recent={recent} />
       {hasRepeatReminder(habit) ? <RepeatReminderDetail habit={habit} logs={logs.filter((log) => log.date === dateStr)} /> : null}
       <HabitChecklist items={habit.checklistItems} interactive onToggle={(index) => void toggleItem(index)} onReset={() => { void setItems(habit.checklistItems.map((item) => ({ ...item, isChecked: false }))) }} />
       {kids ? <View>
         <DayHabitsStatus reasonKey={childUnavailableReasonKey} onRetry={() => { void habitsQuery.refetch() }} tokens={tokens} />
-        <View testID="detail-children" accessibilityState={{ busy: habitsQuery.isLoading }}>{children.map(({ habit: child, completed: childCompleted, canLog, dateStatusKey, nextDueHint, completionReadOnly, completionReason: childCompletionReason, completionStatusUnavailable }) => <View key={child.id}><HabitKidRow habit={child} done={childCompleted} disabled={completionReadOnly || completionStatusUnavailable || (!canLog && !childCompleted)} meta={buildHabitKidMeta(child, [nextDueHint, dateStatusKey ? t(dateStatusKey) : null], t, displayTime)} onOpen={() => openChild(child.id)} onToggle={() => { void writeLog(child.id, childCompleted ? 'unlog' : 'log') }} /><LogDateError visible={invalidLogDate?.date === dateStr && invalidLogDate.habitId === child.id} tokens={tokens} /><UnscheduledChildReason reason={dateStatusKey ? undefined : childCompletionReason} notScheduledReason={t('calendar.dayCell.notScheduled')} tokens={tokens} /></View>)}</View>
+        <View testID="detail-children" accessibilityState={{ busy: habitsQuery.isLoading }}>{children.map(({ habit: child, completed: childCompleted, dateStatusKey, nextDueHint, completionReadOnly, completionReason: childCompletionReason, completionStatusUnavailable }) => <View key={child.id}><HabitKidRow habit={child} done={childCompleted} disabled={completionReadOnly || completionStatusUnavailable} meta={buildHabitKidMeta(child, [nextDueHint, dateStatusKey ? t(dateStatusKey) : null], t, displayTime)} onOpen={() => openChild(child.id)} onToggle={() => { void writeLog(child.id, childCompleted ? 'unlog' : 'log') }} /><LogDateError visible={invalidLogDate?.date === dateStr && invalidLogDate.habitId === child.id} tokens={tokens} /><UnscheduledChildReason reason={dateStatusKey ? undefined : childCompletionReason} notScheduledReason={t('calendar.dayCell.notScheduled')} tokens={tokens} /></View>)}</View>
       </View> : null}
       <Metrics onOpen={openHistory} onRetry={() => { void metricsQuery.refetch() }} visible={kids && shouldShowHabitMetrics(habit)} loading={metricsQuery.isLoading} error={metricsQuery.isError} metrics={metricsQuery.data} isBadHabit={habit.isBadHabit} cleanDays={cleanDays} />
       <View testID="habit-detail-strip-section" style={styles.stripSection}><SlippingLine visible={rescue.open} tokens={tokens} labelRef={stripLabelRef} /></View>
@@ -793,26 +795,48 @@ function HabitDetailContent({ habitId, date, fromToday = false, parentId, profil
 
 const styles = StyleSheet.create({
   retry: { alignItems: 'flex-start' },
+  reminders: { gap: 4 },
+  reminderHeading: { fontFamily: 'Geist_500Medium', fontSize: 14 },
+  reminderRow: { flexDirection: 'row', alignItems: 'center', minHeight: 32, gap: 8 },
+  reminderTime: { fontFamily: 'Geist_400Regular', fontSize: 14, fontVariant: ['tabular-nums'] },
   stripSection: { gap: 8 },
+  stripLabel: { fontFamily: 'Geist_400Regular', fontSize: 12, lineHeight: 16 },
+  navigation: { alignSelf: 'center', width: '100%', maxWidth: 652 },
   content: { alignSelf: 'center', width: '100%', maxWidth: 620, gap: 24 },
   summary: { fontFamily: 'Geist_400Regular', fontSize: 12, lineHeight: 16, fontVariant: ['tabular-nums'] },
   surface: { gap: 8 },
   header: { gap: 16 },
+  ways: { flexDirection: 'row', alignItems: 'center', gap: 24 },
   centre: { position: 'absolute', textAlign: 'center' },
+  hidden: { position: 'absolute', width: 1, height: 1, opacity: 0 },
+  headerActions: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  headerSpacer: { flex: 1 },
   headerCopy: { width: '100%', minWidth: 0, gap: 8 },
   muted: { fontFamily: 'Geist_400Regular', fontSize: 14, lineHeight: 20 },
   sectionTitle: { fontFamily: 'Geist_500Medium', fontSize: 14, lineHeight: 24 },
   sectionHeader: { gap: 8 },
   dayHabitsStatus: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 12, paddingVertical: SPACING.s12 },
   dayHabitsSkeleton: { width: '50%', height: 20 },
-  dayHabitsWait: { position: 'absolute', width: 1, height: 1, overflow: 'hidden' },
   childReason: { alignSelf: 'flex-end', paddingTop: SPACING.s4 + INTERACTION_FILL_CLEARANCE, paddingRight: SPACING.s12, paddingBottom: SPACING.s8 },
   historyActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   historyArrows: { width: TOUCH_TARGET_MIN * 2 + SIZES.ways.column },
+  statCard: { padding: SPACING.s24, borderRadius: 20 },
+  statRing: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, borderRadius: 20, borderWidth: 1 },
+  statRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', gap: 8, minHeight: 48, paddingVertical: SPACING.s8 },
+  statLabel: { flexGrow: 1, flexShrink: 1, fontFamily: 'Geist_400Regular', fontSize: 14, lineHeight: 20 },
+  statValueSlot: { marginStart: 'auto', flexShrink: 0, maxWidth: '100%', alignItems: 'flex-end' },
+  statValueLine: { flexDirection: 'row', alignItems: 'baseline' },
+  statValueStrut: { width: 0, opacity: 0 },
+  statValueSizer: { height: 0, opacity: 0 },
+  statValue: { minWidth: 0, textAlign: 'right', fontFamily: 'SpaceGrotesk_600SemiBold', fontSize: 22, lineHeight: 28.6, fontVariant: ['tabular-nums'] },
+  statValueSkeleton: { width: 48, height: 22, alignSelf: 'center' },
   headerMetadata: { paddingTop: SPACING.s12 },
+  tags: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  tag: { minWidth: 0, maxWidth: '100%', borderWidth: 1, borderRadius: 8 },
   rescueCard: { gap: 12 },
   rescueContent: { gap: 12 },
   rescueWait: { gap: 12 },
+  rescueWaitMascot: { alignSelf: 'flex-start' },
   rescueWaitRows: { gap: 8 },
   rescueValues: { gap: 4 },
   rescueDate: { fontFamily: 'SpaceGrotesk_500Medium', fontSize: 20, lineHeight: 26, fontVariant: ['tabular-nums'] },

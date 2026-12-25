@@ -27,9 +27,6 @@ export const LAZY_COMPONENT_MODULES = [
   'milestone-share/milestone-share-view',
   'share/share-card-sheet',
   'advanced/advanced-sections',
-  'habits/habit-list/habit-drill',
-  'desktop-window-bar-frame',
-  'profile/profile-rows',
 ]
 
 /**

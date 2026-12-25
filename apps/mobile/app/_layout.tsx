@@ -38,7 +38,7 @@ import { dismissTopOverlay } from '@/lib/overlay-stack'
 import { buildUpgradeHref } from '@/lib/upgrade-route'
 import { useUIStore } from '@/stores/ui-store'
 import { usePageComposerSlot } from '@/stores/page-composer-slot'
-import { useEngagementPromptStore } from '@/stores/referral-prompt-store'
+import { useReferralPromptStore } from '@/stores/referral-prompt-store'
 import {
   getReferralLevelMilestone,
   getMilestoneShareStreakKey,
@@ -361,12 +361,12 @@ function GlobalOverlays({
   const gamification = useGamificationProfile(canViewGamification)
   const { clearLevelUp, leveledUp, newLevel } = gamification
   const enqueueCelebration = useUIStore((state) => state.enqueueCelebration)
-  const armReferralPrompt = useEngagementPromptStore((s) => s.armReferralPrompt)
-  const armMilestoneSharePrompt = useEngagementPromptStore(
+  const armReferralPrompt = useReferralPromptStore((s) => s.armReferralPrompt)
+  const armMilestoneSharePrompt = useReferralPromptStore(
     (s) => s.armMilestoneSharePrompt,
   )
-  const armReviewPrompt = useEngagementPromptStore((s) => s.armReviewPrompt)
-  const armConsentPrompt = useEngagementPromptStore((s) => s.armConsentPrompt)
+  const armReviewPrompt = useReferralPromptStore((s) => s.armReviewPrompt)
+  const armConsentPrompt = useReferralPromptStore((s) => s.armConsentPrompt)
   useEffect(() => {
     if (!leveledUp || newLevel === null) return
     enqueueCelebration('level-up', { level: newLevel })

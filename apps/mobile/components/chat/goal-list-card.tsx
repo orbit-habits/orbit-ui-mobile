@@ -8,7 +8,6 @@ import { Text, View } from 'react-native'
 import { formatGoalMetricsDate, getGoalMetricsStatusPresentation } from '@orbit/shared/utils'
 import type { GoalListCard as GoalListCardData, GoalListCardItem } from '@orbit/shared/types/chat'
 import { BlockFrame } from './read-block-frame'
-import { ReadBlockError } from './read-block-error'
 import { ProgressBar } from '@/components/ui/progress-bar'
 import { useGoals } from '@/hooks/use-goals'
 import { liveBlockState } from '@orbit/shared/chat/live-block-state'
@@ -63,7 +62,7 @@ export function GoalListCard({ goalList, onOpenGoal }: Readonly<{ goalList: Goal
     <View style={{ width: '100%' }}>
       <BlockFrame {...frameState} title={t('chat.goalList.title')} items={items} body={items.length === 0 ? <Text style={{ color: tokens.fg3, fontFamily: 'Geist_400Regular', fontSize: 14 }}>{t('chat.goalList.empty')}</Text> : undefined} actions={(
         <>
-          <ReadBlockError query={goals} state={frameState.state} />
+          {goals.isError ? <Text accessibilityRole="alert" style={{ color: tokens.statusBadText, fontSize: 14 }}>{t('chat.liveBlock.error')}</Text> : null}
         </>
       )} />
     </View>

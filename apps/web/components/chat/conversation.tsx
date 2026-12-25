@@ -54,7 +54,7 @@ import { FollowUpChips } from './follow-up-chips'
 function PromptLibraryLoadFailure({ onBack, onRetry }: Readonly<{ onBack: () => void; onRetry: () => void }>) {
   const t = useTranslations()
   return <Sheet open title={t('chat.templates.title')} onClose={onBack}>
-    <ErrorState message={t('chat.templates.loadError')} action={<RetryWay label={t('common.retry')} onRetry={onRetry} />} />
+    <ErrorState message={t('common.error')} action={<RetryWay label={t('common.retry')} onRetry={onRetry} />} />
   </Sheet>
 }
 
@@ -133,7 +133,7 @@ function ConversationHistoryFeedback({ failed, busy, onRetry }: Readonly<{ faile
   const t = useTranslations()
   const { isOnline } = useOffline()
   return <>
-    {failed && isOnline ? <div className="cv-failed"><ErrorState message={t('chat.historyError')} action={<RetryWay label={t('common.retry')} onRetry={onRetry} />} /></div> : null}
+    {failed && isOnline ? <div className="cv-failed"><ErrorState message={t('common.error')} action={<RetryWay label={t('common.retry')} onRetry={onRetry} />} /></div> : null}
     <span role="status" aria-live="polite" className="sr-only">{busy ? t('common.loading') : ''}</span>
   </>
 }

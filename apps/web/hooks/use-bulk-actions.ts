@@ -20,6 +20,10 @@ interface BulkActionOutcome {
   ambiguousIds?: readonly string[]
 }
 
+function reportAccountSwitch(error: unknown): boolean {
+  return reportsAccountChanged(error)
+}
+
 export function useBulkActions({
   selectedHabitIds,
   habitsById,
@@ -86,7 +90,7 @@ export function useBulkActions({
       })
     } catch (error) {
       if (getAccountGeneration() !== accountGeneration) return
-      if (!reportsAccountChanged(error)) throw error
+      if (!reportAccountSwitch(error)) throw error
     } finally {
       useUIStore.getState().endBulkMotion()
       setShowBulkDeleteConfirm(false)
@@ -112,7 +116,7 @@ export function useBulkActions({
       }, true)
     } catch (error) {
       if (getAccountGeneration() !== accountGeneration) return
-      if (!reportsAccountChanged(error)) throw error
+      if (!reportAccountSwitch(error)) throw error
     } finally {
       useUIStore.getState().endBulkMotion()
     }

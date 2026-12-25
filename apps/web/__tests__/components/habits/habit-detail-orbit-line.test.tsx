@@ -41,14 +41,6 @@ describe('web habit detail Orbit line', () => {
     expect(screen.queryByText(/orbit\.turns/)).toBeNull()
   })
 
-  it('holds the place of its line until the turns are known, and says nothing in it', () => {
-    const { container, rerender } = render(<HabitDetailOrbitLine habit={habit} recent={null} keepsRoom />)
-    expect(container.querySelector('[aria-hidden="true"] .k-lead')).not.toBeNull()
-    rerender(<HabitDetailOrbitLine habit={habit} recent={recent(5)} keepsRoom />)
-    expect(container.querySelectorAll('.k-lead')).toHaveLength(1)
-    expect(container.querySelector('[aria-hidden="true"]')).toBeNull()
-  })
-
   it('names the unit of the habit in both languages', () => {
     render(<HabitDetailOrbitLine habit={habit} recent={recent(4, 'week', 8)} />)
     expect(screen.getByText('habits.detail.orbit.turns.week:4/8')).toBeInTheDocument()

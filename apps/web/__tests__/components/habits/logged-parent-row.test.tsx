@@ -97,7 +97,7 @@ function visiblePresentation(id: string): string {
   return copy.outerHTML
 }
 
-async function renderTodayList(items: HabitScheduleItem[], locale: 'en' | 'pt-BR', showCompleted = true) {
+async function renderTodayList(items: HabitScheduleItem[], locale: 'en' | 'pt-BR') {
   api.items = items
   api.writes = []
   api.listReads = 0
@@ -119,7 +119,7 @@ async function renderTodayList(items: HabitScheduleItem[], locale: 'en' | 'pt-BR
   client.setQueryData(habitKeys.count(), 3)
   render(<NextIntlClientProvider locale={locale} messages={locale === 'en' ? en : ptBR} timeZone="UTC">
     <QueryClientProvider client={client}><TodayProvider>
-      <HabitList view="all" showCompleted={showCompleted} filters={{ dateFrom: TODAY, dateTo: TODAY, includeOverdue: true }} />
+      <HabitList view="all" filters={{ dateFrom: TODAY, dateTo: TODAY, includeOverdue: true }} />
     </TodayProvider></QueryClientProvider>
   </NextIntlClientProvider>)
   await waitFor(() => expect(document.querySelectorAll('[data-testid="habit-row"]').length).toBe(3))
@@ -227,24 +227,4 @@ it('restores the full parent row when the log is removed, with no dialog', async
   await waitFor(() => expect(row('parent').dataset.status).toBe('empty'))
   await waitFor(() => expect(visiblePresentation('parent')).toBe(before.presentation))
   expect(document.querySelector('[role="dialog"], [role="alertdialog"]')).toBeNull()
-})
-
-it('with Show completed off, shows the parent done today as its next occurrence: open, with a check that waits for the next day', async () => {
-  await renderTodayList(parentLoggedTree(), 'en', false)
-  const heading = [...document.querySelectorAll('h2')].map((node) => node.textContent)
-  expect({
-    heading,
-    status: row('parent').dataset.status,
-    titleColor: titleColor('parent'),
-    controlDisabled: checkControl('parent').getAttribute('aria-disabled'),
-    reason: checkControl('parent').getAttribute('title'),
-  }).toEqual({
-    heading: [en.dates.tomorrow],
-    status: 'empty',
-    titleColor: 'var(--fg-1)',
-    controlDisabled: 'true',
-    reason: en.habits.todayBoundary.doneToday,
-  })
-  fireEvent.click(checkControl('parent'))
-  expect(api.writes).toEqual([])
 })

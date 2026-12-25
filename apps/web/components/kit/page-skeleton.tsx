@@ -8,7 +8,6 @@ import { dialPlaces, dialRingPath, dialSpan } from '@orbit/shared/utils'
 import { useOneBeat } from '@/components/ui/use-one-beat'
 import { useGoBackOrFallback } from '@/hooks/use-go-back-or-fallback'
 import { useDialSize } from '@/hooks/use-dial-size'
-import { LongWait } from './long-wait'
 import { SceneSlot } from './scene-slot'
 import { TopBar } from './top-bar'
 
@@ -194,7 +193,6 @@ export function PageSkeleton({ name, shape, label, rows, top, weekdays, scene }:
       <Top shape={shape} top={top} />
       <div role="progressbar" aria-busy="true" aria-label={label} className="k-load">{SHAPES[shape](rows, weekdays)}</div>
       <SceneSlot scene={spec} />
-      <LongWait />
     </div>
   )
 }

@@ -9,7 +9,6 @@ import { createUseHabitBlockLog } from '@orbit/shared/hooks/habit-block-log-core
 import type { DaySummaryCard as DaySummaryCardData } from '@orbit/shared/types/chat'
 import { getAccountDay } from '@orbit/shared/utils'
 import { BlockFrame, useReadActionScope } from './read-block-frame'
-import { ReadBlockError } from './read-block-error'
 import { HabitCheck } from '@/components/habits/habit-check'
 import { HabitBlockRow } from './habit-block-row'
 import { HabitMark } from '@/components/kit/habit-mark'
@@ -79,6 +78,6 @@ export function DaySummaryCard({ daySummary }: Readonly<{ daySummary: DaySummary
       ...(!daySummary.read ? [{ id: 'streak', wrapLabel: true, label: t('chat.daySummary.streak'), control: <span className="tabular-nums">{daySummary.currentStreak}</span> }] : []),
     ]}
       body={<>{daySummary.due > 0 && daySummary.completionRate != null ? <DayWheel rows={visibleRows.map((item) => ({ id: item.id, title: item.title, emoji: item.emoji, done: isDone(item) }))} done={done} due={daySummary.due} ofLabel={t('chat.daySummary.wheelOf', { due: daySummary.due })} label={t(daySummary.read ? 'chat.daySummary.doneOfDue' : 'chat.daySummary.ring', { done, due: daySummary.due })} /> : null}<div className="flex flex-col gap-2">{rows}</div><p className="text-sm text-[var(--fg-3)]">{daySummary.due === 0 ? t(daySummary.read ? 'chat.readBlock.nothingDue' : 'chat.daySummary.nothingDue') : t('chat.daySummary.doneOfDue', { done, due: daySummary.due })}</p>{totalRows > 20 ? <p className="text-sm text-[var(--fg-3)]">{t('chat.daySummary.rowCount', { shown: visibleRows.length, total: totalRows })}</p> : null}</>}
-      actions={<>{visibleRows.length < payloadRows.length ? <IconButton label={t('chat.recordList.more')} onClick={() => setShownCount(count => count + 20)}><ChevronDown size={20} strokeWidth={1.5} aria-hidden="true" /></IconButton> : null}<ReadBlockError query={occurrences} state={frameState.state} /></>} />
+      actions={<>{visibleRows.length < payloadRows.length ? <IconButton label={t('chat.recordList.more')} onClick={() => setShownCount(count => count + 20)}><ChevronDown size={20} strokeWidth={1.5} aria-hidden="true" /></IconButton> : null}{occurrences.isError ? <p role="alert" className="text-sm text-[var(--status-bad-text)]">{t('chat.liveBlock.error')}</p> : null}</>} />
   </div>
 }

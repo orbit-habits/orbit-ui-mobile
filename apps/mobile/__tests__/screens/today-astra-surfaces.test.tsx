@@ -15,7 +15,6 @@ vi.mock('expo-crypto', () => ({ randomUUID: () => '11111111-1111-4111-8111-11111
 vi.mock('@/hooks/use-push-notifications', () => ({ usePushNotifications: () => ({ requestFirstUsePermission: vi.fn(async () => {}) }) }))
 
 const mocks = vi.hoisted(() => ({
-  online: true,
   habit: { id: 'habit-1', parentId: null, title: 'Walk' } as NormalizedHabit,
   habitListProps: null as Record<string, unknown> | null,
   routerPush: vi.fn(),
@@ -65,12 +64,12 @@ vi.mock('@/hooks/use-proactive-item', () => ({
 }))
 vi.mock('@/hooks/use-notification-inbox', () => ({ useVisibleUnreadCount: () => 0 }))
 vi.mock('@/hooks/use-summary', () => ({ useSummary: vi.fn() }))
-vi.mock('@/hooks/use-offline', () => ({ useOffline: () => ({ isOnline: mocks.online }) }))
+vi.mock('@/hooks/use-offline', () => ({ useOffline: () => ({ isOnline: true }) }))
 vi.mock('@/components/ui/orbit-mascot', () => ({ OrbitMascot: () => null, useStateMascotSize: () => 96 }))
 
 vi.mock('@/hooks/use-habit-queries', () => {
 
-return {
+return { EMPTY_HABITS_BY_ID: new Map(),
   useHabitCountLoaded: () => ({ count: mocks.accountHabits ?? (mocks.noHabits ? 0 : 1), isLoaded: true }),
   useHabits: () => ({
     data: mocks.hasData ? { habitsById: mocks.noHabits ? new Map() : new Map([[mocks.habit.id, mocks.habit]]), childrenByParent: new Map() } : undefined,
@@ -168,18 +167,6 @@ function isSuppressed(tree: ReturnType<typeof TestRenderer.create>): boolean {
 }
 
 describe('mobile Today Astra owned surfaces', () => {
-  it('asks for the connection, and names no vague error, when Hoje does not load offline', async () => {
-    Object.assign(mocks, { profileReady: false, profileError: true, online: false })
-    let tree!: ReturnType<typeof TestRenderer.create>
-    try {
-      await TestRenderer.act(() => { tree = createTestTree(<TodayScreen />) })
-      expect(JSON.stringify(tree.toJSON())).toContain(en.offline.description)
-    } finally {
-      Object.assign(mocks, { profileReady: true, profileError: false, online: true })
-      await TestRenderer.act(() => tree.unmount())
-    }
-  })
-
   it('stands the stopped Orbit with the load error over the whole of Hoje when the profile fails to load', async () => {
     mocks.profileReady = false
     mocks.profileError = true

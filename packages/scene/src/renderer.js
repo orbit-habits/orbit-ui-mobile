@@ -68,38 +68,27 @@ const PROGRAMS = {
       in vec2 vAt;
       void main() { ink = vec4(vec3(0.0), opacity * pow(max(0.0, 1.0 - length(vAt / reach)), 1.6)); }`,
   },
-  // The tone that the ring of Orbit leaves on the planet: the ring again, a little lower, and only where the planet is. Its outer
-  // edge goes out by `reach`, so the planet under the ring has one tone and no light gap at any tilt. The planet can be flat, tall
-  // and leaned, so the ray from the eye meets it in the space where it is a ball again.
+  // The tone that the ring of Orbit leaves on the planet: the ring again, a little lower, and only where the planet is.
   ringShade: {
     view: true,
-    ink: { planet: [0, 4], shade: [4, 3], squash: [7, 1], lean: [8, 2], reach: [10, 2] },
+    ink: { planet: [0, 4], shade: [4, 3] },
     vertex: `
       uniform mat4 view;
-      flat out vec3 vEye;
-      out vec3 vWay;
+      out vec3 vSeen;
       ${pageAxes}
-      vec3 ball(vec3 seen) {
-        vec3 at = seen * mat3(view);
-        at.xy = vec2(dot(at.xy, lean), at.y * lean.x - at.x * lean.y);
-        float side = sqrt(squash);
-        return at * vec3(side, 1.0 / squash, side);
-      }
       void main() {
-        vec3 at = position;
-        at.xz *= 1.0 + reach.y * max(0.0, length(at.xz) - reach.x);
-        vec4 seen = modelView * vec4(at, 1.0);
-        vec3 centre = (view * vec4(planet.xyz, 1.0)).xyz;
-        seen.xyz += pageAxes(centre) * vec3(0.02, -0.13, -0.2) * planet.w;
-        vEye = ball(-centre);
-        vWay = ball(seen.xyz);
+        vec4 seen = modelView * vec4(position, 1.0);
+        seen.xyz += pageAxes((view * vec4(planet.xyz, 1.0)).xyz) * vec3(0.02, -0.13, -0.2) * planet.w;
+        vSeen = seen.xyz;
         gl_Position = projection * seen;
       }`,
     fragment: `
-      flat in vec3 vEye;
-      in vec3 vWay;
+      uniform mat4 view;
+      in vec3 vSeen;
       void main() {
-        if (length(cross(vEye, normalize(vWay))) > planet.w) discard;
+        vec3 centre = (view * vec4(planet.xyz, 1.0)).xyz;
+        float along = dot(centre, normalize(vSeen));
+        if (dot(centre, centre) - along * along > planet.w * planet.w) discard;
         ink = vec4(shade, 1.0);
       }`,
   },

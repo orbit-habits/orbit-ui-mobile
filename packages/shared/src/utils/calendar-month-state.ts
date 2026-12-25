@@ -17,11 +17,6 @@ function monthKey(date: Date): string {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`
 }
 
-/** The calendar alone says that a month is still to come, so its page takes its final form before the data arrives. */
-export function isCalendarMonthToCome(currentMonth: Date, today: string): boolean {
-  return monthKey(currentMonth) > today.slice(0, 7)
-}
-
 export function resolveCalendarMonthDisplayState({
   currentMonth,
   today,
@@ -29,7 +24,7 @@ export function resolveCalendarMonthDisplayState({
   isLoading,
 }: Readonly<CalendarMonthDisplayStateInput>): CalendarMonthDisplayState {
   if (isLoading) return 'loading'
-  if (isCalendarMonthToCome(currentMonth, today)) return 'future'
+  if (monthKey(currentMonth) > today.slice(0, 7)) return 'future'
   return hasEntries ? 'ready' : 'empty'
 }
 

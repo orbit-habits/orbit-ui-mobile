@@ -10,14 +10,6 @@ export interface GoalLinkingFieldProps {
   onGoalCreated?: (goalId: string) => void
 }
 
-export interface GoalLinkStepProps extends GoalLinkingFieldProps {
-  /** The title the person gave the habit: the goal create flow shows it on its summary. */
-  habitTitle: string
-  /** Selects a goal created from this step. Defaults to `onToggleGoal`. */
-  onGoalCreated?: (goalId: string) => void
-  onContinue: () => void
-}
-
 interface GoalLinkingState {
   open: boolean
   setOpen: StateSetter<boolean>

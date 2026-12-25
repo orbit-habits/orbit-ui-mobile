@@ -80,6 +80,7 @@ let mockProfile: Record<string, unknown> | null = null
 let mockHasProAccess = false
 let mockTrialExpired = false
 let mockTrialDaysLeft: number | null = null
+let mockTrialUrgent = false
 let mockIsOnline = true
 
 vi.mock('@/hooks/use-profile', () => ({
@@ -88,6 +89,7 @@ vi.mock('@/hooks/use-profile', () => ({
   }),
   useHasProAccess: () => mockHasProAccess,
   useTrialExpired: () => mockTrialExpired,
+  useTrialUrgent: () => mockTrialUrgent,
 }))
 
 vi.mock('@/hooks/use-subscription-status', () => ({
@@ -136,6 +138,8 @@ vi.mock('@/hooks/use-subscription-plans', async (importOriginal) => {
       refetch: vi.fn(),
       discountedAmount: (amount: number) => amount,
     }),
+    formatPrice: (amount: number, currency: string) => `${currency} ${(amount / 100).toFixed(2)}`,
+    monthlyEquivalent: (amount: number) => Math.round(amount / 12),
   }
 })
 
@@ -332,6 +336,7 @@ describe('UpgradePage', () => {
     mockHasProAccess = false
     mockTrialExpired = false
     mockTrialDaysLeft = null
+    mockTrialUrgent = false
     mockIsOnline = true
     mockPlans = null
     mockIsLoadingPlans = false
@@ -500,7 +505,6 @@ describe('UpgradePage', () => {
     const view = renderComponent(<QueryClientProvider client={client}><ActiveProfile /></QueryClientProvider>)
     await waitFor(() => expect(client.getQueryState(profileKeys.detail())?.status).toBe('error'))
     await waitFor(() => expect(screen.getByText('upgrade.billing.error')).toBeInTheDocument())
-    expect(screen.getByText('upgrade.billing.errorNext')).toBeInTheDocument()
     expect(mockShowSuccess).not.toHaveBeenCalled()
     expect(location.search).toBe('?subscription=success&keep=1')
     fetchProfile.mockResolvedValue(pro)
@@ -644,7 +648,7 @@ describe('UpgradePage', () => {
     })
 
     await waitFor(() => expect(document.querySelectorAll('[data-tier]')).toHaveLength(2))
-    expect(screen.getByText('$9.99')).toBeInTheDocument()
+    expect(screen.getByText('usd 9.99')).toBeInTheDocument()
     expect(screen.getByRole('button', {
       name: /^upgrade\.plans\.checkoutLabelRecommended:/,
     })).toBeEnabled()

@@ -1,6 +1,7 @@
-import { applySubscriptionDiscount, formatPrice } from '@orbit/shared/utils'
+import { applySubscriptionDiscount } from '@orbit/shared/utils'
 import type { SubscriptionPlans } from '@orbit/shared/types/subscription'
 import type { StoreOffer } from '@/hooks/use-play-billing'
+import { formatPrice } from '@/hooks/use-subscription-plans'
 import { monthlyEquivalentPriceLabel, type SubscriptionInterval, type UpgradeTextFn } from './types'
 
 export interface Tier {

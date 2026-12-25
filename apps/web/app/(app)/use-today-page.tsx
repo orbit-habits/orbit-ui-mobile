@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useHabitViewSearch } from '@/hooks/use-habit-view-search'
 import type { ActiveView } from '@orbit/shared/stores'
-import { showsCompletedOnView } from '@orbit/shared/utils'
 import { useAccountGeneration } from '@/hooks/use-session-reset'
 import { useUIStore } from '@/stores/ui-store'
 import { useResetOnTodayReset } from '@/hooks/use-reset-on-today-reset'
@@ -27,7 +26,6 @@ export interface TodayView {
   setHabitListAllCollapsed: (value: boolean) => void
   showCompleted: boolean
   setShowCompleted: (value: boolean) => void
-  seeDay: () => void
   isSelectMode: boolean
   selectedHabitIds: Set<string>
   toggleSelectMode: () => void
@@ -71,14 +69,7 @@ export function useTodayPage(
   const habitListRef = useRef<HabitListHandle>(null)
   const [allLoadedIds, setAllLoadedIds] = useState<Set<string> | null>(null)
   const [habitListAllCollapsed, setHabitListAllCollapsed] = useState(false)
-  const [chosenShowCompleted, setChosenShowCompleted] = useState(false)
-  const [daySeen, setDaySeen] = useState(false)
-  const showCompleted = showsCompletedOnView(activeView, chosenShowCompleted, daySeen)
-  const setShowCompleted = useCallback((value: boolean) => {
-    setChosenShowCompleted(value)
-    if (!value) setDaySeen(false)
-  }, [])
-  const seeDay = useCallback(() => setDaySeen(true), [])
+  const [showCompleted, setShowCompleted] = useState(false)
   const [listSurfaceOpen, setListSurfaceOpen] = useState(false)
 
   useOverlayEscape({ open: isSelectMode, onDismiss: toggleSelectMode })
@@ -110,7 +101,6 @@ export function useTodayPage(
     setHabitListAllCollapsed,
     showCompleted,
     setShowCompleted,
-    seeDay,
     isSelectMode,
     selectedHabitIds,
     toggleSelectMode,

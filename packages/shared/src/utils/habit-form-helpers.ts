@@ -5,7 +5,6 @@ import { formatHabitMonthDaySchedule, toggleHabitMonthDay } from './month-days'
 import { MAX_HABIT_INTERVAL_WEEKS, type ChecklistItem, type FrequencyUnit, type HabitSetupSuggestion, type NormalizedHabit } from '../types/habit'
 import { habitPhraseFormRepeats, type HabitPhraseRead, type HabitPhraseSpan, type HabitPhraseToken } from './habit-phrase-parser'
 import type { HabitFormData } from '../validation/habit-form'
-import type { HabitFlowStepKey } from './habit-flow-navigation'
 import {
   validateGoalSelection,
   validateHabitForm,
@@ -251,32 +250,6 @@ export interface HabitFormCommonProps<FormHelpers, TagState, ChildNode> {
   startDate?: string | null
   parentField?: ChildNode
   children?: ChildNode | ((proposedItems: number) => ChildNode)
-}
-
-export interface GuidedHabitCompletion {
-  stepCount: number
-  usedAiRead: boolean
-}
-
-export interface GuidedHabitFlowProps<FormHelpers, Fields, Notice> {
-  mode?: 'create' | 'edit'
-  startStep?: HabitFlowStepKey
-  formHelpers: FormHelpers
-  fields: Fields
-  lockedGeneral: boolean | null
-  fromConversation: boolean
-  pending: boolean
-  /** An edit whose stored details still load. The summary shows a skeleton for each row and the save stays off. */
-  detailsLoading?: boolean
-  /** An edit whose stored details did not load. The summary states it with a retry and the save stays off. */
-  detailsError?: { message: string; onRetry: () => void } | null
-  /** The server message of a failed save. The flow stays on the summary. */
-  saveError: string | null
-  /** The notice of a save, such as capacity, Pro, offline or queue. It shows on the summary. */
-  notice?: Notice
-  createLabel: string
-  onSubmit: (completion: GuidedHabitCompletion) => void
-  onClose: () => void
 }
 
 export interface HabitUnderstandingLabels {

@@ -6,7 +6,6 @@ import { buildBffForwardingHeaders, buildSmokeBypassHeaders } from '@/app/api/_u
 import {
   buildAuthErrorPayload,
   buildRequestIdResponseHeaders,
-  isPageAnswer,
   ORBIT_REQUEST_ID_HEADER,
   resolveRequestId,
   resolveResponseRequestId,
@@ -49,9 +48,9 @@ export async function POST(request: NextRequest) {
     const backendRequestId = resolveResponseRequestId(response, requestId)
     responseHeaders.set(ORBIT_REQUEST_ID_HEADER, backendRequestId)
 
-    if (!response.ok || isPageAnswer(response)) {
+    if (!response.ok) {
       return NextResponse.json(buildAuthErrorPayload(data, backendRequestId), {
-        status: response.ok ? 502 : response.status,
+        status: response.status,
         headers: responseHeaders,
       })
     }

@@ -11,6 +11,7 @@
 import { spawnSync } from "node:child_process"
 
 export const MAILBOX = "contact@useorbit.org"
+export const GMAIL_SCOPES = ["https://www.googleapis.com/auth/gmail.readonly", "https://www.googleapis.com/auth/gmail.compose"]
 const KEYCHAIN_SERVICE = "org.useorbit.auto-work.gmail"
 
 export const readGmailCredential = (execute = spawnSync) => {

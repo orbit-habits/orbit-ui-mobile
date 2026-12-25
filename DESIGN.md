@@ -54,7 +54,7 @@ when the two disagree about whether a surface should exist at all.
 Start from the job of the screen, never from its layout of today.
 
 1. **To do is an orbit.** What a person does or sees turns round Orbit or round the object of the habit. The day is a dial: the habit in front is larger, shows its object and has the round button. The last 30 turns of a habit are 30 points in a circle. The month of Progresso is a sun with 30 rays.
-2. **To choose is a sentence.** A habit, a goal, a search, a question of Orbit and the preferences are sentences. Each word that can change is a button in the accent. The word in change is an orange block that ends at its longest line. A word with two values changes in place. The sentence is complete and correct at each step: it holds only what the person already said, and it ends with a full stop. What is missing is one whole question below it. The first question of a flow has no sentence yet, so it is a title. Never show gray words for the next steps.
+2. **To choose is a sentence.** A habit, a goal, a search, a question of Orbit and the preferences are sentences. Each word that can change is a button in the accent. The word in change is an orange block. A word with two values changes in place. The sentence is complete and correct at each step: it holds only what the person already said, and it ends with a full stop. What is missing is one whole question below it. The first question of a flow has no sentence yet, so it is a title. Never show gray words for the next steps.
 3. **The answer is on the desk.** Each choice comes up on the opposite paper: white in the dark theme, black in the light theme. On a phone the desk is at the bottom, near the thumb. In a window it is at the right. Each choice has a shape: a pill, or a tile with an icon. Loose words in a row are never the choices.
 4. **No boxes.** A screen has no card, no border and no background behind a row. Space and size set the order. The one exception is the widget, which the system draws in a box.
 5. **No hole in the middle.** On a phone the scene fills the upper part, and the words stand directly on their answer. A long sentence or a long list makes the scene smaller. Never put a title at the top and its button at the bottom with nothing between them.
@@ -970,7 +970,7 @@ autocomplete, with one accessible editable field. Provider suggestions remain op
 
 **Wrapped.** Wrapped shows the closed month. The bars of its week page draw at 72% of the room, so Orbit has a place over them.
 
-**Share.** The share sheet shows the poster with no flat mark and exports it with the mark. A period with no log, and a card that did not load, is one moment with Orbit, a title, one line and the three periods. It has no share button. A value of more than 3 characters is drawn at 104.
+**Share.** The share sheet shows the poster with no flat mark and exports it with the mark. A value of more than 3 characters is drawn at 104.
 
 **A log with no connection.** On the phone the moment `Saved on this device` shows. The message of the offline log does not repeat while it shows.
 

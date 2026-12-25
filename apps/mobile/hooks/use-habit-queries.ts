@@ -2,18 +2,14 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { createUseDelayedLoading } from '@orbit/shared/hooks'
 import { getAccountGeneration } from '@/lib/session-epoch'
 import { CancelledError, hashKey, keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
-import { habitListQueryOptions, adjacentHabitDayFilters, dropStaleHabitDeletion, isCachedHabitDeleted, habitKeys, pickQueryFields, readHabitPage, waitForHabitListWrites, QUERY_STALE_TIMES, type HabitListOptions } from '@orbit/shared/query'
+import { habitListQueryOptions, adjacentHabitDayFilters, dropStaleHabitDeletion, isCachedHabitDeleted, habitKeys, pickQueryFields, waitForHabitListWrites, QUERY_STALE_TIMES, type HabitListOptions } from '@orbit/shared/query'
 import { API } from '@orbit/shared/api'
 import {
   buildHabitQueryString,
   buildUrlWithQuery,
   normalizeHabitQueryData,
   createHabitQueryNormalizer,
-  EMPTY_CHILDREN_BY_PARENT,
-  EMPTY_HABITS_BY_ID,
-  EMPTY_NORMALIZED_HABITS,
   sortNormalizedHabits,
-  type NormalizedHabitQueryData,
 } from '@orbit/shared/utils'
 import type {
   HabitsFilter,
@@ -22,40 +18,48 @@ import type {
   PaginatedResponse,
 } from '@orbit/shared/types/habit'
 import {
+  createPaginatedSchema,
   habitDetailSchema,
+  habitFullDetailSchema,
   habitMetricsSchema,
+  habitScheduleItemSchema,
 } from '@orbit/shared/types/habit'
 import { habitLogSchema } from '@orbit/shared/types/calendar'
 import { apiClient } from '@/lib/api-client'
 import { useAuthStore } from '@/stores/auth-store'
 
+export interface NormalizedHabitsData {
+  habitsById: Map<string, NormalizedHabit>
+  childrenByParent: Map<string, string[]>
+  topLevelHabits: NormalizedHabit[]
+  totalCount: number
+  totalPages: number
+  currentPage: number
+}
+
+const habitPageSchema = createPaginatedSchema(habitScheduleItemSchema)
+
+export const EMPTY_HABITS_BY_ID: Map<string, NormalizedHabit> = new Map()
+export const EMPTY_CHILDREN_BY_PARENT: Map<string, string[]> = new Map()
+export const EMPTY_NORMALIZED_HABITS: NormalizedHabit[] = []
+
 const useDelayedLoading = createUseDelayedLoading({ useState, useEffect })
 const habitListAdapters = {
   getAccountGeneration,
-  readPage: async (filters: HabitsFilter) => readHabitPage(await apiClient<unknown>(
+  readPage: async (filters: HabitsFilter) => habitPageSchema.parse(await apiClient<unknown>(
     buildUrlWithQuery(API.habits.list, buildHabitQueryString(filters)),
   )),
 }
 
-interface HabitReaderOptions extends HabitListOptions {
-  closed?: boolean
-}
-
-const CLOSED_LIST: NormalizedHabitQueryData = { habitsById: EMPTY_HABITS_BY_ID, childrenByParent: EMPTY_CHILDREN_BY_PARENT, topLevelHabits: EMPTY_NORMALIZED_HABITS, totalCount: 0, totalPages: 1, currentPage: 1 }
-const selectClosedList = () => CLOSED_LIST
-
-/** The habits of one list. A `closed` reader belongs to a form that nobody sees: it asks for nothing, builds no habit and does not draw again when the list changes. */
-export function useHabits(filters: HabitsFilter, { closed = false, ...options }: HabitReaderOptions = {}) {
-  const selectNormalizedHabits = useMemo<(items: HabitScheduleItem[]) => NormalizedHabitQueryData>(() => createHabitQueryNormalizer(), [])
+export function useHabits(filters: HabitsFilter, options: HabitListOptions = {}) {
+  const selectNormalizedHabits = useMemo<(items: HabitScheduleItem[]) => NormalizedHabitsData>(() => createHabitQueryNormalizer(), [])
   const queryClient = useQueryClient()
   const scheduleDate = filters.dateFrom || filters.isGeneral ? undefined : options.scheduleDate
   const queryOptions = { ...options, scheduleDate }
   const query = useQuery({
     ...habitListQueryOptions(filters, queryOptions, queryClient, habitListAdapters),
-    enabled: closed ? false : options.enabled,
-    select: closed ? selectClosedList : selectNormalizedHabits,
-    /** https://tanstack.com/query/v5/docs/framework/react/guides/render-optimizations#tracked-properties */
-    notifyOnChangeProps: closed ? [] : undefined,
+    enabled: options.enabled,
+    select: selectNormalizedHabits,
     /** https://tanstack.com/query/v5/docs/framework/react/guides/paginated-queries#better-paginated-queries-with-placeholderdata: the list keeps its rows while the request of a typed filter runs. */
     placeholderData: filters.search ? keepPreviousData : undefined,
     refetchOnReconnect: true,
@@ -150,6 +154,20 @@ export function useHabitLogs(id: string | null) {
   })
 }
 
+export function useHabitFullDetail(id: string | null) {
+  'use no memo' // WHY: React Compiler would cache the deleted check, so a restored habit would stay disabled. https://react.dev/reference/react-compiler/directives/use-no-memo
+  const queryClient = useQueryClient()
+  return useQuery({
+    queryKey: habitKeys.fullDetail(id ?? ''),
+    queryFn: async ({ signal }) => {
+      if (id && isCachedHabitDeleted(queryClient, id)) throw new CancelledError({ silent: true })
+      return habitFullDetailSchema.parse(await apiClient<unknown>(API.habits.detail(id ?? ''), { signal }))
+    },
+    enabled: !!id && !isCachedHabitDeleted(queryClient, id),
+    staleTime: QUERY_STALE_TIMES.habits,
+  })
+}
+
 function useHabitCountQuery() {
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated)
   return useQuery({
@@ -163,11 +181,20 @@ function useHabitCountQuery() {
   })
 }
 
+export function useTotalHabitCount(): number {
+  return useHabitCountQuery().data ?? 0
+}
+
 /** Total habit count plus whether the count query has settled, for gating first-run decisions. */
 export function useHabitCountLoaded(): { count: number; isLoaded: boolean; isPending: boolean } {
   const query = useHabitCountQuery()
   return { count: query.data ?? 0, isLoaded: query.isSuccess, isPending: query.isPending && query.errorUpdateCount === 0 }
 }
+
+export {
+  normalizeHabits,
+  sortNormalizedHabits as sortByPosition,
+} from '@orbit/shared/utils'
 
 export function useSearchHabits(filters: HabitsFilter) {
   'use no memo' // WHY: React Compiler would cache the query select, so it would not run again on a new day. https://react.dev/reference/react-compiler/directives/use-no-memo
@@ -176,7 +203,7 @@ export function useSearchHabits(filters: HabitsFilter) {
     queryFn: () => apiClient<PaginatedResponse<HabitScheduleItem>>(
       buildUrlWithQuery(API.habits.list, buildHabitQueryString(filters)),
     ),
-    select: (response): NormalizedHabitQueryData => normalizeHabitQueryData(response.items, response, 'response'),
+    select: (response): NormalizedHabitsData => normalizeHabitQueryData(response.items, response, 'response'),
     staleTime: QUERY_STALE_TIMES.habits,
   })
 }

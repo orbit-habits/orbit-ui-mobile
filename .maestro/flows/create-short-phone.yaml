@@ -1,10 +1,9 @@
 # A person creates a habit with day and time in one phrase on a 360 by 640 phone.
 # Ticket 3034: the words that Orbit understood and the Continue button stay whole above the keyboard, and More options stays whole and clear of Create habit.
 # Ticket 3049: iOS VoiceOver reaches each understood word of the sentence alongside its name.
-# Ticket 3106: the time of the phrase stays when the person opens the days again from the word "every day" of the sentence.
 appId: org.useorbit.app
 tags:
-  - regression-android
+  - regression-ios
 ---
 - runFlow: parts/sign-in.yaml
 - runFlow: parts/open-create.yaml
@@ -25,20 +24,6 @@ tags:
           height: 132
           tolerance: 8
 - tapOn: "Continue|Continuar"
-# The day and the time are known, so the reminder step comes next. Its sentence has "every day", and a press on it opens the days again.
-- extendedWaitUntil:
-    visible: "Not now|Agora não"
-    timeout: 45000
-- assertVisible: "(Change|Mudar): (21:00|9pm)"
-- tapOn: "(Change|Mudar): (every day|todo dia)"
-- extendedWaitUntil:
-    visible: "On which days\\?|Em quais dias\\?"
-    timeout: 10000
-- tapOn:
-    id: "button-primary-sm"
-- extendedWaitUntil:
-    visible: "Not now|Agora não"
-    timeout: 10000
 - runFlow: parts/finish-create.yaml
 # Day and time came from the phrase: the sentence names them and the title is only the habit.
 - assertVisible: "(Change|Mudar): every day|(Change|Mudar): todo dia"

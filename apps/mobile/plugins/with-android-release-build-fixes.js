@@ -122,13 +122,6 @@ function withAndroidReleaseBuildFixes(config) {
       xml: mod.modResults,
       parent: appTheme,
     })
-    // WHY: Android 15 adds the overhang of a letter to the width that a text view needs, and React Native measures without it, so a text that takes its own width lost its last word. https://developer.android.com/about/versions/15/behavior-changes-15#text-width
-    mod.modResults = AndroidConfig.Styles.assignStylesValue(mod.modResults, {
-      add: true,
-      name: 'android:useBoundsForWidth',
-      value: 'false',
-      parent: appTheme,
-    })
     return mod
   })
 

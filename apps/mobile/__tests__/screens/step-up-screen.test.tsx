@@ -543,25 +543,6 @@ describe('mobile step up screen', () => {
     expect(storage.has(stepUpKey('delete'))).toBe(true)
   })
 
-  it('says that the person asked too often when the server refuses a new code for that', async () => {
-    mocks.server.mockReturnValue(refusal('CODE_REQUEST_COOLDOWN', 'Wait before you ask for a new code'))
-    const tree = await renderScreen(liveRecord(60_000))
-    await resend(tree)
-
-    expect(findText(tree.root, 'toast.errors.tooManyRequests').length).toBeGreaterThan(0)
-    expect(findText(tree.root, 'stepUp.requestError')).toHaveLength(0)
-  })
-
-  it('says that the server failed when it cannot check the code', async () => {
-    mocks.server.mockReturnValue(Response.json({ error: 'Failed' }, { status: 500 }))
-    const tree = await renderScreen()
-    await enterCode(tree)
-    await confirm(tree)
-
-    expect(findText(tree.root, 'toast.errors.server').length).toBeGreaterThan(0)
-    expect(findText(tree.root, 'stepUp.genericError')).toHaveLength(0)
-  })
-
   it('does not start an old resend when login begins', async () => {
     const tree = await renderScreen(liveRecord(60_000))
     const press = findButton(tree.root, 'stepUp.resend').props.onPress as () => void

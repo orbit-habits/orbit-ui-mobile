@@ -34,7 +34,7 @@ it.each([320, 1352].flatMap(width => (['en', 'pt-BR'] as const).map(locale => ({
     const user = userEvent.setup()
     const onConfirmed = vi.fn()
     const { container } = render(<NextIntlClientProvider locale={locale} messages={messages} timeZone="UTC">
-      <BreakdownSuggestion parentName="House routine" subHabits={breakdownSubHabits} onConfirmed={onConfirmed} />
+      <BreakdownSuggestion parentName="House routine" subHabits={breakdownSubHabits} onConfirmed={onConfirmed} onCancelled={vi.fn()} />
     </NextIntlClientProvider>)
     const footer = container.querySelector<HTMLElement>('[data-slot="action-row"]')!
     expect(within(footer).getAllByRole('button')).toHaveLength(3)

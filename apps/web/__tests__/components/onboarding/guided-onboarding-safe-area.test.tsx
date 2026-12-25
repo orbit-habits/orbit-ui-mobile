@@ -27,7 +27,7 @@ import { useOnboardingDraftStore } from '@/stores/onboarding-draft-store'
 const LOCALES = [{ locale: 'en', messages: en }, { locale: 'pt-BR', messages: ptBR }] as const
 const VIEWPORTS = [{ width: 360, height: 640 }, { width: 1280, height: 800 }] as const
 const SAFE_TOP = 48
-const actions = { createHabit: vi.fn(), updateHabit: vi.fn(), deferPushRegistration: vi.fn(), recordCompletion: vi.fn(), finishOnboarding: vi.fn() } satisfies OnboardingActions
+const actions = { createHabit: vi.fn(), updateHabit: vi.fn(), createHabitsBulk: vi.fn(), logHabit: vi.fn(), createGoal: vi.fn(), setWeekStartDay: vi.fn(), deferPushRegistration: vi.fn(), recordCompletion: vi.fn(), finishOnboarding: vi.fn() } satisfies OnboardingActions
 
 
 async function firstScreen(locale: string, messages: typeof en): Promise<string> {

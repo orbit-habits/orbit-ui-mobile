@@ -8,7 +8,6 @@ import { MomentScreen } from '@/components/kit/screens'
 import { TopBar } from '@/components/kit/top-bar'
 import { Fact, Facts } from '@/components/kit/facts'
 import { Caption, ErrorText } from '@/components/kit/words'
-import { RetryWay } from '@/components/kit/ways'
 import { PillButton } from '@/components/ui/pill-button'
 import { Share2 } from '@/components/ui/icons'
 
@@ -76,7 +75,7 @@ function ReferralWays({ actions }: Readonly<{ actions: ReturnType<typeof useRefe
 
 function ReferralDrawerContent({ onOpenChange }: Readonly<Pick<ReferralDrawerProps, 'onOpenChange'>>) {
   const t = useTranslations()
-  const { stats, referralUrl, isLoading, isError, isFetching, refetch } = useReferral()
+  const { stats, referralUrl, isLoading, isError, error } = useReferral()
   const reward = selectReferralReward(stats)
   const actions = useReferralActions(referralUrl, reward)
   const isLoaded = !isLoading && !isError
@@ -89,10 +88,10 @@ function ReferralDrawerContent({ onOpenChange }: Readonly<Pick<ReferralDrawerPro
         max={44}
         line={isLoaded && stats ? t(REFERRAL_REWARD_COPY_KEYS[reward.kind].rewardKey, reward.values) : undefined}
         scene={{ act: 'present', options: { target: 'sky' } }}
-        ways={isError ? <RetryWay label={t('common.retry')} loading={isFetching} onRetry={() => void refetch()} /> : isLoaded ? <ReferralWays actions={actions} /> : undefined}
+        ways={isLoaded ? <ReferralWays actions={actions} /> : undefined}
       >
         {isLoading ? <div role="status" aria-label={t('common.loading')} aria-busy="true" data-slot="referral-skeleton"><Caption>{t('common.loading')}</Caption></div> : null}
-        {isError ? <ErrorText>{t('referral.drawer.loadError')}</ErrorText> : null}
+        {isError ? <ErrorText>{error.message}</ErrorText> : null}
         {isLoaded && stats ? <ReferralFacts stats={stats} /> : null}
         {isLoaded ? <Caption>{referralUrl}</Caption> : null}
         {actions.failedAction ? <ErrorText>{t('referral.drawer.actionFailed')}</ErrorText> : null}

@@ -79,7 +79,6 @@
     "bellWithCount": "Alerts, {count} unread",
     "empty": "Nothing to see here",
     "loadError": "Couldn't load your alerts",
-    "loadErrorNext": "The server did not send your alerts. Try again in a few minutes.",
     "loadMoreError": "Couldn't load your older alerts.",
     "markReadError": "Couldn't mark that alert read. Try again.",
     "markAllReadError": "Couldn't mark the alerts read. Try again.",
@@ -151,7 +150,6 @@
     "create": "Create",
     "search": "Search...",
     "error": "An error occurred",
-    "longWait": "The server is taking long to answer. The page opens by itself when it does.",
     "retry": "Retry",
     "selected": "{n, plural, one {# selected} other {# selected}}",
     "selectAll": "Select all",
@@ -566,6 +564,7 @@
       },
       "reminder": {
         "question": "Remind you at {time}?",
+        "line": "15 minutes before, and at the time.",
         "yes": "Yes, please",
         "no": "Not now"
       },
@@ -682,8 +681,7 @@
     "todayBoundary": {
       "lastLoggable": "This is the oldest day you can log.",
       "readOnly": "Logging stops 7 days back. You can still edit, move and delete here.",
-      "future": "This day has not arrived yet. You can log what has no set time.",
-      "doneToday": "Done today. You can log it again on its next day."
+      "future": "This day has not arrived yet. You can log what has no set time."
     },
     "emptyState": "No habits yet",
     "count": "{n, plural, =0 {no habits} one {one habit} other {# habits}}",
@@ -715,7 +713,7 @@
       "open": "Open {name}",
       "next": "Next",
       "previous": "Previous",
-      "loadError": "Could not load your habits. Try again."
+      "loadError": "Could not load habits."
     },
     "createHabit": "Create habit",
     "createTask": "Create task",
@@ -852,7 +850,7 @@
       "repeatMinutes": "{count, plural, one {# minute} other {# minutes}}",
       "repeatHours": "{count, plural, one {# hour} other {# hours}}",
       "repeatStart": "When should repeats start?",
-      "repeatAllDay": "All day",
+      "repeatAllDay": "All day?",
       "repeatActiveStart": "From what time should I remind you?",
       "repeatActiveEnd": "Until what time?",
       "repeatInvalid": "Choose an interval and two different times, or allow reminders all day.",
@@ -1021,11 +1019,9 @@
       "reminderHoursAfter": "hours after",
       "reminderDayAfter": "day after",
       "reminderDaysAfter": "days after",
-      "reminderAddOffset": "Other interval",
-      "reminderAddClock": "Fixed time",
-      "reminderLess": "Less time",
-      "reminderMore": "More time",
+      "reminderAdd": "Add time",
       "reminderCustomLabel": "How long?",
+      "reminderCustom": "Custom...",
       "reminderUnitMin": "minutes",
       "reminderUnitHours": "hours",
       "reminderUnitDays": "days",
@@ -1038,6 +1034,7 @@
       "invalidScheduledReminderTime": "Invalid reminder time",
       "duplicateScheduledReminder": "Duplicate reminder",
       "reminderMinimumOne": "At least one reminder time is required",
+      "scheduledReminderTimePlaceholder": "HH:MM",
       "daysOnlyForDaily": "Specific days are only available for daily habits",
       "tags": "Tags",
       "searchTags": "Search tags",
@@ -1060,7 +1057,6 @@
       "suggestedTagsLabel": "Suggested",
       "noTagSuggestions": "No suggestions found",
       "suggestTagsError": "Couldn't suggest tags. Try again.",
-      "deleteTagError": "The tag was not deleted. Try again.",
       "slipAlert": "Slip alerts",
       "slipAlertDescription": "I send you a word of support before the times you usually slip.",
       "checklist": "Checklist",
@@ -1084,10 +1080,12 @@
       "checklistItemLimit": "Add up to 50 checklist items",
       "checklistItemTooLong": "Shorten each checklist item to 500 characters or fewer",
       "removeEndDate": "Remove end date",
+      "removeReminder": "Remove reminder",
       "reminderLastRequired": "Keep at least one reminder. To have none, turn reminders off.",
       "reminderPermissionNeeded": "Reminders will not arrive on this device until notifications are on.",
       "reminderSettingsDescription": "Opens notification settings in a new tab, keeping your form draft.",
       "reminderSettingsHint": "Opens Orbit's page in system settings.",
+      "removeScheduledReminder": "Remove reminder",
       "removeSubHabit": "Remove sub-habit",
       "editTag": "Edit tag",
       "deleteTag": "Delete tag",
@@ -1160,7 +1158,6 @@
       "screenTitle": "Habit",
       "loading": "Loading habit",
       "loadError": "We could not load this habit.",
-      "linkError": "This link did not open. Try again.",
       "dayHabitsLoading": "Loading this day's habits",
       "dayHabitsLoadError": "We could not load this day's habits.",
       "logsError": "We could not load the activity.",
@@ -1206,7 +1203,7 @@
       "futureWord": "future",
       "readOnlyWord": "read only",
       "ofWord": "of",
-      "reminderHabitTime": "at the time",
+      "reminderHabitTime": "the habit time",
       "reminderSameDay": "same day",
       "reminderDayBefore": "day before",
       "undoLog": "Undo",
@@ -1342,6 +1339,7 @@
     "missedCount": "Not logged",
     "emptyMonth": "No habit was scheduled in this month.",
     "futureMonth": "This month has not arrived yet.",
+    "emptyStat": "no data",
     "loading": "Loading",
     "loadError": "Could not load the calendar. Please try again.",
     "dayDetail": {
@@ -1632,7 +1630,6 @@
     },
     "templates": {
       "title": "Ideas",
-      "loadError": "The ideas did not open. Try again.",
       "browse": "Browse ideas",
       "back": "Back to conversation",
       "search": "Search ideas",
@@ -1868,9 +1865,7 @@
     "fileSizeError": "File must be under 1 MB.",
     "fileReadError": "Couldn't read that file. Please try again.",
     "fileAttached": "Attached file \"{name}\":",
-    "historyError": "We could not load the conversation. Try again.",
-    "imageError": "This image did not load. Try again.",
-    "sendError": "The message was not sent. Try again.",
+    "sendError": "Failed to send message. Please try again.",
     "timeoutError": "The request timed out. Please try again.",
     "dailyBudgetReached": "You've reached the AI limit of your plan. I'll be back when it renews.",
     "limitReachedError": "You've used today's AI messages. More arrive at midnight, your time.",
@@ -2988,7 +2983,6 @@
       "sendNeedsShorterMessage": "Shorten your message to send.",
       "emailLockedReason": "Managed by your account.",
       "sendNeedsProfile": "Wait for your account to load before sending.",
-      "accountError": "The server did not send your email, and the reply needs it. Try again.",
       "sendIncomplete": "Choose a subject and add a message to send.",
       "sendNeedsSubject": "Choose a subject to send.",
       "sendNeedsMessage": "Add a message to send."
@@ -3123,7 +3117,6 @@
       "share": "Share link",
       "completed": "Successful referrals",
       "pending": "Pending",
-      "loadError": "We could not load your invitation. Try again.",
       "actionFailed": "That action did not work. Try again."
     },
     "share": {
@@ -3160,7 +3153,6 @@
     "entry": "Share progress",
     "loading": "Preparing your card…",
     "empty": "Log a few habits first to build a card worth sharing.",
-    "failTitle": "Your card|did not open",
     "error": "Couldn't load your recap. Please try again.",
     "share": "Share",
     "periodQuestion": "Which period do you want to share?",
@@ -3263,6 +3255,7 @@
   "privacy": {
     "close": "Close privacy policy",
     "title": "Privacy policy",
+    "headerTitle": "Privacy",
     "lastUpdated": "Last updated: December 2026",
     "intro": {
       "title": "Introduction",
@@ -3970,7 +3963,6 @@
         "managePlayHint": "You subscribed through Google Play, so billing is handled there. Changing plan or canceling happens in the Play subscriptions dashboard."
       },
       "error": "Couldn't load billing details",
-      "errorNext": "The server did not send your plan. Try again in a few minutes.",
       "retry": "Try again",
       "portalFailed": "The portal did not open.",
       "storeFailed": "The subscription settings did not open.",
@@ -4051,15 +4043,6 @@
       "referralAlready": "This account was already referred.",
       "referralCap": "You've reached the referral limit.",
       "subscriptionInactive": "No active subscription found.",
-      "subscriptionActive": "You already have an active subscription.",
-      "appStorePurchaseInactive": "This App Store purchase isn't active.",
-      "googleEmailUnavailable": "Google did not share an email address. Allow email access and try again.",
-      "habitEnded": "This habit has ended. Change its end date, then copy it.",
-      "skipUndoConflict": "This habit changed after the skip, so the skip stays.",
-      "streakRepairUnavailable": "There is no streak to repair for yesterday.",
-      "streakGapUncovered": "Those days do not cover the whole gap. Choose the missing ones too.",
-      "noPushDevice": "No device on this account receives notifications yet. Turn them on in Settings.",
-      "conversationUnreadable": "This conversation could not be read. Start a new one.",
       "playPurchaseInactive": "This Google Play purchase isn't active.",
       "playPurchaseMismatch": "This purchase belongs to a different account.",
       "paymentUnavailable": "Payments are temporarily unavailable. Please try again soon.",
@@ -4115,8 +4098,8 @@
       "createError": "Could not create the goal. Try again.",
       "title": "What do you want to reach?",
       "description": "What do you want to reach?",
-      "descriptionPlaceholder": "e.g. Read 12 books this year",
-      "streakDescriptionPlaceholder": "e.g. Days at the gym",
+      "descriptionPlaceholder": "e.g., Read 12 books this year",
+      "streakDescriptionPlaceholder": "e.g., Days at the gym",
       "targetValue": "Quantity",
       "unit": "Unit",
       "unitPlaceholder": "e.g. books",
@@ -4241,9 +4224,7 @@
     "back": "Back to Progress",
     "title": "Progress",
     "loading": "Loading your progress",
-    "error": "The server did not send your progress. Try again in a few minutes.",
-    "goalError": "The server did not send this goal. Try again in a few minutes.",
-    "goalsError": "The server did not send your goals. Try again in a few minutes.",
+    "error": "We could not load your progress. Check the connection and try again.",
     "retry": "Try again",
     "goalGoneTitle": "This goal|does not exist any more",
     "goalGoneLine": "It was deleted, or the link is old.",
@@ -4553,10 +4534,11 @@
   "toast": {
     "errors": {
       "validation": "Please check your input and try again",
-      "notFound": "We did not find what you were looking for",
+      "notFound": "The requested resource was not found",
       "conflict": "This action conflicts with existing data",
       "tooManyRequests": "Too many requests. Please wait a moment.",
-      "server": "The server has a problem. Try again in a few minutes."
+      "server": "Something went wrong. Please try again later.",
+      "unknown": "An unexpected error occurred"
     }
   },
   "streakDisplay": {
@@ -4600,6 +4582,7 @@
     "apiKeys": "API Keys",
     "apiKeysDescription": "API keys let external tools access your Orbit data on your behalf",
     "createKey": "Create key",
+    "revealHeading": "API Key Created",
     "noKeys": "No API keys yet",
     "keyName": "Where will you use it?",
     "keyNamePlaceholder": "e.g. Claude Desktop",
@@ -4718,11 +4701,12 @@
       "title": "Select habits"
     },
     "failTitle": "Today|did not open",
-    "loadError": "The server did not send your day. Try again in a few minutes."
+    "loadError": "We could not load your day. Check the connection and try again."
   },
   "terms": {
     "close": "Close terms of use",
     "title": "Terms of use",
+    "headerTitle": "Terms",
     "lastUpdated": "Last updated: December 2026",
     "intro": {
       "title": "Agreement",

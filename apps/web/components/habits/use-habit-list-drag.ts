@@ -22,7 +22,7 @@ function withoutDraggedDescendants(items: DragItem[], draggedItem: DragItem): Dr
 }
 
 type HabitListDragInputs = {
-  visibilityState: Pick<ReturnType<typeof useHabitListVisibility>, 'visibility' | 'waitsForNextDate'>
+  visibilityState: Pick<ReturnType<typeof useHabitListVisibility>, 'visibility'>
   view: HabitView
   roots: Pick<ReturnType<typeof useHabitListRoots>, 'habits'>
   queries: Pick<ReturnType<typeof useHabitListQueries>, 'todayStr' | 'habitsById' | 'getChildren' | 'reorderHabitsMut' | 'locale' | 't'>
@@ -31,7 +31,7 @@ type HabitListDragInputs = {
 }
 
 export function useHabitListDrag(visibilityState: HabitListDragInputs['visibilityState'], view: HabitListDragInputs['view'], roots: HabitListDragInputs['roots'], queries: HabitListDragInputs['queries'], collapse: HabitListDragInputs['collapse'], isSelectMode: HabitListDragInputs['isSelectMode']) {
-  const { visibility, waitsForNextDate } = visibilityState
+  const { visibility } = visibilityState
   const { habits } = roots
   const { todayStr, habitsById, getChildren, reorderHabitsMut, locale, t } = queries
   const { collapsedIds, setCollapsedIds } = collapse
@@ -41,7 +41,7 @@ export function useHabitListDrag(visibilityState: HabitListDragInputs['visibilit
     listContainerRef.current = element
     return measureRef(element)
   }, [measureRef])
-  const buckets = useMemo(() => view === 'all' ? buildHabitDateBuckets(habits, todayStr, waitsForNextDate) : null, [habits, todayStr, view, waitsForNextDate])
+  const buckets = useMemo(() => view === 'all' ? buildHabitDateBuckets(habits, todayStr) : null, [habits, todayStr, view])
   const dragItems = useMemo<DragItem[]>(() => {
     const ordered = buckets?.flatMap((bucket) => bucket.habits) ?? habits
     return buildDragItemsFlat(ordered, collapsedIds, visibility.getVisibleChildren, view, maxInlineDepth)

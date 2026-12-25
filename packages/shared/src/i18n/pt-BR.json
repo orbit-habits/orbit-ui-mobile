@@ -79,7 +79,6 @@
     "bellWithCount": "Avisos não lidos: {count}",
     "empty": "Nenhum aviso por enquanto",
     "loadError": "Não foi possível carregar os avisos",
-    "loadErrorNext": "O servidor não enviou os avisos. Tente de novo em alguns minutos.",
     "loadMoreError": "Não foi possível carregar os avisos mais antigos.",
     "markReadError": "Não foi possível marcar o aviso como lido. Tente de novo.",
     "markAllReadError": "Não foi possível marcar os avisos como lidos. Tente de novo.",
@@ -151,7 +150,6 @@
     "create": "Criar",
     "search": "Buscar...",
     "error": "Ocorreu um erro",
-    "longWait": "O servidor está demorando para responder. A página abre sozinha quando ele responder.",
     "retry": "Tentar de novo",
     "selected": "{n, plural, =0 {# selecionados} one {# selecionado} other {# selecionados}}",
     "selectAll": "Selecionar tudo",
@@ -566,6 +564,7 @@
       },
       "reminder": {
         "question": "Quer lembrete às {time}?",
+        "line": "Eu aviso 15 minutos antes e de novo na hora.",
         "yes": "Sim, quero",
         "no": "Agora não"
       },
@@ -682,8 +681,7 @@
     "todayBoundary": {
       "lastLoggable": "Este é o dia mais antigo que você pode registrar.",
       "readOnly": "Só dá para registrar até 7 dias atrás. Aqui você ainda pode editar, mover e apagar.",
-      "future": "Este dia ainda não chegou. Você pode registrar o que não tem hora marcada.",
-      "doneToday": "Feito hoje. Você pode registrar de novo no próximo dia."
+      "future": "Este dia ainda não chegou. Você pode registrar o que não tem hora marcada."
     },
     "emptyState": "Nenhum hábito ainda",
     "count": "{n, plural, =0 {nenhum hábito} one {um hábito} other {# hábitos}}",
@@ -715,7 +713,7 @@
       "open": "Abrir {name}",
       "next": "Próxima",
       "previous": "Anterior",
-      "loadError": "Não foi possível carregar os hábitos. Tente de novo."
+      "loadError": "Não foi possível carregar os hábitos."
     },
     "createHabit": "Criar hábito",
     "createTask": "Criar tarefa",
@@ -852,7 +850,7 @@
       "repeatMinutes": "{count, plural, =0 {# minutos} one {# minuto} other {# minutos}}",
       "repeatHours": "{count, plural, =0 {# horas} one {# hora} other {# horas}}",
       "repeatStart": "Quando começo a repetir?",
-      "repeatAllDay": "O dia todo",
+      "repeatAllDay": "Dia todo?",
       "repeatActiveStart": "Te aviso a partir de que horas?",
       "repeatActiveEnd": "Até que horas te aviso?",
       "repeatInvalid": "Escolha um intervalo e dois horários diferentes, ou permita lembretes o dia todo.",
@@ -1021,11 +1019,9 @@
       "reminderHoursAfter": "horas depois",
       "reminderDayAfter": "dia depois",
       "reminderDaysAfter": "dias depois",
-      "reminderAddOffset": "Outro intervalo",
-      "reminderAddClock": "Hora marcada",
-      "reminderLess": "Menos tempo",
-      "reminderMore": "Mais tempo",
+      "reminderAdd": "Adicionar horário",
       "reminderCustomLabel": "Quanto tempo?",
+      "reminderCustom": "Personalizado...",
       "reminderUnitMin": "minutos",
       "reminderUnitHours": "horas",
       "reminderUnitDays": "dias",
@@ -1038,6 +1034,7 @@
       "invalidScheduledReminderTime": "Horário de lembrete inválido",
       "duplicateScheduledReminder": "Esse lembrete está repetido",
       "reminderMinimumOne": "Defina pelo menos um horário de lembrete",
+      "scheduledReminderTimePlaceholder": "HH:MM",
       "daysOnlyForDaily": "Dias específicos só valem para hábitos diários",
       "tags": "Tags",
       "searchTags": "Buscar tags",
@@ -1060,7 +1057,6 @@
       "suggestedTagsLabel": "Sugeridas",
       "noTagSuggestions": "Nenhuma sugestão encontrada",
       "suggestTagsError": "Não foi possível sugerir tags. Tente novamente.",
-      "deleteTagError": "A tag não foi apagada. Tente de novo.",
       "slipAlert": "Alertas de deslize",
       "slipAlertDescription": "Eu mando um incentivo antes dos horários de deslize.",
       "checklist": "Checklist",
@@ -1084,10 +1080,12 @@
       "checklistItemLimit": "Adicione até 50 itens ao checklist",
       "checklistItemTooLong": "Encurte cada item do checklist para até 500 caracteres",
       "removeEndDate": "Remover data de término",
+      "removeReminder": "Remover lembrete",
       "reminderLastRequired": "Mantenha pelo menos um lembrete. Para não ter nenhum, desligue os lembretes.",
       "reminderPermissionNeeded": "Os lembretes só vão chegar neste aparelho depois que você ativar as notificações.",
       "reminderSettingsDescription": "Abre as configurações de notificações em uma nova aba, mantendo o rascunho do formulário.",
       "reminderSettingsHint": "Abre a página do Orbit nas configurações do sistema.",
+      "removeScheduledReminder": "Remover lembrete",
       "removeSubHabit": "Remover sub-hábito",
       "editTag": "Editar tag",
       "deleteTag": "Apagar tag",
@@ -1160,7 +1158,6 @@
       "screenTitle": "Hábito",
       "loading": "Carregando hábito",
       "loadError": "Não foi possível carregar este hábito.",
-      "linkError": "Este link não abriu. Tente de novo.",
       "dayHabitsLoading": "Carregando os hábitos deste dia",
       "dayHabitsLoadError": "Não foi possível carregar os hábitos deste dia.",
       "logsError": "Não foi possível carregar a atividade.",
@@ -1206,7 +1203,7 @@
       "futureWord": "futuro",
       "readOnlyWord": "somente leitura",
       "ofWord": "de",
-      "reminderHabitTime": "na hora",
+      "reminderHabitTime": "hora do hábito",
       "reminderSameDay": "no dia",
       "reminderDayBefore": "na véspera",
       "undoLog": "Desfazer",
@@ -1342,6 +1339,7 @@
     "missedCount": "Sem registro",
     "emptyMonth": "Nenhum hábito estava agendado neste mês.",
     "futureMonth": "Este mês ainda não chegou.",
+    "emptyStat": "sem dados",
     "loading": "Carregando",
     "loadError": "Não foi possível carregar o calendário. Tente de novo.",
     "dayDetail": {
@@ -1632,7 +1630,6 @@
     },
     "templates": {
       "title": "Ideias",
-      "loadError": "As ideias não abriram. Tente de novo.",
       "browse": "Ver ideias",
       "back": "Voltar à conversa",
       "search": "Buscar ideias",
@@ -1868,8 +1865,6 @@
     "fileSizeError": "O arquivo precisa ter menos de 1 MB.",
     "fileReadError": "Não foi possível ler esse arquivo. Tente de novo.",
     "fileAttached": "Arquivo anexado \"{name}\":",
-    "historyError": "Não foi possível carregar a conversa. Tente de novo.",
-    "imageError": "Esta imagem não carregou. Tente de novo.",
     "sendError": "Não foi possível enviar a mensagem. Tente de novo.",
     "timeoutError": "A resposta demorou demais. Tente de novo.",
     "dailyBudgetReached": "Você chegou ao limite de IA do seu plano. Eu volto quando ele renovar.",
@@ -2988,7 +2983,6 @@
       "sendNeedsShorterMessage": "Encurte sua mensagem para enviar.",
       "emailLockedReason": "Definido pela sua conta.",
       "sendNeedsProfile": "Aguarde sua conta carregar para enviar.",
-      "accountError": "O servidor não enviou seu e-mail, e a resposta depende dele. Tente de novo.",
       "sendIncomplete": "Escolha um assunto e escreva uma mensagem para enviar.",
       "sendNeedsSubject": "Escolha um assunto para enviar.",
       "sendNeedsMessage": "Escreva uma mensagem para enviar."
@@ -3123,7 +3117,6 @@
       "share": "Compartilhar link",
       "completed": "Indicações concluídas",
       "pending": "Pendentes",
-      "loadError": "Não foi possível carregar seu convite. Tente de novo.",
       "actionFailed": "Não foi possível concluir. Tente de novo."
     },
     "share": {
@@ -3160,7 +3153,6 @@
     "entry": "Compartilhar progresso",
     "loading": "Preparando seu card…",
     "empty": "Registre alguns hábitos primeiro para criar um card que valha a pena compartilhar.",
-    "failTitle": "Seu card|não abriu",
     "error": "Não foi possível carregar seu resumo. Tente novamente.",
     "share": "Compartilhar",
     "periodQuestion": "Qual período você quer compartilhar?",
@@ -3263,6 +3255,7 @@
   "privacy": {
     "close": "Fechar política de privacidade",
     "title": "Política de privacidade",
+    "headerTitle": "Privacidade",
     "lastUpdated": "Última atualização: dezembro de 2026",
     "intro": {
       "title": "Introdução",
@@ -3802,7 +3795,7 @@
         "wrappedTitle": "Orbit Wrapped",
         "wrappedDesc": "O Orbit Wrapped transforma um período concluído em um resumo para você rever e compartilhar.",
         "milestoneShareTitle": "Compartilhar um marco",
-        "milestoneShareDesc": "Ao alcançar um marco de sequência ou conquista, você pode compartilhar o card fora do Orbit.",
+        "milestoneShareDesc": "Ao alcançar um marco de sequência ou conquista, você pode compartilhar o cartão fora do Orbit.",
         "referralsTitle": "Links de indicação",
         "referralsDesc": "Compartilhe seu link pessoal de indicação no Perfil para convidar alguém para o Orbit."
       },
@@ -3970,7 +3963,6 @@
         "managePlayHint": "Você assinou pelo Google Play, então a cobrança é feita por lá. Para trocar de plano ou cancelar, use o painel de assinaturas do Play."
       },
       "error": "Não foi possível carregar os detalhes de cobrança",
-      "errorNext": "O servidor não enviou seu plano. Tente de novo em alguns minutos.",
       "retry": "Tentar de novo",
       "portalFailed": "O portal não abriu.",
       "storeFailed": "As configurações da assinatura não abriram.",
@@ -4051,15 +4043,6 @@
       "referralAlready": "Esta conta já foi indicada.",
       "referralCap": "Você chegou ao limite de indicações.",
       "subscriptionInactive": "Não encontramos nenhuma assinatura ativa.",
-      "subscriptionActive": "Você já tem uma assinatura ativa.",
-      "appStorePurchaseInactive": "Esta compra da App Store não está ativa.",
-      "googleEmailUnavailable": "O Google não compartilhou um e-mail. Permita o acesso ao e-mail e tente de novo.",
-      "habitEnded": "Este hábito já terminou. Mude a data de fim dele e faça a cópia depois.",
-      "skipUndoConflict": "Este hábito mudou depois de ser pulado, então ele continua pulado.",
-      "streakRepairUnavailable": "Não há sequência para reparar ontem.",
-      "streakGapUncovered": "Esses dias não cobrem todo o intervalo. Escolha também os que faltam.",
-      "noPushDevice": "Nenhum aparelho desta conta recebe notificações ainda. Ative em Configurações.",
-      "conversationUnreadable": "Não deu para ler esta conversa. Comece outra.",
       "playPurchaseInactive": "Esta compra do Google Play não está ativa.",
       "playPurchaseMismatch": "Esta compra é de outra conta.",
       "paymentUnavailable": "Os pagamentos estão indisponíveis no momento. Tente daqui a pouco.",
@@ -4241,9 +4224,7 @@
     "back": "Voltar ao Progresso",
     "title": "Progresso",
     "loading": "Carregando seu progresso",
-    "error": "O servidor não enviou seu progresso. Tente de novo em alguns minutos.",
-    "goalError": "O servidor não enviou esta meta. Tente de novo em alguns minutos.",
-    "goalsError": "O servidor não enviou suas metas. Tente de novo em alguns minutos.",
+    "error": "Não foi possível carregar seu progresso. Verifique a conexão e tente de novo.",
     "retry": "Tentar de novo",
     "goalGoneTitle": "Esta meta|não existe mais",
     "goalGoneLine": "Ela foi apagada, ou o link é antigo.",
@@ -4556,7 +4537,8 @@
       "notFound": "Não encontramos o que você procurava",
       "conflict": "Esta ação entra em conflito com dados que já existem",
       "tooManyRequests": "Foram muitas tentativas. Espere um instante.",
-      "server": "O servidor está com problema. Tente de novo em alguns minutos."
+      "server": "Algo deu errado. Tente de novo mais tarde.",
+      "unknown": "Ocorreu um erro inesperado"
     }
   },
   "streakDisplay": {
@@ -4600,6 +4582,7 @@
     "apiKeys": "Chaves de API",
     "apiKeysDescription": "As chaves de API deixam ferramentas externas acessarem seus dados do Orbit",
     "createKey": "Criar chave",
+    "revealHeading": "Chave de API criada",
     "noKeys": "Nenhuma chave de API ainda",
     "keyName": "Onde você vai usar a chave?",
     "keyNamePlaceholder": "ex: Claude Desktop",
@@ -4718,11 +4701,12 @@
       "title": "Selecionar hábitos"
     },
     "failTitle": "Hoje|não abriu",
-    "loadError": "O servidor não enviou seu dia. Tente de novo em alguns minutos."
+    "loadError": "Não foi possível carregar seu dia. Verifique a conexão e tente de novo."
   },
   "terms": {
     "close": "Fechar termos de uso",
     "title": "Termos de uso",
+    "headerTitle": "Termos",
     "lastUpdated": "Última atualização: dezembro de 2026",
     "intro": {
       "title": "Aceitação dos termos",

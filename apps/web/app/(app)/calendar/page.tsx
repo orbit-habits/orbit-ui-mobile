@@ -60,7 +60,7 @@ function CalendarScreenBody({ state, top, side, children }: Readonly<{ state: Ca
   if (profile && activeError) return <CalendarLoadError top={top} head={<CalendarTurn {...turn} />} onRetry={() => void activeRefresh()} error={new Error(activeError)} />
   if (!profile || (view === 'month' ? isLoading && !monthSlide : rangeLoading)) {
     return (
-      <PageScreen name={t('nav.calendar')} top={top} head={profile ? <CalendarTurn {...turn} /> : <CalendarLoadingTurn />} scene={CALENDAR_LOADING_SCENE} talk side={<CalendarLoadingSide />} scrollKey={view}>
+      <PageScreen name={t('nav.calendar')} top={top} head={profile ? <CalendarTurn {...turn} /> : <CalendarLoadingTurn />} scene={CALENDAR_LOADING_SCENE} talk side={side ? <CalendarLoadingSide /> : undefined} scrollKey={view}>
         <CalendarLoadingBody label={t('calendar.loading')} view={view} />
       </PageScreen>
     )

@@ -34,18 +34,15 @@ export function chunkBulkItems<T>(items: readonly T[], size: number = MAX_BULK_O
  * Creates habits in requests of at most the API limit and merges the per-item results into one.
  * A request that fails marks its own items as failed, so the earlier requests keep their result.
  * When no request succeeds, the first error is thrown.
- * No request starts after `isCurrent` says that the account changed, so no habit of one account goes to the next one.
  */
 export async function createHabitsInChunks<THabit extends { title: string }>(
   habits: readonly THabit[],
   send: (chunk: THabit[]) => Promise<BulkCreateResponse>,
-  isCurrent: () => boolean = () => true,
 ): Promise<BulkCreateResponse> {
   const results: BulkCreateResponse['results'] = []
   let firstError: Error | undefined
   let succeeded = false
   for (const chunk of chunkBulkItems(habits)) {
-    if (!isCurrent()) break
     try {
       const response = await send(chunk)
       succeeded = true

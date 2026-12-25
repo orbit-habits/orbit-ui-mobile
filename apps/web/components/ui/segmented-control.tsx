@@ -5,7 +5,6 @@ import * as Primitive from '@radix-ui/react-radio-group'
 import { useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
 import * as Menu from './dropdown-menu'
 import { ChevronDown } from './icons'
-import { useFocusHandoff } from '@/hooks/use-focus-handoff'
 import { observeResize } from '@/lib/shared-resize-observer'
 
 const LINES = [{ fit: 'large', look: 'k-views' }, { fit: 'small', look: 'k-views k-less' }] as const
@@ -19,15 +18,31 @@ function placeAfter(key: string, place: number, count: number) {
   return (place + (key === 'ArrowRight' || key === 'ArrowDown' ? 1 : -1) + count) % count
 }
 
+const HANDOFF = 'segmentedFocus'
+
+function leaveFocusForNextControl(label: string, value: string) {
+  document.body.dataset[HANDOFF] = `${label}\n${value}`
+  queueMicrotask(() => { delete document.body.dataset[HANDOFF] })
+}
+
 const widthOf = (line: Element) => line.lastElementChild!.getBoundingClientRect().right - line.firstElementChild!.getBoundingClientRect().left
 
 /** The views of a place, as words in one line. They get smaller, and then fold into a menu, when the line has no room. */
 export function SegmentedControl<TValue extends string>({ options, value, onChange, label, disabled = false }: Readonly<SegmentedControlProps<TValue>>) {
   const frame = useRef<HTMLDivElement>(null)
   const pending = useRef<string | null>(null)
-  const [fit, setFit] = useState<Fit>()
+  const [fit, setFit] = useState<Fit>('large')
   const labels = options.map((option) => option.label).join('\n')
-  useFocusHandoff(frame, label)
+  useLayoutEffect(() => {
+    const element = frame.current!
+    const [handoffLabel, value] = (document.body.dataset[HANDOFF] ?? '').split('\n')
+    delete document.body.dataset[HANDOFF]
+    if (handoffLabel === label && !element.contains(document.activeElement)) element.querySelector<HTMLButtonElement>(`button[role="radio"][value="${value}"]`)?.focus()
+    return () => {
+      const active = document.activeElement
+      if (active instanceof HTMLButtonElement && element.contains(active)) leaveFocusForNextControl(label, active.value)
+    }
+  }, [label])
   useLayoutEffect(() => {
     const element = frame.current!
     const lines = [...element.querySelectorAll('[data-view-measure]')]
@@ -57,7 +72,7 @@ export function SegmentedControl<TValue extends string>({ options, value, onChan
   }
   const selected = options.find((option) => option.value === value)!
   return (
-    <div ref={frame} data-segmented-control="" data-fitted={fit ? '' : undefined} className="k-views-frame">
+    <div ref={frame} data-segmented-control="" className="k-views-frame">
       {LINES.map((line) => <div key={line.fit} aria-hidden="true" data-view-measure="" className={line.look}>{options.map((option) => <span key={option.value}>{option.label}</span>)}</div>)}
       {fit === 'menu' ? (
         <Menu.Root>

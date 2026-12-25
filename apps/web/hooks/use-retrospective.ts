@@ -18,7 +18,7 @@ export function useProgressRetrospective(period: RetrospectivePeriod = 'month', 
       fetchJson(
         buildRetrospectiveRequestUrl(period, locale),
         retrospectiveResponseSchema,
-        { handlesPayGate: true },
+        { handlesPayGate: true, handlesError: true },
       ),
     enabled,
     staleTime: QUERY_STALE_TIMES.gamification,

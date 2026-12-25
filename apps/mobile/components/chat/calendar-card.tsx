@@ -1,4 +1,3 @@
-import type { ComponentProps } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useChatNavigation } from '@/hooks/use-chat-navigation'
 import { Text, View } from 'react-native'
@@ -9,22 +8,12 @@ import type { CalendarCard as CalendarCardData } from '@orbit/shared/types/chat'
 import type { BlockFrameItem } from '@orbit/shared/contracts/blocks'
 import { EventRow } from '@/components/dates/event-row'
 import { BlockFrame } from './read-block-frame'
-import { ReadBlockError } from './read-block-error'
 import { IconButton } from '@/components/ui/icon-button'
 import { Plus, RefreshCw } from '@/components/ui/icons'
 import { useTimeFormat } from '@/hooks/use-time-format'
 import { useProfile } from '@/hooks/use-profile'
 import { useCalendars } from '@/hooks/use-calendars'
 import { useCalendarEvents } from '@/hooks/use-calendar-events'
-
-function CalendarBlockError({ errorKey, ...read }: Readonly<{ errorKey: string | null }> & ComponentProps<typeof ReadBlockError>) {
-  const { t } = useTranslation()
-  const { currentScheme, currentTheme } = useAppTheme()
-  const tokens = createTokensV2(currentScheme, currentTheme)
-  if (errorKey === null) return null
-  if (errorKey === 'chat.liveBlock.error') return <ReadBlockError {...read} />
-  return <Text accessibilityRole="alert" style={{ color: tokens.statusBadText, fontSize: 14 }}>{t(errorKey)}</Text>
-}
 
 export function CalendarCard({ calendarCard }: Readonly<{ calendarCard: CalendarCardData }>) {
   const { t } = useTranslation()
@@ -63,6 +52,6 @@ export function CalendarCard({ calendarCard }: Readonly<{ calendarCard: Calendar
   return <View style={{ width: '100%' }}>
     <BlockFrame {...frameState} title={t('chat.calendarCard.title')} count={calendarCard.events.length} items={items}
       body={calendarCard.events.length === 0 ? <Text style={{ color: tokens.fg3, fontSize: 14 }}>{t('chat.calendarCard.empty')}</Text> : undefined}
-      actions={<>{reconnectRequired ? <IconButton label={t('chat.calendarCard.open')} onClick={() => navigate({ pathname: '/calendar', params: { import: '1' } })}><RefreshCw size={20} accessible={false} /></IconButton> : null}<CalendarBlockError errorKey={errorKey} query={eventsQuery} state={frameState.state} /></>} />
+      actions={<>{reconnectRequired ? <IconButton label={t('chat.calendarCard.open')} onClick={() => navigate({ pathname: '/calendar', params: { import: '1' } })}><RefreshCw size={20} accessible={false} /></IconButton> : null}{errorKey ? <Text accessibilityRole="alert" style={{ color: tokens.statusBadText, fontSize: 14 }}>{t(errorKey)}</Text> : null}</>} />
   </View>
 }

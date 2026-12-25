@@ -13,7 +13,7 @@ import en from '@orbit/shared/i18n/en.json'
 import { AstraConversation } from '@/components/chat/conversation'
 import { useChatStore } from '@/stores/chat-store'
 import { resolveWebThemeVariables } from '@/lib/theme-dom'
-import { endEntrances, loadAppFonts } from '@/__tests__/support/app-fonts'
+import { loadAppFonts } from '@/__tests__/support/app-fonts'
 import { closeChrome, registerChromeLaunchHook, type Browser, type BrowserLaunch } from '@/__tests__/support/chromium'
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }))
@@ -128,7 +128,6 @@ describe('Astra pending reply geometry in Chromium', () => {
       rerender(content())
       await page.locator(`.${theme}`).evaluate((element, markup) => { element.innerHTML = markup }, container.innerHTML)
       expect(await page.locator('[data-astra-pending]').count()).toBe(0)
-      await endEntrances(page)
       const reply = await page.locator('[data-bubble-role="ai"]').boundingBox()
       expect(reply).not.toBeNull()
       expect(reply!.x).toBeCloseTo(position!.x, 1)

@@ -6,7 +6,6 @@ import { useLocale, useTranslations } from 'next-intl'
 import { formatGoalMetricsDate, getGoalMetricsStatusPresentation } from '@orbit/shared/utils'
 import type { GoalListCard as GoalListCardData, GoalListCardItem } from '@orbit/shared/types/chat'
 import { BlockFrame } from './read-block-frame'
-import { ReadBlockError } from './read-block-error'
 import { ProgressBar } from '@/components/ui/progress-bar'
 import { useGoals } from '@/hooks/use-goals'
 import { liveBlockState } from '@orbit/shared/chat/live-block-state'
@@ -44,7 +43,7 @@ export function GoalListCard({ goalList, onOpenGoal }: Readonly<{ goalList: Goal
     <div className="w-full">
       <BlockFrame {...frameState} title={t('chat.goalList.title')} items={items} body={items.length === 0 ? <p className="text-sm text-[var(--fg-3)]">{t('chat.goalList.empty')}</p> : undefined} actions={(
         <>
-          <ReadBlockError query={goals} state={frameState.state} />
+          {goals.isError ? <p role="alert" className="text-sm text-[var(--status-bad-text)]">{t('chat.liveBlock.error')}</p> : null}
         </>
       )} />
     </div>

@@ -69,7 +69,7 @@ async function renderIn(locale: keyof typeof catalogs) {
 
 const hosts = () => tree.root.findAll((node) => typeof node.type === 'string')
 const texts = () => hosts().filter((node) => String(node.type) === 'Text').map((node) => renderedText(node.props.children))
-const pressable = (name: string): ReactTestInstance | undefined => hosts().find((node) => typeof node.props.onPress === 'function' && (node.props.accessibilityLabel ?? renderedText(node.props.children)) === name)
+const pressable = (name: string): ReactTestInstance | undefined => hosts().find((node) => typeof node.props.onPress === 'function' && node.props.accessibilityLabel === name)
 const press = (name: string) => renderer.act(() => { (pressable(name)!.props.onPress as () => void)() })
 
 describe('Progresso root habits to avoid (Android)', () => {
@@ -104,19 +104,6 @@ describe('Progresso root habits to avoid (Android)', () => {
     await vi.waitFor(async () => {
       await settle()
       expect(pressable('Sugar, 10 days without a slip')).toBeDefined()
-    })
-  })
-  it('says one failure with one retry when the window and the habits both fail, and the retry reads both again', async () => {
-    api.status = 500
-    api.window = 500
-    await renderIn('pt-BR')
-    expect(texts().join(' ')).toContain(ptBR.progressSun.errorTitle.replace('|', ' '))
-    expect(texts()).not.toContain(ptBR.goals.form.habitsError)
-    api.status = 200
-    await press(ptBR.progressScreen.retry)
-    await vi.waitFor(async () => {
-      await settle()
-      expect(pressable('Sugar, 10 dias sem deslize')).toBeDefined()
     })
   })
 })

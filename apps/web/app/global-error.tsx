@@ -6,7 +6,6 @@ import { geist, geistMono, spaceGrotesk } from './fonts'
 import { NextIntlClientProvider } from 'next-intl'
 import enCatalog from '@orbit/shared/i18n/en.json'
 import ptCatalog from '@orbit/shared/i18n/pt-BR.json'
-import { resolveSystemLocale } from '@orbit/shared/utils'
 import { FailureScreen } from '@/components/ui/failure-screen'
 import { mediaQueryMatches } from '@/lib/media-query'
 import { getSavedTheme } from '@/stores/theme-store'
@@ -42,8 +41,7 @@ const DEFAULT_CLIENT_PREFS = 'en|dark'
 const emptySubscribe = () => () => {}
 
 function readClientPrefs(): string {
-  const cookieLocale = readCookie('i18n_locale')
-  const locale = cookieLocale === 'en' || cookieLocale === 'pt-BR' ? cookieLocale : resolveSystemLocale(navigator.language)
+  const locale = readCookie('i18n_locale') === 'pt-BR' ? 'pt-BR' : 'en'
   const theme = getSavedTheme()
     ?? (mediaQueryMatches('(prefers-color-scheme: light)') ? 'light' : 'dark')
   return `${locale}|${theme}`

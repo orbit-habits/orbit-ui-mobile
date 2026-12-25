@@ -14,10 +14,9 @@ import { CalendarHabitRow } from '@/components/calendar/calendar-habit-row'
 import { RetryWay } from '@/components/kit/ways'
 import { ListRow } from '@/components/ui/list-row'
 import { VirtualRows } from '@/components/ui/virtual-rows'
-import { dayHabitHeight } from '@/lib/row-heights'
-import type { RowRoom } from '@/lib/text-lines'
 
-const rowHeight = ({ entry }: { entry: CalendarDayEntry }, room: RowRoom) => dayHabitHeight({ title: entry.title, timed: Boolean(entry.dueTime) }, room)
+const ROW_HEIGHT = 58
+const rowHeight = () => ROW_HEIGHT
 
 interface CalendarDayDetailProps {
   loadingLabel?: string
@@ -29,6 +28,7 @@ interface CalendarDayDetailProps {
   showEventSource?: boolean
   calendarEventsState: CalendarEventsDisplayState
   onRetryCalendarEvents: () => void
+  onReconnectCalendarEvents?: () => void
   onOpenCalendarImport: (eventId: string | null) => void
   onViewPro: () => void
   onCreateHabit?: () => void

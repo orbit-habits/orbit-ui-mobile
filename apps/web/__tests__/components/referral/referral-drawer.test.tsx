@@ -22,6 +22,7 @@ let mockStats: { successfulReferrals: number; maxReferrals: number; pendingRefer
 const mockReferralUrl = 'https://app.useorbit.org/ref/abc123'
 let mockIsLoading = false
 let mockIsError = false
+let mockError: { message: string } | null = null
 
 vi.mock('@/hooks/use-referral', () => ({
   useReferral: () => ({
@@ -29,6 +30,7 @@ vi.mock('@/hooks/use-referral', () => ({
     referralUrl: mockReferralUrl,
     isLoading: mockIsLoading,
     isError: mockIsError,
+    error: mockError,
   }),
 }))
 
@@ -46,6 +48,7 @@ describe('ReferralDrawer', () => {
     mockStats = null
     mockIsLoading = false
     mockIsError = false
+    mockError = null
   })
 
   it.each(['en', 'pt-BR'])('describes the real Pro-days offer and shares it in %s', (locale) => {
@@ -88,8 +91,9 @@ describe('ReferralDrawer', () => {
 
   it('shows error state', () => {
     mockIsError = true
+    mockError = { message: 'Failed to load' }
     render(<ReferralDrawer open={true} onOpenChange={vi.fn()} />)
-    expect(screen.getByText('referral.drawer.loadError')).toBeInTheDocument()
+    expect(screen.getByText('Failed to load')).toBeInTheDocument()
   })
 
   it('shows referral URL when loaded', () => {
@@ -262,7 +266,7 @@ describe('ReferralDrawer', () => {
 
   it.each([
     ['loading', () => { mockIsLoading = true }],
-    ['failed', () => { mockIsError = true }],
+    ['failed', () => { mockIsError = true; mockError = { message: 'unavailable' } }],
   ])('offers no Share while the referral is %s', (_state, arrange) => {
     Object.defineProperty(navigator, 'share', { configurable: true, value: vi.fn() })
     arrange()

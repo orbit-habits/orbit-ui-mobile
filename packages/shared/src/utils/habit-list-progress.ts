@@ -20,33 +20,9 @@ export function formatHabitDateBucketLabel(key: string, today: string, locale: s
   return formatLocaleDate(new Date(`${key}T12:00:00`), locale, { weekday: 'long', month: 'short', day: 'numeric', year: 'numeric' })
 }
 
-type NextDateHabit = Pick<NormalizedHabit, 'id' | 'isBadHabit' | 'isLoggedInRange' | 'dueDate' | 'endDate' | 'frequencyUnit'>
-
-/**
- * DESIGN.md, Information architecture: on All "a done habit waits behind `Show completed`". With it off, a repeating habit
- * done today shows its next occurrence under its next date, and a habit that a person has just logged stays in place.
- * The next date comes from the server row: the optimistic log marks a repeating habit completed and keeps its old due date.
- */
-export function createAllViewNextDateReader(
-  view: HabitVisibilityView,
-  showCompleted: boolean,
-  recentlyCompletedIds: ReadonlySet<string>,
-  today: string,
-): (habit: NextDateHabit) => boolean {
-  if (view !== 'all' || showCompleted) return () => false
-  return (habit) => habit.isLoggedInRange && !habit.isBadHabit && habit.frequencyUnit != null && habit.dueDate > today
-    && !(habit.endDate && habit.dueDate > habit.endDate) && !recentlyCompletedIds.has(habit.id)
-}
-
-/** The row of a habit that waits for its next date: its next occurrence is still open. */
-export function asNextOccurrence<T extends Pick<NormalizedHabit, 'isCompleted' | 'isLoggedInRange'>>(habit: T): T {
-  return { ...habit, isCompleted: false, isLoggedInRange: false }
-}
-
 export function buildHabitDateBuckets(
   habits: NormalizedHabit[],
   today: string,
-  waitsForNextDate: (habit: NormalizedHabit) => boolean = () => false,
 ): HabitDateBucket[] {
   const overdue: NormalizedHabit[] = []
   const groups = new Map<string, NormalizedHabit[]>()
@@ -65,7 +41,7 @@ export function buildHabitDateBuckets(
       continue
     }
 
-    const key = waitsForNextDate(habit) ? due : habit.isLoggedInRange || due < today ? today : due
+    const key = habit.isLoggedInRange || due < today ? today : due
     const group = groups.get(key) ?? []
     group.push(habit)
     groups.set(key, group)

@@ -5,7 +5,7 @@ import { buildCalendarDayMap } from '../utils/habits'
 import { createMockHabitScheduleChild, createMockHabitScheduleItem } from './factories'
 import type { CalendarMonthResponse, HabitScheduleChild } from '../types/habit'
 import { formatAPIDate } from '../utils/dates'
-import { formatCalendarSpanEnds, formatCalendarSpanLong, formatCalendarSpanTitle, isCalendarMonthToCome, resolveCalendarMonthDisplayState } from '../utils/calendar-month-state'
+import { formatCalendarSpanEnds, formatCalendarSpanLong, formatCalendarSpanTitle, resolveCalendarMonthDisplayState } from '../utils/calendar-month-state'
 import { makeMonthlyChildDaySchedule } from '../test-support/habit-detail-fixtures'
 
 function entry(status: CalendarDayEntry['status'], habitId = 'h'): CalendarDayEntry {
@@ -147,10 +147,6 @@ describe('the calendar figures of a habit to avoid and of an open day', () => {
     expect(figures([[9, [entry('missed')]], [10, [entry('completed'), entry('upcoming', 'open'), bad('upcoming')]]], 10))
       .toEqual({ totalLogs: 1, missed: 1, bestStreak: 1, hasEntries: true })
   })
-})
-
-it.each([[new Date(2026, 6, 1), true], [new Date(2027, 0, 1), true], [new Date(2026, 5, 1), false], [new Date(2025, 11, 1), false]])('knows from the date alone whether %s is a month to come', (month, toCome) => {
-  expect(isCalendarMonthToCome(month, '2026-06-15')).toBe(toCome)
 })
 
 describe('resolveCalendarMonthDisplayState', () => {

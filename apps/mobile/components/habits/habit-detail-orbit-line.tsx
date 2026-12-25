@@ -23,13 +23,13 @@ export function useHabitAsk(habit: NormalizedHabit) {
   }
 }
 
-/** One fact of the last turns, as a line of text. A habit with no turn done shows nothing, because a count of zero reads as a miss. A turn of a habit to avoid counts as done when it has no slip, so its line says that the person avoided it. `keepsRoom` holds the place of the line while it is not known, so the page under it never moves. */
-export function HabitDetailOrbitLine({ habit, recent, keepsRoom = false }: Readonly<{ habit: Pick<NormalizedHabit, 'isBadHabit'>; recent: HabitRecentTurns | null; keepsRoom?: boolean }>) {
+/** One fact of the last turns, as a line of text. A habit with no turn done shows nothing, because a count of zero reads as a miss. A turn of a habit to avoid counts as done when it has no slip, so its line says that the person avoided it. */
+export function HabitDetailOrbitLine({ habit, recent }: Readonly<{ habit: Pick<NormalizedHabit, 'isBadHabit'>; recent: HabitRecentTurns | null }>) {
   const { t } = useTranslation()
   const facts = habit.isBadHabit ? 'habits.detail.orbit.turnsFree' : 'habits.detail.orbit.turns'
   return (
     <View testID="habit-detail-orbit-line" style={{ alignItems: 'flex-start', gap: 4 }}>
-      {recent ? <Lead>{t(`${facts}.${recent.unit}`, { done: recent.done, total: recent.total, every: recent.every })}</Lead> : keepsRoom ? <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants"><Lead>{'\u00a0'}</Lead></View> : null}
+      {recent ? <Lead>{t(`${facts}.${recent.unit}`, { done: recent.done, total: recent.total, every: recent.every })}</Lead> : null}
     </View>
   )
 }

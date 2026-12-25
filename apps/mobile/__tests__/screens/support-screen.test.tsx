@@ -451,13 +451,12 @@ describe('SupportScreen', () => {
     expect(mocks.setItem.mock.calls.filter(([key]) => key !== 'orbit-ui-store')).toEqual([])
   })
 
-  it('says that the email did not come when the profile did not load', async () => {
+  it('leaves the reply line out when the profile did not load', async () => {
     mocks.profile = null
     mocks.profileFailed = true
     const tree = await renderScreen()
     mocks.profileFailed = false
     expect(findReplyEmail(tree.root)).toBeUndefined()
-    expect(tree.root.findAll((node) => node.type === 'Text' && node.props.accessibilityRole === 'alert' && node.props.children === 'profile.support.accountError').length).toBe(1)
   })
 
   it('keeps the reply field locked while the profile loads', async () => {

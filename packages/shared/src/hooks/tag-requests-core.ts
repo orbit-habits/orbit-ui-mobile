@@ -92,7 +92,7 @@ export function createTagRequests(input: TagRequestInput): TagRequests {
       try {
         await tags.deleteTag(id, (tagId) => input.deleteTag(tagId))
       } catch (error: unknown) {
-        setDeleteError(getFriendlyErrorMessage(error, translate, 'habits.form.deleteTagError', 'tag'))
+        setDeleteError(getFriendlyErrorMessage(error, translate, 'toast.errors.unknown', 'tag'))
         if (extractBackendStatus(error) !== 409) input.reportError(error)
       }
     },

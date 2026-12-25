@@ -48,14 +48,13 @@ import {
   resolveSupportedLocale,
   toggleSelectedId,
   createHabitSetupApplication,
-  buildSubHabitRequest,
-  buildCreateHabitRequest,
 } from '@orbit/shared/utils'
 import type { HabitPhraseFormOwnership } from '@orbit/shared/utils'
 import { useUIStore } from '@/stores/ui-store'
 import { habitSuggestionCreateValues } from '@orbit/shared/chat'
 import type { HabitSuggestionDraft } from '@orbit/shared/types'
 import type { NormalizedHabit } from '@orbit/shared/types/habit'
+import { buildSubHabitRequest, buildCreateHabitRequest } from '@/lib/habit-request-builders'
 import {
   MAX_ACTIVE_HABITS,
   MAX_GOALS_PER_HABIT,

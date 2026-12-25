@@ -2,19 +2,11 @@ import type { BackendLoginResponse } from '@orbit/shared/types/auth'
 import { useSyncExternalStore } from 'react'
 import { APP_LINK_ORIGIN } from '@/lib/app-link-origin'
 import * as SecureStore from 'expo-secure-store'
-import { createAuthReturnUrlAttempt, isAuthReturnUrlAttemptCurrent } from './auth-flow'
+import { createAuthReturnUrlAttempt } from './auth-flow'
 
 export const AUTH_CALLBACK_URL = `${APP_LINK_ORIGIN}/auth-callback`
-const GOOGLE_AUTH_ATTEMPTS_KEY = 'google_auth_attempt'
+const GOOGLE_AUTH_ATTEMPT_KEY = 'google_auth_attempt'
 const GOOGLE_AUTH_ATTEMPT_WINDOW_MS = 10 * 60 * 1000
-// WHY: SecureStore can refuse a value over 2048 bytes, and five attempts need about 1000 https://docs.expo.dev/versions/latest/sdk/securestore/
-const GOOGLE_AUTH_ATTEMPTS_KEPT = 5
-
-interface GoogleAuthAttempt {
-  verifier: string
-  state: string
-  startedAt: number
-}
 
 interface PendingGoogleAuthSessionState {
   callbackUrl: string | null
@@ -66,27 +58,6 @@ function queuePendingAttempt(operation: () => Promise<void>): Promise<void> {
   return result
 }
 
-function isGoogleAuthAttempt(entry: unknown): entry is GoogleAuthAttempt {
-  if (!entry || typeof entry !== 'object') return false
-  const { verifier, state, startedAt } = entry as Record<string, unknown>
-  return typeof verifier === 'string' && typeof state === 'string' && typeof startedAt === 'number'
-}
-
-async function readStoredAttempts(): Promise<GoogleAuthAttempt[]> {
-  const raw = await SecureStore.getItemAsync(GOOGLE_AUTH_ATTEMPTS_KEY)
-  if (!raw) return []
-  let stored: unknown
-  try { stored = JSON.parse(raw) } catch { return [] }
-  const now = Date.now()
-  return Array.isArray(stored) ? stored.filter(isGoogleAuthAttempt)
-    .filter(({ startedAt }) => startedAt <= now && now - startedAt < GOOGLE_AUTH_ATTEMPT_WINDOW_MS) : []
-}
-
-function writeStoredAttempts(attempts: GoogleAuthAttempt[]): Promise<void> {
-  return attempts.length > 0 ? SecureStore.setItemAsync(GOOGLE_AUTH_ATTEMPTS_KEY, JSON.stringify(attempts))
-    : SecureStore.deleteItemAsync(GOOGLE_AUTH_ATTEMPTS_KEY)
-}
-
 export function usePendingGoogleAuthSession() {
   return useSyncExternalStore(subscribe, snapshot, snapshot)
 }
@@ -117,12 +88,8 @@ export function markPendingGoogleAuthSession(returnUrlAttemptId: string, verifie
   pendingCredentials = { verifier, state }
   pendingGoogleAuthSession = { callbackUrl: null, isPending: true, returnUrlAttemptId }
   emit()
-  const attempt = { verifier, state, startedAt: Date.now() }
-  return queuePendingAttempt(async () => {
-    // WHY: A read that the phone refuses must not stop a new sign-in, and the write replaces the record https://docs.expo.dev/versions/latest/sdk/securestore/
-    const earlier = await readStoredAttempts().catch((): GoogleAuthAttempt[] => [])
-    await writeStoredAttempts([attempt, ...earlier].slice(0, GOOGLE_AUTH_ATTEMPTS_KEPT))
-  })
+  return queuePendingAttempt(() => SecureStore.setItemAsync(GOOGLE_AUTH_ATTEMPT_KEY,
+    JSON.stringify({ verifier, state, startedAt: Date.now() })))
 }
 
 export function getPendingGoogleAuthVerifier(state: string): string | null {
@@ -142,65 +109,58 @@ export function dismissPendingGoogleAuthSession(returnUrlAttemptId: string): str
   return null
 }
 
-function callbackState(callbackUrl: string): string | null {
-  const url = new URL(callbackUrl)
-  const states = url.searchParams.getAll('state')
-  return `${url.origin}${url.pathname}` === AUTH_CALLBACK_URL && states.length === 1 ? states[0] ?? null : null
-}
-
 export function setPendingGoogleAuthCallbackUrl(callbackUrl: string, returnUrlAttemptId?: string): boolean {
   if (returnUrlAttemptId !== undefined && pendingGoogleAuthSession.returnUrlAttemptId !== returnUrlAttemptId) return false
-  if (!pendingCredentials || callbackState(callbackUrl) !== pendingCredentials.state) return false
+  if (!pendingCredentials) return false
+  const url = new URL(callbackUrl)
+  if (`${url.origin}${url.pathname}` !== AUTH_CALLBACK_URL) return false
+  if (url.searchParams.getAll('state').length !== 1 || url.searchParams.get('state') !== pendingCredentials.state) return false
   pendingGoogleAuthSession = { ...pendingGoogleAuthSession, callbackUrl, isPending: false }
   emit()
   return true
 }
 
-/** Accepts the callback of each sign-in that this device started in the attempt window: a person can finish an earlier browser page, and Android can stop the app while the page is open. */
 export async function recoverPendingGoogleAuthCallbackUrl(callbackUrl: string): Promise<boolean> {
   await pendingAttemptOperation
-  if (setPendingGoogleAuthCallbackUrl(callbackUrl)) return true
-  const state = callbackState(callbackUrl)
+  if (pendingCredentials) return setPendingGoogleAuthCallbackUrl(callbackUrl)
+  const params = extractGoogleAuthParams(callbackUrl)
+  if (!params.state) return false
   const sessionBeforeRead = pendingGoogleAuthSession
-  if (state === null || sessionBeforeRead.callbackUrl !== null) return false
-  const attempt = (await readStoredAttempts()).find((entry) => entry.state === state)
+  const raw = await SecureStore.getItemAsync(GOOGLE_AUTH_ATTEMPT_KEY)
   if (pendingGoogleAuthSession !== sessionBeforeRead) return pendingGoogleAuthSession.callbackUrl === callbackUrl
-  if (!attempt) return false
-  pendingCredentials = { verifier: attempt.verifier, state }
-  const { returnUrlAttemptId } = sessionBeforeRead
-  if (returnUrlAttemptId === null || !isAuthReturnUrlAttemptCurrent(returnUrlAttemptId)) {
-    pendingGoogleAuthSession = { callbackUrl: null, isPending: true, returnUrlAttemptId: createAuthReturnUrlAttempt() }
-  }
-  return setPendingGoogleAuthCallbackUrl(callbackUrl)
-}
-
-/** Ends the attempt that the screen waits for. Its browser page can still finish the sign-in, so its saved record stays. */
-export function releasePendingGoogleAuthSession(): void {
-  pendingCredentials = null
-  pendingCompletion = null
-  pendingGoogleAuthSession = { callbackUrl: null, isPending: false, returnUrlAttemptId: null }
+  if (!raw) return false
+  let stored: unknown
+  try { stored = JSON.parse(raw) } catch { return false }
+  if (!stored || typeof stored !== 'object') return false
+  const record = stored as Record<string, unknown>
+  if (typeof record.verifier !== 'string' || typeof record.state !== 'string'
+    || typeof record.startedAt !== 'number' || record.state !== params.state
+    || record.startedAt > Date.now() || Date.now() - record.startedAt >= GOOGLE_AUTH_ATTEMPT_WINDOW_MS) return false
+  const returnUrlAttemptId = createAuthReturnUrlAttempt()
+  pendingCredentials = { verifier: record.verifier, state: record.state }
+  pendingGoogleAuthSession = { callbackUrl: null, isPending: true, returnUrlAttemptId }
   emit()
+  return setPendingGoogleAuthCallbackUrl(callbackUrl, returnUrlAttemptId)
 }
 
 export function clearPendingGoogleAuthSessionForLogin(): Promise<void> {
-  if (pendingCompletion && pendingCompletion.returnUrlAttemptId === pendingGoogleAuthSession.returnUrlAttemptId) pendingCredentials = null
-  else releasePendingGoogleAuthSession()
-  return queuePendingAttempt(() => SecureStore.deleteItemAsync(GOOGLE_AUTH_ATTEMPTS_KEY))
+  if (pendingCompletion && pendingCompletion.returnUrlAttemptId === pendingGoogleAuthSession.returnUrlAttemptId) {
+    pendingCredentials = null
+    return queuePendingAttempt(() => SecureStore.deleteItemAsync(GOOGLE_AUTH_ATTEMPT_KEY))
+  }
+  return clearPendingGoogleAuthSession()
 }
 
-/** Ends one attempt and removes its record. With no id it ends the current attempt and removes every record. */
 export function clearPendingGoogleAuthSession(returnUrlAttemptId?: string): Promise<void> {
-  if (returnUrlAttemptId === undefined) {
-    releasePendingGoogleAuthSession()
-    return queuePendingAttempt(() => SecureStore.deleteItemAsync(GOOGLE_AUTH_ATTEMPTS_KEY))
+  if (returnUrlAttemptId !== undefined && pendingGoogleAuthSession.returnUrlAttemptId !== returnUrlAttemptId) return Promise.resolve()
+  pendingCredentials = null
+  if (returnUrlAttemptId !== undefined && pendingCompletion?.returnUrlAttemptId === returnUrlAttemptId) {
+    return queuePendingAttempt(() => SecureStore.deleteItemAsync(GOOGLE_AUTH_ATTEMPT_KEY))
   }
-  if (pendingGoogleAuthSession.returnUrlAttemptId !== returnUrlAttemptId) return Promise.resolve()
-  const state = pendingCredentials?.state
-  if (pendingCompletion?.returnUrlAttemptId === returnUrlAttemptId) pendingCredentials = null
-  else releasePendingGoogleAuthSession()
-  return state === undefined ? Promise.resolve() : queuePendingAttempt(async () => {
-    await writeStoredAttempts((await readStoredAttempts()).filter((entry) => entry.state !== state))
-  })
+  pendingCompletion = null
+  pendingGoogleAuthSession = { callbackUrl: null, isPending: false, returnUrlAttemptId: null }
+  emit()
+  return queuePendingAttempt(() => SecureStore.deleteItemAsync(GOOGLE_AUTH_ATTEMPT_KEY))
 }
 
 export function completePendingGoogleAuthSession(

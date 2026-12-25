@@ -93,6 +93,8 @@ describe('mobile useSubscriptionPlans', () => {
     const result = await renderUseSubscriptionPlans()
 
     expect(result.plans?.couponPercentOff).toBe(20)
+    expect(result.formatPrice(999, 'usd')).toBe('$9.99')
+    expect(result.monthlyEquivalent(7999)).toBe(667)
   })
 
   it('forces a refetch whenever the plans hook mounts', async () => {

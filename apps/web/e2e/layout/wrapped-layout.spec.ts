@@ -33,8 +33,6 @@ for (const [locale, messages] of [['en', en], ['pt-BR', ptBr]] as const) {
 
         await page.goto('/wrapped')
         await page.evaluate(() => document.fonts.ready)
-        const start = page.getByRole('button', { name: messages.wrapped.start, exact: true })
-        await expect(start).toBeInViewport()
         const periods = page.getByRole('radiogroup', { name: messages.wrapped.periodGroup }).getByRole('radio')
         await expect(periods).toHaveCount(3)
         await expect(periods.and(page.locator('[aria-checked="true"]'))).toHaveCount(1)
@@ -44,6 +42,9 @@ for (const [locale, messages] of [['en', en], ['pt-BR', ptBr]] as const) {
           expect(box!.x).toBeGreaterThanOrEqual(0)
           expect(box!.x + box!.width).toBeLessThanOrEqual(width)
         }
+        const start = page.getByRole('button', { name: messages.wrapped.start, exact: true })
+        await expect(start).toBeInViewport()
+
         await start.click()
         const player = page.getByRole('dialog', { name: messages.wrapped.title })
         await expect(player.getByRole('progressbar')).toBeVisible()

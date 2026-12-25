@@ -27,12 +27,4 @@ export async function loadAppFonts(page: Page): Promise<void> {
     await Promise.all(['Geist', 'Space Grotesk', 'Geist Mono'].map((family) => document.fonts.load(`500 16px "${family}"`)))
     await document.fonts.ready
   })
-  await endEntrances(page)
-}
-
-/** Puts each part at the place where its entrance ends, so a slow machine never measures it on its way. An endless motion keeps running. */
-export async function endEntrances(page: Page): Promise<void> {
-  await page.evaluate(() => {
-    for (const animation of document.getAnimations()) if (Number.isFinite(animation.effect?.getComputedTiming().endTime)) animation.finish()
-  })
 }

@@ -1,7 +1,7 @@
 import type { HabitDetailUpdates, HabitListKey, HabitListSnapshots } from '@orbit/shared/query'
-import { snapshotHabitLists, discardCachedHabitSearches } from '@/lib/habit-mutation-helpers'
+import { snapshotHabitLists, restoreHabitLists, discardCachedHabitSearches } from '@/lib/habit-mutation-helpers'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { habitKeys, refetchHabitLists, tagKeys, QUERY_STALE_TIMES, restoreCachedHabitDetails, updateCachedHabitDetails, restoreCachedHabitLists } from '@orbit/shared/query'
+import { habitKeys, refetchHabitLists, tagKeys, QUERY_STALE_TIMES, restoreCachedHabitDetails, updateCachedHabitDetails } from '@orbit/shared/query'
 
 import { API } from '@orbit/shared/api'
 import type { HabitScheduleItem, SuggestTagsResponse } from '@orbit/shared/types/habit'
@@ -17,7 +17,6 @@ import {
 import { apiClient } from '@/lib/api-client'
 import {
   buildQueuedMutation,
-  cancelQueuedDeleteForUndo,
   createQueuedAck,
   createTempEntityId,
   isQueuedResult,
@@ -27,7 +26,6 @@ import {
 import { useTranslation } from 'react-i18next'
 import { useAppToast } from '@/hooks/use-app-toast'
 import { useUndoToast } from '@/hooks/use-undo-toast'
-import { useOfflineSyncStore } from '@/stores/offline-sync-store'
 
 export type { Tag } from '@orbit/shared/types/tag'
 
@@ -71,7 +69,7 @@ function restoreTagMutationContext(
     restoreQueryLists(queryClient, context.previousLists)
   }
   if (context?.previousHabitLists) {
-    restoreCachedHabitLists(queryClient, context.previousHabitLists)
+    restoreHabitLists(queryClient, context.previousHabitLists)
   }
   if (context?.previousHabitDetails) restoreCachedHabitDetails(queryClient, context.previousHabitDetails)
   if (context?.request) {
@@ -351,25 +349,11 @@ export function useDeleteTag() {
       })
     },
 
-    onSuccess: (data, tagId, context) => {
-      const queuedMutationId = isQueuedResult(data) ? data.queuedMutationId : undefined
-      showUndoToast(t('undo.tagDeleted'), () => {
-        if (!queuedMutationId) {
-          restoreTagMutation.mutate(tagId)
-          return
-        }
-        void cancelQueuedDeleteForUndo(queuedMutationId).then((outcome) => {
-          if (outcome !== 'replayed') {
-            restoreTagMutationContext(queryClient, context)
-            void invalidateTagMutationQueries(queryClient)
-          }
-          if (outcome === 'dropped') useOfflineSyncStore.getState().dismissDrop(queuedMutationId)
-          else if (outcome === 'replayed' || outcome === 'uncertain') restoreTagMutation.mutate(tagId)
-        })
-      }, queuedMutationId)
+    onSuccess: (_data, tagId) => {
+      showUndoToast(t('undo.tagDeleted'), () => restoreTagMutation.mutate(tagId))
     },
 
-    onMutate: async (tagId: string) => {
+    onMutate: async (tagId) => {
       await queryClient.cancelQueries({ queryKey: tagKeys.all })
       await queryClient.cancelQueries({ queryKey: habitKeys.lists() })
       await queryClient.cancelQueries({ queryKey: habitKeys.details() })

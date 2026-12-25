@@ -51,13 +51,6 @@ describe('Android habit detail Orbit line', () => {
     expect(line(tree)).not.toContain('habits.detail.orbit')
   })
 
-  it('holds the place of its line until the turns are known, and says nothing in it', async () => {
-    const tree = await mount(<HabitDetailOrbitLine habit={habit} recent={null} keepsRoom />)
-    expect(line(tree)).toContain('no-hide-descendants')
-    expect(line(tree)).toContain('\u00a0')
-    expect(line(tree)).not.toContain('habits.detail.orbit')
-  })
-
   it.each([['review', 'habit-detail:review:habit-1'], ['pause', 'habit-detail:pause:habit-1'], ['rename', 'habit-detail:rename:habit-1']] as const)('opens the Orbit conversation with the %s request about the habit and keeps a typed draft', async (kind, id) => {
     useChatStore.getState().setDraft('')
     const tree = await mount(<Ask kind={kind} />)

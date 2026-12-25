@@ -141,21 +141,6 @@ vi.mock('motion/react', async () => {
 })
 
 describe('web Today Astra owned surfaces', () => {
-  it('asks for the connection, and names no vague error, when Hoje does not load offline', () => {
-    mocks.profileReady = false
-    mocks.profileError = true
-    const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
-    try {
-      render(<TodayPageClient initialToday={mocks.view.nav.today} initialHabits={null} />)
-      expect(screen.getByText('offline.description')).toBeInTheDocument()
-      expect(screen.getByRole('button', { name: 'common.retry' })).toBeInTheDocument()
-    } finally {
-      online.mockRestore()
-      mocks.profileReady = true
-      mocks.profileError = false
-    }
-  })
-
   it('stands Hoje on its own failure page, with a way to try again, when the profile fails to load', () => {
     mocks.profileReady = false
     mocks.profileError = true

@@ -294,10 +294,9 @@ describe('CommandPalette', () => {
     )
   })
 
-  it('keeps the reason of a refused Skip inside the palette while its mutation settles', async () => {
-    mockSkipHabitMutate.mockImplementation((_input, callbacks: { onError?: (error: Error) => void }) => {
-      useAppToastStore.getState().showError('This habit has ended.')
-      callbacks.onError?.(new Error('Skip failed'))
+  it('keeps failed Skip feedback inside the palette while its mutation settles', async () => {
+    mockSkipHabitMutate.mockImplementation((_input, callbacks: { onError: (error: Error) => void }) => {
+      callbacks.onError(new Error('Skip failed'))
     })
     await renderPaletteContent(
       <CommandPaletteBackground>
@@ -311,7 +310,7 @@ describe('CommandPalette', () => {
 
     const palette = screen.getByRole('dialog', { name: 'command.title' })
     expect(document.querySelector('[data-command-palette-background]')).toHaveAttribute('inert')
-    await waitFor(() => expect(palette.querySelector('[role="alert"]')).toHaveTextContent('This habit has ended.'))
+    await waitFor(() => expect(palette.querySelector('[role="alert"]')).toHaveTextContent('errors.updateHabit'))
     expect(palette.querySelector('[role="alert"]')).toHaveAttribute('aria-live', 'polite')
     expect(mockSkipHabitMutate).toHaveBeenCalledOnce()
   })
@@ -362,7 +361,7 @@ describe('CommandPalette', () => {
     const background = document.querySelector('[data-command-palette-background]')
     expect(background).toHaveAttribute('inert')
     expect(mockSkipHabitMutate).toHaveBeenCalledWith(
-      { habitId: 'h1' }, { onSuccess: expect.any(Function) },
+      { habitId: 'h1' }, expect.objectContaining({ onError: expect.any(Function) }),
     )
     await waitFor(() => expect(palette.querySelector('[role="alert"]')).toHaveTextContent('Account changed'))
     const reloadButton = screen.getByRole('button', { name: 'Reload' })

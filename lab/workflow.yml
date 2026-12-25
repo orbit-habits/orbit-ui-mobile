@@ -1,0 +1,88 @@
+name: Main suites
+
+# Lives only on the branch chore/measure-perf: it measures the web app, and it is never merged.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  build:
+    name: Build ${{ matrix.version }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix: { version: [before, after] }
+    env: { GH_TOKEN: "${{ github.token }}" }
+    steps:
+      - uses: actions/checkout@v7
+        with: { fetch-depth: 1 }
+      - id: plan
+        run: |
+          for k in key ref port; do echo "$k=$(jq -r ".${{ matrix.version }}.$k" lab/plan.json)" >> "$GITHUB_OUTPUT"; done
+          count() { gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=$1&per_page=20" --jq '[.artifacts[]|select(.expired|not)]|length'; }
+          echo "lab_web=$(count "lab-web-$(jq -r '.${{ matrix.version }}.key' lab/plan.json)")" >> "$GITHUB_OUTPUT"
+          echo "lab_api=$(count lab-api)" >> "$GITHUB_OUTPUT"
+          cat "$GITHUB_OUTPUT"
+      - if: steps.plan.outputs.lab_web == '0' && matrix.version == 'before'
+        uses: actions/checkout@v7
+        with: { ref: "${{ steps.plan.outputs.ref }}", path: old }
+      - if: steps.plan.outputs.lab_web == '0'
+        uses: actions/setup-node@v7
+        with: { node-version: 22, package-manager-cache: false }
+      - if: steps.plan.outputs.lab_web == '0'
+        uses: ./.github/actions/restore-npm-cache
+      - if: steps.plan.outputs.lab_web == '0'
+        env:
+          API_BASE: http://localhost:5100
+          NEXT_PUBLIC_EVENT_API_BASE: http://localhost:5100
+          NEXT_PUBLIC_SITE_URL: http://localhost:${{ steps.plan.outputs.port }}
+          NEXT_TELEMETRY_DISABLED: "1"
+          ORBIT_HERMETIC_BUILD: "1"
+        run: bash lab/build.sh "${{ matrix.version == 'before' && 'old' || '.' }}"
+      - if: steps.plan.outputs.lab_web == '0'
+        uses: actions/upload-artifact@v7
+        with: { name: "lab-web-${{ steps.plan.outputs.key }}", path: "${{ runner.temp }}/web.tgz", if-no-files-found: error, retention-days: 3 }
+      - if: steps.plan.outputs.lab_api == '0' && matrix.version == 'before'
+        uses: actions/checkout@v7
+        with: { repository: orbit-habits/orbit-api, ref: f3020907f30d419370420bdddbde2231c8c33d76, path: api }
+      - if: steps.plan.outputs.lab_api == '0' && matrix.version == 'before'
+        uses: actions/setup-dotnet@v5
+        with: { global-json-file: api/global.json }
+      - if: steps.plan.outputs.lab_api == '0' && matrix.version == 'before'
+        run: cd api && dotnet publish src/Orbit.Api -c Release -o "$RUNNER_TEMP/api" --nologo -v q && tar -C "$RUNNER_TEMP/api" -czf "$RUNNER_TEMP/api.tgz" .
+      - if: steps.plan.outputs.lab_api == '0' && matrix.version == 'before'
+        uses: actions/upload-artifact@v7
+        with: { name: lab-api, path: "${{ runner.temp }}/api.tgz", if-no-files-found: error, retention-days: 3 }
+
+  measure:
+    name: Measure ${{ matrix.size }}
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix: { size: [wide, small] }
+    env: { GH_TOKEN: "${{ github.token }}", TZ: America/Sao_Paulo, SIZE: "${{ matrix.size }}" }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 22, package-manager-cache: false }
+      - uses: ./.github/actions/restore-npm-cache
+      - uses: actions/setup-dotnet@v5
+        with: { dotnet-version: 10.0.x }
+      - run: npm ci --prefer-offline --no-audit --fund=false --ignore-scripts
+      - uses: ./.github/actions/install-playwright-chromium
+      - run: bash lab/fetch.sh
+      - run: node lab/start.mjs
+      - run: node lab/drive.mjs
+      - if: always()
+        run: mkdir -p lab/out && cp "$RUNNER_TEMP"/lab-*.log lab/out/ 2>/dev/null || true
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: "perf-${{ matrix.size }}", path: lab/out, if-no-files-found: ignore, retention-days: 7 }

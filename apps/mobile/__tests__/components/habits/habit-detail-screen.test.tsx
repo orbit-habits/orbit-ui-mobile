@@ -81,6 +81,10 @@ function headerLog(root: TestNode) {
   return { props: { logged: button.props.children === 'habits.detail.undoLog', onPress: (button.props.onClick ?? button.props.onPress) as () => void, disabled: Boolean(button.props.disabled) } }
 }
 
+function headerLogReason(root: TestNode): string {
+  return (root.findAll((node) => node.type === 'Text' && node.props.importantForAccessibility === 'no').at(0)?.props.children as string | undefined) ?? ''
+}
+
 function pressPillButton(root: TestNode, label: string) {
   const action = findPillButton(root, label)
   const onClick = action?.props.onClick ?? action?.props.onPress
@@ -118,6 +122,7 @@ vi.mock('@/hooks/use-correct-habit-dose', () => ({ useCorrectHabitDose: () => ({
 const mocks = vi.hoisted(() => ({
   screenFocused: true,
   realTimeField: false,
+  realReminderSections: false,
   realHeaderRing: false,
   logs: [] as HabitLog[],
   metrics: {} as HabitMetrics,
@@ -142,7 +147,6 @@ const mocks = vi.hoisted(() => ({
   scopedHabitsByDate: new Map<string, Map<string, NormalizedHabit>>(),
   scopedRequests: [] as { dateFrom: string; includeOverdue: boolean }[],
   log: vi.fn(),
-  skip: vi.fn(),
   update: vi.fn(),
   updatePending: false,
   checklist: vi.fn(),
@@ -218,7 +222,7 @@ vi.mock('@/hooks/use-habit-queries', async (importOriginal) => {
 
 vi.mock('@/hooks/use-habit-logging', () => {
 
-return { useSkipHabit: () => ({ mutate: mocks.skip, mutateAsync: (input: unknown) => { mocks.skip(input); return Promise.reject(new Error('refused')) }, isPending: false }), useLogHabit: () => ({ mutate: mocks.log, mutateAsync: mocks.log }) }
+return { useSkipHabit: () => ({ mutateAsync: vi.fn(), isPending: false }), useLogHabit: () => ({ mutate: mocks.log, mutateAsync: mocks.log }) }
 })
 
 vi.mock('@/hooks/use-update-habit', () => ({
@@ -451,6 +455,20 @@ vi.mock('@/components/habits/use-linkable-goals', () => ({
 vi.mock('@/hooks/use-reminder-permission', () => ({
   useReminderPermission: (_enabled: boolean, onToggleReminder: () => void) => ({ toggleReminder: onToggleReminder, showNotice: false, openSettings: vi.fn() }),
 }))
+vi.mock('@/components/habits/habit-form-fields/reminder-section', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/components/habits/habit-form-fields/reminder-section')>()
+  const mockSection = ({ children, onReminderTimesChange }: { children?: React.ReactNode; onReminderTimesChange: (offsets: number[]) => void }) => React.createElement('ReminderSection', { testID: 'offset-reminders', onReminderTimesChange }, children)
+  return {
+    ReminderSection: (props: React.ComponentProps<typeof actual.ReminderSection>) => mocks.realReminderSections ? <actual.ReminderSection {...props} /> : mockSection(props),
+  }
+})
+vi.mock('@/components/habits/habit-form-fields/scheduled-reminder-section', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/components/habits/habit-form-fields/scheduled-reminder-section')>()
+  const mockSection = ({ onSetScheduledReminders }: { onSetScheduledReminders: (scheduled: { when: 'same_day'; time: string }[]) => void }) => React.createElement('ScheduledReminderSection', { testID: 'scheduled-reminders', onSetScheduledReminders, onRemoveScheduledReminders: () => onSetScheduledReminders([]) })
+  return {
+    ScheduledReminderSection: (props: React.ComponentProps<typeof actual.ScheduledReminderSection>) => mocks.realReminderSections ? <actual.ScheduledReminderSection {...props} /> : mockSection(props),
+  }
+})
 vi.mock('@/components/habits/habit-checklist', () => ({
   HabitChecklist: ({ interactive, editable, onToggle, onClear }: { interactive: boolean; editable: boolean; onToggle: (index: number) => void; onClear: () => void }) => React.createElement('HabitChecklist', { testID: 'habit-checklist', interactive, editable, onToggle, onClear }),
 }))
@@ -485,6 +503,7 @@ describe('HabitDetailScreen', () => {
     mocks.removeStorage.mockReset().mockResolvedValue(undefined)
     queryClient.clear()
     mocks.realTimeField = false;
+    mocks.realReminderSections = false;
     vi.useFakeTimers()
     vi.setSystemTime(new Date(2026, 7, 29, 12))
     clearOfflineQueue()
@@ -625,26 +644,6 @@ describe('HabitDetailScreen', () => {
     expect(checks).toHaveLength(1)
     TestRenderer.act(() => { checks[0]!.props.onPress() })
     expect(mocks.log).toHaveBeenCalled()
-  })
-
-  it.each([true, false])('shows a done child row with its due hint when the child has sub-habits=%s', (hasSubHabits) => {
-    vi.setSystemTime(new Date(2026, 7, 28, 12))
-    mocks.realHabitRows = true
-    mocks.scopedHabits.set('child-1', { ...makeScopedChild('2026-08-28'), hasSubHabits, dueDate: '2026-08-29' })
-    let tree!: ReturnType<typeof TestRenderer.create>
-    TestRenderer.act(() => { tree = TestRenderer.create(<HabitDetailScreen habitId="habit-1" />) })
-    const row = tree.root.findAll((node: TestNode) => typeof node.type === 'string' && node.props.testID === 'detail-child-row')[0]!
-    expect(renderedText(row)).toContain(hasSubHabits ? 'habits.schedule.nextDueTomorrow' : 'habits.schedule.dueTomorrow')
-  })
-
-  it('closes the check of a sub-habit on a past day outside its schedule', () => {
-    mocks.realHabitRows = true
-    mocks.scopedHabits.set('child-1', { ...makeScopedChild('2026-08-28'), frequencyUnit: 'Week', days: ['Monday'], dueDate: '2026-08-24', scheduledDates: [], isLoggedInRange: false, instances: [] })
-    let tree!: ReturnType<typeof TestRenderer.create>
-    TestRenderer.act(() => { tree = TestRenderer.create(<HabitDetailScreen habitId="habit-1" date="2026-08-28" />) })
-    const row = tree.root.findAll((node: TestNode) => typeof node.type === 'string' && node.props.testID === 'detail-child-row')[0]!
-    const check = row.findAll((node: TestNode) => typeof node.type === 'string' && node.props.accessibilityRole === 'checkbox')[0]!
-    expect(check.props.accessibilityState).toMatchObject({ checked: false, disabled: true })
   })
 
   it('groups the populated children and the creation row without empty status text', () => {
@@ -1585,11 +1584,11 @@ describe('HabitDetailScreen', () => {
     const link = section.findAllByType('Text').find((node: TestNode) => node.props.accessibilityLabel === 'http://example.org/second')!
     await TestRenderer.act(async () => { await link.props.onPress() })
     expect(externalLinks.openURL).toHaveBeenCalledExactlyOnceWith('http://example.org/second')
-    expect(textsOf(section)).toContain('habits.detail.linkError')
+    expect(textsOf(section)).toContain('common.error')
     await TestRenderer.act(async () => { pressPillButton(section, 'common.retry'); await Promise.resolve() })
     expect(externalLinks.openURL).toHaveBeenLastCalledWith('http://example.org/second')
     expect(externalLinks.openURL).toHaveBeenCalledTimes(2)
-    expect(textsOf(section)).not.toContain('habits.detail.linkError')
+    expect(textsOf(section)).not.toContain('common.error')
     expect(textsOf(section)).toContain('http://example.org/second')
   })
 
@@ -1601,7 +1600,7 @@ describe('HabitDetailScreen', () => {
     TestRenderer.act(() => { tree = TestRenderer.create(<HabitDetailScreen habitId="habit-1" />) })
     const link = tree.root.findByProps({ testID: 'habit-detail-description' }).findAllByType('Text').find((node: TestNode) => node.props.accessibilityLabel === 'https://example.com/first')!
     await TestRenderer.act(async () => { await link.props.onPress() })
-    const geometry = measureStartEdgeIconAction(tree, width, 'common.retry', 'habits.detail.linkError')
+    const geometry = measureStartEdgeIconAction(tree, width, 'common.retry', 'common.error')
     const detail = JSON.stringify(geometry)
     expect(geometry.texts, detail).toHaveLength(1)
     expect(geometry.paint.width, detail).toBe(44)
@@ -1677,7 +1676,7 @@ describe('HabitDetailScreen', () => {
     let tree: ReturnType<typeof TestRenderer.create>
     TestRenderer.act(() => { tree = TestRenderer.create(<HabitDetailScreen habitId="habit-1" />) })
     const header = tree!.root.findByProps({ testID: 'habit-detail-header-row' }).parent
-    expect(header.findAllByType('Text').some((node: { props: { children?: string } }) => node.props.children === '')).toBe(false)
+    expect(header.findAllByType('Text').some((node: { props: { children?: string; importantForAccessibility?: string } }) => node.props.children === '' && node.props.importantForAccessibility !== 'no')).toBe(false)
   })
 
   it('omits the empty read-only schedule row for a habit without a frequency', () => {
@@ -1739,28 +1738,6 @@ describe('HabitDetailScreen', () => {
       expect(useChatStore.getState().draft).toBe(draft)
       expect(useChatStore.getState().contextualSuggestion).toMatchObject({ id: 'habit-detail:review:habit-1', prompt })
     } else expect(useChatStore.getState().draft).toBe(prompt)
-  })
-
-  it('offers to reschedule a late task on the page of its past day', () => {
-    const late = (isOverdue: boolean) => new Map([['habit-1', { ...makeScopedParent(), frequencyUnit: null, frequencyQuantity: null, dueDate: '2026-08-28', isOverdue, isLoggedInRange: false, instances: [] }]])
-    mocks.scopedHabitsByDate = new Map([['2026-08-28', late(false)], ['2026-08-29', late(true)]])
-    let tree!: ReturnType<typeof TestRenderer.create>
-    TestRenderer.act(() => { tree = TestRenderer.create(<HabitDetailScreen habitId="habit-1" date="2026-08-28" />) })
-    const menu = tree.root.findAll((node: TestNode) => typeof node.props.onSelect === 'function' && Array.isArray(node.props.items))[0]!
-    expect(menu.props.items.map((item: { id: string }) => item.id)).toContain('reschedule')
-  })
-
-  it('leaves the reason of a refused skip on the screen', async () => {
-    useAppToastStore.setState({ currentToast: null, queue: [] })
-    mocks.skip.mockReset().mockImplementation(() => { useAppToastStore.getState().showError('This habit has ended.') })
-    let tree!: ReturnType<typeof TestRenderer.create>
-    TestRenderer.act(() => { tree = TestRenderer.create(<HabitDetailScreen habitId="habit-1" date="2026-08-28" />) })
-    const menu = tree.root.findAll((node: TestNode) => typeof node.props.onSelect === 'function' && Array.isArray(node.props.items))[0]!
-    expect(menu.props.items.map((item: { id: string }) => item.id)).toContain('skip')
-    await TestRenderer.act(async () => { menu.props.onSelect('skip'); await Promise.resolve() })
-    expect(mocks.skip).toHaveBeenCalledExactlyOnceWith({ habitId: 'habit-1', date: '2026-08-28' })
-    expect(useAppToastStore.getState().currentToast?.toast.message).toBe('This habit has ended.')
-    TestRenderer.act(() => tree.unmount())
   })
 
   it('reports a contained log failure only through the log hook', async () => {
@@ -2006,7 +1983,7 @@ describe('HabitDetailScreen', () => {
     TestRenderer.act(() => {
       tree = TestRenderer.create(<HabitDetailScreen habitId="habit-1" date="2026-08-19" />)
     })
-    expect(tree!.root.findAllByType('Text').filter((node: { props: { children?: string } }) => node.props.children === 'habits.todayBoundary.readOnly')).toHaveLength(1)
+    expect(tree!.root.findAllByType('Text').filter((node: { props: { children?: string; importantForAccessibility?: string } }) => node.props.children === 'habits.todayBoundary.readOnly' && node.props.importantForAccessibility !== 'no')).toHaveLength(1)
 
     await TestRenderer.act(async () => {
       tree!.root.findByProps({ testID: 'habit-checklist' }).props.onToggle(0)
@@ -2029,6 +2006,7 @@ describe('HabitDetailScreen', () => {
       vi.advanceTimersByTime(2_000)
     })
     expect(headerLog(tree!.root).props.disabled).toBe(true)
+    expect(headerLogReason(tree!.root)).toBe('habits.todayBoundary.readOnly')
     expect(tree!.root.findByProps({ testID: 'child-child-1' }).props.completionReadOnly).toBe(true)
     expect(textsOf(tree!.root)).toContain('habits.todayBoundary.readOnly')
   })

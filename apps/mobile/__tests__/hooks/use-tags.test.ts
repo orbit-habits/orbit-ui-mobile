@@ -496,7 +496,7 @@ describe('mobile tag hooks', () => {
     mutation.onSuccess!(result, 'tag-1', context)
     mutation.onSettled?.(result, null, 'tag-1', context)
 
-    expect(mocks.showUndoToast).toHaveBeenCalledWith('undo.tagDeleted', expect.any(Function), undefined)
+    expect(mocks.showUndoToast).toHaveBeenCalledWith('undo.tagDeleted', expect.any(Function))
     expect(mocks.queryClient.invalidateQueries).toHaveBeenCalled()
   })
 

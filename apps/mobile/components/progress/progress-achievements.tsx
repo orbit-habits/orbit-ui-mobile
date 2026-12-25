@@ -1,7 +1,7 @@
 import { StyleSheet, Text, View } from 'react-native'
 import { useRouter } from 'expo-router'
 import { useTranslation } from 'react-i18next'
-import { getGamificationLevelTitleKey, splitProgressAchievements } from '@orbit/shared/utils'
+import { getGamificationLevelTitleKey, visibleProgressAchievements } from '@orbit/shared/utils'
 import type { Achievement } from '@orbit/shared/types/gamification'
 import { BigTitle } from '@/components/kit/big-title'
 import { usePaperTokens } from '@/components/kit/paper'
@@ -60,7 +60,11 @@ export function AchievementsPage({ access }: Readonly<{ access: GamificationAcce
   }
   const profile = gamification.profile
   if (!profile) return null
-  const { earned, near, rest, total } = splitProgressAchievements(profile.achievements)
+  const visible = visibleProgressAchievements(profile.achievements)
+  const earned = visible.filter((item) => item.isEarned)
+  const open = visible.filter((item) => !item.isEarned)
+  const near = open.filter((item) => item.progressCurrent != null && item.progressTarget != null)
+  const rest = open.filter((item) => !near.includes(item))
   return (
     <PageScreen top={back} talk scene={{ act: 'perch', options: { target: 'lane', x: Math.max(0.06, Math.min(1, gamification.xpProgress / 100)), size: 0.5, looks: [['lane', 0.5, 0.5], ['medal', 0.5, 0.5, 0], ['medal', 0.5, 0.5, 2]] } }}>
       <BigTitle level={2}>{`${t('progressSun.levelWord', { level: profile.level })}|${t(getGamificationLevelTitleKey(profile.level))}`}</BigTitle>
@@ -79,7 +83,7 @@ export function AchievementsPage({ access }: Readonly<{ access: GamificationAcce
       <OpenRows items={near} near />
       <OpenRows items={rest} near={false} />
       <Space size="small" />
-      <Caption>{`${earned.length} / ${total}`}</Caption>
+      <Caption>{`${earned.length} / ${visible.length}`}</Caption>
     </PageScreen>
   )
 }

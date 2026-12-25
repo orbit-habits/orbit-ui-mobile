@@ -1,7 +1,5 @@
 # Continues the create flow from the first step to the last step: the When step opens only when the phrase has no day, the time step only when it has no time,
 # and the reminder step when the time is known. Ends where "Create habit" waits (the last step has no tab bar, so the plus of the bar is not there).
-# Ticket 3106: a text match ignores case, so "Every day" also finds the word "every day" of the sentence, and a tap on it opens the days again.
-# The answers are matched only in the desk, the dark panel under the sentence.
 appId: org.useorbit.app
 ---
 - extendedWaitUntil:
@@ -14,37 +12,19 @@ appId: org.useorbit.app
     commands:
       - runFlow:
           when:
-            visible:
-              text: "Every day|Todo dia"
-              childOf:
-                id: "desk"
+            visible: "Every day|Todo dia"
           commands:
-            - tapOn:
-                text: "Every day|Todo dia"
-                childOf:
-                  id: "desk"
+            - tapOn: "Every day|Todo dia"
       - runFlow:
           when:
-            visible:
-              text: "No set time|Sem hora"
-              childOf:
-                id: "desk"
+            visible: "No set time|Sem hora"
           commands:
-            - tapOn:
-                text: "No set time|Sem hora"
-                childOf:
-                  id: "desk"
+            - tapOn: "No set time|Sem hora"
       - runFlow:
           when:
-            visible:
-              text: "Not now|Agora não"
-              childOf:
-                id: "desk"
+            visible: "Not now|Agora não"
           commands:
-            - tapOn:
-                text: "Not now|Agora não"
-                childOf:
-                  id: "desk"
+            - tapOn: "Not now|Agora não"
       - extendedWaitUntil:
           visible: "Every day|Todo dia|No set time|Sem hora|Not now|Agora não|Create habit|Criar hábito"
           timeout: 20000

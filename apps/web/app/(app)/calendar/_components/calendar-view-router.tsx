@@ -1,7 +1,6 @@
-import { isCalendarMonthToCome } from '@orbit/shared/utils'
 import { useTranslations } from 'next-intl'
 import { resolveMotionPreset } from '@orbit/shared/theme'
-import { calendarDayLoadingLabel } from '@orbit/shared/utils/calendar-navigation'
+import { calendarDayLoadingLabel, calendarStatState } from '@orbit/shared/utils/calendar-navigation'
 import { useEffect, useRef, useSyncExternalStore, type ReactNode } from 'react'
 import { useAccountClockSeed } from '@/lib/account-clock'
 import { useViewportMatch } from '@/hooks/use-viewport-match'
@@ -50,6 +49,7 @@ export function CalendarDayPanel({ state, showTitle = true, onOpenEvents, onOpen
       showEventSource={showEventSource}
       calendarEventsState={calendarEventsState}
       onRetryCalendarEvents={() => void refetchCalendarEvents()}
+      onReconnectCalendarEvents={() => openImport(null)}
       onOpenCalendarImport={openImport}
       onOpenEvents={onOpenEvents}
       onOpenHabit={onOpenHabit}
@@ -81,7 +81,7 @@ function MonthBody({ state }: Readonly<{ state: CalendarScreenState }>) {
     )
   }
   const monthKey = format(currentMonth, 'yyyy-MM')
-  const sentence = isCalendarMonthToCome(currentMonth, todayKey) ? 'calendar.futureMonth' : monthDisplayState === 'empty' ? 'calendar.emptyMonth' : null
+  const sentence = monthDisplayState === 'future' ? 'calendar.futureMonth' : monthDisplayState === 'empty' ? 'calendar.emptyMonth' : null
   return (<>
     {sentence ? <Caption>{t(sentence)}</Caption> : null}
     <CalendarSlide direction={monthSlide} stepKey={monthKey} onTouchStart={handleTouchStart} onTouchEnd={handleTouchEnd} style={{ touchAction: 'pan-y' }}>
@@ -91,8 +91,9 @@ function MonthBody({ state }: Readonly<{ state: CalendarScreenState }>) {
 }
 
 function MonthStats({ state }: Readonly<{ state: CalendarScreenState }>) {
-  if (isCalendarMonthToCome(state.currentMonth, state.todayKey) || state.monthDisplayState === 'empty') return null
-  return <CalendarStats stats={state.monthStatTiles} loading={state.monthDisplayState === 'loading'} />
+  const t = useTranslations()
+  if (state.monthDisplayState === 'future' || state.monthDisplayState === 'empty') return null
+  return <CalendarStats stats={state.monthStatTiles} state={calendarStatState(state.monthDisplayState)} emptyLabel={t('calendar.emptyStat')} />
 }
 
 const VIEW_ORDER: readonly CalendarScreenState['view'][] = ['month', 'week', 'range', 'agenda']

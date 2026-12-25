@@ -1,14 +1,14 @@
 import type { HabitListSnapshots } from '@orbit/shared/query'
 import { useQueryClient } from '@tanstack/react-query'
 import { useHabitMutation } from './use-habit-mutation'
-import { habitKeys,habitListMutationKey,updateCachedHabitLists,restoreCachedHabitLists } from '@orbit/shared/query'
+import { habitKeys,habitListMutationKey } from '@orbit/shared/query'
 import { API } from '@orbit/shared/api'
 import { appendHabitDetailChild } from '@orbit/shared/utils'
 import type { CreateSubHabitRequest,HabitDetail } from '@orbit/shared/types/habit'
 import { type QueuedMarker,createTempEntityId } from '@/lib/offline-mutations'
 import { performQueuedApiMutation } from '@/lib/queued-api-mutation'
 import { optimisticInsertSubHabit,optimisticPatchHabit } from '@/lib/habit-optimistic-helpers'
-import { snapshotHabitLists,buildOptimisticSubHabit,finalizeHabitMutation } from '@/lib/habit-mutation-helpers'
+import { snapshotHabitLists,buildOptimisticSubHabit,updateHabitLists,restoreHabitLists,finalizeHabitMutation } from '@/lib/habit-mutation-helpers'
 
 type CreateSubHabitMutationInput = {
   parentId: string
@@ -55,7 +55,7 @@ export function useCreateSubHabit() {
       const tempId = createTempEntityId('habit')
       input.__offlineTempId = tempId
       const optimisticChild = buildOptimisticSubHabit(queryClient, parentId, tempId, data)
-      updateCachedHabitLists(queryClient, (items) =>
+      updateHabitLists(queryClient, (items) =>
         optimisticInsertSubHabit(
           optimisticPatchHabit(items, parentId, { hasSubHabits: true }),
           parentId,
@@ -71,7 +71,7 @@ export function useCreateSubHabit() {
 
     onError: (_err, variables, context) => {
       if (context?.previousLists) {
-        restoreCachedHabitLists(queryClient, context.previousLists)
+        restoreHabitLists(queryClient, context.previousLists)
       }
       if (context?.previousDetail) {
         queryClient.setQueryData(habitKeys.detail(variables.parentId), context.previousDetail)

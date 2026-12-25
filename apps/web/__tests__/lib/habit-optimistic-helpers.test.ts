@@ -1,5 +1,8 @@
 import { describe, it, expect } from 'vitest'
-import { optimisticPatchHabit } from '@/lib/habit-optimistic-helpers'
+import {
+  optimisticPatchHabit,
+  optimisticUpdateChecklist,
+} from '@/lib/habit-optimistic-helpers'
 import type { HabitScheduleItem, HabitScheduleChild, ChecklistItem } from '@orbit/shared/types/habit'
 
 function makeHabit(overrides: Partial<HabitScheduleItem> = {}): HabitScheduleItem {
@@ -41,13 +44,13 @@ function makeHabit(overrides: Partial<HabitScheduleItem> = {}): HabitScheduleIte
   } as unknown as HabitScheduleItem
 }
 
-describe('optimisticPatchHabit with a checklist', () => {
+describe('optimisticUpdateChecklist', () => {
   it('updates checklist items on a top-level habit', () => {
     const items = [makeHabit({ id: 'h1', checklistItems: [] })]
     const newItems: ChecklistItem[] = [
       { text: 'New item', isChecked: true },
     ]
-    const result = optimisticPatchHabit(items, 'h1', { checklistItems: newItems })
+    const result = optimisticUpdateChecklist(items, 'h1', newItems)
     expect(result[0]!.checklistItems).toEqual(newItems)
   })
 
@@ -58,17 +61,8 @@ describe('optimisticPatchHabit with a checklist', () => {
       children: [child] as unknown as HabitScheduleChild[],
     })
     const newItems: ChecklistItem[] = [{ text: 'Done', isChecked: true }]
-    const result = optimisticPatchHabit([parent], 'child1', { checklistItems: newItems })
+    const result = optimisticUpdateChecklist([parent], 'child1', newItems) as HabitScheduleItem[]
     expect(result[0]!.children[0]!.checklistItems).toEqual(newItems)
-  })
-
-  it('updates checklist items on a grandchild habit', () => {
-    const grandchild = makeHabit({ id: 'grandchild1', checklistItems: [] })
-    const child = makeHabit({ id: 'child1', children: [grandchild] as unknown as HabitScheduleChild[] })
-    const parent = makeHabit({ id: 'parent1', children: [child] as unknown as HabitScheduleChild[] })
-    const newItems: ChecklistItem[] = [{ text: 'Deep', isChecked: true }]
-    const result = optimisticPatchHabit([parent], 'grandchild1', { checklistItems: newItems })
-    expect(result[0]!.children[0]!.children[0]!.checklistItems).toEqual(newItems)
   })
 
   it('does not modify unrelated items', () => {
@@ -76,7 +70,7 @@ describe('optimisticPatchHabit with a checklist', () => {
       makeHabit({ id: 'h1', checklistItems: [{ text: 'A', isChecked: false }] }),
       makeHabit({ id: 'h2', checklistItems: [{ text: 'B', isChecked: false }] }),
     ]
-    const result = optimisticPatchHabit(items, 'h1', { checklistItems: [{ text: 'Updated', isChecked: true }] })
+    const result = optimisticUpdateChecklist(items, 'h1', [{ text: 'Updated', isChecked: true }])
     expect(result[1]!.checklistItems[0]!.text).toBe('B')
   })
 })

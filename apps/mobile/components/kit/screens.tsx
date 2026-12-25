@@ -159,7 +159,6 @@ export function PageScreen({ name, title, head, children, side, dock, top, scene
   const { left, right } = useScreen()
   const { bottom } = useSafeAreaInsets()
   const clearance = useShellScrollerClearance()
-  const below = useSpaceBelow(clearance === 0)
   const moved = useSceneMoved()
   const end = clearance === 0 ? bottom + SIZES.scroll.bottom : clearance
   const place = { paddingLeft: left, paddingRight: right, paddingTop: title || head ? 0 : SIZES.scroll.top, paddingBottom: dock ? SIZES.scroll.bottom : end }
@@ -171,7 +170,7 @@ export function PageScreen({ name, title, head, children, side, dock, top, scene
         {children}
         {side}
       </KeyboardAwareScrollView>}
-      {dock ? <View style={{ paddingLeft: left, paddingRight: right, paddingBottom: below }}>{dock}</View> : null}
+      {dock ? <View style={{ paddingLeft: left, paddingRight: right, paddingBottom: clearance === 0 ? bottom : 0 }}>{dock}</View> : null}
     </Screen>
   )
 }

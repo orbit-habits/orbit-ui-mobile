@@ -13,7 +13,7 @@ import {
 import { ReferralDrawer } from '@/components/referral/referral-drawer'
 import { useSheetHost } from '@/components/ui/sheet'
 import { PromptMoment } from '@/components/pro/prompt-moment'
-import { useEngagementPromptStore } from '@/stores/referral-prompt-store'
+import { useReferralPromptStore } from '@/stores/referral-prompt-store'
 import { useUIStore } from '@/stores/ui-store'
 
 
@@ -22,11 +22,11 @@ export function ReferralPrompt({ suppressed }: Readonly<{ suppressed: boolean }>
   'use no memo' // WHY: React Compiler would cache a query cache read, so it would not see new data. https://react.dev/reference/react-compiler/directives/use-no-memo
   const { t } = useTranslation()
   const queryClient = useQueryClient()
-  const armedPrompt = useEngagementPromptStore((state) => state.armedPrompt)
-  const markEngagementPrompted = useEngagementPromptStore(
+  const armedPrompt = useReferralPromptStore((state) => state.armedPrompt)
+  const markEngagementPrompted = useReferralPromptStore(
     (state) => state.markEngagementPrompted,
   )
-  const clearArmedMilestone = useEngagementPromptStore(
+  const clearArmedMilestone = useReferralPromptStore(
     (state) => state.clearArmedMilestone,
   )
   const celebrationInFlight = useUIStore(
@@ -58,7 +58,7 @@ export function ReferralPrompt({ suppressed }: Readonly<{ suppressed: boolean }>
 
     if (
       !canPromptEngagement(
-        useEngagementPromptStore.getState(),
+        useReferralPromptStore.getState(),
         armedMilestoneKey,
         new Date().toISOString(),
       )

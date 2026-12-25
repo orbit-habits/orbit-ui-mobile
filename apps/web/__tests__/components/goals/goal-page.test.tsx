@@ -9,7 +9,6 @@ import ptBR from '@orbit/shared/i18n/pt-BR.json'
 import { holdAccount } from '@/__tests__/support/account-change'
 import { TodayProvider } from '@/app/(app)/today-provider'
 import { useAppToastStore } from '@/stores/app-toast-store'
-import { usePageComposerSlot } from '@/stores/page-composer-slot'
 import { useUIStore } from '@/stores/ui-store'
 
 const server = vi.hoisted(() => ({ progress: vi.fn() }))
@@ -19,7 +18,7 @@ vi.mock('@/lib/actions/goals', async (original) => ({ ...await original<typeof i
 import { GoalPage } from '@/components/goals/goal-page'
 
 const metrics = { progressPercentage: 25, velocityPerDay: 0.2, projectedCompletionDate: null, daysToDeadline: null, trackingStatus: 'on_track', habitAdherence: [{ habitId: 'habit-1', habitTitle: 'Read', weeklyCompletionRate: 71.4, monthlyCompletionRate: 60, currentStreak: 3 }] }
-const api = { goal: createMockGoal(), status: 200, listed: true }
+const api = { goal: createMockGoal(), status: 200 }
 
 beforeEach(() => {
   holdAccount('user-1')
@@ -27,11 +26,10 @@ beforeEach(() => {
   server.progress.mockReset()
   api.goal = createMockGoal({ id: 'goal-1', title: 'Read 12 books', currentValue: 3, targetValue: 12, progressPercentage: 25, linkedHabits: [{ id: 'habit-1', title: 'Read' }] })
   api.status = 200
-  api.listed = true
   vi.stubGlobal('fetch', (input: RequestInfo | URL) => {
     const url = String(input instanceof Request ? input.url : input)
     if (url.includes(API.goals.detail('goal-1'))) return Promise.resolve(api.status === 200 ? Response.json({ goal: { ...api.goal, progressHistory: [] }, metrics }) : Response.json({ error: 'Server' }, { status: api.status }))
-    if (url.includes(API.goals.list)) return Promise.resolve(Response.json({ items: api.listed ? [api.goal] : [], page: 1, pageSize: 200, totalCount: api.listed ? 1 : 0, totalPages: 1 }))
+    if (url.includes(API.goals.list)) return Promise.resolve(Response.json({ items: [api.goal], page: 1, pageSize: 200, totalCount: 1, totalPages: 1 }))
     return Promise.resolve(Response.json({ error: 'Not stubbed' }, { status: 404 }))
   })
 })
@@ -112,16 +110,6 @@ describe('the goal page', () => {
     api.status = 500
     await open()
     expect(await screen.findByText(en.goals.detail.loadError)).toBeInTheDocument()
-  })
-
-  it('names the goal in the failure, and the message field is away from the skeleton to the failure, so nothing moves', async () => {
-    api.status = 500
-    api.listed = false
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-    render(<QueryClientProvider client={client}><NextIntlClientProvider locale="pt-BR" messages={ptBR}><TodayProvider><GoalPage goalId="goal-1" onBack={vi.fn()} /></TodayProvider></NextIntlClientProvider></QueryClientProvider>)
-    expect(usePageComposerSlot.getState().slot).toBe('none')
-    expect(await screen.findByRole('alert')).toHaveTextContent(ptBR.progressScreen.goalError)
-    expect(usePageComposerSlot.getState().slot).toBe('none')
   })
 
   it('asks before it drops a changed value, and says that a value over the target is capped', async () => {

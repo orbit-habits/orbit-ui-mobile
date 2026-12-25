@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { asNextOccurrence, buildHabitDateBuckets, createAllViewNextDateReader, formatHabitDateBucketLabel } from '../utils/habit-list-progress'
+import { buildHabitDateBuckets, formatHabitDateBucketLabel } from '../utils/habit-list-progress'
 import { createMockHabit } from './factories'
 import en from '../i18n/en.json'
 import ptBR from '../i18n/pt-BR.json'
@@ -42,41 +42,6 @@ describe('Todos date groups', () => {
       { key: TODAY, ids: ['done-today', 'open-today'] },
       { key: '2026-09-13', ids: ['open-tomorrow'] },
     ])
-  })
-
-  it('with Show completed off, moves a repeating habit done today to its next date, and keeps a just logged one in place', () => {
-    const habits = [
-      createMockHabit({ id: 'done-today', dueDate: '2026-09-13', isLoggedInRange: true }),
-      createMockHabit({ id: 'done-optimistic', dueDate: '2026-09-13', isLoggedInRange: true, isCompleted: true }),
-      createMockHabit({ id: 'just-logged', dueDate: '2026-09-13', isLoggedInRange: true }),
-      createMockHabit({ id: 'open-today', dueDate: TODAY }),
-    ]
-    const waits = createAllViewNextDateReader('all', false, new Set(['just-logged']), TODAY)
-    expect(buildHabitDateBuckets(habits, TODAY, waits).map((bucket) => ({ key: bucket.key, ids: bucket.habits.map((habit) => habit.id) }))).toEqual([
-      { key: TODAY, ids: ['just-logged', 'open-today'] },
-      { key: '2026-09-13', ids: ['done-today', 'done-optimistic'] },
-    ])
-  })
-
-  it('names only the repeating habits that are done today and have a later next date', () => {
-    const waits = createAllViewNextDateReader('all', false, new Set(), TODAY)
-    const doneToday = { dueDate: '2026-09-13', isLoggedInRange: true }
-    expect([
-      createMockHabit({ ...doneToday }),
-      createMockHabit({ ...doneToday, frequencyUnit: null, isCompleted: true }),
-      createMockHabit({ ...doneToday, isBadHabit: true }),
-      createMockHabit({ ...doneToday, endDate: TODAY }),
-      createMockHabit({ ...doneToday, dueDate: TODAY }),
-      createMockHabit({ dueDate: '2026-09-13' }),
-    ].map(waits)).toEqual([true, false, false, false, false, false])
-    expect(createAllViewNextDateReader('all', true, new Set(), TODAY)(createMockHabit(doneToday))).toBe(false)
-    expect(createAllViewNextDateReader('today', false, new Set(), TODAY)(createMockHabit(doneToday))).toBe(false)
-    expect(createAllViewNextDateReader('general', false, new Set(), TODAY)(createMockHabit(doneToday))).toBe(false)
-  })
-
-  it('shows the next occurrence of a waiting habit as open', () => {
-    const next = asNextOccurrence(createMockHabit({ dueDate: '2026-09-13', isLoggedInRange: true, isCompleted: true }))
-    expect({ isLoggedInRange: next.isLoggedInRange, isCompleted: next.isCompleted, dueDate: next.dueDate }).toEqual({ isLoggedInRange: false, isCompleted: false, dueDate: '2026-09-13' })
   })
 
   it.each([

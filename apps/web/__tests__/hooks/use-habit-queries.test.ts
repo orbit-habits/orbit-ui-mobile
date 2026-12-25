@@ -15,12 +15,14 @@ import {
   useHabitDetail,
   useHabitMetrics,
   useHabitLogs,
-  useHabitCountLoaded,
+  useHabitFullDetail,
+  useTotalHabitCount,
   useSearchHabits,
 } from '@/hooks/use-habit-queries'
 import type {
   HabitScheduleItem,
   HabitDetail,
+  HabitFullDetail,
   HabitMetrics,
   PaginatedResponse,
 } from '@orbit/shared/types/habit'
@@ -36,6 +38,7 @@ const validMetrics = {
 }
 const validDetail = { ...createMockHabit({ id: 'h-1' }), children: [] }
 const validLogs = [{ id: 'log-1', date: '2025-01-15', value: 1, createdAtUtc: '2025-01-15T10:00:00Z' }]
+const validFullDetail = { habit: validDetail, metrics: validMetrics, logs: validLogs }
 const invalidMetricsBodies = [
   { label: 'empty body', body: {} },
   ...Object.keys(validMetrics).map((field) => ({
@@ -622,7 +625,71 @@ describe('useHabitLogs', () => {
   })
 })
 
-describe('useHabitCountLoaded', () => {
+describe('useHabitFullDetail', () => {
+  beforeEach(() => {
+    mockFetch.mockReset()
+  })
+
+  it('fetches full detail when id is provided', async () => {
+    const detail: HabitFullDetail = {
+      habit: {
+        id: 'h-1',
+        title: 'Exercise',
+        description: 'Daily exercise',
+        frequencyUnit: 'Day',
+        frequencyQuantity: 1,
+        isBadHabit: false,
+        isCompleted: false,
+        isGeneral: false,
+        isFlexible: false,
+        days: [],
+        dueDate: '2025-01-01',
+        dueTime: null,
+        dueEndTime: null,
+        endDate: null,
+        position: 0,
+        checklistItems: [],
+        createdAtUtc: '2025-01-01T00:00:00Z',
+        reminderEnabled: false,
+        reminderTimes: [],
+        scheduledReminders: [],
+        children: [],
+      },
+      logs: [],
+      metrics: {
+        weeklyCompletionRate: 80,
+        monthlyCompletionRate: 75,
+        currentStreak: 5,
+        longestStreak: 10,
+        totalCompletions: 50,
+        lastCompletedDate: null,
+      },
+    }
+    mockFetch.mockResolvedValue({
+      ok: true,
+      json: () => Promise.resolve(detail),
+    })
+
+    const { result } = renderHook(() => useHabitFullDetail('h-1'), {
+      wrapper: createWrapper(),
+    })
+
+    expect(result.current.isFetching).toBe(true)
+    await act(async () => { await result.current.refetch({ cancelRefetch: false, throwOnError: true }) })
+    await waitFor(() => expect(result.current.isSuccess).toBe(true))
+    expect(result.current.data?.habit.title).toBe('Exercise')
+  })
+
+  it('does not fetch when id is null', () => {
+    renderHook(() => useHabitFullDetail(null), {
+      wrapper: createWrapper(),
+    })
+
+    expect(mockFetch).not.toHaveBeenCalled()
+  })
+})
+
+describe('useTotalHabitCount', () => {
   beforeEach(() => {
     mockFetch.mockReset()
   })
@@ -633,24 +700,24 @@ describe('useHabitCountLoaded', () => {
       json: () => Promise.resolve({ count: 42 }),
     })
 
-    const { result } = renderHook(() => useHabitCountLoaded(), {
+    const { result } = renderHook(() => useTotalHabitCount(), {
       wrapper: createWrapper(),
     })
 
     await act(async () => {
       await queryClient.refetchQueries({ queryKey: habitKeys.count() }, { cancelRefetch: false, throwOnError: true })
     })
-    await waitFor(() => expect(result.current.count).toBe(42))
+    await waitFor(() => expect(result.current).toBe(42))
   })
 
   it('returns 0 before data loads', () => {
     mockFetch.mockReturnValue(new Promise(() => {}))
 
-    const { result } = renderHook(() => useHabitCountLoaded(), {
+    const { result } = renderHook(() => useTotalHabitCount(), {
       wrapper: createWrapper(),
     })
 
-    expect(result.current.count).toBe(0)
+    expect(result.current).toBe(0)
   })
 })
 
@@ -694,6 +761,10 @@ describe('habit detail response validation', () => {
     { label: 'habit detail', hook: useHabitDetail, body: {} },
     { label: 'logs container', hook: useHabitLogs, body: {} },
     { label: 'log entry', hook: useHabitLogs, body: [{}] },
+    { label: 'full detail container', hook: useHabitFullDetail, body: {} },
+    { label: 'nested habit', hook: useHabitFullDetail, body: { ...validFullDetail, habit: {} } },
+    { label: 'nested metrics', hook: useHabitFullDetail, body: { ...validFullDetail, metrics: {} } },
+    { label: 'nested logs', hook: useHabitFullDetail, body: { ...validFullDetail, logs: [{}] } },
   ])('rejects invalid $label', async ({ hook, body }) => {
     mockFetch.mockResolvedValue({ ok: true, json: () => Promise.resolve(body) })
     const { result } = renderHook(() => hook('h-1'), { wrapper: createWrapper() })
@@ -706,6 +777,7 @@ describe('habit detail response validation', () => {
     { label: 'metrics', hook: useHabitMetrics },
     { label: 'habit detail', hook: useHabitDetail },
     { label: 'logs', hook: useHabitLogs },
+    { label: 'full detail', hook: useHabitFullDetail },
   ])('propagates a failed $label request', async ({ hook }) => {
     const failure = new Error('Request failed')
     mockFetch.mockRejectedValue(failure)
@@ -719,30 +791,35 @@ describe('habit detail response validation', () => {
 
 describe('serialized reminder reads through the web queries', () => {
   beforeEach(() => { mockFetch.mockReset() })
-  it('loads list and detail with canonical reminders', async () => {
+  it('loads list, detail and full detail with canonical reminders', async () => {
     const { useAuthStore } = await import('@/stores/auth-store')
     mockFetch.mockImplementation(async (url: string) => Response.json(
-      url.includes('?') ? reminderWire['PaginatedResponse`1'] : reminderWire.HabitDetailResponse,
+      url.endsWith('/detail') ? reminderWire.HabitFullDetailResponse
+        : url.includes('?') ? reminderWire['PaginatedResponse`1'] : reminderWire.HabitDetailResponse,
     ))
     const wrapper = createWrapper()
     const { result, unmount } = renderHook(() => {
       const list = useHabits({})
       const detail = useHabitDetail('reminder')
+      const full = useHabitFullDetail('reminder')
       return {
         list: { data: list.data, isSuccess: list.isSuccess },
         detail: { data: detail.data, isSuccess: detail.isSuccess },
+        full: { data: full.data, isSuccess: full.isSuccess },
       }
     }, { wrapper })
     await waitFor(() => {
       expect(result.current.list.isSuccess).toBe(true)
       expect(result.current.detail.isSuccess).toBe(true)
+      expect(result.current.full.isSuccess).toBe(true)
     })
     const reminders = { scheduledReminders: [{ when: 'same_day' }, { when: 'day_before' }], relativeReminders: [{ when: 'same_day' }, { when: 'day_before' }] }
     expect(result.current.list.data?.topLevelHabits[0]).toMatchObject(reminders)
     expect(result.current.detail.data).toMatchObject(reminders)
-    expect(mockFetch).toHaveBeenCalledTimes(2)
-    expect(useAuthStore.getState).toHaveBeenCalledTimes(2)
-    expect(mockRecoverSessionRefreshFailure).toHaveBeenCalledTimes(2)
+    expect(result.current.full.data?.habit).toMatchObject(reminders)
+    expect(mockFetch).toHaveBeenCalledTimes(3)
+    expect(useAuthStore.getState).toHaveBeenCalledTimes(3)
+    expect(mockRecoverSessionRefreshFailure).toHaveBeenCalledTimes(3)
     expect(mockConfirmSessionRefreshFailure).not.toHaveBeenCalled()
     unmount()
   })

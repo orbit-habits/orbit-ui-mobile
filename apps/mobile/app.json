@@ -81,7 +81,6 @@
       },
       "versionCode": 30,
       "package": "org.useorbit.app",
-      "predictiveBackGestureEnabled": true,
       "googleServicesFile": "./google-services.json",
       "intentFilters": [
         {

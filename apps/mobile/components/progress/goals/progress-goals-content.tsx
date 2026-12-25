@@ -62,7 +62,7 @@ export function ProgressGoalsContent({ goalId }: Readonly<{ goalId?: string }>) 
   if (goalId) return <GoalPage key={goalId} goalId={goalId} onBack={() => router.dismissTo('/progress/goals')} />
   const back = <TopBar onBack={() => router.dismissTo('/progress')} backLabel={t('progressScreen.back')} />
   if (goals.isError && !goals.data) {
-    return <MomentScreen announce="alert" top={back} scene={{ act: 'chain', options: { target: 'sky', state: 'cut' } }} title={t('progressSun.goalsErrorTitle')} line={t('progressScreen.goalsError')} ways={<RetryWay label={t('progressScreen.retry')} onRetry={() => void goals.refetch()} />} />
+    return <MomentScreen announce="alert" top={back} scene={{ act: 'chain', options: { target: 'sky', state: 'cut' } }} title={t('progressSun.goalsErrorTitle')} line={t('progressScreen.error')} ways={<RetryWay label={t('progressScreen.retry')} onRetry={() => void goals.refetch()} />} />
   }
   if (goals.isLoading || !seen.ready) return <PageSkeleton shape="goals" top={back} label={t('progressScreen.loading')} />
   if (all.length === 0) {
