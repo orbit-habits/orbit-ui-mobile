@@ -94,5 +94,5 @@ export function TagStepRows({ tags, actions, query, managing, onPressTag }: Read
 
 const styles = StyleSheet.create({
   rows: { gap: 4 },
-  miss: { fontFamily: 'Geist_400Regular', fontSize: 14, lineHeight: 21, textAlign: 'center' },
+  miss: { fontFamily: 'Geist_400Regular', fontSize: 14, lineHeight: 21 },
 })

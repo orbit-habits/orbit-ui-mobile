@@ -45,7 +45,7 @@ export function useTodayPage(
   useEffect(() => { if (nav.pinnedDateStr) setActiveView('today') }, [nav.pinnedDateStr, setActiveView])
   const accountGeneration = useAccountGeneration()
   const search = useHabitViewSearch(`${accountGeneration}:${activeView}:${activeView === 'today' ? nav.dateStr : ''}`)
-  const closeSearch = search.close
+  const closeSearch = search.clear
   const clearSelection = useUIStore((state) => state.clearSelection)
   const changeView = useCallback((nextView: ActiveView) => {
     if (nextView !== 'today' && nav.pinnedDateStr) window.history.replaceState(null, '', '/')
@@ -69,7 +69,7 @@ export function useTodayPage(
   const habitListRef = useRef<HabitListHandle>(null)
   const [allLoadedIds, setAllLoadedIds] = useState<Set<string> | null>(null)
   const [habitListAllCollapsed, setHabitListAllCollapsed] = useState(false)
-  const [showCompleted, setShowCompleted] = useState(true)
+  const [showCompleted, setShowCompleted] = useState(false)
   const [listSurfaceOpen, setListSurfaceOpen] = useState(false)
 
   useOverlayEscape({ open: isSelectMode, onDismiss: toggleSelectMode })
@@ -85,7 +85,7 @@ export function useTodayPage(
   })
   useResetOnTodayReset(() => {
     closeSearch()
-    setShowCompleted(true)
+    setShowCompleted(false)
     selection.setShowBulkDeleteConfirm(false)
   })
   return {

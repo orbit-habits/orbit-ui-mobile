@@ -7,8 +7,6 @@ export const SHEET_SCENE: SceneSpec = { act: 'perch', options: { target: 'sheet'
 export interface SheetProps {
   open?: true
   title?: string
-  /** Centres the panel at every width, with no grabber and no drag. The default is the bottom sheet below the `sm` boundary. */
-  centred?: boolean
   titleMode?: 'label' | 'typed'
   accessibleTitle?: string
   /** The description of the dialog for assistive technology, when the visible text is not the title. */

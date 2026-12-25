@@ -55,6 +55,17 @@ describe('the goal flow on the web', () => {
     expect(await screen.findByText(en.goals.form.titleRequired)).toBeTruthy()
   })
 
+  it('gives a title that is opened from the sentence its Continue, which refuses an empty title', async () => {
+    await toAmount()
+    press(word(en.goals.flow.summary.what, 'Read 12 books'))
+    fireEvent.change(await screen.findByRole('textbox'), { target: { value: '' } })
+    press(en.habits.flow.continue)
+    expect(await screen.findByText(en.goals.form.titleRequired)).toBeTruthy()
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Read 20 books' } })
+    press(en.habits.flow.continue)
+    expect(await screen.findByRole('textbox', { name: en.goals.form.unitQuestion })).toBeTruthy()
+  })
+
   it('reads the target as 0 while no amount is typed, and as the number and the unit when they are', async () => {
     await toAmount()
     expect(screen.getByRole('button', { name: word(en.goals.flow.summary.amount, '0') })).toBeTruthy()

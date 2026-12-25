@@ -1,7 +1,7 @@
 import { useTranslations } from 'next-intl'
 import { resolveMotionPreset } from '@orbit/shared/theme'
 import { calendarDayLoadingLabel, calendarStatState } from '@orbit/shared/utils/calendar-navigation'
-import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { useEffect, useRef, useSyncExternalStore, type ReactNode } from 'react'
 import { useAccountClockSeed } from '@/lib/account-clock'
 import { useViewportMatch } from '@/hooks/use-viewport-match'
 import { format } from 'date-fns'
@@ -11,7 +11,7 @@ import { CalendarSlide } from '@/components/calendar/calendar-slide'
 import { CalendarDayDetail } from '@/components/calendar/calendar-day-detail'
 import { CalendarStats } from '@/components/calendar/calendar-stats'
 import { CalendarWeekView } from '@/components/calendar/calendar-week-view'
-import { CalendarRangeDay, CalendarRangeView } from '@/components/calendar/calendar-range-view'
+import { CalendarRangeView } from '@/components/calendar/calendar-range-view'
 import { CalendarAgendaView } from '@/components/calendar/calendar-agenda-view'
 import { Lead } from '@/components/kit/words'
 import { PillButton } from '@/components/ui/pill-button'
@@ -121,14 +121,13 @@ export function calendarScene(state: CalendarScreenState): SceneSpec {
   if (state.view === 'agenda') return { act: 'perch', options: { target: 'nowline', x: 0.8, size: 0.6, looks: [['hour', 0.3, 0.5, 0], ['hour', 0.3, 0.5, 1]] } }
   if (state.monthDisplayState === 'future') return { act: 'search', options: { target: 'sky', size: 1.4 } }
   if (state.monthDisplayState === 'empty') return { act: 'beside', options: { target: 'sky', name: 'plant', thing: 1.8, tall: 1.12, size: 1.15 } }
-  return { act: 'perch', options: { target: 'day-now', x: 0.5, size: 0.4, jump: state.isWideDesktop ? 0.6 : 0.5, looks: [['day', 0.5, 0.5, 6], ['day', 0.5, 0.5, 17], ['row', 0.4, 0.5]] } }
+  return { act: 'perch', options: { target: 'day-now', x: 0.5, size: 0.26, jump: state.isWideDesktop ? 0.6 : 0.5, looks: [['day', 0.5, 0.5, 6], ['day', 0.5, 0.5, 17], ['row', 0.4, 0.5]] } }
 }
 
 /** The body of the shown view, and what stands beside it in a window. */
 export function useCalendarViewParts(state: CalendarScreenState): { main: ReactNode; side: ReactNode } {
-  const { view, timeZone, todayKey, weekSlide, displayTime, agendaStart, displayRangeDayMap, gridColumns, openDay, openImport, rangeModel, rangeLabel, rangeStatTiles, allCalendarEvents, showEventSource, selectedDay, isWideDesktop } = state
+  const { view, timeZone, todayKey, weekSlide, displayTime, agendaStart, displayRangeDayMap, gridColumns, openDay, selectDate, openImport, rangeModel, rangeLabel, rangeStatTiles, allCalendarEvents, showEventSource, selectedDay, isWideDesktop } = state
   const nowTime = useNowTime(timeZone)
-  const [rangeDay, setRangeDay] = useState<string | null>(null)
   const day = <CalendarDayPanel state={state} showTitle />
   if (view === 'month') return { main: <CalendarViewSwitch view={view}><MonthBody state={state} />{isWideDesktop ? null : <><div className="k-s16" /><MonthStats state={state} />{state.monthDisplayState === 'future' || state.monthDisplayState === 'empty' ? null : day}</>}</CalendarViewSwitch>, side: <><MonthStats state={state} />{state.monthDisplayState === 'future' || state.monthDisplayState === 'empty' ? null : day}</> }
   if (view === 'week') return {
@@ -136,8 +135,8 @@ export function useCalendarViewParts(state: CalendarScreenState): { main: ReactN
     side: day,
   }
   if (view === 'range') return {
-    main: <CalendarViewSwitch view={view}><CalendarRangeView model={rangeModel} rangeLabel={rangeLabel} dayMap={displayRangeDayMap} todayKey={todayKey} displayTime={displayTime} onPick={state.openPicker} chosen={rangeDay} onChoose={setRangeDay} showDay={!isWideDesktop} />{isWideDesktop ? null : <><div className="k-s16" /><CalendarStats stats={rangeStatTiles} /></>}</CalendarViewSwitch>,
-    side: <><CalendarStats stats={rangeStatTiles} /><CalendarRangeDay model={rangeModel} dayMap={displayRangeDayMap} todayKey={todayKey} displayTime={displayTime} chosen={rangeDay} /></>,
+    main: <CalendarViewSwitch view={view}><CalendarRangeView model={rangeModel} rangeLabel={rangeLabel} todayKey={todayKey} onPick={state.openPicker} chosen={selectedDay} onChoose={selectDate} />{isWideDesktop ? null : <>{day}<div className="k-s16" /><CalendarStats stats={rangeStatTiles} /></>}</CalendarViewSwitch>,
+    side: <><CalendarStats stats={rangeStatTiles} />{day}</>,
   }
   return {
     main: <CalendarViewSwitch view={view}><CalendarAgendaView startDate={agendaStart} dayMap={displayRangeDayMap} events={allCalendarEvents} displayTime={displayTime} todayKey={todayKey} nowTime={nowTime} showEventSource={showEventSource} onImportEvent={openImport} /></CalendarViewSwitch>,

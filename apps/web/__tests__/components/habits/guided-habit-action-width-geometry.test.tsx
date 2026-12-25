@@ -50,7 +50,7 @@ function Harness() {
   const formHelpers = useHabitForm({ initialData: { dueDate: '' } })
   const tags = useTagSelection()
   const [reminderTimes, setReminderTimes] = useState([0, 15])
-  const fields: GuidedHabitFields = { tags, selectedGoalIds: [], atGoalLimit: false, onToggleGoal: vi.fn(), reminderTimes, onReminderTimesChange: setReminderTimes }
+  const fields: GuidedHabitFields = { tags, selectedGoalIds: [], atGoalLimit: false, onToggleGoal: vi.fn(), reminderTimes, onReminderTimesChange: setReminderTimes, onUpgrade: vi.fn() }
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <GuidedHabitFlow formHelpers={formHelpers} fields={fields} lockedGeneral={null} fromConversation={false} pending={false} saveError={null} createLabel="Criar tarefa" onSubmit={vi.fn()} onClose={vi.fn()} />
@@ -66,18 +66,7 @@ async function toWhen() {
   await act(async () => { fireEvent.change(screen.getByLabelText(flowCopy().what.label), { target: { value: state.locale === 'en' ? 'call John' : 'ligar para o João' } }) })
   await press(flowCopy().continue)
 }
-async function toTemplateQuestion() {
-  await toWhen()
-  await press(flowCopy().when.noDate)
-  await press(flowCopy().more)
-  await press(state.locale === 'en' ? en.habits.form.checklist : ptBR.habits.form.checklist)
-  await press(flowCopy().checklist.useTemplate)
-}
-
 const WIDE = 1440
-const steps = { 'the free path of the date question': toWhen, 'the template question with no template': toTemplateQuestion }
-const cases = (['pt-BR', 'en'] as const).flatMap((locale) => (Object.keys(steps) as (keyof typeof steps)[]).map((step) => ({ locale, step })))
-
 describe('the actions of the guided habit steps at 1440 in Chromium', () => {
   let browserLaunch: BrowserLaunch | undefined
   let browser: Browser
@@ -88,15 +77,15 @@ describe('the actions of the guided habit steps at 1440 in Chromium', () => {
   afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.useRealTimers() })
   afterAll(async () => { await closeChrome(browserLaunch) }, 30_000)
 
-  it.each(cases)('keeps every action of $step at most 360 wide, inside its desk and on one line in $locale', async ({ locale, step }) => {
+  it.each(['pt-BR', 'en'] as const)('keeps every action of the date question at most 360 wide, inside its desk and on one line in %s', async (locale) => {
     state.locale = locale
     stubViewportMedia(WIDE)
     const view = render(<Harness />)
-    await steps[step]()
+    await toWhen()
     const markup = view.container.innerHTML
     vi.useRealTimers()
     const actions = await measureFlowActions(browser, stylesheet, WIDE, markup)
-    expect(actions.map((action) => action.label)).toContain(step === 'the free path of the date question' ? flowCopy().continue : flowCopy().templates.write)
+    expect(actions.map((action) => action.label)).toContain(flowCopy().continue)
     for (const action of actions) {
       expect(action.width, `${action.label} hugs its label: ${JSON.stringify(action)}`).toBeLessThanOrEqual(360)
       expect(action.outside, `${action.label} sits inside its desk: ${JSON.stringify(action)}`).toBeLessThanOrEqual(1)

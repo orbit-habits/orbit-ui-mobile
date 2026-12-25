@@ -25,9 +25,12 @@ export function goalDeadlineWords(metrics: Pick<GoalMetrics, 'daysToDeadline'> |
 /** The line under the title of a goal page and the speed of its figures. No speed before the numbers arrive. */
 export function goalFigures(goal: Goal, metrics: GoalMetrics | undefined, t: Translate, locale: string): { lead: string; speed: string | null } {
   const status = getProgressGoalLabelKey(goal)
-  const parts = [status && goal.status !== 'Active' ? t(status) : null, goalDeadlineWords(metrics, t)]
+  const parts = goal.status === 'Active' ? [goalDeadlineWords(metrics, t)] : [status ? t(status) : null]
   return { lead: parts.filter(Boolean).join('. '), speed: metrics ? formatGoalHistoryNumber(Math.max(0, metrics.velocityPerDay), locale) : null }
 }
+
+/** An amount of a goal as a person reads it, with the marks of the language. */
+export const goalNumber = formatGoalHistoryNumber
 
 /** The name of the percent of a goal: on pace, at risk or behind, and only "Progress" when the goal has no deadline to measure against. */
 export function goalPaceKey(metrics: Pick<GoalMetrics, 'trackingStatus'> | undefined): string {

@@ -57,6 +57,20 @@ describe('the flat Orbit of a device with no 3D', () => {
     expect(home.mock.calls).toEqual([[true], [true]])
   })
 
+  it('goes to its last place when the page slides in and no part tells it', () => {
+    let top = 340
+    const sliding = { size: () => ({ width: 390, height: 780 }), measure: (name: string) => (name === 'title' ? { left: 26, top, width: 200, height: 40 } : null) }
+    const seats: (Seat | null)[] = []
+    const standIn = new StandIn({ adapter: sliding, act, show: (seat) => seats.push(seat) })
+    standIn.start()
+    top = 300
+    vi.advanceTimersByTime(5000)
+    expect(seats).toHaveLength(2)
+    expect(seats[0]!.y - seats[1]!.y).toBeCloseTo(40, 0)
+    standIn.stop()
+    expect(seats).toHaveLength(3)
+  })
+
   it('shows at once when the device cannot draw, and goes with its seat', () => {
     const { seats, standIn } = make()
     standIn.start()

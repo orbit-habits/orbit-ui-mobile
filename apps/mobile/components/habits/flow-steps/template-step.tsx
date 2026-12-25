@@ -10,19 +10,19 @@ import { Icon } from '@/components/ui/icon'
 import { Input } from '@/components/ui/input'
 import { MotionPressable } from '@/components/ui/motion-pressable'
 import { Answers } from '@/components/kit/answers'
+import { useSheetTokens } from '@/components/kit/paper'
 import { PillButton } from '@/components/ui/pill-button'
 import { InlineLoadError } from '@/components/ui/inline-load-error'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useChecklistTemplates, useCreateChecklistTemplate, useDeleteChecklistTemplate } from '@/hooks/use-checklist-templates'
 import { isRowHighlighted, nestedPressFill, useRowPressFeedback } from '@/hooks/use-row-feedback'
-import { useThemeTokens } from '@/hooks/use-theme-tokens'
 import { useListRowMotion } from './list-row-motion'
 import { useAccountScopedState } from '@/hooks/use-session-reset'
 import { useSubmitHold } from '@/hooks/use-submit-hold'
 
 const QUICK_TEMPLATES = 4
 
-type Tokens = ReturnType<typeof useThemeTokens>
+type Tokens = ReturnType<typeof useSheetTokens>
 
 function TemplateRow({ template, label, loadable, tokens, onLoad, onDelete }: Readonly<{
   template: ChecklistTemplate
@@ -56,7 +56,7 @@ function TemplateRow({ template, label, loadable, tokens, onLoad, onDelete }: Re
  */
 export function useTemplateQuestionView({ showing, onLoad, onWrite }: Readonly<{ showing: boolean; onLoad: (items: ChecklistItem[]) => void; onWrite: () => void }>): FlowStepView {
   const { t } = useTranslation()
-  const tokens = useThemeTokens()
+  const tokens = useSheetTokens()
   const { data: templates = [], isLoading, isError, refetch } = useChecklistTemplates()
   const motion = useListRowMotion(templates.map((template) => template.id), showing && !isLoading)
   const deleteTemplate = useDeleteChecklistTemplate()
@@ -83,15 +83,15 @@ export function useTemplateQuestionView({ showing, onLoad, onWrite }: Readonly<{
     options: templates.length > 0
       ? <Answers label={t('habits.flow.templates.question')} value={null} onChange={(id) => { const picked = templates.find((template) => template.id === id); if (picked) load(picked) }}
           options={templates.slice(0, QUICK_TEMPLATES).map((template) => ({ value: template.id, label: template.name, hint: String(template.items.length) }))} />
-      : undefined,
-    free,
+      : empty ? <Answers label={t('habits.flow.templates.question')} value={null} onChange={onWrite} options={[{ value: 'write', label: t('habits.flow.templates.write') }]} /> : undefined,
+    free: empty ? undefined : free,
   }
 }
 
 /** The question "Qual o nome do modelo?": one name field keeps the current list as a template. */
 export function useSaveTemplateView({ items, onSaved }: Readonly<{ items: ChecklistItem[]; onSaved: () => void }>): FlowStepView {
   const { t } = useTranslation()
-  const tokens = useThemeTokens()
+  const tokens = useSheetTokens()
   const createTemplate = useCreateChecklistTemplate()
   const submission = useSubmitHold()
   const [name, setName] = useAccountScopedState('')
@@ -131,8 +131,8 @@ const staticStyles = StyleSheet.create({
 
 function createStyles(tokens: Tokens) {
   return StyleSheet.create({
-    row: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 8, minWidth: 0 },
-    load: { overflow: 'hidden', flex: 1, minWidth: 0, minHeight: 48, justifyContent: 'center', borderRadius: 12, paddingHorizontal: 12 },
+    row: { minHeight: 50, flexDirection: 'row', alignItems: 'center', gap: 8, minWidth: 0 },
+    load: { overflow: 'hidden', flex: 1, minWidth: 0, minHeight: 50, justifyContent: 'center', borderRadius: 12, paddingHorizontal: 12 },
     name: { color: tokens.fg1, fontFamily: 'Geist_400Regular', fontSize: 16, lineHeight: 24 },
     delete: { overflow: 'hidden', width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
   })

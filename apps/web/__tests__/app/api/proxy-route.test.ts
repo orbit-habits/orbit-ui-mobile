@@ -337,6 +337,19 @@ describe('catch-all API proxy route', () => {
     )
   })
 
+  it('lets the Notion connection through, and no other path of the connections', async () => {
+    vi.mocked(resolveServerSession).mockResolvedValue({ token: 'session-token', expiresAt: null, refreshed: false, refreshFailed: false })
+    mockFetch.mockResolvedValue(Response.json({ connected: false }))
+    const allowed = await GET(createRequest('connections/notion'), { params: Promise.resolve({ path: ['connections', 'notion'] }) })
+    expect(allowed.status).toBe(200)
+    expect(mockFetch).toHaveBeenCalledTimes(1)
+    for (const path of [['connections'], ['connections', 'other'], ['connections', 'notion', 'token']]) {
+      const refused = await GET(createRequest(path.join('/')), { params: Promise.resolve({ path }) })
+      expect(refused.status, path.join('/')).toBeGreaterThanOrEqual(400)
+    }
+    expect(mockFetch).toHaveBeenCalledTimes(1)
+  })
+
   it('does not report refresh failure when the refreshed endpoint still returns 401', async () => {
     vi.mocked(resolveServerSession)
       .mockResolvedValueOnce({

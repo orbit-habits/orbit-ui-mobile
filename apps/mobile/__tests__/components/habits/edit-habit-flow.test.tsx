@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act } from 'react-test-renderer'
+import { router } from 'expo-router'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { API } from '@orbit/shared/api'
 import en from '@orbit/shared/i18n/en.json'
@@ -23,7 +24,7 @@ vi.mock('react-i18next', () => ({
 }))
 
 const requests: { method: string; path: string; body?: unknown }[] = []
-const behaviour = { saveStatus: 200, readStatus: 200 }
+const behaviour = { saveStatus: 200, readStatus: 200, read: Promise.resolve(), pro: true }
 const STORED = createMockHabit({ id: 'habit-1', title: 'Run', frequencyUnit: 'Day', frequencyQuantity: 1, dueDate: '2026-11-13', dueTime: '07:00', scheduledDates: ['2026-11-13'] })
 const close = vi.fn()
 let queryClient: QueryClient
@@ -51,11 +52,20 @@ const primary = async (tree: Tree) => {
 const flow = en.habits.flow
 const settle = () => new Promise<void>((resolve) => { setTimeout(resolve, 30) })
 
+async function answerHabit(path: string) {
+  if (behaviour.readStatus !== 200) return Response.json({ error: 'The server is not available.' }, { status: behaviour.readStatus })
+  if (path === API.habits.detail(STORED.id)) return Response.json({ ...makeHabitDetail(), id: STORED.id, title: STORED.title })
+  await behaviour.read
+  return Response.json({ ...makeHabitDetail(), ...STORED, children: [], linkedGoals: [], tags: [], slipAlertEnabled: false })
+}
+
 beforeEach(async () => {
   await i18n.changeLanguage('en')
   requests.length = 0
   behaviour.saveStatus = 200
   behaviour.readStatus = 200
+  behaviour.read = Promise.resolve()
+  behaviour.pro = true
   close.mockReset()
   queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
   vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -65,14 +75,12 @@ beforeEach(async () => {
     const body: unknown = typeof init?.body === 'string' ? JSON.parse(init.body) : undefined
     requests.push({ method, path, body })
     if (method === 'PUT' && path === API.habits.update(STORED.id)) return behaviour.saveStatus === 200 ? Response.json({ id: STORED.id }) : Response.json({ error: 'The server is not available.' }, { status: behaviour.saveStatus })
-    if (behaviour.readStatus !== 200 && method === 'GET' && (path === API.habits.get(STORED.id) || path === API.habits.detail(STORED.id))) return Response.json({ error: 'The server is not available.' }, { status: behaviour.readStatus })
-    if (method === 'GET' && path === API.habits.get(STORED.id)) return Response.json({ ...makeHabitDetail(), ...STORED, children: [], linkedGoals: [], tags: [], slipAlertEnabled: false })
-    if (path === API.habits.detail(STORED.id)) return Response.json({ ...makeHabitDetail(), id: STORED.id, title: STORED.title })
+    if (path === API.habits.get(STORED.id) || path === API.habits.detail(STORED.id)) return answerHabit(path)
     if (path === API.habits.readPhrase) return Response.json({ read: false, emoji: null, frequencyUnit: null, frequencyQuantity: null, days: [], isFlexible: false, flexibleTarget: null, dueTime: null, subHabits: [], checklistItems: [] })
     const page = { items: [], totalCount: 0, totalPages: 1, page: 1, pageSize: 200 }
     if (path === API.habits.list || path === API.goals.list) return Response.json(page)
     if (path === API.tags.list || path === API.checklistTemplates.list) return Response.json([])
-    if (path === API.profile.get) return Response.json({ name: 'Test', timeZone: 'UTC', uses24HourClock: true, weekStartDay: 0, aiMessagesUsed: 0, aiMessagesLimit: 5, hasProAccess: true, language: 'en' })
+    if (path === API.profile.get) return Response.json({ name: 'Test', timeZone: 'UTC', uses24HourClock: true, weekStartDay: 0, aiMessagesUsed: 0, aiMessagesLimit: 5, hasProAccess: behaviour.pro, language: 'en' })
     return Response.json({})
   })
 })
@@ -132,6 +140,39 @@ describe('the edit flow as the full screen editor', () => {
     tree.unmount()
   })
 
+  it('opens the name question with the reason when the person saves with no name', async () => {
+    const tree = await open()
+    await tap(tree, change.replace('{text}', 'run'))
+    await type(tree, flow.what.label, '')
+    await tap(tree, flow.back)
+    await primary(tree)
+    expect(saves()).toHaveLength(0)
+    expect(tree.hosts().some((node) => labelOf(node) === flow.what.label && typeof (node.props as { onChangeText?: unknown }).onChangeText === 'function')).toBe(true)
+    expect(alerts(tree).length).toBeGreaterThan(0)
+    tree.unmount()
+  })
+
+  it('asks before the plans page takes the place of a changed habit', async () => {
+    behaviour.pro = false
+    const push = vi.spyOn(router, 'push').mockImplementation(() => {})
+    const tree = await open()
+    await tap(tree, change.replace('{text}', '7:00 AM'))
+    await tap(tree, '8:00 PM')
+    const row = (name: string) => tree.hosts().find((node) => typeof node.props.onPress === 'function' && (labelOf(node) || textIn(node)).startsWith(name))
+    for (const name of [flow.more, en.habits.form.avoidGroup, flow.optional.yes, flow.optional.yes]) {
+      const target = row(name)
+      if (!target) throw new Error(`no control named ${name}; found: ${presses(tree)}`)
+      await act(async () => { press(target); await settle() })
+    }
+    expect(push).not.toHaveBeenCalled()
+    const discard = tree.hosts().find((node) => node.props.testID === 'button-destructive-sm' && typeof node.props.onPress === 'function')
+    expect(discard).toBeDefined()
+    await act(async () => { press(discard!); await settle() })
+    expect(push).toHaveBeenCalledWith('/upgrade')
+    push.mockRestore()
+    tree.unmount()
+  })
+
   it('keeps the change and says why when the save fails, then saves again', async () => {
     behaviour.saveStatus = 500
     const tree = await open()
@@ -159,6 +200,18 @@ describe('the edit flow as the full screen editor', () => {
     await act(async () => { press(discard!); await settle() })
     expect(close).toHaveBeenCalledTimes(1)
     expect(saves()).toHaveLength(0)
+    tree.unmount()
+  })
+
+  it('keeps a tag name that is typed before the stored details arrive', async () => {
+    let arrive = () => {}
+    behaviour.read = new Promise<void>((resolve) => { arrive = resolve })
+    const tree = await open({ startStep: 'optional:tags' })
+    await type(tree, en.habits.form.newTag, 'Health')
+    await act(async () => { arrive(); await settle() })
+    expect(tree.hosts().find((node) => (node.props as { value?: string }).value === 'Health')).toBeDefined()
+    await tap(tree, flow.close)
+    expect(close).not.toHaveBeenCalled()
     tree.unmount()
   })
 

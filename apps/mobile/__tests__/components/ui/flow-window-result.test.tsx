@@ -1,7 +1,10 @@
 import { Keyboard, Text } from 'react-native'
+import { act } from 'react-test-renderer'
 import { describe, expect, it, vi } from 'vitest'
 import { FlowScreen } from '@/components/ui/flow-screen'
 import { ResultDialog } from '@/components/ui/result-dialog'
+import { AppToast } from '@/components/ui/app-toast'
+import { useAppToastStore } from '@/stores/app-toast-store'
 import { useUIStore } from '@/stores/ui-store'
 import { nativeWindows, renderNavigation } from './navigation-render'
 
@@ -44,6 +47,19 @@ describe('the result dialog of a flow on Android and iOS', () => {
     tree.update(flow(result()))
     expect(nativeWindows(tree)).toHaveLength(1)
     expect(byTestId(tree, 'result-dialog')).toBeDefined()
+    tree.unmount()
+  })
+
+  it('draws a toast once, inside the window of the flow, because the window covers the shell', () => {
+    const shown = (tree: Tree) => tree.hosts().filter((node) => node.props.testID === 'toast-neutral' || node.props.testID === 'toast-lost')
+    const tree = renderNavigation(<><AppToast placement="slot" />{flow()}</>)
+    void act(() => { useAppToastStore.getState().showError('That reminder already exists.') })
+    expect(shown(tree)).toHaveLength(1)
+    const window = nativeWindows(tree)[0]!
+    expect(window.findAll((node) => node.props.testID === shown(tree)[0]!.props.testID).length).toBeGreaterThan(0)
+    tree.update(<AppToast placement="slot" />)
+    expect(shown(tree)).toHaveLength(1)
+    void act(() => { useAppToastStore.setState({ currentToast: null, queue: [] }) })
     tree.unmount()
   })
 

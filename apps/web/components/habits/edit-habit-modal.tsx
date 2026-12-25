@@ -17,6 +17,7 @@ import { EditorParentField } from './editor-parent-field'
 import { useEditorParent } from '@/hooks/use-editor-parent'
 import { useReminderPermission } from '@/hooks/use-reminder-permission'
 import { useHabitForm } from '@/hooks/use-habit-form'
+import { useProfile } from '@/hooks/use-profile'
 import { useOffline } from '@/hooks/use-offline'
 import { useSubmitHold } from '@/hooks/use-submit-hold'
 import { useAppToast } from '@/hooks/use-app-toast'
@@ -122,7 +123,8 @@ function EditHabitDraft({
 
   const { requestPermission: requestReminderPermission } = useReminderPermission(false, () => {})
   const [pendingChecklistItem, setPendingChecklistItem] = useState('')
-  const formHelpers = useHabitForm()
+  const { profile } = useProfile()
+  const formHelpers = useHabitForm({ weekStartDay: profile?.weekStartDay })
   const [suggestionRevision] = useState(createHabitFormSuggestionRevision)
   const [suggestionRequests] = useState(createSuggestionRequestCoordinator)
   const phraseOwnershipRef = useRef<HabitPhraseFormOwnership>({ cadence: false, dueTime: false })
@@ -196,10 +198,16 @@ function EditHabitDraft({
   const parent = useEditorParent(habit, habitDetail, formHelpers.isGeneral, lockedGeneral, translate)
 
   const { closeSheet } = useSheetHost()
+  const pendingNavigation = useRef<(() => void) | null>(null)
   const dismissGuard = useDismissGuard({
     isDirty: fieldsDirty || parent.dirty || uncertain,
-    onDismiss: () => closeSheet(() => onOpenChange(false)),
+    onDismiss: () => closeSheet(() => { onOpenChange(false); pendingNavigation.current?.() }),
   })
+  const router = useRouter()
+  const navigateToUpgrade = useCallback(() => {
+    pendingNavigation.current = () => router.push('/upgrade')
+    dismissGuard.requestDismiss()
+  }, [dismissGuard, router])
 
   const { toggleGoal, selectCreatedGoal } = useHabitGoalSelection(setSelectedGoalIds, relationshipFieldsTouchedRef)
 
@@ -255,7 +263,7 @@ function EditHabitDraft({
     const baseline = relationshipSelectionBaselineRef.current
     const authoritativeTagIds = prefill.selectedTagIds
     const authoritativeGoalIds = prefill.selectedGoalIds
-    tags.resetTags(touched.tagIds
+    tags.replaceSelectedTags(touched.tagIds
       ? rebaseSelectedIds(authoritativeTagIds, baseline.tagIds, tags.selectedTagIds)
       : authoritativeTagIds)
     setSelectedGoalIds((currentGoalIds) => touched.goalIds
@@ -305,7 +313,8 @@ function EditHabitDraft({
     setOriginalEndDate(prefill.originalEndDate)
     setReminderTimes(prefill.reminderTimes)
     if (!touched.tagIds) {
-      tags.resetTags(prefill.selectedTagIds)
+      if (habitChanged) tags.resetTags(prefill.selectedTagIds)
+      else tags.replaceSelectedTags(prefill.selectedTagIds)
       relationshipSelectionBaselineRef.current.tagIds = prefill.selectedTagIds
       setInitialTagIds(
         JSON.stringify([...prefill.selectedTagIds].sort((left, right) => left.localeCompare(right))),
@@ -325,7 +334,10 @@ function EditHabitDraft({
 
   async function prepareSave(parentBaseline: HabitDetail['parentId']) {
     if (!formHelpers.form.getValues('itemType')) { formHelpers.validateAll(); return null }
-    if (!await formHelpers.form.trigger(undefined, { shouldFocus: true })) return null
+    if (!await formHelpers.form.trigger(undefined, { shouldFocus: true })) {
+      if (!formHelpers.openInvalidText()) setSaveError(formHelpers.validateAll())
+      return null
+    }
     const error = formHelpers.validateAll({
       reminderTimes,
       selectedGoalIds,
@@ -478,6 +490,7 @@ function EditHabitDraft({
     onSuggestSetup: habit?.parentId ? undefined : handleSuggest,
     onSuggestEmoji: handleSuggestEmoji,
     onPhraseOwnershipChange: handlePhraseOwnershipChange,
+    onUpgrade: navigateToUpgrade,
     isEmojiSuggesting,
     emojiSuggestionError: emojiFailure?.habitId === sessionHabitId && emojiFailure.title === watchedTitle && !emojiFailure.atLimit ? emojiFailure.message : undefined,
     emojiSuggestionLimitReached: emojiFailure?.habitId === sessionHabitId && emojiFailure.title === watchedTitle && emojiFailure.atLimit,
@@ -503,7 +516,7 @@ function EditHabitDraft({
           detailsLoading={details.loading}
           detailsError={detailsFailure}
           saveError={saveError}
-          notice={isOnline ? null : <div role="status"><OfflineRefusal icon="create" title={t('offline.create.title')} reason={t('offline.create.reason')} /></div>}
+          notice={isOnline ? null : <div role="status"><OfflineRefusal icon="edit" title={t('offline.edit.title')} reason={t('offline.edit.reason')} /></div>}
           createLabel={t('common.save')}
           onSubmit={(completion) => { if (habit && isOnline && !details.blocked) void runSubmission((startRequest) => submitSave(startRequest, completion)) }}
           onClose={() => { if (!isSubmitting()) dismissGuard.requestDismiss() }}
@@ -529,7 +542,7 @@ function EditHabitDraft({
       <DiscardChangesSheet
         open={dismissGuard.showDiscardDialog}
         message={uncertain ? t('habits.form.saveUncertain') : undefined}
-        onKeepEditing={dismissGuard.cancelDismiss}
+        onKeepEditing={() => { pendingNavigation.current = null; dismissGuard.cancelDismiss() }}
         onDiscard={dismissGuard.confirmDismiss}
       />
     </>

@@ -27,7 +27,7 @@ afterEach(() => { vi.useRealTimers(); preference.reduced = false })
 function List({ items, scope = 'account:today', collapsedIds }: Readonly<{ items: { id: string; parentId?: string | null }[]; scope?: string; collapsedIds?: ReadonlySet<string> }>) {
   const presentation = useRetainedHabitList(items, scope, preference.reduced, collapsedIds)
   return <>{presentation.rows.map((row) => <HabitListMotionRow key={row.item.id} id={row.item.id}
-    phase={row.phase} offset={row.offset} itemIds={presentation.itemIds} measure={presentation.measure}>{row.item.id}</HabitListMotionRow>)}</>
+    phase={row.phase} shift={row.shift} turn={row.turn} measure={presentation.measure}>{row.item.id}</HabitListMotionRow>)}</>
 }
 
 it.each([false, true])('retains each exit with only opacity under reduced motion: %s', async (reduced) => {
@@ -132,34 +132,23 @@ it('keeps measured rows moving when a virtualized row above them has no measurem
     measureRow(first.id, 100)
     measureRow(second.id, 120)
   })
-  expect(tree.root.findAllByType(HabitListMotionRow).find((entry) => entry.props.id === second.id)!.props.offset).toBe(100)
   sharedValueWrites.length = 0
   await act(() => { tree.update(<List items={[unmeasured, second, first]} />) })
-  const offsets = tree.root.findAllByType(HabitListMotionRow).map((entry) => entry.props.offset)
-  expect(offsets.slice(1)).toEqual([0, 120])
   expect(sharedValueWrites.filter((write) => write.initial === 0).map((write) => write.value)).toEqual([100, 0, -120, 0])
   await act(() => tree.unmount())
 })
 
-it('rebases measured rows without translation when an unmeasured predecessor reports its height', async () => {
-  const items = [{ id: 'offscreen' }, { id: 'first' }, { id: 'second' }]
+it('renders no row again when a row that enters the window reports its height', async () => {
+  const items = Array.from({ length: 2000 }, (_, index) => ({ id: `habit-${index}` }))
+  let renders = 0
+  function Counted() { renders += 1; return <List items={items} /> }
   let tree!: ReturnType<typeof TestRenderer.create>
-  await act(() => { tree = TestRenderer.create(<List items={items} />) })
-  const measureRow = (id: string, height: number) => {
-    const row = tree.root.findAllByType('AnimatedView').find((entry) => entry.props.testID === `habit-motion-${id}`)!
-    const onLayout = row.props.onLayout as (event: { nativeEvent: { layout: { height: number } } }) => void
-    onLayout({ nativeEvent: { layout: { height } } })
-  }
+  await act(() => { tree = TestRenderer.create(<React.Profiler id="list" onRender={() => { renders += 1 }}><Counted /></React.Profiler>) })
+  renders = 0
   await act(() => {
-    measureRow('first', 100)
-    measureRow('second', 120)
+    for (const row of tree.root.findAllByType('AnimatedView').slice(0, 20)) (row.props.onLayout as (event: { nativeEvent: { layout: { height: number } } }) => void)({ nativeEvent: { layout: { height: 100 } } })
   })
-  sharedValueWrites.length = 0
-  await act(() => { measureRow('offscreen', 80) })
-  expect(tree.root.findAllByType(HabitListMotionRow).map((row) => row.props.offset)).toEqual([0, 80, 180])
-  expect(sharedValueWrites.filter((write) => write.initial === 0)).toEqual([])
-  await act(() => { tree.update(<List items={[items[0]!, items[2]!, items[1]!]} />) })
-  expect(sharedValueWrites.filter((write) => write.initial === 0).map((write) => write.value)).toEqual([100, 0, -120, 0])
+  expect(renders).toBe(0)
   await act(() => tree.unmount())
 })
 

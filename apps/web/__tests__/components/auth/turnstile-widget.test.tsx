@@ -259,6 +259,7 @@ it('restores visible challenge space and collapses it again', async () => {
   vi.stubGlobal('ResizeObserver', class {
     constructor(callback: () => void) { resize = callback }
     observe() {}
+    unobserve() {}
     disconnect = disconnect
   })
   const renderWidget = vi.fn((..._args: unknown[]) => 'resizing-widget')

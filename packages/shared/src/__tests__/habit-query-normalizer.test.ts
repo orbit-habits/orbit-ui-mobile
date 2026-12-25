@@ -157,3 +157,39 @@ it('rebuilds only a child without a server overdue flag when the day changes', (
   expect(rebuilt(before, after)).toEqual(['unflagged'])
   expect(after.habitsById.get('unflagged')!.isOverdue).toBe(true)
 })
+
+describe('readers of the same habit list', () => {
+  it.each([10, 1000])('a screen that opens builds no habit again with %i habits', (count) => {
+    const reads = { count: 0 }
+    const items = Array.from({ length: count }, (_, position) => {
+      const item = createMockHabitScheduleItem({ id: `habit-${position}`, position })
+      return new Proxy(item, { ownKeys: (target) => { reads.count += 1; return Reflect.ownKeys(target) } })
+    })
+    const first = createHabitQueryNormalizer()(items)
+    reads.count = 0
+    expect(createHabitQueryNormalizer()(items)).toBe(first)
+    expect(reads.count).toBe(0)
+  })
+
+  it('each reader keeps the object of a habit that did not change', () => {
+    const before = makeList()
+    const after = [{ ...before[0]!, title: 'After' }, before[1]!, before[2]!]
+    const [first, second] = [createHabitQueryNormalizer(), createHabitQueryNormalizer()]
+    const kept = first(before).habitsById.get('second')
+    expect(second(before).habitsById.get('second')).toBe(kept)
+    expect(first(after)).toBe(second(after))
+    expect(second(after).habitsById.get('second')).toBe(kept)
+    expect(second(after).habitsById.get('first')!.title).toBe('After')
+  })
+
+  it('a reader with other data before keeps its own objects', () => {
+    const list = makeList()
+    const copy = answer(list)
+    const [first, second] = [createHabitQueryNormalizer(), createHabitQueryNormalizer()]
+    first(list)
+    const kept = second(copy).habitsById.get('third')
+    const next = [{ ...copy[0]!, title: 'After' }, copy[1]!, copy[2]!]
+    first(next)
+    expect(second(next).habitsById.get('third')).toBe(kept)
+  })
+})

@@ -29,7 +29,7 @@ function supportMarkup(locale: 'en' | 'pt-BR', email: string) {
         subjectError={null} messageError={null} isSending={false} isOnline
         disabledReason={null} subjectFocusRequest={0} messageFocusRequest={0}
         onSubjectSelect={doNothing} onMessageChange={doNothing} onMessageBlur={doNothing}
-        onSend={doNothing} onBack={doNothing} onClose={doNothing}
+        onSend={doNothing} onEdit={doNothing} onBack={doNothing} onClose={doNothing}
       />
     </NextIntlClientProvider>,
   )
