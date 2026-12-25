@@ -1,5 +1,5 @@
 import { createRef, useState } from 'react'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createChatStoreState } from '@orbit/shared/stores'
 import { createChatThreadScroll } from '@orbit/shared/hooks'
@@ -68,6 +68,26 @@ it('reopens the latest thread and loads an earlier page at the top while preserv
   expect(useChatStore.getState().conversationBeforeOrder).toBeNull()
 })
 
+it('keeps the reading place when an answer streams before the earlier page arrives', async () => {
+  render(<Conversation />)
+  await screen.findByText('Review ready')
+  let arrive!: (page: ReturnType<typeof makeConversationPage>) => void
+  requests.read.mockReturnValueOnce(new Promise(resolve => { arrive = resolve }))
+  const feed = screen.getByRole('feed')
+  let streamed = 0
+  Object.defineProperty(feed, 'scrollHeight', { configurable: true, get: () => screen.getAllByRole('article').length * 200 + streamed })
+  fireEvent.scroll(feed, { target: { scrollTop: 0 } })
+  const last = useChatStore.getState().messages.at(-1)!
+  streamed = 60
+  act(() => useChatStore.getState().appendToMessageContent(last.id, ' and more'))
+  expect(feed.scrollTop).toBe(0)
+  const earlier = makeConversationPage({ beforeOrder: null })
+  earlier.turns = earlier.turns.map(turn => ({ ...turn, turnId: '00000000-0000-4000-8000-000000000099', order: Number(turn.order) - 2, content: 'Earlier message', responseJson: null }))
+  await act(async () => { arrive(earlier) })
+  await waitFor(() => expect(screen.getAllByRole('article')).toHaveLength(4))
+  expect(feed.scrollTop).toBe(400)
+})
+
 it('keeps the empty thread without an error when recording is off or no conversation exists', async () => {
   requests.read.mockRejectedValueOnce(new ApiClientError(404, 'Unavailable', { code: 'CONVERSATION_NOT_FOUND' }))
   render(<Conversation />)
@@ -109,6 +129,19 @@ it('keeps the thread after a failed delete and offers another confirmed attempt'
   expect(requests.remove).toHaveBeenCalledTimes(1)
   fireEvent.click(screen.getByText('Confirm deletion'))
   await screen.findByText('Empty thread')
+})
+
+it('leaves a failed read of the thread to the offline words, and offers another read when the connection is back', async () => {
+  vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+  requests.read.mockRejectedValue(new ApiClientError(503, 'Unavailable'))
+  render(<Conversation />)
+  await waitFor(() => expect(requests.read).toHaveBeenCalled())
+  await screen.findByText('Empty thread')
+  expect(screen.queryByText('common.error')).not.toBeInTheDocument()
+  vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true)
+  fireEvent(window, new Event('online'))
+  expect((await screen.findByText('common.error')).closest('.cv-failed')).not.toBeNull()
+  expect(screen.getByRole('button', { name: 'common.retry' })).toBeInTheDocument()
 })
 
 function openOptions() {

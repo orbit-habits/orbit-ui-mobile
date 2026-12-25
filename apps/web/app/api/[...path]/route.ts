@@ -33,7 +33,7 @@ const ALLOWED_PREFIXES = [
   'reminders/',
 ]
 
-const ADMIN_EMAIL_PATH = 'admin/marketing/broadcast'
+const ALLOWED_PATHS = new Set(['admin/marketing/broadcast', 'connections/notion'])
 
 const RETIRED_PROFILE_PATHS = new Set([
   'profile/handle',
@@ -51,7 +51,7 @@ function isAllowedPath(path: string): boolean {
   ) {
     return false
   }
-  return normalizedPath === ADMIN_EMAIL_PATH || ALLOWED_PREFIXES.some(
+  return ALLOWED_PATHS.has(normalizedPath) || ALLOWED_PREFIXES.some(
     (prefix) =>
       normalizedPath.startsWith(prefix) || normalizedPath === prefix.slice(0, -1)
   )
@@ -92,10 +92,26 @@ function buildCleanQuery(url: URL): string {
   return params.toString()
 }
 
+interface ProxyBody {
+  content: BodyInit | undefined
+  isJson: boolean
+}
+
+const BODY_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE'])
+
+async function readProxyBody(request: NextRequest): Promise<ProxyBody> {
+  if (!BODY_METHODS.has(request.method)) return { content: undefined, isJson: false }
+  const contentType = request.headers.get('content-type') ?? ''
+  if (contentType.includes('multipart/form-data')) return { content: await request.formData(), isJson: false }
+  const text = await request.text().catch(() => '')
+  return text ? { content: text, isJson: true } : { content: undefined, isJson: false }
+}
+
 async function proxyRequest(
   request: NextRequest,
   apiPath: string,
   token: string | null,
+  body: ProxyBody,
 ): Promise<Response> {
   const apiBase = process.env.API_BASE ?? 'http://localhost:5000'
   const queryString = buildCleanQuery(new URL(request.url))
@@ -124,27 +140,9 @@ async function proxyRequest(
     Object.assign(headers, buildBffForwardingHeaders(request))
   }
 
-  const hasBody =
-    method === 'POST' ||
-    method === 'PUT' ||
-    method === 'PATCH' ||
-    method === 'DELETE'
+  if (body.isJson) headers['Content-Type'] = 'application/json'
 
-  let body: BodyInit | undefined
-  if (hasBody) {
-    const contentType = request.headers.get('content-type') ?? ''
-    if (contentType.includes('multipart/form-data')) {
-      body = await request.formData()
-    } else {
-      const rawBody = await request.text().catch(() => '')
-      if (rawBody) {
-        headers['Content-Type'] = 'application/json'
-        body = rawBody
-      }
-    }
-  }
-
-  return fetch(targetUrl, { method, headers, body, cache: 'no-store' })
+  return fetch(targetUrl, { method, headers, body: body.content, cache: 'no-store' })
 }
 
 const SAFE_FORWARD_HEADERS = [
@@ -225,7 +223,7 @@ async function toNextResponse(
 
 async function handleProxy(request: NextRequest, path: string) {
   if (request.method === 'POST' && path.toLowerCase() === 'reminders/done') {
-    return toNextResponse(await proxyRequest(request, path, null))
+    return toNextResponse(await proxyRequest(request, path, null, await readProxyBody(request)))
   }
   const session = await resolveServerSession()
   if (session.refreshFailed) {
@@ -241,7 +239,8 @@ async function handleProxy(request: NextRequest, path: string) {
   const heldAccountId = request.headers.get('x-orbit-held-account-id')
   const refusal = initialChatRefusal(request, path, session.token, session.refreshFailed)
   if (refusal) return refusal
-  const response = await proxyRequest(request, path, session.token)
+  const body = await readProxyBody(request)
+  const response = await proxyRequest(request, path, session.token, body)
 
   if (response.status === 401 && path !== REFRESH_PATH) {
     const refreshedSession = await resolveServerSession({ forceRefresh: true })
@@ -250,7 +249,7 @@ async function handleProxy(request: NextRequest, path: string) {
         && getAccountIdFromToken(refreshedSession.token) !== heldAccountId) {
         return accountChangedResponse()
       }
-      const retryResponse = await proxyRequest(request, path, refreshedSession.token)
+      const retryResponse = await proxyRequest(request, path, refreshedSession.token, body)
       return toNextResponse(retryResponse)
     }
     return toNextResponse(

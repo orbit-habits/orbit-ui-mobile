@@ -18,6 +18,24 @@ export const PROFILE_SUBMENUS = [
 
 export type ProfileSubmenuId = typeof PROFILE_SUBMENUS[number]['id']
 
+/** The plan of the account in one word, and the way to it. A lifetime plan has nothing to manage. */
+export function getProfileProEntry(
+  profile: Profile,
+  t: (key: string, values?: Record<string, string>) => string,
+): { value: string; href: '/upgrade' | undefined } {
+  if (profile.isLifetimePro) {
+    return { value: t('upgrade.billing.plan.lifetimeBadge'), href: undefined }
+  }
+  if (profile.isTrialActive) {
+    const value = t('upgrade.billing.plan.trialBadge')
+    return { value, href: '/upgrade' }
+  }
+  return {
+    value: t(profile.hasProAccess ? 'profile.subscription.active' : 'profile.allowance.free'),
+    href: '/upgrade',
+  }
+}
+
 export function getProfileTrialEndHint(
   profile: Pick<Profile, 'isTrialActive' | 'trialEndsAt'> | null | undefined,
   locale: string,

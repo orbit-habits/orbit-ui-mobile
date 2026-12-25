@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { calendarKeys, shouldRetryQuery } from '@orbit/shared/query'
+import { calendarKeys, isCalendarConnectionError, readCalendarConnection, shouldRetryQuery } from '@orbit/shared/query'
 import { API } from '@orbit/shared/api'
 import { calendarEventsResponseSchema, type CalendarSyncEvent } from '@orbit/shared/types'
 import type { CalendarAutoSyncState } from '@orbit/shared/types/calendar'
@@ -11,6 +11,7 @@ import {
   resolveCalendarEventsGrantRevocation,
 } from '@orbit/shared/utils'
 import { apiClient } from '@/lib/api-client'
+import { calendarAutoSyncStateQuery } from '@/hooks/use-calendar-auto-sync'
 
 interface CalendarEventsQueryOptions {
   timeZone: string | null
@@ -22,7 +23,8 @@ export type CalendarEventsResult =
   | { status: 'not-connected' }
 
 /**
- * Fetches the user's upcoming Google Calendar events for the manual import flow. Mirrors
+ * Fetches the user's upcoming Google Calendar events for the manual import flow. An account with no Google
+ * connection gets no request for events: the API refuses it with a 400. Mirrors
  * apps/web/hooks/use-calendar-events.ts: a cached query returning a discriminated union so
  * callers branch on `status` to render the not-connected prompt vs the event list.
  */
@@ -31,6 +33,8 @@ export function useCalendarEvents(options: CalendarEventsQueryOptions) {
   return useQuery<CalendarEventsResult>({
     queryKey: [...calendarKeys.all, 'manual-fetch', options.timeZone],
     queryFn: async () => {
+      const connection = await readCalendarConnection(queryClient, calendarAutoSyncStateQuery)
+      if (connection?.hasGoogleConnection === false) return { status: 'not-connected' }
       try {
         const events = calendarEventsResponseSchema.parse(
           await apiClient<unknown>(`${API.calendar.events}?includeImported=true`),
@@ -65,7 +69,7 @@ export function useCalendarEvents(options: CalendarEventsQueryOptions) {
       }
     },
     enabled: options.enabled ?? true,
-    retry: (failureCount, error) => extractBackendStatus(error) === 429 && shouldRetryQuery(failureCount, error),
+    retry: (failureCount, error) => extractBackendStatus(error) === 429 && !isCalendarConnectionError(queryClient, error) && shouldRetryQuery(failureCount, error),
     staleTime: 30 * 1000,
     gcTime: 5 * 60 * 1000,
     refetchOnWindowFocus: false,

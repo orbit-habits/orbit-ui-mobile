@@ -78,7 +78,7 @@ function crossfadeStarts() {
 
 Object.defineProperty(document, 'documentElement', {
   value: {
-    style: { setProperty: mockSetProperty, get colorScheme() { return bootstrapTheme } },
+    style: { setProperty: mockSetProperty, getPropertyValue: (name: string) => mockSetProperty.mock.calls.filter((call: unknown[]) => call[0] === name).at(-1)?.[1] ?? '', get colorScheme() { return bootstrapTheme } },
     classList: mockClassList,
   },
   writable: true,

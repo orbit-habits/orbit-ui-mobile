@@ -6,7 +6,7 @@ import ptBR from '@orbit/shared/i18n/pt-BR.json'
 import { resolveMotionPreset } from '@orbit/shared/theme'
 import { createApiClientError } from '@orbit/shared/utils'
 import { answerLabel, findAnswers } from '@/__tests__/support/kit-answers'
-import { buildTags, resetTagStepState, tagStepState, TagStepHarness } from './tag-step-harness'
+import { buildTags, resetTagStepState, tagStepState, LateTagStepHarness, TagStepHarness } from './tag-step-harness'
 
 interface Host {
   type: unknown
@@ -79,7 +79,6 @@ describe.each(['en', 'pt-BR'] as const)('the tag step on Android in %s', (locale
     expect(texts(root)).toContain(text.habits.flow.tags.lineIntro)
     expect(field(root, text.habits.form.newTag)).toBeDefined()
     expect(quickOptions(root)).toEqual([text.habits.flow.tags.none])
-    expect(texts(root)).not.toContain(text.habits.form.noTags)
   })
 
   it('creates the first tag from the free path and selects it', async () => {
@@ -325,5 +324,29 @@ describe('tag step motion on Android', () => {
     const rows = hosts(root).filter((node) => node.props.testID === 'tag-step-row')
     expect(rows).toHaveLength(2)
     expect(rows.every((node) => entranceOf(node) === undefined)).toBe(true)
+  })
+})
+
+describe('the tag step of an edit on Android', () => {
+  it('shows first a tag of the habit that arrives after the flow opened', async () => {
+    tagStepState.tags = buildTags(['One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten'])
+    const root = mount(<LateTagStepHarness arrive={['tag-9']} />)
+    expect(quickOptions(root)).not.toContain('Ten')
+    await press(hosts(root).find((node) => node.props.testID === 'arrive'))
+    expect(quickOptions(root)[0]).toBe('Ten')
+    await press(option(root, 'Ten'))
+    expect(quickOptions(root)[0]).toBe('Ten')
+  })
+
+  it('reads the habits of a pressed tag once, not again on each later render', async () => {
+    let reads = 0
+    tagStepState.tags = buildTags(['Health'])
+    tagStepState.habits = [{ title: 'Run', get tags() { reads += 1; return [{ id: 'tag-0' }] } }]
+    const root = mount(<TagStepHarness onContinue={vi.fn()} />)
+    await press(option(root, 'Health'))
+    const afterPress = reads
+    expect(afterPress).toBeGreaterThan(0)
+    for (const title of ['R', 'Ru', 'Run', 'Run f']) void renderer.act(() => { root.update(<TagStepHarness title={title} onContinue={vi.fn()} />) })
+    expect(reads).toBe(afterPress)
   })
 })

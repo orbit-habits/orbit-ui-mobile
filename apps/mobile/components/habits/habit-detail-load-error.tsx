@@ -13,8 +13,8 @@ export function HabitDetailLoadError({ top, error: failure, retryLabel, onRetry 
   const { t } = useTranslation()
   const router = useRouter()
   if (isMissingResourceError(failure)) {
-    return <MomentScreen top={top} scene={GONE_SCENE} title={t('habits.detail.goneTitle')} line={t('habits.detail.goneLine')} ways={<PillButton onClick={() => router.replace('/(tabs)')}>{t('habits.detail.goneAction')}</PillButton>} />
+    return <MomentScreen announce="alert" top={top} scene={GONE_SCENE} title={t('habits.detail.goneTitle')} line={t('habits.detail.goneLine')} ways={<PillButton onClick={() => router.replace('/(tabs)')}>{t('habits.detail.goneAction')}</PillButton>} />
   }
-  return <MomentScreen top={top} scene={CUT_SCENE} title={t('habits.detail.errorTitle')} line={t(isNetworkUnavailableError(failure) ? 'offline.description' : 'habits.detail.loadError')}
+  return <MomentScreen announce="alert" top={top} scene={CUT_SCENE} title={t('habits.detail.errorTitle')} line={t(isNetworkUnavailableError(failure) ? 'offline.description' : 'habits.detail.loadError')}
     ways={<RetryWay label={retryLabel} onRetry={onRetry} />} />
 }

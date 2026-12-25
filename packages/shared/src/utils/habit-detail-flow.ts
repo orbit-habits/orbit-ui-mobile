@@ -2,47 +2,43 @@ import {
   addDays,
   differenceInCalendarDays,
   endOfMonth,
+  endOfWeek,
   getDate,
-  getDaysInMonth,
-  isLeapYear,
   isSameMonth,
   startOfMonth,
   startOfWeek,
 } from 'date-fns'
-import type { HabitDayValue } from '../contracts/dates'
 import type { HabitLog } from '../types/calendar'
 import type { CreateSubHabitRequest, HabitDetail, HabitDetailChild, HabitMetrics, NormalizedHabit, UpdateHabitRequest } from '../types/habit'
 import { canLogHabitOnDate } from './habit-card-helpers'
-import { formatAPIDate, formatAPIDateInTimeZone, parseAPIDate } from './dates'
+import type { DayCircleState } from './day-circle'
+import { formatAPIDate, formatAPIDateInTimeZone } from './dates'
 import { normalizeHabitDetailForDrill } from './drill-navigation'
 import { formatHabitReminderLabel } from './habit-form-helpers'
 import { getTodayBoundary } from './today-date'
 import { buildHabitRowDateModel } from './habit-row-status'
-import { matchesHabitMonthDays } from './month-days'
+import { habitTurnStart, habitTurnUnit, habitTurnsNewestFirst, isHabitPatternDay, type HabitScheduleSource, type HabitTurn, type HabitTurnUnit } from './habit-turns'
 
-export const HABIT_DETAIL_WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'] as const
+export { HABIT_DETAIL_WEEKDAYS } from './habit-turns'
+const RING_TURNS = 30
+const RECENT_TURNS = { day: 7, scheduledDay: 7, week: 8, month: 6, year: 3, dayBlock: 7, weekBlock: 6, monthBlock: 4, yearBlock: 3 } as const satisfies Record<HabitTurnUnit, number>
 const HISTORY_LOOKBACK_DAYS = 365
 const HABIT_SLIPPING_RATE_LIMIT = 50
 
-interface HabitScheduleSource {
-  createdAtUtc: string
-  days: string[]
-  dueDate: string
-  endDate: string | null
-  frequencyQuantity: number | null
-  frequencyUnit: string | null
-  intervalWeeks?: number | null
-  monthDays?: number[] | null
-  flexibleTarget?: number | null
-  isBadHabit: boolean
-  isGeneral: boolean
-  isFlexible: boolean
-  scheduledStartDate?: string | null
+/** The last turns of a habit as the points of its circle. A place before the first known turn is empty. */
+export interface HabitRing {
+  points: DayCircleState[]
+  unit: HabitTurnUnit
+  every: number
+  count: number
 }
 
-export interface HabitStripModel {
-  days: HabitDayValue[]
-  labels: string[]
+/** One true fact about the last turns: how many of them are done. */
+export interface HabitRecentTurns {
+  unit: HabitTurnUnit
+  every: number
+  done: number
+  total: number
 }
 
 export interface HabitHistoryDay {
@@ -51,12 +47,8 @@ export interface HabitHistoryDay {
   day: number
   outsideMonth: boolean
   today: boolean
-  outcome: 'none' | 'full' | 'not-scheduled' | 'future' | 'unavailable'
+  outcome: 'none' | 'full' | 'not-scheduled' | 'open' | 'done-elsewhere' | 'future' | 'unavailable'
   loggedAt: string | null
-}
-
-function trueModulo(value: number, divisor: number): number {
-  return ((value % divisor) + divisor) % divisor
 }
 
 export interface HabitDetailChildDateModel {
@@ -91,123 +83,6 @@ export function getAvailableHabitDetailScopedChild(
   isLoading: boolean,
 ): NormalizedHabit | undefined {
   return isError || isLoading ? undefined : scopedChild
-}
-
-function monthDifference(date: Date, anchor: Date): number {
-  return (date.getFullYear() - anchor.getFullYear()) * 12 + date.getMonth() - anchor.getMonth()
-}
-
-function isActiveIntervalWeek(source: HabitScheduleSource, date: Date, weekStartsOn: 0 | 1): boolean {
-  const intervalWeeks = source.intervalWeeks ?? 1
-  if (intervalWeeks === 1) return true
-  const anchor = parseAPIDate(source.scheduledStartDate ?? source.dueDate)
-  const targetWeek = startOfWeek(date, { weekStartsOn })
-  const anchorWeek = startOfWeek(anchor, { weekStartsOn })
-  const weekDifference = Math.trunc(differenceInCalendarDays(targetWeek, anchorWeek) / 7)
-  return trueModulo(weekDifference, intervalWeeks) === 0
-}
-
-function matchesMonth(monthDays: readonly number[], date: Date, anchor: Date, quantity: number): boolean {
-  const dayMatches = monthDays.length > 0
-    ? matchesHabitMonthDays(monthDays, date)
-    : date.getDate() === Math.min(anchor.getDate(), getDaysInMonth(date))
-  return dayMatches && trueModulo(monthDifference(date, anchor), quantity) === 0
-}
-
-function matchesFrequency(source: HabitScheduleSource, date: Date, anchor: Date, weekStartsOn: 0 | 1): boolean {
-  if (source.days.length > 0 && !source.days.includes(HABIT_DETAIL_WEEKDAYS[date.getDay()] ?? '')) {
-    return false
-  }
-  if (!isActiveIntervalWeek(source, date, weekStartsOn)) return false
-
-  const quantity = source.frequencyQuantity ?? 1
-  if (source.frequencyUnit === 'Day') {
-    return quantity === 1 || trueModulo(differenceInCalendarDays(date, anchor), quantity) === 0
-  }
-  if (source.frequencyUnit === 'Week') {
-    const weekDifference = Math.trunc(differenceInCalendarDays(date, anchor) / 7)
-    return date.getDay() === anchor.getDay() && trueModulo(weekDifference, quantity) === 0
-  }
-  if (source.frequencyUnit === 'Month') return matchesMonth(source.monthDays ?? [], date, anchor, quantity)
-  if (source.frequencyUnit === 'Year') {
-    if (trueModulo(date.getFullYear() - anchor.getFullYear(), quantity) !== 0) return false
-    if (date.getMonth() === anchor.getMonth() && date.getDate() === anchor.getDate()) return true
-    return anchor.getMonth() === 1 && anchor.getDate() === 29 &&
-      date.getMonth() === 1 && date.getDate() === 28 && !isLeapYear(date)
-  }
-  return false
-}
-
-function flexibleWindowKey(
-  source: HabitScheduleSource,
-  date: Date,
-  weekStartsOn: 0 | 1,
-): string {
-  if (source.frequencyUnit === 'Week') {
-    return formatAPIDate(startOfWeek(date, { weekStartsOn }))
-  }
-  if (source.frequencyUnit === 'Month') {
-    return `${date.getFullYear()}-${date.getMonth()}`
-  }
-  if (source.frequencyUnit === 'Year') return String(date.getFullYear())
-  return formatAPIDate(date)
-}
-
-function isFlexibleTargetMet(
-  source: HabitScheduleSource,
-  logs: readonly HabitLog[],
-  date: Date,
-  weekStartsOn: 0 | 1,
-): boolean {
-  const windowKey = flexibleWindowKey(source, date, weekStartsOn)
-  const windowLogs = logs.filter(
-    (log) => flexibleWindowKey(source, parseAPIDate(log.date), weekStartsOn) === windowKey,
-  )
-  const target = source.frequencyQuantity ?? 1
-  const adjustedTarget = Math.max(0, target - windowLogs.filter((log) => log.value === 0).length)
-  return windowLogs.filter((log) => log.value > 0).length >= adjustedTarget
-}
-
-function isScheduled(
-  source: HabitScheduleSource,
-  date: Date,
-  logs: readonly HabitLog[] = [],
-  weekStartsOn: 0 | 1 = 0,
-): boolean {
-  const dateStr = formatAPIDate(date)
-  if (source.endDate && dateStr > source.endDate) return false
-  if (source.isGeneral) return false
-  if (source.frequencyUnit === null) return source.dueDate === dateStr
-
-  const createdDate = new Date(source.createdAtUtc)
-  if (dateStr < formatAPIDate(createdDate)) return false
-  if (source.isFlexible) {
-    if (dateStr < source.dueDate) return false
-    return isActiveIntervalWeek(source, date, weekStartsOn) && !isFlexibleTargetMet(source, logs, date, weekStartsOn)
-  }
-  // WHY: Only Month/Year lose their original day to calendar clamps; Day/Week retain cadence and flexible schedules use the current window. https://github.com/thomasluizon/orbit-tickets/issues/395
-  const isCalendarFrequency = source.frequencyUnit === 'Month' || source.frequencyUnit === 'Year'
-  const anchor = isCalendarFrequency ? source.scheduledStartDate ?? source.dueDate : source.dueDate
-  if (isCalendarFrequency && dateStr < anchor) return false
-
-  return matchesFrequency(source, date, parseAPIDate(anchor), weekStartsOn)
-}
-
-function activeLogDates(logs: readonly HabitLog[]): Set<string> {
-  return new Set(logs.filter((log) => log.value > 0).map((log) => log.date))
-}
-
-function scheduledDayOutcome(
-  habit: HabitScheduleSource,
-  logged: boolean,
-  scheduled: boolean,
-): HabitDayValue {
-  if (!scheduled) {
-    if (habit.isBadHabit) return 'not-scheduled'
-    return logged ? 'done' : 'not-scheduled'
-  }
-  if (habit.isBadHabit) return logged ? 'missed' : 'done'
-  return logged ? 'done' : 'missed'
 }
 
 export function buildHabitDetailChildDateModel(
@@ -248,48 +123,69 @@ export function buildHabitDetailChildDateModel(
   }
 }
 
-export function buildHabitStripModel(
+function knownTurns(habit: HabitScheduleSource, logs: readonly HabitLog[], today: Date, weekStartsOn: 0 | 1): HabitTurn[] {
+  const turns = habitTurnsNewestFirst(habit, logs, today, weekStartsOn, RING_TURNS)
+  const cutoff = formatAPIDate(habitHistoryCutoff(today))
+  if (habitTurnStart(habit, logs, weekStartsOn) >= cutoff) return turns
+  const oldestLog = logs.reduce((oldest, log) => (log.date < oldest ? log.date : oldest), cutoff)
+  const settledByLog = habit.isBadHabit ? 'missed' : 'done'
+  return turns.filter((turn) => turn.start >= cutoff || turn.state === settledByLog || (oldestLog < cutoff && turn.end >= oldestLog))
+}
+
+/**
+ * The circle of a habit: its last 30 turns, with the newest one at the place of today.
+ * The API sends the logs of the last year, and older ones for a habit that repeats slowly. An older turn has a point only
+ * when a log settles it or when the logs reach back past it.
+ */
+export function buildHabitRing(
   habit: HabitScheduleSource,
   logs: readonly HabitLog[],
   today: Date,
-  locale: string,
-  weekStartsOn: 0 | 1 = 0,
-): HabitStripModel {
-  const loggedDates = activeLogDates(logs)
-  const days: HabitDayValue[] = []
-  const labels: string[] = []
-
-  for (let offset = 29; offset >= 0; offset -= 1) {
-    const date = addDays(today, -offset)
-    const dateStr = formatAPIDate(date)
-    labels.push(date.toLocaleDateString(locale, { day: 'numeric', month: 'short' }))
-    days.push(scheduledDayOutcome(
-      habit,
-      loggedDates.has(dateStr),
-      isScheduled(habit, date, logs, weekStartsOn),
-    ))
+  weekStartsOn: 0 | 1,
+): HabitRing {
+  const { unit, every } = habitTurnUnit(habit)
+  if (habit.isGeneral) {
+    const loggedDates = new Set(logs.filter((log) => log.value > 0).map((log) => log.date))
+    const points = Array.from({ length: RING_TURNS }, (_, index): DayCircleState => {
+      if (loggedDates.has(formatAPIDate(addDays(today, index + 1 - RING_TURNS)))) return 'done'
+      return index === RING_TURNS - 1 ? 'open' : 'none'
+    })
+    return { points, unit, every, count: RING_TURNS }
   }
+  const turns = knownTurns(habit, logs, today, weekStartsOn).reverse()
+  const points: DayCircleState[] = [
+    ...Array.from({ length: RING_TURNS - turns.length }, () => 'none' as const),
+    ...turns.map((turn) => (turn.state === 'done' ? 'done' as const : 'open' as const)),
+  ]
+  return { points, unit, every, count: turns.length }
+}
 
-  return { days, labels }
+/** How many of the last turns are done. A one-time task, a habit that ended and a habit with nothing done have no such fact. */
+export function habitRecentTurns(ring: HabitRing, habit: Pick<HabitScheduleSource, 'endDate' | 'frequencyUnit' | 'isGeneral'>, today: Date): HabitRecentTurns | null {
+  const oneTime = habit.frequencyUnit === null && !habit.isGeneral
+  if (oneTime || (habit.endDate && habit.endDate < formatAPIDate(today))) return null
+  const { unit, every } = ring
+  const recent = RECENT_TURNS[unit]
+  const done = ring.points.slice(-recent).filter((point) => point === 'done').length
+  if (done === 0) return null
+  return { unit, every, done, total: unit === 'day' ? recent : Math.min(recent, ring.count) }
 }
 
 export function isHabitSlipping(
-  habit: Pick<HabitScheduleSource, 'isBadHabit' | 'createdAtUtc'>,
+  habit: HabitScheduleSource,
   metrics: HabitMetrics | null,
   logs: readonly HabitLog[],
   today: Date,
   accountTimeZone: string | null | undefined,
+  weekStartsOn: 0 | 1,
 ): boolean {
   if (metrics?.currentStreak !== 0 || metrics.monthlyCompletionRate >= HABIT_SLIPPING_RATE_LIMIT) return false
   const cutoff = formatAPIDate(addDays(today, -2))
   if (formatAPIDateInTimeZone(new Date(habit.createdAtUtc), accountTimeZone) > cutoff) return false
   const recentlyLogged = logs.some((log) => log.value > 0 && log.date >= cutoff)
-  return habit.isBadHabit ? recentlyLogged : !recentlyLogged
-}
-
-/** The days of the strip on which the habit was done, among its last `window` days. The Orbit line states this one fact. */
-export function countDoneInRecentDays(days: readonly HabitDayValue[], window: number): number {
-  return days.slice(-window).filter((day) => day === 'done').length
+  if (habit.isBadHabit) return recentlyLogged
+  const lastSettledTurn = habitTurnsNewestFirst(habit, logs, today, weekStartsOn, 2).find((turn) => turn.state !== 'open')
+  return !recentlyLogged && lastSettledTurn?.state === 'missed'
 }
 
 export function shouldShowHabitMetrics(habit: Pick<HabitDetail, 'frequencyUnit' | 'isGeneral'>): boolean {
@@ -312,6 +208,24 @@ export function canNavigateHabitHistoryForward(month: Date, today: Date): boolea
   return startOfMonth(month) < startOfMonth(today)
 }
 
+function historyOutcome(
+  habit: HabitScheduleSource,
+  turn: HabitTurn | undefined,
+  scheduled: boolean,
+  logged: boolean,
+  loggedInTurn: boolean,
+): HabitHistoryDay['outcome'] {
+  if (logged && !habit.isBadHabit) return 'full'
+  if (!turn) return 'not-scheduled'
+  if (logged) return 'none'
+  if (!scheduled) return 'not-scheduled'
+  if (habit.isBadHabit) return turn.state === 'done' ? 'full' : 'not-scheduled'
+  if (turn.state === 'open') return 'open'
+  if (turn.state === 'missed') return loggedInTurn ? 'not-scheduled' : 'none'
+  return habit.isFlexible ? 'not-scheduled' : 'done-elsewhere'
+}
+
+/** A scheduled day is a miss only when its turn is over and holds no log. */
 export function buildHabitHistoryMonth(
   habit: HabitScheduleSource,
   logs: readonly HabitLog[],
@@ -319,8 +233,7 @@ export function buildHabitHistoryMonth(
   today: Date,
   weekStartsOn: 0 | 1,
 ): HabitHistoryDay[] {
-  const monthStart = startOfMonth(month)
-  const gridStart = startOfWeek(monthStart, { weekStartsOn })
+  const gridStart = startOfWeek(startOfMonth(month), { weekStartsOn })
   const todayStr = formatAPIDate(today)
   const cutoffStr = formatAPIDate(habitHistoryCutoff(today))
   const loggedByDate = new Map(
@@ -328,20 +241,22 @@ export function buildHabitHistoryMonth(
       .filter((log) => log.value > 0)
       .map((log) => [log.date, log.createdAtUtc] as const),
   )
+  const turns = habitTurnsNewestFirst(habit, logs, today, weekStartsOn)
 
-  return Array.from({ length: 42 }, (_, index) => {
+  const length = differenceInCalendarDays(endOfWeek(endOfMonth(month), { weekStartsOn }), gridStart) + 1
+  return Array.from({ length }, (_, index) => {
     const date = addDays(gridStart, index)
     const dateStr = formatAPIDate(date)
     const loggedAt = loggedByDate.get(dateStr) ?? null
-    const future = dateStr > todayStr
-    const scheduled = isScheduled(habit, date, logs, weekStartsOn)
-    const stripOutcome = scheduledDayOutcome(habit, loggedAt !== null, scheduled)
+    const turn = turns.find((candidate) => candidate.start <= dateStr && dateStr <= candidate.end)
     let outcome: HabitHistoryDay['outcome']
     if (dateStr < cutoffStr) outcome = 'unavailable'
-    else if (future) outcome = 'future'
-    else if (stripOutcome === 'done') outcome = 'full'
-    else if (stripOutcome === 'missed') outcome = 'none'
-    else outcome = 'not-scheduled'
+    else if (dateStr > todayStr) outcome = 'future'
+    else {
+      const scheduled = turn !== undefined && (habit.frequencyUnit === null || isHabitPatternDay(habit, date, weekStartsOn))
+      const loggedInTurn = turn !== undefined && [...loggedByDate.keys()].some((logDate) => logDate >= turn.start && logDate <= turn.end)
+      outcome = historyOutcome(habit, turn, scheduled, loggedAt !== null, loggedInTurn)
+    }
 
     return {
       date,
@@ -377,6 +292,7 @@ export function appendHabitDetailChild(
     isGeneral: detail.isGeneral,
     isFlexible: request.isFlexible ?? false,
     days: request.days ?? [],
+    monthDays: request.monthDays ?? [],
     dueDate: request.dueDate || detail.dueDate,
     dueTime: request.dueTime ?? null,
     dueEndTime: request.dueEndTime ?? null,
@@ -446,12 +362,16 @@ export function isHabitDetailCompletionDisabled(
 }
 
 export function buildHabitDetailReminderRows(
-  habit: Pick<NormalizedHabit, 'dueTime' | 'reminderEnabled' | 'reminderTimes' | 'scheduledReminders'>,
+  habit: Pick<NormalizedHabit, 'dueTime' | 'reminderEnabled' | 'reminderTimes' | 'scheduledReminders'> & Partial<Pick<NormalizedHabit, 'relativeReminders'>>,
   translate: (key: string) => string,
 ): { key: string; time: string; label: string }[] {
   if (!habit.reminderEnabled) return []
+  const relative = habit.relativeReminders ?? []
+  const minutesBefore = [...new Set([...habit.reminderTimes, ...relative.flatMap((reminder) => reminder.minutesBefore == null ? [] : [reminder.minutesBefore])])]
+  const clocks = [...habit.scheduledReminders, ...relative.flatMap((reminder) => reminder.when && reminder.time ? [{ when: reminder.when, time: reminder.time }] : [])]
+    .filter((reminder, index, all) => all.findIndex((other) => other.when === reminder.when && other.time === reminder.time) === index)
   const dueMinutes = habit.dueTime ? Number(habit.dueTime.slice(0, 2)) * 60 + Number(habit.dueTime.slice(3, 5)) : null
-  const offsets = dueMinutes === null ? [] : habit.reminderTimes.map((minutes) => {
+  const offsets = dueMinutes === null ? [] : minutesBefore.map((minutes) => {
     const clockMinutes = ((dueMinutes - minutes) % 1440 + 1440) % 1440
     return {
       key: `offset:${minutes}`,
@@ -459,7 +379,7 @@ export function buildHabitDetailReminderRows(
       label: minutes === 0 ? translate('habits.detail.reminderHabitTime') : formatHabitReminderLabel(minutes, translate),
     }
   })
-  return [...offsets, ...habit.scheduledReminders.map((reminder) => ({
+  return [...offsets, ...clocks.map((reminder) => ({
     key: `${reminder.when}:${reminder.time}`,
     time: reminder.time,
     label: translate(reminder.when === 'day_before' ? 'habits.detail.reminderDayBefore' : 'habits.detail.reminderSameDay'),

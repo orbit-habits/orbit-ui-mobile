@@ -3,6 +3,7 @@ import { StyleSheet, View } from 'react-native'
 import Animated, { Easing, useAnimatedProps, useSharedValue, withTiming } from 'react-native-reanimated'
 import Svg, { Path } from 'react-native-svg'
 import type { HabitCheckProps, PartDotsProps } from '@orbit/shared/contracts/kit'
+import { Plus, X } from '@/components/ui/icons'
 import { usePrefersReducedMotion } from '@/lib/motion'
 import { usePaperTokens } from './paper'
 import { Press } from './press'
@@ -23,16 +24,28 @@ function CheckMark({ drawn, size, color }: Readonly<{ drawn: boolean; size: numb
   )
 }
 
-/** The round check of a habit. The habit in front has a large orange one, and its mark is there before the press. With no `onPress` it only says "done". */
-export function HabitCheck({ checked, label, front = false, small = false, disabled = false, onPress }: Readonly<HabitCheckProps>) {
+function circlePaint(tokens: ReturnType<typeof usePaperTokens>, checked: boolean, front: boolean) {
+  if (checked) return { fill: tokens.fg1, color: tokens.bg, border: 0 }
+  if (front) return { fill: tokens.primary, color: tokens.fgOnPrimary, border: 0 }
+  return { fill: 'transparent', color: tokens.fg2, border: 2 }
+}
+
+function CheckCircle({ checked, front, small, slip }: Readonly<{ checked: boolean; front: boolean; small: boolean; slip: boolean }>) {
   const tokens = usePaperTokens()
+  const { fill, color, border } = circlePaint(tokens, checked, front)
   const size = front ? 46 : small ? 20 : 24
-  const fill = checked ? tokens.fg1 : front ? tokens.primary : 'transparent'
-  const circle = (
-    <View style={[styles.circle, { width: size, height: size, borderRadius: size / 2, backgroundColor: fill, borderColor: tokens.fg4, borderWidth: checked || front ? 0 : 2 }]}>
-      <CheckMark drawn={checked || front} size={front ? 24 : 16} color={checked ? tokens.bg : tokens.fgOnPrimary} />
+  const mark = front ? 24 : 16
+  const Slip = checked ? X : Plus
+  return (
+    <View style={[styles.circle, { width: size, height: size, borderRadius: size / 2, backgroundColor: fill, borderColor: tokens.trackEmpty, borderWidth: border }]}>
+      {slip ? <Slip size={mark} strokeWidth={3.2} color={color} /> : <CheckMark drawn={checked || front} size={mark} color={color} />}
     </View>
   )
+}
+
+/** The round check of a habit. The habit in front has a large orange one, and its mark is there before the press. With no `onPress` it only says "done". */
+export function HabitCheck({ checked, label, front = false, small = false, slip = false, disabled = false, onPress }: Readonly<HabitCheckProps>) {
+  const circle = <CheckCircle checked={checked} front={front} small={small} slip={slip} />
   if (!onPress) return <View accessible accessibilityRole="image" accessibilityLabel={label} style={styles.target}>{circle}</View>
   return (
     <Press pressScale={0.78} hitSlop={{ top: 4, bottom: 4 }} accessibilityRole="checkbox" accessibilityLabel={label} accessibilityState={{ checked, disabled }} disabled={disabled} onPress={onPress} style={[styles.target, disabled ? styles.off : null]}>{circle}</Press>

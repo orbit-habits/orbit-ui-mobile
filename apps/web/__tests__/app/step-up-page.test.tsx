@@ -386,7 +386,7 @@ describe('web step up screen', () => {
     expect(screen.queryByText('resend')).not.toBeInTheDocument()
     expect(mocks.serverAuthMutate).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole('button', { name: operation === 'keys' ? 'common.backToOrbit' : 'common.backToDestination:{"destination":"profile.submenus.account"}' }))
-    expect(mocks.router.replace).toHaveBeenCalledWith(operation === 'keys' ? '/profile/ai' : '/profile/account')
+    expect(mocks.router.replace).toHaveBeenCalledWith(operation === 'keys' ? '/profile/ai?view=keys' : '/profile/account')
   })
 
   it('shows a cooldown on arrival and a ghost resend only after it is ready', async () => {
@@ -560,7 +560,7 @@ describe('web step up screen', () => {
     ))
     expect(mocks.clearTiming).toHaveBeenCalledWith('keys', 'account-a')
     expect(mocks.markVerified).toHaveBeenCalledWith('keys')
-    expect(mocks.replace).toHaveBeenCalledWith('/profile/ai')
+    expect(mocks.replace).toHaveBeenCalledWith('/profile/ai?view=keys')
     unmount()
     const events = vi.mocked(captureGuidedFlowEvent).mock.calls.map(([event]) => event)
     expect(events).toContainEqual({ name: 'guided_flow_step_viewed', properties: { flow: 'api_key_create', step: 'code', step_count: 1 } })

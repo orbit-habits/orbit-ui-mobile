@@ -58,6 +58,7 @@ export function Scene({ spec, talk }: Readonly<{ spec: SceneSpec; talk?: boolean
   const layer = useRef<HTMLDivElement>(null)
   const touch = useRef<HTMLButtonElement>(null)
   const live = useRef<Mounted | null>(null)
+  const layerIndex = useRef<number>(zLayers.scene)
   const [overPage, setOverPage] = useState(false)
   const [flat, setFlat] = useState<Flat | null>(null)
   const [owner] = useState(() => ({}))
@@ -84,6 +85,7 @@ export function Scene({ spec, talk }: Readonly<{ spec: SceneSpec; talk?: boolean
   useLayoutEffect(() => {
     if (!seat.current) return
     const at = layerOf(seat.current)
+    layerIndex.current = at
     setOverPage(at > zLayers.scene || seat.current.closest('[data-shell-conversation]') !== null)
     return away ? undefined : enterScene(owner, at)
   }, [away, onClient, owner])
@@ -98,7 +100,7 @@ export function Scene({ spec, talk }: Readonly<{ spec: SceneSpec; talk?: boolean
     const host = layer.current
     if (!mark || !host || hidden) return
     let gone = false
-    host.style.zIndex = String(layerOf(mark))
+    host.style.zIndex = String(layerIndex.current)
     const screen = mark.closest('[data-screen]') ?? document.body
     void loadRuntime().then(({ mountScene }) => {
       if (!gone) live.current = mountScene(host, screen, latest.current())

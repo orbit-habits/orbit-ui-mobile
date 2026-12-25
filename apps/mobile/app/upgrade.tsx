@@ -37,6 +37,7 @@ import { BillingScreen } from '@/components/upgrade/billing-screen'
 import { PageSkeleton } from '@/components/kit/page-skeleton'
 import { PlansScreen, PlansWait } from '@/components/upgrade/plans-screen'
 import { MomentScreen } from '@/components/kit/screens'
+import { RetryWay } from '@/components/kit/ways'
 import { TopBar } from '@/components/kit/top-bar'
 import { PillButton } from '@/components/ui/pill-button'
 import { splitTitle } from '@orbit/shared/utils/split-title'
@@ -153,7 +154,7 @@ function useBillingPortal({ isOnline, isApple, refetchStatus, refetchBilling, sh
 
 function UpgradeWait({ known, top, onStayFree }: Readonly<{ known: boolean; top: ReactNode; onStayFree: () => void }>) {
   const { t } = useTranslation()
-  if (known) return <PageSkeleton shape="plans" label={t('common.loading')} />
+  if (known) return <PageSkeleton shape="plans" label={t('common.loading')} top={top} />
   return <PlansWait top={top} ways={<PillButton variant="ghost" onClick={onStayFree}>{t('upgrade.convert.stayFree')}</PillButton>} t={t} />
 }
 
@@ -245,8 +246,8 @@ export default function UpgradeScreen() {
     content = <UpgradeWait known={Boolean(status)} top={top} onStayFree={stayFree} />
   } else if (model.state === 'load-failed') {
     content = (
-      <MomentScreen top={top} title={splitTitle(t('upgrade.orbitLine.billingError'))} scene={{ act: 'tumble', options: { target: 'sky' } }}
-        ways={<PillButton onClick={() => { void Promise.all([refetchStatus(), refetchBilling(), refetchPlans()]) }}>{t('upgrade.billing.retry')}</PillButton>} />
+      <MomentScreen announce="alert" top={top} title={splitTitle(t('upgrade.orbitLine.billingError'))} scene={{ act: 'tumble', options: { target: 'sky' } }}
+        ways={<RetryWay label={t('upgrade.billing.retry')} onRetry={() => { void Promise.all([refetchStatus(), refetchBilling(), refetchPlans()]) }} />} />
     )
   } else if (lapsedNoticeStatus) {
     content = <SubscriptionNotice top={top} status={lapsedNoticeStatus} locale={locale} onResubscribe={() => setShowPitch(true)} onStayFree={stayFree} t={t} />

@@ -19,13 +19,15 @@ interface DeleteAccountFlowProps {
   onSend: () => void
 }
 
+function ignoreDismiss() {}
+
 /** Delete the account: the warning for the plan of the person, then the way to the code. */
 export function DeleteAccountFlow({ warnings, offline, loading, error, canSend, onClose, onSend }: Readonly<DeleteAccountFlowProps>) {
   const t = useTranslations()
   useProfileFlowTracking('delete_account', 'warning', 3)
   const [general, plan, detail] = warnings
   return (
-    <FlowScreen label={t('profile.settingsRows.deleteAccount')} onDismiss={onClose}>
+    <FlowScreen label={t('profile.settingsRows.deleteAccount')} onDismiss={loading ? ignoreDismiss : onClose}>
       <MomentScreen
         top={<TopBar onBack={loading ? undefined : onClose} backLabel={t('common.back')} />}
         scene={PROFILE_SCENES.bye}

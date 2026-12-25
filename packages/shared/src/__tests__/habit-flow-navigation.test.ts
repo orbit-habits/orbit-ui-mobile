@@ -49,6 +49,13 @@ describe('habit flow navigation', () => {
     expect(retreatHabitFlow(retreatHabitFlow(tags, steps)!, steps)?.step).toBe('summary')
   })
 
+  it('stays in place when the open word is pressed again, and returns once to a word that is open below it', () => {
+    const when = openHabitFlowStep({ step: 'summary', trail: [], direction: 1 }, 'when')
+    expect(openHabitFlowStep(when, 'when')).toEqual(when)
+    const time = openHabitFlowStep(when, 'time')
+    expect(openHabitFlowStep(time, 'when')).toEqual({ step: 'when', trail: ['summary'], direction: 1 })
+  })
+
   it('has no back step from a detail step opened with an empty trail', () => {
     expect(retreatHabitFlow({ step: 'type', trail: [], direction: 1 }, steps)).toBeNull()
   })

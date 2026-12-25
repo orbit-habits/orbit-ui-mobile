@@ -15,7 +15,15 @@ import type { CalendarAutoSyncState } from '@orbit/shared/types/calendar'
 import { advanceAccountGeneration } from '@/lib/session-epoch'
 
 const mockFetch = vi.fn()
-vi.stubGlobal('fetch', mockFetch)
+const connectedState: CalendarAutoSyncState = {
+  enabled: true,
+  status: 'Idle',
+  lastSyncedAt: '2026-09-12T09:12:00Z',
+  hasGoogleConnection: true,
+}
+let answerAutoSyncState: () => Promise<Response>
+vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) =>
+  input === API.calendar.autoSyncState ? answerAutoSyncState() : mockFetch(input, init))
 
 vi.mock('next-intl', () => ({
   useTranslations: () => (key: string) => key,
@@ -33,6 +41,21 @@ function createWrapper() {
 describe('useCalendarEvents', () => {
   beforeEach(() => {
     mockFetch.mockReset()
+    answerAutoSyncState = async () => Response.json(connectedState)
+  })
+
+  it('asks for no events when the account has no Google connection', async () => {
+    answerAutoSyncState = async () => Response.json({ ...connectedState, hasGoogleConnection: false })
+    const { result } = renderHook(() => useCalendarEvents({ timeZone: 'UTC' }), { wrapper: createWrapper() })
+    await waitFor(() => expect(result.current.data).toEqual({ status: 'not-connected' }))
+    expect(mockFetch).not.toHaveBeenCalled()
+  })
+
+  it('still asks for events when the connection state cannot be read', async () => {
+    answerAutoSyncState = async () => new Response(null, { status: 500 })
+    mockFetch.mockResolvedValue(Response.json([]))
+    const { result } = renderHook(() => useCalendarEvents({ timeZone: 'UTC' }), { wrapper: createWrapper() })
+    await waitFor(() => expect(result.current.data).toEqual({ status: 'connected', events: [] }))
   })
 
   it('keeps calendar events pending through Retry-After and recovers', async () => {
@@ -114,12 +137,7 @@ describe('useCalendarEvents', () => {
     const queryClient = new QueryClient({
       defaultOptions: { queries: { retry: false } },
     })
-    const connectedState: CalendarAutoSyncState = {
-      enabled: true,
-      status: 'Idle',
-      lastSyncedAt: '2026-09-12T09:12:00Z',
-      hasGoogleConnection: true,
-    }
+    queryClient.setQueryData(calendarKeys.autoSyncState(), connectedState)
     let resolveEvents!: (response: unknown) => void
     let resolveAutoSyncState!: () => void
     mockFetch.mockImplementation((input: RequestInfo | URL) => {
@@ -128,16 +146,10 @@ describe('useCalendarEvents', () => {
           resolveEvents = resolve
         })
       }
-      if (input === API.calendar.autoSyncState) {
-        return new Promise((resolve) => {
-          resolveAutoSyncState = () => resolve({
-            ok: true,
-            status: 200,
-            json: () => Promise.resolve(connectedState),
-          })
-        })
-      }
       throw new Error('Unexpected fetch route')
+    })
+    answerAutoSyncState = () => new Promise((resolve) => {
+      resolveAutoSyncState = () => resolve(Response.json(connectedState))
     })
 
     function CalendarSyncHarness() {
@@ -158,7 +170,9 @@ describe('useCalendarEvents', () => {
       React.createElement(QueryClientProvider, { client: queryClient }, children)
     render(React.createElement(CalendarSyncHarness), { wrapper: Wrapper })
 
-    await waitFor(() => expect(mockFetch).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(mockFetch).toHaveBeenCalledOnce())
+    const stateRefresh = queryClient.refetchQueries({ queryKey: calendarKeys.autoSyncState() })
+    await waitFor(() => expect(resolveAutoSyncState).toBeTypeOf('function'))
 
     resolveEvents({
       ok: false,
@@ -178,6 +192,7 @@ describe('useCalendarEvents', () => {
     })
 
     resolveAutoSyncState()
+    await stateRefresh
     await waitFor(() => expect(queryClient.isFetching({
       queryKey: calendarKeys.autoSyncState(),
     })).toBe(0))

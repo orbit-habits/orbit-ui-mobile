@@ -41,3 +41,11 @@ export function buildRescheduleProposalLabels(
     ),
   }
 }
+
+export type RescheduleWay = 'plan' | 'when'
+
+/** Where "Reschedule" of a habit leads. An overdue habit gets the plan of Orbit. Any other open habit opens its edit flow on the "when" step. A general habit has no schedule, and a done habit or a read-only day has nothing to move. */
+export function rescheduleWay(habit: Readonly<{ isGeneral: boolean; isOverdue?: boolean | null }>, state: Readonly<{ readOnly: boolean; done: boolean }>): RescheduleWay | null {
+  if (state.readOnly || state.done || habit.isGeneral) return null
+  return habit.isOverdue ? 'plan' : 'when'
+}

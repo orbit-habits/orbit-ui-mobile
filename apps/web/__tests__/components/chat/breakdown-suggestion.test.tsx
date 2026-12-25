@@ -477,3 +477,21 @@ it('limits the preview footer to three visible actions', () => {
   const footer = container.querySelector('[data-slot="action-row"]')!
   expect(within(footer as HTMLElement).getAllByRole('button')).toHaveLength(3)
 })
+
+it.each(['approved', 'rejected'] as const)('keeps an %s list of steps closed when the conversation opens again', async (answer) => {
+  bulkCreate.mockResolvedValue(makeBulkCreateResponse(['Success', 'Success']))
+  const card = <BreakdownSuggestion {...defaultProps} cardKey={`answer-${answer}`} />
+  const first = render(card)
+  if (answer === 'approved') {
+    fireEvent.click(screen.getByRole('button', { name: 'chat.preview.approve' }))
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'confirm-breakdown' }))
+    await waitFor(() => expect(defaultProps.onConfirmed).toHaveBeenCalledOnce())
+  } else {
+    fireEvent.pointerDown(screen.getByRole('button', { name: 'habits.actions.more' }), { button: 0, ctrlKey: false })
+    fireEvent.click(screen.getByRole('menuitem', { name: 'chat.preview.reject' }))
+  }
+  first.unmount()
+  render(card)
+  expect(screen.queryByRole('button', { name: 'chat.preview.approve' })).not.toBeInTheDocument()
+  expect(bulkCreate).toHaveBeenCalledTimes(answer === 'approved' ? 1 : 0)
+})

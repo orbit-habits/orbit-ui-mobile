@@ -119,6 +119,12 @@ describe('onboardingSuggestionReducer drop and correct', () => {
     expect(onboardingSuggestionReducer(dropped, ask)).toMatchObject({ revision: 3, pending: true })
   })
 
+  it('keeps each answer when the same phrase is asked again after a phrase that no model reads', () => {
+    const chosen = run(ask, { type: 'unread' }, { type: 'edit', edit: { kind: 'time', dueTime: '20:00' } })
+    expect(chosen).toMatchObject({ pending: false, schedule: { dueTime: '20:00' } })
+    expect(onboardingSuggestionReducer(chosen, ask)).toBe(chosen)
+  })
+
   it('keeps the controls open when the answer arrives', () => {
     expect(run(ask, { type: 'correct' }, answer())).toMatchObject({ correcting: true, proposed: true })
   })

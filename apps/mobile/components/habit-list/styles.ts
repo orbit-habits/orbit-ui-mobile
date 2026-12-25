@@ -110,7 +110,7 @@ export function createStyles(tokens: AppTokens, margin: number) {
       gap: 12,
     },
     drillErrorWrap: {
-      alignItems: 'center',
+      alignItems: 'flex-start',
       gap: 16,
       paddingHorizontal: margin,
       paddingVertical: SPACING.s32,
@@ -128,7 +128,6 @@ export function createStyles(tokens: AppTokens, margin: number) {
       fontSize: 14,
       lineHeight: 21,
       color: tokens.fg2,
-      textAlign: 'center',
     },
     drillEmptyText: {
       fontFamily: 'Geist_400Regular',

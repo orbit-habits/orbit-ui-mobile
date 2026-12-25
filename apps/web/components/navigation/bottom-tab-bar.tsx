@@ -87,7 +87,7 @@ export function BottomTabBar({ items, activeId, onSelect, label, createLabel, cr
   return (
     <div data-tab-bar-surface="" className="k-bar-surface">
       <div aria-live="polite" aria-atomic="true" className="k-bar-note">{createRefusal}</div>
-      <nav data-tab-items="" aria-label={label} className="k-bar">
+      <nav data-tab-items="" data-scene="bar" aria-label={label} className="k-bar">
         {items.slice(0, middle).map(tab)}
         <button type="button" data-scene="plus" className="k-plus" aria-label={createLabel} onClick={onCreate}>
           <span className="k-full"><Plus size={20} strokeWidth={2.6} aria-hidden="true" /></span>

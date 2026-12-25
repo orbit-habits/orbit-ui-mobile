@@ -46,6 +46,15 @@ describe('Today navigation account day', () => {
     else process.env.TZ = originalTimeZone
   })
 
+  it('opens today for a day that no calendar has', () => {
+    dateTestState.selected = '2026-02-31'
+    vi.setSystemTime(new Date('2026-09-11T10:00:00Z'))
+    const queryClient = new QueryClient()
+    const wrapper = ({ children }: { children: React.ReactNode }) => <QueryClientProvider client={queryClient}><TodayProvider>{children}</TodayProvider></QueryClientProvider>
+    const { result } = renderHook(() => useTodayNavigation('2026-09-12'), { wrapper })
+    expect(result.current.dateNav.dayName).toBe('Today')
+  })
+
   it.each([
     ['en', '2026-09-12', 'Today'],
     ['en', '2026-09-11', 'Yesterday'],

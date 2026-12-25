@@ -133,7 +133,7 @@ vi.mock('@/app/(tabs)/use-today-motion', () => ({ useTodayMotion: () => ({ rende
 vi.mock('@/app/(tabs)/use-today-selection', () => ({ useTodaySelection: () => ({ clearSelection: vi.fn() }) }))
 vi.mock('@/app/(tabs)/use-today-date', () => ({
   useCurrentDate: () => '2026-09-14',
-  useTodayDate: () => ({ dateStr: '2026-09-14', today: '2026-09-14' }),
+  useTodayDate: () => ({ dateStr: '2026-09-14', today: '2026-09-14', rowDate: { weekday: 'Mon', date: 'September 14' } }),
 }))
 vi.mock('@/lib/theme', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/theme')>()),

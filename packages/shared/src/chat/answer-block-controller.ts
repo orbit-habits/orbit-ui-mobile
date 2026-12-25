@@ -100,7 +100,7 @@ export class AnswerBlockController {
 
 function getAnswerStatus(props: AnswerBlockProps, state: AnswerBlockState, t: AnswerTranslator) {
   const { definition, interaction } = props
-  if (interaction?.dailyBudgetReached) return { text: '', error: false, blocked: true }
+  if (interaction?.dailyBudgetReached) return { text: (definition.kind === 'choice' && interaction.limitReason) || '', error: false, blocked: true }
   if (state.acting) return { text: t(definition.kind === 'choice' ? 'acting' : 'reviewing'), error: false, blocked: true }
   if (interaction && !interaction.isOnline) return { text: t('offline'), error: false, blocked: true }
   if (definition.kind === 'choice' && interaction?.atMessageLimit && !isSameBlockAnswer(answerSnapshot(props, state), state.uncertainAnswer)) return { text: interaction.limitReason ?? t('limit', { allowance: interaction.allowance }), error: false, blocked: true }

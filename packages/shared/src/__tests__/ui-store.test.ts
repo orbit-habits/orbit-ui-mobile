@@ -38,6 +38,23 @@ describe("shared ui store", () => {
     expect(getPersistedUIState(store.getState())).not.toHaveProperty('calendarHasError');
   });
 
+  it("empties the selection and keeps the selection open, and closes it only on clearSelection", () => {
+    const store = createStoreHarness();
+    store.getState().toggleSelectMode();
+    store.getState().selectAllHabits(["a", "b"]);
+    store.getState().deselectAllHabits();
+    expect(store.getState().isSelectMode).toBe(true);
+    expect(store.getState().selectedHabitIds.size).toBe(0);
+    expect(store.getState().manuallySelectedIds.size).toBe(0);
+    const emptySelection = store.getState().selectedHabitIds;
+    store.getState().deselectAllHabits();
+    expect(store.getState().selectedHabitIds).toBe(emptySelection);
+    store.getState().selectAllHabits(["a"]);
+    store.getState().clearSelection();
+    expect(store.getState().isSelectMode).toBe(false);
+    expect(store.getState().selectedHabitIds.size).toBe(0);
+  });
+
   it("reserves only one prompt while an overlay or create form is open", () => {
     const store = createStoreHarness();
     expect(store.getState().tryReservePromptOverlay("calendar")).toBe(true);

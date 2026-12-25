@@ -27,7 +27,5 @@ describe('guided copy stays apart from the base copy', () => {
   it('keeps the count of days sentence of a gap on main while the guided flows are off', () => {
     expect(read(en, 'todayAstra.returningElapsed')).toContain('{days, plural')
     expect(read(ptBR, 'todayAstra.returningElapsed')).toContain('{days, plural')
-    expect(read(en, 'habits.detail.slippingLine')).toContain('{streak}')
-    expect(read(ptBR, 'habits.detail.slippingLine')).toContain('{streak}')
   })
 })

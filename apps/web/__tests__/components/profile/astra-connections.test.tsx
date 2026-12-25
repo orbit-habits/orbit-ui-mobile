@@ -59,6 +59,14 @@ it('opens no Notion sheet and loads nothing when the feature is off', () => {
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   expect(mocks.fetch).not.toHaveBeenCalled()
 })
+it.each([[createNotionConnection({ connected: true }), en.profile.connections.connected], [createNotionConnection(), en.profile.connections.notConnected], [createNotionConnection({ status: 'ReconnectRequired' }), en.profile.connections.renew]])('says the state of the connection on the page, and its row opens the sheet', async (connection, words) => {
+  mocks.fetch.mockResolvedValue({ ok: true, json: async () => connection })
+  mount()
+  expect(await screen.findByText(words)).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: new RegExp(en.profile.connections.notion) }))
+  expect(await screen.findByRole('dialog', { name: en.profile.connections.notionQuestion })).toBeInTheDocument()
+})
+
 it('locks Notion for a free account without loading its connection', () => {
   mount(false)
   pressNotionWord(false)
@@ -156,7 +164,7 @@ it('shows workspace, sync time and page picker, then confirms one disconnect', a
 it('shows Reconnect for an expired connection', async () => {
   mocks.fetch.mockResolvedValue({ ok: true, json: async () => createNotionConnection({ status: 'ReconnectRequired', workspaceName: 'Shared tasks' }) })
   mount(); pressNotionWord()
-  await screen.findByText(en.profile.connections.renew)
+  await within(await screen.findByRole('dialog')).findByText(en.profile.connections.renew)
   expect(screen.getByRole('button', { name: en.profile.connections.reconnect })).toBeEnabled()
 })
 it('disables offline actions with a reason and keeps failures visible', async () => {

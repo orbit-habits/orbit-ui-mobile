@@ -560,3 +560,27 @@ describe('editor parent picker boundaries', () => {
     expect(props.onConfirm).not.toHaveBeenCalled()
   })
 })
+
+describe('a long list of destinations', () => {
+  const places = (count: number) => Array.from({ length: count }, (_, index) => makeOption({ id: `place-${index}`, label: `Place ${index}` }))
+  const drawnRows = (tree: RenderedTree) => findOptionRows(tree).length
+  const scrollTo = (tree: RenderedTree, y: number, contentHeight: number) => {
+    const list = tree.root.findAll((node) => typeof node.type === 'string' && node.props.testID === 'move-destinations-scroll')[0]!
+    void TestRenderer.act(() => { (list.props.onScroll as (event: unknown) => void)({ nativeEvent: { contentOffset: { y }, contentSize: { height: contentHeight }, layoutMeasurement: { height: 300 } } }) })
+  }
+
+  it('opens with the same rows for 40 destinations and for 1000, and draws more as a person nears the end', () => {
+    const { tree } = renderDialog({ options: places(1000) })
+    const opened = drawnRows(tree)
+    expect(opened).toBe(drawnRows(renderDialog({ options: places(40) }).tree))
+    scrollTo(tree, 0, 1200)
+    expect(drawnRows(tree)).toBe(opened)
+    scrollTo(tree, 900, 1200)
+    expect(drawnRows(tree)).toBeGreaterThan(opened)
+  })
+
+  it('draws the parent that the habit has now, however deep it stands', () => {
+    const { tree } = renderDialog({ options: places(100), movingHabitParentId: 'place-70' })
+    expect(tree.root.findAll((node) => typeof node.type === 'string' && node.props.testID === 'move-target-place-70')).toHaveLength(1)
+  })
+})

@@ -1,7 +1,9 @@
 import { useCallback,useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { captureException } from '@sentry/react-native'
 import { getHabitDeleteConfirmation } from '@orbit/shared/hooks'
 import type { NormalizedHabit } from '@orbit/shared/types/habit'
+import { useAppToast } from '@/hooks/use-app-toast'
 import type { useHabitListQueries } from './use-habit-list-state'
 
 
@@ -10,6 +12,8 @@ type ConfirmationQueries = Pick<ReturnType<typeof useHabitListQueries>, 'habitsB
 
 export function useHabitListConfirmations(queries: { queries: ConfirmationQueries }['queries']) {
   const { habitsById, childrenByParent, deleteMutation, duplicateMutation } = queries
+  const { t } = useTranslation()
+  const { showError } = useAppToast()
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false)
   const [deletePending, setDeletePending] = useState(false)
   const [habitToDelete, setHabitToDelete] = useState<{ id: string; name: string; descendantCount: number } | null>(null)
@@ -32,14 +36,14 @@ export function useHabitListConfirmations(queries: { queries: ConfirmationQuerie
   }, [deleteMutation, habitToDelete, setDeletePending, setShowDeleteConfirm])
   const confirmDuplicate = useCallback(async () => {
     if (!habitToDuplicate) return
+    setHabitToDuplicate(null)
     try {
       await duplicateMutation.mutateAsync(habitToDuplicate.id)
     } catch (error) {
       captureException(error)
-    } finally {
-      setHabitToDuplicate(null)
+      showError(t('common.error'))
     }
-  }, [duplicateMutation, habitToDuplicate, setHabitToDuplicate])
+  }, [duplicateMutation, habitToDuplicate, setHabitToDuplicate, showError, t])
   const closeDelete = () => setHabitToDelete(null)
   const cancelDelete = () => { setHabitToDelete(null); setShowDeleteConfirm(false) }
   const cancelDuplicate = () => setHabitToDuplicate(null)

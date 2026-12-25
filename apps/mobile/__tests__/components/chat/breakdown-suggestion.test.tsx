@@ -494,3 +494,22 @@ it('limits the Android preview footer to three visible actions', async () => {
 function moreActions(tree: ReactTestRenderer): { props: { onPress: () => void } } {
   return tree.root.findAll(node => typeof node.type === 'string' && node.props.accessibilityLabel === 'habits.actions.more')[0]! as unknown as { props: { onPress: () => void } }
 }
+
+it.each(['approved', 'rejected'] as const)('keeps an %s list of steps closed when the conversation opens again', async (answer) => {
+  bulkCreate.mockResolvedValue(makeBulkCreateResponse(['Success', 'Success']))
+  const mount = () => { let tree: any; TestRenderer.act(() => { tree = TestRenderer.create(<BreakdownSuggestion {...defaultProps} cardKey={`answer-${answer}`} />) }); return tree }
+  const first = mount()
+  if (answer === 'approved') {
+    TestRenderer.act(() => { press(first, 'chat.preview.approve').props.onPress() })
+    await TestRenderer.act(async () => { first.root.findByType('ConfirmSheet').props.onConfirm(); await Promise.resolve() })
+    expect(defaultProps.onConfirmed).toHaveBeenCalledOnce()
+  } else {
+    TestRenderer.act(() => moreActions(first).props.onPress())
+    TestRenderer.act(() => press(first, 'chat.preview.reject').props.onPress())
+  }
+  TestRenderer.act(() => first.unmount())
+  const again = mount()
+  expect(press(again, 'chat.preview.approve')).toBeUndefined()
+  expect(bulkCreate).toHaveBeenCalledTimes(answer === 'approved' ? 1 : 0)
+  TestRenderer.act(() => again.unmount())
+})

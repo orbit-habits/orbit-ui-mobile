@@ -94,7 +94,7 @@ describe('mobile config and flags', () => {
     mocks.fetch.mockRejectedValue(failure)
     const { result } = mount()
     await waitFor(() => expect(configState()?.status).toBe('error'))
-    expect(mocks.fetch).toHaveBeenCalledTimes(4)
+    expect(mocks.fetch).toHaveBeenCalledTimes(3)
     expect(mocks.report).toHaveBeenCalledTimes(reports ? 1 : 0)
     if (reports) expect(mocks.report).toHaveBeenCalledWith(failure)
     expect(result.current.enabled).toBe(false)

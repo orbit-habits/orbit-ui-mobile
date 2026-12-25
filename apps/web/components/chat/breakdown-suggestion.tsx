@@ -80,7 +80,7 @@ function BreakdownActions({ card, isPending, editingDisabled, warning, parentNam
   )
 }
 
-export function BreakdownSuggestion({ parentName, subHabits, warning, onConfirmed }: Readonly<{ parentName: string; subHabits: SuggestedSubHabit[]; warning?: ConflictWarning | null; onConfirmed: () => void; onCancelled: () => void }>) {
+export function BreakdownSuggestion({ cardKey, parentName, subHabits, warning, onConfirmed }: Readonly<{ cardKey?: string; parentName: string; subHabits: SuggestedSubHabit[]; warning?: ConflictWarning | null; onConfirmed: () => void; onCancelled: () => void }>) {
   const t = useTranslations()
   const actionsRef = useRef<HTMLButtonElement>(null)
   const bulkCreate = useBulkCreateHabits()
@@ -88,7 +88,7 @@ export function BreakdownSuggestion({ parentName, subHabits, warning, onConfirme
   const { mutateAsync } = bulkCreate
   const createHabits = useCallback((request: BulkCreateRequest) =>
     trackCardOperation(() => mutateAsync(request)), [mutateAsync, trackCardOperation])
-  const card = useBreakdownSuggestionState({
+  const card = useBreakdownSuggestionState({ cardKey,
     subHabits,
     parentName,
     onBulkCreate: createHabits,

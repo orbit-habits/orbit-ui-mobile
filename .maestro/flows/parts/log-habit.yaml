@@ -2,7 +2,7 @@
 # The moment screen is under the last celebration, so the part waits until no Close is left. A level can open the invitation prompt after that, so "Maybe later" closes it too.
 appId: org.useorbit.app
 ---
-- tapOn: "((Not done|Não feito), )?(Log Habit|Registrar hábito): ${TITLE}"
+- tapOn: "((Not done|Não feito), )?(Log habit|Registrar hábito): ${TITLE}"
 - extendedWaitUntil:
     visible: "Close|Fechar"
     timeout: 20000

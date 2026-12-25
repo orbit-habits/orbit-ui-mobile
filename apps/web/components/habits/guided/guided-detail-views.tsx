@@ -2,29 +2,40 @@
 'use no memo' // WHY: React Compiler would cache form reads on the stable form object, so the fields would keep old values. https://react.dev/reference/eslint-plugin-react-hooks/lints/incompatible-library
 
 import { useCallback, useState } from 'react'
-import { useRouter } from 'next/navigation'
 import { useLocale, useTranslations } from 'next-intl'
 import type { FlowStepView } from '@orbit/shared/contracts/flow'
 import { backendFormFieldFocusRequest } from '@orbit/shared/hooks'
 import {
   buildHabitFrequencyUnits,
   buildHabitUnderstandingLabels,
+  endDateAfterMonths,
+  endDateBase,
+  endTimeAfter,
   formatLocaleDate,
+  formHoldsTimelessReminder,
+  HABIT_LENGTHS,
+  habitEndDateChoice,
   habitFlowNamesAnswer,
   habitFlowOptions,
   habitFlowSelectionAnswer,
+  habitLengthChoice,
+  habitRepeatMode,
+  isHabitAstraLimitReached,
   isHabitDailySchedule,
   parseAPIDate,
   toTime24,
   type HabitFlowOptionId,
   type HabitFlowOptionalId,
   type HabitFlowStepKey,
+  type HabitRepeatMode,
 } from '@orbit/shared/utils'
 import { hasHabitMonthDaySchedule, MAX_HABIT_DESCRIPTION_LENGTH, validateEndTime } from '@orbit/shared/validation'
 import type { HabitFormHelpers } from '@/hooks/use-habit-form'
-import { useHasProAccess } from '@/hooks/use-profile'
+import { useHasProAccess, useProfile } from '@/hooks/use-profile'
 import { useTags } from '@/hooks/use-tags'
 import { useTimeFormat } from '@/hooks/use-time-format'
+import { useAstraAllowanceCopy } from '@/hooks/use-astra-allowance-copy'
+import { CapacityNotice } from '@/components/ui/capacity-notice'
 import { useLinkableGoals } from '@/components/habits/use-linkable-goals'
 import { DateField } from '@/components/ui/date-field'
 import { Input } from '@/components/ui/input'
@@ -33,7 +44,6 @@ import { OptionGrid } from '@/components/kit/option-grid'
 import { Ban, Bell, Clock, FileText, Flag, Hourglass, ListChecks, ListTree, Repeat, Smile, Subtask, Tag, Target, type Icon } from '@/components/ui/icons'
 import { OrbitMascotIcon } from '@/components/ui/orbit-mascot'
 import { Caption } from '@/components/kit/words'
-import { requestHabitCreateNavigation } from '@/hooks/use-habit-create-navigation-guard'
 import { NumberStepper } from '@/components/kit/number-stepper'
 import { TimeField } from '@/components/ui/time-field'
 import { HabitEmojiSelector } from '../habit-form-fields/habit-emoji-selector'
@@ -58,15 +68,24 @@ function useContinue(flow: GuidedFlow) {
 
 function RepeatCount({ quantity, flexible, unit, locked, labels, controller }: Readonly<{ quantity: number; flexible: boolean; unit: Parameters<GuidedFlow['controller']['setSchedule']>[0] | null; locked: boolean; labels: ReturnType<typeof buildHabitUnderstandingLabels>; controller: GuidedFlow['controller'] }>) {
   const t = useTranslations()
+  const [typed, setTyped] = useState<{ text: string; count: number } | null>(null)
   const count = Math.max(1, quantity)
+  const change = (next: number) => { if (!locked) controller.setSchedule(unit ?? 'Week', next, flexible) }
+  const typeCount = (text: string) => {
+    const digits = text.replaceAll(/\D/g, '')
+    const next = Number(digits)
+    setTyped({ text: digits, count: next >= 1 && !locked ? next : count })
+    if (next >= 1) change(next)
+  }
   return <>
-    <NumberStepper value={count} min={1} lessLabel={labels.less} moreLabel={labels.more} unit={flexible ? labels.count(count) : undefined} onChange={locked ? () => undefined : controller.setQuantity} />
+    <NumberStepper value={count} min={1} lessLabel={labels.less} moreLabel={labels.more} unit={flexible && (!unit || unit === 'Week') ? t('habits.form.timesCount', { count }) : undefined} onChange={(next) => { setTyped(null); change(next) }}
+      typing={{ text: typed?.count === count ? typed.text : String(count), label: t(flexible ? 'onboarding.flow.guided.quantity.question' : 'habits.form.frequency'), onText: typeCount }} />
     <Caption>{t('habits.form.unit')}</Caption>
     <Answers label={t('habits.form.unit')} oneLine value={unit} onChange={(next) => controller.setSchedule(next, count, flexible)} options={buildHabitFrequencyUnits({ unitDay: t('habits.form.unitDay'), unitWeek: t('habits.form.unitWeek'), unitMonth: t('habits.form.unitMonth'), unitYear: t('habits.form.unitYear') })} />
   </>
 }
 
-function RepeatFree({ flow, formHelpers, fields }: Readonly<DetailInput>) {
+function RepeatFree({ flow, formHelpers, fields, way }: Readonly<DetailInput & { way: HabitRepeatMode }>) {
   const t = useTranslations()
   const { form, daysList } = formHelpers
   const translate = useCallback((key: string, values?: Record<string, string | number | Date>) => t(key, values), [t])
@@ -80,58 +99,71 @@ function RepeatFree({ flow, formHelpers, fields }: Readonly<DetailInput>) {
   const labels = buildHabitUnderstandingLabels(translate, form.watch('itemType'))
   const anchorDay = (startDate ? parseAPIDate(startDate) : new Date()).getDate()
   const { controller } = flow
-  const everyN = !isFlexible && Boolean(frequencyUnit)
-  const byDays = !isFlexible && !frequencyUnit
+  const intervalWeeks = form.watch('intervalWeeks') ?? 1
   return <>
-    {isFlexible || frequencyUnit ? <RepeatCount quantity={quantity} flexible={isFlexible} unit={frequencyUnit} locked={locked} labels={labels} controller={controller} /> : null}
-    {byDays ? <ScheduleCorrections days={days} daily={isHabitDailySchedule(days, isFlexible, frequencyUnit, quantity)} dayOptions={daysList} quantity={quantity} showCount={false} scheduleLocked={locked}
+    {way === 'days' ? null : <RepeatCount quantity={quantity} flexible={isFlexible} unit={frequencyUnit} locked={locked} labels={labels} controller={controller} />}
+    {way === 'days' ? <ScheduleCorrections days={days} daily={isHabitDailySchedule(days, isFlexible, frequencyUnit, quantity)} dayOptions={daysList} quantity={quantity} showCount={false} scheduleLocked={locked}
       onToggleDay={(day) => controller.toggleDay(day, isHabitDailySchedule(days, isFlexible, frequencyUnit, quantity), days)} onQuantityChange={controller.setQuantity} labels={labels} /> : null}
     <HabitMonthDaysField visible={hasHabitMonthDaySchedule({ frequencyUnit, isFlexible, isGeneral: formHelpers.isGeneral })} monthDays={monthDays} anchorDay={anchorDay} quantity={quantity} disabled={locked}
       onToggle={(day) => controller.toggleMonthDay(day, anchorDay, monthDays)} />
-    <HabitRepeatInterval visible={byDays} intervalWeeks={form.watch('intervalWeeks') ?? 1} scheduleLocked={locked} onIntervalWeeksChange={controller.setIntervalWeeks} labels={labels} />
-    {everyN ? <>
-      <Caption>{t('habits.form.habitStartDate')}</Caption>
-      <DateField label={t('habits.form.habitStartDate')} value={startDate} onChange={(date) => form.setValue('dueDate', date, { shouldDirty: true })} />
-    </> : null}
+    <HabitRepeatInterval visible={way !== 'unit' || intervalWeeks > 1} intervalWeeks={intervalWeeks} scheduleLocked={locked} onIntervalWeeksChange={controller.setIntervalWeeks} labels={labels} />
+    <Caption>{t('habits.form.habitStartDate')}</Caption>
+    <DateField label={t('habits.form.habitStartDate')} value={startDate} onChange={(date) => form.setValue('dueDate', date, { shouldDirty: true })} />
   </>
+}
+
+function useSetupOffer({ flow, formHelpers, fields }: DetailInput): { line: React.ReactNode; action: FlowStepView['secondary'] } {
+  const t = useTranslations()
+  const allowanceText = useAstraAllowanceCopy()
+  const { profile } = useProfile()
+  const allowance = profile?.aiMessagesLimit ?? 5
+  const offered = fields.onSuggestSetup && fields.lockedGeneral !== true && !flow.offline && formHelpers.form.watch('title').trim().length > 0
+  if (!offered) return { line: null, action: undefined }
+  if (isHabitAstraLimitReached(profile?.aiMessagesUsed ?? 0, allowance)) return { line: <CapacityNotice message={allowanceText('habits.form.localReadLimit', { allowance })} />, action: undefined }
+  return {
+    line: <Caption>{allowanceText('habits.form.askAstraCost', { allowance })}</Caption>,
+    action: { label: t(fields.isSuggesting ? 'habits.form.suggestingTags' : 'habits.form.askAstra'), icon: OrbitMascotIcon, onPress: () => { if (!fields.isSuggesting) void flow.suggestSetup() } },
+  }
 }
 
 function useRepeatView(input: DetailInput): FlowStepView {
   const t = useTranslations()
-  const flexible = input.formHelpers.form.watch('isFlexible') ?? false
-  const unit = input.formHelpers.form.watch('frequencyUnit') ?? null
+  const { form } = input.formHelpers
+  const { controller } = input.flow
+  const locked = input.fields.lockedGeneral === true
+  const [every, setEvery] = useState(false)
+  const [askedDay, setAskedDay] = useState(false)
+  const offer = useSetupOffer(input)
+  const unit = form.watch('frequencyUnit') ?? null
+  const way = habitRepeatMode({ days: form.watch('days') ?? [], every, flexible: form.watch('isFlexible') ?? false, quantity: form.watch('frequencyQuantity') ?? null, unit })
+  const missesDay = way === 'days' && !locked && !input.formHelpers.isGeneral && (form.watch('days') ?? []).length === 0
+    && !isHabitDailySchedule([], form.watch('isFlexible') ?? false, unit, form.watch('frequencyQuantity') ?? null)
+  const choose = (next: HabitRepeatMode) => {
+    if (locked || next === way) return
+    setEvery(next === 'unit')
+    if (next === 'times') {
+      controller.setScheduleMode(true)
+      const { frequencyUnit, frequencyQuantity } = form.getValues()
+      if (frequencyUnit === 'Day') controller.setSchedule('Week', Math.max(3, frequencyQuantity ?? 3), true)
+      return
+    }
+    controller.setSchedule(next === 'unit' ? unit ?? 'Day' : 'Day', 1, false)
+    if (next !== 'unit') return
+    form.setValue('days', [], { shouldDirty: true })
+    form.setValue('intervalWeeks', 1, { shouldDirty: true })
+  }
   return {
     question: t('habits.flow.repeat.question'),
-    line: flexible ? t('onboarding.flow.guided.quantity.question') : unit ? t('habits.form.frequency') : t('onboarding.flow.when.daysLabel'),
-    options: <Answers label={t('habits.flow.repeat.question')} value={flexible ? 'times' : unit ? 'unit' : 'days'} onChange={(value) => (value === 'unit' ? input.flow.controller.setSchedule(unit ?? 'Day', 1, false) : input.flow.controller.setScheduleMode(value === 'times'))} options={[
+    line: way === 'times' ? t('onboarding.flow.guided.quantity.question') : way === 'unit' ? t('habits.form.frequency') : t('onboarding.flow.when.daysLabel'),
+    options: <Answers label={t('habits.flow.repeat.question')} value={way} onChange={choose} options={[
       { value: 'days', label: t('habits.flow.repeat.everyN') },
       { value: 'unit', label: t('habits.form.every') },
       { value: 'times', label: t('habits.flow.repeat.timesIn') },
     ]} />,
-    free: <RepeatFree {...input} />,
-    primary: useContinue(input.flow),
+    free: <><RepeatFree {...input} way={way} />{askedDay && missesDay ? <p role="alert" className="k-note">{t('habits.flow.repeat.needsDay')}</p> : null}{offer.line}</>,
+    primary: { ...useContinue(input.flow), onPress: () => { setAskedDay(missesDay); if (!missesDay) input.flow.advance() }, reserved: unit === null && form.watch('isFlexible') !== true && !input.formHelpers.isGeneral },
+    secondary: offer.action,
   }
-}
-
-function addMinutes(time: string, minutes: number): string {
-  const [hours = 0, mins = 0] = time.split(':').map(Number)
-  const total = Math.min(23 * 60 + 59, hours * 60 + mins + minutes)
-  return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`
-}
-
-function addMonths(date: string, months: number): string {
-  const [year = 0, month = 1, day = 1] = date.split('-').map(Number)
-  const target = new Date(Date.UTC(year, month - 1 + months, 1))
-  const last = new Date(Date.UTC(target.getUTCFullYear(), target.getUTCMonth() + 1, 0)).getUTCDate()
-  return `${target.getUTCFullYear()}-${String(target.getUTCMonth() + 1).padStart(2, '0')}-${String(Math.min(day, last)).padStart(2, '0')}`
-}
-
-const LENGTHS = [15, 30, 60] as const
-
-function durationChoice(endTime: string, preset: string | undefined, choosingTime: boolean): string {
-  if (choosingTime) return 'time'
-  if (endTime === '') return 'none'
-  return preset ?? 'time'
 }
 
 function useDurationView({ flow, formHelpers }: Readonly<DetailInput>): FlowStepView {
@@ -142,8 +174,7 @@ function useDurationView({ flow, formHelpers }: Readonly<DetailInput>): FlowStep
   const error = validateEndTime(dueTime, dueEndTime)
   const setEnd = (value: string) => form.setValue('dueEndTime', value, { shouldDirty: true })
   const [choosingTime, setChoosingTime] = useState(false)
-  const preset = LENGTHS.find((minutes) => addMinutes(toTime24(dueTime), minutes) === toTime24(dueEndTime))?.toString()
-  const chosen = durationChoice(dueEndTime, preset, choosingTime)
+  const chosen = habitLengthChoice(dueTime, dueEndTime, choosingTime)
   const label = (minutes: number) => (minutes === 60 ? '1 h' : `${minutes} min`)
   return {
     question: t('habits.flow.duration.question'),
@@ -151,8 +182,8 @@ function useDurationView({ flow, formHelpers }: Readonly<DetailInput>): FlowStep
     options: <Answers label={t('habits.flow.duration.question')} value={chosen} onChange={(value) => {
       setChoosingTime(value === 'time')
       if (value === 'none') setEnd('')
-      else if (value !== 'time') setEnd(addMinutes(toTime24(dueTime), Number(value)))
-    }} options={[...LENGTHS.map((minutes) => ({ value: String(minutes), label: label(minutes) })), { value: 'none', label: t('habits.flow.duration.none') }, { value: 'time', label: t('habits.sentence.chooseTime') }]} />,
+      else if (value !== 'time') setEnd(endTimeAfter(dueTime, Number(value)) ?? '')
+    }} options={[...HABIT_LENGTHS.map((minutes) => ({ value: String(minutes), label: label(minutes), disabled: endTimeAfter(dueTime, minutes) === null })), { value: 'none', label: t('habits.flow.duration.none') }, { value: 'time', label: t('habits.sentence.chooseTime') }]} />,
     free: chosen === 'time' ? <TimeField label={t('habits.form.dueEndTime')} value={toTime24(dueEndTime)} error={error ? t(error) : undefined} onChange={setEnd} onClear={() => setEnd('')} /> : undefined,
     primary: { label: t('habits.flow.continue'), onPress: () => { if (!error) flow.advance() } },
   }
@@ -208,7 +239,7 @@ function useMoreView({ flow, formHelpers, fields }: Readonly<DetailInput>): Flow
   const values = useOptionValues({ formHelpers, fields })
   const doors = habitFlowOptions({
     mode: flow.mode, isGeneral: formHelpers.isGeneral, canSplit: typeof fields.children === 'function',
-    hasParent: Boolean(fields.parentField), canEnd: formHelpers.showEndDate, hasTime: Boolean(formHelpers.form.watch('dueTime')),
+    hasParent: Boolean(fields.parentField), canEnd: formHelpers.showEndDate, hasTime: Boolean(formHelpers.form.watch('dueTime')), timelessReminder: formHoldsTimelessReminder(formHelpers.form.watch()),
   })
   return {
     question: t('habits.flow.more'),
@@ -221,10 +252,15 @@ function useEmojiView({ flow, formHelpers }: Readonly<DetailInput>): FlowStepVie
   const t = useTranslations()
   const { form } = formHelpers
   const typed = form.watch('title')
+  const allowanceText = useAstraAllowanceCopy()
+  const miss = flow.reading ? null : flow.emojiMiss
   return {
     question: t('habits.form.emojiPickerTitle'),
     line: null,
-    free: <HabitEmojiSelector selectedEmoji={form.watch('emoji') ?? ''} onSelect={flow.chooseEmoji} proposed={flow.proposals.emoji} />,
+    free: <>
+      {miss === 'limit' ? <CapacityNotice message={allowanceText('habits.form.aiSuggestLimitReached')} /> : miss ? <Caption>{t(miss === 'failed' ? 'habits.form.aiSuggestError' : 'habits.form.aiSuggestEmpty')}</Caption> : null}
+      <HabitEmojiSelector selectedEmoji={form.watch('emoji') ?? ''} onSelect={flow.chooseEmoji} proposed={flow.proposals.emoji} />
+    </>,
     primary: useContinue(flow),
     secondary: typed.trim().length > 0 && !flow.offline ? { label: flow.reading ? t('habits.form.emojiSuggesting') : t('habits.form.emojiSuggest'), icon: OrbitMascotIcon, onPress: () => void flow.suggestEmoji() } : undefined,
   }
@@ -245,13 +281,12 @@ function useAvoidView({ flow, formHelpers }: Readonly<DetailInput>): FlowStepVie
   }
 }
 
-function useSlipAlertView({ flow, formHelpers }: Readonly<DetailInput>): FlowStepView {
+function useSlipAlertView({ flow, formHelpers, fields }: Readonly<DetailInput>): FlowStepView {
   const t = useTranslations()
-  const router = useRouter()
   const hasProAccess = useHasProAccess()
   const enabled = formHelpers.form.watch('slipAlertEnabled') ?? false
   const answer = (value: string) => {
-    if (value === 'yes' && !hasProAccess) { requestHabitCreateNavigation(() => router.push('/upgrade')); return }
+    if (value === 'yes' && !hasProAccess) { fields.onUpgrade(); return }
     flow.controller.setSlipAlertEnabled(value === 'yes')
     flow.advance()
   }
@@ -266,24 +301,17 @@ function useSlipAlertView({ flow, formHelpers }: Readonly<DetailInput>): FlowSte
   }
 }
 
-function endDateChoice(endDate: string, today: string | null, choosingDay: boolean): string {
-  if (endDate === '') return choosingDay ? 'day' : 'none'
-  if (today && !choosingDay && endDate === addMonths(today, 1)) return '1'
-  if (today && !choosingDay && endDate === addMonths(today, 3)) return '3'
-  return 'day'
-}
-
 function useEndDateView({ flow, formHelpers }: Readonly<DetailInput>): FlowStepView {
   const t = useTranslations()
   const { form } = formHelpers
   const endDate = form.watch('endDate') ?? ''
   const [choosingDay, setChoosingDay] = useState(false)
   const setEnd = (value: string) => form.setValue('endDate', value, { shouldDirty: true })
-  const chosen = endDateChoice(endDate, flow.today, choosingDay)
+  const base = endDateBase(flow.today, form.watch('dueDate') ?? '')
+  const chosen = habitEndDateChoice(endDate, base, choosingDay)
   const choose = (value: string) => {
-    const today = flow.today
     setChoosingDay(value === 'day')
-    if (value === 'none') { setEnd(''); flow.advance() } else if (value !== 'day' && today) setEnd(addMonths(today, Number(value)))
+    if (value === 'none') { setEnd(''); flow.advance() } else if (value !== 'day' && base) setEnd(endDateAfterMonths(base, Number(value)))
   }
   return {
     question: t('habits.flow.optional.endDate'),
@@ -320,7 +348,7 @@ function useRelationViews({ flow, formHelpers, fields }: Readonly<DetailInput>):
   return {
     'optional:checklist': useChecklistStepView({ items: form.watch('checklistItems') ?? [], onItemsChange: flow.controller.setChecklistItems,
       pendingItemText: fields.pendingChecklistItem, onPendingItemChange: fields.onPendingChecklistItemChange, onContinue: next }),
-    'optional:tags': useTagStepView({ tags: fields.tags, title, description: form.watch('description') ?? '', onContinue: next }),
+    'optional:tags': useTagStepView({ tags: fields.tags, title, description: form.watch('description') ?? '', open: flow.current.step === 'optional:tags', onContinue: next }),
     'optional:goals': useGoalLinkStepView({ habitId: fields.habitId, habitTitle: title, selectedGoalIds: fields.selectedGoalIds, atGoalLimit: fields.atGoalLimit,
       onToggleGoal: fields.onToggleGoal, onGoalCreated: fields.onGoalCreated, onContinue: next }),
   }

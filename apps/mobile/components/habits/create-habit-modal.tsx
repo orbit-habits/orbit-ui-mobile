@@ -23,6 +23,7 @@ import type { SubmitOutcome } from '@orbit/shared/hooks'
 import { useDismissGuard } from '@/hooks/use-dismiss-guard'
 import { useHabitCreateNavigationGuard } from '@/hooks/use-habit-create-navigation-guard'
 import { useHabitForm } from '@/hooks/use-habit-form'
+import { useProfile } from '@/hooks/use-profile'
 import { useTagSelection } from '@/hooks/use-tag-selection'
 import { useCreateHabit } from '@/hooks/use-create-habit'
 import { useCreateSubHabit } from '@/hooks/use-create-sub-habit'
@@ -131,6 +132,7 @@ interface CreateHabitModalProps {
   initialSuggestion?: HabitSuggestionDraft
   initialTitle?: string
   onCreated?: () => void
+  onHabitMade?: (habitId: string) => void
   initialDate?: string | null
   parentHabit?: NormalizedHabit | null
   recoveryMessage?: string
@@ -149,6 +151,7 @@ export function CreateHabitModal({
   open,
   onClose,
   onCreated,
+  onHabitMade,
   initialDate,
   initialTitle = '',
   initialSuggestion,
@@ -176,15 +179,22 @@ export function CreateHabitModal({
   const isSubHabitMode = !!parentHabit
   const [saved, setSaved] = useState<{ id: string; optimistic: HabitResultItem } | null>(null)
   const [flowRun, setFlowRun] = useState(0)
+  const [previousOpen, setPreviousOpen] = useState(open)
+  if (previousOpen !== open) {
+    setPreviousOpen(open)
+    setFlowRun(0)
+  }
   const fieldsMounted = useMountedAfterFrame(deferFields)
   const [saveError, setSaveError] = useState<string | null>(null)
   const activeView = useUIStore((s) => s.activeView)
 
   const [pendingChecklistItem, setPendingChecklistItem] = useState('')
+  const { profile } = useProfile()
   const formHelpers = useHabitForm({
     initialData: {
       dueDate: initialDate ?? '',
     },
+    weekStartDay: profile?.weekStartDay,
   })
   const [suggestionRevision] = useState(createHabitFormSuggestionRevision)
   const [suggestionRequests] = useState(createSuggestionRequestCoordinator)
@@ -262,7 +272,7 @@ export function CreateHabitModal({
   const [leaveAction, setLeaveAction] = useState<(() => void) | null>(null)
   const pendingNavigation = useRef<(() => void) | null>(null)
   useEffect(() => { leaveAction?.() }, [leaveAction])
-  const { waiting: submissionWaiting, run: runSubmission, release: releaseSubmission } = useSubmitHold()
+  const { waiting: submissionWaiting, isRunning: isSubmitting, run: runSubmission, release: releaseSubmission } = useSubmitHold()
   const finishClose = useCallback((action: () => void, automatic = false) => {
     if (presentation === 'screen') {
       setLeaveAction(() => action)
@@ -281,11 +291,19 @@ export function CreateHabitModal({
     active: open && presentation === 'screen' && isFocused,
     leaving: leaveAction !== null,
     onNavigate: (action) => {
+      if (isSubmitting()) return
       pendingNavigation.current = action
       dismissGuard.requestDismiss()
     },
   })
-  useOverlayBack(open && presentation === 'screen' && isFocused, dismissGuard.requestDismiss)
+  const requestClose = () => { if (!isSubmitting()) dismissGuard.requestDismiss() }
+  const stepBack = useRef<(() => void) | null>(null)
+  const pressBack = () => {
+    if (isSubmitting()) return
+    if (saved || !stepBack.current) dismissGuard.requestDismiss()
+    else stepBack.current()
+  }
+  useOverlayBack(open && presentation === 'screen' && isFocused, pressBack)
   const navigateToUpgrade = useCallback(() => {
     if (presentation === 'screen') {
       pendingNavigation.current = () => {
@@ -317,7 +335,9 @@ export function CreateHabitModal({
     if (!open) return
 
     void Promise.resolve().then(() => {
-      const { initialDate, initialTitle, initialSuggestion, parentHabit, activeView, formHelpers, tags } = resetOnOpenRef.current
+      const { initialDate, parentHabit, activeView, formHelpers, tags, ...opening } = resetOnOpenRef.current
+      const initialTitle = flowRun === 0 ? opening.initialTitle : ''
+      const initialSuggestion = flowRun === 0 ? opening.initialSuggestion : undefined
       const fallbackDate = initialDate ?? ''
 
       setPendingChecklistItem('')
@@ -438,7 +458,10 @@ export function CreateHabitModal({
     if (saved) return 'stay'
 
     const subHabitValues = subHabits.map((entry) => entry.value)
-    if (!await formHelpers.form.trigger(undefined, { shouldFocus: true })) return 'stay'
+    if (!await formHelpers.form.trigger(undefined, { shouldFocus: true })) {
+      if (!formHelpers.openInvalidText()) setSaveError(formHelpers.validateAll())
+      return 'stay'
+    }
 
     const error = formHelpers.validateAll({
       reminderTimes,
@@ -479,6 +502,7 @@ export function CreateHabitModal({
         const created = await createHabit.mutateAsync(request)
         captureGuidedFlowCompleted('habit_create', completion?.stepCount ?? 0, completion?.usedAiRead ?? false)
         setSaved({ id: created.id, optimistic: optimisticHabitResult(data) })
+        onHabitMade?.(created.id)
         return 'stay'
       }
       finishClose(() => { onClose(); onCreated?.() }, true)
@@ -502,6 +526,7 @@ export function CreateHabitModal({
     finishClose,
     onClose,
     onCreated,
+    onHabitMade,
     reportCreateFailure,
   ])
 
@@ -635,7 +660,7 @@ export function CreateHabitModal({
   }
 
   function renderBody() {
-    return fieldsMounted ? renderGuidedFlow() : <HabitFlowWaiting onClose={dismissGuard.requestDismiss} />
+    return fieldsMounted ? renderGuidedFlow() : <HabitFlowWaiting onClose={requestClose} />
   }
 
   function renderGuidedFlow() {
@@ -653,7 +678,8 @@ export function CreateHabitModal({
         notice={<><RecoveryNotice message={recoveryMessage} /><CreateBoundaryNotice boundary={createBoundary} onUpgrade={navigateToUpgrade} /></>}
         createLabel={createLabel}
         onSubmit={(completion) => void runSubmission((startRequest) => submitCreate(startRequest, completion))}
-        onClose={dismissGuard.requestDismiss}
+        onClose={requestClose}
+        stepBack={stepBack}
       />
     )
   }
@@ -699,7 +725,8 @@ export function CreateHabitModal({
         presentation={presentation}
         leaving={leaveAction !== null}
         leaveGuard={leaveGuard}
-        onAttemptDismiss={dismissGuard.requestDismiss}
+        onAttemptDismiss={requestClose}
+        onBackPress={pressBack}
         title={sheetTitle}
       >
         {renderBody()}

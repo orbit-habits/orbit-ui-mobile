@@ -2,7 +2,7 @@
 
 import { applyHabitChecklistDetails,rollbackHabitChecklistDetails } from '@orbit/shared/hooks'
 import { useQueryClient } from '@tanstack/react-query'
-import { habitKeys,profileKeys,rollbackCachedHabitPatch,habitListMutationKey } from '@orbit/shared/query'
+import { habitKeys,profileKeys,rollbackCachedHabitPatch,refetchHabitDetails,habitListMutationKey } from '@orbit/shared/query'
 import { optimisticUpdateChecklist } from '@/lib/habit-optimistic-helpers'
 import type { ChecklistItem,HabitScheduleItem } from '@orbit/shared/types/habit'
 import { updateChecklist as updateChecklistAction } from '@/lib/actions/habits'
@@ -53,8 +53,7 @@ export function useUpdateChecklist() {
 
     onSettled: (_data, _err, { habitId }) => {
       invalidateHabitListQueries(queryClient)
-      void queryClient.invalidateQueries({ queryKey: habitKeys.detail(habitId) })
-      void queryClient.invalidateQueries({ queryKey: habitKeys.fullDetail(habitId) })
+      refetchHabitDetails(queryClient, habitId)
       void queryClient.invalidateQueries({ queryKey: habitKeys.summaryPrefix() })
       void queryClient.invalidateQueries({ queryKey: habitKeys.retrospectivePrefix() })
       void queryClient.invalidateQueries({ queryKey: profileKeys.all })

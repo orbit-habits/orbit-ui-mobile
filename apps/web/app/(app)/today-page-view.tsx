@@ -1,11 +1,12 @@
 'use client'
 
 import { useEffect } from 'react'
-import { getTodayBoundary } from '@orbit/shared/utils'
+import { getTodayBoundary, showsCompletedHabits } from '@orbit/shared/utils'
 import { useTranslations } from 'next-intl'
 import { usePathname } from 'next/navigation'
 import dynamic from 'next/dynamic'
 import { plural } from '@/lib/plural'
+import { FirstSteps } from '@/components/today/first-steps'
 import { HabitList } from '@/components/habits/habit-list'
 import { useShellComposerSlot } from '@/components/shell/destination-shell'
 import { useOffline } from '@/hooks/use-offline'
@@ -45,7 +46,7 @@ export function boundaryKey(boundary: ReturnType<typeof getTodayBoundary>): stri
   return null
 }
 
-export function TodayHabitsPanel({ view, onDialScene }: Readonly<{ view: TodayView; onDialScene: (scene: SceneSpec | null) => void }>) {
+export function TodayHabitsPanel({ view, steps = true, onDialScene }: Readonly<{ view: TodayView; steps?: boolean; onDialScene: (scene: SceneSpec | null) => void }>) {
   'use memo'
   const { isOnline } = useOffline()
   const [showCreateRefusal, setShowCreateRefusal] = useAccountScopedState(false)
@@ -65,14 +66,21 @@ export function TodayHabitsPanel({ view, onDialScene }: Readonly<{ view: TodayVi
     toggleSelectMode,
   } = view
 
+  const create = () => {
+    if (!isOnline) { setShowCreateRefusal(true); return }
+    setShowCreateModal(true)
+  }
+  const onToday = view.activeView === 'today'
+  const showsSteps = steps && !isSelectMode && !view.search.filtering && (!onToday || nav.dateStr === nav.today)
+
   return (
     <HabitList
       ref={habitListRef}
       view={view.activeView}
       searchQuery={view.search.query}
-      onClearSearch={view.search.close}
+      onClearSearch={view.search.clear}
       selectedDate={view.activeView === 'today' ? nav.selectedDate : undefined}
-      showCompleted={showCompleted}
+      showCompleted={showsCompletedHabits(view.activeView, showCompleted, isSelectMode)}
       onShowCompleted={() => setShowCompleted(true)}
       isSelectMode={isSelectMode}
       selectedHabitIds={selectedHabitIds}
@@ -83,10 +91,8 @@ export function TodayHabitsPanel({ view, onDialScene }: Readonly<{ view: TodayVi
         if (!isSelectMode) toggleSelectMode()
         selection.handleToggleSelection(habitId)
       }}
-      onCreate={() => {
-        if (!isOnline) { setShowCreateRefusal(true); return }
-        setShowCreateModal(true)
-      }}
+      onCreate={create}
+      footer={showsSteps ? <FirstSteps onCreate={create} onLog={onToday ? create : () => view.changeView('today')} /> : null}
       createRefusal={showCreateRefusal && !isOnline}
       onAllLoadedIdsChange={view.setAllLoadedIds}
       onAllCollapsedChange={setHabitListAllCollapsed}

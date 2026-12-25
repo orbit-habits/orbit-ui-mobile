@@ -82,6 +82,6 @@ export function resolveShellChrome(pathname: string, lastDestination: ShellDesti
     composer: habitPage || isGoalPagePath(pathname),
     composerKind: habitPage ? 'habit' : 'chat',
     bar: !habitPage && !isGoalPagePath(pathname),
-    flow: pathname === '/wrapped' || pathname === '/upgrade' || pathname === '/habits/new',
+    flow: pathname === '/wrapped' || pathname === '/upgrade' || pathname === '/habits/new' || pathname === '/support',
   }
 }

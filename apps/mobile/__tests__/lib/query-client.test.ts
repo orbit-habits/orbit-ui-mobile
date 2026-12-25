@@ -79,8 +79,8 @@ describe('mobile query client', () => {
     expect(defaults.queries?.refetchOnWindowFocus).toBe(true)
     expect(defaults.queries?.refetchOnReconnect).toBe(true)
     expect(defaults.queries?.networkMode).toBe('always')
-    expect(retry(2, new Error('network'))).toBe(true)
-    expect(retry(3, new Error('network'))).toBe(false)
+    expect(retry(1, new Error('network'))).toBe(true)
+    expect(retry(2, new Error('network'))).toBe(false)
   })
 
   it('persists and restores the unread count before notification consumers mount', async () => {
