@@ -7,6 +7,7 @@ import { calendarKeys, profileKeys } from '@orbit/shared/query'
 import type { UserCalendar } from '@orbit/shared/types/calendar'
 import { useCalendars, useSetSelectedCalendars } from '@/hooks/use-calendars'
 import { clearAllTokens, setToken } from '@/lib/secure-store'
+import { advanceAccountGeneration } from '@/lib/session-epoch'
 import '@/stores/auth-store'
 
 const calendar = (id: string, isSynced: boolean): UserCalendar => ({ id, name: id, accessRole: 'owner', primary: false, backgroundColor: null, isSynced })
@@ -99,5 +100,14 @@ describe('mobile calendar picker hooks', () => {
 
     await TestRenderer.act(async () => { release(Response.json({ error: 'Save failed' }, { status: 500 })); await expect(pending).rejects.toThrow('Save failed') })
     expect(client.getQueryData(calendarKeys.calendars())).toEqual(before)
+  })
+
+  it('writes nothing into the next account when the save of the previous account fails late', async () => {
+    const { pending, release } = await startToggle()
+    const next = [calendar('cal-9', true)]
+    await TestRenderer.act(() => { advanceAccountGeneration(); client.setQueryData(calendarKeys.calendars(), next) })
+
+    await TestRenderer.act(async () => { release(Response.json({ error: 'Save failed' }, { status: 500 })); await expect(pending).rejects.toThrow() })
+    expect(client.getQueryData(calendarKeys.calendars())).toEqual(next)
   })
 })
