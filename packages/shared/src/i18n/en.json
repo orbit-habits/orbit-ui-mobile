@@ -680,7 +680,8 @@
     "todayBoundary": {
       "lastLoggable": "This is the oldest day you can log.",
       "readOnly": "Logging stops 7 days back. You can still edit, move and delete here.",
-      "future": "This day has not arrived yet. You can log what has no set time."
+      "future": "This day has not arrived yet. You can log what has no set time.",
+      "doneToday": "Done today. You can log it again on its next day."
     },
     "emptyState": "No habits yet",
     "count": "{n, plural, =0 {no habits} one {one habit} other {# habits}}",

@@ -230,7 +230,7 @@ function TodayPageContent({ initialToday, initialHabits, preloadedProfile }: Rea
   }
   if (empty) return <TodayEmpty view={view} hasHabits={accountCount.count > 0} top={top} words={empty}>{body}</TodayEmpty>
   if (completedDay && !doneSeen && !view.isSelectMode) {
-    return <TodayDone top={top} onTomorrow={view.nav.dateNav.nextDisabled ? undefined : view.nav.goToNextDay} onDay={() => { view.setShowCompleted(true); seeDone() }}>{body}</TodayDone>
+    return <TodayDone top={top} onTomorrow={view.nav.dateNav.nextDisabled ? undefined : view.nav.goToNextDay} onDay={() => { view.seeDay(); seeDone() }}>{body}</TodayDone>
   }
   return (
     <PageScreen name={t('nav.today')} fill top={top} sceneSlot={<DayScene store={dayScene} select={view.isSelectMode} />}

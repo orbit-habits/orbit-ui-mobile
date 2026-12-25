@@ -8,7 +8,7 @@ import { habitViewQueryOptions } from '@orbit/shared/utils/habit-list-pagination
 import { useMemo,useCallback,useEffect,useId,useState,useRef,useImperativeHandle } from 'react'
 import { useTranslations,useLocale } from 'next-intl'
 import { useOpenHabit } from '@/hooks/use-open-habit'
-import { filterHabitViewRoots,collectVisibleHabitTreeIds,sameHabitIds,formatAPIDate,isTodayLaunchCache,EMPTY_CHILDREN_BY_PARENT,EMPTY_HABITS_BY_ID,EMPTY_NORMALIZED_HABITS,type HabitFlowStepKey } from '@orbit/shared/utils'
+import { createAllViewNextDateReader,filterHabitViewRoots,collectVisibleHabitTreeIds,sameHabitIds,formatAPIDate,isTodayLaunchCache,EMPTY_CHILDREN_BY_PARENT,EMPTY_HABITS_BY_ID,EMPTY_NORMALIZED_HABITS,type HabitFlowStepKey } from '@orbit/shared/utils'
 import type { HabitView } from './habit-list/tree-helpers'
 import { useHabits, useHabitCountLoaded } from '@/hooks/use-habit-queries'
 import { useLogHabit,useSkipHabit } from '@/hooks/use-habit-logging'
@@ -114,7 +114,8 @@ export function useHabitListVisibility({ habitsById, childrenByParent, selectedD
     recentlyCompletedIds,
     recentlyCompletedDates,
   }, view, todayStr)
-  return { visibility, getVisibleChildren, drill }
+  const waitsForNextDate = useMemo(() => createAllViewNextDateReader(view, showCompleted, recentlyCompletedIds, todayStr), [view, showCompleted, recentlyCompletedIds, todayStr])
+  return { visibility, getVisibleChildren, drill, waitsForNextDate }
 }
 
 type HabitListCollapseInputs = Pick<ReturnType<typeof useHabitListQueries>, 'habitsById' | 'childrenByParent'> & Pick<HabitListProps, 'onAllCollapsedChange'>

@@ -680,7 +680,8 @@
     "todayBoundary": {
       "lastLoggable": "Este é o dia mais antigo que você pode registrar.",
       "readOnly": "Só dá para registrar até 7 dias atrás. Aqui você ainda pode editar, mover e apagar.",
-      "future": "Este dia ainda não chegou. Você pode registrar o que não tem hora marcada."
+      "future": "Este dia ainda não chegou. Você pode registrar o que não tem hora marcada.",
+      "doneToday": "Feito hoje. Você pode registrar de novo no próximo dia."
     },
     "emptyState": "Nenhum hábito ainda",
     "count": "{n, plural, =0 {nenhum hábito} one {um hábito} other {# hábitos}}",
