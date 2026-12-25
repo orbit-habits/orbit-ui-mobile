@@ -15,6 +15,7 @@ import { resolveSessionTokens } from '@/lib/auth-api'
 import { hydrateProfilePresentation } from '@/lib/profile-presentation'
 import { applyThemeTokensToDOM } from '@/lib/theme-dom'
 import { createMockProfile } from '@orbit/shared/__tests__/factories'
+import { API } from '@orbit/shared/api'
 import { buildOnboardingHabitInput, buildOnboardingScheduleFromPhrase } from '@orbit/shared/utils'
 import { useOnboardingDraftStore } from '@/stores/onboarding-draft-store'
 import { jsonResponse, requestBodyFor, toUrlString, typeCode, type LoginFetch } from '../support/login-flow'
@@ -32,7 +33,6 @@ const mocks = vi.hoisted(() => ({
   search: '',
   authenticated: false,
   authListeners: new Set<() => void>(),
-  currentProactive: vi.fn(),
   language: 'en',
   translate: (key: string) => key,
   isOnline: true,
@@ -46,7 +46,7 @@ const mocks = vi.hoisted(() => ({
   assign: vi.fn(),
 }))
 
-vi.mock('@/app/actions/chat', () => ({ getCurrentProactiveItem: mocks.currentProactive, reportProactiveOpened: vi.fn() }))
+vi.mock('@/app/actions/chat', () => ({ reportProactiveOpened: vi.fn() }))
 
 vi.mock('next-intl', () => ({
   useTranslations: () => mocks.translate,
@@ -94,6 +94,7 @@ const loginResponse = {
 }
 
 const fetchMock: LoginFetch = vi.fn()
+const requestedUrls = () => fetchMock.mock.calls.map(([input]) => toUrlString(input))
 
 interface VerifyOutcome {
   body: unknown
@@ -205,7 +206,7 @@ it('carries an anonymous onboarding push through the proxy and code login return
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   const bridge = render(React.createElement(QueryClientProvider, { client }, React.createElement(ServiceWorkerBridge)))
   expect(mocks.push).toHaveBeenCalledWith('/?orbit=proactive')
-  expect(mocks.currentProactive).not.toHaveBeenCalled()
+  expect(requestedUrls()).not.toContainEqual(expect.stringContaining(API.proactive.current))
   const destination = mocks.push.mock.calls[0]![0] as string
   const response = await proxy(new NextRequest(new URL(destination, 'https://app.useorbit.org')))
   const login = new URL(response.headers.get('location')!)
@@ -219,7 +220,7 @@ it('carries an anonymous onboarding push through the proxy and code login return
   await act(async () => { await result.current.verifyCode('123456') })
   expect(mocks.setAuth).toHaveBeenCalledWith(loginResponse)
   expect(mocks.push).toHaveBeenCalledWith('/?orbit=proactive')
-  expect(mocks.currentProactive).not.toHaveBeenCalled()
+  expect(requestedUrls()).not.toContainEqual(expect.stringContaining(API.proactive.current))
   client.clear()
   window.history.replaceState(null, '', '/')
 })

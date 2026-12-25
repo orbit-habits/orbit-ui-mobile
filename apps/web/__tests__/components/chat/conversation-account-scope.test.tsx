@@ -18,7 +18,7 @@ vi.mock('@/app/actions/chat', () => ({
   verifyPendingOperationStepUp: operationsApi.verify,
   executePendingOperation: vi.fn(), issuePendingOperationStepUp: vi.fn(),
   revisePendingOperation: vi.fn(), refreshPendingOperation: vi.fn(),
-  getProactiveItemStatus: vi.fn(), reportProactiveActed: vi.fn(),
+  reportProactiveActed: vi.fn(),
   getConversationPage: vi.fn(() => Promise.resolve({ ok: true, data: null })),
 }))
 
