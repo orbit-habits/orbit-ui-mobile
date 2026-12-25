@@ -62,7 +62,6 @@ describe('TimeField', () => {
   afterAll(async () => { await closeChrome(browserLaunch) }, 30_000)
 
   beforeEach(() => {
-    vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
   })
   afterEach(() => vi.unstubAllGlobals())
   it.each([

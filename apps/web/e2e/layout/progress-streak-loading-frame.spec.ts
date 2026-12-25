@@ -30,7 +30,7 @@ for (const locale of ['en', 'pt-BR'] as const) {
           try {
             await page.goto('/progress/streak')
             const words = locale === 'en' ? en : ptBR
-            const skeleton = page.locator('[data-page-skeleton="settings"]')
+            const skeleton = page.locator('[data-page-skeleton="streak"]')
             const header = page.locator('header.k-top')
             await expect(skeleton).toBeVisible()
             await expect(header).toBeVisible()

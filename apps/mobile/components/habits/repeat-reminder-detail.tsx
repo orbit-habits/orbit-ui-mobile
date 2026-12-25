@@ -7,7 +7,7 @@ import { useRef, useState } from 'react'
 import type { HabitLog } from '@orbit/shared/types/calendar'
 import type { NormalizedHabit } from '@orbit/shared/types/habit'
 import { repeatReminderClock, repeatReminderInstant } from '@orbit/shared/utils/repeat-reminders'
-import { getAccountDateTime, toTime24 } from '@orbit/shared/utils'
+import { agreeHourArticle, getAccountDateTime, toTime24 } from '@orbit/shared/utils'
 import { useTimeFormat } from '@/hooks/use-time-format'
 import { useProfile } from '@/hooks/use-profile'
 import { useCorrectHabitDose } from '@/hooks/use-correct-habit-dose'
@@ -27,9 +27,9 @@ export function RepeatReminderDetail({ habit, logs }: Readonly<{ habit: Normaliz
   const { displayReminderClock: displayClock } = useTimeFormat()
   const [editing, setEditing] = useState<HabitLog | null>(null)
   return <View style={{ gap: 12 }}>
-    {habit.nextReminderAtUtc ? <Text style={{ color: tokens.fg3, fontFamily: 'Geist_400Regular', fontSize: 12, lineHeight: 20 }}>{t('habits.nextReminder', { time: displayClock(habit.nextReminderAtUtc) })}</Text> : null}
+    {habit.nextReminderAtUtc ? <Text style={{ color: tokens.fg3, fontFamily: 'Geist_400Regular', fontSize: 12, lineHeight: 20 }}>{agreeHourArticle(t('habits.nextReminder', { time: displayClock(habit.nextReminderAtUtc) }))}</Text> : null}
     {habit.repeatReminder ? logs.filter((log) => log.value > 0).map((log) => <View key={log.id} style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
-      <Text style={{ color: tokens.fg3, fontFamily: 'Geist_400Regular', fontSize: 12, lineHeight: 20 }}>{t('habits.takenAt', { time: displayClock(log.takenAtUtc ?? log.createdAtUtc) })}</Text>
+      <Text style={{ color: tokens.fg3, fontFamily: 'Geist_400Regular', fontSize: 12, lineHeight: 20 }}>{agreeHourArticle(t('habits.takenAt', { time: displayClock(log.takenAtUtc ?? log.createdAtUtc) }))}</Text>
       <IconButton label={t('habits.changeTakenAt')} onClick={() => setEditing(log)}><Pencil size={20} strokeWidth={1.5} accessible={false} /></IconButton>
     </View>) : null}
     {editing ? <DoseTimeEditor key={editing.id} habitId={habit.id} log={editing} onClose={() => setEditing(null)} /> : null}

@@ -21,15 +21,16 @@ const overview: MetricsCardData = {
   surfaceId: 'progress', series: series(7), topHabitName: 'Walk',
 }
 
+beforeEach(() => { measureClampedPersonalText() })
+
 beforeEach(() => {
   vi.stubGlobal('ResizeObserver', class {
-    observe() { this.callback([{ contentRect: { width: 320 } }]) }
+    observe(target: Element) { this.callback([{ target, contentRect: { width: 320 } }]) }
+    unobserve() {}
     disconnect() {}
-    constructor(private callback: (entries: { contentRect: { width: number } }[]) => void) {}
+    constructor(private callback: (entries: { target: Element; contentRect: { width: number } }[]) => void) {}
   })
 })
-
-beforeEach(() => measureClampedPersonalText())
 
 describe('Astra metrics card on web', () => {
   it('renders overview rows, seven bars and the Progress chip', () => {

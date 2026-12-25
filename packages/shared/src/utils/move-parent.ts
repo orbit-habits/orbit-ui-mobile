@@ -52,19 +52,42 @@ export interface MoveParentInventory {
   state: 'loading' | 'error' | undefined
 }
 
-export function getMoveParentInventory(scheduled: MoveInventoryQuery, general: MoveInventoryQuery): MoveParentInventory {
-  const state = scheduled.isError || general.isError ? 'error' as const
-    : !scheduled.isSuccess || !general.isSuccess || scheduled.isFetching || general.isFetching
-      || !scheduled.data || !general.data ? 'loading' as const : undefined
-  const habitsById = new Map<string, NormalizedHabit>(state ? [] : [
-    ...scheduled.data!.habitsById, ...general.data!.habitsById,
-  ])
+type InventoryHabits = NonNullable<MoveInventoryQuery['data']>['habitsById']
+type InventoryIndex = Omit<MoveParentInventory, 'state'>
+
+const inventories = new WeakMap<InventoryHabits, WeakMap<InventoryHabits, InventoryIndex>>()
+
+function indexInventory(scheduled: InventoryHabits, general: InventoryHabits): InventoryIndex {
+  const known = inventories.get(scheduled)?.get(general)
+  if (known) return known
+  const index = buildInventoryIndex(new Map([...scheduled, ...general]))
+  const byGeneral = inventories.get(scheduled) ?? new WeakMap<InventoryHabits, InventoryIndex>()
+  inventories.set(scheduled, byGeneral.set(general, index))
+  return index
+}
+
+function buildInventoryIndex(habitsById: Map<string, NormalizedHabit>): InventoryIndex {
   const childrenByParent = buildChildrenIndex(habitsById)
-  const getChildren = (parentId: string) => (childrenByParent.get(parentId) ?? [])
-    .map((id) => habitsById.get(id)!).sort(sortNormalizedHabits)
+  const sorted = new Map<string, NormalizedHabit[]>()
+  const getChildren = (parentId: string) => {
+    const known = sorted.get(parentId)
+    if (known) return known
+    const children = (childrenByParent.get(parentId) ?? []).map((id) => habitsById.get(id)!).sort(sortNormalizedHabits)
+    sorted.set(parentId, children)
+    return children
+  }
   const topLevelHabits = Array.from(habitsById.values())
     .filter((habit) => habit.parentId === null).sort(sortNormalizedHabits)
-  return { habitsById, getChildren, topLevelHabits, state }
+  return { habitsById, getChildren, topLevelHabits }
+}
+
+/** The habits that a move can use. The same two answers of the server give the same index, so a render never sorts them again. */
+export function getMoveParentInventory(scheduled: MoveInventoryQuery, general: MoveInventoryQuery): MoveParentInventory {
+  if (scheduled.isError || general.isError) return { ...buildInventoryIndex(new Map()), state: 'error' }
+  if (!scheduled.isSuccess || !general.isSuccess || scheduled.isFetching || general.isFetching || !scheduled.data || !general.data) {
+    return { ...buildInventoryIndex(new Map()), state: 'loading' }
+  }
+  return { ...indexInventory(scheduled.data.habitsById, general.data.habitsById), state: undefined }
 }
 
 export function getMoveParentRowAvailability(option: MoveParentOption, currentLabel: string):
@@ -207,14 +230,14 @@ export function buildMoveParentOptions(
   const { topLevelHabits, getChildren, validateMoveTarget: validate, t } = deps
 
   const ids = typeof movingHabitId === 'string' ? [movingHabitId] : movingHabitId
+  const checkSelection = typeof movingHabitId === 'string' ? null : createMoveSelectionCheck(deps, ids)
   const validateSelection = (target: string | null) => {
     const parents = ids.map((id) => deps.habitsById.get(id)?.parentId)
     if (!deps.selectionOnly && parents.length > 0 && parents.every((parent) => parent !== undefined && parent === target)) {
       return { valid: false, reason: t(ids.length > 1
         ? 'habits.moveParent.invalidCurrentParentMany' : 'habits.moveParent.invalidCurrentParent') }
     }
-    if (typeof movingHabitId === 'string') return validate(target, movingHabitId)
-    return validateMoveSelection(deps, ids, target)
+    return checkSelection ? checkSelection(target) : validate(target, ids[0]!)
   }
   const options: MoveParentOption[] = []
   const rootValidation = validateSelection(null)
@@ -252,33 +275,40 @@ export function buildMoveParentOptions(
   return options
 }
 
-function validateMoveSelection(
+function createMoveSelectionCheck(
   { habitsById, maxHabitDepth, t }: MoveParentOptionsDeps,
   ids: readonly string[],
-  target: string | null,
-): MoveTargetValidation {
+): (target: string | null) => MoveTargetValidation {
   const invalid = { valid: false, reason: t('habits.moveParent.invalidForSome') }
-  if (target !== null && ids.includes(target)) return invalid
-  const targetHabit = target === null ? null : habitsById.get(target)
-  if (ids.some((id) => {
-    const habit = habitsById.get(id)
-    return !habit || habit.parentId === target || (targetHabit && habit.isGeneral !== targetHabit.isGeneral)
-  })) return invalid
+  const valid = { valid: true, reason: null }
   const moved = new Set(ids)
-  const parents = new Map(Array.from(habitsById.values(), (habit) => [habit.id, moved.has(habit.id) ? target : habit.parentId]))
-  for (const habit of habitsById.values()) {
-    const visited = new Set<string>()
-    let id: string | null = habit.id
-    let depth = -1
-    while (id !== null) {
-      if (visited.has(id)) return invalid
-      visited.add(id)
-      depth++
-      id = parents.get(id) ?? null
+  const sources = ids.map((id) => habitsById.get(id))
+  if (sources.some((habit) => !habit)) return () => invalid
+  const parents = new Set(sources.map((habit) => habit!.parentId))
+  const kinds = new Set(sources.map((habit) => habit!.isGeneral))
+  const chainOf = (start: string | null) => {
+    const seen = new Set<string>()
+    let id = start
+    while (id !== null && !moved.has(id) && !seen.has(id)) {
+      seen.add(id)
+      id = habitsById.get(id)?.parentId ?? null
     }
-    if (depth >= maxHabitDepth && ids.some((source) => visited.has(source))) return invalid
+    return { length: seen.size, end: id }
   }
-  return { valid: true, reason: null }
+  let deepest = 0
+  for (const habit of habitsById.values()) {
+    const chain = chainOf(habit.id)
+    if (chain.end === null) continue
+    if (!moved.has(chain.end)) return () => invalid
+    deepest = Math.max(deepest, chain.length)
+  }
+  return (target) => {
+    if (parents.has(target)) return invalid
+    const targetHabit = target === null ? undefined : habitsById.get(target)
+    if (targetHabit && [...kinds].some((kind) => kind !== targetHabit.isGeneral)) return invalid
+    const chain = chainOf(target)
+    return chain.end !== null || chain.length + deepest >= maxHabitDepth ? invalid : valid
+  }
 }
 
 export function getSharedMoveParentId(habitsById: ReadonlyMap<string, NormalizedHabit>, ids: readonly string[]): string | null | undefined {

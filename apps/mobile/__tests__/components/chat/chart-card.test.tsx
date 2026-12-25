@@ -46,4 +46,17 @@ describe('chart block on the phone', () => {
     expect(view.tree.root.findAllByType(IconButton)).toHaveLength(0)
     TestRenderer.act(() => view.tree.unmount())
   })
+  it('shows each name, each value and the unit of a bar chart, and reads each value once', async () => {
+    await i18n.changeLanguage('en')
+    const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
+    const view = render({ kind: 'bar', title: 'Pages', unit: 'km', points: days.map((label, value) => ({ label, value })) })
+    const words = JSON.stringify(view.tree.toJSON())
+    for (const [value, day] of days.entries()) {
+      expect(words).toContain(`"${day}"`)
+      expect(view.labels().filter(label => label === `${day}: ${value}`)).toHaveLength(1)
+    }
+    expect(words).toContain('"km"')
+    expect(view.tree.root.findAllByProps({ testID: 'chart-strokes' })[0].props.accessibilityElementsHidden).toBe(true)
+    TestRenderer.act(() => view.tree.unmount())
+  })
 })

@@ -1,4 +1,4 @@
-import { toTime24 } from '@orbit/shared/utils'
+import { agreeHourArticle, toTime24 } from '@orbit/shared/utils'
 
 import { useTimeFormat } from '@/hooks/use-time-format'
 import { useState } from 'react'
@@ -70,9 +70,9 @@ export function ScheduledReminderSection({
   function scheduledReminderLabel(sr: { when: ScheduledReminderWhen; time: string }): string {
     const timeDisplay = displayTime(sr.time)
     if (sr.when === 'day_before') {
-      return t('habits.form.scheduledReminderDayBeforeAt', { time: timeDisplay })
+      return agreeHourArticle(t('habits.form.scheduledReminderDayBeforeAt', { time: timeDisplay }))
     }
-    return t('habits.form.scheduledReminderSameDayAt', { time: timeDisplay })
+    return agreeHourArticle(t('habits.form.scheduledReminderSameDayAt', { time: timeDisplay }))
   }
 
   return (

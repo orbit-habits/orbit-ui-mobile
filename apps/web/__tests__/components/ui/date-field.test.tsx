@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeAll, beforeEach } from 'vitest'
-import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { act, render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { format } from 'date-fns'
 import { classNamesIn, compileClassRules, expectHoverAndPress, type CompiledClassRules } from '@/__tests__/support/compiled-class-rules'
 
@@ -8,8 +8,9 @@ vi.mock('next-intl', () => ({
   useLocale: () => 'en',
 }))
 
+const account = vi.hoisted(() => ({ timeZone: undefined as string | undefined }))
 vi.mock('@/hooks/use-profile', () => ({
-  useProfile: () => ({ profile: { weekStartDay: 0 } }),
+  useProfile: () => ({ profile: { weekStartDay: 0, timeZone: account.timeZone } }),
 }))
 
 Element.prototype.scrollIntoView = vi.fn()
@@ -40,6 +41,13 @@ describe('DateField', () => {
   it('shows formatted date when value is set', () => {
     render(<DateField value="2025-06-15" onChange={vi.fn()} />)
     expect(screen.getByText('06/15/2025')).toBeInTheDocument()
+  })
+
+  it('writes the names of the week days as they are, not in capitals', () => {
+    render(<DateField value="2025-06-15" onChange={vi.fn()} />)
+    fireEvent.click(screen.getByRole('button'))
+    const dialog = screen.getByRole('dialog')
+    expect([...dialog.querySelectorAll('*')].filter((part) => part.classList.contains('uppercase'))).toEqual([])
   })
 
   it('opens calendar dialog on click', async () => {
@@ -236,6 +244,37 @@ describe('DateField', () => {
     fireEvent.keyDown(grid, { key: 'PageDown' })
     fireEvent.keyDown(grid, { key: 'PageDown' })
     expect(screen.getByText('July')).toBeInTheDocument()
+  })
+
+  it('moves from the month on view with the arrow keys, not from the chosen date', () => {
+    render(<DateField value="2025-06-15" onChange={vi.fn()} />)
+    fireEvent.click(screen.getByRole('button'))
+    fireEvent.click(screen.getByLabelText('common.nextMonth'))
+    fireEvent.keyDown(screen.getByRole('grid'), { key: 'ArrowRight' })
+    expect(screen.getByText('July')).toBeInTheDocument()
+    expect(document.querySelector('button[data-day][tabindex="0"]')?.getAttribute('data-day')).toBe('2025-07-02')
+  })
+
+  it('opens again on the month of the chosen date after the person browsed away', async () => {
+    render(<DateField value="2025-06-15" onChange={vi.fn()} />)
+    const trigger = screen.getByRole('button')
+    fireEvent.click(trigger)
+    fireEvent.click(screen.getByLabelText('common.nextMonth'))
+    expect(screen.getByText('July')).toBeInTheDocument()
+    await act(async () => { fireEvent.click(trigger) })
+    await waitFor(() => expect(screen.queryByRole('grid')).not.toBeInTheDocument())
+    fireEvent.click(trigger)
+    expect(screen.getByText('June')).toBeInTheDocument()
+  })
+
+  it('marks the day of the account as today, not the day of the device', () => {
+    vi.useFakeTimers({ now: new Date('2026-12-24T12:00:00Z'), toFake: ['Date'] })
+    account.timeZone = 'Pacific/Kiritimati'
+    render(<DateField value="" onChange={vi.fn()} />)
+    fireEvent.click(screen.getByLabelText('common.selectDate'))
+    expect(document.querySelector('[aria-current="date"]')?.getAttribute('data-day')).toBe('2026-12-25')
+    account.timeZone = undefined
+    vi.useRealTimers()
   })
 
   it('resyncs the visible month when the value prop changes', () => {

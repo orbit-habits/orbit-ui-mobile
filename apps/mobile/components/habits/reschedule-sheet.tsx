@@ -1,8 +1,5 @@
-import { useSheetTokens } from '@/components/kit/paper'
-import { OrbitMascot } from '@/components/ui/orbit-mascot'
-
-import { useCallback, useMemo } from 'react'
-import { StyleSheet, Text, View, useWindowDimensions } from 'react-native'
+import { useCallback } from 'react'
+import { StyleSheet, View, useWindowDimensions } from 'react-native'
 import { useRouter } from 'expo-router'
 import { useTranslation } from 'react-i18next'
 import {
@@ -12,9 +9,9 @@ import {
   parseAPIDate,
 } from '@orbit/shared/utils'
 import type { NormalizedHabit } from '@orbit/shared/types/habit'
-import { SPACING, WIDE_DESKTOP_BREAKPOINT } from '@orbit/shared/theme'
+import { WIDE_DESKTOP_BREAKPOINT } from '@orbit/shared/theme'
+import { Lead } from '@/components/kit/words'
 import { Sheet, useSheetHost } from '@/components/ui/sheet'
-import { Badge } from '@/components/ui/badge'
 import { Skeleton } from '@/components/ui/skeleton'
 import { PillButton } from '@/components/ui/pill-button'
 import { useProfile } from '@/hooks/use-profile'
@@ -23,7 +20,6 @@ import { useUpdateHabit } from '@/hooks/use-update-habit'
 import { useAppToast } from '@/hooks/use-app-toast'
 import { useRescheduleSuggestion } from '@/hooks/use-reschedule-suggestion'
 import { useCurrentDate } from '@/app/(tabs)/use-today-date'
-import { createTokensV2 } from '@/lib/theme'
 import { RescheduleProposal } from './reschedule-proposal'
 
 interface RescheduleSheetProps {
@@ -46,8 +42,6 @@ export function RescheduleSheet({ open, onOpenChange, habit }: Readonly<Reschedu
   const { showError } = useAppToast()
   const { width } = useWindowDimensions()
   const filledVariant = width >= WIDE_DESKTOP_BREAKPOINT ? 'secondary' : 'primary'
-  const tokens = useSheetTokens()
-  const styles = useMemo(() => createStyles(tokens), [tokens])
 
   const hasProAccess = profile?.hasProAccess ?? false
   const locale = profile?.language ?? i18n.language
@@ -79,28 +73,21 @@ export function RescheduleSheet({ open, onOpenChange, habit }: Readonly<Reschedu
 
   function renderBody() {
     if (!hasProAccess) {
-      return (
-        <Text style={styles.bodyText}>
-          {t('habits.reschedule.freePrompt')}
-        </Text>
-      )
+      return <Lead>{t('habits.reschedule.freePrompt')}</Lead>
     }
     if (isLoading) {
       return (
         <View style={styles.suggestionBlock}>
-          <Text style={styles.bodyText}>{t('habits.reschedule.loading')}</Text>
+          <Lead>{t('habits.reschedule.loading')}</Lead>
           <Skeleton variant="habit-row" label={t('habits.reschedule.loading')} />
           <Skeleton variant="habit-row" grouped />
         </View>
       )
     }
     if (isPaused) {
-      return <Text style={styles.bodyText}>{t('shell.composer.offline.reason')}</Text>
+      return <Lead>{t('shell.composer.offline.reason')}</Lead>
     }
-    if (error) {
-      return <Text style={styles.bodyText}>{t('habits.reschedule.error')}</Text>
-    }
-    if (!suggestion) return null
+    if (error || !suggestion) return <Lead>{t('habits.reschedule.error')}</Lead>
     return (
       <RescheduleProposal
         proposedLabel={t('habits.form.proposedByAstra')}
@@ -124,7 +111,6 @@ export function RescheduleSheet({ open, onOpenChange, habit }: Readonly<Reschedu
           <PillButton variant="ghost" size="sm" onClick={() => closeSheet()}>
             {t('habits.reschedule.dismiss')}
           </PillButton>
-          {/* eslint-disable-next-line local/max-button-words -- granted canvas label, Orbit Hoje.dc.html rsPro (D42) */}
           <PillButton
             variant={filledVariant}
             size="sm"
@@ -140,7 +126,7 @@ export function RescheduleSheet({ open, onOpenChange, habit }: Readonly<Reschedu
         </>
       )
     }
-    if (error) {
+    if (error || (!suggestion && !isPaused)) {
       return (
         <>
           <PillButton variant="ghost" size="sm" onClick={() => closeSheet()}>
@@ -157,7 +143,6 @@ export function RescheduleSheet({ open, onOpenChange, habit }: Readonly<Reschedu
         <PillButton variant="ghost" size="sm" disabled={updateHabit.isPending} onClick={() => closeSheet()}>
           {t('habits.reschedule.dismiss')}
         </PillButton>
-        {/* eslint-disable-next-line local/max-button-words -- granted canvas label, Orbit Hoje.dc.html rsUse (D42) */}
         <PillButton
           variant={filledVariant}
           size="sm"
@@ -176,51 +161,12 @@ export function RescheduleSheet({ open, onOpenChange, habit }: Readonly<Reschedu
       ref={sheetRef}
       open
       onClose={() => onOpenChange(false)}
-      accessibleTitle={t('habits.reschedule.title')}
+      title={t('habits.reschedule.title')}
       actions={renderActions()}
     >
-      <View style={styles.scrollContent}>
-        <View style={styles.headerRow}>
-          <OrbitMascot size={48} state={rescheduleMascotState(hasProAccess, isPaused, isLoading)} />
-          <Text style={styles.astraName}>Orbit</Text>
-          <Badge>{t('aiDisclosure.isAiLabel')}</Badge>
-        </View>
-        {renderBody()}
-      </View>
+      {renderBody()}
     </Sheet>) : null
   )
 }
 
-function createStyles(tokens: ReturnType<typeof createTokensV2>) {
-  return StyleSheet.create({
-    scrollContent: {
-      gap: 16,
-      paddingBottom: SPACING.s8,
-    },
-    headerRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 8,
-    },
-    astraName: {
-      fontFamily: 'Geist_500Medium',
-      fontWeight: '500',
-      color: tokens.fg1,
-    },
-    bodyText: {
-      fontFamily: 'Geist_400Regular',
-      fontSize: 14,
-      lineHeight: 22,
-      color: tokens.fg2,
-    },
-    suggestionBlock: {
-      gap: 12,
-    },
-  })
-}
-
-function rescheduleMascotState(hasProAccess: boolean, isPaused: boolean, isLoading: boolean): 'descansando' | 'pensando' | 'parado' {
-  if (!hasProAccess) return 'parado'
-  if (isPaused) return 'descansando'
-  return isLoading ? 'pensando' : 'parado'
-}
+const styles = StyleSheet.create({ suggestionBlock: { gap: 12 } })

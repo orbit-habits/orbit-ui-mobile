@@ -76,7 +76,7 @@ export function useCalendarImportActions(data: CalendarImportData, reviewMode: b
   }
 
   async function handleSyncNow() {
-    if (!isOnline) return
+    if (!isOnline || runCalendarSyncNow.isPending) return
     const requestAccount = getAccountGeneration()
     setActionError(null)
     try {
@@ -128,7 +128,7 @@ export function useCalendarImportActions(data: CalendarImportData, reviewMode: b
   }
 
   return {
-    actionError, importResult, isConnecting, displayedErrorMessage, dismissPending: dismissSuggestion.isPending || !isOnline,
+    syncPending: runCalendarSyncNow.isPending, actionError, importResult, isConnecting, displayedErrorMessage, dismissPending: dismissSuggestion.isPending || !isOnline,
     handleDismissSuggestion, handleConnect, handleSyncNow, importSelected, handleRetry,
   }
 }

@@ -91,7 +91,7 @@ type CalendarRangeState<MonthQuery extends CalendarQueryState, RangeQuery extend
 
 interface CalendarRangeAdapters<RangeQuery extends CalendarQueryState> {
   useMemo: <Value>(calculate: () => Value, dependencies: readonly unknown[]) => Value
-  useCalendarRange: (start: Date, end: Date, enabled: boolean) => RangeQuery
+  useCalendarRange: (start: Date, end: Date, enabled: boolean, todayKey: string) => RangeQuery
 }
 
 export function createUseCalendarRangeState<RangeQuery extends CalendarQueryState>(
@@ -106,7 +106,7 @@ export function createUseCalendarRangeState<RangeQuery extends CalendarQueryStat
       [todayKey, weekAnchor, weekStartsOn, rangeOffset, agendaOffset, view],
     )
     const { dayMap: rangeDayMap, isLoading: rangeQueryLoading, error: rangeError, refresh: rangeRefresh } = useCalendarRange(
-      queryBounds.lo, queryBounds.hi, Boolean(profile) && (view === 'week' || view === 'range' || view === 'agenda'),
+      queryBounds.lo, queryBounds.hi, Boolean(profile) && (view === 'week' || view === 'range' || view === 'agenda'), todayKey,
     )
     const rangeLoading = !profile || rangeQueryLoading
     const rangeLoadingLabel = useMemo(() => rangeLoading ? t('calendar.loading') : undefined, [rangeLoading, t])
@@ -118,6 +118,7 @@ interface CalendarDateActionsInputs {
   setMonthSlide: StateSetter<CalendarSlideDirection | null>
   currentMonth: Date
   setSelectedDay: (date: string) => void
+  showMonthDay: (date: string) => void
   todayKey: string
   setWeekSlide: StateSetter<CalendarSlideDirection | null>
   setWeekAnchor: StateSetter<Date | null>
@@ -148,7 +149,7 @@ export function buildCalendarGridColumns(weekStart: Date, weekEnd: Date, todayKe
   })
 }
 
-export function createCalendarDateActions({ setMonthSlide, currentMonth, setSelectedDay, todayKey, setWeekSlide, setWeekAnchor, view, setIsDayDetailOpen, setRangeOffset, openEveryDay = false }: CalendarDateActionsInputs) {
+export function createCalendarDateActions({ setMonthSlide, currentMonth, setSelectedDay, showMonthDay, todayKey, setWeekSlide, setWeekAnchor, view, setIsDayDetailOpen, setRangeOffset, openEveryDay = false }: CalendarDateActionsInputs) {
   const prevMonth = (() => {
     setMonthSlide('left')
     const month = subMonths(currentMonth, 1)
@@ -163,17 +164,17 @@ export function createCalendarDateActions({ setMonthSlide, currentMonth, setSele
 
   const selectMonth = ((month: number, year: number) => {
     setMonthSlide(null)
-    setSelectedDay(formatAPIDate(new Date(year, month, 1)))
+    showMonthDay(formatAPIDate(new Date(year, month, 1)))
   })
 
   const goToCurrentMonth = (() => {
     setMonthSlide(null)
-    setSelectedDay(todayKey)
+    showMonthDay(todayKey)
   })
 
   const selectDate = ((date: string) => {
     setMonthSlide(null)
-    setSelectedDay(date)
+    showMonthDay(date)
   })
 
   const prevWeek = (() => {

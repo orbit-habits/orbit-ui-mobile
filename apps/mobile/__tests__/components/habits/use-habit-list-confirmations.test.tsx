@@ -2,6 +2,7 @@ import React from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import { createMockHabit } from '@orbit/shared/__tests__/factories'
 import { useHabitListConfirmations } from '@/components/habits/use-habit-list-confirmations'
+import { useAppToastStore } from '@/stores/app-toast-store'
 
 const TestRenderer = require('react-test-renderer')
 
@@ -38,6 +39,22 @@ describe('useHabitListConfirmations', () => {
 
     expect(captureException).toHaveBeenCalledWith(failure)
     expect(mounted.current.habitToDuplicate).toBeNull()
+  })
+
+  it('says that the copy failed, and keeps the question of a second habit open while the first copy runs', async () => {
+    let fail!: (error: Error) => void
+    const mounted = mountConfirmations({ duplicateResult: new Promise((_, reject) => { fail = reject }) })
+    const second = createMockHabit({ id: 'second' })
+    useAppToastStore.setState(useAppToastStore.getInitialState(), true)
+
+    TestRenderer.act(() => mounted.current.promptDuplicate(createMockHabit({ id: 'first' })))
+    let done!: Promise<void>
+    TestRenderer.act(() => { done = mounted.current.confirmDuplicate() })
+    TestRenderer.act(() => mounted.current.promptDuplicate(second))
+    await TestRenderer.act(async () => { fail(new Error('duplicate failed')); await done })
+
+    expect(mounted.current.habitToDuplicate).toBe(second)
+    expect(JSON.stringify(useAppToastStore.getState())).toContain('common.error')
   })
 
   it('duplicates the chosen habit and closes the confirmation with no report', async () => {

@@ -9,6 +9,8 @@ const USAGE = `usage: check-i18n-usage.mjs [--root <directory>] [--staged]
 
 Checks translation literals in apps/web, apps/mobile and packages/shared against
 en.json AND pt-BR.json, and checks catalog key parity. No baseline.
+Also checks, outside tests, each literal key of a translator with an unknown
+namespace, and each literal of three or more parts ("goals.metrics.onTrack") whose group exists.
 Reports unresolved calls by binding or key expression, without failing.
 
   --root <directory>  repository root (defaults to this script's repository)
@@ -20,6 +22,9 @@ No stdin. Exit codes: 0 clean, 1 missing keys/parity, 2 usage or read/parse erro
 const CATALOGS = ["en", "pt-BR"].map((locale) => `packages/shared/src/i18n/${locale}.json`)
 const SOURCE_ROOTS = ["apps/web", "apps/mobile", "packages/shared"]
 const IGNORED = new Set(["node_modules", ".next", ".expo", "android", "ios", "dist", "build", "coverage"])
+const KEY_LITERAL = /^[a-z]\w*(?:\.[\w-]+){2,}$/
+const isTestPath = (path) => path.split("/").some((part) => ["__tests__", "e2e", "test-support"].includes(part)) ||
+  /\.(?:test|spec)\.[cm]?[jt]sx?$/.test(path)
 const isSource = (path) => SOURCE_ROOTS.some((root) => path.startsWith(`${root}/`)) &&
   /\.[cm]?[jt]sx?$/.test(path) && !/\.d\.[cm]?ts$/.test(path) &&
   !path.split("/").some((part) => IGNORED.has(part))
@@ -72,6 +77,20 @@ function leaves(catalog, prefix = "", keys = new Set()) {
   return keys
 }
 
+/** The keys, the groups and each tail of a key: a translator with an unknown namespace can hold any head. */
+function lookup(keys) {
+  const groups = new Set()
+  const tails = new Set()
+  for (const key of keys) {
+    const parts = key.split(".")
+    for (let index = 1; index < parts.length; index++) {
+      groups.add(parts.slice(0, index).join("."))
+      tails.add(parts.slice(index).join("."))
+    }
+  }
+  return { keys, groups, tails }
+}
+
 function unwrap(expression) {
   while (expression && (ts.isParenthesizedExpression(expression) || ts.isAsExpression(expression) ||
     ts.isTypeAssertionExpression(expression) || ts.isSatisfiesExpression(expression) || ts.isAwaitExpression(expression))) {
@@ -111,8 +130,7 @@ function localReferences(source, checker) {
 }
 
 function isTestSource(source) {
-  const path = source.fileName.replaceAll("\\", "/")
-  return path.includes("/__tests__/") || /\.(?:test|spec)\.[cm]?[jt]sx?$/.test(path)
+  return isTestPath(source.fileName.replaceAll("\\", "/"))
 }
 
 function parameterArguments(parameter, references, checker) {
@@ -337,6 +355,7 @@ function extractor(source, checker, references) {
     return undefined
   }
   const usages = []
+  const literals = []
   function visit(node) {
     if (ts.isCallExpression(node)) {
       const translation = callTranslator(node.expression)
@@ -348,13 +367,17 @@ function extractor(source, checker, references) {
             ? [translation.prefix, key].filter(Boolean).join(".") : undefined,
           unresolvedBinding: translation.prefix === undefined,
           literalKey: key !== undefined,
+          forwardedKey: translation.prefix === undefined ? key : undefined,
         })
       }
+    }
+    if (ts.isStringLiteralLike(node) && !isTestSource(source) && KEY_LITERAL.test(node.text)) {
+      literals.push({ line: source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1, dottedKey: node.text })
     }
     ts.forEachChild(node, visit)
   }
   visit(source)
-  return usages
+  return [...usages, ...literals]
 }
 
 function analyze(paths, read, root) {
@@ -416,7 +439,25 @@ function run(settings) {
       }
     })
   }
-  const usages = analyze(paths, read, settings.root)
+  const lookups = catalogs.map(lookup)
+  const found = analyze(paths, read, settings.root)
+  const usages = found.filter((usage) => usage.dottedKey === undefined)
+  const suspects = new Map()
+  for (const { file, line, dottedKey, forwardedKey } of found) {
+    if (isTestPath(file)) continue
+    const key = dottedKey ?? forwardedKey
+    if (key === undefined) continue
+    const missing = CATALOGS.filter((_, index) => {
+      const { keys, groups, tails } = lookups[index]
+      if (keys.has(key) || groups.has(key)) return false
+      return dottedKey === undefined ? !tails.has(key) : groups.has(key.slice(0, key.lastIndexOf(".")))
+    })
+    if (missing.length) suspects.set(`${file}:${line}: missing ${key}`, missing)
+  }
+  for (const [message, missing] of suspects) {
+    console.error(`${message} in ${missing.map((path) => path.split("/").at(-1)).join(", ")}`)
+    misses++
+  }
   const unresolved = new Map()
   for (const { file, line, key } of usages) {
     if (key === undefined) unresolved.set(file, (unresolved.get(file) ?? 0) + 1)

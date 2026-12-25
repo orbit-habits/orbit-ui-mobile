@@ -83,7 +83,6 @@ describe('daily summary on Hoje', () => {
     mocks.error = new Error('Unavailable')
     const page = render(<TodayAISummary date="2026-08-29" />)
     expect(screen.getByText('summary.error')).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'summary.askAstra' })).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'summary.error' }))
     expect(mocks.refetch).toHaveBeenCalledTimes(1)
     mocks.isFetching = true

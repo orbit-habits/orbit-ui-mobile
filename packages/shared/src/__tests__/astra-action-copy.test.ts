@@ -13,7 +13,6 @@ describe.each([en, ptBR])('assistant action copy', messages => {
     habitInterpretation: messages.habits.form.askAstra,
     habitAnalysis: messages.habits.detail.askAstra,
     goalAnalysis: messages.goals.detail.askAstraEyebrow,
-    summaryConversation: messages.summary.askAstra,
     conversationEmptyHeading: messages.chat.empty.title,
     onboardingImport: messages.onboarding.wizard.importButton,
   }

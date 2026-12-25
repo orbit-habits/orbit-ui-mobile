@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { StyleSheet, Text } from 'react-native'
 import { useTranslation } from 'react-i18next'
 import type { FlowStepView } from '@orbit/shared/contracts/flow'
@@ -29,6 +29,7 @@ export interface TagStepProps {
   /** The habit title and description: the context of the tag suggestion. */
   title: string
   description: string
+  open: boolean
   /** The step's own continue, and the answer `Sem tag`. */
   onContinue: () => void
 }
@@ -39,11 +40,13 @@ function useTagLine(pressedTagId: string | null, available: readonly HabitTag[])
   const { t, i18n } = useTranslation()
   const { data } = useHabits({}, CACHE_ONLY)
   const tag = available.find((candidate) => candidate.id === pressedTagId)
-  if (!tag) return t('habits.flow.tags.lineIntro')
-  const habits: NormalizedHabit[] | undefined = data ? [...data.habitsById.values()] : undefined
-  const items = buildTagLineItems(tag.id, habits, i18n.language, (count) => t('habits.flow.tags.more', { count }))
-  if (items === null) return t('habits.flow.tags.lineIntro')
-  return items.kind === 'empty' ? t('habits.flow.tags.lineEmpty', { tag: tag.name }) : t('habits.flow.tags.lineHas', { tag: tag.name, items: items.items })
+  return useMemo(() => {
+    if (!tag) return t('habits.flow.tags.lineIntro')
+    const habits: NormalizedHabit[] | undefined = data ? [...data.habitsById.values()] : undefined
+    const items = buildTagLineItems(tag.id, habits, i18n.language, (count) => t('habits.flow.tags.more', { count }))
+    if (items === null) return t('habits.flow.tags.lineIntro')
+    return items.kind === 'empty' ? t('habits.flow.tags.lineEmpty', { tag: tag.name }) : t('habits.flow.tags.lineHas', { tag: tag.name, items: items.items })
+  }, [tag, data, i18n.language, t])
 }
 
 function TagStepFree({ tags, actions, managing, onPressTag }: Readonly<{ tags: TagSelectionState; actions: TagStepActions; managing: boolean; onPressTag: (tagId: string) => void }>) {
@@ -78,15 +81,18 @@ function useTagEditorGuard(tags: TagSelectionState, actions: TagStepActions) {
 }
 
 /** The tag step: "Juntar com itens parecidos?". A press on a tag toggles it and shows what is already in it. The step continues on its own action. */
-export function useTagStepView({ tags, title, description, onContinue }: Readonly<TagStepProps>): FlowStepView {
+export function useTagStepView({ tags, title, description, open, onContinue }: Readonly<TagStepProps>): FlowStepView {
   const { t } = useTranslation()
   const actions = useTagStepActions(tags, { title, description })
   const [pressedTagId, setPressedTagId] = useState<string | null>(null)
   const [managing, setManaging] = useState(false)
-  const [leading] = useState(() => new Set(tags.selectedTagIds))
-  const line = useTagLine(pressedTagId, actions.availableTags)
-  const pressTag = (tagId: string) => { tags.toggleTag(tagId); setPressedTagId(tagId) }
+  const [held, setHeld] = useState<ReadonlySet<string> | null>(null)
+  const [wasOpen, setWasOpen] = useState(open)
+  if (open !== wasOpen) { setWasOpen(open); setHeld(null) }
   const selected = new Set(tags.selectedTagIds)
+  const leading = held ?? selected
+  const line = useTagLine(open ? pressedTagId : null, actions.availableTags)
+  const pressTag = (tagId: string) => { setHeld(leading); tags.toggleTag(tagId); setPressedTagId(tagId) }
   const editor = useTagEditorGuard(tags, actions)
   return {
     question: t('habits.flow.optional.tags'),
@@ -96,12 +102,13 @@ export function useTagStepView({ tags, title, description, onContinue }: Readonl
       { value: NO_TAG, label: t('habits.flow.tags.none') },
     ]} />,
     free: <><TagStepFree tags={tags} actions={actions} managing={managing} onPressTag={pressTag} />{editor.sheet}</>,
+    leave: editor.leave,
     primary: { label: t('habits.flow.continue'), onPress: () => editor.leave(onContinue) },
     secondary: actions.availableTags.length > 0 ? { label: t('habits.sentence.manageTags'), icon: Tag, onPress: () => setManaging((open) => !open) } : undefined,
   }
 }
 
 const styles = StyleSheet.create({
-  note: { fontFamily: 'Geist_400Regular', fontSize: 14, lineHeight: 21, textAlign: 'center' },
+  note: { fontFamily: 'Geist_400Regular', fontSize: 14, lineHeight: 21 },
   error: { fontFamily: 'Geist_400Regular', fontSize: 14, lineHeight: 21 },
 })

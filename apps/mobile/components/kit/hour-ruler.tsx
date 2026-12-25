@@ -44,7 +44,7 @@ export function HourRuler({ value, label, uses12HourClock, formatTime, onChange 
       style={styles.ruler}
     >
       <View pointerEvents="none" style={styles.line} onLayout={(event) => setWidth(event.nativeEvent.layout.width)}>
-        <View style={styles.ticks}>{HOURS.map((hour) => <View key={hour} style={[styles.tick, { backgroundColor: hour % 6 ? tokens.fg4 : tokens.fg1 }, hour % 6 ? null : styles.six]} />)}</View>
+        <View style={styles.ticks}>{HOURS.map((hour) => <View key={hour} style={[styles.tick, { backgroundColor: hour % 6 ? tokens.trackEmpty : tokens.fg1 }, hour % 6 ? null : styles.six]} />)}</View>
         {visibleHourMarks(minutes, uses12HourClock).map((hour) => <View key={hour} style={[styles.place, { left: percent(hour / 24) }]}><Text maxFontSizeMultiplier={KIT_FONT_SCALE} style={[kitType.note, styles.mark, { color: tokens.fg3 }]}>{hourMark(hour, uses12HourClock)}</Text></View>)}
         <View ref={now} collapsable={false} style={[styles.now, { left: percent(rulerPart(minutes)), backgroundColor: tokens.primary }]} />
         <View style={[styles.place, { left: percent(rulerPart(minutes)) }]}><Text maxFontSizeMultiplier={KIT_FONT_SCALE} style={[kitType.value, styles.hour, { color: tokens.fg1 }]}>{formatTime(value)}</Text></View>

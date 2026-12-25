@@ -33,7 +33,7 @@ async function logOnToday(page: Page, id: string, title: string, { returning = f
     const request = response.request()
     return request.method() === 'POST' && 'next-action' in request.headers() && (request.postData() ?? '').includes(id)
   })
-  await page.getByRole('button', { name: `Log Habit: ${title}`, exact: true }).click()
+  await page.getByRole('button', { name: `Log habit: ${title}`, exact: true }).click()
   expect((await logged).ok()).toBe(true)
 }
 
@@ -49,7 +49,8 @@ async function expectLocked(page: Page, name: string, text: string) {
 
 async function expectEarned(page: Page, name: string, text: string) {
   await expect(medal(page, name)).toBeVisible()
-  await expect(rule(page, text)).toHaveCount(0)
+  await expect(medal(page, name).getByText(text, { exact: true })).toBeVisible()
+  await expect(rule(page, text)).toHaveCount(1)
 }
 
 test('the first log of a new account earns Liftoff and leaves Comeback locked', async ({ page, today }) => {

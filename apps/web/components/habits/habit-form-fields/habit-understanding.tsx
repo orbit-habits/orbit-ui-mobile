@@ -11,7 +11,7 @@ export function ScheduleCorrections({ hidden = false, proposed = false, days, da
   if (hidden) return null
   return (
     <>
-      <WeekdayPicker label={labels.days} days={days} daily={daily} dayOptions={dayOptions} proposed={proposed} scheduleLocked={scheduleLocked} onToggleDay={onToggleDay} />
+      <div className="pt-6"><WeekdayPicker label={labels.days} days={days} daily={daily} dayOptions={dayOptions} proposed={proposed} scheduleLocked={scheduleLocked} onToggleDay={onToggleDay} /></div>
       {showCount ? (
         <div className="flex flex-wrap items-center" style={{ gap: 8 }}>
           <button type="button" aria-label={labels.less} disabled={scheduleLocked} className="habit-control-motion press-hit-layer grid size-[var(--touch-min)] place-items-center rounded-full border-0 bg-[var(--bg-well)] text-[var(--fg-2)] shadow-[inset_0_0_0_1px_var(--hairline)] enabled:hover:bg-[var(--bg-hover)] enabled:hover:text-[var(--fg-1)] enabled:active:bg-[var(--bg-hover)] motion-safe:enabled:active:scale-[0.96] disabled:opacity-40" onClick={() => onQuantityChange(Math.max(1, quantity - 1))}>

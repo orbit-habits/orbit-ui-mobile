@@ -4,7 +4,7 @@ import { useRetainedHabitList } from '@/hooks/use-retained-habit-list'
 import { useListScrollReservation } from '@/hooks/use-list-scroll-reservation'
 import { usePrefersReducedMotion } from '@/lib/motion'
 import { createListCellMotion } from '@/lib/list-motion'
-import { getFriendlyErrorMessage,isTodayLaunchCache,getHabitInlineDepthLimit,buildHabitDateBuckets,filterHabitViewRoots,formatHabitDateBucketLabel,collectSelectableDescendantIds,collectVisibleHabitTreeIds,formatAPIDate,formatAPIDateInTimeZone,getTodayBoundary } from '@orbit/shared/utils'
+import { getFriendlyErrorMessage,isTodayLaunchCache,getHabitInlineDepthLimit,buildHabitDateBuckets,filterHabitViewRoots,formatHabitDateBucketLabel,collectSelectableDescendantIds,collectVisibleHabitTreeIds,sameHabitIds,formatAPIDate,formatAPIDateInTimeZone,getTodayBoundary } from '@orbit/shared/utils'
 import { getMoveParentInventory } from '@orbit/shared/utils/move-parent'
 import { createMoveParentActions,createMoveParentState } from '@orbit/shared/hooks/move-parent-core'
 import { useAccountGeneration,useAccountScopedState } from '@/hooks/use-session-reset'
@@ -308,7 +308,10 @@ export function useHabitListCollapse({ getVisibleChildren, visibleHabits, allLoa
     onAllCollapsedChange?.(allCollapsed)
   }, [allCollapsed, onAllCollapsedChange])
 
+  const sentIds = useRef<Set<string> | null>(null)
   useEffect(() => {
+    if (sentIds.current && sameHabitIds(sentIds.current, allLoadedIds)) return
+    sentIds.current = allLoadedIds
     // react-doctor-disable-next-line no-pass-data-to-parent, no-pass-live-state-to-parent, no-prop-callback-in-effect -- documented parent-mirror callback: HabitList computes allLoadedIds internally and notifies the parent so it can mirror it in render-time state (refs cannot be read during render, see the prop JSDoc) https://github.com/thomasluizon/orbit-ui-mobile/issues/243
     onAllLoadedIdsChange?.(allLoadedIds)
   }, [allLoadedIds, onAllLoadedIdsChange])
@@ -395,11 +398,17 @@ export interface HabitRowState {
 
 export interface HabitListRow extends DragItem, HabitRowState {
   phase: 'present' | 'enter' | 'exit'
-  offset: number | null
+  shift: number
+  turn: number
   panelEnd: boolean
   isFirst: boolean
   fromCache: boolean
   heading?: string
+}
+
+function sameParts(kept: HabitListRow, row: HabitListRow): boolean {
+  const names = Object.keys(row) as (keyof HabitListRow)[]
+  return names.length === Object.keys(kept).length && names.every((name) => Object.is(kept[name], row[name]))
 }
 
 /** Keeps each equal row object by its id, and the array when each row stays.
@@ -408,7 +417,11 @@ function createHabitListRowKeeper() {
   let kept: HabitListRow[] = []
   return (next: HabitListRow[]): HabitListRow[] => {
     const keptById = new Map(kept.map((row) => [row.id, row]))
-    const rows = next.map((row) => replaceEqualDeep<HabitListRow>(keptById.get(row.id), row))
+    const rows = next.map((row) => {
+      const before = keptById.get(row.id)
+      if (!before) return row
+      return sameParts(before, row) ? before : replaceEqualDeep<HabitListRow>(before, row)
+    })
     if (rows.length !== kept.length || rows.some((row, index) => row !== kept[index])) kept = rows
     return kept
   }
@@ -423,11 +436,11 @@ export function useHabitRowState({ collapsedIds }: Pick<ReturnType<typeof useHab
 
 export function useHabitListRows({ rows }: Pick<ReturnType<typeof useRetainedHabitList<DragItem>>, 'rows'>, readRowState: ReturnType<typeof useHabitRowState>, { groupHeadings }: Pick<ReturnType<typeof useHabitListItems>, 'groupHeadings'>, { launchFromCache }: Pick<ReturnType<typeof useHabitListQueries>, 'launchFromCache'>) {
   const [keepRows] = useState(createHabitListRowKeeper)
-  return keepRows(rows.map(({ item, phase, offset }, index): HabitListRow => {
+  return useMemo(() => keepRows(rows.map(({ item, phase, shift, turn }, index): HabitListRow => {
     const next = rows[index + 1]?.item
-    return { ...item, ...readRowState(item.id, item.hasChildren), phase, offset, panelEnd: !next || next.depth === 0,
+    return { ...item, ...readRowState(item.id, item.hasChildren), phase, shift, turn, panelEnd: !next || next.depth === 0,
       isFirst: index === 0, fromCache: index === 0 && launchFromCache, heading: groupHeadings.get(item.id) }
-  }))
+  })), [groupHeadings, keepRows, launchFromCache, readRowState, rows])
 }
 
 type HabitMoveParentSelectionInputs = Pick<ReturnType<typeof useHabitListMoveState>, 'moveInventory' | 'bulkMovingIds' | 'movingHabitId' | 'selectedMoveParentId' | 'moveState' | 'isMovingParent'> & Pick<ReturnType<typeof useHabitListQueries>, 'maxHabitDepth' | 'moveParentMutation'> & Pick<ReturnType<typeof useHabitListAccount>, 't'>

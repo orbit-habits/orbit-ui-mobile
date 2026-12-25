@@ -42,6 +42,13 @@ describe('answerHabitWhen', () => {
     expect(everyDay.calls).toContain('recurring')
   })
 
+  it('drops the chosen weekdays, the month days and the week interval for "every day"', () => {
+    const everyDay = port()
+    Object.assign(everyDay.values, { days: ['Monday'], monthDays: [3], intervalWeeks: 2 })
+    answerHabitWhen(everyDay.target, 'everyDay', '2026-11-13')
+    expect(everyDay.values).toMatchObject({ days: [], monthDays: [], intervalWeeks: 1 })
+  })
+
   it('makes an undated task that lives in General for "no date"', () => {
     const noDate = port()
     answerHabitWhen(noDate.target, 'noDate', '2026-11-13')

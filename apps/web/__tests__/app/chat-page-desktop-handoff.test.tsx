@@ -71,9 +71,10 @@ vi.mock('next-intl', () => ({
   useLocale: () => 'en',
 }))
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: mocks.push }) }))
+vi.mock('@/app/(app)/today-provider', () => ({ useToday: () => '2026-12-24' }))
 vi.mock('@/stores/ui-store', () => ({
-  useUIStore: Object.assign((selector: (state: { setAstraConversationOpen: typeof mocks.setOpen }) => unknown) =>
-    selector({ setAstraConversationOpen: mocks.setOpen }), { getState: () => ({ setAstraConversationOpen: mocks.setOpen, registerOpenOverlay: () => () => {}, unregisterOpenOverlay: () => {} }) }),
+  useUIStore: Object.assign((selector: (state: { setAstraConversationOpen: typeof mocks.setOpen; openOverlayIds: string[] }) => unknown) =>
+    selector({ setAstraConversationOpen: mocks.setOpen, openOverlayIds: [] }), { getState: () => ({ setAstraConversationOpen: mocks.setOpen, registerOpenOverlay: () => () => {}, unregisterOpenOverlay: () => {} }) }),
 }))
 vi.mock('@/components/chat/message-bubble', () => ({
   MessageBubble: ({ onActionChipClick }: { onActionChipClick: ActionChipHandler }) => {
@@ -84,6 +85,7 @@ vi.mock('@/components/chat/message-bubble', () => ({
 vi.mock('@/components/ui/sheet', async () => await import('@/__tests__/support/sheet-double'))
 vi.mock('@/hooks/use-goals', () => ({
   useUpdateGoalStatus: () => ({ mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false }),
+  useUpdateGoalProgress: () => ({ mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false }),
   useGoals: () => ({ data: { goalsById: new Map([[mocks.goal.id, mocks.goal]]) } }),
   useGoalDetail: (goalId: string | null) => ({
     data: goalId ? {

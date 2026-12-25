@@ -19,6 +19,7 @@ import { useDismissGuard } from '@/hooks/use-dismiss-guard'
 import { useSubmitHold } from '@/hooks/use-submit-hold'
 import type { SubmitOutcome } from '@orbit/shared/hooks'
 import { useHabitForm } from '@/hooks/use-habit-form'
+import { useProfile } from '@/hooks/use-profile'
 import { useHabitSuggestion } from '@/hooks/use-habit-suggestion'
 import { useTagSelection } from '@/hooks/use-tag-selection'
 import { useUpdateHabit } from '@/hooks/use-update-habit'
@@ -129,7 +130,8 @@ function EditHabitDraft({
   const { showError, showSuccess, showInfo } = useAppToast()
 
   const [pendingChecklistItem, setPendingChecklistItem] = useState('')
-  const formHelpers = useHabitForm()
+  const { profile } = useProfile()
+  const formHelpers = useHabitForm({ weekStartDay: profile?.weekStartDay })
   const [suggestionRevision] = useState(createHabitFormSuggestionRevision)
   const [suggestionRequests] = useState(createSuggestionRequestCoordinator)
   const phraseOwnershipRef = useRef<HabitPhraseFormOwnership>({ cadence: false, dueTime: false })
@@ -213,17 +215,17 @@ function EditHabitDraft({
   const parent = useEditorParent(habit, habitDetail, formHelpers.isGeneral, parentIsGeneral, translate)
 
   const { closeSheet } = useSheetHost()
+  const pendingNavigation = useRef<(() => void) | null>(null)
+  const stepBack = useRef<(() => void) | null>(null)
   const dismissGuard = useDismissGuard({
     isDirty: fieldsDirty || parent.dirty || uncertain,
-    onDismiss: () => closeSheet(onClose),
+    onDismiss: () => closeSheet(() => { onClose(); pendingNavigation.current?.() }),
   })
   const router = useRouter()
   const navigateToUpgrade = useCallback(() => {
-    closeSheet(() => {
-      onClose()
-      router.push('/upgrade')
-    })
-  }, [closeSheet, onClose, router])
+    pendingNavigation.current = () => router.push('/upgrade')
+    dismissGuard.requestDismiss()
+  }, [dismissGuard, router])
 
   const { toggleGoal, selectCreatedGoal } = useHabitGoalSelection(setSelectedGoalIds, relationshipFieldsTouchedRef)
 
@@ -284,7 +286,7 @@ function EditHabitDraft({
     const rebasedTagIds = touched.tagIds
       ? rebaseSelectedIds(authoritativeTagIds, baseline.tagIds, tags.selectedTagIds)
       : authoritativeTagIds
-    tags.resetTags(rebasedTagIds)
+    tags.replaceSelectedTags(rebasedTagIds)
     setSelectedGoalIds((currentGoalIds) => {
       if (!touched.goalIds) return authoritativeGoalIds
       return rebaseSelectedIds(authoritativeGoalIds, baseline.goalIds, currentGoalIds)
@@ -329,7 +331,8 @@ function EditHabitDraft({
     setOriginalEndDate(prefill.originalEndDate)
     setReminderTimes(prefill.reminderTimes)
     if (!touched.tagIds) {
-      tags.resetTags(prefill.selectedTagIds)
+      if (habitChanged) tags.resetTags(prefill.selectedTagIds)
+      else tags.replaceSelectedTags(prefill.selectedTagIds)
       relationshipSelectionBaselineRef.current.tagIds = prefill.selectedTagIds
       setInitialTagIds(JSON.stringify([...prefill.selectedTagIds].sort((a, b) => a.localeCompare(b))))
     }
@@ -345,7 +348,10 @@ function EditHabitDraft({
 
   async function prepareSave(parentBaseline: HabitDetail['parentId']) {
     if (!formHelpers.form.getValues('itemType')) { formHelpers.validateAll(); return null }
-    if (!await formHelpers.form.trigger(undefined, { shouldFocus: true })) return null
+    if (!await formHelpers.form.trigger(undefined, { shouldFocus: true })) {
+      if (!formHelpers.openInvalidText()) setSaveError(formHelpers.validateAll())
+      return null
+    }
 
     const error = formHelpers.validateAll({
       reminderTimes,
@@ -526,7 +532,7 @@ function EditHabitDraft({
     <DiscardChangesSheet
       open={dismissGuard.showDiscardDialog}
       message={uncertain ? t('habits.form.saveUncertain') : undefined}
-      onKeepEditing={dismissGuard.cancelDismiss}
+      onKeepEditing={() => { pendingNavigation.current = null; dismissGuard.cancelDismiss() }}
       onDiscard={dismissGuard.confirmDismiss}
     />
   )
@@ -537,11 +543,11 @@ function EditHabitDraft({
     return (
       <>
         {habit ? (
-          <FlowScreen label={t(formHelpers.isOneTime ? 'habits.editTask' : 'habits.editHabit')} onDismiss={requestDismiss} result={result}>
+          <FlowScreen label={t(formHelpers.isOneTime ? 'habits.editTask' : 'habits.editHabit')} onDismiss={() => { if (!isSubmitting()) (stepBack.current ?? dismissGuard.requestDismiss)() }} result={result}>
             <HabitFormInteractionProvider disabled={saving}>
               <GuidedHabitFlow mode="edit" startStep={startStep} formHelpers={formHelpers} fields={{ ...fieldProps, parentValue: parent.selected ? parent.value : undefined, linkedGoals: habitDetail?.linkedGoals ?? habit.linkedGoals }} lockedGeneral={parent.lockedGeneral} fromConversation={Boolean(initialSuggestion)}
                 pending={saving} detailsLoading={details.loading} detailsError={detailsFailure} saveError={saveError} createLabel={t('common.save')}
-                onSubmit={handleSubmit} onClose={requestDismiss} />
+                onSubmit={handleSubmit} onClose={requestDismiss} stepBack={stepBack} />
             </HabitFormInteractionProvider>
             {discardDialog}
           </FlowScreen>

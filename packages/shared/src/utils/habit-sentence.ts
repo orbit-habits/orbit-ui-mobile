@@ -1,7 +1,9 @@
 import { formatConjunctionList } from './conjunction-list'
+import { formHoldsTimelessReminder } from './habit-flow-answers'
 import { describeHabitResult, formatHabitCadence, optimisticHabitResult } from './habit-flow'
 import type { HabitFlowOptionalId, HabitFlowStepKey } from './habit-flow-navigation'
-import { formatLocaleDate } from './locale-format'
+import { agreeHourArticle } from './hour-article'
+import { formatLocaleDate, formatLocaleDayInSentence, formatLocaleDayMonth } from './locale-format'
 
 const WORD = '\u0000'
 
@@ -48,11 +50,14 @@ export function startsWithGerund(title: string): boolean {
 }
 
 function lowerFirst(text: string): string {
+  const [firstWord = ''] = text.split(/[\s-]/u, 1)
+  if (/\p{Lu}/u.test(firstWord.slice(1))) return text
   return text.charAt(0).toLowerCase() + text.slice(1)
 }
 
 function fragment(translate: Translate, key: string, id: HabitSentenceWordId, word: string, values: Record<string, string | number> = {}): HabitSentencePiece[] {
-  const [before, after = ''] = translate(key, { ...values, word: WORD }).split(WORD)
+  const [lead, after = ''] = translate(key, { ...values, word: WORD }).split(WORD)
+  const before = id === 'time' && lead ? agreeHourArticle(lead + word).slice(0, -word.length) : lead
   const pieces: HabitSentencePiece[] = []
   if (before) pieces.push({ kind: 'text', text: before })
   pieces.push({ kind: 'word', id, text: word, end: '' })
@@ -128,18 +133,18 @@ function detailSentences(input: Readonly<HabitSentenceInput>, translate: Transla
 export function buildHabitSentence(input: Readonly<HabitSentenceInput>, translate: Translate2): HabitSentencePiece[] {
   const reach = REACH.indexOf(input.upTo ?? 'all')
   const sentences: HabitSentencePiece[][] = [mainSentence(input, translate, reach)]
-  if (reach >= 3 && (input.time || input.isGeneral) && input.reminders) sentences.push(fragment(translate, 'habits.sentence.remind', 'remind', input.reminders))
+  if (reach >= 3 && input.reminders) sentences.push(fragment(translate, 'habits.sentence.remind', 'remind', input.reminders))
   if (reach >= 4) sentences.push(...detailSentences(input, translate))
   return tie(joinSentences(sentences))
 }
 
 /** The step of the flow that a word of the sentence opens. */
-export function habitSentenceStep(id: HabitSentenceWordId, item: { itemType: 'task' | 'habit' | null | undefined; isGeneral: boolean }): HabitFlowStepKey {
+export function habitSentenceStep(id: HabitSentenceWordId, item: { itemType?: 'task' | 'habit' | null; isGeneral: boolean } & Pick<HabitSentenceFormValues, 'dueTime' | 'repeatReminder' | 'scheduledReminders'>): HabitFlowStepKey {
   switch (id) {
     case 'what': return 'what'
     case 'when': return item.itemType === 'habit' && !item.isGeneral ? 'repeat' : 'when'
     case 'time': return 'time'
-    case 'remind': return item.isGeneral ? 'reminderKind' : 'reminder'
+    case 'remind': return item.isGeneral || !item.dueTime || formHoldsTimelessReminder(item) ? 'reminderKind' : 'reminder'
     case 'type': return 'type'
     case 'duration': return 'duration'
     case 'slip': return 'slipAlert'
@@ -189,9 +194,11 @@ export function describeReminderTimes(minutes: readonly number[], translate: Tra
   const unique = [...new Set(minutes)].sort((a, b) => a - b)
   return join(unique.map((value) => {
     if (value === 0) return translate('habits.sentence.atTime')
-    if (value % 1440 === 0) return translate('habits.sentence.beforeDays', { count: value / 1440 })
-    if (value % 60 === 0) return translate('habits.sentence.beforeHours', { count: value / 60 })
-    return translate('habits.sentence.beforeMinutes', { count: value })
+    const side = value < 0 ? 'after' : 'before'
+    const distance = Math.abs(value)
+    if (distance % 1440 === 0) return translate(`habits.sentence.${side}Days`, { count: distance / 1440 })
+    if (distance % 60 === 0) return translate(`habits.sentence.${side}Hours`, { count: distance / 60 })
+    return translate(`habits.sentence.${side}Minutes`, { count: distance })
   }))
 }
 
@@ -222,6 +229,8 @@ export interface HabitSentenceFormValues {
 export interface HabitSentenceContext {
   translate: Translate
   locale: string
+  /** The day of the account, for the year of a date. Null until the profile loads. */
+  today: string | null
   displayTime: (time: string | null | undefined) => string
   /** The reminder times in minutes before the time. */
   reminderTimes: readonly number[]
@@ -231,6 +240,8 @@ export interface HabitSentenceContext {
   /** The time that stands in the sentence while the hour is in change and the form holds none. */
   timeFallback?: string
 }
+
+const dateWords = (date: string, today: string | null, locale: string): string => (today ? formatLocaleDayInSentence(date, today, locale) : formatLocaleDayMonth(date, locale))
 
 /** The sentence input of the form values: the repeat or the date in words, the time, the reminders and the optional pieces. */
 export function habitSentenceInputFromForm(values: Readonly<HabitSentenceFormValues>, context: Readonly<HabitSentenceContext>): HabitSentenceInput {
@@ -245,17 +256,17 @@ export function habitSentenceInputFromForm(values: Readonly<HabitSentenceFormVal
   const dated = !values.isGeneral && dueDate !== ''
   const join = (items: string[]) => formatConjunctionList(items, locale)
   let reminders = ''
-  if (values.reminderEnabled && dueTime) {
+  if (values.reminderEnabled) {
     if (values.repeatReminder) reminders = translate('habits.flow.reminderKind.repeat').toLowerCase()
-    else if ((values.scheduledReminders?.length ?? 0) > 0) reminders = translate('habits.flow.reminderKind.scheduled').toLowerCase()
-    else reminders = describeReminderTimes(context.reminderTimes, translate, join)
+    else if (!values.isGeneral && (values.scheduledReminders?.length ?? 0) > 0) reminders = translate('habits.flow.reminderKind.scheduled').toLowerCase()
+    else if (dueTime) reminders = describeReminderTimes(context.reminderTimes, translate, join)
   }
   return {
     title: values.title ?? '',
     itemType: values.itemType,
     isGeneral: values.isGeneral,
     isBadHabit: values.isBadHabit === true,
-    when: cadence || (dated ? formatLocaleDate(dueDate, locale, { day: 'numeric', month: 'long' }) : ''),
+    when: cadence || (dated ? dateWords(dueDate, context.today, locale) : ''),
     whenIsDate: !cadence && dated,
     time: dueTime ? displayTime(dueTime) : '',
     reminders,

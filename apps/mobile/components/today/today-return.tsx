@@ -22,7 +22,7 @@ function Waiting({ habit, onOpen, onLog }: Readonly<{ habit: NormalizedHabit; on
         <Text maxFontSizeMultiplier={1.3} numberOfLines={2} style={[kitType.bandTitle, { color: tokens.fg1 }]}>{habit.title}</Text>
         {habit.dueTime ? <Text maxFontSizeMultiplier={1.3} style={[kitType.note, { color: tokens.fg1 }]}>{displayTime(habit.dueTime)}</Text> : null}
       </Press>
-      {onLog ? <HabitCheck checked={false} label={`${t('habits.logHabit')}: ${habit.title}`} onPress={onLog} /> : null}
+      {onLog ? <HabitCheck checked={false} slip={habit.isBadHabit} label={`${t('habits.logHabit')}: ${habit.title}`} onPress={onLog} /> : null}
     </View>
   )
 }

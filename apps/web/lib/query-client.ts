@@ -37,6 +37,8 @@ export function createQueryClient(): QueryClient {
         refetchOnReconnect: true,
       },
       mutations: {
+        // WHY: The default mode holds a mutation while the browser is offline, so its button loads until the network is back. https://tanstack.com/query/v5/docs/framework/react/guides/network-mode
+        networkMode: 'always',
         retry: false,
       },
     },

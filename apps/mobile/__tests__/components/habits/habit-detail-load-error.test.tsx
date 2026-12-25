@@ -51,6 +51,18 @@ describe('Android habit detail load error', () => {
     tree.unmount()
   })
 
+  it.each([[404, 'It was deleted, or the link is old.'], [500, 'We could not load this habit.']] as const)('reads the failure of a %i to a screen reader when the page is replaced, without its buttons', (status, words) => {
+    const tree = show(failure(status))
+    const alerts = tree.hosts().filter((node) => node.props.accessibilityRole === 'alert')
+    expect(alerts).toHaveLength(1)
+    expect(alerts[0]!.props).toMatchObject({ accessibilityLiveRegion: 'polite' })
+    const inside = alerts[0]!.findAll((node) => typeof node.type === 'string')
+    expect(inside.map((node) => node.props.children)).toContain(words)
+    expect(inside.filter((node) => node.props.accessibilityRole === 'header')).toHaveLength(1)
+    expect(inside.filter((node) => node.props.accessibilityRole === 'button')).toHaveLength(0)
+    tree.unmount()
+  })
+
   it('says that the read needs a connection when the read failed for want of a network', () => {
     const tree = show(new TypeError('Network request failed'))
     expect(texts(tree)).not.toContain('We could not load this habit.')

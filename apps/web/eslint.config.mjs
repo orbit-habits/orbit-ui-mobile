@@ -47,6 +47,7 @@ import noTextIconAction from "../../eslint-rules/no-text-icon-action.cjs"
 import noMutatingServerAuthFetch from "../../eslint-rules/no-mutating-server-auth-fetch.cjs"
 import storeSelectorRequired from "../../eslint-rules/store-selector-required.cjs"
 import noQuerySpread from "../../eslint-rules/no-query-spread.cjs"
+import { typeSource } from "../../eslint-rules/type-source.cjs"
 
 const maxButtonWordControls = [
   { name: "button", labelProps: ["children"] },
@@ -117,10 +118,7 @@ export default [
   ...tseslint.configs.recommendedTypeChecked,
   {
     languageOptions: {
-      parserOptions: {
-        projectService: true,
-        tsconfigRootDir: import.meta.dirname,
-      },
+      parserOptions: typeSource(import.meta.dirname, ["**/*.d.ts"]),
     },
   },
   {

@@ -35,3 +35,11 @@ export function sunRayShape(index: number, total: number, rate: number | null, s
   const at = (radius: number) => [round(centre + radius * Math.cos(angle)), round(centre + radius * Math.sin(angle))] as const
   return { from: at(hole), to: at(reach) }
 }
+
+/** The ray under a touch, from its angle round the hub. Null inside the hub, where the rays start too close together to tell. */
+export function sunRayAt(x: number, y: number, total: number, size: number, hole: number): number | null {
+  const [right, down] = [x - size / 2, y - size / 2]
+  if (total === 0 || Math.hypot(right, down) < hole / 2) return null
+  const turn = (Math.atan2(down, right) + Math.PI / 2) / (Math.PI * 2)
+  return (Math.round(turn * total) - 1 + total) % total
+}

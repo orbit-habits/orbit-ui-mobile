@@ -46,7 +46,7 @@ function ZoneRow({ zone, index, on, locale, time, onPress }: Readonly<ZoneRowPro
     <Press ref={anchor} collapsable={false} accessibilityRole="radio" accessibilityLabel={`${city}, ${time}`} accessibilityState={{ checked: on }} onPress={onPress} style={styles.row}>
       <Text style={[kitType.row, styles.city, { color: tokens.fg1 }]}>{city}</Text>
       <Text style={[kitType.note, { color: tokens.fg3 }]}>{time}</Text>
-      <View style={[styles.circle, on ? { backgroundColor: tokens.fg1 } : { borderWidth: 2, borderColor: tokens.fg4 }]}>
+      <View style={[styles.circle, on ? { backgroundColor: tokens.fg1 } : { borderWidth: 2, borderColor: tokens.trackEmpty }]}>
         {on ? <Check size={16} color={tokens.bg} strokeWidth={3.2} /> : null}
       </View>
     </Press>
@@ -98,14 +98,14 @@ export function PreferenceDesk({ picker, onClose, ...values }: Readonly<Preferen
   const { t } = useTranslation()
   const labels = buildProfilePickerLabels(t)
   const model = buildPreferencePickerModel({ ...labels, ...values, activePicker: picker, ready: true })
-  const commit = (apply: () => void) => { onClose(); apply() }
+  const commit = (isSelected: boolean, apply: () => void) => { onClose(); if (!isSelected) apply() }
   if (model.kind === 'timeZone') {
-    return <Desk><ZoneRows selected={model.selected} locale={values.selectedLanguage} uses24HourClock={values.uses24HourClock} searchLabel={labels.timeZoneSearchLabel} noResultsLabel={labels.timeZoneNoResultsLabel} showMoreLabel={labels.timeZoneShowMoreLabel} question={labels.pickerTitles.timeZone} onCommit={(zone) => commit(() => model.onCommit(zone))} /></Desk>
+    return <Desk><ZoneRows selected={model.selected} locale={values.selectedLanguage} uses24HourClock={values.uses24HourClock} searchLabel={labels.timeZoneSearchLabel} noResultsLabel={labels.timeZoneNoResultsLabel} showMoreLabel={labels.timeZoneShowMoreLabel} question={labels.pickerTitles.timeZone} onCommit={(zone) => commit(zone === model.selected, () => model.onCommit(zone))} /></Desk>
   }
   const byValue = new Map(model.options.map((option) => [String(option.value), option.value]))
   return (
     <Desk note={picker === 'weekStart' ? labels.pickerDescriptions.weekStart : undefined}>
-      <Answers label={model.label} options={model.options.map((option) => ({ value: String(option.value), label: option.label }))} value={model.selected === null ? null : String(model.selected)} onChange={(value) => commit(() => model.onCommit(byValue.get(value)!))} />
+      <Answers label={model.label} options={model.options.map((option) => ({ value: String(option.value), label: option.label }))} value={model.selected === null ? null : String(model.selected)} onChange={(value) => commit(value === String(model.selected), () => model.onCommit(byValue.get(value)!))} />
     </Desk>
   )
 }

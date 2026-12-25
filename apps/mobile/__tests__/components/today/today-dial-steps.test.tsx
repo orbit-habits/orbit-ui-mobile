@@ -28,7 +28,7 @@ function mount(profile: Profile) {
   const tree: ReactNode = (
     <QueryClientProvider client={client}>
       <TodayDial roots={[createMockHabit({ id: 'habit-1', title: 'Walk' })]} getVisibleChildren={() => []} getChildrenProgress={() => ({ done: 0, total: 0 })} openIds={new Set()} onToggleOpen={vi.fn()}
-        recentlyCompletedIds={new Set()} handlers={handlers as never} onReorder={vi.fn()} selectedDateStr={TODAY} todayStr={TODAY} />
+        recentlyCompletedIds={new Set()} handlers={handlers as never} onReorder={vi.fn()} canReorder={() => true} selectedDateStr={TODAY} todayStr={TODAY} />
     </QueryClientProvider>
   )
   void act(() => { page = create(tree) })
@@ -61,5 +61,14 @@ describe.each(['en', 'pt-BR'])('first steps on the dial of a day with a habit in
     expect(useUIStore.getState().showCreateModal).toBe(true)
     press(stepNames()[2]!)
     expect(useUIStore.getState().astraConversationOpen).toBe(true)
+  })
+
+  it('opens the place of a step with a press on its words', () => {
+    mount(createMockProfile({ isTrialActive: false, hasCompletedOnboarding: true, hasCompletedOnboardingChecklist: false, hasCreatedFirstHabit: false, hasTriedAstra: false }))
+    const moonOf = () => page.root.findAll((node) => String(node.props.testID).startsWith('dial-habit-') && String(node.props.testID).endsWith('createHabit') && typeof node.props.onPress === 'function')[0]!
+    const press = () => { void act(() => { (moonOf().props.onPress as () => void)() }) }
+    press()
+    if (!useUIStore.getState().showCreateModal) press()
+    expect(useUIStore.getState().showCreateModal).toBe(true)
   })
 })

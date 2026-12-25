@@ -43,7 +43,7 @@ export function StreakLegend({ words, inSheet }: Readonly<Pick<FreezeBankProps, 
 const styles = StyleSheet.create({
   entryRow: { alignItems: 'flex-start' },
   legend: { gap: 16 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 48 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 50 },
   mark: { width: 12, height: 12, borderRadius: 8 },
   label: { flex: 1, fontFamily: 'Geist_400Regular', fontSize: 14, lineHeight: 20 },
 })
