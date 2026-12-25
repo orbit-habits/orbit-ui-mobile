@@ -2,13 +2,16 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { createUseDelayedLoading } from '@orbit/shared/hooks'
 import { getAccountGeneration } from '@/lib/session-epoch'
 import { CancelledError, hashKey, keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
-import { habitListQueryOptions, adjacentHabitDayFilters, dropStaleHabitDeletion, isCachedHabitDeleted, habitKeys, pickQueryFields, waitForHabitListWrites, QUERY_STALE_TIMES, type HabitListOptions } from '@orbit/shared/query'
+import { habitListQueryOptions, adjacentHabitDayFilters, dropStaleHabitDeletion, isCachedHabitDeleted, habitKeys, pickQueryFields, readHabitPage, waitForHabitListWrites, QUERY_STALE_TIMES, type HabitListOptions } from '@orbit/shared/query'
 import { API } from '@orbit/shared/api'
 import {
   buildHabitQueryString,
   buildUrlWithQuery,
   normalizeHabitQueryData,
   createHabitQueryNormalizer,
+  EMPTY_CHILDREN_BY_PARENT,
+  EMPTY_HABITS_BY_ID,
+  EMPTY_NORMALIZED_HABITS,
   sortNormalizedHabits,
   type NormalizedHabitQueryData,
 } from '@orbit/shared/utils'
@@ -19,34 +22,40 @@ import type {
   PaginatedResponse,
 } from '@orbit/shared/types/habit'
 import {
-  createPaginatedSchema,
   habitDetailSchema,
   habitMetricsSchema,
-  habitScheduleItemSchema,
 } from '@orbit/shared/types/habit'
 import { habitLogSchema } from '@orbit/shared/types/calendar'
 import { apiClient } from '@/lib/api-client'
 import { useAuthStore } from '@/stores/auth-store'
 
-const habitPageSchema = createPaginatedSchema(habitScheduleItemSchema)
-
 const useDelayedLoading = createUseDelayedLoading({ useState, useEffect })
 const habitListAdapters = {
   getAccountGeneration,
-  readPage: async (filters: HabitsFilter) => habitPageSchema.parse(await apiClient<unknown>(
+  readPage: async (filters: HabitsFilter) => readHabitPage(await apiClient<unknown>(
     buildUrlWithQuery(API.habits.list, buildHabitQueryString(filters)),
   )),
 }
 
-export function useHabits(filters: HabitsFilter, options: HabitListOptions = {}) {
+interface HabitReaderOptions extends HabitListOptions {
+  closed?: boolean
+}
+
+const CLOSED_LIST: NormalizedHabitQueryData = { habitsById: EMPTY_HABITS_BY_ID, childrenByParent: EMPTY_CHILDREN_BY_PARENT, topLevelHabits: EMPTY_NORMALIZED_HABITS, totalCount: 0, totalPages: 1, currentPage: 1 }
+const selectClosedList = () => CLOSED_LIST
+
+/** The habits of one list. A `closed` reader belongs to a form that nobody sees: it asks for nothing, builds no habit and does not draw again when the list changes. */
+export function useHabits(filters: HabitsFilter, { closed = false, ...options }: HabitReaderOptions = {}) {
   const selectNormalizedHabits = useMemo<(items: HabitScheduleItem[]) => NormalizedHabitQueryData>(() => createHabitQueryNormalizer(), [])
   const queryClient = useQueryClient()
   const scheduleDate = filters.dateFrom || filters.isGeneral ? undefined : options.scheduleDate
   const queryOptions = { ...options, scheduleDate }
   const query = useQuery({
     ...habitListQueryOptions(filters, queryOptions, queryClient, habitListAdapters),
-    enabled: options.enabled,
-    select: selectNormalizedHabits,
+    enabled: closed ? false : options.enabled,
+    select: closed ? selectClosedList : selectNormalizedHabits,
+    /** https://tanstack.com/query/v5/docs/framework/react/guides/render-optimizations#tracked-properties */
+    notifyOnChangeProps: closed ? [] : undefined,
     /** https://tanstack.com/query/v5/docs/framework/react/guides/paginated-queries#better-paginated-queries-with-placeholderdata: the list keeps its rows while the request of a typed filter runs. */
     placeholderData: filters.search ? keepPreviousData : undefined,
     refetchOnReconnect: true,

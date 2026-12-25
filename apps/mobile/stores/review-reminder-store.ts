@@ -27,6 +27,7 @@ interface ReviewReminderState {
   setAccountScope: (accountKey: string | null) => void
   reset: () => void
   trackCompletion: (date?: string) => void
+  trackCompletions: (dates: readonly string[]) => void
   dismiss: () => void
   accept: () => void
 }
@@ -65,8 +66,8 @@ export function isReviewMomentEligible(
   return true
 }
 
-function normalizeActiveDays(activeDays: string[], day: string): string[] {
-  const nextDays = Array.from(new Set([...activeDays, day])).sort((left, right) =>
+function normalizeActiveDays(activeDays: string[], days: readonly string[]): string[] {
+  const nextDays = Array.from(new Set([...activeDays, ...days])).sort((left, right) =>
     left.localeCompare(right),
   )
   if (nextDays.length <= MAX_DISTINCT_ACTIVE_DAYS) {
@@ -78,7 +79,7 @@ function normalizeActiveDays(activeDays: string[], day: string): string[] {
 
 export const useReviewReminderStore = create<ReviewReminderState>()(
   persist(
-    (set) => ({
+    (set, get) => ({
       ...createReviewReminderSnapshot(),
       setAccountScope: (accountKey) =>
         set((state) => {
@@ -90,13 +91,14 @@ export const useReviewReminderStore = create<ReviewReminderState>()(
         }),
       reset: () => set(createReviewReminderSnapshot()),
       trackCompletion: (date) =>
-        set((state) => {
-          const completionDate = date ?? formatAPIDate(new Date())
-          return {
-            completionCount: state.completionCount + 1,
-            activeDays: normalizeActiveDays(state.activeDays, completionDate),
-          }
-        }),
+        get().trackCompletions([date ?? formatAPIDate(new Date())]),
+      trackCompletions: (dates) => {
+        if (dates.length === 0) return
+        set((state) => ({
+          completionCount: state.completionCount + dates.length,
+          activeDays: normalizeActiveDays(state.activeDays, dates),
+        }))
+      },
       dismiss: () =>
         set({
           dismissedUntil: formatAPIDate(

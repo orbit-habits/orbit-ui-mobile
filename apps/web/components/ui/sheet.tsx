@@ -9,8 +9,9 @@ import { SHEET_SCENE, type SheetProps } from '@orbit/shared/contracts/overlay'
 import { motionSprings, shouldDismissSheet, SHEET_BODY_INSETS } from '@orbit/shared/theme'
 import { Dialog } from '@base-ui/react/dialog'
 import { animate, motion, useDragControls, useMotionValue, type PanInfo, type HTMLMotionProps } from 'motion/react'
-import { needsKeyboardViewportResize, subscribeKeyboardViewport } from '@/hooks/use-keyboard-viewport'
+import { followKeyboardViewport, needsKeyboardViewportResize } from '@/hooks/use-keyboard-viewport'
 import { useViewportMatch } from '@/hooks/use-viewport-match'
+import { afterPaint } from '@/lib/after-paint'
 import { useTranslations } from 'next-intl'
 import { SceneSlot } from '@/components/kit/scene-slot'
 import { X } from '@/components/ui/icons'
@@ -276,8 +277,7 @@ function useSheetKeyboardViewport(bodyRef: RefObject<HTMLDivElement | null>, vir
         revealSheetBodyFocus(bodyRef.current)
       }
     }
-    update()
-    return subscribeKeyboardViewport(viewport, update)
+    return followKeyboardViewport(viewport, update)
   }, [bodyRef, virtualizedBody])
 }
 
@@ -331,11 +331,14 @@ function useSheetDrag({ onClose, requestClose, onAttemptDismiss }: Pick<WebSheet
     }
     void animate(y, 0, { type: 'spring', stiffness: motionSprings.sheet.stiffness, damping: motionSprings.sheet.damping, mass: motionSprings.sheet.mass, velocity: event.type === 'pointercancel' ? 0 : Math.max(0, gesture.velocity.y) })
   }
+  // WHY: the drag measures the sheet when it starts to listen, so it waits until the browser has placed the sheet. https://web.dev/articles/optimize-inp#avoid_layout_thrashing
+  const [placed, setPlaced] = useState(false)
+  useEffect(() => afterPaint(() => setPlaced(true)), [])
   const enabled = Boolean(dismiss) && !reducedMotion
   return {
     start: (event: React.PointerEvent<HTMLDivElement>) => { if (enabled) controls.start(event) },
     frameProps: {
-      style: { y }, drag: enabled ? 'y' : false, dragListener: false, dragControls: controls,
+      style: { y }, drag: placed && enabled ? 'y' : false, dragListener: false, dragControls: controls,
       dragMomentum: false, dragConstraints: { top: 0 }, dragElastic: 0, onDragEnd: onEnd,
     } satisfies HTMLMotionProps<'div'>,
   }

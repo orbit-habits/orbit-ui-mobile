@@ -70,6 +70,15 @@ describe('ClarificationCard quick options', () => {
     await waitFor(() => expect(mutateAsync).toHaveBeenCalledWith({ operationId: baseClarification.operationId, value: baseClarification.quickActions[1]!.value }))
   })
 
+  it('sends no answer while the arrow keys move between the answers', () => {
+    render(<ClarificationCard clarificationRequest={baseClarification} />, { wrapper: createWrapper() })
+    const [first, second] = screen.getAllByRole('radio')
+    first!.focus()
+    fireEvent.keyDown(first!, { key: 'ArrowDown' })
+    expect(second).toHaveFocus()
+    expect(mutateAsync).not.toHaveBeenCalled()
+  })
+
   it('keeps the button row for more than four answers and with the flag off', () => {
     enableTestFlags('orbit_guided_flows')
     const five = { ...baseClarification, quickActions: [...baseClarification.quickActions, { label: 'habits.clarification.quickAction.daily', value: 'extra', description: null }] }

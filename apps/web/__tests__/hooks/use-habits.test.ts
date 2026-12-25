@@ -568,7 +568,7 @@ describe('useSkipHabit', () => {
     await act(async () => { await result.current.mutateAsync({ habitId: 'h-1', date }) })
     const performUndo = mockShowQueued.mock.calls.at(-1)![2] as () => void
     await act(async () => { performUndo() })
-    await waitFor(() => expect(mockShowQueued).toHaveBeenCalledWith('undo.restoreFailed', 'undo.action', expect.any(Function), expect.any(Function)))
+    await waitFor(() => expect(mockShowQueued).toHaveBeenCalledWith('errors.api.skipUndoConflict', 'undo.action', expect.any(Function), expect.any(Function)))
     const receipt = vi.mocked(actions.skipHabit).mock.calls.at(-1)![1].skipId
     expect(actions.undoSkipHabit).toHaveBeenCalledWith('h-1', receipt, 'account-a')
     expect(hasHabitScheduleOnDate(client.getQueryData<HabitScheduleItem[]>(key)![0]!, date)).toBe(false)

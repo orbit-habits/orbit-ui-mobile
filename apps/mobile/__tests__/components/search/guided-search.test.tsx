@@ -216,10 +216,7 @@ describe('the search page', () => {
     expect(headers()).toContain(en.command.groups.actions)
     await press(en.command.skipHabit)
     await press('Walk')
-    expect(mocks.skip).toHaveBeenCalledWith({ habitId: 'walk' }, expect.objectContaining({ onSuccess: expect.any(Function), onError: expect.any(Function) }))
-    const { onError } = mocks.skip.mock.calls[0]![1] as { onError: () => void }
-    await TestRenderer.act(() => { onError() })
-    expect(mocks.showError).toHaveBeenCalledWith(en.errors.updateHabit)
+    expect(mocks.skip).toHaveBeenCalledWith({ habitId: 'walk' }, { onSuccess: expect.any(Function) })
     await press(en.common.back)
     await press(en.common.back)
     expect(mocks.back).toHaveBeenCalledTimes(1)

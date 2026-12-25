@@ -18,8 +18,10 @@ import { loadToast } from '@/lib/load-toast'
 export function AppToastHost({ placement = 'slot', modalId, flowId }: Readonly<{ placement?: 'slot' | 'page' | 'modal'; modalId?: string; flowId?: string }>) {
   const [presentation, setPresentation] = useState<typeof import('@/components/ui/toast') | null>(null)
   const currentToast = useAppToastStore((state) => state.currentToast)
+  const queue = useAppToastStore((state) => state.queue)
   const waits = currentToast !== null
   useEffect(() => {
+    if (presentation) return
     let mounted = true
     const load = () => {
       void loadToast().then(module => {
@@ -29,12 +31,13 @@ export function AppToastHost({ placement = 'slot', modalId, flowId }: Readonly<{
       })
     }
     const stop = waits ? load() : onFirstInput(load)
+    window.addEventListener('online', load)
     return () => {
       mounted = false
+      window.removeEventListener('online', load)
       stop?.()
     }
-  }, [waits])
-  const queue = useAppToastStore((state) => state.queue)
+  }, [presentation, queue, waits])
   const triggerAction = useAppToastStore((state) => state.triggerAction)
   const dismissToast = useAppToastStore((state) => state.dismissToast)
   const toastId = currentToast?.id

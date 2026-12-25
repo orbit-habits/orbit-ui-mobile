@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useState, type CSSProperties, type RefObjec
 import type { DayDialProps, DialHabit } from '@orbit/shared/contracts/kit'
 import { dialInnerPath, dialMiddle, dialPlaces, dialRing, dialRingPath, dialSeats, dialSpan, type DialLayout } from '@orbit/shared/utils'
 import { useViewportMatch } from '@/hooks/use-viewport-match'
+import { observeResize } from '@/lib/shared-resize-observer'
 import { useDialMotion } from './dial-motion'
 import { HabitCheck, PartDots } from './habit-check'
 import { HabitMark } from './habit-mark'
@@ -20,11 +21,7 @@ function useRingRoom(root: RefObject<HTMLElement | null>, layout: DialLayout, se
   useLayoutEffect(() => {
     const element = root.current
     if (!element || layout !== 'wide') { setRoom(0); return }
-    const measure = () => setRoom(element.offsetHeight)
-    measure()
-    const watch = new ResizeObserver(measure)
-    watch.observe(element)
-    return () => watch.disconnect()
+    return observeResize(element, () => setRoom(element.offsetHeight))
   }, [root, layout, setRoom])
 }
 

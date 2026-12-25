@@ -4,6 +4,7 @@ import { Fragment, useLayoutEffect, useRef, useState, type ComponentProps, type 
 import { typeRoles, type TypeRole } from '@orbit/shared/theme'
 import { Text, useReadableLineHeight } from '@/components/ui/text'
 import { observeResize } from '@/lib/shared-resize-observer'
+import { afterPaint } from '@/lib/after-paint'
 
 export type PersonalTextTypography = Pick<ComponentProps<typeof Text>, 'role' | 'size' | 'weight' | 'tone' | 'leading'>
 
@@ -32,10 +33,12 @@ function useClampedText(ref: RefObject<HTMLSpanElement | null>, text: string, li
     }
     const unobserve = observeResize(element, measure)
     document.fonts.addEventListener('loadingdone', measure)
-    void document.fonts.ready.then(measure)
+    // WHY: a read of `ready` makes the browser place the whole page at once, so it waits for the paint, and a page with its fonts never asks. https://developer.mozilla.org/en-US/docs/Web/API/FontFaceSet/ready
+    const stopFonts = document.fonts.status === 'loaded' ? () => {} : afterPaint(() => { void document.fonts.ready.then(measure) })
     return () => {
       active = false
       unobserve()
+      stopFonts()
       document.fonts.removeEventListener('loadingdone', measure)
     }
   }, [ref, text, lines, expanded, onClampedChange])

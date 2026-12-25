@@ -13,6 +13,6 @@ const { useModule: useWindowBarModule } = onDemand(() => import('./desktop-windo
 /** The one Orbit-drawn top bar of the desktop shell. It renders only where the shell has no native title bar. */
 export function DesktopWindowBar() {
   const platform = useSyncExternalStore(subscribeToShell, desktopWindowPlatform, serverPlatform)
-  const frame = useWindowBarModule(platform !== null)
+  const { module: frame } = useWindowBarModule(platform !== null)
   return platform && frame ? <frame.WindowBar platform={platform} /> : null
 }

@@ -228,9 +228,9 @@ export function buildMoveParentOptions(
 
   const ids = typeof movingHabitId === 'string' ? [movingHabitId] : movingHabitId
   const checkSelection = typeof movingHabitId === 'string' ? null : createMoveSelectionCheck(deps, ids)
+  const sharedParentId = deps.selectionOnly ? undefined : getSharedMoveParentId(deps.habitsById, ids)
   const validateSelection = (target: string | null) => {
-    const parents = ids.map((id) => deps.habitsById.get(id)?.parentId)
-    if (!deps.selectionOnly && parents.length > 0 && parents.every((parent) => parent !== undefined && parent === target)) {
+    if (sharedParentId !== undefined && sharedParentId === target) {
       return { valid: false, reason: t(ids.length > 1
         ? 'habits.moveParent.invalidCurrentParentMany' : 'habits.moveParent.invalidCurrentParent') }
     }

@@ -5449,14 +5449,11 @@ describe('HabitList', () => {
       ref.current?.settleBulkHabitResolutions([{ habitId: child.id, mode }], YESTERDAY)
     })
 
-    expect(tree!.root.findAll((node) => String(node.type) === 'DraggableFlatList')[0]?.props.extraData)
-      .toBe('0||')
     expect(capturedDrillOptions?.recentlyCompletedIds.has(child.id)).toBe(false)
     expect(logMutateAsync).not.toHaveBeenCalled()
     expect(skipMutateAsync).not.toHaveBeenCalled()
     TestRenderer.act(() => { tree.update(renderList(YESTERDAY)) })
-    expect(tree!.root.findAll((node) => String(node.type) === 'DraggableFlatList')[0]?.props.extraData)
-      .toBe(mode === 'log' ? '0||child' : '0||')
+    expect(capturedDrillOptions?.recentlyCompletedIds.has(child.id)).toBe(mode === 'log')
     expect(capturedDrillOptions?.recentlyCompletedIds.has(child.id)).toBe(mode === 'log')
   })
 

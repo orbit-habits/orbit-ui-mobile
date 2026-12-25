@@ -8,7 +8,7 @@ import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
 import { NextIntlClientProvider } from 'next-intl'
 import { makeAccessToken } from '@/__tests__/helpers/auth-token'
-import { plainTitle, buildCreateHabitRequest, buildEmptyHabitFormValues, buildUpdateHabitRequest } from '@orbit/shared/utils'
+import { ONBOARDING_STARTERS, plainTitle, buildCreateHabitRequest, buildEmptyHabitFormValues, buildUpdateHabitRequest } from '@orbit/shared/utils'
 import { GuidedHabitFlow, type GuidedHabitFields } from '@/components/habits/guided/guided-habit-flow'
 import { useHabitForm } from '@/hooks/use-habit-form'
 import { useTagSelection } from '@/hooks/use-tag-selection'
@@ -946,6 +946,47 @@ describe.each(['pt-BR', 'en'] as const)('the detail questions in %s', (locale) =
     await tap(moreRow('endDate'))
     await arrowFrom(copy().habits.sentence.chooseDay)
     expect(showing(flowCopy().optional.endDate)).toBe(true)
+  })
+
+  const arrowTo = async (from: string, to: string) => {
+    await act(async () => { control(from)!.focus(); fireEvent.keyDown(control(from)!, { key: 'ArrowDown' }) })
+    expect(control(to)).toHaveFocus()
+  }
+
+  it('an arrow key moves between the examples and keeps the typed words', async () => {
+    render(<Harness />)
+    await type(flowCopy().what.label, 'Correr 5 km')
+    const [first, second] = ONBOARDING_STARTERS.map((key) => copy().onboarding.flow.what.starterLabels[key])
+    await arrowTo(first!, second!)
+    expect(helpers().form.getValues('title')).toBe('Correr 5 km')
+  })
+
+  it('an arrow key moves between the days and the hours, and only a press answers', async () => {
+    render(<Harness />)
+    await phrase(word('call the bank', 'ligar para o banco'))
+    await arrowTo(flowCopy().when.today, flowCopy().when.tomorrow)
+    await arrowTo(flowCopy().when.tomorrow, flowCopy().when.everyDay)
+    expect(asks('when', flowCopy().when.question)).toBe(true)
+    expect(helpers().form.getValues('dueDate')).toBe('')
+    await tap(flowCopy().when.tomorrow)
+    expect(asks('time', flowCopy().time.question)).toBe(true)
+    await arrowTo(flowCopy().time.none, flowCopy().time.freeLabel)
+    expect(asks('time', flowCopy().time.question)).toBe(true)
+    expect(helpers().form.getValues('dueTime')).toBe('')
+  })
+
+  it('an arrow key moves between the reminder kinds and keeps the reminder times', async () => {
+    storedWithoutReminder()
+    await openReminderDoor()
+    await tap(copy().habits.sentence.otherReminders)
+    await tap(flowCopy().reminderKind.scheduled)
+    const times = state.reminderTimes
+    await arrowTo(flowCopy().reminderKind.scheduled, flowCopy().reminderKind.repeat)
+    await arrowTo(flowCopy().reminderKind.repeat, flowCopy().reminder.no)
+    expect(showing(flowCopy().reminderKind.question)).toBe(true)
+    expect(helpers().form.getValues('reminderEnabled')).toBe(true)
+    expect(helpers().form.getValues('repeatReminder') ?? null).toBeNull()
+    expect(state.reminderTimes).toEqual(times)
   })
 
   it('scenario 17: shows the parent question in edit only', async () => {

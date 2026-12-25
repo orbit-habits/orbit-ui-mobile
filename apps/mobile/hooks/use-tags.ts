@@ -27,6 +27,7 @@ import {
 import { useTranslation } from 'react-i18next'
 import { useAppToast } from '@/hooks/use-app-toast'
 import { useUndoToast } from '@/hooks/use-undo-toast'
+import { useOfflineSyncStore } from '@/stores/offline-sync-store'
 
 export type { Tag } from '@orbit/shared/types/tag'
 
@@ -362,7 +363,8 @@ export function useDeleteTag() {
             restoreTagMutationContext(queryClient, context)
             void invalidateTagMutationQueries(queryClient)
           }
-          if (outcome === 'replayed' || outcome === 'uncertain') restoreTagMutation.mutate(tagId)
+          if (outcome === 'dropped') useOfflineSyncStore.getState().dismissDrop(queuedMutationId)
+          else if (outcome === 'replayed' || outcome === 'uncertain') restoreTagMutation.mutate(tagId)
         })
       }, queuedMutationId)
     },

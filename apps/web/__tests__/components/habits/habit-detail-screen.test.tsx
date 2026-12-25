@@ -77,6 +77,7 @@ const mocks = vi.hoisted(() => ({
   scopedHabitsByDate: new Map<string, Map<string, NormalizedHabit>>(),
   scopedRequests: [] as { dateFrom: string; includeOverdue: boolean }[],
   log: vi.fn(),
+  skip: vi.fn(),
   update: vi.fn(),
   updatePending: false,
   checklist: vi.fn(),
@@ -158,7 +159,7 @@ vi.mock('@/hooks/use-habits', () => ({
 
 vi.mock('@/hooks/use-habit-logging', () => {
 
-return { useSkipHabit: () => ({ mutateAsync: vi.fn(), isPending: false }), useLogHabit: () => ({ mutate: mocks.log, mutateAsync: mocks.log }) }
+return { useSkipHabit: () => ({ mutate: mocks.skip, mutateAsync: (input: unknown) => { mocks.skip(input); return Promise.reject(new Error('refused')) }, isPending: false }), useLogHabit: () => ({ mutate: mocks.log, mutateAsync: mocks.log }) }
 })
 
 vi.mock('@/hooks/use-update-habit', () => {
@@ -1508,6 +1509,17 @@ describe('HabitDetailScreen', () => {
       expect(useChatStore.getState().draft).toBe(draft)
       expect(useChatStore.getState().contextualSuggestion).toMatchObject({ id: 'habit-detail:review:habit-1', prompt })
     } else expect(useChatStore.getState().draft).toBe(prompt)
+  })
+
+  it('leaves a refused skip to the skip hook, which shows its reason', async () => {
+    mocks.skip.mockReset()
+    render(<HabitDetailScreen habitId="habit-1" date="2026-08-28" />)
+    fireEvent.pointerDown(screen.getByRole('button', { name: 'habits.actions.more' }), { button: 0, ctrlKey: false })
+    await act(async () => { await vi.dynamicImportSettled() })
+    fireEvent.click(screen.getByRole('menuitem', { name: 'habits.actions.skip' }))
+    await act(async () => { await Promise.resolve() })
+    expect(mocks.skip).toHaveBeenCalledExactlyOnceWith({ habitId: 'habit-1', date: '2026-08-28' })
+    expect(mocks.showError).not.toHaveBeenCalled()
   })
 
   it('contains a log failure without showing a second error', async () => {

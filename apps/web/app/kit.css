@@ -29,7 +29,7 @@
 .k-big>span+span { color:var(--primary-soft); }
 .k-big i { font-style:normal; }
 .k-lead { color:var(--fg-2); font-size:16px; line-height:1.45; max-width:20em; text-wrap:pretty; }
-.k-cap { color:var(--fg-3); font-size:13px; line-height:1.45; }
+.k-cap { color:var(--fg-3); font-size:13px; line-height:1.45; text-wrap:pretty; }
 .k-err { color:var(--status-bad-text); font-size:14px; }
 .k-h { font:600 17px/1.25 var(--font-display); letter-spacing:-.02em; margin:34px 0 8px; }
 .k-ask { padding:18px var(--screen-margin) 0; display:grid; gap:12px; flex:none; }
@@ -76,7 +76,7 @@ button.k-views { width:fit-content; min-height:44px; align-items:center; }
 .k-swatch { flex:none; width:8px; height:8px; border-radius:50%; }
 .k-words small { color:var(--fg-2); font-weight:400; font-size:13px; }
 .k-words .k-on small { color:inherit; }
-.k-words button:has(small) { flex-wrap:wrap; justify-content:flex-start; row-gap:0; text-align:start; }
+.k-words .k-two { flex-wrap:wrap; justify-content:flex-start; row-gap:0; text-align:start; }
 .k-words button small { white-space:normal; }
 .k-words.k-large button small { flex-basis:100%; }
 .k-words.k-line { min-height:auto; }
@@ -581,7 +581,7 @@ button.k-views { min-height: 44px; align-items: center; gap: 6px; color: var(--f
 .k-ways-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-start; gap: 8px 24px; min-width: 0; width: 100%; }
 .k-ways-row[data-layout="scroll"] { flex-wrap: nowrap; }
 .k-note { display: flex; align-items: center; gap: 0 14px; width: fit-content; max-width: 100%; min-height: 46px; padding: 0 6px 0 20px; border-radius: 23px; }
-:is(p.k-note, .k-note > span:has(> [data-toast-message])) { padding-block: 12px; }
+p.k-note, .k-note > .k-note-words { padding-block: 12px; }
 @media (max-width: 359px) { .k-note { flex-wrap: wrap; } }
 .k-state { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; width: 100%; padding-block: 24px; }
 .k-state > .k-ask { width: 100%; }
@@ -668,7 +668,8 @@ button.k-views { min-height: 44px; align-items: center; gap: 6px; color: var(--f
 .k-screen:is([data-screen="sentence"], [data-page-skeleton="flow"]) > .k-desk > .k-foot { position: sticky; bottom: 0; z-index: 1; background: var(--bg); box-shadow: -10px 0 0 var(--bg), 10px 0 0 var(--bg), 0 40px 0 10px var(--bg); padding-bottom: 2px; }
 @media (max-width: 1023px) { [data-screen="moment"] > .k-grow { min-height: 52px; } }
 .k-s80 { height: 80px; flex: none; }
-:is(div, main):has(> [data-screen="moment"]), :is(div, main):has(> :is(div, main) > [data-screen="moment"]) { min-height: 0; }
+/* WHY: only a frame that places its parts in a column asks what it holds. With a bare tag here, each change of the page finds the style of every block above it again. https://developer.mozilla.org/docs/Web/CSS/:has#performance_considerations */
+.flex-col:has(> [data-screen="moment"]), .flex-col:has(> :is(div, main) > [data-screen="moment"]) { min-height: 0; }
 
 /* In a window the words are at the left, the scene is in the middle and the desk is at the right. */
 @media (min-width: 1024px) {
@@ -832,8 +833,8 @@ button.k-views { min-height: 44px; align-items: center; gap: 6px; color: var(--f
   [data-page-skeleton="habit"] .k-load :is(.k-load-title, .k-load-lines) { padding-inline: 0; }
 }
 /* The first open of the app: the bar and the create button come with the page, never before it. */
-:root:not([data-booted]) [data-shell]:has([data-page-skeleton]) :is(.k-bar, .k-rail) :is(a, button) { color: transparent; pointer-events: none; }
-/* WHY: a rule that joins :has() with a bare star restyles the whole page each time that a menu opens, so the shell only hands a value down. https://developer.mozilla.org/docs/Web/CSS/:has#performance_considerations */
+:root:not([data-booted]) [data-shell]:has([data-page-skeleton]) :is(.k-bar, .k-rail) { pointer-events: none; }
+/* WHY: a rule that joins :has() with a bare star or a tag restyles each such element of the page each time that a menu opens, so the shell only hands a value down. https://developer.mozilla.org/docs/Web/CSS/:has#performance_considerations */
 :root:not([data-booted]) [data-shell]:has([data-page-skeleton]) { --way-face: hidden; }
 :root:not([data-booted]) :is(.k-bar, .k-rail) :is(a, button) > * { visibility: var(--way-face, inherit); }
 :root:not([data-booted]) [data-shell]:has([data-page-skeleton]) :is(.k-tab, .k-way)::after { content: ""; position: absolute; inset: 50% auto auto 50%; translate: -50% -50%; width: 44px; height: 10px; margin: 0; border-radius: 5px; background: var(--bg-elev-2); animation: k-wave-in var(--skeleton-beat) ease-in-out var(--skeleton-pulse-iterations); }

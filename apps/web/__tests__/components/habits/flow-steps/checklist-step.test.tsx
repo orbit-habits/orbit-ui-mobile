@@ -91,6 +91,16 @@ describe('the checklist step', () => {
     expect(onContinue).toHaveBeenCalledTimes(1)
   })
 
+  it('stays on the question while the arrow keys move between Não and Usar modelo', async () => {
+    const onContinue = vi.fn()
+    render(<Harness onContinue={onContinue} />)
+    for (const [from, to] of [['Não', 'Usar modelo'], ['Usar modelo', 'Não']] as const) {
+      await act(async () => { fireEvent.keyDown(screen.getByRole('radio', { name: from }), { key: 'ArrowDown' }) })
+      expect(screen.getByRole('radio', { name: to })).toHaveFocus()
+    }
+    expect(onContinue).not.toHaveBeenCalled()
+  })
+
   it('never drops typed steps on Não: it waits for a clear and says why', async () => {
     const onContinue = vi.fn()
     render(<Harness initial={items('Separar a roupa')} onContinue={onContinue} />)
@@ -189,6 +199,15 @@ describe('the template question inside the checklist step', () => {
     await pick(/^Treino/)
     expect(state.items).toEqual(items('Alongar', 'Correr'))
     expect(heading()).toHaveTextContent('Tem passos dentro disso?')
+  })
+
+  it('loads no template while the arrow keys move between the templates', async () => {
+    state.templates = [template('t1', 'Treino', 'Alongar'), template('t2', 'Manhã', 'Beber água')]
+    render(<Harness />)
+    await pick('Usar modelo')
+    await act(async () => { fireEvent.keyDown(screen.getByRole('radio', { name: /^Treino/ }), { key: 'ArrowDown' }) })
+    expect(screen.getByRole('radio', { name: /^Manhã/ })).toHaveFocus()
+    expect(state.items).toEqual([])
   })
 
   it('goes back to the checklist question with no change', async () => {

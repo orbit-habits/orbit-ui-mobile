@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { act } from '@testing-library/react'
 import { hydrateRoot } from 'react-dom/client'
 import { renderToString } from 'react-dom/server'
@@ -27,7 +27,10 @@ describe('the first paint of the support page', () => {
     expect(host.querySelector('textarea')).toHaveValue('')
 
     const mismatch = vi.fn()
-    await act(async () => { hydrateRoot(host, page(), { onRecoverableError: mismatch }) })
+    await act(async () => {
+      const root = hydrateRoot(host, page(), { onRecoverableError: mismatch })
+      onTestFinished(() => act(() => root.unmount()))
+    })
     expect(mismatch).not.toHaveBeenCalled()
     expect(host.querySelector('textarea')).toHaveValue('Fui cobrado duas vezes')
   })

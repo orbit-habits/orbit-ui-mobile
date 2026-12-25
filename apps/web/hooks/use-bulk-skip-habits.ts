@@ -3,7 +3,7 @@
 import { settleBulkSkippedHabits,checkCompletionAfterSkip } from '@orbit/shared/query/skip-completion'
 import { getAccountGeneration } from '@/lib/session-epoch'
 import { useQueryClient } from '@tanstack/react-query'
-import { habitKeys,profileKeys,applyCachedHabitSkip,habitListMutationKey,restoreCachedHabitLists } from '@orbit/shared/query'
+import { habitKeys,profileKeys,applyCachedHabitSkips,habitListMutationKey,restoreCachedHabitLists } from '@orbit/shared/query'
 import { getAccountDay, getBulkCompletionReplay, normalizeBulkCompletionInput, type BulkCompletionInput, type BulkRetryChunk } from '@orbit/shared/utils'
 import { snapshotHabitLists } from '@/lib/habit-mutation-helpers'
 import type { BulkSkipItemRequest,BulkSkipResult } from '@orbit/shared/types/habit'
@@ -52,7 +52,7 @@ export function useBulkSkipHabits() {
       if (!account.stillCurrent()) throw new Error('Account changed')
       const previousLists = snapshotHabitLists(queryClient)
       const occurrenceDate = getAccountDay(new Date(), queryClient.getQueryData<Profile>(profileKeys.detail())?.timeZone)
-      for (const item of items) applyCachedHabitSkip(queryClient, item.habitId, item.date ?? occurrenceDate)
+      applyCachedHabitSkips(queryClient, items.map((item) => ({ habitId: item.habitId, date: item.date ?? occurrenceDate })))
 
       return { previousLists, occurrenceDate }
     },

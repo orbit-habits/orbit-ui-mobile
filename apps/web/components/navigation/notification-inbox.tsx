@@ -59,7 +59,7 @@ export function NotificationInbox() {
   if (inbox.visibleNotifications.length === 0) {
     const failed = inbox.isError || failedBefore
     return <MomentScreen announce={failed ? 'alert' : undefined} top={back} scene={{ act: 'line', options: { target: 'sky', props: ['bottle', 'glass'], gap: 3 } }}
-      title={t(failed ? 'notifications.loadError' : 'notifications.empty')} ways={failed ? <RetryWay label={t('common.retry')} onRetry={() => void inbox.refetch()} /> : undefined} />
+      title={t(failed ? 'notifications.loadError' : 'notifications.empty')} ways={failed ? <RetryWay label={t('common.retry')} loading={inbox.isFetching} focusableWhenLoading onRetry={() => void inbox.refetch()} /> : undefined} />
   }
   const unreadCount = inbox.visibleUnreadCount
   const title = unreadCount > 0 ? `${t('notifications.title')}|${t('notifications.newCount', { count: unreadCount })}` : t('notifications.title')

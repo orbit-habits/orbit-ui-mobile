@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, type KeyboardEvent, type PointerEvent } from 'react'
 import { flushSync } from 'react-dom'
 import { DIAL_INNER, dialAcross, dialEdges, dialFit, dialLift, dialPlaces, dialSeen, dialTight, type DialLayout, type DialPlace, type DialRing, type DialSpan } from '@orbit/shared/utils'
+import { observeResize } from '@/lib/shared-resize-observer'
 
 const DRAG_STEP = 46
 const WHEEL_STEP = 46
@@ -131,17 +132,14 @@ export function useDialMotion(view: DialView) {
     const m = motion.current
     m.seats.clear()
     m.edges = dialEdges(view.layout, dialTight(view.isPart, view.layout, view.span), view.ring)
-    if (m.height === 0) m.height = root.current?.offsetHeight ?? 0
     m.moons = root.current?.querySelector<HTMLElement>('.k-moons') ?? null
     m.rings = Array.from(root.current?.querySelectorAll<HTMLElement>('.k-way, .k-hub') ?? [])
     draw()
   })
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const element = root.current!
-    const watch = new ResizeObserver(() => { motion.current.height = element.offsetHeight; motion.current.seats.clear(); draw() })
-    watch.observe(element)
-    return () => watch.disconnect()
+    return observeResize(element, () => { motion.current.height = element.offsetHeight; motion.current.seats.clear(); draw() })
   }, [draw])
 
   useEffect(() => {

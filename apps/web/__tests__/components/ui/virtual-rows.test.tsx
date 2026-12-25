@@ -1,4 +1,5 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { Profiler } from 'react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { expect, it, vi } from 'vitest'
 import { VirtualRows } from '@/components/ui/virtual-rows'
 import { installLayoutStep } from '@/__tests__/support/layout-step'
@@ -19,10 +20,10 @@ it.each([1_000, 100_000])('mounts as many rows for %s things as for one screen, 
   expect(renderRow).not.toHaveBeenCalled()
 })
 
-it('mounts the whole of a short list, a kept row of a long one, and the last row when End asks for it', () => {
+it('mounts the whole of a short list, a kept row of a long one, and the last row when End asks for it', async () => {
   const renderRow = (row: { name: string }) => <button type="button">{row.name}</button>
   const view = render(<VirtualRows rows={rowsOf(40)} estimate={height} renderRow={renderRow} />)
-  expect(screen.getAllByRole('button')).toHaveLength(40)
+  await waitFor(() => expect(screen.getAllByRole('button')).toHaveLength(40))
   view.rerender(<VirtualRows rows={rowsOf(500)} estimate={height} renderRow={renderRow} keepKey="row-300" edgeControl="button" />)
   expect(screen.getByRole('button', { name: 'Row 300' })).toBeInTheDocument()
   fireEvent.keyDown(screen.getByRole('button', { name: 'Row 0' }), { key: 'End' })
@@ -53,4 +54,22 @@ it('reads no size and no computed style while its rows mount, so that the browse
   expect(style).not.toHaveBeenCalled()
   layout()
   expect(style).toHaveBeenCalled()
+})
+
+it('draws the rows of the screen in the first picture of a long list, and the rows round them after it', async () => {
+  const renderRow = (row: { name: string }) => <button type="button">{row.name}</button>
+  render(<VirtualRows rows={rowsOf(500)} estimate={height} renderRow={renderRow} />)
+  const first = screen.getAllByRole('button').length
+  expect(first).toBeLessThanOrEqual(Math.ceil(800 / height()) + 2)
+  await waitFor(() => expect(screen.getAllByRole('button').length).toBeGreaterThanOrEqual(first + 7))
+})
+
+it('fills a short list that is taller than the screen in steps of at most 8 rows a side', async () => {
+  const counts: number[] = []
+  const renderRow = (row: { name: string }) => <button type="button">{row.name}</button>
+  const count = () => { counts.push(document.querySelectorAll('[data-row-key]').length) }
+  render(<Profiler id="rows" onRender={count}><VirtualRows rows={rowsOf(39)} estimate={height} renderRow={renderRow} /></Profiler>)
+  expect(screen.getAllByRole('button').length).toBeLessThanOrEqual(Math.ceil(800 / height()) + 2)
+  await waitFor(() => expect(screen.getAllByRole('button')).toHaveLength(39))
+  expect(Math.max(...counts.slice(1).map((now, index) => now - counts[index]!))).toBeLessThanOrEqual(16)
 })

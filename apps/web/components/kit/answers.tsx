@@ -34,7 +34,7 @@ export function Answers<Value extends string>({ label, options, value, multiple 
             disabled={option.disabled}
             data-scene="answer"
             data-value={option.value}
-            className={on ? 'k-on' : undefined}
+            className={[on && 'k-on', option.hint && 'k-two'].filter(Boolean).join(' ') || undefined}
             onKeyDown={move}
             onClick={() => onChange(option.value)}
           >

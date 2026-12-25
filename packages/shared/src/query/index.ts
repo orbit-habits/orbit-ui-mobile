@@ -33,6 +33,7 @@ export {
   invalidateHabitParentDetails,
   findCachedHabitDetail,
   applyCachedHabitSkip,
+  applyCachedHabitSkips,
   updateHabitListsForDate,
   updateCachedHabitLists,
   clearCachedOptimisticSkip,
@@ -65,7 +66,7 @@ export {
   accountChangeQueryKeys, configureAccountQueryDefaults, invalidateAccountEvent, invalidateAccountQueriesAtFailure, invalidateAccountQueriesBefore,
 } from './account-events'
 export { consumeAccountEventStream, createAccountEventParser } from './account-event-stream'
-export type { ParsedAccountEvent } from './account-event-stream'
+export type { AccountEventAppStart, ParsedAccountEvent } from './account-event-stream'
 export { resetAccountQueries } from './reset-account-queries'
 export { shouldRetryQuery, queryRetryDelay, parseRetryAfter, errorRetryAfter, isServerBusy, isUpstreamStarting } from './retry'
 export { isCalendarConnectionError, readCalendarConnection } from './calendar-connection'
@@ -87,4 +88,5 @@ export { conversationKeys } from './keys'
 
 export { habitListQueryOptions, adjacentHabitDayFilters } from './habit-list'
 export type { HabitListOptions } from './habit-list'
+export { readHabitPage } from './habit-page'
 export { removeCachedHabitDetailChild, restoreCachedDeletedHabits } from './habit-cache'

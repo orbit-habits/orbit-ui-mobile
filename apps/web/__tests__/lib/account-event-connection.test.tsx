@@ -15,6 +15,8 @@ import { getAccountEventOrigin, setAccountEventOrigin } from '@/lib/account-even
 
 vi.mock('@sentry/nextjs', () => ({ captureException: vi.fn() }))
 
+const readyFrame = 'event: ready\ndata: {"connectionId":"current"}\n\n'
+
 const invalidateQueries = vi.fn()
 const queryClientState = vi.hoisted(() => ({ current: null as QueryClient | null }))
 vi.mock('@tanstack/react-query', async (importOriginal) => ({
@@ -59,7 +61,7 @@ it('refreshes a query fetched while the first ticket request failed', async () =
   const fetchMock = vi.fn()
     .mockRejectedValueOnce(new Error('ticket unavailable'))
     .mockResolvedValueOnce(new Response(JSON.stringify({ ticket: 'ticket', apiBase: 'https://api.example.test' })))
-    .mockResolvedValueOnce(new Response(new ReadableStream<Uint8Array>({ start() {} })))
+    .mockResolvedValueOnce(idleStream())
   vi.stubGlobal('fetch', fetchMock)
   const view = render(<AccountEventConnection />)
   await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1))
@@ -142,7 +144,7 @@ it('replays changes missed while the page was hidden', async () => {
       start(controller) { controller.enqueue(new TextEncoder().encode('id: epoch.5\nevent: changes\ndata: {"v":1,"changes":[]}\n\n')) },
     })))
     .mockResolvedValueOnce(new Response(JSON.stringify({ ticket: 'second', apiBase: 'https://api.example.test' })))
-    .mockResolvedValueOnce(new Response(new ReadableStream<Uint8Array>({ start() {} })))
+    .mockResolvedValueOnce(idleStream())
   vi.stubGlobal('fetch', fetchMock)
   const view = render(<AccountEventConnection />)
   await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2))
@@ -383,7 +385,10 @@ it('refreshes each account query once after a cursorless stream closes and reope
   const fetchMock = vi.fn()
     .mockResolvedValueOnce(ticketResponse('first'))
     .mockResolvedValueOnce(new Response(new ReadableStream<Uint8Array>({
-      start(controller) { closeFirstStream = () => controller.close() },
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode(readyFrame))
+        closeFirstStream = () => controller.close()
+      },
     })))
     .mockResolvedValueOnce(ticketResponse('second'))
     .mockReturnValueOnce(new Promise<Response>((resolve) => { openSecondStream = resolve }))
@@ -410,7 +415,9 @@ function ticketResponse(ticket: string) {
 }
 
 function idleStream() {
-  return new Response(new ReadableStream<Uint8Array>({ start() {} }))
+  return new Response(new ReadableStream<Uint8Array>({
+    start(controller) { controller.enqueue(new TextEncoder().encode(readyFrame)) },
+  }))
 }
 
 function settle(milliseconds = 0) {
@@ -481,7 +488,7 @@ function observeStaleQueries(client: QueryClient, queryKeys: readonly (readonly 
 function cursorStream(cursor: boolean) {
   return new Response(new ReadableStream<Uint8Array>({
     start(controller) {
-      if (cursor) controller.enqueue(new TextEncoder().encode('id: epoch.5\nevent: changes\ndata: {"v":1,"changes":[]}\n\n'))
+      controller.enqueue(new TextEncoder().encode(readyFrame + (cursor ? 'id: epoch.5\nevent: changes\ndata: {"v":1,"changes":[]}\n\n' : '')))
     },
   }))
 }
@@ -514,7 +521,7 @@ it('reopens a visible authenticated stream after a transient ticket refusal reco
   const fetchMock = vi.fn()
     .mockResolvedValueOnce(new Response(null, { status: 401 }))
     .mockResolvedValueOnce(Response.json({ ticket: 'recovered-ticket', apiBase: 'https://api.example.test' }))
-    .mockResolvedValueOnce(new Response(new ReadableStream<Uint8Array>({ start() {} })))
+    .mockResolvedValueOnce(idleStream())
   vi.stubGlobal('fetch', fetchMock)
   vi.useFakeTimers()
   const view = render(<AccountEventConnection />)
@@ -526,7 +533,7 @@ it('reopens a visible authenticated stream after a transient ticket refusal reco
     await act(async () => { await vi.advanceTimersByTimeAsync(1) })
     expect(fetchMock).toHaveBeenCalledTimes(3)
     expect(fetchMock.mock.calls[1]?.[0]).toBe(API.events.ticket)
-    expect(String(fetchMock.mock.calls[2]?.[0])).toBe('https://api.example.test/api/events?ticket=recovered-ticket')
+    expect(String(fetchMock.mock.calls[2]?.[0])).toMatch(/^https:\/\/api\.example\.test\/api\/events\?ticket=recovered-ticket&since=\d+$/)
     expect(useAuthStore.getState().isAuthenticated).toBe(true)
     expect(capture).not.toHaveBeenCalled()
   } finally {
@@ -575,7 +582,7 @@ it.each(['interrupted read', 'malformed event'])('reconnects after an account st
     .mockResolvedValueOnce(Response.json({ ticket: 'ticket', apiBase: 'https://api.example.test' }))
     .mockResolvedValueOnce(new Response(body))
     .mockResolvedValueOnce(Response.json({ ticket: 'ticket', apiBase: 'https://api.example.test' }))
-    .mockResolvedValueOnce(new Response(new ReadableStream<Uint8Array>({ start() {} })))
+    .mockResolvedValueOnce(idleStream())
   vi.stubGlobal('fetch', fetchMock)
   const view = render(<AccountEventConnection />)
   try {
@@ -603,7 +610,7 @@ it('closes the stream when an unloading page turns hidden and reopens when it sh
       interrupt = () => stream.error(new TypeError('network error'))
     } })))
     .mockResolvedValueOnce(Response.json({ ticket: 'ticket', apiBase: 'https://api.example.test' }))
-    .mockResolvedValueOnce(new Response(new ReadableStream<Uint8Array>({ start() {} })))
+    .mockResolvedValueOnce(idleStream())
   vi.stubGlobal('fetch', fetchMock)
   const view = render(<AccountEventConnection />)
   try {
@@ -668,3 +675,75 @@ it.each(['Failed to fetch', 'Load failed', 'Network request failed'])('retries a
     vi.useRealTimers()
   }
 })
+
+it.each([
+  { name: 'reads restored data once more and its own reads never when the server replays', replayed: true, change: false, reads: [1, 0, 0] },
+  { name: 'reads the data of a replayed change again', replayed: true, change: true, reads: [1, 0, 1] },
+  { name: 'reads everything again when the server promises nothing', replayed: false, change: false, reads: [1, 1, 1] },
+])('$name', async ({ replayed, change, reads }) => {
+  stubVisibility()
+  const client = useRealQueryClient()
+  const restored = observeReadAt(client, goalKeys.list({}), performance.timeOrigin - 1000)
+  const own = observeReadAt(client, habitKeys.count(), Date.now() - 1)
+  const changed = observeReadAt(client, notificationKeys.lists(), Date.now() - 1)
+  const fetchMock = vi.fn()
+    .mockResolvedValueOnce(ticketResponse('first'))
+    .mockResolvedValueOnce(replayStream(replayed, change))
+  vi.stubGlobal('fetch', fetchMock)
+  const view = render(<AccountEventConnection />)
+  try {
+    await waitFor(() => expect(restored.queryFn).toHaveBeenCalledTimes(1))
+    await settle(20)
+    expect(refreshCounts([restored, own, changed])).toEqual(reads)
+    const age = Number((fetchMock.mock.calls[1]?.[0] as URL).searchParams.get('since'))
+    expect(age).toBeGreaterThan(0)
+    expect(age).toBeLessThanOrEqual(Math.ceil(Date.now() - performance.timeOrigin))
+  } finally {
+    stopObserving([restored, own, changed])
+    view.unmount()
+  }
+})
+
+it('covers the same start again when the tab comes back without an event id', async () => {
+  const setVisibility = stubVisibility()
+  const client = useRealQueryClient()
+  const fetchMock = vi.fn()
+    .mockResolvedValueOnce(ticketResponse('first'))
+    .mockResolvedValueOnce(replayStream(true, false))
+    .mockResolvedValueOnce(ticketResponse('second'))
+    .mockResolvedValueOnce(replayStream(true, false))
+  vi.stubGlobal('fetch', fetchMock)
+  const view = render(<AccountEventConnection />)
+  await waitFor(() => expect(getAccountEventOrigin()).toBe('current'))
+  const own = observeReadAt(client, habitKeys.count(), Date.now() - 1)
+  try {
+    setVisibility('hidden')
+    expect(getAccountEventOrigin()).toBeNull()
+    await settle(5)
+    setVisibility('visible')
+    await waitFor(() => expect(getAccountEventOrigin()).toBe('current'))
+    await settle(20)
+    const [first, second] = [1, 3].map((call) => Number((fetchMock.mock.calls[call]?.[0] as URL).searchParams.get('since')))
+    expect(second).toBeGreaterThan(first ?? Infinity)
+    expect(own.queryFn).not.toHaveBeenCalled()
+  } finally {
+    own.unsubscribe()
+    view.unmount()
+  }
+})
+
+function observeReadAt(client: QueryClient, queryKey: readonly unknown[], updatedAt: number) {
+  client.setQueryData(queryKey, 'first read', { updatedAt })
+  const queryFn = vi.fn(async () => 'second read')
+  const unsubscribe = new QueryObserver(client, { queryKey, queryFn, staleTime: Infinity }).subscribe(() => {})
+  return { queryFn, unsubscribe }
+}
+
+function replayStream(replayed: boolean, change: boolean) {
+  const ready = `event: ready\ndata: ${JSON.stringify({ connectionId: 'current', ...(replayed ? { replayed } : {}) })}\n\n`
+  const changes = [{ kind: 'notification', op: 'create', ids: ['123e4567-e89b-42d3-a456-426614174000'] }]
+  const frame = change ? `id: epoch.1\nevent: changes\ndata: ${JSON.stringify({ v: 1, changes })}\n\n` : ''
+  return new Response(new ReadableStream<Uint8Array>({
+    start(controller) { controller.enqueue(new TextEncoder().encode(ready + frame)) },
+  }))
+}

@@ -182,6 +182,8 @@ export interface OptionGridProps<Id extends string = string> {
 export interface NumberStepperTyping {
   text: string
   label: string
+  /** The number is a count, so the keyboard shows no decimal mark. */
+  whole?: boolean
   onText: (text: string) => void
   onSubmit?: () => void
 }

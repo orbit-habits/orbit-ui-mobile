@@ -64,6 +64,21 @@ export function buildCalendarDayMap(
   return map
 }
 
+const dayMaps = new WeakMap<CalendarMonthResponse, Map<string, Map<string, CalendarDayEntry[]>>>()
+
+/**
+ * The calendar entries of one answer of the server for one range and one `today`. The same answer gives the same map, so a person who
+ * goes back to a month, a week or the agenda never waits for the days of a large account to be built again. Do not change the map.
+ */
+export function calendarDayMapOf(calendarMonth: CalendarMonthResponse, range: CalendarDayMapRange, today: string): Map<string, CalendarDayEntry[]> {
+  const known = dayMaps.get(calendarMonth) ?? new Map<string, Map<string, CalendarDayEntry[]>>()
+  dayMaps.set(calendarMonth, known)
+  const key = `${range.from}/${range.to}/${today}`
+  const dayMap = known.get(key) ?? buildCalendarDayMap(calendarMonth, range, parseAPIDate(today))
+  known.set(key, dayMap)
+  return dayMap
+}
+
 function plannedDatesOf(habit: HabitScheduleItem): string[] {
   return Array.isArray(habit.instances) && habit.instances.length > 0
     ? habit.instances.map((instance) => instance.date)

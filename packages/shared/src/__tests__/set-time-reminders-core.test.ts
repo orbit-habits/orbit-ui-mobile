@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { createUseSetTimeReminders, reminderOffsetMinutes, type SetTimeRemindersInput } from '../hooks/set-time-reminders-core'
+import { createUseSetTimeReminders, reminderAmountText, reminderOffsetMinutes, type SetTimeRemindersInput } from '../hooks/set-time-reminders-core'
 import { createHookStateHarness } from '../test-support/hook-state'
 import type { ScheduledReminderTime } from '../types/habit'
 import { MAX_REMINDERS_PER_HABIT, MAX_SCHEDULED_REMINDERS } from '../validation/constants'
@@ -22,9 +22,13 @@ function openList(start: Partial<Pick<SetTimeRemindersInput, 'hasTime' | 'hideDa
 }
 
 describe('the minutes of an offset', () => {
+  it.each([['1,5', '1,5'], ['1.5', '1.5'], ['1,5,2', '1,52'], ['12', '12'], [',5', ',5'], ['2 h', '2'], ['', '']])('keeps the decimal mark of "%s"', (typed, text) => {
+    expect(reminderAmountText(typed)).toBe(text)
+  })
+
   it.each([
     [45, 'min', 'before', 45], [3, 'hours', 'after', -180], [7, 'days', 'before', 10_080], [1439, 'min', 'after', -1439],
-    [8, 'days', 'before', null], [1, 'days', 'after', null], [0, 'min', 'before', null], [1.5, 'hours', 'before', null], [Number.NaN, 'min', 'before', null],
+    [8, 'days', 'before', null], [1, 'days', 'after', null], [0, 'min', 'before', null], [1.5, 'hours', 'before', 90], [1.1, 'hours', 'after', -66], [0.3, 'min', 'before', null], [Number.NaN, 'min', 'before', null],
   ] as const)('reads %s %s %s as %s', (amount, unit, side, minutes) => {
     expect(reminderOffsetMinutes(amount, unit, side)).toBe(minutes)
   })

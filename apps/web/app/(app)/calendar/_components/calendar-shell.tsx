@@ -80,14 +80,14 @@ export function CalendarPicker({ currentMonth, todayKey, onCurrentMonth, onSelec
               label={t('calendar.monthPickerQuestion')}
               options={[{ value: 'today', label: t('dates.today') }, { value: 'tomorrow', label: t('dates.tomorrow') }, { value: 'last', label: t('calendar.monthPickerLastMonth') }]}
               value={null}
-              onChange={(value) => go(() => (value === 'today' ? onCurrentMonth() : value === 'tomorrow' ? onSelectDate?.(formatAPIDate(addDays(today, 1))) : onSelectMonth(lastMonth.getMonth(), lastMonth.getFullYear())))}
+              onChange={(value, via) => { if (via !== 'arrow') go(() => (value === 'today' ? onCurrentMonth() : value === 'tomorrow' ? onSelectDate?.(formatAPIDate(addDays(today, 1))) : onSelectMonth(lastMonth.getMonth(), lastMonth.getFullYear()))) }}
             />
             <div className="flex items-center gap-1">
               <button type="button" className="k-ib" aria-label={t('common.previous')} onClick={() => setYear(year - 1)}><ChevronLeft size={20} strokeWidth={2} aria-hidden="true" /></button>
               <span aria-live="polite" style={{ minWidth: '3.5em', textAlign: 'center' }}>{year}</span>
               <button type="button" className="k-ib" aria-label={t('common.next')} onClick={() => setYear(year + 1)}><ChevronRight size={20} strokeWidth={2} aria-hidden="true" /></button>
             </div>
-            <Answers label={t('calendar.monthPicker')} options={months} value={year === currentMonth.getFullYear() ? String(currentMonth.getMonth()) : null} onChange={(value) => go(() => onSelectMonth(Number(value), year))} />
+            <Answers label={t('calendar.monthPicker')} options={months} value={year === currentMonth.getFullYear() ? String(currentMonth.getMonth()) : null} onChange={(value, via) => { if (via !== 'arrow') go(() => onSelectMonth(Number(value), year)) }} />
             <Input label={t('calendar.monthPickerTyped')} value={phrase} placeholder={t('calendar.monthPickerTypedPlaceholder')} autoComplete="off"
               onChange={(value) => { setPhrase(value); setUnresolved(false) }} onSubmit={submit}
               error={unresolved ? t('calendar.monthPickerTypedUnresolved') : undefined} />

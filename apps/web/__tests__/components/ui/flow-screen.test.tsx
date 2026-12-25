@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { FlowScreen } from '@/components/ui/flow-screen'
 import { MomentOverlay } from '@/components/ui/moment-overlay'
 import { useUIStore } from '@/stores/ui-store'
@@ -49,6 +49,14 @@ describe('the window of a flow', () => {
     await user.keyboard('{Escape}')
     await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull() })
     await waitFor(() => { expect(screen.getByRole('button', { name: 'More' })).toHaveFocus() })
+  })
+
+  it('takes the focus into a moment at once, and asks for no scroll that would lay the page out', () => {
+    const focus = vi.spyOn(HTMLElement.prototype, 'focus')
+    render(<MomentOverlay label="New" onClose={() => undefined}><button type="button">Pick</button></MomentOverlay>)
+    expect(screen.getByRole('button', { name: 'Pick' })).toHaveFocus()
+    expect(focus).toHaveBeenCalledWith({ preventScroll: true })
+    focus.mockRestore()
   })
 
   it.each(['overlay', 'route'] as const)('keeps the automatic invitations away while the %s is open', (presentation) => {

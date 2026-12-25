@@ -50,7 +50,7 @@ export function ClarificationCard({ clarificationRequest, entityName, pendingOpe
         {resolvedLabel ? <p role="status" className="text-sm text-[var(--fg-2)]">{t('habits.clarification.successCreated', { name: entityName ?? resolvedLabel })}</p> : (
           <Answers oneLine={!quickOptions} label={safeT(t, clarificationRequest.question)} value={null}
             options={quickActions.map((action) => ({ value: action.value, label: safeT(t, action.label), disabled: resolve.isPending }))}
-            onChange={(value) => { const action = quickActions.find((entry) => entry.value === value); if (action) void choose(safeT(t, action.label), action.value) }} />
+            onChange={(value, via) => { if (via === 'arrow') return; const action = quickActions.find((entry) => entry.value === value); if (action) void choose(safeT(t, action.label), action.value) }} />
         )}
         {errorKey ? <p role="alert" className="text-sm text-[var(--status-bad-text)]">{t(errorKey)}</p> : null}
       </div>

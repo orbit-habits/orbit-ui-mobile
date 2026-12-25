@@ -42,6 +42,7 @@ import {
   formatAPIDateInTimeZone,
   extractBackendErrorCode,
   getAvailableHabitDetailScopedChild,
+  getFriendlyErrorMessage,
   getHabitDetailChildCompletionReason,
   getHabitDetailChildUnavailableReasonKey,
   getHabitLogDateDecision,
@@ -530,13 +531,13 @@ function leaveHabitDetail(router: ReturnType<typeof useRouter>, { parentId, from
 }
 
 function useRunWrite(showError: (message: string) => void) {
-  return useCallback(async (write: () => Promise<unknown>, errorMessage: string, reportError = true): Promise<boolean> => {
+  return useCallback(async (write: () => Promise<unknown>, errorMessage: string | ((error: unknown) => string), reportError = true): Promise<boolean> => {
     const accountGeneration = getAccountGeneration()
     try {
       await write()
       return getAccountGeneration() === accountGeneration
-    } catch {
-      if (reportError && getAccountGeneration() === accountGeneration) showError(errorMessage)
+    } catch (error) {
+      if (reportError && getAccountGeneration() === accountGeneration) showError(typeof errorMessage === 'string' ? errorMessage : errorMessage(error))
       return false
     }
   }, [showError])
@@ -637,7 +638,7 @@ function HabitDetailSheets({ habit, logs, today, language, weekStartDay, dateStr
       {rescheduleOpen ? <RescheduleSheet open onOpenChange={onRescheduleOpenChange} habit={habit} /> : null}
       {moveIntent ? <MoveParentController key={moveIntent.key} intent={moveIntent} onClose={onMoveClose} /> : null}
       <EditHabitModal open={editOpen} startStep={editStep ?? undefined} onOpenChange={onEditOpenChange} habit={habit} relationshipFieldsLoaded={relationshipFieldsLoaded} lockedGeneral={inheritedGeneralLock(habit)} onSaved={onSaved} />
-      <CreateHabitModal open={createOpen} onOpenChange={onCreateOpenChange} initialDate={dateStr} parentHabit={habit} />
+      {createOpen ? <CreateHabitModal open onOpenChange={onCreateOpenChange} initialDate={dateStr} parentHabit={habit} /> : null}
     </>
   )
 }
@@ -762,7 +763,7 @@ function HabitDetailContent({ habitId, date, fromToday = false, parentId, profil
   }
   const confirmDuplicate = async () => {
     setConfirm(null)
-    if (!await runWrite(() => duplicateHabit.mutateAsync(habitId), t('common.error'))) return
+    if (!await runWrite(() => duplicateHabit.mutateAsync(habitId), (error) => getFriendlyErrorMessage(error, t, 'common.error'))) return
     showSuccess(t('habits.duplicated'))
   }
   const openChild = (childId: string) => router.push(`/habits/${childId}?date=${dateStr}&parent=${habitId}${fromToday ? '&from=today' : ''}`)
@@ -792,7 +793,7 @@ function HabitDetailContent({ habitId, date, fromToday = false, parentId, profil
   const menuItems = buildHabitDetailMenuItems(t, { canSkip: !completionDisabled && !habit.isGeneral && !logged, canReschedule: overdue && !completionDisabled, canAddSubHabit: true })
   const menuActions: Record<string, () => void> = {
     edit: () => openEdit(),
-    skip: () => { void runWrite(() => skipHabit.mutateAsync({ habitId, date: dateStr }), t('common.error')) },
+    skip: () => { skipHabit.mutate({ habitId, date: dateStr }) },
     reschedule: () => setRescheduleOpen(true),
     add: openSubHabitCreation,
     move: () => setMoveIntent({ key: Date.now(), accountGeneration: getAccountGeneration(), habitId, bulkIds: null, sourceHabits: new Map([[habit.id, habit]]) }),

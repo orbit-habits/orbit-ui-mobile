@@ -1,7 +1,7 @@
 import type { NormalizedHabit } from '../types/habit'
 import { computeHabitDayProgress } from '../utils/habit-list-progress'
 import type { HabitVisibilityView } from '../utils/habit-visibility'
-import { addRecentCompletion,removeRecentCompletion } from '../utils/drill-navigation'
+import { addRecentCompletions,removeRecentCompletions } from '../utils/drill-navigation'
 import type { StateSetter } from './state-adapter'
 
 
@@ -46,30 +46,22 @@ return function useHabitRecentCompletions({ selectedDateStr, setRecentlyComplete
     }
   }, [])
 
-  const markRecentlyCompleted = useCallback((habitId: string, date = selectedDateStr) => {
-    setRecentlyCompletedDates((prev) => addRecentCompletion(prev, habitId, date))
+  const markRecentlyCompleted = useCallback((marked: string | readonly string[], date = selectedDateStr) => {
+    const habitIds = typeof marked === 'string' ? [marked] : marked
+    setRecentlyCompletedDates((prev) => addRecentCompletions(prev, habitIds, date))
     const timers = recentlyCompletedTimersRef.current
-    const timerKey = `${habitId}:${date}`
-    const existing = timers.get(timerKey)
-    if (existing) clearTimeout(existing)
-    timers.set(
-      timerKey,
-      setTimeout(() => {
-        timers.delete(timerKey)
-        setRecentlyCompletedDates((prev) => removeRecentCompletion(prev, habitId, date))
-      }, duration),
-    )
+    const timer = setTimeout(() => {
+      const expired = habitIds.filter((habitId) => timers.get(`${habitId}:${date}`) === timer)
+      if (expired.length === 0) return
+      for (const habitId of expired) timers.delete(`${habitId}:${date}`)
+      setRecentlyCompletedDates((prev) => removeRecentCompletions(prev, expired, date))
+    }, duration)
+    for (const habitId of habitIds) timers.set(`${habitId}:${date}`, timer)
   }, [selectedDateStr, setRecentlyCompletedDates])
 
   const clearRecentlyCompleted = useCallback((habitId: string, date = selectedDateStr) => {
-    const timers = recentlyCompletedTimersRef.current
-    const timerKey = `${habitId}:${date}`
-    const existing = timers.get(timerKey)
-    if (existing) {
-      clearTimeout(existing)
-      timers.delete(timerKey)
-    }
-    setRecentlyCompletedDates((prev) => removeRecentCompletion(prev, habitId, date))
+    recentlyCompletedTimersRef.current.delete(`${habitId}:${date}`)
+    setRecentlyCompletedDates((prev) => removeRecentCompletions(prev, [habitId], date))
   }, [selectedDateStr, setRecentlyCompletedDates])
   const resetRecentlyCompleted = useCallback(() => {
     for (const timer of recentlyCompletedTimersRef.current.values()) clearTimeout(timer)

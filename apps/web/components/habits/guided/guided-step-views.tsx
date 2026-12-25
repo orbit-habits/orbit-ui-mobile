@@ -72,7 +72,7 @@ export function usePhraseView({ flow, formHelpers }: Readonly<ViewInput>): FlowS
         marks={flow.mode === 'create' ? flow.localRead.consumed : []} marksLabel={t('habits.form.understood')}
         focusRequest={focusRequest || backendFormFieldFocusRequest('title', formHelpers.backendFocusField, formHelpers.backendFocusRequest)}
         onChange={(value) => { setHint(undefined); form.clearErrors('title'); flow.changeTitle(value) }} onSubmit={submit} />
-      <Answers label={t('habits.flow.what.examples')} value={null} onChange={(key) => { setHint(undefined); flow.changeTitle(t(`onboarding.flow.what.starters.${key}`)) }}
+      <Answers label={t('habits.flow.what.examples')} value={null} onChange={(key, via) => { if (via === 'arrow') return; setHint(undefined); flow.changeTitle(t(`onboarding.flow.what.starters.${key}`)) }}
         options={ONBOARDING_STARTERS.map((key) => ({ value: key, label: t(`onboarding.flow.what.starterLabels.${key}`) }))} />
     </>,
     primary: { label: t('habits.flow.continue'), onPress: submit },
@@ -153,7 +153,7 @@ export function useWhenView({ flow, formHelpers }: Readonly<ViewInput>): FlowSte
   const nothingYet = shownText.trim() === '' && !chosenWhen && dueDate === ''
   return {
     question: t('habits.flow.when.question'),
-    options: <Answers label={t('habits.flow.when.question')} value={chosenWhen} onChange={choose} options={[
+    options: <Answers label={t('habits.flow.when.question')} value={chosenWhen} onChange={(value, via) => { if (via !== 'arrow') choose(value) }} options={[
       { value: 'today', label: t('habits.flow.when.today'), hint: day(0), disabled: dayUnknown },
       { value: 'tomorrow', label: t('habits.flow.when.tomorrow'), hint: day(1), disabled: dayUnknown },
       { value: 'everyDay', label: t('habits.flow.when.everyDay'), disabled: dayUnknown },
@@ -190,7 +190,7 @@ export function useTimeView({ flow, formHelpers }: Readonly<ViewInput>): FlowSte
     line: t('onboarding.flow.when.timeLabel'),
     options: <>
       {exact ? null : <HourRuler value={shown} label={t('habits.sentence.hourLabel')} uses12HourClock={uses12} formatTime={displayTime} onChange={setHour} />}
-      <Answers label={t('habits.flow.time.question')} value={exact ? 'exact' : none ? 'none' : quick} onChange={pick} options={[
+      <Answers label={t('habits.flow.time.question')} value={exact ? 'exact' : none ? 'none' : quick} onChange={(value, via) => { if (via !== 'arrow') pick(value) }} options={[
         ...HABIT_TIME_OPTIONS.map((time) => ({ value: time, label: displayTime(time) })),
         { value: 'none', label: t('habits.flow.time.none') },
         { value: 'exact', label: t('habits.flow.time.freeLabel') },

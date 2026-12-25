@@ -273,8 +273,8 @@ select[aria-hidden="true"] {
 }
 
 /* A pointer opened the menu or the flow page: the first control holds focus with no ring, until a key moves it. */
-html[data-input="pointer"] .orbit-menu-item:focus-visible,
-html[data-input="pointer"] [data-flow-screen] :focus-visible {
+html .orbit-menu-item[data-pointer-focus]:focus-visible,
+html [data-flow-screen] [data-pointer-focus]:focus-visible {
   outline: none;
 }
 
@@ -1513,7 +1513,8 @@ button.chip:not(:disabled):active { background: var(--bg-hover); }
 
 @media (hover: hover) and (pointer: fine) {
   /* WHY: Hover needs style invalidation to repaint scrollbars: https://developer.chrome.com/docs/css-ui/scrollbar-styling */
-  *:hover {
+  /* WHY: the pointer is over the root all the time, so a change there would find the style of the whole page again when the pointer enters. https://web.dev/articles/reduce-the-scope-and-complexity-of-style-calculations */
+  body *:hover {
     --scrollbar-hover-repaint: ;
   }
   *:hover::-webkit-scrollbar-thumb {

@@ -1,6 +1,7 @@
 'use client'
 
-import { useCallback, useEffect, useState, useSyncExternalStore, type RefCallback } from 'react'
+import { useCallback, useLayoutEffect, useState, useSyncExternalStore, type RefCallback } from 'react'
+import { flushSync } from 'react-dom'
 import { getHabitInlineDepthLimit, habitRowMetaNeedsSupportingLine } from '@orbit/shared/utils'
 
 const listeners = new Set<() => void>()
@@ -87,15 +88,20 @@ export function useHabitRowMetadataFit(signature: string, largeText: boolean, me
     }
   }, [measureRef])
   const [narrow, setNarrow] = useState(false)
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!row) return
     const content = row.querySelector('[data-habit-row-title-block]')
     const tokens = Array.from(row.querySelectorAll('[data-habit-row-meta-token]'))
     if (!content) return
-    const observer = new ResizeObserver(() => {
-      const available = content.getBoundingClientRect().width
+    const widths = new Map<Element, number>()
+    // WHY: the browser hands the sizes over, so a list that draws its rows never makes it place the whole page again for each of them. https://developer.mozilla.org/en-US/docs/Web/API/ResizeObserverEntry/borderBoxSize
+    const observer = new ResizeObserver((entries) => {
+      for (const { target, borderBoxSize } of entries) widths.set(target, borderBoxSize[0]!.inlineSize)
+      const available = widths.get(content) ?? 0
       if (available <= 0) return
-      setNarrow(habitRowMetaNeedsSupportingLine(tokens.map((token) => token.getBoundingClientRect().width), available, hasDescription))
+      const next = habitRowMetaNeedsSupportingLine(tokens.map((token) => widths.get(token) ?? 0), available, hasDescription)
+      // WHY: the sizes come before the paint, so a row that needs two lines has them in its first picture. https://react.dev/reference/react-dom/flushSync
+      if (next !== narrow) flushSync(() => setNarrow(next))
     })
     for (const element of [content, ...tokens]) observer.observe(element)
     return () => observer.disconnect()

@@ -15,7 +15,10 @@ export function installLayoutStep(): () => void {
   }
   return () => act(() => {
     for (const [observer, { report, targets }] of waiting) {
-      const entries = [...targets].filter((target) => target.isConnected).map((target) => ({ target, contentRect: target.getBoundingClientRect() }) as ResizeObserverEntry)
+      const entries = [...targets].filter((target) => target.isConnected).map((target) => {
+        const contentRect = target.getBoundingClientRect()
+        return { target, contentRect, borderBoxSize: [{ inlineSize: contentRect.width, blockSize: contentRect.height }] as readonly ResizeObserverSize[] } as ResizeObserverEntry
+      })
       targets.clear()
       if (entries.length > 0) report(entries, observer)
     }

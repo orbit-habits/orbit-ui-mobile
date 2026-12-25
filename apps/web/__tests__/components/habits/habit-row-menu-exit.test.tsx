@@ -4,9 +4,12 @@ import userEvent from '@testing-library/user-event'
 import { createMockHabit } from '@orbit/shared/__tests__/factories'
 import { HabitRow } from '@/components/habits/habit-row'
 import { motionDurations } from '@orbit/shared/theme'
+import { installLayoutStep } from '@/__tests__/support/layout-step'
 
 vi.mock('next-intl', () => ({ useTranslations: () => (key: string) => key }))
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
+
+const layout = installLayoutStep()
 
 const cases = (['sheet', 'anchored'] as const).flatMap((presentation) =>
   (['open', 'dismissed', 'reopened'] as const).flatMap((phase) =>
@@ -58,6 +61,7 @@ describe('HabitRow menu replacement', () => {
     fireEvent.pointerDown(screen.getByRole('button', { name: 'habits.actions.more' }), { button: 0, ctrlKey: false })
     const menu = await screen.findByRole('menu', { name: title })
     const header = menu.closest('[role="dialog"]')!.querySelector('header')!
+    layout()
     fireEvent.click(header.querySelector('button[aria-expanded]')!)
     expect(screen.getByRole('dialog', { name: title }).querySelector('[data-slot="sheet-body"]')).toHaveTextContent(title)
     expect(screen.getByRole('menu', { name: title })).toBeVisible()

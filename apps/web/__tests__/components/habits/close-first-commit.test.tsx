@@ -65,13 +65,16 @@ afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); useAuthStore.setSta
 const shellRenders = () => { const { HabitDetailContent: _detail, CreateHabitModal: _create, ...shell } = renders.counts; return shell }
 
 async function mountPushed(page: React.ReactNode, ready: () => void, pushed: 'HabitDetailContent' | 'CreateHabitModal') {
+  renders.reset()
   render(<AppLayout>{page}</AppLayout>)
   await waitForLazyContent()
   await waitFor(ready)
   await act(async () => { await new Promise((resolve) => setTimeout(resolve, 300)) })
   expect(renders.counts).toMatchObject({ ShellWide: expect.any(Number), [pushed]: expect.any(Number) })
   expect(renders.counts.BottomTabBar).toBeUndefined()
+  const opening = { ...renders.counts }
   renders.reset()
+  return opening
 }
 
 describe('the first commit of the close control on a pushed screen', () => {
@@ -83,6 +86,12 @@ describe('the first commit of the close control on a pushed screen', () => {
     expect(next.router.back).toHaveBeenCalledOnce()
     expect(shellRenders()).toEqual({})
     expect(renders.counts.HabitDetailContent ?? 0).toBeLessThanOrEqual(1)
+  })
+
+  it('builds no form of a new habit while the habit page opens', async () => {
+    const opening = await mountPushed(<HabitDetailPage />, () => expect(screen.getByRole('button', { name: 'common.backToToday' })).toBeDefined(), 'HabitDetailContent')
+
+    expect(opening).not.toHaveProperty('CreateHabitModal')
   })
 
   it('renders the create screen at most once and renders no shell or tab bar when the create screen closes', async () => {

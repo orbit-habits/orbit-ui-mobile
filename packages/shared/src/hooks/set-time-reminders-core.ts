@@ -51,9 +51,18 @@ function byDistance(left: number, right: number) {
   return Number(left < 0) - Number(right < 0) || Math.abs(left) - Math.abs(right)
 }
 
+/** The typed amount of an offset: digits and one decimal mark, a comma or a point. */
+export function reminderAmountText(text: string): string {
+  const amount = text.replaceAll(/[^\d,.]/g, '')
+  const afterMark = amount.search(/[,.]/) + 1
+  return amount.slice(0, afterMark) + amount.slice(afterMark).replaceAll(/[,.]/g, '')
+}
+
+/** The whole minutes of an offset, so one hour and a half is 90. Null when the amount is under a minute or out of the range. */
 export function reminderOffsetMinutes(amount: number, unit: ReminderOffsetUnit, side: ReminderOffsetSide): number | null {
-  if (!Number.isInteger(amount) || amount <= 0) return null
-  const minutes = amount * UNIT_MINUTES[unit] * (side === 'after' ? -1 : 1)
+  const distance = Math.round(amount * UNIT_MINUTES[unit])
+  if (!(distance > 0)) return null
+  const minutes = side === 'after' ? -distance : distance
   return minutes < MIN_RELATIVE_REMINDER_MINUTES || minutes > MAX_RELATIVE_REMINDER_MINUTES ? null : minutes
 }
 

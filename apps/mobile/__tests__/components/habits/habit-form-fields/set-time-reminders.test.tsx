@@ -172,6 +172,17 @@ describe('the two tools on the phone', () => {
     tree.unmount()
   })
 
+  it.each(['1,5', '1.5'])('takes "%s" hours as one hour and a half', async (typed) => {
+    const tree = openStep()
+    await tap(tree, 'button', form.reminderAddOffset)
+    await write(tree, form.reminderCustomLabel, typed)
+    expect(fields(tree, form.reminderCustomLabel)[0]!.value).toBe(typed)
+    await tap(tree, 'radio', form.reminderUnitHours)
+    await tap(tree, 'button', en.common.add)
+    expect(held.offsets).toEqual([90, 15, 0])
+    tree.unmount()
+  })
+
   it('adds from the keyboard of the number', async () => {
     const tree = openStep()
     await tap(tree, 'button', form.reminderAddOffset)
