@@ -906,6 +906,16 @@ describe.each([
     tree.unmount()
   })
 
+  it('continues on Enter, so the title holds no line break', async () => {
+    const tree = renderNavigation(<Harness />)
+    await type(tree, flowCopy().what.label, i18n.language === 'en' ? 'buy milk' : 'comprar leite')
+    const field = tree.hosts().find((node) => node.props.accessibilityLabel === flowCopy().what.label && 'maxLength' in node.props)
+    expect((field?.props as { submitBehavior?: string } | undefined)?.submitBehavior).toBe('submit')
+    await submitField(tree, flowCopy().what.label)
+    expect(heading(tree)).not.toBe(whatTitle())
+    tree.unmount()
+  })
+
   it('shows the hint on an empty submit and stays on step 1', async () => {
     const tree = renderNavigation(<Harness />)
     await primary(tree)
