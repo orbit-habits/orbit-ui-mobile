@@ -1,7 +1,8 @@
 import React from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import NetInfo from '@react-native-community/netinfo'
 import { Platform } from 'react-native'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
 import { buildOnboardingHabitInput, buildOnboardingScheduleFromPhrase, plainTitle } from '@orbit/shared/utils'
@@ -313,6 +314,16 @@ describe.each([{ language: 'en', messages: en }, { language: 'pt-BR', messages: 
     expect(mocks.createHabit).toHaveBeenCalledWith(buildOnboardingHabitInput({ sentence: phrase, locale: language, emoji: '', reminderEnabled: false, schedule: buildOnboardingScheduleFromPhrase(phrase, language) }))
     await press(tree, flow.retry)
     expect(mocks.createHabit).toHaveBeenCalledTimes(2)
+  })
+
+  it('says on the summary that there is no connection', async () => {
+    const connection = vi.spyOn(NetInfo, 'fetch').mockResolvedValue({ isConnected: false } as Awaited<ReturnType<typeof NetInfo.fetch>>)
+    onTestFinished(() => { connection.mockRestore() })
+    useOnboardingDraftStore.setState({ introSeen: true })
+    const tree = await mount()
+    await typePhrase(tree, messages, language === 'en' ? 'Walk every Monday at 18:00' : 'Caminhar toda segunda às 18:00')
+    expect(heading(tree)).toContain(flow.sentence.want)
+    expect(texts(tree)).toContain(messages.habits.flow.orbit.offline)
   })
 
   it('saves only the created habit on a close after Create, and states a failed save on the step in view', async () => {
