@@ -1,5 +1,6 @@
 import { stubRead, requests, server, settle, startHabitDetailApi, stopHabitDetailApi } from '../support/habit-detail-api'
 import React from 'react'
+import { BackHandler } from 'react-native'
 import { act } from 'react-test-renderer'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { API } from '@orbit/shared/api'
@@ -25,7 +26,7 @@ const calendarReads = () => {
   })
   stubRead(API.calendar.events, () => Response.json([]))
   stubRead(API.calendar.calendars, () => Response.json([]))
-  stubRead(API.calendar.autoSyncState, () => Response.json({ enabled: false, status: 'Idle', lastSyncedAt: null, hasGoogleConnection: false }))
+  stubRead(API.calendar.autoSyncState, () => Response.json({ enabled: false, status: 'Idle', lastSyncedAt: null, hasGoogleConnection: true }))
   stubRead(API.calendar.autoSyncSuggestions, () => Response.json([]))
 }
 
@@ -49,7 +50,7 @@ const monthReads = () => requests.filter((request) => request.path === API.habit
 
 beforeEach(async () => {
   await startHabitDetailApi('2026-08-15T12:00:00Z')
-  server.profile = { ...server.profile, timeZone: 'UTC', weekStartDay: 1, hasProAccess: true }
+  server.profile = { ...server.profile, timeZone: 'UTC', weekStartDay: 1, hasProAccess: true, hasGoogleConnection: true }
   month = { habits: [habit()], logs: { stretch: [{ id: 'log-1', date: '2026-08-10', value: 1, createdAtUtc: '2026-08-10T09:00:00Z' }] } }
   monthStatus = 200
   calendarReads()
@@ -109,8 +110,10 @@ describe('CalendarScreen on the phone', () => {
   })
 
   it('opens the page of a selected day with its habits, and the arrow closes it', async () => {
-    const { tree } = await renderCalendar(<CalendarScreen />)
+    stubRead(API.calendar.autoSyncState, () => Response.json({ enabled: false, status: 'Idle', lastSyncedAt: null, hasGoogleConnection: true }))
+    const { tree, client } = await renderCalendar(<CalendarScreen />)
     await press(points(tree.root)[16]!)
+    await settle(client)
     expect(tree.root.findAll((node) => node.props.testID === 'calendar-grid')).toHaveLength(0)
     expect(texts(tree.root)).toContain('August 17')
     expect(texts(tree.root)).toContain('Stretch')
@@ -118,6 +121,39 @@ describe('CalendarScreen on the phone', () => {
     await press(buttonNamed(tree.root, 'common.goBack'))
     expect(tree.root.findAll((node) => node.props.testID === 'calendar-grid')).not.toHaveLength(0)
     expect(tree.root.findAll((node) => node.props.testID === 'calendar-day-sync')).toHaveLength(0)
+  })
+
+  it('returns from the day page to the month with the back key of the phone', async () => {
+    const listen = vi.spyOn(BackHandler, 'addEventListener')
+    const { tree } = await renderCalendar(<CalendarScreen />)
+    await press(points(tree.root)[16]!)
+    const back = listen.mock.calls.at(-1)![1] as () => boolean
+    let handled = false
+    await act(() => { handled = back() })
+    expect(handled).toBe(true)
+    expect(tree.root.findAll((node) => node.props.testID === 'calendar-grid')).not.toHaveLength(0)
+    listen.mockRestore()
+  })
+
+  it('keeps the grid and the day of a month to come that has habits', async () => {
+    month = { ...month, habits: [makeHabitScheduleItem({ id: 'stretch', title: 'Stretch', scheduledDates: ['2026-09-01'], children: [], hasSubHabits: false })] }
+    const { tree, client } = await renderCalendar(<CalendarScreen />)
+    await press(buttonNamed(tree.root, 'common.nextMonth'))
+    await settle(client)
+    expect(points(tree.root)).toHaveLength(30)
+    expect(texts(tree.root)).toEqual(expect.arrayContaining(['calendar.futureMonth', 'Stretch']))
+  })
+
+  it('keeps the arrows when a month does not load', async () => {
+    const { tree, client } = await renderCalendar(<CalendarScreen />)
+    monthStatus = 400
+    await press(buttonNamed(tree.root, 'common.previousMonth'))
+    await settle(client)
+    expect(texts(tree.root)).toContain('calendar.loadError')
+    monthStatus = 200
+    await press(buttonNamed(tree.root, 'common.nextMonth'))
+    await settle(client)
+    expect(points(tree.root)).toHaveLength(31)
   })
 
   it('shows three figures of the month with their names', async () => {
@@ -178,7 +214,7 @@ describe('CalendarScreen on the phone', () => {
 
   it('gives the page a new scroller on a view switch so that it starts at the top', async () => {
     const { tree, client } = await renderCalendar(<CalendarScreen />)
-    const scroller = () => tree.root.findAll((node) => String(node.type) === 'ScrollView' && !node.props.horizontal && typeof node.props.onScroll === 'function')[0]
+    const scroller = () => tree.root.findAll((node) => ['ScrollView', 'FlatList'].includes(String(node.type)) && !node.props.horizontal && typeof node.props.onScroll === 'function')[0]
     const before = scroller()
     await press(radios(tree.root)[1]!)
     await settle(client)

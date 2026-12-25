@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { StyleSheet, View } from 'react-native'
+import { View } from 'react-native'
 import { Caption } from '@/components/kit/words'
 import { useTranslation } from 'react-i18next'
 import type { RecapSharePeriod } from '@orbit/shared/utils'
@@ -8,6 +8,7 @@ import { MomentScreen } from '@/components/kit/screens'
 import { PageSkeleton } from '@/components/kit/page-skeleton'
 import { PillButton } from '@/components/ui/pill-button'
 import { RetryWay } from '@/components/kit/ways'
+import { useScreen } from '@/components/kit/use-screen'
 import { Answers } from '@/components/kit/answers'
 
 const PERIODS = ['week', 'month', 'year'] as const
@@ -30,16 +31,18 @@ function Views({ period, onSelectPeriod }: Readonly<Pick<WrappedCoverProps, 'per
 /** The first page of Wrapped: the period as three words, then the way to start. */
 export function WrappedCover({ top, closedMonthLabel, period, onSelectPeriod, state, onStart, onRetry }: Readonly<WrappedCoverProps>) {
   const { t } = useTranslation()
+  const { left, right } = useScreen()
   if (state === 'loading') {
     return (
-      <View style={styles.loading}>
-        <PageSkeleton shape="sun" label={t('wrapped.loading')} />
-        <View style={styles.back}>{top}</View>
+      <View style={{ flex: 1 }}>
+        {top}
+        <View style={{ paddingLeft: left, paddingRight: right }}><Views period={period} onSelectPeriod={onSelectPeriod} /></View>
+        <PageSkeleton shape="sun" label={t('wrapped.loading')} top={null} />
       </View>
     )
   }
   if (state === 'failed') {
-    return <MomentScreen top={top} title={t('wrapped.failTitle')} line={t('wrapped.error')} scene={{ act: 'tumble', options: { target: 'sky' } }} ways={<RetryWay label={t('wrapped.retry')} onRetry={onRetry} />} />
+    return <MomentScreen top={top} title={t('wrapped.failTitle')} line={t('wrapped.error')} scene={{ act: 'tumble', options: { target: 'sky' } }} ways={<RetryWay label={t('wrapped.retry')} onRetry={onRetry} />}><Views period={period} onSelectPeriod={onSelectPeriod} /></MomentScreen>
   }
   if (state === 'empty') {
     return <MomentScreen top={top} title={t('pro.wrapped.none')} line={t('wrapped.empty')} scene={{ act: 'search', options: { target: 'sky' } }}><Views period={period} onSelectPeriod={onSelectPeriod} />{closedMonthLabel ? <Caption>{closedMonthLabel}</Caption> : null}</MomentScreen>
@@ -52,8 +55,3 @@ export function WrappedCover({ top, closedMonthLabel, period, onSelectPeriod, st
     </MomentScreen>
   )
 }
-
-const styles = StyleSheet.create({
-  loading: { flex: 1 },
-  back: { position: 'absolute', top: 0, left: 0, right: 0 },
-})

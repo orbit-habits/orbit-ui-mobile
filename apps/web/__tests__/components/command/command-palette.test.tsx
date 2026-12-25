@@ -14,15 +14,6 @@ import type { NormalizedHabit } from '@orbit/shared/types/habit'
 
 Element.prototype.scrollIntoView = vi.fn()
 
-vi.stubGlobal(
-  'ResizeObserver',
-  class {
-    observe() {}
-    unobserve() {}
-    disconnect() {}
-  },
-)
-
 const mockPush = vi.fn()
 const mockSetPaletteOpen = vi.fn()
 const mockSetActiveView = vi.fn()
@@ -607,6 +598,28 @@ describe('CommandPalette', () => {
 
 describe.each([{ guided: false }, { guided: true }])('the command palette with orbit_guided_flows $guided', ({ guided }) => {
   beforeEach(() => { if (guided) enableTestFlags('orbit_guided_flows') })
+
+  it('returns the focus to its opener in the page behind, which refuses the focus while it is inert', async () => {
+    const focus = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'focus')!
+    const plainFocus = focus.value as (this: HTMLElement, options?: FocusOptions) => void
+    const guard = vi.spyOn(HTMLElement.prototype, 'focus').mockImplementation(function (this: HTMLElement, options) {
+      if (!this.closest('[inert]')) plainFocus.call(this, options)
+    })
+    act(() => useShellStore.setState({ paletteOpen: false }))
+    try {
+      render(<QueryClientProvider client={new QueryClient()}><CommandPaletteBackground>
+        <button type="button">Open search</button>
+        <CommandPalette navItems={navItems} onCreateHabit={vi.fn()} />
+      </CommandPaletteBackground></QueryClientProvider>)
+      const opener = screen.getByRole('button', { name: 'Open search' })
+      opener.focus()
+      act(() => useShellStore.setState({ paletteOpen: true }))
+      await waitForLazyContent()
+      expect(await screen.findByRole('combobox')).toHaveFocus()
+      act(() => useShellStore.setState({ paletteOpen: false }))
+      await waitFor(() => expect(opener).toHaveFocus())
+    } finally { guard.mockRestore() }
+  })
 
   it('opens and closes in the commit of the press, with no animation to wait for and Orbit perched on its sheet', async () => {
     useShellStore.setState({ paletteOpen: false })

@@ -260,7 +260,7 @@ describe('BarChart on Android', () => {
     expect(geometryStyle(host(tree.root, 'bar-chart-readout')).left).toBe(0)
     trigger(radios()[0]!, 'onPress')
     expect(host(tree.root, 'bar-chart-readout').props.children).toContain(weekly[0]!.readoutDateLabel)
-    expect(radios()[0]!.props.accessibilityLabel).toContain(locale === 'en' ? 'Nothing scheduled' : 'Nada programado')
+    expect(radios()[0]!.props.accessibilityLabel).toContain(locale === 'en' ? 'Nothing scheduled' : 'Nada agendado')
   })
 
   it.each([{ count: 53, width: 240 }, { count: 30, width: 288 }, { count: 240, width: 240 }, { count: 53, width: 1 }])('keeps press and focus visible for $count points in $width pixels', ({ count, width }) => {

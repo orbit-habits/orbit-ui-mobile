@@ -6,6 +6,15 @@ import java.util.Locale
 
 class OrbitWidgetDayStateTest {
     @Test
+    fun `keeps the saved habits only on their own day in the zone of the phone`() {
+        val zone = java.util.TimeZone.getTimeZone("America/Sao_Paulo")
+        val evening = java.time.Instant.parse("2026-03-10T02:30:00Z").toEpochMilli()
+        assertEquals(true, isSameWidgetDay(evening, evening + 20 * 60_000L, zone))
+        assertEquals(false, isSameWidgetDay(evening, evening + 40 * 60_000L, zone))
+        assertEquals(false, isSameWidgetDay(0L, evening, zone))
+    }
+
+    @Test
     fun `formats the profile clock while keeping the legacy widget default`() {
         assertEquals("09:05", formatWidgetTime("09:05:00", true, Locale.ENGLISH))
         assertEquals("09:05", formatWidgetTime("09:05:00", null, Locale.ENGLISH))

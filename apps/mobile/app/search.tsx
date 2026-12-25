@@ -5,6 +5,7 @@ import { PageScreen } from '@/components/kit/screens'
 import { TopBar, TopTool } from '@/components/kit/top-bar'
 import { usePaperTokens } from '@/components/kit/paper'
 import { useSceneAnchor } from '@/components/kit/scene-slot'
+import { Caption } from '@/components/kit/words'
 import { useScreen } from '@/components/kit/use-screen'
 import { X } from '@/components/ui/icons'
 import { SearchList } from '@/components/search/search-list'
@@ -32,6 +33,7 @@ export default function SearchScreen() {
           <SearchList model={model} />
         </ScrollView>
         <View style={[styles.field, { paddingHorizontal: margin }]}>
+          {commandPage ? <Caption>{t(commandPage === 'log' ? 'command.page.log' : 'command.page.skip')}</Caption> : null}
           <TextInput ref={field} accessibilityLabel={t('habits.search.question')} value={search.text} onChangeText={search.changeText} placeholder={t('habits.search.title')}
             placeholderTextColor={tokens.fg3} selectionColor={tokens.primary} cursorColor={tokens.primary} autoCorrect={false} returnKeyType="search"
             style={[kitType.sentence, styles.input, { color: tokens.fg1 }]} />

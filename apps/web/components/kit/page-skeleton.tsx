@@ -5,7 +5,7 @@ import { useEffect, type CSSProperties, type ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
 import { useTranslations } from 'next-intl'
 import type { PageSkeletonProps, SceneSpec } from '@orbit/shared/contracts/kit'
-import { dialPlaces, dialRingPath } from '@orbit/shared/utils'
+import { dialPlaces, dialRingPath, dialSpan } from '@orbit/shared/utils'
 import { useOneBeat } from '@/components/ui/use-one-beat'
 import { useDialSize } from '@/hooks/use-dial-size'
 import { SceneSlot } from './scene-slot'
@@ -43,7 +43,7 @@ function Day() {
   return <><span className="k-load-hub" data-scene="hub" aria-hidden="true" />{DIALS.map(({ layout, top, front, moon }) => (
     <div key={layout} className="k-load-day" data-for={layout}>
       <svg className="k-way" width="1" height="1" aria-hidden="true" style={{ top }}><path d={dialRingPath(layout)} /></svg>
-      {dialPlaces(DAY.map(() => false), 2, layout).map((place, index) => (
+      {dialPlaces(() => false, 2, layout, dialSpan(DAY.length, 2)).map((place, index) => (
         <div key={place.y} className="k-load-moon" style={{ left: place.x, top: `calc(${top} + ${place.y}px)` }}>
           <i data-round="" style={bone(index === 2 ? front : moon, Math.abs(index - 2))} />
           <i style={bone(`${DAY[index]}px`, Math.abs(index - 2), { height: index === 2 ? 20 : 12 })} />
@@ -106,6 +106,50 @@ function Talk() {
   return <><span className="k-gap" /><div className="k-load-lines"><i style={bone('62%', 0, { height: 26 })} /><i style={bone('88%', 1)} /><i style={bone('74%', 2)} /><i style={bone('40%', 3)} /></div></>
 }
 
+function Ends({ order }: Readonly<{ order: number }>) {
+  return <span className="k-load-ends"><i style={bone('64px', order)} /><i style={bone('72px', order)} /></span>
+}
+
+function Goals() {
+  return <>
+    <div className="k-load-pills">{[78, 76, 114].map((width, index) => <i key={width} data-pill="" style={bone(`${width}px`, index, { height: 44 })} />)}</div>
+    {[48, 36, 56].map((width, index) => <div key={width} className="k-load-lane"><i style={bone(`${width}%`, index + 2, { height: 20 })} /><i style={bone('100%', index + 2, { height: 4 })} /><Ends order={index + 3} /></div>)}
+  </>
+}
+
+function Medals() {
+  return <>
+    <Title />
+    <div className="k-load-lane"><i style={bone('100%', 2, { height: 4 })} /><Ends order={3} /></div>
+    <div className="k-medals k-load-medals">{Array.from({ length: 6 }, (_, index) => <span key={index}><i data-round="" style={bone('52px', index + 4)} /><i style={bone('84px', index + 4)} /></span>)}</div>
+  </>
+}
+
+function Streak() {
+  return <>
+    <div className="k-load-title"><i style={bone('72px', 0, { height: 84 })} /><i style={bone('44%', 1, { height: 24 })} /></div>
+    <div className="k-load-ends k-load-pad">{Array.from({ length: 14 }, (_, index) => <i key={index} data-round="" style={bone('14px', index / 2)} />)}</div>
+    <div className="k-load-ends k-load-pad">{[0, 1, 2].map((index) => <span key={index} className="k-load-fact"><i style={bone('24px', index + 4, { height: 22 })} /><i style={bone('80px', index + 5)} /></span>)}</div>
+    <Lines rows={2} />
+  </>
+}
+
+function SentenceLines() {
+  return <><span className="k-gap" /><div className="k-load-sentence">{[92, 84, 96, 78, 48].map((width, index) => <i key={width} style={bone(`${width}%`, index, { height: 20 })} />)}</div></>
+}
+
+function Hours() {
+  return <div className="k-load-hours">{LINES.map((width, index) => <div key={width} className="k-load-line"><i style={bone('44px', index)} /><span><i style={bone(`${width}%`, index)} /></span></div>)}</div>
+}
+
+function Week() {
+  return <div className="k-strings"><div className="k-string" data-hours="" />{Array.from({ length: 7 }, (_, index) => <div key={index} className="k-string"><i style={bone('34px', index, { height: 28 })} /><i style={bone('auto', index, { flex: 1, height: 2 })} /></div>)}</div>
+}
+
+function Range() {
+  return <div className="k-load-range">{Array.from({ length: 14 }, (_, index) => <i key={index} data-round="" style={bone('24px', index)} />)}</div>
+}
+
 const SHAPES = {
   day: () => <Day />,
   list: (rows = 8) => <><Lines rows={rows} check /></>,
@@ -115,6 +159,13 @@ const SHAPES = {
   settings: (rows = 7) => <><Title /><Lines rows={rows} /></>,
   talk: () => <Talk />,
   words: (rows = 4) => <><Title /><Lines rows={rows} /></>,
+  sentence: () => <SentenceLines />,
+  goals: () => <Goals />,
+  medals: () => <Medals />,
+  streak: () => <Streak />,
+  hours: () => <Hours />,
+  week: () => <Week />,
+  range: () => <Range />,
   plans: () => <><span className="k-gap" /><Title /><Lines rows={4} check /></>,
 } satisfies Record<Exclude<PageSkeletonProps['shape'], 'flow'>, (rows?: number, weekdays?: readonly string[]) => React.ReactElement>
 
@@ -146,7 +197,7 @@ export function PageSkeleton({ name, shape, label, rows, top, weekdays, scene }:
   )
 }
 
-/** The month while its data waits, in the places of the ready month: the same grid and letters, a dot for each day. The frame around it is the real page, so the top line stays. */
+/** The month while its data waits, in the places of the ready month: the same grid and letters, a circle for each day. The frame around it is the real page, so the top line stays. */
 export function MonthLoading({ label, weekdays }: Readonly<{ label: string; weekdays: readonly string[] }>) {
   useOneBeat()
   useEffect(() => () => { requestAnimationFrame(markBooted) }, [])
@@ -154,10 +205,17 @@ export function MonthLoading({ label, weekdays }: Readonly<{ label: string; week
     <div role="progressbar" aria-busy="true" aria-label={label} data-page-skeleton="month" className="k-month">
       {weekdays.map((letter, index) => <small key={`${letter}-${index}`} aria-hidden="true">{letter}</small>)}
       {Array.from({ length: 35 }, (_, index) => (
-        <span key={index} className="k-day" aria-hidden="true"><i style={{ '--s': `${8 + ((index * 7) % 14)}px`, '--k': Math.floor(index / 7) + (index % 7) / 2 } as CSSProperties} /></span>
+        <span key={index} className="k-day" aria-hidden="true"><i style={{ '--k': Math.floor(index / 7) + (index % 7) / 2 } as CSSProperties} /></span>
       ))}
     </div>
   )
+}
+
+/** A view of the calendar that is not the month, in its own shape. */
+export function CalendarViewLoading({ shape, label }: Readonly<{ shape: 'hours' | 'week' | 'range'; label: string }>) {
+  useOneBeat()
+  useEffect(() => () => { requestAnimationFrame(markBooted) }, [])
+  return <div role="progressbar" aria-busy="true" aria-label={label} data-page-skeleton={shape} className="k-load">{SHAPES[shape]()}</div>
 }
 
 /** The name of the period while it waits: a bone of the size of the name, and the places of the two arrows. */

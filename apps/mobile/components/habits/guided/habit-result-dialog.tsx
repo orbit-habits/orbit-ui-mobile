@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next'
-import { describeHabitResult, formatHabitCadence, type HabitResultItem, formatLocaleDayInSentence, getAccountDay, resolveResultDestination } from '@orbit/shared/utils'
+import { agreeHourArticle, describeHabitResult, formatHabitCadence, type HabitResultItem, formatLocaleDayInSentence, getAccountDay, resolveResultDestination } from '@orbit/shared/utils'
 import { ResultDialog } from '@/components/ui/result-dialog'
 import { useHabitDetail } from '@/hooks/use-habit-queries'
 import { useProfile } from '@/hooks/use-profile'
@@ -42,12 +42,12 @@ export function HabitResultDialog({ habitId, change, optimistic, onClose, onOpen
   const sentence = describeHabitResult(item, change)
   const today = getAccountDay(new Date(), profile?.timeZone)
   const date = item.dueDate ? formatLocaleDayInSentence(item.dueDate, today, locale) : ''
-  const sentenceText = t(sentence.key, {
+  const sentenceText = agreeHourArticle(t(sentence.key, {
     date,
     start: date,
     time: displayTime(item.dueTime),
     cadence: sentence.cadence ? formatHabitCadence(sentence.cadence, locale, (key, values) => t(key, values)) : '',
-  })
+  }))
   const destination = resolveResultDestination(item, today)
   return (
     <ResultDialog

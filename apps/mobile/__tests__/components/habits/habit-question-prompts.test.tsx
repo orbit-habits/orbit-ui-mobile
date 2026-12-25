@@ -164,6 +164,7 @@ describe('Android habit prompts as one question', () => {
     const tree = mount(<LogDatePrompt pending={{ habitId: 'h', intent, date, name: 'Read', permanent: false }} fallbackName="Read" fallbackDate={date} language="en" onCancel={vi.fn()} onConfirm={onConfirm} />)
     expect(sheetTitle(tree)).toEqual([question])
     expect(labels(tree)).toEqual([answer, 'common.notNow'])
+    expect(JSON.stringify(tree.root.findAll((node: ReactTestInstance) => String(node.type) === 'Sheet').map((node: ReactTestInstance) => node.props.scene ?? null))).not.toContain('ruler-now')
     press(answers(tree)[0]!)
     expect(onConfirm).toHaveBeenCalledOnce()
   })

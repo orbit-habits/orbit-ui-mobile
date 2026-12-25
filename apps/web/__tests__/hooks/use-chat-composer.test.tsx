@@ -1525,7 +1525,6 @@ describe('web useChatComposer streaming send', () => {
     useUIStore.getState().setCalendarHasError(false)
     globalThis.localStorage.clear()
     vi.stubGlobal('fetch', mocks.fetch)
-    vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
   })
 
   afterEach(() => {
@@ -1778,10 +1777,11 @@ describe('web useChatComposer streaming send', () => {
 
   it('holds the reading position when ordered final parts replace streaming text, including resize callbacks', async () => {
     vi.useFakeTimers()
-    const resized: (() => void)[] = []
+    const resized: ((entries: ResizeObserverEntry[]) => void)[] = []
     vi.stubGlobal('ResizeObserver', class {
-      constructor(callback: () => void) { resized.push(callback) }
+      constructor(callback: (entries: ResizeObserverEntry[]) => void) { resized.push(callback) }
       observe() {}
+      unobserve() {}
       disconnect() {}
     })
     const stream = controlledSseResponse()
@@ -1808,7 +1808,7 @@ describe('web useChatComposer streaming send', () => {
       await sending
     })
     view.rerender(<AstraConversation chat={result.current} />)
-    await act(async () => { resized.forEach(callback => callback()); await vi.advanceTimersByTimeAsync(100) })
+    await act(async () => { resized.forEach(callback => callback([])); await vi.advanceTimersByTimeAsync(100) })
     expect(feed.scrollTo).not.toHaveBeenCalled()
     expect(feed.scrollTop).toBe(900)
     expect(feed.getAttribute('aria-busy')).toBe('false')

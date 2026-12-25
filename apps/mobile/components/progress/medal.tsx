@@ -1,4 +1,4 @@
-import { StyleSheet, Text, View } from 'react-native'
+import { StyleSheet, Text, View, useWindowDimensions } from 'react-native'
 import { useTranslation } from 'react-i18next'
 import { achievementArt, type AchievementInk } from '@orbit/shared/utils'
 import type { Achievement } from '@orbit/shared/types/gamification'
@@ -15,23 +15,28 @@ const INKS: Record<AchievementInk, readonly [string, string]> = {
   purple: ['#8164D8', '#6A4FBE'],
 }
 
-/** An earned achievement: a round mark in two flat tones with its name below. */
+const THREE_COLUMNS = 480
+
+/** An earned achievement: a round mark in two flat tones with its name and what it was for below. */
 export function Medal({ achievement, name, description, index }: Readonly<{ index: number; achievement: Pick<Achievement, 'iconKey'>; name: string; description: string }>) {
   const { t } = useTranslation()
   const tokens = usePaperTokens()
   const anchor = useSceneAnchor('medal', index)
+  const wide = useWindowDimensions().width >= THREE_COLUMNS
   const [light, deep] = INKS[achievementArt(achievement.iconKey).ink]
   return (
-    <View accessible accessibilityLabel={`${t('progressScreen.achievements.earnedState', { name })}. ${description}`} style={styles.medal}>
+    <View accessible accessibilityLabel={`${t('progressScreen.achievements.earnedState', { name })}. ${description}`} style={[styles.medal, { width: wide ? '33.33%' : '50%' }]}>
       <View ref={anchor} collapsable={false} style={[styles.mark, { backgroundColor: deep }]}><View style={[styles.half, { backgroundColor: light }]} /><AchievementGlyph iconKey={achievement.iconKey} size={24} color="#fff" /></View>
       <Text style={[kitType.note, styles.name, { color: tokens.fg2 }]}>{name}</Text>
+      <Text style={[kitType.note, styles.why, { color: tokens.fg3 }]}>{description}</Text>
     </View>
   )
 }
 
 const styles = StyleSheet.create({
-  medal: { width: '33.33%', alignItems: 'center', gap: 12, paddingBottom: 32 },
+  medal: { alignItems: 'center', gap: 12, paddingBottom: 32 },
   mark: { width: 52, height: 52, borderRadius: 26, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
   half: { position: 'absolute', left: 0, top: 0, bottom: 0, width: '50%' },
   name: { textAlign: 'center' },
+  why: { textAlign: 'center', fontSize: 12, lineHeight: 16, marginTop: -8, paddingHorizontal: 4 },
 })

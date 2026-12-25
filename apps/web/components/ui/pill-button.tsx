@@ -85,7 +85,6 @@ export function Button({
   expanded,
   controlsId,
   hasPopup,
-  elevated: _elevated,
   variant = 'primary',
   size: requestedSize,
   onClick,
