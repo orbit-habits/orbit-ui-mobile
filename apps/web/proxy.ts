@@ -143,7 +143,7 @@ function isStaleServerAction(request: NextRequest) {
 }
 
 export function isRouteHandlerPath(pathname: string): boolean {
-  return pathname.startsWith('/api/') || pathname === SENTRY_TUNNEL_ROUTE || pathname === '/ingest' || pathname.startsWith('/ingest/')
+  return pathname.startsWith('/api/') || pathname === SENTRY_TUNNEL_ROUTE || pathname === '/ingest' || pathname.startsWith('/ingest/') || pathname.startsWith('/texts/')
 }
 
 // WHY: Next treats every multipart POST to a page as a possible form action and answers 500 when the body does not parse: https://github.com/vercel/next.js/blob/v16.4.3/packages/next/src/server/lib/server-action-request-meta.ts
