@@ -55,6 +55,7 @@ import { ListRow } from '@/components/ui/list-row';
 import { PromptLibrary } from '@/components/chat/prompt-library';
 import { createStyles } from "@/components/chat/conversation.styles";
 import { useKeyboardOpen } from '@/lib/use-keyboard-open';
+import { useKeyboardHeight } from '@/lib/use-keyboard-height';
 import { useConversationKeyboardScroll } from "@/components/chat/use-conversation-keyboard-scroll";
 import { createTokensV2 } from "@/lib/theme";
 import { useAppTheme } from "@/lib/use-app-theme";
@@ -276,6 +277,8 @@ function ConversationOverlays({ libraryMounted, libraryOpen, onExitComplete, onB
   </>
 }
 
+const LOW_WINDOW = 720
+
 function hidesSuggestions(messageCount: number, draft: string, awaitingAnswer: boolean, squeezed: boolean) {
   return (draft !== '' && (messageCount === 0 || squeezed)) || awaitingAnswer
 }
@@ -299,7 +302,7 @@ function ConversationDesk({ composerProps, disabledReason, messageCount, awaitin
         suggestions={hidesSuggestions(messageCount, composerProps.value, awaitingAnswer, squeezed) ? [] : composerProps.suggestions}
         onChangeValue={value => { setInputSelection(undefined); composerProps.onChangeValue(value) }}
         autoFocus
-        suggestionLayout={messageCount === 0 ? 'list' : 'line'}
+        suggestionLayout={messageCount === 0 && !squeezed ? 'list' : 'line'}
         onInputFocus={keyboardScroll.onComposerFocus}
         onInputBlur={keyboardScroll.onComposerBlur}
       />
@@ -517,9 +520,11 @@ export function AstraConversation({ chat }: Readonly<{ chat: ChatController }>) 
   const skyRef = useSceneAnchor('sky')
   const { margin } = useScreen();
   const messageStyle = useShellContentStyle(margin);
-  const lowWindow = useWindowDimensions().height < 720;
+  const windowHeight = useWindowDimensions().height;
+  const lowWindow = windowHeight < LOW_WINDOW;
   const typing = useKeyboardOpen();
-  const squeezed = typing && lowWindow;
+  const roomAboveKeyboard = windowHeight - useKeyboardHeight();
+  const squeezed = typing && roomAboveKeyboard < LOW_WINDOW;
   const chatAreaRef = useRef<View>(null);
   const chatInputRef = useRef<View>(null);
   const titleRef = useRef<Text>(null);
