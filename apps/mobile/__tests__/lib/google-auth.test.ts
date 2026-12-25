@@ -258,4 +258,15 @@ describe('mobile Google authorization code flow', () => {
     mocks.readAttempt.mockRejectedValueOnce(new Error('keystore'))
     await expect(startMobileGoogleAuth({})).resolves.toMatchObject({ type: 'success' })
   })
+
+  it('keeps the page of an earlier press when a later press does not open', async () => {
+    const first = await leavePageOpen(10, 'first-code')
+    mocks.random.mockReset().mockResolvedValue(new Uint8Array(32).fill(20))
+    mocks.open.mockResolvedValueOnce({ type: 'cancel' })
+    await expect(startMobileGoogleAuth({})).resolves.toEqual({ type: 'cancel' })
+    await expect(recoverPendingGoogleAuthCallbackUrl(`${callback}?code=x&state=${authorizeUrl().searchParams.get('state')}`)).resolves.toBe(false)
+    await expect(recoverPendingGoogleAuthCallbackUrl(first.url)).resolves.toBe(true)
+    await completeGoogleAuthFromUrl(first.url, 'en')
+    expect(exchanged()).toMatchObject({ code: 'first-code', codeVerifier: first.verifier })
+  })
 })

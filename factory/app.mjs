@@ -457,6 +457,8 @@ async function startMetro(target) {
       ORBIT_IOS_APP_STORE_ID: IOS_APP_STORE_ID,
       EXPO_PUBLIC_API_BASE: `http://localhost:${ports.api}`,
       EXPO_PUBLIC_SENTRY_DSN: sentryDsn(ports),
+      // The local API has the same filler Google client, so the Google button opens its page and a flow can finish it (#3098).
+      EXPO_PUBLIC_GOOGLE_CLIENT_ID: "local",
     },
   })
   // A Mac that runs the phones of several agents can take over two minutes to start Metro.
@@ -638,6 +640,49 @@ async function withMinimumVersion(target, platform, runFlow) {
   }
 }
 
+/** The code that the Google page of a flow gives back. The local API has a filler Google client, so its exchange refuses this code. */
+export const LOCAL_GOOGLE_CODE = "local-google-code"
+
+/**
+ * The callback that Google sends to the app for the sign-in page on top of the screen: the `state` of the authorize URL that Chrome opened,
+ * with a code. `dumpsys` prints each activity intent in full, and the topmost task comes first. Null when no Google page is open.
+ */
+export function googleCallbackOf(activities) {
+  const page = /https:\/\/accounts\.google\.com\/o\/oauth2\/v2\/auth\?[^\s}]+/.exec(activities)
+  if (!page) return null
+  const authorize = new URL(page[0])
+  const state = authorize.searchParams.get("state")
+  const redirect = authorize.searchParams.get("redirect_uri")
+  if (!state || !redirect) return null
+  const callback = new URL(redirect)
+  callback.search = new URLSearchParams({ state, code: LOCAL_GOOGLE_CODE, scope: "openid email profile" }).toString()
+  return { state, url: callback.toString() }
+}
+
+// Maestro asks this loopback fixture to finish the Google page that Chrome shows: Google sends a person who chose an account to the
+// redirect URI, and Android gives that app link to Orbit. The local client is a filler, so Google itself only shows an error page.
+async function withGooglePage(target, platform, runFlow) {
+  if (platform !== "android") return await runFlow(["-e", "GOOGLE_PAGE_FIXTURE="])
+  const adb = (...args) => must(ADB, ["-s", `emulator-${target.ports.emulatorPort}`, ...args])
+  const server = createServer((request, response) => {
+    try {
+      if (request.method !== "POST" || request.url !== "/finish") return response.writeHead(404).end()
+      const callback = googleCallbackOf(adb("shell", "dumpsys", "activity", "activities"))
+      if (!callback) return response.writeHead(409).end("No Google page is open")
+      adb("shell", "am", "start", "-a", "android.intent.action.VIEW", "-d", `'${callback.url}'`, PHONE_APP)
+      response.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({ state: callback.state }))
+    } catch (error) {
+      response.writeHead(500).end(String(error))
+    }
+  })
+  await new Promise((ready, reject) => server.once("error", reject).listen(0, "127.0.0.1", ready))
+  try {
+    return await runFlow(["-e", `GOOGLE_PAGE_FIXTURE=http://127.0.0.1:${server.address().port}`])
+  } finally {
+    await new Promise((closed) => server.close(closed))
+  }
+}
+
 /** Runs Maestro flows on one phone of the slot. Each flow starts on a fresh app. */
 async function phoneFlow(target, platform, files) {
   const { ports, state } = target
@@ -662,7 +707,9 @@ async function phoneFlow(target, platform, files) {
     const tags = phoneFlowTags(file)
     const result = tags.includes("minimum-version")
       ? await withMinimumVersion(target, platform, runFlow)
-      : await runFlow()
+      : tags.includes("google-page")
+        ? await withGooglePage(target, platform, runFlow)
+        : await runFlow()
     const steps = result.stdout.split("\n").filter((line) => /COMPLETED|FAILED|rror/.test(line))
     if (result.status !== 0) failed += 1
     console.log(`${result.status === 0 ? "pass" : "FAIL"} ${platform} ${file}\n${result.status === 0 ? "" : `${steps.slice(-8).join("\n")}\n${result.stderr.slice(-800)}\nPictures: ${output}`}`)
