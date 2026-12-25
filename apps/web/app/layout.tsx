@@ -5,8 +5,6 @@ import { geist, geistMono, spaceGrotesk } from './fonts'
 import { NextIntlClientProvider } from 'next-intl'
 import { getLocale, getMessages, getTranslations } from 'next-intl/server'
 import { neutralColors, skeletonBeat, skeletonPulseIterations } from '@orbit/shared/theme'
-import { API } from '@orbit/shared/api'
-import { profileSchema } from '@orbit/shared/types/profile'
 import { captureException } from '@sentry/nextjs'
 import { PwaLaunchHandler } from '@/components/pwa-launch-handler'
 import { PostHogProvider } from '@/components/posthog-provider'
@@ -14,7 +12,7 @@ import { NavigationHistoryTracker } from '@/components/navigation/navigation-his
 import { RouteContext } from '@/components/navigation/route-context'
 import { resolveInitialTheme, resolveWebPaperCss, resolveWebThemeVariables } from '@/lib/theme-dom'
 import { buildThemeBootstrapScript } from '@/lib/theme-bootstrap'
-import { serverRenderFetch } from '@/lib/server-fetch'
+import { readRenderProfile } from '@/lib/server-profile'
 import { ThrottleScreen } from '@/components/ui/throttle-screen'
 import { DesktopWindowBar } from '@/components/desktop-window-bar'
 import { AUTH_COOKIE, REFRESH_COOKIE } from '@/lib/auth-api'
@@ -32,7 +30,7 @@ import './globals.css'
 async function loadInitialAccount(hasSessionCookie: boolean, cookieTheme: string | undefined) {
   if (hasSessionCookie) {
     try {
-      const profile = await serverRenderFetch(API.profile.get, { cache: 'no-store', signal: AbortSignal.timeout(10000) }, profileSchema)
+      const profile = await readRenderProfile()
       return { theme: resolveInitialTheme(cookieTheme, profile?.themePreference), timeZone: profile?.timeZone ?? null, now: Date.now() }
     } catch (error) {
       // WHY: Public routes must still render when the profile API or session is unavailable; https://github.com/thomasluizon/orbit-tickets/issues/1311.
