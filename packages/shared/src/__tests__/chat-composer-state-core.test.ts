@@ -7,7 +7,7 @@ const t = (key: string) => key
 const tWithParams = (key: string, params?: Record<string, unknown>) => params ? `${key}|${JSON.stringify(params)}` : key
 
 function composerInputs(): Parameters<typeof buildChatComposerProps>[0] {
-  return { t, isOnline: true, isSending: false, queue: undefined, stopReply: { current: null },
+  return { t, isOnline: true, isSending: false, isPreparing: false, queue: undefined, stopReply: { current: null },
     usageMessage: undefined, renewalHint: undefined, allowanceReason: undefined, input: 'draft', speechError: null,
     sendError: null, setInput: vi.fn(), sendMessage: vi.fn(async () => {}), composerSuggestions: [],
     openTextFilePicker: vi.fn(), openFilePicker: vi.fn(), attachments: [], removeTextFile: vi.fn(), removeImage: vi.fn(),

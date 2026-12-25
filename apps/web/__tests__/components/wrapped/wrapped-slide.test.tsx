@@ -148,7 +148,7 @@ describe('WrappedSlide', () => {
     } else {
       expect(screen.getByRole('status')).toHaveTextContent('wrapped.loading')
     }
-    expect(screen.getByRole('heading', { level: 1 })).not.toHaveTextContent('pro.wrapped.strongest')
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('wrapped.slides.consistency.title')
   })
 
   it.each(['month', 'year'] as const)('keeps all weekday averages available for a %s recap on Thursday', (period) => {

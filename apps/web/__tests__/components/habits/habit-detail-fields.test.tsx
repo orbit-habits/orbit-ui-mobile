@@ -1,17 +1,37 @@
-import { fireEvent, render, screen } from '@testing-library/react'
-import { describe, expect, it, vi } from 'vitest'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { NextIntlClientProvider } from 'next-intl'
 import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
-import { createMockHabit } from '@orbit/shared/__tests__/factories'
+import { createMockHabit, createMockProfile } from '@orbit/shared/__tests__/factories'
+import { profileKeys } from '@orbit/shared/query'
+import { useAppToastStore } from '@/stores/app-toast-store'
 import { HabitDetailFields } from '@/components/habits/habit-detail-fields'
 
+const push = vi.hoisted(() => vi.fn())
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push }) }))
 vi.mock('@/hooks/use-time-format', () => ({ useTimeFormat: () => ({ displayTime: (time: string) => time }) }))
 vi.mock('@/components/goals/goal-page-overlay', () => ({ GoalPageOverlay: ({ goalId }: { goalId: string }) => <output aria-label="Goal">{goalId}</output> }))
 
-function renderFields(locale: string, habit = createMockHabit(), onEdit = vi.fn()) {
+const writes: string[] = []
+
+beforeEach(() => {
+  push.mockClear()
+  writes.length = 0
+  useAppToastStore.setState(useAppToastStore.getInitialState())
+  vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+    if ((init?.method ?? 'GET') !== 'GET') writes.push(input instanceof Request ? input.url : input.toString())
+    return Response.json({ error: 'No' }, { status: 500 })
+  })
+})
+afterEach(() => { vi.unstubAllGlobals() })
+
+function renderFields(locale: string, habit = createMockHabit(), onEdit = vi.fn(), hasProAccess = true) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity }, mutations: { retry: false } } })
+  client.setQueryData(profileKeys.detail(), createMockProfile({ timeZone: 'UTC', hasProAccess }))
   const messages = locale === 'en' ? en : ptBR
-  render(<NextIntlClientProvider locale={locale} messages={messages}><HabitDetailFields habit={habit} onEdit={onEdit} /></NextIntlClientProvider>)
+  render(<QueryClientProvider client={client}><NextIntlClientProvider locale={locale} messages={messages}><HabitDetailFields habit={habit} onEdit={onEdit} /></NextIntlClientProvider></QueryClientProvider>)
   return { messages, onEdit }
 }
 
@@ -32,6 +52,37 @@ describe.each(['en', 'pt-BR'])('habit read facts in %s', (locale) => {
     expect(rows).toHaveLength(3)
     for (const row of rows) fireEvent.click(row.closest('button')!)
     expect(onEdit).toHaveBeenCalledTimes(3)
+  })
+
+  it.each([[null, 'reminderKind'], ['08:00', 'reminder']])('with the time %s opens the reminder question %s, which never names an empty hour', (dueTime, step) => {
+    const { messages, onEdit } = renderFields(locale, createMockHabit({ dueTime, reminderEnabled: false }))
+    fireEvent.click(screen.getByText(messages.habits.detail.reminders).closest('button')!)
+    expect(onEdit).toHaveBeenCalledWith(step)
+  })
+
+  it('says which day each reminder rings', () => {
+    const { messages } = renderFields(locale, createMockHabit({ dueTime: null, reminderEnabled: true, reminderTimes: [], scheduledReminders: [{ when: 'day_before', time: '20:00' }, { when: 'same_day', time: '08:00' }] }))
+    const detail = messages.habits.detail
+    expect(screen.getByText(`20:00 ${detail.reminderDayBefore} · 08:00 ${detail.reminderSameDay}`)).toBeInTheDocument()
+  })
+
+  it('says the year of a day that is not in this year', () => {
+    renderFields(locale, createMockHabit({ startDate: '2019-03-04', endDate: '2091-01-01' }))
+    expect(screen.getByText(/2019/)).toBeInTheDocument()
+    expect(screen.getByText(/2091/)).toBeInTheDocument()
+  })
+
+  it('says that the slip alert was not saved', async () => {
+    const { messages } = renderFields(locale, createMockHabit({ isBadHabit: true, slipAlertEnabled: false }))
+    fireEvent.click(screen.getByRole('switch'))
+    await waitFor(() => expect(JSON.stringify(useAppToastStore.getState())).toContain(messages.errors.updateHabit))
+  })
+
+  it('opens the plans, and sends nothing, when a free account turns the slip alert on', () => {
+    renderFields(locale, createMockHabit({ isBadHabit: true, slipAlertEnabled: false }), vi.fn(), false)
+    fireEvent.click(screen.getByRole('switch'))
+    expect(push).toHaveBeenCalledWith('/upgrade')
+    expect(writes).toEqual([])
   })
 
   it('does not fail when an older response gives the start as a full instant', () => {

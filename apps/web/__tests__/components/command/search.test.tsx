@@ -57,10 +57,9 @@ beforeEach(() => {
   mocks.wide = false
   mocks.timeZone = 'UTC'
   Element.prototype.scrollIntoView = vi.fn()
-  vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} })
   mocks.query.mockReturnValue(result([]))
 })
-afterEach(() => { Reflect.deleteProperty(navigator, 'onLine') })
+afterEach(() => { Reflect.deleteProperty(navigator, 'onLine'); sessionStorage.clear() })
 
 beforeEach(() => measureClampedPersonalText())
 
@@ -446,7 +445,8 @@ describe('habit search', () => {
     fireEvent.change(screen.getByRole('combobox'), { target: { value: 'walk' } })
     const well = (await screen.findByRole('option', { name: /^Walk/ })).querySelector('[data-slot="press-surface"]')?.firstElementChild
     expect(well).toHaveClass('size-6')
-    expect(well?.firstElementChild).toHaveClass('text-[18px]')
+    expect(well?.firstElementChild).toHaveClass('k-mark')
+    expect(well).toHaveTextContent('🚶')
   })
   it('lets the shell scroll results while the palette keeps its own list scroller', () => {
     const page = mount(true)
@@ -488,6 +488,7 @@ describe('habit search', () => {
   })
 
   it.each(['', 'walk'])('leaves the standalone search page on Escape with query "%s"', async (query) => {
+    sessionStorage.setItem('orbit-app-navigation-history', JSON.stringify({ entries: ['/calendar', location.pathname], index: 1 }))
     mocks.query.mockReturnValue(result([createMockHabit({ title: 'Walk', searchMatches: [{ field: 'title', value: null }] })]))
     render(<NextIntlClientProvider locale="en" messages={en}><SearchPage /></NextIntlClientProvider>)
     const input = screen.getByRole('combobox')

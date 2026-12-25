@@ -258,7 +258,7 @@ private struct OrbitWidgetCard: View {
   }
 
   private var fit: WidgetRowFit {
-    compact ? WidgetRowFit(visible: 0, hidden: rows.count)
+    compact && hasFront ? WidgetRowFit(visible: 0, hidden: rows.count)
       : widgetRowFit(height: size.height, rowCount: rows.count, front: frontShownHeight, minRows: hasFront ? 2 : 1)
   }
 

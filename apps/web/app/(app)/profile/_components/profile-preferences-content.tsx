@@ -1,7 +1,7 @@
 'use client'
 
-import { Fragment, type ReactNode } from 'react'
-import { buildPreferenceSentence, deriveProfilePreferenceValues, type PreferenceWordId } from '@orbit/shared/utils'
+import { Fragment, useEffect, type ReactNode } from 'react'
+import { buildPreferenceSentence, deriveProfilePreferenceValues, type PreferencePicker, type PreferenceWordId } from '@orbit/shared/utils'
 import { Sentence, SentenceWord } from '@/components/kit/sentence'
 import { SentenceScreen } from '@/components/kit/screens'
 import { useColorScheme } from '@/hooks/use-color-scheme'
@@ -39,17 +39,24 @@ export function ProfilePreferencesContent({ profile, top }: Readonly<ProfileCont
     showGeneral: controls.showGeneralOnToday,
     motion: controls.mascotMotion.enabled,
   })
+  const { activePicker: picker, setActivePicker } = controls
+  const toggle = (next: PreferencePicker) => () => setActivePicker(picker === next ? null : next)
+  useEffect(() => {
+    if (!picker) return
+    const closeOnEscape = (event: KeyboardEvent) => { if (event.key === 'Escape' && !event.defaultPrevented) setActivePicker(null) }
+    document.addEventListener('keydown', closeOnEscape)
+    return () => document.removeEventListener('keydown', closeOnEscape)
+  }, [picker, setActivePicker])
   const press: Record<PreferenceWordId, () => void> = {
-    language: () => controls.setActivePicker('language'),
+    language: toggle('language'),
     theme: toggleTheme,
-    clock: () => controls.setActivePicker('clock'),
-    zone: () => controls.setActivePicker('timeZone'),
-    week: () => controls.setActivePicker('weekStart'),
+    clock: toggle('clock'),
+    zone: toggle('timeZone'),
+    week: toggle('weekStart'),
     general: controls.toggleShowGeneral,
     motion: controls.mascotMotion.toggle,
   }
   const active: Partial<Record<PreferenceWordId, string>> = { language: 'language', clock: 'clock', zone: 'timeZone', week: 'weekStart' }
-  const picker = controls.activePicker
   return <div data-testid="profile-settings-group-preferences" className="contents">
     <h1 tabIndex={-1} className="sr-only">{t('profile.submenus.preferences')}</h1>
     <SentenceScreen
@@ -57,11 +64,11 @@ export function ProfilePreferencesContent({ profile, top }: Readonly<ProfileCont
       scene={{ act: 'beside', options: { target: 'sky', name: 'clock', thing: 1.7, size: 1.1 } }}
       talk
       bar={!picker}
-      desk={picker ? <PreferenceDesk picker={picker} selectedLanguage={controls.selectedLanguage} timeZone={profile?.timeZone} weekStartDay={profile?.weekStartDay} uses24HourClock={profile?.uses24HourClock} onClose={() => controls.setActivePicker(null)} onLanguageChange={(locale) => void controls.handleLanguageChange(locale)} onTimeZoneChange={(timeZone) => controls.timeZoneMutation.mutate(timeZone)} onWeekStartChange={(day) => controls.weekStartMutation.mutate(day)} onClockFormatChange={(value) => controls.clockFormatMutation.mutate(value)} /> : null}
+      desk={picker ? <PreferenceDesk picker={picker} selectedLanguage={controls.selectedLanguage} timeZone={profile?.timeZone} weekStartDay={profile?.weekStartDay} uses24HourClock={profile?.uses24HourClock} onClose={() => setActivePicker(null)} onLanguageChange={(locale) => void controls.handleLanguageChange(locale)} onTimeZoneChange={(timeZone) => controls.timeZoneMutation.mutate(timeZone)} onWeekStartChange={(day) => controls.weekStartMutation.mutate(day)} onClockFormatChange={(value) => controls.clockFormatMutation.mutate(value)} /> : null}
       sentence={<Sentence>
       {parts.map((part, index) => {
         if (typeof part === 'string') return <Fragment key={index}>{typeof parts[index - 1] === 'object' && TIED.test(part) ? part.slice(1) : part}</Fragment>
-        return <SentenceWord key={index} label={t('profile.sentence.change', { value: part.text })} active={controls.activePicker !== null && controls.activePicker === active[part.id as PreferenceWordId]} end={tiedMark(parts, index)} onPress={press[part.id as PreferenceWordId]}>{part.text}</SentenceWord>
+        return <SentenceWord key={index} label={t('profile.sentence.change', { value: part.text })} active={picker !== null && picker === active[part.id as PreferenceWordId]} end={tiedMark(parts, index)} onPress={press[part.id as PreferenceWordId]}>{part.text}</SentenceWord>
       })}
     </Sentence>} />
   </div>

@@ -1,6 +1,8 @@
 import type { FrequencyUnit } from '../types/habit'
 import type { ApplyOnboardingHabit } from '../types/onboarding'
 import type { FlowValueFormat } from './habit-flow'
+import { agreeHourArticle } from './hour-article'
+import { formatHabitMonthDaySchedule } from './month-days'
 import { formatWeekdaySchedule } from './weekday-schedule'
 import { isOnboardingHabitDueToday, ONBOARDING_REMIND_STEP, ONBOARDING_WHAT_STEP, ONBOARDING_WHEN_STEP, type OnboardingSchedule, type OnboardingScheduleMode } from './onboarding'
 
@@ -36,11 +38,13 @@ export function onboardingModeDetailSteps(mode: OnboardingScheduleMode): readonl
 
 /**
  * The step after an answer inside the repeat steps. While the flow walks the steps of a mode, it is the next
- * step of that mode, then the summary. A step the summary opened by itself returns to the summary.
+ * step of that mode, then the summary. A step the summary opened by itself returns to the summary. An answer
+ * can change the mode of the schedule: an interval of one day reads as fixed days. Its step is answered, so the walk ends.
  */
 export function onboardingStepAfterAnswer(mode: OnboardingScheduleMode, answered: OnboardingQuestionStep, walking: boolean): OnboardingQuestionStep {
   if (!walking) return 'summary'
   const steps = onboardingModeDetailSteps(mode)
+  if (answered !== 'mode' && !steps.includes(answered)) return 'summary'
   return steps[steps.indexOf(answered) + 1] ?? 'summary'
 }
 
@@ -85,19 +89,22 @@ export interface OnboardingSavedHabit {
   frequencyQuantity?: number | null
   intervalWeeks?: number | null
   days?: readonly string[] | null
+  monthDays?: readonly number[] | null
   isGeneral?: boolean | null
   isFlexible?: boolean | null
   dueTime?: string | null
   dueDate?: string | null
 }
 
-/** The schedule of a saved habit. A field the record does not hold takes the value of a habit with no repeat, no day and no time. */
+/** The schedule of a saved habit. A monthly habit that waits on this device holds its day in the due date. A field the record does not hold takes the value of a habit with no repeat, no day and no time. */
 export function onboardingScheduleFromSaved(saved: OnboardingSavedHabit): OnboardingSchedule {
+  const monthDays = saved.monthDays ?? (saved.frequencyUnit === 'Month' && saved.dueDate ? [Number(saved.dueDate.slice(8, 10))] : undefined)
   return {
     frequencyUnit: saved.frequencyUnit ?? null,
     frequencyQuantity: saved.frequencyQuantity ?? null,
     intervalWeeks: saved.intervalWeeks ?? 1,
     days: [...(saved.days ?? [])],
+    ...(monthDays?.length ? { monthDays: [...monthDays] } : {}),
     isGeneral: saved.isGeneral ?? false,
     isFlexible: saved.isFlexible ?? false,
     dueTime: saved.dueTime ?? '',
@@ -182,8 +189,14 @@ export function onboardingRunningStatusKey(state: { suggestionPending: boolean; 
 
 /** The cadence of the onboarding schedule as one sentence, with the time when `timed` and the schedule has one. */
 export function formatOnboardingCadence(schedule: OnboardingSchedule, timed: boolean, { translate, locale, displayTime }: FlowValueFormat): string {
-  const cadence = describeOnboardingCadence(schedule, timed && Boolean(schedule.dueTime))
+  const showsTime = timed && Boolean(schedule.dueTime)
+  if (schedule.monthDays?.length) {
+    const words = formatHabitMonthDaySchedule(schedule.monthDays, schedule.frequencyQuantity ?? 1, translate)
+    const monthly = `${words.charAt(0).toLocaleLowerCase(locale)}${words.slice(1)}`
+    return showsTime ? agreeHourArticle(translate('habits.form.understoodMonthDaysAt', { schedule: monthly, time: displayTime(schedule.dueTime) })) : monthly
+  }
+  const cadence = describeOnboardingCadence(schedule, showsTime)
   const days = formatWeekdaySchedule(schedule.days, locale, translate, schedule.days.length > 1 || schedule.intervalWeeks > 1)
-  return translate(cadence.key, { count: cadence.count, days, time: displayTime(schedule.dueTime) })
+  return agreeHourArticle(translate(cadence.key, { count: cadence.count, days, time: displayTime(schedule.dueTime) }))
 }
 

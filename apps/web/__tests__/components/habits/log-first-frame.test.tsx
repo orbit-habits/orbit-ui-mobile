@@ -91,11 +91,14 @@ describe('the first frame of a press on Skip of the habit list', () => {
   beforeEach(() => startHabitListApi())
   afterEach(stopHabitListApi)
 
-  const shown = (ids: string[]) => ids.filter((id) => {
-    const today = document.querySelector('section[aria-label="dates.today"]')
-    const row = today?.querySelector(`[data-habit-id="${id}"]`)
-    return Boolean(row) && !row!.closest('[data-leaving], [data-list-motion][inert]')
-  })
+  const rowsUnder = (heading: string) => {
+    let current = ''
+    return [...document.querySelectorAll<HTMLElement>('[data-row-key]')].sort((a, b) => Number(a.dataset.index) - Number(b.dataset.index)).flatMap((row) => {
+      current = row.querySelector('h2')?.textContent ?? current
+      return current === heading ? [...row.querySelectorAll<HTMLElement>('[data-habit-id]')].filter((card) => !card.closest('[data-leaving]')).map((card) => card.dataset.habitId!) : []
+    })
+  }
+  const shown = (ids: string[]) => { const today = rowsUnder('dates.today'); return ids.filter((id) => today.includes(id)) }
   const sentSkips = (ids: string[]) => ids.map((id) => apiCalls('POST', API.habits.skip(id)).length)
 
   async function mountList(ids: string[]) {
@@ -137,7 +140,7 @@ describe('the first frame of a press on Skip of the habit list', () => {
 
     await waitFor(() => expect(sentSkips(['a', 'b'])).toEqual([1, 1]))
     await waitFor(() => expect(dueInListData()).toEqual(['c']))
-    await waitFor(() => expect(document.querySelectorAll('section[aria-label="dates.tomorrow"] [data-habit-id]')).toHaveLength(2))
+    await waitFor(() => expect(rowsUnder('dates.tomorrow')).toHaveLength(2))
     expect(shown(['a', 'b', 'c'])).toEqual(['c'])
   })
 

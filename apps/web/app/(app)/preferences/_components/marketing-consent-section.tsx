@@ -8,11 +8,13 @@ import { PillButton } from '@/components/ui/pill-button'
 import { useProfile } from '@/hooks/use-profile'
 import { updateMarketingConsent } from '@/lib/actions/profile'
 import { useAccountScopedMutation } from '@/hooks/use-account-scoped-mutation'
+import { useSaveFailure } from '@/hooks/use-save-failure'
 
 /** The product e-mail row: it reflects and optimistically changes the consent, and rolls back on an error. It never needs Pro. */
 export function MarketingConsentSection() {
   const t = useTranslations()
   const { profile, patchProfile } = useProfile()
+  const reportSaveFailure = useSaveFailure()
   const enabled = profile?.marketingEmailConsent === true
 
   // react-doctor-disable-next-line query-mutation-missing-invalidation -- optimistic cache update via patchProfile (setQueryData) + onError rollback keeps the profile cache in sync; no dependent query to refetch https://github.com/thomasluizon/orbit-ui-mobile/issues/243
@@ -24,7 +26,8 @@ export function MarketingConsentSection() {
       patchProfile({ marketingEmailConsent: next })
       return { previous }
     },
-    onError: (_error, _next, context) => {
+    onError: (error, _next, context) => {
+      reportSaveFailure(error)
       patchProfile({ marketingEmailConsent: context?.previous ?? null })
     },
   })

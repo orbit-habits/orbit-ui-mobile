@@ -9,8 +9,9 @@ import { buildGoalMovePositions, filterProgressGoals, type ProgressGoalFilter } 
 import { GoalLane } from '@/components/goals/goal-lane'
 import { useDragAccessibility } from '@/components/ui/drag-accessibility'
 import { PillButton } from '@/components/ui/pill-button'
+import { VirtualRows } from '@/components/ui/virtual-rows'
 import { Answers } from '@/components/kit/answers'
-import { Caption } from '@/components/kit/words'
+import { Caption, ErrorText } from '@/components/kit/words'
 import { useReorderGoals } from '@/hooks/use-goals'
 import { useGoalDrag } from '../use-goal-drag'
 
@@ -23,6 +24,9 @@ interface GoalsSectionProps {
 
 // WHY: the list remounts when the goal page goes back, so the goal that opened is kept for the session to give focus back. https://github.com/thomasluizon/orbit-tickets/issues/480
 const OPENED_GOAL_KEY = 'orbit-goal-opened'
+
+const LANE_HEIGHT = 118
+const laneHeight = () => LANE_HEIGHT
 
 function useReorderAnnouncements() {
   // WHY: Repeated text must move between mounted regions so assistive technology sees a DOM change. https://github.com/thomasluizon/orbit-tickets/issues/480
@@ -40,12 +44,12 @@ export function GoalsSection({ goals, onOpenGoal, filter, setFilter }: Readonly<
   const filtered = filterProgressGoals(goals, filter)
   const canReorder = (filter === 'all' || filter === 'active') && !reorder.isPending
   const drag = useGoalDrag(goals, canReorder, reorder.mutate)
+  const [opened] = useState(() => typeof window === 'undefined' ? null : sessionStorage.getItem(OPENED_GOAL_KEY))
   useEffect(() => {
-    const goalId = sessionStorage.getItem(OPENED_GOAL_KEY)
-    if (!goalId) return
+    if (!opened) return
     sessionStorage.removeItem(OPENED_GOAL_KEY)
-    document.querySelector<HTMLElement>(`[data-goal-id="${CSS.escape(goalId)}"]`)?.focus()
-  }, [])
+    document.querySelector<HTMLElement>(`[data-goal-id="${CSS.escape(opened)}"]`)?.focus()
+  }, [opened])
   const open = (goalId: string) => { sessionStorage.setItem(OPENED_GOAL_KEY, goalId); onOpenGoal(goalId) }
   const move = (goalId: string, target: number) => {
     const currentIndex = filtered.findIndex((item) => item.id === goalId)
@@ -56,6 +60,9 @@ export function GoalsSection({ goals, onOpenGoal, filter, setFilter }: Readonly<
     if (!positions) { announce(t('progressScreen.goals.reorderBoundary', { title: goal.title, position: currentIndex + 1, total: filtered.length })); return }
     reorder.mutate(positions, { onSuccess: () => announce(t('progressScreen.goals.reorderMoved', { title: goal.title, position: target + 1, total: filtered.length })) })
   }
+  const ids = filtered.map((goal) => goal.id)
+  const rows = filtered.map((goal, index) => ({ key: goal.id, goal, index }))
+  const renderLane = ({ goal, index }: (typeof rows)[number]) => <GoalLane goal={goal} index={index} total={filtered.length} canReorder={canReorder} onMove={move} onOpen={() => open(goal.id)} />
   return (
     <section aria-label={t('progressScreen.sections.goals')}>
       <div className="pt-4"><Answers oneLine label={t('progressScreen.goals.views')} value={filter} onChange={setFilter} options={[{ value: 'active', label: t('progressScreen.goals.active') }, { value: 'all', label: t('progressScreen.goals.all') }, { value: 'completed', label: t('progressScreen.goals.completed') }, { value: 'abandoned', label: t('progressScreen.goals.abandoned') }]} /></div>
@@ -63,17 +70,17 @@ export function GoalsSection({ goals, onOpenGoal, filter, setFilter }: Readonly<
       {filtered.length === 0
         ? <div data-goals-empty className="flex flex-col items-start gap-3"><p className="k-lead">{t('progressScreen.goals.filterEmpty')}</p><PillButton variant="ghost" onClick={() => setFilter('all')}>{t('progressScreen.goals.clearFilter')}</PillButton></div>
         : (
-          <DndContext accessibility={dragAccessibility} sensors={drag.sensors} onDragEnd={drag.onDragEnd} collisionDetection={closestCenter}>
-            <SortableContext items={filtered.map((goal) => goal.id)} strategy={verticalListSortingStrategy}>
+          <DndContext accessibility={dragAccessibility} sensors={drag.sensors} onDragStart={drag.onDragStart} onDragCancel={drag.onDragCancel} onDragEnd={drag.onDragEnd} collisionDetection={closestCenter}>
+            <SortableContext items={ids} strategy={verticalListSortingStrategy}>
               <div className="k-goals">
-                {filtered.map((goal) => <GoalLane key={goal.id} goal={goal} index={filtered.indexOf(goal)} total={filtered.length} canReorder={canReorder} onMove={move} onOpen={() => open(goal.id)} />)}
+                <VirtualRows still={drag.activeId !== null} rows={rows} estimate={laneHeight} renderRow={renderLane} keepKey={drag.activeId ?? opened} />
               </div>
             </SortableContext>
           </DndContext>
         )}
       {canReorder && filtered.length > 1 ? <><div className="k-s28" /><Caption>{t('goals.reorderHint')}</Caption></> : null}
       {announcements.map((message, index) => <p key={index} role="status" aria-live="polite" aria-atomic="true" data-testid="goal-reorder-status" className="sr-only">{message}</p>)}
-      {reorder.isError ? <p role="alert" className="k-note">{t('progressScreen.goals.reorderError')}</p> : null}
+      {reorder.isError ? <ErrorText>{t('progressScreen.goals.reorderError')}</ErrorText> : null}
     </section>
   )
 }

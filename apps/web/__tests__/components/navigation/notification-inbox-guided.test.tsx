@@ -130,7 +130,7 @@ describe('the Avisos inbox on the Orbit logic', () => {
     expect(dialogs).toHaveLength(1)
     const actions = within(dialogs[0]!).getAllByRole('button').map((button) => button.textContent)
     expect(actions).toEqual(expect.arrayContaining([en.notifications.markAsRead, en.notifications.delete]))
-    const open = within(dialogs[0]!).getByRole('button', { name: /^Open in / })
+    const open = within(dialogs[0]!).getByRole('button', { name: 'Open' })
     fireEvent.click(open)
     expect(view.push).toHaveBeenCalledWith('/habits/abc')
   })
@@ -140,18 +140,17 @@ describe('the Avisos inbox on the Orbit logic', () => {
     const order = rowNames()
     fireEvent.click(screen.getByRole('button', { name: 'Delete: Second' }))
     expect(rowNames()).toEqual(['First. unread', 'Third. read'])
-    const leaving = container.querySelector<HTMLElement>('[data-list-motion][inert]')!
-    expect(leaving.tagName).toBe('LI')
+    const leaving = container.querySelector<HTMLElement>('.k-virtual-row[inert]')!
     expect(within(leaving).getByText('Second')).toBeInTheDocument()
-    expect(container.querySelectorAll('[data-list-motion]:not([inert])')).toHaveLength(2)
+    expect(container.querySelectorAll('.k-virtual-row:not([inert])')).toHaveLength(2)
     await advance(0)
     expect(screen.getByText(en.notifications.deleteQueued)).toBeInTheDocument()
     await advance(resolveMotionPreset('list-exit').exitDuration)
-    expect(container.querySelectorAll('[data-list-motion]')).toHaveLength(2)
+    expect(container.querySelectorAll('.k-virtual-row')).toHaveLength(2)
     expect(actionMocks.deleteNotification).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole('button', { name: en.notifications.deleteUndo }))
     expect(rowNames()).toEqual(order)
-    expect([...container.querySelectorAll('ul > [data-list-motion]')].map((item) => item.querySelector('[data-notification-title]')!.textContent)).toEqual(['First', 'Second', 'Third'])
+    expect([...container.querySelectorAll('[data-row-key]')].map((item) => item.querySelector('[data-notification-title]')!.textContent)).toEqual(['First', 'Second', 'Third'])
     await advance(6000)
     expect(actionMocks.deleteNotification).not.toHaveBeenCalled()
     expect(screen.queryByRole('dialog')).toBeNull()
@@ -159,7 +158,7 @@ describe('the Avisos inbox on the Orbit logic', () => {
 
   it('brings a new notification with no entrance and keeps every mounted row, and a delete that commits keeps them too', async () => {
     const { container } = mount()
-    const row = (title: string) => [...container.querySelectorAll<HTMLElement>('ul > [data-list-motion]')].find((item) => item.querySelector('[data-notification-title]')?.textContent === title)!
+    const row = (title: string) => [...container.querySelectorAll<HTMLElement>('[data-row-key]')].find((item) => item.querySelector('[data-notification-title]')?.textContent === title)!
     const firstBefore = row('First')
     const thirdBefore = row('Third')
     const fresh = createMockNotification({ id: 'new', title: 'New', isRead: false })
@@ -168,7 +167,7 @@ describe('the Avisos inbox on the Orbit logic', () => {
     expect(rowNames()).toEqual(['New. unread', 'First. unread', 'Second. unread', 'Third. read'])
     expect(row('First')).toBe(firstBefore)
     expect(row('Third')).toBe(thirdBefore)
-    expect({ opacity: row('New').style.opacity, transform: row('New').style.transform }).toEqual({ opacity: firstBefore.style.opacity, transform: firstBefore.style.transform })
+    expect(row('New').style.opacity).toBe('')
     const newBefore = row('New')
 
     serve([fresh, ...three().filter((item) => item.id !== 'second')])

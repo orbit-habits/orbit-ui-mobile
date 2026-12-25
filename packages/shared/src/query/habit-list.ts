@@ -20,16 +20,33 @@ interface HabitListAdapters {
   getAccountGeneration: () => number
 }
 
+function hasSameData(first: unknown, second: unknown): boolean {
+  if (Object.is(first, second)) return true
+  if (typeof first !== 'object' || typeof second !== 'object' || first === null || second === null) return false
+  if (Array.isArray(first) !== Array.isArray(second)) return false
+  const left = first as Record<string, unknown>
+  const right = second as Record<string, unknown>
+  const keys = Object.keys(left)
+  return keys.length === Object.keys(right).length && keys.every((key) => key in right && hasSameData(left[key], right[key]))
+}
+
 /**
  * TanStack Query shares array entries by index, so a removed or moved habit gives each later habit a new object.
  * This shares each level by id. An observer also passes its selected data here, which the normalizer shares itself.
  * https://tanstack.com/query/v5/docs/framework/react/reference/useQuery
  */
 function shareById<T extends HabitScheduleItem | HabitScheduleChild>(previous: T[], next: T[]): T[] {
-  const previousById = new Map(previous.map((node) => [node.id, node]))
-  const shared = next.map((node) => {
-    const before = previousById.get(node.id)
+  if (previous === next) return previous
+  let previousById: Map<string, T> | undefined
+  const beforeOf = (node: T, index: number) => {
+    if (previous[index]?.id === node.id) return previous[index]
+    previousById ??= new Map(previous.map((entry) => [entry.id, entry]))
+    return previousById.get(node.id)
+  }
+  const shared = next.map((node, index) => {
+    const before = beforeOf(node, index)
     if (!before) return node
+    if (hasSameData(before, node)) return before
     const { children: beforeChildren, ...beforeFields } = before
     const { children: nextChildren, ...nextFields } = node
     const fields = replaceEqualDeep<object>(beforeFields, nextFields)

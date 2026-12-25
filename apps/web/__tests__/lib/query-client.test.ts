@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { QueryClient } from '@tanstack/react-query'
+import { onlineManager, QueryClient } from '@tanstack/react-query'
 import { createQueryClient, getQueryClient } from '@/lib/query-client'
 import { ApiError } from '@/lib/api-fetch'
 import { gamificationKeys, habitKeys } from '@orbit/shared/query'
@@ -8,6 +8,18 @@ describe('createQueryClient', () => {
   it('returns a QueryClient instance', () => {
     const client = createQueryClient()
     expect(client).toBeInstanceOf(QueryClient)
+  })
+
+  it('answers a save at once while the browser is offline, so its button never waits for the network', async () => {
+    const client = createQueryClient()
+    onlineManager.setOnline(false)
+    try {
+      const save = client.getMutationCache().build(client, { mutationFn: () => Promise.reject(new Error('offline')) }).execute(undefined)
+      await expect(Promise.race([save, new Promise((resolve) => { setTimeout(resolve, 50, 'still waits') })])).rejects.toThrow('offline')
+    } finally {
+      onlineManager.setOnline(true)
+      client.clear()
+    }
   })
 
   it('sets staleTime to 5 minutes', () => {
@@ -82,7 +94,7 @@ describe('createQueryClient', () => {
   })
 
   describe('retry logic', () => {
-    it('retries up to 3 times normally', () => {
+    it('retries 2 times, then shows the failure', () => {
       const client = createQueryClient()
       const retryFn = client.getDefaultOptions().queries?.retry as (
         failureCount: number,
@@ -91,8 +103,7 @@ describe('createQueryClient', () => {
 
       expect(retryFn(0, new Error('random error'))).toBe(true)
       expect(retryFn(1, new Error('random error'))).toBe(true)
-      expect(retryFn(2, new Error('random error'))).toBe(true)
-      expect(retryFn(3, new Error('random error'))).toBe(false)
+      expect(retryFn(2, new Error('random error'))).toBe(false)
     })
 
     it('does not retry on 401 errors', () => {

@@ -10,6 +10,7 @@ import { Icon } from '@/components/ui/icon'
 import { Sheet, useSheetHost } from '@/components/ui/sheet'
 import { SwitchTrack } from '@/components/ui/switch'
 import { SIZES } from '@/components/kit/sizes'
+import { useScreen } from '@/components/kit/use-screen'
 import { PaperScope } from '@/components/kit/paper'
 import { createTokensV2, KIT_FONT_SCALE, kitType } from '@/lib/theme'
 import { useAppTheme } from '@/lib/use-app-theme'
@@ -115,7 +116,8 @@ function MenuSheet({ items, onItemPress, onSelect, onClose, title, shortTitle, t
 interface MenuItemsProps { items: readonly MenuItem[]; sheetPresentation: boolean; onActivate: (id: string) => void }
 
 function MenuItems({ items, sheetPresentation, onActivate }: Readonly<MenuItemsProps>) {
-  const layout = menuLayout(items)
+  const { width, left, right, fontScale } = useScreen()
+  const layout = menuLayout(items, { width: width - left - right, fontScale })
   const rows = items.map((item) => <Item key={item.id} item={item} layout={layout} sheetPresentation={sheetPresentation} onActivate={onActivate} />)
   if (!sheetPresentation || layout === 'rows') return rows
   return <View style={layout === 'grid' ? styles.grid : styles.words}>{rows}</View>

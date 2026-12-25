@@ -39,7 +39,7 @@ export function FlowTop({ position, total, progressLabel, onBack, backLabel, onC
     <TopLine>
       {onBack ? <TopTool label={backLabel} onPress={onBack}><ArrowLeft size={24} strokeWidth={2} color={tokens.fg1} /></TopTool> : <View style={styles.tool} />}
       <View accessible accessibilityRole="progressbar" accessibilityLabel={progressLabel} style={styles.steps}>
-        {total > 1 ? Array.from({ length: total }, (_, step) => <View key={step} style={[styles.step, step === position - 1 ? styles.now : null, { backgroundColor: step < position ? tokens.fg1 : tokens.fg4 }]} />) : null}
+        {total > 1 ? Array.from({ length: total }, (_, step) => <View key={step} style={[styles.step, step === position - 1 ? styles.now : null, { backgroundColor: step < position ? tokens.fg1 : tokens.trackEmpty }]} />) : null}
       </View>
       {onClose ? <TopTool label={closeLabel} onPress={onClose}><X size={24} strokeWidth={2} color={tokens.fg1} /></TopTool> : <View style={styles.tool} />}
     </TopLine>

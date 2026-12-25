@@ -54,7 +54,7 @@ export function resolveCalendarEventsDisplayState({
 }>): CalendarEventsDisplayState {
   if (!profileReady) return 'loading'
   if (!enabled) return 'pro-boundary'
-  if (error !== null) return 'failed'
+  if (error !== null && resultStatus === undefined) return 'failed'
   if (isPending) return 'loading'
   if (resultStatus === 'not-connected') return 'not-connected'
   return 'ready'
@@ -77,6 +77,6 @@ export function orderCalendarDayEntries(entries: readonly CalendarDayEntry[]): C
   return [...entries].sort((first, second) => {
     if (!first.dueTime) return second.dueTime ? -1 : 0
     if (!second.dueTime) return 1
-    return first.dueTime.localeCompare(second.dueTime)
+    return first.dueTime < second.dueTime ? -1 : first.dueTime > second.dueTime ? 1 : 0
   })
 }

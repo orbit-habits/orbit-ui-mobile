@@ -3,7 +3,7 @@ import { StyleSheet, Text, View } from 'react-native'
 import Svg, { Circle, Line, Path } from 'react-native-svg'
 import { useTranslation } from 'react-i18next'
 import {
-  CHART_DONUT_SIZE, CHART_DONUT_WIDTH, CHART_LINE_WIDTH, CHART_PAGE_SIZE, CHART_PLOT_HEIGHT, getChartView, type ChartView,
+  CHART_DONUT_SIZE, CHART_DONUT_WIDTH, CHART_LINE_WIDTH, CHART_PAGE_SIZE, CHART_PLOT_HEIGHT, getChartBars, getChartView, type ChartBars, type ChartView,
 } from '@orbit/shared/chat/chart-card-core'
 import type { ChartBlock } from '@orbit/shared/types/chat'
 import { IconButton } from '@/components/ui/icon-button'
@@ -48,26 +48,24 @@ function DonutPlot({ view, tokens }: PlotProps) {
   </View>
 }
 
-function Strokes({ view, tokens, shown }: PlotProps & Readonly<{ shown: number }>) {
-  const rows = view.rows.slice(0, shown)
-  const hot = rows.reduce((best, row, index) => row.sizePercent > rows[best]!.sizePercent ? index : best, 0)
-  const short = rows.length >= 7
-  return <View style={styles.strokes}>
-    {rows.map((row, index) => <View key={row.key} accessible accessibilityLabel={`${row.label}: ${row.value}`} style={styles.stroke}>
-      <View style={styles.strokeSpace}><View style={[styles.strokeBar, { height: `${Math.max(row.sizePercent, 3)}%`, backgroundColor: index === hot ? tokens.primary : tokens.fg1 }]} /></View>
-      <Text style={[styles.strokeLabel, { color: tokens.fg3 }]}>{short ? row.label.slice(0, 1) : row.label}</Text>
+function Strokes({ bars, tokens }: Readonly<{ bars: ChartBars['bars']; tokens: AppTokensV2 }>) {
+  return <View testID="chart-strokes" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={styles.strokes}>
+    {bars.map(bar => <View key={bar.key} style={styles.stroke}>
+      <View style={styles.strokeSpace}><View style={[styles.strokeBar, { height: `${Math.max(bar.sizePercent, 3)}%`, backgroundColor: bar.hot ? tokens.primary : tokens.fg1 }]} /></View>
+      <Text style={[styles.strokeLabel, { color: tokens.fg3 }]}>{bar.short}</Text>
     </View>)}
   </View>
 }
 
-function ChartRows({ view, tokens, shown }: PlotProps & Readonly<{ shown: number }>) {
+function ChartRows({ view, tokens, shown, bars }: PlotProps & Readonly<{ shown: number; bars: ChartBars | null }>) {
   return <View style={styles.rows}>
-    {view.rows.slice(0, shown).map(row => <View key={row.key} accessible accessibilityLabel={`${row.label}: ${row.value}`} style={styles.row}>
+    {view.rows.slice(0, shown).map((row, index) => <View key={row.key} accessible accessibilityLabel={`${row.label}: ${row.value}`} style={styles.row}>
       <View style={styles.rowText}>
         {view.kind === 'donut' ? <View style={[styles.swatch, { backgroundColor: tokens.primary, opacity: row.opacity }]} /> : null}
         <Text style={[styles.label, { color: tokens.fg2 }]}>{row.label}</Text>
-        <Text style={[styles.value, styles.number, { color: tokens.primarySoft }]}>{row.value}</Text>
+        <Text style={[styles.value, styles.number, { color: bars ? tokens.fg1 : tokens.primarySoft }]}>{row.value}</Text>
       </View>
+      {bars?.layout === 'rows' ? <View style={styles.bar}><View style={[styles.barFill, { start: `${row.startPercent}%`, width: `${row.sizePercent}%`, backgroundColor: bars.bars[index]!.hot ? tokens.primary : tokens.fg1 }]} /></View> : null}
     </View>)}
   </View>
 }
@@ -78,15 +76,16 @@ export function ChartCard({ chart }: Readonly<{ chart: ChartBlock }>) {
   const tokens = createTokensV2(currentScheme, currentTheme)
   const view = getChartView(chart, i18n.language)
   const [shown, setShown] = useState(view.firstRows)
+  const bars = view.kind === 'bar' ? getChartBars(view, shown) : null
   return <View style={{ width: '100%' }}>
     <BlockFrame state="resting" title={view.title || t('chat.chart.title')} wrapTitle count={null} items={[]} body={<View style={styles.body}>
       <View testID={`chart-${view.kind}`} accessible accessibilityRole="image" accessibilityLabel={t(`chat.chart.summary.${view.kind}`, view.summary)} style={styles.plot}>
-        {view.unit && view.kind !== 'bar' ? <Text style={[styles.unit, { color: tokens.fg3 }]}>{view.unit}</Text> : null}
+        {view.unit ? <Text style={[styles.unit, { color: tokens.fg3 }]}>{view.unit}</Text> : null}
         {view.kind === 'line' ? <LinePlot view={view} tokens={tokens} /> : null}
         {view.kind === 'donut' ? <DonutPlot view={view} tokens={tokens} /> : null}
       </View>
-      {view.kind === 'bar' && shown > 0 ? <Strokes view={view} tokens={tokens} shown={shown} /> : null}
-      {view.kind !== 'bar' && shown > 0 ? <ChartRows view={view} tokens={tokens} shown={shown} /> : null}
+      {bars?.layout === 'strokes' ? <Strokes bars={bars.bars} tokens={tokens} /> : null}
+      {shown > 0 ? <ChartRows view={view} tokens={tokens} shown={shown} bars={bars} /> : null}
     </View>} actions={shown < view.rows.length ? (
       <IconButton label={t('chat.chart.more')} onClick={() => setShown(count => count + CHART_PAGE_SIZE)}><ChevronDown size={20} strokeWidth={1.5} accessible={false} /></IconButton>
     ) : undefined} />
@@ -112,6 +111,8 @@ const styles = StyleSheet.create({
   value: { flexShrink: 0, fontFamily: 'Geist_400Regular', fontSize: 14 },
   number: { fontVariant: ['tabular-nums'] },
   unit: { fontFamily: 'Geist_400Regular', fontSize: 13 },
+  bar: { height: 8 },
+  barFill: { position: 'absolute', top: 0, bottom: 0, minWidth: 3, borderRadius: 4 },
   strokes: { flexDirection: 'row', height: 132, marginVertical: 4 },
   stroke: { flex: 1, alignItems: 'center' },
   strokeSpace: { flex: 1, width: '100%', justifyContent: 'flex-end', alignItems: 'center' },

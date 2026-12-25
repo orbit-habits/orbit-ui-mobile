@@ -6,6 +6,7 @@ import type {
   UpdateHabitRequest,
   RelativeReminderTime,
 } from '../types/habit'
+import { clockValue, minutesOfClock } from './hour-ruler'
 import { hasHabitMonthDaySchedule, type HabitFormData } from '../validation'
 
 export type { HabitFormData }
@@ -191,6 +192,12 @@ function applyUpdateReminderFields(
   request.scheduledReminders = []
 }
 
+function moveEndTime(habit: Pick<NormalizedHabit, 'dueTime' | 'dueEndTime'>, dueTime: string): string | null {
+  if (!habit.dueTime || !habit.dueEndTime) return null
+  const end = minutesOfClock(dueTime) + minutesOfClock(habit.dueEndTime) - minutesOfClock(habit.dueTime)
+  return end < 24 * 60 ? clockValue(end) : null
+}
+
 /**
  * Builds the habit-update payload that applies an AI reschedule suggestion to a habit. It carries the
  * habit's identity fields (so the existing update path does not wipe them) and overwrites only the
@@ -217,6 +224,8 @@ export function buildRescheduleUpdateRequest(
 
   if (suggestion.dueTime) {
     request.dueTime = suggestion.dueTime
+    const dueEndTime = moveEndTime(habit, suggestion.dueTime)
+    if (dueEndTime) request.dueEndTime = dueEndTime
   } else if (habit.dueTime) {
     request.dueTime = habit.dueTime
     if (habit.dueEndTime) request.dueEndTime = habit.dueEndTime

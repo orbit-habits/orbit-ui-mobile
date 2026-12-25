@@ -1,13 +1,14 @@
-import { useMemo, useState, type ReactNode, type RefObject } from 'react'
+import { useCallback, useMemo, useState, type RefObject } from 'react'
 import { StyleSheet, View } from 'react-native'
 import { useTranslation } from 'react-i18next'
-import type { DialAction, DialHabit, SceneSpec } from '@orbit/shared/contracts/kit'
+import type { DialAction, DialHabit, DialMoon, SceneSpec } from '@orbit/shared/contracts/kit'
 import type { MenuItem } from '@orbit/shared/contracts/overlay'
 import type { NormalizedHabit } from '@orbit/shared/types/habit'
-import { buildHabitRowDateModel, canSkipHabitOnDate, dialFrontAfterCheck, flattenDialRows, getHabitCheckLabelKeys, isHabitDoneForRange, keepDialFront, sceneObjectOf } from '@orbit/shared/utils'
+import { buildDialFacts, buildHabitRowDateModel, canSkipHabitOnDate, dialFrontAfterCheck, flattenDialRows, getHabitCheckLabelKeys, isHabitDoneForRange, keepById, keepDialFront, rescheduleWay, sceneObjectOf } from '@orbit/shared/utils'
 import * as Menu from '@/components/ui/dropdown-menu'
 import { DayDial } from '@/components/kit/day-dial'
 import { SceneSlot } from '@/components/kit/scene-slot'
+import { cheerOrbit } from '@/components/scene'
 import { useTimeFormat } from '@/hooks/use-time-format'
 import { useUIStore } from '@/stores/ui-store'
 import { useSetupSteps } from './use-setup-steps'
@@ -25,10 +26,10 @@ export interface TodayDialProps {
   recentlyCompletedIds: ReadonlySet<string>
   handlers: RefObject<RowActionHandlers>
   onReorder: (habit: NormalizedHabit, direction: -1 | 1) => void
+  canReorder: (habit: NormalizedHabit, direction: -1 | 1) => boolean
   selectedDateStr: string
   todayStr: string
   /** The row above the dial: the day, its count and the list menu. */
-  dayHead?: (progress: DayProgress) => ReactNode
 }
 
 const STEP = 'step:'
@@ -41,7 +42,7 @@ interface Entry {
   hasChildren: boolean
 }
 
-function menuItems(entry: Entry, t: (key: string) => string): MenuItem[] {
+function menuItems(entry: Entry, canMove: (direction: -1 | 1) => boolean, t: (key: string) => string): MenuItem[] {
   const { habit, canSkip, canReschedule } = entry
   const items: MenuItem[] = [{ id: 'edit', label: t('common.edit'), icon: 'pencil' }]
   if (canSkip) items.push({ id: 'skip', label: t('habits.actions.skip'), icon: 'player-skip-forward' })
@@ -52,57 +53,70 @@ function menuItems(entry: Entry, t: (key: string) => string): MenuItem[] {
   items.push({ id: 'select', label: t('common.select'), icon: 'checkbox' })
   if (entry.hasChildren) items.push({ id: 'drill', label: t('habits.actions.openSubHabits'), icon: 'list-tree' })
   items.push({ id: 'open', label: t('today.dial.openHabit'), icon: 'external-link' })
-  items.push({ id: 'earlier', label: t('today.dial.moveEarlier'), icon: 'chevrons-up' })
-  items.push({ id: 'later', label: t('today.dial.moveLater'), icon: 'chevrons-down' })
+  items.push({ id: 'earlier', label: t('today.dial.moveEarlier'), icon: 'chevrons-up', disabled: !canMove(-1) })
+  items.push({ id: 'later', label: t('today.dial.moveLater'), icon: 'chevrons-down', disabled: !canMove(1) })
   items.push({ id: 'delete', label: t('habits.actions.delete'), icon: 'trash', destructive: true })
   return items.filter((item) => item.id !== 'open' || habit.id)
 }
 
 /** The day as a dial: the habits are moons on the orbit, and the habit in front has its check. */
-export function TodayDial({ roots, getVisibleChildren, getChildrenProgress, openIds, onToggleOpen, recentlyCompletedIds, handlers, onReorder, selectedDateStr, todayStr, dayHead }: Readonly<TodayDialProps>) {
-  const { t } = useTranslation()
+export function TodayDial({ roots, getVisibleChildren, getChildrenProgress, openIds, onToggleOpen, recentlyCompletedIds, handlers, onReorder, canReorder, selectedDateStr, todayStr }: Readonly<TodayDialProps>) {
+  const { t, i18n } = useTranslation()
   const { displayTime } = useTimeFormat()
   const [chosen, setChosen] = useState<string | null>(null)
   const [menuId, setMenuId] = useState<string | null>(null)
   const [skipping, setSkipping] = useState<ReadonlySet<string>>(new Set())
   const setup = useSetupSteps(selectedDateStr === todayStr)
-  const stepMoons = useMemo<DialHabit[]>(() => (setup?.items ?? []).map((item) => ({ id: STEP + item.key, emoji: '', title: t(`today.setupChecklist.items.${item.key}`), done: item.done, step: true, loggable: !item.done })), [setup?.items, t])
-
-  const entries = useMemo<Entry[]>(() => flattenDialRows(roots, getVisibleChildren, openIds).filter(({ habit }) => !skipping.has(habit.id)).map(({ habit, depth, hasChildren }) => {
+  const steps = setup?.items
+  const rows = useMemo(() => flattenDialRows(roots, getVisibleChildren, openIds).filter(({ habit }) => !skipping.has(habit.id)), [roots, getVisibleChildren, openIds, skipping])
+  const rowOf = useMemo(() => new Map(rows.map((row) => [row.habit.id, row])), [rows])
+  const items = useMemo<(DialMoon & { done: boolean })[]>(() => [
+    ...rows.map(({ habit, depth }) => ({ id: habit.id, done: isHabitDoneForRange(habit) || recentlyCompletedIds.has(habit.id), child: depth > 0 })),
+    ...(steps ?? []).map((item) => ({ id: STEP + item.key, done: item.done, step: true })),
+  ], [rows, recentlyCompletedIds, steps])
+  const build = useCallback((id: string): Entry | undefined => {
+    const row = rowOf.get(id)
+    if (!row) return undefined
+    const { habit, depth, hasChildren } = row
     const done = isHabitDoneForRange(habit) || recentlyCompletedIds.has(habit.id)
     const model = buildHabitRowDateModel(habit, selectedDateStr, todayStr)
     const progress = hasChildren ? getChildrenProgress(habit.id) : undefined
-    const dial: DialHabit = {
-      id: habit.id,
-      emoji: habit.emoji ?? '',
-      title: habit.title,
-      meta: habit.dueTime ? displayTime(habit.dueTime) : undefined,
-      object: sceneObjectOf(habit.emoji),
-      done,
-      late: habit.isOverdue && !done ? t('habits.overdue') : undefined,
-      parts: progress && progress.total > 0 ? { ...progress, label: t('habits.rowProgress', progress) } : undefined,
-      child: depth > 0,
-      expanded: hasChildren ? openIds.has(habit.id) : undefined,
-      loggable: model.canLog || done,
-    }
+    const parts = progress && progress.total > 0 ? { ...progress, label: t('habits.rowProgress', progress) } : undefined
     return {
       habit,
-      dial,
       hasChildren,
+      dial: {
+        id,
+        emoji: habit.emoji ?? '',
+        title: habit.title,
+        ...buildDialFacts(habit, { done, hasChildren, partsLabel: parts?.label, selectedDate: selectedDateStr, today: todayStr, locale: i18n.language, displayTime, t }),
+        object: sceneObjectOf(habit.emoji),
+        done,
+        parts,
+        child: depth > 0,
+        slip: habit.isBadHabit,
+        expanded: hasChildren ? openIds.has(id) : undefined,
+        loggable: model.canLog || done,
+      },
       canSkip: !model.completionReadOnly && !habit.isGeneral && canSkipHabitOnDate(habit, selectedDateStr, todayStr),
-      canReschedule: !model.completionReadOnly && !habit.isGeneral && !done,
+      canReschedule: rescheduleWay(habit, { readOnly: model.completionReadOnly, done }) !== null,
     }
-  }), [roots, getVisibleChildren, getChildrenProgress, openIds, recentlyCompletedIds, selectedDateStr, todayStr, displayTime, t, skipping])
+  }, [rowOf, getChildrenProgress, openIds, recentlyCompletedIds, selectedDateStr, todayStr, displayTime, t, i18n.language])
+  const entryOf = useMemo(() => keepById(build), [build])
+  const habitOf = useMemo(() => keepById((id: string): DialHabit | undefined => {
+    const step = steps?.find((item) => STEP + item.key === id)
+    return step ? { id, emoji: '', title: t(`today.setupChecklist.items.${step.key}`), done: step.done, step: true, loggable: !step.done } : entryOf(id)?.dial
+  }), [entryOf, steps, t])
 
-  const items = useMemo(() => [...entries.map(({ dial }) => ({ id: dial.id, done: dial.done, child: dial.child })), ...stepMoons.map((moon) => ({ id: moon.id, done: moon.done }))], [entries, stepMoons])
-  const front = keepDialFront(items, chosen)
-  const frontIndex = Math.max(0, items.findIndex((item) => item.id === front))
-  const entryOf = (id: string) => entries.find((entry) => entry.dial.id === id)
-  const scene = useMemo<SceneSpec>(() => ({ act: 'dial', front: frontIndex, objects: [...entries.map((entry) => entry.dial.object ?? null), ...stepMoons.map(() => null)] }), [entries, stepMoons, frontIndex])
-  const tops = entries.filter((entry) => !entry.dial.child)
-  const progress = { done: tops.filter((entry) => entry.dial.done).length, total: tops.length }
+  const placeOf = useMemo(() => new Map(items.map((item, place) => [item.id, place])), [items])
+  const firstOpen = useMemo(() => keepDialFront(items, null), [items])
+  const front = chosen !== null && placeOf.has(chosen) ? chosen : firstOpen
+  const frontIndex = front === null ? 0 : placeOf.get(front) ?? 0
+  const objects = useMemo(() => items.map((item) => sceneObjectOf(rowOf.get(item.id)?.habit.emoji) ?? null), [items, rowOf])
+  const scene = useMemo<SceneSpec>(() => ({ act: 'dial', front: frontIndex, objects }), [objects, frontIndex])
 
   const skip = (habit: NormalizedHabit) => {
+    setChosen(dialFrontAfterCheck(items, habit.id, true))
     setSkipping((now) => new Set(now).add(habit.id))
     void handlers.current.skip(habit).finally(() => setSkipping((now) => { const next = new Set(now); next.delete(habit.id); return next }))
   }
@@ -118,6 +132,7 @@ export function TodayDial({ roots, getVisibleChildren, getChildrenProgress, open
     const next = !entry.dial.done
     void handlers.current.toggle(entry.habit, next ? 'log' : 'unlog')
     setChosen(dialFrontAfterCheck(items, id, next))
+    if (next && !entry.habit.isBadHabit) cheerOrbit()
   }
   const run = (entry: Entry, id: string) => {
     const act = handlers.current
@@ -142,7 +157,7 @@ export function TodayDial({ roots, getVisibleChildren, getChildrenProgress, open
     const list: DialAction[] = []
     if (entry.canSkip) list.push({ id: 'skip', icon: SkipForward, label: t('habits.actions.skip'), onPress: () => skip(entry.habit) })
     if (entry.canReschedule) list.push({ id: 'reschedule', icon: CalendarEvent, label: t('habits.actions.rescheduleAstra'), onPress: () => handlers.current.reschedule(entry.habit) })
-    list.push({ id: 'more', icon: MoreHorizontal, iconOnly: true, label: t('habits.actions.moreShort'), name: t('habits.actions.more'), onPress: () => setMenuId(id) })
+    list.push({ id: 'more', icon: MoreHorizontal, label: t('habits.actions.more'), onPress: () => setMenuId(id) })
     return list
   }
   const checkLabel = (id: string) => {
@@ -156,12 +171,12 @@ export function TodayDial({ roots, getVisibleChildren, getChildrenProgress, open
 
   return (
     <View style={styles.fill}>
-      {dayHead?.(progress)}
       <DayDial
-        habits={[...entries.map((entry) => entry.dial), ...stepMoons]}
+        habits={items}
+        habitOf={habitOf}
         front={front}
         onFront={setChosen}
-        onOpen={(id) => { const entry = entryOf(id); if (entry) handlers.current.detail(entry.habit) }}
+        onOpen={(id) => { const entry = entryOf(id); if (entry) handlers.current.detail(entry.habit); else check(id) }}
         onToggleParts={onToggleOpen}
         onCheck={check}
         actions={actions}
@@ -170,7 +185,7 @@ export function TodayDial({ roots, getVisibleChildren, getChildrenProgress, open
       />
       <SceneSlot scene={scene} talk />
       <Menu.Root open={menuEntry !== undefined} onOpenChange={(open) => { if (!open) setMenuId(null) }}>
-        {menuEntry ? <Menu.Content title={menuEntry.habit.title || t('habits.actions.menuTitle')} titleMode="typed" items={menuItems(menuEntry, t)} onSelect={(id) => { setMenuId(null); run(menuEntry, id) }} /> : null}
+        {menuEntry ? <Menu.Content title={menuEntry.habit.title || t('habits.actions.menuTitle')} titleMode="typed" items={menuItems(menuEntry, (direction) => canReorder(menuEntry.habit, direction), t)} onSelect={(id) => { setMenuId(null); run(menuEntry, id) }} /> : null}
       </Menu.Root>
     </View>
   )

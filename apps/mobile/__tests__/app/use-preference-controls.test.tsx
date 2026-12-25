@@ -7,6 +7,7 @@ import type { Profile } from '@orbit/shared/types/profile'
 import { usePreferenceControls } from '@/app/use-preference-controls'
 import { setAccountId } from '@/lib/account-scope'
 import { getAccountGeneration } from '@/lib/session-epoch'
+import { useAppToastStore } from '@/stores/app-toast-store'
 
 const TestRenderer = require('react-test-renderer')
 
@@ -122,6 +123,7 @@ function asMutation(mutation: unknown): CapturedMutation {
 
 describe('usePreferenceControls', () => {
   beforeEach(() => {
+    useAppToastStore.getState().dismissAllToasts()
     setAccountId(null)
     mocks.profile = undefined
     mocks.language = 'en'
@@ -182,6 +184,7 @@ describe('usePreferenceControls', () => {
     expect(mocks.changeLanguage).toHaveBeenNthCalledWith(2, 'en')
     expect(hook.current.selectedLanguage).toBe('en')
     expect(mocks.patchProfile).not.toHaveBeenCalled()
+    expect(useAppToastStore.getState().currentToast?.toast.message, 'the word says why it went back').toBeTruthy()
   })
 
   it('optimistically updates the week start and rolls back on error', async () => {
@@ -195,6 +198,7 @@ describe('usePreferenceControls', () => {
 
     weekStartMutation.onError?.(new Error('boom'), 1, { previous: 0 })
     expect(mocks.patchProfile).toHaveBeenLastCalledWith({ weekStartDay: 0 })
+    expect(useAppToastStore.getState().currentToast?.toast.message, 'the word says why it went back').toBeTruthy()
   })
 
   it('wires the week-start mutation to the queued endpoint', async () => {

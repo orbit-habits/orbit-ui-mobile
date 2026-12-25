@@ -6,6 +6,9 @@ import { useRouter, useLocalSearchParams } from 'expo-router'
 import { useAppTheme } from '@/lib/use-app-theme'
 import { createTokensV2 } from '@/lib/theme'
 import { buildUpgradeHref } from '@/lib/upgrade-route'
+import { notionConnectionLabel } from '@orbit/shared/types/notion-connection'
+import { ListRow } from '@/components/ui/list-row'
+import { SettingsGroup } from '@/components/ui/settings-group'
 import { useNotionConnectionController } from './astra-settings-controller'
 import { NotionConnectionSheet } from './notion-connection-sheet'
 
@@ -36,6 +39,7 @@ export function AstraConnections({ hasProAccess, request = 0 }: Readonly<{ hasPr
   const openUrl = (url: string) => { void Linking.openURL(url).catch(() => setLaunchFailed(true)) }
   const error = [callbackFailed, launchFailed, controller.connection.isError].some(Boolean)
   return <View>
+    {controller.visible && hasProAccess ? <SettingsGroup><ListRow placement="column" textMode="label" title={t('profile.connections.notion')} value={controller.connection.isLoading ? undefined : t(notionConnectionLabel(controller.connection.data))} onClick={openNotion} /></SettingsGroup> : null}
     <Text accessibilityLiveRegion="polite" style={[styles.body, { color: tokens.statusBadText }]}>{error && controller.enabled ? t('profile.connections.error') : ''}</Text>
     {open ? <NotionConnectionSheet callbackFailed={callbackFailed} controller={controller} onClose={() => { controller.authorize.reset(); setOpen(false) }} onAuthorize={connect} onOpenUrl={openUrl} /> : null}
   </View>

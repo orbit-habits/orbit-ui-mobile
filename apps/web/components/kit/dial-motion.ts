@@ -1,0 +1,218 @@
+'use client'
+
+import { useCallback, useEffect, useLayoutEffect, useRef, type KeyboardEvent, type PointerEvent } from 'react'
+import { flushSync } from 'react-dom'
+import { DIAL_INNER, dialAcross, dialEdges, dialFit, dialLift, dialPlaces, dialSeen, dialTight, type DialLayout, type DialPlace, type DialRing, type DialSpan } from '@orbit/shared/utils'
+
+const DRAG_STEP = 46
+const WHEEL_STEP = 46
+const TAP = 8
+const WHEEL_IDLE = 140
+const JUMP = 4
+const FOLLOW = { omega: 30, zeta: 1 }
+const SETTLE = { omega: 13, zeta: 0.8 }
+const SUBSTEP = 1 / 240
+
+/** What the motion needs to know about the day. The habits that are not in `span` are not drawn. */
+export interface DialView {
+  count: number
+  index: number
+  layout: DialLayout
+  ring: DialRing
+  span: DialSpan
+  isPart: (index: number) => boolean
+  isStep: (index: number) => boolean
+  onTurn: (index: number) => void
+}
+
+interface Seat { places: DialPlace[]; lift: number }
+
+interface Motion {
+  pos: number
+  vel: number
+  goal: number
+  shown: number
+  live: boolean
+  frame: number
+  idle: number
+  dragged: boolean
+  drag: { y: number; from: number; moved: boolean } | null
+  seats: Map<number, Seat>
+  edges: readonly [number, number]
+  height: number
+  moons: HTMLElement | null
+  rings: HTMLElement[]
+}
+
+const clamp = (value: number, low: number, high: number) => Math.max(low, Math.min(high, value))
+const still = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
+
+function seatAt(view: DialView, { seats, height }: Motion, front: number): Seat {
+  let seat = seats.get(front)
+  if (!seat) {
+    const places = dialPlaces(view.isPart, front, view.layout, view.span, view.ring)
+    seat = { places, lift: dialLift(places, view.layout, view.isStep, front, view.span.from, height || undefined) }
+    seats.set(front, seat)
+  }
+  return seat
+}
+
+function paint(motion: Motion, view: DialView) {
+  if (!motion.moons || view.count === 0) return
+  const pos = clamp(motion.pos, 0, view.count - 1)
+  const from = Math.floor(pos)
+  const part = pos - from
+  const a = seatAt(view, motion, from)
+  const b = part > 0 ? seatAt(view, motion, Math.min(from + 1, view.count - 1)) : a
+  const lift = a.lift + (b.lift - a.lift) * part
+  const edges = dialFit(motion.edges, view.layout, motion.height, lift)
+  for (let k = 0; k < motion.moons.children.length; k += 1) {
+    const moon = motion.moons.children[k] as HTMLElement
+    const start = a.places[k]
+    const end = b.places[k]
+    if (!start || !end) continue
+    const y = start.y + (end.y - start.y) * part
+    const across = dialAcross(y, view.layout, view.ring) + (view.isPart(view.span.from + k) ? DIAL_INNER : 0)
+    moon.style.transform = `translateY(${(y - lift).toFixed(2)}px)`
+    moon.style.opacity = dialSeen(y, edges, view.layout).toFixed(3)
+    ;(moon.firstElementChild as HTMLElement).style.transform = `translateX(${across.toFixed(2)}px)`
+  }
+  for (const ring of motion.rings) ring.style.transform = `translateY(${(-lift).toFixed(2)}px)`
+}
+
+function integrate(motion: Motion, seconds: number) {
+  const { omega, zeta } = motion.live ? FOLLOW : SETTLE
+  for (let left = seconds; left > 0; left -= SUBSTEP) {
+    const dt = Math.min(SUBSTEP, left)
+    motion.vel += (omega * omega * (motion.goal - motion.pos) - 2 * zeta * omega * motion.vel) * dt
+    motion.pos += motion.vel * dt
+  }
+}
+
+/**
+ * The turn of the day. One number, `pos`, moves with a spring, a drag, a wheel or a key, and each frame writes the
+ * transform and the opacity of the few habits that are drawn from it. No frame renders React.
+ */
+export function useDialMotion(view: DialView) {
+  const root = useRef<HTMLDivElement>(null)
+  const latest = useRef(view)
+  const motion = useRef<Motion>({
+    pos: view.index, vel: 0, goal: view.index, shown: view.index, live: false, frame: 0, idle: 0, dragged: false, drag: null,
+    seats: new Map(), edges: [0, 0], height: 0, moons: null, rings: [],
+  })
+
+  const draw = useCallback(() => paint(motion.current, latest.current), [])
+
+  const run = useCallback(() => {
+    const m = motion.current
+    if (m.frame) return
+    let last = performance.now()
+    const tick = (now: number) => {
+      integrate(m, Math.min(0.05, (now - last) / 1000))
+      last = now
+      const settled = Math.abs(m.goal - m.pos) < 0.0005 && Math.abs(m.vel) < 0.005
+      if (settled) { m.pos = m.goal; m.vel = 0; m.frame = 0 } else m.frame = requestAnimationFrame(tick)
+      draw()
+    }
+    m.frame = requestAnimationFrame(tick)
+  }, [draw])
+
+  const aim = useCallback((goal: number) => {
+    const m = motion.current
+    m.goal = clamp(goal, 0, latest.current.count - 1)
+    if (Math.abs(m.goal - m.pos) > JUMP) { m.pos = m.goal - Math.sign(m.goal - m.pos) * JUMP; m.vel = 0 }
+    const next = Math.round(m.goal)
+    if (next !== m.shown) { m.shown = next; flushSync(() => latest.current.onTurn(next)) }
+    if (still()) { m.pos = m.goal; m.vel = 0; draw() } else run()
+  }, [draw, run])
+
+  useLayoutEffect(() => {
+    latest.current = view
+    const m = motion.current
+    m.seats.clear()
+    m.edges = dialEdges(view.layout, dialTight(view.isPart, view.layout, view.span), view.ring)
+    m.height = root.current?.offsetHeight ?? 0
+    m.moons = root.current?.querySelector<HTMLElement>('.k-moons') ?? null
+    m.rings = Array.from(root.current?.querySelectorAll<HTMLElement>('.k-way, .k-hub') ?? [])
+    draw()
+  })
+
+  useEffect(() => {
+    const element = root.current!
+    const watch = new ResizeObserver(() => { motion.current.height = element.offsetHeight; motion.current.seats.clear(); draw() })
+    watch.observe(element)
+    return () => watch.disconnect()
+  }, [draw])
+
+  useEffect(() => {
+    const m = motion.current
+    m.shown = view.index
+    if (Math.round(m.goal) !== view.index || m.goal > view.count - 1) aim(view.index)
+  }, [view.index, view.count, aim])
+
+  useEffect(() => {
+    const element = root.current!
+    const m = motion.current
+    const onWheel = (event: WheelEvent) => {
+      event.preventDefault()
+      const pixels = event.deltaMode === 1 ? event.deltaY * 16 : event.deltaY
+      m.live = true
+      aim(m.goal + clamp(pixels / WHEEL_STEP, -1, 1))
+      window.clearTimeout(m.idle)
+      m.idle = window.setTimeout(() => { m.live = false; aim(Math.round(m.goal)) }, WHEEL_IDLE)
+    }
+    // WHY: the wheel turns the day and must not scroll the page. A React wheel listener is passive. https://github.com/facebook/react/issues/14856
+    // eslint-disable-next-line local/no-scroll-listener-motion -- a wheel step is an input, like an arrow key, and the frame loop drives the motion
+    element.addEventListener('wheel', onWheel, { passive: false })
+    return () => { element.removeEventListener('wheel', onWheel); window.clearTimeout(m.idle); cancelAnimationFrame(m.frame); m.frame = 0 }
+  }, [aim])
+
+  const release = () => {
+    const m = motion.current
+    const moved = m.drag?.moved
+    m.drag = null
+    if (!moved) return
+    m.live = false
+    aim(Math.round(m.goal))
+    // WHY: the click of the same press comes after its pointerup, and the next key must open the habit. https://www.w3.org/TR/pointerevents3/#click-auxclick-and-contextmenu-events
+    window.setTimeout(() => { m.dragged = false }, 0)
+  }
+  const turn = (event: PointerEvent<HTMLDivElement>) => {
+    const m = motion.current
+    const start = m.drag
+    if (!start) return
+    if (event.pointerType === 'mouse' && event.buttons === 0) { release(); return }
+    const distance = event.clientY - start.y
+    if (!start.moved && Math.abs(distance) < TAP) return
+    if (!start.moved) { start.moved = true; m.dragged = true; m.live = true; event.currentTarget.setPointerCapture(event.pointerId) }
+    m.pos = clamp(start.from - distance / DRAG_STEP, 0, latest.current.count - 1)
+    m.vel = 0
+    aim(m.pos)
+    draw()
+  }
+
+  return {
+    root,
+    dragged: () => motion.current.dragged,
+    aim,
+    handlers: {
+      onPointerDown: (event: PointerEvent) => {
+        if (event.button !== 0) return
+        const m = motion.current
+        m.drag = { y: event.clientY, from: m.pos, moved: false }
+        m.dragged = false
+      },
+      onPointerMove: turn,
+      onPointerUp: release,
+      onPointerCancel: release,
+      onKeyDown: (event: KeyboardEvent) => {
+        const count = latest.current.count
+        const step = { ArrowDown: 1, ArrowUp: -1, Home: -count, End: count }[event.key]
+        if (step === undefined) return
+        event.preventDefault()
+        aim(Math.round(motion.current.goal) + step)
+        requestAnimationFrame(() => root.current?.querySelector<HTMLElement>('[data-front] [data-dial-open]')?.focus())
+      },
+    },
+  }
+}

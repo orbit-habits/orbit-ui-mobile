@@ -89,6 +89,7 @@ const SUGGESTION_GAP = 8
 
 function SuggestionStrip({ suggestions: all, label, layout: arrangement = 'line' }: Readonly<Pick<ComposerProps, 'suggestions'> & { label: string; layout?: 'list' | 'line' }>) {
   const suggestions = arrangement === 'list' ? all.slice(0, 3) : all
+  const drawnChips = suggestions.map(({ id, label: words }) => `${id} ${words}`).join('\n')
   const layoutRef = useRef<HTMLDivElement>(null)
   const [layout, setLayout] = useState({ availableWidth: 0, shown: Number.MAX_SAFE_INTEGER })
   useEffect(() => {
@@ -106,7 +107,7 @@ function SuggestionStrip({ suggestions: all, label, layout: arrangement = 'line'
     observer.observe(host)
     host.querySelectorAll('[data-suggestion-content]').forEach(content => observer.observe(content))
     return () => observer.disconnect()
-  }, [suggestions])
+  }, [drawnChips])
   const maxWidth = layout.availableWidth > 0 ? layout.availableWidth : undefined
   return (
     <div ref={layoutRef} data-composer-suggestion-row className="min-w-0">
@@ -141,7 +142,7 @@ function SuggestionStrip({ suggestions: all, label, layout: arrangement = 'line'
   )
 }
 
-function RecordingTimer() {
+export function RecordingTimer() {
   const [elapsed, setElapsed] = useState('00:00')
   useEffect(() => subscribeComposerRecordingTime(setElapsed), [])
   return <span role="timer" aria-live="off" className="shrink-0 text-sm font-medium tabular-nums text-[var(--fg-2)]">{elapsed}</span>
@@ -157,7 +158,7 @@ function VoiceStatus({ state, words }: Readonly<{ state: 'recording' | 'transcri
 }
 
 function handleSendKeyDown(event: import('react').KeyboardEvent<HTMLTextAreaElement>, props: ComposerProps) {
-  if (event.key !== 'Enter' || event.shiftKey) return
+  if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return
   event.preventDefault()
   submitComposerFromKeyboard(props)
 }
@@ -301,7 +302,8 @@ function ComposerInputRow({ props }: Readonly<{ props: WebComposerProps }>) {
     inputRef.current?.focus()
     inputRef.current?.setSelectionRange(props.inputSelection.start, props.inputSelection.end)
   }, [props.inputSelection])
-  const { words, state } = props
+  const { state } = props
+  const { placeholder, placeholderShort } = props.words
   useEffect(() => {
     const input = inputRef.current
     if (!input) return
@@ -314,19 +316,17 @@ function ComposerInputRow({ props }: Readonly<{ props: WebComposerProps }>) {
       context.letterSpacing = style.letterSpacing
       const fits = (text: string) => context.measureText(text).width <= availableWidth
       const largeText = parseFloat(style.fontSize) > 16 * 1.3
-      const { placeholder, placeholderShort } = words
       if (largeText || fits(placeholder)) input!.placeholder = placeholder
       else input!.placeholder = placeholderShort && fits(placeholderShort) ? placeholderShort : state === 'offline' || state === 'atLimit' ? '' : placeholder
     }
     const observer = new ResizeObserver(updatePlaceholder)
     observer.observe(input)
     document.fonts.addEventListener('loadingdone', updatePlaceholder)
-    updatePlaceholder()
     return () => {
       observer.disconnect()
       document.fonts.removeEventListener('loadingdone', updatePlaceholder)
     }
-  }, [state, words])
+  }, [state, placeholder, placeholderShort])
   const inputDisabled = !isComposerEditable(props.state)
   const isRecording = props.state === 'recording'
   const isTranscribing = props.state === 'transcribing'

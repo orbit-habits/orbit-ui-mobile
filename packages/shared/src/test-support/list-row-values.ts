@@ -37,7 +37,7 @@ export function listRowValueCases(locale: string, t: Translate): ValueCase[] {
     { surface: 'habit schedule', props: { title: t('habits.detail.schedule'), value: computeHabitFrequencyLabel(habit, t)!, placement: 'column' } },
     { surface: 'habit long schedule', props: { title: t('habits.detail.schedule'), value: schedule!, placement: 'column' } },
     { surface: 'habit slip alert', props: { title: t('habits.detail.slipAlert'), description: t('habits.detail.slipAlertDescription'), value: t('habits.detail.proGate') } },
-    { surface: 'habit linked goals', props: { title: t('habits.detail.linkedGoals'), value: t('habits.detail.noValue') } },
+    { surface: 'habit linked goals', props: { title: t('habits.detail.linkedGoals'), value: t('habits.detail.noneGoals') } },
     { surface: 'habit tag picker', props: { title: t('habits.form.tags'), value: selected, placement: 'column' } },
     { surface: 'habit form Pro', props: { title: t('common.upgrade'), value: t('common.proBadge'), placement: 'column' } },
     { surface: 'API key prefix', props: { title: habit.title, value: 'orbit_sk_…', icon: 'key', compact: true, wrapTitle: true, chevron: false, action: { icon: 'trash', label: t('common.delete'), onPress: open, danger: true } } },

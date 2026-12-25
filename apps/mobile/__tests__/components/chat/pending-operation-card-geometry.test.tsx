@@ -43,22 +43,22 @@ const locales = ['en', 'pt-BR'] as const
 const deletionSubjects = [
   { subject: 'habits', capabilityId: 'habits.bulk.delete', actionKey: 'deleteHabits',
     english: ['The habit and everything inside it leave your list.', '# habits and everything inside them leave your list.'],
-    portuguese: ['O hábito e tudo o que há nele serão removidos da sua lista.', '# hábitos e tudo o que há neles serão removidos da sua lista.'] },
+    portuguese: ['O hábito e tudo o que há nele saem da sua lista.', '# hábitos e tudo o que há neles saem da sua lista.'] },
   { subject: 'goals', capabilityId: 'goals.delete', actionKey: 'deleteGoal',
     english: ['The goal leaves your list.', '# goals leave your list.'],
-    portuguese: ['A meta será removida da sua lista.', '# metas serão removidas da sua lista.'] },
+    portuguese: ['A meta sai da sua lista.', '# metas saem da sua lista.'] },
   { subject: 'tags', capabilityId: 'tags.delete', actionKey: 'deleteTag',
     english: ['The tag leaves your list.', '# tags leave your list.'],
-    portuguese: ['A tag será removida da sua lista.', '# tags serão removidas da sua lista.'] },
+    portuguese: ['A tag sai da sua lista.', '# tags saem da sua lista.'] },
   { subject: 'alerts', capabilityId: 'notifications.delete', actionKey: 'deleteNotifications',
     english: ['The alert leaves your list.', '# alerts leave your list.'],
-    portuguese: ['O aviso será removido da sua lista.', '# avisos serão removidos da sua lista.'] },
+    portuguese: ['O aviso sai da sua lista.', '# avisos saem da sua lista.'] },
   { subject: 'memories', capabilityId: 'user-facts.delete', actionKey: 'deleteUserFacts',
     english: ['The memory leaves your list.', '# memories leave your list.'],
-    portuguese: ['A memória será removida da sua lista.', '# memórias serão removidas da sua lista.'] },
+    portuguese: ['A memória sai da sua lista.', '# memórias saem da sua lista.'] },
   { subject: 'templates', capabilityId: 'checklist-templates.write', actionKey: 'deleteChecklistTemplate',
     english: ['The template leaves your list.', '# templates leave your list.'],
-    portuguese: ['O modelo será removido da sua lista.', '# modelos serão removidos da sua lista.'] },
+    portuguese: ['O modelo sai da sua lista.', '# modelos saem da sua lista.'] },
 ]
 const countedActions = ['createHabits', 'rescheduleHabits', 'updateHabitEmojis', 'setCalendarSync', 'dismissCalendarImport', 'markAllNotificationsRead']
 const originalOperation = makeHeldHabitMessage().pendingOperations![0]!
@@ -98,6 +98,8 @@ function expectTrailingLines(bounds: ReturnType<ReturnType<typeof Yoga.Node.crea
 
 afterEach(async () => { vi.useRealTimers(); __setWindowDimensions({ width: 412, height: 915, scale: 1, fontScale: 1 }); await i18n.changeLanguage('en'); vi.clearAllMocks() })
 
+const MARK_ROOM = 24 + 8
+
 describe('Pending preview geometry on Android', () => {
   it.each([320, 412].flatMap(width => locales.flatMap(locale => [1, 2].map(scale => ({ width, locale, scale })))))('keeps the finished task words at their pending width and breaks its summary only between words at $width in $locale with text scale $scale', async ({ width, locale, scale }) => {
     __setWindowDimensions({ width, height: 1800, scale: 1, fontScale: scale })
@@ -115,7 +117,7 @@ describe('Pending preview geometry on Android', () => {
       expect(renderedText(tree.toJSON())).toContain(i18n.t('blockFrame.status.done'))
       expect(renderedText(tree.toJSON())).toContain(i18n.t('chat.action.open'))
       const done = summaryOf()
-      expect(done.width).toBeGreaterThanOrEqual(pending.width - 0.5)
+      expect(done.width, 'the finished words stand beside the mark of the habit and lose no other room').toBeGreaterThanOrEqual(pending.width - MARK_ROOM - 0.5)
       for (const word of done.label.split(' ').filter(Boolean)) {
         expect(regularTextWidth(word, 12 * scale), word).toBeLessThanOrEqual(done.width)
       }

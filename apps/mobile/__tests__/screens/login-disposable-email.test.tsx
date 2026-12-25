@@ -38,7 +38,7 @@ const mounted: ReactTestRenderer[] = []
 let responses: Record<string, () => Response>
 
 const textOf = (node: Node): string => node.findAll((child) => (child.type as unknown) === 'Text').map((child) => [child.props.children].flat().join('')).join('')
-const alerts = (root: Node) => root.findAll((node) => (node.type as unknown) === 'Text' && node.props.accessibilityRole === 'alert').map(textOf)
+const alerts = (root: Node) => root.findAll((node) => typeof node.type === 'string' && node.props.accessibilityRole === 'alert').map((node) => node.findAll((child) => (child.type as unknown) === 'Text').map(textOf))
 const button = (root: Node, label: string) => root.findAll((node) => (node.type as unknown) === 'Pressable' && node.props.accessibilityRole === 'button').find((node) => textOf(node) === label)!
 const emailField = (root: Node) => root.findAll((node) => (node.type as unknown) === 'TextInput')[0]!
 const propsOf = (node: Node) => node.props as { onPress: () => void; onChangeText: (value: string) => void; accessibilityHint?: string; value?: string }

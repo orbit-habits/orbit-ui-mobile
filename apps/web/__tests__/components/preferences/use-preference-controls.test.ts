@@ -152,6 +152,7 @@ describe('usePreferenceControls', () => {
     expect(reloadMock).not.toHaveBeenCalled()
     await waitFor(() => expect(result.current.selectedLanguage).toBe('en'))
     expect(document.cookie).toContain('i18n_locale=en')
+    expect(toast()?.message, 'the word says why it went back').toBeTruthy()
   })
 
   it('keeps the next account locale after an account switch refusal', async () => {
@@ -207,6 +208,7 @@ describe('usePreferenceControls', () => {
     })
 
     await waitFor(() => expect(result.current.profile?.weekStartDay).toBe(0))
+    expect(toast()?.message, 'the word says why it went back').toBeTruthy()
   })
 
   it('writes and rolls back the profile clock choice', async () => {

@@ -19,7 +19,7 @@ export default function ProfilePage() {
     const destination = getProfileSectionDestination(searchParams.toString(), globalThis.location.hash)
     if (destination) router.replace(destination)
   }, [router, searchParams])
-  const { profile, isLoading, isError, refetch } = useProfile()
+  const { profile, isLoading, refetch } = useProfile()
   // WHY: A failed read starts again when a row mounts its own observer, which sets the query back to pending. The skeleton shows only before the first end of a read, so the rows stay mounted. https://tanstack.com/query/v5/docs/framework/react/guides/query-retries
   const [read, setRead] = useState(false)
   if (!isLoading && !read) setRead(true)
@@ -36,7 +36,7 @@ export default function ProfilePage() {
       talk
     >
       <div className="flex flex-col pt-8 lg:pt-16" style={{ gap: 24 }}>
-        {isError && !profile ? <InlineLoadError message={t('errors.loadProfile')} onRetry={() => void refetch()} /> : null}
+        {!profile ? <InlineLoadError message={t('errors.loadProfile')} onRetry={() => void refetch()} /> : null}
         {profile ? <ProfileUsage profile={profile} /> : null}
         <div className="lg:hidden"><ProfileRows /></div>
       </div>

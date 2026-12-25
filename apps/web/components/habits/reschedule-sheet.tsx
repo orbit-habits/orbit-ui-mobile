@@ -1,7 +1,5 @@
 'use client'
 
-import { OrbitMascot } from '@/components/ui/orbit-mascot'
-
 import { useCallback } from 'react'
 import { useRouter } from 'next/navigation'
 import { useLocale, useTranslations } from 'next-intl'
@@ -14,7 +12,7 @@ import type { NormalizedHabit } from '@orbit/shared/types/habit'
 import { buildRescheduleUpdateRequest } from '@/lib/habit-request-builders'
 import { Sheet } from '@/components/ui/sheet'
 import { useSheetHost } from '@/hooks/use-sheet-host'
-import { Badge } from '@/components/ui/badge'
+import { Lead } from '@/components/kit/words'
 import { Skeleton } from '@/components/ui/skeleton'
 import { PillButton } from '@/components/ui/pill-button'
 import { useIsWideDesktop } from '@/hooks/use-is-desktop'
@@ -85,7 +83,6 @@ export function RescheduleSheet({ open, onOpenChange, habit }: Readonly<Reschedu
           <PillButton variant="ghost" size="sm" onClick={() => closeSheet()}>
             {t('habits.reschedule.dismiss')}
           </PillButton>
-          {/* eslint-disable-next-line local/max-button-words -- granted canvas label, Orbit Hoje.dc.html rsPro (D42) */}
           <PillButton
             variant={filledVariant}
             size="sm"
@@ -101,7 +98,7 @@ export function RescheduleSheet({ open, onOpenChange, habit }: Readonly<Reschedu
         </>
       )
     }
-    if (error) {
+    if (error || (!suggestion && !isPaused)) {
       return (
         <>
           <PillButton variant="ghost" size="sm" onClick={() => closeSheet()}>
@@ -118,7 +115,6 @@ export function RescheduleSheet({ open, onOpenChange, habit }: Readonly<Reschedu
         <PillButton variant="ghost" size="sm" disabled={updateHabit.isPending} onClick={() => closeSheet()}>
           {t('habits.reschedule.dismiss')}
         </PillButton>
-        {/* eslint-disable-next-line local/max-button-words -- granted canvas label, Orbit Hoje.dc.html rsUse (D42) */}
         <PillButton
           variant={filledVariant}
           size="sm"
@@ -133,62 +129,33 @@ export function RescheduleSheet({ open, onOpenChange, habit }: Readonly<Reschedu
   }
 
   function renderBody() {
-    if (!hasProAccess) {
-      return (
-        <p
-          data-testid="reschedule-free-prompt"
-          style={{ fontFamily: 'var(--font-sans)', fontSize: 14, lineHeight: 1.55, color: 'var(--fg-2)' }}
-        >
-          {t('habits.reschedule.freePrompt')}
-        </p>
-      )
-    }
+    if (!hasProAccess) return <Lead>{t('habits.reschedule.freePrompt')}</Lead>
     if (isLoading) {
       return (
-        <div className="flex flex-col" style={{ gap: 12 }}>
-          <p style={{ fontFamily: 'var(--font-sans)', fontSize: 14, lineHeight: 1.55, color: 'var(--fg-2)' }}>
-            {t('habits.reschedule.loading')}
-          </p>
-          <div data-testid="reschedule-loading-skeleton" className="flex flex-col" style={{ gap: 8 }}>
+        <div className="flex flex-col gap-3">
+          <Lead>{t('habits.reschedule.loading')}</Lead>
+          <div data-testid="reschedule-loading-skeleton" className="flex flex-col gap-2">
             <Skeleton variant="habit-row" label={t('habits.reschedule.loading')} />
             <Skeleton variant="habit-row" grouped />
           </div>
         </div>
       )
     }
-    if (isPaused) {
-      return (
-        <p style={{ fontFamily: 'var(--font-sans)', fontSize: 14, lineHeight: 1.55, color: 'var(--fg-2)' }}>
-          {t('shell.composer.offline.reason')}
-        </p>
-      )
-    }
-    if (error) {
-      return (
-        <p
-          data-testid="reschedule-error"
-          style={{ fontFamily: 'var(--font-sans)', fontSize: 14, lineHeight: 1.55, color: 'var(--fg-2)' }}
-        >
-          {t('habits.reschedule.error')}
-        </p>
-      )
-    }
-    if (suggestion) {
-      return (
-        <RescheduleProposal
-          proposedLabel={t('habits.form.proposedByAstra')}
-          {...buildRescheduleProposalLabels(suggestion, {
-            locale,
-            today: parseAPIDate(todayStr),
-            translate: t,
-            formatTime: displayTime,
-          })}
-          rationale={suggestion.rationale}
-          disclosure={t('aiDisclosure.notMedicalAdvice')}
-        />
-      )
-    }
-    return null
+    if (isPaused) return <Lead>{t('shell.composer.offline.reason')}</Lead>
+    if (error || !suggestion) return <Lead>{t('habits.reschedule.error')}</Lead>
+    return (
+      <RescheduleProposal
+        proposedLabel={t('habits.form.proposedByAstra')}
+        {...buildRescheduleProposalLabels(suggestion, {
+          locale,
+          today: parseAPIDate(todayStr),
+          translate: t,
+          formatTime: displayTime,
+        })}
+        rationale={suggestion.rationale}
+        disclosure={t('aiDisclosure.notMedicalAdvice')}
+      />
+    )
   }
 
   return (
@@ -196,32 +163,10 @@ export function RescheduleSheet({ open, onOpenChange, habit }: Readonly<Reschedu
       ref={sheetRef}
       open
       onClose={handleClosed}
-      accessibleTitle={t('habits.reschedule.title')}
+      title={t('habits.reschedule.title')}
       actions={renderFooter()}
     >
-      <div className="flex flex-col pb-2" style={{ gap: 16 }}>
-        <div className="flex items-center" style={{ gap: 8 }}>
-          <OrbitMascot size={48} state={rescheduleMascotState(hasProAccess, isPaused, isLoading)} />
-          <span
-            translate="no"
-            style={{
-              fontFamily: 'var(--font-sans)',
-              fontWeight: 500,
-            }}
-          >
-            Orbit
-          </span>
-          <Badge>{t('aiDisclosure.isAiLabel')}</Badge>
-        </div>
-
-        {renderBody()}
-      </div>
+      {renderBody()}
     </Sheet>) : null
   )
-}
-
-function rescheduleMascotState(hasProAccess: boolean, isPaused: boolean, isLoading: boolean): 'descansando' | 'pensando' | 'parado' {
-  if (!hasProAccess) return 'parado'
-  if (isPaused) return 'descansando'
-  return isLoading ? 'pensando' : 'parado'
 }

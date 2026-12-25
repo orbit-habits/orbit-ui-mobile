@@ -173,14 +173,14 @@ describe('buildBreakdownCreateRequest', () => {
     ])
   })
 
-  it('falls back to today for the parent due date when no row has one', () => {
+  it('leaves the parent due date to the today of the account when no row has one', () => {
     const request = buildBreakdownCreateRequest(
       [makeEditableHabit({ dueDate: null })],
       'Get fit',
       true,
     )
 
-    expect(request.habits[0]?.dueDate).toBe(new Date().toISOString().slice(0, 10))
+    expect(request.habits[0]?.dueDate).toBeUndefined()
   })
 
   it('leaves the parent frequency unset when no row has a unit', () => {

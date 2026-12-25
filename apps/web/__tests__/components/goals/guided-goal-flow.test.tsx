@@ -6,6 +6,7 @@ import { API } from '@orbit/shared/api'
 import { createMockGoal } from '@orbit/shared/__tests__/factories'
 import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
+import { TodayProvider } from '@/app/(app)/today-provider'
 import { CreateGoalSheet } from '@/components/goals/create-goal-sheet'
 import { GoalMade } from '@/components/goals/guided/goal-made'
 import { GoalPage } from '@/components/goals/goal-page'
@@ -17,7 +18,7 @@ const api = vi.hoisted(() => ({ goal: null as unknown, history: [] as unknown[] 
 let queryClient: QueryClient
 
 function wrap(node: React.ReactNode, locale: 'en' | 'pt-BR' = 'en') {
-  return <QueryClientProvider client={queryClient}><NextIntlClientProvider locale={locale} messages={locale === 'en' ? en : ptBR}>{node}</NextIntlClientProvider></QueryClientProvider>
+  return <QueryClientProvider client={queryClient}><NextIntlClientProvider locale={locale} messages={locale === 'en' ? en : ptBR}><TodayProvider>{node}</TodayProvider></NextIntlClientProvider></QueryClientProvider>
 }
 
 beforeEach(() => {
@@ -53,6 +54,17 @@ describe('the goal flow on the web', () => {
     await openCreate()
     press(en.habits.flow.continue)
     expect(await screen.findByText(en.goals.form.titleRequired)).toBeTruthy()
+  })
+
+  it('gives a title that is opened from the sentence its Continue, which refuses an empty title', async () => {
+    await toAmount()
+    press(word(en.goals.flow.summary.what, 'Read 12 books'))
+    fireEvent.change(await screen.findByRole('textbox'), { target: { value: '' } })
+    press(en.habits.flow.continue)
+    expect(await screen.findByText(en.goals.form.titleRequired)).toBeTruthy()
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Read 20 books' } })
+    press(en.habits.flow.continue)
+    expect(await screen.findByRole('textbox', { name: en.goals.form.unitQuestion })).toBeTruthy()
   })
 
   it('reads the target as 0 while no amount is typed, and as the number and the unit when they are', async () => {

@@ -8,11 +8,13 @@ const applyOnboardingMock = vi.fn()
 const patchProfileMock = vi.fn()
 const captureExceptionMock = vi.fn()
 const subscribePushMock = vi.fn()
+const showErrorMock = vi.fn()
+const showPersistentErrorMock = vi.fn()
 const profileState = { hasCompletedOnboarding: false }
 
 vi.mock('next-intl', () => ({ useTranslations: () => (key: string) => key }))
 vi.mock('@/hooks/use-app-toast', () => ({
-  useAppToast: () => ({ showPersistentError: vi.fn() }),
+  useAppToast: () => ({ showError: showErrorMock, showPersistentError: showPersistentErrorMock }),
 }))
 
 vi.mock('@/lib/actions/onboarding', () => ({
@@ -74,6 +76,7 @@ describe('useOnboardingFlush', () => {
     patchProfileMock.mockReset()
     captureExceptionMock.mockReset()
     subscribePushMock.mockReset()
+    showErrorMock.mockReset()
     profileState.hasCompletedOnboarding = false
   })
 
@@ -199,6 +202,24 @@ describe('useOnboardingFlush', () => {
     await waitFor(() => expect(captureExceptionMock).toHaveBeenCalledTimes(1))
     expect(useOnboardingDraftStore.getState().hasPendingAnswers()).toBe(true)
     expect(patchProfileMock).not.toHaveBeenCalled()
+  })
+
+  it('says once that the first habit is not saved, and sends it again when the connection is back', async () => {
+    applyOnboardingMock.mockRejectedValueOnce(new Error('network')).mockRejectedValueOnce(new Error('network'))
+      .mockResolvedValue({ applied: true, createdHabitCount: 1, createdGoal: false, loggedFirstHabit: false })
+    await seedPendingDraft()
+    renderHook(() => useOnboardingFlush(), { wrapper })
+    await waitFor(() => expect(captureExceptionMock).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(showErrorMock).toHaveBeenCalledWith('onboarding.flow.sendFailed'))
+
+    act(() => { globalThis.dispatchEvent(new Event('online')) })
+    await waitFor(() => expect(captureExceptionMock).toHaveBeenCalledTimes(2))
+    act(() => { globalThis.dispatchEvent(new Event('online')) })
+
+    await waitFor(() => expect(patchProfileMock).toHaveBeenCalledWith({ hasCompletedOnboarding: true }))
+    expect(applyOnboardingMock).toHaveBeenCalledTimes(3)
+    expect(showErrorMock).toHaveBeenCalledTimes(1)
+    expect(useOnboardingDraftStore.getState().hasPendingAnswers()).toBe(false)
   })
 
   it('does not flush when the account has already completed onboarding', async () => {

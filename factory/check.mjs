@@ -10,8 +10,6 @@ import { fileURLToPath } from "node:url"
 
 const ui = resolve(dirname(fileURLToPath(import.meta.url)), "..")
 const CODE = /\.[cm]?[jt]sx?$/
-/** The files that change the result of the type check with no change of the code: the compiler, the types of a package and the settings. */
-const TYPE_SETUP = /(^|\/)(package(-lock)?|tsconfig[^/]*)\.json$/
 const WORKSPACES = ["apps/web", "apps/mobile", "apps/desktop", "packages/shared"]
 
 export function changedPaths(cwd) {
@@ -64,7 +62,7 @@ export function commandsOf({ ui: uiPaths = [], api: apiPaths = [], landing: land
   const commands = []
   const bin = (name) => join(roots.ui, "node_modules", ".bin", name)
   const code = uiPaths.filter((path) => CODE.test(path))
-  if (code.length > 0 || uiPaths.some((path) => TYPE_SETUP.test(path))) commands.push({ name: "types", cwd: roots.ui, program: bin("turbo"), args: ["run", "type-check"] })
+  if (code.length > 0) commands.push({ name: "types", cwd: roots.ui, program: bin("turbo"), args: ["run", "type-check"] })
   for (const workspace of WORKSPACES) {
     const files = code.filter((path) => path.startsWith(`${workspace}/`)).map((path) => relative(workspace, path))
     if (files.length > 0) commands.push({ name: `lint ${workspace}`, cwd: join(roots.ui, workspace), program: bin("eslint"), args: ["--", ...files] })

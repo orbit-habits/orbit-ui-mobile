@@ -15,6 +15,7 @@ const mocks = vi.hoisted(() => ({
   push: vi.fn(),
   mutate: vi.fn(),
   pending: false,
+  timeZone: undefined as string | undefined,
   locale: 'en',
   occurrencesById: new Map<string, { isCompleted: boolean; isLoggedInRange: boolean }>(),
 }))
@@ -32,6 +33,7 @@ vi.mock('@/hooks/use-habit-logging', () => {
 
 return { useLogHabit: () => ({ mutate: mocks.mutate, mutateAsync: mocks.mutate, isPending: mocks.pending }) }
 })
+vi.mock('@/hooks/use-profile', () => ({ useProfile: () => ({ profile: { timeZone: mocks.timeZone } }) }))
 vi.mock('@/components/chat/block-frame', () => ({
   BlockFrame: ({ title, count, items, body, actions }: BlockFrameProps) => <View>
     <Text>{title}</Text>
@@ -68,6 +70,19 @@ describe('Astra list cards on mobile', () => {
     const tree = render(<HabitListCard habitList={{ ...habits, items: [{ ...habits.items[0]!, emoji: null, status: 'done' }] }} />)
     expect(renderedText(tree.toJSON())).toContain('W')
     expect(renderedText(tree.toJSON())).not.toContain('chat.habitList.logged')
+  })
+
+  it.each([
+    { timeZone: 'Pacific/Kiritimati', day: '2026-03-11' },
+    { timeZone: 'Pacific/Pago_Pago', day: '2026-03-10' },
+  ])('checks a habit on the day of the account in $timeZone when the list has no day', ({ timeZone, day }) => {
+    vi.useFakeTimers({ now: new Date('2026-03-10T12:30:00Z') })
+    mocks.timeZone = timeZone
+    const tree = render(<HabitListCard habitList={{ ...habits, date: undefined }} />)
+    TestRenderer.act(() => { tree.root.findByProps({ accessibilityLabel: 'chat.habitList.log:{"name":"Water"}' }).props.onPress() })
+    expect(mocks.mutate).toHaveBeenCalledWith(expect.objectContaining({ date: day }))
+    mocks.timeZone = undefined
+    vi.useRealTimers()
   })
 
   it('logs from authoritative occurrence state, opens the habit, and pages the count', () => {

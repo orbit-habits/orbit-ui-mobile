@@ -21,6 +21,7 @@ import { useSheetHost } from '@/hooks/use-sheet-host'
 import { SubHabitEditor, type SubHabitEntry } from './create-habit-modal/sub-habit-editor'
 import { useReminderPermission } from '@/hooks/use-reminder-permission'
 import { useHabitForm } from '@/hooks/use-habit-form'
+import { useProfile } from '@/hooks/use-profile'
 import { useAppToast } from '@/hooks/use-app-toast'
 import { useDismissGuard } from '@/hooks/use-dismiss-guard'
 import { useTagSelection } from '@/hooks/use-tag-selection'
@@ -62,6 +63,10 @@ import {
 import { createSuggestionRequestCoordinator, createUseMountedAfterFrame, type SubmitOutcome } from '@orbit/shared/hooks'
 
 const useMountedAfterFrame = createUseMountedAfterFrame({ useState, useEffect, requestFrame: (callback) => requestAnimationFrame(callback) })
+
+function invalidTextError(formHelpers: Pick<ReturnType<typeof useHabitForm>, 'openInvalidText' | 'validateAll'>): string | null {
+  return formHelpers.openInvalidText() ? null : formHelpers.validateAll()
+}
 
 function CreateBoundaryNotice({ boundary, onUpgrade }: Readonly<{ boundary: 'habit' | 'pro' | null; onUpgrade: () => void }>) {
   const t = useTranslations()
@@ -113,6 +118,7 @@ interface CreateHabitModalProps {
   deferFields?: boolean
   fromConversation?: boolean
   onCreated?: () => void
+  onHabitMade?: (habitId: string) => void
   initialSuggestion?: HabitSuggestionDraft
   initialTitle?: string
   initialDate?: string | null
@@ -124,6 +130,7 @@ export function CreateHabitModal({
   open,
   onOpenChange,
   onCreated,
+  onHabitMade,
   initialDate,
   initialTitle = '',
   initialSuggestion,
@@ -135,8 +142,10 @@ export function CreateHabitModal({
   const accountGeneration = useAccountGeneration()
   const [openedAccountGeneration, setOpenedAccountGeneration] = useState(accountGeneration)
   const [previousOpen, setPreviousOpen] = useState(open)
+  const [flowRun, setFlowRun] = useState(0)
   if (previousOpen !== open) {
     setPreviousOpen(open)
+    setFlowRun(0)
     setOpenedAccountGeneration(accountGeneration)
   }
   const t = useTranslations()
@@ -153,17 +162,18 @@ export function CreateHabitModal({
   const { showError, showSuccess, showInfo } = useAppToast()
   const isSubHabitMode = !!parentHabit
   const [savedHabitId, setSavedHabitId] = useState<string | null>(null)
-  const [flowRun, setFlowRun] = useState(0)
   const fieldsMounted = useMountedAfterFrame(deferFields)
   const [saveError, setSaveError] = useState<string | null>(null)
   const activeView = useUIStore((s) => s.activeView)
 
   const { requestPermission: requestReminderPermission } = useReminderPermission(false, () => {})
   const [pendingChecklistItem, setPendingChecklistItem] = useState('')
+  const { profile } = useProfile()
   const formHelpers = useHabitForm({
     initialData: {
       dueDate: initialDate ?? '',
     },
+    weekStartDay: profile?.weekStartDay,
   })
 
   const tags = useTagSelection()
@@ -212,7 +222,7 @@ export function CreateHabitModal({
   const router = useRouter()
   const pendingNavigation = useRef<(() => void) | null>(null)
   useEffect(() => { if (leaveAction) completeHabitCreateNavigation(leaveAction) }, [leaveAction])
-  const { waiting: submissionWaiting, run: runSubmission, release: releaseSubmission } = useSubmitHold()
+  const { waiting: submissionWaiting, isRunning: isSubmitting, run: runSubmission, release: releaseSubmission } = useSubmitHold()
   const finishClose = useCallback((action: () => void) => {
     if (presentation === 'screen') setLeaveAction(() => action)
     else closeSheet(() => { releaseSubmission(); action() })
@@ -222,6 +232,7 @@ export function CreateHabitModal({
     isDirty,
     onDismiss: () => finishClose(savedHabitId ? leaveSaved : pendingNavigation.current ?? (() => onOpenChange(false))),
   })
+  const requestClose = () => { if (!isSubmitting()) dismissGuard.requestDismiss() }
   const navigateToUpgrade = useCallback(() => {
     pendingNavigation.current = () => {
       if (presentation === 'sheet') onOpenChange(false)
@@ -260,7 +271,9 @@ export function CreateHabitModal({
     if (!open) return
 
     void Promise.resolve().then(() => {
-      const { initialDate, initialTitle, initialSuggestion, parentHabit, activeView, formHelpers, tags } = resetOnOpenRef.current
+      const { initialDate, parentHabit, activeView, formHelpers, tags, ...opening } = resetOnOpenRef.current
+      const initialTitle = flowRun === 0 ? opening.initialTitle : ''
+      const initialSuggestion = flowRun === 0 ? opening.initialSuggestion : undefined
       const fallbackDate = initialDate ?? ''
 
       setPendingChecklistItem('')
@@ -359,7 +372,10 @@ export function CreateHabitModal({
       const submittingAccount = getAccountGeneration()
 
       const subHabitValues = subHabits.map((entry) => entry.value)
-      if (!await formHelpers.form.trigger(undefined, { shouldFocus: true })) return 'stay'
+      if (!await formHelpers.form.trigger(undefined, { shouldFocus: true })) {
+        setSaveError(invalidTextError(formHelpers))
+        return 'stay'
+      }
       const error = formHelpers.validateAll({
         reminderTimes,
         selectedGoalIds,
@@ -391,6 +407,7 @@ export function CreateHabitModal({
           if (getAccountGeneration() === submittingAccount) {
             captureGuidedFlowCompleted('habit_create', completion?.stepCount ?? 0, completion?.usedAiRead ?? false)
             setSavedHabitId(created.id)
+            onHabitMade?.(created.id)
             return 'stay'
           }
         }
@@ -404,7 +421,7 @@ export function CreateHabitModal({
         return 'stay'
       }
     },
-    [savedHabitId, reportCreateFailure, requestReminderPermission, finishClose, createHabit, createSubHabit, formHelpers, isOnline, isSubHabitMode, locale, onCreated, onOpenChange, parentHabit, reminderTimes, selectedGoalIds, subHabits, tags],
+    [savedHabitId, reportCreateFailure, requestReminderPermission, finishClose, createHabit, createSubHabit, formHelpers, isOnline, isSubHabitMode, locale, onCreated, onHabitMade, onOpenChange, parentHabit, reminderTimes, selectedGoalIds, subHabits, tags],
   )
 
   const handleSuggestEmoji = useCallback(async () => {
@@ -509,6 +526,7 @@ export function CreateHabitModal({
     onReminderEnabledChange: handleReminderEnabledChange,
     onSuggestionContextChange: suggestionRevision.advance,
     onPhraseOwnershipChange: handlePhraseOwnershipChange,
+    onUpgrade: navigateToUpgrade,
     expandAdvancedSignal,
     onSuggestSetup: isSubHabitMode ? undefined : handleSuggest,
     onSuggestEmoji: handleSuggestEmoji,
@@ -531,7 +549,7 @@ export function CreateHabitModal({
   }
 
   function renderBody() {
-    return fieldsMounted ? renderGuidedFlow() : <HabitFlowWaiting onClose={dismissGuard.requestDismiss} />
+    return fieldsMounted ? renderGuidedFlow() : <HabitFlowWaiting onClose={requestClose} />
   }
 
   function renderGuidedFlow() {
@@ -544,7 +562,7 @@ export function CreateHabitModal({
         fields={{ ...fieldProps, subHabitTitles: subHabits.map((entry) => entry.value), linkedGoals: parentHabit?.linkedGoals }}
         lockedGeneral={parentHabit?.isGeneral ?? null}
         fromConversation={fromConversation}
-        pending={isPending}
+        pending={isPending || savedHabitId !== null}
         saveError={saveError}
         notice={<>
           {isOnline ? null : <div role="status"><OfflineRefusal icon="create" title={t('offline.create.title')} reason={t('offline.create.reason')} /></div>}
@@ -552,7 +570,7 @@ export function CreateHabitModal({
         </>}
         createLabel={createLabel}
         onSubmit={(completion) => void runSubmission((startRequest) => submitCreate(startRequest, completion))}
-        onClose={dismissGuard.requestDismiss}
+        onClose={requestClose}
       />
     )
   }
@@ -565,11 +583,12 @@ export function CreateHabitModal({
         leaving={leaveAction !== null}
         onReturn={() => onOpenChange(false)}
         onNavigate={(action) => {
+          if (isSubmitting()) return
           pendingNavigation.current = action
           dismissGuard.requestDismiss()
         }}
         onClose={dismissGuard.canDismiss ? () => onOpenChange(false) : undefined}
-        onAttemptDismiss={dismissGuard.requestDismiss}
+        onAttemptDismiss={requestClose}
         title={isSubHabitMode ? t('habits.createSubHabit') : t(formHelpers.form.watch('itemType') === 'task' ? 'habits.form.newTask' : 'habits.form.newHabit')}
       >
         {renderBody()}

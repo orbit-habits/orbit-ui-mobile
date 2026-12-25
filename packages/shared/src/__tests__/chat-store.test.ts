@@ -268,6 +268,19 @@ describe('shared chat store', () => {
     expect(store.getState().contextualSuggestion).toEqual(request)
   })
 
+  it('gives the place of a request that nobody changed to the next request', () => {
+    const store = createStoreHarness()
+    prepareChatRequest(store.getState(), { id: 'review', label: 'Review', prompt: 'How is this habit?' })
+    prepareChatRequest(store.getState(), { id: 'rename', label: 'Rename', prompt: 'Rename this habit' })
+    expect(store.getState().draft).toBe('Rename this habit')
+    expect(store.getState().contextualSuggestion).toBeNull()
+
+    store.getState().setDraft('Rename this habit to Water')
+    prepareChatRequest(store.getState(), { id: 'pause', label: 'Pause', prompt: 'Pause this habit' })
+    expect(store.getState().draft).toBe('Rename this habit to Water')
+    expect(store.getState().contextualSuggestion?.id).toBe('pause')
+  })
+
   it('places a request in an empty draft without replacing another suggestion', () => {
     const store = createStoreHarness()
     const existing = { id: 'habit-1', label: 'Ask Astra', prompt: 'Help with this habit' }

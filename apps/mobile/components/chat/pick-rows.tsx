@@ -3,13 +3,13 @@ import { usePaperTokens } from '@/components/kit/paper'
 import { Press } from '@/components/kit/press'
 import { Check } from '@/components/ui/icons'
 import { kitType } from '@/lib/theme'
-import { RowEmoji } from '@/components/kit/row-emoji'
+import { HabitMark } from '@/components/kit/habit-mark'
 
 const LEADING_EMOJI = /^(\p{Extended_Pictographic}(?:\uFE0F|\u200D\p{Extended_Pictographic})*)\s*/u
 
 type PickRow = Readonly<{ id: string; label: string; description?: string; selected: boolean; disabled?: boolean }>
 
-/** The things to pick: one column of rows, each with the emoji of the thing, its name and a circle. */
+/** The habits to pick: one column of rows, each with its mark, its name and a circle. */
 export function PickRows({ label, rows, onToggle }: Readonly<{ label: string; rows: readonly PickRow[]; onToggle: (id: string) => void }>) {
   const tokens = usePaperTokens()
   return <View accessibilityLabel={label}>
@@ -17,7 +17,7 @@ export function PickRows({ label, rows, onToggle }: Readonly<{ label: string; ro
       const emoji = LEADING_EMOJI.exec(row.label)
       const name = emoji ? row.label.slice(emoji[0].length) : row.label
       return <Press key={row.id} accessibilityRole="checkbox" accessibilityLabel={[name, row.description].filter(Boolean).join(', ')} accessibilityState={{ checked: row.selected, disabled: Boolean(row.disabled) }} disabled={row.disabled} onPress={() => onToggle(row.id)} style={styles.row}>
-        <RowEmoji>{emoji?.[1] ?? ''}</RowEmoji>
+        <HabitMark emoji={emoji?.[1]} title={name} />
         <View style={styles.words}>
           <Text style={[kitType.row, { color: tokens.fg1 }]}>{name}</Text>
           {row.description ? <Text style={[kitType.note, { color: tokens.fg3 }]}>{row.description}</Text> : null}

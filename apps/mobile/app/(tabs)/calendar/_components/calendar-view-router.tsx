@@ -4,11 +4,12 @@ import Animated, { Easing, cancelAnimation, useAnimatedStyle, useSharedValue, wi
 import { useTranslation } from 'react-i18next'
 import { format } from 'date-fns'
 import { resolveMotionPreset } from '@orbit/shared/theme'
+import { getDateTimeFormat } from '@orbit/shared/utils'
 import { calendarDayLoadingLabel, calendarStatState } from '@orbit/shared/utils/calendar-navigation'
 import type { SceneSpec } from '@orbit/shared/contracts/kit'
 import { usePrefersReducedMotion } from '@/lib/motion'
 import { Sky } from '@/components/kit/screens'
-import { Lead } from '@/components/kit/words'
+import { Caption, Lead } from '@/components/kit/words'
 import { PillButton } from '@/components/ui/pill-button'
 import { useCalendarCreateHabit } from './use-create-habit'
 import { CalendarGrid } from './calendar-grid'
@@ -20,7 +21,7 @@ import { CalendarAgendaView } from './calendar-agenda-view'
 import type { CalendarScreenState } from './use-calendar-screen-state'
 
 function nowIn(timeZone: string | null): string {
-  return new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: timeZone ?? undefined }).format(new Date())
+  return getDateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: timeZone ?? undefined }).format(new Date())
 }
 
 function useNowTime(timeZone: string | null): string {
@@ -35,10 +36,11 @@ function useNowTime(timeZone: string | null): string {
 export function CalendarDayPanel({ state, showTitle = true }: Readonly<{ state: CalendarScreenState; showTitle?: boolean }>) {
   const { t } = useTranslation()
   const { create, refused } = useCalendarCreateHabit()
-  const { selectedDay, formattedSelectedDate, monthDayEntries, filteredEntries, selectedCalendarEvents, showEventSource, calendarEventsState, refetchCalendarEvents, openImport, router, completedCount, selectedDayLoggable, pendingEntryStates, changeSelectedEntry, displayTime, tokens, monthDisplayState, view } = state
+  const { selectedDay, formattedSelectedDate, monthDayEntries, filteredEntries, selectedCalendarEvents, showEventSource, calendarEventsState, refetchCalendarEvents, openImport, router, completedCount, selectedDayLoggable, pendingEntryStates, changeSelectedEntry, displayTime, tokens, monthDisplayState, view, dayFailed, refresh } = state
   return (
     <CalendarDayDetail
       loadingLabel={calendarDayLoadingLabel(monthDisplayState, t('calendar.loading'))}
+      onRetryDay={dayFailed ? () => void refresh() : undefined}
       selectedDate={selectedDay}
       title={formattedSelectedDate}
       showTitle={showTitle}
@@ -67,8 +69,8 @@ export function CalendarDayPanel({ state, showTitle = true }: Readonly<{ state: 
 function MonthView({ state }: Readonly<{ state: CalendarScreenState }>) {
   const { t, i18n } = useTranslation()
   const { create, refused } = useCalendarCreateHabit()
-  const { currentMonth, selectedDay, todayKey, calendarGridRef, selectedDayRef, swipeGesture, selectMonthDay, openDayPage, gridDays, weekdayHeaders, monthDisplayState, monthSlide, monthStatTiles } = state
-  if (monthDisplayState === 'future' || monthDisplayState === 'empty') {
+  const { currentMonth, selectedDay, todayKey, calendarGridRef, selectedDayRef, swipeGesture, selectMonthDay, openDayPage, gridDays, weekdayHeaders, monthDisplayState, monthSlide, monthStatTiles, quietMonth } = state
+  if (quietMonth) {
     return (
       <View style={styles.empty} testID="calendar-month-empty">
         <Sky />
@@ -78,11 +80,13 @@ function MonthView({ state }: Readonly<{ state: CalendarScreenState }>) {
       </View>
     )
   }
-  const dayFormat = new Intl.DateTimeFormat(i18n.language, { weekday: 'long', day: 'numeric', month: 'long' })
+  const dayFormat = getDateTimeFormat(i18n.language, { weekday: 'long', day: 'numeric', month: 'long' })
+  const sentence = monthDisplayState === 'future' ? 'calendar.futureMonth' : monthDisplayState === 'empty' ? 'calendar.emptyMonth' : null
   return (
     <>
+      {sentence ? <Caption>{t(sentence)}</Caption> : null}
       <CalendarGrid gridDays={gridDays} weekdayHeaders={weekdayHeaders} selectedDay={selectedDay} monthKey={format(currentMonth, 'yyyy-MM')} slideDirection={monthSlide} swipeGesture={swipeGesture} gridRef={calendarGridRef} selectedRef={selectedDayRef} onSelectDay={(date) => { selectMonthDay(date); if (date !== todayKey) openDayPage() }} dayLabel={(date) => dayFormat.format(date)} todayKey={todayKey} />
-      <View style={styles.stats}><CalendarStats stats={monthStatTiles} state={calendarStatState(monthDisplayState)} emptyLabel={t('calendar.emptyStat')} /></View>
+      {sentence ? null : <View style={styles.stats}><CalendarStats stats={monthStatTiles} state={calendarStatState(monthDisplayState)} emptyLabel={t('calendar.emptyStat')} /></View>}
       <CalendarDayPanel state={state} />
     </>
   )
@@ -114,9 +118,9 @@ export function calendarScene(state: CalendarScreenState): SceneSpec {
   if (state.view === 'week') return { act: 'perch', options: { target: 'wire-now', x: 0.5, size: 0.5, dy: 0.02, jump: 0.5, looks: [['string-now', 0.5, 0.5, 0]] } }
   if (state.view === 'range') return { act: 'walk', options: { target: 'snake-day', size: 0.44, step: 1, to: Math.max(0, state.rangeModel.days.findIndex((day) => day.isToday)), high: 0.6, beat: 0.7 } }
   if (state.view === 'agenda') return { act: 'perch', options: { target: 'nowline', x: 0.8, size: 0.6 } }
-  if (state.monthDisplayState === 'future') return { act: 'search', options: { target: 'sky', size: 1.4 } }
-  if (state.monthDisplayState === 'empty') return { act: 'beside', options: { target: 'sky', name: 'plant', thing: 1.8, tall: 1.12, size: 1.15 } }
-  return { act: 'perch', options: { target: 'day-now', x: 0.5, size: 0.4, jump: 0.5, looks: [['day', 0.5, 0.5, 6], ['day', 0.5, 0.5, 17], ['row', 0.4, 0.5]] } }
+  if (state.quietMonth && state.monthDisplayState === 'future') return { act: 'search', options: { target: 'sky', size: 1.4 } }
+  if (state.quietMonth) return { act: 'beside', options: { target: 'sky', name: 'plant', thing: 1.8, tall: 1.12, size: 1.15 } }
+  return { act: 'perch', options: { target: 'day-now', x: 0.5, size: 0.26, jump: 0.5, looks: [['day', 0.5, 0.5, 6], ['day', 0.5, 0.5, 17], ['row', 0.4, 0.5]] } }
 }
 
 export function CalendarViewRouter({ state }: Readonly<{ state: CalendarScreenState }>) {
@@ -127,7 +131,7 @@ export function CalendarViewRouter({ state }: Readonly<{ state: CalendarScreenSt
   let body: ReactNode
   if (view === 'month') body = <MonthView state={state} />
   else if (view === 'week') body = <CalendarWeekView columns={gridColumns} dayMap={displayRangeDayMap} events={allCalendarEvents} selectedDay={selectedDay} nowTime={nowTime} slideDirection={weekSlide} onSelectDay={onSelectDay} onOpenEvent={openImport} showEventSource={showEventSource} displayTime={displayTime} language={i18n.language} />
-  else if (view === 'range') body = <><CalendarRangeView model={rangeModel} rangeLabel={rangeLabel} dayMap={displayRangeDayMap} todayKey={todayKey} displayTime={displayTime} language={i18n.language} onPick={openPicker} /><View style={styles.stats}><CalendarStats stats={rangeStatTiles} /></View></>
+  else if (view === 'range') body = <><CalendarRangeView model={rangeModel} rangeLabel={rangeLabel} todayKey={todayKey} language={i18n.language} onPick={openPicker} chosen={selectedDay} onChoose={state.setSelectedDay} /><CalendarDayPanel state={state} /><View style={styles.stats}><CalendarStats stats={rangeStatTiles} /></View></>
   else body = <CalendarAgendaView startDate={agendaStart} dayMap={displayRangeDayMap} events={allCalendarEvents} displayTime={displayTime} todayKey={todayKey} nowTime={nowTime} showEventSource={showEventSource} onImportEvent={openImport} />
   return <Animated.View testID="calendar-view-switch" style={[styles.switch, switchStyle]}>{body}</Animated.View>
 }

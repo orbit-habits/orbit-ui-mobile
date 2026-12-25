@@ -50,6 +50,10 @@ describe('resolveShellDestination', () => {
 })
 
 describe('resolveShellChrome', () => {
+  it.each(['/habits/new', '/upgrade', '/wrapped', '/support'])('keeps the tab bar off the flow at %s', (route) => {
+    expect(resolveShellChrome(route).flow).toBe(true)
+  })
+
   it('keeps the last destination for search and falls back to Hoje', () => {
     expect(resolveShellChrome('/search', 'calendario').activeId).toBe('calendario')
     expect(resolveShellChrome('/search').activeId).toBe('hoje')

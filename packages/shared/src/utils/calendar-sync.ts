@@ -1,3 +1,4 @@
+import { getDateTimeFormat } from './intl-format-cache'
 import { MAX_HABIT_INTERVAL_WEEKS, type BulkCreateRequest, type FrequencyUnit } from '../types/habit'
 import type {
   CalendarAutoSyncState,
@@ -339,7 +340,7 @@ interface UtcUntilContext {
 }
 
 function formatZonedDateTimeAsUtc(instant: Date, timeZone: string): Date {
-  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-US', {
+  const parts = Object.fromEntries(getDateTimeFormat('en-US', {
     timeZone,
     hourCycle: 'h23',
     year: 'numeric',

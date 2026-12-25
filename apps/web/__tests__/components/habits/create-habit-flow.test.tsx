@@ -24,11 +24,16 @@ vi.mock('next/navigation', () => ({
 const requests: { method: string; path: string; body?: unknown }[] = []
 const SAVED_ID = '3f0f8a52-6b0e-4f55-9a8e-1d6f3a9c2b11'
 const UNREAD = { read: false, emoji: null, frequencyUnit: null, frequencyQuantity: null, days: [], isFlexible: false, flexibleTarget: null, dueTime: null, subHabits: [], checklistItems: [] }
-const behaviour = { createStatus: 200, createError: 'The server is not available.', reads: [] as object[], saved: null as object | null, clock24: true, createCode: undefined as string | undefined, hold: null as Promise<void> | null }
+const behaviour = { createStatus: 200, createError: 'The server is not available.', reads: [] as object[], saved: null as object | null, clock24: true, createCode: undefined as string | undefined, hold: null as Promise<void> | null, holdRead: null as Promise<void> | null }
 const onOpenChange = vi.fn()
 const onCreated = vi.fn()
 const flow = en.habits.flow
 let queryClient: QueryClient
+
+async function answerSaved() {
+  if (behaviour.holdRead) await behaviour.holdRead
+  return Response.json(behaviour.saved ?? {})
+}
 
 beforeEach(() => {
   requests.length = 0
@@ -38,6 +43,7 @@ beforeEach(() => {
   behaviour.clock24 = true
   behaviour.createCode = undefined
   behaviour.hold = null
+  behaviour.holdRead = null
   Object.values(router).forEach((spy) => spy.mockReset())
   onOpenChange.mockReset()
   onCreated.mockReset()
@@ -54,7 +60,7 @@ beforeEach(() => {
       return behaviour.createStatus === 200 ? Response.json({ id: SAVED_ID }) : Response.json({ error: behaviour.createError, errorCode: behaviour.createCode }, { status: behaviour.createStatus })
     }
     if (path === API.habits.readPhrase) return Response.json(behaviour.reads.shift() ?? UNREAD)
-    if (behaviour.saved && method === 'GET' && path === API.habits.get(SAVED_ID)) return Response.json(behaviour.saved)
+    if (method === 'GET' && path === API.habits.get(SAVED_ID)) return answerSaved()
     const page = { items: [], totalCount: 0, totalPages: 1, page: 1, pageSize: 200 }
     if (path === API.habits.list || path === API.goals.list) return Response.json(page)
     if (path === API.tags.list || path === API.checklistTemplates.list) return Response.json([])
@@ -598,6 +604,54 @@ describe('the create flow at its boundaries', () => {
     release()
     await screen.findByRole('dialog', { name: en.result.title })
     expect(posts()).toHaveLength(1)
+  })
+
+  it('keeps the flow with no question when the person leaves while the habit saves', async () => {
+    let release!: () => void
+    behaviour.hold = new Promise<void>((resolve) => { release = resolve })
+    await toCreate()
+    await primary()
+    await act(async () => { fireEvent.keyDown(document.body, { key: 'Escape' }) })
+    expect(screen.queryByText(en.common.discardChangesTitle)).not.toBeInTheDocument()
+    expect(onOpenChange).not.toHaveBeenCalled()
+    release()
+    await screen.findByRole('dialog', { name: en.result.title })
+  })
+
+  it('offers no second Create between the save and the result', async () => {
+    let release!: () => void
+    behaviour.holdRead = new Promise<void>((resolve) => { release = resolve })
+    await toCreate()
+    await primary()
+    await settle()
+    expect(posts()).toHaveLength(1)
+    expect(controls().map(labelOf)).not.toContain(en.habits.createTask)
+    release()
+    await screen.findByRole('dialog', { name: en.result.title })
+  })
+
+  it('starts empty on Create another after a suggestion, and names each habit it made', async () => {
+    const onHabitMade = vi.fn()
+    await open({ initialTitle: 'Read', onHabitMade })
+    for (let step = 0; step < 8 && heading() !== flow.confirm.question; step += 1) {
+      if (control(flow.when.noDate)) await tap(flow.when.noDate)
+      else await advance()
+    }
+    await primary()
+    await screen.findByRole('dialog', { name: en.result.title })
+    expect(onHabitMade.mock.calls).toEqual([[SAVED_ID]])
+    await tap(en.result.createAnother)
+    await settle()
+    expect(screen.getByLabelText(flow.what.label)).toHaveValue('')
+  })
+
+  it('starts the weekdays on the first day of the week of the account', async () => {
+    await open()
+    await phrase('stretch')
+    await tap(en.onboarding.flow.guided.mode.fixed)
+    const names = controls().map(labelOf)
+    expect(names.indexOf('Sunday')).toBeGreaterThanOrEqual(0)
+    expect(names.indexOf('Sunday')).toBeLessThan(names.indexOf('Monday'))
   })
 
   it('ends the wait when the request fails, and leaves the action ready', async () => {
