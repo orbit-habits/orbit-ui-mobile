@@ -23,6 +23,7 @@ import { ThemeToggle } from '@/components/ui/theme-toggle'
 import { NotificationBell } from '@/components/navigation/notification-bell'
 import { DestinationIcon } from '@/components/navigation/destination-icon'
 import { BottomTabBar } from '@/components/navigation/bottom-tab-bar'
+import { markBooted } from '@/components/kit/page-skeleton'
 import { warmScene } from '@/components/scene'
 import { useIsWideDesktop } from '@/hooks/use-is-desktop'
 import { useKeyboardShortcuts } from '@/hooks/use-keyboard-shortcuts'
@@ -214,6 +215,8 @@ function DestinationShellContent({
 
   const navigate = useCallback(
     (id: ShellDestinationId) => {
+      // WHY: the next page can bring its waiting shape before the frame in which the last one's markBooted looks, so a choice on a ready page marks it first. https://html.spec.whatwg.org/multipage/webappapis.html#event-loop-processing-model
+      markBooted()
       const route = SHELL_DESTINATION_PATHS[id]
       const reselected = route === pathname
       const animated = shouldAnimateTabSwitch(
