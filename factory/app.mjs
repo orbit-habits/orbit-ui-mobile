@@ -333,7 +333,8 @@ async function freshAccounts({ ports }, platform) {
   )
 }
 
-const webEnvironment = (ports) => ({ ...process.env, API_BASE: `http://localhost:${ports.api}`, NEXT_PUBLIC_SITE_URL: `http://localhost:${ports.web}`, NEXT_PUBLIC_SENTRY_DSN: sentryDsn(ports), NEXT_TELEMETRY_DISABLED: "1" })
+// The production settings of the web app name the real API for live events, so a production build needs the local address here.
+export const webEnvironment = (ports) => ({ ...process.env, API_BASE: `http://localhost:${ports.api}`, NEXT_PUBLIC_EVENT_API_BASE: `http://localhost:${ports.api}`, NEXT_PUBLIC_SITE_URL: `http://localhost:${ports.web}`, NEXT_PUBLIC_SENTRY_DSN: sentryDsn(ports), NEXT_TELEMETRY_DISABLED: "1" })
 
 const buildWeb = ({ ports, ui }) => must(join(ui, "node_modules", ".bin", "turbo"), ["run", "build", "--filter=@orbit/web", "--env-mode=loose"], { cwd: ui, env: webEnvironment(ports) })
 

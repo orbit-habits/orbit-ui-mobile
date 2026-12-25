@@ -6,7 +6,7 @@ import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { test } from "node:test"
 import { agentEnvironment, agyQuota, codexWeek, commandOf, inputOf, isLate, isLost, readEvents, runAgent, treeOf } from "./agent.mjs"
-import { apiEnvironment, flowRuns, slotOf, startOnce, stop } from "./app.mjs"
+import { apiEnvironment, flowRuns, slotOf, startOnce, stop, webEnvironment } from "./app.mjs"
 import { apiResults, backToBranches, flowsOf, needsFlow, oldCodeOf, scriptTestsOf, testFilter } from "./proof.mjs"
 import { evaluated, inWindow, newestGreen, nextMobile, nightOf, pace, phoneHold, productionTarget, servedCommit, stagedApp } from "./release.mjs"
 import { accountFor, blockersOf, dayLine, decided, findLabels, handOver, isAlreadyDone, isRisky, modelsOf, placeFor, poolOf, loadedBy, queueOf, reasonOf, productionDue, restartsNow, verdictOf, weekOf } from "./run.mjs"
@@ -262,6 +262,13 @@ test("two slots share no port, database or device", () => {
   for (const key of Object.keys(a)) assert.notEqual(a[key], b[key])
   assert.throws(() => slotOf(10))
   assert.ok(apiEnvironment(a).ConnectionStrings__DefaultConnection.includes("orbit_factory_1"))
+})
+
+test("the web app of a slot takes its data and its live events from the API of that slot", () => {
+  const slot = slotOf(3)
+  const web = webEnvironment(slot)
+  assert.equal(web.API_BASE, `http://localhost:${slot.api}`)
+  assert.equal(web.NEXT_PUBLIC_EVENT_API_BASE, web.API_BASE)
 })
 
 test("a server that ignores the stop signal still stops", async () => {
