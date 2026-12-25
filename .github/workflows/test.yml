@@ -8,11 +8,6 @@ on:
   push:
     branches: [main]
 
-# One run at a time. The newest commit waits, and it replaces an older one that still waits.
-concurrency:
-  group: main-suites-${{ github.ref }}
-  cancel-in-progress: false
-
 permissions:
   contents: read
 
@@ -42,9 +37,14 @@ jobs:
             fi
           done
 
+  # One run of the suites at a time: the newest commit waits, and it replaces an older one that still waits. The group holds only this job,
+  # so a merge commit that takes the result of its pull request never waits for the suites of an older commit.
   suites:
     name: Suites
     needs: proved
     if: needs.proved.outputs.run == ''
+    concurrency:
+      group: main-suites-${{ github.ref }}
+      cancel-in-progress: false
     permissions: { contents: read, actions: read }
     uses: ./.github/workflows/suites.yml
