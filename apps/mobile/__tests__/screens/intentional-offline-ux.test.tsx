@@ -172,10 +172,6 @@ vi.mock('@/components/navigation/notification-bell', () => ({
   NotificationBell: () => null,
 }))
 
-vi.mock('@/components/ui/theme-toggle', () => ({
-  ThemeToggle: () => null,
-}))
-
 vi.mock('@/components/ui/list-row', () => ({
   SettingsRow: () => null,
 }))
