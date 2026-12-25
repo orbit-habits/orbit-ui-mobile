@@ -15,6 +15,7 @@ export type NotificationItem = z.infer<typeof notificationItemSchema>
 export const notificationsResponseSchema = z.object({
   items: z.array(notificationItemSchema),
   unreadCount: z.number(),
+  totalCount: z.number().nullish(),
 })
 
 export type NotificationsResponse = z.infer<typeof notificationsResponseSchema>

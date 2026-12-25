@@ -21,15 +21,15 @@ function answer(search: string) {
     item(createMockHabit({ id: 'later', title: 'Water the garden', dueDate: '2026-12-01', searchMatches: [{ field: 'description', value: null }] })),
     item(createMockHabit({ id: 'loose', title: 'Stretch', frequencyUnit: null, isGeneral: true, searchMatches: [{ field: 'tag', value: search }] })),
     { ...item(createMockHabit({ id: 'parent', title: 'House routine', hasSubHabits: true, searchMatches: [{ field: 'child', value: `${search} the shop` }] })),
-      children: [item(createMockHabit({ id: 'kid', title: `${search} the shop`, parentId: 'parent' }))] },
+      children: [item(createMockHabit({ id: 'kid', title: `${search} the shop`, parentId: 'parent', searchMatches: [{ field: 'title', value: null }] }))] },
   ]
   return createPaginatedSchema(habitScheduleItemSchema).parse({ items, page: 1, pageSize: 20, totalCount: items.length, totalPages: 1 })
 }
 
 beforeEach(() => {
+  window.history.replaceState(null, '')
   vi.clearAllMocks()
   Element.prototype.scrollIntoView = vi.fn()
-  vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} })
   vi.stubGlobal('matchMedia', (query: string) => ({ matches: false, media: query, addEventListener: vi.fn(), removeEventListener: vi.fn() }))
   boundary.fetch.mockImplementation((url: string) => Promise.resolve(answer(new URL(url, 'https://fixture.invalid').searchParams.get('search') ?? '')))
 })
@@ -45,7 +45,7 @@ describe('the search page finds what the lists of Today found', () => {
     expect(screen.getByRole('option', { name: 'Open shop today in the name' })).toBeInTheDocument()
     expect(screen.getByRole('option', { name: 'Open Water the garden in the description' })).toBeInTheDocument()
     expect(screen.getByRole('option', { name: 'Open Stretch in the tag “shop”' })).toBeInTheDocument()
-    expect(screen.getByRole('option', { name: 'Open House routine inside “shop the shop”' })).toBeInTheDocument()
+    expect(screen.getByRole('option', { name: 'Open shop the shop Part of House routine in the name' })).toBeInTheDocument()
     const searched = boundary.fetch.mock.calls.map(([url]) => new URL(String(url), 'https://fixture.invalid').searchParams).filter((parameters) => parameters.get('search') === 'shop')
     expect(searched.length).toBeGreaterThan(0)
     for (const parameters of searched) {
@@ -53,6 +53,22 @@ describe('the search page finds what the lists of Today found', () => {
     }
     fireEvent.click(screen.getByRole('option', { name: 'Open Stretch in the tag “shop”' }))
     expect(boundary.push).toHaveBeenCalledWith('/habits/loose')
+    fireEvent.click(screen.getByRole('option', { name: 'Open shop the shop Part of House routine in the name' }))
+    expect(boundary.push).toHaveBeenLastCalledWith('/habits/kid')
+    client.clear()
+  })
+
+  it('shows the typed words and their results again when the person comes back from a habit', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } })
+    const page = <QueryClientProvider client={client}><NextIntlClientProvider locale="en" messages={en}><SearchPage /></NextIntlClientProvider></QueryClientProvider>
+    const first = render(page)
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'shop' } })
+    await screen.findByRole('option', { name: 'Open shop today in the name' }, { timeout: 4000 })
+    first.unmount()
+    render(page)
+    expect(screen.getByRole('combobox')).toHaveValue('shop')
+    expect(await screen.findByRole('option', { name: 'Open shop today in the name' })).toBeInTheDocument()
+    expect(window.location.search).toBe('')
     client.clear()
   })
 })

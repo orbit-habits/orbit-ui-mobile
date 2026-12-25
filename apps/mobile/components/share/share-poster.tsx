@@ -60,11 +60,11 @@ const styles = StyleSheet.create({
   figure: { fontFamily: 'SpaceGrotesk_600SemiBold', fontSize: 124, lineHeight: 112, letterSpacing: -8.7, color: '#ffffff', fontVariant: ['tabular-nums'] },
   figureLong: { fontSize: 100, lineHeight: 92, letterSpacing: -7 },
   unit: { flex: 1, marginTop: 12, fontFamily: 'SpaceGrotesk_600SemiBold', fontSize: 22, lineHeight: 24, letterSpacing: -0.66, color: '#ffffff' },
-  small: { fontFamily: 'Geist_400Regular', fontSize: 12, lineHeight: 17, color: 'rgba(255,255,255,0.86)' },
+  small: { fontFamily: 'Geist_400Regular', fontSize: 12, lineHeight: 17, color: '#fff' },
   weekday: { marginTop: 4, marginBottom: 16 },
   foot: { flexDirection: 'row', alignItems: 'flex-end', gap: 16 },
   value: { fontFamily: 'SpaceGrotesk_600SemiBold', fontSize: 18, lineHeight: 22, color: '#ffffff' },
-  label: { fontFamily: 'Geist_400Regular', fontSize: 12, lineHeight: 17, color: 'rgba(255,255,255,0.86)' },
+  label: { fontFamily: 'Geist_400Regular', fontSize: 12, lineHeight: 17, color: '#fff' },
   spacer: { flex: 1 },
   qr: { flexShrink: 0, padding: QR_PAD, borderRadius: 8, backgroundColor: '#ffffff' },
 })

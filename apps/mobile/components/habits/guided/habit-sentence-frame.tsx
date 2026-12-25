@@ -54,7 +54,7 @@ export function useHabitSentencePieces(flow: GuidedFlow, formHelpers: HabitFormH
   const input = habitSentenceInputFromForm({ ...values, title, isGeneral: formHelpers.isGeneral }, {
     translate, locale, displayTime, reminderTimes: fields.reminderTimes, tags: tagNames, goals: goalTitles,
     subHabitCount: (fields.subHabitTitles ?? []).filter((title) => title.trim() !== '').length,
-    timeFallback: step === 'time' ? HOUR_FALLBACK : undefined,
+    timeFallback: step === 'time' && !flow.answers.time ? HOUR_FALLBACK : undefined,
   })
   const answered = { when: flow.answers.when || flow.mode === 'edit', time: flow.answers.time || flow.mode === 'edit' }
   return buildHabitSentence({ ...answeredHabitSentence(input, step, answered, values), typeChosen: step === 'type' }, translate)
@@ -98,7 +98,7 @@ export function HabitSentenceFrame({ flow, formHelpers, fields, view, step, onBa
   const lead = useFocusOnStepChange(step)
   const discardOpen = useDiscardSheetOpen()
   const pieces = useHabitSentencePieces(flow, formHelpers, fields, step)
-  const item = { itemType: formHelpers.form.watch('itemType'), isGeneral: formHelpers.isGeneral }
+  const item = { ...formHelpers.form.watch(), isGeneral: formHelpers.isGeneral }
   const activeId = habitSentenceWordOfStep(step)
   const hasActive = pieces.some((piece) => piece.kind === 'word' && piece.id === activeId)
   const showQuestion = !asTitle && step !== 'summary' && !hasActive && (Boolean(activeId) || step === 'emoji')

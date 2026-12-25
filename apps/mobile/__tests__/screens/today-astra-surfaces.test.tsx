@@ -62,7 +62,7 @@ vi.mock('@/hooks/use-profile', () => ({
 vi.mock('@/hooks/use-proactive-item', () => ({
   useProactiveItem: () => ({ item: mocks.proactiveItem, openItem: vi.fn() }),
 }))
-vi.mock('@/hooks/use-notification-inbox', () => ({ useNotificationInbox: () => ({ visibleUnreadCount: 0 }) }))
+vi.mock('@/hooks/use-notification-inbox', () => ({ useVisibleUnreadCount: () => 0 }))
 vi.mock('@/hooks/use-summary', () => ({ useSummary: vi.fn() }))
 vi.mock('@/hooks/use-offline', () => ({ useOffline: () => ({ isOnline: true }) }))
 vi.mock('@/components/ui/orbit-mascot', () => ({ OrbitMascot: () => null, useStateMascotSize: () => 96 }))
@@ -85,7 +85,7 @@ vi.mock('@/components/habit-list', () => ({
     return React.createElement(
       React.Fragment,
       null,
-      (props.listHeader ?? (typeof props.dayHead === 'function' ? (props.dayHead as (shown: { done: number; total: number }) => React.ReactNode)({ done: 0, total: 1 }) : null)) as React.ReactNode,
+      props.listHeader as React.ReactNode,
       React.createElement('HabitList', { testID: 'today-list-surface', style: { height: 68 } }),
     )
   }),
@@ -124,7 +124,7 @@ vi.mock('@/app/(tabs)/use-today-date', () => ({
     today: mocks.today,
     selectedDate: new Date('2026-08-29T12:00:00Z'),
     dayName: 'Saturday',
-    numericDate: '29',
+    numericDate: '29', rowDate: { weekday: '', date: '29' },
     nextDisabled: true,
     goToPreviousDay: vi.fn(),
     goToToday: vi.fn(),

@@ -27,4 +27,6 @@ export interface FlowStepView {
   }
   /** Back inside the step. When present, the host calls it instead of its own back. */
   onBack?: () => void
+  /** Asks before the step drops a text that is typed and not added. The host sends its own back and each word of the sentence through it. */
+  leave?: (then: () => void) => void
 }

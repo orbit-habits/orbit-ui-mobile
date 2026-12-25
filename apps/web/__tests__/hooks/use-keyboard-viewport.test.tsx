@@ -54,6 +54,7 @@ describe('Keyboard viewport', () => {
     vi.stubGlobal('ResizeObserver', class {
       constructor(callback: ResizeObserverCallback) { resizeCallback = callback }
       observe() {}
+      unobserve() {}
       disconnect() {}
     })
     const { viewport, resize } = createViewport()
@@ -83,6 +84,7 @@ describe('Keyboard viewport', () => {
     vi.stubGlobal('ResizeObserver', class {
       constructor(callback: ResizeObserverCallback) { resizeCallback = callback }
       observe() {}
+      unobserve() {}
       disconnect() {}
     })
     const { resize } = createViewport()
@@ -111,7 +113,6 @@ describe('Keyboard viewport', () => {
   })
 
   it('keeps the field above the room that the scroller saves for its sticky main button', () => {
-    vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
     const { resize } = createViewport()
     render(<KeyboardForm footRoom={72} />)
     const scroller = screen.getByTestId('fields')

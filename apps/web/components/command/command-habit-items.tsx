@@ -1,26 +1,15 @@
 'use client'
 
-import type { ReactNode } from 'react'
 import { useLocale, useTranslations } from 'next-intl'
 import type { NormalizedHabit } from '@orbit/shared/types/habit'
-import { buildSearchHabitStatus, habitInitial, type CommandHabitEntry } from '@orbit/shared/utils'
+import { buildSearchHabitStatus, type CommandHabitEntry } from '@orbit/shared/utils'
+import { HabitMark } from '@/components/kit/habit-mark'
 import { HabitMatchLine } from '@/components/search/habit-match-line'
 import { SearchHabitStatusLine } from '@/components/search/search-habit-status'
 import { CommandRow } from './command-row'
 
 export function commandHabitValue({ habit, parentTitle }: CommandHabitEntry): string {
   return parentTitle ? `${parentTitle} ${habit.title} ${habit.id}` : `${habit.title} ${habit.id}`
-}
-
-function habitLeading(habit: NormalizedHabit): ReactNode {
-  if (habit.emoji) {
-    return (
-      <span className="text-[18px] leading-none" aria-hidden>
-        {habit.emoji}
-      </span>
-    )
-  }
-  return <span className="text-[14px] font-medium leading-none text-[var(--fg-3)]" aria-hidden>{habitInitial(habit.title)}</span>
 }
 
 interface CommandHabitItemsProps {
@@ -49,7 +38,7 @@ export function CommandHabitItems({ entries, today, onSelectHabit, disclose, que
             textMode="personal"
             disclose={disclose}
             disabled={disabled}
-            leading={habitLeading(habit)}
+            leading={<HabitMark emoji={habit.emoji} title={habit.title} />}
             description={<><SearchHabitStatusLine status={status} /><HabitMatchLine habit={habit} query={query} /></>}
             accessibleLabel={status ? `${label} ${status.label}` : undefined}
             label={label}

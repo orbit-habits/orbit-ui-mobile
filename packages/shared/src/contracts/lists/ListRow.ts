@@ -18,6 +18,7 @@ export interface ListRowBase {
   expanded?: boolean
   controls?: string
   description?: string
+  wrapDescription?: boolean
   value?: string | React.ReactElement
   wrapValue?: boolean
   trailing?: React.ReactNode
