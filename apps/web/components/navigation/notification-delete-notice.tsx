@@ -13,6 +13,7 @@ import {
   retryFailedNotificationDelete,
   subscribePendingNotificationDeleteIds,
 } from '@/lib/pending-notification-deletes'
+import { onFirstInput } from '@/lib/first-input'
 import { loadToast } from '@/lib/load-toast'
 
 const Toast = dynamic(() => loadToast().then((module) => module.Toast), { loading: () => null })
@@ -34,11 +35,11 @@ function FailedDeleteToast({ notificationId }: Readonly<{ notificationId: string
 }
 
 export function NotificationDeleteNotice() {
-  useEffect(() => {
+  useEffect(() => onFirstInput(() => {
     void loadToast().catch((error: unknown) => {
       window.dispatchEvent(new ErrorEvent('error', { error, message: String(error), cancelable: true }))
     })
-  }, [])
+  }), [])
   const t = useTranslations()
   const notice = useSyncExternalStore(
     subscribePendingNotificationDeleteIds,

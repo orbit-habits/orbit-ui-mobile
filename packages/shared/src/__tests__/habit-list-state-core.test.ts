@@ -1,5 +1,5 @@
 import { afterEach,expect,it,vi } from 'vitest'
-import { computeHabitChildrenProgress,createUseHabitRecentCompletions } from '../hooks/habit-list-state-core'
+import { createHabitProgressReader,createUseHabitRecentCompletions } from '../hooks/habit-list-state-core'
 import { createHookStateHarness } from '../test-support/hook-state'
 import { createMockHabit } from './factories'
 
@@ -12,10 +12,22 @@ it('counts nested child progress once per ancestor', () => {
   const child = createMockHabit({ id: 'child', parentId: parent.id, isCompleted: true })
   const grandchild = createMockHabit({ id: 'grandchild', parentId: child.id })
   const habits = [parent, child, grandchild]
-  const progress = computeHabitChildrenProgress(new Map(habits.map(habit => [habit.id, habit])), id => habits.filter(habit => habit.parentId === id), { isDueOnSelectedDate: () => true }, 'today')
-  expect(progress.get(parent.id)).toEqual({ done: 1, total: 2 })
-  expect(progress.get(child.id)).toEqual({ done: 0, total: 1 })
-  expect(progress.get(grandchild.id)).toEqual({ done: 0, total: 0 })
+  const progress = createHabitProgressReader(id => habits.filter(habit => habit.parentId === id), { isDueOnSelectedDate: () => true }, 'today')
+  expect(progress(parent.id)).toEqual({ done: 1, total: 2 })
+  expect(progress(child.id)).toEqual({ done: 0, total: 1 })
+  expect(progress(grandchild.id)).toEqual({ done: 0, total: 0 })
+})
+
+it('counts only the habits that a row asks for, so a list of 1000 costs the same as a list of 10', () => {
+  const askedOf = (count: number) => {
+    const habits = Array.from({ length: count }, (_, index) => [createMockHabit({ id: `p-${index}` }), createMockHabit({ id: `c-${index}`, parentId: `p-${index}` })]).flat()
+    const isDueOnSelectedDate = vi.fn(() => true)
+    const progress = createHabitProgressReader(id => habits.filter(habit => habit.parentId === id), { isDueOnSelectedDate }, 'today')
+    for (const id of ['p-0', 'p-1', 'p-0']) expect(progress(id)).toEqual({ done: 0, total: 1 })
+    return isDueOnSelectedDate.mock.calls.length
+  }
+  expect(askedOf(10)).toBe(2)
+  expect(askedOf(1000)).toBe(2)
 })
 
 it('expires recent completions per date and releases its timers on unmount', () => {

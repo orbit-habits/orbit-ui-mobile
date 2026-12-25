@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { NextIntlClientProvider } from 'next-intl'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { API } from '@orbit/shared/api'
+import { profileKeys } from '@orbit/shared/query'
 import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
 import { createMockHabit } from '@orbit/shared/__tests__/factories'
@@ -85,6 +86,7 @@ const modal = (props: Partial<React.ComponentProps<typeof EditHabitModal>> = {},
 async function open(props: Partial<React.ComponentProps<typeof EditHabitModal>> = {}) {
   const view = render(modal(props))
   await settle()
+  await waitFor(() => { expect(queryClient.isFetching({ queryKey: profileKeys.all })).toBe(0) })
   return view
 }
 const saves = () => requests.filter((request) => request.method === 'PUT' && request.path === API.habits.update(STORED.id))

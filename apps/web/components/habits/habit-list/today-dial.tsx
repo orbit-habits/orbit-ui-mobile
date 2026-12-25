@@ -81,10 +81,11 @@ export function TodayDial({ roots, getVisibleChildren, open, onToggleOpen, doneO
   )
   const [pressed, setPressed] = useState<{ id: string; done: boolean } | null>(null)
   const doneAt = useCallback((habit: NormalizedHabit) => (pressed?.id === habit.id ? pressed.done : doneOf(habit)), [pressed, doneOf])
-  const items = useMemo<(DialItem & DialMoon)[]>(
-    () => [...rows.map((row) => ({ id: row.habit.id, done: doneAt(row.habit), child: row.depth > 0 })), ...(setup?.items ?? []).map((item) => ({ id: `step:${item.key}`, done: item.done, step: true }))],
-    [rows, doneAt, setup?.items],
+  const written = useMemo<(DialItem & DialMoon)[]>(
+    () => [...rows.map((row) => ({ id: row.habit.id, done: doneOf(row.habit), child: row.depth > 0 })), ...(setup?.items ?? []).map((item) => ({ id: `step:${item.key}`, done: item.done, step: true }))],
+    [rows, doneOf, setup?.items],
   )
+  const items = useMemo(() => (pressed ? written.map((item) => (item.id === pressed.id ? { ...item, done: pressed.done } : item)) : written), [written, pressed])
   const [front, setFront] = useState<string | null>(null)
   const placeOf = useMemo(() => new Map(items.map((item, place) => [item.id, place])), [items])
   const firstOpen = useMemo(() => keepDialFront(items, null), [items])

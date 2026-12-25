@@ -98,6 +98,7 @@ for (const width of [412, 1280] as const) {
           ? page.getByRole('region', { name: messages.profile.support.title, exact: true })
           : page.getByRole('navigation', { name: messages.nav.mainNavigation })
         await expect(landmark).toBeVisible()
+        await expect(page.locator('[data-page-skeleton], [aria-busy="true"]')).toHaveCount(0)
         await inspectTabStops(page, `${surface} ${width}px`)
         if (targetSelector === null) return
         const conversation = page.locator('[data-shell-conversation]')

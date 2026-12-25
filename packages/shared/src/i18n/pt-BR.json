@@ -623,7 +623,7 @@
         "goals": "Isso ajuda em alguma meta?",
         "endDate": "Tem data para acabar?",
         "parent": "Isso faz parte de outro item?",
-        "parentRow": "Faz parte de",
+        "parentRow": "Parte de",
         "parentPicker": "Faz parte de qual item?",
         "yes": "Sim",
         "no": "Não"

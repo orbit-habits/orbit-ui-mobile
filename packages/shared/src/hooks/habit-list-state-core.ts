@@ -6,49 +6,22 @@ import type { StateSetter } from './state-adapter'
 
 
 
-export function computeHabitChildrenProgress(habitsById: ReadonlyMap<string, NormalizedHabit>, getChildren: (id: string) => NormalizedHabit[], visibility: { isDueOnSelectedDate: (habit: NormalizedHabit) => boolean }, view: HabitVisibilityView) {
-    const map = new Map<string, { done: number; total: number }>()
-
-    function computeChildProgress(
-      child: NormalizedHabit,
-      computeFn: (id: string) => { done: number; total: number },
-    ): { done: number; total: number } {
-      const ownProgress = computeHabitDayProgress([child], visibility.isDueOnSelectedDate, view)
-      const nested = computeFn(child.id)
-      return { done: ownProgress.done + nested.done, total: ownProgress.total + nested.total }
+/** Reads the progress of the sub-habits of one habit. It counts a habit when a row asks for it, one time, so a new list costs nothing for the habits that no row shows. */
+export function createHabitProgressReader(getChildren: (id: string) => NormalizedHabit[], visibility: { isDueOnSelectedDate: (habit: NormalizedHabit) => boolean }, view: HabitVisibilityView) {
+  const known = new Map<string, { done: number; total: number }>()
+  return function read(habitId: string): { done: number; total: number } {
+    const counted = known.get(habitId)
+    if (counted) return counted
+    const children = getChildren(habitId)
+    const progress = computeHabitDayProgress(children, visibility.isDueOnSelectedDate, view)
+    for (const child of children) {
+      const nested = read(child.id)
+      progress.done += nested.done
+      progress.total += nested.total
     }
-
-    function compute(habitId: string): { done: number; total: number } {
-      const cached = map.get(habitId)
-      if (cached) return cached
-
-      const children = getChildren(habitId)
-      if (children.length === 0) {
-        const result = { done: 0, total: 0 }
-        map.set(habitId, result)
-        return result
-      }
-
-      let done = 0
-      let total = 0
-      for (const child of children) {
-        const progress = computeChildProgress(child, compute)
-        done += progress.done
-        total += progress.total
-      }
-
-      const result = { done, total }
-      map.set(habitId, result)
-      return result
-    }
-
-    for (const habit of habitsById.values()) {
-      if (!map.has(habit.id)) {
-        compute(habit.id)
-      }
-    }
-
-    return map
+    known.set(habitId, progress)
+    return progress
+  }
 }
 
 interface RecentCompletionAdapters {
