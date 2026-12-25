@@ -84,6 +84,7 @@ vi.mock('@/components/chat/message-bubble', () => ({
 vi.mock('@/components/ui/sheet', async () => await import('@/__tests__/support/sheet-double'))
 vi.mock('@/hooks/use-goals', () => ({
   useUpdateGoalStatus: () => ({ mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false }),
+  useUpdateGoalProgress: () => ({ mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false }),
   useGoals: () => ({ data: { goalsById: new Map([[mocks.goal.id, mocks.goal]]) } }),
   useGoalDetail: (goalId: string | null) => ({
     data: goalId ? {

@@ -21,7 +21,7 @@ const css = postcss.parse(readFileSync(resolve(process.cwd(), 'app/globals.css')
 function expectSkeletonFace(control: HTMLElement) {
   const face = control.querySelector('[data-slot="skeleton-face"]')
   expect(face).toHaveAttribute('aria-hidden', 'true')
-  expect(face).toHaveClass('absolute', 'inset-0', '-z-10', 'overflow-hidden', 'rounded-[inherit]')
+  expect(face).toHaveClass('absolute', 'inset-0', '-z-1', 'overflow-hidden', 'rounded-[inherit]')
   expect(face?.querySelector('.k-load-part i')).not.toBeNull()
 }
 

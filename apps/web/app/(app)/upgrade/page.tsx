@@ -204,7 +204,7 @@ export default function UpgradePage() {
     content = status ? <PageSkeleton shape="plans" label={t('common.loading')} /> : <PlansWait top={top} ways={<StayFreeLink href={fallbackRoute} disabled={false} onStayFree={stayFree} t={t} />} t={t} />
   } else if (screenState === 'load-failed') {
     content = (
-      <MomentScreen top={top} title={splitTitle(t('upgrade.billing.error'))} scene={{ act: 'tumble', options: { target: 'sky' } }}
+      <MomentScreen announce="alert" top={top} title={splitTitle(t('upgrade.billing.error'))} scene={{ act: 'tumble', options: { target: 'sky' } }}
         ways={<RetryWay label={t('upgrade.billing.retry')} loading={isSettling} onRetry={retryLoad} />} />
     )
   } else if (lapsedNoticeStatus) {

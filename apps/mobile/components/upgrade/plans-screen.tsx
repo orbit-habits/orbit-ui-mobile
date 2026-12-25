@@ -20,7 +20,7 @@ const OUTCOMES = ['astra', 'calendar', 'retrospective', 'noticing'] as const
 
 export interface PlansScreenProps {
   top: ReactNode
-  profile: ({ isTrialActive?: boolean } & AstraAllowance) | null
+  profile: ({ isTrialActive?: boolean; aiMessagesUsed?: number; aiMessagesLimit?: number } & AstraAllowance) | null
   dateHint?: string
   plans: SubscriptionPlans | null
   isLoadingPlans: boolean
@@ -62,7 +62,7 @@ function PlansWays({ failed, ready, isOnline, pending, checkoutDisabled, selecte
   )
 }
 
-function AllowanceFacts({ profile, t }: Readonly<{ profile: AstraAllowance | null; t: UpgradeTextFn }>) {
+function AllowanceFacts({ profile, t }: Readonly<{ profile: PlansScreenProps['profile']; t: UpgradeTextFn }>) {
   const { i18n } = useTranslation()
   const allowanceText = createAstraAllowanceTranslator(t, profile, i18n.language)
   return (
@@ -71,6 +71,7 @@ function AllowanceFacts({ profile, t }: Readonly<{ profile: AstraAllowance | nul
         <Fact value={t('upgrade.convert.freeAllowance')} label={`${t('upgrade.free')} · ${t('upgrade.convert.perDay')}`} />
         <Fact value={t('upgrade.convert.proAllowance')} label={`Pro · ${t('upgrade.convert.perWeek')}`} />
       </Facts>
+      {profile?.aiMessagesUsed !== undefined && profile.aiMessagesLimit ? <Caption>{t('upgrade.orbitLine.usage', { used: profile.aiMessagesUsed, limit: profile.aiMessagesLimit })}</Caption> : null}
       {profile?.aiMessagesPeriod === 'week' ? <Caption>{allowanceText('shell.composer.limit.renewal')}</Caption> : null}
     </View>
   )
@@ -131,6 +132,7 @@ export function PlansScreen(props: Readonly<PlansScreenProps>) {
   const pending = checkoutLoading !== null
   return (
     <MomentScreen
+      announce={failed ? 'alert' : undefined}
       paper="moment"
       top={top}
       title={planTitle(trial, trialDaysLeft, t)}

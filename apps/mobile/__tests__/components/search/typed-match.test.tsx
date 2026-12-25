@@ -6,6 +6,14 @@ import { SearchResult } from '@/components/search/search-results'
 import { renderedText } from '@/__tests__/support/react-test-renderer'
 
 describe('typed search match', () => {
+  it('names the parent of a sub-habit', async () => {
+    let tree!: ReactTestRenderer
+    await act(() => { tree = create(<SearchResult habit={createMockHabit({ title: 'Vitamin D' })} parentTitle="Post Lunch" query="vitamin" onOpen={vi.fn()} />) })
+    const row = tree.root.findAll((node) => String(node.type) === 'Pressable' && node.props.accessibilityRole === 'button')[0]!
+    expect(row.props.accessibilityLabel).toMatch(/Vitamin D.*(Part of Post Lunch|habits\.search\.partOf)/)
+    await act(() => tree.update(<></>))
+  })
+
   it.each(['UnbrokenToken'.repeat(24), 'Read extraordinarilyLongWord daily before breakfast with the people in my neighborhood'])('retains the full match for %s', async (name) => {
     const habit = createMockHabit({ searchMatches: [{ field: 'tag', value: name }] })
     const match = buildSearchMatchLines('Read', habit, (key) => key)[0]!

@@ -52,6 +52,13 @@ interface TestNode {
   findAll: (predicate: (node: TestNode) => boolean) => TestNode[]
 }
 
+const connectedState: CalendarAutoSyncState = {
+  enabled: true,
+  status: 'Idle',
+  lastSyncedAt: '2026-09-12T09:12:00Z',
+  hasGoogleConnection: true,
+}
+
 describe('mobile calendar events reconciliation', () => {
   beforeEach(() => {
     mocks.apiClient.mockReset()
@@ -61,6 +68,7 @@ describe('mobile calendar events reconciliation', () => {
     productionClient.clear()
     vi.useFakeTimers()
     const events = [createMockCalendarSyncEvent()]
+    productionClient.setQueryData(calendarKeys.autoSyncState(), connectedState, { updatedAt: Date.now() + 120_000 })
     mocks.apiClient.mockRejectedValueOnce(createApiClientError(429, null, 'Unavailable', '60'))
       .mockResolvedValue(events)
     let state: ReturnType<typeof useCalendarEvents> | undefined
@@ -97,12 +105,7 @@ describe('mobile calendar events reconciliation', () => {
     const queryClient = new QueryClient({
       defaultOptions: { queries: { retry: false } },
     })
-    const connectedState: CalendarAutoSyncState = {
-      enabled: true,
-      status: 'Idle',
-      lastSyncedAt: '2026-09-12T09:12:00Z',
-      hasGoogleConnection: true,
-    }
+    queryClient.setQueryData(calendarKeys.autoSyncState(), connectedState)
     let rejectEvents!: (error: unknown) => void
     let resolveAutoSyncState!: () => void
     mocks.apiClient.mockImplementation((path: string) => {
@@ -147,6 +150,8 @@ describe('mobile calendar events reconciliation', () => {
       (node) => node.type === 'Pressable' && node.props.accessibilityRole === 'switch',
     )
     await TestRenderer.act(async () => {
+      await vi.waitFor(() => expect(mocks.apiClient).toHaveBeenCalledOnce())
+      void queryClient.refetchQueries({ queryKey: calendarKeys.autoSyncState() })
       await vi.waitFor(() => expect(mocks.apiClient).toHaveBeenCalledTimes(2))
     })
 
@@ -181,6 +186,7 @@ describe('mobile calendar events reconciliation', () => {
 
     expect(queryClient.getQueryData(calendarKeys.autoSyncState()))
       .not.toMatchObject({ hasGoogleConnection: true })
+    await TestRenderer.act(async () => { await vi.waitFor(() => expect(queryClient.isFetching()).toBe(0)); await new Promise((resolve) => setTimeout(resolve, 0)) })
     expect(findSwitches()).toHaveLength(0)
     },
   )

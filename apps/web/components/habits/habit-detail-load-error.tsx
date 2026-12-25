@@ -13,8 +13,8 @@ const CUT_SCENE = { act: 'chain', options: { target: 'sky', state: 'cut', size: 
 export function HabitDetailLoadError({ top, error: failure, retryLabel, onRetry }: Readonly<{ top: React.ReactNode; error?: unknown; retryLabel: string; onRetry: () => void }>) {
   const t = useTranslations()
   if (isMissingResourceError(failure)) {
-    return <MomentScreen top={top} scene={GONE_SCENE} title={t('habits.detail.goneTitle')} line={t('habits.detail.goneLine')} ways={<PillLink href="/">{t('habits.detail.goneAction')}</PillLink>} />
+    return <MomentScreen announce="alert" top={top} scene={GONE_SCENE} title={t('habits.detail.goneTitle')} line={t('habits.detail.goneLine')} ways={<PillLink href="/">{t('habits.detail.goneAction')}</PillLink>} />
   }
-  return <MomentScreen top={top} scene={CUT_SCENE} title={t('habits.detail.errorTitle')} line={t(isNetworkUnavailableError(failure) ? 'offline.description' : 'habits.detail.loadError')}
+  return <MomentScreen announce="alert" top={top} scene={CUT_SCENE} title={t('habits.detail.errorTitle')} line={t(isNetworkUnavailableError(failure) ? 'offline.description' : 'habits.detail.loadError')}
     ways={<RetryWay label={retryLabel} onRetry={onRetry} />} />
 }

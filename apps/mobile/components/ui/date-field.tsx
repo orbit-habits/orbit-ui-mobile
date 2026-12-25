@@ -26,7 +26,7 @@ import {
 } from 'date-fns'
 import { Calendar, ChevronLeft, ChevronRight } from '@/components/ui/icons'
 import { useTranslation } from 'react-i18next'
-import { formatLocaleDate, splitMonthYear } from '@orbit/shared/utils'
+import { formatLocaleDate, getAccountDay, splitMonthYear } from '@orbit/shared/utils'
 import { useProfile } from '@/hooks/use-profile'
 import { createTokensV2, radius } from '@/lib/theme'
 import { usePrefersReducedMotion } from '@/lib/motion'
@@ -184,6 +184,7 @@ interface DatePickerBodyProps {
   locale: string
   onSelectYear: (year: number) => void
   onSelectDay: (day: Date) => void
+  today: Date
   minDate?: string
   tokens: AppTokens
   styles: ReturnType<typeof createStyles>
@@ -198,11 +199,11 @@ function DatePickerBody({
   locale,
   onSelectYear,
   onSelectDay,
+  today,
   minDate,
   tokens,
   styles,
 }: Readonly<DatePickerBodyProps>) {
-  'use no memo' // WHY: React Compiler would cache this clock read, so a later render would keep the old time. https://react.dev/reference/react-compiler/directives/use-no-memo
   if (pickerMode === 'years') {
     return (
       <YearPicker
@@ -228,7 +229,7 @@ function DatePickerBody({
           {week.map((day) => {
             const isSelected =
               selectedDate != null && isSameDay(day, selectedDate)
-            const isToday = isSameDay(day, new Date())
+            const isToday = isSameDay(day, today)
             const isCurrentMonth = isSameMonth(day, viewDate)
 
             return (
@@ -281,15 +282,10 @@ export function DateField({
   const locale = i18n.language
   const [isOpen, setIsOpen] = useState(false)
   const [pickerMode, setPickerMode] = useState<'days' | 'years'>('days')
-  const [viewDate, setViewDate] = useState(() => (value ? parseISO(value) : new Date()))
+  const [today, setToday] = useState(() => new Date())
+  const [viewDate, setViewDate] = useState(() => (value ? parseISO(value) : today))
 
   const selectedDate = value ? parseISO(value) : null
-
-  const [previousValue, setPreviousValue] = useState(value)
-  if (value !== previousValue) {
-    setPreviousValue(value)
-    if (value) setViewDate(parseISO(value))
-  }
 
   const { lead: monthLead, year: yearLabel } = splitMonthYear(viewDate, locale)
   const styles = useMemo(() => createStyles(tokens), [tokens])
@@ -349,10 +345,13 @@ export function DateField({
     setIsOpen(false)
   }, [])
 
-  const openPicker = useCallback(() => {
+  const openPicker = () => {
+    const accountToday = parseISO(getAccountDay(new Date(), profile?.timeZone ?? undefined))
+    setToday(accountToday)
+    setViewDate(value ? parseISO(value) : accountToday)
     setPickerMode('days')
     setIsOpen(true)
-  }, [])
+  }
 
   function selectDay(day: Date) {
     closeSheet(() => {
@@ -415,6 +414,7 @@ export function DateField({
               locale={locale}
               onSelectYear={selectYear}
               onSelectDay={selectDay}
+              today={today}
               minDate={minDate}
               tokens={sheetTokens}
               styles={sheetStyles}
@@ -500,7 +500,6 @@ function createStyles(tokens: AppTokens) {
       color: tokens.fg3,
       fontFamily: 'Geist_400Regular',
       fontSize: 12,
-      textTransform: 'uppercase',
       fontVariant: ['tabular-nums'],
       textAlign: 'center',
     },
