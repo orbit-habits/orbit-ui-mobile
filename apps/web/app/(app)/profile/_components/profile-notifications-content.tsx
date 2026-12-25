@@ -73,7 +73,7 @@ export function ProfileNotificationsContent({ top }: Readonly<{ top?: ReactNode 
               // eslint-disable-next-line local/max-button-words -- Canvas Orbit Perfil draws this label under D42.
               ? <ListRow textMode="label" title={t('profile.proactiveAstra.title')} chevron={false} toggle={{ checked: settings.proactiveAstraEnabled, pending: settings.proactivePending, onChange: settings.onToggleProactive }} />
               // eslint-disable-next-line local/max-button-words -- Canvas Orbit Perfil draws this label under D42.
-              : <ListRow textMode="label" title={t('profile.proactiveAstra.title')} value={<ProBadge alwaysVisible label={t('common.proBadge')} />} chevron={false} onClick={() => router.push('/upgrade?from=%2Fprofile%2Fnotifications')} />}
+              : <ListRow textMode="label" title={t('profile.proactiveAstra.title')} value={<ProBadge />} chevron={false} onClick={() => router.push('/upgrade?from=%2Fprofile%2Fnotifications')} />}
             <MarketingConsentSection />
           </SettingsGroup>
           <Caption>{t('profile.settingsRows.remindersNote')}</Caption>

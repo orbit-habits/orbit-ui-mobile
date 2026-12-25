@@ -6,7 +6,7 @@ import { getBulkCompletionReplay, normalizeBulkCompletionInput, type BulkComplet
 import type { HabitListSnapshots } from '@orbit/shared/query'
 import { useQueryClient } from '@tanstack/react-query'
 import { useHabitMutation } from './use-habit-mutation'
-import { profileKeys,habitKeys,habitListMutationKey,getTodayHabitList,invalidateDerivedHabitLogQueries,countHabitListWrites,waitForHabitListWrites } from '@orbit/shared/query'
+import { profileKeys,habitKeys,habitListMutationKey,getTodayHabitList,invalidateDerivedHabitLogQueries,countHabitListWrites,waitForHabitListWrites,updateCachedHabitLists,restoreCachedHabitLists,updateHabitListsForDate } from '@orbit/shared/query'
 import { API } from '@orbit/shared/api'
 import { getAccountDay,deriveBulkLogStreakTransition,findHabitInList,buildSuccessfulLogPatch,normalizeHabits,buildChildrenIndex } from '@orbit/shared/utils'
 import type { BulkLogResult,BulkLogItemRequest } from '@orbit/shared/types/habit'
@@ -14,7 +14,7 @@ import type { Profile } from '@orbit/shared/types/profile'
 import { type QueuedMarker,isQueuedResult,OfflineMutationPreflightError } from '@/lib/offline-mutations'
 import { performQueuedApiMutation } from '@/lib/queued-api-mutation'
 import { optimisticPatchHabit } from '@/lib/habit-optimistic-helpers'
-import { snapshotHabitLists,updateHabitLists,restoreHabitLists,restoreHabitCompletionForIds,updateHabitListsForDate,finalizeHabitMutation } from '@/lib/habit-mutation-helpers'
+import { snapshotHabitLists,restoreHabitCompletionForIds,finalizeHabitMutation } from '@/lib/habit-mutation-helpers'
 import { useReviewReminderStore } from '@/stores/review-reminder-store'
 import { captureError } from '@/lib/sentry'
 import { useUIStore } from '@/stores/ui-store'
@@ -79,7 +79,7 @@ export function useBulkLogHabits(options: { manualRetry?: boolean } = {}) {
         const previousLists = snapshotHabitLists(queryClient)
         const completedIds = items.map((item) => item.habitId)
 
-        updateHabitLists(queryClient, (currentItems) =>
+        updateCachedHabitLists(queryClient, (currentItems) =>
           completedIds.reduce(
             (nextItems, habitId) => optimisticPatchHabit(nextItems, habitId, { isCompleted: true }),
             currentItems,
@@ -94,7 +94,7 @@ export function useBulkLogHabits(options: { manualRetry?: boolean } = {}) {
     onError: (_err, _vars, context) => {
       if (context && !context.account.stillCurrent()) return
       if (context?.previousLists) {
-        restoreHabitLists(queryClient, context.previousLists)
+        restoreCachedHabitLists(queryClient, context.previousLists)
       }
     },
 

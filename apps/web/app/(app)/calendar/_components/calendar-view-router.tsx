@@ -49,7 +49,6 @@ export function CalendarDayPanel({ state, showTitle = true, onOpenEvents, onOpen
       showEventSource={showEventSource}
       calendarEventsState={calendarEventsState}
       onRetryCalendarEvents={() => void refetchCalendarEvents()}
-      onReconnectCalendarEvents={() => openImport(null)}
       onOpenCalendarImport={openImport}
       onOpenEvents={onOpenEvents}
       onOpenHabit={onOpenHabit}

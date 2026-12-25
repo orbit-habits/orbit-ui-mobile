@@ -35,9 +35,9 @@ function render(element: ReactElement): TestNode {
 describe('ProBadge on mobile', () => {
   it('keeps its text and draws no mascot with the guided flows on', () => {
     enableTestFlags('orbit_guided_flows')
-    const root = render(<ProBadge alwaysVisible label="Pro" />)
+    const root = render(<ProBadge />)
     const hosts = root.findAll((node) => typeof node.type === 'string')
-    expect(hosts.filter((node) => node.type === 'Text' && node.props['data-fit'] === 'label').map((node) => renderedText(node as never))).toEqual(['Pro'])
+    expect(hosts.filter((node) => node.type === 'Text' && node.props['data-fit'] === 'label').map((node) => renderedText(node as never))).toEqual(['common.proBadge'])
     expect(hosts.some((node) => node.props['data-orbit-face'] !== undefined || node.props['data-orbit-state'] !== undefined)).toBe(false)
   })
 })

@@ -2,13 +2,13 @@ import { applyHabitChecklistDetails,rollbackHabitChecklistDetails } from '@orbit
 import type { HabitListSnapshots } from '@orbit/shared/query'
 import { useQueryClient } from '@tanstack/react-query'
 import { useHabitMutation } from './use-habit-mutation'
-import { habitKeys,rollbackCachedHabitPatch,habitListMutationKey } from '@orbit/shared/query'
+import { habitKeys,rollbackCachedHabitPatch,habitListMutationKey,updateCachedHabitLists } from '@orbit/shared/query'
 import { API } from '@orbit/shared/api'
 import type { ChecklistItem,HabitDetail } from '@orbit/shared/types/habit'
 import { type QueuedMarker } from '@/lib/offline-mutations'
 import { performQueuedApiMutation } from '@/lib/queued-api-mutation'
 import { optimisticUpdateChecklist } from '@/lib/habit-optimistic-helpers'
-import { snapshotHabitLists,updateHabitLists,finalizeHabitMutation } from '@/lib/habit-mutation-helpers'
+import { snapshotHabitLists,finalizeHabitMutation } from '@/lib/habit-mutation-helpers'
 
 export function useUpdateChecklist() {
   const queryClient = useQueryClient()
@@ -44,7 +44,7 @@ export function useUpdateChecklist() {
       const previousLists = snapshotHabitLists(queryClient)
 
 
-      updateHabitLists(queryClient, (oldItems) =>
+      updateCachedHabitLists(queryClient, (oldItems) =>
         optimisticUpdateChecklist(oldItems, habitId, items),
       )
       const { previousDetail } = applyHabitChecklistDetails(queryClient, habitId, items)

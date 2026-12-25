@@ -24,7 +24,7 @@ function day(options: { loggable: boolean; events?: CalendarSyncEvent[]; loading
     loadingLabel={options.loading ? i18n.t('calendar.loading') : undefined}
     filteredEntries={options.entries ?? makeCalendarDayCardEntries()} completedCount={2} calendarEvents={options.events ?? []} showEventSource calendarEventsState="ready"
     loggable={options.loggable} pendingEntryStates={new Map()}
-    onEntryChange={() => null} onRetryCalendarEvents={vi.fn()} onReconnectCalendarEvents={vi.fn()} onOpenCalendarImport={vi.fn()} onViewPro={vi.fn()} onGoToDay={vi.fn()}
+    onEntryChange={() => null} onRetryCalendarEvents={vi.fn()} onOpenCalendarImport={vi.fn()} onViewPro={vi.fn()} onGoToDay={vi.fn()}
     displayTime={(time) => time} t={i18n.t} />
 }
 

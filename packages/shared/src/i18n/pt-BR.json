@@ -3254,7 +3254,6 @@
   "privacy": {
     "close": "Fechar política de privacidade",
     "title": "Política de privacidade",
-    "headerTitle": "Privacidade",
     "lastUpdated": "Última atualização: dezembro de 2026",
     "intro": {
       "title": "Introdução",
@@ -4704,7 +4703,6 @@
   "terms": {
     "close": "Fechar termos de uso",
     "title": "Termos de uso",
-    "headerTitle": "Termos",
     "lastUpdated": "Última atualização: dezembro de 2026",
     "intro": {
       "title": "Aceitação dos termos",

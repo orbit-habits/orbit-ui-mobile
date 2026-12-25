@@ -94,7 +94,6 @@ interface RenderProps {
   onCalendarAutoSyncChange?: (value: boolean) => Promise<void>
   calendarEventsState?: CalendarEventsDisplayState
   onRetryCalendarEvents?: () => void
-  onReconnectCalendarEvents?: () => void
   onOpenCalendarImport?: (eventId: string | null) => void
   onViewPro?: () => void
   loggable?: boolean
@@ -111,7 +110,6 @@ function CalendarDayDetailHarness({
   onCalendarAutoSyncChange = async () => {},
   calendarEventsState = 'ready',
   onRetryCalendarEvents = () => {},
-  onReconnectCalendarEvents = () => {},
   onOpenCalendarImport = () => {},
   onViewPro = () => {},
   loggable = false,
@@ -156,7 +154,6 @@ function CalendarDayDetailHarness({
       calendarEventsState={calendarEventsState}
       onRetryCalendarEvents={onRetryCalendarEvents}
       onOpenCalendarImport={onOpenCalendarImport}
-      onReconnectCalendarEvents={onReconnectCalendarEvents}
       onViewPro={onViewPro}
       loggable={loggable}
       showRecurring={showRecurring}
@@ -278,12 +275,10 @@ describe('CalendarDayDetail', () => {
   })
 
   it('shows no Calendars row when Google is not connected, because the options menu holds the way in', () => {
-    const onReconnectCalendarEvents = vi.fn()
-    renderDetail({ calendarEventsState: 'not-connected', onReconnectCalendarEvents })
+    renderDetail({ calendarEventsState: 'not-connected' })
     expect(screen.queryByRole('button', { name: /calendar.calendars.title/ })).toBeNull()
     expect(screen.queryByText('calendar.calendars.title')).toBeNull()
     expect(screen.queryByText('calendar.dayDetail.eventsTitle')).toBeNull()
-    expect(onReconnectCalendarEvents).not.toHaveBeenCalled()
   })
 
   it.each(['en', 'pt-BR'])('shows the drawn free account notice in %s after Open in Today', (locale) => {

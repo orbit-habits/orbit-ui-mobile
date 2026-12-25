@@ -1,13 +1,13 @@
 import type { HabitListSnapshots } from '@orbit/shared/query'
 import { useQueryClient } from '@tanstack/react-query'
 import { useHabitMutation } from './use-habit-mutation'
-import { habitKeys,habitListMutationKey } from '@orbit/shared/query'
+import { habitKeys,habitListMutationKey,updateCachedHabitLists,restoreCachedHabitLists } from '@orbit/shared/query'
 import { API } from '@orbit/shared/api'
 import type { ReorderHabitsRequest } from '@orbit/shared/types/habit'
 import { type QueuedMarker } from '@/lib/offline-mutations'
 import { performQueuedApiMutation } from '@/lib/queued-api-mutation'
 import { optimisticReorderHabits } from '@/lib/habit-optimistic-helpers'
-import { snapshotHabitLists,updateHabitLists,restoreHabitLists,finalizeHabitMutation } from '@/lib/habit-mutation-helpers'
+import { snapshotHabitLists,finalizeHabitMutation } from '@/lib/habit-mutation-helpers'
 
 export function useReorderHabits() {
   const queryClient = useQueryClient()
@@ -34,14 +34,14 @@ export function useReorderHabits() {
       account.assertCurrent()
 
       const previousLists = snapshotHabitLists(queryClient)
-      updateHabitLists(queryClient, (items) => optimisticReorderHabits(items, data.positions))
+      updateCachedHabitLists(queryClient, (items) => optimisticReorderHabits(items, data.positions))
 
       return { previousLists }
     },
 
     onError: (_err, _vars, context) => {
       if (context?.previousLists) {
-        restoreHabitLists(queryClient, context.previousLists)
+        restoreCachedHabitLists(queryClient, context.previousLists)
       }
     },
 

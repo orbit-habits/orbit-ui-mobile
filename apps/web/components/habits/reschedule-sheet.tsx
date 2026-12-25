@@ -7,9 +7,9 @@ import {
   buildRescheduleProposalLabels,
   getFriendlyErrorMessage,
   parseAPIDate,
+  buildRescheduleUpdateRequest,
 } from '@orbit/shared/utils'
 import type { NormalizedHabit } from '@orbit/shared/types/habit'
-import { buildRescheduleUpdateRequest } from '@/lib/habit-request-builders'
 import { Sheet } from '@/components/ui/sheet'
 import { useSheetHost } from '@/hooks/use-sheet-host'
 import { Lead } from '@/components/kit/words'

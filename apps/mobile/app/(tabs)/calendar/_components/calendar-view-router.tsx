@@ -49,7 +49,6 @@ export function CalendarDayPanel({ state, showTitle = true }: Readonly<{ state: 
       showEventSource={showEventSource}
       calendarEventsState={calendarEventsState}
       onRetryCalendarEvents={() => void refetchCalendarEvents()}
-      onReconnectCalendarEvents={() => openImport(null)}
       onOpenCalendarImport={openImport}
       onViewPro={() => router.push('/upgrade')}
       onCreateHabit={() => create(selectedDay)}

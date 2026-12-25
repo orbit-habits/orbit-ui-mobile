@@ -136,7 +136,6 @@ function CalendarScreenContent(props: Readonly<CalendarScreenContentProps>) {
             showEventSource={showEventSource}
             calendarEventsState={calendarEventsState}
             onRetryCalendarEvents={() => void refetchCalendarEvents()}
-            onReconnectCalendarEvents={() => openImport(null)}
             onOpenCalendarImport={openImport}
             onOpenEvents={() => openDayDisclosure(() => setIsEventsOpen(true))}
             onOpenHabit={(id) => openDayDisclosure(() => openHabit(id, selectedDay))}

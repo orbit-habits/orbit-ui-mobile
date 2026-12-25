@@ -17,7 +17,6 @@ import { useTranslations } from 'next-intl'
 
 interface ProfileContentProps {
   profile: Profile | undefined
-  patchProfile: (patch: Partial<Profile>) => void
 }
 
 const getServerAnalyticsOptOut = () => null

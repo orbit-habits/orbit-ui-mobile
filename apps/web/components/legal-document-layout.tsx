@@ -12,7 +12,6 @@ export type LegalDocumentSection = Readonly<{
 
 type LegalDocumentLayoutProps = Readonly<{
   title: string
-  headerTitle: string
   lastUpdated: string
   sections: readonly LegalDocumentSection[]
   closingNote: LegalDocumentSection

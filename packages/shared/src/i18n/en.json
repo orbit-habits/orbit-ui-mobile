@@ -3254,7 +3254,6 @@
   "privacy": {
     "close": "Close privacy policy",
     "title": "Privacy policy",
-    "headerTitle": "Privacy",
     "lastUpdated": "Last updated: December 2026",
     "intro": {
       "title": "Introduction",
@@ -4704,7 +4703,6 @@
   "terms": {
     "close": "Close terms of use",
     "title": "Terms of use",
-    "headerTitle": "Terms",
     "lastUpdated": "Last updated: December 2026",
     "intro": {
       "title": "Agreement",

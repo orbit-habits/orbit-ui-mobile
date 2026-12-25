@@ -4,7 +4,7 @@ import {
   invalidateNotificationList,
   restoreNotificationList,
   snapshotNotificationList,
-} from '@/lib/notification-cache-helpers'
+} from '@orbit/shared/utils'
 
 describe('notification cache helpers', () => {
   it('snapshots and restores the notification list cache', () => {

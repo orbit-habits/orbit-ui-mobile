@@ -26,7 +26,9 @@ import { createTokensV2 } from '@/lib/theme'
 import { measureProfileRow } from '../../support/profile-row-geometry'
 import { measureInteractionFills } from '../../support/interaction-fill-geometry'
 
-vi.mock('react-i18next', async (importOriginal) => ({ ...await importOriginal<typeof import('react-i18next')>(), useTranslation: () => ({ t: (key: string) => key === 'common.proBadge' || key === 'habits.detail.proGate' ? 'Pro' : key, i18n: { language: 'en' } }) }))
+const badge = vi.hoisted(() => ({ key: '', label: '', trial: false }))
+
+vi.mock('react-i18next', async (importOriginal) => ({ ...await importOriginal<typeof import('react-i18next')>(), useTranslation: () => ({ t: (key: string) => key === badge.key ? badge.label : key === 'common.proBadge' || key === 'habits.detail.proGate' ? 'Pro' : key, i18n: { language: 'en' } }) }))
 vi.mock('react-hook-form', async (importOriginal) => ({
   ...await importOriginal<typeof import('react-hook-form')>(),
   useController: () => ({ field: { ref: vi.fn() } }),
@@ -45,7 +47,7 @@ vi.mock('@/components/goals/create-goal-sheet', () => ({ CreateGoalSheet: () => 
 vi.mock('@/components/ui/bottom-sheet-app-text-input', () => ({ BottomSheetAppTextInput: () => null }))
 vi.mock('@/hooks/use-date-interpretation', () => ({ useDateInterpretation: () => ({ mutateAsync: vi.fn() }) }))
 vi.mock('@/hooks/use-offline', () => ({ useOffline: () => ({ isOnline: true }) }))
-vi.mock('@/hooks/use-profile', () => ({ useHasProAccess: () => false, useProfile: () => ({ profile: createMockProfile() }) }))
+vi.mock('@/hooks/use-profile', () => ({ useHasProAccess: () => false, useProfile: () => ({ profile: createMockProfile(badge.key ? { isTrialActive: badge.trial } : {}) }) }))
 vi.mock('@/lib/api-client', () => ({ apiClient: vi.fn().mockResolvedValue([]) }))
 vi.mock('@/hooks/use-app-toast', () => ({ useAppToast: () => ({ showError: vi.fn() }) }))
 vi.mock('@/components/ui/sheet', async () => await import('@/__tests__/support/sheet-double'))
@@ -360,16 +362,15 @@ describe('PillButton and ProBadge labels at 320 in Yoga with the real fonts', ()
   it.each(Object.keys(LOCALES))('draws every ProBadge label as one whole app label in %s', async (locale) => {
     for (const key of BADGE_KEYS) {
       const label = message(locale, key)
-      for (const variant of ['solid', 'outline'] as const) {
-        const tree = await mount(<View style={{ width: FLOW_COLUMN }}><ProBadge alwaysVisible label={label} variant={variant} /></View>)
-        try {
-          const text = tree.root.findAll((node) => String(node.type) === 'Text' && node.props.children === label)
-          expect(text.map((node) => node.props['data-fit']), `${locale} ${key}`).toEqual(['label'])
-          expect(text[0]!.props.numberOfLines, `${locale} ${key}`).toBeUndefined()
-          const drawn = measureProfileRow(tree.toJSON(), FLOW_COLUMN, 1).texts.filter((item) => item.label === label)
-          expect(drawn.map((item) => ({ lines: item.lines, clipped: item.clipped })), `${locale} ${key}`).toEqual([{ lines: 1, clipped: false }])
-        } finally { await act(() => tree.update(<></>)) }
-      }
+      Object.assign(badge, { key, label, trial: key === 'trial.proBadge' })
+      const tree = await mount(<View style={{ width: FLOW_COLUMN }}><ProBadge /></View>)
+      try {
+        const text = tree.root.findAll((node) => String(node.type) === 'Text' && node.props.children === label)
+        expect(text.map((node) => node.props['data-fit']), `${locale} ${key}`).toEqual(['label'])
+        expect(text[0]!.props.numberOfLines, `${locale} ${key}`).toBeUndefined()
+        const drawn = measureProfileRow(tree.toJSON(), FLOW_COLUMN, 1).texts.filter((item) => item.label === label)
+        expect(drawn.map((item) => ({ lines: item.lines, clipped: item.clipped })), `${locale} ${key}`).toEqual([{ lines: 1, clipped: false }])
+      } finally { badge.key = ''; await act(() => tree.update(<></>)) }
     }
   })
 
@@ -381,8 +382,8 @@ describe('PillButton and ProBadge labels at 320 in Yoga with the real fonts', ()
     } finally { await act(() => tree.update(<></>)) }
   })
 
-  it.each(['solid', 'outline'] as const)('draws the %s ProBadge label in the Badge type, Geist 12 at weight 500 with no mono and no tracking', async (variant) => {
-    const tree = await mount(<ProBadge alwaysVisible label="Pro" variant={variant} />)
+  it('draws the ProBadge label in the Badge type, Geist 12 at weight 500 with no mono and no tracking', async () => {
+    const tree = await mount(<ProBadge />)
     try {
       const [outer, inner] = tree.root.findAll((node) => String(node.type) === 'Text')
       expect(StyleSheet.flatten(outer!.props.style)).toMatchObject({ fontFamily: 'Geist_500Medium', fontSize: 12 })
@@ -406,7 +407,7 @@ describe('PillButton and ProBadge labels at 320 in Yoga with the real fonts', ()
 
   it('draws no wrapper for a ProBadge style a caller forces in', async () => {
     const forced: object = { style: { marginLeft: 4 } }
-    const badge = await mount(<ProBadge alwaysVisible label="Pro" {...forced} />)
-    try { expect(badge.root.findAll((node) => String(node.type) === 'View' && (StyleSheet.flatten(node.props.style) as { marginLeft?: number } | undefined)?.marginLeft === 4)).toHaveLength(0) } finally { await act(() => badge.update(<></>)) }
+    const drawn = await mount(<ProBadge {...forced} />)
+    try { expect(drawn.root.findAll((node) => String(node.type) === 'View' && (StyleSheet.flatten(node.props.style) as { marginLeft?: number } | undefined)?.marginLeft === 4)).toHaveLength(0) } finally { await act(() => drawn.update(<></>)) }
   })
 })

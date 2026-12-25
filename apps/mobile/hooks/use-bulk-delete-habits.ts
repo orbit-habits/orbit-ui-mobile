@@ -5,14 +5,14 @@ import type { UseMutationOptions } from '@tanstack/react-query'
 import type { HabitListSnapshots } from '@orbit/shared/query'
 import { useQueryClient } from '@tanstack/react-query'
 import { useHabitMutation } from './use-habit-mutation'
-import { isCachedHabitDeleted,removeDeletedHabitQueries,habitKeys,cachedHabitDeletionIds,refetchHabitLists,habitListMutationKey } from '@orbit/shared/query'
+import { isCachedHabitDeleted,removeDeletedHabitQueries,habitKeys,cachedHabitDeletionIds,refetchHabitLists,habitListMutationKey,updateCachedHabitLists,restoreCachedHabitLists } from '@orbit/shared/query'
 import { API } from '@orbit/shared/api'
 import { chunkBulkItems,findHabitInList,plural,restoreDeletedHabits } from '@orbit/shared/utils'
 import { bulkDeleteResponseSchema,type BulkDeleteResponse,type HabitScheduleItem } from '@orbit/shared/types/habit'
 import { isQueuedResult,OfflineMutationPreflightError,createQueuedAck,cancelQueuedDeleteForUndo } from '@/lib/offline-mutations'
 import { performQueuedApiMutation } from '@/lib/queued-api-mutation'
 import { optimisticRemoveHabits } from '@/lib/habit-optimistic-helpers'
-import { snapshotHabitLists,updateHabitLists,restoreHabitLists,finalizeHabitMutation } from '@/lib/habit-mutation-helpers'
+import { snapshotHabitLists,finalizeHabitMutation } from '@/lib/habit-mutation-helpers'
 import { refusedHabitIdsOfBulkDelete } from '@/lib/bulk-delete-refusal'
 import { useOfflineSyncStore } from '@/stores/offline-sync-store'
 import { useTranslation } from 'react-i18next'
@@ -71,14 +71,14 @@ export function useBulkDeleteHabits() {
 
       const previousLists = snapshotHabitLists(queryClient)
       bulkDeleteConnectionRequirements.set(habitIds, selectionRequiresCascadeDelete(previousLists, habitIds))
-      updateHabitLists(queryClient, (items) => optimisticRemoveHabits(items, habitIds))
+      updateCachedHabitLists(queryClient, (items) => optimisticRemoveHabits(items, habitIds))
 
       return { previousLists, account }
     },
 
     onError: (_err, _vars, context) => {
       if (!context) return
-      restoreHabitLists(queryClient, context.previousLists)
+      restoreCachedHabitLists(queryClient, context.previousLists)
     },
 
     onSuccess: createBulkDeleteHabitsOnSuccess(context),
