@@ -82,6 +82,7 @@ const mocks = vi.hoisted(() => ({
   updatePending: false,
   checklist: vi.fn(),
   deleteHabit: vi.fn(),
+  showSuccess: vi.fn(),
   showError: vi.fn(),
   routerBack: vi.fn(),
   routerPush: vi.fn(),
@@ -185,14 +186,15 @@ vi.mock('@/hooks/use-tags', () => ({
 }))
 
 vi.mock('@/hooks/use-app-toast', () => ({
-  useAppToast: () => ({ showError: mocks.showError }),
+  useAppToast: () => ({ showError: mocks.showError, showSuccess: mocks.showSuccess }),
 }))
 
 vi.mock('@/hooks/use-notification-inbox', () => ({
-  useNotificationInbox: () => ({ visibleUnreadCount: 0 }),
+  useVisibleUnreadCount: () => 0,
 }))
 
 vi.mock('@/hooks/use-profile', () => ({
+  useHasProAccess: () => mocks.hasProAccess,
   useProfile: () => ({
     profile: mocks.profileReady ? {
       name: 'Reader',
@@ -266,8 +268,8 @@ vi.mock('@/components/dates/day-cell', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/components/dates/day-cell')>()
   return { DayCell: (props: React.ComponentProps<typeof actual.DayCell>) => {
     if (mocks.realHistory) return <actual.DayCell {...props} />
-    const { day, done, scheduled, outsideMonth, label } = props
-    const outcome = scheduled === 0 ? 'not-scheduled' : done !== undefined && scheduled !== undefined && done >= scheduled ? 'full' : 'none'
+    const { day, done, scheduled, future, outsideMonth, label } = props
+    const outcome = future ? 'open' : scheduled === 0 ? 'not-scheduled' : done !== undefined && scheduled !== undefined && done >= scheduled ? 'full' : 'none'
     return <span aria-label={label} data-testid={`history-day-${day}-${outsideMonth ? 'outside' : 'inside'}`}>{outcome}</span>
   } }
 })
@@ -434,9 +436,16 @@ describe('HabitDetailScreen', () => {
   it('renders repeat next time and Taken at in the owning detail screen', () => {
     mocks.detail = { ...makeDetail(), repeatReminder: { intervalMinutes: 30 }, nextReminderAtUtc: '2026-10-29T04:00:00Z' }
     mocks.logs = [{ id: 'dose-1', date: '2026-08-28', value: 1, createdAtUtc: '2026-08-28T02:00:00Z', takenAtUtc: '2026-08-28T02:00:00Z' }]
-    render(<HabitDetailScreen habitId="habit-1" />)
+    render(<HabitDetailScreen habitId="habit-1" date="2026-08-28" />)
     expect(screen.getByText('habits.nextReminder')).toBeInTheDocument()
     expect(screen.getByText('habits.takenAt')).toBeInTheDocument()
+  })
+
+  it('shows no dose of another day', () => {
+    mocks.detail = { ...makeDetail(), repeatReminder: { intervalMinutes: 30 }, nextReminderAtUtc: '2026-10-29T04:00:00Z' }
+    mocks.logs = [{ id: 'dose-1', date: '2026-08-27', value: 1, createdAtUtc: '2026-08-27T12:00:00Z', takenAtUtc: '2026-08-27T12:00:00Z' }]
+    render(<HabitDetailScreen habitId="habit-1" date="2026-08-28" />)
+    expect(screen.queryByText('habits.takenAt')).toBeNull()
   })
 
   it('keeps child progress in an unlogged bad habit parent header', () => {
@@ -699,7 +708,7 @@ describe('HabitDetailScreen', () => {
     mocks.metrics = { ...mocks.metrics, totalCompletions: 1, lastCompletedDate: '2026-08-29' }
     mocks.scopedHabits = normalizeHabitQueryData([makeHabitScheduleItem({ isBadHabit: true, isOverdue })]).habitsById
     mocks.hasProAccess = hasProAccess
-    expect(isHabitSlipping(mocks.detail, mocks.metrics, mocks.logs, new Date(2026, 7, 29), 'UTC')).toBe(true)
+    expect(isHabitSlipping(mocks.detail, mocks.metrics, mocks.logs, new Date(2026, 7, 29), 'UTC', 1)).toBe(true)
     render(<HabitDetailScreen habitId="habit-1" />)
     expect(screen.queryByText(/habits\.detail\.orbit\.slippingLine/)).not.toBeInTheDocument()
     expect(screen.queryByRole('group', { name: 'habits.form.proposedByAstra' })).not.toBeInTheDocument()
@@ -1135,11 +1144,11 @@ describe('HabitDetailScreen', () => {
       scheduledStartDate: example.origin })
     const view = render(<HabitDetailScreen habitId="habit-1" date={example.origin} />)
     openHistory()
-    expect(screen.getByTestId(`history-day-${example.originalDay}-inside`)).toHaveTextContent('none')
+    expect(screen.getByTestId(`history-day-${example.originalDay}-inside`)).toHaveTextContent('open')
     expect(screen.getByTestId(`history-day-${example.rejectedDay}-inside`)).toHaveTextContent('not-scheduled')
     mocks.detail = { ...mocks.detail, dueDate: example.advanced }
     view.rerender(<HabitDetailScreen habitId="habit-1" date={example.origin} />)
-    expect(screen.getByTestId(`history-day-${example.originalDay}-inside`)).toHaveTextContent('none')
+    expect(screen.getByTestId(`history-day-${example.originalDay}-inside`)).toHaveTextContent('open')
     expect(screen.getByTestId(`history-day-${example.rejectedDay}-inside`)).toHaveTextContent('not-scheduled')
   })
 
@@ -1161,7 +1170,7 @@ describe('HabitDetailScreen', () => {
       openHistory()
       const day = Number(example.date.slice(-2))
       expect(screen.getByTestId(`history-day-${day}-inside`))
-        .toHaveTextContent(example.scheduled ? 'none' : 'not-scheduled')
+        .toHaveTextContent(example.scheduled ? 'open' : 'not-scheduled')
         view.unmount()
     }
   })
@@ -1197,10 +1206,11 @@ describe('HabitDetailScreen', () => {
     expect(screen.getByTestId('history-day-28-inside')).toHaveTextContent('none')
     expect(screen.queryByTestId('stat-totalCompletions')).not.toBeInTheDocument()
 
+    screen.getByRole('button', { name: 'habits.logHabit', hidden: true }).focus()
     fireEvent.click(screen.getByRole('button', { name: 'habits.logHabit', hidden: true }))
     await act(async () => Promise.resolve())
     view.rerender(<HabitDetailScreen habitId="habit-1" date="2026-08-28" />)
-    expect(screen.getByRole('button', { name: 'habits.detail.undoLog', hidden: true })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'habits.detail.undoLog', hidden: true })).toHaveFocus()
     expect(screen.getByTestId('history-day-28-inside')).toHaveTextContent('full')
 
     fireEvent.click(screen.getByRole('button', { name: 'habits.detail.undoLog', hidden: true }))
@@ -1447,13 +1457,17 @@ describe('HabitDetailScreen', () => {
     expect(headerBlock.querySelector('[role="status"][aria-live="polite"]')).toBeEmptyDOMElement()
   })
 
-  it('draws the 30 last days as one ring that opens the history', () => {
-    mocks.detail = { ...makeDetail(), children: [] }
+  it.each([
+    { start: '2026-07-01', points: 30 },
+    { start: '2026-08-10', points: 20 },
+  ])('draws $points points for the last turns of a daily habit that began on $start, in one ring that opens the history', ({ start, points }) => {
+    mocks.detail = habitDetailSchema.parse({ ...makeDetail(), children: [], days: [], frequencyUnit: 'Day', frequencyQuantity: 1,
+      dueDate: start, scheduledStartDate: start })
     const { container } = render(<HabitDetailScreen habitId="habit-1" />)
     const ring = container.querySelector('.k-round30')!
-    expect(ring).toHaveAttribute('aria-label', 'lastThirtyDays')
-    expect(ring.querySelectorAll('circle')).toHaveLength(30)
-    expect(ring.closest('button')).toHaveAccessibleName('history')
+    expect(ring).toHaveAttribute('aria-label', expect.stringMatching(/^ring\./))
+    expect(ring.querySelectorAll('circle')).toHaveLength(points)
+    expect(ring.closest('button')).toHaveAccessibleName(/^history, ring\./)
     expect(ring.closest('[class*="overflow-x-auto"]')).toBeNull()
   })
 

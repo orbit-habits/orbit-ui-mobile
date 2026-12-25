@@ -3,19 +3,58 @@
 import { useCallback, useEffect, useState, useSyncExternalStore, type RefCallback } from 'react'
 import { getHabitInlineDepthLimit, habitRowMetaNeedsSupportingLine } from '@orbit/shared/utils'
 
-function textScale() {
+const listeners = new Set<() => void>()
+let scale = 1
+let stop: (() => void) | null = null
+let declared = ''
+
+function readTextScale() {
   const rootSize = Number.parseFloat(getComputedStyle(document.documentElement).fontSize)
   return rootSize > 16 ? rootSize / 16 : 1
 }
 
-function subscribe(onChange: () => void) {
-  const observer = new MutationObserver(onChange)
-  observer.observe(document.documentElement, { attributes: true })
-  window.addEventListener('resize', onChange)
+const declaredSize = () => `${document.documentElement.className}|${document.documentElement.style.fontSize}`
+
+function refreshIfDeclared() {
+  const next = declaredSize()
+  if (next === declared) return
+  declared = next
+  refresh()
+}
+
+function refresh() {
+  const next = readTextScale()
+  if (next === scale) return
+  scale = next
+  for (const listener of listeners) listener()
+}
+
+function watch() {
+  declared = declaredSize()
+  scale = readTextScale()
+  const observer = new MutationObserver(refreshIfDeclared)
+  observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'style'] })
+  window.addEventListener('resize', refresh)
   return () => {
     observer.disconnect()
-    window.removeEventListener('resize', onChange)
+    window.removeEventListener('resize', refresh)
   }
+}
+
+function subscribe(onChange: () => void) {
+  listeners.add(onChange)
+  stop ??= watch()
+  return () => {
+    listeners.delete(onChange)
+    if (listeners.size > 0) return
+    stop?.()
+    stop = null
+  }
+}
+
+function textScale() {
+  if (!stop) scale = readTextScale()
+  return scale
 }
 
 export function useHabitInlineDepthLimit() {
@@ -37,7 +76,7 @@ export function useHabitRowSupportingMeta(depth: number) {
 }
 
 /** Measures the title block and the metadata tokens for `habitRowMetaNeedsSupportingLine`. */
-export function useHabitRowMetadataFit(signature: string, largeText: boolean, measureRef: RefCallback<HTMLDivElement>, fitWholeStrip: boolean) {
+export function useHabitRowMetadataFit(signature: string, largeText: boolean, measureRef: RefCallback<HTMLDivElement>, hasDescription: boolean) {
   const [row, setRow] = useState<HTMLDivElement | null>(null)
   const rowRef = useCallback((element: HTMLDivElement | null) => {
     setRow(element)
@@ -51,15 +90,15 @@ export function useHabitRowMetadataFit(signature: string, largeText: boolean, me
   useEffect(() => {
     if (!row) return
     const content = row.querySelector('[data-habit-row-title-block]')
-    const tokens = Array.from(row.querySelectorAll('[data-habit-row-meta] > span'))
+    const tokens = Array.from(row.querySelectorAll('[data-habit-row-meta-token]'))
     if (!content) return
     const observer = new ResizeObserver(() => {
       const available = content.getBoundingClientRect().width
       if (available <= 0) return
-      setNarrow(habitRowMetaNeedsSupportingLine(tokens.map((token) => token.getBoundingClientRect().width), available, fitWholeStrip))
+      setNarrow(habitRowMetaNeedsSupportingLine(tokens.map((token) => token.getBoundingClientRect().width), available, hasDescription))
     })
     for (const element of [content, ...tokens]) observer.observe(element)
     return () => observer.disconnect()
-  }, [row, signature, largeText, narrow, fitWholeStrip])
+  }, [row, signature, largeText, narrow, hasDescription])
   return { rowRef, narrow }
 }

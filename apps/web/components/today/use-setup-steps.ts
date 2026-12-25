@@ -6,11 +6,12 @@ import { useUIPreferencesReadiness, useUIStore } from '@/stores/ui-store'
 
 export interface SetupSteps {
   items: readonly { key: 'createHabit' | 'logHabit' | 'tryAstra'; done: boolean }[]
+  done: number
   failed: boolean
   dismiss: () => void
 }
 
-/** The first steps of an account, as the three moons that the day shows after its habits. It is null when there is nothing to show. */
+/** The first steps of an account, as the three moons of the wheel, or as rows where no wheel stands. It is null when there is nothing to show. */
 export function useSetupSteps(enabled: boolean): SetupSteps | null {
   const { profile } = useProfile()
   const dismissed = useUIStore((state) => state.setupChecklistDismissed)
@@ -27,5 +28,5 @@ export function useSetupSteps(enabled: boolean): SetupSteps | null {
     setFailed(false)
     setDismissed(true).catch(() => setFailed(true)).finally(() => setPending(false))
   }
-  return { items: checklist.items, failed, dismiss }
+  return { items: checklist.items, done: checklist.done, failed, dismiss }
 }

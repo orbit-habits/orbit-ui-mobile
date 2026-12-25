@@ -31,6 +31,9 @@ const mocks = vi.hoisted(() => ({
   metrics: undefined as HabitMetrics | undefined,
   loading: false,
   error: false,
+  logs: [] as [] | undefined,
+  refetchLogs: vi.fn(),
+  refetchMetrics: vi.fn(),
   language: 'en',
   habitsById: new Map<string, NormalizedHabit>(),
 }))
@@ -45,8 +48,8 @@ function translate(key: string, values?: Record<string, number>): string {
 
 vi.mock('@/hooks/use-habit-queries', () => ({
   useHabitDetail: () => ({ data: mocks.detail, isLoading: false, isError: false }),
-  useHabitLogs: () => ({ data: [] }),
-  useHabitMetrics: () => ({ data: mocks.metrics, isLoading: mocks.loading, isError: mocks.error }),
+  useHabitLogs: () => ({ data: mocks.logs, isError: mocks.logs === undefined, refetch: mocks.refetchLogs }),
+  useHabitMetrics: () => ({ data: mocks.metrics, isLoading: mocks.loading, isError: mocks.error, refetch: mocks.refetchMetrics }),
   useHabits: () => ({ data: { habitsById: mocks.habitsById, topLevelHabits: [] }, isLoading: false, isError: false }),
 }))
 vi.mock('@/hooks/use-habits', () => ({
@@ -92,6 +95,9 @@ beforeEach(() => {
   mocks.metrics = habitMetricsSchema.parse({ currentStreak: 2, longestStreak: 4, weeklyCompletionRate: 80, monthlyCompletionRate: 74.6, totalCompletions: 2, lastCompletedDate: null })
   mocks.loading = false
   mocks.error = false
+  mocks.logs = []
+  mocks.refetchLogs.mockClear()
+  mocks.refetchMetrics.mockClear()
   mocks.language = 'en'
   mocks.habitsById = new Map()
 })
@@ -185,14 +191,31 @@ describe('habit detail stat card', () => {
     expect(`${row.querySelector('dt')!.textContent}${row.querySelector('dd')!.textContent}`).toBe(`${translate('habits.detail.daysFree')}10`)
   })
 
-  it.each(['missing', 'empty', 'error'])('keeps the three figures, with 0, 0 and a dash, for %s metrics', (state) => {
+  it.each(['missing', 'empty'])('keeps the three figures, with 0, 0 and a dash, for %s metrics', (state) => {
     if (state === 'missing') mocks.metrics = undefined
     if (state === 'empty') mocks.metrics = { ...mocks.metrics!, totalCompletions: 0 }
-    mocks.error = state === 'error'
     renderDetail()
     expect(screen.getAllByText('0').length).toBeGreaterThanOrEqual(2)
     expect(screen.getByText('-')).toBeInTheDocument()
     expect(screen.getByText(en.habits.detail.longestStreak)).toBeInTheDocument()
+  })
+
+  it('shows no figure, and a way to try again, when the figures did not load', () => {
+    mocks.error = true
+    renderDetail()
+    const card = document.querySelector<HTMLElement>('[data-habit-detail-stat-card]')!
+    expect([...card.querySelectorAll('dd')].map((value) => value.textContent)).toEqual(['-', '-', '-'])
+    fireEvent.click(within(card).getByRole('button', { name: en.habits.detail.retry }))
+    expect(mocks.refetchMetrics).toHaveBeenCalledOnce()
+  })
+
+  it('does not call a habit open, and offers to try again, when its activity did not load', () => {
+    mocks.logs = undefined
+    renderDetail()
+    expect(screen.getByRole('button', { name: en.habits.logHabit })).toBeDisabled()
+    expect(screen.getByText(en.habits.detail.logsError)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: en.habits.detail.retry }))
+    expect(mocks.refetchLogs).toHaveBeenCalledOnce()
   })
 })
 

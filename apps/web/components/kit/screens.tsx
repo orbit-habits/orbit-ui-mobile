@@ -1,3 +1,5 @@
+import type { ReactNode } from 'react'
+import { PageScroll } from './page-scroll'
 import type { MomentScreenProps, PageScreenProps, SentenceScreenProps } from '@orbit/shared/contracts/kit'
 import { BigTitle, PageName } from './big-title'
 import { Lead } from './words'
@@ -43,7 +45,8 @@ export function SentenceScreen({ top, scene, title, sentence, desk, talk, bar }:
   )
 }
 
-export function PageScreen({ name, top, scene, title, head, children, side, dock, talk, fill, scrollKey }: Readonly<PageScreenProps>) {
+/** `sceneSlot` is a scene that follows its own state, so that a step of it does not render the page. */
+export function PageScreen({ name, top, scene, sceneSlot, title, head, children, side, dock, talk, fill, scrollKey }: Readonly<PageScreenProps & { sceneSlot?: ReactNode }>) {
   return (
     <div data-screen="page" data-side={side ? true : undefined} data-page-viewport={dock ? '' : undefined} className="k-screen">
       <PageName>{name}</PageName>
@@ -51,11 +54,11 @@ export function PageScreen({ name, top, scene, title, head, children, side, dock
       {title ? <div className="k-ask"><BigTitle level={name ? 2 : 1}>{title}</BigTitle></div> : null}
       {head}
       <div className="k-columns">
-        {fill ? children : <div key={scrollKey} className="k-scroll">{children}</div>}
+        {fill ? children : <PageScroll key={scrollKey}>{children}</PageScroll>}
         {side ? <section className="k-side">{side}</section> : null}
       </div>
       {dock ? <div className="k-page-dock">{dock}</div> : null}
-      <SceneSlot scene={scene} talk={talk} />
+      {sceneSlot ?? <SceneSlot scene={scene} talk={talk} />}
     </div>
   )
 }

@@ -213,17 +213,16 @@ function EditHabitDraft({
   const parent = useEditorParent(habit, habitDetail, formHelpers.isGeneral, parentIsGeneral, translate)
 
   const { closeSheet } = useSheetHost()
+  const pendingNavigation = useRef<(() => void) | null>(null)
   const dismissGuard = useDismissGuard({
     isDirty: fieldsDirty || parent.dirty || uncertain,
-    onDismiss: () => closeSheet(onClose),
+    onDismiss: () => closeSheet(() => { onClose(); pendingNavigation.current?.() }),
   })
   const router = useRouter()
   const navigateToUpgrade = useCallback(() => {
-    closeSheet(() => {
-      onClose()
-      router.push('/upgrade')
-    })
-  }, [closeSheet, onClose, router])
+    pendingNavigation.current = () => router.push('/upgrade')
+    dismissGuard.requestDismiss()
+  }, [dismissGuard, router])
 
   const { toggleGoal, selectCreatedGoal } = useHabitGoalSelection(setSelectedGoalIds, relationshipFieldsTouchedRef)
 
@@ -284,7 +283,7 @@ function EditHabitDraft({
     const rebasedTagIds = touched.tagIds
       ? rebaseSelectedIds(authoritativeTagIds, baseline.tagIds, tags.selectedTagIds)
       : authoritativeTagIds
-    tags.resetTags(rebasedTagIds)
+    tags.replaceSelectedTags(rebasedTagIds)
     setSelectedGoalIds((currentGoalIds) => {
       if (!touched.goalIds) return authoritativeGoalIds
       return rebaseSelectedIds(authoritativeGoalIds, baseline.goalIds, currentGoalIds)
@@ -329,7 +328,8 @@ function EditHabitDraft({
     setOriginalEndDate(prefill.originalEndDate)
     setReminderTimes(prefill.reminderTimes)
     if (!touched.tagIds) {
-      tags.resetTags(prefill.selectedTagIds)
+      if (habitChanged) tags.resetTags(prefill.selectedTagIds)
+      else tags.replaceSelectedTags(prefill.selectedTagIds)
       relationshipSelectionBaselineRef.current.tagIds = prefill.selectedTagIds
       setInitialTagIds(JSON.stringify([...prefill.selectedTagIds].sort((a, b) => a.localeCompare(b))))
     }
@@ -526,7 +526,7 @@ function EditHabitDraft({
     <DiscardChangesSheet
       open={dismissGuard.showDiscardDialog}
       message={uncertain ? t('habits.form.saveUncertain') : undefined}
-      onKeepEditing={dismissGuard.cancelDismiss}
+      onKeepEditing={() => { pendingNavigation.current = null; dismissGuard.cancelDismiss() }}
       onDiscard={dismissGuard.confirmDismiss}
     />
   )

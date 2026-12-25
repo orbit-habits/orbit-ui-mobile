@@ -20,22 +20,28 @@ vi.mock('react-i18next', async (original) => ({
 }))
 vi.mock('expo-router', async (original) => ({ ...await original<typeof import('expo-router')>(), usePathname: () => '/progress/goals/goal-1', useRouter: () => ({ push: vi.fn() }) }))
 
-const api = { goal: createMockGoal({ id: 'goal-1', title: 'Read 12 books' }), history: [] as GoalDetailWithMetrics['goal']['progressHistory'], status: 200, hold: false, detailRequests: 0 }
+const api = { goal: createMockGoal({ id: 'goal-1', title: 'Read 12 books' }), history: [] as GoalDetailWithMetrics['goal']['progressHistory'], status: 200, hold: false, detailRequests: 0, listed: false, sent: [] as unknown[] }
 const metrics = { progressPercentage: 25, velocityPerDay: 0.2, projectedCompletionDate: null, daysToDeadline: null, trackingStatus: 'on_track', habitAdherence: [{ habitId: 'habit-1', habitTitle: 'Read', weeklyCompletionRate: 71.4, monthlyCompletionRate: 60, currentStreak: 3 }] }
 let queryClient: QueryClient
 let tree: ReactTestRenderer
 
 beforeEach(() => {
-  Object.assign(api, { goal: createMockGoal({ id: 'goal-1', title: 'Read 12 books' }), history: [], status: 200, hold: false, detailRequests: 0 })
+  Object.assign(api, { goal: createMockGoal({ id: 'goal-1', title: 'Read 12 books' }), history: [], status: 200, hold: false, detailRequests: 0, listed: false, sent: [] })
   queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  vi.stubGlobal('fetch', (input: RequestInfo | URL) => {
+  vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(typeof input === 'string' || input instanceof URL ? String(input) : input.url)
     if (api.hold) return new Promise<Response>(() => {})
+    if (url.pathname === API.goals.progress('goal-1')) {
+      const body = JSON.parse(init?.body as string) as { currentValue: number }
+      api.sent.push(body)
+      api.goal = { ...api.goal, currentValue: body.currentValue }
+      return Promise.resolve(new Response(null, { status: 204 }))
+    }
     if (url.pathname === API.goals.detail('goal-1')) {
       api.detailRequests += 1
       return Promise.resolve(api.status === 200 ? Response.json({ goal: { ...api.goal, progressHistory: api.history }, metrics }) : Response.json({ error: 'Server' }, { status: api.status }))
     }
-    if (url.pathname === API.goals.list) return Promise.resolve(Response.json({ items: [], page: 1, pageSize: 200, totalCount: 0, totalPages: 1 }))
+    if (url.pathname === API.goals.list) return Promise.resolve(Response.json({ items: api.listed ? [api.goal] : [], page: 1, pageSize: 200, totalCount: api.listed ? 1 : 0, totalPages: 1 }))
     return Promise.resolve(Response.json({ error: 'Not stubbed' }, { status: 404 }))
   })
 })
@@ -87,7 +93,7 @@ describe('the goal page on the phone', () => {
     api.goal = createMockGoal({ id: 'goal-1', title: 'Read 12 books', linkedHabits: [{ id: 'habit-1', title: 'Read' }] })
     await open()
     expect(texts()).toContain(en.goals.metrics.onTrack)
-    expect(texts()).toContain(testI18n.t('goals.metrics.weeklyAdherence', { percent: 71 }))
+    expect(texts()).toContain('Weekly rate: 71%')
     expect(texts()).not.toContain(en.goals.progressHistory)
   })
 
@@ -126,5 +132,35 @@ describe('the goal page on the phone', () => {
     api.goal = createMockGoal({ id: 'goal-1', title: 'Read 12 books', currentValue: 12, progressPercentage: 100 })
     await open()
     expect(texts().join(' ')).toContain(en.progressScreen.goals.targetReached.replace('|', ' '))
+  })
+
+  it('changes the value by one tap, sends one request at a time and ends on the last value', async () => {
+    api.goal = createMockGoal({ id: 'goal-1', title: 'Read 12 books', currentValue: 3, targetValue: 12, progressPercentage: 25 })
+    await open()
+    const tap = (name: string) => renderer.act(() => { (named(name)!.props.onPress as () => void)() })
+    await tap(en.goals.detail.increase)
+    await tap(en.goals.detail.increase)
+    await tap(en.goals.detail.decrease)
+    expect(texts()).toContain('4')
+    await vi.waitFor(async () => { await settle(); expect(api.sent.at(-1)).toEqual({ currentValue: 4 }) })
+  })
+
+  it('says that the saved data shows when the details of a listed goal do not load', async () => {
+    api.status = 500
+    api.listed = true
+    await open()
+    await vi.waitFor(async () => { await settle(); expect(texts().join(' ')).toContain('Read 12 books') })
+    expect(texts()).toContain(en.goals.detail.loadError)
+  })
+
+  it('asks before it drops a changed value, and says that a value over the target is capped', async () => {
+    api.goal = createMockGoal({ id: 'goal-1', title: 'Read 12 books', currentValue: 3, targetValue: 12, progressPercentage: 25 })
+    await open()
+    await renderer.act(() => { (named(en.goals.updateProgress)!.props.onPress as () => void)() })
+    const field = hosts().find((node) => String(node.type) === 'TextInput' && node.props.accessibilityLabel === en.goals.form.progressQuestion)!
+    await renderer.act(() => { (field.props.onChangeText as (text: string) => void)('40') })
+    expect(texts()).toContain(en.goals.form.progressExceedsTarget)
+    await renderer.act(() => { (named(en.habits.flow.close)!.props.onPress as () => void)() })
+    expect(texts().join(' ')).toContain(en.common.discardChangesTitle)
   })
 })

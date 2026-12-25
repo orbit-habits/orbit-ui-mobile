@@ -18,5 +18,5 @@ export const FIELD_TRIGGER_MUTED_CONTENT = 'transition-[color] duration-[var(--d
  * fine pointer hover and on every press. The layer sits below the content and hides while disabled.
  */
 export function FieldTriggerFill() {
-  return <span data-press-fill="" aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 rounded-[inherit] bg-transparent transition-[background-color] duration-[var(--dur-hover-control)] ease-[var(--ease-standard)] group-hover:bg-[var(--bg-hover-opaque)] group-active:bg-[var(--bg-hover-opaque)] group-disabled:hidden" />
+  return <span data-press-fill="" aria-hidden="true" className="pointer-events-none absolute inset-0 -z-1 rounded-[inherit] bg-transparent transition-[background-color] duration-[var(--dur-hover-control)] ease-[var(--ease-standard)] group-hover:bg-[var(--bg-hover-opaque)] group-active:bg-[var(--bg-hover-opaque)] group-disabled:hidden" />
 }

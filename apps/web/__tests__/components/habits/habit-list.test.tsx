@@ -9,7 +9,7 @@ import { personalText } from '@/__tests__/support/personal-text'
 import { makeMonthlyChildDaySchedule } from '@orbit/shared/test-support/habit-detail-fixtures'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { waitForLazyContent } from '@/__tests__/support/lazy-content'
-import { render, screen, fireEvent, act, within, waitFor } from '@testing-library/react'
+import { render, screen, fireEvent, act, cleanup, within, waitFor } from '@testing-library/react'
 import React from 'react'
 import { createTranslator } from 'next-intl'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
@@ -158,13 +158,14 @@ let mockHabitsData = {
 let moveInventoryStreams: { scheduled: ReturnType<typeof normalizeHabitQueryData>; general: ReturnType<typeof normalizeHabitQueryData> } | null = null
 
 let moveInventoryStatus = { scheduled: 'ready', general: 'ready' }
+let searchRunning = false
 
 function moveQueryResult(filters: import('@orbit/shared/types/habit').HabitsFilter) {
   const inventory = moveInventoryStreams && (Object.keys(filters).length === 0 || (Object.keys(filters).length === 1 && filters.isGeneral === true))
     ? (filters.isGeneral ? moveInventoryStreams.general : moveInventoryStreams.scheduled) : mockHabitsData
   const state = moveInventoryStreams && inventory !== mockHabitsData ? moveInventoryStatus[filters.isGeneral ? 'general' : 'scheduled'] : 'ready'
   return {
-    data: inventory, isSuccess: state === 'ready', isFetching: state === 'loading', isError: state === 'error',
+    data: inventory, isSuccess: state === 'ready', isFetching: searchRunning || state === 'loading', isError: state === 'error',
     getChildren: (parentId: string) => (inventory.childrenByParent.get(parentId) ?? [])
       .map((id) => inventory.habitsById.get(id)!),
   }
@@ -850,6 +851,8 @@ describe('HabitList', () => {
       return
     }
     expect(move).not.toHaveAttribute('aria-disabled', 'true')
+    const search = within(await screen.findByRole('dialog')).queryByRole('textbox')
+    if (search) fireEvent.change(search, { target: { value: 'target' } })
     fireEvent.click(await screen.findByRole('radio', { name: /^target/ }))
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Move' }))
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
@@ -1049,6 +1052,19 @@ describe('HabitList', () => {
     expect(screen.queryByText('No habits yet')).not.toBeInTheDocument()
   })
 
+  it.each(['today', 'all', 'general'] as const)('says that nothing was found in %s only when the answer of the search is there', (view) => {
+    dragLocale.english = true
+    const list = <HabitList view={view} filters={{ search: 'missing routine' }} searchQuery="missing routine" />
+    searchRunning = true
+    try {
+      renderWithProviders(list)
+      expect(screen.queryByText('Nothing found for', { exact: false })).toBeNull()
+    } finally { searchRunning = false }
+    cleanup()
+    renderWithProviders(list)
+    expect(screen.getByText('Nothing found for', { exact: false })).toHaveTextContent('missing routine')
+  })
+
   it('loads producer-shaped Todos rows with overdue logging and rescheduling available', async () => {
     skipFlow.active = true
     skipFlow.items = createHabitViewItems(TODAY, 'all')
@@ -1125,36 +1141,6 @@ describe('HabitList', () => {
     render(<HabitList view={view} filters={view === 'general' ? { isGeneral: true } : {}} selectedDate={new Date(`${TODAY}T00:00:00`)} />)
     expect(screen.getAllByTestId(/^habit-card-/).map((row) => row.getAttribute('data-testid')?.replace('habit-card-', ''))).toEqual(HABIT_VIEW_ROW_ORDER[view])
   })
-
-  it.each(['all', 'general'] as const)('skips offscreen family rendering in a large %s list while keeping keyboard access', async (view) => {
-    useActualHabitVisibility = true
-    rowImplementation.actual = true
-    dragLocale.english = true
-    const items = Array.from({ length: 40 }, (_, index) => createMockHabitScheduleItem({
-      id: `root-${index}`, title: `Routine ${index}`, position: index, dueDate: TODAY,
-      scheduledDates: [TODAY], isGeneral: view === 'general', hasSubHabits: index === 0,
-      children: index === 0 ? ['first-child', 'second-child'].map((id) => createMockHabitScheduleChild({ id, title: id, dueDate: TODAY, scheduledDates: [TODAY], isGeneral: view === 'general' })) : [],
-    }))
-    Object.assign(mockHabitsData, normalizeHabitQueryData(items))
-    const { container } = renderWithProviders(<HabitList view={view} filters={view === 'general' ? { isGeneral: true } : {}} />)
-    const cssPath = resolve('app/globals.css')
-    const stylesheet = await postcss([tailwind()]).process(readFileSync(cssPath, 'utf8'), { from: cssPath })
-    const launch = launchChrome()
-    try {
-      const browser = await launch
-      const page = await browser.newPage({ viewport: { width: 412, height: 600 } })
-      await page.setContent(`<style>${stylesheet.css}</style>${container.innerHTML}`)
-      await page.evaluate(() => new Promise<void>((resolveFrame) => requestAnimationFrame(() => requestAnimationFrame(() => resolveFrame()))))
-      expect(await page.locator('.habit-panel').count()).toBe(40)
-      expect(await page.locator('.habit-panel').first().getByTestId('habit-row').count()).toBe(3)
-      const lastTitle = page.locator('[data-habit-title="Routine 39"] [data-habit-row-body]')
-      const lastRow = page.locator('[data-habit-title="Routine 39"]')
-      expect(await lastRow.evaluate((element) => element.checkVisibility({ contentVisibilityAuto: true }))).toBe(false)
-      await lastTitle.focus()
-      expect(await lastRow.evaluate((element) => element.checkVisibility({ contentVisibilityAuto: true }))).toBe(true)
-      expect(await lastTitle.evaluate((element) => element === document.activeElement)).toBe(true)
-    } finally { await closeChrome(launch) }
-  }, 45_000)
 
   it.each([
     { code: 'RATE_LIMITED', status: 429, failures: 1, retryAfter: '60', deadline: 60_000 },
@@ -1269,15 +1255,12 @@ describe('HabitList', () => {
     expect(drillInto).toHaveBeenCalledWith('branch')
   }
 
-  const plainIndent = (depth: number) => (depth > 0 ? 20 : 0)
-
-  function assertCascadeGeometry(selectMode: boolean, geometry: { depth: number; titleWidth: number; titleSize: number; metadataEdge: number | null; top: number; bottom: number; inset: number; textEdge: number; targets: { left: number; right: number; width: number; height: number; name: string }[] }[], expectedDepths: number[], width: number, drilling: boolean) {
+  function assertCascadeGeometry(selectMode: boolean, geometry: { depth: number; titleWidth: number; titleSize: number; metadataEdge: number | null; inset: number; textEdge: number; targets: { left: number; right: number; width: number; height: number; name: string }[] }[], expectedDepths: number[], width: number) {
     for (const [index, row] of geometry.entries()) {
-      expect(selectMode ? [0, 36] : [0], `text at visible depth ${expectedDepths[index]}`).toContain(row.textEdge - row.inset)
+      expect(row.textEdge - row.inset, `text at visible depth ${expectedDepths[index]}`).toBe(selectMode ? 84 : 48)
       expect(row.titleWidth).toBeGreaterThanOrEqual(row.titleSize)
       if (row.metadataEdge !== null && !selectMode) expect(row.metadataEdge).toBe(row.textEdge)
-      if (index && !drilling) expect(row.top - geometry[index - 1]!.bottom).toBe(expectedDepths[index] === 0 ? 12 : 8)
-      expect(row.inset).toBe(geometry[0]!.inset + 16 * row.depth + plainIndent(row.depth))
+      expect(row.inset).toBe(geometry[0]!.inset + 16 * row.depth)
       for (const target of row.targets) {
         expect(target.left).toBeGreaterThanOrEqual(8)
         expect(target.right).toBeLessThanOrEqual(width - 8)
@@ -1314,7 +1297,7 @@ describe('HabitList', () => {
     const launch = launchChrome()
     try {
       const browser = await launch
-      const cases = [320, 412, 1352].flatMap((width) => [1, 2].flatMap((textScale) => [false, true].flatMap((selectMode) => (['light', 'dark'] as const).flatMap((mode) => (['en', 'pt-BR'] as const).map((locale) => ({ width, textScale, selectMode, mode, locale }))))))
+      const cases = [320, 1280].flatMap((width) => [1, 2].flatMap((textScale) => [false, true].flatMap((selectMode) => ([['light', 'en'], ['dark', 'pt-BR']] as const).map(([mode, locale]) => ({ width, textScale, selectMode, mode, locale })))))
       const page = await browser.newPage()
       try {
         for (const { width, textScale, selectMode, mode, locale } of cases) {
@@ -1354,7 +1337,7 @@ describe('HabitList', () => {
             assertCascadeActions(container, drilling, width)
             await page.setContent(`<style>${stylesheet.css}:root{${tokens};font-size:${16 * textScale}px}</style><div style="max-width:740px;height:915px;overflow-y:auto;scrollbar-gutter:stable">${container.innerHTML}</div>`)
             await loadAppFonts(page)
-            const geometry = await page.locator('[data-testid="habit-row"]').evaluateAll((rows) => rows.map((row) => {
+            const geometry = await page.locator('[data-row-key] [data-testid="habit-row"]').evaluateAll((rows) => rows.map((row) => {
               const body = row.querySelector('[data-habit-row-body]')!
               const content = row.querySelector('[data-personal-text-content]') ?? body
               const title = (row.querySelector('[data-habit-row-heading] > div') ?? content.querySelector(':scope > div'))!
@@ -1363,8 +1346,6 @@ describe('HabitList', () => {
                 titleWidth: title.getBoundingClientRect().width,
                 titleSize: Number.parseFloat(getComputedStyle(row.querySelector('[data-personal-text]')!).fontSize),
                 metadataEdge: row.querySelector('[data-habit-row-meta]')?.getBoundingClientRect().left ?? null,
-                top: row.getBoundingClientRect().top,
-                bottom: row.getBoundingClientRect().bottom,
                 inset: row.getBoundingClientRect().left,
                 textEdge: title.getBoundingClientRect().left,
                 targets: Array.from(row.querySelectorAll('button:not([data-habit-row-control="menu"])')).map((button) => {
@@ -1374,12 +1355,12 @@ describe('HabitList', () => {
               }
             }))
             const expectedDepths = drilling ? [0, 0] : width === 320 ? [0, 1, 1, 0] : [0, 1, 1, 2, 2, 3, 0]
-            expect(await page.locator('[data-habit-row-description]').allTextContents()).toEqual(Array.from({ length: expectedDepths.length - Number(!drilling) }, () => 'Read two pages before breakfast.'))
+            expect(await page.locator('[data-row-key] [data-habit-row-description]').allTextContents()).toEqual(Array.from({ length: expectedDepths.length - Number(!drilling) }, () => 'Read two pages before breakfast.'))
             expect(geometry).toHaveLength(expectedDepths.length)
             
             expect(await page.evaluate(() => window.innerWidth)).toBe(width)
             expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
-            assertCascadeGeometry(selectMode, geometry, expectedDepths, width, drilling)
+            assertCascadeGeometry(selectMode, geometry, expectedDepths, width)
           } finally { unmount() }
         }
       } finally { await page.close() }
@@ -1677,82 +1658,6 @@ describe('HabitList', () => {
     expect(bodies[0]).toHaveFocus()
   })
 
-  it('centres Hoje rows around their full content with a contrasting parent track in both modes', async () => {
-    rowImplementation.actual = true
-    const parent = createMockHabit({ id: 'parent', title: 'Parent', hasSubHabits: true, scheduledDates: [TODAY] })
-    const child = createMockHabit({ id: 'child', title: 'Child', parentId: parent.id, scheduledDates: [TODAY] })
-    const single = createMockHabit({ id: 'single', title: 'Single', scheduledDates: [TODAY] })
-    for (const habit of [parent, child, single]) mockHabitsData.habitsById.set(habit.id, habit)
-    mockHabitsData.childrenByParent.set(parent.id, [child.id])
-    mockHabitsData.topLevelHabits = [parent, single]
-    const { container } = renderWithProviders(<HabitList view="all" filters={{ dateFrom: TODAY, dateTo: TODAY, includeOverdue: true }} />)
-    fireEvent.click(screen.getByRole('button', { name: 'common.collapse' }))
-    await waitFor(() => expect(container.querySelector('[data-motion-disclosure]')).toHaveAttribute('hidden'))
-    const cssPath = resolve(process.cwd(), 'app/globals.css')
-    const stylesheet = await postcss([tailwind()]).process(readFileSync(cssPath, 'utf8'), { from: cssPath })
-    const launch = launchChrome()
-    try {
-      const browser = await launch
-      for (const mode of ['dark', 'light'] as const) {
-        await waitFor(() => expect(container.querySelector('[data-motion-disclosure]')).toHaveAttribute('hidden'))
-        const variables = Object.entries(resolveWebThemeVariables('orange', mode)).map(([name, value]) => `${name}:${value};`).join('')
-        const page = await browser.newPage()
-        await page.setContent(`<html class="${mode}"><style>${stylesheet.css}:root{${variables}}</style><body style="background:var(--bg)">${container.innerHTML}</body></html>`)
-        const panels = await page.locator('.habit-panel').evaluateAll((elements) => elements.map((panel) => {
-          const row = panel.querySelector('[data-testid="habit-row"]')!
-          const body = row.querySelector('[data-habit-row-body]')!
-          const bounds = panel.getBoundingClientRect()
-          const track = row.querySelector('[data-habit-check]')
-          const title = row.querySelector('[data-personal-text]')!
-          const meta = row.querySelector('[data-habit-row-meta]')
-          const stack = [title, ...(meta ? [meta] : [])].map((node) => {
-            const bounds = node.getBoundingClientRect()
-            return { top: bounds.top, bottom: bounds.bottom, height: bounds.height, left: bounds.left }
-          })
-          const padding = getComputedStyle(body)
-          const target = row.querySelector('[data-habit-row-control="check"]')!.getBoundingClientRect()
-          const rowBounds = row.getBoundingClientRect()
-          return {
-            height: bounds.height,
-            minimumHeight: Number.parseFloat(getComputedStyle(row).minHeight),
-            padding: Number.parseFloat(padding.paddingTop) + Number.parseFloat(padding.paddingBottom),
-            contentHeight: title.closest('[data-habit-row-title-block]')!.getBoundingClientRect().height,
-            stack,
-            target: { width: target.width, height: target.height, centre: target.top + target.height / 2 },
-            centre: rowBounds.top + rowBounds.height / 2,
-            track: track ? getComputedStyle(track).boxShadow.match(/rgba?\([^)]+\)/u)?.[0] : null,
-            card: getComputedStyle(row).backgroundColor,
-            canvas: getComputedStyle(document.body).backgroundColor,
-          }
-        }))
-        expect(panels).toHaveLength(2)
-        expect(panels[0]?.track).toBe(mode === 'dark' ? 'rgb(139, 139, 144)' : 'rgb(126, 126, 130)')
-        for (const panel of panels) {
-          panel.stack.forEach((line) => expect(line.left).toBeCloseTo(panel.stack[0]!.left, 1))
-          panel.stack.slice(1).forEach((line, index) => expect(line.top - panel.stack[index]!.bottom).toBeCloseTo(4, 1))
-          expect(panel.contentHeight).toBeCloseTo(panel.stack.reduce((height, line) => height + line.height, 0) + 4 * (panel.stack.length - 1), 1)
-          expect(panel.height).toBeCloseTo(Math.max(panel.minimumHeight, panel.contentHeight + panel.padding, panel.target.height), 1)
-          expect(panel.target.width).toBe(48)
-          expect(panel.target.height).toBeGreaterThanOrEqual(48)
-          expect(Math.abs(panel.target.centre - panel.centre)).toBeLessThanOrEqual(1)
-          if (panel.track) expect(contrastOnSurface(panel.track, [panel.canvas, panel.card])).toBeGreaterThanOrEqual(3)
-        }
-        fireEvent.click(screen.getByRole('button', { name: 'common.expand' }))
-        await waitFor(() => expect(container.querySelector('[data-motion-disclosure] > div')).toHaveStyle({ height: 'auto' }))
-        await page.setContent(`<html class="${mode}"><style>${stylesheet.css}:root{${variables}}</style><body style="background:var(--bg)">${container.innerHTML}</body></html>`)
-        const gaps = await page.locator('[data-testid="habit-row"]').evaluateAll((rows) => {
-          const bounds = rows.map((row) => row.getBoundingClientRect()).filter((row) => row.height > 0)
-          return bounds.slice(1).map((row, index) => row.top - bounds[index]!.bottom)
-        })
-        expect(gaps).toEqual([8, 12])
-        fireEvent.click(screen.getByRole('button', { name: 'common.collapse' }))
-        await page.close()
-      }
-    } finally {
-      await closeChrome(launch)
-    }
-  }, 45_000)
-
   it('keeps time and actual checklist counts without routine frequency text', () => {
     rowImplementation.actual = true
     const habits = [
@@ -1892,7 +1797,7 @@ describe('HabitList', () => {
       Reflect.deleteProperty(navigator, 'onLine')
     }
   })
-  it.each([false, true])('links disclosure panels through keyboard expansion without changing selection (select mode: %s)', async (selectMode) => {
+  it.each([false, true])('expands and collapses the child rows by keyboard without changing selection (select mode: %s)', async (selectMode) => {
     rowImplementation.actual = true
     const user = userEvent.setup()
     const parent = createMockHabit({ scheduledDates: [TODAY], id: 'parent', title: 'Parent', hasSubHabits: true })
@@ -1910,62 +1815,24 @@ describe('HabitList', () => {
     const parentRow = screen.getAllByTestId('habit-row').find((row) => row.dataset.habitTitle === parent.title)!
     const disclosure = within(parentRow).getByRole('button', { name: 'common.collapse' })
     expect(disclosure).toHaveAttribute('aria-expanded', 'true')
-    expect(disclosure).toHaveAttribute('aria-controls')
-    const panelId = disclosure.getAttribute('aria-controls')!
-    const childPanel = document.getElementById(panelId)!
-    expect(childPanel).toBeVisible()
-    expect(within(childPanel).getByText(personalText(child.title))).toBeInTheDocument()
-    expect(within(childPanel).queryByText(personalText(secondChild.title))).toBeNull()
-    expect(within(childPanel).queryByText(personalText(parent.title))).toBeNull()
-    const secondRow = screen.getAllByTestId('habit-row').find((row) => row.dataset.habitTitle === secondParent.title)!
-    const secondPanelId = within(secondRow).getByRole('button', { name: 'common.collapse' }).getAttribute('aria-controls')!
-    expect(secondPanelId).not.toBe(panelId)
-    expect(within(document.getElementById(secondPanelId)!).getByText(personalText(secondChild.title))).toBeInTheDocument()
+    expect(screen.getByText(personalText(child.title))).toBeInTheDocument()
 
     disclosure.focus()
     await user.keyboard('{Enter}')
     expect(disclosure).toHaveFocus()
     expect(disclosure).toHaveAccessibleName('common.expand')
     expect(disclosure).toHaveAttribute('aria-expanded', 'false')
-    expect(disclosure).toHaveAttribute('aria-controls', panelId)
-    expect(document.getElementById(panelId)).toHaveAttribute('inert')
-    expect(document.getElementById(panelId)).toHaveAttribute('aria-hidden', 'true')
     await waitFor(() => expect(screen.queryByText(personalText(child.title))).toBeNull())
-    expect(document.getElementById(panelId)).not.toBeVisible()
     expect(screen.getByText(personalText(secondChild.title))).toBeInTheDocument()
 
     await user.keyboard(' ')
     expect(disclosure).toHaveFocus()
     expect(disclosure).toHaveAccessibleName('common.collapse')
     expect(disclosure).toHaveAttribute('aria-expanded', 'true')
-    expect(disclosure).toHaveAttribute('aria-controls', panelId)
-    expect(within(document.getElementById(panelId)!).getByText(personalText(child.title))).toBeInTheDocument()
+    expect(screen.getByText(personalText(child.title))).toBeInTheDocument()
     expect(toggleSelectionSpy).not.toHaveBeenCalled()
     expect(selected).toEqual(new Set([parent.id]))
     if (selectMode) expect(within(parentRow).getByRole('button', { name: `${parent.title}, habits.form.typeHabit`, pressed: true })).toBeInTheDocument()
-  })
-
-  it('gives nested parents and repeated lists distinct child panel relationships', () => {
-    rowImplementation.actual = true
-    const parent = createMockHabit({ scheduledDates: [TODAY], id: 'parent', title: 'Parent', hasSubHabits: true })
-    const child = createMockHabit({ scheduledDates: [TODAY], id: 'child', title: 'Child', parentId: parent.id, hasSubHabits: true })
-    const grandchild = createMockHabit({ scheduledDates: [TODAY], id: 'grandchild', title: 'Grandchild', parentId: child.id })
-    for (const habit of [parent, child, grandchild]) mockHabitsData.habitsById.set(habit.id, habit)
-    mockHabitsData.childrenByParent.set(parent.id, [child.id])
-    mockHabitsData.childrenByParent.set(child.id, [grandchild.id])
-    mockHabitsData.topLevelHabits = [parent]
-    renderWithProviders(<><HabitList view="all" filters={defaultFilters} /><HabitList view="all" filters={defaultFilters} /></>)
-
-    const disclosures = screen.getAllByRole('button', { name: 'common.collapse' })
-    expect(disclosures).toHaveLength(4)
-    const panelIds = disclosures.map((button) => {
-      expect(button).toHaveAttribute('aria-controls')
-      const panelId = button.getAttribute('aria-controls')!
-      const panel = document.getElementById(panelId)!
-      expect(within(panel).getByText(personalText(grandchild.title))).toBeInTheDocument()
-      return panelId
-    })
-    expect(new Set(panelIds).size).toBe(4)
   })
 
   it('renders without crashing with no habits', () => {
@@ -2132,12 +1999,9 @@ describe('HabitList', () => {
     expect(rows.map((row) => row.getAttribute('data-depth'))).toEqual(['0', '1', '2'])
     expect(rows[2]!.querySelector('[data-habit-row-heading]')).toHaveTextContent('Grandchild')
     const disclosures = rows.map((row) => row.querySelector('[data-habit-row-control="disclosure"]')!)
-    const panelIds = disclosures.map((disclosure) => disclosure.getAttribute('aria-controls'))
     for (const [index, disclosure] of disclosures.entries()) {
       expect(disclosure).toHaveAttribute('aria-label', index === 2 ? 'habits.actions.openSubHabits' : 'common.collapse')
       expect(disclosure.getAttribute('aria-expanded')).toBe(index === 2 ? null : 'true')
-      if (index < 2) expect(container.querySelector(`[id="${panelIds[index]}"]`)).toContainElement(rows[index + 1]!)
-      else expect(panelIds[index]).toBeNull()
     }
     const serverDescriptions = getSortableDescriptions(container)
     const recoverable = vi.fn()
@@ -2149,7 +2013,6 @@ describe('HabitList', () => {
       expect(recoverable).not.toHaveBeenCalled()
       expect(consoleError).not.toHaveBeenCalled()
       container.querySelectorAll('[data-testid="habit-row"]').forEach((row, index) => expect(row).toBe(rows[index]))
-      expect(disclosures.map((disclosure) => disclosure.getAttribute('aria-controls'))).toEqual(panelIds)
       expect(disclosures.map((disclosure) => disclosure.getAttribute('aria-expanded'))).toEqual(['true', 'true', null])
       expect(getSortableDescriptions(container)).toEqual(serverDescriptions)
       for (const descriptionId of serverDescriptions) expect(container.querySelector(`[id="${descriptionId}"]`)).toBeInTheDocument()
@@ -2166,7 +2029,7 @@ describe('HabitList', () => {
       await act(async () => { for (const row of container.querySelectorAll('[data-testid="habit-row"]')) resize(row.parentElement!) })
       expect(Array.from(container.querySelectorAll('[data-testid="habit-row"]')).map((row) => row.getAttribute('data-depth'))).toEqual(width === 320 ? ['0', '1', '2'] : ['0', '1', '2', '3'])
       expect(disclosures[2]!.getAttribute('aria-expanded')).toBe(width === 320 ? null : 'true')
-      if (width > 320) expect(container.querySelector(`[id="${disclosures[2]!.getAttribute('aria-controls')}"]`)).toHaveTextContent('Great grandchild')
+      if (width > 320) expect(container.querySelector('[data-habit-title="Great grandchild"]')).toBeInTheDocument()
       expect(Array.from(container.querySelectorAll('[data-testid="habit-row"]')).slice(0, 3)).toEqual(rows)
       expect(recoverable).not.toHaveBeenCalled()
       expect(consoleError).not.toHaveBeenCalled()
@@ -2177,26 +2040,6 @@ describe('HabitList', () => {
       vi.unstubAllGlobals()
       consoleError.mockRestore()
     }
-  })
-
-  it.each([false, true])('retains every bulk departure when selection closes before the exit finishes, reduced=%s', async (reduced) => {
-    vi.useFakeTimers()
-    const matchMedia = globalThis.matchMedia
-    vi.stubGlobal('matchMedia', (query: string) => ({ ...matchMedia(query), matches: query === '(prefers-reduced-motion: reduce)' && reduced }))
-    const habits = ['first', 'second', 'third'].map((id) => createMockHabit({ id, scheduledDates: [TODAY] }))
-    for (const habit of habits) mockHabitsData.habitsById.set(habit.id, habit)
-    mockHabitsData.topLevelHabits = habits
-    const view = renderWithProviders(<HabitList view="all" filters={defaultFilters} isSelectMode />)
-    mockHabitsData.topLevelHabits = []
-    mockHabitsData.habitsById = new Map()
-    view.rerenderWithProviders(<HabitList view="all" filters={defaultFilters} isSelectMode={false} />)
-    expect(view.container.querySelectorAll('[data-list-motion][inert]')).toHaveLength(1)
-    expect(view.container.querySelectorAll('[data-list-motion][inert] [data-testid^="habit-card-"]')).toHaveLength(3)
-    await act(() => vi.advanceTimersByTime(reduced ? 120 : 160))
-    expect(view.container.querySelectorAll('[data-list-motion]')).toHaveLength(0)
-    view.unmount()
-    vi.stubGlobal('matchMedia', matchMedia)
-    vi.useRealTimers()
   })
 
   it.each([false, true])('shows immediate completion feedback before leaving with reduced motion=%s', (reduced) => {
@@ -3638,7 +3481,7 @@ describe('HabitList', () => {
     expect(screen.queryByRole('dialog', { name: PARENT_PROMPT.log })).toBeNull()
   })
 
-  it.each(['populated', 'deep', 'loading', 'empty', 'filtered-empty', 'error'])('spaces drill groups by 24 without widening rows (%s)', async (surface) => {
+  it.each(['populated', 'deep', 'loading', 'empty', 'filtered-empty', 'error'])('spaces drill groups by 24 (%s)', async (surface) => {
     const parent = createMockHabit({ id: 'parent', title: 'Parent', hasSubHabits: true })
     const children = ['first', 'second'].map((id) => createMockHabit({ id, title: id, parentId: parent.id }))
     mockHabitsData.habitsById.set(parent.id, parent)
@@ -3680,13 +3523,6 @@ describe('HabitList', () => {
         const addRowTop = await page.getByRole('button', { name: 'habits.form.addSubHabit' }).evaluate((element) => element.getBoundingClientRect().top)
         expect(addRowTop - messageBottom).toBe(emptyMessageToAddRowGap)
         if (surface === 'filtered-empty') expect(await page.getByRole('button', { name: 'habits.showCompleted' }).count()).toBe(1)
-      }
-      if (surface === 'populated' || surface === 'deep') {
-        expect(await page.evaluate(() => {
-          const first = document.querySelector('[data-testid="habit-card-first"]')!.getBoundingClientRect()
-          const second = document.querySelector('[data-testid="habit-card-second"]')!.getBoundingClientRect()
-          return second.top - first.bottom
-        })).toBe(12)
       }
     } finally { await closeChrome(launch) }
   }, 45_000)

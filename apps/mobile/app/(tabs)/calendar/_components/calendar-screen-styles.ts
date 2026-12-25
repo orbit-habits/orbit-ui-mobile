@@ -41,10 +41,13 @@ export function createStyles(margin: number) {
     },
 
     sheetScroll: {
-      flex: 1,
+      flexGrow: 0,
+      flexShrink: 1,
+      marginBottom: -PADDING.sheetBottom,
     },
     sheetContent: {
       gap: 12,
+      paddingBottom: PADDING.sheetBottom,
     },
   })
 }

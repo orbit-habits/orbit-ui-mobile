@@ -57,9 +57,11 @@ export function retreatHabitFlow(navigation: HabitFlowNavigation, steps: readonl
   return previous === undefined ? null : { step: previous, trail: [], direction: -1 }
 }
 
-/** The summary, or the optional list, opens a step and the answer returns to it. */
+/** The summary, or the optional list, opens a step and the answer returns to it. A press on the open step changes nothing, and a step that is open below returns once. */
 export function openHabitFlowStep(navigation: HabitFlowNavigation, step: HabitFlowDetailStep | HabitFlowStepId): HabitFlowNavigation {
-  return { step, trail: [...navigation.trail, navigation.step], direction: 1 }
+  if (navigation.step === step) return navigation
+  const open = navigation.trail.indexOf(step)
+  return { step, trail: open < 0 ? [...navigation.trail, navigation.step] : navigation.trail.slice(0, open), direction: 1 }
 }
 
 const CORE_STEPS: readonly HabitFlowStepKey[] = ['what', 'when', 'time', 'reminder', 'summary']

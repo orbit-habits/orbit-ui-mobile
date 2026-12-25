@@ -1,17 +1,17 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
-import { createHabitViewSearchState, updateHabitViewSearch } from '@orbit/shared/hooks'
+import { useEffect, useState } from 'react'
+import { createStore, useStore } from 'zustand'
+import { createHabitViewSearchField, isHabitViewFiltering } from '@orbit/shared/hooks'
 
+/** The filter of one list view. The letters live in `field`, so a letter renders the field and never the page. */
 export function useHabitViewSearch(view: string) {
-  const [state, setState] = useState(() => createHabitViewSearchState(view))
-  if (state.view !== view) setState(createHabitViewSearchState(view))
-  useEffect(() => {
-    const timer = setTimeout(() => setState((current) => updateHabitViewSearch(current, { type: 'flush', view })), 300)
-    return () => clearTimeout(timer)
-  }, [state.text, view])
-  const close = useCallback(() => setState((current) => updateHabitViewSearch(current, { type: 'close' })), [])
-  const toggle = useCallback(() => setState((current) => updateHabitViewSearch(current, { type: 'toggle' })), [])
-  const changeText = useCallback((text: string) => setState((current) => updateHabitViewSearch(current, { type: 'text', text })), [])
-  return { ...state, close, toggle, changeText }
+  const [held, setHeld] = useState(() => ({ view, field: createHabitViewSearchField(view, createStore) }))
+  const current = held.view === view ? held : { view, field: createHabitViewSearchField(view, createStore) }
+  if (current !== held) setHeld(current)
+  const { field } = current
+  const query = useStore(field.store, (state) => state.query)
+  const filtering = useStore(field.store, isHabitViewFiltering)
+  useEffect(() => field.stop, [field])
+  return { view, field, query, filtering, clear: field.clear, changeText: field.changeText }
 }

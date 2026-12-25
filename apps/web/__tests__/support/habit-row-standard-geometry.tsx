@@ -43,7 +43,7 @@ export async function assertHabitRowPreviewGeometry(browser: Browser, stylesheet
   vi.stubGlobal('innerWidth', width)
   document.documentElement.style.fontSize = `${16 * scale}px`
   const description = 'Read two pages before breakfast. '.repeat(12)
-  const mounted = render(<div className="habit-panel">
+  const mounted = render(<div>
     {[0, 1, 2].flatMap((depth) => [false, true].flatMap((parent) => [false, true].flatMap((described) => [undefined, false, true].map((selected) =>
       <HabitRow key={`${depth}-${parent}-${described}-${selected}`} depth={depth}
         selectMode={selected !== undefined} selected={selected}
@@ -129,19 +129,11 @@ export async function assertHydratedMetadataRow(row: Locator, { width, scale, lo
   expect(await row.locator('[data-habit-row-control="selection"]').count()).toBe(selecting ? 1 : 0)
 }
 
-export async function rowPaint(row: Locator) {
-  return row.evaluate((element) => ({ fill: getComputedStyle(element).backgroundColor, outline: getComputedStyle(element).boxShadow.match(/rgba?\([^)]+\) [^,]*inset/u)?.[0] ?? 'none' }))
-}
-
-export async function sampleRowPaint(row: Locator) {
-  return row.evaluate(async (element) => {
-    const samples: { fill: string; outline: string }[] = []
-    const start = performance.now()
-    do {
-      samples.push({ fill: getComputedStyle(element).backgroundColor, outline: getComputedStyle(element).boxShadow.match(/rgba?\([^)]+\) [^,]*inset/u)?.[0] ?? 'none' })
-      await new Promise(requestAnimationFrame)
-    } while (performance.now() - start < 550)
-    return samples
+/** The light that the body of a row draws behind the whole row. */
+export async function rowLight(row: Locator) {
+  return row.locator('[data-habit-row-body]').evaluate((element) => {
+    const light = getComputedStyle(element, '::before')
+    return { fill: light.backgroundColor, opacity: light.opacity, width: Number.parseFloat(light.width) }
   })
 }
 
@@ -278,22 +270,22 @@ async function assertPreviewRow(row: Locator, page: Page, scale: number, describ
   await page.mouse.move(0, 0)
   const resting = await measurePreviewRow(row)
   if (described) expect(resting.descriptionColour).toBe(resting.descriptionRest)
-  await assertPrimaryFocus(row, scale)
+  await assertPrimaryFocus(row)
 }
 
-async function assertPrimaryFocus(row: Locator, scale: number) {
+async function assertPrimaryFocus(row: Locator) {
   const body = row.locator('[data-habit-row-body]')
   await row.page().keyboard.press('Tab')
   await body.focus()
   const focus = await body.evaluate((element) => {
-    const style = getComputedStyle(element)
-    return { active: element === document.activeElement, visible: element.matches(':focus-visible'), outline: style.outlineStyle, width: style.outlineWidth, offset: style.outlineOffset, radius: style.borderRadius, overflow: style.overflow }
+    const ring = getComputedStyle(element, '::before')
+    return { active: element === document.activeElement, visible: element.matches(':focus-visible'), own: getComputedStyle(element).outlineStyle,
+      outline: ring.outlineStyle, width: ring.outlineWidth, offset: ring.outlineOffset, radius: ring.borderRadius, ringWidth: Number.parseFloat(ring.width) }
   })
-  expect(focus.active).toBe(true)
-  expect(focus.visible).toBe(true)
-  expect(focus).toMatchObject({ outline: 'solid', width: '2px', offset: '-4px', radius: '20px', overflow: 'hidden' })
+  expect(focus).toMatchObject({ active: true, visible: true, own: 'none', outline: 'solid', width: '2px', offset: '-2px', radius: '20px' })
   const measured = await measurePreviewRow(row)
-  if (measured.supporting) expect(measured.body).toEqual(measured.row)
+  if (measured.check) expect(focus.ringWidth, 'the ring goes around the whole row').toBeCloseTo(measured.row.width, 0)
+  else expect(focus.ringWidth, 'the ring of a selecting row goes around its text').toBeCloseTo(measured.body.width, 0)
   await body.evaluate((element) => (element as HTMLElement).blur())
 }
 
