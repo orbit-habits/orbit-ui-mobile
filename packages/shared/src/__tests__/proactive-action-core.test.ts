@@ -62,8 +62,8 @@ afterEach(() => {
 
 describe('shared proactive action hook', () => {
   it('carries the weekly allowance period with the quota explanation', () => {
-    const context = setup({ profile: { aiMessagesUsed: 250, aiMessagesLimit: 250, aiMessagesPeriod: 'week' } })
-    expect(context.render()).toMatchObject({ reason: 'shell.composer.limit.reason', allowance: 250, aiMessagesPeriod: 'week' })
+    const context = setup({ profile: { aiMessagesUsed: 100, aiMessagesLimit: 100, aiMessagesPeriod: 'week' } })
+    expect(context.render()).toMatchObject({ reason: 'shell.composer.limit.reason', allowance: 100, aiMessagesPeriod: 'week' })
   })
 
   it.each<{ scenario: string; overrides: Partial<HookState>; reason: string }>([

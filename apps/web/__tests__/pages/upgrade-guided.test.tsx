@@ -84,7 +84,7 @@ const freeStatus: SubscriptionStatus = {
   subscriptionInterval: null, source: null, lapseReason: null, subscriptionEndedAtUtc: null,
 }
 const proStatus: SubscriptionStatus = {
-  ...freeStatus, plan: 'pro', hasProAccess: true, planExpiresAt: '2026-10-01T01:30:00Z', aiMessagesLimit: 250,
+  ...freeStatus, plan: 'pro', hasProAccess: true, planExpiresAt: '2026-10-01T01:30:00Z', aiMessagesLimit: 100,
   aiMessagesPeriod: 'week', subscriptionInterval: 'yearly', source: 'stripe',
 }
 const plans = {
@@ -357,7 +357,7 @@ describe('the dashboards and the notices', () => {
     const open = vi.spyOn(globalThis, 'open').mockReturnValue(null)
     fireEvent.click(screen.getByRole('button', { name: /Download the invoice from/ }))
     expect(open).toHaveBeenCalledWith('https://invoices.example/invoice-1.pdf', '_blank', 'noopener,noreferrer')
-    expect(screen.getByText('40 of 250')).toBeInTheDocument()
+    expect(screen.getByText('40 of 100')).toBeInTheDocument()
     expect(screen.getAllByRole('button', { name: /Open the Stripe portal|Change/ }).length).toBeGreaterThanOrEqual(2)
     expect(screen.queryByRole('radiogroup', { name: en.upgrade.question })).toBeNull()
   })

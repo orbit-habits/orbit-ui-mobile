@@ -11,42 +11,100 @@ before(async () => {
 })
 after(() => server.close())
 
-const ask = async (text, instructions) => {
-  const response = await fetch(url, {
-    method: "POST",
-    body: JSON.stringify({ model: "m", input: [{ type: "message", role: "system", content: instructions }, { type: "message", role: "user", content: text }] }),
-  })
+/** The account text as `AccountPicture.cs` writes it, then what the server tells before the new message. */
+const ACCOUNT = `# The account on Tue 2026-12-22
+Time zone: UTC. Language of the app: en.
+
+## Items, in the order of the app.
+[1a2b3c4d] Walk | every day | planned today, not done | no record
+[2b3c4d5e] 🏋️ Habit 1 | every day | next on Wed 2026-12-23 | no record
+  [3c4d5e6f] Habit 10 | task with no date
+
+## Goals
+No goal yet.`
+const TOOLS = [{ type: "function", name: "update_habit" }, { type: "function", name: "bulk_update_habits" }]
+
+const post = async (body) => {
+  const response = await fetch(url, { method: "POST", body: JSON.stringify({ model: "m", ...body }) })
   return { status: response.status, body: await response.json() }
 }
+const message = (role, content) => ({ type: "message", role, content })
+const ask = (text, { account = ACCOUNT, results = [] } = {}) => post({
+  tools: TOOLS,
+  input: [message("system", "You are Orbit."), message("system", account), message("system", "# Now\nIt is Tuesday."), message("user", text), ...results],
+})
+const result = (output) => [{ type: "function_call", call_id: "call_1", name: "update_habit", arguments: "{}" }, { type: "function_call_output", call_id: "call_1", output: JSON.stringify(output) }]
 const textOf = ({ body }) => body.output[0].content[0].text
+const callOf = ({ body }) => ({ name: body.output[0].name, set: JSON.parse(body.output[0].arguments) })
+const blocksOf = (text) => [...text.matchAll(/^```orbit\n(.*?)\n```$/gms)].map((match) => JSON.parse(match[1]))
 
-test("a plain message gets the JSON answer that a composition client requires", async () => {
-  const reply = await ask("Hello", "For this composition client, a tool-free final reply must be a JSON object with kind=answer.")
+test("a plain message gets a short text", async () => {
+  const reply = await ask("Hello")
   assert.equal(reply.status, 200)
-  const answer = JSON.parse(textOf(reply))
-  assert.equal(answer.kind, "answer")
-  assert.ok(answer.aiMessage.length > 0)
+  assert.equal(textOf(reply), "Tell me what to change.")
 })
 
-test("a plain message gets a short text when no JSON answer is required", async () => {
-  assert.equal(textOf(await ask("Hello", "You are Orbit.")), "Tell me what to change.")
+test("a change with weekdays alone sends the short ID and only the days", async () => {
+  assert.deepEqual(callOf(await ask("Change Walk to Tuesdays and Thursdays")), { name: "update_habit", set: { habit_id: "1a2b3c4d", days: ["Tuesday", "Thursday"] } })
+})
+
+test("a change finds a habit with an icon, and never one whose name only starts the same", async () => {
+  assert.equal(callOf(await ask("Change Habit 1 to Mondays")).set.habit_id, "2b3c4d5e")
+  assert.equal(callOf(await ask("Rename Habit 10 to Morning walk")).set.habit_id, "3c4d5e6f")
+})
+
+test("a habit that came later in the conversation is the one that changes", async () => {
+  const account = `${ACCOUNT}\n\n# What changed in the account\n## Items\nNo longer here: [1a2b3c4d] Walk \n[4d5e6f70] Walk | every day | no record`
+  assert.equal(callOf(await ask("Rename Walk to Run", { account })).set.habit_id, "4d5e6f70")
+})
+
+test("a change with a description, or with a time and an end date, sends each of them", async () => {
+  const schedule = { habit_id: "1a2b3c4d", frequency_unit: "Day", frequency_quantity: 1, is_flexible: false, days: ["Tuesday"] }
+  assert.deepEqual(callOf(await ask("Change Walk to Tuesdays with the description Around the park.")).set, { ...schedule, description: "Around the park" })
+  assert.deepEqual(callOf(await ask("Change Walk to Tuesdays at 09:00 until 2027-01-31")).set, { ...schedule, due_time: "09:00", end_date: "2027-01-31" })
+})
+
+test("a rename sends the new title", async () => {
+  assert.deepEqual(callOf(await ask("Rename Walk to Morning walk")).set, { habit_id: "1a2b3c4d", title: "Morning walk" })
+})
+
+test("a habit that the account does not hold gets words and no call", async () => {
+  assert.equal(textOf(await ask("Rename Swim to Run")), "Tell me what to change.")
+})
+
+test("the round after a call gets words: the change waits, or the server refused it", async () => {
+  assert.equal(textOf(await ask("Rename Walk to Run", { results: result({ status: "waits_for_approval" }) })), "The habit changes when you approve it.")
+  assert.equal(textOf(await ask("Rename a habit that is gone", { results: result({ error: "No matching habits found." }) })), "Tell me what to change.")
+})
+
+test("Rename a habit that is gone makes a change on a habit that no account holds", async () => {
+  const { name, set } = callOf(await ask("Rename a habit that is gone"))
+  assert.equal(name, "bulk_update_habits")
+  assert.equal(set.filter.habit_ids.length, 1)
+  assert.ok(!ACCOUNT.includes(set.filter.habit_ids[0]))
+  assert.equal(Object.keys(set.updates).length, 1)
+})
+
+test("Ask me a choice writes words and one question, and Ask me a form writes two", async () => {
+  const choice = textOf(await ask("Ask me a choice"))
+  assert.match(choice, /^\w/, "words come before the block")
+  assert.deepEqual(blocksOf(choice).map(({ block, questions }) => [block, questions.map(({ options }) => options)]), [["question", [["Routine", "Goal"]]]])
+  assert.deepEqual(blocksOf(textOf(await ask("Ask me a form")))[0].questions.map(({ options }) => options), [["Routine", "Goal"], ["Yes", "No"]])
+})
+
+test("the answer of a question gets words and no second question", async () => {
+  assert.equal(textOf(await ask("What do you want to build?\nRoutine")), "Tell me what to change.")
 })
 
 test("Plan my week fails the turn as a provider that is down", async () => {
-  assert.equal((await ask("Plan my week", "You are Orbit.")).status, 500)
+  assert.equal((await ask("Plan my week")).status, 500)
 })
 
 test("a card answer to a question that holds Plan my week fails the turn", async () => {
-  assert.equal((await ask("Plan my week: when do you want to walk?\nMorning", "You are Orbit.")).status, 500)
+  assert.equal((await ask("Plan my week: when do you want to walk?\nMorning")).status, 500)
 })
 
-const askJson = async (user, system = "You are Orbit.") => {
-  const response = await fetch(url, {
-    method: "POST",
-    body: JSON.stringify({ model: "m", text: { format: { type: "json_object" } }, input: [{ type: "message", role: "system", content: system }, { type: "message", role: "user", content: user }] }),
-  })
-  return { status: response.status, body: await response.json() }
-}
+const askJson = (user) => post({ text: { format: { type: "json_object" } }, input: [message("system", "You are Orbit."), message("user", user)] })
 
 test("the daily summary request gets JSON with one sentence and the id of the next step", async () => {
   const facts = { profileLanguage: "English", nextStep: { id: "7b7f6f3e-0000-4000-8000-000000000001", title: "Walk" } }
@@ -63,33 +121,4 @@ test("the daily summary of a day without a next step closes the day in the langu
 
 test("any other JSON request gets a JSON object, never plain text", async () => {
   assert.deepEqual(JSON.parse(textOf(await askJson("Hello"))), {})
-})
-
-test("Ask me a choice makes the ask call of a choice card, and Ask me a form that of a question card with two questions", async () => {
-  const choice = await fetch(url, { method: "POST", body: JSON.stringify({ model: "m", tools: [{ name: "ask" }], input: [{ type: "message", role: "user", content: "Ask me a choice" }] }) }).then((response) => response.json())
-  const call = JSON.parse(choice.output[0].arguments).input
-  assert.equal(choice.output[0].name, "ask")
-  assert.equal(call.form, "choice")
-  assert.deepEqual(call.options.map((option) => option.label), ["Routine", "Goal"])
-  const form = await fetch(url, { method: "POST", body: JSON.stringify({ model: "m", tools: [{ name: "ask" }], input: [{ type: "message", role: "user", content: "Ask me a form" }] }) }).then((response) => response.json())
-  assert.equal(JSON.parse(form.output[0].arguments).input.questions.length, 2)
-})
-
-test("a turn that holds a tool result gets no second ask", async () => {
-  const input = [{ type: "message", role: "user", content: "Ask me a choice" }, { type: "function_call_output", call_id: "call_1", output: "{}" }]
-  const reply = await fetch(url, { method: "POST", body: JSON.stringify({ model: "m", tools: [{ name: "ask" }], input }) }).then((response) => response.json())
-  assert.equal(reply.output[0].type, "message")
-})
-
-
-test("Rename a habit that is gone makes the change list call on a habit that no account holds", async () => {
-  const tools = [{ type: "function", name: "bulk_update_habits", parameters: { required: ["filter", "updates", "orbit_write_complete"] } }]
-  const response = await fetch(url, {
-    method: "POST",
-    body: JSON.stringify({ model: "m", tools, input: [{ type: "message", role: "system", content: "You are Orbit." }, { type: "message", role: "user", content: "Rename a habit that is gone" }] }),
-  })
-  const call = (await response.json()).output[0]
-  assert.equal(call.name, "bulk_update_habits")
-  assert.deepEqual(JSON.parse(call.arguments).updates, { title: "Run" })
-  assert.equal(JSON.parse(call.arguments).filter.habit_ids.length, 1)
 })

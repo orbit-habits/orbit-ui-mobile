@@ -58,7 +58,7 @@ it('omits unset plan details and false lifetime while preserving allowance and o
     { key: 'interval', value: '', valueType: 'enum' },
     { key: 'source', value: null, valueType: 'enum' },
     { key: 'lifetime', value: 'false', valueType: 'boolean' },
-    { key: 'astraAllowance', value: '78/250', valueType: 'count' },
+    { key: 'astraAllowance', value: '78/100', valueType: 'count' },
   ]
   expect(presentAccountRows({ kind: 'plan', rows, surfaceId: 'profile' })).toEqual([rows[0], rows[1], rows[6]])
   for (const kind of ['profile', 'referral'] as const) expect(presentAccountRows({ kind, rows, surfaceId: 'profile' })).toEqual(rows)

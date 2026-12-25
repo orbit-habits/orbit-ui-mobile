@@ -249,7 +249,7 @@ A push is a pointer. The same content is in the app, so a person who refuses the
 
 | block | what it shows and does |
 |---|---|
-| preview | what Orbit will change, as a band. A change shows the old value struck out and the new value large. Many changes are rows, each with its own edit. One yes for all, and one no |
+| preview | what Orbit will change, as a band. A change shows the old value struck out and the new value large. A new name is a line of its own, before the other changes of the item. Many changes are rows, each with its own edit. One yes for all, and one no |
 | question | one to ten questions, each as a title with its answers as pills. Send checks each one and puts the focus on the first that is empty. No answer is chosen before the person chooses |
 | choice, pick list | two to four answers, or a list to select from. A list leads to a preview, and nothing is written before the yes |
 | habit list, day summary | the rows of the app with their live check. At most 20 rows, then the count and the way to the list |
@@ -259,7 +259,7 @@ A push is a pointer. The same content is in the app, so a person who refuses the
 | streak | the last days, the freezes and the way to Sequência |
 | level and achievements | the level with its line, and the achievements that the question asked for |
 | metrics, period total, period comparison | at most three facts with their dates, and the way to Progresso or to the habit |
-| chart | 2 to 60 values as bars, a line or a donut, in the accent. Each bar has its name and its value in words. A donut with more than 8 parts, a negative value or an empty total shows as bars. A screen reader gets one sentence and then the rows |
+| chart | 2 to 60 values as bars, a line or a donut. Each bar with the highest value of the whole chart has the accent, and the other bars are `--fg-1`. Bars with short labels, such as the days of a week, stand side by side, and rows below them give each name with its value. Long names and a value below zero make rows only, each with its name and its value above its bar. A donut with more than 8 parts, a negative value or an empty total shows as bars. A screen reader gets one sentence and then the rows |
 | recap | the figures and the dates first. `Show more` opens the text |
 | code | text that a person can select, with one copy control |
 

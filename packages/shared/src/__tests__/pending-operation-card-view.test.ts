@@ -661,7 +661,7 @@ it('formats time values in the pending change preview', () => {
     changeTargetCount: 1,
   })
   const { record, render } = createRenderers()
-  renderPendingOperationCard({ card: createCard(), labels: { ...labels, summarize: buildPendingOperationCardLabels(operation, translateEnglish, (value) => `clock:${value}`).summarize }, onVerifyStepUp: vi.fn(), pendingOperation: operation, render })
+  renderPendingOperationCard({ card: createCard(), labels: { ...labels, outcome: buildPendingOperationCardLabels(operation, translateEnglish, (value) => `clock:${value}`).outcome }, onVerifyStepUp: vi.fn(), pendingOperation: operation, render })
   expect(JSON.stringify(record.frame?.items)).toContain('clock:19:30')
 })
 
@@ -1671,6 +1671,28 @@ it('reveals a created API key secret once on the live done card and omits it fro
   expect(restored.record.frame?.items[0]?.body).toBeUndefined()
 })
 
+it('names a plain rename one time: the note says the action, and the emoji and the ID of the habit add no words', () => {
+  const field = (name: string, oldValue: string | null, newValue: string) => ({ entityId: 'read', entityName: 'Read 10 pages', field: name, oldValue, newValue, valueType: 'string' })
+  const operation = makePendingAgentOperation({ capabilityId: 'habits.write', actionKey: 'updateHabit', changeTargetCount: 1, changes: [],
+    items: [{ itemId: '0', entityId: 'read', entityName: 'Read 10 pages', stateFingerprint: 'a',
+      fields: [field('habit_id', null, 'read'), field('title', 'Read 10 pages', 'Read 5 pages'), field('emoji', '📖', '📚')] }] })
+  const labels = buildPendingOperationCardLabels(operation, translateEnglish, value => value)
+  expect(labels.name).toBe('Update habit')
+  expect(labels.summarize(operation.items![0]!.fields)).toBe('Read 10 pages → Read 5 pages')
+})
+
+it('shows the old name beside each other change when an item gets a new name', () => {
+  const field = (name: string, oldValue: string, newValue: string) => ({ entityId: 'read', entityName: 'Read 10 pages', field: name, oldValue, newValue, valueType: 'string' })
+  const operation = makePendingAgentOperation({ capabilityId: 'habits.write', actionKey: 'updateHabit', changeTargetCount: 2, changes: [],
+    items: [
+      { itemId: '0', entityId: 'read', entityName: 'Read 10 pages', stateFingerprint: 'a', fields: [field('title', 'Read 10 pages', 'Read 5 pages')] },
+      { itemId: '1', entityId: 'read', entityName: 'Read 10 pages', stateFingerprint: 'b', fields: [field('title', 'Read 10 pages', 'Read 5 pages'), field('due_time', '20:00', '21:00')] },
+    ] })
+  const { record, render } = createRenderers()
+  renderPendingOperationCard({ card: createCard(), labels: buildPendingOperationCardLabels(operation, translateEnglish, value => value), render, pendingOperation: operation, onVerifyStepUp: vi.fn() })
+  expect(record.frame?.items[0]).toMatchObject({ label: 'Read 5 pages', meta: 'Read 10 pages → Read 5 pages' })
+  expect(record.frame?.items[1]?.meta).toBe('Read 10 pages → Read 5 pages · at 20:00 → at 21:00')
+})
 
 it.each([{ locale: 'en', messages: en, expected: { name: '3 changes', items: ['Done today', 'Done on Oct 26, 2026', 'Tomorrow'] } },
   { locale: 'pt-BR', messages: ptBR, expected: { name: '3 mudanças', items: ['Feito hoje', 'Feito em 26 de out. de 2026', 'Amanhã'] } }])('says which habits of a mixed change are done and which ones move in $locale', ({ locale, messages, expected }) => {
@@ -1681,4 +1703,55 @@ it.each([{ locale: 'en', messages: en, expected: { name: '3 changes', items: ['D
   const labels = buildPendingOperationCardLabels(operation, (key, values) => translateMessages(messages, key, values), value => value, locale, '2026-10-28')
   expect(labels.name).toBe(expected.name)
   expect(operation.items.map(item => labels.summarize(item.fields).replaceAll('\u00a0', ' '))).toEqual(expected.items)
+})
+
+describe('the outcome of one change keeps each value apart', () => {
+  const field = (name: string, oldValue: string | null, newValue: string, isEditable = false) => ({ entityId: 'read', entityName: 'Read', field: name, oldValue, newValue, proposedValue: newValue, valueType: 'string', isEditable })
+  const rowOf = (actionKey: string, fields: ReturnType<typeof field>[], revision?: Partial<NonNullable<ReturnType<typeof createCard>['revision']>>) => {
+    const operation = makePendingAgentOperation({ capabilityId: actionKey === 'rescheduleHabits' ? 'habits.bulk.write' : 'habits.write', actionKey, changeTargetCount: 1, changes: [],
+      items: [{ itemId: '0', entityId: 'read', entityName: 'Read', entityEmoji: '📖', stateFingerprint: 'a', fields }] })
+    const card = createCard()
+    if (revision) card.revision = {
+      operation, canRevise: true, items: operation.items!, editingItem: undefined, draft: {}, editedItemIds: [], busy: false, stale: false, canRefresh: false,
+      refresh: vi.fn(), rejected: false, error: undefined, setDraftField: vi.fn(), closeEdit: vi.fn(), startEdit: vi.fn(), saveEdit: vi.fn(), rejectItem: vi.fn(), rejectAll: vi.fn(), ...revision,
+    }
+    const { record, render } = createRenderers()
+    renderPendingOperationCard({ card, labels: buildPendingOperationCardLabels(operation, translateEnglish, value => value, 'en', '2026-10-28'), render, pendingOperation: operation, onVerifyStepUp: vi.fn() })
+    return record.frame!.items[0]!
+  }
+
+  it('never puts the edited mark in the old value', () => {
+    const row = rowOf('updateHabit', [field('due_time', '20:00', '21:00')], { editedItemIds: ['0'] })
+    expect(row).toMatchObject({ editedLabel: 'Edited', lines: [{ before: 'at 20:00', after: 'at 21:00' }], meta: 'Edited · at 20:00 → at 21:00' })
+  })
+
+  it('shows a new description that holds an arrow whole, and strikes nothing out', () => {
+    expect(rowOf('updateHabit', [field('description', null, 'Home → Work')]).lines).toEqual([{ after: 'Home → Work' }])
+  })
+
+  it('keeps a name that holds an arrow or a dot in its own line', () => {
+    expect(rowOf('updateHabit', [field('title', 'Home → Work', 'Work · Home'), field('due_time', '20:00', '21:00')]).lines).toEqual([
+      { before: 'Home → Work', after: 'Work · Home', renames: true }, { before: 'at 20:00', after: 'at 21:00' },
+    ])
+  })
+
+  it('names the habit that one move changes, because the title only counts it', () => {
+    const row = rowOf('rescheduleHabits', [field('due_date', '2026-10-28', '2026-10-29')])
+    expect(row).toMatchObject({ label: 'Read', named: false, lines: [{ before: 'Today', after: 'Tomorrow' }] })
+  })
+
+  it.each([
+    { name: 'the title names the habit', fields: [field('due_time', '20:00', '21:00')], named: true },
+    { name: 'a new name stands in the lines', fields: [field('title', 'Read', 'Read more')], named: true },
+  ])('knows where the name stands: $name', ({ fields, named }) => {
+    expect(rowOf('updateHabit', fields).named).toBe(named)
+  })
+
+  it('shows a new emoji beside the name in the title, where the row of the name is gone', () => {
+    const operation = makePendingAgentOperation({ capabilityId: 'habits.write', actionKey: 'updateHabit', changeTargetCount: 1, changes: [],
+      items: [{ itemId: '0', entityId: 'read', entityName: 'Read', entityEmoji: '📖', stateFingerprint: 'a', fields: [field('due_time', '20:00', '21:00'), field('emoji', '📖', '📚')] }] })
+    const { record, render } = createRenderers()
+    renderPendingOperationCard({ card: createCard(), labels: buildPendingOperationCardLabels(operation, translateEnglish, value => value), render, pendingOperation: operation, onVerifyStepUp: vi.fn() })
+    expect(record.frame!.title).toBe('📚 Read')
+  })
 })

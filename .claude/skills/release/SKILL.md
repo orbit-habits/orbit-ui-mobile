@@ -31,7 +31,7 @@ The factory releases staging by itself once a day, after an agent used the whole
 - Update the news (`whatsNew`) in `en-US.json` and `pt-BR.json` of `apps/mobile/store` before a release. Each phone release sends them to its store. The iPhone release also puts the other texts and the pictures on its version.
 - The texts and pictures of the page on Google Play change only through the workflow `store-listing.yml`. Run it when the new version goes out.
 
-When the AI changed and no evaluation passed on the commit, only the API waits. The web, the landing page and the phones that do not need it go out. Run the `ai-eval` skill on staging, then release again.
+When the AI changed and no evaluation passed on the commit, only the API waits. The web, the landing page and the phones that do not need it go out. Run the `ai-eval` skill on that commit, then release again.
 
 ## Staging suspended
 

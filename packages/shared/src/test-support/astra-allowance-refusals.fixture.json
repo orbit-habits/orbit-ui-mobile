@@ -20,18 +20,18 @@
   {
     "period": "week",
     "locale": "en",
-    "limit": 250,
+    "limit": 100,
     "body": {
-      "error": "You've reached your weekly AI message limit (250).",
+      "error": "You've reached your weekly AI message limit (100).",
       "errorCode": "PAY_GATE"
     }
   },
   {
     "period": "week",
     "locale": "pt-BR",
-    "limit": 250,
+    "limit": 100,
     "body": {
-      "error": "Você atingiu seu limite semanal de mensagens de IA (250).",
+      "error": "Você atingiu seu limite semanal de mensagens de IA (100).",
       "errorCode": "PAY_GATE"
     }
   }

@@ -100,7 +100,7 @@
   .cv-it { font-size: var(--size-talk); }
   .cv-feed { max-height: 72%; }
   .cv-ask { padding-bottom: 28px; }
-  .cv-thread .k-band { margin-inline: -9999px; padding-inline: 9999px; }
+  .cv-thread .k-band { width: auto; margin-inline: -9999px; padding-inline: 9999px; }
   .cv-feed { overflow-x: clip; }
 }
 @media (prefers-reduced-motion: reduce) { .cv-bars i, .cv-doing p { animation: none; } }

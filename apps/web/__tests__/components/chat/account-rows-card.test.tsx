@@ -156,12 +156,12 @@ it('renders the profile when the time zone is unsupported', () => {
       { key: 'interval', value: '', valueType: 'enum' },
       { key: 'source', value: null, valueType: 'enum' },
       { key: 'lifetime', value: 'false', valueType: 'boolean' },
-      { key: 'astraAllowance', value: '78/250', valueType: 'count' },
+      { key: 'astraAllowance', value: '78/100', valueType: 'count' },
     ] }} />)
     const output = document.body.textContent!
     expect(output).toContain('chat.account.value.plan.Pro')
     expect(output).toContain('chat.account.row.trialEnd')
-    expect(output).toContain('78 / 250')
+    expect(output).toContain('78 / 100')
     for (const key of ['planExpiry', 'interval', 'source', 'lifetime']) {
       expect(output.includes(`chat.account.row.${key}`)).toBe(kind !== 'plan')
     }
