@@ -189,10 +189,6 @@ function upsert(database: SQLite.SQLiteDatabase, mutation: PersistedQueuedMutati
   )
 }
 
-/**
- * Stores the step from `existing` to `next` and writes only the rows that differ. An unchanged row keeps its object in `next`.
- * One transaction holds the step, so a crash leaves the queue before it or after it.
- */
 function storeChanges(existing: readonly PersistedQueuedMutation[], next: readonly PersistedQueuedMutation[]): void {
   const database = getDb()
   const accountId = currentAccountId()

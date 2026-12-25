@@ -703,7 +703,7 @@ export function getMutationScope(type: string): MutationScope | undefined {
 }
 
 let runningCacheWrite: Promise<void> | null = null
-let nextCacheWrite: { done: Promise<void>; discardHabitSearches: boolean } | null = null
+let waitingCacheWrite: { done: Promise<void>; discardHabitSearches: boolean } | null = null
 
 async function writeCacheNow(discardHabitSearches: boolean): Promise<void> {
   try {
@@ -713,25 +713,19 @@ async function writeCacheNow(discardHabitSearches: boolean): Promise<void> {
   }
 }
 
-/**
- * Saves the query cache after a change enters the queue. The changes that come while one write runs share the next write.
- * The promise ends with a write that began after the change, so a crash loses no more than with one write for each change.
- */
 function persistQueuedChange(discardHabitSearches: boolean): Promise<void> {
   if (!runningCacheWrite) return (runningCacheWrite = writeCacheNow(discardHabitSearches))
-  if (nextCacheWrite) {
-    nextCacheWrite.discardHabitSearches ||= discardHabitSearches
-    return nextCacheWrite.done
+  if (waitingCacheWrite) {
+    waitingCacheWrite.discardHabitSearches ||= discardHabitSearches
+    return waitingCacheWrite.done
   }
-  const next = {
-    discardHabitSearches,
-    done: runningCacheWrite.catch(() => undefined).then(() => {
-      nextCacheWrite = null
-      return persistQueuedChange(next.discardHabitSearches)
-    }),
+  const startWaitingWrite = (): Promise<void> => {
+    const discardsSearches = waitingCacheWrite?.discardHabitSearches ?? discardHabitSearches
+    waitingCacheWrite = null
+    return persistQueuedChange(discardsSearches)
   }
-  nextCacheWrite = next
-  return next.done
+  waitingCacheWrite = { discardHabitSearches, done: runningCacheWrite.then(startWaitingWrite, startWaitingWrite) }
+  return waitingCacheWrite.done
 }
 
 async function markQueuedMutation(mutation: QueuedMutation): Promise<string> {
