@@ -22,7 +22,8 @@ runs:
           ccache --set-config=compiler_check=content
           # Half of the native files use a precompiled header, and ccache skips those files without this setting: https://ccache.dev/manual/latest.html#_precompiled_headers
           ccache --set-config=sloppiness=pch_defines,time_macros
-          ccache --zero-stats
+          # WHY: the key of a precompiled header does not hold its #define lines, and a patch can change one of them.
+          ccache --set-config=extra_files_to_hash="$(printf '%s:' "$GITHUB_WORKSPACE"/patches/*.patch)"
           {
             echo "CMAKE_C_COMPILER_LAUNCHER=ccache"
             echo "CMAKE_CXX_COMPILER_LAUNCHER=ccache"
@@ -36,9 +37,19 @@ runs:
       id: restore
       if: env.CMAKE_CXX_COMPILER_LAUNCHER == 'ccache'
       uses: actions/cache/restore@v6
+      env:
+        # Bound a stalled download, so the build continues with a cold cache.
+        SEGMENT_DOWNLOAD_TIMEOUT_MINS: "1"
       with:
         path: ~/.cache/ccache
         key: ccache-${{ inputs.build }}-${{ hashFiles('package-lock.json') }}-pch
         restore-keys: |
           ccache-${{ inputs.build }}-${{ hashFiles('package-lock.json') }}-
           ccache-${{ inputs.build }}-
+    # The restored entry brings its own counters and its old objects, so the report step counts and keeps only what this build uses.
+    - name: Start the statistics of this build
+      if: env.CMAKE_CXX_COMPILER_LAUNCHER == 'ccache'
+      shell: bash
+      run: |
+        ccache --zero-stats
+        echo "CCACHE_BUILD_START=$(date +%s)" >> "$GITHUB_ENV"

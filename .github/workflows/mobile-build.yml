@@ -147,9 +147,11 @@ jobs:
       - name: Build the release APK
         run: npm run android:apk -w @orbit/mobile
 
-      - name: Report compiler cache statistics
+      - name: Report compiler cache statistics, and drop the objects that this build did not use
         if: env.CMAKE_CXX_COMPILER_LAUNCHER == 'ccache'
-        run: ccache --show-stats
+        run: |
+          ccache --evict-older-than "$(( $(date +%s) - CCACHE_BUILD_START ))s"
+          ccache --show-stats
 
       - name: Save the ccache directory
         if: ${{ github.ref == 'refs/heads/main' && steps.compiler-cache.outputs.save-key != '' }}

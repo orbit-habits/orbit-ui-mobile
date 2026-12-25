@@ -37,7 +37,7 @@ on:
           - draft
         default: completed
       clear_cache:
-        description: Clear Gradle cache before building
+        description: Build with no Gradle cache and no compiler cache. To remove a bad compiler cache, run gh cache delete on its ccache-android-release key
         required: false
         type: boolean
         default: false
@@ -387,11 +387,14 @@ jobs:
           chmod +x gradlew
           ./gradlew --no-daemon --build-cache -PreactNativeArchitectures=armeabi-v7a,arm64-v8a,x86_64 bundleRelease
 
-      - name: Report compiler cache statistics
+      # WHY: a failure of the compiler cache must not stop a release that is built.
+      - name: Report compiler cache statistics, and drop the objects that this build did not use
         if: env.CMAKE_CXX_COMPILER_LAUNCHER == 'ccache'
-        run: ccache --show-stats
+        continue-on-error: true
+        run: |
+          ccache --evict-older-than "$(( $(date +%s) - CCACHE_BUILD_START ))s"
+          ccache --show-stats
 
-      # WHY: a failed save must not stop a release that is built.
       - name: Save the ccache directory
         if: ${{ github.ref == 'refs/heads/main' && steps.compiler-cache.outputs.save-key != '' }}
         continue-on-error: true
