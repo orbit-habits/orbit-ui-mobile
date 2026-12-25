@@ -11,7 +11,8 @@
       "cache": false
     },
     "lint": {
-      "dependsOn": ["^build"]
+      "dependsOn": ["^build"],
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/eslint-rules/*.cjs", "$TURBO_ROOT$/tsconfig.base.json"]
     },
     "type-check": {
       "dependsOn": ["^build"],

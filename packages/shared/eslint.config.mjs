@@ -14,6 +14,7 @@ import noRawGradient from "../../eslint-rules/no-raw-gradient.cjs"
 import noOklch from "../../eslint-rules/no-oklch-outside-web-tokens.cjs"
 import noUnjustifiedDisable from "../../eslint-rules/no-unjustified-disable.cjs"
 import spacingScale from "../../eslint-rules/spacing-scale.cjs"
+import { typeSource } from "../../eslint-rules/type-source.cjs"
 
 const LIE_1_EXCEPTIONS = [
   "src/__tests__/astra-button.test.ts",
@@ -44,10 +45,7 @@ export default [
   ...tseslint.configs.recommendedTypeChecked,
   {
     languageOptions: {
-      parserOptions: {
-        projectService: true,
-        tsconfigRootDir: import.meta.dirname,
-      },
+      parserOptions: typeSource(import.meta.dirname, ["src/**/*.d.ts"]),
     },
   },
   {
