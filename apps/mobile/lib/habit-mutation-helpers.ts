@@ -16,10 +16,10 @@ import {
 import type { QueryClient } from '@tanstack/react-query'
 import {
   extractBackendStatus,
-  findHabitInList,
+  findHabitsInList,
   formatAPIDate,
   isNetworkUnavailableError,
-  optimisticPatchHabit,
+  optimisticPatchHabits,
 } from '@orbit/shared/utils'
 import type {
   CreateHabitRequest,
@@ -61,16 +61,9 @@ export function restoreHabitCompletionForIds(
     if (!snapshot) continue
     queryClient.setQueryData<HabitScheduleItem[]>(key, (current) => {
       if (!current) return current
-      let restored = current
-      for (const habitId of habitIds) {
-        const previousHabit = findHabitInList(snapshot, habitId)
-        if (previousHabit) {
-          restored = optimisticPatchHabit(restored, habitId, {
-            isCompleted: previousHabit.isCompleted,
-          })
-        }
-      }
-      return restored
+      return optimisticPatchHabits(current, new Map(
+        [...findHabitsInList(snapshot, habitIds)].map(([habitId, { isCompleted }]) => [habitId, { isCompleted }]),
+      ))
     })
   }
 }

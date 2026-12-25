@@ -296,7 +296,7 @@ vi.mock('@/components/calendar/calendar-stats', () => ({
     Object.assign(calendarStatsProps, props)
     const stats = props.stats as readonly { key: string; value: string | number }[]
     return (
-      <div data-testid="month-stats" data-loading={String(props.loading)}>
+      <div data-testid="month-stats" data-state={String(props.state)}>
         {stats.map((stat) => <span key={stat.key}>{`${stat.key}:${stat.value}`}</span>)}
       </div>
     )
@@ -840,7 +840,7 @@ describe('CalendarPage view switcher', () => {
     toastSuccess.mockClear()
     calendarGridProps.dayMap = undefined
     calendarGridProps.todayKey = undefined
-    calendarStatsProps.loading = undefined
+    calendarStatsProps.state = undefined
     monthQueryState.dayMap = defaultMonthMap()
     monthQueryState.error = null
     monthQueryState.isLoading = false
@@ -1448,7 +1448,7 @@ describe('CalendarPage view switcher', () => {
     fireEvent.pointerDown(screen.getByRole('button', { name: 'calendar.options' }), { button: 0, ctrlKey: false })
     fireEvent.click(screen.getByRole('button', { name: 'calendar.legendTitle' }))
     expect(screen.getByTestId('calendar-legend')).toBeDefined()
-    expect(calendarStatsProps.loading).toBe(false)
+    expect(calendarStatsProps.state).toBe('default')
   })
 
   it('shows a retryable error card when the calendar query fails', () => {

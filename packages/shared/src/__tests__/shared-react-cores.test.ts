@@ -14,6 +14,7 @@ import {
   pendingCalendarEntryStates,
   reconciledCalendarEntryMutations,
   mergeBreakdownResults,
+  releaseShellNoticeRenderer,
   selectBreakdownHabits,
   type BreakdownDraftHabit,
 } from '../hooks'
@@ -112,6 +113,13 @@ describe('shared React-free state decisions', () => {
     expect(pendingCalendarEntryStates(mutations)).toEqual(new Map([[key, true]]))
     expect(reconciledCalendarEntryMutations(mutations, new Map([[key, false]]))).toEqual(mutations)
     expect(reconciledCalendarEntryMutations(mutations, new Map([[key, true]]))).toEqual(new Map())
+  })
+
+  it('releases only the matching shell notice renderer', () => {
+    const registered = () => 'notice'
+    const other = () => 'other'
+    expect(releaseShellNoticeRenderer(registered, registered)).toBeNull()
+    expect(releaseShellNoticeRenderer(other, registered)).toBe(other)
   })
 })
 

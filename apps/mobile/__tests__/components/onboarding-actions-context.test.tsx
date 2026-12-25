@@ -17,11 +17,19 @@ const mocks = vi.hoisted(() => ({
   replace: vi.fn(),
   draftState: {
     bufferHabit: vi.fn(() => 2),
+    bufferFirstLog: vi.fn(),
+    bufferGoal: vi.fn(),
+    bufferWeekStartDay: vi.fn(),
     markOnboardingLocallyDone: vi.fn(),
   },
   createHabitMutateAsync: vi.fn(() => Promise.resolve({ id: 'server-id' })),
   updateHabitMutateAsync: vi.fn(() => Promise.resolve(undefined)),
+  bulkCreateHabitsMutateAsync: vi.fn(() => Promise.resolve({ results: [] })),
+  logHabitMutateAsync: vi.fn(() => Promise.resolve(undefined)),
+  createGoalMutateAsync: vi.fn(() => Promise.resolve({ id: 'goal-id' })),
   performQueuedApiMutation: vi.fn(() => Promise.resolve(undefined)),
+  patchProfile: vi.fn(),
+  setItem: vi.fn(() => Promise.resolve(undefined)),
   setQueryData: vi.fn(),
 }))
 
@@ -29,12 +37,16 @@ vi.mock('expo-router', () => ({
   useRouter: () => ({ replace: mocks.replace }),
 }))
 
+vi.mock('react-i18next', () => ({
+  useTranslation: () => ({ t: (key: string) => key }),
+}))
+
 vi.mock('@tanstack/react-query', () => ({
   useQueryClient: () => ({ setQueryData: mocks.setQueryData }),
 }))
 
 vi.mock('@react-native-async-storage/async-storage', () => ({
-  default: { getItem: () => new Promise(() => undefined) },
+  default: { setItem: mocks.setItem, getItem: () => new Promise(() => undefined) },
 }))
 
 vi.mock('@/stores/onboarding-draft-store', () => {
@@ -54,6 +66,24 @@ vi.mock('@/hooks/use-update-habit', () => {
 
 return { useUpdateHabit: () => ({ mutateAsync: mocks.updateHabitMutateAsync }) }
 })
+
+vi.mock('@/hooks/use-bulk-create-habits', () => {
+
+return { useBulkCreateHabits: () => ({ mutateAsync: mocks.bulkCreateHabitsMutateAsync }) }
+})
+
+vi.mock('@/hooks/use-habit-logging', () => {
+
+return { useLogHabit: () => ({ mutateAsync: mocks.logHabitMutateAsync }) }
+})
+
+vi.mock('@/hooks/use-goals', () => ({
+  useCreateGoal: () => ({ mutateAsync: mocks.createGoalMutateAsync }),
+}))
+
+vi.mock('@/hooks/use-profile', () => ({
+  useProfile: () => ({ patchProfile: mocks.patchProfile }),
+}))
 
 vi.mock('@/lib/queued-api-mutation', () => ({
   performQueuedApiMutation: mocks.performQueuedApiMutation,
@@ -80,24 +110,52 @@ describe('onboarding action provider factories', () => {
     vi.clearAllMocks()
   })
 
-  it('buffers answers in pre-auth mode', async () => {
+  it('buffers answers and omits onImport in pre-auth mode', async () => {
     const actions = captureActions(useBufferOnboardingActions)
 
     const created = await actions.createHabit({ title: 'Read' })
     expect(created).toEqual({ id: '2', title: 'Read' })
     expect(mocks.draftState.bufferHabit).toHaveBeenCalledWith({ title: 'Read' })
 
+    await actions.createHabitsBulk([
+      { title: 'Walk', emoji: '🚶', isGeneral: false, tags: ['movement'] },
+      { title: 'Read' },
+    ])
+    expect(mocks.draftState.bufferHabit).toHaveBeenCalledWith({
+      title: 'Walk',
+      emoji: '🚶',
+      isGeneral: false,
+    })
+    expect(mocks.draftState.bufferHabit).toHaveBeenCalledWith({ title: 'Read' })
+
+    await actions.logHabit('2')
+    expect(mocks.draftState.bufferFirstLog).toHaveBeenCalledWith(2, expect.any(String))
+
+    await actions.setWeekStartDay(1)
+    expect(mocks.draftState.bufferWeekStartDay).toHaveBeenCalledWith(1)
+
     await actions.finishOnboarding()
     expect(mocks.draftState.markOnboardingLocallyDone).toHaveBeenCalledTimes(1)
     expect(mocks.replace).toHaveBeenCalledWith('/login?from=onboarding')
+
+    expect(actions.onImport).toBeUndefined()
   })
 
-  it('writes through live server state in post-auth mode', async () => {
+  it('writes through live server state and exposes onImport in post-auth mode', async () => {
     const actions = captureActions(useLiveOnboardingActions)
 
     const created = await actions.createHabit({ title: 'Run' })
     expect(mocks.createHabitMutateAsync).toHaveBeenCalledWith({ title: 'Run' })
     expect(created).toEqual({ id: 'server-id', title: 'Run' })
+
+    await actions.createHabitsBulk([
+      { title: 'Walk', tags: ['movement'] },
+    ])
+    expect(mocks.bulkCreateHabitsMutateAsync).toHaveBeenCalledWith({
+      habits: [{ title: 'Walk', tags: ['movement'] }],
+    })
+
+    expect(actions.onImport).toBeTypeOf('function')
   })
 
   it('passes the pending timezone dependency only to an onboarding habit save', async () => {
@@ -112,6 +170,40 @@ describe('onboarding action provider factories', () => {
     expect(mocks.updateHabitMutateAsync).toHaveBeenCalledWith(expect.objectContaining({
       habitId: 'server-id', dependsOn: ['offline-account-timezone:timezone-1'],
     }))
+  })
+
+  it('buffers goals in pre-auth mode', async () => {
+    const actions = captureActions(useBufferOnboardingActions)
+
+    await actions.createGoal({ title: 'Ship', targetValue: 1, unit: 'app' })
+    expect(mocks.draftState.bufferGoal).toHaveBeenCalledWith({
+      title: 'Ship',
+      targetValue: 1,
+      unit: 'app',
+    })
+  })
+
+  it('logs, creates goals, and queues the week-start day in live mode', async () => {
+    const actions = captureActions(useLiveOnboardingActions)
+
+    await actions.logHabit('server-id')
+    expect(mocks.logHabitMutateAsync).toHaveBeenCalledWith({
+      habitId: 'server-id',
+      intent: 'log',
+    })
+
+    await actions.createGoal({ title: 'Ship', targetValue: 1, unit: 'app' })
+    expect(mocks.createGoalMutateAsync).toHaveBeenCalledWith({
+      title: 'Ship',
+      targetValue: 1,
+      unit: 'app',
+    })
+
+    await actions.setWeekStartDay(1)
+    expect(mocks.performQueuedApiMutation).toHaveBeenCalledWith(
+      expect.objectContaining({ type: 'setWeekStartDay', payload: { weekStartDay: 1 } }),
+    )
+    expect(mocks.patchProfile).toHaveBeenCalledWith({ weekStartDay: 1 })
   })
 
   it('completes onboarding and patches the cached profile in live mode', async () => {
@@ -152,11 +244,29 @@ describe('onboarding action provider factories', () => {
 
     expect(mocks.replace).not.toHaveBeenCalled()
   })
+
+  it('imports the onboarding prompt into the chat draft in live mode', async () => {
+    const actions = captureActions(useLiveOnboardingActions)
+
+    actions.onImport?.()
+
+    await vi.waitFor(() => {
+      expect(mocks.setItem).toHaveBeenCalledWith(
+        expect.any(String),
+        'onboarding.flow.meetAstra.importPrompt',
+      )
+      expect(mocks.replace).toHaveBeenCalledWith('/(tabs)')
+    })
+  })
 })
 
 const stubActions: OnboardingActions = {
   createHabit: vi.fn(() => Promise.resolve({ id: '1', title: 'x' })),
   updateHabit: vi.fn(() => Promise.resolve()),
+  createHabitsBulk: vi.fn(() => Promise.resolve()),
+  logHabit: vi.fn(() => Promise.resolve()),
+  createGoal: vi.fn(() => Promise.resolve()),
+  setWeekStartDay: vi.fn(() => Promise.resolve()),
   deferPushRegistration: vi.fn(),
   recordCompletion: vi.fn(() => Promise.resolve()),
   finishOnboarding: vi.fn(() => Promise.resolve()),

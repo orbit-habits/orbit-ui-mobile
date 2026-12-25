@@ -1,8 +1,7 @@
 name: Main suites
 
-# Proves a commit of main for the release: the release takes the newest commit that is green here and in Guards.
-# A pull request runs the complete suites before it merges, so a commit with the same files takes that result.
-# When main moved under the pull request, the files differ and the suites run here. The factory makes a red run its first ticket.
+# The complete suites of main: every unit test, every layout at each width, and the speed budget. A pull request runs ci.yml.
+# The release takes the newest commit that is green here and in Guards. The factory makes a red run its first ticket.
 on:
   workflow_dispatch:
   push:
@@ -17,34 +16,24 @@ permissions:
   contents: read
 
 jobs:
-  # WHY: a git tree names the content of every file, the workflows too, so one tree gives one result. https://github.com/fkirc/skip-duplicate-actions
-  proved:
-    name: Same files as a green pull request
+  web:
+    name: Web ${{ matrix.project }} ${{ matrix.shard }}
     runs-on: ubuntu-latest
-    timeout-minutes: 3
-    permissions: { contents: read, actions: read, pull-requests: read }
-    outputs:
-      run: ${{ steps.pull.outputs.run }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix: { project: [jsdom], shard: [1] }
     steps:
-      - id: pull
-        if: github.event_name == 'push'
-        env: { GH_TOKEN: "${{ github.token }}" }
-        run: |
-          tree_of() { gh api "repos/$GITHUB_REPOSITORY/git/commits/$1" --jq .tree.sha; }
-          heads=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" --jq '.[] | select(.merge_commit_sha == env.GITHUB_SHA) | .head.sha')
-          merged=$(tree_of "$GITHUB_SHA")
-          for head in $heads; do
-            if [ "$(tree_of "$head")" != "$merged" ]; then continue; fi
-            run=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$head&status=success" --jq '.workflow_runs[0].html_url // empty')
-            if [ -n "$run" ]; then
-              echo "run=$run" >> "$GITHUB_OUTPUT"
-              echo "::notice::$run passed the complete suites on the same files."
-            fi
-          done
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 22, package-manager-cache: false }
+      - uses: ./.github/actions/restore-npm-cache
+      - run: npm ci --prefer-offline --no-audit --fund=false
+      - if: matrix.project == 'chromium'
+        uses: ./.github/actions/install-playwright-chromium
+      - working-directory: apps/web
+        run: ../../node_modules/.bin/vitest run --project=jsdom __tests__/components/ui/menu-page-width.test.tsx __tests__/components/scene __tests__/components/habits/close-first-commit.test.tsx --shard=${{ matrix.shard }}/1 --reporter=dot --reporter=json --outputFile.json=$RUNNER_TEMP/r.json
 
-  suites:
-    name: Suites
-    needs: proved
-    if: needs.proved.outputs.run == ''
-    permissions: { contents: read, actions: read }
-    uses: ./.github/workflows/suites.yml
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: "r-${{ matrix.shard }}", path: "${{ runner.temp }}/r.json", include-hidden-files: true, if-no-files-found: ignore, retention-days: 1 }

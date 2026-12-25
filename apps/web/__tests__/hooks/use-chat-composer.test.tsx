@@ -117,6 +117,7 @@ vi.mock('@/hooks/use-retained-onboarding-guard', async (importOriginal) => ({
 }))
 vi.mock('@/hooks/use-habits', async (importOriginal) => ({
   ...await importOriginal<typeof import('@/hooks/use-habits')>(),
+  useTotalHabitCount: () => 0,
 }))
 vi.mock('@/hooks/use-gamification', () => ({
   useGamificationProfile: () => ({ crossedStreakMilestones: [], newAchievements: [] }),
@@ -164,6 +165,7 @@ vi.mock('@/lib/query-client', () => ({
 vi.mock('@/hooks/use-habit-queries', async (importOriginal) => {
 
 return { ...await importOriginal<typeof import('@/hooks/use-habit-queries')>(),
+  useTotalHabitCount: () => 0,
   useHabits: (filters: HabitsFilter) => { mocks.state.habitFilters.push(filters); return { data: mocks.state.habitData, isError: mocks.state.habitsError } },
   useHabitDetail: () => ({ data: mocks.state.detail, isError: false }) }
 })

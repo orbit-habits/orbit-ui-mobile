@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useRouter } from 'expo-router'
 import { useTranslation } from 'react-i18next'
 import { buildHabitCreateHref, buildSearchEntries, buildSearchSections, searchCommands, type SearchCommandId, type SearchCommandPage } from '@orbit/shared/utils'
@@ -17,8 +17,10 @@ export function useSearchScreen() {
   const { showError } = useAppToast()
   const logHabit = useLogHabit()
   const skipHabit = useSkipHabit()
-  const entries = buildSearchEntries(search.data, search.query, commandPage, search.today)
-  const hideCreate = !!search.query && entries.length === 0 && !search.busy
+  const { data, query, today } = search
+  const entries = useMemo(() => buildSearchEntries(data, query, commandPage, today), [data, query, commandPage, today])
+  const sections = useMemo(() => buildSearchSections(entries), [entries])
+  const hideCreate = !!query && entries.length === 0 && !search.busy
   const commands = searchCommands(search.text, commandPage, t).filter((command) => !hideCreate || command.id !== 'create')
   const leaveCommandPage = () => { setCommandPage(null); search.changeText('') }
   function back() {
@@ -38,7 +40,7 @@ export function useSearchScreen() {
     else router.push(`/habits/${id}`)
   }
   return {
-    search, commandPage, entries, sections: buildSearchSections(entries), hideCreate, commands,
+    search, commandPage, entries, sections, hideCreate, commands,
     actionPending: logHabit.isPending || skipHabit.isPending, back, createHabit, selectCommand, selectHabit,
   }
 }

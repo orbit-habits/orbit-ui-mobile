@@ -5,11 +5,12 @@ import { apiKeyFormSchema, getApiKeyNameError } from '../validation/api-key-form
 export type ApiKeyCreateStep = 'name' | 'access' | 'scope' | 'expiry' | 'reveal'
 export type ApiKeyQuestionStep = Exclude<ApiKeyCreateStep, 'reveal'>
 
-export const API_KEY_CREATE_QUESTION_KEYS: Readonly<Record<ApiKeyQuestionStep, string>> = {
+export const API_KEY_CREATE_QUESTION_KEYS: Readonly<Record<ApiKeyCreateStep, string>> = {
   name: 'orbitMcp.keyName',
   access: 'profile.apiKeys.accessQuestion',
   scope: 'profile.apiKeys.scopeLabel',
   expiry: 'profile.apiKeys.expiryQuestion',
+  reveal: 'orbitMcp.revealHeading',
 }
 
 /** The place of the flow: the step on screen, the steps of this key, and the question before and after it. */
@@ -76,9 +77,10 @@ export function readApiKeyCreateSubmission({ name, scopes, expiresAt, scoped }: 
   return { kind: 'ready', request: { name: form.data.name, ...(scoped ? { scopes: [...scopes] } : {}), expiresAtUtc: form.data.expiresAt } }
 }
 
-/** The main action of a step. The access step has none, because each option answers it. The reveal step draws its own buttons. */
-export function apiKeyCreatePrimary(step: ApiKeyCreateStep): { labelKey: string; action: 'continue' | 'create' } | null {
-  if (step === 'access' || step === 'reveal') return null
+/** The main action of a step. The access step has none: each option answers it. */
+export function apiKeyCreatePrimary(step: ApiKeyCreateStep): { labelKey: string; action: 'continue' | 'create' | 'close' } | null {
+  if (step === 'access') return null
+  if (step === 'reveal') return { labelKey: 'orbitMcp.done', action: 'close' }
   if (step === 'expiry') return { labelKey: 'profile.apiKeys.scopeAction', action: 'create' }
   return { labelKey: 'common.continue', action: 'continue' }
 }

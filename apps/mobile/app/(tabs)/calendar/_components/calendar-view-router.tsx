@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next'
 import { format } from 'date-fns'
 import { resolveMotionPreset } from '@orbit/shared/theme'
 import { getDateTimeFormat } from '@orbit/shared/utils'
-import { calendarDayLoadingLabel } from '@orbit/shared/utils/calendar-navigation'
+import { calendarDayLoadingLabel, calendarStatState } from '@orbit/shared/utils/calendar-navigation'
 import type { SceneSpec } from '@orbit/shared/contracts/kit'
 import { usePrefersReducedMotion } from '@/lib/motion'
 import { Sky } from '@/components/kit/screens'
@@ -36,7 +36,7 @@ function useNowTime(timeZone: string | null): string {
 export function CalendarDayPanel({ state, showTitle = true }: Readonly<{ state: CalendarScreenState; showTitle?: boolean }>) {
   const { t } = useTranslation()
   const { create, refused } = useCalendarCreateHabit()
-  const { selectedDay, formattedSelectedDate, monthDayEntries, filteredEntries, selectedCalendarEvents, showEventSource, calendarEventsState, refetchCalendarEvents, openImport, router, completedCount, selectedDayLoggable, pendingEntryStates, changeSelectedEntry, displayTime, monthDisplayState, view, dayFailed, refresh } = state
+  const { selectedDay, formattedSelectedDate, monthDayEntries, filteredEntries, selectedCalendarEvents, showEventSource, calendarEventsState, refetchCalendarEvents, openImport, router, completedCount, selectedDayLoggable, pendingEntryStates, changeSelectedEntry, displayTime, tokens, monthDisplayState, view, dayFailed, refresh } = state
   return (
     <CalendarDayDetail
       loadingLabel={view === 'range' ? undefined : calendarDayLoadingLabel(monthDisplayState, t('calendar.loading'))}
@@ -61,6 +61,7 @@ export function CalendarDayPanel({ state, showTitle = true }: Readonly<{ state: 
       onGoToDay={() => router.push(`/?date=${selectedDay}`)}
       displayTime={displayTime}
       t={t}
+      tokens={tokens}
     />
   )
 }
@@ -85,7 +86,7 @@ function MonthView({ state }: Readonly<{ state: CalendarScreenState }>) {
     <>
       {sentence ? <Caption>{t(sentence)}</Caption> : null}
       <CalendarGrid gridDays={gridDays} weekdayHeaders={weekdayHeaders} selectedDay={selectedDay} monthKey={format(currentMonth, 'yyyy-MM')} slideDirection={monthSlide} swipeGesture={swipeGesture} gridRef={calendarGridRef} selectedRef={selectedDayRef} onSelectDay={(date) => { selectMonthDay(date); if (date !== todayKey) openDayPage() }} dayLabel={(date) => dayFormat.format(date)} todayKey={todayKey} />
-      {sentence ? null : <View style={styles.stats}><CalendarStats stats={monthStatTiles} /></View>}
+      {sentence ? null : <View style={styles.stats}><CalendarStats stats={monthStatTiles} state={calendarStatState(monthDisplayState)} emptyLabel={t('calendar.emptyStat')} /></View>}
       <CalendarDayPanel state={state} />
     </>
   )

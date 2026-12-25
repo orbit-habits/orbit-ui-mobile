@@ -33,6 +33,7 @@ export {
   invalidateHabitParentDetails,
   findCachedHabitDetail,
   applyCachedHabitSkip,
+  applyCachedHabitSkips,
   updateHabitListsForDate,
   updateCachedHabitLists,
   clearCachedOptimisticSkip,

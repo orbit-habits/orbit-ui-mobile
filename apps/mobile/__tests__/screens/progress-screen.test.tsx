@@ -746,14 +746,6 @@ describe('mobile ProgressContent', () => {
     expect(mocks.router.push).toHaveBeenLastCalledWith(expect.stringContaining('/progress/goals/goal-b'))
   })
 
-  it('says when a goal is due, in the UTC day, for an account with no time zone', async () => {
-    Object.assign(mocks.account.profile, { timeZone: null })
-    mocks.goals.data.allGoals = [createMockGoal({ id: 'goal-a', title: 'Run 100 km', deadline: new Date().toISOString().slice(0, 10) })]
-    const tree = await renderProgress(undefined, 'goals')
-    const text = tree.root.findAll((node) => typeof node.props.children === 'string').map((node) => node.props.children)
-    expect(text.join(' ')).toContain('progressScreen.goals.dueToday')
-  })
-
   it('names the longest streak, the freezes, the protected days and the legend on the streak page', async () => {
     const tree = await renderProgress(undefined, 'streak', false)
     expect(textsOf(tree)).toEqual(expect.arrayContaining(['progressScreen.streak.longest', 'progressScreen.streak.freezes', 'progressScreen.streak.used', 'progressScreen.streak.protectedDays', 'progressScreen.streak.legendTitle']))

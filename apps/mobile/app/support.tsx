@@ -45,6 +45,7 @@ export default function SupportScreen() {
   const draftChangedRef = useRef(false)
   const [subject, setSubject] = useState<SupportSubjectId | null>(null)
   const [message, setMessage] = useState('')
+  const [, setMessageAsked] = useState(false)
   const [sending, setSending] = useState(false)
   const [success, setSuccess] = useState(false)
   const [validationMessage, setValidationMessage] = useState<string | null>(null)
@@ -54,6 +55,7 @@ export default function SupportScreen() {
   const [subjectFocusRequest, setSubjectFocusRequest] = useState(0)
   const [messageFocusRequest, setMessageFocusRequest] = useState(0)
   const guided = useFlag('orbit_guided_flows')
+  const [step, setStep] = useState<'subject' | 'message'>('subject')
   const resolvedEmail = profile?.email || ''
   const hasSubject = subject !== null
   const hasMessage = Boolean(message.trim())
@@ -86,6 +88,8 @@ export default function SupportScreen() {
           draftRef.current = restoredDraft
           setSubject(restoredDraft.subject)
           setMessage(restoredDraft.message)
+          setMessageAsked(restoredDraft.subject !== null || restoredDraft.message !== '')
+          setStep(restoredDraft.subject === null ? 'subject' : 'message')
         } catch {
           void forgetStoredSupportDraft()
         }
@@ -111,6 +115,7 @@ export default function SupportScreen() {
       : messageOverLimitHint
     setSubjectError(nextSubjectError)
     setMessageError(nextMessageError)
+    setMessageAsked(true)
     if (nextSubjectError) setSubjectFocusRequest((request) => request + 1)
     else if (nextMessageError) setMessageFocusRequest((request) => request + 1)
     return !nextSubjectError && !nextMessageError
@@ -138,11 +143,14 @@ export default function SupportScreen() {
         ),
       })
       setSuccess(true)
-      if (guided) captureGuidedFlowCompleted('support_request', 2, false)
-      else AccessibilityInfo.announceForAccessibility(t('profile.support.success'))
+      if (guided) {
+        captureGuidedFlowCompleted('support_request', 2, false)
+        setStep('subject')
+      } else AccessibilityInfo.announceForAccessibility(t('profile.support.success'))
       draftRef.current = { subject: null, message: '' }
       setSubject(null)
       setMessage('')
+      setMessageAsked(false)
       void forgetStoredSupportDraft()
     } catch (err: unknown) {
       const subjectFailure = getBackendFieldError(err, 'Subject')
@@ -169,6 +177,7 @@ export default function SupportScreen() {
   const onSubjectChange = (next: SupportSubjectId) => {
     setSubject(next)
     setSubjectError(null)
+    setMessageAsked(true)
     persistDraft({ subject: next })
   }
   const onMessageChange = (next: string) => {
@@ -185,6 +194,7 @@ export default function SupportScreen() {
         sent={success}
         onDone={() => { setSuccess(false); goBackOrFallback('/profile') }}
         onDismissResult={() => setSuccess(false)}
+        step={step}
         email={resolvedEmail}
         emailPending={!profile && !profileFailed}
         subject={subject}
@@ -201,11 +211,12 @@ export default function SupportScreen() {
         disabledReason={disabledReason}
         messageFocusRequest={messageFocusRequest}
         subjectFocusRequest={subjectFocusRequest}
-        onSubjectSelect={(next) => { onSubjectChange(next); setMessageFocusRequest((request) => request + 1) }}
+        onSubjectSelect={(next) => { onSubjectChange(next); setStep('message'); setMessageFocusRequest((request) => request + 1) }}
         onMessageChange={onMessageChange}
         onMessageBlur={onMessageBlur}
         onSend={() => { void handleSend() }}
         onEdit={() => { setError(null); setValidationMessage(null); setMessageFocusRequest((request) => request + 1) }}
+        onBack={() => setStep('subject')}
         onClose={() => goBackOrFallback('/profile')}
       />
   )

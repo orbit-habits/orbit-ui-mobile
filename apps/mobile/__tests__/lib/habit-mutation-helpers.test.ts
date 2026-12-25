@@ -177,7 +177,7 @@ describe('finalizeHabitMutation', () => {
 
   it('invalidates habit-related caches and refreshes the widget on success', async () => {
     const keys = [
-      habitKeys.lists(), habitKeys.calendarPrefix(), habitKeys.summaryPrefix(), habitKeys.detail('habit-1'),
+      habitKeys.lists(), habitKeys.calendarPrefix(), habitKeys.summaryPrefix(), habitKeys.detail('habit-1'), habitKeys.fullDetail('habit-1'),
       habitKeys.logs('habit-1'), habitKeys.metrics('habit-1'), habitKeys.count(), goalKeys.lists(), profileKeys.all, gamificationKeys.all,
     ]
     seed(keys)

@@ -200,7 +200,7 @@ describe('mobile habit hooks response streak authority, bulk streak moments, bul
       const unsubscribe = new QueryObserver(harness.queryClient, {
         queryKey: habitKeys.logs('parent'), queryFn: readParentLogs, initialData: scenario.before ? [parentLog] : [], staleTime: Infinity,
       }).subscribe(() => {})
-      const parentKeys = [habitKeys.detail('parent'), habitKeys.metrics('parent'), profileKeys.detail(), gamificationKeys.profile()]
+      const parentKeys = [habitKeys.detail('parent'), habitKeys.fullDetail('parent'), habitKeys.metrics('parent'), profileKeys.detail(), gamificationKeys.profile()]
       for (const key of parentKeys) harness.queryClient.setQueryData(key, {})
       harness.setRoute(`POST ${API.habits.log(scenario.childId)}`, () => Response.json(makeLogResponse('child-log', { currentStreak: 0 })))
       const hook = await harness.renderHook(() => useLogHabit())
@@ -237,13 +237,14 @@ describe('mobile habit hooks response streak authority, bulk streak moments, bul
     it('refreshes parent reads after confirmed bulk logs and pins undated items', async () => {
       seedHabitList([])
       seedProfile()
-      harness.queryClient.setQueryData(habitKeys.detail('first'), {})
+      for (const key of [habitKeys.detail('first'), habitKeys.fullDetail('first')]) harness.queryClient.setQueryData(key, {})
       const items = [{ habitId: 'first' }, { habitId: 'second' }]
       harness.setRoute(bulkLogRoute, () => Response.json({ results: bulkResults(items, 'child-log') }))
 
       await bulkLog(items)
 
       expect(isInvalidated(habitKeys.detail('first'))).toBe(true)
+      expect(isInvalidated(habitKeys.fullDetail('first'))).toBe(true)
       expect(harness.requests.filter((request) => request.path === API.habits.bulkLog)).toEqual([expect.objectContaining({ body: { items: items.map((item) => ({ ...item, date: '2026-09-12' })) } })])
     })
   })

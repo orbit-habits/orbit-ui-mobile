@@ -1,8 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
 import { QueryClient } from '@tanstack/query-core'
-import { createMockHabitScheduleItem } from './factories'
-import { createHabitQueryNormalizer, optimisticPatchHabit } from '../utils'
-import { habitListQueryOptions } from '../query'
+import { createMockHabitScheduleChild, createMockHabitScheduleItem } from './factories'
+import { buildSuccessfulLogPatch, createHabitQueryNormalizer, optimisticPatchEach, optimisticPatchHabit } from '../utils'
+import { applyCachedHabitSkips, habitKeys, habitListQueryOptions } from '../query'
+import { settleBulkSkippedHabits } from '../query/skip-completion'
 import { buildCalendarDayMap } from '../utils/habits'
 import { getAccountDateTime } from '../utils/dates'
 import type { HabitScheduleItem } from '../types/habit'
@@ -49,6 +50,52 @@ describe('the cost of one write in a long habit list', () => {
     const answer = structuredClone(items).slice(1)
     answer[3]!.title = 'New'
     expect(share(items, answer).filter((item) => !items.includes(item)).map((item) => item.title)).toEqual(['New'])
+  })
+})
+
+describe('the cost of one action on many habits', () => {
+  function watch(items: HabitScheduleItem[]) {
+    const reads = { count: 0 }
+    const watched = items.map((item) => new Proxy(item, { get: (target, key, receiver) => { if (key === 'children') reads.count++; return Reflect.get(target, key, receiver) as unknown } }))
+    return { reads, watched }
+  }
+  const chosen = (count: number) => Array.from({ length: count }, (_, index) => `h-${999 - index}`)
+  const day = '2026-12-25'
+
+  it('logs 20 habits with the walks of one habit', () => {
+    const readsFor = (count: number) => {
+      const { reads, watched } = watch(listOf(1000))
+      const next = optimisticPatchEach(watched, chosen(count), buildSuccessfulLogPatch)
+      expect(next.filter((item) => item.isCompleted).map((item) => item.id)).toEqual(chosen(count).reverse())
+      expect(next[0]).toBe(watched[0])
+      return reads.count
+    }
+    expect(readsFor(20)).toBeLessThan(readsFor(1) * 1.2)
+  })
+
+  it('patches a parent and its sub-habit in the same walk', () => {
+    const child = createMockHabitScheduleChild({ id: 'child' })
+    const next = optimisticPatchEach([createMockHabitScheduleItem({ id: 'parent', hasSubHabits: true, children: [child] })], ['parent', 'child'], buildSuccessfulLogPatch)
+    expect([next[0]!.isCompleted, next[0]!.children[0]!.isCompleted]).toEqual([true, true])
+  })
+
+  it('shows and settles 20 skips with one write of the list each, and a later event of another query reads no habit', () => {
+    const client = new QueryClient()
+    const key = habitKeys.list({ dateFrom: day, dateTo: day })
+    const { reads, watched } = watch(listOf(1000).map((item) => ({ ...item, dueDate: day, scheduledDates: [day] })))
+    client.setQueryData(key, watched)
+    let writes = 0
+    client.getQueryCache().subscribe((event) => { if (event.type === 'updated' && event.action.type === 'success' && event.query.queryKey === client.getQueryCache().find({ queryKey: key })!.queryKey) writes++ })
+    const skips = chosen(20).map((habitId) => ({ habitId, date: day }))
+    applyCachedHabitSkips(client, skips)
+    expect(writes).toBe(1)
+    expect(client.getQueryData<HabitScheduleItem[]>(key)!.filter((item) => !item.scheduledDates.includes(day))).toHaveLength(20)
+    expect(settleBulkSkippedHabits(client, skips, [[key, watched]], new Set(), day)).toEqual(skips)
+    expect(writes).toBe(2)
+    reads.count = 0
+    client.setQueryData(['profile'], { name: 'Ana' })
+    expect(reads.count).toBe(0)
+    client.clear()
   })
 })
 

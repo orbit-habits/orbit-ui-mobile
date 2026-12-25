@@ -17,6 +17,8 @@ import {
   useHabitDetail,
   useHabitMetrics,
   useHabitLogs,
+  useHabitFullDetail,
+  useTotalHabitCount,
   useHabitCountLoaded,
 } from '@/hooks/use-habit-queries'
 
@@ -30,6 +32,7 @@ const validMetrics = {
 }
 const validDetail = { ...createMockHabit({ id: 'h-1' }), children: [] }
 const validLogs = [{ id: 'log-1', date: '2025-01-15', value: 1, createdAtUtc: '2025-01-15T10:00:00Z' }]
+const validFullDetail = { habit: validDetail, metrics: validMetrics, logs: validLogs }
 const invalidMetricsBodies = [
   { label: 'empty body', body: {} },
   ...Object.keys(validMetrics).map((field) => ({
@@ -335,11 +338,29 @@ describe('useHabitLogs (mobile)', () => {
   })
 })
 
-describe('useHabitCountLoaded (mobile)', () => {
+describe('useHabitFullDetail (mobile)', () => {
+  it('fetches the full detail endpoint', async () => {
+    mocks.respond.mockResolvedValue(validFullDetail)
+
+    renderHookCapture(() => useHabitFullDetail('h-1'))
+    const query = lastQuery()
+    expect(query.queryKey).toEqual(habitKeys.fullDetail('h-1'))
+
+    await expect(query.queryFn()).resolves.toMatchObject({ habit: { id: 'h-1', title: 'Exercise' }, metrics: validMetrics, logs: validLogs })
+    expect(requests).toEqual([{ url: '/api/habits/h-1/detail', signal: expect.any(AbortSignal) }])
+  })
+
+  it('does not enable the query when id is null', () => {
+    renderHookCapture(() => useHabitFullDetail(null))
+    expect(lastQuery().enabled).toBe(false)
+  })
+})
+
+describe('useTotalHabitCount (mobile)', () => {
   it('reads the lightweight count endpoint when authenticated', async () => {
     mocks.respond.mockResolvedValue({ count: 42 })
 
-    renderHookCapture(() => useHabitCountLoaded())
+    renderHookCapture(() => useTotalHabitCount())
     const query = lastQuery()
     expect(query.queryKey).toEqual(habitKeys.count())
     expect(query.enabled).toBe(true)
@@ -351,7 +372,7 @@ describe('useHabitCountLoaded (mobile)', () => {
   it('does not enable the query when unauthenticated', () => {
     setAuthenticated(false)
 
-    renderHookCapture(() => useHabitCountLoaded())
+    renderHookCapture(() => useTotalHabitCount())
     expect(lastQuery().enabled).toBe(false)
   })
 })
@@ -439,6 +460,10 @@ describe('habit detail response validation', () => {
     { label: 'habit detail', hook: useHabitDetail, body: {} },
     { label: 'logs container', hook: useHabitLogs, body: {} },
     { label: 'log entry', hook: useHabitLogs, body: [{}] },
+    { label: 'full detail container', hook: useHabitFullDetail, body: {} },
+    { label: 'nested habit', hook: useHabitFullDetail, body: { ...validFullDetail, habit: {} } },
+    { label: 'nested metrics', hook: useHabitFullDetail, body: { ...validFullDetail, metrics: {} } },
+    { label: 'nested logs', hook: useHabitFullDetail, body: { ...validFullDetail, logs: [{}] } },
   ])('rejects invalid $label', async ({ hook, body }) => {
     mocks.respond.mockResolvedValue(body)
     renderHookCapture(() => hook('h-1'))
@@ -449,6 +474,7 @@ describe('habit detail response validation', () => {
     { label: 'metrics', hook: useHabitMetrics },
     { label: 'habit detail', hook: useHabitDetail },
     { label: 'logs', hook: useHabitLogs },
+    { label: 'full detail', hook: useHabitFullDetail },
   ])('propagates a failed $label request', async ({ hook }) => {
     const failure = new Error('Request failed')
     mocks.respond.mockRejectedValue(failure)
@@ -459,14 +485,17 @@ describe('habit detail response validation', () => {
 
 
 describe('serialized reminder reads through the mobile queries', () => {
-  it('loads list and detail with canonical reminders', async () => {
+  it('loads list, detail and full detail with canonical reminders', async () => {
     mocks.respond.mockImplementation((url: string) => Promise.resolve(
-      url.includes('?') ? reminderWire['PaginatedResponse`1'] : reminderWire.HabitDetailResponse))
+      url.endsWith('/detail') ? reminderWire.HabitFullDetailResponse
+        : url.includes('?') ? reminderWire['PaginatedResponse`1'] : reminderWire.HabitDetailResponse))
     const reminders = { scheduledReminders: [{ when: 'same_day' }, { when: 'day_before' }], relativeReminders: [{ when: 'same_day' }, { when: 'day_before' }] }
     renderHookCapture(() => useHabits({}))
     await expect(lastQuery().queryFn()).resolves.toMatchObject([reminders])
     renderHookCapture(() => useHabitDetail('reminder'))
     await expect(lastQuery().queryFn()).resolves.toMatchObject(reminders)
-    expect(requests).toHaveLength(2)
+    renderHookCapture(() => useHabitFullDetail('reminder'))
+    await expect(lastQuery().queryFn()).resolves.toMatchObject({ habit: reminders })
+    expect(requests).toHaveLength(3)
   })
 })

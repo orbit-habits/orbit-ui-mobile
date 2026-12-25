@@ -9,6 +9,8 @@ export { optimisticPatchHabit }
 
 export { optimisticRemoveHabits } from '@orbit/shared/utils'
 
+export { optimisticSetDatedCompletion } from '@orbit/shared/utils'
+
 /** Optimistically update checklist items for a habit in a list */
 export function optimisticUpdateChecklist(
   items: HabitScheduleItem[],

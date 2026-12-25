@@ -37,8 +37,8 @@ vi.mock('@/components/ui/app-toast-host', () => ({ AppToastHost: () => null }))
 const DUPLICATE_NAME_WARNING = 'There are two <ViewTransition name=%s> components with the same name mounted at the same time.'
 
 const liveActions = {
-  createHabit: vi.fn(), updateHabit: vi.fn(),
-  deferPushRegistration: vi.fn(),
+  createHabit: vi.fn(), updateHabit: vi.fn(), createHabitsBulk: vi.fn(), logHabit: vi.fn(),
+  createGoal: vi.fn(), setWeekStartDay: vi.fn(), deferPushRegistration: vi.fn(),
   recordCompletion: vi.fn(), finishOnboarding: vi.fn(),
 } as unknown as OnboardingActions
 

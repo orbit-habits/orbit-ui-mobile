@@ -60,6 +60,7 @@ afterEach(async () => {
 
 // WHY: the Today list and the tab bar stay mounted under a pushed screen, so each is a sibling of the real screen. https://docs.expo.dev/router/advanced/stack/
 async function mountPushed(screen: React.ReactElement, pushed: 'HabitDetailContent' | 'CreateHabitModal') {
+  renders.reset()
   const client = newHabitDetailClient()
   await act(async () => {
     tree = create(<QueryClientProvider client={client}>
@@ -81,8 +82,10 @@ async function mountPushed(screen: React.ReactElement, pushed: 'HabitDetailConte
   await settle(client)
   await act(() => new Promise<void>((resolve) => setTimeout(resolve, 300)))
   expect(renders.counts).toHaveProperty(pushed)
+  const opening = { ...renders.counts }
   Object.assign(commits, { list: 0, tabBar: 0 })
   renders.reset()
+  return opening
 }
 
 const BACK_LABELS = ['common.backToToday', 'habits.flow.close']
@@ -99,6 +102,12 @@ describe('the first commit of the close control, with 30 habits on Today under t
     expect(renders.counts.HabitDetailContent ?? 0).toBeLessThanOrEqual(1)
     expect(commits.list).toBe(0)
     expect(commits.tabBar).toBe(0)
+  })
+
+  it('builds no form of a new habit while the list and the habit page open', async () => {
+    const opening = await mountPushed(<HabitDetailScreen habitId={server.detail.id} date={today} fromToday />, 'HabitDetailContent')
+
+    expect(opening).not.toHaveProperty('CreateHabitModal')
   })
 
   it('renders the create screen at most once and renders no list or tab bar', async () => {

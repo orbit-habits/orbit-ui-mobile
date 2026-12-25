@@ -135,18 +135,6 @@ it('marks only the habits of a failed request as failed and keeps the earlier re
   expect(merged.results[100]).toMatchObject({ status: 'Failed', title: 'habit-100', error: 'Network request failed', habitId: null })
 })
 
-it('sends no other request after the account changes', async () => {
-  const { createHabitsInChunks } = await import('../utils/bulk-completion')
-  let account = 'a'
-  const send = vi.fn(async (chunk: { title: string }[]) => {
-    account = 'b'
-    return { results: chunk.map((habit, index) => ({ index, status: 'Success' as const, habitId: `id-${index}`, title: habit.title, error: null, field: null })) }
-  })
-  const merged = await createHabitsInChunks(Array.from({ length: 101 }, (_, index) => ({ title: `habit-${index}` })), send, () => account === 'a')
-  expect(send).toHaveBeenCalledTimes(1)
-  expect(merged.results).toHaveLength(100)
-})
-
 it('throws the first error when no request succeeds, and sends nothing for an empty list', async () => {
   const { createHabitsInChunks } = await import('../utils/bulk-completion')
   const failure = new Error('refused')

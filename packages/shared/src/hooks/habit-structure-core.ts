@@ -1,5 +1,5 @@
 import type { QueryClient } from '@tanstack/query-core'
-import type { ChecklistItem,HabitDetail,HabitScheduleItem,UpdateHabitRequest } from '../types/habit'
+import type { ChecklistItem,HabitDetail,HabitFullDetail,HabitScheduleItem,UpdateHabitRequest } from '../types/habit'
 import { habitKeys } from '../query/keys'
 import { isCachedValueUnchanged,updateCachedHabitDetails } from '../query/habit-cache'
 import { updateCachedHabitLists } from '../query/habit-cache'
@@ -22,17 +22,21 @@ export function applyHabitStructurePatch(queryClient: QueryClient, habitId: stri
 
 export function applyHabitChecklistDetails(queryClient: QueryClient, habitId: string, items: ChecklistItem[]) {
   const previousDetail = queryClient.getQueryData<HabitDetail>(habitKeys.detail(habitId))
+  const previousFullDetail = queryClient.getQueryData<HabitFullDetail>(habitKeys.fullDetail(habitId))
   queryClient.setQueryData<HabitDetail>(habitKeys.detail(habitId), old => old ? { ...old, checklistItems: items } : old)
-  return { previousDetail }
+  queryClient.setQueryData<HabitFullDetail>(habitKeys.fullDetail(habitId), old => old ? { ...old, habit: { ...old.habit, checklistItems: items } } : old)
+  return { previousDetail, previousFullDetail }
 }
 
-/** Restores the checklist of one habit in its detail cache, only while the cache still holds the failed value, so a newer write to the detail stays. */
+/** Restores the checklist of one habit in its detail caches, only while a cache still holds the failed value, so a newer write to the detail stays. */
 export function rollbackHabitChecklistDetails(
   queryClient: QueryClient,
   habitId: string,
   failedItems: ChecklistItem[],
-  { previousDetail }: ReturnType<typeof applyHabitChecklistDetails>,
+  { previousDetail, previousFullDetail }: ReturnType<typeof applyHabitChecklistDetails>,
 ) {
   queryClient.setQueryData<HabitDetail>(habitKeys.detail(habitId), old => old && previousDetail && isCachedValueUnchanged(old.checklistItems, failedItems)
     ? { ...old, checklistItems: previousDetail.checklistItems } : old)
+  queryClient.setQueryData<HabitFullDetail>(habitKeys.fullDetail(habitId), old => old && previousFullDetail && isCachedValueUnchanged(old.habit.checklistItems, failedItems)
+    ? { ...old, habit: { ...old.habit, checklistItems: previousFullDetail.habit.checklistItems } } : old)
 }

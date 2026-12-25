@@ -189,6 +189,12 @@ module.exports = defineConfig([
     rules: {
       "local/action-rows": "error",
       "local/no-comments": "error",
+      // DESIGN.md's spacing scale is cross-platform, but this rule was registered
+      // ONLY in apps/web, so mobile spacing was completely ungated while AGENTS.md
+      // described the gate without any platform qualifier. `error` from the start;
+      // pre-existing mobile violations ride the committed suppressions baseline
+      // so only new or changed code fails.
+      // https://github.com/thomasluizon/orbit-ui-mobile/issues/539
       "local/spacing-scale": "error",
       "local/no-gorhom-sheet": "error",
       "local/no-fullbleed-button": ["error", { flagFullWidthProp: true }],

@@ -88,8 +88,6 @@ export function useCalendarImportActions(data: CalendarImportData, reviewMode: b
 
   async function importSelected() {
     if (!hasProAccess || !isOnline || selectedIds.size === 0) return
-    const importAccount = getAccountGeneration()
-    const isCurrent = () => getAccountGeneration() === importAccount
     setActionError(null)
     setWizardStage('importing')
     setErrorMessage('')
@@ -97,10 +95,9 @@ export function useCalendarImportActions(data: CalendarImportData, reviewMode: b
       const request = reviewMode
         ? buildCalendarAutoSyncImportRequest(suggestions.filter((suggestion) => selectedIds.has(suggestion.event.id)), weekStartDay)
         : buildCalendarSyncImportRequest(selectedEvents, weekStartDay)
-      const result = await createHabitsInChunks(request.habits, (chunk) => bulkCreateHabits.mutateAsync({ ...request, habits: chunk }), isCurrent)
-      if (isCurrent()) finishImport(result.results)
+      const result = await createHabitsInChunks(request.habits, (chunk) => bulkCreateHabits.mutateAsync({ ...request, habits: chunk }))
+      finishImport(result.results)
     } catch (error: unknown) {
-      if (!isCurrent()) return
       setErrorMessage(getFriendlyErrorMessage(error, t, 'calendar.importError', 'generic'))
       setWizardStage('error')
     }

@@ -17,6 +17,7 @@ import { Input } from '@/components/ui/input'
 import { PillButton } from '@/components/ui/pill-button'
 
 export interface SupportFlowProps {
+  step: 'subject' | 'message'
   email: string
   emailPending?: boolean
   subject: SupportSubjectId | null
@@ -38,6 +39,7 @@ export interface SupportFlowProps {
   onMessageBlur: () => void
   onSend: () => void
   onEdit: () => void
+  onBack: () => void
   onClose: () => void
 }
 

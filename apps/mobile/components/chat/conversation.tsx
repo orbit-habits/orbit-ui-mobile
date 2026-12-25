@@ -132,7 +132,6 @@ function ConversationHistoryFeedback({ failed, busy, onRetry }: Readonly<{ faile
 }
 
 function twoLines(text: string) {
-  if (text.includes('|')) return text
   const words = text.split(' ')
   if (words.length < 3) return text
   let best = 1

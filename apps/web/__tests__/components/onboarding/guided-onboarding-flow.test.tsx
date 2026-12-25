@@ -58,8 +58,8 @@ function stubMedia(reducedMotion: boolean) {
 
 function actions(): OnboardingActions {
   return {
-    createHabit: mocks.createHabit, updateHabit: mocks.updateHabit,
-    deferPushRegistration: mocks.deferPush, recordCompletion: mocks.recordCompletion, finishOnboarding: mocks.finishOnboarding,
+    createHabit: mocks.createHabit, updateHabit: mocks.updateHabit, createHabitsBulk: vi.fn(), logHabit: vi.fn(), createGoal: vi.fn(),
+    setWeekStartDay: vi.fn(), deferPushRegistration: mocks.deferPush, recordCompletion: mocks.recordCompletion, finishOnboarding: mocks.finishOnboarding,
   }
 }
 

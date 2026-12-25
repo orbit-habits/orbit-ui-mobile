@@ -24,3 +24,11 @@ export function getTrialExpired(
   if (!profile) return false
   return profile.trialEndsAt !== null && !profile.isTrialActive && profile.plan === 'free'
 }
+
+export function getTrialUrgent(
+  profile: Pick<Profile, 'trialEndsAt'> | null | undefined,
+  now = new Date(),
+): boolean {
+  const trialDaysLeft = getTrialDaysLeft(profile, now)
+  return trialDaysLeft !== null && trialDaysLeft <= 2
+}

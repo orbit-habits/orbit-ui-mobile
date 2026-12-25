@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { HabitDetail, HabitScheduleChild, HabitScheduleItem } from '../types/habit'
-import { habitDetailSchema, habitDetailChildSchema, habitScheduleChildSchema, habitScheduleItemSchema, normalizedHabitSchema } from '../types/habit'
+import { habitDetailSchema, habitDetailChildSchema, habitFullDetailSchema, habitScheduleChildSchema, habitScheduleItemSchema, normalizedHabitSchema } from '../types/habit'
 import { normalizeHabitDetailForDrill } from '../utils/drill-navigation'
 import { makeHabitDetail, makeHabitDetailChild, makeHabitScheduleItem } from '../test-support/habit-detail-fixtures'
 import type { Goal } from '../types/goal'
@@ -239,7 +239,7 @@ describe('habit creation anchor contract', () => {
     const drill = normalizeHabitDetailForDrill(detail, '2026-08-29')
     expect(drill.parent).toMatchObject(fields)
     expect(drill.childrenByParent.get(detail.id)?.[0]).toMatchObject(fields)
-    expect(habitDetailSchema.parse(detail)).toMatchObject(fields)
+    expect(habitFullDetailSchema.parse({ habit: detail, metrics: { currentStreak: 0, longestStreak: 0, weeklyCompletionRate: 0, monthlyCompletionRate: 0, totalCompletions: 0, lastCompletedDate: null }, logs: [] }).habit).toMatchObject(fields)
   })
 
   it('accepts older responses and rejects malformed creation fields', () => {

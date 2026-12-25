@@ -89,16 +89,17 @@ vi.mock('@/hooks/use-profile', () => ({ useProfile: () => {
 vi.mock('@/lib/actions/onboarding', () => ({ applyOnboarding: apply }))
 vi.mock('@/hooks/use-habit-queries', () => {
 
-return {
+return { useTotalHabitCount: () => state.count,
   useHabitCountLoaded: () => ({ count: state.count, isLoaded: state.countLoaded }) }
 })
+vi.mock('@/hooks/use-habits', () => ({ useTotalHabitCount: () => state.count }))
 vi.mock('@/hooks/use-gamification', () => ({
   useGamificationProfile: () => ({ leveledUp: false, newLevel: null, crossedStreakMilestones: [], newAchievements: [] }),
 }))
 vi.mock('@/hooks/use-timezone-auto-sync', () => ({ useTimezoneAutoSync: () => {} }))
 vi.mock('@/stores/referral-prompt-store', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/stores/referral-prompt-store')>()),
-  useEngagementPromptStore: (selector: (value: Record<string, unknown>) => unknown) => selector({
+  useReferralPromptStore: (selector: (value: Record<string, unknown>) => unknown) => selector({
     armReferralPrompt: vi.fn(), armMilestoneSharePrompt: vi.fn(), armConsentPrompt: vi.fn(),
   }),
 }))
