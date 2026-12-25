@@ -279,6 +279,8 @@ to { stroke-dashoffset:0; }
 .k-words.k-large { font:600 20px/1.1 var(--font-display); letter-spacing:-.03em; }
 .k-words.k-large button { min-height:56px; padding:8px 24px; border-radius:28px; white-space:normal; text-align:start; overflow-wrap:anywhere; }
 .k-doors { display:grid; grid-template-columns:min(100%, 290px); gap:12px; }
+/* The tails of the letters pass the line of the title. As paint they need no scroll, so a title that fits stays still. */
+.k-mid > .k-ask { contain:layout; }
 .k-mid > .k-ask + .k-body { padding-top:12px; }
 .k-mid > .k-ask ~ form.k-body { padding-top:14px; }
 .k-say s { color:var(--fg-3); text-decoration-thickness:2px; }
