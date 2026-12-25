@@ -263,6 +263,7 @@ export function normalizeHabitDetailForDrill(
   parent.scheduledReminders = detail.scheduledReminders
   parent.relativeReminders = detail.relativeReminders
   parent.scheduledStartDate = detail.scheduledStartDate
+  parent.movedOccurrenceDate = detail.movedOccurrenceDate
   parent.linkedGoals = detail.linkedGoals ?? []
 
   const childrenByParent = new Map<string, NormalizedHabit[]>()

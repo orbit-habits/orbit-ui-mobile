@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
 import { useHabitGoalSelection, createUseGoalLinking, type GoalLinkingFieldProps } from '../hooks/goal-linking-core'
-import { createGoalHabitPicker, createUseGoalHabitCreation, getGoalHabitProgressNote } from '../hooks/goal-habit-picker-core'
+import { createGoalHabitPicker, createUseGoalHabitCreation, getGoalHabitProgressNote, goalHabitsWithNew } from '../hooks/goal-habit-picker-core'
 import { createHookStateHarness } from '../test-support/hook-state'
+import { MAX_HABITS_PER_GOAL } from '../validation'
 import { createMockGoal, createMockHabit } from './factories'
 
 describe('shared goal linking', () => {
@@ -78,6 +79,26 @@ describe('shared goal linking', () => {
     expect(getGoalHabitProgressNote([habit.id], undefined, type)).toBeNull()
     expect(getGoalHabitProgressNote([habit.id], new Map([[habit.id, { ...habit, isBadHabit: false }]]), type)).toBeNull()
     expect(getGoalHabitProgressNote([habit.id], habits, type)).toBe(type === 'Streak' ? 'goals.form.avoidedDays' : 'goals.form.loggedSlips')
+  })
+
+  it('walks the habits once for the picker, not again on each render', () => {
+    const harness = createHookStateHarness()
+    const habit = createMockHabit()
+    const habitsById = new Map([[habit.id, habit]])
+    const values = vi.spyOn(habitsById, 'values')
+    const useCreation = createUseGoalHabitCreation(harness.useState, () => 0, () => ({ data: { habitsById }, isLoading: false, isError: false, refetch: vi.fn() }))
+    const render = () => harness.render(() => useCreation(vi.fn(), (callback) => callback()))
+    const first = render().items
+    for (let turn = 0; turn < 5; turn += 1) expect(render().items).toBe(first)
+    expect(first).toEqual([habit])
+    expect(values).toHaveBeenCalledOnce()
+  })
+
+  it('chooses a habit made inside the goal flow once, and leaves a full goal as it is', () => {
+    expect(goalHabitsWithNew(['a'], 'b')).toEqual(['a', 'b'])
+    expect(goalHabitsWithNew(['a'], 'a')).toEqual(['a'])
+    const full = Array.from({ length: MAX_HABITS_PER_GOAL }, (_, index) => `habit-${index}`)
+    expect(goalHabitsWithNew(full, 'b')).toBe(full)
   })
 
   it('keeps the picker present during lazy loading, exposes failures and retries after dismissal', async () => {

@@ -6,7 +6,12 @@ import { __setWindowDimensions } from '../../../test-mocks/react-native'
 import { measureSafeArea, type GeometryTree } from '@/__tests__/support/safe-area-geometry'
 
 const { act, create }: typeof import('react-test-renderer') = require('react-test-renderer')
-const inbox = vi.hoisted(() => ({ items: [] as import('@orbit/shared/types/notification').NotificationItem[], state: 'empty' }))
+const inbox = vi.hoisted(() => ({ items: [] as import('@orbit/shared/types/notification').NotificationItem[], state: 'empty', total: 0, deleting: [] as string[] }))
+vi.mock('react-native', async (original) => {
+  const native = await original<typeof import('react-native')>()
+  const { renderedFlatList } = await import('@/__tests__/support/rendered-flat-list')
+  return { ...native, FlatList: renderedFlatList(native.View) }
+})
 vi.mock('react-i18next', async () => {
   const { testI18n } = await import('@/__tests__/support/i18n')
   return { useTranslation: () => ({ t: testI18n.t.bind(testI18n), i18n: testI18n }) }
@@ -18,9 +23,9 @@ vi.mock('@/hooks/use-notifications', () => ({
   useDeleteNotification: () => ({ mutateAsync: vi.fn() }),
   useDeleteAllNotifications: () => ({ mutate: vi.fn() }),
 }))
-vi.mock('@/hooks/use-notification-inbox', () => ({ useNotificationInbox: () => ({
+vi.mock('@/hooks/use-notification-inbox', () => ({ useVisibleUnreadCount: () => 0, useNotificationInbox: () => ({
   notifications: inbox.items, visibleNotifications: inbox.items, visibleUnreadCount: inbox.items.length,
-  isLoading: inbox.state === 'loading' || inbox.state === 'retrying', isError: inbox.state === 'error', data: undefined, errorUpdateCount: inbox.state === 'retrying' ? 1 : 0, pendingDeleteIds: [], refetch: vi.fn(),
+  isLoading: inbox.state === 'loading' || inbox.state === 'retrying', isError: inbox.state === 'error', data: inbox.total ? { totalCount: inbox.total } : undefined, errorUpdateCount: inbox.state === 'retrying' ? 1 : 0, pendingDeleteIds: inbox.deleting, refetch: vi.fn(),
 }) }))
 vi.mock('expo-router', () => ({ useRouter: () => ({ push: vi.fn() }), usePathname: () => '/notifications' }))
 vi.mock('react-native-safe-area-context', async (original) => ({ ...await original<typeof import('react-native-safe-area-context')>(), SafeAreaView: (await import('react-native')).View }))
@@ -61,5 +66,14 @@ describe('the notices of the inbox', () => {
       expect(text).toContain('Retry')
       expect(text).not.toContain('Loading')
     } finally { await act(() => renderer.unmount()) }
+  })
+  it('says how many notices Clear all deletes, with the ones that are not on the screen', async () => {
+    Object.assign(inbox, { state: 'populated', items: [createMockNotification({ id: 'shown' })], total: 80, deleting: ['gone'] })
+    let renderer!: GeometryTree
+    await act(() => { renderer = create(<NotificationInbox />) })
+    try {
+      const sheet = renderer.root.findAll((node) => typeof node.props.message === 'string' && node.props.destructive === true)[0]!
+      expect(sheet.props.message).toContain('79')
+    } finally { await act(() => renderer.unmount()); Object.assign(inbox, { total: 0, deleting: [] }) }
   })
 })

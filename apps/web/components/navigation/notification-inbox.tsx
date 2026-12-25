@@ -56,7 +56,7 @@ export function NotificationInbox() {
   if (inbox.isLoading) return <PageSkeleton shape="list" label={t('common.loading')} top={back} />
   if (inbox.visibleNotifications.length === 0) {
     const failed = inbox.isError
-    return <MomentScreen top={back} scene={{ act: 'line', options: { target: 'sky', props: ['bottle', 'glass'], gap: 3 } }}
+    return <MomentScreen announce={failed ? 'alert' : undefined} top={back} scene={{ act: 'line', options: { target: 'sky', props: ['bottle', 'glass'], gap: 3 } }}
       title={t(failed ? 'notifications.loadError' : 'notifications.empty')} ways={failed ? <RetryWay label={t('common.retry')} onRetry={() => void inbox.refetch()} /> : undefined} />
   }
   const unreadCount = inbox.visibleUnreadCount
@@ -69,6 +69,7 @@ export function NotificationInbox() {
     <Menu.Root open={menuOpen} onOpenChange={setMenuOpen}>
       <PageScreen title={title} scene={{ act: 'home' }} top={<TopBar onBack={() => goBack('/')} backLabel={t('common.back')} tools={menu} />}>
         <NotificationList items={inbox.visibleNotifications} scope={inbox.notifications.map((item) => item.id).join(' ')}
+          hasMore={inbox.hasMore} isLoadingMore={inbox.isLoadingMore} loadMoreFailed={inbox.loadMoreFailed} onLoadMore={inbox.loadMore}
           onDelete={requestDeleteNotification} onOpen={(item) => { setSelected(item); setDetailOpen(true) }} />
       </PageScreen>
       <Menu.Content id={menuId} title={t('notifications.title')} shortTitle={t('notifications.title')}
@@ -85,7 +86,7 @@ export function NotificationInbox() {
         onMarkAsRead={(id) => markAsRead.mutate(id)}
         onDelete={() => requestDeleteNotification(selected)} /> : null}
       <ConfirmSheet open={confirmOpen} title={t('notifications.deleteAllAction')}
-        message={t('notifications.deleteAllConfirmDescription', { count: inbox.visibleNotifications.length })}
+        message={t('notifications.deleteAllConfirmDescription', { count: Math.max(inbox.visibleNotifications.length, (inbox.data?.totalCount ?? 0) - inbox.pendingDeleteIds.length) })}
         confirmLabel={t('notifications.deleteAllAction')} minimumActionHeight={48} destructive inlineActions
         onCancel={() => setConfirmOpen(false)}
         onConfirm={() => {

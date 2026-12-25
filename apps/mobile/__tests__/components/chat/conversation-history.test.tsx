@@ -7,6 +7,7 @@ import { ApiClientError } from '@orbit/shared/utils'
 import { makeConversationPage, storedConversationId } from '@orbit/shared/test-support/conversation-fixtures'
 import { AstraConversation } from '@/components/chat/conversation'
 import { useChatStore } from '@/stores/chat-store'
+import NetInfo from '@react-native-community/netinfo'
 import { __resetTestHostConfig } from '../../../test-mocks/react-native'
 
 const TestRenderer = require('react-test-renderer')
@@ -108,10 +109,24 @@ it('retains a failed delete and asks again before retry', async () => {
   await TestRenderer.act(async () => { await confirmation().props.onConfirm() })
   expect(text('Review ready')).toHaveLength(1)
   expect(text('common.error').length).toBeGreaterThan(0)
+  const failure = tree!.root.findAll((node: { type: unknown; props: Record<string, unknown> }) => node.type === 'View' && node.props.testID === 'conversation-failed')[0]!
+  expect((failure.props.style as { paddingHorizontal: number }).paddingHorizontal).toBeGreaterThanOrEqual(16)
   expect(useChatStore.getState().serverConversationId).toBe(storedConversationId)
   const retry = tree!.root.findAll((node: { type: unknown; props: Record<string, unknown> }) => node.props.label === 'common.retry' && typeof node.props.onRetry === 'function')[0]!
   TestRenderer.act(() => (retry.props.onRetry as () => void)())
   expect(requests.remove).toHaveBeenCalledTimes(1)
   await TestRenderer.act(async () => { await confirmation().props.onConfirm() })
   expect(useChatStore.getState().messages).toEqual([])
+})
+
+it('leaves a failed read of the thread to the offline words', async () => {
+  const offline = { isConnected: false, isInternetReachable: false, type: 'none', details: null } as Awaited<ReturnType<typeof NetInfo.fetch>>
+  const listen = vi.spyOn(NetInfo, 'addEventListener').mockImplementation((listener) => { listener(offline); return () => {} })
+  const read = vi.spyOn(NetInfo, 'fetch').mockResolvedValue(offline)
+  try {
+    requests.read.mockRejectedValue(new ApiClientError(503, 'Unavailable'))
+    await open()
+    expect(requests.read).toHaveBeenCalled()
+    expect(text('common.error')).toHaveLength(0)
+  } finally { listen.mockRestore(); read.mockRestore() }
 })

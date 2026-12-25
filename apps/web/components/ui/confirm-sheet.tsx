@@ -21,7 +21,6 @@ interface ConfirmSheetProps {
   cancelLabel?: string
   minimumActionHeight?: number
   destructive?: boolean
-  safeVariant?: 'ink' | 'primary'
   inlineActions?: boolean
   quickOptions?: boolean
   confirmImmediately?: boolean
@@ -45,7 +44,6 @@ export function ConfirmSheet({
   cancelLabel,
   minimumActionHeight,
   destructive = false,
-  safeVariant = 'ink',
   inlineActions = false,
   quickOptions = false,
   confirmImmediately = false,
@@ -106,7 +104,7 @@ export function ConfirmSheet({
     closeSheet(() => { setLifecycle((current) => ({ ...current, mounted: false })); onConfirm() })
   }
   const cancelButton = (
-    <PillButton variant={destructive ? safeVariant : 'ghost'} size="sm" minimumHeight={minimumActionHeight} buttonRef={cancelRef} disabled={actionsDisabled} onClick={cancel}>{cancelLabel ?? t(quickOptions ? 'common.notNow' : 'common.cancel')}</PillButton>
+    <PillButton variant={destructive ? 'primary' : 'ghost'} size="sm" minimumHeight={minimumActionHeight} buttonRef={cancelRef} disabled={actionsDisabled} onClick={cancel}>{cancelLabel ?? t(quickOptions ? 'common.notNow' : 'common.cancel')}</PillButton>
   )
   const confirmButton = (
     <PillButton
@@ -128,6 +126,7 @@ export function ConfirmSheet({
       initialFocus={destructive ? cancelRef : undefined}
       open
       scene={scene}
+      kind={sheetKind(children)}
       closable={closable}
       title={title}
       titleMode={titleMode}
@@ -149,12 +148,16 @@ export function ConfirmSheet({
         <QuestionBody message={message}>{children}</QuestionBody>
       ) : (
         <>
-          {message ? <p className="k-lead break-words">{message}</p> : null}
+          {message ? <p className="orbit-sheet-lead break-words">{message}</p> : null}
           {children}
         </>
       )}
     </Sheet>
   )
+}
+
+function sheetKind(children: ReactNode) {
+  return children == null ? 'question' : undefined
 }
 
 interface QuestionBodyProps {
@@ -166,7 +169,7 @@ function QuestionBody({ message, children }: Readonly<QuestionBodyProps>) {
   if (!message && !children) return null
   return (
     <div className="flex flex-col gap-6">
-      {message ? <p className="k-lead break-words">{message}</p> : null}
+      {message ? <p className="orbit-sheet-lead break-words">{message}</p> : null}
       {children}
     </div>
   )

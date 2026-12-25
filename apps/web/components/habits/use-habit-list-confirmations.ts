@@ -3,7 +3,9 @@
 import { useCallback } from 'react'
 import { captureException } from '@sentry/nextjs'
 import { getHabitDeleteConfirmation } from '@orbit/shared/hooks'
+import { useTranslations } from 'next-intl'
 import type { NormalizedHabit } from '@orbit/shared/types/habit'
+import { useAppToast } from '@/hooks/use-app-toast'
 import { useAccountScopedState } from '@/hooks/use-session-reset'
 import type { useHabitListQueries,useHabitListModalState,useHabitListCollapse } from './use-habit-list-state'
 
@@ -13,6 +15,8 @@ type ConfirmationQueries = Pick<ReturnType<typeof useHabitListQueries>, 'habitsB
 
 export function useHabitListConfirmations(queries: { queries: ConfirmationQueries }['queries']) {
   const { habitsById, childrenByParent, deleteHabitMut, duplicateHabitMut } = queries
+  const t = useTranslations()
+  const { showError } = useAppToast()
   const [showDeleteConfirm, setShowDeleteConfirm] = useAccountScopedState(false)
   const [deletePending, setDeletePending] = useAccountScopedState(false)
   const [habitToDelete, setHabitToDelete] = useAccountScopedState<{ id: string; name: string; descendantCount: number } | null>(null)
@@ -35,14 +39,14 @@ export function useHabitListConfirmations(queries: { queries: ConfirmationQuerie
   }, [deleteHabitMut, habitToDelete, setDeletePending, setShowDeleteConfirm])
   const confirmDuplicate = useCallback(async () => {
     if (!habitToDuplicate) return
+    setHabitToDuplicate(null)
     try {
       await duplicateHabitMut.mutateAsync(habitToDuplicate.id)
     } catch (error) {
       captureException(error)
-    } finally {
-      setHabitToDuplicate(null)
+      showError(t('common.error'))
     }
-  }, [duplicateHabitMut, habitToDuplicate, setHabitToDuplicate])
+  }, [duplicateHabitMut, habitToDuplicate, setHabitToDuplicate, showError, t])
   const closeDelete = () => setHabitToDelete(null)
   const cancelDelete = () => { setHabitToDelete(null); setShowDeleteConfirm(false) }
   const cancelDuplicate = () => setHabitToDuplicate(null)

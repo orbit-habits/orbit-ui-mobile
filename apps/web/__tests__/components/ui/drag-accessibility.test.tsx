@@ -46,7 +46,7 @@ async function finishDrag() {
 }
 
 describe.each([
-  { locale: 'en' as const, returned: 'Ler is back in its starting position.', droppedInPlace: 'Ler dropped in its starting position.', pickedUp: 'Ler picked up to move.', movedOver: 'Ler moved over Caminhar.', droppedOver: 'Ler dropped over Caminhar.', movedOutside: 'Ler is outside a drop area.', dropped: 'Ler dropped.', cancelled: 'Moving Ler cancelled.' },
+  { locale: 'en' as const, returned: 'Ler is back in its starting position.', droppedInPlace: 'Ler dropped in its starting position.', pickedUp: 'Ler picked up to move.', movedOver: 'Ler moved over Caminhar.', droppedOver: 'Ler dropped over Caminhar.', movedOutside: 'Ler is outside a drop area.', dropped: 'Ler dropped.', cancelled: 'Moving Ler canceled.' },
   { locale: 'pt-BR' as const, returned: 'Ler voltou para a posição inicial.', droppedInPlace: 'Ler solto na posição inicial.', pickedUp: 'Ler selecionado para mover.', movedOver: 'Ler movido sobre Caminhar.', droppedOver: 'Ler solto sobre Caminhar.', movedOutside: 'Ler está fora de uma área para soltar.', dropped: 'Ler solto.', cancelled: 'Movimento de Ler cancelado.' },
 ])('drag announcements in $locale', (copy) => {
   it('links every sortable item to localized instructions and describes its role', () => {

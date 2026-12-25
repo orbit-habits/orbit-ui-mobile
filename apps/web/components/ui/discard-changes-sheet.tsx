@@ -43,7 +43,6 @@ export function DiscardChangesSheet({
     <ConfirmSheet
       open={open}
       destructive
-      safeVariant="primary"
       title={t('common.discardChangesTitle')}
       message={message ?? t('common.discardChangesDescription')}
       cancelLabel={t('common.keepEditing')}

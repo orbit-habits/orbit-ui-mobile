@@ -424,7 +424,7 @@ describe.each([{ locale: 'en', messages: en }, { locale: 'pt-BR', messages: ptBR
 
   describe.each([
     { actionKey: 'setProactiveAstra', capabilityId: 'profile.proactive-astra.write', english: 'Orbit notifications', portuguese: 'notificações do Orbit', title: messages.profile.proactiveAstra.title },
-    { actionKey: 'setAiSummary', capabilityId: 'profile.ai-summary.write', english: 'the daily recap', portuguese: 'o resumo diário', title: messages.chat.pendingOp.capability['profile-ai-summary-write'] },
+    { actionKey: 'setAiSummary', capabilityId: 'profile.ai-summary.write', english: 'the daily summary', portuguese: 'o resumo diário', title: messages.chat.pendingOp.capability['profile-ai-summary-write'] },
     { actionKey: 'setAiMemory', capabilityId: 'profile.ai-memory.write', english: 'Orbit memory', portuguese: 'a memória do Orbit', title: messages.chat.pendingOp.capability['profile-ai-memory-write'] },
   ])('$actionKey toggle preview', ({ actionKey, capabilityId, english, portuguese, title }) => {
     it.each([
@@ -834,6 +834,7 @@ describe('pending operation card view', () => {
     operation.items![0]!.fields.push({ ...operation.items![0]!.fields[0]!, field: 'emoji', oldValue: '🦷', newValue: '🪥', proposedValue: '🪥' })
     renderPendingOperationCard({ card: createCard(), labels, render, onVerifyStepUp: vi.fn(), pendingOperation: operation })
     expect(record.frame?.items[0]?.icon).toBe('🪥')
+    expect(record.frame?.items[0]?.habit, 'a line of a habit starts with its mark').toBe(true)
   })
 
   it.each([{ locale: 'en', messages: en, expected: '10/28 → 11/4/26' }, { locale: 'pt-BR', messages: ptBR, expected: '28/10 → 04/11/26' }])('retains both dates in the compact $locale change', ({ locale, messages, expected }) => {
@@ -1135,22 +1136,22 @@ describe.each([{ locale: 'en', messages: en }, { locale: 'pt-BR', messages: ptBR
   const deletionSubjects = [
     ['habits', 'habits.delete', 'habit', 'habits', 'hábito', 'hábitos',
       ['The habit and everything inside it leave your list.', '# habits and everything inside them leave your list.'],
-      ['O hábito e tudo o que há nele serão removidos da sua lista.', '# hábitos e tudo o que há neles serão removidos da sua lista.']],
+      ['O hábito e tudo o que há nele saem da sua lista.', '# hábitos e tudo o que há neles saem da sua lista.']],
     ['goals', 'goals.delete', 'goal', 'goals', 'meta', 'metas',
       ['The goal leaves your list.', '# goals leave your list.'],
-      ['A meta será removida da sua lista.', '# metas serão removidas da sua lista.']],
+      ['A meta sai da sua lista.', '# metas saem da sua lista.']],
     ['tags', 'tags.delete', 'tag', 'tags', 'tag', 'tags',
       ['The tag leaves your list.', '# tags leave your list.'],
-      ['A tag será removida da sua lista.', '# tags serão removidas da sua lista.']],
+      ['A tag sai da sua lista.', '# tags saem da sua lista.']],
     ['alerts', 'notifications.delete', 'alert', 'alerts', 'aviso', 'avisos',
       ['The alert leaves your list.', '# alerts leave your list.'],
-      ['O aviso será removido da sua lista.', '# avisos serão removidos da sua lista.']],
+      ['O aviso sai da sua lista.', '# avisos saem da sua lista.']],
     ['memories', 'user-facts.delete', 'memory', 'memories', 'memória', 'memórias',
       ['The memory leaves your list.', '# memories leave your list.'],
-      ['A memória será removida da sua lista.', '# memórias serão removidas da sua lista.']],
+      ['A memória sai da sua lista.', '# memórias saem da sua lista.']],
     ['templates', 'checklist-templates.write', 'template', 'templates', 'modelo', 'modelos',
       ['The template leaves your list.', '# templates leave your list.'],
-      ['O modelo será removido da sua lista.', '# modelos serão removidos da sua lista.']],
+      ['O modelo sai da sua lista.', '# modelos saem da sua lista.']],
   ] as const
 
   it('covers every deletion title and body subject', () => {

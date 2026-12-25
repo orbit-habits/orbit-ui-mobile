@@ -1,5 +1,6 @@
 import type { GoalType } from '../types/goal'
 import type { NormalizedHabit } from '../types/habit'
+import { MAX_HABITS_PER_GOAL } from '../validation/constants'
 import type { StateHook, StateSetter } from './state-adapter'
 
 export function getGoalHabitProgressNote(selectedIds: string[], habitsById: ReadonlyMap<string, Pick<NormalizedHabit, 'isBadHabit'>> | undefined, goalType: GoalType): string | null {
@@ -23,10 +24,28 @@ export interface GoalHabitCreationState {
   items: NormalizedHabit[]
 }
 
+const NO_HABITS: NormalizedHabit[] = []
+const habitLists = new WeakMap<ReadonlyMap<string, NormalizedHabit>, NormalizedHabit[]>()
+
+function habitListOf(habitsById: ReadonlyMap<string, NormalizedHabit> | undefined): NormalizedHabit[] {
+  if (!habitsById) return NO_HABITS
+  const kept = habitLists.get(habitsById)
+  if (kept) return kept
+  const list = [...habitsById.values()]
+  habitLists.set(habitsById, list)
+  return list
+}
+
+/** The habits of the goal after a new habit was made from it. A full goal stays as it is. */
+export function goalHabitsWithNew(selectedIds: string[], habitId: string): string[] {
+  if (selectedIds.includes(habitId) || selectedIds.length >= MAX_HABITS_PER_GOAL) return selectedIds
+  return [...selectedIds, habitId]
+}
+
 export function createUseGoalHabitCreation(useState: StateHook, getAccountGeneration: () => number, useHabits: () => GoalHabitQuery) {
   return function useGoalHabitCreation(loadHabitForm: () => Promise<unknown>, closeSheet: (afterDismiss: () => void) => void): GoalHabitCreationState {
     const habits = useHabits()
-    const items = Array.from(habits.data?.habitsById.values() ?? [])
+    const items = habitListOf(habits.data?.habitsById)
     const [creatingHabit, setCreatingHabit] = useState(false)
     const [habitFormState, setHabitFormState] = useState<'idle' | 'loading' | 'error'>('idle')
     const openHabitForm = async () => {

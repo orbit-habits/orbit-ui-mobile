@@ -3,7 +3,7 @@ import { buildGoalSentence, goalAmountFromStepper, goalAmountShown, goalClimb, p
 
 const words: Record<string, string> = { 'goalSentence.my': 'My goal is', 'goalSentence.measures': 'It measures', 'goalSentence.progress': 'the progress', 'goalSentence.target': 'The target is', 'goalSentence.by': 'by', 'goalSentence.has': 'It has', 'goalSentence.none': 'no deadline', 'goalSentence.habits': 'Habits:', 'goalSentence.noHabits': 'none yet', 'goals.form.targetValueQuestion': 'How much?', 'goals.form.typeQuestion': 'How to count?' }
 const translate = (key: string) => words[key] ?? key
-const base: GoalSentenceInput = { mode: 'create', step: 'what', returning: false, goalType: 'Standard', description: 'read', targetValue: '12', unit: 'books', deadline: '', locale: 'en', translate }
+const base: GoalSentenceInput = { mode: 'create', step: 'what', trail: [], goalType: 'Standard', description: 'read', targetValue: '12', unit: 'books', deadline: '', locale: 'en', translate }
 
 describe('the sentence of a goal', () => {
   it('holds only what the person said, and asks the next question', () => {
@@ -13,10 +13,22 @@ describe('the sentence of a goal', () => {
     expect(pieces.flatMap((piece) => (piece.kind === 'word' ? [piece.id] : []))).toEqual(['what', 'amount'])
   })
 
+  it('keeps to what the person said when a word opens an earlier step', () => {
+    const ids = (trail: GoalSentenceInput['trail']) => buildGoalSentence({ ...base, trail }).flatMap((piece) => (piece.kind === 'word' ? [piece.id] : []))
+    expect(ids(['amount'])).toEqual(['what', 'amount'])
+    expect(ids(['summary'])).toEqual(['what', 'amount', 'deadline', 'track'])
+  })
+
   it('shows 0 for a target that nobody filled in, never an empty word', () => {
     const amount = (targetValue: string, unit: string) => buildGoalSentence({ ...base, step: 'amount', targetValue, unit }).flatMap((piece) => (piece.kind === 'word' && piece.id === 'amount' ? [piece.text] : []))
     expect(amount('', '')).toEqual(['0'])
     expect(amount(' ', 'books')).toEqual(['0 books'])
+    expect(amount('12500', 'steps')).toEqual(['12,500 steps'])
+  })
+
+  it('writes a typed decimal in the way of the language', () => {
+    const amount = (targetValue: string, locale: string) => buildGoalSentence({ ...base, step: 'amount', targetValue, unit: 'km', locale }).flatMap((piece) => (piece.kind === 'word' && piece.id === 'amount' ? [piece.text] : []))
+    expect(amount('1.5', 'pt-BR')).toEqual(['1,5 km'])
   })
 
   it('says the target and the deadline before how it counts, as the drawing does', () => {
@@ -29,6 +41,13 @@ describe('the sentence of a goal', () => {
     expect(summary.filter((piece) => piece.kind === 'word')).toHaveLength(5)
     expect(summary.some((piece) => piece.kind === 'question')).toBe(false)
     expect(buildGoalSentence({ ...base, step: 'summary' }).filter((piece) => piece.kind === 'word')).toHaveLength(4)
+  })
+
+  it('says the year of a deadline that is not in this year', () => {
+    const deadline = (value: string) => buildGoalSentence({ ...base, step: 'summary', deadline: value }).flatMap((piece) => (piece.kind === 'word' && piece.id === 'deadline' ? [piece.text] : []))
+    const year = new Date().getFullYear()
+    expect(deadline(`${year}-12-31`)).toEqual(['December 31'])
+    expect(deadline(`${year + 1}-12-31`)).toEqual([`December 31, ${year + 1}`])
   })
 
   it('locks the track word in edit and the habits word that cannot change', () => {
@@ -49,6 +68,7 @@ describe('the amount of a goal', () => {
   it('steps without floating point noise', () => {
     expect(goalAmountFromStepper(0.1 + 1)).toBe('1.1')
     expect(goalAmountFromStepper(-1)).toBe('0')
+    expect(goalAmountFromStepper(43.5, 'pt-BR')).toBe('43,5')
   })
 })
 

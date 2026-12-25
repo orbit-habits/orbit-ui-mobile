@@ -5,6 +5,7 @@ import type { Profile } from '@orbit/shared/types/profile'
 import { habitKeys, connectionKeys } from '@orbit/shared/query'
 import { updateAiSummary, updateProactiveAstra, authorizeNotion, disconnectNotion } from '@/lib/actions/profile'
 import { useAccountScopedMutation } from '@/hooks/use-account-scoped-mutation'
+import { useSaveFailure } from '@/hooks/use-save-failure'
 import { NOTION_CALLBACK_PATH, notionConnectionAccess, notionConnectionSchema, type NotionConnection } from '@orbit/shared/types/notion-connection'
 import { useConfig } from '@/hooks/use-config'
 import { useOffline } from '@/hooks/use-offline'
@@ -31,6 +32,7 @@ export function useAstraSettingsController(
   profile: Profile | undefined,
   patchProfile: (patch: Partial<Profile>) => void,
 ): AstraSettingsController {
+  const reportSaveFailure = useSaveFailure()
   const queryClient = useQueryClient()
   const aiSummaryEnabled = Boolean(profile?.hasProAccess && profile.aiSummaryEnabled)
   const proactiveAstraEnabled = Boolean(
@@ -44,7 +46,8 @@ export function useAstraSettingsController(
       patchProfile({ aiSummaryEnabled: enabled })
       return { previous }
     },
-    onError: (_error, _enabled, context) => {
+    onError: (error, _enabled, context) => {
+      reportSaveFailure(error)
       if (context?.previous !== undefined) {
         patchProfile({ aiSummaryEnabled: context.previous })
       }
@@ -62,7 +65,8 @@ export function useAstraSettingsController(
       patchProfile({ proactiveAstraEnabled: enabled })
       return { previous }
     },
-    onError: (_error, _enabled, context) => {
+    onError: (error, _enabled, context) => {
+      reportSaveFailure(error)
       if (context?.previous !== undefined) {
         patchProfile({ proactiveAstraEnabled: context.previous })
       }
@@ -74,8 +78,8 @@ export function useAstraSettingsController(
     proactiveAstraEnabled,
     summaryPending: aiSummaryMutation.isPending,
     proactivePending: proactiveMutation.isPending,
-    onToggleSummary: () => aiSummaryMutation.mutate(!aiSummaryEnabled),
-    onToggleProactive: () => proactiveMutation.mutate(!proactiveAstraEnabled),
+    onToggleSummary: () => { if (!aiSummaryMutation.isPending) aiSummaryMutation.mutate(!aiSummaryEnabled) },
+    onToggleProactive: () => { if (!proactiveMutation.isPending) proactiveMutation.mutate(!proactiveAstraEnabled) },
   }
 }
 

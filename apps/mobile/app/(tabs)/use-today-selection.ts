@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, type RefObject } from "react";
 import { BackHandler } from "react-native";
-import { getTodayBoundary } from "@orbit/shared/utils";
+import { getTodayBoundary, selectionHasMore } from "@orbit/shared/utils";
 import type { NormalizedHabit } from "@orbit/shared/types/habit";
 import type { HabitListHandle } from "@/components/habit-list";
 import { useUIStore } from "@/stores/ui-store";
@@ -41,9 +41,16 @@ export function useTodaySelection({
   const toggleSelectMode = useUIStore((s) => s.toggleSelectMode);
   const selectAllHabits = useUIStore((s) => s.selectAllHabits);
   const clearSelection = useUIStore((s) => s.clearSelection);
+  const deselectAllHabits = useUIStore((s) => s.deselectAllHabits);
 
   const completionReadOnly = getTodayBoundary(selectedDateStr, today) === "read-only";
   const previousScopeRef = useRef({ selectedDateStr, frequencyUnit, activeView });
+
+  const settleSelection = useCallback(() => {
+    const listed = habitListRef.current?.allLoadedIds ?? habitsById.keys();
+    if (selectionHasMore(listed, useUIStore.getState().selectedHabitIds)) deselectAllHabits();
+    else clearSelection();
+  }, [clearSelection, deselectAllHabits, habitListRef, habitsById]);
 
   const bulkActions = useBulkActions({
     selectedHabitIds,
@@ -52,7 +59,7 @@ export function useTodaySelection({
     accountTimeZone: profile?.timeZone,
     habitsById,
     habitListRef,
-    onSuccess: clearSelection,
+    onSuccess: settleSelection,
     onPartialFailure: selectAllHabits,
   });
   const { setShowBulkDeleteConfirm, confirmBulkLog, confirmBulkSkip } =
@@ -110,8 +117,8 @@ export function useTodaySelection({
   }, [allLoadedIds, selectAllHabits]);
 
   const handleDeselectAll = useCallback(() => {
-    clearSelection();
-  }, [clearSelection]);
+    deselectAllHabits();
+  }, [deselectAllHabits]);
 
   const handleOpenBulkDelete = useCallback(() => {
     if (selectedHabitIds.size === 0) return;

@@ -22,6 +22,7 @@ describe('goal form utils', () => {
   it('parses goal target values', () => {
     expect(parseGoalTargetValue('')).toBeNull()
     expect(parseGoalTargetValue(' 12.5 ')).toBe(12.5)
+    expect(parseGoalTargetValue('12,5')).toBe(12.5)
     expect(parseGoalTargetValue('abc')).toBeNull()
   })
 
@@ -90,6 +91,7 @@ describe('goal form validation', () => {
     expect(validateGoalProgressInput('')).toBe('goals.form.progressValueInvalid')
     expect(validateGoalProgressInput('abc')).toBe('goals.form.progressValueInvalid')
     expect(validateGoalProgressInput(' 12.5 ')).toBeNull()
+    expect(validateGoalProgressInput('2,5')).toBeNull()
     expect(validateGoalProgressInput(3)).toBeNull()
     expect(validateGoalProgressInput(null)).toBe('goals.form.progressValueInvalid')
   })

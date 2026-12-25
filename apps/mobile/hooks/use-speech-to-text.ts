@@ -57,6 +57,7 @@ export function useSpeechToText() {
 
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null)
   const isRecordingRef = useRef(false)
+  const isStartingRef = useRef(false)
   const speechDetectedRef = useRef(false)
   const silentElapsedRef = useRef(0)
   const stopRecordingRef = useRef<() => Promise<void>>(async () => {})
@@ -138,7 +139,7 @@ export function useSpeechToText() {
   }, [])
 
   const startRecording = useCallback(async () => {
-    if (isRecordingRef.current) return
+    if (isRecordingRef.current || isStartingRef.current) return
     if ((getErrorSurface(useThrottleStore.getState().error).retryAt ?? 0) > Date.now()) return
 
     setError(null)
@@ -147,13 +148,13 @@ export function useSpeechToText() {
     speechDetectedRef.current = false
     silentElapsedRef.current = 0
 
-    const permission = await audioStudio.requestPermissionsAsync()
-    if (!permission.granted) {
-      setError(t('speech.micDenied'))
-      return
-    }
-
+    isStartingRef.current = true
     try {
+      const permission = await audioStudio.requestPermissionsAsync()
+      if (!permission.granted) {
+        setError(t('speech.micDenied'))
+        return
+      }
       await startNativeRecording({
         sampleRate: 16000,
         channels: 1,
@@ -173,6 +174,8 @@ export function useSpeechToText() {
       isRecordingRef.current = false
       setIsRecording(false)
       clearTimer()
+    } finally {
+      isStartingRef.current = false
     }
   }, [clearTimer, handleAnalysis, startNativeRecording, startTimer, t])
 

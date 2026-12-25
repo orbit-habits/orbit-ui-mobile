@@ -54,7 +54,8 @@ function useReferralActions(referralUrl: string, reward: ReturnType<typeof selec
     try {
       await navigator.share({ title: t('referral.share.title'), text: t(REFERRAL_REWARD_COPY_KEYS[reward.kind].shareKey, reward.values), url: referralUrl })
       setFailedAction(null)
-    } catch {
+    } catch (error) {
+      if (error instanceof DOMException && error.name === 'AbortError') return
       setFailedAction('share')
     }
   }

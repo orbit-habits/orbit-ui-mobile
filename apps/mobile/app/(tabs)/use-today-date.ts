@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useSyncExternalStore } from 'react'
-import { AppState } from 'react-native'
+import { AppState, useWindowDimensions } from 'react-native'
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import { addDays, subDays } from 'date-fns'
 import { useTranslation } from 'react-i18next'
@@ -7,10 +7,13 @@ import {
   canNavigateToNextDay,
   formatAPIDate,
   getAccountDay,
+  formatDayRowDate,
   formatLocaleDate,
   formatLocaleDayMonth,
   millisecondsUntilNextDay,
+  resolveHabitDetailRouteDate,
 } from '@orbit/shared/utils'
+import { isSmallScreen } from '@orbit/shared/theme'
 import { useProfile } from '@/hooks/use-profile'
 
 function getMillisecondsUntilNextLocalMidnight(): number {
@@ -30,9 +33,9 @@ export interface TodayDate {
   selectedDateStr: string
   selectedDate: Date
   dateStr: string
-  shortDayName: string
   dayName: string
   numericDate: string
+  rowDate: Readonly<{ weekday: string; date: string }>
   isTomorrow: boolean
   nextDisabled: boolean
   goToPreviousDay: () => void
@@ -70,11 +73,12 @@ export function useCurrentDate(timeZone?: string | null): string {
 
 export function useTodayDate(): TodayDate {
   const { t, i18n } = useTranslation()
+  const { width, height, fontScale } = useWindowDimensions()
   const { profile } = useProfile()
   const router = useRouter()
   const { date } = useLocalSearchParams<{ date?: string | string[] }>()
   const dateParam = Array.isArray(date) ? date[0] : date
-  const pinnedDateStr = dateParam && /^\d{4}-\d{2}-\d{2}$/.test(dateParam) ? dateParam : null
+  const pinnedDateStr = resolveHabitDetailRouteDate(dateParam)
   const today = useCurrentDate(profile?.timeZone)
   const selectedDateStr = pinnedDateStr ?? today
   const selectedDate = useMemo(
@@ -101,16 +105,18 @@ export function useTodayDate(): TodayDate {
         ? t('dates.tomorrow')
         : weekday.charAt(0).toLocaleUpperCase(i18n.language) + weekday.slice(1)
 
+  const isTomorrow = selectedDateStr === formatAPIDate(addDays(todayDate, 1))
+
   return {
     pinnedDateStr,
     today,
     selectedDateStr,
     selectedDate,
     dateStr: formatAPIDate(selectedDate),
-    shortDayName: formatLocaleDate(selectedDate, i18n.language, { weekday: 'short' }),
     dayName,
     numericDate: formatLocaleDayMonth(selectedDate, i18n.language),
-    isTomorrow: selectedDateStr === formatAPIDate(addDays(todayDate, 1)),
+    rowDate: formatDayRowDate(selectedDate, i18n.language, { isToday: selectedDateStr === today, isTomorrow, tight: fontScale > 1 && isSmallScreen(width, height) }),
+    isTomorrow,
     nextDisabled: !canNavigateToNextDay(selectedDateStr, today),
     goToPreviousDay,
     goToNextDay,

@@ -16,7 +16,7 @@
     "droppedOver": "{name} dropped over {target}.",
     "droppedInPlace": "{name} dropped in its starting position.",
     "dropped": "{name} dropped.",
-    "cancelled": "Moving {name} cancelled."
+    "cancelled": "Moving {name} canceled."
   },
   "meta": {
     "title": "Orbit - Fell off your routine? Start again in one sentence",
@@ -79,15 +79,16 @@
     "bellWithCount": "Alerts, {count} unread",
     "empty": "Nothing to see here",
     "loadError": "Couldn't load your alerts",
+    "loadMoreError": "Couldn't load your older alerts.",
     "markReadError": "Couldn't mark that alert read. Try again.",
     "markAllReadError": "Couldn't mark the alerts read. Try again.",
     "deleteError": "Couldn't delete that alert. Try again.",
-    "deleteAllError": "Couldn't clear the alerts. Try again.",
+    "deleteAllError": "Couldn't delete the alerts. Try again.",
     "markAllRead": "Mark all read",
     "markAllReadMenu": "Mark all as read",
-    "markAsRead": "Mark as read",
+    "markAsRead": "Mark read",
     "markRead": "Mark {title} as read",
-    "deleteAll": "Clear all",
+    "deleteAll": "Delete all",
     "deleteAllAction": "Delete",
     "deleteAllConfirmTitle": "Delete all alerts?",
     "deleteAllConfirmDescription": "{count, plural, one {The alert leaves the list.} other {All # alerts leave the list.}} There is no way to undo this.",
@@ -106,7 +107,7 @@
     "read": "read",
     "unread": "unread",
     "habit": "Habit",
-    "openIn": "Open in {target}",
+    "openIn": "Open",
     "newCount": "{count, plural, =0 {none new} one {# new} other {# new}}"
   },
   "common": {
@@ -192,7 +193,7 @@
     "syncOrphanedDetail": "Create the habit to record it again.",
     "syncUnknownDate": "that day",
     "syncChangeDropped": "The change to {item} did not sync and was discarded.",
-    "syncRetryAction": "Try this change again",
+    "syncRetryAction": "Try again",
     "syncReviewAction": "Review the change",
     "syncChangeDroppedDetail": "The rest of the queue synced.",
     "syncHabitNotCreated": "The habit {item} was not created.",
@@ -200,7 +201,7 @@
       "habits": "habit",
       "goals": "goal",
       "tags": "tag",
-      "notifications": "notification",
+      "notifications": "alert",
       "profile": "settings",
       "apiKeys": "API key",
       "calendar": "calendar"
@@ -523,9 +524,10 @@
     },
     "accountBack": {
       "title": "Your account is back",
-      "body": "The deletion request was cancelled when you signed in.",
+      "body": "The deletion request was canceled when you signed in.",
       "action": "View today's habits"
     },
+    "failTitle": "Sign-in|did not work",
     "signingIn": "Signing|you in"
   },
   "habits": {
@@ -592,6 +594,7 @@
       "repeat": {
         "question": "How often?",
         "everyN": "Pick the days",
+        "needsDay": "Pick at least one day.",
         "timesIn": "Times a week"
       },
       "duration": {
@@ -695,6 +698,7 @@
       "matchDescription": "in the description",
       "matchTag": "in the tag",
       "matchChild": "inside",
+      "partOf": "Part of {parent}",
       "screenTitle": "Search",
       "title": "Search habits",
       "question": "What are you looking for?",
@@ -715,11 +719,11 @@
     "createTask": "Create task",
     "askAstra": "Start conversation",
     "createManually": "Create manually",
-    "createSubHabit": "Create Sub-Habit",
+    "createSubHabit": "Create sub-habit",
     "editHabit": "Edit habit",
     "editTask": "Edit task",
     "deleteHabit": "Delete habit",
-    "logHabit": "Log Habit",
+    "logHabit": "Log habit",
     "viewsLabel": "Habit views",
     "viewToday": "Today",
     "viewAll": "All",
@@ -752,7 +756,7 @@
       "confirm": "Move",
       "noSearchResults": "No habits match your search",
       "invalidSelf": "Cannot move under itself",
-      "invalidDescendant": "Cannot move under a descendant",
+      "invalidDescendant": "Can't move under one of its sub-habits",
       "invalidDepth": "Would exceed max depth ({max})",
       "titleMany": "{count, plural, one {Move # habit} other {Move # habits}}",
       "invalidForSome": "Some selected habits cannot go here",
@@ -767,22 +771,21 @@
       "more": "More actions",
       "menuTitle": "Habit",
       "addSubHabit": "Add sub-habit",
-      "moveUnder": "Move under another habit",
+      "moveUnder": "Move habit",
       "delete": "Delete",
       "duplicate": "Duplicate",
       "skip": "Skip",
-      "openSubHabits": "Open the sub-habits",
+      "openSubHabits": "Open sub-habits",
       "unlog": "Mark incomplete",
       "rescheduleAstra": "Reschedule",
-      "reschedule": "Reschedule",
-      "moreShort": "More"
+      "reschedule": "Reschedule"
     },
     "reschedule": {
       "suggestDate": "Suggest date",
       "title": "Reschedule with AI",
       "loading": "Looking for a realistic plan.",
       "error": "No plan could be suggested.",
-      "accept": "Use this plan",
+      "accept": "Use plan",
       "dismiss": "Not now",
       "freePrompt": "With Pro, Orbit turns a missed habit into a realistic plan.",
       "upgrade": "See Pro"
@@ -793,10 +796,11 @@
     "rowTypeTask": "Task",
     "drillProgress": "{done, plural, one {# of {total} done} other {# of {total} done}}",
     "deleteConfirmTitle": "Delete this habit?",
-    "deleteConfirmMessage": "This removes the habit and any sub-habits. You can undo it from the message that appears.",
+    "deleteConfirmMessage": "This deletes the habit and any sub-habits. You can undo it from the message that appears.",
     "deleteListConfirmMessage": "{count, plural, =0 {{name} leaves your list. You can undo it from the message that appears.} one {{name} and # item inside it leave your list. You can undo it from the message that appears.} other {{name} and # items inside it leave your list. You can undo it from the message that appears.}}",
     "duplicateConfirmTitle": "Duplicate habit?",
     "duplicateConfirmMessage": "A copy of \"{name}\" will be created with all its settings (frequency, tags, reminders, checklist).",
+    "duplicated": "Habit duplicated",
     "duplicateConfirm": "Duplicate habit",
     "autoLogParentTitle": "All sub-habits complete",
     "autoLogParentMessage": "Would you like to log \"{name}\" as complete?",
@@ -809,8 +813,8 @@
     "autoSlipParentConfirm": "Log slip",
     "autoSlipParentRow": "Log slip",
     "checklistCompleteConfirm": "Log habit",
-    "bulkDeleteTitle": "Delete Habits",
-    "bulkDeleteMessage": "{count, plural, one {This removes # habit and any sub-habits. You can undo it from the message that appears.} other {This removes # habits and any sub-habits. You can undo it from the message that appears.}}",
+    "bulkDeleteTitle": "Delete habits",
+    "bulkDeleteMessage": "{count, plural, one {This deletes # habit and any sub-habits. You can undo it from the message that appears.} other {This deletes # habits and any sub-habits. You can undo it from the message that appears.}}",
     "bulkDeleteConfirm": "Delete habits",
     "bulkLogConfirm": "Log",
     "bulkSkipConfirm": "Skip",
@@ -837,7 +841,6 @@
       "everyNMonths": "{n, plural, one {Every # month} other {Every # months}}",
       "everyNYears": "{n, plural, one {Every # year} other {Every # years}}",
       "flexibleLabel": "{n}x / {unit}",
-      "flexibleProgress": "{unit}: {done}/{target}",
       "monthDay": "{day, selectordinal, one {#st} two {#nd} few {#rd} other {#th}}",
       "onMonthDays": "On the {days}",
       "onLastMonthDay": "On the last day of the month",
@@ -863,7 +866,6 @@
       "capacityBody": "{limit, plural, one {You can have up to # active habit. Sub-habits don't count. Delete a habit to add another.} other {You can have up to # active habits. Sub-habits don't count. Delete a habit to add another.}}",
       "emojiSuggest": "Suggest emoji",
       "emojiSuggesting": "Finding emoji…",
-      "aiSuggest": "Suggest with AI",
       "aiSuggestApplied": "AI suggestion applied",
       "aiSuggestError": "Couldn't generate a suggestion. Please try again.",
       "aiSuggestEmpty": "No suggestion for this one. Add the details yourself.",
@@ -884,7 +886,7 @@
       "describePlaceholder": "Run 3 times a week",
       "understood": "Orbit understood",
       "unresolved": "Orbit did not find how often in this phrase. Pick the days or a number of times a week.",
-      "askAstra": "Suggest frequency",
+      "askAstra": "Suggest days",
       "askAstraCost": "{allowance, plural, one {Uses today's only message.} other {Uses 1 of today's # messages.}}",
       "askAstraCostWeekly": "{allowance, plural, one {Uses this week's only message.} other {Uses 1 of this week's # messages.}}",
       "localReadLimit": "{allowance, plural, one {Today's # AI message is used. I read the phrase on this device, and creating a habit uses no message. Pick the days or a number of times a week.} other {Today's # AI messages are used. I read the phrase on this device, and creating a habit uses no message. Pick the days or a number of times a week.}}",
@@ -919,6 +921,7 @@
       "understoodTime": "At {time}",
       "lessOften": "Fewer times",
       "moreOften": "More times",
+      "timesCount": "{count, plural, =0 {times} one {time} other {times}}",
       "timesAWeekCount": "{count, plural, one {time a week} other {times a week}}",
       "repeatWeeks": "{count, plural, one {Every week} other {Every # weeks}}",
       "repeatLess": "Repeat less often",
@@ -985,8 +988,6 @@
       "unitMonth": "Month",
       "unitYear": "Year",
       "activeDays": "Active days",
-      "dueDate": "Start On",
-      "dueTime": "Due Time",
       "dueEndTime": "Until when?",
       "endTimeRequiresStart": "Set a start time to add an end time.",
       "reminderAtTime": "At the due time",
@@ -997,9 +998,6 @@
       "reminderAfter": "after",
       "reminderBefore": "before",
       "reminderDirection": "Before or after?",
-      "reminderMinutesAfter": "min after",
-      "reminderHourAfter": "hour after",
-      "reminderHoursAfter": "hours after",
       "relativeReminderMax": "{count, plural, one {Maximum # reminder} other {Maximum # reminders}}",
       "invalidRelativeReminder": "Choose up to 7 days before or less than 24 hours after",
       "reminderMinutes": "min before",
@@ -1016,6 +1014,11 @@
       "reminderHours": "hours before",
       "reminderDay": "day before",
       "reminderDays": "days before",
+      "reminderMinutesAfter": "min after",
+      "reminderHourAfter": "hour after",
+      "reminderHoursAfter": "hours after",
+      "reminderDayAfter": "day after",
+      "reminderDaysAfter": "days after",
       "reminderAdd": "Add time",
       "reminderCustomLabel": "How long?",
       "reminderCustom": "Custom...",
@@ -1068,7 +1071,7 @@
       "resetChecklist": "Uncheck all",
       "clearChecklist": "Clear checklist",
       "clearChecklistConfirmTitle": "Clear checklist?",
-      "clearChecklistConfirmMessage": "{count, plural, one {This removes the # item.} other {This removes all # items.}}",
+      "clearChecklistConfirmMessage": "{count, plural, one {This deletes the # item.} other {This deletes all # items.}}",
       "duplicateChecklistItem": "Duplicate item",
       "removeChecklistItem": "Remove item",
       "moveChecklistItemUp": "Move up",
@@ -1086,7 +1089,7 @@
       "removeSubHabit": "Remove sub-habit",
       "editTag": "Edit tag",
       "deleteTag": "Delete tag",
-      "endDate": "End Date",
+      "endDate": "End date",
       "endDateHint": "The habit stops appearing after this date.",
       "endDateBeforeDueDate": "End date must be after the start date",
       "endDateQuestion": "When does it end?",
@@ -1107,8 +1110,7 @@
       "addSubTask": "Add subtask",
       "removeSubTask": "Remove subtask",
       "repeatInterval": "How often?",
-      "reminderCustomUnit": "In which unit?",
-      "noTags": "No tags yet"
+      "reminderCustomUnit": "In which unit?"
     },
     "errors": {
       "alreadyLogged": "This habit was already logged for that date",
@@ -1125,10 +1127,30 @@
       "reminders": "Reminders",
       "askAstraSeedDefault": "How am I doing with my habit \"{title}\"? Give me your read and one tip to improve.",
       "orbit": {
-        "lastSevenDays": "{done, plural, one {You did this on # of the last 7 days.} other {You did this on # of the last 7 days.}}",
-        "lastSevenDaysFree": "{done, plural, one {You avoided this on # of the last 7 days.} other {You avoided this on # of the last 7 days.}}",
         "loadError": "I could not load this habit.",
-        "slippingLine": "This habit has slowed down. A new date might fit it better."
+        "slippingLine": "This habit has slowed down. A new date might fit it better.",
+        "turns": {
+          "day": "{done, plural, one {You did this on # of the last 7 days.} other {You did this on # of the last 7 days.}}",
+          "scheduledDay": "{total, plural, =0 {You did this on {done} of the last # scheduled days.} one {You did this on the last scheduled day.} other {You did this on {done} of the last # scheduled days.}}",
+          "week": "{total, plural, =0 {You did this in {done} of the last # weeks.} one {You did this this week.} other {You did this in {done} of the last # weeks.}}",
+          "month": "{total, plural, =0 {You did this in {done} of the last # months.} one {You did this this month.} other {You did this in {done} of the last # months.}}",
+          "year": "{total, plural, =0 {You did this in {done} of the last # years.} one {You did this this year.} other {You did this in {done} of the last # years.}}",
+          "dayBlock": "{total, plural, =0 {You did this in {done} of the last # periods of {every} days.} one {You did this in this period of {every} days.} other {You did this in {done} of the last # periods of {every} days.}}",
+          "weekBlock": "{total, plural, =0 {You did this in {done} of the last # periods of {every} weeks.} one {You did this in this period of {every} weeks.} other {You did this in {done} of the last # periods of {every} weeks.}}",
+          "monthBlock": "{total, plural, =0 {You did this in {done} of the last # periods of {every} months.} one {You did this in this period of {every} months.} other {You did this in {done} of the last # periods of {every} months.}}",
+          "yearBlock": "{total, plural, =0 {You did this in {done} of the last # periods of {every} years.} one {You did this in this period of {every} years.} other {You did this in {done} of the last # periods of {every} years.}}"
+        },
+        "turnsFree": {
+          "day": "{done, plural, one {You avoided this on # of the last 7 days.} other {You avoided this on # of the last 7 days.}}",
+          "scheduledDay": "{total, plural, =0 {You avoided this on {done} of the last # scheduled days.} one {You avoided this on the last scheduled day.} other {You avoided this on {done} of the last # scheduled days.}}",
+          "week": "{total, plural, =0 {You avoided this in {done} of the last # weeks.} one {You avoided this this week.} other {You avoided this in {done} of the last # weeks.}}",
+          "month": "{total, plural, =0 {You avoided this in {done} of the last # months.} one {You avoided this this month.} other {You avoided this in {done} of the last # months.}}",
+          "year": "{total, plural, =0 {You avoided this in {done} of the last # years.} one {You avoided this this year.} other {You avoided this in {done} of the last # years.}}",
+          "dayBlock": "{total, plural, =0 {You avoided this in {done} of the last # periods of {every} days.} one {You avoided this in this period of {every} days.} other {You avoided this in {done} of the last # periods of {every} days.}}",
+          "weekBlock": "{total, plural, =0 {You avoided this in {done} of the last # periods of {every} weeks.} one {You avoided this in this period of {every} weeks.} other {You avoided this in {done} of the last # periods of {every} weeks.}}",
+          "monthBlock": "{total, plural, =0 {You avoided this in {done} of the last # periods of {every} months.} one {You avoided this in this period of {every} months.} other {You avoided this in {done} of the last # periods of {every} months.}}",
+          "yearBlock": "{total, plural, =0 {You avoided this in {done} of the last # periods of {every} years.} one {You avoided this in this period of {every} years.} other {You avoided this in {done} of the last # periods of {every} years.}}"
+        }
       },
       "copyDescription": "Copy description",
       "descriptionCopied": "Description copied",
@@ -1138,12 +1160,11 @@
       "loadError": "We could not load this habit.",
       "dayHabitsLoading": "Loading this day's habits",
       "dayHabitsLoadError": "We could not load this day's habits.",
+      "logsError": "We could not load the activity.",
       "retry": "Try again",
       "rename": "Rename habit",
       "log": "Log \"{title}\"",
       "unlog": "Undo log for {title}",
-      "lastThirtyDays": "Last 30 days",
-      "slippingLine": "No completions in the last {days, plural, one {# day} other {# days}}. The streak is at {streak} and the 30-day rate is below {limit}%.",
       "history": "Activity",
       "previousMonth": "Previous month",
       "nextMonth": "Next month",
@@ -1193,7 +1214,20 @@
       "goneTitle": "This habit|does not exist any more",
       "goneLine": "It was deleted, or the link is old.",
       "goneAction": "See today",
-      "errorTitle": "This habit|did not open"
+      "errorTitle": "This habit|did not open",
+      "ring": {
+        "day": "{count, plural, =0 {No days yet} one {# day} other {Last # days}}",
+        "scheduledDay": "{count, plural, =0 {No scheduled days yet} one {# scheduled day} other {Last # scheduled days}}",
+        "week": "{count, plural, =0 {No weeks yet} one {# week} other {Last # weeks}}",
+        "month": "{count, plural, =0 {No months yet} one {# month} other {Last # months}}",
+        "year": "{count, plural, =0 {No years yet} one {# year} other {Last # years}}",
+        "dayBlock": "{count, plural, =0 {No period of {every} days yet} one {# period of {every} days} other {Last # periods of {every} days}}",
+        "weekBlock": "{count, plural, =0 {No period of {every} weeks yet} one {# period of {every} weeks} other {Last # periods of {every} weeks}}",
+        "monthBlock": "{count, plural, =0 {No period of {every} months yet} one {# period of {every} months} other {Last # periods of {every} months}}",
+        "yearBlock": "{count, plural, =0 {No period of {every} years yet} one {# period of {every} years} other {Last # periods of {every} years}}"
+      },
+      "openWord": "still open",
+      "doneElsewhereWord": "done on another day"
     },
     "filter": {
       "daily": "Daily",
@@ -1236,7 +1270,6 @@
     "sentence": {
       "want": "I want to {word}",
       "wantStop": "{form, select, gerund {I want to stop {word}} other {I want to avoid: {word}}}",
-      "need": "I need to {word}",
       "every": "{word}",
       "on": "on {word}",
       "noDate": "with no date",
@@ -1246,6 +1279,9 @@
       "beforeMinutes": "{count, plural, one {# minute before} other {# minutes before}}",
       "beforeHours": "{count, plural, one {# hour before} other {# hours before}}",
       "beforeDays": "{count, plural, one {# day before} other {# days before}}",
+      "afterMinutes": "{count, plural, one {# minute after} other {# minutes after}}",
+      "afterHours": "{count, plural, one {# hour after} other {# hours after}}",
+      "afterDays": "{count, plural, one {# day after} other {# days after}}",
       "note": "Note: {word}.",
       "steps": "It has {word}.",
       "stepsCount": "{count, plural, one {# step} other {# steps}}",
@@ -1263,7 +1299,6 @@
       "change": "Change: {text}",
       "otherReminders": "Other reminders",
       "title": "Which habit|do you want to create?",
-      "oneLine": "Your sentence",
       "lengthChoices": "How long does it last?",
       "reminderChoices": "When should I remind you?",
       "hourLabel": "At what time?",
@@ -1416,7 +1451,7 @@
     "recurrenceEveryNMonths": "{n, plural, one {Every # month} other {Every # months}}",
     "recurrenceYearly": "Yearly",
     "recurrenceEveryNYears": "{n, plural, one {Every # year} other {Every # years}}",
-    "notConnectedTitle": "Connect Google Account",
+    "notConnectedTitle": "Connect Google",
     "notConnectedDesc": "Sign in with Google to import your calendar events as habits.",
     "showMore": "Show more",
     "showingCount": "Showing {shown} of {total}",
@@ -1478,7 +1513,7 @@
     "conversation": {
       "delete": "Delete conversation",
       "deleteTitle": "Delete this conversation?",
-      "deleteBody": "This permanently removes the conversation and its images from your account on every device.",
+      "deleteBody": "This permanently deletes the conversation and its images from your account on every device.",
       "approved": "Approved",
       "expired": "Expired",
       "history": "See the conversation"
@@ -1489,6 +1524,10 @@
       "edit": "Edit",
       "tweak": "Tweak",
       "swap": "Swap",
+      "addNamed": "Add {name}",
+      "editNamed": "Edit {name}",
+      "tweakNamed": "Tweak {name}",
+      "swapNamed": "Swap {name}",
       "addAll": "Add all",
       "prompt": "Tweak this habit...",
       "promptQuestion": "What should change?",
@@ -1778,7 +1817,7 @@
         "profile-ai-memory-write": "Orbit memory",
         "profile-ai-summary-write": "Daily summary",
         "profile-proactive-astra-write": "Orbit notifications",
-        "notifications-write": "Notifications",
+        "notifications-write": "Alerts",
         "checklist-templates-write": "Checklist templates",
         "referrals-write": "Referral details",
         "support-write": "Support message",
@@ -1787,7 +1826,7 @@
         "habits-bulk-delete": "Delete habits",
         "goals-delete": "Delete goals",
         "tags-delete": "Delete tags",
-        "notifications-delete": "Delete notifications",
+        "notifications-delete": "Delete alerts",
         "user-facts-delete": "Delete memory",
         "calendar-sync-manage": "Manage calendar sync",
         "subscriptions-manage": "Manage subscription",
@@ -1801,7 +1840,7 @@
         "habits-bulk-delete": "Delete habits",
         "goals-delete": "Delete goals",
         "tags-delete": "Delete tags",
-        "notifications-delete": "Delete notifications",
+        "notifications-delete": "Delete alerts",
         "user-facts-delete": "Delete memory",
         "calendar-sync-manage": "Change sync",
         "subscriptions-manage": "Change subscription",
@@ -1810,8 +1849,6 @@
         "account-manage": "Change account",
         "applyChanges": "Apply changes"
       },
-      "summary": "{name} requested via chat",
-      "confirmed": "Confirmed. Done.",
       "errors": {
         "confirmation_required": "That confirmation expired. Confirm again.",
         "step_up_required": "Extra verification is needed. Confirm again."
@@ -1898,7 +1935,7 @@
       "surface": {
         "today": "Today",
         "gamification": "Achievements",
-        "notifications": "Notifications",
+        "notifications": "Alerts",
         "subscriptions": "Upgrade"
       }
     },
@@ -2166,8 +2203,8 @@
         "write": "Updating saved details"
       },
       "notifications": {
-        "read": "Reading notifications",
-        "write": "Updating notifications"
+        "read": "Reading alerts",
+        "write": "Updating alerts"
       },
       "profile": {
         "read": "Reading profile",
@@ -2208,7 +2245,6 @@
         "General": "Undated tasks"
       },
       "proposed": "Proposed by Orbit",
-      "notSet": "Not set",
       "atTime": "at {time}",
       "diff": "{field}: from {old} to {new}",
       "summary": {
@@ -2361,7 +2397,7 @@
         "due_date": "Due date",
         "end_date": "End date",
         "due_time": "Due time",
-        "is_bad_habit": "Bad habit",
+        "is_bad_habit": "Habit to avoid",
         "is_general": "No date",
         "is_flexible": "Any day",
         "checklist_items": "Checklist items",
@@ -2434,8 +2470,8 @@
           "turnOff": "Turn off Orbit notifications"
         },
         "setAiSummary": {
-          "turnOn": "Turn on the daily recap",
-          "turnOff": "Turn off the daily recap"
+          "turnOn": "Turn on the daily summary",
+          "turnOff": "Turn off the daily summary"
         },
         "setAiMemory": {
           "turnOn": "Turn on Orbit memory",
@@ -2528,7 +2564,7 @@
         "deleteChecklistTemplate": "Delete checklist template",
         "updateProfilePreferences": "Change preferences",
         "setAiMemory": "Change Orbit memory",
-        "setAiSummary": "Change Orbit summary",
+        "setAiSummary": "Change daily summary",
         "setProactiveAstra": "Change Orbit notifications",
         "markNotificationRead": "Mark alert as read",
         "markNotificationsRead": "Mark alerts as read",
@@ -2564,11 +2600,11 @@
       "accountReset": "Account reset",
       "activeGoalNotFound": "{hasEntityName, select, yes {No active goal matches {entityName}.} other {I could not find an active goal.}}",
       "aiSummary": {
-        "disabled": "AI summary turned off",
-        "enabled": "AI summary turned on"
+        "disabled": "Daily summary turned off",
+        "enabled": "Daily summary turned on"
       },
-      "allNotificationsDeleted": "All notifications deleted",
-      "allNotificationsRead": "All notifications marked as read",
+      "allNotificationsDeleted": "All alerts deleted",
+      "allNotificationsRead": "All alerts marked as read",
       "apiKeyCreated": "{hasEntityName, select, yes {API key created: {entityName}} other {API key created}}",
       "apiKeyRevoked": "API key revoked",
       "argumentRequired": "Fill in {fieldName} to continue.",
@@ -2637,7 +2673,7 @@
       "invalidHabitIdList": "Choose valid habits for the list.",
       "invalidHabitIds": "Choose valid habits to continue.",
       "invalidHabitPosition": "Choose a valid habit and a whole number for its position.",
-      "invalidNotificationIds": "Choose valid notifications.",
+      "invalidNotificationIds": "Choose valid alerts.",
       "invalidNullableDate": "Use YYYY-MM-DD for {fieldName}, or leave it empty.",
       "invalidNullableInteger": "Use a whole number for {fieldName}, or leave it empty.",
       "invalidNullableString": "Use text for {fieldName}, or leave it empty.",
@@ -2671,10 +2707,10 @@
       "noHabitsToUpdate": "No matching habits to update.",
       "noMatchingHabits": "No matching habits found.",
       "nonEmptyArrayRequired": "Add at least one item to {fieldName}.",
-      "notificationDeleted": "Notification deleted",
-      "notificationRead": "Notification marked as read",
-      "notificationsDeleted": "{count, plural, one {# notification deleted} other {# notifications deleted}}",
-      "notificationsRead": "{count, plural, one {# notification marked as read} other {# notifications marked as read}}",
+      "notificationDeleted": "Alert deleted",
+      "notificationRead": "Alert marked as read",
+      "notificationsDeleted": "{count, plural, one {# alert deleted} other {# alerts deleted}}",
+      "notificationsRead": "{count, plural, one {# alert marked as read} other {# alerts marked as read}}",
       "numberRequired": "Enter a number for {fieldName}.",
       "objectRequired": "Provide the details for {fieldName}.",
       "onboardingCompleted": "Setup completed",
@@ -2802,7 +2838,6 @@
       "awaitingSync": "Waiting for the first sync."
     },
     "submenus": {
-      "accountLabel": "{name}, {email}, account",
       "account": "Account",
       "preferences": "Preferences"
     },
@@ -2825,7 +2860,6 @@
       "signOut": "Sign out",
       "startOver": "Fresh start",
       "deleteAccount": "Delete account",
-      "reminders": "Habit reminders",
       "remindersNote": "Each habit's reminders live on the habit itself.",
       "alertsOnThisDevice": "This device",
       "devicesUnavailable": "Could not load devices.",
@@ -2871,7 +2905,7 @@
       "scopeAction": "Create",
       "mcpTitle": "Connect over MCP",
       "stepUpBody": "To change keys or delete the account, sign in again. Orbit never asks for your password inside a conversation.",
-      "stepUpAction": "Sign in again",
+      "stepUpAction": "Sign in",
       "revokeNamed": "Revoke {name}",
       "revokeNamedQuestion": "Revoke {name}?",
       "revokeBody": "Whatever uses this key stops working right away. There is no way to restore the key."
@@ -2896,7 +2930,7 @@
       "question": "Which language do you prefer?"
     },
     "aiSummary": {
-      "title": "Daily recap"
+      "title": "Daily summary"
     },
     "proactiveAstra": {
       "title": "Orbit notifications"
@@ -2921,6 +2955,7 @@
       "successHint": "We will reply to {email} within one working day.",
       "failureTitle": "The message was not sent",
       "failureBody": "What you wrote is still here. Try again whenever you like.",
+      "editMessage": "Edit message",
       "retry": "Try again",
       "offlineReason": "No connection. Your words stay on this device, so you can send when the connection returns.",
       "subjects": {
@@ -2978,12 +3013,12 @@
     },
     "subscription": {
       "pro": "Orbit Pro",
-      "free": "Free Plan",
+      "free": "Free plan",
       "active": "Active",
-      "trial": "Pro Trial"
+      "trial": "Pro trial"
     },
     "freshStart": {
-      "reviewDeletion": "Review before deleting",
+      "reviewDeletion": "Review first",
       "deleteData": "Delete data",
       "confirmHeading": "This erases everything",
       "willDelete": "What will be deleted",
@@ -2993,7 +3028,7 @@
       "deleteGoals": "All goals and progress logs",
       "deleteChat": "AI chat conversations",
       "deleteAchievements": "Achievements, XP, and level progress",
-      "deleteNotifications": "All notifications",
+      "deleteNotifications": "All alerts",
       "deleteChecklist": "Saved checklist templates",
       "deleteOnboarding": "Onboarding progress (will replay welcome flow)",
       "preserveAccount": "Your account (email and name)",
@@ -3017,7 +3052,7 @@
       "offlineDescription": "Connect to the internet to deactivate your account."
     },
     "sentence": {
-      "text": "Orbit speaks <language>{language}</language>, in <theme>{theme}</theme> mode. The clock is <clock>{clock}</clock>, in <zone>{zone}</zone>, and the week starts <week>{week}</week>. The General list <general>{general}</general> on the home screen, and the animations are <motion>{motion}</motion>.",
+      "text": "Orbit speaks <language>{language}</language>, in <theme>{theme}</theme> mode. The clock is <clock>{clock}</clock>, in <zone>{zone}</zone>, and the week starts <week>{week}</week>. The General list <general>{general}</general> on Today, and the animations are <motion>{motion}</motion>.",
       "dark": "dark",
       "light": "light",
       "weekMonday": "on Monday",
@@ -3032,7 +3067,8 @@
       "sentence": "My name is"
     },
     "orbit": {
-      "sentence": "When I notice something, I <proactive>{proactive}</proactive>. I <summary>{summary}</summary> a summary of your day. I am connected to <notion>Notion</notion> and to <calendar>Google Calendar</calendar>, with <keys>{keys}</keys>.",
+      "sentence": "When I notice something, I <proactive>{proactive}</proactive>. I <summary>{summary}</summary> a summary of your day. I can connect to <notion>Notion</notion> and to <calendar>Google Calendar</calendar>, with <keys>{keys}</keys>.",
+      "sentenceNoNotion": "When I notice something, I <proactive>{proactive}</proactive>. I <summary>{summary}</summary> a summary of your day. I can connect to <calendar>Google Calendar</calendar>, with <keys>{keys}</keys>.",
       "proactiveOn": "speak first",
       "proactiveOff": "wait for you",
       "summaryOn": "write",
@@ -3125,7 +3161,7 @@
     "shareTitle": "My Orbit progress",
     "shareError": "Couldn't share your card. Please try again.",
     "saved": "Saved as {file}",
-    "weeklyBarLabel": "Completion on {day}: {percent}%",
+    "weeklyBarLabel": "{day}: {percent}% completion",
     "periods": {
       "week": "Week",
       "month": "Month",
@@ -3160,9 +3196,6 @@
     "progressLabel": "Slide {current} of {total}",
     "loading": "Preparing your Wrapped…",
     "empty": "Nothing is logged in this period. Pick another one to see the summary.",
-    "orbitLine": {
-      "empty": "I found no logs in this period."
-    },
     "error": "Couldn't load your Wrapped. Please try again.",
     "retry": "Try again",
     "periods": {
@@ -3187,18 +3220,15 @@
       },
       "consistency": {
         "title": "Your weekly rhythm",
-        "summary": "{strong} is your strongest day.",
         "even": "No single day stands out.",
         "note": "Each bar is that day's average across the period.",
         "thin": "Not enough logged yet to compare your days."
       },
       "streak": {
-        "label": "Best streak",
         "caption": "{count, plural, =0 {Your next log starts a new streak.} one {Your current streak is # day.} other {Your current streak is # days.}}"
       },
       "topHabit": {
-        "caption": "You did it {rate} of the time.",
-        "label": "Most consistent habit"
+        "caption": "You did it {rate} of the time."
       },
       "goals": {
         "zero": "No goals closed this time.",
@@ -3347,15 +3377,10 @@
       "continueFree": "Stay free"
     }
   },
-  "metrics": {
-    "currentStreak": "Current Streak",
-    "monthly": "Monthly"
-  },
   "summary": {
     "loading": "Checking in on your day...",
     "error": "Couldn't load your summary. Try again.",
     "retry": "Try again",
-    "askAstra": "Review summary",
     "upgrade": "Upgrade",
     "freePrompt": "Pro gets a daily summary of your habits.",
     "guided": {
@@ -3385,9 +3410,6 @@
       "month": "{count, plural, one {every month} other {every # months}}",
       "year": "{count, plural, one {every year} other {every # years}}"
     },
-    "calendar": {
-      "imported": "{count, plural, one {# habit was created from your calendar.} other {# habits were created from your calendar.}}"
-    },
     "savedUnread": "Saved. Open Today to see it.",
     "seeToday": "View today's habits",
     "account": {
@@ -3396,9 +3418,6 @@
       "openToday": "Start",
       "deletionScheduled": "Your account will be deleted on {date}. If you sign in before then, it comes back whole.",
       "deletionScheduledPro": "Your Pro account will be deleted on {date}. If you sign in before then, it comes back whole."
-    },
-    "support": {
-      "sent": "Your message arrived. The reply goes to {email}."
     },
     "seeCalendar": "View in the calendar",
     "createAnother": "Create another",
@@ -3409,13 +3428,13 @@
       "updatedNoDeadline": "The goal \"{title}\" is saved with no deadline.",
       "reactivated": "The goal \"{title}\" is active again.",
       "abandoned": "The goal \"{title}\" is marked as abandoned.",
-      "deleted": "The goal \"{title}\" was deleted.",
       "open": "View the goal",
       "another": "Create another"
     }
   },
   "onboarding": {
     "flow": {
+      "sendFailed": "Your first habit is not saved yet. Orbit will try again.",
       "completionFailed": "Onboarding could not finish. Try again.",
       "trial": {
         "title": "Orbit Pro|is active",
@@ -3445,11 +3464,10 @@
           "read": "Read",
           "tidy": "Tidy up"
         },
-        "haveAccount": "I already have an account",
+        "haveAccount": "Sign in",
         "continueReason": "Write what you want to keep up."
       },
       "when": {
-        "direct": "When do you want to do it?",
         "anyTime": "Any time",
         "scheduleMode": "How should it repeat?",
         "frequencyUnitLabel": "Which period?",
@@ -3475,6 +3493,7 @@
         "daysLabel": "On which days?",
         "timeLabel": "At what time?",
         "limit": "{allowance, plural, one {Today''s # AI message has been used. Reading the phrase draws on the same allowance.} other {Today''s # AI messages have been used. Reading the phrase draws on the same allowance.}}",
+        "limitWeekly": "{allowance, plural, one {This week''s # AI message has been used. Reading the phrase draws on the same allowance.} other {This week''s # AI messages have been used. Reading the phrase draws on the same allowance.}}",
         "days": {
           "sunday": "Sun",
           "monday": "Mon",
@@ -3535,10 +3554,10 @@
         "fine": "It arrives 15 minutes before the habit. If the habit is already logged, it is not sent.",
         "noTimeTitle": "Reminders need a time",
         "noTimeBody": "The habit has no set time, so there is no reminder to send. You can go back and set one, or continue without reminders.",
-        "setTime": "Set the time",
+        "setTime": "Set time",
         "noDayTitle": "Reminders need a day",
         "noDayBody": "The habit has no set day, so there is no reminder to send. You can go back and pick the days, or continue without reminders.",
-        "setDays": "Pick the days",
+        "setDays": "Pick days",
         "deniedTitle": "Reminders stay off",
         "deniedBody": "Orbit did not get notification permission. The habit is already saved.",
         "deniedSignedOutBody": "Orbit did not get notification permission. The habit stays on this device until you sign in.",
@@ -3683,7 +3702,7 @@
         "checklistsDesc": "Add a checklist to a habit to tick off its items, and it resets when you log a habit that repeats.",
         "loggingTitle": "Logging completions",
         "loggingDesc": "Check off a habit to mark it done, or tell Orbit what you did.",
-        "badHabitsTitle": "Bad habit tracking",
+        "badHabitsTitle": "Habits to avoid",
         "badHabitsDesc": "Log each slip on a habit you want to avoid, and your streak counts the days without one.",
         "slipAlertsTitle": "Slip alerts",
         "slipAlertsDesc": "Turn on slip alerts, and Orbit sends a word of support before the times you usually slip.",
@@ -3803,7 +3822,6 @@
     "purchaseSuccess": "Orbit Pro is on.",
     "title": "Subscription",
     "pitchTitle": "Orbit Pro",
-    "feature": "Feature",
     "free": "Free",
     "plan": "Plan",
     "restorePurchase": "Restore purchase",
@@ -3812,8 +3830,7 @@
       "usage": "You used {used} of {limit, plural, one {# AI message} other {# AI messages}}.",
       "loading": "I am fetching the amounts.",
       "billingError": "I could not load your plan.",
-      "offline": "I am offline right now.",
-      "plansError": "I could not fetch the amounts."
+      "offline": "I am offline right now."
     },
     "result": {
       "renews": "Pro is active and renews on {date}.",
@@ -3836,7 +3853,6 @@
       }
     },
     "convert": {
-      "promise": "The plan changes what Orbit can do, never your habits and logs.",
       "trialEyebrow": "Your Pro trial is active",
       "trialDaysLeft": "{days, plural, one {# trial day left} other {# trial days left}}",
       "trialLastDay": "Last day of the trial",
@@ -3899,6 +3915,7 @@
         "canceledBadge": "Cancels at period end",
         "canceledHint": "Access until {date}",
         "pastDue": "Payment past due",
+        "trialBadge": "Trial",
         "trialHint": "Your trial ends {date}",
         "monthlyPrice": "Monthly plan price: {price}",
         "yearlyPrice": "Yearly plan price: {price}",
@@ -3940,10 +3957,10 @@
       },
       "actions": {
         "manage": "Open the Stripe portal",
-        "manageHint": "Your subscription is billed by Stripe. Changing plan, changing the card or cancelling happens in their portal.",
+        "manageHint": "Your subscription is billed by Stripe. Changing plan, changing the card or canceling happens in their portal.",
         "providerNote": "Any billing change happens with the provider. Orbit never holds your card details and never asks for your password here.",
         "managePlay": "Open Google Play",
-        "managePlayHint": "You subscribed through Google Play, so billing is handled there. Changing plan or cancelling happens in the Play subscriptions dashboard."
+        "managePlayHint": "You subscribed through Google Play, so billing is handled there. Changing plan or canceling happens in the Play subscriptions dashboard."
       },
       "error": "Couldn't load billing details",
       "retry": "Try again",
@@ -3982,11 +3999,9 @@
     "fetchHabitDetails": "I could not load this habit. Try again.",
     "createHabit": "Failed to create habit",
     "updateHabit": "Failed to update habit",
-    "logHabit": "Failed to log habit",
-    "bulkCreateHabits": "Failed to create habits",
     "createSubHabit": "Failed to create sub-habit",
-    "loadProfile": "Failed to load profile",
-    "loadReferral": "Failed to load referral data",
+    "loadProfileTitle": "Your profile|did not open",
+    "loadProfile": "Could not load your profile. Try again.",
     "fetchSubHabits": "Failed to fetch sub-habits",
     "offline": "Reconnect to the internet and try again.",
     "api": {
@@ -3995,10 +4010,10 @@
       "edgeBlocked": "This request was blocked before it reached Orbit. Change the text and try again.",
       "edgeBlockedRetry": "This request was blocked before it reached Orbit. Try again in a few minutes. If it keeps happening, contact support.",
       "habitLimit": "{limit, plural, one {You can have up to # active habit. Sub-habits don't count. Delete a habit to add another.} other {You can have up to # active habits. Sub-habits don't count. Delete a habit to add another.}}",
-      "calendarPro": "Calendar sync needs Orbit Pro. Open Upgrade to turn it on.",
+      "calendarPro": "Calendar sync needs Orbit Pro. See the plans to turn it on.",
       "astraLimit": "You've used today's AI messages. More arrive at midnight, your time.",
       "astraLimitWeekly": "You've used this week's AI messages.",
-      "payGate": "This feature needs Orbit Pro. Open Upgrade to see your options.",
+      "payGate": "This feature needs Orbit Pro. See the plans.",
       "reload": "Reload",
       "noPermission": "You don't have permission to do that.",
       "sessionExpired": "Your session expired. Please sign in again.",
@@ -4041,6 +4056,10 @@
     "create": {
       "title": "Create habit",
       "reason": "Creating a habit needs a connection. Try again when you are back online."
+    },
+    "edit": {
+      "title": "Save changes",
+      "reason": "You need the internet to change a habit. Your changes stay here. Try again when the connection returns."
     },
     "calendar": {
       "title": "Sync the calendar",
@@ -4094,11 +4113,14 @@
       "unitTooLong": "Shorten the goal unit to 50 characters or fewer.",
       "habitLimit": "Link up to 20 habits to this goal.",
       "progressValueInvalid": "Enter a value of 0 or higher",
+      "progressExceedsTarget": "Value exceeds the target. It will be capped at 100%.",
       "progressNoteTooLong": "Shorten the note to 500 characters or fewer.",
       "type": "Goal type",
       "typeStandard": "Progress",
       "typeStreak": "Streak",
       "streakTarget": "How many days in a row?",
+      "searchHabits": "Search habits",
+      "searchHabitsMiss": "No habit with that name.",
       "habitsError": "Could not load habits. Try again.",
       "streakUnit": "consecutive days",
       "target": "Target",
@@ -4139,9 +4161,6 @@
         "deadline": "By when"
       }
     },
-    "streak": {
-      "ofTarget": "Day {current} of {target}"
-    },
     "progress": "Progress",
     "progressOf": "{current} of {target} {unit}",
     "progressPercentage": "{pct}% complete",
@@ -4155,6 +4174,7 @@
     },
     "detail": {
       "increase": "Increase progress",
+      "decrease": "Decrease progress",
       "derivedStreak": "{count, plural, =0 {Streak progress is calculated automatically, so it cannot be edited here.} one {It comes from the current streak of the linked habit, so it cannot be edited here.} other {It comes from the smallest current streak among the # linked habits, so it cannot be edited here.}}",
       "derivedHabits": "Progress comes from the logs of the linked habits, so it cannot be edited here.",
       "completeWhy": "This goal reached its target but is still open. Complete it when you are ready.",
@@ -4165,7 +4185,7 @@
       "markAbandoned": "Mark abandoned",
       "reactivate": "Reopen goal",
       "delete": "Delete goal",
-      "deleteConfirm": "This removes the goal. You can undo it from the message that appears.",
+      "deleteConfirm": "This deletes the goal. You can undo it from the message that appears.",
       "edit": "Edit goal",
       "loadError": "Could not load full details. Showing cached data.",
       "askAstraEyebrow": "Review goal",
@@ -4190,7 +4210,7 @@
     "linkedHabits": "Linked habits",
     "noLinkedHabits": "No linked habits yet",
     "metrics": {
-      "title": "Forecast",
+      "weeklyAdherence": "Weekly rate: {percent}%",
       "projectedCompletion": "Projected completion",
       "velocity": "Daily pace",
       "daysToDeadline": "Days to deadline",
@@ -4213,7 +4233,7 @@
       "streak": "Streak",
       "goals": "Goals",
       "window": "Last 30 days",
-      "avoid": "Habits you want to avoid",
+      "avoid": "Habits to avoid",
       "achievements": "Achievements"
     },
     "orbit": {
@@ -4223,8 +4243,7 @@
       "dayUnscheduled": "{weekday}, {date}: nothing was scheduled.",
       "returned": "You are back. We go on from here.",
       "empty": "Log a habit and I will show how it went.",
-      "streak": "{count, plural, one {# day in a row} other {# days in a row}}. {days, plural, one {# more day} other {# more days}} for the next freeze.",
-      "streakOnly": "{count, plural, one {# day in a row.} other {# days in a row.}}"
+      "streak": "{days, plural, one {# more day} other {# more days}} for the next freeze."
     },
     "streak": {
       "currentLabel": "{count, plural, one {day in a row} other {days in a row}}",
@@ -4255,6 +4274,7 @@
       "lockedAction": "See Pro",
       "gapBody": "{count, plural, one {One day with nothing logged.} other {# days with nothing logged.}} The habits are as they were.",
       "gapUnavailable": "A gap ended the previous streak. Today starts a new one; the habits are unchanged.",
+      "tier": "Tier",
       "repairEmpty": "The gap is still open, but no freeze is banked to cover it. This repair offer ends today.",
       "repairPartial": "The gap is still open. It needs {needed, plural, one {# freeze} other {# freezes}}, but {banked, plural, one {only # is banked} other {only # are banked}}. This repair offer ends today.",
       "repairCapped": "This gap needs {needed, plural, one {# freeze} other {# freezes}} and {banked} is the most you can bank, so it cannot be repaired.",
@@ -4272,7 +4292,6 @@
     },
     "goals": {
       "views": "Goal views",
-      "filter": "Filter",
       "targetReached": "Target reached",
       "reorderError": "Could not save the new order. Try dragging again.",
       "all": "All",
@@ -4281,7 +4300,6 @@
       "abandoned": "Abandoned",
       "empty": "No goals yet",
       "createAction": "Create goal",
-      "request": "Help me create a goal.",
       "filterEmpty": "No goals match this view.",
       "clearFilter": "All goals",
       "progress": "{current} / {target} {unit}",
@@ -4322,8 +4340,8 @@
       "earnedLabel": "Earned",
       "earnedState": "{name}, earned",
       "unearnedState": "{name}, not earned yet",
-      "progress": "{current} of {target}",
-      "progressLabel": "Progress for {name}: {current} of {target}",
+      "progress": "{current, number} of {target, number}",
+      "progressLabel": "Progress for {name}: {current, number} of {target, number}",
       "level": "Level {level} · {title}",
       "levelTitles": {
         "starter": "Starter",
@@ -4465,7 +4483,7 @@
       },
       "bad_habit_breaker": {
         "name": "Bad habit breaker",
-        "description": "Achieve a 30-day streak on a bad habit"
+        "description": "Achieve a 30-day streak on a habit to avoid"
       },
       "first_cheer": {
         "name": "Good vibes",
@@ -4505,11 +4523,11 @@
       },
       "streak_immortal": {
         "name": "Streak immortal",
-        "description": "Achieve a 1000-day streak"
+        "description": "Achieve a 1,000-day streak"
       },
       "unstoppable": {
         "name": "Unstoppable",
-        "description": "Complete 2500 habits total"
+        "description": "Complete 2,500 habits total"
       }
     }
   },
@@ -4536,7 +4554,6 @@
     }
   },
   "stepUp": {
-    "eyebrow": "Confirming: {operation}",
     "title": "Enter the code we sent",
     "body": "We sent a 6-digit code to {email}. It confirms only this action.",
     "codeLabel": "What code did you get?",
@@ -4551,8 +4568,6 @@
     "expiredBody": "Each code lasts 10 minutes.",
     "exhaustedTitle": "No attempts left",
     "exhaustedNotice": "After 3 attempts, verification for this email is locked for 15 minutes. A new code does not restore the attempts.",
-    "lockCountdown": "Open again in {time}",
-    "backToProfile": "Back to profile",
     "successTitle": "Your account will be deleted on {date}",
     "successBody": "Until then, if you sign in again, nothing is deleted and the account comes back whole.",
     "successPro": "Deletion of this Pro account is scheduled for {date}.",
@@ -4575,9 +4590,12 @@
     "keyNameMaxLength": "Key name must be 50 characters or less",
     "created": "Created",
     "lastUsed": "Last used",
+    "noScopes": "No scopes",
+    "noExpiry": "No expiry date",
     "never": "Never",
     "revoke": "Revoke key",
     "cancel": "Cancel",
+    "keyCopyError": "Couldn't copy the key. Select it and copy it by hand.",
     "keyCreatedWarning": "Copy this key now. It will not be shown again.",
     "copyError": "Couldn't copy the URL. Try again or select the text and copy it by hand.",
     "copied": "Copied",
@@ -4620,7 +4638,7 @@
   "versionUpdate": {
     "title": "A new version is in the store",
     "description": "You can update now or keep going. Nothing stops working.",
-    "updateCta": "Open the store",
+    "updateCta": "Open store",
     "laterCta": "Later",
     "readyTitle": "Update ready",
     "restartCta": "Restart now"
@@ -4664,6 +4682,7 @@
       "dismissError": "Could not dismiss the checklist. Try again."
     },
     "dial": {
+      "cleanDays": "{count, plural, =0 {0 clean days} one {# clean day} other {# clean days}}",
       "label": "The habits of the day",
       "moveEarlier": "Move earlier",
       "moveLater": "Move later",
@@ -4776,6 +4795,7 @@
   },
   "dataExport": {
     "preparing": "Preparing",
+    "ready": "Your data file is ready.",
     "done": "Your data has been downloaded.",
     "error": "We couldn't prepare your export. Please try again.",
     "shareTitle": "Orbit data export"
@@ -4789,7 +4809,7 @@
     "streakEyebrow": "Streak milestone",
     "achievementEyebrow": "Achievement earned",
     "streakTitle": "{count, plural, one {#-day streak} other {#-day streak}}",
-    "body": "Share your milestone and invite a friend. You both get a discount coupon for Pro.",
+    "body": "Share your milestone and invite a friend to Orbit.",
     "share": "Share",
     "download": "Download",
     "later": "Maybe later",
@@ -4815,7 +4835,6 @@
     "close": "Close",
     "streak": {
       "eyebrow": "Streak",
-      "unit": "{count, plural, one {day} other {days}}",
       "line": "{count, plural, one {Your streak reached # day.} other {Your streak reached # days.}}"
     },
     "goal": {
@@ -4906,14 +4925,10 @@
       "goals": "{count, plural, =0 {no goals|completed} one {# goal|completed} other {# goals|completed}}",
       "strongest": "{day} is your|strongest day",
       "streakTitle": "{count, plural, one {day in the} other {days in the}}|best streak",
-      "taking": "Take your {period}|with you",
       "none": "Nothing in|this period"
     },
     "invite": {
       "title": "Invite|a friend"
-    },
-    "plans": {
-      "free": "You are on the free plan"
     },
     "trial": {
       "title": "The Pro trial|is over"

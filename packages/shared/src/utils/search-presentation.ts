@@ -49,18 +49,43 @@ function searchPriority(habit: NormalizedHabit, today: string): number {
   return habit.dueDate < today ? 1 : 2
 }
 
+type HabitCollection = Parameters<typeof buildCommandHabitList>[0]
+
+function matchesItself(habit: NormalizedHabit): boolean {
+  return habit.searchMatches?.some((match) => match.field !== 'child') ?? false
+}
+
+function collectSearchMatches({ topLevelHabits, childrenByParent, habitsById }: HabitCollection): CommandHabitEntry[] {
+  const seen = new Set<string>()
+  const matchesBelow = (habit: NormalizedHabit): CommandHabitEntry[] => (childrenByParent.get(habit.id) ?? []).flatMap((id) => {
+    const child = habitsById.get(id)
+    if (!child || seen.has(id)) return []
+    seen.add(id)
+    return [...(matchesItself(child) ? [{ habit: child, parentTitle: habit.title }] : []), ...matchesBelow(child)]
+  })
+  return topLevelHabits.flatMap((habit) => {
+    const below = matchesBelow(habit)
+    return matchesItself(habit) || below.length === 0 ? [{ habit, parentTitle: null }, ...below] : below
+  })
+}
+
+/** Each habit that matches is a result, a sub-habit with the name of its parent. A parent whose sub-habit matches is a result only when the parent matches too. */
 export function buildSearchEntries(
-  collection: Parameters<typeof buildCommandHabitList>[0] | undefined,
+  collection: HabitCollection | undefined,
   query: string,
   page: SearchCommandPage,
   today = formatAPIDate(nowDate()),
 ): CommandHabitEntry[] {
   if (!collection) return []
-  if (query.length > 0 && page === null) return collection.topLevelHabits
-    .map((habit) => ({ habit, parentTitle: null }))
+  if (query.length > 0 && page === null) return collectSearchMatches(collection)
     .sort((left, right) => searchPriority(left.habit, today) - searchPriority(right.habit, today))
   const entries = buildCommandHabitList(collection, query)
   return page === 'skip' ? entries.filter(({ habit }) => !habit.isGeneral) : entries
+}
+
+/** The number that the search says. The API counts top-level habits, so on a single page the rows are the true count. */
+export function countSearchResults(entries: readonly CommandHabitEntry[], collection: { totalCount: number; totalPages: number } | undefined): number {
+  return Math.max(entries.length, (collection?.totalPages ?? 0) > 1 ? collection!.totalCount : 0)
 }
 
 export function buildSearchSections(entries: readonly CommandHabitEntry[]): SearchSection[] {

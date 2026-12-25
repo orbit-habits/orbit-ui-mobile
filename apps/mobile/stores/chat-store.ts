@@ -18,6 +18,7 @@ export const useChatStore = create<MobileChatStoreState>((set) => ({
       captureError(error)
     }
     set({
+      breakdownCards: {},
       queuedPrompts: [],
       queuePaused: false,
       queueReady: false,

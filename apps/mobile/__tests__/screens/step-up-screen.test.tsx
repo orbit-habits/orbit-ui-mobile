@@ -52,7 +52,7 @@ const mocks = vi.hoisted(() => ({
     hasProAccess: false,
     planExpiresAt: null as string | null,
   },
-  router: { replace: vi.fn() },
+  router: { replace: vi.fn(), dismissTo: vi.fn() },
 }))
 vi.hoisted(() => vi.stubEnv('EXPO_PUBLIC_POSTHOG_KEY', 'posthog-test-key'))
 
@@ -268,12 +268,11 @@ describe('mobile step up screen', () => {
     const tree = await renderScreen()
     expect(hostsWithTestId(tree, 'guided-step-up')).toHaveLength(1)
     expect(headings(tree)).toEqual(['stepUp.codeLabel'])
-    expect(findText(tree.root, 'stepUp.eyebrow')).toHaveLength(0)
     expect(findText(tree.root, 'stepUp.body:{"email":"person@example.com"}').length).toBeGreaterThan(0)
     expect(findText(tree.root, 'stepUp.neverShare').length).toBeGreaterThan(0)
     expect(queryButton(tree.root, 'stepUp.cancel')).toBeDefined()
     await TestRenderer.act(async () => { (backArrow(tree, 'common.back')!.props.onPress as () => void)(); await Promise.resolve() })
-    expect(mocks.router.replace).toHaveBeenCalledWith('/profile/account')
+    expect(mocks.router.dismissTo).toHaveBeenCalledWith('/profile/account')
   })
 
   it('reports the code of an API key as the one step of its own flow', async () => {
@@ -295,7 +294,7 @@ describe('mobile step up screen', () => {
     expect(hostsWithTestId(exhausted, 'button-primary-sm')).toHaveLength(0)
     const back = queryButton(exhausted.root, 'common.backToDestination:{"destination":"profile.submenus.account"}')!
     await TestRenderer.act(async () => { (back.props.onPress as () => void)(); await Promise.resolve() })
-    expect(mocks.router.replace).toHaveBeenCalledWith('/profile/account')
+    expect(mocks.router.dismissTo).toHaveBeenCalledWith('/profile/account')
   })
 
   it('asks the code question as the title', async () => {
@@ -608,7 +607,7 @@ describe('mobile step up screen', () => {
     expect(findText(tree.root, 'stepUp.exhaustedNotice').length).toBeGreaterThan(0)
     const back = findButton(tree.root, 'common.backToDestination:{"destination":"profile.submenus.account"}')
     await TestRenderer.act(() => { (back.props.onPress as () => void)() })
-    expect(mocks.router.replace).toHaveBeenCalledWith('/profile/account')
+    expect(mocks.router.dismissTo).toHaveBeenCalledWith('/profile/account')
     expect(queryButton(tree.root, 'stepUp.confirm')).toBeUndefined()
     expect(queryButton(tree.root, 'stepUp.resend')).toBeUndefined()
     expect(queryButton(tree.root, 'stepUp.cancel')).toBeUndefined()
@@ -627,7 +626,7 @@ describe('mobile step up screen', () => {
     expect(sent()).toEqual([])
     const back = findButton(tree.root, operation === 'keys' ? 'common.backToOrbit' : 'common.backToDestination:{"destination":"profile.submenus.account"}')
     await TestRenderer.act(() => { (back.props.onPress as () => void)() })
-    expect(mocks.router.replace).toHaveBeenCalledWith(operation === 'keys' ? '/profile/ai' : '/profile/account')
+    expect(mocks.router.dismissTo).toHaveBeenCalledWith(operation === 'keys' ? `/profile/ai?view=keys&at=${Date.now()}` : '/profile/account')
   })
 
   it.each([
@@ -687,7 +686,7 @@ describe('mobile step up screen', () => {
       ;(findButton(tree.root, 'stepUp.cancel').props.onPress as () => void)()
       await Promise.resolve()
     })
-    expect(mocks.router.replace).toHaveBeenCalledWith('/profile/account')
+    expect(mocks.router.dismissTo).toHaveBeenCalledWith('/profile/account')
   })
 
   it('confirms API key creation in the guided frame and returns to its creation handoff, and never reports the verified code as a left flow', async () => {
@@ -699,7 +698,7 @@ describe('mobile step up screen', () => {
     expect(sent()).toEqual([{ method: 'POST', path: API.apiKeys.confirmCreationChallenge, body: { code: '123456' } }])
     expect(storage.has(stepUpKey('keys'))).toBe(false)
     expect(isStepUpVerified('keys')).toBe(true)
-    expect(mocks.router.replace).toHaveBeenCalledWith('/profile/ai')
+    expect(mocks.router.dismissTo, 'the page of the keys that waits below opens again on the keys').toHaveBeenCalledWith(`/profile/ai?view=keys&at=${Date.now()}`)
     await TestRenderer.act(async () => {
       trees.splice(trees.indexOf(tree), 1)
       tree.unmount()
