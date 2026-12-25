@@ -18,7 +18,6 @@ const noPillRadiusOnStatic = require("../../eslint-rules/no-pill-radius-on-stati
 const noOklch = require("../../eslint-rules/no-oklch-outside-web-tokens.cjs")
 const noFullbleedButton = require("../../eslint-rules/no-fullbleed-button.cjs")
 const maxButtonWords = require("../../eslint-rules/max-button-words.cjs")
-const maxButtonWordControls = require("../../eslint-rules/_max-button-word-controls.cjs")
 const noTextIconAction = require("../../eslint-rules/no-text-icon-action.cjs")
 const animatePresenceExit = require("../../eslint-rules/animate-presence-exit.cjs")
 const animatePresenceStableKey = require("../../eslint-rules/animate-presence-stable-key.cjs")
@@ -70,6 +69,19 @@ const LIE_2_EXCEPTIONS = [
   "__tests__/screens/login-keyboard-geometry.test.tsx",
   "__tests__/scripts/configure-android-release-signing.test.ts",
   "__tests__/scripts/widget-header.test.ts",
+]
+
+const maxButtonWordControls = [
+  { name: "button", labelProps: ["children"] },
+  { name: "PillButton", labelProps: ["children", "label"], iconOnly: true },
+  { name: "Button", labelProps: ["children", "label"], iconOnly: true },
+  { name: "Chip", labelProps: ["children"] },
+  { name: "Pressable", labelProps: ["children"], roles: ["button", "tab", "menuitem"] },
+  { name: "SegmentedControl", collectionProps: ["options"] },
+  { name: "BottomTabBar", collectionProps: ["items"] },
+  { name: "ListRow", labelProps: ["title", "action.label"], iconAction: true },
+  // Ruling 7 of #2121: a quick option is an answer of at most 4 words, and the destination action of a result dialog takes 4.
+  { name: "ResultDialog", labelProps: ["primaryLabel"], maxWords: 4 },
 ]
 
 // https://github.com/expo/expo/issues/43758 — eslint-config-expo@56 bundles react-hooks v7 and
@@ -177,6 +189,12 @@ module.exports = defineConfig([
     rules: {
       "local/action-rows": "error",
       "local/no-comments": "error",
+      // DESIGN.md's spacing scale is cross-platform, but this rule was registered
+      // ONLY in apps/web, so mobile spacing was completely ungated while AGENTS.md
+      // described the gate without any platform qualifier. `error` from the start;
+      // pre-existing mobile violations ride the committed suppressions baseline
+      // so only new or changed code fails.
+      // https://github.com/thomasluizon/orbit-ui-mobile/issues/539
       "local/spacing-scale": "error",
       "local/no-gorhom-sheet": "error",
       "local/no-fullbleed-button": ["error", { flagFullWidthProp: true }],

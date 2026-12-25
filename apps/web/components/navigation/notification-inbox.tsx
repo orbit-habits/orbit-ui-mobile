@@ -53,13 +53,11 @@ export function NotificationInbox() {
   }
 
   const back = <TopBar onBack={() => goBack('/')} backLabel={t('common.back')} />
-  // WHY: A read that fails and starts again sets the query back to pending, so the skeleton would return in a loop and the error would never stay. https://tanstack.com/query/v5/docs/framework/react/guides/query-retries
-  const failedBefore = !inbox.data && inbox.errorUpdateCount > 0
-  if (inbox.isLoading && !failedBefore) return <PageSkeleton shape="list" label={t('common.loading')} top={back} />
+  if (inbox.isLoading) return <PageSkeleton shape="list" label={t('common.loading')} top={back} />
   if (inbox.visibleNotifications.length === 0) {
-    const failed = inbox.isError || failedBefore
+    const failed = inbox.isError
     return <MomentScreen announce={failed ? 'alert' : undefined} top={back} scene={{ act: 'line', options: { target: 'sky', props: ['bottle', 'glass'], gap: 3 } }}
-      title={t(failed ? 'notifications.loadError' : 'notifications.empty')} ways={failed ? <RetryWay label={t('common.retry')} loading={inbox.isFetching} focusableWhenLoading onRetry={() => void inbox.refetch()} /> : undefined} />
+      title={t(failed ? 'notifications.loadError' : 'notifications.empty')} ways={failed ? <RetryWay label={t('common.retry')} onRetry={() => void inbox.refetch()} /> : undefined} />
   }
   const unreadCount = inbox.visibleUnreadCount
   const title = unreadCount > 0 ? `${t('notifications.title')}|${t('notifications.newCount', { count: unreadCount })}` : t('notifications.title')
@@ -89,7 +87,7 @@ export function NotificationInbox() {
         onDelete={() => requestDeleteNotification(selected)} /> : null}
       <ConfirmSheet open={confirmOpen} title={t('notifications.deleteAllAction')}
         message={t('notifications.deleteAllConfirmDescription', { count: Math.max(inbox.visibleNotifications.length, (inbox.data?.totalCount ?? 0) - inbox.pendingDeleteIds.length) })}
-        confirmLabel={t('notifications.deleteAllAction')} minimumActionHeight={48} destructive
+        confirmLabel={t('notifications.deleteAllAction')} minimumActionHeight={48} destructive inlineActions
         onCancel={() => setConfirmOpen(false)}
         onConfirm={() => {
           setConfirmOpen(false)

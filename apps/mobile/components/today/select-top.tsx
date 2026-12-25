@@ -1,7 +1,6 @@
 import { StyleSheet, Text, View } from 'react-native'
 import { useTranslation } from 'react-i18next'
 import { Press } from '@/components/kit/press'
-import { SIZES } from '@/components/kit/sizes'
 import { TopTool } from '@/components/kit/top-bar'
 import { usePaperTokens } from '@/components/kit/paper'
 import { X } from '@/components/ui/icons'
@@ -24,7 +23,7 @@ export function SelectTop({ count, allSelected, onClose, onSelectAll, onDeselect
 }
 
 const styles = StyleSheet.create({
-  pick: { flexDirection: 'row', alignItems: 'center', minHeight: 48, paddingHorizontal: SIZES.top.side, gap: 8 },
+  pick: { flexDirection: 'row', alignItems: 'center', minHeight: 48, paddingHorizontal: 12, gap: 8 },
   pickCount: { flex: 1 },
-  pickAll: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 12 },
+  pickAll: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 8 },
 })

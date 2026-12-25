@@ -57,21 +57,16 @@ export function invalidateAccountEvent(
   }
 }
 
-/**
- * Reads the account data from before `coveredSince` again. A replay cursor covers each change, so then only the
- * profile past its stale time is read again: its AI usage starts over at midnight, and no change event tells that.
- */
 export function invalidateAccountQueriesBefore(
   queryClient: Pick<QueryClient, 'getQueryCache' | 'invalidateQueries'>,
-  coveredSince: number,
+  mountedAt: number,
   hasReplayCursor = false,
 ): void {
-  const isStaleProfile = (query: Query) =>
-    query.queryKey[0] === profileKeys.all[0] && query.isStaleByTime(QUERY_STALE_TIMES.profile)
   const predicate = (query: Query) =>
     query.state.dataUpdatedAt > 0
+      && query.state.dataUpdatedAt < mountedAt
       && query.state.fetchStatus === 'idle'
-      && ((!hasReplayCursor && query.state.dataUpdatedAt < coveredSince) || isStaleProfile(query))
+      && (!hasReplayCursor || query.isStaleByTime(QUERY_STALE_TIMES.profile))
   const queryKeys = hasReplayCursor ? [profileKeys.all] : TODAY_KEYS
   for (const queryKey of queryKeys) {
     if (queryClient.getQueryCache().findAll({ queryKey, predicate }).length > 0) {

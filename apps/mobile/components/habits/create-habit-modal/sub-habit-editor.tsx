@@ -5,7 +5,7 @@ import { AddLine } from '@/components/kit/add-line'
 import { View } from 'react-native'
 import { useTranslation } from 'react-i18next'
 import { MAX_HABIT_TITLE_LENGTH, MAX_SUB_HABITS } from '@orbit/shared/validation'
-import { usePaperTokens } from '@/components/kit/paper'
+import type { createTokensV2 } from '@/lib/theme'
 
 export interface SubHabitEntry {
   id: string
@@ -19,11 +19,11 @@ interface SubHabitEditorProps {
   onUpdateSubHabit: (id: string, value: string) => void
   onRemoveSubHabit: (id: string) => void
   onAddSubHabit: () => void
+  tokens: ReturnType<typeof createTokensV2>
 }
 
-export function SubHabitEditor({ task = false, subHabits, proposedItemCount = 0, onUpdateSubHabit, onRemoveSubHabit, onAddSubHabit }: Readonly<SubHabitEditorProps>) {
+export function SubHabitEditor({ task = false, subHabits, proposedItemCount = 0, onUpdateSubHabit, onRemoveSubHabit, onAddSubHabit, tokens }: Readonly<SubHabitEditorProps>) {
   const { t } = useTranslation()
-  const tokens = usePaperTokens()
   return (
     <View style={{ gap: 4 }}>
       {subHabits.map((entry, index) => (

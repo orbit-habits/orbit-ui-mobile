@@ -57,7 +57,7 @@ describe('habit read facts', () => {
 
   it('says which day each reminder rings', () => {
     const { rows } = render(createMockHabit({ dueTime: null, reminderEnabled: true, reminderTimes: [], scheduledReminders: [{ when: 'day_before', time: '20:00' }, { when: 'same_day', time: '08:00' }] }))
-    expect(rows.find((row) => row.props.title === 'habits.detail.reminders')!.props.description).toBe('20:00, habits.detail.reminderDayBefore · 08:00, habits.detail.reminderSameDay')
+    expect(rows.find((row) => row.props.title === 'habits.detail.reminders')!.props.description).toBe('20:00 habits.detail.reminderDayBefore · 08:00 habits.detail.reminderSameDay')
   })
 
   it('says the year of a day that is not in this year', () => {

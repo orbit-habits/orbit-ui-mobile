@@ -36,8 +36,8 @@ const mocks = vi.hoisted(() => ({
   setup: vi.fn<(name: string, run: (fixtures: { page: Page }) => Promise<void>) => void>(),
   authenticate: vi.fn(),
   onboardingActions: {
-    createHabit: vi.fn(), updateHabit: vi.fn(),
-    deferPushRegistration: vi.fn(),
+    createHabit: vi.fn(), updateHabit: vi.fn(), createHabitsBulk: vi.fn(), logHabit: vi.fn(),
+    createGoal: vi.fn(), setWeekStartDay: vi.fn(), deferPushRegistration: vi.fn(),
     recordCompletion: vi.fn(), finishOnboarding: vi.fn(),
   },
   loadingToday: false,

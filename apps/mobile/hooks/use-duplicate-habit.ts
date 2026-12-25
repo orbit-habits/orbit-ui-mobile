@@ -1,12 +1,12 @@
 import type { HabitListSnapshots } from '@orbit/shared/query'
 import { useQueryClient } from '@tanstack/react-query'
 import { useHabitMutation } from './use-habit-mutation'
-import { habitKeys,habitListMutationKey,updateCachedHabitLists,restoreCachedHabitLists } from '@orbit/shared/query'
+import { habitKeys,habitListMutationKey } from '@orbit/shared/query'
 import { API } from '@orbit/shared/api'
 import { type QueuedMarker,createTempEntityId } from '@/lib/offline-mutations'
 import { performQueuedApiMutation } from '@/lib/queued-api-mutation'
 import { optimisticInsertHabit } from '@/lib/habit-optimistic-helpers'
-import { snapshotHabitLists,buildOptimisticDuplicateHabit,adjustHabitCount,finalizeHabitMutation } from '@/lib/habit-mutation-helpers'
+import { snapshotHabitLists,buildOptimisticDuplicateHabit,updateHabitLists,adjustHabitCount,restoreHabitLists,finalizeHabitMutation } from '@/lib/habit-mutation-helpers'
 
 export function useDuplicateHabit() {
   const queryClient = useQueryClient()
@@ -38,7 +38,7 @@ export function useDuplicateHabit() {
       const optimisticDuplicate = buildOptimisticDuplicateHabit(queryClient, habitId, tempId)
 
       if (optimisticDuplicate) {
-        updateCachedHabitLists(queryClient, (items) => optimisticInsertHabit(items, optimisticDuplicate))
+        updateHabitLists(queryClient, (items) => optimisticInsertHabit(items, optimisticDuplicate))
         adjustHabitCount(queryClient, 1)
       }
 
@@ -47,7 +47,7 @@ export function useDuplicateHabit() {
 
     onError: (_err, _vars, context) => {
       if (!context) return
-      restoreCachedHabitLists(queryClient, context.previousLists)
+      restoreHabitLists(queryClient, context.previousLists)
       if (context.tempId) {
         adjustHabitCount(queryClient, -1)
       }

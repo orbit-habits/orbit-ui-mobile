@@ -44,11 +44,9 @@ describe('onboarding draft store', () => {
   it('builds an apply payload from buffered answers', () => {
     const store = makeStore()
     store.getState().bufferHabit({ title: 'Drink water', frequencyUnit: 'Day' })
-    store.setState({
-      firstLog: { habitIndex: 0, date: '2026-07-05' },
-      goal: { title: 'Run 100km', targetValue: 100, unit: 'km' },
-      weekStartDay: 0,
-    })
+    store.getState().bufferFirstLog(0, '2026-07-05')
+    store.getState().bufferGoal({ title: 'Run 100km', targetValue: 100, unit: 'km' })
+    store.getState().bufferWeekStartDay(0)
 
     const payload = store.getState().buildApplyPayload()
 

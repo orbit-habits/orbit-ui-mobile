@@ -6,7 +6,6 @@ import { resolveMotionPreset } from '@orbit/shared/theme'
 import { useListBulk, useListScope } from '@/components/motion/list-motion'
 import { afterPaint } from '@/lib/after-paint'
 import { observeResize } from '@/lib/shared-resize-observer'
-import type { RowRoom } from '@/lib/text-lines'
 import { useViewportMatch } from '@/hooks/use-viewport-match'
 import { rowsEngine } from './rows-engine'
 
@@ -22,7 +21,7 @@ export interface VirtualRow {
 
 export interface VirtualRowsProps<Row extends VirtualRow> {
   rows: readonly Row[]
-  estimate: (row: Row, room: RowRoom) => number
+  estimate: (row: Row) => number
   renderRow: (row: Row) => ReactNode
   still?: boolean
   keepKey?: string | null
@@ -37,12 +36,12 @@ const RowContent = memo(function RowContent({ row, renderRow }: Readonly<{ row: 
   return renderRow(row)
 })
 
-interface Place extends RowRoom {
+interface Place {
   scroller: HTMLElement | null
   margin: number
 }
 
-const NO_PLACE: Place = { scroller: null, margin: 0, width: 0, rem: 16 }
+const NO_PLACE: Place = { scroller: null, margin: 0 }
 
 function scrollerOf(list: HTMLElement) {
   let outer: HTMLElement | null = null
@@ -56,9 +55,7 @@ function scrollerOf(list: HTMLElement) {
 
 function placeOf(list: HTMLElement): Place {
   const scroller = scrollerOf(list)
-  if (!scroller) return NO_PLACE
-  const { top, width } = list.getBoundingClientRect()
-  return { scroller, margin: Math.round(top - scroller.getBoundingClientRect().top + scroller.scrollTop), width, rem: Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || NO_PLACE.rem }
+  return scroller ? { scroller, margin: Math.round(list.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop) } : NO_PLACE
 }
 
 function useListPlace(listRef: { current: HTMLElement | null }, rows: readonly VirtualRow[], scope: string) {
@@ -66,7 +63,7 @@ function useListPlace(listRef: { current: HTMLElement | null }, rows: readonly V
   useLayoutEffect(() => {
     const read = () => {
       const next = listRef.current ? placeOf(listRef.current) : NO_PLACE
-      setPlace((now) => (now.scroller === next.scroller && now.margin === next.margin && now.width === next.width && now.rem === next.rem ? now : next))
+      setPlace((now) => (now.scroller === next.scroller && now.margin === next.margin ? now : next))
     }
     const unobserve = listRef.current ? observeResize(listRef.current, read) : null
     window.addEventListener('resize', read)
@@ -81,8 +78,6 @@ function useListPlace(listRef: { current: HTMLElement | null }, rows: readonly V
 /**
  * A list of any length that mounts only the rows near the screen, so that no interaction costs more in a long list.
  * Keep the identity of `rows` and `renderRow` while the content stays the same: a scroll then renders only the rows that enter.
- * `estimate` gives the height of a row before the browser places it, from its words and the width of the list. A height that is wrong moves the rows below it when the real one arrives.
- * The list reads it again only for new `rows` or a new width.
  * `keepKey` stays mounted out of the window, for example while a person drags it, and paints over its neighbors.
  * `startKey` is the row that the list opens at, with the row above it in view.
  * Home and End move the focus between the `edgeControl` of the first and of the last row. The list follows the nearest parent
@@ -95,7 +90,7 @@ export function VirtualRows<Row extends VirtualRow>({ rows, estimate, renderRow,
   const scope = useListScope()
   const bulk = useListBulk()
   const listRef = useRef<HTMLDivElement | null>(null)
-  const { scroller, margin, width, rem } = useListPlace(listRef, rows, scope)
+  const { scroller, margin } = useListPlace(listRef, rows, scope)
   const [focusedKey, setFocusedKey] = useState<string | null>(null)
   const [edgeKey, setEdgeKey] = useState<string | null>(null)
   // WHY: the first picture of a list draws only the rows of the screen, and the rows round it come after that picture, in short steps that a press can stop. https://web.dev/articles/optimize-long-tasks
@@ -106,14 +101,11 @@ export function VirtualRows<Row extends VirtualRow>({ rows, estimate, renderRow,
   useEffect(() => more < steps ? afterPaint(() => startTransition(() => setDrawn({ scope, more: more + 1 }))) : undefined, [scope, more, steps])
   const places = useMemo(() => new Map(rows.map((row, index) => [row.key, index])), [rows])
   const kept = [focusedKey, keepKey, edgeKey].flatMap((key) => key === null ? [] : places.get(key) ?? [])
-  const expected = useRef(new Set<string>())
   const virtualizer = useVirtualizer<HTMLElement, HTMLDivElement>({
     count: rows.length,
     getScrollElement: () => scroller,
-    estimateSize: useCallback((index: number) => Math.round(estimate(rows[index]!, { width, rem })), [estimate, rows, width, rem]),
-    // WHY: only a new `getItemKey` makes the engine read the expected heights again, and they follow the width of the list. https://tanstack.com/virtual/latest/docs/api/virtualizer
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- the width and the text size are not read here, and a new one must give a new function
-    getItemKey: useCallback((index: number) => rows[index]!.key, [rows, width, rem]),
+    estimateSize: useCallback((index: number) => estimate(rows[index]!), [estimate, rows]),
+    getItemKey: useCallback((index: number) => rows[index]!.key, [rows]),
     // WHY: the scroller takes its height from its content, so it has none before the first rows: the screen is the largest window. https://developer.mozilla.org/en-US/docs/Web/CSS/flex-shrink
     observeElementRect: (_, report) => {
       const read = () => report({ width: window.innerWidth, height: window.innerHeight })
@@ -121,17 +113,9 @@ export function VirtualRows<Row extends VirtualRow>({ rows, estimate, renderRow,
       window.addEventListener('resize', read)
       return () => window.removeEventListener('resize', read)
     },
-    measureElement: (element, entry, instance) => {
-      const key = element.dataset.rowKey!
-      if (entry) {
-        expected.current.delete(key)
-        return measureElement(element, entry, instance)
-      }
-      const measured = instance.itemSizeCache.get(key)
-      if (measured !== undefined) return measured
-      expected.current.add(key)
-      return instance.options.estimateSize(instance.indexFromElement(element))
-    },
+    measureElement: (element, entry, instance) => entry
+      ? measureElement(element, entry, instance)
+      : instance.itemSizeCache.get(element.dataset.rowKey!) ?? instance.options.estimateSize(instance.indexFromElement(element)),
     initialRect: { width: 0, height: 800 },
     rangeExtractor: (range: Range) => short && more === steps
       ? Array.from({ length: range.count }, (_, index) => index)
@@ -142,18 +126,6 @@ export function VirtualRows<Row extends VirtualRow>({ rows, estimate, renderRow,
     scrollMargin: margin,
     directDomUpdates: true,
   })
-  // WHY: the engine keeps the height that a row gives when it is drawn as a measured one, and a row drawn before the list has a width gives a wrong one. https://tanstack.com/virtual/latest/docs/api/virtualizer
-  const forgetExpected = useEffectEvent(() => {
-    const wrong = [...expected.current].filter((key) => {
-      const index = places.get(key)
-      return index === undefined || virtualizer.itemSizeCache.get(key) !== virtualizer.options.estimateSize(index)
-    })
-    expected.current.clear()
-    if (wrong.length === 0) return
-    wrong.forEach((key) => virtualizer.itemSizeCache.delete(key))
-    virtualizer.measure({ keepMeasured: true })
-  })
-  useLayoutEffect(() => { if (width > 0) forgetExpected() }, [width, rem])
   useRowMotion(listRef, rows, scope, still || bulk)
   const openAtStart = useEffectEvent(() => {
     const start = startKey === null ? undefined : places.get(startKey)

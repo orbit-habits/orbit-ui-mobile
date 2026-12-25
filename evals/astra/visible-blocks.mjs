@@ -6,7 +6,7 @@ const shared = Object.assign({}, ...await Promise.all([
   'chat/account-rows-core', 'chat/metrics-card-core', 'chat/habit-ranking-core', 'chat/habit-list-core',
   'chat/day-summary-core', 'chat/read-block-core', 'chat/record-list-core', 'chat/answer-block-controller',
   'chat/gamification-card-core', 'utils/goal-metrics', 'utils/progress', 'utils/streak-week', 'utils/completion-series', 'types/chat',
-  'chat/block-kinds', 'chat/habit-month', 'utils/calendar-month', 'chat/figure-card-core', 'chat/chart-card-core',
+  'chat/block-kinds', 'chat/habit-month', 'utils/calendar-month', 'chat/figure-card-core',
 ].map((path) => tsImport(`../../packages/shared/src/${path}.ts`, import.meta.url))))
 
 function habitList(card, { t }) {
@@ -197,13 +197,9 @@ function habitMonth(card, { t, locale }) {
       }),
   })) }
 }
-function chartBlock(block, { t, locale }) {
-  const { title, unit, rows } = shared.getChartView(block, locale)
-  return { title: title || t('chat.chart.title'), unit: unit || undefined, figures: rows.map(({ label, value }) => ({ label, value })) }
-}
 const renderers = shared.createChatBlockRegistry({ habitList, goalList, metrics, periodTotal, periodComparison, periodInsight, daySummary, streak,
   gamification, calendar, habitMonth, recordList, accountRows, habitRanking, choice: (card, options) => answerBlock(card, options, 'choice'),
-  pickList: (card, options) => answerBlock(card, options, 'pickList'), question: questionBlock, chart: chartBlock,
+  pickList: (card, options) => answerBlock(card, options, 'pickList'), question: questionBlock,
   habitSuggestions: (block, { locale }) => JSON.parse(suggestionAnswer([{ type: 'block', kind: 'habitSuggestions', block }], locale)).parts[0].block,
   oneSmallStep: (block, { locale }) => JSON.parse(startingStepAnswer([{ type: 'block', kind: 'oneSmallStep', block }], locale)).parts[0].block,
 })

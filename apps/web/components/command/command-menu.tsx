@@ -16,6 +16,7 @@ import { useHabitSearch } from '@/hooks/use-habit-search'
 import { useAccountScopedState } from '@/hooks/use-session-reset'
 import { Searching } from '@/components/search/search-states'
 
+import { useAppToast } from '@/hooks/use-app-toast'
 import { useOffline } from '@/hooks/use-offline'
 import { useLogHabit, useSkipHabit } from '@/hooks/use-habit-logging'
 import { CommandHabitSections, commandHabitValue } from './command-habit-items'
@@ -52,6 +53,8 @@ export function CommandMenu({ navItems, onCreateHabit, onClose }: Readonly<Comma
   const router = useRouter()
   const [page, setPage] = useAccountScopedState<SearchCommandPage>(null)
   const { createRefusal, createHabit } = useCreateRefusal(onCreateHabit, onClose)
+  const { showError } = useAppToast()
+  const onActionError = () => showError(t('errors.updateHabit'))
   const logHabit = useLogHabit()
   const skipHabit = useSkipHabit()
   const { data, query, today } = search
@@ -80,7 +83,7 @@ export function CommandMenu({ navItems, onCreateHabit, onClose }: Readonly<Comma
   function chooseHabit(id: string) {
     if (logHabit.isPending || skipHabit.isPending) return
     if (page === 'log') logHabit.mutate({ habitId: id, intent: 'log' }, { onSuccess: () => { back(); onClose() } })
-    else if (page === 'skip') skipHabit.mutate({ habitId: id }, { onSuccess: () => { back(); onClose() } })
+    else if (page === 'skip') skipHabit.mutate({ habitId: id }, { onSuccess: () => { back(); onClose() }, onError: onActionError })
     else run(() => router.push(`/habits/${id}`))
   }
   function handleKeyDown(event: KeyboardEvent<HTMLDivElement>) {

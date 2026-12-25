@@ -1,7 +1,6 @@
 'use client'
 
-import { useCallback, useLayoutEffect, useState, useSyncExternalStore, type RefCallback } from 'react'
-import { flushSync } from 'react-dom'
+import { useCallback, useEffect, useState, useSyncExternalStore, type RefCallback } from 'react'
 import { getHabitInlineDepthLimit, habitRowMetaNeedsSupportingLine } from '@orbit/shared/utils'
 
 const listeners = new Set<() => void>()
@@ -88,7 +87,7 @@ export function useHabitRowMetadataFit(signature: string, largeText: boolean, me
     }
   }, [measureRef])
   const [narrow, setNarrow] = useState(false)
-  useLayoutEffect(() => {
+  useEffect(() => {
     if (!row) return
     const content = row.querySelector('[data-habit-row-title-block]')
     const tokens = Array.from(row.querySelectorAll('[data-habit-row-meta-token]'))
@@ -99,9 +98,7 @@ export function useHabitRowMetadataFit(signature: string, largeText: boolean, me
       for (const { target, borderBoxSize } of entries) widths.set(target, borderBoxSize[0]!.inlineSize)
       const available = widths.get(content) ?? 0
       if (available <= 0) return
-      const next = habitRowMetaNeedsSupportingLine(tokens.map((token) => widths.get(token) ?? 0), available, hasDescription)
-      // WHY: the sizes come before the paint, so a row that needs two lines has them in its first picture. https://react.dev/reference/react-dom/flushSync
-      if (next !== narrow) flushSync(() => setNarrow(next))
+      setNarrow(habitRowMetaNeedsSupportingLine(tokens.map((token) => widths.get(token) ?? 0), available, hasDescription))
     })
     for (const element of [content, ...tokens]) observer.observe(element)
     return () => observer.disconnect()

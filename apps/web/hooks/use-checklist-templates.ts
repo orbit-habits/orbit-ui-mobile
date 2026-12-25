@@ -1,7 +1,8 @@
 'use client'
 
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { addChecklistTemplateHandlers, checklistTemplateKeys, QUERY_STALE_TIMES, removeChecklistTemplateHandlers } from '@orbit/shared/query'
+import { checklistTemplateKeys, QUERY_STALE_TIMES } from '@orbit/shared/query'
+import { createClientId } from '@orbit/shared/utils'
 import type {
   ChecklistTemplate,
   CreateChecklistTemplateRequest,
@@ -22,6 +23,10 @@ export function useChecklistTemplates() {
   })
 }
 
+function createOptimisticTemplateId(): string {
+  return createClientId('optimistic')
+}
+
 export function useCreateChecklistTemplate() {
   const queryClient = useQueryClient()
 
@@ -33,7 +38,34 @@ export function useCreateChecklistTemplate() {
   >({
     mutationFn: (data, intendedAccountId) => createChecklistTemplateAction(data, intendedAccountId),
 
-    ...addChecklistTemplateHandlers(queryClient),
+    onMutate: async (data) => {
+      await queryClient.cancelQueries({ queryKey: checklistTemplateKeys.lists() })
+
+      const previous = queryClient.getQueryData<ChecklistTemplate[]>(
+        checklistTemplateKeys.lists(),
+      )
+
+      const placeholder: ChecklistTemplate = {
+        id: createOptimisticTemplateId(),
+        name: data.name,
+        items: data.items,
+      }
+
+      queryClient.setQueryData<ChecklistTemplate[]>(
+        checklistTemplateKeys.lists(),
+        (old) => (old ? [...old, placeholder] : [placeholder]),
+      )
+
+      return { previous }
+    },
+
+    onError: (_err, _data, context) => {
+      queryClient.setQueryData(checklistTemplateKeys.lists(), context?.previous)
+    },
+
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: checklistTemplateKeys.lists() })
+    },
   })
 }
 
@@ -48,6 +80,26 @@ export function useDeleteChecklistTemplate() {
   >({
     mutationFn: (id, intendedAccountId) => deleteChecklistTemplateAction(id, intendedAccountId),
 
-    ...removeChecklistTemplateHandlers(queryClient),
+    onMutate: async (id) => {
+      await queryClient.cancelQueries({ queryKey: checklistTemplateKeys.lists() })
+
+      const previous = queryClient.getQueryData<ChecklistTemplate[]>(
+        checklistTemplateKeys.lists(),
+      )
+
+      queryClient.setQueryData<ChecklistTemplate[]>(checklistTemplateKeys.lists(), (old) =>
+        old ? old.filter((tpl) => tpl.id !== id) : old,
+      )
+
+      return { previous }
+    },
+
+    onError: (_err, _id, context) => {
+      queryClient.setQueryData(checklistTemplateKeys.lists(), context?.previous)
+    },
+
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: checklistTemplateKeys.lists() })
+    },
   })
 }

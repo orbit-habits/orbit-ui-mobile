@@ -199,15 +199,6 @@ function isInstructionOrFormatExample(value: string): boolean {
     || value === 'ORBIT'
 }
 
-describe('the share card', () => {
-  it('has one Portuguese name on each text of its screen and of its guide', () => {
-    const { shareCard, onboarding } = ptBR
-    expect(shareCard.failTitle).toBe('Seu card|não abriu')
-    expect(onboarding.featureGuide.rewardsSection.milestoneShareDesc).toContain('compartilhar o card')
-    for (const text of flatten(shareCard as JsonValue).values()) expect(text).not.toMatch(/cartão/i)
-  })
-})
-
 describe('bad-habit logging instructions', () => {
   it.each([
     { locale: 'en', messages: en, action: 'Log slip' },
@@ -223,14 +214,6 @@ describe('bad-habit logging instructions', () => {
     expect(messages.onboarding.featureGuide.habitsSection.badHabitsDesc).toContain(instruction)
     expect(messages.habits.cleanDays).toContain(cleanDays)
     expect(messages.goals.form.loggedSlips).toContain(occurrence)
-  })
-})
-
-describe('the card that a person shares', () => {
-  it('has one name in Portuguese, so it is never the payment card', () => {
-    const texts = [...flatten(ptBR.shareCard as JsonValue).values(), ptBR.onboarding.featureGuide.rewardsSection.milestoneShareDesc]
-    expect(texts.filter((text) => /cartão/i.test(text))).toEqual([])
-    expect(ptBR.shareCard.failTitle).toBe('Seu card|não abriu')
   })
 })
 

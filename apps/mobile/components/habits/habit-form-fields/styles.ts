@@ -12,6 +12,225 @@ function fgTint(tokens: AppTokens, alpha: number): string {
   return `rgba(${red}, ${green}, ${blue}, ${alpha})`;
 }
 
+export function createSectionStyles(tokens: AppTokens) {
+  return StyleSheet.create({
+    container: {
+      borderRadius: 14,
+      borderWidth: 1,
+      borderColor: tokens.hairline,
+      padding: SPACING.s16,
+      backgroundColor: tokens.bgField,
+      gap: 12,
+    },
+    headerRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      gap: 12,
+    },
+    headerLeft: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 8,
+    },
+    headerLabel: {
+      fontFamily: "Geist_500Medium",
+      fontSize: 14,
+      color: tokens.fg1,
+    },
+    body: {
+      gap: 12,
+    },
+    chipsRow: {
+      flexDirection: "row",
+      flexWrap: "wrap",
+      gap: 8,
+      paddingBottom: SPACING.s8,
+    },
+    chip: {
+      maxWidth: '100%',
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 4,
+      paddingHorizontal: SPACING.s12,
+      paddingVertical: SPACING.s8,
+      borderRadius: 12,
+      backgroundColor: tintFromPrimary(tokens, 0.12),
+    },
+    chipText: {
+      flexShrink: 1,
+      fontFamily: "Geist_500Medium",
+      fontSize: 12,
+      color: tokens.fg1,
+    },
+    hintText: {
+      fontFamily: "Geist_400Regular",
+      fontSize: 14,
+      color: tokens.fg3,
+    },
+    addButton: {
+      minHeight: TOUCH_TARGET_MIN,
+      minWidth: TOUCH_TARGET_MIN,
+      overflow: "hidden",
+      flexDirection: "row",
+      alignItems: "center",
+      alignSelf: "flex-start",
+      gap: 8,
+      paddingHorizontal: SPACING.s12,
+      paddingVertical: SPACING.s8,
+      borderRadius: radius.full,
+      backgroundColor: tokens.bgElev,
+      borderWidth: 1,
+      borderColor: tokens.hairline,
+    },
+    addButtonText: {
+      fontFamily: "Geist_500Medium",
+      fontSize: 14,
+      color: tokens.fg2,
+    },
+    dropdown: {
+      borderRadius: 14,
+      borderWidth: 1,
+      borderColor: tokens.hairline,
+      backgroundColor: tokens.bgSheet,
+      padding: SPACING.s4,
+      marginTop: SPACING.s8,
+    },
+    dropdownItem: {
+      justifyContent: "center",
+      minHeight: TOUCH_TARGET_MIN,
+      paddingHorizontal: SPACING.s12,
+      paddingVertical: SPACING.s12,
+      borderRadius: 12,
+      overflow: "hidden",
+    },
+    dropdownItemText: {
+      fontFamily: "Geist_400Regular",
+      fontSize: 14,
+      color: tokens.fg1,
+    },
+    dropdownItemTextAccent: {
+      fontFamily: "Geist_500Medium",
+      fontSize: 14,
+      color: tokens.fg1,
+    },
+    customRow: {
+      flexDirection: "row",
+      flexWrap: "wrap",
+      alignItems: "flex-end",
+      gap: 8,
+      paddingHorizontal: SPACING.s8,
+      paddingVertical: SPACING.s8,
+    },
+    customInput: {
+      width: 80,
+      minHeight: TOUCH_TARGET_MIN,
+      backgroundColor: tokens.bgField,
+      color: tokens.fg1,
+      borderRadius: 12,
+      paddingVertical: SPACING.s8,
+      paddingHorizontal: SPACING.s12,
+      fontFamily: "Geist_400Regular",
+      fontSize: 16,
+    },
+    customAddButton: {
+      width: TOUCH_TARGET_MIN,
+      height: TOUCH_TARGET_MIN,
+      borderRadius: radius.full,
+      overflow: "hidden",
+      backgroundColor: tokens.primary,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    limitText: {
+      fontFamily: "Geist_400Regular",
+      fontSize: 14,
+      color: tokens.fg3,
+    },
+    formBody: {
+      gap: 12,
+    },
+    whenRow: {
+      flexDirection: "row",
+      gap: 8,
+    },
+    whenButton: {
+      minHeight: TOUCH_TARGET_MIN,
+      minWidth: TOUCH_TARGET_MIN,
+      justifyContent: "center",
+      flex: 1,
+      paddingHorizontal: SPACING.s12,
+      paddingVertical: SPACING.s8,
+      borderRadius: radius.full,
+      overflow: "hidden",
+      backgroundColor: tokens.bgField,
+      alignItems: "center",
+    },
+    whenButtonActive: {
+      backgroundColor: tintFromPrimary(tokens, 0.12),
+    },
+    whenButtonPressed: {
+      backgroundColor: tokens.bgHover,
+    },
+    whenButtonText: {
+      fontFamily: "Geist_500Medium",
+      fontSize: 14,
+      color: tokens.fg3,
+    },
+    whenButtonTextPressed: {
+      color: tokens.fg2,
+    },
+    whenButtonTextActive: {
+      color: tokens.fg1,
+    },
+    timeRow: {
+      gap: 8,
+    },
+    timeControls: { alignItems: "center", flexDirection: "row", gap: 8, justifyContent: "flex-end" },
+    timeAddButton: {
+      minHeight: TOUCH_TARGET_MIN,
+      minWidth: TOUCH_TARGET_MIN,
+      justifyContent: "center",
+      paddingHorizontal: SPACING.s12,
+      paddingVertical: SPACING.s8,
+      borderRadius: radius.full,
+      backgroundColor: tokens.primary,
+    },
+    timeAddButtonText: {
+      fontFamily: "Geist_500Medium",
+      fontSize: 14,
+      color: tokens.fgOnPrimary,
+    },
+    timeCancelButton: {
+      width: TOUCH_TARGET_MIN,
+      height: TOUCH_TARGET_MIN,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    slipDescription: {
+      fontFamily: "Geist_400Regular",
+      fontSize: 14,
+      color: tokens.fg3,
+      marginLeft: SPACING.s32,
+    },
+    disabledSwitch: {
+      width: 48,
+      height: 28,
+      borderRadius: radius.full,
+      backgroundColor: tokens.bgElev2,
+      opacity: 0.5,
+      justifyContent: "center",
+      paddingHorizontal: SPACING.s4,
+    },
+    disabledThumb: {
+      width: 22,
+      height: 22,
+      borderRadius: radius.full,
+      backgroundColor: tokens.fgOnPrimary,
+    },
+  });
+}
+
 export function createStyles(tokens: AppTokens) {
   return StyleSheet.create({
     container: {

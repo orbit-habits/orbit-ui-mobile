@@ -170,30 +170,28 @@ export function getRecentlyCompletedIdsForDate(
   return ids
 }
 
-export function addRecentCompletions(
+export function addRecentCompletion(
   previous: ReadonlyMap<string, Set<string>>,
-  habitIds: readonly string[],
+  habitId: string,
   date: string,
 ): Map<string, Set<string>> {
   const next = new Map(previous)
-  for (const habitId of habitIds) next.set(habitId, new Set(previous.get(habitId)).add(date))
+  next.set(habitId, new Set(previous.get(habitId)).add(date))
   return next
 }
 
-export function removeRecentCompletions(
+export function removeRecentCompletion(
   previous: Map<string, Set<string>>,
-  habitIds: readonly string[],
+  habitId: string,
   date: string,
 ): Map<string, Set<string>> {
-  const marked = habitIds.filter((habitId) => previous.get(habitId)?.has(date))
-  if (marked.length === 0) return previous
+  const dates = previous.get(habitId)
+  if (!dates?.has(date)) return previous
   const next = new Map(previous)
-  for (const habitId of marked) {
-    const remainingDates = new Set(previous.get(habitId))
-    remainingDates.delete(date)
-    if (remainingDates.size > 0) next.set(habitId, remainingDates)
-    else next.delete(habitId)
-  }
+  const remainingDates = new Set(dates)
+  remainingDates.delete(date)
+  if (remainingDates.size > 0) next.set(habitId, remainingDates)
+  else next.delete(habitId)
   return next
 }
 

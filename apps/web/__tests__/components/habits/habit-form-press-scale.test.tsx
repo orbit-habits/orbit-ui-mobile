@@ -4,7 +4,7 @@ import postcss, { type Rule } from 'postcss'
 import ts from 'typescript'
 import type { ReactNode } from 'react'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { classNamesIn, compileClassRules, type CompiledClassRules } from '@/__tests__/support/compiled-class-rules'
 
 vi.mock('next-intl', () => ({ useTranslations: () => (key: string) => key, useLocale: () => 'en-US' }))
@@ -21,9 +21,12 @@ import { RadioGroup } from '@/components/ui/radio-group'
 import { RadioRow } from '@/components/ui/select-check'
 import { TimeField } from '@/components/ui/time-field'
 import { HabitChecklist } from '@/components/habits/habit-checklist'
+import { ReminderSection } from '@/components/habits/habit-form-fields/reminder-section'
+import { ScheduledReminderSection } from '@/components/habits/habit-form-fields/scheduled-reminder-section'
 import { TagEditorRow } from '@/components/habits/habit-form-fields/tag-editor-row'
 import { TagPickerRow } from '@/components/habits/habit-form-fields/tag-picker-row'
 
+const translate = ((key: string) => key) as unknown as Parameters<typeof ReminderSection>[0]['t']
 const tag = { id: 'tag-0', name: 'Health', color: '#6d5bd0' }
 
 function InFieldset({ disabled, children }: Readonly<{ disabled: boolean; children: ReactNode }>) {
@@ -61,6 +64,10 @@ const DISABLED_PRESS_CONTROLS: ReadonlyArray<readonly [string, () => HTMLElement
     view.rerender(<TagPickerRow {...props} disabled />)
     return [screen.getByRole('button', { name: 'Health' }), screen.getByRole('button', { name: 'Edit: Health' }), screen.getByRole('button', { name: 'Delete: Health' })]
   }],
+  ['the last reminder remove', () => {
+    render(<ReminderSection reminderEnabled reminderTimes={[15]} onReminderTimesChange={vi.fn()} reminderLabel={(minutes) => `${minutes} min`} t={translate} />)
+    return [screen.getByRole('button', { name: 'habits.form.removeReminder' })]
+  }],
   ['the tag editor cancel while its tag request runs (its save is the shared PillButton, which owns its press scale)', () => {
     render(<TagEditorRow value="Health" inputAriaLabel="Tag name" actionLabel="Save tag" cancelAriaLabel="Cancel tag" pending onChange={vi.fn()} onCommit={vi.fn()} onCancel={vi.fn()} />)
     expect(screen.getByRole('button', { name: 'Save tag' })).toBeDisabled()
@@ -77,6 +84,17 @@ const DISABLED_PRESS_CONTROLS: ReadonlyArray<readonly [string, () => HTMLElement
   ['the exact time clear inside the disabled timing fieldset', () => {
     render(<InFieldset disabled><TimeField label="Start" value="09:00" onChange={vi.fn()} onClear={vi.fn()} /></InFieldset>)
     return [screen.getByRole('button', { name: 'common.clear' })]
+  }],
+  ['the scheduled reminder remove inside a disabled fieldset', () => {
+    render(<InFieldset disabled><ScheduledReminderSection reminderEnabled scheduledReminders={[{ when: 'same_day', time: '09:00' }]} onSetScheduledReminders={vi.fn()} onValidationError={vi.fn()} t={translate} /></InFieldset>)
+    return [screen.getByRole('button', { name: 'habits.form.removeScheduledReminder' })]
+  }],
+  ['the reminder remove, preset and custom rows inside a disabled fieldset', () => {
+    const section = <ReminderSection reminderEnabled reminderTimes={[15, 30]} onReminderTimesChange={vi.fn()} reminderLabel={(minutes) => `${minutes} min`} t={translate} />
+    const view = render(<InFieldset disabled={false}>{section}</InFieldset>)
+    fireEvent.click(screen.getByRole('button', { name: /habits\.form\.reminderAdd/ }))
+    view.rerender(<InFieldset disabled>{section}</InFieldset>)
+    return [screen.getAllByRole('button', { name: 'habits.form.removeReminder' })[0]!, screen.getByRole('button', { name: 'habits.form.reminderAtTime' }), screen.getByRole('button', { name: 'habits.form.reminderCustom' })]
   }],
   ['the radio row inside a disabled fieldset', () => {
     render(<InFieldset disabled><FormRadioRows /></InFieldset>)

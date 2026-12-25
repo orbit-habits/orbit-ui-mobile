@@ -162,12 +162,31 @@ const baseHabitFieldsSchema = z.object({
   checklistItems: z.array(checklistItemSchema),
 })
 
-type BaseHabitFields = z.infer<typeof baseHabitFieldsSchema>
-
-export const habitScheduleChildSchema: z.ZodType<BaseHabitFields & ChildReminderFields & SearchStateFields & {
+export const habitScheduleChildSchema: z.ZodType<ChildReminderFields & SearchStateFields & {
+  id: string
   createdAtUtc?: string
+  startDate?: string
+  schedule?: HabitSchedule
+  title: string
+  description: string | null
+  emoji?: string | null
+  frequencyUnit: FrequencyUnit | null
+  frequencyQuantity: number | null
+  intervalWeeks?: number | null
+  monthDays?: number[] | null
+  isBadHabit: boolean
+  isCompleted: boolean
+  isGeneral: boolean
+  isFlexible: boolean
+  days: string[]
+  dueDate: string
+  dueTime: string | null
+  dueEndTime: string | null
+  endDate: string | null
   scheduledDates?: string[]
   isOverdue?: boolean
+  position: number | null
+  checklistItems: ChecklistItem[]
   tags: HabitTag[]
   children: HabitScheduleChild[]
   hasSubHabits: boolean
@@ -245,9 +264,30 @@ export type PaginatedResponse<T> = {
   totalPages: number
 }
 
-export const habitDetailChildSchema: z.ZodType<BaseHabitFields & ChildReminderFields & {
+export const habitDetailChildSchema: z.ZodType<ChildReminderFields & {
+  id: string
   createdAtUtc?: string
+  startDate?: string
+  schedule?: HabitSchedule
+  title: string
+  description: string | null
+  emoji?: string | null
+  frequencyUnit: FrequencyUnit | null
+  frequencyQuantity: number | null
+  intervalWeeks?: number | null
+  monthDays?: number[] | null
+  isBadHabit: boolean
+  isCompleted: boolean
+  isGeneral: boolean
+  isFlexible: boolean
+  days: string[]
+  dueDate: string
+  dueTime: string | null
+  dueEndTime: string | null
+  endDate: string | null
   isOverdue?: boolean
+  position: number | null
+  checklistItems: ChecklistItem[]
   tags?: HabitTag[] | null
   children: HabitDetailChild[]
 }> = baseHabitFieldsSchema.extend({
@@ -307,36 +347,32 @@ export const normalizedHabitSchema = baseHabitFieldsSchema.extend({
 
 export type NormalizedHabit = z.infer<typeof normalizedHabitSchema>
 
-const habitRequestFieldsSchema = z.object({
+export const createHabitRequestSchema = z.object({
+  startDate: z.iso.date().optional(),
+  title: z.string().check(utf16Length('max', MAX_HABIT_TITLE_LENGTH)),
+  description: z.string().check(utf16Length('max', MAX_HABIT_DESCRIPTION_LENGTH)).optional(),
   emoji: z.string().nullable().optional(),
   frequencyUnit: frequencyUnitSchema.optional(),
   frequencyQuantity: z.number().optional(),
   intervalWeeks: z.number().int().min(1).max(MAX_HABIT_INTERVAL_WEEKS).optional(),
   monthDays: habitMonthDaysSchema.optional(),
   days: z.array(z.string()).optional(),
+  isBadHabit: z.boolean().optional(),
+  isGeneral: z.boolean().optional(),
   isFlexible: z.boolean().optional(),
+  subHabits: z.array(z.string()).optional(),
   dueDate: z.string().optional(),
+  dueTime: z.string().optional(),
+  dueEndTime: z.string().optional(),
   repeatReminder: repeatReminderOptionsSchema.nullish(),
   reminderEnabled: z.boolean().optional(),
   reminderTimes: z.array(z.number()).optional(),
   scheduledReminders: z.array(scheduledReminderTimeRequestSchema).optional(),
   relativeReminders: z.array(relativeReminderTimeRequestSchema).optional(),
   slipAlertEnabled: z.boolean().optional(),
-  checklistItems: z.array(checklistItemSchema).optional(),
-})
-
-export const createHabitRequestSchema = z.object({
-  startDate: z.iso.date().optional(),
-  title: z.string().check(utf16Length('max', MAX_HABIT_TITLE_LENGTH)),
-  description: z.string().check(utf16Length('max', MAX_HABIT_DESCRIPTION_LENGTH)).optional(),
-  isBadHabit: z.boolean().optional(),
-  ...habitRequestFieldsSchema.shape,
-  isGeneral: z.boolean().optional(),
-  subHabits: z.array(z.string()).optional(),
-  dueTime: z.string().optional(),
-  dueEndTime: z.string().optional(),
   tagIds: z.array(z.string()).optional(),
   goalIds: z.array(z.string()).optional(),
+  checklistItems: z.array(checklistItemSchema).optional(),
   endDate: z.string().optional(),
 })
 
@@ -390,11 +426,25 @@ export const updateHabitRequestSchema = z.object({
   startDate: z.iso.date().optional(),
   title: z.string().check(utf16Length('max', MAX_HABIT_TITLE_LENGTH)),
   description: z.string().check(utf16Length('max', MAX_HABIT_DESCRIPTION_LENGTH)).optional(),
+  emoji: z.string().nullable().optional(),
+  frequencyUnit: frequencyUnitSchema.optional(),
+  frequencyQuantity: z.number().optional(),
+  intervalWeeks: z.number().int().min(1).max(MAX_HABIT_INTERVAL_WEEKS).optional(),
+  monthDays: habitMonthDaysSchema.optional(),
+  days: z.array(z.string()).optional(),
   isBadHabit: z.boolean(),
-  ...habitRequestFieldsSchema.shape,
   isGeneral: z.boolean().optional(),
+  isFlexible: z.boolean().optional(),
+  dueDate: z.string().optional(),
   dueTime: z.string().nullable().optional(),
   dueEndTime: z.string().nullable().optional(),
+  repeatReminder: repeatReminderOptionsSchema.nullish(),
+  reminderEnabled: z.boolean().optional(),
+  reminderTimes: z.array(z.number()).optional(),
+  scheduledReminders: z.array(scheduledReminderTimeRequestSchema).optional(),
+  relativeReminders: z.array(relativeReminderTimeRequestSchema).optional(),
+  slipAlertEnabled: z.boolean().optional(),
+  checklistItems: z.array(checklistItemSchema).optional(),
   goalIds: z.array(z.string()).optional(),
   tagIds: z.array(z.uuid()).max(MAX_TAGS_PER_HABIT).nullish(),
   endDate: z.string().nullable().optional(),
@@ -457,6 +507,14 @@ export const logHabitResponseSchema = z.object({
 })
 
 export type LogHabitResponse = z.infer<typeof logHabitResponseSchema>
+
+export const habitFullDetailSchema = z.object({
+  habit: habitDetailSchema,
+  metrics: z.lazy(() => habitMetricsSchema),
+  logs: z.array(habitLogSchema),
+})
+
+export type HabitFullDetail = z.infer<typeof habitFullDetailSchema>
 
 export const calendarMonthResponseSchema = z.object({
   habits: z.array(habitScheduleItemSchema),
@@ -629,12 +687,26 @@ export type MoveHabitParentRequest = z.infer<typeof moveHabitParentRequestSchema
 export const createSubHabitRequestSchema = z.object({
   title: z.string(),
   description: z.string().optional(),
+  emoji: z.string().nullable().optional(),
+  frequencyUnit: frequencyUnitSchema.optional(),
+  frequencyQuantity: z.number().optional(),
+  intervalWeeks: z.number().int().min(1).max(MAX_HABIT_INTERVAL_WEEKS).optional(),
+  monthDays: habitMonthDaysSchema.optional(),
+  days: z.array(z.string()).optional(),
   isBadHabit: z.boolean().optional(),
-  ...habitRequestFieldsSchema.shape,
+  dueDate: z.string().optional(),
   dueTime: z.string().optional(),
   dueEndTime: z.string().optional(),
+  repeatReminder: repeatReminderOptionsSchema.nullish(),
+  reminderEnabled: z.boolean().optional(),
+  reminderTimes: z.array(z.number()).optional(),
+  scheduledReminders: z.array(scheduledReminderTimeRequestSchema).optional(),
+  relativeReminders: z.array(relativeReminderTimeRequestSchema).optional(),
+  slipAlertEnabled: z.boolean().optional(),
+  checklistItems: z.array(checklistItemSchema).optional(),
   tagIds: z.array(z.string()).optional(),
   endDate: z.string().optional(),
+  isFlexible: z.boolean().optional(),
 })
 
 export type CreateSubHabitRequest = z.infer<typeof createSubHabitRequestSchema>

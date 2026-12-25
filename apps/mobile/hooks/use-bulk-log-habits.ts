@@ -6,14 +6,14 @@ import { getBulkCompletionReplay, normalizeBulkCompletionInput, type BulkComplet
 import type { HabitListSnapshots } from '@orbit/shared/query'
 import { useQueryClient } from '@tanstack/react-query'
 import { useHabitMutation } from './use-habit-mutation'
-import { profileKeys,habitKeys,habitListMutationKey,getTodayHabitList,invalidateDerivedHabitLogQueries,countHabitListWrites,waitForHabitListWrites,updateCachedHabitLists,restoreCachedHabitLists,updateHabitListsForDate } from '@orbit/shared/query'
+import { profileKeys,habitKeys,habitListMutationKey,getTodayHabitList,invalidateDerivedHabitLogQueries,countHabitListWrites,waitForHabitListWrites } from '@orbit/shared/query'
 import { API } from '@orbit/shared/api'
 import { getAccountDay,deriveBulkLogStreakTransition,optimisticPatchEach,optimisticPatchHabits,buildSuccessfulLogPatch,normalizeHabits,buildChildrenIndex } from '@orbit/shared/utils'
 import type { BulkLogResult,BulkLogItemRequest } from '@orbit/shared/types/habit'
 import type { Profile } from '@orbit/shared/types/profile'
 import { type QueuedMarker,isQueuedResult,OfflineMutationPreflightError } from '@/lib/offline-mutations'
 import { performQueuedApiMutation } from '@/lib/queued-api-mutation'
-import { snapshotHabitLists,restoreHabitCompletionForIds,finalizeHabitMutation } from '@/lib/habit-mutation-helpers'
+import { snapshotHabitLists,updateHabitLists,restoreHabitLists,restoreHabitCompletionForIds,updateHabitListsForDate,finalizeHabitMutation } from '@/lib/habit-mutation-helpers'
 import { useReviewReminderStore } from '@/stores/review-reminder-store'
 import { captureError } from '@/lib/sentry'
 import { useUIStore } from '@/stores/ui-store'
@@ -78,7 +78,7 @@ export function useBulkLogHabits(options: { manualRetry?: boolean } = {}) {
         const previousLists = snapshotHabitLists(queryClient)
         const completed = new Map(items.map((item) => [item.habitId, { isCompleted: true }]))
 
-        updateCachedHabitLists(queryClient, (currentItems) => optimisticPatchHabits(currentItems, completed))
+        updateHabitLists(queryClient, (currentItems) => optimisticPatchHabits(currentItems, completed))
 
         return { previousLists, account, occurrenceDate }
 
@@ -88,7 +88,7 @@ export function useBulkLogHabits(options: { manualRetry?: boolean } = {}) {
     onError: (_err, _vars, context) => {
       if (context && !context.account.stillCurrent()) return
       if (context?.previousLists) {
-        restoreCachedHabitLists(queryClient, context.previousLists)
+        restoreHabitLists(queryClient, context.previousLists)
       }
     },
 
@@ -182,25 +182,29 @@ function createBulkLogHabitsOnSuccess(context: ReturnType<typeof useBulkLogHabit
   const callback: NonNullable<BulkLogOptions['onSuccess']> = (data, input, context) => {
     if (!context.account.stillCurrent()) return
     const { items: variables } = normalizeBulkCompletionInput(input)
+    const profileRefresh = data.hasConfirmedSuccess
+      ? queryClient.invalidateQueries({ queryKey: profileKeys.all }) : null
     const failedIds = new Set(
       data.results.flatMap((result) => result.status === 'Failed' ? [result.habitId] : []),
     )
     for (const habitId of data.offlineFailureIds) failedIds.add(habitId)
     for (const habitId of data.ambiguousIds) failedIds.add(habitId)
-    const queuedIds = new Set(data.queuedIds)
-    for (const habitId of queuedIds) failedIds.add(habitId)
+    for (const habitId of data.queuedIds) failedIds.add(habitId)
     restoreHabitCompletionForIds(queryClient, context.previousLists, failedIds)
-    const profileRefresh = data.hasConfirmedSuccess
-      ? queryClient.invalidateQueries({ queryKey: profileKeys.all }) : null
 
-    useReviewReminderStore.getState().trackCompletions(data.results.flatMap((result) => {
+    for (const result of data.results) {
+      if (result.status !== 'Success') continue
+      if (data.queuedIds.includes(result.habitId)) continue
       const item = variables[result.index]
-      return result.status === 'Success' && !queuedIds.has(result.habitId) && item ? [item.date ?? context.occurrenceDate] : []
-    }))
+      if (!item) continue
+      useReviewReminderStore
+        .getState()
+        .trackCompletion(item.date ?? context.occurrenceDate)
+    }
     const today = getAccountDay(new Date(), queryClient.getQueryData<Profile>(profileKeys.detail())?.timeZone)
     const successfulEntries = data.results.filter((entry) => {
       const item = variables[entry.index]
-      return entry.status === 'Success' && !queuedIds.has(entry.habitId) &&
+      return entry.status === 'Success' && !data.queuedIds.includes(entry.habitId) &&
         item?.habitId === entry.habitId && (item.date ?? context.occurrenceDate) === today
     })
     const successfulIds = successfulEntries.map((entry) => entry.habitId)

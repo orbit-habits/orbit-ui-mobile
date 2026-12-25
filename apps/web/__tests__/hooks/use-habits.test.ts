@@ -4,7 +4,7 @@ import { renderHook, waitFor, act, render } from '@testing-library/react'
 import { QueryClient, QueryClientProvider, QueryObserver, useQuery } from '@tanstack/react-query'
 import React from 'react'
 import { useHabits, useLogHabit, useSkipHabit, useCreateHabit, useDeleteHabit, useRestoreHabit, useUpdateHabit, useReorderHabits, useDuplicateHabit, useUpdateChecklist, useCreateSubHabit, useMoveHabitParent, useBulkCreateHabits, useBulkDeleteHabits, useBulkLogHabits, useBulkSkipHabits } from '@/hooks/use-habits'
-import { useHabitDetail, useHabitLogs, useHabitMetrics, useSearchHabits } from '@/hooks/use-habit-queries'
+import { useHabitDetail, useHabitFullDetail, useHabitLogs, useHabitMetrics, useSearchHabits } from '@/hooks/use-habit-queries'
 import { getTodayHabitList, habitKeys, goalKeys, gamificationKeys, profileKeys } from '@orbit/shared/query'
 import { createApiClientError } from '@orbit/shared'
 import { formatAPIDate, getReturningInterval, hasHabitScheduleOnDate } from '@orbit/shared/utils'
@@ -568,7 +568,7 @@ describe('useSkipHabit', () => {
     await act(async () => { await result.current.mutateAsync({ habitId: 'h-1', date }) })
     const performUndo = mockShowQueued.mock.calls.at(-1)![2] as () => void
     await act(async () => { performUndo() })
-    await waitFor(() => expect(mockShowQueued).toHaveBeenCalledWith('errors.api.skipUndoConflict', 'undo.action', expect.any(Function), expect.any(Function)))
+    await waitFor(() => expect(mockShowQueued).toHaveBeenCalledWith('undo.restoreFailed', 'undo.action', expect.any(Function), expect.any(Function)))
     const receipt = vi.mocked(actions.skipHabit).mock.calls.at(-1)![1].skipId
     expect(actions.undoSkipHabit).toHaveBeenCalledWith('h-1', receipt, 'account-a')
     expect(hasHabitScheduleOnDate(client.getQueryData<HabitScheduleItem[]>(key)![0]!, date)).toBe(false)
@@ -650,14 +650,15 @@ describe('useDeleteHabit', () => {
     vi.mocked(deleteHabit).mockResolvedValue(undefined)
     const queryClient = createQueryClient()
     const detail = makeDetail()
-    const keys = [habitKeys.detail('h-1'), habitKeys.logs('h-1'), habitKeys.metrics('h-1')]
+    const keys = [habitKeys.detail('h-1'), habitKeys.fullDetail('h-1'), habitKeys.logs('h-1'), habitKeys.metrics('h-1')]
     const metrics = { currentStreak: 0, longestStreak: 0, weeklyCompletionRate: 0, monthlyCompletionRate: 0, totalCompletions: 0, lastCompletedDate: null }
-    for (const key of keys) queryClient.setQueryData(key, key[1] === 'logs' ? [] : key[1] === 'metrics' ? metrics : detail)
+    for (const key of keys) queryClient.setQueryData(key, key[1] === 'logs' ? [] : key[1] === 'metrics' ? metrics : key[1] === 'fullDetail' ? { habit: detail, metrics, logs: [] } : detail)
     queryClient.setQueryData(habitKeys.list({}), [makeScheduleItem()])
     const toast = vi.spyOn((await import('@/stores/app-toast-store')).useAppToastStore.getState(), 'showError')
     mockFetch.mockImplementation(async () => Response.json({ error: 'Habit not found.', errorCode: 'HABIT_NOT_FOUND' }, { status: 404 }))
     const { result, rerender, unmount } = renderHook(() => {
       const detailQuery = useHabitDetail('h-1')
+      useHabitFullDetail('h-1')
       useHabitLogs('h-1')
       useHabitMetrics('h-1')
       return { single: useDeleteHabit(), detailQuery }
@@ -712,7 +713,7 @@ describe('useDeleteHabit', () => {
     let finish!: (response: Response) => void
     mockFetch.mockImplementation(() => new Promise<Response>((resolve) => { finish = resolve }))
     const toast = vi.spyOn((await import('@/stores/app-toast-store')).useAppToastStore.getState(), 'showError')
-    const { result, unmount } = renderHook(() => ({ detail: useHabitDetail('h-1'), remove: useDeleteHabit() }), { wrapper: createWrapper(queryClient) })
+    const { result, unmount } = renderHook(() => ({ detail: useHabitFullDetail('h-1'), remove: useDeleteHabit() }), { wrapper: createWrapper(queryClient) })
     try {
       await waitFor(() => expect(finish).toBeTypeOf('function'))
       act(() => { result.current.remove.mutate('h-1') })
@@ -1281,7 +1282,7 @@ describe('useUpdateChecklist', () => {
     expect(mockedUpdateChecklist).toHaveBeenCalledWith('h-1', items, 'account-a')
   })
 
-  it('optimistically updates the detail cache', async () => {
+  it('optimistically updates the detail and fullDetail caches', async () => {
     const { useUpdateChecklist } = await import('@/hooks/use-habits')
     const { updateChecklist } = await import('@/lib/actions/habits')
     vi.mocked(updateChecklist).mockImplementation(
@@ -1293,6 +1294,15 @@ describe('useUpdateChecklist', () => {
       id: 'h-1',
       title: 'A',
       checklistItems: [{ text: 'Old', isChecked: false }],
+    } as unknown)
+    queryClient.setQueryData(habitKeys.fullDetail('h-1'), {
+      habit: {
+        id: 'h-1',
+        title: 'A',
+        checklistItems: [{ text: 'Old', isChecked: false }],
+      },
+      metrics: null,
+      logs: [],
     } as unknown)
 
     const wrapper = createWrapper(queryClient)
@@ -1309,9 +1319,14 @@ describe('useUpdateChecklist', () => {
       )
       expect(detail?.checklistItems).toEqual(items)
     })
+
+    const full = queryClient.getQueryData<{ habit: { checklistItems: unknown } }>(
+      habitKeys.fullDetail('h-1'),
+    )
+    expect(full?.habit.checklistItems).toEqual(items)
   })
 
-  it('rolls back the detail cache when the mutation errors', async () => {
+  it('rolls back detail and fullDetail caches when the mutation errors', async () => {
     const { useUpdateChecklist } = await import('@/hooks/use-habits')
     const { updateChecklist } = await import('@/lib/actions/habits')
     vi.mocked(updateChecklist).mockRejectedValue(new Error('boom'))
@@ -1322,7 +1337,17 @@ describe('useUpdateChecklist', () => {
       title: 'A',
       checklistItems: [{ text: 'Original', isChecked: false }],
     }
+    const originalFull = {
+      habit: {
+        id: 'h-1',
+        title: 'A',
+        checklistItems: [{ text: 'Original', isChecked: false }],
+      },
+      metrics: null,
+      logs: [],
+    }
     queryClient.setQueryData(habitKeys.detail('h-1'), originalDetail as unknown)
+    queryClient.setQueryData(habitKeys.fullDetail('h-1'), originalFull as unknown)
 
     const wrapper = createWrapper(queryClient)
     const { result } = renderHook(() => useUpdateChecklist(), { wrapper })
@@ -1339,7 +1364,11 @@ describe('useUpdateChecklist', () => {
     const detail = queryClient.getQueryData<typeof originalDetail>(
       habitKeys.detail('h-1'),
     )
+    const full = queryClient.getQueryData<typeof originalFull>(
+      habitKeys.fullDetail('h-1'),
+    )
     expect(detail?.checklistItems).toEqual(originalDetail.checklistItems)
+    expect(full?.habit.checklistItems).toEqual(originalFull.habit.checklistItems)
   })
 })
 
@@ -2154,7 +2183,7 @@ describe('API-owned bad parent slips', () => {
       initialData: scenario.before ? [parentLog] : [], staleTime: Infinity,
     })
     const unsubscribe = observer.subscribe(() => {})
-    const parentKeys = [habitKeys.detail('parent'), habitKeys.metrics('parent'), profileKeys.detail(), gamificationKeys.profile()]
+    const parentKeys = [habitKeys.detail('parent'), habitKeys.fullDetail('parent'), habitKeys.metrics('parent'), profileKeys.detail(), gamificationKeys.profile()]
     for (const key of parentKeys) client.setQueryData(key, {})
     const { result, unmount } = renderHook(() => useLogHabit(), { wrapper: createWrapper(client) })
     try {

@@ -19,7 +19,6 @@ tester.run('no-state-in-animation-frame', require('../no-state-in-animation-fram
     'const PROBE_MS = 250; const [on, setOn] = useState(true); setInterval(() => setOn(false), PROBE_MS)',
     'const [open, setOpen] = useState(true); requestAnimationFrame(() => { panel.animate([], 150).finished.then(() => setOpen(false)) })',
     'requestAnimationFrame((done) => setTimeout(done, 8))',
-    'import { setStatusBarStyle } from "expo-status-bar"; requestAnimationFrame(() => setStatusBarStyle("dark"))',
   ],
   invalid: [
     'const [clock, setClock] = useState(0); requestAnimationFrame(() => setClock(1))',

@@ -69,7 +69,7 @@ vi.mock('@/components/ui/orbit-mascot', () => ({ OrbitMascot: () => null, useSta
 
 vi.mock('@/hooks/use-habit-queries', () => {
 
-return {
+return { EMPTY_HABITS_BY_ID: new Map(),
   useHabitCountLoaded: () => ({ count: mocks.accountHabits ?? (mocks.noHabits ? 0 : 1), isLoaded: true }),
   useHabits: () => ({
     data: mocks.hasData ? { habitsById: mocks.noHabits ? new Map() : new Map([[mocks.habit.id, mocks.habit]]), childrenByParent: new Map() } : undefined,

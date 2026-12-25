@@ -14,11 +14,11 @@ import type {
 import { ApiClientError, getFriendlyErrorMessage } from "@orbit/shared/utils"
 import { apiClient } from "@/lib/api-client"
 
-type PendingExecutionResult =
+export type PendingExecutionResult =
   | { ok: true; response: AgentExecuteOperationResponse }
   | { ok: false; error: string; stale?: boolean }
 
-type PreparedStepUpExecution =
+export type PreparedStepUpExecution =
   | {
   ok: true
   challenge: AgentStepUpChallenge

@@ -12,9 +12,6 @@ import {
   clampOnboardingRepeatWeeks,
   getOnboardingCompleteCopy,
   isOnboardingHabitDueToday,
-  EVERY_DAY,
-  onboardingDaysChoice,
-  onboardingDayToggles,
   toggleOnboardingScheduleDay,
   getOnboardingReminderPreviewTime,
   getOnboardingDisplayTotal,
@@ -366,21 +363,6 @@ describe('a repeat interval the run can actually save', () => {
     expect(parsed.intervalWeeks).toBe(3)
     expect(clampOnboardingRepeatWeeks(parsed, true).intervalWeeks).toBe(3)
     expect(clampOnboardingRepeatWeeks(parsed, false).intervalWeeks).toBe(1)
-  })
-})
-
-describe('the quick choices of the week days', () => {
-  it('names every day and the weekdays, whatever their order', () => {
-    expect(onboardingDaysChoice([...EVERY_DAY].reverse())).toBe('every')
-    expect(onboardingDaysChoice(['Friday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday'])).toBe('weekdays')
-    expect(onboardingDaysChoice(['Saturday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday'])).toBeNull()
-    expect(onboardingDaysChoice([])).toBeNull()
-  })
-
-  it('toggles only the days that differ, from Sunday to Saturday', () => {
-    expect(onboardingDayToggles([], 'every')).toEqual(['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'])
-    expect(onboardingDayToggles(['Saturday', 'Sunday', 'Tuesday'], 'weekdays')).toEqual(['Sunday', 'Monday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'])
-    expect(onboardingDayToggles(EVERY_DAY, 'every')).toEqual([])
   })
 })
 

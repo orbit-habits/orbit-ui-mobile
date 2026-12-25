@@ -30,13 +30,3 @@ it('replays with Last-Event-ID after refreshing an expired bearer token', async 
     } }),
   )
 })
-
-it('sends the age that is true when each request leaves', async () => {
-  mocks.getToken.mockResolvedValue('stale-token')
-  mocks.refreshSession.mockResolvedValue({ status: 'refreshed', token: 'fresh-token' })
-  mocks.expoFetch.mockResolvedValueOnce({ status: 401 }).mockResolvedValueOnce({ status: 200 })
-  const readAge = vi.fn().mockReturnValueOnce(700).mockReturnValueOnce(950)
-  await openAccountEventStream(new AbortController().signal, null, readAge)
-  expect(mocks.expoFetch.mock.calls.map(([url]) => url as string))
-    .toEqual([`${API_BASE}/api/events?since=700`, `${API_BASE}/api/events?since=950`])
-})

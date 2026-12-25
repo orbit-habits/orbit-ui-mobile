@@ -201,7 +201,7 @@ describe('web press scale transitions', () => {
   })
 
   it('finds the press targets that scale their own box, in every form the code base uses', () => {
-    expect(pressScaleTokenSites.filter(({ form }) => form === 'target').length).toBeGreaterThan(25)
+    expect(pressScaleTokenSites.filter(({ form }) => form === 'target').length).toBeGreaterThan(30)
     expect(pressedTargetSelectors().length).toBeGreaterThanOrEqual(2)
     expect(hitLayerHosts()).toContain('press-hit-layer')
   })

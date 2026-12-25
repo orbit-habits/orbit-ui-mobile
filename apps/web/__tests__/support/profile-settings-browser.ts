@@ -17,7 +17,7 @@ function bundleProfile(kind: 'settings' | 'preferences') {
     const locale = root.dataset.locale;
     const profile = JSON.parse(root.dataset.profile);
     globalThis.geometryProfile = profile;
-    createRoot(root).render(<NextIntlClientProvider locale={locale} messages={locale === 'en' ? en : ptBR} timeZone="UTC"><${component} profile={profile} isLoading={false} /></NextIntlClientProvider>);`
+    createRoot(root).render(<NextIntlClientProvider locale={locale} messages={locale === 'en' ? en : ptBR} timeZone="UTC"><${component} profile={profile} isLoading={false} patchProfile={() => {}} /></NextIntlClientProvider>);`
   const boundaries = {
     '@/components/advanced/advanced-sections': 'export const WidgetInfoOverlay = () => null;',
     '@/hooks/use-profile': 'export const useProfile = () => ({ profile: globalThis.geometryProfile });',

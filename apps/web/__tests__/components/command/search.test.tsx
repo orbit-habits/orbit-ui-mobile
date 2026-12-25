@@ -586,14 +586,13 @@ describe('habit search', () => {
     expect(mocks.log).toHaveBeenCalledTimes(2)
   })
 
-  it('leaves the reason of a rejected skip to the skip hook and lets the person retry', async () => {
+  it('reports a rejected skip and lets the person retry', async () => {
     mocks.query.mockReturnValue(result([createMockHabit({ id: 'habit', title: 'Walk' })]))
     mocks.skip.mockImplementation((_input, options: { onError?: (error: Error) => void }) => options.onError?.(new Error('Rejected')))
     mount()
     fireEvent.click(screen.getByRole('option', { name: 'Skip a habit' }))
     fireEvent.click(screen.getByRole('option', { name: /^Walk/ }))
-    expect(mocks.skip).toHaveBeenCalledOnce()
-    expect(mocks.showError).not.toHaveBeenCalled()
+    expect(mocks.showError).toHaveBeenCalledWith(en.errors.updateHabit)
     expect(screen.queryByText('Create habit')).toBeNull()
     expect(screen.getByRole('option', { name: /^Walk/ })).not.toHaveAttribute('aria-disabled', 'true')
     fireEvent.click(screen.getByRole('option', { name: /^Walk/ }))

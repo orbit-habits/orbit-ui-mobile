@@ -1,6 +1,6 @@
 import type { HabitListKey, HabitListSnapshots } from '@orbit/shared/query'
 import type { useQueryClient } from '@tanstack/react-query'
-import { goalKeys, habitKeys, tagKeys } from '@orbit/shared/query'
+import { goalKeys, habitKeys, tagKeys, restoreCachedHabitLists, updateCachedHabitLists } from '@orbit/shared/query'
 import type {
   HabitScheduleItem,
   HabitScheduleChild,
@@ -17,6 +17,20 @@ export function snapshotHabitLists(queryClient: ReturnType<typeof useQueryClient
   return queryClient.getQueriesData<HabitScheduleItem[]>({
     queryKey: habitKeys.lists(),
   }).filter((entry): entry is [HabitListKey, HabitScheduleItem[] | undefined] => entry[0][0] === 'habits' && entry[0][1] === 'list')
+}
+
+export function restoreHabitLists(
+  queryClient: ReturnType<typeof useQueryClient>,
+  snapshots: HabitListSnapshots,
+): void {
+  restoreCachedHabitLists(queryClient, snapshots)
+}
+
+export function updateHabitLists(
+  queryClient: ReturnType<typeof useQueryClient>,
+  updater: (items: HabitScheduleItem[]) => HabitScheduleItem[],
+): void {
+  updateCachedHabitLists(queryClient, updater)
 }
 
 function applyPositionToChild(

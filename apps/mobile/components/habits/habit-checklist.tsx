@@ -16,7 +16,7 @@ import * as Menu from '@/components/ui/dropdown-menu'
 import { ChevronUp, ChevronDown, X, Copy, MoreVertical, Plus, RotateCcw, Trash2 } from '@/components/ui/icons'
 import { useTranslation } from 'react-i18next'
 import type { ChecklistItem } from '@orbit/shared/types/habit'
-import { addChecklistItem, duplicateChecklistItem, removeChecklistItem, singleLineText, updateChecklistItemText } from '@orbit/shared/utils'
+import { singleLineText } from '@orbit/shared/utils'
 import { MAX_CHECKLIST_ITEMS } from '@orbit/shared/validation'
 import { useChecklistItemKeys } from '@/hooks/use-checklist-item-keys'
 import { createTokensV2 } from '@/lib/theme'
@@ -245,9 +245,13 @@ function useChecklistActions({ items, onItemsChange, onToggle, guard }: Readonly
   const toggle = useCallback((index: number) => latest.current.onToggle?.(index), [])
   return useMemo(() => ({
     toggle,
-    remove: (index: number) => change((current) => removeChecklistItem(current, index)),
-    updateText: (index: number, text: string) => change((current) => updateChecklistItemText(current, index, text)),
-    duplicate: (index: number) => change((current) => duplicateChecklistItem(current, index) ?? current),
+    remove: (index: number) => change((current) => current.filter((_, i) => i !== index)),
+    updateText: (index: number, text: string) => change((current) => current.map((item, i) => (i === index ? { ...item, text } : item))),
+    duplicate: (index: number) => change((current) => {
+      const item = current[index]
+      if (!item || current.length >= MAX_CHECKLIST_ITEMS) return current
+      return [...current.slice(0, index + 1), { text: item.text, isChecked: false }, ...current.slice(index + 1)]
+    }),
     move: (fromIndex: number, toIndex: number) => change((current) => {
       const moved = current[fromIndex]
       if (!moved || toIndex < 0 || toIndex >= current.length) return current
@@ -339,11 +343,12 @@ export function HabitChecklist({
   const atItemLimit = items.length >= MAX_CHECKLIST_ITEMS
 
   const addItem = useCallback(() => {
-    const next = addChecklistItem(items, newItemText)
-    if (!next) return
+    const text = newItemText.trim()
+    if (!text || atItemLimit) return
+    const next = [...items, { text, isChecked: false }]
     onItemsChange?.(next)
     changeNewItemText('')
-  }, [items, newItemText, onItemsChange, changeNewItemText])
+  }, [atItemLimit, items, newItemText, onItemsChange, changeNewItemText])
 
   const clearAll = useCallback(() => {
     setConfirmClearOpen(false)

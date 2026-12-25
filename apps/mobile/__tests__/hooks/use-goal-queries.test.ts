@@ -2,7 +2,7 @@ import React from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { goalKeys } from '@orbit/shared/query'
 
-import { useGoals, useGoalDetail } from '@/hooks/use-goal-queries'
+import { useGoals, useGoalDetail, useGoalMetrics } from '@/hooks/use-goal-queries'
 
 const TestRenderer = require('react-test-renderer')
 
@@ -106,6 +106,32 @@ describe('useGoalDetail (mobile)', () => {
 
   it('does not enable the query when id is null', () => {
     renderHookCapture(() => useGoalDetail(null))
+    expect(lastQuery().enabled).toBe(false)
+  })
+})
+
+describe('useGoalMetrics (mobile)', () => {
+  it('fetches metrics from the metrics endpoint when id is provided', async () => {
+    mocks.apiClient.mockResolvedValue({
+      progressPercentage: 25,
+      velocityPerDay: 0.4,
+      projectedCompletionDate: null,
+      daysToDeadline: null,
+      trackingStatus: 'OnTrack',
+      habitAdherence: [],
+    })
+
+    renderHookCapture(() => useGoalMetrics('g-1'))
+    const query = lastQuery()
+
+    expect(query.queryKey).toEqual(goalKeys.metrics('g-1'))
+
+    await query.queryFn()
+    expect(mocks.apiClient).toHaveBeenCalledWith('/api/goals/g-1/metrics')
+  })
+
+  it('does not enable the query when id is null', () => {
+    renderHookCapture(() => useGoalMetrics(null))
     expect(lastQuery().enabled).toBe(false)
   })
 })

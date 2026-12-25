@@ -45,14 +45,16 @@ import {
   toggleSelectedId,
   optimisticHabitResult,
   createHabitSetupApplication,
-  buildSubHabitRequest,
-  buildCreateHabitRequest,
 } from '@orbit/shared/utils'
 import type { HabitPhraseFormOwnership, HabitResultItem } from '@orbit/shared/utils'
 import { useUIStore } from '@/stores/ui-store'
 import { habitSuggestionCreateValues } from '@orbit/shared/chat'
 import type { HabitSuggestionDraft } from '@orbit/shared/types'
 import type { NormalizedHabit } from '@orbit/shared/types/habit'
+import {
+  buildSubHabitRequest,
+  buildCreateHabitRequest,
+} from '@/lib/habit-request-builders'
 import { MAX_ACTIVE_HABITS, MAX_GOALS_PER_HABIT, habitFormSchema } from '@orbit/shared/validation'
 import { createSuggestionRequestCoordinator, createUseMountedAfterFrame } from '@orbit/shared/hooks'
 import { createTokensV2 } from '@/lib/theme'
@@ -165,6 +167,8 @@ export function CreateHabitModal({
   const router = useRouter()
   const isFocused = useIsFocused()
   const translate = allowanceText
+  const { currentScheme, currentTheme } = useAppTheme()
+  const tokens = createTokensV2(currentScheme, currentTheme)
   const createHabit = useCreateHabit()
   const createSubHabit = useCreateSubHabit()
   const suggestion = useHabitSuggestion()
@@ -649,6 +653,7 @@ export function CreateHabitModal({
         onUpdateSubHabit={updateSubHabitValue}
         onRemoveSubHabit={removeSubHabit}
         onAddSubHabit={addSubHabit}
+        tokens={tokens}
       />
     ),
     }

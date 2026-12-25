@@ -8,11 +8,6 @@ import { useAuthStore } from '@/stores/auth-store'
 import { captureError } from './sentry'
 import { openAccountEventStream } from './account-event-stream'
 import { getAccountEventOrigin, setAccountEventOrigin } from './account-event-origin'
-import { readNativeStart } from './native-start'
-
-// WHY: the native start comes before the JavaScript, and the first account read leaves after this module runs: https://github.com/facebook/react-native/blob/main/packages/react-native/src/private/webapis/performance/ReactNativeStartupTiming.js
-const firstReadAt = Date.now()
-const APP_START = { startedAt: Math.min(readNativeStart() ?? firstReadAt, firstReadAt), firstReadAt }
 
 export function AccountEventConnection(): null {
   const queryClient = useQueryClient()
@@ -35,13 +30,12 @@ export function AccountEventConnection(): null {
     if (appState !== 'active') return
     const controller = new AbortController()
     void consumeAccountEventStream({
-      appStart: APP_START,
       signal: controller.signal,
       lastEventId: lastEventId.current,
       resumed: resumed.current,
       open: openAccountEventStream,
       onError: captureError,
-      onOpen: (coveredSince, hasReplayCursor) => invalidateAccountQueriesBefore(queryClient, coveredSince, hasReplayCursor),
+      onOpen: (openedAt, hasReplayCursor) => invalidateAccountQueriesBefore(queryClient, openedAt, hasReplayCursor),
       onFirstFailure: (failedAt) => invalidateAccountQueriesAtFailure(queryClient, failedAt, controller.signal),
       onReconnect: () => setAccountEventOrigin(null),
       onEvent: (event) => {

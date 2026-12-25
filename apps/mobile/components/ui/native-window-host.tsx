@@ -1,5 +1,4 @@
 import { createContext, useCallback, useContext, useEffect, useId, useMemo, useState, type ReactNode } from 'react'
-import { closeOnBack } from '@/lib/modal-back'
 import { usePrefersReducedMotion } from '@/lib/motion'
 import { Modal, Platform, View } from 'react-native'
 import { PortalHost } from '@rn-primitives/portal'
@@ -61,7 +60,7 @@ export function NativeWindowHost({ children }: Readonly<{ children: ReactNode }>
       {children}
     </View>
     <Modal visible={visible} transparent statusBarTranslucent navigationBarTranslucent animationType={reducedMotion ? 'none' : 'fade'}
-      onRequestClose={() => closeOnBack(() => topDialog?.close())} onShow={() => { settle(); topDialog?.focus() }} onDismiss={settle}>
+      onRequestClose={() => topDialog?.close()} onShow={() => { settle(); topDialog?.focus() }} onDismiss={settle}>
       <View style={{ flex: 1 }}>
         <PortalHost name={hostName} />
       </View>

@@ -464,14 +464,13 @@ describe('mobile search', () => {
     expect(mocks.log).toHaveBeenCalledTimes(2)
   })
 
-  it('leaves the reason of a rejected skip to the skip hook and lets the person retry', async () => {
+  it('reports a rejected skip and lets the person retry', async () => {
     mocks.query.mockReturnValue(result([createMockHabit({ id: 'habit', title: 'Walk' })]))
     mocks.skip.mockImplementation((_input, options: { onError?: (error: Error) => void }) => options.onError?.(new Error('Rejected')))
     await mount()
     await pressText('Skip a habit')
     await pressLabel('Walk')
-    expect(mocks.skip).toHaveBeenCalledOnce()
-    expect(mocks.showError).not.toHaveBeenCalled()
+    expect(mocks.showError).toHaveBeenCalledWith(en.errors.updateHabit)
     expect(mocks.back).not.toHaveBeenCalled()
     expect(text()).not.toContain('Create habit')
     await pressLabel('Walk')

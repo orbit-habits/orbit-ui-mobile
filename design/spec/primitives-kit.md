@@ -16,7 +16,7 @@ Read this file when you add or change a part. Build each part on web and on the 
 | Answers | the answers as pills of 16, 44 high on `bg-elev-2`, 8 apart, in a line that wraps or in one line that scrolls. The chosen one is filled with fg-1 and its text is bg. The large one is 56 high | `kit/answers.tsx` | same |
 | OptionGrid | the doors to other questions, as tiles 76 high (66 on a small phone), 8 apart, three in a row on a phone. Each has an icon of 24 and one or two words. A tile with an answer has a check mark on its icon | `kit/option-grid.tsx` | same |
 | NumberStepper | the number at 46/600 between two round controls of 44, with its unit. The number takes typing | `kit/number-stepper.tsx` | same |
-| HourRuler | the hours of a day in one line. A sideways drag, an arrow key or a press chooses, and Orbit stands on the hour. A finger that scrolls the page over it changes nothing | `kit/hour-ruler.tsx` | same |
+| HourRuler | the hours of a day in one line. A drag, an arrow key or a press chooses, and Orbit stands on the hour | `kit/hour-ruler.tsx` | same |
 | Band | crosses the full width in orange. The old value is struck out, the new one is large, and two ways are below | `kit/band.tsx` | same |
 | DayCircle | the days of a period, or the last turns of a habit, as points in a circle round its center. The name for a screen reader says the count | `kit/day-circle.tsx` | same |
 | HabitMark | the emoji of a habit, or the first letter of its name in a quiet circle of `--bg-elev-2`. It is hidden from a screen reader, because the name stands beside it | `kit/habit-mark.tsx` | same |

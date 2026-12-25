@@ -1,4 +1,4 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { API } from '@orbit/shared/api'
 import { calendarKeys } from '@orbit/shared/query'
 import {
@@ -6,7 +6,6 @@ import {
   type UserCalendar,
 } from '@orbit/shared/types/calendar'
 import { isCalendarSyncNotConnectedMessage } from '@orbit/shared/utils'
-import { useAccountScopedMutation } from '@/hooks/use-account-scoped-mutation'
 import { apiClient } from '@/lib/api-client'
 
 interface CalendarsQueryOptions {
@@ -54,7 +53,7 @@ interface SetSelectedCalendarsContext {
 export function useSetSelectedCalendars() {
   const queryClient = useQueryClient()
 
-  return useAccountScopedMutation<void, Error, { id: string; isSynced: boolean }, SetSelectedCalendarsContext>({
+  return useMutation<void, Error, { id: string; isSynced: boolean }, SetSelectedCalendarsContext>({
     mutationFn: async ({ id, isSynced }) => {
       const current =
         queryClient.getQueryData<UserCalendar[]>(calendarKeys.calendars()) ?? []

@@ -19,7 +19,7 @@ const WIDTHS = [...RULE_WIDTHS, 1280] as const
 
 function renderPreferences(locale: 'en' | 'pt-BR') {
   const messages = locale === 'en' ? en : ptBR
-  return render(<NextIntlClientProvider locale={locale} messages={messages} timeZone="UTC"><QueryClientProvider client={new QueryClient()}><ProfilePreferencesContent profile={profile} /></QueryClientProvider></NextIntlClientProvider>)
+  return render(<NextIntlClientProvider locale={locale} messages={messages} timeZone="UTC"><QueryClientProvider client={new QueryClient()}><ProfilePreferencesContent profile={profile} patchProfile={vi.fn()} /></QueryClientProvider></NextIntlClientProvider>)
 }
 
 describe('The preferences sentence page', () => {
