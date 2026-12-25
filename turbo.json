@@ -55,7 +55,6 @@
         "$TURBO_ROOT$/design/spec/**",
         "$TURBO_ROOT$/design/brand/*.svg",
         "$TURBO_ROOT$/eslint-rules/*.cjs",
-        "$TURBO_ROOT$/evals/astra/catalog.yaml",
         "$TURBO_ROOT$/apps/web/vitest/project-tests.mjs"
       ]
     },

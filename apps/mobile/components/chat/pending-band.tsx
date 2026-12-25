@@ -1,4 +1,4 @@
-import { useRef, type ReactNode } from 'react'
+import { Fragment, useRef, type ReactNode } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
 import { bandOutcomes, formatPreviewMeta, type BandOutcome } from '@orbit/shared/chat'
 import { useTranslation } from 'react-i18next'
@@ -12,7 +12,6 @@ import type { PendingOperationCardRenderers } from './shared-pending-operation-c
 
 type Frame = Parameters<PendingOperationCardRenderers['blockFrame']>[0]
 type FrameItem = Frame['items'][number]
-const ARROW = ' → '
 
 /** The name of a change, with its emoji, its detail and the rename control. The row meta stays with the caller. */
 export function previewTitleOf(item: FrameItem, withMeta: boolean): ReactNode {
@@ -20,17 +19,17 @@ export function previewTitleOf(item: FrameItem, withMeta: boolean): ReactNode {
   return <PreviewItemTitle key={item.id} title={item.label} meta={withMeta ? item.meta : undefined} detail={item.detail} icon={item.icon} habit={item.habit} rename={item.rename} proposed={item.proposed} />
 }
 
-function namedByNote(item: FrameItem, frame: Frame): boolean {
-  return frame.items.length === 1 && !item.rename && !item.detail && !item.groupHeading && item.meta.includes(ARROW)
-}
-
-function Outcome({ meta }: Readonly<{ meta: string }>) {
+function Outcome({ item }: Readonly<{ item: FrameItem }>) {
   const tokens = usePaperTokens()
-  const [before, ...after] = meta.split(ARROW)
-  if (after.length === 0) return <Text testID="preview-item-meta" style={[kitType.bandTitle, { color: tokens.fg1 }]}>{formatPreviewMeta(meta)}</Text>
-  return <View testID="preview-item-meta" accessible accessibilityLabel={formatPreviewMeta(meta).replace(ARROW, ' ')}>
-    <Text style={[kitType.value, styles.before, { color: tokens.fg1 }]}>{formatPreviewMeta(before!)}</Text>
-    <Text style={[kitType.bandTitle, { color: tokens.fg1 }]}>{formatPreviewMeta(after.join(ARROW))}</Text>
+  const lines = item.lines ?? [{ after: item.meta }]
+  if (lines.length === 1 && !lines[0]!.before && !item.editedLabel) return <Text testID="preview-item-meta" style={[kitType.bandTitle, { color: tokens.fg1 }]}>{formatPreviewMeta(lines[0]!.after)}</Text>
+  const spoken = [item.editedLabel, ...lines.map((line) => [line.before, line.after].filter(Boolean).join(' '))].filter(Boolean).join(' · ')
+  return <View testID="preview-item-meta" accessible accessibilityLabel={formatPreviewMeta(spoken)}>
+    {item.editedLabel ? <Text style={[kitType.note, { color: tokens.fg1 }]}>{item.editedLabel}</Text> : null}
+    {lines.map((line, index) => <Fragment key={index}>
+      {line.before ? <Text style={[kitType.value, styles.before, { color: tokens.fg1 }]}>{formatPreviewMeta(line.before)}</Text> : null}
+      <Text style={[kitType.bandTitle, { color: tokens.fg1 }]}>{line.renames && item.icon ? `${item.icon} ` : ''}{formatPreviewMeta(line.after)}</Text>
+    </Fragment>)}
   </View>
 }
 
@@ -39,9 +38,9 @@ function Change({ item, frame, outcome }: Readonly<{ item: FrameItem; frame: Fra
   const { t } = useTranslation()
   return <View testID={`block-frame-item-${item.id}-pending${item.proposed ? '-proposed' : ''}`} accessibilityLabel={item.proposed ? frame.proposedLabel : undefined} style={[styles.item, item.indented && { paddingStart: 24 }]}>
     {item.groupHeading ? <Text accessibilityRole="header" style={[kitType.note, { color: tokens.fg1 }]}>{item.groupHeading}</Text> : null}
-    {outcome === 'lead' ? <Outcome meta={item.meta} /> : null}
-    {namedByNote(item, frame) ? null : <View style={styles.name}><View style={styles.label}>{previewTitleOf(item, outcome === 'small')}</View>{item.control}</View>}
-    {outcome === 'large' ? <Outcome meta={item.meta} /> : null}
+    {outcome === 'lead' ? <Outcome item={item} /> : null}
+    {item.named ? null : <View style={styles.name}><View style={styles.label}>{previewTitleOf(item, outcome === 'small')}</View>{item.control}</View>}
+    {outcome === 'large' ? <Outcome item={item} /> : null}
     {item.irreversible && frame.irreversibleLabel ? <View style={styles.mark}><ShieldAlert size={16} strokeWidth={2} color={tokens.fg1} /><Text style={[kitType.note, { color: tokens.fg1 }]}>{frame.irreversibleLabel}</Text></View> : null}
     {item.body ? <View>{item.body}</View> : null}
     {frame.state === 'acting' ? <Text accessibilityLiveRegion="polite" style={[kitType.note, { color: tokens.fg1 }]}>{t('blockFrame.status.acting')}</Text> : null}

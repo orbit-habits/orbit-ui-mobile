@@ -1,4 +1,4 @@
-import { marksExistingHabit } from './pending-operation-item-summary'
+import { marksExistingHabit, type OutcomeLine } from './pending-operation-item-summary'
 import { pendingOperationSubHabits } from './pending-operation-sub-habits'
 import { groupPendingOperationItems } from './pending-operation-item-groups'
 import type { AgentOperationResult, HabitPlacement, PendingAgentOperation, PendingOperationChange, PendingOperationItem, PendingOperationFieldOptions, PendingOperationPlacement } from '../types/ai'
@@ -91,6 +91,9 @@ interface PendingOperationFrameBase<Node> {
     label: string | Node
     detail?: string
     meta: string
+    lines?: readonly OutcomeLine[]
+    editedLabel?: string
+    named?: boolean
     status: PendingOperationCardStatus
     irreversible: boolean
     proposed?: boolean
@@ -369,7 +372,7 @@ function previewRows<Node>(
       : results || card.status === 'failed' ? undefined : card.status
     const edited = revision?.editedItemIds.includes(item.itemId) === true
     const parentChoice = item.fieldOptions?.find((field) => field.field === 'parent_habit_id')
-    const summary = placementSummary(item, pendingOperation, labels, Boolean(parentChoice), card.status != null)
+    const outcome = rowOutcome(itemOutcome(item, pendingOperation, labels, Boolean(parentChoice), card.status != null), edited, labels)
     const parent: PendingOperationFrame<Node>['items'][number] = {
       id: item.itemId,
       groupHeading: groupIndex === 0 ? group.heading : undefined,
@@ -383,7 +386,7 @@ function previewRows<Node>(
             onSave: (title: string) => revision.renameItem!(item.itemId, title),
             onDraftChange: (title: string | undefined) => revision.setTitleDraft?.(item.itemId, title) } : undefined,
       body: previewItemBody(item, parentChoice, firstParentChoiceId, card, labels, render, status, index),
-      meta: edited ? [labels.edited, summary].filter(Boolean).join(' · ') : summary,
+      ...outcome,
       status,
       irreversible: item.removesData === true && card.status == null,
       proposed: card.status == null && !edited,
@@ -411,7 +414,25 @@ function previewRows<Node>(
     id: 'remaining', label: labels.more(remaining), meta: '', status: undefined,
     irreversible: false, proposed: false, wrapLabel: true, wrapMeta: true, editable: false, control: undefined,
   })
+  if (rows.length === 1) rows[0] = { ...rows[0]!, named: showsNameElsewhere(rows[0]!, labels.name) }
   return rows
+}
+
+function rowOutcome(lines: OutcomeLine[], edited: boolean, labels: PendingOperationCardLabels) {
+  const summary = labels.outcomeText(lines)
+  return edited ? { lines, editedLabel: labels.edited, meta: [labels.edited, summary].filter(Boolean).join(' · ') } : { lines, meta: summary }
+}
+
+function bandTitle<Node>(rows: PendingOperationFrame<Node>['items'] | null, waits: boolean, labels: PendingOperationCardLabels): string {
+  if (!rows) return labels.pendingTitle
+  const only = rows[0]
+  return waits && only?.named && only.label === labels.name && only.icon ? `${only.icon} ${labels.name}` : labels.name
+}
+
+function showsNameElsewhere<Node>(row: PendingOperationFrame<Node>['items'][number], title: string): boolean {
+  if (row.detail || row.groupHeading) return false
+  if (row.lines?.some((line) => line.renames)) return true
+  return !row.rename && row.label === title && row.lines?.some((line) => line.before) === true
 }
 
 const HABIT_ONLY_PREVIEW_FIELDS = new Set([
@@ -419,15 +440,16 @@ const HABIT_ONLY_PREVIEW_FIELDS = new Set([
   'days', 'due_date', 'due_time', 'due_end_time', 'end_date', 'reminder_enabled', 'reminder_times', 'scheduled_reminders', 'slip_alert_enabled',
 ])
 
-function placementSummary(item: PreviewItem, operation: PendingAgentOperation, labels: PendingOperationCardLabels, parentChoice: boolean, settled: boolean): string {
+function itemOutcome(item: PreviewItem, operation: PendingAgentOperation, labels: PendingOperationCardLabels, parentChoice: boolean, settled: boolean): OutcomeLine[] {
   const placement = item.placement
   const creating = operation.actionKey === 'applyAccountChanges' && operation.capabilityId === 'chat.changes'
     && item.fields.some((field) => HABIT_ONLY_PREVIEW_FIELDS.has(field.field))
     && !item.fields.some(marksExistingHabit)
-  const summary = labels.summarize(item.fields.filter((field) => !(parentChoice || placement) || field.field !== 'parent_habit_id'), creating ? 'createHabit' : undefined)
-  if (!placement) return summary || (settled ? '' : labels.pending)
+  const lines = labels.outcome(item.fields.filter((field) => !(parentChoice || placement) || field.field !== 'parent_habit_id'), creating ? 'createHabit' : undefined)
+  if (!placement) return lines.length || settled ? lines : [{ after: labels.pending }]
   const selected = labels.placementOption(placement.selected, placement.destinationName)
-  return placement.selected === 'checklist_item' || !summary ? selected : `${selected} · ${summary}`
+  if (placement.selected === 'checklist_item' || !lines.length) return [{ after: selected }]
+  return lines.some((line) => line.before) ? [{ after: selected }, ...lines] : [{ after: [selected, ...lines.map((line) => line.after)].join(' · ') }]
 }
 
 function suggestedFieldRemovals(item: PreviewItem, card: PendingOperationCardActions, labels: PendingOperationCardLabels): PendingOperationEditSheetProps['fieldRemovals'] {
@@ -502,7 +524,7 @@ function previewFrame<Node>(
   const actions = pendingActions(presentation.action, presentation.destructive, targetCount(pendingOperation), card, revision, labels, render)
   const previewItems = previewRows(pendingOperation, card, labels, render)
   const frameBase: PendingOperationFrameBase<Node> = {
-    title: previewItems ? labels.name : labels.pendingTitle,
+    title: bandTitle(previewItems, card.status == null, labels),
     wrapTitle: true,
     focusTitleOnMount: card.focusTitleOnMount,
     stackSettledRows: true,

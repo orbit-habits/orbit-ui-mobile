@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { IntlMessageFormat } from 'intl-messageformat'
 import en from '../i18n/en.json'
 import ptBR from '../i18n/pt-BR.json'
-import { summarizePendingOperationItem } from '../chat/pending-operation-item-summary'
+import { outcomeText, pendingOperationOutcome } from '../chat/pending-operation-item-summary'
 import type { PendingOperationChange } from '../types/ai'
 import { habitDetailSchema, habitScheduleItemSchema, updateHabitRequestSchema, createHabitRequestSchema } from '../types/habit'
 import { createApiClientError, getFriendlyErrorKey } from '../utils/error-utils'
@@ -18,6 +18,8 @@ import { parseAPIDate } from '../utils/dates'
 import { validateHabitForm, type HabitFormData } from '../validation/habit-form'
 import { createMockHabit } from './factories'
 import { makeHabitDetail, makeHabitScheduleItem } from '../test-support/habit-detail-fixtures'
+
+const summarizePendingOperationItem = (...args: Parameters<typeof pendingOperationOutcome>) => outcomeText(pendingOperationOutcome(...args), args[1])
 
 function translator(messages: typeof en | typeof ptBR) {
   return (key: string, values?: Record<string, string | number | Date>): string => {

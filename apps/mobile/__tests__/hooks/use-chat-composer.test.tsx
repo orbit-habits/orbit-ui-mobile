@@ -109,14 +109,17 @@ const messagesUsed = () => queryClient.getQueryData<Profile>(profileKeys.detail(
 const seedProfile = (overrides: Partial<Profile> = {}) => queryClient.setQueryData(profileKeys.detail(), createMockProfile(overrides))
 
 vi.mock('@/lib/conversation-history', () => ({ conversationHistory: { latest: vi.fn(() => Promise.resolve(false)), isReady: vi.fn(() => true), prepareSend: vi.fn(() => Promise.resolve(true)) } }))
-vi.mock('react-i18next', () => ({
-  initReactI18next: { type: '3rdParty', init: () => {} },
-  useTranslation: () => ({
-    t: mocks.translate ?? ((key: string, params?: Record<string, unknown>) =>
-      params ? `${key}:${JSON.stringify(params)}` : key),
-    i18n: { language: mocks.locale },
-  }),
-}))
+vi.mock('react-i18next', () => {
+  const i18n = { get language() { return mocks.locale } }
+  return {
+    initReactI18next: { type: '3rdParty', init: () => {} },
+    useTranslation: () => ({
+      t: mocks.translate ?? ((key: string, params?: Record<string, unknown>) =>
+        params ? `${key}:${JSON.stringify(params)}` : key),
+      i18n,
+    }),
+  }
+})
 
 vi.mock('@tanstack/react-query', () => ({
   useQueryClient: () => queryClient,
@@ -4107,11 +4110,23 @@ describe('mobile useChatComposer', () => {
 
     expect(setItem).toHaveBeenCalledWith(CHAT_DRAFT_STORAGE_KEY, 'log water')
   })
+  it('keeps the actions of a waiting change while the words of an answer come', async () => {
+    const translate = mocks.translate
+    onTestFinished(() => { mocks.translate = translate })
+    mocks.translate = (key: string) => key
+    const composer = await renderComposer()
+    const actions = () => (['revisePendingOperationForBubble', 'refreshPendingOperationForBubble', 'confirmAndExecutePendingOperation', 'prepareStepUpForBubble', 'verifyStepUpForBubble'] as const).map(name => composer.current[name])
+    TestRenderer.act(() => { useChatStore.getState().addMessage({ id: 'live', role: 'ai', content: 'One', timestamp: new Date(0) }) })
+    const before = actions()
+    TestRenderer.act(() => { useChatStore.getState().appendToMessageContent('live', ' two') })
+    expect(composer.current.messages.at(-1)?.content).toBe('One two')
+    actions().forEach((action, index) => expect(action).toBe(before[index]))
+  })
   it('uses the weekly allowance and the server reset in the account timezone', async () => {
-    mocks.state.profile = createMockProfile({ hasProAccess: true, aiMessagesUsed: 250, aiMessagesLimit: 250,
+    mocks.state.profile = createMockProfile({ hasProAccess: true, aiMessagesUsed: 100, aiMessagesLimit: 100,
       aiMessagesPeriod: 'week', aiMessagesResetsAt: '2026-11-09T02:00:00Z', timeZone: 'America/Sao_Paulo' })
     const composer = await renderComposer()
-    expect(composer.current.composerProps.limitReason).toBe('shell.composer.limit.reasonWeekly:{"allowance":250}')
+    expect(composer.current.composerProps.limitReason).toBe('shell.composer.limit.reasonWeekly:{"allowance":100}')
     expect(composer.current.composerProps.renewalHint).toBe('shell.composer.limit.renewalWeekly:{"day":"Sunday"}')
   })
 

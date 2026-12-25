@@ -515,7 +515,7 @@ test("a production release reuses a passed evaluation while the AI code is the s
 })
 
 test("an already-works close of a ticket with no screen can show it with a node test of a script, a tool or the factory", () => {
-  const paths = [".github/scripts/staging-reseed.test.mjs", "tools/lib/eval-hold.test.mjs", "factory/evaluate.test.mjs", "apps/web/lib/a.test.ts", "factory/run.mjs"]
+  const paths = [".github/scripts/staging-reseed.test.mjs", "tools/lib/lines.test.mjs", "factory/evaluate.test.mjs", "apps/web/lib/a.test.ts", "factory/run.mjs"]
   assert.deepEqual(scriptTestsOf(paths), paths.slice(0, 3))
 })
 

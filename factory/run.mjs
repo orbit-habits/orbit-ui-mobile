@@ -854,7 +854,7 @@ async function main(only) {
     if (only === null && !collecting) {
       // It runs beside the tickets and writes its own line, so a missing access or a down API stops nothing else.
       collecting = true
-      dailyCases({ source: sourceOf("ui"), prepare: packages }).finally(() => (collecting = false))
+      dailyCases().finally(() => (collecting = false))
     }
     if (only === null && !intaking) {
       // The mail and the store reviews. It runs beside the tickets, and a missing access writes one line an hour.

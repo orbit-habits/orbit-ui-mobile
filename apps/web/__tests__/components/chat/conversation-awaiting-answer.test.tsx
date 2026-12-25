@@ -26,7 +26,7 @@ function chatWith(message: ChatMessage): ChatController {
   return {
     threadScroll: createChatThreadScroll(), scrollToBottom: vi.fn(), chatContainerRef: createRef<HTMLDivElement>(),
     messages: [message], activeSteps: [], showSuggestions: false, isTyping: false, streamingMessageId: null, canShowFollowUps: false,
-    sendMessage: vi.fn(), isOnline: true, sendError: null, canRetryLastSend: false,
+    sendMessage: vi.fn(), handleBreakdownConfirmed: vi.fn(), blockAnswerInteraction: { isOnline: true, isSending: false, atMessageLimit: false, dailyBudgetReached: false, limitReason: '', allowance: 100, send: vi.fn(), close: vi.fn() }, isOnline: true, sendError: null, canRetryLastSend: false,
     confirmAndExecutePendingOperation: vi.fn(), prepareStepUpForBubble: vi.fn(), verifyStepUpForBubble: vi.fn(),
     composerProps: { state: 'idle', words, value: '', onChangeValue: vi.fn(), onSend: vi.fn(), suggestions },
   } as unknown as ChatController
@@ -58,6 +58,19 @@ describe('the line of suggestions over the field', () => {
     render(screenOf(chatWith({ ...makeHeldHabitMessage(), pendingOperationStates: { 'held-habit': { [outcome]: true } } })))
     expect(suggestionLine()).not.toBeNull()
   })
+})
+
+it('renders only the answer that grows while its words come', () => {
+  let reads = 0
+  const settled: ChatMessage = { id: 'settled', role: 'ai', timestamp: new Date(0), get content() { reads++; return 'An old answer' } }
+  const chat = { ...chatWith(settled), streamingMessageId: 'live', isTyping: true }
+  const grow = (content: string): ChatController => ({ ...chat, sendMessage: vi.fn(), handleBreakdownConfirmed: vi.fn(), blockAnswerInteraction: { isOnline: true, isSending: true, atMessageLimit: false, dailyBudgetReached: false, limitReason: '', allowance: 100, send: vi.fn(), close: vi.fn() }, messages: [settled, { id: 'live', role: 'ai', timestamp: new Date(0), content }] })
+  const { rerender } = render(screenOf(grow('One')))
+  expect(screen.getByText('An old answer')).toBeInTheDocument()
+  reads = 0
+  for (const words of ['One two', 'One two three', 'One two three four']) rerender(screenOf(grow(words)))
+  expect(screen.getByText('One two three four')).toBeInTheDocument()
+  expect(reads).toBe(0)
 })
 
 const asked: ChatMessage = { id: 'asked', role: 'user', content: 'How was my week?', timestamp: new Date() }

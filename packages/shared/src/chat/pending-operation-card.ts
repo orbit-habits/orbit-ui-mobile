@@ -1,5 +1,5 @@
 import type { AgentOperationResult, HabitPlacement, PendingAgentOperation, PendingOperationChange, PendingOperationPlacement } from '../types/ai'
-import { HABIT_CREATE_ACTION_KEYS, marksExistingHabit, PENDING_OPERATION_WEEKDAYS, PREVIEW_ACTION_KEYS, summarizePendingOperationItem } from './pending-operation-item-summary'
+import { HABIT_CREATE_ACTION_KEYS, marksExistingHabit, outcomeText, PENDING_OPERATION_WEEKDAYS, pendingOperationOutcome, PREVIEW_ACTION_KEYS, type OutcomeLine } from './pending-operation-item-summary'
 import { getAgentCapabilityActionLabelKey, getAgentCapabilityLabelKey, getAgentOperationCopyKeys } from '../utils/agent-pending-operation'
 import type { PendingOperationItemGroupType } from './pending-operation-item-groups'
 
@@ -28,6 +28,8 @@ export interface PendingOperationCardLabels {
   reject: string
   remove: string
   rejected: (count: number) => string
+  outcome: (fields: readonly PendingOperationChange[], actionKey?: string) => OutcomeLine[]
+  outcomeText: (lines: readonly OutcomeLine[]) => string
   summarize: (fields: readonly PendingOperationChange[], actionKey?: string) => string
   save: string
   search: string
@@ -110,6 +112,10 @@ function changesKnownValue(operation: PendingAgentOperation): boolean {
   return operation.items[0]!.fields.some((field) => Boolean(field.oldValue))
 }
 
+function changesName(operation: PendingAgentOperation): boolean {
+  return operation.items![0]!.fields.some((field) => field.field === 'title' && Boolean(field.oldValue) && Boolean(field.newValue) && field.oldValue !== field.newValue)
+}
+
 function pendingOperationTitle(
   operation: PendingAgentOperation,
   createsHabits: boolean,
@@ -124,6 +130,7 @@ function pendingOperationTitle(
   }
   if (createsHabits) return translate(groupsExistingHabits ? 'chat.operation.newHabitsWithExisting' : 'chat.operation.newHabits', { count })
   if (['updateHabit', 'updateHabits'].includes(operation.actionKey ?? '') && operation.items?.length === 1) {
+    if (changesName(operation)) return translate('chat.operation.source.updateHabit')
     if (changesKnownValue(operation)) return operation.items[0]!.entityName
     return translate('chat.operation.editHabit', { name: operation.items[0]!.entityName })
   }
@@ -164,6 +171,11 @@ export function buildPendingOperationCardLabels(
     : translate(actionKey && PREVIEW_ACTION_KEYS.includes(actionKey)
       ? `chat.operation.source.${actionKey}`
       : getAgentCapabilityActionLabelKey(pendingOperation.capabilityId) ?? 'chat.pendingOp.action.applyChanges')
+  const outcome: PendingOperationCardLabels['outcome'] = (fields, summaryActionKey = actionKey ?? undefined) => {
+    const toggle = getToggleOutcome(actionKey, fields)
+    return toggle ? [{ after: translate(`chat.operation.toggleSource.${actionKey}.${toggle}`) }]
+      : pendingOperationOutcome(fields, translate, formatTime, locale, summaryActionKey, today)
+  }
   return {
     itemGroup: (habitType) => translate(`chat.preview.itemGroup.${habitType}`),
     placementGroup: (name) => translate('chat.placement.group', { name }),
@@ -192,11 +204,9 @@ export function buildPendingOperationCardLabels(
     reject: translate('chat.operation.reject'),
     remove: translate('chat.operation.remove'),
     rejected: (count) => translate('chat.operation.rejected', { count }),
-    summarize: (fields, summaryActionKey = actionKey ?? undefined) => {
-      const outcome = getToggleOutcome(actionKey, fields)
-      return outcome ? translate(`chat.operation.toggleSource.${actionKey}.${outcome}`)
-        : summarizePendingOperationItem(fields, translate, formatTime, locale, summaryActionKey, today)
-    },
+    outcome,
+    outcomeText: (lines) => outcomeText(lines, translate),
+    summarize: (fields, summaryActionKey) => outcomeText(outcome(fields, summaryActionKey), translate),
     save: translate('common.save'),
     search: translate('common.search'),
     invalid: translate('chat.operation.invalid'),

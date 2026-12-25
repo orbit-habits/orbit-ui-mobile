@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, type ReactNode } from 'react'
+import { Fragment, useEffect, useRef, type ReactNode } from 'react'
 import { useTranslations } from 'next-intl'
 import { Band } from '@/components/kit/band'
 import { ShieldAlert } from '@/components/ui/icons'
@@ -18,14 +18,16 @@ export function previewTitleOf(item: FrameItem, withMeta: boolean): ReactNode {
   return <PreviewItemTitle key={item.id} title={item.label} meta={withMeta ? item.meta : undefined} detail={item.detail} icon={item.icon} habit={item.habit} rename={item.rename} proposed={item.proposed} />
 }
 
-function namedByNote(item: FrameItem, frame: Frame): boolean {
-  return frame.items.length === 1 && !item.rename && !item.detail && !item.groupHeading && item.meta.includes(ARROW)
-}
-
-function Outcome({ meta }: Readonly<{ meta: string }>) {
-  const [before, ...after] = meta.split(ARROW)
-  if (after.length === 0) return <strong data-preview-item-meta="">{formatPreviewMeta(meta)}</strong>
-  return <div data-preview-item-meta="" className="grid gap-1"><s>{formatPreviewMeta(before!)}</s><span className="sr-only">{ARROW}</span><strong>{formatPreviewMeta(after.join(ARROW))}</strong></div>
+function Outcome({ item }: Readonly<{ item: FrameItem }>) {
+  const lines = item.lines ?? [{ after: item.meta }]
+  if (lines.length === 1 && !lines[0]!.before && !item.editedLabel) return <strong data-preview-item-meta="">{formatPreviewMeta(lines[0]!.after)}</strong>
+  return <div data-preview-item-meta="" className="grid gap-1">
+    {item.editedLabel ? <small>{item.editedLabel}</small> : null}
+    {lines.map((line, index) => <Fragment key={index}>
+      {line.before ? <><s>{formatPreviewMeta(line.before)}</s><span className="sr-only">{ARROW}</span></> : null}
+      <strong>{line.renames && item.icon ? `${item.icon} ` : ''}{formatPreviewMeta(line.after)}</strong>
+    </Fragment>)}
+  </div>
 }
 
 function Change({ item, frame, outcome }: Readonly<{ item: FrameItem; frame: Frame; outcome: BandOutcome }>) {
@@ -33,9 +35,9 @@ function Change({ item, frame, outcome }: Readonly<{ item: FrameItem; frame: Fra
   const irreversibleLabel = frame.irreversibleLabel
   return <fieldset role={item.proposed ? undefined : 'presentation'} aria-label={item.proposed ? frame.proposedLabel : undefined} data-proposed={item.proposed ? '' : undefined} data-indented={item.indented} style={item.indented ? { paddingInlineStart: 24 } : undefined} className="m-0 grid min-w-0 gap-1 border-0 p-0">
     {item.groupHeading ? <h4 className="cv-group">{item.groupHeading}</h4> : null}
-    {outcome === 'lead' ? <Outcome meta={item.meta} /> : null}
-    {namedByNote(item, frame) ? null : <div className="flex items-center gap-2"><div className="min-w-0 flex-1 text-[15px]">{previewTitleOf(item, outcome === 'small')}</div>{item.control}</div>}
-    {outcome === 'large' ? <Outcome meta={item.meta} /> : null}
+    {outcome === 'lead' ? <Outcome item={item} /> : null}
+    {item.named ? null : <div className="flex items-center gap-2"><div className="min-w-0 flex-1 text-[15px]">{previewTitleOf(item, outcome === 'small')}</div>{item.control}</div>}
+    {outcome === 'large' ? <Outcome item={item} /> : null}
     {item.irreversible && irreversibleLabel ? <small className="flex items-center gap-1"><ShieldAlert aria-hidden="true" size={16} strokeWidth={2} />{irreversibleLabel}</small> : null}
     {item.body ? <div>{item.body}</div> : null}
     {frame.state === 'acting' ? <small role="status">{tf('status.acting')}</small> : null}

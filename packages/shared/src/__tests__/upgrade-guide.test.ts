@@ -5,7 +5,7 @@ import { formatPurchaseResult, resolvePurchaseResult } from '../utils/upgrade-gu
 
 const status: SubscriptionStatus = {
   plan: 'pro', hasProAccess: true, isTrialActive: false, trialEndsAt: null,
-  planExpiresAt: '2026-09-28T00:00:00Z', aiMessagesUsed: 8, aiMessagesLimit: 250,
+  planExpiresAt: '2026-09-28T00:00:00Z', aiMessagesUsed: 8, aiMessagesLimit: 100,
   isLifetimePro: false, subscriptionInterval: 'yearly', source: 'stripe',
   lapseReason: null, subscriptionEndedAtUtc: null,
 }

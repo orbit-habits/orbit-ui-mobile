@@ -14,7 +14,7 @@ import { REPO_ROOT, T, same } from "./_harness.mjs"
 const FLOORS = { "cross-spawn": [null, "7.1.2"], glob: ["13.0.5", "14.0.6"], minimatch: ["7.4.0", "11.0.10"] }
 
 // A tracked lockfile that the guard must read. An empty or short file list cannot pass.
-const REQUIRED_LOCKFILES = ["package-lock.json", "evals/astra/package-lock.json", "tools/react-doctor-gate/package-lock.json"]
+const REQUIRED_LOCKFILES = ["package-lock.json", "tools/react-doctor-gate/package-lock.json"]
 const GITHUB_MANIFEST = /^\.github\/(?:.+\/)?(?:package\.json|package-lock\.json|Cargo\.toml|go\.mod)$/
 
 /** Every path under `.github/` that Dependabot refuses to update because its ecosystem is not `github-actions`. */

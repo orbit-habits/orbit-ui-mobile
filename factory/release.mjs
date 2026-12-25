@@ -25,11 +25,11 @@
 import { execFileSync } from "node:child_process"
 import { resolve } from "node:path"
 import { fileURLToPath } from "node:url"
-import { liveHold, passedCommits, stateDirectory } from "../tools/lib/eval-hold.mjs"
+import { passedCommits, stateDirectory } from "./gate.mjs"
 import { REPOSITORIES, TEST_PATH, config, say as log, sleep } from "./shared.mjs"
 
-/** The API paths that change what the assistant reads or does. Production takes them only after the evaluation passed on staging. */
-const AI = /^src\/(Orbit\.Application\/Chat\/|Orbit\.Infrastructure\/AI\/|Orbit\.Infrastructure\/Services\/(Prompts\/|SystemPromptBuilder|AiIntentService|Agent(Catalog|Operation)|Pending|Conversation|ModelToolPayload))/
+/** The API paths that change what the assistant reads or does. Production takes them only after the evaluation passed. */
+const AI = /^src\/(Orbit\.Api\/(appsettings\.json|Controllers\/(Ai|Chat)Controller)|Orbit\.Application\/(Chat|Common)\/|Orbit\.Infrastructure\/AI\/|Orbit\.Infrastructure\/Services\/(Prompts\/|SystemPromptBuilder|AiIntentService|Agent(Catalog|Operation)|Pending|Conversation|ModelToolPayload))/
 const APP = /^(apps\/mobile|packages\/shared)\//
 export const SERVICES = [
   {
@@ -242,13 +242,9 @@ export async function release(environment, { dryRun = false, say = console.log, 
       continue
     }
     if (!brings(service.repository, service.paths, live, target)) continue
-    if (service.name === "api" && environment === "staging" && liveHold(stateDirectory(), Date.now())) {
-      tell("api waits, because an evaluation of the AI runs on staging")
-      continue
-    }
     // Only the API waits. The web and the phones that do not need the new API code go out.
     if (service.name === "api" && environment === "production" && brings(service.repository, AI, live, target) && !evaluated(target, passedCommits(stateDirectory()), compareOf(service.repository))) {
-      tell(`api waits, because the AI changed and ${target.slice(0, 10)} has no passing evaluation. Run the ai-eval skill on staging, then release again`)
+      tell(`api waits, because the AI changed and ${target.slice(0, 10)} has no passing evaluation. Run node factory/evaluate.mjs on that commit, then release again`)
       continue
     }
     if (!dryRun) {

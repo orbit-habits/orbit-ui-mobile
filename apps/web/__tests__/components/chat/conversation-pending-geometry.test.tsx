@@ -10,6 +10,8 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { contrastOnSurface } from '@orbit/shared/__tests__/contrast'
 import en from '@orbit/shared/i18n/en.json'
+import { makeHeldHabitMessage, makePendingAgentOperation } from '@orbit/shared/test-support/chat-fixtures'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { AstraConversation } from '@/components/chat/conversation'
 import { useChatStore } from '@/stores/chat-store'
 import { resolveWebThemeVariables } from '@/lib/theme-dom'
@@ -42,6 +44,25 @@ describe('Astra pending reply geometry in Chromium', () => {
   beforeEach(() => useChatStore.setState({ isTyping: true }))
   afterEach(cleanup)
   afterAll(async () => { await closeChrome(browserLaunch) }, 30_000)
+
+  it.each([390, 1336])('gives a waiting change the whole width of the thread at %s', async width => {
+    const change = { entityId: 'read', entityName: 'Read', field: 'title', oldValue: 'Read ten pages', newValue: 'Read five', proposedValue: 'Read five', valueType: 'string', isEditable: true }
+    const operation = makePendingAgentOperation({ capabilityId: 'habits.write', actionKey: 'updateHabit', changeTargetCount: 1, changes: [],
+      items: [{ itemId: '0', entityId: 'read', entityName: 'Read', entityEmoji: '📖', stateFingerprint: 'a', fields: [change] }] })
+    const chat = { ...createChat(), isTyping: false, confirmAndExecutePendingOperation: vi.fn(), prepareStepUpForBubble: vi.fn(), verifyStepUpForBubble: vi.fn(), messages: [makeHeldHabitMessage({ pendingOperations: [operation] })] }
+    const { container, findByText } = render(<QueryClientProvider client={new QueryClient()}><NextIntlClientProvider locale="en" messages={en}><AstraConversation chat={chat} /></NextIntlClientProvider></QueryClientProvider>)
+    expect((await findByText(/Read five/, { selector: 'strong' })).textContent).toBe('📖 Read five')
+    const page = await browser.newPage({ viewport: { width, height: 844 }, reducedMotion: 'reduce' })
+    try {
+      await page.setContent(`<style>${stylesheet}</style><div class="dark" style="height:844px">${container.innerHTML}</div>`)
+      const measured = await page.locator('.k-band strong').evaluate((line) => ({
+        lines: Math.round(line.getBoundingClientRect().height / Number.parseFloat(getComputedStyle(line).lineHeight)),
+        width: line.getBoundingClientRect().width, thread: line.closest('.cv-turn')!.getBoundingClientRect().width,
+      }))
+      expect(measured.lines).toBe(1)
+      expect(measured.width).toBeGreaterThan(measured.thread * 0.8)
+    } finally { await page.close() }
+  })
 
   it.each([412, 1352].flatMap(width => [false, true].map(reduced => ({ width, reduced }))))('keeps the paused working line visible after a layout-only reveal at $width, reduced motion $reduced', async ({ width, reduced }) => {
     const chat = createChat()

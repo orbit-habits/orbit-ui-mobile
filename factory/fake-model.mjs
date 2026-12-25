@@ -1,10 +1,16 @@
 #!/usr/bin/env node
 /**
  * The model of a local API. The factory API has no AI key, so a flow that opens a chat preview needs an answer that
- * does not change. This server speaks the part of the OpenAI Responses API that Orbit calls, and it knows one request:
- * "Change <habit> to <weekdays> with the description <text>" or "Change <habit> to <weekdays> at <HH:mm> until <date>" proposes an update_habit call, as the model does: daily with weekdays is Day, 1. Anything else gets one
- * short text answer, "Rename a habit that is gone" proposes a change on a habit that the account does not hold, which the server refuses (the failed turn of the failed turn record), "Ask me a choice" and "Ask me a form" make an ask call (the choice card and the question card of the chat), and "Plan my week" gets a provider error, the failed turn of chat-failed-turn.spec.ts. Orbit code runs as in production: tools, previews and the database are real.
- * With ORBIT_AI_KEY set, the factory does not start it and the API talks to the real provider.
+ * does not change. This server speaks the part of the OpenAI Responses API that Orbit calls. It calls the tools of
+ * `Chat/Loop/tools.json` with the short IDs of the account text, and it writes the blocks that `Chat/Loop/AnswerText.cs` reads.
+ *
+ * - "Change <habit> to <weekdays>", alone or with "with the description <text>" or "at <HH:mm> until <date>", and "Rename <habit> to <title>" call update_habit.
+ * - "Rename a habit that is gone" calls bulk_update_habits on a habit that the account does not hold, which the server refuses: the failed turn of the failed turn record.
+ * - "Ask me a choice" writes one question with options, and "Ask me a form" writes two.
+ * - A message that holds "Plan my week" gets a provider error, the failed turn of chat-failed-turn.spec.ts.
+ * - Anything else gets one short text answer.
+ *
+ * Orbit code runs as in production: tools, previews and the database are real. With ORBIT_AI_KEY set, the factory does not start it and the API talks to the real provider.
  */
 import { createServer } from "node:http"
 import { fileURLToPath } from "node:url"
@@ -14,26 +20,35 @@ const usage = { input_tokens: 1, output_tokens: 1, total_tokens: 2, input_tokens
 
 const textOf = (message) => (typeof message.content === "string" ? message.content : (message.content ?? []).map((part) => part.text ?? "").join(""))
 
-/** The update_habit call for "Change Walk to Tuesdays and Thursdays with the description Around the park", "... at 09:00 until 2027-01-31" or only "Change Walk to Tuesdays and Thursdays" (days alone, no frequency) or "Rename Walk to Morning walk", or null. */
-export function proposal(input) {
-  const messages = input.filter((item) => item.type === "message")
-  const user = messages.findLast((item) => item.role === "user")
-  const renamed = /^Rename (.+?) to (.+?)\.?$/.exec(user ? textOf(user).trim() : "")
-  const asked = /^Change (.+?) to (.+?)(?: with the description (.+)| at (\d{2}:\d{2}) until (\d{4}-\d{2}-\d{2}))?$/.exec(user ? textOf(user).trim() : "")
-  if ((!asked && !renamed) || input.some((item) => item.type === "function_call_output")) return null
-  const [, title, when, description, dueTime, endDate] = renamed ? [null, renamed[1], ""] : asked
-  const days = WEEKDAYS.filter((day) => when.includes(day))
-  const index = messages.filter((item) => item.role === "system").map(textOf).join("\n")
-  const habit = new RegExp(`- "${title.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}" \\| (\\S+)`).exec(index)
-  if (habit && renamed) return { habit_id: habit[1], title: renamed[2] }
-  if (!habit || days.length === 0) return null
-  if (!description && !dueTime) return { habit_id: habit[1], days }
-  const change = description ? { description: description.replace(/\.$/, "") } : { due_time: dueTime, end_date: endDate }
-  return { habit_id: habit[1], frequency_unit: "Day", frequency_quantity: 1, is_flexible: false, days, ...change }
+/** The last message of the person, without the end point. */
+function asked(input) {
+  const user = input.filter((item) => item.type === "message").findLast((item) => item.role === "user")
+  return user ? textOf(user).trim().replace(/\.$/, "") : ""
 }
 
-/** A composition client asks for a tool-free reply as {"aiMessage", "kind":"answer"}, and a plain text is no answer for it. */
-const asksForJsonAnswer = (request) => JSON.stringify(request).includes("kind=answer")
+/** The short ID of a habit in the account text, "[1a2b3c4d] 🚶 Walk | every day | ...". A later line replaces an older one. */
+function habitId(input, title) {
+  const account = input.filter((item) => item.type === "message" && item.role === "system").map(textOf).join("\n")
+  const name = title.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+  return [...account.matchAll(new RegExp(`^ *\\[([0-9a-f]{8})\\] (?:\\p{Extended_Pictographic}\\S* )?${name} \\|`, "gmu"))].at(-1)?.[1] ?? null
+}
+
+/** The update_habit arguments for "Change Walk to Tuesdays and Thursdays with the description Around the park", "... at 09:00 until 2027-01-31", only "Change Walk to Tuesdays and Thursdays" (days alone, no frequency) or "Rename Walk to Morning walk", or null. */
+export function proposal(input) {
+  const renamed = /^Rename (.+?) to (.+)$/.exec(asked(input))
+  if (renamed) {
+    const id = habitId(input, renamed[1])
+    return id && { habit_id: id, title: renamed[2] }
+  }
+  const changed = /^Change (.+?) to (.+?)(?: with the description (.+)| at (\d{2}:\d{2}) until (\d{4}-\d{2}-\d{2}))?$/.exec(asked(input))
+  if (!changed) return null
+  const [, title, when, description, dueTime, endDate] = changed
+  const days = WEEKDAYS.filter((day) => when.includes(day))
+  const id = habitId(input, title)
+  if (!id || days.length === 0) return null
+  if (!description && !dueTime) return { habit_id: id, days }
+  return { habit_id: id, frequency_unit: "Day", frequency_quantity: 1, is_flexible: false, days, ...(description ? { description } : { due_time: dueTime, end_date: endDate }) }
+}
 
 /** The JSON object of a request with text.format json_object: the daily summary gets its sentence and the id of the next step from the fact sheet, a schedule read for "Musculacao" proposes fixed weekdays and 07:30, and any other client gets an empty object. */
 export function jsonAnswer(request) {
@@ -59,62 +74,49 @@ export function jsonAnswer(request) {
 }
 
 /** True when the last user message holds "Plan my week", also as the question of a card that it answers: the flows of a failed turn need a provider that is down. */
-export function failsTurn(input) {
-  const user = input.filter((item) => item.type === "message").findLast((item) => item.role === "user")
-  return /Plan my week/i.test(user ? textOf(user) : "")
+export const failsTurn = (input) => /Plan my week/i.test(asked(input))
+
+/** A short ID that no account text holds. The server refuses a change on a record that the account does not hold. */
+const GONE_HABIT = "00000bad"
+
+/** The bulk_update_habits arguments of a change that names no stored habit, for "Rename a habit that is gone", or null. */
+export const refusal = (input) => (/^Rename a habit that is gone$/i.test(asked(input)) ? { filter: { habit_ids: [GONE_HABIT] }, updates: { due_time: "07:00" } } : null)
+
+const KIND = { prompt: "What do you want to build?", options: ["Routine", "Goal"], multiple: false }
+const QUESTIONS = {
+  "ask me a choice": [KIND],
+  "ask me a form": [KIND, { prompt: "Do you want a reminder?", options: ["Yes", "No"], multiple: false }],
 }
 
-/** The unknown habit that "Rename a habit that is gone" names. The server refuses a change on a record that the account does not hold. */
-const GONE_HABIT = "00000000-0000-4000-8000-000000000bad"
-
-/** The bulk_update_habits call of a change list that names no stored habit, for "Rename a habit that is gone", or null. */
-export function refusal(input) {
-  const user = input.filter((item) => item.type === "message").findLast((item) => item.role === "user")
-  const asked = /^Rename a habit that is gone$/i.test(user ? textOf(user).trim().replace(/\.$/, "") : "")
-  return asked ? { filter: { habit_ids: [GONE_HABIT] }, updates: { title: "Run" } } : null
+/** The answer with a question block for "Ask me a choice" or "Ask me a form", or null. The words come before the block. */
+export function question(input) {
+  const questions = QUESTIONS[asked(input).toLowerCase()]
+  return questions ? `Tell me a little more.\n\n\`\`\`orbit\n${JSON.stringify({ block: "question", questions })}\n\`\`\`` : null
 }
 
-const ASKS = {
-  "ask me a choice": { form: "choice", missing_input: "preference", question: "What do you want to build?", options: [{ id: "routine", label: "Routine" }, { id: "goal", label: "Goal" }], allowFreeText: false },
-  "ask me a form": {
-    form: "question", missing_input: "habit_setup", title: "Your habit",
-    questions: [
-      { id: "kind", type: "singleChoice", prompt: "What do you want to build?", options: [{ id: "routine", label: "Routine" }, { id: "goal", label: "Goal" }] },
-      { id: "reminder", type: "yesNo", prompt: "Do you want a reminder?" },
-    ],
-  },
+/** The one tool call of a request, or null. A round that holds the result of the call gets the answer in words. */
+function toolCall({ input = [], tools = [] }) {
+  if (input.some((item) => item.type === "function_call_output")) return null
+  const calls = [["update_habit", proposal(input)], ["bulk_update_habits", refusal(input)]]
+  const [name, set] = calls.find(([, found]) => found) ?? []
+  return tools.some((tool) => tool.name === name) ? { name, arguments: JSON.stringify(set) } : null
 }
 
-/** The ask call for "Ask me a choice" or "Ask me a form", or null. */
-export function asking(input) {
-  const user = input.filter((item) => item.type === "message").findLast((item) => item.role === "user")
-  const form = ASKS[(user ? textOf(user) : "").trim().toLowerCase().replace(/\.$/, "")]
-  return form && !input.some((item) => item.type === "function_call_output") ? { input: form } : null
-}
-
-/** Every required field of the tool, null unless the proposal sets it. */
-function callArguments(tool, set) {
-  const values = Object.fromEntries(tool.parameters.required.map((name) => [name, null]))
-  return { ...values, request_actions: ["edit"], orbit_write_complete: true, ...set }
+function words(request) {
+  const input = request.input ?? []
+  if (request.text?.format?.type === "json_object") return JSON.stringify(jsonAnswer(request))
+  const waits = input.some((item) => item.type === "function_call_output" && JSON.stringify(item.output).includes("waits_for_approval"))
+  return waits ? "The habit changes when you approve it." : question(input) ?? "Tell me what to change."
 }
 
 const event = (name, data) => `event: ${name}\ndata: ${JSON.stringify({ type: name, ...data })}\n\n`
 
 function answer(request) {
-  const set = proposal(request.input ?? [])
-  const tool = set && (request.tools ?? []).find((candidate) => candidate.name === "update_habit")
-  const ask = !set && (request.tools ?? []).some((candidate) => candidate.name === "ask") ? asking(request.input ?? []) : null
-  const refused = !set && !ask && (request.tools ?? []).find((candidate) => candidate.name === "bulk_update_habits") && refusal(request.input ?? [])
+  const call = toolCall(request)
   const id = `resp_${Date.now()}`
-  const text = "Tell me what to change."
-  const json = request.text?.format?.type === "json_object" ? JSON.stringify(jsonAnswer(request)) : null
-  const item = refused
-    ? { type: "function_call", id: "fc_1", call_id: "call_1", name: "bulk_update_habits", arguments: JSON.stringify(callArguments(request.tools.find((candidate) => candidate.name === "bulk_update_habits"), refused)), status: "completed" }
-    : ask
-    ? { type: "function_call", id: "fc_1", call_id: "call_1", name: "ask", arguments: JSON.stringify(ask), status: "completed" }
-    : tool
-    ? { type: "function_call", id: "fc_1", call_id: "call_1", name: "update_habit", arguments: JSON.stringify(callArguments(tool, set)), status: "completed" }
-    : { type: "message", id: "msg_1", role: "assistant", status: "completed", content: [{ type: "output_text", text: json ?? (asksForJsonAnswer(request) ? JSON.stringify({ aiMessage: text, kind: "answer" }) : text), annotations: [] }] }
+  const item = call
+    ? { type: "function_call", id: "fc_1", call_id: "call_1", ...call, status: "completed" }
+    : { type: "message", id: "msg_1", role: "assistant", status: "completed", content: [{ type: "output_text", text: words(request), annotations: [] }] }
   const response = { id, object: "response", created_at: 0, status: "completed", model: request.model, output: [item], usage, parallel_tool_calls: true, tools: [], tool_choice: "auto" }
   return { item, response }
 }

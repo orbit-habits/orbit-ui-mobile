@@ -243,7 +243,7 @@ function container(name, args) {
 }
 
 export async function upServices({ ports }) {
-  container("orbit-factory-postgres", ["-e", "POSTGRES_HOST_AUTH_METHOD=trust", "-p", "5433:5432", "postgres:17"])
+  container("orbit-factory-postgres", ["-e", "POSTGRES_HOST_AUTH_METHOD=trust", "-p", "5433:5432", "postgres:17", "-c", "max_connections=400"])
   container("orbit-storage", ["-e", "COM_ADOBE_TESTING_S3MOCK_STORE_INITIAL_BUCKETS=local", "-p", "9090:9090", "adobe/s3mock:latest"])
   await until("The file storage", () => answers("http://localhost:9090/local"), 60)
   await until("Postgres", () => run("docker", ["exec", "orbit-factory-postgres", "pg_isready", "-U", "postgres"]).status === 0, 60)
