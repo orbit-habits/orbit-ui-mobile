@@ -37,7 +37,7 @@ import {
 } from '@orbit/shared/types/profile'
 import { bulkDeleteResponseSchema, bulkLogItemRequestSchema, bulkLogResultSchema, bulkRestoreResponseSchema, bulkSkipItemRequestSchema, bulkSkipResultSchema, habitDetailSchema, reorderHabitsRequestSchema, type HabitScheduleItem } from '@orbit/shared/types/habit'
 import { z } from 'zod'
-import { ApiClientError, getBulkCompletionReplay, isBulkGatewayFailure, isNetworkUnavailableError, extractBackendErrorCode, findHabitInList } from '@orbit/shared/utils'
+import { ApiClientError, getBulkCompletionReplay, isBulkGatewayFailure, isNetworkUnavailableError, extractBackendErrorCode, extractBackendStatus, findHabitInList } from '@orbit/shared/utils'
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { validateResolvedHabitReferences } from './habit-update-request'
 import { apiClient } from './api-client'
@@ -634,12 +634,7 @@ function scheduleBackoffFlush(replaceTimer?: ReturnType<typeof setTimeout>): voi
   })
 }
 
-function isTransientNetworkError(error: unknown, endpoint: string): boolean {
-  // WHY: Queue retries retain their broader transport policy: https://github.com/thomasluizon/orbit-tickets/issues/1980.
-  if ((endpoint === API.habits.bulkLog || endpoint === API.habits.bulkSkip) && isBulkGatewayFailure(error)) return true
-  if (error instanceof TypeError || isNetworkUnavailableError(error)) return true
-  if (!(error instanceof Error)) return false
-
+function namesLostConnection(error: Error): boolean {
   const message = error.message.toLowerCase()
   return (
     message.includes('network request failed') ||
@@ -651,12 +646,32 @@ function isTransientNetworkError(error: unknown, endpoint: string): boolean {
   )
 }
 
+function isTransientNetworkError(error: unknown, endpoint: string): boolean {
+  // WHY: Queue retries retain their broader transport policy: https://github.com/thomasluizon/orbit-tickets/issues/1980.
+  if ((endpoint === API.habits.bulkLog || endpoint === API.habits.bulkSkip) && isBulkGatewayFailure(error)) return true
+  if (error instanceof TypeError || isNetworkUnavailableError(error)) return true
+  return error instanceof Error && namesLostConnection(error)
+}
+
+function hasNoVerdictFromApi(error: unknown): boolean {
+  const status = extractBackendStatus(error)
+  if (status !== undefined) return [429, 502, 503, 504].includes(status)
+  return isNetworkUnavailableError(error) || (error instanceof Error && namesLostConnection(error))
+}
+
 function isAuthRefreshNetworkError(error: unknown): boolean {
   return error instanceof TypeError && error.name === 'AuthRefreshNetworkError'
 }
 
 function isProDenial(error: unknown): boolean {
   return error instanceof ApiClientError && error.status === 403 && error.code === 'PAY_GATE'
+}
+
+const SENT_AT_LEAST_ONCE = 1
+
+function countAttempts(mutation: PersistedQueuedMutation, error: unknown, undecided: boolean): number {
+  if (isAuthRefreshNetworkError(error)) return mutation.retries
+  return undecided ? Math.max(mutation.retries, SENT_AT_LEAST_ONCE) : mutation.retries + 1
 }
 
 function shouldDropMutation(error: unknown, nextRetries: number, maxRetries: number): boolean {
@@ -976,8 +991,9 @@ async function handleFlushFailure(
     return { incrementFailed: true, stopReason: 'auth', dropped: null }
   }
   const transientNetworkFailure = isTransientNetworkError(error, mutation.endpoint)
-  const nextRetries = isAuthRefreshNetworkError(error) ? mutation.retries : mutation.retries + 1
-  const dropMutation = shouldDropMutation(error, nextRetries, mutation.maxRetries)
+  const undecided = hasNoVerdictFromApi(error)
+  const nextRetries = countAttempts(mutation, error, undecided)
+  const dropMutation = !undecided && shouldDropMutation(error, nextRetries, mutation.maxRetries)
   let dropped: DroppedMutation | null = null
 
   if (dropMutation) {

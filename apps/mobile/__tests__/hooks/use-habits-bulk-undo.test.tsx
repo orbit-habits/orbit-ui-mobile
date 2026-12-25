@@ -149,15 +149,14 @@ describe('mobile habit hooks bulk delete Undo and lost replay response', () => {
   })
 
   it.each(['success', 'not-found'] as const)(
-    'reconciles a dropped bulk delete after the final replay response is lost and restore returns %s',
+    'reconciles a dropped bulk delete after the API fails on the final replay and restore returns %s',
     async (restoreOutcome) => {
       seedHabitList([makeHabit({ id: 'habit-1' }), makeHabit({ id: 'habit-2' })], 2)
       setOnline(false)
       const finalAttempt = createGate()
       serveReplayPrecheckDetails(['habit-1', 'habit-2'])
-      harness.setRoute(bulkRoute, () => sentTo(bulkRoute).length < 3
-        ? Promise.reject(new TypeError('Network request failed'))
-        : finalAttempt.promise.then(() => { throw new TypeError('Network request failed') }))
+      const serverError = () => Response.json({ error: 'Delete failed' }, { status: 500 })
+      harness.setRoute(bulkRoute, () => sentTo(bulkRoute).length < 3 ? serverError() : finalAttempt.promise.then(serverError))
       harness.setRoute(restoreRoute, () => Response.json({
         results: ['habit-1', 'habit-2'].map((habitId, index) => restoreOutcome === 'not-found'
           ? { index, status: 'Failed', habitId, error: 'Habit not found.', errorCode: 'HABIT_NOT_FOUND' }

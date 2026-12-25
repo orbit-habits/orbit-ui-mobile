@@ -2420,10 +2420,9 @@ describe('offline mutations', () => {
       vi.useRealTimers()
     })
 
-    it('reports a dropped mutation to Sentry when an offline request exhausts its retries', async () => {
+    it('reports a dropped mutation to Sentry when the API fails to process it for the last time', async () => {
       mocks.setOnline(true)
-      const error = FetchError.createFromError(new CodedError('ERR_UNEXPECTED',
-        'java.net.UnknownHostException: Unable to resolve host "example.invalid": No address associated with hostname'))
+      const error = new ApiClientError(500, 'Server error')
       mocks.apiClient.mockRejectedValueOnce(error)
       const mutation = { ...buildQueuedMutation({
         type: 'updateHabit', scope: 'habits', endpoint: '/api/habits/habit-1', method: 'PUT',
@@ -2660,7 +2659,7 @@ describe('offline mutations', () => {
       }
     })
 
-    it('bounds repeated request failures at the mutation retry limit', async () => {
+    it('keeps a mutation through more lost connections than the mutation retry limit', async () => {
       mocks.setOnline(true)
       mocks.apiClient.mockRejectedValue(new TypeError('Network request failed'))
       const dropped: { id: string; type: string }[] = []
@@ -2676,25 +2675,27 @@ describe('offline mutations', () => {
           method: 'PUT',
           payload: { title: 'Walk' },
         }),
-        id: 'bounded-retry',
+        id: 'lost-connection',
       })
 
       await flushQueuedMutations()
-      expect(mocks.queued[0]?.retries).toBe(1)
-      await vi.advanceTimersByTimeAsync(2_000)
-      expect(mocks.queued[0]?.retries).toBe(2)
-      await vi.advanceTimersByTimeAsync(4_000)
+      for (const wait of [2_000, 4_000, 8_000]) await vi.advanceTimersByTimeAsync(wait)
 
-      expect(mocks.apiClient).toHaveBeenCalledTimes(3)
+      expect(mocks.apiClient).toHaveBeenCalledTimes(4)
+      expect(mocks.queued).toMatchObject([{ id: 'lost-connection', retries: 1, status: 'failed' }])
+      mocks.apiClient.mockResolvedValue(null)
+      await vi.advanceTimersByTimeAsync(16_000)
+
+      expect(mocks.apiClient).toHaveBeenCalledTimes(5)
       expect(mocks.count()).toBe(0)
-      expect(dropped).toEqual([{ id: 'bounded-retry', type: 'updateHabit' }])
+      expect(dropped).toEqual([])
       unsubscribe()
     })
 
     it.each([
       { type: 'deleteHabit' as const, endpoint: '/api/habits/habit-1', payload: null },
       { type: 'bulkDeleteHabits' as const, endpoint: '/api/habits/bulk', payload: { habitIds: ['habit-1'] } },
-    ])('reports a dropped $type to Undo when the final delete response is lost', async ({ type, endpoint, payload }) => {
+    ])('tells Undo that a $type can have reached the API when each response is lost', async ({ type, endpoint, payload }) => {
       mocks.setOnline(true)
       const serverHabits = new Set(['habit-1'])
       let loseFinalResponse!: () => void
@@ -2725,7 +2726,7 @@ describe('offline mutations', () => {
       loseFinalResponse()
       await finalReplay
 
-      expect(await undo).toBe('dropped')
+      expect(await undo).toBe('uncertain')
       expect(serverHabits.has('habit-1')).toBe(false)
       expect(mocks.queued).toHaveLength(0)
     })
