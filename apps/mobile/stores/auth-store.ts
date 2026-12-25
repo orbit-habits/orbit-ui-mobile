@@ -28,6 +28,7 @@ import {
   getAccountIdFromPayload,
   type JwtSessionPayload,
 } from '@/lib/jwt-session'
+import { learnServerClock, loadServerClock, localExpiryOf } from '@/lib/server-clock'
 import { setRuntimeTheme } from '@/lib/theme'
 import { bindStepUpStateToAccount, clearStepUpState } from '@/lib/step-up-storage'
 import { clearPendingNotificationDeletes } from '@/lib/pending-notification-deletes'
@@ -99,7 +100,7 @@ interface AuthState {
 }
 
 function getExpiresAtFromPayload(payload: JwtSessionPayload | null): number | null {
-  return typeof payload?.exp === 'number' ? payload.exp * 1000 : null
+  return localExpiryOf(payload)
 }
 
 function getUserFromPayload(payload: JwtSessionPayload | null, name?: string): User | null {
@@ -322,6 +323,7 @@ async function rotateSessionToken(
   const currentUser = useAuthStore.getState().user
 
   let data: RefreshResponse
+  let receivedAt: number
   const controller = new AbortController()
   // WHY: https://github.com/thomasluizon/orbit-tickets/issues/1525 accepts a server-committed rotation whose response exceeds the ceiling.
   const transportTimeout = setTimeout(() => controller.abort(), 60_000)
@@ -337,6 +339,7 @@ async function rotateSessionToken(
       return await classifyRejectedRefresh(response, ownership)
     }
     data = (await response.json()) as RefreshResponse
+    receivedAt = Date.now()
   } catch {
     if (!isCurrentCredentialObservation(ownership)) return { status: 'superseded' }
     return { status: 'network-error' }
@@ -352,6 +355,7 @@ async function rotateSessionToken(
     await setRefreshToken(data.refreshToken)
     await saveWidgetToken(data.token).catch(captureError)
     if (tokenUser) bindStepUpStateToAccount(tokenUser.userId)
+    learnServerClock(decodeJwtPayload(data.token), receivedAt)
     credentialVersion += 1
     const sessionPhase = useAuthStore.getState().sessionPhase
     useAuthStore.setState({
@@ -475,6 +479,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   expiresAt: null,
 
   login: async (token, refreshToken, user, expectedEpoch, isAttemptCurrent, onSessionCommitted) => {
+    const receivedAt = Date.now()
     const ownsLogin = () => matchesExpectedSessionEpoch(expectedEpoch) && (isAttemptCurrent?.() ?? true)
     if (!ownsLogin()) return null
     const previousAccountId = get().user?.userId ?? null
@@ -498,6 +503,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
           bindStepUpStateToAccount(user.userId)
           clearPendingNotificationDeletes()
           advanceSessionEpoch()
+          learnServerClock(decodeJwtPayload(token), receivedAt)
           credentialVersion += 1
           configCache.setAccount(user.userId)
           onSessionCommitted?.(getSessionEpoch())
@@ -611,6 +617,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     if (ownsSessionEstablishment) set(deriveSessionPhase('establishing'))
 
     let token = await getToken()
+    await loadServerClock()
     if (!isCurrentSessionEpoch(ownership.epoch)) return false
     if (!token) {
       if (startingPhase === 'signed-out') {

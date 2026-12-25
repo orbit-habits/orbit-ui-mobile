@@ -1,0 +1,26 @@
+# A person whose phone clock runs days ahead of the API signs in and writes a habit. The session stays quiet (#3115).
+# The tag clock-ahead puts the Android clock 3 days ahead and makes the API answer each refresh after 25 seconds, as under load.
+# A phone that read the 15 minute token against its own clock saw it as expired at once, refreshed it again and again, and showed
+# "I couldn't refresh your session." over the top of the screen each time a refresh took longer than 10 seconds.
+appId: org.useorbit.app
+tags:
+  - clock-ahead
+  - regression-android
+---
+- runFlow: parts/sign-in.yaml
+- runFlow: parts/open-create.yaml
+- tapOn:
+    id: "input-control"
+- inputText: Read before bed
+- waitForAnimationToEnd
+# A fresh token lives 15 minutes, so no refresh starts in this minute, and the banner never shows. The wait ends at once when it does.
+- extendedWaitUntil:
+    visible: "I couldn.t refresh your session.*|Não consegui atualizar sua sessão.*"
+    timeout: 60000
+    optional: true
+- assertNotVisible: "I couldn.t refresh your session.*|Não consegui atualizar sua sessão.*"
+- assertNotVisible:
+    id: "expiry-warning-banner"
+- assertVisible: "Read before bed"
+- assertVisible:
+    id: "input-control"

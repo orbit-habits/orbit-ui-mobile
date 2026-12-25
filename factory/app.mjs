@@ -12,7 +12,7 @@
 import { spawn, spawnSync } from "node:child_process"
 import { cpSync, existsSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs"
 import { createRequire } from "node:module"
-import { createServer } from "node:http"
+import { createServer, request as httpRequest } from "node:http"
 import { createConnection } from "node:net"
 import { homedir } from "node:os"
 import { basename, dirname, join, relative, resolve } from "node:path"
@@ -771,6 +771,45 @@ function backToHostClock(device) {
   phoneShell(device, "settings", "put", "global", "auto_time", "1")
 }
 
+/** The days that a `clock-ahead` flow puts the Android clock ahead of the API, and the seconds that the API then takes for each refresh. */
+export const CLOCK_AHEAD_DAYS = 3
+export const SLOW_REFRESH_MS = 25_000
+
+/**
+ * A phone whose clock runs days ahead of the API, with an API under load that answers a refresh after the 10 second wait of the app (#3115).
+ * The phone reaches the API through this loopback proxy, which holds each refresh and passes every other request on at once.
+ * The simulator has the clock of the Mac, which the other slots share, so the iPhone keeps the real day.
+ */
+async function withClockAhead(target, platform, device, runFlow) {
+  if (platform !== "android") return await runFlow()
+  const { ports } = target
+  const server = createServer((request, response) => {
+    const forward = () => {
+      const upstream = httpRequest({ host: "127.0.0.1", port: ports.api, path: request.url, method: request.method, headers: request.headers }, (answer) => {
+        response.writeHead(answer.statusCode ?? 502, answer.headers)
+        answer.pipe(response)
+      })
+      upstream.once("error", (error) => response.headersSent ? response.destroy() : response.writeHead(502).end(String(error)))
+      request.pipe(upstream)
+    }
+    if (request.method === "POST" && request.url?.startsWith("/api/auth/refresh")) setTimeout(forward, SLOW_REFRESH_MS)
+    else forward()
+  })
+  await new Promise((ready, reject) => server.once("error", reject).listen(0, "127.0.0.1", ready))
+  const ahead = new Date(Date.now() + CLOCK_AHEAD_DAYS * 86_400_000)
+  try {
+    must(ADB, ["-s", device, "reverse", `tcp:${ports.api}`, `tcp:${server.address().port}`])
+    phoneShell(device, "settings", "put", "global", "auto_time", "0")
+    phoneShell(device, "su", "0", "date", `${two(ahead.getMonth() + 1)}${two(ahead.getDate())}${two(ahead.getHours())}${two(ahead.getMinutes())}${ahead.getFullYear()}.${two(ahead.getSeconds())}`)
+    return await runFlow()
+  } finally {
+    backToHostClock(device)
+    run(ADB, ["-s", device, "reverse", `tcp:${ports.api}`, `tcp:${ports.api}`])
+    server.closeAllConnections()
+    await new Promise((closed) => server.close(closed))
+  }
+}
+
 /** Runs one Maestro flow and gives 1 when it fails. */
 async function runPhoneFlow(target, platform, device, file, { extra = [], onOutput = () => {} }) {
   const { ports, state } = target
@@ -797,7 +836,9 @@ async function runPhoneFlow(target, platform, device, file, { extra = [], onOutp
       ? await withGooglePage(target, platform, runFlow)
       : tags.includes("dead-dev-server")
         ? await withDeadDevServer(target, platform, runFlow)
-        : await runFlow()
+        : tags.includes("clock-ahead")
+          ? await withClockAhead(target, platform, device, runFlow)
+          : await runFlow()
   const steps = result.stdout.split("\n").filter((line) => /COMPLETED|FAILED|rror/.test(line))
   console.log(`${result.status === 0 ? "pass" : "FAIL"} ${platform} ${file}\n${result.status === 0 ? "" : `${steps.slice(-8).join("\n")}\n${result.stderr.slice(-800)}\nPictures: ${output}`}`)
   return result.status === 0 ? 0 : 1
