@@ -4,7 +4,7 @@ import {
   habitKeys,
   invalidateHabitFamily,
   profileKeys,
-  refetchHabitLists,
+  refetchHabitLists, refetchHabitDetails,
   restoreCachedHabitLists,
   tagKeys,
   updateCachedHabitLists,
@@ -444,9 +444,8 @@ export function invalidateHabitMutationQueries(
   }
 
   if (options?.habitId) {
+    refetchHabitDetails(queryClient, options.habitId)
     invalidations.push(
-      queryClient.invalidateQueries({ queryKey: habitKeys.detail(options.habitId) }),
-      queryClient.invalidateQueries({ queryKey: habitKeys.fullDetail(options.habitId) }),
       invalidateFamily(habitKeys.logs(options.habitId)),
       invalidateFamily(habitKeys.metrics(options.habitId)),
     )

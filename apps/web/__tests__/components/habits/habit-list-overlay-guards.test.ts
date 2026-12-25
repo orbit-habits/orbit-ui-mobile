@@ -32,7 +32,7 @@ const overlays: OverlayGuard[] = [
     name: 'reschedule sheet',
     sourcePath: 'components/habits/reschedule-sheet.tsx',
     mount: /<Sheet\b/,
-    firstLine: "accessibleTitle={t('habits.reschedule.title')}",
+    firstLine: "title={t('habits.reschedule.title')}",
   },
   {
     name: 'delete confirmation',

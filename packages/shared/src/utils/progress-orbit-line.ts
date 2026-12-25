@@ -113,25 +113,21 @@ export function resolveProgressOrbitLine(
 export type StreakOrbitLine =
   | { readonly key: 'progressScreen.streak.gapBody'; readonly values: { readonly count: number } }
   | { readonly key: 'progressScreen.streak.gapUnavailable'; readonly values?: undefined }
-  | { readonly key: 'progressScreen.orbit.streak'; readonly values: { readonly count: number; readonly days: number } }
-  | { readonly key: 'progressScreen.orbit.streakOnly'; readonly values: { readonly count: number } }
+  | { readonly key: 'progressScreen.orbit.streak'; readonly values: { readonly days: number } }
 
 /**
  * The Orbit line of Sequência. In the gap state it is the gap sentence that exists, and the screen shows the
- * repair. Otherwise it states the streak and the days to the next freeze, or only the streak when the bank
- * is full and no freeze is on its way.
+ * repair. Otherwise it states the days to the next freeze, or nothing when the bank is full and no freeze is
+ * on its way. The large number above it already says the streak.
  */
 export function resolveStreakOrbitLine(input: {
   readonly repair: StreakRepairState
-  readonly currentStreak: number
   readonly banked: number
   readonly ceiling: number
   readonly daysUntilNextFreeze: number
-}): StreakOrbitLine {
+}): StreakOrbitLine | null {
   if (input.repair.gapUnavailable) return { key: 'progressScreen.streak.gapUnavailable' }
   if (input.repair.showGap) return { key: 'progressScreen.streak.gapBody', values: { count: input.repair.count } }
-  if (input.banked >= input.ceiling || input.daysUntilNextFreeze <= 0) {
-    return { key: 'progressScreen.orbit.streakOnly', values: { count: input.currentStreak } }
-  }
-  return { key: 'progressScreen.orbit.streak', values: { count: input.currentStreak, days: input.daysUntilNextFreeze } }
+  if (input.banked >= input.ceiling || input.daysUntilNextFreeze <= 0) return null
+  return { key: 'progressScreen.orbit.streak', values: { days: input.daysUntilNextFreeze } }
 }

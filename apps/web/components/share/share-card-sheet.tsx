@@ -24,6 +24,7 @@ import { MilestoneCardPreview } from '@/components/milestone-share/milestone-car
 import { ShareCard } from './share-card'
 
 const POSTER_ROOM_LOST = 328
+const SMALL_WINDOW = 720
 
 function useWindowHeight() {
   const [height, setHeight] = useState(() => (typeof window === 'undefined' ? 800 : window.innerHeight))
@@ -78,7 +79,7 @@ export function ShareCardSheet({ onClose }: Readonly<ShareCardSheetProps>) {
       <div className="mx-auto flex min-h-0 w-full max-w-[520px] flex-1 flex-col">
       <PageScreen
         top={<TopBar onBack={close} backLabel={t('common.close')} />}
-        scene={{ act: 'perch', options: { target: 'deal', x: 0.74, size: 1.2 } }}
+        scene={{ act: 'perch', options: { target: 'deal', x: 0.74, size: height < SMALL_WINDOW ? 0.8 : 1.2 } }}
         head={<div data-share-period-question="" className="px-[var(--screen-margin)]"><Answers<RecapSharePeriod> oneLine label={question} value={period} options={[{ value: 'week' as const, label: t('shareCard.periods.week') }, { value: 'month' as const, label: t('shareCard.periods.month') }, { value: 'year' as const, label: t('shareCard.periods.year') }].map((option) => ({ ...option, disabled: isSharing }))} onChange={(value) => { if (value === period) return; resetFeedback(); setPeriod(value) }} /></div>}
         dock={<ShareWays canShareFiles={canShareFiles} disabled={disabled} isSharing={isSharing} onShare={() => { if (recap) void share({ shareTitle: t('shareCard.shareTitle'), shareText: invitation, url: recap.shareDeepLink }) }} onDownload={() => void download()} />}
       >

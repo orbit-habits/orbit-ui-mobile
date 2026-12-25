@@ -87,7 +87,7 @@ describe('completion control paint stack', () => {
           expect(resting.minHeight ?? resting.height).toBeGreaterThanOrEqual(48)
           expect(resting.width ?? resting.minWidth).toBe(48)
           const color = String(style(parts.track().props.style).borderColor)
-          expect(color).toBe(kind === 'habit check' ? tokens.statusEmpty : tokens.fg4)
+          expect(color).toBe(tokens.trackEmpty)
           await expectPressStates(kind, mode, parts, color)
           if (kind === 'paper check') expect(tree.root.findAll((node) => typeof node.props.pressScale === 'number' && node.props.pressScale < 1)).not.toHaveLength(0)
           await act(() => { parts.props().onPress!() })

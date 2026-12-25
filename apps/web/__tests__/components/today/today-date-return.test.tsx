@@ -11,7 +11,7 @@ vi.mock('@/components/navigation/notification-bell', () => ({ NotificationBell: 
 
 const noop = () => {}
 const props = {
-  dayName: 'Wednesday', numericDate: '8 Apr', isTodaySelected: false, nextDisabled: false,
+  dayName: 'Wednesday', numericDate: '8 Apr', rowDate: { weekday: '', date: '8 Apr' }, isTodaySelected: false, nextDisabled: false,
   previousLabel: 'Previous', nextLabel: 'Next', goToTodayLabel: en.dates.goToToday, moreLabel: 'Options', searchLabel: 'Search', selectLabel: 'Select',
   collapseLabel: 'Collapse', allCollapsed: false, refreshLabel: 'Refresh', completedLabel: 'Completed',
   showCompleted: false, isFetching: false, onGoToPreviousDay: noop, onGoToNextDay: noop,

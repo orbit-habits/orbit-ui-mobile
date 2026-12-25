@@ -3,6 +3,7 @@ import { StyleSheet, View } from 'react-native'
 import Animated, { Easing, useAnimatedProps, useSharedValue, withTiming } from 'react-native-reanimated'
 import Svg, { Path } from 'react-native-svg'
 import type { HabitCheckProps, PartDotsProps } from '@orbit/shared/contracts/kit'
+import { Plus, X } from '@/components/ui/icons'
 import { usePrefersReducedMotion } from '@/lib/motion'
 import { usePaperTokens } from './paper'
 import { Press } from './press'
@@ -23,14 +24,27 @@ function CheckMark({ drawn, size, color }: Readonly<{ drawn: boolean; size: numb
   )
 }
 
+function SlipMark({ checked, size, color }: Readonly<{ checked: boolean; size: number; color: string }>) {
+  const Mark = checked ? X : Plus
+  return <Mark size={size} strokeWidth={3.2} color={color} />
+}
+
+function CircleMark({ checked, front, slip }: Readonly<{ checked: boolean; front: boolean; slip: boolean }>) {
+  const tokens = usePaperTokens()
+  const size = front ? 24 : 16
+  const open = front ? tokens.fgOnPrimary : tokens.fg2
+  const color = checked ? tokens.bg : open
+  return slip ? <SlipMark checked={checked} size={size} color={color} /> : <CheckMark drawn={checked || front} size={size} color={color} />
+}
+
 /** The round check of a habit. The habit in front has a large orange one, and its mark is there before the press. With no `onPress` it only says "done". */
-export function HabitCheck({ checked, label, front = false, small = false, disabled = false, onPress }: Readonly<HabitCheckProps>) {
+export function HabitCheck({ checked, label, front = false, small = false, slip = false, disabled = false, onPress }: Readonly<HabitCheckProps>) {
   const tokens = usePaperTokens()
   const size = front ? 46 : small ? 20 : 24
   const fill = checked ? tokens.fg1 : front ? tokens.primary : 'transparent'
   const circle = (
-    <View style={[styles.circle, { width: size, height: size, borderRadius: size / 2, backgroundColor: fill, borderColor: tokens.fg4, borderWidth: checked || front ? 0 : 2 }]}>
-      <CheckMark drawn={checked || front} size={front ? 24 : 16} color={checked ? tokens.bg : tokens.fgOnPrimary} />
+    <View style={[styles.circle, { width: size, height: size, borderRadius: size / 2, backgroundColor: fill, borderColor: tokens.trackEmpty, borderWidth: checked || front ? 0 : 2 }]}>
+      <CircleMark checked={checked} front={front} slip={slip} />
     </View>
   )
   if (!onPress) return <View accessible accessibilityRole="image" accessibilityLabel={label} style={styles.target}>{circle}</View>

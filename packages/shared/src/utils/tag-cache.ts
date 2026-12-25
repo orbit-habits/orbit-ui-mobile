@@ -1,4 +1,5 @@
 import type { HabitScheduleChild, HabitScheduleItem, HabitTag } from '../types/habit'
+import { mapKeepingSame } from './habit-optimistic'
 
 interface TagSummary {
   id: string
@@ -31,28 +32,21 @@ export function removeTagFromList<TTag extends TagSummary>(
   return tags.filter((tag) => tag.id !== tagId)
 }
 
-function mapHabitChildren(
-  children: HabitScheduleChild[],
-  mapper: (tags: HabitTag[]) => HabitTag[],
-): HabitScheduleChild[] {
-  return children.map((child) => ({
-    ...child,
-    tags: mapper(child.tags),
-    children: mapHabitChildren(child.children, mapper),
-  }))
+type TaggedHabit = HabitScheduleItem | HabitScheduleChild
+
+function mapNodeTags<T extends TaggedHabit>(node: T, mapper: (node: TaggedHabit) => HabitTag[]): T {
+  const mapped = mapper(node)
+  const tags = mapped.length === node.tags.length && mapped.every((tag, index) => tag === node.tags[index]) ? node.tags : mapped
+  const children = mapKeepingSame(node.children, (child) => mapNodeTags(child, mapper))
+  return tags === node.tags && children === node.children ? node : { ...node, tags, children }
 }
 
+/** Changes the tags of each habit of the list. A habit whose tags stay the same keeps its object. */
 export function mapHabitTagReferences(
   items: HabitScheduleItem[] | undefined,
   mapper: (tags: HabitTag[]) => HabitTag[],
 ): HabitScheduleItem[] | undefined {
-  if (!items) return items
-
-  return items.map((item) => ({
-    ...item,
-    tags: mapper(item.tags),
-    children: mapHabitChildren(item.children, mapper),
-  }))
+  return items && mapKeepingSame(items, (item) => mapNodeTags(item, ({ tags }) => mapper(tags)))
 }
 
 export function setHabitTags(
@@ -60,29 +54,7 @@ export function setHabitTags(
   habitId: string,
   tags: HabitTag[],
 ): HabitScheduleItem[] | undefined {
-  if (!items) return items
-
-  const patchChild = (child: HabitScheduleChild): HabitScheduleChild => {
-    if (child.id === habitId) {
-      return { ...child, tags }
-    }
-
-    return {
-      ...child,
-      children: child.children.map(patchChild),
-    }
-  }
-
-  return items.map((item) => {
-    if (item.id === habitId) {
-      return { ...item, tags }
-    }
-
-    return {
-      ...item,
-      children: item.children.map(patchChild),
-    }
-  })
+  return items && mapKeepingSame(items, (item) => mapNodeTags(item, (node) => node.id === habitId ? tags : node.tags))
 }
 
 export function resolveHabitTags<TTag extends TagSummary>(

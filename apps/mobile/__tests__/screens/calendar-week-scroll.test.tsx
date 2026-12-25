@@ -18,18 +18,6 @@ const { create } = require('react-test-renderer') as { create: (element: React.R
 
 vi.mock('@/hooks/use-calendars', () => ({ useCalendars: () => ({ data: [] }) }))
 vi.mock('@/hooks/use-flag', () => ({ useFlag: () => false }))
-const scrollToOffset = vi.hoisted(() => vi.fn())
-vi.mock('react-native', async () => {
-  const React = await import('react')
-  const native = await import('../../test-mocks/react-native')
-  return { ...native, FlatList: React.forwardRef((props: React.ComponentProps<typeof native.FlatList>, ref) => {
-    React.useImperativeHandle(ref, () => ({ scrollToOffset }))
-    return <native.FlatList {...props}>
-      <native.View style={props.ListHeaderComponentStyle}>{React.isValidElement(props.ListHeaderComponent) ? props.ListHeaderComponent : null}</native.View>
-      {React.isValidElement(props.ListFooterComponent) ? props.ListFooterComponent : null}
-    </native.FlatList>
-  }) }
-})
 vi.mock('expo-router', () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn() }),
   usePathname: () => '/calendar',
@@ -140,7 +128,7 @@ describe('Calendar week scroll ownership', () => {
     for (const [step, index] of [0, 1, 2, 1, 0, 3, 0].entries()) {
       const nativeTag = radios[index]!.props.__nativeTag
       if (typeof nativeTag !== 'number') throw new Error('Radio native handle missing')
-      const pageScroller = () => tree!.root.findAll((node) => node.type === 'ScrollView' && !node.props.horizontal && typeof node.props.onScroll === 'function')[0]
+      const pageScroller = () => tree!.root.findAll((node) => (node.type === 'ScrollView' || node.type === 'FlatList') && !node.props.horizontal && typeof node.props.onScroll === 'function')[0]
       const before = pageScroller()
       await act(() => __focusHost(nativeTag))
       expect(tree!.root.findAll((node) => node.type === 'View' && node.props.accessibilityRole === 'radiogroup')[0] === selector).toBe(true)

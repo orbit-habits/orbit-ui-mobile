@@ -190,6 +190,15 @@ describe('WrappedPlayer', () => {
 
   const ways = () => within(document.querySelector<HTMLElement>('[data-scene="ways"]')!).getAllByRole('button')
 
+  it('goes back from the last page with the control of the header', () => {
+    renderPlayer()
+    advanceToLastSlide()
+    const header = () => within(document.querySelector<HTMLElement>('header.k-top')!)
+    fireEvent.click(header().getByRole('button', { name: 'wrapped.previous' }))
+    expect(header().queryByRole('button', { name: 'wrapped.previous' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'wrapped.next' })).toBeInTheDocument()
+  })
+
   it('ends on Share, Download and Close as the ways, with no next control, and keeps the close X of the header', () => {
     renderPlayer()
     advanceToLastSlide()

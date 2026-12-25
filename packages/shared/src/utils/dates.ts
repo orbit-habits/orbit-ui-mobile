@@ -50,21 +50,31 @@ export interface AccountDateTime {
   minutes: number
 }
 
+const accountClocks = new Map<string, Intl.DateTimeFormat>()
+
+function accountClockOf(timeZone: string): Intl.DateTimeFormat {
+  const known = accountClocks.get(timeZone)
+  if (known) return known
+  const clock = new Intl.DateTimeFormat('en-CA', {
+    timeZone,
+    calendar: 'iso8601',
+    numberingSystem: 'latn',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  })
+  accountClocks.set(timeZone, clock)
+  return clock
+}
+
 /** Resolve an instant to the account calendar values used by the API. */
 export function getAccountDateTime(date: Date, timeZone?: string | null): AccountDateTime {
   let parts: Intl.DateTimeFormatPart[]
   try {
-    parts = new Intl.DateTimeFormat('en-CA', {
-      timeZone: timeZone || 'UTC',
-      calendar: 'iso8601',
-      numberingSystem: 'latn',
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-      hour: '2-digit',
-      minute: '2-digit',
-      hourCycle: 'h23',
-    }).formatToParts(date)
+    parts = accountClockOf(timeZone || 'UTC').formatToParts(date)
   } catch (error) {
     if (!(error instanceof RangeError)) throw error
     return getAccountDateTime(date, 'UTC')

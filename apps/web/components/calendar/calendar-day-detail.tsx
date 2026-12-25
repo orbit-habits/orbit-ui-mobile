@@ -12,6 +12,10 @@ import { PillButton } from '@/components/ui/pill-button'
 import { CalendarDayEvents } from '@/components/calendar/calendar-day-events'
 import { CalendarHabitRow } from '@/components/calendar/calendar-habit-row'
 import { ListRow } from '@/components/ui/list-row'
+import { VirtualRows } from '@/components/ui/virtual-rows'
+
+const ROW_HEIGHT = 58
+const rowHeight = () => ROW_HEIGHT
 
 interface CalendarDayDetailProps {
   loadingLabel?: string
@@ -71,6 +75,7 @@ export function CalendarDayDetail({
   const locale = useLocale()
   const formattedDate = useMemo(() => (dateStr ? formatCalendarDayTitle(dateStr, locale, today, (date) => t('dates.todayWithDate', { date })) : ''), [dateStr, locale, today, t])
   const filteredEntries = useMemo(() => filterRecurringEntries(entries, showRecurring), [entries, showRecurring])
+  const rows = useMemo(() => filteredEntries.map((entry) => ({ key: `${dateStr}:${entry.habitId}`, entry })), [filteredEntries, dateStr])
   if (!dateStr) return null
   const completedCount = filteredEntries.filter((entry) => entry.status === 'completed').length
   const summary = filteredEntries.length > 0 ? t('calendar.dayDetail.completionSummary', { done: completedCount, total: filteredEntries.length }) : t('calendar.dayDetail.nothingDue')
@@ -83,19 +88,15 @@ export function CalendarDayDetail({
       {!loadingLabel && filteredEntries.length === 0 && onCreateHabit ? <PillButton variant="ghost" onClick={onCreateHabit}>{t('habits.createHabit')}</PillButton> : null}
       {!loadingLabel && filteredEntries.length === 0 && createRefused ? <p role="alert" className="k-cap">{t('offline.create.reason')}</p> : null}
       <div className="k-list">
-        {filteredEntries.map((entry) => {
+        <VirtualRows still rows={rows} estimate={rowHeight} renderRow={({ entry }) => {
           const key = getCalendarEntryMutationKey(dateStr, entry.habitId)
           const outcome = calendarEntryOutcome(entry)
-          const pending = pendingEntryStates.get(key)
-          const checked = pending ?? entry.status === 'completed'
-          const meta = entry.dueTime ? displayTime(entry.dueTime) : ''
           return (
             <CalendarHabitRow
-              key={`${dateStr}:${entry.habitId}`}
               title={entry.title}
               emoji={entry.emoji}
-              meta={meta}
-              checked={checked}
+              meta={entry.dueTime ? displayTime(entry.dueTime) : ''}
+              checked={pendingEntryStates.get(key) ?? entry.status === 'completed'}
               bad={outcome.status === 'bad'}
               statusLabel={t(outcome.labelKey)}
               loading={pendingEntryStates.has(key)}
@@ -104,7 +105,7 @@ export function CalendarDayDetail({
               onOpen={() => open(entry.habitId)}
             />
           )
-        })}
+        }} />
       </div>
       {/* eslint-disable-next-line local/max-button-words -- #927 follows the granted calendar drawing. */}
       <ListRow compact href={`/?date=${dateStr}`} accessibilityLabel={t('calendar.goToDay')} icon="external-link" title={t('calendar.goToDay')} textMode="label" chevron={false} />

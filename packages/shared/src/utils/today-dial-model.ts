@@ -50,3 +50,12 @@ export function dialFrontAfterCheck(items: readonly DialItem[], checkedId: strin
   const marked = items.map((item, place) => (place === index ? { ...item, done: true } : item))
   return nextInDial(marked, index) ?? checkedId
 }
+
+/** Builds the value of an id on the first ask and gives the same one after that, so that a habit that did not change does not render again. */
+export function keepById<Value>(build: (id: string) => Value): (id: string) => Value {
+  const kept = new Map<string, Value>()
+  return (id) => {
+    if (!kept.has(id)) kept.set(id, build(id))
+    return kept.get(id)!
+  }
+}

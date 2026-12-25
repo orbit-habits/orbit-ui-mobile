@@ -31,6 +31,13 @@ describe('the sentence of a goal', () => {
     expect(buildGoalSentence({ ...base, step: 'summary' }).filter((piece) => piece.kind === 'word')).toHaveLength(4)
   })
 
+  it('says the year of a deadline that is not in this year', () => {
+    const deadline = (value: string) => buildGoalSentence({ ...base, step: 'summary', deadline: value }).flatMap((piece) => (piece.kind === 'word' && piece.id === 'deadline' ? [piece.text] : []))
+    const year = new Date().getFullYear()
+    expect(deadline(`${year}-12-31`)).toEqual(['December 31'])
+    expect(deadline(`${year + 1}-12-31`)).toEqual([`December 31, ${year + 1}`])
+  })
+
   it('locks the track word in edit and the habits word that cannot change', () => {
     const edit = buildGoalSentence({ ...base, mode: 'edit', step: 'summary', habitNames: [], habitsEditable: false })
     expect(edit.flatMap((piece) => (piece.kind === 'word' && piece.disabled ? [piece.id] : []))).toEqual(['track', 'habits'])
@@ -49,6 +56,7 @@ describe('the amount of a goal', () => {
   it('steps without floating point noise', () => {
     expect(goalAmountFromStepper(0.1 + 1)).toBe('1.1')
     expect(goalAmountFromStepper(-1)).toBe('0')
+    expect(goalAmountFromStepper(43.5, 'pt-BR')).toBe('43,5')
   })
 })
 

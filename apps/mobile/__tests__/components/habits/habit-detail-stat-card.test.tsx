@@ -35,6 +35,9 @@ const mocks = vi.hoisted(() => ({
   metrics: undefined as HabitMetrics | undefined,
   loading: false,
   error: false,
+  logs: [] as [] | undefined,
+  refetchLogs: vi.fn(),
+  refetchMetrics: vi.fn(),
   language: 'en',
   cleanDays: null as number | null,
 }))
@@ -48,8 +51,8 @@ function translate(key: string): string {
 
 vi.mock('@/hooks/use-habit-queries', () => ({
   useHabitDetail: () => ({ data: mocks.detail, isLoading: false, isError: false }),
-  useHabitLogs: () => ({ data: [] }),
-  useHabitMetrics: () => ({ data: mocks.metrics, isLoading: mocks.loading, isError: mocks.error }),
+  useHabitLogs: () => ({ data: mocks.logs, isError: mocks.logs === undefined, refetch: mocks.refetchLogs }),
+  useHabitMetrics: () => ({ data: mocks.metrics, isLoading: mocks.loading, isError: mocks.error, refetch: mocks.refetchMetrics }),
   useHabits: () => ({ data: { habitsById: new Map(mocks.detail && mocks.cleanDays !== null ? [[mocks.detail.id, createMockHabit({ id: mocks.detail.id, isBadHabit: true, cleanDays: mocks.cleanDays })]] : []), topLevelHabits: [] }, isLoading: false, isError: false }),
 }))
 
@@ -89,6 +92,9 @@ beforeEach(() => {
   mocks.metrics = habitMetricsSchema.parse({ currentStreak: 2, longestStreak: 4, weeklyCompletionRate: 80, monthlyCompletionRate: 74.6, totalCompletions: 2, lastCompletedDate: null })
   mocks.loading = false
   mocks.error = false
+  mocks.logs = []
+  mocks.refetchLogs.mockClear()
+  mocks.refetchMetrics.mockClear()
   mocks.language = 'en'
 })
 
@@ -137,6 +143,24 @@ describe('habit detail stat card (mobile)', () => {
     mocks.cleanDays = null
   })
 
+  it('shows no figure, and a way to try again, when the figures did not load', () => {
+    mocks.error = true
+    const card = renderScreen()[0]!
+    expect(rowTexts(card).map(([, value]) => value)).toEqual(['-', '-', '-'])
+    const retry = card.findAll((node) => node.props.label === en.habits.detail.retry && typeof node.props.onClick === 'function')[0]!
+    TestRenderer.act(() => { (retry.props.onClick as () => void)() })
+    expect(mocks.refetchMetrics).toHaveBeenCalledOnce()
+  })
+
+  it('offers to try again when the activity did not load', () => {
+    mocks.logs = undefined
+    renderScreen()
+    expect(JSON.stringify(tree.toJSON())).toContain(en.habits.detail.logsError)
+    const retry = tree.root.findAll((node) => node.props.label === en.habits.detail.retry && typeof node.props.onClick === 'function')[0]!
+    TestRenderer.act(() => { (retry.props.onClick as () => void)() })
+    expect(mocks.refetchLogs).toHaveBeenCalledOnce()
+  })
+
   it('names the card as one busy progress bar while the figures load, and keeps the three names', () => {
     mocks.loading = true
     const [card] = renderScreen()
@@ -170,10 +194,9 @@ describe('habit detail stat card (mobile)', () => {
     ])
   })
 
-  it.each(['missing', 'empty', 'error'])('keeps the three figures, with 0, 0 and a dash, for %s metrics', (state) => {
+  it.each(['missing', 'empty'])('keeps the three figures, with 0, 0 and a dash, for %s metrics', (state) => {
     if (state === 'missing') mocks.metrics = undefined
     if (state === 'empty') mocks.metrics = { ...mocks.metrics!, totalCompletions: 0 }
-    mocks.error = state === 'error'
     renderScreen()
     const texts = tree.root.findAll((node) => String(node.type) === 'Text').map((node) => node.props.children)
     expect(texts.filter((text) => text === '0').length).toBeGreaterThanOrEqual(2)

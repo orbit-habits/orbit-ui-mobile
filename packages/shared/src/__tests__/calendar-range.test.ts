@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { differenceInCalendarDays } from 'date-fns'
 import {
   buildCalendarRangeModel,
+  calendarRangeDayKey,
   MAX_RANGE_DAYS,
   resolveCalendarRangeEnd,
 } from '../utils/calendar-range'
@@ -55,5 +56,16 @@ describe('buildCalendarRangeModel', () => {
   it('pages by one complete fourteen-day span', () => {
     expect(formatAPIDate(resolveCalendarRangeEnd(parseAPIDate('2026-06-14'), -1))).toBe('2026-05-31')
     expect(formatAPIDate(resolveCalendarRangeEnd(parseAPIDate('2026-06-14'), 1))).toBe('2026-06-28')
+  })
+})
+
+describe('calendarRangeDayKey', () => {
+  const days = (keys: string[], today?: string) => ({ days: keys.map((dateStr) => ({ dateStr, isToday: dateStr === today })) }) as Parameters<typeof calendarRangeDayKey>[0]
+
+  it('keeps the chosen day while the period has it, then falls to today, then to the first day', () => {
+    expect(calendarRangeDayKey(days(['2026-06-01', '2026-06-02'], '2026-06-02'), '2026-06-01')).toBe('2026-06-01')
+    expect(calendarRangeDayKey(days(['2026-06-01', '2026-06-02'], '2026-06-02'), '2026-05-01')).toBe('2026-06-02')
+    expect(calendarRangeDayKey(days(['2026-05-01', '2026-05-02']), '2026-06-01')).toBe('2026-05-01')
+    expect(calendarRangeDayKey(days([]), null)).toBe('')
   })
 })

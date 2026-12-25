@@ -13,19 +13,21 @@ import {
   PROFILE_NAV_ITEMS,
   PROFILE_SUBMENUS,
   getProfileNavItemTitleKey,
+  getProfileProEntry,
   shouldRedirectProfileNavItem,
 } from '@orbit/shared/utils/profile-navigation'
 
 const WidgetInfoOverlay = dynamic(() => import('@/components/advanced/advanced-sections').then((module) => module.WidgetInfoOverlay))
 const ReferralDrawer = dynamic(() => import('@/components/referral/referral-drawer').then((module) => module.ReferralDrawer))
 
-/** The four places that change Orbit as large words, and every other way out of the profile as small words in two columns. */
+/** The four places that change Orbit and the plan as large words, and every other way out of the profile as small words in two columns. */
 export function ProfileRows() {
   const t = useTranslations()
   const { profile } = useProfile()
   const logout = useAuthStore((state) => state.logout)
   const [showWidgetInfo, setShowWidgetInfo] = useState(false)
   const [showInvite, setShowInvite] = useState(false)
+  const plan = profile ? getProfileProEntry(profile, (key, values) => t(key, values)) : null
   const more = PROFILE_NAV_ITEMS.flatMap((item) => {
     const redirectsToUpgrade = shouldRedirectProfileNavItem(item, profile)
     const row = (
@@ -40,12 +42,15 @@ export function ProfileRows() {
         onClick={item.action === 'openWidget' ? () => setShowWidgetInfo(true) : undefined}
       />
     )
-    return item.id === 'wrapped' ? [row, <ShareCardEntryButton key="share-progress" />, <ListRow key="invite" textMode="label" compact chevron={false} title={t('referral.drawer.title')} onClick={() => setShowInvite(true)} />] : [row]
+    if (item.id === 'wrapped') return [row, <ShareCardEntryButton key="share-progress" />]
+    if (item.id === 'calendar-sync') return [row, <ListRow key="invite" textMode="label" compact chevron={false} title={t('referral.drawer.title')} onClick={() => setShowInvite(true)} />]
+    return [row]
   })
   return (
     <nav aria-label={t('nav.profile')} data-testid="profile-settings-groups" className="flex min-w-0 flex-col" style={{ gap: 24 }}>
       <div data-testid="profile-settings-group-you" className="k-group">
         {PROFILE_SUBMENUS.map((submenu) => <LeadRow key={submenu.id} href={submenu.route} title={t(submenu.labelKey)} />)}
+        {plan ? <LeadRow href={plan.href && '/upgrade?from=%2Fprofile'} title={t('upgrade.pitchTitle')} value={plan.value} /> : null}
       </div>
       <div data-testid="profile-settings-group-more" className="k-duo">
         {more}

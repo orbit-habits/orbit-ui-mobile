@@ -1,4 +1,4 @@
-import type { HabitScheduleChild, HabitScheduleItem } from '../types/habit'
+import type { HabitScheduleChild, HabitScheduleItem, HabitsFilter } from '../types/habit'
 import { formatAPIDate, parseAPIDate } from './dates'
 
 type ChildContainer = {
@@ -103,19 +103,24 @@ export function buildOptimisticSkipPatch(
   }
 }
 
+/** Maps a list and returns the same list when no item changed, so React Query compares only what a write touched. https://tanstack.com/query/v5/docs/framework/react/guides/render-optimizations#structural-sharing */
+export function mapKeepingSame<T>(items: T[], change: (item: T, index: number) => T): T[] {
+  const next = items.map(change)
+  return next.every((item, index) => item === items[index]) ? items : next
+}
+
 /**
  * Replaces a node's children while keeping `hasSubHabits` consistent: true when
  * children remain, or when the node reported sub-habits the cache never loaded.
+ * Returns the same node when nothing changed.
  */
 export function withChildren<T extends ChildContainer>(
   node: T,
   children: HabitScheduleChild[],
 ): T {
-  return {
-    ...node,
-    children,
-    hasSubHabits: children.length > 0 || (node.hasSubHabits && node.children.length === 0),
-  }
+  const hasSubHabits = children.length > 0 || (node.hasSubHabits && node.children.length === 0)
+  const sameChildren = children.length === node.children.length && children.every((child, index) => child === node.children[index])
+  return sameChildren && hasSubHabits === node.hasSubHabits ? node : { ...node, children, hasSubHabits }
 }
 
 function removeChildHabits(children: HabitScheduleChild[], habitIds: Set<string>): HabitScheduleChild[] {
@@ -142,26 +147,34 @@ function patchChildHabit(
 
   return withChildren(
     child,
-    child.children.map((nestedChild) => patchChildHabit(nestedChild, habitId, patch)),
+    mapKeepingSame(child.children, (nestedChild) => patchChildHabit(nestedChild, habitId, patch)),
   )
 }
 
-/** Optimistically patch a parent or child habit anywhere in the cached tree. */
+/** Optimistically patch a parent or child habit anywhere in the cached tree. Every habit outside its branch keeps its object, so a write costs the one habit. */
 export function optimisticPatchHabit(
   items: HabitScheduleItem[],
   habitId: string,
   patch: Partial<HabitScheduleItem>,
 ): HabitScheduleItem[] {
-  return items.map((item) => {
+  return mapKeepingSame(items, (item) => {
     if (item.id === habitId) return { ...item, ...patch }
 
     return withChildren(
       item,
-      item.children.map((child) =>
+      mapKeepingSame(item.children, (child) =>
         patchChildHabit(child, habitId, patch as Partial<HabitScheduleChild>),
       ),
     )
   })
+}
+
+/** The days that a habit list asks for. */
+export type HabitListRange = Pick<HabitsFilter, 'dateFrom' | 'dateTo'>
+
+/** True when a day of the range of the list holds a completion. The Today list also carries the days before, for the overdue rule, and those days do not count. */
+export function isCompletedInRange(instances: HabitTreeNode['instances'], { dateFrom, dateTo }: HabitListRange): boolean {
+  return instances.some(({ date, status }) => status === 'Completed' && (!dateFrom || date >= dateFrom) && (!dateTo || date <= dateTo))
 }
 
 export function optimisticSetDatedCompletion(
@@ -170,6 +183,7 @@ export function optimisticSetDatedCompletion(
   date: string,
   completed: boolean,
   logId: string,
+  range: HabitListRange = {},
 ): HabitScheduleItem[] {
   const habit = findHabitInList(items, habitId)
   if (!habit) return items
@@ -177,7 +191,7 @@ export function optimisticSetDatedCompletion(
   return optimisticPatchHabit(
     items,
     habitId,
-    buildDatedCompletionPatch(habit, date, completed, logId),
+    buildDatedCompletionPatch(habit, date, completed, logId, range),
   )
 }
 
@@ -186,6 +200,7 @@ function buildDatedCompletionPatch(
   date: string,
   completed: boolean,
   logId: string,
+  range: HabitListRange,
 ): Partial<HabitScheduleItem> {
   const occurrence = {
     date,
@@ -201,7 +216,7 @@ function buildDatedCompletionPatch(
 
   return {
     isCompleted: completed,
-    isLoggedInRange: instances.some((instance) => instance.status === 'Completed'),
+    isLoggedInRange: isCompletedInRange(instances, range),
     instances,
   }
 }

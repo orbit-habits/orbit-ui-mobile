@@ -53,17 +53,17 @@ function RowTitle({ textMode, title, wrapTitle, hasDescription, hasValue, expand
   return <Text slot="list-row-title" fit={wrapTitle ? 'prose' : 'label'} role="row" tone={tone} leading={textMode === 'label' || (wrapTitle && !hasDescription) ? 'readable' : undefined} onLines={onLines}>{title}</Text>
 }
 
-function RowDescription({ textMode, description, expanded }: Readonly<{ textMode: ListRowProps['textMode']; description: string; expanded: boolean | undefined }>) {
-  if (textMode === 'personal') return <PersonalText data-slot="list-row-description" expanded={expanded} role="secondary" size="note" tone="fg3">{description}</PersonalText>
+function RowDescription({ textMode, description, wrap, expanded }: Readonly<{ textMode: ListRowProps['textMode']; description: string; wrap: boolean | undefined; expanded: boolean | undefined }>) {
+  if (textMode === 'personal') return <PersonalText data-slot="list-row-description" expanded={expanded} unclamped={wrap} role="secondary" size="note" tone="fg3">{description}</PersonalText>
   return <Text slot="list-row-description" fit="prose" role="secondary" size="note" tone="fg3" leading={textMode === 'label' ? 'readable' : undefined}>{description}</Text>
 }
 
-function RowTextContent({ title, textMode, wrapTitle, description, value, wrapValue, trailing, readOnly, toggle, valueHidden, titleTone, personalExpanded, valueTextMode, labelWrapped, firstLineHeight, onTitleLines }: Readonly<Pick<ListRowProps, 'title' | 'textMode' | 'wrapTitle' | 'description' | 'value' | 'wrapValue' | 'trailing' | 'compact' | 'readOnly' | 'toggle' | 'personalExpanded' | 'valueTextMode' | 'valueHidden'> & { titleTone: TextTone; labelWrapped: boolean; firstLineHeight: number; onTitleLines: (lines: TextLines) => void }>) {
+function RowTextContent({ title, textMode, wrapTitle, description, wrapDescription, value, wrapValue, trailing, readOnly, toggle, valueHidden, titleTone, personalExpanded, valueTextMode, labelWrapped, firstLineHeight, onTitleLines }: Readonly<Pick<ListRowProps, 'title' | 'textMode' | 'wrapTitle' | 'description' | 'wrapDescription' | 'value' | 'wrapValue' | 'trailing' | 'compact' | 'readOnly' | 'toggle' | 'personalExpanded' | 'valueTextMode' | 'valueHidden'> & { titleTone: TextTone; labelWrapped: boolean; firstLineHeight: number; onTitleLines: (lines: TextLines) => void }>) {
   const keepsControlInline = !!toggle || hasInlineControl(textMode, trailing, value, readOnly === true || labelWrapped)
   const titleLine = <RowTitle textMode={textMode} title={title} wrapTitle={wrapTitle} hasDescription={!!description} hasValue={!!value} expanded={personalExpanded} tone={titleTone} onLines={onTitleLines} />
   const text = <View style={[getTextBlockStyle(textMode, wrapValue), keepsControlInline ? styles.labelControlText : null, readOnly && trailing && !value ? { flexBasis: 'auto', flexGrow: 0, flexShrink: 0 } : null, toggle ? { minHeight: 28, justifyContent: firstLineHeight ? 'flex-start' : 'center', paddingTop: Math.max(0, (28 - (firstLineHeight || 28)) / 2) } : null]}>
     {titleLine}
-    {description ? <RowDescription textMode={textMode} description={description} expanded={personalExpanded} /> : null}
+    {description ? <RowDescription textMode={textMode} description={description} wrap={wrapDescription} expanded={personalExpanded} /> : null}
   </View>
   const rowValue = <RowValue hidden={valueHidden} label={textMode === 'label'} personal={valueTextMode === 'personal'} expanded={personalExpanded} value={value} wrap={wrapValue === true || textMode === 'label'} />
   return arrangedRowText({ textMode, valueTextMode, wrapValue, trailing, value, description, readOnly }, text, rowValue, keepsControlInline, labelWrapped || alignsFirstLine({ textMode, description, value, toggle, trailing, readOnly }), firstLineHeight)
