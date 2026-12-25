@@ -1,4 +1,3 @@
-import { createMockProactiveItem } from '@orbit/shared/__tests__/factories'
 import { NextIntlClientProvider } from 'next-intl'
 import { useChatStore } from '@/stores/chat-store'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -9,7 +8,6 @@ import { habitKeys, notificationKeys } from '@orbit/shared/query'
 const mockPush = vi.fn()
 const desktop = vi.hoisted(() => ({ resume: vi.fn().mockResolvedValue(undefined) }))
 vi.mock('@/lib/desktop-push', () => ({ resumeDesktopPush: desktop.resume }))
-vi.mock('@/app/actions/chat', () => ({ getCurrentProactiveItem: async () => createMockProactiveItem(), reportProactiveOpened: async () => null }))
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: mockPush }),
 }))

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createMockProactiveItem } from '@orbit/shared/__tests__/factories'
+import { API } from '@orbit/shared/api'
 import { chatMessageSchema, proactiveItemSchema, proactiveItemStatusSchema } from '@orbit/shared/types'
 import { proactiveKeys } from '@orbit/shared/query'
 import { ProactiveAction } from '@/components/chat/proactive-action'
@@ -15,13 +16,13 @@ const mocks = vi.hoisted(() => ({
   online: true, used: 0, epoch: 0,
 }))
 vi.mock('@/app/actions/chat', () => ({
-  getCurrentProactiveItem: mocks.current,
-  getProactiveItemStatus: mocks.status,
   reportProactiveOpened: mocks.opened,
   reportProactiveActed: mocks.acted,
 }))
 vi.mock('@/stores/auth-store', () => ({
-  useAuthStore: (selector: (state: { isAuthenticated: boolean }) => unknown) => selector({ isAuthenticated: true }),
+  useAuthStore: Object.assign((selector: (state: { isAuthenticated: boolean }) => unknown) => selector({ isAuthenticated: true }), {
+    getState: () => ({ recoverSessionRefreshFailure: async () => undefined }),
+  }),
   getHeldAccountId: () => 'account',
 }))
 vi.mock('@/lib/session-epoch', () => ({ getSessionEpoch: () => mocks.epoch }))
@@ -33,6 +34,12 @@ vi.mock('next-intl', async (importOriginal) => ({
 }))
 
 const item = proactiveItemSchema.parse(createMockProactiveItem())
+vi.stubGlobal('fetch', async (url: string) => {
+  const read = url.startsWith(`${API.proactive.current}?`) ? mocks.current : url === API.proactive.status(item.id) ? mocks.status : undefined
+  if (!read) throw new Error(`unexpected fetch: ${url}`)
+  const body: unknown = await read()
+  return body === null ? new Response(null, { status: 204 }) : Response.json(body)
+})
 function setup() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
   return { client, wrapper: ({ children }: { children: React.ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider> }

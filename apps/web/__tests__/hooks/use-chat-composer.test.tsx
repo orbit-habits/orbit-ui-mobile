@@ -189,8 +189,6 @@ vi.mock('@/hooks/use-speech-to-text', () => ({
 
 vi.mock('@/app/actions/chat', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/app/actions/chat')>()),
-  getCurrentProactiveItem: vi.fn().mockResolvedValue(null),
-  getProactiveItemStatus: vi.fn(),
   reportProactiveOpened: vi.fn(),
   reportProactiveActed: vi.fn(),
   confirmPendingOperation: vi.fn(),

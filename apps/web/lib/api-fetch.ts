@@ -207,7 +207,7 @@ export async function apiFetch<T>(
     throw error
   }
 
-  return validateApiResponse(await res.json(), schema, url)
+  return validateApiResponse(res.status === 204 ? null : await res.json(), schema, url)
 }
 
 /**

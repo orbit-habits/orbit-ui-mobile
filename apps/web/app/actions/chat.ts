@@ -12,8 +12,8 @@ import type {
   RevisePendingOperationRequest,
 } from '@orbit/shared'
 import { blockAnswerSchema, gamificationReadBlockResponseSchema, habitMonthReadBlockResponseSchema, readBlockResponseSchema, type ChatClientContext } from '@orbit/shared/types/chat'
-import { pendingOperationRevisionResultSchema, proactiveItemSchema, proactiveItemStatusSchema } from '@orbit/shared/types'
-import { serverAuthFetch, serverAuthMutate } from '@/lib/server-fetch'
+import { pendingOperationRevisionResultSchema, proactiveItemSchema } from '@orbit/shared/types'
+import { serverAuthMutate } from '@/lib/server-fetch'
 import { wrapServerAction, type ServerActionResult } from './action-result'
 
 export type PendingOperationActionResult<T> = ServerActionResult<T>
@@ -153,16 +153,6 @@ export async function resolveClarification(
       body: JSON.stringify({ value }),
     }, intendedAccountId),
   )
-}
-
-export async function getCurrentProactiveItem() {
-  const clientContext = buildChatClientContext({ platform: 'web', locale: await getLocale() })
-  const query = new URLSearchParams({ clientContext: JSON.stringify(clientContext) })
-  return serverAuthFetch(`${API.proactive.current}?${query.toString()}`, undefined, proactiveItemSchema.nullable())
-}
-
-export async function getProactiveItemStatus(id: string) {
-  return serverAuthFetch(API.proactive.status(proactiveItemSchema.shape.id.parse(id)), undefined, proactiveItemStatusSchema)
 }
 
 export async function reportProactiveOpened(id: string, intendedAccountId: string | null) {

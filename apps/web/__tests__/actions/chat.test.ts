@@ -9,17 +9,14 @@ const clientContext = buildChatClientContext({ platform: 'web', locale: 'pt-BR' 
 const query = new URLSearchParams({ clientContext: JSON.stringify(clientContext) }).toString()
 
 const mockServerAuthMutate = vi.fn()
-const mockServerAuthFetch = vi.fn()
 vi.mock('next-intl/server', () => ({ getLocale: async () => 'pt-BR' }))
 vi.mock('@/lib/server-fetch', () => ({
   serverAuthMutate: mockServerAuthMutate,
-  serverAuthFetch: mockServerAuthFetch,
 }))
 
 const {
   dismissChatOffers,
   closeChatBlock,
-  getCurrentProactiveItem,
   refreshHabitMonth,
   refreshGamification,
   confirmPendingOperation,
@@ -53,18 +50,6 @@ describe('chat server actions', () => {
     await expect(closeChatBlock(blockId, 'account')).resolves.toMatchObject({ ok: false, status: 409 })
     await expect(closeChatBlock('not-a-block', 'account')).rejects.toThrow()
     expect(mockServerAuthMutate).toHaveBeenCalledTimes(2)
-  })
-
-  it('negotiates proactive parts using the shared chat capabilities', async () => {
-    await getCurrentProactiveItem()
-    const [path] = mockServerAuthFetch.mock.calls[0]!
-    const url = new URL(path, 'https://example.test')
-    expect(url.pathname).toBe('/api/ai/proactive/current')
-    expect(JSON.parse(url.searchParams.get('clientContext')!)).toMatchObject({
-      platform: 'web', locale: 'pt-BR', supportsParts: true,
-      partKinds: expect.arrayContaining(['habitList', 'goalList', 'calendar', 'daySummary', 'periodInsight']),
-      supportsDatedHabitListCard: true,
-    })
   })
 
   describe('pending-operation actions', () => {

@@ -144,6 +144,14 @@ describe('apiFetch', () => {
     expect(result).toEqual({ id: '1', name: 'Test' })
   })
 
+  it('returns null on a 204, and refuses it when the schema needs a body', async () => {
+    mockFetch.mockImplementation(async () => new Response(null, { status: 204 }))
+    const schema = z.object({ id: z.string() })
+
+    await expect(apiFetch('/api/test', undefined, schema.nullable())).resolves.toBeNull()
+    await expect(apiFetch('/api/test', undefined, schema)).rejects.toMatchObject({ status: 502, code: 'INVALID_RESPONSE_SCHEMA' })
+  })
+
   it('passes request options to fetch', async () => {
     mockFetch.mockResolvedValue({
       ok: true,
