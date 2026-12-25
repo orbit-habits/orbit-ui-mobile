@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { advanceAccountGeneration } from '@/lib/session-epoch'
 import { useUIStore } from '@/stores/ui-store'
+import { useOverlayEscape } from '@/hooks/use-overlay-escape'
 import { CelebrationPanel } from '@/components/gamification/celebration-panel'
 import { ShellWide } from '@/components/shell/shell-wide'
 
@@ -22,6 +23,11 @@ vi.mock('next-intl', () => ({
   useLocale: () => 'en',
   useTranslations: () => (key: string, values?: Record<string, unknown>) => `${key}:${JSON.stringify(values ?? {})}${copy.suffix}`,
 }))
+
+function SelectionUnder({ onClose }: Readonly<{ onClose: () => void }>) {
+  useOverlayEscape({ open: true, onDismiss: onClose })
+  return null
+}
 
 describe('CelebrationPanel', () => {
   beforeEach(() => {
@@ -42,6 +48,17 @@ describe('CelebrationPanel', () => {
     await waitForLazyContent()
     expect(screen.getByRole('dialog', { name: 'shareCard.periodQuestion:{}' })).toBeInTheDocument()
     expect(useUIStore.getState().activeCelebration).toBeNull()
+  })
+
+  it('closes only the celebration on Escape, and the selection under it stays open', async () => {
+    motion.reduced = true
+    const closeSelection = vi.fn()
+    render(<><SelectionUnder onClose={closeSelection} /><CelebrationPanel /></>)
+    act(() => useUIStore.getState().enqueueCelebration('level-up', { level: 3 }))
+    await waitForLazyContent()
+    fireEvent.keyDown(document.body, { key: 'Escape' })
+    expect(useUIStore.getState().activeCelebration).toBeNull()
+    expect(closeSelection).not.toHaveBeenCalled()
   })
 
   it('renders the finished fact without motion when reduced motion is enabled', async () => {

@@ -18,6 +18,7 @@ import { PillButton } from '@/components/ui/pill-button'
 export interface SupportFlowProps {
   step: 'subject' | 'message'
   email: string
+  emailPending?: boolean
   subject: SupportSubjectId | null
   message: string
   appVersion: string | null
@@ -36,6 +37,7 @@ export interface SupportFlowProps {
   onMessageChange: (next: string) => void
   onMessageBlur: () => void
   onSend: () => void
+  onEdit: () => void
   onBack: () => void
   onClose: () => void
 }
@@ -55,7 +57,7 @@ export function SupportFlow(props: Readonly<SupportFlowProps>) {
   if (props.error) {
     return (
       <FlowScreen label={t('profile.support.title')} onDismiss={props.onClose}>
-        <MomentScreen top={top} scene={PROFILE_SCENES.helpFail} title={t('profile.help.failTitle')} line={props.validationMessage ?? t('profile.support.failureBody')} ways={<PillButton loading={props.isSending} onPress={props.onSend}>{t('profile.support.retry')}</PillButton>} />
+        <MomentScreen top={top} scene={PROFILE_SCENES.helpFail} title={t('profile.help.failTitle')} line={props.validationMessage ?? t('profile.support.failureBody')} ways={<><PillButton loading={props.isSending} onPress={props.onSend}>{t('profile.support.retry')}</PillButton><PillButton variant="ghost" disabled={props.isSending} onPress={props.onEdit}>{t('profile.support.editMessage')}</PillButton></>} />
       </FlowScreen>
     )
   }
@@ -78,7 +80,7 @@ export function SupportFlow(props: Readonly<SupportFlowProps>) {
             </View>
             {props.subjectError ? <ErrorText>{props.subjectError}</ErrorText> : null}
             <Input label={t('profile.support.message')} hideLabel required value={props.message} onChange={props.onMessageChange} placeholder={t('profile.support.messagePlaceholder')} disabled={props.isSending} error={props.messageError ?? undefined} hint={props.messageError ? undefined : props.messageOverLimitHint ?? undefined} maxLength={props.messageMaxLength} multiline rows={3} autoComplete="off" focusRequest={props.messageFocusRequest} onBlur={props.onMessageBlur} />
-            <SupportReplyEmail email={props.email} />
+            {props.email || props.emailPending ? <SupportReplyEmail email={props.email} /> : null}
             {props.appVersion ? <Caption>{t('profile.support.versionIncluded', { version: props.appVersion })}</Caption> : null}
             {props.isOnline ? null : <Caption>{t('profile.support.offlineReason')}</Caption>}
           </Desk>

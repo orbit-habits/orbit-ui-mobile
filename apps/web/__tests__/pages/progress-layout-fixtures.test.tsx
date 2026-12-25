@@ -21,7 +21,7 @@ import AchievementsPage from '@/app/(app)/progress/achievements/page'
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }), usePathname: () => '/progress' }))
 vi.mock('@/lib/api-fetch', () => ({ fetchJson: vi.fn() }))
 vi.mock('@/hooks/use-color-scheme', () => ({ useColorScheme: () => ({ syncThemeFromProfile: vi.fn(), detectAndSaveThemeIfNeeded: vi.fn() }) }))
-vi.mock('@/hooks/use-notification-inbox', () => ({ useNotificationInbox: () => ({ visibleUnreadCount: 0 }) }))
+vi.mock('@/hooks/use-notification-inbox', () => ({ useVisibleUnreadCount: () => 0 }))
 vi.mock('@/hooks/use-retrospective', () => ({ useProgressRetrospective: () => ({ isLoading: true }) }))
 vi.mock('@/components/goals/goal-page-overlay', () => ({ GoalPageOverlay: () => null }))
 

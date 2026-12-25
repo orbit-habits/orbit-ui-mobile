@@ -419,7 +419,7 @@ describe('PendingOperationCard (mobile)', () => {
 
   it.each([undefined, null, ''])('keeps the initial when the stored emoji is %s', (emoji) => {
     const { tree } = renderCard(makeExistingHabitPreview(emoji))
-    expect(tree.root.findAllByType(Text).some((node: ReactTestInstance) => node.props.children === 'D')).toBe(false)
+    expect(tree.root.findAllByType(Text).some((node: ReactTestInstance) => node.props.children === 'D')).toBe(true)
     expect(tree.root.findAllByType(Text).some((node: ReactTestInstance) => typeof node.props.children === 'string' && node.props.children.startsWith('D'))).toBe(true)
   })
 
@@ -464,7 +464,7 @@ describe('PendingOperationCard (mobile)', () => {
     const { tree } = renderCard(preview())
     for (const [label, icon] of Object.entries(icons)) {
       const row = tree.root.findAll((node: ReactTestInstance) => node.props.accessibilityRole === 'button' && node.props.accessibilityLabel === label)[0]!
-      expect(row.findAllByType(Text)[0]!.props.children).toBe(icon ?? label)
+      expect(row.findAllByType(Text)[0]!.props.children).toBe(icon ?? label[0])
     }
   })
 

@@ -4,6 +4,7 @@ import { NextIntlClientProvider } from 'next-intl'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
+import { createMockApiKey } from '@orbit/shared/__tests__/factories'
 import { holdAccount } from '@/__tests__/support/account-change'
 
 const mocks = vi.hoisted(() => ({ consent: null as boolean | null, updateConsent: vi.fn(), patchProfile: vi.fn(), replace: vi.fn() }))
@@ -66,5 +67,16 @@ describe.each(locales)('API key list loading in $locale', ({ locale, messages })
     mount(locale, messages, <ApiKeyList apiKeys={[]} isLoading loadError={null} onRevoke={vi.fn()} onRetry={vi.fn()} />)
     expect(screen.getByRole('progressbar', { name: messages.common.loading })).toHaveAttribute('data-variant', 'settings')
     expect(document.querySelector(SPINNER_SELECTOR)).toBeNull()
+  })
+
+  it('shows the trash of each key, and says when a key has no scopes and no expiry date', () => {
+    const revoke = vi.fn()
+    mount(locale, messages, <ApiKeyList apiKeys={[createMockApiKey({ id: 'key-a', name: 'Laptop', scopes: [], expiresAtUtc: null })]} isLoading={false} loadError={null} onRevoke={revoke} onRetry={vi.fn()} />)
+    const words = document.body.textContent
+    expect(words).toContain(messages.orbitMcp.noScopes)
+    expect(words).toContain(messages.orbitMcp.noExpiry)
+    expect(document.querySelector('[data-slot="list-row-description"]'), 'the note shows each of its lines').toHaveAttribute('data-personal-text-unclamped')
+    fireEvent.click(screen.getByRole('button', { name: messages.profile.apiKeys.revokeNamed.replace('{name}', 'Laptop') }))
+    expect(revoke).toHaveBeenCalledWith('key-a')
   })
 })

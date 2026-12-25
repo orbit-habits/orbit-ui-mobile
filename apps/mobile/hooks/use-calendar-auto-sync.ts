@@ -28,14 +28,21 @@ async function fetchAutoSyncState(): Promise<CalendarAutoSyncState> {
   return calendarAutoSyncStateSchema.parse(raw)
 }
 
+/** One read of the connection for each part that asks: the sync controls, and the events that need a connection first. */
+export const calendarAutoSyncStateQuery = {
+  queryKey: calendarKeys.autoSyncState(),
+  queryFn: fetchAutoSyncState,
+  staleTime: 30_000,
+}
+
 export function useCalendarAutoSyncState(options?: CalendarAutoSyncQueryOptions) {
   return useQuery({
-    queryKey: calendarKeys.autoSyncState(),
-    queryFn: fetchAutoSyncState,
+    queryKey: calendarAutoSyncStateQuery.queryKey,
+    queryFn: calendarAutoSyncStateQuery.queryFn,
+    staleTime: calendarAutoSyncStateQuery.staleTime,
     enabled: options?.enabled ?? true,
     initialData: options?.initialData,
     initialDataUpdatedAt: options?.initialData ? 0 : undefined,
-    staleTime: 30_000,
     gcTime: 5 * 60 * 1000,
     refetchOnWindowFocus: true,
   })

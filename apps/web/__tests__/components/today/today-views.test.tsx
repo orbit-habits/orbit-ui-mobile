@@ -15,7 +15,6 @@ function Example({ onChange }: Readonly<{ onChange: (view: ActiveView) => void }
 
 // WHY: jsdom has no layout, so the control would fold into a menu. A wide frame keeps the three words in the row, as on a phone. https://github.com/jsdom/jsdom/issues/1590
 beforeAll(() => {
-  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} unobserve() {} })
   vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
     return { width: this.hasAttribute('data-segmented-control') ? 1000 : 40, height: 40, top: 0, left: 0, right: 0, bottom: 0, x: 0, y: 0, toJSON: () => ({}) }
   })

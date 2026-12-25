@@ -44,7 +44,7 @@ const ledger: readonly { row: string; web: LedgerSide; android: LedgerSide }[] =
   },
   {
     row: '8 Expand and collapse a parent, expand all and collapse all',
-    web: { file: 'apps/web/__tests__/components/habits/habit-list.test.tsx', fragment: 'links disclosure panels through keyboard expansion without changing selection', control: "getByRole('button', { name: 'common.collapse' })" },
+    web: { file: 'apps/web/__tests__/components/habits/habit-list.test.tsx', fragment: 'expands and collapses the child rows by keyboard without changing selection (select mode: %s)', control: "getByRole('button', { name: 'common.collapse' })" },
     android: { file: 'apps/mobile/__tests__/components/habits/habit-list.test.tsx', fragment: 'expands and collapses child rows without changing selection', control: 'disclosure().props.onPress()' },
   },
   {

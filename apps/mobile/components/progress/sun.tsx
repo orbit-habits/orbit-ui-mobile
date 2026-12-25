@@ -26,7 +26,7 @@ export function SunChart({ rays, label, size, box, selected = null, onSelect, of
   const ink = (ray: SunReading) => {
     if (off) return tokens.bgElev2
     if (ray.startDate === selected || ray.last) return tokens.primarySoft
-    return ray.rate ? tokens.fg1 : tokens.fg4
+    return ray.rate ? tokens.fg1 : tokens.trackEmpty
   }
   return (
     <View accessibilityLabel={off ? undefined : label} accessibilityRole={off ? undefined : 'summary'} importantForAccessibility={off ? 'no-hide-descendants' : 'yes'} style={{ width: size, height: size, alignSelf: 'center' }}>

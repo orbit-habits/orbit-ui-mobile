@@ -92,6 +92,19 @@ describe.each([{ language: 'en', messages: en }, { language: 'pt-BR', messages: 
     expect(hosts(tree).some((node) => node.props.testID === 'result-dialog')).toBe(false)
   })
 
+  it('goes back to the kept message from the failure page, to change it before the next send', async () => {
+    mocks.language = language
+    mocks.apiClient.mockRejectedValue(new Error('Failed'))
+    const tree = await render()
+    await press(tree, messages.profile.support.subjects.problem.option)
+    await type(tree, 'It broke.')
+    await press(tree, messages.profile.support.send)
+    await press(tree, messages.profile.support.editMessage)
+    expect(hosts(tree).find((node) => node.type === 'TextInput')!.props.value).toBe('It broke.')
+    expect(texts(tree)).not.toContain(messages.profile.support.retry)
+    expect(mocks.apiClient).toHaveBeenCalledOnce()
+  })
+
   it('keeps the words offline and states the reason', async () => {
     mocks.language = language
     mocks.online = false

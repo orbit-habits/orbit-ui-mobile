@@ -3,7 +3,7 @@ import { useRouter } from 'expo-router'
 import { useTranslation } from 'react-i18next'
 import {
   buildProtectedDayLabels, buildStreakWeekDays, deriveStreakRepairState, extractBackendStatus, formatStreakDate, formatStreakRepairDates,
-  getStreakRepairErrorMessageKey, getStreakTierLabelKey, resolveStreakOrbitLine,
+  getDateTimeFormat, getStreakRepairErrorMessageKey, getStreakTierLabelKey, resolveStreakOrbitLine,
 } from '@orbit/shared/utils'
 import { STREAK_FROZEN_SCENE } from '@orbit/shared/utils/streak-scenes'
 import { BigTitle } from '@/components/kit/big-title'
@@ -44,7 +44,7 @@ function DayDot({ status, last = false }: Readonly<{ status: string; last?: bool
   const base = { width: size, height: size, borderRadius: size / 2 }
   if (last) return <View style={[base, { backgroundColor: '#33150A' }]} />
   if (status === 'frozen') return <View style={[base, { backgroundColor: '#CFE6FA', borderWidth: 4, borderColor: '#4F86C6' }]} />
-  return <View style={[base, status === 'active' ? { backgroundColor: tokens.fg1 } : { borderWidth: 2, borderColor: tokens.fg4 }]} />
+  return <View style={[base, status === 'active' ? { backgroundColor: tokens.fg1 } : { borderWidth: 2, borderColor: tokens.trackEmpty }]} />
 }
 
 function DayStrip({ streak }: Readonly<{ streak: StreakScreen }>) {
@@ -56,7 +56,7 @@ function DayStrip({ streak }: Readonly<{ streak: StreakScreen }>) {
   return (
     <View accessible={false} accessibilityLabel={t('progressScreen.streak.stripWindow', { count: days.length })} style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
       {days.map((day, index) => {
-        const date = new Intl.DateTimeFormat(i18n.language, { month: 'short', day: 'numeric' }).format(day.date)
+        const date = getDateTimeFormat(i18n.language, { month: 'short', day: 'numeric' }).format(day.date)
         return <View key={day.dateStr} accessible accessibilityRole="image" accessibilityLabel={`${date}, ${words[day.status]}`}><DayDot status={day.status} last={index === days.length - 1} /></View>
       })}
     </View>
@@ -115,6 +115,7 @@ function Rows({ streak, countsNext, onLegend }: Readonly<{ streak: StreakScreen;
   return (
     <>
       <SettingsGroup>
+        <ListRow placement="column" textMode="label" readOnly title={t('progressScreen.streak.tier')} value={t(getStreakTierLabelKey(streak.current))} />
         <ListRow placement="column" textMode="label" readOnly title={t('progressScreen.streak.protectedDays')} value={protectedDays.length ? protectedDays.map((day) => day.dateLabel).join(', ') : t('progressScreen.streak.protectedEmpty')} />
         <ListRow placement="column" textMode="label" title={t('progressScreen.streak.legendTitle')} accessibilityLabel={t('progressScreen.streak.freezesCount', { banked: freeze.streakFreezesAccumulated, ceiling: freeze.maxStreakFreezesAccumulated })} onClick={onLegend} />
       </SettingsGroup>
@@ -144,6 +145,12 @@ function Mend({ state, streak, onDone, onLater }: Readonly<{ state: ReturnType<t
       {repair.isError && status !== 409 ? <ErrorText>{t(getStreakRepairErrorMessageKey(status))}</ErrorText> : null}
     </MomentScreen>
   )
+}
+
+function RepairAgain({ state, onOpen }: Readonly<{ state: ReturnType<typeof deriveStreakRepairState>; onOpen: () => void }>) {
+  const { t } = useTranslation()
+  if (!state.showGap || !state.canRepair) return null
+  return <><View style={{ alignItems: 'flex-start' }}><PillButton onPress={onOpen}>{t('progressScreen.streak.repairFlow.repair')}</PillButton></View><Space size="small" /></>
 }
 
 interface GateInput {
@@ -201,14 +208,14 @@ export function StreakPage({ access }: Readonly<{ access: GamificationAccess }>)
   const { freeze, current } = streak
   const back = <TopBar onBack={() => router.back()} backLabel={t('progressScreen.back')} tools={<ShareCardEntryButton variant="button" />} />
   const plain = <TopBar onBack={() => router.back()} backLabel={t('progressScreen.back')} />
-  if (streak.loading) return <PageSkeleton shape="settings" top={plain} label={t('progressScreen.loading')} />
+  if (streak.loading) return <PageSkeleton shape="streak" top={plain} label={t('progressScreen.loading')} />
   const state = deriveStreakRepairState({ streak: freeze.streakInfo, freezesAvailable: freeze.freezesAvailable, banked: freeze.streakFreezesAccumulated, ceiling: freeze.maxStreakFreezesAccumulated, now: new Date(), accountTimeZone: streak.timeZone })
   const gate = streakGate({ access, streak, state, back: plain, later, repaired, onRepaired: setRepaired, onLater: () => setLater(true) })
   if (gate) return gate
   if (!access.available) {
     return <MomentScreen bar={false} top={plain} scene={{ act: 'frost', options: { target: 'sky' } }} title={t('progressSun.lockTitle')} line={t('progressScreen.streak.lockedBody')} ways={<PillButton onClick={() => router.push('/upgrade')}>{t('progressScreen.streak.lockedAction')}</PillButton>}><Figures streak={streak} available={false} /></MomentScreen>
   }
-  const line = freeze.streakInfo ? resolveStreakOrbitLine({ repair: state, currentStreak: current, banked: freeze.streakFreezesAccumulated, ceiling: freeze.maxStreakFreezesAccumulated, daysUntilNextFreeze: freeze.daysUntilNextFreeze }) : null
+  const line = freeze.streakInfo ? resolveStreakOrbitLine({ repair: state, banked: freeze.streakFreezesAccumulated, ceiling: freeze.maxStreakFreezesAccumulated, daysUntilNextFreeze: freeze.daysUntilNextFreeze }) : null
   const unavailable = state.showGap && !state.canRepair && !state.gapUnavailable
   const repairWords = state.banked === 0 ? t('progressScreen.streak.repairEmpty') : state.bankFull ? t('progressScreen.streak.repairCapped', { needed: state.count, banked: state.banked }) : t('progressScreen.streak.repairPartial', { needed: state.count, banked: state.banked })
   return (
@@ -226,6 +233,7 @@ export function StreakPage({ access }: Readonly<{ access: GamificationAccess }>)
         {line ? <Lead>{t(line.key, line.values)}</Lead> : null}
         {unavailable ? <Lead>{repairWords}</Lead> : null}
         {line || unavailable ? <Space size="small" /> : null}
+        <RepairAgain state={state} onOpen={() => setLater(false)} />
         <Rows streak={streak} countsNext={line?.key !== 'progressScreen.orbit.streak'} onLegend={() => setLegend(true)} />
         {legend ? <Legend streak={streak} bankFull={state.bankFull} onClose={() => setLegend(false)} /> : null}
       </PageScreen>

@@ -3,6 +3,7 @@ import { useCalendarScreenState, type CalendarScreenContentProps, type CalendarS
 
 import { CalendarViewRouter, calendarScene } from './calendar/_components/calendar-view-router'
 import { PageScreen } from '@/components/kit/screens'
+import { LongScroll } from '@/components/kit/long-rows'
 import { TopBar } from '@/components/kit/top-bar'
 import { CalendarLoading } from './calendar/_components/calendar-loading'
 import { useScreen } from '@/components/kit/use-screen'
@@ -88,10 +89,10 @@ function CalendarScreenBody({ state, top }: Readonly<{ state: CalendarScreenStat
   const { profile, profileError, onRetryProfile, view, t, activeError, activeRefresh, calendarHeader, isLoading, rangeLoading, monthDisplayState } = state
   if (!profile && profileError) return <CalendarLoadError top={top} onRetry={onRetryProfile} error={profileError} />
   if (profile && activeError) return <CalendarLoadError top={top} onRetry={() => void activeRefresh()} error={new Error(activeError)} />
-  if (isLoading || (view !== 'month' && rangeLoading)) return <CalendarLoading label={t('calendar.loading')} top={top} weekdays={state.weekdayHeaders.map((header) => header.label)} />
+  if (isLoading || (view !== 'month' && rangeLoading)) return <CalendarLoading view={view} label={t('calendar.loading')} top={top} weekdays={state.weekdayHeaders.map((header) => header.label)} />
   const quiet = view === 'month' && (monthDisplayState === 'future' || monthDisplayState === 'empty')
   return (
-    <PageScreen top={top} head={quiet ? undefined : calendarHeader} scene={calendarScene(state)} talk fill={quiet} scrollKey={view} rootId="calendario">
+    <PageScreen top={top} head={quiet ? undefined : calendarHeader} scene={calendarScene(state)} talk fill={quiet} long={!quiet} scrollKey={view} rootId="calendario">
       {quiet ? <QuietMonth header={calendarHeader}><CalendarViewRouter state={state} /></QuietMonth> : <CalendarViewRouter state={state} />}
     </PageScreen>
   )
@@ -121,8 +122,9 @@ function CalendarScreenContent(props: Readonly<CalendarScreenContentProps>) {
         onClose={closeDayDetail}
         title={formattedSelectedDate}
         key={selectedDay}
+        virtualizedBody
       >
-        <View style={styles.sheetContent}>
+        <LongScroll style={styles.sheetScroll} contentContainerStyle={styles.sheetContent}>
           <CalendarDayDetail
             loadingLabel={rangeLoadingLabel}
             selectedDate={selectedDay}
@@ -147,7 +149,7 @@ function CalendarScreenContent(props: Readonly<CalendarScreenContentProps>) {
             t={t}
             tokens={tokens}
           />
-        </View>
+        </LongScroll>
       </Sheet>) : null}
       {disclosedWeekDay ? <CalendarDayEvents key={disclosedWeekDay} sheetOnly open={isEventsOpen} onClose={() => setIsEventsOpen(false)} calendarEvents={selectedCalendarEvents} showEventSource={showEventSource} onOpenImport={openImport} t={t} displayTime={displayTime} /> : null}
     </View>
