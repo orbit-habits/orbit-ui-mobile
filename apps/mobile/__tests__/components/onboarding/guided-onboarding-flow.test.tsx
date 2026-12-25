@@ -549,6 +549,8 @@ describe.each([{ language: 'en', messages: en }, { language: 'pt-BR', messages: 
   let analytics: typeof import('@/lib/posthog')
   let sent: string[]
   beforeEach(async () => {
+    // A Thursday. The starter habit runs on Monday, Wednesday and Friday, and the last step has another title on those days.
+    vi.setSystemTime(new Date(2026, 8, 17, 12))
     mocks.language = language
     mocks.isLive = false
     analytics = await vi.importActual<typeof import('@/lib/posthog')>('@/lib/posthog')
@@ -556,7 +558,7 @@ describe.each([{ language: 'en', messages: en }, { language: 'pt-BR', messages: 
     analytics.setPreAccountRelay({ step: (event) => sent.push(event.name), finish: () => undefined, close: () => undefined })
     mocks.completed.mockImplementation(analytics.captureGuidedFlowCompleted)
   })
-  afterEach(() => { analytics.setPreAccountRelay(null); mocks.completed.mockReset() })
+  afterEach(() => { vi.useRealTimers(); analytics.setPreAccountRelay(null); mocks.completed.mockReset() })
 
   async function closeOnReminderQuestion() {
     mocks.createHabit.mockImplementation((input: Parameters<ReturnType<typeof useOnboardingDraftStore.getState>['bufferHabit']>[0]) => Promise.resolve({ id: String(useOnboardingDraftStore.getState().bufferHabit(input)), title: input.title }))
