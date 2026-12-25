@@ -1736,6 +1736,15 @@ describe('HabitDetailScreen', () => {
     } else expect(useChatStore.getState().draft).toBe(prompt)
   })
 
+  it('offers to reschedule a late task on the page of its past day', () => {
+    const late = (isOverdue: boolean) => new Map([['habit-1', { ...makeScopedParent(), frequencyUnit: null, frequencyQuantity: null, dueDate: '2026-08-28', isOverdue, isLoggedInRange: false, instances: [] }]])
+    mocks.scopedHabitsByDate = new Map([['2026-08-28', late(false)], ['2026-08-29', late(true)]])
+    let tree!: ReturnType<typeof TestRenderer.create>
+    TestRenderer.act(() => { tree = TestRenderer.create(<HabitDetailScreen habitId="habit-1" date="2026-08-28" />) })
+    const menu = tree.root.findAll((node: TestNode) => typeof node.props.onSelect === 'function' && Array.isArray(node.props.items))[0]!
+    expect(menu.props.items.map((item: { id: string }) => item.id)).toContain('reschedule')
+  })
+
   it('reports a contained log failure only through the log hook', async () => {
     useAppToastStore.setState({ currentToast: null, queue: [] })
     mocks.log.mockRejectedValueOnce(new Error('log failed'))

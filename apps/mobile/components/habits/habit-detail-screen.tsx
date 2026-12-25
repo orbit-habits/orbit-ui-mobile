@@ -729,7 +729,7 @@ function HabitDetailContent({ habitId, date, fromToday = false, parentId, profil
 
   const object = habit.emoji ? sceneObjectOf(habit.emoji) : undefined
   const kids = children.length > 0
-  const menuItems = buildHabitDetailMenuItems(t, { canSkip: !completionDisabled && !habit.isGeneral && !logged, canReschedule: (habitsQuery.data?.habitsById.get(habitId)?.isOverdue ?? habit.isOverdue) && !completionDisabled, canAddSubHabit: true })
+  const menuItems = buildHabitDetailMenuItems(t, { canSkip: !completionDisabled && !habit.isGeneral && !logged, canReschedule: overdue && !completionDisabled, canAddSubHabit: true })
   const menuActions: Record<string, () => void> = {
     edit: () => openEdit(),
     skip: () => { void runWrite(() => skipHabit.mutateAsync({ habitId, date: dateStr }), t('common.error')) },
