@@ -1,7 +1,6 @@
 import { useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react'
 import { useRouter } from 'expo-router'
 import { useTranslation } from 'react-i18next'
-import type { FrequencyUnit } from '@orbit/shared/types/habit'
 import { API } from '@orbit/shared/api'
 import {
   buildOnboardingHabitInput,
@@ -17,7 +16,6 @@ import {
   ONBOARDING_PRO_STEP,
   getCurrentPlan,
   ONBOARDING_REMIND_STEP,
-  ONBOARDING_WHAT_STEP,
   ONBOARDING_WHEN_STEP,
   readHabitPhrase,
   shouldRequestOnboardingSuggestion,
@@ -27,9 +25,10 @@ import {
   type OnboardingPersonEdit,
   type OnboardingSuggestionState,
   type OnboardingRemindState,
-  type OnboardingSchedule,
-  type OnboardingScheduleMode,
-  type AstraAllowance,
+  initialOnboardingStep,
+  type OnboardingDecisionProps,
+  type ReminderDecision,
+  type SavedOnboardingHabit,
 } from '@orbit/shared/utils'
 import { useOnboardingSuggestion } from '@/hooks/use-onboarding-suggestion'
 import { useProfile } from '@/hooks/use-profile'
@@ -48,30 +47,6 @@ import { GuidedOnboardingFlow } from './guided-onboarding-flow'
 import { useOffline } from '@/hooks/use-offline'
 import { captureGuidedFlowCompleted } from '@/lib/posthog'
 import { captureError } from '@/lib/sentry'
-
-function initialOnboardingStep(finalStepOnly: boolean, resolvingDeferredPush: boolean, resumed: boolean) {
-  if (finalStepOnly) return ONBOARDING_PRO_STEP
-  if (resumed) return ONBOARDING_DONE_STEP
-  return resolvingDeferredPush ? ONBOARDING_REMIND_STEP : ONBOARDING_WHAT_STEP
-}
-
-type ReminderDecision = 'idle' | 'allowing' | 'declining'
-interface SavedOnboardingHabit { sentence: string; emoji: string; schedule: OnboardingSchedule }
-
-export interface OnboardingDecisionProps {
-  step: number; sentence: string; locale: 'en' | 'pt-BR'; marks: ReturnType<typeof readHabitPhrase>['consumed']; isLive: boolean
-  emoji: string; schedule: OnboardingSchedule; dueTime: string; proposed: boolean; correcting: boolean
-  atLimit: boolean; allowance: number; allowancePeriod?: AstraAllowance['aiMessagesPeriod']; createFailed: boolean; creating: boolean
-  suggestionPending: boolean; phraseReads: number; reminderDecision: ReminderDecision; reminderState: OnboardingRemindState; createdTitle: string
-  onAccount: () => void; onSentence: (value: string) => void; onContinueWhat: () => void
-  /** A starter fills the phrase and continues in one press. */
-  onStarter: (value: string) => void
-  onCorrect: () => void; onToggleDay: (day: string) => void
-  onTime: (value: string) => void; onMode: (mode: OnboardingScheduleMode) => void; onFrequencyUnit: (unit: FrequencyUnit) => void
-  onQuantity: (quantity: number) => void; onIntervalWeeks: (intervalWeeks: number) => void
-  onSave: () => void; onAllow: () => void
-  onContinueWithout: () => void; onEditSchedule: () => void
-}
 
 function useGuidedRunCompletion(conditions: readonly boolean[], usedAiRead: boolean) {
   const completed = conditions.every(Boolean)
@@ -320,7 +295,7 @@ export function OnboardingFlow({ finalStepOnly = false, covered = false }: Reado
     : step === ONBOARDING_DONE_STEP
       ? <OnboardingComplete createdHabit={createdTitle} remindersOff={remindersOff} skipped={skipped} signedOut={!isLive} continuesToPro={isLive && getCurrentPlan(profile) !== 'Pro'} dueToday={createdDueToday} general={createdGeneral} onFinish={() => void completeAndLeave()} />
       : null
-  return <GuidedOnboardingFlow {...decisionProps} habitEmoji={emoji} emojiProposed={emojiProposed} onEmoji={(value) => editChoice({ kind: 'emoji', emoji: value })} completionPending={false} offline={!isOnline}
+  return <GuidedOnboardingFlow {...decisionProps} habitEmoji={emoji} emojiProposed={emojiProposed} onEmoji={(value) => editChoice({ kind: 'emoji', emoji: value })} offline={!isOnline}
     notices={suggestion.verification} leaveFailed={leaveFailed} onBack={resolvingDeferredPush ? undefined : goBack} onSkip={createdId === null ? skip : undefined}
     open={overlayOpen && !covered} ended={ended} onEndedDismiss={() => void completeAndLeave()} />
 }

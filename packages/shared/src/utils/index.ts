@@ -203,7 +203,7 @@ export {
 } from './habit-form-helpers'
 export type {
   HabitRepeatMode,
-  HabitDayOption, HabitFormSuggestionPatch, HabitFormCommonProps, HabitFormController, HabitFormControllerOptions, HabitFormProposal, HabitFormSuggestionRevision, HabitPhraseFormOwnership, HabitUnderstandingLabels, HabitUnderstandingProps, HabitRepeatIntervalProps, HabitFormTranslationAdapter, HabitFormValidationContext,
+  GuidedHabitCompletion, GuidedHabitFlowProps, HabitDayOption, HabitFormSuggestionPatch, HabitFormCommonProps, HabitFormController, HabitFormControllerOptions, HabitFormProposal, HabitFormSuggestionRevision, HabitPhraseFormOwnership, HabitUnderstandingLabels, HabitUnderstandingProps, HabitRepeatIntervalProps, HabitFormTranslationAdapter, HabitFormValidationContext,
 } from './habit-form-helpers'
 export {
   canLogHabitOnDate,
@@ -323,7 +323,7 @@ export {
   toTime24,
 } from './time-field'
 export { buildPreferencePickerModel } from './preference-picker'
-export type { PreferencePicker, PreferencePickerModel, PreferencePickerValues } from './preference-picker'
+export type { PreferenceDeskValues, PreferencePicker, PreferencePickerModel, PreferencePickerValues } from './preference-picker'
 export { buildReferralUrl, isValidReferralCode, withShareLinkOrigin, selectReferralReward, REFERRAL_REWARD_COPY_KEYS, type ReferralReward } from './referral'
 export {
   canRepeatOnboardingScheduleWeeks,
@@ -373,8 +373,9 @@ export {
   ONBOARDING_UNIT_OPTIONS,
   onboardingNeedsCadence,
   phraseLineKey,
+  initialOnboardingStep,
 } from './onboarding-guided'
-export type { OnboardingBackTarget, OnboardingCadenceText, OnboardingFlowView, OnboardingGuidedNavigation, OnboardingIntroScreen, OnboardingQuestionStep } from './onboarding-guided'
+export type { GuidedOnboardingCommonProps, OnboardingDecisionProps, ReminderDecision, SavedOnboardingHabit, OnboardingBackTarget, OnboardingCadenceText, OnboardingFlowView, OnboardingGuidedNavigation, OnboardingIntroScreen, OnboardingQuestionStep } from './onboarding-guided'
 export {
   isMissingBillingError,
   isMissingBillingStatus,
@@ -394,6 +395,10 @@ export {
   createHabitQueryNormalizer,
   normalizeHabits,
   sortNormalizedHabits,
+  EMPTY_CHILDREN_BY_PARENT,
+  EMPTY_HABITS_BY_ID,
+  EMPTY_NORMALIZED_HABITS,
+  type NormalizedHabitQueryData,
 } from './habit-normalization'
 export {
   computeHabitDayProgress,

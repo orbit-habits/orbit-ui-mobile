@@ -8,7 +8,7 @@ import type {
 import type { Goal } from '../types/goal'
 import { formatAPIDate } from './dates'
 
-interface NormalizedHabitQueryData {
+export interface NormalizedHabitQueryData {
   habitsById: Map<string, NormalizedHabit>
   childrenByParent: Map<string, string[]>
   topLevelHabits: NormalizedHabit[]
@@ -16,6 +16,10 @@ interface NormalizedHabitQueryData {
   totalPages: number
   currentPage: number
 }
+
+export const EMPTY_HABITS_BY_ID: Map<string, NormalizedHabit> = new Map()
+export const EMPTY_CHILDREN_BY_PARENT: Map<string, string[]> = new Map()
+export const EMPTY_NORMALIZED_HABITS: NormalizedHabit[] = []
 
 const compareCodeUnits = (first: string, second: string) => first < second ? -1 : first > second ? 1 : 0
 

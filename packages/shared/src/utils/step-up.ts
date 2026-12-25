@@ -8,6 +8,36 @@ export const STEP_UP_ATTEMPT_WINDOW_MS = 15 * 60 * 1000
 
 export type StepUpOperation = 'delete' | 'keys'
 
+export interface GuidedStepUpChallengeState {
+  kind: 'challenge'
+  checking: boolean
+  code: string
+  /** Set by a short submit. Absent, a field error takes the focus. */
+  codeFocusRequest: number | undefined
+  cooldownSeconds: number
+  email: string
+  expired: boolean
+  onCancel: () => void
+  onCodeChange: (value: string) => void
+  onConfirm: () => void
+  onResend: () => void
+  otpError?: string
+  requestError: string | null
+  requesting: boolean
+}
+
+export type GuidedStepUpState =
+  | GuidedStepUpChallengeState
+  | { kind: 'exhausted'; backLabel: string; lockSeconds: number | null; onBack: () => void }
+  | {
+      kind: 'success'
+      /** The instant the server set. The title shows it as a numeric date: the long date takes a third line at 320. */
+      scheduledAt: string | null
+      deletionDate: string
+      showProNotice: boolean
+      onSignOut: () => void
+    }
+
 /** Deleting an account asks three questions: the warning, the code request and the code. */
 export const DELETE_ACCOUNT_FLOW_STEP_COUNT = 3
 
