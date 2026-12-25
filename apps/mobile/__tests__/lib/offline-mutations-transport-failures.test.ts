@@ -239,11 +239,9 @@ describe('offline mutation transport failures and tombstones', () => {
       cancelScheduledFlush()
     })
 
-    it('reports a dropped mutation to Sentry when an offline request exhausts its retries', async () => {
+    it('reports a dropped mutation to Sentry when the API fails to process it for the last time', async () => {
       harness.setOnline(true)
-      const error = FetchError.createFromError(new CodedError('ERR_UNEXPECTED',
-        'java.net.UnknownHostException: Unable to resolve host "example.invalid": No address associated with hostname'))
-      harness.failOnce(error)
+      harness.respondOnce(Response.json({ error: 'Server error' }, { status: 500 }))
       const mutation = { ...buildQueuedMutation({
         type: 'updateHabit', scope: 'habits', endpoint: API.habits.update('habit-1'), method: 'PUT',
         payload: { title: 'Updated' }, entityType: 'habit', targetEntityId: 'habit-1',
@@ -255,7 +253,7 @@ describe('offline mutation transport failures and tombstones', () => {
       expect(result.droppedMutations.map((dropped) => dropped.id)).toEqual([mutation.id])
       expect(useOfflineSyncStore.getState().drops.map((dropped) => dropped.id)).toEqual([mutation.id])
       expect(sentry.captureException).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
-        message: `Offline mutation dropped: ${mutation.type}: ${error.message}`,
+        message: `Offline mutation dropped: ${mutation.type}: Server error`,
       }))
     })
 
