@@ -20,6 +20,12 @@ appId: org.useorbit.app
 - extendedWaitUntil:
     visible: "Read ten pages"
     timeout: 20000
+# Today is settled once Orbit's line of the day has its sentence. Before that, the Android tree that the flow reads can still hold the first frame of Today, with the placeholder of the dial in place of its moons (#3112).
+- extendedWaitUntil:
+    visible:
+      id: "today-astra-slot"
+      text: "(?!Checking in on your day|Dando uma olhada no seu dia).+"
+    timeout: 60000
 # The first steps are moons of the day dial, after the habits of the day.
 - assertVisible:
     text: "Log a habit today.*|Registre um hábito hoje.*"
