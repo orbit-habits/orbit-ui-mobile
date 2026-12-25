@@ -2,7 +2,6 @@ import type { Metadata, Viewport } from 'next'
 import { cookies, headers } from 'next/headers'
 import { Suspense, type CSSProperties } from 'react'
 import { geist, geistMono, spaceGrotesk } from './fonts'
-import { NextIntlClientProvider } from 'next-intl'
 import { getLocale, getMessages, getTranslations } from 'next-intl/server'
 import { neutralColors, skeletonBeat, skeletonPulseIterations } from '@orbit/shared/theme'
 import { captureException } from '@sentry/nextjs'
@@ -13,6 +12,8 @@ import { RouteContext } from '@/components/navigation/route-context'
 import { resolveInitialTheme, resolveWebPaperCss, resolveWebThemeVariables } from '@/lib/theme-dom'
 import { buildThemeBootstrapScript } from '@/lib/theme-bootstrap'
 import { readRenderProfile } from '@/lib/server-profile'
+import { textsFile } from '@/lib/texts-file'
+import { TextsProvider } from '@/lib/texts-provider'
 import { ThrottleScreen } from '@/components/ui/throttle-screen'
 import { DesktopWindowBar } from '@/components/desktop-window-bar'
 import { AUTH_COOKIE, REFRESH_COOKIE } from '@/lib/auth-api'
@@ -85,7 +86,7 @@ export default async function RootLayout({
   children: React.ReactNode
 }>) {
   const locale = await getLocale()
-  const messages = await getMessages()
+  const texts = textsFile(locale, await getMessages())
   const requestHeaders = await headers()
   const nonce = requestHeaders.get('x-nonce') ?? undefined
   const platform = requestHeaders.get('sec-ch-ua-platform') || requestHeaders.get('user-agent') || ''
@@ -115,6 +116,7 @@ export default async function RootLayout({
     >
       <head>
         <link rel="manifest" href="/manifest.webmanifest" crossOrigin="use-credentials" />
+        <link rel="preload" as="fetch" href={texts.href} crossOrigin="anonymous" fetchPriority="low" />
         <style nonce={nonce} dangerouslySetInnerHTML={{ __html: resolveWebPaperCss() }} />
         <script
           nonce={nonce}
@@ -125,7 +127,7 @@ export default async function RootLayout({
       </head>
       <body className="bg-[var(--bg)] text-[var(--fg-1)] font-sans antialiased">
         <PostHogProvider>
-          <NextIntlClientProvider locale={locale} messages={messages}>
+          <TextsProvider locale={locale} href={texts.href}>
             <RouteContext>
               <PwaLaunchHandler />
               <InputWatcher />
@@ -145,7 +147,7 @@ export default async function RootLayout({
               <ThrottleScreen />
               <DesktopWindowBar />
             </RouteContext>
-          </NextIntlClientProvider>
+          </TextsProvider>
         </PostHogProvider>
       </body>
     </html>

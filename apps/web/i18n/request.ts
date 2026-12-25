@@ -2,6 +2,7 @@ import { getRequestConfig } from 'next-intl/server'
 import { IntlErrorCode } from 'next-intl'
 import { cookies, headers } from 'next/headers'
 import { resolveSystemLocale } from '@orbit/shared/utils'
+import { loadCatalog } from './catalog'
 
 export default getRequestConfig(async () => {
   const cookieStore = await cookies()
@@ -13,10 +14,7 @@ export default getRequestConfig(async () => {
       ? cookieLocale
     : resolveSystemLocale(acceptLanguage)
 
-  const messagesModule = (await import(`@orbit/shared/i18n/${validLocale}.json`)) as {
-    default: typeof import('@orbit/shared/i18n/en.json')
-  }
-  const messages = messagesModule.default
+  const messages = await loadCatalog(validLocale)
 
   return {
     locale: validLocale,

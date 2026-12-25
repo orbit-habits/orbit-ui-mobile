@@ -81,6 +81,20 @@ describe('standalone global error screen', () => {
     expect(retry).toHaveBeenCalledOnce()
   })
 
+  it.each([
+    { language: 'en-US', messages: en }, { language: 'pt-BR', messages: pt },
+  ])('tells a first visitor with $language and no connection what happened, and tries again', async ({ language, messages }) => {
+    vi.spyOn(navigator, 'language', 'get').mockReturnValue(language)
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+    const retry = vi.fn()
+    mountAsDocumentRoot(<GlobalError error={new TypeError('Failed to fetch')} reset={retry} />)
+
+    expect(screen.getByRole('heading', { name: messages.offline.title })).toBeInTheDocument()
+    expect(screen.getByText(messages.todayAstra.offline)).toBeInTheDocument()
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: messages.common.retry })) })
+    expect(retry).toHaveBeenCalledOnce()
+  })
+
   it.each(['light', 'dark'] as const)('uses system %s tokens when no cookie exists', (mode) => {
     vi.spyOn(window, 'matchMedia').mockReturnValue({ matches: mode === 'light', addEventListener: vi.fn(), removeEventListener: vi.fn() } as unknown as MediaQueryList)
     mountAsDocumentRoot(<GlobalError error={new Error('startup failure')} reset={vi.fn()} />)
