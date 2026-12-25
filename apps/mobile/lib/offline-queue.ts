@@ -189,19 +189,25 @@ function upsert(database: SQLite.SQLiteDatabase, mutation: PersistedQueuedMutati
   )
 }
 
-function replaceAll(mutations: PersistedQueuedMutation[]): void {
+function storeChanges(existing: readonly PersistedQueuedMutation[], next: readonly PersistedQueuedMutation[]): void {
   const database = getDb()
   const accountId = currentAccountId()
+  const stored = new Set(existing)
+  const retainedIds = new Set(next.map((mutation) => mutation.id))
   database.withTransactionSync(() => {
-    const retainedIds = new Set(mutations.map((mutation) => mutation.id))
-    for (const existing of getForAccount(accountId)) {
-      if (!retainedIds.has(existing.id)) database.runSync('DELETE FROM mutation_queue WHERE id = ?', [existing.id])
+    for (const { id } of existing) {
+      if (!retainedIds.has(id)) database.runSync('DELETE FROM mutation_queue WHERE id = ?', [id])
     }
-    for (const mutation of mutations) {
-      upsert(database, mutation, accountId)
+    if (accountId !== null) claimAnonymous(database, accountId)
+    for (const mutation of next) {
+      if (!stored.has(mutation)) upsert(database, mutation, accountId)
     }
   })
   emitQueueCount()
+}
+
+function claimAnonymous(database: SQLite.SQLiteDatabase, accountId: string): void {
+  database.runSync("UPDATE mutation_queue SET account_id = ?, owner_state = 'account' WHERE owner_state = 'anonymous'", [accountId])
 }
 
 function isCreateType(type: string): boolean {
@@ -415,10 +421,10 @@ export function enqueueWithCompaction(
         const droppedDependency = accountTimezoneDependency(normalized.id)
         const retainedDependency = accountTimezoneDependency(pendingTimezone.id)
         if (samePayload && droppedDependency !== retainedDependency && existing.some((queued) => queued.dependsOn?.includes(droppedDependency))) {
-          replaceAll(existing.map((queued) => ({
+          storeChanges(existing, existing.map((queued) => queued.dependsOn?.includes(droppedDependency) ? {
             ...queued,
-            dependsOn: queued.dependsOn?.map((dependency) => dependency === droppedDependency ? retainedDependency : dependency),
-          })))
+            dependsOn: queued.dependsOn.map((dependency) => dependency === droppedDependency ? retainedDependency : dependency),
+          } : queued))
         }
         return { id: pendingTimezone.id, compactedCreate: null }
       }
@@ -426,7 +432,7 @@ export function enqueueWithCompaction(
   }
 
   const compacted = compactQueuedMutations(existing, normalized)
-  replaceAll(compacted.mutations)
+  storeChanges(existing, compacted.mutations)
   return { id: normalized.id, compactedCreate: compacted.compactedCreate }
 }
 
@@ -455,9 +461,9 @@ export function update(id: string, patch: Partial<PersistedQueuedMutation>): voi
 /** Writes the same patch to many queued mutations in one transaction. */
 export function updateMany(ids: readonly string[], patch: Partial<PersistedQueuedMutation>): void {
   const wanted = new Set(ids)
-  const updated = getAll().map((mutation) =>
-    wanted.has(mutation.id) ? { ...mutation, ...patch, dependsOn: patch.dependsOn ?? mutation.dependsOn } : mutation)
-  replaceAll(updated)
+  const existing = getAll()
+  storeChanges(existing, existing.map((mutation) =>
+    wanted.has(mutation.id) ? { ...mutation, ...patch, dependsOn: patch.dependsOn ?? mutation.dependsOn } : mutation))
 }
 
 export function remove(id: string): void {
@@ -469,7 +475,8 @@ export function remove(id: string): void {
 
 export function replaceEntityReferences(oldId: string, newId: string): void {
   if (currentAccountId() === null) return
-  const updated = getAll().map((mutation) => ({
+  const existing = getAll()
+  storeChanges(existing, existing.map((mutation) => JSON.stringify(mutation).includes(oldId) ? {
     ...mutation,
     endpoint: mutation.endpoint.includes(oldId)
       ? mutation.endpoint.split(oldId).join(newId)
@@ -478,9 +485,7 @@ export function replaceEntityReferences(oldId: string, newId: string): void {
     targetEntityId: mutation.targetEntityId === oldId ? newId : mutation.targetEntityId,
     clientEntityId: mutation.clientEntityId === oldId ? newId : mutation.clientEntityId,
     dependsOn: mutation.dependsOn?.map((id) => (id === oldId ? newId : id)) ?? [],
-  }))
-
-  replaceAll(updated)
+  } : mutation))
 }
 
 export function clear(): void {
@@ -502,7 +507,7 @@ export function retainAccount(accountId: string): void {
   const database = getDb()
   database.withTransactionSync(() => {
     database.runSync("DELETE FROM mutation_queue WHERE owner_state = 'legacy' OR (account_id IS NOT NULL AND account_id != ?)", [accountId])
-    database.runSync("UPDATE mutation_queue SET account_id = ?, owner_state = 'account' WHERE owner_state = 'anonymous'", [accountId])
+    claimAnonymous(database, accountId)
   })
   emitQueueCount()
 }

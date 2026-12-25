@@ -15,6 +15,7 @@ const wheel = () => screen.getByRole('list', { name: en.today.dial.label })
 const inFront = () => document.querySelector('.k-moon[data-front]')!
 const openButton = () => inFront().querySelector<HTMLElement>('[data-dial-open]')!
 const nextTask = () => act(() => new Promise<void>((resolve) => { setTimeout(resolve, 0) }))
+const checkEnds = () => act(() => new Promise<void>((resolve) => { requestAnimationFrame(() => { setTimeout(resolve, 0) }) }))
 
 function showDay(overrides: Partial<NormalizedHabit> = {}) {
   const roots = Array.from({ length: 5 }, (_, index) => createMockHabit({ id: `h-${index}`, title: `Habit ${index}`, ...overrides }))
@@ -70,10 +71,11 @@ it('keeps the hidden list of the day out of the Tab order', () => {
   for (const button of buttons) expect(button.tabIndex).toBe(-1)
 })
 
-it.each([[false, 1], [true, 0]])('cheers for a check, and not for the slip of a habit to avoid (%s)', (isBadHabit, times) => {
+it.each([[false, 1], [true, 0]])('cheers for a check, and not for the slip of a habit to avoid (%s)', async (isBadHabit, times) => {
   showDay({ isBadHabit })
   const check = inFront().querySelector<HTMLElement>('.k-check')!
   expect(check.hasAttribute('data-slip')).toBe(isBadHabit)
   fireEvent.click(check)
   expect(cheer).toHaveBeenCalledTimes(times)
+  await checkEnds()
 })
