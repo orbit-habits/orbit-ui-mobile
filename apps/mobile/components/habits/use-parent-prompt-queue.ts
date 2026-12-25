@@ -31,7 +31,7 @@ export function useParentPromptQueue(inputs: ParentPromptQueueInputs) {
         const stillSelected = [...selection.selectedHabitIds].filter((id) => !resolvedIds.has(id))
         if (stillSelected.length < selection.selectedHabitIds.size) {
           if (stillSelected.length > 0) selection.selectAllHabits(stillSelected)
-          else selection.clearSelection()
+          else selection.deselectAllHabits()
         }
       }
     }

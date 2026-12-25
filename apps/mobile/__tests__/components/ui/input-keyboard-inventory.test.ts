@@ -102,7 +102,7 @@ function sourceOf(path: string): string {
 describe('Mobile text input keyboard inventory', () => {
   it('keeps every input owner below shared keyboard scrolling', () => {
     const { inputs, covered, failurePath } = inventory()
-    expect(inputs.length).toBe(49)
+    expect(inputs.length).toBe(50)
     const uncovered = inputs.filter(node => !covered(node)).map(node => {
       const source = node.getSourceFile()
       return `${relative(root, source.fileName)}:${source.getLineAndCharacterOfPosition(node.getStart()).line + 1} ${failurePath(node)}`

@@ -40,24 +40,30 @@ export interface ApiKeyCreateFlowProps {
   onClose: () => void
 }
 
+function useKeyCopy(key: string) {
+  const [state, setState] = useState<'idle' | 'copied' | 'failed'>('idle')
+  async function copy() {
+    try {
+      await Clipboard.setStringAsync(key)
+      setState('copied')
+    } catch (error) {
+      captureError(error)
+      setState('failed')
+    }
+  }
+  return { copy, copied: state === 'copied', failed: state === 'failed' }
+}
+
 /** The key, shown once, with its copy control. The chat card of a pending key holds it too. */
 export function ApiKeyReveal({ createdKey }: Readonly<{ createdKey: Pick<ApiKeyCreateResponse, 'key'> }>) {
   const { t } = useTranslation()
-  const [copied, setCopied] = useState(false)
-  async function copyKey() {
-    try {
-      await Clipboard.setStringAsync(createdKey.key)
-      setCopied(true)
-    } catch (error) {
-      captureError(error)
-      setCopied(false)
-    }
-  }
+  const { copy, copied, failed } = useKeyCopy(createdKey.key)
   return (
     <View style={styles.reveal}>
       <Caption>{t('orbitMcp.keyCreatedWarning')}</Caption>
       <Text selectable style={styles.keyValue}>{createdKey.key}</Text>
-      <PillButton variant="ghost" onPress={() => { void copyKey() }}>{copied ? t('orbitMcp.copied') : t('orbitMcp.copy')}</PillButton>
+      <PillButton variant="ghost" onPress={() => { void copy() }}>{copied ? t('orbitMcp.copied') : t('orbitMcp.copy')}</PillButton>
+      {failed ? <ErrorText>{t('orbitMcp.keyCopyError')}</ErrorText> : null}
     </View>
   )
 }
@@ -127,7 +133,7 @@ export function ApiKeyCreateFlow(props: Readonly<ApiKeyCreateFlowProps>) {
 
   const create = () => { void submit(props.expiresAt) }
   const primary = describePrimary(flow, props, t, continueFromText, create)
-  const [copied, setCopied] = useState(false)
+  const { copy, copied, failed: copyFailed } = useKeyCopy(props.createdKey?.key ?? '')
   useProfileFlowTracking('api_key_create', flow.step, flow.steps.length)
   const top = (
     <FlowTop
@@ -140,15 +146,6 @@ export function ApiKeyCreateFlow(props: Readonly<ApiKeyCreateFlowProps>) {
       closeLabel={t('common.close')}
     />
   )
-  const copyKey = async () => {
-    try {
-      await Clipboard.setStringAsync(props.createdKey?.key ?? '')
-      setCopied(true)
-    } catch (error) {
-      captureError(error)
-      setCopied(false)
-    }
-  }
   return (
     <FlowScreen label={t(props.scoped ? 'profile.apiKeys.createScoped' : 'profile.apiKeys.create')} onDismiss={dismiss}>
       {flow.step === 'reveal' && props.createdKey ? (
@@ -160,12 +157,13 @@ export function ApiKeyCreateFlow(props: Readonly<ApiKeyCreateFlowProps>) {
           line={t('orbitMcp.keyCreatedWarning')}
           ways={(
             <>
-              <PillButton onPress={() => { void copyKey() }}>{copied ? t('orbitMcp.copied') : t('orbitMcp.copy')}</PillButton>
+              <PillButton onPress={() => { void copy() }}>{copied ? t('orbitMcp.copied') : t('orbitMcp.copy')}</PillButton>
               <PillButton variant="ghost" onPress={props.onClose}>{t('orbitMcp.done')}</PillButton>
             </>
           )}
         >
           <Text selectable style={styles.keyValue}>{props.createdKey.key}</Text>
+          {copyFailed ? <ErrorText>{t('orbitMcp.keyCopyError')}</ErrorText> : null}
         </MomentScreen>
       ) : (
         <SentenceScreen

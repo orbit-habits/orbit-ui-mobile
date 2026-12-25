@@ -138,6 +138,33 @@ describe('Android final Pro step', () => {
     expect(checkout(step).props.disabled).toBe(false)
   })
 
+  it('says that the save failed for a paid account, and gives another try and a way to the day', async () => {
+    mocks.profile = createMockProfile({ isTrialActive: false, hasProAccess: true, plan: 'pro', trialEndsAt: null })
+    mocks.refetch.mockResolvedValue({ data: mocks.profile, isError: false })
+    const finish = vi.fn(() => Promise.resolve()).mockRejectedValueOnce(new Error('unavailable'))
+    const leave = vi.fn()
+    let tree!: ReturnType<typeof TestRenderer.create>
+    await act(async () => { tree = TestRenderer.create(<OnboardingProStep onFinish={finish} onLeave={leave} />); await Promise.resolve() })
+    await act(async () => { await Promise.resolve() })
+    expect(text(tree.root)).toContain(translate('onboarding.flow.completionFailed'))
+    await act(() => callback(action(tree.root, translate('onboarding.flow.done.seeDay')), 'onClick')())
+    expect(leave).toHaveBeenCalledOnce()
+    await act(async () => { await callback(action(tree.root, translate('upgrade.billing.retry')), 'onClick')() })
+    expect(finish).toHaveBeenCalledTimes(2)
+  })
+
+  it('takes its window away while a page stands over it, and brings it back at the same step', async () => {
+    let tree!: ReturnType<typeof TestRenderer.create>
+    const flow = (covered: boolean) => <OverlayHost><OnboardingFlow finalStepOnly covered={covered} /></OverlayHost>
+    const shown = () => tree.root.findAll((node) => typeof node.type !== 'string' && typeof node.props.onRequestClose === 'function')[0]!.props.visible as boolean
+    await act(async () => { tree = TestRenderer.create(flow(false)); await Promise.resolve() })
+    expect(shown()).toBe(true)
+    await act(async () => { tree.update(flow(true)); await Promise.resolve() })
+    expect(shown()).toBe(false)
+    await act(async () => { tree.update(flow(false)); await Promise.resolve() })
+    expect(shown()).toBe(true)
+  })
+
   it.each(['en', 'pt-BR'])('shows the running trial and one action in %s', async (locale) => {
     mocks.locale = locale
     mocks.profile = createMockProfile({ isTrialActive: true, hasProAccess: true, plan: 'pro', trialEndsAt: new Date(Date.now() + 7 * 86400000).toISOString() })

@@ -19,7 +19,7 @@ import { RetryWay, Ways } from '@/components/kit/ways'
 
 export interface OnboardingProExit { exit: (destination?: string) => void }
 
-export function OnboardingProStep({ onFinish, ref }: Readonly<{ onFinish: (destination?: string) => Promise<void>; ref?: Ref<OnboardingProExit> }>) {
+export function OnboardingProStep({ onFinish, onLeave, ref }: Readonly<{ onFinish: (destination?: string) => Promise<void>; onLeave?: () => void; ref?: Ref<OnboardingProExit> }>) {
   const t = useTranslations()
   const locale = useLocale()
   const { plan, profile, retry } = useOnboardingPlan()
@@ -64,21 +64,18 @@ export function OnboardingProStep({ onFinish, ref }: Readonly<{ onFinish: (desti
     })
   })
 
+  if (plan === 'Pro' && finishFailed) return <SaveFailed onRetry={() => exit()} onLeave={onLeave} t={t} />
   if (plan === 'loading' || plan === 'Pro' || plan === null) return <PlanReadState failed={plan === null} waiting={plan === 'loading'} onRetry={retry} onExit={() => exit()} t={t} />
   if (plan === 'Trial') return <TrialMoment profile={profile} locale={locale} finishing={finishing} failed={finishFailed} onExit={() => exit()} t={t} />
   return (
     <div data-onboarding-step="paywall" className="flex h-dvh min-h-0 flex-col">
       <PlansScreen top={null} profile={profile ?? null} plans={plans.plans} isLoadingPlans={plans.isLoading} isPlansError={plans.isError} isOnline={isOnline} trialDaysLeft={null} checkoutLoading={checkoutLoading ?? (finishing ? 'yearly' : null)} checkoutError={checkoutError} discountedAmount={plans.discountedAmount} onCheckout={(interval) => void checkout(interval)} stayFreeHref="/" onStayFree={() => exit()} onRetryPlans={() => void plans.refetch()} t={t} />
-      <FinishFailure failed={finishFailed} t={t} />
+      {finishFailed ? <div className="px-6 py-4"><ErrorText>{t('onboarding.flow.completionFailed')}</ErrorText></div> : null}
     </div>
   )
 }
 
 type Translate = ReturnType<typeof useTranslations>
-
-function FinishFailure({ failed, t }: Readonly<{ failed: boolean; t: Translate }>) {
-  return <p role="alert" className="text-center text-sm text-[var(--fg-2)]">{failed ? t('onboarding.flow.completionFailed') : ''}</p>
-}
 
 function TrialMoment({ profile, locale, finishing, failed, onExit, t }: Readonly<{ profile: ReturnType<typeof useOnboardingPlan>['profile']; locale: string; finishing: boolean; failed: boolean; onExit: () => void; t: Translate }>) {
   const date = profile?.trialEndsAt ? t('upgrade.billing.plan.trialHint', { date: new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(profile.trialEndsAt)) }) : null
@@ -92,6 +89,12 @@ function TrialMoment({ profile, locale, finishing, failed, onExit, t }: Readonly
       </MomentScreen>
     </div>
   )
+}
+
+function SaveFailed({ onRetry, onLeave, t }: Readonly<{ onRetry: () => void; onLeave?: () => void; t: Translate }>) {
+  // eslint-disable-next-line local/max-button-words -- The granted onboarding drawing uses this label for the one way on.
+  const leave = onLeave ? <Ways><PillButton variant="ghost" onClick={onLeave}>{t('onboarding.flow.done.seeDay')}</PillButton></Ways> : null
+  return <section className="flex flex-col gap-6"><ErrorState message={t('onboarding.flow.completionFailed')} action={<RetryWay label={t('upgrade.billing.retry')} onRetry={onRetry} />} />{leave}</section>
 }
 
 function PlanReadState({ failed, waiting, onRetry, onExit, t }: Readonly<{ failed: boolean; waiting: boolean; onRetry: () => void; onExit: () => void; t: Translate }>) {

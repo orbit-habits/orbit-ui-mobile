@@ -34,7 +34,6 @@ describe('scheduled reminder commit', () => {
   })
 
   it('saves a picker time only after Done', () => {
-    vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
     const save = vi.fn()
     render(<Editor save={save} />)
     fireEvent.click(screen.getByRole('button', { name: 'habits.form.scheduledReminderTime: common.selectTime' }))

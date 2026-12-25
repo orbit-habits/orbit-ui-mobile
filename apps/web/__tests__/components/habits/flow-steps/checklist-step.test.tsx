@@ -204,8 +204,8 @@ describe('the template question inside the checklist step', () => {
     render(<Harness />)
     await pick('Usar modelo')
     expect(heading()).toHaveAccessibleDescription('Sem modelos ainda. Escreva os passos.')
-    expect(screen.queryByRole('radiogroup', { name: 'Qual modelo você quer usar?' })).not.toBeInTheDocument()
-    await press('Escrever passos')
+    expect(screen.getAllByRole('radio')).toHaveLength(1)
+    await pick('Escrever passos')
     expect(heading()).toHaveTextContent('Tem passos dentro disso?')
   })
 

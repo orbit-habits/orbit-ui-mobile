@@ -1,4 +1,4 @@
-import { StyleSheet, type ViewStyle } from 'react-native'
+import { StyleSheet, type TextStyle, type ViewStyle } from 'react-native'
 import { describe, expect, it, vi } from 'vitest'
 import { SPACING } from '@orbit/shared/theme'
 import type { Recap } from '@orbit/shared/types/gamification'
@@ -83,7 +83,9 @@ describe('ShareCard (mobile)', () => {
   it('keeps the active days, the best streak and the period in the small lines', () => {
     const recap = createMockRecap({ period: 'month', metrics: createMockRetrospectiveMetrics({ currentStreak: 12, bestStreak: 20, activeDays: 5 }) })
     const tree = render({ recap, variant: 'progress', link: 'https://useorbit.org/r/XY' })
-    const facts = collectText(tree.root.findAll((node) => typeof node.type === 'string' && node.props?.testID === 'share-card-facts')[0])
+    const line = tree.root.findAll((node) => typeof node.type === 'string' && node.props?.testID === 'share-card-facts')[0] as { props: { style: TextStyle } }
+    const facts = collectText(line)
+    expect(StyleSheet.flatten(line.props.style).color, 'small words on the orange card need the full white').toBe('#fff')
     expect(facts).toContain('shareCard.periods.month')
     expect(facts).toContain('shareCard.stats.activeDays 5')
     expect(facts).toContain('shareCard.stats.bestStreak 20')

@@ -29,6 +29,8 @@ interface FreshStartFlowProps {
   onReset: () => void
 }
 
+function ignoreDismiss() {}
+
 /** Start over: what goes and what stays, then the typed confirmation on the desk. */
 export function FreshStartFlow(props: Readonly<FreshStartFlowProps>) {
   const t = useTranslations()
@@ -40,9 +42,10 @@ export function FreshStartFlow(props: Readonly<FreshStartFlowProps>) {
     if (action === 'refocus') setFocusRequest((request) => request + 1)
     else if (action === 'reset') props.onReset()
   }
-  const top = <TopBar onBack={confirming && !props.loading ? props.onBack : props.onClose} backLabel={t('common.back')} />
+  const back = confirming ? props.onBack : props.onClose
+  const top = <TopBar onBack={props.loading ? undefined : back} backLabel={t('common.back')} />
   return (
-    <FlowScreen label={t('profile.settingsRows.startOver')} onDismiss={confirming && !props.loading ? props.onBack : props.onClose}>
+    <FlowScreen label={t('profile.settingsRows.startOver')} onDismiss={props.loading ? ignoreDismiss : back}>
       {confirming ? (
         <SentenceScreen
           top={top}
