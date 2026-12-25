@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import type { KeyboardEvent } from 'react'
 import { motion } from 'motion/react'
 import type { BarChartPoint, BarChartSelectionSource } from '@orbit/shared/contracts/display'
@@ -17,6 +17,8 @@ import { useTranslations } from 'next-intl'
 import { useViewportMatch } from '@/hooks/use-viewport-match'
 
 const READOUT_MOVE = { duration: motionPresets.selection.enterDuration / 1000, ease: [...motionEasings.standard] as [number, number, number, number] }
+const READOUT_PADDING = 8
+const READOUT_ROOM = 2
 
 /** `onSelectPoint` reports each selection the person makes, with the bar that holds it and how it was made: a press or a step by key. */
 export function BarChart({ points, label, onSelectPoint }: Readonly<{
@@ -36,12 +38,15 @@ export function BarChart({ points, label, onSelectPoint }: Readonly<{
   const bars = resolveBarChartGeometry(points.map((point) => point.rate), width)
   const hasPoints = points.length > 0
 
-  useEffect(() => {
+  // WHY: an observer answers after the first picture, and a layout effect reads the width before it https://react.dev/reference/react/useLayoutEffect
+  useLayoutEffect(() => {
     if (!hasPoints) return
     const container = containerRef.current!
     const readout = readoutRef.current!
+    setWidth(container.clientWidth)
+    setReadoutWidth(readout.clientWidth + 2 * READOUT_ROOM)
     const plotObserver = new ResizeObserver((entries) => setWidth(entries[0]!.contentRect.width))
-    const readoutObserver = new ResizeObserver((entries) => setReadoutWidth(entries[0]!.contentRect.width + 20))
+    const readoutObserver = new ResizeObserver((entries) => setReadoutWidth(entries[0]!.contentRect.width + 2 * (READOUT_PADDING + READOUT_ROOM)))
     plotObserver.observe(container)
     readoutObserver.observe(readout)
     return () => { plotObserver.disconnect(); readoutObserver.disconnect() }

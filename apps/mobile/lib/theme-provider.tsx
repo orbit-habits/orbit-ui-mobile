@@ -35,7 +35,7 @@ import {
   type AppSurfaces,
 } from '@/lib/theme'
 import { toAnimatedEasing, useResolvedMotionPreset } from '@/lib/motion'
-import { resolveAccessibleColorScheme } from '@orbit/shared/utils'
+import { createLastChoiceSaver, resolveAccessibleColorScheme } from '@orbit/shared/utils'
 
 export interface ThemeContextValue {
   currentScheme: ColorScheme
@@ -63,6 +63,8 @@ function persistThemePreference(theme: ThemeMode, isCurrent?: () => boolean): Pr
     isCurrent,
   })
 }
+
+const saveLastTheme = createLastChoiceSaver<ThemeMode>()
 
 export function ThemeProvider({
   captureTheme,
@@ -189,17 +191,21 @@ export function ThemeProvider({
   }, [captureTheme, profile, patchProfile])
 
   const applyTheme = useCallback((theme: ThemeMode) => {
-    const prev = currentTheme
     const accountGeneration = getAccountGeneration()
     setCurrentTheme(theme)
     setRuntimeTheme({ scheme: getRuntimeTheme().scheme, themeMode: theme })
     patchProfile({ themePreference: theme })
 
-    persistThemePreference(theme, () => getAccountGeneration() === accountGeneration).catch((_err: unknown) => {
-      if (getAccountGeneration() !== accountGeneration) return
-      setCurrentTheme(prev)
-      setRuntimeTheme({ scheme: getRuntimeTheme().scheme, themeMode: prev })
-      patchProfile({ themePreference: prev })
+    saveLastTheme({
+      value: theme,
+      previous: currentTheme,
+      save: (choice) => persistThemePreference(choice, () => getAccountGeneration() === accountGeneration),
+      onFail: (held) => {
+        if (getAccountGeneration() !== accountGeneration) return
+        setCurrentTheme(held)
+        setRuntimeTheme({ scheme: getRuntimeTheme().scheme, themeMode: held })
+        patchProfile({ themePreference: held })
+      },
     })
   }, [currentTheme, patchProfile])
 

@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type Ref } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState, type Ref } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 import Animated, { Easing, LinearTransition, useAnimatedProps } from 'react-native-reanimated'
 import type { PressableProps } from 'react-native'
@@ -77,12 +77,20 @@ export function BarChart({ points, label, onSelectPoint }: Readonly<{
   const columnRefs = useRef<(View | null)[]>([])
   const { currentScheme, currentTheme } = useAppTheme()
   const tokens = createTokensV2(currentScheme, currentTheme)
+  const plotRef = useRef<View>(null)
   const [width, setWidth] = useState(0)
   const [readoutWidth, setReadoutWidth] = useState(0)
   const [selectedDate, setSelectedDate] = useState<string | null>(null)
   const [focused, setFocused] = useState<number | null>(null)
   const selectedIndex = resolveBarChartSelection(points, selectedDate)
   const bars = resolveBarChartGeometry(points.map((point) => point.rate), width)
+
+  const hasPoints = points.length > 0
+  // WHY: onLayout lands after the first paint, and a layout effect reads the plot before it https://reactnative.dev/blog/2024/10/23/the-new-architecture-is-here#uselayouteffect
+  useLayoutEffect(() => {
+    const plot = plotRef.current
+    if (hasPoints && plot) setWidth(plot.getBoundingClientRect().width)
+  }, [hasPoints])
 
   function select(index: number, source: BarChartSelectionSource) {
     const point = points[index]!
@@ -96,13 +104,13 @@ export function BarChart({ points, label, onSelectPoint }: Readonly<{
       : t('charts.bar.selectedDay', { date: point.readoutDateLabel, done: point.completed, scheduled: point.scheduled })
   }
 
-  if (points.length === 0) return null
+  if (!hasPoints) return null
   return (
     <View style={styles.container} testID="bar-chart">
       <Animated.Text testID="bar-chart-readout" layout={reducedMotion ? undefined : READOUT_MOVE} accessibilityLiveRegion="polite" onLayout={(event) => setReadoutWidth(event.nativeEvent.layout.width)} style={[styles.readout, { color: tokens.fg1, left: resolveBarChartReadout(width, readoutWidth, selectedIndex, points.length) }, focused === null ? null : { borderColor: tokens.fg1 }]}>
         {describePoint(points[selectedIndex]!)}
       </Animated.Text>
-      <View accessibilityRole="radiogroup" accessibilityLabel={label} onLayout={(event) => setWidth(event.nativeEvent.layout.width)} style={styles.plot} testID="bar-chart-control">
+      <View ref={plotRef} accessibilityRole="radiogroup" accessibilityLabel={label} onLayout={(event) => setWidth(event.nativeEvent.layout.width)} style={styles.plot} testID="bar-chart-control">
         {points.map((point, index) => <BarChartColumn
           key={point.startDate}
           left={index * width / points.length}

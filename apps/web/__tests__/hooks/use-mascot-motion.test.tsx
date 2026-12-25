@@ -81,4 +81,19 @@ describe('the Orbit em movimento switch on web', () => {
     expect(mayOrbitRunLoop(claim)).toBe(true)
     release()
   })
+
+  it('answers each quick press at once and sends one write at a time', async () => {
+    const answers: (() => void)[] = []
+    mocks.updateMascotMotion.mockImplementation(() => new Promise<void>((resolve) => { answers.push(resolve) }))
+    const { result } = mount(createMockProfile({ mascotMotionEnabled: true }))
+    await act(async () => result.current.toggle())
+    expect(result.current.enabled).toBe(false)
+    await act(async () => result.current.toggle())
+    expect(result.current.enabled).toBe(true)
+    expect(mocks.updateMascotMotion).toHaveBeenCalledTimes(1)
+    await act(async () => answers.shift()?.())
+    await waitFor(() => expect(mocks.updateMascotMotion).toHaveBeenCalledTimes(2))
+    expect(mocks.updateMascotMotion.mock.calls[1]![0]).toEqual({ enabled: true })
+    await act(async () => answers.shift()?.())
+  })
 })
