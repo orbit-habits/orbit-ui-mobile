@@ -13,6 +13,13 @@ export function titleLineRatio(line: string): number {
   return list.reduce((sum, letter) => sum + (letters.get(letter) ?? WIDEST), 0) / 1000 + TITLE_TRACKING * list.length
 }
 
+const LABEL_SHARE = 0.95
+
+/** About how wide a label is, for each pixel of its size, in the text font of the app. */
+export function labelRatio(label: string): number {
+  return ([...label].reduce((sum, letter) => sum + (letters.get(letter) ?? WIDEST), 0) / 1000) * LABEL_SHARE
+}
+
 /** The words of a large title in one or two even lines. A "|" sets the break. */
 export function splitTitle(text: string): string[] {
   const set = text.split('|').map((line) => line.trim())

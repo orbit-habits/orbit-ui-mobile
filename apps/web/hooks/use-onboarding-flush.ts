@@ -1,11 +1,12 @@
 'use client'
 
 import { setOnboardingProPending } from '@/hooks/use-onboarding-pro-pending'
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslations } from 'next-intl'
 import * as Sentry from '@sentry/nextjs'
 import { useQueryClient } from '@tanstack/react-query'
 import { habitKeys, goalKeys, profileKeys, gamificationKeys, refetchHabitLists } from '@orbit/shared/query'
+import { onboardingSendRetryDelay } from '@orbit/shared/utils/onboarding-send-retry'
 import { applyOnboarding } from '@/lib/actions/onboarding'
 import { getHeldAccountId } from '@/stores/auth-store'
 import { getAccountGeneration, getSessionEpoch } from '@/lib/session-epoch'
@@ -19,15 +20,30 @@ import {
   useOnboardingHasPendingAnswers,
 } from '@/stores/onboarding-draft-store'
 
+function useSendAgain(failures: number, sendAgain: () => void) {
+  useEffect(() => {
+    if (failures === 0) return
+    const timer = globalThis.setTimeout(sendAgain, onboardingSendRetryDelay(failures))
+    const onVisible = () => { if (document.visibilityState === 'visible') sendAgain() }
+    globalThis.addEventListener('online', sendAgain)
+    document.addEventListener('visibilitychange', onVisible)
+    return () => {
+      globalThis.clearTimeout(timer)
+      globalThis.removeEventListener('online', sendAgain)
+      document.removeEventListener('visibilitychange', onVisible)
+    }
+  }, [failures, sendAgain])
+}
+
 /**
  * Flushes buffered pre-auth onboarding answers to the server after authentication, but only
  * for an account that has not yet completed onboarding. On any 2xx the local draft is
- * cleared and the profile is marked onboarded; on failure the draft is retained for the next
- * mount and the error is reported.
+ * cleared and the profile is marked onboarded; on failure the draft is retained, the person
+ * is told once, and the answers go again after a wait or as soon as the app is back.
  */
 export function useOnboardingFlush(): void {
   const t = useTranslations()
-  const { showPersistentError } = useAppToast()
+  const { showError, showPersistentError } = useAppToast()
   const queryClient = useQueryClient()
   const { profile, patchProfile } = useProfile()
   const hydrated = useOnboardingDraftHydrated()
@@ -36,12 +52,27 @@ export function useOnboardingFlush(): void {
   const pushRegistrationFailed = useOnboardingDraftStore((state) => state.pushRegistrationFailed)
   const runningRef = useRef(false)
   const [retryGeneration, setRetryGeneration] = useState(0)
+  const [failures, setFailures] = useState(0)
+  const toldRef = useRef(false)
+  const failedAttemptRef = useRef<number | null>(null)
+  const sendAgain = useCallback(() => {
+    if (!runningRef.current) setRetryGeneration((generation) => generation + 1)
+  }, [])
 
   const shouldFlush =
     hydrated && hasPendingAnswers && !pushRegistrationFailed && !!profile && !profile.hasCompletedOnboarding
 
+  useSendAgain(shouldFlush ? failures : 0, sendAgain)
   useEffect(() => {
-    if (!shouldFlush || runningRef.current) return
+    if (failures === 0) toldRef.current = false
+    if (failures === 0 || toldRef.current) return
+    toldRef.current = true
+    showError(t('onboarding.flow.sendFailed'))
+  }, [failures, showError, t])
+
+  useEffect(() => {
+    if (!shouldFlush) failedAttemptRef.current = null
+    if (!shouldFlush || runningRef.current || failedAttemptRef.current === retryGeneration) return
 
     runningRef.current = true
     const store = useOnboardingDraftStore.getState()
@@ -65,6 +96,7 @@ export function useOnboardingFlush(): void {
         if (intendedAccountId !== null) setOnboardingProPending(intendedAccountId, true)
         if (!stillCurrent()) return
         store.reset()
+        setFailures(0)
         if (!stillCurrent()) return
         patchProfile({ hasCompletedOnboarding: true })
         void refetchHabitLists(queryClient, { queryKey: habitKeys.all })
@@ -79,11 +111,18 @@ export function useOnboardingFlush(): void {
         }
         if (!stillCurrent()) return
         if (onboardingApplied && pushPermissionGranted) store.markPushRegistrationFailed()
+        else if (!onboardingApplied) {
+          failedAttemptRef.current = retryGeneration
+          setFailures((count) => count + 1)
+        }
         Sentry.captureException(error)
       })
       .finally(() => {
         runningRef.current = false
-        if (!stillCurrent()) setRetryGeneration((generation) => generation + 1)
+        if (!stillCurrent()) {
+          setFailures(0)
+          setRetryGeneration((generation) => generation + 1)
+        }
       })
   }, [patchProfile, pushPermissionGranted, queryClient, retryGeneration, shouldFlush, showPersistentError, t])
 }

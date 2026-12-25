@@ -22,12 +22,12 @@ describe('shouldRetryQuery', () => {
     createApiClientError(403, { error: 'Forbidden', errorCode: 'FORBIDDEN' }, 'Forbidden'),
     createApiClientError(500, { errorCode: 'PAY_GATE' }, 'Server error'),
     undefined,
-  ])('keeps three retries for other errors: %s', (error) => {
-    expect(shouldRetryQuery(0, error)).toBe(true)
-    expect(shouldRetryQuery(1, error)).toBe(true)
-    expect(shouldRetryQuery(2, error)).toBe(true)
-    expect(shouldRetryQuery(3, error)).toBe(false)
-    expect(shouldRetryQuery(4, error)).toBe(false)
+  ])('gives up in less than two seconds of waiting for other errors, so the error state comes fast: %s', (error) => {
+    let waited = 0
+    let failures = 0
+    for (; shouldRetryQuery(failures, error); failures++) waited += queryRetryDelay(failures, error)
+    expect(failures).toBe(2)
+    expect(waited).toBeLessThan(2000)
   })
 })
 

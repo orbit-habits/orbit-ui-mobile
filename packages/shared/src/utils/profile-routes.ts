@@ -1,5 +1,5 @@
 export const PROFILE_STEP_UP_DESTINATIONS = {
-  keys: { route: '/profile/ai' },
+  keys: { route: '/profile/ai?view=keys' },
   delete: { route: '/profile/account' },
 } as const
 

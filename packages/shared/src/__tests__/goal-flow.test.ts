@@ -40,6 +40,12 @@ describe('goal flow', () => {
     expect(retreatGoalFlow(opened, steps)).toEqual({ step: 'summary', trail: [], direction: -1 })
   })
 
+  it('stays in place when the open word is pressed again, and returns once to a word that is open below it', () => {
+    const amount = openGoalFlowStep(startGoalFlow('edit'), 'amount')
+    expect(openGoalFlowStep(amount, 'amount')).toEqual(amount)
+    expect(openGoalFlowStep(openGoalFlowStep(amount, 'deadline'), 'amount')).toEqual({ step: 'amount', trail: ['summary'], direction: 1 })
+  })
+
   it('counts only the steps that remain', () => {
     const steps = goalFlowSteps({ mode: 'create', fromHabit: true })
     expect(goalFlowPosition({ step: 'amount', trail: [], direction: 1 }, steps)).toEqual({ position: 2, total: 5 })

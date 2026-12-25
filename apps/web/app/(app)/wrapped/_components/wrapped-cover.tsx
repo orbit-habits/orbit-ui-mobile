@@ -33,7 +33,7 @@ export function WrappedCover({ top, closedMonthLabel, period, onSelectPeriod, st
     return (
       <div className="relative flex min-h-0 flex-1 flex-col">
         <PageSkeleton shape="sun" label={t('wrapped.loading')} />
-        <div className="absolute inset-x-0 top-0 z-10">{top}</div>
+        <div className="absolute inset-x-0 top-0 z-6">{top}</div>
       </div>
     )
   }

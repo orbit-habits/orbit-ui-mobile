@@ -20,7 +20,7 @@ vi.mock('@/components/ui/sheet', async () => await import('@/__tests__/support/s
 vi.mock('next-intl', () => ({ useTranslations: () => (key: string) => key }))
 vi.mock('next/navigation', () => ({ usePathname: () => '/', useParams: () => ({}), useRouter: () => ({ push: vi.fn() }) }))
 vi.mock('@/hooks/use-profile', () => ({ useProfile: () => ({ profile: createMockProfile() }) }))
-vi.mock('@/hooks/use-notification-inbox', () => ({ useNotificationInbox: () => ({ visibleUnreadCount: 0 }) }))
+vi.mock('@/hooks/use-notification-inbox', () => ({ useVisibleUnreadCount: () => 0 }))
 vi.mock('@/hooks/use-keyboard-shortcuts', () => ({ useKeyboardShortcuts: () => {} }))
 vi.mock('@/components/command/command-palette', () => ({ CommandPalette: () => null }))
 vi.mock('@/lib/actions/profile', () => ({ updateThemePreference: vi.fn().mockResolvedValue(undefined) }))
@@ -78,7 +78,7 @@ it.each([
 
 const noop = () => {}
 const todayProps = {
-  dayName: 'Wednesday', numericDate: '8 Apr', isTodaySelected: true, nextDisabled: false,
+  dayName: 'Wednesday', numericDate: '8 Apr', rowDate: { weekday: '', date: '8 Apr' }, isTodaySelected: true, nextDisabled: false,
   previousLabel: 'Previous', nextLabel: 'Next', goToTodayLabel: 'Today', moreLabel: 'Options', searchLabel: 'Search', selectLabel: 'Select',
   collapseLabel: 'Collapse', allCollapsed: false, refreshLabel: 'Refresh', completedLabel: 'Completed',
   showCompleted: false, isFetching: false, onGoToPreviousDay: noop, onGoToNextDay: noop,

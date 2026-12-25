@@ -84,3 +84,31 @@ describe('HabitChecklist edit row at 320 dp', () => {
     expect(labels).not.toContain(t('habits.actions.more'))
   })
 })
+
+describe('HabitChecklist with many steps', () => {
+  const steps = Array.from({ length: 50 }, (_, index) => ({ text: `Passo ${index + 1}`, isChecked: false }))
+  function Harness({ editable }: Readonly<{ editable: boolean }>) {
+    const [items, setItems] = useState<ChecklistItem[]>(steps)
+    return <View><PortalHost /><HabitChecklist editable={editable} interactive={!editable} items={items} onItemsChange={setItems}
+      onToggle={(index) => setItems(items.map((item, i) => (i === index ? { ...item, isChecked: !item.isChecked } : item)))} /></View>
+  }
+  const hosts = (type: string, label: string) => tree!.root.findAll((node) => String(node.type) === type && node.props.accessibilityLabel === label)
+
+  it('draws only the step that a person writes in', async () => {
+    await act(() => { tree = create(<Harness editable />) })
+    const field = (n: number) => hosts('TextInput', t('habits.form.checklistItemLabel', { n }))[0]!
+    const others = [1, 2, 4, 50].map((n) => ({ n, handler: field(n).props.onChangeText }))
+    await act(() => { (field(3).props.onChangeText as (value: string) => void)('Passo novo') })
+    expect(field(3).props.value).toBe('Passo novo')
+    for (const { n, handler } of others) expect(field(n).props.onChangeText).toBe(handler)
+  })
+
+  it('draws only the step that a person checks', async () => {
+    await act(() => { tree = create(<Harness editable={false} />) })
+    const row = (n: number) => hosts('Pressable', `Passo ${n}`)
+    const before = row(7)[0]!.props.onPress
+    await act(() => { (row(3)[0]!.props.onPress as () => void)() })
+    expect(row(3).some((node) => (node.props.accessibilityState as { checked?: boolean } | undefined)?.checked === true)).toBe(true)
+    expect(row(7)[0]!.props.onPress).toBe(before)
+  })
+})

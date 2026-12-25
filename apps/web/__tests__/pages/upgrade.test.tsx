@@ -200,7 +200,8 @@ function configureSubscription({ locale, state }: SubscriptionRenderCase) {
   })
   if (expired) mockProfile = { ...mockProfile, lapseReason: 'expired', subscriptionEndedAt: '2026-09-01T00:00:00Z' }
   mockBilling = { status: state === 'past-due' ? 'past_due' : 'active', cancelAtPeriodEnd: state === 'canceled',
-    interval, currentPeriodEnd: '2027-01-20T00:00:00Z', amountPerPeriod: 999, currency: 'usd', paymentMethod: null, recentInvoices: [] }
+    interval, currentPeriodEnd: '2027-01-20T00:00:00Z', amountPerPeriod: 999, currency: 'usd', paymentMethod: null,
+    recentInvoices: state === 'past-due' ? [{ id: 'invoice-1', date: '2026-12-20T00:00:00Z', amountPaid: 999, currency: 'usd', status: 'open', hostedInvoiceUrl: null, invoicePdf: null, billingReason: 'subscription_cycle' }] : [] }
   mockPlans = { monthly: { unitAmount: 999 }, yearly: { unitAmount: 6999 }, currency: 'usd', savingsPercent: 42, couponPercentOff: null }
 }
 
@@ -217,7 +218,7 @@ function assertSubscriptionContent(container: HTMLElement, { locale, state }: Su
   const pitch = state === 'free' || state === 'trial'
   const expired = state === 'expired'
   const play = state.startsWith('play')
-  const moment = state === 'lifetime' || state === 'past-due'
+  const moment = state === 'lifetime'
   const listName = pitch ? messages.upgrade.outcomes.label : messages.upgrade.included
   assertBenefitList(listName, moment, expired ? 3 : 4)
   const action = pitch ? messages.upgrade.plans.cta : expired ? messages.upgrade.billing.lapsed.action
@@ -226,6 +227,10 @@ function assertSubscriptionContent(container: HTMLElement, { locale, state }: Su
     expect(screen.queryByRole('button', { name: messages.upgrade.billing.actions.manage })).not.toBeInTheDocument()
     expect(container.textContent).toContain(messages.upgrade.billing.plan.lifetimeHint)
   } else expect(screen.getAllByRole('button', { name: new RegExp(action) }).length).toBeGreaterThan(0)
+  if (state === 'past-due') {
+    expect(screen.getAllByRole('button', { name: new RegExp(action) }), 'one way to the payment page').toHaveLength(1)
+    expect(container.textContent, 'the late payment page keeps the invoices').toContain(messages.upgrade.billing.invoices.title)
+  }
   assertSubscriptionDates(container.textContent, locale, state)
 }
 
@@ -321,10 +326,6 @@ describe('UpgradePage', () => {
   beforeEach(() => {
     mockLocale.value = null
     holdAccount('u1')
-    Object.defineProperty(globalThis, 'ResizeObserver', { configurable: true, value: class {
-      observe() {}
-      disconnect() {}
-    } })
     mockProfile = {
       id: 'u1',
       hasProAccess: false,

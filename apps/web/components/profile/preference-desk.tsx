@@ -74,14 +74,14 @@ export function PreferenceDesk({ picker, onClose, ...values }: Readonly<Preferen
   const t = useTranslations()
   const labels = buildProfilePickerLabels(t)
   const model = buildPreferencePickerModel({ ...labels, ...values, activePicker: picker, ready: true })
-  const commit = (apply: () => void) => { onClose(); apply() }
+  const commit = (isSelected: boolean, apply: () => void) => { onClose(); if (!isSelected) apply() }
   if (model.kind === 'timeZone') {
-    return <Desk><ZoneRows selected={model.selected} locale={values.selectedLanguage} uses24HourClock={values.uses24HourClock} searchLabel={labels.timeZoneSearchLabel} noResultsLabel={labels.timeZoneNoResultsLabel} showMoreLabel={labels.timeZoneShowMoreLabel} question={labels.pickerTitles.timeZone} onCommit={(zone) => commit(() => model.onCommit(zone))} /></Desk>
+    return <Desk><ZoneRows selected={model.selected} locale={values.selectedLanguage} uses24HourClock={values.uses24HourClock} searchLabel={labels.timeZoneSearchLabel} noResultsLabel={labels.timeZoneNoResultsLabel} showMoreLabel={labels.timeZoneShowMoreLabel} question={labels.pickerTitles.timeZone} onCommit={(zone) => commit(zone === model.selected, () => model.onCommit(zone))} /></Desk>
   }
   const byValue = new Map(model.options.map((option) => [String(option.value), option.value]))
   return (
     <Desk note={picker === 'weekStart' ? labels.pickerDescriptions.weekStart : undefined}>
-      <Answers label={model.label} options={model.options.map((option) => ({ value: String(option.value), label: option.label }))} value={model.selected === null ? null : String(model.selected)} onChange={(value) => commit(() => model.onCommit(byValue.get(value)!))} />
+      <Answers label={model.label} options={model.options.map((option) => ({ value: String(option.value), label: option.label }))} value={model.selected === null ? null : String(model.selected)} onChange={(value, via) => { if (via !== 'arrow') commit(value === String(model.selected), () => model.onCommit(byValue.get(value)!)) }} />
     </Desk>
   )
 }

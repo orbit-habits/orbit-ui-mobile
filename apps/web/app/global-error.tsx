@@ -12,8 +12,16 @@ import { getSavedTheme } from '@/stores/theme-store'
 import { resolveWebThemeVariables } from '@/lib/theme-dom'
 import './globals.css'
 
-const enMessages = { errorScreen: enCatalog.errorScreen, pro: { slow: enCatalog.pro.slow }, errors: { api: { accountChanged: enCatalog.errors.api.accountChanged } } }
-const ptMessages = { errorScreen: ptCatalog.errorScreen, pro: { slow: ptCatalog.pro.slow }, errors: { api: { accountChanged: ptCatalog.errors.api.accountChanged } } }
+const failureMessages = (catalog: typeof enCatalog | typeof ptCatalog) => ({
+  common: { retry: catalog.common.retry },
+  errorScreen: catalog.errorScreen,
+  errors: { api: { accountChanged: catalog.errors.api.accountChanged } },
+  offline: { title: catalog.offline.title },
+  pro: { slow: catalog.pro.slow },
+  todayAstra: { offline: catalog.todayAstra.offline },
+})
+const enMessages = failureMessages(enCatalog)
+const ptMessages = failureMessages(ptCatalog)
 
 function readCookie(name: string): string | null {
   const match = new RegExp('(?:^|; )' + name + '=([^;]+)').exec(document.cookie)

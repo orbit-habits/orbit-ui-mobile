@@ -8,7 +8,7 @@ Orbit is **open paper with one mascot and one orange**. Space and size set the o
 Identity comes from three things and nothing else:
 
 1. **Orbit, the mascot.** Orbit is the logo, the app icon and the face of the AI, and it lives on each screen.
-2. **The orbit.** What a person does turns round Orbit: the day, the 30 days of a habit, the month.
+2. **The orbit.** What a person does turns round Orbit: the day, the last 30 turns of a habit, the month.
 3. **The sentence.** What a person chooses is a sentence, and each word that can change is a button.
 
 ### The mascot
@@ -29,7 +29,7 @@ The scene sets the size of the live Orbit. A phone gives it the upper part of th
 
 ### Warmth
 
-Warmth has three sources: Orbit, the orange and the objects. The objects stand for the habits of a person: the shoe, the clock, the medicine bottle, the plant, the glass, the book and the house. An object has no face, because Orbit is the only character. A habit with no object shows its emoji. A moment may add one object, such as the flag, the trophy or the gift.
+Warmth has three sources: Orbit, the orange and the objects. The objects stand for the habits of a person: the shoe, the clock, the medicine bottle, the plant, the glass, the book and the house. An object has no face, because Orbit is the only character. A habit with no object shows its emoji, and a habit with no emoji shows its first letter. A moment may add one object, such as the flag, the trophy or the gift.
 
 ## Orbit's states
 

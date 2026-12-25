@@ -3,28 +3,13 @@ import type {
   HabitScheduleChild,
   HabitScheduleItem,
 } from '@orbit/shared/types/habit'
-import { withChildren } from '@orbit/shared/utils'
+import { mapKeepingSame, optimisticPatchHabit, withChildren } from '@orbit/shared/utils'
 
-export { optimisticPatchHabit, optimisticRemoveHabits } from '@orbit/shared/utils'
+export { optimisticPatchHabit }
+
+export { optimisticRemoveHabits } from '@orbit/shared/utils'
 
 export { optimisticSetDatedCompletion } from '@orbit/shared/utils'
-
-function updateChecklistInChild(
-  child: HabitScheduleChild,
-  habitId: string,
-  newItems: ChecklistItem[],
-): HabitScheduleChild {
-  if (child.id === habitId) {
-    return { ...child, checklistItems: newItems }
-  }
-
-  return withChildren(
-    child,
-    child.children.map((nestedChild) =>
-      updateChecklistInChild(nestedChild, habitId, newItems),
-    ),
-  )
-}
 
 /** Optimistically update checklist items for a habit in a list */
 export function optimisticUpdateChecklist(
@@ -32,13 +17,7 @@ export function optimisticUpdateChecklist(
   habitId: string,
   newItems: ChecklistItem[],
 ): HabitScheduleItem[] {
-  return items.map((item) => {
-    if (item.id === habitId) return { ...item, checklistItems: newItems }
-    return withChildren(
-      item,
-      item.children.map((child) => updateChecklistInChild(child, habitId, newItems)),
-    )
-  })
+  return optimisticPatchHabit(items, habitId, { checklistItems: newItems })
 }
 
 /** Insert a new top-level habit into the cached list */
@@ -78,17 +57,12 @@ export function optimisticInsertSubHabit(
   })
 }
 
-function reorderChildHabit(
-  child: HabitScheduleChild,
-  positionMap: Map<string, number>,
-): HabitScheduleChild {
-  return withChildren(
-    {
-      ...child,
-      position: positionMap.get(child.id) ?? child.position,
-    },
-    child.children.map((nestedChild) => reorderChildHabit(nestedChild, positionMap)),
-  )
+function reorderHabits<T extends HabitScheduleItem | HabitScheduleChild>(habits: T[], positions: ReadonlyMap<string, number>): T[] {
+  return mapKeepingSame(habits, (habit) => {
+    const position = positions.get(habit.id) ?? habit.position
+    const moved = position === habit.position ? habit : { ...habit, position }
+    return withChildren(moved, reorderHabits(moved.children, positions))
+  })
 }
 
 /** Optimistically apply position updates from a reorder request */
@@ -96,15 +70,5 @@ export function optimisticReorderHabits(
   items: HabitScheduleItem[],
   positions: { habitId: string; position: number }[],
 ): HabitScheduleItem[] {
-  const positionMap = new Map(positions.map((item) => [item.habitId, item.position]))
-
-  return items.map((item) =>
-    withChildren(
-      {
-        ...item,
-        position: positionMap.get(item.id) ?? item.position,
-      },
-      item.children.map((child) => reorderChildHabit(child, positionMap)),
-    ),
-  )
+  return reorderHabits(items, new Map(positions.map((item) => [item.habitId, item.position])))
 }

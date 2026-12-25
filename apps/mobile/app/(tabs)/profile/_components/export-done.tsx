@@ -9,7 +9,7 @@ export function ExportDone({ onClose }: Readonly<{ onClose: () => void }>) {
   const { t } = useTranslation()
   return (
     <FlowScreen label={t('profile.settingsRows.export')} onDismiss={onClose}>
-      <MomentScreen scene={PROFILE_SCENES.exported} title={t('profile.export.title')} line={t('dataExport.done')} ways={<PillButton onPress={onClose}>{t('common.done')}</PillButton>} />
+      <MomentScreen scene={PROFILE_SCENES.exported} title={t('profile.export.title')} line={t('dataExport.ready')} ways={<PillButton onPress={onClose}>{t('common.done')}</PillButton>} />
     </FlowScreen>
   )
 }
