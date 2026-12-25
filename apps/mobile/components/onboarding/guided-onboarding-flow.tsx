@@ -35,6 +35,7 @@ import { PhraseField } from '@/components/habits/guided/phrase-field'
 import { HabitEmojiSelector } from '@/components/habits/habit-form-fields/habit-emoji-selector'
 import { Answers } from '@/components/kit/answers'
 import { BelowPage } from '@/components/kit/below-page'
+import { Caption } from '@/components/kit/words'
 import { Desk } from '@/components/kit/desk'
 import { HourRuler } from '@/components/kit/hour-ruler'
 import { NumberStepper } from '@/components/kit/number-stepper'
@@ -200,18 +201,19 @@ function TimeDesk({ props, t, onDone }: Readonly<{ props: GuidedOnboardingProps;
   )
 }
 
-function SummaryNotes({ props, t }: Readonly<{ props: GuidedOnboardingProps; t: Translate }>) {
+function SummaryNotes({ props, t, status }: Readonly<{ props: GuidedOnboardingProps; t: Translate; status: string | undefined }>) {
   const locale = useTranslation().i18n.language
   const limit = createAstraAllowanceTranslator(t, { aiMessagesPeriod: props.allowancePeriod }, locale)
   return (
     <>
+      {status ? <Caption>{status}</Caption> : null}
       {props.atLimit ? <CapacityNotice message={limit('onboarding.flow.when.limit', { allowance: props.allowance })} /> : null}
       {props.createFailed ? <ErrorText>{t('onboarding.flow.createFailed')}</ErrorText> : null}
     </>
   )
 }
 
-function SummaryFoot({ props, t }: Readonly<{ props: GuidedOnboardingProps; t: Translate }>) {
+function SummaryFoot({ props, t, status }: Readonly<{ props: GuidedOnboardingProps; t: Translate; status: string | undefined }>) {
   const { currentScheme, currentTheme } = useAppTheme()
   const tokens = useMemo(() => createTokensV2(currentScheme, currentTheme), [currentScheme, currentTheme])
   const formStyles = useMemo(() => createFormStyles(tokens), [tokens])
@@ -219,7 +221,7 @@ function SummaryFoot({ props, t }: Readonly<{ props: GuidedOnboardingProps; t: T
   const { bottom } = useSafeAreaInsets()
   return (
     <View style={{ paddingLeft: left, paddingRight: right, paddingBottom: Math.max(26, bottom + 8), paddingTop: 12, gap: 12 }}>
-      <SummaryNotes props={props} t={t} />
+      <SummaryNotes props={props} t={t} status={status} />
       <Ways>
         <PillButton loading={props.creating} onClick={props.onSave}>{t(props.createFailed ? 'onboarding.flow.retry' : 'onboarding.flow.create')}</PillButton>
         <HabitEmojiSelector styles={formStyles} selectedEmoji={props.habitEmoji} proposed={props.emojiProposed} onSelect={props.onEmoji} />
@@ -299,7 +301,7 @@ export function GuidedOnboardingFlow(props: Readonly<GuidedOnboardingProps>) {
     if (view === 'what') return <WhatScreen props={props} top={top} t={t} />
     if (view === 'remind') return <OnboardingRemindScreen props={props} top={top} t={t} onEdit={(step) => { go(view, 1, { pendingEdit: step }); props.onEditSchedule() }} />
     if (view === 'summary') {
-      return <SentenceScreen top={top} scene={object ? { act: 'beside', options: { target: 'sky', name: object, thing: 2.3, size: 1.35 } } : guide(undefined)} sentence={sentence} desk={<SummaryFoot props={props} t={t} />} />
+      return <SentenceScreen top={top} scene={object ? { act: 'beside', options: { target: 'sky', name: object, thing: 2.3, size: 1.35 } } : guide(undefined)} sentence={sentence} desk={<SummaryFoot props={props} t={t} status={status} />} />
     }
     const desks: Record<string, ReactNode> = {
       mode: <ModeDesk props={props} t={t} onMode={answerMode} />,
