@@ -84,7 +84,7 @@ it('keeps the empty thread on the conversation-not-found path', async () => {
   requests.read.mockRejectedValueOnce(new ApiClientError(404, 'Unavailable', { code: 'CONVERSATION_NOT_FOUND' }))
   await open()
   expect(text('Empty thread')).toHaveLength(1)
-  expect(text('common.error')).toHaveLength(0)
+  expect(text('chat.historyError')).toHaveLength(0)
   expect(useChatStore.getState().conversationLoaded).toBe(true)
 })
 
@@ -108,7 +108,7 @@ it('retains a failed delete and asks again before retry', async () => {
   TestRenderer.act(() => chooseDelete())
   await TestRenderer.act(async () => { await confirmation().props.onConfirm() })
   expect(text('Review ready')).toHaveLength(1)
-  expect(text('common.error').length).toBeGreaterThan(0)
+  expect(text('chat.historyError').length).toBeGreaterThan(0)
   const failure = tree!.root.findAll((node: { type: unknown; props: Record<string, unknown> }) => node.type === 'View' && node.props.testID === 'conversation-failed')[0]!
   expect((failure.props.style as { paddingHorizontal: number }).paddingHorizontal).toBeGreaterThanOrEqual(16)
   expect(useChatStore.getState().serverConversationId).toBe(storedConversationId)
@@ -127,6 +127,6 @@ it('leaves a failed read of the thread to the offline words', async () => {
     requests.read.mockRejectedValue(new ApiClientError(503, 'Unavailable'))
     await open()
     expect(requests.read).toHaveBeenCalled()
-    expect(text('common.error')).toHaveLength(0)
+    expect(text('chat.historyError')).toHaveLength(0)
   } finally { listen.mockRestore(); read.mockRestore() }
 })

@@ -15,7 +15,7 @@ export const proactiveItemController = createProactiveItemController({
   requestCurrent: (signal) => {
     const clientContext = buildChatClientContext({ platform: 'web', locale: resolveRequestLanguage(readClientCookie('i18n_locale'), navigator.language) })
     const query = new URLSearchParams({ clientContext: JSON.stringify(clientContext) })
-    return fetchJson(`${API.proactive.current}?${query.toString()}`, proactiveItemSchema.nullable(), { handlesError: true, handlesPayGate: true }, signal)
+    return fetchJson(`${API.proactive.current}?${query.toString()}`, proactiveItemSchema.nullable(), { handlesPayGate: true }, signal)
   },
   reportOpened: (id) => reportProactiveOpened(id, getHeldAccountId()),
   getChat: useChatStore.getState,

@@ -54,6 +54,20 @@ describe('WrappedCover', () => {
     expect(screen.getAllByRole('radio').map((choice) => choice.textContent)).toEqual(RECAP_SHARE_PERIODS.map((period) => copy.periods[period]))
   })
 
+  it('keeps the keyboard on the period while its recap loads and arrives', () => {
+    const cover = (period: 'week' | 'month', state: CoverState) => (
+      <NextIntlClientProvider locale="en" messages={en}>
+        <WrappedCover top={null} period={period} state={state} onSelectPeriod={vi.fn()} onStart={vi.fn()} onRetry={vi.fn()} />
+      </NextIntlClientProvider>
+    )
+    const view = render(cover('week', 'ready'))
+    screen.getByRole('radio', { name: en.wrapped.periods.month }).focus()
+    view.rerender(cover('month', 'loading'))
+    expect(screen.getByRole('radio', { name: en.wrapped.periods.month })).toHaveFocus()
+    view.rerender(cover('month', 'ready'))
+    expect(screen.getByRole('radio', { name: en.wrapped.periods.month })).toHaveFocus()
+  })
+
   it('states the error and retries the recap without showing Start', () => {
     const { handlers } = renderCover(LOCALES[0], 'failed')
 

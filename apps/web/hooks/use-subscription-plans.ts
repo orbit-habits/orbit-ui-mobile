@@ -25,9 +25,7 @@ export function useSubscriptionPlans(options: SubscriptionPlansQueryOptions = {}
 
   const query = useQuery({
     queryKey: subscriptionKeys.plans(),
-    queryFn: () => fetchJson<SubscriptionPlans>(plansUrl, undefined, {
-      handlesError: true,
-    }),
+    queryFn: () => fetchJson<SubscriptionPlans>(plansUrl),
     enabled: accountId !== null && options.enabled !== false,
     staleTime: QUERY_STALE_TIMES.subscriptionPlans,
     refetchOnMount: 'always',

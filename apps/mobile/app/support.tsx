@@ -38,7 +38,7 @@ export default function SupportScreen() {
   const goBackOrFallback = useGoBackOrFallback()
   const { t } = useTranslation()
   const { isOnline } = useOffline()
-  const { profile, isError: profileFailed } = useProfile()
+  const { profile, isError: profileFailed, refetch: refetchProfile } = useProfile()
   const appVersion = getAppVersion()
   const draftRef = useRef<SupportDraft>({ subject: null, message: '' })
   const draftChangedRef = useRef(false)
@@ -52,6 +52,7 @@ export default function SupportScreen() {
   const [messageError, setMessageError] = useState<string | null>(null)
   const [subjectFocusRequest, setSubjectFocusRequest] = useState(0)
   const [messageFocusRequest, setMessageFocusRequest] = useState(0)
+  const accountFailed = !profile && profileFailed
   const resolvedEmail = profile?.email || ''
   const hasSubject = subject !== null
   const hasMessage = Boolean(message.trim())
@@ -68,7 +69,7 @@ export default function SupportScreen() {
     isSending: sending,
     messageFits: messageFit.fits,
   })
-  const disabledReason = disabledReasonKey ? t(disabledReasonKey) : null
+  const disabledReason = disabledReasonKey ? t(accountFailed ? 'profile.support.accountError' : disabledReasonKey) : null
 
   useEffect(() => {
     let isMounted = true
@@ -116,6 +117,7 @@ export default function SupportScreen() {
 
   const handleSend = async () => {
     if (sending || !isOnline) return
+    if (accountFailed) void refetchProfile()
     if (!validateFields() || !profile) return
     const selectedSubject = SUPPORT_SUBJECT_OPTIONS.find((option) => option.id === subject)
     if (!selectedSubject) return
@@ -185,6 +187,7 @@ export default function SupportScreen() {
         onDismissResult={() => setSuccess(false)}
         email={resolvedEmail}
         emailPending={!profile && !profileFailed}
+        onEmailRetry={accountFailed ? () => void refetchProfile() : undefined}
         subject={subject}
         message={message}
         appVersion={appVersion}

@@ -118,6 +118,16 @@ function ReadyWords({ metrics, selected, reading, onOpen }: Readonly<{ metrics: 
   )
 }
 
+function ProgressFailed({ onOpen, onRetry }: Readonly<{ onOpen: (route: string) => void; onRetry: () => void }>) {
+  const { t } = useTranslation()
+  const habits = useHabits({})
+  const retry = () => {
+    onRetry()
+    if (habits.isError) void habits.refetch()
+  }
+  return <MomentScreen announce="alert" long top={<ProgressTop share={false} />} scene={{ act: 'chain', options: { target: 'sky', state: 'cut', size: 0.95 } }} title={t('progressSun.errorTitle')} line={t('progressScreen.error')} ways={<RetryWay label={t('progressScreen.retry')} onRetry={retry} />}><SectionPills onOpen={onOpen} /><SettingsGroup><AvoidRows onOpen={onOpen} /></SettingsGroup></MomentScreen>
+}
+
 /** Progress: the last thirty days as a sun, and the three places that open from it. */
 export function ProgressOverviewRoute() {
   const { t, i18n } = useTranslation()
@@ -139,9 +149,7 @@ export function ProgressOverviewRoute() {
   if (status === 'empty' || status === 'quiet') {
     return <MomentScreen long top={top} scene={{ act: 'beside', options: { target: 'sky', name: 'plant', thing: 1.9, tall: 1.12, size: 1.2 } }} title={t(`progressScreen.window.${status}`)} line={t(`progressScreen.orbit.${status === 'empty' ? 'empty' : 'quietWindow'}`)} ways={<PillButton onClick={() => router.navigate('/(tabs)')}>{t(`progressScreen.window.${status}Action`)}</PillButton>}><SectionRows onOpen={open} /><AvoidGroup onOpen={open} /></MomentScreen>
   }
-  if (status === 'error') {
-    return <MomentScreen announce="alert" long top={<ProgressTop share={false} />} scene={{ act: 'chain', options: { target: 'sky', state: 'cut', size: 0.95 } }} title={t('progressSun.errorTitle')} line={t('progressScreen.error')} ways={<RetryWay label={t('progressScreen.retry')} onRetry={() => void retrospective.refetch()} />}><SectionPills onOpen={open} /><AvoidGroup onOpen={open} /></MomentScreen>
-  }
+  if (status === 'error') return <ProgressFailed onOpen={open} onRetry={() => void retrospective.refetch()} />
   if (status === 'locked') {
     const off = OFF_RATES.map((rate, index) => ({ key: String(index), startDate: String(index), rate, last: false, reading: '', ...sunRayShape(index, OFF_RATES.length, rate, BOX, HOLE) }))
     return (

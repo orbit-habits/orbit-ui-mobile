@@ -4,7 +4,7 @@ import Animated, { Easing, cancelAnimation, useAnimatedStyle, useSharedValue, wi
 import { useTranslation } from 'react-i18next'
 import { format } from 'date-fns'
 import { resolveMotionPreset } from '@orbit/shared/theme'
-import { getDateTimeFormat } from '@orbit/shared/utils'
+import { getDateTimeFormat, isCalendarMonthToCome } from '@orbit/shared/utils'
 import { calendarDayLoadingLabel } from '@orbit/shared/utils/calendar-navigation'
 import type { SceneSpec } from '@orbit/shared/contracts/kit'
 import { usePrefersReducedMotion } from '@/lib/motion'
@@ -80,7 +80,7 @@ function MonthView({ state }: Readonly<{ state: CalendarScreenState }>) {
     )
   }
   const dayFormat = getDateTimeFormat(i18n.language, { weekday: 'long', day: 'numeric', month: 'long' })
-  const sentence = monthDisplayState === 'future' ? 'calendar.futureMonth' : monthDisplayState === 'empty' ? 'calendar.emptyMonth' : null
+  const sentence = isCalendarMonthToCome(currentMonth, todayKey) ? 'calendar.futureMonth' : monthDisplayState === 'empty' ? 'calendar.emptyMonth' : null
   return (
     <>
       {sentence ? <Caption>{t(sentence)}</Caption> : null}

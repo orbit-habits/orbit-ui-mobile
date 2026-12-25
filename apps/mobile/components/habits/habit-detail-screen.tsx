@@ -130,7 +130,7 @@ function RetryLine({ words, onRetry, tokens }: Readonly<{ words: string; onRetry
 function DayHabitsStatus({ reasonKey, onRetry, tokens }: Readonly<{ reasonKey: ReturnType<typeof getHabitDetailChildUnavailableReasonKey>; onRetry: () => void; tokens: ReturnType<typeof createTokensV2> }>) {
   const { t } = useTranslation()
   if (reasonKey === 'calendar.dayCell.notScheduled') return null
-  if (reasonKey === 'habits.detail.dayHabitsLoading') return <View testID="day-habits-skeleton" style={styles.dayHabitsStatus}><View style={styles.dayHabitsSkeleton}><Skeleton variant="fill" label={t(reasonKey)} /></View></View>
+  if (reasonKey === 'habits.detail.dayHabitsLoading') return <View testID="day-habits-skeleton" style={styles.dayHabitsWait}><Skeleton variant="fill" label={t(reasonKey)} /></View>
   return <RetryLine words={t(reasonKey)} onRetry={onRetry} tokens={tokens} />
 }
 
@@ -182,7 +182,7 @@ function HabitDescription({ description, tokens }: Readonly<{ description: strin
   return <View testID="habit-detail-description" style={[styles.headerMetadata, { gap: 8 }]}>
     <Text style={[styles.sectionTitle, { color: tokens.fg2 }]}>{t('habits.form.description')}</Text>
     <Text testID="habit-description" selectable style={[styles.muted, { fontSize: 16, lineHeight: 24.8, color: tokens.fg2 }]}>{parts.some(({ href }) => href) ? parts.map(({ text, href, offset }) => href ? <Text key={offset} selectable accessibilityRole="link" accessibilityLabel={text} onPress={() => { void openLink(href) }} style={{ color: tokens.fg1, textDecorationLine: 'underline' }}>{text}</Text> : text) : description}</Text>
-    <Text accessibilityLiveRegion="polite" style={failedLink ? [styles.muted, { color: tokens.statusBadText }] : { position: 'absolute', width: 1, height: 1, overflow: 'hidden' }}>{failedLink ? t('common.error') : ''}</Text>
+    <Text accessibilityLiveRegion="polite" style={failedLink ? [styles.muted, { color: tokens.statusBadText }] : { position: 'absolute', width: 1, height: 1, overflow: 'hidden' }}>{failedLink ? t('habits.detail.linkError') : ''}</Text>
     {failedLink ? <View style={{ alignItems: 'flex-start' }}><IconButton edge="start" label={t('common.retry')} onClick={() => { void openLink(failedLink) }}><RefreshCw size={20} strokeWidth={1.5} accessible={false} /></IconButton></View> : null}
     <DescriptionCopyButton key={description} description={description} />
   </View>
@@ -764,7 +764,7 @@ function HabitDetailContent({ habitId, date, fromToday = false, parentId, profil
         <HabitDueDate habit={habit} language={language} />
       </View>
       <Metrics onOpen={openHistory} onRetry={() => { void metricsQuery.refetch() }} visible={!kids && shouldShowHabitMetrics(habit)} loading={metricsQuery.isLoading} error={metricsQuery.isError} metrics={metricsQuery.data} isBadHabit={habit.isBadHabit} cleanDays={cleanDays} />
-      <HabitDetailOrbitLine habit={habit} recent={recent} />
+      <HabitDetailOrbitLine habit={habit} recent={recent} keepsRoom={shouldShowHabitMetrics(habit)} />
       {hasRepeatReminder(habit) ? <RepeatReminderDetail habit={habit} logs={logs.filter((log) => log.date === dateStr)} /> : null}
       <HabitChecklist items={habit.checklistItems} interactive onToggle={(index) => void toggleItem(index)} onReset={() => { void setItems(habit.checklistItems.map((item) => ({ ...item, isChecked: false }))) }} />
       {kids ? <View>
@@ -805,6 +805,7 @@ const styles = StyleSheet.create({
   sectionHeader: { gap: 8 },
   dayHabitsStatus: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 12, paddingVertical: SPACING.s12 },
   dayHabitsSkeleton: { width: '50%', height: 20 },
+  dayHabitsWait: { position: 'absolute', width: 1, height: 1, overflow: 'hidden' },
   childReason: { alignSelf: 'flex-end', paddingTop: SPACING.s4 + INTERACTION_FILL_CLEARANCE, paddingRight: SPACING.s12, paddingBottom: SPACING.s8 },
   historyActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   historyArrows: { width: TOUCH_TARGET_MIN * 2 + SIZES.ways.column },

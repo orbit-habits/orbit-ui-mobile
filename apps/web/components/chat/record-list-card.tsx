@@ -62,7 +62,7 @@ export function RecordListCard({ recordList }: Readonly<{ recordList: RecordList
     setLoadingMore(true)
     setFailure(null)
     try {
-      const page = await fetchJson(`${API.chat.records}/${recordList.kind}?cursor=${encodeURIComponent(nextCursor)}`, recordListCardSchema, { handlesError: true })
+      const page = await fetchJson(`${API.chat.records}/${recordList.kind}?cursor=${encodeURIComponent(nextCursor)}`, recordListCardSchema)
       if (generation !== getAccountGeneration()) return
       setItems((current) => [...current, ...page.items])
       setNextCursor(page.nextCursor)

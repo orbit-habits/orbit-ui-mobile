@@ -6,7 +6,7 @@ import { setApiFetchTranslate } from './api-fetch'
 
 /**
  * Registers the app's translation function with the apiFetch module
- * so that HTTP error toasts use localised titles instead of hardcoded English.
+ * so that a refused server action speaks the language of the app.
  *
  * Render this component once inside the app layout (anywhere below NextIntlClientProvider).
  */

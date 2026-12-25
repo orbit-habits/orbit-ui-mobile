@@ -38,11 +38,12 @@ const RowContent = memo(function RowContent({ row, renderRow }: Readonly<{ row: 
 })
 
 interface Place extends RowRoom {
+  known: boolean
   scroller: HTMLElement | null
   margin: number
 }
 
-const NO_PLACE: Place = { scroller: null, margin: 0, width: 0, rem: 16 }
+const NO_PLACE: Place = { known: false, scroller: null, margin: 0, width: 0, rem: 16 }
 
 function scrollerOf(list: HTMLElement) {
   let outer: HTMLElement | null = null
@@ -56,9 +57,9 @@ function scrollerOf(list: HTMLElement) {
 
 function placeOf(list: HTMLElement): Place {
   const scroller = scrollerOf(list)
-  if (!scroller) return NO_PLACE
   const { top, width } = list.getBoundingClientRect()
-  return { scroller, margin: Math.round(top - scroller.getBoundingClientRect().top + scroller.scrollTop), width, rem: Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || NO_PLACE.rem }
+  const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || NO_PLACE.rem
+  return { known: true, scroller, margin: scroller ? Math.round(top - scroller.getBoundingClientRect().top + scroller.scrollTop) : 0, width, rem }
 }
 
 function useListPlace(listRef: { current: HTMLElement | null }, rows: readonly VirtualRow[], scope: string) {
@@ -66,7 +67,7 @@ function useListPlace(listRef: { current: HTMLElement | null }, rows: readonly V
   useLayoutEffect(() => {
     const read = () => {
       const next = listRef.current ? placeOf(listRef.current) : NO_PLACE
-      setPlace((now) => (now.scroller === next.scroller && now.margin === next.margin && now.width === next.width && now.rem === next.rem ? now : next))
+      setPlace((now) => (now.known === next.known && now.scroller === next.scroller && now.margin === next.margin && now.width === next.width && now.rem === next.rem ? now : next))
     }
     const unobserve = listRef.current ? observeResize(listRef.current, read) : null
     window.addEventListener('resize', read)
@@ -95,7 +96,7 @@ export function VirtualRows<Row extends VirtualRow>({ rows, estimate, renderRow,
   const scope = useListScope()
   const bulk = useListBulk()
   const listRef = useRef<HTMLDivElement | null>(null)
-  const { scroller, margin, width, rem } = useListPlace(listRef, rows, scope)
+  const { known, scroller, margin, width, rem } = useListPlace(listRef, rows, scope)
   const [focusedKey, setFocusedKey] = useState<string | null>(null)
   const [edgeKey, setEdgeKey] = useState<string | null>(null)
   // WHY: the first picture of a list draws only the rows of the screen, and the rows round it come after that picture, in short steps that a press can stop. https://web.dev/articles/optimize-long-tasks
@@ -106,7 +107,6 @@ export function VirtualRows<Row extends VirtualRow>({ rows, estimate, renderRow,
   useEffect(() => more < steps ? afterPaint(() => startTransition(() => setDrawn({ scope, more: more + 1 }))) : undefined, [scope, more, steps])
   const places = useMemo(() => new Map(rows.map((row, index) => [row.key, index])), [rows])
   const kept = [focusedKey, keepKey, edgeKey].flatMap((key) => key === null ? [] : places.get(key) ?? [])
-  const expected = useRef(new Set<string>())
   const virtualizer = useVirtualizer<HTMLElement, HTMLDivElement>({
     count: rows.length,
     getScrollElement: () => scroller,
@@ -121,17 +121,9 @@ export function VirtualRows<Row extends VirtualRow>({ rows, estimate, renderRow,
       window.addEventListener('resize', read)
       return () => window.removeEventListener('resize', read)
     },
-    measureElement: (element, entry, instance) => {
-      const key = element.dataset.rowKey!
-      if (entry) {
-        expected.current.delete(key)
-        return measureElement(element, entry, instance)
-      }
-      const measured = instance.itemSizeCache.get(key)
-      if (measured !== undefined) return measured
-      expected.current.add(key)
-      return instance.options.estimateSize(instance.indexFromElement(element))
-    },
+    measureElement: (element, entry, instance) => entry
+      ? measureElement(element, entry, instance)
+      : instance.itemSizeCache.get(element.dataset.rowKey!) ?? instance.options.estimateSize(instance.indexFromElement(element)),
     initialRect: { width: 0, height: 800 },
     rangeExtractor: (range: Range) => short && more === steps
       ? Array.from({ length: range.count }, (_, index) => index)
@@ -142,18 +134,6 @@ export function VirtualRows<Row extends VirtualRow>({ rows, estimate, renderRow,
     scrollMargin: margin,
     directDomUpdates: true,
   })
-  // WHY: the engine keeps the height that a row gives when it is drawn as a measured one, and a row drawn before the list has a width gives a wrong one. https://tanstack.com/virtual/latest/docs/api/virtualizer
-  const forgetExpected = useEffectEvent(() => {
-    const wrong = [...expected.current].filter((key) => {
-      const index = places.get(key)
-      return index === undefined || virtualizer.itemSizeCache.get(key) !== virtualizer.options.estimateSize(index)
-    })
-    expected.current.clear()
-    if (wrong.length === 0) return
-    wrong.forEach((key) => virtualizer.itemSizeCache.delete(key))
-    virtualizer.measure({ keepMeasured: true })
-  })
-  useLayoutEffect(() => { if (width > 0) forgetExpected() }, [width, rem])
   useRowMotion(listRef, rows, scope, still || bulk)
   const openAtStart = useEffectEvent(() => {
     const start = startKey === null ? undefined : places.get(startKey)
@@ -177,12 +157,14 @@ export function VirtualRows<Row extends VirtualRow>({ rows, estimate, renderRow,
     setEdgeKey(edge.key)
   }
 
+  // WHY: the engine keeps the expected height of a row that it watches as its real one, so it watches the rows only when the list knows its width. https://tanstack.com/virtual/latest/docs/api/virtualizer
+  const watchRow = known ? virtualizer.measureElement : undefined
   return (
-    <div ref={(node) => { listRef.current = node; virtualizer.containerRef(node) }} role="presentation" data-virtual-rows="" className="k-rows" onKeyDown={onKeyDown}
+    <div ref={(node) => { listRef.current = node; virtualizer.containerRef(node) }} role="presentation" data-virtual-rows="" data-placed={known ? '' : undefined} className="k-rows" onKeyDown={onKeyDown}
       onFocus={(event: FocusEvent<HTMLDivElement>) => setFocusedKey(event.target.closest<HTMLElement>('[data-row-key]')?.dataset.rowKey ?? null)}
       onBlur={() => setFocusedKey(null)}>
       {virtualizer.getVirtualItems().map((item) => (
-        <div key={item.key} ref={virtualizer.measureElement} data-index={item.index} data-row-key={rows[item.index]!.key} className={rows[item.index]!.key === keepKey ? 'k-virtual-row z-[1]' : 'k-virtual-row'}>
+        <div key={item.key} ref={watchRow} data-index={item.index} data-row-key={rows[item.index]!.key} className={rows[item.index]!.key === keepKey ? 'k-virtual-row z-[1]' : 'k-virtual-row'}>
           <RowContent row={rows[item.index]!} renderRow={renderRow as RenderRow} />
         </div>
       ))}

@@ -393,11 +393,11 @@ export function OnboardingFlow({ finalStepOnly = false, onExit }: Readonly<{ fin
   const overlay = step >= ONBOARDING_DONE_STEP ? (
     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
       <DoneContent step={step} proContent={<OnboardingProStep ref={proStepRef} onFinish={finishAndLeave} onLeave={() => { setOverlayOpen(false); onExit?.() }} />} doneContent={<OnboardingComplete createdHabit={createdTitle} remindersOff={remindersOff} skipped={skipped} signedOut={!isLive} continuesToPro={isLive && getCurrentPlan(profile) !== 'Pro'} dueToday={createdDueToday} general={createdGeneral} onFinish={() => completeAndLeave()} />} />
-      <UpdateAvailableBanner modalId={modalId} inset={false} /><AppToastHost placement="modal" modalId={modalId} />
+      <UpdateAvailableBanner modalId={modalId} /><AppToastHost placement="page" modalId={modalId} />
     </div>
   ) : (
     <GuidedOnboardingFlow {...decisionProps} habitEmoji={emoji} emojiProposed={emojiProposed} onEmoji={(value) => editChoice({ kind: 'emoji', emoji: value })} completionPending={completionPending} offline={!isOnline}
-      notices={<><UpdateAvailableBanner modalId={modalId} inset={false} /><AppToastHost placement="modal" modalId={modalId} />{suggestion.verification}</>}
+      notices={<><UpdateAvailableBanner modalId={modalId} /><AppToastHost placement="page" modalId={modalId} />{suggestion.verification}</>}
       leaveFailed={leaveFailed} onBack={resolvingDeferredPush ? undefined : goBack} onSkip={createdId === null ? () => void skip() : undefined} />
   )
   return <OrbitOverlayLayer active={overlayOpen}><Dialog.Root open={overlayOpen} modal disablePointerDismissal onOpenChange={(open) => { if (!open) closeOverlay() }}><Dialog.Portal><Dialog.Viewport className="z-modal fixed inset-0"><Dialog.Popup data-onboarding-popup="" initialFocus={firstFocus} aria-label={translate('onboarding.flow.guided.screenLabel')} className="fixed inset-0 flex flex-col overflow-hidden bg-[var(--bg)] pt-[var(--safe-top)] pb-[var(--safe-bottom)] pl-[var(--safe-left)] pr-[var(--safe-right)]">{overlay}</Dialog.Popup></Dialog.Viewport></Dialog.Portal></Dialog.Root></OrbitOverlayLayer>

@@ -79,6 +79,7 @@
     "bellWithCount": "Alerts, {count} unread",
     "empty": "Nothing to see here",
     "loadError": "Couldn't load your alerts",
+    "loadErrorNext": "The server did not send your alerts. Try again in a few minutes.",
     "loadMoreError": "Couldn't load your older alerts.",
     "markReadError": "Couldn't mark that alert read. Try again.",
     "markAllReadError": "Couldn't mark the alerts read. Try again.",
@@ -150,6 +151,7 @@
     "create": "Create",
     "search": "Search...",
     "error": "An error occurred",
+    "longWait": "The server is taking long to answer. The page opens by itself when it does.",
     "retry": "Retry",
     "selected": "{n, plural, one {# selected} other {# selected}}",
     "selectAll": "Select all",
@@ -712,7 +714,7 @@
       "open": "Open {name}",
       "next": "Next",
       "previous": "Previous",
-      "loadError": "Could not load habits."
+      "loadError": "Could not load your habits. Try again."
     },
     "createHabit": "Create habit",
     "createTask": "Create task",
@@ -1057,6 +1059,7 @@
       "suggestedTagsLabel": "Suggested",
       "noTagSuggestions": "No suggestions found",
       "suggestTagsError": "Couldn't suggest tags. Try again.",
+      "deleteTagError": "The tag was not deleted. Try again.",
       "slipAlert": "Slip alerts",
       "slipAlertDescription": "I send you a word of support before the times you usually slip.",
       "checklist": "Checklist",
@@ -1156,6 +1159,7 @@
       "screenTitle": "Habit",
       "loading": "Loading habit",
       "loadError": "We could not load this habit.",
+      "linkError": "This link did not open. Try again.",
       "dayHabitsLoading": "Loading this day's habits",
       "dayHabitsLoadError": "We could not load this day's habits.",
       "logsError": "We could not load the activity.",
@@ -1627,6 +1631,7 @@
     },
     "templates": {
       "title": "Ideas",
+      "loadError": "The ideas did not open. Try again.",
       "browse": "Browse ideas",
       "back": "Back to conversation",
       "search": "Search ideas",
@@ -1862,7 +1867,9 @@
     "fileSizeError": "File must be under 1 MB.",
     "fileReadError": "Couldn't read that file. Please try again.",
     "fileAttached": "Attached file \"{name}\":",
-    "sendError": "Failed to send message. Please try again.",
+    "historyError": "We could not load the conversation. Try again.",
+    "imageError": "This image did not load. Try again.",
+    "sendError": "The message was not sent. Try again.",
     "timeoutError": "The request timed out. Please try again.",
     "dailyBudgetReached": "You've reached the AI limit of your plan. I'll be back when it renews.",
     "limitReachedError": "You've used today's AI messages. More arrive at midnight, your time.",
@@ -2980,6 +2987,7 @@
       "sendNeedsShorterMessage": "Shorten your message to send.",
       "emailLockedReason": "Managed by your account.",
       "sendNeedsProfile": "Wait for your account to load before sending.",
+      "accountError": "The server did not send your email, and the reply needs it. Try again.",
       "sendIncomplete": "Choose a subject and add a message to send.",
       "sendNeedsSubject": "Choose a subject to send.",
       "sendNeedsMessage": "Add a message to send."
@@ -3114,6 +3122,7 @@
       "share": "Share link",
       "completed": "Successful referrals",
       "pending": "Pending",
+      "loadError": "We could not load your invitation. Try again.",
       "actionFailed": "That action did not work. Try again."
     },
     "share": {
@@ -3960,6 +3969,7 @@
         "managePlayHint": "You subscribed through Google Play, so billing is handled there. Changing plan or canceling happens in the Play subscriptions dashboard."
       },
       "error": "Couldn't load billing details",
+      "errorNext": "The server did not send your plan. Try again in a few minutes.",
       "retry": "Try again",
       "portalFailed": "The portal did not open.",
       "storeFailed": "The subscription settings did not open.",
@@ -4230,7 +4240,9 @@
     "back": "Back to Progress",
     "title": "Progress",
     "loading": "Loading your progress",
-    "error": "We could not load your progress. Check the connection and try again.",
+    "error": "The server did not send your progress. Try again in a few minutes.",
+    "goalError": "The server did not send this goal. Try again in a few minutes.",
+    "goalsError": "The server did not send your goals. Try again in a few minutes.",
     "retry": "Try again",
     "goalGoneTitle": "This goal|does not exist any more",
     "goalGoneLine": "It was deleted, or the link is old.",
@@ -4540,11 +4552,10 @@
   "toast": {
     "errors": {
       "validation": "Please check your input and try again",
-      "notFound": "The requested resource was not found",
+      "notFound": "We did not find what you were looking for",
       "conflict": "This action conflicts with existing data",
       "tooManyRequests": "Too many requests. Please wait a moment.",
-      "server": "Something went wrong. Please try again later.",
-      "unknown": "An unexpected error occurred"
+      "server": "The server has a problem. Try again in a few minutes."
     }
   },
   "streakDisplay": {
@@ -4706,7 +4717,7 @@
       "title": "Select habits"
     },
     "failTitle": "Today|did not open",
-    "loadError": "We could not load your day. Check the connection and try again."
+    "loadError": "The server did not send your day. Try again in a few minutes."
   },
   "terms": {
     "close": "Close terms of use",

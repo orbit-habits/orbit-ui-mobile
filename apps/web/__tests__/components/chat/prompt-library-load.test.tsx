@@ -73,7 +73,7 @@ it('contains a rejected import inside the library and keeps the thread, Back and
   const failure = await screen.findByRole('alert')
   const library = screen.getByRole('dialog', { name: 'Ideas' })
   await waitFor(() => expect(library).toHaveFocus())
-  expect(failure).toHaveTextContent(en.common.error)
+  expect(failure).toHaveTextContent(en.chat.templates.loadError)
   expect(within(failure).getByRole('button', { name: en.common.retry })).toBeEnabled()
   expect(thread).toBeInTheDocument()
   expect(thread).toHaveTextContent('Keep this conversation')
@@ -120,7 +120,7 @@ it.each(['en', 'pt-BR'] as const)('keeps Back available through a retry and load
   await openIdeas()
   await firstAttempt
   const failure = await screen.findByRole('alert')
-  expect(failure).toHaveTextContent(messages.common.error)
+  expect(failure).toHaveTextContent(messages.chat.templates.loadError)
   expect(screen.getByRole('dialog', { name: messages.chat.templates.title })).toBeInTheDocument()
   const { started, ready, finishImport } = reconnectedLibrary()
   fireEvent.click(within(failure).getByRole('button', { name: messages.common.retry }))

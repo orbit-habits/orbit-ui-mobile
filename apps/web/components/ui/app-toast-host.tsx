@@ -14,7 +14,7 @@ import { useUIStore } from '@/stores/ui-store'
 import { onFirstInput } from '@/lib/first-input'
 import { loadToast } from '@/lib/load-toast'
 
-/** Draws the current toast. While a flow covers the shell, only the host of the top flow draws it, because the shell is inert behind it. */
+/** Draws the current toast. While a flow covers the shell, only the host of the top flow draws it, because the shell is inert behind it. A `page` host inside a full-window dialog names that dialog, and the toast floats over it with no move of the page. */
 export function AppToastHost({ placement = 'slot', modalId, flowId }: Readonly<{ placement?: 'slot' | 'page' | 'modal'; modalId?: string; flowId?: string }>) {
   const [presentation, setPresentation] = useState<typeof import('@/components/ui/toast') | null>(null)
   const currentToast = useAppToastStore((state) => state.currentToast)
@@ -48,7 +48,7 @@ export function AppToastHost({ placement = 'slot', modalId, flowId }: Readonly<{
     const error = getModalError({ currentToast, queue })
     return modalId && activeModalId === modalId && error ? <ModalErrorNotice item={error} /> : null
   }
-  if (activeModalId || activeFlowId !== flowId) return null
+  if (activeModalId !== modalId || activeFlowId !== flowId) return null
   const toast = currentToast?.toast
   const hostedToast = toast && (toast.kind === 'neutral' || toast.kind === 'lost') && toast.actionLabel
     ? { ...toast, onAction: triggerAction }

@@ -82,7 +82,7 @@ export function useOlderNotifications(list: NotificationsResponse | undefined) {
   const query = useInfiniteQuery({
     queryKey: notificationKeys.older(),
     queryFn: ({ pageParam }) => fetchJson<NotificationsResponse>(
-      `${API.notifications.list}?offset=${pageParam}&limit=${NOTIFICATIONS_PAGE_SIZE}`, notificationsResponseSchema, { handlesError: true },
+      `${API.notifications.list}?offset=${pageParam}&limit=${NOTIFICATIONS_PAGE_SIZE}`, notificationsResponseSchema,
     ),
     initialPageParam: NOTIFICATIONS_PAGE_SIZE,
     getNextPageParam: (page: NotificationsResponse, _pages: NotificationsResponse[], offset: number) => nextNotificationsOffset(page, offset),

@@ -30,7 +30,7 @@ test('a person retries a failed chat turn while a deleted habit is still cached'
   await composer.fill('Plan my week')
   await composer.press('Enter')
 
-  await expect(conversation.getByText('Failed to send message. Please try again.')).toBeVisible({ timeout: 90_000 })
+  await expect(conversation.getByText(en.chat.sendError)).toBeVisible({ timeout: 90_000 })
   expect(streams).toBe(1)
   const noticeShown = await goneNotice.waitFor({ state: 'visible', timeout: 10_000 }).then(() => true, () => false)
   expect(noticeShown).toBe(false)

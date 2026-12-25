@@ -1,3 +1,4 @@
+import { isCalendarMonthToCome } from '@orbit/shared/utils'
 import { useTranslations } from 'next-intl'
 import { resolveMotionPreset } from '@orbit/shared/theme'
 import { calendarDayLoadingLabel } from '@orbit/shared/utils/calendar-navigation'
@@ -80,7 +81,7 @@ function MonthBody({ state }: Readonly<{ state: CalendarScreenState }>) {
     )
   }
   const monthKey = format(currentMonth, 'yyyy-MM')
-  const sentence = monthDisplayState === 'future' ? 'calendar.futureMonth' : monthDisplayState === 'empty' ? 'calendar.emptyMonth' : null
+  const sentence = isCalendarMonthToCome(currentMonth, todayKey) ? 'calendar.futureMonth' : monthDisplayState === 'empty' ? 'calendar.emptyMonth' : null
   return (<>
     {sentence ? <Caption>{t(sentence)}</Caption> : null}
     <CalendarSlide direction={monthSlide} stepKey={monthKey} onTouchStart={handleTouchStart} onTouchEnd={handleTouchEnd} style={{ touchAction: 'pan-y' }}>
@@ -90,7 +91,7 @@ function MonthBody({ state }: Readonly<{ state: CalendarScreenState }>) {
 }
 
 function MonthStats({ state }: Readonly<{ state: CalendarScreenState }>) {
-  if (state.monthDisplayState === 'future' || state.monthDisplayState === 'empty') return null
+  if (isCalendarMonthToCome(state.currentMonth, state.todayKey) || state.monthDisplayState === 'empty') return null
   return <CalendarStats stats={state.monthStatTiles} loading={state.monthDisplayState === 'loading'} />
 }
 

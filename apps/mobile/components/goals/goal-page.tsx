@@ -133,11 +133,17 @@ function Reached({ actions, onLater, onBack }: Readonly<{ actions: ReturnType<ty
   )
 }
 
+function GoalWait({ top }: Readonly<{ top: ReactNode }>) {
+  const { t } = useTranslation()
+  useDeclarePageComposerSlot('none')
+  return <PageSkeleton shape="habit" top={top} label={t('progressScreen.loading')} />
+}
+
 function GoalLoadError({ top, error, onBack, onRetry }: Readonly<{ top: ReactNode; error: unknown; onBack: () => void; onRetry: () => void }>) {
   const { t } = useTranslation()
   useDeclarePageComposerSlot('none')
   if (isMissingResourceError(error)) return <MomentScreen announce="alert" top={top} scene={{ act: 'search', options: { target: 'sky', size: 1.4 } }} title={t('progressScreen.goalGoneTitle')} line={t('progressScreen.goalGoneLine')} ways={<PillButton onPress={onBack}>{t('progressScreen.goalGoneAction')}</PillButton>} />
-  return <MomentScreen announce="alert" top={top} scene={{ act: 'chain', options: { target: 'sky', state: 'cut' } }} title={t('progressSun.goalErrorTitle')} line={t('progressScreen.error')} ways={<RetryWay label={t('progressScreen.retry')} onRetry={onRetry} />} />
+  return <MomentScreen announce="alert" top={top} scene={{ act: 'chain', options: { target: 'sky', state: 'cut' } }} title={t('progressSun.goalErrorTitle')} line={t('progressScreen.goalError')} ways={<RetryWay label={t('progressScreen.retry')} onRetry={onRetry} />} />
 }
 
 function ProgressWays({ goal, taps, onAdd }: Readonly<{ goal: Goal; taps: ReturnType<typeof useGoalProgressTaps>; onAdd: () => void }>) {
@@ -171,7 +177,7 @@ export function GoalPage({ goalId, onBack }: Readonly<{ goalId: string; onBack: 
   })
   const back = <TopBar onBack={onBack} backLabel={t('progressScreen.back')} />
   if (detail.isError && (!goal || isMissingResourceError(detail.error))) return <GoalLoadError top={back} error={detail.error} onBack={onBack} onRetry={() => void detail.refetch()} />
-  if (!goal) return <PageSkeleton shape="habit" top={back} label={t('progressScreen.loading')} />
+  if (!goal) return <GoalWait top={back} />
   if (mode === 'edit') return <GuidedGoalEditFlow goal={goal} onClose={() => setMode('page')} />
   if (mode === 'add') return <GoalProgressSentence goal={goal} refetch={detail.refetch} onClose={() => setMode('page')} />
   if (goal.status === 'Active' && goal.progressPercentage >= 100 && !later) return <Reached actions={actions} onLater={() => setLater(true)} onBack={onBack} />

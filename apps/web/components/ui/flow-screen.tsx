@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { Dialog } from '@base-ui/react/dialog'
 import { motionPresets } from '@orbit/shared/theme'
 import { AppToastHost } from '@/components/ui/app-toast-host'
@@ -9,6 +9,19 @@ import { useKeyboardViewportOn } from '@/hooks/use-keyboard-viewport'
 import { useViewportMatch } from '@/hooks/use-viewport-match'
 import { readOverlayOpener } from '@/lib/overlay-opener'
 import { useUIStore } from '@/stores/ui-store'
+
+const CONTROLS = 'a[href], button, input:not([type="hidden"]), select, textarea, summary, [tabindex], [contenteditable]:not([contenteditable="false"])'
+
+const isDrawn = (control: HTMLElement) => !('checkVisibility' in control) || control.checkVisibility({ visibilityProperty: true })
+
+// WHY: the dialog reads the style of each control and of each part above it, only to take the first one, and that lays a page that opens out in the press. This stops at the first control that a person can reach. https://web.dev/articles/avoid-large-complex-layouts-and-layout-thrashing
+function firstControl(root: HTMLElement | null) {
+  const controls = root?.querySelectorAll<HTMLElement>(CONTROLS) ?? []
+  for (const control of controls) {
+    if (control.tabIndex >= 0 && !control.matches(':disabled') && !control.closest('[inert], [hidden]') && isDrawn(control)) return control
+  }
+  return null
+}
 
 interface FlowScreenProps {
   label: string
@@ -51,6 +64,11 @@ function FlowScreenOverlay({ label, onDismiss, initialFocus, children }: Readonl
   const timing = reducedMotion ? preset.reducedMotion : preset
   // WHY: the popup lives in a portal, outside the shell that answers the on-screen keyboard, so it answers the keyboard itself. https://developer.mozilla.org/en-US/docs/Web/API/VisualViewport
   const [popup, setPopup] = useState<HTMLDivElement | null>(null)
+  const popupRef = useRef<HTMLDivElement | null>(null)
+  const holdPopup = useCallback((element: HTMLDivElement | null) => {
+    popupRef.current = element
+    setPopup(element)
+  }, [])
   // WHY: a field with autoFocus takes the focus before the dialog notes where it was, so the first render notes the control that opened the flow. https://react.dev/reference/react-dom/components/input#props
   const [opener] = useState(readOverlayOpener)
   const finalFocus = () => {
@@ -67,7 +85,7 @@ function FlowScreenOverlay({ label, onDismiss, initialFocus, children }: Readonl
     <OrbitOverlayLayer>
       <Dialog.Root open modal onOpenChange={(open: boolean) => { if (!open) onDismiss() }}>
         <Dialog.Portal>
-          <Dialog.Popup ref={setPopup} aria-label={label} data-flow-screen="" finalFocus={finalFocus} initialFocus={initialFocus ? () => initialFocus() ?? true : undefined} className="fixed inset-0 z-modal flex flex-col bg-[var(--bg)]">
+          <Dialog.Popup ref={holdPopup} aria-label={label} data-flow-screen="" finalFocus={finalFocus} initialFocus={(opened) => initialFocus?.() ?? (opened === 'touch' && !initialFocus ? popupRef.current : firstControl(popupRef.current)) ?? true} className="fixed inset-0 z-modal flex flex-col bg-[var(--bg)]">
             <div
               data-flow-screen-motion=""
               data-enter-duration={timing.enterDuration}

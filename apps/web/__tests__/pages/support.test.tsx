@@ -302,13 +302,14 @@ describe('SupportPage', () => {
     expect(emailField()).toHaveAccessibleDescription(`orbit@example.com ${lockedReason.textContent}`)
   })
 
-  it('leaves the reply line out when the profile did not load', () => {
+  it('says that the email did not come when the profile did not load', () => {
     mockProfile = null
     mockProfileFailed = true
     render(<SupportPage />)
     mockProfileFailed = false
     expect(screen.queryByText('profile.support.email')).not.toBeInTheDocument()
     expect(screen.queryByText('profile.support.emailLockedReason')).not.toBeInTheDocument()
+    expect(screen.getByRole('alert')).toHaveTextContent('profile.support.accountError')
   })
 
   it('keeps the reply display unavailable while the profile loads', () => {

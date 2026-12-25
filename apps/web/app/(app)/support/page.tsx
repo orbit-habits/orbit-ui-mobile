@@ -62,7 +62,7 @@ export default function SupportPage() {
 function SupportForm({ startsWithDraft }: Readonly<{ startsWithDraft: boolean }>) {
   const t = useTranslations()
   const goBackOrFallback = useGoBackOrFallback()
-  const { profile, isError: profileFailed } = useProfile()
+  const { profile, isError: profileFailed, refetch: refetchProfile } = useProfile()
   const { isOnline } = useOffline()
 
   const [initialDraft] = useState<SupportDraft>(() => startsWithDraft ? readSupportDraft() : { subject: null, message: '' })
@@ -89,6 +89,7 @@ function SupportForm({ startsWithDraft }: Readonly<{ startsWithDraft: boolean }>
     setMessageError(null)
   })
 
+  const accountFailed = !profile && profileFailed
   const resolvedEmail = profile?.email || ''
   const hasSubject = subject !== null
   const hasMessage = Boolean(message.trim())
@@ -106,7 +107,7 @@ function SupportForm({ startsWithDraft }: Readonly<{ startsWithDraft: boolean }>
     isSending,
     messageFits: messageFit.fits,
   })
-  const disabledReason = disabledReasonKey ? t(disabledReasonKey) : null
+  const disabledReason = disabledReasonKey ? t(accountFailed ? 'profile.support.accountError' : disabledReasonKey) : null
 
   const persistDraft = useCallback((change: Partial<typeof initialDraft>) => {
     draftRef.current = { ...draftRef.current, ...change }
@@ -127,6 +128,7 @@ function SupportForm({ startsWithDraft }: Readonly<{ startsWithDraft: boolean }>
 
   const handleSend = useCallback(async () => {
     if (isSending || !isOnline) return
+    if (accountFailed) void refetchProfile()
     if (!validateFields() || !profile) return
     const selectedSubject = SUPPORT_SUBJECT_OPTIONS.find((option) => option.id === subject)
     if (!selectedSubject) return
@@ -171,7 +173,7 @@ function SupportForm({ startsWithDraft }: Readonly<{ startsWithDraft: boolean }>
     } finally {
       setIsSending(false)
     }
-  }, [appVersion, isOnline, isSending, message, profile, subject, t, validateFields])
+  }, [accountFailed, appVersion, isOnline, isSending, message, profile, refetchProfile, subject, t, validateFields])
 
   return (
     <div data-page-viewport="" className="flex min-h-0 w-full flex-1 flex-col">
@@ -181,6 +183,7 @@ function SupportForm({ startsWithDraft }: Readonly<{ startsWithDraft: boolean }>
         onDismissResult={() => setSuccess(false)}
         email={resolvedEmail}
         emailPending={!profile && !profileFailed}
+        onEmailRetry={accountFailed ? () => void refetchProfile() : undefined}
         subject={subject}
         message={message}
         appVersion={appVersion}

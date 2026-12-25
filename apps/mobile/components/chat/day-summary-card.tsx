@@ -7,6 +7,7 @@ import { createUseHabitBlockLog } from '@orbit/shared/hooks/habit-block-log-core
 import type { DaySummaryCard as DaySummaryCardData } from '@orbit/shared/types/chat'
 import { getAccountDay } from '@orbit/shared/utils'
 import { BlockFrame, useReadActionScope } from './read-block-frame'
+import { ReadBlockError } from './read-block-error'
 import type { HabitStatus } from '@orbit/shared/contracts/lists'
 import { HabitCheck } from '@/components/habits/habit-check'
 import { HabitMark } from '@/components/kit/habit-mark'
@@ -95,6 +96,6 @@ export function DaySummaryCard({ daySummary }: Readonly<{ daySummary: DaySummary
       ...(!daySummary.read ? [{ id: 'streak', wrapLabel: true, label: t('chat.daySummary.streak'), control: <Text style={{ color: tokens.fg1, fontSize: 16, fontVariant: ['tabular-nums'] }}>{daySummary.currentStreak}</Text> }] : []),
     ]}
       body={<>{daySummary.due > 0 && daySummary.completionRate != null ? <DayWheel tokens={tokens} rows={visibleRows.map((item) => ({ id: item.id, title: item.title, emoji: item.emoji, done: isDone(item) }))} done={done} due={daySummary.due} ofLabel={t('chat.daySummary.wheelOf', { due: daySummary.due })} label={t(daySummary.read ? 'chat.daySummary.doneOfDue' : 'chat.daySummary.ring', { done, due: daySummary.due })} /> : null}<View style={{ gap: 8 }}>{rows}</View><Text style={{ color: tokens.fg3, fontSize: 14 }}>{daySummary.due === 0 ? t(daySummary.read ? 'chat.readBlock.nothingDue' : 'chat.daySummary.nothingDue') : t('chat.daySummary.doneOfDue', { done, due: daySummary.due })}</Text>{totalRows > 20 ? <Text style={{ color: tokens.fg3, fontSize: 14 }}>{t('chat.daySummary.rowCount', { shown: visibleRows.length, total: totalRows })}</Text> : null}</>}
-      actions={<>{visibleRows.length < payloadRows.length ? <IconButton label={t('chat.recordList.more')} onClick={() => setShownCount(count => count + 20)}><ChevronDown size={20} strokeWidth={1.5} accessible={false} /></IconButton> : null}{occurrences.isError ? <Text accessibilityRole="alert" style={{ color: tokens.statusBadText, fontSize: 14 }}>{t('chat.liveBlock.error')}</Text> : null}</>} />
+      actions={<>{visibleRows.length < payloadRows.length ? <IconButton label={t('chat.recordList.more')} onClick={() => setShownCount(count => count + 20)}><ChevronDown size={20} strokeWidth={1.5} accessible={false} /></IconButton> : null}<ReadBlockError query={occurrences} state={frameState.state} /></>} />
   </View>
 }

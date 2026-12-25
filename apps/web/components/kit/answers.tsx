@@ -2,11 +2,13 @@
 
 import { useRef, type KeyboardEvent } from 'react'
 import type { AnswersProps } from '@orbit/shared/contracts/kit'
+import { useFocusHandoff } from '@/hooks/use-focus-handoff'
 
 const STEP: Readonly<Record<string, number>> = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }
 
 export function Answers<Value extends string>({ label, options, value, multiple = false, oneLine = false, large = false, required = false, onChange }: Readonly<AnswersProps<Value>>) {
   const group = useRef<HTMLFieldSetElement>(null)
+  useFocusHandoff(group, label)
   const chosen = (option: Value) => (Array.isArray(value) ? value.includes(option) : value === option)
   const firstChosen = options.findIndex((option) => chosen(option.value))
   const move = (event: KeyboardEvent) => {

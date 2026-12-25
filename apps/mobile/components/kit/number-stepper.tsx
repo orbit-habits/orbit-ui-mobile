@@ -29,7 +29,6 @@ const styles = StyleSheet.create({
   stepper: { flexDirection: 'row', alignItems: 'center', gap: SIZES.stepper.gap },
   step: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   number: { minWidth: 55, textAlign: 'center', fontVariant: ['tabular-nums'] },
-  // WHY: a text that takes only its own width lost its last word on Android, because the drawn text is wider than the measured one. The text takes the rest of the row. https://reactnative.dev/docs/layout-props#flex
   unit: { flex: 1, marginLeft: SIZES.stepper.unit },
   disabled: { opacity: 0.4 },
 })

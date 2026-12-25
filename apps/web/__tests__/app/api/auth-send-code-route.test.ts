@@ -50,6 +50,13 @@ describe('send-code BFF route', () => {
       expect.objectContaining({ body: JSON.stringify(protectedBody) }))
   })
 
+  it('answers a failure when a page comes in place of the answer, so nobody waits for a code that was not sent', async () => {
+    mockFetch.mockResolvedValue(new Response('<html>Bad gateway</html>', { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8' } }))
+    const response = await POST(makeRequest(validBody))
+    expect(response.status).toBe(502)
+    expect(await response.json()).toMatchObject({ error: 'Authentication failed' })
+  })
+
   it('rejects a malformed body with 400 before forwarding', async () => {
     const response = await POST(makeRequest({ email: 123 }))
 

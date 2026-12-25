@@ -38,6 +38,7 @@ export {
   formatCalendarSpanEnds,
   formatCalendarSpanLong,
   formatCalendarSpanTitle,
+  isCalendarMonthToCome,
   isQuietCalendarMonth,
   resolveCalendarMonthDisplayState,
   type CalendarMonthDisplayState,

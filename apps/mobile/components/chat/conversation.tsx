@@ -127,7 +127,7 @@ function ConversationHistoryFeedback({ failed, busy, onRetry }: Readonly<{ faile
   const { margin } = useScreen()
   const { isOnline } = useOffline()
   return <>
-    {failed && isOnline ? <View testID="conversation-failed" style={{ paddingHorizontal: margin }}><ErrorState message={t('common.error')} action={<RetryWay label={t('common.retry')} onRetry={onRetry} />} /></View> : null}
+    {failed && isOnline ? <View testID="conversation-failed" style={{ paddingHorizontal: margin }}><ErrorState message={t('chat.historyError')} action={<RetryWay label={t('common.retry')} onRetry={onRetry} />} /></View> : null}
     <Text accessibilityLiveRegion="polite" style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden' }}>{busy ? t('common.loading') : ''}</Text>
   </>
 }

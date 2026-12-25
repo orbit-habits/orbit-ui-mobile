@@ -38,7 +38,6 @@ import { TodayReturn } from '@/components/today/today-return'
 import { useTodayMotion } from './use-today-motion'
 import { useFirstUseNotifications } from '@/hooks/use-first-use-notifications'
 import { useProfile } from '@/hooks/use-profile'
-import { ErrorState } from '@/components/ui/error-state'
 import { useOffline } from '@/hooks/use-offline'
 
 import { useAccountId } from '@/lib/account-scope'
@@ -75,20 +74,14 @@ function TodayWaiting({ view, dayRow, label, top }: Readonly<{ view: ActiveView;
   return <PageSkeleton shape={today ? 'day' : 'list'} label={label} scene={today ? undefined : { act: 'home' }} top={<>{top}{dayRow ? <TodayDayRowLoading /> : null}<ListFilterLoading /></>} />
 }
 
-function TodayLoadError({ onRetry }: Readonly<{ onRetry: () => void }>) {
+function TodayLoadFailure({ onRetry }: Readonly<{ onRetry: () => void }>) {
   const { t } = useTranslation()
+  const { isOnline } = useOffline()
   const router = useRouter()
   const activeView = useUIStore((state) => state.activeView)
   const setActiveView = useUIStore((state) => state.setActiveView)
   const top = <TodayTop view={activeView} onChangeView={setActiveView} onSearch={() => router.push('/search')} />
-  return <MomentScreen announce="alert" top={top} title={t('today.failTitle')} line={t('today.loadError')} scene={{ act: 'chain', options: { target: 'sky', state: 'cut', size: 0.95 } }} ways={<RetryWay label={t('common.retry')} onRetry={onRetry} />} />
-}
-
-function TodayLoadFailure({ onRetry }: Readonly<{ onRetry: () => void }>) {
-  const { t } = useTranslation()
-  const { isOnline } = useOffline()
-  if (!isOnline) return <ErrorState fullSurface message={t('common.error')} action={<RetryWay label={t('common.retry')} onRetry={onRetry} />} />
-  return <TodayLoadError onRetry={onRetry} />
+  return <MomentScreen announce="alert" top={top} title={t('today.failTitle')} line={t(isOnline ? 'today.loadError' : 'offline.description')} scene={{ act: 'chain', options: { target: 'sky', state: 'cut', size: 0.95 } }} ways={<RetryWay label={t('common.retry')} onRetry={onRetry} />} />
 }
 
 export default function TodayScreen() {

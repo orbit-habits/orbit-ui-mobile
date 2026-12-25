@@ -230,6 +230,15 @@ async function openedAtCurrentParent(page: Page) {
   }, undefined, { timeout: 2000 })
 }
 
+async function filledRoundTheScreen(page: Page) {
+  const current = () => page.evaluate(() => document.querySelector('[data-current-parent="true"]')!.getBoundingClientRect().top)
+  const mounted = () => page.evaluate(() => document.querySelectorAll('[data-move-parent-destinations] [data-row-key]').length)
+  const opened = await current()
+  let last = -1
+  await expect.poll(async () => { const before = last; last = await mounted(); return last === before }, { interval: 150 }).toBe(true)
+  expect(Math.abs(await current() - opened), 'the row in view stays while the rows round the screen come').toBeLessThanOrEqual(1)
+}
+
 describe('bulk move footer geometry in Chromium', () => {
   let browserLaunch: BrowserLaunch | undefined
   let browser: Browser
@@ -337,6 +346,7 @@ describe('bulk move footer geometry in Chromium', () => {
         const dialog = page.getByRole('dialog')
         await dialog.waitFor({ state: 'visible' })
         await openedAtCurrentParent(page)
+        await filledRoundTheScreen(page)
         const status = dialog.getByRole('status')
         const measure = () => dialog.evaluate((element) => {
           const group = element.querySelector('[role="radiogroup"]')!

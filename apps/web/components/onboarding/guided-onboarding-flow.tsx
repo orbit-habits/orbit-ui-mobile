@@ -218,7 +218,7 @@ export function GuidedOnboardingFlow(props: Readonly<GuidedOnboardingProps>) {
   return (
     <div data-onboarding-flow="" data-view={view} data-status={status} inert={props.completionPending || undefined} className="flex min-h-0 flex-1 flex-col">
       {screen}
-      {props.leaveFailed && view !== 'remind' ? <p role="alert" className="k-err">{t('onboarding.flow.completionFailed')}</p> : null}
+      {props.leaveFailed && view !== 'remind' ? <p role="alert" className="k-err px-[var(--screen-margin)] pb-4">{t('onboarding.flow.completionFailed')}</p> : null}
       {props.notices}
     </div>
   )
