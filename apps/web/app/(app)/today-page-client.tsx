@@ -118,8 +118,9 @@ function returnLine(returning: NonNullable<ReturnType<typeof getReturningInterva
   return returning.kind === 'elapsed' ? t('todayAstra.returningElapsed', { days: returning.days }) : t('todayAstra.returningBounded')
 }
 
-function SelectBody({ children }: Readonly<{ children: ReactNode }>) {
-  return <><div data-scene="sky" data-page-viewport="" className="k-sky k-grow" style={{ minHeight: 'clamp(96px, 22vh, 170px)' }} />{children}</>
+/** The body of the page. The list keeps its place in the tree when a selection opens, so its rows are not built again. */
+export function TodayBody({ select, children }: Readonly<{ select: boolean; children: ReactNode }>) {
+  return <>{select ? <div data-scene="sky" data-page-viewport="" className="k-sky k-grow" style={{ minHeight: 'clamp(96px, 22vh, 170px)' }} /> : null}{children}</>
 }
 
 /** The day row belongs to the Today view when no selection is open. */
@@ -235,7 +236,7 @@ function TodayPageContent({ initialToday, initialHabits, preloadedProfile }: Rea
     <PageScreen name={t('nav.today')} fill top={top} sceneSlot={<DayScene store={dayScene} select={view.isSelectMode} />}
       dock={<TodayDock view={view} completedDay={completedDay} preloadedProfile={preloadedProfile} />}
       head={<TodayHead view={view} roots={roots} menu={menu} />}>
-      {view.isSelectMode ? <SelectBody>{body}</SelectBody> : body}
+      <TodayBody select={view.isSelectMode}>{body}</TodayBody>
     </PageScreen>
   )
 }

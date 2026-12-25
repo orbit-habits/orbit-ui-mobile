@@ -11,21 +11,29 @@ import { useTranslations } from 'next-intl'
 import { AnimatePresence } from 'motion/react'
 import { useAppToastStore } from '@/stores/app-toast-store'
 import { useUIStore } from '@/stores/ui-store'
+import { onFirstInput } from '@/lib/first-input'
 import { loadToast } from '@/lib/load-toast'
 
 /** Draws the current toast. While a flow covers the shell, only the host of the top flow draws it, because the shell is inert behind it. */
 export function AppToastHost({ placement = 'slot', modalId, flowId }: Readonly<{ placement?: 'slot' | 'page' | 'modal'; modalId?: string; flowId?: string }>) {
   const [presentation, setPresentation] = useState<typeof import('@/components/ui/toast') | null>(null)
+  const currentToast = useAppToastStore((state) => state.currentToast)
+  const waits = currentToast !== null
   useEffect(() => {
     let mounted = true
-    void loadToast().then(module => {
-      if (mounted) setPresentation(module)
-    }).catch((error: unknown) => {
-      window.dispatchEvent(new ErrorEvent('error', { error, message: String(error), cancelable: true }))
-    })
-    return () => { mounted = false }
-  }, [])
-  const currentToast = useAppToastStore((state) => state.currentToast)
+    const load = () => {
+      void loadToast().then(module => {
+        if (mounted) setPresentation(module)
+      }).catch((error: unknown) => {
+        window.dispatchEvent(new ErrorEvent('error', { error, message: String(error), cancelable: true }))
+      })
+    }
+    const stop = waits ? load() : onFirstInput(load)
+    return () => {
+      mounted = false
+      stop?.()
+    }
+  }, [waits])
   const queue = useAppToastStore((state) => state.queue)
   const triggerAction = useAppToastStore((state) => state.triggerAction)
   const dismissToast = useAppToastStore((state) => state.dismissToast)

@@ -1,4 +1,4 @@
-import { expect, it, vi } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen } from '@testing-library/react'
 import { createMockHabit } from '@orbit/shared/__tests__/factories'
 import en from '@orbit/shared/i18n/en.json'
@@ -10,9 +10,11 @@ import type { NormalizedHabit } from '@orbit/shared/types/habit'
 const NONE: ReadonlySet<string> = new Set()
 const noChildren = () => []
 const nothing = () => {}
-const notDone = () => false
+const notDone = vi.fn(() => false)
 const canMove = () => true
 const noFacts = (row: DialRowInfo) => ({ facts: [], spoken: row.habit.title })
+
+afterEach(() => { vi.restoreAllMocks() })
 
 function day(count: number) {
   const roots = Array.from({ length: count }, (_, index) => createMockHabit({ id: `h-${index}`, title: `Habit ${index}` }))
@@ -37,6 +39,23 @@ it('costs the same to open and to turn a day of 40 habits and a day of 1000', ()
   expect(long.nodes).toBe(short.nodes)
   expect(long.turnAsks).toBe(short.turnAsks)
   expect(long.scene.front).toBe(1)
+})
+
+it('answers a press with no read of the size of the wheel, and asks for no other habit of the day', () => {
+  const press = (count: number) => {
+    const size = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(500)
+    day(count)
+    size.mockClear()
+    notDone.mockClear()
+    fireEvent.click(document.querySelector('[data-front] [data-habit-row-control="check"]')!)
+    const asked = { sizes: size.mock.calls.length, habits: notDone.mock.calls.length }
+    document.body.replaceChildren()
+    return asked
+  }
+  const short = press(40)
+  expect(short.sizes).toBe(0)
+  expect(short.habits).toBeLessThan(40)
+  expect(press(1000)).toEqual(short)
 })
 
 it('brings every habit of a long day in reach of a screen reader, and says its place in the day', () => {

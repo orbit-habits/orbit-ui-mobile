@@ -1,6 +1,6 @@
 'use client'
 
-import { computeHabitChildrenProgress,createUseHabitRecentCompletions } from '@orbit/shared/hooks'
+import { createHabitProgressReader,createUseHabitRecentCompletions } from '@orbit/shared/hooks'
 
 import { useAppToast } from '@/hooks/use-app-toast'
 import { MAX_BULK_OPERATION_SIZE } from '@orbit/shared/api'
@@ -199,17 +199,10 @@ export function useHabitListRoots({ topLevelHabits }: Pick<HabitListRootsInputs,
   return { habits, allLoadedIds }
 }
 
-type HabitListProgressInputs = Pick<ReturnType<typeof useHabitListVisibility>, 'visibility'> & { view: HabitView } & Pick<ReturnType<typeof useHabitListQueries>, 'getChildren' | 'habitsById'>
+type HabitListProgressInputs = Pick<ReturnType<typeof useHabitListVisibility>, 'visibility'> & { view: HabitView } & Pick<ReturnType<typeof useHabitListQueries>, 'getChildren'>
 
-export function useHabitListProgress({ visibility }: Pick<HabitListProgressInputs, 'visibility'>, { view }: Pick<HabitListProgressInputs, 'view'>, { getChildren, habitsById }: Pick<HabitListProgressInputs, 'getChildren' | 'habitsById'>) {
-  const childrenProgressMap = useMemo(() => computeHabitChildrenProgress(habitsById, getChildren, visibility, view), [habitsById, getChildren, visibility, view])
-
-  const getChildrenProgress = useCallback(
-    (habitId: string) => {
-      return childrenProgressMap.get(habitId) ?? { done: 0, total: 0 }
-    },
-    [childrenProgressMap],
-  )
+export function useHabitListProgress({ visibility }: Pick<HabitListProgressInputs, 'visibility'>, { view }: Pick<HabitListProgressInputs, 'view'>, { getChildren }: Pick<HabitListProgressInputs, 'getChildren'>) {
+  const getChildrenProgress = useMemo(() => createHabitProgressReader(getChildren, visibility, view), [getChildren, visibility, view])
   return { getChildrenProgress }
 }
 

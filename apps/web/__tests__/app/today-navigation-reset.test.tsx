@@ -117,13 +117,12 @@ it.each([600, 1100, 1352].flatMap((width) => ['today', 'all', 'general'].flatMap
       expect(screen.getByTestId('list')).toHaveAttribute('data-completed', 'true')
       const selecting = width >= 1024
       await openFilterAndSelection(selecting)
-      const unmountsInSelection = screenBoundary.unmounts
       navigation.pathname = activation === 0 ? from : '/'
       rendered.rerender(<Surface />)
       const nav = document.querySelector<HTMLElement>(width >= 1024 ? '[data-shell-sidebar] nav' : '[data-shell-tab-bar] nav[data-tab-items]')!
       fireEvent.click(nav.querySelector<HTMLAnchorElement>('a[href="/"]')!)
       rendered.rerender(<Surface />)
-      expect.soft(screenBoundary.unmounts - unmountsInSelection).toBe(selecting ? 1 : 0)
+      expect.soft(screenBoundary.unmounts).toBe(0)
       const list = screen.getByTestId('list')
       expect.soft(list).toHaveAttribute('data-view', 'today')
       expect.soft(list).toHaveAttribute('data-date', expectedDate)

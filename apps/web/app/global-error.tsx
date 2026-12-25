@@ -12,16 +12,23 @@ import { getSavedTheme } from '@/stores/theme-store'
 import { resolveWebThemeVariables } from '@/lib/theme-dom'
 import './globals.css'
 
-const failureMessages = (catalog: typeof enCatalog | typeof ptCatalog) => ({
-  common: { retry: catalog.common.retry },
-  errorScreen: catalog.errorScreen,
-  errors: { api: { accountChanged: catalog.errors.api.accountChanged } },
-  offline: { title: catalog.offline.title },
-  pro: { slow: catalog.pro.slow },
-  todayAstra: { offline: catalog.todayAstra.offline },
-})
-const enMessages = failureMessages(enCatalog)
-const ptMessages = failureMessages(ptCatalog)
+// WHY: the bundler drops the other texts only when each text is read by its own path. A catalog that goes into a function puts every text of both languages into the first page. https://webpack.js.org/guides/tree-shaking/
+const enMessages = {
+  common: { retry: enCatalog.common.retry },
+  errorScreen: enCatalog.errorScreen,
+  errors: { api: { accountChanged: enCatalog.errors.api.accountChanged } },
+  offline: { title: enCatalog.offline.title },
+  pro: { slow: enCatalog.pro.slow },
+  todayAstra: { offline: enCatalog.todayAstra.offline },
+}
+const ptMessages = {
+  common: { retry: ptCatalog.common.retry },
+  errorScreen: ptCatalog.errorScreen,
+  errors: { api: { accountChanged: ptCatalog.errors.api.accountChanged } },
+  offline: { title: ptCatalog.offline.title },
+  pro: { slow: ptCatalog.pro.slow },
+  todayAstra: { offline: ptCatalog.todayAstra.offline },
+}
 
 function readCookie(name: string): string | null {
   const match = new RegExp('(?:^|; )' + name + '=([^;]+)').exec(document.cookie)

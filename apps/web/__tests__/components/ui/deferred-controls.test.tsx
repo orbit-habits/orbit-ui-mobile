@@ -36,6 +36,7 @@ afterEach(async () => {
 })
 
 async function waitForFeedbackImport() {
+  fireEvent.pointerDown(window)
   await act(async () => { await feedbackImported; await vi.dynamicImportSettled() })
   await act(async () => { await vi.advanceTimersByTimeAsync(0) })
 }
