@@ -1,4 +1,4 @@
-# A person logs a daily habit and opens the All tab: the habit is under Tomorrow and its menu has no Skip.
+# A person logs a daily habit and opens the All tab: the habit stays under Today as done, and its menu has no Skip.
 appId: org.useorbit.app
 tags:
   - regression-android
@@ -33,7 +33,7 @@ tags:
 - tapOn: "See today|Ver hoje"
 - tapOn: "All|Todos"
 - extendedWaitUntil:
-    visible: "Tomorrow|Amanhã"
+    visible: "Habit 1, (Done|Feito)"
     timeout: 30000
 # A row of the All list opens its menu on a long press.
 - longPressOn: "Habit 1"

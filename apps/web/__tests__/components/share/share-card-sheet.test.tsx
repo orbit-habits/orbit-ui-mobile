@@ -69,19 +69,28 @@ describe('Share progress sheet', () => {
     expect(mocks.download).toHaveBeenCalledOnce()
   })
 
-  it.each(['isLoading', 'isError', 'isEmpty'] as const)('withholds export during %s', async (state) => {
-    mocks[state] = true
+  it('withholds export while the card loads', async () => {
+    mocks.isLoading = true
     render(<ShareCardEntryButton />)
     await openSheet()
     expect(screen.queryByTestId('share-card')).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'shareCard.download' })).toBeDisabled()
     expect(screen.getByRole('button', { name: 'shareCard.share' })).toBeDisabled()
-    if (state === 'isError') {
-      fireEvent.click(screen.getByRole('button', { name: 'common.retry' }))
-      expect(mocks.refetch).toHaveBeenCalledOnce()
-    }
-    if (state === 'isEmpty') expect(screen.getByText('shareCard.empty')).toBeInTheDocument()
-    if (state === 'isLoading') expect(screen.getByRole('progressbar', { name: 'shareCard.loading' })).toBeInTheDocument()
+    expect(screen.getByRole('progressbar', { name: 'shareCard.loading' })).toBeInTheDocument()
+  })
+
+  it.each([['isError', 'shareCard.error'], ['isEmpty', 'shareCard.empty']] as const)('has the periods and no way to export during %s', async (state, sentence) => {
+    mocks[state] = true
+    render(<ShareCardEntryButton />)
+    await openSheet()
+    expect(screen.queryByTestId('share-card')).not.toBeInTheDocument()
+    expect(screen.getByText(sentence)).toBeInTheDocument()
+    expect(screen.getByRole('radio', { name: 'shareCard.periods.month' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'shareCard.download' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'shareCard.share' })).not.toBeInTheDocument()
+    if (state === 'isEmpty') return
+    fireEvent.click(screen.getByRole('button', { name: 'common.retry' }))
+    expect(mocks.refetch).toHaveBeenCalledOnce()
   })
 
   it('disables both exports and period changes while capturing', async () => {

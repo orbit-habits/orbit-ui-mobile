@@ -9,6 +9,7 @@ import { calendarDayLoadingLabel } from '@orbit/shared/utils/calendar-navigation
 import type { SceneSpec } from '@orbit/shared/contracts/kit'
 import { usePrefersReducedMotion } from '@/lib/motion'
 import { Sky } from '@/components/kit/screens'
+import { Ways } from '@/components/kit/ways'
 import { Caption, Lead } from '@/components/kit/words'
 import { PillButton } from '@/components/ui/pill-button'
 import { useCalendarCreateHabit } from './use-create-habit'
@@ -73,7 +74,7 @@ function MonthView({ state }: Readonly<{ state: CalendarScreenState }>) {
       <View style={styles.empty} testID="calendar-month-empty">
         <Sky />
         <Lead>{t(monthDisplayState === 'future' ? 'calendar.futureMonth' : 'calendar.emptyMonth')}</Lead>
-        {monthDisplayState === 'empty' ? <PillButton onClick={() => create(selectedDay)}>{t('habits.createHabit')}</PillButton> : null}
+        {monthDisplayState === 'empty' ? <Ways><PillButton onClick={() => create(selectedDay)}>{t('habits.createHabit')}</PillButton></Ways> : null}
         {monthDisplayState === 'empty' && refused ? <Lead>{t('offline.create.reason')}</Lead> : null}
       </View>
     )

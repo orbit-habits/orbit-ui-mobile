@@ -10,7 +10,7 @@ import type { HabitFormHelpers } from '@/hooks/use-habit-form'
 import { useTimeFormat } from '@/hooks/use-time-format'
 import { useTags } from '@/hooks/use-tags'
 import { useLinkableGoals } from '@/components/habits/use-linkable-goals'
-import { sceneObjectOf } from '@orbit/shared/utils/scene-object'
+import { sceneObjectOf, sceneObjectOfPhrase } from '@orbit/shared/utils/scene-object'
 import { Desk } from '@/components/kit/desk'
 import { SIZES } from '@/components/kit/sizes'
 import { Ways } from '@/components/kit/ways'
@@ -104,8 +104,7 @@ export function HabitSentenceFrame({ flow, formHelpers, fields, view, step, onBa
   const showQuestion = !asTitle && step !== 'summary' && !hasActive && (Boolean(activeId) || step === 'emoji')
   const locked = (id: string) => id === 'when' && lockedGeneral === true
   const wordLabel = (piece: { id: string; text: string }) => [t('habits.sentence.change', { text: piece.text }), locked(piece.id) ? t('common.locked') : null].filter(Boolean).join(', ')
-  const emoji = formHelpers.form.watch('emoji')
-  const object = emoji ? sceneObjectOf(emoji) : null
+  const object = sceneObjectOf(item.emoji) ?? sceneObjectOfPhrase(item.title)
   const editSummary = flow.mode === 'edit' && step === 'summary'
   const ways: ReactNode = view.primary || view.secondary ? <FrameWays view={view} /> : null
   const { scene, flip } = habitFlowScene(step, object, (formHelpers.form.watch('days') ?? []).length > 0)

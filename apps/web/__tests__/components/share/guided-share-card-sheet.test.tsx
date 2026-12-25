@@ -112,16 +112,14 @@ describe('the guided share card sheet on web', () => {
     expect(screen.getByRole('radiogroup', { name: copy.periodQuestion })).toBeInTheDocument()
     expect(screen.getByText(copy.empty)).toBeInTheDocument()
     expect(screen.queryByTestId('share-card')).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: copy.download })).toBeDisabled()
+    expect(screen.queryByRole('button', { name: copy.download })).not.toBeInTheDocument()
   })
 
   it('shows the load error as an alert, and retry reads the recap again', () => {
     mocks.isError = true
     const { copy } = renderSheet()
 
-    const error = document.querySelector('[data-share-error]')!
-    expect(error).toHaveAttribute('role', 'alert')
-    expect(error).toHaveTextContent(copy.error)
+    expect(screen.getByRole('alert')).toHaveTextContent(copy.error)
     fireEvent.click(screen.getByRole('button', { name: ptBR.common.retry }))
     expect(mocks.refetch).toHaveBeenCalledOnce()
   })
