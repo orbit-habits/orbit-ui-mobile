@@ -140,7 +140,7 @@ function WhatScreen({ props, top, t }: Readonly<{ props: GuidedOnboardingProps; 
         <Starters props={props} t={t} />
         <PhraseField label={plainTitle(t('onboarding.flow.guided.what.question'))} value={props.sentence} placeholder={t('onboarding.flow.what.placeholder')} maxLength={100} hint={hint}
           marks={props.marks} marksLabel={t('onboarding.flow.what.marksLabel')} focusRequest={focusRequest}
-          onChange={(value) => { setHint(undefined); props.onSentence(value) }} />
+          onChange={(value) => { setHint(undefined); props.onSentence(value) }} onSubmit={submit} />
       </Desk>} />
   )
 }

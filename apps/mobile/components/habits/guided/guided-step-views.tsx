@@ -81,7 +81,7 @@ export function usePhraseView({ flow, formHelpers }: Readonly<ViewInput>): FlowS
       <PhraseField label={t('habits.flow.what.label')} value={title} placeholder={t('habits.flow.what.placeholder')} maxLength={MAX_HABIT_TITLE_LENGTH} hint={hint ?? serverError}
         marks={flow.mode === 'create' ? flow.localRead.consumed : []} marksLabel={t('habits.form.understood')}
         focusRequest={focusRequest || backendFormFieldFocusRequest('title', formHelpers.backendFocusField, formHelpers.backendFocusRequest)}
-        onChange={(value) => { setHint(undefined); form.clearErrors('title'); flow.changeTitle(value) }} />
+        onChange={(value) => { setHint(undefined); form.clearErrors('title'); flow.changeTitle(value) }} onSubmit={submit} />
       <Answers label={t('habits.flow.what.examples')} value={null} onChange={(key) => { setHint(undefined); flow.changeTitle(t(`onboarding.flow.what.starters.${key}`)) }}
         options={ONBOARDING_STARTERS.map((key) => ({ value: key, label: t(`onboarding.flow.what.starterLabels.${key}`) }))} />
     </>,

@@ -137,6 +137,17 @@ describe.each([{ language: 'en', messages: en }, { language: 'pt-BR', messages: 
     expect(titles(tree), 'the header skip leaves onboarding').toContain(plainTitle(flow.done.skippedTitle))
   })
 
+  it('continues from the first question on Enter, so the title holds no line break', async () => {
+    useOnboardingDraftStore.setState({ introSeen: true })
+    const tree = await mount()
+    const question = plainTitle(guided.what.question)
+    const field = () => hosts(tree).find((node) => node.type === 'TextInput' && node.props.accessibilityLabel === question)
+    await TestRenderer.act(() => { (field()!.props.onChangeText as (value: string) => void)(language === 'en' ? 'Walk' : 'Caminhar') })
+    expect(field()!.props.submitBehavior).toBe('submit')
+    await TestRenderer.act(async () => { (field()!.props.onSubmitEditing as () => void)(); await Promise.resolve() })
+    expect(field()).toBeUndefined()
+  })
+
   it.each([0, 1, 2])('skips the intro from screen %i straight to the first question, and never shows it again', async (screenIndex) => {
     const tree = await mount()
     for (let index = 0; index < screenIndex; index += 1) await press(tree, flow.continue)
