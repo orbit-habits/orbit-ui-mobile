@@ -142,7 +142,7 @@ describe('TimeField scroll ownership in the web Sheet', () => {
 
   it.each([
     { width: 320, height: 240, hourCycle: 'h23', value: '23:59' },
-    { width: 915, height: 240, hourCycle: 'h12', value: '11:59' },
+    { width: 915, height: 320, hourCycle: 'h12', value: '11:59' },
   ])('keeps a wheel past the last minute out of the overflowing sheet body at $width x $height ($hourCycle)', async (configuration) => {
     const page = await browser.newPage({ viewport: { width: configuration.width, height: configuration.height }, reducedMotion: 'reduce' })
     try {

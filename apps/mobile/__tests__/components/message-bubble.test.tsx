@@ -1,6 +1,7 @@
 import { useUIStore } from '@/stores/ui-store'
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest'
 import type { ChatMessage } from '@orbit/shared/types/chat'
+import { createMessageContexts } from '@orbit/shared/chat'
 import { createTokensV2 } from '@/lib/theme'
 
 import { MessageBubble } from '@/components/message-bubble'
@@ -11,6 +12,8 @@ import { MotionPressable } from '@/components/ui/motion-pressable'
 import { renderedText } from '../support/react-test-renderer'
 import { deniedBulkCreateReplyFixture, makeActionResult, makeAgentOperationResult, makeClarificationPreviewMessage, makeHeldGoalMessage, makeHeldHabitMessage } from '@orbit/shared/test-support/chat-fixtures'
 import { pressableStyle } from '@/__tests__/support/press-feedback'
+
+const around = (messages: ChatMessage[], index: number) => createMessageContexts()(messages)[index]
 
 const PINNED_TEST_TIME = new Date('2026-09-12T09:00:00.000Z')
 const realClarification = vi.hoisted(() => ({ current: false }))
@@ -108,7 +111,7 @@ describe('MessageBubble write blocks (mobile)', () => {
     message.pendingOperations = [operation]
     const callbacks = { onPendingOperationConfirmExecute: vi.fn(), onPendingOperationPrepareStepUp: vi.fn(), onPendingOperationVerifyStepUp: vi.fn(), [missing]: undefined }
     let tree!: TestInstance
-    await TestRenderer.act(() => { tree = TestRenderer.create(<MessageBubble message={message} earlierMessages={earlier ? [makeHeldHabitMessage({ pendingOperations: [operation] })] : []} {...callbacks} />) })
+    await TestRenderer.act(() => { tree = TestRenderer.create(<MessageBubble message={message} context={earlier ? around([makeHeldHabitMessage({ pendingOperations: [operation] }), message], 1) : undefined} {...callbacks} />) })
     expect(blocks(tree)).toHaveLength(1)
     expect(renderedText(tree.root)).toContain(message.actions![0]!.clarificationRequest!.question)
     expect(press(tree, 'habits.clarification.quickAction.daily')).toBeDefined()
@@ -121,7 +124,7 @@ describe('MessageBubble write blocks (mobile)', () => {
     let tree!: TestInstance
     await TestRenderer.act(() => { tree = TestRenderer.create(<MessageBubble message={message} {...callbacks} />) })
     expect(blocks(tree)).toHaveLength(1)
-    await TestRenderer.act(() => { tree.update(<MessageBubble message={{ ...message, id: 'later-reply' }} earlierMessages={[message]} {...callbacks} />) })
+    await TestRenderer.act(() => { tree.update(<MessageBubble message={{ ...message, id: 'later-reply' }} context={around([message, { ...message, id: 'later-reply' }], 1)} {...callbacks} />) })
     expect(blocks(tree)).toHaveLength(0)
   })
 

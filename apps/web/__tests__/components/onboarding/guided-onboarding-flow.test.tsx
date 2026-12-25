@@ -219,6 +219,22 @@ describe.each(locales)('guided onboarding in $locale', ({ locale, messages }) =>
     expect(screen.getByRole('radiogroup', { name: flow.when.daysLabel })).toBeInTheDocument()
   })
 
+  it('keeps no set time on the first walk, and does not ask for the hour again after a step back', async () => {
+    useOnboardingDraftStore.setState({ introSeen: true })
+    mount(locale, messages)
+    await typePhrase(messages, locale === 'en' ? 'Meditate' : 'Meditar')
+    press(guided.mode.oneTime)
+    expect(screen.queryByRole('radio', { name: guided.time.none })).toHaveAttribute('aria-checked', 'false')
+    press(guided.time.none)
+    expect(screen.getByRole('radio', { name: guided.time.none })).toHaveAttribute('aria-checked', 'true')
+    press(flow.continue)
+    press(flow.back)
+    expect(screen.getByRole('radio', { name: guided.time.none })).toHaveAttribute('aria-checked', 'true')
+    press(flow.continue)
+    await act(async () => { press(flow.create) })
+    expect(mocks.createHabit.mock.calls[0]?.[0]).not.toMatchObject({ dueTime: '08:00' })
+  })
+
   it('fills the phrase and advances in one press of a starter', async () => {
     useOnboardingDraftStore.setState({ introSeen: true })
     mount(locale, messages)

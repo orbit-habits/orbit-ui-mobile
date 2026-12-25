@@ -58,7 +58,7 @@ export function OtpInput({
           autoComplete="one-time-code"
           autoFocus={autoFocus}
           spellCheck={false}
-          className="absolute inset-0 z-10 h-full w-full cursor-text opacity-0"
+          className="absolute inset-0 z-1 h-full w-full cursor-text opacity-0"
         />
         {Array.from({ length }, (_, index) => (
           <span

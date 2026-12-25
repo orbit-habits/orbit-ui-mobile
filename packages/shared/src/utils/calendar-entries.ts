@@ -54,7 +54,7 @@ export function resolveCalendarEventsDisplayState({
 }>): CalendarEventsDisplayState {
   if (!profileReady) return 'loading'
   if (!enabled) return 'pro-boundary'
-  if (error !== null) return 'failed'
+  if (error !== null && resultStatus === undefined) return 'failed'
   if (isPending) return 'loading'
   if (resultStatus === 'not-connected') return 'not-connected'
   return 'ready'

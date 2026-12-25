@@ -358,11 +358,11 @@ describe('PendingOperationCard', () => {
     expect(within(screen.getByRole('button', { name: 'Dentista' }).closest('[data-personal-text-action]') as HTMLElement).queryByText('D')).not.toBeInTheDocument()
   })
 
-  it.each([undefined, null, ''])('draws no letter tile when the stored emoji is %s', (emoji) => {
+  it.each([undefined, null, ''])('keeps the initial when the stored emoji is %s', (emoji) => {
     render(<PendingOperationCard pendingOperation={makeExistingHabitPreview(emoji)} onConfirmExecute={confirm} onPrepareStepUp={prepareStepUp} onVerifyStepUp={verifyStepUp} />)
     const row = screen.getByRole('button', { name: 'Dentista' }).closest('[data-personal-text-action]') as HTMLElement
     expect(within(row).getByText('Dentista')).toBeInTheDocument()
-    expect(within(row).queryByText('D')).not.toBeInTheDocument()
+    expect(within(row).getByText('D')).toHaveAttribute('aria-hidden', 'true')
   })
 
   it.each((['none', 'habit_id', 'oldValue'] as const).flatMap(update => ['en', 'pt-BR'].map(locale => ({ update, locale }))))('describes suggestion batch creates and preserves $update updates in $locale', ({ update, locale }) => {
@@ -402,7 +402,7 @@ describe('PendingOperationCard', () => {
     for (const [label, icon] of Object.entries(icons)) {
       const content = document.getElementById(screen.getByRole('button', { name: label }).getAttribute('aria-controls')!)
       const [first] = content!.children
-      expect((icon ? first : first?.firstElementChild)?.textContent).toBe(icon ?? label)
+      expect(first?.textContent).toBe(icon ?? label[0])
     }
   })
 

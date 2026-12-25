@@ -26,7 +26,8 @@ export function sortNormalizedHabits(a: NormalizedHabit, b: NormalizedHabit): nu
   if (a.position !== null && b.position === null) return -1
   if (a.position === null && b.position !== null) return 1
 
-  return a.createdAtUtc.localeCompare(b.createdAtUtc)
+  // WHY: these are ISO times, and `localeCompare` asks the collator of the system for each pair on Hermes. https://github.com/facebook/hermes/blob/main/doc/IntlAPIs.md
+  return a.createdAtUtc < b.createdAtUtc ? -1 : a.createdAtUtc > b.createdAtUtc ? 1 : 0
 }
 
 export function fallbackChildOverdue(
@@ -224,21 +225,43 @@ function keepQueryData(previous: NormalizedHabitQueryData, next: NormalizedHabit
   }
 }
 
+interface Normalization {
+  todayStr: string
+  habits: HabitBuild['next']
+  data: NormalizedHabitQueryData
+  from: NormalizedHabitQueryData | undefined
+}
+
+const sharedNormalizations = new WeakMap<HabitScheduleItem[], Normalization>()
+
+/**
+ * The `select` of one reader of a habit list. Readers of the same list share one result, so a screen that opens does not
+ * build each habit of the account again. A reader takes the result of another one only when both had the same data before,
+ * so each habit that did not change keeps its object.
+ * https://tanstack.com/query/v5/docs/framework/react/guides/render-optimizations#select
+ */
 export function createHabitQueryNormalizer(): (items: HabitScheduleItem[]) => NormalizedHabitQueryData {
-  type Normalization = { todayStr: string; habits: HabitBuild['next']; data: NormalizedHabitQueryData }
-  const normalizedSources = new WeakMap<HabitScheduleItem[], Normalization>()
+  const seen = new WeakMap<HabitScheduleItem[], Normalization>()
   let latest: Normalization | undefined
+  const reuse = (items: HabitScheduleItem[], todayStr: string) => {
+    const own = seen.get(items)
+    if (own?.todayStr === todayStr) return own
+    const shared = sharedNormalizations.get(items)
+    return shared?.todayStr === todayStr && (!latest || shared.from === latest.data) ? shared : undefined
+  }
   return (items) => {
     const todayStr = formatAPIDate(new Date())
-    const cached = normalizedSources.get(items)
-    if (cached?.todayStr === todayStr) {
-      latest = cached
-      return cached.data
+    const known = reuse(items, todayStr)
+    if (known) {
+      seen.set(items, known)
+      latest = known
+      return known.data
     }
     const build: HabitBuild = { todayStr, previous: latest?.habits ?? new Map(), next: new Map() }
     const normalized = normalizeHabitQueryData(items, undefined, 'position', build)
-    latest = { todayStr, habits: build.next, data: latest ? keepQueryData(latest.data, normalized) : normalized }
-    normalizedSources.set(items, latest)
+    latest = { todayStr, habits: build.next, data: latest ? keepQueryData(latest.data, normalized) : normalized, from: latest?.data }
+    seen.set(items, latest)
+    sharedNormalizations.set(items, latest)
     return latest.data
   }
 }

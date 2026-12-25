@@ -161,18 +161,34 @@ export const walk = (query, { from = 0, to = -1, size = 0.7, beat = 0.86, rest =
   };
 };
 
+/** How fast the ring takes up a step, how many turns of the way pull it at most, and how many turns it keeps in front of it. */
+const RING = { pace: 10, pull: 0.8, ahead: 2 };
+/** The turns of the ring of Orbit, as one motion: one turn for a step, one steady speed for a fast scroll, and a soft stop at its own angle. */
+function turnsOfDay(s, front) {
+  let was = front();
+  let goal = 0;
+  let now = null;
+  return () => {
+    const from = now?.at[0] ?? 0;
+    if (front() !== was) {
+      goal += front() - was;
+      goal -= Math.sign(goal - from) * Math.ceil(Math.max(0, Math.abs(goal - from) - RING.ahead));
+      was = front();
+    }
+    now = s.travel(now, [s.step ? from + clamp(goal - from, -RING.pull, RING.pull) : goal, 0], RING.pace);
+    return now.at[0];
+  };
+}
 /** The day: Orbit is the center, and each habit that has an object shows it when it comes to the front. */
 export const dial = ({ size = 0.72, thing = 1.1 } = {}) => (s) => {
   const o = s.orbit();
   const root = s.root.querySelector("[data-dial]");
   // Sub-habits come and go, so each object belongs to its habit and not to a number.
   const things = [...root.querySelectorAll(".moon .emo[data-prop]")].map((e) => ({ e, g: s.prop(e.dataset.prop), near: 0 }));
-  let spin = 0;
-  let was = Number(root.dataset.front);
+  const ringTurns = turnsOfDay(s, () => Number(root.dataset.front));
   return (t) => {
     const front = Number(root.dataset.front);
     if (performance.now() < (root.until ?? 0)) s.fresh = true;
-    if (front !== was) { spin = t; was = front; }
     const c = s.at(".hub");
     const places = [...root.querySelectorAll(".moon .emo")];
     things.forEach((it) => {
@@ -183,7 +199,7 @@ export const dial = ({ size = 0.72, thing = 1.1 } = {}) => (s) => {
       g.visible = it.near > 0.04;
       if (g.visible) s.put(g, { at: add(s.at(".moon .emo", 0.5, 0.5, k), 0, 0.04 * Math.sin(t * 1.7)), scale: thing * it.near, yaw: -0.3 + 0.22 * Math.sin(t * 0.9), roll: 0.05 * Math.sin(t * 1.3) });
     });
-    const turn = spin ? ease.inOut(span(t, spin, spin + 0.7)) : 0;
+    const turn = ringTurns();
     const shy = loopOf(t, 9) > 7;
     s.act(o, { at: add(c, 0, 0.05 * Math.sin(t * 1.4)), size, tilt: 0.05 * Math.sin(t * 0.8), turn, squash: breathe(t), glance: shy ? [0, 0.05] : toward(c, s.at(".moon .emo", 0.5, 0.5, Math.max(front, 0))), blink: idle(t, 3.9) });
   };

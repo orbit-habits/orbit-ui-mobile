@@ -5,6 +5,7 @@ import {
   createTimeDisplay,
   formatLocaleDate,
   formatLocaleDayInSentence,
+  formatDayRowDate,
   formatLocaleDayMonth,
   formatCalendarDayTitle,
   formatCalendarAgendaHeading,
@@ -185,5 +186,16 @@ describe('formatLocaleDayInSentence', () => {
     ['2027-01-04', 'en', 'January 4, 2027'],
   ])('reads %s in %s as %s, with the year only when it is another year', (value, locale, text) => {
     expect(formatLocaleDayInSentence(value, '2026-12-23', locale)).toBe(text)
+  })
+})
+
+describe('the date of the day row', () => {
+  it.each([
+    ['en', 'December 24', { weekday: 'Wed', date: 'Dec 23' }],
+    ['pt-BR', '24 de dezembro', { weekday: 'qua.', date: '23 de dez.' }],
+  ])('keeps the full month for today and tomorrow, and shortens another day in %s', (locale, full, other) => {
+    expect(formatDayRowDate('2026-12-24', locale, { isToday: true, isTomorrow: false })).toEqual({ weekday: '', date: full })
+    expect(formatDayRowDate('2026-12-24', locale, { isToday: false, isTomorrow: true })).toEqual({ weekday: '', date: full })
+    expect(formatDayRowDate('2026-12-23', locale, { isToday: false, isTomorrow: false })).toEqual(other)
   })
 })

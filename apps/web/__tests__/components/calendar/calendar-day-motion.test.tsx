@@ -112,19 +112,19 @@ describe('the month view', () => {
 
   it('states an empty month in its sentence and opens the create flow on the selected day', () => {
     const openHabitCreation = vi.fn()
-    render(<CalendarViewRouter state={monthState({ monthDisplayState: 'empty', selectedDay: '2026-11-01', openHabitCreation })} />)
+    render(<CalendarViewRouter state={monthState({ quietMonth: true, monthDisplayState: 'empty', selectedDay: '2026-11-01', openHabitCreation })} />)
     expect(screen.getByText('calendar.emptyMonth')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'habits.createHabit' }))
     expect(openHabitCreation).toHaveBeenCalledWith('2026-11-01')
   })
 
   it('says why a habit cannot be created offline, under the create pill', () => {
-    render(<CalendarViewRouter state={monthState({ monthDisplayState: 'empty', isOnline: false, showCreateRefusal: true })} />)
+    render(<CalendarViewRouter state={monthState({ quietMonth: true, monthDisplayState: 'empty', isOnline: false, showCreateRefusal: true })} />)
     expect(screen.getByRole('alert')).toHaveTextContent('offline.create.reason')
   })
 
   it('states a future month in its sentence and offers no create action', () => {
-    render(<CalendarViewRouter state={monthState({ monthDisplayState: 'future' })} />)
+    render(<CalendarViewRouter state={monthState({ quietMonth: true, monthDisplayState: 'future' })} />)
     expect(screen.getByText('calendar.futureMonth')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'habits.createHabit' })).toBeNull()
   })

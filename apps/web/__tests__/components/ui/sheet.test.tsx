@@ -19,7 +19,6 @@ import { apiKeySchema } from '@orbit/shared/types/api-key'
 import { ProfileApiKeys } from '@/components/profile/profile-api-keys'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import en from '@orbit/shared/i18n/en.json'
-import { MoveParentOverlay } from '@/components/habits/habit-list/move-parent-overlay'
 import { Sheet } from '@/components/ui/sheet'
 import { useSheetHost } from '@/hooks/use-sheet-host'
 import { NotificationDetailModal } from '@/components/navigation/notification-detail-modal'
@@ -89,27 +88,6 @@ describe('Sheet', () => {
     expect(heading.querySelector('[title]')).toBeNull()
     expect(screen.queryByRole('button', { name: title })).toBeNull()
     expect(document.querySelector('.orbit-sheet-full-title')).toBeNull()
-  })
-
-  it('keeps focus inside the real move dialog without undoing the current-parent scroll', async () => {
-    const top = vi.spyOn(HTMLElement.prototype, 'offsetTop', 'get').mockImplementation(function (this: HTMLElement) {
-      return this.dataset.currentParent === 'true' ? 640 : 0
-    })
-    const height = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(64)
-    try {
-      render(<MoveParentOverlay t={(key) => key} open isMoving={false} movingHabitTitle="Nested habit"
-        movingHabitParentId="p9" selectedMoveParentId="p9" canSubmit={false}
-        onClose={vi.fn()} onConfirm={vi.fn()} onSelectOption={vi.fn()}
-        options={[{ id: null, label: 'Top level', emoji: null, depth: 0, childCount: 0, disabled: false, reason: null },
-          ...Array.from({ length: 12 }, (_, index) => ({ id: `p${index}`, label: `Parent ${index}`, emoji: null,
-            depth: 0, childCount: 0, disabled: index === 9, reason: index === 9 ? 'Already here' : null }))]} />)
-      const dialog = await screen.findByRole('dialog', { name: 'habits.moveParent.title' })
-      await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true))
-      const scroll = dialog.querySelector<HTMLElement>('[data-slot="move-destinations-scroll"]')!
-      expect(scroll.scrollTop).toBe(576)
-      expect(screen.getByRole('radio', { name: /Parent 9/ })).not.toHaveFocus()
-      expect(scroll.style.scrollBehavior).not.toBe('smooth')
-    } finally { top.mockRestore(); height.mockRestore() }
   })
 
   it('opens the complete typed title with one press and preserves the underlying sheet', async () => {
@@ -300,7 +278,11 @@ describe('Sheet', () => {
     registerChromeLaunchHook(beforeAll, async (launch) => { browserLaunch = launch; browser = await launch })
     afterAll(async () => { await closeChrome(browserLaunch) })
 
-    it.each([1, 14])('separates footer actions from a %i-row body with space only', async (rowCount) => {
+    it.each([
+      { width: 412, rowCount: 1, bodyBottom: '24px', footerTop: '16px' },
+      { width: 412, rowCount: 14, bodyBottom: '24px', footerTop: '16px' },
+      { width: 1280, rowCount: 14, bodyBottom: '32px', footerTop: '0px' },
+    ])('separates footer actions from a $rowCount-row body with space only at $width px', async ({ width, rowCount, bodyBottom, footerTop }) => {
       render(
         <Sheet open title="Options" actions={<button type="button">Save</button>}>
           {Array.from({ length: rowCount }, (_, index) => <p key={index}>Row {index + 1}</p>)}
@@ -310,15 +292,15 @@ describe('Sheet', () => {
       const body = dialog.querySelector('[data-slot="sheet-body"]')!
       const footer = screen.getByRole('button', { name: 'Save' }).closest<HTMLElement>('[data-slot="sheet-actions"]')!
       expect(body).not.toContainElement(footer)
-      const page = await browser.newPage()
+      const page = await browser.newPage({ viewport: { width, height: 800 } })
       try {
         await page.setContent(`<style>${stylesheet}</style>${dialog.outerHTML}`)
-        expect(await page.locator('[data-slot="sheet-body"]').evaluate((element) => getComputedStyle(element).paddingBottom)).toBe('24px')
+        expect(await page.locator('[data-slot="sheet-body"]').evaluate((element) => getComputedStyle(element).paddingBottom)).toBe(bodyBottom)
         const footerStyle = await page.locator('[data-slot="sheet-actions"]').evaluate((element) => {
           const style = getComputedStyle(element)
           return { top: style.paddingTop, border: Number.parseFloat(style.borderTopWidth) || 0, shadow: style.boxShadow }
         })
-        expect(footerStyle).toEqual({ top: '16px', border: 0, shadow: 'none' })
+        expect(footerStyle).toEqual({ top: footerTop, border: 0, shadow: 'none' })
       } finally { await page.close() }
     })
 

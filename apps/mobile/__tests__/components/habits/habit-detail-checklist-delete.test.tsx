@@ -153,7 +153,7 @@ it('deletes the habit and returns to Today on the selected day', async () => {
   expect(router.replace).toHaveBeenCalledWith({ pathname: '/(tabs)', params: { date: '2026-08-28' } })
 })
 
-it('shows the delete error toast and stays on the detail after a failed delete', async () => {
+it('shows the delete error toast after a failed delete, stays on the detail and asks again on the next press', async () => {
   writes.deleteStatus = 500
   const { tree, client } = await renderHabitDetail({ date: '2026-08-28' })
   await press(deleteRow(tree))
@@ -161,6 +161,8 @@ it('shows the delete error toast and stays on the detail after a failed delete',
   await settle(client)
   expect(writeRequests()).toEqual([deleteRequest('habit-1')])
   expect(renderedText(tree.root)).toContain('habits.detail.deleteError')
+  expect(sheetOpen(tree, DELETE_PROMPT)).toBe(false)
+  await press(deleteRow(tree))
   expect(sheetOpen(tree, DELETE_PROMPT)).toBe(true)
   expect(router.replace).not.toHaveBeenCalled()
 })

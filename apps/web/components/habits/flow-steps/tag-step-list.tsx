@@ -30,7 +30,7 @@ export function TagStepRows({ tags, actions, query, managing, onPressTag }: Read
   const initialName = actions.availableTags.find((tag) => tag.id === tags.editingTagId)?.name ?? ''
   return (
     <div data-tag-step-rows="" className="flex flex-col gap-1">
-      {searching && rows.length === 0 ? <p className="text-center text-sm text-[var(--fg-3)]">{t('habits.flow.tags.searchMiss')}</p> : null}
+      {searching && rows.length === 0 ? <p className="text-sm text-[var(--fg-3)]">{t('habits.flow.tags.searchMiss')}</p> : null}
       <ListScope scope={query.trim()}><ListPresence>
         {rows.map((tag) => (
           <ListMotionItem key={tag.id} layoutMotion={false}>

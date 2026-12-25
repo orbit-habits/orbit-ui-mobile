@@ -6,6 +6,8 @@ import { API } from '@orbit/shared/api'
 import { makeHabitScheduleItem } from '@orbit/shared/test-support/habit-detail-fixtures'
 import CalendarScreen from '@/app/(tabs)/calendar'
 import { renderCalendar, unmountCalendars } from '../support/calendar-render'
+import { CalendarAgendaView } from '@/app/(tabs)/calendar/_components/calendar-agenda-view'
+import { dismissTopOverlay } from '@/lib/overlay-stack'
 import { RootScrollProvider } from '@/components/shell/root-scroll-context'
 import { DestinationTabBar } from '@/components/navigation/destination-tab-bar'
 import { __setScrollToImpl } from '../../test-mocks/react-native'
@@ -25,7 +27,7 @@ const calendarReads = () => {
   })
   stubRead(API.calendar.events, () => Response.json([]))
   stubRead(API.calendar.calendars, () => Response.json([]))
-  stubRead(API.calendar.autoSyncState, () => Response.json({ enabled: false, status: 'Idle', lastSyncedAt: null, hasGoogleConnection: false }))
+  stubRead(API.calendar.autoSyncState, () => Response.json({ enabled: false, status: 'Idle', lastSyncedAt: null, hasGoogleConnection: true }))
   stubRead(API.calendar.autoSyncSuggestions, () => Response.json([]))
 }
 
@@ -49,7 +51,7 @@ const monthReads = () => requests.filter((request) => request.path === API.habit
 
 beforeEach(async () => {
   await startHabitDetailApi('2026-08-15T12:00:00Z')
-  server.profile = { ...server.profile, timeZone: 'UTC', weekStartDay: 1, hasProAccess: true }
+  server.profile = { ...server.profile, timeZone: 'UTC', weekStartDay: 1, hasProAccess: true, hasGoogleConnection: true }
   month = { habits: [habit()], logs: { stretch: [{ id: 'log-1', date: '2026-08-10', value: 1, createdAtUtc: '2026-08-10T09:00:00Z' }] } }
   monthStatus = 200
   calendarReads()
@@ -109,8 +111,10 @@ describe('CalendarScreen on the phone', () => {
   })
 
   it('opens the page of a selected day with its habits, and the arrow closes it', async () => {
-    const { tree } = await renderCalendar(<CalendarScreen />)
+    stubRead(API.calendar.autoSyncState, () => Response.json({ enabled: false, status: 'Idle', lastSyncedAt: null, hasGoogleConnection: true }))
+    const { tree, client } = await renderCalendar(<CalendarScreen />)
     await press(points(tree.root)[16]!)
+    await settle(client)
     expect(tree.root.findAll((node) => node.props.testID === 'calendar-grid')).toHaveLength(0)
     expect(texts(tree.root)).toContain('August 17')
     expect(texts(tree.root)).toContain('Stretch')
@@ -118,6 +122,37 @@ describe('CalendarScreen on the phone', () => {
     await press(buttonNamed(tree.root, 'common.goBack'))
     expect(tree.root.findAll((node) => node.props.testID === 'calendar-grid')).not.toHaveLength(0)
     expect(tree.root.findAll((node) => node.props.testID === 'calendar-day-sync')).toHaveLength(0)
+  })
+
+  it('returns from the day page to the month with the back key of the phone', async () => {
+    const { tree } = await renderCalendar(<CalendarScreen />)
+    await press(points(tree.root)[16]!)
+    let handled = false
+    await act(() => { handled = dismissTopOverlay('system-back') })
+    expect(handled).toBe(true)
+    expect(tree.root.findAll((node) => node.props.testID === 'calendar-grid')).not.toHaveLength(0)
+    expect(dismissTopOverlay('system-back')).toBe(false)
+  })
+
+  it('keeps the grid and the day of a month to come that has habits', async () => {
+    month = { ...month, habits: [makeHabitScheduleItem({ id: 'stretch', title: 'Stretch', scheduledDates: ['2026-09-01'], children: [], hasSubHabits: false })] }
+    const { tree, client } = await renderCalendar(<CalendarScreen />)
+    await press(buttonNamed(tree.root, 'common.nextMonth'))
+    await settle(client)
+    expect(points(tree.root)).toHaveLength(30)
+    expect(texts(tree.root)).toEqual(expect.arrayContaining(['calendar.futureMonth', 'Stretch']))
+  })
+
+  it('keeps the arrows when a month does not load', async () => {
+    const { tree, client } = await renderCalendar(<CalendarScreen />)
+    monthStatus = 400
+    await press(buttonNamed(tree.root, 'common.previousMonth'))
+    await settle(client)
+    expect(texts(tree.root)).toContain('calendar.loadError')
+    monthStatus = 200
+    await press(buttonNamed(tree.root, 'common.nextMonth'))
+    await settle(client)
+    expect(points(tree.root)).toHaveLength(31)
   })
 
   it('shows three figures of the month with their names', async () => {
@@ -178,7 +213,7 @@ describe('CalendarScreen on the phone', () => {
 
   it('gives the page a new scroller on a view switch so that it starts at the top', async () => {
     const { tree, client } = await renderCalendar(<CalendarScreen />)
-    const scroller = () => tree.root.findAll((node) => String(node.type) === 'ScrollView' && !node.props.horizontal && typeof node.props.onScroll === 'function')[0]
+    const scroller = () => tree.root.findAll((node) => ['ScrollView', 'FlatList'].includes(String(node.type)) && !node.props.horizontal && typeof node.props.onScroll === 'function')[0]
     const before = scroller()
     await press(radios(tree.root)[1]!)
     await settle(client)
@@ -208,6 +243,21 @@ describe('CalendarScreen on the phone', () => {
     expect(named[16]).toContain('calendar.dayCell.readOnly')
     expect(named[14]).not.toContain('calendar.dayCell.readOnly')
     expect(named[0]).toContain('calendar.dayCell.notScheduled')
+  })
+
+  it('reads the state of a day by the day of the account, not of the device', async () => {
+    server.profile = { ...server.profile, timeZone: 'Pacific/Kiritimati' }
+    const { tree } = await renderCalendar(<CalendarScreen />)
+    await press(points(tree.root)[14]!)
+    const names = tree.root.findAll((node) => typeof node.props.accessibilityLabel === 'string').map((node) => String(node.props.accessibilityLabel))
+    expect([...names, ...texts(tree.root)].join('|')).toContain('calendar.status.missed')
+  })
+
+  it('says that an event with no hour takes the whole day in the agenda', async () => {
+    const event = { id: 'trip', title: 'Trip', description: null, startDate: '2026-08-15', startTime: null, endTime: null, isRecurring: false, recurrenceRule: null, reminders: [] }
+    const { tree } = await renderCalendar(<CalendarAgendaView startDate={new Date(2026, 7, 15)} dayMap={new Map()} events={[event]} displayTime={(time) => time} todayKey="2026-08-15" nowTime={null} showEventSource={false} onImportEvent={vi.fn()} />)
+    expect(texts(tree.root)).toEqual(expect.arrayContaining(['Trip', 'calendar.timeGrid.allDay']))
+    expect(texts(tree.root)).not.toContain('calendar.timeGrid.noSetTime')
   })
 
   it('hides the recurring habits from the month when the habit switch is turned off', async () => {
