@@ -63,13 +63,12 @@ export function HabitSentence({ view, schedule, text, proposed, onOpen }: Readon
   const label = (part: OnboardingQuestionStep, value: string) => t('onboarding.flow.sentence.change', { part: t(`onboarding.flow.guided.summary.${part}`), value })
   const { hasTime, question, cadenceShown, timeShown } = shapeOf(view, schedule)
   const timeText = hasTime ? text.time : t('onboarding.flow.when.anyTime')
-  const comma = t('onboarding.flow.sentence.timeComma')
   return (
     <View accessibilityRole="header">
       <Sentence>
         {t('onboarding.flow.sentence.want')}
         <SentenceWord label={label('what', text.habit)} end={cadenceShown ? undefined : '.'} onPress={() => onOpen('what')}>{text.habit}</SentenceWord>
-        {cadenceShown ? <SentenceWord label={label('mode', text.cadence)} active={DETAIL_VIEWS.includes(view)} offer={proposed} end={(timeShown ? comma : '.') || undefined} onPress={() => onOpen('mode')}>{text.cadence}</SentenceWord> : null}
+        {cadenceShown ? <SentenceWord label={label('mode', text.cadence)} active={DETAIL_VIEWS.includes(view)} offer={proposed} end={(timeShown ? (hasTime ? t('onboarding.flow.sentence.timeComma') : ',') : '.') || undefined} onPress={() => onOpen('mode')}>{text.cadence}</SentenceWord> : null}
         {timeShown && hasTime ? t('onboarding.flow.sentence.timeLead') : null}
         {timeShown ? <SentenceWord label={label('time', timeText)} active={view === 'time'} offer={proposed && hasTime} end="." onPress={() => onOpen('time')}>{timeText}</SentenceWord> : null}
         {question ? <SentenceQuestion>{t(QUESTION_KEY[question])}</SentenceQuestion> : null}
