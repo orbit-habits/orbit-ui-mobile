@@ -29,7 +29,7 @@ interface CalendarEventStateInputs {
 interface CalendarEventAdapters<Calendars extends { data: readonly unknown[] | undefined }, Events extends CalendarEventsQuery> {
   useCalendars: (options: { enabled: boolean }) => Calendars
   useCalendarEvents: (options: { enabled: boolean; timeZone: string | null }) => Events
-  useCalendarAutoSyncState: (options: { enabled: boolean; initialData: CalendarAutoSyncState | undefined }) => unknown
+  useCalendarAutoSyncState: (options: { enabled: boolean; initialData: CalendarAutoSyncState | undefined }) => { data: CalendarAutoSyncState | undefined }
   useShowRecurring: () => boolean
   useCallback: (callback: () => void, dependencies: readonly unknown[]) => () => void
 }
@@ -45,11 +45,11 @@ export function createUseCalendarEventState<Calendars extends { data: readonly u
   openOrbitPro: () => void
 } {
   return function useCalendarEventState({ hasProAccess, timeZone, autoSyncState, profile, closeSheet, setIsDayDetailOpen, router }) {
-    const { data: connectedCalendars } = useCalendars({ enabled: hasProAccess })
+    const { data: calendarConnection } = useCalendarAutoSyncState({ enabled: hasProAccess, initialData: autoSyncState })
+    const { data: connectedCalendars } = useCalendars({ enabled: hasProAccess && calendarConnection?.hasGoogleConnection === true })
     const showEventSource = (connectedCalendars?.length ?? 0) > 1
     const showRecurring = useShowRecurring()
     const { data: calendarEventsResult, isPending, error, refetch: refetchCalendarEvents } = useCalendarEvents({ enabled: hasProAccess, timeZone })
-    useCalendarAutoSyncState({ enabled: hasProAccess, initialData: autoSyncState })
     const calendarEventsState = resolveCalendarEventsDisplayState({
       profileReady: Boolean(profile), enabled: hasProAccess, isPending, error, resultStatus: calendarEventsResult?.status,
     })
