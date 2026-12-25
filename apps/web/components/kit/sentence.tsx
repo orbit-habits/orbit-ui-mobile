@@ -5,13 +5,35 @@ import type { SentenceProps, SentenceQuestionProps, SentenceWordProps } from '@o
 import { isShortValue, keepNumbersWhole } from '@orbit/shared/utils'
 
 const LONG_SENTENCE_WORDS = 3
+const ACTIVE_WORD = '[aria-expanded="true"]'
 
+function fitToLongestLine(word: HTMLElement | null) {
+  if (!word) return
+  word.style.width = ''
+  const text = document.createRange()
+  text.selectNodeContents(word)
+  const lines = [...text.getClientRects()]
+  if (new Set(lines.map((line) => Math.round(line.top))).size < 2) return
+  const scale = word.getBoundingClientRect().width / word.offsetWidth
+  const longest = (Math.max(...lines.map((line) => line.right)) - Math.min(...lines.map((line) => line.left))) / scale
+  const { paddingLeft, paddingRight } = getComputedStyle(word)
+  word.style.width = `${Math.ceil(longest + Number.parseFloat(paddingLeft) + Number.parseFloat(paddingRight))}px`
+}
+
+/** The word in change is one block. A block with a line break takes the whole row, so it gets the width of its longest line. */
 export function Sentence({ children }: Readonly<SentenceProps>) {
   const line = useRef<HTMLParagraphElement>(null)
   useLayoutEffect(() => {
     const element = line.current!
+    const fit = new ResizeObserver(() => { fitToLongestLine(element.querySelector(ACTIVE_WORD)) })
+    fit.observe(element)
+    return () => { fit.disconnect() }
+  }, [])
+  useLayoutEffect(() => {
+    const element = line.current!
     element.classList.toggle('k-many', element.querySelectorAll('[data-sentence-word]').length >= LONG_SENTENCE_WORDS)
-    const active = element.querySelector<HTMLElement>('[aria-expanded="true"]')
+    const active = element.querySelector<HTMLElement>(ACTIVE_WORD)
+    fitToLongestLine(active)
     if (!active || element.scrollHeight <= element.clientHeight + 2) return
     const { lineHeight, paddingTop } = getComputedStyle(element)
     const [row, air] = [Number.parseFloat(lineHeight), Number.parseFloat(paddingTop)]

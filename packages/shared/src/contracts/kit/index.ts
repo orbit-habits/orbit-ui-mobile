@@ -154,6 +154,8 @@ export interface ToolPillProps {
   name?: string
   /** The pill opens a dialog. */
   popup?: boolean
+  /** Set for a pill that opens a part of the screen in place: a press on an open one closes it. */
+  expanded?: boolean
   /** The words are a guess of Orbit, and not yet the choice of the person. */
   proposed?: boolean
   /** A sentence for a screen reader, read after the name: the reason that the value is a guess. */

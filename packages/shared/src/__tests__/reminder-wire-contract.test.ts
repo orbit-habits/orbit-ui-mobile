@@ -84,7 +84,7 @@ describe('serialized reminder response boundaries', () => {
     const editor = buildEditHabitFormState(habit)
     expect(editor.formValues.scheduledReminders).toEqual(clocks.scheduledReminders)
     const rows = buildHabitDetailReminderRows(habit, (key) => key)
-    expect(rows.map((row) => row.label)).toEqual(['habits.detail.reminderSameDay', 'habits.detail.reminderDayBefore'])
+    expect(rows.map((row) => row.label)).toEqual(['habits.detail.reminderDayBefore', 'habits.detail.reminderSameDay'])
   })
 
   it('normalizes scheduled sync independently of relative sync validation', () => {

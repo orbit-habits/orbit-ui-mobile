@@ -7,7 +7,6 @@ import { formatLocaleDate } from '@orbit/shared/utils'
 import { QuestionControls } from '@/components/chat/question-controls'
 import { HabitEmojiSelector } from '@/components/habits/habit-form-fields/habit-emoji-selector'
 import { HabitMonthDaysField } from '@/components/habits/habit-form-fields/habit-month-days-field'
-import { ScheduledReminderSection } from '@/components/habits/habit-form-fields/scheduled-reminder-section'
 import { createStyles } from '@/components/habits/habit-form-fields/styles'
 import { DateField } from '@/components/ui/date-field'
 import { RadioRow } from '@/components/ui/select-check'
@@ -56,8 +55,6 @@ const controls: readonly { name: string; width: number; render: () => ReactEleme
     open: (tree) => { openPicker(tree); press(tree, smileys) }, control: smileys },
   { name: 'emoji option', width: 2, render: () => <HabitEmojiSelector selectedEmoji="😀" styles={createStyles(tokens)} onSelect={vi.fn()} />,
     open: openPicker, control: (props) => props.accessibilityLabel === 'habits.form.emoji: 😀' },
-  { name: 'reminder option', width: 1, render: () => <ScheduledReminderSection tokens={tokens} reminderEnabled scheduledReminders={[]} onSetScheduledReminders={vi.fn()} onValidationError={vi.fn()} />,
-    control: (props) => props.accessibilityLabel === 'habits.form.scheduledReminderSameDay' && props.accessibilityRole === 'radio' },
   { name: 'month day', width: 1.5, render: () => <HabitMonthDaysField visible monthDays={[1]} anchorDay={1} quantity={1} onToggle={vi.fn()} />, control: (props) => props.accessibilityLabel === '1' && props.accessibilityRole === 'button' },
   { name: 'radio row', width: 1.5, render: () => <RadioRow label="Radio" selected onSelect={vi.fn()} />, control: (props) => props.accessibilityRole === 'radio' },
   { name: 'disabled radio row', width: 1.5, render: () => <RadioRow label="Radio" selected disabled reason="Sending" />, control: (props) => props.accessibilityRole === 'radio' },

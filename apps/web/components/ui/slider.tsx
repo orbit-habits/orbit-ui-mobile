@@ -1,21 +1,32 @@
 'use client'
 
+import type { PointerEvent } from 'react'
 import * as Primitive from '@radix-ui/react-slider'
 import type { SliderProps } from '@orbit/shared/contracts/forms'
-import { questionSliderTick, questionSliderValueAtTick } from '@orbit/shared/types/question-block'
+import { TOUCH_TARGET_MIN } from '@orbit/shared/theme'
+import { questionSliderTick, questionSliderValue, questionSliderValueAtTick } from '@orbit/shared/types/question-block'
+import { useTrackTouch } from '@/hooks/use-track-touch'
 
 export function Slider({ label, value, valueText, min, max, step, disabled, onChange }: Readonly<SliderProps>) {
   const tickCount = questionSliderTick(max, min, step)
   const tick = questionSliderTick(value ?? min, min, step)
   const select = (next: number) => onChange(questionSliderValueAtTick(min, step, next))
+  const touch = useTrackTouch((event: PointerEvent) => {
+    const { left, width } = event.currentTarget.getBoundingClientRect()
+    onChange(questionSliderValue(min, max, step, (event.clientX - left - TOUCH_TARGET_MIN / 2) / (width - TOUCH_TARGET_MIN)))
+  })
+  // WHY: the library moves the value at the first touch, also when that finger scrolls the page, and it leaves a prevented event alone. https://github.com/radix-ui/primitives/blob/main/packages/react/slider/src/slider.tsx
+  const own = (handle: (event: PointerEvent) => void) => (event: PointerEvent) => { event.preventDefault(); if (!disabled) handle(event) }
   return <Primitive.Root disabled={disabled} min={0} max={tickCount} step={1} value={[tick]}
-    onValueChange={values => select(values[0]!)} onPointerUp={() => { if (!disabled) select(tick) }}
+    onValueChange={values => select(values[0]!)}
+    onPointerDown={own((event) => { event.currentTarget.querySelector<HTMLElement>('[role="slider"]')?.focus({ preventScroll: true }); touch.onPointerDown(event) })}
+    onPointerMove={own(touch.onPointerMove)} onPointerUp={own(touch.onPointerUp)}
     onKeyDown={event => {
       if (disabled) return
       if (event.key === 'Home') { event.preventDefault(); select(0) }
       if (event.key === 'End') { event.preventDefault(); select(tickCount) }
       if (event.key === ' ' || event.key === 'Enter') { event.preventDefault(); select(tick) }
-    }} className="relative flex min-h-[var(--touch-min)] w-full touch-none items-center px-6 data-[disabled]:opacity-60">
+    }} className="relative flex min-h-[var(--touch-min)] w-full touch-pan-y items-center px-6 data-[disabled]:opacity-60">
     <Primitive.Track className="relative h-1 w-full grow rounded-full bg-[var(--fg-3)]">
       <Primitive.Range className="absolute h-full rounded-full bg-[var(--primary)]" />
     </Primitive.Track>

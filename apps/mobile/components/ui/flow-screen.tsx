@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, type ReactNode } from 'react'
-import { Keyboard, Modal, StyleSheet, View } from 'react-native'
+import { Keyboard, Modal, Platform, StyleSheet, TextInput, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { SPACING } from '@orbit/shared/theme'
 import { SceneHost } from '@/components/scene'
@@ -7,6 +7,7 @@ import { AppToast } from '@/components/ui/app-toast'
 import { FlowWindowProvider, type FlowWindowResultClose } from '@/components/ui/flow-window'
 import { OrbitOverlayLayer } from '@/components/ui/orbit-overlay-layer'
 import { KeyboardAwareView } from '@/components/ui/keyboard-aware-scroll-view'
+import { closeOnBack } from '@/lib/modal-back'
 import { createTokensV2 } from '@/lib/theme'
 import { usePrefersReducedMotion } from '@/lib/motion'
 import { useAppTheme } from '@/lib/use-app-theme'
@@ -22,6 +23,19 @@ interface FlowScreenProps {
   onDismissed?: () => void
   result?: ReactNode
   children: ReactNode
+}
+
+const WINDOW_FOCUS_MS = 250
+
+function openKeyboard() {
+  if (Platform.OS !== 'android') return
+  // WHY: Android ignores a request for the keyboard until the new window has the focus, and a Modal gives no event for that moment. https://developer.android.com/develop/ui/views/touch-and-input/keyboard-input/visibility#ShowReliably
+  setTimeout(() => {
+    const field = TextInput.State.currentlyFocusedInput() as ReturnType<typeof TextInput.State.currentlyFocusedInput> | null
+    if (!field || Keyboard.isVisible()) return
+    field.blur()
+    field.focus()
+  }, WINDOW_FOCUS_MS)
 }
 
 function useOpenOverlay(open: boolean) {
@@ -69,7 +83,7 @@ export function FlowScreen({ label, onDismiss, presentation = 'overlay', open = 
   // WHY: the app shell already keeps a route above the keyboard, and no parent of a Modal does. https://reactnative.dev/docs/modal
   if (presentation === 'route') return <>{screen}{result}</>
   return (
-    <Modal visible={open} onDismiss={onDismissed} animationType={reducedMotion ? 'none' : 'fade'} statusBarTranslucent onRequestClose={() => (resultClose.current ?? onDismiss)()}>
+    <Modal visible={open} onDismiss={onDismissed} animationType={reducedMotion ? 'none' : 'fade'} statusBarTranslucent onShow={openKeyboard} onRequestClose={() => closeOnBack(resultClose.current ?? onDismiss)}>
       <SceneHost playing={open}>
         <OrbitOverlayLayer>
           <FlowWindowProvider value={resultClose}>

@@ -11,7 +11,6 @@ function occurrences(text: string, needle: string) {
 
 const HABIT_FILES = [
   'components/habits/habit-form-fields/habit-emoji-selector.tsx',
-  'components/habits/habit-form-fields/reminder-section.tsx',
   'components/habits/habit-form-fields/tag-editor-row.tsx',
   'components/habits/habit-checklist.tsx',
   'components/habits/description-copy-button.tsx',
@@ -21,7 +20,6 @@ const HABIT_FILES = [
   'components/ui/field-trigger.tsx',
   'components/ui/select.tsx',
   'components/ui/time-field.tsx',
-  'components/habits/habit-form-fields/scheduled-reminder-section.tsx',
   'components/habits/habit-form-fields/tag-picker-row.tsx',
   'components/shell/shell-wide.tsx',
   'components/shell/sidebar-account.tsx',
@@ -115,7 +113,6 @@ describe('habit form and frequency picker motion tokens', () => {
 
 
   it.each([
-    'components/habits/habit-form-fields/reminder-section.tsx',
     'components/habits/habit-form-fields/tag-editor-row.tsx',
     ])('%s fields share the text field hover transition', (path) => {
     const text = source(path)
@@ -170,15 +167,6 @@ describe('habit form and frequency picker motion tokens', () => {
 
   it.each(PRESS_FILL_FILES)('%s gives every hover fill the matching press fill, so a touch press paints it', (path) => {
     expect(hoverFillsWithoutPress(source(path))).toEqual([])
-  })
-
-  it.each([
-    ['components/habits/habit-form-fields/reminder-section.tsx', 3],
-    ['components/habits/habit-form-fields/scheduled-reminder-section.tsx', 1],
-  ] as const)('%s presses its remove, preset and custom buttons with the eased scale its mobile mirror uses', (path, count) => {
-    const text = source(path)
-    expect(text).not.toContain('transition-colors duration-[var(--dur-hover-control)] ease-[var(--ease-standard)]"')
-    expect(text.match(/className=[{"`]+habit-control-motion [^"`]*active:scale-\[0\.96\]/g)).toHaveLength(count)
   })
 
   it('fills the time field picker and clear buttons on hover and press with the neutral hover role and eases their scale', () => {

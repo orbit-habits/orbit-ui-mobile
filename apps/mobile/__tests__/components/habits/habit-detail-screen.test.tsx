@@ -118,7 +118,6 @@ vi.mock('@/hooks/use-correct-habit-dose', () => ({ useCorrectHabitDose: () => ({
 const mocks = vi.hoisted(() => ({
   screenFocused: true,
   realTimeField: false,
-  realReminderSections: false,
   realHeaderRing: false,
   logs: [] as HabitLog[],
   metrics: {} as HabitMetrics,
@@ -451,20 +450,6 @@ vi.mock('@/components/habits/use-linkable-goals', () => ({
 vi.mock('@/hooks/use-reminder-permission', () => ({
   useReminderPermission: (_enabled: boolean, onToggleReminder: () => void) => ({ toggleReminder: onToggleReminder, showNotice: false, openSettings: vi.fn() }),
 }))
-vi.mock('@/components/habits/habit-form-fields/reminder-section', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@/components/habits/habit-form-fields/reminder-section')>()
-  const mockSection = ({ children, onReminderTimesChange }: { children?: React.ReactNode; onReminderTimesChange: (offsets: number[]) => void }) => React.createElement('ReminderSection', { testID: 'offset-reminders', onReminderTimesChange }, children)
-  return {
-    ReminderSection: (props: React.ComponentProps<typeof actual.ReminderSection>) => mocks.realReminderSections ? <actual.ReminderSection {...props} /> : mockSection(props),
-  }
-})
-vi.mock('@/components/habits/habit-form-fields/scheduled-reminder-section', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@/components/habits/habit-form-fields/scheduled-reminder-section')>()
-  const mockSection = ({ onSetScheduledReminders }: { onSetScheduledReminders: (scheduled: { when: 'same_day'; time: string }[]) => void }) => React.createElement('ScheduledReminderSection', { testID: 'scheduled-reminders', onSetScheduledReminders, onRemoveScheduledReminders: () => onSetScheduledReminders([]) })
-  return {
-    ScheduledReminderSection: (props: React.ComponentProps<typeof actual.ScheduledReminderSection>) => mocks.realReminderSections ? <actual.ScheduledReminderSection {...props} /> : mockSection(props),
-  }
-})
 vi.mock('@/components/habits/habit-checklist', () => ({
   HabitChecklist: ({ interactive, editable, onToggle, onClear }: { interactive: boolean; editable: boolean; onToggle: (index: number) => void; onClear: () => void }) => React.createElement('HabitChecklist', { testID: 'habit-checklist', interactive, editable, onToggle, onClear }),
 }))
@@ -499,7 +484,6 @@ describe('HabitDetailScreen', () => {
     mocks.removeStorage.mockReset().mockResolvedValue(undefined)
     queryClient.clear()
     mocks.realTimeField = false;
-    mocks.realReminderSections = false;
     vi.useFakeTimers()
     vi.setSystemTime(new Date(2026, 7, 29, 12))
     clearOfflineQueue()

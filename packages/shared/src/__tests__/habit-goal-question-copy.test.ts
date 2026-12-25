@@ -23,7 +23,7 @@ const HABIT_FORM_QUESTIONS = [
   'habits.form.unit', 'habits.flow.optional.checklist', 'habits.flow.optional.subHabits', 'habits.flow.optional.avoid',
   'habits.flow.optional.slipAlert', 'habits.flow.optional.endDate', 'habits.form.endDateQuestion',
   'habits.form.dueEndTime', 'habits.form.reminderCustomLabel', 'habits.form.reminderCustomUnit', 'habits.form.reminderDirection',
-  'habits.form.repeatStart', 'habits.form.repeatInterval', 'habits.form.repeatAllDay', 'habits.form.repeatActiveStart',
+  'habits.form.repeatStart', 'habits.form.repeatInterval', 'habits.form.repeatActiveStart',
   'habits.form.repeatActiveEnd', 'habits.form.scheduledReminder', 'habits.form.scheduledReminderTime',
 ] as const
 

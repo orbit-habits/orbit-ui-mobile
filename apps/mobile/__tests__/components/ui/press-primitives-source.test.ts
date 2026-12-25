@@ -34,8 +34,6 @@ const LISTED_PRESS_CONTROLS = [
   'components/habits/habit-checklist.tsx',
   'components/habits/selection-tray.tsx',
   'components/habit-list/habit-drill.tsx',
-  'components/habits/habit-form-fields/reminder-section.tsx',
-  'components/habits/habit-form-fields/scheduled-reminder-section.tsx',
   'components/habits/create-habit-modal/sub-habit-editor.tsx',
   'components/shell/composer.tsx',
   'components/message-bubble.tsx',

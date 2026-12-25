@@ -113,7 +113,6 @@ interface TimeEntryProps {
   onClear?: () => void
   onFocus: () => void
   onOpenPicker: () => void
-  onSubmit?: () => void
   open: boolean
   placeholder?: string
   proposed?: { label: string }
@@ -132,7 +131,7 @@ function TimeEntry(props: Readonly<TimeEntryProps>) {
   const {
     canClear, clearLabel, descriptionId, disabled, error, hint, inputId, inputValue,
     label, onBlur, onChange, onClear, onFocus, onOpenPicker, open, placeholder,
-    proposed, selectTimeLabel, usesNumericKeyboard, onSubmit,
+    proposed, selectTimeLabel, usesNumericKeyboard,
   } = props
   const isProposed = Boolean(proposed)
   return (
@@ -147,7 +146,6 @@ function TimeEntry(props: Readonly<TimeEntryProps>) {
             onChange={onChange}
             onFocus={onFocus}
             onBlur={onBlur}
-            onKeyDown={(event) => { if (event.key === 'Enter' && onSubmit) { event.preventDefault(); onSubmit() } }}
             disabled={disabled}
             placeholder={placeholder}
             inputMode={usesNumericKeyboard ? 'numeric' : 'text'}
@@ -200,7 +198,6 @@ export function TimeField({
   onClear,
   onTyping,
   commitTypedClearOnBlur = false,
-  commitOnBlur = false,
   placeholder,
   ariaLabel,
   hourCycle,
@@ -220,7 +217,7 @@ export function TimeField({
   const descriptionId = useId()
   const { sheetRef, closeSheet } = useSheetHost()
   const { inputValue, open, setOpen, pickerDraft, setPickerDraft, beginTyping, changeText, finishTyping, openPicker, applyDraft } = useTimeField({
-    value, hourCycle: resolvedHourCycle, disabled, commitOnBlur, commitTypedClearOnBlur, onChange, onClear, onTyping, closeSheet,
+    value, hourCycle: resolvedHourCycle, disabled, commitTypedClearOnBlur, onChange, onClear, onTyping, closeSheet,
   })
 
   const canClear = !disabled && value.length > 0 && onClear != null
@@ -239,7 +236,6 @@ export function TimeField({
         inputValue={inputValue}
         label={resolvedLabel}
         onBlur={finishTyping}
-        onSubmit={commitOnBlur ? finishTyping : undefined}
         onChange={(event) => changeText(event.target.value)}
         onClear={onClear}
         onFocus={beginTyping}

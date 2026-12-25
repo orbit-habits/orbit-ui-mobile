@@ -198,7 +198,6 @@ interface TimeEntryProps {
   onClear?: () => void
   onFocus: () => void
   onOpenPicker: () => void
-  onSubmit?: () => void
   placeholder?: string
   proposed?: { label: string }
   selectTimeLabel: string
@@ -226,7 +225,6 @@ function TimeEntry({
   onClear,
   onFocus,
   onOpenPicker,
-  onSubmit,
   placeholder,
   proposed,
   selectTimeLabel,
@@ -258,7 +256,6 @@ function TimeEntry({
             accessibilityState={{ disabled }}
             onFocus={onFocus}
             onBlur={onBlur}
-            onSubmitEditing={onSubmit}
             placeholderTextColor={tokens.fg3}
             selectionColor={tokens.primaryText}
             cursorColor={tokens.primaryText}
@@ -309,7 +306,6 @@ export function TimeField({
   onClear,
   onTyping,
   commitTypedClearOnBlur = false,
-  commitOnBlur = false,
   placeholder,
   accessibilityLabel,
   hourCycle,
@@ -328,7 +324,7 @@ export function TimeField({
   const resolvedLabel = label ?? accessibilityLabel ?? placeholder ?? t('common.selectTime')
   const { sheetRef, closeSheet } = useSheetHost()
   const { inputValue, open, setOpen, pickerDraft, setPickerDraft, beginTyping, changeText, finishTyping, clearField, openPicker, applyDraft } = useTimeField({
-    value, hourCycle: resolvedHourCycle, disabled, commitOnBlur, commitTypedClearOnBlur, onChange, onClear, onTyping, closeSheet,
+    value, hourCycle: resolvedHourCycle, disabled, commitTypedClearOnBlur, onChange, onClear, onTyping, closeSheet,
   })
   const [focused, setFocused] = useState(false)
 
@@ -350,7 +346,6 @@ export function TimeField({
           setFocused(false)
           finishTyping()
         }}
-        onSubmit={commitOnBlur ? finishTyping : undefined}
         onChange={changeText}
         onClear={clearField}
         onFocus={() => {

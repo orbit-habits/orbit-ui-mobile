@@ -165,8 +165,6 @@ export function CreateHabitModal({
   const router = useRouter()
   const isFocused = useIsFocused()
   const translate = allowanceText
-  const { currentScheme, currentTheme } = useAppTheme()
-  const tokens = createTokensV2(currentScheme, currentTheme)
   const createHabit = useCreateHabit()
   const createSubHabit = useCreateSubHabit()
   const suggestion = useHabitSuggestion()
@@ -651,7 +649,6 @@ export function CreateHabitModal({
         onUpdateSubHabit={updateSubHabitValue}
         onRemoveSubHabit={removeSubHabit}
         onAddSubHabit={addSubHabit}
-        tokens={tokens}
       />
     ),
     }

@@ -1,6 +1,7 @@
 import { __focusHost, __getFocusedNativeTag, __getNativeHost, __setWindowDimensions } from '@/test-mocks/react-native'
 import { __getEventHost, __nextTask } from '@/__tests__/support/focus-event'
 import { measureProfileRow } from '@/__tests__/support/profile-row-geometry'
+import { trackTouch } from '@/__tests__/support/track-touch'
 import { afterEach, expect, it, vi } from 'vitest'
 import { AccessibilityInfo, StyleSheet, Text, TextInput, type StyleProp, type TextStyle, type ViewStyle } from 'react-native'
 import type { ComponentProps } from 'react'
@@ -27,12 +28,11 @@ type NativeNode = ReactTestInstance & { props: {
   accessibilityValue: { now: number; text: string }
   onPress: () => void
   onLayout: (event: { nativeEvent: { layout: { width: number } } }) => void
-  onResponderGrant: (event: { nativeEvent: { locationX: number } }) => void
-  onResponderMove: (event: { nativeEvent: { locationX: number } }) => void
   onAccessibilityAction: (event: { nativeEvent: { actionName: string } }) => void
   onKeyDown: (event: { nativeEvent: { key: string } }) => void
 } }
 let tree: ReactTestRenderer & { toJSON: () => unknown; unmount: () => void }
+const sliderTouch = () => trackTouch(tree.root, roles('slider')[0]!.props.accessibilityLabel!)
 const interaction = (overrides: Partial<BlockAnswerInteraction> = {}): BlockAnswerInteraction => ({ isOnline: true, isSending: false, atMessageLimit: false, allowance: 5, send: vi.fn(() => Promise.resolve({ ok: true as const })), ...overrides })
 async function mount(props: Partial<QuestionBlockProps> = {}) { await renderer.act(() => { tree = renderer.create(<QuestionBlock block={block} interaction={interaction()} {...props} />) }) }
 function roles(role: string) { return tree.root.findAll(node => typeof node.type === 'string' && (node.props.accessibilityRole === role || node.props.role === role)) as NativeNode[] }
@@ -76,7 +76,7 @@ async function complete() {
   await press(roles('radio').find(node => node.props.accessibilityLabel === '3')!)
   await show('duration')
   await renderer.act(() => roles('slider')[0]!.props.onLayout({ nativeEvent: { layout: { width: 248 } } }))
-  await renderer.act(() => roles('slider')[0]!.props.onResponderGrant({ nativeEvent: { locationX: 124 } }))
+  await renderer.act(() => sliderTouch().press.onDeactivate!({ x: 124, canceled: false }))
   await show('reminder')
   await press(roles('radio').find(node => node.props.accessibilityLabel?.startsWith(en.common.no))!)
 }
@@ -138,7 +138,7 @@ it('uses primitive accessibility adjustments, native keyboard input and touch dr
   await renderer.act(() => roles('slider')[0]!.props.onKeyDown({ nativeEvent: { key: 'ArrowLeft' } }))
   expect(roles('slider')[0]!.props.accessibilityValue.now).toBeCloseTo(-0.3)
   await renderer.act(() => roles('slider')[0]!.props.onLayout({ nativeEvent: { layout: { width: 248 } } }))
-  await renderer.act(() => roles('slider')[0]!.props.onResponderMove({ nativeEvent: { locationX: 224 } }))
+  await renderer.act(() => sliderTouch().drag.onUpdate!({ x: 224 }))
   expect(roles('slider')[0]!.props.accessibilityValue.now).toBeCloseTo(0.3)
 })
 it.each(['keyboard', 'accessibility'])('steps an offset decimal slider in both directions using %s', async mode => {

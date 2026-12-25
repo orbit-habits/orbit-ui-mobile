@@ -75,6 +75,9 @@ if (typeof window !== 'undefined') {
   } })
 }
 
+// WHY: jsdom has no layout, so a range of text has no lines. https://github.com/jsdom/jsdom#unimplemented-parts-of-the-web-platform
+if (typeof Range !== 'undefined' && !('getClientRects' in Range.prototype)) Object.defineProperty(Range.prototype, 'getClientRects', { configurable: true, value: () => [] })
+
 // WHY: jsdom has no Web Animations API. The double stands on HTMLElement, so that motion, which reads Element.prototype, keeps its own timer. https://github.com/motiondivision/motion/blob/main/packages/motion-dom/src/animation/waapi/supports/waapi.ts
 if (typeof HTMLElement !== 'undefined' && !('animate' in Element.prototype)) {
   // WHY: jsdom has no layout, so a row of a long list would measure 0 and the list would never fill its window. https://github.com/jsdom/jsdom#unimplemented-parts-of-the-web-platform

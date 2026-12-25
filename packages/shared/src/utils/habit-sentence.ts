@@ -255,11 +255,12 @@ export function habitSentenceInputFromForm(values: Readonly<HabitSentenceFormVal
   const cadence = schedule ? formatHabitCadence(schedule, locale, translate) : ''
   const dated = !values.isGeneral && dueDate !== ''
   const join = (items: string[]) => formatConjunctionList(items, locale)
+  const joinWhole = (items: string[]) => join(items.map((item) => item.replaceAll(' ', '\u00a0')))
   let reminders = ''
   if (values.reminderEnabled) {
     if (values.repeatReminder) reminders = translate('habits.flow.reminderKind.repeat').toLowerCase()
     else if (!values.isGeneral && (values.scheduledReminders?.length ?? 0) > 0) reminders = translate('habits.flow.reminderKind.scheduled').toLowerCase()
-    else if (dueTime) reminders = describeReminderTimes(context.reminderTimes, translate, join)
+    else if (dueTime) reminders = describeReminderTimes(context.reminderTimes, translate, joinWhole)
   }
   return {
     title: values.title ?? '',
