@@ -1,47 +1,16 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import postcss from 'postcss'
 import { describe, expect, it, vi } from 'vitest'
 import { SubHabitEditor } from '@/components/habits/create-habit-modal/sub-habit-editor'
-import { ReminderSection } from '@/components/habits/habit-form-fields/reminder-section'
 import { TagEditorRow } from '@/components/habits/habit-form-fields/tag-editor-row'
-
-vi.mock('@/hooks/use-push-subscriptions', () => ({
-  usePushSubscriptions: () => ({ count: 0, max: 5, isCurrentDeviceRegistered: false, isLoading: false, isError: false }),
-}))
-
 
 vi.mock('next-intl', () => ({
   useTranslations: () => (key: string, values?: Record<string, unknown>) =>
     values ? `${key}(${JSON.stringify(values)})` : key,
 }))
-
-vi.mock('@/components/ui/select', () => ({
-  Select: ({
-    value,
-    options,
-    onChange,
-    label,
-  }: {
-    value: string
-    options: ReadonlyArray<{ value: string; label: string }>
-    onChange: (value: string) => void
-    label?: string
-  }) => (
-    <select aria-label={label} value={value} onChange={(event) => onChange(event.target.value)}>
-      {options.map((option) => (
-        <option key={option.value} value={option.value}>
-          {option.label}
-        </option>
-      ))}
-    </select>
-  ),
-}))
-
-const translate = (key: string, values?: Record<string, unknown>) =>
-  values ? `${key}(${JSON.stringify(values)})` : key
 
 const understandingLabels = {
   field: 'Describe the habit',
@@ -109,25 +78,6 @@ describe('habit form focus treatments', () => {
       .map(({ file }) => relative(process.cwd(), file))
 
     expect(offenders).toEqual([])
-  })
-
-  it('shows the design-system focus shadow on the custom reminder input', () => {
-    render(
-      <ReminderSection
-        reminderEnabled
-        reminderTimes={[]}
-        onReminderTimesChange={vi.fn()}
-        reminderLabel={String}
-        t={translate as Parameters<typeof ReminderSection>[0]['t']}
-      />,
-    )
-
-    fireEvent.click(screen.getByRole('button', { name: 'habits.form.reminderAdd' }))
-    fireEvent.click(screen.getByText('habits.form.reminderCustom'))
-
-    const input = screen.getByLabelText('habits.form.reminderCustomLabel')
-    expect(input).toHaveClass('focus-visible:outline-none')
-    expect(input).toHaveClass('focus-visible:shadow-[inset_0_0_0_2px_var(--primary)]')
   })
 
   it('shows the design-system focus shadow on the tag editor input', () => {

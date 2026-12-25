@@ -1114,7 +1114,7 @@ describe.each(['pt-BR', 'en'] as const)('the detail questions on Android in %s',
   })
 
   const formCopy = () => copy().habits.form
-  const removeActions = (tree: Tree) => tree.hosts().filter((node) => typeof node.props.onPress === 'function' && [formCopy().removeReminder, formCopy().removeScheduledReminder].includes(node.props.accessibilityLabel ?? ''))
+  const remindersOn = (tree: Tree) => tree.hosts().filter((node) => typeof node.props.onPress === 'function' && node.props.accessibilityRole === 'checkbox' && node.props.accessibilityState?.checked).map((node) => node.props.accessibilityLabel)
   async function toReminderKinds() {
     const tree = storedWithoutReminder()
     await openReminder(tree)
@@ -1122,47 +1122,37 @@ describe.each(['pt-BR', 'en'] as const)('the detail questions on Android in %s',
     await tap(tree, flowCopy().reminderKind.scheduled)
     return tree
   }
-  async function tapText(tree: Tree, text: string) {
-    const target = tree.hosts().find((node) => typeof node.props.onPress === 'function' && textIn(node) === text)
-    if (!target) throw new Error(`no control with the text ${text}`)
-    await act(async () => { press(target); await Promise.resolve() })
-  }
-  async function setTime(tree: Tree, label: string, value: string) {
-    await type(tree, label, value)
-    const input = tree.hosts().find((node) => (node.props as { onChangeText?: unknown }).onChangeText && node.props.accessibilityLabel === label)
-    await act(async () => { (input?.props as unknown as { onBlur?: () => void }).onBlur?.(); await Promise.resolve() })
-  }
-
   it('scenario 18: turns the reminder on with the default times and shows the permission notice', async () => {
     const tree = await toReminderKinds()
     expect(helpers().form.getValues('reminderEnabled')).toBe(true)
     expect(answersOf(tree).find((option) => option.props.accessibilityLabel === flowCopy().reminderKind.scheduled)?.props.accessibilityState?.checked).toBe(true)
     expect(state.reminderTimes).toEqual([0, 15])
-    expect(removeActions(tree)).toHaveLength(2)
+    expect(remindersOn(tree)).toEqual([formCopy().reminderAtTime, formCopy().reminder15min])
     expect(tree.hosts().some((node) => node.props.accessibilityLabel === formCopy().reminderPermissionNeeded)).toBe(true)
     tree.unmount()
   })
 
   it('scenario 18: adds an offset preset, then a custom offset before the time', async () => {
     const tree = await toReminderKinds()
-    await tapText(tree, formCopy().reminderAdd)
-    await tapText(tree, formCopy().reminder30min)
+    await tap(tree, formCopy().reminder30min)
     expect(state.reminderTimes).toEqual([30, 15, 0])
-    await tapText(tree, formCopy().reminderAdd)
-    await tapText(tree, formCopy().reminderCustom)
+    await tap(tree, formCopy().reminderAddOffset)
     await type(tree, formCopy().reminderCustomLabel, '45')
     await tap(tree, copy().common.add)
     expect(state.reminderTimes).toEqual([45, 30, 15, 0])
-    expect(removeActions(tree)).toHaveLength(4)
+    expect(remindersOn(tree)).toEqual([formCopy().reminderAtTime, formCopy().reminder15min, formCopy().reminder30min, `45 ${formCopy().reminderMinutes}`])
     tree.unmount()
   })
 
   it('scenario 18: adds a clock reminder for the day before', async () => {
     const tree = await toReminderKinds()
+    await tap(tree, formCopy().reminderAddClock)
     await tap(tree, formCopy().scheduledReminderDayBefore)
-    await setTime(tree, formCopy().scheduledReminderTime, '21:00')
-    expect(helpers().form.getValues('scheduledReminders')).toEqual([{ when: 'day_before', time: '21:00' }])
-    expect(removeActions(tree)).toHaveLength(3)
+    await tap(tree, flowCopy().time.freeLabel)
+    await type(tree, formCopy().scheduledReminderTime, '21:10')
+    await tap(tree, copy().common.add)
+    expect(helpers().form.getValues('scheduledReminders')).toEqual([{ when: 'day_before', time: '21:10' }])
+    expect(remindersOn(tree)).toEqual([formCopy().reminderAtTime, formCopy().reminder15min, formCopy().scheduledReminderDayBeforeAt.replace('{time}', '21:10')])
     tree.unmount()
   })
 
@@ -1172,8 +1162,8 @@ describe.each(['pt-BR', 'en'] as const)('the detail questions on Android in %s',
     expect(helpers().form.getValues('repeatReminder')).toMatchObject({ intervalMinutes: 30 })
     expect(state.reminderTimes).toEqual([])
     await tap(tree, formCopy().repeatAllDay)
-    await setTime(tree, formCopy().repeatActiveStart, '09:00')
-    await setTime(tree, formCopy().repeatActiveEnd, '18:00')
+    await type(tree, formCopy().repeatActiveStart, '09:00')
+    await type(tree, formCopy().repeatActiveEnd, '18:00')
     expect(helpers().form.getValues('repeatReminder')).toMatchObject({ intervalMinutes: 30, activeStart: '09:00', activeEnd: '18:00' })
     await primary(tree)
     expect(atSummary(tree)).toBe(true)

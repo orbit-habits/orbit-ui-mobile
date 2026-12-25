@@ -219,7 +219,6 @@ export function useReminderView({ flow, formHelpers, fields }: Readonly<ViewInpu
   const options = [...new Set([...REMINDER_CHOICES, ...times])].sort((a, b) => a - b).map((minutes) => ({ value: String(minutes), label: describeReminderTimes([minutes], (key, values) => t(key, values), (items) => formatConjunctionList(items, locale)) }))
   return {
     question: agreeHourArticle(t('habits.flow.reminder.question', { time: displayTime(formHelpers.form.watch('dueTime') ?? '') })),
-    line: t('habits.flow.reminder.line'),
     options: <Answers multiple label={t('habits.sentence.reminderChoices')} value={enabled ? times.map(String) : ['none']} onChange={toggle} options={[...options, { value: 'none', label: t('habits.flow.reminder.no') }]} />,
     primary: { label: t('habits.flow.continue'), onPress: () => flow.advance() },
     secondary: { label: t('habits.sentence.otherReminders'), icon: Bell, onPress: () => flow.open('reminderKind') },

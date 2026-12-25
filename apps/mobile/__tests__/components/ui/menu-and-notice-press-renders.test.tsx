@@ -14,14 +14,12 @@ import { ReminderPermissionNotice } from '@/components/habits/habit-form-fields/
 import { NotificationInbox } from '@/components/navigation/notification-inbox'
 import { SearchResult } from '@/components/search/search-results'
 import { PushNotificationsProvider } from '@/hooks/use-push-notifications'
-import { createTokensV2 } from '@/lib/theme'
 
 vi.mock('expo-crypto', () => ({ randomUUID: () => 'press-render' }))
 vi.mock('expo-device', () => ({ isDevice: true }))
 vi.mock('expo', async (importOriginal) => ({ ...(await importOriginal<typeof import('expo')>()), isRunningInExpoGo: () => false }))
 vi.mock('expo-router', () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn(), canGoBack: () => false }), usePathname: () => '/' }))
 
-const tokens = createTokensV2('purple', 'dark')
 
 const hosts = (tree: ReactTestRenderer, type: string) => tree.root.findAll((node) => String(node.type) === type)
 const buttons = (tree: ReactTestRenderer) => hosts(tree, 'Pressable')
@@ -40,7 +38,7 @@ const controls: Control[] = [
   { name: 'calendar options', element: <CalendarOptions onPickMonth={() => {}} />, find: labelled('calendar.options') },
   { name: 'pending operation item removal', element: <PendingOperationCard pendingOperation={makeEveningRoutinePreview('en')} onConfirmExecute={vi.fn()} onPrepareStepUp={vi.fn()} onVerifyStepUp={vi.fn()} onRevise={vi.fn()} />, find: labelled('chat.operation.remove') },
   { name: 'empty state action', element: <HabitListEmptyState variant="secondary" title="Empty" description="" actionLabel={en.common.all} onAction={vi.fn()} />, find: (tree) => buttons(tree).find((node) => node.findAll((child) => child.props.children === en.common.all).length > 0) },
-  { name: 'reminder permission notice', element: <ReminderPermissionNotice visible tokens={tokens} onPress={vi.fn()} />, find: (tree) => buttons(tree)[0] },
+  { name: 'reminder permission notice', element: <ReminderPermissionNotice visible onPress={vi.fn()} />, find: (tree) => buttons(tree)[0] },
 ]
 
 function Providers({ children }: Readonly<{ children: ReactNode }>) {

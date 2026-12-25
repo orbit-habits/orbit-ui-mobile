@@ -1,5 +1,5 @@
 import { Children, createContext, Fragment, isValidElement, useContext, useEffect, useEffectEvent, useRef, useState, type ReactElement, type ReactNode } from 'react'
-import { StyleSheet, Text, View, type TextStyle } from 'react-native'
+import { StyleSheet, Text, View, type TextProps, type TextStyle } from 'react-native'
 import Animated, { useAnimatedStyle } from 'react-native-reanimated'
 import type { SentenceProps, SentenceQuestionProps, SentenceWordProps } from '@orbit/shared/contracts/kit'
 import { isShortValue, keepNumbersWhole, lineParts } from '@orbit/shared/utils'
@@ -82,6 +82,16 @@ export function SentenceWord(props: Readonly<SentenceWordProps>): ReactElement {
   return props.active ? <WordInChange {...props} /> : <QuietWord {...props} />
 }
 
+function useLongestLine(text: string) {
+  const [longest, setLongest] = useState({ text, width: 0 })
+  const width = longest.text === text && longest.width > 0 ? longest.width : undefined
+  const measure: TextProps['onTextLayout'] = (event) => {
+    const { lines } = event.nativeEvent
+    if (width === undefined && lines.length > 1) setLongest({ text, width: Math.ceil(Math.max(...lines.map((line) => line.width))) + 1 })
+  }
+  return { width, measure }
+}
+
 function WordInChange({ children, label, end, disabled = false, onPress }: Readonly<SentenceWordProps>) {
   const tokens = usePaperTokens()
   const type = useContext(SentenceType)
@@ -89,12 +99,14 @@ function WordInChange({ children, label, end, disabled = false, onPress }: Reado
   const line = useContext(WordLine)
   const leave = useEffectEvent(() => line(null))
   useEffect(() => () => leave(), [])
+  const words = keepNumbersWhole(children)
+  const { width, measure } = useLongestLine(`${type.fontSize} ${words}`)
   const text = { ...type, lineHeight: Math.round(type.fontSize * 1.28) }
   return (
     <View onLayout={(event) => line(event.nativeEvent.layout.y)} style={[styles.tied, { marginRight: type.fontSize * SPACE }]}>
       <InsetFocusPressable ref={anchor} collapsable={false} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ expanded: true, disabled }} disabled={disabled} onPress={onPress}
         style={[styles.block, { backgroundColor: tokens.primary }]}>
-        <Text maxFontSizeMultiplier={KIT_FONT_SCALE} style={[text, { color: tokens.fgOnPrimary }]}>{keepNumbersWhole(children)}</Text>
+        <Text maxFontSizeMultiplier={KIT_FONT_SCALE} onTextLayout={measure} style={[text, { color: tokens.fgOnPrimary, width }]}>{words}</Text>
       </InsetFocusPressable>
       {end ? <Text maxFontSizeMultiplier={KIT_FONT_SCALE} accessible={false} importantForAccessibility="no" style={[type, { color: tokens.fg1 }]}>{end}</Text> : null}
     </View>

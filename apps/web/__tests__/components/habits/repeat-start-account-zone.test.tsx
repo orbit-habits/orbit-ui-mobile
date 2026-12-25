@@ -12,7 +12,7 @@ import { AccountClock } from '@/lib/account-clock'
 
 type InitialData = NonNullable<Parameters<typeof useHabitForm>[0]>['initialData']
 
-const repeating: InitialData = { title: 'Stretch', itemType: 'habit', isGeneral: true, reminderEnabled: true, repeatReminder: { intervalMinutes: 30, startAtUtc: '2026-11-13T12:00:00.000Z' } }
+const repeating: InitialData = { title: 'Stretch', itemType: 'habit', isGeneral: true, reminderEnabled: true, repeatReminder: { intervalMinutes: 30, startAtUtc: '2026-11-13T12:10:00.000Z' } }
 const dueToday: InitialData = { title: 'Call', itemType: 'task', isGeneral: false, dueDate: '2026-12-31', reminderEnabled: true }
 
 let client: QueryClient
@@ -39,7 +39,7 @@ beforeEach(() => {
 afterEach(() => { client.clear(); vi.unstubAllGlobals(); vi.useRealTimers() })
 
 describe('the repeat start field before the profile loads', () => {
-  const start = () => screen.getByLabelText(en.habits.form.repeatStart)
+  const start = () => screen.getByRole('textbox', { name: en.habits.form.repeatStart })
 
   it('is disabled on the reminder step until a late zone gives the account clock time', async () => {
     mount(<ReminderStep initialData={repeating} />, null)
@@ -47,18 +47,18 @@ describe('the repeat start field before the profile loads', () => {
     expect(start()).toHaveValue('')
     await loadProfile('Pacific/Auckland')
     expect(start()).toBeEnabled()
-    expect(start()).toHaveValue('1:00 am')
+    expect(start()).toHaveValue('1:10 am')
   })
 
   it('reads the server seed on the reminder step', () => {
     mount(<ReminderStep initialData={repeating} />, 'Pacific/Auckland')
-    expect(start()).toHaveValue('1:00 am')
+    expect(start()).toHaveValue('1:10 am')
   })
 
   it('reads a null profile zone as UTC on the reminder step', () => {
     client.setQueryData(profileKeys.detail(), createMockProfile({ timeZone: null }))
     mount(<ReminderStep initialData={repeating} />, null)
-    expect(start()).toHaveValue('12:00 pm')
+    expect(start()).toHaveValue('12:10 pm')
   })
 
   it('writes a typed start on the account day in the account zone', () => {

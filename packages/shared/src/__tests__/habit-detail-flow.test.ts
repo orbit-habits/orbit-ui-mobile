@@ -177,14 +177,14 @@ describe('habit detail flow model', () => {
     })
   })
 
-  it('lists reminder clocks with their offsets and calendar days', () => {
+  it('lists reminder clocks and offsets in the order in which they ring', () => {
     const habit = createMockHabit({ dueTime: '09:00', reminderEnabled: true, reminderTimes: [0, 30], scheduledReminders: [{ when: 'same_day', time: '08:00' }, { when: 'day_before', time: '20:00' }] })
     const translate = (key: string) => key
     expect(buildHabitDetailReminderRows(habit, translate)).toEqual([
-      { key: 'offset:0', time: '09:00', label: 'habits.detail.reminderHabitTime' },
-      { key: 'offset:30', time: '08:30', label: 'habits.form.reminder30min' },
-      { key: 'same_day:08:00', time: '08:00', label: 'habits.detail.reminderSameDay' },
       { key: 'day_before:20:00', time: '20:00', label: 'habits.detail.reminderDayBefore' },
+      { key: 'same_day:08:00', time: '08:00', label: 'habits.detail.reminderSameDay' },
+      { key: 'offset:30', time: '08:30', label: 'habits.form.reminder30min' },
+      { key: 'offset:0', time: '09:00', label: 'habits.detail.reminderHabitTime' },
     ])
     expect(buildHabitDetailReminderRows({ ...habit, reminderEnabled: false }, translate)).toEqual([])
     expect(buildHabitDetailReminderRows({ ...habit, dueTime: null }, translate)).toHaveLength(2)
@@ -194,9 +194,9 @@ describe('habit detail flow model', () => {
   it('lists the reminders that the create flow saves as relative reminders', () => {
     const habit = createMockHabit({ dueTime: '18:00', reminderEnabled: true, reminderTimes: [], scheduledReminders: [], relativeReminders: [{ minutesBefore: 0, when: null, time: null }, { minutesBefore: 15, when: null, time: null }, { minutesBefore: null, when: 'day_before', time: '20:00' }] })
     expect(buildHabitDetailReminderRows(habit, (key: string) => key)).toEqual([
-      { key: 'offset:0', time: '18:00', label: 'habits.detail.reminderHabitTime' },
-      { key: 'offset:15', time: '17:45', label: 'habits.form.reminder15min' },
       { key: 'day_before:20:00', time: '20:00', label: 'habits.detail.reminderDayBefore' },
+      { key: 'offset:15', time: '17:45', label: 'habits.form.reminder15min' },
+      { key: 'offset:0', time: '18:00', label: 'habits.detail.reminderHabitTime' },
     ])
   })
 

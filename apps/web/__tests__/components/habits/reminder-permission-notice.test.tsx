@@ -7,12 +7,9 @@ import ptBr from '@orbit/shared/i18n/pt-BR.json'
 import { resolveWebThemeVariables } from '@/lib/theme-dom'
 import { closeChrome, registerChromeLaunchHook, type Browser, type BrowserLaunch } from '@/__tests__/support/chromium'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
-import type { ReactNode } from 'react'
 import { render, screen, within } from '@testing-library/react'
-import { ReminderSection } from '@/components/habits/habit-form-fields/reminder-section'
 import { ReminderPermissionNotice } from '@/components/habits/habit-form-fields/reminder-permission-notice'
 import { useReminderPermission } from '@/hooks/use-reminder-permission'
-import { ScheduledReminderSection } from '@/components/habits/habit-form-fields/scheduled-reminder-section'
 
 vi.mock('@/hooks/use-push-subscriptions', () => ({
   usePushSubscriptions: () => ({ count: 0, max: 5, isCurrentDeviceRegistered: false, isLoading: false, isError: false }),
@@ -27,18 +24,18 @@ vi.mock('@/hooks/use-push-notification-preferences', () => ({
 vi.mock('next-intl', () => ({ useLocale: () => 'en', useTranslations: () => permissionTranslate }))
 vi.mock('@/hooks/use-profile', () => ({ useProfile: () => ({ profile: { uses24HourClock: false } }) }))
 
-const t = ((key: string) => key) as Parameters<typeof ReminderSection>[0]['t']
+const t = ((key: string) => key) as Parameters<typeof ReminderPermissionNotice>[0]['t']
 let permissionTranslate = t
 
-function NoticeAbove({ enabled, translate, children }: Readonly<{ enabled: boolean; translate: typeof t; children: ReactNode }>) {
+function Notice({ enabled, translate }: Readonly<{ enabled: boolean; translate: typeof t }>) {
   const permission = useReminderPermission(enabled, vi.fn())
-  return <><ReminderPermissionNotice visible={permission.showNotice} t={translate} />{children}</>
+  return <ReminderPermissionNotice visible={permission.showNotice} t={translate} />
 }
 
 describe('reminder permission notice', () => {
-  it('keeps an unsaved offset reminder open while settings open in another tab', () => {
+  it('opens the settings in another tab, so the unsaved habit stays open', () => {
     vi.stubGlobal('Notification', { permission: 'denied' })
-    render(<NoticeAbove enabled translate={t}><ReminderSection reminderEnabled reminderTimes={[15]} onReminderTimesChange={vi.fn()} reminderLabel={() => '15 min'} t={t} /></NoticeAbove>)
+    render(<Notice enabled translate={t} />)
     expect(screen.getByRole('status')).toHaveTextContent('habits.form.reminderPermissionNeeded')
     expect(screen.getByRole('link', { name: 'habits.form.reminderPermissionNeeded' })).toHaveAttribute('target', '_blank')
     const notice = screen.getByRole('status')
@@ -50,35 +47,21 @@ describe('reminder permission notice', () => {
     expect(control.closest('p')).toBeNull()
   })
 
-  it('shows the same settings path for a scheduled reminder', () => {
-    vi.stubGlobal('Notification', { permission: 'denied' })
-    render(<NoticeAbove enabled translate={t}><ScheduledReminderSection reminderEnabled scheduledReminders={[]} onSetScheduledReminders={vi.fn()} onValidationError={vi.fn()} t={t} /></NoticeAbove>)
-    expect(screen.getByRole('link', { name: 'habits.form.reminderPermissionNeeded' })).toHaveAttribute('target', '_blank')
-    const notice = screen.getByRole('status')
-    const control = within(notice).getByRole('link')
-    expect(control).toHaveAttribute('href', '/profile/notifications')
-    expect(control).toHaveAccessibleDescription('habits.form.reminderSettingsDescription')
-    expect(notice.textContent).toBe(control.textContent)
-    expect(notice.querySelectorAll('a, button')).toHaveLength(1)
-    expect(control.closest('p')).toBeNull()
-  })
   it('retains one polite live region as permission changes without a second announcement node', () => {
     vi.stubGlobal('Notification', { permission: 'denied' })
-    const props = { reminderTimes: [15], onReminderTimesChange: vi.fn(), reminderLabel: () => '15 min', t }
-    const { rerender } = render(<NoticeAbove enabled={false} translate={t}><ReminderSection {...props} reminderEnabled={false} /></NoticeAbove>)
+    const { rerender } = render(<Notice enabled={false} translate={t} />)
     const notice = screen.getByRole('status')
     expect(notice).toBeEmptyDOMElement()
-    rerender(<NoticeAbove enabled translate={t}><ReminderSection {...props} reminderEnabled /></NoticeAbove>)
+    rerender(<Notice enabled translate={t} />)
     expect(screen.getByRole('status')).toBe(notice)
     expect(notice).toHaveAttribute('aria-live', 'polite')
     expect(notice).toHaveAttribute('aria-atomic', 'true')
     expect(within(notice).getAllByRole('link')).toHaveLength(1)
-    rerender(<NoticeAbove enabled={false} translate={t}><ReminderSection {...props} reminderEnabled={false} /></NoticeAbove>)
+    rerender(<Notice enabled={false} translate={t} />)
     expect(screen.getByRole('status')).toBe(notice)
     expect(screen.queryByRole('link')).toBeNull()
   })
 })
-
 
 describe('reminder permission notice hover geometry', () => {
   let launch: BrowserLaunch | undefined
@@ -96,22 +79,18 @@ describe('reminder permission notice hover geometry', () => {
   const cases = (['en', 'pt-BR'] as const).flatMap((locale) =>
     (['dark', 'light'] as const).flatMap((mode) =>
       [412, 840, 1100].flatMap((width) =>
-        (['relative', 'scheduled'] as const).flatMap((editor) =>
-          [false, true].map((initiallyHovered) => ({ locale, mode, width, editor, initiallyHovered })),
-        ),
+        [false, true].map((initiallyHovered) => ({ locale, mode, width, initiallyHovered })),
       ),
     ),
   )
 
-  it.each(cases)('keeps the $editor fill perceptible at $width in $locale and $mode with initial hover $initiallyHovered', async ({ locale, mode, width, editor, initiallyHovered }) => {
+  it.each(cases)('keeps the fill perceptible at $width in $locale and $mode with initial hover $initiallyHovered', async ({ locale, mode, width, initiallyHovered }) => {
     vi.stubGlobal('Notification', { permission: 'denied' })
     const messages = locale === 'en' ? en : ptBr
     const translate = ((key: string) => key === 'habits.form.reminderPermissionNeeded'
       ? messages.habits.form.reminderPermissionNeeded : key) as typeof t
     permissionTranslate = translate
-    const { container, unmount } = render(<NoticeAbove enabled translate={translate}>{editor === 'relative'
-      ? <ReminderSection reminderEnabled reminderTimes={[15]} onReminderTimesChange={vi.fn()} reminderLabel={() => '15 min'} t={translate} />
-      : <ScheduledReminderSection reminderEnabled scheduledReminders={[]} onSetScheduledReminders={vi.fn()} onValidationError={vi.fn()} t={translate} />}</NoticeAbove>)
+    const { container, unmount } = render(<Notice enabled translate={translate} />)
     const page = await browser.newPage({ viewport: { width, height: 915 }, reducedMotion: 'reduce' })
     try {
       const variables = Object.entries(resolveWebThemeVariables('orange', mode)).map(([key, value]) => `${key}:${value};`).join('')

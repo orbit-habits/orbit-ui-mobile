@@ -1,7 +1,7 @@
 'use no memo' // WHY: React Compiler would cache form reads on the stable form object, so the fields would keep old values. https://react.dev/reference/eslint-plugin-react-hooks/lints/incompatible-library
 
-import { useMemo, useState, type ReactNode } from 'react'
-import { StyleSheet, Text, View } from 'react-native'
+import { useState, type ReactNode } from 'react'
+import { View } from 'react-native'
 import { useTranslation } from 'react-i18next'
 import type { FlowStepView } from '@orbit/shared/contracts/flow'
 import { backendFormFieldFocusRequest, resolveBackendFormFieldMessage } from '@orbit/shared/hooks'
@@ -21,8 +21,8 @@ import { Answers } from '@/components/kit/answers'
 import { HourRuler } from '@/components/kit/hour-ruler'
 import { minutesOfClock } from '@orbit/shared/utils/hour-ruler'
 import { TimeField } from '@/components/ui/time-field'
-import { createTokensV2 } from '@/lib/theme'
-import { useAppTheme } from '@/lib/use-app-theme'
+import { usePaperTokens } from '@/components/kit/paper'
+import { ErrorText } from '@/components/kit/words'
 import { HabitTypeField } from '../habit-form-fields/habit-type-field'
 import { HOUR_FALLBACK } from './habit-sentence-frame'
 import { PhraseField } from './phrase-field'
@@ -46,9 +46,9 @@ interface ViewInput {
   formHelpers: HabitFormHelpers
 }
 
-function useTokens() {
-  const { currentScheme, currentTheme } = useAppTheme()
-  return useMemo(() => createTokensV2(currentScheme, currentTheme), [currentScheme, currentTheme])
+function ReadingDate() {
+  const { t } = useTranslation()
+  return <View accessible accessibilityLabel={t('habits.form.dateInterpreting')} accessibilityState={{ busy: true }}><OrbitMascot size={16} color={usePaperTokens().fg3} reading /></View>
 }
 
 function usePhraseParts({ flow, formHelpers }: Readonly<ViewInput>): string | null {
@@ -111,7 +111,6 @@ function whenDraft({ proposed, text, guess, proposedWords }: Readonly<{ proposed
 
 export function useWhenView({ flow, formHelpers }: Readonly<ViewInput>): FlowStepView {
   const { t, i18n } = useTranslation()
-  const tokens = useTokens()
   const { profile } = useProfile()
   const allowanceText = createAstraAllowanceTranslator(t, profile, i18n.language)
   const [text, setText] = useState<string | null>(null)
@@ -171,7 +170,7 @@ export function useWhenView({ flow, formHelpers }: Readonly<ViewInput>): FlowSte
       { value: 'noDate', label: t('habits.flow.when.noDate') },
     ]} />,
     free: <>
-      <Input label={t('habits.flow.when.freeLabel')} proposed={keeping && guess === null ? { label: proposedLabel } : undefined} value={shownText} placeholder={t('habits.flow.when.freePlaceholder')} error={issue} hint={issue ? undefined : repeatWords} trailing={flow.interpretingDate ? <View accessible accessibilityLabel={t('habits.form.dateInterpreting')} accessibilityState={{ busy: true }}><OrbitMascot size={16} color={tokens.fg3} reading /></View> : undefined} onChange={typeText} onSubmit={submitText} />
+      <Input label={t('habits.flow.when.freeLabel')} proposed={keeping && guess === null ? { label: proposedLabel } : undefined} value={shownText} placeholder={t('habits.flow.when.freePlaceholder')} error={issue} hint={issue ? undefined : repeatWords} trailing={flow.interpretingDate ? <ReadingDate /> : undefined} onChange={typeText} onSubmit={submitText} />
       {calendarAsked ? <DateField label={t('habits.flow.when.calendar')} value={shownDate} minDate={flow.mode === 'create' ? flow.today ?? undefined : undefined} onChange={(date) => { if (date) { dropWords(); flow.chooseDate(date) } }} /> : null}
     </>,
     primary: { label: t('habits.flow.continue'), onPress: submitText, loading: wordsWait, reserved: nothingYet },
@@ -228,7 +227,6 @@ export function useReminderView({ flow, formHelpers, fields }: Readonly<ViewInpu
   const options = [...new Set([...REMINDER_CHOICES, ...times])].sort((a, b) => a - b).map((minutes) => ({ value: String(minutes), label: describeReminderTimes([minutes], (key, values) => t(key, values), (items) => formatConjunctionList(items, i18n.language)) }))
   return {
     question: agreeHourArticle(t('habits.flow.reminder.question', { time: displayTime(formHelpers.form.watch('dueTime') ?? '') })),
-    line: t('habits.flow.reminder.line'),
     options: <Answers multiple label={t('habits.sentence.reminderChoices')} value={enabled ? times.map(String) : ['none']} onChange={toggle} options={[...options, { value: 'none', label: t('habits.flow.reminder.no') }]} />,
     primary: { label: t('habits.flow.continue'), onPress: () => flow.advance() },
     secondary: { label: t('habits.sentence.otherReminders'), icon: Bell, onPress: () => flow.open('reminderKind') },
@@ -252,7 +250,6 @@ function useSummaryValues(formHelpers: HabitFormHelpers) {
 
 export function useSummaryView({ flow, props }: Readonly<ViewInput & { props: GuidedHabitFlowProps }>): FlowStepView {
   const { t } = useTranslation()
-  const tokens = useTokens()
   const fromConversation = props.fromConversation ? t('habits.form.fromConversation') : null
   const detailsReady = !props.detailsLoading && !props.detailsError
   return {
@@ -261,13 +258,9 @@ export function useSummaryView({ flow, props }: Readonly<ViewInput & { props: Gu
     free: <>
       {props.detailsError ? <InlineLoadError message={props.detailsError.message} onRetry={props.detailsError.onRetry} /> : null}
       {props.notice}
-      {props.saveError ? <Text accessibilityRole="alert" style={[styles.error, { color: tokens.statusBadText }]}>{props.saveError}</Text> : null}
+      {props.saveError ? <ErrorText>{props.saveError}</ErrorText> : null}
     </>,
     primary: { label: props.createLabel, onPress: () => props.onSubmit({ stepCount: flow.steps.length, usedAiRead: flow.usedAiRead }), loading: props.pending || Boolean(props.detailsLoading), disabled: !props.detailsLoading && Boolean(props.detailsError) },
     secondary: detailsReady ? { label: t('habits.flow.more'), icon: Settings2, onPress: () => flow.open('more') } : undefined,
   }
 }
-
-const styles = StyleSheet.create({
-  error: { fontFamily: 'Geist_400Regular', fontSize: 14 },
-})

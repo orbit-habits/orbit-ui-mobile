@@ -68,7 +68,16 @@ describe('Perfil flow rules in Chromium', () => {
       // WHY: on a busy CI runner the page can lay out at the old height when the field scrolls, so the desk has nothing to scroll yet and the field stays under the main button. https://playwright.dev/docs/api/class-page#page-wait-for-function
       await page.waitForFunction(() => window.innerHeight === 360 && matchMedia('(max-height: 520px)').matches)
       await page.locator('textarea, input').first().focus()
-      await page.evaluate(() => new Promise<void>((done) => { document.querySelector('textarea, input')!.scrollIntoView({ block: 'nearest' }); requestAnimationFrame(() => requestAnimationFrame(() => done())) }))
+      await page.evaluate(async () => {
+        const field = document.querySelector('textarea, input')!
+        for (let still = 0, frames = 0, last = Number.NaN; still < 5 && frames < 300; frames += 1) {
+          field.scrollIntoView({ block: 'nearest' })
+          await new Promise(requestAnimationFrame)
+          const { top } = field.getBoundingClientRect()
+          still = top === last ? still + 1 : 0
+          last = top
+        }
+      })
       const view = await page.evaluate(() => {
         const field = document.querySelector('textarea, input')!.getBoundingClientRect()
         const scrollerOf = (element: Element) => { for (let parent = element.parentElement; parent; parent = parent.parentElement) if (/(auto|scroll)/.test(getComputedStyle(parent).overflowY)) return parent; return null }

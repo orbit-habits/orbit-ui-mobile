@@ -1037,7 +1037,7 @@ describe.each(['pt-BR', 'en'] as const)('the detail questions in %s', (locale) =
     expect(state.reminderTimes).toEqual([])
   })
 
-  const removeActions = () => controls().filter((node) => [formCopy().removeReminder, formCopy().removeScheduledReminder].includes(labelOf(node)))
+  const remindersOn = () => screen.getAllByRole('checkbox', { checked: true }).map((node) => labelOf(node))
   async function toReminderKinds() {
     storedWithoutReminder()
     await openReminderDoor()
@@ -1045,8 +1045,7 @@ describe.each(['pt-BR', 'en'] as const)('the detail questions in %s', (locale) =
     await tap(flowCopy().reminderKind.scheduled)
   }
   async function setTime(label: string, value: string) {
-    await type(label, value)
-    await act(async () => { fireEvent.blur(screen.getByLabelText(label)) })
+    await act(async () => { fireEvent.change(screen.getByRole('textbox', { name: label }), { target: { value } }) })
   }
 
   it('scenario 18: turns the reminder on with the default times and shows the permission notice', async () => {
@@ -1054,29 +1053,30 @@ describe.each(['pt-BR', 'en'] as const)('the detail questions in %s', (locale) =
     expect(helpers().form.getValues('reminderEnabled')).toBe(true)
     expect(checked(flowCopy().reminderKind.scheduled)).toBe(true)
     expect(state.reminderTimes).toEqual([0, 15])
-    expect(removeActions()).toHaveLength(2)
+    expect(remindersOn()).toEqual([formCopy().reminderAtTime, formCopy().reminder15min])
     expect(screen.getByText(formCopy().reminderPermissionNeeded)).toBeInTheDocument()
   })
 
   it('scenario 18: adds an offset preset, then a custom offset before the time', async () => {
     await toReminderKinds()
-    await tap(formCopy().reminderAdd)
     await tap(formCopy().reminder30min)
     expect(state.reminderTimes).toEqual([30, 15, 0])
-    await tap(formCopy().reminderAdd)
-    await tap(formCopy().reminderCustom)
+    await tap(formCopy().reminderAddOffset)
     await type(formCopy().reminderCustomLabel, '45')
     await tap(copy().common.add)
     expect(state.reminderTimes).toEqual([45, 30, 15, 0])
-    expect(removeActions()).toHaveLength(4)
+    expect(remindersOn()).toEqual([formCopy().reminderAtTime, formCopy().reminder15min, formCopy().reminder30min, `45 ${formCopy().reminderMinutes}`])
   })
 
   it('scenario 18: adds a clock reminder for the day before', async () => {
     await toReminderKinds()
+    await tap(formCopy().reminderAddClock)
     await tap(formCopy().scheduledReminderDayBefore)
-    await setTime(formCopy().scheduledReminderTime, '21:00')
-    expect(helpers().form.getValues('scheduledReminders')).toEqual([{ when: 'day_before', time: '21:00' }])
-    expect(removeActions()).toHaveLength(3)
+    await tap(flowCopy().time.freeLabel)
+    await setTime(formCopy().scheduledReminderTime, '21:10')
+    await tap(copy().common.add)
+    expect(helpers().form.getValues('scheduledReminders')).toEqual([{ when: 'day_before', time: '21:10' }])
+    expect(remindersOn()).toEqual([formCopy().reminderAtTime, formCopy().reminder15min, formCopy().scheduledReminderDayBeforeAt.replace('{time}', '21:10')])
   })
 
   it('scenario 18: repeats every 30 minutes inside the active hours and drops the fixed times', async () => {

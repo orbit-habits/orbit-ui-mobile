@@ -148,7 +148,7 @@ describe('alerts', () => {
     document.head.append(stylesheet)
     try {
       const row = screen.getByRole('button', { name: 'Reminder. unread. Calendar' })
-      const rowLabels = { 'row words': 'Time for a walk · 5 min ago · Calendar' }
+      const rowLabels = { 'row words': 'Time for a walk 5 min ago · Calendar' }
       let element: HTMLElement
       if (field === 'detail body' || field === 'detail metadata') {
         fireEvent.click(row)

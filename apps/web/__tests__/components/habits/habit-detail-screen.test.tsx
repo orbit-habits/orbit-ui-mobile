@@ -50,7 +50,6 @@ vi.mock('@/hooks/use-correct-habit-dose', () => ({ useCorrectHabitDose: () => ({
 const mocks = vi.hoisted(() => ({
   pathname: '/habits/habit-1',
   realTimeField: false,
-  realReminderSections: false,
   realHeaderRing: false,
   realEditorPencil: false,
   realChildRows: false,
@@ -297,20 +296,6 @@ vi.mock('@/components/ui/time-field', async (importOriginal) => {
 vi.mock('@/hooks/use-reminder-permission', () => ({
   useReminderPermission: (_enabled: boolean, onToggleReminder: () => void) => ({ toggleReminder: onToggleReminder, showNotice: false, openSettings: vi.fn() }),
 }))
-vi.mock('@/components/habits/habit-form-fields/reminder-section', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@/components/habits/habit-form-fields/reminder-section')>()
-  const mockSection = ({ children, onReminderTimesChange }: { children?: React.ReactNode; onReminderTimesChange: (offsets: number[]) => void }) => <div data-testid="offset-reminders"><button type="button" onClick={() => onReminderTimesChange([30])}>set-offset</button>{children}</div>
-  return {
-    ReminderSection: (props: React.ComponentProps<typeof actual.ReminderSection>) => mocks.realReminderSections ? <actual.ReminderSection {...props} /> : mockSection(props),
-  }
-})
-vi.mock('@/components/habits/habit-form-fields/scheduled-reminder-section', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@/components/habits/habit-form-fields/scheduled-reminder-section')>()
-  const mockSection = ({ onSetScheduledReminders }: { onSetScheduledReminders: (scheduled: { when: 'same_day'; time: string }[]) => void }) => <div data-testid="scheduled-reminders"><button type="button" onClick={() => onSetScheduledReminders([{ when: 'same_day', time: '08:00' }])}>set-scheduled</button><button type="button" onClick={() => onSetScheduledReminders([])}>remove-scheduled</button></div>
-  return {
-    ScheduledReminderSection: (props: React.ComponentProps<typeof actual.ScheduledReminderSection>) => mocks.realReminderSections ? <actual.ScheduledReminderSection {...props} /> : mockSection(props),
-  }
-})
 vi.mock('@/components/habits/habit-checklist', () => ({
   HabitChecklist: ({ interactive, editable, onToggle, onClear }: { interactive: boolean; editable: boolean; onToggle: (index: number) => void; onClear: () => void }) => (
     <div data-testid="habit-checklist" data-interactive={interactive} data-editable={editable}>
@@ -368,7 +353,6 @@ describe('HabitDetailScreen', () => {
     mocks.realHistory = false
     mocks.pathname = '/habits/habit-1'
     mocks.realTimeField = false;
-    mocks.realReminderSections = false;
     vi.useFakeTimers()
     vi.setSystemTime(new Date(2026, 7, 29, 12))
     mocks.detail = makeDetail()

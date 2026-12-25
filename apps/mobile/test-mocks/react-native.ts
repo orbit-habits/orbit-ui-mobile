@@ -395,6 +395,7 @@ export const Keyboard = {
     }
   },
   metrics: (): { screenY: number } | undefined => keyboardMetrics,
+  isVisible: (): boolean => keyboardMetrics !== undefined,
   dismiss: () => {},
   scheduleLayoutAnimation: () => {},
 }

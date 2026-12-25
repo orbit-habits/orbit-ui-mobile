@@ -136,13 +136,17 @@ function useSetupOffer({ flow, formHelpers, fields }: DetailInput): { line: Reac
   }
 }
 
+function MissingDay() {
+  const { t } = useTranslation()
+  return <Text accessibilityRole="alert" style={[kitType.note, { color: usePaperTokens().fg2 }]}>{t('habits.flow.repeat.needsDay')}</Text>
+}
+
 function useRepeatView(input: DetailInput): FlowStepView {
   const { t } = useTranslation()
   const { form } = input.formHelpers
   const { controller } = input.flow
   const locked = input.fields.lockedGeneral === true
   const [every, setEvery] = useState(false)
-  const tokens = usePaperTokens()
   const [askedDay, setAskedDay] = useState(false)
   const offer = useSetupOffer(input)
   const unit = form.watch('frequencyUnit') ?? null
@@ -171,7 +175,7 @@ function useRepeatView(input: DetailInput): FlowStepView {
       { value: 'unit', label: t('habits.form.every') },
       { value: 'times', label: t('habits.flow.repeat.timesIn') },
     ]} />,
-    free: <><RepeatFree {...input} way={way} />{askedDay && missesDay ? <Text accessibilityRole="alert" style={[kitType.note, { color: tokens.fg2 }]}>{t('habits.flow.repeat.needsDay')}</Text> : null}{offer.line}</>,
+    free: <><RepeatFree {...input} way={way} />{askedDay && missesDay ? <MissingDay /> : null}{offer.line}</>,
     primary: { ...useContinue(input.flow), onPress: () => { setAskedDay(missesDay); if (!missesDay) input.flow.advance() }, reserved: unit === null && form.watch('isFlexible') !== true && !input.formHelpers.isGeneral },
     secondary: offer.action,
   }

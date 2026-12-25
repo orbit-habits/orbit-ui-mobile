@@ -22,7 +22,6 @@ export interface TimeFieldInput {
   value: Time24 | ''
   hourCycle: HourCycle
   disabled: boolean
-  commitOnBlur: boolean
   commitTypedClearOnBlur: boolean
   onChange: (value: Time24) => void
   onClear?: (() => void) | undefined
@@ -48,11 +47,10 @@ export interface TimeFieldState {
 
 /** The typed text and the picker of a time field. */
 export function createUseTimeField({ useState, useRef, useEffect }: TimeFieldAdapters) {
-  return function useTimeField({ value, hourCycle, disabled, commitOnBlur, commitTypedClearOnBlur, onChange, onClear, onTyping, closeSheet }: TimeFieldInput): TimeFieldState {
+  return function useTimeField({ value, hourCycle, disabled, commitTypedClearOnBlur, onChange, onClear, onTyping, closeSheet }: TimeFieldInput): TimeFieldState {
     const presentedValue = presentTimeFieldValue(value, hourCycle)
     const [inputDraft, setInputDraft] = useState<{ text: string; hourCycle: HourCycle } | null>(null)
     const previousHourCycle = useRef(hourCycle)
-    const pendingCommit = useRef(false)
     if (inputDraft && inputDraft.hourCycle !== hourCycle) {
       const reconciledDraft = reconcileTimeFieldInput(inputDraft.text, inputDraft.hourCycle, hourCycle)
       setInputDraft({ text: reconciledDraft.draft, hourCycle })
@@ -63,8 +61,8 @@ export function createUseTimeField({ useState, useRef, useEffect }: TimeFieldAda
       if (previousHourCycle.current === hourCycle) return
       previousHourCycle.current = hourCycle
       const parsed = parseTypedTimeFieldValue(inputValue, hourCycle)
-      if (!disabled && !commitOnBlur && parsed && parsed !== value) onChange(parsed)
-    }, [hourCycle, inputValue, value, onChange, disabled, commitOnBlur])
+      if (!disabled && parsed && parsed !== value) onChange(parsed)
+    }, [hourCycle, inputValue, value, onChange, disabled])
     const [open, setOpen] = useState(false)
     const [pickerDraft, setPickerDraft] = useState<TimeParts>({ hour24: 9, minute: 0 })
 
@@ -78,23 +76,18 @@ export function createUseTimeField({ useState, useRef, useEffect }: TimeFieldAda
       changeText: (text) => {
         const change = changeTimeFieldInput(text, inputValue, hourCycle)
         setInputDraft({ text: change.draft, hourCycle })
-        pendingCommit.current = true
         onTyping?.()
         if (change.clear) {
           if (!commitTypedClearOnBlur) onClear?.()
           return
         }
-        if (!commitOnBlur && change.parsed) onChange(change.parsed)
+        if (change.parsed) onChange(change.parsed)
       },
       finishTyping: () => {
-        const parsed = parseTypedTimeFieldValue(inputValue, hourCycle)
-        if (!disabled && commitOnBlur && pendingCommit.current && parsed) onChange(parsed)
-        pendingCommit.current = false
         if (!disabled && commitTypedClearOnBlur && inputDraft?.text === '') onClear?.()
         setInputDraft(null)
       },
       clearField: () => {
-        pendingCommit.current = false
         if (inputDraft) setInputDraft({ text: '', hourCycle })
         onClear?.()
       },
@@ -105,7 +98,6 @@ export function createUseTimeField({ useState, useRef, useEffect }: TimeFieldAda
       applyDraft: () => {
         closeSheet(() => {
           setOpen(false)
-          pendingCommit.current = false
           setInputDraft(null)
           onChange(commitTimeFieldPickerDraft(pickerDraft))
         })

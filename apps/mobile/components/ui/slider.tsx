@@ -1,11 +1,12 @@
 import * as Primitive from '@rn-primitives/slider'
 import { useCallback, useState } from 'react'
-import { findNodeHandle, View, type GestureResponderEvent, type NativeSyntheticEvent } from 'react-native'
+import { findNodeHandle, View, type NativeSyntheticEvent } from 'react-native'
 import type { SliderProps } from '@orbit/shared/contracts/forms'
 import { questionSliderTick, questionSliderValue, questionSliderValueAtTick } from '@orbit/shared/types/question-block'
 import { TOUCH_TARGET_MIN } from '@orbit/shared/theme'
 import { createTokensV2, radius } from '@/lib/theme'
 import { PressScale } from '@/components/motion/press-scale'
+import { TrackTouch } from '@/components/kit/track-touch'
 import { useAppTheme } from '@/lib/use-app-theme'
 
 export function Slider({ label, value, valueText, min, max, step, disabled, onChange }: Readonly<SliderProps>) {
@@ -22,8 +23,8 @@ export function Slider({ label, value, valueText, min, max, step, disabled, onCh
   const tick = questionSliderTick(value ?? min, min, step)
   const fraction = tick / tickCount
   const select = (next: number) => { if (!disabled) onChange(questionSliderValueAtTick(min, step, next)) }
-  const touch = (event: GestureResponderEvent) => {
-    if (width > TOUCH_TARGET_MIN && !disabled) onChange(questionSliderValue(min, max, step, (event.nativeEvent.locationX - TOUCH_TARGET_MIN / 2) / (width - TOUCH_TARGET_MIN)))
+  const place = (x: number) => {
+    if (width > TOUCH_TARGET_MIN) onChange(questionSliderValue(min, max, step, (x - TOUCH_TARGET_MIN / 2) / (width - TOUCH_TARGET_MIN)))
   }
   const focusTargets = { nextFocusLeft: nativeHandle, nextFocusRight: nativeHandle, nextFocusUp: nativeHandle, nextFocusDown: nativeHandle }
   const keys = { onKeyDown: (event: NativeSyntheticEvent<{ key: string }>) => {
@@ -33,10 +34,8 @@ export function Slider({ label, value, valueText, min, max, step, disabled, onCh
     else if (key === 'Enter' || key === ' ') select(tick)
   } }
   return <Primitive.Root value={tick} min={0} max={tickCount} step={1} disabled={disabled} onValueChange={values => select(values[0]!)}>
-    <Primitive.Track {...keys} ref={trackRef} {...focusTargets} accessibilityLabel={label} aria-valuemin={min} aria-valuemax={max} aria-valuenow={value ?? min} aria-valuetext={valueText} accessibilityValue={{ min, max, now: value ?? min, text: valueText }} focusable={!disabled}
+    <TrackTouch onPlace={place} onHold={setDragging} disabled={disabled}><Primitive.Track {...keys} ref={trackRef} {...focusTargets} accessibilityLabel={label} aria-valuemin={min} aria-valuemax={max} aria-valuenow={value ?? min} aria-valuetext={valueText} accessibilityValue={{ min, max, now: value ?? min, text: valueText }} focusable={!disabled}
       onLayout={event => setWidth(event.nativeEvent.layout.width)} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
-      onStartShouldSetResponder={() => !disabled} onMoveShouldSetResponder={() => !disabled} onResponderGrant={(event) => { setDragging(true); touch(event) }} onResponderMove={touch}
-      onResponderRelease={() => setDragging(false)} onResponderTerminate={() => setDragging(false)}
       style={{ minHeight: TOUCH_TARGET_MIN, justifyContent: 'center', paddingHorizontal: 24, borderRadius: radius.full, opacity: disabled ? 0.6 : 1, outlineWidth: focused && !disabled ? 2 : 0, outlineOffset: -2, outlineColor: tokens.primary, outlineStyle: 'solid' }}>
       <View pointerEvents="none" style={{ height: 4, borderRadius: radius.full, backgroundColor: tokens.bgElev2 }}>
         <Primitive.Range style={{ width: `${fraction * 100}%`, height: 4, borderRadius: radius.full, backgroundColor: tokens.fg1 }} />
@@ -44,6 +43,6 @@ export function Slider({ label, value, valueText, min, max, step, disabled, onCh
           <PressScale pressed={dragging} disabled={Boolean(disabled)} style={{ width: 24, height: 24, borderRadius: radius.full, backgroundColor: tokens.primary }}>{null}</PressScale>
         </Primitive.Thumb>
       </View>
-    </Primitive.Track>
+    </Primitive.Track></TrackTouch>
   </Primitive.Root>
 }

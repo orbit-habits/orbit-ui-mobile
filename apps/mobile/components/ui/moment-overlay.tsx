@@ -5,6 +5,7 @@ import { SceneHost } from '@/components/scene'
 import { useFlowWindow } from '@/components/ui/flow-window'
 import { OrbitOverlayLayer } from '@/components/ui/orbit-overlay-layer'
 import { ShellScrollerClearanceContext } from '@/components/shell/shell-scroller-clearance'
+import { closeOnBack } from '@/lib/modal-back'
 import { usePrefersReducedMotion } from '@/lib/motion'
 
 interface MomentOverlayProps {
@@ -33,7 +34,7 @@ export function MomentOverlay({ visible = true, onDismissed, label, hint, testID
   const body = <View testID={testID} accessibilityViewIsModal accessibilityLabel={label} accessibilityHint={hint} style={StyleSheet.absoluteFill}><TopInset taken={false}><ShellScrollerClearanceContext.Provider value={0}>{children}</ShellScrollerClearanceContext.Provider></TopInset></View>
   if (flowWindow) return <OrbitOverlayLayer>{body}</OrbitOverlayLayer>
   return (
-    <Modal visible={visible} onDismiss={onDismissed} animationType={reducedMotion ? 'none' : 'fade'} statusBarTranslucent onRequestClose={onClose}>
+    <Modal visible={visible} onDismiss={onDismissed} animationType={reducedMotion ? 'none' : 'fade'} statusBarTranslucent onRequestClose={() => closeOnBack(onClose)}>
       <SceneHost playing={visible}><OrbitOverlayLayer>{body}</OrbitOverlayLayer></SceneHost>
     </Modal>
   )

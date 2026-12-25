@@ -1,0 +1,46 @@
+# A person drags the hour ruler sideways inside a sheet, and a finger that moves down over it leaves the hour alone.
+appId: org.useorbit.app
+tags:
+  - regression-android
+---
+- runScript:
+    file: parts/seed-habits.js
+    env:
+      EMAIL: ${PRO_EMAIL}
+      COUNT: 1
+      DUE_TIME: "18:00"
+# A busy Mac starves the emulator: Android covers the first screen with "System UI isn't responding", and the first screen comes late.
+- runFlow:
+    when:
+      visible: ".*isn.t responding.*"
+    commands:
+      - tapOn: "Wait"
+- extendedWaitUntil:
+    visible: "Skip intro|Pular introdução|Don.t Allow|Não Permitir"
+    timeout: 300000
+- runFlow:
+    file: parts/sign-in.yaml
+    env:
+      EMAIL: ${PRO_EMAIL}
+- extendedWaitUntil:
+    visible: "Habit 1"
+    timeout: 60000
+- tapOn: "Habit 1"
+- tapOn: "Use reminder time|Usar horário do lembrete"
+- extendedWaitUntil:
+    visible: "At what time.*|A que horas.*"
+    timeout: 30000
+# A press in the middle of the ruler is noon.
+- tapOn: "At what time.*|A que horas.*"
+- assertVisible: ".*, 12:00( PM)?"
+- swipe:
+    from: ".*, 12:00( PM)?"
+    direction: RIGHT
+- assertNotVisible: ".*, 12:00( PM)?"
+- tapOn: "At what time.*|A que horas.*"
+- assertVisible: ".*, 12:00( PM)?"
+- swipe:
+    from: ".*, 12:00( PM)?"
+    direction: UP
+- assertVisible: ".*, 12:00( PM)?"
+- takeScreenshot: track-touch
