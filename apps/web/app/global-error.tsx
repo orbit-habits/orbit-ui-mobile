@@ -6,14 +6,13 @@ import { geist, geistMono, spaceGrotesk } from './fonts'
 import { NextIntlClientProvider } from 'next-intl'
 import enCatalog from '@orbit/shared/i18n/en.json'
 import ptCatalog from '@orbit/shared/i18n/pt-BR.json'
-import { resolveSystemLocale } from '@orbit/shared/utils'
 import { FailureScreen } from '@/components/ui/failure-screen'
 import { mediaQueryMatches } from '@/lib/media-query'
 import { getSavedTheme } from '@/stores/theme-store'
 import { resolveWebThemeVariables } from '@/lib/theme-dom'
 import './globals.css'
 
-// WHY: webpack drops the texts that no line names, so each text is named on its import. A function that takes the whole catalog puts every text into the scripts of each page. https://webpack.js.org/blog/2020-10-10-webpack-5-release/#json-modules
+// WHY: the bundler drops the other texts only when each text is read by its own path. A catalog that goes into a function puts every text of both languages into the first page. https://webpack.js.org/guides/tree-shaking/
 const enMessages = {
   common: { retry: enCatalog.common.retry },
   errorScreen: enCatalog.errorScreen,
@@ -42,8 +41,7 @@ const DEFAULT_CLIENT_PREFS = 'en|dark'
 const emptySubscribe = () => () => {}
 
 function readClientPrefs(): string {
-  const cookieLocale = readCookie('i18n_locale')
-  const locale = cookieLocale === 'en' || cookieLocale === 'pt-BR' ? cookieLocale : resolveSystemLocale(navigator.language)
+  const locale = readCookie('i18n_locale') === 'pt-BR' ? 'pt-BR' : 'en'
   const theme = getSavedTheme()
     ?? (mediaQueryMatches('(prefers-color-scheme: light)') ? 'light' : 'dark')
   return `${locale}|${theme}`
