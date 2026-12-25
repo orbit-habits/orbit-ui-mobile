@@ -110,7 +110,7 @@ function PaymentRows({ provider, billing, summary, locale, state, onManage, t, d
       {summary.renewal ? <ListRow title={t(summary.renewalKey, { date: formatBillingDate(summary.renewal, locale) })} value={price ?? undefined} wrapValue readOnly /> : null}
       {method ? <ListRow title={t('upgrade.billing.payment.title')} description={t('upgrade.billing.payment.expires', { month: String(method.expMonth).padStart(2, '0'), year: method.expYear })} value={t('upgrade.billing.payment.card', { brand: method.brand.charAt(0).toUpperCase() + method.brand.slice(1), last4: method.last4 })} onClick={onManage} disabled={blocked || failed} accessibilityLabel={`${t('upgrade.billing.payment.title')}: ${t('upgrade.billing.payment.change')}`} /> : null}
       {way === 'iphone' ? <Caption>{t('upgrade.appStore.manageOnIphone')}</Caption> : null}
-      {way === 'row' && !managed ? <ListRow title={t(failed ? 'upgrade.billing.retry' : MANAGE_KEY[provider])} trailing={<Icon name={provider === 'play' ? 'brand-google-play' : 'external-link'} size={20} />} disabled={blocked} onClick={onManage} /> : null}
+      {way === 'row' && !managed ? <ListRow title={t(failed ? 'upgrade.billing.retry' : MANAGE_KEY[provider])} trailing={<Icon name="external-link" size={20} />} disabled={blocked} onClick={onManage} /> : null}
       {way === 'row' && (failed || !managed) ? <ManageNote provider={provider} failed={failed} t={t} /> : null}
       {state === 'offline' ? <Caption>{t('upgrade.billing.offline')}</Caption> : null}
     </View>
