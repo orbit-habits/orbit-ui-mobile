@@ -3152,6 +3152,7 @@
     "entry": "Compartilhar progresso",
     "loading": "Preparando seu card…",
     "empty": "Registre alguns hábitos primeiro para criar um card que valha a pena compartilhar.",
+    "failTitle": "Seu cartão|não abriu",
     "error": "Não foi possível carregar seu resumo. Tente novamente.",
     "share": "Compartilhar",
     "periodQuestion": "Qual período você quer compartilhar?",

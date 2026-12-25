@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { gunzipSync } from 'node:zlib'
 import { describe, expect, it } from 'vitest'
 import { acts, actOf, HABIT_FILES, loadHabits, Stage } from '../index.js'
+import { Orbit } from '../mascot.js'
 import { CASES, phone } from './screens'
 
 const read = async (name: string) => new Uint8Array(gunzipSync(readFileSync(new URL(`../things/${name}.bin`, import.meta.url))))
@@ -220,4 +221,33 @@ describe('the drawings of the habits', () => {
       expect(triangles).toBeGreaterThan(500)
     }
   })
+})
+
+it('stands Orbit on its head after a fall, and on its feet again', async () => {
+  const stage = new Stage({ adapter: phone(), act: actOf({ act: 'tumble', options: { target: 'sky' } }), still: 0 })
+  await stage.build(null, read)
+  stage.settle(0)
+  const up = (t: number) => {
+    stage.frame(t)
+    const { group } = stage.star as Orbit
+    group.updateMatrixWorld()
+    return group.matrixWorld.elements[5]
+  }
+  expect(up(1)).toBeLessThan(0)
+  expect(up(5)).toBeGreaterThan(0)
+})
+
+it('gives the shade of the ring the shape and the turn of the body, flat, tall and on its head', () => {
+  const orbit = new Orbit()
+  for (const [squash, lean, roll] of [[0.8, 0, 0], [1.13, -0.3, 0], [0.9, 0.1, Math.PI]] as const) {
+    orbit.pose({ at: [2, 1, 0], size: 1.5, squash, lean, roll })
+    orbit.group.updateMatrixWorld()
+    const { elements } = orbit.body.matrixWorld
+    const { planet, squash: tall, lean: turn } = orbit.shadeInk
+    const wide = planet[3]!
+    const [across, along] = [Math.hypot(elements[0]!, elements[1]!), Math.hypot(elements[4]!, elements[5]!)]
+    expect(along).toBeCloseTo(wide * tall, 5)
+    expect(across).toBeCloseTo(wide / Math.sqrt(tall), 5)
+    expect([elements[5]! / along, -elements[4]! / along]).toEqual(turn.map((v) => expect.closeTo(v, 5)))
+  }
 })

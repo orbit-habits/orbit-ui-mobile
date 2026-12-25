@@ -102,7 +102,9 @@ function PlansNotes({ showStore, isApple, dateHint, isRestoring, restoreOff, onR
       {dateHint ? <Caption>{dateHint}</Caption> : null}
       {isApple ? <PlanLink label={t('terms.title')} onPress={() => router.push('/terms')} /> : null}
       {isApple ? <PlanLink label={t('privacy.title')} onPress={() => router.push('/privacy')} /> : null}
-      <PillButton variant="ghost" size="sm" loading={isRestoring} disabled={restoreOff} onClick={onRestore}>{t('upgrade.restorePurchase')}</PillButton>
+      <View style={{ alignSelf: 'flex-start' }}>
+        <PillButton variant="ghost" size="sm" loading={isRestoring} disabled={restoreOff} onClick={onRestore}>{t('upgrade.restorePurchase')}</PillButton>
+      </View>
     </View>
   )
 }

@@ -3152,6 +3152,7 @@
     "entry": "Share progress",
     "loading": "Preparing your card…",
     "empty": "Log a few habits first to build a card worth sharing.",
+    "failTitle": "Your card|did not open",
     "error": "Couldn't load your recap. Please try again.",
     "share": "Share",
     "periodQuestion": "Which period do you want to share?",

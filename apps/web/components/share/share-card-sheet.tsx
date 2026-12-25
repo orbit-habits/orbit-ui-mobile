@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslations } from 'next-intl'
 import { SPACING } from '@orbit/shared/theme'
 import { isRecapShareEmpty, type RecapSharePeriod } from '@orbit/shared/utils'
@@ -11,14 +11,14 @@ import { useReferral } from '@/hooks/use-referral'
 import { getPublicOrigin } from '@/lib/public-origin'
 import type { ShareCardQrHandle } from './share-card-qr'
 import { MomentOverlay } from '@/components/ui/moment-overlay'
-import { PageScreen } from '@/components/kit/screens'
+import { MomentScreen, PageScreen } from '@/components/kit/screens'
+import { RetryWay } from '@/components/kit/ways'
 import { TopBar } from '@/components/kit/top-bar'
-import { Caption, ErrorText } from '@/components/kit/words'
-import { IconButton } from '@/components/ui/icon-button'
+import { Caption } from '@/components/kit/words'
 import { ActionRow } from '@/components/ui/action-row'
 import { PillButton } from '@/components/ui/pill-button'
 import { Answers } from '@/components/kit/answers'
-import { RefreshCw, Share2 } from '@/components/ui/icons'
+import { Share2 } from '@/components/ui/icons'
 import { MILESTONE_SHARE_CARD_WIDTH } from '@/components/milestone-share/milestone-share-card'
 import { MilestoneCardPreview } from '@/components/milestone-share/milestone-card-preview'
 import { ShareCard } from './share-card'
@@ -54,6 +54,20 @@ function ShareWays({ canShareFiles, disabled, isSharing, onShare, onDownload }: 
   )
 }
 
+function NoCard({ top, failed, onRetry, children }: Readonly<{ top: ReactNode; failed: boolean; onRetry: () => void; children: ReactNode }>) {
+  const t = useTranslations()
+  if (failed) return <MomentScreen announce="alert" top={top} title={t('shareCard.failTitle')} line={t('shareCard.error')} scene={{ act: 'tumble', options: { target: 'sky' } }} ways={<RetryWay label={t('common.retry')} onRetry={onRetry} />}>{children}</MomentScreen>
+  return <MomentScreen top={top} title={t('pro.wrapped.none')} line={t('shareCard.empty')} scene={{ act: 'search', options: { target: 'sky' } }}>{children}</MomentScreen>
+}
+
+function ShareFeedback({ hasError, savedFileName }: Readonly<{ hasError: boolean; savedFileName: string | null }>) {
+  const t = useTranslations()
+  return <>
+    <p role="alert" className="k-err">{hasError ? t('shareCard.shareError') : ''}</p>
+    <p role="status" className="k-cap">{!hasError && savedFileName ? t('shareCard.saved', { file: savedFileName }) : ''}</p>
+  </>
+}
+
 interface ShareCardSheetProps {
   onClose: () => void
 }
@@ -74,23 +88,25 @@ export function ShareCardSheet({ onClose }: Readonly<ShareCardSheetProps>) {
   const question = t('shareCard.periodQuestion')
   const height = useWindowHeight()
   const close = () => { resetFeedback(); onClose() }
+  const top = <TopBar onBack={close} backLabel={t('common.close')} />
+  const views = <div data-share-period-question=""><Answers<RecapSharePeriod> oneLine label={question} value={period} options={[{ value: 'week' as const, label: t('shareCard.periods.week') }, { value: 'month' as const, label: t('shareCard.periods.month') }, { value: 'year' as const, label: t('shareCard.periods.year') }].map((option) => ({ ...option, disabled: isSharing }))} onChange={(value) => { if (value === period) return; resetFeedback(); setPeriod(value) }} /></div>
+  const noCard = !isLoading && (isError || isEmpty)
   return (
     <MomentOverlay label={question} onClose={close} dataAttributes={{ 'data-share-card-sheet': '' }}>
       <div className="mx-auto flex min-h-0 w-full max-w-[520px] flex-1 flex-col">
-      <PageScreen
-        top={<TopBar onBack={close} backLabel={t('common.close')} />}
+      {noCard ? <NoCard top={top} failed={isError} onRetry={() => void refetch()}>{views}</NoCard> : <PageScreen
+        top={top}
         scene={{ act: 'perch', options: { target: 'deal', x: 0.74, size: height < SMALL_WINDOW ? 0.8 : 1.2, room: 'sky' } }}
-        head={<div data-share-period-question="" className="px-[var(--screen-margin)]"><Answers<RecapSharePeriod> oneLine label={question} value={period} options={[{ value: 'week' as const, label: t('shareCard.periods.week') }, { value: 'month' as const, label: t('shareCard.periods.month') }, { value: 'year' as const, label: t('shareCard.periods.year') }].map((option) => ({ ...option, disabled: isSharing }))} onChange={(value) => { if (value === period) return; resetFeedback(); setPeriod(value) }} /></div>}
+        head={<div className="px-[var(--screen-margin)]">{views}</div>}
         dock={<ShareWays canShareFiles={canShareFiles} disabled={disabled} isSharing={isSharing} onShare={() => { if (recap) void share({ shareTitle: t('shareCard.shareTitle'), shareText: invitation, url: recap.shareDeepLink }) }} onDownload={() => void download()} />}
       >
         {isLoading || (!recap && !isError) ? <div role="progressbar" aria-busy="true" aria-label={t('shareCard.loading')}><Caption>{t('shareCard.loading')}</Caption></div> : null}
-        {isError ? <div role="alert" data-share-error=""><ErrorText>{t('shareCard.error')}</ErrorText><IconButton label={t('common.retry')} onClick={() => void refetch()}><RefreshCw size={20} strokeWidth={1.5} aria-hidden="true" /></IconButton></div> : null}
-        {!isLoading && !isError && isEmpty ? <Caption>{t('shareCard.empty')}</Caption> : null}
-        {ready && recap ? <><div data-scene="sky" aria-hidden="true" style={{ height: SPACING.s64 }} /><div data-share-preview="" data-scene="deal" style={{ maxWidth: MILESTONE_SHARE_CARD_WIDTH }}><MilestoneCardPreview start room={Math.max(200, height - POSTER_ROOM_LOST)}><ShareCard recap={recap} variant="progress" link={link} bare /></MilestoneCardPreview></div></> : null}
-        {ready && recap ? <div aria-hidden="true" style={{ position: 'absolute', left: '-200vw', top: 0 }}><ShareCard ref={captureRef} qrRef={qrRef} onQrError={reportCaptureError} recap={recap} variant="progress" link={link} /></div> : null}
-        <p role="alert" className="k-err">{hasError ? t('shareCard.shareError') : ''}</p>
-        <p role="status" className="k-cap">{!hasError && savedFileName ? t('shareCard.saved', { file: savedFileName }) : ''}</p>
-      </PageScreen>
+        {ready && recap ? <>
+          <div data-scene="sky" aria-hidden="true" style={{ height: SPACING.s64 }} /><div data-share-preview="" data-scene="deal" style={{ maxWidth: MILESTONE_SHARE_CARD_WIDTH }}><MilestoneCardPreview start room={Math.max(200, height - POSTER_ROOM_LOST)}><ShareCard recap={recap} variant="progress" link={link} bare /></MilestoneCardPreview></div>
+          <div aria-hidden="true" style={{ position: 'absolute', left: '-200vw', top: 0 }}><ShareCard ref={captureRef} qrRef={qrRef} onQrError={reportCaptureError} recap={recap} variant="progress" link={link} /></div>
+        </> : null}
+        <ShareFeedback hasError={hasError} savedFileName={savedFileName} />
+      </PageScreen>}
       </div>
     </MomentOverlay>
   )

@@ -970,7 +970,7 @@ autocomplete, with one accessible editable field. Provider suggestions remain op
 
 **Wrapped.** Wrapped shows the closed month. The bars of its week page draw at 72% of the room, so Orbit has a place over them.
 
-**Share.** The share sheet shows the poster with no flat mark and exports it with the mark. A value of more than 3 characters is drawn at 104.
+**Share.** The share sheet shows the poster with no flat mark and exports it with the mark. A period with no log, and a card that did not load, is one moment with Orbit, a title, one line and the three periods. It has no share button. A value of more than 3 characters is drawn at 104.
 
 **A log with no connection.** On the phone the moment `Saved on this device` shows. The message of the offline log does not repeat while it shows.
 
