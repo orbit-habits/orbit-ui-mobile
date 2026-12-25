@@ -21,7 +21,7 @@ import { apiClient } from '@/lib/api-client'
 import * as offlineQueue from '@/lib/offline-queue'
 import { cancelScheduledFlush, resumeOfflineReplay } from '@/lib/offline-mutations'
 import { clearOfflineState } from '@/lib/offline-state'
-import { clearPersistedQueryCache, queryClient, setQueryCacheScope } from '@/lib/query-client'
+import { clearPersistedQueryCache, hasPersistedQueryCache, queryClient, setQueryCacheScope } from '@/lib/query-client'
 import i18n, { changeLanguage } from 'i18next'
 import {
   decodeJwtPayload,
@@ -46,6 +46,11 @@ let credentialVersion = 0
 let credentialMutationTail = Promise.resolve()
 
 let refreshSessionInFlight: Promise<RefreshSessionOutcome> | null = null
+
+const REFRESH_WAIT_MS = 10_000
+
+/** Longest that a start with saved content waits for a new token. Past it the app shows that content and the refresh goes on. */
+export const SAVED_START_REFRESH_WAIT_MS = 2_000
 
 type SessionSnapshot = {
   epoch: number
@@ -89,7 +94,7 @@ interface AuthState {
   expiresAt: number | null
   login: (token: string, refreshToken: string | null, user: User, expectedEpoch?: number, isAttemptCurrent?: () => boolean, onSessionCommitted?: (epoch: number) => void) => Promise<(() => boolean) | null>
   logout: (observedCredential?: SessionSnapshot) => Promise<boolean>
-  checkAuth: () => Promise<boolean>
+  checkAuth: (savedContentWaitMs?: number) => Promise<boolean>
   initialize: () => Promise<void>
 }
 
@@ -379,14 +384,14 @@ async function runRefreshSession(): Promise<RefreshSessionOutcome> {
   }
 }
 
-export async function refreshSession(): Promise<RefreshSessionOutcome> {
+export async function refreshSession(waitMs = REFRESH_WAIT_MS): Promise<RefreshSessionOutcome> {
   const rotation = refreshSessionInFlight ??= runRefreshSession()
   let timeout: ReturnType<typeof setTimeout> | undefined
   try {
     return await Promise.race([
       rotation,
       new Promise<RefreshSessionOutcome>((resolve) => {
-        timeout = setTimeout(() => resolve({ status: 'network-error' }), 10_000)
+        timeout = setTimeout(() => resolve({ status: 'network-error' }), waitMs)
       }),
     ])
   } finally {
@@ -408,6 +413,11 @@ export async function refreshSessionToken(): Promise<string | null> {
     case 'superseded':
       return null
   }
+}
+
+async function getStartWaitMs(token: string, savedContentWaitMs: number): Promise<number> {
+  const accountId = getAccountIdFromPayload(decodeJwtPayload(token))
+  return accountId && await hasPersistedQueryCache(accountId) ? savedContentWaitMs : REFRESH_WAIT_MS
 }
 
 function applyProfilePresentation(profile: Profile): void {
@@ -593,7 +603,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     return true
   },
 
-  checkAuth: async () => {
+  checkAuth: async (savedContentWaitMs = REFRESH_WAIT_MS) => {
     const ownership = getSessionGeneration()
     const startingPhase = get().sessionPhase
     if (startingPhase === 'establishing') return true
@@ -615,8 +625,9 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       return false
     }
 
+    let refreshMayStillEnd = false
     if (isTokenExpired(token)) {
-      const outcome = await refreshSession()
+      const outcome = await refreshSession(await getStartWaitMs(token, savedContentWaitMs))
       switch (outcome.status) {
         case 'unauthorized':
         case 'superseded':
@@ -625,16 +636,19 @@ export const useAuthStore = create<AuthState>((set, get) => ({
           token = outcome.token
           break
         case 'network-error':
+          refreshMayStillEnd = true
           break
       }
     }
 
-    const payload = decodeJwtPayload(token)
-    const accountId = getAccountIdFromPayload(payload)
+    const startToken = token
     const restored = await withCredentialMutationLock(async () => {
       if (!isCurrentSessionEpoch(ownership.epoch)) return false
       if (!ownsSessionEstablishment && get().sessionPhase === 'establishing') return true
-      void saveWidgetToken(token).catch(captureError)
+      const sessionToken = refreshMayStillEnd ? await getToken() ?? startToken : startToken
+      const payload = decodeJwtPayload(sessionToken)
+      const accountId = getAccountIdFromPayload(payload)
+      void saveWidgetToken(sessionToken).catch(captureError)
       if (accountId) bindStepUpStateToAccount(accountId)
       await setQueryCacheScope(accountId)
       if (!isCurrentSessionEpoch(ownership.epoch)) return false
@@ -658,7 +672,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     const ownership = getSessionGeneration()
     set({ isLoading: true })
     try {
-      const isValid = await get().checkAuth()
+      const isValid = await get().checkAuth(SAVED_START_REFRESH_WAIT_MS)
       if (!isValid) {
         if (isCurrentCredentialObservation(ownership)) {
           set({
