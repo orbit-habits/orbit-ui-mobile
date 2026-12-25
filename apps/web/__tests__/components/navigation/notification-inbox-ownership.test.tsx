@@ -344,3 +344,15 @@ it('keeps focus on the list when its last row is deleted', () => {
   fireEvent.click(screen.getByRole('button', { name: 'Delete: Reminder' }))
   expect(screen.getByRole('heading', { name: 'Nothing to see here' })).toHaveFocus()
 })
+
+it('keeps the error and its retry on the page while a failed first read starts again', async () => {
+  queryClient.removeQueries({ queryKey: notificationKeys.lists() })
+  vi.mocked(fetchJson).mockRejectedValue(new Error('Server error'))
+  render(shell(true))
+  await advance(0)
+  vi.mocked(fetchJson).mockReturnValue(new Promise(() => {}))
+  fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+  await advance(0)
+  expect(queryClient.isFetching({ queryKey: notificationKeys.lists() })).toBe(1)
+  expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument()
+})
