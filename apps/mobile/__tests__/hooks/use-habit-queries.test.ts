@@ -64,7 +64,7 @@ const mocks = vi.hoisted(() => {
     useQuery: vi.fn((options: CapturedQuery) => {
       queryClient.getQueryCache().build(queryClient, options)
       const queryFn = options.queryFn
-      mocks.captured.push({ ...options, queryFn: (context) => queryFn(context ?? { signal: new AbortController().signal }) })
+      if (typeof queryFn === 'function') mocks.captured.push({ ...options, queryFn: (context) => queryFn(context ?? { signal: new AbortController().signal }) })
       return { data: undefined, isLoading: false, isSuccess: false, isError: false, refetch: mocks.refetch }
     }),
   }

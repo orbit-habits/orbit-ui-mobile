@@ -291,13 +291,13 @@ describe('the first open of a day', () => {
     const log = { habitId: 'planned', date: tomorrow, intent: 'log' as const }
     const isDone = () => current.data?.habitsById.get('planned')?.isLoggedInRange
     let write!: ReturnType<typeof writeOptimisticHabitLog>
-    act(() => { write = writeOptimisticHabitLog(client, log) })
+    void act(() => { write = writeOptimisticHabitLog(client, log) })
     await advance()
     expect(isDone()).toBe(true)
-    act(() => { rollbackDatedHabitLists(client, write, log) })
+    void act(() => { rollbackDatedHabitLists(client, write, log) })
     await advance()
     expect(isDone()).toBe(false)
-    act(() => { settleHabitLogLists(client, 'planned', write.previousLists) })
+    void act(() => { settleHabitLogLists(client, 'planned', write.previousLists) })
     await advance()
     expect(shownIds()).toEqual(['planned'])
     await advance(3_010)

@@ -164,8 +164,8 @@ function returningLine(t: TFunction, returning: { kind: string; days?: number })
   return returning.kind === 'elapsed' ? t('todayAstra.returningElapsed', { days: returning.days }) : t('todayAstra.returningBounded')
 }
 
-function isDayCompleted(view: ActiveView, frequencyUnit: unknown, date: { dateStr: string; today: string }, data: { habitsById: Map<string, NormalizedHabit>; childrenByParent: Map<string, string[]> } | undefined) {
-  if (view !== 'today' || frequencyUnit || date.dateStr !== date.today || !data) return false
+function isDayCompleted(view: ActiveView, frequencyUnit: unknown, date: { dateStr: string; today: string }, { data, isSavedDay }: { data: { habitsById: Map<string, NormalizedHabit>; childrenByParent: Map<string, string[]> } | undefined; isSavedDay: boolean }) {
+  if (view !== 'today' || frequencyUnit || date.dateStr !== date.today || isSavedDay || !data) return false
   return getAllDoneOnDate(data.habitsById, data.childrenByParent, date.dateStr).allDone
 }
 
@@ -280,7 +280,7 @@ function TodayScreenContent() {
   }), [activeView, date.dateStr, date.today, frequencyUnit, showGeneralOnToday])
   const habitsQuery = useHabits(filters, habitViewQueryOptions(activeView, date.today))
   const habitsById = habitsQuery.data?.habitsById ?? EMPTY_HABITS_BY_ID
-  const completedDay = !habitsQuery.isSavedDay && isDayCompleted(activeView, filters.frequencyUnit, date, habitsQuery.data)
+  const completedDay = isDayCompleted(activeView, filters.frequencyUnit, date, habitsQuery)
   const [doneSeen, seeDone] = useDoneSeen(completedDay)
   const motion = useTodayMotion({
     filterMotionKey: date.dateStr,
