@@ -6,6 +6,7 @@ test('Today keeps reading the current item with a request that no deploy makes s
     if (new URL(response.url()).pathname === '/api/ai/proactive/current') answers.push(response.status())
   })
   expect((await page.request.put('/api/calendar/dismiss')).ok()).toBe(true)
+  expect((await page.request.post('/api/habits', { data: { title: 'Read ten pages', frequencyUnit: 'Day', frequencyQuantity: 1 } })).ok()).toBe(true)
   await page.clock.install()
   await page.goto('/')
   await expect(page.locator('[data-page-skeleton]')).toHaveCount(0)
@@ -16,5 +17,5 @@ test('Today keeps reading the current item with a request that no deploy makes s
   await expect.poll(() => answers.length, { message: 'the read of the next minute', timeout: 30_000 }).toBeGreaterThan(reads)
 
   expect(answers.filter((status) => status !== 200 && status !== 204)).toEqual([])
-  await expect(page.getByRole('alert').filter({ visible: true })).toHaveCount(0)
+  await expect(page.locator('[data-toast-message]')).toHaveCount(0)
 })
