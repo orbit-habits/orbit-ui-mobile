@@ -31,7 +31,7 @@ export function Skeleton(props: Readonly<SkeletonProps>) {
 /** The face of a control that waits for its own request: a beat behind its label, in the shape of the control. */
 export function SkeletonFace() {
   return (
-    <span aria-hidden="true" data-slot="skeleton-face" className="pointer-events-none absolute inset-0 -z-10 overflow-hidden rounded-[inherit]">
+    <span aria-hidden="true" data-slot="skeleton-face" className="pointer-events-none absolute inset-0 -z-1 overflow-hidden rounded-[inherit]">
       <Skeleton variant="fill" grouped />
     </span>
   )

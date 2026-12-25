@@ -1,3 +1,4 @@
+import { SPACING } from '@orbit/shared/theme'
 import type { NormalizedHabit } from '@orbit/shared/types/habit'
 
 export type HabitView = 'today' | 'all' | 'general'
@@ -11,14 +12,23 @@ export interface DragItem {
   hasSubHabits: boolean
 }
 
-/** Groups a flat pre-order list into the panels owned by each top-level habit. */
-export function groupDragItemsByPanel(items: DragItem[]): DragItem[][] {
-  const panels: DragItem[][] = []
+/** One row of the list: a habit, or the heading of a group of dates. `gap` is the space above it. */
+export interface HabitListRow {
+  key: string
+  gap: number
+  heading?: string
+  item?: DragItem
+}
+
+/** The rows in their order, with the space above each one. `headings` holds the heading that stands above a top-level habit. */
+export function buildHabitListRows(items: readonly DragItem[], headings: ReadonlyMap<string, string>): HabitListRow[] {
+  const rows: HabitListRow[] = []
   for (const item of items) {
-    if (item.depth === 0 || panels.length === 0) panels.push([])
-    panels.at(-1)?.push(item)
+    const heading = item.depth === 0 ? headings.get(item.id) : undefined
+    if (heading !== undefined) rows.push({ key: `heading:${item.id}`, heading, gap: rows.length === 0 ? SPACING.s24 : SPACING.s48 })
+    rows.push({ key: item.id, item, gap: item.depth > 0 ? SPACING.s8 : rows.length === 0 ? SPACING.s0 : SPACING.s12 })
   }
-  return panels
+  return rows
 }
 
 /** Flattens the visible habit forest into draggable rows in render order,

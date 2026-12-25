@@ -52,6 +52,6 @@ const styles = StyleSheet.create({
   rowActions: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, minHeight: 48 },
   rowControls: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   rowValue: { flex: 1, minWidth: 0 },
-  rowMain: { overflow: 'hidden', borderRadius: 12, minHeight: 48, minWidth: 0, paddingHorizontal: SPACING.s8, paddingVertical: SPACING.s4, justifyContent: 'center' },
+  rowMain: { overflow: 'hidden', borderRadius: 12, minHeight: 50, minWidth: 0, paddingHorizontal: SPACING.s8, paddingVertical: SPACING.s4, justifyContent: 'center' },
   disabled: { opacity: 0.4 },
 })

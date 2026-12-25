@@ -19,7 +19,7 @@ import { sheetTestControls } from '@/__tests__/support/sheet-double'
 import { expectSmallSheetActions } from '@/__tests__/support/sheet-slots'
 vi.mock('@/hooks/use-calendars', () => ({ useCalendars: () => ({ data: [] }) }))
 vi.mock('@/hooks/use-flag', () => ({ useFlag: () => false }))
-vi.mock('@/hooks/use-notification-inbox', () => ({ useNotificationInbox: () => ({ visibleUnreadCount: 0 }) }))
+vi.mock('@/hooks/use-notification-inbox', () => ({ useNotificationInbox: () => ({ visibleUnreadCount: 0 }), useVisibleUnreadCount: () => 0 }))
 vi.mock('@/components/command/command-palette', () => ({ CommandPalette: () => null }))
 vi.mock('@/hooks/use-keyboard-shortcuts', () => ({ useKeyboardShortcuts: () => {} }))
 const heldQueries = vi.hoisted((): { enabled: boolean; realDayDetail: boolean; profileRequest: Promise<Profile> | null; calendarRequest: Promise<CalendarMonthResponse> | null; calendarResponse: unknown } => ({ enabled: false, realDayDetail: false, profileRequest: null, calendarRequest: null, calendarResponse: undefined }))
@@ -135,7 +135,7 @@ const calendarDayDetailProps: {
   showRecurring?: boolean
 } = {}
 const calendarEventsQueryState: {
-  data: { status: 'connected'; events: CalendarSyncEvent[] } | { status: 'not-connected' }
+  data: { status: 'connected'; events: CalendarSyncEvent[] } | { status: 'not-connected' } | undefined
   isPending: boolean
   error: Error | null
   refetch: ReturnType<typeof vi.fn>
@@ -1322,6 +1322,7 @@ describe('CalendarPage view switcher', () => {
 
   it('passes a failed Google events query to the selected-day panel', () => {
     profileQueryState.profile = { weekStartDay: 1, timeZone: 'UTC', hasProAccess: true }
+    calendarEventsQueryState.data = undefined
     calendarEventsQueryState.error = new Error('calendar events unavailable')
     isWideDesktopValue = true
 
@@ -1496,6 +1497,7 @@ describe('CalendarPage view switcher', () => {
       dueTime: '08:00',
       isOneTime: false,
     }]]])
+    heldQueries.realDayDetail = true
     render(<CalendarPage />)
 
     fireEvent.click(screen.getByRole('radio', { name: 'calendar.view.range' }))
@@ -1505,7 +1507,17 @@ describe('CalendarPage view switcher', () => {
     fireEvent.click(screen.getByRole('switch', { name: 'calendar.showRecurringShort' }))
 
     expect(screen.queryByText('Recurring habit')).not.toBeInTheDocument()
-    expect(screen.getByText('calendar.agenda.empty')).toBeInTheDocument()
+    expect(screen.getByText('calendar.noHabitsScheduled')).toBeInTheDocument()
+    heldQueries.realDayDetail = false
+  })
+
+  it('moves the focus to the page of a day and closes that page with Escape', () => {
+    render(<CalendarPage />)
+    fireEvent.click(screen.getByTestId('month-view'))
+    expect(screen.getByRole('button', { name: 'common.goBack' })).toHaveFocus()
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' })
+    expect(screen.queryByRole('button', { name: 'common.goBack' })).not.toBeInTheDocument()
+    expect(screen.getByTestId('month-view')).toBeInTheDocument()
   })
 
   it('matches mobile by paging a 61px by 45px drag after the 60px boundary', () => {
@@ -1606,6 +1618,104 @@ describe('CalendarPage view switcher', () => {
 
       expect(screen.getByTestId('day-detail')).toBeInTheDocument()
       expect(calendarGridProps.selectedDateStr).toBe('2026-01-05')
+    })
+  })
+
+  describe('defects of the calendar that a deep read found', () => {
+    const entries = (...ids: string[]) => ids.map((id) => monthEntry(id, 'completed'))
+    afterEach(() => { isWideDesktopValue = false; monthQueryState.error = null; monthQueryState.isLoading = false })
+
+    it('shows the month that a person picks from the week view', () => {
+      calendarRouteSearch = 'view=week'
+      render(<CalendarPage />)
+      fireEvent.click(screen.getByRole('button', { name: 'calendar.options' }))
+      fireEvent.click(screen.getByText('calendar.monthPicker'))
+      fireEvent.click(within(screen.getByRole('radiogroup', { name: 'calendar.monthPicker' })).getByRole('radio', { name: 'Jan' }))
+      expect(screen.getByRole('radio', { name: 'calendar.view.month' })).toHaveAttribute('aria-checked', 'true')
+      expect(calendarGridProps.selectedDateStr).toBe('2026-01-01')
+    })
+
+    it('keeps the 14 days open when a person chooses one of them', () => {
+      calendarRouteSearch = 'view=range'
+      render(<CalendarPage />)
+      const day = within(screen.getByTestId('range-view')).getAllByRole('button').find((button) => button.getAttribute('aria-pressed') === 'false')!
+      fireEvent.click(day)
+      expect(screen.getByRole('radio', { name: 'calendar.view.range' })).toHaveAttribute('aria-checked', 'true')
+      expect(screen.getByTestId('range-view')).toBeInTheDocument()
+    })
+
+    it('names the habits of the chosen day in the side column when the week no longer holds it', () => {
+      isWideDesktopValue = true
+      calendarRouteSearch = 'view=week'
+      monthQueryState.dayMap = new Map([['2026-09-12', entries('read')]])
+      rangeDayMap = new Map()
+      render(<CalendarPage />)
+      expect((calendarDayDetailProps as { entries?: CalendarDayEntry[] }).entries?.map((entry) => entry.habitId)).toEqual(['read'])
+    })
+
+    it('keeps the arrows and the grid while the next month loads', () => {
+      render(<CalendarPage />)
+      monthQueryState.isLoading = true
+      monthQueryState.dayMap = new Map()
+      const next = screen.getByRole('button', { name: 'common.nextMonth' })
+      next.focus()
+      fireEvent.click(next)
+      expect(screen.getByTestId('calendar-grid')).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'common.nextMonth' })).toBe(next)
+      expect(next).toHaveFocus()
+    })
+
+    it('keeps the arrows when a month does not load', () => {
+      monthQueryState.error = 'month unavailable'
+      render(<CalendarPage />)
+      expect(screen.getByText('calendar.loadError')).toBeInTheDocument()
+      fireEvent.click(screen.getByRole('button', { name: 'common.previousMonth' }))
+      expect(calendarDataCalls.mock.lastCall?.[0]).toEqual(new Date(2026, 7, 1))
+    })
+
+    it('shows the grid and the day of a month to come that has habits', () => {
+      monthQueryState.dayMap = new Map([['2026-10-02', entries('read')]])
+      calendarRouteSearch = 'date=2026-10-02'
+      render(<CalendarPage />)
+      expect(screen.getByTestId('calendar-grid')).toBeInTheDocument()
+      expect(screen.getByTestId('day-detail')).toBeInTheDocument()
+      expect(screen.getByText('calendar.futureMonth')).toBeInTheDocument()
+    })
+
+    it('says on a day page that the day did not load, never that nothing was due', () => {
+      heldQueries.realDayDetail = true
+      try {
+        render(<CalendarPage />)
+        monthQueryState.error = 'month unavailable'
+        monthQueryState.dayMap = new Map()
+        fireEvent.click(screen.getByTestId('month-view'))
+        expect(screen.getByText('calendar.loadError')).toBeInTheDocument()
+        expect(screen.queryByText(/nothingDue|noHabitsScheduled/)).toBeNull()
+        fireEvent.click(screen.getByRole('button', { name: 'common.retry' }))
+        expect(monthQueryState.refresh).toHaveBeenCalled()
+      } finally { heldQueries.realDayDetail = false }
+    })
+
+    it('returns from the day page to the month with Back', async () => {
+      const { rerender } = render(<CalendarPage />)
+      fireEvent.click(screen.getByTestId('month-view'))
+      calendarRouteSearch = 'view=month&date=2026-01-05'
+      rerender(<CalendarPage />)
+      expect(screen.queryByTestId('calendar-grid')).toBeNull()
+      act(() => { window.history.back() })
+      expect(await screen.findByTestId('calendar-grid')).toBeInTheDocument()
+    })
+
+    it('does not build the month again when a person presses a day of it', () => {
+      isWideDesktopValue = true
+      calendarGridSelectionDate = '2026-09-10'
+      try {
+        render(<CalendarPage />)
+        const month = calendarGridProps.currentMonth
+        fireEvent.click(screen.getByTestId('month-view'))
+        expect(calendarGridProps.selectedDateStr).toBe('2026-09-10')
+        expect(calendarGridProps.currentMonth).toBe(month)
+      } finally { calendarGridSelectionDate = '2026-01-05' }
     })
   })
 })

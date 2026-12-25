@@ -7,6 +7,7 @@ import {
   canNavigateToNextDay,
   formatAPIDate,
   getAccountDay,
+  formatDayRowDate,
   formatLocaleDate,
   formatLocaleDayMonth,
   millisecondsUntilNextDay,
@@ -30,9 +31,9 @@ export interface TodayDate {
   selectedDateStr: string
   selectedDate: Date
   dateStr: string
-  shortDayName: string
   dayName: string
   numericDate: string
+  rowDate: Readonly<{ weekday: string; date: string }>
   isTomorrow: boolean
   nextDisabled: boolean
   goToPreviousDay: () => void
@@ -101,16 +102,18 @@ export function useTodayDate(): TodayDate {
         ? t('dates.tomorrow')
         : weekday.charAt(0).toLocaleUpperCase(i18n.language) + weekday.slice(1)
 
+  const isTomorrow = selectedDateStr === formatAPIDate(addDays(todayDate, 1))
+
   return {
     pinnedDateStr,
     today,
     selectedDateStr,
     selectedDate,
     dateStr: formatAPIDate(selectedDate),
-    shortDayName: formatLocaleDate(selectedDate, i18n.language, { weekday: 'short' }),
     dayName,
     numericDate: formatLocaleDayMonth(selectedDate, i18n.language),
-    isTomorrow: selectedDateStr === formatAPIDate(addDays(todayDate, 1)),
+    rowDate: formatDayRowDate(selectedDate, i18n.language, { isToday: selectedDateStr === today, isTomorrow }),
+    isTomorrow,
     nextDisabled: !canNavigateToNextDay(selectedDateStr, today),
     goToPreviousDay,
     goToNextDay,

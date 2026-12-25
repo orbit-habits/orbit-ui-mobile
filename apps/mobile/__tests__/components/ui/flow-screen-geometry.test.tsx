@@ -45,7 +45,7 @@ describe('FlowTop at 360 by 640', () => {
       expect(points).toHaveLength(4)
       expect(points.map((point) => style(point).width)).toEqual([6, 20, 6, 6])
       const tokens = createTokensV2('orange', 'dark')
-      expect(points.map((point) => style(point).backgroundColor)).toEqual([tokens.fg1, tokens.fg1, tokens.fg4, tokens.fg4])
+      expect(points.map((point) => style(point).backgroundColor)).toEqual([tokens.fg1, tokens.fg1, tokens.trackEmpty, tokens.trackEmpty])
     } finally { view.unmount() }
   })
 

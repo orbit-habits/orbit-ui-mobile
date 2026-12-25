@@ -5,6 +5,8 @@ export interface CalendarDayPageInput {
   completed: number
   total: number
   labels: { done: string; progress: string; nothing: string }
+  /** False while the habits of the day load, or when they did not load. */
+  known?: boolean
 }
 
 function dateOf(dateKey: string): Date {
@@ -22,9 +24,10 @@ export function calendarDayPageWeekday(dateKey: string, locale: string): string 
 }
 
 /** The two lines of the title of a day page: a day to come has its weekday and its date, and a day that came has its date and how it went. */
-export function calendarDayPageTitle({ dateKey, todayKey, locale, completed, total, labels }: Readonly<CalendarDayPageInput>): string {
+export function calendarDayPageTitle({ dateKey, todayKey, locale, completed, total, labels, known = true }: Readonly<CalendarDayPageInput>): string {
   const date = capital(new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'long' }).format(dateOf(dateKey)), locale)
   if (dateKey > todayKey) return `${calendarDayPageWeekday(dateKey, locale)}|${date}`
+  if (!known) return date
   if (total === 0) return `${date}|${labels.nothing}`
   return `${date}|${completed === total ? labels.done : labels.progress}`
 }

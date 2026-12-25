@@ -77,7 +77,6 @@ describe('other clipped control containers in Chromium', () => {
     ignoreDefaultArgs: ['--hide-scrollbars'],
   })
   beforeAll(async () => {
-    vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
     HTMLElement.prototype.scrollIntoView = vi.fn()
     const source = resolve(process.cwd(), 'app/globals.css')
     stylesheet = (await postcss([tailwind()]).process(readFileSync(source, 'utf8'), { from: source })).css

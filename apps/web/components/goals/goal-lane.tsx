@@ -2,9 +2,9 @@
 
 import type { CSSProperties, KeyboardEvent } from 'react'
 import { useSortable } from '@dnd-kit/sortable'
-import { useTranslations } from 'next-intl'
+import { useLocale, useTranslations } from 'next-intl'
 import type { Goal } from '@orbit/shared/types/goal'
-import { getProgressGoalLabelKey } from '@orbit/shared/utils'
+import { getProgressGoalLabelKey, goalNumber } from '@orbit/shared/utils'
 import { useDeadlineWords } from './use-deadline-words'
 
 interface GoalLaneProps {
@@ -19,11 +19,12 @@ interface GoalLaneProps {
 /** A goal as a line to its flag. A press opens the goal, a drag or Alt with an arrow key moves it. */
 export function GoalLane({ goal, index, total, canReorder, onMove, onOpen }: Readonly<GoalLaneProps>) {
   const t = useTranslations()
+  const locale = useLocale()
   const { attributes, setNodeRef, listeners, transform, isDragging } = useSortable({ id: goal.id, disabled: !canReorder, attributes: { roleDescription: t('dragAndDrop.roleDescription') } })
   const deadline = useDeadlineWords(goal)
   const labelKey = getProgressGoalLabelKey(goal)
   const abandoned = goal.status === 'Abandoned'
-  const progress = t('progressScreen.goals.progress', { current: goal.currentValue, target: goal.targetValue, unit: goal.unit })
+  const progress = t('progressScreen.goals.progress', { current: goalNumber(goal.currentValue, locale), target: goalNumber(goal.targetValue, locale), unit: goal.unit })
   const state = t(labelKey ?? 'goals.status.active')
   const position = t('progressScreen.goals.position', { position: index + 1, total })
   const accessibilityLabel = abandoned

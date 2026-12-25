@@ -33,7 +33,7 @@ function useStreakScreen({ account, available, gamification }: GamificationAcces
   const repair = useRepairStreak(timeZone)
   const current = freeze.streakInfo?.currentStreak ?? gamification.profile?.currentStreak ?? account.profile?.currentStreak ?? 0
   const longest = freeze.streakInfo?.longestStreak ?? gamification.profile?.longestStreak ?? account.profile?.longestStreak ?? 0
-  return { timeZone, freeze, repair, current, longest, loading: available && !freeze.streakInfo }
+  return { timeZone, freeze, repair, current, longest, loading: available && !freeze.streakInfo && !freeze.streakQuery.isError }
 }
 
 type StreakScreen = ReturnType<typeof useStreakScreen>
@@ -104,12 +104,19 @@ function Rows({ streak, countsNext, onLegend }: Readonly<{ streak: StreakScreen;
   return (
     <>
     <SettingsGroup>
+      <ListRow placement="column" textMode="label" readOnly title={t('progressScreen.streak.tier')} value={t(getStreakTierLabelKey(streak.current))} />
       <ListRow placement="column" textMode="label" readOnly title={t('progressScreen.streak.protectedDays')} value={protectedDays.length ? protectedDays.map((day) => day.dateLabel).join(', ') : t('progressScreen.streak.protectedEmpty')} />
       <ListRow placement="column" textMode="label" title={t('progressScreen.streak.legendTitle')} accessibilityLabel={t('progressScreen.streak.freezesCount', { banked: freeze.streakFreezesAccumulated, ceiling: freeze.maxStreakFreezesAccumulated })} onClick={onLegend} />
     </SettingsGroup>
     {countsNext ? <Caption>{t('progressScreen.streak.nextOf', { current: next, total: 7 })}</Caption> : null}
     </>
   )
+}
+
+function RepairAgain({ state, onOpen }: Readonly<{ state: ReturnType<typeof deriveStreakRepairState>; onOpen: () => void }>) {
+  const t = useTranslations()
+  if (!state.showGap || !state.canRepair) return null
+  return <><div><PillButton onClick={onOpen}>{t('progressScreen.streak.repairFlow.repair')}</PillButton></div><div className="k-s16" /></>
 }
 
 interface GateInput {
@@ -133,8 +140,8 @@ function StreakGateMoment({ input }: Readonly<{ input: GateInput }>) {
   if (repaired !== null) {
     return <Paper tone="moment" className="flex min-h-0 flex-1 flex-col"><MomentScreen bar={false} scene={{ act: 'frost', options: { target: 'sky', thaw: true } }} paper="moment" title={t('progressSun.backTitle')} line={t('result.streak.repaired', { count: repaired })} ways={<PillButton onClick={() => input.onRepaired(null)}>{t('progressSun.seeStreak')}</PillButton>} /></Paper>
   }
-  if (access.available && state.gapUnavailable) {
-    return <MomentScreen bar={false} top={back} scene={{ act: 'beside', options: { target: 'sky', name: 'plant', thing: 1.9, tall: 1.12, size: 1.2 } }} title={t('progressSun.newTitle')} max={42} line={t('progressScreen.streak.gapUnavailable')} ways={<PillLink href="/">{t('result.seeToday')}</PillLink>} />
+  if (access.available && state.gapUnavailable && !later) {
+    return <MomentScreen bar={false} top={back} scene={{ act: 'beside', options: { target: 'sky', name: 'plant', thing: 1.9, tall: 1.12, size: 1.2 } }} title={t('progressSun.newTitle')} max={42} line={t('progressScreen.streak.gapUnavailable')} ways={<><PillLink href="/">{t('result.seeToday')}</PillLink><PillButton variant="ghost" onClick={input.onLater}>{t('progressSun.seeStreak')}</PillButton></>} />
   }
   if (access.available && state.showGap && state.canRepair && !later) return <StreakMend state={state} repair={streak.repair} onDone={input.onRepaired} onLater={input.onLater} />
   return null
@@ -142,7 +149,7 @@ function StreakGateMoment({ input }: Readonly<{ input: GateInput }>) {
 
 function streakGate(input: GateInput) {
   const { access, streak, state, later, repaired } = input
-  const open = (access.available && ((streak.freeze.streakQuery.isError && !streak.freeze.streakQuery.data) || state.gapUnavailable || (state.showGap && state.canRepair && !later))) || repaired !== null
+  const open = (access.available && ((streak.freeze.streakQuery.isError && !streak.freeze.streakQuery.data) || (!later && (state.gapUnavailable || (state.showGap && state.canRepair))))) || repaired !== null
   return open ? <StreakGateMoment input={input} /> : null
 }
 
@@ -159,14 +166,14 @@ export function StreakPage({ access }: Readonly<{ access: GamificationAccess }>)
   const { freeze, current } = streak
   const back = <TopBar onBack={() => router.replace('/progress')} backLabel={t('progressScreen.back')} tools={<ShareCardEntryButton variant="button" />} />
   const plain = <TopBar onBack={() => router.replace('/progress')} backLabel={t('progressScreen.back')} />
-  if (streak.loading) return <PageSkeleton shape="settings" top={plain} label={t('progressScreen.loading')} />
+  if (streak.loading) return <PageSkeleton shape="streak" top={plain} label={t('progressScreen.loading')} />
   const state = deriveStreakRepairState({ streak: freeze.streakInfo, freezesAvailable: freeze.freezesAvailable, banked: freeze.streakFreezesAccumulated, ceiling: freeze.maxStreakFreezesAccumulated, now: new Date(), accountTimeZone: streak.timeZone })
-  const gate = streakGate({ access, streak, state, back: plain, later, repaired, onRepaired: setRepaired, onLater: () => setLater(true) })
+  const gate = streakGate({ access, streak, state, back: plain, later, repaired, onRepaired: setRepaired, onLater: () => { if (streak.repair.isError) streak.repair.reset(); setLater(true) } })
   if (gate) return gate
   if (!access.available) {
     return <MomentScreen bar={false} top={plain} scene={{ act: 'frost', options: { target: 'sky' } }} title={t('progressSun.lockTitle')} line={t('progressScreen.streak.lockedBody')} ways={<PillLink href="/upgrade?from=%2Fprogress">{t('progressScreen.streak.lockedAction')}</PillLink>}><Figures streak={streak} available={false} /></MomentScreen>
   }
-  const line = freeze.streakInfo ? resolveStreakOrbitLine({ repair: state, currentStreak: current, banked: freeze.streakFreezesAccumulated, ceiling: freeze.maxStreakFreezesAccumulated, daysUntilNextFreeze: freeze.daysUntilNextFreeze }) : null
+  const line = freeze.streakInfo ? resolveStreakOrbitLine({ repair: state, banked: freeze.streakFreezesAccumulated, ceiling: freeze.maxStreakFreezesAccumulated, daysUntilNextFreeze: freeze.daysUntilNextFreeze }) : null
   const main = (
     <>
       <div data-scene="sky" style={{ height: 96 }} />
@@ -186,6 +193,7 @@ export function StreakPage({ access }: Readonly<{ access: GamificationAccess }>)
       {line ? <Lead>{t(line.key, line.values)}</Lead> : null}
       {unavailable ? <Lead>{state.banked === 0 ? t('progressScreen.streak.repairEmpty') : state.bankFull ? t('progressScreen.streak.repairCapped', { needed: state.count, banked: state.banked }) : t('progressScreen.streak.repairPartial', { needed: state.count, banked: state.banked })}</Lead> : null}
       {line || unavailable ? <div className="k-s16" /> : null}
+      <RepairAgain state={state} onOpen={() => setLater(false)} />
       <Rows streak={streak} countsNext={line?.key !== 'progressScreen.orbit.streak'} onLegend={() => setLegend(true)} />
       {legend ? <Legend streak={streak} bankFull={state.bankFull} onClose={() => setLegend(false)} /> : null}
     </>

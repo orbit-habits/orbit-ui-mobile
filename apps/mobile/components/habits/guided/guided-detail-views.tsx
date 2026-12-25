@@ -11,18 +11,23 @@ import {
   habitFlowNamesAnswer,
   habitFlowOptions,
   habitFlowSelectionAnswer,
+  habitRepeatMode,
+  isHabitAstraLimitReached,
   isHabitDailySchedule,
   parseAPIDate,
   toTime24,
   type HabitFlowOptionId,
   type HabitFlowOptionalId,
   type HabitFlowStepKey,
+  type HabitRepeatMode,
 } from '@orbit/shared/utils'
 import { hasHabitMonthDaySchedule, MAX_HABIT_DESCRIPTION_LENGTH, validateEndTime } from '@orbit/shared/validation'
 import type { HabitFormHelpers } from '@/hooks/use-habit-form'
-import { useHasProAccess } from '@/hooks/use-profile'
+import { useHasProAccess, useProfile } from '@/hooks/use-profile'
 import { useTags } from '@/hooks/use-tags'
 import { useTimeFormat } from '@/hooks/use-time-format'
+import { useAstraAllowanceCopy } from '@/hooks/use-astra-allowance-copy'
+import { CapacityNotice } from '@/components/ui/capacity-notice'
 import { useLinkableGoals } from '@/components/habits/use-linkable-goals'
 import { DateField } from '@/components/ui/date-field'
 import { Input } from '@/components/ui/input'
@@ -63,15 +68,23 @@ function useContinue(flow: GuidedFlow) {
 
 function RepeatCount({ quantity, flexible, unit, locked, labels, controller }: Readonly<{ quantity: number; flexible: boolean; unit: Parameters<GuidedFlow['controller']['setSchedule']>[0] | null; locked: boolean; labels: ReturnType<typeof buildHabitUnderstandingLabels>; controller: GuidedFlow['controller'] }>) {
   const { t } = useTranslation()
+  const [typed, setTyped] = useState<string | null>(null)
   const count = Math.max(1, quantity)
+  const change = (next: number) => { if (!locked) controller.setSchedule(unit ?? 'Week', next, flexible) }
+  const typeCount = (text: string) => {
+    const digits = text.replaceAll(/\D/g, '')
+    setTyped(digits)
+    if (Number(digits) >= 1) change(Number(digits))
+  }
   return <>
-    <NumberStepper value={count} min={1} lessLabel={labels.less} moreLabel={labels.more} unit={flexible ? labels.count(count) : undefined} onChange={locked ? () => undefined : controller.setQuantity} />
+    <NumberStepper value={count} min={1} lessLabel={labels.less} moreLabel={labels.more} unit={flexible && (!unit || unit === 'Week') ? labels.count(count) : undefined} onChange={(next) => { setTyped(null); change(next) }}
+      typing={{ text: typed ?? String(count), label: t(flexible ? 'onboarding.flow.guided.quantity.question' : 'habits.form.frequency'), onText: typeCount }} />
     <Caption>{t('habits.form.unit')}</Caption>
     <Answers label={t('habits.form.unit')} oneLine value={unit} onChange={(next) => controller.setSchedule(next, count, flexible)} options={buildHabitFrequencyUnits({ unitDay: t('habits.form.unitDay'), unitWeek: t('habits.form.unitWeek'), unitMonth: t('habits.form.unitMonth'), unitYear: t('habits.form.unitYear') })} />
   </>
 }
 
-function RepeatFree({ flow, formHelpers, fields }: Readonly<DetailInput>) {
+function RepeatFree({ flow, formHelpers, fields, way }: Readonly<DetailInput & { way: HabitRepeatMode }>) {
   const { t } = useTranslation()
   const { form, daysList } = formHelpers
   const translate = useCallback((key: string, values?: Record<string, unknown>) => t(key, values), [t])
@@ -86,36 +99,67 @@ function RepeatFree({ flow, formHelpers, fields }: Readonly<DetailInput>) {
   const anchorDay = (startDate ? parseAPIDate(startDate) : new Date()).getDate()
   const daily = isHabitDailySchedule(days, isFlexible, frequencyUnit, quantity)
   const { controller } = flow
-  const everyN = !isFlexible && Boolean(frequencyUnit)
-  const byDays = !isFlexible && !frequencyUnit
+  const intervalWeeks = form.watch('intervalWeeks') ?? 1
   return <>
-    {isFlexible || frequencyUnit ? <RepeatCount quantity={quantity} flexible={isFlexible} unit={frequencyUnit} locked={locked} labels={labels} controller={controller} /> : null}
-    {byDays ? <HabitScheduleCorrections days={days} daily={daily} dayOptions={daysList} quantity={quantity} showCount={false} scheduleLocked={locked}
+    {way === 'days' ? null : <RepeatCount quantity={quantity} flexible={isFlexible} unit={frequencyUnit} locked={locked} labels={labels} controller={controller} />}
+    {way === 'days' ? <HabitScheduleCorrections days={days} daily={daily} dayOptions={daysList} quantity={quantity} showCount={false} scheduleLocked={locked}
       onToggleDay={(day) => controller.toggleDay(day, daily, days)} onQuantityChange={controller.setQuantity} labels={labels} /> : null}
     <HabitMonthDaysField visible={hasHabitMonthDaySchedule({ frequencyUnit, isFlexible, isGeneral: formHelpers.isGeneral })} monthDays={monthDays} anchorDay={anchorDay} quantity={quantity} disabled={locked}
       onToggle={(day) => controller.toggleMonthDay(day, anchorDay, monthDays)} />
-    <HabitRepeatInterval visible={byDays} intervalWeeks={form.watch('intervalWeeks') ?? 1} scheduleLocked={locked} onIntervalWeeksChange={controller.setIntervalWeeks} labels={labels} />
-    {everyN ? <>
-      <Caption>{t('habits.form.habitStartDate')}</Caption>
-      <DateField label={t('habits.form.habitStartDate')} value={startDate} onChange={(date) => form.setValue('dueDate', date, { shouldDirty: true })} />
-    </> : null}
+    <HabitRepeatInterval visible={way !== 'unit' || intervalWeeks > 1} intervalWeeks={intervalWeeks} scheduleLocked={locked} onIntervalWeeksChange={controller.setIntervalWeeks} labels={labels} />
+    <Caption>{t('habits.form.habitStartDate')}</Caption>
+    <DateField label={t('habits.form.habitStartDate')} value={startDate} onChange={(date) => form.setValue('dueDate', date, { shouldDirty: true })} />
   </>
+}
+
+function useSetupOffer({ flow, formHelpers, fields }: DetailInput): { line: React.ReactNode; action: FlowStepView['secondary'] } {
+  const { t } = useTranslation()
+  const allowanceText = useAstraAllowanceCopy()
+  const { profile } = useProfile()
+  const allowance = profile?.aiMessagesLimit ?? 5
+  const offered = fields.onSuggestSetup && fields.lockedGeneral !== true && !flow.offline && formHelpers.form.watch('title').trim().length > 0
+  if (!offered) return { line: null, action: undefined }
+  if (isHabitAstraLimitReached(profile?.aiMessagesUsed ?? 0, allowance)) return { line: <CapacityNotice message={allowanceText('habits.form.localReadLimit', { allowance })} />, action: undefined }
+  return {
+    line: <Caption>{allowanceText('habits.form.askAstraCost', { allowance })}</Caption>,
+    action: { label: t(fields.isSuggesting ? 'habits.form.suggestingTags' : 'habits.form.askAstra'), icon: OrbitMascotIcon, onPress: () => { if (!fields.isSuggesting) void flow.suggestSetup() } },
+  }
 }
 
 function useRepeatView(input: DetailInput): FlowStepView {
   const { t } = useTranslation()
-  const flexible = input.formHelpers.form.watch('isFlexible') ?? false
-  const unit = input.formHelpers.form.watch('frequencyUnit') ?? null
+  const { form } = input.formHelpers
+  const { controller } = input.flow
+  const locked = input.fields.lockedGeneral === true
+  const [every, setEvery] = useState(false)
+  const offer = useSetupOffer(input)
+  const unit = form.watch('frequencyUnit') ?? null
+  const way = habitRepeatMode({ days: form.watch('days') ?? [], every, flexible: form.watch('isFlexible') ?? false, quantity: form.watch('frequencyQuantity') ?? null, unit })
+  const choose = (next: HabitRepeatMode) => {
+    if (locked || next === way) return
+    setEvery(next === 'unit')
+    if (next === 'times') {
+      controller.setScheduleMode(true)
+      const { frequencyUnit, frequencyQuantity } = form.getValues()
+      if (frequencyUnit === 'Day') controller.setSchedule('Week', Math.max(3, frequencyQuantity ?? 3), true)
+      return
+    }
+    controller.setSchedule(next === 'unit' ? unit ?? 'Day' : 'Day', 1, false)
+    if (next !== 'unit') return
+    form.setValue('days', [], { shouldDirty: true })
+    form.setValue('intervalWeeks', 1, { shouldDirty: true })
+  }
   return {
     question: t('habits.flow.repeat.question'),
-    line: flexible ? t('onboarding.flow.guided.quantity.question') : unit ? t('habits.form.frequency') : t('onboarding.flow.when.daysLabel'),
-    options: <Answers label={t('habits.flow.repeat.question')} value={flexible ? 'times' : unit ? 'unit' : 'days'} onChange={(value) => (value === 'unit' ? input.flow.controller.setSchedule(unit ?? 'Day', 1, false) : input.flow.controller.setScheduleMode(value === 'times'))} options={[
+    line: way === 'times' ? t('onboarding.flow.guided.quantity.question') : way === 'unit' ? t('habits.form.frequency') : t('onboarding.flow.when.daysLabel'),
+    options: <Answers label={t('habits.flow.repeat.question')} value={way} onChange={choose} options={[
       { value: 'days', label: t('habits.flow.repeat.everyN') },
       { value: 'unit', label: t('habits.form.every') },
       { value: 'times', label: t('habits.flow.repeat.timesIn') },
     ]} />,
-    free: <RepeatFree {...input} />,
-    primary: useContinue(input.flow),
+    free: <><RepeatFree {...input} way={way} />{offer.line}</>,
+    primary: { ...useContinue(input.flow), reserved: unit === null && form.watch('isFlexible') !== true && !input.formHelpers.isGeneral },
+    secondary: offer.action,
   }
 }
 
@@ -226,12 +270,17 @@ function useEmojiView({ flow, formHelpers }: Readonly<DetailInput>): FlowStepVie
   const { t } = useTranslation()
   const { form } = formHelpers
   const typed = form.watch('title')
+  const allowanceText = useAstraAllowanceCopy()
+  const miss = flow.reading ? null : flow.emojiMiss
   const tokens = useTokens()
   const formStyles = useMemo(() => createFormStyles(tokens), [tokens])
   return {
     question: t('habits.form.emojiPickerTitle'),
     line: null,
-    free: <HabitEmojiSelector styles={formStyles} selectedEmoji={form.watch('emoji') ?? ''} onSelect={flow.chooseEmoji} proposed={flow.proposals.emoji} />,
+    free: <>
+      {miss === 'limit' ? <CapacityNotice message={allowanceText('habits.form.aiSuggestLimitReached')} /> : miss ? <Caption>{t(miss === 'failed' ? 'habits.form.aiSuggestError' : 'habits.form.aiSuggestEmpty')}</Caption> : null}
+      <HabitEmojiSelector styles={formStyles} selectedEmoji={form.watch('emoji') ?? ''} onSelect={flow.chooseEmoji} proposed={flow.proposals.emoji} />
+    </>,
     primary: useContinue(flow),
     secondary: typed.trim().length > 0 && !flow.offline ? { label: flow.reading ? t('habits.form.emojiSuggesting') : t('habits.form.emojiSuggest'), icon: OrbitMascotIcon, onPress: () => void flow.suggestEmoji() } : undefined,
   }

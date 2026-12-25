@@ -4,10 +4,10 @@ import { useRouter } from 'next/navigation'
 import { useTranslations } from 'next-intl'
 import type { ProfileSubmenuId } from '@orbit/shared/utils/profile-navigation'
 import { PROFILE_SUBMENUS } from '@orbit/shared/utils/profile-navigation'
-import { ErrorState } from '@/components/ui/error-state'
-import { PageScreen } from '@/components/kit/screens'
+import { MomentScreen, PageScreen } from '@/components/kit/screens'
 import { PageSkeleton } from '@/components/kit/page-skeleton'
 import { TopBar } from '@/components/kit/top-bar'
+import { useOffline } from '@/hooks/use-offline'
 import { useProfile } from '@/hooks/use-profile'
 import { RetryWay } from '@/components/kit/ways'
 import { useKeptProfile } from '@/stores/onboarding-hold'
@@ -23,16 +23,20 @@ const CONTENT = {
   notifications: ProfileNotificationsContent,
 }
 
+const SENTENCES: ReadonlySet<ProfileSubmenuId> = new Set(['preferences', 'astra'])
+
 export function ProfileSubscreen({ screen }: Readonly<{ screen: ProfileSubmenuId }>) {
   const t = useTranslations()
+  const { isOnline } = useOffline()
   const router = useRouter()
   const { profile: loaded, isLoading: loading, error, refetch, patchProfile } = useProfile()
   const { profile, isLoading } = useKeptProfile(loaded, loading)
   const submenu = PROFILE_SUBMENUS.find((entry) => entry.id === screen)!
   const Content = CONTENT[screen]
-  if (isLoading) return <PageSkeleton shape="settings" label={t('profile.loading')} />
   const top = <TopBar onBack={() => router.replace('/profile')} backLabel={t('common.backToProfile')} />
-  const own = screen !== 'account' && !error
+  if (isLoading) return <div className="contents lg:[&_.k-top]:hidden"><PageSkeleton shape={SENTENCES.has(screen) ? 'sentence' : 'settings'} top={top} label={t('profile.loading')} /></div>
+  if (error) return <div className="contents lg:[&_.k-top]:hidden"><MomentScreen top={top} scene={{ act: 'chain', options: { target: 'sky', state: 'cut' } }} announce title={t('errors.loadProfileTitle')} line={t(isOnline ? 'errors.loadProfile' : 'offline.description')} ways={<RetryWay label={t('common.retry')} onRetry={() => void refetch()} />} /></div>
+  const own = screen !== 'account'
   return <div className="contents lg:[&_.k-top]:hidden lg:[&_[data-screen=page]]:pt-12">{own ? <Content profile={profile} patchProfile={patchProfile} top={top} /> : (
     <PageScreen
       top={top}
@@ -41,7 +45,7 @@ export function ProfileSubscreen({ screen }: Readonly<{ screen: ProfileSubmenuId
       talk
     >
       <div className="flex flex-col" style={{ gap: 12 }} data-testid={`profile-settings-group-${screen}`}>
-        {error ? <ErrorState fullSurface message={t('errors.loadProfile')} action={<RetryWay label={t('common.retry')} onRetry={() => void refetch()} />} /> : <Content profile={profile} patchProfile={patchProfile} />}
+        <Content profile={profile} patchProfile={patchProfile} />
       </div>
     </PageScreen>
   )}</div>

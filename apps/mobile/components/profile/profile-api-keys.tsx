@@ -14,7 +14,7 @@ import { ApiKeyList } from '@/components/profile/api-key-list'
 import { ApiKeyCreateFlow } from '@/components/profile/api-key-create-flow'
 import { useApiKeyManagement } from '@/app/advanced-api-keys'
 import { Caption, ErrorText } from '@/components/kit/words'
-import { MomentScreen, PageScreen } from '@/components/kit/screens'
+import { MomentScreen, PageScreen, Sky } from '@/components/kit/screens'
 import { TopBar } from '@/components/kit/top-bar'
 import { FlowScreen } from '@/components/ui/flow-screen'
 import { ActionRow } from '@/components/ui/action-row'
@@ -158,11 +158,13 @@ export function ProfileApiKeys({ profile, unlocked, top, onBack, onMcp }: Readon
             {management.createKeyError && !creationMode ? <ErrorText>{management.createKeyError}</ErrorText> : null}
             {management.revokeKeyError ? <ErrorText>{management.revokeKeyError}</ErrorText> : null}
             {stepUp.error ? <ErrorText>{t('stepUp.requestError')}</ErrorText> : null}
+            <Sky least={190} short={150} />
           </View>
         </PageScreen>
       ) : (
-        <FlowScreen label={title} onDismiss={onBack}>
+        <FlowScreen presentation="route" label={title} onDismiss={onBack}>
           <MomentScreen
+            bar={false}
             top={top}
             scene={PROFILE_SCENES.keysLock}
             title={t('profile.keys.lockTitle')}

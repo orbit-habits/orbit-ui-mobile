@@ -114,7 +114,7 @@ it.each([600, 1100, 1352].flatMap((width) => ['today', 'all', 'general'].flatMap
       await act(async () => { await vi.dynamicImportSettled() })
       fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'habits.showCompletedMenu' }))
       await act(async () => { await vi.dynamicImportSettled() })
-      expect(screen.getByTestId('list')).toHaveAttribute('data-completed', 'false')
+      expect(screen.getByTestId('list')).toHaveAttribute('data-completed', 'true')
       const selecting = width >= 1024
       await openFilterAndSelection(selecting)
       const unmountsInSelection = screenBoundary.unmounts
@@ -128,14 +128,14 @@ it.each([600, 1100, 1352].flatMap((width) => ['today', 'all', 'general'].flatMap
       expect.soft(list).toHaveAttribute('data-view', 'today')
       expect.soft(list).toHaveAttribute('data-date', expectedDate)
       expect.soft(list).toHaveAttribute('data-search', '')
-      expect.soft(list).toHaveAttribute('data-completed', 'true')
+      expect.soft(list).toHaveAttribute('data-completed', 'false')
       expect.soft(screen.queryByRole('menu')).not.toBeInTheDocument()
       expect.soft(useUIStore.getState().activeFilters).toEqual({})
       expect.soft(useUIStore.getState().isSelectMode).toBe(false)
       expect.soft(useUIStore.getState().selectedHabitIds.size).toBe(0)
       expect.soft(useUIStore.getState().manuallySelectedIds.size).toBe(0)
       expect.soft(scrollTo).toHaveBeenCalledWith({ top: 0, behavior: 'instant' })
-      if (list.getAttribute('data-completed') !== 'true' || screen.queryByRole('menu')) break
+      if (list.getAttribute('data-completed') !== 'false' || screen.queryByRole('menu')) break
     }
   },
 )

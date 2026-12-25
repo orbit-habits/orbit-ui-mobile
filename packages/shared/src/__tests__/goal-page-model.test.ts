@@ -1,18 +1,47 @@
 import { describe, expect, it } from 'vitest'
-import { goalHabitWords, goalHistoryRows, goalPaceKey } from '../utils'
+import type { Goal, GoalMetrics } from '../types/goal'
+import en from '../i18n/en.json'
+import ptBR from '../i18n/pt-BR.json'
+import { createMockGoal } from './factories'
+import { goalFigures, goalHabitWords, goalHistoryRows, goalPaceKey } from '../utils'
 
 const t = (key: string, values?: Record<string, string | number>) => values ? `${key}(${Object.values(values).join('|')})` : key
 
 describe('the page of a goal', () => {
   it('says the pace only when the goal has a deadline to measure against', () => {
-    expect(['on_track', 'at_risk', 'behind', 'no_deadline', ''].map((trackingStatus) => goalPaceKey({ trackingStatus }))).toEqual(['goals.metrics.onTrack', 'goals.metrics.atRisk', 'goals.metrics.behind', 'goals.progress', 'goals.progress'])
-    expect(goalPaceKey(undefined)).toBe('goals.progress')
+    expect(['on_track', 'at_risk', 'behind', 'no_deadline', ''].map((trackingStatus) => goalPaceKey('Active', { trackingStatus }))).toEqual(['goals.metrics.onTrack', 'goals.metrics.atRisk', 'goals.metrics.behind', 'goals.progress', 'goals.progress'])
+    expect(goalPaceKey('Active', undefined)).toBe('goals.progress')
+  })
+
+  it('says only the state of a closed goal, never that it is late', () => {
+    const metrics = { progressPercentage: 100, velocityPerDay: 1, projectedCompletionDate: null, daysToDeadline: -30, trackingStatus: 'behind', habitAdherence: [] }
+    expect(goalFigures(createMockGoal({ status: 'Completed' }), metrics, t, 'en').lead).toBe('goals.status.completed')
+    expect(goalFigures(createMockGoal({ status: 'Active' }), metrics, t, 'en').lead).toBe('progressScreen.goals.daysOverdue(30)')
+    expect(goalPaceKey('Abandoned', metrics)).toBe('goals.progress')
+  })
+
+  it('holds the text of the weekly rate in both languages', () => {
+    expect(en.goals.metrics.weeklyAdherence).toBe('Weekly rate: {percent}%')
+    expect(ptBR.goals.metrics.weeklyAdherence).toBe('Taxa semanal: {percent}%')
+  })
+
+  it('stops the count of days when the goal is finished or abandoned', () => {
+    const metrics = { daysToDeadline: 60, velocityPerDay: 2.5 } as GoalMetrics
+    const lead = (status: Goal['status']) => goalFigures({ status } as Goal, metrics, t, 'pt-BR').lead
+    expect(lead('Active')).toBe('progressScreen.goals.daysLeft(60)')
+    expect(lead('Completed')).toBe('goals.status.completed')
+    expect(lead('Abandoned')).toBe('goals.status.abandoned')
   })
 
   it('says the week and the days in a row of a habit, or only that it belongs to the goal', () => {
     const metrics = { habitAdherence: [{ habitId: 'read', habitTitle: 'Read', weeklyCompletionRate: 71.4, monthlyCompletionRate: 60, currentStreak: 3 }] }
     expect(goalHabitWords('read', metrics, t, 'en')).toEqual({ description: 'goals.metrics.weeklyAdherence(71)', value: 'goals.detail.linkedHabitStreak(3)' })
     expect(goalHabitWords('run', metrics, t, 'en')).toEqual({ description: 'goals.linkedHabits' })
+  })
+
+  it('has the text of the week of a habit in both languages', () => {
+    expect(en.goals.metrics.weeklyAdherence).toContain('{percent}')
+    expect(ptBR.goals.metrics.weeklyAdherence).toContain('{percent}')
   })
 
   it('writes each change with its size, its day, its note and where the goal stood', () => {

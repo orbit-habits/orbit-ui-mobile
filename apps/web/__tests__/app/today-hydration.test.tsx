@@ -27,8 +27,9 @@ vi.mock('@/stores/auth-store', () => ({
 vi.mock('@/app/(app)/use-today-page', () => ({
   useTodayPage: () => ({
     activeView: 'today',
-    nav: { dateStr: '2026-09-28', today: '2026-09-28', dateNav: { isTodaySelected: true, nextDisabled: false } },
+    nav: { dateStr: '2026-09-28', today: '2026-09-28', dateNav: { isTodaySelected: true, nextDisabled: false, rowDate: { weekday: '', date: '28 September' } } },
     isSelectMode: false,
+    search: { view: 'today', text: '', query: '', clear: () => {}, changeText: () => {} },
     showCreateModal: false,
     listSurfaceOpen: false,
     data: { isFetching: false, showLoadError: false, hasFetched: false, filters: {}, habitsById: new Map(), childrenByParent: new Map() },

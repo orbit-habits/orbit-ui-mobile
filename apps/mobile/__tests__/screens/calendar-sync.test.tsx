@@ -192,7 +192,7 @@ vi.mock("@/hooks/use-calendar-auto-sync", () => ({
 }));
 
 vi.mock("@/hooks/use-calendar-events", () => ({
-  useCalendarEvents: () => mocks.eventsQuery,
+  useCalendarEvents: () => ({ ...mocks.eventsQuery }),
 }));
 
 vi.mock("@/hooks/use-calendars", () => ({
@@ -468,6 +468,38 @@ describe("CalendarSyncScreen", () => {
     expect(tree.root.findAll((node) => node.type === 'Text' && node.props.accessibilityRole === 'alert' && node.props.children === 'toast.errors.conflict')).toHaveLength(1);
     await TestRenderer.act(async () => { press(); await Promise.resolve(); });
     expect(mocks.runSyncNowMutate).toHaveBeenCalledTimes(2);
+  });
+
+  it('shows that a sync runs from the empty import, starts no second one, and says that there are no events', async () => {
+    mocks.isRunPending = true;
+    const tree = await mount(<CalendarSyncScreen start="list" />);
+    const sync = tree.root.findAll((node) => node.type === 'Pressable' && (node.props.accessibilityState as { busy?: boolean } | undefined)?.busy === true)[0]!;
+    expect(sync, 'the button that runs').toBeDefined();
+    await TestRenderer.act(async () => { (sync.props.onPress as (() => void) | undefined)?.(); await Promise.resolve(); });
+    expect(mocks.runSyncNowMutate).not.toHaveBeenCalled();
+    expect(textNodes(tree.root, 'calendar.noEvents')).toHaveLength(1);
+    expect(textNodes(tree.root, 'calendar.autoSync.automaticImportDescription')).toHaveLength(0);
+  });
+
+  it('keeps the way back while the events load', async () => {
+    mocks.eventsQuery.isLoading = true;
+    const onClose = vi.fn();
+    const tree = await mount(<CalendarImportContent start="pick" reviewMode={false} initialEventId={null} onClose={onClose} onGoToHabits={mocks.goToHabits} />);
+    expect(tree.root.findAll((node) => node.props.accessibilityLabel === 'calendar.fetchingEvents')).not.toHaveLength(0);
+    const back = byLabel(tree.root, 'common.goBack').concat(byLabel(tree.root, 'common.back'), byLabel(tree.root, 'common.close')).find((node) => typeof node.props.onPress === 'function')!;
+    await TestRenderer.act(async () => { (back.props.onPress as () => void)(); await Promise.resolve(); });
+    expect(onClose).toHaveBeenCalledOnce();
+    expect(mocks.router.push).not.toHaveBeenCalled();
+  });
+
+  it('reads the events once for each focus, and not again for each check of an event', async () => {
+    mocks.eventsQuery.data = { status: 'connected', events: buildEvents(3) };
+    const tree = await mount(<CalendarSyncScreen start="pick" />);
+    const reads = mocks.eventsQuery.refetch.mock.calls.length;
+    expect(reads).toBeLessThanOrEqual(1);
+    const check = tree.root.findAll((node) => node.props.accessibilityRole === 'checkbox' && typeof node.props.onPress === 'function')[0]!;
+    await TestRenderer.act(async () => { (check.props.onPress as () => void)(); await Promise.resolve(); });
+    expect(mocks.eventsQuery.refetch).toHaveBeenCalledTimes(reads);
   });
 
   it('owns dated sync controls and keeps sync failures on the page', async () => {
