@@ -93,7 +93,6 @@ export async function syncWidgetTheme(colorScheme: ColorScheme): Promise<void> {
 const QUIET_MS = 1_000
 let waitingSync: { start: () => void; timer: ReturnType<typeof setTimeout> } | null = null
 
-/** Ends after `QUIET_MS` with no new call, or when the person leaves the app, because the widget shows then and a covered app can stop its timers. */
 function waitForQuiet(): Promise<void> {
   if (AppState.currentState !== 'active') return Promise.resolve()
   return new Promise((resolve) => {
@@ -112,7 +111,9 @@ function waitForQuiet(): Promise<void> {
  * Fetches today's widget habits through the authenticated API client and pushes them into
  * the native widget cache, so the home-screen widget renders from app-fed data instead of
  * relying on its own background network fetch. No-ops when signed out or off native.
- * Calls that come close together share one read, and the first call reports its result.
+ * Calls that come close together share one read, and the first call reports its result. The read starts
+ * after `QUIET_MS` with no new call, or when the person leaves the app, because the widget shows then and
+ * a covered app can stop its timers.
  */
 export async function syncWidgetData(): Promise<void> {
   const widgetModule = getOrbitWidgetModule()
