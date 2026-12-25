@@ -1,0 +1,42 @@
+name: Restore the compiler cache
+description: Send the native C and C++ compiles of Gradle through ccache, and restore the objects that main saved for this kind of build
+inputs:
+  build:
+    description: Name of the build in the cache key. Two builds with other compiler flags hit no object of each other, so each one has its own entry
+    required: true
+outputs:
+  save-key:
+    description: Key for the save step of a main run. Empty when the entry of this lockfile exists, or when ccache is not there
+    value: ${{ steps.restore.outcome == 'success' && steps.restore.outputs.cache-hit != 'true' && steps.restore.outputs.cache-primary-key || '' }}
+runs:
+  using: composite
+  steps:
+    # The Gradle build cache does not cover the CMake tasks of the native modules. CMake reads the compiler launcher from these variables:
+    # https://cmake.org/cmake/help/latest/variable/CMAKE_LANG_COMPILER_LAUNCHER.html
+    # WHY: an outage of the package mirror must not stop a release, so the build then compiles without the cache.
+    - name: Set up ccache for the native C++ builds
+      shell: bash
+      run: |
+        if sudo apt-get update -qq && sudo apt-get install -y -qq ccache; then
+          ccache --set-config=max_size=2G
+          ccache --set-config=compiler_check=content
+          ccache --zero-stats
+          {
+            echo "CMAKE_C_COMPILER_LAUNCHER=ccache"
+            echo "CMAKE_CXX_COMPILER_LAUNCHER=ccache"
+          } >> "$GITHUB_ENV"
+        else
+          echo "::warning::ccache is not installed, so this build compiles all the native code."
+        fi
+    # The lockfile pins the native modules whose C and C++ sources this build reads. ccache compares the content of each source, so an older
+    # entry is safe. Main saves one entry per lockfile, and each other ref only reads.
+    - name: Restore the ccache directory
+      id: restore
+      if: env.CMAKE_CXX_COMPILER_LAUNCHER == 'ccache'
+      uses: actions/cache/restore@v6
+      with:
+        path: ~/.cache/ccache
+        key: ccache-${{ inputs.build }}-${{ hashFiles('package-lock.json') }}-compile
+        restore-keys: |
+          ccache-${{ inputs.build }}-${{ hashFiles('package-lock.json') }}-
+          ccache-${{ inputs.build }}-

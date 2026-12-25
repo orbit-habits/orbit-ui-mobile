@@ -359,6 +359,13 @@ jobs:
           set -euo pipefail
           node scripts/configure-android-release-signing.js
 
+      # The release compiles three processor types and the APK check compiles two, so this entry has its own name.
+      # WHY: source_sha can name a commit from before this action, and a release of that commit must still build.
+      - uses: ./.github/actions/restore-ccache
+        id: compiler-cache
+        if: ${{ !inputs.clear_cache && hashFiles('.github/actions/restore-ccache/action.yml') != '' }}
+        with: { build: android-release }
+
       - name: Build signed AAB with Gradle
         working-directory: apps/mobile/android
         shell: bash
@@ -379,6 +386,19 @@ jobs:
 
           chmod +x gradlew
           ./gradlew --no-daemon --build-cache -PreactNativeArchitectures=armeabi-v7a,arm64-v8a,x86_64 bundleRelease
+
+      - name: Report compiler cache statistics
+        if: env.CMAKE_CXX_COMPILER_LAUNCHER == 'ccache'
+        run: ccache --show-stats
+
+      # WHY: a failed save must not stop a release that is built.
+      - name: Save the ccache directory
+        if: ${{ github.ref == 'refs/heads/main' && steps.compiler-cache.outputs.save-key != '' }}
+        continue-on-error: true
+        uses: actions/cache/save@v6
+        with:
+          path: ~/.cache/ccache
+          key: ${{ steps.compiler-cache.outputs.save-key }}
 
       - name: Verify AAB signing certificate matches the upload keystore
         working-directory: apps/mobile/android
