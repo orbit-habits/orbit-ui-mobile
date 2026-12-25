@@ -9,7 +9,8 @@ import { buildDialFacts,buildHabitRowDateModel,canSkipHabitOnDate,computeHabitCa
 import { HabitRow,type HabitRowActions,type HabitRowMetaToken } from './habit-row'
 import { TodayDaySlide } from '@/components/today/today-day-slide'
 import { HabitListEmptyState,HabitListFrequencyEmptyState,HabitListNothingOpen,HabitListSkeleton } from './habit-list/empty-state'
-import { HabitDrill } from './habit-list/habit-drill'
+import type { HabitDrill as LoadedHabitDrill } from './habit-list/habit-drill'
+import { onDemand } from '@/lib/on-demand'
 import { TodayDial, type DialRowInfo } from './habit-list/today-dial'
 import type { SceneSpec } from '@orbit/shared/contracts/kit'
 import { SearchEmpty } from '@/components/search/search-states'
@@ -47,6 +48,15 @@ const RescheduleSheet = dynamic(() =>
 const MoveParentController = dynamic(() =>
   import('./habit-list/move-parent-controller').then((module) => module.MoveParentController),
 )
+
+/* WHY: the drill of a parent shows only after a press on the parent, so it stays out of the first script of Today. A list with a parent
+   loads it at once, while the page is still online. https://webpack.js.org/guides/code-splitting/#dynamic-imports */
+const { useModule: useHabitDrillModule } = onDemand(() => import('./habit-list/habit-drill'))
+
+function HabitDrill(props: Readonly<ComponentProps<typeof LoadedHabitDrill>>) {
+  const drill = useHabitDrillModule(true)
+  return drill ? <drill.HabitDrill {...props} /> : null
+}
 
 function DeferredEditHabitModal(props: Readonly<ComponentProps<typeof EditHabitModal>>) {
   return <DeferredModal open={props.open}>{props.open ? <EditHabitModal {...props} /> : null}</DeferredModal>
@@ -145,6 +155,7 @@ export function HabitList({
   const { habitsQuery, t, accountGeneration, selectedDateStr } = state.queries
   const listKey = JSON.stringify([view, searchQuery, selectedDateStr, isSelectMode, filters, habitsQuery.data !== undefined, habitsQuery.isPlaceholderData])
   const waiting = useDeferredValue(listKey) !== listKey
+  useHabitDrillModule(state.queries.childrenByParent.size > 0)
   const { parentPrompt, confirmParentSettlement, selectParentAncestor } = state.parentPrompts
   const { showEditModal, showSubHabitModal, showRescheduleSheet, habitToEdit, editStartStep, setShowSubHabitModal, setHabitToReschedule, setShowRescheduleSheet, editModalOnSaved, habitToReschedule, subHabitParent } = state.modals
   const { moveIntent, closeMoveParentPicker } = state.move
