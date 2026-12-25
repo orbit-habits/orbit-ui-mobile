@@ -7,7 +7,7 @@ import { useState,useMemo,useCallback,useEffect,useLayoutEffect,useRef,type Disp
 import { View } from "react-native"
 import { useTranslation } from "react-i18next"
 import { useLocalSearchParams,useRouter } from "expo-router"
-import { formatCalendarSpanEnds,formatCalendarSpanTitle,formatCalendarDayTitle,orderCalendarDayEntries,buildCalendarRangeModel,CALENDAR_MONTH_SWIPE_THRESHOLD,filterRecurringDayMap,filterRecurringEntries,filterCalendarSyncEventsByDate,isCalendarDayLoggable,buildCalendarMonthModel,formatWeekdayLabels,resolveCalendarMonthDisplayState,shouldOpenCalendarImportSheet,calendarImportRouteRequestKey } from "@orbit/shared/utils"
+import { formatCalendarSpanEnds,formatCalendarSpanTitle,formatCalendarDayTitle,orderCalendarDayEntries,buildCalendarRangeModel,calendarRangeDayKey,CALENDAR_MONTH_SWIPE_THRESHOLD,filterRecurringDayMap,filterRecurringEntries,filterCalendarSyncEventsByDate,isCalendarDayLoggable,isQuietCalendarMonth,buildCalendarMonthModel,formatWeekdayLabels,resolveCalendarMonthDisplayState,shouldOpenCalendarImportSheet,calendarImportRouteRequestKey } from "@orbit/shared/utils"
 import { useCalendarEntryMutationLock } from '@/hooks/use-calendar-entry-mutation-lock'
 import type { CalendarDayEntry } from "@orbit/shared/types/calendar"
 import type { CalendarSlideDirection } from '@orbit/shared/utils'
@@ -134,10 +134,10 @@ function useCalendarDisplayState({ weekStart, weekEnd, todayKey, dayMap, showRec
   return { displayMonthDayMap, displayRangeDayMap, weekLabel, gridColumns }
 }
 
-type CalendarDateActionsInputs = Pick<ReturnType<typeof useCalendarScreenSession>, 'setMonthSlide' | 'todayKey' | 'setWeekSlide' | 'setWeekAnchor' | 'setIsDayDetailOpen' | 'setRangeOffset'> & Pick<CalendarScreenContentProps, 'currentMonth' | 'setSelectedDay'>
+type CalendarDateActionsInputs = Pick<ReturnType<typeof useCalendarScreenSession>, 'setMonthSlide' | 'todayKey' | 'setWeekSlide' | 'setWeekAnchor' | 'setIsDayDetailOpen' | 'setRangeOffset'> & Pick<CalendarScreenContentProps, 'currentMonth' | 'setSelectedDay' | 'navigation'>
 
 function useCalendarDateActions(inputs: CalendarDateActionsInputs) {
-  const actions = useMemo(() => createCalendarDateActions({ ...inputs, openEveryDay: true }), [inputs])
+  const actions = useMemo(() => createCalendarDateActions({ ...inputs, showMonthDay: inputs.navigation.showMonthDay, openEveryDay: true }), [inputs])
   const swipeGesture = useHorizontalSwipe({ onSwipeLeft: actions.nextMonth, onSwipeRight: actions.prevMonth, minDistance: CALENDAR_MONTH_SWIPE_THRESHOLD, minVelocity: 0 })
   return { ...actions, onSelectDay: actions.openDay, swipeGesture, selectMonthDay: inputs.setSelectedDay, closeDayDetail: () => inputs.setIsDayDetailOpen(false) }
 }
@@ -204,8 +204,8 @@ type CalendarEntryStateInputs = Pick<CalendarScreenContentProps, 'selectedDay' |
 function useCalendarEntryState({ selectedDay, activeDayMap, hasProAccess, calendarEventsResult, showRecurring, monthQuery, i18n, todayKey, t, logHabit, closeSheet, setIsDayDetailOpen, router }: CalendarEntryStateInputs) {
   const selectedEntries = useMemo(() => {
     if (!selectedDay) return []
-    return orderCalendarDayEntries(activeDayMap.get(selectedDay) ?? [])
-  }, [selectedDay, activeDayMap])
+    return orderCalendarDayEntries(activeDayMap.get(selectedDay) ?? monthQuery.dayMap.get(selectedDay) ?? [])
+  }, [selectedDay, activeDayMap, monthQuery.dayMap])
 
   const allCalendarEvents = useMemo(
     () => (hasProAccess && calendarEventsResult?.status === 'connected' ? calendarEventsResult.events : []),
@@ -334,11 +334,14 @@ export function useCalendarScreenState(props: Readonly<CalendarScreenContentProp
   const calendarDisplayState = useCalendarDisplayState({ ...calendarRangeState, ...calendarScreenSession, ...calendarEventState })
   const calendarDateActions = useCalendarDateActions({ ...calendarScreenSession, ...props })
   const calendarViewModel = useCalendarViewModel({ ...calendarScreenSession, ...props, ...calendarDisplayState, ...calendarRangeState })
-  const calendarEntryState = useCalendarEntryState({ ...props, ...calendarViewModel, ...calendarScreenSession, ...calendarEventState })
+  const selectedDay = props.view === 'range' ? calendarRangeDayKey(calendarViewModel.rangeModel, props.selectedDay) : props.selectedDay
+  const calendarEntryState = useCalendarEntryState({ ...props, ...calendarViewModel, ...calendarScreenSession, ...calendarEventState, selectedDay })
   const calendarStatsState = useCalendarStatsState({ ...calendarViewModel, ...calendarScreenSession })
   const orbitLine = <CalendarOrbitLine {...props} {...calendarScreenSession} {...calendarRangeState} {...calendarDisplayState} {...calendarViewModel} />
   const calendarHeaderState = useCalendarHeaderState({ ...props, ...calendarScreenSession, ...calendarRangeState, ...calendarDisplayState, ...calendarViewModel, ...calendarDateActions, orbitLine, openDayPage })
-  return { dayPageOpen, closeDayPage, openDayPage, ...props, ...calendarScreenSession, ...calendarEventState, ...calendarRangeState, ...calendarDisplayState, ...calendarDateActions, ...calendarViewModel, ...calendarEntryState, ...calendarStatsState, ...calendarHeaderState }
+  const quietMonth = props.view === 'month' && isQuietCalendarMonth({ state: calendarViewModel.monthDisplayState, hasEntries: calendarViewModel.monthStats.hasEntries, currentMonth: props.currentMonth, events: calendarEntryState.allCalendarEvents })
+  const dayFailed = Boolean(calendarRangeState.error) && !calendarViewModel.activeDayMap.has(props.selectedDay)
+  return { quietMonth, dayFailed, dayPageOpen, closeDayPage, openDayPage, ...props, ...calendarScreenSession, ...calendarEventState, ...calendarRangeState, ...calendarDisplayState, ...calendarDateActions, ...calendarViewModel, ...calendarEntryState, ...calendarStatsState, ...calendarHeaderState, selectedDay }
 }
 
 export type CalendarScreenState = ReturnType<typeof useCalendarScreenState>

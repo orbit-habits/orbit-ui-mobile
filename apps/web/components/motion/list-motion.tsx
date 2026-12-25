@@ -45,6 +45,7 @@ export function ListBulkSettle({ generation, children }: Readonly<{ generation: 
     settledGeneration.current = generation
     const settle = resolveMotionPreset('list-enter', reduced)
     if (settle.scaleFrom === 1) return
+    group.style.transformOrigin = `50% ${window.innerHeight / 2 - group.getBoundingClientRect().top}px`
     const run = animate(settle.scaleFrom, 1, {
       duration: settle.enterDuration / 1000, ease: settle.enterEasing,
       onUpdate: (scale) => { group.style.transform = `scale(${scale})` },
@@ -96,23 +97,6 @@ export function ListMotionItem({ children, className, style, ref, positionMotion
       layout: reduced ? { duration: 0 } : { type: 'spring', ...motionSprings.soft } }}>
     {children}
   </Item></PresenceContext.Provider>
-}
-
-export function MotionDisclosure({ expanded, id, children, positionMotion = true }: Readonly<{ expanded: boolean; id?: string; children: ReactNode; positionMotion?: boolean }>) {
-  const reduced = useViewportMatch('(prefers-reduced-motion: reduce)')
-  const enter = resolveMotionPreset('list-enter', reduced)
-  const [previousExpanded, setPreviousExpanded] = useState(expanded)
-  const [revealing, setRevealing] = useState(false)
-  if (expanded !== previousExpanded) {
-    setPreviousExpanded(expanded)
-    setRevealing(expanded)
-  }
-  const revealMotion = revealing && !reduced
-  let body: ReactNode = null
-  if (!positionMotion) body = <div className="flex flex-col gap-2">{children}</div>
-  else if (expanded) body = <motion.div className="flex flex-col gap-2" initial={revealMotion ? { opacity: 0, y: -enter.shift } : false}
-    animate={{ opacity: 1, y: 0 }} transition={{ duration: enter.enterDuration / 1000, ease: enter.enterEasing }}>{children}</motion.div>
-  return <div id={id} hidden={!expanded} inert={!expanded} aria-hidden={!expanded || undefined} data-motion-disclosure="" className="habit-row-group">{body}</div>
 }
 
 export function ContentFade({ children }: Readonly<{ children: ReactNode }>) {

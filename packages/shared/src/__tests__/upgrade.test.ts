@@ -46,7 +46,6 @@ describe('upgrade utils', () => {
 
   it('keeps the D70 plan breakdown on the rendered upgrade screen in both locales', () => {
     expect(en.upgrade.convert).toMatchObject({
-      promise: 'The plan changes what Orbit can do, never your habits and logs.',
       freeHeading: 'Almost 3x more AI messages.',
       trialHeading: '100 a week.',
       freeAllowance: '5',
@@ -55,7 +54,6 @@ describe('upgrade utils', () => {
       perWeek: 'messages/week',
     })
     expect(ptBR.upgrade.convert).toMatchObject({
-      promise: 'O plano muda o que o Orbit pode fazer, nunca os seus hábitos e registros.',
       freeHeading: 'Quase 3x mais mensagens de IA.',
       trialHeading: '100 por semana.',
       freeAllowance: '5',
@@ -73,13 +71,11 @@ describe('upgrade utils', () => {
 
   it('has matching locale entries for the allowance pitch and no matrix copy', () => {
     const copyKeys = [
-      'upgrade.convert.promise',
       'upgrade.convert.freeHeading',
       'upgrade.convert.trialEyebrow',
       'upgrade.convert.trialDaysLeft',
       'upgrade.convert.trialLastDay',
       'upgrade.convert.trialHeading',
-      'upgrade.convert.promise',
       'upgrade.convert.trustLine',
       'upgrade.convert.cancelAnytime',
       'upgrade.convert.handOff',

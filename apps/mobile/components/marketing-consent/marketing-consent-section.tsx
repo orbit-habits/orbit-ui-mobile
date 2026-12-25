@@ -8,12 +8,14 @@ import { PillButton } from '@/components/ui/pill-button'
 import { Text } from '@/components/ui/text'
 import { useAccountScopedMutation } from '@/hooks/use-account-scoped-mutation'
 import { useProfile } from '@/hooks/use-profile'
+import { useSaveFailure } from '@/hooks/use-save-failure'
 import { performQueuedApiMutation } from '@/lib/queued-api-mutation'
 
 /** The product e-mail row: it reflects and optimistically changes the consent through the offline queue, and rolls back on an error. It never needs Pro. */
 export function MarketingConsentSection() {
   const { t } = useTranslation()
   const { profile, patchProfile, invalidate } = useProfile()
+  const reportSaveFailure = useSaveFailure()
   const enabled = profile?.marketingEmailConsent === true
 
   const mutation = useAccountScopedMutation({
@@ -32,10 +34,11 @@ export function MarketingConsentSection() {
       return { previous }
     },
     onError: (
-      _err: unknown,
+      error: unknown,
       _next: boolean,
       context: { previous?: boolean | null } | undefined,
     ) => {
+      reportSaveFailure(error)
       patchProfile({ marketingEmailConsent: context?.previous ?? null })
     },
     onSettled: () => {

@@ -12,7 +12,6 @@ import { RetryWay, Ways } from '@/components/kit/ways'
 import { ErrorText, Lead } from '@/components/kit/words'
 import { TurnstileWidget } from '@/components/auth/turnstile-widget'
 import { CapacityNotice } from '@/components/ui/capacity-notice'
-import { ErrorState } from '@/components/ui/error-state'
 import { Input } from '@/components/ui/input'
 import { PillButton } from '@/components/ui/pill-button'
 import { OnboardingBrand } from '@/components/onboarding/onboarding-moments'
@@ -142,10 +141,9 @@ export function CodeScreen({ flow, canSubmitTurnstile, turnstileWidget, onClose 
 function CallbackFailure({ flow, provider, errorKey, onRetry }: Readonly<{ flow: LoginFlow; provider: LoginCallback['provider']; errorKey: LoginCallback['errorKey']; onRetry: () => void }>) {
   const { t } = flow
   return (
-    <div data-callback-failure="" className="flex w-full flex-1 flex-col">
-      <ErrorState fullSurface message={t(errorKey ?? getAuthCallbackErrorKey(provider))} action={
-        <RetryWay label={t('common.retry')} onRetry={onRetry} />
-      } />
+    <div data-callback-failure="" className="flex w-full flex-1 flex-col" role="alert">
+      <MomentScreen title={t('auth.failTitle')} line={t(errorKey ?? getAuthCallbackErrorKey(provider))} scene={{ act: 'chain', options: { target: 'sky', state: 'cut' } }}
+        ways={<RetryWay label={t('common.retry')} onRetry={onRetry} />} />
     </div>
   )
 }

@@ -30,6 +30,17 @@ export function requestHabitCreateNavigation(action: () => void) {
   else action()
 }
 
+/** Asks an open editor before the app leaves it, so that a link inside it never drops the edits. */
+export function useHabitEditNavigationGuard(onNavigate: (action: () => void) => void) {
+  const requestNavigation = useEffectEvent(onNavigate)
+  useEffect(() => {
+    const previous = activeNavigationGuard
+    const guard = (action: () => void) => requestNavigation(action)
+    activeNavigationGuard = guard
+    return () => { if (activeNavigationGuard === guard) activeNavigationGuard = previous }
+  }, [])
+}
+
 export function useHabitCreateNavigationGuard({ active, dirty, leaving, onNavigate, onReturn }: Readonly<{
   active: boolean
   dirty: boolean

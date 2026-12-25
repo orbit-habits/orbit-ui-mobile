@@ -2,7 +2,7 @@
 
 import { IconButton } from '@/components/ui/icon-button'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useReferralInvitation } from '@/hooks/use-referral-invitation'
 import { useLocale, useTranslations } from 'next-intl'
 import type { AccountRowsCard as AccountRowsCardData } from '@orbit/shared/types/chat'
@@ -45,6 +45,16 @@ function AccountRowsContent({ accountRows, invitation }: Readonly<{ accountRows:
   const [linkCopied, setLinkCopied] = useState(false)
   const [failure, setFailure] = useState<string | null>(null)
   const [canShare] = useState(() => typeof navigator !== 'undefined' && typeof navigator.share === 'function')
+  useEffect(() => {
+    if (!copied) return
+    const timer = setTimeout(() => setCopied(false), 2000)
+    return () => clearTimeout(timer)
+  }, [copied])
+  useEffect(() => {
+    if (!linkCopied) return
+    const timer = setTimeout(() => setLinkCopied(false), 2000)
+    return () => clearTimeout(timer)
+  }, [linkCopied])
   const rows = presentAccountRows(accountRows).flatMap((row) => {
     const labelKey = accountRowLabelKey(row.key)
     return labelKey ? [<ListRow key={row.key} title={t(labelKey)} value={formatAccountRowValue(row, locale, t)} wrapValue valueTextMode={row.key === 'name' || row.key === 'email' ? 'personal' : undefined} readOnly={row.key !== 'name' && row.key !== 'email'} chevron={false} />] : []
@@ -66,7 +76,8 @@ function AccountRowsContent({ accountRows, invitation }: Readonly<{ accountRows:
     try {
       await navigator.share({ title: t('referral.share.title'), text: invitation, url: accountRows.referralLink })
       setFailure(null)
-    } catch {
+    } catch (error) {
+      if (error instanceof DOMException && error.name === 'AbortError') return
       setFailure(t('chat.account.shareError'))
     }
   }

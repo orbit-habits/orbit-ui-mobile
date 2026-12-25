@@ -24,7 +24,7 @@ vi.mock('@/hooks/use-notifications', () => ({
   useDeleteNotification: () => ({ mutateAsync: vi.fn() }),
   useDeleteAllNotifications: () => ({ mutate: vi.fn() }),
 }))
-vi.mock('@/hooks/use-notification-inbox', () => ({ useNotificationInbox: () => ({
+vi.mock('@/hooks/use-notification-inbox', () => ({ useVisibleUnreadCount: () => 0, useNotificationInbox: () => ({
   notifications: [], visibleNotifications: [], visibleUnreadCount: 0,
   isLoading: false, isError: inbox.state === 'error', pendingDeleteIds: [], refetch: vi.fn(),
 }) }))

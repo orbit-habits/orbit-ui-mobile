@@ -91,6 +91,26 @@ describe('useSpeechToText', () => {
     await TestRenderer.act(async () => { await hook.current.stopRecording() })
   })
 
+  it('starts one recording that the next press stops when the person presses twice before it starts', async () => {
+    mocks.apiClient.mockResolvedValue({ text: 'log water' })
+    mocks.startRecording.mockResolvedValueOnce({ fileUri: 'file:///tmp/recording.wav' }).mockRejectedValueOnce(new Error('ALREADY_RECORDING'))
+    const hook = await renderHook()
+    await TestRenderer.act(async () => { await Promise.all([hook.current.startRecording(), hook.current.startRecording()]) })
+    expect(mocks.startRecording).toHaveBeenCalledOnce()
+    expect(hook.current.error).toBeNull()
+    expect(hook.current.isRecording).toBe(true)
+    await TestRenderer.act(async () => { hook.current.toggleRecording(); await Promise.resolve() })
+    expect(mocks.stopRecording).toHaveBeenCalledOnce()
+  })
+
+  it('asks again after a refusal of the microphone', async () => {
+    mocks.requestPermissionsAsync.mockResolvedValueOnce({ granted: false })
+    const hook = await renderHook()
+    await TestRenderer.act(async () => { await hook.current.startRecording() })
+    await TestRenderer.act(async () => { await hook.current.startRecording() })
+    expect(hook.current.isRecording).toBe(true)
+  })
+
   it('records, uploads the audio, and commits the transcribed text', async () => {
     mocks.apiClient.mockResolvedValue({ text: '  log water  ' })
     const hook = await renderHook()

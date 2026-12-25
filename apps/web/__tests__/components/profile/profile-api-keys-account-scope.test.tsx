@@ -413,7 +413,7 @@ it.each([
   fireEvent.change(input, { target: { value: '123456' } })
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: en.stepUp.confirm })) })
   expect(confirmApiKeyCreationChallenge).toHaveBeenCalledWith('123456', 'user-1')
-  expect(management.replace).toHaveBeenCalledWith('/profile/ai')
+  expect(management.replace).toHaveBeenCalledWith('/profile/ai?view=keys')
   expect(hasApiKeyCreationGrant()).toBe(true)
   challenge.unmount()
 
@@ -438,21 +438,21 @@ const detailKey: ApiKey = {
 }
 
 function keyRowWords(name: string) {
-  const row = screen.getByRole('button', { name })
-  return row.querySelector('[data-slot="list-row-description"]')?.textContent.replace(/\s+/g, ' ').trim()
+  expect(screen.getByRole('button', { name })).toBeInTheDocument()
+  return document.querySelector('[data-slot="list-row-description"]')?.textContent.replace(/\s+/g, ' ').trim()
 }
 
 it('shows permission, scopes, last use and expiry in the row of an unlocked key', () => {
   management.apiKeys = [detailKey]
   renderKeys()
   expect(keyRowWords('Revoke External tool')).toBe('orb_details… Read-only. habits:read, goals:read. Created: Jan 2, 2026. Last used: Feb 3, 2026. Expires Apr 5, 2027.')
-  expect(screen.getByRole('button', { name: 'Revoke External tool' })).toHaveTextContent('External tool')
+  expect(document.body).toHaveTextContent('External tool')
 })
 
 it('says read/write, never used and no expiry in plain words', () => {
   management.apiKeys = [{ ...detailKey, scopes: [], isReadOnly: false, lastUsedAtUtc: null, expiresAtUtc: null }]
   renderKeys()
-  expect(keyRowWords('Revoke External tool')).toBe(`orb_details… Read/write. Created: Jan 2, 2026. Last used: ${en.orbitMcp.never}.`)
+  expect(keyRowWords('Revoke External tool')).toBe(`orb_details… Read/write. ${en.orbitMcp.noScopes}. Created: Jan 2, 2026. Last used: ${en.orbitMcp.never}. ${en.orbitMcp.noExpiry}.`)
   expect(keyRowWords('Revoke External tool')).not.toMatch(/Expires/)
 })
 

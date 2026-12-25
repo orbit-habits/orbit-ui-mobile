@@ -52,7 +52,7 @@ function Deals({ plans, discountedAmount, selected, disabled, onSelect, t }: Rea
 export interface PlansScreenProps {
   top: ReactNode
   dateHint?: string
-  profile: ({ isTrialActive?: boolean } & AstraAllowance) | null
+  profile: ({ isTrialActive?: boolean; aiMessagesUsed?: number; aiMessagesLimit?: number } & AstraAllowance) | null
   plans: Plans
   isLoadingPlans: boolean
   isPlansError: boolean
@@ -106,7 +106,7 @@ function PlansDeals({ plans, discountedAmount, selected, pending, onSelect, t }:
 }
 
 /** What the free plan and Pro hold for AI messages, side by side, with the weekly renewal line. */
-export function AllowanceFacts({ profile, t }: Readonly<{ profile: AstraAllowance | null; t: Translate }>) {
+export function AllowanceFacts({ profile, t }: Readonly<{ profile: PlansScreenProps['profile']; t: Translate }>) {
   const allowanceText = createAstraAllowanceTranslator(t, profile, useLocale())
   return (
     <section className="grid gap-3" aria-label={t('upgrade.convert.allowanceLabel')}>
@@ -114,12 +114,13 @@ export function AllowanceFacts({ profile, t }: Readonly<{ profile: AstraAllowanc
         <Fact value={t('upgrade.convert.freeAllowance')} label={`${t('upgrade.free')} · ${t('upgrade.convert.perDay')}`} />
         <Fact value={t('upgrade.convert.proAllowance')} label={`Pro · ${t('upgrade.convert.perWeek')}`} />
       </Facts>
+      {profile?.aiMessagesUsed !== undefined && profile.aiMessagesLimit ? <Caption>{t('upgrade.orbitLine.usage', { used: profile.aiMessagesUsed, limit: profile.aiMessagesLimit })}</Caption> : null}
       {profile?.aiMessagesPeriod === 'week' ? <Caption>{allowanceText('shell.composer.limit.renewal')}</Caption> : null}
     </section>
   )
 }
 
-function PlansHolds({ dateHint, profile, t }: Readonly<{ dateHint?: string; profile: AstraAllowance | null; t: Translate }>) {
+function PlansHolds({ dateHint, profile, t }: Readonly<{ dateHint?: string; profile: PlansScreenProps['profile']; t: Translate }>) {
   const store = getStoreName('web')
   return (
     <div className="grid gap-3">
@@ -151,20 +152,22 @@ export function PlansScreen({ top, dateHint, profile, plans, isLoadingPlans, isP
   const interval = t(`upgrade.plans.${selected === 'yearly' ? 'interval.annual' : 'interval.monthly'}`)
   const line = failed ? t('upgrade.plans.error') : planLine(trial, trialDaysLeft, t)
   const ready = plans && !failed
+  const beside = wide && ready
   const deals = ready ? <PlansDeals plans={plans} discountedAmount={discountedAmount} selected={selected} pending={pending} onSelect={setSelected} t={t} /> : null
   const ways = <PlansWays failed={failed} plans={plans} isOnline={isOnline} pending={pending} interval={interval} selected={selected} stayFreeHref={stayFreeHref} onCheckout={onCheckout} onStayFree={onStayFree} onRetryPlans={onRetryPlans} t={t} />
   return (
     <MomentScreen
+      announce={failed ? 'alert' : undefined}
       paper="moment"
       top={top}
       title={planTitle(trial, trialDaysLeft, t)}
       max={38}
       line={line}
       scene={ready ? { act: 'perch', options: { target: 'deal', x: 0.28, size: 0.72, dy: -0.12 } } : { act: 'tumble', options: { target: 'sky' } }}
-      ways={wide ? undefined : ways}
-      side={wide ? <>{deals}<div className="k-s16" /><Ways>{ways}</Ways></> : undefined}
+      ways={beside ? undefined : ways}
+      side={beside ? <>{deals}<div className="k-s16" /><Ways>{ways}</Ways></> : undefined}
     >
-      {wide ? null : deals}
+      {beside ? null : deals}
       {ready ? <PlansHolds dateHint={dateHint} profile={profile} t={t} /> : null}
       {checkoutError ? <ErrorText>{checkoutError}</ErrorText> : null}
       <div role="status">{isOnline ? null : <Caption>{t('upgrade.billing.offline')}</Caption>}</div>

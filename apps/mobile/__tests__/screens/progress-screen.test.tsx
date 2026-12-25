@@ -25,7 +25,8 @@ import { useUIStore } from '@/stores/ui-store'
 vi.mock('@/hooks/use-flag', () => ({ useFlag: () => false }))
 vi.mock('@/components/ui/sheet', async () => await import('@/__tests__/support/sheet-double'))
 
-vi.mock('@/hooks/use-habit-queries', () => ({ useHabits: () => ({ data: { habitsById: new Map() }, isLoading: false, isError: false, refetch: vi.fn() }) }))
+const habitsById = vi.hoisted(() => new Map<string, unknown>())
+vi.mock('@/hooks/use-habit-queries', () => ({ useHabits: () => ({ data: { habitsById }, isLoading: false, isError: false, refetch: vi.fn() }) }))
 
 const TestRenderer = require('react-test-renderer')
 const theme = vi.hoisted((): { mode: 'dark' | 'light' } => ({ mode: 'dark' }))
@@ -182,7 +183,7 @@ vi.mock('react-i18next', async () => {
     }),
   }
 })
-vi.mock('@/hooks/use-notification-inbox', () => ({ useNotificationInbox: () => ({ visibleUnreadCount: 0 }) }))
+vi.mock('@/hooks/use-notification-inbox', () => ({ useVisibleUnreadCount: () => 0 }))
 
 vi.mock('expo-router', () => ({
   usePathname: () => '/progress', useRouter: () => mocks.router, useFocusEffect: (effect: () => void) => { accessibilityMocks.focusEffects.push(effect) }, useIsFocused: () => true }))
@@ -679,6 +680,23 @@ describe('mobile ProgressContent', () => {
     }
   })
 
+  it('holds the habits to avoid of any account in a list inside the list of the page, and opens each one', async () => {
+    for (let index = 0; index < 60; index += 1) habitsById.set(`avoid-${index}`, { id: `avoid-${index}`, title: `Avoid ${index}`, isBadHabit: true, cleanDays: index })
+    try {
+      const tree = await renderProgress()
+      const rows = tree.root.findAll((node) => node.type === 'FlatList' && node.props.testID === 'progress-avoid-rows')
+      expect(rows).toHaveLength(1)
+      expect(rows[0]!.props.data).toHaveLength(60)
+      const page = tree.root.findAll((node) => node.type === 'FlatList' && node.props.scrollEnabled !== false)
+      expect(page).toHaveLength(1)
+      expect(page[0]!.findAll((node) => node === rows[0])).toHaveLength(1)
+      await TestRenderer.act(() => { (pressableByLabel(tree, 'Avoid 7,')!.props.onPress as () => void)() })
+      expect(mocks.router.push).toHaveBeenLastCalledWith('/habits/avoid-7')
+    } finally {
+      habitsById.clear()
+    }
+  })
+
   it('keeps the Pro window locked with its upgrade action when the window answers PAY_GATE', async () => {
     mocks.account.profile.hasProAccess = false
     mocks.retrospective.isError = true
@@ -828,6 +846,16 @@ describe('mobile ProgressContent', () => {
     }
   })
 
+  it('puts Orbit at the progress of the first goal that the filter shows', async () => {
+    mocks.goals.data.allGoals = [createMockGoal({ id: 'goal-d', status: 'Completed', progressPercentage: 100 }), createMockGoal({ id: 'goal-a', status: 'Active', progressPercentage: 10 })]
+    const tree = await renderProgress(undefined, 'goals')
+    const place = () => (tree.root.findAll((node) => (node.props.scene as { act?: string } | undefined)?.act === 'perch')[0]!.props.scene as { options: { x: number } }).options.x
+    await chooseView(tree, 'active')
+    expect(place()).toBeCloseTo(0.1)
+    await chooseView(tree, 'completed')
+    expect(place()).toBe(1)
+  })
+
   it('keeps a reached goal and an abandoned goal out of the manual order', async () => {
     mocks.goals.data.allGoals = mixedGoals()
     const tree = await renderProgress(undefined, 'goals')
@@ -928,6 +956,60 @@ describe('mobile ProgressContent', () => {
     const tree = await renderProgress(undefined, 'streak')
     expect(textsOf(tree)).toEqual(expect.arrayContaining(['progressScreen.streak.frozenToday', 'progressScreen.streak.covered:{"date":"Tuesday, Sep 15","count":2}']))
     expect(textsOf(tree).some((text) => text.startsWith('progressScreen.streak.freezeSummary'))).toBe(true)
+  })
+
+  it('names the streak tier, and opens the repair again after "Not now"', async () => {
+    Object.assign(mocks.freeze.streakInfo, { isRepairAvailable: true, repairDate: '2026-09-09', repairableGapDates: ['2026-09-09'], freezesAvailableToUse: 1 })
+    mocks.freeze.freezesAvailable = 1
+    const tree = await renderProgress(undefined, 'streak', false)
+    const press = (label: string) => TestRenderer.act(() => { (findPill(tree.root, label).props.onPress as () => void)() })
+    await press('progressScreen.streak.repairFlow.notNow')
+    expect(textsOf(tree)).toContain('progressScreen.streak.tier')
+    await press('progressScreen.streak.repairFlow.repair')
+    expect(textsOf(tree).some((text) => text.startsWith('progressScreen.streak.repairFlow.question'))).toBe(true)
+  })
+
+  it('opens the full page of a streak that starts again today', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-09-10T15:00:00Z'))
+    Object.assign(mocks.freeze.streakInfo, { currentStreak: 1, longestStreak: 4, lastActiveDate: '2026-09-10' })
+    const tree = await renderProgress(undefined, 'streak', false)
+    const titled = () => textsOf(tree).join(' ').includes('progressSun.newTitle')
+    expect(titled()).toBe(true)
+    await TestRenderer.act(() => { (findPill(tree.root, 'progressSun.seeStreak').props.onPress as () => void)() })
+    expect(titled()).toBe(false)
+    expect(textsOf(tree).some((text) => text.startsWith('progressScreen.streak.currentLabel'))).toBe(true)
+  })
+
+  it('shows the error of the streak with its retry when the first read of it fails', async () => {
+    const saved = mocks.freeze.streakInfo
+    Object.assign(mocks.freeze, { streakInfo: null })
+    Object.assign(mocks.freeze.streakQuery, { isError: true, data: null })
+    try {
+      const tree = await renderProgress(undefined, 'streak', false)
+      expect(textsOf(tree)).toEqual(expect.arrayContaining(['progressSun.errorTitle', 'progressScreen.retry']))
+    } finally { Object.assign(mocks.freeze, { streakInfo: saved }) }
+  })
+
+  it('forgets a failed repair after "Not now"', async () => {
+    Object.assign(mocks.freeze.streakInfo, { isRepairAvailable: true, repairDate: '2026-09-09', repairableGapDates: ['2026-09-09'], freezesAvailableToUse: 1 })
+    mocks.freeze.freezesAvailable = 1
+    const reset = vi.fn()
+    Object.assign(mocks.repair, { isError: true, error: { status: 500 }, reset })
+    const tree = await renderProgress(undefined, 'streak', false)
+    await TestRenderer.act(() => { (findPill(tree.root, 'progressScreen.streak.repairFlow.notNow').props.onPress as () => void)() })
+    Object.assign(mocks.repair, { isError: false, error: null })
+    expect(reset).toHaveBeenCalledOnce()
+  })
+
+  it('writes on a medal what it was for, and counts only the medals of the page', async () => {
+    mocks.gamification.profile.achievements = [createMockAchievement({ id: 'first_orbit', isEarned: true }), createMockAchievement({ id: 'early_bird', isEarned: false })]
+    Object.assign(mocks.gamification.profile, { achievementsEarned: 7, achievementsTotal: 40 })
+    const tree = await renderProgress(undefined, 'achievements')
+    expect(textsOf(tree)).toContain('gamification.achievements.first_orbit.description')
+    expect(textsOf(tree).join(' ')).not.toMatch(/7|40/)
+    const open = tree.root.findAll((node) => String(node.props.accessibilityLabel).includes('achievements.unearnedState'))[0]
+    expect(open?.props.accessibilityLabel).toContain('gamification.achievements.early_bird.description')
   })
 
   it('opens the repair question with Orbit thawing, and says that it is back after the repair', async () => {

@@ -4,7 +4,7 @@ import type { ReactNode, Ref } from 'react'
 import { useTranslations } from 'next-intl'
 import type { Recap } from '@orbit/shared/types/gamification'
 import { formatCompletionRate, getWrappedWeekdayValues, type RecapSharePeriod, type WrappedSlide as WrappedSlideModel } from '@orbit/shared/utils'
-import { wrappedMoment } from '@orbit/shared/utils/wrapped-moment'
+import { wrappedMoment, wrappedWaitsForProfile } from '@orbit/shared/utils/wrapped-moment'
 import { MomentScreen } from '@/components/kit/screens'
 import { Caption, ErrorText } from '@/components/kit/words'
 import { IconButton } from '@/components/ui/icon-button'
@@ -29,9 +29,9 @@ interface WrappedSlideProps {
 export function WrappedSlide({ slide, index, recap, period, captureRef, shareError, savedFileName, top, ways, windowLabel }: Readonly<WrappedSlideProps>) {
   const t = useTranslations()
   const { profile, isError: profileFailed, refetch: refetchProfile } = useProfile()
-  const waitingForProfile = slide.id === 'consistency' && period === 'week' && !profile
+  const waitingForProfile = wrappedWaitsForProfile(slide, period, Boolean(profile))
   const values = slide.id === 'consistency' ? getWrappedWeekdayValues(slide.weeklyConsistency, period, recap.metrics.periodDays, profile?.weekStartDay) : []
-  const moment = wrappedMoment(slide, index, { period, values, formatRate: formatCompletionRate }, t)
+  const moment = wrappedMoment(slide, index, { period, values, formatRate: formatCompletionRate, waiting: waitingForProfile }, t)
   return (
     <MomentScreen
       top={top}

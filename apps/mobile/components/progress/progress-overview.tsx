@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { Text, View } from 'react-native'
+import { useCallback, useMemo, useState } from 'react'
+import { Text, View, type ListRenderItemInfo } from 'react-native'
 import { useRouter } from 'expo-router'
 import { useTranslation } from 'react-i18next'
 import { buildSunRays, getBestRetrospectiveWeekdayKey, getHabitsToAvoid, resolveProgressOrbitLine, resolveProgressWindowStatus, sunRayShape } from '@orbit/shared/utils'
@@ -7,6 +7,7 @@ import { PROGRESS_SUBMENUS } from '@orbit/shared/utils/progress-navigation'
 import { Band } from '@/components/kit/band'
 import { BigTitle } from '@/components/kit/big-title'
 import { Fact, Facts } from '@/components/kit/facts'
+import { LongRows } from '@/components/kit/long-rows'
 import { PageSkeleton } from '@/components/kit/page-skeleton'
 import { Space } from '@/components/kit/space'
 import { usePaperTokens } from '@/components/kit/paper'
@@ -63,20 +64,29 @@ function SectionPills({ onOpen }: Readonly<{ onOpen: (route: string) => void }>)
   return <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>{PROGRESS_SUBMENUS.map((entry) => <ToolPill key={entry.id} onPress={() => onOpen(entry.route)}>{t(entry.labelKey)}</ToolPill>)}</View>
 }
 
+type HabitToAvoid = ReturnType<typeof getHabitsToAvoid>[number]
+const habitKey = (habit: HabitToAvoid) => habit.id
+
 function AvoidRows({ onOpen }: Readonly<{ onOpen: (route: string) => void }>) {
   const { t } = useTranslation()
   const habits = useHabits({})
-  const entries = habits.data ? getHabitsToAvoid(habits.data.habitsById) : []
-  return <>{entries.map((habit) => {
+  const habitsById = habits.data?.habitsById
+  const entries = useMemo(() => (habitsById ? getHabitsToAvoid(habitsById) : []), [habitsById])
+  const renderHabit = useCallback(({ item: habit }: ListRenderItemInfo<HabitToAvoid>) => {
     const value = t('habits.cleanDays', { count: habit.cleanDays })
-    return <ListRow key={habit.id} placement="column" textMode="personal" title={habit.title} description={t('progressScreen.sections.avoid')} value={value} accessibilityLabel={`${habit.title}, ${value}`} onClick={() => onOpen(`/habits/${habit.id}`)} />
-  })}</>
+    return <ListRow placement="column" textMode="personal" title={habit.title} description={t('progressScreen.sections.avoid')} value={value} accessibilityLabel={`${habit.title}, ${value}`} onClick={() => onOpen(`/habits/${habit.id}`)} />
+  }, [onOpen, t])
+  return entries.length > 0 ? <LongRows testID="progress-avoid-rows" rows={entries} keyOf={habitKey} renderRow={renderHabit} /> : null
 }
 
 function AvoidError() {
   const { t } = useTranslation()
   const habits = useHabits({})
-  return habits.isError ? <InlineLoadError message={t('goals.form.habitsError')} onRetry={() => void habits.refetch()} /> : null
+  return habits.isError && !habits.data ? <InlineLoadError message={t('goals.form.habitsError')} onRetry={() => void habits.refetch()} /> : null
+}
+
+function AvoidGroup({ onOpen }: Readonly<{ onOpen: (route: string) => void }>) {
+  return <><Space size="medium" /><SettingsGroup><AvoidRows onOpen={onOpen} /></SettingsGroup><AvoidError /></>
 }
 
 function ReadyWords({ metrics, selected, reading, onOpen }: Readonly<{ metrics: NonNullable<ReturnType<typeof useProgressRetrospective>['data']>['metrics']; selected: string | null; reading: (date: string) => string; onOpen: (route: string) => void }>) {
@@ -90,7 +100,7 @@ function ReadyWords({ metrics, selected, reading, onOpen }: Readonly<{ metrics: 
   return (
     <>
       <BigTitle level={2}>{t('progressSun.title', { active: metrics.activeDays, days: metrics.periodDays })}</BigTitle>
-      {selected ? <Text accessibilityLiveRegion="polite" style={[kitType.lead, { color: tokens.fg2 }]}>{reading(selected)}</Text> : null}
+      <Text accessibilityLiveRegion="polite" accessible={selected !== null} style={[kitType.lead, { color: tokens.fg2 }]}>{selected ? reading(selected) : ' '}</Text>
       <Space size="small" />
       <Facts>
         <Fact value={`${Math.round(metrics.completionRate)}%`} from={rate === undefined ? undefined : `${rate ?? 0}%`} label={t('progressScreen.window.completionRate')} />
@@ -123,29 +133,30 @@ export function ProgressOverviewRoute() {
     return line ? t(line.key, line.values) : date
   }
   const rays: SunReading[] = buildSunRays(series, BOX, HOLE).map((ray) => ({ ...ray, reading: reading(ray.startDate) }))
-  const open = (route: string) => router.push(route)
+  const open = useCallback((route: string) => router.push(route), [router])
   const top = <ProgressTop />
   if (status === 'loading') return <PageSkeleton shape="sun" label={t('progressScreen.loading')} top={top} />
   if (status === 'empty' || status === 'quiet') {
-    return <MomentScreen top={top} scene={{ act: 'beside', options: { target: 'sky', name: 'plant', thing: 1.9, tall: 1.12, size: 1.2 } }} title={t(`progressScreen.window.${status}`)} line={t(`progressScreen.orbit.${status === 'empty' ? 'empty' : 'quietWindow'}`)} ways={<PillButton onClick={() => router.navigate('/(tabs)')}>{t(`progressScreen.window.${status}Action`)}</PillButton>}><SectionRows onOpen={open} /></MomentScreen>
+    return <MomentScreen long top={top} scene={{ act: 'beside', options: { target: 'sky', name: 'plant', thing: 1.9, tall: 1.12, size: 1.2 } }} title={t(`progressScreen.window.${status}`)} line={t(`progressScreen.orbit.${status === 'empty' ? 'empty' : 'quietWindow'}`)} ways={<PillButton onClick={() => router.navigate('/(tabs)')}>{t(`progressScreen.window.${status}Action`)}</PillButton>}><SectionRows onOpen={open} /><AvoidGroup onOpen={open} /></MomentScreen>
   }
   if (status === 'error') {
-    return <MomentScreen top={<ProgressTop share={false} />} scene={{ act: 'chain', options: { target: 'sky', state: 'cut', size: 0.95 } }} title={t('progressSun.errorTitle')} line={t('progressScreen.error')} ways={<RetryWay label={t('progressScreen.retry')} onRetry={() => void retrospective.refetch()} />}><SectionPills onOpen={open} /></MomentScreen>
+    return <MomentScreen announce="alert" long top={<ProgressTop share={false} />} scene={{ act: 'chain', options: { target: 'sky', state: 'cut', size: 0.95 } }} title={t('progressSun.errorTitle')} line={t('progressScreen.error')} ways={<RetryWay label={t('progressScreen.retry')} onRetry={() => void retrospective.refetch()} />}><SectionPills onOpen={open} /><AvoidGroup onOpen={open} /></MomentScreen>
   }
   if (status === 'locked') {
     const off = OFF_RATES.map((rate, index) => ({ key: String(index), startDate: String(index), rate, last: false, reading: '', ...sunRayShape(index, OFF_RATES.length, rate, BOX, HOLE) }))
     return (
-      <PageScreen top={top} scene={SUN_SCENE} talk rootId="progresso">
-        <SunChart rays={off} label="" size={size} box={BOX} off />
+      <PageScreen long top={top} scene={SUN_SCENE} talk rootId="progresso">
+        <SunChart rays={off} label="" size={size} box={BOX} hole={HOLE} off />
         <Band note="Orbit Pro" title={t('progressScreen.window.lockedTitle')} ways={<PillButton onClick={() => router.push('/upgrade')}>{t('progressScreen.window.lockedAction')}</PillButton>}><Text>{t('progressScreen.window.lockedBody')}</Text></Band>
         <Space size="medium" />
         <SectionRows onOpen={open} />
+        <AvoidGroup onOpen={open} />
       </PageScreen>
     )
   }
   return (
-    <PageScreen top={top} scene={SUN_SCENE} talk rootId="progresso">
-      <SunChart rays={rays} label={t('progressScreen.window.chartLabel')} size={size} box={BOX} selected={selected} onSelect={(date) => setSelected((current) => (current === date ? null : date))} />
+    <PageScreen long top={top} scene={SUN_SCENE} talk rootId="progresso">
+      <SunChart rays={rays} label={t('progressScreen.window.chartLabel')} size={size} box={BOX} hole={HOLE} selected={selected} onSelect={(date) => setSelected((current) => (current === date ? null : date))} />
       <ReadyWords metrics={retrospective.data!.metrics} selected={selected} reading={reading} onOpen={open} />
     </PageScreen>
   )

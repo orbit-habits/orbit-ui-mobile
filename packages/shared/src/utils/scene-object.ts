@@ -16,15 +16,17 @@ export function sceneObjectOf(emoji: string | null | undefined): SceneObject | u
 }
 
 const OBJECT_OF_WORD: readonly (readonly [RegExp, SceneObject])[] = [
-  [/\b(water|drink|hydrat)|\b(água|agua|beber|hidrat)/iu, 'glass'],
+  [/\b(water|drink|hydrat)|\b(agua|beber|hidrat)/iu, 'glass'],
   [/\b(walk|run|jog|exercise|workout)|\b(caminh|corr[ei]|exerc|treino|treinar)/iu, 'shoe'],
   [/\b(read|book|study)|\b(ler|leitura|livro|estud)/iu, 'book'],
   [/\b(tidy|clean|organi[sz]e|chores)|\b(arrum|limp|organiz)/iu, 'house'],
   [/\b(plant|garden)|\b(planta|jardim|regar)/iu, 'plant'],
-  [/\b(pill|vitamin|medicine|medication)|\b(remédio|remedio|vitamina|medicamento)/iu, 'bottle'],
+  [/\b(pill|vitamin|medicine|medication)|\b(remedio|vitamina|medicamento)/iu, 'bottle'],
 ]
 
 /** The drawing of the film for a habit that has no emoji yet, read from the words that the person typed. */
 export function sceneObjectOfPhrase(phrase: string): SceneObject | undefined {
-  return OBJECT_OF_WORD.find(([pattern]) => pattern.test(phrase))?.[1]
+  // WHY: `\b` knows only ASCII letters, so it never matches before an accented letter. https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Regular_expressions/Word_boundary_assertion
+  const plain = phrase.normalize('NFD').replace(/\p{M}/gu, '')
+  return OBJECT_OF_WORD.find(([pattern]) => pattern.test(plain))?.[1]
 }

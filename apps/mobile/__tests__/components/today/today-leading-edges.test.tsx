@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { View } from 'react-native'
 import { createMockProactiveItem } from '@orbit/shared/__tests__/factories'
+import messages from '@orbit/shared/i18n/pt-BR.json'
 import { isSmallScreen, SCREEN_MARGIN } from '@orbit/shared/theme'
 import { formatAPIDate, formatLocaleDayMonth } from '@orbit/shared/utils'
 import { TodayAstra } from '@/components/today/today-astra'
@@ -24,14 +25,14 @@ vi.mock('react-i18next', async () => {
 vi.mock('expo-router', () => ({ usePathname: () => '/', useRouter: () => ({ navigate: vi.fn(), push: vi.fn() }) }))
 vi.mock('@/hooks/use-profile', () => ({ useProfile: () => ({ profile: null }) }))
 vi.mock('@/hooks/use-offline', () => ({ useOffline: () => ({ isOnline: true }) }))
-vi.mock('@/hooks/use-notification-inbox', () => ({ useNotificationInbox: () => ({ visibleUnreadCount: 0 }) }))
+vi.mock('@/hooks/use-notification-inbox', () => ({ useVisibleUnreadCount: () => 0 }))
 vi.mock('@/hooks/use-proactive-item', () => ({
   useProactiveItem: () => ({ item: createMockProactiveItem({ text: 'Sua rotina mudou. Vamos conversar?' }), openItem: vi.fn() }),
 }))
 
 const noop = () => {}
 const date = {
-  dayName: 'Quarta-feira', shortDayName: 'Qua.', numericDate: formatLocaleDayMonth('2026-09-30', 'pt-BR'), isTodaySelected: true, isTomorrow: false, nextDisabled: false,
+  dayName: 'Quarta-feira', numericDate: formatLocaleDayMonth('2026-09-30', 'pt-BR'), rowDate: { weekday: '', date: formatLocaleDayMonth('2026-09-30', 'pt-BR') }, isTodaySelected: true, isTomorrow: false, nextDisabled: false,
   previousLabel: 'Dia anterior', nextLabel: 'Próximo dia', goToTodayLabel: 'Hoje', onGoToPreviousDay: noop, onGoToToday: noop, onGoToNextDay: noop,
 }
 const menu = (
@@ -48,7 +49,7 @@ describe('the top of Hoje on Android', () => {
       let renderer!: ReturnType<typeof create> & { toJSON: () => never; unmount: () => void }
       await act(() => {
         renderer = create(<View style={{ width }}>
-          <TodayTop view="today" onChangeView={noop} searchLabel="Buscar hábitos" onSearch={noop} />
+          <TodayTop view="today" onChangeView={noop} onSearch={noop} />
           <View style={{ paddingHorizontal: 16 }}><TodayAstra today={formatAPIDate(new Date())} isTodaySelected suppressed={false} /></View>
           <TodayDayRow date={date} progressLabel="1 de 3" menu={menu} />
         </View>) as typeof renderer
@@ -56,7 +57,7 @@ describe('the top of Hoje on Android', () => {
       try {
         const controls = controlBoxes(renderer.toJSON(), width, { fontScale })
         const names = controls.map((control) => control.name)
-        for (const name of ['Dia anterior', 'Próximo dia', 'Buscar hábitos', 'Opções da lista']) expect(names, name).toContain(name)
+        for (const name of ['Dia anterior', 'Próximo dia', messages.nav.search, 'Opções da lista']) expect(names, name).toContain(name)
         expect(names.some((name) => name.includes('Sua rotina mudou')), 'the Orbit line is a control').toBe(true)
         const found = controlProblems(controls, { width, top: 0, bottom: 640 })
         expect(found, found.join(' | ')).toEqual([])

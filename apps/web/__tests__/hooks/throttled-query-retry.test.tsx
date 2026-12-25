@@ -21,6 +21,7 @@ afterEach(() => vi.useRealTimers())
 
 vi.mock('@/lib/actions/api-keys', () => ({ createApiKey: vi.fn(), revokeApiKey: vi.fn() }))
 
+const CONNECTED = { enabled: true, status: 'Idle', lastSyncedAt: null, hasGoogleConnection: true }
 const clients: QueryClient[] = []
 
 function setupClient(immediate = true) {
@@ -44,11 +45,11 @@ afterEach(() => {
 })
 
 describe('adapter query retry policy', () => {
-  it('retains four attempts for a statusless error even when its prose mentions 429', async () => {
+  it('retains three attempts for a statusless error even when its prose mentions 429', async () => {
     const { client } = setupClient()
     const queryFn = vi.fn(() => Promise.reject(new Error('Failed with status 429')))
     await expect(client.fetchQuery({ queryKey: subscriptionKeys.status(), queryFn })).rejects.toThrow('Failed with status 429')
-    expect(queryFn).toHaveBeenCalledTimes(4)
+    expect(queryFn).toHaveBeenCalledTimes(3)
   })
 
   it.each([
@@ -97,7 +98,7 @@ describe('adapter query retry policy', () => {
   ])('keeps the $name override pending through a starting response', async ({ endpoint, useHook }) => {
     vi.useFakeTimers()
     const refusedFetch = vi.fn(async () => Response.json({ error: 'Unavailable', errorCode: 'UPSTREAM_STARTING' }, { status: 503, headers: { 'Retry-After': '5' } }))
-    vi.stubGlobal('fetch', (input: string) => input.split('?')[0] === endpoint ? refusedFetch() : Promise.resolve(Response.json([])))
+    vi.stubGlobal('fetch', (input: string) => input.split('?')[0] === endpoint ? refusedFetch() : Promise.resolve(Response.json(input === API.calendar.autoSyncState ? CONNECTED : [])))
     const { wrapper } = setupClient(false)
     const { result } = renderHook((): { isLoading: boolean; error: Error | null } => useHook(), { wrapper })
     await act(async () => { await vi.advanceTimersByTimeAsync(124_999) })
@@ -108,6 +109,20 @@ describe('adapter query retry policy', () => {
     expect(result.current.error).toMatchObject({ status: 503 })
     expect(refusedFetch).toHaveBeenCalledTimes(7)
     expect(useThrottleStore.getState().error).toBeNull()
+  })
+
+  it('shows the calendar error after one wait when the connection read and the events meet a starting server', async () => {
+    vi.useFakeTimers()
+    const refusedFetch = vi.fn(async () => Response.json({ error: 'Unavailable', errorCode: 'UPSTREAM_STARTING' }, { status: 503, headers: { 'Retry-After': '5' } }))
+    vi.stubGlobal('fetch', refusedFetch)
+    const { wrapper } = setupClient(false)
+    const { result } = renderHook(() => useCalendarEvents({ timeZone: 'UTC' }), { wrapper })
+    await act(async () => { await vi.advanceTimersByTimeAsync(124_999) })
+    expect(result.current.isLoading).toBe(true)
+    await act(async () => { await vi.advanceTimersByTimeAsync(1_000) })
+    expect(result.current.error).toMatchObject({ status: 503 })
+    await act(async () => { await vi.advanceTimersByTimeAsync(600_000) })
+    expect(refusedFetch).toHaveBeenCalledTimes(7)
   })
 
   it('keeps billing pending through Retry-After until automatic recovery', async () => {

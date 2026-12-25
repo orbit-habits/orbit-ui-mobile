@@ -20,7 +20,6 @@ type ExpectedButtonBase = {
   loadingFace?: 'skeleton' | 'icon'
   focusableWhenLoading?: boolean
   minimumHeight?: number
-  elevated?: boolean
   disabled?: boolean
   matchedWidth?: boolean
   onClick?: () => void

@@ -87,7 +87,7 @@ it.each(['ui.tap.response', 'app.launch.to_today_content'])('sends the span %s w
     type: 'transaction',
     transaction,
     request: { url: link, headers: { Referer: link } },
-    breadcrumbs: [{ category: 'ui.click', message: 'button[aria-label="Log Habit: Read ten pages"]' }],
+    breadcrumbs: [{ category: 'ui.click', message: 'button[aria-label="Log habit: Read ten pages"]' }],
   }, {})
   expect(sent).toEqual({
     type: 'transaction',

@@ -1,12 +1,13 @@
 import { useSheetTokens } from '@/components/kit/paper'
 import { INTERACTION_FILL_CLEARANCE, SPACING } from '@orbit/shared/theme'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native'
+import { ScrollView, StyleSheet, Text, View, useWindowDimensions, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native'
 import { Home, Search } from '@/components/ui/icons'
 import { plural } from '@/lib/plural'
 import { getMoveParentRowAvailability, getMoveParentPickerRows, getMoveParentScrollOffset, type MoveParentOption, type MoveParentPickerProps, type MoveParentRowProps } from '@orbit/shared/utils/move-parent'
 import { FlowScreen } from '@/components/ui/flow-screen'
 import { MomentScreen } from '@/components/kit/screens'
+import { HabitMark } from '@/components/kit/habit-mark'
 import { TopBar } from '@/components/kit/top-bar'
 import { ErrorState } from '@/components/ui/error-state'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -34,6 +35,9 @@ function useMoveParentHeading(t: MoveParentDialogProps['t'], selectionOnly: bool
   return { question, subject }
 }
 
+const PAGE = 20
+const NEAR_END_SCREENS = 3
+
 const MOVE_SCENE = { act: 'guide', options: { target: 'sky', name: 'shoe' } } as const
 
 function MoveTargetRow({
@@ -42,11 +46,9 @@ function MoveTargetRow({
   isCurrentParent,
   currentLabel,
   tokens,
-  styles,
   onSelect,
 }: Readonly<MoveParentRowProps & {
   tokens: AppTokensV2
-  styles: Styles
 }>) {
   const availability = getMoveParentRowAvailability(option, currentLabel)
   const saysCurrent = availability.disabled && availability.reason === currentLabel
@@ -62,7 +64,7 @@ function MoveTargetRow({
       tag={isCurrentParent && !saysCurrent ? currentLabel : undefined}
       leading={option.id === null
         ? <Home size={20} strokeWidth={1.5} color={tokens.fg2} />
-        : <Text accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={styles.wellEmoji}>{option.emoji ?? '·'}</Text>}
+        : <HabitMark emoji={option.emoji} title={option.label} />}
       onSelect={() => onSelect(option.id)}
     />
   )
@@ -116,6 +118,7 @@ export function MoveParentDialog({
     hasPositionedRef.current = true
   }
   const [searchQuery, setSearchQuery] = useState('')
+  const [grown, setGrown] = useState(0)
   const hasPositionedRef = useRef(false)
   useEffect(() => {
     if (!visible || inventoryState) {
@@ -136,8 +139,15 @@ export function MoveParentDialog({
     () => getMoveParentPickerRows(options, searchQuery), [options, searchQuery],
   )
 
+  const currentPlace = useMemo(() => treeRows.findIndex((option) => option.id === movingHabitParentId), [treeRows, movingHabitParentId])
+  const drawn = Math.max(0, currentPlace) + PAGE + grown
+  const growNearEnd = ({ nativeEvent: { contentOffset, contentSize, layoutMeasurement } }: NativeSyntheticEvent<NativeScrollEvent>) => {
+    if (drawn < treeRows.length && contentSize.height - contentOffset.y < layoutMeasurement.height * NEAR_END_SCREENS) setGrown(grown + PAGE)
+  }
+
   const hideDialog = () => {
     setSearchQuery('')
+    setGrown(0)
     onClose()
   }
 
@@ -162,6 +172,7 @@ export function MoveParentDialog({
                   value={searchQuery}
                   onChange={(query) => {
                     setSearchQuery(query)
+                    setGrown(0)
                     hasPositionedRef.current = true
                     scrollRef.current?.scrollTo({ y: 0, animated: false })
                   }}
@@ -174,19 +185,19 @@ export function MoveParentDialog({
               <RadioGroup accessibilityLabel={question} style={{ flexShrink: 1 }}>
                 {rootOption ? (
                   <MoveTargetRow option={rootOption} selected={rootOption.id === selectedMoveParentId} isCurrentParent={rootOption.id === movingHabitParentId}
-                    currentLabel={t('habits.moveParent.currentParent')} tokens={tokens} styles={styles} onSelect={onSelectOption} />
+                    currentLabel={t('habits.moveParent.currentParent')} tokens={tokens} onSelect={onSelectOption} />
                 ) : null}
-                <ScrollView ref={scrollRef} testID="move-destinations-scroll" style={{ maxHeight: height * 0.42 }} nestedScrollEnabled keyboardShouldPersistTaps="handled"
+                <ScrollView ref={scrollRef} testID="move-destinations-scroll" style={{ maxHeight: height * 0.42 }} nestedScrollEnabled keyboardShouldPersistTaps="handled" scrollEventThrottle={100} onScroll={growNearEnd}
                   onLayout={() => { viewportLaidOutRef.current = true; positionOptions() }}
                   onContentSizeChange={() => { contentLaidOutRef.current = true; positionOptions() }}
                   contentContainerStyle={styles.moveOptionsContent}>
-                  {treeRows.map((option) => (
+                  {treeRows.slice(0, drawn).map((option) => (
                     <View key={option.id} testID={`move-target-${option.id}`} onLayout={({ nativeEvent }) => {
                       rowLayouts.current.set(option.id!, nativeEvent.layout)
                       positionOptions()
                     }}>
                       <MoveTargetRow option={option} selected={option.id === selectedMoveParentId} isCurrentParent={option.id === movingHabitParentId}
-                        currentLabel={t('habits.moveParent.currentParent')} tokens={tokens} styles={styles} onSelect={onSelectOption} />
+                        currentLabel={t('habits.moveParent.currentParent')} tokens={tokens} onSelect={onSelectOption} />
                     </View>
                   ))}
                 </ScrollView>
@@ -214,10 +225,6 @@ function createStyles(tokens: AppTokensV2) {
     moveOptionsContent: {
       gap: INTERACTION_FILL_CLEARANCE,
       paddingTop: SPACING.s4,
-    },
-    wellEmoji: {
-      fontSize: 16,
-      lineHeight: 20,
     },
     moveDialogError: {
       fontFamily: 'Geist_400Regular',

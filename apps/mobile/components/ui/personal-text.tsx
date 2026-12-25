@@ -5,7 +5,7 @@ import { Text, typeStyle, type TextTone } from '@/components/ui/text'
 import { createTokensV2 } from '@/lib/theme'
 import { useAppTheme } from '@/lib/use-app-theme'
 
-export type PersonalTextTypography = Pick<ComponentProps<typeof Text>, 'role' | 'size' | 'weight' | 'tone' | 'leading' | 'underline'>
+export type PersonalTextTypography = Pick<ComponentProps<typeof Text>, 'role' | 'size' | 'weight' | 'tone' | 'leading' | 'underline' | 'struck'>
 
 type PersonalTextProps = Omit<TextProps, 'children' | 'numberOfLines' | 'ellipsizeMode' | 'role' | 'style'> & PersonalTextTypography & {
   children: string
@@ -43,9 +43,9 @@ function lineShape(drawn: TextStyle, declared: boolean, leading: PersonalTextTyp
   return { leading, style: { lineHeight: grows ? Math.max(drawn.lineHeight ?? 0, minimumLineHeight) : drawn.lineHeight ?? minimumLineHeight } }
 }
 
-export function PersonalText({ children, lines: lineLimit = 2, expanded = false, unclamped = false, onClampedChange, accessibilityRef, pressTint, role, size, weight, tone, leading, underline, ...props }: Readonly<PersonalTextProps>) {
+export function PersonalText({ children, lines: lineLimit = 2, expanded = false, unclamped = false, onClampedChange, accessibilityRef, pressTint, role, size, weight, tone, leading, underline, struck, ...props }: Readonly<PersonalTextProps>) {
   const [measurement, setMeasurement] = useState<{ text: string; lines: string[] }>()
-  const typography = { role, size, weight, tone, leading, underline }
+  const typography = { role, size, weight, tone, leading, underline, struck }
   const declared = [role, size, weight, leading].some((value) => value !== undefined)
   const drawn = declared ? typeStyle(typography) : {}
   const singleToken = !/\s/u.test(children.trim())

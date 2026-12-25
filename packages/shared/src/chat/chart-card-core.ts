@@ -17,6 +17,7 @@ interface ChartRow {
   key: number
   label: string
   value: string
+  amount: number
   startPercent: number
   sizePercent: number
   opacity: number
@@ -84,7 +85,7 @@ export function getChartView(chart: ChartBlock, locale: string): ChartView {
     title: chart.title.trim(),
     unit: unit === '%' ? null : unit,
     rows: chart.points.map((point, key) => ({
-      key, label: point.label, value: number(point.value), opacity: opacities[key]!,
+      key, label: point.label, value: number(point.value), amount: point.value, opacity: opacities[key]!,
       startPercent: (Math.min(0, point.value) - trackStart) / trackSize * 100,
       sizePercent: Math.abs(point.value) / trackSize * 100,
     })),
@@ -102,5 +103,29 @@ export function getChartView(chart: ChartBlock, locale: string): ChartView {
       highLabel: chart.points[values.indexOf(highest)]!.label, high: spoken(highest),
       lowLabel: chart.points[values.indexOf(lowest)]!.label, low: spoken(lowest),
     },
+  }
+}
+
+const NARROWEST_PLOT = 316
+const LETTER_WIDTH = 7
+const NARROWEST_COLUMN = 12
+const LETTERS_FROM = 7
+
+export interface ChartBars {
+  /** Strokes stand side by side with a short label below. Rows have the whole name and the value above each bar. */
+  layout: 'strokes' | 'rows'
+  bars: (ChartRow & { short: string; hot: boolean })[]
+}
+
+/** A stroke has no value and no sign, so it only shows short labels that fit at 360 and values from zero up. Other bars are rows. */
+export function getChartBars(view: ChartView, shown: number): ChartBars {
+  const rows = view.rows.slice(0, shown)
+  const highest = Math.max(...view.rows.map(row => row.amount))
+  const column = NARROWEST_PLOT / rows.length
+  const initials = rows.length >= LETTERS_FROM && column >= NARROWEST_COLUMN && rows.every(row => /^\p{L}{1,4}\.?$/u.test(row.label))
+  const fits = initials || rows.every(row => row.label.length * LETTER_WIDTH <= column)
+  return {
+    layout: fits && rows.every(row => row.amount >= 0) ? 'strokes' : 'rows',
+    bars: rows.map(row => ({ ...row, short: initials ? row.label.slice(0, 1) : row.label, hot: row.amount === highest })),
   }
 }

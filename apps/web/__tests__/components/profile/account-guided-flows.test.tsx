@@ -106,7 +106,7 @@ describe.each(locales)('fresh start flow in $locale', ({ locale, messages }) => 
     expect(mocks.resetAccount).not.toHaveBeenCalled()
   })
 
-  it('closes on Escape while the reset runs, and never steps back to the lists in the middle of the deletion', async () => {
+  it('stays open while the reset runs, with no way out of the page, and then says that the account is clean', async () => {
     stubMedia(false)
     let finishReset!: () => void
     mocks.resetAccount.mockReturnValue(new Promise<void>((resolve) => { finishReset = resolve }))
@@ -123,35 +123,11 @@ describe.each(locales)('fresh start flow in $locale', ({ locale, messages }) => 
 
     await act(async () => { fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' }) })
 
-    expect(screen.queryByRole('heading', { level: 1, name: plain(messages.profile.freshStart.question) })).not.toBeInTheDocument()
-    expect(onOpenChange).toHaveBeenCalledWith(false)
+    expect(onOpenChange).not.toHaveBeenCalled()
+    expect(screen.queryByRole('button', { name: messages.common.back })).toBeNull()
+    expect(screen.getByRole('heading', { level: 1, name: plain(messages.profile.freshStart.confirmHeading) })).toBeInTheDocument()
     await act(async () => { finishReset() })
-  })
-
-  it('opens on the lists again, with no result, when the reset lands after a close during the request', async () => {
-    stubMedia(false)
-    let finishReset!: () => void
-    mocks.resetAccount.mockReturnValue(new Promise<void>((resolve) => { finishReset = resolve }))
-    function Harness() {
-      const [open, setOpen] = useState(true)
-      return (
-        <>
-          <button type="button" onClick={() => setOpen(true)}>reopen</button>
-          <FreshStartModal open={open} onOpenChange={setOpen} />
-        </>
-      )
-    }
-    render(withIntl(locale, messages, <Harness />))
-    fireEvent.click(screen.getByRole('button', { name: messages.profile.freshStart.reviewDeletion }))
-    fireEvent.change(screen.getByLabelText(messages.profile.freshStart.confirmInstruction), { target: { value: 'ORBIT' } })
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: messages.profile.freshStart.deleteData })) })
-    await act(async () => { fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' }) })
-    await act(async () => { finishReset() })
-
-    fireEvent.click(screen.getByRole('button', { name: 'reopen' }))
-
-    expect(document.querySelector('[data-result-dialog]')).toBeNull()
-    expect(screen.getByRole('heading', { level: 1, name: plain(messages.profile.freshStart.question) })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1, name: plain(messages.profile.fresh.doneTitle) })).toBeInTheDocument()
   })
 
   it('steps back to the lists on Escape from the confirmation while no reset runs', async () => {
@@ -214,6 +190,18 @@ describe.each(locales)('delete account flow in $locale', ({ locale, messages }) 
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: messages.profile.deleteAccount.sendCode })) })
     expect(screen.getByRole('alert')).toHaveTextContent(messages.profile.deleteAccount.errorGeneric)
     expect(mocks.push).not.toHaveBeenCalled()
+  })
+
+  it('stays open while the code is on its way, so the person lands on the code entry', async () => {
+    let sendCode!: () => void
+    mocks.requestDeletion.mockReturnValue(new Promise<void>((resolve) => { sendCode = resolve }))
+    const onOpenChange = vi.fn()
+    render(withIntl(locale, messages, <DeleteAccountModal open profile={proProfile} onOpenChange={onOpenChange} />))
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: messages.profile.deleteAccount.sendCode })) })
+    await act(async () => { fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' }) })
+    expect(onOpenChange).not.toHaveBeenCalled()
+    await act(async () => { sendCode() })
+    expect(mocks.push).toHaveBeenCalledWith('/step-up?operation=delete')
   })
 
   it('blocks the flow offline with the reason and no action', () => {
