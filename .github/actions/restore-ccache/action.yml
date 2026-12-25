@@ -18,8 +18,10 @@ runs:
       shell: bash
       run: |
         if sudo apt-get update -qq && sudo apt-get install -y -qq ccache; then
-          ccache --set-config=max_size=2G
+          ccache --set-config=max_size=1G
           ccache --set-config=compiler_check=content
+          # Half of the native files use a precompiled header, and ccache skips those files without this setting: https://ccache.dev/manual/latest.html#_precompiled_headers
+          ccache --set-config=sloppiness=pch_defines,time_macros
           ccache --zero-stats
           {
             echo "CMAKE_C_COMPILER_LAUNCHER=ccache"
@@ -36,7 +38,7 @@ runs:
       uses: actions/cache/restore@v6
       with:
         path: ~/.cache/ccache
-        key: ccache-${{ inputs.build }}-${{ hashFiles('package-lock.json') }}-compile
+        key: ccache-${{ inputs.build }}-${{ hashFiles('package-lock.json') }}-pch
         restore-keys: |
           ccache-${{ inputs.build }}-${{ hashFiles('package-lock.json') }}-
           ccache-${{ inputs.build }}-
