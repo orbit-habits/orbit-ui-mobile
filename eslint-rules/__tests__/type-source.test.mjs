@@ -1,4 +1,3 @@
-import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -20,8 +19,6 @@ beforeAll(() => {
   for (const file of [page, script, moduleTypes]) writeFileSync(file, '')
   mkdirSync(join(app, '__tests__'))
   for (const file of ['bridge.ts', '__tests__/fixture.ts']) writeFileSync(join(app, file), 'declare global {}\nexport {}\n')
-  execFileSync('git', ['init', '-q'], { cwd: app })
-  execFileSync('git', ['add', '.'], { cwd: app })
 })
 
 afterAll(() => rmSync(app, { recursive: true, force: true }))

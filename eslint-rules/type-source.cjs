@@ -1,8 +1,8 @@
-const { spawnSync } = require("node:child_process")
-const { existsSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } = require("node:fs")
+const { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } = require("node:fs")
 const { join, resolve } = require("node:path")
 
 const FLAG_THAT_KEEPS_THE_FILES = /^--(quiet|no-warn-ignored|max-warnings=\d+|format=[\w-]+)?$/
+const NOT_SOURCE = new Set(["node_modules", "__tests__", "e2e", "coverage", "dist", "build", "android", "ios"])
 const HOUR = 3_600_000
 
 /** The TypeScript files of a run such as `eslint a.ts b.tsx`, or null when the run holds a folder, a pattern, another flag or a file that the small program cannot hold. */
@@ -15,9 +15,11 @@ function namedFiles(args) {
 
 /** The source files of the app that add a global with `declare global`. Tests are out: their fixtures import the complete app. */
 function globalFiles(folder) {
-  const { status, stdout } = spawnSync("git", ["grep", "-lE", "^[[:space:]]*declare global", "--", "*.ts", "*.tsx", ":(exclude,glob)**/__tests__/**", ":(exclude)e2e"], { cwd: folder, encoding: "utf8" })
-  if (status !== 0 && status !== 1) throw new Error("git cannot search the globals")
-  return stdout.split("\n").filter(Boolean).map((name) => join(folder, name))
+  return readdirSync(folder, { withFileTypes: true }).flatMap((entry) => {
+    const path = join(folder, entry.name)
+    if (entry.isDirectory()) return entry.name.startsWith(".") || NOT_SOURCE.has(entry.name) ? [] : globalFiles(path)
+    return /\.tsx?$/.test(entry.name) && /^\s*declare global/m.test(readFileSync(path, "utf8")) ? [path] : []
+  })
 }
 
 function smallProject(folder, files, declarations) {
