@@ -2,6 +2,7 @@ import React, { type ComponentType } from 'react'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { API } from '@orbit/shared/api'
+import { habitDetailSchema } from '@orbit/shared/types/habit'
 import { createMockGamificationProfile, createMockHabitScheduleItem, createMockProfile, createMockRetrospectiveMetrics } from '@orbit/shared/__tests__/factories'
 import { habitKeys } from '@orbit/shared/query'
 import type { CalendarMonthResponse } from '@orbit/shared/types/habit'
@@ -11,7 +12,7 @@ import { useCreateHabit } from '@/hooks/use-create-habit'
 import { useDeleteHabit } from '@/hooks/use-delete-habit'
 import { useGamificationProfile } from '@/hooks/use-gamification'
 import { useLogHabit, useSkipHabit } from '@/hooks/use-habit-logging'
-import { useHabitFullDetail, useHabitLogs, useHabits } from '@/hooks/use-habit-queries'
+import { useHabitDetail, useHabitLogs, useHabits } from '@/hooks/use-habit-queries'
 import { useReorderHabits } from '@/hooks/use-reorder-habits'
 import { useRestoreHabit } from '@/hooks/use-restore-habit'
 import { useUpdateChecklist } from '@/hooks/use-update-checklist'
@@ -60,11 +61,7 @@ const BODIES: Record<string, () => unknown> = {
   [API.profile.get]: () => createMockProfile({ hasProAccess: true }),
   [API.gamification.profile]: () => createMockGamificationProfile(),
   [API.habits.logs(HABIT)]: () => [],
-  [API.habits.detail(HABIT)]: () => ({
-    habit,
-    metrics: { currentStreak: 0, longestStreak: 0, weeklyCompletionRate: 0, monthlyCompletionRate: 0, totalCompletions: 0, lastCompletedDate: null },
-    logs: [],
-  }),
+  [API.habits.get(HABIT)]: () => habitDetailSchema.parse({ ...habit, children: [] }),
   [API.habits.widget]: () => [],
   [API.habits.calendarMonth]: () => ({ habits: [{ ...habit, title: monthTitle }], logs: {} }),
   [API.habits.list]: () => ({ items: [habit], page: 1, pageSize: 200, totalCount: 1, totalPages: 1 }),
@@ -132,7 +129,7 @@ function TodayProbe() {
 }
 
 function OpenHabitProbe() {
-  useHabitFullDetail(HABIT)
+  useHabitDetail(HABIT)
   useHabitLogs(HABIT)
   return null
 }
@@ -256,11 +253,11 @@ describe('the reads of one write with Calendário and Progresso visited', () => 
 
   it('reads the open habit again after an edit on it', async () => {
     await mount(OpenHabitProbe)
-    const before = { detail: count(API.habits.detail(HABIT)), logs: count(API.habits.logs(HABIT)) }
+    const before = { detail: count(API.habits.get(HABIT)), logs: count(API.habits.logs(HABIT)) }
 
     await write(editTitle)
 
-    expect(count(API.habits.detail(HABIT))).toBe(before.detail + 1)
+    expect(count(API.habits.get(HABIT))).toBe(before.detail + 1)
     expect(count(API.habits.logs(HABIT))).toBe(before.logs + 1)
   })
 
