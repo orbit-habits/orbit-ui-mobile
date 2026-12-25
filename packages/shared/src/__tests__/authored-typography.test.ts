@@ -18,7 +18,6 @@ const kitFiles = new Set(['apps/web/app/kit.css', 'apps/mobile/lib/theme.ts'])
 const widgetDirectory = 'apps/mobile/modules/orbit-widget/android/src/main'
 const widgetCanonicalLayout = `${widgetDirectory}/res/layout/widget_layout.xml`
 const exceptions = [
-  { path: 'apps/web/components/command/command-habit-items.tsx', size: 18, element: 'habitLeading.span[1].className' },
   { path: 'apps/web/components/chat/chat.css', size: 36, element: '.cv-thread .k-band strong' },
   { path: 'apps/mobile/components/share/share-card.tsx', size: 132, element: 'createStyles.primaryValue.fontSize' },
   { path: 'apps/web/components/share/share-card.tsx', size: 132, element: 'share-card-figure[1].style.fontSize' },

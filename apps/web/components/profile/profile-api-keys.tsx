@@ -150,6 +150,7 @@ export function ProfileApiKeys({ profile, unlocked, top, onBack, onMcp }: Readon
             {management.createKeyError && !creationMode ? <ErrorText>{management.createKeyError}</ErrorText> : null}
             {management.revokeKeyError ? <ErrorText>{management.revokeKeyError}</ErrorText> : null}
             {stepUp.error ? <ErrorText>{stepUp.error}</ErrorText> : null}
+            <div data-scene="sky" aria-hidden="true" className="k-sky" style={{ height: 190 }} />
           </section>
         </PageScreen>
       ) : (
@@ -159,7 +160,6 @@ export function ProfileApiKeys({ profile, unlocked, top, onBack, onMcp }: Readon
             scene={PROFILE_SCENES.keysLock}
             title={t('profile.keys.lockTitle')}
             line={stepUp.error ?? t('profile.apiKeys.stepUpBody')}
-            // eslint-disable-next-line local/max-button-words -- Canvas Orbit Perfil draws this label under D42.
             ways={<PillButton disabled={!stepUp.accountReady} loading={stepUp.busy} onClick={() => void stepUp.start()}>{t('profile.apiKeys.stepUpAction')}</PillButton>}
           />
         </FlowScreen>

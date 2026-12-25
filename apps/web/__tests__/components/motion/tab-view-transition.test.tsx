@@ -316,8 +316,8 @@ describe('globals.css tab view transition', () => {
     captured.props = null
   })
 
-  it('scopes the tab switch rules to any active view transition because every one starts from the tab page boundary', () => {
-    expect(viewTransitionSources()).toEqual(['components/motion/tab-view-transition.tsx'])
+  it('starts a view transition only from the tab page boundary and from the theme change', () => {
+    expect(viewTransitionSources()).toEqual(['components/motion/tab-view-transition.tsx', 'lib/theme-dom.ts'])
     expect(webBundleStylesheets().map(webBundlePath)).toContain('app/globals.css')
     expect(crossDocumentViewTransitionRules()).toEqual([])
   })

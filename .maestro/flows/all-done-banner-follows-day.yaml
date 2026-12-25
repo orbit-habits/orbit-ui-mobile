@@ -24,7 +24,7 @@ tags:
 - assertNotVisible: "You did it|Você conseguiu"
 - tapOn: "(.*, )?(Mark incomplete|Marcar como não feito): Habit 1"
 - extendedWaitUntil:
-    visible: "((Not done|Não feito), )?(Log Habit|Registrar hábito): Habit 1"
+    visible: "((Not done|Não feito), )?(Log habit|Registrar hábito): Habit 1"
     timeout: 30000
 - assertNotVisible: "You did it|Você conseguiu"
 - runFlow:

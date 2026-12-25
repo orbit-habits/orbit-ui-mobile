@@ -1,5 +1,5 @@
 import { useHabitFormInteraction } from './habit-form-interaction'
-import { toTime24 } from '@orbit/shared/utils'
+import { agreeHourArticle, toTime24 } from '@orbit/shared/utils'
 import { TOUCH_TARGET_MIN } from '@orbit/shared/theme'
 
 import { useTimeFormat } from '@/hooks/use-time-format'
@@ -107,11 +107,11 @@ export function ScheduledReminderSection({
   }): string {
     const timeDisplay = displayTime(sr.time);
     if (sr.when === "day_before") {
-      return t("habits.form.scheduledReminderDayBeforeAt", {
+      return agreeHourArticle(t("habits.form.scheduledReminderDayBeforeAt", {
         time: timeDisplay,
-      });
+      }));
     }
-    return t("habits.form.scheduledReminderSameDayAt", { time: timeDisplay });
+    return agreeHourArticle(t("habits.form.scheduledReminderSameDayAt", { time: timeDisplay }));
   }
 
   return (

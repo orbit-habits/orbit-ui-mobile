@@ -5,6 +5,7 @@ import { StyleSheet, View, useWindowDimensions, type StyleProp, type ViewStyle, 
 import Animated, { useAnimatedStyle, useSharedValue, type AnimatedStyle } from 'react-native-reanimated'
 import { useTranslation } from 'react-i18next'
 import {
+  agreeHourArticle,
   buildHabitRowDateModel,
   computeHabitCardStatus,
   formatAPIDate,
@@ -12,6 +13,7 @@ import {
   isLoggedParentHabitRow,
   getHabitInlineDepthLimit,
   getHabitRowSelectionSpacerWidth,
+  HABIT_ROW_MIN_HEIGHT,
   habitRowMetaNeedsSupportingLine,
   stripInlineMarkdown,
   visibleHabitRowMetaTokens,
@@ -27,7 +29,7 @@ import * as Menu from '@/components/ui/dropdown-menu'
 import { ChevronDown } from '@/components/ui/icons'
 import { Checkbox } from '@/components/ui/checkbox'
 import { habitRowMetaPartKey, HabitRowContent, HabitRowMetaStrip, type HabitRowMetaFeedback, type HabitRowMetaPart } from './habit-row-content'
-import { HabitRowLeading } from './habit-row-leading'
+import { HabitMark } from '@/components/kit/habit-mark'
 import { HabitRowTrailing } from './habit-row-trailing'
 import {
   buildHabitRowAccessibilityLabel,
@@ -185,7 +187,7 @@ function HabitRowSelection({ title, selected, onToggleSelection, tokens }: Reado
     <MotionPressable focusInset onPress={onToggleSelection}
       onHoverIn={() => setHovered(true)} onHoverOut={() => setHovered(false)}
       accessibilityRole="checkbox" accessibilityLabel={title} accessibilityState={{ checked: selected }}
-      style={({ pressed }) => [styles.structuralColumn,
+      style={({ pressed }) => [styles.structuralColumn, styles.selection,
         hovered || pressed ? { backgroundColor: tokens.bgHover } : null]}>
       <Checkbox checked={selected} onChange={() => onToggleSelection?.()} as="span" />
     </MotionPressable>
@@ -217,8 +219,8 @@ function renderHabitRowPrimaryButton({ supportingMeta, bodyLayout, children, ...
   )
 }
 
-function resolveTitleTone(child: boolean, loggedParent: boolean): 'fg1' | 'fg2' | 'fg3' {
-  if (loggedParent) return 'fg3'
+function resolveTitleTone(child: boolean, quiet: boolean): 'fg1' | 'fg2' | 'fg3' {
+  if (quiet) return 'fg3'
   return child ? 'fg2' : 'fg1'
 }
 
@@ -229,10 +231,10 @@ function resolveBodyPressAction(
   return selectMode ? actions.onToggleSelection : actions.onDetail
 }
 
-const SELECT_ROW_HEIGHT = 46
+const ROW_FILL_ROOM: ViewStyle = { marginHorizontal: -SPACING.s12, paddingHorizontal: SPACING.s12 }
 
 function buildRowStyle(child: boolean, selectMode: boolean): ViewStyle {
-  return { minHeight: selectMode || child ? SELECT_ROW_HEIGHT : 56, borderRadius: 20 }
+  return { minHeight: selectMode || child ? HABIT_ROW_MIN_HEIGHT : 56, borderRadius: 20, ...ROW_FILL_ROOM }
 }
 
 function useBodyPressFeedback(tokens: ReturnType<typeof createTokensV2>) {
@@ -254,13 +256,11 @@ function useBodyPressFeedback(tokens: ReturnType<typeof createTokensV2>) {
   }
 }
 
-const CHILD_TITLE_INDENT = 20
-
-function habitRowSpacing(depth: number, panelEnd: boolean, plain: boolean): ViewStyle {
-  return { paddingLeft: depth * SPACING.s16 + (plain && depth > 0 ? CHILD_TITLE_INDENT : 0), paddingBottom: panelEnd ? SPACING.s4 : SPACING.s0 }
+function habitRowSpacing(depth: number, panelEnd: boolean): ViewStyle {
+  return { paddingLeft: depth * SPACING.s16, paddingBottom: panelEnd ? SPACING.s4 : SPACING.s0 }
 }
 
-function useHabitRowMetadataFit(visibleMetaParts: HabitRowMetaPart[], fitWholeStrip: boolean) {
+function useHabitRowMetadataFit(visibleMetaParts: HabitRowMetaPart[], hasDescription: boolean) {
   const [measurements, setMeasurements] = useState<{ contentWidth: number; widths: Record<string, number> }>({ contentWidth: Infinity, widths: {} })
   const keys = visibleMetaParts.map((part, index) => habitRowMetaPartKey(part, index))
   const onContentWidth = (contentWidth: number) => setMeasurements((previous) => previous.contentWidth === contentWidth ? previous : { ...previous, contentWidth })
@@ -269,7 +269,7 @@ function useHabitRowMetadataFit(visibleMetaParts: HabitRowMetaPart[], fitWholeSt
     widths: Object.fromEntries(keys.map((current) => [current, current === key ? width : previous.widths[current] ?? 0])),
   })
   const widths = keys.map((key) => measurements.widths[key] ?? 0)
-  return { onContentWidth, onTokenWidth, narrow: habitRowMetaNeedsSupportingLine(widths, measurements.contentWidth, fitWholeStrip) }
+  return { onContentWidth, onTokenWidth, narrow: habitRowMetaNeedsSupportingLine(widths, measurements.contentWidth, hasDescription) }
 }
 
 function useHabitRowDates(selectedDate: Date | undefined, today: string | undefined) {
@@ -320,13 +320,13 @@ function useHabitRowModel({ habit, selectedDate, today, hasChildren, childrenDon
     locale,
   })
   if (dateStatusKey) metaParts.push({ kind: 'date-status', label: t(dateStatusKey) })
-  if (habit.nextReminderAtUtc) metaParts.push({ kind: 'next', label: t('habits.nextReminder', { time: displayClock(habit.nextReminderAtUtc) }) })
+  if (habit.nextReminderAtUtc) metaParts.push({ kind: 'next', label: agreeHourArticle(t('habits.nextReminder', { time: displayClock(habit.nextReminderAtUtc) })) })
   const loggedParent = isLoggedParentHabitRow(habit, hasChildren)
   const visibleMetaParts = visibleHabitRowMetaTokens(metaParts, loggedParent).filter((part) => typeof part === 'string' || part.kind !== 'type')
-  const { onContentWidth, onTokenWidth, narrow } = useHabitRowMetadataFit(visibleMetaParts, loggedParent)
+  const description = stripInlineMarkdown(habit.description ?? '')
+  const { onContentWidth, onTokenWidth, narrow } = useHabitRowMetadataFit(visibleMetaParts, description !== '')
   const supportingMeta = forceSupporting || narrow
 
-  const description = stripInlineMarkdown(habit.description ?? '')
   const futureHint = metaParts.find((part): part is { kind: 'future'; label: string } => typeof part !== 'string' && part.kind === 'future')
 
   const status = useMemo(
@@ -416,8 +416,6 @@ export const HabitRow = memo(function HabitRow({
     completionReadOnlyOverride, completionReasonOverride, completionStatusUnavailableOverride,
   })
 
-  const emoji = habit.emoji
-
   const handlePress = resolveBodyPressAction(isSelectMode, actions)
   const { menuVisible, menuItems, hasMenuActions, menuByLongPress, openMenu, activation, skipPress, exitStyle, handleMenuPress, handleMenuOpenChange, handleMenuSelect } = useHabitRowMenu({ habit, actions, completionReadOnly, isSelectMode, leavesAtSkip, handlePress })
   const bodyPressFeedback = useBodyPressFeedback(tokens)
@@ -428,7 +426,9 @@ export const HabitRow = memo(function HabitRow({
   const bodyLayout = habitRowBodyLayout(depth, supportingMeta)
   const titleSize = isChild ? 'sm' : 'md'
 
-  const titleTone = resolveTitleTone(isChild, loggedParent)
+  const struck = check.done && !habit.isBadHabit
+  const quiet = struck || (loggedParent && habit.isBadHabit)
+  const titleTone = resolveTitleTone(isChild, quiet)
   const rowStyle = buildRowStyle(isChild, isSelectMode)
 
   const knownRowAccessibilityLabel = buildHabitRowAccessibilityLabel({
@@ -441,7 +441,7 @@ export const HabitRow = memo(function HabitRow({
 
   const primaryContent = (
     <>
-      <HabitRowLeading emoji={emoji} child={isChild} />
+      <HabitMark emoji={habit.emoji} title={habit.title} size={isChild ? 'small' : 'row'} />
 
       <HabitRowContent expanded={isSelectMode && isSelected}
         fullTitle={structuralColumn && hasChildren && !largeText}
@@ -450,7 +450,9 @@ export const HabitRow = memo(function HabitRow({
         habit={habit}
         titleSize={titleSize}
         titleTone={titleTone}
-        tintTitle={loggedParent}
+        tintTitle={quiet}
+        struck={struck}
+        description={description}
         metaFeedback={bodyPressFeedback.metaFeedback}
         visibleMetaParts={visibleMetaParts}
         metaOnSupportingLine={supportingMeta}
@@ -515,9 +517,9 @@ export const HabitRow = memo(function HabitRow({
   )
 
   return (
-    <Menu.Root open={menuVisible} onOpenChange={handleMenuOpenChange}><View onLayout={measureRow} style={habitRowSpacing(depth, panelEnd, !emoji)}>
-      <Animated.View testID="habit-row-exit" pointerEvents={skipPress.leaving ? 'none' : 'auto'} style={exitStyle}><HabitRowLayout compact={isSelectMode} habitTitle={habit.title} depth={depth} descriptionPresent={Boolean(description)} isChild={isChild} supportingMeta={supportingMeta}
-        rowStyle={[rowStyle, bodyPressFeedback.fillStyle, style]} outlineStyle={bodyPressFeedback.outlineStyle} primaryButton={primaryButton} leadControl={leadControl} leadingWidth={emoji ? 24 : 0} primaryContent={primaryContent} visibleMetaParts={visibleMetaParts}
+    <Menu.Root open={menuVisible} onOpenChange={handleMenuOpenChange}><View onLayout={measureRow} style={habitRowSpacing(depth, panelEnd)}>
+      <Animated.View testID="habit-row-exit" pointerEvents={skipPress.leaving ? 'none' : 'auto'} style={exitStyle}><HabitRowLayout compact={isSelectMode} habitTitle={habit.title} depth={depth} description={description} isChild={isChild} supportingMeta={supportingMeta}
+        rowStyle={[rowStyle, bodyPressFeedback.fillStyle, style]} outlineStyle={bodyPressFeedback.outlineStyle} primaryButton={primaryButton} leadControl={leadControl} primaryContent={primaryContent} visibleMetaParts={visibleMetaParts}
         metaFeedback={bodyPressFeedback.metaFeedback} largeText={largeText} onTokenWidth={onTokenWidth} tokens={tokens}>
         {rowContents}
       </HabitRowLayout></Animated.View>
@@ -546,10 +548,10 @@ function rowMenuTitleMode(title: string | null | undefined) {
   return title ? 'typed' : 'label'
 }
 
-function HabitRowLayout({ compact, habitTitle, depth, descriptionPresent, isChild, supportingMeta, rowStyle, outlineStyle, primaryButton, leadControl, leadingWidth, primaryContent, visibleMetaParts, metaFeedback, largeText, onTokenWidth, tokens, children }: Readonly<{
+function HabitRowLayout({ compact, habitTitle, depth, description, isChild, supportingMeta, rowStyle, outlineStyle, primaryButton, leadControl, primaryContent, visibleMetaParts, metaFeedback, largeText, onTokenWidth, tokens, children }: Readonly<{
   habitTitle: string
   depth: number
-  descriptionPresent: boolean
+  description: string
   compact: boolean
   isChild: boolean
   supportingMeta: boolean
@@ -557,7 +559,6 @@ function HabitRowLayout({ compact, habitTitle, depth, descriptionPresent, isChil
   outlineStyle: AnimatedStyle<ViewStyle>
   primaryButton: ReactNode
   leadControl: ReactNode
-  leadingWidth: number
   primaryContent: ReactNode
   visibleMetaParts: HabitRowMetaPart[]
   metaFeedback: HabitRowMetaFeedback
@@ -570,7 +571,7 @@ function HabitRowLayout({ compact, habitTitle, depth, descriptionPresent, isChil
     <AnimatedView testID="habit-row" role="group" accessibilityLabel={habitTitle} style={[supportingMeta ? null : [styles.row, { gap: SPACING.s0 }], rowStyle]}>
       {supportingMeta ? primaryButton : null}
       {supportingMeta ? (
-        <View pointerEvents="box-none" style={[styles.row, { minHeight: compact || isChild ? SELECT_ROW_HEIGHT : 56, alignItems: 'flex-start', paddingTop: isChild ? SPACING.s0 : SPACING.s4, paddingBottom: descriptionPresent ? SPACING.s4 : undefined }]}>
+        <View pointerEvents="box-none" style={[styles.row, { minHeight: compact || isChild ? HABIT_ROW_MIN_HEIGHT : 56, alignItems: 'flex-start', paddingTop: isChild ? SPACING.s0 : SPACING.s4 }]}>
           {leadControl}
           <View pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants"
             style={[styles.bodyButton, habitRowBodyLayout(depth, supportingMeta)]}>
@@ -581,10 +582,10 @@ function HabitRowLayout({ compact, habitTitle, depth, descriptionPresent, isChil
       ) : <>{leadControl}{primaryButton}<View style={{ flexDirection: 'row', alignItems: 'center', flexShrink: 0, gap: SPACING.s4 }}>{children}</View></>}
       {supportingMeta ? (
         <View pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants"
-          style={{ flexDirection: 'row', gap: 12, paddingLeft: SPACING.s8, paddingRight: SPACING.s8, paddingTop: descriptionPresent ? SPACING.s0 : SPACING.s4, paddingBottom: SPACING.s8 }}>
-          <View style={{ width: leadingWidth, flexShrink: 0 }} />
+          style={{ flexDirection: 'row', gap: 12, paddingRight: SPACING.s8, paddingTop: SPACING.s4, paddingBottom: SPACING.s8 }}>
+          <View style={{ width: 24, flexShrink: 0 }} />
           <View style={{ flex: 1, minWidth: 0 }}>
-            <HabitRowMetaStrip visibleMetaParts={visibleMetaParts} metaFeedback={metaFeedback} tokens={tokens} largeText={largeText} onTokenWidth={onTokenWidth} />
+            <HabitRowMetaStrip supportingLine visibleMetaParts={visibleMetaParts} description={description} metaFeedback={metaFeedback} tokens={tokens} largeText={largeText} onTokenWidth={onTokenWidth} />
           </View>
         </View>
       ) : null}

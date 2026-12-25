@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest'
+import en from '../i18n/en.json'
+import ptBR from '../i18n/pt-BR.json'
 import { createAstraAllowanceTranslator } from '../utils/astra-allowance'
 
 const translate = (key: string, values?: Record<string, string | number | Date>) => `${key}:${JSON.stringify(values ?? {})}`
@@ -27,4 +29,26 @@ describe('Astra allowance copy', () => {
     expect(copy('habits.form.dateBudgetReached')).toBe('habits.form.dateBudgetReached:{}')
   })
 
+  it.each([['en', en], ['pt-BR', ptBR]] as const)('has a text in %s for each key that the weekly period changes', (locale, messages) => {
+    const keys = new Set<string>()
+    const collect = (group: object, head: string) => {
+      for (const [name, value] of Object.entries(group)) {
+        if (typeof value === 'string') keys.add(head + name)
+        else collect(value as object, `${head}${name}.`)
+      }
+    }
+    collect(messages, '')
+    const missing: string[] = []
+    let changed = 0
+    for (const aiMessagesResetsAt of [undefined, '2026-11-09T02:00:00Z']) {
+      const weekly = createAstraAllowanceTranslator((key) => key, { aiMessagesPeriod: 'week', aiMessagesResetsAt }, locale)
+      for (const key of keys) {
+        const used = weekly(key)
+        if (used !== key) changed += 1
+        if (!keys.has(used)) missing.push(used)
+      }
+    }
+    expect(changed).toBeGreaterThan(0)
+    expect(missing).toEqual([])
+  })
 })

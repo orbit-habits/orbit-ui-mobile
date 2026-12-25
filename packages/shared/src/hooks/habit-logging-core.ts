@@ -177,7 +177,7 @@ export function writeOptimisticHabitLog(queryClient: QueryClient, { habitId, dat
   const createdAtUtc = new Date().toISOString()
   const previousLogs = setOptimisticHabitLogs(queryClient, habitId, occurrenceDate, completed, createdAtUtc)
   const optimisticLogId = optimisticHabitLogId(habitId, occurrenceDate)
-  updateHabitListsForDate(queryClient, occurrenceDate, (items) => optimisticSetDatedCompletion(items, habitId, occurrenceDate, completed, optimisticLogId), { includeUnfiltered: !date })
+  updateHabitListsForDate(queryClient, occurrenceDate, (items, range) => optimisticSetDatedCompletion(items, habitId, occurrenceDate, completed, optimisticLogId, range), { includeUnfiltered: !date })
   setOptimisticCalendarHabitLog(queryClient, habitId, occurrenceDate, completed, createdAtUtc)
 
   return { occurrenceDate, optimisticLogId, previousLists, previousLogs, previousCalendars }

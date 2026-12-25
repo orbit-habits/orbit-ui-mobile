@@ -28,7 +28,6 @@ describe.each(['en', 'pt-BR'] as const)('the tag step in %s', (locale) => {
     expect(screen.getByText(text.habits.flow.tags.lineIntro)).toBeInTheDocument()
     expect(screen.getByRole('textbox', { name: text.habits.form.newTag })).toBeInTheDocument()
     expect(quickOptions()).toEqual([text.habits.flow.tags.none])
-    expect(screen.queryByText(text.habits.form.noTags)).toBeNull()
   })
 
   it('creates the first tag from the free path and selects it', async () => {

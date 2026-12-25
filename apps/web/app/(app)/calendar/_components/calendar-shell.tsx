@@ -13,7 +13,8 @@ import { Desk } from '@/components/kit/desk'
 import { Input } from '@/components/ui/input'
 import { PillButton } from '@/components/ui/pill-button'
 import { Answers } from '@/components/kit/answers'
-import { formatAPIDate, formatCalendarMonthHeading, formatLocaleDate, parseAPIDate, resolveCalendarJumpPhrase } from '@orbit/shared/utils'
+import { DayMark } from '@/components/calendar/day-mark'
+import { formatAPIDate, formatCalendarMonthHeading, formatLocaleDate, parseAPIDate, resolveCalendarJumpPhrase, type CalendarDayMark } from '@orbit/shared/utils'
 
 interface CalendarTurnProps extends CalendarHeaderNavigationProps {
   onSelectDate?: (date: string) => void
@@ -100,14 +101,17 @@ export function CalendarPicker({ currentMonth, todayKey, onCurrentMonth, onSelec
 
 const capitalise = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
 
-/** What each point of the month means. */
+/** What each circle of the month means. */
 export function CalendarLegend({ loggableLabel, fullLabel, partialLabel, noneLabel }: Readonly<{ loggableLabel: string; fullLabel: string; partialLabel: string; noneLabel: string }>) {
-  const items: ReadonlyArray<readonly [number, string, string, string]> = [[22, '', fullLabel, 'full'], [14, '', partialLabel, 'partial'], [5, 'k-none', noneLabel, 'none'], [22, 'k-now', loggableLabel, 'loggable']]
+  const items: ReadonlyArray<readonly [CalendarDayMark, string, string]> = [
+    [{ kind: 'full', share: 1 }, fullLabel, 'full'], [{ kind: 'part', share: 0.6 }, partialLabel, 'partial'],
+    [{ kind: 'none', share: 0 }, noneLabel, 'none'], [{ kind: 'now', share: 0 }, loggableLabel, 'loggable'],
+  ]
   return (
     <div className="k-group">
-      {items.map(([size, kind, text, outcome]) => (
+      {items.map(([mark, text, outcome]) => (
         <div key={outcome} className="k-cell">
-          <span aria-hidden="true" data-legend-outcome={outcome} className={`k-day k-key ${kind}`}><i style={{ '--s': `${size}px` } as React.CSSProperties} /></span>
+          <span aria-hidden="true" data-legend-outcome={outcome} className="k-day k-key"><DayMark mark={mark} /></span>
           <span className="k-txt"><b>{capitalise(text)}</b></span>
         </div>
       ))}

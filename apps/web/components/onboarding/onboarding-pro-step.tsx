@@ -69,16 +69,12 @@ export function OnboardingProStep({ onFinish, ref }: Readonly<{ onFinish: (desti
   return (
     <div data-onboarding-step="paywall" className="flex h-dvh min-h-0 flex-col">
       <PlansScreen top={null} profile={profile ?? null} plans={plans.plans} isLoadingPlans={plans.isLoading} isPlansError={plans.isError} isOnline={isOnline} trialDaysLeft={null} checkoutLoading={checkoutLoading ?? (finishing ? 'yearly' : null)} checkoutError={checkoutError} discountedAmount={plans.discountedAmount} onCheckout={(interval) => void checkout(interval)} stayFreeHref="/" onStayFree={() => exit()} onRetryPlans={() => void plans.refetch()} t={t} />
-      <FinishFailure failed={finishFailed} t={t} />
+      {finishFailed ? <div className="px-6 py-4"><ErrorText>{t('onboarding.flow.completionFailed')}</ErrorText></div> : null}
     </div>
   )
 }
 
 type Translate = ReturnType<typeof useTranslations>
-
-function FinishFailure({ failed, t }: Readonly<{ failed: boolean; t: Translate }>) {
-  return <p role="alert" className="text-center text-sm text-[var(--fg-2)]">{failed ? t('onboarding.flow.completionFailed') : ''}</p>
-}
 
 function TrialMoment({ profile, locale, finishing, failed, onExit, t }: Readonly<{ profile: ReturnType<typeof useOnboardingPlan>['profile']; locale: string; finishing: boolean; failed: boolean; onExit: () => void; t: Translate }>) {
   const date = profile?.trialEndsAt ? t('upgrade.billing.plan.trialHint', { date: new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(profile.trialEndsAt)) }) : null

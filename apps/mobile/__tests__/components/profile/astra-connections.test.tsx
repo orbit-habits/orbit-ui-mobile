@@ -58,6 +58,10 @@ it('opens no Notion sheet and reads nothing when the feature is off', async () =
   expect(tree.root.findAllByType(NotionConnectionSheet)).toHaveLength(0)
   expect(mocks.api).not.toHaveBeenCalledWith(API.connections.notion, expect.anything(), expect.anything())
 })
+it('says the state of the connection on the page', async () => {
+  mount(); await settleUntilIdle(reading)
+  expect(text()).toContain(en.profile.connections.notConnected)
+})
 it('uses the Pro lock without reading Notion for free accounts', () => {
   mount(false); requestNotion(false)
   expect(mocks.push).toHaveBeenCalledWith(expect.objectContaining({ pathname: '/upgrade' }))

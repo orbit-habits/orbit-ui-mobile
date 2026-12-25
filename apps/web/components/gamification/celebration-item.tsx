@@ -11,6 +11,7 @@ import { motionDurations, motionEasings } from '@orbit/shared/theme'
 import type { CelebrationQueueItem } from '@orbit/shared/stores'
 import { PillButton } from '@/components/ui/pill-button'
 import { Share2 } from '@/components/ui/icons'
+import { useOverlayEscape } from '@/hooks/use-overlay-escape'
 import { useUIStore } from '@/stores/ui-store'
 import { plural } from '@/lib/plural'
 import { useCelebrationPresentation } from './use-celebration-presentation'
@@ -57,9 +58,10 @@ export function CelebrationItem({ active, reduced, closeRef, complete, beforeDis
     return () => { movement.stop(); fade?.stop() }
   }, [exiting, hidden, opacity, phase, presentation, reduced, revision, y])
   const dismiss = () => { if (phase === 'manual-exit') return; beforeDismiss(); presentation.dismiss() }
+  useOverlayEscape({ open: true, onDismiss: dismiss, restoreFocus: false })
   const hold = useEffectEvent(dismiss)
   useEffect(() => {
-    const onKey = (event: KeyboardEvent) => { if (event.key !== 'Tab' && !shareRef.current?.contains(event.target as Node)) hold() }
+    const onKey = (event: KeyboardEvent) => { if (event.key !== 'Tab' && event.key !== 'Escape' && !shareRef.current?.contains(event.target as Node)) hold() }
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
   }, [])

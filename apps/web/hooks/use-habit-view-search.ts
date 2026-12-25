@@ -10,8 +10,7 @@ export function useHabitViewSearch(view: string) {
     const timer = setTimeout(() => setState((current) => updateHabitViewSearch(current, { type: 'flush', view })), 300)
     return () => clearTimeout(timer)
   }, [state.text, view])
-  const close = useCallback(() => setState((current) => updateHabitViewSearch(current, { type: 'close' })), [])
-  const toggle = useCallback(() => setState((current) => updateHabitViewSearch(current, { type: 'toggle' })), [])
+  const clear = useCallback(() => setState((current) => updateHabitViewSearch(current, { type: 'clear' })), [])
   const changeText = useCallback((text: string) => setState((current) => updateHabitViewSearch(current, { type: 'text', text })), [])
-  return { ...state, close, toggle, changeText }
+  return { ...state, clear, changeText }
 }

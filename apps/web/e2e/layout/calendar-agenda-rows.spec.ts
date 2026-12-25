@@ -15,14 +15,16 @@ for (const width of [320, 412, 1100, 1352]) {
         await prepareAgendaCalendar(context, locale)
         await page.goto('/calendar')
         await chooseCalendarView(page, words, 'agenda')
-        const day = page.getByTestId('calendar-agenda-day').first()
-        const rows = day.locator('button.k-hour')
+        const agenda = page.getByTestId('calendar-agenda-view')
+        const heading = agenda.getByTestId('calendar-agenda-day').first().getByRole('heading')
+        const rows = agenda.locator('button.k-hour')
         await expect(rows).toHaveCount(4)
         await expect(rows.locator('.k-txt b')).toHaveText(agendaRowTitles)
         await expect(rows.locator('time')).toHaveText(['08:00', '21:00', words.calendar.timeGrid.noSetTime, words.calendar.timeGrid.noSetTime])
         await page.evaluate(async () => { await document.fonts.ready })
         await markUserText(page, agendaTitles)
-        await expectLabelsFit(page, day)
+        await expectLabelsFit(page, agenda)
+        const headingBox = (await heading.boundingBox())!
         const geometry = await rows.evaluateAll((rows) => rows.map((row) => {
           const box = row.getBoundingClientRect()
           const time = row.querySelector('time')!.getBoundingClientRect()
@@ -32,6 +34,7 @@ for (const width of [320, 412, 1100, 1352]) {
             whole: fragments.every((rect) => rect.left >= box.left - 0.5 && rect.right <= box.right + 0.5 && rect.top >= box.top - 0.5 && rect.bottom <= box.bottom + 0.5),
             fragments: fragments.map((rect) => [rect.left, rect.top, rect.right, rect.bottom].map(Math.round)), timeSize: Number.parseFloat(getComputedStyle(row.querySelector('time')!).fontSize), label: row.getAttribute('aria-label') }
         }))
+        expect(headingBox.y + headingBox.height).toBeLessThanOrEqual(geometry[0]!.top + 0.5)
         for (const [index, row] of geometry.entries()) {
           expect(row.height).toBeGreaterThanOrEqual(44)
           expect(row.whole, JSON.stringify(row)).toBe(true)

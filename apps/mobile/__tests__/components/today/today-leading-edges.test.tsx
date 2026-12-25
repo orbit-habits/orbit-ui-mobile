@@ -24,14 +24,14 @@ vi.mock('react-i18next', async () => {
 vi.mock('expo-router', () => ({ usePathname: () => '/', useRouter: () => ({ navigate: vi.fn(), push: vi.fn() }) }))
 vi.mock('@/hooks/use-profile', () => ({ useProfile: () => ({ profile: null }) }))
 vi.mock('@/hooks/use-offline', () => ({ useOffline: () => ({ isOnline: true }) }))
-vi.mock('@/hooks/use-notification-inbox', () => ({ useNotificationInbox: () => ({ visibleUnreadCount: 0 }) }))
+vi.mock('@/hooks/use-notification-inbox', () => ({ useVisibleUnreadCount: () => 0 }))
 vi.mock('@/hooks/use-proactive-item', () => ({
   useProactiveItem: () => ({ item: createMockProactiveItem({ text: 'Sua rotina mudou. Vamos conversar?' }), openItem: vi.fn() }),
 }))
 
 const noop = () => {}
 const date = {
-  dayName: 'Quarta-feira', shortDayName: 'Qua.', numericDate: formatLocaleDayMonth('2026-09-30', 'pt-BR'), isTodaySelected: true, isTomorrow: false, nextDisabled: false,
+  dayName: 'Quarta-feira', numericDate: formatLocaleDayMonth('2026-09-30', 'pt-BR'), rowDate: { weekday: '', date: formatLocaleDayMonth('2026-09-30', 'pt-BR') }, isTodaySelected: true, isTomorrow: false, nextDisabled: false,
   previousLabel: 'Dia anterior', nextLabel: 'Próximo dia', goToTodayLabel: 'Hoje', onGoToPreviousDay: noop, onGoToToday: noop, onGoToNextDay: noop,
 }
 const menu = (

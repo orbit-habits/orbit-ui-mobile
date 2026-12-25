@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native'
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
 import { useTranslation } from 'react-i18next'
 import type { Goal } from '@orbit/shared/types/goal'
-import { getProgressGoalLabelKey } from '@orbit/shared/utils'
+import { getProgressGoalLabelKey, goalNumber } from '@orbit/shared/utils'
 import { usePaperTokens } from '@/components/kit/paper'
 import { useSceneAnchor } from '@/components/kit/scene-slot'
 import { usePressValue } from '@/components/motion/press-value'
@@ -18,10 +18,10 @@ const FLAG = { pole: 22, cloth: 11, half: 5 }
 
 type GoalTranslate = ReturnType<typeof useTranslation>['t']
 
-function goalAccessibilityLabel(goal: Goal, labelKey: ReturnType<typeof getProgressGoalLabelKey>, position: string, t: GoalTranslate) {
+function goalAccessibilityLabel(goal: Goal, labelKey: ReturnType<typeof getProgressGoalLabelKey>, position: string, t: GoalTranslate, locale: string) {
   const state = t(labelKey ?? 'goals.status.active')
   if (goal.status === 'Abandoned') return t('progressScreen.goals.accessibleLabelWithoutProgress', { title: goal.title, state, position })
-  return t('progressScreen.goals.accessibleLabel', { title: goal.title, state, progress: t('progressScreen.goals.progress', { current: goal.currentValue, target: goal.targetValue, unit: goal.unit }), position })
+  return t('progressScreen.goals.accessibleLabel', { title: goal.title, state, progress: t('progressScreen.goals.progress', { current: goalNumber(goal.currentValue, locale), target: goalNumber(goal.targetValue, locale), unit: goal.unit }), position })
 }
 
 /** The flag at the end of a line. */
@@ -66,7 +66,8 @@ interface GoalLaneProps {
 
 /** A goal as a line to its flag. A press opens the goal, a drag or the move actions of a screen reader order it. */
 export function GoalLane({ goal, index, total, canReorder, isDragging, sweepFrom, onSwept, onDrag, onMove, onOpen, onRegister }: Readonly<GoalLaneProps>) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const locale = i18n.language
   const tokens = usePaperTokens()
   const { suppressPress, ...gesture } = useGoalDrag(canReorder ? onDrag : undefined)
   const focusRef = useRef<View>(null)
@@ -80,10 +81,10 @@ export function GoalLane({ goal, index, total, canReorder, isDragging, sweepFrom
   }, [goal.id, onRegister])
   const labelKey = getProgressGoalLabelKey(goal)
   const abandoned = goal.status === 'Abandoned'
-  const progress = t('progressScreen.goals.progress', { current: goal.currentValue, target: goal.targetValue, unit: goal.unit })
+  const progress = t('progressScreen.goals.progress', { current: goalNumber(goal.currentValue, locale), target: goalNumber(goal.targetValue, locale), unit: goal.unit })
   const move = (name: string) => { if (name === 'decrement') onMove(goal.id, index - 1); if (name === 'increment') onMove(goal.id, index + 1) }
   return (
-    <Pressable ref={focusRef} testID={`goal-card-${goal.id}`} accessible accessibilityRole="button" accessibilityLabel={goalAccessibilityLabel(goal, labelKey, t('progressScreen.goals.position', { position: index + 1, total }), t)}
+    <Pressable ref={focusRef} testID={`goal-card-${goal.id}`} accessible accessibilityRole="button" accessibilityLabel={goalAccessibilityLabel(goal, labelKey, t('progressScreen.goals.position', { position: index + 1, total }), t, locale)}
       accessibilityHint={canReorder ? t('progressScreen.goals.reorderHint') : undefined}
       accessibilityActions={canReorder ? [{ name: 'decrement', label: t('progressScreen.goals.moveUp') }, { name: 'increment', label: t('progressScreen.goals.moveDown') }] : undefined}
       onAccessibilityAction={canReorder ? (event) => move(event.nativeEvent.actionName) : undefined}

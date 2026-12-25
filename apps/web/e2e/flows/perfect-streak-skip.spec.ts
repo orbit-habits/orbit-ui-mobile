@@ -29,7 +29,7 @@ function serverAction(page: Page, id: string) {
 
 async function logHabitButton(page: Page, id: string, title: string) {
   const logged = serverAction(page, id)
-  await page.getByRole('button', { name: new RegExp(`^(?:[^:]+, )?Log Habit: ${title}$`) }).click()
+  await page.getByRole('button', { name: new RegExp(`^(?:[^:]+, )?Log habit: ${title}$`) }).click()
   expect((await logged).ok()).toBe(true)
 }
 

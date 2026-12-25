@@ -33,7 +33,7 @@ async function logOnToday(page: Page, id: string, title: string, { returning = f
     const request = response.request()
     return request.method() === 'POST' && 'next-action' in request.headers() && (request.postData() ?? '').includes(id)
   })
-  await page.getByRole('button', { name: `Log Habit: ${title}`, exact: true }).click()
+  await page.getByRole('button', { name: `Log habit: ${title}`, exact: true }).click()
   expect((await logged).ok()).toBe(true)
 }
 

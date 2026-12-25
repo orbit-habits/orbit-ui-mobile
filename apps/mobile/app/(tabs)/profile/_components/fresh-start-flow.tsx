@@ -28,6 +28,8 @@ interface FreshStartFlowProps {
   onOpenToday: () => void
 }
 
+function ignoreDismiss() {}
+
 /** Start over: what goes and what stays, then the typed confirmation on the desk, then the clean page. A queued reset says it waits for the connection. */
 export function FreshStartGuided(props: Readonly<FreshStartFlowProps>) {
   const { t } = useTranslation()
@@ -39,8 +41,9 @@ export function FreshStartGuided(props: Readonly<FreshStartFlowProps>) {
     if (action === 'refocus') setFocusRequest((request) => request + 1)
     else if (action === 'reset') props.onReset()
   }
-  const dismiss = confirming && !props.loading ? props.onBack : props.onClose
-  const top = <TopBar onBack={dismiss} backLabel={t('common.back')} />
+  const back = confirming ? props.onBack : props.onClose
+  const dismiss = props.loading ? ignoreDismiss : back
+  const top = <TopBar onBack={props.loading ? undefined : back} backLabel={t('common.back')} />
   let page
   if (props.outcome) {
     page = <MomentScreen paper="moment" scene={PROFILE_SCENES.freshDone} title={t('profile.fresh.doneTitle')} line={t(props.outcome === 'queued' ? 'result.account.freshStartQueued' : 'result.account.freshStart')} ways={<PillButton onPress={props.onOpenToday}>{t('result.account.openToday')}</PillButton>} />
@@ -69,7 +72,6 @@ export function FreshStartGuided(props: Readonly<FreshStartFlowProps>) {
     )
   } else {
     page = (
-      // eslint-disable-next-line local/max-button-words -- Canvas Orbit Perfil draws this label under D42.
       <MomentScreen top={top} scene={PROFILE_SCENES.fresh} title={t('profile.freshStart.question')} ways={<PillButton variant="ink" onPress={props.onContinue}>{t('profile.freshStart.reviewDeletion')}</PillButton>}>
         <FreshStartLists deletedItems={props.deletedItems} preservedItems={props.preservedItems} />
       </MomentScreen>

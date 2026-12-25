@@ -34,6 +34,11 @@ describe('MilestoneShareCard', () => {
     expect(screen.getByText('milestoneShare.achievementEyebrow')).toBeInTheDocument()
   })
 
+  it('writes no label in capitals', () => {
+    const { container } = render(<MilestoneShareCard variant={{ kind: 'achievement', achievementId: 'first_habit', iconKey: 'first_habit', rarity: 'Rare' }} referralUrl="https://useorbit.org/r/XY" />)
+    expect([...container.querySelectorAll<HTMLElement>('*')].filter((part) => part.style.textTransform !== '')).toEqual([])
+  })
+
   it('strips the protocol for the short-link footer and renders the QR', () => {
     render(<MilestoneShareCard variant={{ kind: 'streak', streak: 5 }} referralUrl="https://useorbit.org/r/ABC" />)
     expect(screen.getByText('useorbit.org/r/ABC')).toBeInTheDocument()

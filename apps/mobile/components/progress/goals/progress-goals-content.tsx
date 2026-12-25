@@ -3,7 +3,7 @@ import { AccessibilityInfo, View } from 'react-native'
 import { useFocusEffect, useRouter } from 'expo-router'
 import { useTranslation } from 'react-i18next'
 import { Plus } from '@/components/ui/icons'
-import type { ProgressGoalFilter } from '@orbit/shared/utils'
+import { filterProgressGoals, type ProgressGoalFilter } from '@orbit/shared/utils'
 import { CreateGoalSheet } from '@/components/goals/create-goal-sheet'
 import { GoalPage } from '@/components/goals/goal-page'
 import { PageSkeleton } from '@/components/kit/page-skeleton'
@@ -64,7 +64,7 @@ export function ProgressGoalsContent({ goalId }: Readonly<{ goalId?: string }>) 
   if (goals.isError && !goals.data) {
     return <MomentScreen top={back} scene={{ act: 'chain', options: { target: 'sky', state: 'cut' } }} title={t('progressSun.goalsErrorTitle')} line={t('progressScreen.error')} ways={<RetryWay label={t('progressScreen.retry')} onRetry={() => void goals.refetch()} />} />
   }
-  if (goals.isLoading || !seen.ready) return <PageSkeleton shape="list" top={back} label={t('progressScreen.loading')} />
+  if (goals.isLoading || !seen.ready) return <PageSkeleton shape="goals" top={back} label={t('progressScreen.loading')} />
   if (all.length === 0) {
     return <><MomentScreen top={back} scene={{ act: 'goalFlag', options: { target: 'sky', size: 1.15 } }} title={t('progressScreen.goals.empty')} ways={<PillButton onPress={openCreate}>{t('progressScreen.goals.createAction')}</PillButton>} />{create}</>
   }
@@ -76,7 +76,7 @@ export function ProgressGoalsContent({ goalId }: Readonly<{ goalId?: string }>) 
   )
   return (
     <>
-      <PageScreen name={t('progressScreen.sections.goals')} top={top} talk fill scene={{ act: 'perch', options: { target: 'lane', x: Math.max(0.06, Math.min(1, (all[0]?.progressPercentage ?? 0) / 100)), size: 0.46, looks: [['lane', 0.5, 0.5, 0], ['goal', 0.4, 0.5, 1], ['goal', 0.4, 0.5, 2]] } }}>
+      <PageScreen name={t('progressScreen.sections.goals')} top={top} talk fill scene={{ act: 'perch', options: { target: 'lane', x: Math.max(0.06, Math.min(1, (filterProgressGoals(all, filter)[0]?.progressPercentage ?? 0) / 100)), size: 0.46, looks: [['lane', 0.5, 0.5, 0], ['goal', 0.4, 0.5, 1], ['goal', 0.4, 0.5, 2]] } }}>
         <GoalsSection goals={all} filter={filter} setFilter={setFilter} onOpenGoal={openGoal} onRegisterGoal={focus.registerGoal} sweepFrom={seen.sweepFrom} onSwept={seen.markSwept} />
       </PageScreen>
       {create}

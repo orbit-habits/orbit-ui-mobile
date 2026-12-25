@@ -1,6 +1,7 @@
 import type { UpdateGoalProgressRequest } from '../types/goal'
 import { MAX_GOAL_PROGRESS_NOTE_LENGTH } from '../validation/constants'
 import { validateGoalProgressInput } from '../utils/goal-form'
+import { goalAmountText, readTypedNumber } from '../utils/goal-amount'
 
 export interface GoalProgressEntryState {
   initialText: string
@@ -21,8 +22,9 @@ type GoalProgressEntryAction =
   | { type: 'failure'; failure: unknown }
   | { type: 'finish' }
 
-export function createGoalProgressEntry(initialValue: number): GoalProgressEntryState {
-  return { initialText: String(initialValue), value: String(initialValue), note: '', submitted: false, focusRequest: 0, noteFocusRequest: 0, busy: false, failure: null }
+export function createGoalProgressEntry(initialValue: number, locale = 'en'): GoalProgressEntryState {
+  const text = goalAmountText(initialValue, locale)
+  return { initialText: text, value: text, note: '', submitted: false, focusRequest: 0, noteFocusRequest: 0, busy: false, failure: null }
 }
 
 export function reduceGoalProgressEntry(state: GoalProgressEntryState, action: GoalProgressEntryAction): GoalProgressEntryState {
@@ -39,9 +41,10 @@ export function reduceGoalProgressEntry(state: GoalProgressEntryState, action: G
 }
 
 export function getGoalProgressEntryRequest(value: string, note: string, targetValue: number): { errorKey: string; errorField?: 'note'; request: null } | { errorKey: null; request: UpdateGoalProgressRequest } {
+  const amount = readTypedNumber(value)
   const errorKey = validateGoalProgressInput(value)
-  if (errorKey) return { errorKey, request: null }
+  if (errorKey || amount === null) return { errorKey: errorKey ?? 'goals.form.progressValueInvalid', request: null }
   const trimmedNote = note.trim()
   if (trimmedNote.length > MAX_GOAL_PROGRESS_NOTE_LENGTH) return { errorKey: 'goals.form.progressNoteTooLong', errorField: 'note', request: null }
-  return { errorKey: null, request: { currentValue: Math.min(Number(value), targetValue), note: trimmedNote || undefined } }
+  return { errorKey: null, request: { currentValue: Math.min(amount, targetValue), note: trimmedNote || undefined } }
 }

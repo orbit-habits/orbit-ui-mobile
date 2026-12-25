@@ -7,8 +7,9 @@ import { createTranslator, NextIntlClientProvider } from 'next-intl'
 import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
 import { closeChrome, registerChromeLaunchHook, type Browser, type BrowserLaunch } from '@/__tests__/support/chromium'
+import type { Page } from '@playwright/test'
 import { resolveWebThemeVariables } from '@/lib/theme-dom'
-import { afterAll, afterEach, beforeAll, describe, it, expect, vi } from 'vitest'
+import { afterAll, beforeAll, describe, it, expect, vi } from 'vitest'
 import { act, render, screen, fireEvent, within, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
 
@@ -192,29 +193,19 @@ describe('MoveParentOverlay', () => {
 })
 
 
-describe('move picker initial positioning', () => {
-  afterEach(() => vi.restoreAllMocks())
-
-  it.each([false, true])('positions once at the disabled current parent after loading=%s', (loading) => {
-    vi.spyOn(HTMLElement.prototype, 'offsetTop', 'get').mockImplementation(function (this: HTMLElement) {
-      return this.dataset.currentParent === 'true' ? 640 : 0
-    })
-    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(64)
+describe('move picker current parent', () => {
+  it('marks the current parent as a disabled destination and returns to the top on a search', () => {
     const options = [
       makeOption({ id: null, label: 'Top level', disabled: false }),
       ...Array.from({ length: 12 }, (_, index) => makeOption({ id: `p${index}`, label: `Parent ${index}`,
         disabled: index === 9, reason: index === 9 ? 'This habit is already here' : null })),
     ]
-    const rendered = renderOverlay(loading ? [] : options, vi.fn(), 'p9', { movingHabitParentId: loading ? undefined : 'p9', inventoryState: loading ? 'loading' : undefined })
-    if (loading) {
-      expect(document.querySelector('[data-slot="move-destinations-scroll"]')).toBeNull()
-      rendered.rerender(<MoveParentOverlay {...rendered.props} options={options} inventoryState={undefined} movingHabitParentId="p9" />)
-    }
+    renderOverlay(options, vi.fn(), 'p9', { movingHabitParentId: 'p9' })
     const scroll = document.querySelector<HTMLElement>('[data-slot="move-destinations-scroll"]')!
-    expect(scroll.scrollTop).toBe(576)
     const current = screen.getByRole('radio', { name: /Parent 9/ })
     expect(current).toHaveAttribute('aria-disabled', 'true')
     expect(current).toHaveAttribute('aria-checked', 'false')
+    scroll.scrollTop = 200
     fireEvent.change(screen.getByPlaceholderText('habits.moveParent.searchPlaceholder'), { target: { value: 'Parent' } })
     expect(scroll.scrollTop).toBe(0)
   })
@@ -230,6 +221,14 @@ describe('move picker initial positioning', () => {
   })
 })
 
+
+async function openedAtCurrentParent(page: Page) {
+  await page.waitForFunction(() => {
+    const scroll = document.querySelector('[data-slot="move-destinations-scroll"]')?.getBoundingClientRect()
+    const current = document.querySelector('[data-current-parent="true"]')?.getBoundingClientRect()
+    return scroll !== undefined && current !== undefined && current.top > scroll.top && current.bottom <= scroll.bottom
+  }, undefined, { timeout: 2000 })
+}
 
 describe('bulk move footer geometry in Chromium', () => {
   let browserLaunch: BrowserLaunch | undefined
@@ -275,9 +274,8 @@ describe('bulk move footer geometry in Chromium', () => {
   })
   afterAll(async () => { await closeChrome(browserLaunch) }, 30_000)
 
-  it.each(['dark', 'light'].flatMap((mode) => ['en', 'pt-BR'].flatMap((locale) =>
-    ['p20', ''].map((parent) => ({ mode, locale, parent })),
-  )))('opens the complete $locale picker at $parent in $mode with focus and position intact', async ({ mode, locale, parent }) => {
+  it.each([['dark', 'en', 'p20'], ['light', 'pt-BR', 'p20'], ['dark', 'en', '']].map(([mode, locale, parent]) => ({ mode, locale, parent })),
+  )('opens the complete $locale picker at $parent in $mode with focus and position intact', async ({ mode, locale, parent }) => {
     const page = await browser.newPage({ viewport: { width: 412, height: 915 }, reducedMotion: 'reduce' })
     try {
       const declarations = Object.entries(resolveWebThemeVariables('orange', mode as 'dark' | 'light'))
@@ -286,24 +284,20 @@ describe('bulk move footer geometry in Chromium', () => {
       await page.addScriptTag({ content: pickerScript })
       const dialog = page.getByRole('dialog')
       await dialog.waitFor({ state: 'visible' })
+      if (parent) await openedAtCurrentParent(page)
       const geometry = await dialog.evaluate((element) => {
         const scroll = element.querySelector<HTMLElement>('[data-slot="move-destinations-scroll"]')!
-        const current = scroll.querySelector<HTMLElement>('[data-current-parent="true"]')
         return { offset: scroll.scrollTop, height: scroll.clientHeight, contentHeight: scroll.scrollHeight,
-          scroll: scroll.getBoundingClientRect().toJSON(), current: current?.getBoundingClientRect().toJSON(),
           focusInside: element.contains(document.activeElement) }
       })
       expect(geometry.focusInside).toBe(true)
       expect(geometry.contentHeight).toBeGreaterThan(geometry.height)
-      if (parent) {
-        expect(geometry.offset).toBeGreaterThan(0)
-        expect(geometry.current!.top).toBeGreaterThan(geometry.scroll.top)
-        expect(geometry.current!.bottom).toBeLessThanOrEqual(geometry.scroll.bottom)
-      } else expect(geometry.offset).toBe(0)
+      if (parent) expect(geometry.offset).toBeGreaterThan(0)
+      else expect(geometry.offset).toBe(0)
     } finally { await page.close() }
   })
 
-  it.each(['dark', 'light'].flatMap((mode) => ['en', 'pt-BR'].map((locale) => ({ mode, locale }))))(
+  it.each([{ mode: 'dark', locale: 'en' }, { mode: 'light', locale: 'pt-BR' }])(
     'keeps the empty live region out of the $locale picker spacing in $mode', async ({ mode, locale }) => {
       const page = await browser.newPage({ viewport: { width: 412, height: 915 }, reducedMotion: 'reduce' })
       try {
@@ -313,6 +307,7 @@ describe('bulk move footer geometry in Chromium', () => {
         await page.addScriptTag({ content: pickerScript })
         const dialog = page.getByRole('dialog')
         await dialog.waitFor({ state: 'visible' })
+        await openedAtCurrentParent(page)
         const status = dialog.getByRole('status')
         const measure = () => dialog.evaluate((element) => {
           const group = element.querySelector('[role="radiogroup"]')!

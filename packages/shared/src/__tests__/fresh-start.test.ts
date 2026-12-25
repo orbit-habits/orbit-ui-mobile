@@ -5,8 +5,8 @@ import { buildFreshStartDeletedItems, buildFreshStartPreservedItems, FRESH_START
 
 describe('fresh-start utils', () => {
   it('names review and permanent data deletion in both locales', () => {
-    expect(en.profile.freshStart.reviewDeletion).toBe('Review before deleting')
-    expect(ptBR.profile.freshStart.reviewDeletion).toBe('Revisar antes de apagar')
+    expect(en.profile.freshStart.reviewDeletion).toBe('Review first')
+    expect(ptBR.profile.freshStart.reviewDeletion).toBe('Revisar antes')
     expect(en.profile.freshStart.deleteData).toBe('Delete data')
     expect(ptBR.profile.freshStart.deleteData).toBe('Apagar dados')
   })
