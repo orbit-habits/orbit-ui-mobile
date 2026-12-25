@@ -263,7 +263,8 @@ export function GuidedOnboardingFlow(props: Readonly<GuidedOnboardingProps>) {
     props.onMode(mode)
     const steps = onboardingModeDetailSteps(mode)
     const path: OnboardingQuestionStep[] = ['mode', ...steps, 'time']
-    if (editing) go(steps[0] ?? 'summary', 1, { walking: true })
+    if (editing && steps[0]) go(steps[0], 1, { walking: true })
+    else if (editing) toSummary()
     else go(steps[0] ?? 'time', 1, { walking: true, cadencePath: path })
   }
   const leaveIntro = () => {

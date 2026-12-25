@@ -354,6 +354,17 @@ describe.each([{ language: 'en', messages: en }, { language: 'pt-BR', messages: 
     await press(tree, flow.continue)
   }
 
+  it('leaves the summary with one Back after the repeat changes to just once there', async () => {
+    useOnboardingDraftStore.setState({ introSeen: true })
+    const tree = await mount()
+    await typePhrase(tree, messages, language === 'en' ? 'Walk every Monday at 18:00' : 'Caminhar toda segunda às 18:00')
+    await TestRenderer.act(() => { (summaryRow(tree, guided.summary.mode)!.props.onPress as () => void)() })
+    await press(tree, guided.mode.oneTime)
+    expect(texts(tree)).toContain(flow.create)
+    await press(tree, flow.back)
+    expect(texts(tree)).not.toContain(flow.create)
+  })
+
   it('returns to the summary when Continue follows a phrase edited from the summary', async () => {
     useOnboardingDraftStore.setState({ introSeen: true })
     const tree = await mount()
