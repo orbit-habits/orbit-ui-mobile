@@ -2,7 +2,7 @@ import { useLayoutEffect, type ReactNode } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
-import { formatStepUpCountdown, getStepUpFlowProgress, type StepUpOperation } from '@orbit/shared/utils'
+import { formatStepUpCountdown, getStepUpFlowProgress, type GuidedStepUpChallengeState, type GuidedStepUpState, type StepUpOperation } from '@orbit/shared/utils'
 import { PROFILE_SCENES } from '@orbit/shared/utils/profile-scenes'
 import { MomentScreen } from '@/components/kit/screens'
 import { TopBar } from '@/components/kit/top-bar'
@@ -27,36 +27,6 @@ interface GuidedStepUpView {
   figure?: string
   body: ReactNode
 }
-
-export interface GuidedStepUpChallengeState {
-  kind: 'challenge'
-  checking: boolean
-  code: string
-  /** Set by a short submit. Absent, a field error takes the focus. */
-  codeFocusRequest: number | undefined
-  cooldownSeconds: number
-  email: string
-  expired: boolean
-  onCancel: () => void
-  onCodeChange: (value: string) => void
-  onConfirm: () => void
-  onResend: () => void
-  otpError?: string
-  requestError: string | null
-  requesting: boolean
-}
-
-export type GuidedStepUpState =
-  | GuidedStepUpChallengeState
-  | { kind: 'exhausted'; backLabel: string; lockSeconds: number | null; onBack: () => void }
-  | {
-      kind: 'success'
-      /** The instant the server set. The title shows it as a numeric date: the long date takes a third line at 320. */
-      scheduledAt: string | null
-      deletionDate: string
-      showProNotice: boolean
-      onSignOut: () => void
-    }
 
 function GuidedStepUpResend({ cooldownSeconds, requesting, onResend, t, tokens }: Readonly<{ cooldownSeconds: number; requesting: boolean; onResend: () => void; t: TFunction; tokens: StepUpTokens }>) {
   if (cooldownSeconds > 0) return <Text testID="resend-countdown" style={[styles.countdown, { color: tokens.fg3 }]}>{t('stepUp.cooldown', { time: formatStepUpCountdown(cooldownSeconds) })}</Text>

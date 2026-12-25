@@ -29,6 +29,7 @@ import {
   type OnboardingScheduleMode,
   getOnboardingDisplayTotal,
   plainTitle,
+  type GuidedOnboardingCommonProps,
 } from '@orbit/shared/utils'
 import { useGuidedRunTracking } from '@/hooks/use-guided-run-tracking'
 import { createUseGuidedOnboardingNavigation } from '@orbit/shared/hooks'
@@ -48,7 +49,6 @@ import { WeekdayPicker } from '@/components/ui/weekday-picker'
 import { useTimeFormat } from '@/hooks/use-time-format'
 import { useViewportMatch } from '@/hooks/use-viewport-match'
 import { useOnboardingDraftStore } from '@/stores/onboarding-draft-store'
-import type { OnboardingDecisionProps } from './onboarding-flow'
 import { OnboardingBrand, OnboardingRemindScreen } from './onboarding-moments'
 import { HabitSentence, useSentenceText } from './onboarding-sentence'
 
@@ -63,22 +63,8 @@ const timeScene = (object: string | undefined) => withObject(object, { act: 'per
 const SHOW_CREATING_AFTER = 350
 const useGuidedNavigation = createUseGuidedOnboardingNavigation({ useState })
 
-export interface GuidedOnboardingProps extends OnboardingDecisionProps {
-  /** The emoji of the habit: the one the model proposed or the one the person chose, or empty. */
-  habitEmoji: string
-  /** True while the emoji is the proposal of the model. A choice of the person clears it. */
-  emojiProposed: boolean
-  onEmoji: (emoji: string) => void
+export interface GuidedOnboardingProps extends GuidedOnboardingCommonProps {
   completionPending: boolean
-  offline: boolean
-  /** The current shell notices: the update banner, the completion error and the read verification. */
-  notices: ReactNode
-  /** Absent while a deferred push registration is recovered. */
-  onBack?: () => void
-  /** Leaves onboarding. Absent once the habit exists. */
-  onSkip?: () => void
-  /** The close after Create did not save the habit. The remind step states it with its own failure. */
-  leaveFailed: boolean
 }
 
 type Translate = ReturnType<typeof useTranslations>

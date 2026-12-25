@@ -16,7 +16,8 @@ import {
 } from './guided-step-views'
 import { useGuidedHabitFlow } from './use-guided-habit-flow'
 
-export type { GuidedHabitCompletion, GuidedHabitFields, GuidedHabitFlowProps } from './guided-step-views'
+export type { GuidedHabitCompletion } from '@orbit/shared/utils'
+export type { GuidedHabitFields, GuidedHabitFlowProps } from './guided-step-views'
 
 function useStepBack(target: GuidedHabitFlowProps['stepBack'], back: (() => void) | undefined) {
   useEffect(() => {

@@ -27,6 +27,7 @@ import {
   type OnboardingScheduleMode,
   getOnboardingDisplayTotal,
   plainTitle,
+  type GuidedOnboardingCommonProps,
 } from '@orbit/shared/utils'
 import { useGuidedRunTracking } from '@/hooks/use-guided-run-tracking'
 import { createUseGuidedOnboardingNavigation } from '@orbit/shared/hooks'
@@ -55,7 +56,6 @@ import { createStyles as createFormStyles } from '@/components/habits/habit-form
 import { useAppTheme } from '@/lib/use-app-theme'
 import { KIT_FONT_SCALE, createTokensV2, kitType } from '@/lib/theme'
 import { useOnboardingDraftStore } from '@/stores/onboarding-draft-store'
-import type { OnboardingDecisionProps } from './onboarding-flow'
 import { OnboardingRemindScreen } from './onboarding-moments'
 import { HabitSentence, useSentenceText } from './onboarding-sentence'
 
@@ -73,22 +73,7 @@ const TIME_NONE = 'none'
 const DEFAULT_TIME = '08:00'
 const useGuidedNavigation = createUseGuidedOnboardingNavigation({ useState })
 
-export interface GuidedOnboardingProps extends OnboardingDecisionProps {
-  /** The emoji of the habit: the one the model proposed or the one the person chose, or empty. */
-  habitEmoji: string
-  /** True while the emoji is the proposal of the model. A choice of the person clears it. */
-  emojiProposed: boolean
-  onEmoji: (emoji: string) => void
-  completionPending: boolean
-  offline: boolean
-  /** The current shell notices: the create failure and the read verification. */
-  notices: ReactNode
-  /** Absent while a deferred push registration is recovered. */
-  onBack?: () => void
-  /** Leaves onboarding. Absent once the habit exists. */
-  onSkip?: () => void
-  /** The close after Create did not save the habit. The remind step states it with its own failure. */
-  leaveFailed: boolean
+export interface GuidedOnboardingProps extends GuidedOnboardingCommonProps {
   /** The window stays open while the flow runs. */
   open: boolean
   /** The end of the flow, in the same window: the done screen or the Pro step. It replaces the questions. */

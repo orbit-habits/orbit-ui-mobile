@@ -12,6 +12,7 @@ import {
   normalizeHabitQueryData,
   createHabitQueryNormalizer,
   sortNormalizedHabits,
+  type NormalizedHabitQueryData,
 } from '@orbit/shared/utils'
 import type {
   HabitsFilter,
@@ -28,20 +29,7 @@ import {
 import { habitLogSchema } from '@orbit/shared/types/calendar'
 import { fetchJson } from '@/lib/api-fetch'
 
-export interface NormalizedHabitsData {
-  habitsById: Map<string, NormalizedHabit>
-  childrenByParent: Map<string, string[]>
-  topLevelHabits: NormalizedHabit[]
-  totalCount: number
-  totalPages: number
-  currentPage: number
-}
-
 const habitPageSchema = createPaginatedSchema(habitScheduleItemSchema)
-
-export const EMPTY_HABITS_BY_ID: Map<string, NormalizedHabit> = new Map()
-export const EMPTY_CHILDREN_BY_PARENT: Map<string, string[]> = new Map()
-export const EMPTY_NORMALIZED_HABITS: NormalizedHabit[] = []
 
 const habitReadBehavior = () => ({ handlesError: isReconcilingAgentQueries(), handlesMissing: true })
 
@@ -54,7 +42,7 @@ const habitListAdapters = {
 }
 
 export function useHabits(filters: HabitsFilter, initialItems?: HabitScheduleItem[], options: HabitListOptions = {}) {
-  const selectNormalizedHabits = useMemo<(items: HabitScheduleItem[]) => NormalizedHabitsData>(() => createHabitQueryNormalizer(), [])
+  const selectNormalizedHabits = useMemo<(items: HabitScheduleItem[]) => NormalizedHabitQueryData>(() => createHabitQueryNormalizer(), [])
   const queryClient = useQueryClient()
   const scheduleDate = filters.dateFrom || filters.isGeneral ? undefined : options.scheduleDate
   const queryOptions = { ...options, scheduleDate }
@@ -181,7 +169,7 @@ export function useSearchHabits(filters: HabitsFilter) {
     queryFn: () => fetchJson<PaginatedResponse<HabitScheduleItem>>(
       buildUrlWithQuery(API.habits.list, buildHabitQueryString(filters)),
     ),
-    select: (response): NormalizedHabitsData => normalizeHabitQueryData(response.items, response, 'response'),
+    select: (response): NormalizedHabitQueryData => normalizeHabitQueryData(response.items, response, 'response'),
     staleTime: QUERY_STALE_TIMES.habits,
   })
 }

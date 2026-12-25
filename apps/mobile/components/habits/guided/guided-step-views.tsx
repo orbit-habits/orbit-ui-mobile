@@ -6,7 +6,7 @@ import { useTranslation } from 'react-i18next'
 import type { FlowStepView } from '@orbit/shared/contracts/flow'
 import { backendFormFieldFocusRequest, resolveBackendFormFieldMessage } from '@orbit/shared/hooks'
 import type { WhenPreview } from '@orbit/shared/hooks/guided-habit-flow-core'
-import { agreeHourArticle, ONBOARDING_STARTERS, formatLocaleDate, buildHabitUnderstandingSentence, createAstraAllowanceTranslator, describeDateReadFailure, describeHabitFlowSummary, describeReminderTimes, habitReminderChange, phraseLineKey, proposedWhenChoice, shiftCalendarDate, toTime24, HABIT_TIME_OPTIONS, type HabitFlowAnswerFields, type HabitFlowStepKey, type HabitWhenChoice, type HabitFormCommonProps } from '@orbit/shared/utils'
+import { agreeHourArticle, ONBOARDING_STARTERS, formatLocaleDate, buildHabitUnderstandingSentence, createAstraAllowanceTranslator, describeDateReadFailure, describeHabitFlowSummary, describeReminderTimes, habitReminderChange, phraseLineKey, proposedWhenChoice, shiftCalendarDate, toTime24, HABIT_TIME_OPTIONS, type HabitFlowAnswerFields, type HabitWhenChoice, type HabitFormCommonProps, type GuidedHabitFlowProps as SharedGuidedHabitFlowProps } from '@orbit/shared/utils'
 import { formatConjunctionList } from '@orbit/shared/utils/conjunction-list'
 import { MAX_HABIT_TITLE_LENGTH } from '@orbit/shared/validation'
 import type { HabitFormHelpers } from '@/hooks/use-habit-form'
@@ -37,30 +37,7 @@ export type GuidedHabitFields = Omit<HabitFormCommonProps<HabitFormHelpers, TagS
   onUpgrade: () => void
 }
 
-export interface GuidedHabitCompletion {
-  stepCount: number
-  usedAiRead: boolean
-}
-
-export interface GuidedHabitFlowProps {
-  mode?: 'create' | 'edit'
-  startStep?: HabitFlowStepKey
-  formHelpers: HabitFormHelpers
-  fields: GuidedHabitFields
-  lockedGeneral: boolean | null
-  fromConversation: boolean
-  pending: boolean
-  /** An edit whose stored details still load. The summary shows a skeleton for each row and the save stays off. */
-  detailsLoading?: boolean
-  /** An edit whose stored details did not load. The summary states it with a retry and the save stays off. */
-  detailsError?: { message: string; onRetry: () => void } | null
-  /** The server message of a failed save. The flow stays on the summary. */
-  saveError: string | null
-  /** The capacity, Pro or queue notice of a save. It shows on the summary. */
-  notice?: ReactNode
-  createLabel: string
-  onSubmit: (completion: GuidedHabitCompletion) => void
-  onClose: () => void
+export type GuidedHabitFlowProps = SharedGuidedHabitFlowProps<HabitFormHelpers, GuidedHabitFields, ReactNode> & {
   stepBack?: { current: (() => void) | null }
 }
 

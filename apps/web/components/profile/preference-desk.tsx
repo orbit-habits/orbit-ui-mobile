@@ -2,8 +2,7 @@
 
 import { useState } from 'react'
 import { useTranslations } from 'next-intl'
-import { buildGuidedTimeZoneOptions, buildPreferencePickerModel, buildProfilePickerLabels, getClientTimeZone, getTimezoneList, suggestedTimeZones, TIME_ZONE_PAGE_SIZE, timeZoneCityName, timeZoneClock, timeZoneMatchesQuery, type PreferencePicker } from '@orbit/shared/utils'
-import type { SupportedLocale } from '@orbit/shared/types/profile'
+import { buildGuidedTimeZoneOptions, buildPreferencePickerModel, buildProfilePickerLabels, getClientTimeZone, getTimezoneList, suggestedTimeZones, TIME_ZONE_PAGE_SIZE, timeZoneCityName, timeZoneClock, timeZoneMatchesQuery, type PreferenceDeskValues, type PreferencePicker } from '@orbit/shared/utils'
 import { Answers } from '@/components/kit/answers'
 import { Desk } from '@/components/kit/desk'
 import { Check, Search } from '@/components/ui/icons'
@@ -12,17 +11,9 @@ import { PillButton } from '@/components/ui/pill-button'
 
 const ZONES = getTimezoneList()
 
-interface PreferenceDeskProps {
+interface PreferenceDeskProps extends PreferenceDeskValues {
   picker: PreferencePicker
-  selectedLanguage: SupportedLocale
-  timeZone?: string | null
-  weekStartDay?: number
-  uses24HourClock?: boolean
   onClose: () => void
-  onLanguageChange: (locale: SupportedLocale) => void
-  onTimeZoneChange: (timeZone: string) => void
-  onWeekStartChange: (day: 0 | 1) => void
-  onClockFormatChange: (uses24HourClock: boolean) => void
 }
 
 interface ZoneRowsProps {
