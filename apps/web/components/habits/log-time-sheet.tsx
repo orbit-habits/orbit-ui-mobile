@@ -13,7 +13,7 @@ import { Answers } from '@/components/kit/answers'
 import { HourRuler } from '@/components/kit/hour-ruler'
 
 function clockNow(timeZone?: string | null): string {
-  const parts = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: timeZone ?? undefined }).format(new Date())
+  const parts = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: timeZone ?? 'UTC' }).format(new Date())
   return parts.replace(/^24/, '00')
 }
 
