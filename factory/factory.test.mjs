@@ -6,7 +6,7 @@ import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { test } from "node:test"
 import { agentEnvironment, agyQuota, codexWeek, commandOf, inputOf, isLate, isLost, readEvents, runAgent, treeOf } from "./agent.mjs"
-import { apiEnvironment, slotOf, startOnce, stop } from "./app.mjs"
+import { apiEnvironment, flowRuns, slotOf, startOnce, stop } from "./app.mjs"
 import { browserTestsOf, commandsOf, partOf, relatedTests, removeMetroTypes } from "./check.mjs"
 import { apiResults, backToBranches, flowsOf, needsFlow, oldCodeOf, scriptTestsOf, testFilter } from "./proof.mjs"
 import { evaluated, inWindow, newestGreen, nextMobile, nightOf, pace, phoneHold, productionTarget, servedCommit, stagedApp } from "./release.mjs"
@@ -662,4 +662,27 @@ test("the factory starts production once each night, after staging got a version
   const completed = { night: "2026-12-22", completed: at("2026-12-22T23:30") }
   assert.equal(productionDue({ now: at("2026-12-23T22:05"), staged, production: completed }), false)
   assert.equal(productionDue({ now: at("2026-12-23T22:05"), staged: { at: at("2026-12-23T10:00") }, production: completed }), true)
+})
+
+test("the flow machines of ci.yml together run each flow one time", () => {
+  const ui = join(dirname(fileURLToPath(import.meta.url)), "..")
+  const ci = readFileSync(join(ui, ".github", "workflows", "ci.yml"), "utf8")
+  const shards = JSON.parse(/^ {2}flows:\n[\s\S]*?matrix: \{ shard: (\[[^\]]+\]) \}/m.exec(ci)[1])
+  const total = shards.length
+  assert.deepEqual(shards, Array.from({ length: total }, (_, index) => index + 1))
+  assert.ok(ci.includes('FLOW_SHARD: "${{ matrix.shard }}/${{ strategy.job-total }}"'))
+  const flowsOfRun = (selection) => {
+    const { status, stdout, stderr } = spawnSync(join(ui, "node_modules", ".bin", "playwright"), ["test", "-c", "playwright.flows.config.ts", "--list", ...selection], { cwd: join(ui, "apps", "web"), encoding: "utf8", env: { ...process.env, CI: "" } })
+    assert.equal(status, 0, stderr)
+    return stdout.split("\n").filter((line) => line.includes(" › "))
+  }
+  const whole = flowsOfRun([])
+  assert.ok(whole.length > 0)
+  assert.deepEqual(shards.flatMap((shard) => flowRuns(`${shard}/${total}`)).flatMap(flowsOfRun).sort(), whole.sort())
+})
+
+test("a change of the flow machines or of the Playwright config runs the test that compares them", () => {
+  const roots = { ui: "/ui", api: "/api", landing: "/landing" }
+  for (const path of [".github/workflows/ci.yml", "apps/web/playwright.flows.config.ts", "factory/app.mjs"]) assert.ok(commandsOf({ ui: [path] }, roots, []).some(({ name }) => name === "factory"), path)
+  assert.equal(commandsOf({ ui: ["apps/web/playwright.config.ts"] }, roots, []).some(({ name }) => name === "factory"), false)
 })

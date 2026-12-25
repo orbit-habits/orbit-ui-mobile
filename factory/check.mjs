@@ -83,7 +83,8 @@ export function commandsOf({ ui: uiPaths = [], api: apiPaths = [], landing: land
   if (uiPaths.some((path) => path.startsWith("tools/"))) commands.push({ name: "tools", cwd: roots.ui, program: "node", args: ["--test", "tools/*.test.mjs"] })
   // WHY: these tests read the workflows, the actions, the Vitest harness of apps/web and two fixtures of tools/, and guards.yml runs them only after the merge. https://github.com/orbit-habits/orbit-tickets/issues/3068
   if (uiPaths.some((path) => GITHUB_SCRIPT_INPUTS.test(path))) commands.push({ name: "github scripts", cwd: roots.ui, program: "node", args: ["--test", ".github/scripts/*.test.mjs"] })
-  if (uiPaths.some((path) => path.startsWith("factory/"))) commands.push({ name: "factory", cwd: roots.ui, program: "node", args: ["--test", "factory/*.test.mjs"] })
+  // The tests of factory/ also compare the flow machines of ci.yml with the Playwright config, so a change of one of them runs the tests.
+  if (uiPaths.some((path) => path.startsWith("factory/") || [".github/workflows/ci.yml", "apps/web/playwright.flows.config.ts"].includes(path))) commands.push({ name: "factory", cwd: roots.ui, program: "node", args: ["--test", "factory/*.test.mjs"] })
   if (apiPaths.some((path) => /\.(cs|csproj|props|targets)$/.test(path))) commands.push({ name: "api", cwd: roots.api, program: "bash", args: ["-c", API_CHECK, "api", relatedTests(apiPaths)] })
   if (landingPaths.length > 0) commands.push({ name: "landing", cwd: roots.landing, program: "sh", args: ["-c", "npm ci --no-audit --fund=false && npm run build"] })
   return commands

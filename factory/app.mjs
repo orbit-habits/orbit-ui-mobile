@@ -551,16 +551,29 @@ const openFresh = {
   },
 }
 
+/**
+ * The Playwright runs of one CI machine, from `FLOW_SHARD` ("1/3"). Playwright runs a project that another one depends on in full on each
+ * shard, so the machines share the parallel project, and the last one then runs the project that must run alone.
+ * https://playwright.dev/docs/test-sharding
+ */
+export function flowRuns(shard) {
+  if (!shard) return [[]]
+  const [index, total] = shard.split("/")
+  return [["--project=parallel", `--shard=${shard}`], ...(index === total ? [["--project=global-flag", "--no-deps"]] : [])]
+}
+
 /** Runs Playwright flows on the web app of the slot. With no file it runs all of them. */
 function webFlow({ ports, ui, state }, files) {
   forgetSignIns(ports)
   const web = join(ui, "apps", "web")
-  const result = spawnSync(join(ui, "node_modules", ".bin", "playwright"), ["test", "-c", "playwright.flows.config.ts", ...files.map((file) => relative(web, file))], {
+  const output = join(state, "flows", "web")
+  // Playwright empties the output folder at the start of a run, so each run of a machine has its own.
+  const statuses = flowRuns(process.env.FLOW_SHARD).map((selection, run) => spawnSync(join(ui, "node_modules", ".bin", "playwright"), ["test", "-c", "playwright.flows.config.ts", ...selection, ...files.map((file) => relative(web, file))], {
     cwd: web,
-    env: { ...process.env, FLOW_BASE_URL: `http://localhost:${ports.web}`, FLOW_OUTPUT: join(state, "flows", "web") },
+    env: { ...process.env, FLOW_BASE_URL: `http://localhost:${ports.web}`, FLOW_OUTPUT: run === 0 ? output : `${output}-${run + 1}` },
     stdio: "inherit",
-  })
-  process.exitCode = result.status ?? 1
+  }).status ?? 1)
+  process.exitCode = statuses.find((status) => status !== 0) ?? 0
 }
 
 export function phoneFlowTags(file) {
