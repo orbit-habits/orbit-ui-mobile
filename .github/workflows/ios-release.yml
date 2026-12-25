@@ -332,7 +332,9 @@ jobs:
           APP_VERSION: ${{ inputs.app_version }}
         run: |
           node tools/app-store-review.mjs prepare --app-id "$ORBIT_IOS_APP_STORE_ID" --version "$APP_VERSION"
-          node tools/app-store-listing.mjs --include-65 --version "$APP_VERSION"
+          # The listing step replaces each picture set, so a second attempt after a slow answer of Apple is safe.
+          listing() { node tools/app-store-listing.mjs --include-65 --version "$APP_VERSION"; }
+          listing || { sleep 30; listing; }
       - name: Submit for review with automatic release
         env:
           ORBIT_IOS_APP_STORE_ID: ${{ vars.ORBIT_IOS_APP_STORE_ID }}
@@ -342,5 +344,5 @@ jobs:
           APP_VERSION: ${{ inputs.app_version }}
           IOS_BUILD_NUMBER: ${{ inputs.build_number }}
         run: |
-          node tools/app-store-review.mjs submit --app-id "$ORBIT_IOS_APP_STORE_ID" \
-            --version "$APP_VERSION" --build "$IOS_BUILD_NUMBER"
+          review() { node tools/app-store-review.mjs submit --app-id "$ORBIT_IOS_APP_STORE_ID" --version "$APP_VERSION" --build "$IOS_BUILD_NUMBER"; }
+          review || { sleep 30; review; }

@@ -19,7 +19,6 @@ import {
 import { useProfile } from '@/hooks/use-profile'
 import { apiClient } from '@/lib/api-client'
 import { SupportGuided } from '@/components/support-flow'
-import { useFlag } from '@/hooks/use-flag'
 import { captureGuidedFlowCompleted } from '@/lib/posthog'
 import { useOffline } from '@/hooks/use-offline'
 import { useGoBackOrFallback } from '@/hooks/use-go-back-or-fallback'
@@ -53,7 +52,6 @@ export default function SupportScreen() {
   const [messageError, setMessageError] = useState<string | null>(null)
   const [subjectFocusRequest, setSubjectFocusRequest] = useState(0)
   const [messageFocusRequest, setMessageFocusRequest] = useState(0)
-  const guided = useFlag('orbit_guided_flows')
   const resolvedEmail = profile?.email || ''
   const hasSubject = subject !== null
   const hasMessage = Boolean(message.trim())
@@ -138,8 +136,8 @@ export default function SupportScreen() {
         ),
       })
       setSuccess(true)
-      if (guided) captureGuidedFlowCompleted('support_request', 2, false)
-      else AccessibilityInfo.announceForAccessibility(t('profile.support.success'))
+      captureGuidedFlowCompleted('support_request', 2, false)
+      AccessibilityInfo.announceForAccessibility(t('profile.support.success'))
       draftRef.current = { subject: null, message: '' }
       setSubject(null)
       setMessage('')
