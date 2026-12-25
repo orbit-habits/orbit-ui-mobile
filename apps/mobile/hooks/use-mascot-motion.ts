@@ -23,6 +23,7 @@ export function useMascotMotionSwitch(
   const reportSaveFailure = useSaveFailure()
   // react-doctor-disable-next-line query-mutation-missing-invalidation -- The optimistic profile cache update mirrors the stored boolean and rolls back on error, as the other profile switches do. https://github.com/thomasluizon/orbit-ui-mobile/issues/243
   const mutation = useAccountScopedMutation({
+    scope: { id: 'profile-mascot-motion' },
     mutationFn: (next: boolean) => performQueuedApiMutation({
       type: 'setMascotMotion',
       scope: 'profile',

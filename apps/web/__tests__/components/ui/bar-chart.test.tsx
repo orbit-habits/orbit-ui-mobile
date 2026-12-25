@@ -30,6 +30,14 @@ beforeEach(() => {
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals() })
 
 describe('BarChart on web', () => {
+  it('draws its bars in the first picture, before an observer answers', () => {
+    vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} })
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(320)
+    const { container } = render(chart())
+    expect(container.querySelectorAll('[data-slot="bar-chart-fill"]').length).toBeGreaterThan(0)
+    vi.restoreAllMocks()
+  })
+
   it('makes each full column a radio, opens on today and names its date and count', () => {
     const { container } = render(chart())
     expect(screen.queryByRole('slider')).not.toBeInTheDocument()

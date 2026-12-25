@@ -23,6 +23,7 @@ export function useMascotMotionSwitch(
   const enabled = profile?.mascotMotionEnabled ?? true
   const reportSaveFailure = useSaveFailure()
   const mutation = useAccountScopedMutation({
+    scope: { id: 'profile-mascot-motion' },
     mutationFn: (next: boolean, intendedAccountId) => updateMascotMotion({ enabled: next }, intendedAccountId),
     onMutate: (next) => {
       const previous = profile?.mascotMotionEnabled
@@ -34,5 +35,5 @@ export function useMascotMotionSwitch(
       patchProfile({ mascotMotionEnabled: context?.previous })
     },
   })
-  return { enabled, toggle: () => { if (!mutation.isPending) mutation.mutate(!enabled) } }
+  return { enabled, toggle: () => mutation.mutate(!enabled) }
 }

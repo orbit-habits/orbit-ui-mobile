@@ -67,6 +67,7 @@ export function usePreferenceControls() {
   }
 
   const weekStartMutation = useAccountScopedMutation({
+    scope: { id: 'profile-week-start-day' },
     mutationFn: (day: 0 | 1) =>
       performQueuedApiMutation({
         type: 'setWeekStartDay',
@@ -95,6 +96,7 @@ export function usePreferenceControls() {
   })
 
   const clockFormatMutation = useAccountScopedMutation({
+    scope: { id: 'profile-clock-format' },
     mutationFn: (uses24HourClock: boolean) => performQueuedApiMutation({
       type: 'setClockFormat',
       scope: 'profile',
@@ -115,6 +117,7 @@ export function usePreferenceControls() {
   })
 
   const timeZoneMutation = useAccountScopedMutation({
+    scope: { id: 'profile-timezone' },
     mutationFn: (timeZone: string) =>
       performQueuedApiMutation({
         type: 'setTimeZone',

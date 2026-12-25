@@ -927,6 +927,7 @@ export { dialFrontAfterCheck, firstOpenInDial, flattenDialRows, keepById, keepDi
 export { deskScene } from './desk-scene'
 export { sceneObjectOf, sceneObjectOfPhrase } from './scene-object'
 export * from './sun-rays'
+export { createLastChoiceSaver } from './last-choice'
 export { suggestedTimeZones, timeZoneCityName, timeZoneClock, timeZoneMatchesQuery } from './time-zone-names'
 export { parseSentence, timeZoneCity, type SentencePart } from './sentence-parts'
 export { buildPreferenceSentence, type PreferenceSentenceInput, type PreferenceWordId } from './profile-sentence'

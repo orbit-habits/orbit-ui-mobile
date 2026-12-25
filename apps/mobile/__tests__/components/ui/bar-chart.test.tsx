@@ -15,7 +15,7 @@ import { mapCompletionSeries } from '@orbit/shared/utils'
 import { INTERACTION_FILL_CLEARANCE, TOUCH_TARGET_MIN } from '@orbit/shared/theme'
 import { BarChart } from '@/components/ui/bar-chart'
 import { createTokensV2 } from '@/lib/theme'
-import { __focusHost, __getFocusedNativeTag, __setTouchMode } from '../../../test-mocks/react-native'
+import { __focusHost, __getFocusedNativeTag, __setBoundingClientRect, __setTouchMode } from '../../../test-mocks/react-native'
 import { applyBorderWidths } from '@/__tests__/support/yoga-borders'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -135,6 +135,14 @@ beforeEach(() => {
 afterEach(() => { void act(() => tree.update(<></>)); vi.useRealTimers(); vi.restoreAllMocks(); __setTouchMode(true) })
 
 describe('BarChart on Android', () => {
+  it('draws its bars in the first picture, before the layout event', () => {
+    void act(() => tree.update(<></>))
+    __setBoundingClientRect({ x: 0, y: 0, width: 288, height: 96 })
+    void act(() => tree.update(<BarChart points={points} label="Last 30 days" />))
+    __setBoundingClientRect({ x: 0, y: 0, width: 0, height: 0 })
+    expect(host(radios()[3]!, 'bar-chart-fill')).toBeDefined()
+  })
+
   it('paints feedback on the radio own bar without a column background', () => {
     layout(host(tree.root, 'bar-chart-control'), 288)
     const target = radios()[1]!
@@ -477,6 +485,7 @@ describe('Native chart hover lifecycle and geometry', () => {
     for (const gesture of gestures) expect(findHandler(gesture.handlerTag)).toBeUndefined()
     deliverHover(fresh, State.BEGAN, State.UNDETERMINED)
     void act(() => tree.update(<BarChart points={view.localizedPoints} label="Completion" />))
+    layout(host(tree.root, 'bar-chart-control'), 320)
     expect(barColor(radios()[1]!)).toBe(createTokensV2('orange', theme.currentTheme).fg2)
     expect(attachedColumnHover(radios()[1]!).handlerTag).not.toBe(fresh.handlerTag)
   })
