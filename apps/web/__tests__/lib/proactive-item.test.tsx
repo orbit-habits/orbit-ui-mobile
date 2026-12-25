@@ -12,6 +12,8 @@ import { useProactiveItem } from '@/hooks/use-proactive-item'
 import { useAppToastStore } from '@/stores/app-toast-store'
 import { useAuthStore } from '@/stores/auth-store'
 
+vi.mock('@/hooks/use-profile', () => ({ useProfile: () => ({ profile: undefined }) }))
+
 const item = proactiveItemSchema.parse(proactiveApiResponses[0])
 const current = { poll: 'current item', path: API.proactive.current, queryKey: proactiveKeys.current(), usePoll: () => { useProactiveItem() } }
 const status = { poll: 'item status', path: API.proactive.status(item.id), queryKey: proactiveKeys.status(item.id), usePoll: () => { useProactiveAction(item, false, true, async () => {}) } }
