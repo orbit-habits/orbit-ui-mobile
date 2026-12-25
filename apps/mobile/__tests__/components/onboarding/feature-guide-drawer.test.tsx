@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Platform } from 'react-native'
 import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
+import { dismissTopOverlay } from '@/lib/overlay-stack'
 import { FeatureGuideDrawer } from '@/components/onboarding/feature-guide-drawer'
 
 vi.mock('react-i18next', () => ({
@@ -80,6 +81,13 @@ describe('FeatureGuideDrawer (mobile)', () => {
     expect(rendered(tree)).not.toContain('onboarding.featureGuide.progressSection.metricsTitle')
     const back = hosts(tree).find((node) => node.props.accessibilityRole === 'button' && node.props.accessibilityLabel === 'common.back')!
     TestRenderer.act(() => { (back.props.onPress as () => void)() })
+    expect(headings(tree)).toEqual(['onboarding.featureGuide.question'])
+  })
+
+  it('returns from a subject to the question on the Android back', () => {
+    const tree = show()
+    pressTab(tree, 'onboarding.featureGuide.progress')
+    TestRenderer.act(() => { dismissTopOverlay('system-back') })
     expect(headings(tree)).toEqual(['onboarding.featureGuide.question'])
   })
 

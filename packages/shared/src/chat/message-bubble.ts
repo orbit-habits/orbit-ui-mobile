@@ -7,6 +7,7 @@ import type { ChatStoreState } from '../stores/chat-store'
 import { getChatMessageParts } from './final-message'
 import { hasChatProse, stripChatDirectives } from './message-prose'
 import { getRelatedSurfaces } from './related-surfaces'
+import { NO_MESSAGE_CONTEXT, type MessageContext } from './message-context'
 import { partitionMessageActions } from './message-actions'
 import { selectMessageOperationBlocks } from './message-operation-blocks'
 import { attachClarificationPreview, updatePendingOperationMessage, type PendingOperationMessageState } from './pending-operation-message-state'
@@ -15,8 +16,8 @@ import { pendingOperationExecutionPatch } from './pending-operation-message-stat
 export interface MessageBubbleProps {
   onSendMessage?: SendOneSmallStepMessage
   blockAnswerInteraction?: BlockAnswerInteraction
-  earlierMessages?: readonly ChatMessage[]
-  laterMessages?: readonly ChatMessage[]
+  /** What the message needs to know about the other messages: `createMessageContexts` reads it for the whole conversation. */
+  context?: MessageContext
   animateEntry?: boolean
   isStreaming?: boolean
   message: ChatMessage
@@ -51,22 +52,22 @@ export interface MessageBubbleView {
   parts: MessageBubblePart[]
   relatedSurfaces: ReturnType<typeof getRelatedSurfaces>
   nonSuggestionActions: ReturnType<typeof partitionMessageActions>['nonSuggestionActions']
-  suggestions: { key: string; parentName: string; subHabits: NonNullable<ActionResult['suggestedSubHabits']>; warning: ActionResult['conflictWarning'] }[]
+  suggestions: { key: string; cardKey: string; parentName: string; subHabits: NonNullable<ActionResult['suggestedSubHabits']>; warning: ActionResult['conflictWarning'] }[]
   outcomes: ReturnType<typeof selectMessageOperationBlocks>['outcomes']
 }
 
 export function getMessageBubbleView(props: MessageBubbleProps, dismissedBreakdowns: ReadonlySet<string>): MessageBubbleView {
-  const { message, isStreaming = false, laterMessages } = props
+  const { message, isStreaming = false, context } = props
   const isUser = message.role === 'user'
   const operationBlocks = selectMessageOperationBlocks(message)
-  const previewIds = new Set(canRenderPendingOperations(props)
-    ? [...(props.earlierMessages ?? []), message].flatMap(entry => messageOperationIds(entry, true)) : [])
-  const outcomes = operationBlocks.outcomes.filter(outcome => !outcome.pendingOperationId || !previewIds.has(outcome.pendingOperationId))
+  const ownIds = new Set(canRenderPendingOperations(props) ? messageOperationIds(message, true) : [])
+  const outcomes = operationBlocks.outcomes.filter(outcome => !outcome.pendingOperationId
+    || !(ownIds.has(outcome.pendingOperationId) || (canRenderPendingOperations(props) && (context ?? NO_MESSAGE_CONTEXT).earlierOperationIds.has(outcome.pendingOperationId))))
   const actions = partitionMessageActions(operationBlocks.actions, message.policyDenials)
   const parts = (isUser ? [{ type: 'text' as const, text: message.content }] : getChatMessageParts(message)).flatMap<MessageBubblePart>((part, key) => {
     if (!part) return []
     if (part.type === 'block') return [{ type: 'block' as const, key, part,
-      expired: laterMessages?.some(later => !('blockId' in part.block) || later.answerToBlockId !== part.block.blockId) }]
+      expired: context && context.hasLater && (!('blockId' in part.block) || context.laterAnswer === null || context.laterAnswer !== part.block.blockId) }]
     const text = isUser ? part.text : stripChatDirectives(part.text, isStreaming)
     if (!isUser && !hasChatProse(text) && !(key === 0 && message.imageUrl)) return []
     return [{ type: 'text' as const, key, text, showImage: key === 0 && Boolean(message.imageUrl) }]
@@ -85,7 +86,7 @@ export function getMessageBubbleView(props: MessageBubbleProps, dismissedBreakdo
     nonSuggestionActions: actions.nonSuggestionActions,
     suggestions: actions.suggestionActions.flatMap(action => {
       const key = action.entityId ?? action.entityName ?? 'suggestion'
-      return dismissedBreakdowns.has(key) ? [] : [{ key, parentName: action.entityName || 'Habit',
+      return dismissedBreakdowns.has(key) ? [] : [{ key, cardKey: `${message.correlationId ?? message.id}:${key}`, parentName: action.entityName || 'Habit',
         subHabits: action.suggestedSubHabits ?? [], warning: action.conflictWarning }]
     }),
     outcomes,
@@ -109,7 +110,8 @@ function canRenderPendingOperations(props: MessageBubbleProps): boolean {
 
 function selectOwnedOperationBlocks(props: MessageBubbleProps) {
   const canRenderPending = canRenderPendingOperations(props)
-  const previousIds = new Set(props.earlierMessages?.flatMap(message => messageOperationIds(message, canRenderPending)))
+  const context = props.context ?? NO_MESSAGE_CONTEXT
+  const previousIds = canRenderPending ? context.earlierOperationIds : context.earlierPreviewIds
   const pendingOperations = [...new Map((props.message.pendingOperations ?? []).map(operation => [operation.id, operation])).values()]
     .filter(operation => !previousIds.has(operation.id))
   const renderedOperations = canRenderPending ? pendingOperations : []
@@ -130,8 +132,7 @@ function selectOwnedOperationBlocks(props: MessageBubbleProps) {
 
 function currentOperationState(props: MessageBubbleProps, operationId: string): PendingOperationMessageState | undefined {
   const saved = props.message.pendingOperationStates?.[operationId]
-  const current = props.laterMessages?.flatMap(message => message.operations ?? [])
-    .filter(operation => operation.pendingOperationId === operationId && operation.status !== 'PendingConfirmation').at(-1)
+  const current = props.context?.laterOperations.get(operationId)
   return current ? { ...saved, recordedOutcome: undefined, ...pendingOperationExecutionPatch({ ok: current.status === 'Succeeded', response: { operation: current } }) } : saved
 }
 

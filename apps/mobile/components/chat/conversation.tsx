@@ -1,6 +1,7 @@
 import { PlanBlock, PlanAnnouncements } from './plan-block'
 import { useConversationHistory } from '@/hooks/use-conversation-history'
 import { ConfirmSheet } from '@/components/ui/confirm-sheet'
+import { useOffline } from '@/hooks/use-offline'
 import { ErrorState } from '@/components/ui/error-state'
 import { ConversationReveal } from './conversation-motion'
 import { ShellContent } from '@/components/shell/shell-content';
@@ -10,7 +11,7 @@ import { ChatCardOperationContext } from '@/hooks/use-chat-card-operation'
 import { RetryWay } from '@/components/kit/ways'
 import { SPACING, TOUCH_TARGET_MIN } from '@orbit/shared/theme'
 import { useScreen } from '@/components/kit/use-screen'
-import { useState, useRef, useCallback, useEffect, useMemo, useId } from "react";
+import { memo, useState, useRef, useCallback, useEffect, useMemo, useId } from "react";
 import { useOverlayBack } from "@/hooks/use-overlay-back";
 import {
   View,
@@ -25,10 +26,11 @@ import {
   useWindowDimensions,
 } from "react-native";
 import { useChatNavigation } from "@/hooks/use-chat-navigation";
+import { useTurnActions } from "@/hooks/use-turn-actions";
 import { useTranslation } from "react-i18next";
 import type { ChatMessage } from "@orbit/shared/types";
 import { CHAT_GOAL_ACTION_TYPES } from "@orbit/shared/hooks";
-import { unplannedToolSteps, getChatCompletionText, chatTraceLabelKey, stripChatDirectives, findPromptSlot, preparePromptTemplate, promptDisabledReason, conversationMascotState, conversationRestReason, getChatReplyState, messageAwaitsAnswer } from "@orbit/shared/chat";
+import { unplannedToolSteps, getChatCompletionText, chatTraceLabelKey, stripChatDirectives, findPromptSlot, preparePromptTemplate, promptDisabledReason, keepsThreadAtLimit, conversationMascotState, conversationRestReason, getChatReplyState, messageAwaitsAnswer, createMessageContexts, type BlockAnswerInteraction, type MessageContext } from "@orbit/shared/chat";
 import type { useChatComposer } from "@/hooks/use-chat-composer";
 import { MessageBubble } from "@/components/message-bubble";
 import { KeyboardAwareFlatList, KeyboardAwareSheetScrollView, KeyboardAwareView } from '@/components/ui/keyboard-aware-scroll-view';
@@ -121,8 +123,10 @@ function PendingPromptIdea({ hasDraft, disabledReason, onSelect }: Readonly<{
 
 function ConversationHistoryFeedback({ failed, busy, onRetry }: Readonly<{ failed: boolean; busy: boolean; onRetry: () => void }>) {
   const { t } = useTranslation()
+  const { margin } = useScreen()
+  const { isOnline } = useOffline()
   return <>
-    {failed ? <ErrorState message={t('common.error')} action={<RetryWay label={t('common.retry')} onRetry={onRetry} />} /> : null}
+    {failed && isOnline ? <View testID="conversation-failed" style={{ paddingHorizontal: margin }}><ErrorState message={t('common.error')} action={<RetryWay label={t('common.retry')} onRetry={onRetry} />} /></View> : null}
     <Text accessibilityLiveRegion="polite" style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden' }}>{busy ? t('common.loading') : ''}</Text>
   </>
 }
@@ -438,23 +442,63 @@ function hasToolTrace(item: ChatMessage): boolean {
   return item.role === 'ai' && Boolean(item.toolSteps?.length)
 }
 
-function offersFollowUps(item: ChatMessage, last: ChatMessage | undefined, canShowFollowUps: boolean): boolean {
-  return item.role === 'ai' && item.id === last?.id && canShowFollowUps
-}
-
 function ThreadEdge({ moved, color }: Readonly<{ moved: boolean; color: string }>) {
   if (!moved) return null
   return <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 1, zIndex: 2, backgroundColor: color }} />
 }
 
-function useConversationFlags({ chat, askOpen, peek, setPeek, showSuggestions, messageCount }: Readonly<{ chat: ChatController; askOpen: boolean; peek: boolean; setPeek: (peek: boolean) => void; showSuggestions: boolean; messageCount: number }>) {
+function useConversationFlags({ chat, askOpen, peek, setPeek, showSuggestions, messageCount, atOpen }: Readonly<{ chat: ChatController; askOpen: boolean; peek: boolean; setPeek: (peek: boolean) => void; showSuggestions: boolean; messageCount: number; atOpen: Parameters<typeof keepsThreadAtLimit>[2] }>) {
   const rest = conversationRestReason(chat)
   const limited = rest === 'conversation.restLimit'
+  const [wasLimited, setWasLimited] = useState(limited)
+  if (limited !== wasLimited) {
+    setWasLimited(limited)
+    setPeek(limited && keepsThreadAtLimit(chat, chat.messages, atOpen))
+  }
   const layout = conversationLayout({ askOpen, limited, peek, showSuggestions, messageCount })
   const feedMounted = conversationLayout({ askOpen: false, limited, peek, showSuggestions, messageCount }).feed
   const onHistory = limited && messageCount > 0 ? () => setPeek(true) : undefined
   return { rest, limited, layout, feedMounted, feedDisplay: askOpen ? 'none' as const : 'flex' as const, onHistory }
 }
+
+type TurnActions = Pick<ChatController, 'streamingMessageId' | 'isTyping' | 'isOnline' | 'sendMessage' | 'handleBreakdownConfirmed' | 'revisePendingOperationForBubble' | 'refreshPendingOperationForBubble' | 'confirmAndExecutePendingOperation' | 'prepareStepUpForBubble' | 'verifyStepUpForBubble' | 'canShowFollowUps'> & { blockAnswerInteraction: BlockAnswerInteraction | undefined }
+
+const ConversationTurn = memo(function ConversationTurn({ item, context, last, streamingMessageId, isTyping, isOnline, blockAnswerInteraction, sendMessage, handleBreakdownConfirmed, revisePendingOperationForBubble, refreshPendingOperationForBubble, confirmAndExecutePendingOperation, prepareStepUpForBubble, verifyStepUpForBubble, canShowFollowUps, claimAnnouncement, initialMessageIds, initialStreamingMessageId, onActionChipClick, styles }: Readonly<TurnActions & {
+  item: ChatMessage
+  context: MessageContext | undefined
+  last: boolean
+  claimAnnouncement: (messageId: string) => boolean
+  initialMessageIds: ReadonlySet<string>
+  initialStreamingMessageId: string | null
+  onActionChipClick: (entityId: string, actionType: string) => void
+  styles: ReturnType<typeof createStyles>
+}>) {
+  const { t } = useTranslation()
+  return (
+    <View style={styles.messageContent}>
+      {item.role === 'ai' ? <TurnAnnouncement messageId={item.id} claimAnnouncement={claimAnnouncement} content={getChatCompletionText(item, { ready: t('chat.replyReady'), unreadable: t('chat.unreadableReply') })} complete={!item.restored && (!initialMessageIds.has(item.id) || item.id === initialStreamingMessageId) && item.id !== streamingMessageId && !isTyping} /> : null}
+      {item.role === 'ai' && item.plan ? <PlanBlock plan={item.plan} /> : null}
+      <MessageBubble
+        message={item}
+        context={context}
+        blockAnswerInteraction={blockAnswerInteraction}
+        onSendMessage={sendMessage}
+        animateEntry={!item.restored && !initialMessageIds.has(item.id)}
+        isStreaming={item.id === streamingMessageId}
+        onBreakdownConfirmed={handleBreakdownConfirmed}
+        onActionChipClick={onActionChipClick}
+        onPendingOperationRevise={revisePendingOperationForBubble}
+        onPendingOperationRefresh={refreshPendingOperationForBubble}
+        onPendingOperationConfirmExecute={confirmAndExecutePendingOperation}
+        onPendingOperationPrepareStepUp={prepareStepUpForBubble}
+        onPendingOperationVerifyStepUp={verifyStepUpForBubble}
+      />
+      {hasToolTrace(item) ? <ThinkingTrace steps={unplannedToolSteps(item.plan, item.toolSteps)} running={false} /> : null}
+      {item.proactiveItem ? <ProactiveAction isOnline={isOnline} item={item.proactiveItem} acted={item.proactiveActed ?? false} onSend={sendMessage} /> : null}
+      {item.role === 'ai' && last && canShowFollowUps ? <FollowUpChips followUps={item.followUps ?? []} followUpContext={item.followUpContext} onSelect={(text) => void sendMessage(text, 'followUp')} /> : null}
+      </View>
+  )
+})
 
 export function AstraConversation({ chat }: Readonly<{ chat: ChatController }>) {
   const { t } = useTranslation();
@@ -490,12 +534,9 @@ export function AstraConversation({ chat }: Readonly<{ chat: ChatController }>) 
     streamingMessageId,
     composerProps,
     showSuggestions,
-    sendMessage,
-    blockAnswerInteraction,
     activeSteps,
     canShowFollowUps,
     scrollToBottom,
-    handleBreakdownConfirmed,
     revisePendingOperationForBubble,
     refreshPendingOperationForBubble,
     isPendingOperationBusy = false,
@@ -556,6 +597,9 @@ export function AstraConversation({ chat }: Readonly<{ chat: ChatController }>) 
     setGoalDrawerOpen(false);
   }, []);
 
+  const [readContexts] = useState(createMessageContexts)
+  const messageContexts = useMemo(() => readContexts(messages), [readContexts, messages])
+  const { sendMessage, handleBreakdownConfirmed, blockAnswerInteraction } = useTurnActions(chat)
   const renderMessage = useCallback<ListRenderItem<ChatMessage>>(
     ({ item, index }) => (
       <View style={styles.messageTurn} onLayout={(event) => {
@@ -563,29 +607,8 @@ export function AstraConversation({ chat }: Readonly<{ chat: ChatController }>) 
         lastTurn.current = { id: item.id, index, height: event.nativeEvent.layout.height, fresh: !item.restored && !initialMessageIds.has(item.id) };
         holdLastTurn();
       }}>
-      <View style={styles.messageContent}>
-      {item.role === 'ai' ? <TurnAnnouncement messageId={item.id} claimAnnouncement={claimAnnouncement} content={getChatCompletionText(item, { ready: t('chat.replyReady'), unreadable: t('chat.unreadableReply') })} complete={!item.restored && (!initialMessageIds.has(item.id) || item.id === initialStreamingMessageId) && item.id !== streamingMessageId && !isTyping} /> : null}
-      {item.role === 'ai' && item.plan ? <PlanBlock plan={item.plan} /> : null}
-      <MessageBubble
-        message={item}
-        earlierMessages={messages.slice(0, index)}
-        laterMessages={messages.slice(index + 1)}
-        blockAnswerInteraction={blockAnswerInteraction}
-        onSendMessage={sendMessage}
-        animateEntry={!item.restored && !initialMessageIds.has(item.id)}
-        isStreaming={item.id === streamingMessageId}
-        onBreakdownConfirmed={handleBreakdownConfirmed}
-        onActionChipClick={handleActionChipClick}
-        onPendingOperationRevise={revisePendingOperationForBubble}
-        onPendingOperationRefresh={refreshPendingOperationForBubble}
-        onPendingOperationConfirmExecute={confirmAndExecutePendingOperation}
-        onPendingOperationPrepareStepUp={prepareStepUpForBubble}
-        onPendingOperationVerifyStepUp={verifyStepUpForBubble}
-      />
-      {hasToolTrace(item) ? <ThinkingTrace steps={unplannedToolSteps(item.plan, item.toolSteps)} running={false} /> : null}
-      {item.proactiveItem ? <ProactiveAction isOnline={chat.isOnline} item={item.proactiveItem} acted={item.proactiveActed ?? false} onSend={sendMessage} /> : null}
-      {offersFollowUps(item, messages.at(-1), canShowFollowUps) ? <FollowUpChips followUps={item.followUps ?? []} followUpContext={item.followUpContext} onSelect={(text) => void sendMessage(text, 'followUp')} /> : null}
-      </View>
+        <ConversationTurn item={item} context={messageContexts[index]} last={index === messages.length - 1} streamingMessageId={streamingMessageId} isTyping={isTyping} isOnline={chat.isOnline} blockAnswerInteraction={blockAnswerInteraction} sendMessage={sendMessage} handleBreakdownConfirmed={handleBreakdownConfirmed} revisePendingOperationForBubble={revisePendingOperationForBubble} refreshPendingOperationForBubble={refreshPendingOperationForBubble} confirmAndExecutePendingOperation={confirmAndExecutePendingOperation} prepareStepUpForBubble={prepareStepUpForBubble} verifyStepUpForBubble={verifyStepUpForBubble} canShowFollowUps={canShowFollowUps}
+          claimAnnouncement={claimAnnouncement} initialMessageIds={initialMessageIds} initialStreamingMessageId={initialStreamingMessageId} onActionChipClick={handleActionChipClick} styles={styles} />
       </View>
     ),
     [
@@ -598,6 +621,7 @@ export function AstraConversation({ chat }: Readonly<{ chat: ChatController }>) 
       holdLastTurn,
       initialStreamingMessageId,
       messages,
+      messageContexts,
       canShowFollowUps,
       sendMessage,
       blockAnswerInteraction,
@@ -608,7 +632,6 @@ export function AstraConversation({ chat }: Readonly<{ chat: ChatController }>) 
       isTyping,
       verifyStepUpForBubble,
       styles,
-      t,
     ],
   );
 
@@ -617,7 +640,7 @@ export function AstraConversation({ chat }: Readonly<{ chat: ChatController }>) 
   const [threadMoved, setThreadMoved] = useState(false)
   const feedHandlers = useFeedHandlers({ onEdge: setThreadMoved, beforeOrder, historyBusy, threadScroll, history, pendingVisible, pendingReplyRef, keyboardScroll, initialScrollPending, flatListRef })
   const [peek, setPeek] = useState(false)
-  const { rest, layout, feedMounted, feedDisplay, onHistory } = useConversationFlags({ chat, askOpen: ask.open, peek, setPeek, showSuggestions, messageCount: messages.length })
+  const { rest, layout, feedMounted, feedDisplay, onHistory } = useConversationFlags({ chat, askOpen: ask.open, peek, setPeek, showSuggestions, messageCount: messages.length, atOpen: { ids: initialMessageIds, streamingId: initialStreamingMessageId } })
   const underLibrary = underLibraryProps(libraryOpen)
 
   return (

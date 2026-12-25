@@ -18,13 +18,13 @@ type WebListRowProps = Omit<ListRowProps, 'onClick'> & {
   personalWrap?: boolean
 }
 
-function RowText({ title, textMode, titleTranslate, description, personalExpanded, personalTextInsetStart, personalWrap }: Readonly<Pick<WebListRowProps, 'title' | 'textMode' | 'titleTranslate' | 'description' | 'personalExpanded' | 'personalTextInsetStart' | 'personalWrap'>>) {
+function RowText({ title, textMode, titleTranslate, description, wrapDescription, personalExpanded, personalTextInsetStart, personalWrap }: Readonly<Pick<WebListRowProps, 'title' | 'textMode' | 'titleTranslate' | 'description' | 'wrapDescription' | 'personalExpanded' | 'personalTextInsetStart' | 'personalWrap'>>) {
   const personal = textMode === 'personal'
   const flush = personalTextInsetStart === false
   return (
     <span className="k-txt">
       <b data-slot={personal ? undefined : 'list-row-title'} translate={titleTranslate}>{personal ? <PersonalText data-slot="list-row-title" expanded={personalExpanded} wrapLongWords={personalWrap} flush={flush}>{title}</PersonalText> : titleTranslate ? title : <OrbitNameText text={title} />}</b>
-      {description ? <small data-slot={personal && typeof description === 'string' ? undefined : 'list-row-description'}>{personal && typeof description === 'string' ? <PersonalText data-slot="list-row-description" expanded={personalExpanded} wrapLongWords={personalWrap} flush={flush}>{description}</PersonalText> : typeof description !== 'string' ? description : <OrbitNameText text={description} />}</small> : null}
+      {description ? <small data-slot={personal && typeof description === 'string' ? undefined : 'list-row-description'}>{personal && typeof description === 'string' ? <PersonalText data-slot="list-row-description" expanded={personalExpanded} unclamped={wrapDescription} wrapLongWords={personalWrap} flush={flush}>{description}</PersonalText> : typeof description !== 'string' ? description : <OrbitNameText text={description} />}</small> : null}
     </span>
   )
 }

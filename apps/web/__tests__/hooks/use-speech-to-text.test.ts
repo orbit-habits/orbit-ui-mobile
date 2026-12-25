@@ -186,6 +186,16 @@ describe('useSpeechToText', () => {
       expect(result.current.error).toBeNull()
     })
 
+    it('opens one microphone when the person presses twice before the recording starts', async () => {
+      const { result } = renderHook(() => useSpeechToText())
+      await act(async () => { await Promise.all([result.current.startRecording(), result.current.startRecording()]) })
+      expect(getUserMedia).toHaveBeenCalledOnce()
+      expect(MockMediaRecorder.instances).toHaveLength(1)
+      await act(async () => { result.current.stopRecording() })
+      await act(async () => { await result.current.startRecording() })
+      expect(getUserMedia).toHaveBeenCalledTimes(2)
+    })
+
     it('tracks recording duration', async () => {
       vi.useFakeTimers()
       const { result } = renderHook(() => useSpeechToText())

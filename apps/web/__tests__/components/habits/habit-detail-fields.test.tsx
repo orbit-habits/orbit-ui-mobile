@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { NextIntlClientProvider } from 'next-intl'
 import en from '@orbit/shared/i18n/en.json'
@@ -32,6 +32,22 @@ describe.each(['en', 'pt-BR'])('habit read facts in %s', (locale) => {
     expect(rows).toHaveLength(3)
     for (const row of rows) fireEvent.click(row.closest('button')!)
     expect(onEdit).toHaveBeenCalledTimes(3)
+  })
+
+  it('asks for the kind of the reminder when the habit has no time, and for the minutes before when it has one', () => {
+    const { messages, onEdit } = renderFields(locale, createMockHabit({ dueTime: null }))
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(messages.habits.detail.reminders) }))
+    expect(onEdit).toHaveBeenLastCalledWith('reminderKind')
+    cleanup()
+    const timed = renderFields(locale, createMockHabit({ dueTime: '08:00' }))
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(messages.habits.detail.reminders) }))
+    expect(timed.onEdit).toHaveBeenLastCalledWith('reminder')
+  })
+
+  it('says which day each reminder rings', () => {
+    const { messages } = renderFields(locale, createMockHabit({ dueTime: null, reminderEnabled: true, reminderTimes: [], scheduledReminders: [{ when: 'day_before', time: '20:00' }, { when: 'same_day', time: '08:00' }] }))
+    const detail = messages.habits.detail
+    expect(screen.getByText(`20:00 ${detail.reminderDayBefore} · 08:00 ${detail.reminderSameDay}`)).toBeInTheDocument()
   })
 
   it('does not fail when an older response gives the start as a full instant', () => {

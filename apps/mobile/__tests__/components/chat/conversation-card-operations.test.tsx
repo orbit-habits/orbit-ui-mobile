@@ -10,6 +10,7 @@ import { __emitKeyboardEvent } from '../../../test-mocks/react-native'
 import { Composer } from '@/components/shell/composer'
 import { usePendingOperationExecution } from '@/hooks/use-pending-operation-execution'
 import { AstraConversation } from '@/components/chat/conversation'
+import { useChatStore } from '@/stores/chat-store'
 import { breakdownSubHabits, makeActionResult, makeAgentOperationResult, makeBulkCreateResponse, makeClarificationPreviewMessage, makeHeldHabitMessage } from '@orbit/shared/test-support/chat-fixtures'
 vi.mock('expo-crypto', () => ({ randomUUID: () => '11111111-1111-4111-8111-111111111111' }))
 
@@ -110,7 +111,7 @@ async function start(operation: CardOperation) {
   await act(async () => { await vi.waitFor(() => expect(mutations[operation]).toHaveBeenCalled()) })
 }
 function expectBusy(busy: boolean) { expect(tree.root.findAll(node => node.type === FlatList)[0]!.props.accessibilityState).toEqual({ busy }) }
-beforeEach(() => { vi.clearAllMocks(); viewport.offset = 163.5; viewport.height = 1400; viewport.visibleHeight = 500 })
+beforeEach(() => { vi.clearAllMocks(); useChatStore.setState({ breakdownCards: {} }); viewport.offset = 163.5; viewport.height = 1400; viewport.visibleHeight = 500 })
 afterEach(() => { void act(() => tree.unmount()); vi.unstubAllGlobals() })
 
 it.each(cardOperations.flatMap(operation => [false, true].map(failure => ({ operation, failure }))))('reports $operation busy until settlement (failure=$failure)', async ({ operation, failure }) => {

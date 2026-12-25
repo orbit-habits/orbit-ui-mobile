@@ -112,17 +112,41 @@ export class Phone {
     follow();
   }
 
-  /** The day turns with a drag, a wheel, or a tap on a habit. */
+  /** The day turns with a drag, a wheel, or a tap on a habit. The ring follows the finger one to one, goes on with its speed and stops on the nearest habit. */
   spin(dial) {
     if (!dial) return;
-    const turn = (step) => { const k = Math.max(0, Math.min(dial.querySelectorAll(".moon").length - 1, Number(dial.dataset.front) + step)); if (k !== Number(dial.dataset.front)) turnDial(dial, k); };
-    let from = null;
-    let sum = 0;
-    dial.addEventListener("pointerdown", (e) => { from = e.clientY; dial.moved = false; });
-    dial.addEventListener("pointermove", (e) => { if (from === null) return; const d = from - e.clientY; if (Math.abs(d) > 44) { dial.moved = true; turn(Math.sign(d)); from = e.clientY; } });
-    for (const end of ["pointerup", "pointerleave", "pointercancel"]) dial.addEventListener(end, () => { from = null; });
-    dial.addEventListener("wheel", (e) => { e.preventDefault(); sum += e.deltaY; if (Math.abs(sum) > 50) { turn(Math.sign(sum)); sum = 0; } }, { passive: false });
+    const STEP = 46;
+    const TAP = 8;
+    const last = () => dial.querySelectorAll(".moon").length - 1;
+    const inside = (spot) => Math.max(0, Math.min(last(), spot));
+    let hold = null;
+    let spot = 0;
+    let idle = 0;
+    dial.addEventListener("pointerdown", (e) => { hold = { y: e.clientY, from: Number(dial.dataset.front), at: e.clientY, time: e.timeStamp, speed: 0 }; dial.moved = false; });
+    dial.addEventListener("pointermove", (e) => {
+      if (!hold) return;
+      const way = (hold.y - e.clientY) / this.zoom();
+      if (!dial.moved) { if (Math.abs(way) < TAP) return; dial.moved = true; dial.setPointerCapture(e.pointerId); }
+      const passed = Math.max(1, e.timeStamp - hold.time);
+      hold = { ...hold, at: e.clientY, time: e.timeStamp, speed: (hold.at - e.clientY) / this.zoom() / passed };
+      spot = inside(hold.from + way / STEP);
+      turnDial(dial, spot, true);
+    });
+    for (const end of ["pointerup", "pointercancel"]) dial.addEventListener(end, (e) => {
+      if (hold && dial.moved) turnDial(dial, Math.round(inside(spot + (e.timeStamp - hold.time < 60 ? hold.speed * 160 : 0) / STEP)));
+      hold = null;
+    });
+    dial.addEventListener("wheel", (e) => {
+      e.preventDefault();
+      if (!idle) spot = Number(dial.dataset.front);
+      clearTimeout(idle);
+      spot = inside(spot + Math.max(-1, Math.min(1, e.deltaY / STEP)));
+      turnDial(dial, spot, true);
+      idle = setTimeout(() => { idle = 0; turnDial(dial, Math.round(spot)); }, 140);
+    }, { passive: false });
   }
+  /** How large the page draws this phone. */
+  zoom() { return this.screen.getBoundingClientRect().width / this.screen.offsetWidth; }
 
   go(id, way = "in") {
     if (id === "-") { id = this.way.pop() ?? "today"; way = "out"; } else if (byId.has(id)) {
@@ -143,6 +167,8 @@ export class Phone {
   press(event) {
     const hit = event.target.closest("[data-check],[data-log],[data-switch],[data-turn],[data-front-of],[data-mode],[data-go],[data-add],.views button,.words button,.week button,.stepper .ib");
     if (!hit || !this.screen.contains(hit)) return;
+    // A drag that starts on a button turns the wheel, and the button stays as it is.
+    if (hit.closest("[data-dial]")?.moved) return;
     if (hit.dataset.mode !== undefined) { talk.dispatchEvent(new CustomEvent("mode")); return; }
     if (hit.dataset.switch !== undefined) {
       const on = hit.getAttribute("aria-checked") !== "true";
@@ -151,7 +177,7 @@ export class Phone {
       return;
     }
     if (hit.dataset.turn) { const list = JSON.parse(hit.dataset.turn); hit.textContent = list[(list.indexOf(hit.textContent) + 1) % list.length]; if (this.act) this.act.fresh = true; return; }
-    if (hit.dataset.frontOf) { const dial = hit.closest("[data-dial]"); if (dial.moved) return; if (hit.dataset.frontOf !== dial.dataset.front) { turnDial(dial, Number(hit.dataset.frontOf)); return; } if (hit.dataset.kids !== undefined) { turnKids(dial, Number(hit.dataset.frontOf)); return; } }
+    if (hit.dataset.frontOf) { const dial = hit.closest("[data-dial]"); if (hit.dataset.frontOf !== dial.dataset.front) { turnDial(dial, Number(hit.dataset.frontOf)); return; } if (hit.dataset.kids !== undefined) { turnKids(dial, Number(hit.dataset.frontOf)); return; } }
     if (hit.dataset.check !== undefined) { this.check(hit); return; }
     if (hit.dataset.log !== undefined) {
       const on = hit.classList.toggle("is");

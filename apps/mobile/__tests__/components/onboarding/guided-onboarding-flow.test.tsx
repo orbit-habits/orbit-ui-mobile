@@ -172,6 +172,23 @@ describe.each([{ language: 'en', messages: en }, { language: 'pt-BR', messages: 
     expect(heading(tree)).toContain(flow.sentence.want)
   })
 
+  it('keeps no set time on the first walk, and does not ask for the hour again after a step back', async () => {
+    useOnboardingDraftStore.setState({ introSeen: true })
+    const tree = await mount()
+    const none = () => hosts(tree).find((node) => node.props.accessibilityRole === 'radio' && textOf(node) === guided.time.none)?.props.accessibilityState
+    await typePhrase(tree, messages, language === 'en' ? 'Meditate' : 'Meditar')
+    await press(tree, guided.mode.oneTime)
+    expect(none()).toMatchObject({ checked: false })
+    await press(tree, guided.time.none)
+    expect(none()).toMatchObject({ checked: true })
+    await press(tree, flow.continue)
+    await press(tree, flow.back)
+    expect(none()).toMatchObject({ checked: true })
+    await press(tree, flow.continue)
+    await press(tree, flow.create)
+    expect(mocks.createHabit.mock.calls[0]?.[0]).not.toMatchObject({ dueTime: '08:00' })
+  })
+
   it('fills the phrase and advances in one press of a starter', async () => {
     useOnboardingDraftStore.setState({ introSeen: true })
     const tree = await mount()

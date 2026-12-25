@@ -10,7 +10,7 @@ vi.mock('next-intl', () => ({ useTranslations: () => (key: string) => key }))
 vi.mock('@/components/navigation/notification-bell', () => ({ NotificationBell: () => null }))
 
 const props: TodayDateControlProps = {
-  dayName: 'Monday', numericDate: '01/01', isTodaySelected: true, nextDisabled: false,
+  dayName: 'Monday', numericDate: '01/01', rowDate: { weekday: '', date: '01/01' }, isTodaySelected: true, nextDisabled: false,
   previousLabel: 'Previous', goToTodayLabel: 'Today', nextLabel: 'Next',
   moreLabel: 'Options', selectLabel: 'Select', collapseLabel: 'Collapse', allCollapsed: false,
   refreshLabel: 'Refresh', completedLabel: 'Completed', showCompleted: false, isFetching: false,

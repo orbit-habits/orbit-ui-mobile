@@ -173,6 +173,15 @@ export function isHabitDailySchedule(
   return days.length === 0 && !isFlexible && frequencyUnit === 'Day' && frequencyQuantity === 1
 }
 
+export type HabitRepeatMode = 'days' | 'unit' | 'times'
+
+/** The way of the repeat step that a schedule belongs to. The app stores chosen days as one repeat a day, so a daily repeat opens on the days, and `every` tells that the person asked for a count of days instead. */
+export function habitRepeatMode({ days, every = false, flexible, quantity, unit }: Readonly<{ days: readonly string[]; every?: boolean; flexible: boolean; quantity: number | null; unit: FrequencyUnit | null }>): HabitRepeatMode {
+  if (flexible) return 'times'
+  if (unit === null || days.length > 0) return 'days'
+  return every || unit !== 'Day' || (quantity ?? 1) > 1 ? 'unit' : 'days'
+}
+
 export function toggleHabitDaySelection(
   days: readonly string[],
   day: string,
@@ -402,6 +411,7 @@ export interface HabitFormController {
   resolveSetupProposal: () => void
   resolveSubHabitProposal: () => void
   releaseDueTime: () => void
+  releaseCadenceChoice: () => void
   releaseEmojiChoice: () => void
   reconcilePhraseOwnership: (read: HabitPhraseRead) => void
   readPhrase: (enabled: boolean, read: HabitPhraseRead) => void
@@ -463,6 +473,7 @@ export function createHabitFormController({
     resolveSetupProposal: (): void => resolveSection('setup'),
     resolveSubHabitProposal: (): void => resolveSection('subHabits'),
     releaseDueTime: (): void => releaseOwnership('dueTime'),
+    releaseCadenceChoice: (): void => target.setOwnership(releaseHabitChoice(target.getOwnership(), 'cadence')),
     releaseEmojiChoice: (): void => target.setOwnership(releaseHabitChoice(target.getOwnership(), 'emoji')),
     reconcilePhraseOwnership: (read): void => {
       const ownership = target.getOwnership()

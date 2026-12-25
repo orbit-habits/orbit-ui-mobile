@@ -164,7 +164,6 @@ function RootLayoutNav() {
   const { count: totalHabitCount, isLoaded: habitCountLoaded } = useHabitCountLoaded()
   const { savedTheme, currentScheme } = useAppTheme()
   const setShowCreateModal = useUIStore((s) => s.setShowCreateModal)
-  const lastDestination = useUIStore((s) => s.lastDestination)
   const activeView = useUIStore((s) => s.activeView)
   const setLastDestination = useUIStore((s) => s.setLastDestination)
   const astraConversationOpen = useUIStore((s) => s.astraConversationOpen)
@@ -172,7 +171,7 @@ function RootLayoutNav() {
   const offlineNotice = useOfflineNoticeContent()
   const topSegment = segments[0] as string | undefined
   const isNotFound = topSegment === '+not-found'
-  const shellChrome = resolveShellChrome(pathname, lastDestination)
+  const shellChrome = resolveShellChrome(pathname)
   const pageComposerSlot = usePageComposerSlot((state) => state.slot)
   const destination = resolveShellDestination(pathname)
   useEffect(() => {
@@ -357,6 +356,7 @@ function GlobalOverlays({
   profile: ReturnType<typeof useProfile>['profile']
   signedIn: boolean
 }>) {
+  const pathname = usePathname()
   const canViewGamification = profile?.canViewGamification ?? false
   const gamification = useGamificationProfile(canViewGamification)
   const { clearLevelUp, leveledUp, newLevel } = gamification
@@ -442,6 +442,7 @@ function GlobalOverlays({
 
   return (
     <OverlayLayer
+      onboardingCovered={pathname === '/terms' || pathname === '/privacy'}
       signedIn={signedIn}
       hasCompletedOnboarding={profile?.hasCompletedOnboarding ?? false}
       showRetainedOnboarding={showRetainedOnboarding}

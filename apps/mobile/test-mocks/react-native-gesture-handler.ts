@@ -72,7 +72,10 @@ export const Touchable = createHostComponent('Touchable')
 function createPanGestureBuilder() {
   const builder = {
     activeOffsetX: () => builder,
+    activeOffsetY: () => builder,
+    failOffsetX: () => builder,
     failOffsetY: () => builder,
+    onStart: () => builder,
     onEnd: () => builder,
     onUpdate: () => builder,
     onBegin: () => builder,

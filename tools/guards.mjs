@@ -11,6 +11,7 @@ const GUARDS = {
   "the mobile app uses only the fonts of DESIGN.md": none("[Rr]ubik", "apps/mobile"),
   "the apps use the color and size tokens": none("--slate-|transition-all|\\bh-screen\\b", "apps/web/*.tsx", "apps/web/*.css", "apps/mobile/*.tsx", ":!*/__tests__/*", ":!*.test.tsx", ":!*/globals.css"),
   "the apps have no decorative gradient": ["node", ["tools/check-gradients.mjs"]],
+  "no style looks up from the pointer to its parents": none(":has\\([^{]*:(hover|active)[^{]*\\)[^{]*\\{|has-\\[[^]]*:(hover|active)", "apps/web/*.css", "apps/web/*.tsx"),
   "the padding follows the scale": ["node", ["eslint-rules/_spacing-contract.cjs"]],
   "the text follows BRAND.md": ["node", ["tools/check-copy.mjs", "--check"]],
   "the text has no new long dash": ["node", ["tools/check-dashes.mjs", "--check-baseline"]],

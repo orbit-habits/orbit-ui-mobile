@@ -1,6 +1,7 @@
 import { appendLiveText } from '../chat/final-message'
 import type { ProactiveItem } from '../types/proactive'
 import type { ChatMessage } from '../types/chat'
+import type { BreakdownDraftHabit, BreakdownItemResult } from '../hooks/breakdown-suggestion-core'
 
 type ChatStoreSet = {
   (partial: Partial<ChatStoreState> | ((state: ChatStoreState) => Partial<ChatStoreState>), replace?: false): void
@@ -13,7 +14,17 @@ export interface QueuedPrompt {
   send: () => Promise<boolean>
 }
 
+export interface BreakdownCard {
+  habits: BreakdownDraftHabit[]
+  results: Record<string, BreakdownItemResult>
+  rejected: boolean
+  createAsParent: boolean
+  isSubmitting: boolean
+}
+
 export interface ChatStoreState {
+  breakdownCards: Record<string, BreakdownCard>
+  changeBreakdownCard: (key: string, change: (card: BreakdownCard | undefined) => BreakdownCard) => void
   conversationId: string | null
   serverConversationId: string | null
   conversationBeforeOrder: number | string | null
@@ -74,6 +85,8 @@ export function selectComposerChat({ messages, isTyping, queuedPrompts, queuePau
 
 export function createChatStoreState(set: ChatStoreSet): ChatStoreState {
   return {
+    breakdownCards: {},
+    changeBreakdownCard: (key, change) => set(state => ({ breakdownCards: { ...state.breakdownCards, [key]: change(state.breakdownCards[key]) } })),
     conversationId: null,
     serverConversationId: null,
     conversationBeforeOrder: null,

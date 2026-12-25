@@ -3,6 +3,7 @@
 import { PersonalText } from '@/components/ui/personal-text'
 import { PersonalTextAction } from '@/components/ui/personal-text-action'
 
+import { Skeleton } from '@/components/ui/skeleton'
 import { useId, useState } from 'react'
 import { useTranslations } from 'next-intl'
 import { ChevronDown } from '@/components/ui/icons'
@@ -28,15 +29,9 @@ export function SupportReplyEmail({ email }: Readonly<{ email: string }>) {
           <span id={`${id}-label`}>{t('profile.support.email')}</span>
           {email ? <ChevronDown size={20} strokeWidth={1.5} aria-hidden className={expanded ? 'shrink-0 rotate-180' : 'shrink-0'} /> : null}
         </span>
-        <PersonalText
-          expanded={expanded}
-          id={`${id}-value`}
-          translate="no"
-          role="body"
-          fill
-        >
-          {email}
-        </PersonalText>
+        {email
+          ? <PersonalText expanded={expanded} id={`${id}-value`} translate="no" role="body" fill>{email}</PersonalText>
+          : <span id={`${id}-value`} aria-hidden="true" className="block h-6 w-48 max-w-full overflow-hidden rounded-[var(--r-well)]"><Skeleton variant="fill" grouped /></span>}
       </button>} />
       <p id={`${id}-hint`} className="text-sm leading-[1.5] text-[var(--fg-3)]">
         {t('profile.support.emailLockedReason')}

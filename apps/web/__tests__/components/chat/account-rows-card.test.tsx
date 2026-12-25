@@ -1,7 +1,7 @@
 import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { BlockFrameProps } from '@orbit/shared/contracts/blocks'
 import { AccountRowsCard } from '@/components/chat/account-rows-card'
 import { expectCopyStateIcon } from '@/__tests__/support/copy-state-icon'
@@ -88,6 +88,31 @@ describe('Astra account rows on web', () => {
     const { container } = render(<AccountRowsCard accountRows={{ kind: 'referral', surfaceId: 'profile', rows: [], referralCode: 'ORBIT123' }} />)
     const transitionClass = [...container.querySelector('[data-icon-swap="copy"]')!.classList].find(name => name.startsWith('transition-['))!
     expect(transitionClass.slice('transition-['.length, -1).split(',')).toContain('scale')
+  })
+
+  it('says nothing when the person closes the share sheet, and says a failed share', async () => {
+    render(<AccountRowsCard accountRows={{ kind: 'referral', surfaceId: 'profile', rows: [], referralLink: 'https://example.com/r/ORBIT123' }} />)
+    const share = () => act(async () => { fireEvent.click(screen.getByRole('button', { name: 'chat.account.share' })) })
+    mocks.share.mockRejectedValueOnce(new DOMException('Share canceled', 'AbortError'))
+    await share()
+    expect(screen.getByRole('status')).toBeEmptyDOMElement()
+    mocks.share.mockRejectedValueOnce(new Error('Failed'))
+    await share()
+    expect(screen.getByRole('status')).toHaveTextContent('chat.account.shareError')
+  })
+
+  it.each([
+    { name: 'code', button: 'chat.account.copy', said: 'chat.account.copied', share: mocks.share },
+    { name: 'link', button: 'referral.drawer.copyLink', said: 'referral.drawer.linkCopied', share: undefined },
+  ])('takes the word for a copied $name back after 2 seconds', async ({ button, said, share }) => {
+    vi.useFakeTimers()
+    Object.defineProperty(navigator, 'share', { configurable: true, value: share })
+    render(<AccountRowsCard accountRows={{ kind: 'referral', surfaceId: 'profile', rows: [], referralCode: 'ORBIT123', referralLink: 'https://example.com/r/ORBIT123' }} />)
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: button })) })
+    expect(screen.getByRole('status')).toHaveTextContent(said)
+    act(() => { vi.advanceTimersByTime(2000) })
+    expect(screen.getByRole('status')).toBeEmptyDOMElement()
+    vi.useRealTimers()
   })
 
   it('offers link copy when browser sharing is unavailable', async () => {

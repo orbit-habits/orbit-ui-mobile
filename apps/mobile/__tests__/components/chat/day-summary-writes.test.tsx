@@ -64,6 +64,8 @@ it('writes the retained displayed day after account midnight while it is still d
   await act(async () => { (control.props.onPress as () => void)(); await new Promise(resolve => setTimeout(resolve, 10)) })
   expect(performQueuedApiMutation).toHaveBeenCalledWith(expect.objectContaining({ endpoint: API.habits.log('habit-1'), method: 'POST', payload: { date } }))
   expect(view.root.findAll(node => node.props.accessibilityLabel === 'chat.habitList.unlog:{"name":"Habit 1"}').length).toBeGreaterThan(0)
+  const wheel = view.root.findAll(node => typeof node.type === 'string' && node.props.accessibilityRole === 'progressbar')[0]!
+  expect(wheel.findAll(node => typeof node.type === 'string' && StyleSheet.flatten(node.props.style as never)?.opacity === 0.6)).toHaveLength(1)
   expect(client.getQueryData<HabitScheduleItem[]>(key)?.[0]?.isLoggedInRange).toBe(true)
   await act(() => view.unmount()); client.clear()
 })

@@ -18,7 +18,7 @@ vi.mock('react-i18next', () => ({
 const api = vi.hoisted(() => ({ request: vi.fn() }))
 vi.mock('@/lib/api-client', () => ({ apiClient: api.request }))
 
-vi.mock('expo-router', () => ({ useRouter: () => ({ push: vi.fn() }) }))
+vi.mock('expo-router', () => { const router = { push: vi.fn() }; return { useRouter: () => router, Link: () => null } })
 vi.mock('@/components/shell/composer', () => ({ Composer: () => null }))
 vi.mock('@/components/goals/goal-page-overlay', () => ({ GoalPageOverlay: () => null }))
 vi.mock('@/components/message-bubble', () => ({
@@ -242,4 +242,46 @@ it('announces block-only completion once and keeps the completed trace after the
   expect(order.map(node => node.type === 'MessageBubbleStub' ? 'answer' : 'trace')).toEqual(['answer', 'trace'])
   await act(async () => { tree.update(<AstraConversation chat={chat} />); await Promise.resolve() })
   expect(politeRegions().filter(node => renderedText(node.props.children) === 'chat.replyReady')).toHaveLength(1)
+})
+
+const asked: ChatMessage = { id: 'asked', role: 'user', content: 'Como foi minha semana?', timestamp: new Date() }
+const answer: ChatMessage = { id: 'answer', role: 'ai', content: 'Uma boa semana.', timestamp: new Date() }
+
+function limitedChat(messages: ChatMessage[], state: Partial<ChatController> = {}): ChatController {
+  return { ...buildChat(), messages, atMessageLimit: false, isOnline: true, limitTitle: 'limit', limitLine: 'line', ...state }
+}
+const threads = () => tree.root.findAll(node => node.type === FlatList).length
+
+it.each([
+  { name: 'after the conversation opened', opened: [] as ChatMessage[], streaming: null },
+  { name: 'while the conversation opened', opened: [asked, answer], streaming: 'answer' },
+])('keeps the last answer of the allowance on the screen when it started $name', ({ opened, streaming }) => {
+  mount(limitedChat(opened, { streamingMessageId: streaming }))
+  update(limitedChat([asked, answer], { atMessageLimit: true }))
+  expect(threads()).toBe(1)
+})
+
+it.each([
+  { name: 'at the limit from the start', first: { atMessageLimit: true } },
+  { name: 'when the allowance loads after it', first: {} },
+])('shows the limit to a person who opens an older conversation $name', ({ first }) => {
+  mount(limitedChat([asked, answer], first))
+  update(limitedChat([asked, answer], { atMessageLimit: true }))
+  expect(threads()).toBe(0)
+})
+
+it('draws no turn again while the person types', () => {
+  const drawn = { turns: 0 }
+  const messages = Array.from({ length: 4 }, (_, index) => Object.defineProperty(
+    { id: `turn-${index}`, role: index % 2 ? 'ai' : 'user', content: `Turn ${index}`, timestamp: new Date() } as ChatMessage,
+    'proactiveItem', { enumerable: true, get: () => { drawn.turns += 1; return undefined } }))
+  const chat = { ...buildChat(), messages }
+  const typed = (value: string): ChatController => ({ ...chat, sendMessage: vi.fn(), composerProps: { ...chat.composerProps, value } })
+  mount(typed(''))
+  update(typed('H'))
+  const before = drawn.turns
+  expect(before).toBeGreaterThan(0)
+  update(typed('He'))
+  update(typed('Hel'))
+  expect(drawn.turns - before).toBe(0)
 })

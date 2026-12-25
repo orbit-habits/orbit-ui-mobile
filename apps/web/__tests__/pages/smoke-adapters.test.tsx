@@ -216,7 +216,9 @@ function Logging({ page, success = true, completed = false, loggable = true }: {
 }) {
   const [done, setDone] = useState(completed)
   const [front, setFront] = useState('habit-1')
+  const [daySeen, setDaySeen] = useState(false)
   const t = useTranslations()
+  if (done && !daySeen) return <button type="button" onClick={() => setDaySeen(true)}>{t('today.return.seeDay')}</button>
   return <>
     <DayDial habits={[{ id: 'habit-1', emoji: '', title: 'Smoke log', done, loggable }]} front={front} label={t('today.dial.label')}
       onFront={setFront} onOpen={() => {}} onToggleParts={() => {}}

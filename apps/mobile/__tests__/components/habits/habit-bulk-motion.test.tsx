@@ -21,7 +21,7 @@ const ROWS = Array.from({ length: 50 }, (_, index) => `habit-${index}`)
 
 function Rows({ done, exiting = false }: Readonly<{ done: boolean; exiting?: boolean }>) {
   return <BulkMotionScope scope="2026-11-13">{ROWS.map((id) => (
-    <HabitListMotionRow key={id} id={id} phase={exiting ? 'exit' : 'present'} offset={null} itemIds={ROWS} measure={() => {}}>
+    <HabitListMotionRow key={id} id={id} phase={exiting ? 'exit' : 'present'} shift={0} turn={0} measure={() => {}}>
       <HabitCheck status={done ? 'done' : 'empty'} label={id} />
     </HabitListMotionRow>
   ))}</BulkMotionScope>

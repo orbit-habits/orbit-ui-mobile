@@ -1,4 +1,5 @@
 import { useSheetTokens } from '@/components/kit/paper'
+import { Caption } from '@/components/kit/words'
 import { StructuredPreviewField } from './structured-preview-field'
 import { AstraOffer } from './astra-offer'
 import { ApiKeyReveal } from '@/components/profile/api-key-create-flow'
@@ -216,7 +217,7 @@ function StepUpVerificationSheet({
       </ActionRow>}
     >
       <OtpInput label={t('stepUp.codeLabel')} value={code} onChange={setCode} error={error} hint={t('stepUp.codeHint')} disabled={verifying || !open} />
-      <Text>{t('stepUp.neverShare')}</Text>
+      <Caption>{t('stepUp.neverShare')}</Caption>
     </Sheet>
   )
 }
