@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import type { JwtSessionPayload } from './jwt-session'
+import { captureError } from './sentry'
 
 // WHY: a phone clock ahead of the API read each fresh token as expired and refreshed it every 30 seconds: https://github.com/thomasluizon/orbit-tickets/issues/3115
 const OFFSET_KEY = 'orbit:server-clock-offset'
@@ -13,7 +14,7 @@ export function learnServerClock(payload: JwtSessionPayload | null, receivedAt =
   if (typeof payload?.iat !== 'number') return
   offsetMs = receivedAt - payload.iat * 1000
   learned = true
-  void AsyncStorage.setItem(OFFSET_KEY, String(offsetMs)).catch(() => undefined)
+  void AsyncStorage.setItem(OFFSET_KEY, String(offsetMs)).catch(captureError)
 }
 
 /** Reads the offset that an earlier start learned, so a saved token reads right before the first refresh of this start. */
@@ -23,7 +24,7 @@ export function loadServerClock(): Promise<void> {
       const value = saved === null ? Number.NaN : Number(saved)
       if (!learned && Number.isFinite(value)) offsetMs = value
     })
-    .catch(() => undefined)
+    .catch(captureError)
   return loading
 }
 
