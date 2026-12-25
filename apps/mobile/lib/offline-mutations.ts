@@ -915,7 +915,7 @@ export async function queueOrExecute<TOnlineResult, TQueuedResult>({
   const owner = captureOwner(isCurrent)
   const replayBlocked = isAutomaticReplayBlocked(mutation.type)
   const change = holdChange(() => owner.ownsSession() && !replayBlocked ? markQueuedMutation(mutation) : null)
-  const queueChange = async (queued: QueuedMutation) => {
+  const queueChange = async (queued: QueuedMutation): Promise<TQueuedResult> => {
     const { id, retained } = await queueHeldChange(change, queued)
     return queuedResultFactory?.(id, retained) ?? queuedResult as TQueuedResult
   }
