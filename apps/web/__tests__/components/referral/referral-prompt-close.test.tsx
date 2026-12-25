@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { SETTLE_DELAY_MS } from '@orbit/shared/utils'
 import { ReferralPrompt } from '@/components/referral/referral-prompt'
-import { useReferralPromptStore } from '@/stores/referral-prompt-store'
+import { useEngagementPromptStore } from '@/stores/referral-prompt-store'
 import { holdAccount } from '@/__tests__/support/account-change'
 
 vi.mock('next-intl', () => ({ useLocale: () => 'en', useTranslations: () => (key: string) => key }))
@@ -18,7 +18,7 @@ beforeEach(() => {
   vi.useFakeTimers()
   vi.stubGlobal('fetch', vi.fn())
   holdAccount('user-1')
-  useReferralPromptStore.setState({ promptedMilestoneKeys: [], lastPromptedAtIso: null, armedPrompt: null })
+  useEngagementPromptStore.setState({ promptedMilestoneKeys: [], lastPromptedAtIso: null, armedPrompt: null })
 })
 
 afterEach(() => {
@@ -34,7 +34,7 @@ describe('ReferralPrompt close control', () => {
         <ReferralPrompt />
       </QueryClientProvider>,
     )
-    await act(async () => useReferralPromptStore.getState().armReferralPrompt('level-3'))
+    await act(async () => useEngagementPromptStore.getState().armReferralPrompt('level-3'))
     await wait(SETTLE_DELAY_MS)
     expect(screen.getByRole('dialog', { name: 'referral.prompt.levelTitle' })).toBeInTheDocument()
 

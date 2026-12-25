@@ -98,7 +98,7 @@ vi.mock('@/hooks/use-gamification', () => ({
 vi.mock('@/hooks/use-timezone-auto-sync', () => ({ useTimezoneAutoSync: () => {} }))
 vi.mock('@/stores/referral-prompt-store', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/stores/referral-prompt-store')>()),
-  useReferralPromptStore: (selector: (value: Record<string, unknown>) => unknown) => selector({
+  useEngagementPromptStore: (selector: (value: Record<string, unknown>) => unknown) => selector({
     armReferralPrompt: vi.fn(), armMilestoneSharePrompt: vi.fn(), armConsentPrompt: vi.fn(),
   }),
 }))

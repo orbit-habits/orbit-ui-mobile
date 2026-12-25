@@ -28,7 +28,6 @@ function nameCalendarFacts(catalog: typeof en, stats: readonly { value: number; 
   calendarFactNames.clear()
   for (const stat of stats) {
     calendarFactNames.add(`${stat.value} ${stat.label}`)
-    calendarFactNames.add(`${catalog.calendar.emptyStat} ${stat.label}`)
   }
 }
 
@@ -112,7 +111,6 @@ it.each([en, ptBR].flatMap((catalog) => [320, 360, 384, 412].flatMap((width) => 
   let tree!: ReturnType<typeof TestRenderer.create> & { toJSON: () => Host; unmount: () => void }
   await TestRenderer.act(() => { tree = TestRenderer.create(<View>
     <CalendarStats stats={stats} />
-    <CalendarStats stats={stats} state="empty" emptyLabel={catalog.calendar.emptyStat} />
     <View style={{ padding: 16, gap: 12 }}>
       <FreezeBank banked={2} ceiling={3} usedThisMonth={1} daysTowardNext={4} earnRateDays={7}
         longestValue={123} longestLabel={catalog.progressScreen.streak.longest} tierValue={catalog.streakDisplay.detail.tierLegendary}
@@ -133,12 +131,12 @@ it.each([en, ptBR].flatMap((catalog) => [320, 360, 384, 412].flatMap((width) => 
   const layout = buildLayout(tree.toJSON(), fontScale, labels, figures)
   try {
     layout.calculateLayout(width, undefined, Yoga.DIRECTION_LTR)
-    expect(figures).toHaveLength(6)
+    expect(figures).toHaveLength(3)
     expect(labels.length).toBeGreaterThan(20)
     for (const label of labels) {
       const text = label.host.children?.filter((child): child is string => typeof child === 'string').join('')
       const nextCaption = text === catalog.progressScreen.streak.next
-      const calendarWords = [catalog.calendar.bestStreak, catalog.calendar.totalLogs, catalog.calendar.missedCount, catalog.calendar.emptyStat]
+      const calendarWords = [catalog.calendar.bestStreak, catalog.calendar.totalLogs, catalog.calendar.missedCount]
       const wrapsByDesign = calendarWords.includes(text ?? '') && (text ?? '').includes(' ')
       if (wrapsByDesign) expect(label.node.getComputedHeight(), text).toBeGreaterThanOrEqual(Math.ceil(label.intrinsic / label.node.getComputedWidth()) * (label.host.props.style ? Number((StyleSheet.flatten(label.host.props.style) as TextStyle).lineHeight ?? 20) : 20) * fontScale)
       else if (!nextCaption || fontScale <= 1.3) expect(label.node.getComputedWidth(), text).toBeGreaterThanOrEqual(label.intrinsic)
@@ -165,7 +163,6 @@ it.each([en, ptBR].flatMap((catalog) => [280, 311, 312, 320, 360, 384, 412].flat
   let tree!: ReturnType<typeof TestRenderer.create> & { toJSON: () => Host; unmount: () => void }
   await TestRenderer.act(() => { tree = TestRenderer.create(<View>
     <CalendarStats stats={stats} />
-    <CalendarStats stats={stats} state="empty" emptyLabel={catalog.calendar.emptyStat} />
   </View>) })
   const figures: { node: YogaNode; state: string }[] = []
   const labels: { node: YogaNode; intrinsic: number; host: Host }[] = []
@@ -174,7 +171,7 @@ it.each([en, ptBR].flatMap((catalog) => [280, 311, 312, 320, 360, 384, 412].flat
   const layout = buildLayout(tree.toJSON(), fontScale, labels, figures, false, config)
   try {
     layout.calculateLayout(width, undefined, Yoga.DIRECTION_LTR)
-    expect(figures).toHaveLength(6)
+    expect(figures).toHaveLength(3)
     for (const { node } of figures) {
       const value = node.getChild(0)
       const caption = node.getChild(1)
@@ -184,18 +181,15 @@ it.each([en, ptBR].flatMap((catalog) => [280, 311, 312, 320, 360, 384, 412].flat
       expect(value.getComputedHeight()).toBeGreaterThanOrEqual(kitType.fact.lineHeight * fontScale)
       expect(caption.getComputedHeight()).toBeCloseTo(Math.max(caption.getComputedHeight(), kitType.note.lineHeight * fontScale), 1)
     }
-    for (const offset of [0, 3]) {
-      const group = figures.slice(offset, offset + 3)
-      expect(group[0]!.node.getComputedLeft()).toBe(0)
-      for (let index = 1; index < group.length; index++) {
-        const previous = group[index - 1]!.node
-        const current = group[index]!.node
-        const besideIt = current.getComputedTop() === previous.getComputedTop() && current.getComputedLeft() >= previous.getComputedLeft() + previous.getComputedWidth()
-        const belowIt = current.getComputedTop() >= previous.getComputedTop() + previous.getComputedHeight()
-        expect(fontScale > 1.15 ? besideIt || belowIt : besideIt).toBe(true)
-      }
-      for (const { node } of group) expect(node.getComputedLeft() + node.getComputedWidth()).toBeLessThanOrEqual(width + 0.01)
+    expect(figures[0]!.node.getComputedLeft()).toBe(0)
+    for (let index = 1; index < figures.length; index++) {
+      const previous = figures[index - 1]!.node
+      const current = figures[index]!.node
+      const besideIt = current.getComputedTop() === previous.getComputedTop() && current.getComputedLeft() >= previous.getComputedLeft() + previous.getComputedWidth()
+      const belowIt = current.getComputedTop() >= previous.getComputedTop() + previous.getComputedHeight()
+      expect(fontScale > 1.15 ? besideIt || belowIt : besideIt).toBe(true)
     }
+    for (const { node } of figures) expect(node.getComputedLeft() + node.getComputedWidth()).toBeLessThanOrEqual(width + 0.01)
     for (const label of labels) {
       const text = label.host.children?.filter((child): child is string => typeof child === 'string').join('') ?? ''
       const whole = label.node.getComputedWidth() >= label.intrinsic

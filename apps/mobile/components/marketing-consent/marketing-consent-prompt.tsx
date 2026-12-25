@@ -8,7 +8,7 @@ import { useAccountScopedMutation } from '@/hooks/use-account-scoped-mutation'
 import { useProfile } from '@/hooks/use-profile'
 import { performQueuedApiMutation } from '@/lib/queued-api-mutation'
 import { useUIStore } from '@/stores/ui-store'
-import { useReferralPromptStore } from '@/stores/referral-prompt-store'
+import { useEngagementPromptStore } from '@/stores/referral-prompt-store'
 
 import { SETTLE_DELAY_MS } from '@orbit/shared/utils'
 
@@ -21,8 +21,8 @@ import { SETTLE_DELAY_MS } from '@orbit/shared/utils'
 export function MarketingConsentPrompt({ suppressed }: Readonly<{ suppressed: boolean }>) {
   const { t } = useTranslation()
   const { profile, patchProfile, invalidate } = useProfile()
-  const armedPrompt = useReferralPromptStore((s) => s.armedPrompt)
-  const markEngagementPrompted = useReferralPromptStore(
+  const armedPrompt = useEngagementPromptStore((s) => s.armedPrompt)
+  const markEngagementPrompted = useEngagementPromptStore(
     (s) => s.markEngagementPrompted,
   )
   const celebrationInFlight = useUIStore(

@@ -1339,7 +1339,6 @@
     "missedCount": "Not logged",
     "emptyMonth": "No habit was scheduled in this month.",
     "futureMonth": "This month has not arrived yet.",
-    "emptyStat": "no data",
     "loading": "Loading",
     "loadError": "Could not load the calendar. Please try again.",
     "dayDetail": {

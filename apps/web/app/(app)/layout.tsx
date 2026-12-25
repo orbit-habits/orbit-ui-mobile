@@ -33,7 +33,7 @@ import { getHeldAccountId, useAuthStore, useHeldAccountId } from '@/stores/auth-
 import { useHabitCountLoaded } from '@/hooks/use-habit-queries'
 import { useGamificationProfile } from '@/hooks/use-gamification'
 import { useUIStore } from '@/stores/ui-store'
-import { useReferralPromptStore } from '@/stores/referral-prompt-store'
+import { useEngagementPromptStore } from '@/stores/referral-prompt-store'
 import {
   getReferralLevelMilestone,
   getMilestoneShareAchievementKey,
@@ -496,11 +496,11 @@ function GlobalOverlays({
     useUIStore.getState().enqueueCelebration('level-up', { level: newLevel })
     clearLevelUp()
   }, [clearLevelUp, leveledUp, newLevel])
-  const armReferralPrompt = useReferralPromptStore((s) => s.armReferralPrompt)
-  const armMilestoneSharePrompt = useReferralPromptStore(
+  const armReferralPrompt = useEngagementPromptStore((s) => s.armReferralPrompt)
+  const armMilestoneSharePrompt = useEngagementPromptStore(
     (s) => s.armMilestoneSharePrompt,
   )
-  const armConsentPrompt = useReferralPromptStore((s) => s.armConsentPrompt)
+  const armConsentPrompt = useEngagementPromptStore((s) => s.armConsentPrompt)
   const showPendingPro = useOnboardingProPending()
   const completionQueued = useOnboardingCompletionQueue()
   const retainedOnboarding = useRetainedOnboardingGuard(

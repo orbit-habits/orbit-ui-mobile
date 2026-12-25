@@ -3,7 +3,7 @@ import { act } from 'react-test-renderer'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { SETTLE_DELAY_MS } from '@orbit/shared/utils'
 import { ReferralPrompt } from '@/components/referral/referral-prompt'
-import { useReferralPromptStore } from '@/stores/referral-prompt-store'
+import { useEngagementPromptStore } from '@/stores/referral-prompt-store'
 import { press, renderNavigation } from '../ui/navigation-render'
 
 vi.unmock('@/components/ui/sheet')
@@ -19,7 +19,7 @@ beforeEach(() => {
   vi.useFakeTimers()
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   vi.stubGlobal('fetch', vi.fn())
-  useReferralPromptStore.setState({ promptedMilestoneKeys: [], lastPromptedAtIso: null, armedPrompt: null })
+  useEngagementPromptStore.setState({ promptedMilestoneKeys: [], lastPromptedAtIso: null, armedPrompt: null })
 })
 
 afterEach(() => {
@@ -35,7 +35,7 @@ describe('ReferralPrompt close control (mobile)', () => {
       </QueryClientProvider>,
     )
     await act(async () => {
-      useReferralPromptStore.getState().armReferralPrompt('level-3')
+      useEngagementPromptStore.getState().armReferralPrompt('level-3')
       await Promise.resolve()
     })
     await wait(SETTLE_DELAY_MS)

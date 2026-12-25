@@ -175,7 +175,7 @@ vi.mock('@/stores/ui-store', async (importOriginal) => {
   ) }
 })
 vi.mock('@/stores/referral-prompt-store', () => ({
-  useReferralPromptStore: (selector: (state: Record<string, unknown>) => unknown) =>
+  useEngagementPromptStore: (selector: (state: Record<string, unknown>) => unknown) =>
     selector({
       armConsentPrompt: vi.fn(),
       armMilestoneSharePrompt: vi.fn(),

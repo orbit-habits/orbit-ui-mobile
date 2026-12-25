@@ -23,11 +23,4 @@ describe('CalendarStats (mobile)', () => {
     const texts = textsOf(<CalendarStats stats={stats} />)
     for (const word of ['5', '42', '3', 'Best streak', 'Logs', 'Missed']) expect(texts).toContain(word)
   })
-
-  it('states no data instead of zero for an empty month', () => {
-    const texts = textsOf(<CalendarStats stats={stats} state="empty" emptyLabel="no data" />)
-    expect(texts.filter((text) => text === 'no data')).toHaveLength(3)
-    expect(texts).not.toContain('42')
-    for (const word of ['Best streak', 'Logs', 'Missed']) expect(texts).toContain(word)
-  })
 })

@@ -132,7 +132,7 @@ vi.mock('@/lib/overlay-stack', () => ({ dismissTopOverlay: () => false }))
 vi.mock('@/lib/upgrade-route', () => ({ buildUpgradeHref: () => '/upgrade' }))
 vi.mock('@/stores/referral-prompt-store', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/stores/referral-prompt-store')>()),
-  useReferralPromptStore: (selector: (state: Record<string, unknown>) => unknown) =>
+  useEngagementPromptStore: (selector: (state: Record<string, unknown>) => unknown) =>
     selector({
       armConsentPrompt: vi.fn(),
       armMilestoneSharePrompt: vi.fn(),
