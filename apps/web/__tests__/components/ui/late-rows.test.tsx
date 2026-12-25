@@ -1,5 +1,6 @@
 import { Suspense } from 'react'
 import { act, render, screen } from '@testing-library/react'
+import { renderToString } from 'react-dom/server'
 import { expect, it } from 'vitest'
 import { LateRows } from '@/components/ui/late-rows'
 import { rowsEngine } from '@/components/ui/rows-engine'
@@ -22,6 +23,19 @@ it('asks for no engine while the list is empty', () => {
   } finally {
     rowsEngine.current = engine
   }
+})
+
+it('draws the same empty list on a server that holds the engine and in a browser that does not', () => {
+  const empty = <Suspense fallback="loading"><LateRows rows={[]} estimate={() => 40} renderRow={() => null} /></Suspense>
+  const { container } = render(empty)
+  expect(container).toBeEmptyDOMElement()
+  expect(renderToString(empty)).not.toContain('data-virtual-rows')
+})
+
+it('keeps the list in place when its last row leaves', () => {
+  const view = render(list)
+  view.rerender(<Suspense fallback="loading"><LateRows rows={[]} estimate={() => 40} renderRow={() => null} /></Suspense>)
+  expect(view.container.querySelector('[data-virtual-rows]')).toBeInTheDocument()
 })
 
 it('shows the waiting view and then the rows when a list opens before the engine', async () => {
