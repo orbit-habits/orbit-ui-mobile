@@ -273,8 +273,9 @@ function useAvoidView({ flow, formHelpers }: Readonly<DetailInput>): FlowStepVie
   return {
     question: t('habits.flow.optional.avoid'),
     line: null,
-    options: <Answers large label={t('habits.flow.optional.avoid')} value={avoid ? 'yes' : 'no'} onChange={(value) => {
+    options: <Answers large label={t('habits.flow.optional.avoid')} value={avoid ? 'yes' : 'no'} onChange={(value, via) => {
       form.setValue('isBadHabit', value === 'yes', { shouldDirty: true })
+      if (via === 'arrow') return
       if (value === 'yes') flow.replace('slipAlert')
       else flow.advance()
     }} options={[{ value: 'yes', label: t('habits.flow.optional.yes') }, { value: 'no', label: t('habits.flow.optional.no') }]} />,
@@ -294,7 +295,7 @@ function useSlipAlertView({ flow, formHelpers, fields }: Readonly<DetailInput>):
     question: t('habits.flow.optional.slipAlert'),
     line: null,
     options: <>
-      <Answers large label={t('habits.flow.optional.slipAlert')} value={enabled ? 'yes' : 'no'} onChange={answer}
+      <Answers large label={t('habits.flow.optional.slipAlert')} value={enabled ? 'yes' : 'no'} onChange={(value, via) => { if (via !== 'arrow') answer(value); else if (hasProAccess) flow.controller.setSlipAlertEnabled(value === 'yes') }}
         options={[{ value: 'yes', label: t('habits.flow.optional.yes'), hint: hasProAccess ? undefined : t('common.proBadge') }, { value: 'no', label: t('habits.flow.optional.no') }]} />
       <Caption>{t('habits.form.slipAlertDescription')}</Caption>
     </>,
@@ -309,9 +310,9 @@ function useEndDateView({ flow, formHelpers }: Readonly<DetailInput>): FlowStepV
   const setEnd = (value: string) => form.setValue('endDate', value, { shouldDirty: true })
   const base = endDateBase(flow.today, form.watch('dueDate') ?? '')
   const chosen = habitEndDateChoice(endDate, base, choosingDay)
-  const choose = (value: string) => {
+  const choose = (value: string, via?: 'arrow') => {
     setChoosingDay(value === 'day')
-    if (value === 'none') { setEnd(''); flow.advance() } else if (value !== 'day' && base) setEnd(endDateAfterMonths(base, Number(value)))
+    if (value === 'none') { setEnd(''); if (via !== 'arrow') flow.advance() } else if (value !== 'day' && base) setEnd(endDateAfterMonths(base, Number(value)))
   }
   return {
     question: t('habits.flow.optional.endDate'),
