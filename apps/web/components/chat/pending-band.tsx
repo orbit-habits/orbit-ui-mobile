@@ -15,7 +15,7 @@ const ARROW = ' → '
 /** The name of a change, with its emoji, its detail and the rename control. The row meta stays with the caller. */
 export function previewTitleOf(item: FrameItem, withMeta: boolean): ReactNode {
   if (typeof item.label !== 'string' || item.id === 'remaining') return item.label
-  return <PreviewItemTitle key={item.id} title={item.label} meta={withMeta ? item.meta : undefined} detail={item.detail} icon={item.icon} rename={item.rename} proposed={item.proposed} />
+  return <PreviewItemTitle key={item.id} title={item.label} meta={withMeta ? item.meta : undefined} detail={item.detail} icon={item.icon} habit={item.habit} rename={item.rename} proposed={item.proposed} />
 }
 
 function namedByNote(item: FrameItem, frame: Frame): boolean {

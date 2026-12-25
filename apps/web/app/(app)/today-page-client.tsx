@@ -4,9 +4,10 @@ import type { ReactNode } from 'react'
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { useTranslations } from 'next-intl'
-import { getAllDoneOnDate, getReturningInterval, getTodayBoundary, isHabitDoneForRange } from '@orbit/shared/utils'
+import { getAllDoneOnDate, getReturningInterval, getTodayBoundary, hasOpenHabitOnDate, isHabitDoneForRange } from '@orbit/shared/utils'
 import type { SceneSpec } from '@orbit/shared/contracts/kit'
 import type { TodayDateControlProps } from '@orbit/shared/utils/today-header-menu'
+import type { NormalizedHabit } from '@orbit/shared/types/habit'
 import type { Profile } from '@orbit/shared/types/profile'
 import { profileKeys } from '@orbit/shared/query'
 import { ErrorState } from '@/components/ui/error-state'
@@ -17,14 +18,16 @@ import { useUIStore } from '@/stores/ui-store'
 import type { ActiveView } from '@orbit/shared/stores'
 import { PageSkeleton } from '@/components/kit/page-skeleton'
 import { TodayAstra } from '@/components/today/today-astra'
+import { FirstSteps } from '@/components/today/first-steps'
 import { TodayDone } from '@/components/today/today-done'
 import { TodayReturn } from '@/components/today/today-return'
 import { useOpenHabit } from '@/hooks/use-open-habit'
-import { SelectTop, TodayDayRow, TodayDayRowLoading, TodayTop } from '@/components/today/today-top'
+import { ListFilter, ListFilterLoading, SelectTop, TodayDayRow, TodayDayRowLoading, TodayTop } from '@/components/today/today-top'
 import { PreloadedProfileContext, useProfile } from '@/hooks/use-profile'
 import { useHeldAccountSeed, useRevalidateRouterSeed } from '@/hooks/use-router-seed'
 import { RetryWay } from '@/components/kit/ways'
 import { useOffline } from '@/hooks/use-offline'
+import { isHabitViewFiltering } from '@orbit/shared/hooks'
 import type { TodayInitialHabits } from './today-initial-data'
 import { useTodayPage, type TodayView } from './use-today-page'
 import { boundaryKey, TodayHabitsPanel, TodayOverlays } from './today-page-view'
@@ -48,13 +51,13 @@ function TodayLoadFailure({ onRetry }: Readonly<{ onRetry: () => void }>) {
   const activeView = useUIStore((state) => state.activeView)
   const setActiveView = useUIStore((state) => state.setActiveView)
   if (!isOnline) return <ErrorState fullSurface message={t('common.error')} action={<RetryWay label={t('common.retry')} onRetry={onRetry} />} />
-  return <MomentScreen name={t('nav.today')} top={<TodayTop value={activeView} onChange={setActiveView} />} title={t('today.failTitle')} line={t('today.loadError')} scene={{ act: 'chain', options: { target: 'sky', state: 'cut', size: 0.95 } }} ways={<RetryWay label={t('common.retry')} onRetry={onRetry} />} />
+  return <MomentScreen announce="alert" name={t('nav.today')} top={<TodayTop value={activeView} onChange={setActiveView} />} title={t('today.failTitle')} line={t('today.loadError')} scene={{ act: 'chain', options: { target: 'sky', state: 'cut', size: 0.95 } }} ways={<RetryWay label={t('common.retry')} onRetry={onRetry} />} />
 }
 
 function TodayWaiting({ view, dayRow, top }: Readonly<{ view: ActiveView; dayRow: boolean; top: ReactNode }>) {
   const t = useTranslations()
   const today = view === 'today'
-  return <PageSkeleton name={t('nav.today')} shape={today ? 'day' : 'list'} label={t('common.loading')} scene={today ? undefined : { act: 'home' }} top={<>{top}{dayRow ? <TodayDayRowLoading /> : null}</>} />
+  return <PageSkeleton name={t('nav.today')} shape={today ? 'day' : 'list'} label={t('common.loading')} scene={today ? undefined : { act: 'home' }} top={<>{top}{dayRow ? <TodayDayRowLoading /> : null}<ListFilterLoading /></>} />
 }
 
 /** The props of the list menu, from the view of the page. */
@@ -72,7 +75,7 @@ export function todayMenuProps(view: TodayView, t: ReturnType<typeof useTranslat
     completedLabel: t('habits.showCompletedMenu'),
     showCompleted: view.showCompleted,
     isFetching: view.data.isFetching,
-    nothingToSelect: view.data.habitsById.size === 0,
+    nothingToSelect: view.activeView === 'today' ? !hasOpenHabitOnDate(view.data.habitsById, view.data.childrenByParent, view.nav.dateStr) : view.data.habitsById.size === 0,
     onToggleSelect: view.toggleSelectMode,
     onToggleCollapse: () => {
       if (view.habitListAllCollapsed) view.habitListRef.current?.expandAll()
@@ -107,7 +110,7 @@ export function TodayPageClient({
 
 function findReturning(view: TodayView, profile: Profile | undefined, state: Readonly<{ completedDay: boolean; daySeen: boolean; hasHabits: boolean }>) {
   const onToday = view.activeView === 'today' && view.nav.dateStr === view.nav.today && !view.data.filters.frequencyUnit
-  if (!onToday || view.isSelectMode || state.completedDay || state.daySeen || !state.hasHabits) return null
+  if (!onToday || view.isSelectMode || isHabitViewFiltering(view.search) || state.completedDay || state.daySeen || !state.hasHabits) return null
   return getReturningInterval(profile?.lastCompletionDate, profile?.timeZone)
 }
 
@@ -138,7 +141,7 @@ export function todayTopOf(view: ReturnType<typeof useTodayPage>, menu: TodayDat
 }
 
 function emptyWords(account: Readonly<{ isLoaded: boolean; count: number }>, view: TodayView): Readonly<{ title: string; line: string }> | null {
-  if (view.isSelectMode || view.data.showLoadError || view.data.habitsById.size > 0) return null
+  if (view.isSelectMode || isHabitViewFiltering(view.search) || view.data.showLoadError || view.data.habitsById.size > 0) return null
   if (account.isLoaded && account.count === 0) return { title: 'habits.emptyState', line: 'habits.noHabitsBody' }
   return view.activeView === 'general' && !view.data.filters.frequencyUnit ? { title: 'habits.emptyGeneral', line: 'habits.emptyGeneralBody' } : null
 }
@@ -147,18 +150,32 @@ function mayHaveNoHabitYet(countPending: boolean, profile: Profile | undefined) 
   return !profile || (countPending && !profile.hasCreatedFirstHabit)
 }
 
-function waitsForHabitsOrAccount({ data, isSelectMode }: TodayView, accountUnknown: boolean) {
-  if (data.showLoadError) return false
+function waitsForHabitsOrAccount({ data, isSelectMode, search }: TodayView, accountUnknown: boolean) {
+  if (data.showLoadError || isHabitViewFiltering(search)) return false
   return !data.hasFetched || (accountUnknown && data.habitsById.size === 0 && !isSelectMode)
 }
 
-function TodayEmpty({ top, words, onCreate, children }: Readonly<{ top: ReactNode; words: Readonly<{ title: string; line: string }>; onCreate: () => void; children: ReactNode }>) {
+function TodayEmpty({ view, hasHabits, top, words, children }: Readonly<{ view: TodayView; hasHabits: boolean; top: ReactNode; words: Readonly<{ title: string; line: string }>; children: ReactNode }>) {
   const t = useTranslations()
+  const create = () => view.setShowCreateModal(true)
   return (
     <MomentScreen name={t('nav.today')} top={top} title={t(words.title)} line={t(words.line)} talk scene={{ act: 'search', options: { size: 1.7 } }}
-      ways={<><PillButton onClick={onCreate}>{t('habits.createHabit')}</PillButton><PillButton variant="ghost" onClick={() => useUIStore.getState().setAstraConversationOpen(true)}>{t('habits.askAstra')}</PillButton></>}>
+      ways={<><PillButton onClick={create}>{t('habits.createHabit')}</PillButton><PillButton variant="ghost" onClick={() => useUIStore.getState().setAstraConversationOpen(true)}>{t('habits.askAstra')}</PillButton></>}>
+      <FirstSteps onCreate={create} onLog={hasHabits ? () => view.changeView('today') : create} />
       <div className="k-hidden-panel" hidden>{children}</div>
     </MomentScreen>
+  )
+}
+
+function TodayHead({ view, roots, menu }: Readonly<{ view: TodayView; roots: readonly NormalizedHabit[]; menu: TodayDateControlProps }>) {
+  const t = useTranslations()
+  const boundary = view.activeView === 'today' ? boundaryKey(getTodayBoundary(view.nav.dateStr, view.nav.today)) : null
+  return (
+    <>
+      {showsDayRow(view) ? <TodayDayRow nav={view.nav.dateNav} done={roots.filter((habit) => isHabitDoneForRange(habit)).length} total={roots.length} menu={menu} /> : null}
+      {boundary ? <p className="k-where k-note">{t(boundary)}</p> : null}
+      <ListFilter text={view.search.text} onText={view.search.changeText} onClear={view.search.clear} />
+    </>
   )
 }
 
@@ -196,19 +213,19 @@ function TodayPageContent({ initialToday, initialHabits, preloadedProfile }: Rea
   const accountCount = useHabitCountLoaded()
   const [daySeen, setDaySeen] = useState(false)
   const [dialScene, setDialScene] = useState<SceneSpec | null>(null)
-  const completedDay = view.activeView === 'today' && !view.data.filters.frequencyUnit && view.nav.dateStr === view.nav.today &&
+  const filtering = isHabitViewFiltering(view.search)
+  const completedDay = !filtering && view.activeView === 'today' && !view.data.filters.frequencyUnit && view.nav.dateStr === view.nav.today &&
     getAllDoneOnDate(view.data.habitsById, view.data.childrenByParent, view.nav.dateStr).allDone
-  const [doneSeen, seeDone] = useDoneSeen(completedDay)
+  const [doneSeen, seeDone] = useDoneSeen(completedDay || filtering)
   const roots = Array.from(view.data.habitsById.values()).filter((habit) => !habit.parentId)
-  const done = roots.filter((habit) => isHabitDoneForRange(habit)).length
   const menu = todayMenuProps(view, t)
   const top = todayTopOf(view, menu)
-  const key = view.activeView === 'today' ? boundaryKey(getTodayBoundary(view.nav.dateStr, view.nav.today)) : null
 
   if (waitsForHabitsOrAccount(view, mayHaveNoHabitYet(accountCount.isPending, profile))) return <TodayWaiting view={view.activeView} dayRow={showsDayRow(view)} top={top} />
+  const empty = emptyWords(accountCount, view)
   const body = (
     <>
-      <TodayHabitsPanel view={view} onDialScene={setDialScene} />
+      <TodayHabitsPanel view={view} steps={!empty} onDialScene={setDialScene} />
       <TodayOverlays view={view} />
     </>
   )
@@ -216,18 +233,14 @@ function TodayPageContent({ initialToday, initialHabits, preloadedProfile }: Rea
   if (returning) {
     return <TodayReturn top={top} line={returnLine(returning, t)} habits={roots} onOpen={(id) => openHabit(id, view.nav.dateStr, true)} onProgress={() => router.push('/progress')} onDay={() => setDaySeen(true)} />
   }
-  const empty = emptyWords(accountCount, view)
-  if (empty) return <TodayEmpty top={top} words={empty} onCreate={() => view.setShowCreateModal(true)}>{body}</TodayEmpty>
+  if (empty) return <TodayEmpty view={view} hasHabits={accountCount.count > 0} top={top} words={empty}>{body}</TodayEmpty>
   if (completedDay && !doneSeen && !view.isSelectMode) {
-    return <TodayDone top={top} onTomorrow={view.nav.dateNav.nextDisabled ? undefined : view.nav.goToNextDay} onDay={seeDone}>{body}</TodayDone>
+    return <TodayDone top={top} onTomorrow={view.nav.dateNav.nextDisabled ? undefined : view.nav.goToNextDay} onDay={() => { view.setShowCompleted(true); seeDone() }}>{body}</TodayDone>
   }
   return (
     <PageScreen name={t('nav.today')} fill top={top} talk scene={pageScene(view.isSelectMode, dialScene)}
       dock={<TodayDock view={view} completedDay={completedDay} preloadedProfile={preloadedProfile} />}
-      head={<>
-        {showsDayRow(view) ? <TodayDayRow nav={view.nav.dateNav} done={done} total={roots.length} menu={menu} /> : null}
-        {key ? <p className="k-where k-note">{t(key)}</p> : null}
-      </>}>
+      head={<TodayHead view={view} roots={roots} menu={menu} />}>
       {view.isSelectMode ? <SelectBody>{body}</SelectBody> : body}
     </PageScreen>
   )

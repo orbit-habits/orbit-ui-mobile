@@ -238,7 +238,7 @@ function ShellWideBackground({
   const scroller = (
     <main ref={registerScroller} data-shell-scroller="" className={`relative min-h-0 flex-1 overflow-y-auto overflow-x-hidden [scrollbar-gutter:stable] max-lg:has-[.k-desk]:[scrollbar-gutter:auto]! ${getScrollerEnd(hasBottomChrome)} has-[[data-screen]]:[--shell-scroller-end:0px] has-[[data-screen]]:scroll-pt-16`}>
       <span aria-hidden="true" data-shell-scroll-origin="" className="pointer-events-none absolute left-0 top-0 h-px w-px" />
-      <div data-shell-page-content="" className="mx-auto min-h-full w-full max-w-[740px] has-[[data-screen]]:h-full has-[[data-screen]]:max-w-none has-[[data-list-motion][inert]]:min-h-[var(--shell-scroll-min-height,100%)] has-[[data-habit-row-control=selection]]:min-h-[var(--shell-scroll-min-height,100%)] has-[[data-page-viewport]]:h-full">{props.children}</div>
+      <div data-shell-page-content="" className="mx-auto min-h-full w-full max-w-[740px] has-[[data-screen]]:h-full has-[[data-screen]]:max-w-none has-[[data-page-viewport]]:h-full">{props.children}</div>
     </main>
   )
   return (
@@ -250,7 +250,7 @@ function ShellWideBackground({
           <div data-shell-page="" className="relative mx-auto flex min-h-24 w-full flex-1 flex-col lg:min-h-8">
             {tabViewTransition ? <TabViewTransition>{scroller}</TabViewTransition> : scroller}
             {props.scrollToTop !== undefined && !conversationOpen ? (
-              <div data-shell-scroll-to-top="" className="pointer-events-none absolute inset-x-0 top-16 z-sticky flex justify-center">
+              <div data-shell-scroll-to-top="" className="pointer-events-none absolute inset-x-0 top-16 lg:top-24 z-sticky flex justify-center">
                 <div className="pointer-events-auto">{props.scrollToTop}</div>
               </div>
             ) : null}

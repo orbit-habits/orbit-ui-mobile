@@ -41,7 +41,7 @@ export default function SupportScreen() {
   const goBackOrFallback = useGoBackOrFallback()
   const { t } = useTranslation()
   const { isOnline } = useOffline()
-  const { profile } = useProfile()
+  const { profile, isError: profileFailed } = useProfile()
   const appVersion = getAppVersion()
   const draftRef = useRef<SupportDraft>({ subject: null, message: '' })
   const draftChangedRef = useRef(false)
@@ -198,6 +198,7 @@ export default function SupportScreen() {
         onDismissResult={() => setSuccess(false)}
         step={step}
         email={resolvedEmail}
+        emailPending={!profile && !profileFailed}
         subject={subject}
         message={message}
         appVersion={appVersion}
@@ -216,6 +217,7 @@ export default function SupportScreen() {
         onMessageChange={onMessageChange}
         onMessageBlur={onMessageBlur}
         onSend={() => { void handleSend() }}
+        onEdit={() => { setError(null); setValidationMessage(null); setMessageFocusRequest((request) => request + 1) }}
         onBack={() => setStep('subject')}
         onClose={() => goBackOrFallback('/profile')}
       />

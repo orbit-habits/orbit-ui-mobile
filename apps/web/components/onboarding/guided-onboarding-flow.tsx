@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { useLocale, useTranslations } from 'next-intl'
 import type { SceneSpec } from '@orbit/shared/contracts/kit'
@@ -248,10 +248,12 @@ export function GuidedOnboardingFlow(props: Readonly<GuidedOnboardingProps>) {
   const close = props.onSkip ?? props.onContinueWithout
   const intro = isOnboardingIntroScreen(view)
   useGuidedRunTracking('onboarding', view, getOnboardingDisplayTotal())
-  const seedTime = view === 'time' && !editing && !props.schedule.dueTime
+  const timeSeededFor = useRef<string | null>(null)
   useEffect(() => {
-    if (seedTime) props.onTime(DEFAULT_TIME)
-  }, [seedTime]) // eslint-disable-line react-hooks/exhaustive-deps -- seeds the hour once, when the step opens
+    if (view !== 'time' || editing || timeSeededFor.current === props.sentence) return
+    timeSeededFor.current = props.sentence
+    if (!props.schedule.dueTime) props.onTime(DEFAULT_TIME)
+  }, [view, editing]) // eslint-disable-line react-hooks/exhaustive-deps -- seeds the hour once for each phrase, when the step opens
   const progress = intro ? { position: 1, total: 1 } : onboardingGuidedPosition(view, cadencePath)
   const top = <FlowTop position={1} total={1} progressLabel={t('habits.flow.progress', progress)} backLabel={t('onboarding.flow.back')} closeLabel={t('onboarding.flow.skip')} onBack={back} onClose={close} />
   const open = (step: OnboardingQuestionStep) => go(step, 1, { editing: true, walking: false })

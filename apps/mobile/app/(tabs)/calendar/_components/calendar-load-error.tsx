@@ -12,6 +12,7 @@ export function CalendarLoadError({ onRetry, error, top }: Readonly<{ onRetry: (
   const offline = !isOnline || isNetworkUnavailableError(error)
   return (
     <MomentScreen
+      announce="alert"
       top={top}
       title={t('calendar.failTitle')}
       line={t(offline ? 'offline.description' : 'calendar.loadError')}

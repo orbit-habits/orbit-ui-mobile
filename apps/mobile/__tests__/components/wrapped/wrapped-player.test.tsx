@@ -224,6 +224,16 @@ describe('WrappedPlayer', () => {
     expect(byTestId(tree, 'wrapped-next-zone')).toBeUndefined()
   })
 
+  it('goes back from the last page with the control of the header', () => {
+    const { slides, tree } = renderPlayer()
+    advanceToLastSlide(tree, slides.length)
+    const back = hosts(tree).filter((node) => node.props.accessibilityLabel === 'wrapped.previous' && typeof node.props.onPress === 'function')
+    expect(back).toHaveLength(1)
+    press(back[0])
+    expect(byTestId(tree, `wrapped-slide-${slides.at(-2)!.id}`)).toBeTruthy()
+    expect(byTestId(tree, 'wrapped-next-zone')).toBeTruthy()
+  })
+
   it.each([
     ['en', en],
     ['pt-BR', ptBR],

@@ -61,7 +61,11 @@ for (const [locale, messages] of [['en', en], ['pt-BR', ptBr]] as const) {
         for (const name of [messages.shareCard.share, messages.shareCard.download]) {
           await expect(player.getByRole('button', { name, exact: true })).toBeInViewport()
         }
-        await expect(player.locator('.sr-only').getByRole('button', { name: messages.wrapped.previous, exact: true })).toHaveCount(1)
+        const back = player.getByRole('button', { name: messages.wrapped.previous, exact: true })
+        await expect(back).toHaveCount(1)
+        await expect(back).toBeInViewport({ ratio: 0.99 })
+        const backBox = (await back.boundingBox())!
+        expect(Math.min(backBox.width, backBox.height)).toBeGreaterThanOrEqual(44)
         await expect(close).toBeInViewport()
 
         const documentWidth = await page.evaluate(() => Math.max(document.documentElement.scrollWidth, document.body.scrollWidth))
@@ -71,6 +75,8 @@ for (const [locale, messages] of [['en', en], ['pt-BR', ptBr]] as const) {
           return bounds.width > 0 && (bounds.left < -0.5 || bounds.right > innerWidth + 0.5 || bounds.bottom > innerHeight + 0.5)
         }).map((button) => button.textContent.trim() || button.getAttribute('aria-label')))
         expect(clipped, `controls stay inside the window at ${width}px`).toEqual([])
+        await back.click()
+        await expect(page.getByTestId('wrapped-slide-share')).toHaveCount(0)
       })
     })
   }

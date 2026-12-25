@@ -20,7 +20,7 @@ function mountAtColumnWidth(width: number) {
 
 describe('MilestoneCardPreview fit (web)', () => {
   beforeEach(() => {
-    vi.stubGlobal('ResizeObserver', class { constructor(callback: () => void) { notify = callback } observe() {} disconnect() {} })
+    vi.stubGlobal('ResizeObserver', class { constructor(callback: () => void) { notify = callback } observe() {} unobserve() {} disconnect() {} })
   })
   afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 

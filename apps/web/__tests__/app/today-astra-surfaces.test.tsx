@@ -54,7 +54,7 @@ const mocks = vi.hoisted(() => ({
       dateStr: '2026-08-29',
       selectedDate: new Date('2026-08-29T00:00:00'),
       goToNextDay: vi.fn(),
-      dateNav: { nextDisabled: false },
+      dateNav: { nextDisabled: false, rowDate: { weekday: '', date: '' } },
     },
     selectedHabitIds: new Set<string>(),
     selection: { handleToggleSelection: vi.fn() },

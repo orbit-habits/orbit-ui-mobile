@@ -45,7 +45,7 @@ export function typeStyle({ role, size, weight, leading, emphasis }: Typography)
   return {
     fontFamily: FACES[family][emphasis ? emphasisWeight(drawnWeight) : drawnWeight], fontSize: drawnSize, lineHeight: drawnSize && drawnLeading ? drawnSize * drawnLeading : undefined,
     letterSpacing: drawnSize && declared?.letterSpacingEm ? drawnSize * declared.letterSpacingEm : undefined,
-    textTransform: declared?.uppercase ? 'uppercase' : undefined, fontVariant: declared?.tabularNums ? ['tabular-nums'] : undefined,
+    fontVariant: declared?.tabularNums ? ['tabular-nums'] : undefined,
   }
 }
 
@@ -53,7 +53,7 @@ export function typeStyle({ role, size, weight, leading, emphasis }: Typography)
 export interface TextLines { count: number; firstLineHeight: number }
 
 type TextHostProps = Omit<NativeTextProps, 'style' | 'children' | 'numberOfLines' | 'ellipsizeMode' | 'role'>
-type TextProps = Readonly<TextHostProps & Typography & { slot?: string; fit: TextFit; onLines?: (lines: TextLines) => void; tone?: TextTone; align?: keyof typeof ALIGN; lines?: 1 | 2; underline?: boolean; legacyStyle?: StyleProp<TextStyle>; pressTint?: AnimatedStyle<TextStyle>; children: ReactNode }>
+type TextProps = Readonly<TextHostProps & Typography & { slot?: string; fit: TextFit; onLines?: (lines: TextLines) => void; tone?: TextTone; align?: keyof typeof ALIGN; lines?: 1 | 2; underline?: boolean; struck?: boolean; legacyStyle?: StyleProp<TextStyle>; pressTint?: AnimatedStyle<TextStyle>; children: ReactNode }>
 
 function useLineReport(user: boolean, onLines: ((lines: TextLines) => void) | undefined, onTextLayout: NativeTextProps['onTextLayout']) {
   const [taken, setTaken] = useState(1)
@@ -67,7 +67,7 @@ function useLineReport(user: boolean, onLines: ((lines: TextLines) => void) | un
 }
 
 /** `Text` for a control that renders without the app theme, such as the error screen button: it takes its own tokens. */
-export function ThemedText({ tokens, themeMode, role, size, weight, leading, emphasis, fit, tone, align, lines = 1, underline = false, slot, legacyStyle, pressTint, onLines, onTextLayout, children, ...host }: Readonly<Omit<TextProps, 'tone'> & { tone?: ControlTextTone; tokens: AppTokensV2; themeMode: ThemeMode }>) {
+export function ThemedText({ tokens, themeMode, role, size, weight, leading, emphasis, fit, tone, align, lines = 1, underline = false, struck = false, slot, legacyStyle, pressTint, onLines, onTextLayout, children, ...host }: Readonly<Omit<TextProps, 'tone'> & { tone?: ControlTextTone; tokens: AppTokensV2; themeMode: ThemeMode }>) {
   const name = tone ?? (role ? typeRoles[role].colorToken : undefined)
   const user = fit === 'user'
   const color = name === 'appleInk' ? APPLE_SIGN_IN_BUTTON.colors[themeMode].ink : name ? tokens[name] : undefined
@@ -78,7 +78,7 @@ export function ThemedText({ tokens, themeMode, role, size, weight, leading, emp
   return (
     <Host {...host} {...(slot ? { 'data-slot': slot } : null)} data-fit={fit} numberOfLines={user ? lines : undefined} ellipsizeMode={user ? 'tail' : undefined}
       onTextLayout={report}
-      style={[drawn, readable, FIT_STYLE[fit], color ? { color } : null, align || role ? { textAlign: ALIGN[align ?? 'start'] } : null, underline ? { textDecorationLine: 'underline' } : null, legacyStyle, pressTint]}>
+      style={[drawn, readable, FIT_STYLE[fit], color ? { color } : null, align || role ? { textAlign: ALIGN[align ?? 'start'] } : null, underline ? { textDecorationLine: 'underline' } : struck ? { textDecorationLine: 'line-through' } : null, legacyStyle, pressTint]}>
       {children}
     </Host>
   )

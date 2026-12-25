@@ -35,6 +35,14 @@ describe('web habit detail load error', () => {
     expect(screen.queryByRole('link', { name: 'See today' })).toBeNull()
   })
 
+  it.each([[404, /does not exist any more/i], [500, /We could not load this habit/]] as const)('reads the failure of a %i to a screen reader when the page is replaced, without its buttons', (status, words) => {
+    show(failure(status))
+    const alert = screen.getByRole('alert')
+    expect(alert).toHaveTextContent(words)
+    expect(alert).toContainElement(screen.getByRole('heading', { level: 1 }))
+    expect(alert.querySelector('button, a')).toBeNull()
+  })
+
   it('says that the read needs a connection when the read failed for want of a network', () => {
     show(new TypeError('Failed to fetch'))
     expect(screen.getByText(en.offline.description)).toBeInTheDocument()
