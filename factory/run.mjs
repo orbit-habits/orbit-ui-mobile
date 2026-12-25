@@ -683,7 +683,7 @@ export async function useWholeApp({ folder, slot, pool, begun, minutes = AGENT_M
   return result
 }
 
-const WAITS_LINE = /^(\w+ waits|the phones wait)/
+const WAITS_LINE = /^\w+ waits/
 
 /**
  * True when the production release starts now: inside the night window, no try yet in this night, and staging got a version
@@ -706,7 +706,7 @@ async function makeProduction() {
   checks += 1
   try {
     const done = await release("production", { say })
-    // A part that waits (the API for an evaluation, the phones for the App Store) is tried again the next night.
+    // A part that waits (the API for an evaluation, the iPhone for the App Store) is tried again the next night.
     const waits = done.some((line) => WAITS_LINE.test(line))
     if (!waits) writeFileSync(PRODUCTION, JSON.stringify({ night, completed: Date.now() }))
     const parts = done.filter((line) => !WAITS_LINE.test(line)).length

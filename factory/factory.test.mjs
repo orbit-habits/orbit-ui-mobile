@@ -8,7 +8,7 @@ import { test } from "node:test"
 import { agentEnvironment, agyQuota, codexWeek, commandOf, inputOf, isLate, isLost, readEvents, runAgent, treeOf } from "./agent.mjs"
 import { apiEnvironment, flowRuns, slotOf, startOnce, stop, webEnvironment } from "./app.mjs"
 import { apiResults, backToBranches, flowsOf, needsFlow, oldCodeOf, scriptTestsOf, testFilter } from "./proof.mjs"
-import { evaluated, inWindow, newestGreen, nextMobile, nightOf, pace, phoneHold, productionTarget, servedCommit, stagedApp } from "./release.mjs"
+import { evaluated, inWindow, newestGreen, nextMobile, nightOf, pace, phonePlan, productionTarget, REVIEW_STEP, servedCommit, stagedApp } from "./release.mjs"
 import { accountFor, blockersOf, dayLine, decided, findLabels, handOver, isAlreadyDone, isRisky, modelsOf, placeFor, poolOf, loadedBy, queueOf, reasonOf, productionDue, restartsNow, verdictOf, weekOf } from "./run.mjs"
 import { config, sleep } from "./shared.mjs"
 
@@ -572,10 +572,19 @@ test("a critical bug goes at any time, again and again, and the reason is in the
   }
 })
 
-test("the phones wait until the ticket of the App Store approval is closed", () => {
-  assert.match(phoneHold("open", { phonesWaitFor: 2220 }), /#2220 is open/)
-  assert.match(phoneHold(null, { phonesWaitFor: 2220 }), /unreadable/)
-  assert.equal(phoneHold("closed", { phonesWaitFor: 2220 }), null)
+test("an iPhone that waited for the App Store takes the version of Android, and a newer app goes to both phones", () => {
+  const record = (environment, sha, app_version, code, build) => ({ environment, sha, payload: { app_version, android_version_code: code, ios_build_number: build } })
+  const android = [record("staging", "c", "1.3.227", "341"), record("production", "b", "1.3.226", "340"), record("production", "a", "1.3.224", "338")]
+  const waited = [record("staging", "c", "1.3.227", null, "69"), record("production", "a", "1.3.224", null, "66")]
+  const plan = (app, ios = waited) => phonePlan({ android, ios, environment: "production", app, changed: (from, to) => from !== to })
+  assert.deepEqual(plan("b"), { sha: "b", version: "1.3.226", code: null, build: 70 })
+  assert.deepEqual(plan("c"), { sha: "c", version: "1.3.228", code: 342, build: 70 })
+  assert.equal(plan("b", [record("production", "b", "1.3.226", null, "69")]), null)
+})
+
+test("the iPhone workflow has the step that tells the release to wait for the App Store", () => {
+  const workflow = readFileSync(new URL("../.github/workflows/ios-release.yml", import.meta.url), "utf8")
+  assert.ok(workflow.includes(`- name: ${REVIEW_STEP}\n`))
 })
 
 test("the factory starts production once each night, after staging got a version, and a stopped release tries again the next night", () => {
