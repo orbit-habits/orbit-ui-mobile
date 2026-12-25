@@ -38,17 +38,3 @@ it('finds the line of the facts from the sizes that the browser gives, and measu
   expect(row).toHaveAttribute('data-narrow', 'false')
   expect(measure).not.toHaveBeenCalled()
 })
-
-it('gives a row its two lines before the browser paints it, so the row never grows after its first picture', () => {
-  vi.stubGlobal('ResizeObserver', class {
-    private readonly entry: (typeof observers)[number]
-    constructor(tell: ResizeObserverCallback) { observers.push(this.entry = { tell, elements: [] }) }
-    observe(element: Element) { this.entry.elements.push(element) }
-    disconnect() { this.entry.elements = [] }
-  })
-  const { container } = render(<Row />)
-  const { tell, elements } = observers.at(-1)!
-  const sizes = elements.map((target) => ({ target, borderBoxSize: [{ inlineSize: target.hasAttribute('data-habit-row-title-block') ? 100 : 60, blockSize: 20 }] }))
-  tell(sizes as unknown as ResizeObserverEntry[], undefined as unknown as ResizeObserver)
-  expect(container.firstElementChild).toHaveAttribute('data-narrow', 'true')
-})

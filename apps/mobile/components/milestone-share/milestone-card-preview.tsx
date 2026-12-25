@@ -8,13 +8,11 @@ export function MilestoneCardPreview({ children, room }: Readonly<{ children: Re
   const [cardHeight, setCardHeight] = useState(0)
   const fitHeight = room !== undefined && cardHeight > 0 ? room / cardHeight : 1
   const scale = Math.max(0, Math.min(1, frameWidth > 0 ? frameWidth / MILESTONE_SHARE_CARD_WIDTH : 1, fitHeight))
-  // WHY: both sizes come after the native layout, so the card shows once it fits and never shrinks on the screen. https://reactnative.dev/docs/view#onlayout
-  const fitted = frameWidth > 0 && cardHeight > 0
   return (
     <View
       testID="milestone-card-preview"
       onLayout={(event) => setFrameWidth(event.nativeEvent.layout.width)}
-      style={[styles.previewFrame, cardHeight > 0 ? { height: cardHeight * scale } : null, { opacity: fitted ? 1 : 0 }]}
+      style={[styles.previewFrame, cardHeight > 0 ? { height: cardHeight * scale } : null]}
     >
       <View
         testID="milestone-card-scale"

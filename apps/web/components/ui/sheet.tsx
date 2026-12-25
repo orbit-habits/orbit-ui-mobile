@@ -9,7 +9,7 @@ import { SHEET_SCENE, type SheetProps } from '@orbit/shared/contracts/overlay'
 import { motionSprings, shouldDismissSheet, SHEET_BODY_INSETS } from '@orbit/shared/theme'
 import { Dialog } from '@base-ui/react/dialog'
 import { animate, motion, useDragControls, useMotionValue, type PanInfo, type HTMLMotionProps } from 'motion/react'
-import { followKeyboardViewport, needsKeyboardViewportResize } from '@/hooks/use-keyboard-viewport'
+import { fitKeyboardViewport, needsKeyboardViewportResize, subscribeKeyboardViewport } from '@/hooks/use-keyboard-viewport'
 import { useViewportMatch } from '@/hooks/use-viewport-match'
 import { afterPaint } from '@/lib/after-paint'
 import { useTranslations } from 'next-intl'
@@ -277,7 +277,12 @@ function useSheetKeyboardViewport(bodyRef: RefObject<HTMLDivElement | null>, vir
         revealSheetBodyFocus(bodyRef.current)
       }
     }
-    return followKeyboardViewport(viewport, update)
+    const stop = fitKeyboardViewport(viewport, update)
+    const unsubscribe = subscribeKeyboardViewport(viewport, update)
+    return () => {
+      stop()
+      unsubscribe()
+    }
   }, [bodyRef, virtualizedBody])
 }
 

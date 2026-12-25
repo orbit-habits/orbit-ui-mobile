@@ -15,7 +15,7 @@ export const ONBOARDING_WHEN_STEP = 1
 export const ONBOARDING_REMIND_STEP = 2
 export const ONBOARDING_DONE_STEP = 3
 export const ONBOARDING_PRO_STEP = 4
-export { ONBOARDING_PRO_PENDING_KEY, TRIAL_EXPIRED_SEEN_KEY, TRIAL_PAUSED_FEATURE_KEYS } from './onboarding-keys'
+export { ONBOARDING_PRO_PENDING_KEY, TRIAL_EXPIRED_SEEN_KEY } from './onboarding-keys'
 
 export function resolveOnboardingPlan(profile: Profile | null | undefined, refreshFailed = false, now = new Date()): 'Free' | 'Pro' | 'Trial' | null {
   if (!profile) return null
@@ -122,22 +122,8 @@ export function changeOnboardingScheduleMode(
   return pinRepeatInterval({ ...schedule, monthDays: undefined, frequencyUnit: isGeneral ? null : 'Day', frequencyQuantity: isGeneral ? null : 1, isGeneral, isFlexible: false })
 }
 
-export const EVERY_DAY = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
-const WEEKDAYS = EVERY_DAY.slice(0, 5)
+const EVERY_DAY = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
 const WEEKDAY_BY_INDEX = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
-
-export type OnboardingDaysChoice = 'every' | 'weekdays'
-
-export function onboardingDaysChoice(days: readonly string[]): OnboardingDaysChoice | null {
-  if (days.length === EVERY_DAY.length) return 'every'
-  return days.length === WEEKDAYS.length && WEEKDAYS.every((day) => days.includes(day)) ? 'weekdays' : null
-}
-
-/** The days to toggle for a choice. They start on Sunday, because {@link toggleOnboardingScheduleDay} saves the days in the order of the toggles. */
-export function onboardingDayToggles(days: readonly string[], choice: OnboardingDaysChoice): string[] {
-  const target = choice === 'every' ? EVERY_DAY : WEEKDAYS
-  return WEEKDAY_BY_INDEX.filter((day) => days.includes(day) !== target.includes(day))
-}
 
 /**
  * A general habit never does: `GetHabitScheduleQuery` loads the day with `!h.IsGeneral` and

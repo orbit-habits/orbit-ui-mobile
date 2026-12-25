@@ -29,7 +29,7 @@ export function NotificationRow({ item, onOpen, onDelete }: Readonly<{
         aria-label={`${item.title}. ${t(item.isRead ? 'notifications.read' : 'notifications.unread')}${targetKey ? `. ${t(targetKey)}` : ''}`}>
         <span className="k-txt min-w-0">
           <b data-notification-title="" data-personal-text="" style={{ fontWeight: unread ? 600 : 400, color: unread ? 'var(--fg-1)' : 'var(--fg-2)', overflowWrap: 'anywhere' }}>{item.title}</b>
-          <small style={{ overflowWrap: 'anywhere', whiteSpace: 'pre-line' }}>{noticeNote(item.body, age, targetKey ? t(targetKey) : null)}</small>
+          <small style={{ overflowWrap: 'anywhere' }}>{noticeNote(item.body, age, targetKey ? t(targetKey) : null)}</small>
         </span>
       </button>
       <button type="button" className="k-ib k-more" aria-label={t('notifications.deleteNotification', { title: item.title })}

@@ -16,9 +16,9 @@ vi.mock('@/lib/use-app-theme', () => ({ useAppTheme: () => ({ currentScheme: 'pu
 afterEach(() => { sheetTestControls.defer(false); __setWindowDimensions({ width: 412, height: 892, scale: 1, fontScale: 1 }) })
 
 describe('ConfirmSheet controlled close', () => {
-  it('uses one small intrinsic Confirm action and no Cancel, the sheet closes with its X', () => {
+  it.each([false, true])('uses one small intrinsic Confirm action and no Cancel, the sheet closes with its X, with inlineActions=%s', (inlineActions) => {
     let tree: ReturnType<typeof TestRenderer.create>
-    TestRenderer.act(() => { tree = TestRenderer.create(<ConfirmSheet open title="Delete habit" message="Permanent action" confirmLabel="Delete habit" onCancel={vi.fn()} onConfirm={vi.fn()} />) })
+    TestRenderer.act(() => { tree = TestRenderer.create(<ConfirmSheet open inlineActions={inlineActions} title="Delete habit" message="Permanent action" confirmLabel="Delete habit" onCancel={vi.fn()} onConfirm={vi.fn()} />) })
     expect(sheetSlotButtons(tree.root, 'SheetActions')).toEqual(['Delete habit'])
     expectSmallSheetActions(tree.root)
     expect(tree.root.findAll((node: ReactTestInstance) => String(node.type) === 'Text' && node.props.children === 'common.cancel')).toHaveLength(0)
@@ -29,12 +29,12 @@ describe('ConfirmSheet controlled close', () => {
     expect(sheetSlotButtons(tree.root, 'SheetActions')).toEqual(['Log habit', first])
     expectSmallSheetActions(tree.root)
   })
-  it.each([412, 800])('draws the confirm action at %i wide as the primary button, as web does', (width) => {
+  it.each([[412, false, 'button-primary-sm'], [800, false, 'button-primary-sm'], [767, true, 'button-primary-sm'], [768, true, 'button-secondary-sm']] as const)('draws the confirm action at %i wide with inlineActions=%s as %s, as web does', (width, inlineActions, testID) => {
     __setWindowDimensions({ width, height: 915, scale: 1, fontScale: 1 })
     let tree: ReturnType<typeof TestRenderer.create>
-    TestRenderer.act(() => { tree = TestRenderer.create(<ConfirmSheet open title="Clear alerts" message="" confirmLabel="Clear" onCancel={vi.fn()} onConfirm={vi.fn()} />) })
+    TestRenderer.act(() => { tree = TestRenderer.create(<ConfirmSheet open inlineActions={inlineActions} title="Clear alerts" message="" confirmLabel="Clear" onCancel={vi.fn()} onConfirm={vi.fn()} />) })
     const filled: ReactTestInstance[] = tree.root.findAll((node: ReactTestInstance) => typeof node.type === 'string' && ['button-primary-sm', 'button-secondary-sm'].includes(String(node.props.testID)))
-    expect(filled.map((node) => node.props.testID)).toEqual(['button-primary-sm'])
+    expect(filled.map((node) => node.props.testID)).toEqual([testID])
   })
 
   it('draws no Orbit inside a destructive confirmation', () => {

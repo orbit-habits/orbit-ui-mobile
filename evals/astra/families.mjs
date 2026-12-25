@@ -1,6 +1,6 @@
-// The request families that orbit-api serves with code of their own, and the old code path of each one. `legacyPathsOf`
-// gives the old paths of a corpus case, so the step that deletes an old path finds the code of a family from its cases.
-// A path is `file: symbol, symbol`; a file of ProcessUserChatCommand is named by its suffix.
+// The request families that orbit-api serves with code of their own, and the old code path of each one. A corpus case that
+// covers a family names that path in `metadata.legacyPaths`, so the step that deletes the old path finds the code of a
+// family from its cases. A path is `file: symbol, symbol`; a file of ProcessUserChatCommand is named by its suffix.
 const handler = (suffix) => `src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.${suffix}.cs`
 const path = (file, ...symbols) => `${file}: ${symbols.join(', ')}`
 
@@ -53,11 +53,16 @@ const covers = (family, entry) => family.covers(entry) && (!family.preview || en
 
 export const legacyPathsOf = (entry) => families.filter((family) => covers(family, entry)).flatMap(({ paths }) => paths)
 
-// The problems of a corpus against the table: a family with no English case or no pt-BR case.
+// The problems of a corpus against the table: a family with no English case, no pt-BR case, or a case that does not name
+// each old code path of the family that it covers.
 export function familyProblems(entries) {
   return families.flatMap((family) => {
     const covering = entries.filter((entry) => covers(family, entry))
-    return ['en', 'pt-BR'].filter((locale) => !covering.some(({ metadata }) => metadata.locale === locale))
-      .map((locale) => `${family.name}: no ${locale} case`)
+    return [
+      ...['en', 'pt-BR'].filter((locale) => !covering.some(({ metadata }) => metadata.locale === locale))
+        .map((locale) => `${family.name}: no ${locale} case`),
+      ...covering.flatMap(({ metadata }) => family.paths.filter((entryPath) => !metadata.legacyPaths?.includes(entryPath))
+        .map((entryPath) => `${metadata.id}: no old code path ${entryPath}`)),
+    ]
   })
 }

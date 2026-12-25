@@ -20,9 +20,6 @@ export interface PreferencePickerValues {
   onClockFormatChange: (uses24HourClock: boolean) => void
 }
 
-/** The values and the callbacks that a preference desk hands to the picker model. */
-export type PreferenceDeskValues = Omit<PreferencePickerValues, 'activePicker' | 'ready' | 'weekStartOptions' | 'clockFormatOptions' | 'pickerTitles'>
-
 export type PreferencePickerModel =
   | { kind: 'timeZone'; selected: string | null; onCommit: (value: string) => void }
   | {

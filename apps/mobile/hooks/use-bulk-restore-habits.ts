@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useHabitMutation } from './use-habit-mutation'
-import { restoreDeletedHabitQueries, invalidateHabitsBesideLists, habitListMutationKey } from '@orbit/shared/query'
+import { restoreDeletedHabitQueries, habitKeys, habitListMutationKey } from '@orbit/shared/query'
 import { API } from '@orbit/shared/api'
 import type { BulkRestoreResponse } from '@orbit/shared/types/habit'
 import { type QueuedMarker, isQueuedResult } from '@/lib/offline-mutations'
@@ -41,7 +41,7 @@ export function useBulkRestoreHabits() {
       const reconciled = new Set(input.reconcileNotFoundIds)
       const restored = result.results.filter((item) => item.status === 'Success')
       for (const item of restored) restoreDeletedHabitQueries(queryClient, item.habitId)
-      void invalidateHabitsBesideLists(queryClient)
+      void queryClient.invalidateQueries({ queryKey: habitKeys.all, predicate: ({ queryKey }) => queryKey[1] !== 'list' })
       const gone = result.results.filter((item) =>
         item.status !== 'Success' && !(reconciled.has(item.habitId) && item.errorCode === 'HABIT_NOT_FOUND')).length
       if (restored.length === 0) {

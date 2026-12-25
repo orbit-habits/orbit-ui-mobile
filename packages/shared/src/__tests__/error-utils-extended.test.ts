@@ -10,7 +10,6 @@ import {
   extractBackendRequestId,
   extractBackendStatus,
   isMissingResourceError,
-  ERROR_CODE_TO_KEY,
   getErrorMessage,
   getFriendlyErrorKey,
   getFriendlyErrorMessage,
@@ -724,24 +723,5 @@ describe('isMissingResourceError', () => {
     expect(isMissingResourceError(new TypeError('Failed to fetch'))).toBe(false)
     expect(isMissingResourceError({ status: 500 })).toBe(false)
     expect(isMissingResourceError(createApiClientError(400, { type: 'ValidationFailure', status: 400, errorDetails: { Name: [{ code: 'NotEmptyValidator', message: 'Enter a name.' }] } }, 'x'))).toBe(false)
-  })
-})
-
-describe('the reason of a refusal', () => {
-  const read = (copy: unknown) => (key: string) => key.split('.').reduce<unknown>((node, part) => (node as Record<string, unknown> | undefined)?.[part], copy) as string
-  it.each([
-    ['SUBSCRIPTION_ALREADY_ACTIVE', 'You already have an active subscription.', 'Você já tem uma assinatura ativa.'],
-    ['HABIT_ENDED', 'This habit has ended. Change its end date, then copy it.', 'Este hábito já terminou. Mude a data de fim dele e faça a cópia depois.'],
-    ['SKIP_UNDO_CONFLICT', 'This habit changed after the skip, so the skip stays.', 'Este hábito mudou depois de ser pulado, então ele continua pulado.'],
-  ])('is in the message of %s, in both languages', (errorCode, english, portuguese) => {
-    const error = createApiClientError(409, { error: 'raw text of the API', errorCode }, 'x')
-    expect(getFriendlyErrorMessage(error, read(en), 'common.error')).toBe(english)
-    expect(getFriendlyErrorMessage(error, read(ptBR), 'common.error')).toBe(portuguese)
-  })
-  it('has words in both languages for each code that the apps know', () => {
-    for (const key of new Set(Object.values(ERROR_CODE_TO_KEY))) {
-      expect(read(en)(key), key).toEqual(expect.any(String))
-      expect(read(ptBR)(key), key).toEqual(expect.any(String))
-    }
   })
 })

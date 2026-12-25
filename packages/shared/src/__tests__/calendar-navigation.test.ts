@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { buildCalendarHeaderState, calendarDayLoadingLabel, resolveCalendarProfileSettings } from '../utils/calendar-navigation'
+import { buildCalendarHeaderState, calendarDayLoadingLabel, calendarStatState, resolveCalendarProfileSettings } from '../utils/calendar-navigation'
 import { createMockProfile } from './factories'
 
 const makeInput = () => ({
@@ -53,9 +53,10 @@ describe('calendar navigation', () => {
     expect(buildCalendarHeaderState({ ...input, agendaOffset: 0 }).isTodaySelected).toBe(true)
   })
 
-  it('shows the loading label only while the month loads', () => {
+  it('keeps the loading label and statistic states aligned', () => {
     for (const state of ['loading', 'ready', 'empty', 'future'] as const) {
       expect(calendarDayLoadingLabel(state, 'Loading')).toBe(state === 'loading' ? 'Loading' : undefined)
+      expect(calendarStatState(state)).toBe(state === 'loading' ? 'loading' : state === 'ready' ? 'default' : 'empty')
     }
   })
 

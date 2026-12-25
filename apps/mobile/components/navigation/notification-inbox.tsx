@@ -46,7 +46,7 @@ export function NotificationInbox() {
     const failed = inbox.isError || failedBefore
     return <MomentScreen announce={failed ? 'alert' : undefined} top={back} scene={{ act: 'line', options: { target: 'sky', props: ['bottle', 'glass'], gap: 3 } }}
       title={t(failed ? 'notifications.loadError' : 'notifications.empty')}
-      ways={failed ? <RetryWay label={t('common.retry')} loading={inbox.isFetching} focusableWhenLoading onRetry={() => void inbox.refetch()} /> : undefined} />
+      ways={failed ? <RetryWay label={t('common.retry')} onRetry={() => void inbox.refetch()} /> : undefined} />
   }
   const unreadCount = inbox.visibleUnreadCount
   const title = unreadCount > 0 ? `${t('notifications.title')}|${t('notifications.newCount', { count: unreadCount })}` : t('notifications.title')
@@ -76,7 +76,7 @@ export function NotificationInbox() {
         onDelete={() => requestDeleteNotification(selected)} /> : null}
       <ConfirmSheet open={confirmOpen} title={t('notifications.deleteAllAction')}
         message={t('notifications.deleteAllConfirmDescription', { count: Math.max(inbox.visibleNotifications.length, (inbox.data?.totalCount ?? 0) - inbox.pendingDeleteIds.length) })}
-        confirmLabel={t('notifications.deleteAllAction')} minimumActionHeight={48} destructive
+        confirmLabel={t('notifications.deleteAllAction')} minimumActionHeight={48} destructive inlineActions
         onCancel={() => setConfirmOpen(false)}
         onConfirm={() => {
           setConfirmOpen(false)

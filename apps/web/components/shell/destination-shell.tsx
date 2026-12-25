@@ -15,6 +15,7 @@ import {
 } from 'react'
 import { useParams, usePathname, useRouter } from 'next/navigation'
 import { useTranslations } from 'next-intl'
+import { ShellNoticeSlotProvider, useShellNoticeHost } from '@/hooks/use-shell-notice-slot'
 import { DESTINATION_ICONS, SHELL_DESTINATION_IDS, SHELL_DESTINATION_PATHS, resolveShellDestination, resolveShellChrome, type ShellDestinationId } from '@orbit/shared/utils'
 import { getDestinationIcon } from '@/components/navigation/destination-icon'
 import { requestHabitCreateNavigation } from '@/hooks/use-habit-create-navigation-guard'
@@ -127,23 +128,29 @@ export function DestinationShell({
 }: Readonly<DestinationShellProps>) {
   'use memo'
   const registeredComposer = useShellComposerHost()
+  const registeredNotice = useShellNoticeHost()
   useEffect(() => { warmScene() }, [])
+  const hostedNotice = registeredNotice.content === undefined
+    ? notice
+    : <>{notice}{registeredNotice.content}</>
 
   return (
-    <ShellComposerSlotContext.Provider value={registeredComposer.value}>
-      <DestinationShellContent
-        registeredComposer={registeredComposer.content}
-        notice={notice}
-        composer={composer}
-        conversation={conversation}
-        conversationOpen={conversationOpen}
-        conversationLabel={conversationLabel}
-        onCreate={onCreate}
-        createRefusal={createRefusal}
-      >
-        {children}
-      </DestinationShellContent>
-    </ShellComposerSlotContext.Provider>
+    <ShellNoticeSlotProvider value={registeredNotice.value}>
+      <ShellComposerSlotContext.Provider value={registeredComposer.value}>
+        <DestinationShellContent
+          registeredComposer={registeredComposer.content}
+          notice={hostedNotice}
+          composer={composer}
+          conversation={conversation}
+          conversationOpen={conversationOpen}
+          conversationLabel={conversationLabel}
+          onCreate={onCreate}
+          createRefusal={createRefusal}
+        >
+          {children}
+        </DestinationShellContent>
+      </ShellComposerSlotContext.Provider>
+    </ShellNoticeSlotProvider>
   )
 }
 

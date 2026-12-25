@@ -361,11 +361,6 @@ export function isHabitDetailCompletionDisabled(
   return boundary === 'read-only' || (boundary === 'future' && (!habit || !canLogHabitOnDate(habit, date, today)))
 }
 
-function minutesOfClock(clock: string): number {
-  return Number(clock.slice(0, 2)) * 60 + Number(clock.slice(3, 5))
-}
-
-/** The reminders of a habit in the order in which they ring. */
 export function buildHabitDetailReminderRows(
   habit: Pick<NormalizedHabit, 'dueTime' | 'reminderEnabled' | 'reminderTimes' | 'scheduledReminders'> & Partial<Pick<NormalizedHabit, 'relativeReminders'>>,
   translate: (key: string) => string,
@@ -375,22 +370,20 @@ export function buildHabitDetailReminderRows(
   const minutesBefore = [...new Set([...habit.reminderTimes, ...relative.flatMap((reminder) => reminder.minutesBefore == null ? [] : [reminder.minutesBefore])])]
   const clocks = [...habit.scheduledReminders, ...relative.flatMap((reminder) => reminder.when && reminder.time ? [{ when: reminder.when, time: reminder.time }] : [])]
     .filter((reminder, index, all) => all.findIndex((other) => other.when === reminder.when && other.time === reminder.time) === index)
-  const dueMinutes = habit.dueTime ? minutesOfClock(habit.dueTime) : null
+  const dueMinutes = habit.dueTime ? Number(habit.dueTime.slice(0, 2)) * 60 + Number(habit.dueTime.slice(3, 5)) : null
   const offsets = dueMinutes === null ? [] : minutesBefore.map((minutes) => {
     const clockMinutes = ((dueMinutes - minutes) % 1440 + 1440) % 1440
     return {
-      rings: dueMinutes - minutes,
       key: `offset:${minutes}`,
       time: `${String(Math.floor(clockMinutes / 60)).padStart(2, '0')}:${String(clockMinutes % 60).padStart(2, '0')}`,
       label: minutes === 0 ? translate('habits.detail.reminderHabitTime') : formatHabitReminderLabel(minutes, translate),
     }
   })
   return [...offsets, ...clocks.map((reminder) => ({
-    rings: minutesOfClock(reminder.time) - (reminder.when === 'day_before' ? 1440 : 0),
     key: `${reminder.when}:${reminder.time}`,
     time: reminder.time,
     label: translate(reminder.when === 'day_before' ? 'habits.detail.reminderDayBefore' : 'habits.detail.reminderSameDay'),
-  }))].sort((one, other) => one.rings - other.rings).map(({ key, time, label }) => ({ key, time, label }))
+  }))]
 }
 
 function getHabitRelationshipAuthority(

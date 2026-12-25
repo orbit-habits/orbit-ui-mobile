@@ -104,26 +104,12 @@ export function buildGoalMovePositions(
   return reordered.map((goal, position) => ({ id: goal.id, position }))
 }
 
-export interface ProgressAchievements {
-  earned: Achievement[]
-  /** Not earned, with a count to show. */
-  near: Achievement[]
-  rest: Achievement[]
-  /** The number of achievements in the three groups. */
-  total: number
-}
-
-/** The achievements that the progress screen shows, in its three groups. */
-export function splitProgressAchievements(achievements: readonly Achievement[]): ProgressAchievements {
-  const groups: ProgressAchievements = { earned: [], near: [], rest: [], total: 0 }
-  for (const achievement of achievements) {
-    if (HIDDEN_ACHIEVEMENT_CATEGORIES.has(achievement.category)) continue
-    groups.total += 1
-    if (achievement.isEarned) groups.earned.push(achievement)
-    else if (achievement.progressCurrent != null && achievement.progressTarget != null) groups.near.push(achievement)
-    else groups.rest.push(achievement)
-  }
-  return groups
+export function visibleProgressAchievements(
+  achievements: readonly Achievement[],
+): Achievement[] {
+  return achievements.filter(
+    (achievement) => !HIDDEN_ACHIEVEMENT_CATEGORIES.has(achievement.category),
+  )
 }
 
 export function getGamificationLevelTitleKey(level: number): string {

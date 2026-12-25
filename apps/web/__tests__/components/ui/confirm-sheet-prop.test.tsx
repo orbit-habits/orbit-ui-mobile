@@ -10,8 +10,8 @@ vi.mock('@/components/ui/sheet', async () => await import('../../support/sheet-d
 afterEach(() => sheetTestControls.defer(false))
 
 describe('ConfirmSheet controlled close', () => {
-  it('uses one small intrinsic Confirm action and no Cancel, the sheet closes with its X', () => {
-    render(<ConfirmSheet open title="Delete habit" message="Permanent action" confirmLabel="Delete habit" onCancel={vi.fn()} onConfirm={vi.fn()} />)
+  it.each([false, true])('uses one small intrinsic Confirm action and no Cancel, the sheet closes with its X, with inlineActions=%s', (inlineActions) => {
+    render(<ConfirmSheet open inlineActions={inlineActions} title="Delete habit" message="Permanent action" confirmLabel="Delete habit" onCancel={vi.fn()} onConfirm={vi.fn()} />)
     expect(sheetSlotButtons('sheet-actions')).toEqual(['Delete habit'])
     expectSmallSheetActions()
     expect(screen.queryByRole('button', { name: 'common.cancel' })).toBeNull()

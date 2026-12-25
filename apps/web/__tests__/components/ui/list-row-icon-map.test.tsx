@@ -39,27 +39,12 @@ function actionIconNames(node: ts.Node, source: ts.SourceFile): string[] {
   return names
 }
 
-function trailingIconNames(node: ts.Node, source: ts.SourceFile): string[] {
-  const names: string[] = []
-  function visit(child: ts.Node) {
-    if (ts.isJsxSelfClosingElement(child) && child.tagName.getText(source) === 'Icon') {
-      for (const attribute of child.attributes.properties) {
-        if (ts.isJsxAttribute(attribute) && attribute.name.getText(source) === 'name' && attribute.initializer) names.push(...stringValues(attribute.initializer))
-      }
-    }
-    ts.forEachChild(child, visit)
-  }
-  visit(node)
-  return names
-}
-
 function namesFromRow(node: ts.JsxOpeningLikeElement, source: ts.SourceFile): string[] {
   return node.attributes.properties.flatMap((attribute) => {
     if (!ts.isJsxAttribute(attribute) || !attribute.initializer) return []
     const name = attribute.name.getText(source)
     if (name === 'icon') return stringValues(attribute.initializer)
     if (name === 'action') return actionIconNames(attribute.initializer, source)
-    if (name === 'trailing') return trailingIconNames(attribute.initializer, source)
     return []
   })
 }

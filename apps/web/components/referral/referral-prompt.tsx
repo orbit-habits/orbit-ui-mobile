@@ -14,7 +14,7 @@ import {
 } from '@orbit/shared/stores'
 import { useSheetHost } from '@/hooks/use-sheet-host'
 import { PromptMoment } from '@/components/pro/prompt-moment'
-import { useEngagementPromptStore } from '@/stores/referral-prompt-store'
+import { useReferralPromptStore } from '@/stores/referral-prompt-store'
 import { useAccountScopedState, useResetOnAccountChange } from '@/hooks/use-session-reset'
 import { useUIStore } from '@/stores/ui-store'
 
@@ -29,11 +29,11 @@ export function ReferralPrompt() {
   const t = useTranslations()
   const { sheetRef, closeSheet } = useSheetHost()
   const queryClient = useQueryClient()
-  const armedPrompt = useEngagementPromptStore((state) => state.armedPrompt)
-  const markEngagementPrompted = useEngagementPromptStore(
+  const armedPrompt = useReferralPromptStore((state) => state.armedPrompt)
+  const markEngagementPrompted = useReferralPromptStore(
     (state) => state.markEngagementPrompted,
   )
-  const clearArmedMilestone = useEngagementPromptStore(
+  const clearArmedMilestone = useReferralPromptStore(
     (state) => state.clearArmedMilestone,
   )
   const celebrationInFlight = useUIStore(
@@ -68,7 +68,7 @@ export function ReferralPrompt() {
 
     if (
       !canPromptEngagement(
-        useEngagementPromptStore.getState(),
+        useReferralPromptStore.getState(),
         armedMilestoneKey,
         new Date().toISOString(),
       )

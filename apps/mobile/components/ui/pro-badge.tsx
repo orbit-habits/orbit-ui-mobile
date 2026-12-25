@@ -3,9 +3,23 @@ import { Badge } from '@/components/ui/badge'
 import { Text } from '@/components/ui/text'
 import { useProfile } from '@/hooks/use-profile'
 
-export function ProBadge() {
+interface ProBadgeProps {
+  variant?: 'solid' | 'outline'
+  alwaysVisible?: boolean
+  label?: string
+}
+
+export function ProBadge({ alwaysVisible = false, label, variant = 'solid' }: Readonly<ProBadgeProps>) {
   const { t } = useTranslation()
   const { profile } = useProfile()
 
-  return <Badge><Text role="num" fit="label" tone="fg1">{profile?.isTrialActive ? t('trial.proBadge') : t('common.proBadge')}</Text></Badge>
+  const isTrialActive = profile?.isTrialActive ?? false
+  const hasProAccess = profile?.hasProAccess ?? false
+
+  const shouldRender = alwaysVisible || isTrialActive || hasProAccess
+  if (!shouldRender) return null
+
+  const badgeLabel = label ?? (isTrialActive ? t('trial.proBadge') : t('common.proBadge'))
+
+  return <Badge variant={variant}><Text role="num" fit="label" tone={variant === 'solid' ? 'fg1' : 'fg2'}>{badgeLabel}</Text></Badge>
 }

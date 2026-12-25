@@ -4,7 +4,11 @@ import { useTranslation } from 'react-i18next'
 import { API } from '@orbit/shared/api'
 import { pickQueryFields, profileKeys, QUERY_STALE_TIMES } from '@orbit/shared/query'
 import type { Profile } from '@orbit/shared/types/profile'
-import { getTrialExpired } from '@orbit/shared/utils'
+import {
+  getCurrentPlan,
+  getTrialExpired,
+  getTrialUrgent,
+} from '@orbit/shared/utils'
 import { apiClient } from '@/lib/api-client'
 import { useAuthStore } from '@/stores/auth-store'
 
@@ -60,8 +64,27 @@ export function useHasProAccess(): boolean {
   return profile?.hasProAccess ?? false
 }
 
+/** Computed: can the user see gamification surfaces (Pro, or the free-tier flag is on)? */
+export function useCanViewGamification(): boolean {
+  const { profile } = useProfile()
+  return profile?.canViewGamification ?? false
+}
+
+/** Computed: readable plan label. */
+export function useCurrentPlan(): 'Free' | 'Pro' | 'Trial' {
+  const { profile } = useProfile()
+  return useMemo(() => getCurrentPlan(profile), [profile])
+}
+
 /** Computed: trial has ended and user is on free plan. */
 export function useTrialExpired(): boolean {
   const { profile } = useProfile()
   return useMemo(() => getTrialExpired(profile), [profile])
+}
+
+/** Computed: trial is ending within 2 days. */
+export function useTrialUrgent(): boolean {
+  'use no memo' // WHY: React Compiler would cache this clock read, so a later render would keep the old time. https://react.dev/reference/react-compiler/directives/use-no-memo
+  const { profile } = useProfile()
+  return useMemo(() => getTrialUrgent(profile), [profile])
 }

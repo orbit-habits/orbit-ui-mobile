@@ -1,8 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { adjacentHabitDayFilters, configKeys, gamificationKeys, habitKeys, notificationKeys, profileKeys } from '@orbit/shared/query'
-import { createMockNotification, createMockProfile } from '@orbit/shared/__tests__/factories'
-import type { HabitsFilter } from '@orbit/shared/types/habit'
-import { buildHabitViewFilters, createApiClientError, habitListQueryFilters, shiftCalendarDate } from '@orbit/shared/utils'
+import { configKeys, gamificationKeys, habitKeys, notificationKeys } from '@orbit/shared/query'
+import { createMockNotification } from '@orbit/shared/__tests__/factories'
+import { createApiClientError } from '@orbit/shared/utils'
 
 import {
   queryClient,
@@ -477,99 +476,19 @@ describe('mobile query client', () => {
     expect(queryClient.getQueryCache().getAll()).toHaveLength(3)
   })
 
-  it('stops the date keys of 60 days of use at the 8 days that a person can still log', async () => {
+  it('stops the date keys of 60 days of use at the last 31 days', async () => {
     await setQueryCacheScope('user-1')
     for (let day = 1; day <= 60; day += 1) {
       queryClient.clear()
       await restoreQueryCache()
       const date = new Date(Date.UTC(2026, 0, day)).toISOString().slice(0, 10)
-      queryClient.setQueryData(habitKeys.list({ dateFrom: date, dateTo: date }), [], { updatedAt: Date.UTC(2026, 0, day, 12) })
+      queryClient.setQueryData(habitKeys.list({ dateFrom: date, dateTo: date }), [], { updatedAt: Date.UTC(2026, 0, day) })
       await persistQueryCache()
     }
     queryClient.clear()
     await restoreQueryCache()
 
-    expect(queryClient.getQueryCache().getAll()).toHaveLength(8)
-  })
-
-  describe('the saved lists of single days', () => {
-    const listKey = (filters: HabitsFilter) => habitKeys.list(habitListQueryFilters(filters, true))
-    const daysFrom = (first: string, count: number) => Array.from({ length: count }, (_, index) => shiftCalendarDate(first, index))
-    const noonOf = (day: string) => Date.parse(`${day}T12:00:00Z`)
-
-    async function restart() {
-      queryClient.clear()
-      await restoreQueryCache()
-    }
-
-    function loadToday(today: string) {
-      const filters = buildHabitViewFilters({ dateStr: today, isTodayDate: true, searchQuery: '', selectedFrequency: null, selectedTagIds: [], showGeneralOnToday: false })
-      for (const day of [filters, ...adjacentHabitDayFilters(filters, today)]) queryClient.setQueryData(listKey(day), [], { updatedAt: noonOf(today) })
-    }
-
-    async function openDaily(first: string, count: number) {
-      for (const today of daysFrom(first, count)) {
-        await restart()
-        loadToday(today)
-        await persistQueryCache()
-      }
-      await restart()
-    }
-
-    const savedLists = () => queryClient.getQueryCache().findAll({ queryKey: habitKeys.lists() }).map((query) => query.queryKey[2] as HabitsFilter)
-    const daysOf = (lists: HabitsFilter[]) => [...new Set(lists.map((filters) => filters.dateFrom ?? ''))].sort((a, b) => a.localeCompare(b))
-
-    it('holds the last week, today and tomorrow after 40 days of use, and every entry that is not a day', async () => {
-      await setQueryCacheScope('user-1')
-      const others = [habitKeys.list({}), habitKeys.list({ dateFrom: '2026-01-01', dateTo: '2026-01-31' }), habitKeys.detail('habit-1'), habitKeys.calendar('2026-01-01', '2026-01-31')]
-      for (const key of others) queryClient.setQueryData(key, [], { updatedAt: noonOf('2026-02-01') })
-      await persistQueryCache()
-
-      await openDaily('2026-01-20', 40)
-
-      const days = savedLists().filter((filters) => filters.dateFrom === filters.dateTo && filters.dateFrom)
-      expect(days).toHaveLength(17)
-      expect(daysOf(days)).toEqual(daysFrom('2026-02-21', 9))
-      for (const key of others) expect(queryClient.getQueryData(key)).toEqual([])
-    })
-
-    it('keeps the last 8 loaded days of a phone that is offline for three weeks, also after an offline log', async () => {
-      await setQueryCacheScope('user-1')
-      await openDaily('2026-01-20', 10)
-
-      queryClient.setQueryData(listKey({ dateFrom: '2026-01-29', dateTo: '2026-01-29', includeOverdue: false }), ['logged offline'], { updatedAt: noonOf('2026-02-19') })
-      await persistQueryCache()
-      await restart()
-
-      expect(daysOf(savedLists())).toEqual(daysFrom('2026-01-23', 8))
-    })
-
-    it('counts the days again when the account moves to another timezone', async () => {
-      await setQueryCacheScope('user-1')
-      const now = Date.parse('2026-03-10T10:30:00Z')
-      for (const day of daysFrom('2026-02-25', 16)) queryClient.setQueryData(listKey({ dateFrom: day, dateTo: day, includeOverdue: false }), [], { updatedAt: now })
-      const saveIn = async (timeZone: string) => {
-        queryClient.setQueryData(profileKeys.detail(), createMockProfile({ timeZone }), { updatedAt: now })
-        await persistQueryCache()
-        const { entries } = JSON.parse(store.get('@orbit/query-cache:user-1')!) as { entries: { queryKey: [string, string, HabitsFilter?] }[] }
-        return entries.filter(({ queryKey }) => queryKey[1] === 'list').map(({ queryKey }) => queryKey[2]!.dateFrom)
-      }
-
-      expect(await saveIn('Pacific/Kiritimati')).toEqual(daysFrom('2026-03-04', 9))
-      expect(await saveIn('Pacific/Pago_Pago')).toEqual(daysFrom('2026-03-02', 11))
-    })
-
-    it('counts the days of the next account from its own lists', async () => {
-      await setQueryCacheScope('user-1')
-      await openDaily('2026-03-01', 10)
-
-      await setQueryCacheScope('user-2')
-      queryClient.clear()
-      await openDaily('2026-01-01', 10)
-
-      expect(daysOf(savedLists())).toEqual(daysFrom('2026-01-03', 9))
-      expect([...store.keys()]).toEqual(['@orbit/query-cache:user-2'])
-    })
+    expect(queryClient.getQueryCache().getAll()).toHaveLength(31)
   })
 })
 

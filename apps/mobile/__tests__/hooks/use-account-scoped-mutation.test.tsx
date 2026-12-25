@@ -16,7 +16,7 @@ import { useAccountScopedMutation } from '@/hooks/use-account-scoped-mutation'
 import { useProfile } from '@/hooks/use-profile'
 import { advanceAccountGeneration } from '@/lib/session-epoch'
 import { useAuthStore } from '@/stores/auth-store'
-import { useEngagementPromptStore } from '@/stores/referral-prompt-store'
+import { useReferralPromptStore } from '@/stores/referral-prompt-store'
 
 const TestRenderer = require('react-test-renderer')
 
@@ -94,7 +94,7 @@ const places: {
     one: { marketingEmailConsent: null },
     two: { marketingEmailConsent: false },
     start: async (tree) => {
-      await act(() => useEngagementPromptStore.getState().armConsentPrompt(MARKETING_CONSENT_MILESTONE_KEY))
+      await act(() => useReferralPromptStore.getState().armConsentPrompt(MARKETING_CONSENT_MILESTONE_KEY))
       await vi.waitFor(() => expect(tree.root.findAllByType(PromptMoment)).toHaveLength(1))
       ;(tree.root.findAllByType(PromptMoment)[0]!.props as { onPrimary: () => void }).onPrimary()
     },

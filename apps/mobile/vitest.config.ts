@@ -165,6 +165,8 @@ export default defineConfig({
         'lib/use-app-theme.ts',
         'modules/orbit-widget/src/OrbitWidgetModule.ts',
         'modules/orbit-widget/src/OrbitWidgetModule.web.ts',
+        'modules/orbit-widget/src/OrbitWidgetView.tsx',
+        'modules/orbit-widget/src/OrbitWidgetView.web.tsx',
         'stores/version-gate-store.ts',
       ],
       thresholds: {
@@ -240,6 +242,10 @@ export default defineConfig({
       {
         find: /^expo-sqlite\/kv-store$/,
         replacement: path.resolve(__dirname, './test-mocks/expo-sqlite-kv-store.ts'),
+      },
+      {
+        find: 'expo-blur',
+        replacement: path.resolve(__dirname, './test-mocks/expo-blur.ts'),
       },
       {
         find: 'expo-task-manager',

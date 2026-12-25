@@ -9,7 +9,6 @@ import { Select } from '@/components/ui/select'
 import { Sheet } from '@/components/ui/sheet'
 import { Slider } from '@/components/ui/slider'
 import { Toast } from '@/components/ui/app-toast'
-import { trackTouch } from '@/__tests__/support/track-touch'
 
 const motion = vi.hoisted(() => ({ pressScale: 0.91, reducedMotion: false }))
 
@@ -104,9 +103,9 @@ it('scales the slider dot while the person holds or drags it, and releases it on
   try {
     const track = () => host(tree, (props) => props.accessibilityLabel === 'Mood')
     expect(contentScales(track())).toEqual([1])
-    await act(() => trackTouch(tree.root, 'Mood').drag.onBegin!())
+    await act(() => (track().props.onResponderGrant as (event: object) => void)({ nativeEvent: { locationX: 100 } }))
     expect(contentScales(track())).toEqual([motion.pressScale])
-    await act(() => trackTouch(tree.root, 'Mood').drag.onFinalize!())
+    await act(() => (track().props.onResponderRelease as () => void)())
     expect(contentScales(track())).toEqual([1])
   } finally { await act(() => tree.unmount()) }
 })

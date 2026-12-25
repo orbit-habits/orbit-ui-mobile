@@ -1,7 +1,6 @@
 export const entries = new Map<string, string>()
 
 const Storage = {
-  getAllKeys: () => Promise.resolve([...entries.keys()]),
   getItem: (key: string) => Promise.resolve(entries.get(key) ?? null),
   setItem: (key: string, value: string) => {
     entries.set(key, value)

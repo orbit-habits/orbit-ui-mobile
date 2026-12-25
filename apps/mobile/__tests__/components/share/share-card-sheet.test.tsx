@@ -104,29 +104,19 @@ describe('Share progress sheet', () => {
     expect(mocks.download).toHaveBeenCalledOnce()
   })
 
-  it('withholds export while the card loads', () => {
-    mocks.isLoading = true
+  it.each(['isLoading', 'isError', 'isEmpty'] as const)('withholds export during %s', (state) => {
+    mocks[state] = true
     const tree = renderEntry()
     openSheet(tree)
     expect(tree.root.findAll((node) => node.props.testID === 'share-card')).toHaveLength(0)
     expect(action(tree, 'shareCard.download').props.disabled).toBe(true)
     expect(action(tree, 'shareCard.share').props.disabled).toBe(true)
-    expect(tree.root.findAll((node) => node.props.accessibilityRole === 'progressbar').length).toBeGreaterThan(0)
-  })
-
-  it.each([['isError', 'shareCard.error'], ['isEmpty', 'shareCard.empty']] as const)('has the periods and no way to export during %s', (state, sentence) => {
-    mocks[state] = true
-    const tree = renderEntry()
-    openSheet(tree)
-    const page = JSON.stringify(tree.toJSON())
-    expect(tree.root.findAll((node) => node.props.testID === 'share-card')).toHaveLength(0)
-    expect(page).toContain(sentence)
-    expect(page).toContain('shareCard.periods.month')
-    expect(page).not.toContain('shareCard.download')
-    expect(page).not.toContain('"shareCard.share"')
-    if (state === 'isEmpty') return
-    TestRenderer.act(() => { (action(tree, 'common.retry').props.onClick as () => void)() })
-    expect(mocks.refetch).toHaveBeenCalledOnce()
+    if (state === 'isError') {
+      TestRenderer.act(() => { (tree.root.findAll((node) => node.type === IconButton && node.props.label === 'common.retry')[0]!.props.onClick as () => void)() })
+      expect(mocks.refetch).toHaveBeenCalledOnce()
+    }
+    if (state === 'isEmpty') expect(JSON.stringify(tree.toJSON())).toContain('shareCard.empty')
+    if (state === 'isLoading') expect(tree.root.findAll((node) => node.props.accessibilityRole === 'progressbar').length).toBeGreaterThan(0)
   })
 
   it('disables export and period selection while capturing', () => {

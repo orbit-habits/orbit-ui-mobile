@@ -7,6 +7,7 @@ import type { SceneSpec } from '@orbit/shared/contracts/kit'
 import { PillButton } from '@/components/ui/pill-button'
 import { Sheet } from '@/components/ui/sheet'
 import { useSheetHost } from '@/hooks/use-sheet-host'
+import { useIsDesktop } from '@/hooks/use-is-desktop'
 import { useCallback, useEffect, useRef, useState } from 'react'
 
 interface ConfirmSheetProps {
@@ -20,6 +21,7 @@ interface ConfirmSheetProps {
   cancelLabel?: string
   minimumActionHeight?: number
   destructive?: boolean
+  inlineActions?: boolean
   quickOptions?: boolean
   confirmImmediately?: boolean
   loading?: boolean
@@ -42,6 +44,7 @@ export function ConfirmSheet({
   cancelLabel,
   minimumActionHeight,
   destructive = false,
+  inlineActions = false,
   quickOptions = false,
   confirmImmediately = false,
   loading = false,
@@ -52,6 +55,7 @@ export function ConfirmSheet({
   onConfirm,
 }: Readonly<ConfirmSheetProps>) {
   const t = useTranslations()
+  const isDesktop = useIsDesktop()
   const { sheetRef, closeSheet } = useSheetHost()
   const cancelRef = useRef<HTMLButtonElement>(null)
   const onCloseCompleteRef = useRef(onCloseComplete)
@@ -104,7 +108,7 @@ export function ConfirmSheet({
   )
   const confirmButton = (
     <PillButton
-      variant={destructive ? 'destructive' : 'primary'}
+      variant={destructive ? 'destructive' : inlineActions && isDesktop ? 'secondary' : 'primary'}
       size="sm"
       minimumHeight={minimumActionHeight}
       disabled={actionsDisabled || confirmDisabled}

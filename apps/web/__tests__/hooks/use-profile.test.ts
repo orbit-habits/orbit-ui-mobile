@@ -5,7 +5,7 @@ import React from 'react'
 import { renderToString } from 'react-dom/server'
 import { hydrateRoot } from 'react-dom/client'
 import { profileKeys } from '@orbit/shared/query'
-import { useProfile, useHasProAccess, useTrialExpired } from '@/hooks/use-profile'
+import { useProfile, useHasProAccess, useCurrentPlan, useTrialExpired, useTrialUrgent } from '@/hooks/use-profile'
 import { ApiError } from '@/lib/api-fetch'
 import { useAppToastStore } from '@/stores/app-toast-store'
 import { createMockProfile } from '@orbit/shared/__tests__/factories'
@@ -351,6 +351,54 @@ describe('useHasProAccess', () => {
   })
 })
 
+describe('useCurrentPlan', () => {
+  beforeEach(() => {
+    mockFetch.mockReset()
+  })
+
+  it('returns Free for free user', async () => {
+    mockProfileResponse(createMockProfile({ plan: 'free', hasProAccess: false, isTrialActive: false }))
+
+    const { result } = renderHook(() => useCurrentPlan(), {
+      wrapper: createWrapper(),
+    })
+
+    expect(mockFetch).toHaveBeenCalled()
+    await act(async () => {
+      await queryClient.refetchQueries({ queryKey: profileKeys.detail() }, { cancelRefetch: false, throwOnError: true })
+    })
+    await waitFor(() => expect(result.current).toBe('Free'))
+  })
+
+  it('returns Trial for trial user', async () => {
+    mockProfileResponse(createMockProfile({ isTrialActive: true }))
+
+    const { result } = renderHook(() => useCurrentPlan(), {
+      wrapper: createWrapper(),
+    })
+
+    expect(mockFetch).toHaveBeenCalled()
+    await act(async () => {
+      await queryClient.refetchQueries({ queryKey: profileKeys.detail() }, { cancelRefetch: false, throwOnError: true })
+    })
+    await waitFor(() => expect(result.current).toBe('Trial'))
+  })
+
+  it('returns Pro for pro user', async () => {
+    mockProfileResponse(createMockProfile({ plan: 'pro', hasProAccess: true, isTrialActive: false }))
+
+    const { result } = renderHook(() => useCurrentPlan(), {
+      wrapper: createWrapper(),
+    })
+
+    expect(mockFetch).toHaveBeenCalled()
+    await act(async () => {
+      await queryClient.refetchQueries({ queryKey: profileKeys.detail() }, { cancelRefetch: false, throwOnError: true })
+    })
+    await waitFor(() => expect(result.current).toBe('Pro'))
+  })
+})
+
 describe('useTrialExpired', () => {
   beforeEach(() => {
     mockFetch.mockReset()
@@ -400,6 +448,68 @@ describe('useTrialExpired', () => {
     )
 
     const { result } = renderHook(() => useTrialExpired(), {
+      wrapper: createWrapper(),
+    })
+
+    expect(mockFetch).toHaveBeenCalled()
+    await act(async () => {
+      await queryClient.refetchQueries({ queryKey: profileKeys.detail() }, { cancelRefetch: false, throwOnError: true })
+    })
+    await waitFor(() => expect(result.current).toBe(false))
+  })
+})
+
+describe('useTrialUrgent', () => {
+  beforeEach(() => {
+    mockFetch.mockReset()
+  })
+
+  it('returns true when trial ends within 2 days', async () => {
+    const soon = new Date()
+    soon.setDate(soon.getDate() + 1)
+    mockProfileResponse(
+      createMockProfile({
+        trialEndsAt: soon.toISOString(),
+        isTrialActive: true,
+      }),
+    )
+
+    const { result } = renderHook(() => useTrialUrgent(), {
+      wrapper: createWrapper(),
+    })
+
+    expect(mockFetch).toHaveBeenCalled()
+    await act(async () => {
+      await queryClient.refetchQueries({ queryKey: profileKeys.detail() }, { cancelRefetch: false, throwOnError: true })
+    })
+    await waitFor(() => expect(result.current).toBe(true))
+  })
+
+  it('returns false when trial has more than 2 days left', async () => {
+    const future = new Date()
+    future.setDate(future.getDate() + 10)
+    mockProfileResponse(
+      createMockProfile({
+        trialEndsAt: future.toISOString(),
+        isTrialActive: true,
+      }),
+    )
+
+    const { result } = renderHook(() => useTrialUrgent(), {
+      wrapper: createWrapper(),
+    })
+
+    expect(mockFetch).toHaveBeenCalled()
+    await act(async () => {
+      await queryClient.refetchQueries({ queryKey: profileKeys.detail() }, { cancelRefetch: false, throwOnError: true })
+    })
+    await waitFor(() => expect(result.current).toBe(false))
+  })
+
+  it('returns false when not in trial', async () => {
+    mockProfileResponse(createMockProfile({ trialEndsAt: null }))
+
+    const { result } = renderHook(() => useTrialUrgent(), {
       wrapper: createWrapper(),
     })
 

@@ -63,7 +63,7 @@ describe.each(['en', 'pt-BR'])('habit read facts in %s', (locale) => {
   it('says which day each reminder rings', () => {
     const { messages } = renderFields(locale, createMockHabit({ dueTime: null, reminderEnabled: true, reminderTimes: [], scheduledReminders: [{ when: 'day_before', time: '20:00' }, { when: 'same_day', time: '08:00' }] }))
     const detail = messages.habits.detail
-    expect(screen.getByText(`20:00, ${detail.reminderDayBefore} · 08:00, ${detail.reminderSameDay}`)).toBeInTheDocument()
+    expect(screen.getByText(`20:00 ${detail.reminderDayBefore} · 08:00 ${detail.reminderSameDay}`)).toBeInTheDocument()
   })
 
   it('says the year of a day that is not in this year', () => {

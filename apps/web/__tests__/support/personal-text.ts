@@ -14,7 +14,8 @@ export function measureClampedPersonalText() {
     constructor(private readonly report: ResizeObserverCallback) {}
     observe(target: Element) {
       const contentRect = target.getBoundingClientRect()
-      this.report([{ target, contentRect, borderBoxSize: [{ inlineSize: contentRect.width, blockSize: contentRect.height }] as readonly ResizeObserverSize[] } as ResizeObserverEntry], this)
+      const size = [{ inlineSize: contentRect.width, blockSize: contentRect.height }]
+      this.report([{ target, contentRect, borderBoxSize: size, contentBoxSize: size, devicePixelContentBoxSize: size }], this)
     }
     unobserve() {}
     disconnect() {}

@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { useRouter } from 'expo-router'
 import { useTranslation } from 'react-i18next'
 import { buildHabitCreateHref, buildSearchEntries, buildSearchSections, searchCommands, type SearchCommandId, type SearchCommandPage } from '@orbit/shared/utils'
+import { useAppToast } from '@/hooks/use-app-toast'
 import { useLogHabit, useSkipHabit } from '@/hooks/use-habit-logging'
 import { useHabitSearch } from '@/hooks/use-habit-search'
 import { useOverlayBack } from '@/hooks/use-overlay-back'
@@ -13,6 +14,7 @@ export function useSearchScreen() {
   const search = useHabitSearch()
   const [commandPage, setCommandPage] = useState<SearchCommandPage>(null)
   const createHabit = (title = '') => router.push(buildHabitCreateHref({ title, from: '/search' }))
+  const { showError } = useAppToast()
   const logHabit = useLogHabit()
   const skipHabit = useSkipHabit()
   const { data, query, today } = search
@@ -34,7 +36,7 @@ export function useSearchScreen() {
   function selectHabit(id: string) {
     if (logHabit.isPending || skipHabit.isPending) return
     if (commandPage === 'log') logHabit.mutate({ habitId: id, intent: 'log' }, { onSuccess: back })
-    else if (commandPage === 'skip') skipHabit.mutate({ habitId: id }, { onSuccess: back })
+    else if (commandPage === 'skip') skipHabit.mutate({ habitId: id }, { onSuccess: back, onError: () => showError(t('errors.updateHabit')) })
     else router.push(`/habits/${id}`)
   }
   return {

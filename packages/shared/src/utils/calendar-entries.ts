@@ -1,4 +1,4 @@
-import type { CalendarDayEntry, CalendarSyncEvent } from '../types/calendar'
+import type { CalendarDayEntry } from '../types/calendar'
 
 export type CalendarEventsDisplayState =
   | 'pro-boundary'
@@ -79,15 +79,4 @@ export function orderCalendarDayEntries(entries: readonly CalendarDayEntry[]): C
     if (!second.dueTime) return 1
     return first.dueTime < second.dueTime ? -1 : first.dueTime > second.dueTime ? 1 : 0
   })
-}
-
-export type CalendarAgendaItem =
-  | { kind: 'habit'; key: string; time: string | null; entry: CalendarDayEntry }
-  | { kind: 'event'; key: string; time: string | null; event: CalendarSyncEvent }
-
-/** The habits and the calendar events of one day by hour. An item with no hour comes last, and a habit comes before an event at the same hour. */
-export function calendarAgendaItems(dateKey: string, dayMap: ReadonlyMap<string, CalendarDayEntry[]>, events: readonly CalendarSyncEvent[]): CalendarAgendaItem[] {
-  const habits: CalendarAgendaItem[] = orderCalendarDayEntries(dayMap.get(dateKey) ?? []).map((entry) => ({ kind: 'habit', key: entry.habitId, time: entry.dueTime ?? null, entry }))
-  const dated: CalendarAgendaItem[] = events.filter((event) => event.startDate === dateKey).map((event) => ({ kind: 'event', key: `event-${event.id}`, time: event.startTime, event }))
-  return [...habits, ...dated].sort((a, b) => (a.time ?? '99:99').localeCompare(b.time ?? '99:99'))
 }

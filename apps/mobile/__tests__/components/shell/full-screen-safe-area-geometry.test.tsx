@@ -91,7 +91,7 @@ const renderer = require('react-test-renderer') as typeof import('react-test-ren
 const recap = createMockRecap()
 const tokens = createTokensV2()
 const noop = () => {}
-const legalProps = { title: 'Legal document', lastUpdated: 'Version', sections: [], closingNote: { id: 'closing', title: 'Closing', paragraphs: [] }, backLabel: 'Back', onBack: noop }
+const legalProps = { title: 'Legal document', headerTitle: 'Legal', lastUpdated: 'Version', sections: [], closingNote: { id: 'closing', title: 'Closing', paragraphs: [] }, backLabel: 'Back', onBack: noop }
 
 const surfaces: { name: string; content: () => ReactElement; modal?: boolean; standalone?: boolean }[] = [
   { name: 'Avisos inbox', content: () => <NotificationInbox /> },

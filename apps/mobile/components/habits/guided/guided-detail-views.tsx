@@ -88,7 +88,7 @@ function RepeatCount({ quantity, flexible, unit, locked, labels, controller }: R
   }
   return <>
     <NumberStepper value={count} min={1} lessLabel={labels.less} moreLabel={labels.more} unit={flexible && (!unit || unit === 'Week') ? t('habits.form.timesCount', { count }) : undefined} onChange={(next) => { setTyped(null); change(next) }}
-      typing={{ whole: true, text: typed?.count === count ? typed.text : String(count), label: t(flexible ? 'onboarding.flow.guided.quantity.question' : 'habits.form.frequency'), onText: typeCount }} />
+      typing={{ text: typed?.count === count ? typed.text : String(count), label: t(flexible ? 'onboarding.flow.guided.quantity.question' : 'habits.form.frequency'), onText: typeCount }} />
     <Caption>{t('habits.form.unit')}</Caption>
     <Answers label={t('habits.form.unit')} oneLine value={unit} onChange={(next) => controller.setSchedule(next, count, flexible)} options={buildHabitFrequencyUnits({ unitDay: t('habits.form.unitDay'), unitWeek: t('habits.form.unitWeek'), unitMonth: t('habits.form.unitMonth'), unitYear: t('habits.form.unitYear') })} />
   </>
@@ -136,17 +136,13 @@ function useSetupOffer({ flow, formHelpers, fields }: DetailInput): { line: Reac
   }
 }
 
-function MissingDay() {
-  const { t } = useTranslation()
-  return <Text accessibilityRole="alert" style={[kitType.note, { color: usePaperTokens().fg2 }]}>{t('habits.flow.repeat.needsDay')}</Text>
-}
-
 function useRepeatView(input: DetailInput): FlowStepView {
   const { t } = useTranslation()
   const { form } = input.formHelpers
   const { controller } = input.flow
   const locked = input.fields.lockedGeneral === true
   const [every, setEvery] = useState(false)
+  const tokens = usePaperTokens()
   const [askedDay, setAskedDay] = useState(false)
   const offer = useSetupOffer(input)
   const unit = form.watch('frequencyUnit') ?? null
@@ -175,7 +171,7 @@ function useRepeatView(input: DetailInput): FlowStepView {
       { value: 'unit', label: t('habits.form.every') },
       { value: 'times', label: t('habits.flow.repeat.timesIn') },
     ]} />,
-    free: <><RepeatFree {...input} way={way} />{askedDay && missesDay ? <MissingDay /> : null}{offer.line}</>,
+    free: <><RepeatFree {...input} way={way} />{askedDay && missesDay ? <Text accessibilityRole="alert" style={[kitType.note, { color: tokens.fg2 }]}>{t('habits.flow.repeat.needsDay')}</Text> : null}{offer.line}</>,
     primary: { ...useContinue(input.flow), onPress: () => { setAskedDay(missesDay); if (!missesDay) input.flow.advance() }, reserved: unit === null && form.watch('isFlexible') !== true && !input.formHelpers.isGeneral },
     secondary: offer.action,
   }

@@ -43,6 +43,9 @@ export interface OnboardingDraftState extends PersistedOnboardingDraft {
   setAccountScope: (accountKey: string | null, preserveAnonymousDraft?: boolean) => void
   bufferHabit: (habit: BufferedHabitInput) => number
   replaceHabit: (habitIndex: number, habit: BufferedHabitInput) => void
+  bufferFirstLog: (habitIndex: number, date: string) => void
+  bufferGoal: (goal: CreateGoalRequest | null) => void
+  bufferWeekStartDay: (day: OnboardingWeekStartDay) => void
   markOnboardingLocallyDone: () => void
   markPushPermissionGranted: () => void
   markPushRegistrationFailed: () => void
@@ -178,6 +181,13 @@ export function createOnboardingDraftState(
           index === habitIndex ? toBufferedHabit(habit, new Date()) : current,
         ),
       })),
+
+    bufferFirstLog: (habitIndex, date) => set({ firstLog: { habitIndex, date } }),
+
+    bufferGoal: (goal) => set({ goal: goal ? { ...goal } : null }),
+
+    bufferWeekStartDay: (day) => set({ weekStartDay: day }),
+
 
     markOnboardingLocallyDone: () => set({ onboardingLocallyDone: true }),
 

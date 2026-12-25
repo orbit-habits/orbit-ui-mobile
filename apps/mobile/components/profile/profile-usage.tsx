@@ -24,7 +24,7 @@ export function ProfileUsage({ profile }: Readonly<{ profile: Profile }>) {
   const usage = t('profile.allowance.usage', { used, limit })
   const leftText = t('profile.allowance.left', { count: left })
   const trialHint = getProfileTrialEndHint(profile, i18n.language, t)
-  const renewal = profile.aiMessagesPeriod === 'week' ? `${translate('shell.composer.limit.renewal')} ` : ''
+  const renewal = profile.aiMessagesPeriod === 'week' ? `${translate('shell.composer.limit.renewal')}. ` : ''
   return (
     <View testID="profile-usage" style={{ gap: 12 }}>
       {profile.isLifetimePro ? <UsageLane value={limit > 0 ? Math.min(1, used / limit) : 0} left={usage} right={leftText} /> : (

@@ -9,23 +9,9 @@ appId: org.useorbit.app
 - retry:
     maxRetries: 3
     commands:
-      # A loaded Mac can stall the first start of the app past the Android answer limit.
       - runFlow:
           when:
-            visible: "Orbit isn.t responding"
-          commands:
-            - tapOn: "Wait"
-      # Android ends an app that stalls in the background at its start ("bg anr" in logcat), and the home screen then shows (#3100).
-      - runFlow:
-          when:
-            visible:
-              id: "com.google.android.apps.nexuslauncher:id/hotseat"
-          commands:
-            - openLink: ${output.link}
-      # Maestro matches the whole text of an element, and the iPhone red screen goes on after its first line with the steps and the URL (#3100).
-      - runFlow:
-          when:
-            visible: "Could not connect to development server[\\s\\S]*|There was a problem loading the project[\\s\\S]*|Unable to load script[\\s\\S]*|Searching for development servers.*|Development Build"
+            visible: "Could not connect to development server.|There was a problem loading the project.|Unable to load script.*|Searching for development servers.*|Development Build"
           commands:
             - stopApp
             - openLink: ${output.link}

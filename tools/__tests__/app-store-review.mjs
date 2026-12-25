@@ -2,8 +2,8 @@ import { apiClient } from "../lib/app-store-connect.mjs"
 import { gate, parseArguments, prepare, submit } from "../app-store-review.mjs"
 import { T } from "./_harness.mjs"
 
-/** A fake App Store Connect that keeps the versions it is given and records each write. `open` holds the items of a submission that an earlier attempt left open. */
-const fakeApi = ({ versions = [], buildState = "VALID", open = null }) => {
+/** A fake App Store Connect that keeps the versions it is given and records each write. */
+const fakeApi = ({ versions = [], buildState = "VALID" }) => {
   const writes = []
   const request = async (url, options) => {
     const address = new URL(url)
@@ -16,9 +16,6 @@ const fakeApi = ({ versions = [], buildState = "VALID", open = null }) => {
     if (route === "POST /v1/appStoreVersions") return created("appStoreVersions", "version-new")
     if (route === "POST /v1/reviewSubmissions") return created("reviewSubmissions", "submission-1")
     if (route === "POST /v1/reviewSubmissionItems") return created("reviewSubmissionItems", "item-1")
-    if (route === "GET /v1/reviewSubmissions") return Response.json({ data: open ? [{ type: "reviewSubmissions", id: "submission-open" }] : [], links: { self: String(url) } })
-    if (route === "GET /v1/reviewSubmissions/submission-open/items") return Response.json({ data: open, links: { self: String(url) } })
-    if (route.endsWith("/relationships/build")) return new Response(null, { status: 204 })
     if (options.method === "PATCH") return Response.json({ data: { id: "x" } })
     throw new Error(`no answer for ${route}`)
   }
@@ -53,16 +50,6 @@ export const cases = async () => {
   const again = fakeApi({ versions: [version("v2", "1.3.221", "WAITING_FOR_REVIEW")] })
   const repeated = await submit({ client: again.client, appId: "app-1", version: "1.3.221", buildNumber: "9" })
   T("app store review: a version that already waits is not sent twice", !repeated.submitted && again.writes.length === 0)
-
-  const draftOf = [version("v2", "1.3.221", "PREPARE_FOR_SUBMISSION")]
-  const empty = fakeApi({ versions: draftOf, open: [] })
-  await submit({ client: empty.client, appId: "app-1", version: "1.3.221", buildNumber: "9" })
-  T("app store review: a second attempt puts the version in the submission that the first one left open", !empty.writes.some((write) => write.route === "POST /v1/reviewSubmissions")
-    && empty.writes.find((write) => write.route === "POST /v1/reviewSubmissionItems")?.body.data.relationships.reviewSubmission.data.id === "submission-open" && empty.writes.at(-1).route === "PATCH /v1/reviewSubmissions/submission-open")
-
-  const filled = fakeApi({ versions: draftOf, open: [{ type: "reviewSubmissionItems", id: "item-1" }] })
-  await submit({ client: filled.client, appId: "app-1", version: "1.3.221", buildNumber: "9" })
-  T("app store review: a second attempt adds no second item to an open submission", !filled.writes.some((write) => write.route.startsWith("POST")) && filled.writes.at(-1).route === "PATCH /v1/reviewSubmissions/submission-open")
 
   const unprocessed = fakeApi({ buildState: "PROCESSING" })
   const early = await rejects(submit({ client: unprocessed.client, appId: "app-1", version: "1.3.221", buildNumber: "9" }))

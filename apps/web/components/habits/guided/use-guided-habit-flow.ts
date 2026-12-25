@@ -12,6 +12,8 @@ import { useHabitPhraseRead } from '@/hooks/use-habit-phrase-read'
 import { useOffline } from '@/hooks/use-offline'
 import { useProfile } from '@/hooks/use-profile'
 
+export type { GuidedHabitProposals } from '@orbit/shared/hooks/guided-habit-flow-core'
+
 const useGuidedHabitFlowCore = createUseGuidedHabitFlow({ useState, useEffect, useMemo, useCallback, useRef })
 
 interface GuidedHabitFlowOptions {

@@ -6,18 +6,11 @@ import { createMockHabitScheduleItem } from '@orbit/shared/__tests__/factories'
 import { profileFixture } from '../../test-support/hermetic/mock-api/fixtures/profile'
 import { holdAccount, resetAuthStore } from '@/__tests__/support/account-change'
 import { TodayProvider } from '@/app/(app)/today-provider'
-import { sessionToken } from '@/__tests__/support/session-token'
 
-const mocks = vi.hoisted(() => ({
-  api: vi.fn<(path: string) => unknown>(),
-  fetch: vi.fn(),
-  cookies: {} as Record<string, string>,
-}))
+const mocks = vi.hoisted(() => ({ serverAuthFetch: vi.fn(), fetch: vi.fn() }))
 
-vi.mock('next/headers', () => ({
-  headers: async () => new Headers({ 'x-account-id': 'user-1' }),
-  cookies: async () => ({ get: (name: string) => name in mocks.cookies ? { value: mocks.cookies[name] } : undefined }),
-}))
+vi.mock('@/lib/server-fetch', () => ({ serverAuthFetch: mocks.serverAuthFetch }))
+vi.mock('next/headers', () => ({ headers: async () => new Headers({ 'x-account-id': 'user-1' }) }))
 vi.mock('next/navigation', () => ({
   usePathname: () => '/',
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }),
@@ -27,8 +20,6 @@ vi.mock('next-intl', () => ({ useLocale: () => 'en', useTranslations: () => (key
 
 const { default: TodayPage } = await import('@/app/(app)/(today)/page')
 const { TodayPageClient } = await import('@/app/(app)/today-page-client')
-
-const SESSION_SECONDS = 365 * 24 * 60 * 60
 
 const habitsPage = (titles: string[]) => ({
   items: titles.map((title, index) => createMockHabitScheduleItem({ id: `habit-${index}`, title, dueDate: '2026-08-29', scheduledDates: ['2026-08-29'] })),
@@ -40,18 +31,7 @@ const habitsPage = (titles: string[]) => ({
 
 const habitRowTitles = () => [...document.querySelectorAll('[data-habit-id] .k-txt > b')].map((row) => row.textContent)
 
-const apiReads = () => mocks.api.mock.calls.map(([path]) => path)
-const apiHabitReads = () => apiReads().filter((path) => path.startsWith(API.habits.list))
-
-async function answerServerRead(url: string): Promise<Response> {
-  const { pathname, search } = new URL(url)
-  return Response.json(await mocks.api(pathname + search))
-}
-
 const initialTodayOf = (page: React.ReactNode) => (page as React.ReactElement<{ initialToday: string }>).props.initialToday
-
-const initialHabitTitlesOf = (page: React.ReactNode) =>
-  (page as React.ReactElement<{ initialHabits: { items: { title: string }[] } | null }>).props.initialHabits?.items.map((item) => item.title)
 
 const habitReads = () => mocks.fetch.mock.calls.filter(([url]) => String(url).includes(API.habits.list))
 const profileReads = () => mocks.fetch.mock.calls.filter(([url]) => String(url).includes(API.profile.get))
@@ -63,10 +43,9 @@ function renderPage(page: React.ReactNode) {
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] })
   vi.setSystemTime(new Date('2026-08-29T12:00:00Z'))
-  mocks.api.mockReset()
-  mocks.cookies = { auth_token: sessionToken(SESSION_SECONDS) }
+  mocks.serverAuthFetch.mockReset()
   mocks.fetch.mockReset()
-  mocks.fetch.mockImplementation((url: string) => URL.canParse(url) ? answerServerRead(url) : new Promise(() => undefined))
+  mocks.fetch.mockImplementation(() => new Promise(() => undefined))
   vi.stubGlobal('fetch', mocks.fetch)
   holdAccount('user-1')
 })
@@ -80,28 +59,32 @@ afterEach(async () => {
 
 describe('Today server page', () => {
   it('renders the selected day, habits, and account profile while the tab holds the rendering account', async () => {
-    mocks.api.mockImplementation((path) =>
-      path === API.profile.get ? profileFixture : habitsPage(['Take lithium']))
+    mocks.serverAuthFetch.mockImplementation(async (url: string) =>
+      url === API.profile.get ? profileFixture : habitsPage(['Take lithium']))
 
     renderPage(await TodayPage({ searchParams: Promise.resolve({}) }))
 
     await waitFor(() => expect(habitRowTitles()).toEqual([expect.stringContaining('Take lithium')]))
     expect(screen.queryByRole('progressbar', { name: 'common.loading' })).not.toBeInTheDocument()
-    expect(apiReads()).toEqual([API.profile.get, '/api/habits?dateFrom=2026-08-29&dateTo=2026-08-29&includeOverdue=true'])
+    expect(mocks.serverAuthFetch).toHaveBeenCalledWith(API.profile.get, { cache: 'no-store' }, expect.anything())
   })
 
   it('reads the first requested day for the habits preload', async () => {
-    mocks.api.mockImplementation((path) => path === API.profile.get ? profileFixture : habitsPage([]))
+    mocks.serverAuthFetch.mockResolvedValue(habitsPage([]))
 
     const page = await TodayPage({ searchParams: Promise.resolve({ date: ['2026-08-20', '2026-08-21'] }) })
 
     expect(initialTodayOf(page)).toBe('2026-08-29')
-    expect(apiHabitReads()).toEqual(['/api/habits?dateFrom=2026-08-20&dateTo=2026-08-20'])
+    expect(mocks.serverAuthFetch).toHaveBeenCalledWith(
+      '/api/habits?dateFrom=2026-08-20&dateTo=2026-08-20',
+      { cache: 'no-store' },
+      expect.anything(),
+    )
   })
 
   it('renders the profile loading status and no habits when the tab holds another account than the one that rendered the payload', async () => {
-    mocks.api.mockImplementation((path) =>
-      path === API.profile.get ? profileFixture : habitsPage(['Take lithium']))
+    mocks.serverAuthFetch.mockImplementation(async (url: string) =>
+      url === API.profile.get ? profileFixture : habitsPage(['Take lithium']))
     const page = await TodayPage({ searchParams: Promise.resolve({}) })
     await resetAuthStore()
     vi.stubGlobal('fetch', mocks.fetch)
@@ -116,19 +99,22 @@ describe('Today server page', () => {
 
   it('preloads the account day while the server is on the next UTC day', async () => {
     vi.setSystemTime(new Date('2026-10-28T01:30:00Z'))
-    mocks.api.mockImplementation((path) => path === API.profile.get
+    mocks.serverAuthFetch.mockImplementation(async (url: string) => url === API.profile.get
       ? { ...profileFixture, timeZone: 'America/Sao_Paulo' }
       : habitsPage([]))
 
     const page = await TodayPage({ searchParams: Promise.resolve({}) })
 
     expect(initialTodayOf(page)).toBe('2026-10-27')
-    expect(apiHabitReads()).toEqual(['/api/habits?dateFrom=2026-10-27&dateTo=2026-10-27&includeOverdue=true'])
+    expect(mocks.serverAuthFetch).toHaveBeenCalledWith(
+      '/api/habits?dateFrom=2026-10-27&dateTo=2026-10-27&includeOverdue=true',
+      { cache: 'no-store' }, expect.anything(),
+    )
   })
 
   it('keeps the habits preload when the profile request fails', async () => {
-    mocks.api.mockImplementation((path) => {
-      if (path === API.profile.get) throw new Error('Profile unavailable')
+    mocks.serverAuthFetch.mockImplementation(async (url: string) => {
+      if (url === API.profile.get) throw new Error('Profile unavailable')
       return habitsPage(['Take lithium'])
     })
 
@@ -141,44 +127,6 @@ describe('Today server page', () => {
       initialHabits: { items: [expect.objectContaining({ title: 'Take lithium' })] },
       initialProfile: null,
     })
-  })
-
-  it('starts the habits read before the profile answers when the browser has the time zone of the account', async () => {
-    vi.setSystemTime(new Date('2026-10-28T01:30:00Z'))
-    mocks.cookies.orbit_time_zone = 'America/Sao_Paulo'
-    let answerProfile!: (profile: unknown) => void
-    const profileAnswer = new Promise((resolve) => { answerProfile = resolve })
-    mocks.api.mockImplementation((path) => path === API.profile.get ? profileAnswer : habitsPage(['Take lithium']))
-
-    const rendering = TodayPage({ searchParams: Promise.resolve({}) })
-    await waitFor(() => expect(apiHabitReads()).toEqual(['/api/habits?dateFrom=2026-10-27&dateTo=2026-10-27&includeOverdue=true']))
-    answerProfile({ ...profileFixture, timeZone: 'America/Sao_Paulo' })
-    const page = await rendering
-
-    expect(initialTodayOf(page)).toBe('2026-10-27')
-    expect(initialHabitTitlesOf(page)).toEqual(['Take lithium'])
-    expect(apiHabitReads()).toHaveLength(1)
-  })
-
-  it.each([
-    { saved: 'Pacific/Kiritimati', savedDay: '2026-10-28' },
-    { saved: 'not a time zone', savedDay: '2026-10-28' },
-  ])('shows the habits of the account day after one more read when the saved time zone is $saved', async ({ saved, savedDay }) => {
-    vi.setSystemTime(new Date('2026-10-28T01:30:00Z'))
-    mocks.cookies.orbit_time_zone = saved
-    mocks.api.mockImplementation((path) => {
-      if (path === API.profile.get) return { ...profileFixture, timeZone: 'America/Sao_Paulo' }
-      return habitsPage([path.includes('dateFrom=2026-10-27') ? 'Habit of the account day' : 'Habit of the saved day'])
-    })
-
-    const page = await TodayPage({ searchParams: Promise.resolve({}) })
-
-    expect(initialTodayOf(page)).toBe('2026-10-27')
-    expect(initialHabitTitlesOf(page)).toEqual(['Habit of the account day'])
-    expect(apiHabitReads()).toEqual([
-      `/api/habits?dateFrom=${savedDay}&dateTo=${savedDay}&includeOverdue=true`,
-      '/api/habits?dateFrom=2026-10-27&dateTo=2026-10-27&includeOverdue=true',
-    ])
   })
 })
 

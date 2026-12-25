@@ -19,7 +19,13 @@ describe('CalendarStats', () => {
   })
 
   it('hides the figures from a screen reader while they load', () => {
-    render(<CalendarStats stats={stats} loading />)
+    render(<CalendarStats stats={stats} state="loading" />)
     expect(screen.getByTestId('calendar-stats')).toHaveAttribute('aria-hidden', 'true')
+  })
+
+  it('states a word instead of zero for a period with no data', () => {
+    render(<CalendarStats stats={[{ ...stats[0], value: 0 }, { ...stats[1], value: 0 }, { ...stats[2], value: 0 }]} state="empty" emptyLabel="No data" />)
+    expect(screen.getAllByText('No data')).toHaveLength(3)
+    expect(screen.queryByText('0')).toBeNull()
   })
 })

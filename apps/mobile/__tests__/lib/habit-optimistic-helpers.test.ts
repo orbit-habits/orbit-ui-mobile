@@ -5,6 +5,7 @@ import {
   optimisticPatchHabit,
   optimisticRemoveHabits,
   optimisticReorderHabits,
+  optimisticUpdateChecklist,
 } from '@/lib/habit-optimistic-helpers'
 import type { ChecklistItem, HabitScheduleChild, HabitScheduleItem } from '@orbit/shared/types/habit'
 
@@ -67,8 +68,8 @@ describe('mobile optimistic habit helpers', () => {
       children: [child] as unknown as HabitScheduleChild[],
     })
 
-    const topLevelResult = optimisticPatchHabit([makeHabit()], 'habit-1', { checklistItems: newItems })
-    const childResult = optimisticPatchHabit([parent], 'child-1', { checklistItems: newItems })
+    const topLevelResult = optimisticUpdateChecklist([makeHabit()], 'habit-1', newItems)
+    const childResult = optimisticUpdateChecklist([parent], 'child-1', newItems)
 
     expect(topLevelResult[0]?.checklistItems).toEqual(newItems)
     expect(childResult[0]?.children[0]?.checklistItems).toEqual(newItems)
@@ -158,7 +159,7 @@ describe('mobile optimistic habit helpers', () => {
     })
 
     const newItems: ChecklistItem[] = [{ text: 'Deep', isChecked: true }]
-    const checklisted = optimisticPatchHabit([parent], 'grand-1', { checklistItems: newItems })
+    const checklisted = optimisticUpdateChecklist([parent], 'grand-1', newItems)
     expect(checklisted[0]?.children[0]?.children[0]?.checklistItems).toEqual(newItems)
   })
 

@@ -175,21 +175,6 @@ describe('the Android Avisos inbox with the guided flows off', () => {
     expect(rowList().props.onEndReached).toBeUndefined()
   })
 
-  it('shows that the retry of a failed first read is at work until the read ends', async () => {
-    queryClient.removeQueries({ queryKey: notificationKeys.lists() })
-    serve([], true)
-    mount()
-    await advance(0)
-    const stateOf = (node: Node) => node.props.accessibilityState as { busy?: boolean } | undefined
-    const retries = (node: Node) => node.findAll((child) => isText(child) && child.props.children === words.common.retry).length > 0
-    const busy = () => stateOf(hosts((node) => stateOf(node)?.busy !== undefined && retries(node))[0]!)?.busy
-    expect(busy()).toBe(false)
-    vi.mocked(apiClient).mockReturnValue(new Promise(() => {}))
-    press(words.common.retry)
-    await advance(0)
-    expect(busy()).toBe(true)
-  })
-
   it('keeps the notices when the next page fails, and reads it again on a retry', async () => {
     seedFirstPage()
     vi.mocked(apiClient).mockImplementationOnce(() => Promise.reject(new Error('offline')))

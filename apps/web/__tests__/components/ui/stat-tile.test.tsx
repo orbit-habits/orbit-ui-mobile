@@ -161,10 +161,15 @@ describe('StatTile', () => {
               { key: 'totalLogs', value: 999, label: catalog.calendar.totalLogs },
               { key: 'missed', value: 31, label: catalog.calendar.missedCount },
             ]} />
-            <CalendarStats loading stats={[
+            <CalendarStats state="loading" stats={[
               { key: 'bestStreak', value: 123, label: catalog.calendar.bestStreak },
               { key: 'totalLogs', value: 999, label: catalog.calendar.totalLogs },
               { key: 'missed', value: 31, label: catalog.calendar.missedCount },
+            ]} />
+            <CalendarStats state="empty" emptyLabel={catalog.calendar.emptyStat} stats={[
+              { key: 'bestStreak', value: 0, label: catalog.calendar.bestStreak },
+              { key: 'totalLogs', value: 0, label: catalog.calendar.totalLogs },
+              { key: 'missed', value: 0, label: catalog.calendar.missedCount },
             ]} />
             <div data-testid="loading-stat-tiles" className="flex flex-wrap gap-3" style={{ padding: 16 }}>
               {(['completionRate', 'activeDays', 'bestWeekday'] as const).map((key) => <StatTile key={key} state="loading" loadingLabel="Loading" label={catalog.progressScreen.window[key]} />)}

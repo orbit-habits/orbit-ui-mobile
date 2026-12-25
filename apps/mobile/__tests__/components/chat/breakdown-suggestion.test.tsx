@@ -39,6 +39,7 @@ const defaultProps = {
   parentName: 'House routine',
   subHabits,
   onConfirmed: vi.fn(),
+  onCancelled: vi.fn(),
 }
 
 function renderBreakdown(warning?: ConflictWarning) {
