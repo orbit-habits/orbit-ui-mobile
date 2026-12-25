@@ -22,10 +22,10 @@ interface TodayMenuLabels {
 
 export interface TodayDateControlProps extends TodayMenuActions, TodayMenuLabels {
   menuHeading?: string
-  shortDayName?: string
   headerActive?: boolean
   dayName: string
   numericDate: string
+  rowDate: Readonly<{ weekday: string; date: string }>
   isTodaySelected: boolean
   isTomorrow?: boolean
   nextDisabled: boolean

@@ -5,7 +5,7 @@ import { chatMessageSchema } from '@orbit/shared/types/chat'
 import { motionLayerTiming } from '@orbit/shared/theme'
 import { createChatThreadScroll } from '@orbit/shared/hooks'
 import { createRef } from 'react'
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, render, waitFor } from '@testing-library/react'
 import { NextIntlClientProvider } from 'next-intl'
 import postcss from 'postcss'
@@ -83,6 +83,8 @@ describe('Astra block layout in Chromium', () => {
     const source = resolve(process.cwd(), 'app/globals.css')
     stylesheet = (await postcss([tailwind()]).process(appStyleSource(source), { from: source })).css
   })
+  // WHY: no history read starts while Orbit answers. A read has no server here, so its error would move the thread in the middle of a measure. https://github.com/orbit-habits/orbit-ui-mobile/blob/main/packages/shared/src/chat/conversation-history.ts
+  beforeEach(() => useChatStore.setState({ isTyping: true }))
   afterEach(cleanup)
   afterAll(async () => { await closeChrome(browserLaunch) }, 30_000)
 
@@ -424,7 +426,7 @@ vi.mock('@/hooks/use-calendar-events', () => ({ useCalendarEvents: () => ({ isPe
 it.each(proactiveBlockCases.flatMap(scenario => ['en', 'pt-BR'].map(locale => ({ ...scenario, locale }))))(
   'renders the proactive $trigger block once in $locale without legacy prose', scenario => {
     const item = makeProactiveBlockItem(scenario)
-    useChatStore.setState({ messages: [], proactiveOutcomes: {} })
+    useChatStore.setState({ messages: [], proactiveOutcomes: {}, isTyping: false })
     useChatStore.getState().openProactiveItem(item)
     const message = chatMessageSchema.parse(useChatStore.getState().messages[0])
     const { container } = render(<NextIntlClientProvider locale={scenario.locale} messages={scenario.locale === 'en' ? en : pt}>

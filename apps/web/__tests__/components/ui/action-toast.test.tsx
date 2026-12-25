@@ -2,6 +2,7 @@ import React from 'react'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AppToastHost } from '@/components/ui/app-toast-host'
+import { FlowScreen } from '@/components/ui/flow-screen'
 import { Toast } from '@/components/ui/toast'
 import { NotificationDeleteNotice } from '@/components/navigation/notification-delete-notice'
 import { getPendingNotificationDeleteIdsSnapshot, queuePendingNotificationDelete, resetPendingNotificationDeletesForTests } from '@/lib/pending-notification-deletes'
@@ -45,6 +46,18 @@ describe('action toast dismissal', () => {
     fireEvent.click(screen.getByRole('button', { name: 'common.close' }))
     expect(screen.queryByRole('group')).toBeNull()
     expect(useAppToastStore.getState().currentToast).toBeNull()
+  })
+
+  it('draws the message once, inside the flow that covers the shell, and gives it back when the flow closes', async () => {
+    const view = render(<><div data-testid="shell"><AppToastHost /></div><FlowScreen label="Edit" onDismiss={vi.fn()}><p>When?</p></FlowScreen></>)
+    act(() => { useAppToastStore.getState().showError('That reminder already exists.') })
+    await act(async () => { await vi.dynamicImportSettled() })
+    const flow = document.querySelector('[data-flow-screen]')!
+    expect(flow.textContent).toContain('That reminder already exists.')
+    expect(screen.getByTestId('shell').textContent).toBe('')
+    view.rerender(<><div data-testid="shell"><AppToastHost /></div></>)
+    await act(async () => { await vi.dynamicImportSettled() })
+    expect(screen.getByTestId('shell').textContent).toContain('That reminder already exists.')
   })
 
   it('closes a working toast without running an action', () => {

@@ -159,7 +159,8 @@ function ToastNote(props: AppToastProps) {
   )
 }
 
-export function AppToast({ placement = 'overlay', sheetId }: Readonly<{ placement?: 'overlay' | 'slot' | 'sheet'; sheetId?: string }>) {
+/** Draws the current toast. While a flow covers the shell in its own window, only the host of the top flow draws it. */
+export function AppToast({ placement = 'overlay', sheetId, flowId }: Readonly<{ placement?: 'overlay' | 'slot' | 'sheet'; sheetId?: string; flowId?: string }>) {
   const insets = useSafeAreaInsets()
   const { width: screenWidth } = useWindowDimensions()
   const overlayFrame = resolveCenteredOverlayFrame(screenWidth - insets.left - insets.right, 420)
@@ -170,12 +171,13 @@ export function AppToast({ placement = 'overlay', sheetId }: Readonly<{ placemen
   const toastId = currentToast?.id
   const dismiss = useCallback(() => { if (toastId !== undefined) dismissToast(toastId) }, [dismissToast, toastId])
   const activeModalId = useUIStore((state) => [...state.openOverlayIds].reverse().find(id => id.startsWith('sheet:') || id.startsWith('dialog:')))
+  const activeFlowId = useUIStore((state) => [...state.openOverlayIds].reverse().find(id => id.startsWith('flow-screen:')))
 
   if (placement === 'sheet') {
     const error = getModalError({ currentToast, queue })
     return sheetId && activeModalId === sheetId && error ? <ModalErrorNotice item={error} /> : null
   }
-  if (activeModalId) return null
+  if (activeModalId || activeFlowId !== flowId) return null
   if (!currentToast) return null
 
   const toast = currentToast.toast

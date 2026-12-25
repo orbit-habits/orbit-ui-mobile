@@ -2,6 +2,7 @@ import { referralCopyCases } from '@orbit/shared/__tests__/referral-copy-fixture
 import { createInstance } from 'i18next'
 import ICUCommonJs from 'i18next-icu/cjs'
 import React from 'react'
+import { StyleSheet } from 'react-native'
 import type { ReactTestRenderer } from 'react-test-renderer'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMockProfile, createMockRecap, createMockRetrospectiveMetrics } from '@orbit/shared/__tests__/factories'
@@ -12,12 +13,12 @@ import { WrappedPlayer } from '@/components/wrapped/wrapped-player'
 import { expectMotionPress, pressableStyle } from '@/__tests__/support/press-feedback'
 import { createTokensV2 } from '@/lib/theme'
 
-const profileState = vi.hoisted(() => ({ available: true }))
+const profileState = vi.hoisted(() => ({ available: true, isError: false }))
 const motionState = vi.hoisted(() => ({ reduced: false }))
 vi.mock('@/lib/motion', async (importOriginal) => ({ ...(await importOriginal<typeof import('@/lib/motion')>()), usePrefersReducedMotion: () => motionState.reduced }))
 
 vi.mock('@/hooks/use-profile', () => ({
-  useProfile: () => ({ profile: profileState.available ? createMockProfile({ weekStartDay: 1 }) : undefined }),
+  useProfile: () => ({ profile: profileState.available ? createMockProfile({ weekStartDay: 1 }) : undefined, isError: profileState.isError }),
 }))
 
 const translationMock = vi.hoisted<{ labels: Record<string, string>; locale: string }>(() => ({ labels: {}, locale: '' }))
@@ -43,8 +44,8 @@ vi.mock('react-native-gesture-handler', () => {
 })
 
 vi.mock('@/components/wrapped/wrapped-slide', () => ({
-  WrappedSlide: ({ slide, top, ways }: Readonly<{ slide: { id: string }; top?: React.ReactNode; ways?: React.ReactNode }>) =>
-    React.createElement('WrappedSlide', { testID: `wrapped-slide-${slide.id}` }, top, ways),
+  WrappedSlide: ({ slide, top, ways, touch }: Readonly<{ slide: { id: string }; top?: React.ReactNode; ways?: React.ReactNode; touch?: React.ReactNode }>) =>
+    React.createElement('WrappedSlide', { testID: `wrapped-slide-${slide.id}` }, top, ways, touch),
 }))
 
 const shareCardMock = vi.hoisted(() => ({
@@ -150,6 +151,7 @@ function advanceToLastSlide(tree: ReactTestRenderer, slideCount: number) {
 describe('WrappedPlayer', () => {
   beforeEach(() => {
     profileState.available = true
+    profileState.isError = false
     translationMock.labels = {}; translationMock.locale = ''; rewardState.stats = { rewardType: 'pro_days', proDaysPerReferral: 7, discountPercent: 23 }; rewardState.isError = false
     shareCardMock.isSharing = false
     shareCardMock.hasError = false
@@ -197,6 +199,26 @@ describe('WrappedPlayer', () => {
     expect(byTestId(tree, 'wrapped-slide-intro')).toBeTruthy()
   })
 
+  it('keeps the named page buttons visible to a screen reader: no parent has an opacity of 0', () => {
+    const { tree } = renderPlayer()
+    const button = hosts(tree).find((node) => node.props.accessibilityLabel === 'wrapped.next')!
+    for (let node: typeof button | null = button; node; node = node.parent) {
+      const style = typeof node.props.style === 'function' ? undefined : StyleSheet.flatten(node.props.style as object) as { opacity?: number } | undefined
+      expect(style?.opacity).not.toBe(0)
+    }
+  })
+
+  it('leaves the retry of the rhythm page free of the tap zones, with visible ways to the pages beside it', () => {
+    profileState.available = false
+    profileState.isError = true
+    const { tree } = renderPlayer()
+    for (let step = 0; step < 3; step += 1) press(byTestId(tree, 'wrapped-next-zone'))
+    expect(byTestId(tree, 'wrapped-slide-consistency')).toBeTruthy()
+    expect(byTestId(tree, 'wrapped-next-zone')).toBeUndefined()
+    press(byTestId(tree, 'wrapped-header')!.findAll((node) => typeof node.type === 'string' && node.props.accessibilityLabel === 'wrapped.next')[0])
+    expect(byTestId(tree, 'wrapped-slide-streak')).toBeTruthy()
+  })
+
   it('pages through the transparent tap zones, which a screen reader skips', () => {
     const { tree } = renderPlayer()
     expect(byTestId(tree, 'wrapped-previous-zone')?.props.disabled).toBe(true)
@@ -222,6 +244,16 @@ describe('WrappedPlayer', () => {
     expect(byTestId(tree, 'wrapped-header')).toBeTruthy()
     expect(hosts(tree).some((node) => node.props.accessibilityLabel === 'wrapped.next')).toBe(false)
     expect(byTestId(tree, 'wrapped-next-zone')).toBeUndefined()
+  })
+
+  it('goes back from the last page with the control of the header', () => {
+    const { slides, tree } = renderPlayer()
+    advanceToLastSlide(tree, slides.length)
+    const back = hosts(tree).filter((node) => node.props.accessibilityLabel === 'wrapped.previous' && typeof node.props.onPress === 'function')
+    expect(back).toHaveLength(1)
+    press(back[0])
+    expect(byTestId(tree, `wrapped-slide-${slides.at(-2)!.id}`)).toBeTruthy()
+    expect(byTestId(tree, 'wrapped-next-zone')).toBeTruthy()
   })
 
   it.each([

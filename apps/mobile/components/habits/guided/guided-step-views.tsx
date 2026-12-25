@@ -6,7 +6,7 @@ import { useTranslation } from 'react-i18next'
 import type { FlowStepView } from '@orbit/shared/contracts/flow'
 import { backendFormFieldFocusRequest, resolveBackendFormFieldMessage } from '@orbit/shared/hooks'
 import type { WhenPreview } from '@orbit/shared/hooks/guided-habit-flow-core'
-import { ONBOARDING_STARTERS, formatLocaleDate, buildHabitUnderstandingSentence, createAstraAllowanceTranslator, describeDateReadFailure, describeHabitFlowSummary, describeReminderTimes, phraseLineKey, proposedWhenChoice, shiftCalendarDate, toTime24, HABIT_TIME_OPTIONS, type HabitFlowAnswerFields, type HabitFlowStepKey, type HabitWhenChoice, type HabitFormCommonProps } from '@orbit/shared/utils'
+import { ONBOARDING_STARTERS, formatLocaleDate, buildHabitUnderstandingSentence, createAstraAllowanceTranslator, describeDateReadFailure, describeHabitFlowSummary, describeReminderTimes, habitReminderChange, phraseLineKey, proposedWhenChoice, shiftCalendarDate, toTime24, HABIT_TIME_OPTIONS, type HabitFlowAnswerFields, type HabitFlowStepKey, type HabitWhenChoice, type HabitFormCommonProps } from '@orbit/shared/utils'
 import { formatConjunctionList } from '@orbit/shared/utils/conjunction-list'
 import { MAX_HABIT_TITLE_LENGTH } from '@orbit/shared/validation'
 import type { HabitFormHelpers } from '@/hooks/use-habit-form'
@@ -19,6 +19,8 @@ import { Input } from '@/components/ui/input'
 import { OrbitMascot, OrbitMascotIcon } from '@/components/ui/orbit-mascot'
 import { Answers } from '@/components/kit/answers'
 import { HourRuler } from '@/components/kit/hour-ruler'
+import { minutesOfClock } from '@orbit/shared/utils/hour-ruler'
+import { TimeField } from '@/components/ui/time-field'
 import { createTokensV2 } from '@/lib/theme'
 import { useAppTheme } from '@/lib/use-app-theme'
 import { HabitTypeField } from '../habit-form-fields/habit-type-field'
@@ -59,6 +61,7 @@ export interface GuidedHabitFlowProps {
   createLabel: string
   onSubmit: (completion: GuidedHabitCompletion) => void
   onClose: () => void
+  stepBack?: { current: (() => void) | null }
 }
 
 interface ViewInput {
@@ -100,7 +103,7 @@ export function usePhraseView({ flow, formHelpers }: Readonly<ViewInput>): FlowS
       <PhraseField label={t('habits.flow.what.label')} value={title} placeholder={t('habits.flow.what.placeholder')} maxLength={MAX_HABIT_TITLE_LENGTH} hint={hint ?? serverError}
         marks={flow.mode === 'create' ? flow.localRead.consumed : []} marksLabel={t('habits.form.understood')}
         focusRequest={focusRequest || backendFormFieldFocusRequest('title', formHelpers.backendFocusField, formHelpers.backendFocusRequest)}
-        onChange={(value) => { setHint(undefined); flow.changeTitle(value) }} />
+        onChange={(value) => { setHint(undefined); form.clearErrors('title'); flow.changeTitle(value) }} />
       <Answers label={t('habits.flow.what.examples')} value={null} onChange={(key) => { setHint(undefined); flow.changeTitle(t(`onboarding.flow.what.starters.${key}`)) }}
         options={ONBOARDING_STARTERS.map((key) => ({ value: key, label: t(`onboarding.flow.what.starterLabels.${key}`) }))} />
     </>,
@@ -145,7 +148,8 @@ export function useWhenView({ flow, formHelpers }: Readonly<ViewInput>): FlowSte
   const repeatWords = whenPreviewWords(preview, i18n.language)
   const summary = useSummaryValues(formHelpers)
   const proposed = flow.proposals.schedule
-  const guess = proposed ? proposedWhenChoice({ ...form.watch(), isGeneral: formHelpers.isGeneral }, flow.today ?? undefined) : null
+  const answered = flow.answers.when || proposed || flow.mode === 'edit'
+  const guess = answered ? proposedWhenChoice({ ...form.watch(), isGeneral: formHelpers.isGeneral }, flow.today ?? undefined) : null
   const { keeping, shownText } = whenDraft({ proposed, text, guess, proposedWords: summary.when })
   const dayUnknown = flow.today === null
   const wordsWait = dayUnknown && !keeping && shownText.trim() !== ''
@@ -163,7 +167,7 @@ export function useWhenView({ flow, formHelpers }: Readonly<ViewInput>): FlowSte
   const dropWords = () => { setText(null); setIssue(undefined); setPreview(null) }
   const proposedLabel = t('habits.detail.proposed')
   const day = (offset: number) => (flow.today === null ? undefined : String(Number(shiftCalendarDate(flow.today, offset).slice(8, 10))))
-  const chosenWhen = flow.answers.when || proposed ? guess ?? scheduleChoice(form.watch()) : null
+  const chosenWhen = answered ? guess ?? scheduleChoice(form.watch()) : null
   const choose = (value: string) => {
     dropWords()
     if (value === 'fixed') flow.open('repeat')
@@ -203,20 +207,29 @@ export function useTimeView({ flow, formHelpers }: Readonly<ViewInput>): FlowSte
   const uses12 = /[ap]\.?\s?m/i.test(displayTime('13:00'))
   const dueTime = formHelpers.form.watch('dueTime') ?? ''
   const shown = toTime24(dueTime) || HOUR_FALLBACK
-  const quick = (HABIT_TIME_OPTIONS as readonly string[]).includes(dueTime) ? dueTime : dueTime ? shown : null
+  const [writing, setWriting] = useState(false)
+  const none = dueTime === '' && flow.answers.time
+  const exact = writing || (dueTime !== '' && minutesOfClock(shown) % 30 !== 0)
+  const quick = (HABIT_TIME_OPTIONS as readonly string[]).includes(shown) && dueTime !== '' ? shown : null
   const setHour = (value: string) => { flow.touchTime(); formHelpers.form.setValue('dueTime', value, { shouldDirty: true }) }
-  const pick = (value: string) => { if (value === 'none') flow.answerTime(null); else flow.answerTime(value) }
+  const pick = (value: string) => {
+    if (value === 'exact') { setWriting(true); if (dueTime === '') setHour(shown); return }
+    setWriting(false)
+    flow.answerTime(value === 'none' ? null : value)
+  }
   return {
     question: t('habits.flow.time.question'),
     line: t('onboarding.flow.when.timeLabel'),
     options: <>
-      <HourRuler value={shown} label={t('habits.sentence.hourLabel')} uses12HourClock={uses12} formatTime={displayTime} onChange={setHour} />
-      <Answers label={t('habits.flow.time.question')} value={dueTime === '' && flow.answers.time ? 'none' : quick} onChange={pick} options={[
+      {exact ? null : <HourRuler value={shown} label={t('habits.sentence.hourLabel')} uses12HourClock={uses12} formatTime={displayTime} onChange={setHour} />}
+      <Answers label={t('habits.flow.time.question')} value={exact ? 'exact' : none ? 'none' : quick} onChange={pick} options={[
         ...HABIT_TIME_OPTIONS.map((time) => ({ value: time, label: displayTime(time) })),
         { value: 'none', label: t('habits.flow.time.none') },
+        { value: 'exact', label: t('habits.flow.time.freeLabel') },
       ]} />
     </>,
-    primary: { label: t('habits.flow.continue'), onPress: () => flow.answerTime(shown) },
+    free: exact ? <TimeField label={t('habits.flow.time.freeLabel')} value={toTime24(dueTime)} onChange={setHour} onClear={() => { setWriting(false); setHour('') }} /> : undefined,
+    primary: { label: t('habits.flow.continue'), onPress: () => flow.answerTime(none ? null : shown) },
   }
 }
 
@@ -229,10 +242,10 @@ export function useReminderView({ flow, formHelpers, fields }: Readonly<ViewInpu
   const times = enabled ? fields.reminderTimes : []
   const toggle = (value: string) => {
     if (value === 'none') { fields.onReminderTimesChange([]); flow.answerReminder(false); return }
-    const minutes = Number(value)
-    const next = times.includes(minutes) ? times.filter((time) => time !== minutes) : [...times, minutes].sort((a, b) => a - b)
-    fields.onReminderTimesChange(next)
-    flow.controller.setReminderEnabled(next.length > 0)
+    const next = habitReminderChange(times, Number(value), formHelpers.form.getValues())
+    if (next.dropsRepeat) formHelpers.form.setValue('repeatReminder', null, { shouldDirty: true })
+    fields.onReminderTimesChange(next.times)
+    flow.controller.setReminderEnabled(next.enabled)
   }
   const options = [...new Set([...REMINDER_CHOICES, ...times])].sort((a, b) => a - b).map((minutes) => ({ value: String(minutes), label: describeReminderTimes([minutes], (key, values) => t(key, values), (items) => formatConjunctionList(items, i18n.language)) }))
   return {

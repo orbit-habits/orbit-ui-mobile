@@ -52,7 +52,8 @@ struct WidgetTimeline {
             return
           }
           if (response as? HTTPURLResponse)?.statusCode == 401 {
-            try store.clearToken(ifMatching: token)
+            // WHY: the access token lives for minutes, so a refusal is no sign out while the habits of the day are here. https://github.com/thomasluizon/orbit-api/blob/main/src/Orbit.Api/appsettings.json
+            if readEntry().payload == nil { try store.clearToken(ifMatching: token) }
             completion(readEntry())
             return
           }

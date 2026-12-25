@@ -39,10 +39,11 @@ vi.mock('next/navigation', () => ({
 }))
 
 let mockProfile: Record<string, unknown> | null = null
+let mockProfileFailed = false
 let mockIsOnline = false
 
 vi.mock('@/hooks/use-profile', () => ({
-  useProfile: () => ({ profile: mockProfile }),
+  useProfile: () => ({ profile: mockProfile, isError: mockProfileFailed }),
 }))
 
 vi.mock('@/hooks/use-flag', () => ({ useFlag: () => false }))
@@ -301,10 +302,20 @@ describe('SupportPage', () => {
     expect(emailField()).toHaveAccessibleDescription(`orbit@example.com ${lockedReason.textContent}`)
   })
 
+  it('leaves the reply line out when the profile did not load', () => {
+    mockProfile = null
+    mockProfileFailed = true
+    render(<SupportPage />)
+    mockProfileFailed = false
+    expect(screen.queryByText('profile.support.email')).not.toBeInTheDocument()
+    expect(screen.queryByText('profile.support.emailLockedReason')).not.toBeInTheDocument()
+  })
+
   it('keeps the reply display unavailable while the profile loads', () => {
     mockProfile = null
     render(<SupportPage />)
     expect(emailField()).toBeDisabled()
+    expect(emailField().parentElement!.querySelector('[data-variant="fill"]')).not.toBeNull()
     expect(screen.getByText('profile.support.emailLockedReason')).toBeInTheDocument()
     const reason = screen.getByText('profile.support.sendNeedsProfile')
     expect(sendButton()).toBeEnabled()

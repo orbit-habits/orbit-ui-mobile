@@ -2,7 +2,7 @@ import { SPACING } from '@orbit/shared/theme'
 import type { CapacityNoticeProps } from '@orbit/shared/contracts/feedback'
 import { StyleSheet, Text, View } from 'react-native'
 import { OrbitMascot } from '@/components/ui/orbit-mascot'
-import { createTokensV2, radius } from '@/lib/theme'
+import { createTokensV2 } from '@/lib/theme'
 import { useAppTheme } from '@/lib/use-app-theme'
 
 /** A neutral boundary and the one action that changes it. On an AI surface whose AI is the missing part, Orbit rests beside it at 48. */
@@ -18,7 +18,7 @@ export function CapacityNotice({ message, body, action, mascotState }: Readonly<
   )
 
   return (
-    <View style={[styles.container, mascotState ? styles.withMascot : null, { backgroundColor: tokens.bgWell }]} testID="capacity-notice">
+    <View style={[styles.container, mascotState ? styles.withMascot : null]} testID="capacity-notice">
       {mascotState ? <><OrbitMascot size={48} state={mascotState} /><View style={styles.text}>{content}</View></> : content}
     </View>
   )
@@ -26,9 +26,8 @@ export function CapacityNotice({ message, body, action, mascotState }: Readonly<
 
 const styles = StyleSheet.create({
   container: {
-    borderRadius: radius.md,
     gap: 12,
-    padding: SPACING.s16,
+    paddingVertical: SPACING.s8,
   },
   withMascot: {
     alignItems: 'center',
@@ -42,6 +41,7 @@ const styles = StyleSheet.create({
   message: {
     fontFamily: 'Geist_500Medium',
     fontSize: 16,
+    lineHeight: 22,
   },
   body: {
     fontFamily: 'Geist_400Regular',

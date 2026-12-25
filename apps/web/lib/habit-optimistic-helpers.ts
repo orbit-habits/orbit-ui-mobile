@@ -2,8 +2,9 @@ import type {
   HabitScheduleItem,
   ChecklistItem,
 } from '@orbit/shared/types/habit'
+import { optimisticPatchHabit } from '@orbit/shared/utils'
 
-export { optimisticPatchHabit } from '@orbit/shared/utils'
+export { optimisticPatchHabit }
 
 /** Optimistically update checklist items for a habit in a list */
 export function optimisticUpdateChecklist(
@@ -11,17 +12,5 @@ export function optimisticUpdateChecklist(
   habitId: string,
   newItems: ChecklistItem[],
 ): HabitScheduleItem[] {
-  return items.map((item) => {
-    if (item.id === habitId) return { ...item, checklistItems: newItems }
-    if (item.children.some((c) => c.id === habitId)) {
-      return {
-        ...item,
-        children: item.children.map((c) =>
-          c.id === habitId ? { ...c, checklistItems: newItems } : c,
-        ),
-      }
-    }
-    return item
-  })
+  return optimisticPatchHabit(items, habitId, { checklistItems: newItems })
 }
-

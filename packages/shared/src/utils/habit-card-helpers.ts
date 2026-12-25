@@ -1,3 +1,5 @@
+import { getHabitRowCleanDays } from './habit-clean-days'
+import { getHabitChecklistProgress } from './habit-checklist-progress'
 import type { NormalizedHabit } from '../types/habit'
 import { differenceInCalendarDays } from 'date-fns'
 import { formatAPIDate, formatAPIDateInTimeZone, parseAPIDate, resolveHabitDetailRouteDate } from './dates'
@@ -202,6 +204,24 @@ export function isLoggedParentHabitRow(
   hasChildren: boolean,
 ): boolean {
   return (habit.hasSubHabits || hasChildren) && isHabitDoneForRange(habit)
+}
+
+/** The small line of a sub-habit on the page of its parent: its hours, its clean days, its checklist and its next date. */
+export function buildHabitKidMeta(
+  habit: Pick<NormalizedHabit, 'dueTime' | 'dueEndTime' | 'checklistItems'> & Parameters<typeof getHabitRowCleanDays>[0],
+  hints: readonly (string | null | undefined)[],
+  t: HabitCardTranslationAdapter,
+  displayTime: (time: string) => string | null | undefined,
+): string {
+  const cleanDays = getHabitRowCleanDays(habit)
+  const checklist = getHabitChecklistProgress(habit)
+  const hours = habit.dueTime ? [habit.dueTime, habit.dueEndTime].filter((time): time is string => Boolean(time)).map(displayTime).filter(Boolean).join(' - ') : null
+  return [
+    hours,
+    cleanDays === null ? null : t('habits.cleanDays', { count: cleanDays }),
+    checklist ? `${t('habits.form.checklist')} ${t('habits.rowProgress', checklist)}` : null,
+    ...hints,
+  ].filter(Boolean).join(' · ')
 }
 
 export function computeHabitMatchBadges(

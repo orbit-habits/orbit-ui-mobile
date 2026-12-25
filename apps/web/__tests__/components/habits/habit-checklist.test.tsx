@@ -220,6 +220,17 @@ describe('HabitChecklist', () => {
       expect(screen.getAllByRole('textbox').map((input) => (input as HTMLInputElement).value).slice(0, 2)).toEqual([name, target])
     })
 
+    it('keeps an item on one logical line, and saves its form with Enter', () => {
+      const onItemsChange = vi.fn()
+      const onSubmit = vi.fn((event: React.FormEvent) => event.preventDefault())
+      render(<form onSubmit={onSubmit}><HabitChecklist items={makeItems()} editable onItemsChange={onItemsChange} /></form>)
+      const field = screen.getByDisplayValue('Step 1')
+      fireEvent.change(field, { target: { value: 'Pack\nthe bag' } })
+      expect(onItemsChange).toHaveBeenCalledWith(expect.arrayContaining([expect.objectContaining({ text: 'Pack the bag' })]))
+      fireEvent.keyDown(field, { key: 'Enter' })
+      expect(onSubmit).toHaveBeenCalledOnce()
+    })
+
     it('keeps each row mounted through an optimistic reorder and its rollback', () => {
       const original = makeItems().slice(0, 2)
       function ChecklistHarness() {
