@@ -261,6 +261,12 @@ it('shows the grader the one habit that a period total counts', () => {
   expect(visibleBlock({ type: 'block', kind: 'periodTotal', block }, { locale: 'en', t: (key) => key })).toMatchObject({ habit: 'Water' })
   expect(visibleBlock({ type: 'block', kind: 'periodTotal', block: focused.focusedPeriodTotalFixture }, { locale: 'en', t: (key) => key })).not.toHaveProperty('habit')
 })
+it('shows the grader the title, the unit and each value of a chart', () => {
+  const block = { kind: 'bar', title: 'Water this week', unit: 'cups', points: [{ label: 'Mon', value: 3 }, { label: 'Tue', value: 1200.5 }] }
+  expect(visibleBlock({ type: 'block', kind: 'chart', block }, { locale: 'pt-BR', t: (key) => key }))
+    .toMatchObject({ title: 'Water this week', unit: 'cups', figures: [{ label: 'Mon', value: '3' }, { label: 'Tue', value: '1.200,5' }] })
+})
+
 it('localizes account enum values and excludes unknown rows and hidden referral links', async () => {
   const { output } = await receive({ parts: [{ type: 'block', kind: 'accountRows', block: { kind: 'profile', surfaceId: 'profile',
     rows: [{ key: 'language', value: 'en', valueType: 'enum' }, { key: 'INVISIBLE_UNKNOWN_ROW', value: 'INVISIBLE_VALUE', valueType: 'text' }],
