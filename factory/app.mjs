@@ -721,38 +721,86 @@ async function withDeadDevServer(target, platform, runFlow) {
 
 /** Runs Maestro flows on one phone of the slot. Each flow starts on a fresh app. */
 async function phoneFlow(target, platform, files) {
-  const { ports, state } = target
-  const device = platform === "android" ? `emulator-${ports.emulatorPort}` : must("xcrun", ["simctl", "getenv", ports.simulator, "SIMULATOR_UDID"], { env: { ...process.env, ...PHONE_ENV } })
+  const device = platform === "android" ? `emulator-${target.ports.emulatorPort}` : must("xcrun", ["simctl", "getenv", target.ports.simulator, "SIMULATOR_UDID"], { env: { ...process.env, ...PHONE_ENV } })
   let failed = 0
   for (const file of files) {
     await freshAccounts(target, platform)
     openFresh[platform](target)
-    const output = join(state, "flows", platform, basename(file, ".yaml"))
-    rmSync(output, { recursive: true, force: true })
-    const runFlow = (fixture = []) => new Promise((resolve, reject) => {
-      const child = spawn("maestro", ["--device", device, "test", "-e", `EMAIL=${TEST_ACCOUNTS[platform].email}`, "-e", `PRO_EMAIL=${TEST_ACCOUNTS[platform].proEmail}`, "-e", `CODE=${TEST_CODE}`, "-e", `API=http://localhost:${ports.api}`, "-e", `SENTRY=http://localhost:${ports.sentry}`, ...fixture, "--test-output-dir", output, file], {
-        env: { ...process.env, ...PHONE_ENV, MAESTRO_CLI_NO_ANALYTICS: "1" },
-      })
-      let stdout = ""
-      let stderr = ""
-      child.stdout.on("data", (chunk) => { stdout += chunk })
-      child.stderr.on("data", (chunk) => { stderr += chunk })
-      child.once("error", reject)
-      child.once("close", (status) => resolve({ status, stdout, stderr }))
-    })
-    const tags = phoneFlowTags(file)
-    const result = tags.includes("minimum-version")
-      ? await withMinimumVersion(target, platform, runFlow)
-      : tags.includes("google-page")
-        ? await withGooglePage(target, platform, runFlow)
-        : tags.includes("dead-dev-server")
-          ? await withDeadDevServer(target, platform, runFlow)
-          : await runFlow()
-    const steps = result.stdout.split("\n").filter((line) => /COMPLETED|FAILED|rror/.test(line))
-    if (result.status !== 0) failed += 1
-    console.log(`${result.status === 0 ? "pass" : "FAIL"} ${platform} ${file}\n${result.status === 0 ? "" : `${steps.slice(-8).join("\n")}\n${result.stderr.slice(-800)}\nPictures: ${output}`}`)
+    const monthEnd = platform === "android" && readFileSync(file, "utf8").includes("parts/next-weekday.js") ? toMonthEnd(device) : null
+    try {
+      failed += await runPhoneFlow(target, platform, device, file, monthEnd ?? {})
+    } finally {
+      monthEnd?.stop()
+    }
   }
   process.exitCode = failed ? 1 : 0
+}
+
+/**
+ * A flow that picks the next weekday with `parts/next-weekday.js` meets the next month only on the last days of a month (#3113),
+ * so on Android the phone moves to the last day of the next month, and the iPhone keeps the real day: each run covers both cases.
+ * The phone moves when the flow typed its first text after sign-in, far from the save and from the calendar, because the API keeps
+ * its own day: a phone that is ahead of the API at sign-in reads each 15 minute token as expired and refreshes it every 30 seconds.
+ * `TODAY` gives the script that day, because the script runs with the clock of the computer.
+ * The simulator has the clock of the Mac, which the other slots share.
+ */
+function toMonthEnd(device) {
+  const [year, month] = phoneShell(device, "date", "+%Y-%m").split("-").map(Number)
+  const end = new Date(year, month + 1, 0)
+  let moved = false
+  return {
+    extra: ["-e", `TODAY=${end.getFullYear()}-${two(end.getMonth() + 1)}-${two(end.getDate())}`],
+    onOutput(text) {
+      if (moved || !/Run parts\/sign-in\.yaml\.\.\. COMPLETED[\s\S]*\nInput text .*COMPLETED/.test(text)) return
+      moved = true
+      phoneShell(device, "settings", "put", "global", "auto_time", "0")
+      phoneShell(device, "su", "0", "date", `${two(end.getMonth() + 1)}${two(end.getDate())}1200${end.getFullYear()}.00`)
+    },
+    stop() {
+      if (moved) backToHostClock(device)
+    },
+  }
+}
+
+const phoneShell = (device, ...args) => must(ADB, ["-s", device, "shell", ...args])
+const two = (value) => String(value).padStart(2, "0")
+
+function backToHostClock(device) {
+  const now = new Date()
+  phoneShell(device, "su", "0", "date", `${two(now.getMonth() + 1)}${two(now.getDate())}${two(now.getHours())}${two(now.getMinutes())}${now.getFullYear()}.${two(now.getSeconds())}`)
+  phoneShell(device, "settings", "put", "global", "auto_time", "1")
+}
+
+/** Runs one Maestro flow and gives 1 when it fails. */
+async function runPhoneFlow(target, platform, device, file, { extra = [], onOutput = () => {} }) {
+  const { ports, state } = target
+  const output = join(state, "flows", platform, basename(file, ".yaml"))
+  rmSync(output, { recursive: true, force: true })
+  const runFlow = (fixture = []) => new Promise((resolve, reject) => {
+    const child = spawn("maestro", ["--device", device, "test", "-e", `EMAIL=${TEST_ACCOUNTS[platform].email}`, "-e", `PRO_EMAIL=${TEST_ACCOUNTS[platform].proEmail}`, "-e", `CODE=${TEST_CODE}`, "-e", `API=http://localhost:${ports.api}`, "-e", `SENTRY=http://localhost:${ports.sentry}`, ...extra, ...fixture, "--test-output-dir", output, file], {
+      env: { ...process.env, ...PHONE_ENV, MAESTRO_CLI_NO_ANALYTICS: "1" },
+    })
+    let stdout = ""
+    let stderr = ""
+    child.stdout.on("data", (chunk) => {
+      stdout += chunk
+      onOutput(stdout)
+    })
+    child.stderr.on("data", (chunk) => { stderr += chunk })
+    child.once("error", reject)
+    child.once("close", (status) => resolve({ status, stdout, stderr }))
+  })
+  const tags = phoneFlowTags(file)
+  const result = tags.includes("minimum-version")
+    ? await withMinimumVersion(target, platform, runFlow)
+    : tags.includes("google-page")
+      ? await withGooglePage(target, platform, runFlow)
+      : tags.includes("dead-dev-server")
+        ? await withDeadDevServer(target, platform, runFlow)
+        : await runFlow()
+  const steps = result.stdout.split("\n").filter((line) => /COMPLETED|FAILED|rror/.test(line))
+  console.log(`${result.status === 0 ? "pass" : "FAIL"} ${platform} ${file}\n${result.status === 0 ? "" : `${steps.slice(-8).join("\n")}\n${result.stderr.slice(-800)}\nPictures: ${output}`}`)
+  return result.status === 0 ? 0 : 1
 }
 
 function downPhones(target) {
