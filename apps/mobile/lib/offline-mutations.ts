@@ -702,6 +702,38 @@ export function getMutationScope(type: string): MutationScope | undefined {
   return MUTATION_SCOPES[parsed.data]
 }
 
+let runningCacheWrite: Promise<void> | null = null
+let nextCacheWrite: { done: Promise<void>; discardHabitSearches: boolean } | null = null
+
+async function writeCacheNow(discardHabitSearches: boolean): Promise<void> {
+  try {
+    await persistQueryCache({ discardHabitSearches })
+  } finally {
+    runningCacheWrite = null
+  }
+}
+
+/**
+ * Saves the query cache after a change enters the queue. The changes that come while one write runs share the next write.
+ * The promise ends with a write that began after the change, so a crash loses no more than with one write for each change.
+ */
+function persistQueuedChange(discardHabitSearches: boolean): Promise<void> {
+  if (!runningCacheWrite) return (runningCacheWrite = writeCacheNow(discardHabitSearches))
+  if (nextCacheWrite) {
+    nextCacheWrite.discardHabitSearches ||= discardHabitSearches
+    return nextCacheWrite.done
+  }
+  const next = {
+    discardHabitSearches,
+    done: runningCacheWrite.catch(() => undefined).then(() => {
+      nextCacheWrite = null
+      return persistQueuedChange(next.discardHabitSearches)
+    }),
+  }
+  nextCacheWrite = next
+  return next.done
+}
+
 async function markQueuedMutation(mutation: QueuedMutation): Promise<string> {
   const { id: queuedMutationId, compactedCreate } = enqueueWithCompaction(mutation)
   if (compactedCreate && (mutation.type === 'deleteHabit' || mutation.type === 'deleteGoal')) {
@@ -727,7 +759,7 @@ async function markQueuedMutation(mutation: QueuedMutation): Promise<string> {
     await markOfflineTombstone(mutation.entityType, mutation.targetEntityId, true)
   }
 
-  await persistQueryCache({ discardHabitSearches: mutation.scope === 'habits' || mutation.scope === 'tags' })
+  await persistQueuedChange(mutation.scope === 'habits' || mutation.scope === 'tags')
   return queuedMutationId
 }
 
