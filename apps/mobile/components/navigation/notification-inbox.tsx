@@ -76,7 +76,7 @@ export function NotificationInbox() {
         onDelete={() => requestDeleteNotification(selected)} /> : null}
       <ConfirmSheet open={confirmOpen} title={t('notifications.deleteAllAction')}
         message={t('notifications.deleteAllConfirmDescription', { count: Math.max(inbox.visibleNotifications.length, (inbox.data?.totalCount ?? 0) - inbox.pendingDeleteIds.length) })}
-        confirmLabel={t('notifications.deleteAllAction')} minimumActionHeight={48} destructive inlineActions
+        confirmLabel={t('notifications.deleteAllAction')} minimumActionHeight={48} destructive
         onCancel={() => setConfirmOpen(false)}
         onConfirm={() => {
           setConfirmOpen(false)

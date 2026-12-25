@@ -112,7 +112,6 @@ interface RenderDetailProps {
   calendarEvents?: CalendarSyncEvent[]
   calendarEventsState?: CalendarEventsDisplayState
   onRetryCalendarEvents?: () => void
-  onReconnectCalendarEvents?: () => void
   onOpenCalendarImport?: (eventId: string | null) => void
   onViewPro?: () => void
   loggable?: boolean
@@ -129,7 +128,6 @@ function CalendarDayDetailHarness({
   calendarEvents = [],
   calendarEventsState = 'ready',
   onRetryCalendarEvents = () => {},
-  onReconnectCalendarEvents = () => {},
   onOpenCalendarImport = () => {},
   onViewPro = () => {},
   loggable = false,
@@ -171,7 +169,6 @@ function CalendarDayDetailHarness({
       calendarEventsState={calendarEventsState}
       onRetryCalendarEvents={onRetryCalendarEvents}
       onOpenCalendarImport={onOpenCalendarImport}
-      onReconnectCalendarEvents={onReconnectCalendarEvents}
       onViewPro={onViewPro}
       completedCount={filteredEntries.filter((entry) => entry.status === 'completed').length}
       loggable={loggable}

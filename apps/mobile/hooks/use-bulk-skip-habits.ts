@@ -6,14 +6,14 @@ import { settleBulkSkippedHabits,checkCompletionAfterSkip } from '@orbit/shared/
 import type { HabitListSnapshots } from '@orbit/shared/query'
 import { useQueryClient } from '@tanstack/react-query'
 import { useHabitMutation } from './use-habit-mutation'
-import { habitKeys,habitListMutationKey,profileKeys,applyCachedHabitSkip } from '@orbit/shared/query'
+import { habitKeys,habitListMutationKey,profileKeys,applyCachedHabitSkip,restoreCachedHabitLists } from '@orbit/shared/query'
 import { API } from '@orbit/shared/api'
 import { getAccountDay } from '@orbit/shared/utils'
 import type { BulkSkipResult,BulkSkipItemRequest } from '@orbit/shared/types/habit'
 import type { Profile } from '@orbit/shared/types/profile'
 import { type QueuedMarker,isQueuedResult,OfflineMutationPreflightError } from '@/lib/offline-mutations'
 import { performQueuedApiMutation } from '@/lib/queued-api-mutation'
-import { snapshotHabitLists,restoreHabitLists,finalizeHabitMutation } from '@/lib/habit-mutation-helpers'
+import { snapshotHabitLists,finalizeHabitMutation } from '@/lib/habit-mutation-helpers'
 import { useUIStore } from '@/stores/ui-store'
 
 type OfflineBulkMutationOutcome<TResponse> = TResponse & {
@@ -111,7 +111,7 @@ export function useBulkSkipHabits(options: { manualRetry?: boolean } = {}) {
     onError: (_err, _vars, context) => {
       if (context && !context.account.stillCurrent()) return
       if (context?.previousLists) {
-        restoreHabitLists(queryClient, context.previousLists)
+        restoreCachedHabitLists(queryClient, context.previousLists)
       }
     },
 

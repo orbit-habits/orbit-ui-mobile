@@ -12,7 +12,7 @@ const DAY = '2026-09-04'
 
 function renderDay(props: { onCreateHabit?: () => void; createRefused?: boolean }) {
   return render(<CalendarDayDetail dateStr={DAY} today={DAY} entries={[]} calendarEvents={[]} calendarEventsState="ready" onRetryCalendarEvents={vi.fn()}
-    onReconnectCalendarEvents={vi.fn()} onOpenCalendarImport={vi.fn()} onViewPro={vi.fn()} loggable showRecurring pendingEntryStates={new Map()}
+    onOpenCalendarImport={vi.fn()} onViewPro={vi.fn()} loggable showRecurring pendingEntryStates={new Map()}
     onEntryChange={async () => {}} {...props} />)
 }
 

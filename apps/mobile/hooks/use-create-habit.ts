@@ -1,14 +1,14 @@
 import type { HabitListSnapshots } from '@orbit/shared/query'
 import { useQueryClient } from '@tanstack/react-query'
 import { useHabitMutation } from './use-habit-mutation'
-import { habitKeys,habitListMutationKey } from '@orbit/shared/query'
+import { habitKeys,habitListMutationKey,updateCachedHabitLists,restoreCachedHabitLists } from '@orbit/shared/query'
 import { API } from '@orbit/shared/api'
 import { validateApiRequest,createHabitRequestSchema } from '@orbit/shared'
 import type { CreateHabitRequest } from '@orbit/shared/types/habit'
 import { createTempEntityId,type QueuedMarker } from '@/lib/offline-mutations'
 import { performQueuedApiMutation } from '@/lib/queued-api-mutation'
 import { optimisticInsertHabit } from '@/lib/habit-optimistic-helpers'
-import { snapshotHabitLists,buildOptimisticHabit,updateHabitLists,restoreHabitLists,finalizeHabitMutation } from '@/lib/habit-mutation-helpers'
+import { snapshotHabitLists,buildOptimisticHabit,finalizeHabitMutation } from '@/lib/habit-mutation-helpers'
 import { useUIStore } from '@/stores/ui-store'
 
 type CreateHabitMutationInput = CreateHabitRequest & { __offlineTempId?: string; __offlineDependsOn?: string[] }
@@ -54,14 +54,14 @@ export function useCreateHabit() {
       data.__offlineTempId = tempId
       const optimisticHabit = buildOptimisticHabit(queryClient, tempId, data)
 
-      updateHabitLists(queryClient, (items) => optimisticInsertHabit(items, optimisticHabit))
+      updateCachedHabitLists(queryClient, (items) => optimisticInsertHabit(items, optimisticHabit))
 
       return { previousLists, tempId }
     },
 
     onError: (_err, _vars, context) => {
       if (!context) return
-      restoreHabitLists(queryClient, context.previousLists)
+      restoreCachedHabitLists(queryClient, context.previousLists)
     },
 
     onSuccess: (result) => {

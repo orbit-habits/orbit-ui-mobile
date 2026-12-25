@@ -124,7 +124,6 @@ const calendarDayDetailProps: {
   autoSyncState?: CalendarAutoSyncState
   calendarEventsState?: string
   onRetryCalendarEvents?: () => void
-  onReconnectCalendarEvents?: () => void
   onOpenEvents?: () => void
   onOpenHabit?: (title: string) => void
   onViewPro?: () => void
@@ -866,7 +865,6 @@ describe('CalendarPage view switcher', () => {
     delete calendarDayDetailProps.calendarEvents
     delete calendarDayDetailProps.calendarEventsState
     delete calendarDayDetailProps.onRetryCalendarEvents
-    delete calendarDayDetailProps.onReconnectCalendarEvents
     delete calendarDayDetailProps.onViewPro
     delete calendarDayDetailProps.loggable
     delete calendarDayDetailProps.onEntryChange
@@ -1342,8 +1340,6 @@ describe('CalendarPage view switcher', () => {
 
     expect(calendarDayDetailProps.calendarEventsState).toBe('not-connected')
     expect(calendarDayDetailProps.calendarEvents).toEqual([])
-    act(() => { calendarDayDetailProps.onReconnectCalendarEvents?.() })
-    expect(screen.getByRole('button', { name: 'close-overlay' })).toBeInTheDocument()
     expect(routerPush).not.toHaveBeenCalledWith('/calendar-sync')
   })
 

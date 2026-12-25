@@ -14,7 +14,6 @@ import type { Profile } from '@orbit/shared/types/profile'
 
 interface ProfileContentProps {
   profile: Profile | undefined
-  patchProfile: (patch: Partial<Profile>) => void
   top?: ReactNode
 }
 

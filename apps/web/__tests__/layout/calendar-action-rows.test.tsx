@@ -49,7 +49,7 @@ describe('calendar action rows with delayed marketing consent', () => {
     render(<QueryClientProvider client={client}>
       <CalendarDayDetail dateStr={day} today={day} entries={[]}
         calendarEvents={filterCalendarSyncEventsByDate(events, day)} showEventSource={false}
-        calendarEventsState="ready" onRetryCalendarEvents={vi.fn()} onReconnectCalendarEvents={vi.fn()}
+        calendarEventsState="ready" onRetryCalendarEvents={vi.fn()}
         onOpenCalendarImport={onOpenCalendarImport} onViewPro={vi.fn()}
         loggable={false} showRecurring pendingEntryStates={new Map()} onEntryChange={async () => {}} />
       <MarketingConsentPrompt />

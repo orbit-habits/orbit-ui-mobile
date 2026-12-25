@@ -5,9 +5,9 @@ import { useRestoreHabit } from './use-restore-habit'
 import { useQueryClient } from '@tanstack/react-query'
 import { useTranslations } from 'next-intl'
 import { afterToastNavigation } from '@orbit/shared/hooks'
-import { habitKeys,isCachedHabitDeleted,cachedHabitDeletionIds,removeDeletedHabitQueries,habitListMutationKey,removeCachedHabitDetailChild,restoreCachedDeletedHabits,restoreCachedHabitDetails } from '@orbit/shared/query'
+import { habitKeys,isCachedHabitDeleted,cachedHabitDeletionIds,removeDeletedHabitQueries,habitListMutationKey,removeCachedHabitDetailChild,restoreCachedDeletedHabits,restoreCachedHabitDetails,updateCachedHabitLists } from '@orbit/shared/query'
 import { optimisticRemoveHabits } from '@orbit/shared/utils'
-import { snapshotHabitLists,updateHabitLists } from '@/lib/habit-mutation-helpers'
+import { snapshotHabitLists } from '@/lib/habit-mutation-helpers'
 import { deleteHabit as deleteHabitAction } from '@/lib/actions/habits'
 import { useAccountScopedMutation } from '@/hooks/use-account-scoped-mutation'
 import { captureAccountIntent } from '@/lib/client-action'
@@ -33,7 +33,7 @@ export function useDeleteHabit({ leavesPage = false }: { leavesPage?: boolean } 
       if (!account.stillCurrent()) throw new Error('Account changed')
       const deletedIds = cachedHabitDeletionIds(queryClient, [habitId])
       const previousLists = snapshotHabitLists(queryClient)
-      updateHabitLists(queryClient, (items) => optimisticRemoveHabits(items, [habitId]))
+      updateCachedHabitLists(queryClient, (items) => optimisticRemoveHabits(items, [habitId]))
       const detailUpdates = removeCachedHabitDetailChild(queryClient, habitId)
       return { previousLists, detailUpdates, deletedIds }
     },

@@ -1,7 +1,7 @@
 import type { HabitDetailUpdates, HabitListKey, HabitListSnapshots } from '@orbit/shared/query'
-import { snapshotHabitLists, restoreHabitLists, discardCachedHabitSearches } from '@/lib/habit-mutation-helpers'
+import { snapshotHabitLists, discardCachedHabitSearches } from '@/lib/habit-mutation-helpers'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { habitKeys, refetchHabitLists, tagKeys, QUERY_STALE_TIMES, restoreCachedHabitDetails, updateCachedHabitDetails } from '@orbit/shared/query'
+import { habitKeys, refetchHabitLists, tagKeys, QUERY_STALE_TIMES, restoreCachedHabitDetails, updateCachedHabitDetails, restoreCachedHabitLists } from '@orbit/shared/query'
 
 import { API } from '@orbit/shared/api'
 import type { HabitScheduleItem, SuggestTagsResponse } from '@orbit/shared/types/habit'
@@ -69,7 +69,7 @@ function restoreTagMutationContext(
     restoreQueryLists(queryClient, context.previousLists)
   }
   if (context?.previousHabitLists) {
-    restoreHabitLists(queryClient, context.previousHabitLists)
+    restoreCachedHabitLists(queryClient, context.previousHabitLists)
   }
   if (context?.previousHabitDetails) restoreCachedHabitDetails(queryClient, context.previousHabitDetails)
   if (context?.request) {

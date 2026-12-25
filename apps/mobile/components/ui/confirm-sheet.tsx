@@ -1,14 +1,12 @@
 import type { ReactNode } from 'react'
 import type { SheetProps } from '@orbit/shared/contracts/overlay'
-import { StyleSheet, View, useWindowDimensions } from 'react-native'
+import { StyleSheet, View } from 'react-native'
 import { useTranslation } from 'react-i18next'
 import type { SceneSpec } from '@orbit/shared/contracts/kit'
 import { PillButton } from '@/components/ui/pill-button'
 import { Sheet, useSheetHost } from '@/components/ui/sheet'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Lead } from '@/components/kit/words'
-
-const DESKTOP_WIDTH = 768
 
 interface ConfirmSheetProps {
   open: boolean
@@ -22,7 +20,6 @@ interface ConfirmSheetProps {
   minimumActionHeight?: number
   destructive?: boolean
   safeVariant?: 'ink' | 'primary'
-  inlineActions?: boolean
   quickOptions?: boolean
   confirmImmediately?: boolean
   loading?: boolean
@@ -32,11 +29,6 @@ interface ConfirmSheetProps {
   onDismissDuringClose?: () => void
   onCancel: () => void
   onConfirm: () => void
-}
-
-function confirmVariant(destructive: boolean, quiet: boolean) {
-  if (destructive) return 'destructive'
-  return quiet ? 'secondary' : 'primary'
 }
 
 /** The confirmation surface for actions that cannot currently be undone. */
@@ -52,7 +44,6 @@ export function ConfirmSheet({
   minimumActionHeight,
   destructive = false,
   safeVariant = 'ink',
-  inlineActions = false,
   quickOptions = false,
   confirmImmediately = false,
   loading = false,
@@ -65,7 +56,6 @@ export function ConfirmSheet({
 }: Readonly<ConfirmSheetProps>) {
   const { t } = useTranslation()
   const { sheetRef, closeSheet } = useSheetHost()
-  const { width } = useWindowDimensions()
   const cancelRef = useRef<View>(null)
   const onCloseCompleteRef = useRef(onCloseComplete)
   useEffect(() => { onCloseCompleteRef.current = onCloseComplete }, [onCloseComplete])
@@ -118,7 +108,7 @@ export function ConfirmSheet({
   )
   const confirmButton = (
     <PillButton
-      variant={confirmVariant(destructive, inlineActions && width >= DESKTOP_WIDTH)}
+      variant={destructive ? 'destructive' : 'primary'}
       size="sm"
       minimumHeight={minimumActionHeight}
       disabled={actionsDisabled || confirmDisabled}

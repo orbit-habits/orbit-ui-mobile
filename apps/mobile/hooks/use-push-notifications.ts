@@ -18,12 +18,12 @@ import { schemes } from '@orbit/shared/theme'
 import {
   getNotificationDestination,
   type NativePushRegistrationStatus,
+  invalidateNotificationList,
 } from '@orbit/shared/utils'
 import { i18n } from '@/lib/i18n'
 import { getPushSecret } from '@/lib/secure-store'
 import { apiClient } from '@/lib/api-client'
 import { queryClient } from '@/lib/query-client'
-import { invalidateNotificationList } from '@/lib/notification-cache-helpers'
 import {
   normalizePermissionStatus,
   type NotificationPermissionStatus,

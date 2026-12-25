@@ -1,12 +1,12 @@
 import type { HabitListSnapshots } from '@orbit/shared/query'
 import { useQueryClient } from '@tanstack/react-query'
 import { useHabitMutation } from './use-habit-mutation'
-import { habitKeys,habitListMutationKey } from '@orbit/shared/query'
+import { habitKeys,habitListMutationKey,updateCachedHabitLists,restoreCachedHabitLists } from '@orbit/shared/query'
 import { API } from '@orbit/shared/api'
 import type { MoveHabitParentRequest } from '@orbit/shared/types/habit'
 import { type QueuedMarker } from '@/lib/offline-mutations'
 import { performQueuedApiMutation } from '@/lib/queued-api-mutation'
-import { snapshotHabitLists,updateHabitLists,optimisticMoveHabitParent,restoreHabitLists,finalizeHabitMutation } from '@/lib/habit-mutation-helpers'
+import { snapshotHabitLists,optimisticMoveHabitParent,finalizeHabitMutation } from '@/lib/habit-mutation-helpers'
 
 export function useMoveHabitParent() {
   const queryClient = useQueryClient()
@@ -39,7 +39,7 @@ export function useMoveHabitParent() {
       account.assertCurrent()
 
       const previousLists = snapshotHabitLists(queryClient)
-      updateHabitLists(queryClient, (items) =>
+      updateCachedHabitLists(queryClient, (items) =>
         optimisticMoveHabitParent(items, habitId, data.parentId),
       )
 
@@ -48,7 +48,7 @@ export function useMoveHabitParent() {
 
     onError: (_err, _vars, context) => {
       if (context?.previousLists) {
-        restoreHabitLists(queryClient, context.previousLists)
+        restoreCachedHabitLists(queryClient, context.previousLists)
       }
     },
 

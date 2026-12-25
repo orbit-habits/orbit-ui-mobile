@@ -1,4 +1,3 @@
-import { buildUpdateHabitRequest as buildRealUpdateHabitRequest } from '@orbit/shared/utils'
 import type { HabitFormHelpers } from '@/hooks/use-habit-form'
 import { habitSuggestionDraftFixture } from '@orbit/shared/test-support/chat-fixtures'
 import { expectSmallSheetActions, sheetSlotButtons } from '@/__tests__/support/sheet-slots'
@@ -10,6 +9,8 @@ import { EditHabitModal } from '@/components/habits/edit-habit-modal'
 import { createMockHabit } from '@orbit/shared/__tests__/factories'
 import type { HabitSetupSuggestion } from '@orbit/shared/types/habit'
 import type { HabitFormProposal } from '@orbit/shared/utils'
+
+const { buildUpdateHabitRequest: buildRealUpdateHabitRequest } = await vi.importActual<typeof import('@orbit/shared/utils')>('@orbit/shared/utils')
 
 const mockUpdateMutateAsync = vi.fn()
 const mockSuggestMutateAsync = vi.fn()
@@ -184,12 +185,9 @@ vi.mock('@orbit/shared/utils', async (importOriginal) => {
     ...actual,
     getErrorMessage: (err: unknown, fallback: string) =>
       err instanceof Error ? err.message : fallback,
+    buildUpdateHabitRequest: mockBuildUpdateHabitRequest,
   }
 })
-
-vi.mock('@/lib/habit-request-builders', () => ({
-  buildUpdateHabitRequest: mockBuildUpdateHabitRequest,
-}))
 
 vi.mock('@/components/ui/sheet', async () => await import('@/__tests__/support/sheet-double'))
 

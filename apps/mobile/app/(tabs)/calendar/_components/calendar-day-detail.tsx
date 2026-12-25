@@ -24,7 +24,6 @@ interface CalendarDayDetailProps {
   showEventSource?: boolean
   calendarEventsState: CalendarEventsDisplayState
   onRetryCalendarEvents: () => void
-  onReconnectCalendarEvents?: () => void
   onOpenCalendarImport: (eventId: string | null) => void
   onViewPro: () => void
   onCreateHabit?: () => void

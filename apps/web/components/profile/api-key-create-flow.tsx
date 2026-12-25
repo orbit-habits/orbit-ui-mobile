@@ -1,6 +1,6 @@
 'use client'
 
-import { useId, useState } from 'react'
+import { useState } from 'react'
 import { useTranslations } from 'next-intl'
 import { PROFILE_SCENES } from '@orbit/shared/utils/profile-scenes'
 import { Answers } from '@/components/kit/answers'
@@ -65,23 +65,14 @@ export function ApiKeyReveal({ createdKey }: Readonly<{ createdKey: Pick<ApiKeyC
   )
 }
 
-export function ApiKeyScopeList({ scopes, onChange, disabled, showQuestion }: Readonly<{ scopes: readonly string[]; onChange: (scopes: string[]) => void; disabled?: boolean; showQuestion?: boolean }>) {
+function ApiKeyScopeList({ scopes, onChange, disabled }: Readonly<{ scopes: readonly string[]; onChange: (scopes: string[]) => void; disabled?: boolean }>) {
   const t = useTranslations()
-  const questionId = useId()
-  const question = t('profile.apiKeys.scopeLabel')
-  const list = (
-    <fieldset aria-label={showQuestion ? undefined : question} aria-labelledby={showQuestion ? questionId : undefined} className="flex min-w-0 flex-col">
+  return (
+    <fieldset aria-label={t('profile.apiKeys.scopeLabel')} className="flex min-w-0 flex-col">
       {API_KEY_SCOPE_OPTIONS.map(({ scope, labelKey }) => (
         <CheckRow key={scope} selection label={t(labelKey)} checked={scopes.includes(scope)} disabled={disabled} onChange={(checked) => onChange(toggleApiKeyScope(scopes, scope, checked))} />
       ))}
     </fieldset>
-  )
-  if (!showQuestion) return list
-  return (
-    <div className="flex flex-col gap-2">
-      <span id={questionId} className="text-sm font-medium text-[var(--fg-2)]">{question}</span>
-      {list}
-    </div>
   )
 }
 

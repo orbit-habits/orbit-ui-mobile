@@ -31,7 +31,7 @@ import {
   NOTIFICATIONS_PAGE_SIZE,
   restoreNotificationLists,
   snapshotNotificationLists,
-} from '@/lib/notification-cache-helpers'
+} from '@orbit/shared/utils'
 import {
   buildQueuedMutation,
   createQueuedAck,

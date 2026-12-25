@@ -16,7 +16,6 @@ import { usePaperTokens } from '@/components/kit/paper'
 
 interface ProfileContentProps {
   profile: Profile | undefined
-  patchProfile: (patch: Partial<Profile>) => void
 }
 
 export function ProfileAccountContent({ profile }: Readonly<ProfileContentProps>) {

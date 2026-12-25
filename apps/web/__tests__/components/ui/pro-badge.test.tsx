@@ -15,14 +15,8 @@ vi.mock('@/hooks/use-profile', () => ({
 import { ProBadge } from '@/components/ui/pro-badge'
 
 describe('ProBadge', () => {
-  it('renders nothing when user has no pro access and no trial', () => {
-    mockProfile.isTrialActive = false
-    mockProfile.hasProAccess = false
-    const { container } = render(<ProBadge />)
-    expect(container.innerHTML).toBe('')
-  })
-
   it.each([
+    { name: 'renders pro badge when user has no pro access and no trial', isTrialActive: false, hasProAccess: false, text: 'common.proBadge' },
     { name: 'renders trial badge when trial is active', isTrialActive: true, hasProAccess: false, text: 'trial.proBadge' },
     { name: 'renders pro badge when user has pro access', isTrialActive: false, hasProAccess: true, text: 'common.proBadge' },
     { name: 'renders trial badge when both trial and pro are active', isTrialActive: true, hasProAccess: true, text: 'trial.proBadge' },
