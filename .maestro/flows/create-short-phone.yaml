@@ -2,6 +2,7 @@
 # Ticket 3034: the words that Orbit understood and the Continue button stay whole above the keyboard, and More options stays whole and clear of Create habit.
 # Ticket 3049: iOS VoiceOver reaches each understood word of the sentence alongside its name.
 # Ticket 3106: the time of the phrase stays when the person opens the days again from the word "every day" of the sentence.
+# Ticket 3127: the Continue button of the phrase step is the 56 dp round arrow at the right.
 appId: org.useorbit.app
 tags:
   - regression-android
@@ -19,10 +20,11 @@ tags:
     when:
       platform: Android
     commands:
-      # At 480 dpi (3x), the small pill button is 44 dp (132 px) high and stays whole above the keyboard.
+      # At 480 dpi (3x), the Continue arrow at the right is 56 dp (168 px) round and stays whole above the keyboard (#3960, ticket 3127).
       - assertVisible:
           id: "button-primary-sm"
-          height: 132
+          width: 168
+          height: 168
           tolerance: 8
 - tapOn: "Continue|Continuar"
 # The day and the time are known, so the reminder step comes next. Its sentence has "every day", and a press on it opens the days again.
@@ -59,6 +61,7 @@ tags:
     visible: "View today's habits|Ver hábitos de hoje"
     timeout: 20000
 - tapOn: "View today's habits|Ver hábitos de hoje"
+# iOS reads the habit as one row with its time, "Read ten pages, 21:00", and Android shows the title by itself.
 - extendedWaitUntil:
-    visible: "Read ten pages"
+    visible: "Read ten pages(, .*)?"
     timeout: 20000
