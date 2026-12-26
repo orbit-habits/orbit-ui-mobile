@@ -660,6 +660,7 @@ const bulkLogItemResultSchema = z.object({
   habitId: z.string(),
   logId: z.string().nullable(),
   error: z.string().nullable(),
+  errorCode: z.string().nullable().optional(),
 })
 
 export const bulkLogResultSchema = z.object({
