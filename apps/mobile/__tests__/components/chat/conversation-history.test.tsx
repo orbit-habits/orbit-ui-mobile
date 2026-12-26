@@ -72,8 +72,15 @@ it('reopens the latest thread and requests earlier turns with a native scroll an
   const list = tree!.root.findAll((node: { type: unknown; props: Record<string, unknown> }) => node.type === 'FlatList')[0]!
   expect(list.props.maintainVisibleContentPosition).toEqual({ minIndexForVisible: 0 })
   requests.read.mockResolvedValueOnce(makeConversationPage({ turns: [], beforeOrder: null }))
+  const atTop = { nativeEvent: { contentOffset: { y: 0 }, contentSize: { height: 900 }, layoutMeasurement: { height: 400 } } }
   await TestRenderer.act(async () => {
-    list.props.onScroll({ nativeEvent: { contentOffset: { y: 0 }, contentSize: { height: 900 }, layoutMeasurement: { height: 400 } } })
+    list.props.onScroll(atTop)
+    await vi.dynamicImportSettled()
+  })
+  expect(requests.read).toHaveBeenCalledTimes(1)
+  await TestRenderer.act(async () => {
+    list.props.onScrollBeginDrag()
+    list.props.onScroll(atTop)
     await vi.dynamicImportSettled()
   })
   expect(requests.read.mock.calls[1]![0]).toContain(`conversationId=${storedConversationId}&beforeOrder=3`)

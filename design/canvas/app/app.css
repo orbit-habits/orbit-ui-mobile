@@ -32,6 +32,7 @@
 .btn{display:inline-flex!important;align-items:center;justify-content:center;gap:9px;min-height:48px;padding:4px 24px!important;border-radius:24px;background:#C4530F!important;color:#fff!important;font:500 16px/1.2 var(--ui)!important;white-space:nowrap;transition:transform .2s cubic-bezier(.2,1.7,.4,1)}.btn:active{transform:scale(.95)}
 .btn.soft,.btn.red,.quiet{background:none!important;padding:4px 0!important;border-radius:8px;color:var(--fg)!important}.btn.red{color:var(--red)!important}.btn.ink{background:var(--fg)!important;color:var(--bg)!important}
 .quiet{display:inline-flex!important;align-items:center;min-width:36px;min-height:48px;font-size:15px!important;color:var(--fg2)!important;white-space:nowrap}
+.btn.onward{order:1;width:56px;height:56px;margin-left:auto;padding:0!important;border-radius:50%}
 .orange .btn{background:#fff!important;color:#33150A!important}.orange .btn.soft{background:none!important;color:#fff!important}.orange .flip .btn{background:#C4530F!important;color:#fff!important}.orange .flip .btn.soft{background:none!important;color:var(--fg)!important}
 .btn.log.is{background:var(--p2)!important;color:var(--fg)!important}
 /* the way round the app: four words, and Orbit in their middle */
