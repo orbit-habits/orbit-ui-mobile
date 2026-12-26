@@ -29,6 +29,15 @@ export interface WaysProps {
 }
 
 /** The way to try again of a screen or a part that did not load. */
+/** The way to the next step of a flow: an arrow at the right end of the ways. */
+export interface NextWayProps {
+  label: string
+  onNext: () => void
+  loading?: boolean
+  disabled?: boolean
+  hint?: string
+}
+
 export interface RetryWayProps {
   label: string
   loading?: boolean
@@ -318,7 +327,9 @@ export interface DialAction {
   id: string
   label: string
   icon: React.ComponentType<{ size?: number; strokeWidth?: number; color?: string }>
-  onPress: () => void
+  onPress?: () => void
+  /** The button opens the menu that stands around the dial on the web: a press opens it, and the next press closes it. */
+  opensMenu?: boolean
 }
 
 export type SceneActName =

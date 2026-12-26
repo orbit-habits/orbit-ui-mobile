@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useLayoutEffect, useState, type CSSProperties, type RefObject } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactElement, type RefObject } from 'react'
 import type { DayDialProps, DialHabit } from '@orbit/shared/contracts/kit'
 import { dialInnerPath, dialMiddle, dialPlaces, dialRing, dialRingPath, dialSeats, dialSpan, type DialLayout } from '@orbit/shared/utils'
 import { useViewportMatch } from '@/hooks/use-viewport-match'
@@ -8,6 +8,8 @@ import { observeResize } from '@/lib/shared-resize-observer'
 import { useDialMotion } from './dial-motion'
 import { HabitCheck, PartDots } from './habit-check'
 import { HabitMark } from './habit-mark'
+import * as Menu from '@/components/ui/dropdown-menu'
+import { useMenu } from '@/components/ui/dropdown-menu-context'
 import { ListChecks } from '@/components/ui/icons'
 
 function useDialLayout(): DialLayout {
@@ -136,6 +138,23 @@ function MoonCheck({ habit, front, label, onCheck }: Readonly<{ habit: DialHabit
   return <HabitCheck checked={habit.done} label={label} front={front} small={habit.child} slip={habit.slip} onPress={mark ? undefined : onCheck} />
 }
 
+function MenuOpener({ children }: Readonly<{ children: ReactElement }>) {
+  const { open, changeOpen } = useMenu()
+  const finger = useRef(false)
+  return (
+    <Menu.Trigger
+      asChild
+      // WHY: the menu library opens at the first touch, but a finger that starts on this button can turn the dial, so a finger opens the menu when it lifts. https://github.com/radix-ui/primitives/issues/1912
+      onPointerDown={(event) => { finger.current = event.pointerType === 'touch'; if (finger.current) event.preventDefault() }}
+      onClick={(event) => { if (finger.current && event.detail !== 0) changeOpen(!open) }}
+      // WHY: the arrow keys turn the dial, also from this button. https://www.w3.org/WAI/ARIA/apg/patterns/menu-button/
+      onKeyDown={(event) => { if (event.key === 'ArrowDown') event.preventDefault() }}
+    >
+      {children}
+    </Menu.Trigger>
+  )
+}
+
 function Moon({ habit, seat, front, hidden, actions, checkLabel, onOpen, onCheck }: Readonly<{
   habit: DialHabit
   seat: CSSProperties | undefined
@@ -155,9 +174,10 @@ function Moon({ habit, seat, front, hidden, actions, checkLabel, onOpen, onCheck
         </button>
         {actions?.length ? (
           <div className="k-acts">
-            {actions.map(({ id, label, icon: Drawn, onPress }) => (
-              <button key={id} type="button" aria-label={label} title={label} onClick={onPress}><span><Drawn size={20} strokeWidth={1.8} /></span></button>
-            ))}
+            {actions.map(({ id, label, icon: Drawn, onPress, opensMenu }) => {
+              const button = <button key={id} type="button" aria-label={label} title={label} onClick={opensMenu ? undefined : onPress}><span><Drawn size={20} strokeWidth={1.8} /></span></button>
+              return opensMenu ? <MenuOpener key={id}>{button}</MenuOpener> : button
+            })}
           </div>
         ) : null}
       </div>

@@ -1868,8 +1868,12 @@
     "fileSizeError": "O arquivo precisa ter menos de 1 MB.",
     "fileReadError": "Não foi possível ler esse arquivo. Tente de novo.",
     "fileAttached": "Arquivo anexado \"{name}\":",
+    "request": {
+      "showAll": "Mostrar tudo",
+      "showLess": "Mostrar menos"
+    },
     "historyError": "Não foi possível carregar a conversa. Tente de novo.",
-    "imageError": "Esta imagem não carregou. Tente de novo.",
+    "imageLoadError": "Esta imagem não carregou. Tente de novo.",
     "sendError": "Não foi possível enviar a mensagem. Tente de novo.",
     "timeoutError": "A resposta demorou demais. Tente de novo.",
     "dailyBudgetReached": "Você chegou ao limite de IA do seu plano. Eu volto quando ele renovar.",

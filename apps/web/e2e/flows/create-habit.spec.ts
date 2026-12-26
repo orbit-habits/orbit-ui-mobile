@@ -14,6 +14,20 @@ test('a person creates a daily habit and sees it on Today after a reload', async
   await expect(page.getByText('Read ten pages').first()).toBeVisible()
 })
 
+test('the emoji tool stands at the left and the arrow to the next step at the right end of the same line', async ({ page }) => {
+  await page.goto('/habits/new')
+  await page.getByRole('textbox', { name: en.habits.flow.what.label, exact: true }).fill('Read')
+  const next = page.getByRole('button', { name: en.habits.flow.continue, exact: true })
+  const emoji = page.getByRole('button', { name: en.habits.form.emojiSuggest, exact: true })
+  await expect(next).toHaveText('')
+  const [arrow, tool, field] = await Promise.all([next, emoji, page.getByRole('textbox', { name: en.habits.flow.what.label, exact: true })].map(async (part) => (await part.boundingBox())!))
+  expect(tool!.x + tool!.width).toBeLessThan(arrow!.x)
+  expect(Math.abs(tool!.y + tool!.height / 2 - (arrow!.y + arrow!.height / 2)), 'the two buttons share one line').toBeLessThanOrEqual(2)
+  expect(Math.abs(360 - (arrow!.x + arrow!.width) - field!.x), 'the arrow ends at the margin of the page').toBeLessThanOrEqual(12)
+  await next.click()
+  await expect(page.getByRole('radio', { name: en.habits.flow.when.everyDay, exact: true })).toBeVisible()
+})
+
 test('the answers of the next question are under the finger from the first frame after Continue', async ({ page }) => {
   await page.goto('/habits/new')
   await page.getByRole('textbox', { name: en.habits.flow.what.label, exact: true }).fill('Read')

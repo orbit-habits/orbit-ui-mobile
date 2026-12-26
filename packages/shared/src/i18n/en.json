@@ -1868,8 +1868,12 @@
     "fileSizeError": "File must be under 1 MB.",
     "fileReadError": "Couldn't read that file. Please try again.",
     "fileAttached": "Attached file \"{name}\":",
+    "request": {
+      "showAll": "Show all",
+      "showLess": "Show less"
+    },
     "historyError": "We could not load the conversation. Try again.",
-    "imageError": "This image did not load. Try again.",
+    "imageLoadError": "This image did not load. Try again.",
     "sendError": "The message was not sent. Try again.",
     "timeoutError": "The request timed out. Please try again.",
     "dailyBudgetReached": "You've reached the AI limit of your plan. I'll be back when it renews.",

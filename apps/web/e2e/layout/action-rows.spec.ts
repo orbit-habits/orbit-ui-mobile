@@ -149,8 +149,11 @@ for (const width of [412, 1352]) {
               if (route === '/habits/new') {
                 const submit = column.getByRole('button', { name: messages.habits.flow.continue, exact: true })
                 await expect(submit).toBeVisible()
-                await expect(submit).toHaveAttribute('data-size', 'md')
-                await expect(column.getByRole('button', { name: messages.habits.form.emojiSuggest, exact: true })).toBeVisible()
+                const tool = column.getByRole('button', { name: messages.habits.form.emojiSuggest, exact: true })
+                await expect(tool).toBeVisible()
+                const [arrow, word] = [(await submit.boundingBox())!, (await tool.boundingBox())!]
+                expect([Math.round(arrow.width), Math.round(arrow.height)], 'the way on is a round of 56').toEqual([56, 56])
+                expect(arrow.x, 'the way on stands at the right of the tool').toBeGreaterThan(word.x + word.width)
               }
               if (route === '/upgrade') await expect(page.locator('[data-upgrade-screen]').getByText(messages.upgrade.billing.actions.manage, { exact: true })).toBeVisible()
               if (route === '/progress/goals') await expect(page.locator('[data-goal-id]')).toHaveCount(2)
