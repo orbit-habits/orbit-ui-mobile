@@ -1,5 +1,5 @@
 import { oneSmallStepCardSchema, startingStepSchema } from '../contracts/blocks/one-small-step'
-import { questionAnswerSchema, questionBlockSchema } from './question-block'
+import { questionAnswerSchema, questionBlockSchema, storedBlockAnswerSchema } from './question-block'
 import { z } from 'zod'
 import { astraPlanSchema, astraPlanStepSchema } from './astra-plan'
 import { astraNextActionSchema } from './astra-offer'
@@ -501,6 +501,7 @@ export const choiceBlockSchema = z.object({
   allowFreeText: z.boolean(),
   expiresAtUtc: z.iso.datetime(),
   closedAtUtc: z.string().optional(),
+  answer: storedBlockAnswerSchema,
 })
 
 export const pickListBlockSchema = z.object({
@@ -513,6 +514,7 @@ export const pickListBlockSchema = z.object({
   })).min(1).max(10),
   action: z.enum(['create_habits', 'log_habits', 'skip_habits']),
   expiresAtUtc: z.iso.datetime(),
+  answer: storedBlockAnswerSchema,
 })
 
 export const blockAnswerSchema = z.object({

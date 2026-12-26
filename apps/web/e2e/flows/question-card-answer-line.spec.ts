@@ -29,4 +29,8 @@ test('an answered question card names only the answer, under the question, and t
   await expect(reopened.getByRole('paragraph').filter({ hasText: 'Tell me what to change.' })).toBeVisible({ timeout: 90_000 })
   await expect(reopened.locator('[data-bubble-role="user"]').last()).toHaveText('Routine')
   await expect(reopened.getByText(/What do you want to build\?\s*Routine/)).toHaveCount(0)
+  const reopenedCard = reopened.locator('[data-answer-block="question"]')
+  await expect(reopenedCard.getByText('What do you want to build?', { exact: true })).toBeVisible()
+  await expect(reopenedCard.getByText(en.chat.choice.answered.replace('{options}', 'Routine'), { exact: true })).toBeVisible()
+  await expect(reopened.getByText(en.chat.choice.closed, { exact: true })).toHaveCount(0)
 })
