@@ -458,10 +458,13 @@ test("a release takes the newest commit that every suite passed", () => {
   assert.equal(newestGreen(["c", "b"], []), "c")
 })
 
-test("production takes the app that staging has on both phones", () => {
+test("production takes the newest app that staging had on both phones", () => {
   const records = (...entries) => entries.map(([environment, sha]) => ({ environment, sha }))
   assert.equal(stagedApp(records(["staging", "c"], ["staging", "b"]), records(["production", "a"], ["staging", "c"])), "c")
-  assert.equal(stagedApp(records(["staging", "c"]), records(["staging", "b"], ["staging", "c"])), null)
+  // A staging release that still builds the iPhone, or an iPhone build that failed (#3117).
+  assert.equal(stagedApp(records(["staging", "d"], ["production", "c"], ["staging", "c"]), records(["production", "a"], ["staging", "c"], ["staging", "b"])), "c")
+  assert.equal(stagedApp(records(["staging", "c"]), records(["staging", "d"], ["staging", "c"])), "c")
+  assert.equal(stagedApp(records(["staging", "c"]), records(["staging", "b"], ["production", "c"])), null)
   assert.equal(stagedApp(records(["production", "a"]), records(["production", "a"])), null)
 })
 

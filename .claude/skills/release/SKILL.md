@@ -28,6 +28,7 @@ The factory releases staging by itself once a day, after an agent used the whole
 - Android goes to the Google Play track `production`. The track `open` is from before the launch, and the workflow refuses it.
 - An iPhone version goes to App Store review with automatic release, so it reaches people when Apple approves it. The App Store reviews one version at a time. While it does, Android goes out alone and the iPhone waits. The release of a later night sends the iPhone the version that Android has, or both phones take a newer one.
 - A phone version goes only when the app changed.
+- Production gives both phones the newest commit that Android and the iPhone both had on staging. A staging release that still builds the iPhone, or an iPhone build that failed on staging, stops no production release.
 - Update the news (`whatsNew`) in `en-US.json` and `pt-BR.json` of `apps/mobile/store` before a release. Each phone release sends them to its store. The iPhone release also puts the other texts and the pictures on its version.
 - The texts and pictures of the page on Google Play change only through the workflow `store-listing.yml`. Run it when the new version goes out.
 

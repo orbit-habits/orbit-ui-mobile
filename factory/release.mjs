@@ -14,7 +14,8 @@
  *
  * Production takes only what staging has, because a person can test that and each release workflow refuses any other commit.
  * The order is API, web, landing, Android, iPhone. Each step starts its GitHub workflow, waits for the result and reads the
- * version that the service then serves. The first failure stops the rest. Android and iPhone carry one version and one commit.
+ * version that the service then serves. The first failure stops the rest. Android and iPhone carry one version and one commit:
+ * the newest commit that both phones had on staging, so a staging release that runs at the same time stops nothing.
  *
  * The App Store reviews one version at a time. While it does, Android goes out and the iPhone waits. A later night sends the
  * iPhone the version that Android has, or both take a newer one.
@@ -98,10 +99,14 @@ export function evaluated(target, passed, compare) {
 
 const compareOf = (repository) => (from, to) => api(`repos/${repository}/compare/${from}...${to}`, "{status: .status, files: [.files[]?.filename]}")
 
-/** The commit of the app that staging has on Android and on the iPhone. Null when the two differ. */
+/**
+ * The newest commit of the app that staging had on Android and on the iPhone, from the records, newest first. A staging release
+ * that still builds the iPhone, or an iPhone build that failed, leaves the two phones on different commits for a while, and then
+ * production takes the last commit that both phones had (#3117). Null when the phones never shared a commit on staging.
+ */
 export function stagedApp(android, ios) {
-  const [play, apple] = [android, ios].map((entries) => entries.find((entry) => entry.environment === "staging")?.sha ?? null)
-  return play === apple ? play : null
+  const apple = new Set(ios.filter((entry) => entry.environment === "staging").map((entry) => entry.sha))
+  return android.find((entry) => entry.environment === "staging" && apple.has(entry.sha))?.sha ?? null
 }
 
 /** The commit that production takes, or null when the service waits. `staged` is null when Render suspended the staging service. */
@@ -232,6 +237,10 @@ export async function release(environment, { dryRun = false, say = console.log, 
   const records = (task) => api(`repos/${REPOSITORIES.ui}/deployments?task=${task}&per_page=100`, "[.[] | {sha, environment, payload}]")
   const [android, ios] = [records("android-release"), records("ios-release")]
   const app = environment === "production" ? stagedApp(android, ios) : greenCommit(SERVICES[1])
+  if (environment === "production" && app) {
+    const [play, apple] = [android, ios].map((entries) => entries.find((entry) => entry.environment === "staging").sha)
+    if (play !== app || apple !== app) say(`release production: staging has ${play.slice(0, 10)} on Android and ${apple.slice(0, 10)} on the iPhone, so the phones take ${app.slice(0, 10)}, the newest commit that both had on staging`)
+  }
   for (const service of SERVICES) {
     const live = await servedCommit(service.origins[environment])
     if (live === null && environment === "production") throw new Error(`Render suspended ${service.name} on production`)
@@ -256,7 +265,7 @@ export async function release(environment, { dryRun = false, say = console.log, 
     tell(`${service.name} ${live.slice(0, 10)} to ${target.slice(0, 10)}`)
   }
 
-  if (!app) throw new Error("staging has two commits of the app, one on Android and one on the iPhone. Release staging first.")
+  if (!app) throw new Error("staging never had one commit of the app on both Android and the iPhone. Release staging first.")
   const plan = phonePlan({ android, ios, environment, app, changed: (from, to) => brings(REPOSITORIES.ui, APP, from, to) })
   if (plan === null) return done
   const { version, code, build, sha } = plan
