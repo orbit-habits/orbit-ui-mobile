@@ -96,10 +96,10 @@ export function oldCodeOf(changed, flows) {
 }
 
 /**
- * The phone flows and shared parts that go back to the old code with it. With no app code in the change, the change is in those files,
- * so the old-code run uses their old text, and keeps the new factory for the fixtures of the new flows: a flow or a part that the change fixes must fail there (#3100, #3104).
+ * The phone flows, the web flows and their shared parts that go back to the old code with it. With no app code in the change, the change is in those files,
+ * so the old-code run uses their old text, and keeps the new factory for the fixtures of the new flows: a flow or a part that the change fixes must fail there (#3100, #3104, #3125).
  */
-export const oldFlowTextOf = (changed) => (needsFlow(changed) ? [] : (changed.ui ?? []).filter((path) => /^\.maestro\/flows\//.test(path)))
+export const oldFlowTextOf = (changed) => (needsFlow(changed) ? [] : (changed.ui ?? []).filter((path) => /^(\.maestro\/flows|apps\/web\/e2e)\//.test(path)))
 
 /**
  * The results of the old code that refuse the proof: a flow that fails where it should pass, and a flow that passes where it should fail.

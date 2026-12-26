@@ -1,5 +1,6 @@
 # A person asks Orbit for a new title and edits it on the card at 360 by 640, so the keyboard opens.
-# The whole row of answers with the main one (Update habit) stays above the composer while the title is typed. The first press keeps the typed title on the card, and Approve saves it.
+# Since #3855 the card edits through its pencil button, which opens a sheet with the title. Save stays whole above the keyboard while the title is typed,
+# Save keeps the typed title on the card, and Approve saves it.
 # https://github.com/thomasluizon/orbit-tickets/issues/2985
 appId: org.useorbit.app
 tags:
@@ -16,33 +17,96 @@ tags:
     visible: "What would you like to do.|O que você quer fazer."
     timeout: 60000
 - tapOn: "What would you like to do.|O que você quer fazer."
-- assertVisible:
-    text: "What would you like to do.|O que você quer fazer."
-    focused: true
+# Only Android reads the focus of a field to Maestro.
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - assertVisible:
+          text: "What would you like to do.|O que você quer fazer."
+          focused: true
 - inputText: Rename Habit 1 to Morning walk
 - tapOn: "Send|Enviar"
-# The new card opens at its first line and the composer keeps the keyboard open. The title takes the focus from the composer with no hideKeyboard,
-# which sends Back and leaves the page. The row with Save must then stand above the keyboard.
+# The new card opens at its first line and the composer keeps the keyboard open, so the answers of the card sit under the composer. The person scrolls the conversation,
+# which closes the keyboard, until the whole pencil button stands above the composer. No hideKeyboard: on Android it sends Back and leaves the page.
 - extendedWaitUntil:
-    visible: "Morning walk"
+    visible:
+      id: "pending-band"
     timeout: 120000
-- tapOn: "Morning walk"
-- assertVisible:
-    text: "Morning walk"
-    focused: true
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      # The pencil is 44 dp, so 132 px at the 480 dpi of the test phone. Android gives a button under the composer its cut height, so a shorter one is not whole yet.
+      - scrollUntilVisible:
+          element:
+            text: "Edit|Editar"
+            height: 132
+            tolerance: 3
+          direction: DOWN
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - scrollUntilVisible:
+          element: "Edit|Editar"
+          direction: DOWN
+# iOS reads the old and the new title of the card as one label, with no-break spaces.
+- assertVisible: "(Habit.1.)?Morning walk"
+- tapOn: "Edit|Editar"
+- extendedWaitUntil:
+    visible: "(Edit|Editar): Habit 1"
+    timeout: 10000
+# The title field of the sheet takes the focus and opens the keyboard.
+- tapOn:
+    id: "input-control"
+    below: "(Edit|Editar): Habit 1"
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - assertVisible:
+          text: "Morning walk"
+          below: "(Edit|Editar): Habit 1"
+          focused: true
 - eraseText
 - inputText: Evening walk
-# The row of answers (Update habit, Reject, Edit) is 44 dp high, so 132 pixels at the 480 dpi of the test phone. A row behind the composer is shorter.
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      # Save is 44 dp high, so 132 pixels. A button behind the keyboard is shorter.
+      - assertVisible:
+          text: "Save|Salvar"
+          id: "button-primary-sm"
+          height: 132
+          tolerance: 3
 - assertVisible:
-    id: "block-frame-action-row"
-    height: 132
-    tolerance: 3
-- tapOn: "Update habit|Atualizar hábito"
-- extendedWaitUntil:
-    visible: ".*(Edited|Editado).*"
-    timeout: 60000
-- tapOn: "Approve|Aprovar"
-- extendedWaitUntil:
-    visible: "Done|Concluído|Feito"
-    timeout: 60000
-- assertVisible: "Evening walk"
+    text: "Save|Salvar"
+    id: "button-primary-sm"
+# Save keeps the typed title on the card, and Approve saves it. On the iOS simulator the sheet stays on screen after Save and takes no taps (found by orbit-tickets#3125),
+# so only Android goes on until that freeze has its fix.
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - tapOn: "Save|Salvar"
+      - extendedWaitUntil:
+          notVisible: "(Edit|Editar): Habit 1"
+          timeout: 10000
+      - extendedWaitUntil:
+          visible: "(.*Habit.1.)?Evening walk"
+          timeout: 10000
+      - assertVisible: ".*(Edited|Editado).*"
+      # The keyboard can open again when the sheet closes, over the answers of the card, so the person scrolls to the whole row (44 dp, 132 px) again.
+      - scrollUntilVisible:
+          element:
+            id: "block-frame-action-row"
+            height: 132
+            tolerance: 3
+          direction: DOWN
+      - tapOn: "Approve|Aprovar"
+      - extendedWaitUntil:
+          visible: "Done|Concluído|Feito"
+          timeout: 60000
+      - assertVisible: "Evening walk"

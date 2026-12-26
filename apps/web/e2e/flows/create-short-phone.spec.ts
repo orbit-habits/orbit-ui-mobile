@@ -1,6 +1,7 @@
 import type { Locator, Page } from '@playwright/test'
 import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
+import { settleAnimations } from '../layout/settle-animations'
 import { expect, expectWholeSentenceSeen, test } from './support'
 
 const KEYBOARD_OPEN_VIEWPORT = { width: 360, height: 341 }
@@ -8,6 +9,8 @@ const SHORT_PHONE_VIEWPORT = { width: 360, height: 640 }
 
 async function expectInsideWindow(page: Page, control: Locator, name: string) {
   await expect(control, name).toBeVisible()
+  // WHY: the desk slides up 60px for .42s when a step opens, and a fast run measured the Continue arrow below the window at its start. https://github.com/orbit-habits/orbit-tickets/issues/3125
+  await page.getByRole('main').evaluate(settleAnimations)
   const box = (await control.boundingBox())!
   const window = page.viewportSize()!
   expect(box.y, `${name}: top edge`).toBeGreaterThanOrEqual(0)
