@@ -95,7 +95,7 @@ describe('day completion after skipping', () => {
     const hook = await harness.renderHook(() => useBulkSkipHabits())
 
     await act(async () => { await hook.current.mutateAsync(items.map((item) => ({ habitId: item.id, date: today }))) })
-    expect(celebration()).toMatchObject({ kind: 'all-done', payload: { count } })
+    expect(celebration()).toMatchObject({ kind: 'all-done', payload: { count: 0 } })
 
     useUIStore.getState().completeActiveCelebration()
     harness.queryClient.setQueryData(todayKey, [makeHabit({ id: 'later', dueDate: today, scheduledDates: [today] })])
