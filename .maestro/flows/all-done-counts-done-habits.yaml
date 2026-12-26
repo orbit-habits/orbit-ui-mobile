@@ -1,0 +1,37 @@
+# A person logs one of the two habits of today and skips the other. The day is done, and its sentence counts the one habit that was done, as the Today header does, not the skip.
+appId: org.useorbit.app
+tags:
+  - regression-android
+  - regression-ios
+---
+- runScript:
+    file: parts/seed-habits.js
+    env:
+      COUNT: 2
+- runFlow: parts/sign-in.yaml
+- extendedWaitUntil:
+    visible: "Habit 2"
+    timeout: 60000
+- tapOn: "((Not done|Não feito), )?(Log habit|Registrar hábito): Habit 1"
+- extendedWaitUntil:
+    visible: "1 (of|de) 2"
+    timeout: 30000
+# The first log can open a celebration that leaves by itself after a few seconds. A tap on its Close can land after it left, so the flow waits for it to go.
+- extendedWaitUntil:
+    notVisible: "Close|Fechar"
+    timeout: 30000
+# The menu of a habit belongs to the habit in front of the dial. A press on another habit brings it to the front.
+- runFlow:
+    when:
+      notVisible: "((Not done|Não feito), )?(Log habit|Registrar hábito): Habit 2"
+    commands:
+      - tapOn: "Habit 2"
+- extendedWaitUntil:
+    visible: "((Not done|Não feito), )?(Log habit|Registrar hábito): Habit 2"
+    timeout: 30000
+- tapOn: "Skip|Pular"
+- extendedWaitUntil:
+    visible: "You did the habit for today.|Você fez o hábito de hoje."
+    timeout: 30000
+- assertNotVisible: "You did all 2 habits for today.|Você fez os 2 hábitos de hoje."
+- takeScreenshot: all-done-counts-done-habits

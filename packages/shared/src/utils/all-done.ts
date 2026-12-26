@@ -25,10 +25,11 @@ function countDay(
   childrenByParent: Map<string, string[]>,
   date: string,
   confirmedSkippedIds: ReadonlySet<string> = new Set(),
-): { count: number; openCount: number } {
+): { count: number; closedCount: number; openCount: number } {
   let count = 0
+  let closedCount = 0
   let openCount = 0
-  const visit = (habit: NormalizedHabit): void => {
+  const visit = (habit: NormalizedHabit, topLevel: boolean): void => {
     const confirmedSkip = confirmedSkippedIds.has(habit.id)
     const pendingSkip = isPendingSkipOnDate(habit, date)
     if (!habit.isGeneral && !habit.isBadHabit &&
@@ -36,24 +37,26 @@ function countDay(
       const logged = isHabitLoggedOnDate(habit, date)
       const skipped = isHabitSkippedOnDate(habit, date)
       const completed = habit.isCompleted || logged
-      const done = confirmedSkip || (!skipped && !pendingSkip && completed)
-      if (!done && (!skipped || pendingSkip)) openCount++
-      if (done) count++
+      const done = !confirmedSkip && !skipped && !pendingSkip && completed
+      if (!done && !confirmedSkip && (!skipped || pendingSkip)) openCount++
+      if (done || confirmedSkip) closedCount++
+      if (done && topLevel) count++
     }
     for (const childId of childrenByParent.get(habit.id) ?? []) {
       const child = habitsById.get(childId)
-      if (child) visit(child)
+      if (child) visit(child, false)
     }
   }
   for (const habit of habitsById.values()) {
-    if (habit.parentId === null) visit(habit)
+    if (habit.parentId === null) visit(habit, true)
   }
-  return { count, openCount }
+  return { count, closedCount, openCount }
 }
 
+/** Whether the day is done, and how many top-level habits were done on it: the same number as the Today header, so a skip and a sub-habit are not in it. A confirmed skip still ends the day. */
 export function getAllDoneOnDate(...day: Parameters<typeof countDay>): { allDone: boolean; count: number } {
-  const { count, openCount } = countDay(...day)
-  return { allDone: openCount === 0 && count > 0, count }
+  const { count, closedCount, openCount } = countDay(...day)
+  return { allDone: openCount === 0 && closedCount > 0, count }
 }
 
 /** Whether a day still has an open habit. It reads one habit with its sub-habits at a time and stops at the first open one, so a log in a large account does not read the whole day. */
