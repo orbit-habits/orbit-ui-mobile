@@ -1,5 +1,6 @@
 import { Fragment, type ReactNode } from 'react'
-import { createChatBlockRegistry } from '@orbit/shared/chat'
+import { useLocale, useTranslations } from 'next-intl'
+import { createChatBlockRegistry, storedBlockAnswer } from '@orbit/shared/chat'
 import type { AnswerBlockProps, ChatBlockKind, MessageBubbleProps } from '@orbit/shared/chat'
 import type { ChatBlockPart, ChatMessage, ReadBlockSnapshot } from '@orbit/shared/types/chat'
 import { OneSmallStepCard } from './one-small-step-card'
@@ -28,6 +29,17 @@ import { QuestionBlock } from './question-block'
 type BlockContent = { [Kind in ChatBlockKind]: Extract<ChatBlockPart, { kind: Kind }>['block'] }
 type OpenAction = MessageBubbleProps['onActionChipClick']
 
+function HistoryAnsweredCard({ kind, block, savedAnswer, children }: Readonly<{
+  kind: 'choice' | 'pickList' | 'question'
+  block: BlockContent['choice' | 'pickList' | 'question']
+  savedAnswer: AnswerBlockProps['savedAnswer']
+  children: (savedAnswer: AnswerBlockProps['savedAnswer']) => ReactNode
+}>) {
+  const t = useTranslations()
+  const locale = useLocale()
+  return children(savedAnswer ?? storedBlockAnswer({ kind, block }, { yes: t('common.yes'), no: t('common.no'), answered: options => t('chat.choice.answered', { options }) }, locale))
+}
+
 const blockRenderers: { [Kind in ChatBlockKind]: (block: BlockContent[Kind], onOpen: OpenAction, answerProps: Omit<AnswerBlockProps, 'definition'> & { message?: ChatMessage; onSendMessage?: MessageBubbleProps['onSendMessage'] }) => ReactNode } = {
   oneSmallStep: (block, _onOpen, props) => <OneSmallStepCard card={block} onSendMessage={props.onSendMessage} interaction={props.interaction} />,
   habitSuggestions: (block, _onOpen, props) => props.message ? <HabitSuggestionsCard card={block} message={props.message} isOnline={props.interaction?.isOnline} /> : null,
@@ -46,9 +58,9 @@ const blockRenderers: { [Kind in ChatBlockKind]: (block: BlockContent[Kind], onO
   recordList: block => <RecordListCard recordList={block} />,
   accountRows: block => <AccountRowsCard accountRows={block} />,
   chart: block => <ChartCard chart={block} />,
-  choice: (block, _onOpen, props) => <ChoiceBlock key={block.blockId} block={block} {...props} />,
-  pickList: (block, _onOpen, props) => <PickListBlock key={block.blockId} block={block} {...props} />,
-  question: (block, _onOpen, props) => <QuestionBlock key={block.blockId} block={block} {...props} />,
+  choice: (block, _onOpen, props) => <HistoryAnsweredCard key={block.blockId} kind="choice" block={block} savedAnswer={props.savedAnswer}>{savedAnswer => <ChoiceBlock block={block} {...props} savedAnswer={savedAnswer} />}</HistoryAnsweredCard>,
+  pickList: (block, _onOpen, props) => <HistoryAnsweredCard key={block.blockId} kind="pickList" block={block} savedAnswer={props.savedAnswer}>{savedAnswer => <PickListBlock block={block} {...props} savedAnswer={savedAnswer} />}</HistoryAnsweredCard>,
+  question: (block, _onOpen, props) => <HistoryAnsweredCard key={block.blockId} kind="question" block={block} savedAnswer={props.savedAnswer}>{savedAnswer => <QuestionBlock block={block} {...props} savedAnswer={savedAnswer} />}</HistoryAnsweredCard>,
 }
 
 const blockRegistry = createChatBlockRegistry(blockRenderers)
