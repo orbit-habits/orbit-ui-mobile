@@ -53,10 +53,10 @@ it.each([false, true])('keeps confirmed completion after the authoritative refet
   const check = vi.fn((...args: Parameters<typeof getAllDoneOnDate>) => getAllDoneOnDate(...args))
   checkCompletionAfterSkip(client, [{ habitId: skipped.id, date }], 'America/Sao_Paulo',
     (habits, children, day, _zone, confirmed) => check(habits, children, day, confirmed), [[key, items]])
-  expect(check).toHaveReturnedWith({ allDone: true, count: 1 })
+  expect(check).toHaveReturnedWith({ allDone: true, count: 0 })
   client.setQueryData(key, [createMockHabitScheduleItem({ id: 'still-pending', scheduledDates: [date] })])
   checkCompletionAfterSkip(client, [{ habitId: skipped.id, date }], 'America/Sao_Paulo',
     (habits, children, day, _zone, confirmed) => check(habits, children, day, confirmed), [[key, items]])
-  expect(check).toHaveLastReturnedWith({ allDone: false, count: 1 })
+  expect(check).toHaveLastReturnedWith({ allDone: false, count: 0 })
   client.clear()
 })

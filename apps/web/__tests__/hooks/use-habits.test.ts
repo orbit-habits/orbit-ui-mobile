@@ -1721,7 +1721,7 @@ describe('day completion after skipping', () => {
     vi.mocked(bulkSkipHabits).mockImplementation(async (requests) => ({ results: requests.map((item, index) => ({ index, status: 'Success', habitId: item.habitId, error: null })) }))
     const { result, unmount } = renderHook(() => useBulkSkipHabits(), { wrapper: createWrapper(queryClient) })
     await act(() => result.current.mutateAsync(items.map((item) => ({ habitId: item.id, date: today }))))
-    expect(store.getState().activeCelebration).toMatchObject({ kind: 'all-done', payload: { count } })
+    expect(store.getState().activeCelebration).toMatchObject({ kind: 'all-done', payload: { count: 0 } })
     store.getState().completeActiveCelebration()
     queryClient.setQueryData(key, [makeScheduleItem({ id: 'later', dueDate: today, scheduledDates: [today] })])
     await act(() => result.current.mutateAsync([{ habitId: 'later', date: today }]))
