@@ -1041,6 +1041,46 @@ describe('weekday range tokens', () => {
   })
 
   it.each([
+    { input: 'Meditar todo dia útil às 7h', locale: 'pt-BR', words: ['todo dia útil', 'às 7h'], title: 'Meditar', dueTime: '07:00' },
+    { input: 'Correr nos dias úteis', locale: 'pt-BR', words: ['nos dias úteis'], title: 'Correr', dueTime: null },
+    { input: 'Ler todos os dias úteis às 21h', locale: 'pt-BR', words: ['todos os dias úteis', 'às 21h'], title: 'Ler', dueTime: '21:00' },
+    { input: 'Estudar em dias úteis', locale: 'pt-BR', words: ['em dias úteis'], title: 'Estudar', dueTime: null },
+    { input: 'Meditate every weekday at 7am', locale: 'en', words: ['every weekday', 'at 7am'], title: 'Meditate', dueTime: '07:00' },
+    { input: 'Run on weekdays', locale: 'en', words: ['on weekdays'], title: 'Run', dueTime: null },
+    { input: 'Read weekdays at 9pm', locale: 'en', words: ['weekdays', 'at 9pm'], title: 'Read', dueTime: '21:00' },
+    { input: 'Stretch every workday', locale: 'en', words: ['every workday'], title: 'Stretch', dueTime: null },
+  ] as const)('reads $input as Monday to Friday and leaves the title alone', ({ input, locale, words, title, dueTime }) => {
+    const read = readHabitPhrase(input, locale)
+    expect(read.cadence).toBe('fixed')
+    expect(read.days).toEqual(workWeek)
+    expect(read.dueTime).toBe(dueTime)
+    expect(read.consumed.map((token) => input.slice(token.start, token.end))).toEqual(words)
+    expect(getHabitPhraseTitle(input, locale)).toBe(title)
+  })
+
+  it.each([
+    { input: 'Run weekdays and saturday', locale: 'en' },
+    { input: 'Correr nos dias úteis e no sábado', locale: 'pt-BR' },
+  ] as const)('adds a named day to the work week in $input', ({ input, locale }) => {
+    expect(readHabitPhrase(input, locale).days).toEqual([...workWeek, 'Saturday'])
+  })
+
+  it.each([
+    { input: 'Run every day except weekdays', locale: 'en' },
+    { input: 'Correr todo dia menos nos dias úteis', locale: 'pt-BR' },
+  ] as const)('leaves a work week after an exception unread in $input', ({ input, locale }) => {
+    const read = readHabitPhrase(input, locale)
+    expect(read.cadence).toBeNull()
+    expect(read.days).toEqual([])
+  })
+
+  it('keeps a work week every other week', () => {
+    const read = readHabitPhrase('Trabalhar em dias úteis a cada 2 semanas', 'pt-BR')
+    expect(read.days).toEqual(workWeek)
+    expect(read.intervalWeeks).toBe(2)
+  })
+
+  it.each([
     { input: 'Correr segunda e sexta', locale: 'pt-BR' },
     { input: 'Correr segunda, sexta', locale: 'pt-BR' },
     { input: 'Run monday and friday', locale: 'en' },
