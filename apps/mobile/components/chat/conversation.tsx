@@ -231,11 +231,15 @@ function conversationLayout({ askOpen, limited, peek, showSuggestions, messageCo
 }
 
 function useFeedHandlers({ onEdge, beforeOrder, historyBusy, threadScroll, history, pendingVisible, pendingReplyRef, keyboardScroll, initialScrollPending, flatListRef }: FeedHandlerDeps) {
+  // WHY: the list reports the offset 0 while it opens, before it is at its end. Without this, an account with more history read that as a scroll to the top and stayed there. https://reactnative.dev/docs/scrollview#onscroll
+  const leftTop = useRef(false)
   return {
+    onScrollBeginDrag: () => { leftTop.current = true },
     onScroll: (event: NativeSyntheticEvent<NativeScrollEvent>) => {
       const { contentOffset, contentSize, layoutMeasurement } = event.nativeEvent;
       onEdge(contentOffset.y > 0)
-      if (contentOffset.y <= 0 && beforeOrder !== null && !historyBusy) {
+      if (contentOffset.y > 0) leftTop.current = true
+      if (contentOffset.y <= 0 && leftTop.current && beforeOrder !== null && !historyBusy) {
         threadScroll.stopFollowing()
         void history.loadEarlier()
       }
@@ -680,6 +684,7 @@ export function AstraConversation({ chat }: Readonly<{ chat: ChatController }>) 
               showsVerticalScrollIndicator={false}
               onContentSizeChange={onContentSizeChange}
               onScroll={feedHandlers.onScroll}
+              onScrollBeginDrag={feedHandlers.onScrollBeginDrag}
               scrollEventThrottle={16}
               onLayout={(event) => { viewport.current = event.nativeEvent.layout.height; feedHandlers.onLayout(); }}
               ListFooterComponent={<ThreadFooter showPendingReply={showPendingReply} steps={traceSteps} lastRole={messages.at(-1)?.role} attachPendingReply={attachPendingReply} styles={styles} />}

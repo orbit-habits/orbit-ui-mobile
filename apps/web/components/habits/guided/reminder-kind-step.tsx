@@ -55,6 +55,6 @@ export function useReminderKindView({ flow, formHelpers, fields }: Readonly<Remi
       { value: 'none', label: t('habits.flow.reminder.no') },
     ]} />,
     free: enabled ? <><ReminderPermissionNotice visible={permission.showNotice} t={t} />{editor}</> : undefined,
-    primary: { label: t('habits.flow.continue'), onPress: () => flow.advance() },
+    primary: { next: true, label: t('habits.flow.continue'), onPress: () => flow.advance() },
   }
 }
