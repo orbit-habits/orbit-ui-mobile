@@ -1,0 +1,34 @@
+# Ticket 3126: a person types a habit for every weekend. Orbit reads Saturday and Sunday, skips the When step, and keeps the weekend words out of the title.
+appId: org.useorbit.app
+tags:
+  - regression-android
+  - regression-ios
+---
+- runFlow: parts/sign-in.yaml
+- runFlow: parts/open-create.yaml
+- tapOn:
+    id: "input-control"
+- runFlow:
+    when:
+      visible: "O que você quer fazer.*"
+    commands:
+      - inputText: Correr todo fim de semana às 8h
+- runFlow:
+    when:
+      visible: "What do you want to do.*"
+    commands:
+      - inputText: Run every weekend at 8am
+# The weekend words get their own mark. The line above the field can scroll away under the Android keyboard, so the mark is what the flow reads.
+- extendedWaitUntil:
+    visible: "every weekend|todo fim de semana"
+    timeout: 10000
+- waitForAnimationToEnd
+- tapOn: "Continue|Continuar"
+- runFlow: parts/finish-create.yaml
+# The simulator keyboard can type a stray letter before the first word, so the title may start with one; it must end at the verb.
+- extendedWaitUntil:
+    visible: "(Change|Mudar): \\S*(run|correr)"
+    timeout: 10000
+- assertNotVisible: "(Change|Mudar): .*(weekend|fim de semana).*"
+- assertVisible: "(Change|Mudar): (every Saturday and Sunday|aos sábados e domingos)"
+- takeScreenshot: weekend-phrase-habit
