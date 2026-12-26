@@ -31,15 +31,25 @@ appId: org.useorbit.app
     element: "(You chose|Você escolheu) Routine"
     direction: UP
     timeout: 120000
+# The question stays as the title above the closed line, and the message of the person holds only the answer.
+- assertVisible: "What do you want to build\\?"
+- assertNotVisible: ".*build\\?:.*"
+# The open keyboard can cover the message of the person under the closed line.
+- scrollUntilVisible:
+    element: "Routine"
+    direction: DOWN
+    timeout: 20000
 - extendedWaitUntil:
     visible: "Tell me what to change."
     timeout: 120000
 - tapOn: "What would you like to do.|O que você quer fazer."
 - inputText: Ask me a form
 - tapOn: "Send|Enviar"
+# The answered card above keeps the same question as its title, so the flow waits for Skip, which only an open card shows.
 - extendedWaitUntil:
-    visible: "What do you want to build\\?"
+    visible: "Skip|Pular"
     timeout: 120000
+- assertVisible: "What do you want to build\\?"
 - runFlow:
     when:
       platform: Android
@@ -59,3 +69,4 @@ appId: org.useorbit.app
     element: "(You chose|Você escolheu).*Routine.*(Yes|Sim)"
     direction: UP
     timeout: 120000
+- assertNotVisible: ".*(build|reminder)\\?:.*"

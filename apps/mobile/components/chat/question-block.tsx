@@ -43,6 +43,16 @@ function closeHandler(props: QuestionBlockProps, controller: QuestionBlockContro
   }
 }
 
+function ClosedLine({ text, title, answered, focus, tokens }: Readonly<{ text: string; title: string | null; answered: boolean; focus: (element: View | null) => void; tokens: ReturnType<typeof createTokensV2> }>) {
+  const Glyph = answered ? Check : Lock
+  return <>
+    {title ? <Text style={{ marginBottom: 4, fontSize: 15, lineHeight: 21, fontFamily: 'Geist_500Medium', color: tokens.fg2 }}>{title}</Text> : null}
+    <View accessible accessibilityLabel={text} tabIndex={-1} ref={focus} style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 8 }}>
+      <Glyph size={20} strokeWidth={1.5} accessible={false} color={tokens.fg3} /><Text accessible={false} style={{ flex: 1, minWidth: 0, fontSize: 14, lineHeight: 20, color: tokens.fg3 }}>{text}</Text>
+    </View>
+  </>
+}
+
 export function QuestionBlock(props: QuestionBlockProps) {
   const { t, i18n } = useTranslation()
   const { currentScheme, currentTheme } = useAppTheme()
@@ -65,7 +75,6 @@ export function QuestionBlock(props: QuestionBlockProps) {
   }, [focusWhenClosed])
   const currentIndex = inView.enabled ? inView.index : 0
   const current = questions[currentIndex]!
-  const Glyph = view.answered ? Check : Lock
   const controlWords = { yes: words.yes, no: words.no, recommended: t('chat.placement.recommended'), freeText: t('chat.choice.freeText'), required: t('common.required') }
   const onClose = closeHandler(props, controller, words)
   const last = !inView.enabled || inView.index === questions.length - 1
@@ -85,8 +94,6 @@ export function QuestionBlock(props: QuestionBlockProps) {
   </AskStage>
   const hosted = useAskPublish(open, !view.closed)
   return <View ref={root} style={{ minWidth: 0 }} testID="answer-block-question">
-    {view.closed ? <View accessible accessibilityLabel={view.closed} tabIndex={-1} ref={focusClosed} style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 8 }}>
-      <Glyph size={20} strokeWidth={1.5} accessible={false} color={tokens.fg3} /><Text accessible={false} style={{ flex: 1, minWidth: 0, fontSize: 14, lineHeight: 20, color: tokens.fg3 }}>{view.closed}</Text>
-    </View> : hosted ? null : open}
+    {view.closed ? <ClosedLine text={view.closed} title={view.title} answered={view.answered} focus={focusClosed} tokens={tokens} /> : hosted ? null : open}
   </View>
 }

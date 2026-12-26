@@ -97,8 +97,11 @@ export function QuestionBlock(props: QuestionBlockProps) {
   }, [focusWhenClosed])
   const Glyph = view.answered ? Check : Lock
   return <div ref={(element) => { root.current = element; mark(element) }} className="min-w-0" data-answer-block="question">
-    {view.closed ? <p ref={focusClosed} tabIndex={-1} className="cv-closed" style={{ outlineWidth: 0 }}>
-      <Glyph size={20} strokeWidth={1.5} aria-hidden="true" className="shrink-0" /><span className="min-w-0 break-words">{view.closed}</span>
-    </p> : <OpenQuestion {...{ props, controller, state, view, words, inView, slot, stage, root }} />}
+    {view.closed ? <>
+      {view.title ? <p className="cv-closed-title">{view.title}</p> : null}
+      <p ref={focusClosed} tabIndex={-1} className="cv-closed" style={{ outlineWidth: 0 }}>
+        <Glyph size={20} strokeWidth={1.5} aria-hidden="true" className="shrink-0" /><span className="min-w-0 break-words">{view.closed}</span>
+      </p>
+    </> : <OpenQuestion {...{ props, controller, state, view, words, inView, slot, stage, root }} />}
   </div>
 }
