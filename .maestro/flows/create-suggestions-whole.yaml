@@ -1,0 +1,74 @@
+# A person types a habit with a day and a time on a 360 by 640 phone. With the keyboard open, the suggestions under the field show whole or not at all.
+# Ticket 3122: the fourth suggestion was a blank half pill, cut by the bottom of the desk scroll. It now scrolls in, and shows whole when the keyboard closes.
+# Android reports the part of a pill that its scroll shows, so it measures the cut. The iPhone reports the whole pill wherever its scroll cuts it.
+appId: org.useorbit.app
+tags:
+  - regression-android
+---
+- runFlow: parts/sign-in.yaml
+- runFlow: parts/open-create.yaml
+- tapOn:
+    id: "input-control"
+- inputText: Read ten pages every day at 9pm
+- waitForAnimationToEnd
+- assertVisible: "at 9pm|às 9pm|at 21:00|às 21:00"
+- takeScreenshot: create-suggestions-whole-typing
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      # At 480 dpi (3x), a suggestion is 44 dp (132 px) high.
+      - assertVisible:
+          text: "Drink water|Beber água"
+          index: 0
+          height: 132
+          tolerance: 8
+      - runFlow:
+          when:
+            visible: "Tidy up|Arrumar casa"
+          commands:
+            - assertVisible:
+                text: "Tidy up|Arrumar casa"
+                index: 0
+                height: 132
+                tolerance: 8
+# The person drags the suggestions up with the keyboard still open, and the fourth one scrolls in whole.
+- swipe:
+    start: "50%,44%"
+    end: "50%,32%"
+    duration: 600
+- assertVisible: "Tidy up|Arrumar casa"
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - assertVisible:
+          text: "Tidy up|Arrumar casa"
+          index: 0
+          height: 132
+          tolerance: 8
+# The person closes the keyboard: Back on Android, a tap on the question on the iPhone.
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - hideKeyboard
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - tapOn: "Which habit.*|Qual hábito.*"
+- waitForAnimationToEnd
+- assertVisible: "Tidy up|Arrumar casa"
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - assertVisible:
+          text: "Tidy up|Arrumar casa"
+          index: 0
+          height: 132
+          tolerance: 8
+- takeScreenshot: create-suggestions-whole-closed
+- tapOn: "Tidy up|Arrumar casa"
+- assertVisible: "Tidy the house every Saturday at 10:00|Arrumar a casa todo sábado às 10:00"

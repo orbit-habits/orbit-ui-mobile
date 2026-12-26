@@ -1,6 +1,8 @@
+import { useCallback } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
 import type { AnswerOption, AnswersProps } from '@orbit/shared/contracts/kit'
 import { KIT_FONT_SCALE, kitType } from '@/lib/theme'
+import { useDeskRow } from './desk-rows'
 import { usePaperTokens } from './paper'
 import { Press } from './press'
 import { useSceneAnchor } from './scene-slot'
@@ -9,8 +11,14 @@ import { SIZES } from './sizes'
 function Answer({ option, index, total, on, multiple, large, onPress }: Readonly<{ option: AnswerOption; index: number; total: number; on: boolean; multiple: boolean; large: boolean; onPress: () => void }>) {
   const tokens = usePaperTokens()
   const anchor = useSceneAnchor('answer', index)
+  const row = useDeskRow()
+  const place = useCallback((node: View | null) => {
+    if (!node) return
+    const leave = [anchor(node), row?.(node)]
+    return () => { for (const one of leave) one?.() }
+  }, [anchor, row])
   return (
-    <Press ref={anchor} collapsable={false} accessibilityRole={multiple ? 'checkbox' : 'radio'} accessibilityLabel={[option.label, option.hint].filter(Boolean).join(', ')}
+    <Press ref={place} collapsable={false} accessibilityRole={multiple ? 'checkbox' : 'radio'} accessibilityLabel={[option.label, option.hint].filter(Boolean).join(', ')}
       accessibilityState={{ checked: on, disabled: Boolean(option.disabled) }} aria-posinset={index + 1} aria-setsize={total} disabled={option.disabled} onPress={onPress}
       style={[styles.answer, { backgroundColor: on ? tokens.fg1 : tokens.bgElev2 }, option.hint ? styles.withHint : null, large ? styles.large : null, option.disabled ? styles.disabled : null]}>
       {option.swatch ? <View style={[styles.swatch, { backgroundColor: option.swatch }]} /> : null}
