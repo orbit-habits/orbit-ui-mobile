@@ -662,12 +662,21 @@ p.k-note, .k-note > .k-note-words { padding-block: 12px; }
   .k-screen:is([data-screen="sentence"], [data-page-skeleton="flow"]) > .k-desk { margin-top: auto; padding-block: 10px 12px; gap: 4px; }
   .k-screen:is([data-screen="sentence"], [data-page-skeleton="flow"]) > .k-desk .k-words:not(.k-large) button { min-height: 44px; }
   .k-screen:is([data-screen="sentence"], [data-page-skeleton="flow"]) > .k-desk .k-foot { padding-top: 2px; }
-  .k-screen:is([data-screen="sentence"], [data-page-skeleton="flow"]) > .k-mid { max-height: max(60px, calc(100% - 270px)); }
 }
 @media (max-width: 1023px) {
   [style*="--keyboard-viewport-height"] .k-screen:is([data-screen="sentence"], [data-page-skeleton="flow"]) > .k-desk { margin-top: auto; padding-block: 10px 12px; gap: 4px; }
   [style*="--keyboard-viewport-height"] .k-screen:is([data-screen="sentence"], [data-page-skeleton="flow"]) > .k-desk .k-words:not(.k-large) button { min-height: 44px; }
   [style*="--keyboard-viewport-height"] .k-screen:is([data-screen="sentence"], [data-page-skeleton="flow"]) > .k-desk .k-foot { padding-top: 2px; }
+}
+/* In a short window the sentence takes the room that the desk leaves, and the desk leaves it at least the top bar and about 72 pixels, so a review or an edit with a short desk or none shows its whole sentence. The buttons of an edit stay in view under a sentence that still scrolls. */
+@media (max-width: 1023px) { .k-screen[data-screen="sentence"] > .k-mid > .k-foot { position: sticky; bottom: 0; background: var(--bg); } }
+@media (max-width: 1023px) and (max-height: 520px) {
+  .k-screen:is([data-screen="sentence"], [data-page-skeleton="flow"]) > .k-mid { flex: 0 1000 auto; max-height: none; }
+  .k-screen:is([data-screen="sentence"], [data-page-skeleton="flow"]) > .k-desk { max-height: calc(100% - 120px); }
+}
+@media (max-width: 1023px) {
+  [style*="--keyboard-viewport-height"] .k-screen:is([data-screen="sentence"], [data-page-skeleton="flow"]) > .k-mid { flex: 0 1000 auto; max-height: none; }
+  [style*="--keyboard-viewport-height"] .k-screen:is([data-screen="sentence"], [data-page-skeleton="flow"]) > .k-desk { max-height: calc(100% - 120px); }
 }
 /* The desk scrolls when the window or the keyboard leaves it too little room: the main button then stays at its foot, whole, and the answers scroll beneath it. */
 .k-screen:is([data-screen="sentence"], [data-page-skeleton="flow"]) > .k-desk { scroll-padding-bottom: 72px; }
