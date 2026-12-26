@@ -4,7 +4,7 @@ tags:
   - regression-android
   - regression-ios
 ---
-- runScript: parts/next-weekday.js
+- runScript: parts/weekday-in-two-days.js
 - runFlow: parts/sign-in.yaml
 - runFlow: parts/open-create.yaml
 - tapOn:
