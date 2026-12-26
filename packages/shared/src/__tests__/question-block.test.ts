@@ -90,6 +90,17 @@ describe('question block contract and state', () => {
     expect(questionBlockStatus({ block: one, savedAnswer: { text: 'Closed', answered: false } }, new QuestionBlockController().getSnapshot(), words).title).toBeNull()
     expect(questionBlockStatus({ block: one }, new QuestionBlockController().getSnapshot(), words).title).toBeNull()
   })
+  it('shows the answer that the history keeps after a reload, under the question, instead of the closed line', () => {
+    const state = new QuestionBlockController().getSnapshot()
+    const stored = questionBlockSchema.parse({ ...block, answer: { selectedIds: [], answers } })
+    expect(questionBlockStatus({ block: stored, expired: true }, state, words, 'pt-BR'))
+      .toMatchObject({ closed: 'You chose Morning, Walking, Reading, Swimming, 3, 0 hours e No', answered: true, title: 'Your routine', submitDisabled: true, closeDisabled: true })
+    expect(questionBlockStatus({ block: stored, savedAnswer: { text: 'Saved', answered: true } }, state, words).closed).toBe('Saved')
+    expect(questionBlockStatus({ block: questionBlockSchema.parse({ ...block, answer: { selectedIds: [] } }), expired: true }, state, words))
+      .toMatchObject({ closed: 'Closed', answered: false })
+    expect(chatPartSchema.parse({ type: 'block', kind: 'question', block: { ...block, answer: { answers: 'Morning' } } }))
+      .toEqual({ type: 'block', kind: 'question', block })
+  })
   it('retains typed answers through failures and enables only identical recovery at the limit', async () => {
     const controller = new QuestionBlockController()
     complete(controller)

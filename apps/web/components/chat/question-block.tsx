@@ -87,7 +87,7 @@ export function QuestionBlock(props: QuestionBlockProps) {
   const inView = useQuestionInView(questions, state)
   useFocusQuestionInView(stage, inView.enabled, inView.index)
   const words = useQuestionWords(props)
-  const view = questionBlockStatus(props, state, words)
+  const view = questionBlockStatus(props, state, words, useLocale())
   const pending = !view.closed && (state.acting || Object.keys(state.answers).length > 0)
   useEffect(() => { if (pending) return blockDesktopWebReload() }, [pending])
   useFocusInvalid(stage, state.validationAttempt)

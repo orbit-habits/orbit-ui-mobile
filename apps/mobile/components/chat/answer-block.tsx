@@ -71,7 +71,7 @@ export function AnswerBlock(props: AnswerBlockProps) {
   const t: AnswerTranslator = (key, values) => translate(`chat.choice.${key}`, values)
   const [controller] = useState(() => new AnswerBlockController())
   const state = useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getSnapshot)
-  const view = getAnswerBlockView(props, state, t)
+  const view = getAnswerBlockView(props, state, t, i18n.language)
   const { currentScheme, currentTheme } = useAppTheme()
   const tokens = createTokensV2(currentScheme, currentTheme)
   const root = useRef<View>(null)

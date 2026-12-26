@@ -23,6 +23,13 @@ function closedByHistory(props: AnswerBlockProps): boolean {
   return props.definition.kind === 'choice' && props.definition.block.closedAtUtc !== undefined
 }
 
+function storedAnswer(props: AnswerBlockProps, t: AnswerTranslator, locale: string): { text: string; answered: boolean } | null {
+  const answer = props.definition.block.answer
+  if (!answer) return null
+  const labels = blockAnswerOptions(props.definition).filter(option => answer.selectedIds.includes(option.id)).map(option => option.label)
+  return { text: t('answered', { options: formatBlockAnswer(labels, answer.freeText, locale) }), answered: true }
+}
+
 function answerSnapshot(props: AnswerBlockProps, state: AnswerBlockState): BlockAnswer {
   const freeText = state.freeText.trim()
   return { blockId: props.definition.block.blockId, selectedIds: [...state.selectedIds], ...(freeText ? { freeText } : {}) }
@@ -106,12 +113,12 @@ export interface AnswerBlockView {
   status: string
 }
 
-export function getAnswerBlockView(props: AnswerBlockProps, state: AnswerBlockState, t: AnswerTranslator): AnswerBlockView {
+export function getAnswerBlockView(props: AnswerBlockProps, state: AnswerBlockState, t: AnswerTranslator, locale = 'en'): AnswerBlockView {
   const { definition, interaction } = props
   const isChoice = definition.kind === 'choice'
   const single = isChoice && !definition.block.multiSelect
   const status = getAnswerStatus(props, state, t)
-  const settled = props.savedAnswer ?? state.settled
+  const settled = props.savedAnswer ?? state.settled ?? storedAnswer(props, t, locale)
   const closed = settled?.text ?? ((props.expired || closedByHistory(props)) && !state.acting ? t('closed') : null)
   const disabled = interaction?.dailyBudgetReached === true || state.acting || interaction?.isSending === true
   return {

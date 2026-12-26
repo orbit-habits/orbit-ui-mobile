@@ -3,6 +3,7 @@ import { AnswerBlockController, getAnswerBlockView, type AnswerTranslator } from
 import type { AnswerBlockProps, BlockAnswerInteraction, BlockAnswerResult } from '../chat/block-answer'
 import { choiceBlockFixture, pickListBlockFixture } from '../test-support/choice-fixtures'
 import { consumeChatSseStream } from '../chat/sse-stream'
+import { choiceBlockSchema, pickListBlockSchema } from '../types/chat'
 
 const t: AnswerTranslator = (key, values) => key === 'answered' ? `You chose ${values?.options}` : key
 function props(overrides: Partial<BlockAnswerInteraction> = {}): AnswerBlockProps {
@@ -172,6 +173,20 @@ describe('shared answer controller', () => {
     const saved = { ...input, expired: true, savedAnswer: { text: 'saved', answered: true } }
     expect(getAnswerBlockView(saved, controller.getSnapshot(), t)).toMatchObject({ closed: 'saved', answered: true })
     expect(controller.focusWhenClosed).toBe(false)
+  })
+
+  it('shows the answer that the history keeps after a reload, ahead of expiry, and keeps a local saved answer first', () => {
+    const state = new AnswerBlockController().getSnapshot()
+    const choice = choiceBlockSchema.parse({ ...choiceBlockFixture, answer: { selectedIds: ['lunch'], freeText: 'At noon' } })
+    expect(getAnswerBlockView({ ...props(), definition: { kind: 'choice', block: choice }, expired: true }, state, t, 'en'))
+      .toMatchObject({ closed: 'You chose Ler antes de dormir, and At noon', answered: true, closeDisabled: true, submitDisabled: true })
+    const picked = pickListBlockSchema.parse({ ...pickListBlockFixture, answer: { selectedIds: ['1', '3'] } })
+    expect(getAnswerBlockView({ ...props(), definition: { kind: 'pickList', block: picked }, expired: true }, state, t, 'pt-BR').closed)
+      .toBe('You chose Caminhar por alguns minutos pela manhã e Ler algumas páginas durante a pausa')
+    expect(getAnswerBlockView({ ...props(), definition: { kind: 'choice', block: choice }, savedAnswer: { text: 'saved', answered: false } }, state, t).closed).toBe('saved')
+    const unreadable = choiceBlockSchema.parse({ ...choiceBlockFixture, answer: { selectedIds: 'lunch' } })
+    expect(unreadable.answer).toBeUndefined()
+    expect(getAnswerBlockView({ ...props(), definition: { kind: 'choice', block: unreadable }, expired: true }, state, t)).toMatchObject({ closed: 'closed', answered: false })
   })
 
   it.each([{ ok: true as const }, { ok: false as const, status: 409 }, { ok: false as const, status: 410 }])('takes focus after its own submit settles with %o', async result => {

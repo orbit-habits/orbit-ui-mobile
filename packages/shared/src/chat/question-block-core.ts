@@ -92,13 +92,19 @@ function payload(block: QuestionBlock, answers: QuestionBlockState['answers']): 
   }) }
 }
 
+function storedAnswer(block: QuestionBlock, words: QuestionWords, locale: string): { text: string; answered: boolean } | null {
+  if (!block.answer?.answers?.length) return null
+  const answers = Object.fromEntries(block.answer.answers.map(answer => [answer.questionId, answer]))
+  return { text: words.answered(formatBlockAnswer(questionAnswerLabels(block, answers, words, locale), undefined, locale)), answered: true }
+}
+
 function closedByProps(props: QuestionBlockProps): boolean {
   return Boolean(props.expired || props.block.closedAtUtc !== undefined || Date.parse(props.block.expiresAtUtc) <= Date.now())
 }
 
-export function questionBlockStatus(props: QuestionBlockProps, state: QuestionBlockState, words: QuestionWords): { closed: string | null; answered: boolean; title: string | null; status: string; statusError: boolean; disabled: boolean; submitDisabled: boolean; closeDisabled: boolean; completed: number } {
+export function questionBlockStatus(props: QuestionBlockProps, state: QuestionBlockState, words: QuestionWords, locale = 'en'): { closed: string | null; answered: boolean; title: string | null; status: string; statusError: boolean; disabled: boolean; submitDisabled: boolean; closeDisabled: boolean; completed: number } {
   const { interaction } = props
-  const settled = props.savedAnswer ?? state.settled
+  const settled = props.savedAnswer ?? state.settled ?? storedAnswer(props.block, words, locale)
   const closed = settled?.text ?? (closedByProps(props) && !state.acting ? words.closed : null)
   const recovery = isSameBlockAnswer(payload(props.block, state.answers), state.uncertainAnswer)
   const status = state.acting ? words.acting : interaction && !interaction.isOnline ? words.offline
