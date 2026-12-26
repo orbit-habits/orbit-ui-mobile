@@ -1,3 +1,4 @@
+import type { Href } from 'expo-router'
 import { useTranslation } from 'react-i18next'
 import { agreeHourArticle, describeHabitResult, formatHabitCadence, type HabitResultItem, formatLocaleDayInSentence, getAccountDay, resolveResultDestination } from '@orbit/shared/utils'
 import { ResultDialog } from '@/components/ui/result-dialog'
@@ -9,7 +10,7 @@ interface HabitResultDialogProps {
   habitId: string
   change: 'created' | 'updated'
   onClose: () => void
-  onOpenDestination: (path: '/(tabs)' | '/(tabs)/calendar') => void
+  onOpenDestination: (path: Href) => void
   optimistic?: HabitResultItem
   onCreateAnother?: () => void
 }
@@ -54,7 +55,7 @@ export function HabitResultDialog({ habitId, change, optimistic, onClose, onOpen
       title={t('result.title')}
       sentence={sentenceText}
       primaryLabel={t(destination === 'today' ? 'result.seeToday' : 'result.seeCalendar')}
-      onPrimary={() => onOpenDestination(destination === 'today' ? '/(tabs)' : '/(tabs)/calendar')}
+      onPrimary={() => onOpenDestination(destination === 'today' || !item.dueDate ? '/(tabs)' : { pathname: '/(tabs)/calendar', params: { date: item.dueDate } })}
       secondaryLabel={onCreateAnother ? t('result.createAnother') : undefined}
       onSecondary={onCreateAnother}
       onClose={onClose}

@@ -573,11 +573,13 @@ describe('the create flow exits: the bell, and the result dialog', () => {
     tree.unmount()
   })
 
-  it('offers the calendar, and not Today, for a habit made for tomorrow, and opens it', async () => {
+  it('offers the calendar, and not Today, for a habit made for tomorrow, and opens it on that day', async () => {
     const { tree, replace, push, onCreated } = await save('tomorrow')
     expect(control(tree, en.result.seeToday)).toBeUndefined()
     await tap(tree, en.result.seeCalendar)
-    expect(replace.mock.calls).toEqual([['/(tabs)/calendar']])
+    const { dueDate } = posts().at(-1)!.body as { dueDate: string }
+    expect(dueDate).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+    expect(replace.mock.calls).toEqual([[{ pathname: '/(tabs)/calendar', params: { date: dueDate } }]])
     expect(push).not.toHaveBeenCalled()
     expect(onCreated).toHaveBeenCalledOnce()
     replace.mockRestore(); push.mockRestore()

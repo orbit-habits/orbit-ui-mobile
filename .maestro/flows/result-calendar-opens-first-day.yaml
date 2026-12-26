@@ -1,0 +1,27 @@
+# Ticket 3124: a person creates a habit that starts on a later day and taps "View in the calendar". The month opens on the first day of the habit, not on today with nothing due.
+appId: org.useorbit.app
+tags:
+  - regression-android
+  - regression-ios
+---
+- runScript: parts/next-weekday.js
+- runFlow: parts/sign-in.yaml
+- runFlow: parts/open-create.yaml
+- tapOn:
+    id: "input-control"
+- inputText: Yoga every ${output.weekday} at 6pm
+- waitForAnimationToEnd
+- tapOn: "Continue|Continuar"
+- runFlow: parts/finish-create.yaml
+- tapOn: "Create habit|Criar hábito"
+- extendedWaitUntil:
+    visible: "View in the calendar|Ver no calendário"
+    timeout: 20000
+- tapOn: "View in the calendar|Ver no calendário"
+# The day under the month names the first day of the habit and lists the habit.
+- extendedWaitUntil:
+    visible: "${output.weekday}, .* ${output.day}"
+    timeout: 20000
+- assertVisible: "Yoga, .*"
+- assertNotVisible: "No habit was scheduled on this day.*|Nenhum hábito estava agendado neste dia.*"
+- takeScreenshot: result-calendar-opens-first-day

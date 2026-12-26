@@ -7,11 +7,13 @@ import { useHabitDetail } from '@/hooks/use-habits'
 import { useProfile } from '@/hooks/use-profile'
 import { useTimeFormat } from '@/hooks/use-time-format'
 
+export type ResultDestinationPath = '/' | `/calendar?date=${string}`
+
 interface HabitResultDialogProps {
   habitId: string
   change: 'created' | 'updated'
   onClose: () => void
-  onOpenDestination: (path: '/' | '/calendar') => void
+  onOpenDestination: (path: ResultDestinationPath) => void
   onCreateAnother?: () => void
 }
 
@@ -69,7 +71,7 @@ export function HabitResultDialog({ habitId, change, onClose, onOpenDestination,
       title={t('result.title')}
       sentence={sentenceText}
       primaryLabel={t(destination === 'today' ? 'result.seeToday' : 'result.seeCalendar')}
-      onPrimary={() => onOpenDestination(destination === 'today' ? '/' : '/calendar')}
+      onPrimary={() => onOpenDestination(destination === 'today' || !item.dueDate ? '/' : `/calendar?date=${item.dueDate}`)}
       secondaryLabel={onCreateAnother ? t('result.createAnother') : undefined}
       onSecondary={onCreateAnother}
       onClose={onClose}
