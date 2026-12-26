@@ -70,3 +70,25 @@ test('a check that Cloudflare passes still ends solved with a token', async ({ p
   expect(messages(posted).some((message) => typeof message.token === 'string' && message.token.length > 0)).toBe(true)
   expect(messages(posted).filter((message) => 'failure' in message)).toEqual([])
 })
+
+test('a check that goes on after the person left the login in the iPhone app throws nothing', async ({ page }) => {
+  const thrown: string[] = []
+  page.on('pageerror', (error) => thrown.push(error.message))
+  const posted = await openBridge(page, ALWAYS_INTERACTIVE_KEY)
+  const { frame, widgetId } = await cloudflareFrame(page)
+  await expect.poll(() => messages(posted).some((message) => message.state === 'interactive')).toBe(true)
+
+  await page.evaluate(() => {
+    const app = window as unknown as { ReactNativeWebView: { postMessage: (message: string) => void }; webkit?: { messageHandlers: Record<string, { postMessage: (m: string) => void }> }; lateMessages: number }
+    app.lateMessages = 0
+    // WHY: the wrapper that the iPhone app writes in the page, after the app took its handler away https://github.com/react-native-webview/react-native-webview/blob/v14.0.1/apple/RNCWebViewImpl.m#L1796
+    app.ReactNativeWebView.postMessage = (message) => {
+      app.lateMessages += 1
+      app.webkit!.messageHandlers.ReactNativeWebView!.postMessage(message)
+    }
+  })
+  await sendFromChallengeFrame(frame, widgetId, { event: 'reject', reason: 'unsupported_browser' })
+
+  await expect.poll(() => page.evaluate(() => (window as unknown as { lateMessages: number }).lateMessages), { message: 'the failure, the state and the token', timeout: 5_000 }).toBe(3)
+  expect(thrown).toEqual([])
+})
