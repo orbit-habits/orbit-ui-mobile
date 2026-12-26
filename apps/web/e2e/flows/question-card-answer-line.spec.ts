@@ -22,4 +22,11 @@ test('an answered question card names only the answer, under the question, and t
   await expect(said).toHaveText('Routine')
   await expect(conversation.getByRole('paragraph').filter({ hasText: 'Tell me what to change.' })).toBeVisible({ timeout: 90_000 })
   await expect(conversation.getByText(/build\?:/)).toHaveCount(0)
+
+  await page.reload()
+  await page.goto('/?astra=open')
+  const reopened = page.getByRole('dialog', { name: 'Orbit', exact: true })
+  await expect(reopened.getByRole('paragraph').filter({ hasText: 'Tell me what to change.' })).toBeVisible({ timeout: 90_000 })
+  await expect(reopened.locator('[data-bubble-role="user"]').last()).toHaveText('Routine')
+  await expect(reopened.getByText(/What do you want to build\?\s*Routine/)).toHaveCount(0)
 })
