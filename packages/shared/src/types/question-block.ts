@@ -56,6 +56,13 @@ export const questionAnswerSchema = z.object({
   freeText: text(500).optional(),
 })
 
+/** The answer that the person saved, which the history read adds to an answered card. A shape that does not read leaves the card without it. */
+export const storedBlockAnswerSchema = z.object({
+  selectedIds: z.array(z.string()).optional(),
+  freeText: z.string().optional(),
+  answers: z.array(questionAnswerSchema).optional(),
+}).optional().catch(undefined)
+
 export const questionBlockSchema = z.object({
   blockId: z.uuid(),
   questions: z.array(questionSchema).min(1).max(10).refine(values => new Set(values.map(value => value.id)).size === values.length),
@@ -64,8 +71,10 @@ export const questionBlockSchema = z.object({
   title: z.string().check(utf16Length('max', 120)).optional(),
   intro: text(500).optional(),
   progress: z.object({ current: z.number().int().nonnegative(), total: z.number().int().positive() }).refine(value => value.current <= value.total).optional(),
+  answer: storedBlockAnswerSchema,
 })
 
 export type Question = z.infer<typeof questionSchema>
 export type QuestionAnswer = z.infer<typeof questionAnswerSchema>
 export type QuestionBlock = z.infer<typeof questionBlockSchema>
+export type StoredBlockAnswer = NonNullable<z.infer<typeof storedBlockAnswerSchema>>
