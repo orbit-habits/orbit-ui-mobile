@@ -22,7 +22,7 @@ export interface HabitPhraseSegment { text: string; consumed: boolean }
 interface NormalizedPhrase { text: string; originalStarts: number[]; originalEnds: number[] }
 interface LocalePatterns {
   weekdays: Array<{ day: string; pattern: RegExp; withNeighbor?: boolean }>
-  workWeek: RegExp
+  dayGroups: Array<{ days: readonly string[]; pattern: RegExp }>
   daily: RegExp
   count: RegExp
   interval: RegExp
@@ -173,6 +173,10 @@ function isEnglishNoonOffset(before: string): boolean {
   return EN_OFFSET_CONNECTORS.has(connector) && (EN_OFFSET_WORDS.has(offset) || /^\d{1,2}$/u.test(offset))
 }
 
+const WEEK_ORDER = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
+const WORK_WEEK = WEEK_ORDER.slice(0, 5)
+const WEEKEND = WEEK_ORDER.slice(5)
+
 const LOCALE_PATTERNS: Record<SupportedLocale, LocalePatterns> = {
   'pt-BR': {
     weekdays: [
@@ -185,7 +189,10 @@ const LOCALE_PATTERNS: Record<SupportedLocale, LocalePatterns> = {
       { day: 'Friday', pattern: /\b(?:sextas?|sexs?)(?:-feiras?|(?<=\bsexs?)\.)?(?!\w)/gu },
       { day: 'Saturday', pattern: /\b(?:sabados?|sabs?\.?)(?!\w)/gu },
     ],
-    workWeek: /(?<![a-z])(?:(?:todo|cada) dia util|(?:(?:todos os|nos|em|aos) )?dias uteis)(?![a-z])/gu,
+    dayGroups: [
+      { days: WORK_WEEK, pattern: /(?<![a-z])(?:(?:todo|cada) dia util|(?:(?:todos os|nos|em|aos) )?dias uteis)(?![a-z])/gu },
+      { days: WEEKEND, pattern: /(?<![a-z])(?:(?:todo|cada) (?:fim|final) de semana|(?:(?:todos os|nos|em|aos) )?(?:fins|finais) de semana)(?![a-z])/gu },
+    ],
     daily: /(?<![a-z])(todo dia|todos os dias|diariamente|toda manha|toda tarde|toda noite|toda madrugada)(?![a-z])/gu,
     count: new RegExp(String.raw`\b(${PT_NUMBER})\s*(?:vez|vezes|x)\s*(?:(?:por|na|a|em)\s*)?semana\b`, 'gu'),
     interval: new RegExp(String.raw`\ba\s+cada\s+(${PT_NUMBER})\s+semanas?\b`, 'gu'),
@@ -217,7 +224,10 @@ const LOCALE_PATTERNS: Record<SupportedLocale, LocalePatterns> = {
       { day: 'Friday', pattern: /\b(?:friday|fri)s?(?:(?<=\bfris?)\.)?(?!\w)/gu },
       { day: 'Saturday', pattern: /\b(?:saturday|sat)s?(?:(?<=\bsats?)\.)?(?!\w)/gu },
     ],
-    workWeek: /\b(?:(?:every|each) (?:weekday|workday|work day)|(?:(?:on|every|each) )?(?:weekdays|workdays|work days))\b/gu,
+    dayGroups: [
+      { days: WORK_WEEK, pattern: /\b(?:(?:every|each) (?:weekday|workday|work day)|(?:(?:on|every|each) )?(?:weekdays|workdays|work days))\b/gu },
+      { days: WEEKEND, pattern: /\b(?:(?:every|each) weekend|(?:on|at) the weekends?|(?:(?:on|every|each|at) )?weekends)\b/gu },
+    ],
     daily: /\b(every day|daily|each day|every morning|every afternoon|every evening|every night)\b/gu,
     count: new RegExp(String.raw`\b(?:(once|twice)|(${EN_NUMBER})\s*(?:time|times|x))\s*(?:(?:a|per|each)\s*)?week\b`, 'gu'),
     interval: new RegExp(String.raw`\bevery\s+(${EN_NUMBER})\s+weeks?\b`, 'gu'),
@@ -449,7 +459,7 @@ function extractMonthDays(
 }
 
 function hasOtherCadence(text: string, patterns: LocalePatterns): boolean {
-  return matchWeekdays(text, patterns).length > 0 || firstMatch([patterns.count, patterns.interval, patterns.daily, patterns.workWeek], text) !== null
+  return matchWeekdays(text, patterns).length > 0 || firstMatch([patterns.count, patterns.interval, patterns.daily, ...patterns.dayGroups.map(({ pattern }) => pattern)], text) !== null
 }
 
 function buildMonthDayRead(
@@ -679,9 +689,6 @@ function buildWeekdayExclusionRead(
   }
 }
 
-const WEEK_ORDER = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
-const WORK_WEEK = WEEK_ORDER.slice(0, 5)
-
 function isWeekdayRangeGlue(glue: string): boolean {
   const rest = glue.replace(WEEKDAY_GLUE_LEAD, '')
   if (WEEKDAY_DASH_GLUE.test(rest)) return true
@@ -733,18 +740,22 @@ function readFixedWeekdays(remaining: string, phrase: NormalizedPhrase, patterns
   return { days: [...new Set(expandWeekdayRanges(remaining, weekdayMatches))], consumed }
 }
 
-function matchWorkWeek(text: string, patterns: LocalePatterns): RegExpExecArray | null {
-  patterns.workWeek.lastIndex = 0
-  return patterns.workWeek.exec(text)
+function matchDayGroups(text: string, patterns: LocalePatterns): Array<{ days: readonly string[]; match: RegExpExecArray }> {
+  return patterns.dayGroups.flatMap(({ days, pattern }) => {
+    pattern.lastIndex = 0
+    const match = pattern.exec(text)
+    return match ? [{ days, match }] : []
+  })
 }
 
 function extractCadence(remaining: string, phrase: NormalizedPhrase, patterns: LocalePatterns) {
   const consumed: HabitPhraseToken[] = []
-  const workWeek = matchWorkWeek(remaining, patterns)
-  if (workWeek) {
-    consumed.push(toToken(phrase, workWeek, 'weekday'))
-    remaining = maskRange(remaining, workWeek.index, workWeek.index + workWeek[0].length)
+  const groups = matchDayGroups(remaining, patterns)
+  for (const { match } of groups) {
+    consumed.push(toToken(phrase, match, 'weekday'))
+    remaining = maskRange(remaining, match.index, match.index + match[0].length)
   }
+  const groupDays = groups.flatMap(({ days }) => days)
   const weekdayMatches = matchWeekdays(remaining, patterns)
 
   let cadence: HabitPhraseCadence | null = null
@@ -754,11 +765,11 @@ function extractCadence(remaining: string, phrase: NormalizedPhrase, patterns: L
   if (weekdayMatches.length > 0) {
     cadence = 'fixed'
     const fixed = readFixedWeekdays(remaining, phrase, patterns, weekdayMatches)
-    days = workWeek ? WEEK_ORDER.filter((day) => WORK_WEEK.includes(day) || fixed.days.includes(day)) : fixed.days
+    days = groups.length > 0 ? WEEK_ORDER.filter((day) => groupDays.includes(day) || fixed.days.includes(day)) : fixed.days
     consumed.push(...fixed.consumed)
-  } else if (workWeek) {
+  } else if (groups.length > 0) {
     cadence = 'fixed'
-    days = [...WORK_WEEK]
+    days = WEEK_ORDER.filter((day) => groupDays.includes(day))
   } else {
     const count = extractCount(remaining, patterns)
     if (count) {
@@ -798,8 +809,7 @@ export function readHabitPhrase(text: string, locale: SupportedLocale): HabitPhr
   if (alternating.mixed) return buildWeekdayExclusionRead('unresolved', dueTime, consumed)
   remaining = alternating.remaining
   if (hasUnmodeledWeekday(remaining, patterns)) return buildWeekdayExclusionRead('unresolved', dueTime, consumed)
-  const workWeek = matchWorkWeek(remaining, patterns)
-  if (workWeek && hasWeekdayNegation(remaining.slice(0, workWeek.index), locale)) return buildWeekdayExclusionRead('unresolved', dueTime, consumed)
+  if (matchDayGroups(remaining, patterns).some(({ match }) => hasWeekdayNegation(remaining.slice(0, match.index), locale))) return buildWeekdayExclusionRead('unresolved', dueTime, consumed)
   const exclusion = readWeekdayExclusion(remaining, phrase, patterns, locale)
   if (exclusion) {
     const read = alternating.consumed.length > 0 ? 'unresolved' : exclusion
