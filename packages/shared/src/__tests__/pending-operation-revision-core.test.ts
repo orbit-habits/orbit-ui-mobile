@@ -155,6 +155,21 @@ describe('pending operation edits', () => {
     expect(pendingOperationEdits(preview.items[0]!, next.drafts['0']!)).toEqual({ title: 'Updated task' })
   })
 
+  it('keeps the saved item open with its saved values until the sheet closes, and closes an editor of another item', () => {
+    const second = { ...item, itemId: 'habit-2', entityId: 'habit-2', entityName: 'Read' }
+    const operation = makePendingAgentOperation({ previewFingerprint: 'preview-1', items: [item, second] })
+    let state = selectPendingOperationRevisionItem(createPendingOperationRevisionState(operation), item.itemId)
+    state = changePendingOperationRevisionDraft(state, 'days', 'Friday')
+    const saved = { ...item, fields: item.fields.map(field => field.field === 'days' ? { ...field, newValue: 'Friday' } : field) }
+    const preview = { changes: [], changeTargetCount: 2, items: [saved, second], previewFingerprint: 'preview-2' }
+    const next = applyPendingOperationRevisionPreview(state, preview, item.itemId)
+    expect(next.editingItemId).toBe(item.itemId)
+    expect(next.drafts[item.itemId]).toEqual(pendingOperationDraft(saved))
+    expect(next.editedItemIds).toEqual([item.itemId])
+    expect(applyPendingOperationRevisionPreview(state, preview, second.itemId).editingItemId).toBeUndefined()
+    expect(applyPendingOperationRevisionPreview(state, { ...preview, items: [second] }, item.itemId, [second]).editingItemId).toBeUndefined()
+  })
+
   it('keeps an edited marker when the parent echoes a revised preview', () => {
     const operation = makePendingAgentOperation({ previewFingerprint: 'preview-1', items: [item] })
     const revised = { changes: [], changeTargetCount: 1, items: [item], previewFingerprint: 'preview-2' }

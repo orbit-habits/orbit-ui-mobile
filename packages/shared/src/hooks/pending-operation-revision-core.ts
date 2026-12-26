@@ -97,18 +97,24 @@ export function applyPendingOperationRevisionPreview(
   const items = preview.items ?? []
   const itemIds = new Set(items.map((item) => item.itemId))
   const selectedIds = new Set(selected.map(item => item.itemId))
+  const savedEditor = editedItemId !== undefined && editedItemId === current.editingItemId
+    ? items.find((item) => item.itemId === editedItemId) : undefined
+  const editingItemId = savedEditor?.itemId
+    ?? (editedItemId || !current.editingItemId || !itemIds.has(current.editingItemId) ? undefined : current.editingItemId)
   return {
     ...current,
     operation: revisedPendingOperation(current.operation, preview),
     authorizationVersion: current.authorizationVersion + 1,
     originalItemIds: (current.operation.items ?? []).flatMap((item, index) => selectedIds.has(item.itemId) ? [current.originalItemIds[index]!] : []),
-    drafts: Object.fromEntries(Object.entries(current.drafts)
-      .filter(([id]) => id !== editedItemId && itemIds.has(id))
-      .map(([id, draft]) => [id, removal?.itemId === id ? rebaseRemovedDraftFields(draft, removal.fields) : draft])),
+    drafts: {
+      ...Object.fromEntries(Object.entries(current.drafts)
+        .filter(([id]) => id !== editedItemId && itemIds.has(id))
+        .map(([id, draft]) => [id, removal?.itemId === id ? rebaseRemovedDraftFields(draft, removal.fields) : draft])),
+      ...(savedEditor ? { [savedEditor.itemId]: pendingOperationDraft(savedEditor) } : {}),
+    },
     editedItemIds: [...new Set([...current.editedItemIds, ...(editedItemId ? [editedItemId] : [])])]
       .filter((id) => itemIds.has(id)),
-    editingItemId: editedItemId || !current.editingItemId || !itemIds.has(current.editingItemId)
-      ? undefined : current.editingItemId,
+    editingItemId,
   }
 }
 
