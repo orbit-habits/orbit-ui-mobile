@@ -35,7 +35,8 @@ jobs:
           path: .turbo
           key: ${{ runner.os }}-turbo-type-check-${{ github.sha }}
           restore-keys: ${{ runner.os }}-turbo-type-check-
-      - run: npx turbo run type-check lint
+      # --continue: Turbo stops at the first failed task without it, and that hides the failures of the other packages.
+      - run: npx turbo run type-check lint --continue
 
   packages:
     name: Packages, factory and tools
@@ -53,7 +54,7 @@ jobs:
           path: .turbo
           key: ${{ runner.os }}-turbo-packages-${{ github.sha }}
           restore-keys: ${{ runner.os }}-turbo-packages-
-      - run: npx turbo run test --filter=@orbit/desktop --filter=@orbit/shared --filter=@orbit/eslint-rules
+      - run: npx turbo run test --continue --filter=@orbit/desktop --filter=@orbit/shared --filter=@orbit/eslint-rules
       - if: ${{ !cancelled() }}
         run: node --test "factory/*.test.mjs"
       - if: ${{ !cancelled() }}

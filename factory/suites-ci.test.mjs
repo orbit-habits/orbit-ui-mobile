@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { spawnSync } from "node:child_process"
-import { chmodSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import { test } from "node:test"
@@ -101,4 +101,57 @@ test("main runs the suites when it moved under the pull request, when CI was not
   assert.equal(provedBy({ "commits/merged/pulls": pulls, "git/commits/merged": tree("new"), "git/commits/head": tree("old"), "head_sha=head&status=success": green }), "")
   assert.equal(provedBy({ "commits/merged/pulls": pulls, "git/commits/merged": tree("same"), "git/commits/head": tree("same"), "head_sha=head&status=success": { workflow_runs: [] } }), "")
   assert.equal(provedBy({ "commits/merged/pulls": [], "git/commits/merged": tree("same") }), "")
+})
+
+// Ticket 3097: one run names every failure. Turbo stops at the first failed task unless it gets --continue, so the job "Types and lint" named one
+// failed package and hid the others. This runs each Turbo step of suites.yml, with the real Turbo, on packages that all fail.
+const TURBO = join(ui, "node_modules", ".bin", "turbo")
+const turboSteps = Object.entries(jobsOf("suites.yml")).flatMap(([name, job]) => job.steps.filter(({ run }) => run?.includes("turbo run")).map(({ run }) => ({ name, run: run.trim() })))
+
+function failedTasks(command) {
+  const folder = mkdtempSync(join(tmpdir(), "suites-turbo-"))
+  try {
+    const words = command.split(/\s+/)
+    const tasks = words.slice(words.indexOf("run") + 1).filter((word, index, rest) => !word.startsWith("-") && rest.slice(0, index).every((before) => !before.startsWith("-")))
+    const packages = [...command.matchAll(/--filter=(\S+)/g)].map(([, name]) => name)
+    const names = packages.length > 0 ? packages : ["@orbit/web", "@orbit/mobile"]
+    const write = (path, value) => {
+      mkdirSync(dirname(join(folder, path)), { recursive: true })
+      writeFileSync(join(folder, path), JSON.stringify(value))
+    }
+    write("package.json", { name: "scratch", private: true, packageManager: "npm@10.9.0", workspaces: ["packages/*"] })
+    write("package-lock.json", { name: "scratch", lockfileVersion: 3, requires: true, packages: { "": { name: "scratch", workspaces: ["packages/*"] } } })
+    write("turbo.json", { tasks: Object.fromEntries(tasks.map((task) => [task, {}])) })
+    names.forEach((name, index) => {
+      // The first package fails at once, and the others a moment later, as a big package does after a small one.
+      const scripts = Object.fromEntries(tasks.map((task) => [task, `node -e "setTimeout(() => process.exit(1), ${index * 1500})"`]))
+      write(`packages/${index}/package.json`, { name, version: "0.0.0", scripts })
+    })
+    spawnSync("git", ["init", "-q"], { cwd: folder })
+    const { stdout, stderr } = spawnSync("bash", ["-c", command.replace(/^npx turbo/, TURBO)], { cwd: folder, encoding: "utf8", env: { ...process.env, TURBO_TELEMETRY_DISABLED: "1", DO_NOT_TRACK: "1" } })
+    const failed = /Failed:\s+(.+)/.exec(stdout + stderr)?.[1].split(",").map((task) => task.trim()) ?? []
+    return { expected: names.flatMap((name) => tasks.map((task) => `${name}#${task}`)).toSorted(), failed: failed.toSorted(), output: stdout + stderr }
+  } finally {
+    rmSync(folder, { recursive: true, force: true })
+  }
+}
+
+test("each Turbo step of the suites names every failed package in one run", { timeout: 120_000 }, () => {
+  assert.ok(turboSteps.length >= 2)
+  for (const { name, run } of turboSteps) {
+    const { expected, failed, output } = failedTasks(run)
+    assert.deepEqual(failed, expected, `${name}: ${run}\n${output.slice(-2000)}`)
+  }
+})
+
+// Ticket 3097: the merge commit of #3895 had the files of its green pull request, and its test.yml ended after 5.5 minutes: 5 of them in the
+// queue behind the full run of the commit before it. Only a run of the suites waits for another one, so a merge commit that takes the result
+// of its pull request ends in seconds.
+test("a merge commit with the files of a green pull request waits for no other run of main", () => {
+  const workflow = parse(textOf("test.yml"))
+  assert.equal(workflow.concurrency, undefined, "no group of the whole workflow holds the merge commit in a queue")
+  const { proved, suites } = workflow.jobs
+  assert.equal(proved.concurrency, undefined)
+  assert.equal(suites.if, "needs.proved.outputs.run == ''")
+  assert.deepEqual(suites.concurrency, { group: "main-suites-${{ github.ref }}", "cancel-in-progress": false }, "the full runs of main still run one at a time")
 })
