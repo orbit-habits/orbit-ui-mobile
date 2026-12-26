@@ -62,6 +62,7 @@ tags:
     timeout: 20000
 - tapOn: "View today's habits|Ver hábitos de hoje"
 # iOS reads the habit as one row with its time, "Read ten pages, 21:00", and Android shows the title by itself.
+# Ticket 3128: the front title may wrap to two lines on iPhone, as DESIGN.md allows, so the flow matches the name of the row and not the drawn lines.
 - extendedWaitUntil:
     visible: "Read ten pages(, .*)?"
     timeout: 20000
