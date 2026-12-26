@@ -4,7 +4,7 @@
 # https://github.com/thomasluizon/orbit-tickets/issues/2985
 appId: org.useorbit.app
 tags:
-  - regression-android
+  - regression-ios
 ---
 - runScript:
     file: parts/seed-habits.js
@@ -84,20 +84,20 @@ tags:
 - assertVisible:
     text: "Save|Salvar"
     id: "button-primary-sm"
-# Save keeps the typed title on the card, and Approve saves it. On the iOS simulator the sheet stays on screen after Save and takes no taps (found by orbit-tickets#3125),
-# so only Android goes on until that freeze has its fix.
+# Save closes the sheet, keeps the typed title on the card, and Approve saves it. On iOS the sheet stayed on screen after Save and took every tap,
+# because the save unmounted the presented sheet (https://github.com/thomasluizon/orbit-tickets/issues/3132).
+- tapOn: "Save|Salvar"
+- extendedWaitUntil:
+    notVisible: "(Edit|Editar): Habit 1"
+    timeout: 10000
+- extendedWaitUntil:
+    visible: "(.*Habit.1.)?Evening walk"
+    timeout: 10000
+- assertVisible: ".*(Edited|Editado).*"
 - runFlow:
     when:
       platform: Android
     commands:
-      - tapOn: "Save|Salvar"
-      - extendedWaitUntil:
-          notVisible: "(Edit|Editar): Habit 1"
-          timeout: 10000
-      - extendedWaitUntil:
-          visible: "(.*Habit.1.)?Evening walk"
-          timeout: 10000
-      - assertVisible: ".*(Edited|Editado).*"
       # The keyboard can open again when the sheet closes, over the answers of the card, so the person scrolls to the whole row (44 dp, 132 px) again.
       - scrollUntilVisible:
           element:
@@ -105,8 +105,21 @@ tags:
             height: 132
             tolerance: 3
           direction: DOWN
-      - tapOn: "Approve|Aprovar"
-      - extendedWaitUntil:
-          visible: "Done|Concluído|Feito"
-          timeout: 60000
-      - assertVisible: "Evening walk"
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      # The composer takes the focus back when the sheet closes, and iOS reads a button under the keyboard as visible, so the person drags the conversation, which closes the keyboard.
+      - waitForAnimationToEnd
+      - swipe:
+          start: 50%, 35%
+          end: 50%, 20%
+      - waitForAnimationToEnd
+      - scrollUntilVisible:
+          element: "Approve|Aprovar"
+          direction: DOWN
+- tapOn: "Approve|Aprovar"
+- extendedWaitUntil:
+    visible: "Done|Concluído|Feito"
+    timeout: 60000
+- assertVisible: "Evening walk"
