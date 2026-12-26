@@ -1,4 +1,4 @@
-import { expect, test as base, type APIRequestContext, type BrowserContext, type Page } from '@playwright/test'
+import { expect, test as base, type APIRequestContext, type BrowserContext, type Locator, type Page } from '@playwright/test'
 import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
 
@@ -136,6 +136,25 @@ export async function finishCreate(page: Page, words: typeof en, submitName: str
     else await everyDay.click()
   }
   await expect(submit).toBeVisible()
+}
+
+/** Each word of the sentence stands whole inside the window and inside the box of the sentence, where a person sees it without a scroll. It measures the letters, because a word has a tap area larger than its line. */
+export async function expectWholeSentenceSeen(page: Page, sentenceBox: Locator) {
+  const window = page.viewportSize()!
+  const { box, words } = await sentenceBox.evaluate((mid) => ({
+    box: mid.getBoundingClientRect().toJSON() as DOMRect,
+    words: [...mid.querySelectorAll('[data-sentence-word]')].map((word) => {
+      const letters = document.createRange()
+      letters.selectNodeContents(word)
+      const rect = letters.getBoundingClientRect()
+      return { name: word.getAttribute('aria-label')!, top: rect.top, bottom: rect.bottom }
+    }),
+  }))
+  expect(words.length).toBeGreaterThan(0)
+  for (const word of words) {
+    expect(word.top, `${word.name}: top edge`).toBeGreaterThanOrEqual(Math.max(0, box.top) - 1)
+    expect(word.bottom, `${word.name}: bottom edge`).toBeLessThanOrEqual(Math.min(window.height, box.bottom) + 1)
+  }
 }
 
 export { expect }

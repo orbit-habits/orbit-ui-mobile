@@ -21,9 +21,9 @@ function watchSizes(sizes: { scrollHeight: number; clientHeight: number }) {
   return reads
 }
 
-it('shows the end of a long sentence on each change and asks for no layout of its own', () => {
+it('shows the end of a long sentence with an open word on each change and asks for no layout of its own', () => {
   const reads = watchSizes({ scrollHeight: 300, clientHeight: 100 })
-  const sentence = (text: string) => <SentenceMid><Sentence><SentenceWord label="What" onPress={() => {}}>{text}</SentenceWord></Sentence></SentenceMid>
+  const sentence = (text: string) => <SentenceMid><Sentence><SentenceWord label="What" active onPress={() => {}}>{text}</SentenceWord></Sentence></SentenceMid>
   const { container, rerender } = render(sentence('Walk'))
   const mid = container.querySelector('.k-mid')!
   expect(reads).toEqual([])
@@ -36,6 +36,15 @@ it('shows the end of a long sentence on each change and asks for no layout of it
   expect(reads).toEqual([])
   layout()
   expect(mid.scrollTop).toBe(300)
+})
+
+it('opens a long sentence with no open word at its start, where a person reads what they review or edit', () => {
+  watchSizes({ scrollHeight: 300, clientHeight: 100 })
+  const { container } = render(<SentenceMid><Sentence><SentenceWord label="What" onPress={() => {}}>Walk every day</SentenceWord></Sentence></SentenceMid>)
+  const mid = container.querySelector('.k-mid')!
+  mid.scrollTop = 200
+  layout()
+  expect(mid.scrollTop).toBe(0)
 })
 
 it('finds a clipped name after the browser placed it, and asks for the fonts only after the picture', () => {
