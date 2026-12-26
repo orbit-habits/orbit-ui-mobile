@@ -63,7 +63,7 @@ interface DetailInput {
 
 function useContinue(flow: GuidedFlow) {
   const t = useTranslations()
-  return { label: t('habits.flow.continue'), onPress: () => flow.advance() }
+  return { next: true, label: t('habits.flow.continue'), onPress: () => flow.advance() }
 }
 
 function RepeatCount({ quantity, flexible, unit, locked, labels, controller }: Readonly<{ quantity: number; flexible: boolean; unit: Parameters<GuidedFlow['controller']['setSchedule']>[0] | null; locked: boolean; labels: ReturnType<typeof buildHabitUnderstandingLabels>; controller: GuidedFlow['controller'] }>) {
@@ -185,7 +185,7 @@ function useDurationView({ flow, formHelpers }: Readonly<DetailInput>): FlowStep
       else if (value !== 'time') setEnd(endTimeAfter(dueTime, Number(value)) ?? '')
     }} options={[...HABIT_LENGTHS.map((minutes) => ({ value: String(minutes), label: label(minutes), disabled: endTimeAfter(dueTime, minutes) === null })), { value: 'none', label: t('habits.flow.duration.none') }, { value: 'time', label: t('habits.sentence.chooseTime') }]} />,
     free: chosen === 'time' ? <TimeField label={t('habits.form.dueEndTime')} value={toTime24(dueEndTime)} error={error ? t(error) : undefined} onChange={setEnd} onClear={() => setEnd('')} /> : undefined,
-    primary: { label: t('habits.flow.continue'), onPress: () => { if (!error) flow.advance() } },
+    primary: { next: true, label: t('habits.flow.continue'), onPress: () => { if (!error) flow.advance() } },
   }
 }
 

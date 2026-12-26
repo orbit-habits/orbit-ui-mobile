@@ -75,7 +75,7 @@ export function usePhraseView({ flow, formHelpers }: Readonly<ViewInput>): FlowS
       <Answers label={t('habits.flow.what.examples')} value={null} onChange={(key, via) => { if (via === 'arrow') return; setHint(undefined); flow.changeTitle(t(`onboarding.flow.what.starters.${key}`)) }}
         options={ONBOARDING_STARTERS.map((key) => ({ value: key, label: t(`onboarding.flow.what.starterLabels.${key}`) }))} />
     </>,
-    primary: { label: t('habits.flow.continue'), onPress: submit },
+    primary: { next: true, label: t('habits.flow.continue'), onPress: submit },
     secondary: { label: flow.reading ? t('habits.form.emojiSuggesting') : t('habits.form.emojiSuggest'), icon: OrbitMascotIcon, onPress: withPhrase(() => { flow.open('emoji'); void flow.suggestEmoji() }) },
   }
 }
@@ -164,7 +164,7 @@ export function useWhenView({ flow, formHelpers }: Readonly<ViewInput>): FlowSte
       <Input label={t('habits.flow.when.freeLabel')} name="datePhrase" proposed={keeping && guess === null ? { label: proposedLabel } : undefined} value={shownText} placeholder={t('habits.flow.when.freePlaceholder')} error={issue} hint={issue ? undefined : repeatWords} trailing={flow.interpretingDate ? <span role="status" aria-busy aria-label={t('habits.form.dateInterpreting')}><OrbitMascot size={16} color="var(--fg-3)" reading /></span> : undefined} onChange={typeText} onSubmit={submitText} />
       {calendarAsked ? <DateField label={t('habits.flow.when.calendar')} value={shownDate} minDate={flow.mode === 'create' ? flow.today ?? undefined : undefined} onChange={(date) => { if (date) { dropWords(); flow.chooseDate(date) } }} /> : null}
     </>,
-    primary: { label: t('habits.flow.continue'), onPress: submitText, loading: wordsWait, reserved: nothingYet },
+    primary: { next: true, label: t('habits.flow.continue'), onPress: submitText, loading: wordsWait, reserved: nothingYet },
     secondary: calendarAsked ? undefined : { label: t('nav.calendar'), icon: Calendar, onPress: () => setCalendarAsked(true) },
   }
 }
@@ -197,7 +197,7 @@ export function useTimeView({ flow, formHelpers }: Readonly<ViewInput>): FlowSte
       ]} />
     </>,
     free: exact ? <TimeField label={t('habits.flow.time.freeLabel')} value={toTime24(dueTime)} onChange={setHour} onClear={() => { setWriting(false); setHour('') }} /> : undefined,
-    primary: { label: t('habits.flow.continue'), onPress: () => flow.answerTime(none ? null : shown), reserved: false },
+    primary: { next: true, label: t('habits.flow.continue'), onPress: () => flow.answerTime(none ? null : shown), reserved: false },
   }
 }
 
@@ -220,7 +220,7 @@ export function useReminderView({ flow, formHelpers, fields }: Readonly<ViewInpu
   return {
     question: agreeHourArticle(t('habits.flow.reminder.question', { time: displayTime(formHelpers.form.watch('dueTime') ?? '') })),
     options: <Answers multiple label={t('habits.sentence.reminderChoices')} value={enabled ? times.map(String) : ['none']} onChange={toggle} options={[...options, { value: 'none', label: t('habits.flow.reminder.no') }]} />,
-    primary: { label: t('habits.flow.continue'), onPress: () => flow.advance() },
+    primary: { next: true, label: t('habits.flow.continue'), onPress: () => flow.advance() },
     secondary: { label: t('habits.sentence.otherReminders'), icon: Bell, onPress: () => flow.open('reminderKind') },
   }
 }

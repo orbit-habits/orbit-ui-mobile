@@ -21,6 +21,8 @@ export const cap = (text, cls = "") => `<p class="cap ${cls}">${text}</p>`;
 export const go = (to) => (to ? ` data-go="${to}"` : "");
 export const ib = (icon, label, to = "", cls = "") => `<button type="button" class="ib ${cls}" aria-label="${label}"${go(to)}>${icon}</button>`;
 export const btn = (label, { to = "", kind = "", icon = "" } = {}) => `<button type="button" class="btn ${kind}"${go(to)}>${icon}<span>${label}</span></button>`;
+/** The next step of a flow: an arrow at the right end of the line, after each other way. */
+export const onward = (label, to = "") => `<button type="button" class="btn onward" aria-label="${label}"${go(to)}>${i("arrow-right", 24)}</button>`;
 export const link = (label, to = "") => `<button type="button" class="quiet"${go(to)}>${label}</button>`;
 export const foot = (...ways) => `<footer class="foot">${ways.join("")}</footer>`;
 

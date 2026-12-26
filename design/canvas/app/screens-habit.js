@@ -2,10 +2,10 @@
 import { beside, both, busy, done, guide, perch, prize, split, system, thing, walk } from "./acts.js";
 import { add, reads, said, SCREENS, TIMES } from "./screens-start.js";
 import { at, dayMonth, i, L, plus, t, tell } from "./say.js";
-import { ask, back, bit, btn, cap, cell, composer, desk, facts, field, group, HABITS, ib, kid, lead, link, moment, round30, row, ruler, say, scroll, sheet, status, stepper, steps, tiles, two, week, word, words } from "./ui.js";
+import { ask, back, bit, btn, cap, cell, composer, desk, facts, field, group, HABITS, ib, kid, lead, link, moment, onward, round30, row, ruler, say, scroll, sheet, status, stepper, steps, tiles, two, week, word, words } from "./ui.js";
 
 const H = "habit";
-const next = (to, label = t("habits.flow.continue")) => btn(label, { to });
+const next = (to, label = "") => label ? btn(label, { to }) : onward(t("habits.flow.continue"), to);
 const lower = (x) => x.charAt(0).toLowerCase() + x.slice(1);
 const run = () => lower(HABITS.run.name());
 const threeDays = () => L("toda segunda, quarta e sexta", "every Monday, Wednesday and Friday");
