@@ -26,7 +26,7 @@ it('keeps image failures visible and reads the current SecureStore token on retr
   await TestRenderer.act(() => { tree = TestRenderer.create(<ConversationImage conversationId={storedConversationId} turnId={storedTurnId} style={{ width: 200, height: 192 }} />) })
   TestRenderer.act(() => tree!.root.findAll((node: { type: unknown; props: Record<string, unknown> }) => node.type === 'Image')[0]!.props.onError())
   expect(tree!.root.findAll((node: { type: unknown; props: Record<string, unknown> }) => node.type === 'Image')).toHaveLength(0)
-  expect(JSON.stringify(tree!.toJSON())).toContain('chat.imageError')
+  expect(JSON.stringify(tree!.toJSON())).toContain('chat.imageLoadError')
   const retry = tree!.root.findAll((node: { type: unknown; props: Record<string, unknown> }) => Boolean(node.props.label && node.props.onClick))[0]!
   await TestRenderer.act(() => { retry.props.onClick() })
   expect(tree!.root.findAll((node: { type: unknown; props: Record<string, unknown> }) => node.type === 'Image')[0]!.props.source.headers.Authorization).toBe('Bearer rotated-token')

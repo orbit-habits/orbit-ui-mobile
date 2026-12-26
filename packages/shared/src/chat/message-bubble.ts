@@ -13,6 +13,19 @@ import { selectMessageOperationBlocks } from './message-operation-blocks'
 import { attachClarificationPreview, updatePendingOperationMessage, type PendingOperationMessageState } from './pending-operation-message-state'
 import { pendingOperationExecutionPatch } from './pending-operation-message-state'
 
+const SHORT_REQUEST = 120
+export const REQUEST_LINES = 4
+
+/** A short request is the title of its answer. A long one is plain text that closes at `REQUEST_LINES`, so the answer stays in view. */
+export function isLongRequest(text: string): boolean {
+  return text.length > SHORT_REQUEST || text.split('\n').length > REQUEST_LINES
+}
+
+/** How many lines a text takes where a line holds `perLine` characters. */
+export function requestLines(text: string, perLine: number): number {
+  return text.split('\n').reduce((lines, line) => lines + Math.max(1, Math.ceil(line.length / perLine)), 0)
+}
+
 export interface MessageBubbleProps {
   onSendMessage?: SendOneSmallStepMessage
   blockAnswerInteraction?: BlockAnswerInteraction

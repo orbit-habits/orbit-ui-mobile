@@ -33,7 +33,7 @@ export function useGoalLinkStepView(props: Readonly<GoalLinkStepProps>): FlowSte
       {activeGoals.length > 0 ? <PickList label={t('habits.flow.optional.goals')} items={activeGoals.map((goal) => ({ id: goal.id, title: goal.title, note: `${Math.round(goal.progressPercentage)}%` }))} selected={selectedSet} full={atGoalLimit} searchLabel={t('habits.form.searchGoals')} searchMiss={t('habits.flow.goals.searchMiss')} onToggle={onToggleGoal} /> : null}
       {linking.creating ? <CreateGoalSheet open initialHabitIds={linking.initialHabitIds} fromHabit={{ title: habitTitle }} onCreated={linking.handleCreated} onClose={() => linking.setCreating(false)} /> : null}
     </>,
-    primary: { label: t('habits.flow.continue'), onPress: onContinue },
+    primary: { next: true, label: t('habits.flow.continue'), onPress: onContinue },
     secondary: atGoalLimit ? undefined : { label: t('habits.form.createGoal'), icon: Target, onPress: linking.openCreateGoal },
   }
 }

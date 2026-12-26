@@ -61,9 +61,9 @@ Start from the job of the screen, never from its layout of today.
 6. **Small, with air.** A title is 32, a text is 15 to 17 and a note is 13. The side margin is 26. A row is at least 50 high. Two groups have 28 or 44 between them. Only a number of pride, such as the streak, is larger.
 7. **One orange that acts.** On a calm screen, solid orange is only the next step: check, continue or approve. A moment uses the full orange paper.
 8. **A proposal is a band.** A change that waits for a yes crosses the full width of the screen. The old value is struck out, the new value is large, and the two answers are below.
-9. **A button has the size of its word.** It stands at the left. The second way is plain text on the same line.
+9. **A button has the size of its word.** It stands at the left. The second way is plain text on the same line. In the steps that create a habit, the next step is a round arrow at the right, 56 wide, and a tool such as "Suggest emoji" stands at the left of the same line. A screen reader says "Continue".
 10. **The way round is four icons.** The bar has no word, no box and no color of its own. The create button is in the middle, and Orbit waits there when a list fills the screen. In a window, a side column holds the same four places, each with an icon and its word.
-11. **The conversation has no bubbles.** The words of the person are a title. Orbit answers below it, on the paper.
+11. **The conversation has no bubbles.** The words of the person are a title. Orbit answers below it, on the paper. A request of more than 120 characters is text of 17, closes at four lines and has "Show all", so the answer stays in view.
 12. **Orbit lives on the screen, one time.** Orbit is in the center, or it stands on the answer, and it looks at the next press. It stands on the top edge of each sheet. Two Orbits never play at the same time: the one in front plays, and the one behind it is away. It never covers a word. A tap on Orbit opens the conversation.
 13. **The jump belongs to Orbit.** Only Orbit and the objects bounce. A text, a desk and a sheet come in straight, in less than half a second.
 14. **A list is one straight column.** A list with no hour, such as Geral, has one habit on each line, and all the lines start at the same place. Only the day is a ring.

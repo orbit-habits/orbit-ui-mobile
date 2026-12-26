@@ -103,7 +103,7 @@ export function useTagStepView({ tags, title, description, open, onContinue }: R
     ]} />,
     free: <><TagStepFree tags={tags} actions={actions} managing={managing} onPressTag={pressTag} />{editor.sheet}</>,
     leave: editor.leave,
-    primary: { label: t('habits.flow.continue'), onPress: () => editor.leave(onContinue) },
+    primary: { next: true, label: t('habits.flow.continue'), onPress: () => editor.leave(onContinue) },
     secondary: actions.availableTags.length > 0 ? { label: t('habits.sentence.manageTags'), icon: Tag, onPress: () => setManaging((open) => !open) } : undefined,
   }
 }
