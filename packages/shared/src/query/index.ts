@@ -33,6 +33,7 @@ export {
   invalidateHabitParentDetails,
   findCachedHabitDetail,
   applyCachedHabitSkip,
+  applyCachedHabitSkips,
   updateHabitListsForDate,
   updateCachedHabitLists,
   clearCachedOptimisticSkip,
@@ -50,6 +51,7 @@ export {
   invalidateHabitDependents,
   invalidateDerivedHabitLogQueries,
   invalidateHabitFamily,
+  invalidateHabitsBesideLists,
   showsAfterHabitLog,
   offScreenQueryKeys,
   invalidateBulkMoveParentQueries,
@@ -64,7 +66,7 @@ export {
   accountChangeQueryKeys, configureAccountQueryDefaults, invalidateAccountEvent, invalidateAccountQueriesAtFailure, invalidateAccountQueriesBefore,
 } from './account-events'
 export { consumeAccountEventStream, createAccountEventParser } from './account-event-stream'
-export type { ParsedAccountEvent } from './account-event-stream'
+export type { AccountEventAppStart, ParsedAccountEvent } from './account-event-stream'
 export { resetAccountQueries } from './reset-account-queries'
 export { shouldRetryQuery, queryRetryDelay, parseRetryAfter, errorRetryAfter, isServerBusy, isUpstreamStarting } from './retry'
 export { isCalendarConnectionError, readCalendarConnection } from './calendar-connection'
@@ -75,6 +77,8 @@ export { createConfigCache } from './config-cache'
 export type { ConfigCache, ConfigSnapshot, FlagStorage, LastKnownFlags } from './config-cache'
 
 export * from './goal-cache'
+export * from './checklist-template-cache'
+export * from './notification-mutations'
 
 export type { HabitDetailUpdates, ShownQuery } from './habit-cache'
 
@@ -84,4 +88,5 @@ export { conversationKeys } from './keys'
 
 export { habitListQueryOptions, adjacentHabitDayFilters } from './habit-list'
 export type { HabitListOptions } from './habit-list'
+export { readHabitPage } from './habit-page'
 export { removeCachedHabitDetailChild, restoreCachedDeletedHabits } from './habit-cache'

@@ -47,3 +47,10 @@ it('opens the reminder kinds from the reminder word when an offset cannot hold t
   expect(habitSentenceStep('remind', { ...item, dueTime: '18:00', repeatReminder: { intervalMinutes: 30 } })).toBe('reminderKind')
   expect(habitSentenceStep('remind', { ...item, dueTime: '18:00', scheduledReminders: [{}] })).toBe('reminderKind')
 })
+
+it('keeps each reminder whole on its line, so a list of reminders breaks only between them', () => {
+  const translate = (key: string, values?: Record<string, string | number>) => (values ? `${values.count ?? values.n ?? ''} minutes before` : 'at the time')
+  const { reminders } = habitSentenceInputFromForm({ ...untimed, dueTime: '18:00' } as Parameters<typeof habitSentenceInputFromForm>[0], { ...context, translate, reminderTimes: [0, 15] } as Parameters<typeof habitSentenceInputFromForm>[1])
+  expect(reminders.split(' ')).toHaveLength(3)
+  expect(reminders.split(' ')[1]).toBe('and')
+})

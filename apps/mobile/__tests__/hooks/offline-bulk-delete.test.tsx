@@ -12,7 +12,7 @@ import { Toast } from '@/components/ui/app-toast'
 import { ConfirmSheet } from '@/components/ui/confirm-sheet'
 import { useBulkDeleteHabits } from '@/hooks/use-bulk-delete-habits'
 import { useDeleteHabit } from '@/hooks/use-delete-habit'
-import { useHabitDetail, useHabitFullDetail, useHabitLogs, useHabitMetrics } from '@/hooks/use-habit-queries'
+import { useHabitDetail, useHabitLogs, useHabitMetrics } from '@/hooks/use-habit-queries'
 import { cancelScheduledFlush, flushQueuedMutations, getReplayState } from '@/lib/offline-mutations'
 import { clear, getAll, update } from '@/lib/offline-queue'
 import { clearOfflineState } from '@/lib/offline-state'
@@ -164,10 +164,10 @@ describe('offline bulk delete through the native queue', () => {
   it.each(['detail', 'row menu', 'selection'] as const)('does not request a deleted habit after online %s delete', async (entry) => {
     mocks.online = true
     const habit = createMockHabitScheduleItem({ id: 'habit-1' })
-    const keys = [habitKeys.detail(habit.id), habitKeys.fullDetail(habit.id), habitKeys.logs(habit.id), habitKeys.metrics(habit.id)]
+    const keys = [habitKeys.detail(habit.id), habitKeys.logs(habit.id), habitKeys.metrics(habit.id)]
     const detail = habitDetailSchema.parse(habit)
     const metrics = { currentStreak: 0, longestStreak: 0, weeklyCompletionRate: 0, monthlyCompletionRate: 0, totalCompletions: 0, lastCompletedDate: null }
-    for (const key of keys) queryClient.setQueryData(key, key[1] === 'logs' ? [] : key[1] === 'metrics' ? metrics : key[1] === 'fullDetail' ? { habit: detail, metrics, logs: [] } : detail)
+    for (const key of keys) queryClient.setQueryData(key, key[1] === 'logs' ? [] : key[1] === 'metrics' ? metrics : detail)
     queryClient.setQueryData(habitKeys.list({}), [habit])
     serveDeletes(new Set([habit.id]))
     let single!: ReturnType<typeof useDeleteHabit>
@@ -175,7 +175,6 @@ describe('offline bulk delete through the native queue', () => {
       single = useDeleteHabit()
       mutation = useBulkDeleteHabits()
       useHabitDetail(habit.id)
-      useHabitFullDetail(habit.id)
       useHabitLogs(habit.id)
       useHabitMetrics(habit.id)
       return null
@@ -196,7 +195,7 @@ describe('offline bulk delete through the native queue', () => {
     expect(cachedIds()).toEqual([])
   })
 
-  it('cancels the full-detail request before waiting for the delete acknowledgement', async () => {
+  it('cancels the detail request before waiting for the delete acknowledgement', async () => {
     mocks.online = true
     let single!: ReturnType<typeof useDeleteHabit>
     let finishRead!: (response: Response) => void
@@ -209,7 +208,7 @@ describe('offline bulk delete through the native queue', () => {
     })
     function DeleteOwner() {
       single = useDeleteHabit()
-      useHabitFullDetail('habit-1')
+      useHabitDetail('habit-1')
       return null
     }
     await act(() => { renderer = create(<QueryClientProvider client={queryClient}><DeleteOwner /></QueryClientProvider>) })

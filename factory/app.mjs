@@ -12,7 +12,7 @@
 import { spawn, spawnSync } from "node:child_process"
 import { cpSync, existsSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs"
 import { createRequire } from "node:module"
-import { createServer } from "node:http"
+import { createServer, request as httpRequest } from "node:http"
 import { createConnection } from "node:net"
 import { homedir } from "node:os"
 import { basename, dirname, join, relative, resolve } from "node:path"
@@ -243,7 +243,7 @@ function container(name, args) {
 }
 
 export async function upServices({ ports }) {
-  container("orbit-factory-postgres", ["-e", "POSTGRES_HOST_AUTH_METHOD=trust", "-p", "5433:5432", "postgres:17"])
+  container("orbit-factory-postgres", ["-e", "POSTGRES_HOST_AUTH_METHOD=trust", "-p", "5433:5432", "postgres:17", "-c", "max_connections=400"])
   container("orbit-storage", ["-e", "COM_ADOBE_TESTING_S3MOCK_STORE_INITIAL_BUCKETS=local", "-p", "9090:9090", "adobe/s3mock:latest"])
   await until("The file storage", () => answers("http://localhost:9090/local"), 60)
   await until("Postgres", () => run("docker", ["exec", "orbit-factory-postgres", "pg_isready", "-U", "postgres"]).status === 0, 60)
@@ -309,7 +309,10 @@ async function upSentry(target) {
   await until("The local Sentry", ready, 120, background(target, "sentry", process.execPath, [join(here, "fake-sentry.mjs"), String(target.ports.sentry)], {}))
 }
 
-/** Puts both test accounts of a platform back to a person who finished the first steps and has no data. */
+/**
+ * Puts both test accounts of a platform back to a person who finished the first steps and has no data, in English and the theme of the phone.
+ * The account reset keeps the language and the theme, and a seed part can change them, so a later flow would open in Portuguese (#3103).
+ */
 async function freshAccounts({ ports }, platform) {
   forgetSignIns(ports)
   const call = async (method, path, body, token) => {
@@ -329,11 +332,14 @@ async function freshAccounts({ ports }, platform) {
       await call("POST", "profile/reset", undefined, token)
       for (const path of ["onboarding", "tour", "import-prompt/dismiss"]) await call("PUT", `profile/${path}`, undefined, token)
       await call("PUT", "profile/marketing-consent", { enabled: false }, token)
+      await call("PUT", "profile/language", { language: "en" }, token)
+      await call("PUT", "profile/theme-preference", { themePreference: null }, token)
     }),
   )
 }
 
-const webEnvironment = (ports) => ({ ...process.env, API_BASE: `http://localhost:${ports.api}`, NEXT_PUBLIC_SITE_URL: `http://localhost:${ports.web}`, NEXT_PUBLIC_SENTRY_DSN: sentryDsn(ports), NEXT_TELEMETRY_DISABLED: "1" })
+// The production settings of the web app name the real API for live events, so a production build needs the local address here.
+export const webEnvironment = (ports) => ({ ...process.env, API_BASE: `http://localhost:${ports.api}`, NEXT_PUBLIC_EVENT_API_BASE: `http://localhost:${ports.api}`, NEXT_PUBLIC_SITE_URL: `http://localhost:${ports.web}`, NEXT_PUBLIC_SENTRY_DSN: sentryDsn(ports), NEXT_TELEMETRY_DISABLED: "1" })
 
 const buildWeb = ({ ports, ui }) => must(join(ui, "node_modules", ".bin", "turbo"), ["run", "build", "--filter=@orbit/web", "--env-mode=loose"], { cwd: ui, env: webEnvironment(ports) })
 
@@ -456,6 +462,8 @@ async function startMetro(target) {
       ORBIT_IOS_APP_STORE_ID: IOS_APP_STORE_ID,
       EXPO_PUBLIC_API_BASE: `http://localhost:${ports.api}`,
       EXPO_PUBLIC_SENTRY_DSN: sentryDsn(ports),
+      // The local API has the same filler Google client, so the Google button opens its page and a flow can finish it (#3098).
+      EXPO_PUBLIC_GOOGLE_CLIENT_ID: "local",
     },
   })
   // A Mac that runs the phones of several agents can take over two minutes to start Metro.
@@ -637,135 +645,203 @@ async function withMinimumVersion(target, platform, runFlow) {
   }
 }
 
-const BUSY_ANDROID_FLAG = "/data/local/tmp/orbit-busy-flag"
-const BUSY_ANDROID_FILE = "/data/local/tmp/orbit-busy-layout.sh"
-const BUSY_ANDROID_SCRIPT = [
-  'pids=""',
-  'tids=""',
-  "unpin() {",
-  `  for pid in $(pidof ${PHONE_APP} 2>/dev/null); do`,
-  '    taskset -p f "$pid" >/dev/null 2>&1',
-  "    for c in /proc/$pid/task/*/comm; do",
-  '      case $(cat "$c" 2>/dev/null) in',
-  '        mqt_v_js*) t=${c%/comm}; taskset -p f "${t##*/}" >/dev/null 2>&1 ;;',
-  "      esac",
-  "    done",
-  "  done",
-  '  for t in $tids; do taskset -p f "$t" >/dev/null 2>&1; done',
-  "}",
-  "cleanup() {",
-  `  rm -f ${BUSY_ANDROID_FLAG}`,
-  '  for p in $pids; do kill -9 "$p" 2>/dev/null; done',
-  "  unpin",
-  "}",
-  "trap cleanup EXIT INT TERM",
-  `touch ${BUSY_ANDROID_FLAG}`,
-  "pin() {",
-  `  for pid in $(pidof ${PHONE_APP} 2>/dev/null); do`,
-  '    taskset -p 1 "$pid" >/dev/null 2>&1',
-  '    tids="$tids $pid"',
-  "    for c in /proc/$pid/task/*/comm; do",
-  '      case $(cat "$c" 2>/dev/null) in',
-  '        mqt_v_js*) t=${c%/comm}; t=${t##*/}; taskset -p 1 "$t" >/dev/null 2>&1; tids="$tids $t" ;;',
-  "      esac",
-  "    done",
-  "  done",
-  "}",
-  "pin",
-  "i=0",
-  "while [ $i -lt 4 ]; do",
-  `  taskset 1 nice -n -20 sh -c 'while [ -e ${BUSY_ANDROID_FLAG} ]; do j=0; while [ $j -lt 5000 ]; do j=$((j + 1)); done; done' &`,
-  '  pids="$pids $!"',
-  "  i=$((i + 1))",
-  "done",
-  "echo READY",
-  "step=0",
-  `while [ -e ${BUSY_ANDROID_FLAG} ] && [ $step -lt 240 ]; do`,
-  "  pin",
-  '  for p in $pids; do kill -CONT "$p" 2>/dev/null; done',
-  "  sleep 0.75",
-  '  for p in $pids; do kill -STOP "$p" 2>/dev/null; done',
-  "  sleep 0.02",
-  "  step=$((step + 1))",
-  "done",
-].join("\n") + "\n"
+/** The code that the Google page of a flow gives back. The local API has a filler Google client, so its exchange refuses this code. */
+export const LOCAL_GOOGLE_CODE = "local-google-code"
 
-// Maestro asks this loopback fixture to stall Android UI and JS layout bursts past 500 ms while a sheet opens, for at most about 3 minutes, the longest wait of a busy flow.
-async function withBusyAndroid(target, platform, runFlow) {
-  if (platform !== "android") return await runFlow(["-e", "BUSY_ANDROID_FIXTURE="])
-  const serial = `emulator-${target.ports.emulatorPort}`
-  let load
-  const stopLoad = async () => {
-    run(ADB, ["-s", serial, "shell", `rm -f ${BUSY_ANDROID_FLAG} ${BUSY_ANDROID_FILE}`])
-    if (!load) return
-    const child = load
-    load = undefined
-    const closed = new Promise((done) => child.once("close", done))
-    await Promise.race([closed, sleep(3000)])
-    if (child.exitCode === null) child.kill("SIGKILL")
-  }
-  const server = createServer(async (request, response) => {
+/**
+ * The callback that Google sends to the app for the sign-in page on top of the screen: the `state` of the authorize URL that Chrome opened,
+ * with a code. `dumpsys` prints each activity intent in full, and the topmost task comes first. Null when no Google page is open.
+ */
+export function googleCallbackOf(activities) {
+  const page = /https:\/\/accounts\.google\.com\/o\/oauth2\/v2\/auth\?[^\s}]+/.exec(activities)
+  if (!page) return null
+  const authorize = new URL(page[0])
+  const state = authorize.searchParams.get("state")
+  const redirect = authorize.searchParams.get("redirect_uri")
+  if (!state || !redirect) return null
+  const callback = new URL(redirect)
+  callback.search = new URLSearchParams({ state, code: LOCAL_GOOGLE_CODE, scope: "openid email profile" }).toString()
+  return { state, url: callback.toString() }
+}
+
+// Maestro asks this loopback fixture to finish the Google page that Chrome shows: Google sends a person who chose an account to the
+// redirect URI, and Android gives that app link to Orbit. The local client is a filler, so Google itself only shows an error page.
+async function withGooglePage(target, platform, runFlow) {
+  if (platform !== "android") return await runFlow(["-e", "GOOGLE_PAGE_FIXTURE="])
+  const adb = (...args) => must(ADB, ["-s", `emulator-${target.ports.emulatorPort}`, ...args])
+  const server = createServer((request, response) => {
     try {
-      if (request.method === "POST" && request.url === "/busy-layout" && !load) {
-        spawnSync(ADB, ["-s", serial, "shell", `cat > ${BUSY_ANDROID_FILE}`], { input: BUSY_ANDROID_SCRIPT })
-        const child = spawn(ADB, ["-s", serial, "shell", `su 0 taskset 4 sh ${BUSY_ANDROID_FILE}`], { stdio: ["ignore", "pipe", "ignore"] })
-        load = child
-        await new Promise((ready, reject) => {
-          child.once("error", reject)
-          child.stdout.once("data", ready)
-        })
-        response.writeHead(204).end()
-      } else if (request.method === "POST" && request.url === "/normal-layout") {
-        await stopLoad()
-        response.writeHead(204).end()
-      } else {
-        response.writeHead(404).end()
-      }
+      if (request.method !== "POST" || request.url !== "/finish") return response.writeHead(404).end()
+      const callback = googleCallbackOf(adb("shell", "dumpsys", "activity", "activities"))
+      if (!callback) return response.writeHead(409).end("No Google page is open")
+      adb("shell", "am", "start", "-a", "android.intent.action.VIEW", "-d", `'${callback.url}'`, PHONE_APP)
+      response.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({ state: callback.state }))
     } catch (error) {
       response.writeHead(500).end(String(error))
     }
   })
   await new Promise((ready, reject) => server.once("error", reject).listen(0, "127.0.0.1", ready))
   try {
-    return await runFlow(["-e", `BUSY_ANDROID_FIXTURE=http://127.0.0.1:${server.address().port}`])
+    return await runFlow(["-e", `GOOGLE_PAGE_FIXTURE=http://127.0.0.1:${server.address().port}`])
   } finally {
     await new Promise((closed) => server.close(closed))
-    await stopLoad()
+  }
+}
+
+/** The Metro manifest with the bundle of `deadPort`, so the development build loads a manifest and then finds no server for its bundle. */
+const withDeadBundle = (manifest, metroPort, deadPort) => manifest.replace(new RegExp(`(//(?:127\\.0\\.0\\.1|localhost)):${metroPort}/`, "g"), `$1:${deadPort}/`)
+
+// Maestro opens the development build on this loopback fixture, which serves the manifest of Metro with a bundle URL where nothing listens.
+// The iPhone then shows the red screen "Could not connect to development server." of React Native, as when Metro stalls under load (#3100).
+async function withDeadDevServer(target, platform, runFlow) {
+  if (platform !== "ios") return await runFlow(["-e", "DEAD_SERVER_LINK="])
+  const { ports } = target
+  const closed = createServer()
+  await new Promise((ready, reject) => closed.once("error", reject).listen(0, "127.0.0.1", ready))
+  const deadPort = closed.address().port
+  await new Promise((done) => closed.close(done))
+  const server = createServer(async (request, response) => {
+    try {
+      const headers = Object.fromEntries(["accept", "expo-platform", "expo-dev-client-id"].filter((name) => request.headers[name]).map((name) => [name, request.headers[name]]))
+      const manifest = await fetch(`http://127.0.0.1:${ports.metro}${request.url}`, { method: request.method, headers })
+      const kept = [...manifest.headers].filter(([name]) => !["content-length", "content-encoding", "transfer-encoding", "connection"].includes(name))
+      response.writeHead(manifest.status, Object.fromEntries(kept)).end(withDeadBundle(await manifest.text(), ports.metro, deadPort))
+    } catch (error) {
+      response.writeHead(500).end(String(error))
+    }
+  })
+  await new Promise((ready, reject) => server.once("error", reject).listen(0, "127.0.0.1", ready))
+  try {
+    const link = `exp+orbit://expo-development-client/?url=${encodeURIComponent(`http://localhost:${server.address().port}`)}&disableOnboarding=1`
+    return await runFlow(["-e", `DEAD_SERVER_LINK=${link}`])
+  } finally {
+    await new Promise((done) => server.close(done))
   }
 }
 
 /** Runs Maestro flows on one phone of the slot. Each flow starts on a fresh app. */
 async function phoneFlow(target, platform, files) {
-  const { ports, state } = target
-  const device = platform === "android" ? `emulator-${ports.emulatorPort}` : must("xcrun", ["simctl", "getenv", ports.simulator, "SIMULATOR_UDID"], { env: { ...process.env, ...PHONE_ENV } })
+  const device = platform === "android" ? `emulator-${target.ports.emulatorPort}` : must("xcrun", ["simctl", "getenv", target.ports.simulator, "SIMULATOR_UDID"], { env: { ...process.env, ...PHONE_ENV } })
   let failed = 0
   for (const file of files) {
     await freshAccounts(target, platform)
     openFresh[platform](target)
-    const output = join(state, "flows", platform, basename(file, ".yaml"))
-    rmSync(output, { recursive: true, force: true })
-    const runFlow = (fixture = []) => new Promise((resolve, reject) => {
-      const child = spawn("maestro", ["--device", device, "test", "-e", `EMAIL=${TEST_ACCOUNTS[platform].email}`, "-e", `PRO_EMAIL=${TEST_ACCOUNTS[platform].proEmail}`, "-e", `CODE=${TEST_CODE}`, "-e", `API=http://localhost:${ports.api}`, "-e", `SENTRY=http://localhost:${ports.sentry}`, ...fixture, "--test-output-dir", output, file], {
-        env: { ...process.env, ...PHONE_ENV, MAESTRO_CLI_NO_ANALYTICS: "1" },
-      })
-      let stdout = ""
-      let stderr = ""
-      child.stdout.on("data", (chunk) => { stdout += chunk })
-      child.stderr.on("data", (chunk) => { stderr += chunk })
-      child.once("error", reject)
-      child.once("close", (status) => resolve({ status, stdout, stderr }))
-    })
-    const tags = phoneFlowTags(file)
-    const result = tags.includes("minimum-version")
-      ? await withMinimumVersion(target, platform, runFlow)
-      : tags.includes("busy-android")
-        ? await withBusyAndroid(target, platform, runFlow)
-        : await runFlow()
-    const steps = result.stdout.split("\n").filter((line) => /COMPLETED|FAILED|rror/.test(line))
-    if (result.status !== 0) failed += 1
-    console.log(`${result.status === 0 ? "pass" : "FAIL"} ${platform} ${file}\n${result.status === 0 ? "" : `${steps.slice(-8).join("\n")}\n${result.stderr.slice(-800)}\nPictures: ${output}`}`)
+    const monthEnd = platform === "android" && readFileSync(file, "utf8").includes("parts/next-weekday.js") ? toMonthEnd(device) : null
+    try {
+      failed += await runPhoneFlow(target, platform, device, file, monthEnd ?? {})
+    } finally {
+      monthEnd?.stop()
+    }
   }
   process.exitCode = failed ? 1 : 0
+}
+
+/**
+ * A flow that picks the next weekday with `parts/next-weekday.js` meets the next month only on the last days of a month (#3113),
+ * so on Android the phone moves to the last day of the next month, and the iPhone keeps the real day: each run covers both cases.
+ * The phone moves when the flow typed its first text after sign-in, far from the save and from the calendar, because the API keeps
+ * its own day: a phone that is ahead of the API at sign-in reads each 15 minute token as expired and refreshes it every 30 seconds.
+ * `TODAY` gives the script that day, because the script runs with the clock of the computer.
+ * The simulator has the clock of the Mac, which the other slots share.
+ */
+function toMonthEnd(device) {
+  const [year, month] = phoneShell(device, "date", "+%Y-%m").split("-").map(Number)
+  const end = new Date(year, month + 1, 0)
+  let moved = false
+  return {
+    extra: ["-e", `TODAY=${end.getFullYear()}-${two(end.getMonth() + 1)}-${two(end.getDate())}`],
+    onOutput(text) {
+      if (moved || !/Run parts\/sign-in\.yaml\.\.\. COMPLETED[\s\S]*\nInput text .*COMPLETED/.test(text)) return
+      moved = true
+      phoneShell(device, "settings", "put", "global", "auto_time", "0")
+      phoneShell(device, "su", "0", "date", `${two(end.getMonth() + 1)}${two(end.getDate())}1200${end.getFullYear()}.00`)
+    },
+    stop() {
+      if (moved) backToHostClock(device)
+    },
+  }
+}
+
+const phoneShell = (device, ...args) => must(ADB, ["-s", device, "shell", ...args])
+const two = (value) => String(value).padStart(2, "0")
+
+function backToHostClock(device) {
+  const now = new Date()
+  phoneShell(device, "su", "0", "date", `${two(now.getMonth() + 1)}${two(now.getDate())}${two(now.getHours())}${two(now.getMinutes())}${now.getFullYear()}.${two(now.getSeconds())}`)
+  phoneShell(device, "settings", "put", "global", "auto_time", "1")
+}
+
+/** The days that a `clock-ahead` flow puts the Android clock ahead of the API, and the seconds that the API then takes for each refresh. */
+export const CLOCK_AHEAD_DAYS = 3
+export const SLOW_REFRESH_MS = 25_000
+
+/**
+ * A phone whose clock runs days ahead of the API, with an API under load that answers a refresh after the 10 second wait of the app (#3115).
+ * The phone reaches the API through this loopback proxy, which holds each refresh and passes every other request on at once.
+ * The simulator has the clock of the Mac, which the other slots share, so the iPhone keeps the real day.
+ */
+async function withClockAhead(target, platform, device, runFlow) {
+  if (platform !== "android") return await runFlow()
+  const { ports } = target
+  const server = createServer((request, response) => {
+    const forward = () => {
+      const upstream = httpRequest({ host: "127.0.0.1", port: ports.api, path: request.url, method: request.method, headers: request.headers }, (answer) => {
+        response.writeHead(answer.statusCode ?? 502, answer.headers)
+        answer.pipe(response)
+      })
+      upstream.once("error", (error) => response.headersSent ? response.destroy() : response.writeHead(502).end(String(error)))
+      request.pipe(upstream)
+    }
+    if (request.method === "POST" && request.url?.startsWith("/api/auth/refresh")) setTimeout(forward, SLOW_REFRESH_MS)
+    else forward()
+  })
+  await new Promise((ready, reject) => server.once("error", reject).listen(0, "127.0.0.1", ready))
+  const ahead = new Date(Date.now() + CLOCK_AHEAD_DAYS * 86_400_000)
+  try {
+    must(ADB, ["-s", device, "reverse", `tcp:${ports.api}`, `tcp:${server.address().port}`])
+    phoneShell(device, "settings", "put", "global", "auto_time", "0")
+    phoneShell(device, "su", "0", "date", `${two(ahead.getMonth() + 1)}${two(ahead.getDate())}${two(ahead.getHours())}${two(ahead.getMinutes())}${ahead.getFullYear()}.${two(ahead.getSeconds())}`)
+    return await runFlow()
+  } finally {
+    backToHostClock(device)
+    run(ADB, ["-s", device, "reverse", `tcp:${ports.api}`, `tcp:${ports.api}`])
+    server.closeAllConnections()
+    await new Promise((closed) => server.close(closed))
+  }
+}
+
+/** Runs one Maestro flow and gives 1 when it fails. */
+async function runPhoneFlow(target, platform, device, file, { extra = [], onOutput = () => {} }) {
+  const { ports, state } = target
+  const output = join(state, "flows", platform, basename(file, ".yaml"))
+  rmSync(output, { recursive: true, force: true })
+  const runFlow = (fixture = []) => new Promise((resolve, reject) => {
+    const child = spawn("maestro", ["--device", device, "test", "-e", `EMAIL=${TEST_ACCOUNTS[platform].email}`, "-e", `PRO_EMAIL=${TEST_ACCOUNTS[platform].proEmail}`, "-e", `CODE=${TEST_CODE}`, "-e", `API=http://localhost:${ports.api}`, "-e", `SENTRY=http://localhost:${ports.sentry}`, ...extra, ...fixture, "--test-output-dir", output, file], {
+      env: { ...process.env, ...PHONE_ENV, MAESTRO_CLI_NO_ANALYTICS: "1" },
+    })
+    let stdout = ""
+    let stderr = ""
+    child.stdout.on("data", (chunk) => {
+      stdout += chunk
+      onOutput(stdout)
+    })
+    child.stderr.on("data", (chunk) => { stderr += chunk })
+    child.once("error", reject)
+    child.once("close", (status) => resolve({ status, stdout, stderr }))
+  })
+  const tags = phoneFlowTags(file)
+  const result = tags.includes("minimum-version")
+    ? await withMinimumVersion(target, platform, runFlow)
+    : tags.includes("google-page")
+      ? await withGooglePage(target, platform, runFlow)
+      : tags.includes("dead-dev-server")
+        ? await withDeadDevServer(target, platform, runFlow)
+        : tags.includes("clock-ahead")
+          ? await withClockAhead(target, platform, device, runFlow)
+          : await runFlow()
+  const steps = result.stdout.split("\n").filter((line) => /COMPLETED|FAILED|rror/.test(line))
+  console.log(`${result.status === 0 ? "pass" : "FAIL"} ${platform} ${file}\n${result.status === 0 ? "" : `${steps.slice(-8).join("\n")}\n${result.stderr.slice(-800)}\nPictures: ${output}`}`)
+  return result.status === 0 ? 0 : 1
 }
 
 function downPhones(target) {

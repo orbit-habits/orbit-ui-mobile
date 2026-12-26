@@ -48,7 +48,7 @@ function props(screen: { step?: number; phrase?: string; name?: string }): Guide
     proposed: false, correcting: false, atLimit: false, allowance: 5, createFailed: false, creating: false, suggestionPending: false, phraseReads: 0, reminderDecision: 'idle',
     reminderState: 'ask', createdTitle: '', onAccount: noop, onSentence: noop, onContinueWhat: noop, onStarter: noop, onCorrect: noop, onToggleDay: noop, onTime: noop,
     onMode: noop, onFrequencyUnit: noop, onQuantity: noop, onIntervalWeeks: noop, onSave: noop, onAllow: noop, onContinueWithout: noop, onEditSchedule: noop,
-    habitEmoji: '', emojiProposed: false, onEmoji: noop, completionPending: false, offline: false, notices: null, onBack: noop, onSkip: noop, leaveFailed: false, open: true, ended: false, onEndedDismiss: noop,
+    habitEmoji: '', emojiProposed: false, onEmoji: noop, offline: false, notices: null, onBack: noop, onSkip: noop, leaveFailed: false, open: true, ended: false, onEndedDismiss: noop,
   }
 }
 

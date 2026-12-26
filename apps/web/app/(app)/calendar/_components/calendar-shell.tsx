@@ -14,7 +14,7 @@ import { Input } from '@/components/ui/input'
 import { PillButton } from '@/components/ui/pill-button'
 import { Answers } from '@/components/kit/answers'
 import { DayMark } from '@/components/calendar/day-mark'
-import { formatAPIDate, formatCalendarMonthHeading, formatLocaleDate, parseAPIDate, resolveCalendarJumpPhrase, type CalendarDayMark } from '@orbit/shared/utils'
+import { getDateTimeFormat, formatAPIDate, formatCalendarMonthHeading, formatLocaleDate, parseAPIDate, resolveCalendarJumpPhrase, type CalendarDayMark } from '@orbit/shared/utils'
 
 interface CalendarTurnProps extends CalendarHeaderNavigationProps {
   onSelectDate?: (date: string) => void
@@ -25,7 +25,7 @@ export function CalendarTurn({ currentMonth, todayKey, isTodaySelected = false, 
   const t = useTranslations()
   const locale = useLocale()
   const heading = formatCalendarMonthHeading(currentMonth, todayKey, locale)
-  const longMonth = new Intl.DateTimeFormat(locale, { month: 'long' }).format(currentMonth)
+  const longMonth = getDateTimeFormat(locale, { month: 'long' }).format(currentMonth)
   const monthTitle = longMonth.charAt(0).toUpperCase() + longMonth.slice(1)
   const monthName = [monthTitle, heading.year].filter(Boolean).join(' ')
   const returnToToday = () => { if (!isTodaySelected) (period?.onCurrent ?? onCurrentMonth)() }
@@ -80,14 +80,14 @@ export function CalendarPicker({ currentMonth, todayKey, onCurrentMonth, onSelec
               label={t('calendar.monthPickerQuestion')}
               options={[{ value: 'today', label: t('dates.today') }, { value: 'tomorrow', label: t('dates.tomorrow') }, { value: 'last', label: t('calendar.monthPickerLastMonth') }]}
               value={null}
-              onChange={(value) => go(() => (value === 'today' ? onCurrentMonth() : value === 'tomorrow' ? onSelectDate?.(formatAPIDate(addDays(today, 1))) : onSelectMonth(lastMonth.getMonth(), lastMonth.getFullYear())))}
+              onChange={(value, via) => { if (via !== 'arrow') go(() => (value === 'today' ? onCurrentMonth() : value === 'tomorrow' ? onSelectDate?.(formatAPIDate(addDays(today, 1))) : onSelectMonth(lastMonth.getMonth(), lastMonth.getFullYear()))) }}
             />
             <div className="flex items-center gap-1">
               <button type="button" className="k-ib" aria-label={t('common.previous')} onClick={() => setYear(year - 1)}><ChevronLeft size={20} strokeWidth={2} aria-hidden="true" /></button>
               <span aria-live="polite" style={{ minWidth: '3.5em', textAlign: 'center' }}>{year}</span>
               <button type="button" className="k-ib" aria-label={t('common.next')} onClick={() => setYear(year + 1)}><ChevronRight size={20} strokeWidth={2} aria-hidden="true" /></button>
             </div>
-            <Answers label={t('calendar.monthPicker')} options={months} value={year === currentMonth.getFullYear() ? String(currentMonth.getMonth()) : null} onChange={(value) => go(() => onSelectMonth(Number(value), year))} />
+            <Answers label={t('calendar.monthPicker')} options={months} value={year === currentMonth.getFullYear() ? String(currentMonth.getMonth()) : null} onChange={(value, via) => { if (via !== 'arrow') go(() => onSelectMonth(Number(value), year)) }} />
             <Input label={t('calendar.monthPickerTyped')} value={phrase} placeholder={t('calendar.monthPickerTypedPlaceholder')} autoComplete="off"
               onChange={(value) => { setPhrase(value); setUnresolved(false) }} onSubmit={submit}
               error={unresolved ? t('calendar.monthPickerTypedUnresolved') : undefined} />

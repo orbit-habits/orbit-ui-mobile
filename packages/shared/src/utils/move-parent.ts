@@ -139,8 +139,7 @@ interface MoveParentOptionsDeps {
   t: (key: string, params?: Record<string, number>) => string
 }
 
-/** Depth of a habit in the tree (0 = top level), by walking parent links. */
-export function getHabitDepth(
+function getHabitDepth(
   habitsById: ReadonlyMap<string, NormalizedHabit>,
   habitId: string,
 ): number {
@@ -153,8 +152,7 @@ export function getHabitDepth(
   return depth
 }
 
-/** Deepest depth reachable below (and including) a habit, given a base depth. */
-export function getSubtreeMaxDepth(
+function getSubtreeMaxDepth(
   getChildren: (habitId: string) => NormalizedHabit[],
   habitId: string,
   baseDepth: number,
@@ -168,8 +166,7 @@ export function getSubtreeMaxDepth(
   return max
 }
 
-/** Whether candidateId sits anywhere below ancestorId in the tree. */
-export function isHabitDescendant(
+function isHabitDescendant(
   habitsById: ReadonlyMap<string, NormalizedHabit>,
   candidateId: string,
   ancestorId: string,
@@ -231,9 +228,9 @@ export function buildMoveParentOptions(
 
   const ids = typeof movingHabitId === 'string' ? [movingHabitId] : movingHabitId
   const checkSelection = typeof movingHabitId === 'string' ? null : createMoveSelectionCheck(deps, ids)
+  const sharedParentId = deps.selectionOnly ? undefined : getSharedMoveParentId(deps.habitsById, ids)
   const validateSelection = (target: string | null) => {
-    const parents = ids.map((id) => deps.habitsById.get(id)?.parentId)
-    if (!deps.selectionOnly && parents.length > 0 && parents.every((parent) => parent !== undefined && parent === target)) {
+    if (sharedParentId !== undefined && sharedParentId === target) {
       return { valid: false, reason: t(ids.length > 1
         ? 'habits.moveParent.invalidCurrentParentMany' : 'habits.moveParent.invalidCurrentParent') }
     }

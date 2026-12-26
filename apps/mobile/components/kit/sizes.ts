@@ -1,7 +1,7 @@
 /** The places of the redesign, in points of a phone of 390. A small phone has its own value where the parts would not fit. */
 export const SIZES = {
   top: { height: 48, heightSmall: 44, side: 14, sideSmall: 10, views: 12, step: 6 },
-  ways: { row: 8, column: 24, top: 14, topSmall: 8, bottom: 40, bottomSmall: 30, desk: 6 },
+  ways: { next: 56, row: 8, column: 24, top: 14, topSmall: 8, bottom: 40, bottomSmall: 30, desk: 6 },
   ask: { top: 18, topSmall: 8, gap: 12 },
   desk: { top: 24, topSmall: 18, bottom: 38, bottomSmall: 28, gap: 14, gapSmall: 8, rise: 60 },
   scroll: { top: 10, bottom: 28 },

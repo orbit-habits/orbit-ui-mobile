@@ -100,7 +100,7 @@ const freeStatus: SubscriptionStatus = {
   subscriptionInterval: null, source: null, lapseReason: null, subscriptionEndedAtUtc: null,
 }
 const proStatus: SubscriptionStatus = {
-  ...freeStatus, plan: 'pro', hasProAccess: true, planExpiresAt: '2026-10-01T01:30:00Z', aiMessagesLimit: 250,
+  ...freeStatus, plan: 'pro', hasProAccess: true, planExpiresAt: '2026-10-01T01:30:00Z', aiMessagesLimit: 100,
   aiMessagesPeriod: 'week', subscriptionInterval: 'yearly', source: 'play',
 }
 const plans: SubscriptionPlans = {
@@ -212,7 +212,7 @@ describe('the plans of the Android upgrade route', () => {
   })
 
   it('keeps the weekly renewal line of a person on a weekly allowance', () => {
-    mocks.status = { ...freeStatus, plan: 'pro', hasProAccess: true, isTrialActive: true, trialEndsAt: '2026-09-20T12:00:00Z', aiMessagesLimit: 250, aiMessagesPeriod: 'week', aiMessagesResetsAt: '2026-09-16T15:00:00Z' }
+    mocks.status = { ...freeStatus, plan: 'pro', hasProAccess: true, isTrialActive: true, trialEndsAt: '2026-09-20T12:00:00Z', aiMessagesLimit: 100, aiMessagesPeriod: 'week', aiMessagesResetsAt: '2026-09-16T15:00:00Z' }
     const tree = renderNavigation(<UpgradeScreen />)
     expect(screenText(tree)).toContain('Resets Wednesday.')
     tree.unmount()
@@ -354,7 +354,7 @@ describe('the dashboards and the notices of the Android route', () => {
     expect(text).toContain('Visa ending in 4242')
     expect(text).toContain('Expires 12/2028')
     expect(text).toContain('Renewal')
-    expect(text).toContain('40 of 250')
+    expect(text).toContain('40 of 100')
     expect(text).toContain('Open the Stripe portal')
     expect(tree.hosts().some((node) => typeof node.props.accessibilityLabel === 'string' && node.props.accessibilityLabel.startsWith('Download the invoice from') && node.props.onPress !== undefined)).toBe(true)
     expect(byTestId(tree, 'upgrade-block')).toBeUndefined()

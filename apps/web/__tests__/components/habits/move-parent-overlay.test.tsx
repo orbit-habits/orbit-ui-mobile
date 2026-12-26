@@ -230,6 +230,15 @@ async function openedAtCurrentParent(page: Page) {
   }, undefined, { timeout: 2000 })
 }
 
+async function filledRoundTheScreen(page: Page) {
+  const current = () => page.evaluate(() => document.querySelector('[data-current-parent="true"]')!.getBoundingClientRect().top)
+  const mounted = () => page.evaluate(() => document.querySelectorAll('[data-move-parent-destinations] [data-row-key]').length)
+  const opened = await current()
+  let last = -1
+  await expect.poll(async () => { const before = last; last = await mounted(); return last === before }, { interval: 150 }).toBe(true)
+  expect(Math.abs(await current() - opened), 'the row in view stays while the rows round the screen come').toBeLessThanOrEqual(1)
+}
+
 describe('bulk move footer geometry in Chromium', () => {
   let browserLaunch: BrowserLaunch | undefined
   let browser: Browser
@@ -256,8 +265,8 @@ describe('bulk move footer geometry in Chromium', () => {
         const [error, setError] = useState(null);
         const options = [{ id: null, label: t('habits.moveParent.toRoot'), emoji: null, depth: 0,
           childCount: 0, disabled: parent === null, reason: parent === null ? t('habits.moveParent.invalidCurrentParent') : null },
-          ...Array.from({ length: 40 }, (_, index) => ({ id: 'p' + index, label: 'Parent ' + index,
-            emoji: null, depth: index === 19 ? 1 : index === 20 ? 2 : 0, childCount: 0,
+          ...Array.from({ length: 40 }, (_, index) => ({ id: 'p' + index, label: 'Parent ' + index + (root.dataset.long && index % 3 === 0 ? ' with a long name that a person wrote for the place of many small habits' : ''),
+            emoji: null, depth: index === 19 ? 1 : index === 20 ? 2 : 0, childCount: root.dataset.long && index % 2 === 0 ? 3 : 0,
             disabled: 'p' + index === parent, reason: 'p' + index === parent ? t('habits.moveParent.invalidCurrentParent') : null }))];
         return <MoveParentOverlay t={t} open isMoving={false} movingHabitTitle="Reading"
           movingHabitCount={root.dataset.count ? Number(root.dataset.count) : undefined}
@@ -297,6 +306,35 @@ describe('bulk move footer geometry in Chromium', () => {
     } finally { await page.close() }
   })
 
+  it.each([{ width: 360, long: '' }, { width: 360, long: 'yes' }, { width: 1336, long: 'yes' }])('keeps the current parent at one place in each picture at $width with long names "$long"', async ({ width, long }) => {
+    const page = await browser.newPage({ viewport: { width, height: 800 }, reducedMotion: 'reduce' })
+    try {
+      const declarations = Object.entries(resolveWebThemeVariables('orange', 'dark')).map(([key, value]) => `${key}:${value};`).join('')
+      await page.setContent(`<style>${stylesheet}:root{${declarations}}</style><div id="root" data-parent="p20" data-long="${long}" data-locale="en"></div>`)
+      await (await import('@/__tests__/support/app-fonts')).loadAppFonts(page)
+      await page.evaluate(() => {
+        const seen: number[] = []
+        Object.assign(window, { seen })
+        // WHY: the browser takes the place of an intersection after each size observer and before it paints, so this is the place that a person sees. https://html.spec.whatwg.org/multipage/webappapis.html#update-the-rendering
+        const lookAtPicture = () => requestAnimationFrame(() => {
+          const row = document.querySelector('[data-current-parent="true"]')
+          const picture = new IntersectionObserver(([entry]) => {
+            seen.push(Math.round(entry!.boundingClientRect.top))
+            picture.disconnect()
+          })
+          if (row) picture.observe(row)
+          lookAtPicture()
+        })
+        lookAtPicture()
+      })
+      await page.addScriptTag({ content: pickerScript })
+      await openedAtCurrentParent(page)
+      await page.waitForFunction(() => (window as unknown as { seen: number[] }).seen.length >= 30)
+      const seen = await page.evaluate(() => (window as unknown as { seen: number[] }).seen)
+      expect(Math.max(...seen) - Math.min(...seen), seen.join(' ')).toBeLessThanOrEqual(1)
+    } finally { await page.close() }
+  })
+
   it.each([{ mode: 'dark', locale: 'en' }, { mode: 'light', locale: 'pt-BR' }])(
     'keeps the empty live region out of the $locale picker spacing in $mode', async ({ mode, locale }) => {
       const page = await browser.newPage({ viewport: { width: 412, height: 915 }, reducedMotion: 'reduce' })
@@ -308,13 +346,14 @@ describe('bulk move footer geometry in Chromium', () => {
         const dialog = page.getByRole('dialog')
         await dialog.waitFor({ state: 'visible' })
         await openedAtCurrentParent(page)
+        await filledRoundTheScreen(page)
         const status = dialog.getByRole('status')
         const measure = () => dialog.evaluate((element) => {
           const group = element.querySelector('[role="radiogroup"]')!
           const status = element.querySelector('[role="status"]')!
           const content = status.parentElement!
           return { trailingSpace: content.getBoundingClientRect().bottom - group.getBoundingClientRect().bottom,
-            groupTop: group.getBoundingClientRect().top, contentTop: content.getBoundingClientRect().top,
+            rowTop: element.querySelector('[data-current-parent="true"]')!.getBoundingClientRect().top,
             statusPosition: getComputedStyle(status).position }
         })
         const before = await measure()
@@ -327,8 +366,7 @@ describe('bulk move footer geometry in Chromium', () => {
         expect(await status.getAttribute('data-original-region')).toBe('true')
         const after = await measure()
         expect(after.statusPosition).toBe('static')
-        expect(after.groupTop).toBeCloseTo(before.groupTop, 0)
-        expect(after.contentTop).toBeCloseTo(before.contentTop, 0)
+        expect(after.rowTop).toBeCloseTo(before.rowTop, 0)
         expect(after.trailingSpace).toBeGreaterThan(8)
       } finally { await page.close() }
     },

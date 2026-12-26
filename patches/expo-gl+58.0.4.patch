@@ -45,3 +45,78 @@ index 082c40f..93b9aef 100644
      }
  
      private void deinitEGL() {
+diff --git a/node_modules/expo-gl/build/GLView.js b/node_modules/expo-gl/build/GLView.js
+index 65382a5..3823b2d 100644
+--- a/node_modules/expo-gl/build/GLView.js
++++ b/node_modules/expo-gl/build/GLView.js
+@@ -82,6 +82,8 @@ export function getWorkletContext(contextId) {
+         this.nativeRef = nativeRef;
+     };
+     _onSurfaceCreate = ({ nativeEvent: { exglCtxId } })=>{
++        // A device with no OpenGL ES has no context to give, so the app keeps its own stand-in.
++        if (!global.__EXGLContexts?.[String(exglCtxId)]) return;
+         const gl = getGl(exglCtxId);
+         this.exglCtxId = exglCtxId;
+         if (this.props.onContextCreate) {
+diff --git a/node_modules/expo-gl/common/EXGLNativeContext.cpp b/node_modules/expo-gl/common/EXGLNativeContext.cpp
+index 5532ec1..89d8b0f 100644
+--- a/node_modules/expo-gl/common/EXGLNativeContext.cpp
++++ b/node_modules/expo-gl/common/EXGLNativeContext.cpp
+@@ -139,9 +139,16 @@ void EXGLContext::tryRegisterOnJSRuntimeDestroy(jsi::Runtime &runtime) {
+ 
+ glesContext EXGLContext::prepareOpenGLESContext() {
+   glesContext result;
++  bool canDraw = true;
+   // Clear everything to initial values
+   addBlockingToNextBatch([&] {
+-    std::string version = reinterpret_cast<const char *>(glGetString(GL_VERSION));
++    // A device with no OpenGL ES, such as a virtual iPhone, has no current context, and glGetString answers null.
++    const GLubyte *versionText = glGetString(GL_VERSION);
++    if (versionText == nullptr) {
++      canDraw = false;
++      return;
++    }
++    std::string version = reinterpret_cast<const char *>(versionText);
+     double glesVersion = strtod(version.substr(10).c_str(), 0);
+     this->supportsWebGL2 = glesVersion >= 3.0;
+ 
+@@ -168,6 +175,9 @@ glesContext EXGLContext::prepareOpenGLESContext() {
+       result.viewportHeight = 150;
+     }
+   });
++  if (!canDraw) {
++    throw std::runtime_error("this device has no OpenGL ES");
++  }
+   return result;
+ }
+ 
+@@ -178,7 +188,11 @@ void EXGLContext::maybeReadAndCacheSupportedExtensions() {
+       glGetIntegerv(GL_NUM_EXTENSIONS, &numExtensions);
+ 
+       for (auto i = 0; i < numExtensions; i++) {
+-        std::string extensionName(reinterpret_cast<const char *>(glGetStringi(GL_EXTENSIONS, i)));
++        const GLubyte *extensionText = glGetStringi(GL_EXTENSIONS, i);
++        if (extensionText == nullptr) {
++          continue;
++        }
++        std::string extensionName(reinterpret_cast<const char *>(extensionText));
+ 
+         // OpenGL ES prefixes extension names with `GL_`, need to trim this.
+         if (extensionName.substr(0, 3) == "GL_") {
+diff --git a/node_modules/expo-gl/common/EXWebGLMethods.cpp b/node_modules/expo-gl/common/EXWebGLMethods.cpp
+index ed8212d..d42e70c 100644
+--- a/node_modules/expo-gl/common/EXWebGLMethods.cpp
++++ b/node_modules/expo-gl/common/EXWebGLMethods.cpp
+@@ -140,8 +140,11 @@ NATIVE_METHOD(getParameter) {
+     case GL_SHADING_LANGUAGE_VERSION:
+     case GL_VENDOR:
+     case GL_VERSION: {
+-      const GLubyte *glStr;
++      const GLubyte *glStr = nullptr;
+       ctx->addBlockingToNextBatch([&] { glStr = glGetString(pname); });
++      if (glStr == nullptr) {
++        return nullptr;
++      }
+       return jsi::String::createFromUtf8(
+         runtime, std::string(reinterpret_cast<const char *>(glStr)));
+     }

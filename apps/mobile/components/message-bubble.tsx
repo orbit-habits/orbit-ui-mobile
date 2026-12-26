@@ -8,7 +8,7 @@ import { ArrowUpRight } from "@/components/ui/icons";
 import { SPACING, TOUCH_TARGET_MIN } from "@orbit/shared/theme";
 import { useTranslation } from "react-i18next";
 import type { MessageBubbleProps } from "@orbit/shared/chat";
-import { getMessageBubbleView, getMessageBubbleOperations } from '@orbit/shared/chat'
+import { getMessageBubbleView, getMessageBubbleOperations, isLongRequest, requestLines, REQUEST_LINES } from '@orbit/shared/chat'
 
 import { useChatStore } from '@/stores/chat-store'
 import { ActionChips } from "@/components/chat/action-chips";
@@ -21,6 +21,22 @@ import { Markdown } from "@/components/ui/markdown";
 import { createTokensV2, kitType } from '@/lib/theme'
 import { useAppTheme } from "@/lib/use-app-theme";
 import { MotionPressable } from '@/components/ui/motion-pressable'
+import { Press } from '@/components/kit/press'
+import { useScreen } from '@/components/kit/use-screen'
+
+const REQUEST_LETTER = 8.2
+
+function PersonRequest({ text, styles }: Readonly<{ text: string; styles: ReturnType<typeof createStyles> }>) {
+  const { t } = useTranslation()
+  const { width, margin, fontScale } = useScreen()
+  const [open, setOpen] = useState(false)
+  if (!isLongRequest(text)) return <Text selectable style={styles.me}>{text}</Text>
+  const closes = requestLines(text, (width - margin * 2) / (REQUEST_LETTER * fontScale)) > REQUEST_LINES
+  return <>
+    <Text selectable={open || !closes} numberOfLines={open || !closes ? undefined : REQUEST_LINES} style={styles.meLong}>{text}</Text>
+    {closes ? <Press accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={() => setOpen(!open)} style={styles.requestToggle}><Text style={styles.requestToggleWord}>{t(open ? 'chat.request.showLess' : 'chat.request.showAll')}</Text></Press> : null}
+  </>
+}
 
 function MessageProse({ message, sourceText, styles, showImage }: Readonly<{
   message: MessageBubbleProps['message'];
@@ -45,7 +61,7 @@ function MessageProse({ message, sourceText, styles, showImage }: Readonly<{
         />
       )}
 
-      {isUser ? <Text selectable style={styles.me}>{sourceText}</Text> : <Markdown tone="thread" copyableBlocks>
+      {isUser ? <PersonRequest text={sourceText} styles={styles} /> : <Markdown tone="thread" copyableBlocks>
         {sourceText}
       </Markdown>}
     </View>
@@ -62,19 +78,12 @@ export function MessageBubble(props: Readonly<MessageBubbleProps>) {
     [currentScheme, currentTheme],
   );
   const styles = useMemo(() => createStyles(tokens), [tokens]);
-  const [dismissedBreakdowns, setDismissedBreakdowns] = useState<Set<string>>(
-    new Set(),
-  );
-
-  const { isUser, parts, showUnreadableReply, showOperationUpdate, relatedSurfaces, nonSuggestionActions, suggestions, outcomes } = getMessageBubbleView(props, dismissedBreakdowns)
+  const { isUser, parts, showUnreadableReply, showOperationUpdate, relatedSurfaces, nonSuggestionActions, suggestions, outcomes } = getMessageBubbleView(props)
   const operations = getMessageBubbleOperations(props, useChatStore.getState().transitionMessage)
   const operationOffset = parts.length
   const operationCount = suggestions.length + operations.clarifications.length + operations.pendingOperations.length + (outcomes.length > 0 ? 1 : 0)
   const [mountedStreaming] = useState(props.isStreaming === true)
   const animateProse = animateEntry && (props.isStreaming === true || !mountedStreaming)
-  function dismissBreakdown(key: string) {
-    setDismissedBreakdowns(previous => new Set([...previous, key]))
-  }
 
   const senderLabel = isUser ? t("chat.senderYou") : t("chat.senderOrbit");
   const containerStyle = [
@@ -90,7 +99,7 @@ export function MessageBubble(props: Readonly<MessageBubbleProps>) {
         {!isUser && suggestions.length > 0 && (
           <View style={styles.breakdownContainer}>
             {suggestions.map(({ key, ...suggestion }, index) => <ConversationReveal key={key} animate={animateEntry} index={operationOffset + index}><BreakdownSuggestion {...suggestion}
-              onConfirmed={() => onBreakdownConfirmed?.()} onCancelled={() => dismissBreakdown(key)} /></ConversationReveal>)}
+              onConfirmed={() => onBreakdownConfirmed?.()} /></ConversationReveal>)}
           </View>
         )}
 
@@ -197,6 +206,9 @@ function createStyles(tokens: AppTokens) {
     },
     userBubble: {},
     me: { fontFamily: kitType.bandTitle.fontFamily, fontSize: 23, lineHeight: 28, letterSpacing: -0.7, color: tokens.fg1 },
+    meLong: { fontFamily: 'Geist_500Medium', fontSize: 17, lineHeight: 24, color: tokens.fg1 },
+    requestToggle: { alignSelf: 'flex-start', minHeight: TOUCH_TARGET_MIN, justifyContent: 'center' },
+    requestToggleWord: { fontFamily: 'Geist_500Medium', fontSize: 15, color: tokens.fg3 },
     aiBubble: {
       maxWidth: "100%",
     },

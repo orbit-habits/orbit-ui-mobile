@@ -17,6 +17,7 @@ import { Check, X, ChevronDown } from '@/components/ui/icons'
 import { fetchJson } from '@/lib/api-fetch'
 import { useMarkNotificationRead } from '@/hooks/use-notifications'
 import { getAccountGeneration, subscribeToAccountGeneration } from '@/lib/session-epoch'
+import { getDateTimeFormat, getNumberFormat } from '@orbit/shared/utils'
 
 function RecordTitle({ item, unread, locale }: Readonly<{ item: RecordListCardData['items'][number]; unread: boolean; locale: string }>) {
   const typography = { weight: unread ? 600 : 400, tone: unread ? 'fg1' : 'fg2' } as const
@@ -62,7 +63,7 @@ export function RecordListCard({ recordList }: Readonly<{ recordList: RecordList
     setLoadingMore(true)
     setFailure(null)
     try {
-      const page = await fetchJson(`${API.chat.records}/${recordList.kind}?cursor=${encodeURIComponent(nextCursor)}`, recordListCardSchema, { handlesError: true })
+      const page = await fetchJson(`${API.chat.records}/${recordList.kind}?cursor=${encodeURIComponent(nextCursor)}`, recordListCardSchema)
       if (generation !== getAccountGeneration()) return
       setItems((current) => [...current, ...page.items])
       setNextCursor(page.nextCursor)
@@ -74,14 +75,14 @@ export function RecordListCard({ recordList }: Readonly<{ recordList: RecordList
   }
 
   const displayedItems = recordList.read ? recordList.items : items
-  const date = new Intl.DateTimeFormat(locale, { dateStyle: 'medium' })
+  const date = getDateTimeFormat(locale, { dateStyle: 'medium' })
   const visibleItems = filterRecordListItems(displayedItems, query, locale)
   const rows: BlockFrameItem[] = visibleItems.map((item) => {
     const unread = isUnreadRecord(recordList.kind, item, readIds)
     const keyState = recordList.kind === 'keys' && item.state ? t(`chat.recordList.keyState.${item.state}`) : null
     const itemCount = recordList.kind === 'templates' && item.count != null
       ? t('chat.recordList.templateCount', { count: item.count }) : null
-    const details = [unread ? t('chat.recordList.unread') : null, item.detail, item.value == null ? null : new Intl.NumberFormat(locale).format(item.value), item.date ? date.format(new Date(item.date)) : null, itemCount, keyState].filter(Boolean)
+    const details = [unread ? t('chat.recordList.unread') : null, item.detail, item.value == null ? null : getNumberFormat(locale).format(item.value), item.date ? date.format(new Date(item.date)) : null, itemCount, keyState].filter(Boolean)
     return {
       id: item.id,
       label: <RecordTitle item={item} unread={unread} locale={locale} />,

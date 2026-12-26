@@ -33,7 +33,7 @@ import { getHeldAccountId, useAuthStore, useHeldAccountId } from '@/stores/auth-
 import { useHabitCountLoaded } from '@/hooks/use-habit-queries'
 import { useGamificationProfile } from '@/hooks/use-gamification'
 import { useUIStore } from '@/stores/ui-store'
-import { useReferralPromptStore } from '@/stores/referral-prompt-store'
+import { useEngagementPromptStore } from '@/stores/referral-prompt-store'
 import {
   getReferralLevelMilestone,
   getMilestoneShareAchievementKey,
@@ -59,6 +59,9 @@ import {
 import { CHAT_DRAFT_STORAGE_KEY } from '@orbit/shared/hooks'
 import { usePageComposerSlot } from '@/stores/page-composer-slot'
 import { ChatComposerProvider, ChatFileInputs, ShellChatComposer, ShellChatConversation } from '@/components/chat/chat-composer-provider'
+import { warmConversation } from '@/components/chat/conversation-load'
+import { watchKeyboardViewport } from '@/hooks/use-keyboard-viewport'
+import { afterPaint } from '@/lib/after-paint'
 import { OfflineRefusal } from '@/components/ui/offline-refusal'
 import { RouteTransitionShell } from '@/components/motion/route-transition-shell'
 import { CommandPaletteBackground } from '@/components/command/command-palette'
@@ -136,6 +139,7 @@ function preloadCreateForm(router: ReturnType<typeof useRouter>) {
 }
 
 const CREATE_CONTROL_SELECTOR = '[data-scene="plus"], .k-make'
+const TALK_CONTROL_SELECTOR = '[data-shell-astra-row], .k-orbit-touch, .k-plus-talk'
 
 function useDestinationIntentPrefetch(router: ReturnType<typeof useRouter>) {
   useEffect(() => {
@@ -143,6 +147,7 @@ function useDestinationIntentPrefetch(router: ReturnType<typeof useRouter>) {
       const href = resolveDestinationHref(event.target)
       if (href) router.prefetch(href, { kind: PrefetchKind.FULL })
       else if (event.target instanceof Element && event.target.closest(CREATE_CONTROL_SELECTOR)) preloadCreateForm(router)
+      else if (event.target instanceof Element && event.target.closest(TALK_CONTROL_SELECTOR)) warmConversation().catch(() => null)
     }
     for (const type of DESTINATION_INTENT_EVENTS) {
       document.addEventListener(type, prefetchDestination, { capture: true, passive: true })
@@ -153,6 +158,10 @@ function useDestinationIntentPrefetch(router: ReturnType<typeof useRouter>) {
       }
     }
   }, [router])
+}
+
+function useWindowHeight() {
+  useEffect(() => afterPaint(() => { if (window.visualViewport) watchKeyboardViewport(window.visualViewport) }), [])
 }
 
 // WHY: The prefetch of every shell root loads the loading boundary chunks of the other destinations. Those chunks compete with the first screen, so they load after it settles. The intent prefetch above still serves a tap or a hover at once. Precedent: quicklink prefetches in an idle callback after the load event. https://github.com/GoogleChromeLabs/quicklink
@@ -242,6 +251,7 @@ function AppLayoutContent({ children }: Readonly<{ children: React.ReactNode }>)
     for (const tabRoute of SHELL_ROOT_PATHS) router.prefetch(tabRoute)
   }), [router])
   useDestinationIntentPrefetch(router)
+  useWindowHeight()
   const setShowCreateModal = useUIStore((s) => s.setShowCreateModal)
   const astraConversationOpen = useUIStore((s) => s.astraConversationOpen)
   const toastInConversation = astraConversationOpen
@@ -496,11 +506,11 @@ function GlobalOverlays({
     useUIStore.getState().enqueueCelebration('level-up', { level: newLevel })
     clearLevelUp()
   }, [clearLevelUp, leveledUp, newLevel])
-  const armReferralPrompt = useReferralPromptStore((s) => s.armReferralPrompt)
-  const armMilestoneSharePrompt = useReferralPromptStore(
+  const armReferralPrompt = useEngagementPromptStore((s) => s.armReferralPrompt)
+  const armMilestoneSharePrompt = useEngagementPromptStore(
     (s) => s.armMilestoneSharePrompt,
   )
-  const armConsentPrompt = useReferralPromptStore((s) => s.armConsentPrompt)
+  const armConsentPrompt = useEngagementPromptStore((s) => s.armConsentPrompt)
   const showPendingPro = useOnboardingProPending()
   const completionQueued = useOnboardingCompletionQueue()
   const retainedOnboarding = useRetainedOnboardingGuard(

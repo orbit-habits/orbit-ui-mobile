@@ -185,15 +185,21 @@ jobs:
           set -euo pipefail
           scheme=Orbit
           if [ "$ORBIT_APP_VARIANT" = staging ]; then scheme=OrbitStaging; fi
-          xcodebuild -workspace "ios/$scheme.xcworkspace" -scheme "$scheme" -configuration Release \
-            -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/Orbit.xcarchive" \
-            DEVELOPMENT_TEAM="$ORBIT_APPLE_TEAM_ID" CODE_SIGN_STYLE=Manual \
-            CODE_SIGN_IDENTITY='Apple Distribution' \
-            archive
+          archive() {
+            xcodebuild -workspace "ios/$scheme.xcworkspace" -scheme "$scheme" -configuration Release \
+              -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/Orbit.xcarchive" \
+              DEVELOPMENT_TEAM="$ORBIT_APPLE_TEAM_ID" CODE_SIGN_STYLE=Manual \
+              CODE_SIGN_IDENTITY='Apple Distribution' \
+              archive
+          }
+          # WHY: a build script with a fixed time limit can fail on a busy machine (https://github.com/expo/expo/issues/54576). The second attempt keeps the compiled files.
+          archive || { sleep 30; archive; }
       - name: Upload dSYMs to Sentry
         run: |
           test -d "$RUNNER_TEMP/Orbit.xcarchive/dSYMs"
-          node_modules/.bin/sentry-cli debug-files upload --type dsym "$RUNNER_TEMP/Orbit.xcarchive/dSYMs"
+          upload() { node_modules/.bin/sentry-cli debug-files upload --type dsym "$RUNNER_TEMP/Orbit.xcarchive/dSYMs"; }
+          # WHY: sentry-cli does not repeat a request after a DNS failure, so the upload gets a second attempt.
+          upload || { sleep 30; upload; }
       - name: Export the App Store package
         working-directory: apps/mobile
         run: |
@@ -326,7 +332,9 @@ jobs:
           APP_VERSION: ${{ inputs.app_version }}
         run: |
           node tools/app-store-review.mjs prepare --app-id "$ORBIT_IOS_APP_STORE_ID" --version "$APP_VERSION"
-          node tools/app-store-listing.mjs --include-65 --version "$APP_VERSION"
+          # The listing step replaces each picture set, so a second attempt after a slow answer of Apple is safe.
+          listing() { node tools/app-store-listing.mjs --include-65 --version "$APP_VERSION"; }
+          listing || { sleep 30; listing; }
       - name: Submit for review with automatic release
         env:
           ORBIT_IOS_APP_STORE_ID: ${{ vars.ORBIT_IOS_APP_STORE_ID }}
@@ -336,5 +344,5 @@ jobs:
           APP_VERSION: ${{ inputs.app_version }}
           IOS_BUILD_NUMBER: ${{ inputs.build_number }}
         run: |
-          node tools/app-store-review.mjs submit --app-id "$ORBIT_IOS_APP_STORE_ID" \
-            --version "$APP_VERSION" --build "$IOS_BUILD_NUMBER"
+          review() { node tools/app-store-review.mjs submit --app-id "$ORBIT_IOS_APP_STORE_ID" --version "$APP_VERSION" --build "$IOS_BUILD_NUMBER"; }
+          review || { sleep 30; review; }

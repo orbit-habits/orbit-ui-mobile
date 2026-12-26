@@ -28,7 +28,7 @@ export function ConversationImage({ conversationId, turnId, style }: Readonly<{ 
     return () => { mounted = false }
   }, [conversationId, turnId, attempt])
   if (failed) return <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-    <Text accessibilityLiveRegion="polite" style={{ color: tokens.fg2, fontFamily: 'Geist_400Regular', fontSize: 14, lineHeight: 20, flexShrink: 1 }}>{t('common.error')}</Text>
+    <Text accessibilityLiveRegion="polite" style={{ color: tokens.fg2, fontFamily: 'Geist_400Regular', fontSize: 14, lineHeight: 20, flexShrink: 1 }}>{t('chat.imageLoadError')}</Text>
     <IconButton label={t('common.retry')} onClick={() => { setToken(null); setFailed(false); setAttempt(value => value + 1) }}><RefreshCw size={20} color={tokens.fg1} /></IconButton>
   </View>
   return token ? <Image key={attempt} source={{ uri: `${API_BASE}${API.chat.conversationImage(conversationId, turnId)}`, headers: { Authorization: `Bearer ${token}` }, cache: 'reload' }} accessibilityLabel={t('chat.attachmentPreview')} style={style} resizeMode="cover" onError={() => setFailed(true)} /> : null

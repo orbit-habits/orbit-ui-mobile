@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { habitDetailSchema, type HabitDetail, type HabitDetailChild, type NormalizedHabit } from '../types/habit'
 import { createMockHabit } from './factories'
 import {
-  addRecentCompletion,
+  addRecentCompletions,
   canRevealCompletedDrillChildren,
   countCompletedDrillChildren,
   getDrillParent,
@@ -14,7 +14,7 @@ import {
   mergeDrillChildrenMap,
   normalizeDrillDetailChild,
   normalizeHabitDetailForDrill,
-  removeRecentCompletion,
+  removeRecentCompletions,
 } from '../utils/drill-navigation'
 
 function makeDetailChild(overrides: Partial<HabitDetailChild> = {}): HabitDetailChild {
@@ -298,12 +298,12 @@ describe('getVisibleDrillChildren', () => {
   })
 
   it('keeps each date marker until its own feedback timer expires', () => {
-    const onA = addRecentCompletion(new Map(), 'child', '2025-01-01')
-    const onBoth = addRecentCompletion(onA, 'child', '2025-01-02')
+    const onA = addRecentCompletions(new Map(), ['child'], '2025-01-01')
+    const onBoth = addRecentCompletions(onA, ['child'], '2025-01-02')
 
     expect(getRecentlyCompletedIdsForDate(onBoth, '2025-01-01').has('child')).toBe(true)
     expect(getRecentlyCompletedIdsForDate(onBoth, '2025-01-02').has('child')).toBe(true)
-    const afterAExpires = removeRecentCompletion(onBoth, 'child', '2025-01-01')
+    const afterAExpires = removeRecentCompletions(onBoth, ['child'], '2025-01-01')
     expect(getRecentlyCompletedIdsForDate(afterAExpires, '2025-01-01').has('child')).toBe(false)
     expect(getRecentlyCompletedIdsForDate(afterAExpires, '2025-01-02').has('child')).toBe(true)
   })

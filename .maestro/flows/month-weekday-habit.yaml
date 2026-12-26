@@ -28,7 +28,15 @@ tags:
     timeout: 20000
 - tapOn: "Month|Mês"
 - waitForAnimationToEnd
-- tapOn: ${output.day}
+# On the last days of a month the next Tuesday or Thursday is in the next month, which the grid of this month does not hold.
+- runFlow:
+    when:
+      true: ${!output.sameMonth}
+    commands:
+      - tapOn: "Next month|Próximo mês"
+      - waitForAnimationToEnd
+# iOS reads a day of the month as one button, with its name, its date and its state, so the flow taps that name. Android shows it the same way.
+- tapOn: "${output.weekday}, .* ${output.day}(,.*)?"
 - extendedWaitUntil:
     visible: "${output.weekday} has 1 thing planned.*"
     timeout: 20000

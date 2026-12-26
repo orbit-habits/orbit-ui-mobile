@@ -53,12 +53,6 @@ export function resolveCalendarProfileSettings(profile: CalendarProfile | undefi
   }
 }
 
-export function calendarStatState(state: CalendarMonthDisplayState): 'default' | 'loading' | 'empty' {
-  if (state === 'loading') return 'loading'
-  if (state === 'ready') return 'default'
-  return 'empty'
-}
-
 export function calendarDayLoadingLabel(state: CalendarMonthDisplayState, label: string): string | undefined {
   return state === 'loading' ? label : undefined
 }

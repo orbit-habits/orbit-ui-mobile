@@ -308,7 +308,7 @@ describe('Pending preview geometry in Chromium', () => {
   it.each([320, 1024].flatMap(width => locales.flatMap(locale => ['goal', 'goal-disclosure', 'breakdown', 'actions'].map(surface => ({ width, locale, surface })))))('keeps the $surface controls whole and unclipped at $width in $locale', async ({ width, locale, surface }) => {
     setViewport(width)
     measureClampedPersonalText()
-    const content = surface === 'actions' ? <ActionChips actions={[makeActionResult()]} onChipClick={vi.fn()} /> : surface === 'breakdown' ? <BreakdownSuggestion parentName="House routine" subHabits={breakdownSubHabits} onConfirmed={vi.fn()} onCancelled={vi.fn()} /> : <GoalListCard goalList={goalListCardFixture} onOpenGoal={vi.fn()} />
+    const content = surface === 'actions' ? <ActionChips actions={[makeActionResult()]} onChipClick={vi.fn()} /> : surface === 'breakdown' ? <BreakdownSuggestion parentName="House routine" subHabits={breakdownSubHabits} onConfirmed={vi.fn()} /> : <GoalListCard goalList={goalListCardFixture} onOpenGoal={vi.fn()} />
     const { container } = render(<Thread locale={locale} width={width}>{content}</Thread>)
     const page = await browser.newPage({ viewport: { width, height: 915 } })
     try {

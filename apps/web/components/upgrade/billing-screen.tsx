@@ -5,7 +5,7 @@ import type { useTranslations } from 'next-intl'
 import type { BillingDetails, BillingInvoice, BillingPaymentMethod } from '@orbit/shared/types/subscription'
 import type { SubscriptionStatus } from '@orbit/shared/types/profile'
 import { AI_MESSAGE_COUNTER_THRESHOLD } from '@orbit/shared/chat'
-import { createAstraAllowanceTranslator, formatLocaleDate, subscriptionSummary, type AstraAllowance, type SubscriptionScreenState } from '@orbit/shared/utils'
+import { createAstraAllowanceTranslator, formatLocaleDate, subscriptionSummary, type AstraAllowance, type SubscriptionScreenState, formatPrice } from '@orbit/shared/utils'
 import { splitTitle } from '@orbit/shared/utils/split-title'
 import { MomentScreen, PageScreen } from '@/components/kit/screens'
 import { useIsWideDesktop } from '@/hooks/use-is-desktop'
@@ -13,7 +13,6 @@ import { Caption, ErrorText, Lead, SectionHeading } from '@/components/kit/words
 import { Icon } from '@/components/ui/icon'
 import { PillButton } from '@/components/ui/pill-button'
 import { ListRow } from '@/components/ui/list-row'
-import { formatPrice } from '@/hooks/use-subscription-plans'
 import { HasList } from './has-list'
 import { formatBillingDate } from './styles'
 
@@ -71,7 +70,7 @@ function Manage({ provider, state, onManage, t }: Readonly<{ provider: Provider;
   const blocked = ['portal-opening', 'offline'].includes(state)
   return (
     <>
-      <ListRow title={t(failed ? 'upgrade.billing.retry' : MANAGE_KEY[provider])} trailing={<Icon name={provider === 'play' ? 'brand-google-play' : 'external-link'} size={20} />} disabled={blocked} onClick={onManage} />
+      <ListRow title={t(failed ? 'upgrade.billing.retry' : MANAGE_KEY[provider])} trailing={<Icon name="external-link" size={20} />} disabled={blocked} onClick={onManage} />
       {failed ? null : <Caption>{t(provider === 'play' ? 'upgrade.billing.actions.managePlayHint' : 'upgrade.billing.actions.manageHint')}</Caption>}
       <ManageState provider={provider} state={state} t={t} />
     </>

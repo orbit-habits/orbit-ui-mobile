@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { ReferralPrompt } from '@/components/referral/referral-prompt'
 import { useUIStore } from '@/stores/ui-store'
-import { useReferralPromptStore } from '@/stores/referral-prompt-store'
+import { useEngagementPromptStore } from '@/stores/referral-prompt-store'
 import { PromptMoment } from '@/components/pro/prompt-moment'
 
 const rewardState = vi.hoisted(() => ({ locale: '', stats: undefined as { rewardType?: string; proDaysPerReferral?: number; discountPercent?: number } | undefined }))
@@ -52,7 +52,7 @@ function findByType(tree: RenderedTree, typeName: unknown) {
 }
 
 function resetStores() {
-  useReferralPromptStore.setState({
+  useEngagementPromptStore.setState({
     promptedMilestoneKeys: [],
     lastPromptedAtIso: null,
     homeEntryDismissed: false,
@@ -87,7 +87,7 @@ describe('ReferralPrompt (mobile)', () => {
   async function renderArmed(milestoneKey: string) {
     const tree = await render()
     await TestRenderer.act(async () => {
-      useReferralPromptStore.getState().armReferralPrompt(milestoneKey)
+      useEngagementPromptStore.getState().armReferralPrompt(milestoneKey)
       await Promise.resolve()
     })
     return tree
@@ -107,7 +107,7 @@ describe('ReferralPrompt (mobile)', () => {
     })
 
     expect(findByType(tree, PromptMoment)).toHaveLength(1)
-    expect(useReferralPromptStore.getState().promptedMilestoneKeys).toContain(
+    expect(useEngagementPromptStore.getState().promptedMilestoneKeys).toContain(
       'streak-7',
     )
   })
@@ -149,7 +149,7 @@ describe('ReferralPrompt (mobile)', () => {
   })
 
   it('stays hidden and clears the arm when the milestone was already prompted', async () => {
-    useReferralPromptStore.setState({ promptedMilestoneKeys: ['streak-7'] })
+    useEngagementPromptStore.setState({ promptedMilestoneKeys: ['streak-7'] })
     const tree = await renderArmed('streak-7')
 
     await TestRenderer.act(async () => {
@@ -157,13 +157,13 @@ describe('ReferralPrompt (mobile)', () => {
     })
 
     expect(findByType(tree, PromptMoment)).toHaveLength(0)
-    expect(useReferralPromptStore.getState().armedPrompt).toBeNull()
+    expect(useEngagementPromptStore.getState().armedPrompt).toBeNull()
   })
 
   it('does not render when a milestone-share prompt is armed', async () => {
     const tree = await render()
     await TestRenderer.act(async () => {
-      useReferralPromptStore.getState().armMilestoneSharePrompt('share-streak-7')
+      useEngagementPromptStore.getState().armMilestoneSharePrompt('share-streak-7')
       await Promise.resolve()
     })
 
@@ -218,7 +218,7 @@ describe('ReferralPrompt (mobile)', () => {
     expect(findByType(tree, PromptMoment)).toHaveLength(0)
     expect(useUIStore.getState().openOverlayIds).toEqual([])
     await TestRenderer.act(async () => {
-      useReferralPromptStore.getState().armReferralPrompt('level-3')
+      useEngagementPromptStore.getState().armReferralPrompt('level-3')
       await vi.advanceTimersByTimeAsync(1000)
     })
     expect(findByType(tree, PromptMoment)).toHaveLength(0)

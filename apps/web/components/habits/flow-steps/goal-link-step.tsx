@@ -2,7 +2,7 @@
 
 import { useTranslations } from 'next-intl'
 import type { FlowStepView } from '@orbit/shared/contracts/flow'
-import { createUseGoalLinking } from '@orbit/shared/hooks'
+import { createUseGoalLinking, type GoalLinkStepProps } from '@orbit/shared/hooks'
 import { CreateGoalSheet } from '@/components/goals/create-goal-sheet'
 import { useLinkableGoals } from '@/components/habits/use-linkable-goals'
 import { InlineLoadError } from '@/components/ui/inline-load-error'
@@ -13,19 +13,6 @@ import { useAccountScopedState } from '@/hooks/use-session-reset'
 import { Target } from '@/components/ui/icons'
 
 const useGoalLinking = createUseGoalLinking(useAccountScopedState)
-
-export interface GoalLinkStepProps {
-  /** Absent while the habit is not saved yet. */
-  habitId?: string
-  /** The title the person gave the habit: the goal create flow shows it on its summary. */
-  habitTitle: string
-  selectedGoalIds: string[]
-  atGoalLimit: boolean
-  onToggleGoal: (goalId: string) => void
-  /** Selects a goal created from this step. Defaults to `onToggleGoal`. */
-  onGoalCreated?: (goalId: string) => void
-  onContinue: () => void
-}
 
 /** The goal step "Isso ajuda em alguma meta?": a multi-select over the active goals, with `Criar meta` opening the goal create flow. */
 export function useGoalLinkStepView(props: Readonly<GoalLinkStepProps>): FlowStepView {
@@ -46,7 +33,7 @@ export function useGoalLinkStepView(props: Readonly<GoalLinkStepProps>): FlowSte
       {activeGoals.length > 0 ? <PickList label={t('habits.flow.optional.goals')} items={activeGoals.map((goal) => ({ id: goal.id, title: goal.title, note: `${Math.round(goal.progressPercentage)}%` }))} selected={selectedSet} full={atGoalLimit} searchLabel={t('habits.form.searchGoals')} searchMiss={t('habits.flow.goals.searchMiss')} onToggle={onToggleGoal} /> : null}
       {linking.creating ? <CreateGoalSheet open initialHabitIds={linking.initialHabitIds} fromHabit={{ title: habitTitle }} onCreated={linking.handleCreated} onClose={() => linking.setCreating(false)} /> : null}
     </>,
-    primary: { label: t('habits.flow.continue'), onPress: onContinue },
+    primary: { next: true, label: t('habits.flow.continue'), onPress: onContinue },
     secondary: atGoalLimit ? undefined : { label: t('habits.form.createGoal'), icon: Target, onPress: linking.openCreateGoal },
   }
 }

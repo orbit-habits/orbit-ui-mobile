@@ -9,6 +9,8 @@ const WEB_ROOT = resolve(__dirname, '../../..')
 const PRODUCT_ROOTS = ['app', 'components', 'hooks', 'lib', 'stores']
 
 const EXEMPT_WHILE_STATICALLY_IMPORTED: Record<string, string> = {
+  'components/chat/message-bubble.tsx': 'the conversation imports it statically, and the warm load of a touch only runs it first. The conversation itself is delayed',
+  'components/goals/goal-page-overlay.tsx': 'the conversation imports it statically, and the warm load of a touch only runs it first. The conversation itself is delayed',
   'components/ui/sheet.tsx': 'many components import Sheet statically, so it loads at collection time and not inside a test wait',
   'components/ui/virtual-rows.tsx': 'the setup of each test brings it before the test starts, so it never loads inside a test wait',
 }

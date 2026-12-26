@@ -5,6 +5,7 @@ import { getStreakTierLabelKey } from '../utils/gamification-selectors'
 import { buildStreakWeekDays } from '../utils/streak-week'
 import { formatReadWindow, readBlockWindow } from './read-block-core'
 import type { GamificationCard } from '../types/chat'
+import { getDateTimeFormat } from '../utils/intl-format-cache'
 
 export function gamificationCardTitleKey(card: GamificationCard): string {
   if (!card.state.profile) return card.state.achievements ? 'progressScreen.sections.achievements' : 'progressScreen.sections.streak'
@@ -30,6 +31,6 @@ export function gamificationStreakPresentation(streak: NonNullable<GamificationC
       protectedLabel: t('progressScreen.streak.protectedDays'), protectedEmpty: t('progressScreen.streak.protectedEmpty'),
       protectedDay: t('progressScreen.streak.protected'), protectedToday: t('progressScreen.streak.protectedToday') },
   }
-  return { freeze, days, dayWords, labels: days.map(day => new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric' }).format(day.date)),
+  return { freeze, days, dayWords, labels: days.map(day => getDateTimeFormat(locale, { month: 'short', day: 'numeric' }).format(day.date)),
     stripLabel: t('progressScreen.streak.stripWindow', { count: days.length }) }
 }

@@ -10,7 +10,6 @@ import { LongRows } from '@/components/kit/long-rows'
 import { RetryWay } from '@/components/kit/ways'
 import { ListRow } from '@/components/ui/list-row'
 import { PillButton } from '@/components/ui/pill-button'
-import type { createTokensV2 } from '@/lib/theme'
 import { CalendarDayEvents } from './calendar-day-events'
 import { HabitLine, Note, Where } from './calendar-parts'
 
@@ -25,7 +24,6 @@ interface CalendarDayDetailProps {
   showEventSource?: boolean
   calendarEventsState: CalendarEventsDisplayState
   onRetryCalendarEvents: () => void
-  onReconnectCalendarEvents?: () => void
   onOpenCalendarImport: (eventId: string | null) => void
   onViewPro: () => void
   onCreateHabit?: () => void
@@ -39,12 +37,11 @@ interface CalendarDayDetailProps {
   onGoToDay: () => void
   displayTime: (time: string) => string
   t: TFunction
-  tokens: ReturnType<typeof createTokensV2>
 }
 
 const entryKey = (entry: CalendarDayEntry) => entry.habitId
 
-function EventsSection({ calendarEvents, showEventSource, state, onRetry, onOpenImport, onOpenEvents, onViewPro, displayTime, t }: Readonly<Pick<CalendarDayDetailProps, 'calendarEvents' | 'onRetryCalendarEvents' | 'onOpenCalendarImport' | 'onOpenEvents' | 'onViewPro' | 'displayTime' | 't'> & { showEventSource: boolean; state: CalendarEventsDisplayState; onRetry: () => void; onOpenImport: (eventId: string | null) => void }>) {
+function EventsSection({ calendarEvents, showEventSource, state, onRetry, onOpenImport, onOpenEvents, onViewPro, displayTime, t }: Readonly<Pick<CalendarDayDetailProps, 'calendarEvents' | 'onOpenEvents' | 'onViewPro' | 'displayTime' | 't'> & { showEventSource: boolean; state: CalendarEventsDisplayState; onRetry: () => void; onOpenImport: (eventId: string | null) => void }>) {
   if (state === 'pro-boundary') return (
     <View style={{ gap: 12, alignItems: 'flex-start' }}>
       <Note>{`${t('calendar.proBoundary.title')} ${t('calendar.proBoundary.body')}`}</Note>
@@ -71,7 +68,6 @@ export function CalendarDayDetail({
   const openHabit = useOpenHabit()
   const summary = filteredEntries.length > 0 ? t('calendar.dayDetail.completionSummary', { done: completedCount, total: filteredEntries.length }) : t('calendar.dayDetail.nothingDue')
   const open = onOpenHabit ?? ((id: string) => openHabit(id, selectedDate))
-  const rows = filteredEntries
   const renderEntry = ({ item: entry }: ListRenderItemInfo<CalendarDayEntry>) => {
     const key = getCalendarEntryMutationKey(selectedDate, entry.habitId)
     const outcome = calendarEntryOutcome(entry)
@@ -95,12 +91,12 @@ export function CalendarDayDetail({
     <View accessibilityLabel={title} accessibilityState={{ busy: Boolean(loadingLabel) }} testID="calendar-day-detail">
       {showTitle ? <Where>{title}</Where> : null}
       {loadingLabel ? <Note>{loadingLabel}</Note> : onRetryDay ? <><Note>{t('calendar.loadError')}</Note><RetryWay label={t('common.retry')} onRetry={onRetryDay} /></> : <Text accessible style={styles.summary}>{summary}</Text>}
-      {!waiting && rows.length === 0 ? <Note>{t('calendar.noHabitsScheduled')}</Note> : null}
-      {!waiting && rows.length === 0 && onCreateHabit ? <PillButton variant="ghost" onClick={onCreateHabit}>{t('habits.createHabit')}</PillButton> : null}
-      {!waiting && rows.length === 0 && createRefused ? <Note>{t('offline.create.reason')}</Note> : null}
-      <LongRows key={selectedDate} rows={rows} keyOf={entryKey} renderRow={renderEntry} />
+      {!waiting && filteredEntries.length === 0 ? <Note>{t('calendar.noHabitsScheduled')}</Note> : null}
+      {!waiting && filteredEntries.length === 0 && onCreateHabit ? <PillButton variant="ghost" onClick={onCreateHabit}>{t('habits.createHabit')}</PillButton> : null}
+      {!waiting && filteredEntries.length === 0 && createRefused ? <Note>{t('offline.create.reason')}</Note> : null}
+      <LongRows key={selectedDate} rows={filteredEntries} keyOf={entryKey} renderRow={renderEntry} />
       <ListRow compact textMode="label" icon="external-link" title={t('calendar.goToDay')} accessibilityLabel={t('calendar.goToDay')} chevron={false} onClick={onGoToDay} />
-      <EventsSection calendarEvents={calendarEvents} showEventSource={showEventSource} state={calendarEventsState} onRetry={onRetryCalendarEvents} onOpenImport={onOpenCalendarImport} onOpenEvents={onOpenEvents} onViewPro={onViewPro} displayTime={displayTime} t={t} onRetryCalendarEvents={onRetryCalendarEvents} onOpenCalendarImport={onOpenCalendarImport} />
+      <EventsSection calendarEvents={calendarEvents} showEventSource={showEventSource} state={calendarEventsState} onRetry={onRetryCalendarEvents} onOpenImport={onOpenCalendarImport} onOpenEvents={onOpenEvents} onViewPro={onViewPro} displayTime={displayTime} t={t} />
     </View>
   )
 }

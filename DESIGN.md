@@ -54,16 +54,16 @@ when the two disagree about whether a surface should exist at all.
 Start from the job of the screen, never from its layout of today.
 
 1. **To do is an orbit.** What a person does or sees turns round Orbit or round the object of the habit. The day is a dial: the habit in front is larger, shows its object and has the round button. The last 30 turns of a habit are 30 points in a circle. The month of Progresso is a sun with 30 rays.
-2. **To choose is a sentence.** A habit, a goal, a search, a question of Orbit and the preferences are sentences. Each word that can change is a button in the accent. The word in change is an orange block. A word with two values changes in place. The sentence is complete and correct at each step: it holds only what the person already said, and it ends with a full stop. What is missing is one whole question below it. The first question of a flow has no sentence yet, so it is a title. Never show gray words for the next steps.
+2. **To choose is a sentence.** A habit, a goal, a search, a question of Orbit and the preferences are sentences. Each word that can change is a button in the accent. The word in change is an orange block that ends at its longest line. A word with two values changes in place. The sentence is complete and correct at each step: it holds only what the person already said, and it ends with a full stop. What is missing is one whole question below it. The first question of a flow has no sentence yet, so it is a title. Never show gray words for the next steps.
 3. **The answer is on the desk.** Each choice comes up on the opposite paper: white in the dark theme, black in the light theme. On a phone the desk is at the bottom, near the thumb. In a window it is at the right. Each choice has a shape: a pill, or a tile with an icon. Loose words in a row are never the choices.
 4. **No boxes.** A screen has no card, no border and no background behind a row. Space and size set the order. The one exception is the widget, which the system draws in a box.
 5. **No hole in the middle.** On a phone the scene fills the upper part, and the words stand directly on their answer. A long sentence or a long list makes the scene smaller. Never put a title at the top and its button at the bottom with nothing between them.
 6. **Small, with air.** A title is 32, a text is 15 to 17 and a note is 13. The side margin is 26. A row is at least 50 high. Two groups have 28 or 44 between them. Only a number of pride, such as the streak, is larger.
 7. **One orange that acts.** On a calm screen, solid orange is only the next step: check, continue or approve. A moment uses the full orange paper.
 8. **A proposal is a band.** A change that waits for a yes crosses the full width of the screen. The old value is struck out, the new value is large, and the two answers are below.
-9. **A button has the size of its word.** It stands at the left. The second way is plain text on the same line.
+9. **A button has the size of its word.** It stands at the left. The second way is plain text on the same line. In the steps that create a habit, the next step is a round arrow at the right, 56 wide, and a tool such as "Suggest emoji" stands at the left of the same line. A screen reader says "Continue".
 10. **The way round is four icons.** The bar has no word, no box and no color of its own. The create button is in the middle, and Orbit waits there when a list fills the screen. In a window, a side column holds the same four places, each with an icon and its word.
-11. **The conversation has no bubbles.** The words of the person are a title. Orbit answers below it, on the paper.
+11. **The conversation has no bubbles.** The words of the person are a title. Orbit answers below it, on the paper. A request of more than 120 characters is text of 17, closes at four lines and has "Show all", so the answer stays in view.
 12. **Orbit lives on the screen, one time.** Orbit is in the center, or it stands on the answer, and it looks at the next press. It stands on the top edge of each sheet. Two Orbits never play at the same time: the one in front plays, and the one behind it is away. It never covers a word. A tap on Orbit opens the conversation.
 13. **The jump belongs to Orbit.** Only Orbit and the objects bounce. A text, a desk and a sheet come in straight, in less than half a second.
 14. **A list is one straight column.** A list with no hour, such as Geral, has one habit on each line, and all the lines start at the same place. Only the day is a ring.
@@ -249,7 +249,7 @@ A push is a pointer. The same content is in the app, so a person who refuses the
 
 | block | what it shows and does |
 |---|---|
-| preview | what Orbit will change, as a band. A change shows the old value struck out and the new value large. Many changes are rows, each with its own edit. One yes for all, and one no |
+| preview | what Orbit will change, as a band. A change shows the old value struck out and the new value large. A new name is a line of its own, before the other changes of the item. Many changes are rows, each with its own edit. One yes for all, and one no |
 | question | one to ten questions, each as a title with its answers as pills. Send checks each one and puts the focus on the first that is empty. No answer is chosen before the person chooses |
 | choice, pick list | two to four answers, or a list to select from. A list leads to a preview, and nothing is written before the yes |
 | habit list, day summary | the rows of the app with their live check. At most 20 rows, then the count and the way to the list |
@@ -259,7 +259,7 @@ A push is a pointer. The same content is in the app, so a person who refuses the
 | streak | the last days, the freezes and the way to Sequência |
 | level and achievements | the level with its line, and the achievements that the question asked for |
 | metrics, period total, period comparison | at most three facts with their dates, and the way to Progresso or to the habit |
-| chart | 2 to 60 values as bars, a line or a donut, in the accent. Each bar has its name and its value in words. A donut with more than 8 parts, a negative value or an empty total shows as bars. A screen reader gets one sentence and then the rows |
+| chart | 2 to 60 values as bars, a line or a donut. Each bar with the highest value of the whole chart has the accent, and the other bars are `--fg-1`. Bars with short labels, such as the days of a week, stand side by side, and rows below them give each name with its value. Long names and a value below zero make rows only, each with its name and its value above its bar. A donut with more than 8 parts, a negative value or an empty total shows as bars. A screen reader gets one sentence and then the rows |
 | recap | the figures and the dates first. `Show more` opens the text |
 | code | text that a person can select, with one copy control |
 
@@ -970,7 +970,7 @@ autocomplete, with one accessible editable field. Provider suggestions remain op
 
 **Wrapped.** Wrapped shows the closed month. The bars of its week page draw at 72% of the room, so Orbit has a place over them.
 
-**Share.** The share sheet shows the poster with no flat mark and exports it with the mark. A value of more than 3 characters is drawn at 104.
+**Share.** The share sheet shows the poster with no flat mark and exports it with the mark. A period with no log, and a card that did not load, is one moment with Orbit, a title, one line and the three periods. It has no share button. A value of more than 3 characters is drawn at 104.
 
 **A log with no connection.** On the phone the moment `Saved on this device` shows. The message of the offline log does not repeat while it shows.
 

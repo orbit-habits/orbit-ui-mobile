@@ -6,9 +6,9 @@ import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { test } from "node:test"
 import { agentEnvironment, agyQuota, codexWeek, commandOf, inputOf, isLate, isLost, readEvents, runAgent, treeOf } from "./agent.mjs"
-import { apiEnvironment, flowRuns, slotOf, startOnce, stop } from "./app.mjs"
+import { apiEnvironment, flowRuns, slotOf, startOnce, stop, webEnvironment } from "./app.mjs"
 import { apiResults, backToBranches, flowsOf, needsFlow, oldCodeOf, scriptTestsOf, testFilter } from "./proof.mjs"
-import { evaluated, inWindow, newestGreen, nextMobile, nightOf, pace, phoneHold, productionTarget, servedCommit, stagedApp } from "./release.mjs"
+import { evaluated, inWindow, newestGreen, nextMobile, nightOf, pace, phonePlan, productionTarget, REVIEW_STEP, servedCommit, stagedApp } from "./release.mjs"
 import { accountFor, blockersOf, dayLine, decided, findLabels, handOver, isAlreadyDone, isRisky, modelsOf, placeFor, poolOf, loadedBy, queueOf, reasonOf, productionDue, restartsNow, verdictOf, weekOf } from "./run.mjs"
 import { config, sleep } from "./shared.mjs"
 
@@ -264,6 +264,13 @@ test("two slots share no port, database or device", () => {
   assert.ok(apiEnvironment(a).ConnectionStrings__DefaultConnection.includes("orbit_factory_1"))
 })
 
+test("the web app of a slot takes its data and its live events from the API of that slot", () => {
+  const slot = slotOf(3)
+  const web = webEnvironment(slot)
+  assert.equal(web.API_BASE, `http://localhost:${slot.api}`)
+  assert.equal(web.NEXT_PUBLIC_EVENT_API_BASE, web.API_BASE)
+})
+
 test("a server that ignores the stop signal still stops", async () => {
   const state = mkdtempSync(join(tmpdir(), "factory-stop-"))
   const server = spawn("node", ["-e", "process.on('SIGTERM', () => {}); setInterval(() => {}, 1000); console.log('on')"], { detached: true, stdio: ["ignore", "pipe", "ignore"] })
@@ -451,10 +458,13 @@ test("a release takes the newest commit that every suite passed", () => {
   assert.equal(newestGreen(["c", "b"], []), "c")
 })
 
-test("production takes the app that staging has on both phones", () => {
+test("production takes the newest app that staging had on both phones", () => {
   const records = (...entries) => entries.map(([environment, sha]) => ({ environment, sha }))
   assert.equal(stagedApp(records(["staging", "c"], ["staging", "b"]), records(["production", "a"], ["staging", "c"])), "c")
-  assert.equal(stagedApp(records(["staging", "c"]), records(["staging", "b"], ["staging", "c"])), null)
+  // A staging release that still builds the iPhone, or an iPhone build that failed (#3117).
+  assert.equal(stagedApp(records(["staging", "d"], ["production", "c"], ["staging", "c"]), records(["production", "a"], ["staging", "c"], ["staging", "b"])), "c")
+  assert.equal(stagedApp(records(["staging", "c"]), records(["staging", "d"], ["staging", "c"])), "c")
+  assert.equal(stagedApp(records(["staging", "c"]), records(["staging", "b"], ["production", "c"])), null)
   assert.equal(stagedApp(records(["production", "a"]), records(["production", "a"])), null)
 })
 
@@ -508,7 +518,7 @@ test("a production release reuses a passed evaluation while the AI code is the s
 })
 
 test("an already-works close of a ticket with no screen can show it with a node test of a script, a tool or the factory", () => {
-  const paths = [".github/scripts/staging-reseed.test.mjs", "tools/lib/eval-hold.test.mjs", "factory/evaluate.test.mjs", "apps/web/lib/a.test.ts", "factory/run.mjs"]
+  const paths = [".github/scripts/staging-reseed.test.mjs", "tools/lib/lines.test.mjs", "factory/evaluate.test.mjs", "apps/web/lib/a.test.ts", "factory/run.mjs"]
   assert.deepEqual(scriptTestsOf(paths), paths.slice(0, 3))
 })
 
@@ -565,10 +575,19 @@ test("a critical bug goes at any time, again and again, and the reason is in the
   }
 })
 
-test("the phones wait until the ticket of the App Store approval is closed", () => {
-  assert.match(phoneHold("open", { phonesWaitFor: 2220 }), /#2220 is open/)
-  assert.match(phoneHold(null, { phonesWaitFor: 2220 }), /unreadable/)
-  assert.equal(phoneHold("closed", { phonesWaitFor: 2220 }), null)
+test("an iPhone that waited for the App Store takes the version of Android, and a newer app goes to both phones", () => {
+  const record = (environment, sha, app_version, code, build) => ({ environment, sha, payload: { app_version, android_version_code: code, ios_build_number: build } })
+  const android = [record("staging", "c", "1.3.227", "341"), record("production", "b", "1.3.226", "340"), record("production", "a", "1.3.224", "338")]
+  const waited = [record("staging", "c", "1.3.227", null, "69"), record("production", "a", "1.3.224", null, "66")]
+  const plan = (app, ios = waited) => phonePlan({ android, ios, environment: "production", app, changed: (from, to) => from !== to })
+  assert.deepEqual(plan("b"), { sha: "b", version: "1.3.226", code: null, build: 70 })
+  assert.deepEqual(plan("c"), { sha: "c", version: "1.3.228", code: 342, build: 70 })
+  assert.equal(plan("b", [record("production", "b", "1.3.226", null, "69")]), null)
+})
+
+test("the iPhone workflow has the step that tells the release to wait for the App Store", () => {
+  const workflow = readFileSync(new URL("../.github/workflows/ios-release.yml", import.meta.url), "utf8")
+  assert.ok(workflow.includes(`- name: ${REVIEW_STEP}\n`))
 })
 
 test("the factory starts production once each night, after staging got a version, and a stopped release tries again the next night", () => {

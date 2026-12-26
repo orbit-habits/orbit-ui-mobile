@@ -19,7 +19,7 @@ vi.mock('@/components/service-worker-bridge', () => ({
 
 import { Providers } from '@/lib/providers'
 import { useUIStore } from '@/stores/ui-store'
-import { useReferralPromptStore } from '@/stores/referral-prompt-store'
+import { useEngagementPromptStore } from '@/stores/referral-prompt-store'
 
 describe('Providers', () => {
   it('wraps children in QueryClientProvider', () => {
@@ -36,7 +36,7 @@ describe('Providers', () => {
 
   it('waits for an account before rehydrating account stores', () => {
     const uiRehydrate = vi.spyOn(useUIStore.persist, 'rehydrate')
-    const referralRehydrate = vi.spyOn(useReferralPromptStore.persist, 'rehydrate')
+    const referralRehydrate = vi.spyOn(useEngagementPromptStore.persist, 'rehydrate')
     try {
       render(<Providers><div>Ready</div></Providers>)
       expect(uiRehydrate).not.toHaveBeenCalled()

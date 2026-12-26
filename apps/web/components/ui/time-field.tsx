@@ -8,12 +8,6 @@ import type { TimeFieldProps } from '@orbit/shared/contracts/forms'
 import {
   DAY_PERIODS,
   resolveHourCycle,
-  changeTimeFieldInput,
-  commitTimeFieldPickerDraft,
-  initialTimeFieldPickerDraft,
-  presentTimeFieldValue,
-  parseTypedTimeFieldValue,
-  reconcileTimeFieldInput,
   selectTimeFieldHour,
   selectTimeFieldMinute,
   selectTimeFieldPeriod,
@@ -24,6 +18,7 @@ import {
   to12Hour,
   type DayPeriod,
 } from '@orbit/shared/utils'
+import { createUseTimeField } from '@orbit/shared/hooks'
 import { Clock3, X } from '@/components/ui/icons'
 import { PillButton } from '@/components/ui/pill-button'
 import { Proposed } from '@/components/ui/proposed'
@@ -32,6 +27,8 @@ import { Sheet } from '@/components/ui/sheet'
 import { useSheetHost } from '@/hooks/use-sheet-host'
 import { useProfile } from '@/hooks/use-profile'
 import { revealFocusedControl } from '@/lib/focus-scroll'
+
+const useTimeField = createUseTimeField({ useState, useRef, useEffect })
 
 interface TimeColumnProps {
   values: readonly (number | string)[]
@@ -116,7 +113,6 @@ interface TimeEntryProps {
   onClear?: () => void
   onFocus: () => void
   onOpenPicker: () => void
-  onSubmit?: () => void
   open: boolean
   placeholder?: string
   proposed?: { label: string }
@@ -135,7 +131,7 @@ function TimeEntry(props: Readonly<TimeEntryProps>) {
   const {
     canClear, clearLabel, descriptionId, disabled, error, hint, inputId, inputValue,
     label, onBlur, onChange, onClear, onFocus, onOpenPicker, open, placeholder,
-    proposed, selectTimeLabel, usesNumericKeyboard, onSubmit,
+    proposed, selectTimeLabel, usesNumericKeyboard,
   } = props
   const isProposed = Boolean(proposed)
   return (
@@ -150,7 +146,6 @@ function TimeEntry(props: Readonly<TimeEntryProps>) {
             onChange={onChange}
             onFocus={onFocus}
             onBlur={onBlur}
-            onKeyDown={(event) => { if (event.key === 'Enter' && onSubmit) { event.preventDefault(); onSubmit() } }}
             disabled={disabled}
             placeholder={placeholder}
             inputMode={usesNumericKeyboard ? 'numeric' : 'text'}
@@ -203,7 +198,6 @@ export function TimeField({
   onClear,
   onTyping,
   commitTypedClearOnBlur = false,
-  commitOnBlur = false,
   placeholder,
   ariaLabel,
   hourCycle,
@@ -221,63 +215,13 @@ export function TimeField({
   const resolvedLabel = label ?? ariaLabel ?? placeholder ?? t('common.selectTime')
   const inputId = id ?? generatedId
   const descriptionId = useId()
-  const presentedValue = presentTimeFieldValue(value, resolvedHourCycle)
-  const [inputDraft, setInputDraft] = useState<{ text: string; hourCycle: 'h23' | 'h12' } | null>(null)
-  const previousHourCycle = useRef(resolvedHourCycle)
-  const pendingCommit = useRef(false)
-  if (inputDraft && inputDraft.hourCycle !== resolvedHourCycle) {
-    const reconciledDraft = reconcileTimeFieldInput(inputDraft.text, inputDraft.hourCycle, resolvedHourCycle)
-    setInputDraft({ text: reconciledDraft.draft, hourCycle: resolvedHourCycle })
-  }
-  const inputValue = inputDraft?.text ?? presentedValue
-
-  useEffect(() => {
-    if (previousHourCycle.current === resolvedHourCycle) return
-    previousHourCycle.current = resolvedHourCycle
-    const parsed = parseTypedTimeFieldValue(inputValue, resolvedHourCycle)
-    if (!disabled && !commitOnBlur && parsed && parsed !== value) onChange(parsed)
-  }, [resolvedHourCycle, inputValue, value, onChange, disabled, commitOnBlur])
-  const [open, setOpen] = useState(false)
-  const [pickerDraft, setPickerDraft] = useState({ hour24: 9, minute: 0 })
   const { sheetRef, closeSheet } = useSheetHost()
+  const { inputValue, open, setOpen, pickerDraft, setPickerDraft, beginTyping, changeText, finishTyping, openPicker, applyDraft } = useTimeField({
+    value, hourCycle: resolvedHourCycle, disabled, commitTypedClearOnBlur, onChange, onClear, onTyping, closeSheet,
+  })
 
   const canClear = !disabled && value.length > 0 && onClear != null
   const { hour12, period } = to12Hour(pickerDraft.hour24)
-
-  function handleChange(event: ChangeEvent<HTMLInputElement>) {
-    const change = changeTimeFieldInput(event.target.value, inputValue, resolvedHourCycle)
-    setInputDraft({ text: change.draft, hourCycle: resolvedHourCycle })
-    pendingCommit.current = true
-    onTyping?.()
-    if (change.clear) {
-      if (!commitTypedClearOnBlur) onClear?.()
-      return
-    }
-    if (!commitOnBlur && change.parsed) onChange(change.parsed)
-  }
-
-  function finishTyping() {
-    const parsed = parseTypedTimeFieldValue(inputValue, resolvedHourCycle)
-    if (!disabled && commitOnBlur && pendingCommit.current && parsed) onChange(parsed)
-    pendingCommit.current = false
-    if (!disabled && commitTypedClearOnBlur && inputDraft?.text === '') onClear?.()
-    setInputDraft(null)
-  }
-
-  function openPicker() {
-    const now = new Date()
-    setPickerDraft(initialTimeFieldPickerDraft(value, now))
-    setOpen(true)
-  }
-
-  function applyDraft() {
-    closeSheet(() => {
-      setOpen(false)
-      pendingCommit.current = false
-      setInputDraft(null)
-      onChange(commitTimeFieldPickerDraft(pickerDraft))
-    })
-  }
 
   return (
     <div className={`flex w-full flex-col gap-2 ${className}`} data-error={error ? '' : undefined}>
@@ -292,10 +236,9 @@ export function TimeField({
         inputValue={inputValue}
         label={resolvedLabel}
         onBlur={finishTyping}
-        onSubmit={commitOnBlur ? finishTyping : undefined}
-        onChange={handleChange}
+        onChange={(event) => changeText(event.target.value)}
         onClear={onClear}
-        onFocus={() => setInputDraft({ text: presentedValue, hourCycle: resolvedHourCycle })}
+        onFocus={beginTyping}
         onOpenPicker={openPicker}
         open={open}
         placeholder={placeholder}

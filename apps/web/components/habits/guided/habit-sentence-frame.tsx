@@ -11,9 +11,9 @@ import type { HabitFormHelpers } from '@/hooks/use-habit-form'
 import { useTimeFormat } from '@/hooks/use-time-format'
 import { useTags } from '@/hooks/use-tags'
 import { useLinkableGoals } from '@/components/habits/use-linkable-goals'
-import { sceneObjectOf } from '@orbit/shared/utils/scene-object'
+import { sceneObjectOf, sceneObjectOfPhrase } from '@orbit/shared/utils/scene-object'
 import { Desk } from '@/components/kit/desk'
-import { Ways } from '@/components/kit/ways'
+import { NextWay, Ways } from '@/components/kit/ways'
 import { ToolPill } from '@/components/kit/tool-pill'
 import { Caption } from '@/components/kit/words'
 import { FlowTop, TopBar } from '@/components/kit/top-bar'
@@ -71,11 +71,18 @@ function useFocusOnStepChange(step: HabitFlowStepKey) {
   }, [step])
 }
 
+function StepAction({ primary }: Readonly<{ primary: NonNullable<FlowStepView['primary']> }>) {
+  const { label, onPress, loading, disabled, reserved, next, hint } = primary
+  const action = next
+    ? <NextWay label={label} loading={loading} disabled={disabled} hint={hint} onNext={onPress} />
+    : <PillButton variant={primary.variant === 'ghost' ? 'ghost' : 'primary'} loading={loading} disabled={disabled} focusableWhenLoading hint={hint} onClick={onPress}>{label}</PillButton>
+  return <span className={reserved ? 'k-next invisible' : 'k-next'} aria-hidden={reserved || undefined} inert={reserved || undefined}>{action}</span>
+}
+
 function FrameWays({ view }: Readonly<{ view: FlowStepView }>) {
   return <>
-    {view.secondary && typeof view.primary?.reserved === 'boolean' ? <ToolPill icon={view.secondary.icon} onPress={view.secondary.onPress}>{view.secondary.label}</ToolPill> : null}
-    {view.primary ? <span className={view.primary.reserved ? 'invisible contents' : 'contents'} aria-hidden={view.primary.reserved || undefined} inert={view.primary.reserved || undefined}><PillButton variant={view.primary.variant === 'ghost' ? 'ghost' : 'primary'} loading={view.primary.loading} disabled={view.primary.disabled} focusableWhenLoading hint={view.primary.hint} onClick={view.primary.onPress}>{view.primary.label}</PillButton></span> : null}
-    {view.secondary && typeof view.primary?.reserved !== 'boolean' ? <ToolPill icon={view.secondary.icon} onPress={view.secondary.onPress}>{view.secondary.label}</ToolPill> : null}
+    {view.secondary ? <ToolPill icon={view.secondary.icon} onPress={view.secondary.onPress}>{view.secondary.label}</ToolPill> : null}
+    {view.primary ? <StepAction primary={view.primary} /> : null}
   </>
 }
 
@@ -113,8 +120,7 @@ export function HabitSentenceFrame({ flow, formHelpers, fields, view, step, onBa
   const showQuestion = !asTitle && step !== 'summary' && !hasActive && (Boolean(activeId) || step === 'emoji')
   const locked = (id: string) => id === 'when' && lockedGeneral === true
   const wordLabel = (piece: { id: string; text: string }) => [t('habits.sentence.change', { text: piece.text }), locked(piece.id) ? t('common.locked') : null].filter(Boolean).join(', ')
-  const emoji = formHelpers.form.watch('emoji')
-  const object = emoji ? sceneObjectOf(emoji) : null
+  const object = sceneObjectOf(item.emoji) ?? sceneObjectOfPhrase(item.title)
   const editSummary = flow.mode === 'edit' && step === 'summary'
   const wide = useIsWideDesktop()
   const doors = editSummary && wide ? moreView : undefined

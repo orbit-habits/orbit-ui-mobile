@@ -22,7 +22,7 @@ function createViewport() {
   vi.spyOn(document.documentElement, 'clientHeight', 'get').mockReturnValue(740)
   const element = document.createElement('div')
   Object.defineProperties(element, {
-    height: { get: () => height }, width: { get: () => width },
+    height: { configurable: true, get: () => height }, width: { configurable: true, get: () => width },
     offsetTop: { get: () => offsetTop }, offsetLeft: { value: 0 },
     pageTop: { value: 0 }, pageLeft: { value: 0 }, scale: { get: () => scale },
   })
@@ -153,6 +153,34 @@ describe('Keyboard viewport', () => {
     expect(isKeyboardViewportOpen(viewport)).toBe(false)
     layoutViewportHeight(200)
     resize(200)
+    expect(isKeyboardViewportOpen(viewport)).toBe(true)
+  })
+
+  it('opens a page and takes a focus with no read of the page size, and fits a page that opens over the keyboard at once', () => {
+    const { resize } = createViewport()
+    const size = vi.spyOn(document.documentElement, 'clientHeight', 'get').mockReturnValue(740)
+    const page = render(<KeyboardForm />)
+    act(() => screen.getByRole('textbox', { name: 'Message' }).focus())
+    expect(size).not.toHaveBeenCalled()
+
+    act(() => resize(420))
+    page.unmount()
+    render(<KeyboardForm />)
+    expect(screen.getByTestId('keyboard-form').style.height).toBe('420px')
+  })
+
+  it('reads the size of the window for the first page only, and still knows the full height when it grew with no page open', () => {
+    const { viewport, rotate, resize } = createViewport()
+    render(<KeyboardForm />).unmount()
+    const width = vi.spyOn(viewport, 'width', 'get')
+    const height = vi.spyOn(viewport, 'height', 'get')
+    render(<KeyboardForm />).unmount()
+    expect(width).not.toHaveBeenCalled()
+    expect(height).not.toHaveBeenCalled()
+    layoutViewportHeight(900)
+    rotate(500, 900)
+    layoutViewportHeight(500)
+    resize(500)
     expect(isKeyboardViewportOpen(viewport)).toBe(true)
   })
 

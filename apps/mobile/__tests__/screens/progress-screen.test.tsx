@@ -22,7 +22,6 @@ import { createTokensV2 } from '@/lib/theme'
 import { useChatStore } from '@/stores/chat-store'
 import { useUIStore } from '@/stores/ui-store'
 
-vi.mock('@/hooks/use-flag', () => ({ useFlag: () => false }))
 vi.mock('@/components/ui/sheet', async () => await import('@/__tests__/support/sheet-double'))
 
 const habitsById = vi.hoisted(() => new Map<string, unknown>())
@@ -745,6 +744,14 @@ describe('mobile ProgressContent', () => {
     expect(cards.map((card) => card.props.testID)).toEqual(['goal-card-goal-a', 'goal-card-goal-b'])
     await TestRenderer.act(() => { (cards[1]!.props.onPress as () => void)() })
     expect(mocks.router.push).toHaveBeenLastCalledWith(expect.stringContaining('/progress/goals/goal-b'))
+  })
+
+  it('says when a goal is due, in the UTC day, for an account with no time zone', async () => {
+    Object.assign(mocks.account.profile, { timeZone: null })
+    mocks.goals.data.allGoals = [createMockGoal({ id: 'goal-a', title: 'Run 100 km', deadline: new Date().toISOString().slice(0, 10) })]
+    const tree = await renderProgress(undefined, 'goals')
+    const text = tree.root.findAll((node) => typeof node.props.children === 'string').map((node) => node.props.children)
+    expect(text.join(' ')).toContain('progressScreen.goals.dueToday')
   })
 
   it('names the longest streak, the freezes, the protected days and the legend on the streak page', async () => {

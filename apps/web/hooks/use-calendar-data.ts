@@ -11,9 +11,8 @@ import { habitKeys, pickQueryFields, QUERY_STALE_TIMES, getCachedCalendarDayMap 
 import { API } from '@orbit/shared/api'
 import {
   ApiClientError,
-  buildCalendarDayMap,
+  calendarDayMapOf,
   formatAPIDate,
-  parseAPIDate,
 } from '@orbit/shared/utils'
 import { calendarMonthResponseSchema, type CalendarMonthResponse } from '@orbit/shared/types/habit'
 import type { CalendarDayEntry } from '@orbit/shared/types/calendar'
@@ -43,7 +42,7 @@ function useCalendarRangeQuery(rangeStart: string, rangeEnd: string, enabled = t
   const today = todayKey ?? formatAPIDate(new Date())
   const dayMap = useMemo<Map<string, CalendarDayEntry[]>>(() => {
     if (!query.data) return new Map()
-    return buildCalendarDayMap(query.data, { from: rangeStart, to: rangeEnd }, parseAPIDate(today))
+    return calendarDayMapOf(query.data, { from: rangeStart, to: rangeEnd }, today)
   }, [query.data, rangeStart, rangeEnd, today])
 
   return pickQueryFields(query, ['isLoading', 'isFetching'], {

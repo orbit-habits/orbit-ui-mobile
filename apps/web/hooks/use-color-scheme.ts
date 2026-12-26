@@ -11,6 +11,7 @@ import {
   type ColorScheme,
   type ThemeMode,
 } from '@orbit/shared'
+import { createLastChoiceSaver } from '@orbit/shared/utils'
 import {
   updateThemePreference as updateThemePreferenceAction,
 } from '@/lib/actions/profile'
@@ -26,6 +27,8 @@ import { getCurrentTheme, getSavedTheme, useCurrentTheme, setCurrentTheme } from
 function setCookie(name: string, value: string, maxAge = 60 * 60 * 24 * 365) {
   document.cookie = `${name}=${encodeURIComponent(value)}; path=/; max-age=${maxAge}; SameSite=Strict; Secure`
 }
+
+const saveLastTheme = createLastChoiceSaver<ThemeMode>()
 
 export function useColorScheme() {
   const queryClient = useQueryClient()
@@ -43,8 +46,7 @@ export function useColorScheme() {
   const applyTheme = useCallback((theme: ThemeMode, persistToDb = true) => {
     const intendedAccountId = getHeldAccountId()
     const accountGeneration = getAccountGeneration()
-    const prev = currentTheme
-    const previousProfile = queryClient.getQueryData<Profile>(profileKeys.detail())
+    const previous = currentTheme
     queryClient.setQueryData<Profile>(profileKeys.detail(), (profile) =>
       profile ? { ...profile, themePreference: theme } : profile,
     )
@@ -52,17 +54,22 @@ export function useColorScheme() {
     applyThemeTokensToDOM(currentScheme, theme)
 
     if (persistToDb) {
-      updateThemePreferenceAction({ themePreference: theme }, intendedAccountId).catch((error: unknown) => {
-        if (reportsAccountChanged(error)) {
-          showPersistentError(t('errors.api.accountChanged'), t('errorScreen.reload'))
-          return
-        }
-        if (getHeldAccountId() !== intendedAccountId || getAccountGeneration() !== accountGeneration) return
-        queryClient.setQueryData<Profile>(profileKeys.detail(), (profile) =>
-          profile && previousProfile ? { ...profile, themePreference: previousProfile.themePreference } : profile,
-        )
-        setCurrentTheme(prev)
-        applyThemeTokensToDOM(currentScheme, prev)
+      saveLastTheme({
+        value: theme,
+        previous,
+        save: (themePreference) => updateThemePreferenceAction({ themePreference }, intendedAccountId),
+        onFail: (held, error) => {
+          if (reportsAccountChanged(error)) {
+            showPersistentError(t('errors.api.accountChanged'), t('errorScreen.reload'))
+            return
+          }
+          if (getHeldAccountId() !== intendedAccountId || getAccountGeneration() !== accountGeneration) return
+          queryClient.setQueryData<Profile>(profileKeys.detail(), (profile) =>
+            profile ? { ...profile, themePreference: held } : profile,
+          )
+          setCurrentTheme(held)
+          applyThemeTokensToDOM(currentScheme, held)
+        },
       })
     }
   }, [currentScheme, currentTheme, queryClient, showPersistentError, t])

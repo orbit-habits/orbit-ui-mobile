@@ -79,6 +79,7 @@ export function usePreferenceControls() {
   )
 
   const weekStartMutation = useAccountScopedMutation({
+    scope: { id: 'profile-week-start-day' },
     mutationFn: (day: 0 | 1, intendedAccountId) =>
       updateWeekStartDay({ weekStartDay: day }, intendedAccountId),
     onMutate: (day) => {
@@ -100,6 +101,7 @@ export function usePreferenceControls() {
   })
 
   const clockFormatMutation = useAccountScopedMutation({
+    scope: { id: 'profile-clock-format' },
     mutationFn: (uses24HourClock: boolean, intendedAccountId) =>
       updateClockFormat({ uses24HourClock }, intendedAccountId),
     onMutate: (uses24HourClock) => {
@@ -114,6 +116,7 @@ export function usePreferenceControls() {
   })
 
   const timeZoneMutation = useAccountScopedMutation({
+    scope: { id: 'profile-timezone' },
     mutationFn: (timeZone: string, intendedAccountId) =>
       updateTimezone({ timeZone }, intendedAccountId),
     onMutate: (timeZone) => {

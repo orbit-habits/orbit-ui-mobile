@@ -3,16 +3,16 @@ import { Text, View } from 'react-native'
 import { useTranslation } from 'react-i18next'
 import { SPACING, TOUCH_TARGET_MIN } from '@orbit/shared/theme'
 import { InsetFocusPressable } from '@/components/ui/inset-focus-pressable'
-import type { AppTokens } from './styles'
+import { usePaperTokens } from '@/components/kit/paper'
 
 interface ReminderPermissionNoticeProps {
   visible: boolean
-  tokens: AppTokens
   onPress: () => void
 }
 
-export function ReminderPermissionNotice({ visible, tokens, onPress }: Readonly<ReminderPermissionNoticeProps>) {
+export function ReminderPermissionNotice({ visible, onPress }: Readonly<ReminderPermissionNoticeProps>) {
   const { t } = useTranslation()
+  const tokens = usePaperTokens()
   const [hovered, setHovered] = useState(false)
 
   return (

@@ -33,4 +33,13 @@ describe('MilestoneCardPreview fit (web)', () => {
     expect(fit.scale).toBe(0.5)
     expect(fit.height).toBe('150px')
   })
+
+  it('fits the frame before the browser paints the card, so the card never shrinks on the screen', () => {
+    const view = render(<MilestoneCardPreview><span /></MilestoneCardPreview>)
+    const frame = view.container.querySelector<HTMLElement>('[data-milestone-card-preview]')!
+    size(frame, { clientWidth: MILESTONE_SHARE_CARD_WIDTH / 2 })
+    size(frame.firstElementChild!, { offsetHeight: 300 })
+    notify()
+    expect(frame.dataset.previewScale).toBe('0.5')
+  })
 })

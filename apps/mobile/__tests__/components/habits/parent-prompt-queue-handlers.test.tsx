@@ -111,7 +111,7 @@ it('subscribes to bulk replay once across rerenders with unchanged inputs and cl
   await act(async () => {
     await notifyBulkReplaySuccess({ mutationId: 'same-date', type: 'bulkLogHabits', items: [{ habitId: habit.id, date: '2026-09-12' }] })
   })
-  expect(markRecentlyCompleted).toHaveBeenCalledExactlyOnceWith(habit.id, '2026-09-12')
+  expect(markRecentlyCompleted).toHaveBeenCalledExactlyOnceWith([habit.id], '2026-09-12')
   expect(storage.get(storageKey)).toBe('[]')
 
   markRecentlyCompleted.mockClear()
@@ -127,7 +127,7 @@ it('subscribes to bulk replay once across rerenders with unchanged inputs and cl
   await act(async () => {
     await notifyBulkReplaySuccess({ mutationId: 'next-date', type: 'bulkLogHabits', items: [{ habitId: habit.id, date: '2026-09-13' }] })
   })
-  expect(markRecentlyCompleted).toHaveBeenCalledExactlyOnceWith(habit.id, '2026-09-13')
+  expect(markRecentlyCompleted).toHaveBeenCalledExactlyOnceWith([habit.id], '2026-09-13')
 
   markRecentlyCompleted.mockClear()
   await act(() => tree!.unmount())

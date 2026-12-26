@@ -2,13 +2,13 @@ import { applyHabitChecklistDetails,rollbackHabitChecklistDetails } from '@orbit
 import type { HabitListSnapshots } from '@orbit/shared/query'
 import { useQueryClient } from '@tanstack/react-query'
 import { useHabitMutation } from './use-habit-mutation'
-import { habitKeys,rollbackCachedHabitPatch,habitListMutationKey } from '@orbit/shared/query'
+import { habitKeys,rollbackCachedHabitPatch,habitListMutationKey,updateCachedHabitLists } from '@orbit/shared/query'
 import { API } from '@orbit/shared/api'
-import type { ChecklistItem,HabitDetail,HabitFullDetail } from '@orbit/shared/types/habit'
+import type { ChecklistItem,HabitDetail } from '@orbit/shared/types/habit'
 import { type QueuedMarker } from '@/lib/offline-mutations'
 import { performQueuedApiMutation } from '@/lib/queued-api-mutation'
-import { optimisticUpdateChecklist } from '@/lib/habit-optimistic-helpers'
-import { snapshotHabitLists,updateHabitLists,finalizeHabitMutation } from '@/lib/habit-mutation-helpers'
+import { optimisticPatchHabit } from '@/lib/habit-optimistic-helpers'
+import { snapshotHabitLists,finalizeHabitMutation } from '@/lib/habit-mutation-helpers'
 
 export function useUpdateChecklist() {
   const queryClient = useQueryClient()
@@ -20,7 +20,6 @@ export function useUpdateChecklist() {
     {
       previousLists: HabitListSnapshots
       previousDetail: HabitDetail | undefined
-      previousFullDetail: HabitFullDetail | undefined
     }
   >({
     mutationKey: habitListMutationKey,
@@ -39,19 +38,18 @@ export function useUpdateChecklist() {
       await Promise.all([
         queryClient.cancelQueries({ queryKey: habitKeys.lists() }),
         queryClient.cancelQueries({ queryKey: habitKeys.detail(habitId) }),
-        queryClient.cancelQueries({ queryKey: habitKeys.fullDetail(habitId) }),
       ])
       account.assertCurrent()
 
       const previousLists = snapshotHabitLists(queryClient)
 
 
-      updateHabitLists(queryClient, (oldItems) =>
-        optimisticUpdateChecklist(oldItems, habitId, items),
+      updateCachedHabitLists(queryClient, (oldItems) =>
+        optimisticPatchHabit(oldItems, habitId, { checklistItems: items }),
       )
-      const { previousDetail, previousFullDetail } = applyHabitChecklistDetails(queryClient, habitId, items)
+      const { previousDetail } = applyHabitChecklistDetails(queryClient, habitId, items)
 
-      return { previousLists, previousDetail, previousFullDetail }
+      return { previousLists, previousDetail }
     },
 
     onError: (_err, { habitId, items }, context) => {

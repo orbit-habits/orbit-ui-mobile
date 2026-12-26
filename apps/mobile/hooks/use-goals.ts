@@ -34,6 +34,7 @@ import {
   type QueuedMarker,
   withQueuedMarker,
 } from '@/lib/offline-mutations'
+import { useOfflineSyncStore } from '@/stores/offline-sync-store'
 import { useUIStore } from '@/stores/ui-store'
 import { useTranslation } from 'react-i18next'
 import { useAppToast } from '@/hooks/use-app-toast'
@@ -41,9 +42,7 @@ import { useUndoToast } from '@/hooks/use-undo-toast'
 
 const pendingCreateGoalIds = new WeakMap<CreateGoalRequest, string>()
 export {
-  type NormalizedGoalsData,
   useGoalDetail,
-  useGoalMetrics,
   useGoals,
 } from './use-goal-queries'
 
@@ -230,7 +229,8 @@ export function useDeleteGoal({ onDeleted }: DeleteGoalOptions = {}) {
               restoreGoalLists(queryClient, context.previousLists)
               void invalidateGoalQueries(queryClient)
             }
-            if (outcome === 'replayed' || outcome === 'uncertain') restoreGoal.mutate(goalId)
+            if (outcome === 'dropped') useOfflineSyncStore.getState().dismissDrop(data.queuedMutationId)
+            else if (outcome === 'replayed' || outcome === 'uncertain') restoreGoal.mutate(goalId)
           })
           return
         }

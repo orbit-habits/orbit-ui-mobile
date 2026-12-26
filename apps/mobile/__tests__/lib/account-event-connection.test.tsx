@@ -10,6 +10,13 @@ import { AccountEventConnection } from '@/lib/account-event-connection'
 import { getAccountEventOrigin, setAccountEventOrigin } from '@/lib/account-event-origin'
 import { QUERY_CACHE_VERSION, queryClient, restoreQueryCache, setQueryCacheScope } from '@/lib/query-client'
 
+const readyFrame = 'event: ready\ndata: {"connectionId":"mobile"}\n\n'
+
+const appStartedAt = vi.hoisted(() => {
+  Object.assign(performance, { rnStartupTiming: { startTime: 0 } })
+  return performance.timeOrigin
+})
+
 const mocks = vi.hoisted(() => ({
   invalidateQueries: vi.fn(),
   expoFetch: vi.fn(),
@@ -73,10 +80,7 @@ it('refreshes a restored Today query on its first cursorless stream', async () =
   expect(observer.getCurrentResult().data).toEqual(['before remote change'])
   expect(fetchHabits).not.toHaveBeenCalled()
 
-  mocks.expoFetch.mockResolvedValue({
-    ok: true, status: 200,
-    body: new ReadableStream<Uint8Array>({ start() {} }),
-  })
+  mocks.expoFetch.mockResolvedValue(idleStream())
   let view!: ReturnType<typeof TestRenderer.create>
   await act(async () => { view = TestRenderer.create(React.createElement(AccountEventConnection)); await Promise.resolve() })
   expect(mocks.expoFetch).toHaveBeenCalledTimes(1)
@@ -90,10 +94,7 @@ it('refreshes a query fetched while the first stream open failed', async () => {
   mocks.queryClient = queryClient
   mocks.expoFetch
     .mockRejectedValueOnce(new Error('stream unavailable'))
-    .mockResolvedValueOnce({
-      ok: true, status: 200,
-      body: new ReadableStream<Uint8Array>({ start() {} }),
-    })
+    .mockResolvedValueOnce(idleStream())
   vi.useFakeTimers()
   let view!: ReturnType<typeof TestRenderer.create>
   const queryKey = ['habits', 'list', { date: 'today' }]
@@ -143,7 +144,7 @@ it('uses the bearer stream while active and closes it in background', async () =
     await Promise.resolve()
   })
   expect(mocks.expoFetch).toHaveBeenCalledWith(
-    `${API_BASE}/api/events`,
+    expect.stringMatching(/\/api\/events\?since=\d+$/),
     expect.objectContaining({ headers: expect.objectContaining({ Authorization: 'Bearer token' }) }),
   )
   await vi.waitFor(() => expect(mocks.invalidateQueries).toHaveBeenCalledWith({ queryKey: ['habits'] }))
@@ -404,7 +405,10 @@ it('refreshes each account query once after a cursorless stream closes and reope
   mocks.expoFetch
     .mockResolvedValueOnce({
       ok: true, status: 200,
-      body: new ReadableStream<Uint8Array>({ start(controller) { closeFirstStream = () => controller.close() } }),
+      body: new ReadableStream<Uint8Array>({ start(controller) {
+        controller.enqueue(new TextEncoder().encode(readyFrame))
+        closeFirstStream = () => controller.close()
+      } }),
     })
     .mockReturnValueOnce(new Promise((resolve) => { openSecondStream = resolve }))
   vi.useFakeTimers()
@@ -432,7 +436,9 @@ it('refreshes each account query once after a cursorless stream closes and reope
 })
 
 function idleStream() {
-  return { ok: true, status: 200, body: new ReadableStream<Uint8Array>({ start() {} }) }
+  return { ok: true, status: 200, body: new ReadableStream<Uint8Array>({
+    start(controller) { controller.enqueue(new TextEncoder().encode(readyFrame)) },
+  }) }
 }
 
 function observeAccountQueries(
@@ -483,7 +489,7 @@ function observeStaleQueries(queryKeys: readonly (readonly unknown[])[]) {
 function cursorStream(cursor: boolean) {
   return { ok: true, status: 200, body: new ReadableStream<Uint8Array>({
     start(controller) {
-      if (cursor) controller.enqueue(new TextEncoder().encode('id: epoch.5\nevent: changes\ndata: {"v":1,"changes":[]}\n\n'))
+      controller.enqueue(new TextEncoder().encode(readyFrame + (cursor ? 'id: epoch.5\nevent: changes\ndata: {"v":1,"changes":[]}\n\n' : '')))
     },
   }) }
 }
@@ -588,3 +594,69 @@ it.each([
     vi.useRealTimers()
   }
 })
+
+it.each([
+  { name: 'reads restored data once more and its own reads never when the server replays', replayed: true, change: false, reads: [1, 0, 0] },
+  { name: 'reads the data of a replayed change again', replayed: true, change: true, reads: [1, 0, 1] },
+  { name: 'reads everything again when the server promises nothing', replayed: false, change: false, reads: [1, 1, 1] },
+])('$name', async ({ replayed, change, reads }) => {
+  mocks.queryClient = queryClient
+  vi.useFakeTimers()
+  const restored = observeReadAt(goalKeys.list({}), appStartedAt - 1)
+  const own = observeReadAt(habitKeys.count(), Date.now() - 1)
+  const changed = observeReadAt(notificationKeys.lists(), Date.now() - 1)
+  mocks.expoFetch.mockResolvedValue(replayStream(replayed, change))
+  let view!: TestRenderer.ReactTestRenderer
+  try {
+    await act(async () => { view = TestRenderer.create(<AccountEventConnection />); await vi.advanceTimersByTimeAsync(20) })
+    expect(refreshCounts([restored, own, changed])).toEqual(reads)
+    expect(sentAges()).toHaveLength(1)
+    expect(sentAges()[0]).toBeGreaterThan(0)
+    expect(sentAges()[0]).toBeLessThanOrEqual(Math.ceil(Date.now() - appStartedAt))
+  } finally {
+    await act(() => view.unmount())
+    stopObserving([restored, own, changed])
+    vi.useRealTimers()
+  }
+})
+
+it('covers the same start again when the app comes back without an event id', async () => {
+  mocks.queryClient = queryClient
+  vi.useFakeTimers()
+  mocks.expoFetch.mockImplementation(() => Promise.resolve(replayStream(true, false)))
+  let view!: TestRenderer.ReactTestRenderer
+  let own: ReturnType<typeof observeReadAt> | null = null
+  try {
+    await act(async () => { view = TestRenderer.create(<AccountEventConnection />); await vi.advanceTimersByTimeAsync(0) })
+    own = observeReadAt(habitKeys.count(), Date.now() - 1)
+    await act(async () => { mocks.onAppState('background'); await vi.advanceTimersByTimeAsync(1000) })
+    await act(async () => { mocks.onAppState('active'); await vi.advanceTimersByTimeAsync(0) })
+    const [first = 0, second] = sentAges()
+    expect(second).toBe(first + 1000)
+    expect(own.queryFn).not.toHaveBeenCalled()
+  } finally {
+    await act(() => view.unmount())
+    own?.unsubscribe()
+    vi.useRealTimers()
+  }
+})
+
+function sentAges() {
+  return mocks.expoFetch.mock.calls.map(([url]) => Number(new URL(url as string).searchParams.get('since')))
+}
+
+function observeReadAt(queryKey: readonly unknown[], updatedAt: number) {
+  queryClient.setQueryData(queryKey, 'first read', { updatedAt })
+  const queryFn = vi.fn(() => Promise.resolve('second read'))
+  const unsubscribe = new QueryObserver(queryClient, { queryKey, queryFn, staleTime: Infinity }).subscribe(() => {})
+  return { queryFn, unsubscribe }
+}
+
+function replayStream(replayed: boolean, change: boolean) {
+  const ready = `event: ready\ndata: ${JSON.stringify({ connectionId: 'mobile', ...(replayed ? { replayed } : {}) })}\n\n`
+  const changes = [{ kind: 'notification', op: 'create', ids: ['123e4567-e89b-42d3-a456-426614174000'] }]
+  const frame = change ? `id: epoch.1\nevent: changes\ndata: ${JSON.stringify({ v: 1, changes })}\n\n` : ''
+  return { ok: true, status: 200, body: new ReadableStream<Uint8Array>({
+    start(controller) { controller.enqueue(new TextEncoder().encode(ready + frame)) },
+  }) }
+}

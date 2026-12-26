@@ -40,7 +40,6 @@ const {
   mockExportUserData,
   mockUpdateAiSummary,
   mockUpdateProactiveAstra,
-  mockShellNoticeSlot,
   mockUseGamificationProfile,
   mockPatchProfile,
   mockRefetchProfile,
@@ -66,7 +65,6 @@ const {
   mockExportUserData: vi.fn(),
   mockUpdateAiSummary: vi.fn(),
   mockUpdateProactiveAstra: vi.fn(),
-  mockShellNoticeSlot: vi.fn(),
   mockUseGamificationProfile: vi.fn(() => ({ profile: null })),
   mockPatchProfile: vi.fn(),
   mockRefetchProfile: vi.fn(),
@@ -132,11 +130,6 @@ vi.mock('@/lib/step-up-storage', async (importOriginal) => ({
   clearApiKeyCreationGrant: () => {
     mockCreateGrant.consumed = true
   },
-}))
-
-vi.mock('@/hooks/use-shell-notice-slot', async (importOriginal) => ({
-  ...(await importOriginal<Record<string, unknown>>()),
-  useShellNoticeSlot: mockShellNoticeSlot,
 }))
 
 vi.mock('next-intl', () => ({
@@ -469,7 +462,6 @@ describe('ProfilePage', () => {
     mockExportUserData.mockReset()
     mockUpdateAiSummary.mockReset()
     mockUpdateProactiveAstra.mockReset()
-    mockShellNoticeSlot.mockReset()
     mockRefetchProfile.mockReset()
     mockPatchProfile.mockReset()
     Object.defineProperties(URL, {

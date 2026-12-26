@@ -2,11 +2,12 @@ import type { Recap } from '../types/gamification'
 import type { Profile } from '../types/profile'
 import type { RetrospectiveHabitStat } from './retrospective'
 import type { RecapSharePeriod, ClosedRecapMonth } from './share-card'
+import { getDateTimeFormat } from './intl-format-cache'
 
 export function formatClosedWrappedMonth(closedMonth: ClosedRecapMonth, locale: string): string {
   const date = new Date(0)
   date.setUTCFullYear(closedMonth.year, closedMonth.month - 1, 1)
-  const label = new Intl.DateTimeFormat(locale, {
+  const label = getDateTimeFormat(locale, {
     month: 'long',
     year: 'numeric',
     timeZone: 'UTC',

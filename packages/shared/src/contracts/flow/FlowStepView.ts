@@ -10,6 +10,8 @@ export interface FlowStepView {
   free?: React.ReactNode
   primary?: {
     label: string
+    /** The step only goes on: the action is an arrow at the right, and its label is what a screen reader says. */
+    next?: boolean
     onPress: () => void
     loading?: boolean
     /** Off while the step cannot act yet, such as an edit whose stored values did not load. The step states the reason. */

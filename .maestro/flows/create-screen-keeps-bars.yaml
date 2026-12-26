@@ -1,4 +1,4 @@
-# A person scrolls the list of habits (All) to its end, presses the plus and comes back. The list is where they left it: the bars stayed while the create screen arrived, so the list did not move.
+# A person scrolls the list of habits (All) to its end, presses the plus and comes back. The list is where they left it: the bars stayed while the create screen arrived, and the list goes back to its place after the bars return, so it did not move.
 # Android clamps the scroll offset when the list grows, so the old code fails there every time. iOS keeps or loses the offset by timing, so it only signs in here.
 appId: org.useorbit.app
 tags:
@@ -23,7 +23,16 @@ tags:
       - scrollUntilVisible:
           element: "Habit 9"
           centerElement: false
+      # The end of the list, where Android cut the offset while the create screen hid the bars (#3111).
+      - swipe:
+          start: 50%,60%
+          end: 50%,30%
+      - swipe:
+          start: 50%,60%
+          end: 50%,30%
       - waitForAnimationToEnd
+      # Maestro counts a clipped row as visible, so the flow watches the row above the list instead: it is off the list here, and it stays off after the close.
+      - assertNotVisible: "Habit 3"
       - tapOn:
           id: "fab"
           point: "85%,50%"
@@ -33,10 +42,12 @@ tags:
           timeout: 30000
       - waitForAnimationToEnd
       - tapOn: "Close|Fechar"
+      # The search field of All is an input-control too, so the flow waits for the Close button of the create screen to leave.
       - extendedWaitUntil:
-          notVisible:
-            id: "input-control"
+          notVisible: "Close|Fechar"
           timeout: 20000
       - waitForAnimationToEnd
       # Habit 9 is the last row. It is still on screen, above the tab bar.
       - assertVisible: "Habit 9"
+      # The list did not move up a row: Habit 3 stays above it, out of sight (#3111).
+      - assertNotVisible: "Habit 3"

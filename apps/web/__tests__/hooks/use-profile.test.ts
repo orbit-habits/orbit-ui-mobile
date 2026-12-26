@@ -5,7 +5,7 @@ import React from 'react'
 import { renderToString } from 'react-dom/server'
 import { hydrateRoot } from 'react-dom/client'
 import { profileKeys } from '@orbit/shared/query'
-import { useProfile, useHasProAccess, useCurrentPlan, useTrialExpired, useTrialUrgent } from '@/hooks/use-profile'
+import { useProfile, useHasProAccess, useTrialExpired } from '@/hooks/use-profile'
 import { ApiError } from '@/lib/api-fetch'
 import { useAppToastStore } from '@/stores/app-toast-store'
 import { createMockProfile } from '@orbit/shared/__tests__/factories'
@@ -203,7 +203,7 @@ describe('useProfile', () => {
     expect(boundaryMocks.toastError).not.toHaveBeenCalled()
   })
 
-  it('surfaces a 404 as an ApiError and shows only the backend sentence', async () => {
+  it('surfaces a 404 as an ApiError, and leaves the words to the page', async () => {
     mockErrorResponse(404, { error: 'Profile not found' })
 
     const { result } = renderHook(() => useProfile(), {
@@ -216,13 +216,11 @@ describe('useProfile', () => {
 
     expect(result.current.profile).toBeUndefined()
     expect(apiErrorFrom(result.current.error).status).toBe(404)
-    expect(boundaryMocks.toastError).toHaveBeenCalledWith(
-      'Profile not found',
-    )
+    expect(boundaryMocks.toastError).not.toHaveBeenCalled()
     expect(boundaryMocks.logout).not.toHaveBeenCalled()
   })
 
-  it('surfaces a 500 as an ApiError and shows only the backend sentence', async () => {
+  it('surfaces a 500 as an ApiError, and leaves the words to the page', async () => {
     mockErrorResponse(500, { error: 'Internal error' })
 
     const { result } = renderHook(() => useProfile(), {
@@ -235,12 +233,10 @@ describe('useProfile', () => {
 
     expect(result.current.profile).toBeUndefined()
     expect(apiErrorFrom(result.current.error).status).toBe(500)
-    expect(boundaryMocks.toastError).toHaveBeenCalledWith(
-      'Internal error',
-    )
+    expect(boundaryMocks.toastError).not.toHaveBeenCalled()
   })
 
-  it('surfaces a 503 gateway failure as a server error', async () => {
+  it('surfaces a 503 gateway failure as an ApiError, and leaves the words to the page', async () => {
     mockErrorResponse(503)
 
     const { result } = renderHook(() => useProfile(), {
@@ -252,7 +248,7 @@ describe('useProfile', () => {
     await waitFor(() => expect(result.current.isError).toBe(true))
 
     expect(apiErrorFrom(result.current.error).status).toBe(503)
-    expect(boundaryMocks.toastError).toHaveBeenCalledWith('Server error')
+    expect(boundaryMocks.toastError).not.toHaveBeenCalled()
   })
 
   it('exposes invalidate helper', async () => {
@@ -351,54 +347,6 @@ describe('useHasProAccess', () => {
   })
 })
 
-describe('useCurrentPlan', () => {
-  beforeEach(() => {
-    mockFetch.mockReset()
-  })
-
-  it('returns Free for free user', async () => {
-    mockProfileResponse(createMockProfile({ plan: 'free', hasProAccess: false, isTrialActive: false }))
-
-    const { result } = renderHook(() => useCurrentPlan(), {
-      wrapper: createWrapper(),
-    })
-
-    expect(mockFetch).toHaveBeenCalled()
-    await act(async () => {
-      await queryClient.refetchQueries({ queryKey: profileKeys.detail() }, { cancelRefetch: false, throwOnError: true })
-    })
-    await waitFor(() => expect(result.current).toBe('Free'))
-  })
-
-  it('returns Trial for trial user', async () => {
-    mockProfileResponse(createMockProfile({ isTrialActive: true }))
-
-    const { result } = renderHook(() => useCurrentPlan(), {
-      wrapper: createWrapper(),
-    })
-
-    expect(mockFetch).toHaveBeenCalled()
-    await act(async () => {
-      await queryClient.refetchQueries({ queryKey: profileKeys.detail() }, { cancelRefetch: false, throwOnError: true })
-    })
-    await waitFor(() => expect(result.current).toBe('Trial'))
-  })
-
-  it('returns Pro for pro user', async () => {
-    mockProfileResponse(createMockProfile({ plan: 'pro', hasProAccess: true, isTrialActive: false }))
-
-    const { result } = renderHook(() => useCurrentPlan(), {
-      wrapper: createWrapper(),
-    })
-
-    expect(mockFetch).toHaveBeenCalled()
-    await act(async () => {
-      await queryClient.refetchQueries({ queryKey: profileKeys.detail() }, { cancelRefetch: false, throwOnError: true })
-    })
-    await waitFor(() => expect(result.current).toBe('Pro'))
-  })
-})
-
 describe('useTrialExpired', () => {
   beforeEach(() => {
     mockFetch.mockReset()
@@ -448,68 +396,6 @@ describe('useTrialExpired', () => {
     )
 
     const { result } = renderHook(() => useTrialExpired(), {
-      wrapper: createWrapper(),
-    })
-
-    expect(mockFetch).toHaveBeenCalled()
-    await act(async () => {
-      await queryClient.refetchQueries({ queryKey: profileKeys.detail() }, { cancelRefetch: false, throwOnError: true })
-    })
-    await waitFor(() => expect(result.current).toBe(false))
-  })
-})
-
-describe('useTrialUrgent', () => {
-  beforeEach(() => {
-    mockFetch.mockReset()
-  })
-
-  it('returns true when trial ends within 2 days', async () => {
-    const soon = new Date()
-    soon.setDate(soon.getDate() + 1)
-    mockProfileResponse(
-      createMockProfile({
-        trialEndsAt: soon.toISOString(),
-        isTrialActive: true,
-      }),
-    )
-
-    const { result } = renderHook(() => useTrialUrgent(), {
-      wrapper: createWrapper(),
-    })
-
-    expect(mockFetch).toHaveBeenCalled()
-    await act(async () => {
-      await queryClient.refetchQueries({ queryKey: profileKeys.detail() }, { cancelRefetch: false, throwOnError: true })
-    })
-    await waitFor(() => expect(result.current).toBe(true))
-  })
-
-  it('returns false when trial has more than 2 days left', async () => {
-    const future = new Date()
-    future.setDate(future.getDate() + 10)
-    mockProfileResponse(
-      createMockProfile({
-        trialEndsAt: future.toISOString(),
-        isTrialActive: true,
-      }),
-    )
-
-    const { result } = renderHook(() => useTrialUrgent(), {
-      wrapper: createWrapper(),
-    })
-
-    expect(mockFetch).toHaveBeenCalled()
-    await act(async () => {
-      await queryClient.refetchQueries({ queryKey: profileKeys.detail() }, { cancelRefetch: false, throwOnError: true })
-    })
-    await waitFor(() => expect(result.current).toBe(false))
-  })
-
-  it('returns false when not in trial', async () => {
-    mockProfileResponse(createMockProfile({ trialEndsAt: null }))
-
-    const { result } = renderHook(() => useTrialUrgent(), {
       wrapper: createWrapper(),
     })
 

@@ -3,18 +3,19 @@ import { formatAPIDate, parseAPIDate } from '../utils/dates'
 import type { CalendarDayEntry } from '../types/calendar'
 import type { InvalidateQueryFilters, QueryClient, QueryKey, RefetchOptions } from '@tanstack/query-core'
 import { partialMatchKey, replaceEqualDeep } from '@tanstack/query-core'
-import type { HabitDetail, HabitDetailChild, HabitFullDetail, HabitScheduleItem, HabitsFilter, NormalizedHabit } from '../types/habit'
+import type { HabitDetail, HabitDetailChild, HabitScheduleItem, HabitsFilter, NormalizedHabit } from '../types/habit'
 import { buildChildrenIndex, normalizeHabits } from '../utils/habit-normalization'
+import { hasOpenHabitOnDate } from '../utils/all-done'
 import { removeHabitDetailChild } from '../utils/habit-detail-flow'
 import { restoreDeletedHabits } from '../utils/habit-delete-restore'
-import { buildOptimisticSkipPatch, clearOptimisticSkipMarker, findHabitInList, optimisticSkipMarker, findHabitInTree, getTomorrowDateString, isCompletedInRange, optimisticPatchHabit, withChildren, type HabitTreeNode } from '../utils/habit-optimistic'
+import { buildOptimisticSkipPatch, clearOptimisticSkipMarkers, findHabitInList, findHabitsInList, optimisticSkipMarker, getTomorrowDateString, isCompletedInRange, optimisticPatchHabit, optimisticPatchHabits, withChildren, type HabitSkip, type HabitTreeNode } from '../utils/habit-optimistic'
 import type { HabitListSnapshots } from './keys'
 import { gamificationKeys, habitKeys, profileKeys } from './keys'
 
 /** The mutation key of every write that changes a habit list. */
 export const habitListMutationKey = ['habits', 'list-write'] as const
 
-export type HabitListClient = Pick<QueryClient, 'invalidateQueries' | 'refetchQueries' | 'isMutating' | 'getMutationCache'>
+export type HabitListClient = Pick<QueryClient, 'cancelQueries' | 'invalidateQueries' | 'refetchQueries' | 'isMutating' | 'getMutationCache'>
 
 interface HabitListRefetchFilters {
   queryKey?: typeof habitKeys.all | ReturnType<typeof habitKeys.lists>
@@ -50,13 +51,12 @@ export function refetchFetchableQueries(
 }
 
 function refetchNow(queryClient: HabitListClient, { everyHabitQuery, replaceInFlight }: HeldListRefetch): Promise<void> {
-  if (everyHabitQuery && !replaceInFlight) return queryClient.invalidateQueries({ queryKey: habitKeys.all })
+  if (everyHabitQuery && !replaceInFlight) return invalidateHabitFamily(queryClient, habitKeys.all)
   const lists = replaceInFlight
     ? refetchFetchableQueries(queryClient, habitKeys.lists())
     : queryClient.invalidateQueries({ queryKey: habitKeys.lists() })
   if (!everyHabitQuery) return lists
-  const others = queryClient.invalidateQueries({ queryKey: habitKeys.all, predicate: ({ queryKey }) => queryKey[1] !== 'list' })
-  return Promise.all([lists, others]).then(() => undefined)
+  return Promise.all([lists, invalidateHabitsBesideLists(queryClient)]).then(() => undefined)
 }
 
 function holdOrRefetch(queryClient: HabitListClient, requested: HeldListRefetch): Promise<void> {
@@ -110,7 +110,6 @@ export function refetchHabitDetails(queryClient: HabitListClient, habitId: strin
   const writes = () => queryClient.isMutating({ mutationKey: habitListMutationKey, predicate: (mutation) => habitOfWrite(mutation.state.variables) === habitId })
   const refetch = () => {
     void queryClient.invalidateQueries({ queryKey: habitKeys.detail(habitId) })
-    void queryClient.invalidateQueries({ queryKey: habitKeys.fullDetail(habitId) })
   }
   if (writes() <= 1) { refetch(); return }
   const unsubscribe = queryClient.getMutationCache().subscribe(() => {
@@ -129,23 +128,25 @@ type HabitListFilters = HabitsFilter & { completeDay?: boolean }
 
 const skippedHabitRows = new WeakMap<QueryClient, WeakMap<readonly unknown[], Map<string, HabitTreeNode>>>()
 
-function refreshRetainedSkippedRows(queryClient: QueryClient): void {
-  for (const [key, items] of queryClient.getQueriesData<HabitScheduleItem[]>({ queryKey: habitKeys.lists() })) {
-    if (!items) continue
-    const retained = skippedHabitRows.get(queryClient)?.get(key)
-    for (const habitId of retained?.keys() ?? []) {
-      const habit = findHabitInList(items, habitId)
-      if (habit) retained?.set(habitId, habit)
-    }
-  }
+function refreshRetainedSkippedRows(retained: Map<string, HabitTreeNode> | undefined, items: unknown): void {
+  if (!retained?.size || !Array.isArray(items)) return
+  for (const [habitId, habit] of findHabitsInList(items as HabitScheduleItem[], retained.keys())) retained.set(habitId, habit)
 }
 
 function retainedSkippedRows(queryClient: QueryClient, key: readonly unknown[]): Map<string, HabitTreeNode> {
   let lists = skippedHabitRows.get(queryClient)
   if (!lists) {
-    lists = new WeakMap<readonly unknown[], Map<string, HabitTreeNode>>()
+    const rowsOfLists = new WeakMap<readonly unknown[], Map<string, HabitTreeNode>>()
+    const readItems = new WeakMap<readonly unknown[], unknown>()
+    lists = rowsOfLists
     skippedHabitRows.set(queryClient, lists)
-    queryClient.getQueryCache().subscribe(() => refreshRetainedSkippedRows(queryClient))
+    queryClient.getQueryCache().subscribe(({ query }) => {
+      const key = query.queryKey as readonly unknown[]
+      const items: unknown = query.state.data
+      if (!rowsOfLists.has(key) || readItems.get(key) === items) return
+      readItems.set(key, items)
+      refreshRetainedSkippedRows(rowsOfLists.get(key), items)
+    })
   }
   const rows = lists.get(key) ?? new Map<string, HabitTreeNode>()
   lists.set(key, rows)
@@ -176,14 +177,29 @@ function setCachedHabitList(
   queryClient.setQueryData(key, next)
 }
 
-export function applyCachedHabitSkip(queryClient: QueryClient, habitId: string, date: string): void {
+/** Shows many skips with one walk and one write of each cached list. */
+export function applyCachedHabitSkips(queryClient: QueryClient, skips: readonly HabitSkip[]): void {
   for (const [key, items] of queryClient.getQueriesData<HabitScheduleItem[]>({ queryKey: habitKeys.lists() })) {
-    if (!items || !includesDate(key[2] as HabitsFilter, date)) continue
-    const habit = findHabitInList(items, habitId)
-    if (!habit) continue
-    retainedSkippedRows(queryClient, key).set(habitId, habit)
-    setCachedHabitList(queryClient, key, items, optimisticPatchHabit(items, habitId, buildOptimisticSkipPatch(habit, date)))
+    if (!items) continue
+    const listed = skips.filter(({ date }) => includesDate(key[2] as HabitsFilter, date))
+    const habits = findHabitsInList(items, listed.map(({ habitId }) => habitId))
+    if (habits.size === 0) continue
+    const retained = retainedSkippedRows(queryClient, key)
+    const patches = new Map<string, Partial<HabitScheduleItem>>()
+    for (const { habitId, date } of listed) {
+      const habit = habits.get(habitId)
+      if (!habit) continue
+      retained.set(habitId, habit)
+      const patch = buildOptimisticSkipPatch(habit, date)
+      habits.set(habitId, { ...habit, ...patch })
+      patches.set(habitId, { ...patches.get(habitId), ...patch })
+    }
+    setCachedHabitList(queryClient, key, items, optimisticPatchHabits(items, patches))
   }
+}
+
+export function applyCachedHabitSkip(queryClient: QueryClient, habitId: string, date: string): void {
+  applyCachedHabitSkips(queryClient, [{ habitId, date }])
 }
 
 export function updateCachedHabitLists(
@@ -195,16 +211,17 @@ export function updateCachedHabitLists(
   }
 }
 
-export function clearCachedOptimisticSkip(
-  queryClient: QueryClient,
-  habitId: string,
-  date: string,
-): void {
+export function clearCachedOptimisticSkips(queryClient: QueryClient, skips: readonly HabitSkip[]): void {
+  if (skips.length === 0) return
   for (const [key, items] of queryClient.getQueriesData<HabitScheduleItem[]>({ queryKey: habitKeys.lists() })) {
     if (!items) continue
-    const settled = clearOptimisticSkipMarker(items, habitId, date)
+    const settled = clearOptimisticSkipMarkers(items, skips)
     if (settled !== items) setCachedHabitList(queryClient, key, items, settled)
   }
+}
+
+export function clearCachedOptimisticSkip(queryClient: QueryClient, habitId: string, date: string): void {
+  clearCachedOptimisticSkips(queryClient, [{ habitId, date }])
 }
 
 export function restoreCachedHabitLists(
@@ -219,26 +236,44 @@ export function restoreCachedHabitLists(
   }
 }
 
+interface SkippedOccurrence {
+  date: string
+  postponed: boolean
+}
+
+/** Gives many skipped habits back with one walk and one write of each list of the snapshot. */
+export function restoreCachedHabitSkips(
+  queryClient: QueryClient,
+  snapshots: readonly (readonly [readonly unknown[], HabitScheduleItem[] | undefined])[],
+  skips: readonly (HabitSkip & SkippedOccurrence)[],
+): void {
+  if (skips.length === 0) return
+  for (const [key, items] of snapshots) {
+    const occurrences = new Map<string, SkippedOccurrence[]>()
+    for (const { habitId, date, postponed } of skips) {
+      if (includesDate(key[2] as HabitsFilter, date)) occurrences.set(habitId, [...occurrences.get(habitId) ?? [], { date, postponed }])
+    }
+    const current = queryClient.getQueryData<HabitScheduleItem[]>(key)
+    if (!items || !current || occurrences.size === 0) continue
+    const restored = restoreSkipBranch(current, items, occurrences, skippedHabitRows.get(queryClient)?.get(key))
+    if (restored !== current) setCachedHabitList(queryClient, key, current, restored)
+  }
+  clearCachedOptimisticSkips(queryClient, skips)
+}
+
 export function restoreCachedHabitSkip(
   queryClient: QueryClient,
   snapshots: readonly (readonly [readonly unknown[], HabitScheduleItem[] | undefined])[],
   habitId: string,
-  occurrence: { date: string; postponed: boolean },
+  occurrence: SkippedOccurrence,
 ): void {
-  for (const [key, items] of snapshots) {
-    if (!includesDate(key[2] as HabitsFilter, occurrence.date)) continue
-    const current = queryClient.getQueryData<HabitScheduleItem[]>(key)
-    if (!items || !current) continue
-    setCachedHabitList(queryClient, key, current,
-      restoreSkipBranch(current, items, habitId, occurrence, skippedHabitRows.get(queryClient)?.get(key)))
-  }
-  clearCachedOptimisticSkip(queryClient, habitId, occurrence.date)
+  restoreCachedHabitSkips(queryClient, snapshots, [{ habitId, ...occurrence }])
 }
 
 function reverseSkippedOccurrence<T extends HabitTreeNode>(
   current: T,
   previous: T,
-  { date, postponed }: { date: string; postponed: boolean },
+  { date, postponed }: SkippedOccurrence,
 ): T {
   const occurrencePresent = current.scheduledDates?.includes(date) || current.instances.some((instance) => instance.date === date)
   const postponedDate = postponed ? getTomorrowDateString(date) : null
@@ -266,27 +301,40 @@ function reverseSkippedOccurrence<T extends HabitTreeNode>(
   }
 }
 
+type SkippedOccurrences = ReadonlyMap<string, readonly SkippedOccurrence[]>
+
+function holdsSkippedHabit(node: HabitTreeNode, occurrences: SkippedOccurrences): boolean {
+  return occurrences.has(node.id) || node.children.some((child) => holdsSkippedHabit(child, occurrences))
+}
+
+function restoreSkipNode<T extends HabitTreeNode>(
+  item: T | undefined, original: T, occurrences: SkippedOccurrences, retained: ReadonlyMap<string, HabitTreeNode> | undefined,
+): T {
+  const skipped = occurrences.get(original.id)
+  if (!skipped) return withChildren(item ?? original, restoreSkipBranch(item?.children ?? [], original.children, occurrences, retained))
+  const start: T = item ?? { ...original, scheduledDates: [], instances: [],
+    flexibleTarget: original.flexibleTarget == null ? original.flexibleTarget : original.flexibleTarget - 1,
+    ...retained?.get(original.id) }
+  const restored = skipped.reduce<T>((node, occurrence) => reverseSkippedOccurrence(node, original, occurrence), start)
+  return original.children.some((child) => holdsSkippedHabit(child, occurrences))
+    ? withChildren(restored, restoreSkipBranch(restored.children, original.children, occurrences, retained)) : restored
+}
+
 function restoreSkipBranch<T extends HabitTreeNode>(
-  current: T[], previous: T[], habitId: string, occurrence: { date: string; postponed: boolean },
-  retained: ReadonlyMap<string, HabitTreeNode> | undefined,
+  current: T[], previous: T[], occurrences: SkippedOccurrences, retained: ReadonlyMap<string, HabitTreeNode> | undefined,
 ): T[] {
+  const places = new Map(current.map((item, place) => [item.id, place]))
   const restored = [...current]
+  const missing: { index: number; node: T }[] = []
   for (const [index, original] of previous.entries()) {
-    if (!findHabitInTree(original, habitId)) continue
-    const item = restored.find((entry) => entry.id === original.id)
-    if (!item) {
-      restored.splice(Math.min(index, restored.length), 0, original.id === habitId
-        ? reverseSkippedOccurrence({ ...original, scheduledDates: [], instances: [],
-          flexibleTarget: original.flexibleTarget == null ? original.flexibleTarget : original.flexibleTarget - 1,
-          ...retained?.get(habitId) }, original, occurrence)
-        : withChildren(original, restoreSkipBranch([], original.children, habitId, occurrence, retained)))
-      continue
-    }
-    const currentIndex = restored.indexOf(item)
-    restored[currentIndex] = item.id === habitId ? reverseSkippedOccurrence(item, original, occurrence)
-      : withChildren(item, restoreSkipBranch(item.children, original.children, habitId, occurrence, retained))
+    if (!holdsSkippedHabit(original, occurrences)) continue
+    const place = places.get(original.id)
+    const node = restoreSkipNode(place === undefined ? undefined : current[place], original, occurrences, retained)
+    if (place === undefined) missing.push({ index, node })
+    else restored[place] = node
   }
-  return restored
+  for (const { index, node } of missing) restored.splice(Math.min(index, restored.length), 0, node)
+  return missing.length === 0 && restored.every((node, place) => node === current[place]) ? current : restored
 }
 
 export function updateHabitListsForDate(
@@ -355,6 +403,7 @@ export function checkTodayAllDoneOrDefer(
   if (hadPendingListRefetch || countHabitListWrites(queryClient) > 1 || queryClient.isFetching({ queryKey: habitKeys.lists() }) > 0) return true
   const items = getTodayHabitList(queryClient, today)
   if (!items) return getPartialTodayHabitList(queryClient, today) !== undefined
+  if (hasOpenHabitOnDate(items, today)) return false
   const normalized = normalizeHabits(items)
   check(normalized, buildChildrenIndex(normalized), today)
   return false
@@ -378,24 +427,35 @@ export type ShownQuery = NonNullable<InvalidateQueryFilters['predicate']>
 /** The query keys of each screen that stays mounted while another screen shows. */
 export const offScreenQueryKeys = new Set<readonly QueryKey[]>()
 
+const showsOnScreen: ShownQuery = ({ queryKey }) =>
+  partialMatchKey(queryKey, habitKeys.lists()) || ![...offScreenQueryKeys].flat().some((prefix) => partialMatchKey(queryKey, prefix))
+
 /** The queries that a log reads at once. The shell holds the gamification profile and shows none of it, and `applyHabitLogSuccess` reads it when a log changes it. */
 export function showsAfterHabitLog(): ShownQuery {
-  const hidden = [gamificationKeys.profile(), ...[...offScreenQueryKeys].flat()]
-  return ({ queryKey }) => !hidden.some((prefix) => partialMatchKey(queryKey, prefix))
+  return (query) => showsOnScreen(query) && !partialMatchKey(query.queryKey, gamificationKeys.profile())
 }
 
-/** Invalidates one family. With `isShown`, every query of the family goes stale and only a mounted one that the screen shows reads now: https://tanstack.com/query/v5/docs/reference/QueryClient#queryclientinvalidatequeries */
-export function invalidateHabitFamily(queryClient: Pick<QueryClient, 'invalidateQueries'>, queryKey: QueryKey, isShown?: ShownQuery): Promise<void> {
-  if (!isShown) return queryClient.invalidateQueries({ queryKey })
+/** Invalidates one family: every query of the family goes stale, and only a mounted one that the screen shows reads now. A covered tab reads its own when it comes back: https://tanstack.com/query/v5/docs/reference/QueryClient#queryclientinvalidatequeries */
+export function invalidateHabitFamily(queryClient: Pick<QueryClient, 'cancelQueries' | 'invalidateQueries'>, queryKey: QueryKey, isShown: ShownQuery = showsOnScreen): Promise<void> {
+  if (isShown === showsOnScreen && offScreenQueryKeys.size === 0) return queryClient.invalidateQueries({ queryKey })
+  // WHY: a read of a covered tab that began before the write ends after it, and its old answer would count as fresh when the tab comes back. https://tanstack.com/query/v5/docs/framework/react/guides/query-cancellation
+  void queryClient.cancelQueries({ queryKey, predicate: (query) => !showsOnScreen(query) })
   void queryClient.invalidateQueries({ queryKey, refetchType: 'none' })
   return queryClient.invalidateQueries({ queryKey, predicate: isShown })
+}
+
+/** Invalidates every habit query that is not a list, for a caller that refetches the lists on its own. It leaves the lists as they are, because a list that goes stale during its read is read again. */
+export function invalidateHabitsBesideLists(queryClient: Pick<QueryClient, 'cancelQueries' | 'invalidateQueries'>): Promise<void> {
+  const isBesideLists: ShownQuery = ({ queryKey }) => queryKey[1] !== 'list'
+  void queryClient.cancelQueries({ queryKey: habitKeys.all, predicate: (query) => !showsOnScreen(query) })
+  void queryClient.invalidateQueries({ queryKey: habitKeys.all, refetchType: 'none', predicate: isBesideLists })
+  return queryClient.invalidateQueries({ queryKey: habitKeys.all, predicate: (query) => isBesideLists(query) && showsOnScreen(query) })
 }
 
 export function invalidateHabitDependents(queryClient: QueryClient, habitId: string, includeLists = true, isShown?: ShownQuery): void {
   if (includeLists) void refetchHabitLists(queryClient)
   void queryClient.invalidateQueries({ queryKey: habitKeys.searches() })
   void queryClient.invalidateQueries({ queryKey: habitKeys.detail(habitId) })
-  void queryClient.invalidateQueries({ queryKey: habitKeys.fullDetail(habitId) })
   void queryClient.invalidateQueries({ queryKey: habitKeys.summaryPrefix() })
   for (const queryKey of [
     habitKeys.logs(habitId),
@@ -407,7 +467,7 @@ export function invalidateHabitDependents(queryClient: QueryClient, habitId: str
 }
 
 export function invalidateDerivedHabitLogQueries(queryClient: QueryClient, isShown?: ShownQuery): void {
-  for (const queryKey of [habitKeys.details(), habitKeys.fullDetails(), profileKeys.all]) void queryClient.invalidateQueries({ queryKey })
+  for (const queryKey of [habitKeys.details(), profileKeys.all]) void queryClient.invalidateQueries({ queryKey })
   for (const queryKey of [habitKeys.logsPrefix(), habitKeys.metricsPrefix(), gamificationKeys.all]) void invalidateHabitFamily(queryClient, queryKey, isShown)
 }
 
@@ -467,8 +527,8 @@ export function rollbackCachedHabitSkip(
       ...previous.instances.map((instance) => skipped.instances.find((newer) => newer.date === instance.date) ?? instance),
       ...skipped.instances.filter((newer) => newer.logId !== null && !previous.instances.some((instance) => instance.date === newer.date)),
     ]
-    setCachedHabitList(queryClient, key, current, clearOptimisticSkipMarker(
-      optimisticPatchHabit(current, habitId, { dueDate, scheduledDates, instances, isOverdue, flexibleTarget }), habitId, date))
+    setCachedHabitList(queryClient, key, current, clearOptimisticSkipMarkers(
+      optimisticPatchHabit(current, habitId, { dueDate, scheduledDates, instances, isOverdue, flexibleTarget }), [{ habitId, date }]))
   }
 }
 
@@ -497,8 +557,8 @@ export function rollbackCachedHabitPatch(
 
 export type HabitDetailUpdates = readonly {
   queryKey: readonly unknown[]
-  previous: HabitDetail | HabitFullDetail
-  optimistic: HabitDetail | HabitFullDetail
+  previous: HabitDetail
+  optimistic: HabitDetail
 }[]
 
 export function restoreCachedHabitDetails(queryClient: QueryClient, updates: HabitDetailUpdates): void {
@@ -525,10 +585,8 @@ function findDetailChild(habit: HabitDetailChild, id: string): HabitDetailChild 
 }
 
 export function findCachedHabitDetail(queryClient: QueryClient, id: string): HabitDetailChild | undefined {
-  const details = queryClient.getQueriesData<HabitDetail>({ queryKey: habitKeys.details() }).flatMap(([, detail]) => detail ? [detail] : [])
-  const fullDetails = queryClient.getQueriesData<HabitFullDetail>({ queryKey: habitKeys.fullDetails() }).flatMap(([, detail]) => detail ? [detail.habit] : [])
-  for (const detail of [...details, ...fullDetails]) {
-    const found = findDetailChild(detail, id)
+  for (const [, detail] of queryClient.getQueriesData<HabitDetail>({ queryKey: habitKeys.details() })) {
+    const found = detail && findDetailChild(detail, id)
     if (found) return found
   }
   for (const [, items] of queryClient.getQueriesData<HabitScheduleItem[]>({ queryKey: habitKeys.lists() })) {
@@ -553,16 +611,11 @@ export function updateCachedHabitDetails(
     return { ...habit, ...updater(habit), children }
   }
   const updates: Array<HabitDetailUpdates[number]> = []
-  const entries: Array<[readonly unknown[], HabitDetail | HabitFullDetail | undefined]> = [
-    ...queryClient.getQueriesData<HabitDetail>({ queryKey: habitKeys.details() }),
-    ...(parentChange ? queryClient.getQueriesData<HabitFullDetail>({ queryKey: habitKeys.fullDetails() }) : []),
-  ]
-  for (const [queryKey, previous] of entries) {
+  for (const [queryKey, previous] of queryClient.getQueriesData<HabitDetail>({ queryKey: habitKeys.details() })) {
     if (!previous) continue
-    const next = replaceEqualDeep(previous, 'habit' in previous
-      ? { ...previous, habit: updateBranch(previous.habit) } : updateBranch(previous))
+    const next = replaceEqualDeep(previous, updateBranch(previous))
     if (next === previous) continue
-    const optimistic = queryClient.setQueryData<HabitDetail | HabitFullDetail>(queryKey, next)
+    const optimistic = queryClient.setQueryData<HabitDetail>(queryKey, next)
     if (optimistic) updates.push({ queryKey, previous, optimistic })
   }
   return updates

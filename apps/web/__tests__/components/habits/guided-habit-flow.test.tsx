@@ -8,7 +8,7 @@ import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
 import { NextIntlClientProvider } from 'next-intl'
 import { makeAccessToken } from '@/__tests__/helpers/auth-token'
-import { plainTitle, buildCreateHabitRequest, buildEmptyHabitFormValues, buildUpdateHabitRequest } from '@orbit/shared/utils'
+import { ONBOARDING_STARTERS, plainTitle, buildCreateHabitRequest, buildEmptyHabitFormValues, buildUpdateHabitRequest } from '@orbit/shared/utils'
 import { GuidedHabitFlow, type GuidedHabitFields } from '@/components/habits/guided/guided-habit-flow'
 import { useHabitForm } from '@/hooks/use-habit-form'
 import { useTagSelection } from '@/hooks/use-tag-selection'
@@ -930,6 +930,65 @@ describe.each(['pt-BR', 'en'] as const)('the detail questions in %s', (locale) =
     expect(showing(flowCopy().more)).toBe(true)
   })
 
+  it('scenario 17: an arrow key moves between the answers of the avoid, slip alert and end date steps, and stays on the step', async () => {
+    state.pro = true
+    const arrowFrom = async (name: string) => { await act(async () => { fireEvent.keyDown(control(name)!, { key: 'ArrowDown' }) }) }
+    await toSummary()
+    await openOptional('avoid')
+    await arrowFrom(flowCopy().optional.no)
+    expect(helpers().form.getValues('isBadHabit')).toBe(true)
+    expect(showing(flowCopy().optional.avoid)).toBe(true)
+    await tap(flowCopy().optional.yes)
+    await arrowFrom(flowCopy().optional.no)
+    expect(helpers().form.getValues('slipAlertEnabled')).toBe(true)
+    expect(showing(flowCopy().optional.slipAlert)).toBe(true)
+    await tap(flowCopy().optional.yes)
+    await tap(moreRow('endDate'))
+    await arrowFrom(copy().habits.sentence.chooseDay)
+    expect(showing(flowCopy().optional.endDate)).toBe(true)
+  })
+
+  const arrowTo = async (from: string, to: string) => {
+    await act(async () => { control(from)!.focus(); fireEvent.keyDown(control(from)!, { key: 'ArrowDown' }) })
+    expect(control(to)).toHaveFocus()
+  }
+
+  it('an arrow key moves between the examples and keeps the typed words', async () => {
+    render(<Harness />)
+    await type(flowCopy().what.label, 'Correr 5 km')
+    const [first, second] = ONBOARDING_STARTERS.map((key) => copy().onboarding.flow.what.starterLabels[key])
+    await arrowTo(first!, second!)
+    expect(helpers().form.getValues('title')).toBe('Correr 5 km')
+  })
+
+  it('an arrow key moves between the days and the hours, and only a press answers', async () => {
+    render(<Harness />)
+    await phrase(word('call the bank', 'ligar para o banco'))
+    await arrowTo(flowCopy().when.today, flowCopy().when.tomorrow)
+    await arrowTo(flowCopy().when.tomorrow, flowCopy().when.everyDay)
+    expect(asks('when', flowCopy().when.question)).toBe(true)
+    expect(helpers().form.getValues('dueDate')).toBe('')
+    await tap(flowCopy().when.tomorrow)
+    expect(asks('time', flowCopy().time.question)).toBe(true)
+    await arrowTo(flowCopy().time.none, flowCopy().time.freeLabel)
+    expect(asks('time', flowCopy().time.question)).toBe(true)
+    expect(helpers().form.getValues('dueTime')).toBe('')
+  })
+
+  it('an arrow key moves between the reminder kinds and keeps the reminder times', async () => {
+    storedWithoutReminder()
+    await openReminderDoor()
+    await tap(copy().habits.sentence.otherReminders)
+    await tap(flowCopy().reminderKind.scheduled)
+    const times = state.reminderTimes
+    await arrowTo(flowCopy().reminderKind.scheduled, flowCopy().reminderKind.repeat)
+    await arrowTo(flowCopy().reminderKind.repeat, flowCopy().reminder.no)
+    expect(showing(flowCopy().reminderKind.question)).toBe(true)
+    expect(helpers().form.getValues('reminderEnabled')).toBe(true)
+    expect(helpers().form.getValues('repeatReminder') ?? null).toBeNull()
+    expect(state.reminderTimes).toEqual(times)
+  })
+
   it('scenario 17: shows the parent question in edit only', async () => {
     render(<Harness mode="edit" parentField={<p>parent-picker</p>} subHabits={false} initial={{ title: 'Correr', itemType: 'habit', frequencyUnit: 'Day', frequencyQuantity: 1, dueDate: '2026-11-13' }} />)
     await tap(flowCopy().more)
@@ -1019,7 +1078,7 @@ describe.each(['pt-BR', 'en'] as const)('the detail questions in %s', (locale) =
     expect(state.reminderTimes).toEqual([])
   })
 
-  const removeActions = () => controls().filter((node) => [formCopy().removeReminder, formCopy().removeScheduledReminder].includes(labelOf(node)))
+  const remindersOn = () => screen.getAllByRole('checkbox', { checked: true }).map((node) => labelOf(node))
   async function toReminderKinds() {
     storedWithoutReminder()
     await openReminderDoor()
@@ -1027,8 +1086,7 @@ describe.each(['pt-BR', 'en'] as const)('the detail questions in %s', (locale) =
     await tap(flowCopy().reminderKind.scheduled)
   }
   async function setTime(label: string, value: string) {
-    await type(label, value)
-    await act(async () => { fireEvent.blur(screen.getByLabelText(label)) })
+    await act(async () => { fireEvent.change(screen.getByRole('textbox', { name: label }), { target: { value } }) })
   }
 
   it('scenario 18: turns the reminder on with the default times and shows the permission notice', async () => {
@@ -1036,29 +1094,30 @@ describe.each(['pt-BR', 'en'] as const)('the detail questions in %s', (locale) =
     expect(helpers().form.getValues('reminderEnabled')).toBe(true)
     expect(checked(flowCopy().reminderKind.scheduled)).toBe(true)
     expect(state.reminderTimes).toEqual([0, 15])
-    expect(removeActions()).toHaveLength(2)
+    expect(remindersOn()).toEqual([formCopy().reminderAtTime, formCopy().reminder15min])
     expect(screen.getByText(formCopy().reminderPermissionNeeded)).toBeInTheDocument()
   })
 
   it('scenario 18: adds an offset preset, then a custom offset before the time', async () => {
     await toReminderKinds()
-    await tap(formCopy().reminderAdd)
     await tap(formCopy().reminder30min)
     expect(state.reminderTimes).toEqual([30, 15, 0])
-    await tap(formCopy().reminderAdd)
-    await tap(formCopy().reminderCustom)
+    await tap(formCopy().reminderAddOffset)
     await type(formCopy().reminderCustomLabel, '45')
     await tap(copy().common.add)
     expect(state.reminderTimes).toEqual([45, 30, 15, 0])
-    expect(removeActions()).toHaveLength(4)
+    expect(remindersOn()).toEqual([formCopy().reminderAtTime, formCopy().reminder15min, formCopy().reminder30min, `45 ${formCopy().reminderMinutes}`])
   })
 
   it('scenario 18: adds a clock reminder for the day before', async () => {
     await toReminderKinds()
+    await tap(formCopy().reminderAddClock)
     await tap(formCopy().scheduledReminderDayBefore)
-    await setTime(formCopy().scheduledReminderTime, '21:00')
-    expect(helpers().form.getValues('scheduledReminders')).toEqual([{ when: 'day_before', time: '21:00' }])
-    expect(removeActions()).toHaveLength(3)
+    await tap(flowCopy().time.freeLabel)
+    await setTime(formCopy().scheduledReminderTime, '21:10')
+    await tap(copy().common.add)
+    expect(helpers().form.getValues('scheduledReminders')).toEqual([{ when: 'day_before', time: '21:10' }])
+    expect(remindersOn()).toEqual([formCopy().reminderAtTime, formCopy().reminder15min, formCopy().scheduledReminderDayBeforeAt.replace('{time}', '21:10')])
   })
 
   it('scenario 18: repeats every 30 minutes inside the active hours and drops the fixed times', async () => {

@@ -45,6 +45,11 @@ export function showsCompletedHabits(view: HabitVisibilityView, showCompleted: b
   return showCompleted && !(isSelectMode && view === 'today')
 }
 
+/** DESIGN.md, Information architecture: `See today` shows the done habits of the finished day on Today, and All and General keep the choice of `Show completed`. */
+export function showsCompletedOnView(view: HabitVisibilityView, showCompleted: boolean, daySeen: boolean): boolean {
+  return showCompleted || (daySeen && view === 'today')
+}
+
 /** After an action on the selection: true when a listed habit is not part of it, so the selection stays open for the next action. */
 export function selectionHasMore(listedIds: Iterable<string>, selectedIds: ReadonlySet<string>): boolean {
   for (const id of listedIds) if (!selectedIds.has(id)) return true

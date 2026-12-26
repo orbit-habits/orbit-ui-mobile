@@ -3,7 +3,13 @@
 import { useRouter } from 'next/navigation'
 import { useLocale, useTranslations } from 'next-intl'
 import {
-  buildProtectedDayLabels, buildStreakWeekDays, deriveStreakRepairState, formatStreakDate,   getStreakTierLabelKey, resolveStreakOrbitLine,
+  getDateTimeFormat,
+  buildProtectedDayLabels,
+  buildStreakWeekDays,
+  deriveStreakRepairState,
+  formatStreakDate,
+  getStreakTierLabelKey,
+  resolveStreakOrbitLine,
 } from '@orbit/shared/utils'
 import { STREAK_FROZEN_SCENE } from '@orbit/shared/utils/streak-scenes'
 import { BigTitle } from '@/components/kit/big-title'
@@ -14,7 +20,7 @@ import { Paper } from '@/components/kit/paper'
 import { TopBar } from '@/components/kit/top-bar'
 import { Caption, Lead } from '@/components/kit/words'
 import { pageParts, useWide } from '@/components/progress/split'
-import { ShareCardEntryButton } from '@/components/share/share-card-entry-button'
+import { ShareCardButton } from '@/components/share/share-card-button'
 import { ListRow } from '@/components/ui/list-row'
 import { PillButton, PillLink } from '@/components/ui/pill-button'
 import { Sheet } from '@/components/ui/sheet'
@@ -48,7 +54,7 @@ function DayStrip({ streak }: Readonly<{ streak: StreakScreen }>) {
   return (
     <fieldset className="min-w-0 k-strip" aria-label={t('progressScreen.streak.stripWindow', { count: days.length })}>
       {days.map((day, index) => {
-        const date = new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric' }).format(day.date)
+        const date = getDateTimeFormat(locale, { month: 'short', day: 'numeric' }).format(day.date)
         const last = index === days.length - 1
         return <i key={day.dateStr} data-scene="strip" role="img" aria-label={`${date}, ${words[day.status]}`} className={`${STATUS_CLASS[day.status]}${last ? ' k-last' : ''}`.trim() || undefined} />
       })}
@@ -164,7 +170,7 @@ export function StreakPage({ access }: Readonly<{ access: GamificationAccess }>)
   const [later, setLater] = useAccountScopedState(false)
   const [repaired, setRepaired] = useAccountScopedState<number | null>(null)
   const { freeze, current } = streak
-  const back = <TopBar onBack={() => router.replace('/progress')} backLabel={t('progressScreen.back')} tools={<ShareCardEntryButton variant="button" />} />
+  const back = <TopBar onBack={() => router.replace('/progress')} backLabel={t('progressScreen.back')} tools={<ShareCardButton />} />
   const plain = <TopBar onBack={() => router.replace('/progress')} backLabel={t('progressScreen.back')} />
   if (streak.loading) return <PageSkeleton shape="streak" top={plain} label={t('progressScreen.loading')} />
   const state = deriveStreakRepairState({ streak: freeze.streakInfo, freezesAvailable: freeze.freezesAvailable, banked: freeze.streakFreezesAccumulated, ceiling: freeze.maxStreakFreezesAccumulated, now: new Date(), accountTimeZone: streak.timeZone })

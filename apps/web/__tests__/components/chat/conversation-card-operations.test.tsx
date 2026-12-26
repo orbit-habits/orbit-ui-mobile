@@ -11,7 +11,6 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }))
 vi.mock('@/app/actions/chat', () => ({
   refreshPendingOperation: mutations.refresh,
   revisePendingOperation: mutations.revise,
-  getProactiveItemStatus: vi.fn(),
   reportProactiveActed: vi.fn(),
 }))
 vi.mock('@/components/ui/confirm-sheet', () => ({ ConfirmSheet: ({ open, onConfirm }: { open: boolean; onConfirm: () => void }) => open ? <button onClick={onConfirm}>Confirm breakdown</button> : null }))

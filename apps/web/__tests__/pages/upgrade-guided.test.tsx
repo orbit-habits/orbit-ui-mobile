@@ -56,8 +56,6 @@ vi.mock('@/hooks/use-subscription-status', () => ({
 }))
 vi.mock('@/hooks/use-subscription-plans', () => ({
   useSubscriptionPlans: () => ({ plans: mocks.plans, isLoading: mocks.plansLoading, isError: mocks.plansError, refetch: mocks.refetchPlans, discountedAmount: (amount: number) => amount }),
-  formatPrice: (amount: number, currency: string) => `${currency} ${(amount / 100).toFixed(2)}`,
-  monthlyEquivalent: (amount: number) => Math.round(amount / 12),
 }))
 vi.mock('@/hooks/use-billing', () => ({ useBilling: () => ({ billing: mocks.billing, isLoading: false, isError: false, refetch: vi.fn() }) }))
 vi.mock('@/hooks/use-stripe-checkout', () => ({
@@ -86,7 +84,7 @@ const freeStatus: SubscriptionStatus = {
   subscriptionInterval: null, source: null, lapseReason: null, subscriptionEndedAtUtc: null,
 }
 const proStatus: SubscriptionStatus = {
-  ...freeStatus, plan: 'pro', hasProAccess: true, planExpiresAt: '2026-10-01T01:30:00Z', aiMessagesLimit: 250,
+  ...freeStatus, plan: 'pro', hasProAccess: true, planExpiresAt: '2026-10-01T01:30:00Z', aiMessagesLimit: 100,
   aiMessagesPeriod: 'week', subscriptionInterval: 'yearly', source: 'stripe',
 }
 const plans = {
@@ -143,12 +141,12 @@ describe('the plans of the upgrade route', () => {
 
   it('shows the price of each plan from the plans read and the saving of the annual plan', () => {
     render(<UpgradePage />)
-    expect(deal('yearly')).toHaveTextContent('brl 9.90')
-    expect(deal('yearly')).toHaveTextContent('brl 118.80')
-    expect(deal('monthly')).toHaveTextContent('brl 19.90')
-    expect(screen.getByText('That is brl 9.90 a month, 50% less than monthly.')).toBeInTheDocument()
+    expect(deal('yearly')).toHaveTextContent('R$ 9,90')
+    expect(deal('yearly')).toHaveTextContent('R$ 118,80')
+    expect(deal('monthly')).toHaveTextContent('R$ 19,90')
+    expect(screen.getByText('That is R$ 9,90 a month, 50% less than monthly.')).toBeInTheDocument()
     fireEvent.click(deal('monthly'))
-    expect(screen.queryByText('That is brl 9.90 a month, 50% less than monthly.')).not.toBeInTheDocument()
+    expect(screen.queryByText('That is R$ 9,90 a month, 50% less than monthly.')).not.toBeInTheDocument()
   })
 
   it('shows the coupon line when the plans read carries a coupon', () => {
@@ -359,7 +357,7 @@ describe('the dashboards and the notices', () => {
     const open = vi.spyOn(globalThis, 'open').mockReturnValue(null)
     fireEvent.click(screen.getByRole('button', { name: /Download the invoice from/ }))
     expect(open).toHaveBeenCalledWith('https://invoices.example/invoice-1.pdf', '_blank', 'noopener,noreferrer')
-    expect(screen.getByText('40 of 250')).toBeInTheDocument()
+    expect(screen.getByText('40 of 100')).toBeInTheDocument()
     expect(screen.getAllByRole('button', { name: /Open the Stripe portal|Change/ }).length).toBeGreaterThanOrEqual(2)
     expect(screen.queryByRole('radiogroup', { name: en.upgrade.question })).toBeNull()
   })

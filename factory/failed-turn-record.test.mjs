@@ -98,15 +98,18 @@ test("a refused change of a named account keeps its message and habits, and the 
   const other = await startingWith(OTHER)
   const before = new Date(Date.now() - 1000).toISOString()
 
-  assert.match(await say(named, REFUSED), /I could not prepare that change yet\. Which habit should I change/)
-  assert.match(await say(other, REFUSED), /I could not prepare that change yet\. Which habit should I change/)
+  for (const token of [named, other]) {
+    const reply = await say(token, REFUSED)
+    assert.match(reply, /Tell me what to change\./)
+    assert.doesNotMatch(reply, /pendingOperations":\[\{/, "the refused change waits for no approval")
+  }
 
   const kept = await failedTurns(admin, before)
   assert.equal(kept.length, 1, "one record for the named account and none for the other one")
   const [record] = kept
   assert.equal(record.message, REFUSED)
   assert.equal(record.locale, "en")
-  assert.ok(record.errorCodes.some((code) => code.startsWith("unknown_reference")), record.errorCodes.join())
+  assert.deepEqual(record.errorCodes, ["bulk_update_habits"], "the change that the server refused")
   assert.ok(record.requestId)
   assert.deepEqual(record.habits.map((habit) => habit.title), ["Walk"], "the habits of the named account only")
   assert.match(psql(`SELECT "Message" FROM "FailedAiTurns" WHERE "Id" = '${record.id}'`, ports.database), /^enc:/, "the words of a person are encrypted in the database")
@@ -117,7 +120,7 @@ test("a turn that leaves an earlier preview waiting keeps its record too", { ski
   const before = new Date(Date.now() - 1000).toISOString()
   assert.match(await say(named, "Change Walk to Tuesdays and Thursdays"), /pendingOperations":\[\{/)
 
-  assert.match(await say(named, REFUSED), /Your earlier changes are still waiting/)
+  assert.match(await say(named, REFUSED), /Tell me what to change\./)
 
   const kept = await failedTurns(admin, before)
   assert.deepEqual(kept.map((record) => record.message), [REFUSED])

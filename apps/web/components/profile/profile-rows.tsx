@@ -37,7 +37,7 @@ export function ProfileRows() {
         compact
         chevron={false}
         title={t(getProfileNavItemTitleKey(item, 'web'))}
-        trailing={item.proBadge && redirectsToUpgrade ? <ProBadge alwaysVisible /> : undefined}
+        trailing={item.proBadge && redirectsToUpgrade ? <ProBadge /> : undefined}
         href={redirectsToUpgrade ? '/upgrade?from=%2Fprofile' : item.route ?? undefined}
         onClick={item.action === 'openWidget' ? () => setShowWidgetInfo(true) : undefined}
       />

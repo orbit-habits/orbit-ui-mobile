@@ -13,6 +13,19 @@ import { selectMessageOperationBlocks } from './message-operation-blocks'
 import { attachClarificationPreview, updatePendingOperationMessage, type PendingOperationMessageState } from './pending-operation-message-state'
 import { pendingOperationExecutionPatch } from './pending-operation-message-state'
 
+const SHORT_REQUEST = 120
+export const REQUEST_LINES = 4
+
+/** A short request is the title of its answer. A long one is plain text that closes at `REQUEST_LINES`, so the answer stays in view. */
+export function isLongRequest(text: string): boolean {
+  return text.length > SHORT_REQUEST || text.split('\n').length > REQUEST_LINES
+}
+
+/** How many lines a text takes where a line holds `perLine` characters. */
+export function requestLines(text: string, perLine: number): number {
+  return text.split('\n').reduce((lines, line) => lines + Math.max(1, Math.ceil(line.length / perLine)), 0)
+}
+
 export interface MessageBubbleProps {
   onSendMessage?: SendOneSmallStepMessage
   blockAnswerInteraction?: BlockAnswerInteraction
@@ -56,7 +69,7 @@ export interface MessageBubbleView {
   outcomes: ReturnType<typeof selectMessageOperationBlocks>['outcomes']
 }
 
-export function getMessageBubbleView(props: MessageBubbleProps, dismissedBreakdowns: ReadonlySet<string>): MessageBubbleView {
+export function getMessageBubbleView(props: MessageBubbleProps): MessageBubbleView {
   const { message, isStreaming = false, context } = props
   const isUser = message.role === 'user'
   const operationBlocks = selectMessageOperationBlocks(message)
@@ -84,17 +97,17 @@ export function getMessageBubbleView(props: MessageBubbleProps, dismissedBreakdo
     relatedSurfaces: getRelatedSurfaces([...(message.relatedSurfaces ?? []),
       ...(parts.some(part => part.type === 'block' && part.part.kind === 'gamification') ? ['gamification'] : [])]),
     nonSuggestionActions: actions.nonSuggestionActions,
-    suggestions: actions.suggestionActions.flatMap(action => {
+    suggestions: actions.suggestionActions.map(action => {
       const key = action.entityId ?? action.entityName ?? 'suggestion'
-      return dismissedBreakdowns.has(key) ? [] : [{ key, cardKey: `${message.correlationId ?? message.id}:${key}`, parentName: action.entityName || 'Habit',
-        subHabits: action.suggestedSubHabits ?? [], warning: action.conflictWarning }]
+      return { key, cardKey: `${message.correlationId ?? message.id}:${key}`, parentName: action.entityName || 'Habit',
+        subHabits: action.suggestedSubHabits ?? [], warning: action.conflictWarning }
     }),
     outcomes,
   }
 }
 
 export function getChatCompletionText(message: ChatMessage, words: { ready: string; unreadable: string }): string {
-  const view = getMessageBubbleView({ message }, new Set())
+  const view = getMessageBubbleView({ message })
   if (view.showUnreadableReply) return words.unreadable
   return view.parts.flatMap(part => part.type === 'text' ? [part.text] : []).join('\n').trim() || words.ready
 }

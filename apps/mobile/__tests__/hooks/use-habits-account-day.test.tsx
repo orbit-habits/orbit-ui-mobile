@@ -297,7 +297,7 @@ describe('pending habit writes across account replacement', () => {
     await act(async () => { await replaceAccount() })
     client.setQueryData(habitKeys.list({}), replacement)
     client.setQueryData(profileKeys.detail(), createMockProfile({ timeZone: 'Pacific/Kiritimati' }))
-    for (const key of [habitKeys.count(), habitKeys.detail('habit-1'), habitKeys.fullDetail('habit-1'), habitKeys.calendar('2026-09-12', '2026-09-12'),
+    for (const key of [habitKeys.count(), habitKeys.detail('habit-1'), habitKeys.calendar('2026-09-12', '2026-09-12'),
       habitKeys.summary('2026-09-12', '2026-09-12'), habitKeys.retrospective('month'), goalKeys.lists(), gamificationKeys.profile()]) client.setQueryData(key, { owner: 'account-b' })
     let countReads = 0
     const unsubscribe = new QueryObserver(client, { queryKey: habitKeys.count(), staleTime: Infinity, queryFn: () => { countReads += 1; return 1 } }).subscribe(() => {})

@@ -1,11 +1,13 @@
 'use client'
 
+import { memo } from 'react'
 import { PersonalText } from '@/components/ui/personal-text'
 import { useLocale, useTranslations } from 'next-intl'
 import { CommandGroup, CommandItem } from 'cmdk'
 import type { NormalizedHabit } from '@orbit/shared/types/habit'
-import { buildSearchHabitStatus, type SearchSection } from '@orbit/shared/utils'
+import { buildSearchHabitStatus, type CommandHabitEntry, type SearchSection } from '@orbit/shared/utils'
 import { HabitMark } from '@/components/kit/habit-mark'
+import { useDrawnRows } from '@/hooks/use-drawn-rows'
 import { HabitMatchLine } from './habit-match-line'
 import { SearchHabitStatusLine } from './search-habit-status'
 
@@ -15,12 +17,17 @@ export function SearchResults({ sections, today, query, onOpen }: Readonly<{
   totalCount?: number
 }>) {
   const t = useTranslations()
+  const drawn = useDrawnRows(sections)
   return <div className="flex flex-col">
-    {sections.map((section) => <CommandGroup key={section.id} heading={section.id === 'completed' ? t(section.headingKey) : undefined} className="[&_[cmdk-group-heading]]:pt-4 [&_[cmdk-group-heading]]:text-[13px] [&_[cmdk-group-heading]]:text-[var(--fg-3)]">
-      <div className="k-list">{section.entries.map(({ habit, parentTitle }) => <SearchResultRow key={habit.id} habit={habit} parentTitle={parentTitle} today={today} query={query} onOpen={onOpen} />)}</div>
+    {drawn.map((section) => <CommandGroup key={section.id} heading={section.id === 'completed' ? t(section.headingKey) : undefined} className="[&_[cmdk-group-heading]]:pt-4 [&_[cmdk-group-heading]]:text-[13px] [&_[cmdk-group-heading]]:text-[var(--fg-3)]">
+      <div className="k-list">{section.pieces.map((entries) => <SearchResultRows key={entries[0]!.habit.id} entries={entries} today={today} query={query} onOpen={onOpen} />)}</div>
     </CommandGroup>)}
   </div>
 }
+
+const SearchResultRows = memo(function SearchResultRows({ entries, today, query, onOpen }: Readonly<{ entries: readonly CommandHabitEntry[]; today: string; query: string; onOpen: (id: string) => void }>) {
+  return entries.map(({ habit, parentTitle }) => <SearchResultRow key={habit.id} habit={habit} parentTitle={parentTitle} today={today} query={query} onOpen={onOpen} />)
+})
 
 function SearchResultRow({ habit, parentTitle, today, query, onOpen }: Readonly<{ habit: NormalizedHabit; parentTitle: string | null; today: string; query: string; onOpen: (id: string) => void }>) {
   const t = useTranslations()

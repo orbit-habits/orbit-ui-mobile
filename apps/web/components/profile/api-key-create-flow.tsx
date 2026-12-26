@@ -1,6 +1,6 @@
 'use client'
 
-import { useId, useState } from 'react'
+import { useState } from 'react'
 import { useTranslations } from 'next-intl'
 import { PROFILE_SCENES } from '@orbit/shared/utils/profile-scenes'
 import { Answers } from '@/components/kit/answers'
@@ -65,23 +65,14 @@ export function ApiKeyReveal({ createdKey }: Readonly<{ createdKey: Pick<ApiKeyC
   )
 }
 
-export function ApiKeyScopeList({ scopes, onChange, disabled, showQuestion }: Readonly<{ scopes: readonly string[]; onChange: (scopes: string[]) => void; disabled?: boolean; showQuestion?: boolean }>) {
+function ApiKeyScopeList({ scopes, onChange, disabled }: Readonly<{ scopes: readonly string[]; onChange: (scopes: string[]) => void; disabled?: boolean }>) {
   const t = useTranslations()
-  const questionId = useId()
-  const question = t('profile.apiKeys.scopeLabel')
-  const list = (
-    <fieldset aria-label={showQuestion ? undefined : question} aria-labelledby={showQuestion ? questionId : undefined} className="flex min-w-0 flex-col">
+  return (
+    <fieldset aria-label={t('profile.apiKeys.scopeLabel')} className="flex min-w-0 flex-col">
       {API_KEY_SCOPE_OPTIONS.map(({ scope, labelKey }) => (
         <CheckRow key={scope} selection label={t(labelKey)} checked={scopes.includes(scope)} disabled={disabled} onChange={(checked) => onChange(toggleApiKeyScope(scopes, scope, checked))} />
       ))}
     </fieldset>
-  )
-  if (!showQuestion) return list
-  return (
-    <div className="flex flex-col gap-2">
-      <span id={questionId} className="text-sm font-medium text-[var(--fg-2)]">{question}</span>
-      {list}
-    </div>
   )
 }
 
@@ -96,7 +87,7 @@ function useCreateFlowState(props: ApiKeyCreateFlowProps) {
   const go = (target: ApiKeyQuestionStep, towards: 1 | -1) => { setDirection(towards); setStep(target) }
   const advance = () => { if (next) go(next, 1) }
   const back = previous ? () => go(previous, -1) : undefined
-  return { step: current, steps, index, direction, name, setName, scopes, setScopes, nameFocus, setNameFocus, expiryFocus, setExpiryFocus, advance, back, go }
+  return { step: current, question: step, steps, index, direction, name, setName, scopes, setScopes, nameFocus, setNameFocus, expiryFocus, setExpiryFocus, advance, back, go }
 }
 
 /** API key creation as a one-question flow: the place, the access, the scope of a scoped key, the expiry, then the key shown once. No mascot. The step-up stays. */
@@ -167,7 +158,7 @@ export function ApiKeyCreateFlow(props: Readonly<ApiKeyCreateFlowProps>) {
           <SentenceScreen
             top={top}
             scene={PROFILE_SCENES.keyNew}
-            title={t(API_KEY_CREATE_QUESTION_KEYS[flow.step])}
+            title={t(API_KEY_CREATE_QUESTION_KEYS[flow.question])}
             desk={(
               <Desk ways={primary ? <PillButton disabled={primary.disabled} loading={primary.loading} focusableWhenLoading onClick={primary.onPress}>{primary.label}</PillButton> : null}>
                 {describeOptions(flow, props, t, (expiresAt) => void submit(expiresAt))}
@@ -190,7 +181,7 @@ type Translate = ReturnType<typeof useTranslations>
 function describePrimary(flow: FlowState, props: ApiKeyCreateFlowProps, t: Translate, onContinue: () => void, onCreate: () => void) {
   const primary = apiKeyCreatePrimary(flow.step)
   if (!primary) return undefined
-  const onPress = { continue: onContinue, create: onCreate, close: props.onClose }[primary.action]
+  const onPress = { continue: onContinue, create: onCreate }[primary.action]
   return { label: t(primary.labelKey), onPress, disabled: flow.step === 'scope' && flow.scopes.length === 0, ...(primary.action === 'create' ? { loading: props.busy } : {}) }
 }
 

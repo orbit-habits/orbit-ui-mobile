@@ -2,8 +2,6 @@ import { syncChangesV2ResponseSchema } from '@orbit/shared/types/sync'
 import reminderWire from '@orbit/shared/test-support/fixtures/habit-reminder-wire.json'
 import { API } from '@orbit/shared/api'
 import en from '@orbit/shared/i18n/en.json'
-import ptBR from '@orbit/shared/i18n/pt-BR.json'
-import { verificationValidationResponses } from '@orbit/shared/test-support/validation-fixtures'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { z } from 'zod'
 
@@ -49,7 +47,7 @@ vi.stubGlobal('fetch', mockFetch)
 
 const originalLocation = globalThis.location
 
-import { apiFetch, fetchJson, ApiError, fetchWithUpgradeGuidance, setApiFetchTranslate } from '@/lib/api-fetch'
+import { apiFetch, fetchJson, ApiError, fetchWithUpgradeGuidance } from '@/lib/api-fetch'
 import { useAppToastStore } from '@/stores/app-toast-store'
 const toastError = vi.fn()
 
@@ -142,6 +140,14 @@ describe('apiFetch', () => {
 
     const result = await apiFetch<{ id: string; name: string }>('/api/test')
     expect(result).toEqual({ id: '1', name: 'Test' })
+  })
+
+  it('returns null on a 204, and refuses it when the schema needs a body', async () => {
+    mockFetch.mockImplementation(async () => new Response(null, { status: 204 }))
+    const schema = z.object({ id: z.string() })
+
+    await expect(apiFetch('/api/test', undefined, schema.nullable())).resolves.toBeNull()
+    await expect(apiFetch('/api/test', undefined, schema)).rejects.toMatchObject({ status: 502, code: 'INVALID_RESPONSE_SCHEMA' })
   })
 
   it('passes request options to fetch', async () => {
@@ -288,22 +294,12 @@ describe('apiFetch', () => {
     const currentLocation = { href: '', pathname: '/habits/new' }
     Object.defineProperty(globalThis, 'location', { value: currentLocation, writable: true, configurable: true })
     mockFetch.mockResolvedValue(Response.json({ error: 'Habit ceiling', errorCode: 'HABIT_LIMIT_REACHED' }, { status: 400 }))
-    await expect(apiFetch('/api/habits', undefined, undefined, { handlesError: true, handlesPayGate: true })).rejects.toMatchObject({ status: 400 })
+    await expect(apiFetch('/api/habits', undefined, undefined, { handlesPayGate: true })).rejects.toMatchObject({ status: 400 })
     expect(currentLocation.href).toBe('')
     expect(toastError).not.toHaveBeenCalled()
   })
 
-  it('raises no toast for a missing entity its caller shows itself, and still does for other failures', async () => {
-    mockFetch.mockResolvedValue(Response.json({ error: 'That habit is not here any more.', errorCode: 'HABIT_NOT_FOUND' }, { status: 404 }))
-    await expect(apiFetch('/api/habits/1', undefined, undefined, { handlesMissing: true })).rejects.toMatchObject({ status: 404 })
-    expect(toastError).not.toHaveBeenCalled()
-
-    mockFetch.mockResolvedValue(Response.json({ error: 'Server broke' }, { status: 500 }))
-    await expect(apiFetch('/api/habits/1', undefined, undefined, { handlesMissing: true })).rejects.toMatchObject({ status: 500 })
-    expect(toastError).toHaveBeenCalledTimes(1)
-  })
-
-  it('does not redirect on a non-PAY_GATE 403 and shows an error toast', async () => {
+  it('does not redirect on a non-PAY_GATE 403', async () => {
     const mockHref = { href: '', pathname: '/today' }
     Object.defineProperty(globalThis, 'location', {
       value: mockHref,
@@ -320,7 +316,7 @@ describe('apiFetch', () => {
 
     await expect(apiFetch('/api/test')).rejects.toThrow(ApiError)
     expect(mockHref.href).toBe('')
-    expect(toastError).toHaveBeenCalledWith('You do not own this habit')
+    expect(toastError).not.toHaveBeenCalled()
   })
 
   it('flags upgrade required on a 426 without toast', async () => {
@@ -354,119 +350,24 @@ describe('apiFetch', () => {
     expect(mockMarkUpgradeRequired).toHaveBeenCalledWith(null)
   })
 
-  it('shows validation error toast on 400', async () => {
-    mockFetch.mockResolvedValue({
-      ok: false,
-      headers: new Headers(),
-      status: 400,
-      json: () => Promise.resolve({ error: en.habits.form.titleRequired }),
-    })
-
-    await expect(apiFetch('/api/test')).rejects.toThrow(ApiError)
-    expect(toastError).toHaveBeenCalledWith(en.habits.form.titleRequired)
-  })
-
-  it('shows not found toast on 404', async () => {
-    mockFetch.mockResolvedValue({
-      ok: false,
-      headers: new Headers(),
-      status: 404,
-      json: () => Promise.resolve({ error: 'Habit not found' }),
-    })
-
-    await expect(apiFetch('/api/test')).rejects.toThrow(ApiError)
-    expect(toastError).toHaveBeenCalledWith('Habit not found')
-  })
-
-  it('shows conflict toast on 409', async () => {
-    mockFetch.mockResolvedValue({
-      ok: false,
-      headers: new Headers(),
-      status: 409,
-      json: () => Promise.resolve({ error: 'Already exists' }),
-    })
-
-    await expect(apiFetch('/api/test')).rejects.toThrow(ApiError)
-    expect(toastError).toHaveBeenCalledWith('Already exists')
+  it.each([
+    { status: 400, body: JSON.stringify({ error: en.habits.form.titleRequired }) },
+    { status: 404, body: JSON.stringify({ error: 'Habit not found' }) },
+    { status: 409, body: JSON.stringify({ error: 'Already exists' }) },
+    { status: 418, body: '{}' },
+    { status: 500, body: JSON.stringify({ error: 'An unexpected error occurred.', errorCode: 'INTERNAL_SERVER_ERROR' }) },
+    { status: 502, body: '<html>Bad gateway</html>' },
+    { status: 503, body: '' },
+  ])('only throws a refused read with status $status, because the screen that asked shows it', async ({ status, body }) => {
+    mockFetch.mockResolvedValue(new Response(body, { status }))
+    await expect(apiFetch('/api/test')).rejects.toMatchObject({ status })
+    expect(toastError).not.toHaveBeenCalled()
   })
 
   it('keeps a background read 429 quiet and preserves Retry-After', async () => {
     mockFetch.mockResolvedValue(Response.json({ error: 'Rate limited', retryAfterUtc: new Date(Date.now() + 60_000).toISOString() }, { status: 429, headers: { 'Retry-After': '60' } }))
     await expect(apiFetch('/api/test')).rejects.toMatchObject({ status: 429, retryAfter: '60' })
     expect(toastError).not.toHaveBeenCalled()
-  })
-
-  it('shows rate limit toast on a mutation 429', async () => {
-    mockFetch.mockResolvedValue({
-      ok: false,
-      headers: new Headers(),
-      status: 429,
-      json: () => Promise.resolve({ error: 'Slow down' }),
-    })
-
-    await expect(apiFetch('/api/test', { method: 'POST' })).rejects.toThrow(ApiError)
-    expect(toastError).toHaveBeenCalledWith('Slow down')
-  })
-
-  it('shows server error toast on 500', async () => {
-    mockFetch.mockResolvedValue({
-      ok: false,
-      headers: new Headers(),
-      status: 500,
-      json: () => Promise.resolve({ error: 'Internal server error' }),
-    })
-
-    await expect(apiFetch('/api/test')).rejects.toThrow(ApiError)
-    expect(toastError).toHaveBeenCalledWith('Internal server error')
-  })
-
-  it('lets a caller handle a 503 without a global toast', async () => {
-    mockFetch.mockResolvedValue(Response.json({
-      error: 'Payment service temporarily unavailable',
-      code: 'PAYMENT_SERVICE_UNAVAILABLE',
-    }, { status: 503 }))
-
-    await expect(
-      apiFetch('/api/subscriptions/plans', undefined, undefined, {
-        handlesError: true,
-      }),
-    ).rejects.toThrow(ApiError)
-    expect(toastError).not.toHaveBeenCalled()
-  })
-
-  it('shows server error toast on 502', async () => {
-    mockFetch.mockResolvedValue({
-      ok: false,
-      headers: new Headers(),
-      status: 502,
-      json: () => Promise.resolve({}),
-    })
-
-    await expect(apiFetch('/api/test')).rejects.toThrow(ApiError)
-    expect(toastError).toHaveBeenCalledWith('Server error')
-  })
-
-  it('uses generic title when no backend error message', async () => {
-    mockFetch.mockResolvedValue({
-      ok: false,
-      headers: new Headers(),
-      status: 418,
-      json: () => Promise.resolve({}),
-    })
-
-    await expect(apiFetch('/api/test')).rejects.toThrow(ApiError)
-    expect(toastError).toHaveBeenCalledWith('Something went wrong')
-  })
-
-  it('handles body parse failure gracefully', async () => {
-    mockFetch.mockResolvedValue({
-      ok: false,
-      headers: new Headers(),
-      status: 500,
-      json: () => Promise.reject(new Error('Invalid JSON')),
-    })
-
-    await expect(apiFetch('/api/test')).rejects.toThrow(ApiError)
   })
 
   it('validates and returns the parsed body when a schema is supplied', async () => {
@@ -503,28 +404,6 @@ describe('apiFetch', () => {
       code: 'INVALID_RESPONSE_SCHEMA',
     })
     expect(toastError).not.toHaveBeenCalled()
-  })
-})
-
-describe('localized API toast sentences', () => {
-  beforeEach(() => {
-    mockFetch.mockReset()
-    toastError.mockReset()
-    useAppToastStore.setState({ showError: toastError, currentToast: null, queue: [] })
-  })
-
-  it.each([{ locale: 'en', words: en }, { locale: 'pt-BR', words: ptBR }] as const)('uses only the backend sentence or the status sentence in $locale', async ({ locale, words }) => {
-    setApiFetchTranslate((key) => words.toast.errors[key.split('.').at(-1) as keyof typeof words.toast.errors])
-    const payload = verificationValidationResponses[locale]
-    mockFetch.mockResolvedValueOnce(Response.json(payload, { status: 400 }))
-    await expect(apiFetch('/api/test')).rejects.toThrow(ApiError)
-    expect(toastError).toHaveBeenLastCalledWith(payload.errors.Code[0])
-
-    for (const payload of [{}, { error: '' }, { error: '   ' }]) {
-      mockFetch.mockResolvedValueOnce(Response.json(payload, { status: 404 }))
-      await expect(apiFetch('/api/test')).rejects.toThrow(ApiError)
-      expect(toastError).toHaveBeenLastCalledWith(words.toast.errors.notFound)
-    }
   })
 })
 

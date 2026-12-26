@@ -112,18 +112,32 @@ describe('the guided share card sheet on web', () => {
     expect(screen.getByRole('radiogroup', { name: copy.periodQuestion })).toBeInTheDocument()
     expect(screen.getByText(copy.empty)).toBeInTheDocument()
     expect(screen.queryByTestId('share-card')).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: copy.download })).toBeDisabled()
+    expect(screen.queryByRole('button', { name: copy.download })).not.toBeInTheDocument()
   })
 
   it('shows the load error as an alert, and retry reads the recap again', () => {
     mocks.isError = true
     const { copy } = renderSheet()
 
-    const error = document.querySelector('[data-share-error]')!
-    expect(error).toHaveAttribute('role', 'alert')
-    expect(error).toHaveTextContent(copy.error)
+    expect(screen.getByRole('alert')).toHaveTextContent(copy.error)
     fireEvent.click(screen.getByRole('button', { name: ptBR.common.retry }))
     expect(mocks.refetch).toHaveBeenCalledOnce()
+  })
+
+  it('keeps the focus on the chosen period when the card gives its place to the empty page, and Escape still closes', () => {
+    const onClose = vi.fn()
+    const sheet = () => <NextIntlClientProvider locale="en" messages={en}><ShareCardSheet onClose={onClose} /></NextIntlClientProvider>
+    const view = render(sheet())
+    const week = screen.getByRole('radio', { name: en.shareCard.periods.week })
+    week.focus()
+    fireEvent.keyDown(week, { key: 'ArrowRight' })
+    expect(screen.getByRole('radio', { name: en.shareCard.periods.month })).toHaveFocus()
+    mocks.isEmpty = true
+    view.rerender(sheet())
+    expect(screen.getByText(en.shareCard.empty)).toBeInTheDocument()
+    expect(screen.getByRole('radio', { name: en.shareCard.periods.month })).toHaveFocus()
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' })
+    expect(onClose).toHaveBeenCalledOnce()
   })
 
   it('keeps the loading skeleton and stops the period options during a capture', () => {

@@ -141,6 +141,15 @@ it('opens the e-mail code step instead of the key form when no creation grant is
   await act(() => { tree.unmount() })
 })
 
+it('says that the person asked too often when the server refuses the e-mail code for that', async () => {
+  challengeStatus = 429
+  const tree = await renderSection()
+  await chooseApiKeyCreation(tree, 'profile.apiKeys.createScoped')
+  await vi.waitFor(() => expect(alertTexts(tree)).toEqual(['toast.errors.tooManyRequests']))
+  expect(router.push).not.toHaveBeenCalled()
+  await act(() => { tree.unmount() })
+})
+
 it('opens the e-mail code step when a revoke answers the challenge error, with no dead-end error', async () => {
   revokeStatus = 428
   const tree = await renderSection()

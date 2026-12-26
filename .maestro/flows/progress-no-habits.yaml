@@ -18,7 +18,7 @@ tags:
     timeout: 30000
 - tapOn: "Progress"
 - extendedWaitUntil:
-    visible: "There is nothing to measure yet."
+    visible: "Nothing to measure yet"
     timeout: 20000
 - assertVisible: "Start a habit"
 - tapOn: "Start a habit"
@@ -32,15 +32,20 @@ tags:
 - scrollUntilVisible:
     element: "Achievements"
 - tapOn: "Achievements"
+# iOS reads the heading of the level and its title as one element ("Level 1 Starter").
 - extendedWaitUntil:
-    visible: "Level 1"
+    visible: "Level 1.*"
     timeout: 20000
 # With no medal earned, the page says so and offers View habits above the unearned rows, which stand lower on the page.
+# A row reads "<name>, not earned yet. <description>" as one element, so the flow matches its start.
+# The unearned rows stand below the rows in progress, and a busy Mac makes each swipe slow.
 - assertVisible: "View habits"
 - scrollUntilVisible:
-    element: "First Orbit"
+    element: "First Orbit, not earned yet.*"
+    speed: 80
+    timeout: 120000
     waitToSettleTimeoutMs: 500
-- assertVisible: "First Orbit"
+- assertVisible: "First Orbit, not earned yet.*"
 - tapOn: "Back to Progress"
 - extendedWaitUntil:
     visible: "Profile"
@@ -67,7 +72,7 @@ tags:
     timeout: 15000
 - tapOn: "Progresso"
 - extendedWaitUntil:
-    visible: "Ainda não tem nada para medir."
+    visible: "Nada para medir ainda"
     timeout: 20000
 - assertVisible: "Começar um hábito"
 - tapOn: "Começar um hábito"
@@ -82,10 +87,12 @@ tags:
     element: "Conquistas"
 - tapOn: "Conquistas"
 - extendedWaitUntil:
-    visible: "Nível 1"
+    visible: "Nível 1.*"
     timeout: 20000
 - assertVisible: "Ver hábitos"
 - scrollUntilVisible:
-    element: "Primeira órbita"
+    element: "Primeira órbita, ainda não conquistada.*"
+    speed: 80
+    timeout: 120000
     waitToSettleTimeoutMs: 500
-- assertVisible: "Primeira órbita"
+- assertVisible: "Primeira órbita, ainda não conquistada.*"

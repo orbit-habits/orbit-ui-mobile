@@ -1,0 +1,62 @@
+# A person opens Create habit, closes it, and then the back button of Android still leaves each inner page. In a window, it closes the keyboard first.
+appId: org.useorbit.app
+tags:
+  - regression-android
+---
+- runScript:
+    file: parts/seed-habits.js
+    env:
+      EMAIL: ${PRO_EMAIL}
+      COUNT: 1
+# A busy Mac starves the emulator: Android covers the first screen with "System UI isn't responding", and the first screen comes late.
+- runFlow:
+    when:
+      visible: ".*isn.t responding.*"
+    commands:
+      - tapOn: "Wait"
+- extendedWaitUntil:
+    visible: "Skip intro|Pular introdução|Don.t Allow|Não Permitir"
+    timeout: 300000
+- runFlow:
+    file: parts/sign-in.yaml
+    env:
+      EMAIL: ${PRO_EMAIL}
+- extendedWaitUntil:
+    visible: "Habit 1"
+    timeout: 60000
+- tapOn: "Create habit|Criar hábito"
+- extendedWaitUntil:
+    visible: "Step 1 of .*|Passo 1 de .*"
+    timeout: 30000
+# The first press closes the keyboard, and the second one closes the page.
+- back
+- runFlow:
+    when:
+      visible: "Step 1 of .*|Passo 1 de .*"
+    commands:
+      - back
+- tapOn: "Progress|Progresso"
+- tapOn: "Streak|Sequência"
+- extendedWaitUntil:
+    visible: "Back to Progress|Voltar para Progresso"
+    timeout: 30000
+- back
+- extendedWaitUntil:
+    notVisible: "Back to Progress|Voltar para Progresso"
+    timeout: 10000
+- assertVisible: "Share progress|Compartilhar progresso"
+# Create goal is a window of its own. The keyboard opens with it, and the first press closes only the keyboard.
+- tapOn: "Goals.*|Metas.*"
+- tapOn: "Create goal|Criar meta"
+- extendedWaitUntil:
+    visible: "What is your goal.*|Qual é a sua meta.*"
+    timeout: 30000
+- waitForAnimationToEnd
+- back
+- waitForAnimationToEnd
+- assertVisible: "What is your goal.*|Qual é a sua meta.*"
+- back
+- extendedWaitUntil:
+    notVisible: "What is your goal.*|Qual é a sua meta.*"
+    timeout: 10000
+- takeScreenshot: back-after-create

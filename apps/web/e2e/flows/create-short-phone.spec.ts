@@ -1,7 +1,7 @@
 import type { Locator, Page } from '@playwright/test'
 import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
-import { expect, test } from './support'
+import { expect, expectWholeSentenceSeen, test } from './support'
 
 const KEYBOARD_OPEN_VIEWPORT = { width: 360, height: 341 }
 const SHORT_PHONE_VIEWPORT = { width: 360, height: 640 }
@@ -61,6 +61,7 @@ for (const [language, words, phrase, marks, expectedTitle, time] of [
       await page.getByRole('button', { name: words.habits.flow.continue, exact: true }).click()
       await expect(page.getByRole('heading', { name: words.habits.flow.confirm.question, exact: true })).toBeVisible()
       await expectEveryDeskControlInside(page, words.habits.sentence.change)
+      await expectWholeSentenceSeen(page, page.locator('[data-screen="sentence"] .k-mid'))
 
       await page.setViewportSize(SHORT_PHONE_VIEWPORT)
       const more = page.getByRole('button', { name: words.habits.flow.more, exact: true })

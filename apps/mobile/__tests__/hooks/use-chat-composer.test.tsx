@@ -109,14 +109,17 @@ const messagesUsed = () => queryClient.getQueryData<Profile>(profileKeys.detail(
 const seedProfile = (overrides: Partial<Profile> = {}) => queryClient.setQueryData(profileKeys.detail(), createMockProfile(overrides))
 
 vi.mock('@/lib/conversation-history', () => ({ conversationHistory: { latest: vi.fn(() => Promise.resolve(false)), isReady: vi.fn(() => true), prepareSend: vi.fn(() => Promise.resolve(true)) } }))
-vi.mock('react-i18next', () => ({
-  initReactI18next: { type: '3rdParty', init: () => {} },
-  useTranslation: () => ({
-    t: mocks.translate ?? ((key: string, params?: Record<string, unknown>) =>
-      params ? `${key}:${JSON.stringify(params)}` : key),
-    i18n: { language: mocks.locale },
-  }),
-}))
+vi.mock('react-i18next', () => {
+  const i18n = { get language() { return mocks.locale } }
+  return {
+    initReactI18next: { type: '3rdParty', init: () => {} },
+    useTranslation: () => ({
+      t: mocks.translate ?? ((key: string, params?: Record<string, unknown>) =>
+        params ? `${key}:${JSON.stringify(params)}` : key),
+      i18n,
+    }),
+  }
+})
 
 vi.mock('@tanstack/react-query', () => ({
   useQueryClient: () => queryClient,
@@ -206,7 +209,7 @@ vi.mock('@/lib/orbit-widget', () => ({ syncWidgetTheme: vi.fn().mockResolvedValu
 vi.mock('@/lib/back-navigation', () => ({ dismissOrFallback: vi.fn(), getAndroidBackFallbackRoute: () => null }))
 vi.mock('@/lib/overlay-stack', async (importOriginal) => ({ ...await importOriginal<typeof import('@/lib/overlay-stack')>(), dismissTopOverlay: () => false }))
 vi.mock('@/lib/upgrade-route', () => ({ buildUpgradeHref: () => '/upgrade' }))
-vi.mock('@/stores/referral-prompt-store', () => ({ useReferralPromptStore: (selector: (state: Record<string, unknown>) => unknown) => selector({ armConsentPrompt: vi.fn(), armMilestoneSharePrompt: vi.fn(), armReferralPrompt: vi.fn(), armReviewPrompt: vi.fn() }) }))
+vi.mock('@/stores/referral-prompt-store', () => ({ useEngagementPromptStore: (selector: (state: Record<string, unknown>) => unknown) => selector({ armConsentPrompt: vi.fn(), armMilestoneSharePrompt: vi.fn(), armReferralPrompt: vi.fn(), armReviewPrompt: vi.fn() }) }))
 vi.mock('@/stores/review-reminder-store', () => ({ isReviewMomentEligible: () => false, useReviewReminderStore: { getState: () => ({}) } }))
 vi.mock('@/components/onboarding/onboarding-actions-context', () => ({ useLiveOnboardingActions: () => ({}) }))
 vi.mock('@/stores/onboarding-draft-store', () => ({ useOnboardingDraftStore: (selector: (state: Record<string, unknown>) => unknown) => selector({ hasPendingAnswers: () => false, onboardingLocallyDone: true }) }))
@@ -317,7 +320,6 @@ async function encodeImagePart(payload: unknown): Promise<string | undefined> {
 vi.mock('@/hooks/use-habit-queries', async (importOriginal) => {
 
 return { ...await importOriginal<typeof import('@/hooks/use-habit-queries')>(),
-  useTotalHabitCount: () => 0,
   useHabits: (filters: HabitsFilter) => { mocks.state.habitFilters.push(filters); return { data: mocks.state.habitData, isError: mocks.state.habitsError } },
   useHabitDetail: () => ({ data: mocks.state.detail, isError: false }) }
 })
@@ -4108,11 +4110,23 @@ describe('mobile useChatComposer', () => {
 
     expect(setItem).toHaveBeenCalledWith(CHAT_DRAFT_STORAGE_KEY, 'log water')
   })
+  it('keeps the actions of a waiting change while the words of an answer come', async () => {
+    const translate = mocks.translate
+    onTestFinished(() => { mocks.translate = translate })
+    mocks.translate = (key: string) => key
+    const composer = await renderComposer()
+    const actions = () => (['revisePendingOperationForBubble', 'refreshPendingOperationForBubble', 'confirmAndExecutePendingOperation', 'prepareStepUpForBubble', 'verifyStepUpForBubble'] as const).map(name => composer.current[name])
+    TestRenderer.act(() => { useChatStore.getState().addMessage({ id: 'live', role: 'ai', content: 'One', timestamp: new Date(0) }) })
+    const before = actions()
+    TestRenderer.act(() => { useChatStore.getState().appendToMessageContent('live', ' two') })
+    expect(composer.current.messages.at(-1)?.content).toBe('One two')
+    actions().forEach((action, index) => expect(action).toBe(before[index]))
+  })
   it('uses the weekly allowance and the server reset in the account timezone', async () => {
-    mocks.state.profile = createMockProfile({ hasProAccess: true, aiMessagesUsed: 250, aiMessagesLimit: 250,
+    mocks.state.profile = createMockProfile({ hasProAccess: true, aiMessagesUsed: 100, aiMessagesLimit: 100,
       aiMessagesPeriod: 'week', aiMessagesResetsAt: '2026-11-09T02:00:00Z', timeZone: 'America/Sao_Paulo' })
     const composer = await renderComposer()
-    expect(composer.current.composerProps.limitReason).toBe('shell.composer.limit.reasonWeekly:{"allowance":250}')
+    expect(composer.current.composerProps.limitReason).toBe('shell.composer.limit.reasonWeekly:{"allowance":100}')
     expect(composer.current.composerProps.renewalHint).toBe('shell.composer.limit.renewalWeekly:{"day":"Sunday"}')
   })
 

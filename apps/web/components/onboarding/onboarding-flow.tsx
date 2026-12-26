@@ -1,13 +1,11 @@
 'use client'
 
-import type { AstraAllowance } from '@orbit/shared/utils'
 
 import { useEffect, useId, useLayoutEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react'
 import { Dialog } from '@base-ui/react/dialog'
 import { useLocale, useTranslations } from 'next-intl'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { captureException } from '@sentry/nextjs'
-import type { FrequencyUnit } from '@orbit/shared/types/habit'
 import {
   buildOnboardingHabitInput,
   buildOnboardingScheduleFromPhrase,
@@ -22,7 +20,6 @@ import {
   ONBOARDING_PRO_STEP,
   getCurrentPlan,
   ONBOARDING_REMIND_STEP,
-  ONBOARDING_WHAT_STEP,
   ONBOARDING_WHEN_STEP,
   readHabitPhrase,
   shouldRequestOnboardingSuggestion,
@@ -32,8 +29,10 @@ import {
   type OnboardingPersonEdit,
   type OnboardingSuggestionState,
   type OnboardingRemindState,
-  type OnboardingSchedule,
-  type OnboardingScheduleMode,
+  initialOnboardingStep,
+  type OnboardingDecisionProps,
+  type ReminderDecision,
+  type SavedOnboardingHabit,
 } from '@orbit/shared/utils'
 import { UpdateAvailableBanner } from '@/components/ui/update-available-banner'
 import { AppToastHost } from '@/components/ui/app-toast-host'
@@ -57,57 +56,8 @@ import { GuidedOnboardingFlow } from './guided-onboarding-flow'
 import { useOffline } from '@/hooks/use-offline'
 import { captureGuidedFlowCompleted } from '@/lib/posthog'
 
-function initialOnboardingStep(finalStepOnly: boolean, resolvingDeferredPush: boolean, resumed: boolean) {
-  if (finalStepOnly) return ONBOARDING_PRO_STEP
-  if (resumed) return ONBOARDING_DONE_STEP
-  return resolvingDeferredPush ? ONBOARDING_REMIND_STEP : ONBOARDING_WHAT_STEP
-}
-
 function DoneContent({ step, proContent, doneContent }: Readonly<{ step: number; proContent: ReactNode; doneContent: ReactNode }>) {
   return step === ONBOARDING_PRO_STEP ? proContent : doneContent
-}
-
-type ReminderDecision = 'idle' | 'allowing' | 'declining'
-interface SavedOnboardingHabit { sentence: string; emoji: string; schedule: OnboardingSchedule }
-
-export interface OnboardingDecisionProps {
-  step: number
-  sentence: string
-  locale: 'en' | 'pt-BR'
-  marks: ReturnType<typeof readHabitPhrase>['consumed']
-  isLive: boolean
-  emoji: string
-  schedule: OnboardingSchedule
-  dueTime: string
-  proposed: boolean
-  correcting: boolean
-  atLimit: boolean
-  allowancePeriod?: AstraAllowance['aiMessagesPeriod']
-  allowance: number
-  createFailed: boolean
-  creating: boolean
-  suggestionPending: boolean
-  /** Counts the settled reads of the phrase. A phrase edited from the summary settles with no step change. */
-  phraseReads: number
-  reminderDecision: ReminderDecision
-  reminderState: OnboardingRemindState
-  createdTitle: string
-  onAccount: () => void
-  onSentence: (value: string) => void
-  onContinueWhat: () => void
-  /** A starter fills the phrase and continues in one press. */
-  onStarter: (value: string) => void
-  onCorrect: () => void
-  onToggleDay: (day: string) => void
-  onTime: (value: string) => void
-  onMode: (mode: OnboardingScheduleMode) => void
-  onFrequencyUnit: (unit: FrequencyUnit) => void
-  onQuantity: (quantity: number) => void
-  onIntervalWeeks: (intervalWeeks: number) => void
-  onSave: () => void
-  onAllow: () => void
-  onContinueWithout: () => void
-  onEditSchedule: () => void
 }
 
 function useGuidedRunCompletion(conditions: readonly boolean[], usedAiRead: boolean) {
@@ -443,11 +393,11 @@ export function OnboardingFlow({ finalStepOnly = false, onExit }: Readonly<{ fin
   const overlay = step >= ONBOARDING_DONE_STEP ? (
     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
       <DoneContent step={step} proContent={<OnboardingProStep ref={proStepRef} onFinish={finishAndLeave} onLeave={() => { setOverlayOpen(false); onExit?.() }} />} doneContent={<OnboardingComplete createdHabit={createdTitle} remindersOff={remindersOff} skipped={skipped} signedOut={!isLive} continuesToPro={isLive && getCurrentPlan(profile) !== 'Pro'} dueToday={createdDueToday} general={createdGeneral} onFinish={() => completeAndLeave()} />} />
-      <UpdateAvailableBanner modalId={modalId} inset={false} /><AppToastHost placement="modal" modalId={modalId} />
+      <UpdateAvailableBanner modalId={modalId} /><AppToastHost placement="page" modalId={modalId} />
     </div>
   ) : (
     <GuidedOnboardingFlow {...decisionProps} habitEmoji={emoji} emojiProposed={emojiProposed} onEmoji={(value) => editChoice({ kind: 'emoji', emoji: value })} completionPending={completionPending} offline={!isOnline}
-      notices={<><UpdateAvailableBanner modalId={modalId} inset={false} /><AppToastHost placement="modal" modalId={modalId} />{suggestion.verification}</>}
+      notices={<><UpdateAvailableBanner modalId={modalId} /><AppToastHost placement="page" modalId={modalId} />{suggestion.verification}</>}
       leaveFailed={leaveFailed} onBack={resolvingDeferredPush ? undefined : goBack} onSkip={createdId === null ? () => void skip() : undefined} />
   )
   return <OrbitOverlayLayer active={overlayOpen}><Dialog.Root open={overlayOpen} modal disablePointerDismissal onOpenChange={(open) => { if (!open) closeOverlay() }}><Dialog.Portal><Dialog.Viewport className="z-modal fixed inset-0"><Dialog.Popup data-onboarding-popup="" initialFocus={firstFocus} aria-label={translate('onboarding.flow.guided.screenLabel')} className="fixed inset-0 flex flex-col overflow-hidden bg-[var(--bg)] pt-[var(--safe-top)] pb-[var(--safe-bottom)] pl-[var(--safe-left)] pr-[var(--safe-right)]">{overlay}</Dialog.Popup></Dialog.Viewport></Dialog.Portal></Dialog.Root></OrbitOverlayLayer>

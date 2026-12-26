@@ -1,6 +1,7 @@
 import { __focusHost, __getFocusedNativeTag, __getNativeHost, __setWindowDimensions } from '@/test-mocks/react-native'
 import { __getEventHost, __nextTask } from '@/__tests__/support/focus-event'
 import { measureProfileRow } from '@/__tests__/support/profile-row-geometry'
+import { trackTouch } from '@/__tests__/support/track-touch'
 import { afterEach, expect, it, vi } from 'vitest'
 import { AccessibilityInfo, StyleSheet, Text, TextInput, type StyleProp, type TextStyle, type ViewStyle } from 'react-native'
 import type { ComponentProps } from 'react'
@@ -27,12 +28,11 @@ type NativeNode = ReactTestInstance & { props: {
   accessibilityValue: { now: number; text: string }
   onPress: () => void
   onLayout: (event: { nativeEvent: { layout: { width: number } } }) => void
-  onResponderGrant: (event: { nativeEvent: { locationX: number } }) => void
-  onResponderMove: (event: { nativeEvent: { locationX: number } }) => void
   onAccessibilityAction: (event: { nativeEvent: { actionName: string } }) => void
   onKeyDown: (event: { nativeEvent: { key: string } }) => void
 } }
 let tree: ReactTestRenderer & { toJSON: () => unknown; unmount: () => void }
+const sliderTouch = () => trackTouch(tree.root, roles('slider')[0]!.props.accessibilityLabel!)
 const interaction = (overrides: Partial<BlockAnswerInteraction> = {}): BlockAnswerInteraction => ({ isOnline: true, isSending: false, atMessageLimit: false, allowance: 5, send: vi.fn(() => Promise.resolve({ ok: true as const })), ...overrides })
 async function mount(props: Partial<QuestionBlockProps> = {}) { await renderer.act(() => { tree = renderer.create(<QuestionBlock block={block} interaction={interaction()} {...props} />) }) }
 function roles(role: string) { return tree.root.findAll(node => typeof node.type === 'string' && (node.props.accessibilityRole === role || node.props.role === role)) as NativeNode[] }
@@ -76,7 +76,7 @@ async function complete() {
   await press(roles('radio').find(node => node.props.accessibilityLabel === '3')!)
   await show('duration')
   await renderer.act(() => roles('slider')[0]!.props.onLayout({ nativeEvent: { layout: { width: 248 } } }))
-  await renderer.act(() => roles('slider')[0]!.props.onResponderGrant({ nativeEvent: { locationX: 124 } }))
+  await renderer.act(() => sliderTouch().press.onDeactivate!({ x: 124, canceled: false }))
   await show('reminder')
   await press(roles('radio').find(node => node.props.accessibilityLabel?.startsWith(en.common.no))!)
 }
@@ -128,7 +128,8 @@ it('submits every typed value once, including false and zero, and locks with cho
   await submit()
   expect(context.send).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ kind: 'question', answer: { blockId: block.blockId, selectedIds: [], answers: questionAnswersFixture } }))
   expect(roles('slider')).toHaveLength(0)
-  expect(text()).toContain('Add a reminder?: No')
+  expect(text()).toContain('You chose Morning, Walking, Reading, Swimming, 3, 0 hours, and No')
+  expect(text()).toContain(block.title)
 })
 it('uses primitive accessibility adjustments, native keyboard input and touch dragging on decimal steps', async () => {
   await mount()
@@ -138,7 +139,7 @@ it('uses primitive accessibility adjustments, native keyboard input and touch dr
   await renderer.act(() => roles('slider')[0]!.props.onKeyDown({ nativeEvent: { key: 'ArrowLeft' } }))
   expect(roles('slider')[0]!.props.accessibilityValue.now).toBeCloseTo(-0.3)
   await renderer.act(() => roles('slider')[0]!.props.onLayout({ nativeEvent: { layout: { width: 248 } } }))
-  await renderer.act(() => roles('slider')[0]!.props.onResponderMove({ nativeEvent: { locationX: 224 } }))
+  await renderer.act(() => sliderTouch().drag.onUpdate!({ x: 224 }))
   expect(roles('slider')[0]!.props.accessibilityValue.now).toBeCloseTo(0.3)
 })
 it.each(['keyboard', 'accessibility'])('steps an offset decimal slider in both directions using %s', async mode => {
@@ -172,9 +173,11 @@ it('formats Android slider limits, selection, announcements and submitted summar
   expect(labels()).toContain('0,15 hours')
   expect(roles('slider')[0]!.props.accessibilityValue).toMatchObject({ now: 0.15, text: '0,15 hours' })
   await submit()
-  expect(context.send).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ labels: ['How long?: 0,15 hours'], answer: { blockId: block.blockId, selectedIds: [], answers: [{ questionId: 'duration', number: 0.15 }] } }))
+  expect(context.send).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ labels: ['0,15 hours'], answer: { blockId: block.blockId, selectedIds: [], answers: [{ questionId: 'duration', number: 0.15 }] } }))
   expect(roles('slider')).toHaveLength(0)
-  expect(text()).toContain('How long?: 0,15 hours')
+  expect(text()).toContain('0,15 hours')
+  expect(text()).toContain('How long?')
+  expect(text()).not.toContain('How long?:')
 })
 it('marks the chosen scale answer with a dot and keeps every scale target at 44 or more', async () => {
   await mount()

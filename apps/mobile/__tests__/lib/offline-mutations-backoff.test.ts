@@ -225,30 +225,31 @@ describe('offline mutation backoff', () => {
     }
   })
 
-  it('bounds repeated request failures at the mutation retry limit', async () => {
+  it('keeps a mutation through more lost connections than the mutation retry limit', async () => {
     harness.setOnline(true)
-    for (let attempt = 0; attempt < 3; attempt += 1) harness.failOnce(networkFailure())
+    for (let attempt = 0; attempt < 4; attempt += 1) harness.failOnce(networkFailure())
     const dropped: { id: string; type: string }[] = []
     const unsubscribe = subscribeDroppedMutations((mutation) => { dropped.push({ id: mutation.id, type: mutation.type }) })
     const mutation = updateHabit()
     harness.seed(mutation)
 
     await flushQueuedMutations()
-    expect(harness.queued()[0]?.retries).toBe(1)
-    await vi.advanceTimersByTimeAsync(2_000)
-    expect(harness.queued()[0]?.retries).toBe(2)
-    await vi.advanceTimersByTimeAsync(4_000)
+    for (const wait of [2_000, 4_000, 8_000]) await vi.advanceTimersByTimeAsync(wait)
 
-    expect(harness.requests).toHaveLength(3)
+    expect(harness.requests).toHaveLength(4)
+    expect(harness.queued()).toMatchObject([{ id: mutation.id, retries: 1, status: 'failed' }])
+    await vi.advanceTimersByTimeAsync(16_000)
+
+    expect(harness.requests.map((request) => request.idempotencyKey)).toEqual(Array(5).fill(mutation.id))
     expect(count()).toBe(0)
-    expect(dropped).toEqual([{ id: mutation.id, type: 'updateHabit' }])
+    expect(dropped).toEqual([])
     unsubscribe()
   })
 
   it.each([
     { type: 'deleteHabit' as const, endpoint: API.habits.delete('habit-1'), payload: undefined },
     { type: 'bulkDeleteHabits' as const, endpoint: API.habits.bulk, payload: { habitIds: ['habit-1'] } },
-  ])('reports a dropped $type to Undo when the final delete response is lost', async ({ type, endpoint, payload }) => {
+  ])('tells Undo that a $type can have reached the API when each response is lost', async ({ type, endpoint, payload }) => {
     harness.setOnline(true)
     harness.failOnce(networkFailure())
     harness.failOnce(networkFailure())
@@ -280,7 +281,7 @@ describe('offline mutation backoff', () => {
     loseFinalResponse()
     await finalReplay
 
-    expect(await undo).toBe('dropped')
+    expect(await undo).toBe('uncertain')
     await expect(serverReply).resolves.toBeInstanceOf(Response)
     expect(serverHabits.has('habit-1')).toBe(false)
     expect(harness.requests.map((request) => request.idempotencyKey)).toEqual([mutation.id, mutation.id, mutation.id])

@@ -52,7 +52,7 @@ export const apiClient = (createToken, request = fetch, wait = delay) => {
           headers: { Authorization: `Bearer ${createToken()}`, ...(options.body ? { "Content-Type": "application/json" } : {}) },
           signal: AbortSignal.timeout(30_000),
         })
-        if (response.ok) return await response.json()
+        if (response.ok) return response.status === 204 ? null : await response.json()
       } catch (error) {
         if (attempt === RETRY_WAITS_MS.length || options.method !== "GET") {
           throw new Error(`App Store Connect ${options.method} ${new URL(url).pathname} failed: ${thrownText(error)}`, { cause: error })

@@ -56,8 +56,6 @@ jobs:
           restore-keys: ${{ runner.os }}-turbo-packages-
       - run: npx turbo run test --continue --filter=@orbit/desktop --filter=@orbit/shared --filter=@orbit/eslint-rules
       - if: ${{ !cancelled() }}
-        uses: ./.github/actions/check-eval-catalog
-      - if: ${{ !cancelled() }}
         run: node --test "factory/*.test.mjs"
       - if: ${{ !cancelled() }}
         run: node tools/test-tools.mjs

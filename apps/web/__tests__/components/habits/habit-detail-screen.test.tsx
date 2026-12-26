@@ -50,7 +50,6 @@ vi.mock('@/hooks/use-correct-habit-dose', () => ({ useCorrectHabitDose: () => ({
 const mocks = vi.hoisted(() => ({
   pathname: '/habits/habit-1',
   realTimeField: false,
-  realReminderSections: false,
   realHeaderRing: false,
   realEditorPencil: false,
   realChildRows: false,
@@ -78,6 +77,7 @@ const mocks = vi.hoisted(() => ({
   scopedHabitsByDate: new Map<string, Map<string, NormalizedHabit>>(),
   scopedRequests: [] as { dateFrom: string; includeOverdue: boolean }[],
   log: vi.fn(),
+  skip: vi.fn(),
   update: vi.fn(),
   updatePending: false,
   checklist: vi.fn(),
@@ -159,7 +159,7 @@ vi.mock('@/hooks/use-habits', () => ({
 
 vi.mock('@/hooks/use-habit-logging', () => {
 
-return { useSkipHabit: () => ({ mutateAsync: vi.fn(), isPending: false }), useLogHabit: () => ({ mutate: mocks.log, mutateAsync: mocks.log }) }
+return { useSkipHabit: () => ({ mutate: mocks.skip, mutateAsync: (input: unknown) => { mocks.skip(input); return Promise.reject(new Error('refused')) }, isPending: false }), useLogHabit: () => ({ mutate: mocks.log, mutateAsync: mocks.log }) }
 })
 
 vi.mock('@/hooks/use-update-habit', () => {
@@ -297,20 +297,6 @@ vi.mock('@/components/ui/time-field', async (importOriginal) => {
 vi.mock('@/hooks/use-reminder-permission', () => ({
   useReminderPermission: (_enabled: boolean, onToggleReminder: () => void) => ({ toggleReminder: onToggleReminder, showNotice: false, openSettings: vi.fn() }),
 }))
-vi.mock('@/components/habits/habit-form-fields/reminder-section', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@/components/habits/habit-form-fields/reminder-section')>()
-  const mockSection = ({ children, onReminderTimesChange }: { children?: React.ReactNode; onReminderTimesChange: (offsets: number[]) => void }) => <div data-testid="offset-reminders"><button type="button" onClick={() => onReminderTimesChange([30])}>set-offset</button>{children}</div>
-  return {
-    ReminderSection: (props: React.ComponentProps<typeof actual.ReminderSection>) => mocks.realReminderSections ? <actual.ReminderSection {...props} /> : mockSection(props),
-  }
-})
-vi.mock('@/components/habits/habit-form-fields/scheduled-reminder-section', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@/components/habits/habit-form-fields/scheduled-reminder-section')>()
-  const mockSection = ({ onSetScheduledReminders }: { onSetScheduledReminders: (scheduled: { when: 'same_day'; time: string }[]) => void }) => <div data-testid="scheduled-reminders"><button type="button" onClick={() => onSetScheduledReminders([{ when: 'same_day', time: '08:00' }])}>set-scheduled</button><button type="button" onClick={() => onSetScheduledReminders([])}>remove-scheduled</button></div>
-  return {
-    ScheduledReminderSection: (props: React.ComponentProps<typeof actual.ScheduledReminderSection>) => mocks.realReminderSections ? <actual.ScheduledReminderSection {...props} /> : mockSection(props),
-  }
-})
 vi.mock('@/components/habits/habit-checklist', () => ({
   HabitChecklist: ({ interactive, editable, onToggle, onClear }: { interactive: boolean; editable: boolean; onToggle: (index: number) => void; onClear: () => void }) => (
     <div data-testid="habit-checklist" data-interactive={interactive} data-editable={editable}>
@@ -357,7 +343,7 @@ beforeEach(() => measureClampedPersonalText())
 const TWO_FAKE_ANIMATION_FRAMES_WITH_SLACK_MS = 100
 const openHistory = () => fireEvent.click(screen.getAllByRole('button', { name: 'history' })[0]!)
 const dateQuestion = /^confirm-habits\.detail\.logDate(Unlog)?Question/
-const completedState = () => document.querySelector('[data-completed]')
+const isLogged = () => screen.queryByRole('button', { name: 'habits.detail.undoLog' }) !== null
 
 describe('HabitDetailScreen', () => {
   beforeEach(() => {
@@ -368,7 +354,6 @@ describe('HabitDetailScreen', () => {
     mocks.realHistory = false
     mocks.pathname = '/habits/habit-1'
     mocks.realTimeField = false;
-    mocks.realReminderSections = false;
     vi.useFakeTimers()
     vi.setSystemTime(new Date(2026, 7, 29, 12))
     mocks.detail = makeDetail()
@@ -458,7 +443,7 @@ describe('HabitDetailScreen', () => {
     ])
     render(<HabitDetailScreen habitId="habit-1" date="2026-08-28" />)
     expect(screen.getByText('habits.drillProgress:1/1')).toBeVisible()
-    expect(completedState()).toHaveAttribute('data-completed', 'false')
+    expect(isLogged()).toBe(false)
   })
 
   it('shows empty, overdue and done status in the leaf header', () => {
@@ -467,17 +452,17 @@ describe('HabitDetailScreen', () => {
     const view = render(<HabitDetailScreen habitId="habit-1" date="2026-08-28" />)
     expect(screen.queryByText(/habits\.drillProgress/)).toBeNull()
     expect(screen.getByRole('button', { name: 'habits.logHabit' })).toBeEnabled()
-    expect(completedState()).toHaveAttribute('data-completed', 'false')
+    expect(isLogged()).toBe(false)
 
     mocks.scopedHabits.set('habit-1', { ...makeScopedParent(), isOverdue: true })
     view.rerender(<HabitDetailScreen habitId="habit-1" date="2026-08-28" />)
     expect(screen.getByRole('button', { name: 'habits.logHabit' })).toBeEnabled()
-    expect(completedState()).toHaveAttribute('data-completed', 'false')
+    expect(isLogged()).toBe(false)
 
     mocks.logs = [{ id: 'selected', date: '2026-08-28', value: 1, createdAtUtc: '2026-08-28T12:00:00Z' }]
     view.rerender(<HabitDetailScreen habitId="habit-1" date="2026-08-28" />)
     expect(screen.getByRole('button', { name: 'habits.detail.undoLog' })).toBeVisible()
-    expect(completedState()).toHaveAttribute('data-completed', 'true')
+    expect(isLogged()).toBe(true)
   })
 
   it.each(['absent', 'irrelevant'])('excludes a %s not-scheduled child from the header fraction', (state) => {
@@ -499,7 +484,7 @@ describe('HabitDetailScreen', () => {
     mocks.scopedHabits = new Map([['child-1', makeScopedChild('2026-08-28')]])
     render(<HabitDetailScreen habitId="habit-1" date="2026-08-28" />)
     expect(screen.queryByText(/habits\.drillProgress/)).toBeNull()
-    expect(completedState()).toHaveAttribute('data-completed', 'false')
+    expect(isLogged()).toBe(false)
   })
 
   it.each(['absent', 'irrelevant'])('shows no fraction when all selected day children are %s', (state) => {
@@ -510,7 +495,7 @@ describe('HabitDetailScreen', () => {
     })
     render(<HabitDetailScreen habitId="habit-1" date="2026-08-28" />)
     expect(screen.queryByText(/habits\.drillProgress/)).toBeNull()
-    expect(completedState()).toHaveAttribute('data-completed', 'false')
+    expect(isLogged()).toBe(false)
   })
 
   it.each([0, 1, 2])('shows the selected day fraction for an unlogged parent with %i children done', (done) => {
@@ -524,11 +509,11 @@ describe('HabitDetailScreen', () => {
     }]))
     const view = render(<HabitDetailScreen habitId="habit-1" date="2026-08-28" />)
     expect(screen.getByText(`habits.drillProgress:${done}/2`)).toBeVisible()
-    expect(completedState()).toHaveAttribute('data-completed', 'false')
+    expect(isLogged()).toBe(false)
 
     mocks.logs = [{ id: 'selected', date: '2026-08-28', value: 1, createdAtUtc: '2026-08-28T12:00:00Z' }]
     view.rerender(<HabitDetailScreen habitId="habit-1" date="2026-08-28" />)
-    expect(completedState()).toHaveAttribute('data-completed', 'true')
+    expect(isLogged()).toBe(true)
   })
 
   it.each(['ready', 'loading', 'error'])('keeps a leaf creation row without an empty inside section when day habits are %s', (state) => {
@@ -1259,7 +1244,6 @@ describe('HabitDetailScreen', () => {
     render(<HabitDetailScreen habitId="habit-1" date="2026-08-19" />)
 
     expect(screen.getByRole('button', { name: 'habits.logHabit' })).toBeDisabled()
-    expect(completedState()).toHaveAttribute('data-reason', 'habits.todayBoundary.readOnly')
     expect(screen.getByTestId('child-child-1')).toBeDisabled()
     expect(screen.getByText('habits.todayBoundary.readOnly')).toBeVisible()
   })
@@ -1272,7 +1256,7 @@ describe('HabitDetailScreen', () => {
     vi.setSystemTime(new Date('2026-08-30T12:00:00Z'))
     view.rerender(<HabitDetailScreen habitId="habit-1" date="2026-08-23" />)
     expect(screen.getByRole('button', { name: 'habits.logHabit' })).toBeDisabled()
-    expect(completedState()).toHaveAttribute('data-reason', 'habits.todayBoundary.readOnly')
+    expect(screen.getByText('habits.todayBoundary.readOnly')).toBeVisible()
     expect(screen.getByTestId('child-child-1')).toHaveAttribute('data-completion-read-only', 'true')
   })
 
@@ -1525,6 +1509,17 @@ describe('HabitDetailScreen', () => {
       expect(useChatStore.getState().draft).toBe(draft)
       expect(useChatStore.getState().contextualSuggestion).toMatchObject({ id: 'habit-detail:review:habit-1', prompt })
     } else expect(useChatStore.getState().draft).toBe(prompt)
+  })
+
+  it('leaves a refused skip to the skip hook, which shows its reason', async () => {
+    mocks.skip.mockReset()
+    render(<HabitDetailScreen habitId="habit-1" date="2026-08-28" />)
+    fireEvent.pointerDown(screen.getByRole('button', { name: 'habits.actions.more' }), { button: 0, ctrlKey: false })
+    await act(async () => { await vi.dynamicImportSettled() })
+    fireEvent.click(screen.getByRole('menuitem', { name: 'habits.actions.skip' }))
+    await act(async () => { await Promise.resolve() })
+    expect(mocks.skip).toHaveBeenCalledExactlyOnceWith({ habitId: 'habit-1', date: '2026-08-28' })
+    expect(mocks.showError).not.toHaveBeenCalled()
   })
 
   it('contains a log failure without showing a second error', async () => {

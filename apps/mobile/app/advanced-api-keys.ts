@@ -141,7 +141,7 @@ export function useApiKeyManagement({
         await onCreateGrantRequired()
         return null
       }
-      setCreateKeyError(t('orbitMcp.createKeyError'))
+      setCreateKeyError(getFriendlyErrorMessage(caught, t, 'orbitMcp.createKeyError'))
       return null
     }
   }

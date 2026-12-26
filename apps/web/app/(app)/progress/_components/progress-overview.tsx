@@ -130,6 +130,16 @@ function LockWords() {
   )
 }
 
+function ProgressFailed({ name, onRetry }: Readonly<{ name: string; onRetry: () => void }>) {
+  const t = useTranslations()
+  const habits = useHabits({})
+  const retry = () => {
+    onRetry()
+    if (habits.isError) void habits.refetch()
+  }
+  return <MomentScreen announce="alert" name={name} top={<ProgressTop share={false} />} scene={{ act: 'chain', options: { target: 'sky', state: 'cut', size: 0.95 } }} title={t('progressSun.errorTitle')} line={t('progressScreen.error')} ways={<RetryWay label={t('progressScreen.retry')} onRetry={retry} />}><SectionPills /><SettingsGroup><AvoidRows /></SettingsGroup></MomentScreen>
+}
+
 /** Progress: the last thirty days as a sun, and the three places that open from it, in every state. */
 export function ProgressOverviewRoute() {
   const t = useTranslations()
@@ -144,9 +154,7 @@ export function ProgressOverviewRoute() {
     const key = status === 'empty' ? 'empty' : 'quiet'
     return <MomentScreen name={name} top={<ProgressTop />} scene={QUIET_SCENE} title={t(`progressScreen.window.${key}`)} line={t(`progressScreen.orbit.${status === 'empty' ? 'empty' : 'quietWindow'}`)} ways={<PillLink href="/">{t(`progressScreen.window.${key}Action`)}</PillLink>}><div className="k-s16" /><SectionRows /><AvoidGroup /></MomentScreen>
   }
-  if (status === 'error') {
-    return <MomentScreen announce="alert" name={name} top={<ProgressTop share={false} />} scene={{ act: 'chain', options: { target: 'sky', state: 'cut', size: 0.95 } }} title={t('progressSun.errorTitle')} line={t('progressScreen.error')} ways={<RetryWay label={t('progressScreen.retry')} onRetry={() => void retrospective.refetch()} />}><SectionPills /><AvoidGroup /></MomentScreen>
-  }
+  if (status === 'error') return <ProgressFailed name={name} onRetry={() => void retrospective.refetch()} />
   if (status === 'locked') {
     const off = OFF_RATES.map((rate, index) => ({ key: String(index), startDate: String(index), rate: rate / 100, last: false, reading: '', ...sunRayShape(index, OFF_RATES.length, rate / 100, size, hole) }))
     return (

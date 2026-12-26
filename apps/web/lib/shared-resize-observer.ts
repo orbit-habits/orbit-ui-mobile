@@ -13,6 +13,15 @@ function observer() {
 }
 
 /**
+ * Drops the page's observer, so the next watch builds one from the `ResizeObserver` of that moment.
+ * A test that replaces `ResizeObserver` calls it, because the observer of an earlier test would otherwise stay for the whole file.
+ */
+export function resetSharedResizeObserver(): void {
+  shared?.disconnect()
+  shared = null
+}
+
+/**
  * Calls `onResize` when `element` changes size, with one `ResizeObserver` for the whole page, so a long list of texts does not make one observer for each text.
  * The first call comes after the browser places the element and before it paints, so a caller reads sizes there and never forces a layout of its own.
  * It returns the function that stops the watch.

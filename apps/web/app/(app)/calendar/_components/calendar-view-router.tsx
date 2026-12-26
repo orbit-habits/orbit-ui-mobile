@@ -1,6 +1,7 @@
+import { getDateTimeFormat, isCalendarMonthToCome } from '@orbit/shared/utils'
 import { useTranslations } from 'next-intl'
 import { resolveMotionPreset } from '@orbit/shared/theme'
-import { calendarDayLoadingLabel, calendarStatState } from '@orbit/shared/utils/calendar-navigation'
+import { calendarDayLoadingLabel } from '@orbit/shared/utils/calendar-navigation'
 import { useEffect, useRef, useSyncExternalStore, type ReactNode } from 'react'
 import { useAccountClockSeed } from '@/lib/account-clock'
 import { useViewportMatch } from '@/hooks/use-viewport-match'
@@ -18,7 +19,7 @@ import { PillButton } from '@/components/ui/pill-button'
 import type { CalendarScreenState } from './use-calendar-screen-state'
 
 function nowIn(timeZone: string | null, at: Date = new Date()): string {
-  return new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: timeZone ?? undefined }).format(at)
+  return getDateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: timeZone ?? undefined }).format(at)
 }
 
 const MINUTE = 60_000
@@ -49,7 +50,6 @@ export function CalendarDayPanel({ state, showTitle = true, onOpenEvents, onOpen
       showEventSource={showEventSource}
       calendarEventsState={calendarEventsState}
       onRetryCalendarEvents={() => void refetchCalendarEvents()}
-      onReconnectCalendarEvents={() => openImport(null)}
       onOpenCalendarImport={openImport}
       onOpenEvents={onOpenEvents}
       onOpenHabit={onOpenHabit}
@@ -81,7 +81,7 @@ function MonthBody({ state }: Readonly<{ state: CalendarScreenState }>) {
     )
   }
   const monthKey = format(currentMonth, 'yyyy-MM')
-  const sentence = monthDisplayState === 'future' ? 'calendar.futureMonth' : monthDisplayState === 'empty' ? 'calendar.emptyMonth' : null
+  const sentence = isCalendarMonthToCome(currentMonth, todayKey) ? 'calendar.futureMonth' : monthDisplayState === 'empty' ? 'calendar.emptyMonth' : null
   return (<>
     {sentence ? <Caption>{t(sentence)}</Caption> : null}
     <CalendarSlide direction={monthSlide} stepKey={monthKey} onTouchStart={handleTouchStart} onTouchEnd={handleTouchEnd} style={{ touchAction: 'pan-y' }}>
@@ -91,9 +91,8 @@ function MonthBody({ state }: Readonly<{ state: CalendarScreenState }>) {
 }
 
 function MonthStats({ state }: Readonly<{ state: CalendarScreenState }>) {
-  const t = useTranslations()
-  if (state.monthDisplayState === 'future' || state.monthDisplayState === 'empty') return null
-  return <CalendarStats stats={state.monthStatTiles} state={calendarStatState(state.monthDisplayState)} emptyLabel={t('calendar.emptyStat')} />
+  if (isCalendarMonthToCome(state.currentMonth, state.todayKey) || state.monthDisplayState === 'empty') return null
+  return <CalendarStats stats={state.monthStatTiles} loading={state.monthDisplayState === 'loading'} />
 }
 
 const VIEW_ORDER: readonly CalendarScreenState['view'][] = ['month', 'week', 'range', 'agenda']

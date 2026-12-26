@@ -72,7 +72,11 @@ type Webpack = NonNullable<NextConfig['webpack']>
 // WHY: Next lets a page ask for few scripts, so webpack writes a part that several pages share into the script of each one. These limits give the part its own script, and a person downloads it one time. https://webpack.js.org/plugins/split-chunks-plugin/#splitchunksmaxinitialrequests
 const shareParts: Webpack = (config, { isServer }) => {
   const split = config.optimization.splitChunks
-  if (!isServer && split) Object.assign(split, { maxInitialRequests: 60, maxAsyncRequests: 60, minSize: 12000 })
+  if (!isServer && split) {
+    Object.assign(split, { maxInitialRequests: 60, maxAsyncRequests: 60, minSize: 12000 })
+    // WHY: One of these parts is under the least size, so webpack writes a copy of it into the script of each sheet and page that uses it. Together they are one script. https://webpack.js.org/plugins/split-chunks-plugin/#splitchunkscachegroups
+    split.cacheGroups = { ...split.cacheGroups, controls: { test: /[\\/]@radix-ui[\\/]react-(switch|checkbox|radio-group|use-previous|use-size)[\\/]/, name: 'controls', chunks: 'all', minChunks: 2, enforce: true } }
+  }
   return config
 }
 

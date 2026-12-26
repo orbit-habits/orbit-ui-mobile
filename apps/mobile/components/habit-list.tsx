@@ -5,8 +5,9 @@ import { BulkMotionScope } from '@/components/habit-list/bulk-motion-scope'
 import { TodayLaunchContent } from '@/components/today/today-launch-content'
 import { forwardRef,memo,useCallback,useEffect,useLayoutEffect,useMemo,useRef,useState,type ReactElement,type RefObject } from 'react'
 import { View,Text,RefreshControl } from 'react-native'
+import { useTranslation } from 'react-i18next'
 import DraggableFlatList,{ type RenderItemParams } from 'react-native-draggable-flatlist'
-import { canSkipHabitOnDate,computeHabitReorderPositions,formatAPIDate,rescheduleWay,type HabitFlowStepKey,type HabitResolution } from '@orbit/shared/utils'
+import { asNextOccurrence,canSkipHabitOnDate,createAllViewNextDateReader,computeHabitReorderPositions,formatAPIDate,rescheduleWay,type HabitFlowStepKey,type HabitResolution } from '@orbit/shared/utils'
 import { SceneSlot } from '@/components/kit/scene-slot'
 import { Caption } from '@/components/kit/words'
 import { TodayDial } from '@/components/today/today-dial'
@@ -83,10 +84,12 @@ interface ActionRowProps extends Omit<HabitRowProps, 'actions'> {
   isDrillCard: boolean
   onLongPressCard?: () => void
   handlersRef: RefObject<RowActionHandlers>
+  waitsForNextDate: boolean
 }
 
 function ActionRow({
   habit,
+  waitsForNextDate,
   canSkip,
   hasSubHabits,
   isDrillCard,
@@ -124,7 +127,10 @@ function ActionRow({
     }
   }, [canSkip, rowProps.drillInsteadOfExpand, habit.isGeneral, habit.id, handlersRef, hasLongPress, hasSubHabits, isDrillCard])
 
-  return <HabitRow {...rowProps} habit={habit} actions={actions} fillsCheckAtPress leavesAtSkip />
+  const { t } = useTranslation()
+  const shown = useMemo(() => waitsForNextDate ? asNextOccurrence(habit) : habit, [waitsForNextDate, habit])
+  const nextDate = waitsForNextDate ? { completionReadOnly: true, completionReason: t('habits.todayBoundary.doneToday') } : null
+  return <HabitRow {...rowProps} {...nextDate} habit={shown} actions={actions} fillsCheckAtPress leavesAtSkip />
 }
 
 export interface HabitListHandle {
@@ -358,6 +364,7 @@ function useHabitRowRendering(readRowState: ReturnType<typeof useHabitRowState>,
           isDrillCard={Boolean(options?.isDrillCard)}
           onLongPressCard={options?.onLongPressCard}
           handlersRef={rowActionHandlersRef}
+          waitsForNextDate={state.waitsForNextDate}
         />
       )
 
@@ -367,7 +374,7 @@ function useHabitRowRendering(readRowState: ReturnType<typeof useHabitRowState>,
   )
   const renderHabitCard = useCallback(
     (habit: NormalizedHabit, depth: number, hasChildren: boolean, hasSubHabits: boolean, options?: { isDrillCard?: boolean }) =>
-      renderRowCard(habit, depth, hasChildren, hasSubHabits, readRowState(habit.id, hasChildren), options),
+      renderRowCard(habit, depth, hasChildren, hasSubHabits, readRowState(habit, hasChildren), options),
     [renderRowCard, readRowState],
   )
   return { renderRowCard, renderHabitCard }
@@ -482,7 +489,11 @@ function useHabitListModel(parameters: HabitListModelInputs) {
   const habitListRoots = useHabitListRoots(habitListVisibility, parameters, habitListQueries, habitRecentCompletionState)
   const [dialOpenIds, setDialOpenIds] = useState<ReadonlySet<string>>(new Set())
   const habitListCollapse = useHabitListCollapse(habitListRoots, habitListCollapseState, parameters)
-  const habitListItems = useHabitListItems(parameters, habitListRoots, habitListAccount, habitListScroll, habitListCollapseState)
+  const { view, showCompleted } = parameters
+  const { recentlyCompletedIds } = habitRecentCompletionState
+  const { todayStr } = habitListAccount
+  const waitsForNextDate = useMemo(() => createAllViewNextDateReader(view, showCompleted, recentlyCompletedIds, todayStr), [view, showCompleted, recentlyCompletedIds, todayStr])
+  const habitListItems = useHabitListItems(parameters, habitListRoots, habitListAccount, habitListScroll, habitListCollapseState, waitsForNextDate)
   const drag = useHabitListDrag(habitListCollapseState, habitListItems, habitListQueries)
   const habitListPresentation = useHabitListPresentation(drag, habitListAccount, parameters, habitListCollapseState)
   const habitListProgress = useHabitListProgress(habitListVisibility, parameters, habitListQueries)
@@ -532,9 +543,10 @@ function useHabitListModel(parameters: HabitListModelInputs) {
     parentPromptQueue.dismissParentPrompts()
   })
   const habitRowActions = useHabitRowActions(parentPromptQueue, habitListModalState, habitListCollapse, confirmations, parameters, habitListDrill, habitListMoveActions, habitListSubHabitActions, habitListQueries, habitListRoots)
-  const readRowState = useHabitRowState(habitListCollapseState, habitListSelectionState, habitListProgress)
+  const readRowState = useHabitRowState(habitListCollapseState, habitListSelectionState, habitListProgress, waitsForNextDate)
   const habitRowRendering = useHabitRowRendering(readRowState, habitListAccount, habitListItems, parameters, habitRowActions)
-  const rows = useHabitListRows(habitListPresentation.presentation, readRowState, habitListItems, habitListQueries)
+  const rows = useHabitListRows({ motion: habitListPresentation.presentation, progress: habitListProgress, items: habitListItems,
+    queries: habitListQueries, selection: habitListSelectionState, collapse: habitListCollapseState, waitsForNextDate })
   const habitListItemRendering = useHabitListItemRendering(habitListPresentation, parameters, habitListAccount, habitRowRendering, habitListItems, drag)
   const dial = {
     roots: habitListRoots.visibleHabits,
@@ -570,15 +582,17 @@ function HabitListOverlays({ state }: Readonly<{ state: HabitListScreenState }>)
   const { habitToDuplicate, showDeleteConfirm, deletePending, deleteConfirmation, confirmDuplicate, confirmDelete, closeDelete, cancelDelete, cancelDuplicate } = state.confirmations
   return (
     <>
-      <CreateHabitModal
-        open={showSubHabitModal}
-        onClose={() => {
-          setShowSubHabitModal(false)
-          setSubHabitParent(null)
-        }}
-        initialDate={selectedDate ? formatAPIDate(selectedDate) : null}
-        parentHabit={subHabitParent}
-      />
+      {showSubHabitModal ? (
+        <CreateHabitModal
+          open
+          onClose={() => {
+            setShowSubHabitModal(false)
+            setSubHabitParent(null)
+          }}
+          initialDate={selectedDate ? formatAPIDate(selectedDate) : null}
+          parentHabit={subHabitParent}
+        />
+      ) : null}
 
       <RescheduleSheet
         open={showRescheduleSheet}
@@ -631,7 +645,7 @@ function HabitListOverlays({ state }: Readonly<{ state: HabitListScreenState }>)
 function renderHabitDrillState(state: Readonly<HabitListScreenState & { commonOverlays: ReactElement }>) {
   const { onShowCompleted, onScrollBeginDrag } = state.parameters
   const { t, styles } = state.account
-  const { drillListRef, handleListScroll, revealListFocus, bulkBarStyle } = state.scroll
+  const { drillListRef, handleListScroll, keptOffset, revealListFocus, bulkBarStyle } = state.scroll
   const { drill, commonOverlays } = state
   const { startAddSubHabit } = state.subHabits
   const { listHeaderComponent, listFooterComponent } = state.empty
@@ -650,7 +664,8 @@ function renderHabitDrillState(state: Readonly<HabitListScreenState & { commonOv
         busy={pending}
         onListScroll={handleListScroll}
         onFocus={revealListFocus}
-        onScrollBeginDrag={onScrollBeginDrag}
+        onScrollBeginDrag={() => { keptOffset.onScrollBeginDrag(); onScrollBeginDrag?.() }}
+        onListLayout={keptOffset.onLayout}
         bulkBarStyle={{ paddingBottom: bulkBarStyle.paddingBottom }}
         renderHabitCard={renderHabitCard}
         onAddSubHabit={startAddSubHabit}
@@ -685,7 +700,7 @@ function renderHabitListStatusBody(state: Readonly<HabitListScreenState>, status
 function renderHabitAllState(state: Readonly<HabitListScreenState & { commonOverlays: ReactElement }>) {
   const { onScrollBeginDrag } = state.parameters
   const { t, styles } = state.account
-  const { allListRef, handleListScroll, revealListFocus, bulkBarStyle } = state.scroll
+  const { allListRef, handleListScroll, keptOffset, revealListFocus, bulkBarStyle } = state.scroll
   const { listExtraData } = state.selection
   const { measureList } = state.items
   const { rows, renderAllItem } = state.rowItems
@@ -700,7 +715,7 @@ function renderHabitAllState(state: Readonly<HabitListScreenState & { commonOver
       accessibilityLabel={t('habits.sectionLabel')}
       onFocus={revealListFocus}
       testID="habit-list-all"
-      onLayout={measureList}
+      onLayout={(event) => { measureList(event); keptOffset.onLayout(event) }}
       data={status === 'ready' ? rows : NO_ITEMS}
       accessibilityState={{ busy: status === 'loading' || state.refresh.pending }}
       keyExtractor={keyExtractor}
@@ -714,7 +729,7 @@ function renderHabitAllState(state: Readonly<HabitListScreenState & { commonOver
       ListEmptyComponent={status === 'ready' ? renderCurrentViewEmptyState() : renderHabitListStatusBody(state, status)}
       onScroll={handleListScroll}
       scrollEventThrottle={16}
-      onScrollBeginDrag={onScrollBeginDrag}
+      onScrollBeginDrag={() => { keptOffset.onScrollBeginDrag(); onScrollBeginDrag?.() }}
       showsVerticalScrollIndicator={false}
       {...LIST_WINDOW}
     /></ContentFade>

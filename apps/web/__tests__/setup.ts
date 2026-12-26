@@ -8,6 +8,8 @@ vi.mock('@/hooks/use-flag', async () => ({ useFlag: (await import('@orbit/shared
 
 // WHY: the app brings the engine of the long lists and the toast with the first input of a person, and a test starts after that input. A test of a part that does not load replaces the part itself. https://react.dev/reference/react/use
 if (typeof window !== 'undefined') beforeAll(async () => { await Promise.allSettled([import('@/components/ui/virtual-rows'), import('@/components/ui/toast')]) })
+// WHY: a test also starts with the modules of lib/on-demand.ts loaded, as a page is after their first use, so its clock never includes an import. https://vitest.dev/api/#beforeall
+beforeAll(async () => { await (await import('@/lib/on-demand')).loadEveryOnDemand() })
 
 afterEach(async () => {
   resetTestFlags()
@@ -74,6 +76,9 @@ if (typeof window !== 'undefined') {
     disconnect() {}
   } })
 }
+
+// WHY: jsdom has no layout, so a range of text has no lines. https://github.com/jsdom/jsdom#unimplemented-parts-of-the-web-platform
+if (typeof Range !== 'undefined' && !('getClientRects' in Range.prototype)) Object.defineProperty(Range.prototype, 'getClientRects', { configurable: true, value: () => [] })
 
 // WHY: jsdom has no Web Animations API. The double stands on HTMLElement, so that motion, which reads Element.prototype, keeps its own timer. https://github.com/motiondivision/motion/blob/main/packages/motion-dom/src/animation/waapi/supports/waapi.ts
 if (typeof HTMLElement !== 'undefined' && !('animate' in Element.prototype)) {

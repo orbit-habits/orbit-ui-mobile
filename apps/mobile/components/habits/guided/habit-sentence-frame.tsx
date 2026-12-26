@@ -1,5 +1,5 @@
 import { useEffect, useRef, type ReactNode } from 'react'
-import { AccessibilityInfo, Keyboard, TextInput, View, type HostInstance } from 'react-native'
+import { AccessibilityInfo, Keyboard, StyleSheet, TextInput, View, type HostInstance } from 'react-native'
 import { habitFlowScene } from '@orbit/shared/utils/habit-moments'
 import { useTranslation } from 'react-i18next'
 import type { FlowStepView } from '@orbit/shared/contracts/flow'
@@ -10,10 +10,10 @@ import type { HabitFormHelpers } from '@/hooks/use-habit-form'
 import { useTimeFormat } from '@/hooks/use-time-format'
 import { useTags } from '@/hooks/use-tags'
 import { useLinkableGoals } from '@/components/habits/use-linkable-goals'
-import { sceneObjectOf } from '@orbit/shared/utils/scene-object'
+import { sceneObjectOf, sceneObjectOfPhrase } from '@orbit/shared/utils/scene-object'
 import { Desk } from '@/components/kit/desk'
 import { SIZES } from '@/components/kit/sizes'
-import { Ways } from '@/components/kit/ways'
+import { NextWay, Ways } from '@/components/kit/ways'
 import { ToolPill } from '@/components/kit/tool-pill'
 import { FlowTop, TopBar } from '@/components/kit/top-bar'
 import { Sentence, SentenceQuestion, SentenceWord } from '@/components/kit/sentence'
@@ -74,14 +74,23 @@ function useFocusOnStepChange(step: HabitFlowStepKey) {
   return lead
 }
 
-/** The buttons of a step: its primary action and its secondary action, in the order of the desk. */
+function StepAction({ primary }: Readonly<{ primary: NonNullable<FlowStepView['primary']> }>) {
+  const { label, onPress, loading, disabled, reserved, next, hint } = primary
+  const action = next
+    ? <NextWay label={label} loading={loading} disabled={disabled} hint={hint} onNext={onPress} />
+    : <PillButton variant={primary.variant === 'ghost' ? 'ghost' : 'primary'} loading={loading} disabled={disabled} onPress={onPress}>{label}</PillButton>
+  return <View style={[styles.action, reserved ? styles.reserved : null]} pointerEvents={reserved ? 'none' : undefined} accessibilityElementsHidden={reserved} importantForAccessibility={reserved ? 'no-hide-descendants' : undefined}>{action}</View>
+}
+
+/** The buttons of a step: the tool at the left, and the action that goes on at the right. */
 export function FrameWays({ view }: Readonly<{ view: FlowStepView }>) {
   return <>
-    {view.secondary && typeof view.primary?.reserved === 'boolean' ? <ToolPill icon={view.secondary.icon} onPress={view.secondary.onPress}>{view.secondary.label}</ToolPill> : null}
-    {view.primary ? <View style={view.primary.reserved ? { opacity: 0 } : undefined} pointerEvents={view.primary.reserved ? 'none' : undefined} accessibilityElementsHidden={view.primary.reserved} importantForAccessibility={view.primary.reserved ? 'no-hide-descendants' : undefined}><PillButton variant={view.primary.variant === 'ghost' ? 'ghost' : 'primary'} loading={view.primary.loading} disabled={view.primary.disabled} onPress={view.primary.onPress}>{view.primary.label}</PillButton></View> : null}
-    {view.secondary && typeof view.primary?.reserved !== 'boolean' ? <ToolPill icon={view.secondary.icon} onPress={view.secondary.onPress}>{view.secondary.label}</ToolPill> : null}
+    {view.secondary ? <ToolPill icon={view.secondary.icon} onPress={view.secondary.onPress}>{view.secondary.label}</ToolPill> : null}
+    {view.primary ? <StepAction primary={view.primary} /> : null}
   </>
 }
+
+const styles = StyleSheet.create({ action: { marginLeft: 'auto' }, reserved: { opacity: 0 } })
 
 function SummaryTail({ view, ways }: Readonly<{ view: FlowStepView; ways: ReactNode }>) {
   return <>
@@ -104,8 +113,7 @@ export function HabitSentenceFrame({ flow, formHelpers, fields, view, step, onBa
   const showQuestion = !asTitle && step !== 'summary' && !hasActive && (Boolean(activeId) || step === 'emoji')
   const locked = (id: string) => id === 'when' && lockedGeneral === true
   const wordLabel = (piece: { id: string; text: string }) => [t('habits.sentence.change', { text: piece.text }), locked(piece.id) ? t('common.locked') : null].filter(Boolean).join(', ')
-  const emoji = formHelpers.form.watch('emoji')
-  const object = emoji ? sceneObjectOf(emoji) : null
+  const object = sceneObjectOf(item.emoji) ?? sceneObjectOfPhrase(item.title)
   const editSummary = flow.mode === 'edit' && step === 'summary'
   const ways: ReactNode = view.primary || view.secondary ? <FrameWays view={view} /> : null
   const { scene, flip } = habitFlowScene(step, object, (formHelpers.form.watch('days') ?? []).length > 0)

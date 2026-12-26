@@ -353,16 +353,15 @@ describe('PendingOperationCard', () => {
   })
 
   it.each(['updateHabit', 'skipHabit', 'rescheduleHabits', 'deleteHabit', 'logHabit'].flatMap(actionKey => [false, true].map(changesOnly => ({ actionKey, changesOnly }))))('shows the stored emoji for $actionKey with changesOnly=$changesOnly', ({ actionKey, changesOnly }) => {
-    render(<PendingOperationCard pendingOperation={makeExistingHabitPreview('🦷', actionKey, changesOnly)} onConfirmExecute={confirm} onPrepareStepUp={prepareStepUp} onVerifyStepUp={verifyStepUp} />)
-    expect(within(screen.getByRole('button', { name: 'Dentista' }).closest('[data-personal-text-action]') as HTMLElement).getByText('🦷')).toBeInTheDocument()
-    expect(within(screen.getByRole('button', { name: 'Dentista' }).closest('[data-personal-text-action]') as HTMLElement).queryByText('D')).not.toBeInTheDocument()
+    const { container } = render(<PendingOperationCard pendingOperation={makeExistingHabitPreview('🦷', actionKey, changesOnly)} onConfirmExecute={confirm} onPrepareStepUp={prepareStepUp} onVerifyStepUp={verifyStepUp} />)
+    expect(container.textContent).toMatch(/🦷\s*Dentista/)
+    expect(screen.queryByText('D')).not.toBeInTheDocument()
   })
 
-  it.each([undefined, null, ''])('keeps the initial when the stored emoji is %s', (emoji) => {
+  it.each([undefined, null, ''])('names its one item in the title with no letter tile when the stored emoji is %s', (emoji) => {
     render(<PendingOperationCard pendingOperation={makeExistingHabitPreview(emoji)} onConfirmExecute={confirm} onPrepareStepUp={prepareStepUp} onVerifyStepUp={verifyStepUp} />)
-    const row = screen.getByRole('button', { name: 'Dentista' }).closest('[data-personal-text-action]') as HTMLElement
-    expect(within(row).getByText('Dentista')).toBeInTheDocument()
-    expect(within(row).getByText('D')).toHaveAttribute('aria-hidden', 'true')
+    expect(screen.getByText('Dentista')).toBeInTheDocument()
+    expect(screen.queryByText('D')).not.toBeInTheDocument()
   })
 
   it.each((['none', 'habit_id', 'oldValue'] as const).flatMap(update => ['en', 'pt-BR'].map(locale => ({ update, locale }))))('describes suggestion batch creates and preserves $update updates in $locale', ({ update, locale }) => {
@@ -1788,6 +1787,26 @@ describe('restart plan preview', () => {
     await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(translateVisible('chat.operation.rejected', { count: 5 })))
     expect(container.querySelectorAll('[data-preview-item-meta]')).toHaveLength(0)
     expect(onConfirmExecute).not.toHaveBeenCalled()
+  })
+
+  it.each(['en', 'pt-BR'])('names the one habit that moves, and strikes out only its old day after an edit in %s', async locale => {
+    visibleLocale.language = locale
+    const messages = locale === 'en' ? en : ptBR
+    const plan = makeRestartPlanPreview()
+    const [item] = plan.items!.slice(2, 3)
+    const operation = { ...plan, items: [item!], changes: [], changeTargetCount: 1 }
+    const revised = { ...item!, fields: item!.fields.map(field => ({ ...field, newValue: '2026-10-30', proposedValue: '2026-10-30' })) }
+    const onRevise = vi.fn().mockResolvedValue({ ok: true, result: { cancelled: false, preview: { ...operation, items: [revised], previewFingerprint: 'edited' } } })
+    const { container } = render(<PendingOperationCard pendingOperation={operation} onRevise={onRevise} onConfirmExecute={vi.fn()} onPrepareStepUp={prepareStepUp} onVerifyStepUp={verifyStepUp} />)
+    const old = locale === 'en' ? '10/26' : '26/10'
+    expect(screen.getByRole('button', { name: item!.entityName })).toBeInTheDocument()
+    expect(container.querySelector('s')!.textContent).toBe(old)
+    fireEvent.click(screen.getByRole('button', { name: messages.chat.operation.edit }))
+    selectPreviewDate(messages.chat.operation.field.due_date, '2026-10-30')
+    fireEvent.click(screen.getByRole('button', { name: messages.common.save }))
+    expect(await screen.findByText(messages.chat.operation.edited, { exact: true })).toBeInTheDocument()
+    expect(container.querySelector('s')!.textContent).toBe(old)
+    expect(container.querySelector('strong')!.textContent).toBe(locale === 'en' ? '10/30/26' : '30/10/26')
   })
 
   it.each(['en', 'pt-BR'])('renders each proposed date and preserves the batch when editing in %s', async locale => {

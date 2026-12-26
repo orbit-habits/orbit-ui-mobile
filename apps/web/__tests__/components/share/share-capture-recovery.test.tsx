@@ -3,7 +3,8 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { waitForLazyContent } from '@/__tests__/support/lazy-content'
 import { createMockProfile, createMockRecap } from '@orbit/shared/__tests__/factories'
-import { buildWrappedSlides } from '@orbit/shared/utils'
+import { buildReferralUrl, buildWrappedSlides } from '@orbit/shared/utils'
+import { getPublicOrigin } from '@/lib/public-origin'
 import { QueryClient } from '@tanstack/react-query'
 import { referralKeys } from '@orbit/shared/query'
 import type { ReferralDashboard } from '@orbit/shared/types/referral'
@@ -19,7 +20,10 @@ vi.mock('@tanstack/react-query', async (importOriginal) => ({
   useQueryClient: () => queryClient,
 }))
 const queryClient = new QueryClient()
-vi.mock('@/hooks/use-referral', () => ({ useReferral: () => ({ stats: queryClient.getQueryData<ReferralDashboard>(referralKeys.all)?.stats ?? null, isError: false }) }))
+vi.mock('@/hooks/use-referral', () => ({ useReferral: () => {
+  const dashboard = queryClient.getQueryData<ReferralDashboard>(referralKeys.all)
+  return { stats: dashboard?.stats ?? null, referralUrl: buildReferralUrl(dashboard?.code, getPublicOrigin()), isError: false }
+} }))
 vi.mock('@/hooks/use-wrapped', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/hooks/use-wrapped')>()),
   useWrapped: () => ({ recap: createMockRecap(), isLoading: false, isError: false }),
@@ -30,6 +34,7 @@ vi.mock('@/components/ui/sheet', async () => await import('@/__tests__/support/s
 let qrImage: string
 let nextQrImage: string
 let click: ReturnType<typeof vi.spyOn>
+let actualQrEncode: ReturnType<typeof vi.spyOn>
 let MilestoneSharePrompt: typeof import('@/components/milestone-share/milestone-share-prompt').MilestoneSharePrompt
 let ShareCardSheet: typeof import('@/components/share/share-card-sheet').ShareCardSheet
 let WrappedPlayer: typeof import('@/app/(app)/wrapped/_components/wrapped-player').WrappedPlayer
@@ -49,6 +54,10 @@ function deferred<T>() {
 
 async function flush() {
   await act(async () => { await vi.dynamicImportSettled() })
+}
+
+async function untilEnabled(name: string) {
+  for (let turn = 0; turn < 50 && screen.getByRole('button', { name }).hasAttribute('disabled'); turn += 1) await flush()
 }
 
 async function advance(milliseconds: number) {
@@ -119,6 +128,9 @@ beforeEach(async () => {
     throw new Error('QR fixture must be generated for its actual value')
   })
   boundary.report.mockReset()
+  // WHY: the progress sheet mounts two QR cards whose `import('qrcode')` calls share one importer call stack, so Vitest serves the second the real module ("this will not work if user does Promise.all(import(), import())" in its mocker), and its PNG encoding runs on the libuv pool where `vi.dynamicImportSettled()` cannot wait for it. https://vitest.dev/api/vi.html#vi-domock
+  const actualQr = await vi.importActual<{ default: typeof import('qrcode') }>('qrcode')
+  actualQrEncode = vi.spyOn(actualQr.default, 'toDataURL').mockImplementation(boundary.generate)
   URL.createObjectURL = vi.fn(() => 'blob:capture')
   URL.revokeObjectURL = vi.fn()
   click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
@@ -132,6 +144,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
   vi.unstubAllEnvs()
   click.mockRestore()
+  actualQrEncode.mockRestore()
   Reflect.deleteProperty(navigator, 'share')
   Reflect.deleteProperty(navigator, 'canShare')
 })
@@ -150,6 +163,11 @@ describe.each(['milestone', 'progress', 'wrapped'] as const)('%s capture owner',
       expect(screen.getByTestId('wrapped-slide-share')).toBeInTheDocument()
     }
     await flush()
+    if (kind === 'progress') {
+      const cards = screen.getAllByTestId('share-card-qr')
+      expect(cards).toHaveLength(2)
+      for (const card of cards) expect(card.style.backgroundImage).toContain(qrImage)
+    }
     return owner
   }
 
@@ -216,7 +234,7 @@ describe.each(['milestone', 'progress', 'wrapped'] as const)('%s capture owner',
     await open()
     const shareLabel = kind === 'milestone' ? 'milestoneShare.share' : 'shareCard.share'
     fireEvent.click(screen.getByRole('button', { name: shareLabel }))
-    await flush()
+    await untilEnabled(shareLabel)
     expect(boundary.report).not.toHaveBeenCalled()
     expect(click).not.toHaveBeenCalled()
     expect(screen.queryByRole('alert')?.textContent ?? '').not.toContain(errorLabel)

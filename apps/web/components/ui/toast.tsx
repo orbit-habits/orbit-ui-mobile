@@ -94,7 +94,7 @@ function ToastSurface({ props, dismiss, setHovered, setFocused }: Readonly<{
         </span>
       ) : null}
 
-      <span className="flex min-w-0 flex-auto flex-col gap-1">
+      <span className="k-note-words flex min-w-0 flex-auto flex-col gap-1">
         <span data-toast-message className="text-[0.9375rem]">
           {props.message}
         </span>

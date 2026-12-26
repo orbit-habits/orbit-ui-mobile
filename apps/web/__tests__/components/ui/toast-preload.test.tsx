@@ -17,6 +17,7 @@ it.each(['application', 'notification'])('reports a failed %s preload through br
       : NotificationDeleteNotice
     render(<ToastHost />)
     fireEvent.pointerDown(window)
+    await vi.waitFor(() => expect(reported).toHaveLength(1))
     await act(async () => { await vi.dynamicImportSettled() })
     expect(reported).toHaveLength(1)
     expect(reported[0]?.error).toBeInstanceOf(Error)

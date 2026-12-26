@@ -46,6 +46,16 @@ describe('the menu of a habit row on a touch screen', () => {
     expect(menuIsOpen()).toBe(false)
   })
 
+  it('listens to a finger only while one is on the row, so a long list mounts with little work', () => {
+    const listen = vi.spyOn(HTMLElement.prototype, 'addEventListener')
+    const target = row()
+    const heard = () => listen.mock.calls.flatMap(([type], index) => listen.mock.contexts[index] === target ? [type] : [])
+    expect(heard()).toEqual(['contextmenu', 'pointerdown'])
+    touch(target, 'pointerdown', 20)
+    expect(heard()).toContain('pointermove')
+    listen.mockRestore()
+  })
+
   it('waits for the right button of a mouse', () => {
     const target = row()
     touch(target, 'pointerdown', 20, 'mouse')

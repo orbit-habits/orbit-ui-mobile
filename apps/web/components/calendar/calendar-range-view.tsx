@@ -1,7 +1,7 @@
 'use client'
 
 import { useLocale, useTranslations } from 'next-intl'
-import { calendarDayShare, calendarRangeDayKey, calendarSnakePlace, formatCalendarSpanLong, type CalendarRangeModel } from '@orbit/shared/utils'
+import { getDateTimeFormat, calendarDayShare, calendarRangeDayKey, calendarSnakePlace, formatCalendarSpanLong, type CalendarRangeModel } from '@orbit/shared/utils'
 import { Calendar } from '@/components/ui/icons'
 import { ListRow } from '@/components/ui/list-row'
 
@@ -18,7 +18,7 @@ interface CalendarRangeViewProps {
 export function CalendarRangeView({ model, rangeLabel, todayKey, onPick, chosen, onChoose }: Readonly<CalendarRangeViewProps>) {
   const t = useTranslations()
   const locale = useLocale()
-  const long = new Intl.DateTimeFormat(locale, { weekday: 'long', day: 'numeric', month: 'long' })
+  const long = getDateTimeFormat(locale, { weekday: 'long', day: 'numeric', month: 'long' })
   const dayKey = calendarRangeDayKey(model, chosen)
   return (
     <section aria-label={rangeLabel} data-testid="calendar-range-view">

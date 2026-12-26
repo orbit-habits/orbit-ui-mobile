@@ -16,6 +16,8 @@ import { SceneSlot } from '@/components/kit/scene-slot'
 import { TopBar } from '@/components/kit/top-bar'
 import { RetryWay, Ways } from '@/components/kit/ways'
 import { VirtualRows } from '@/components/ui/virtual-rows'
+import { choiceRowHeight } from '@/lib/row-heights'
+import type { RowRoom } from '@/lib/text-lines'
 
 export type { MoveParentOption } from '@orbit/shared/utils/move-parent'
 
@@ -25,15 +27,22 @@ interface MoveParentOverlayProps extends MoveParentPickerProps {
   isMoving: boolean
 }
 
+const DEPTH_INDENT = 20
+
+function moveRowNotes(option: MoveParentOption, isCurrentParent: boolean, currentLabel: string) {
+  const availability = getMoveParentRowAvailability(option, currentLabel)
+  const count = option.childCount > 0 ? String(option.childCount) : null
+  const tag = isCurrentParent ? currentLabel : null
+  const reason = availability.disabled && availability.reason !== tag ? availability.reason : null
+  return [count, tag, reason].filter((note): note is string => note !== null)
+}
+
 function MoveTargetRow({ option, selected, isCurrentParent, currentLabel, onSelect }: Readonly<MoveParentRowProps>) {
   const availability = getMoveParentRowAvailability(option, currentLabel)
   const blocked = availability.disabled
   const isCurrentRow = blocked && availability.reason === currentLabel
   const on = isCurrentRow || (!blocked && selected)
-  const count = option.childCount > 0 ? String(option.childCount) : null
-  const tag = isCurrentParent ? currentLabel : null
-  const reason = blocked && availability.reason !== tag ? availability.reason : null
-  const notes = [count, tag, reason].filter((note): note is string => note !== null)
+  const notes = moveRowNotes(option, isCurrentParent, currentLabel)
   const name = [option.label, ...notes].join(', ')
   const dim = blocked && !isCurrentRow ? { opacity: 0.5 } : undefined
   const content = <>
@@ -44,7 +53,7 @@ function MoveTargetRow({ option, selected, isCurrentParent, currentLabel, onSele
     </span>
     <span className={`k-dot ml-auto${on ? ' k-on' : ''}`} aria-hidden="true"><Check size={16} strokeWidth={3.2} /></span>
   </>
-  const style = { paddingInlineStart: option.depth * 20 }
+  const style = { paddingInlineStart: option.depth * DEPTH_INDENT }
   if (blocked) return <div role="radio" aria-checked={on} aria-disabled="true" aria-label={name} className="k-cell text-left" style={style}>{content}</div>
   return (
     <RadioItem selected={on} onSelect={() => onSelect(option.id)}>
@@ -94,14 +103,15 @@ function MoveBody({ t, selectionOnly, options, rootOption, showSearch, treeRows,
 }
 
 const ROOT_KEY = 'root'
-const ROW_HEIGHT = 56
-const rowHeight = () => ROW_HEIGHT
 
 function MoveDestinations({ question, rootOption, treeRows, selectedId, currentId, currentLabel, onSelect }: Readonly<{
   question: string; rootOption: MoveParentOption | null; treeRows: MoveParentOption[]; selectedId: string | null | undefined; currentId: string | null | undefined
   currentLabel: string; onSelect: (id: string | null) => void
 }>) {
   const rows = useMemo(() => [...(rootOption ? [rootOption] : []), ...treeRows].map((option) => ({ key: option.id ?? ROOT_KEY, option })), [rootOption, treeRows])
+  const rowHeight = useCallback(({ option }: (typeof rows)[number], room: RowRoom) => choiceRowHeight({
+    title: option.label, notes: moveRowNotes(option, option.id === currentId, currentLabel), marked: option.id !== null, indent: option.depth * DEPTH_INDENT,
+  }, room), [currentId, currentLabel])
   const renderRow = useCallback(({ option }: (typeof rows)[number]) => (
     <div data-move-parent-id={option.id ?? undefined} data-current-parent={option.id !== null && option.id === currentId}>
       <MoveTargetRow option={option} selected={option.id === selectedId} isCurrentParent={option.id === currentId} currentLabel={currentLabel} onSelect={onSelect} />

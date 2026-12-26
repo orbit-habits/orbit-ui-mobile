@@ -1,0 +1,41 @@
+# A person with habits opens the conversation from Today, and the keyboard opens at once.
+# Before a letter is typed, the message field, the + and Voice stand above the keyboard, with ideas over the field.
+# A tap lands on the center of Voice, so a Voice under the keyboard edge gives the tap to the keyboard and no recording starts.
+# The Android test phone types with a hardware keyboard and shows no keyboard, so the old code passes there.
+# https://github.com/thomasluizon/orbit-tickets/issues/3102
+appId: org.useorbit.app
+tags:
+  - regression-ios
+---
+- runScript:
+    file: parts/seed-habits.js
+    env:
+      COUNT: 3
+- runFlow: parts/sign-in.yaml
+- assertVisible: "Habit 1"
+- tapOn: "Talk to Orbit|Falar com o Orbit"
+- extendedWaitUntil:
+    visible:
+      id: "composer-field"
+    timeout: 60000
+- waitForAnimationToEnd
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - assertVisible:
+          id: "inputView"
+- assertVisible: "Log your next habit|Registrar próximo hábito"
+- assertVisible: "Add|Adicionar"
+- takeScreenshot: conversation-open
+- tapOn: "Voice|Voz"
+- runFlow:
+    when:
+      visible: "While using the app|Durante o uso do app|Allow|Permitir"
+    commands:
+      - tapOn: "While using the app|Durante o uso do app|Allow|Permitir"
+- extendedWaitUntil:
+    visible:
+      id: "composer-voice-row"
+    timeout: 20000
+- tapOn: "Stop|Parar"

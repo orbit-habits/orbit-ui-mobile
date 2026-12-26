@@ -1,29 +1,18 @@
 'use client'
 
+import { legalTitle, type LegalDocumentSection } from '@orbit/shared/utils'
 import { PageScreen } from '@/components/kit/screens'
 import { TopBar } from '@/components/kit/top-bar'
 import { Caption } from '@/components/kit/words'
 
-export type LegalDocumentSection = Readonly<{
-  id: string
-  title: string
-  paragraphs: readonly string[]
-}>
-
 type LegalDocumentLayoutProps = Readonly<{
   title: string
-  headerTitle: string
   lastUpdated: string
   sections: readonly LegalDocumentSection[]
   closingNote: LegalDocumentSection
   backLabel: string
   onBack: () => void
 }>
-
-/** The title breaks after its first word, so the second line has the accent. */
-export function legalTitle(title: string) {
-  return title.includes('|') ? title : title.replace(' ', '|')
-}
 
 function Section({ section }: Readonly<{ section: LegalDocumentSection }>) {
   return (

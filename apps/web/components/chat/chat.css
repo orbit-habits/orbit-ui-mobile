@@ -18,6 +18,9 @@
 .cv-turn { display: grid; gap: 14px; min-width: 0; }
 .cv-turn:focus { outline: none; }
 .cv-me { margin: 0; font: 600 23px/1.22 var(--font-display); letter-spacing: -.03em; text-wrap: pretty; overflow-wrap: anywhere; }
+.cv-me-long { font: 500 17px/1.42 var(--font-sans); letter-spacing: 0; white-space: pre-wrap; text-wrap: auto; }
+.cv-me-long:not([data-open]) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
+.cv-me-all { min-height: 44px; font-size: 15px; font-weight: 500; color: var(--fg-3); }
 .cv-it { color: var(--fg-2); font-size: 17px; line-height: 1.5; text-wrap: pretty; overflow-wrap: anywhere; }
 .cv-it em { font-style: normal; color: var(--primary-text); font-weight: 500; }
 .cv-pic { width: 200px; max-width: 100%; height: 160px; object-fit: cover; border-radius: 14px; }
@@ -61,6 +64,7 @@
 .cv-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 22px; padding-top: 4px; }
 .cv-closed { display: flex; align-items: flex-start; gap: 10px; min-width: 0; margin: 0; color: var(--fg-3); font-size: 15px; }
 .cv-closed:focus { outline: none; }
+.cv-closed-title { margin: 0 0 4px; color: var(--fg-2); font-size: 15px; font-weight: 500; line-height: 1.4; overflow-wrap: anywhere; }
 .cv-made { display: flex; align-items: center; gap: 10px; min-height: 28px; color: var(--primary-text); }
 .cv-made button { flex: none; margin-inline-start: auto; }
 .cv-made b { display: block; flex: 0 1 auto; width: max-content; max-width: 100%; min-width: 0; font-size: 17px; font-weight: 500; color: var(--fg-1); overflow-wrap: anywhere; }
@@ -96,11 +100,11 @@
 .cv-link { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; color: var(--primary-text); font-size: 15px; font-weight: 500; }
 @media (min-width: 1024px) {
   .cv-thread { padding-top: 64px; gap: 20px; }
-  .cv-me { font-size: 32px; }
+  .cv-me:not(.cv-me-long) { font-size: 32px; }
   .cv-it { font-size: var(--size-talk); }
   .cv-feed { max-height: 72%; }
   .cv-ask { padding-bottom: 28px; }
-  .cv-thread .k-band { margin-inline: -9999px; padding-inline: 9999px; }
+  .cv-thread .k-band { width: auto; margin-inline: -9999px; padding-inline: 9999px; }
   .cv-feed { overflow-x: clip; }
 }
 @media (prefers-reduced-motion: reduce) { .cv-bars i, .cv-doing p { animation: none; } }
@@ -144,9 +148,9 @@
 .cv[data-paper="moment"] .k-big { color: #fff; }
 /* WHY: on a wide window the thread starts under the top bar and Orbit stands in the free space under it, as in the drawing. */
 @media (min-width: 1024px) {
-  div:has(> .cv-feed[data-filled="true"]) > .cv-top { order: 0; }
-  div:has(> .cv-feed[data-filled="true"]) > .cv-feed { order: 1; }
-  div:has(> .cv-feed[data-filled="true"]) > .cv-sky { order: 2; }
-  div:has(> .cv-feed[data-filled="true"]) > :is(.cv-desk, .grow) { order: 3; }
+  .cv-talk:has(> .cv-feed[data-filled="true"]) > .cv-top { order: 0; }
+  .cv-talk:has(> .cv-feed[data-filled="true"]) > .cv-feed { order: 1; }
+  .cv-talk:has(> .cv-feed[data-filled="true"]) > .cv-sky { order: 2; }
+  .cv-talk:has(> .cv-feed[data-filled="true"]) > :is(.cv-desk, .grow) { order: 3; }
   .cv-thread .k-band strong { font-size: 36px; }
 }

@@ -13,6 +13,7 @@ import {
   type ListRenderItem,
   type NativeScrollEvent,
   type FocusEvent,
+  type LayoutChangeEvent,
   type NativeSyntheticEvent,
   type RefreshControlProps,
   type StyleProp,
@@ -42,6 +43,7 @@ interface HabitDrillProps {
   onListScroll: (event: NativeSyntheticEvent<NativeScrollEvent>) => void
   onFocus?: (event: FocusEvent) => void
   onScrollBeginDrag?: () => void
+  onListLayout?: (event: LayoutChangeEvent) => void
   bulkBarStyle: StyleProp<ViewStyle>
   renderHabitCard: (
     habit: NormalizedHabit,
@@ -87,6 +89,7 @@ export function HabitDrill({
   onListScroll,
   onFocus,
   onScrollBeginDrag,
+  onListLayout,
   bulkBarStyle,
   renderHabitCard,
   onAddSubHabit,
@@ -188,7 +191,7 @@ export function HabitDrill({
       accessibilityLabel={t('habits.sectionLabel')}
       accessibilityState={{ busy }}
       data={presentation.items}
-      onLayout={reservation.onLayout}
+      onLayout={(event) => { reservation.onLayout(event); onListLayout?.(event) }}
       keyboardShouldPersistTaps="handled"
       keyExtractor={(item) => item.id}
       renderItem={renderItem}

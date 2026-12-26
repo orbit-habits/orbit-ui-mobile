@@ -62,14 +62,13 @@ export default function SupportPage() {
 function SupportForm({ startsWithDraft }: Readonly<{ startsWithDraft: boolean }>) {
   const t = useTranslations()
   const goBackOrFallback = useGoBackOrFallback()
-  const { profile, isError: profileFailed } = useProfile()
+  const { profile, isError: profileFailed, refetch: refetchProfile } = useProfile()
   const { isOnline } = useOffline()
 
   const [initialDraft] = useState<SupportDraft>(() => startsWithDraft ? readSupportDraft() : { subject: null, message: '' })
   const draftRef = useRef(initialDraft)
   const [subject, setSubject] = useState(initialDraft.subject)
   const [message, setMessage] = useState(initialDraft.message)
-  const [, setMessageAsked] = useState(initialDraft.subject !== null || initialDraft.message !== '')
   const [isSending, setIsSending] = useState(false)
   const [success, setSuccess] = useState(false)
   const [validationMessage, setValidationMessage] = useState<string | null>(null)
@@ -78,21 +77,19 @@ function SupportForm({ startsWithDraft }: Readonly<{ startsWithDraft: boolean }>
   const [messageError, setMessageError] = useState<string | null>(null)
   const [subjectFocusRequest, setSubjectFocusRequest] = useState(0)
   const [messageFocusRequest, setMessageFocusRequest] = useState(0)
-  const [step, setStep] = useState<'subject' | 'message'>(initialDraft.subject ? 'message' : 'subject')
 
   useResetOnAccountChange(() => {
     draftRef.current = { subject: null, message: '' }
     setSubject(null)
     setMessage('')
-    setMessageAsked(false)
     setSuccess(false)
     setError(null)
     setValidationMessage(null)
     setSubjectError(null)
     setMessageError(null)
-    setStep('subject')
   })
 
+  const accountFailed = !profile && profileFailed
   const resolvedEmail = profile?.email || ''
   const hasSubject = subject !== null
   const hasMessage = Boolean(message.trim())
@@ -110,7 +107,7 @@ function SupportForm({ startsWithDraft }: Readonly<{ startsWithDraft: boolean }>
     isSending,
     messageFits: messageFit.fits,
   })
-  const disabledReason = disabledReasonKey ? t(disabledReasonKey) : null
+  const disabledReason = disabledReasonKey ? t(accountFailed ? 'profile.support.accountError' : disabledReasonKey) : null
 
   const persistDraft = useCallback((change: Partial<typeof initialDraft>) => {
     draftRef.current = { ...draftRef.current, ...change }
@@ -124,7 +121,6 @@ function SupportForm({ startsWithDraft }: Readonly<{ startsWithDraft: boolean }>
       : messageOverLimitHint
     setSubjectError(nextSubjectError)
     setMessageError(nextMessageError)
-    setMessageAsked(true)
     if (nextSubjectError) setSubjectFocusRequest((request) => request + 1)
     else if (nextMessageError) setMessageFocusRequest((request) => request + 1)
     return !nextSubjectError && !nextMessageError
@@ -132,6 +128,7 @@ function SupportForm({ startsWithDraft }: Readonly<{ startsWithDraft: boolean }>
 
   const handleSend = useCallback(async () => {
     if (isSending || !isOnline) return
+    if (accountFailed) void refetchProfile()
     if (!validateFields() || !profile) return
     const selectedSubject = SUPPORT_SUBJECT_OPTIONS.find((option) => option.id === subject)
     if (!selectedSubject) return
@@ -155,11 +152,9 @@ function SupportForm({ startsWithDraft }: Readonly<{ startsWithDraft: boolean }>
       }
       setSuccess(true)
       captureGuidedFlowCompleted('support_request', 2, false)
-      setStep('subject')
       draftRef.current = { subject: null, message: '' }
       setSubject(null)
       setMessage('')
-      setMessageAsked(false)
       forgetStoredSupportDraft()
     } catch (err: unknown) {
       const subjectFailure = getBackendFieldError(err, 'Subject')
@@ -178,7 +173,7 @@ function SupportForm({ startsWithDraft }: Readonly<{ startsWithDraft: boolean }>
     } finally {
       setIsSending(false)
     }
-  }, [appVersion, isOnline, isSending, message, profile, subject, t, validateFields])
+  }, [accountFailed, appVersion, isOnline, isSending, message, profile, refetchProfile, subject, t, validateFields])
 
   return (
     <div data-page-viewport="" className="flex min-h-0 w-full flex-1 flex-col">
@@ -186,9 +181,9 @@ function SupportForm({ startsWithDraft }: Readonly<{ startsWithDraft: boolean }>
         sent={success}
         onDone={() => { setSuccess(false); goBackOrFallback('/profile') }}
         onDismissResult={() => setSuccess(false)}
-        step={step}
         email={resolvedEmail}
         emailPending={!profile && !profileFailed}
+        onEmailRetry={accountFailed ? () => void refetchProfile() : undefined}
         subject={subject}
         message={message}
         appVersion={appVersion}
@@ -206,9 +201,7 @@ function SupportForm({ startsWithDraft }: Readonly<{ startsWithDraft: boolean }>
         onSubjectSelect={(next, via) => {
           setSubject(next)
           setSubjectError(null)
-          setMessageAsked(true)
           persistDraft({ subject: next })
-          setStep('message')
           if (via !== 'arrow') setMessageFocusRequest((request) => request + 1)
         }}
         onMessageChange={(next) => {
@@ -225,7 +218,6 @@ function SupportForm({ startsWithDraft }: Readonly<{ startsWithDraft: boolean }>
           setValidationMessage(null)
           setMessageFocusRequest((request) => request + 1)
         }}
-        onBack={() => setStep('subject')}
         onClose={() => goBackOrFallback('/profile')}
       />
     </div>

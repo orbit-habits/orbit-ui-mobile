@@ -1,7 +1,9 @@
 import type { Question, QuestionAnswer, QuestionBlock } from '../types/question-block'
 import { isOnQuestionStep, questionAnswerSchema } from '../types/question-block'
 import type { BlockAnswer } from '../types/chat'
-import { blockAnswerErrorKey, blockCloseOutcome, formatBlockAnswer, isSameBlockAnswer, type AnswerBlockProps } from './block-answer'
+import { blockAnswerErrorKey, formatBlockAnswer, isSameBlockAnswer, type AnswerBlockProps } from './block-answer'
+import { AnswerCardStore } from './state-store'
+import { getNumberFormat } from '../utils/intl-format-cache'
 
 export type QuestionBlockProps = Omit<AnswerBlockProps, 'definition'> & { block: QuestionBlock }
 export type QuestionWords = { yes: string; no: string; answered: (options: string) => string; closed: string; alreadyAnswered: string; invalid: string; error: string; offline: string; limit: string; acting: string }
@@ -51,19 +53,26 @@ export function usesQuickOptions(question: Question): boolean {
 }
 
 export function formatQuestionNumber(value: number, locale: string): string {
-  return new Intl.NumberFormat(locale, { maximumFractionDigits: 20 }).format(value)
+  return getNumberFormat(locale, { maximumFractionDigits: 20 }).format(value)
 }
 
+/** The words of the answers alone: the card keeps each question as its title, so the closed line and the message of the person do not repeat it. */
 export function questionAnswerLabels(block: QuestionBlock, answers: Record<string, QuestionAnswer>, words: Pick<QuestionWords, 'yes' | 'no'>, locale: string): string[] {
-  return block.questions.map(question => {
+  return block.questions.flatMap(question => {
     const answer = answers[question.id]
-    if (!answer) return question.prompt
+    if (!answer) return []
     const labels = question.type === 'singleChoice' || question.type === 'multipleChoice'
       ? question.options.filter(option => answer.selectedIds?.includes(option.id)).map(option => option.label) : []
     if (answer.number !== undefined) labels.push(`${formatQuestionNumber(answer.number, locale)}${question.type === 'slider' ? ` ${question.unit}` : ''}`)
     if (answer.boolean !== undefined) labels.push(answer.boolean ? words.yes : words.no)
-    return `${question.prompt}: ${formatBlockAnswer(labels, answer.freeText, locale)}`
+    const freeText = answer.freeText?.trim()
+    return freeText ? [...labels, freeText] : labels
   })
+}
+
+/** The title above the closed line of an answered card: the question of a card with one question, or the title of a card with several. */
+export function answeredQuestionTitle(block: QuestionBlock): string | null {
+  return block.questions.length === 1 ? block.questions[0]!.prompt : block.title?.trim() || null
 }
 
 export interface QuestionBlockState {
@@ -87,33 +96,24 @@ function closedByProps(props: QuestionBlockProps): boolean {
   return Boolean(props.expired || props.block.closedAtUtc !== undefined || Date.parse(props.block.expiresAtUtc) <= Date.now())
 }
 
-export function questionBlockStatus(props: QuestionBlockProps, state: QuestionBlockState, words: QuestionWords): { closed: string | null; answered: boolean; status: string; statusError: boolean; disabled: boolean; submitDisabled: boolean; closeDisabled: boolean; completed: number } {
+export function questionBlockStatus(props: QuestionBlockProps, state: QuestionBlockState, words: QuestionWords): { closed: string | null; answered: boolean; title: string | null; status: string; statusError: boolean; disabled: boolean; submitDisabled: boolean; closeDisabled: boolean; completed: number } {
   const { interaction } = props
   const settled = props.savedAnswer ?? state.settled
   const closed = settled?.text ?? (closedByProps(props) && !state.acting ? words.closed : null)
   const recovery = isSameBlockAnswer(payload(props.block, state.answers), state.uncertainAnswer)
   const status = state.acting ? words.acting : interaction && !interaction.isOnline ? words.offline
     : interaction?.atMessageLimit && !recovery ? words.limit : state.error ?? ''
-  return { closed, answered: settled?.answered === true, status, statusError: Boolean(state.error && status === state.error),
+  const answered = closed !== null && settled?.answered === true
+  return { closed, answered, title: answered ? answeredQuestionTitle(props.block) : null, status, statusError: Boolean(state.error && status === state.error),
     disabled: Boolean(closed || state.acting || interaction?.isSending || interaction?.dailyBudgetReached),
     submitDisabled: Boolean(closed || !interaction || state.acting || interaction.isSending || interaction.dailyBudgetReached || !interaction.isOnline || (interaction.atMessageLimit && !recovery)),
     closeDisabled: Boolean(closed || !interaction?.close || state.acting || !interaction.isOnline),
     completed: props.block.questions.filter(question => isQuestionAnswered(question, state.answers[question.id])).length }
 }
 
-export class QuestionBlockController {
-  private state: QuestionBlockState = { answers: {}, invalidIds: [], validationAttempt: 0, acting: false, settled: null, error: null, uncertainAnswer: null }
-  private readonly listeners = new Set<() => void>()
-  /** True only after this controller's own submit settles the card while the focus did not move elsewhere, because only then did the focus sit inside it. */
-  focusWhenClosed = false
-  getSnapshot = (): QuestionBlockState => this.state
-  subscribe = (listener: () => void): (() => void) => {
-    this.listeners.add(listener)
-    return () => { this.listeners.delete(listener) }
-  }
-  private update(patch: Partial<QuestionBlockState>): void {
-    this.state = { ...this.state, ...patch }
-    for (const listener of this.listeners) listener()
+export class QuestionBlockController extends AnswerCardStore<QuestionBlockState> {
+  constructor() {
+    super({ answers: {}, invalidIds: [], validationAttempt: 0, acting: false, settled: null, error: null, uncertainAnswer: null })
   }
   setAnswer = (question: Question, value: Omit<QuestionAnswer, 'questionId'>): void => {
     if (this.state.acting || this.state.settled) return
@@ -130,20 +130,9 @@ export class QuestionBlockController {
     const previous = question.type === 'multipleChoice' ? this.state.answers[question.id] : undefined
     this.setAnswer(question, { ...previous, freeText: freeText || undefined })
   }
-  /** Closes the card at once and asks the API to keep it closed. A failure reopens the card with its answers kept. */
   async close(props: QuestionBlockProps, words: QuestionWords): Promise<void> {
     if (questionBlockStatus(props, this.state, words).closeDisabled) return
-    this.update({ settled: { text: words.closed, answered: false }, error: null })
-    const reopen = () => { this.update({ settled: null, error: words.error }) }
-    try {
-      const outcome = blockCloseOutcome(await props.interaction!.close!(props.block.blockId))
-      if (outcome === 'alreadyAnswered') this.update({ settled: { text: words.alreadyAnswered, answered: false } })
-      else if (outcome === 'error') reopen()
-    } catch { reopen() }
-  }
-  private settleSubmit(text: string, answered: boolean, focusMovedAway?: () => boolean): void {
-    this.focusWhenClosed = !(focusMovedAway?.() ?? false)
-    this.update({ settled: { text, answered } })
+    await this.closeCard(() => props.interaction!.close!(props.block.blockId), words)
   }
   /** `focusMovedAway` reads once, when the card settles, whether the person already took focus out of the card. */
   async submit(props: QuestionBlockProps, words: QuestionWords, locale: string, focusMovedAway?: () => boolean): Promise<void> {

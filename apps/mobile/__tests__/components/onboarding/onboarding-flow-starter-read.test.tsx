@@ -77,8 +77,8 @@ function holdTransport() {
 
 async function renderFlow(): Promise<TestTree> {
   const actions: OnboardingActions = {
-    createHabit: vi.fn(), updateHabit: vi.fn(), createHabitsBulk: vi.fn(), logHabit: vi.fn(), createGoal: vi.fn(),
-    setWeekStartDay: vi.fn(), deferPushRegistration: vi.fn(), recordCompletion: vi.fn(), finishOnboarding: vi.fn(),
+    createHabit: vi.fn(), updateHabit: vi.fn(),
+    deferPushRegistration: vi.fn(), recordCompletion: vi.fn(), finishOnboarding: vi.fn(),
   }
   let tree!: TestTree
   await TestRenderer.act(async () => {

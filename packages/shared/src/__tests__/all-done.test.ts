@@ -94,9 +94,29 @@ describe('getAllDoneOnDate', () => {
     const second = createMockHabit({ id: 'second', parentId: 'parent', scheduledDates: [date], isLoggedInRange: true })
     const habits = new Map([parent, first, second].map((habit) => [habit.id, habit]))
     const children = new Map([['parent', ['first', 'second']]])
-    expect(getAllDoneOnDate(habits, children, date)).toEqual({ allDone: true, count: 2 })
+    expect(getAllDoneOnDate(habits, children, date)).toEqual({ allDone: true, count: 0 })
     habits.set('second', { ...second, isLoggedInRange: false })
-    expect(getAllDoneOnDate(habits, children, date)).toEqual({ allDone: false, count: 1 })
+    expect(getAllDoneOnDate(habits, children, date)).toEqual({ allDone: false, count: 0 })
+  })
+
+  it('counts a logged habit with sub-habits once, as the Today header does', () => {
+    const habits = new Map([
+      createMockHabit({ id: 'alpha', scheduledDates: [date], isLoggedInRange: true }),
+      createMockHabit({ id: 'bravo', scheduledDates: [date], isLoggedInRange: true }),
+      createMockHabit({ id: 'charlie', scheduledDates: [date], isLoggedInRange: true }),
+      createMockHabit({ id: 'one', parentId: 'charlie', scheduledDates: [date], isLoggedInRange: true }),
+      createMockHabit({ id: 'two', parentId: 'charlie', scheduledDates: [date], isLoggedInRange: true }),
+    ].map((habit) => [habit.id, habit]))
+    expect(getAllDoneOnDate(habits, new Map([['charlie', ['one', 'two']]]), date)).toEqual({ allDone: true, count: 3 })
+  })
+
+  it('ends the day on a confirmed skip without counting the skip as done', () => {
+    const logged = createMockHabit({ id: 'logged', scheduledDates: [date], isLoggedInRange: true })
+    const skipped = { ...createMockHabit({ id: 'skipped', scheduledDates: [date] }), [optimisticSkipMarker]: date }
+    const habits = new Map([logged, skipped].map((habit) => [habit.id, habit]))
+    expect(getAllDoneOnDate(habits, new Map(), date, new Set(['skipped']))).toEqual({ allDone: true, count: 1 })
+    const onlySkip = new Map([[skipped.id, skipped]])
+    expect(getAllDoneOnDate(onlySkip, new Map(), date, new Set(['skipped']))).toEqual({ allDone: true, count: 0 })
   })
 
   it('does not finish a day without a completed due item', () => {

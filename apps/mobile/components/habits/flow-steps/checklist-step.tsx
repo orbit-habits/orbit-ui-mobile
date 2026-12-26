@@ -1,8 +1,7 @@
 
 import { useRef } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { FlowStepView } from '@orbit/shared/contracts/flow'
-import type { ChecklistItem } from '@orbit/shared/types/habit'
+import type { ChecklistQuestion, ChecklistStepProps, FlowStepView } from '@orbit/shared/contracts/flow'
 import { HabitChecklist } from '@/components/habits/habit-checklist'
 import { Answers } from '@/components/kit/answers'
 import { DiscardChangesSheet } from '@/components/ui/discard-changes-sheet'
@@ -10,18 +9,6 @@ import { useDismissGuard } from '@/hooks/use-dismiss-guard'
 import { useSaveTemplateView, useTemplateQuestionView } from './template-step'
 import { useAccountScopedState } from '@/hooks/use-session-reset'
 import { ListChecks } from '@/components/ui/icons'
-
-export interface ChecklistStepProps {
-  items: ChecklistItem[]
-  onItemsChange: (items: ChecklistItem[]) => void
-  proposedItemCount?: number
-  pendingItemText?: string
-  onPendingItemChange?: (text: string) => void
-  /** Leaves the step: the host returns to the summary or the list of optional questions. */
-  onContinue: () => void
-}
-
-type ChecklistQuestion = 'items' | 'templates' | 'save'
 
 function usePendingItemGuard(pending: string, onDiscard: () => void) {
   const next = useRef<() => void>(() => {})
@@ -59,7 +46,7 @@ export function useChecklistStepView(props: Readonly<ChecklistStepProps>): FlowS
       </>
     ),
     leave: pending.leave,
-    primary: { label: t('habits.flow.continue'), onPress: () => pending.leave(onContinue) },
+    primary: { next: true, label: t('habits.flow.continue'), onPress: () => pending.leave(onContinue) },
     secondary: hasItems ? { label: t('habits.form.saveAsTemplate'), icon: ListChecks, onPress: () => setQuestion('save') } : undefined,
   }
 }

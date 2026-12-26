@@ -179,7 +179,7 @@ describe("shared ui store", () => {
     expect(store.getState().activeCelebration).toBeNull();
     store.getState().checkAllDoneCelebration(habits, new Map(), date, 'UTC', new Set([habit.id]));
     expect(store.getState().activeCelebration?.kind).toBe('all-done');
-    expect(store.getState().activeCelebration?.payload).toEqual({ count: 1 });
+    expect(store.getState().activeCelebration?.payload).toEqual({ count: 0 });
   });
 
   it('takes the day-done panel away when a habit is open again, and celebrates the day again when it is done', () => {

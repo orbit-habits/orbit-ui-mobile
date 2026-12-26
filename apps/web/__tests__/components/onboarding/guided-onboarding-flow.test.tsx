@@ -58,8 +58,8 @@ function stubMedia(reducedMotion: boolean) {
 
 function actions(): OnboardingActions {
   return {
-    createHabit: mocks.createHabit, updateHabit: mocks.updateHabit, createHabitsBulk: vi.fn(), logHabit: vi.fn(), createGoal: vi.fn(),
-    setWeekStartDay: vi.fn(), deferPushRegistration: mocks.deferPush, recordCompletion: mocks.recordCompletion, finishOnboarding: mocks.finishOnboarding,
+    createHabit: mocks.createHabit, updateHabit: mocks.updateHabit,
+    deferPushRegistration: mocks.deferPush, recordCompletion: mocks.recordCompletion, finishOnboarding: mocks.finishOnboarding,
   }
 }
 
@@ -441,6 +441,17 @@ describe.each(locales)('guided onboarding in $locale', ({ locale, messages }) =>
     ? { every: 'Read every Friday at 07:00', once: 'Read a book' }[name]
     : { every: 'Ler toda sexta às 07:00', once: 'Ler um livro' }[name]
   const openPhraseFromSummary = () => fireEvent.click(sentenceWord(guided.summary.what))
+
+  it('leaves the summary with one Back after the repeat changes to just once there', async () => {
+    useOnboardingDraftStore.setState({ introSeen: true })
+    mount(locale, messages)
+    await typePhrase(messages, locale === 'en' ? 'Walk every Monday at 18:00' : 'Caminhar toda segunda às 18:00')
+    fireEvent.click(sentenceWord(guided.summary.mode))
+    press(guided.mode.oneTime)
+    expect(screen.getByRole('button', { name: flow.create })).toBeInTheDocument()
+    press(flow.back)
+    expect(screen.queryByRole('button', { name: flow.create })).not.toBeInTheDocument()
+  })
 
   it('returns to the summary when Continue follows a phrase edited from the summary, and reads the new phrase once', async () => {
     useOnboardingDraftStore.setState({ introSeen: true })

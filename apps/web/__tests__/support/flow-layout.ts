@@ -46,13 +46,13 @@ export async function measureFlowActions(browser: Browser, stylesheet: string, w
     await loadAppFonts(page)
     return await page.evaluate(() => {
       const centreY = (rect: DOMRect) => (rect.top + rect.bottom) / 2
-      return [...document.querySelectorAll<HTMLElement>('[data-screen="sentence"] button[data-variant]')].filter((button) => button.textContent.trim()).map((button) => {
+      return [...document.querySelectorAll<HTMLElement>('[data-screen="sentence"] button[data-variant]')].filter((button) => button.textContent.trim() || button.closest('.k-next')).map((button) => {
         const rect = button.getBoundingClientRect()
         const row = button.closest('[data-scene="ways"]')
         const box = (button.closest('[data-scene="desk"]') ?? row ?? button).getBoundingClientRect()
         const first = row?.querySelector<HTMLElement>('button[data-variant]') ?? button
         return {
-          label: button.textContent.trim(), variant: button.getAttribute('data-variant'), width: rect.width,
+          label: button.textContent.trim() || button.ariaLabel || '', variant: button.getAttribute('data-variant'), width: rect.width,
           outside: Math.max(0, box.left - rect.left, rect.right - box.right, box.top - rect.top, rect.bottom - box.bottom),
           lineOffset: Math.abs(centreY(rect) - centreY(first.getBoundingClientRect())),
         }

@@ -6,7 +6,7 @@ import { MARKETING_CONSENT_MILESTONE_KEY, hasOpenPromptBlockingOverlay } from '@
 import { useSheetHost } from '@/hooks/use-sheet-host'
 import { PromptMoment } from '@/components/pro/prompt-moment'
 import { useUIStore } from '@/stores/ui-store'
-import { useReferralPromptStore } from '@/stores/referral-prompt-store'
+import { useEngagementPromptStore } from '@/stores/referral-prompt-store'
 import { useAccountScopedState, useResetOnAccountChange } from '@/hooks/use-session-reset'
 import { getAccountGeneration } from '@/lib/session-epoch'
 import { useProfile } from '@/hooks/use-profile'
@@ -24,8 +24,8 @@ import { SETTLE_DELAY_MS } from '@orbit/shared/utils'
 export function MarketingConsentPrompt() {
   const t = useTranslations()
   const { profile, patchProfile, invalidate } = useProfile()
-  const armedPrompt = useReferralPromptStore((s) => s.armedPrompt)
-  const markEngagementPrompted = useReferralPromptStore(
+  const armedPrompt = useEngagementPromptStore((s) => s.armedPrompt)
+  const markEngagementPrompted = useEngagementPromptStore(
     (s) => s.markEngagementPrompted,
   )
   const celebrationInFlight = useUIStore(

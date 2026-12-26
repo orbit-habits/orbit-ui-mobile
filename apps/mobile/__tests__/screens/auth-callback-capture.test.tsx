@@ -264,7 +264,7 @@ describe('AuthCallbackScreen capture retention', () => {
     const reads: (() => void)[] = []
     mocks.getSecureItem.mockImplementation((key: string) => {
       const saved = mocks.secureStore.get(key) ?? null
-      return new Promise<string | null>((resolve) => { reads.push(() => resolve(saved)) })
+      return reads.length === 2 ? Promise.resolve(saved) : new Promise<string | null>((resolve) => { reads.push(() => resolve(saved)) })
     })
     let finishExchange!: () => void
     mocks.complete.mockImplementation(() => new Promise((resolve) => {
@@ -277,12 +277,10 @@ describe('AuthCallbackScreen capture retention', () => {
       await Promise.resolve()
     })
     expect(reads).toHaveLength(2)
-    await TestRenderer.act(async () => { reads[0]!(); await Promise.resolve() })
-    expect(mocks.complete).toHaveBeenCalledOnce()
+    await TestRenderer.act(async () => { reads[0]!(); await vi.waitFor(() => { expect(mocks.complete).toHaveBeenCalledOnce() }) })
     await TestRenderer.act(async () => { reads[1]!(); await Promise.resolve() })
-    await TestRenderer.act(async () => { finishExchange(); await Promise.resolve() })
+    await TestRenderer.act(async () => { finishExchange(); await vi.waitFor(() => { expect(mocks.login).toHaveBeenCalledOnce() }) })
     expect(mocks.complete).toHaveBeenCalledOnce()
-    expect(mocks.login).toHaveBeenCalledOnce()
     expect(mocks.replace).toHaveBeenCalledExactlyOnceWith('/calendar?import=1')
   })
 

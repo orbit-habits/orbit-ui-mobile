@@ -7,9 +7,11 @@ const API_BASE = process.env.EXPO_PUBLIC_API_BASE ?? 'https://api.useorbit.org'
 export async function openAccountEventStream(
   signal: AbortSignal,
   lastEventId: string | null,
+  readAge: () => number | null = () => null,
 ): Promise<Awaited<ReturnType<typeof expoFetch>> | { sessionRejected: true }> {
   async function open(token: string | null) {
-    return expoFetch(`${API_BASE}${API.events.stream}`, {
+    const age = readAge()
+    return expoFetch(`${API_BASE}${API.events.stream}${age === null ? '' : `?since=${age}`}`, {
       signal,
       headers: {
         ...(token ? { Authorization: `Bearer ${token}` } : {}),

@@ -13,13 +13,3 @@ export function useBackendFieldErrors<Field extends string>(values: Record<Field
   }
   return { focusRequest, fieldErrors: deriveBackendFormErrors(failure, values, names), reportBackendErrors, clearBackendErrors: () => setFailure(null) }
 }
-
-export function useBackendErrorDisclosure(error: string | undefined, request: number, reveal: () => void) {
-  const [previousError, setPreviousError] = useAccountScopedState<string | undefined>(undefined)
-  const [previousRequest, setPreviousRequest] = useAccountScopedState(0)
-  if (previousError !== error || previousRequest !== request) {
-    setPreviousRequest(request)
-    setPreviousError(error)
-    if (error) reveal()
-  }
-}

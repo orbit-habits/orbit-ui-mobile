@@ -8,30 +8,39 @@ export function useRowMenuGesture(anchor: RefObject<HTMLElement | null>, enabled
   useEffect(() => {
     const row = anchor.current?.closest<HTMLElement>('[data-testid="habit-row"]')
     if (!row || !enabled) return
-    const events = new AbortController()
-    const { signal } = events
+    let touch: AbortController | undefined
     let timer: ReturnType<typeof setTimeout> | undefined
-    let from = { x: 0, y: 0 }
     let held = false
     const release = () => clearTimeout(timer)
-    row.addEventListener('contextmenu', (event) => { release(); event.preventDefault(); open() }, { signal })
-    row.addEventListener('pointerdown', (event) => {
+    const onMenu = (event: MouseEvent) => { release(); event.preventDefault(); open() }
+    const onPress = (event: PointerEvent) => {
       release()
+      touch?.abort()
       held = false
       if (event.pointerType !== 'touch') return
-      from = { x: event.clientX, y: event.clientY }
+      const from = { x: event.clientX, y: event.clientY }
+      // WHY: a list mounts many rows in one step, so a row listens to a finger only while a finger is on it. https://web.dev/articles/optimize-long-tasks
+      touch = new AbortController()
+      const { signal } = touch
+      row.addEventListener('pointermove', (moved) => { if (Math.hypot(moved.clientX - from.x, moved.clientY - from.y) > STILL) release() }, { signal })
+      row.addEventListener('pointerup', release, { signal })
+      row.addEventListener('pointercancel', release, { signal })
+      row.addEventListener('click', (click) => {
+        if (!held) return
+        held = false
+        click.preventDefault()
+        click.stopPropagation()
+      }, { capture: true, signal })
       // WHY: Safari on iPhone and iPad sends no contextmenu event for a long press, so the row times the press itself. https://developer.mozilla.org/docs/Web/API/Element/contextmenu_event#browser_compatibility
       timer = setTimeout(() => { held = true; open() }, HOLD)
-    }, { signal })
-    row.addEventListener('pointermove', (event) => { if (Math.hypot(event.clientX - from.x, event.clientY - from.y) > STILL) release() }, { signal })
-    row.addEventListener('pointerup', release, { signal })
-    row.addEventListener('pointercancel', release, { signal })
-    row.addEventListener('click', (event) => {
-      if (!held) return
-      held = false
-      event.preventDefault()
-      event.stopPropagation()
-    }, { capture: true, signal })
-    return () => { release(); events.abort() }
+    }
+    row.addEventListener('contextmenu', onMenu)
+    row.addEventListener('pointerdown', onPress)
+    return () => {
+      release()
+      touch?.abort()
+      row.removeEventListener('contextmenu', onMenu)
+      row.removeEventListener('pointerdown', onPress)
+    }
   }, [anchor, enabled, open])
 }

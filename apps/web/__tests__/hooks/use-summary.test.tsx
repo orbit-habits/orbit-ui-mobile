@@ -27,7 +27,7 @@ describe('daily summary query adapter', () => {
     expect(result.current.summary).toBeNull()
     await act(async () => finish(dailySummaryResponseSchema.parse(payload)))
     await waitFor(() => expect(result.current.summary).toBe(payload.summary))
-    expect(mocks.fetchSummary).toHaveBeenCalledWith('/api/habits/summary?dateFrom=2026-08-29&dateTo=2026-08-29&language=pt-BR', dailySummaryResponseSchema, { handlesError: true })
+    expect(mocks.fetchSummary).toHaveBeenCalledWith('/api/habits/summary?dateFrom=2026-08-29&dateTo=2026-08-29&language=pt-BR', dailySummaryResponseSchema)
     expect(result.current.isLoading).toBe(false)
   })
 
@@ -55,6 +55,6 @@ describe('daily summary query adapter', () => {
     rerender({ ...options, date: '2026-08-30', locale: 'en' })
     expect(result.current.summary).toBeNull()
     await waitFor(() => expect(result.current.summary).toBe('Another day.'))
-    expect(mocks.fetchSummary).toHaveBeenLastCalledWith('/api/habits/summary?dateFrom=2026-08-30&dateTo=2026-08-30&language=en', dailySummaryResponseSchema, { handlesError: true })
+    expect(mocks.fetchSummary).toHaveBeenLastCalledWith('/api/habits/summary?dateFrom=2026-08-30&dateTo=2026-08-30&language=en', dailySummaryResponseSchema)
   })
 })

@@ -11,7 +11,7 @@ import ptBR from '@orbit/shared/i18n/pt-BR.json'
 import React from 'react'
 import type { ReactTestInstance, ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { AccessibilityInfo, Pressable, ScrollView, StyleSheet, Text, TextInput } from 'react-native'
+import { AccessibilityInfo, Pressable, ScrollView, StyleSheet, Text, TextInput, type TextStyle } from 'react-native'
 import type { PendingAgentOperation } from '@orbit/shared/types/ai'
 import type { PendingOperationRevisionResponse, RefreshPendingOperation, RevisePendingOperation } from '@orbit/shared/hooks'
 import { makeHeldHabitMessage, makePendingAgentOperation, pendingWriteSummaryCases, makePendingWriteSummaryOperation, partialScheduleSummaryCases, makePartialScheduleSummaryOperation } from '@orbit/shared/test-support/chat-fixtures'
@@ -417,10 +417,10 @@ describe('PendingOperationCard (mobile)', () => {
     expect(tree.root.findAllByType(Text).some((node: ReactTestInstance) => node.props.children === 'D')).toBe(false)
   })
 
-  it.each([undefined, null, ''])('keeps the initial when the stored emoji is %s', (emoji) => {
+  it.each([undefined, null, ''])('names its one item in the title with no letter tile when the stored emoji is %s', (emoji) => {
     const { tree } = renderCard(makeExistingHabitPreview(emoji))
-    expect(tree.root.findAllByType(Text).some((node: ReactTestInstance) => node.props.children === 'D')).toBe(true)
-    expect(tree.root.findAllByType(Text).some((node: ReactTestInstance) => typeof node.props.children === 'string' && node.props.children.startsWith('D'))).toBe(true)
+    expect(tree.root.findAllByType(Text).some((node: ReactTestInstance) => node.props.children === 'D')).toBe(false)
+    expect(renderedText(tree.toJSON())).toContain('Dentista')
   })
 
   it.each((['none', 'habit_id', 'oldValue'] as const).flatMap(update => ['en', 'pt-BR'].map(locale => ({ update, locale }))))('describes suggestion batch creates and preserves $update updates in $locale', ({ update, locale }) => {
@@ -1900,6 +1900,27 @@ describe('restart plan preview', () => {
     expect(renderedText(tree.toJSON())).toContain(translateVisible('chat.operation.rejected', { count: 5 }))
     for (const item of operation.items!) expect(renderedText(tree.toJSON())).not.toContain(item.entityName)
     expect(handlers.onConfirmExecute).not.toHaveBeenCalled()
+  })
+
+  it.each(['en', 'pt-BR'])('names the one habit that moves, and strikes out only its old day after an edit in %s', async locale => {
+    visibleLocale.language = locale
+    const messages = locale === 'en' ? en : ptBR
+    const plan = makeRestartPlanPreview()
+    const [item] = plan.items!.slice(2, 3)
+    const operation = { ...plan, items: [item!], changes: [], changeTargetCount: 1 }
+    const revised = { ...item!, fields: item!.fields.map(field => ({ ...field, newValue: '2026-10-30', proposedValue: '2026-10-30' })) }
+    const onRevise = vi.fn().mockResolvedValue({ ok: true, result: { cancelled: false, preview: { ...operation, items: [revised], previewFingerprint: 'edited' } } })
+    const { tree } = renderCard(operation, onRevise)
+    const struck = () => tree.root.findAllByType(Text).filter((node: ReactTestInstance) => (StyleSheet.flatten(node.props.style as TextStyle) as TextStyle | undefined)?.textDecorationLine === 'line-through').map((node: ReactTestInstance) => renderedText(node))
+    const old = locale === 'en' ? '10/26' : '26/10'
+    expect(renderedText(tree.toJSON())).toContain(item!.entityName)
+    expect(struck()).toEqual([old])
+    TestRenderer.act(() => press(tree, messages.chat.operation.edit).props.onPress())
+    selectPreviewDate(tree, messages.chat.operation.field.due_date, '2026-10-30')
+    await TestRenderer.act(async () => { press(tree, messages.common.save).props.onPress(); await Promise.resolve() })
+    expect(tree.root.findAllByType(Text).map((node: ReactTestInstance) => renderedText(node))).toContain(messages.chat.operation.edited)
+    expect(struck()).toEqual([old])
+    TestRenderer.act(() => tree.unmount())
   })
 
   it.each(['en', 'pt-BR'])('renders each proposed date and preserves the batch when editing in %s', async locale => {

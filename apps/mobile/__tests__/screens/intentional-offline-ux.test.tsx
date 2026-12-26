@@ -59,7 +59,6 @@ const mocks = vi.hoisted(() => {
     useGamificationProfile: vi.fn(() => ({ profile: null })),
     useHasProAccess: vi.fn(() => true),
     useTrialExpired: vi.fn(() => false),
-    useTrialUrgent: vi.fn(() => false),
     useSubscriptionPlans: vi.fn(() => ({
       plans: null,
       isLoading: false,
@@ -172,10 +171,6 @@ vi.mock('@/components/navigation/notification-bell', () => ({
   NotificationBell: () => null,
 }))
 
-vi.mock('@/components/ui/theme-toggle', () => ({
-  ThemeToggle: () => null,
-}))
-
 vi.mock('@/components/ui/list-row', () => ({
   SettingsRow: () => null,
 }))
@@ -195,7 +190,6 @@ vi.mock('@/hooks/use-profile', () => ({
   useProfile: mocks.useProfile,
   useHasProAccess: mocks.useHasProAccess,
   useTrialExpired: mocks.useTrialExpired,
-  useTrialUrgent: mocks.useTrialUrgent,
 }))
 
 vi.mock('@/hooks/use-gamification', () => ({
@@ -206,8 +200,6 @@ vi.mock('@/hooks/use-gamification', () => ({
 
 vi.mock('@/hooks/use-subscription-plans', () => ({
   useSubscriptionPlans: mocks.useSubscriptionPlans,
-  formatPrice: (amount: number, currency: string) => `${currency}:${amount}`,
-  monthlyEquivalent: (amount: number) => amount,
 }))
 
 vi.mock('@/hooks/use-billing', () => ({
@@ -319,7 +311,6 @@ describe('intentional offline UX screens', () => {
     mocks.useGamificationProfile.mockReturnValue({ profile: null })
     mocks.useHasProAccess.mockReturnValue(true)
     mocks.useTrialExpired.mockReturnValue(false)
-    mocks.useTrialUrgent.mockReturnValue(false)
     mocks.useSubscriptionPlans.mockReturnValue({
       plans: null,
       isLoading: false,

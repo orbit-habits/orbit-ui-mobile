@@ -10,10 +10,12 @@ import { zLayers } from '@orbit/shared/theme'
 import { OrbitMascot } from '@/components/ui/orbit-mascot'
 import { useCurrentTheme } from '@/stores/theme-store'
 import { useUIStore } from '@/stores/ui-store'
+import { afterPaint } from '@/lib/after-paint'
 import { enterScene, isFront, watchFront } from './scene-front'
 import type { SceneRun } from './scene-types'
 
 interface Flat extends Seat { paper: string }
+interface Layer { index: number; overPage: boolean }
 type Mounted = { update: (run: SceneRun) => void; dispose: () => void }
 
 const OVER_ITS_LAYER = 50
@@ -58,13 +60,12 @@ export function Scene({ spec, talk }: Readonly<{ spec: SceneSpec; talk?: boolean
   const layer = useRef<HTMLDivElement>(null)
   const touch = useRef<HTMLButtonElement>(null)
   const live = useRef<Mounted | null>(null)
-  const layerIndex = useRef<number>(zLayers.scene)
-  const [overPage, setOverPage] = useState(false)
+  const [place, setPlace] = useState<Layer | null>(null)
   const [flat, setFlat] = useState<Flat | null>(null)
   const [owner] = useState(() => ({}))
   const front = useSyncExternalStore(watchFront, () => isFront(owner), () => false)
   const key = `${spec.act}${JSON.stringify(spec.options ?? {})}`
-  const away = talking && !overPage
+  const away = place === null || (talking && !place.overPage)
   const hidden = away || !front
 
   const runOf = (): SceneRun => ({
@@ -82,13 +83,13 @@ export function Scene({ spec, talk }: Readonly<{ spec: SceneSpec; talk?: boolean
   })
   const latest = useRef(runOf)
 
-  useLayoutEffect(() => {
+  useEffect(() => afterPaint(() => {
     if (!seat.current) return
-    const at = layerOf(seat.current)
-    layerIndex.current = at
-    setOverPage(at > zLayers.scene || seat.current.closest('[data-shell-conversation]') !== null)
-    return away ? undefined : enterScene(owner, at)
-  }, [away, onClient, owner])
+    const index = layerOf(seat.current)
+    setPlace({ index, overPage: index > zLayers.scene || seat.current.closest('[data-shell-conversation]') !== null })
+  }), [onClient])
+
+  useLayoutEffect(() => away ? undefined : enterScene(owner, place.index), [away, owner, place])
 
   useLayoutEffect(() => {
     latest.current = runOf
@@ -98,21 +99,25 @@ export function Scene({ spec, talk }: Readonly<{ spec: SceneSpec; talk?: boolean
   useEffect(() => {
     const mark = seat.current
     const host = layer.current
-    if (!mark || !host || hidden) return
+    if (!mark || !host || !place || hidden) return
     let gone = false
-    host.style.zIndex = String(layerIndex.current)
+    let stop = () => {}
+    host.style.zIndex = String(place.index)
     const screen = mark.closest('[data-screen]') ?? document.body
-    void loadRuntime().then(({ mountScene }) => {
+    void loadRuntime().then(async ({ mountScene }) => {
+      // WHY: a scene reads the place of each of its parts, so it starts after the picture that brings them. https://web.dev/articles/avoid-large-complex-layouts-and-layout-thrashing
+      await new Promise<void>((drawn) => { stop = afterPaint(drawn) })
       if (!gone) live.current = mountScene(host, screen, latest.current())
     }).catch(() => null)
     return () => {
       gone = true
+      stop()
       live.current?.dispose()
       live.current = null
       screen.removeAttribute('data-scene-live')
       delete document.documentElement.dataset.orbitSeat
     }
-  }, [key, hidden, onClient])
+  }, [key, hidden, onClient, place])
 
   return (
     <>

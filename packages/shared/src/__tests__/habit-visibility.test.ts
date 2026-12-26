@@ -11,6 +11,7 @@ import {
   pickReturnHabit,
   selectionHasMore,
   showsCompletedHabits,
+  showsCompletedOnView,
 } from '../utils/habit-visibility'
 import type { NormalizedHabit } from '../types/habit'
 
@@ -625,6 +626,16 @@ describe('habit-visibility', () => {
     expect(pickReturnHabit([done, group, list, avoid, quick])).toEqual({ habit: quick, onePress: true })
     expect(pickReturnHabit([done, avoid, group, list])).toEqual({ habit: group, onePress: false })
     expect(pickReturnHabit([done, avoid])).toBeNull()
+  })
+})
+
+describe('See today and Show completed', () => {
+  it('shows the done habits of a seen day on Today only, and the choice of Show completed on every view', () => {
+    expect(showsCompletedOnView('today', false, true)).toBe(true)
+    expect(showsCompletedOnView('all', false, true)).toBe(false)
+    expect(showsCompletedOnView('general', false, true)).toBe(false)
+    expect(showsCompletedOnView('all', true, false)).toBe(true)
+    expect(showsCompletedOnView('today', false, false)).toBe(false)
   })
 })
 

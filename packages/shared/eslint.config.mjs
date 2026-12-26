@@ -37,6 +37,10 @@ const LIE_2_EXCEPTIONS = [
   "src/__tests__/utils-barrel-size.test.ts",
 ]
 
+const LOCALE_INDEX = {
+  name: "date-fns/locale",
+  message: "Import a locale from its own file, such as date-fns/locale/pt-BR. This index loads every language.",
+}
 const SHARED_IMPORT_BOUNDARY =
   "packages/shared/AGENTS.md: put pure logic in a *-core module like tag-selection-core.ts and hooks in each app."
 
@@ -101,10 +105,13 @@ export default [
       "no-restricted-imports": [
         "error",
         {
-          paths: ["react", "react-dom", "react-native", "next"].map((name) => ({
-            name,
-            message: SHARED_IMPORT_BOUNDARY,
-          })),
+          paths: [
+            ...["react", "react-dom", "react-native", "next"].map((name) => ({
+              name,
+              message: SHARED_IMPORT_BOUNDARY,
+            })),
+            LOCALE_INDEX,
+          ],
           patterns: [
             {
               group: ["react/*", "react-dom/*", "next/*", "react-native/*"],
@@ -149,11 +156,7 @@ export default [
       "local/no-raw-gradient": "error",
       "local/no-oklch-outside-web-tokens": "error",
 
-      // Staged at `warn`: 6 exported functions lack an explicit return type (query/keys.ts,
-      // tour/tour-mock-data.ts, types/habit.ts, utils/{google-calendar-auth,
-      // habit-form-helpers,notification-actions}.ts). This hardens the contract surface old
-      // mobile clients read, so the annotations are worth adding deliberately rather than
-      // inferring in bulk; flips to `error` once they land.
+      // WHY: `warn` until each exported function has an explicit return type.
       // https://github.com/thomasluizon/orbit-ui-mobile/issues/539
       "@typescript-eslint/explicit-module-boundary-types": "warn",
     },
@@ -188,7 +191,7 @@ export default [
   {
     files: ["src/__tests__/**/*.ts", "**/*.test.ts", "**/*.spec.ts"],
     rules: {
-      "no-restricted-imports": "off",
+      "no-restricted-imports": ["error", { paths: [LOCALE_INDEX] }],
       "no-restricted-syntax": "off",
       "local/no-double-assertion": "off",
       "@typescript-eslint/no-explicit-any": "off",

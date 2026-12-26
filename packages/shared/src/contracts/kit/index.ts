@@ -29,6 +29,15 @@ export interface WaysProps {
 }
 
 /** The way to try again of a screen or a part that did not load. */
+/** The way to the next step of a flow: an arrow at the right end of the ways. */
+export interface NextWayProps {
+  label: string
+  onNext: () => void
+  loading?: boolean
+  disabled?: boolean
+  hint?: string
+}
+
 export interface RetryWayProps {
   label: string
   loading?: boolean
@@ -154,6 +163,8 @@ export interface ToolPillProps {
   name?: string
   /** The pill opens a dialog. */
   popup?: boolean
+  /** Set for a pill that opens a part of the screen in place: a press on an open one closes it. */
+  expanded?: boolean
   /** The words are a guess of Orbit, and not yet the choice of the person. */
   proposed?: boolean
   /** A sentence for a screen reader, read after the name: the reason that the value is a guess. */
@@ -180,6 +191,8 @@ export interface OptionGridProps<Id extends string = string> {
 export interface NumberStepperTyping {
   text: string
   label: string
+  /** The number is a count, so the keyboard shows no decimal mark. */
+  whole?: boolean
   onText: (text: string) => void
   onSubmit?: () => void
 }
@@ -314,7 +327,9 @@ export interface DialAction {
   id: string
   label: string
   icon: React.ComponentType<{ size?: number; strokeWidth?: number; color?: string }>
-  onPress: () => void
+  onPress?: () => void
+  /** The button opens the menu that stands around the dial on the web: a press opens it, and the next press closes it. */
+  opensMenu?: boolean
 }
 
 export type SceneActName =

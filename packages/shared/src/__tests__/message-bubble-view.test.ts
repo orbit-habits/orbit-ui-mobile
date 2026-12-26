@@ -16,24 +16,23 @@ it('keeps ordered parts, hides empty prose and expires only after unrelated mess
     { type: 'text', text: 'Hello [[orbit:open:today]]' },
   ] })
   const ownAnswer = { ...message, id: 'answer', role: 'user' as const, answerToBlockId: choiceBlockFixture.blockId }
-  const view = getMessageBubbleView({ message, context: around([message, ownAnswer], 0) }, new Set())
+  const view = getMessageBubbleView({ message, context: around([message, ownAnswer], 0) })
   expect(view.parts).toMatchObject([{ type: 'block', key: 1, expired: false }, { type: 'text', key: 2, text: 'Hello', showImage: false }])
-  expect(getMessageBubbleView({ message, context: around([message, { ...ownAnswer, answerToBlockId: undefined }], 0) }, new Set()).parts[0]).toMatchObject({ expired: true })
-  expect(getMessageBubbleView({ message: { ...message, role: 'user', content: '[[orbit:open:today]]' } }, new Set()).parts).toEqual([
+  expect(getMessageBubbleView({ message, context: around([message, { ...ownAnswer, answerToBlockId: undefined }], 0) }).parts[0]).toMatchObject({ expired: true })
+  expect(getMessageBubbleView({ message: { ...message, role: 'user', content: '[[orbit:open:today]]' } }).parts).toEqual([
     { type: 'text', key: 0, text: '[[orbit:open:today]]', showImage: false },
   ])
-  expect(getMessageBubbleView({ message: { ...message, parts: undefined, content: 'Streaming [[orbit:open' }, isStreaming: true }, new Set()).parts).toMatchObject([{ type: 'text', text: 'Streaming' }])
-  expect(getMessageBubbleView({ message: { ...message, imageUrl: 'attachment' } }, new Set()).parts[0]).toMatchObject({ key: 0, showImage: true })
+  expect(getMessageBubbleView({ message: { ...message, parts: undefined, content: 'Streaming [[orbit:open' }, isStreaming: true }).parts).toMatchObject([{ type: 'text', text: 'Streaming' }])
+  expect(getMessageBubbleView({ message: { ...message, imageUrl: 'attachment' } }).parts[0]).toMatchObject({ key: 0, showImage: true })
 })
 
-it('retains suggestion props and filters a dismissed suggestion by its stable key', () => {
+it('retains suggestion props under a stable key', () => {
   const message = makeHeldHabitMessage({ pendingOperations: [], actions: [makeActionResult({
     status: 'Suggestion', entityId: 'suggestion', entityName: 'Walk', suggestedSubHabits: [{ title: 'Morning' }, { title: 'Evening' }],
   })] })
-  expect(getMessageBubbleView({ message }, new Set()).suggestions).toEqual([
+  expect(getMessageBubbleView({ message }).suggestions).toEqual([
     { key: 'suggestion', cardKey: 'held-habit-message:suggestion', parentName: 'Walk', subHabits: [{ title: 'Morning' }, { title: 'Evening' }], warning: undefined },
   ])
-  expect(getMessageBubbleView({ message }, new Set(['suggestion'])).suggestions).toEqual([])
 })
 
 it('writes clarification previews and operation patches against the current message, then restores them', () => {
@@ -94,8 +93,8 @@ it('replays a repeated terminal result in its original preview instead of adding
   const later = makeHeldHabitMessage({ id: 'retry-result', pendingOperations: [], actions: [], operations: [operation] })
   const callbacks = { onPendingOperationConfirmExecute: vi.fn(), onPendingOperationPrepareStepUp: vi.fn(), onPendingOperationVerifyStepUp: vi.fn() }
   expect(getMessageBubbleOperations({ message: original, context: around([original, later], 0), ...callbacks }, vi.fn()).pendingOperations[0]!.savedState).toMatchObject({ status: 'failed', completedOperation: operation })
-  expect(getMessageBubbleView({ message: later, context: around([original, later], 1), ...callbacks }, new Set()).outcomes).toEqual([])
-  expect(getMessageBubbleView({ message: later, context: around([original, later], 1) }, new Set()).outcomes).toHaveLength(1)
+  expect(getMessageBubbleView({ message: later, context: around([original, later], 1), ...callbacks }).outcomes).toEqual([])
+  expect(getMessageBubbleView({ message: later, context: around([original, later], 1) }).outcomes).toHaveLength(1)
 })
 
 it('retains one existing Conquistas related action for a gamification read', () => {
@@ -103,7 +102,7 @@ it('retains one existing Conquistas related action for a gamification read', () 
     id: 'gamification', role: 'ai', content: '', timestamp: new Date(),
     parts: [{ type: 'block', kind: 'gamification', block: gamificationCardFixture }],
     relatedSurfaces: ['gamification'],
-  } }, new Set())
+  } })
   expect(view.relatedSurfaces).toEqual([{
     id: 'gamification', labelKey: 'chat.related.surface.gamification',
     webRoute: '/progress/achievements', mobileRoute: '/progress/achievements',
@@ -123,6 +122,6 @@ it('reads the context of every message in one pass and keeps the context of a me
   expect(after[0]).toMatchObject({ hasLater: true, laterAnswer: null })
   const same = contexts([first, answer, { ...reply, content: 'more' }])
   expect(same[0]).toBe(after[0])
-  expect(getMessageBubbleView({ message: first, context: after[0] }, new Set()).parts[0]).toMatchObject({ expired: true })
-  expect(getMessageBubbleView({ message: first, context: before[0] }, new Set()).parts[0]).toMatchObject({ expired: false })
+  expect(getMessageBubbleView({ message: first, context: after[0] }).parts[0]).toMatchObject({ expired: true })
+  expect(getMessageBubbleView({ message: first, context: before[0] }).parts[0]).toMatchObject({ expired: false })
 })

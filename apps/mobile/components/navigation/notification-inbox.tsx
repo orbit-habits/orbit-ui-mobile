@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { NotificationItem } from '@orbit/shared/types/notification'
 import { useNotificationInbox } from '@/hooks/use-notification-inbox'
@@ -17,6 +17,13 @@ import * as Menu from '@/components/ui/dropdown-menu'
 import { RetryWay } from '@/components/kit/ways'
 import { NotificationDetailModal } from './notification-detail-modal'
 import { NotificationList } from './notification-list'
+
+function NoAlerts({ top, failed, retrying, onRetry }: Readonly<{ top: ReactNode; failed: boolean; retrying: boolean; onRetry: () => void }>) {
+  const { t } = useTranslation()
+  const scene = { act: 'line', options: { target: 'sky', props: ['bottle', 'glass'], gap: 3 } } as const
+  if (!failed) return <MomentScreen top={top} scene={scene} title={t('notifications.empty')} />
+  return <MomentScreen announce="alert" top={top} scene={scene} title={t('notifications.loadError')} line={t('notifications.loadErrorNext')} ways={<RetryWay label={t('common.retry')} loading={retrying} focusableWhenLoading onRetry={onRetry} />} />
+}
 
 export function NotificationInbox() {
   const { t } = useTranslation()
@@ -42,12 +49,7 @@ export function NotificationInbox() {
   // WHY: A read that fails and starts again sets the query back to pending, so the skeleton would return in a loop and the error would never stay. https://tanstack.com/query/v5/docs/framework/react/guides/query-retries
   const failedBefore = !inbox.data && inbox.errorUpdateCount > 0
   if (inbox.isLoading && !failedBefore) return <PageSkeleton shape="list" label={t('common.loading')} top={back} />
-  if (inbox.visibleNotifications.length === 0) {
-    const failed = inbox.isError || failedBefore
-    return <MomentScreen announce={failed ? 'alert' : undefined} top={back} scene={{ act: 'line', options: { target: 'sky', props: ['bottle', 'glass'], gap: 3 } }}
-      title={t(failed ? 'notifications.loadError' : 'notifications.empty')}
-      ways={failed ? <RetryWay label={t('common.retry')} onRetry={() => void inbox.refetch()} /> : undefined} />
-  }
+  if (inbox.visibleNotifications.length === 0) return <NoAlerts top={back} failed={inbox.isError || failedBefore} retrying={inbox.isFetching} onRetry={() => void inbox.refetch()} />
   const unreadCount = inbox.visibleUnreadCount
   const title = unreadCount > 0 ? `${t('notifications.title')}|${t('notifications.newCount', { count: unreadCount })}` : t('notifications.title')
   const menu = <Menu.Trigger asChild>
@@ -76,7 +78,7 @@ export function NotificationInbox() {
         onDelete={() => requestDeleteNotification(selected)} /> : null}
       <ConfirmSheet open={confirmOpen} title={t('notifications.deleteAllAction')}
         message={t('notifications.deleteAllConfirmDescription', { count: Math.max(inbox.visibleNotifications.length, (inbox.data?.totalCount ?? 0) - inbox.pendingDeleteIds.length) })}
-        confirmLabel={t('notifications.deleteAllAction')} minimumActionHeight={48} destructive inlineActions
+        confirmLabel={t('notifications.deleteAllAction')} minimumActionHeight={48} destructive
         onCancel={() => setConfirmOpen(false)}
         onConfirm={() => {
           setConfirmOpen(false)

@@ -6,7 +6,7 @@ import { useLocale, useTranslations } from 'next-intl'
 import type { FlowStepView } from '@orbit/shared/contracts/flow'
 import { backendFormFieldFocusRequest, resolveBackendFormFieldMessage } from '@orbit/shared/hooks'
 import type { WhenPreview } from '@orbit/shared/hooks/guided-habit-flow-core'
-import { agreeHourArticle, ONBOARDING_STARTERS, formatLocaleDate, buildHabitUnderstandingSentence, createAstraAllowanceTranslator, describeDateReadFailure, describeHabitFlowSummary, describeReminderTimes, habitReminderChange, phraseLineKey, proposedWhenChoice, shiftCalendarDate, toTime24, HABIT_TIME_OPTIONS, type HabitFlowAnswerFields, type HabitFlowStepKey, type HabitWhenChoice, type HabitFormCommonProps } from '@orbit/shared/utils'
+import { agreeHourArticle, ONBOARDING_STARTERS, formatLocaleDate, buildHabitUnderstandingSentence, createAstraAllowanceTranslator, describeDateReadFailure, describeHabitFlowSummary, describeReminderTimes, habitReminderChange, phraseLineKey, proposedWhenChoice, shiftCalendarDate, toTime24, HABIT_TIME_OPTIONS, type HabitFlowAnswerFields, type HabitWhenChoice, type HabitFormCommonProps, type GuidedHabitFlowProps as SharedGuidedHabitFlowProps } from '@orbit/shared/utils'
 import { formatConjunctionList } from '@orbit/shared/utils/conjunction-list'
 import { MAX_HABIT_TITLE_LENGTH } from '@orbit/shared/validation'
 import type { HabitFormHelpers } from '@/hooks/use-habit-form'
@@ -33,31 +33,7 @@ export type GuidedFlow = ReturnType<typeof useGuidedHabitFlow>
 /** The inputs of every detail question: the same props the full form takes, so both views share one form state. */
 export type GuidedHabitFields = Omit<HabitFormCommonProps<HabitFormHelpers, TagSelectionState, ReactNode>, 'formHelpers'> & HabitFlowAnswerFields & { onUpgrade: () => void }
 
-export interface GuidedHabitCompletion {
-  stepCount: number
-  usedAiRead: boolean
-}
-
-export interface GuidedHabitFlowProps {
-  mode?: 'create' | 'edit'
-  startStep?: HabitFlowStepKey
-  formHelpers: HabitFormHelpers
-  fields: GuidedHabitFields
-  lockedGeneral: boolean | null
-  fromConversation: boolean
-  pending: boolean
-  /** An edit whose stored details still load. The summary shows a skeleton for each row and the save stays off. */
-  detailsLoading?: boolean
-  /** An edit whose stored details did not load. The summary states it with a retry and the save stays off. */
-  detailsError?: { message: string; onRetry: () => void } | null
-  /** The server message of a failed save. The flow stays on the summary. */
-  saveError: string | null
-  /** The capacity, Pro or offline notice of a refused save. It shows on the summary. */
-  notice?: ReactNode
-  createLabel: string
-  onSubmit: (completion: GuidedHabitCompletion) => void
-  onClose: () => void
-}
+export type GuidedHabitFlowProps = SharedGuidedHabitFlowProps<HabitFormHelpers, GuidedHabitFields, ReactNode>
 
 interface ViewInput {
   flow: GuidedFlow
@@ -96,10 +72,10 @@ export function usePhraseView({ flow, formHelpers }: Readonly<ViewInput>): FlowS
         marks={flow.mode === 'create' ? flow.localRead.consumed : []} marksLabel={t('habits.form.understood')}
         focusRequest={focusRequest || backendFormFieldFocusRequest('title', formHelpers.backendFocusField, formHelpers.backendFocusRequest)}
         onChange={(value) => { setHint(undefined); form.clearErrors('title'); flow.changeTitle(value) }} onSubmit={submit} />
-      <Answers label={t('habits.flow.what.examples')} value={null} onChange={(key) => { setHint(undefined); flow.changeTitle(t(`onboarding.flow.what.starters.${key}`)) }}
+      <Answers label={t('habits.flow.what.examples')} value={null} onChange={(key, via) => { if (via === 'arrow') return; setHint(undefined); flow.changeTitle(t(`onboarding.flow.what.starters.${key}`)) }}
         options={ONBOARDING_STARTERS.map((key) => ({ value: key, label: t(`onboarding.flow.what.starterLabels.${key}`) }))} />
     </>,
-    primary: { label: t('habits.flow.continue'), onPress: submit },
+    primary: { next: true, label: t('habits.flow.continue'), onPress: submit },
     secondary: { label: flow.reading ? t('habits.form.emojiSuggesting') : t('habits.form.emojiSuggest'), icon: OrbitMascotIcon, onPress: withPhrase(() => { flow.open('emoji'); void flow.suggestEmoji() }) },
   }
 }
@@ -177,7 +153,7 @@ export function useWhenView({ flow, formHelpers }: Readonly<ViewInput>): FlowSte
   const nothingYet = shownText.trim() === '' && !chosenWhen && dueDate === ''
   return {
     question: t('habits.flow.when.question'),
-    options: <Answers label={t('habits.flow.when.question')} value={chosenWhen} onChange={choose} options={[
+    options: <Answers label={t('habits.flow.when.question')} value={chosenWhen} onChange={(value, via) => { if (via !== 'arrow') choose(value) }} options={[
       { value: 'today', label: t('habits.flow.when.today'), hint: day(0), disabled: dayUnknown },
       { value: 'tomorrow', label: t('habits.flow.when.tomorrow'), hint: day(1), disabled: dayUnknown },
       { value: 'everyDay', label: t('habits.flow.when.everyDay'), disabled: dayUnknown },
@@ -188,7 +164,7 @@ export function useWhenView({ flow, formHelpers }: Readonly<ViewInput>): FlowSte
       <Input label={t('habits.flow.when.freeLabel')} name="datePhrase" proposed={keeping && guess === null ? { label: proposedLabel } : undefined} value={shownText} placeholder={t('habits.flow.when.freePlaceholder')} error={issue} hint={issue ? undefined : repeatWords} trailing={flow.interpretingDate ? <span role="status" aria-busy aria-label={t('habits.form.dateInterpreting')}><OrbitMascot size={16} color="var(--fg-3)" reading /></span> : undefined} onChange={typeText} onSubmit={submitText} />
       {calendarAsked ? <DateField label={t('habits.flow.when.calendar')} value={shownDate} minDate={flow.mode === 'create' ? flow.today ?? undefined : undefined} onChange={(date) => { if (date) { dropWords(); flow.chooseDate(date) } }} /> : null}
     </>,
-    primary: { label: t('habits.flow.continue'), onPress: submitText, loading: wordsWait, reserved: nothingYet },
+    primary: { next: true, label: t('habits.flow.continue'), onPress: submitText, loading: wordsWait, reserved: nothingYet },
     secondary: calendarAsked ? undefined : { label: t('nav.calendar'), icon: Calendar, onPress: () => setCalendarAsked(true) },
   }
 }
@@ -214,14 +190,14 @@ export function useTimeView({ flow, formHelpers }: Readonly<ViewInput>): FlowSte
     line: t('onboarding.flow.when.timeLabel'),
     options: <>
       {exact ? null : <HourRuler value={shown} label={t('habits.sentence.hourLabel')} uses12HourClock={uses12} formatTime={displayTime} onChange={setHour} />}
-      <Answers label={t('habits.flow.time.question')} value={exact ? 'exact' : none ? 'none' : quick} onChange={pick} options={[
+      <Answers label={t('habits.flow.time.question')} value={exact ? 'exact' : none ? 'none' : quick} onChange={(value, via) => { if (via !== 'arrow') pick(value) }} options={[
         ...HABIT_TIME_OPTIONS.map((time) => ({ value: time, label: displayTime(time) })),
         { value: 'none', label: t('habits.flow.time.none') },
         { value: 'exact', label: t('habits.flow.time.freeLabel') },
       ]} />
     </>,
     free: exact ? <TimeField label={t('habits.flow.time.freeLabel')} value={toTime24(dueTime)} onChange={setHour} onClear={() => { setWriting(false); setHour('') }} /> : undefined,
-    primary: { label: t('habits.flow.continue'), onPress: () => flow.answerTime(none ? null : shown), reserved: false },
+    primary: { next: true, label: t('habits.flow.continue'), onPress: () => flow.answerTime(none ? null : shown), reserved: false },
   }
 }
 
@@ -243,9 +219,8 @@ export function useReminderView({ flow, formHelpers, fields }: Readonly<ViewInpu
   const options = [...new Set([...REMINDER_CHOICES, ...times])].sort((a, b) => a - b).map((minutes) => ({ value: String(minutes), label: describeReminderTimes([minutes], (key, values) => t(key, values), (items) => formatConjunctionList(items, locale)) }))
   return {
     question: agreeHourArticle(t('habits.flow.reminder.question', { time: displayTime(formHelpers.form.watch('dueTime') ?? '') })),
-    line: t('habits.flow.reminder.line'),
     options: <Answers multiple label={t('habits.sentence.reminderChoices')} value={enabled ? times.map(String) : ['none']} onChange={toggle} options={[...options, { value: 'none', label: t('habits.flow.reminder.no') }]} />,
-    primary: { label: t('habits.flow.continue'), onPress: () => flow.advance() },
+    primary: { next: true, label: t('habits.flow.continue'), onPress: () => flow.advance() },
     secondary: { label: t('habits.sentence.otherReminders'), icon: Bell, onPress: () => flow.open('reminderKind') },
   }
 }

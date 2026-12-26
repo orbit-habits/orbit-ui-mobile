@@ -7,7 +7,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { measureSafeArea, type GeometryTree } from '@/__tests__/support/safe-area-geometry'
 import { __setWindowDimensions } from '@/test-mocks/react-native'
 import { testI18n } from '@/__tests__/support/i18n'
-import { GuidedStepUp, type GuidedStepUpState } from '@/components/auth/guided-step-up'
+import type { GuidedStepUpState } from '@orbit/shared/utils'
+import { GuidedStepUp } from '@/components/auth/guided-step-up'
 
 const mocks = vi.hoisted(() => ({ language: 'pt-BR' }))
 vi.mock('@/lib/use-app-theme', () => ({ useAppTheme: () => ({ currentScheme: 'orange', currentTheme: 'dark' }) }))

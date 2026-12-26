@@ -4,7 +4,7 @@ import { useEffect, useImperativeHandle, useRef, useState, type Ref } from 'reac
 import { StyleSheet, View } from 'react-native'
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { useTranslation } from 'react-i18next'
-import { buildAccountScopedStorageKey, TRIAL_EXPIRED_SEEN_KEY } from '@orbit/shared/utils'
+import { getDateTimeFormat, buildAccountScopedStorageKey, TRIAL_EXPIRED_SEEN_KEY } from '@orbit/shared/utils'
 import { PageSkeleton } from '@/components/kit/page-skeleton'
 import { MomentScreen } from '@/components/kit/screens'
 import { ErrorText } from '@/components/kit/words'
@@ -102,7 +102,7 @@ export function OnboardingProStep({ onFinish, onLeave, ref }: Readonly<{ onFinis
 type Translate = (key: string, values?: Record<string, unknown>) => string
 
 function TrialMoment({ trialEndsAt, language, finishing, failed, onExit, t }: Readonly<{ trialEndsAt: string | null | undefined; language: string; finishing: boolean; failed: boolean; onExit: () => void; t: Translate }>) {
-  const date = trialEndsAt ? t('upgrade.billing.plan.trialHint', { date: new Intl.DateTimeFormat(language, { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(trialEndsAt)) }) : null
+  const date = trialEndsAt ? t('upgrade.billing.plan.trialHint', { date: getDateTimeFormat(language, { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(trialEndsAt)) }) : null
   return (
     <View testID="onboarding-step-trial" style={styles.moment}>
       <MomentScreen paper="moment" max={46} title={t('onboarding.flow.trial.title')} line={date ? `${t('onboarding.flow.trial.body')} ${date}` : t('onboarding.flow.trial.body')}

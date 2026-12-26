@@ -5,10 +5,7 @@ import {
   invalidateHabitFamily,
   profileKeys,
   refetchHabitLists, refetchHabitDetails,
-  restoreCachedHabitLists,
   tagKeys,
-  updateCachedHabitLists,
-  updateHabitListsForDate as updateCachedHabitListsForDate,
   type HabitListKey,
   type HabitListSnapshots,
   type ShownQuery,
@@ -16,10 +13,10 @@ import {
 import type { QueryClient } from '@tanstack/react-query'
 import {
   extractBackendStatus,
-  findHabitInList,
+  findHabitsInList,
   formatAPIDate,
   isNetworkUnavailableError,
-  optimisticPatchHabit,
+  optimisticPatchHabits,
 } from '@orbit/shared/utils'
 import type {
   CreateHabitRequest,
@@ -45,45 +42,21 @@ export function snapshotHabitLists(queryClient: QueryClient): HabitListSnapshots
   }).filter((entry): entry is [HabitListKey, HabitScheduleItem[] | undefined] => entry[0][0] === 'habits' && entry[0][1] === 'list')
 }
 
-export function restoreHabitLists(
-  queryClient: QueryClient,
-  snapshots: HabitListSnapshots,
-): void {
-  restoreCachedHabitLists(queryClient, snapshots)
-}
-
 export function restoreHabitCompletionForIds(
   queryClient: QueryClient,
   snapshots: HabitListSnapshots,
   habitIds: ReadonlySet<string>,
 ): void {
+  if (habitIds.size === 0) return
   for (const [key, snapshot] of snapshots) {
     if (!snapshot) continue
     queryClient.setQueryData<HabitScheduleItem[]>(key, (current) => {
       if (!current) return current
-      let restored = current
-      for (const habitId of habitIds) {
-        const previousHabit = findHabitInList(snapshot, habitId)
-        if (previousHabit) {
-          restored = optimisticPatchHabit(restored, habitId, {
-            isCompleted: previousHabit.isCompleted,
-          })
-        }
-      }
-      return restored
+      return optimisticPatchHabits(current, new Map(
+        [...findHabitsInList(snapshot, habitIds)].map(([habitId, { isCompleted }]) => [habitId, { isCompleted }]),
+      ))
     })
   }
-}
-
-export function updateHabitLists(
-  queryClient: QueryClient,
-  updater: (items: HabitScheduleItem[]) => HabitScheduleItem[],
-): void {
-  updateCachedHabitLists(queryClient, updater)
-}
-
-export function updateHabitListsForDate(...parameters: Parameters<typeof updateCachedHabitListsForDate>): void {
-  updateCachedHabitListsForDate(...parameters)
 }
 
 export function adjustHabitCount(queryClient: QueryClient, delta: number): void {

@@ -21,22 +21,60 @@ const BOOLEAN_OUTCOMES: Readonly<Record<string, readonly [string, string]>> = {
   uses_24_hour_clock: ['clock12', 'clock24'],
 }
 
-export function summarizePendingOperationItem(
+/** One outcome of a change: the new value, with the old one when there was one. `renames` marks the new name of the item itself. */
+export interface OutcomeLine { before?: string; after: string; renames?: true }
+
+/** The outcomes of one item: a new name with the old one, then each other change. The values stay apart, because a name or a description can hold any sign. */
+export function pendingOperationOutcome(
   fields: readonly PendingOperationChange[],
-  translate: (key: string, values?: Record<string, string | number>) => string,
+  translate: PreviewTranslation,
+  formatTime: (value: string) => string,
+  locale: string,
+  actionKey?: string | null,
+  today?: string,
+): OutcomeLine[] {
+  const name = fields.find((field) => ['title', 'name'].includes(field.field) && field.oldValue && field.newValue && field.oldValue !== field.newValue)
+  const others = name ? fields.filter((field) => field !== name && !['habit_id', 'emoji'].includes(field.field)) : fields
+  const other = !name || others.some((field) => field.oldValue !== field.newValue)
+    ? otherOutcome(others, translate, formatTime, locale, actionKey, today) : undefined
+  return [
+    ...(name ? [{ before: name.oldValue!, after: name.newValue!, renames: true as const }] : []),
+    ...(other?.after ? [other] : []),
+  ]
+}
+
+/** The outcomes of one item as one line of text. */
+export function outcomeText(lines: readonly OutcomeLine[], translate: PreviewTranslation): string {
+  return lines.map(({ before, after }) => before ? translate('chat.preview.beforeAfter', { before, after }) : after).join(' · ')
+}
+
+function otherOutcome(
+  fields: readonly PendingOperationChange[],
+  translate: PreviewTranslation,
+  formatTime: (value: string) => string,
+  locale: string,
+  actionKey?: string | null,
+  today?: string,
+): OutcomeLine {
+  const reschedule = actionKey === 'rescheduleHabits' ? rescheduleOutcome(fields, translate, locale, today) : undefined
+  if (reschedule) return reschedule
+  const done = actionKey === 'applyAccountChanges' ? summarizeDone(fields, translate, locale, today) : undefined
+  if (done) return { after: done }
+  const changed = fields.filter(field => field.oldValue !== field.newValue && !['habit_id', 'title', 'emoji'].includes(field.field))
+  if (['updateHabit', 'updateHabits'].includes(actionKey ?? '') && changed.length) {
+    return habitUpdateOutcome(fields, changed, translate, formatTime, locale)
+  }
+  return { after: summarizeNewValues(fields, translate, formatTime, locale, actionKey, today) }
+}
+
+function summarizeNewValues(
+  fields: readonly PendingOperationChange[],
+  translate: PreviewTranslation,
   formatTime: (value: string) => string,
   locale: string,
   actionKey?: string | null,
   today?: string,
 ): string {
-  const reschedule = actionKey === 'rescheduleHabits' ? summarizeReschedule(fields, translate, locale, today) : undefined
-  if (reschedule) return reschedule
-  const done = actionKey === 'applyAccountChanges' ? summarizeDone(fields, translate, locale, today) : undefined
-  if (done) return done
-  const changed = fields.filter(field => field.oldValue !== field.newValue && !['habit_id', 'title', 'emoji'].includes(field.field))
-  if (['updateHabit', 'updateHabits'].includes(actionKey ?? '') && changed.length) {
-    return summarizeHabitUpdate(fields, changed, translate, formatTime, locale)
-  }
   const value = (name: string) => fields.find((field) => field.field === name)?.newValue
   const action = fields.find((field) => field.valueType === 'action')
   if (action && ['delete', 'dismiss_import', 'run_sync'].includes(action.field)) return translate(`chat.operation.field.${action.field}`)
@@ -64,27 +102,27 @@ function dayLabel(date: string, translate: PreviewTranslation, locale: string, t
   return formatLocaleDate(parseAPIDate(date), locale, form)
 }
 
-function summarizeReschedule(fields: readonly PendingOperationChange[], translate: PreviewTranslation, locale: string, today?: string): string | undefined {
+function rescheduleOutcome(fields: readonly PendingOperationChange[], translate: PreviewTranslation, locale: string, today?: string): OutcomeLine | undefined {
   const date = fields.find(field => field.field === 'due_date')
   if (!date?.newValue) return undefined
   if (date.oldValue !== date.newValue) {
     const change = compactDateChange([date], translate, locale, today)
     if (change) return change
   }
-  return dayLabel(date.newValue, translate, locale, today, { dateStyle: 'medium' })
+  return { after: dayLabel(date.newValue, translate, locale, today, { dateStyle: 'medium' }) }
 }
 
-function summarizeHabitUpdate(
+function habitUpdateOutcome(
   fields: readonly PendingOperationChange[], changed: readonly PendingOperationChange[],
   translate: PreviewTranslation, formatTime: (value: string) => string, locale: string,
-): string {
+): OutcomeLine {
   const dateChange = compactDateChange(changed, translate, locale)
   if (dateChange) return dateChange
   const changedSchedule = changed.some(field => ['frequency_unit', 'frequency_quantity', 'days', 'month_days', 'due_date', 'due_time', 'is_general', 'is_flexible'].includes(field.field))
   const summarizedFields = changedSchedule ? fields.filter(field => !['habit_id', 'title', 'emoji'].includes(field.field) && (field.field !== 'is_bad_habit' || changed.includes(field))) : changed
-  const before = summarizePendingOperationItem(summarizedFields.filter(field => !ADDED_ON_UPDATE_FIELDS.includes(field.field) || field.oldValue).map(beforeChange), translate, formatTime, locale, 'scheduleDiff')
-  const after = summarizePendingOperationItem(summarizedFields, translate, formatTime, locale, 'scheduleDiff')
-  return before === after || !before ? after : translate('chat.preview.beforeAfter', { before, after })
+  const before = summarizeNewValues(summarizedFields.filter(field => !ADDED_ON_UPDATE_FIELDS.includes(field.field) || field.oldValue).map(beforeChange), translate, formatTime, locale, 'scheduleDiff')
+  const after = summarizeNewValues(summarizedFields, translate, formatTime, locale, 'scheduleDiff')
+  return before === after || !before ? { after } : { before, after }
 }
 
 const ADDED_ON_UPDATE_FIELDS: readonly string[] = ['description', 'due_time', 'due_end_time', 'end_date', 'clear_parent', 'parent_habit_id', 'parent_id', 'new_parent_id']
@@ -94,15 +132,15 @@ function beforeChange(field: PendingOperationChange): PendingOperationChange {
   return { ...field, newValue: field.oldValue ?? field.newValue, proposedValue: field.oldValue ?? field.proposedValue }
 }
 
-function compactDateChange(fields: readonly PendingOperationChange[], translate: PreviewTranslation, locale: string, today?: string): string | undefined {
+function compactDateChange(fields: readonly PendingOperationChange[], translate: PreviewTranslation, locale: string, today?: string): OutcomeLine | undefined {
   const field = fields[0]
   if (fields.length !== 1 || !field || !['due_date', 'date'].includes(field.field)
     || !field.oldValue || !field.newValue || !/^\d{4}-\d{2}-\d{2}$/.test(field.oldValue) || !/^\d{4}-\d{2}-\d{2}$/.test(field.newValue)) return undefined
   const sameYear = field.oldValue.slice(0, 4) === field.newValue.slice(0, 4)
-  return translate('chat.preview.beforeAfter', {
+  return {
     before: dayLabel(field.oldValue, translate, locale, today, { day: 'numeric', month: 'numeric', ...(!sameYear ? { year: '2-digit' } as const : {}) }),
     after: dayLabel(field.newValue, translate, locale, today, { day: 'numeric', month: 'numeric', year: '2-digit' }),
-  })
+  }
 }
 
 function weekIntervalSummary(value: string | null | undefined, translate: PreviewTranslation, omitDefault: boolean): string | null {

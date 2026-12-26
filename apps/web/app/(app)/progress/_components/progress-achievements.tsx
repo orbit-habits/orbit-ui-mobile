@@ -3,7 +3,7 @@
 import type { CSSProperties } from 'react'
 import { useRouter } from 'next/navigation'
 import { useTranslations } from 'next-intl'
-import { getGamificationLevelTitleKey, visibleProgressAchievements } from '@orbit/shared/utils'
+import { getGamificationLevelTitleKey, splitProgressAchievements } from '@orbit/shared/utils'
 import type { Achievement } from '@orbit/shared/types/gamification'
 import { BigTitle } from '@/components/kit/big-title'
 import { MomentScreen, PageScreen } from '@/components/kit/screens'
@@ -46,11 +46,7 @@ export function AchievementsPage({ access }: Readonly<{ access: GamificationAcce
   }
   const profile = gamification.profile
   if (!profile) return null
-  const visible = visibleProgressAchievements(profile.achievements)
-  const earned = visible.filter((item) => item.isEarned)
-  const open = visible.filter((item) => !item.isEarned)
-  const near = open.filter((item) => item.progressCurrent != null && item.progressTarget != null)
-  const rest = open.filter((item) => !near.includes(item))
+  const { earned, near, rest, total } = splitProgressAchievements(profile.achievements)
   const main = (
     <>
       <BigTitle level={2}>{`${t('progressSun.levelWord', { level: profile.level })}|${t(getGamificationLevelTitleKey(profile.level))}`}</BigTitle>
@@ -71,7 +67,7 @@ export function AchievementsPage({ access }: Readonly<{ access: GamificationAcce
       <OpenRows items={near} near />
       <OpenRows items={rest} near={false} />
       <div className="k-s16" />
-      <Caption>{`${earned.length} / ${visible.length}`}</Caption>
+      <Caption>{`${earned.length} / ${total}`}</Caption>
     </>
   )
   return (

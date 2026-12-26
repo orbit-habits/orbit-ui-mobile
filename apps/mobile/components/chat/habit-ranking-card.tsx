@@ -10,6 +10,7 @@ import { HabitBlockRow } from './habit-block-row'
 import { useHabitRanking } from '@/hooks/use-habit-ranking'
 import { createTokensV2 } from '@/lib/theme'
 import { useAppTheme } from '@/lib/use-app-theme'
+import { getNumberFormat } from '@orbit/shared/utils'
 
 export function HabitRankingCard({ habitRanking, isOnline = true }: Readonly<{ habitRanking: HabitRankingDefinition; isOnline?: boolean }>) {
   const { t, i18n } = useTranslation()
@@ -17,7 +18,7 @@ export function HabitRankingCard({ habitRanking, isOnline = true }: Readonly<{ h
   const tokens = createTokensV2(currentScheme, currentTheme)
   const ranking = useHabitRanking(habitRanking)
   const period = formatHabitRankingPeriod(ranking.ranking.query, i18n.language)
-  const number = new Intl.NumberFormat(i18n.language)
+  const number = getNumberFormat(i18n.language)
   const blocked = ranking.pending !== null || !isOnline
   const status = !isOnline ? 'offline' : ranking.status ?? (!ranking.ranking.isComplete || !ranking.startsAtBeginning ? 'partial' : null)
   if (!ranking.active) return null

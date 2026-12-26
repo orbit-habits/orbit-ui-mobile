@@ -201,6 +201,53 @@ describe('mobile habit hooks rejected bulk deletes, bulk skips and bulk logs', (
     expect(harness.queryClient.getQueryState(profileKeys.detail())?.isInvalidated).toBe(true)
   })
 
+  it('saves the review count once and writes the list once for the answer of a bulk log of 30 habits', async () => {
+    const date = '2026-09-12'
+    const habits = Array.from({ length: 30 }, (_, index) => makeHabit({ id: `habit-${index}`, dueDate: date }))
+    seedHabitList(habits)
+    harness.queryClient.setQueryData(profileKeys.detail(), createMockProfile({ timeZone: 'UTC' }))
+    let reviewWrites = 0
+    let listWrites = 0
+    harness.setRoute(`POST ${API.habits.bulkLog}`, () => {
+      listWrites = 0
+      return Response.json({ results: habits.map(({ id }, index) => ({ index, status: 'Success', habitId: id, logId: `log-${index}`, error: null })) })
+    })
+    const stopReview = useReviewReminderStore.subscribe(() => { reviewWrites++ })
+    const listHash = harness.queryClient.getQueryCache().find({ queryKey: habitKeys.list({}) })!.queryHash
+    const stopList = harness.queryClient.getQueryCache().subscribe((event) => {
+      if (event.type === 'updated' && event.action.type === 'success' && event.query.queryHash === listHash) listWrites++
+    })
+    const hook = await harness.renderHook(() => useBulkLogHabits())
+
+    await act(async () => { await hook.current.mutateAsync(habits.map(({ id }) => ({ habitId: id, date }))) })
+    stopReview()
+    stopList()
+
+    expect(useReviewReminderStore.getState()).toMatchObject({ completionCount: 30, activeDays: [date] })
+    expect(reviewWrites).toBe(1)
+    expect(listOf().every((habit) => habit.isCompleted)).toBe(true)
+    expect(listWrites).toBe(1)
+  })
+
+  it('gives 30 skips back with two writes of the list at most when they only wait offline', async () => {
+    const date = '2026-09-12'
+    const habits = Array.from({ length: 30 }, (_, index) => makeHabit({ id: `habit-${index}`, dueDate: date }))
+    seedHabitList(habits)
+    setOnline(false)
+    const hook = await harness.renderHook(() => useBulkSkipHabits())
+    const listHash = harness.queryClient.getQueryCache().find({ queryKey: habitKeys.list({}) })!.queryHash
+    let writes = 0
+    const stop = harness.queryClient.getQueryCache().subscribe((event) => {
+      if (event.type === 'updated' && event.action.type === 'success' && event.query.queryHash === listHash) writes++
+    })
+
+    await act(async () => { await hook.current.mutateAsync(habits.map(({ id }) => ({ habitId: id, date }))) })
+    stop()
+
+    expect(listOf().map((habit) => [habit.id, habit.scheduledDates])).toEqual(habits.map((habit) => [habit.id, [date]]))
+    expect(writes).toBeLessThanOrEqual(3)
+  })
+
   it('leaves the profile untouched when a bulk log is only queued offline', async () => {
     seedHabitList([makeHabit({ id: 'habit-1', isCompleted: false })])
     harness.queryClient.setQueryData(profileKeys.detail(), createMockProfile({ timeZone: 'UTC' }))

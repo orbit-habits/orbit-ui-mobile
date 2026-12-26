@@ -2,6 +2,7 @@ import React from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { API } from '@orbit/shared/api'
 import { checklistTemplateKeys } from '@orbit/shared/query'
+import { getAccountGeneration } from '@/lib/session-epoch'
 
 import {
   useChecklistTemplates,
@@ -59,6 +60,9 @@ function renderHook(hook: () => unknown) {
   })
 }
 
+interface Held<Input> { input: Input; accountGeneration: number }
+const held = <Input,>(input: Input): Held<Input> => ({ input, accountGeneration: getAccountGeneration() })
+
 describe('mobile useChecklistTemplates', () => {
   beforeEach(() => {
     mocks.captured.queryArgs = null
@@ -93,11 +97,11 @@ describe('mobile useChecklistTemplates', () => {
     it('mutationFn POSTs to the create endpoint with the request body', async () => {
       await renderHook(() => useCreateChecklistTemplate())
       const mutationFn = mocks.captured.mutationArgs?.mutationFn as (
-        data: { name: string; items: string[] },
+        variables: Held<{ name: string; items: string[] }>,
       ) => Promise<unknown>
 
       mocks.apiClient.mockResolvedValue({ id: 'new-t' })
-      await mutationFn({ name: 'Workout', items: ['Warmup'] })
+      await mutationFn(held({ name: 'Workout', items: ['Warmup'] }))
 
       expect(mocks.apiClient).toHaveBeenCalledWith(API.checklistTemplates.create, {
         method: 'POST',
@@ -107,8 +111,8 @@ describe('mobile useChecklistTemplates', () => {
 
     it('invalidates the templates list on settle', async () => {
       await renderHook(() => useCreateChecklistTemplate())
-      const onSettled = mocks.captured.mutationArgs?.onSettled as () => void
-      onSettled()
+      const onSettled = mocks.captured.mutationArgs?.onSettled as (data: undefined, error: null, variables: Held<unknown>) => void
+      onSettled(undefined, null, held('t1'))
       expect(mocks.queryClient.invalidateQueries).toHaveBeenCalledWith({
         queryKey: checklistTemplateKeys.lists(),
       })
@@ -120,10 +124,10 @@ describe('mobile useChecklistTemplates', () => {
 
       await renderHook(() => useCreateChecklistTemplate())
       const onMutate = mocks.captured.mutationArgs?.onMutate as (
-        data: { name: string; items: string[] },
+        variables: Held<{ name: string; items: string[] }>,
       ) => Promise<{ previous: unknown }>
 
-      const ctx = await onMutate({ name: 'New', items: ['B'] })
+      const ctx = await onMutate(held({ name: 'New', items: ['B'] }))
       expect(ctx.previous).toEqual(existing)
 
       const updater = mocks.queryClient.setQueryData.mock.calls[0]![1] as (
@@ -151,14 +155,14 @@ describe('mobile useChecklistTemplates', () => {
       ) => void
 
       const snapshot = [{ id: 't1', name: 'A', items: [] }]
-      onError(new Error('boom'), { name: 'X', items: [] }, { previous: snapshot })
+      onError(new Error('boom'), held({ name: 'X', items: [] }), { previous: snapshot })
       expect(mocks.queryClient.setQueryData).toHaveBeenCalledWith(
         checklistTemplateKeys.lists(),
         snapshot,
       )
 
       mocks.queryClient.setQueryData.mockClear()
-      onError(new Error('boom'), { name: 'X', items: [] }, { previous: undefined })
+      onError(new Error('boom'), held({ name: 'X', items: [] }), { previous: undefined })
       expect(mocks.queryClient.setQueryData).toHaveBeenCalledWith(
         checklistTemplateKeys.lists(),
         undefined,
@@ -170,11 +174,11 @@ describe('mobile useChecklistTemplates', () => {
     it('mutationFn DELETEs the per-id endpoint', async () => {
       await renderHook(() => useDeleteChecklistTemplate())
       const mutationFn = mocks.captured.mutationArgs?.mutationFn as (
-        id: string,
+        variables: Held<string>,
       ) => Promise<void>
 
       mocks.apiClient.mockResolvedValue(undefined)
-      await mutationFn('tmpl-1')
+      await mutationFn(held('tmpl-1'))
 
       expect(mocks.apiClient).toHaveBeenCalledWith(
         API.checklistTemplates.delete('tmpl-1'),
@@ -191,10 +195,10 @@ describe('mobile useChecklistTemplates', () => {
 
       await renderHook(() => useDeleteChecklistTemplate())
       const onMutate = mocks.captured.mutationArgs?.onMutate as (
-        id: string,
+        variables: Held<string>,
       ) => Promise<{ previous: unknown }>
 
-      const ctx = await onMutate('t1')
+      const ctx = await onMutate(held('t1'))
 
       expect(mocks.queryClient.cancelQueries).toHaveBeenCalledWith({
         queryKey: checklistTemplateKeys.lists(),
@@ -213,19 +217,19 @@ describe('mobile useChecklistTemplates', () => {
       await renderHook(() => useDeleteChecklistTemplate())
       const onError = mocks.captured.mutationArgs?.onError as (
         err: unknown,
-        id: string,
+        variables: Held<string>,
         ctx: { previous: unknown } | undefined,
       ) => void
 
       const snapshot = [{ id: 't1', name: 'A', items: [] }]
-      onError(new Error('boom'), 't1', { previous: snapshot })
+      onError(new Error('boom'), held('t1'), { previous: snapshot })
       expect(mocks.queryClient.setQueryData).toHaveBeenCalledWith(
         checklistTemplateKeys.lists(),
         snapshot,
       )
 
       mocks.queryClient.setQueryData.mockClear()
-      onError(new Error('boom'), 't1', { previous: undefined })
+      onError(new Error('boom'), held('t1'), { previous: undefined })
       expect(mocks.queryClient.setQueryData).toHaveBeenCalledWith(
         checklistTemplateKeys.lists(),
         undefined,
@@ -234,8 +238,8 @@ describe('mobile useChecklistTemplates', () => {
 
     it('invalidates the list on settle', async () => {
       await renderHook(() => useDeleteChecklistTemplate())
-      const onSettled = mocks.captured.mutationArgs?.onSettled as () => void
-      onSettled()
+      const onSettled = mocks.captured.mutationArgs?.onSettled as (data: undefined, error: null, variables: Held<unknown>) => void
+      onSettled(undefined, null, held('t1'))
       expect(mocks.queryClient.invalidateQueries).toHaveBeenCalledWith({
         queryKey: checklistTemplateKeys.lists(),
       })

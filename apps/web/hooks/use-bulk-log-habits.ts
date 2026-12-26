@@ -3,10 +3,9 @@
 import { captureException } from '@sentry/nextjs'
 import { getAccountGeneration } from '@/lib/session-epoch'
 import { useQueryClient } from '@tanstack/react-query'
-import { profileKeys,habitKeys,updateHabitListsForDate,getTodayHabitList,invalidateDerivedHabitLogQueries,goalKeys,gamificationKeys,habitListMutationKey,countHabitListWrites,waitForHabitListWrites } from '@orbit/shared/query'
-import { ApiClientError,buildUnresolvedBulkFailures,getBulkCompletionReplay,normalizeBulkCompletionInput,isBulkGatewayFailure,type BulkCompletionInput,type BulkRetryChunk,getAccountDay,findHabitInList,buildSuccessfulLogPatch,deriveBulkLogStreakTransition,normalizeHabits,buildChildrenIndex } from '@orbit/shared/utils'
-import { optimisticPatchHabit } from '@/lib/habit-optimistic-helpers'
-import { snapshotHabitLists,updateHabitLists,restoreHabitLists,type HabitListSnapshots } from '@/lib/habit-mutation-helpers'
+import { profileKeys,habitKeys,updateHabitListsForDate,getTodayHabitList,invalidateDerivedHabitLogQueries,goalKeys,gamificationKeys,habitListMutationKey,countHabitListWrites,waitForHabitListWrites,updateCachedHabitLists,restoreCachedHabitLists } from '@orbit/shared/query'
+import { ApiClientError,buildUnresolvedBulkFailures,getBulkCompletionReplay,normalizeBulkCompletionInput,isBulkGatewayFailure,type BulkCompletionInput,type BulkRetryChunk,getAccountDay,findHabitsInList,optimisticPatchEach,optimisticPatchHabits,buildSuccessfulLogPatch,deriveBulkLogStreakTransition,normalizeHabits,buildChildrenIndex } from '@orbit/shared/utils'
+import { snapshotHabitLists,type HabitListSnapshots } from '@/lib/habit-mutation-helpers'
 import type { BulkLogItemRequest,BulkLogResult,HabitScheduleItem } from '@orbit/shared/types/habit'
 import type { Profile } from '@orbit/shared/types/profile'
 import { bulkLogHabits as bulkLogHabitsAction } from '@/lib/actions/habits'
@@ -32,14 +31,9 @@ function restoreRejectedBulkItems(
     queryClient.setQueryData<HabitScheduleItem[]>(queryKey, (currentItems) => {
       if (!currentItems) return currentItems
 
-      return rejectedHabitIds.reduce((nextItems, habitId) => {
-        const previousHabit = findHabitInList(previousItems, habitId)
-        return previousHabit
-          ? optimisticPatchHabit(nextItems, habitId, {
-            isCompleted: previousHabit.isCompleted,
-          })
-          : nextItems
-      }, currentItems)
+      return optimisticPatchHabits(currentItems, new Map(
+        [...findHabitsInList(previousItems, rejectedHabitIds)].map(([habitId, { isCompleted }]) => [habitId, { isCompleted }]),
+      ))
     })
   }
 }
@@ -107,18 +101,13 @@ export function useBulkLogHabits() {
       await queryClient.cancelQueries({ queryKey: habitKeys.lists() })
       if (!account.stillCurrent()) throw new Error('Account changed')
       const previousLists = snapshotHabitLists(queryClient)
-      const completedIds = items.map((item) => item.habitId)
-      updateHabitLists(queryClient, (currentItems) =>
-        completedIds.reduce(
-          (nextItems, habitId) => optimisticPatchHabit(nextItems, habitId, { isCompleted: true }),
-          currentItems,
-        ),
-      )
+      const completed = new Map(items.map((item) => [item.habitId, { isCompleted: true }]))
+      updateCachedHabitLists(queryClient, (currentItems) => optimisticPatchHabits(currentItems, completed))
       return { previousLists, account, occurrenceDate }
     },
 
     onError: (_error, _items, context) => {
-      if (context?.previousLists) restoreHabitLists(queryClient, context.previousLists)
+      if (context?.previousLists) restoreCachedHabitLists(queryClient, context.previousLists)
     },
 
     onSuccess: (result, input, context) => {
@@ -134,11 +123,7 @@ export function useBulkLogHabits() {
       })
       const successfulIds = successfulEntries.map((entry) => entry.habitId)
       if (successfulIds.length === 0) return
-      updateHabitListsForDate(queryClient, today, (habits) =>
-        successfulIds.reduce((current, id) => {
-          const habit = findHabitInList(current, id)
-          return habit ? optimisticPatchHabit(current, id, buildSuccessfulLogPatch(habit)) : current
-        }, habits))
+      updateHabitListsForDate(queryClient, today, (habits) => optimisticPatchEach(habits, successfulIds, buildSuccessfulLogPatch))
       void profileRefresh?.then(() => {
         const profile = queryClient.getQueryData<Profile>(profileKeys.detail())
         if (!profile || !context.account.stillCurrent() || today !== getAccountDay(new Date(), profile.timeZone)) return

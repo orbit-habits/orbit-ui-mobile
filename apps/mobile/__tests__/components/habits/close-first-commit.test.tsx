@@ -8,6 +8,7 @@ import { newHabitDetailClient, server, settle, startHabitDetailApi, stopHabitDet
 import { PushNotificationsProvider } from '@/hooks/use-push-notifications'
 import { HabitList } from '@/components/habit-list'
 import { DIAL_REACH } from '@orbit/shared/utils'
+import { CreateHabitModal } from '@/components/habits/create-habit-modal'
 import { HabitDetailScreen } from '@/components/habits/habit-detail-screen'
 import { DestinationTabBar } from '@/components/navigation/destination-tab-bar'
 import HabitCreateRoute from '@/app/habits/new'
@@ -99,6 +100,12 @@ describe('the first commit of the close control, with 30 habits on Today under t
     expect(renders.counts.HabitDetailContent ?? 0).toBeLessThanOrEqual(1)
     expect(commits.list).toBe(0)
     expect(commits.tabBar).toBe(0)
+  })
+
+  it('builds no form of a new habit while the list and the habit page open', async () => {
+    await mountPushed(<HabitDetailScreen habitId={server.detail.id} date={today} fromToday />, 'HabitDetailContent')
+
+    expect(tree!.root.findAllByType(CreateHabitModal)).toHaveLength(0)
   })
 
   it('renders the create screen at most once and renders no list or tab bar', async () => {

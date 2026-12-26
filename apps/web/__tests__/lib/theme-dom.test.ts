@@ -310,6 +310,11 @@ describe('theme crossfade', () => {
 })
 
 describe('the paper of the menu beside a page', () => {
+  it('ends each selector in one attribute, so the browser never tries it on every element of the page', () => {
+    const ends = postcss.parse(resolveWebPaperCss()).nodes.flatMap((node) => node.type === 'rule' ? node.selectors : [])
+    expect(ends.filter((selector) => /:(?:is|where)\([^()]*\)$/.test(selector))).toEqual([])
+  })
+
   afterEach(() => { document.body.innerHTML = '' })
   const orange = () => {
     const rule = postcss.parse(resolveWebPaperCss()).nodes.find((node): node is Rule => node.type === 'rule' && node.selector.includes('[data-shell-sidebar]'))!

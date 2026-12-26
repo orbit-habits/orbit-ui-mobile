@@ -3,7 +3,7 @@ import type { SuggestedSubHabit } from '../types/chat'
 import { createBreakdownDrafts } from './breakdown-suggestion-core'
 import type { StateHook } from './state-adapter'
 
-interface BreakdownCardAdapters {
+export interface BreakdownCardAdapters {
   useCallback: <Callback extends (...args: never[]) => unknown>(callback: Callback, dependencies: readonly unknown[]) => Callback
   useState: StateHook
   useChatStore: <Value>(select: (state: ChatStoreState) => Value) => Value

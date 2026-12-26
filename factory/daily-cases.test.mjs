@@ -1,24 +1,22 @@
 import assert from "node:assert/strict"
 import { spawnSync } from "node:child_process"
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import { after, before, test } from "node:test"
 import { fileURLToPath } from "node:url"
 import { context, psql, TEST_CODE } from "./app.mjs"
 
-// The factory turns the failed AI turns of production into a pull request once a day (orbit-habits/orbit-tickets#3023), here
-// on the real API and database of a slot. web1 is the account that the setting names, web0 is the admin, and web2 is no admin.
-// The origin of the pull request is a local bare repository with the commit of this checkout as `main`, and GitHub is the
-// only stand-in: it records the pull request that the step asks for.
+// The factory keeps the failed AI turns of production as conversations of the evaluation once a day (orbit-habits/orbit-tickets#3023,
+// #3070), here on the real API and database of a slot. web1 is the account that the setting names, web0 is the admin, and web2 is no admin.
 const here = dirname(fileURLToPath(import.meta.url))
-const ui = join(here, "..")
 const { ports, api: apiCheckout } = context()
 const origin = `http://localhost:${ports.api}`
 const NAMED = "web1@orbit.test"
 const ADMIN = "web0@orbit.test"
 const OTHER = "web2@orbit.test"
-const REFUSED = "Rename a habit that is gone"
+// The model calls a change that the server refuses, so the server records the turn as failed.
+const FAILED = "Rename a habit that is gone"
 const DAY = 86_400_000
 
 const missing = !existsSync(join(apiCheckout, "src", "Orbit.Api")) ? "the API checkout is not next to this one"
@@ -27,11 +25,8 @@ const missing = !existsSync(join(apiCheckout, "src", "Orbit.Api")) ? "the API ch
 const scratch = mkdtempSync(join(tmpdir(), "daily-cases-"))
 const root = join(scratch, "factory")
 process.env.ORBIT_FACTORY_ROOT = root
-for (const [name, value] of [["NAME", "Orbit factory test"], ["EMAIL", "factory@orbit.test"]]) {
-  process.env[`GIT_AUTHOR_${name}`] = value
-  process.env[`GIT_COMMITTER_${name}`] = value
-}
-const { BRANCH, CASES_FILE, dailyCases } = await import("./daily-cases.mjs")
+const { dailyCases } = await import("./daily-cases.mjs")
+const { failedConversations } = await import("../evals/ai/failed-turns.mjs")
 
 const must = (program, args, options = {}) => {
   const run = spawnSync(program, args, { encoding: "utf8", ...options })
@@ -64,38 +59,7 @@ const signIn = async (email) => {
 
 const idOf = (email) => psql(`SELECT "Id" FROM "Users" WHERE "Email" = '${email}'`, ports.database)
 
-/** One origin of the ui repository: `main` is the commit of this checkout, and the objects are the ones of this checkout. */
-function repository() {
-  const folder = mkdtempSync(join(scratch, "repo-"))
-  const bare = join(folder, "origin.git")
-  must("git", ["init", "-q", "--bare", bare])
-  writeFileSync(join(bare, "objects", "info", "alternates"), `${join(must("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"], { cwd: ui }), "objects")}\n`)
-  must("git", ["update-ref", "refs/heads/main", must("git", ["rev-parse", "HEAD"], { cwd: ui })], { cwd: bare })
-  const source = join(folder, "source")
-  must("git", ["clone", "-q", "--shared", "--no-checkout", bare, source])
-  return { bare, source }
-}
-
-const show = (bare, ref) => spawnSync("git", ["show", `${ref}:${CASES_FILE}`], { cwd: bare, encoding: "utf8" })
-const caseCount = (text) => text.match(/failedTurn: /g)?.length ?? 0
 const logLines = () => (existsSync(join(root, "logs", "factory.log")) ? readFileSync(join(root, "logs", "factory.log"), "utf8").trim().split("\n").filter(Boolean) : [])
-const prepare = async (folder) => symlinkSync(join(ui, "node_modules"), join(folder, "node_modules"))
-
-/** GitHub: the pull request that the step opens, and the open pull request of the branch when it lists one. */
-function github() {
-  const created = []
-  return {
-    created,
-    gh: async (args) => {
-      if (args[0] === "pr" && args[1] === "list") return JSON.stringify(created.map((url) => ({ url })))
-      if (args[0] === "pr" && args[1] === "create") {
-        created.push(`https://github.com/orbit-habits/orbit-ui-mobile/pull/${created.length + 1}`)
-        return created.at(-1)
-      }
-      throw new Error(`unexpected gh ${args.join(" ")}`)
-    },
-  }
-}
 
 let admin
 let other
@@ -119,11 +83,8 @@ after(async () => {
   factory("up", "web")
 })
 
-test("the daily step opens one pull request with one new case for one failed turn, and a second run on the same record adds nothing", { skip: missing }, async () => {
-  const { bare, source } = repository()
-  const { created, gh } = github()
-  const main = show(bare, "main").stdout
-  const run = (now) => dailyCases({ now, origin, source, prepare, gh, readParameter: () => admin.refreshToken })
+test("one failed turn becomes one conversation of the evaluation, and a second run on the same record adds nothing", { skip: missing }, async () => {
+  const run = (now) => dailyCases({ now, origin, readParameter: () => admin.refreshToken })
   const start = Date.now()
 
   // The reset of the account removes the records that an earlier run left in this database.
@@ -132,47 +93,27 @@ test("the daily step opens one pull request with one new case for one failed tur
   for (const path of ["onboarding", "tour", "import-prompt/dismiss"]) await call("PUT", `profile/${path}`, named)
   assert.equal((await call("POST", "habits", named, { title: "Walk", frequencyUnit: "Day", frequencyQuantity: 1 })).status, 201)
 
-  const quiet = await run(start)
-  assert.match(quiet, /0 case\(s\) added\. No pull request\./)
-  assert.deepEqual(created, [], "a day with no failed turn opens no pull request")
-  assert.notEqual(show(bare, BRANCH).status, 0, "a day with no failed turn pushes no branch")
+  assert.equal(await run(start), "failed turn cases: 0 new.")
   const saved = JSON.parse(readFileSync(join(root, "state", "admin-session.json"), "utf8")).refreshToken
   assert.ok(saved && saved !== admin.refreshToken, "the factory keeps the refresh token that replaced the given one")
 
   const form = new FormData()
-  form.set("message", REFUSED)
-  const turn = await call("POST", "chat/stream", named, form)
-  assert.match(turn.text, /I could not prepare that change yet/)
+  form.set("message", FAILED)
+  assert.equal((await call("POST", "chat/stream", named, form)).status, 200)
 
   assert.equal(await run(start + DAY / 2), null, "the step runs once a day")
-  const opened = await run(start + DAY)
-  assert.match(opened, /1 failed turn\(s\) read, 1 case\(s\) added\. Opened https:\/\/github\.com\/orbit-habits\/orbit-ui-mobile\/pull\/1\./)
-  assert.equal(created.length, 1)
-  const branch = show(bare, BRANCH)
-  assert.equal(branch.status, 0, branch.stderr)
-  assert.equal(caseCount(branch.stdout), caseCount(main) + 1, "the branch holds one new case")
-  assert.ok(branch.stdout.includes(JSON.stringify(REFUSED)), "the message of the failed turn is the phrasing of the case")
-  assert.ok(branch.stdout.trimEnd().endsWith(`pt-BR: []`), "the case comes at the end of the file")
-  assert.match(branch.stdout, /^failedTurnsAfter: "/m, "the file holds the time of the record that it took")
-  const head = must("git", ["rev-parse", BRANCH], { cwd: bare })
-  assert.equal(must("git", ["rev-parse", `${BRANCH}^`], { cwd: bare }), must("git", ["rev-parse", "main"], { cwd: bare }), "the branch is one commit on main")
-
-  const again = await run(start + 2 * DAY)
-  assert.match(again, /1 case\(s\) added\. https:\/\/github\.com\/orbit-habits\/orbit-ui-mobile\/pull\/1 already holds them\./)
-  assert.equal(created.length, 1, "the open pull request already holds the record")
-  assert.equal(must("git", ["rev-parse", BRANCH], { cwd: bare }), head)
-
-  must("git", ["update-ref", "refs/heads/main", head], { cwd: bare })
-  const merged = await run(start + 3 * DAY)
-  assert.match(merged, /0 case\(s\) added\. No pull request\./, "a record that main took is never taken again")
-  assert.equal(created.length, 1)
-  assert.equal(must("git", ["rev-parse", BRANCH], { cwd: bare }), head)
+  assert.equal(await run(start + DAY), "failed turn cases: 1 new.")
+  const [kept] = failedConversations()
+  assert.deepEqual(kept.say, [FAILED], "the message of the person is the message of the conversation")
+  assert.deepEqual(kept.who.habits.map(({ title, unit, every }) => ({ title, unit, every })), [{ title: "Walk", unit: "Day", every: 1 }], "the account of the conversation holds the habits of the person")
+  assert.equal(await run(start + 2 * DAY), "failed turn cases: 0 new.", "a record is never taken twice")
+  assert.equal(failedConversations().length, 1)
 
   const log = logLines()
-  assert.deepEqual(log.map((line) => line.replace(/^\S+ \S+ /, "")), [quiet, opened, again, merged], "each run writes one line")
+  assert.equal(log.length, 3, "each run writes one line")
   const tokens = [admin.refreshToken, admin.token, JSON.parse(readFileSync(join(root, "state", "admin-session.json"), "utf8")).refreshToken]
   assert.ok(tokens.every((token) => !log.join("\n").includes(token)), "no token reaches the log")
-  assert.ok(!existsSync(join(root, "runs", "failed-turn-cases")), "the step removes its checkout")
+  assert.ok(!log.join("\n").includes(FAILED), "no word of the person reaches the log")
 })
 
 test("a run with no access, or with an API that fails, writes one line to the log and throws nothing", { skip: missing }, async () => {
@@ -180,19 +121,13 @@ test("a run with no access, or with an API that fails, writes one line to the lo
     { name: "no access", options: { root: join(scratch, "none"), readParameter: () => null }, line: /failed turn cases stopped: no admin access: give the refresh token of an admin/ },
     { name: "a refused token", options: { root: join(scratch, "refused"), readParameter: () => "not-a-refresh-token" }, line: /failed turn cases stopped: no admin access/ },
     { name: "an API that is down", options: { root: join(scratch, "down"), origin: "http://localhost:9", readParameter: () => other.refreshToken }, line: /failed turn cases stopped: the admin session refresh did not reach the API/ },
-    { name: "an account that is no admin", options: { root: join(scratch, "forbidden"), readParameter: () => other.refreshToken }, line: /failed turn cases stopped: failed-turns\.mjs stopped: Error: The failed turn read answered HTTP 403\./ },
+    { name: "an account that is no admin", options: { root: join(scratch, "forbidden"), readParameter: () => other.refreshToken }, line: /failed turn cases stopped: The read of the failed turns answered 403\./ },
   ]
   for (const { name, options, line } of cases) {
-    const { bare, source } = repository()
-    const { created, gh } = github()
     mkdirSync(options.root, { recursive: true })
     const before = logLines().length
-    const outcome = await dailyCases({ origin, source, prepare, gh, ...options })
-    assert.match(outcome, line, name)
+    assert.match(await dailyCases({ origin, ...options }), line, name)
     assert.equal(logLines().length, before + 1, `${name} writes one line`)
     assert.match(logLines().at(-1), line, name)
-    assert.deepEqual(created, [], `${name} opens no pull request`)
-    assert.notEqual(show(bare, BRANCH).status, 0, `${name} pushes no branch`)
-    assert.ok(!existsSync(join(options.root, "runs", "failed-turn-cases")), `${name} leaves no checkout`)
   }
 })

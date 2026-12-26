@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { MarketingConsentPrompt } from '@/components/marketing-consent/marketing-consent-prompt'
 import { useUIStore } from '@/stores/ui-store'
-import { useReferralPromptStore } from '@/stores/referral-prompt-store'
+import { useEngagementPromptStore } from '@/stores/referral-prompt-store'
 import { MARKETING_CONSENT_MILESTONE_KEY } from '@orbit/shared/stores'
 import { PromptMoment } from '@/components/pro/prompt-moment'
 
@@ -79,7 +79,7 @@ function findByType(tree: RenderedTree, typeName: unknown) {
 }
 
 function resetStores() {
-  useReferralPromptStore.setState({
+  useEngagementPromptStore.setState({
     promptedMilestoneKeys: [],
     lastPromptedAtIso: null,
     homeEntryDismissed: false,
@@ -117,7 +117,7 @@ describe('MarketingConsentPrompt (mobile)', () => {
   async function renderArmed() {
     const tree = await render()
     await TestRenderer.act(async () => {
-      useReferralPromptStore
+      useEngagementPromptStore
         .getState()
         .armConsentPrompt(MARKETING_CONSENT_MILESTONE_KEY)
       await Promise.resolve()
@@ -139,7 +139,7 @@ describe('MarketingConsentPrompt (mobile)', () => {
   it('does not render when a different kind is armed', async () => {
     const tree = await render()
     await TestRenderer.act(async () => {
-      useReferralPromptStore.getState().armReferralPrompt('level-3')
+      useEngagementPromptStore.getState().armReferralPrompt('level-3')
       await Promise.resolve()
     })
     await settle()
@@ -153,7 +153,7 @@ describe('MarketingConsentPrompt (mobile)', () => {
     await settle()
 
     expect(findByType(tree, PromptMoment)).toHaveLength(1)
-    expect(useReferralPromptStore.getState().promptedMilestoneKeys).toContain(
+    expect(useEngagementPromptStore.getState().promptedMilestoneKeys).toContain(
       MARKETING_CONSENT_MILESTONE_KEY,
     )
   })
@@ -201,7 +201,7 @@ describe('MarketingConsentPrompt (mobile)', () => {
     const tree = await renderArmed()
     await settle()
     expect(findByType(tree, PromptMoment)).toHaveLength(0)
-    expect(useReferralPromptStore.getState().promptedMilestoneKeys).not.toContain(MARKETING_CONSENT_MILESTONE_KEY)
+    expect(useEngagementPromptStore.getState().promptedMilestoneKeys).not.toContain(MARKETING_CONSENT_MILESTONE_KEY)
 
     await TestRenderer.act(async () => {
       useUIStore.getState().unregisterOpenOverlay('already-open')

@@ -246,7 +246,7 @@ export default function UpgradeScreen() {
     content = <UpgradeWait known={Boolean(status)} top={top} onStayFree={stayFree} />
   } else if (model.state === 'load-failed') {
     content = (
-      <MomentScreen announce="alert" top={top} title={splitTitle(t('upgrade.orbitLine.billingError'))} scene={{ act: 'tumble', options: { target: 'sky' } }}
+      <MomentScreen announce="alert" top={top} title={splitTitle(t('upgrade.orbitLine.billingError'))} line={t('upgrade.billing.errorNext')} scene={{ act: 'tumble', options: { target: 'sky' } }}
         ways={<RetryWay label={t('upgrade.billing.retry')} onRetry={() => { void Promise.all([refetchStatus(), refetchBilling(), refetchPlans()]) }} />} />
     )
   } else if (lapsedNoticeStatus) {

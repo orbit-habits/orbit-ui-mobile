@@ -10,6 +10,7 @@ import { MomentScreen } from '@/components/kit/screens'
 import { TopBar } from '@/components/kit/top-bar'
 import { Fact, Facts } from '@/components/kit/facts'
 import { Caption, ErrorText } from '@/components/kit/words'
+import { RetryWay } from '@/components/kit/ways'
 import { PillButton } from '@/components/ui/pill-button'
 import { Share2 } from '@/components/ui/icons'
 
@@ -23,9 +24,25 @@ export function ReferralDrawer({ open, onClose }: Readonly<ReferralDrawerProps>)
   return open ? <ReferralDrawerContent onClose={onClose} /> : null
 }
 
+function ReferralFacts({ isLoading, isError, stats }: Readonly<Pick<ReturnType<typeof useReferral>, 'isLoading' | 'isError' | 'stats'>>) {
+  const { t } = useTranslation()
+  if (isLoading) return <View testID="referral-loading" accessible accessibilityRole="progressbar" accessibilityLabel={t('common.loading')} accessibilityState={{ busy: true }}><Caption>{t('common.loading')}</Caption></View>
+  if (isError) return <ErrorText>{t('referral.drawer.loadError')}</ErrorText>
+  if (!stats) return null
+  return (
+    <>
+      <Facts>
+        <Fact value={`${stats.successfulReferrals} / ${stats.maxReferrals}`} label={t('referral.drawer.completed')} />
+        {stats.pendingReferrals > 0 ? <Fact value={String(stats.pendingReferrals)} label={t('referral.drawer.pending')} /> : null}
+      </Facts>
+      <Caption>{t('referral.reward.eligibility')}</Caption>
+    </>
+  )
+}
+
 function ReferralDrawerContent({ onClose }: Readonly<Pick<ReferralDrawerProps, 'onClose'>>) {
   const { t } = useTranslation()
-  const { stats, referralUrl, isLoading, isError, error } = useReferral()
+  const { stats, referralUrl, isLoading, isError, isFetching, refetch } = useReferral()
   const [copied, setCopied] = useState(false)
   const [failedAction, setFailedAction] = useState<'copy' | 'share' | null>(null)
   const isLoaded = !isLoading && !isError
@@ -70,22 +87,12 @@ function ReferralDrawerContent({ onClose }: Readonly<Pick<ReferralDrawerProps, '
         max={44}
         line={isLoaded && stats ? t(REFERRAL_REWARD_COPY_KEYS[reward.kind].rewardKey, reward.values) : undefined}
         scene={{ act: 'present', options: { target: 'sky' } }}
-        ways={isLoaded ? <>
+        ways={isError ? <RetryWay label={t('common.retry')} loading={isFetching} onRetry={() => void refetch()} /> : isLoaded ? <>
           <PillButton leadingIcon={<Share2 size={20} strokeWidth={2} />} onClick={() => void shareLink()}>{t('referral.drawer.share')}</PillButton>
           <PillButton variant="ghost" onClick={() => void copyLink()}>{copied ? t('referral.drawer.linkCopied') : t('referral.drawer.copyLink')}</PillButton>
         </> : undefined}
       >
-        {isLoading ? <View testID="referral-loading" accessible accessibilityRole="progressbar" accessibilityLabel={t('common.loading')} accessibilityState={{ busy: true }}><Caption>{t('common.loading')}</Caption></View> : null}
-        {isError ? <ErrorText>{error.message}</ErrorText> : null}
-        {isLoaded && stats ? (
-          <>
-            <Facts>
-              <Fact value={`${stats.successfulReferrals} / ${stats.maxReferrals}`} label={t('referral.drawer.completed')} />
-              {stats.pendingReferrals > 0 ? <Fact value={String(stats.pendingReferrals)} label={t('referral.drawer.pending')} /> : null}
-            </Facts>
-            <Caption>{t('referral.reward.eligibility')}</Caption>
-          </>
-        ) : null}
+        <ReferralFacts isLoading={isLoading} isError={isError} stats={stats} />
         {isLoaded ? <Caption>{referralUrl}</Caption> : null}
         {failedAction ? <ErrorText>{t('referral.drawer.actionFailed')}</ErrorText> : null}
       </MomentScreen>

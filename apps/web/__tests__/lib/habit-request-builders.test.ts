@@ -1,12 +1,6 @@
 import { describe, it, expect } from 'vitest'
-import {
-  buildCreateHabitRequest,
-  buildSubHabitRequest,
-  buildUpdateHabitRequest,
-  type HabitFormData,
-} from '@/lib/habit-request-builders'
 import { createMockHabit } from '@orbit/shared/__tests__/factories'
-import { buildEditHabitFormState } from '@orbit/shared/utils'
+import { buildEditHabitFormState, buildCreateHabitRequest, buildSubHabitRequest, buildUpdateHabitRequest, type HabitFormData } from '@orbit/shared/utils'
 
 function makeFormData(overrides: Partial<HabitFormData> = {}): HabitFormData {
   return {

@@ -14,7 +14,11 @@
  *
  * Production takes only what staging has, because a person can test that and each release workflow refuses any other commit.
  * The order is API, web, landing, Android, iPhone. Each step starts its GitHub workflow, waits for the result and reads the
- * version that the service then serves. The first failure stops the rest. Android and iPhone carry one version and one commit.
+ * version that the service then serves. The first failure stops the rest. Android and iPhone carry one version and one commit:
+ * the newest commit that both phones had on staging, so a staging release that runs at the same time stops nothing.
+ *
+ * The App Store reviews one version at a time. While it does, Android goes out and the iPhone waits. A later night sends the
+ * iPhone the version that Android has, or both take a newer one.
  *
  * Render suspends the free staging services when the free hours of the month end: https://render.com/docs/free
  * Then the web takes the commit that both phones have on staging, and the release records the reason. The API waits.
@@ -22,11 +26,11 @@
 import { execFileSync } from "node:child_process"
 import { resolve } from "node:path"
 import { fileURLToPath } from "node:url"
-import { liveHold, passedCommits, stateDirectory } from "../tools/lib/eval-hold.mjs"
-import { REPOSITORIES, TEST_PATH, TICKETS, config, say as log, sleep } from "./shared.mjs"
+import { passedCommits, stateDirectory } from "./gate.mjs"
+import { REPOSITORIES, TEST_PATH, config, say as log, sleep } from "./shared.mjs"
 
-/** The API paths that change what the assistant reads or does. Production takes them only after the evaluation passed on staging. */
-const AI = /^src\/(Orbit\.Application\/Chat\/|Orbit\.Infrastructure\/AI\/|Orbit\.Infrastructure\/Services\/(Prompts\/|SystemPromptBuilder|AiIntentService|Agent(Catalog|Operation)|Pending|Conversation|ModelToolPayload))/
+/** The API paths that change what the assistant reads or does. Production takes them only after the evaluation passed. */
+const AI = /^src\/(Orbit\.Api\/(appsettings\.json|Controllers\/(Ai|Chat)Controller)|Orbit\.Application\/(Chat|Common)\/|Orbit\.Infrastructure\/AI\/|Orbit\.Infrastructure\/Services\/(Prompts\/|SystemPromptBuilder|AiIntentService|Agent(Catalog|Operation)|Pending|Conversation|ModelToolPayload))/
 const APP = /^(apps\/mobile|packages\/shared)\//
 export const SERVICES = [
   {
@@ -95,14 +99,33 @@ export function evaluated(target, passed, compare) {
 
 const compareOf = (repository) => (from, to) => api(`repos/${repository}/compare/${from}...${to}`, "{status: .status, files: [.files[]?.filename]}")
 
-/** The commit of the app that staging has on Android and on the iPhone. Null when the two differ. */
+/**
+ * The newest commit of the app that staging had on Android and on the iPhone, from the records, newest first. A staging release
+ * that still builds the iPhone, or an iPhone build that failed, leaves the two phones on different commits for a while, and then
+ * production takes the last commit that both phones had (#3117). Null when the phones never shared a commit on staging.
+ */
 export function stagedApp(android, ios) {
-  const [play, apple] = [android, ios].map((entries) => entries.find((entry) => entry.environment === "staging")?.sha ?? null)
-  return play === apple ? play : null
+  const apple = new Set(ios.filter((entry) => entry.environment === "staging").map((entry) => entry.sha))
+  return android.find((entry) => entry.environment === "staging" && apple.has(entry.sha))?.sha ?? null
 }
 
 /** The commit that production takes, or null when the service waits. `staged` is null when Render suspended the staging service. */
 export const productionTarget = ({ name, staged, app }) => staged ?? (name === "web" ? app : null)
+
+/** The step of `ios-release.yml` that stops the run while the App Store reviews an older version. */
+export const REVIEW_STEP = "Refuse while a version waits for App Store review"
+
+/**
+ * What the phones take in one environment, or null when both have the app. An iPhone that missed the version of Android takes
+ * that version from the same commit. `changed(from, to)` tells if the app differs between two commits.
+ */
+export function phonePlan({ android, ios, environment, app, changed }) {
+  const [play, apple] = [android, ios].map((entries) => entries.find((entry) => entry.environment === environment))
+  const next = nextMobile(android.map((entry) => entry.payload), ios.map((entry) => entry.payload))
+  if (!play || changed(play.sha, app)) return { sha: app, ...next }
+  if (!apple || changed(apple.sha, play.sha)) return { sha: play.sha, version: play.payload.app_version, code: null, build: next.build }
+  return null
+}
 
 /** The next shared version and the build counters, from the records of the past releases. */
 export function nextMobile(android, ios) {
@@ -195,18 +218,9 @@ export function readDeployments() {
       .map(({ environment, at }) => ({ environment, at: Date.parse(at) })))
 }
 
-/** Why the phones wait, or null. The App Store must approve the version of the ticket before another phone release starts. */
-export function phoneHold(ticketState, { phonesWaitFor } = rulesOf()) {
-  return ticketState === "closed" ? null : `the App Store has not approved 1.3.220 yet (#${phonesWaitFor} is ${ticketState ?? "unreadable"})`
-}
-
-const ticketState = (number) => {
-  try {
-    return gh("api", `repos/${TICKETS}/issues/${number}`, "--jq", ".state")
-  } catch {
-    return null
-  }
-}
+/** True when the run of the iPhone stopped only because the App Store reviews an older version. */
+const inReview = ({ repository, id }) =>
+  api(`repos/${repository}/actions/runs/${id}/jobs`, '[.jobs[].steps[]? | select(.conclusion == "failure") | .name]').includes(REVIEW_STEP)
 
 /** Releases to one environment and returns a line for each step. */
 export async function release(environment, { dryRun = false, say = console.log, critical = null, now = Date.now() } = {}) {
@@ -223,6 +237,10 @@ export async function release(environment, { dryRun = false, say = console.log, 
   const records = (task) => api(`repos/${REPOSITORIES.ui}/deployments?task=${task}&per_page=100`, "[.[] | {sha, environment, payload}]")
   const [android, ios] = [records("android-release"), records("ios-release")]
   const app = environment === "production" ? stagedApp(android, ios) : greenCommit(SERVICES[1])
+  if (environment === "production" && app) {
+    const [play, apple] = [android, ios].map((entries) => entries.find((entry) => entry.environment === "staging").sha)
+    if (play !== app || apple !== app) say(`release production: staging has ${play.slice(0, 10)} on Android and ${apple.slice(0, 10)} on the iPhone, so the phones take ${app.slice(0, 10)}, the newest commit that both had on staging`)
+  }
   for (const service of SERVICES) {
     const live = await servedCommit(service.origins[environment])
     if (live === null && environment === "production") throw new Error(`Render suspended ${service.name} on production`)
@@ -233,13 +251,9 @@ export async function release(environment, { dryRun = false, say = console.log, 
       continue
     }
     if (!brings(service.repository, service.paths, live, target)) continue
-    if (service.name === "api" && environment === "staging" && liveHold(stateDirectory(), Date.now())) {
-      tell("api waits, because an evaluation of the AI runs on staging")
-      continue
-    }
     // Only the API waits. The web and the phones that do not need the new API code go out.
     if (service.name === "api" && environment === "production" && brings(service.repository, AI, live, target) && !evaluated(target, passedCommits(stateDirectory()), compareOf(service.repository))) {
-      tell(`api waits, because the AI changed and ${target.slice(0, 10)} has no passing evaluation. Run the ai-eval skill on staging, then release again`)
+      tell(`api waits, because the AI changed and ${target.slice(0, 10)} has no passing evaluation. Run node factory/evaluate.mjs on that commit, then release again`)
       continue
     }
     if (!dryRun) {
@@ -251,26 +265,25 @@ export async function release(environment, { dryRun = false, say = console.log, 
     tell(`${service.name} ${live.slice(0, 10)} to ${target.slice(0, 10)}`)
   }
 
-  if (environment === "production") {
-    const held = phoneHold(ticketState(rulesOf().phonesWaitFor))
-    if (held) {
-      tell(`the phones wait: ${held}`)
-      return done
-    }
-  }
-  if (!app) throw new Error("staging has two commits of the app, one on Android and one on the iPhone. Release staging first.")
-  const live = android.find((entry) => entry.environment === environment)?.sha
-  if (live && !brings(REPOSITORIES.ui, APP, live, app)) return done
-  const { version, code, build } = nextMobile(android.map((entry) => entry.payload), ios.map((entry) => entry.payload))
+  if (!app) throw new Error("staging never had one commit of the app on both Android and the iPhone. Release staging first.")
+  const plan = phonePlan({ android, ios, environment, app, changed: (from, to) => brings(REPOSITORIES.ui, APP, from, to) })
+  if (plan === null) return done
+  const { version, code, build, sha } = plan
+  let sent = true
   if (!dryRun) {
-    const shared = { app_version: version, source_sha: app }
-    const play = start(REPOSITORIES.ui, "android-release.yml", { ...shared, android_version_code: code, track: TRACKS[environment] })
+    const shared = { app_version: version, source_sha: sha }
+    const play = code === null ? null : start(REPOSITORIES.ui, "android-release.yml", { ...shared, android_version_code: code, track: TRACKS[environment] })
     // The iPhone workflow looks for an Android run whose title already carries the version.
-    await sleep(60_000)
+    if (play) await sleep(60_000)
     const apple = start(REPOSITORIES.ui, "ios-release.yml", { ...shared, build_number: build, variant: environment })
-    await Promise.all([passed(play), passed(apple)])
+    const reviewed = passed(apple).catch((error) => {
+      if (!inReview(apple)) throw error
+      sent = false
+    })
+    await Promise.all([play && passed(play), reviewed])
   }
-  tell(`Android ${version} (${code}) and iPhone ${version} (${build}) at ${app.slice(0, 10)}`)
+  if (code !== null) tell(`Android ${version} (${code}) at ${sha.slice(0, 10)}`)
+  tell(sent ? `iPhone ${version} (${build}) at ${sha.slice(0, 10)}` : `iPhone waits, because the App Store still reviews an older version. It takes ${version} or a newer one after that`)
   return done
 }
 

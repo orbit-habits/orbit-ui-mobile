@@ -6,33 +6,40 @@ function hideVisualCopies(content: HTMLElement, name: string) {
   const hidden = new Set<Element>()
   const protectedContent = 'button, a[href], input, select, textarea, [tabindex], [contenteditable="true"], [role]:not([role="none"]):not([role="presentation"]), img[alt]:not([alt=""])'
   const normalizedName = name.replace(/\s+/gu, ' ').trim()
-  const hideStaticContent = (element: Element) => {
-    if (element.getAttribute('aria-hidden') === 'true') return
+  const findCopies = (element: Element, found: Set<Element>) => {
+    if (element.getAttribute('aria-hidden') === 'true' && !hidden.has(element)) return
     if (element.matches(protectedContent) && element.getAttribute('role') !== 'region') return
     const text = element.textContent.replace(/\s+/gu, ' ').trim()
     if (text && normalizedName.includes(text) && !element.matches(protectedContent) && !element.querySelector(protectedContent)) {
+      found.add(element)
+      return
+    }
+    for (const child of element.children) findCopies(child, found)
+  }
+  const show = (keep: ReadonlySet<Element>) => {
+    for (const element of hidden) {
+      if (keep.has(element)) continue
+      element.removeAttribute('aria-hidden')
+      element.removeAttribute('data-personal-text-visual-copy')
+      hidden.delete(element)
+    }
+  }
+  // WHY: each write makes the browser compute the styles of the row again, so a copy that stays hidden is not written again. https://web.dev/articles/reduce-the-scope-and-complexity-of-style-calculations
+  const update = () => {
+    const copies = new Set<Element>()
+    findCopies(content, copies)
+    show(copies)
+    for (const element of copies) {
+      if (hidden.has(element)) continue
       element.setAttribute('aria-hidden', 'true')
       element.setAttribute('data-personal-text-visual-copy', '')
       hidden.add(element)
-      return
     }
-    for (const child of element.children) hideStaticContent(child)
-  }
-  const restore = () => {
-    for (const element of hidden) {
-      element.removeAttribute('aria-hidden')
-      element.removeAttribute('data-personal-text-visual-copy')
-    }
-    hidden.clear()
-  }
-  const update = () => {
-    restore()
-    hideStaticContent(content)
   }
   update()
   const observer = new MutationObserver(update)
   observer.observe(content, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['tabindex', 'role', 'aria-label', 'aria-labelledby', 'alt', 'href', 'contenteditable'] })
-  return () => { observer.disconnect(); restore() }
+  return () => { observer.disconnect(); show(new Set()) }
 }
 
 export function usePersonalTextContentRef(name: string) {

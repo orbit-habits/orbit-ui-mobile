@@ -49,12 +49,12 @@ export function useReminderKindView({ flow, formHelpers, fields }: Readonly<Remi
   return {
     question: t('habits.flow.reminderKind.question'),
     line: null,
-    options: <Answers label={t('habits.flow.reminderKind.question')} value={!enabled ? 'none' : repeat ? 'repeat' : 'scheduled'} onChange={(value) => { if (value === 'none') decline(); else choose(value === 'repeat') }} options={[
+    options: <Answers label={t('habits.flow.reminderKind.question')} value={!enabled ? 'none' : repeat ? 'repeat' : 'scheduled'} onChange={(value, via) => { if (via === 'arrow') return; if (value === 'none') decline(); else choose(value === 'repeat') }} options={[
       ...(isGeneral ? [] : [{ value: 'scheduled', label: t('habits.flow.reminderKind.scheduled') }]),
       { value: 'repeat', label: t('habits.flow.reminderKind.repeat') },
       { value: 'none', label: t('habits.flow.reminder.no') },
     ]} />,
     free: enabled ? <><ReminderPermissionNotice visible={permission.showNotice} t={t} />{editor}</> : undefined,
-    primary: { label: t('habits.flow.continue'), onPress: () => flow.advance() },
+    primary: { next: true, label: t('habits.flow.continue'), onPress: () => flow.advance() },
   }
 }

@@ -78,10 +78,9 @@ vi.mock('@/components/motion/route-transition-shell', () => ({ RouteTransitionSh
 vi.mock('@/hooks/use-profile', () => ({ useProfile: () => ({ profile: state.profile, patchProfile: vi.fn() }) }))
 vi.mock('@/hooks/use-habit-queries', () => {
 
-return { useTotalHabitCount: () => state.count,
+return {
   useHabitCountLoaded: () => ({ count: state.count, isLoaded: state.countLoaded }) }
 })
-vi.mock('@/hooks/use-habits', () => ({ useTotalHabitCount: () => state.count }))
 vi.mock('@/hooks/use-gamification', () => ({
   useGamificationProfile: () => ({ leveledUp: false, newLevel: null, crossedStreakMilestones: [], newAchievements: [] }),
 }))
@@ -105,7 +104,7 @@ vi.mock('@/stores/auth-store', () => ({
   ),
 }))
 vi.mock('@/stores/referral-prompt-store', () => ({
-  useReferralPromptStore: (selector: (value: Record<string, unknown>) => unknown) => selector({
+  useEngagementPromptStore: (selector: (value: Record<string, unknown>) => unknown) => selector({
     armReferralPrompt: vi.fn(), armMilestoneSharePrompt: vi.fn(), armConsentPrompt: vi.fn(),
   }),
 }))

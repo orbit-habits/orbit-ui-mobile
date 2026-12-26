@@ -4,11 +4,16 @@ import type { FlowValueFormat } from './habit-flow'
 import { agreeHourArticle } from './hour-article'
 import { formatHabitMonthDaySchedule } from './month-days'
 import { formatWeekdaySchedule } from './weekday-schedule'
-import { isOnboardingHabitDueToday, ONBOARDING_REMIND_STEP, ONBOARDING_WHAT_STEP, ONBOARDING_WHEN_STEP, type OnboardingSchedule, type OnboardingScheduleMode } from './onboarding'
+import type { AstraAllowance } from './astra-allowance'
+import type { readHabitPhrase } from './habit-phrase-parser'
+import { isOnboardingHabitDueToday, ONBOARDING_DONE_STEP, ONBOARDING_PRO_STEP, ONBOARDING_REMIND_STEP, ONBOARDING_WHAT_STEP, ONBOARDING_WHEN_STEP, type OnboardingRemindState, type OnboardingSchedule, type OnboardingScheduleMode } from './onboarding'
 
 /** The three intro screens, in order: who Orbit is, what it does with the words, and the restart after a miss. */
 export const ONBOARDING_INTRO_SCREENS = ['talk', 'routine', 'restart'] as const
 export type OnboardingIntroScreen = (typeof ONBOARDING_INTRO_SCREENS)[number]
+
+/** The hour that the time question starts with. */
+export const ONBOARDING_DEFAULT_TIME = '08:00'
 
 /** The question steps of the guided onboarding, after the intro. */
 export type OnboardingQuestionStep = 'what' | 'mode' | 'days' | 'quantity' | 'interval' | 'time' | 'summary' | 'remind'
@@ -181,7 +186,7 @@ export function onboardingBackTarget(navigation: OnboardingGuidedNavigation, int
 }
 
 /** The status line key while a request runs: the read of the phrase, the create, or the reminder decision. */
-export function onboardingRunningStatusKey(state: { suggestionPending: boolean; creating: boolean; reminderDecision: string; completionPending: boolean }): string | null {
+export function onboardingRunningStatusKey(state: { suggestionPending: boolean; creating: boolean; reminderDecision: string; completionPending?: boolean }): string | null {
   if (state.suggestionPending) return 'habits.flow.what.reading'
   if (state.creating) return 'onboarding.flow.guided.creating'
   return state.reminderDecision !== 'idle' || state.completionPending ? 'onboarding.flow.guided.remind.pending' : null
@@ -200,3 +205,69 @@ export function formatOnboardingCadence(schedule: OnboardingSchedule, timed: boo
   return agreeHourArticle(translate(cadence.key, { count: cadence.count, days, time: displayTime(schedule.dueTime) }))
 }
 
+export function initialOnboardingStep(finalStepOnly: boolean, resolvingDeferredPush: boolean, resumed: boolean) {
+  if (finalStepOnly) return ONBOARDING_PRO_STEP
+  if (resumed) return ONBOARDING_DONE_STEP
+  return resolvingDeferredPush ? ONBOARDING_REMIND_STEP : ONBOARDING_WHAT_STEP
+}
+
+export type ReminderDecision = 'idle' | 'allowing' | 'declining'
+
+export interface SavedOnboardingHabit { sentence: string; emoji: string; schedule: OnboardingSchedule }
+
+export interface OnboardingDecisionProps {
+  step: number
+  sentence: string
+  locale: 'en' | 'pt-BR'
+  marks: ReturnType<typeof readHabitPhrase>['consumed']
+  isLive: boolean
+  emoji: string
+  schedule: OnboardingSchedule
+  dueTime: string
+  proposed: boolean
+  correcting: boolean
+  atLimit: boolean
+  allowancePeriod?: AstraAllowance['aiMessagesPeriod']
+  allowance: number
+  createFailed: boolean
+  creating: boolean
+  suggestionPending: boolean
+  /** Counts the settled reads of the phrase. A phrase edited from the summary settles with no step change. */
+  phraseReads: number
+  reminderDecision: ReminderDecision
+  reminderState: OnboardingRemindState
+  createdTitle: string
+  onAccount: () => void
+  onSentence: (value: string) => void
+  onContinueWhat: () => void
+  /** A starter fills the phrase and continues in one press. */
+  onStarter: (value: string) => void
+  onCorrect: () => void
+  onToggleDay: (day: string) => void
+  onTime: (value: string) => void
+  onMode: (mode: OnboardingScheduleMode) => void
+  onFrequencyUnit: (unit: FrequencyUnit) => void
+  onQuantity: (quantity: number) => void
+  onIntervalWeeks: (intervalWeeks: number) => void
+  onSave: () => void
+  onAllow: () => void
+  onContinueWithout: () => void
+  onEditSchedule: () => void
+}
+
+export interface GuidedOnboardingCommonProps extends OnboardingDecisionProps {
+  /** The emoji of the habit: the one the model proposed or the one the person chose, or empty. */
+  habitEmoji: string
+  /** True while the emoji is the proposal of the model. A choice of the person clears it. */
+  emojiProposed: boolean
+  onEmoji: (emoji: string) => void
+  offline: boolean
+  /** The current shell notices, such as a failure and the read verification. */
+  notices: React.ReactNode
+  /** Absent while a deferred push registration is recovered. */
+  onBack?: () => void
+  /** Leaves onboarding. Absent once the habit exists. */
+  onSkip?: () => void
+  /** The close after Create did not save the habit. The remind step states it with its own failure. */
+  leaveFailed: boolean
+}

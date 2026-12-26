@@ -5,10 +5,12 @@ import en from '@orbit/shared/i18n/en.json'
 import pt from '@orbit/shared/i18n/pt-BR.json'
 import { makeHeldHabitMessage, makeOneSmallStepCard } from '@orbit/shared/test-support/chat-fixtures'
 import { MessageBubble } from '@/components/chat/message-bubble'
+import { installLayoutStep } from '@/__tests__/support/layout-step'
 import { measureClampedPersonalText } from '../../support/personal-text'
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }))
 afterEach(cleanup)
+const layout = installLayoutStep()
 
 function mount(locale: 'en' | 'pt-BR' = 'en', blocked = false, long = false) {
   const card = makeOneSmallStepCard(locale)
@@ -42,6 +44,7 @@ describe('one small step on web', () => {
     try {
       let card!: ReturnType<typeof makeOneSmallStepCard>
       await act(async () => { card = mount('en', false, true).card })
+      layout()
       expect(screen.getByRole('heading', { name: card.suggestion.goal })).toBeInTheDocument()
       for (const text of [card.suggestion.goal, card.suggestion.step]) {
         const button = screen.getByRole('button', { name: text === card.suggestion.goal ? en.common.showFullText.replace('{name}', text) : text })

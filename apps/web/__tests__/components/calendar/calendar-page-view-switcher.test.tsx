@@ -124,7 +124,6 @@ const calendarDayDetailProps: {
   autoSyncState?: CalendarAutoSyncState
   calendarEventsState?: string
   onRetryCalendarEvents?: () => void
-  onReconnectCalendarEvents?: () => void
   onOpenEvents?: () => void
   onOpenHabit?: (title: string) => void
   onViewPro?: () => void
@@ -296,7 +295,7 @@ vi.mock('@/components/calendar/calendar-stats', () => ({
     Object.assign(calendarStatsProps, props)
     const stats = props.stats as readonly { key: string; value: string | number }[]
     return (
-      <div data-testid="month-stats" data-state={String(props.state)}>
+      <div data-testid="month-stats" data-loading={String(props.loading)}>
         {stats.map((stat) => <span key={stat.key}>{`${stat.key}:${stat.value}`}</span>)}
       </div>
     )
@@ -840,7 +839,7 @@ describe('CalendarPage view switcher', () => {
     toastSuccess.mockClear()
     calendarGridProps.dayMap = undefined
     calendarGridProps.todayKey = undefined
-    calendarStatsProps.state = undefined
+    calendarStatsProps.loading = undefined
     monthQueryState.dayMap = defaultMonthMap()
     monthQueryState.error = null
     monthQueryState.isLoading = false
@@ -866,7 +865,6 @@ describe('CalendarPage view switcher', () => {
     delete calendarDayDetailProps.calendarEvents
     delete calendarDayDetailProps.calendarEventsState
     delete calendarDayDetailProps.onRetryCalendarEvents
-    delete calendarDayDetailProps.onReconnectCalendarEvents
     delete calendarDayDetailProps.onViewPro
     delete calendarDayDetailProps.loggable
     delete calendarDayDetailProps.onEntryChange
@@ -1342,8 +1340,6 @@ describe('CalendarPage view switcher', () => {
 
     expect(calendarDayDetailProps.calendarEventsState).toBe('not-connected')
     expect(calendarDayDetailProps.calendarEvents).toEqual([])
-    act(() => { calendarDayDetailProps.onReconnectCalendarEvents?.() })
-    expect(screen.getByRole('button', { name: 'close-overlay' })).toBeInTheDocument()
     expect(routerPush).not.toHaveBeenCalledWith('/calendar-sync')
   })
 
@@ -1448,7 +1444,7 @@ describe('CalendarPage view switcher', () => {
     fireEvent.pointerDown(screen.getByRole('button', { name: 'calendar.options' }), { button: 0, ctrlKey: false })
     fireEvent.click(screen.getByRole('button', { name: 'calendar.legendTitle' }))
     expect(screen.getByTestId('calendar-legend')).toBeDefined()
-    expect(calendarStatsProps.state).toBe('default')
+    expect(calendarStatsProps.loading).toBe(false)
   })
 
   it('shows a retryable error card when the calendar query fails', () => {

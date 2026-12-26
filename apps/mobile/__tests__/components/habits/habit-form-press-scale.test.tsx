@@ -26,8 +26,6 @@ describe('habit form press scale on mobile', () => {
     expect(MOTION_PRESSABLE_CALLERS).toEqual(expect.arrayContaining([
       'habit-form-fields/habit-emoji-selector.tsx',
       'habit-form-fields/habit-understanding.tsx',
-      'habit-form-fields/reminder-section.tsx',
-      'habit-form-fields/scheduled-reminder-section.tsx',
       'habit-form-fields/tag-editor-row.tsx',
       'habit-form-fields/tag-picker-row.tsx',
       'habit-form-fields/habit-month-days-field.tsx',

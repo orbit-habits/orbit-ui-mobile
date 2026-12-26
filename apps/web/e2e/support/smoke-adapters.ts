@@ -136,7 +136,8 @@ export async function createSmokeHabit(page: Page, title: string, itemType: Smok
   const create = localizedRole(page, 'button', en.nav.createHabit, ptBR.nav.createHabit)
   const emptyCreate = localizedRole(page, 'button', en.habits.createManually, ptBR.habits.createManually)
   await expect(create.or(emptyCreate).filter({ visible: true }).first()).toBeVisible({ timeout: 30_000 })
-  await create.or(emptyCreate).filter({ visible: true }).first().click()
+  // WHY: when Orbit waits on the create button, the middle of the button opens the conversation and the plus at its right creates, so the press goes where the plus is in both looks. https://github.com/orbit-habits/orbit-tickets/issues/3043
+  await create.or(emptyCreate).filter({ visible: true }).first().click({ position: { x: 48, y: 25 } })
   await page.waitForURL(/\/habits\/new/)
   const guidedTitle = localizedRole(page, 'textbox', en.habits.flow.what.label, ptBR.habits.flow.what.label)
   await expect(guidedTitle).toBeVisible({ timeout: 30_000 })

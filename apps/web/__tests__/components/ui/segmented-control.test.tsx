@@ -3,12 +3,15 @@ import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { waitForLazyContent } from '@/__tests__/support/lazy-content'
+import { installLayoutStep } from '@/__tests__/support/layout-step'
 import type { SegmentedControlProps } from '@orbit/shared/contracts/navigation'
 import { NextIntlClientProvider, useTranslations } from 'next-intl'
 import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
 import { useUIStore } from '@/stores/ui-store'
 import { SegmentedControl } from '@/components/ui/segmented-control'
+
+const layout = installLayoutStep()
 
 const options = [
   { value: 'all', label: 'All' },
@@ -290,6 +293,7 @@ it('keeps activeView when selecting in a folded menu and changing locale back to
   useUIStore.setState({ activeView: 'today' })
   const user = userEvent.setup()
   const { rerender } = render(<NextIntlClientProvider locale="en" messages={en}><StoredView /></NextIntlClientProvider>)
+  layout()
   try {
     await user.click(screen.getByRole('button', { name: `${en.habits.viewsLabel}: ${en.habits.viewToday}` }))
     await waitForLazyContent()
@@ -298,6 +302,7 @@ it('keeps activeView when selecting in a folded menu and changing locale back to
     expect(screen.getByRole('button', { name: `${en.habits.viewsLabel}: ${en.habits.viewGeneral}` })).toBeInTheDocument()
     width = 400
     rerender(<NextIntlClientProvider locale="pt-BR" messages={ptBR}><StoredView /></NextIntlClientProvider>)
+    layout()
     expect(screen.getByRole('radio', { name: ptBR.habits.viewGeneral, checked: true })).toBeInTheDocument()
     expect(useUIStore.getState().activeView).toBe('general')
   } finally { geometry.mockRestore(); useUIStore.setState({ activeView: 'today' }) }

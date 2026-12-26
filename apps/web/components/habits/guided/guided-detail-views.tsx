@@ -63,7 +63,7 @@ interface DetailInput {
 
 function useContinue(flow: GuidedFlow) {
   const t = useTranslations()
-  return { label: t('habits.flow.continue'), onPress: () => flow.advance() }
+  return { next: true, label: t('habits.flow.continue'), onPress: () => flow.advance() }
 }
 
 function RepeatCount({ quantity, flexible, unit, locked, labels, controller }: Readonly<{ quantity: number; flexible: boolean; unit: Parameters<GuidedFlow['controller']['setSchedule']>[0] | null; locked: boolean; labels: ReturnType<typeof buildHabitUnderstandingLabels>; controller: GuidedFlow['controller'] }>) {
@@ -79,7 +79,7 @@ function RepeatCount({ quantity, flexible, unit, locked, labels, controller }: R
   }
   return <>
     <NumberStepper value={count} min={1} lessLabel={labels.less} moreLabel={labels.more} unit={flexible && (!unit || unit === 'Week') ? t('habits.form.timesCount', { count }) : undefined} onChange={(next) => { setTyped(null); change(next) }}
-      typing={{ text: typed?.count === count ? typed.text : String(count), label: t(flexible ? 'onboarding.flow.guided.quantity.question' : 'habits.form.frequency'), onText: typeCount }} />
+      typing={{ whole: true, text: typed?.count === count ? typed.text : String(count), label: t(flexible ? 'onboarding.flow.guided.quantity.question' : 'habits.form.frequency'), onText: typeCount }} />
     <Caption>{t('habits.form.unit')}</Caption>
     <Answers label={t('habits.form.unit')} oneLine value={unit} onChange={(next) => controller.setSchedule(next, count, flexible)} options={buildHabitFrequencyUnits({ unitDay: t('habits.form.unitDay'), unitWeek: t('habits.form.unitWeek'), unitMonth: t('habits.form.unitMonth'), unitYear: t('habits.form.unitYear') })} />
   </>
@@ -185,7 +185,7 @@ function useDurationView({ flow, formHelpers }: Readonly<DetailInput>): FlowStep
       else if (value !== 'time') setEnd(endTimeAfter(dueTime, Number(value)) ?? '')
     }} options={[...HABIT_LENGTHS.map((minutes) => ({ value: String(minutes), label: label(minutes), disabled: endTimeAfter(dueTime, minutes) === null })), { value: 'none', label: t('habits.flow.duration.none') }, { value: 'time', label: t('habits.sentence.chooseTime') }]} />,
     free: chosen === 'time' ? <TimeField label={t('habits.form.dueEndTime')} value={toTime24(dueEndTime)} error={error ? t(error) : undefined} onChange={setEnd} onClear={() => setEnd('')} /> : undefined,
-    primary: { label: t('habits.flow.continue'), onPress: () => { if (!error) flow.advance() } },
+    primary: { next: true, label: t('habits.flow.continue'), onPress: () => { if (!error) flow.advance() } },
   }
 }
 
@@ -273,8 +273,9 @@ function useAvoidView({ flow, formHelpers }: Readonly<DetailInput>): FlowStepVie
   return {
     question: t('habits.flow.optional.avoid'),
     line: null,
-    options: <Answers large label={t('habits.flow.optional.avoid')} value={avoid ? 'yes' : 'no'} onChange={(value) => {
+    options: <Answers large label={t('habits.flow.optional.avoid')} value={avoid ? 'yes' : 'no'} onChange={(value, via) => {
       form.setValue('isBadHabit', value === 'yes', { shouldDirty: true })
+      if (via === 'arrow') return
       if (value === 'yes') flow.replace('slipAlert')
       else flow.advance()
     }} options={[{ value: 'yes', label: t('habits.flow.optional.yes') }, { value: 'no', label: t('habits.flow.optional.no') }]} />,
@@ -294,7 +295,7 @@ function useSlipAlertView({ flow, formHelpers, fields }: Readonly<DetailInput>):
     question: t('habits.flow.optional.slipAlert'),
     line: null,
     options: <>
-      <Answers large label={t('habits.flow.optional.slipAlert')} value={enabled ? 'yes' : 'no'} onChange={answer}
+      <Answers large label={t('habits.flow.optional.slipAlert')} value={enabled ? 'yes' : 'no'} onChange={(value, via) => { if (via !== 'arrow') answer(value); else if (hasProAccess) flow.controller.setSlipAlertEnabled(value === 'yes') }}
         options={[{ value: 'yes', label: t('habits.flow.optional.yes'), hint: hasProAccess ? undefined : t('common.proBadge') }, { value: 'no', label: t('habits.flow.optional.no') }]} />
       <Caption>{t('habits.form.slipAlertDescription')}</Caption>
     </>,
@@ -309,9 +310,9 @@ function useEndDateView({ flow, formHelpers }: Readonly<DetailInput>): FlowStepV
   const setEnd = (value: string) => form.setValue('endDate', value, { shouldDirty: true })
   const base = endDateBase(flow.today, form.watch('dueDate') ?? '')
   const chosen = habitEndDateChoice(endDate, base, choosingDay)
-  const choose = (value: string) => {
+  const choose = (value: string, via?: 'arrow') => {
     setChoosingDay(value === 'day')
-    if (value === 'none') { setEnd(''); flow.advance() } else if (value !== 'day' && base) setEnd(endDateAfterMonths(base, Number(value)))
+    if (value === 'none') { setEnd(''); if (via !== 'arrow') flow.advance() } else if (value !== 'day' && base) setEnd(endDateAfterMonths(base, Number(value)))
   }
   return {
     question: t('habits.flow.optional.endDate'),

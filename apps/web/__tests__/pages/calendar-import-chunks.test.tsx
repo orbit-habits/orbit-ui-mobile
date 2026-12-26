@@ -1,10 +1,11 @@
 import { requests, server, settle, startHabitListApi, stopHabitListApi, unexpectedRequests, apiCalls } from '@/__tests__/support/habit-list-api'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { API } from '@orbit/shared'
 import { createMockCalendarSyncEvent } from '@orbit/shared/__tests__/factories'
 import { CalendarImportContent } from '@/components/calendar-sync/calendar-import-content'
+import { advanceAccountGeneration } from '@/lib/session-epoch'
 
 function ImportScreen() {
   return <CalendarImportContent reviewMode={false} initialEventId={null} onClose={() => {}} onGoToHabits={() => {}} />
@@ -40,5 +41,17 @@ describe('calendar import of more than 100 events', () => {
     await settle(client)
     expect(apiCalls('POST', API.habits.bulk).map((req) => (req.body as { habits: unknown[] }).habits.length)).toEqual([100, 1])
     expect(requests.filter((req) => req.method === 'POST')).toHaveLength(2)
+  })
+
+  it('sends no event of the first account after another account signs in', async () => {
+    const create = server.handleWrite!
+    server.handleWrite = (req) => { act(() => advanceAccountGeneration()); return create(req) }
+    const client = new QueryClient()
+    render(<QueryClientProvider client={client}><ImportScreen /></QueryClientProvider>)
+    fireEvent.click(await screen.findByText(/^calendar\.importButton/))
+    await waitFor(() => expect(apiCalls('POST', API.habits.bulk)).toHaveLength(1))
+    await settle(client)
+    expect(apiCalls('POST', API.habits.bulk).map((req) => (req.body as { habits: unknown[] }).habits.length)).toEqual([100])
+    expect(screen.queryByText('calendar.doneTitle')).not.toBeInTheDocument()
   })
 })

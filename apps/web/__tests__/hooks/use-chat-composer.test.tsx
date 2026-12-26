@@ -117,7 +117,6 @@ vi.mock('@/hooks/use-retained-onboarding-guard', async (importOriginal) => ({
 }))
 vi.mock('@/hooks/use-habits', async (importOriginal) => ({
   ...await importOriginal<typeof import('@/hooks/use-habits')>(),
-  useTotalHabitCount: () => 0,
 }))
 vi.mock('@/hooks/use-gamification', () => ({
   useGamificationProfile: () => ({ crossedStreakMilestones: [], newAchievements: [] }),
@@ -165,7 +164,6 @@ vi.mock('@/lib/query-client', () => ({
 vi.mock('@/hooks/use-habit-queries', async (importOriginal) => {
 
 return { ...await importOriginal<typeof import('@/hooks/use-habit-queries')>(),
-  useTotalHabitCount: () => 0,
   useHabits: (filters: HabitsFilter) => { mocks.state.habitFilters.push(filters); return { data: mocks.state.habitData, isError: mocks.state.habitsError } },
   useHabitDetail: () => ({ data: mocks.state.detail, isError: false }) }
 })
@@ -189,8 +187,6 @@ vi.mock('@/hooks/use-speech-to-text', () => ({
 
 vi.mock('@/app/actions/chat', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/app/actions/chat')>()),
-  getCurrentProactiveItem: vi.fn().mockResolvedValue(null),
-  getProactiveItemStatus: vi.fn(),
   reportProactiveOpened: vi.fn(),
   reportProactiveActed: vi.fn(),
   confirmPendingOperation: vi.fn(),
@@ -3626,11 +3622,23 @@ describe('web useChatComposer streaming send', () => {
     expect(isInvalidated(habitKeys.searches())).toBe(true)
     expect(isInvalidated(habitKeys.lists())).toBe(true)
   })
+  it('keeps the actions of a waiting change while the words of an answer come', () => {
+    const translate = mocks.translate
+    onTestFinished(() => { mocks.translate = translate })
+    mocks.translate = createTranslator({ locale: 'en', messages: en })
+    const { result } = renderHook(() => useChatComposer())
+    const actions = () => (['revisePendingOperationForBubble', 'refreshPendingOperationForBubble', 'confirmAndExecutePendingOperation', 'prepareStepUpForBubble', 'verifyStepUpForBubble'] as const).map(name => result.current[name])
+    act(() => { useChatStore.getState().addMessage({ id: 'live', role: 'ai', content: 'One', timestamp: new Date(0) }) })
+    const before = actions()
+    act(() => { useChatStore.getState().appendToMessageContent('live', ' two') })
+    expect(result.current.messages.at(-1)?.content).toBe('One two')
+    actions().forEach((action, index) => expect(action).toBe(before[index]))
+  })
   it('uses the weekly allowance and the server reset in the account timezone', () => {
-    mocks.state.profile = createMockProfile({ hasProAccess: true, aiMessagesUsed: 250, aiMessagesLimit: 250,
+    mocks.state.profile = createMockProfile({ hasProAccess: true, aiMessagesUsed: 100, aiMessagesLimit: 100,
       aiMessagesPeriod: 'week', aiMessagesResetsAt: '2026-11-09T02:00:00Z', timeZone: 'America/Sao_Paulo' })
     const { result } = renderHook(() => useChatComposer())
-    expect(result.current.composerProps.limitReason).toBe('shell.composer.limit.reasonWeekly:{"allowance":250}')
+    expect(result.current.composerProps.limitReason).toBe('shell.composer.limit.reasonWeekly:{"allowance":100}')
     expect(result.current.composerProps.renewalHint).toBe('shell.composer.limit.renewalWeekly:{"day":"Sunday"}')
   })
 

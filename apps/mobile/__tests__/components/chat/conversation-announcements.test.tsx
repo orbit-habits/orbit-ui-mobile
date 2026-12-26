@@ -5,7 +5,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { FlatList, type FlatListProps, type View } from 'react-native'
 import { habitListCardFixture } from '@orbit/shared/test-support/chat-fixtures'
 import type { ChatMessage } from '@orbit/shared/types/chat'
-import type { MessageBubbleProps } from '@orbit/shared/chat'
+import type { BlockAnswerRequest, MessageBubbleProps } from '@orbit/shared/chat'
 import { AstraConversation } from '@/components/chat/conversation'
 import { usePendingOperationExecution } from '@/hooks/use-pending-operation-execution'
 import { renderedText } from '../../support/react-test-renderer'
@@ -45,7 +45,7 @@ function buildChat(): ChatController {
   return {
     threadScroll: createChatThreadScroll(), flatListRef: { current: null }, messages: [], activeSteps: [], canShowFollowUps: false,
     isTyping: false, streamingMessageId: null, showSuggestions: false,
-    sendMessage: vi.fn(), scrollToBottom: vi.fn(), handleBreakdownConfirmed: vi.fn(),
+    sendMessage: vi.fn(), handleBreakdownConfirmed: vi.fn(), blockAnswerInteraction: { isOnline: true, isSending: false, atMessageLimit: false, dailyBudgetReached: false, limitReason: '', allowance: 100, send: vi.fn(), close: vi.fn() }, scrollToBottom: vi.fn(),
     confirmAndExecutePendingOperation: vi.fn(), prepareStepUpForBubble: vi.fn(),
     verifyStepUpForBubble: vi.fn(), composerProps: { suggestions: [] },
   } as unknown as ChatController
@@ -242,6 +242,31 @@ it('announces block-only completion once and keeps the completed trace after the
   expect(order.map(node => node.type === 'MessageBubbleStub' ? 'answer' : 'trace')).toEqual(['answer', 'trace'])
   await act(async () => { tree.update(<AstraConversation chat={chat} />); await Promise.resolve() })
   expect(politeRegions().filter(node => renderedText(node.props.children) === 'chat.replyReady')).toHaveLength(1)
+})
+
+it('renders only the answer that grows while its words come', () => {
+  let reads = 0
+  const settled: ChatMessage = { id: 'settled', role: 'ai', timestamp: new Date(0), get content() { reads++; return 'An old answer' } }
+  const idle = buildChat()
+  const chat = { ...idle, streamingMessageId: 'live', blockAnswerInteraction: { ...idle.blockAnswerInteraction, isSending: true } }
+  const grow = (content: string) => { chat.messages = [settled, { id: 'live', role: 'ai', timestamp: new Date(0), content }] }
+  grow('One')
+  mount(chat)
+  reads = 0
+  for (const words of ['One two', 'One two three', 'One two three four']) { grow(words); update({ ...chat, sendMessage: vi.fn(), handleBreakdownConfirmed: vi.fn(), blockAnswerInteraction: { isOnline: true, isSending: true, atMessageLimit: false, dailyBudgetReached: false, limitReason: '', allowance: 100, send: vi.fn(), close: vi.fn() } }) }
+  const turns = tree.root.findAll(node => node.type === 'MessageBubbleStub')
+  expect((turns.at(-1)!.props.message as ChatMessage).content).toBe('One two three four')
+  expect(reads).toBe(0)
+  const newest = { ...chat, sendMessage: vi.fn(), blockAnswerInteraction: { ...chat.blockAnswerInteraction, send: vi.fn(), close: vi.fn() } }
+  update(newest)
+  const bubble = tree.root.findAll(node => node.type === 'MessageBubbleStub')[0]!.props as unknown as MessageBubbleProps
+  const answer: BlockAnswerRequest = { kind: 'choice', answer: { blockId: 'block', selectedIds: ['a'] }, labels: ['A'] }
+  void bubble.onSendMessage!('Hello')
+  void bubble.blockAnswerInteraction!.send(answer)
+  void bubble.blockAnswerInteraction!.close!('block')
+  expect(newest.sendMessage).toHaveBeenCalledWith('Hello')
+  expect(newest.blockAnswerInteraction.send).toHaveBeenCalledWith(answer)
+  expect(newest.blockAnswerInteraction.close).toHaveBeenCalledWith('block')
 })
 
 const asked: ChatMessage = { id: 'asked', role: 'user', content: 'Como foi minha semana?', timestamp: new Date() }
