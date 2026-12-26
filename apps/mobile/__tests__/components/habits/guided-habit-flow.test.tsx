@@ -826,8 +826,7 @@ describe.each([
     const tree = renderNavigation(<Harness initial={{ dueDate: '2020-01-01' }} />)
     await phrase(tree, locale === 'en' ? 'call mom' : 'ligar para a mãe')
     expect(asks(tree, 'when', flowCopy().when.question)).toBe(true)
-    const ghost = tree.hosts().find((node) => node.props.testID === 'button-primary-sm' && textIn(node) === flowCopy().continue)!
-    await act(async () => { press(ghost); await Promise.resolve(); await Promise.resolve() })
+    await primary(tree)
     expect(asks(tree, 'time', flowCopy().time.question)).toBe(true)
     expect(helpers().form.getValues()).toMatchObject({ dueDate: '2020-01-01' })
     tree.unmount()

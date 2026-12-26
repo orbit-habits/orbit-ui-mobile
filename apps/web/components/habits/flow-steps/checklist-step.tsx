@@ -47,7 +47,7 @@ export function useChecklistStepView(props: Readonly<ChecklistStepProps>): FlowS
       </>
     ),
     leave: pending.leave,
-    primary: { label: t('habits.flow.continue'), onPress: () => pending.leave(onContinue) },
+    primary: { next: true, label: t('habits.flow.continue'), onPress: () => pending.leave(onContinue) },
     secondary: hasItems ? { label: t('habits.form.saveAsTemplate'), icon: ListChecks, onPress: () => setQuestion('save') } : undefined,
   }
 }
