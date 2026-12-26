@@ -56,11 +56,19 @@ export const questionAnswerSchema = z.object({
   freeText: text(500).optional(),
 })
 
+/** The answer that the person sent to a card, as the conversation history returns it. A shape that does not parse leaves the card without it. */
+export const storedBlockAnswerSchema = z.object({
+  selectedIds: z.array(z.string()),
+  freeText: z.string().optional(),
+  answers: z.array(questionAnswerSchema).optional(),
+}).optional().catch(undefined)
+
 export const questionBlockSchema = z.object({
   blockId: z.uuid(),
   questions: z.array(questionSchema).min(1).max(10).refine(values => new Set(values.map(value => value.id)).size === values.length),
   expiresAtUtc: z.iso.datetime(),
   closedAtUtc: z.string().optional(),
+  answer: storedBlockAnswerSchema,
   title: z.string().check(utf16Length('max', 120)).optional(),
   intro: text(500).optional(),
   progress: z.object({ current: z.number().int().nonnegative(), total: z.number().int().positive() }).refine(value => value.current <= value.total).optional(),

@@ -61,7 +61,7 @@ export function AnswerBlock(props: AnswerBlockProps) {
   const skip = useTranslations('chat.question')('skip')
   const [controller] = useState(() => new AnswerBlockController())
   const state = useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getSnapshot)
-  const view = getAnswerBlockView(props, state, t)
+  const view = getAnswerBlockView(props, state, t, locale)
   const root = useRef<HTMLDivElement>(null)
   const submit = () => controller.submit(props, t, locale, focusMovedAwayFrom(root))
   const pendingAnswer = state.acting || (!view.closed && (state.selectedIds.length > 0 || state.freeText.length > 0))

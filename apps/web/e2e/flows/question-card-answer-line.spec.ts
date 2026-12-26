@@ -3,7 +3,7 @@ import { expect, test } from './support'
 
 test.use({ viewport: { width: 360, height: 640 } })
 
-test('an answered question card names only the answer, under the question, and the person says only the answer', async ({ page }) => {
+test('an answered question card names only the answer, under the question, and the person says only the answer, also after a reload', async ({ page }) => {
   test.setTimeout(180_000)
   expect((await page.request.put('/api/calendar/dismiss')).ok()).toBe(true)
   await page.goto('/?astra=open')
@@ -29,4 +29,8 @@ test('an answered question card names only the answer, under the question, and t
   await expect(reopened.getByRole('paragraph').filter({ hasText: 'Tell me what to change.' })).toBeVisible({ timeout: 90_000 })
   await expect(reopened.locator('[data-bubble-role="user"]').last()).toHaveText('Routine')
   await expect(reopened.getByText(/What do you want to build\?\s*Routine/)).toHaveCount(0)
+  const answered = reopened.locator('[data-answer-block="question"]')
+  await expect(answered.getByText(en.chat.choice.answered.replace('{options}', 'Routine'), { exact: true })).toBeVisible()
+  await expect(answered.getByText('What do you want to build?', { exact: true })).toBeVisible()
+  await expect(reopened.getByText(en.chat.choice.closed, { exact: true })).toHaveCount(0)
 })
