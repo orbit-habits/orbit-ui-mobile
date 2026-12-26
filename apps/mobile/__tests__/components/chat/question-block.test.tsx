@@ -128,7 +128,8 @@ it('submits every typed value once, including false and zero, and locks with cho
   await submit()
   expect(context.send).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ kind: 'question', answer: { blockId: block.blockId, selectedIds: [], answers: questionAnswersFixture } }))
   expect(roles('slider')).toHaveLength(0)
-  expect(text()).toContain('Add a reminder?: No')
+  expect(text()).toContain('You chose Morning, Walking, Reading, Swimming, 3, 0 hours, and No')
+  expect(text()).toContain(block.title)
 })
 it('uses primitive accessibility adjustments, native keyboard input and touch dragging on decimal steps', async () => {
   await mount()
@@ -172,9 +173,11 @@ it('formats Android slider limits, selection, announcements and submitted summar
   expect(labels()).toContain('0,15 hours')
   expect(roles('slider')[0]!.props.accessibilityValue).toMatchObject({ now: 0.15, text: '0,15 hours' })
   await submit()
-  expect(context.send).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ labels: ['How long?: 0,15 hours'], answer: { blockId: block.blockId, selectedIds: [], answers: [{ questionId: 'duration', number: 0.15 }] } }))
+  expect(context.send).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ labels: ['0,15 hours'], answer: { blockId: block.blockId, selectedIds: [], answers: [{ questionId: 'duration', number: 0.15 }] } }))
   expect(roles('slider')).toHaveLength(0)
-  expect(text()).toContain('How long?: 0,15 hours')
+  expect(text()).toContain('0,15 hours')
+  expect(text()).toContain('How long?')
+  expect(text()).not.toContain('How long?:')
 })
 it('marks the chosen scale answer with a dot and keeps every scale target at 44 or more', async () => {
   await mount()

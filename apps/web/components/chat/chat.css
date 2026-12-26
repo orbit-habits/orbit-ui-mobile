@@ -64,6 +64,7 @@
 .cv-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 22px; padding-top: 4px; }
 .cv-closed { display: flex; align-items: flex-start; gap: 10px; min-width: 0; margin: 0; color: var(--fg-3); font-size: 15px; }
 .cv-closed:focus { outline: none; }
+.cv-closed-title { margin: 0 0 4px; color: var(--fg-2); font-size: 15px; font-weight: 500; line-height: 1.4; overflow-wrap: anywhere; }
 .cv-made { display: flex; align-items: center; gap: 10px; min-height: 28px; color: var(--primary-text); }
 .cv-made button { flex: none; margin-inline-start: auto; }
 .cv-made b { display: block; flex: 0 1 auto; width: max-content; max-width: 100%; min-width: 0; font-size: 17px; font-weight: 500; color: var(--fg-1); overflow-wrap: anywhere; }

@@ -31,7 +31,7 @@ describe('question block contract and state', () => {
     const request = props.interaction.send.mock.calls[0]![0]
     expect(request).toMatchObject({ kind: 'question', answer: { blockId: block.blockId, selectedIds: [], answers } })
     expect(blockAnswerSchema.parse(JSON.parse(JSON.stringify(request.answer)))).toEqual(request.answer)
-    expect(request.labels).toEqual(['When?: Morning', 'Which activities?: Walking, Reading, and Swimming', 'How much energy?: 3', 'How long?: 0 hours', 'Add a reminder?: No'])
+    expect(request.labels).toEqual(['Morning', 'Walking', 'Reading', 'Swimming', '3', '0 hours', 'No'])
     controller.select(block.questions[0]!, 'evening')
     await controller.submit(props, words, 'en')
     expect(props.interaction.send).toHaveBeenCalledTimes(1)
@@ -76,7 +76,19 @@ describe('question block contract and state', () => {
     const supplied = questionBlockSchema.parse({ ...block, questions: [{ ...block.questions[3], min: 0.05, max: 0.25, step: 0.1 }] })
     expect(formatQuestionNumber(0.15, 'pt-BR')).toBe('0,15')
     expect(formatQuestionNumber(0.00000001, 'pt-BR')).toBe('0,00000001')
-    expect(questionAnswerLabels(supplied, { duration: { questionId: 'duration', number: 0.15 } }, words, 'pt-BR')).toEqual(['How long?: 0,15 hours'])
+    expect(questionAnswerLabels(supplied, { duration: { questionId: 'duration', number: 0.15 } }, words, 'pt-BR')).toEqual(['0,15 hours'])
+  })
+  it('names only the answers, and keeps the question of the answered card as its title', () => {
+    const one = questionBlockSchema.parse({ ...block, title: undefined, questions: [block.questions[0]] })
+    expect(questionAnswerLabels(block, Object.fromEntries(answers.map(answer => [answer.questionId, answer])), words, 'en'))
+      .toEqual(['Morning', 'Walking', 'Reading', 'Swimming', '3', '0 hours', 'No'])
+    expect(questionAnswerLabels(one, { time: { questionId: 'time', selectedIds: [], freeText: '  After work ' } }, words, 'en')).toEqual(['After work'])
+    const answered = { text: 'You chose Morning', answered: true }
+    expect(questionBlockStatus({ block: one, savedAnswer: answered }, new QuestionBlockController().getSnapshot(), words).title).toBe('When?')
+    expect(questionBlockStatus({ block, savedAnswer: answered }, new QuestionBlockController().getSnapshot(), words).title).toBe('Your routine')
+    expect(questionBlockStatus({ block: questionBlockSchema.parse({ ...block, title: undefined }), savedAnswer: answered }, new QuestionBlockController().getSnapshot(), words).title).toBeNull()
+    expect(questionBlockStatus({ block: one, savedAnswer: { text: 'Closed', answered: false } }, new QuestionBlockController().getSnapshot(), words).title).toBeNull()
+    expect(questionBlockStatus({ block: one }, new QuestionBlockController().getSnapshot(), words).title).toBeNull()
   })
   it('retains typed answers through failures and enables only identical recovery at the limit', async () => {
     const controller = new QuestionBlockController()

@@ -56,16 +56,23 @@ export function formatQuestionNumber(value: number, locale: string): string {
   return getNumberFormat(locale, { maximumFractionDigits: 20 }).format(value)
 }
 
+/** The words of the answers alone: the card keeps each question as its title, so the closed line and the message of the person do not repeat it. */
 export function questionAnswerLabels(block: QuestionBlock, answers: Record<string, QuestionAnswer>, words: Pick<QuestionWords, 'yes' | 'no'>, locale: string): string[] {
-  return block.questions.map(question => {
+  return block.questions.flatMap(question => {
     const answer = answers[question.id]
-    if (!answer) return question.prompt
+    if (!answer) return []
     const labels = question.type === 'singleChoice' || question.type === 'multipleChoice'
       ? question.options.filter(option => answer.selectedIds?.includes(option.id)).map(option => option.label) : []
     if (answer.number !== undefined) labels.push(`${formatQuestionNumber(answer.number, locale)}${question.type === 'slider' ? ` ${question.unit}` : ''}`)
     if (answer.boolean !== undefined) labels.push(answer.boolean ? words.yes : words.no)
-    return `${question.prompt}: ${formatBlockAnswer(labels, answer.freeText, locale)}`
+    const freeText = answer.freeText?.trim()
+    return freeText ? [...labels, freeText] : labels
   })
+}
+
+/** The title above the closed line of an answered card: the question of a card with one question, or the title of a card with several. */
+export function answeredQuestionTitle(block: QuestionBlock): string | null {
+  return block.questions.length === 1 ? block.questions[0]!.prompt : block.title?.trim() || null
 }
 
 export interface QuestionBlockState {
@@ -89,14 +96,15 @@ function closedByProps(props: QuestionBlockProps): boolean {
   return Boolean(props.expired || props.block.closedAtUtc !== undefined || Date.parse(props.block.expiresAtUtc) <= Date.now())
 }
 
-export function questionBlockStatus(props: QuestionBlockProps, state: QuestionBlockState, words: QuestionWords): { closed: string | null; answered: boolean; status: string; statusError: boolean; disabled: boolean; submitDisabled: boolean; closeDisabled: boolean; completed: number } {
+export function questionBlockStatus(props: QuestionBlockProps, state: QuestionBlockState, words: QuestionWords): { closed: string | null; answered: boolean; title: string | null; status: string; statusError: boolean; disabled: boolean; submitDisabled: boolean; closeDisabled: boolean; completed: number } {
   const { interaction } = props
   const settled = props.savedAnswer ?? state.settled
   const closed = settled?.text ?? (closedByProps(props) && !state.acting ? words.closed : null)
   const recovery = isSameBlockAnswer(payload(props.block, state.answers), state.uncertainAnswer)
   const status = state.acting ? words.acting : interaction && !interaction.isOnline ? words.offline
     : interaction?.atMessageLimit && !recovery ? words.limit : state.error ?? ''
-  return { closed, answered: settled?.answered === true, status, statusError: Boolean(state.error && status === state.error),
+  const answered = closed !== null && settled?.answered === true
+  return { closed, answered, title: answered ? answeredQuestionTitle(props.block) : null, status, statusError: Boolean(state.error && status === state.error),
     disabled: Boolean(closed || state.acting || interaction?.isSending || interaction?.dailyBudgetReached),
     submitDisabled: Boolean(closed || !interaction || state.acting || interaction.isSending || interaction.dailyBudgetReached || !interaction.isOnline || (interaction.atMessageLimit && !recovery)),
     closeDisabled: Boolean(closed || !interaction?.close || state.acting || !interaction.isOnline),
