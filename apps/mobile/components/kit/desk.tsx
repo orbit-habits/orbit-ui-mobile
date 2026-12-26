@@ -6,6 +6,7 @@ import type { DeskProps } from '@orbit/shared/contracts/kit'
 import { DESK_RADIUS } from '@orbit/shared/theme'
 import { usePrefersReducedMotion } from '@/lib/motion'
 import { useKeyboardOpen } from '@/lib/use-keyboard-open'
+import { DeskRowsProvider, useWholeRows } from './desk-rows'
 import { PaperScope, usePaperTokens } from './paper'
 import { useSceneAnchor } from './scene-slot'
 import { SIZES } from './sizes'
@@ -19,7 +20,7 @@ const DESK_SHARE = 0.55
 
 function DeskPaper({ note, ways, children }: Readonly<DeskProps>) {
   const tokens = usePaperTokens()
-  const { left: paddingLeft, right: paddingRight, small, height } = useScreen()
+  const { left: paddingLeft, right: paddingRight, small } = useScreen()
   const { bottom } = useSafeAreaInsets()
   const still = usePrefersReducedMotion()
   const anchor = useSceneAnchor('desk')
@@ -31,17 +32,31 @@ function DeskPaper({ note, ways, children }: Readonly<DeskProps>) {
   }, [away, still])
   const place = useAnimatedStyle(() => ({ transform: [{ translateY: away.value }] }))
   const below = small ? SIZES.desk.bottomSmall : SIZES.desk.bottom
+  const caption = note && !(typing && small) ? note : null
   return (
     <Animated.View style={[styles.place, place]}>
       <View style={[styles.under, { backgroundColor: tokens.bg }]} />
       <View ref={anchor} collapsable={false} testID="desk" style={[styles.desk, { backgroundColor: tokens.bg, paddingLeft, paddingRight, paddingTop: small ? (typing ? ABOVE_SYSTEM_BAR : SIZES.desk.topSmall) : SIZES.desk.top, paddingBottom: typing ? ABOVE_SYSTEM_BAR + (small ? 0 : below / 2) : Math.max(below, bottom + ABOVE_SYSTEM_BAR), gap: small ? SIZES.desk.gapSmall : SIZES.desk.gap }]}>
-        {note && !(typing && small) ? <Caption>{note}</Caption> : null}
-        <ScrollView style={[styles.answers, { maxHeight: height * DESK_SHARE, marginLeft: -paddingLeft, marginRight: -paddingRight }]} contentContainerStyle={{ gap: small ? SIZES.desk.gapSmall : SIZES.desk.gap, paddingLeft, paddingRight }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-          {children}
-        </ScrollView>
+        {caption ? <Caption>{caption}</Caption> : null}
+        <DeskScroll basis={`${typing}:${caption ?? ''}`}>{children}</DeskScroll>
         {ways ? <View style={styles.ways}><Ways>{ways}</Ways></View> : null}
       </View>
     </Animated.View>
+  )
+}
+
+function DeskScroll({ basis, children }: Readonly<{ basis: string; children: ReactNode }>) {
+  const { left: paddingLeft, right: paddingRight, small, height } = useScreen()
+  const { frame, content, register, end, onLayout, onContentSizeChange } = useWholeRows(`${basis}:${height}`)
+  const gap = small ? SIZES.desk.gapSmall : SIZES.desk.gap
+  return (
+    <View ref={frame} collapsable={false} onLayout={onLayout} style={[styles.answers, { maxHeight: height * DESK_SHARE, marginLeft: -paddingLeft, marginRight: -paddingRight }]}>
+      <ScrollView style={[styles.answers, end === null ? null : { maxHeight: end }]} contentContainerStyle={{ paddingLeft, paddingRight }} onContentSizeChange={onContentSizeChange} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+        <View ref={content} collapsable={false} style={{ gap }}>
+          <DeskRowsProvider value={register}>{children}</DeskRowsProvider>
+        </View>
+      </ScrollView>
+    </View>
   )
 }
 
@@ -64,7 +79,7 @@ export function Desk({ note, ways, children }: Readonly<DeskProps>) {
 
 const styles = StyleSheet.create({
   place: { flexShrink: 1, minHeight: 0 },
-  answers: { flexGrow: 0, flexShrink: 1 },
+  answers: { flexGrow: 0, flexShrink: 1, minHeight: 0 },
   desk: { flexShrink: 1, minHeight: 0, borderTopLeftRadius: DESK_RADIUS, borderTopRightRadius: DESK_RADIUS },
   under: { position: 'absolute', left: 0, right: 0, bottom: -SIZES.desk.rise, height: SIZES.desk.rise },
   ways: { paddingTop: SIZES.ways.desk },
