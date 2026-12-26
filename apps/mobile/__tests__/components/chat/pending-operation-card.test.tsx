@@ -2134,3 +2134,23 @@ describe('created API key', () => {
     await TestRenderer.act(() => tree.unmount())
   })
 })
+
+it.each(['approve', 'reject'] as const)('blurs a focused composer input when pressing %s on the card', async (action) => {
+  const operation = makePendingAgentOperation()
+  const onRevise = vi.fn().mockResolvedValue({ ok: true, result: { isSuccess: true, error: null, pendingOperationId: operation.id, cancelled: true } })
+  const onConfirmExecute = vi.fn().mockResolvedValue({ ok: true, response: { operation: { capabilityId: operation.capabilityId, sourceName: 'update_habit', status: 'Succeeded', targetId: 'h1', summary: 'Updated' } } })
+  let tree!: ReactTestRenderer
+  TestRenderer.act(() => {
+    tree = TestRenderer.create(<>
+      <TextInput accessibilityLabel="Composer" />
+      <PendingOperationCard pendingOperation={operation} onRevise={onRevise} onConfirmExecute={onConfirmExecute} onPrepareStepUp={vi.fn()} onVerifyStepUp={vi.fn()} />
+    </>)
+  })
+  const composer = tree.root.findAll((node: ReactTestInstance) => node.type === ('TextInput' as unknown) && node.props.accessibilityLabel === 'Composer')[0]!
+  TestRenderer.act(() => { __focusHost(composer.props.__nativeTag as number) })
+  expect(__getFocusedNativeTag()).toBe(composer.props.__nativeTag)
+  const label = action === 'approve' ? 'chat.operation.approve' : 'chat.operation.reject'
+  await TestRenderer.act(async () => { press(tree, label).props.onPress(); await Promise.resolve() })
+  expect(__getFocusedNativeTag()).toBeNull()
+  await TestRenderer.act(() => tree.unmount())
+})

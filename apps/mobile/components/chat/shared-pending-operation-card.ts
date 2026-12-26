@@ -3,6 +3,7 @@
 import { ConversationChange } from './conversation-motion'
 
 import { createElement, Fragment, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { dismissFocusedInput } from '@/lib/focused-field'
 import { usePendingOperationCardState } from '@/hooks/use-pending-operation-card-state'
 import { pendingOperationExecutionPatch, renderPendingOperationCard, type PendingOperationCardLabels, type PendingOperationCardRenderers as CoreRenderers, type PendingOperationVerificationProps, type PendingOperationMessageState } from '@orbit/shared/chat'
 import type { PendingOperationExecutionResult, PendingOperationStepUpPreparationResult, RefreshPendingOperation, RevisePendingOperation } from '@orbit/shared/hooks'
@@ -78,9 +79,9 @@ export function SharedPendingOperationCard({
 
   return createElement(ConversationChange, { changeKey: `${revision.operation.previewFingerprint}:${card.status}:${card.dismissed || revision.rejected}` }, renderPendingOperationCard({
     card: {
-      ...card, recordedOutcome: savedState?.recordedOutcome, revision: { ...revision, chooseParent }, onOpenTarget, focusTitleOnMount, parentChoiceFocus: parentChoiceFocus?.sourceId === pendingOperation.id && parentChoiceFocus.sourceFingerprint === pendingOperation.previewFingerprint && parentChoiceFocus.authorizationVersion === revision.authorizationVersion ? parentChoiceFocus : undefined,
+      ...card, recordedOutcome: savedState?.recordedOutcome, revision: { ...revision, chooseParent, rejectAll: () => { dismissFocusedInput(); return revision.rejectAll() } }, onOpenTarget, focusTitleOnMount, parentChoiceFocus: parentChoiceFocus?.sourceId === pendingOperation.id && parentChoiceFocus.sourceFingerprint === pendingOperation.previewFingerprint && parentChoiceFocus.authorizationVersion === revision.authorizationVersion ? parentChoiceFocus : undefined,
       completeStepUp: (result) => { card.completeStepUp(result); onStateChange?.(pendingOperationExecutionPatch(result)) },
-      dismiss: () => { card.dismiss(); onStateChange?.({ dismissed: true }) },
+      dismiss: () => { dismissFocusedInput(); card.dismiss(); onStateChange?.({ dismissed: true }) },
       confirmOpen: card.confirmOpen && !revision.stale,
       preparedStepUp: revision.stale ? undefined : card.preparedStepUp,
       closingStepUp: revision.stale ? card.preparedStepUp ?? card.closingStepUp : card.closingStepUp,
@@ -88,9 +89,9 @@ export function SharedPendingOperationCard({
         if (revision.stale && card.preparedStepUp) card.closeStepUp()
         else card.clearClosingStepUp()
       },
-      execute: async () => { if (!approvalBlockedRef.current) await card.execute() },
-      startStepUp: async () => { if (!approvalBlockedRef.current) await card.startStepUp() },
-      setConfirmOpen: (open) => { if (!open || !approvalBlockedRef.current) card.setConfirmOpen(open) },
+      execute: async () => { if (!approvalBlockedRef.current) { dismissFocusedInput(); await card.execute() } },
+      startStepUp: async () => { if (!approvalBlockedRef.current) { dismissFocusedInput(); await card.startStepUp() } },
+      setConfirmOpen: (open) => { if (!open || !approvalBlockedRef.current) { if (open) dismissFocusedInput(); card.setConfirmOpen(open) } },
     },
     labels: labels(revision.operation),
     onVerifyStepUp: async (...args) => {
