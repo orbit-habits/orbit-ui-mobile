@@ -63,7 +63,7 @@ Start from the job of the screen, never from its layout of today.
 8. **A proposal is a band.** A change that waits for a yes crosses the full width of the screen. The old value is struck out, the new value is large, and the two answers are below.
 9. **A button has the size of its word.** It stands at the left. The second way is plain text on the same line. In the steps that create a habit, the next step is a round arrow at the right, 56 wide, and a tool such as "Suggest emoji" stands at the left of the same line. A screen reader says "Continue".
 10. **The way round is four icons.** The bar has no word, no box and no color of its own. The create button is in the middle, and Orbit waits there when a list fills the screen. In a window, a side column holds the same four places, each with an icon and its word.
-11. **The conversation has no bubbles.** The words of the person are a title. Orbit answers below it, on the paper. A request of more than 120 characters is text of 17, closes at four lines and has "Show all", so the answer stays in view.
+11. **The conversation is a chat.** The message of the person stands in a filled bubble at the right, as wide as its words and up to 85% of the column. Orbit answers at the left, on the paper, with no bubble. A request of more than 120 characters closes at four lines and has "Show all", so the answer stays in view.
 12. **Orbit lives on the screen, one time.** Orbit is in the center, or it stands on the answer, and it looks at the next press. It stands on the top edge of each sheet. Two Orbits never play at the same time: the one in front plays, and the one behind it is away. It never covers a word. A tap on Orbit opens the conversation.
 13. **The jump belongs to Orbit.** Only Orbit and the objects bounce. A text, a desk and a sheet come in straight, in less than half a second.
 14. **A list is one straight column.** A list with no hour, such as Geral, has one habit on each line, and all the lines start at the same place. Only the day is a ring.
@@ -241,7 +241,7 @@ A push is a pointer. The same content is in the app, so a person who refuses the
 
 ### Generative blocks
 
-**The answer of Orbit stands on the paper.** The words of the person are a title. The words of Orbit follow at 16. A block has no bubble, no box and no frame: it is rows, facts, a band or a drawing in the same column as the text.
+**The answer of Orbit stands on the paper.** The words of the person stand in a bubble at the right. The words of Orbit follow at the left, at 17. A block has no bubble, no box and no frame: it is rows, facts, a band or a drawing in the same column as the text.
 
 **A block does something.** A list logs in place, a row opens its record, a question takes an answer, and a proposal waits for a yes.
 
@@ -1040,7 +1040,7 @@ Each ban holds in the app. Each ban also holds on the landing page, except the b
 - **No word in the bar, and no control that floats over a list.** The side column of a window has an icon and a word. The create button lives in the bar.
 - **No glow, no gradient, no glass, no texture, no blur.**
 - **No sparkle icon.** The AI is Orbit.
-- **No bubble in the conversation.**
+- **No bubble around an answer of Orbit.** Only the message of the person has one.
 - **No bounce outside Orbit, the objects, a round control and a check.**
 - **No text below 12, no uppercase label and no mono label.**
 - **No second mascot drawing, no second canvas and no illustration library.** Orbit and the objects come from `packages/scene`.

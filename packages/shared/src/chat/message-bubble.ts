@@ -16,7 +16,7 @@ import { pendingOperationExecutionPatch } from './pending-operation-message-stat
 const SHORT_REQUEST = 120
 export const REQUEST_LINES = 4
 
-/** A short request is the title of its answer. A long one is plain text that closes at `REQUEST_LINES`, so the answer stays in view. */
+/** A long request closes at `REQUEST_LINES` in its bubble, so the answer stays in view. */
 export function isLongRequest(text: string): boolean {
   return text.length > SHORT_REQUEST || text.split('\n').length > REQUEST_LINES
 }

@@ -1,4 +1,4 @@
-/* The conversation with Orbit. The words of the person are a title, Orbit answers below on the paper, and each block is open space with no box. */
+/* The conversation with Orbit. The words of the person stand in a bubble at the right, Orbit answers at the left on the paper, and each block is open space with no box. */
 .cv { position: relative; display: flex; flex-direction: column; height: 100%; min-height: 0; background: var(--bg); color: var(--fg-1); }
 .cv[data-paper="moment"] { background: var(--bg); }
 .cv-top { flex: none; }
@@ -17,9 +17,10 @@
 .cv-feed:not([data-filled="true"]) > .cv-thread { padding-block: 0; }
 .cv-turn { display: grid; gap: 14px; min-width: 0; }
 .cv-turn:focus { outline: none; }
-.cv-me { margin: 0; font: 600 23px/1.22 var(--font-display); letter-spacing: -.03em; text-wrap: pretty; overflow-wrap: anywhere; }
-.cv-me-long { font: 500 17px/1.42 var(--font-sans); letter-spacing: 0; white-space: pre-wrap; text-wrap: auto; }
-.cv-me-long:not([data-open]) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
+.cv-mine { display: grid; justify-items: end; gap: 8px; min-width: 0; }
+.cv-bubble { max-width: 85%; min-width: 0; padding: 12px 16px; border-radius: 22px 22px 6px; background: var(--bg-elev-2); }
+.cv-me { margin: 0; font: 400 17px/1.42 var(--font-sans); white-space: pre-wrap; overflow-wrap: anywhere; }
+.cv-me[data-closed] { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
 .cv-me-all { min-height: 44px; font-size: 15px; font-weight: 500; color: var(--fg-3); }
 .cv-it { color: var(--fg-2); font-size: 17px; line-height: 1.5; text-wrap: pretty; overflow-wrap: anywhere; }
 .cv-it em { font-style: normal; color: var(--primary-text); font-weight: 500; }
@@ -100,7 +101,6 @@
 .cv-link { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; color: var(--primary-text); font-size: 15px; font-weight: 500; }
 @media (min-width: 1024px) {
   .cv-thread { padding-top: 64px; gap: 20px; }
-  .cv-me:not(.cv-me-long) { font-size: 32px; }
   .cv-it { font-size: var(--size-talk); }
   .cv-feed { max-height: 72%; }
   .cv-ask { padding-bottom: 28px; }

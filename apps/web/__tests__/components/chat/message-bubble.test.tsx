@@ -186,12 +186,14 @@ describe('MessageBubble', () => {
     expect(prose).toHaveClass('cv-it')
   })
 
-  it('shows the words of the person as a title with no bubble', () => {
-    const { container } = render(
+  it('shows the words of the person in a bubble, and a message with only a picture has no empty bubble', () => {
+    const { container, rerender } = render(
       <MessageBubble message={makeMessage({ role: 'user', content: 'Move my run' })} />,
     )
-    expect(container.querySelector('p.cv-me')).toHaveTextContent('Move my run')
-    expect(container.querySelector('[class*="justify-end"], [class*="bg-["]')).toBeNull()
+    expect(container.querySelector('.cv-bubble')).toHaveTextContent('Move my run')
+    rerender(<MessageBubble message={makeMessage({ role: 'user', content: '', imageUrl: 'https://example.com/img.png' })} />)
+    expect(container.querySelector('img')).toBeInTheDocument()
+    expect(container.querySelector('.cv-bubble')).toBeNull()
   })
 
   it('shows the answer of Orbit as prose on the open paper', () => {
@@ -199,7 +201,7 @@ describe('MessageBubble', () => {
       <MessageBubble message={makeMessage({ role: 'ai' })} />,
     )
     expect(container.querySelector('.cv-it')).toBeInTheDocument()
-    expect(container.querySelector('[class*="justify-start"], [class*="bg-["]')).toBeNull()
+    expect(container.querySelector('.cv-bubble')).toBeNull()
   })
 
   it('renders image when imageUrl is provided', () => {
