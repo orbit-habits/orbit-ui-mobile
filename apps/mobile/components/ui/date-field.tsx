@@ -145,6 +145,7 @@ function DatePickerDay({ day, isSelected, isToday, isCurrentMonth, locale, disab
       style={({ pressed }) => [
         styles.dayColumn,
         styles.dayTarget,
+        disabled ? styles.dayDisabled : null,
         pressed ? { backgroundColor: tokens.bgHover } : null,
       ]}
       onPress={() => onSelectDay(day)}
@@ -346,9 +347,11 @@ export function DateField({
   }, [])
 
   const openPicker = () => {
-    const accountToday = parseISO(getAccountDay(new Date(), profile?.timeZone ?? undefined))
+    const accountTodayStr = getAccountDay(new Date(), profile?.timeZone ?? undefined)
+    const accountToday = parseISO(accountTodayStr)
+    const firstOpen = minDate && minDate > accountTodayStr ? parseISO(minDate) : accountToday
     setToday(accountToday)
-    setViewDate(value ? parseISO(value) : accountToday)
+    setViewDate(value ? parseISO(value) : firstOpen)
     setPickerMode('days')
     setIsOpen(true)
   }
@@ -361,7 +364,8 @@ export function DateField({
   }
 
   const displayValue = value ? formatLocaleDate(value, locale) : ''
-  const selectionLabel = displayValue ? t('common.selectedDate', { date: displayValue }) : t('common.selectDate')
+  const emptyPrompt = !label && placeholder ? placeholder : t('common.selectDate')
+  const selectionLabel = displayValue ? t('common.selectedDate', { date: displayValue }) : emptyPrompt
   const toned = !displayValue || appearance === 'proposed'
 
   return (
@@ -512,6 +516,9 @@ function createStyles(tokens: AppTokens) {
       borderRadius: radius.full,
       justifyContent: 'center',
       alignItems: 'center',
+    },
+    dayDisabled: {
+      opacity: 0.4,
     },
     dayCell: {
       width: DAY_SIZE,

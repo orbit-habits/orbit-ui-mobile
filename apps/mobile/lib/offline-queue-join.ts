@@ -44,7 +44,7 @@ export const JOIN_SPECS: Record<JoinKind, JoinSpec> = {
   skip: { endpoint: API.habits.bulkSkip, method: 'POST', body: skipBody, failureIsSuccess: () => false },
   delete: { endpoint: API.habits.bulk, method: 'DELETE', body: idsBody, failureIsSuccess: () => true },
   undoSkip: {
-    endpoint: '/api/habits/bulk/skip/undo',
+    endpoint: API.habits.bulkUndoSkip,
     method: 'POST',
     body: (items) => ({ items: items.map(({ habitId, skipId }) => ({ habitId, skipId })) }),
     failureIsSuccess: (result) => result.errorCode === 'SKIP_NOT_FOUND',

@@ -820,6 +820,11 @@
     "bulkDeleteConfirm": "Apagar hábitos",
     "bulkLogConfirm": "Registrar",
     "bulkSkipConfirm": "Pular",
+    "bulkSkip": {
+      "title": "Pular para quando?",
+      "nextOccurrence": "Próxima ocorrência",
+      "pickDay": "Escolher um dia"
+    },
     "bulkBar": {
       "log": "Registrar selecionados",
       "skip": "Pular selecionados",
@@ -4042,6 +4047,8 @@
       "dateTooOld": "Essa data é antiga demais para alterar este hábito.",
       "skipNotFlexible": "Este hábito tem dias fixos e não pode ser pulado.",
       "skipOneTime": "Hábitos de uma vez só não podem ser pulados.",
+      "moveAfterEndDate": "Este hábito termina antes do dia escolhido.",
+      "moveDateNotFuture": "Escolha um dia depois de hoje.",
       "logNotAllowed": "Não dá para registrar esse hábito agora.",
       "selfParent": "Um hábito não pode ser sub-hábito de si mesmo.",
       "generalMismatchWithParent": "O item e o hábito principal precisam ter a mesma opção: com data ou sem data.",
@@ -4091,6 +4098,8 @@
     "skipFailed": "Não foi possível pular. Tente de novo.",
     "habitSkipped": "Hábito pulado",
     "habitPostponed": "Adiado para amanhã",
+    "habitsSkipped": "{count, plural, =0 {# hábitos pulados.} one {# hábito pulado.} other {# hábitos pulados.}}",
+    "habitsMovedToDate": "{count, plural, =0 {# hábitos foram para {date}.} one {# hábito foi para {date}.} other {# hábitos foram para {date}.}}",
     "habitDeleted": "Hábito apagado",
     "habitsDeleted": "{count, plural, =0 {# hábitos apagados} one {# hábito apagado} other {# hábitos apagados}}",
     "habitsRestored": "{count, plural, =0 {# hábitos restaurados} one {# hábito restaurado} other {# hábitos restaurados}}",

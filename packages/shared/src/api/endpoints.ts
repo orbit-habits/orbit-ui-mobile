@@ -77,6 +77,7 @@ export const API = {
     bulkRestore: '/api/habits/bulk/restore',
     bulkLog: '/api/habits/bulk/log',
     bulkSkip: '/api/habits/bulk/skip',
+    bulkUndoSkip: '/api/habits/bulk/skip/undo',
     bulkParent: '/api/habits/bulk/parent',
     reorder: '/api/habits/reorder',
     summary: '/api/habits/summary',

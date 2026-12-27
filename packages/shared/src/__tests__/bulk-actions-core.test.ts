@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { getBulkActionFailures, isBulkCompletionAllowed } from '../hooks/bulk-actions-core'
+import { getBulkActionFailures, getKeptSelectionBulkHabitIds, isBulkCompletionAllowed } from '../hooks/bulk-actions-core'
 import { bulkSkipResultSchema } from '../types/habit'
 import { formatAPIDateInTimeZone } from '../utils/dates'
 
@@ -24,12 +24,23 @@ describe('bulk skip failure classification', () => {
     ['ALL_INSTANCES_DONE', 'errors.api.habitPeriodDone'],
     ['NOT_FLEXIBLE_HABIT', 'errors.api.skipNotFlexible'],
     ['CANNOT_SKIP_ONE_TIME', 'errors.api.skipOneTime'],
+    ['MOVE_AFTER_END_DATE', 'errors.api.moveAfterEndDate'],
+    ['MOVE_DATE_NOT_FUTURE', 'errors.api.moveDateNotFuture'],
   ])('preserves and explains the permanent producer code %s without retrying', (errorCode, reasonKey) => {
     const response = bulkSkipResultSchema.parse({ results: [
       { index: 0, status: 'Failed', habitId: 'habit', error: 'Rejected', errorCode },
     ] })
     expect(response.results[0]?.errorCode).toBe(errorCode)
     expect(getBulkActionFailures(response.results)).toEqual({ retryIds: [], reasonKeys: [reasonKey] })
+  })
+
+  it('keeps rows that ended before the chosen day selected without marking them for retry', () => {
+    const results = [
+      { status: 'Success', habitId: 'moved' },
+      { status: 'Failed', habitId: 'ended', errorCode: 'MOVE_AFTER_END_DATE' },
+      { status: 'Failed', habitId: 'done', errorCode: 'HABIT_ALREADY_COMPLETED' },
+    ]
+    expect(getKeptSelectionBulkHabitIds(results)).toEqual(['ended'])
   })
 
   it.each(['MUTATION_FAILED', 'CONCURRENT_UPDATE_CONFLICT', 'INTERNAL_SERVER_ERROR', null, undefined, 'UNKNOWN_CODE'])(

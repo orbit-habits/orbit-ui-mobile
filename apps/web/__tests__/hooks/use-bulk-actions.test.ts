@@ -140,7 +140,7 @@ describe('useBulkActions reversibility boundary', () => {
     const { result } = renderBulkActions(new Set(habits.map(habit => habit.id)), false,
       new Map(habits.map(habit => [habit.id, habit])))
     await act(async () => { await result.current.confirmBulkSkip() })
-    expect(sentItems(API.habits.bulkSkip)).toEqual(mixed ? [[{ habitId: 'daily', date: VIEWED_DATE }]] : [])
+    expect(sentItems(API.habits.bulkSkip)).toEqual(mixed ? [[{ habitId: 'daily', date: VIEWED_DATE, skipId: expect.any(String) }]] : [])
     expect(result.current.skippableCount).toBe(mixed ? 1 : 0)
   })
 
@@ -155,7 +155,7 @@ describe('useBulkActions reversibility boundary', () => {
 
     expect(result.current.skippableCount).toBe(mixed ? 1 : 0)
     await act(async () => { await result.current.confirmBulkSkip() })
-    expect(sentItems(API.habits.bulkSkip)).toEqual(mixed ? [[{ habitId: 'daily', date: VIEWED_DATE }]] : [])
+    expect(sentItems(API.habits.bulkSkip)).toEqual(mixed ? [[{ habitId: 'daily', date: VIEWED_DATE, skipId: expect.any(String) }]] : [])
   })
 
   afterEach(() => {
@@ -183,7 +183,8 @@ describe('useBulkActions reversibility boundary', () => {
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: retryButtonLabel() })) })
     await waitFor(() => expect(onSuccess).toHaveBeenCalledOnce())
     expect(sentItems(API.habits.bulkSkip).at(-1)).toEqual([
-      { habitId: 'retry-a', date: VIEWED_DATE }, { habitId: 'retry-b', date: VIEWED_DATE },
+      { habitId: 'retry-a', date: VIEWED_DATE, skipId: expect.any(String) },
+      { habitId: 'retry-b', date: VIEWED_DATE, skipId: expect.any(String) },
     ])
   })
 
@@ -220,7 +221,7 @@ describe('useBulkActions reversibility boundary', () => {
     expect(renderedToast()).toBe(message)
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: retryButtonLabel() })) })
     await waitFor(() => expect(sentItems(API.habits.bulkSkip)).toHaveLength(2))
-    expect(sentItems(API.habits.bulkSkip).at(-1)).toEqual([{ habitId: 'h-2', date: VIEWED_DATE }])
+    expect(sentItems(API.habits.bulkSkip).at(-1)).toEqual([{ habitId: 'h-2', date: VIEWED_DATE, skipId: expect.any(String) }])
     translationLocale.current = 'en'
   })
 
@@ -282,7 +283,10 @@ describe('useBulkActions reversibility boundary', () => {
       await result.current.confirmBulkSkip()
     })
 
-    expect(sentItems(API.habits.bulkSkip)).toEqual([[{ habitId: 'h-1', date: VIEWED_DATE }, { habitId: 'h-2', date: VIEWED_DATE }]])
+    expect(sentItems(API.habits.bulkSkip)).toEqual([[
+      { habitId: 'h-1', date: VIEWED_DATE, skipId: expect.any(String) },
+      { habitId: 'h-2', date: VIEWED_DATE, skipId: expect.any(String) },
+    ]])
     expect(client.getQueryData<HabitScheduleItem[]>(LIST_KEY)?.map((item) => [item.id, item.scheduledDates])).toEqual([['h-1', []], ['h-2', []]])
     expect(client.getQueryState(profileKeys.detail())?.isInvalidated).toBe(true)
     expect(settleBulkHabitResolutions).toHaveBeenCalledWith([
@@ -364,7 +368,11 @@ describe('useBulkActions reversibility boundary', () => {
       await request
     })
 
-    expect(sentItems(path)).toEqual([[{ habitId: 'h-1', date: VIEWED_DATE }]])
+    expect(sentItems(path)).toEqual([[
+      mode === 'skip'
+        ? { habitId: 'h-1', date: VIEWED_DATE, skipId: expect.any(String) }
+        : { habitId: 'h-1', date: VIEWED_DATE },
+    ]])
     expect(settleBulkHabitResolutions).toHaveBeenCalledWith(
       [{ habitId: 'h-1', mode }],
       VIEWED_DATE,
@@ -413,7 +421,7 @@ describe('useBulkActions reversibility boundary', () => {
     expect(selection).toEqual(new Set(['h-2']))
     expect(onSuccess).not.toHaveBeenCalled()
     expect(onPartialFailure).not.toHaveBeenCalled()
-    expect(renderedToast()).toBeNull()
+    expect(renderedToast()).toBe(_name === 'skip' ? '1 habit skipped.' : null)
   })
 
   it.each([
@@ -563,7 +571,73 @@ describe('useBulkActions reversibility boundary', () => {
       { habitId: 'child-b', date: VIEWED_DATE },
     ]
     expect(sentItems(API.habits.bulkLog)).toEqual([selected])
-    expect(sentItems(API.habits.bulkSkip)).toEqual([selected])
+    expect(sentItems(API.habits.bulkSkip)).toEqual([[
+      { habitId: 'parent', date: VIEWED_DATE, skipId: expect.any(String) },
+      { habitId: 'child-b', date: VIEWED_DATE, skipId: expect.any(String) },
+    ]])
+  })
+
+  it.each([
+    {
+      locale: 'en',
+      moved: '2 habits moved to Monday, April 6.',
+      undo: 'Undo',
+      endedReason: 'This habit ends before the chosen day.',
+      movedOne: '1 habit moved to Monday, April 6.',
+    },
+    {
+      locale: 'pt-BR',
+      moved: '2 hábitos foram para segunda-feira, 6 de abril.',
+      undo: 'Desfazer',
+      endedReason: 'Este hábito termina antes do dia escolhido.',
+      movedOne: '1 hábito foi para segunda-feira, 6 de abril.',
+    },
+  ])('moves selected habits to a chosen day, keeps MOVE_AFTER_END_DATE selected with its reason, and undoes in $locale', async ({
+    locale,
+    moved,
+    undo,
+    endedReason,
+    movedOne,
+  }) => {
+    translationLocale.current = locale
+    const { client, result, onSuccess, onPartialFailure } = renderBulkActions(new Set(['h-1', 'h-2']))
+
+    await act(async () => {
+      await result.current.confirmBulkSkip('2026-04-06')
+    })
+
+    const sent = sentItems(API.habits.bulkSkip).at(-1) as { habitId: string; date: string; toDate: string; skipId: string }[]
+    expect(sent).toEqual([
+      { habitId: 'h-1', date: VIEWED_DATE, toDate: '2026-04-06', skipId: expect.any(String) },
+      { habitId: 'h-2', date: VIEWED_DATE, toDate: '2026-04-06', skipId: expect.any(String) },
+    ])
+    expect(onSuccess).toHaveBeenCalledOnce()
+    expect(renderedToast()).toBe(moved)
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: undo }))
+    })
+    await waitFor(() => expect(sentItems(API.habits.bulkUndoSkip)).toEqual([[
+      { habitId: 'h-1', skipId: sent[0]!.skipId },
+      { habitId: 'h-2', skipId: sent[1]!.skipId },
+    ]]))
+    expect(client.getQueryData<HabitScheduleItem[]>(LIST_KEY)?.map((item) => [item.id, item.scheduledDates])).toEqual([
+      ['h-1', [VIEWED_DATE]],
+      ['h-2', [VIEWED_DATE]],
+    ])
+
+    queuedReplies.push(() => Response.json({
+      results: [
+        { index: 0, status: 'Success', habitId: 'h-1', error: null, errorCode: null },
+        { index: 1, status: 'Failed', habitId: 'h-2', error: 'Ends before day', errorCode: 'MOVE_AFTER_END_DATE' },
+      ],
+    }))
+    await act(async () => {
+      await result.current.confirmBulkSkip('2026-04-06')
+    })
+    expect(onPartialFailure).toHaveBeenCalledWith(['h-2'])
+    expect(renderedToast()).toBe(`${movedOne}\n${endedReason}`)
+    expect(screen.getByRole('button', { name: undo })).toBeInTheDocument()
   })
 
   it('refuses completion but allows deletion on an old date', async () => {

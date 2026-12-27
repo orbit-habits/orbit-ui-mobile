@@ -21,7 +21,14 @@ const permanentBulkErrorCodes = new Set([
   'CANNOT_SKIP_FUTURE_DATE', 'BEYOND_OVERDUE_WINDOW', 'HABIT_NOT_FOUND',
   'HABIT_ALREADY_COMPLETED', 'HABIT_NOT_YET_DUE', 'NOT_SCHEDULED_ON_DATE',
   'ALL_INSTANCES_DONE', 'NOT_FLEXIBLE_HABIT', 'CANNOT_SKIP_ONE_TIME',
+  'MOVE_AFTER_END_DATE', 'MOVE_DATE_NOT_FUTURE',
 ])
+
+export function getKeptSelectionBulkHabitIds(results: readonly BulkResultItem[]): string[] {
+  return [...new Set(results.flatMap((result) =>
+    result.status === 'Failed' && result.errorCode === 'MOVE_AFTER_END_DATE' ? [result.habitId] : [],
+  ))]
+}
 
 export function getBulkActionFailures(results: readonly BulkResultItem[]): { retryIds: string[]; reasonKeys: string[] } {
   const retryIds = new Set<string>()

@@ -186,11 +186,11 @@ export function applyCachedHabitSkips(queryClient: QueryClient, skips: readonly 
     if (habits.size === 0) continue
     const retained = retainedSkippedRows(queryClient, key)
     const patches = new Map<string, Partial<HabitScheduleItem>>()
-    for (const { habitId, date } of listed) {
+    for (const { habitId, date, toDate } of listed) {
       const habit = habits.get(habitId)
       if (!habit) continue
       retained.set(habitId, habit)
-      const patch = buildOptimisticSkipPatch(habit, date)
+      const patch = buildOptimisticSkipPatch(habit, date, toDate)
       habits.set(habitId, { ...habit, ...patch })
       patches.set(habitId, { ...patches.get(habitId), ...patch })
     }
@@ -236,9 +236,10 @@ export function restoreCachedHabitLists(
   }
 }
 
-interface SkippedOccurrence {
+export interface SkippedOccurrence {
   date: string
   postponed: boolean
+  toDate?: string
 }
 
 /** Gives many skipped habits back with one walk and one write of each list of the snapshot. */
@@ -250,8 +251,10 @@ export function restoreCachedHabitSkips(
   if (skips.length === 0) return
   for (const [key, items] of snapshots) {
     const occurrences = new Map<string, SkippedOccurrence[]>()
-    for (const { habitId, date, postponed } of skips) {
-      if (includesDate(key[2] as HabitsFilter, date)) occurrences.set(habitId, [...occurrences.get(habitId) ?? [], { date, postponed }])
+    for (const { habitId, date, postponed, toDate } of skips) {
+      if (includesDate(key[2] as HabitsFilter, date)) {
+        occurrences.set(habitId, [...occurrences.get(habitId) ?? [], { date, postponed, ...(toDate ? { toDate } : {}) }])
+      }
     }
     const current = queryClient.getQueryData<HabitScheduleItem[]>(key)
     if (!items || !current || occurrences.size === 0) continue
@@ -273,30 +276,35 @@ export function restoreCachedHabitSkip(
 function reverseSkippedOccurrence<T extends HabitTreeNode>(
   current: T,
   previous: T,
-  { date, postponed }: SkippedOccurrence,
+  { date, postponed, toDate }: SkippedOccurrence,
 ): T {
   const occurrencePresent = current.scheduledDates?.includes(date) || current.instances.some((instance) => instance.date === date)
-  const postponedDate = postponed ? getTomorrowDateString(date) : null
-  const hasLaterLog = current.instances.some((instance) => instance.date === postponedDate &&
+  const movedTarget = toDate ?? (postponed ? getTomorrowDateString(date) : null)
+  const targetWasInPrevious = toDate !== undefined && (
+    (previous.scheduledDates?.includes(toDate) ?? false) ||
+    previous.instances.some((instance) => instance.date === toDate)
+  )
+  const hasLaterLog = movedTarget !== null && current.instances.some((instance) => instance.date === movedTarget &&
     (instance.status === 'Completed' || instance.logId !== null))
-  const removedDate = hasLaterLog ? null : postponedDate
+  const removedDate = hasLaterLog || targetWasInPrevious ? null : movedTarget
+  const shouldRestoreDate = (candidate: string) => (toDate ? candidate >= date && candidate < toDate : candidate === date)
   const scheduledDates = [...new Set([
     ...(current.scheduledDates ?? []).filter((scheduled) => scheduled !== removedDate),
-    ...(previous.scheduledDates ?? []).filter((scheduled) => scheduled === date),
+    ...(previous.scheduledDates ?? []).filter(shouldRestoreDate),
   ])].sort((first, second) => first.localeCompare(second))
   const instances = current.instances.filter((instance) => instance.date !== removedDate)
-  for (const instance of previous.instances.filter((instance) => instance.date === date)) {
-    if (!instances.some((currentInstance) => currentInstance.date === date)) instances.push(instance)
+  for (const instance of previous.instances.filter((instance) => shouldRestoreDate(instance.date))) {
+    if (!instances.some((currentInstance) => currentInstance.date === instance.date)) instances.push(instance)
   }
-  const dueDate = postponed && current.dueDate === postponedDate ? previous.dueDate
+  const dueDate = (toDate !== undefined || postponed) && current.dueDate === movedTarget ? previous.dueDate
     : scheduledDates.filter((scheduled) => scheduled <= current.dueDate)[0] ?? current.dueDate
   return {
     ...current,
     dueDate,
     scheduledDates,
     instances: instances.sort((first, second) => first.date.localeCompare(second.date)),
-    isOverdue: dueDate === previous.dueDate && dueDate === date ? previous.isOverdue : current.isOverdue,
-    ...(current.isFlexible && current.flexibleTarget != null && !occurrencePresent
+    isOverdue: dueDate === previous.dueDate && dueDate <= date ? previous.isOverdue : current.isOverdue,
+    ...(!toDate && current.isFlexible && current.flexibleTarget != null && !occurrencePresent
       ? { flexibleTarget: current.flexibleTarget + 1 } : {}),
   }
 }
@@ -312,8 +320,9 @@ function restoreSkipNode<T extends HabitTreeNode>(
 ): T {
   const skipped = occurrences.get(original.id)
   if (!skipped) return withChildren(item ?? original, restoreSkipBranch(item?.children ?? [], original.children, occurrences, retained))
+  const decrementedFlexible = skipped.some((occurrence) => !occurrence.toDate)
   const start: T = item ?? { ...original, scheduledDates: [], instances: [],
-    flexibleTarget: original.flexibleTarget == null ? original.flexibleTarget : original.flexibleTarget - 1,
+    flexibleTarget: original.flexibleTarget == null || !decrementedFlexible ? original.flexibleTarget : original.flexibleTarget - 1,
     ...retained?.get(original.id) }
   const restored = skipped.reduce<T>((node, occurrence) => reverseSkippedOccurrence(node, original, occurrence), start)
   return original.children.some((child) => holdsSkippedHabit(child, occurrences))

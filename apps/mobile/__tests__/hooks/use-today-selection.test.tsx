@@ -19,6 +19,7 @@ const mocks = vi.hoisted(() => ({
   },
   bulkActions: {
     showBulkDeleteConfirm: false,
+    skippableCount: 1,
     setShowBulkDeleteConfirm: vi.fn(),
     confirmBulkDelete: vi.fn(),
     confirmBulkLog: vi.fn(),
@@ -116,6 +117,7 @@ describe('mobile useTodaySelection', () => {
       if (typeof value === 'function' && 'mockReset' in value) value.mockReset()
     })
     mocks.bulkActions.showBulkDeleteConfirm = false
+    mocks.bulkActions.skippableCount = 1
     mocks.useBulkActions.mockReset()
   })
 
@@ -165,23 +167,37 @@ describe('mobile useTodaySelection', () => {
     expect(closeControlsMenu).toHaveBeenCalled()
   })
 
-  it('confirms deletion but runs reversible bulk actions directly when habits are selected', () => {
+  it('confirms deletion, opens the skip sheet, and logs directly when habits are selected', () => {
     const empty = renderSelection()
-    empty.api.current.handleOpenBulkDelete()
-    empty.api.current.handleOpenBulkLog()
-    empty.api.current.handleOpenBulkSkip()
+    TestRenderer.act(() => {
+      empty.api.current.handleOpenBulkDelete()
+      empty.api.current.handleOpenBulkLog()
+      empty.api.current.handleOpenBulkSkip()
+    })
     expect(mocks.bulkActions.setShowBulkDeleteConfirm).not.toHaveBeenCalled()
     expect(mocks.bulkActions.confirmBulkLog).not.toHaveBeenCalled()
     expect(mocks.bulkActions.confirmBulkSkip).not.toHaveBeenCalled()
+    expect(empty.api.current.showBulkSkipSheet).toBe(false)
 
     mocks.store.selectedHabitIds = new Set(['a'])
     const filled = renderSelection()
-    filled.api.current.handleOpenBulkDelete()
-    filled.api.current.handleOpenBulkLog()
-    filled.api.current.handleOpenBulkSkip()
+    TestRenderer.act(() => {
+      filled.api.current.handleOpenBulkDelete()
+      filled.api.current.handleOpenBulkLog()
+      filled.api.current.handleOpenBulkSkip()
+    })
     expect(mocks.bulkActions.setShowBulkDeleteConfirm).toHaveBeenCalledWith(true)
     expect(mocks.bulkActions.confirmBulkLog).toHaveBeenCalledTimes(1)
-    expect(mocks.bulkActions.confirmBulkSkip).toHaveBeenCalledTimes(1)
+    expect(mocks.bulkActions.confirmBulkSkip).not.toHaveBeenCalled()
+    expect(filled.api.current.showBulkSkipSheet).toBe(true)
+
+    mocks.store.selectedHabitIds = new Set(['a'])
+    mocks.bulkActions.skippableCount = 0
+    const generalOnly = renderSelection()
+    TestRenderer.act(() => {
+      generalOnly.api.current.handleOpenBulkSkip()
+    })
+    expect(generalOnly.api.current.showBulkSkipSheet).toBe(false)
   })
 
   it('deselect-all empties the selection and keeps the select mode', () => {
@@ -243,17 +259,22 @@ describe('mobile useTodaySelection', () => {
     expect(mocks.bulkActions.setShowBulkDeleteConfirm).not.toHaveBeenCalled()
   })
 
-  it('clears selection and closes bulk delete when navigating between loggable days', () => {
+  it('clears selection and closes bulk delete and skip sheets when navigating between loggable days', () => {
     mocks.store.isSelectMode = true
     mocks.store.selectedHabitIds = new Set(['a'])
     mocks.bulkActions.showBulkDeleteConfirm = true
     const view = renderSelection({ selectedDateStr: '2026-04-01', today: '2026-04-08' })
+    TestRenderer.act(() => {
+      view.api.current.handleOpenBulkSkip()
+    })
+    expect(view.api.current.showBulkSkipSheet).toBe(true)
 
     mocks.store.clearSelection.mockClear()
     view.rerender('2026-04-02', '2026-04-08')
 
     expect(mocks.store.clearSelection).toHaveBeenCalledTimes(1)
     expect(mocks.bulkActions.setShowBulkDeleteConfirm).toHaveBeenCalledWith(false)
+    expect(view.api.current.showBulkSkipSheet).toBe(false)
   })
 
   it('clears a loggable-day selection when navigation makes the viewed date read only', () => {

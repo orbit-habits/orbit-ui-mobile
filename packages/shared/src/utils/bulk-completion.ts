@@ -64,16 +64,20 @@ function failedCreateItem(index: number, title: string, failure: Error): BulkCre
   return { index, status: 'Failed', habitId: null, title, error: failure.message, field: null }
 }
 
-export function buildBulkCompletionChunks<T extends { habitId: string; date?: string }>(
+export function buildBulkCompletionChunks<T extends { habitId: string; date?: string; toDate?: string; skipId?: string }>(
   input: BulkCompletionInput<T>,
   createIdempotencyKey: () => string,
+  createSkipId?: () => string,
 ): (BulkRetryChunk<T> & { indices: number[] })[] {
   const { items, retryChunks = [] } = normalizeBulkCompletionInput(input)
   const retainedIds = new Set(retryChunks.flatMap(chunk => chunk.items.map(bulkItemIdentity)))
   const remaining = items.filter(item => !retainedIds.has(bulkItemIdentity(item)))
   const chunks = [...retryChunks]
   for (const slice of chunkBulkItems(remaining)) {
-    chunks.push({ items: slice, idempotencyKey: createIdempotencyKey() })
+    const chunkItems = createSkipId
+      ? slice.map(item => (item.skipId ? item : { ...item, skipId: createSkipId() }))
+      : slice
+    chunks.push({ items: chunkItems, idempotencyKey: createIdempotencyKey() })
   }
   return chunks.map(chunk => ({
     ...chunk,
@@ -84,16 +88,22 @@ export function buildBulkCompletionChunks<T extends { habitId: string; date?: st
 interface BulkCompletionItem {
   habitId: string
   date?: string
+  toDate?: string
+  skipId?: string
 }
 
-function bulkItemIdentity(item: BulkCompletionItem): string {
-  return JSON.stringify([item.habitId, item.date])
+export function bulkItemIdentity(item: Pick<BulkCompletionItem, 'habitId' | 'date' | 'toDate'>): string {
+  return JSON.stringify([item.habitId, item.date, item.toDate])
 }
 
 class BulkCompletionReplay {
   private readonly chunksByItem = new Map<string, BulkRetryChunk<BulkCompletionItem>>()
 
-  prepare(input: BulkCompletionInput<BulkCompletionItem>, createIdempotencyKey: () => string): (BulkRetryChunk<BulkCompletionItem> & { indices: number[] })[] {
+  prepare(
+    input: BulkCompletionInput<BulkCompletionItem>,
+    createIdempotencyKey: () => string,
+    createSkipId?: () => string,
+  ): (BulkRetryChunk<BulkCompletionItem> & { indices: number[] })[] {
     const { items, retryChunks = [] } = normalizeBulkCompletionInput(input)
     const retained = new Set<BulkRetryChunk<BulkCompletionItem>>()
     for (const item of items) {
@@ -103,7 +113,7 @@ class BulkCompletionReplay {
     for (const chunk of retryChunks) {
       if (!chunk.items.some(item => this.chunksByItem.has(bulkItemIdentity(item)))) retained.add(chunk)
     }
-    return buildBulkCompletionChunks({ items, retryChunks: [...retained] }, createIdempotencyKey)
+    return buildBulkCompletionChunks({ items, retryChunks: [...retained] }, createIdempotencyKey, createSkipId)
   }
 
   markAttempted(chunk: BulkRetryChunk<BulkCompletionItem>): void {

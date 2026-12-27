@@ -341,6 +341,7 @@ function TodayScreenContent() {
     setEditHabit(null)
     setEditHabitOnSaved(null)
     selection.setShowBulkDeleteConfirm(false)
+    selection.setShowBulkSkipSheet(false)
   })
   const boundaryKey = getBoundaryMessageKey(getTodayBoundary(date.dateStr, date.today), activeView)
 
@@ -468,6 +469,10 @@ function TodayScreenContent() {
         showBulkDeleteConfirm={selection.showBulkDeleteConfirm}
         onBulkDeleteOpenChange={selection.setShowBulkDeleteConfirm}
         onConfirmBulkDelete={() => void selection.confirmBulkDelete()}
+        showBulkSkipSheet={selection.showBulkSkipSheet}
+        bulkSkipToday={date.today}
+        onBulkSkipOpenChange={selection.setShowBulkSkipSheet}
+        onConfirmBulkSkip={(toDate) => void selection.confirmBulkSkip(toDate)}
         selectedCount={selection.selectedCount}
         showReferral={false}
         onCloseReferral={() => {}}

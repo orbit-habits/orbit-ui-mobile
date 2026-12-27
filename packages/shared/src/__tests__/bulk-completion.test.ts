@@ -167,10 +167,36 @@ it('parses a bulk restore answer with the item names of the API', async () => {
   }).results[1]).toMatchObject({ errorCode: 'HABIT_NOT_FOUND', error: 'Habit not found.' })
 })
 
-it('keeps the optional skip id of each bulk skip item and refuses an id that is not a UUID', async () => {
-  const { bulkSkipItemRequestSchema } = await import('../types/habit')
-  const item = { habitId: 'habit-1', date: '2026-09-12', skipId: '11111111-1111-4111-8111-111111111111' }
+it('keeps the optional skip id and toDate of each bulk skip item and refuses invalid values', async () => {
+  const { bulkSkipItemRequestSchema, bulkUndoSkipRequestSchema } = await import('../types/habit')
+  const item = { habitId: 'habit-1', date: '2026-09-12', skipId: '11111111-1111-4111-8111-111111111111', toDate: '2026-09-14' }
   expect(bulkSkipItemRequestSchema.parse(item)).toEqual(item)
   expect(bulkSkipItemRequestSchema.parse({ habitId: 'habit-1' })).toEqual({ habitId: 'habit-1' })
   expect(bulkSkipItemRequestSchema.safeParse({ habitId: 'habit-1', skipId: 'not-a-uuid' }).success).toBe(false)
+  expect(bulkSkipItemRequestSchema.safeParse({ habitId: 'habit-1', toDate: 'not-a-date' }).success).toBe(false)
+  expect(bulkUndoSkipRequestSchema.parse({ items: [{ habitId: 'habit-1', skipId: item.skipId }] })).toEqual({
+    items: [{ habitId: 'habit-1', skipId: item.skipId }],
+  })
+})
+
+it('includes toDate in bulkItemIdentity and mints a fresh key and skipId when switching from a chosen day to next occurrence', async () => {
+  const { bulkItemIdentity, getBulkCompletionReplay } = await import('../utils/bulk-completion')
+  expect(bulkItemIdentity({ habitId: 'habit-1', date: '2026-12-16', toDate: '2026-12-21' }))
+    .not.toBe(bulkItemIdentity({ habitId: 'habit-1', date: '2026-12-16' }))
+  expect(bulkItemIdentity({ habitId: 'habit-1', date: '2026-12-16', toDate: '2026-12-21' }))
+    .not.toBe(bulkItemIdentity({ habitId: 'habit-1', date: '2026-12-16', toDate: '2026-12-22' }))
+
+  const replay = getBulkCompletionReplay({}, 1, 'skip')
+  const moveAttempt = replay.prepare([{ habitId: 'habit-1', date: '2026-12-16', toDate: '2026-12-21' }], randomUUID, randomUUID)[0]!
+  replay.markAttempted(moveAttempt)
+  expect(moveAttempt.items[0]?.skipId).toBeTypeOf('string')
+
+  const moveRetry = replay.prepare([{ habitId: 'habit-1', date: '2026-12-16', toDate: '2026-12-21' }], randomUUID, randomUUID)[0]!
+  expect(moveRetry.idempotencyKey).toBe(moveAttempt.idempotencyKey)
+  expect(moveRetry.items).toEqual(moveAttempt.items)
+
+  const nextOccurrence = replay.prepare([{ habitId: 'habit-1', date: '2026-12-16' }], randomUUID, randomUUID)[0]!
+  expect(nextOccurrence.idempotencyKey).not.toBe(moveAttempt.idempotencyKey)
+  expect(nextOccurrence.items[0]?.toDate).toBeUndefined()
+  expect(nextOccurrence.items[0]?.skipId).not.toBe(moveAttempt.items[0]?.skipId)
 })

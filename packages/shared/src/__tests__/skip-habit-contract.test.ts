@@ -10,5 +10,6 @@ describe('skip undo contract', () => {
     expect(skipHabitRequestSchema.parse({ date: '2026-09-12', skipId })).toEqual({ date: '2026-09-12', skipId })
     expect(skipHabitRequestSchema.safeParse({ skipId: 'local-receipt' }).success).toBe(false)
     expect(API.habits.undoSkip('habit-id', skipId)).toBe(`/api/habits/habit-id/skip/${skipId}/undo`)
+    expect(API.habits.bulkUndoSkip).toBe('/api/habits/bulk/skip/undo')
   })
 })

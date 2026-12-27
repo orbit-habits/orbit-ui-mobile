@@ -15,6 +15,8 @@ import {
   bulkCreateResponseSchema,
   bulkSkipItemRequestSchema,
   bulkSkipResultSchema,
+  bulkUndoSkipRequestSchema,
+  bulkUndoSkipResultSchema,
   calendarMonthResponseSchema,
   createHabitRequestSchema,
   createHabitResponseSchema,
@@ -322,6 +324,11 @@ async function handleHabitMutation(req: IncomingMessage, res: ServerResponse, me
     sendJson(res, 200, bulkSkipResultSchema.parse({ results: input.items.map((item, index) => ({
       index, status: 'Success', habitId: item.habitId, error: null,
     })) }))
+  } else if (path === API.habits.bulkUndoSkip) {
+    const input = bulkUndoSkipRequestSchema.parse(body)
+    sendJson(res, 200, bulkUndoSkipResultSchema.parse({ results: input.items.map((item, index) => ({
+      index, status: 'Success', habitId: item.habitId, error: null,
+    })) }))
   } else if (method === 'POST') {
     sendJson(res, 200, logHabitResponseSchema.parse({
       logId: 'layout-log', isFirstCompletionToday: false, currentStreak: 0,
@@ -350,6 +357,7 @@ function handleHabitTestRequest(req: IncomingMessage, res: ServerResponse, metho
   if ((method === 'POST' && pathname === API.habits.create) ||
       (method === 'POST' && pathname === '/api/habits/bulk') ||
       (method === 'POST' && pathname === '/api/habits/bulk/skip') ||
+      (method === 'POST' && pathname === API.habits.bulkUndoSkip) ||
       (method === 'PUT' && pathname === '/api/habits/reorder') ||
       (method === 'POST' && /^\/api\/habits\/[^/]+\/log$/.test(pathname))) {
     void handleHabitMutation(req, res, method, pathname, session).catch(() => {

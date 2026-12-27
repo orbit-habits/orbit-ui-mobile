@@ -1,0 +1,98 @@
+# Ticket 2818: send selected habits to a chosen day or the next occurrence, keep ended habits selected with their reason, and undo in one press.
+appId: org.useorbit.app
+tags:
+  - regression-android
+  - regression-ios
+---
+- runScript: parts/seed-bulk-skip-habits.js
+- runFlow: parts/sign-in.yaml
+- extendedWaitUntil:
+    visible: "Buy stamps|Morning walk|Weekly swim|Short challenge"
+    timeout: 60000
+- tapOn: "List options|Opções da lista"
+- extendedWaitUntil:
+    visible: "Select|Selecionar"
+    timeout: 10000
+- waitForAnimationToEnd
+- tapOn: "Select|Selecionar"
+- extendedWaitUntil:
+    visible: "Select all|Selecionar tudo"
+    timeout: 10000
+- tapOn: "Select all|Selecionar tudo"
+- tapOn: "Skip|Pular"
+- extendedWaitUntil:
+    visible: "Skip to when\\?|Pular para quando\\?"
+    timeout: 10000
+- assertVisible: "Next occurrence|Próxima ocorrência"
+- tapOn: "Pick a day|Escolher um dia"
+- extendedWaitUntil:
+    visible: "Select date|Selecionar data"
+    timeout: 10000
+- runFlow:
+    when:
+      true: ${output.needsNextMonth == 'true'}
+    commands:
+      - tapOn: "Next month|Próximo mês"
+- tapOn:
+    text: "${output.mondayLabel}"
+    waitToSettleTimeoutMs: 0
+- extendedWaitUntil:
+    visible:
+      id: "toast-action"
+    timeout: 15000
+- tapOn:
+    id: "toast-action"
+    waitToSettleTimeoutMs: 0
+- extendedWaitUntil:
+    visible: "Buy stamps"
+    timeout: 15000
+- assertVisible: "Morning walk"
+- assertVisible: "Weekly swim"
+- tapOn: "Select all|Selecionar tudo"
+- tapOn: "Skip|Pular"
+- extendedWaitUntil:
+    visible: "Skip to when\\?|Pular para quando\\?"
+    timeout: 10000
+- tapOn:
+    text: "Next occurrence|Próxima ocorrência"
+    waitToSettleTimeoutMs: 0
+- extendedWaitUntil:
+    visible:
+      id: "toast-action"
+    timeout: 15000
+- tapOn:
+    id: "toast-action"
+    waitToSettleTimeoutMs: 0
+- extendedWaitUntil:
+    visible: "Buy stamps"
+    timeout: 15000
+- tapOn: "List options|Opções da lista"
+- extendedWaitUntil:
+    visible: "Select|Selecionar"
+    timeout: 10000
+- waitForAnimationToEnd
+- tapOn: "Select|Selecionar"
+- extendedWaitUntil:
+    visible: "Select all|Selecionar tudo"
+    timeout: 10000
+- tapOn: "Select all|Selecionar tudo"
+- tapOn: "Skip|Pular"
+- extendedWaitUntil:
+    visible: "Skip to when\\?|Pular para quando\\?"
+    timeout: 10000
+- tapOn: "Pick a day|Escolher um dia"
+- extendedWaitUntil:
+    visible: "Select date|Selecionar data"
+    timeout: 10000
+- runFlow:
+    when:
+      true: ${output.needsNextMonth == 'true'}
+    commands:
+      - tapOn: "Next month|Próximo mês"
+- tapOn: "${output.mondayLabel}"
+- extendedWaitUntil:
+    visible: "1 selected|1 selecionado"
+    timeout: 15000
+- assertVisible: "Short challenge"
+- assertNotVisible: "Buy stamps"
+- takeScreenshot: bulk-skip-to-day

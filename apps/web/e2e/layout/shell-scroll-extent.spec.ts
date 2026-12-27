@@ -58,6 +58,7 @@ for (const viewport of shellScrollViewports) {
       }
       await scroller.evaluate(measureShellScrollEnd)
       await page.getByRole('button', { name: en.habits.bulkBar.skip, exact: true }).click()
+      await page.getByRole('dialog', { name: en.habits.bulkSkip.title }).getByRole('button', { name: en.habits.bulkSkip.nextOccurrence, exact: true }).click()
       await expect(scroller.locator('[data-testid="habit-row"]')).toHaveCount(items.length - 10)
       const afterRemoval = await scroller.evaluate(measureShellScrollEnd)
       await testInfo.attach('settled-scroll-extent', { body: JSON.stringify({ ...viewport, ...afterRemoval }), contentType: 'application/json' })

@@ -252,6 +252,74 @@ describe('skip undo cache', () => {
     ])
   })
 
+  it('optimistically moves a task, daily habit, weekly habit and flexible habit to a chosen day and reverses all four', () => {
+    const client = new QueryClient()
+    const key = habitKeys.list({})
+    const wednesday = '2026-12-16'
+    const monday = '2026-12-21'
+    const nextWednesday = '2026-12-23'
+    const task = createMockHabitScheduleItem({
+      id: 'task', frequencyUnit: null, dueDate: wednesday, scheduledDates: [wednesday],
+      instances: [{ date: wednesday, status: 'Pending', logId: null }],
+    })
+    const daily = createMockHabitScheduleItem({
+      id: 'daily', frequencyUnit: 'Day', dueDate: wednesday,
+      scheduledDates: [wednesday, '2026-12-17', monday, '2026-12-22'],
+      instances: [wednesday, '2026-12-17', monday, '2026-12-22'].map((date) => ({ date, status: 'Pending' as const, logId: null })),
+    })
+    const weekly = createMockHabitScheduleItem({
+      id: 'weekly', frequencyUnit: 'Day', days: ['Wednesday'], dueDate: wednesday,
+      scheduledDates: [wednesday, nextWednesday],
+      instances: [wednesday, nextWednesday].map((date) => ({ date, status: 'Pending' as const, logId: null })),
+    })
+    const flexible = createMockHabitScheduleItem({
+      id: 'flexible', frequencyUnit: 'Week', isFlexible: true, flexibleTarget: 3, flexibleCompleted: 0,
+      dueDate: wednesday, scheduledDates: [wednesday, '2026-12-17'],
+      instances: [wednesday, '2026-12-17'].map((date) => ({ date, status: 'Pending' as const, logId: null })),
+    })
+    const initial = [task, daily, weekly, flexible]
+    client.setQueryData(key, initial)
+    const snapshot = client.getQueriesData<HabitScheduleItem[]>({ queryKey: habitKeys.lists() })
+
+    for (const row of initial) {
+      updateCachedHabitLists(client, (items) =>
+        optimisticPatchHabit(items, row.id, buildOptimisticSkipPatch(items.find((item) => item.id === row.id)!, wednesday, monday)),
+      )
+    }
+
+    const moved = client.getQueryData<HabitScheduleItem[]>(key)!
+    expect(moved.find((item) => item.id === 'task')).toMatchObject({
+      dueDate: monday, scheduledDates: [monday], instances: [{ date: monday, status: 'Pending', logId: null }],
+    })
+    expect(moved.find((item) => item.id === 'daily')).toMatchObject({
+      dueDate: monday, scheduledDates: [monday, '2026-12-22'],
+    })
+    expect(moved.find((item) => item.id === 'weekly')).toMatchObject({
+      dueDate: monday, scheduledDates: [monday, nextWednesday],
+    })
+    expect(moved.find((item) => item.id === 'flexible')).toMatchObject({
+      dueDate: monday, scheduledDates: [monday], flexibleTarget: 3,
+    })
+
+    for (const row of initial) {
+      restoreCachedHabitSkip(client, snapshot, row.id, { date: wednesday, postponed: row.frequencyUnit === null, toDate: monday })
+    }
+
+    const restored = client.getQueryData<HabitScheduleItem[]>(key)!
+    expect(restored.find((item) => item.id === 'task')).toMatchObject({
+      dueDate: wednesday, scheduledDates: [wednesday], instances: task.instances,
+    })
+    expect(restored.find((item) => item.id === 'daily')).toMatchObject({
+      dueDate: wednesday, scheduledDates: daily.scheduledDates, instances: daily.instances,
+    })
+    expect(restored.find((item) => item.id === 'weekly')).toMatchObject({
+      dueDate: wednesday, scheduledDates: [wednesday, nextWednesday], instances: weekly.instances,
+    })
+    expect(restored.find((item) => item.id === 'flexible')).toMatchObject({
+      dueDate: wednesday, scheduledDates: flexible.scheduledDates, flexibleTarget: 3,
+    })
+  })
+
   it('reinserts the skipped child after a refetch removed it without restoring another deleted row', () => {
     const client = new QueryClient()
     const key = habitKeys.list({ completeDay: true, dateFrom: '2026-09-12', dateTo: '2026-09-12' })

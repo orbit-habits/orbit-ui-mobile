@@ -11,6 +11,7 @@ import { useBulkLogHabits } from '@/hooks/use-bulk-log-habits'
 import { useBulkSkipHabits } from '@/hooks/use-bulk-skip-habits'
 import { useCreateHabit } from '@/hooks/use-create-habit'
 import { getAll } from '@/lib/offline-queue'
+import { flushQueuedMutations } from '@/lib/offline-mutations'
 import { useAppToastStore } from '@/stores/app-toast-store'
 import { useReviewReminderStore } from '@/stores/review-reminder-store'
 
@@ -273,5 +274,92 @@ describe('mobile habit hooks rejected bulk deletes, bulk skips and bulk logs', (
     expect(listOf().map((habit) => habit.title)).toEqual(['yoga'])
     expect(harness.queryClient.getQueryData(searchKey)).toBeUndefined()
     expect(harness.queryClient.isFetching()).toBe(0)
+  })
+
+  it('moves selected habits to a chosen day online and undoes the move in one request', async () => {
+    const date = '2026-09-12'
+    const toDate = '2026-09-14'
+    seedHabitList([
+      makeHabit({ id: 'task-1', frequencyUnit: null, dueDate: date, scheduledDates: [date] }),
+      makeHabit({ id: 'daily-1', frequencyUnit: 'Day', dueDate: date, scheduledDates: [date] }),
+    ], 2)
+    skipRoute()
+    harness.setRoute(`POST ${API.habits.bulkUndoSkip}`, ({ body }) => {
+      const items = (body as { items: { habitId: string; skipId: string }[] }).items
+      return Response.json({
+        results: items.map((item, index) => ({ index, status: 'Success', habitId: item.habitId, error: null })),
+      })
+    })
+    const hook = await harness.renderHook(() => useBulkSkipHabits())
+
+    await act(async () => {
+      await hook.current.mutateAsync([
+        { habitId: 'task-1', date, toDate },
+        { habitId: 'daily-1', date, toDate },
+      ])
+    })
+
+    const skipBody = requestsTo(API.habits.bulkSkip)[0]?.body as {
+      items: { habitId: string; date: string; toDate: string; skipId: string }[]
+    }
+    expect(skipBody.items).toEqual([
+      { habitId: 'task-1', date, toDate, skipId: expect.any(String) },
+      { habitId: 'daily-1', date, toDate, skipId: expect.any(String) },
+    ])
+    expect(listOf().map((habit) => [habit.id, habit.dueDate])).toEqual([
+      ['task-1', toDate],
+      ['daily-1', toDate],
+    ])
+    expect(useAppToastStore.getState().currentToast?.toast).toMatchObject({
+      actionLabel: 'undo.action',
+    })
+
+    await act(() => { useAppToastStore.getState().currentToast?.toast.onAction?.() })
+    await vi.waitFor(() => expect(requestsTo(API.habits.bulkUndoSkip)).toHaveLength(1))
+    expect(requestsTo(API.habits.bulkUndoSkip)[0]?.body).toEqual({
+      items: [
+        { habitId: 'task-1', skipId: skipBody.items[0]!.skipId },
+        { habitId: 'daily-1', skipId: skipBody.items[1]!.skipId },
+      ],
+    })
+    expect(listOf().map((habit) => [habit.id, habit.dueDate, habit.scheduledDates])).toEqual([
+      ['task-1', date, [date]],
+      ['daily-1', date, [date]],
+    ])
+  })
+
+  it('queues a bulk move with its chosen day offline with no Undo and replays toDate on reconnect', async () => {
+    const date = '2026-09-12'
+    const toDate = '2026-09-14'
+    seedHabitList([makeHabit({ id: 'habit-1', dueDate: date, scheduledDates: [date] })], 1)
+    skipRoute()
+    setOnline(false)
+    const hook = await harness.renderHook(() => useBulkSkipHabits())
+
+    await act(async () => {
+      await hook.current.mutateAsync([{ habitId: 'habit-1', date, toDate }])
+    })
+
+    expect(getAll()).toEqual([
+      expect.objectContaining({
+        type: 'bulkSkipHabits',
+        endpoint: API.habits.bulkSkip,
+        payload: {
+          items: [{ habitId: 'habit-1', date, toDate, skipId: expect.any(String) }],
+        },
+      }),
+    ])
+    expect(useAppToastStore.getState().currentToast?.toast.actionLabel).toBeUndefined()
+
+    setOnline(true)
+    await act(async () => { await flushQueuedMutations() })
+
+    expect(requestsTo(API.habits.bulkSkip)).toEqual([
+      expect.objectContaining({
+        body: {
+          items: [{ habitId: 'habit-1', date, toDate, skipId: expect.any(String) }],
+        },
+      }),
+    ])
   })
 })
