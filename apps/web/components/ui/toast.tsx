@@ -95,7 +95,7 @@ function ToastSurface({ props, dismiss, setHovered, setFocused }: Readonly<{
       ) : null}
 
       <span className="k-note-words flex min-w-0 flex-auto flex-col gap-1">
-        <span data-toast-message className="text-[0.9375rem]">
+        <span data-toast-message className="text-[0.9375rem] leading-[22px]">
           {props.message}
         </span>
         {props.kind === 'lost' ? (
@@ -128,7 +128,7 @@ function ToastControls({ props, present, dismiss, setFocused }: Readonly<{
         ) : (
           <Primitive.Action altText={props.actionLabel}
             disabled={!present}
-            className="orbit-press-content inline-flex cursor-pointer items-center justify-center whitespace-nowrap border-0 bg-transparent p-3 text-[0.9375rem] font-semibold"
+            className="orbit-press-content inline-flex cursor-pointer items-center justify-center whitespace-nowrap border-0 bg-transparent p-3 text-[0.9375rem] leading-[22px] font-semibold"
             style={{ fontFamily: 'var(--font-sans)', minWidth: TOUCH_TARGET_MIN, minHeight: TOUCH_TARGET_MIN, margin: -SPACING.s4 }}
             onFocus={() => setFocused(true)}
             onClick={(event) => { event.preventDefault(); props.onAction() }}

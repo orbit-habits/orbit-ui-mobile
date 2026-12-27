@@ -97,6 +97,7 @@ export function useTodayPage(
     closeSearch()
     setShowCompleted(false)
     selection.setShowBulkDeleteConfirm(false)
+    selection.setShowBulkSkipSheet(false)
   })
   const canOrganizeTasks = useMemo(() => shouldShowOrganizeTodayTasks({
     activeView,

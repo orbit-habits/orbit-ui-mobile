@@ -650,9 +650,23 @@ export const bulkSkipItemRequestSchema = z.object({
   habitId: z.string(),
   date: z.string().optional(),
   skipId: z.string().uuid().optional(),
+  toDate: z.iso.date().optional(),
 })
 
 export type BulkSkipItemRequest = z.infer<typeof bulkSkipItemRequestSchema>
+
+export const bulkUndoSkipItemRequestSchema = z.object({
+  habitId: z.string(),
+  skipId: z.string().uuid(),
+})
+
+export type BulkUndoSkipItemRequest = z.infer<typeof bulkUndoSkipItemRequestSchema>
+
+export const bulkUndoSkipRequestSchema = z.object({
+  items: z.array(bulkUndoSkipItemRequestSchema).min(1).max(MAX_BULK_OPERATION_SIZE),
+})
+
+export type BulkUndoSkipRequest = z.infer<typeof bulkUndoSkipRequestSchema>
 
 const bulkLogItemResultSchema = z.object({
   index: z.number(),
@@ -684,6 +698,12 @@ export const bulkSkipResultSchema = z.object({
 })
 
 export type BulkSkipResult = z.infer<typeof bulkSkipResultSchema>
+
+export const bulkUndoSkipResultSchema = z.object({
+  results: z.array(bulkSkipItemResultSchema),
+})
+
+export type BulkUndoSkipResult = z.infer<typeof bulkUndoSkipResultSchema>
 
 export const dateInterpretationRequestSchema = z.object({ phrase: z.string(), language: z.string() })
 export const dateInterpretationSchema = z.object({ date: z.iso.date().nullable(), referenceDate: z.iso.date() })

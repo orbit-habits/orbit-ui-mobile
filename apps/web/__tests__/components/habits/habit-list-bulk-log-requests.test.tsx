@@ -69,9 +69,9 @@ it.each(['ordered', 'skip-500', 'skip-failed', 'log-400'] as const)('settles or 
   await drillInto(client, PARENT)
   await skipRow(CHILD)
   await confirmAllAncestors('habits.autoSkipParentTitle')
-  if (releaseSkip) { await waitFor(() => expect(bulkSkipItems()).toEqual([[{ habitId: PARENT, date: TODAY }]])); expect(bulkLogItems()).toEqual([]); await releaseSkip(); await settle(client); expect(bulkLogItems()).toEqual([[{ habitId: ROOT, date: TODAY }]]); return }
+  if (releaseSkip) { await waitFor(() => expect(bulkSkipItems()).toEqual([[{ habitId: PARENT, date: TODAY, skipId: expect.any(String) }]])); expect(bulkLogItems()).toEqual([]); await releaseSkip(); await settle(client); expect(bulkLogItems()).toEqual([[{ habitId: ROOT, date: TODAY }]]); return }
   await settle(client)
-  expect(bulkSkipItems()).toEqual([[{ habitId: PARENT, date: TODAY }]])
+  expect(bulkSkipItems()).toEqual([[{ habitId: PARENT, date: TODAY, skipId: expect.any(String) }]])
   expect(bulkLogItems()).toEqual(outcome === 'log-400' ? [[{ habitId: ROOT, date: TODAY }]] : [])
   expect(useAppToastStore.getState().currentToast).not.toBeNull()
 })
@@ -203,7 +203,7 @@ it.each([['after effects', true], ['before effects', true], ['before effects', f
   if (exit) await exit.flush()
   await settle(client)
   expect(bulkLogItems()).toEqual([])
-  expect(bulkSkipItems()).toEqual([[{ habitId: PARENT, date: TODAY }]])
+  expect(bulkSkipItems()).toEqual([[{ habitId: PARENT, date: TODAY, skipId: expect.any(String) }]])
 })
 it('queues confirmations when concurrent row skips complete two mixed parents', async () => {
   server.habits = [makeRoot(PARENT, { title: 'Parent A', hasSubHabits: true, children: [makeChild(CHILD, doneOn()), makeChild(SECOND)] }), makeRoot(PARENT_B, { title: 'Parent B', hasSubHabits: true, children: [makeChild(THIRD, doneOn()), makeChild(CHILD_B)] })]

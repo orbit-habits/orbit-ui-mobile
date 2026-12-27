@@ -92,6 +92,7 @@ function TodayHarness() {
   const [today, setToday] = useState('2026-09-13')
   const [isSelectMode, setSelectMode] = useState(false)
   const [showBulkDeleteConfirm, setShowBulkDeleteConfirm] = useState(false)
+  const [showBulkSkipSheet, setShowBulkSkipSheet] = useState(false)
   const [selectedHabitIds, setSelectedHabitIds] = useState(new Set(['walk']))
   const [lastAction, setLastAction] = useState('none')
   const view = {
@@ -119,8 +120,10 @@ function TodayHarness() {
       deselectAll: () => setSelectedHabitIds(new Set()),
       showBulkDeleteConfirm,
       setShowBulkDeleteConfirm,
+      showBulkSkipSheet,
+      setShowBulkSkipSheet,
       confirmBulkLog: async () => setLastAction('logged'),
-      confirmBulkSkip: async () => setLastAction('skipped'),
+      confirmBulkSkip: async (toDate?: string) => setLastAction(toDate ? `moved:${toDate}` : 'skipped'),
       confirmBulkDelete: async () => setLastAction('deleted'),
     },
   } as unknown as TodayView
@@ -218,6 +221,10 @@ describe('Today lazy overlays', () => {
     fireEvent.click(within(reopenedTray).getByRole('button', { name: 'habits.bulkBar.log' }))
     expect(screen.getByLabelText('Last action')).toHaveTextContent('logged')
     fireEvent.click(within(reopenedTray).getByRole('button', { name: 'habits.bulkBar.skip' }))
+    await waitForLazyContent()
+    const skipDialog = await screen.findByRole('dialog', { name: 'habits.bulkSkip.title' })
+    fireEvent.click(within(skipDialog).getByRole('button', { name: 'habits.bulkSkip.nextOccurrence' }))
+    await waitForLazyContent()
     expect(screen.getByLabelText('Last action')).toHaveTextContent('skipped')
     fireEvent.click(within(reopenedTray).getByRole('button', { name: 'habits.bulkBar.delete' }))
     try {

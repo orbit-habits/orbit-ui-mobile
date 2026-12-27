@@ -100,8 +100,9 @@ const listBoundary = vi.hoisted(() => ({
 }))
 function useBulkDeleteQuestion() {
   const [showBulkDeleteConfirm, setShowBulkDeleteConfirm] = React.useState(false)
+  const [showBulkSkipSheet, setShowBulkSkipSheet] = React.useState(false)
   listBoundary.openBulkDelete = () => setShowBulkDeleteConfirm(true)
-  return { showBulkDeleteConfirm, setShowBulkDeleteConfirm }
+  return { showBulkDeleteConfirm, setShowBulkDeleteConfirm, showBulkSkipSheet, setShowBulkSkipSheet }
 }
 vi.mock('expo-crypto', () => ({ randomUUID: () => '11111111-1111-4111-8111-111111111111' }))
 vi.mock('expo-device', () => ({ isDevice: true }))

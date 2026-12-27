@@ -42,7 +42,7 @@ export function settleBulkSkippedHabits(
   rejectedIds: ReadonlySet<string>,
   occurrenceDate: string,
 ): BulkSkipItemRequest[] {
-  const skips = items.map((item) => ({ habitId: item.habitId, date: item.date ?? occurrenceDate }))
+  const skips = items.map((item) => ({ ...item, date: item.date ?? occurrenceDate }))
   const rejected = skips.filter(({ habitId }) => rejectedIds.has(habitId))
   const confirmed = skips.filter(({ habitId }) => !rejectedIds.has(habitId))
   const previous = new Map<string, HabitTreeNode>()
@@ -50,7 +50,12 @@ export function settleBulkSkippedHabits(
     const unknown = rejected.flatMap(({ habitId }) => previous.has(habitId) ? [] : [habitId])
     if (habits && unknown.length > 0) for (const [habitId, habit] of findHabitsInList(habits, unknown)) previous.set(habitId, habit)
   }
-  restoreCachedHabitSkips(queryClient, snapshots, rejected.map((skip) => ({ ...skip, postponed: previous.get(skip.habitId)?.frequencyUnit === null })))
+  restoreCachedHabitSkips(queryClient, snapshots, rejected.map((skip) => ({
+    habitId: skip.habitId,
+    date: skip.date,
+    postponed: previous.get(skip.habitId)?.frequencyUnit === null,
+    ...(skip.toDate ? { toDate: skip.toDate } : {}),
+  })))
   clearCachedOptimisticSkips(queryClient, confirmed)
   return confirmed
 }

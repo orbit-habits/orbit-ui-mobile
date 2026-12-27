@@ -819,6 +819,11 @@
     "bulkDeleteConfirm": "Delete habits",
     "bulkLogConfirm": "Log",
     "bulkSkipConfirm": "Skip",
+    "bulkSkip": {
+      "title": "Skip to when?",
+      "nextOccurrence": "Next occurrence",
+      "pickDay": "Pick a day"
+    },
     "bulkBar": {
       "log": "Log selected",
       "skip": "Skip selected",
@@ -4039,6 +4044,8 @@
       "dateTooOld": "This date is too far in the past to change this habit.",
       "skipNotFlexible": "This habit has a fixed schedule and cannot be skipped.",
       "skipOneTime": "This habit only happens once and cannot be skipped.",
+      "moveAfterEndDate": "This habit ends before the chosen day.",
+      "moveDateNotFuture": "Choose a day after today.",
       "logNotAllowed": "You can't log this habit right now.",
       "selfParent": "A habit can't be its own sub-habit.",
       "generalMismatchWithParent": "The item and its parent habit must both have a date or both have no date.",
@@ -4088,6 +4095,8 @@
     "skipFailed": "Couldn't skip. Try again.",
     "habitSkipped": "Habit skipped",
     "habitPostponed": "Postponed to tomorrow",
+    "habitsSkipped": "{count, plural, one {# habit skipped.} other {# habits skipped.}}",
+    "habitsMovedToDate": "{count, plural, one {# habit moved to {date}.} other {# habits moved to {date}.}}",
     "habitDeleted": "Habit deleted",
     "habitsDeleted": "{count, plural, one {# habit deleted} other {# habits deleted}}",
     "habitsRestored": "{count, plural, one {# habit restored} other {# habits restored}}",

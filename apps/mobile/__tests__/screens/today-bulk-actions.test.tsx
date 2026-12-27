@@ -312,6 +312,8 @@ describe('Hoje production bulk action path', () => {
       { index: 0, status: 'Failed', habitId: 'habit-1', error: 'Already completed', errorCode: 'HABIT_ALREADY_COMPLETED' },
     ] })
     await press(mocks.bulkBarProps?.onSkip)
+    expect(mocks.modalProps?.showBulkSkipSheet).toBe(true)
+    await press(() => (mocks.modalProps?.onConfirmBulkSkip as ((toDate?: string) => void) | undefined)?.())
     expect(mocks.clearSelection).toHaveBeenCalledOnce()
     expect(mocks.settleBulkHabitResolutions).not.toHaveBeenCalled()
     expect(mocks.showToast).toHaveBeenCalledExactlyOnceWith({ kind: 'neutral', message: 'errors.api.habitAlreadyDone' })
@@ -324,6 +326,8 @@ describe('Hoje production bulk action path', () => {
       { index: 0, status: 'Failed', habitId: 'habit-1', error: 'Mutation failed', errorCode: 'MUTATION_FAILED' },
     ] })
     await press(mocks.bulkBarProps?.onSkip)
+    expect(mocks.modalProps?.showBulkSkipSheet).toBe(true)
+    await press(() => (mocks.modalProps?.onConfirmBulkSkip as ((toDate?: string) => void) | undefined)?.())
     expect(mocks.clearSelection).not.toHaveBeenCalled()
     expect(mocks.store.selectAllHabits).toHaveBeenCalledWith(['habit-1'])
     const toast = mocks.showToast.mock.calls[0]?.[0]
@@ -340,7 +344,12 @@ describe('Hoje production bulk action path', () => {
 
     try {
       mocks.execute.mockRejectedValueOnce(new TypeError('Network request failed'))
-      await press(mocks.bulkBarProps?.[mode === 'log' ? 'onLog' : 'onSkip'])
+      if (mode === 'log') {
+        await press(mocks.bulkBarProps?.onLog)
+      } else {
+        await press(mocks.bulkBarProps?.onSkip)
+        await press(() => (mocks.modalProps?.onConfirmBulkSkip as ((toDate?: string) => void) | undefined)?.())
+      }
       await new Promise((resolve) => setTimeout(resolve, 0))
 
       expect(mocks.showToast).toHaveBeenCalledExactlyOnceWith({
@@ -410,6 +419,7 @@ describe('Hoje production bulk action path', () => {
     await press(mocks.bulkBarProps?.onLog)
     mocks.execute.mockRejectedValueOnce(new mocks.OfflineMutationPreflightError())
     await press(mocks.bulkBarProps?.onSkip)
+    await press(() => (mocks.modalProps?.onConfirmBulkSkip as ((toDate?: string) => void) | undefined)?.())
 
     expect(mocks.showToast).toHaveBeenCalledTimes(2)
     expect(mocks.showToast).toHaveBeenNthCalledWith(1, {
@@ -451,12 +461,14 @@ describe('Hoje production bulk action path', () => {
     expect(mocks.bulkBarProps?.skippableCount).toBe(1)
     await press(mocks.bulkBarProps?.onLog)
     await press(mocks.bulkBarProps?.onSkip)
+    expect(mocks.modalProps?.showBulkSkipSheet).toBe(true)
+    await press(() => (mocks.modalProps?.onConfirmBulkSkip as ((toDate?: string) => void) | undefined)?.())
     await press(mocks.bulkBarProps?.onDelete)
     await press(mocks.modalProps?.onConfirmBulkDelete)
 
     expect(mocks.execute).toHaveBeenCalledWith(expect.objectContaining({
       type: 'bulkSkipHabits',
-      payload: { items: [{ habitId: 'habit-1', date: '2026-04-08' }] },
+      payload: { items: [{ habitId: 'habit-1', date: '2026-04-08', skipId: '11111111-1111-4111-8111-111111111111' }] },
     }))
     expect(mocks.settleBulkHabitResolutions).toHaveBeenNthCalledWith(1, [
       { habitId: 'habit-1', mode: 'log' },
@@ -468,5 +480,26 @@ describe('Hoje production bulk action path', () => {
     expect(mocks.modalProps?.showBulkDeleteConfirm).toBe(false)
     expect(mocks.showToast).not.toHaveBeenCalled()
     expect(mocks.queryClient?.getQueryData(habitKeys.deleted('habit-1'))).toEqual(['habit-1'])
+  })
+
+  it('forwards the chosen day from the skip sheet to bulkSkipHabits', async () => {
+    await renderToday()
+
+    await press(mocks.bulkBarProps?.onSkip)
+    expect(mocks.modalProps?.showBulkSkipSheet).toBe(true)
+    await press(() => (mocks.modalProps?.onConfirmBulkSkip as ((toDate?: string) => void) | undefined)?.('2026-04-13'))
+
+    expect(mocks.execute).toHaveBeenCalledWith(expect.objectContaining({
+      type: 'bulkSkipHabits',
+      payload: {
+        items: [{
+          habitId: 'habit-1',
+          date: '2026-04-08',
+          toDate: '2026-04-13',
+          skipId: '11111111-1111-4111-8111-111111111111',
+        }],
+      },
+    }))
+    expect(mocks.clearSelection).toHaveBeenCalledOnce()
   })
 })

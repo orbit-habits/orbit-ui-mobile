@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, type RefObject } from "react";
+import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import { BackHandler } from "react-native";
 import { getTodayBoundary, selectionHasMore } from "@orbit/shared/utils";
 import type { NormalizedHabit } from "@orbit/shared/types/habit";
@@ -62,8 +62,9 @@ export function useTodaySelection({
     onSuccess: settleSelection,
     onPartialFailure: selectAllHabits,
   });
-  const { setShowBulkDeleteConfirm, confirmBulkLog, confirmBulkSkip } =
+  const { setShowBulkDeleteConfirm, confirmBulkLog, skippableCount } =
     bulkActions;
+  const [showBulkSkipSheet, setShowBulkSkipSheet] = useState(false);
 
   const allLoadedIds = habitListAllLoadedIds ?? NO_LOADED_HABIT_IDS;
 
@@ -81,6 +82,7 @@ export function useTodaySelection({
     if (!scopeChanged) return;
     closeControlsMenu();
     setShowBulkDeleteConfirm(false);
+    setShowBulkSkipSheet(false);
     clearSelection();
   }, [
     activeView,
@@ -131,12 +133,14 @@ export function useTodaySelection({
   }, [confirmBulkLog, selectedHabitIds]);
 
   const handleOpenBulkSkip = useCallback(() => {
-    if (selectedHabitIds.size === 0) return;
-    void confirmBulkSkip();
-  }, [confirmBulkSkip, selectedHabitIds]);
+    if (selectedHabitIds.size === 0 || skippableCount === 0) return;
+    setShowBulkSkipSheet(true);
+  }, [selectedHabitIds, skippableCount]);
 
   return {
     completionReadOnly,
+    showBulkSkipSheet,
+    setShowBulkSkipSheet,
     ...bulkActions,
     clearSelection,
     allSelected,

@@ -3,7 +3,7 @@
 import { useCallback, useLayoutEffect, useRef } from 'react'
 import { useTranslations } from 'next-intl'
 import type { BulkRetryChunk, HabitResolutionMode } from '@orbit/shared/utils'
-import { executeBulkMoveParent, getBulkActionFailures, isBulkCompletionAllowed, type BulkActionsOptions, type BulkResultItem } from '@orbit/shared/hooks'
+import { executeBulkMoveParent, getBulkActionFailures, getKeptSelectionBulkHabitIds, isBulkCompletionAllowed, type BulkActionsOptions, type BulkResultItem } from '@orbit/shared/hooks'
 import { useBulkDeleteHabits } from '@/hooks/use-bulk-delete-habits'
 import { useBulkLogHabits } from '@/hooks/use-bulk-log-habits'
 import { useBulkSkipHabits } from '@/hooks/use-bulk-skip-habits'
@@ -16,8 +16,9 @@ import { useUIStore } from '@/stores/ui-store'
 
 interface BulkActionOutcome {
   results: readonly BulkResultItem[]
-  retryChunks?: BulkRetryChunk<{ habitId: string; date?: string }>[]
+  retryChunks?: BulkRetryChunk<{ habitId: string; date?: string; toDate?: string; skipId?: string }>[]
   ambiguousIds?: readonly string[]
+  undoShown?: boolean
 }
 
 export function useBulkActions({
@@ -58,10 +59,13 @@ export function useBulkActions({
 
   const finish = useCallback((outcome: BulkActionOutcome, retry: (ids: string[]) => void, completion = false) => {
     const { retryIds: failedIds, reasonKeys } = getBulkActionFailures(outcome.results)
+    const keptIds = getKeptSelectionBulkHabitIds(outcome.results)
     const retryIds = [...new Set([...failedIds, ...(completion ? outcome.ambiguousIds ?? [] : [])])]
+    const selectedIds = [...new Set([...retryIds, ...keptIds])]
 
-    if (retryIds.length === 0) onSuccess()
-    else onPartialFailure(retryIds)
+    if (selectedIds.length === 0) onSuccess()
+    else onPartialFailure(selectedIds)
+    if (outcome.undoShown) return
     const messages = reasonKeys.map((key) => t(key))
     if (outcome.ambiguousIds?.length) {
       if (completion) messages.push(t('habits.bulkBar.connectionRetry'))
@@ -93,14 +97,19 @@ export function useBulkActions({
     }
   }
 
-  async function executeCompletion(ids: string[], mode: HabitResolutionMode, retryChunks: BulkActionOutcome['retryChunks'] = []) {
+  async function executeCompletion(
+    ids: string[],
+    mode: HabitResolutionMode,
+    retryChunks: BulkActionOutcome['retryChunks'] = [],
+    toDate?: string,
+  ) {
     if (!isBulkCompletionAllowed(currentPermission.current, selectedDateStr, accountTimeZone)) return
     if (ids.length === 0) return
     const date = selectedDateStr
     const accountGeneration = getAccountGeneration()
     useUIStore.getState().beginBulkMotion()
     try {
-      const items = ids.map((habitId) => ({ habitId, date }))
+      const items = ids.map((habitId) => ({ habitId, date, ...(toDate ? { toDate } : {}) }))
       const result = await (mode === 'log' ? bulkLog : bulkSkip).mutateAsync(
         retryChunks.length ? { items, retryChunks } : items,
       )
@@ -108,7 +117,7 @@ export function useBulkActions({
       applyBulkMutationSuccesses(result.results, mode, date)
       if (currentPermission.current.selectedDateStr !== date) return
       finish(result, (failedIds) => {
-        if (getAccountGeneration() === accountGeneration) void executeCompletion(failedIds, mode, result.retryChunks)
+        if (getAccountGeneration() === accountGeneration) void executeCompletion(failedIds, mode, result.retryChunks, toDate)
       }, true)
     } catch (error) {
       if (getAccountGeneration() !== accountGeneration) return
@@ -124,7 +133,7 @@ export function useBulkActions({
     setShowBulkDeleteConfirm,
     confirmBulkDelete: () => executeDelete(Array.from(selectedHabitIds)),
     confirmBulkLog: () => executeCompletion(Array.from(selectedHabitIds), 'log'),
-    confirmBulkSkip: () => executeCompletion(skippableHabitIds, 'skip'),
+    confirmBulkSkip: (toDate?: string) => executeCompletion(skippableHabitIds, 'skip', [], toDate),
     confirmBulkMove: async (habitIds: string[], parentId: string | null) => {
       useUIStore.getState().beginBulkMotion()
       try {

@@ -6,6 +6,7 @@ import {
   bulkRestoreResponseSchema,
   bulkLogResultSchema,
   bulkSkipResultSchema,
+  bulkUndoSkipResultSchema,
   bulkMoveHabitParentResultSchema,
   logHabitResponseSchema,
 } from '@orbit/shared/types/habit'
@@ -17,6 +18,7 @@ const MUTATION_RESPONSE_SCHEMAS: Partial<Record<MutationType, ZodType>> = {
   bulkRestoreHabits: bulkRestoreResponseSchema,
   bulkLogHabits: bulkLogResultSchema,
   bulkSkipHabits: bulkSkipResultSchema,
+  bulkUndoSkipHabits: bulkUndoSkipResultSchema,
   bulkMoveHabitParent: bulkMoveHabitParentResultSchema,
 }
 

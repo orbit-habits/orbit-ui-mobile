@@ -6,6 +6,7 @@ import type { NormalizedHabit } from '@orbit/shared/types/habit'
 import { useUIStore } from '@/stores/ui-store'
 import { useBulkActions } from '@/hooks/use-bulk-actions'
 import { useProfile } from '@/hooks/use-profile'
+import { useAccountScopedState } from '@/hooks/use-session-reset'
 import type { HabitListHandle } from '@/components/habits/habit-list'
 
 interface TodaySelectionParams {
@@ -89,6 +90,7 @@ export function useTodaySelection({
     onPartialFailure: selectAllHabits,
   })
   const { setShowBulkDeleteConfirm } = bulkActions
+  const [showBulkSkipSheet, setShowBulkSkipSheet] = useAccountScopedState(false)
 
   useEffect(() => {
     const scopeChanged = previousScopeRef.current.selectedDateStr !== selectedDateStr ||
@@ -97,8 +99,9 @@ export function useTodaySelection({
     previousScopeRef.current = { selectedDateStr, frequencyUnit, activeView }
     if (!scopeChanged) return
     setShowBulkDeleteConfirm(false)
+    setShowBulkSkipSheet(false)
     clearSelection()
-  }, [activeView, clearSelection, frequencyUnit, selectedDateStr, setShowBulkDeleteConfirm])
+  }, [activeView, clearSelection, frequencyUnit, selectedDateStr, setShowBulkDeleteConfirm, setShowBulkSkipSheet])
 
   return {
     handleToggleSelection,
@@ -106,6 +109,8 @@ export function useTodaySelection({
     selectAll,
     deselectAll,
     completionReadOnly,
+    showBulkSkipSheet,
+    setShowBulkSkipSheet,
     ...bulkActions,
   }
 }

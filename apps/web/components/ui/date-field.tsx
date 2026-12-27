@@ -58,9 +58,11 @@ export function DateField({
   const [today, setToday] = useState(() => new Date())
   const [viewDate, setViewDate] = useState(() => (value ? parseISO(value) : today))
   const openPicker = () => {
-    const accountToday = parseISO(getAccountDay(new Date(), profile?.timeZone ?? undefined))
+    const accountTodayStr = getAccountDay(new Date(), profile?.timeZone ?? undefined)
+    const accountToday = parseISO(accountTodayStr)
+    const firstOpen = minDate && minDate > accountTodayStr ? parseISO(minDate) : accountToday
     setToday(accountToday)
-    setViewDate(value ? parseISO(value) : accountToday)
+    setViewDate(value ? parseISO(value) : firstOpen)
     setIsOpen(true)
   }
   const triggerRef = useRef<HTMLButtonElement>(null)
@@ -101,11 +103,15 @@ export function DateField({
   })()
 
   const rovingDay = useMemo(() => {
-    if (focusedDate && isSameMonth(focusedDate, viewDate)) return focusedDate
-    if (selectedDate && isSameMonth(selectedDate, viewDate)) return selectedDate
-    if (isSameMonth(today, viewDate)) return today
-    return startOfMonth(viewDate)
-  }, [focusedDate, selectedDate, today, viewDate])
+    const allowed = (day: Date) => minDate === undefined || format(day, 'yyyy-MM-dd') >= minDate
+    if (focusedDate && isSameMonth(focusedDate, viewDate) && allowed(focusedDate)) return focusedDate
+    if (selectedDate && isSameMonth(selectedDate, viewDate) && allowed(selectedDate)) return selectedDate
+    const firstOpen = minDate && format(today, 'yyyy-MM-dd') < minDate ? parseISO(minDate) : today
+    if (isSameMonth(firstOpen, viewDate) && allowed(firstOpen)) return firstOpen
+    const monthStart = startOfMonth(viewDate)
+    if (allowed(monthStart)) return monthStart
+    return minDate && isSameMonth(parseISO(minDate), viewDate) ? parseISO(minDate) : monthStart
+  }, [focusedDate, minDate, selectedDate, today, viewDate])
 
   function prevMonth() {
     setViewDate((d) => subMonths(d, 1))
@@ -138,7 +144,8 @@ export function DateField({
   }
 
   const displayValue = value ? formatLocaleDate(value, locale) : ''
-  const selectionLabel = displayValue ? t('common.selectedDate', { date: displayValue }) : t('common.selectDate')
+  const emptyPrompt = !label && placeholder ? placeholder : t('common.selectDate')
+  const selectionLabel = displayValue ? t('common.selectedDate', { date: displayValue }) : emptyPrompt
 
   function focusDayButton(day: Date) {
     setFocusedDate(day)
@@ -161,7 +168,7 @@ export function DateField({
     else if (e.key === 'End') next = endOfWeek(anchor, { weekStartsOn })
     else if (e.key === 'PageUp') next = subMonths(anchor, 1)
     else if (e.key === 'PageDown') next = addMonths(anchor, 1)
-    if (!next) return
+    if (!next || (minDate !== undefined && format(next, 'yyyy-MM-dd') < minDate)) return
     e.preventDefault()
     focusDayButton(next)
   }
@@ -274,7 +281,7 @@ export function DateField({
                           })}
                           aria-pressed={!!isSelected}
                           aria-current={isToday ? 'date' : undefined}
-                          className="press-hit-layer group flex min-h-[var(--month-grid-touch-min)] items-center justify-center rounded-full transition-[background-color,scale] duration-[var(--dur-hover-control),var(--dur-press)] ease-[var(--ease-standard),var(--ease-out)] motion-safe:active:scale-[0.96] hover:bg-[var(--bg-hover)] active:bg-[var(--bg-hover)] focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--fg-1)]"
+                          className="press-hit-layer group flex min-h-[var(--month-grid-touch-min)] items-center justify-center rounded-full transition-[background-color,scale] duration-[var(--dur-hover-control),var(--dur-press)] ease-[var(--ease-standard),var(--ease-out)] motion-safe:active:scale-[0.96] hover:bg-[var(--bg-hover)] active:bg-[var(--bg-hover)] disabled:opacity-40 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--fg-1)]"
                           onClick={() => selectDay(day)}
                         >
                           <span

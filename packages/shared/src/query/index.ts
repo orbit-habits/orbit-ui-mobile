@@ -42,6 +42,7 @@ export {
   rollbackCachedHabitSkip,
   rollbackCachedHabitPatch,
   restoreCachedHabitSkip,
+  restoreCachedHabitSkips,
   getTodayHabitList,
   getPartialTodayHabitList,
   getCachedCalendarDayMap,

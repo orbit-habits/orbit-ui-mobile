@@ -28,6 +28,10 @@ const ConfirmSheet = dynamic(
   () => import('@/components/ui/confirm-sheet').then((module) => module.ConfirmSheet),
   { loading: () => null },
 )
+const SkipToDaySheet = dynamic(
+  () => import('@/components/habits/skip-to-day-sheet').then((module) => module.SkipToDaySheet),
+  { loading: () => null },
+)
 
 export function buildSelectionRefreshKey(
   selectedHabitIds: ReadonlySet<string>,
@@ -150,7 +154,7 @@ export function TodayOverlays({ view }: Readonly<{ view: TodayView }>) {
         selectedCount={count}
         skippableCount={view.selection.skippableCount}
         onBulkLog={() => void view.selection.confirmBulkLog()}
-        onBulkSkip={() => void view.selection.confirmBulkSkip()}
+        onBulkSkip={() => view.selection.setShowBulkSkipSheet(true)}
         onBulkMove={() => view.habitListRef.current?.openBulkMove()}
         onBulkDelete={() => view.selection.setShowBulkDeleteConfirm(true)}
         completionReadOnly={view.selection.completionReadOnly}
@@ -173,6 +177,15 @@ export function TodayOverlays({ view }: Readonly<{ view: TodayView }>) {
             view.selection.setShowBulkDeleteConfirm(false)
             void view.selection.confirmBulkDelete()
           }}
+        />
+      ) : null}
+      {view.selection.showBulkSkipSheet ? (
+        <SkipToDaySheet
+          open
+          today={view.nav.today}
+          onClose={() => view.selection.setShowBulkSkipSheet(false)}
+          onSkipNextOccurrence={() => void view.selection.confirmBulkSkip()}
+          onSkipToDate={(toDate) => void view.selection.confirmBulkSkip(toDate)}
         />
       ) : null}
     </>

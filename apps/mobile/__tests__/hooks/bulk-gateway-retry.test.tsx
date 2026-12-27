@@ -26,7 +26,9 @@ vi.mock('@/lib/query-client', async () => {
   return { queryClient: new QueryClient(), persistQueryCache: vi.fn(async () => {}) }
 })
 vi.mock('@/lib/orbit-widget', () => ({ syncWidgetData: async () => {} }))
-vi.mock('@/hooks/use-app-toast', () => ({ useAppToast: () => ({ showToast: mocks.toast }) }))
+vi.mock('@/hooks/use-app-toast', () => ({
+  useAppToast: () => ({ showToast: mocks.toast, showQueued: vi.fn(), showError: vi.fn() }),
+}))
 
 let client: QueryClient
 let tree: ReactTestRenderer
@@ -199,6 +201,45 @@ describe('bulk gateway recovery', () => {
     expect(committed).toBe(10)
     expect(selected.size).toBe(0)
     expect(settle).toHaveBeenCalledOnce()
+  })
+
+  it('replays a failed move with the same toDate and key, and uses a new key without toDate when switched to next occurrence', async () => {
+    const requests: { key: string | null; items: { habitId: string; date: string; toDate?: string; skipId?: string }[] }[] = []
+    let failNetwork = true
+    mocks.fetch.mockImplementation((_url, init) => {
+      const key = new Headers(init?.headers).get('Idempotency-Key')
+      if (typeof init?.body !== 'string') throw new Error('Missing bulk body')
+      const { items } = JSON.parse(init.body) as { items: { habitId: string; date: string; toDate?: string; skipId?: string }[] }
+      requests.push({ key, items })
+      if (failNetwork) return Promise.reject(new TypeError('Failed to fetch'))
+      return Promise.resolve(Response.json({
+        results: items.map(({ habitId }, index) => ({
+          index,
+          status: 'Success',
+          habitId,
+          error: null,
+          errorCode: null,
+        })),
+      }))
+    })
+
+    await act(async () => { await actions.confirmBulkSkip('2026-09-14') })
+    expect(requests).toHaveLength(1)
+    expect(requests[0]?.items.every((item) => item.toDate === '2026-09-14' && Boolean(item.skipId))).toBe(true)
+
+    const retryMove = mocks.toast.mock.calls.at(-1)?.[0]?.onAction as () => Promise<void>
+    await act(async () => { await retryMove() })
+    expect(requests).toHaveLength(2)
+    expect(requests[1]).toEqual(requests[0])
+
+    failNetwork = false
+    await act(async () => { await actions.confirmBulkSkip() })
+    expect(requests).toHaveLength(3)
+    expect(requests[2]?.key).toBeTruthy()
+    expect(requests[2]?.key).not.toBe(requests[0]?.key)
+    expect(requests[2]?.items.every((item) => item.toDate === undefined && Boolean(item.skipId))).toBe(true)
+    expect(requests[2]?.items[0]?.skipId).not.toBe(requests[0]?.items[0]?.skipId)
+    expect(selected.size).toBe(0)
   })
 })
 

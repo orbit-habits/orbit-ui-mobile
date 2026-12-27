@@ -403,6 +403,8 @@ export const ERROR_CODE_TO_KEY: Record<string, string> = {
   BEYOND_OVERDUE_WINDOW: 'errors.api.dateTooOld',
   NOT_FLEXIBLE_HABIT: 'errors.api.skipNotFlexible',
   CANNOT_SKIP_ONE_TIME: 'errors.api.skipOneTime',
+  MOVE_AFTER_END_DATE: 'errors.api.moveAfterEndDate',
+  MOVE_DATE_NOT_FUTURE: 'errors.api.moveDateNotFuture',
   SELF_PARENT: 'errors.api.selfParent',
   GENERAL_MISMATCH_WITH_PARENT: 'errors.api.generalMismatchWithParent',
   GENERAL_MISMATCH_WITH_CHILDREN: 'errors.api.generalMismatchWithChildren',

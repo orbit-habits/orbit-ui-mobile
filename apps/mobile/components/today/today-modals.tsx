@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import type { NormalizedHabit } from "@orbit/shared/types/habit";
 import { plural } from "@/lib/plural";
 import { EditHabitModal } from "@/components/habits/edit-habit-modal";
+import { SkipToDaySheet } from "@/components/habits/skip-to-day-sheet";
 
 import { ReferralDrawer } from "@/components/referral/referral-drawer";
 import { ConfirmSheet } from '@/components/ui/confirm-sheet'
@@ -16,6 +17,10 @@ interface TodayModalsProps {
   showBulkDeleteConfirm: boolean;
   onBulkDeleteOpenChange: (open: boolean) => void;
   onConfirmBulkDelete: () => void;
+  showBulkSkipSheet?: boolean;
+  bulkSkipToday?: string;
+  onBulkSkipOpenChange?: (open: boolean) => void;
+  onConfirmBulkSkip?: (toDate?: string) => void;
   selectedCount: number;
   showReferral: boolean;
   onCloseReferral: () => void;
@@ -36,6 +41,10 @@ export function TodayModals({
   showBulkDeleteConfirm,
   onBulkDeleteOpenChange,
   onConfirmBulkDelete,
+  showBulkSkipSheet = false,
+  bulkSkipToday,
+  onBulkSkipOpenChange,
+  onConfirmBulkSkip,
   selectedCount,
   showReferral,
   onCloseReferral,
@@ -63,6 +72,14 @@ export function TodayModals({
           onBulkDeleteOpenChange(false)
           onConfirmBulkDelete()
         }}
+      />
+
+      <SkipToDaySheet
+        open={showBulkSkipSheet}
+        today={bulkSkipToday}
+        onClose={() => onBulkSkipOpenChange?.(false)}
+        onSkipNextOccurrence={() => onConfirmBulkSkip?.()}
+        onSkipToDate={(toDate) => onConfirmBulkSkip?.(toDate)}
       />
 
       <ReferralDrawer open={showReferral} onClose={onCloseReferral} />

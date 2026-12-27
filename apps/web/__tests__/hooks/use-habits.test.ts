@@ -104,6 +104,7 @@ vi.mock('@/lib/actions/habits', () => ({
   bulkDeleteHabits: vi.fn(),
   bulkLogHabits: vi.fn(),
   bulkSkipHabits: vi.fn(),
+  bulkUndoSkipHabits: vi.fn(),
   bulkMoveHabitParent: vi.fn(),
 }))
 
@@ -1628,7 +1629,84 @@ describe('useBulkSkipHabits', () => {
       await result.current.mutateAsync(items)
     })
 
-    expect(mockedBulkSkip).toHaveBeenCalledWith(items, 'account-a', expect.any(String))
+    expect(mockedBulkSkip).toHaveBeenCalledWith(
+      [
+        { habitId: 'h-1', skipId: expect.any(String) },
+        { habitId: 'h-2', skipId: expect.any(String) },
+      ],
+      'account-a',
+      expect.any(String),
+    )
+  })
+
+  it('sends toDate with skipId and undoes the move in one request', async () => {
+    const { useBulkSkipHabits } = await import('@/hooks/use-habits')
+    const { bulkSkipHabits, bulkUndoSkipHabits } = await import('@/lib/actions/habits')
+    const mockedBulkSkip = vi.mocked(bulkSkipHabits)
+    const mockedBulkUndoSkip = vi.mocked(bulkUndoSkipHabits)
+    mockedBulkSkip.mockResolvedValue({
+      results: [
+        { index: 0, status: 'Success' as const, habitId: 'h-1', error: null },
+        { index: 1, status: 'Success' as const, habitId: 'h-2', error: null },
+      ],
+    })
+    mockedBulkUndoSkip.mockResolvedValue({
+      results: [
+        { index: 0, status: 'Success' as const, habitId: 'h-1', error: null },
+        { index: 1, status: 'Success' as const, habitId: 'h-2', error: null },
+      ],
+    })
+
+    const queryClient = createQueryClient()
+    queryClient.setQueryData<HabitScheduleItem[]>(habitKeys.list({}), [
+      makeScheduleItem({ id: 'h-1', frequencyUnit: null, dueDate: '2026-04-01', scheduledDates: ['2026-04-01'] }),
+      makeScheduleItem({ id: 'h-2', frequencyUnit: 'Day', dueDate: '2026-04-01', scheduledDates: ['2026-04-01'] }),
+    ])
+
+    let undoHandler: (() => void) | undefined
+    mockShowQueued.mockImplementation((_message: string, _label: string, onAction: () => void) => {
+      undoHandler = onAction
+      return 1
+    })
+
+    const { result } = renderHook(() => useBulkSkipHabits(), {
+      wrapper: createWrapper(queryClient),
+    })
+
+    await act(async () => {
+      await result.current.mutateAsync([
+        { habitId: 'h-1', date: '2026-04-01', toDate: '2026-04-06' },
+        { habitId: 'h-2', date: '2026-04-01', toDate: '2026-04-06' },
+      ])
+    })
+
+    const sent = mockedBulkSkip.mock.calls.at(-1)?.[0]
+    expect(sent).toEqual([
+      { habitId: 'h-1', date: '2026-04-01', toDate: '2026-04-06', skipId: expect.any(String) },
+      { habitId: 'h-2', date: '2026-04-01', toDate: '2026-04-06', skipId: expect.any(String) },
+    ])
+    expect(queryClient.getQueryData<HabitScheduleItem[]>(habitKeys.list({}))?.map((h) => [h.id, h.dueDate])).toEqual([
+      ['h-1', '2026-04-06'],
+      ['h-2', '2026-04-06'],
+    ])
+    expect(undoHandler).toBeTypeOf('function')
+
+    await act(async () => {
+      undoHandler!()
+    })
+
+    await waitFor(() => expect(mockedBulkUndoSkip).toHaveBeenCalledTimes(1))
+    expect(mockedBulkUndoSkip).toHaveBeenCalledWith(
+      [
+        { habitId: 'h-1', skipId: sent![0]!.skipId! },
+        { habitId: 'h-2', skipId: sent![1]!.skipId! },
+      ],
+      'account-a',
+    )
+    expect(queryClient.getQueryData<HabitScheduleItem[]>(habitKeys.list({}))?.map((h) => [h.id, h.dueDate, h.scheduledDates])).toEqual([
+      ['h-1', '2026-04-01', ['2026-04-01']],
+      ['h-2', '2026-04-01', ['2026-04-01']],
+    ])
   })
 
   it('skips dated occurrences without marking them logged', async () => {

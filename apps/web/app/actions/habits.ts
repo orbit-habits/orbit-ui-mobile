@@ -18,6 +18,8 @@ import type {
   BulkLogResult,
   BulkSkipItemRequest,
   BulkSkipResult,
+  BulkUndoSkipItemRequest,
+  BulkUndoSkipResult,
   BulkMoveHabitParentRequest,
   BulkMoveHabitParentResult,
   ReorderHabitsRequest,
@@ -34,6 +36,8 @@ import {
   bulkRestoreResponseSchema,
   bulkLogResultSchema,
   bulkSkipResultSchema,
+  bulkUndoSkipRequestSchema,
+  bulkUndoSkipResultSchema,
   bulkMoveHabitParentRequestSchema,
   bulkMoveHabitParentResultSchema,
   createHabitRequestSchema,
@@ -237,6 +241,24 @@ export async function bulkSkipHabits(
     intendedAccountId,
     bulkSkipResultSchema,
   ))
+}
+
+export async function bulkUndoSkipHabits(
+  items: BulkUndoSkipItemRequest[],
+  intendedAccountId: string | null,
+): Promise<ServerActionResult<BulkUndoSkipResult>> {
+  return wrapServerAction(() => {
+    const request = validateApiRequest({ items }, bulkUndoSkipRequestSchema)
+    return serverAuthMutate(
+      API.habits.bulkUndoSkip,
+      {
+        method: 'POST',
+        body: JSON.stringify(request),
+      },
+      intendedAccountId,
+      bulkUndoSkipResultSchema,
+    )
+  })
 }
 
 export async function reorderHabits(

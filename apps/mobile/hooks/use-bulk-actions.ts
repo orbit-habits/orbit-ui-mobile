@@ -1,7 +1,7 @@
 import { useState, useCallback, useLayoutEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { BulkRetryChunk, HabitResolutionMode } from '@orbit/shared/utils'
-import { executeBulkMoveParent, getBulkActionFailures, isBulkCompletionAllowed, type BulkActionsOptions, type BulkResultItem } from '@orbit/shared/hooks'
+import { executeBulkMoveParent, getBulkActionFailures, getKeptSelectionBulkHabitIds, isBulkCompletionAllowed, type BulkActionsOptions, type BulkResultItem } from '@orbit/shared/hooks'
 import { useBulkDeleteHabits } from '@/hooks/use-bulk-delete-habits'
 import { useBulkLogHabits } from '@/hooks/use-bulk-log-habits'
 import { useBulkSkipHabits } from '@/hooks/use-bulk-skip-habits'
@@ -12,10 +12,11 @@ import { useAppToast } from '@/hooks/use-app-toast'
 
 interface BulkActionOutcome {
   results: readonly BulkResultItem[]
-  retryChunks?: BulkRetryChunk<{ habitId: string; date?: string }>[]
+  retryChunks?: BulkRetryChunk<{ habitId: string; date?: string; toDate?: string; skipId?: string }>[]
   ambiguousIds?: readonly string[]
   offlineFailureIds?: readonly string[]
   queuedIds?: readonly string[]
+  undoShown?: boolean
 }
 
 export function useBulkActions({
@@ -49,14 +50,16 @@ export function useBulkActions({
     completion = false,
   ) => {
     const { retryIds: failedIds, reasonKeys } = getBulkActionFailures(outcome.results)
+    const keptIds = getKeptSelectionBulkHabitIds(outcome.results)
     const retryIds = [...new Set([...failedIds, ...(completion ? outcome.ambiguousIds ?? [] : [])])]
     const offlineFailureIds = outcome.offlineFailureIds ?? []
 
     const queuedIds = outcome.queuedIds ?? []
     const untouchedIds = [...new Set([...retainedIds, ...offlineFailureIds, ...queuedIds])]
-    const selectedIds = [...new Set([...retryIds, ...untouchedIds])]
+    const selectedIds = [...new Set([...retryIds, ...keptIds, ...untouchedIds])]
     if (selectedIds.length === 0) onSuccess()
     else onPartialFailure(selectedIds)
+    if (outcome.undoShown) return
     const messages = reasonKeys.map((key) => t(key))
     if (offlineFailureIds.length > 0) messages.push(t('habits.bulkBar.offlineFailure'))
     if (outcome.ambiguousIds?.length) {
@@ -95,12 +98,18 @@ export function useBulkActions({
     }
   }
 
-  async function executeCompletion(ids: string[], mode: HabitResolutionMode, retainedIds: string[] = [], retryChunks: BulkActionOutcome['retryChunks'] = []) {
+  async function executeCompletion(
+    ids: string[],
+    mode: HabitResolutionMode,
+    retainedIds: string[] = [],
+    retryChunks: BulkActionOutcome['retryChunks'] = [],
+    toDate?: string,
+  ) {
     if (!isBulkCompletionAllowed(currentPermission.current, selectedDateStr, accountTimeZone)) return
     if (ids.length === 0) return
     const date = selectedDateStr
     const accountGeneration = getAccountGeneration()
-    const items = ids.map((habitId) => ({ habitId, date }))
+    const items = ids.map((habitId) => ({ habitId, date, ...(toDate ? { toDate } : {}) }))
     useUIStore.getState().beginBulkMotion()
     try {
       const result = await (mode === 'log' ? bulkLog : bulkSkip).mutateAsync(
@@ -109,7 +118,7 @@ export function useBulkActions({
       if (getAccountGeneration() !== accountGeneration) return
       applyBulkMutationSuccesses(result.results, mode, date, result.queuedIds)
       if (currentPermission.current.selectedDateStr !== date) return
-      finish(result, (failedIds, untouchedIds) => getAccountGeneration() === accountGeneration && void executeCompletion(failedIds, mode, untouchedIds, result.retryChunks), retainedIds, true)
+      finish(result, (failedIds, untouchedIds) => getAccountGeneration() === accountGeneration && void executeCompletion(failedIds, mode, untouchedIds, result.retryChunks, toDate), retainedIds, true)
     } finally {
       useUIStore.getState().endBulkMotion()
     }
@@ -121,7 +130,7 @@ export function useBulkActions({
     setShowBulkDeleteConfirm,
     confirmBulkDelete: () => executeDelete(Array.from(selectedHabitIds)),
     confirmBulkLog: () => executeCompletion(Array.from(selectedHabitIds), 'log'),
-    confirmBulkSkip: () => executeCompletion(skippableHabitIds, 'skip'),
+    confirmBulkSkip: (toDate?: string) => executeCompletion(skippableHabitIds, 'skip', [], [], toDate),
     confirmBulkMove: async (habitIds: string[], parentId: string | null) => {
       useUIStore.getState().beginBulkMotion()
       try {
