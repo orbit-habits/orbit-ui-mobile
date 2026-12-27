@@ -1,6 +1,8 @@
 import type { HabitVisibilityView } from './habit-visibility'
 import type { HabitsFilter } from '../types/habit'
 
+export const HABIT_LIST_PAGE_SIZE = 200
+
 /** The key of a habit list. A list with no date always reads each page, so `completeDay` makes no second list of it. */
 export function habitListQueryFilters(filters: HabitsFilter, completeDay: boolean, scheduleDate?: string): Record<string, unknown> {
   if (scheduleDate) return { ...filters, scheduleDate }

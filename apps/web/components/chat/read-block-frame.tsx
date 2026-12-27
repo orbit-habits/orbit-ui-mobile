@@ -9,6 +9,7 @@ import { IconButton } from '@/components/ui/icon-button'
 import { ChevronDown, RefreshCw } from '@/components/ui/icons'
 import { useLocale, useTranslations } from 'next-intl'
 import { refreshGamification, refreshHabitMonth, refreshReadBlock } from '@/app/actions/chat'
+import { accountIntentWithOrigin } from '@/lib/client-action'
 import { getHeldAccountId } from '@/stores/auth-store'
 import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import type { BlockFrameProps } from '@orbit/shared/contracts/blocks'
@@ -21,11 +22,12 @@ import { BlockFrame as Frame } from './block-frame'
 const useReadBlockSession = createUseReadBlockSession({
   useState, useRef, useEffect, getAccountGeneration, platform: 'web',
   refresh: async (token, clientContext, page, _isCurrent, kind) => {
+    const accountIntent = accountIntentWithOrigin(getHeldAccountId())
     const result = kind === 'gamification'
-      ? await refreshGamification(token, clientContext, getHeldAccountId())
+      ? await refreshGamification(token, clientContext, accountIntent)
       : kind === 'habitMonth'
-      ? await refreshHabitMonth(token, clientContext, getHeldAccountId())
-      : await refreshReadBlock(token, clientContext, page, getHeldAccountId())
+      ? await refreshHabitMonth(token, clientContext, accountIntent)
+      : await refreshReadBlock(token, clientContext, page, accountIntent)
     if (!result.ok) throw new Error(result.code)
     return result.data
   },

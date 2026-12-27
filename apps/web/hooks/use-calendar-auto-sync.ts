@@ -23,6 +23,7 @@ import { fetchJson } from '@/lib/api-fetch'
 import { getQueryGcTime } from '@/lib/query-gc-time'
 import { getAccountGeneration } from '@/lib/session-epoch'
 import { useAccountGeneration } from '@/hooks/use-session-reset'
+import { accountIntentWithOrigin } from '@/lib/client-action'
 import { getHeldAccountId } from '@/stores/auth-store'
 import {
   dismissCalendarSuggestion as dismissCalendarSuggestionAction,
@@ -79,7 +80,7 @@ export function useSetCalendarAutoSync() {
   }>({
     mutationFn: async ({ enabled, accountGeneration, intendedAccountId }) => {
       if (accountGeneration !== getAccountGeneration()) return
-      await setCalendarAutoSyncAction(enabled, intendedAccountId)
+      await setCalendarAutoSyncAction(enabled, accountIntentWithOrigin(intendedAccountId))
     },
     ...setCalendarAutoSyncCallbacks(queryClient, getAccountGeneration),
   })
@@ -107,7 +108,7 @@ export function useRunCalendarSyncNow() {
   const mutation = useMutation<CalendarAutoSyncResult, Error, { accountGeneration: number; intendedAccountId: string | null }>({
     mutationFn: async ({ accountGeneration, intendedAccountId }) => {
       if (accountGeneration !== getAccountGeneration()) throw new Error('Account changed')
-      return calendarAutoSyncResultSchema.parse(await runCalendarSyncNowAction(intendedAccountId))
+      return calendarAutoSyncResultSchema.parse(await runCalendarSyncNowAction(accountIntentWithOrigin(intendedAccountId)))
     },
     onSettled: (_result, _error, { accountGeneration }) => {
       settleRunCalendarSyncNow(queryClient, getAccountGeneration, accountGeneration)
@@ -140,7 +141,7 @@ export function useDismissCalendarSuggestion() {
   }>({
     mutationFn: async ({ id, accountGeneration, intendedAccountId }) => {
       if (accountGeneration !== getAccountGeneration()) return
-      await dismissCalendarSuggestionAction(id, intendedAccountId)
+      await dismissCalendarSuggestionAction(id, accountIntentWithOrigin(intendedAccountId))
     },
     ...dismissCalendarSuggestionCallbacks(queryClient, getAccountGeneration),
   })

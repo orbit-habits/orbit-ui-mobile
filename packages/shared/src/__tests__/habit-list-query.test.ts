@@ -50,7 +50,22 @@ describe('habit list requests', () => {
       },
     }))
     expect(result.map(habit => habit.id)).toEqual(completeDay ? ['page-1', 'page-2'] : ['page-1'])
-    expect(requested).toEqual(completeDay ? [day, { ...day, page: 2 }] : [day])
+    expect(requested).toEqual(completeDay ? [{ ...day, pageSize: 200 }, { ...day, pageSize: 200, page: 2 }] : [{ ...day, pageSize: 200 }])
+  })
+
+  it('reads a dated list with more than 50 habits in one request', async () => {
+    const client = createClient()
+    const requested: HabitsFilter[] = []
+    const items = Array.from({ length: 120 }, (_, index) => createMockHabitScheduleItem({ id: `habit-${index}` }))
+    const result = await client.fetchQuery(habitListQueryOptions(day, { completeDay: true }, client, {
+      getAccountGeneration: () => 0,
+      readPage: async filters => {
+        requested.push(filters)
+        return { items, page: 1, pageSize: 200, totalPages: 1, totalCount: items.length }
+      },
+    }))
+    expect(result).toHaveLength(120)
+    expect(requested).toEqual([{ ...day, pageSize: 200 }])
   })
 
   it('preserves explicit page sizes and merges the selected schedule into inventory rows', async () => {

@@ -12,6 +12,7 @@ import {
 import { reportsAccountChanged } from '@/app/actions/action-result'
 import { ApiClientError } from '@orbit/shared/utils/error-utils'
 import { getAccountId, useAccountId } from '@/lib/account-scope'
+import { accountIntentWithOrigin } from '@/lib/client-action'
 import { getHeldAccountId } from '@/stores/auth-store'
 import {
   getExistingPushSubscription,
@@ -191,7 +192,7 @@ async function persistPushSubscription(
   ownerAccountId: string | null,
 ): Promise<void> {
   try {
-    await subscribePushAction(subscription.toJSON(), intendedAccountId)
+    await subscribePushAction(subscription.toJSON(), accountIntentWithOrigin(intendedAccountId))
   } catch (error) {
     await subscription.unsubscribe().catch(() => {
       // WHY: The lines below throw the save error, and that error reaches the caller: https://github.com/orbit-habits/orbit-tickets/issues/2704
@@ -220,7 +221,7 @@ export async function ensurePushSubscription(): Promise<PushPreferenceSnapshot> 
     const subscription = await registration.pushManager.getSubscription()
     if (subscription) {
       try {
-        await subscribePushAction(subscription.toJSON(), intendedAccountId)
+        await subscribePushAction(subscription.toJSON(), accountIntentWithOrigin(intendedAccountId))
         if (ownerAccountId) recordPushSubscriptionOwner(ownerAccountId)
         return createSnapshot('granted', true)
       } catch (error) {
@@ -271,7 +272,7 @@ export async function unsubscribeFromPushNotifications(
 
     if (subscription) {
       try {
-        await unsubscribePushAction(subscription.toJSON(), intendedAccountId)
+        await unsubscribePushAction(subscription.toJSON(), accountIntentWithOrigin(intendedAccountId))
       } catch (error) {
         if (reportsAccountChanged(error)) throw error
         await subscription.unsubscribe().catch(() => {

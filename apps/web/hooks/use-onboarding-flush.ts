@@ -8,6 +8,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { habitKeys, goalKeys, profileKeys, gamificationKeys, refetchHabitLists } from '@orbit/shared/query'
 import { onboardingSendRetryDelay } from '@orbit/shared/utils/onboarding-send-retry'
 import { applyOnboarding } from '@/lib/actions/onboarding'
+import { accountIntentWithOrigin } from '@/lib/client-action'
 import { getHeldAccountId } from '@/stores/auth-store'
 import { getAccountGeneration, getSessionEpoch } from '@/lib/session-epoch'
 import { reportsAccountChanged } from '@/app/actions/action-result'
@@ -84,7 +85,7 @@ export function useOnboardingFlush(): void {
       && getSessionEpoch() === sessionEpoch
 
     let onboardingApplied = false
-    void applyOnboarding(store.buildApplyPayload(), intendedAccountId)
+    void applyOnboarding(store.buildApplyPayload(), accountIntentWithOrigin(intendedAccountId))
       .then(async () => {
         if (!stillCurrent()) return
         onboardingApplied = true

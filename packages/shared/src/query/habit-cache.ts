@@ -6,6 +6,7 @@ import { partialMatchKey, replaceEqualDeep } from '@tanstack/query-core'
 import type { HabitDetail, HabitDetailChild, HabitScheduleItem, HabitsFilter, NormalizedHabit } from '../types/habit'
 import { buildChildrenIndex, normalizeHabits } from '../utils/habit-normalization'
 import { hasOpenHabitOnDate } from '../utils/all-done'
+import { HABIT_LIST_PAGE_SIZE } from '../utils/habit-list-pagination-core'
 import { removeHabitDetailChild } from '../utils/habit-detail-flow'
 import { restoreDeletedHabits } from '../utils/habit-delete-restore'
 import { buildOptimisticSkipPatch, clearOptimisticSkipMarkers, findHabitInList, findHabitsInList, optimisticSkipMarker, getTomorrowDateString, isCompletedInRange, optimisticPatchHabit, optimisticPatchHabits, withChildren, type HabitSkip, type HabitTreeNode } from '../utils/habit-optimistic'
@@ -373,7 +374,7 @@ function findTodayHabitList(queryClient: QueryClient, date: string, requireFresh
     if (allowPartial) return items
     const totalCount = queryClient.getQueryData<number>(listTotalCountKey(filters))
     const scheduledCount = items.filter((item) => !item.isGeneral).length
-    if (totalCount === undefined ? scheduledCount < (filters.pageSize ?? 50) : totalCount === scheduledCount) {
+    if (totalCount === undefined ? scheduledCount < (filters.pageSize ?? HABIT_LIST_PAGE_SIZE) : totalCount === scheduledCount) {
       return items
     }
   }

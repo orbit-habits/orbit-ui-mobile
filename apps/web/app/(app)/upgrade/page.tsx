@@ -29,6 +29,7 @@ import { PageSkeleton } from '@/components/kit/page-skeleton'
 import { TopBar } from '@/components/kit/top-bar'
 import { splitTitle } from '@orbit/shared/utils/split-title'
 import { openCustomerPortal } from '@/lib/actions/subscription'
+import { accountIntentWithOrigin } from '@/lib/client-action'
 import { getHeldAccountId } from '@/stores/auth-store'
 import { getAccountGeneration } from '@/lib/session-epoch'
 import { useAppToast } from '@/hooks/use-app-toast'
@@ -170,7 +171,7 @@ export default function UpgradePage() {
         globalThis.location.href = playManageSubscriptionUrl(packageName)
         return
       }
-      const data = await openCustomerPortal(intendedAccountId)
+      const data = await openCustomerPortal(accountIntentWithOrigin(intendedAccountId))
       if (getHeldAccountId() !== intendedAccountId || getAccountGeneration() !== accountGeneration) {
         setPortalState('idle')
         showPersistentError(t('errors.api.accountChanged'), t('errorScreen.reload'))

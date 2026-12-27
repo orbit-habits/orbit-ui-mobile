@@ -19,6 +19,7 @@ import {
   type SupportSubjectId,
 } from '@orbit/shared/utils'
 import { sendSupportMessage } from '@/lib/actions/support'
+import { accountIntentWithOrigin } from '@/lib/client-action'
 import { getHeldAccountId } from '@/stores/auth-store'
 import { getAccountGeneration } from '@/lib/session-epoch'
 import {
@@ -145,7 +146,7 @@ function SupportForm({ startsWithDraft }: Readonly<{ startsWithDraft: boolean }>
         subject: t(selectedSubject.labelKey),
         message: attachSupportVersion(message, appVersion),
       })
-      await sendSupportMessage(payload, intendedAccountId)
+      await sendSupportMessage(payload, accountIntentWithOrigin(intendedAccountId))
       if (getHeldAccountId() !== intendedAccountId || getAccountGeneration() !== accountGeneration) {
         setError(t('errors.api.accountChanged'))
         return

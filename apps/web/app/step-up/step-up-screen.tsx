@@ -27,6 +27,7 @@ import {
   requestApiKeyCreationChallenge,
 } from '@/lib/actions/api-keys'
 import { confirmDeletion, requestDeletion } from '@/lib/actions/auth'
+import { accountIntentWithOrigin } from '@/lib/client-action'
 import {
   beginStepUpChallenge,
   clearStepUpTiming,
@@ -153,8 +154,9 @@ function StepUpScreenContent({
     setRequesting(true)
     setRequestError(null)
     try {
-      if (operation === 'delete') await requestDeletion(intendedAccountId)
-      else await requestApiKeyCreationChallenge(intendedAccountId)
+      const accountIntent = accountIntentWithOrigin(intendedAccountId)
+      if (operation === 'delete') await requestDeletion(accountIntent)
+      else await requestApiKeyCreationChallenge(accountIntent)
       if (!isCurrentRequest(accountGeneration, intendedAccountId)) {
         setRequestError(translate('errors.api.accountChanged'))
         return
@@ -189,8 +191,9 @@ function StepUpScreenContent({
     setFieldError(null)
     setRequestError(null)
     try {
+      const accountIntent = accountIntentWithOrigin(intendedAccountId)
       if (operation === 'keys') {
-        const result = await confirmApiKeyCreationChallenge(code, intendedAccountId)
+        const result = await confirmApiKeyCreationChallenge(code, accountIntent)
         if (!isCurrentRequest(accountGeneration, intendedAccountId)) {
           setFieldError(translate('errors.api.accountChanged'))
           setPhase('challenge')
@@ -207,7 +210,7 @@ function StepUpScreenContent({
         router.replace(returnDestination)
         return
       }
-      const result = await confirmDeletion(code, intendedAccountId)
+      const result = await confirmDeletion(code, accountIntent)
       if (!isCurrentRequest(accountGeneration, intendedAccountId)) {
         setFieldError(translate('errors.api.accountChanged'))
         setPhase('challenge')

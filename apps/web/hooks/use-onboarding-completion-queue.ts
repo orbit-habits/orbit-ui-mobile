@@ -6,6 +6,7 @@ import { profileKeys } from '@orbit/shared/query'
 import type { Profile } from '@orbit/shared/types/profile'
 import { buildAccountScopedStorageKey } from '@orbit/shared/utils'
 import { completeOnboarding } from '@/lib/actions/profile'
+import { accountIntentWithOrigin } from '@/lib/client-action'
 import { getHeldAccountId, useHeldAccountId } from '@/stores/auth-store'
 import { getAccountGeneration } from '@/lib/session-epoch'
 import { useOffline } from '@/hooks/use-offline'
@@ -30,7 +31,7 @@ export async function completeOnboardingOrQueue(accountId: string | null) {
     listeners.forEach((listener) => listener())
     return
   }
-  await completeOnboarding(accountId)
+  await completeOnboarding(accountIntentWithOrigin(accountId))
 }
 
 export function useOnboardingCompletionQueue() {
@@ -43,7 +44,7 @@ export function useOnboardingCompletionQueue() {
   useEffect(() => {
     if (!queued || !isOnline || accountId === null) return
     const generation = getAccountGeneration()
-    void completeOnboarding(accountId).then(() => {
+    void completeOnboarding(accountIntentWithOrigin(accountId)).then(() => {
       if (getHeldAccountId() !== accountId || getAccountGeneration() !== generation) return
       localStorage.removeItem(completionKey(accountId))
       listeners.forEach((listener) => listener())

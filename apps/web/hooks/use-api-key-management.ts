@@ -7,6 +7,7 @@ import { ApiClientError, activeApiKeys, getFriendlyErrorMessage, isApiKeyCreatio
 import type { ApiKey, ApiKeyCreateRequest, ApiKeyCreateResponse } from '@orbit/shared/types'
 import { apiKeyKeys, profileKeys } from '@orbit/shared/query'
 import { createApiKey, revokeApiKey } from '@/lib/actions/api-keys'
+import { accountIntentWithOrigin } from '@/lib/client-action'
 import { getHeldAccountId } from '@/stores/auth-store'
 import { getAccountGeneration } from '@/lib/session-epoch'
 import { useAccountScopedMutation } from '@/hooks/use-account-scoped-mutation'
@@ -100,7 +101,7 @@ export function useApiKeyManagement({
       return null
     }
     try {
-      const result = await createApiKey(request, intendedAccountId)
+      const result = await createApiKey(request, accountIntentWithOrigin(intendedAccountId))
       if (getHeldAccountId() !== intendedAccountId || getAccountGeneration() !== accountGeneration) {
         setCreateKeyError(t('errors.api.accountChanged'))
         return null

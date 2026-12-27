@@ -361,8 +361,8 @@ describe('Today server preload', () => {
       expect(accountRequests).toHaveLength(3)
       expect(new Set(accountRequests.map(([url]) => url))).toEqual(new Set([
         '/api/habits/count',
-        '/api/habits?dateFrom=2026-08-28&dateTo=2026-08-28',
-        '/api/habits?dateFrom=2026-08-30&dateTo=2026-08-30',
+        '/api/habits?dateFrom=2026-08-28&dateTo=2026-08-28&pageSize=200',
+        '/api/habits?dateFrom=2026-08-30&dateTo=2026-08-30&pageSize=200',
       ]))
     } finally {
       await act(async () => root?.unmount())

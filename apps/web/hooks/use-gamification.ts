@@ -2,7 +2,7 @@
 
 import { useState, useMemo, useRef, useCallback, useEffect } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { gamificationKeys, pickQueryFields, QUERY_STALE_TIMES } from '@orbit/shared/query'
+import { gamificationKeys, pickQueryFields, profileKeys, QUERY_STALE_TIMES } from '@orbit/shared/query'
 import { API } from '@orbit/shared/api'
 import {
   gamificationProfileSchema,
@@ -104,6 +104,7 @@ export function useRepairStreak(timeZone: string | null) {
 
       queryClient.setQueryData(gamificationKeys.streak(timeZone), streakInfo)
       void queryClient.invalidateQueries({ queryKey: gamificationKeys.profile() })
+      void queryClient.invalidateQueries({ queryKey: profileKeys.all })
     },
     onError: async (error, _dates, context) => {
       if (context?.accountGeneration !== getAccountGeneration() || extractBackendStatus(error) !== 409) return
@@ -116,6 +117,7 @@ export function useRepairStreak(timeZone: string | null) {
       if (context.accountGeneration !== getAccountGeneration()) return
       queryClient.setQueryData(queryKey, refreshed)
       void queryClient.invalidateQueries({ queryKey: gamificationKeys.profile() })
+      void queryClient.invalidateQueries({ queryKey: profileKeys.all })
     },
   })
 }

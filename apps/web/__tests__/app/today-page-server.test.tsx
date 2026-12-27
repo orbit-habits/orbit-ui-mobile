@@ -87,7 +87,7 @@ describe('Today server page', () => {
 
     await waitFor(() => expect(habitRowTitles()).toEqual([expect.stringContaining('Take lithium')]))
     expect(screen.queryByRole('progressbar', { name: 'common.loading' })).not.toBeInTheDocument()
-    expect(apiReads()).toEqual([API.profile.get, '/api/habits?dateFrom=2026-08-29&dateTo=2026-08-29&includeOverdue=true'])
+    expect(apiReads()).toEqual([API.profile.get, '/api/habits?dateFrom=2026-08-29&dateTo=2026-08-29&includeOverdue=true&pageSize=200'])
   })
 
   it('reads the first requested day for the habits preload', async () => {
@@ -96,7 +96,7 @@ describe('Today server page', () => {
     const page = await TodayPage({ searchParams: Promise.resolve({ date: ['2026-08-20', '2026-08-21'] }) })
 
     expect(initialTodayOf(page)).toBe('2026-08-29')
-    expect(apiHabitReads()).toEqual(['/api/habits?dateFrom=2026-08-20&dateTo=2026-08-20'])
+    expect(apiHabitReads()).toEqual(['/api/habits?dateFrom=2026-08-20&dateTo=2026-08-20&pageSize=200'])
   })
 
   it('renders the profile loading status and no habits when the tab holds another account than the one that rendered the payload', async () => {
@@ -123,7 +123,7 @@ describe('Today server page', () => {
     const page = await TodayPage({ searchParams: Promise.resolve({}) })
 
     expect(initialTodayOf(page)).toBe('2026-10-27')
-    expect(apiHabitReads()).toEqual(['/api/habits?dateFrom=2026-10-27&dateTo=2026-10-27&includeOverdue=true'])
+    expect(apiHabitReads()).toEqual(['/api/habits?dateFrom=2026-10-27&dateTo=2026-10-27&includeOverdue=true&pageSize=200'])
   })
 
   it('keeps the habits preload when the profile request fails', async () => {
@@ -151,7 +151,7 @@ describe('Today server page', () => {
     mocks.api.mockImplementation((path) => path === API.profile.get ? profileAnswer : habitsPage(['Take lithium']))
 
     const rendering = TodayPage({ searchParams: Promise.resolve({}) })
-    await waitFor(() => expect(apiHabitReads()).toEqual(['/api/habits?dateFrom=2026-10-27&dateTo=2026-10-27&includeOverdue=true']))
+    await waitFor(() => expect(apiHabitReads()).toEqual(['/api/habits?dateFrom=2026-10-27&dateTo=2026-10-27&includeOverdue=true&pageSize=200']))
     answerProfile({ ...profileFixture, timeZone: 'America/Sao_Paulo' })
     const page = await rendering
 
@@ -176,8 +176,8 @@ describe('Today server page', () => {
     expect(initialTodayOf(page)).toBe('2026-10-27')
     expect(initialHabitTitlesOf(page)).toEqual(['Habit of the account day'])
     expect(apiHabitReads()).toEqual([
-      `/api/habits?dateFrom=${savedDay}&dateTo=${savedDay}&includeOverdue=true`,
-      '/api/habits?dateFrom=2026-10-27&dateTo=2026-10-27&includeOverdue=true',
+      `/api/habits?dateFrom=${savedDay}&dateTo=${savedDay}&includeOverdue=true&pageSize=200`,
+      '/api/habits?dateFrom=2026-10-27&dateTo=2026-10-27&includeOverdue=true&pageSize=200',
     ])
   })
 })

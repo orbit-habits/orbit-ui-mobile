@@ -13,6 +13,7 @@ import { getHeldAccountId, useAuthStore } from '@/stores/auth-store'
 import { reportsAccountChanged } from '@/app/actions/action-result'
 import { useAppToast } from '@/hooks/use-app-toast'
 import { getAccountGeneration } from '@/lib/session-epoch'
+import { accountIntentWithOrigin } from '@/lib/client-action'
 
 interface AccountScopedVariables<TVariables> {
   input: TVariables
@@ -88,7 +89,7 @@ export function useAccountScopedMutation<
     TOnMutateResult
   > = {
     ...rest,
-    mutationFn: ({ input, intendedAccountId }) => mutationFn(input, intendedAccountId),
+    mutationFn: ({ input, intendedAccountId }) => mutationFn(input, accountIntentWithOrigin(intendedAccountId)),
   }
 
   if (onMutate) {

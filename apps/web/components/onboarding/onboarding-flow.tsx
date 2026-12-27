@@ -37,6 +37,7 @@ import { useAppToast } from '@/hooks/use-app-toast'
 import { useOnboardingSuggestion } from '@/hooks/use-onboarding-suggestion'
 import { useProfile } from '@/hooks/use-profile'
 import { updateTimezone } from '@/lib/actions/profile'
+import { accountIntentWithOrigin } from '@/lib/client-action'
 import { requestWebPushPermission, subscribeToPushNotifications, usePushNotificationPreferences } from '@/hooks/use-push-notification-preferences'
 import { getOnboardingLoginUrl } from '@/lib/onboarding-login-route'
 import { useOnboardingDraftStore } from '@/stores/onboarding-draft-store'
@@ -175,7 +176,7 @@ export function OnboardingFlow({ finalStepOnly = false, onExit }: Readonly<{ fin
       if (isLive && !accountProfile) throw new Error('Profile unavailable')
       const accountTimeZone = accountProfile?.timeZone ?? getClientTimeZone()
       if (isLive && accountProfile?.timeZone == null && accountTimeZone && accountTimeZone !== 'UTC') {
-        await updateTimezone({ timeZone: accountTimeZone }, intendedAccountId)
+        await updateTimezone({ timeZone: accountTimeZone }, accountIntentWithOrigin(intendedAccountId))
       }
       if (createdId) await actions.updateHabit(createdId, { ...input, isGeneral: schedule.isGeneral, isFlexible: schedule.isFlexible })
       else {

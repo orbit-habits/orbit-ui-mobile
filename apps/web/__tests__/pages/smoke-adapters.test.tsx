@@ -109,7 +109,7 @@ vi.mock('@/stores/onboarding-draft-store', async (importOriginal) => ({
 vi.mock('@/hooks/use-app-toast', () => ({ useAppToast: () => ({ showPersistentError: mocks.toast, showError: mocks.toast, showSuccess: mocks.toast, showInfo: mocks.toast }) }))
 vi.mock('@/lib/actions/calendar', () => ({ dismissCalendarImport: mocks.dismissCalendarImport }))
 vi.mock('@/lib/actions/onboarding', () => ({ dismissImportPrompt: mocks.dismissImportPrompt }))
-vi.mock('@/lib/actions/profile', () => ({ updateMarketingConsent: mocks.consent }))
+vi.mock('@/lib/actions/profile', () => ({ updateMarketingConsent: mocks.consent, updateThemePreference: () => Promise.resolve() }))
 vi.mock('@/components/navigation/notification-delete-notice', () => ({ NotificationDeleteNotice: () => null }))
 vi.mock('@/components/ui/update-available-banner', () => ({ UpdateAvailableBanner: () => null }))
 vi.mock('@/components/ui/app-toast-host', () => ({ AppToastHost: () => null }))

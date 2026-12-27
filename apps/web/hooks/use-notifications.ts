@@ -41,6 +41,7 @@ import { fetchJson } from '@/lib/api-fetch'
 import { getQueryGcTime } from '@/lib/query-gc-time'
 import { useAppToast } from '@/hooks/use-app-toast'
 import { getSessionEpoch } from '@/lib/session-epoch'
+import { accountIntentWithOrigin } from '@/lib/client-action'
 import { getHeldAccountId } from '@/stores/auth-store'
 import { PreloadedNotificationsContext } from '@/lib/notifications-preload'
 
@@ -52,7 +53,7 @@ interface NotificationWriteIntent {
 }
 
 function captureNotificationWriteIntent(): NotificationWriteIntent {
-  return { sessionEpoch: getSessionEpoch(), intendedAccountId: getHeldAccountId() }
+  return { sessionEpoch: getSessionEpoch(), intendedAccountId: accountIntentWithOrigin(getHeldAccountId()) }
 }
 
 export function useNotifications() {

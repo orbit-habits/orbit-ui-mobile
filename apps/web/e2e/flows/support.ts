@@ -60,7 +60,11 @@ export function todayOf(page: Page, language: Language) {
       }
       // WHY: a level that the log reaches can open the invitation prompt after the last celebration. https://playwright.dev/docs/api/class-locator#locator-wait-for
       const later = page.getByRole('button', { name: words.referral.prompt.later, exact: true })
-      if (await later.waitFor({ timeout: 2500 }).then(() => true, () => false)) await later.click()
+      if (await later.waitFor({ timeout: 2500 }).then(() => true, () => false)) {
+        // WHY: the referral handler of expectAppNavigation can press the same button first, and the click then waits for a button that is gone: https://playwright.dev/docs/api/class-page#page-add-locator-handler
+        await later.click({ timeout: 3000 }).catch(() => null)
+        await expect(later).toHaveCount(0)
+      }
       await expect(close).toHaveCount(0)
     },
     async seeDay() {

@@ -2,7 +2,7 @@
 
 import { mediaQueryMatches } from '@/lib/media-query'
 
-import { useEffect, useCallback } from 'react'
+import { useEffect, useCallback, useRef } from 'react'
 import { useTranslations } from 'next-intl'
 import { useQueryClient } from '@tanstack/react-query'
 import { profileKeys } from '@orbit/shared/query'
@@ -19,6 +19,7 @@ import {
   applyThemeTokensToDOM,
 } from '@/lib/theme-dom'
 import { getHeldAccountId } from '@/stores/auth-store'
+import { accountIntentWithOrigin } from '@/lib/client-action'
 import { reportsAccountChanged } from '@/app/actions/action-result'
 import { useAppToast } from '@/hooks/use-app-toast'
 import { getAccountGeneration } from '@/lib/session-epoch'
@@ -57,7 +58,7 @@ export function useColorScheme() {
       saveLastTheme({
         value: theme,
         previous,
-        save: (themePreference) => updateThemePreferenceAction({ themePreference }, intendedAccountId),
+        save: (themePreference) => updateThemePreferenceAction({ themePreference }, accountIntentWithOrigin(intendedAccountId)),
         onFail: (held, error) => {
           if (reportsAccountChanged(error)) {
             showPersistentError(t('errors.api.accountChanged'), t('errorScreen.reload'))
@@ -91,18 +92,28 @@ export function useColorScheme() {
     }
   }, [currentScheme, currentTheme])
 
+  const seededAccountKeyRef = useRef<string | null>(null)
+
   const detectAndSaveThemeIfNeeded = useCallback((dbThemePreference: string | null | undefined) => {
     if (dbThemePreference === 'dark' || dbThemePreference === 'light' || getSavedTheme()) return
+    const accountId = getHeldAccountId()
+    const accountKey = `${getAccountGeneration()}:${accountId ?? ''}`
+    if (seededAccountKeyRef.current === accountKey) return
+    seededAccountKeyRef.current = accountKey
     const detected: ThemeMode =
       mediaQueryMatches('(prefers-color-scheme: light)') ? 'light' : 'dark'
+    queryClient.setQueryData<Profile>(profileKeys.detail(), (profile) =>
+      profile ? { ...profile, themePreference: detected } : profile,
+    )
     setCurrentTheme(detected, false)
     applyThemeTokensToDOM(currentScheme, detected)
-    updateThemePreferenceAction({ themePreference: detected }, getHeldAccountId()).catch((error: unknown) => {
+    updateThemePreferenceAction({ themePreference: detected }, accountIntentWithOrigin(accountId)).catch((error: unknown) => {
+      if (seededAccountKeyRef.current === accountKey) seededAccountKeyRef.current = null
       if (reportsAccountChanged(error)) {
         showPersistentError(t('errors.api.accountChanged'), t('errorScreen.reload'))
       }
     })
-  }, [currentScheme, showPersistentError, t])
+  }, [currentScheme, queryClient, showPersistentError, t])
 
   return {
     currentScheme,

@@ -4,7 +4,9 @@ import { Suspense, type CSSProperties } from 'react'
 import { geist, geistMono, spaceGrotesk } from './fonts'
 import { NextIntlClientProvider } from 'next-intl'
 import { getLocale, getMessages, getTranslations } from 'next-intl/server'
+import { habitKeys, profileKeys } from '@orbit/shared/query'
 import { neutralColors, skeletonBeat, skeletonPulseIterations } from '@orbit/shared/theme'
+import { getAccountDay } from '@orbit/shared/utils'
 import { captureException } from '@sentry/nextjs'
 import { PwaLaunchHandler } from '@/components/pwa-launch-handler'
 import { PostHogProvider } from '@/components/posthog-provider'
@@ -15,7 +17,8 @@ import { buildThemeBootstrapScript } from '@/lib/theme-bootstrap'
 import { readRenderProfile } from '@/lib/server-profile'
 import { ThrottleScreen } from '@/components/ui/throttle-screen'
 import { DesktopWindowBar } from '@/components/desktop-window-bar'
-import { AUTH_COOKIE, REFRESH_COOKIE } from '@/lib/auth-api'
+import { ACCOUNT_ID_HEADER, AUTH_COOKIE, REFRESH_COOKIE } from '@/lib/auth-api'
+import { TIME_ZONE_COOKIE } from '@/lib/client-cookie'
 import { PublicSessionBootstrap } from '@/lib/public-session-bootstrap'
 import { SessionCookieProvider } from '@/lib/session-cookie-provider'
 import { SidebarPreferenceProvider } from '@/components/shell/sidebar-preference-provider'
@@ -23,21 +26,91 @@ import { SIDEBAR_COLLAPSED_COOKIE, parseSidebarCollapsed } from '@/lib/sidebar-p
 import { InputWatcher } from '@/components/shell/input-watcher'
 import { KeyboardPlatformProvider } from '@/components/shell/keyboard-platform-provider'
 import { AccountClock } from '@/lib/account-clock'
+import { AccountPreload, type PreloadedAccount, type PreloadedProfile, type PreloadedQuery } from '@/lib/account-preload'
 import { NotificationsPreload } from '@/lib/notifications-preload'
 import { loadInitialNotifications } from '@/lib/server-notifications'
+import { RENDER_DATE_HEADER, RENDER_PATHNAME_HEADER } from '@/lib/server-preload-headers'
+import { readRenderTodayInitialHabits, type TodayInitialHabits } from './(app)/today-initial-data'
 import './globals.css'
 
-async function loadInitialAccount(hasSessionCookie: boolean, cookieTheme: string | undefined) {
+function buildPreloadedAccount(
+  accountId: string | null,
+  preloadedProfile: PreloadedProfile | null,
+  todayHabits: TodayInitialHabits | null,
+): PreloadedAccount {
+  const queries: PreloadedQuery[] = []
+  if (preloadedProfile) {
+    queries.push({ queryKey: profileKeys.detail(), data: preloadedProfile.profile, updatedAt: preloadedProfile.updatedAt })
+  }
+  if (todayHabits) {
+    const updatedAt = todayHabits.updatedAt ?? Date.now()
+    const [, , rawFilters] = todayHabits.queryKey
+    const { completeDay: _completeDay, ...countFilters } = rawFilters
+    queries.push(
+      { queryKey: todayHabits.queryKey, data: todayHabits.items, updatedAt },
+      { queryKey: habitKeys.listTotalCount(countFilters), data: todayHabits.totalCount, updatedAt },
+    )
+  }
+  return { accountId, profile: preloadedProfile, queries }
+}
+
+function startSavedDayHabits(
+  pathname: string | null,
+  requestedDate: string | undefined,
+  savedTimeZone: string | undefined,
+) {
+  if (pathname !== '/' || !savedTimeZone) return { savedDay: null, pending: null }
+  const savedDay = getAccountDay(new Date(), savedTimeZone)
+  return { savedDay, pending: readRenderTodayInitialHabits(requestedDate, savedDay) }
+}
+
+async function resolveLayoutTodayHabits(
+  pathname: string | null,
+  requestedDate: string | undefined,
+  timeZone: string | null,
+  saved: ReturnType<typeof startSavedDayHabits>,
+): Promise<TodayInitialHabits | null> {
+  if (pathname !== '/') return null
+  const initialToday = getAccountDay(new Date(), timeZone)
+  return saved.savedDay === initialToday
+    ? await saved.pending
+    : await readRenderTodayInitialHabits(requestedDate, initialToday)
+}
+
+async function loadInitialAccount(options: {
+  hasSessionCookie: boolean
+  cookieTheme: string | undefined
+  accountId: string | null
+  pathname: string | null
+  requestedDate: string | undefined
+  savedTimeZone: string | undefined
+}) {
+  const { hasSessionCookie, cookieTheme, accountId, pathname, requestedDate, savedTimeZone } = options
   if (hasSessionCookie) {
+    const saved = startSavedDayHabits(pathname, requestedDate, savedTimeZone)
     try {
       const profile = await readRenderProfile()
-      return { theme: resolveInitialTheme(cookieTheme, profile?.themePreference), timeZone: profile?.timeZone ?? null, now: Date.now() }
+      const now = Date.now()
+      const timeZone = profile?.timeZone ?? null
+      const todayHabits = await resolveLayoutTodayHabits(pathname, requestedDate, timeZone, saved)
+      // WHY: Only Today gives the server profile to the cache. On another route a profile known at the first render opens the calendar prompt before a page that loads its code later, as the create form, registers its overlay: https://github.com/orbit-habits/orbit-tickets/issues/3156
+      const preloadedProfile = profile && pathname === '/' ? { profile, updatedAt: now } : null
+      const preloadedAccount = preloadedProfile || todayHabits
+        ? buildPreloadedAccount(accountId, preloadedProfile, todayHabits)
+        : null
+      return {
+        theme: resolveInitialTheme(cookieTheme, profile?.themePreference),
+        timeZone,
+        now,
+        preloadedAccount,
+      }
     } catch (error) {
       // WHY: Public routes must still render when the profile API or session is unavailable; https://github.com/orbit-habits/orbit-tickets/issues/1311.
+      void saved.pending?.catch(() => null)
       captureException(error)
     }
   }
-  return { theme: resolveInitialTheme(cookieTheme), timeZone: null, now: Date.now() }
+  return { theme: resolveInitialTheme(cookieTheme), timeZone: null, now: Date.now(), preloadedAccount: null }
 }
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -93,7 +166,14 @@ export default async function RootLayout({
   const cookieStore = await cookies()
   const hasSessionCookie = Boolean(cookieStore.get(AUTH_COOKIE)?.value || cookieStore.get(REFRESH_COOKIE)?.value)
   const [initialAccount, initialNotifications] = await Promise.all([
-    loadInitialAccount(hasSessionCookie, cookieStore.get('orbit_theme_mode')?.value),
+    loadInitialAccount({
+      hasSessionCookie,
+      cookieTheme: cookieStore.get('orbit_theme_mode')?.value,
+      accountId: requestHeaders.get(ACCOUNT_ID_HEADER),
+      pathname: requestHeaders.get(RENDER_PATHNAME_HEADER),
+      requestedDate: requestHeaders.get(RENDER_DATE_HEADER) ?? undefined,
+      savedTimeZone: cookieStore.get(TIME_ZONE_COOKIE)?.value,
+    }),
     loadInitialNotifications(hasSessionCookie),
   ])
   const initialTheme = initialAccount.theme ?? 'dark'
@@ -137,7 +217,9 @@ export default async function RootLayout({
                 <KeyboardPlatformProvider applePlatform={applePlatform}>
                   <SidebarPreferenceProvider initialCollapsed={parseSidebarCollapsed(cookieStore.get(SIDEBAR_COLLAPSED_COOKIE)?.value)}>
                     <NotificationsPreload initialNotifications={initialNotifications}>
-                      <AccountClock now={initialNow} timeZone={initialAccount.timeZone}>{children}</AccountClock>
+                      <AccountPreload initialAccount={initialAccount.preloadedAccount}>
+                        <AccountClock now={initialNow} timeZone={initialAccount.timeZone}>{children}</AccountClock>
+                      </AccountPreload>
                     </NotificationsPreload>
                   </SidebarPreferenceProvider>
                 </KeyboardPlatformProvider>

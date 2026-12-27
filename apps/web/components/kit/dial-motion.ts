@@ -59,7 +59,8 @@ function seatAt(view: DialView, { seats, height }: Motion, front: number): Seat 
 }
 
 function paint(motion: Motion, view: DialView) {
-  if (!motion.moons || view.count === 0) return
+  // WHY: With no height yet, every place reads as past the end of the ring and each habit would be written at opacity 0. The seats of the server markup stay until the first resize callback, which comes before the paint: https://github.com/orbit-habits/orbit-tickets/issues/3156
+  if (!motion.moons || view.count === 0 || motion.height === 0) return
   const pos = clamp(motion.pos, 0, view.count - 1)
   const from = Math.floor(pos)
   const part = pos - from

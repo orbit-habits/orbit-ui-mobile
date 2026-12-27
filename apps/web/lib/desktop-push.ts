@@ -3,6 +3,7 @@
 import { z } from 'zod'
 import { desktopPushRegistrationSchema, type DesktopPushRegistration } from '@orbit/shared/types/push-subscription'
 import { subscribePush, unsubscribePushForCleanup } from '@/lib/actions/notifications'
+import { accountIntentWithOrigin } from '@/lib/client-action'
 import { serializePushSubscriptionMutation, settlePushCleanupBeforeAbort } from '@/lib/push-subscription-owner'
 import { getHeldAccountId } from '@/stores/auth-store'
 import { getAccountGeneration } from '@/lib/session-epoch'
@@ -71,7 +72,7 @@ export async function ensureDesktopPush(accountId = getHeldAccountId(), prompt =
     if (!snapshot.candidate || snapshot.permission !== 'granted') return preference(snapshot, accountId)
     assertAccount(accountId, generation)
     await invoke('stage', { accountId, endpoint: snapshot.candidate.endpoint })
-    await subscribePush(subscription(snapshot.candidate), accountId)
+    await subscribePush(subscription(snapshot.candidate), accountIntentWithOrigin(accountId))
     assertAccount(accountId, generation)
     return preference(await invoke('commit', { accountId, endpoint: snapshot.candidate.endpoint }), accountId)
   })

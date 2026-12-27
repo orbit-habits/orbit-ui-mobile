@@ -378,8 +378,8 @@ describe('Today preload hydration', () => {
     }))).toBe(0)
     expect(fetchMock).toHaveBeenCalledTimes(2)
     expect(new Set(fetchMock.mock.calls.map(([url]) => url))).toEqual(new Set([
-      '/api/habits?dateFrom=2026-08-28&dateTo=2026-08-28',
-      '/api/habits?dateFrom=2026-08-30&dateTo=2026-08-30',
+      '/api/habits?dateFrom=2026-08-28&dateTo=2026-08-28&pageSize=200',
+      '/api/habits?dateFrom=2026-08-30&dateTo=2026-08-30&pageSize=200',
     ]))
 
     await act(async () => hydrated.root.unmount())

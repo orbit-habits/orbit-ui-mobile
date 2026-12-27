@@ -25,6 +25,8 @@ import { ReferralPrompt } from '@/components/referral/referral-prompt'
 import { MilestoneSharePrompt } from '@/components/milestone-share/milestone-share-prompt'
 import { MarketingConsentPrompt } from '@/components/marketing-consent/marketing-consent-prompt'
 import { useProfile } from '@/hooks/use-profile'
+import { useColorScheme } from '@/hooks/use-color-scheme'
+import { accountIntentWithOrigin } from '@/lib/client-action'
 import { useOrbitMotionSync } from '@/hooks/use-mascot-motion'
 import { useOffline } from '@/hooks/use-offline'
 import { useOfflineNavigation } from '@/hooks/use-offline-navigation'
@@ -325,10 +327,11 @@ function AppLayoutContent({ children }: Readonly<{ children: React.ReactNode }>)
 
   const handleDismissCalendarPrompt = useCallback(() => {
     setShowCalendarPrompt(false)
-    dismissCalendarImport(getHeldAccountId()).catch((error: unknown) => {
+    dismissCalendarImport(accountIntentWithOrigin(getHeldAccountId())).catch((error: unknown) => {
       if (reportsAccountChanged(error)) showPersistentError(t('errors.api.accountChanged'), t('errorScreen.reload'))
     })
-  }, [setShowCalendarPrompt, showPersistentError, t])
+    patchProfile({ hasImportedCalendar: true })
+  }, [patchProfile, setShowCalendarPrompt, showPersistentError, t])
 
 
   const handleCalendarImport = useCallback(() => {
@@ -351,7 +354,7 @@ function AppLayoutContent({ children }: Readonly<{ children: React.ReactNode }>)
 
   const handleDismissImportPrompt = useCallback(() => {
     setShowImportPrompt(false)
-    dismissImportPrompt(getHeldAccountId()).catch((error: unknown) => {
+    dismissImportPrompt(accountIntentWithOrigin(getHeldAccountId())).catch((error: unknown) => {
       if (reportsAccountChanged(error)) showPersistentError(t('errors.api.accountChanged'), t('errorScreen.reload'))
     })
     patchProfile({ hasSeenImportPrompt: true })
@@ -461,6 +464,14 @@ function AccountAutomaticEffects({ profile }: Readonly<{ profile: ReturnType<typ
 }
 
 function AccountAutomaticEffectsContent({ profile }: Readonly<{ profile: ReturnType<typeof useProfile>['profile'] }>) {
+  const { syncThemeFromProfile, detectAndSaveThemeIfNeeded } = useColorScheme()
+  const hasProfile = profile !== undefined
+  const themePreference = profile?.themePreference
+  useEffect(() => {
+    if (!hasProfile) return
+    syncThemeFromProfile(themePreference)
+    detectAndSaveThemeIfNeeded(themePreference)
+  }, [detectAndSaveThemeIfNeeded, hasProfile, syncThemeFromProfile, themePreference])
   useTimezoneAutoSync(profile)
   useOnboardingFlush()
   return null

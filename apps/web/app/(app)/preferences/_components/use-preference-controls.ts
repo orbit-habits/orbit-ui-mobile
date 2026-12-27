@@ -10,6 +10,7 @@ import { useAccountId } from '@/lib/account-scope'
 import type { SupportedLocale } from '@orbit/shared/types/profile'
 import { useProfile } from '@/hooks/use-profile'
 import { useMascotMotionSwitch } from '@/hooks/use-mascot-motion'
+import { accountIntentWithOrigin } from '@/lib/client-action'
 import { getHeldAccountId, useAuthStore } from '@/stores/auth-store'
 import { useAccountScopedState } from '@/hooks/use-session-reset'
 import {
@@ -60,7 +61,7 @@ export function usePreferenceControls() {
       writeLocaleCookie(nextLocale)
       if (isAuthenticated) {
         try {
-          await updateLanguage({ language: nextLocale }, intendedAccountId)
+          await updateLanguage({ language: nextLocale }, accountIntentWithOrigin(intendedAccountId))
         } catch (error) {
           if (reportsAccountChanged(error)) {
             showPersistentError(t('errors.api.accountChanged'), t('errorScreen.reload'))
