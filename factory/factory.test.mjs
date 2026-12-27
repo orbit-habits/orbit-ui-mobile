@@ -9,7 +9,7 @@ import { agentEnvironment, agyQuota, codexWeek, commandOf, inputOf, isLate, isLo
 import { apiEnvironment, flowRuns, slotOf, startOnce, stop, webEnvironment } from "./app.mjs"
 import { apiResults, backToBranches, flowsOf, needsFlow, oldCodeOf, scriptTestsOf, testFilter } from "./proof.mjs"
 import { evaluated, inWindow, newestGreen, nextMobile, nightOf, pace, phonePlan, productionTarget, REVIEW_STEP, servedCommit, stagedApp } from "./release.mjs"
-import { accountFor, blockersOf, dayLine, decided, findLabels, handOver, isAlreadyDone, isRisky, modelsOf, placeFor, poolOf, loadedBy, queueOf, reasonOf, productionDue, restartsNow, verdictOf, weekOf } from "./run.mjs"
+import { accountFor, blockersOf, dayLine, decided, findLabels, handOver, isAlreadyDone, isRisky, modelsOf, placeFor, poolOf, loadedBy, queueOf, reasonOf, productionDue, restartsNow, verdictOf, weekOf, failedNow } from "./run.mjs"
 import { config, sleep } from "./shared.mjs"
 
 const ticket = (number, labels = [], body = "") => ({ number, title: `t${number}`, body, labels: labels.map((name) => ({ name })) })
@@ -39,6 +39,14 @@ test("the queue leaves a ticket that waits for the owner or for an open blocker"
   const queue = queueOf([ticket(1, ["needs:owner"]), ticket(3, [], "Blocked by: #4"), ticket(4), ticket(5, [], "Blocked by: #99")], new Set([4]))
   assert.deepEqual(queue.map(({ number }) => number), [5])
   assert.deepEqual(blockersOf({ body: "text\nBlocked by #7 and #8\nsee #9", blockedBy: { nodes: [{ number: 6 }] } }), [6, 7, 8])
+})
+
+test("a ticket that failed two times rests one day, and then the queue takes it again with no person", () => {
+  const failed = { 1: 1000, 2: 3000 }
+  assert.deepEqual(failedNow(failed, 2000), [2])
+  const tickets = [ticket(1), ticket(2)]
+  assert.deepEqual(queueOf(tickets, new Set(failedNow(failed, 2000))).map(({ number }) => number), [1])
+  assert.deepEqual(queueOf(tickets, new Set(failedNow(failed, 4000))).map(({ number }) => number), [1, 2])
 })
 
 test("only sign-in, money and the database get a second agent", () => {
