@@ -2,9 +2,7 @@
 
 import { useRef, useState } from 'react'
 import { useTranslations } from 'next-intl'
-import type { CreateGoalSheetProps } from '@orbit/shared/hooks'
-import type { GoalType } from '@orbit/shared/types/goal'
-import { buildGoalTitle, getGoalFlowStepError, goalFlowStepOfField, type GoalDraftPort } from '@orbit/shared/utils'
+import { createUseGoalCreateRun, type CreateGoalSheetProps } from '@orbit/shared/hooks'
 import { DiscardChangesSheet } from '@/components/ui/discard-changes-sheet'
 import { FlowScreen } from '@/components/ui/flow-screen'
 import { useAppToast } from '@/hooks/use-app-toast'
@@ -16,48 +14,27 @@ import { GoalMade } from './goal-made'
 import { useStepHints, type SavedGoal } from './guided-goal-flow'
 import { useGuidedGoalFlow } from './use-guided-goal-flow'
 
+const useGoalCreateRun = createUseGoalCreateRun({
+  useRef,
+  useGuidedGoalFlow,
+  useGoalCreation,
+  useStepHints,
+  captureGuidedFlowCompleted,
+})
+
 function GoalCreateRun({ props, onSaved }: Readonly<{ props: CreateGoalSheetProps; onSaved: (goal: SavedGoal) => void }>) {
   const t = useTranslations()
   const { showError } = useAppToast()
-  const submitted = useRef<Omit<SavedGoal, 'goalId'>>({ title: '', deadline: '' })
-  const saved = useRef<SavedGoal | null>(null)
-  const fromHabit = Boolean(props.fromHabit) || (props.initialHabitIds?.length ?? 0) > 0
-  const flow = useGuidedGoalFlow({ mode: 'create', fromHabit })
-  const form = useGoalCreation({
-    open: true, initialHabitIds: props.initialHabitIds, translate: t, showError,
-    closeSheet: (finish) => finish(),
-    onCreated: (goalId, habitIds) => {
-      saved.current = { goalId, ...submitted.current }
-      captureGuidedFlowCompleted('goal_create', flow.steps.length, false)
-      props.onCreated?.(goalId, habitIds)
-    },
-    onClose: () => { if (saved.current) onSaved(saved.current); else props.onClose() },
-  })
-  const hints = useStepHints(form, flow)
-  const draft: GoalDraftPort = {
-    goalType: form.goalType, description: form.description, targetValue: form.targetValue, unit: form.unit, deadline: form.deadline,
-    setDescription: (value) => { hints.clear(); form.setDescription(value) },
-    setTargetValue: (value) => { hints.clear(); form.setTargetValue(value) },
-    setUnit: (value) => { hints.clear(); form.setUnit(value) },
-    setDeadline: form.setDeadline,
-    chooseType: (type: GoalType) => { if (type !== form.goalType) form.handleTypeChange(type) },
-  }
-  const create = () => {
-    const error = getGoalFlowStepError('what', form) ?? getGoalFlowStepError('amount', form, 'create', true)
-    if (error) { hints.show(error); flow.open(goalFlowStepOfField(error.field)); return }
-    submitted.current = { title: buildGoalTitle(form.description, form.targetValue, form.unit), deadline: form.deadline }
-    void form.onSubmit()
-  }
-  const names = useGoalHabitNames(form.habitIds, props.fromHabit)
-  const requestClose = () => { if (!form.isSubmitting) form.dismissGuard.requestDismiss() }
+  const run = useGoalCreateRun({ props, onSaved, t, showError })
+  const names = useGoalHabitNames(run.form.habitIds, props.fromHabit)
   return (
-    <FlowScreen label={t('goals.create')} onDismiss={flow.canGoBack ? flow.back : requestClose}>
+    <FlowScreen label={t('goals.create')} onDismiss={run.flow.canGoBack ? run.flow.back : run.requestClose}>
       <GoalSentence
-        mode="create" draft={draft} flow={flow} hint={hints.hint} submit={hints.submit} requestClose={requestClose}
-        habits={fromHabit ? { ids: form.habitIds, names, onChange: form.setHabitIds, editable: false } : { ids: form.habitIds, names, onChange: form.setHabitIds, editable: true }}
-        save={{ label: t('goals.create'), onPress: create, loading: form.isSubmitting, error: form.formError || Object.values(form.fieldErrors)[0] }}
+        mode="create" draft={run.draft} flow={run.flow} hint={run.hints.hint} submit={run.hints.submit} requestClose={run.requestClose}
+        habits={{ ids: run.form.habitIds, names, onChange: run.form.setHabitIds, editable: !run.fromHabit }}
+        save={{ label: t('goals.create'), onPress: run.create, loading: run.form.isSubmitting, error: run.saveError }}
       />
-      <DiscardChangesSheet open={form.dismissGuard.showDiscardDialog} onKeepEditing={form.dismissGuard.cancelDismiss} onDiscard={form.dismissGuard.confirmDismiss} />
+      <DiscardChangesSheet open={run.form.dismissGuard.showDiscardDialog} onKeepEditing={run.form.dismissGuard.cancelDismiss} onDiscard={run.form.dismissGuard.confirmDismiss} />
     </FlowScreen>
   )
 }

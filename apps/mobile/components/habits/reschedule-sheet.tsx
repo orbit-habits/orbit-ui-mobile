@@ -7,6 +7,7 @@ import {
   buildRescheduleUpdateRequest,
   getFriendlyErrorMessage,
   parseAPIDate,
+  resolveRescheduleSheetActions,
 } from '@orbit/shared/utils'
 import type { NormalizedHabit } from '@orbit/shared/types/habit'
 import { WIDE_DESKTOP_BREAKPOINT } from '@orbit/shared/theme'
@@ -104,53 +105,37 @@ export function RescheduleSheet({ open, onOpenChange, habit }: Readonly<Reschedu
   }
 
   function renderActions() {
-    if (hasProAccess && isLoading) return null
-    if (!hasProAccess) {
-      return (
-        <>
-          <PillButton variant="ghost" size="sm" onClick={() => closeSheet()}>
-            {t('habits.reschedule.dismiss')}
-          </PillButton>
-          <PillButton
-            variant={filledVariant}
-            size="sm"
-            onClick={() => {
-              closeSheet(() => {
-                onOpenChange(false)
-                router.push('/upgrade')
-              })
-            }}
-          >
-            {t('habits.reschedule.upgrade')}
-          </PillButton>
-        </>
-      )
-    }
-    if (error || (!suggestion && !isPaused)) {
-      return (
-        <>
-          <PillButton variant="ghost" size="sm" onClick={() => closeSheet()}>
-            {t('habits.reschedule.dismiss')}
-          </PillButton>
-          <PillButton variant={filledVariant} size="sm" onClick={() => void refetch()}>
-            {t('habits.reschedule.suggestDate')}
-          </PillButton>
-        </>
-      )
-    }
+    const actions = resolveRescheduleSheetActions({
+      hasProAccess,
+      isLoading,
+      isPaused,
+      hasError: Boolean(error),
+      hasSuggestion: Boolean(suggestion),
+      isAcceptPending: updateHabit.isPending,
+      t,
+      onUpgrade: () => {
+        closeSheet(() => {
+          onOpenChange(false)
+          router.push('/upgrade')
+        })
+      },
+      onRetry: () => void refetch(),
+      onAccept: () => void handleAccept(),
+    })
+    if (!actions) return null
     return (
       <>
-        <PillButton variant="ghost" size="sm" disabled={updateHabit.isPending} onClick={() => closeSheet()}>
-          {t('habits.reschedule.dismiss')}
+        <PillButton variant="ghost" size="sm" disabled={actions.dismissDisabled} onClick={() => closeSheet()}>
+          {actions.dismissLabel}
         </PillButton>
         <PillButton
           variant={filledVariant}
           size="sm"
-          disabled={!suggestion}
-          loading={updateHabit.isPending}
-          onClick={() => void handleAccept()}
+          disabled={actions.primaryDisabled}
+          loading={actions.primaryLoading}
+          onClick={actions.onPrimary}
         >
-          {t('habits.reschedule.accept')}
+          {actions.primaryLabel}
         </PillButton>
       </>
     )

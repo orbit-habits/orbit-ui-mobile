@@ -38,7 +38,7 @@ export interface MoveParentPickerProps {
   onSelectOption: (optionId: string | null) => void
 }
 
-interface MoveInventoryQuery {
+export interface MoveInventoryQuery {
   data: { habitsById: ReadonlyMap<string, NormalizedHabit> } | undefined
   isSuccess: boolean
   isFetching: boolean

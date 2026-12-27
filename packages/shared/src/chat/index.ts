@@ -25,6 +25,12 @@ export * from './message-operation-blocks'
 export * from './band-outcomes'
 export * from './pending-operation-card'
 export * from './pending-operation-card-view'
+export {
+  createSharedPendingOperationCard,
+  type SharedPendingOperationCardAdapterProps,
+  type SharedPendingOperationCardProps,
+  type SharedPendingOperationCardRenderers,
+} from './shared-pending-operation-card-core'
 export * from './pending-operation-item-groups'
 export * from './pending-operation-message-state'
 export * from './related-surfaces'

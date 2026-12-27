@@ -5,8 +5,14 @@ import { completeOnboardingOrQueue } from '@/hooks/use-onboarding-completion-que
 import { useRouter, useSearchParams } from 'next/navigation'
 import { useQueryClient } from '@tanstack/react-query'
 import { useTranslations } from 'next-intl'
+import {
+  buildOnboardingHabitUpdateData,
+  createBufferedOnboardingActions,
+  createOnboardingActionsContextReaders,
+  type OnboardingActions,
+  type OnboardingActionsContextValue,
+} from '@orbit/shared/hooks'
 import { profileKeys } from '@orbit/shared/query'
-import type { CreateHabitRequest } from '@orbit/shared/types/habit'
 import type { Profile } from '@orbit/shared/types/profile'
 import { getOnboardingLoginUrl } from '@/lib/onboarding-login-route'
 import { useOnboardingDraftStore } from '@/stores/onboarding-draft-store'
@@ -15,27 +21,12 @@ import { useUpdateHabit } from '@/hooks/use-update-habit'
 import { getHeldAccountId } from '@/stores/auth-store'
 import { reportsAccountChanged } from '@/app/actions/action-result'
 import { useAppToast } from '@/hooks/use-app-toast'
-
 import { getAccountGeneration } from '@/lib/session-epoch'
 
-/** Canonical mode-blind action surface consumed by every onboarding step. */
-export interface OnboardingActions {
-  createHabit: (input: CreateHabitRequest) => Promise<{ id: string; title: string }>
-  updateHabit: (habitId: string, input: CreateHabitRequest) => Promise<void>
-  deferPushRegistration: () => void
-  recordCompletion: () => Promise<void>
-  /** Leaves the introduction. `recorded` says that the end is already saved, so the exit sends no second request. */
-  finishOnboarding: (recorded?: boolean) => Promise<void>
-}
-
-interface OnboardingActionsContextValue {
-  actions: OnboardingActions
-  isLive: boolean
-}
+export type { OnboardingActions }
 
 const OnboardingActionsContext = createContext<OnboardingActionsContextValue | null>(null)
 
-/** Provides the active onboarding action surface (pre-auth buffering or post-auth live). */
 export function OnboardingActionsProvider({
   actions,
   isLive,
@@ -45,10 +36,7 @@ export function OnboardingActionsProvider({
   isLive: boolean
   children: ReactNode
 }>) {
-  const value = useMemo(
-    () => ({ actions, isLive }),
-    [actions, isLive],
-  )
+  const value = useMemo(() => ({ actions, isLive }), [actions, isLive])
   return (
     <OnboardingActionsContext.Provider value={value}>
       {children}
@@ -56,55 +44,25 @@ export function OnboardingActionsProvider({
   )
 }
 
-function useOnboardingActionsContext(): OnboardingActionsContextValue {
-  const value = useContext(OnboardingActionsContext)
-  if (!value) {
-    throw new Error('useOnboardingActions must be used within an OnboardingActionsProvider')
-  }
-  return value
-}
+export const { useOnboardingActions, useOnboardingIsLive } = createOnboardingActionsContextReaders(
+  OnboardingActionsContext,
+  useContext,
+)
 
-/** The active onboarding action surface for the current mode. */
-export function useOnboardingActions(): OnboardingActions {
-  return useOnboardingActionsContext().actions
-}
-
-/** Whether onboarding is running post-auth (live). False in the pre-auth buffering flow. */
-export function useOnboardingIsLive(): boolean {
-  return useOnboardingActionsContext().isLive
-}
-
-/** Pre-auth actions: buffer every answer into the local draft store, then route to signup. */
 export function useBufferOnboardingActions(): OnboardingActions {
   const router = useRouter()
   const loginUrl = getOnboardingLoginUrl(useSearchParams().toString(), true)
-
   return useMemo(
-    () => ({
-      createHabit: (input) => {
-        const index = useOnboardingDraftStore.getState().bufferHabit(input)
-        return Promise.resolve({ id: String(index), title: input.title })
-      },
-      updateHabit: (habitId, input) => {
-        useOnboardingDraftStore.getState().replaceHabit(Number(habitId), input)
-        return Promise.resolve()
-      },
-      deferPushRegistration: () => useOnboardingDraftStore.getState().markPushPermissionGranted(),
-      recordCompletion: () => {
-        useOnboardingDraftStore.getState().markOnboardingLocallyDone()
-        return Promise.resolve()
-      },
-      finishOnboarding: () => {
-        useOnboardingDraftStore.getState().markOnboardingLocallyDone()
-        router.push(loginUrl)
-        return Promise.resolve()
-      },
-    }),
+    () =>
+      createBufferedOnboardingActions(
+        () => useOnboardingDraftStore.getState(),
+        () => router.push(loginUrl),
+        true,
+      ),
     [loginUrl, router],
   )
 }
 
-/** Post-auth actions for the retained overlay: today's live TanStack + Server-Action behavior. */
 export function useLiveOnboardingActions(): OnboardingActions {
   const router = useRouter()
   const queryClient = useQueryClient()
@@ -115,7 +73,6 @@ export function useLiveOnboardingActions(): OnboardingActions {
 
   const recordCompletion = useCallback(async () => {
     const intendedAccountId = getHeldAccountId()
-
     const accountGeneration = getAccountGeneration()
     try {
       await completeOnboardingOrQueue(intendedAccountId)
@@ -138,7 +95,7 @@ export function useLiveOnboardingActions(): OnboardingActions {
       updateHabit: async (habitId, input) => {
         await updateHabit.mutateAsync({
           habitId,
-          data: { ...input, isBadHabit: false, isGeneral: input.isGeneral ?? false, isFlexible: input.isFlexible ?? false, dueTime: input.dueTime ?? null },
+          data: buildOnboardingHabitUpdateData(input),
         })
       },
       deferPushRegistration: () => undefined,

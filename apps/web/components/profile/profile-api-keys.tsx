@@ -5,9 +5,8 @@ import { useRouter } from 'next/navigation'
 import { useTranslations } from 'next-intl'
 import { useQueryClient } from '@tanstack/react-query'
 import type { ApiKeyCreateRequest, ApiKeyCreateResponse } from '@orbit/shared/types'
-import { getFriendlyErrorMessage, openApiKeyScopeOrStartStepUp, submitApiKeyCreation } from '@orbit/shared/utils'
+import { buildApiKeyCreateFlowBindings, confirmRevokeApiKey, getFriendlyErrorMessage, openApiKeyScopeOrStartStepUp, setPendingApiKeyRevoke, submitApiKeyCreation } from '@orbit/shared/utils'
 import type { Profile } from '@orbit/shared/types/profile'
-import { API_KEY_EXPIRY_DEFAULT } from '@orbit/shared/validation'
 import { PROFILE_SCENES } from '@orbit/shared/utils/profile-scenes'
 import { ApiKeyList } from '@/components/profile/api-key-list'
 import { ApiKeyCreateFlow } from '@/components/profile/api-key-create-flow'
@@ -24,7 +23,6 @@ import { useApiKeyManagement } from '@/hooks/use-api-key-management'
 import { useAccountScopedState } from '@/hooks/use-session-reset'
 import { getAccountGeneration } from '@/lib/session-epoch'
 import { beginStepUpChallenge, clearPendingApiKeyPermission, readPendingApiKeyPermission, rememberApiKeyCreationPermission, readApiKeyExpiryDraft, retainApiKeyExpiryDraft } from '@/lib/step-up-storage'
-import { setPendingApiKeyRevoke } from '@orbit/shared/utils'
 import { getHeldAccountId, useHeldAccountId } from '@/stores/auth-store'
 
 interface ProfileApiKeysProps {
@@ -173,40 +171,11 @@ export function ProfileApiKeys({ profile, unlocked, top, onBack, onMcp }: Readon
         <ApiKeysLock title={title} top={top} stepUp={stepUp} onBack={onBack} />
       )}
       {creationMode || createdKey ? (
-        <ApiKeyCreateFlow
-          scoped={creationMode === 'scoped'}
-          busy={creating}
-          error={management.createKeyError}
-          isReadOnly={isReadOnly}
-          onReadOnlyChange={setIsReadOnly}
-          expiresAt={expiresAt}
-          timeZone={profile?.timeZone}
-          onExpiryChange={setExpiresAt}
-          createdKey={createdKey}
-          onCreate={(request, onCreateGrantRequired) => createKey({ ...request, isReadOnly }, onCreateGrantRequired)}
-          onCreateGrantRequired={() => { setCreationMode(null); void stepUp.start() }}
-          onCreated={(result) => { setCreationMode(null); setCreatedKey(result) }}
-          onClose={() => { setCreationMode(null); setCreatedKey(null); setExpiresAt(API_KEY_EXPIRY_DEFAULT); retainApiKeyExpiryDraft(API_KEY_EXPIRY_DEFAULT) }}
-        />
+        <ApiKeyCreateFlow {...buildApiKeyCreateFlowBindings({ creationMode, creating, createKeyError: management.createKeyError, isReadOnly, setIsReadOnly, expiresAt, timeZone: profile?.timeZone, setExpiresAt, createdKey, setCreationMode, setCreatedKey, createKey, startStepUp: stepUp.start, retainExpiryDraft: retainApiKeyExpiryDraft })} />
       ) : null}
       {revokingKey ? (
         <FlowScreen label={t('profile.apiKeys.revokeNamedQuestion', { name: revokingKey.name })} onDismiss={() => management.setRevokingKeyId(null)}>
-          <MomentScreen
-            top={<TopBar onBack={() => management.setRevokingKeyId(null)} backLabel={t('common.back')} />}
-            scene={PROFILE_SCENES.keyOff}
-            title={t('profile.apiKeys.revokeNamedQuestion', { name: revokingKey.name })}
-            line={t('profile.apiKeys.revokeBody')}
-            ways={(
-              <>
-                <PillButton variant="ink" onClick={() => management.setRevokingKeyId(null)}>{t('orbitMcp.cancel')}</PillButton>
-                <PillButton variant="destructive" onClick={() => {
-                  management.clearRevokeKeyError()
-                  management.revokeKeyMutation.mutate(revokingKey.id)
-                  management.setRevokingKeyId(null)
-                }}>{t('orbitMcp.revoke')}</PillButton>
-              </>
-            )}
-          />
+          <MomentScreen top={<TopBar onBack={() => management.setRevokingKeyId(null)} backLabel={t('common.back')} />} scene={PROFILE_SCENES.keyOff} title={t('profile.apiKeys.revokeNamedQuestion', { name: revokingKey.name })} line={t('profile.apiKeys.revokeBody')} ways={<><PillButton variant="ink" onClick={() => management.setRevokingKeyId(null)}>{t('orbitMcp.cancel')}</PillButton><PillButton variant="destructive" onClick={() => confirmRevokeApiKey(management, revokingKey.id)}>{t('orbitMcp.revoke')}</PillButton></>} />
         </FlowScreen>
       ) : null}
     </>

@@ -3,11 +3,9 @@
 import { IconButton } from '@/components/ui/icon-button'
 import { ChevronDown } from '@/components/ui/icons'
 import { useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import { daySummaryCompletion, daySummaryLogControl, habitSnapshotCheck } from '@orbit/shared/chat/day-summary-core'
-import { liveBlockState } from '@orbit/shared/chat/live-block-state'
+import { deriveDaySummaryCardView } from '@orbit/shared/chat/day-summary-core'
 import { createUseHabitBlockLog } from '@orbit/shared/hooks/habit-block-log-core'
 import type { DaySummaryCard as DaySummaryCardData } from '@orbit/shared/types/chat'
-import { getAccountDay } from '@orbit/shared/utils'
 import { BlockFrame, useReadActionScope } from './read-block-frame'
 import { ReadBlockError } from './read-block-error'
 import { HabitCheck } from '@/components/habits/habit-check'
@@ -46,39 +44,25 @@ export function DaySummaryCard({ daySummary }: Readonly<{ daySummary: DaySummary
   const logHabit = useLogHabit()
   const readScope = useReadActionScope()
   const { pendingIds, failedIds, log } = useHabitBlockLog(logHabit.mutateAsync)
-  const payloadRows = daySummary.rows ?? []
   const [shownCount, setShownCount] = useState(20)
-  const visibleRows = payloadRows.slice(0, shownCount)
-  const totalRows = daySummary.totalRows ?? payloadRows.length
-  const isRange = daySummary.dateTo != null && daySummary.dateTo !== daySummary.date
-  const missing = !isRange && occurrences.data != null && visibleRows.some((item) => !occurrences.data.habitsById.has(item.id))
-  const unavailable = missing || isRange
-  const frameState = liveBlockState(occurrences, { acting: pendingIds.size > 0, failed: failedIds.size > 0, stale: missing, staleMessage: t('chat.liveBlock.stale'), onRefresh: () => { void occurrences.refetch() } })
-  const toggle = (habitId: string) => {
-    const control = daySummaryLogControl(occurrences.data?.habitsById.get(habitId), false, readScope ? { ...readScope, date: daySummary.date, today: getAccountDay(new Date(), readScope.timeZone) } : undefined)
-    if (unavailable || control.undoUnavailable || !control.writeAllowed) return
-    void log({ habitId, intent: control.logged ? 'unlog' : 'log', date: daySummary.date })
-  }
-  const isDone = (item: (typeof visibleRows)[number]) => {
-    const occurrence = isRange ? undefined : occurrences.data?.habitsById.get(item.id)
-    return (occurrence ? daySummaryLogControl(occurrence, item.status === 'overdue') : habitSnapshotCheck(item)).status === 'done'
-  }
-  const { done } = daySummaryCompletion(daySummary, occurrences.data?.habitsById)
-  const rows = visibleRows.map((item) => {
-    const occurrence = isRange ? undefined : occurrences.data?.habitsById.get(item.id)
-    const title = item.title
-    const control = daySummaryLogControl(occurrence, item.status === 'overdue', readScope ? { ...readScope, date: daySummary.date, today: getAccountDay(new Date(), readScope.timeZone) } : undefined)
-    const check = occurrence ? control : habitSnapshotCheck(item)
-    const actionLabel = control.undoUnavailable ? `${title}: ${t(control.statusKey)}` : t(control.actionKey, { name: title })
-    return <HabitBlockRow key={item.id} title={title} emoji={item.emoji} error={failedIds.has(item.id) ? t('chat.liveBlock.error') : undefined} label={t('chat.habitList.open', { name: title })}
-      onOpen={() => navigate(`/habits/${item.id}?date=${daySummary.date}`)} control={<DaySummaryControl readOnly={!occurrence || unavailable || control.undoUnavailable || !control.writeAllowed} disabled={pendingIds.has(item.id) || unavailable} label={actionLabel} onToggle={() => toggle(item.id)}><HabitCheck status={check.status} label={t(check.statusKey)} /></DaySummaryControl>} />
-  })
+  const view = deriveDaySummaryCardView({ daySummary, occurrences, pendingIds, failedIds, shownCount, readScope, log, t })
+  const rows = view.rowModels.map((row) => (
+    <HabitBlockRow
+      key={row.id}
+      title={row.title}
+      emoji={row.emoji}
+      error={row.error}
+      label={row.openLabel}
+      onOpen={() => navigate(`/habits/${row.id}?date=${daySummary.date}`)}
+      control={<DaySummaryControl readOnly={row.readOnly} disabled={row.disabled} label={row.actionLabel} onToggle={() => view.toggle(row.id)}><HabitCheck status={row.status} label={row.statusLabel} /></DaySummaryControl>}
+    />
+  ))
   return <div className="w-full">
-    <BlockFrame {...frameState} title={t(daySummary.read ? 'chat.readBlock.dayTitle' : 'chat.daySummary.title')} count={null} items={[
+    <BlockFrame {...view.frameState} title={view.frameTitle} count={null} items={[
       { id: 'overdue', wrapLabel: true, label: t('chat.daySummary.overdue'), control: <span className="tabular-nums">{daySummary.overdueCount}</span> },
       ...(!daySummary.read ? [{ id: 'streak', wrapLabel: true, label: t('chat.daySummary.streak'), control: <span className="tabular-nums">{daySummary.currentStreak}</span> }] : []),
     ]}
-      body={<>{daySummary.due > 0 && daySummary.completionRate != null ? <DayWheel rows={visibleRows.map((item) => ({ id: item.id, title: item.title, emoji: item.emoji, done: isDone(item) }))} done={done} due={daySummary.due} ofLabel={t('chat.daySummary.wheelOf', { due: daySummary.due })} label={t(daySummary.read ? 'chat.daySummary.doneOfDue' : 'chat.daySummary.ring', { done, due: daySummary.due })} /> : null}<div className="flex flex-col gap-2">{rows}</div><p className="text-sm text-[var(--fg-3)]">{daySummary.due === 0 ? t(daySummary.read ? 'chat.readBlock.nothingDue' : 'chat.daySummary.nothingDue') : t('chat.daySummary.doneOfDue', { done, due: daySummary.due })}</p>{totalRows > 20 ? <p className="text-sm text-[var(--fg-3)]">{t('chat.daySummary.rowCount', { shown: visibleRows.length, total: totalRows })}</p> : null}</>}
-      actions={<>{visibleRows.length < payloadRows.length ? <IconButton label={t('chat.recordList.more')} onClick={() => setShownCount(count => count + 20)}><ChevronDown size={20} strokeWidth={1.5} aria-hidden="true" /></IconButton> : null}<ReadBlockError query={occurrences} state={frameState.state} /></>} />
+      body={<>{view.showWheel ? <DayWheel rows={view.rowModels} done={view.done} due={daySummary.due} ofLabel={view.wheelOfLabel} label={view.wheelAriaLabel} /> : null}<div className="flex flex-col gap-2">{rows}</div><p className="text-sm text-[var(--fg-3)]">{view.summaryLine}</p>{view.rowCountLine ? <p className="text-sm text-[var(--fg-3)]">{view.rowCountLine}</p> : null}</>}
+      actions={<>{view.visibleRows.length < view.payloadRows.length ? <IconButton label={t('chat.recordList.more')} onClick={() => setShownCount((count) => count + 20)}><ChevronDown size={20} strokeWidth={1.5} aria-hidden="true" /></IconButton> : null}<ReadBlockError query={occurrences} state={view.frameState.state} /></>} />
   </div>
 }

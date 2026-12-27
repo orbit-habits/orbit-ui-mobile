@@ -5,6 +5,8 @@ import { buildChildrenIndex, normalizeHabits } from '../utils/habit-normalizatio
 import { getAccountDay } from '../utils/dates'
 import { clearCachedOptimisticSkips, countHabitListWrites, getTodayHabitList, restoreCachedHabitSkips, waitForHabitListWrites } from './habit-cache'
 import { findHabitsInList, type HabitTreeNode } from '../utils/habit-optimistic'
+import { formatLocaleDate } from '../utils/locale-format'
+import { plural } from '../utils/plural'
 import type { HabitListSnapshots } from './keys'
 
 export function checkCompletionAfterSkip(
@@ -58,4 +60,49 @@ export function settleBulkSkippedHabits(
   })))
   clearCachedOptimisticSkips(queryClient, confirmed)
   return confirmed
+}
+
+export function restoreConfirmedSkips(
+  queryClient: QueryClient,
+  previousLists: HabitListSnapshots,
+  restored: readonly BulkSkipItemRequest[],
+  occurrenceDate: string,
+): void {
+  if (restored.length === 0) return
+  const previous = new Map<string, HabitTreeNode>()
+  for (const [, habits] of previousLists) {
+    const unknown = restored.flatMap(({ habitId }) => (previous.has(habitId) ? [] : [habitId]))
+    if (habits && unknown.length > 0) {
+      for (const [habitId, habit] of findHabitsInList(habits, unknown)) previous.set(habitId, habit)
+    }
+  }
+  restoreCachedHabitSkips(
+    queryClient,
+    previousLists,
+    restored.map((skip) => ({
+      habitId: skip.habitId,
+      date: skip.date ?? occurrenceDate,
+      postponed: previous.get(skip.habitId)?.frequencyUnit === null,
+      ...(skip.toDate ? { toDate: skip.toDate } : {}),
+    })),
+  )
+}
+
+export function buildBulkSkipUndoMessage(
+  confirmed: readonly BulkSkipItemRequest[],
+  reasonKeys: readonly string[],
+  locale: string,
+  t: (key: string, values?: Record<string, string | number | Date>) => string,
+): string {
+  const toDate = confirmed[0]?.toDate
+  const summary = toDate
+    ? plural(
+      t('undo.habitsMovedToDate', {
+        count: confirmed.length,
+        date: formatLocaleDate(toDate, locale, { weekday: 'long', day: 'numeric', month: 'long' }),
+      }),
+      confirmed.length,
+    )
+    : plural(t('undo.habitsSkipped', { count: confirmed.length }), confirmed.length)
+  return [summary, ...reasonKeys.map((key) => t(key))].join('\n')
 }

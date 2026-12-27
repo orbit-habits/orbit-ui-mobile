@@ -4,32 +4,9 @@
 import { useCallback, useState } from 'react'
 import { useLocale, useTranslations } from 'next-intl'
 import type { FlowStepView } from '@orbit/shared/contracts/flow'
-import { backendFormFieldFocusRequest } from '@orbit/shared/hooks'
-import {
-  buildHabitFrequencyUnits,
-  buildHabitUnderstandingLabels,
-  endDateAfterMonths,
-  endDateBase,
-  endTimeAfter,
-  formatLocaleDate,
-  formHoldsTimelessReminder,
-  HABIT_LENGTHS,
-  habitEndDateChoice,
-  habitFlowNamesAnswer,
-  habitFlowOptions,
-  habitFlowSelectionAnswer,
-  habitLengthChoice,
-  habitRepeatMode,
-  isHabitAiLimitReached,
-  isHabitDailySchedule,
-  parseAPIDate,
-  toTime24,
-  type HabitFlowOptionId,
-  type HabitFlowOptionalId,
-  type HabitFlowStepKey,
-  type HabitRepeatMode,
-} from '@orbit/shared/utils'
-import { hasHabitMonthDaySchedule, MAX_HABIT_DESCRIPTION_LENGTH, validateEndTime } from '@orbit/shared/validation'
+import { backendFormFieldFocusRequest, buildOptionalHostedViews, createGuidedMoreDoorsBuilder, deriveGuidedDurationStep, deriveGuidedEndDateStep, deriveGuidedRepeatStep, getHabitAnchorDay } from '@orbit/shared/hooks'
+import { buildHabitFrequencyUnits, buildHabitUnderstandingLabels, isHabitAiLimitReached, isHabitDailySchedule, toTime24, type HabitFlowStepKey, type HabitRepeatMode } from '@orbit/shared/utils'
+import { hasHabitMonthDaySchedule, MAX_HABIT_DESCRIPTION_LENGTH } from '@orbit/shared/validation'
 import type { HabitFormHelpers } from '@/hooks/use-habit-form'
 import { useHasProAccess, useProfile } from '@/hooks/use-profile'
 import { useTags } from '@/hooks/use-tags'
@@ -41,7 +18,7 @@ import { DateField } from '@/components/ui/date-field'
 import { Input } from '@/components/ui/input'
 import { Answers } from '@/components/kit/answers'
 import { OptionGrid } from '@/components/kit/option-grid'
-import { Ban, Bell, Clock, FileText, Flag, Hourglass, ListChecks, ListTree, Repeat, Smile, Subtask, Tag, Target, type Icon } from '@/components/ui/icons'
+import { Ban, Bell, Clock, FileText, Flag, Hourglass, ListChecks, ListTree, Repeat, Smile, Subtask, Tag, Target } from '@/components/ui/icons'
 import { OrbitMascotIcon } from '@/components/ui/orbit-mascot'
 import { Caption } from '@/components/kit/words'
 import { NumberStepper } from '@/components/kit/number-stepper'
@@ -97,7 +74,7 @@ function RepeatFree({ flow, formHelpers, fields, way }: Readonly<DetailInput & {
   const startDate = form.watch('dueDate') ?? ''
   const locked = fields.lockedGeneral === true
   const labels = buildHabitUnderstandingLabels(translate, form.watch('itemType'))
-  const anchorDay = (startDate ? parseAPIDate(startDate) : new Date()).getDate()
+  const anchorDay = getHabitAnchorDay(startDate)
   const { controller } = flow
   const intervalWeeks = form.watch('intervalWeeks') ?? 1
   return <>
@@ -129,39 +106,32 @@ function useSetupOffer({ flow, formHelpers, fields }: DetailInput): { line: Reac
 function useRepeatView(input: DetailInput): FlowStepView {
   const t = useTranslations()
   const { form } = input.formHelpers
-  const { controller } = input.flow
-  const locked = input.fields.lockedGeneral === true
   const [every, setEvery] = useState(false)
   const [askedDay, setAskedDay] = useState(false)
   const offer = useSetupOffer(input)
-  const unit = form.watch('frequencyUnit') ?? null
-  const way = habitRepeatMode({ days: form.watch('days') ?? [], every, flexible: form.watch('isFlexible') ?? false, quantity: form.watch('frequencyQuantity') ?? null, unit })
-  const missesDay = way === 'days' && !locked && !input.formHelpers.isGeneral && (form.watch('days') ?? []).length === 0
-    && !isHabitDailySchedule([], form.watch('isFlexible') ?? false, unit, form.watch('frequencyQuantity') ?? null)
-  const choose = (next: HabitRepeatMode) => {
-    if (locked || next === way) return
-    setEvery(next === 'unit')
-    if (next === 'times') {
-      controller.setScheduleMode(true)
-      const { frequencyUnit, frequencyQuantity } = form.getValues()
-      if (frequencyUnit === 'Day') controller.setSchedule('Week', Math.max(3, frequencyQuantity ?? 3), true)
-      return
-    }
-    controller.setSchedule(next === 'unit' ? unit ?? 'Day' : 'Day', 1, false)
-    if (next !== 'unit') return
-    form.setValue('days', [], { shouldDirty: true })
-    form.setValue('intervalWeeks', 1, { shouldDirty: true })
-  }
+  const repeat = deriveGuidedRepeatStep({
+    every,
+    setEvery,
+    locked: input.fields.lockedGeneral === true,
+    isGeneral: input.formHelpers.isGeneral,
+    unit: form.watch('frequencyUnit') ?? null,
+    flexible: form.watch('isFlexible') ?? false,
+    days: form.watch('days') ?? [],
+    quantity: form.watch('frequencyQuantity') ?? null,
+    getCurrentFrequency: () => form.getValues(),
+    setDaysAndIntervalDefault: () => {
+      form.setValue('days', [], { shouldDirty: true })
+      form.setValue('intervalWeeks', 1, { shouldDirty: true })
+    },
+    controller: input.flow.controller,
+    t,
+  })
   return {
     question: t('habits.flow.repeat.question'),
-    line: way === 'times' ? t('onboarding.flow.guided.quantity.question') : way === 'unit' ? t('habits.form.frequency') : t('onboarding.flow.when.daysLabel'),
-    options: <Answers label={t('habits.flow.repeat.question')} value={way} onChange={choose} options={[
-      { value: 'days', label: t('habits.flow.repeat.everyN') },
-      { value: 'unit', label: t('habits.form.every') },
-      { value: 'times', label: t('habits.flow.repeat.timesIn') },
-    ]} />,
-    free: <><RepeatFree {...input} way={way} />{askedDay && missesDay ? <p role="alert" className="k-note">{t('habits.flow.repeat.needsDay')}</p> : null}{offer.line}</>,
-    primary: { ...useContinue(input.flow), onPress: () => { setAskedDay(missesDay); if (!missesDay) input.flow.advance() }, reserved: unit === null && form.watch('isFlexible') !== true && !input.formHelpers.isGeneral },
+    line: repeat.line,
+    options: <Answers label={t('habits.flow.repeat.question')} value={repeat.way} onChange={repeat.choose} options={repeat.options} />,
+    free: <><RepeatFree {...input} way={repeat.way} />{askedDay && repeat.missesDay ? <p role="alert" className="k-note">{t('habits.flow.repeat.needsDay')}</p> : null}{offer.line}</>,
+    primary: { ...useContinue(input.flow), onPress: () => { setAskedDay(repeat.missesDay); if (!repeat.missesDay) input.flow.advance() }, reserved: repeat.reserved },
     secondary: offer.action,
   }
 }
@@ -171,80 +141,41 @@ function useDurationView({ flow, formHelpers }: Readonly<DetailInput>): FlowStep
   const { form } = formHelpers
   const dueTime = form.watch('dueTime') ?? ''
   const dueEndTime = form.watch('dueEndTime') ?? ''
-  const error = validateEndTime(dueTime, dueEndTime)
   const setEnd = (value: string) => form.setValue('dueEndTime', value, { shouldDirty: true })
   const [choosingTime, setChoosingTime] = useState(false)
-  const chosen = habitLengthChoice(dueTime, dueEndTime, choosingTime)
-  const label = (minutes: number) => (minutes === 60 ? '1 h' : `${minutes} min`)
+  const duration = deriveGuidedDurationStep({ dueTime, dueEndTime, choosingTime, setChoosingTime, setEnd, t })
   return {
     question: t('habits.flow.duration.question'),
     line: t('habits.sentence.lengthChoices'),
-    options: <Answers label={t('habits.flow.duration.question')} value={chosen} onChange={(value) => {
-      setChoosingTime(value === 'time')
-      if (value === 'none') setEnd('')
-      else if (value !== 'time') setEnd(endTimeAfter(dueTime, Number(value)) ?? '')
-    }} options={[...HABIT_LENGTHS.map((minutes) => ({ value: String(minutes), label: label(minutes), disabled: endTimeAfter(dueTime, minutes) === null })), { value: 'none', label: t('habits.flow.duration.none') }, { value: 'time', label: t('habits.sentence.chooseTime') }]} />,
-    free: chosen === 'time' ? <TimeField label={t('habits.form.dueEndTime')} value={toTime24(dueEndTime)} error={error ? t(error) : undefined} onChange={setEnd} onClear={() => setEnd('')} /> : undefined,
-    primary: { next: true, label: t('habits.flow.continue'), onPress: () => { if (!error) flow.advance() } },
+    options: <Answers label={t('habits.flow.duration.question')} value={duration.chosen} onChange={duration.choose} options={duration.options} />,
+    free: duration.chosen === 'time' ? <TimeField label={t('habits.form.dueEndTime')} value={toTime24(dueEndTime)} error={duration.error ? t(duration.error) : undefined} onChange={setEnd} onClear={() => setEnd('')} /> : undefined,
+    primary: { next: true, label: t('habits.flow.continue'), onPress: () => { if (!duration.error) flow.advance() } },
   }
 }
 
-function useOptionValues({ formHelpers, fields }: Readonly<Omit<DetailInput, 'flow'>>): Partial<Record<HabitFlowOptionId, string>> {
-  const t = useTranslations()
-  const locale = useLocale()
-  const { form } = formHelpers
-  const { tags } = useTags()
-  const goals = useLinkableGoals().data
-  const { displayTime } = useTimeFormat()
-  const count = (value: number) => (value > 0 ? String(value) : undefined)
-  const time = (value: string | null | undefined) => (value ? displayTime(value) : undefined)
-  const endDate = form.watch('endDate') ?? ''
-  const reminder = form.watch('reminderEnabled') ? t('habits.flow.summary.withReminder') : undefined
-  return {
-    time: time(form.watch('dueTime')),
-    duration: time(form.watch('dueEndTime')),
-    reminder,
-    reminderKind: reminder,
-    emoji: form.watch('emoji') || undefined,
-    'optional:description': form.watch('description') || undefined,
-    'optional:checklist': count((form.watch('checklistItems') ?? []).length),
-    'optional:subHabits': habitFlowNamesAnswer(fields.subHabitTitles ?? [], locale),
-    'optional:avoid': form.watch('isBadHabit') ? t('habits.flow.optional.yes') : undefined,
-    'optional:parent': fields.parentValue,
-    'optional:tags': habitFlowSelectionAnswer(fields.tags.selectedTagIds, tags, (tag) => tag.name, locale),
-    'optional:goals': habitFlowSelectionAnswer(fields.selectedGoalIds, [...(fields.linkedGoals ?? []), ...(goals ?? [])], (goal) => goal.title, locale),
-    'optional:endDate': endDate ? formatLocaleDate(endDate, locale) : undefined,
-  }
-}
-
-const OPTIONS: Readonly<Record<HabitFlowOptionId, readonly [name: string, icon: Icon]>> = {
-  time: ['habits.flow.summary.time', Clock],
-  reminder: ['habits.flow.summary.reminder', Bell],
-  reminderKind: ['habits.flow.summary.reminder', Bell],
-  duration: ['habits.flow.summary.duration', Hourglass],
-  type: ['habits.flow.summary.type', Repeat],
-  emoji: ['habits.flow.summary.emoji', Smile],
-  'optional:description': ['habits.form.description', FileText],
-  'optional:checklist': ['habits.form.checklist', ListChecks],
-  'optional:subHabits': ['habits.detail.inside', Subtask],
-  'optional:avoid': ['habits.form.avoidGroup', Ban],
-  'optional:tags': ['habits.form.tags', Tag],
-  'optional:goals': ['habits.form.goals', Target],
-  'optional:endDate': ['habits.form.ending', Flag],
-  'optional:parent': ['habits.flow.optional.parentRow', ListTree],
-}
+const buildMoreDoors = createGuidedMoreDoorsBuilder({
+  time: Clock, reminder: Bell, reminderKind: Bell, duration: Hourglass, type: Repeat, emoji: Smile,
+  'optional:description': FileText, 'optional:checklist': ListChecks, 'optional:subHabits': Subtask,
+  'optional:avoid': Ban, 'optional:tags': Tag, 'optional:goals': Target, 'optional:endDate': Flag, 'optional:parent': ListTree,
+})
 
 function useMoreView({ flow, formHelpers, fields }: Readonly<DetailInput>): FlowStepView {
   const t = useTranslations()
-  const values = useOptionValues({ formHelpers, fields })
-  const doors = habitFlowOptions({
-    mode: flow.mode, isGeneral: formHelpers.isGeneral, canSplit: typeof fields.children === 'function',
-    hasParent: Boolean(fields.parentField), canEnd: formHelpers.showEndDate, hasTime: Boolean(formHelpers.form.watch('dueTime')), timelessReminder: formHoldsTimelessReminder(formHelpers.form.watch()),
+  const locale = useLocale()
+  const { tags } = useTags()
+  const goals = useLinkableGoals().data
+  const { displayTime } = useTimeFormat()
+  const options = buildMoreDoors({
+    mode: flow.mode, isGeneral: formHelpers.isGeneral, showEndDate: formHelpers.showEndDate,
+    canSplit: typeof fields.children === 'function', hasParent: Boolean(fields.parentField),
+    watched: formHelpers.form.watch(), subHabitTitles: fields.subHabitTitles, parentValue: fields.parentValue,
+    selectedTagIds: fields.tags.selectedTagIds, tags, selectedGoalIds: fields.selectedGoalIds,
+    linkedGoals: fields.linkedGoals, goals, displayTime, locale, t,
   })
   return {
     question: t('habits.flow.more'),
     line: t('habits.flow.more'),
-    options: <OptionGrid label={t('habits.flow.more')} onOpen={flow.open} options={doors.map((id) => ({ id, label: t(OPTIONS[id][0]), icon: OPTIONS[id][1], value: values[id] }))} />,
+    options: <OptionGrid label={t('habits.flow.more')} onOpen={flow.open} options={options} />,
   }
 }
 
@@ -308,22 +239,21 @@ function useEndDateView({ flow, formHelpers }: Readonly<DetailInput>): FlowStepV
   const endDate = form.watch('endDate') ?? ''
   const [choosingDay, setChoosingDay] = useState(false)
   const setEnd = (value: string) => form.setValue('endDate', value, { shouldDirty: true })
-  const base = endDateBase(flow.today, form.watch('dueDate') ?? '')
-  const chosen = habitEndDateChoice(endDate, base, choosingDay)
-  const choose = (value: string, via?: 'arrow') => {
-    setChoosingDay(value === 'day')
-    if (value === 'none') { setEnd(''); if (via !== 'arrow') flow.advance() } else if (value !== 'day' && base) setEnd(endDateAfterMonths(base, Number(value)))
-  }
+  const step = deriveGuidedEndDateStep({
+    today: flow.today,
+    dueDate: form.watch('dueDate') ?? '',
+    endDate,
+    choosingDay,
+    setChoosingDay,
+    setEnd,
+    onAdvance: () => flow.advance(),
+    t,
+  })
   return {
     question: t('habits.flow.optional.endDate'),
     line: t('habits.form.endDateHint'),
-    options: <Answers label={t('habits.flow.optional.endDate')} value={chosen} onChange={choose} options={[
-      { value: 'none', label: t('habits.sentence.never') },
-      { value: '1', label: t('habits.sentence.inOneMonth'), disabled: flow.today === null },
-      { value: '3', label: t('habits.sentence.inThreeMonths'), disabled: flow.today === null },
-      { value: 'day', label: t('habits.sentence.chooseDay') },
-    ]} />,
-    free: chosen === 'day' ? <DateField label={t('habits.form.endDateQuestion')} value={endDate} placeholder={t('habits.form.endDatePlaceholder')} onChange={setEnd} /> : undefined,
+    options: <Answers label={t('habits.flow.optional.endDate')} value={step.chosen} onChange={step.choose} options={step.options} />,
+    free: step.chosen === 'day' ? <DateField label={t('habits.form.endDateQuestion')} value={endDate} placeholder={t('habits.form.endDatePlaceholder')} onChange={setEnd} /> : undefined,
     primary: useContinue(flow),
   }
 }
@@ -331,15 +261,10 @@ function useEndDateView({ flow, formHelpers }: Readonly<DetailInput>): FlowStepV
 function useHostedViews({ flow, formHelpers, fields }: Readonly<DetailInput>): Partial<Record<HabitFlowStepKey, FlowStepView>> {
   const t = useTranslations()
   const { form } = formHelpers
-  const primary = useContinue(flow)
-  const view = (id: HabitFlowOptionalId, free: React.ReactNode): FlowStepView => ({ question: t(`habits.flow.optional.${id}`), line: null, free, primary })
-  return {
-    'optional:description': view('description', <Input label={t('habits.flow.optional.description')} placeholder={t('habits.flow.optional.descriptionPlaceholder')} hideLabel error={formHelpers.backendFieldErrors.description}
-      focusRequest={backendFormFieldFocusRequest('description', formHelpers.backendFocusField, formHelpers.backendFocusRequest)}
-      value={form.watch('description') ?? ''} onChange={(value) => form.setValue('description', value, { shouldDirty: true })} multiline autoFocus rows={3} maxLength={MAX_HABIT_DESCRIPTION_LENGTH} />),
-    'optional:subHabits': view('subHabits', typeof fields.children === 'function' ? fields.children(0) : fields.children),
-    'optional:parent': view('parent', fields.parentField),
-  }
+  return buildOptionalHostedViews({
+    t, onContinue: () => flow.advance(), childrenField: fields.children, parentField: fields.parentField,
+    descriptionInput: <Input label={t('habits.flow.optional.description')} placeholder={t('habits.flow.optional.descriptionPlaceholder')} hideLabel error={formHelpers.backendFieldErrors.description} focusRequest={backendFormFieldFocusRequest('description', formHelpers.backendFocusField, formHelpers.backendFocusRequest)} value={form.watch('description') ?? ''} onChange={(value) => form.setValue('description', value, { shouldDirty: true })} multiline autoFocus rows={3} maxLength={MAX_HABIT_DESCRIPTION_LENGTH} />,
+  })
 }
 
 function useRelationViews({ flow, formHelpers, fields }: Readonly<DetailInput>): Partial<Record<HabitFlowStepKey, FlowStepView>> {

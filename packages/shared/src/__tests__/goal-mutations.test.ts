@@ -1,5 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Goal, GoalDetailWithMetrics } from '../types/goal'
+import {
+  describeGoalSortAndTempBasics,
+  makeGoalDetailMutationFixture as makeDetail,
+  makeGoalMutationFixture as makeGoal,
+} from '../test-support/goal-mutation-fixtures'
 import {
   buildTempGoal,
   getGoalProgressCelebration,
@@ -14,75 +18,12 @@ import {
   updateGoalStatusItem,
 } from '../utils/goal-mutations'
 
-function makeGoal(overrides: Partial<Goal> = {}): Goal {
-  return {
-    id: overrides.id ?? 'goal-1',
-    title: overrides.title ?? 'Read',
-    description: overrides.description ?? null,
-    targetValue: overrides.targetValue ?? 10,
-    currentValue: overrides.currentValue ?? 2,
-    unit: overrides.unit ?? 'books',
-    status: overrides.status ?? 'Active',
-    deadline: overrides.deadline ?? null,
-    position: overrides.position ?? 0,
-    createdAtUtc: overrides.createdAtUtc ?? '2025-01-01T00:00:00.000Z',
-    completedAtUtc: overrides.completedAtUtc ?? null,
-    progressPercentage: overrides.progressPercentage ?? 20,
-    linkedHabits: overrides.linkedHabits ?? [],
-  }
-}
-
-function makeDetail(goal: Goal): GoalDetailWithMetrics {
-  return {
-    goal: {
-      ...goal,
-      progressHistory: [],
-    },
-    metrics: {
-      progressPercentage: goal.progressPercentage,
-      velocityPerDay: 0,
-      projectedCompletionDate: null,
-      daysToDeadline: null,
-      trackingStatus: 'on_track',
-      habitAdherence: [],
-    },
-  }
-}
-
 describe('goal mutation utils', () => {
   beforeEach(() => {
     vi.useRealTimers()
   })
 
-  it('sorts goals by position then creation time', () => {
-    const goals = [
-      makeGoal({ id: 'b', position: 1, createdAtUtc: '2025-01-03T00:00:00.000Z' }),
-      makeGoal({ id: 'a', position: 0, createdAtUtc: '2025-01-02T00:00:00.000Z' }),
-      makeGoal({ id: 'c', position: 1, createdAtUtc: '2025-01-01T00:00:00.000Z' }),
-    ]
-
-    expect(goals.sort(sortGoalsByPosition).map((goal) => goal.id)).toEqual(['a', 'c', 'b'])
-  })
-
-  it('builds a temporary goal with normalized defaults', () => {
-    vi.useFakeTimers()
-    vi.setSystemTime(new Date('2025-04-08T12:00:00.000Z'))
-
-    expect(buildTempGoal({
-      title: 'Workout',
-      targetValue: 4,
-      unit: 'sessions',
-    }, 'offline-goal-1', 3)).toMatchObject({
-      id: 'offline-goal-1',
-      title: 'Workout',
-      targetValue: 4,
-      currentValue: 0,
-      unit: 'sessions',
-      status: 'Active',
-      position: 3,
-      progressPercentage: 0,
-    })
-  })
+  describeGoalSortAndTempBasics({ sortGoalsByPosition, buildTempGoal })
 
   it('computes next position and updates goal detail, progress, and status', () => {
     const goal = makeGoal({ currentValue: 2, targetValue: 8, progressPercentage: 25 })

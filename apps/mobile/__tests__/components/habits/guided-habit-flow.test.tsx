@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, type ReactTestInstance } from 'react-test-renderer'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { API } from '@orbit/shared/api'
+import { DAILY_AT_SEVEN, createDeferredPhraseRead, createGuidedPhraseApiFetch } from '@orbit/shared/test-support/guided-habit-flow-fixtures'
 import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
 import { GuidedHabitFlow, type GuidedHabitFields } from '@/components/habits/guided/guided-habit-flow'
@@ -160,28 +161,8 @@ async function phrase(tree: Tree, text: string) {
   await primary(tree)
 }
 
-const UNREAD_PHRASE = { read: false, emoji: null, frequencyUnit: null, frequencyQuantity: null, days: [], isFlexible: false, flexibleTarget: null, dueTime: null, subHabits: [], checklistItems: [] }
-const DAILY_AT_SEVEN = { read: true, emoji: null, frequencyUnit: 'Day', frequencyQuantity: 1, days: [], isFlexible: false, flexibleTarget: null, dueTime: '07:00', subHabits: [], checklistItems: [] }
-function deferredRead() {
-  let arrive!: (response: typeof DAILY_AT_SEVEN | null) => void
-  state.read.mockReturnValueOnce(new Promise((resolve) => { arrive = resolve }))
-  return { arrive: (response: typeof DAILY_AT_SEVEN | null) => arrive(response) }
-}
-function stubApi() {
-  vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
-    const path = new URL(typeof input === 'string' || input instanceof URL ? String(input) : input.url, 'http://localhost').pathname
-    const body: unknown = typeof init?.body === 'string' ? JSON.parse(init.body) : undefined
-    if (path === API.habits.readPhrase) return Response.json((await state.read(body)) ?? UNREAD_PHRASE)
-    if (path !== API.habits.interpretDate) throw new Error(`Unexpected request: ${path}`)
-    try { return Response.json(await state.interpret(body)) }
-    catch (error) {
-      if (error instanceof Error && 'errorCode' in error && typeof error.errorCode === 'string') {
-        return Response.json({ error: error.message, errorCode: error.errorCode }, { status: 429 })
-      }
-      throw error
-    }
-  })
-}
+const deferredRead = () => createDeferredPhraseRead(state.read)
+const stubApi = () => { vi.stubGlobal('fetch', createGuidedPhraseApiFetch(state)) }
 
 beforeEach(() => {
   queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })

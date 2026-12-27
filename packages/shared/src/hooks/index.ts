@@ -42,16 +42,66 @@ export { previewFieldInputs, changePreviewFieldInput, previewFieldInputLabel, ty
 export * from './parent-prompt-queue-core'
 export * from './check-press-core'
 export * from './mounted-after-frame-core'
-export { canRetryComposerSend, createComposerFailureHandlers, retryComposerSend, runComposerStream, settleComposerResponse, type ComposerAttempt, type ComposerRetryDraft } from './chat-send-stream-core'
+export { canRetryComposerSend, createComposerFailureHandlers, createUseChatQueueAndRetryState, createUsePrepareChatSend, prepareComposerMessageSend, retryComposerSend, runComposerStream, settleComposerResponse, type ComposerAttempt, type ComposerRetryDraft } from './chat-send-stream-core'
 export * from './chat-composer-state-core'
 export * from './calendar-screen-state-core'
 export * from './habit-list-state-core'
 export * from './habit-logging-core'
 export * from './habit-structure-core'
 export * from './habit-delete-core'
+export { createUseChangedProgressFigures } from './changed-progress-figures-core'
+export {
+  calendarSyncSuggestionsSchema,
+  createUseResetMutationForAccount,
+  dismissCalendarSuggestionCallbacks,
+  setCalendarAutoSyncCallbacks,
+  settleRunCalendarSyncNow,
+  visibleMutationForAccount,
+} from './calendar-auto-sync-core'
+export { createCalendarDataHooks } from './calendar-data-core'
+export { createUseHabitVisibility } from './habit-visibility-hook-core'
+export { createNotificationInboxHooks } from './notification-inbox-core'
+export { createUseOnboardingPlan } from './onboarding-plan-core'
+export { createPendingOperationCardStateHooks } from './pending-operation-card-state-core'
+export { createSessionResetHooks } from './session-reset-core'
+export { createUseEditorParent } from './editor-parent-core'
+export { createUseEditHabitSessionSync, createUseTrackedEditTagSelection } from './edit-habit-session-core'
+export { createUseHabitForm, type HabitFormHelpers, type HabitFormInput, type HabitFormOptions } from './habit-form-hook-core'
+export { createHabitQueryCore } from './habit-queries-core'
+export { createUseDrillNavigationCore, type DrillNavigationState } from './drill-navigation-core'
+export {
+  buildOnboardingHabitUpdateData,
+  createBufferedOnboardingActions,
+  createOnboardingActionsContextReaders,
+  type OnboardingActions,
+  type OnboardingActionsContextValue,
+} from './onboarding-actions-core'
+export {
+  aiSummaryOptimisticCallbacks,
+  buildAiSettingsControllerResult,
+  notionConnectionQueryOptions,
+  proactiveAiOptimisticCallbacks,
+  type AiSettingsController,
+} from './ai-settings-core'
+export {
+  createHabitListConfirmDialogs,
+  parentPromptMessage,
+  parentPromptRowLabel,
+} from './habit-confirm-dialogs-core'
+export {
+  buildGuidedMoreDoors,
+  buildOptionalHostedViews,
+  createGuidedMoreDoorsBuilder,
+  createUseWhenStepController,
+  deriveGuidedDurationStep,
+  deriveGuidedEndDateStep,
+  deriveGuidedRepeatStep,
+  getHabitAnchorDay,
+} from './guided-habit-views-core'
 
 export { createUseDelayedLoading } from './delayed-loading-core'
-export { createUseGuidedGoalFlow, type GuidedGoalFlowNavigation } from './guided-goal-flow-core'
+export { createUseGoalCreateRun, createUseGuidedGoalFlow, type GuidedGoalFlowNavigation } from './guided-goal-flow-core'
+export { createUseEditNameController } from './edit-name-core'
 export { createUseGuidedOnboardingSteps } from './guided-onboarding-steps-core'
 export { createUseAfterDelay, SHOW_CREATING_AFTER } from './after-delay-core'
 export { createUseGamificationMilestones } from './gamification-milestones-core'

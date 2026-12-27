@@ -257,40 +257,37 @@ describe('useMarkAllNotificationsRead', () => {
   })
 })
 
+async function setupSeededNotificationsClient(items: NotificationsResponse['items']) {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  })
+  const initialData: NotificationsResponse = {
+    items,
+    unreadCount: items.filter((item) => !item.isRead).length,
+  }
+  const { notificationKeys } = await import('@orbit/shared/query')
+  queryClient.setQueryData(notificationKeys.lists(), initialData)
+  mockFetch.mockResolvedValue({
+    ok: true,
+    json: () => Promise.resolve(initialData),
+  })
+  const wrapper = ({ children }: { children: React.ReactNode }) =>
+    React.createElement(QueryClientProvider, { client: queryClient }, children)
+  return { queryClient, notificationKeys, wrapper }
+}
+
 describe('useMarkNotificationRead optimistic update', () => {
   it('optimistically marks notification as read and decrements unread count', async () => {
     const { markNotificationRead } = await import('@/lib/actions/notifications')
     const mockedAction = vi.mocked(markNotificationRead)
     mockedAction.mockImplementation(() => new Promise((resolve) => setTimeout(() => resolve(undefined as any), 100)))
 
-    const queryClient = new QueryClient({
-      defaultOptions: {
-        queries: { retry: false },
-        mutations: { retry: false },
-      },
-    })
+    const { queryClient, notificationKeys, wrapper } = await setupSeededNotificationsClient([
+      createMockNotification({ id: 'n-1', isRead: false }),
+      createMockNotification({ id: 'n-2', isRead: true }),
+    ])
 
-    const initialData: NotificationsResponse = {
-      items: [
-        createMockNotification({ id: 'n-1', isRead: false }),
-        createMockNotification({ id: 'n-2', isRead: true }),
-      ],
-      unreadCount: 1,
-    }
-
-    const { notificationKeys } = await import('@orbit/shared/query')
-    queryClient.setQueryData(notificationKeys.lists(), initialData)
-
-    mockFetch.mockResolvedValue({
-      ok: true,
-      json: () => Promise.resolve(initialData),
-    })
-
-    function Wrapper({ children }: { children: React.ReactNode }) {
-      return React.createElement(QueryClientProvider, { client: queryClient }, children)
-    }
-
-    const { result } = renderHook(() => useMarkNotificationRead(), { wrapper: Wrapper })
+    const { result } = renderHook(() => useMarkNotificationRead(), { wrapper })
 
     await act(async () => {
       result.current.mutate('n-1')
@@ -354,34 +351,12 @@ describe('useMarkAllNotificationsRead optimistic update', () => {
     const mockedAction = vi.mocked(markAllNotificationsRead)
     mockedAction.mockRejectedValue(new Error('Server error'))
 
-    const queryClient = new QueryClient({
-      defaultOptions: {
-        queries: { retry: false },
-        mutations: { retry: false },
-      },
-    })
+    const { queryClient, notificationKeys, wrapper } = await setupSeededNotificationsClient([
+      createMockNotification({ id: 'n-1', isRead: false }),
+      createMockNotification({ id: 'n-2', isRead: false }),
+    ])
 
-    const initialData: NotificationsResponse = {
-      items: [
-        createMockNotification({ id: 'n-1', isRead: false }),
-        createMockNotification({ id: 'n-2', isRead: false }),
-      ],
-      unreadCount: 2,
-    }
-
-    const { notificationKeys } = await import('@orbit/shared/query')
-    queryClient.setQueryData(notificationKeys.lists(), initialData)
-
-    mockFetch.mockResolvedValue({
-      ok: true,
-      json: () => Promise.resolve(initialData),
-    })
-
-    function Wrapper({ children }: { children: React.ReactNode }) {
-      return React.createElement(QueryClientProvider, { client: queryClient }, children)
-    }
-
-    const { result } = renderHook(() => useMarkAllNotificationsRead(), { wrapper: Wrapper })
+    const { result } = renderHook(() => useMarkAllNotificationsRead(), { wrapper })
 
     await act(async () => {
       await expect(result.current.mutateAsync()).rejects.toThrow()
@@ -429,34 +404,12 @@ describe('useDeleteNotification', () => {
     const mockedAction = vi.mocked(deleteNotification)
     mockedAction.mockRejectedValue(new Error('Server error'))
 
-    const queryClient = new QueryClient({
-      defaultOptions: {
-        queries: { retry: false },
-        mutations: { retry: false },
-      },
-    })
+    const { queryClient, notificationKeys, wrapper } = await setupSeededNotificationsClient([
+      createMockNotification({ id: 'n-1', isRead: false }),
+      createMockNotification({ id: 'n-2', isRead: true }),
+    ])
 
-    const initialData: NotificationsResponse = {
-      items: [
-        createMockNotification({ id: 'n-1', isRead: false }),
-        createMockNotification({ id: 'n-2', isRead: true }),
-      ],
-      unreadCount: 1,
-    }
-
-    const { notificationKeys } = await import('@orbit/shared/query')
-    queryClient.setQueryData(notificationKeys.lists(), initialData)
-
-    mockFetch.mockResolvedValue({
-      ok: true,
-      json: () => Promise.resolve(initialData),
-    })
-
-    function Wrapper({ children }: { children: React.ReactNode }) {
-      return React.createElement(QueryClientProvider, { client: queryClient }, children)
-    }
-
-    const { result } = renderHook(() => useDeleteNotification(), { wrapper: Wrapper })
+    const { result } = renderHook(() => useDeleteNotification(), { wrapper })
 
     await act(async () => {
       await expect(result.current.mutateAsync('n-1')).rejects.toThrow()
@@ -472,34 +425,12 @@ describe('useDeleteNotification', () => {
     const mockedAction = vi.mocked(deleteNotification)
     mockedAction.mockImplementation(() => new Promise((resolve) => setTimeout(() => resolve(undefined as any), 100)))
 
-    const queryClient = new QueryClient({
-      defaultOptions: {
-        queries: { retry: false },
-        mutations: { retry: false },
-      },
-    })
+    const { queryClient, notificationKeys, wrapper } = await setupSeededNotificationsClient([
+      createMockNotification({ id: 'n-1', isRead: false }),
+      createMockNotification({ id: 'n-2', isRead: true }),
+    ])
 
-    const initialData: NotificationsResponse = {
-      items: [
-        createMockNotification({ id: 'n-1', isRead: false }),
-        createMockNotification({ id: 'n-2', isRead: true }),
-      ],
-      unreadCount: 1,
-    }
-
-    const { notificationKeys } = await import('@orbit/shared/query')
-    queryClient.setQueryData(notificationKeys.lists(), initialData)
-
-    mockFetch.mockResolvedValue({
-      ok: true,
-      json: () => Promise.resolve(initialData),
-    })
-
-    function Wrapper({ children }: { children: React.ReactNode }) {
-      return React.createElement(QueryClientProvider, { client: queryClient }, children)
-    }
-
-    const { result } = renderHook(() => useDeleteNotification(), { wrapper: Wrapper })
+    const { result } = renderHook(() => useDeleteNotification(), { wrapper })
 
     await act(async () => {
       result.current.mutate('n-1')
@@ -663,34 +594,12 @@ describe('useDeleteAllNotifications', () => {
     const mockedAction = vi.mocked(deleteAllNotifications)
     mockedAction.mockRejectedValue(new Error('Server error'))
 
-    const queryClient = new QueryClient({
-      defaultOptions: {
-        queries: { retry: false },
-        mutations: { retry: false },
-      },
-    })
+    const { queryClient, notificationKeys, wrapper } = await setupSeededNotificationsClient([
+      createMockNotification({ id: 'n-1', isRead: false }),
+      createMockNotification({ id: 'n-2', isRead: true }),
+    ])
 
-    const initialData: NotificationsResponse = {
-      items: [
-        createMockNotification({ id: 'n-1', isRead: false }),
-        createMockNotification({ id: 'n-2', isRead: true }),
-      ],
-      unreadCount: 1,
-    }
-
-    const { notificationKeys } = await import('@orbit/shared/query')
-    queryClient.setQueryData(notificationKeys.lists(), initialData)
-
-    mockFetch.mockResolvedValue({
-      ok: true,
-      json: () => Promise.resolve(initialData),
-    })
-
-    function Wrapper({ children }: { children: React.ReactNode }) {
-      return React.createElement(QueryClientProvider, { client: queryClient }, children)
-    }
-
-    const { result } = renderHook(() => useDeleteAllNotifications(), { wrapper: Wrapper })
+    const { result } = renderHook(() => useDeleteAllNotifications(), { wrapper })
 
     await act(async () => {
       await expect(result.current.mutateAsync()).rejects.toThrow()
@@ -706,34 +615,12 @@ describe('useDeleteAllNotifications', () => {
     const mockedAction = vi.mocked(deleteAllNotifications)
     mockedAction.mockImplementation(() => new Promise((resolve) => setTimeout(() => resolve(undefined as any), 100)))
 
-    const queryClient = new QueryClient({
-      defaultOptions: {
-        queries: { retry: false },
-        mutations: { retry: false },
-      },
-    })
+    const { queryClient, notificationKeys, wrapper } = await setupSeededNotificationsClient([
+      createMockNotification({ id: 'n-1', isRead: false }),
+      createMockNotification({ id: 'n-2', isRead: true }),
+    ])
 
-    const initialData: NotificationsResponse = {
-      items: [
-        createMockNotification({ id: 'n-1', isRead: false }),
-        createMockNotification({ id: 'n-2', isRead: true }),
-      ],
-      unreadCount: 1,
-    }
-
-    const { notificationKeys } = await import('@orbit/shared/query')
-    queryClient.setQueryData(notificationKeys.lists(), initialData)
-
-    mockFetch.mockResolvedValue({
-      ok: true,
-      json: () => Promise.resolve(initialData),
-    })
-
-    function Wrapper({ children }: { children: React.ReactNode }) {
-      return React.createElement(QueryClientProvider, { client: queryClient }, children)
-    }
-
-    const { result } = renderHook(() => useDeleteAllNotifications(), { wrapper: Wrapper })
+    const { result } = renderHook(() => useDeleteAllNotifications(), { wrapper })
 
     await act(async () => {
       result.current.mutate()

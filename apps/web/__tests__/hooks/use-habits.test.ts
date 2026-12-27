@@ -12,7 +12,7 @@ import type { HabitDetail, HabitScheduleChild, HabitScheduleItem, PaginatedRespo
 
 
 import { makeEnrichedHabitDetail, makeHabitDetail } from '@orbit/shared/test-support/habit-detail-fixtures'
-import { createMockProfile } from '@orbit/shared/__tests__/factories'
+import { createMockHabitScheduleItem, createMockProfile } from '@orbit/shared/__tests__/factories'
 
 const mockFetch = vi.fn()
 
@@ -136,39 +136,12 @@ vi.mock('@/stores/ui-store', async () => {
 vi.mock('@/lib/account-scoped-state', () => ({ startAccountScopedSession: vi.fn() }))
 
 function makeScheduleItem(overrides: Partial<HabitScheduleItem> = {}): HabitScheduleItem {
-  return {
+  return createMockHabitScheduleItem({
     id: 'h-1',
-    title: 'Exercise',
-    description: null,
-    frequencyUnit: 'Day',
-    frequencyQuantity: 1,
-    isBadHabit: false,
-    isCompleted: false,
-    isGeneral: false,
-    isFlexible: false,
-    days: [],
-    dueDate: '2025-01-01',
-    dueTime: null,
-    dueEndTime: null,
-    endDate: null,
     position: 0,
-    checklistItems: [],
-    createdAtUtc: '2025-01-01T00:00:00Z',
     scheduledDates: ['2025-01-01'],
-    isOverdue: false,
-    reminderEnabled: false,
-    reminderTimes: [],
-    scheduledReminders: [],
-    slipAlertEnabled: false,
-    tags: [],
-    children: [],
-    hasSubHabits: false,
-    flexibleTarget: null,
-    flexibleCompleted: null,
-    linkedGoals: [],
-    instances: [],
     ...overrides,
-  }
+  })
 }
 
 function makeScheduleChild(overrides: Partial<HabitScheduleChild> = {}): HabitScheduleChild {

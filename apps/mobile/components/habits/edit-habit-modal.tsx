@@ -17,7 +17,6 @@ import { HabitFormInteractionProvider } from './habit-form-fields/habit-form-int
 import { useAppToast } from '@/hooks/use-app-toast'
 import { useDismissGuard } from '@/hooks/use-dismiss-guard'
 import { useSubmitHold } from '@/hooks/use-submit-hold'
-import type { SubmitOutcome } from '@orbit/shared/hooks'
 import { useHabitForm } from '@/hooks/use-habit-form'
 import { useProfile } from '@/hooks/use-profile'
 import { useHabitSuggestion } from '@/hooks/use-habit-suggestion'
@@ -27,30 +26,19 @@ import { useHabitDetail } from '@/hooks/use-habit-queries'
 import { useAccountGeneration } from '@/hooks/use-session-reset'
 import { getAccountGeneration } from '@/lib/session-epoch'
 import {
-  applyHabitFormMode,
-  buildEditHabitFormState,
-  applyHabitEmojiSuggestion,
-  buildHabitFormPatchFromSuggestion,
-  EMPTY_HABIT_FORM_PROPOSAL,
-  coalesceFormText,
-  createHabitFormSuggestionRevision,
-  extractBackendErrorCode,
-  extractBackendStatus,
-  getFriendlyErrorMessage,
-  getHabitDisplayStartDate,
-  rebaseSelectedIds,
-  describeEditDetailsError,
-  resolveEditDetails,
-  createHabitSetupApplication,
-  buildUpdateHabitRequest,
+  applyHabitFormMode, applyHabitEmojiSuggestion, buildHabitFormPatchFromSuggestion, buildUpdateHabitRequest, EMPTY_HABIT_FORM_PROPOSAL,
+  coalesceFormText, createHabitFormSuggestionRevision, extractBackendErrorCode, extractBackendStatus,
+  getFriendlyErrorMessage, getHabitDisplayStartDate, describeEditDetailsError, resolveEditDetails, createHabitSetupApplication,
+  type HabitFlowStepKey, type HabitPhraseFormOwnership,
 } from '@orbit/shared/utils'
-import type { HabitFlowStepKey, HabitPhraseFormOwnership } from '@orbit/shared/utils'
-import type { HabitDetail, NormalizedHabit } from '@orbit/shared/types/habit'
-import { MAX_GOALS_PER_HABIT, habitFormSchema } from '@orbit/shared/validation'
-import { useHabitGoalSelection, createSuggestionRequestCoordinator } from '@orbit/shared/hooks'
+import type { NormalizedHabit } from '@orbit/shared/types/habit'
+import { MAX_GOALS_PER_HABIT } from '@orbit/shared/validation'
+import { createSuggestionRequestCoordinator, createUseEditHabitSessionSync, createUseTrackedEditTagSelection, useHabitGoalSelection, type SubmitOutcome } from '@orbit/shared/hooks'
 
-import { habitSuggestionFormState } from '@orbit/shared/chat'
 import type { HabitSuggestionDraft } from '@orbit/shared/types'
+
+const useEditHabitSessionSync = createUseEditHabitSessionSync({ useRef, useEffect, useLayoutEffect })
+const useTrackedEditTagSelection = createUseTrackedEditTagSelection({ useMemo })
 
 interface EditHabitModalProps {
   initialSuggestion?: HabitSuggestionDraft
@@ -152,44 +140,13 @@ function EditHabitDraft({
     tagIds: false,
     slipAlertEnabled: false,
   })
-  const trackedTags = useMemo(() => ({
-    ...tags,
-    toggleTag: (tagId: string) => {
-      relationshipFieldsTouchedRef.current.tagIds = true
-      tags.toggleTag(tagId)
-    },
-    createAndSelectTag: async (...args: Parameters<typeof tags.createAndSelectTag>) => {
-      relationshipFieldsTouchedRef.current.tagIds = true
-      await tags.createAndSelectTag(...args)
-    },
-    acceptSuggestedTag: async (...args: Parameters<typeof tags.acceptSuggestedTag>) => {
-      relationshipFieldsTouchedRef.current.tagIds = true
-      await tags.acceptSuggestedTag(args[0], (name, color) => {
-        tags.setNewTagName(name)
-        tags.setNewTagColor(color)
-        tags.setShowNewTag(true)
-        return Promise.resolve(null)
-      })
-    },
-    deleteTag: async (...args: Parameters<typeof tags.deleteTag>) => {
-      relationshipFieldsTouchedRef.current.tagIds = true
-      await tags.deleteTag(...args)
-    },
-  }), [tags])
+  const trackedTags = useTrackedEditTagSelection(tags, relationshipFieldsTouchedRef)
   const [selectedGoalIds, setSelectedGoalIds] = useState<string[]>([])
   const [originalEndDate, setOriginalEndDate] = useState('')
   const [reminderTimes, setReminderTimes] = useState<number[]>([0, 15])
   const [initialTagIds, setInitialTagIds] = useState('[]')
   const [initialGoalIds, setInitialGoalIds] = useState('[]')
   const [initialReminderTimes, setInitialReminderTimes] = useState('[0,15]')
-  const relationshipFieldsHydratedRef = useRef(false)
-  const relationshipSelectionBaselineRef = useRef({ goalIds: [] as string[], tagIds: [] as string[] })
-  const relationshipSessionHabitIdRef = useRef<string | null>(null)
-  const previousRelationshipFieldsLoadedRef = useRef(relationshipFieldsLoaded)
-  const previousSessionRef = useRef<{
-    habitId: string | null
-    detailId: string | null
-  }>({ habitId: null, detailId: null })
 
   const atGoalLimit = selectedGoalIds.length >= MAX_GOALS_PER_HABIT
   const fieldsDirty = hasEditHabitChanges({
@@ -259,130 +216,21 @@ function EditHabitDraft({
     () => () => suggestionRequests.updateContext(null, ''),
     [suggestionRequests],
   )
-  const sessionDetailId = habitDetail?.id ?? null
-  useLayoutEffect(() => {
-    if (sessionHabitId !== relationshipSessionHabitIdRef.current) {
-      relationshipSessionHabitIdRef.current = sessionHabitId
-      previousRelationshipFieldsLoadedRef.current = relationshipFieldsLoaded
-      relationshipFieldsTouchedRef.current = {
-        goalIds: false,
-        tagIds: false,
-        slipAlertEnabled: false,
-      }
-      relationshipSelectionBaselineRef.current = { goalIds: [], tagIds: [] }
-      return
-    }
-
-    const relationshipAuthorityArrived =
-      !previousRelationshipFieldsLoadedRef.current && relationshipFieldsLoaded
-    previousRelationshipFieldsLoadedRef.current = relationshipFieldsLoaded
-    if (!relationshipAuthorityArrived || !open || !habit) return
-
-    const prefill = buildEditHabitFormState(habit, habitDetail)
-    const touched = relationshipFieldsTouchedRef.current
-    const baseline = relationshipSelectionBaselineRef.current
-    const authoritativeTagIds = prefill.selectedTagIds
-    const authoritativeGoalIds = prefill.selectedGoalIds
-    const rebasedTagIds = touched.tagIds
-      ? rebaseSelectedIds(authoritativeTagIds, baseline.tagIds, tags.selectedTagIds)
-      : authoritativeTagIds
-    tags.replaceSelectedTags(rebasedTagIds)
-    setSelectedGoalIds((currentGoalIds) => {
-      if (!touched.goalIds) return authoritativeGoalIds
-      return rebaseSelectedIds(authoritativeGoalIds, baseline.goalIds, currentGoalIds)
-    })
-    setInitialTagIds(JSON.stringify([...authoritativeTagIds].sort((a, b) => a.localeCompare(b))))
-    setInitialGoalIds(JSON.stringify([...authoritativeGoalIds].sort((a, b) => a.localeCompare(b))))
-    relationshipSelectionBaselineRef.current = {
-      goalIds: authoritativeGoalIds,
-      tagIds: authoritativeTagIds,
-    }
-    if (!touched.slipAlertEnabled) {
-      formHelpers.form.resetField('slipAlertEnabled', {
-        defaultValue: prefill.formValues.slipAlertEnabled,
-      })
-    }
-    relationshipFieldsHydratedRef.current = true
-  }, [formHelpers.form, habit, habitDetail, open, relationshipFieldsLoaded, sessionHabitId, tags, initialSuggestion])
-
-  useEffect(() => {
-    const previousSession = previousSessionRef.current
-    if (
-      sessionHabitId === previousSession.habitId &&
-      sessionDetailId === previousSession.detailId
-    ) return
-
-    const habitChanged = sessionHabitId !== previousSession.habitId
-    previousSessionRef.current = { habitId: sessionHabitId, detailId: sessionDetailId }
-    if (!open || !habit) return
-    if (!habitChanged && formHelpers.form.formState.isDirty) return
-
-    const prefill = habitSuggestionFormState(buildEditHabitFormState(habit, habitDetail), initialSuggestion)
-    const touched = relationshipFieldsTouchedRef.current
-    const formValues = touched.slipAlertEnabled
-      ? {
-          ...prefill.formValues,
-          slipAlertEnabled: formHelpers.form.getValues('slipAlertEnabled'),
-        }
-      : prefill.formValues
-    if (habitChanged) { setPendingChecklistItem(''); setEmojiFailure(null); formHelpers.clearBackendErrors() }
-    formHelpers.resetModeDrafts()
-    formHelpers.form.reset(formValues)
-    setOriginalEndDate(prefill.originalEndDate)
-    setReminderTimes(prefill.reminderTimes)
-    if (!touched.tagIds) {
-      if (habitChanged) tags.resetTags(prefill.selectedTagIds)
-      else tags.replaceSelectedTags(prefill.selectedTagIds)
-      relationshipSelectionBaselineRef.current.tagIds = prefill.selectedTagIds
-      setInitialTagIds(JSON.stringify([...prefill.selectedTagIds].sort((a, b) => a.localeCompare(b))))
-    }
-    if (!touched.goalIds) {
-      setSelectedGoalIds(prefill.selectedGoalIds)
-      relationshipSelectionBaselineRef.current.goalIds = prefill.selectedGoalIds
-      setInitialGoalIds(JSON.stringify([...prefill.selectedGoalIds].sort((a, b) => a.localeCompare(b))))
-    }
-    setInitialReminderTimes(JSON.stringify(prefill.reminderTimes))
-    relationshipFieldsHydratedRef.current = relationshipFieldsLoaded
-    applyHabitFormMode(prefill.mode, formHelpers)
-  }, [formHelpers, habit, habitDetail, open, relationshipFieldsLoaded, sessionDetailId, sessionHabitId, tags, initialSuggestion])
-
-  async function prepareSave(parentBaseline: HabitDetail['parentId']) {
-    if (!formHelpers.form.getValues('itemType')) { formHelpers.validateAll(); return null }
-    if (!await formHelpers.form.trigger(undefined, { shouldFocus: true })) {
-      if (!formHelpers.openInvalidText()) setSaveError(formHelpers.validateAll())
-      return null
-    }
-
-    const error = formHelpers.validateAll({
-      reminderTimes,
-      selectedGoalIds,
-      selectedTagIds: tags.selectedTagIds,
-    })
-    if (error) {
-      setSaveError(error)
-      return null
-    }
-    const data = habitFormSchema.parse(formHelpers.form.getValues())
-    const parentDraft = parent.prepare(data.isGeneral, parentBaseline)
-    if (parentDraft.error) { setSaveError(parentDraft.error); return null }
-
-    const request = buildUpdateHabitRequest(
-      data,
-      formHelpers.isOneTime,
-      originalEndDate,
-      reminderTimes,
-      selectedGoalIds,
-    )
-    const goalIdsChanged = JSON.stringify([...selectedGoalIds].sort((left, right) => left.localeCompare(right))) !== initialGoalIds
-    const tagIdsChanged = JSON.stringify([...tags.selectedTagIds].sort((left, right) => left.localeCompare(right))) !== initialTagIds
-    const slipAlertChanged = !!formHelpers.form.formState.dirtyFields.slipAlertEnabled
-
-    if (!relationshipFieldsHydratedRef.current && !goalIdsChanged) delete request.goalIds
-    if (!relationshipFieldsHydratedRef.current && !slipAlertChanged) delete request.slipAlertEnabled
-
-    if (relationshipFieldsHydratedRef.current || tagIdsChanged) request.tagIds = [...tags.selectedTagIds]
-    return { ...request, ...parentDraft.change }
-  }
+  const { form } = formHelpers
+  const prepareSave = useEditHabitSessionSync({
+    open, habit, habitDetail, initialSuggestion, sessionHabitId, relationshipFieldsLoaded, relationshipFieldsTouchedRef, tags,
+    isFormDirty: form.formState.isDirty, currentSlipAlertEnabled: form.getValues('slipAlertEnabled'),
+    getHasItemType: () => Boolean(form.getValues('itemType')), isOneTime: formHelpers.isOneTime, originalEndDate, reminderTimes,
+    selectedGoalIds, initialGoalIds, initialTagIds, isSlipAlertDirty: () => Boolean(form.formState.dirtyFields.slipAlertEnabled),
+    buildUpdateRequest: buildUpdateHabitRequest,
+    onHabitChanged: () => { setPendingChecklistItem(''); setEmojiFailure(null); formHelpers.clearBackendErrors() },
+    resetModeDrafts: formHelpers.resetModeDrafts, resetForm: (values) => form.reset(values),
+    resetSlipAlertField: (defaultValue) => form.resetField('slipAlertEnabled', { defaultValue }),
+    applyMode: (mode) => applyHabitFormMode(mode, formHelpers),
+    setOriginalEndDate, setReminderTimes, setSelectedGoalIds, setInitialTagIds, setInitialGoalIds, setInitialReminderTimes,
+    triggerValidation: () => form.trigger(undefined, { shouldFocus: true }), openInvalidText: formHelpers.openInvalidText,
+    validateAll: formHelpers.validateAll, getRawValues: () => form.getValues(), prepareParent: parent.prepare, setSaveError,
+  })
 
   async function verifyUncertainSave(isCurrent: () => boolean) {
     if (!uncertain) return { parentId: parent.baseline }

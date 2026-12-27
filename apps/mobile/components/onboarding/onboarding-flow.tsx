@@ -5,8 +5,7 @@ import { API } from '@orbit/shared/api'
 import {
   buildOnboardingHabitInput,
   buildOnboardingScheduleFromPhrase,
-  buildOnboardingProposal,
-  clampOnboardingRepeatWeeks,
+  createOnboardingPhraseActions,
   getClientTimeZone,
   getOnboardingDisplayTotal,
   isOnboardingHabitDueToday,
@@ -18,12 +17,9 @@ import {
   ONBOARDING_REMIND_STEP,
   ONBOARDING_WHEN_STEP,
   readHabitPhrase,
-  shouldRequestOnboardingSuggestion,
   createOnboardingSuggestionState,
   onboardingSuggestionReducer,
   onboardingUsedAiRead,
-  type OnboardingPersonEdit,
-  type OnboardingSuggestionState,
   type OnboardingRemindState,
   initialOnboardingStep,
   type OnboardingDecisionProps,
@@ -112,48 +108,19 @@ export function OnboardingFlow({ finalStepOnly = false, covered = false }: Reado
   const atLimit = isLive && (profile?.aiMessagesUsed ?? 0) >= allowance
   useGuidedRunCompletion([!resumed, step === ONBOARDING_DONE_STEP, Boolean(createdTitle)], onboardingUsedAiRead(suggestionState))
 
-  function finishPhraseRead() {
-    setPhraseReads((reads) => reads + 1)
-    setStep(ONBOARDING_WHEN_STEP)
-  }
-
-  async function continueFromWhat(phrase: string, from: OnboardingSuggestionState = suggestionState) {
-    if (!phrase.trim()) return
-    const ask = { type: 'ask', phrase, schedule: clampOnboardingRepeatWeeks(buildOnboardingScheduleFromPhrase(phrase, locale), isLive) } as const
-    const { revision } = onboardingSuggestionReducer(from, ask)
-    const requested = shouldRequestOnboardingSuggestion({ isLive, atLimit, available: suggestion.available })
-    dispatchSuggestion(ask)
-    finishPhraseRead()
-    if (revision === from.revision) return
-    if (!requested) { dispatchSuggestion({ type: 'unread' }); return }
-    try {
-      const result = await suggestion.mutateAsync({ title: phrase, language: locale })
-      const proposal = buildOnboardingProposal(result, phrase, locale)
-      dispatchSuggestion({ type: 'answer', revision, proposal: { ...proposal, schedule: clampOnboardingRepeatWeeks(proposal.schedule, isLive) } })
-    } catch {
-      dispatchSuggestion({ type: 'fail', revision })
-    }
-  }
-
-  function dropSuggestion(): OnboardingSuggestionState {
-    dispatchSuggestion({ type: 'drop' })
-    suggestion.cancel()
-    return onboardingSuggestionReducer(suggestionState, { type: 'drop' })
-  }
-
-  function dropOpenRead() {
-    if (suggestionState.pending) dropSuggestion()
-  }
-
-  function editChoice(edit: OnboardingPersonEdit) {
-    dispatchSuggestion({ type: 'edit', edit })
-  }
-
-  function chooseStarter(phrase: string) {
-    setSentence(phrase)
-    const keepsOpenRead = suggestionState.pending && suggestionState.readPhrase === phrase
-    void continueFromWhat(phrase, suggestionState.pending && !keepsOpenRead ? dropSuggestion() : suggestionState)
-  }
+  const { continueFromWhat, dropSuggestion, dropOpenRead, editChoice, chooseStarter } = createOnboardingPhraseActions({
+    suggestionState,
+    dispatchSuggestion,
+    suggestion,
+    locale,
+    isLive,
+    atLimit,
+    setSentence,
+    onFinishPhraseRead: () => {
+      setPhraseReads((reads) => reads + 1)
+      setStep(ONBOARDING_WHEN_STEP)
+    },
+  })
 
   function resolveReminderState(): OnboardingRemindState {
     if (schedule.isGeneral) return 'no-day'

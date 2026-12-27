@@ -53,39 +53,12 @@ vi.stubGlobal('fetch', mockFetch)
 vi.mock('@/stores/auth-store', { spy: true })
 
 function makeScheduleItem(overrides: Partial<HabitScheduleItem> = {}): HabitScheduleItem {
-  return {
+  return createMockHabitScheduleItem({
     id: 'h-1',
-    title: 'Exercise',
-    description: null,
-    frequencyUnit: 'Day',
-    frequencyQuantity: 1,
-    isBadHabit: false,
-    isCompleted: false,
-    isGeneral: false,
-    isFlexible: false,
-    days: [],
-    dueDate: '2025-01-01',
-    dueTime: null,
-    dueEndTime: null,
-    endDate: null,
     position: 0,
-    checklistItems: [],
-    createdAtUtc: '2025-01-01T00:00:00Z',
     scheduledDates: ['2025-01-01'],
-    isOverdue: false,
-    reminderEnabled: false,
-    reminderTimes: [],
-    scheduledReminders: [],
-    slipAlertEnabled: false,
-    tags: [],
-    children: [],
-    hasSubHabits: false,
-    flexibleTarget: null,
-    flexibleCompleted: null,
-    linkedGoals: [],
-    instances: [],
     ...overrides,
-  }
+  })
 }
 
 function makePaginatedResponse(items: HabitScheduleItem[]): PaginatedResponse<HabitScheduleItem> {

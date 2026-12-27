@@ -60,3 +60,76 @@ export function activeApiKeys(keys: readonly ApiKey[], now: Date = new Date()): 
   const at = now.getTime()
   return keys.filter((key) => !key.isRevoked && (key.expiresAtUtc === null || Date.parse(key.expiresAtUtc) > at))
 }
+
+export function buildApiKeyCreateFlowBindings({
+  creationMode,
+  creating,
+  createKeyError,
+  isReadOnly,
+  setIsReadOnly,
+  expiresAt,
+  timeZone,
+  setExpiresAt,
+  createdKey,
+  setCreationMode,
+  setCreatedKey,
+  createKey,
+  startStepUp,
+  retainExpiryDraft,
+}: {
+  creationMode: 'simple' | 'scoped' | null
+  creating: boolean
+  createKeyError: string | null
+  isReadOnly: boolean
+  setIsReadOnly: (value: boolean) => void
+  expiresAt: string
+  timeZone: string | null | undefined
+  setExpiresAt: (value: string) => void
+  createdKey: ApiKeyCreateResponse | null
+  setCreationMode: (mode: 'simple' | 'scoped' | null) => void
+  setCreatedKey: (key: ApiKeyCreateResponse | null) => void
+  createKey: (request: ApiKeyCreateRequest, onCreateGrantRequired?: () => Promise<void>) => Promise<ApiKeyCreateResponse | null>
+  startStepUp: () => Promise<void>
+  retainExpiryDraft: (expiresAt: string) => void
+}) {
+  return {
+    scoped: creationMode === 'scoped',
+    busy: creating,
+    error: createKeyError,
+    isReadOnly,
+    onReadOnlyChange: setIsReadOnly,
+    expiresAt,
+    timeZone,
+    onExpiryChange: setExpiresAt,
+    createdKey,
+    onCreate: (request: Omit<ApiKeyCreateRequest, 'isReadOnly'>, onCreateGrantRequired: () => Promise<void>) =>
+      createKey({ ...request, isReadOnly }, onCreateGrantRequired),
+    onCreateGrantRequired: () => {
+      setCreationMode(null)
+      void startStepUp()
+    },
+    onCreated: (result: ApiKeyCreateResponse) => {
+      setCreationMode(null)
+      setCreatedKey(result)
+    },
+    onClose: () => {
+      setCreationMode(null)
+      setCreatedKey(null)
+      setExpiresAt(API_KEY_EXPIRY_DEFAULT)
+      retainExpiryDraft(API_KEY_EXPIRY_DEFAULT)
+    },
+  }
+}
+
+export function confirmRevokeApiKey(
+  management: {
+    clearRevokeKeyError: () => void
+    revokeKeyMutation: { mutate: (id: string) => void }
+    setRevokingKeyId: (id: string | null) => void
+  },
+  id: string,
+): void {
+  management.clearRevokeKeyError()
+  management.revokeKeyMutation.mutate(id)
+  management.setRevokingKeyId(null)
+}

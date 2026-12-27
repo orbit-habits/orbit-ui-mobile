@@ -1,7 +1,11 @@
-import type { FrequencyUnit } from '../types/habit'
+import type { FrequencyUnit, HabitSetupSuggestion } from '../types/habit'
 import type { HabitPhraseFormOwnership } from './habit-form-helpers'
 import {
+  buildOnboardingProposal,
+  buildOnboardingScheduleFromPhrase,
   changeOnboardingScheduleMode,
+  clampOnboardingRepeatWeeks,
+  shouldRequestOnboardingSuggestion,
   toggleOnboardingScheduleDay,
   type OnboardingProposal,
   type OnboardingSchedule,
@@ -127,5 +131,78 @@ export function onboardingSuggestionReducer(
       return { ...state, pending: false }
     case 'correct':
       return { ...state, correcting: true }
+  }
+}
+
+export function createOnboardingPhraseActions({
+  suggestionState,
+  dispatchSuggestion,
+  suggestion,
+  locale,
+  isLive,
+  atLimit,
+  setSentence,
+  onFinishPhraseRead,
+}: {
+  suggestionState: OnboardingSuggestionState
+  dispatchSuggestion: (event: OnboardingSuggestionEvent) => void
+  suggestion: {
+    available: boolean
+    mutateAsync: (input: { title: string; language: 'en' | 'pt-BR' }) => Promise<HabitSetupSuggestion>
+    cancel: () => void
+  }
+  locale: 'en' | 'pt-BR'
+  isLive: boolean
+  atLimit: boolean
+  setSentence: (phrase: string) => void
+  onFinishPhraseRead: () => void
+}) {
+  async function continueFromWhat(phrase: string, from: OnboardingSuggestionState = suggestionState) {
+    if (!phrase.trim()) return
+    const ask = { type: 'ask', phrase, schedule: clampOnboardingRepeatWeeks(buildOnboardingScheduleFromPhrase(phrase, locale), isLive) } as const
+    const { revision } = onboardingSuggestionReducer(from, ask)
+    const requested = shouldRequestOnboardingSuggestion({ isLive, atLimit, available: suggestion.available })
+    dispatchSuggestion(ask)
+    onFinishPhraseRead()
+    if (revision === from.revision) return
+    if (!requested) {
+      dispatchSuggestion({ type: 'unread' })
+      return
+    }
+    try {
+      const result = await suggestion.mutateAsync({ title: phrase, language: locale })
+      const proposal = buildOnboardingProposal(result, phrase, locale)
+      dispatchSuggestion({ type: 'answer', revision, proposal: { ...proposal, schedule: clampOnboardingRepeatWeeks(proposal.schedule, isLive) } })
+    } catch {
+      dispatchSuggestion({ type: 'fail', revision })
+    }
+  }
+
+  function dropSuggestion(): OnboardingSuggestionState {
+    dispatchSuggestion({ type: 'drop' })
+    suggestion.cancel()
+    return onboardingSuggestionReducer(suggestionState, { type: 'drop' })
+  }
+
+  function dropOpenRead() {
+    if (suggestionState.pending) dropSuggestion()
+  }
+
+  function editChoice(edit: OnboardingPersonEdit) {
+    dispatchSuggestion({ type: 'edit', edit })
+  }
+
+  function chooseStarter(phrase: string) {
+    setSentence(phrase)
+    const keepsOpenRead = suggestionState.pending && suggestionState.readPhrase === phrase
+    void continueFromWhat(phrase, suggestionState.pending && !keepsOpenRead ? dropSuggestion() : suggestionState)
+  }
+
+  return {
+    continueFromWhat,
+    dropSuggestion,
+    dropOpenRead,
+    editChoice,
+    chooseStarter,
   }
 }

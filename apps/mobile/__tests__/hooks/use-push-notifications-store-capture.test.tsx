@@ -16,6 +16,7 @@ import { queryClient } from '@/lib/query-client'
 import { clearAllTokens, setToken } from '@/lib/secure-store'
 import { useAuthStore } from '@/stores/auth-store'
 import { iosDevice } from '../../../../tools/lib/store-capture-devices.mjs'
+import { createPushPermissionResponse as createPermissionResponse } from '@/__tests__/support/push-notification-mocks'
 
 const TestRenderer = require('react-test-renderer')
 const mocks = vi.hoisted(() => ({
@@ -46,72 +47,26 @@ vi.mock('expo', async (importOriginal) => ({
   isRunningInExpoGo: () => mocks.expoGo,
 }))
 
-vi.mock('@react-native-async-storage/async-storage', () => ({
-  default: {
-    getItem: vi.fn((key: string) => Promise.resolve(mocks.storage.get(key) ?? null)),
-    setItem: vi.fn((key: string, value: string) => {
-      mocks.storage.set(key, value)
-      return Promise.resolve()
-    }),
-    removeItem: vi.fn((key: string) => {
-      mocks.storage.delete(key)
-      return Promise.resolve()
-    }),
-  },
-}))
+vi.mock('@react-native-async-storage/async-storage', async () =>
+  (await import('@/__tests__/support/push-notification-mocks')).createAsyncStorageMapMock(mocks.storage))
 
-vi.mock('react-native', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('react-native')>()
-  return {
-    ...actual,
-    Platform: {
-      ...actual.Platform,
-      get OS() {
-        return mocks.platform
-      },
+vi.mock('react-native', async (importOriginal) =>
+  (await import('@/__tests__/support/push-notification-mocks')).createReactNativePushEnvironmentMock(
+    await importOriginal<typeof import('react-native')>(),
+    () => mocks.platform,
+    (listener) => {
+      mocks.appState.listener = listener
+      return () => { mocks.appState.listener = null }
     },
-    AppState: {
-      addEventListener: vi.fn((_eventName: string, listener: (state: string) => void) => {
-        mocks.appState.listener = listener
-        return {
-          remove: vi.fn(() => {
-            mocks.appState.listener = null
-          }),
-        }
-      }),
-    },
-  }
-})
+  ))
 
-vi.mock('expo-constants', () => ({
-  __esModule: true,
-  default: mocks.constants,
-  appOwnership: mocks.constants.appOwnership,
-  expoConfig: mocks.constants.expoConfig,
-  easConfig: mocks.constants.easConfig,
-}))
-
-vi.mock('expo-device', () => ({
-  __esModule: true,
-  default: mocks.device,
-  get isDevice() {
-    return mocks.device.isDevice
-  },
-}))
-
+vi.mock('expo-constants', async () =>
+  (await import('@/__tests__/support/push-notification-mocks')).createExpoConstantsMock(mocks.constants))
+vi.mock('expo-device', async () =>
+  (await import('@/__tests__/support/push-notification-mocks')).createExpoDeviceMock(mocks.device))
 vi.mock('expo-router', () => ({ useRouter: () => mocks.router, router: mocks.router }))
 
-type NotificationsModule = typeof import('expo-notifications')
-type PermissionResponse = Awaited<ReturnType<NotificationsModule['getPermissionsAsync']>>
 type PushNotificationsResult = ReturnType<typeof usePushNotifications>
-
-function createPermissionResponse(status: 'granted' | 'denied' | 'undetermined'): PermissionResponse {
-  return {
-    status: status as PermissionResponse['status'],
-    granted: status === 'granted',
-    canAskAgain: true,
-  } as PermissionResponse
-}
 
 function stubApi() {
   const routes: Record<string, () => Response> = {

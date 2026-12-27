@@ -1,44 +1,24 @@
 import { describe, it, expect } from 'vitest'
+import { createMockHabitScheduleItem } from '@orbit/shared/__tests__/factories'
 import { optimisticPatchHabit } from '@/lib/habit-optimistic-helpers'
 import type { HabitScheduleItem, HabitScheduleChild, ChecklistItem } from '@orbit/shared/types/habit'
 
 function makeHabit(overrides: Partial<HabitScheduleItem> = {}): HabitScheduleItem {
-  return {
+  return createMockHabitScheduleItem({
     id: 'h1',
     title: 'Test Habit',
     description: '',
     frequencyUnit: null,
     frequencyQuantity: null,
-    isBadHabit: false,
-    isCompleted: false,
-    isGeneral: false,
-    isFlexible: false,
-    days: [],
     dueDate: '2025-01-15',
     dueTime: '',
     dueEndTime: '',
     endDate: '',
     position: 0,
-    checklistItems: [],
-    createdAtUtc: '2025-01-01T00:00:00Z',
-    parentId: null,
-    scheduledDates: [],
-    isOverdue: false,
-    reminderEnabled: false,
-    reminderTimes: [],
-    scheduledReminders: [],
-    slipAlertEnabled: false,
-    tags: [],
-    hasSubHabits: false,
-    flexibleTarget: null,
     flexibleCompleted: 0,
-    isLoggedInRange: false,
-    linkedGoals: [],
-    instances: [],
-    children: [],
     searchMatches: null,
     ...overrides,
-  } as unknown as HabitScheduleItem
+  })
 }
 
 describe('optimisticPatchHabit with a checklist', () => {

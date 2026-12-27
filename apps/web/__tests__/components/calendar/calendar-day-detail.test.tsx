@@ -528,7 +528,7 @@ describe('CalendarDayDetail', () => {
     expect(screen.getByRole('button', { name: 'Read' })).toBeEnabled()
   })
 
-  it('restores and enables a returned day when rejected source data changes identity', async () => {
+  async function rejectReturnedDayToggle() {
     let rejectChange: ((reason?: unknown) => void) | undefined
     const pendingChange = new Promise<void>((_resolve, reject) => {
       rejectChange = reject
@@ -538,24 +538,17 @@ describe('CalendarDayDetail', () => {
     const rendered = renderDetail({ entries: [entry], loggable: true, onEntryChange })
 
     fireEvent.click(screen.getByRole('button', { name: 'Read' }))
-    rendered.rerender(
-      <CalendarDayDetailHarness
-        dateStr="2025-06-16"
-        entries={[entry]}
-        loggable
-        showRecurring
-        onEntryChange={onEntryChange}
-      />,
-    )
-    rendered.rerender(
-      <CalendarDayDetailHarness
-        dateStr="2025-06-15"
-        entries={[entry]}
-        loggable
-        showRecurring
-        onEntryChange={onEntryChange}
-      />,
-    )
+    for (const dateStr of ['2025-06-16', '2025-06-15']) {
+      rendered.rerender(
+        <CalendarDayDetailHarness
+          dateStr={dateStr}
+          entries={[entry]}
+          loggable
+          showRecurring
+          onEntryChange={onEntryChange}
+        />,
+      )
+    }
 
     await act(async () => {
       rejectChange?.(new Error('write failed'))
@@ -565,6 +558,11 @@ describe('CalendarDayDetail', () => {
     const rejectedRow = screen.getByRole('button', { name: 'Read' })
     expect(rejectedRow).toHaveAttribute('aria-pressed', 'false')
     expect(rejectedRow).toBeEnabled()
+    return { entry, onEntryChange, rendered }
+  }
+
+  it('restores and enables a returned day when rejected source data changes identity', async () => {
+    const { entry, onEntryChange, rendered } = await rejectReturnedDayToggle()
 
     rendered.rerender(
       <CalendarDayDetailHarness
@@ -580,42 +578,7 @@ describe('CalendarDayDetail', () => {
   })
 
   it('restores and enables a returned day after rejection with identical source data', async () => {
-    let rejectChange: ((reason?: unknown) => void) | undefined
-    const pendingChange = new Promise<void>((_resolve, reject) => {
-      rejectChange = reject
-    })
-    const entry = makeEntry({ title: 'Read', status: 'missed' })
-    const onEntryChange = vi.fn(() => pendingChange)
-    const rendered = renderDetail({ entries: [entry], loggable: true, onEntryChange })
-
-    fireEvent.click(screen.getByRole('button', { name: 'Read' }))
-    rendered.rerender(
-      <CalendarDayDetailHarness
-        dateStr="2025-06-16"
-        entries={[entry]}
-        loggable
-        showRecurring
-        onEntryChange={onEntryChange}
-      />,
-    )
-    rendered.rerender(
-      <CalendarDayDetailHarness
-        dateStr="2025-06-15"
-        entries={[entry]}
-        loggable
-        showRecurring
-        onEntryChange={onEntryChange}
-      />,
-    )
-
-    await act(async () => {
-      rejectChange?.(new Error('write failed'))
-      await expect(pendingChange).rejects.toThrow('write failed')
-    })
-
-    const rejectedRow = screen.getByRole('button', { name: 'Read' })
-    expect(rejectedRow).toHaveAttribute('aria-pressed', 'false')
-    expect(rejectedRow).toBeEnabled()
+    await rejectReturnedDayToggle()
   })
 
   it('controls and serializes a row toggle, then rolls it back when the write fails', async () => {

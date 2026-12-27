@@ -239,16 +239,18 @@ async function filledRoundTheScreen(page: Page) {
   expect(Math.abs(await current() - opened), 'the row in view stays while the rows round the screen come').toBeLessThanOrEqual(1)
 }
 
-describe('bulk move footer geometry in Chromium', () => {
-  let browserLaunch: BrowserLaunch | undefined
-  let browser: Browser
-  let stylesheet: string
-  let pickerScript: string
-  registerChromeLaunchHook(beforeAll, async (launch) => { browserLaunch = launch; browser = await launch })
+function setupMoveParentGeometrySuite(pickerComponentSource: string) {
+  const ctx = {
+    browserLaunch: undefined as BrowserLaunch | undefined,
+    browser: undefined as unknown as Browser,
+    stylesheet: '',
+    pickerScript: '',
+  }
+  registerChromeLaunchHook(beforeAll, async (launch) => { ctx.browserLaunch = launch; ctx.browser = await launch })
   beforeAll(async () => {
     const source = resolve(process.cwd(), 'app/globals.css')
-    stylesheet = (await postcss([tailwind()]).process(readFileSync(source, 'utf8'), { from: source })).css
-    pickerScript = bundleGeometry(`
+    ctx.stylesheet = (await postcss([tailwind()]).process(readFileSync(source, 'utf8'), { from: source })).css
+    ctx.pickerScript = bundleGeometry(`
       import React, { useState } from 'react';
       import { createRoot } from 'react-dom/client';
       import { NextIntlClientProvider, useTranslations } from 'next-intl';
@@ -257,8 +259,22 @@ describe('bulk move footer geometry in Chromium', () => {
       import ptBR from '../../packages/shared/src/i18n/pt-BR.json';
       import { MoveParentOverlay } from './components/habits/habit-list/move-parent-overlay';
       const root = document.getElementById('root');
-      const parent = root.dataset.parent || null;
       const locale = root.dataset.locale;
+      ${pickerComponentSource}
+      const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      createRoot(root).render(<QueryClientProvider client={queryClient}><NextIntlClientProvider locale={locale} messages={locale === 'en' ? en : ptBR} timeZone="UTC"><Picker /></NextIntlClientProvider></QueryClientProvider>);
+    `, {
+      '@/components/ui/update-available-banner': 'export const UpdateAvailableBanner = () => null;',
+      '@/components/ui/app-toast-host': 'export const AppToastHost = () => null;',
+    })
+  })
+  afterAll(async () => { await closeChrome(ctx.browserLaunch) }, 30_000)
+  return ctx
+}
+
+describe('bulk move footer geometry in Chromium', () => {
+  const suite = setupMoveParentGeometrySuite(`
+      const parent = root.dataset.parent || null;
       function Picker() {
         const t = useTranslations();
         const [selected, setSelected] = useState(parent);
@@ -274,23 +290,16 @@ describe('bulk move footer geometry in Chromium', () => {
           error={error} canSubmit={selected !== parent} onClose={() => {}}
           onConfirm={async () => { setError(t('habits.moveParent.errorPartial')); return false; }} onSelectOption={setSelected} />;
       }
-      const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-      createRoot(root).render(<QueryClientProvider client={queryClient}><NextIntlClientProvider locale={locale} messages={locale === 'en' ? en : ptBR} timeZone="UTC"><Picker /></NextIntlClientProvider></QueryClientProvider>);
-    `, {
-      '@/components/ui/update-available-banner': 'export const UpdateAvailableBanner = () => null;',
-      '@/components/ui/app-toast-host': 'export const AppToastHost = () => null;',
-    })
-  })
-  afterAll(async () => { await closeChrome(browserLaunch) }, 30_000)
+  `)
 
   it.each([['dark', 'en', 'p20'], ['light', 'pt-BR', 'p20'], ['dark', 'en', '']].map(([mode, locale, parent]) => ({ mode, locale, parent })),
   )('opens the complete $locale picker at $parent in $mode with focus and position intact', async ({ mode, locale, parent }) => {
-    const page = await browser.newPage({ viewport: { width: 412, height: 915 }, reducedMotion: 'reduce' })
+    const page = await suite.browser.newPage({ viewport: { width: 412, height: 915 }, reducedMotion: 'reduce' })
     try {
       const declarations = Object.entries(resolveWebThemeVariables('orange', mode as 'dark' | 'light'))
         .map(([key, value]) => `${key}:${value};`).join('')
-      await page.setContent(`<style>${stylesheet}:root{${declarations}}</style><div id="root" data-parent="${parent}" data-locale="${locale}"></div>`)
-      await page.addScriptTag({ content: pickerScript })
+      await page.setContent(`<style>${suite.stylesheet}:root{${declarations}}</style><div id="root" data-parent="${parent}" data-locale="${locale}"></div>`)
+      await page.addScriptTag({ content: suite.pickerScript })
       const dialog = page.getByRole('dialog')
       await dialog.waitFor({ state: 'visible' })
       if (parent) await openedAtCurrentParent(page)
@@ -307,10 +316,10 @@ describe('bulk move footer geometry in Chromium', () => {
   })
 
   it.each([{ width: 360, long: '' }, { width: 360, long: 'yes' }, { width: 1336, long: 'yes' }])('keeps the current parent at one place in each picture at $width with long names "$long"', async ({ width, long }) => {
-    const page = await browser.newPage({ viewport: { width, height: 800 }, reducedMotion: 'reduce' })
+    const page = await suite.browser.newPage({ viewport: { width, height: 800 }, reducedMotion: 'reduce' })
     try {
       const declarations = Object.entries(resolveWebThemeVariables('orange', 'dark')).map(([key, value]) => `${key}:${value};`).join('')
-      await page.setContent(`<style>${stylesheet}:root{${declarations}}</style><div id="root" data-parent="p20" data-long="${long}" data-locale="en"></div>`)
+      await page.setContent(`<style>${suite.stylesheet}:root{${declarations}}</style><div id="root" data-parent="p20" data-long="${long}" data-locale="en"></div>`)
       await (await import('@/__tests__/support/app-fonts')).loadAppFonts(page)
       await page.evaluate(() => {
         const seen: number[] = []
@@ -327,7 +336,7 @@ describe('bulk move footer geometry in Chromium', () => {
         })
         lookAtPicture()
       })
-      await page.addScriptTag({ content: pickerScript })
+      await page.addScriptTag({ content: suite.pickerScript })
       await openedAtCurrentParent(page)
       await page.waitForFunction(() => (window as unknown as { seen: number[] }).seen.length >= 30)
       const seen = await page.evaluate(() => (window as unknown as { seen: number[] }).seen)
@@ -337,12 +346,12 @@ describe('bulk move footer geometry in Chromium', () => {
 
   it.each([{ mode: 'dark', locale: 'en' }, { mode: 'light', locale: 'pt-BR' }])(
     'keeps the empty live region out of the $locale picker spacing in $mode', async ({ mode, locale }) => {
-      const page = await browser.newPage({ viewport: { width: 412, height: 915 }, reducedMotion: 'reduce' })
+      const page = await suite.browser.newPage({ viewport: { width: 412, height: 915 }, reducedMotion: 'reduce' })
       try {
         const declarations = Object.entries(resolveWebThemeVariables('orange', mode as 'dark' | 'light'))
           .map(([key, value]) => `${key}:${value};`).join('')
-        await page.setContent(`<style>${stylesheet}:root{${declarations}}</style><div id="root" data-parent="p20" data-locale="${locale}"></div>`)
-        await page.addScriptTag({ content: pickerScript })
+        await page.setContent(`<style>${suite.stylesheet}:root{${declarations}}</style><div id="root" data-parent="p20" data-locale="${locale}"></div>`)
+        await page.addScriptTag({ content: suite.pickerScript })
         const dialog = page.getByRole('dialog')
         await dialog.waitFor({ state: 'visible' })
         await openedAtCurrentParent(page)
@@ -381,12 +390,12 @@ describe('bulk move footer geometry in Chromium', () => {
     const title = locale === 'en' ? `Move ${count} habit${count === 1 ? '' : 's'}` : `Mover ${count} hábito${count === 1 ? '' : 's'}`
     expect(screen.getByRole('dialog')).toHaveAccessibleName(title)
     expect(screen.getByRole('button', { name: new RegExp(`^${expected}$`) })).toBeInTheDocument()
-    const page = await browser.newPage({ viewport: { width, height: 915 }, reducedMotion: 'reduce' })
+    const page = await suite.browser.newPage({ viewport: { width, height: 915 }, reducedMotion: 'reduce' })
     try {
       const declarations = Object.entries(resolveWebThemeVariables('orange', mode as 'dark' | 'light'))
         .map(([key, value]) => `${key}:${value};`).join('')
-      await page.setContent(`<style>${stylesheet}:root{${declarations}}</style><div id="root" data-locale="${locale}" data-count="${count}"></div>`)
-      await page.addScriptTag({ content: pickerScript })
+      await page.setContent(`<style>${suite.stylesheet}:root{${declarations}}</style><div id="root" data-locale="${locale}" data-count="${count}"></div>`)
+      await page.addScriptTag({ content: suite.pickerScript })
       const button = page.getByRole('button', { name: expected, exact: true })
       await button.waitFor({ state: 'visible' })
       expect(await page.getByRole('dialog').getAttribute('aria-label')).toBe(title)
@@ -431,24 +440,7 @@ it('clears a picker search after successful confirmation before reopening', asyn
 
 
 describe('disabled destination reason geometry', () => {
-  let browserLaunch: BrowserLaunch | undefined
-  let browser: Browser
-  let stylesheet: string
-  let pickerScript: string
-  registerChromeLaunchHook(beforeAll, async (launch) => { browserLaunch = launch; browser = await launch })
-  beforeAll(async () => {
-    const source = resolve(process.cwd(), 'app/globals.css')
-    stylesheet = (await postcss([tailwind()]).process(readFileSync(source, 'utf8'), { from: source })).css
-    pickerScript = bundleGeometry(`
-      import React, { useState } from 'react';
-      import { createRoot } from 'react-dom/client';
-      import { NextIntlClientProvider, useTranslations } from 'next-intl';
-      import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-      import en from '../../packages/shared/src/i18n/en.json';
-      import ptBR from '../../packages/shared/src/i18n/pt-BR.json';
-      import { MoveParentOverlay } from './components/habits/habit-list/move-parent-overlay';
-      const root = document.getElementById('root');
-      const locale = root.dataset.locale;
+  const suite = setupMoveParentGeometrySuite(`
       function Picker() {
         const t = useTranslations();
         const [selected, setSelected] = useState('current');
@@ -462,27 +454,20 @@ describe('disabled destination reason geometry', () => {
           movingHabitParentId="current" selectedMoveParentId={selected} options={options} canSubmit={selected !== 'current'}
           onClose={() => {}} onConfirm={async () => false} onSelectOption={setSelected} />;
       }
-      const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-      createRoot(root).render(<QueryClientProvider client={queryClient}><NextIntlClientProvider locale={locale} messages={locale === 'en' ? en : ptBR} timeZone="UTC"><Picker /></NextIntlClientProvider></QueryClientProvider>);
-    `, {
-      '@/components/ui/update-available-banner': 'export const UpdateAvailableBanner = () => null;',
-      '@/components/ui/app-toast-host': 'export const AppToastHost = () => null;',
-    })
-  })
-  afterAll(async () => { await closeChrome(browserLaunch) }, 30_000)
+  `)
 
   const cases = (['dark', 'light'] as const).flatMap((mode) =>
     (['en', 'pt-BR'] as const).map((locale) => ({ mode, locale, scale: 2 })),
   )
   it.each([...cases, { mode: 'dark' as const, locale: 'en' as const, scale: 1 }])(
     'keeps the complete $locale current-parent reason clear at 320/$scale in $mode', async ({ mode, locale, scale }) => {
-      const page = await browser.newPage({ viewport: { width: 320, height: 915 }, reducedMotion: 'reduce' })
+      const page = await suite.browser.newPage({ viewport: { width: 320, height: 915 }, reducedMotion: 'reduce' })
       try {
         const declarations = Object.entries(resolveWebThemeVariables('orange', mode))
           .map(([key, value]) => `${key}:${value};`).join('')
-        await page.setContent(`<style>${stylesheet}:root{${declarations}}</style><div id="root" data-locale="${locale}"></div>`)
+        await page.setContent(`<style>${suite.stylesheet}:root{${declarations}}</style><div id="root" data-locale="${locale}"></div>`)
         await page.evaluate((scale) => { document.documentElement.style.fontSize = `${16 * scale}px` }, scale)
-        await page.addScriptTag({ content: pickerScript })
+        await page.addScriptTag({ content: suite.pickerScript })
         await (await import('@/__tests__/support/app-fonts')).loadAppFonts(page)
         const dialog = page.getByRole('dialog')
         await dialog.waitFor({ state: 'visible' })

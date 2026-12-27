@@ -11,6 +11,11 @@ import { ReferralPrompt } from '@/components/referral/referral-prompt'
 import { useUIStore } from '@/stores/ui-store'
 import { useEngagementPromptStore } from '@/stores/referral-prompt-store'
 import { PromptMoment } from '@/components/pro/prompt-moment'
+import {
+  createEngagementPromptRenderer,
+  findPromptNodesByType as findByType,
+  resetEngagementPromptStores as resetStores,
+} from '@/__tests__/support/engagement-prompt-harness'
 
 const rewardState = vi.hoisted(() => ({ locale: '', stats: undefined as { rewardType?: string; proDaysPerReferral?: number; discountPercent?: number } | undefined }))
 const testI18n = createInstance()
@@ -26,40 +31,12 @@ vi.mock('@/components/referral/referral-drawer', () => ({
     open ? React.createElement('ReferralDrawerOpen', {}) : null,
 }))
 
-vi.mock('@/components/ui/pill-button', () => ({
-  PillButton: ({ children, ...props }: { children: React.ReactNode; [key: string]: unknown }) =>
-    React.createElement('PillButtonStub', { ...props, onPress: props.onClick, accessibilityLabel: props.accessibleName ?? (typeof children === 'string' ? children : undefined) }, children),
+vi.mock('@/components/ui/pill-button', async () => ({
+  PillButton: (await import('@/__tests__/support/engagement-prompt-harness')).renderPillButtonStub,
 }))
 
-const TestRenderer = require('react-test-renderer')
-
-type RenderedNode = {
-  type: unknown
-  props: { onPress?: () => void; accessibilityLabel?: string } & Record<
-    string,
-    unknown
-  >
-}
-type RenderedTree = {
-  root: { findAll: (predicate: (node: RenderedNode) => boolean) => RenderedNode[] }
-  unmount: () => void
-}
-
-let currentTree: RenderedTree | null = null
-
-function findByType(tree: RenderedTree, typeName: unknown) {
-  return tree.root.findAll((node) => node.type === typeName)
-}
-
-function resetStores() {
-  useEngagementPromptStore.setState({
-    promptedMilestoneKeys: [],
-    lastPromptedAtIso: null,
-    homeEntryDismissed: false,
-    armedPrompt: null,
-  })
-  useUIStore.setState({ activeCelebration: null, queuedCelebrations: [], openOverlayIds: [] })
-}
+const promptRenderer = createEngagementPromptRenderer()
+const { TestRenderer } = promptRenderer
 
 describe('ReferralPrompt (mobile)', () => {
   beforeEach(() => {
@@ -68,21 +45,12 @@ describe('ReferralPrompt (mobile)', () => {
   })
 
   afterEach(() => {
-    if (currentTree) {
-      TestRenderer.act(() => currentTree!.unmount())
-      currentTree = null
-    }
+    promptRenderer.unmount()
     vi.clearAllTimers()
     vi.useRealTimers()
   })
 
-  async function render() {
-    await TestRenderer.act(async () => {
-      currentTree = TestRenderer.create(<ReferralPrompt suppressed={false} />)
-      await Promise.resolve()
-    })
-    return currentTree!
-  }
+  const render = () => promptRenderer.mount(<ReferralPrompt suppressed={false} />)
 
   async function renderArmed(milestoneKey: string) {
     const tree = await render()
@@ -212,7 +180,7 @@ describe('ReferralPrompt (mobile)', () => {
     await TestRenderer.act(async () => { await vi.advanceTimersByTimeAsync(500) })
     expect(findByType(tree, PromptMoment)).toHaveLength(1)
     await TestRenderer.act(async () => {
-      ;(tree as RenderedTree & { update: (element: React.ReactNode) => void }).update(<ReferralPrompt suppressed />)
+      tree.update(<ReferralPrompt suppressed />)
       await Promise.resolve()
     })
     expect(findByType(tree, PromptMoment)).toHaveLength(0)
@@ -234,7 +202,7 @@ describe('ReferralPrompt (mobile)', () => {
     })
     expect(findByType(tree, 'ReferralDrawerOpen')).toHaveLength(1)
     await TestRenderer.act(async () => {
-      ;(tree as RenderedTree & { update: (element: React.ReactNode) => void }).update(<ReferralPrompt suppressed />)
+      tree.update(<ReferralPrompt suppressed />)
       await Promise.resolve()
     })
     expect(findByType(tree, 'ReferralDrawerOpen')).toHaveLength(0)

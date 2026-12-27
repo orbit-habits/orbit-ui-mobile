@@ -2,7 +2,7 @@ import React from 'react'
 import { QueryClient, QueryClientProvider, QueryObserver, notifyManager } from '@tanstack/react-query'
 import { makeEnrichedHabitDetail } from '@orbit/shared/test-support/habit-detail-fixtures'
 import { beforeEach, describe, expect, it, vi, afterEach } from 'vitest'
-import { createMockGoal } from '@orbit/shared/__tests__/factories'
+import { createMockGoal, createMockHabitScheduleItem } from '@orbit/shared/__tests__/factories'
 import { API } from '@orbit/shared/api'
 import { habitKeys, tagKeys } from '@orbit/shared/query'
 import type { HabitDetail, HabitScheduleItem, SuggestTagsResponse } from '@orbit/shared/types/habit'
@@ -183,42 +183,14 @@ type MutationConfig<TResult, TVariables, TContext> = {
 }
 
 function makeHabit(overrides: Partial<HabitScheduleItem> = {}): HabitScheduleItem {
-  return {
-    id: overrides.id ?? 'habit-1',
-    title: overrides.title ?? 'Exercise',
-    description: overrides.description ?? null,
-    frequencyUnit: overrides.frequencyUnit ?? 'Day',
-    frequencyQuantity: overrides.frequencyQuantity ?? 1,
-    isBadHabit: overrides.isBadHabit ?? false,
-    isCompleted: overrides.isCompleted ?? false,
-    isGeneral: overrides.isGeneral ?? false,
-    isFlexible: overrides.isFlexible ?? false,
-    days: overrides.days ?? [],
-    dueDate: overrides.dueDate ?? '2025-01-01',
-    dueTime: overrides.dueTime ?? null,
-    dueEndTime: overrides.dueEndTime ?? null,
-    endDate: overrides.endDate ?? null,
-    position: overrides.position ?? 0,
-    checklistItems: overrides.checklistItems ?? [],
-    createdAtUtc: overrides.createdAtUtc ?? '2025-01-01T00:00:00Z',
-    scheduledDates: overrides.scheduledDates ?? ['2025-01-01'],
-    isOverdue: overrides.isOverdue ?? false,
-    reminderEnabled: overrides.reminderEnabled ?? false,
-    reminderTimes: overrides.reminderTimes ?? [],
-    scheduledReminders: overrides.scheduledReminders ?? [],
-    slipAlertEnabled: overrides.slipAlertEnabled ?? false,
-    tags: overrides.tags ?? [{ id: 'tag-1', name: 'Health', color: '#00ff00' }],
-    children: overrides.children ?? [],
-    hasSubHabits: overrides.hasSubHabits ?? false,
-    flexibleTarget: overrides.flexibleTarget ?? null,
-    flexibleCompleted: overrides.flexibleCompleted ?? null,
-    linkedGoals: overrides.linkedGoals ?? [createMockGoal({ id: 'goal-1' })].map((goal) => ({
-      id: goal.id,
-      title: goal.title,
-    })),
-    instances: overrides.instances ?? [],
-    searchMatches: overrides.searchMatches,
-  }
+  const goal = createMockGoal({ id: 'goal-1' })
+  return createMockHabitScheduleItem({
+    position: 0,
+    scheduledDates: ['2025-01-01'],
+    tags: [{ id: 'tag-1', name: 'Health', color: '#00ff00' }],
+    linkedGoals: [{ id: goal.id, title: goal.title }],
+    ...overrides,
+  })
 }
 
 describe('mobile tag hooks', () => {

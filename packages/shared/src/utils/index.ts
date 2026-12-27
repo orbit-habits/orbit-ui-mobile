@@ -3,7 +3,7 @@ export { achievementEmoji } from './achievement-emoji'
 export { nextTask } from './next-task'
 export { createStepUpSessionState, type StepUpSessionState } from './step-up-session'
 export { createPendingApiKeyRevoke, setPendingApiKeyRevoke, takePendingApiKeyRevoke, type PendingApiKeyRevoke, type PendingApiKeyRevokeStore } from './pending-api-key-revoke'
-export { activeApiKeys, prependCreatedApiKey, submitApiKeyCreation, openApiKeyScopeOrStartStepUp, type ApiKeyCreationAdapter } from './api-key-creation'
+export { activeApiKeys, buildApiKeyCreateFlowBindings, confirmRevokeApiKey, prependCreatedApiKey, submitApiKeyCreation, openApiKeyScopeOrStartStepUp, type ApiKeyCreationAdapter } from './api-key-creation'
 export { API_KEY_CREATE_QUESTION_KEYS, API_KEY_SCOPE_OPTIONS, toggleApiKeyScope, apiKeyCreatePosition, apiKeyCreatePrimary, apiKeyTextStepIssue, readApiKeyCreateSubmission } from './api-key-create-flow'
 export type { ApiKeyCreatePosition, ApiKeyCreateStep, ApiKeyCreateSubmission, ApiKeyQuestionStep } from './api-key-create-flow'
 export { habitInitial } from './habit-initial'
@@ -190,15 +190,20 @@ export type {
   HabitPhraseTokenKind,
 } from './habit-phrase-parser'
 export {
+  applyCreateHabitOpenReset,
   applyHabitFormMode,
   buildEditHabitFormState,
   buildEmptyHabitFormValues,
   buildParentHabitFormState,
+  buildValidatedEditHabitRequest,
   DEFAULT_REMINDER_TIMES,
+  hydrateEditHabitRelationships,
+  reportCreateHabitModalFailure,
   resolveAutoManagedReminderEnabled,
   resolveHabitFormMode,
-  toggleSelectedId,
   selectHabitGoal,
+  syncEditHabitSessionPrefill,
+  toggleSelectedId,
 } from './habit-form-state'
 export type {
   AutoManagedReminderEnabledInput,
@@ -230,7 +235,7 @@ export type {
   HabitCardStatus,
   HabitCardTranslationAdapter,
 } from './habit-card-helpers'
-export { buildRescheduleProposalLabels, rescheduleWay, type RescheduleProposalLabels, type RescheduleWay } from './reschedule-proposal'
+export { buildRescheduleProposalLabels, rescheduleWay, resolveRescheduleSheetActions, type RescheduleProposalLabels, type RescheduleWay } from './reschedule-proposal'
 export { parseShowGeneralOnTodayPreference } from './preferences'
 export {
   capitalizeFirstLetter,
@@ -336,7 +341,7 @@ export {
 export { buildPreferencePickerModel } from './preference-picker'
 export { buildHabitRowMenuItems, runHabitRowMenuAction } from './habit-row-menu'
 export { addChecklistItem, duplicateChecklistItem, removeChecklistItem, updateChecklistItemText } from './checklist-edits'
-export { getTermsSections, legalTitle, type LegalDocumentSection } from './legal-document'
+export { getPrivacySections, getTermsSections, legalTitle, type LegalDocumentSection } from './legal-document'
 export type { PreferenceDeskValues, PreferencePicker, PreferencePickerModel, PreferencePickerValues } from './preference-picker'
 export { buildReferralUrl, isValidReferralCode, withShareLinkOrigin, selectReferralReward, REFERRAL_REWARD_COPY_KEYS, type ReferralReward } from './referral'
 export {
@@ -370,10 +375,14 @@ export {
   ONBOARDING_REMINDER_MINUTES,
   shouldRequestOnboardingSuggestion,
 } from './onboarding'
-export { createOnboardingSuggestionState, onboardingSuggestionReducer, onboardingUsedAiRead } from './onboarding-suggestion'
+export { createOnboardingPhraseActions, createOnboardingSuggestionState, onboardingSuggestionReducer, onboardingUsedAiRead } from './onboarding-suggestion'
 export type { OnboardingPersonEdit, OnboardingSuggestionEvent, OnboardingSuggestionState } from './onboarding-suggestion'
 export type { OnboardingCompleteCopy, OnboardingCompleteState, OnboardingProposal, OnboardingRemindCopy, OnboardingRemindState, OnboardingSchedule, OnboardingScheduleMode } from './onboarding'
 export {
+  buildOnboardingSentenceText,
+  buildOnboardingWeekdayOptions,
+  deriveOnboardingCountDeskModel,
+  deriveOnboardingSentenceView,
   describeOnboardingCadence,
   formatOnboardingCadence,
   isOnboardingIntroScreen,
@@ -388,6 +397,7 @@ export {
   onboardingModeDetailSteps,
   onboardingScheduleFromSaved, resumeOnboardingFromDraft,
   type OnboardingSavedHabit,
+  type OnboardingSentenceText,
   onboardingStepAfterAnswer,
   ONBOARDING_UNIT_OPTIONS,
   onboardingNeedsCadence,
@@ -702,7 +712,13 @@ export type {
   PreferencesTranslationAdapter,
 } from './preferences-options'
 export {
-  buildMcpConfigJson, getMcpEndpointUrl, WIDGET_FEATURES, getWidgetCopy,
+  buildMcpConfigJson,
+  FEATURE_GUIDE_TABS,
+  getFeatureGuideSectionItems,
+  getMcpEndpointUrl,
+  getWidgetCopy,
+  WIDGET_FEATURES,
+  type FeatureGuideSectionKey,
 } from './advanced-settings'
 export type {
   McpConfigTab,
@@ -796,7 +812,7 @@ export { buildSearchEntries, buildSearchMatchLines, buildSearchSections, buildSe
 
 export { HABIT_CREATE_OVERLAY_ID, buildHabitCreateHref, resolveHabitCreateReturnPath, type HabitCreateRouteInput } from './habit-create-navigation'
 
-export { DESTINATION_ICONS, SHELL_DESTINATION_IDS, getDestinationForCommand } from './destination-icons'
+export { createIconGlyphResolver, DESTINATION_ICONS, SHELL_DESTINATION_IDS, getDestinationForCommand } from './destination-icons'
 export type { DestinationIconName } from './destination-icons'
 
 export { updateScrollToTopState, type ScrollToTopState } from './scroll-to-top'

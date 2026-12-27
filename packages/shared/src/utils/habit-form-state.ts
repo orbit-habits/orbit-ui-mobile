@@ -1,7 +1,12 @@
-import type { HabitDetail, NormalizedHabit, ScheduledReminderTime } from '../types/habit'
-import type { HabitFormData } from '../validation'
+import { habitSuggestionCreateValues, habitSuggestionFormState } from '../chat/habit-suggestions'
+import type { HabitSuggestionDraft } from '../types/habit-suggestions'
+import type { HabitDetail, NormalizedHabit, ScheduledReminderTime, UpdateHabitRequest } from '../types/habit'
+import { habitFormSchema, type HabitFormData } from '../validation'
 import { formatAPIDate } from './dates'
-import { getHabitDisplayStartDate } from './habit-form-helpers'
+import { extractBackendErrorCode, getFriendlyErrorMessage } from './error-utils'
+import { getHabitDisplayStartDate, type HabitFormValidationContext } from './habit-form-helpers'
+import type { buildUpdateHabitRequest as BuildUpdateHabitRequest } from './habit-request-builders'
+import { rebaseSelectedIds } from './habits'
 import { toTime24 } from './time-field'
 
 export const DEFAULT_REMINDER_TIMES = [0, 15] as const
@@ -237,4 +242,339 @@ export class HabitModeDrafts {
   }
 
   clear(): void { this.drafts.clear(); this.habitMode = 'recurring'; this.taskMode = 'oneTime' }
+}
+
+const serializeSortedIds = (ids: readonly string[]) =>
+  JSON.stringify([...ids].sort((left, right) => left.localeCompare(right)))
+
+export function applyCreateHabitOpenReset({
+  flowRun,
+  initialDate,
+  initialTitle: rawInitialTitle,
+  initialSuggestion: rawInitialSuggestion,
+  parentHabit,
+  activeView,
+  formHelpers,
+  tags,
+  resetModalState,
+  setSelectedGoalIds,
+  replaceSubHabits,
+  setReminderTimes,
+  setReminderWasManuallyToggled,
+}: {
+  flowRun: number
+  initialDate?: string | null
+  initialTitle: string
+  initialSuggestion?: HabitSuggestionDraft
+  parentHabit?: NormalizedHabit | null
+  activeView?: string
+  formHelpers: HabitFormModeActions & {
+    clearBackendErrors: () => void
+    resetModeDrafts: () => void
+    form: {
+      reset: (values: Partial<HabitFormData>) => void
+      getValues: () => Partial<HabitFormData>
+    }
+  }
+  tags: { resetTags: (tagIds?: string[]) => void }
+  resetModalState: () => void
+  setSelectedGoalIds: (ids: string[]) => void
+  replaceSubHabits: () => void
+  setReminderTimes: (times: number[]) => void
+  setReminderWasManuallyToggled: (toggled: boolean) => void
+}) {
+  const initialTitle = flowRun === 0 ? rawInitialTitle : ''
+  const initialSuggestion = flowRun === 0 ? rawInitialSuggestion : undefined
+  const fallbackDate = initialDate ?? ''
+
+  resetModalState()
+  formHelpers.clearBackendErrors()
+  formHelpers.resetModeDrafts()
+  formHelpers.form.reset({ ...buildEmptyHabitFormValues(fallbackDate), title: initialTitle })
+  tags.resetTags()
+  setSelectedGoalIds([])
+  replaceSubHabits()
+  setReminderTimes([0, 15])
+
+  let initialReminderTimes = [0, 15]
+  let prefill: HabitFormStateSnapshot | null = null
+
+  if (parentHabit) {
+    prefill = buildParentHabitFormState(parentHabit, fallbackDate)
+    formHelpers.form.reset(prefill.formValues)
+    applyHabitFormMode(prefill.mode, formHelpers)
+    tags.resetTags(prefill.selectedTagIds)
+    setSelectedGoalIds(prefill.selectedGoalIds)
+    initialReminderTimes = prefill.reminderTimes
+    setReminderTimes(initialReminderTimes)
+  } else if (initialSuggestion) {
+    formHelpers.form.reset(habitSuggestionCreateValues(initialSuggestion))
+    applyHabitFormMode(initialSuggestion.type === 'Task' ? 'oneTime' : 'recurring', formHelpers)
+    initialReminderTimes = initialSuggestion.reminderMinutesBefore === null ? [] : [initialSuggestion.reminderMinutesBefore]
+    setReminderTimes(initialReminderTimes)
+    setReminderWasManuallyToggled(true)
+  } else if (activeView === 'general') {
+    formHelpers.setGeneral()
+  }
+  formHelpers.form.reset(formHelpers.form.getValues())
+
+  return {
+    tagIds: serializeSortedIds(prefill?.selectedTagIds ?? []),
+    goalIds: serializeSortedIds(prefill?.selectedGoalIds ?? []),
+    subHabits: JSON.stringify([]),
+    reminderTimes: JSON.stringify(initialReminderTimes),
+  }
+}
+
+export function reportCreateHabitModalFailure({
+  error,
+  isSubHabitMode,
+  translate,
+  reportBackendErrors,
+  setCreateBoundary,
+  setSaveError,
+}: {
+  error: unknown
+  isSubHabitMode: boolean
+  translate: (key: string, values?: Record<string, string | number | Date>) => string
+  reportBackendErrors: (error: unknown) => boolean
+  setCreateBoundary: (boundary: 'habit' | 'pro') => void
+  setSaveError: (message: string) => void
+}): void {
+  const code = extractBackendErrorCode(error)
+  if (code === 'HABIT_LIMIT_REACHED' || code === 'PAY_GATE') {
+    setCreateBoundary(code === 'HABIT_LIMIT_REACHED' ? 'habit' : 'pro')
+    return
+  }
+  if (reportBackendErrors(error)) return
+  setSaveError(
+    getFriendlyErrorMessage(
+      error,
+      translate,
+      isSubHabitMode ? 'errors.createSubHabit' : 'errors.createHabit',
+      isSubHabitMode ? 'subHabit' : 'habit',
+    ),
+  )
+}
+
+export interface EditRelationshipRefs {
+  touched: { goalIds: boolean; tagIds: boolean; slipAlertEnabled: boolean }
+  baseline: { goalIds: string[]; tagIds: string[] }
+  hydrated: { current: boolean }
+  sessionHabitId: { current: string | null }
+  previousLoaded: { current: boolean }
+}
+
+export function hydrateEditHabitRelationships({
+  open,
+  habit,
+  habitDetail,
+  sessionHabitId,
+  relationshipFieldsLoaded,
+  refs,
+  tags,
+  setSelectedGoalIds,
+  setInitialTagIds,
+  setInitialGoalIds,
+  resetSlipAlertField,
+}: {
+  open: boolean
+  habit: NormalizedHabit | null
+  habitDetail: HabitDetail | undefined
+  sessionHabitId: string | null
+  relationshipFieldsLoaded: boolean
+  refs: EditRelationshipRefs
+  tags: { selectedTagIds: readonly string[]; replaceSelectedTags: (ids: string[]) => void }
+  setSelectedGoalIds: (updater: (current: string[]) => string[]) => void
+  setInitialTagIds: (json: string) => void
+  setInitialGoalIds: (json: string) => void
+  resetSlipAlertField: (defaultValue: boolean) => void
+}): void {
+  if (sessionHabitId !== refs.sessionHabitId.current) {
+    refs.sessionHabitId.current = sessionHabitId
+    refs.previousLoaded.current = relationshipFieldsLoaded
+    refs.touched.goalIds = false
+    refs.touched.tagIds = false
+    refs.touched.slipAlertEnabled = false
+    refs.baseline.goalIds = []
+    refs.baseline.tagIds = []
+    return
+  }
+  const authorityArrived = !refs.previousLoaded.current && relationshipFieldsLoaded
+  refs.previousLoaded.current = relationshipFieldsLoaded
+  if (!authorityArrived || !open || !habit) return
+
+  const prefill = buildEditHabitFormState(habit, habitDetail)
+  const authoritativeTagIds = prefill.selectedTagIds
+  const authoritativeGoalIds = prefill.selectedGoalIds
+  tags.replaceSelectedTags(
+    refs.touched.tagIds
+      ? rebaseSelectedIds(authoritativeTagIds, refs.baseline.tagIds, [...tags.selectedTagIds])
+      : authoritativeTagIds,
+  )
+  setSelectedGoalIds((currentGoalIds) =>
+    refs.touched.goalIds
+      ? rebaseSelectedIds(authoritativeGoalIds, refs.baseline.goalIds, currentGoalIds)
+      : authoritativeGoalIds,
+  )
+  setInitialTagIds(serializeSortedIds(authoritativeTagIds))
+  setInitialGoalIds(serializeSortedIds(authoritativeGoalIds))
+  refs.baseline.goalIds = authoritativeGoalIds
+  refs.baseline.tagIds = authoritativeTagIds
+  if (!refs.touched.slipAlertEnabled) resetSlipAlertField(prefill.formValues.slipAlertEnabled)
+  refs.hydrated.current = true
+}
+
+export function syncEditHabitSessionPrefill({
+  open,
+  habit,
+  habitDetail,
+  initialSuggestion,
+  sessionHabitId,
+  sessionDetailId,
+  relationshipFieldsLoaded,
+  previousSessionRef,
+  refs,
+  isFormDirty,
+  currentSlipAlertEnabled,
+  onHabitChanged,
+  resetModeDrafts,
+  resetForm,
+  applyMode,
+  setOriginalEndDate,
+  setReminderTimes,
+  setSelectedGoalIds,
+  setInitialTagIds,
+  setInitialGoalIds,
+  setInitialReminderTimes,
+  tags,
+}: {
+  open: boolean
+  habit: NormalizedHabit | null
+  habitDetail: HabitDetail | undefined
+  initialSuggestion?: HabitSuggestionDraft
+  sessionHabitId: string | null
+  sessionDetailId: string | null
+  relationshipFieldsLoaded: boolean
+  previousSessionRef: { current: { habitId: string | null; detailId: string | null } }
+  refs: Pick<EditRelationshipRefs, 'touched' | 'baseline' | 'hydrated'>
+  isFormDirty: boolean
+  currentSlipAlertEnabled: boolean | undefined
+  onHabitChanged: () => void
+  resetModeDrafts: () => void
+  resetForm: (values: HabitFormData) => void
+  applyMode: (mode: HabitFormMode) => void
+  setOriginalEndDate: (date: string) => void
+  setReminderTimes: (times: number[]) => void
+  setSelectedGoalIds: (ids: string[]) => void
+  setInitialTagIds: (json: string) => void
+  setInitialGoalIds: (json: string) => void
+  setInitialReminderTimes: (json: string) => void
+  tags: { resetTags: (ids?: string[]) => void; replaceSelectedTags: (ids: string[]) => void }
+}): void {
+  const previousSession = previousSessionRef.current
+  if (sessionHabitId === previousSession.habitId && sessionDetailId === previousSession.detailId) return
+  const habitChanged = sessionHabitId !== previousSession.habitId
+  previousSessionRef.current = { habitId: sessionHabitId, detailId: sessionDetailId }
+  if (!open || !habit) return
+  if (!habitChanged && isFormDirty) return
+
+  const prefill = habitSuggestionFormState(buildEditHabitFormState(habit, habitDetail), initialSuggestion)
+  const formValues = refs.touched.slipAlertEnabled
+    ? { ...prefill.formValues, slipAlertEnabled: Boolean(currentSlipAlertEnabled) }
+    : prefill.formValues
+  if (habitChanged) onHabitChanged()
+  resetModeDrafts()
+  resetForm(formValues)
+  setOriginalEndDate(prefill.originalEndDate)
+  setReminderTimes(prefill.reminderTimes)
+  if (!refs.touched.tagIds) {
+    if (habitChanged) tags.resetTags(prefill.selectedTagIds)
+    else tags.replaceSelectedTags(prefill.selectedTagIds)
+    refs.baseline.tagIds = prefill.selectedTagIds
+    setInitialTagIds(serializeSortedIds(prefill.selectedTagIds))
+  }
+  if (!refs.touched.goalIds) {
+    setSelectedGoalIds(prefill.selectedGoalIds)
+    refs.baseline.goalIds = prefill.selectedGoalIds
+    setInitialGoalIds(serializeSortedIds(prefill.selectedGoalIds))
+  }
+  setInitialReminderTimes(JSON.stringify(prefill.reminderTimes))
+  refs.hydrated.current = relationshipFieldsLoaded
+  applyMode(prefill.mode)
+}
+
+export async function buildValidatedEditHabitRequest({
+  parentBaseline,
+  getHasItemType,
+  triggerValidation,
+  openInvalidText,
+  validateAll,
+  getRawValues,
+  isOneTime,
+  originalEndDate,
+  reminderTimes,
+  selectedGoalIds,
+  selectedTagIds,
+  initialGoalIds,
+  initialTagIds,
+  isSlipAlertDirty,
+  relationshipFieldsHydrated,
+  buildUpdateRequest,
+  prepareParent,
+  onReminderEnabled,
+  setSaveError,
+}: {
+  parentBaseline: HabitDetail['parentId']
+  getHasItemType: () => boolean
+  triggerValidation: () => Promise<boolean>
+  openInvalidText: () => boolean
+  validateAll: (context?: HabitFormValidationContext) => string | null
+  getRawValues: () => unknown
+  isOneTime: boolean
+  originalEndDate: string
+  reminderTimes: number[]
+  selectedGoalIds: string[]
+  selectedTagIds: readonly string[]
+  initialGoalIds: string
+  initialTagIds: string
+  isSlipAlertDirty: () => boolean
+  relationshipFieldsHydrated: boolean
+  buildUpdateRequest: typeof BuildUpdateHabitRequest
+  prepareParent: (isGeneral: boolean, baseline: HabitDetail['parentId']) => { change: Partial<UpdateHabitRequest>; error: string | null }
+  onReminderEnabled?: () => void
+  setSaveError: (message: string | null) => void
+}): Promise<UpdateHabitRequest | null> {
+  if (!getHasItemType()) {
+    validateAll()
+    return null
+  }
+  if (!await triggerValidation()) {
+    if (!openInvalidText()) setSaveError(validateAll())
+    return null
+  }
+  const error = validateAll({
+    reminderTimes,
+    selectedGoalIds,
+    selectedTagIds: [...selectedTagIds],
+  })
+  if (error) {
+    setSaveError(error)
+    return null
+  }
+  const data = habitFormSchema.parse(getRawValues())
+  const parentDraft = prepareParent(data.isGeneral, parentBaseline)
+  if (parentDraft.error) {
+    setSaveError(parentDraft.error)
+    return null
+  }
+  if (data.reminderEnabled) onReminderEnabled?.()
+
+  const request = buildUpdateRequest(data, isOneTime, originalEndDate, reminderTimes, selectedGoalIds)
+  const goalIdsChanged = serializeSortedIds(selectedGoalIds) !== initialGoalIds
+  const tagIdsChanged = serializeSortedIds(selectedTagIds) !== initialTagIds
+  if (!relationshipFieldsHydrated && !goalIdsChanged) delete request.goalIds
+  if (!relationshipFieldsHydrated && !isSlipAlertDirty()) delete request.slipAlertEnabled
+  if (relationshipFieldsHydrated || tagIdsChanged) request.tagIds = [...selectedTagIds]
+  return { ...request, ...parentDraft.change }
 }

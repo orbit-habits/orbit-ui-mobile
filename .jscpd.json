@@ -1,0 +1,6 @@
+{
+  "ignore": [
+    "# Orval writes api.generated.ts from the pinned OpenAPI document, and packages/shared/scripts/generate-contract.mjs --check refuses a hand edit.",
+    "packages/shared/src/types/__generated__/**"
+  ]
+}

@@ -103,4 +103,4 @@ export {
   IconTelescope as Telescope,
 } from '@tabler/icons-react-native'
 
-export type { Icon, IconProps } from '@tabler/icons-react-native'
+export type { IconProps } from '@tabler/icons-react-native'

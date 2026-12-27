@@ -9,10 +9,9 @@ import {
   habitListMutationKey,
   profileKeys,
   restoreCachedHabitLists,
-  restoreCachedHabitSkips,
   type HabitListSnapshots,
 } from '@orbit/shared/query'
-import { checkCompletionAfterSkip, settleBulkSkippedHabits } from '@orbit/shared/query/skip-completion'
+import { buildBulkSkipUndoMessage, checkCompletionAfterSkip, restoreConfirmedSkips, settleBulkSkippedHabits } from '@orbit/shared/query/skip-completion'
 import type {
   BulkSkipItemRequest,
   BulkSkipResult,
@@ -22,16 +21,12 @@ import type {
 import type { Profile } from '@orbit/shared/types/profile'
 import {
   chunkBulkItems,
-  findHabitsInList,
-  formatLocaleDate,
   getAccountDay,
   getBulkCompletionReplay,
   getFriendlyErrorMessage,
   normalizeBulkCompletionInput,
-  plural,
   type BulkCompletionInput,
   type BulkRetryChunk,
-  type HabitTreeNode,
 } from '@orbit/shared/utils'
 import { useAppToast } from '@/hooks/use-app-toast'
 import { useUndoToast } from '@/hooks/use-undo-toast'
@@ -74,32 +69,6 @@ function recordBulkFailure(
   }
   const rejectedIds = error instanceof OfflineMutationPreflightError ? failures.offlineFailureIds : failures.ambiguousIds
   rejectedIds.push(...habitIds)
-}
-
-function restoreConfirmedSkips(
-  queryClient: ReturnType<typeof useQueryClient>,
-  previousLists: HabitListSnapshots,
-  restored: readonly BulkSkipItemRequest[],
-  occurrenceDate: string,
-): void {
-  if (restored.length === 0) return
-  const previous = new Map<string, HabitTreeNode>()
-  for (const [, habits] of previousLists) {
-    const unknown = restored.flatMap(({ habitId }) => (previous.has(habitId) ? [] : [habitId]))
-    if (habits && unknown.length > 0) {
-      for (const [habitId, habit] of findHabitsInList(habits, unknown)) previous.set(habitId, habit)
-    }
-  }
-  restoreCachedHabitSkips(
-    queryClient,
-    previousLists,
-    restored.map((skip) => ({
-      habitId: skip.habitId,
-      date: skip.date ?? occurrenceDate,
-      postponed: previous.get(skip.habitId)?.frequencyUnit === null,
-      ...(skip.toDate ? { toDate: skip.toDate } : {}),
-    })),
-  )
 }
 
 function useBulkUndoSkipHabits() {
@@ -301,17 +270,7 @@ export function useBulkSkipHabits(options: { manualRetry?: boolean } = {}) {
         data.offlineFailureIds.length === 0
       ) {
         const locale = activeLanguage ?? profile?.language ?? 'en'
-        const toDate = confirmed[0]?.toDate
-        const summary = toDate
-          ? plural(
-            t('undo.habitsMovedToDate', {
-              count: confirmed.length,
-              date: formatLocaleDate(toDate, locale, { weekday: 'long', day: 'numeric', month: 'long' }),
-            }),
-            confirmed.length,
-          )
-          : plural(t('undo.habitsSkipped', { count: confirmed.length }), confirmed.length)
-        const message = [summary, ...reasonKeys.map((key) => t(key))].join('\n')
+        const message = buildBulkSkipUndoMessage(confirmed, reasonKeys, locale, t)
         data.undoShown = true
         showUndoToast(message, () => {
           if (!context.account.stillCurrent()) return
